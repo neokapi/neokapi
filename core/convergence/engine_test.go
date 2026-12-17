@@ -108,3 +108,57 @@ func TestLoopKeepsProducedWhenADerivationFails(t *testing.T) {
 	assert.Equal(t, 2, res.Passes)
 	assert.Equal(t, 10, res.Produced)
 }
+
+// A post-pass derivation whose checks demote more units than the pass wrote,
+// and which found that work newly owed, is no stall: the next pass drafts it.
+// A derivation that finds nothing new after a pass that made no progress
+// still ends the run, and MaxPasses bounds it either way.
+func TestLoopTakesAnotherPassForNewlyOwedWork(t *testing.T) {
+	run := func(t *testing.T, states []convergence.PassState, maxPasses int) convergence.LoopResult {
+		t.Helper()
+		derived := 0
+		res, err := convergence.Loop(context.Background(), convergence.LoopOptions{UntilGate: true, MaxPasses: maxPasses},
+			convergence.LoopFuncs{
+				Derive: func(context.Context) (convergence.PassState, error) {
+					s := states[derived]
+					derived++
+					return s, nil
+				},
+				Produce: func(context.Context, string, int, *convergence.Emitter) (convergence.PassProduction, error) {
+					return convergence.PassProduction{}, nil
+				},
+			}, nil)
+		require.NoError(t, err)
+		return res
+	}
+
+	t.Run("drafts what the checks found", func(t *testing.T) {
+		res := run(t, []convergence.PassState{
+			// Before pass 1: one unit untranslated, so the checks do not run.
+			{Pending: []string{"fr"}, Produced: 99},
+			// After pass 1: covered, and the checks demote two units.
+			{Pending: []string{"fr"}, Produced: 98, FailingChecks: 2, NewlyOwed: 1},
+			// Before pass 2.
+			{Pending: []string{"fr"}, Produced: 98, FailingChecks: 2},
+			// After pass 2: the redrafts pass.
+			{Produced: 100},
+		}, 5)
+		assert.Equal(t, 2, res.Passes)
+		assert.Empty(t, res.Final.Pending)
+	})
+
+	t.Run("stops when nothing new is found", func(t *testing.T) {
+		res := run(t, []convergence.PassState{
+			{Pending: []string{"fr"}, Produced: 98, FailingChecks: 2},
+			{Pending: []string{"fr"}, Produced: 98, FailingChecks: 2},
+		}, 5)
+		assert.Equal(t, 1, res.Passes)
+		assert.Equal(t, []string{"fr"}, res.Final.Pending)
+	})
+
+	t.Run("bounded by MaxPasses", func(t *testing.T) {
+		owing := convergence.PassState{Pending: []string{"fr"}, Produced: 98, FailingChecks: 2, NewlyOwed: 1}
+		res := run(t, []convergence.PassState{owing, owing, owing, owing, owing, owing}, 2)
+		assert.Equal(t, 2, res.Passes)
+	})
+}

@@ -1,15 +1,14 @@
 import type { ContextCard as Card } from "@neokapi/bowrain-client";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 
-import "../lib/i18n";
 import { ContextCard } from "../components/ContextCard";
 import { SinceCard, Summary } from "../components/ContextSession";
 import {
   contextCardId,
-  contextCopyPrefix,
+  contextCopyKind,
   contextDecision,
   contextDeckView,
-  keepRefusedKey,
+  keepRefusedReason,
   keepRefusedShown,
   mergeContextPages,
   reachShare,
@@ -92,25 +91,21 @@ describe("the context deck view", () => {
 
 describe("why a card offers no keep", () => {
   it("reads the server's reason", () => {
-    expect(keepRefusedKey({ ...concept, keep_refused: "unknown_author", own_work: false })).toBe(
-      "context.keepRefused.unknown_author",
+    expect(keepRefusedReason({ ...concept, keep_refused: "unknown_author", own_work: false })).toBe(
+      "unknown_author",
     );
-    expect(keepRefusedKey({ ...concept, keep_refused: "contested" })).toBe(
-      "context.keepRefused.contested",
-    );
-    expect(keepRefusedKey({ ...concept, keep_refused: "no_permission" })).toBe(
-      "context.keepRefused.no_permission",
-    );
+    expect(keepRefusedReason({ ...concept, keep_refused: "contested" })).toBe("contested");
+    expect(keepRefusedReason({ ...concept, keep_refused: "no_permission" })).toBe("no_permission");
   });
 
   it("falls back to the reader's own work from a server that sends no reason", () => {
-    expect(keepRefusedKey(concept)).toBe("context.keepRefused.own_work");
-    expect(keepRefusedKey({ ...concept, own_work: false })).toBeUndefined();
+    expect(keepRefusedReason(concept)).toBe("own_work");
+    expect(keepRefusedReason({ ...concept, own_work: false })).toBeUndefined();
   });
 
   it("says nothing for a card that offers a keep", () => {
-    expect(keepRefusedKey(rule)).toBeUndefined();
-    expect(keepRefusedKey(undefined)).toBeUndefined();
+    expect(keepRefusedReason(rule)).toBeUndefined();
+    expect(keepRefusedReason(undefined)).toBeUndefined();
   });
 
   it("shows a refusal about who wrote the card in its body, and a permission refusal only on the button", () => {
@@ -305,9 +300,9 @@ describe("ContextCard", () => {
     expect(screen.getByTestId("context-translation-source")).toHaveTextContent("workspace");
     expect(screen.getByTestId("context-translation-proposed")).toHaveTextContent("arbeidsområde");
     expect(screen.getByTestId("context-reach")).toHaveTextContent(/Used in 40 blocks/);
-    expect(contextCopyPrefix(translation)).toBe("context.translation");
-    expect(contextCopyPrefix({ kind: "concept", proposed: true })).toBe("context.candidate");
-    expect(contextCopyPrefix(concept)).toBe("context");
+    expect(contextCopyKind(translation)).toBe("translation");
+    expect(contextCopyKind({ kind: "concept", proposed: true })).toBe("candidate");
+    expect(contextCopyKind(concept)).toBe("item");
   });
 
   it("marks a note recorded in an agent host's shell, changed since its review", async () => {

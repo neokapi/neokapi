@@ -106,6 +106,13 @@ the release). Two independent triggers reach it, and the second one also
 refreshes the download links now that the Windows rows resolve. Both are
 idempotent: a branch already at the tag exits early.
 
+## Links from the bowrain docs to the kapi docs
+
+Bowrain's Developer pages link to kapi's next channel
+(`https://neokapi.github.io/next/...`), because the Bowrain server deploys
+from `main`. Pages about the `kapi-bowrain` plugin's commands link to the
+released kapi docs.
+
 ## Backport a docs fix to the stable site
 
 Land the fix on `main` first, so the next channel and the following release

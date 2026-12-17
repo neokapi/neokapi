@@ -95,23 +95,13 @@ func NewEngine(blocks BlockSource, concepts ConceptStore, store Store) *Engine {
 // ---------------------------------------------------------------------------
 // Candidate builders
 //
-// A blast radius compares the live ("before") graph against the draft ("after") that the change-set's ops would produce. The builders
-// below produce those "after" states purely in memory, without persisting
-// anything — exactly the property the preview needs (AD-021: "nothing is
-// persisted by the preview").
+// A preview compares the live graph with a private copy after applying the
+// proposed changes in order. It writes nothing to the workspace.
 // ---------------------------------------------------------------------------
 
-// ApplyOpsToTerms returns a new in-memory terms equal to base with the
-// concept, term, and relation ops in ops applied — the "after" snapshot a
-// change-set would produce. base is treated as read-only: it is deep-copied
-// first, so the returned terms is fully independent and base is never
-// mutated. Nothing is persisted.
-//
-// term.* ops set/replace/remove a term on its concept; term.status sets the
-// term's status (and optional validity); relation.add/remove adjust relations;
-// concept.create/update/delete adjust concepts. An op that references a concept
-// absent from base is an error for the mutating term ops (the concept must
-// exist to be edited); concept.create inserts a new concept regardless.
+// ApplyOpsToTerms applies the operations to a deep copy of base. An edit must
+// name an existing concept, and a status change must start at the status
+// the term has at that step in the sequence.
 func ApplyOpsToTerms(ctx context.Context, base *terms.InMemoryStore, ops []ChangeSetOp) (*terms.InMemoryStore, error) {
 	after, err := cloneInMemoryTerms(ctx, base)
 	if err != nil {
@@ -137,7 +127,7 @@ func applyTermsOp(ctx context.Context, tb terms.Terminology, op ChangeSetOp) err
 		if err := decodePayload(op, &p); err != nil {
 			return err
 		}
-		return tb.AddConcept(ctx, p.Concept)
+		return createConcept(ctx, tb, op, p.Concept)
 
 	case OpConceptUpdate:
 		var p ConceptUpdatePayload
@@ -176,7 +166,7 @@ func applyTermsOp(ctx context.Context, tb terms.Terminology, op ChangeSetOp) err
 			return nil
 		}
 		if p.Revision == "" {
-			return &staleDeleteError{OpConflict{Seq: op.Seq, ConceptID: p.ConceptID, Reason: deleteNamesNoRevision}}
+			return &staleOpError{OpConflict{Seq: op.Seq, ConceptID: p.ConceptID, Reason: deleteNamesNoRevision}}
 		}
 		err := w.DeleteConceptAt(ctx, p.ConceptID, p.Revision)
 		var stale *sqlterms.StaleConceptError
@@ -185,7 +175,7 @@ func applyTermsOp(ctx context.Context, tb terms.Terminology, op ChangeSetOp) err
 			return nil
 		case errors.As(err, &stale):
 			current := stale.Current
-			return &staleDeleteError{OpConflict{Seq: op.Seq, ConceptID: p.ConceptID, Reason: deleteChanged, Current: &current}}
+			return &staleOpError{OpConflict{Seq: op.Seq, ConceptID: p.ConceptID, Reason: deleteChanged, Current: &current}}
 		default:
 			return fmt.Errorf("%s: %w", op.Op, err)
 		}
@@ -196,6 +186,14 @@ func applyTermsOp(ctx context.Context, tb terms.Terminology, op ChangeSetOp) err
 			return err
 		}
 		return editConcept(ctx, tb, op.Op, p.ConceptID, func(c *termtypes.Concept) error {
+			if idx := findTerm(c.Terms, p.Term.Locale, p.Term.Text); idx >= 0 {
+				held := c.Terms[idx]
+				if sameTerm(held, p.Term) {
+					return nil
+				}
+				return &staleOpError{OpConflict{Seq: op.Seq, ConceptID: c.ID, Reason: fmt.Sprintf(
+					"term %q (%s) was added already, with status %q. Change its status with term.status", held.Text, held.Locale, held.Status)}}
+			}
 			c.Terms = append(copyTerms(c.Terms), p.Term)
 			return nil
 		})
@@ -206,11 +204,14 @@ func applyTermsOp(ctx context.Context, tb terms.Terminology, op ChangeSetOp) err
 			return err
 		}
 		return editConcept(ctx, tb, op.Op, p.ConceptID, func(c *termtypes.Concept) error {
-			list := copyTerms(c.Terms)
-			idx := findTerm(list, p.Locale, p.Text)
-			if idx < 0 {
-				return fmt.Errorf("%s: term %q (%s) not found on concept %q", op.Op, p.Text, p.Locale, p.ConceptID)
+			idx, err := checkedTerm(c, op, p.Locale, p.Text, p.Term.Status)
+			if err != nil {
+				return err
 			}
+			if terms.IsGovernedStatus(p.Term.Status) && termtypes.TermIdentity(c.Terms[idx]) != termtypes.TermIdentity(p.Term) {
+				return fmt.Errorf("%s: rename a %s term with term.remove and term.add", op.Op, p.Term.Status)
+			}
+			list := copyTerms(c.Terms)
 			list[idx] = p.Term
 			c.Terms = list
 			return nil
@@ -222,11 +223,11 @@ func applyTermsOp(ctx context.Context, tb terms.Terminology, op ChangeSetOp) err
 			return err
 		}
 		return editConcept(ctx, tb, op.Op, p.ConceptID, func(c *termtypes.Concept) error {
-			list := copyTerms(c.Terms)
-			idx := findTerm(list, p.Locale, p.Text)
-			if idx < 0 {
-				return fmt.Errorf("%s: term %q (%s) not found on concept %q", op.Op, p.Text, p.Locale, p.ConceptID)
+			idx, err := checkedTerm(c, op, p.Locale, p.Text, p.From)
+			if err != nil {
+				return err
 			}
+			list := copyTerms(c.Terms)
 			c.Terms = slices.Delete(list, idx, idx+1)
 			return nil
 		})
@@ -237,11 +238,11 @@ func applyTermsOp(ctx context.Context, tb terms.Terminology, op ChangeSetOp) err
 			return err
 		}
 		return editConcept(ctx, tb, op.Op, p.ConceptID, func(c *termtypes.Concept) error {
-			list := copyTerms(c.Terms)
-			idx := findTerm(list, p.Locale, p.Text)
-			if idx < 0 {
-				return fmt.Errorf("%s: term %q (%s) not found on concept %q", op.Op, p.Text, p.Locale, p.ConceptID)
+			idx, err := checkedTerm(c, op, p.Locale, p.Text, p.From)
+			if err != nil {
+				return err
 			}
+			list := copyTerms(c.Terms)
 			list[idx].Status = p.To
 			if p.Validity != nil {
 				list[idx].Validity = p.Validity
@@ -254,6 +255,15 @@ func applyTermsOp(ctx context.Context, tb terms.Terminology, op ChangeSetOp) err
 		var p RelationAddPayload
 		if err := decodePayload(op, &p); err != nil {
 			return err
+		}
+		if _, ok := tb.(sqlterms.ConceptWriter); ok {
+			held, err := storedRelation(ctx, tb, p.Relation.ID)
+			if err != nil {
+				return fmt.Errorf("%s: %w", op.Op, err)
+			}
+			if conflict := relationConflict(op, p, held); conflict != nil {
+				return &staleOpError{*conflict}
+			}
 		}
 		if err := tb.AddRelation(ctx, p.Relation); err != nil {
 			return fmt.Errorf("%s: %w", op.Op, err)
@@ -275,8 +285,73 @@ func applyTermsOp(ctx context.Context, tb terms.Terminology, op ChangeSetOp) err
 	}
 }
 
-// getConceptForEdit loads a concept that an op edits, returning a descriptive
-// error when it is absent.
+// createConcept stores a proposed concept. On the workspace's store a concept
+// already held under the id is left as it is when it says the same, and is a
+// conflict otherwise: whoever wrote it did so after this one was proposed.
+func createConcept(ctx context.Context, tb terms.Terminology, op ChangeSetOp, concept termtypes.Concept) error {
+	w, ok := tb.(sqlterms.ConceptWriter)
+	if !ok {
+		return tb.AddConcept(ctx, concept)
+	}
+	_, _, err := sqlterms.Rederive(ctx, w, concept.ID, "", func(held termtypes.Concept, exists bool) (termtypes.Concept, bool, error) {
+		switch {
+		case !exists:
+			return concept, true, nil
+		case terms.SameConcept(held, concept):
+			return held, false, nil
+		default:
+			return held, false, &staleOpError{OpConflict{Seq: op.Seq, ConceptID: concept.ID, Reason: createHeld, Current: &held}}
+		}
+	})
+	return err
+}
+
+// storedRelation is the relation a workspace store holds under id, nil when it
+// holds none. An in-memory candidate snapshot answers nil for every id.
+func storedRelation(ctx context.Context, tb any, id string) (*termtypes.ConceptRelation, error) {
+	st, ok := tb.(interface {
+		sqlterms.ConceptWriter
+		GetRelation(ctx context.Context, id string) (termtypes.ConceptRelation, bool, error)
+	})
+	if !ok {
+		return nil, nil
+	}
+	held, exists, err := st.GetRelation(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("read relation %q: %w", id, err)
+	}
+	if !exists {
+		return nil, nil
+	}
+	return &held, nil
+}
+
+// relationConflict is the conflict of storing what p says over what the
+// workspace holds under the relation's id, or nil when there is none. An op
+// that says what the workspace holds changes nothing. An op that changes a
+// relation names the content it replaces, and any other content is a conflict.
+func relationConflict(op ChangeSetOp, p RelationAddPayload, held *termtypes.ConceptRelation) *OpConflict {
+	reason := ""
+	switch {
+	case held != nil && sqlterms.SameRelation(*held, p.Relation):
+	case p.Replaces == nil && held != nil:
+		reason = relationHeld
+	case p.Replaces != nil && held == nil:
+		reason = relationGone
+	case p.Replaces != nil && !sqlterms.SameRelation(*held, *p.Replaces):
+		reason = relationChanged
+	}
+	if reason == "" {
+		return nil
+	}
+	return &OpConflict{Seq: op.Seq, ConceptID: p.Relation.SourceID, Reason: reason}
+}
+
+// sameTerm reports whether two terms say the same thing.
+func sameTerm(a, b termtypes.Term) bool {
+	return terms.SameConcept(termtypes.Concept{Terms: []termtypes.Term{a}}, termtypes.Concept{Terms: []termtypes.Term{b}})
+}
+
 // editConcept applies edit to the concept stored under conceptID. Each op is
 // a change to make, not a value to write, so on a store whose writes name a
 // revision (sqlterms.ConceptWriter) the edit is derived again from what the
@@ -315,6 +390,26 @@ func getConceptForEdit(ctx context.Context, tb terms.Terminology, op OpType, con
 		return termtypes.Concept{}, fmt.Errorf("%s: concept %q not found", op, conceptID)
 	}
 	return c, nil
+}
+
+// checkedTerm checks the status inside the edit callback. A concurrent
+// write triggers a fresh check on the retried concept.
+func checkedTerm(c *termtypes.Concept, op ChangeSetOp, locale model.LocaleID, text string, expected model.TermStatus) (int, error) {
+	idx := findTerm(c.Terms, locale, text)
+	if idx < 0 {
+		return -1, fmt.Errorf("%s: term %q (%s) not found on concept %q", op.Op, text, locale, c.ID)
+	}
+	if status := c.Terms[idx].Status; status != expected {
+		reason := fmt.Sprintf("term %q (%s) has status %q, expected %q", text, locale, status, expected)
+		switch op.Op {
+		case OpTermUpdate:
+			reason += ". Change status with term.status"
+		case OpTermRemove:
+			reason += ". Propose the removal again with the current status in from"
+		}
+		return -1, &staleOpError{OpConflict{Seq: op.Seq, ConceptID: c.ID, Reason: reason}}
+	}
+	return idx, nil
 }
 
 // findTerm returns the index of the term identified by (locale, text) in list,
@@ -389,7 +484,7 @@ func deepCopyConcept(c termtypes.Concept) termtypes.Concept {
 // buildBeforeTerms seeds an in-memory terms with the current state of
 // every concept an op touches (and the endpoints of every relation those
 // concepts carry), so a before/after diff can be computed without pulling the
-// whole workspace graph into memory. Concepts absent from the store are simply
+// whole workspace graph into memory. Concepts absent from the store are
 // not seeded (a concept.create op introduces them only on the "after" side).
 func (e *Engine) buildBeforeTerms(ctx context.Context, ops []ChangeSetOp) (*terms.InMemoryStore, error) {
 	tb := terms.NewInMemoryStore()

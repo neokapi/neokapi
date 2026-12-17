@@ -190,11 +190,15 @@ func (s *EventEmittingStore) CreateStream(ctx context.Context, st *store.Stream)
 	if err := bs.CreateStream(ctx, st); err != nil {
 		return err
 	}
+	data := map[string]string{"stream": st.Name, "parent": st.Parent}
+	if st.IsOverlay() {
+		data[platev.DataStreamKind] = platev.StreamKindOverlay
+	}
 	s.publish(ctx, platev.Event{
 		Type:      platev.EventStreamCreated,
 		Source:    "store",
 		ProjectID: st.ProjectID,
-		Data:      map[string]string{"stream": st.Name, "parent": st.Parent},
+		Data:      data,
 	})
 	return nil
 }
@@ -322,6 +326,16 @@ func (s *EventEmittingStore) CreateStreamTag(ctx context.Context, tag *store.Str
 		Data:      map[string]string{"stream": tag.Stream, "tag": tag.Name, "kind": string(tag.Kind)},
 	})
 	return nil
+}
+
+// ReadTagSnapshot reads a release tag's copied blocks from the wrapped store,
+// which must keep them (store.TagSnapshotStore).
+func (s *EventEmittingStore) ReadTagSnapshot(ctx context.Context, projectID, stream, tagName string, after int64, limit int) (*store.TagSnapshotPage, error) {
+	ts, ok := s.inner.(store.TagSnapshotStore)
+	if !ok {
+		return nil, fmt.Errorf("%w: content store %T keeps no release snapshots", store.ErrNoTagSnapshot, s.inner)
+	}
+	return ts.ReadTagSnapshot(ctx, projectID, stream, tagName, after, limit)
 }
 
 func (s *EventEmittingStore) ListStreamTags(ctx context.Context, projectID, stream string) ([]*store.StreamTag, error) {
@@ -709,6 +723,64 @@ func (s *EventEmittingStore) ListUnitDecisions(ctx context.Context, projectID, s
 	return ds.ListUnitDecisions(ctx, projectID, stream)
 }
 
+var _ store.RejectionReader = (*EventEmittingStore)(nil)
+
+// ListRejectedDecisions forwards the optional RejectionReader capability. A
+// store without it holds no rejections to read.
+func (s *EventEmittingStore) ListRejectedDecisions(ctx context.Context, projectID, stream, variant string) ([]venue.UnitDecision, error) {
+	rr, ok := s.inner.(store.RejectionReader)
+	if !ok {
+		return nil, nil
+	}
+	return rr.ListRejectedDecisions(ctx, projectID, stream, variant)
+}
+
+// ListUnitDecisionsSince forwards the optional DecisionChangesReader
+// capability. A store without it answers with its whole ledger and position
+// 0, which a client reads as "ask for the whole ledger next time too".
+func (s *EventEmittingStore) ListUnitDecisionsSince(ctx context.Context, projectID, stream string, since int64) ([]venue.UnitDecision, int64, error) {
+	if dc, ok := s.inner.(store.DecisionChangesReader); ok {
+		return dc.ListUnitDecisionsSince(ctx, projectID, stream, since)
+	}
+	decisions, err := s.ListUnitDecisions(ctx, projectID, stream)
+	return decisions, 0, err
+}
+
+// DecisionsComponent forwards the optional DecisionsComponentReader
+// capability. A store without it folds its whole ledger.
+func (s *EventEmittingStore) DecisionsComponent(ctx context.Context, projectID, stream string) (string, error) {
+	if dc, ok := s.inner.(store.DecisionsComponentReader); ok {
+		return dc.DecisionsComponent(ctx, projectID, stream)
+	}
+	decisions, err := s.ListUnitDecisions(ctx, projectID, stream)
+	if err != nil {
+		return "", err
+	}
+	return venue.DecisionsComponent(decisions), nil
+}
+
+var _ store.RejectionLedger = (*EventEmittingStore)(nil)
+
+// RecordRepeatedDrafts forwards the optional RejectionLedger capability. A
+// draft started on the server counts toward a unit's stop through here.
+func (s *EventEmittingStore) RecordRepeatedDrafts(ctx context.Context, projectID, stream string, drafts []store.DraftBasis) error {
+	rl, ok := s.inner.(store.RejectionLedger)
+	if !ok {
+		return fmt.Errorf("content store %T keeps no rejection tallies", s.inner)
+	}
+	return rl.RecordRepeatedDrafts(ctx, projectID, stream, drafts)
+}
+
+// ListRejectionTallies forwards the optional RejectionLedger capability. A
+// store without it has counted no rejections.
+func (s *EventEmittingStore) ListRejectionTallies(ctx context.Context, projectID, stream string) ([]store.RejectionTally, error) {
+	rl, ok := s.inner.(store.RejectionLedger)
+	if !ok {
+		return nil, nil
+	}
+	return rl.ListRejectionTallies(ctx, projectID, stream)
+}
+
 // GetUnitDecision forwards the optional UnitDecisionReader capability. A store
 // without it holds no ledger to read, which reads as "no decision yet": the
 // same answer a unit awaiting its first decision gives.
@@ -789,6 +861,43 @@ func (s *EventEmittingStore) LastTargetAuthors(ctx context.Context, projectID, s
 		return nil, fmt.Errorf("content store %T keeps no target authorship", s.inner)
 	}
 	return as.LastTargetAuthors(ctx, projectID, stream, blockIDs, locales)
+}
+
+var _ store.DecisionProvenanceStore = (*EventEmittingStore)(nil)
+
+// DecisionProvenance forwards the optional DecisionProvenanceStore
+// capability. Carrying an overlay's review onto main on merge reads through
+// here which decisions a member reviewed, and carries none without it.
+func (s *EventEmittingStore) DecisionProvenance(ctx context.Context, projectID, stream string) (map[store.DecisionKey]store.DecisionProvenance, error) {
+	ps, ok := s.inner.(store.DecisionProvenanceStore)
+	if !ok {
+		return nil, fmt.Errorf("content store %T records no decision provenance", s.inner)
+	}
+	return ps.DecisionProvenance(ctx, projectID, stream)
+}
+
+var _ store.PushApplyStore = (*EventEmittingStore)(nil)
+
+// ApplyPush forwards the optional PushApplyStore capability. A governance
+// write through the context objects route projects the governance document
+// on one transaction through here, and projects nothing without it. Writes
+// fn makes on the transaction publish no events, as in the push worker,
+// which holds the store undecorated.
+func (s *EventEmittingStore) ApplyPush(ctx context.Context, fn func(store.PushApplier) error) error {
+	as, ok := s.inner.(store.PushApplyStore)
+	if !ok {
+		return fmt.Errorf("content store %T applies no push on a transaction", s.inner)
+	}
+	return as.ApplyPush(ctx, fn)
+}
+
+// PushApplied forwards the optional PushApplyStore capability.
+func (s *EventEmittingStore) PushApplied(ctx context.Context, jobID string) ([]byte, bool, error) {
+	as, ok := s.inner.(store.PushApplyStore)
+	if !ok {
+		return nil, false, fmt.Errorf("content store %T applies no push on a transaction", s.inner)
+	}
+	return as.PushApplied(ctx, jobID)
 }
 
 // EditionWriters forwards the optional EditionWriterStore capability, which

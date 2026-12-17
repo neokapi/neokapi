@@ -253,6 +253,15 @@ func (f *fakeConnector) Pull(_ context.Context, req *connectorpb.PullRequest) (*
 		resp.Level = lvl
 		resp.LevelReason = "the server could not be reached; last known at " + req.GetLastKnown()
 	}
+	// A pull at a release tag reports the pinned level, unless
+	// FAKE_DAEMON_IGNORES_AT makes the daemon one older than the field, which
+	// pulls the live translations.
+	if at := req.GetAt(); at != "" && resp.Level == "" {
+		resp.Level, resp.LevelReason = "pinned", "the translations release tag "+at+" holds"
+		if os.Getenv("FAKE_DAEMON_IGNORES_AT") != "" {
+			resp.Level, resp.LevelReason = "live", ""
+		}
+	}
 	return resp, f.record(connectorCall{
 		RPC: "Pull", Root: req.GetProject().GetRoot(), Locales: req.GetLocales(), Force: req.GetForce(), DryRun: req.GetDryRun(),
 		ListsUnwritten: req.GetListsUnwritten(), Stream: req.GetStream(),

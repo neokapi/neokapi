@@ -9,7 +9,7 @@ keywords: [React components, JSX extraction, translatable, neokapi-i18n, inline 
 
 Most JSX you already write extracts as it stands. Below are the rules the plugin applies, the warnings it gives when it makes a judgement call, and the few patterns that hide text from extraction and need an explicit fix.
 
-## Rules at a glance
+## Rules at a glance {#rules-at-a-glance}
 
 - **JSX text inside a translatable element** → extracted.
 - **Direct text inside a container (`<div>`, `<section>`, …)** → extracted (auto-promotion, silent).
@@ -28,9 +28,9 @@ Most JSX you already write extracts as it stands. Below are the rules the plugin
 - **Non-translatable elements on their own** (`<code>`, `<pre>`, `<kbd>`, `<var>`, `<script>`, `<style>`, `<textarea>`) → skipped.
 - **Elements marked `translate="no"`** (or any ancestor) → skipped.
 
-## Rules in detail
+## Rules in detail {#rules-in-detail}
 
-### Translatable JSX text
+### Translatable JSX text {#translatable-jsx-text}
 
 Headings, paragraphs, buttons, labels, options, `<span>`, `<strong>`, `<em>`, `<a>`, `<b>`, `<i>`: the whole set of elements the W3C HTML5 spec classifies as phrasing or translatable block content.
 
@@ -43,7 +43,7 @@ Headings, paragraphs, buttons, labels, options, `<span>`, `<strong>`, `<em>`, `<
 <option value="fr">French</option>      // ✓ extracted
 ```
 
-### Inline children: one block, paired markers
+### Inline children: one block, paired markers {#inline-children-one-block-paired-markers}
 
 When an element mixes text with inline children, the whole thing becomes one translatable block. Each inline element with children becomes a **paired marker** in the parent's text: the translator sees the inner words and can move the wrapping around:
 
@@ -74,7 +74,7 @@ The rule is uniform: **any inline element with at least one child becomes a pair
 
 JSX-element tokens always read `{=m<N>}`; the runtime distinguishes standalone from paired by looking for a matching `{/=m<N>}` close in the same scope. Variable tokens (`{userName}`, `{count}`) contain the JS identifier directly.
 
-### The explicit space
+### The explicit space {#the-explicit-space}
 
 JSX drops the whitespace around a line break, so a sentence that wraps needs
 `{" "}` where the space would otherwise be lost:
@@ -94,7 +94,7 @@ just as JSX text does.
 A literal with text in it, such as `{"!"}`, becomes a placeholder like any other
 expression.
 
-### Empty inline elements as standalone markers
+### Empty inline elements as standalone markers {#empty-inline-elements-as-standalone-markers}
 
 Much React UI looks like `<Button><Icon />Open File...</Button>`, an icon component followed by text. An inline element with no children becomes a single standalone marker, and the text around it extracts as usual:
 
@@ -109,7 +109,7 @@ This extracts as `"{=m0} Open File..."`, with `{=m0}` bound to the `<FolderOpen 
 
 An unmapped React component with children counts as block-level by default, and the warning suggests a `componentMap` entry (see "Unknown components" below). Because the marker rule covers only unmapped components with _no children_, a custom block-level component such as `<Panel><Heading>…</Heading></Panel>` stays out of the sentence around it.
 
-### Auto-promoted containers
+### Auto-promoted containers {#auto-promoted-containers}
 
 Strict W3C semantics classify `<div>` as a container and would skip `<div>Hello</div>`. React codebases put text in `<div>Label</div>` and `<section>Intro copy</section>` all the time, so neokapi-i18n **auto-promotes** a container element when it has:
 
@@ -126,7 +126,7 @@ neokapi({
 });
 ```
 
-### Fragments
+### Fragments {#fragments}
 
 A fragment root with inline content extracts as one block, same as a promoted container:
 
@@ -138,7 +138,7 @@ A fragment root with inline content extracts as one block, same as a promoted co
 
 The fragment has no tag of its own, so its descriptor is the literal `fragment`. A fragment and a `<p>` carrying the same words therefore hash apart, and moving content between them changes its key. Use a real element when the content is a paragraph, and a fragment where the surrounding markup can't take a wrapper.
 
-### Unknown components
+### Unknown components {#unknown-components}
 
 Component libraries like shadcn, Radix and MUI, and your own internal components, render to HTML elements that neokapi-i18n can't see from the call site. An unmapped React component with direct text content extracts anyway, with a warning that suggests how to stabilise the hash:
 
@@ -167,7 +167,7 @@ neokapi({
 
 **Why map it?** The hash is part of the translator's contract. With a `componentMap` entry, a later refactor from `TabsTrigger` to another library's `Tab` keeps every hash, as long as the underlying HTML is still `button`, and translators have nothing to re-review.
 
-### Translatable attributes
+### Translatable attributes {#translatable-attributes}
 
 Two buckets, with different scopes:
 
@@ -194,7 +194,7 @@ These all extract as written:
 
 Each attribute becomes its own translatable block.
 
-### Ternary attribute values
+### Ternary attribute values {#ternary-attribute-values}
 
 When a translatable attribute's value is a ternary with _both branches as plain string literals_, each branch extracts as its own block:
 
@@ -214,7 +214,7 @@ Mixed-shape ternaries (one literal, one computed, or both templates) _aren't_ st
 <Input placeholder={disabled ? t("Disabled ({reason})", { reason }) : t("Enabled")} />
 ```
 
-### Non-translatable elements
+### Non-translatable elements {#non-translatable-elements}
 
 These elements hold code or raw text, so their contents stay out of the
 catalog:
@@ -228,7 +228,7 @@ catalog:
 
 To flip one specific site: `<code translate="yes">...</code>`.
 
-### Code spans inside prose
+### Code spans inside prose {#code-spans-inside-prose}
 
 `<code>`, `<kbd>`, `<samp>` and `<var>` are also phrasing elements. A sentence
 that mentions a flag or a format id is one sentence, and cutting it at the span
@@ -242,8 +242,8 @@ the text between the tags is marked protected:
 </p>
 ```
 
-The block reads `"Say {=m0}json{/=m0} for the faithful readers."`, and its runs
-carry `json` with a do-not-translate flag. Translation, an AI pass and the `qps`
+The block reads `"Say {=m0}json{/=m0} for the faithful readers."`, and it marks
+`json` as do-not-translate. Translation, an AI pass and the `qps`
 pseudo-locale all leave it alone, so the reader gets the bytes you wrote while
 the prose around it is translated.
 
@@ -264,7 +264,7 @@ The compiled call site records these markings, so the runtime applies them too:
 [runtime pseudo mode](./modes.md#runtime-pseudo-translation) accents the prose
 and leaves the command alone, matching what a `qps` catalog holds.
 
-### Controls inside prose
+### Controls inside prose {#controls-inside-prose}
 
 HTML5 lets a control sit in the middle of a sentence, and a call to action is
 usually written that way:
@@ -300,7 +300,7 @@ keeps its own block:
 
 A toolbar of buttons therefore gives one message per button.
 
-### Attributes on an inline child
+### Attributes on an inline child {#attributes-on-an-inline-child}
 
 The words between an inline child's tags belong to the sentence around it. Its
 attributes are separate. The call site carries the element with its own props,
@@ -332,7 +332,7 @@ Nesting goes as deep as the markup does: `<a title="…"><img alt="…" /></a>`
 inside a paragraph is three blocks. An element marked `translate="no"` keeps
 its attributes out of the catalog along with its text.
 
-### Conditional JSX inside a sentence
+### Conditional JSX inside a sentence {#conditional-jsx-inside-a-sentence}
 
 A conditional renders an element or nothing, so the sentence around it cannot
 carry its words:
@@ -367,7 +367,7 @@ extracts:
 A bare string literal in a conditional branch (`{cond ? "A" : "B"}`) extracts as
 a block of its own, inside a sentence or alone. See [Literals in a conditional’s branches](#literals-in-a-conditionals-branches).
 
-### An element in a plain expression
+### An element in a plain expression {#an-element-in-a-plain-expression}
 
 A block lifts every sibling expression into a named placeholder, and the name
 is all the translator sees:
@@ -405,7 +405,7 @@ nowhere to put an element: an `aria-label`, a `title`, a `t()` result. Handing
 one a React element logs a warning in development and renders nothing useful,
 so keep elements in JSX.
 
-### Literals in a conditional's branches
+### Literals in a conditional's branches {#literals-in-a-conditionals-branches}
 
 A conditional renders one of its branches as text:
 
@@ -428,7 +428,7 @@ Two branches take a different path. A JSX element is extracted as the element it
 
 A conditional inside an element whose content is never prose is left alone, so `<code>{a ? "x = 1" : "y = 2"}</code>` and anything under `translate="no"` stay as written.
 
-### Opting out with `translate="no"`
+### Opting out with `translate="no"` {#opting-out-with-translateno}
 
 Standard HTML; it works on any element and its descendants:
 
@@ -465,7 +465,7 @@ A parent whose only text sits inside such a child has nothing to translate, so i
 // ✗ no message
 ```
 
-### Rules for recurring patterns
+### Rules for recurring patterns {#rules-for-recurring-patterns}
 
 For a pattern that recurs across many files, add a rule to your plugin config instead of marking each element:
 
@@ -481,11 +481,11 @@ neokapi({
 
 Selectors: plain tag (`code`), class (`.code-block`), attribute presence (`[data-testid]`), or attribute value (`[role="alert"]`).
 
-## What still needs explicit handling
+## What still needs explicit handling {#what-still-needs-explicit-handling}
 
 The extractor reads only what it can analyse statically. The patterns below hide text from it, and each has a standard fix.
 
-### Strings in JS data structures
+### Strings in JS data structures {#strings-in-js-data-structures}
 
 ```tsx
 const THEMES = [
@@ -509,7 +509,7 @@ const THEMES = [
 
 Caught by the `prefer-t-for-label-props` lint rule (off by default; opt in via `recommendedStrict`).
 
-### Dynamic label expressions
+### Dynamic label expressions {#dynamic-label-expressions}
 
 The render-side mirror of the above: `{obj.label}` / `{item.title}` rendered as JSX text. The extractor finds an expression container and emits a placeholder; the string it resolves to at runtime never becomes a translation unit.
 
@@ -520,7 +520,7 @@ The render-side mirror of the above: `{obj.label}` / `{item.title}` rendered as 
 
 Fix by wrapping the _source_ data with `t()` (same as "Strings in JS data structures" above). The [`prefer-t-for-label-expr`](./linting#prefer-t-for-label-expr) lint rule flags the render site to prompt the refactor.
 
-### Template literal in a ternary branch
+### Template literal in a ternary branch {#template-literal-in-a-ternary-branch}
 
 ```tsx
 // ✗ the words inside the template never extract
@@ -535,7 +535,7 @@ A template literal is one expression, so extraction reads it whole and the words
 
 The `"Idle"` beside it needs nothing: a plain string literal in a branch extracts on its own (see [Literals in a conditional's branches](#literals-in-a-conditionals-branches)). Caught by [`no-ternary-literals-in-jsx-child`](./linting#no-ternary-literals-in-jsx-child), which leaves a format-only template such as `` `${pct}%` `` alone.
 
-### Module-level `t()` gotcha
+### Module-level `t()` gotcha {#module-level-t-gotcha}
 
 `t()` reads the active dictionary **at call time**. A module-level const evaluates once, at import time, typically _before_ `loadTranslations()` has finished, so it keeps the fallback-language text for the life of the page.
 
@@ -567,7 +567,7 @@ function Chip({ cat }: { cat: string }) {
 }
 ```
 
-### Double-translation: already-translated values inside translatable blocks
+### Double-translation: already-translated values inside translatable blocks {#double-translation-already-translated-values-inside-translatable-blocks}
 
 This shows up in pseudo-translation. If you render a `t()`-resolved string as a child of an element that the extractor also treats as a block, pseudo-translation applies _twice_: the inner `t()` adds its markers, and the outer element's translation wraps around them:
 
@@ -589,7 +589,7 @@ Fix: mark the outer element `translate="no"` so the inner `t()` call supplies th
 
 You can also lift the whole string into a single `t()` call with placeholders. That is awkward when one half is a translated label and the other a numeric count.
 
-## Translator notes
+## Translator notes {#translator-notes}
 
 Attach a note to an element so translators see context when they open the block:
 
@@ -603,7 +603,7 @@ Or via a rule:
 rules: [{ selector: ".legal-copy", locNote: "Legal team must review" }];
 ```
 
-## Summary: what goes where
+## Summary: what goes where {#summary-what-goes-where}
 
 | Source pattern                            | Extracted? | Notes                                                                    |
 | ----------------------------------------- | ---------- | ------------------------------------------------------------------------ |
@@ -631,7 +631,7 @@ rules: [{ selector: ".legal-copy", locNote: "Legal team must review" }];
 | `<div actions={<Button>Go</Button>}>Hi</div>` | yes    | two blocks: JSX in a prop extracts as well                               |
 | `<p>Read <a>docs</a>{" "}now</p>`         | yes        | one block; the explicit space is text, not a variable                    |
 
-## Related
+## Related {#related}
 
 - [`t()` escape hatch](./t-escape-hatch): for strings in JS data and template literals in a branch.
 - [Plurals and select](./plurals-and-select): count-aware and choice-based text.

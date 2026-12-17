@@ -14,7 +14,7 @@ import (
 
 // Reading a projection as of an instant: the operations the log accepted by
 // then, folded the way a rebuild applies them. Nothing here writes; the
-// readers serve the decision context (C-04), which reconstructs what governed
+// readers serve the decision context (the block state and the decision record AD), which reconstructs what governed
 // a decision when it was made.
 
 // LogReader is what reading a projection as of an instant needs of the log:

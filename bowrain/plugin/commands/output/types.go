@@ -205,7 +205,7 @@ type PullOutput struct {
 	Held []connector.UnwrittenEdition `json:"held,omitempty"`
 
 	// Level says which translations the pull wrote: "live" (the server's),
-	// "last-known" (the last pull that reached the server, when this one could
+	// "pinned" (the ones a release tag holds, with --at), "last-known" (the last pull that reached the server, when this one could
 	// not), or "source" (none: the server could not be reached and no pull had
 	// recorded any). LevelReason says why a pull fell back.
 	Level       string `json:"level,omitempty"`
@@ -352,7 +352,7 @@ type PushOutput struct {
 
 	// Loop status (the recipe's server policy + web destinations): whether the
 	// server converges on push, and where the pushed content lands.
-	Converge   string `json:"converge,omitempty"` // on-push | manual
+	Converge   string `json:"converge,omitempty"` // on-push | manual | preview
 	ProjectURL string `json:"project_url,omitempty"`
 	ReviewURL  string `json:"review_url,omitempty"`
 }
@@ -517,6 +517,11 @@ func plural(kind string, n int) string {
 	return kind + "s"
 }
 
+// ConvergePreview is PushOutput.Converge for a preview push, which lands in an
+// overlay stream: the server recycles and checks it and drafts
+// nothing.
+const ConvergePreview = "preview"
+
 // formatLoopStatus closes a real push with the loop hand-off: what the server
 // does next under the project's convergence policy, and where to follow the
 // work. Silent on dry runs and no-op pushes: nothing new entered the loop.
@@ -533,6 +538,8 @@ func (o PushOutput) formatLoopStatus(w io.Writer) {
 		fmt.Fprintln(w, "Convergence: on-push. The server now translates, checks, and queues review for this push")
 	case "manual":
 		fmt.Fprintln(w, "Convergence: manual. Run 'kapi up' (or start a run from the web) to converge")
+	case ConvergePreview:
+		fmt.Fprintln(w, "Preview: content memory fills what it holds and checks run. Nothing is drafted with AI")
 	}
 	if o.ProjectURL != "" {
 		fmt.Fprintf(w, "Project: %s\n", o.ProjectURL)
@@ -836,6 +843,21 @@ func (o StreamCreateOutput) FormatText(w io.Writer) error {
 		fmt.Fprintf(w, "Description: %s\n", o.Description)
 	}
 	fmt.Fprintf(w, "\nSwitch to it with: kapi push --stream %s\n", o.Name)
+	return nil
+}
+
+// StreamTagOutput represents the result of kapi stream tag.
+type StreamTagOutput struct {
+	Name     string `json:"name"`
+	Stream   string `json:"stream"`
+	Kind     string `json:"kind"`
+	Cursor   int64  `json:"cursor"`
+	Snapshot bool   `json:"snapshot"`
+}
+
+func (o StreamTagOutput) FormatText(w io.Writer) error {
+	fmt.Fprintf(w, "Tagged the translations of stream %s as release %s\n", o.Stream, o.Name)
+	fmt.Fprintf(w, "\nPull them again with: kapi pull --at %s\n", o.Name)
 	return nil
 }
 

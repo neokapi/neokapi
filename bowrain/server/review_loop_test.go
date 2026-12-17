@@ -65,8 +65,15 @@ func newReviewLoopHarness(t *testing.T) (*Server, *stubForgeConnector, string, s
 	}
 	useInMemoryTerms(s)
 	s.convergence = newConvergenceOrchestrator(s)
+	s.convergence.reconcileEvery = 25 * time.Millisecond
+	// Main counts as quiet soon after its last view ends, so delivery
+	// follows within the test's wait.
+	s.convergence.activityQuiet = 200 * time.Millisecond
+	s.convergence.StartReconciler()
+	t.Cleanup(func() { s.convergence.Close(context.Background()) })
 	s.subscribeForgeDelivery()
 	s.subscribeReviewCompletion()
+	s.subscribeConvergenceConsumers()
 
 	ctx := context.Background()
 	ws := &platauth.Workspace{ID: "ws-rl", Name: "RL", Slug: "rl"}

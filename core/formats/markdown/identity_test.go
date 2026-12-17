@@ -361,7 +361,7 @@ func TestMarkdownNames_HeadingSurvivesBeingReworded(t *testing.T) {
 	v1 := readBlocksForReconcile(t, "# Guide\n\n## Install\n\nAlpha\n")
 	prior := make([]reconcile.Prior, 0, len(v1))
 	keys := map[string]string{}
-	for i, r := range reconcile.Blocks(doc, v1, nil) {
+	for i, r := range reconcile.Blocks(doc, doc, v1, nil) {
 		u := reconcile.Identify(doc, v1[i])
 		u.Key = r.Key
 		prior = append(prior, u)
@@ -370,7 +370,7 @@ func TestMarkdownNames_HeadingSurvivesBeingReworded(t *testing.T) {
 
 	v2 := readBlocksForReconcile(t, "# Guide\n\n## Installation\n\nAlpha\n")
 	got := map[string]reconcile.Result{}
-	for _, r := range reconcile.Blocks(doc, v2, prior) {
+	for _, r := range reconcile.Blocks(doc, doc, v2, prior) {
 		got[r.Block.SourceText()] = r
 	}
 

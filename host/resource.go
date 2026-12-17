@@ -22,12 +22,41 @@ type ResourceInfo struct {
 	Modified time.Time `json:"modified"`
 }
 
+// resourceFlagAnnotation marks the flags AddResourceFlags registers.
+const resourceFlagAnnotation = "kapi_resource_flag"
+
 // AddResourceFlags adds the --name, --local, and --file flags to a command.
 // These are mutually exclusive; default behavior (no flag) is the same as --local.
 func AddResourceFlags(cmd Command) {
 	cmd.Flags().String("name", "", "named resource in KAPI_HOME (e.g. --name project-terms)")
 	cmd.Flags().Bool("local", false, "use resource in current directory")
 	cmd.Flags().String("file", "", "explicit path to resource file")
+	for _, n := range []string{"name", "local", "file"} {
+		_ = cmd.Flags().SetAnnotation(n, resourceFlagAnnotation, []string{"true"})
+	}
+}
+
+// resourceFlags reads the --name, --local and --file flags AddResourceFlags
+// registered. A flag of the same name that means something else on another
+// command reads as unset: `kapi up --local` runs the loop on this machine, and
+// `kapi context redraft --file` names the document that holds a block. Neither
+// selects a standalone store.
+func resourceFlags(cmd Command) (name string, local bool, file string) {
+	fs := cmd.Flags()
+	own := func(n string) bool {
+		f := fs.Lookup(n)
+		return f != nil && f.Annotations[resourceFlagAnnotation] != nil
+	}
+	if own("name") {
+		name, _ = fs.GetString("name")
+	}
+	if own("local") {
+		local, _ = fs.GetBool("local")
+	}
+	if own("file") {
+		file, _ = fs.GetString("file")
+	}
+	return name, local, file
 }
 
 // resolveResourcePath resolves a resource file path from the --name, --local, and
@@ -44,9 +73,7 @@ func AddResourceFlags(cmd Command) {
 //
 // Parent directories are created on demand.
 func resolveResourcePath(cmd Command, kind, defaultFilename string) (string, error) {
-	name, _ := cmd.Flags().GetString("name")
-	local, _ := cmd.Flags().GetBool("local")
-	file, _ := cmd.Flags().GetString("file")
+	name, local, file := resourceFlags(cmd)
 
 	// Check mutual exclusivity.
 	flagCount := 0

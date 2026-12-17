@@ -11,14 +11,14 @@ A tool reads the Parts of a run and acts on the ones it handles, usually
 Blocks. You build it on `tool.BaseTool`, set a handler for each Part type you
 want, and register it.
 
-## Using BaseTool
+## Using BaseTool {#using-basetool}
 
 Build a `tool.BaseTool` and set handler function fields for the Part types you
 want to process. Parts you don't handle pass through unchanged. There are two
 families of handler.
 
 For **Block** parts, set exactly ONE capability-typed handler: the parameter
-type bounds what the tool may write (immutability model, E-03):
+type bounds what the tool may write (immutability model, [the tool system](architecture/engine/tool-system.md)):
 
 - `Annotate(tool.BlockView) error`: read-only; writes only overlays,
   annotations, and properties.
@@ -60,7 +60,7 @@ func NewUppercaseTool() *tool.BaseTool {
 }
 ```
 
-## Tool Categories
+## Tool Categories {#tool-categories}
 
 | Category      | Responsibility                  | Examples                                      |
 | ------------- | ------------------------------- | --------------------------------------------- |
@@ -69,7 +69,7 @@ func NewUppercaseTool() *tool.BaseTool {
 | **Validate**  | Check quality without modifying | rule-based checks, word count, spell check    |
 | **Convert**   | Transform representations       | Encoding conversion, line break normalization |
 
-## Overriding Process
+## Overriding Process {#overriding-process}
 
 If you need full control over the processing loop (for example, to accumulate
 state across many Parts, or to emit more Parts than you consume), define a named
@@ -96,7 +96,7 @@ func (t *MyTool) Process(ctx context.Context, in <-chan *model.Part, out chan<- 
 }
 ```
 
-## Registration
+## Registration {#registration}
 
 Register your tool in a `ToolRegistry`, mapping a name to a factory:
 
@@ -111,21 +111,21 @@ Use `RegisterWithSchema` instead to attach a parameter schema, and
 `SetConfigFactory` so a YAML step's `config:` is passed to the tool; see
 [Tool Authoring with Parameter Schemas](/contribute/tool-authoring).
 
-## Built-in Tools
+## Built-in Tools {#built-in-tools}
 
 The framework's built-in tools are registered with their parameter schemas. The
 [Tool Reference](/tools) is generated from those schemas and lists every tool
 in the current build with its name, description and parameters. For how the
 built-ins map to the kinds of work above, see [Tools](/framework/tools).
 
-### Schema-Driven CLI Flags
+### Schema-Driven CLI Flags {#schema-driven-cli-flags}
 
 Built-in tools take their CLI flags from their config structs: each field with a
 `schema:"..."` tag becomes a flag, and `schema:"-"` excludes a field. The
 `NewToolFromConfig` pattern lets the flow engine build a tool from YAML
 configuration by mapping config keys to struct fields.
 
-### Registering Built-in Tools
+### Registering Built-in Tools {#registering-built-in-tools}
 
 All built-in tools can be registered into a registry at once, each with its
 parameter schema:
@@ -180,8 +180,8 @@ termEnforceTool := terms.NewTermEnforceTool(tb, terms.TermEnforceConfig{
 })
 ```
 
-## Related
+## Related {#related}
 
 - [Tool Authoring with Parameter Schemas](/contribute/tool-authoring): declaring parameters and registering with a schema.
-- [E-03: The tool system](/contribute/architecture/engine/e-03-tool-system): handler views, placement and side effects.
+- [The tool system](/contribute/architecture/engine/tool-system): handler views, placement and side effects.
 - [Interface Reference](/contribute/interfaces): the `Tool` interface and `BaseTool`.

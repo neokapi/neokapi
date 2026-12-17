@@ -33,7 +33,7 @@ distinction.
 Implemented in Go at
 [`memory/kmb`](https://github.com/neokapi/neokapi/tree/main/memory/kmb).
 
-## When kapi writes one
+## When kapi writes one {#when-kapi-writes-one}
 
 - `kapi memory export --format bundle`: the explicit export.
 - `kapi pack`: as the `memory.json` member inside a
@@ -43,7 +43,7 @@ Implemented in Go at
 `kapi memory import`. When the flag is omitted, the format is resolved from the
 file's extension.
 
-## Envelope
+## Envelope {#envelope}
 
 ```json
 {
@@ -65,7 +65,7 @@ file's extension.
 | `entries` | array | The content-memory entries. Always present. |
 | `importSessions` | array | Per-file import metadata referenced by `Origin.sessionId`. Optional. |
 
-## Entry
+## Entry {#entry}
 
 An entry is **multilingual**, which most separates it from TMX. There is no
 authoritative source language at this layer: `variants` is a map of locale to
@@ -89,7 +89,7 @@ Variant content reuses the same `Run` serialization the
 codes, placeholders, and plural/select constructs survive an export/import
 round trip unchanged.
 
-### Entity mappings
+### Entity mappings {#entity-mappings}
 
 An `EntityMapping` tracks one named entity across every variant of the entry
 (a product name, a number, a date) and can cross-link it to a terms concept.
@@ -104,7 +104,7 @@ An `EntityMapping` tracks one named entity across every variant of the entry
 `values` positions are offsets within that locale's variant, so an entity is
 locatable as well as named.
 
-### Origins and import sessions
+### Origins and import sessions {#origins-and-import-sessions}
 
 `origins` records provenance per entry (`source`, `key`, `reference`,
 `addedAt`, `addedBy`, `sessionId`). Where an entry arrived through a file
@@ -118,7 +118,7 @@ Splitting session metadata out of each entry keeps a large import from
 repeating the same twenty fields on every row while still letting any entry
 answer where it came from.
 
-## Why JSON and not JSON Lines
+## Why JSON and not JSON Lines {#why-json-and-not-json-lines}
 
 Overlays ship in both `.overlays.json` and `.overlays.jsonl`; content memory has
 no line-delimited form.
@@ -135,7 +135,7 @@ and JSON expresses that directly. JSON Lines would mean inventing a framing
 convention to say which line is the envelope and how the two record types
 interleave.
 
-## What the bundle leaves out
+## What the bundle leaves out {#what-the-bundle-leaves-out}
 
 - **The SQLite store's indexes.** FTS5 and fuzzy-match side tables are derived;
   `kapi memory import` rebuilds them after a bulk load.
@@ -143,7 +143,7 @@ interleave.
 - **Fuzzy-match scores or thresholds.** Matching is a runtime concern driven by
   the recipe, and stored content carries none.
 
-## Relationship to TMX
+## Relationship to TMX {#relationship-to-tmx}
 
 TMX is supported (`--format tmx`) and is the right choice for handing content
 to a tool outside this project. It is a **lossy** tier: it has no
@@ -155,7 +155,7 @@ Export to TMX to interoperate; keep the bundle when the content is staying
 inside kapi. [Choosing a format](/reference/serialization/choosing) covers the
 trade-off in full.
 
-## See also
+## See also {#see-also}
 
 - [Overview](/reference/serialization/overview): store, bundle, and exported artifact.
 - [Terms](/reference/serialization/terms): the terminology bundle and its lookup ladder.

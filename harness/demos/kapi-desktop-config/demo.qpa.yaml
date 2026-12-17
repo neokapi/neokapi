@@ -1,0 +1,50 @@
+id: kapi-desktop-config
+title: Ṣẹṭṭịṇg̣ṣ ạṇḍ ẠP̣Ị ḳẹỵṣ
+subtitle: "Ạḍḍ ạ p̣ṛọṿịḍẹṛ ḳẹỵ, çḥọọṣẹ ṭḥẹ ạp̣p̣ẹạṛạṇçẹ, ạṇḍ ṣẹẹ ỵọụṛ p̣ḷụg̣ịṇṣ."
+kind: use-case
+publishAs: kapi-desktop-config
+terminal: desktop
+brand: desktop
+needsAi: false
+# One continuous narration read: uniform voice speed and tone across scenes.
+oneshot: true
+aspects:
+  - Appearance
+  - API keys
+  - Plugins
+outro:
+  line: "Ạḍḍ ỵọụṛ ḳẹỵ ọṇçẹ, ịṇ Ạp̣p̣ Ṣẹṭṭịṇg̣ṣ."
+
+narration:
+  - id: title
+    kind: title
+    text: >-
+      Ỵọụ'ḷḷ ạḍḍ ạṇ ẠP̣Ị ḳẹỵ ạṇḍ ḷọọḳ ạṭ ṭḥẹ ọṭḥẹṛ ạp̣p̣ ṣẹṭṭịṇg̣ṣ.
+  - id: open-settings
+    kind: desktop
+    beat: open-settings
+    caption: Ọp̣ẹṇ ṭḥẹ ạp̣p̣ ṣẹṭṭịṇg̣ṣ.
+    text: >-
+      Ọṇ ṭḥẹ Ọp̣ẹṇ ṣçṛẹẹṇ, çḷịçḳ Ṣẹṭṭịṇg̣ṣ.
+  - id: general
+    kind: desktop
+    beat: general
+    caption: "Ḷịg̣ḥṭ, ḍạṛḳ, ọṛ ṭḥẹ ṣạṃẹ ạṣ ỵọụṛ ṣỵṣṭẹṃ."
+    text: >-
+      Ọṇ Ģẹṇẹṛạḷ, çḥọọṣẹ Ḷịg̣ḥṭ, Ḍạṛḳ ọṛ Ṣỵṣṭẹṃ, ạṇḍ ṭḥẹ ạp̣p̣ ḷạṇg̣ụạg̣ẹ.
+  - id: credentials
+    kind: desktop
+    beat: credentials
+    caption: Ỵọụṛ ḳẹỵ ịṣ ṣṭọṛẹḍ ịṇ ṭḥẹ ḳẹỵçḥạịṇ.
+    text: >-
+      Ọṇ ẠỊ Ṃọḍẹḷṣ, çḷịçḳ Ạḍḍ Çṛẹḍẹṇṭịạḷṣ, çḥọọṣẹ ạ ṃọḍẹḷ, ạṇḍ p̣ạṣṭẹ ỵọụṛ ẠP̣Ị ḳẹỵ. Ṭḥẹ ḳẹỵ ịṣ ṣṭọṛẹḍ ịṇ ỵọụṛ Ṃạç'ṣ ḳẹỵçḥạịṇ, ạp̣ạṛṭ f̣ṛọṃ ỵọụṛ p̣ṛọj̣ẹçṭ f̣ịḷẹṣ.
+  - id: plugins
+    kind: desktop
+    beat: plugins
+    caption: P̣ḷụg̣ịṇṣ ạḍḍ f̣ịḷẹ f̣ọṛṃạṭṣ ạṇḍ ṭọọḷṣ.
+    text: >-
+      P̣ḷụg̣ịṇṣ ḷịṣṭṣ ẉḥạṭ ịṣ ịṇṣṭạḷḷẹḍ. Ạ p̣ḷụg̣ịṇ ạḍḍṣ f̣ịḷẹ f̣ọṛṃạṭṣ ọṛ ṭọọḷṣ. Ọp̣ẹṇ ṭḥẹ Ạṿạịḷạḅḷẹ ṭạḅ ṭọ ịṇṣṭạḷḷ ọṇẹ.
+  - id: outro
+    kind: outro
+    text: >-
+      Ạḍḍ ỵọụṛ ḳẹỵ ọṇçẹ. Ẹṿẹṛỵ p̣ṛọj̣ẹçṭ ọṇ ṭḥịṣ Ṃạç ụṣẹṣ ịṭ.

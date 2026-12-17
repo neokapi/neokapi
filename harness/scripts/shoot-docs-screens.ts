@@ -133,26 +133,58 @@ async function newContext(browser: Browser, theme: Theme): Promise<BrowserContex
 
 // ── Kapi Desktop, from the Kapi Storybook ────────────────────────────────────
 
-/** Each docs name, the story that shows that screen, and the story's args. */
-interface DesktopShot {
+/**
+ * What a shot must show, so a story that renders another screen fails the run
+ * rather than writing a docs image of the wrong page. `heading` is the page
+ * title (the `h1`); `marker` is an element only that screen renders, for a
+ * screen whose title does not name it.
+ */
+type Shows = { heading: string | RegExp; marker?: string } | { heading?: string | RegExp; marker: string };
+
+/** Each docs name, the story that shows that screen, and what it must show. */
+type DesktopShot = {
   name: string;
   story: string;
   /** Wait for this before shooting; the story's own root is the default. */
   ready?: string;
-}
+} & Shows;
 
 const DESKTOP_SHOTS: DesktopShot[] = [
-  { name: "open", story: "components-openscreen--recent-folders" },
-  { name: "overview", story: "project-screens-overview--suggestions-pending" },
-  { name: "decide", story: "components-contexthub--whats-new" },
-  { name: "reader", story: "project-screens-reader--findings-with-fixes" },
-  { name: "rules", story: "project-screens-rules--kept-by" },
-  { name: "assistants", story: "components-contexthub--assistants" },
-  { name: "share", story: "components-contexthub--share" },
-  { name: "languages", story: "pages-reviewsetuppage--source-only" },
-  { name: "review", story: "project-reviewpage--queue" },
-  { name: "context-home", story: "components-apphome--several-projects" },
+  { name: "open", story: "components-openscreen--recent-folders", marker: '[data-slot="open-screen"]' },
+  { name: "overview", story: "project-screens-overview--suggestions-pending", marker: '[data-slot="overview-counts"]' },
+  { name: "decide", story: "components-contexthub--whats-new", heading: / · Decide$/ },
+  { name: "reader", story: "project-screens-reader--findings-with-fixes", marker: '[data-slot="reader-blocks"]' },
+  { name: "rules", story: "project-screens-rules--kept-by", marker: '[data-slot="kept-rules"]' },
+  { name: "assistants", story: "components-contexthub--assistants", heading: "Assistants" },
+  { name: "share", story: "components-contexthub--share", heading: "Share", marker: '[data-slot="share-ladder"]' },
+  { name: "languages", story: "pages-reviewsetuppage--source-only", marker: '[data-slot="review-setup-page"]' },
+  { name: "review", story: "project-reviewpage--queue", heading: "Review", marker: '[data-slot="review-actions"]' },
+  {
+    name: "context-home",
+    story: "components-apphome--several-projects",
+    heading: "Your context",
+    marker: '[data-slot="app-home"]',
+  },
 ];
+
+/** Fail when the story shows another page than the one the shot names. */
+async function assertShows(page: Page, shot: DesktopShot): Promise<void> {
+  const root = page.locator("#storybook-root");
+  const headings = (await root.locator("h1").allInnerTexts()).map((t) => t.trim());
+  const problems: string[] = [];
+  if (shot.heading !== undefined) {
+    const want = shot.heading;
+    const match = (t: string) => (typeof want === "string" ? t === want : want.test(t));
+    if (!headings.some(match)) problems.push(`no page title ${String(want)}`);
+  }
+  if (shot.marker && !(await root.locator(shot.marker).first().isVisible())) {
+    problems.push(`nothing visible matches ${shot.marker}`);
+  }
+  if (problems.length) {
+    const shown = headings.length ? headings.map((h) => `"${h}"`).join(", ") : "none";
+    throw new Error(`${shot.name} (${shot.story}): ${problems.join("; ")}; the page titles shown: ${shown}`);
+  }
+}
 
 /** Serve a built Storybook directory on a free port. */
 async function serveStatic(root: string): Promise<{ url: string; close: () => Promise<void> }> {
@@ -191,7 +223,7 @@ async function serveStatic(root: string): Promise<{ url: string; close: () => Pr
   };
 }
 
-async function shootDesktop(outRoot: string, storybookUrl?: string): Promise<void> {
+async function shootDesktop(outRoot: string, storybookUrl?: string, only?: string[]): Promise<void> {
   let base = storybookUrl?.replace(/\/+$/, "");
   let close = async () => {};
   if (!base) {
@@ -204,7 +236,8 @@ async function shootDesktop(outRoot: string, storybookUrl?: string): Promise<voi
     close = served.close;
   }
   const index = (await (await fetch(`${base}/index.json`)).json()) as { entries: Record<string, unknown> };
-  const missing = DESKTOP_SHOTS.filter((s) => !index.entries[s.story]).map((s) => s.story);
+  const shots = only?.length ? DESKTOP_SHOTS.filter((s) => only.includes(s.name)) : DESKTOP_SHOTS;
+  const missing = shots.filter((s) => !index.entries[s.story]).map((s) => s.story);
   if (missing.length) throw new Error(`the Storybook has no story ${missing.join(", ")}`);
 
   const browser = await chromium.launch();
@@ -212,13 +245,14 @@ async function shootDesktop(outRoot: string, storybookUrl?: string): Promise<voi
     for (const theme of THEMES) {
       const context = await newContext(browser, theme);
       const page = await context.newPage();
-      for (const shot of DESKTOP_SHOTS) {
+      for (const shot of shots) {
         // The preview's theme decorator reads the `theme` global; the locale
         // global pins the English catalog.
         const url = `${base}/iframe.html?id=${shot.story}&viewMode=story&globals=theme:${theme};locale:en`;
         await page.goto(url, { waitUntil: "load" });
         await page.waitForSelector(shot.ready ?? "#storybook-root > *", { timeout: 30_000 });
         await waitSettled(page, shot.name);
+        await assertShows(page, shot);
         await shoot(page, path.join(outRoot, theme, `${shot.name}.png`), "#storybook-root > *");
       }
       await context.close();
@@ -300,6 +334,20 @@ interface WebShot {
   crop?: string;
   /** A signed-out page. */
   anonymous?: boolean;
+  /**
+   * The document title the page sets, for a screen whose ready selector does
+   * not name it alone. A shot whose page has another title fails the run.
+   */
+  title?: RegExp;
+}
+
+/** Fail when the page shows another screen than the one the shot names. */
+async function assertWebShows(page: Page, shot: WebShot): Promise<void> {
+  if (!shot.title) return;
+  const title = await page.title();
+  if (!shot.title.test(title)) {
+    throw new Error(`${shot.name}: the page title is "${title}", not ${String(shot.title)}`);
+  }
 }
 
 const MAIN = "main";
@@ -420,7 +468,8 @@ const WEB_SHOTS: WebShot[] = [
   },
   {
     name: "members",
-    open: (c) => go(c, "/settings/members", MAIN),
+    open: (c) => go(c, "/settings/members", '[data-testid="invite-manager"]'),
+    title: /^Members · /,
   },
   {
     name: "automations",
@@ -435,7 +484,8 @@ const WEB_SHOTS: WebShot[] = [
   },
   {
     name: "settings",
-    open: (c) => go(c, "/settings", MAIN),
+    open: (c) => go(c, "/settings", '[data-testid="settings-heading"]'),
+    title: /^Settings · /,
   },
 ];
 
@@ -482,6 +532,7 @@ async function shootBowrain(outRoot: string, only?: string[]): Promise<void> {
         const c: WebCtx = { page, theme, ws: `${BASE()}/${slug}`, pid };
         await shot.open(c);
         await waitSettled(page, shot.name);
+        await assertWebShows(page, shot);
         await shoot(page, path.join(outRoot, theme, `${shot.name}.png`), shot.crop ?? (shot.anonymous ? undefined : MAIN));
         await context.close();
       }
@@ -506,7 +557,7 @@ async function main(): Promise<void> {
   const outRoot = path.resolve(out);
   const only = flag("--only")?.split(",");
   console.log(`${mode} → ${path.relative(REPO_ROOT, outRoot) || outRoot}`);
-  if (mode === "desktop") await shootDesktop(outRoot, flag("--storybook"));
+  if (mode === "desktop") await shootDesktop(outRoot, flag("--storybook"), only);
   else await shootBowrain(outRoot, only);
 }
 

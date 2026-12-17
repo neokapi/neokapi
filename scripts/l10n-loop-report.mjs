@@ -59,7 +59,7 @@ const MAX_EXAMPLES = 20;
  * by the projection markers — because CLI help quotes JSON, and a translated
  * word inside `{"reason":"findings"}` is prose, not a placeholder that moved.
  */
-const TOKEN = /\{\/?=?[A-Za-z_][A-Za-z0-9_.-]*\}|%[-+ #0]*[0-9.*]*[sdvqxXofFeEgGtTcpbU%]/g;
+const TOKEN = /\{\/?=?[A-Za-z_][A-Za-z0-9_.-]*\}|%(?:[-+#0]*[0-9.*]*[sdvqxXofFeEgGtTcpbU%]|[-+#0]* [-+ #0]*[0-9.*]*[sdvqxXofFeEgGtTcpbU%](?![\p{L}\p{N}]))/gu;
 
 function tokens(text) {
   return (text.match(TOKEN) ?? []).sort();

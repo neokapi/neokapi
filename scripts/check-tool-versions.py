@@ -241,6 +241,12 @@ PINS = [
         "note": "The local stack and the blob store tests run the same server: raise testimage.go with the compose file, then run the s3blob tests.",
     },
     {
+        "name": "BuildKit image",
+        "where": [(".github/workflows/*.yml", r"image=ghcr\.io/neokapi/buildkit:v(\d+\.\d+\.\d+)@sha256:[0-9a-f]{64}")],
+        "latest": ("github-release", "moby/buildkit"),
+        "note": "Mirror the new version first (mirror-images.yml), then change the version and the digest in every workflow.",
+    },
+    {
         "name": "AWS CLI image",
         "where": [
             ("bowrain/compose*.yaml", r"amazon/aws-cli:([\w.]+)"),

@@ -5,7 +5,7 @@
 import type { NeighboursAnswer, ProjectScope, RelationSubject } from "@neokapi/bowrain-client";
 import { bars, shelfOf } from "@neokapi/context-explorer/explore/model.ts";
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
-import { useTranslation } from "react-i18next";
+import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 
 import { pointName, useConceptUses } from "../../lib/explore";
 import { languageLabel } from "../../lib/feed";
@@ -34,14 +34,13 @@ function WhereUsed({
   answer: NeighboursAnswer;
   onOpen: (ref: RelationSubject) => void;
 }) {
-  const { t } = useTranslation();
   const where = shelfOf(answer.shelves, "sits_at");
   if (!where) return null;
   return (
     <View className="gap-2 py-3" testID="explore-shelf-where">
-      <SectionHeader title={t("explore.shelf.sits_at_term")} count={where.total} />
+      <SectionHeader title="Where it's used" count={where.total} />
       {where.items.length === 0 ? (
-        <Text className="text-muted-foreground px-5 text-base">{t("explore.notUsed")}</Text>
+        <Text className="text-muted-foreground px-5 text-base">Not used anywhere yet</Text>
       ) : (
         <View className="bg-card mx-4 overflow-hidden rounded-2xl">
           {bars(where.items).map(({ item, share }, i) => (
@@ -56,10 +55,12 @@ function WhereUsed({
             >
               <View className="flex-row items-center justify-between gap-2">
                 <Text className="text-foreground shrink text-base" numberOfLines={1}>
-                  {pointName(item.ref.id, t("explore.projectDefault"))}
+                  {pointName(item.ref.id, t("Project default"))}
                 </Text>
                 <Text className="text-muted-foreground text-sm tabular-nums">
-                  {t("explore.blocks", { count: item.weight ?? 0 })}
+                  {t("{count, plural, one {{count} block} other {{count} blocks}}", {
+                    count: item.weight ?? 0,
+                  })}
                 </Text>
               </View>
               <View className="bg-muted h-1.5 overflow-hidden rounded-full">
@@ -86,23 +87,23 @@ function BreaksTheTerm({
   concept: string;
   onOpen: (ref: RelationSubject) => void;
 }) {
-  const { t, i18n } = useTranslation();
   const uses = useConceptUses(scope, concept);
   const breaks = (uses.data?.uses ?? []).filter((u) => u.discouraged);
   return (
     <View className="gap-2.5 py-3" testID="explore-shelf-breaks">
-      <SectionHeader
-        title={t("explore.breaksTerm")}
-        count={uses.data ? breaks.length : undefined}
-      />
+      <SectionHeader title="Breaks the term" count={uses.data ? breaks.length : undefined} />
       {uses.isPending ? (
         <View className="h-16 justify-center">
           <ActivityIndicator />
         </View>
       ) : uses.isError ? (
-        <Text className="text-muted-foreground px-5 text-base">{t("common.loadFailed")}</Text>
+        <Text className="text-muted-foreground px-5 text-base">
+          Could not load this. Check your connection.
+        </Text>
       ) : breaks.length === 0 ? (
-        <Text className="text-muted-foreground px-5 text-base">{t("explore.noBreaks")}</Text>
+        <Text className="text-muted-foreground px-5 text-base">
+          No use reaches for a discouraged spelling
+        </Text>
       ) : (
         <ScrollView
           horizontal
@@ -126,7 +127,7 @@ function BreaksTheTerm({
                 {u.text || u.term}
               </Text>
               <Text className="text-muted-foreground text-sm" numberOfLines={1}>
-                {[u.locale && languageLabel(u.locale, i18n.language), u.document?.split("/").pop()]
+                {[u.locale && languageLabel(u.locale, activeLocale()), u.document?.split("/").pop()]
                   .filter(Boolean)
                   .join(" · ")}
               </Text>
@@ -149,7 +150,6 @@ export function TermPage({
   answer: NeighboursAnswer;
   onOpen: (ref: RelationSubject) => void;
 }) {
-  const { t } = useTranslation();
   const subject = answer.subject;
   const where = shelfOf(answer.shelves, "sits_at");
   const withIt = shelfOf(answer.shelves, "used_with");
@@ -164,9 +164,7 @@ export function TermPage({
       >
         <View className="flex-row items-center gap-1.5">
           <KindIcon kind="concept" />
-          <Text className="text-muted-foreground text-xs uppercase">
-            {t("explore.kind.concept")}
-          </Text>
+          <Text className="text-muted-foreground text-xs uppercase">Term</Text>
         </View>
         <Text className="text-foreground text-2xl font-semibold">{name}</Text>
         <View className="flex-row gap-6">
@@ -174,14 +172,14 @@ export function TermPage({
             <Text className="text-foreground text-xl font-semibold tabular-nums">
               {usedIn?.total ?? subject.weight ?? 0}
             </Text>
-            <Text className="text-muted-foreground text-sm">{t("explore.statBlocks")}</Text>
+            <Text className="text-muted-foreground text-sm">blocks</Text>
           </View>
           {where ? (
             <View>
               <Text className="text-foreground text-xl font-semibold tabular-nums">
                 {where.total}
               </Text>
-              <Text className="text-muted-foreground text-sm">{t("explore.statPlaces")}</Text>
+              <Text className="text-muted-foreground text-sm">places</Text>
             </View>
           ) : null}
         </View>
@@ -196,7 +194,7 @@ export function TermPage({
           subject="concept"
           shelf={withIt}
           onOpen={onOpen}
-          empty={t("explore.noneWith")}
+          empty={t("No other term shares a block with it")}
         />
       ) : null}
       {decidedBy ? (
@@ -206,8 +204,8 @@ export function TermPage({
           subject="concept"
           shelf={decidedBy}
           onOpen={onOpen}
-          title={t("explore.decidedTerm")}
-          empty={t("explore.noOneDecided")}
+          title="Decided by"
+          empty={t("No one has decided this term yet")}
         />
       ) : null}
       {usedIn ? (

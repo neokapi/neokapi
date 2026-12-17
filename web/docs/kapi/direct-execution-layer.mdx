@@ -58,7 +58,7 @@ checks, and `kapi up` loops a flow until the project's gates are met.
   caption="Each layer composes the one below: a flow is an ordered list of tools; kapi up is a flow in a loop with coverage, checks, and gates around it."
 />
 
-## `exec`: one tool, one pass
+## `exec`: one tool, one pass {#exec-one-tool-one-pass}
 
 `kapi exec <tool>` executes a single registry tool on the files you name: one
 tool, one pass, no guardrails around it. These are the same tools a flow runs:
@@ -127,7 +127,7 @@ the original values. A policy that detects entities
 stops the run; run the tool in a flow with `entity-extract` ahead of `redact`
 instead.
 
-## `run`: compose tools into a flow
+## `run`: compose tools into a flow {#run-compose-tools-into-a-flow}
 
 `kapi run <flow>` runs a named [flow](/framework/flows) (an ordered
 composition of tools) for one pass. Built-in flows cover the common
@@ -149,7 +149,7 @@ default, and without one `up` runs the built-in default: content-memory reuse
 it re-derives no coverage and consults no gates. See the
 [`run` reference](/reference/commands/run).
 
-## `extract` / `merge`: the translator hand-off
+## `extract` / `merge`: the translator hand-off {#extract--merge-the-translator-hand-off}
 
 Not every pass is a tool run. When a person does the translation, `kapi
 extract` emits one bilingual file per source → target pair (XLIFF 2.x or PO
@@ -170,7 +170,7 @@ vendor rounds) is covered in [Hand off to translators](/kapi/bilingual-workflow)
 the flags are in the [`extract`](/reference/commands/extract) and
 [`merge`](/reference/commands/merge) references.
 
-## What `kapi up` adds
+## What `kapi up` adds {#what-kapi-up-adds}
 
 Seen from this layer, `kapi up` is *run the default flow, in a loop, with the
 project machinery around it*. Each pass:
@@ -197,7 +197,7 @@ model is [the kapi loop](/kapi/convergence).
 | Exactly one tool's behavior, nothing around it                   | `kapi exec <tool>`                                   |
 | A person translates: hand the work out and take it back          | `kapi extract` / `kapi merge`                        |
 
-## See also
+## See also {#see-also}
 
 - [The kapi loop](/kapi/convergence): the model behind `up`, `status`, and the gates.
 - [Flows](/framework/flows): how a flow is authored and executed.

@@ -32,3 +32,40 @@ func TestSameContent_JoinsAdjacentTextRuns(t *testing.T) {
 	assert.False(t, sameContent(marked, []model.Run{model.TextR("run kapi check")}))
 	assert.True(t, sameContent(marked, marked))
 }
+
+// A file records the characters of a do-not-translate span, not where the
+// span starts. A reader marks an inline code in prose as a run of its own, so
+// a translation pulled as one run reads back from the file it was written to
+// as several, and the check that a change reached the file takes the two as
+// the same content. Different characters across that boundary are still a
+// change, and sameContent, which an edit is checked by, still tells the
+// marked span from plain text.
+func TestSameFileContent_IgnoresNoTranslateBoundaries(t *testing.T) {
+	read := []model.Run{
+		model.TextR("Exit "),
+		{Text: &model.TextRun{Text: "`0`", NoTranslate: true}},
+		model.TextR(" is a pass"),
+	}
+	pulled := []model.Run{model.TextR("Exit `0` is a pass")}
+	assert.True(t, sameFileContent(read, pulled))
+	assert.True(t, sameFileContent(pulled, read))
+	assert.False(t, sameContent(read, pulled), "an edit that marks a span is still a change")
+
+	// The same boundary with other characters on either side is a change.
+	assert.False(t, sameFileContent(read, []model.Run{model.TextR("Exit `1` is a pass")}))
+	assert.False(t, sameFileContent(read, []model.Run{model.TextR("Exit `0` is a fail")}))
+
+	// A code between the texts still keeps them apart.
+	coded := []model.Run{model.TextR("Exit "), {Ph: &model.PlaceholderRun{ID: "1"}}, model.TextR("`0` is a pass")}
+	assert.False(t, sameFileContent(coded, pulled))
+
+	// Inside a plural form too.
+	plural := func(runs ...model.Run) []model.Run {
+		return []model.Run{{Plural: &model.PluralRun{Pivot: "n", Forms: map[model.PluralForm][]model.Run{model.PluralOther: runs}}}}
+	}
+	assert.True(t, sameFileContent(plural(read...), plural(pulled...)))
+	assert.False(t, sameFileContent(plural(read...), plural(model.TextR("Exit `1` is a pass"))))
+
+	// The runs given are left as they were.
+	assert.True(t, read[1].Text.NoTranslate)
+}

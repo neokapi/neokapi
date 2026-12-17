@@ -60,8 +60,10 @@ type governedPush struct {
 	projectID string
 	actor     string
 	// tool is the tool whose token made the push, empty for a person.
-	tool      string
-	blocks    []*model.Block
+	tool   string
+	blocks []*model.Block
+	// again is sent in a second chunk, after blocks.
+	again     []*model.Block
 	item      string
 	decisions []venue.UnitDecision
 	writes    []venue.EditionWrite
@@ -78,17 +80,26 @@ func (p governedPush) run(t *testing.T, deps *WorkerDeps, jobID string) error {
 	t.Helper()
 	ctx := t.Context()
 
-	syncBlocks := make([]*pb.SyncBlock, 0, len(p.blocks))
-	for _, b := range p.blocks {
-		syncBlocks = append(syncBlocks, venue.BlockToProto(b, p.item))
+	var chunks []map[string]any
+	for i, blocks := range [][]*model.Block{p.blocks, p.again} {
+		if i > 0 && len(blocks) == 0 {
+			continue
+		}
+		syncBlocks := make([]*pb.SyncBlock, 0, len(blocks))
+		for _, b := range blocks {
+			syncBlocks = append(syncBlocks, venue.BlockToProto(b, p.item))
+		}
+		chunk := &pb.SyncChunk{ContentType: "blocks", RecordCount: int32(len(syncBlocks)), Blocks: syncBlocks}
+		chunkData, err := proto.Marshal(chunk)
+		require.NoError(t, err)
+		sum := sha256.Sum256(chunkData)
+		_, err = deps.BlobStore.Upload(ctx, chunkData, corestorage.UploadOptions{})
+		require.NoError(t, err)
+		chunks = append(chunks, map[string]any{
+			"index": i, "content_type": "blocks", "hash": hex.EncodeToString(sum[:]),
+			"record_count": len(syncBlocks), "byte_size": len(chunkData),
+		})
 	}
-	chunk := &pb.SyncChunk{ContentType: "blocks", RecordCount: int32(len(syncBlocks)), Blocks: syncBlocks}
-	chunkData, err := proto.Marshal(chunk)
-	require.NoError(t, err)
-	sum := sha256.Sum256(chunkData)
-	chunkHash := hex.EncodeToString(sum[:])
-	_, err = deps.BlobStore.Upload(ctx, chunkData, corestorage.UploadOptions{})
-	require.NoError(t, err)
 
 	items, _ := json.Marshal([]map[string]string{{"name": p.item, "format": "json"}})
 	decisions, _ := json.Marshal(p.decisions)
@@ -98,13 +109,10 @@ func (p governedPush) run(t *testing.T, deps *WorkerDeps, jobID string) error {
 		"stream":     "main",
 		"actor_id":   p.actor,
 		"actor_tool": p.tool,
-		"chunks": []map[string]any{{
-			"index": 0, "content_type": "blocks", "hash": chunkHash,
-			"record_count": len(syncBlocks), "byte_size": len(chunkData),
-		}},
-		"items":     json.RawMessage(items),
-		"decisions": json.RawMessage(decisions),
-		"writes":    json.RawMessage(writes),
+		"chunks":     chunks,
+		"items":      json.RawMessage(items),
+		"decisions":  json.RawMessage(decisions),
+		"writes":     json.RawMessage(writes),
 	}
 	switch {
 	case p.noReach:
@@ -266,7 +274,7 @@ func TestPushReviewGovernance(t *testing.T) {
 		source := &model.Block{ID: "b1", Name: "b1", Translatable: true}
 		source.SetSourceText("Hello")
 		handWrite := venue.EditionWrite{ItemName: item, Unit: "b1", Variant: locale,
-			Revision: "r:1111111111111111", Writer: venue.WriterPerson, Origin: "apply"}
+			Revision: frRevision("Bonjour"), Writer: venue.WriterPerson, Origin: "apply"}
 		// Ada writes the translation by hand on her checkout and pushes. The
 		// venue holds no translation of it: the push carries her write alone.
 		require.NoError(t, governedPush{projectID: pid, actor: "u-ada", item: item,

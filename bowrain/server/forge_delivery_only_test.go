@@ -14,7 +14,6 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
-	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/model"
 )
 
@@ -43,8 +42,8 @@ func TestForgeConnector_DeliveryOnly(t *testing.T) {
 	b.SetEditionStatus(model.Variant("fr"), model.Status(model.TargetStatusEstablished))
 	require.NoError(t, s.ContentStore.StoreBlocksForItem(ctx, "proj1", "main", "locales/en/app.txt", []*model.Block{b}))
 	require.NoError(t, s.deliverToForges(ctx, platev.Event{
-		Type: platev.EventConvergenceRunCompleted, ProjectID: "proj1",
-		Data: map[string]string{"run_id": "run1", "state": bstore.ConvergenceRunConverged},
+		Type: platev.EventConvergenceActivitySummarized, ProjectID: "proj1",
+		Data: map[string]string{"stream": "main", "deliver": "true"},
 	}))
 	assert.Zero(t, stub.Publishes(), "a server run delivers nothing through it")
 }

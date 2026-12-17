@@ -1,147 +1,113 @@
 ---
 sidebar_position: 6
 title: SessionTool Authoring Guide
-description: "Implementation note: how to implement a SessionTool that needs random access to the project's block state (lookups by hash, overlay reads and writes) on top of the standard streaming Tool contract."
+description: "How to implement a SessionTool that needs random access to the project's block state (lookups by hash, overlay reads and writes) on top of the standard streaming Tool contract."
 keywords: [SessionTool, block state, overlay, hash lookup, authoring, implementation note, neokapi]
+architecture: ../../architecture/engine/tool-system.md
 ---
 
 # SessionTool authoring guide
 
-A `tool.SessionTool` is any tool that needs random access to the
-project's block state: block lookups by hash, overlay reads for
-"skip if already done", overlay writes for cross-run annotations.
-`SessionTool` adds to the `tool.Tool` streaming contract and leaves it
-as it is.
+Implements [the tool system](../../architecture/engine/tool-system.md).
 
-This note walks through when to implement it and what the wire
-conventions are. See [C-01](/contribute/architecture/context/c-01-project-model) for
-the design rationale.
+A `tool.SessionTool` is a tool that needs random access to the
+project's block state. Examples are block lookups by hash, overlay
+reads to skip work that is already done, and overlay writes for
+annotations that later runs read. `SessionTool` extends the
+`tool.Tool` streaming contract without changing it.
 
-## When to implement
+This note covers when to implement it and the wire conventions. See
+[the project model](/contribute/architecture/context/project-model)
+for the design rationale.
+
+## When to implement {#when-to-implement}
 
 Implement `SessionTool` when your tool:
 
-- **Can skip expensive work** if a prior run already produced the
-  output for a block. Canonical case: AI translation; re-calling
-  the LLM for a block whose target is already cached is wasted
-  money and latency.
-- **Writes annotations** that a downstream tool (same flow or next
-  run) reads. Memory fuzzy matches, term hits, check findings.
-- **Needs block-by-hash lookup** for cross-reference (rare, but
-  e.g. "inline-code alignment against the last-known target").
+- **Can skip expensive work** when an earlier run already produced
+  the output for a block. The typical case is AI translation. Calling
+  the LLM again for a block whose target is cached costs money and
+  time for no result.
+- **Writes annotations** that a later tool reads, in the same flow or
+  in the next run. Examples are memory fuzzy matches, term hits and
+  check findings.
+- **Needs block-by-hash lookup** for cross-reference. This is rare.
+  One example is inline-code alignment against the last known target.
 
 Do **not** implement it when your tool:
 
-- Is a pure stream transform (filter, identity, encoding convert,
-  format read/write). The stream contract already gives you what
-  you need.
-- Produces output that is cheap to recompute, so caching gains nothing.
-- Writes output exclusively to the in-flight `model.Block` and has
-  no persistent state story.
+- Is a pure stream transform (filter, identity, encoding conversion,
+  format read or write). The stream contract covers what you need.
+- Produces output that is cheap to recompute, so caching saves nothing.
+- Writes output only to the in-flight `model.Block` and keeps no
+  persistent state.
 
-## Minimal implementation
+## Reuse a target inside a session {#minimal-implementation}
+
+Implement `Process` for the stream and `SessionProcess` for the same
+stream with a `blockstore.Session`. The default executor dispatches to
+`SessionProcess` only for a persistent store. In either path, observe cancellation
+while reading and sending. Leave channel closure and session commit or
+rollback to the executor.
+
+Consider a producer that wants to reuse target runs before calling a
+provider. The helper below reads one block's overlay. It returns `false`
+on a miss, so the producer can do the work. A storage or decoding failure
+returns an error. Pass the producer configured for the requested locale.
 
 ```go
+package reuse
+
 import (
-    "github.com/neokapi/neokapi/core/blockstore"
-    "github.com/neokapi/neokapi/core/tool"
+	"context"
+	"encoding/json"
+	"errors"
+
+	"github.com/neokapi/neokapi/core/blockstore"
+	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/tool"
 )
 
-// Compile-time assertion catches accidental drift.
-var _ tool.SessionTool = (*MyTool)(nil)
+func restore(ctx context.Context, sess blockstore.Session, b *model.Block,
+	locale model.LocaleID, producer tool.StoredTargetReuser) (bool, error) {
+	if !sess.Capabilities().RandomAccess || !b.Translatable || b.ID == "" {
+		return false, nil
+	}
+	key := blockstore.OverlayKey(ctx, b.ID, blockstore.AsReadSourceText(b))
+	entry, err := sess.GetOverlay(blockstore.TargetOverlayKind(locale), key)
+	if errors.Is(err, blockstore.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
 
-func (t *MyTool) SessionProcess(
-    ctx context.Context,
-    sess blockstore.Session,
-    in <-chan *model.Part,
-    out chan<- *model.Part,
-) error {
-    overlayKind := blockstore.TargetOverlayKind(t.targetLocale) // "targets/<locale>", canonical
-    caps := sess.Capabilities()
-
-    for {
-        select {
-        case <-ctx.Done():
-            return ctx.Err()
-        case part, ok := <-in:
-            if !ok {
-                return nil
-            }
-            // Skip logic, expensive work, overlay write...
-            if err := t.handle(ctx, sess, caps.RandomAccess, overlayKind, part); err != nil {
-                return err
-            }
-            select {
-            case out <- part:
-            case <-ctx.Done():
-                return ctx.Err()
-            }
-        }
-    }
+	var stored blockstore.TargetOverlay
+	if err := json.Unmarshal(entry.Payload, &stored); err != nil {
+		return false, err
+	}
+	if len(stored.Runs) == 0 || !producer.ReusesStoredTarget(ctx, b, stored) {
+		return false, nil
+	}
+	err = tool.WriteAs(ctx, b, "restore", func(v tool.VariantView) error {
+		v.SetTargetRuns(locale, stored.Runs)
+		return nil
+	})
+	return err == nil, err
 }
 ```
 
-The per-block helper checks capabilities, consults the overlay,
-runs the core work, writes the overlay back. A stored target goes back on the
-block through `tool.WriteAs`, so it is an operation `change.ApplyBlock` applies
-as the tool, like any other write
-([E-03](/contribute/architecture/engine/e-03-tool-system)); a model setter
-called on the block directly would bypass that:
+`tool.StoredTargetReuser` puts the decision on the producer that knows
+the model, settings and context for this block. A plan can ask the same
+question without calling the provider. This example restores only runs.
+A producer that owns target provenance should restore that as well.
 
-```go
-func (t *MyTool) handle(ctx context.Context, sess blockstore.Session, ra bool, kind string, part *model.Part) error {
-    block, ok := part.Resource.(*model.Block)
-    if !ok || !block.Translatable || block.ID == "" {
-        _, err := t.doTheWork(part)
-        return err
-    }
+On a miss, write a successful result with `Session.PutOverlay`, using
+the same kind and key. Include the source stamp, producer configuration
+and origin. Return errors from encoding or writing the record. For
+optional caching on a read-only store, see [read-only stores](#read-only-stores).
 
-    // The overlay key: unique per source file inside a project, the block id
-    // in a single-document run.
-    key := blockstore.OverlayKey(ctx, block.ID, block.SourceText())
-
-    // Hydrate from cache when the stored target answers this source.
-    if ra {
-        if sc, err := sess.GetOverlay(kind, key); err == nil && len(sc.Payload) > 0 {
-            var cached blockstore.TargetOverlay
-            if json.Unmarshal(sc.Payload, &cached) == nil &&
-                cached.Source == blockstore.SourceStamp(block.SourceText()) && len(cached.Runs) > 0 {
-                return tool.WriteAs(ctx, block, t.ToolName, func(v tool.VariantView) error {
-                    v.SetTargetRuns(t.targetLocale, cached.Runs)
-                    return nil
-                })
-            }
-        }
-    }
-
-    // Do the expensive work.
-    if _, err := t.doTheWork(part); err != nil {
-        return err
-    }
-
-    // Cache the result for next time.
-    if runs := block.TargetRuns(t.targetLocale); len(runs) > 0 {
-        payload, _ := json.Marshal(blockstore.TargetOverlay{
-            Runs:   runs,
-            Source: blockstore.SourceStamp(block.SourceText()),
-        })
-        if err := sess.PutOverlay(blockstore.Overlay{
-            Kind:      kind,
-            BlockHash: key,
-            Payload:   payload,
-        }); err != nil && !errors.Is(err, blockstore.ErrReadOnly) {
-            return fmt.Errorf("my-tool: write overlay: %w", err)
-        }
-    }
-    return nil
-}
-```
-
-A real producer also compares the configuration it would send now
-(`TargetOverlay.Config`, `TargetOverlay.ReusableFor`) before it serves a stored
-target, as `core/ai/tools/translate.go` does.
-
-## Overlay conventions
+## Overlay conventions {#overlay-conventions}
 
 | Kind prefix          | Used by                                                                  | Payload shape                        |
 | -------------------- | ------------------------------------------------------------------------ | ------------------------------------ |
@@ -149,71 +115,71 @@ target, as `core/ai/tools/translate.go` does.
 | `annotations/<name>` | term-lookup, recycle, qa checks                                      | tool-specific JSON                   |
 | `skeletons/<format>` | format writers (round-trip skeletons)                                    | opaque payload                       |
 
-The `targets/<locale>` shape is cross-tool: any translator writes
-and reads the same key, so a session hydrated by one can be
-continued by another. Build the kind with `blockstore.TargetOverlayKind`,
-which writes the locale in canonical form, and the payload as a
-`blockstore.TargetOverlay`; the stores canonicalize a `targets/` kind on every
-read and write (`blockstore.CanonicalOverlayKind`). `source` is the content hash
-of the source the translation was made from (`blockstore.SourceStamp`): the
-overlay key identifies a block by file and id and holds nothing about its wording,
-so an overlay with no source stamp serves nothing, and a merge counts it as
-stale and writes none of it.
+The `targets/<locale>` shape is shared across tools. Every translator writes
+and reads the same key, so one translator can continue a session that another
+started. Build the kind with `blockstore.TargetOverlayKind`, which writes the
+locale in canonical form. Build the payload as a `blockstore.TargetOverlay`.
+The stores canonicalize a `targets/` kind on every read and write
+(`blockstore.CanonicalOverlayKind`).
 
-`origin` carries the provenance the producer stamped, including the
-`ContextFingerprint` of the governing context. Most target formats
-have nowhere to keep it; a convergence records it beside each target it
-writes, as the producer of the flow's `content.edit` in the block history,
-which is where the staleness gate reads it, and the overlay keeps it for a
-session that resumes the work.
+`source` is the content hash of the source that the translation was made from
+(`blockstore.BlockSourceStamp`). The stamp covers the source as read, even
+if a step rewrote it before translation. The overlay key identifies a block by file and id
+and contains nothing about its wording. An overlay without a source stamp is
+therefore never reused. A merge treats it as stale and writes none of it.
 
-`annotations/<name>` is cross-tool in the same way, one level down:
-`<name>` is the block-annotation key, so a store that holds blocks
-rather than loose overlays files the payload as that block's
-annotation. A `<name>` the payload registry lists (`note`,
-`quality.findings`, …) means the body has to match that
-annotation's schema; anything else is kept verbatim and comes back
-to your tool exactly as written. `skeletons/<format>` and any other
-prefix stay opaque: they name no annotation and no store reads
-them but the tool that wrote them.
+`origin` contains the provenance that the producer recorded, including the
+`ContextFingerprint` of the governing context. Most target formats have no
+place to store it. A convergence records it beside each target it writes, as
+the producer of the flow's `content.edit` in the block history. The staleness
+gate reads it there. The overlay also keeps it for a session that resumes the
+work.
 
-## Read-only stores
+`annotations/<name>` is shared across tools in the same way, one level down.
+`<name>` is the block-annotation key. A store that stores blocks, and not
+loose overlays, saves the payload as that block's annotation. When the payload
+registry lists `<name>` (`note`, `quality.findings`, …), the body must match
+that annotation's schema. Any other body is stored verbatim and returned to
+your tool exactly as written. `skeletons/<format>` and any other prefix are
+opaque. They refer to no annotation, and only the tool that wrote them reads
+them.
 
-The `FormatReaderStore` wraps a raw XLIFF / JSON / etc. file as a
+## Read-only stores {#read-only-stores}
+
+The `FormatReaderStore` wraps a raw XLIFF, JSON or other file as a
 read-only `blockstore.Store`. Its `PutOverlay` returns
 `blockstore.ErrReadOnly`. Tools should ignore this error on the
-overlay-write path: the in-flight `*model.Block` already carries
-the result, and caching is best-effort for the _next_ run. See the
-pattern in `core/tools/pseudo.go` and
-`core/ai/tools/translate.go`.
+overlay-write path. The in-flight `*model.Block` already contains the
+result, and caching is best-effort for the _next_ run. See the pattern
+in `core/tools/pseudo.go` and `core/ai/tools/translate.go`.
 
-## Batching + concurrency
+## Batching + concurrency {#batching--concurrency}
 
-If your tool has a concurrent / batched path (like `translate`
-with `batchSize > 1` or `concurrency > 1`), wrap the batched path
-with session filtering at the **input** (skip cached) and
-overlay-write at the **output**. Example:
+If your tool has a concurrent or batched path (like `translate`
+with `batchSize > 1` or `concurrency > 1`), wrap that path. Filter
+cached blocks out at the **input**, and write overlays at the
+**output**. Example:
 `core/ai/tools/translate.go::processBatchedWithSession`.
 
-## Store providers
+## Store providers {#store-providers}
 
-The providers are plain constructors in `core/blockstore`, not string-keyed
-entries declared in a recipe. The caller (CLI, project runner, executor)
-constructs the one it needs and hands it to the executor:
+The providers are plain constructors in `core/blockstore`. A recipe cannot
+select them by a string key. The caller (CLI, project runner, executor)
+constructs the store it needs and passes it to the executor:
 
-- `NewMemoryStore()`: the default when no store is passed. Snapshot-per-session,
-  last-writer-wins on commit. Capabilities: RandomAccess + Concurrent + Writable;
-  not Persistent.
+- `NewMemoryStore()`: the default when no store is passed. It keeps a snapshot
+  per session, and the last writer wins on commit. Capabilities: RandomAccess +
+  Concurrent + Writable. It is not Persistent.
 - `sqlitestore.New(path)` / `sqlitestore.NewFromDB(db, …)`
-  (`core/blockstore/sqlitestore`): the SQLite-backed store, in a kapi project the
-  block-cache tables of the checkout's `work/store.db`. The default for kapi projects.
-  Full ACID, persistent across runs. The browser build runs the same store on
-  SQLite's WebAssembly build.
+  (`core/blockstore/sqlitestore`): the SQLite-backed store. In a kapi project it
+  uses the block-cache tables of the checkout's `work/store.db`. It is the
+  default for kapi projects. It provides full ACID and persists across runs.
+  The browser build runs the same store on SQLite's WebAssembly build.
 - `NewFormatReaderStore(factory)`: wraps a `format.DataFormatReader` factory as
-  a read-only store over one file, for a Go caller that runs a flow over a
-  document it does not want written back: RandomAccess=true, Writable=false.
+  a read-only store over one file. It is for a Go caller that runs a flow over
+  a document that must not be written back: RandomAccess=true, Writable=false.
   Its `PutOverlay` returns `blockstore.ErrReadOnly`. No CLI command constructs
   it.
 
-The executor receives the store via the `flow.WithBlockStore(s)` option
-(default `NewMemoryStore()`); tools never open the store directly.
+The executor receives the store through the `flow.WithBlockStore(s)` option
+(default `NewMemoryStore()`). Tools never open the store directly.

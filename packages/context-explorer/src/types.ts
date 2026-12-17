@@ -1,10 +1,5 @@
-// The answers the explorer renders (Apache-2.0). Each shape mirrors what the
-// engine already produces, so an adapter maps fields rather than re-modelling:
-//
-//   GovernanceAnswer  ← the by-location resolution (host.ContextAnswer) at kapi,
-//                       the profile aggregation (GET /:ws/profiles) at Bowrain
-//   SearchAnswer      ← host.ContextSearchResult / context_search
-//   RelationsAnswer   ← core/occurrence + the context graph's Uses queries
+// The explorer reads governance by location, search results and relations.
+// Each adapter maps the engine's answers onto these types.
 //
 // Notes are carried on every answer because a retrieval result must never be
 // ambiguous between "no answer here" and "nowhere to look": the staleness note
@@ -31,7 +26,7 @@ export interface ContextPoint {
 /** The voice profile in force at a point. */
 export interface ContextVoice {
   name: string;
-  /** Where it was loaded from — a path, `pack:<name>` or `store:<name>`. */
+  /** The source can be a path, `pack:<name>` or `store:<name>`. */
   source?: string;
   /** The recipe key that bound it. */
   field?: string;
@@ -87,7 +82,7 @@ export interface ProfileWindow {
 export interface RuleBinding {
   id: string;
   label: string;
-  /** The gate it runs in — voice, terms, dnt, placeholder, custom. */
+  /** The gate can be voice, terms, dnt, placeholder or custom. */
   gate?: string;
   severity?: string;
   valid_from?: string;
@@ -224,13 +219,8 @@ export interface ProjectTermUse {
 }
 
 /**
- * A project's share of a concept's use.
- *
- * Naming the projects is only half the answer. "Is it discouraged here" is a
- * question about the concept AT A COORDINATE — the same word can be admitted on
- * one surface and discouraged on another — so a project's row carries how the
- * concept stands in that project rather than borrowing a workspace-global flag
- * that is the same wherever the reader is standing.
+ * A concept can be admitted on one surface and discouraged on another.
+ * Each project row carries the status that applies there.
  */
 export interface ProjectUse {
   project: string;
@@ -264,11 +254,7 @@ export interface BlessingRow {
 /** How a selection relates to the rest of the graph. */
 export interface RelationsAnswer {
   subject: RelationSubject;
-  /**
-   * How far this answer could see. A project-reach answer inside a workspace is
-   * a smaller answer, not a wrong one — the pane says so rather than implying
-   * the workspace holds nothing.
-   */
+  /** Scope of the result. A project query can omit uses in other projects. */
   reach: "project" | "workspace";
   occurrences: OccurrenceRow[];
   occurrences_total?: number;
@@ -656,8 +642,8 @@ export interface LensSummary {
 
 /**
  * A proposed governance change (`kapi context impact`). `kind` says which
- * fields are read. `constraint` is reserved: constraints are not built yet
- * (#4054), and every venue answers it as not evaluated.
+ * fields are read. Impact includes the existing constraints in governance.
+ * A proposal to change a constraint returns `evaluated: false`.
  */
 export type ImpactChange =
   | { kind: "move"; collection: string; to: string }
@@ -773,7 +759,7 @@ export interface ExplainAspect {
 export interface ExplainAnswer {
   subject: NavItem;
   document?: string;
-  /** The finest location resolution reads: `file` until block-level points exist. */
+  /** The trace resolves through the file even when the subject is a block. */
   resolves_through: string;
   point: string;
   at?: string;

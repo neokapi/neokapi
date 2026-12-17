@@ -132,7 +132,7 @@ describe("ServerConnect server choice", () => {
   });
 
   it("switches at once to the server an organisation preset", async () => {
-    // A managed preference, BOWRAIN_SERVER_URL or the config file: the
+    // A managed preference, KAPI_SERVER_URL or the config file: the
     // backend answers with whichever names a server first.
     backend.GetDefaultServerURL.mockResolvedValue("https://bowrain.acme.example");
     localStorage.setItem("bowrain.server", "https://bowrain.other.example");

@@ -30,7 +30,7 @@ import (
 
 // runEvents serves a run's event stream: it sends each event and then either
 // closes the stream or holds it open until the client leaves.
-func runEvents(t *testing.T, hold bool, events ...convergence.Event) *apiclient.BowrainClient {
+func runEvents(t *testing.T, hold bool, events ...convergence.Event) *apiclient.Client {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !strings.HasSuffix(r.URL.Path, "/events") {

@@ -9,7 +9,7 @@ keywords: [neokapi-i18n, quick start, Vite, React, install, pseudo-translate, i1
 
 In about five minutes you'll have a Vite + React app that switches between English and pseudo-English from a language picker. You write the JSX as usual, and the build finds the text to translate.
 
-## 1. Install
+## 1. Install {#1-install}
 
 ```bash
 npm install -D @neokapi/i18n-react
@@ -35,7 +35,7 @@ older `@neokapi/i18n-react` compiles none of the translations a current kapi
 writes. `kapi inspect` on a catalog exits with an error when the installed kapi
 cannot read it.
 
-## 2. Add the plugin to `vite.config.ts`
+## 2. Add the plugin to `vite.config.ts` {#2-add-the-plugin-to-viteconfigts}
 
 ```ts
 import { defineConfig } from "vite";
@@ -55,7 +55,7 @@ Two modes are available; pick `runtime` for now:
 - `runtime`: ship one bundle; load a translation dict at runtime via `fetch`. Good for apps that ship many locales from a CDN.
 - `inline`: produce one bundle per locale with translations pre-inlined. Zero runtime lookup, fastest first paint.
 
-## 3. Write JSX as you normally would
+## 3. Write JSX as you normally would {#3-write-jsx-as-you-normally-would}
 
 ```tsx title="src/App.tsx"
 export default function App() {
@@ -71,7 +71,7 @@ export default function App() {
 
 There are no `t(...)` calls and no keys. The plugin walks the JSX at build time and rewrites each translatable site to a hash-based lookup.
 
-## 4. Extract to a KBF directory
+## 4. Extract to a KBF directory {#4-extract-to-a-kbf-directory}
 
 Wire the extractor and the compiler into your package scripts:
 
@@ -105,7 +105,7 @@ your source tree (e.g. `i18n/src/App.kbf.json`). The three blocks are
 the suffix indicates, so your editor, `jq` and GitHub read it with no setup and its
 diffs stay readable.
 
-## 5. Pseudo-translate with `kapi`
+## 5. Pseudo-translate with `kapi` {#5-pseudo-translate-with-kapi}
 
 Pseudo-translation produces accented strings such as `▒ Wëlcömé tö Âcmé ▒`. Every extracted string changes, so a string that still reads as plain English is one the extractor missed.
 
@@ -113,7 +113,7 @@ Pseudo-translation produces accented strings such as `▒ Wëlcömé tö Âcmé 
 kapi pseudo-translate i18n/
 ```
 
-## 6. Compile to a runtime dict
+## 6. Compile to a runtime dict {#6-compile-to-a-runtime-dict}
 
 `neokapi-i18n compile` turns the translated KBF into a `{locale}.json` file per locale:
 
@@ -129,7 +129,7 @@ Compiled 3 entries → public/translations/qps.json
 
 The JSON is `{ "<hash>": "<flattened target text>" }`.
 
-## 7. Load the translation at runtime
+## 7. Load the translation at runtime {#7-load-the-translation-at-runtime}
 
 Two lines in your app bootstrap:
 
@@ -148,7 +148,7 @@ void bootstrap();
 
 `loadTranslations(locale, url)` fetches the dict and activates it. After it resolves, every rendered `<h1>Welcome to Acme</h1>` renders as `▒ Wëlcömé tö Âcmé ▒`. To build a [fallback chain](./modes#fallback-chain), such as `pt-BR` over `pt`, pass an array of URLs instead of one.
 
-## 8. Add a language switcher (optional)
+## 8. Add a language switcher (optional) {#8-add-a-language-switcher-optional}
 
 A 10-line language picker wired to `setTranslations` / `loadTranslations`:
 
@@ -175,7 +175,7 @@ export function LocaleSwitcher() {
 
 `useNeokapi()` subscribes the component to neokapi-i18n's translation store, so a locale change re-renders it and its subtree without a navigation.
 
-## What each step did
+## What each step did {#what-each-step-did}
 
 1. **You wrote plain JSX**, with no wrappers.
 2. **The plugin** found every translatable element at build time, computed stable hashes, and rewrote the JSX to look them up at render time.
@@ -183,7 +183,7 @@ export function LocaleSwitcher() {
 4. **neokapi-i18n compile** turned the catalogs into a JSON dict your app loads.
 5. **The runtime** resolved each hash on render. An unknown hash renders the JSX source text, so the app never shows a raw identifier.
 
-## Related
+## Related {#related}
 
 - [Writing translatable components](./writing-components): what neokapi-i18n picks up automatically, what it warns about, and how to opt out.
 - [Plurals and select](./plurals-and-select): CLDR-aware plural authoring without ICU strings in your source.

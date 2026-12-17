@@ -11,8 +11,10 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/neokapi/neokapi/bowrain/observe"
 	"github.com/neokapi/neokapi/core/edit"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/panics"
 	fw "github.com/neokapi/neokapi/memory"
 )
 
@@ -45,7 +47,11 @@ func (tm *PostgresStore) startCosmeticBackfill(ctx context.Context) {
 			(*hook)()
 		}
 		start := time.Now()
-		n, err := tm.backfillCosmeticKeys(ctx)
+		n := 0
+		err := observe.Contain(ctx, "content memory backfill", func() (err error) {
+			n, err = tm.backfillCosmeticKeys(ctx)
+			return err
+		})
 		switch {
 		case err != nil:
 			slog.WarnContext(ctx, "content memory cosmetic-key backfill stopped; the rest fill on the next open",
@@ -294,16 +300,19 @@ func (m *RecycleMemory) ensure(ctx context.Context, locale model.LocaleID, queri
 	errs := make([]error, 0, len(missing))
 	var wg sync.WaitGroup
 	var readMu sync.Mutex
+	var relay panics.Relay
 	for col, keys := range missing {
 		wg.Go(func() {
 			into := map[keyAt][]string{}
-			err := m.readKeys(ctx, col, locale, keys, into)
+			var err error
+			relay.Run(func() { err = m.readKeys(ctx, col, locale, keys, into) })
 			readMu.Lock()
 			reads, errs = append(reads, into), append(errs, err)
 			readMu.Unlock()
 		})
 	}
 	wg.Wait()
+	relay.Raise()
 	if err := errors.Join(errs...); err != nil {
 		return err
 	}

@@ -6,7 +6,7 @@ import (
 	"github.com/neokapi/neokapi/terms/termtypes"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
-	bstore "github.com/neokapi/neokapi/bowrain/store/sqlitestore"
+	"github.com/neokapi/neokapi/bowrain/testutil/sqlitetest"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/terms"
 	"github.com/stretchr/testify/assert"
@@ -20,8 +20,7 @@ import (
 func TestEditorTermEnforce(t *testing.T) {
 	ctx := t.Context()
 
-	cs, err := bstore.NewSQLiteStore(":memory:")
-	require.NoError(t, err)
+	cs := sqlitetest.NewStore(t, "content.db")
 
 	proj := &platstore.Project{
 		ID:                    "p1",
@@ -68,8 +67,7 @@ func TestEditorTermEnforce(t *testing.T) {
 func TestEditorTermEnforcePasses(t *testing.T) {
 	ctx := t.Context()
 
-	cs, err := bstore.NewSQLiteStore(":memory:")
-	require.NoError(t, err)
+	cs := sqlitetest.NewStore(t, "content.db")
 
 	proj := &platstore.Project{
 		ID:                    "p1",

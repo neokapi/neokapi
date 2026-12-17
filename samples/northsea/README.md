@@ -109,7 +109,7 @@ finer than a file. A file-scoped exception is declarable today: a profile with
 its own `termstore:` governs exactly the files its channels carry, because
 `kapi check` resolves the vocabulary per file the way it resolves the voice. Below the file there is no point to bind, which is the open case
 named at the end of
-[C-02](../../web/docs/contribute/architecture/context/c-02-coordinates-and-governance.md).
+[Coordinates and governance](../../web/docs/contribute/architecture/context/coordinates-and-governance.md).
 Until it exists, a retired term reporting rather than failing is what makes the
 arrangement liveable.
 
@@ -254,7 +254,7 @@ left is filed and visible in the sample's own output rather than worked around.
 
 | Gap | Issue |
 | --- | --- |
-| No point beneath the file, so a vocabulary decision cannot carry an exception for a passage. A whole surface can keep a retired name, since a profile with its own `terms:` does that, but two paragraphs of one file cannot. A retired term reporting rather than failing is what makes that liveable today | [C-02](../../web/docs/contribute/architecture/context/c-02-coordinates-and-governance.md) |
+| No point beneath the file, so a vocabulary decision cannot carry an exception for a passage. A whole surface can keep a retired name, since a profile with its own `terms:` does that, but two paragraphs of one file cannot. A retired term reporting rather than failing is what makes that liveable today | [Coordinates and governance](../../web/docs/contribute/architecture/context/coordinates-and-governance.md) |
 
 Fixed while this sample was being built, each found by running the journey on
 it: [#1900](https://github.com/neokapi/neokapi/issues/1900) (monolingual

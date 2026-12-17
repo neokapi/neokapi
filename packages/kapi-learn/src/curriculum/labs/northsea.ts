@@ -19,7 +19,7 @@ const DOCS = {
   edit: { label: "Edit content", href: "/kapi/recipes/rewrite-content" },
   change: {
     label: "The change contract",
-    href: "/contribute/architecture/engine/e-09-the-change-contract",
+    href: "/contribute/architecture/engine/the-change-contract",
   },
   toolbox: { label: "The CLI text tools", href: "/toolbox/overview" },
 };

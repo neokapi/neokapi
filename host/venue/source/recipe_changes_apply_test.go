@@ -52,9 +52,9 @@ func recipeChangeVenue(t *testing.T, changes string) (*httptest.Server, func() [
 func TestPendingRecipeChangesKeepAnEditMadeSinceTheLoad(t *testing.T) {
 	srv, settled := recipeChangeVenue(t, brandChange)
 	proj, _ := newServerProject(t, &bproject.ServerSpec{URL: srv.URL + "/acme/proj123"}, nil)
-	c := &BowrainSourceConnector{
+	c := &Connector{
 		project: proj,
-		client:  apiclient.NewWorkspaceBowrainClient(srv.URL, "acme", "proj123", "token"),
+		client:  apiclient.NewWorkspaceClient(srv.URL, "acme", "proj123", "token"),
 	}
 
 	path := proj.RecipePath()
@@ -79,9 +79,9 @@ func TestPendingRecipeChangesKeepAnEditMadeSinceTheLoad(t *testing.T) {
 func TestPendingRecipeChangesStayPendingWhenTheRecipeCannotBeWritten(t *testing.T) {
 	srv, settled := recipeChangeVenue(t, brandChange)
 	proj, _ := newServerProject(t, &bproject.ServerSpec{URL: srv.URL + "/acme/proj123"}, nil)
-	c := &BowrainSourceConnector{
+	c := &Connector{
 		project: proj,
-		client:  apiclient.NewWorkspaceBowrainClient(srv.URL, "acme", "proj123", "token"),
+		client:  apiclient.NewWorkspaceClient(srv.URL, "acme", "proj123", "token"),
 	}
 	broken := []byte("version: [\n")
 	require.NoError(t, os.WriteFile(proj.RecipePath(), broken, 0o644))
@@ -109,9 +109,9 @@ func TestOnePendingRecipeChangeDoesNotBlockTheOthers(t *testing.T) {
 		{"id":"rc4","path":"defaults.coordinates.market","value":"nordics"}
 	]`)
 	proj, _ := newServerProject(t, &bproject.ServerSpec{URL: srv.URL + "/acme/proj123"}, nil)
-	c := &BowrainSourceConnector{
+	c := &Connector{
 		project: proj,
-		client:  apiclient.NewWorkspaceBowrainClient(srv.URL, "acme", "proj123", "token"),
+		client:  apiclient.NewWorkspaceClient(srv.URL, "acme", "proj123", "token"),
 	}
 
 	out := c.applyPendingRecipeChanges(t.Context())

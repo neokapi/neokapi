@@ -15,7 +15,7 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { transform } from "../src/plugin/transform.ts";
 import type { ReviewManifest } from "../src/review/manifest.ts";
-import { tempDir } from "./temp-dir";
+import { tempDir } from "./temp-dir.ts";
 
 const tmp: string[] = [];
 

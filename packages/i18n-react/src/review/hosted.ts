@@ -43,6 +43,7 @@
  */
 
 import type { ReviewManifest, ReviewManifestEntry } from "./manifest.ts";
+import { formatICU } from "../runtime/icu.ts";
 
 export interface HostedReviewOptions {
   /**
@@ -288,7 +289,7 @@ function buildIndexPanel(getManifest: () => ReviewManifest): void {
       <div class="kapi-idx-title">kapi review <span class="kapi-idx-loc">${escapeHTML(locale || "—")}</span></div>
       <button type="button" class="kapi-idx-close" title="Exit review">✕</button>
     </div>
-    <div class="kapi-idx-sub">${blocks.length} string${blocks.length === 1 ? "" : "s"} · ${translated} translated</div>
+    <div class="kapi-idx-sub">${formatICU("{count, plural, one {# string} other {# strings}} · {translated} translated", { count: blocks.length, translated })}</div>
     <input class="kapi-idx-search" type="search" placeholder="Filter strings…" aria-label="Filter strings" />
     <div class="kapi-idx-list">${body || '<div class="kapi-idx-empty">No stamped strings on this page. Build with <code>review: true</code>.</div>'}</div>
   `;

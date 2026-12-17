@@ -9,8 +9,9 @@ appId: cloud.bowrain.app
     id: account-profile
 - assertVisible:
     id: account-server
-- assertVisible:
-    id: about-version
+- scrollUntilVisible:
+    element:
+      id: about-version
 - scrollUntilVisible:
     element:
       id: sign-out

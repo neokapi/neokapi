@@ -1,5 +1,7 @@
+import type { ReactNode } from "react";
+import { t, tx, useNeokapi } from "@neokapi/i18n-react/runtime";
 import type { ActivityInfo } from "../types/api";
-import { cn } from "@neokapi/ui-primitives";
+import { cn, formatWhen } from "@neokapi/ui-primitives";
 import { ActivityFeedSkeleton } from "./skeletons";
 
 export interface ActivityFeedProps {
@@ -26,35 +28,64 @@ function isAgentActivity(type: string): boolean {
   return type.startsWith("agent.");
 }
 
-/** Generate a human-readable summary for agent events when the server-provided summary is generic. */
-function agentSummary(activity: ActivityInfo): string {
-  if (activity.summary) return activity.summary;
-
+/**
+ * The sentence for an agent event the server recorded no summary for, with the
+ * actor in it as `{actor}`, so a translator puts the name where the language
+ * wants it. Each variant is a message of its own.
+ */
+function agentSentence(activity: ActivityInfo, actor: ReactNode): ReactNode {
   const data = activity.data ?? {};
   switch (activity.type) {
     case "agent.conversation.created":
       return data.title
-        ? `started a conversation: "${data.title}"`
-        : "started a conversation with @bravo";
-    case "agent.message.sent":
-      return data.blocks_count
-        ? `asked @bravo to process ${data.blocks_count} blocks`
-        : "sent a message to @bravo";
+        ? tx('{actor} started a conversation: "{title}"', { actor, title: data.title })
+        : tx("{actor} started a conversation with @bravo", { actor });
+    case "agent.message.sent": {
+      const count = Number(data.blocks_count);
+      return data.blocks_count && Number.isFinite(count)
+        ? tx(
+            "{count, plural, one {{actor} asked @bravo to process # block} other {{actor} asked @bravo to process # blocks}}",
+            { actor, count },
+          )
+        : tx("{actor} sent a message to @bravo", { actor });
+    }
     case "agent.tool.executed":
-      return data.tool
-        ? `@bravo ran ${data.tool}${data.duration ? ` (${data.duration})` : ""}`
-        : "@bravo executed a tool";
+      if (!data.tool) return tx("{actor} ran a tool", { actor });
+      return data.duration
+        ? tx("{actor} ran {tool} ({duration})", { actor, tool: data.tool, duration: data.duration })
+        : tx("{actor} ran {tool}", { actor, tool: data.tool });
     case "agent.tool.approved":
-      return data.tool ? `approved @bravo to run ${data.tool}` : "approved a @bravo tool call";
+      return data.tool
+        ? tx("{actor} approved @bravo to run {tool}", { actor, tool: data.tool })
+        : tx("{actor} approved a @bravo tool call", { actor });
     case "agent.tool.denied":
-      return data.tool ? `denied @bravo from running ${data.tool}` : "denied a @bravo tool call";
+      return data.tool
+        ? tx("{actor} denied @bravo from running {tool}", { actor, tool: data.tool })
+        : tx("{actor} denied a @bravo tool call", { actor });
     case "agent.code.executed":
-      return data.language
-        ? `@bravo ran a ${data.language} script${data.exit_code === "0" ? "" : " (failed)"}`
-        : "@bravo executed code in sandbox";
+      if (!data.language) return tx("{actor} ran code in the sandbox", { actor });
+      return data.exit_code === "0"
+        ? tx("{actor} ran a {language} script", { actor, language: data.language })
+        : tx("{actor} ran a {language} script, which failed", { actor, language: data.language });
     default:
-      return "@bravo performed an action";
+      return tx("{actor} performed an action", { actor });
   }
+}
+
+/**
+ * The sentence for a recorded activity. The server records a summary in
+ * English that starts with the verb ("created a project"); the client cannot
+ * word it, so the message only places the actor and the summary.
+ */
+function activitySentence(activity: ActivityInfo, actor: ReactNode): ReactNode {
+  if (isAgentActivity(activity.type) && !activity.summary) {
+    return agentSentence(activity, actor);
+  }
+  const summary = <span data-testid="activity-summary">{truncateSummary(activity.summary)}</span>;
+  return tx("{actor} {summary}", "an activity: who acted, then what the server recorded", {
+    actor,
+    summary,
+  });
 }
 
 /** Actor display name — use "@bravo" when the actor is the agent itself. */
@@ -65,7 +96,7 @@ function actorName(activity: ActivityInfo): string {
       return "@bravo";
     }
   }
-  return activity.actor_name || "System";
+  return activity.actor_name || t("System");
 }
 
 function activityColor(type: string): string {
@@ -97,18 +128,6 @@ function truncateSummary(summary: string): string {
   return summary.slice(0, SUMMARY_MAX).trimEnd() + "…";
 }
 
-function timeAgo(dateStr: string): string {
-  const diff = Date.now() - new Date(dateStr).getTime();
-  const mins = Math.floor(diff / 60000);
-  if (mins < 1) return "just now";
-  if (mins < 60) return `${mins}m ago`;
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  if (days < 30) return `${days}d ago`;
-  return new Date(dateStr).toLocaleDateString();
-}
-
 export function ActivityFeed({
   activities,
   loading,
@@ -117,6 +136,7 @@ export function ActivityFeed({
   onActivityClick,
   canNavigate,
 }: ActivityFeedProps) {
+  const { locale } = useNeokapi();
   if (loading && activities.length === 0) {
     // Skeleton rows match the rendered row layout so the list doesn't jump
     // when real data mounts.
@@ -135,8 +155,8 @@ export function ActivityFeed({
     <div className="space-y-1">
       {activities.map((activity) => {
         const isAgent = isAgentActivity(activity.type);
-        const summary = truncateSummary(isAgent ? agentSummary(activity) : activity.summary);
-        const actor = actorName(activity);
+        const actor = <span className="font-medium text-foreground">{actorName(activity)}</span>;
+        const when = formatWhen(activity.created_at, { relative: true, uiLocale: locale }).text;
         const navigable = !!onActivityClick && (canNavigate ? canNavigate(activity) : true);
 
         return (
@@ -161,15 +181,13 @@ export function ActivityFeed({
                 )}
               />
               <div className="flex-1 min-w-0">
-                <p className="text-sm leading-snug">
-                  <span className="font-medium">{actor}</span>{" "}
-                  <span className="text-muted-foreground">{summary}</span>
+                <p className="text-sm leading-snug text-muted-foreground">
+                  {activitySentence(activity, actor)}
                 </p>
                 <p className="text-xs text-muted-foreground mt-0.5">
-                  {timeAgo(activity.created_at)}
-                  {activity.project_id && activity.data?.name && (
-                    <span> in {activity.data.name}</span>
-                  )}
+                  {activity.project_id && activity.data?.name
+                    ? t("{time} in {project}", { time: when, project: activity.data.name })
+                    : when}
                   {isAgent && (
                     <span className="ml-1 text-purple-600 dark:text-purple-400 font-medium">
                       @bravo

@@ -366,7 +366,7 @@ func TestPushedByAToken_AnEditedSourceLosesItsApprovals(t *testing.T) {
 			sourceApproval(item, "greeting", source, "u-reviewer"),
 			{ItemName: item, Unit: "greeting", Variant: "fr",
 				Status: string(model.TargetStatusEstablished), ReviewState: venue.ReviewStateApproved,
-				Revision: languageRevision("fr", fr.Runs), Basis: venue.SourceRevision(b, sourceLang),
+				Revision: model.RunsRevision(model.Variant("fr"), fr.Runs), Basis: venue.SourceRevision(b, sourceLang),
 				DecidedBy: "u-reviewer", Updated: "2026-11-28T10:00:00Z"},
 		}
 	}
@@ -411,7 +411,7 @@ func TestPushGovernor_KeepsTheSourceApprovalsItRefused(t *testing.T) {
 	staged := []stagedGroup{{ItemName: "en.json", Blocks: []*model.Block{b}}}
 	revision := venue.SourceRevision(b, sourceLang)
 
-	g, err := newPushGovernor(t.Context(), deps, pid, "main", "ws-1", sourceLang, "u-writer", nil, staged, nil)
+	g, err := newPushGovernor(t.Context(), deps, pid, "main", "ws-1", sourceLang, "u-writer", nil, staged, nil, nil)
 	require.NoError(t, err)
 	g.vetSources(staged)
 

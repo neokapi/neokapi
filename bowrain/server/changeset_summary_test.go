@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -14,7 +13,7 @@ import (
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
-	"github.com/neokapi/neokapi/bowrain/store/sqlitestore"
+	"github.com/neokapi/neokapi/bowrain/testutil/sqlitetest"
 )
 
 // These cover what the governance dashboard used to buy with one request per
@@ -165,10 +164,8 @@ func TestBlastRadiusWithoutASummaryWalks(t *testing.T) {
 
 func newPilotHarness(t *testing.T) *kgHarness {
 	t.Helper()
-	dir := t.TempDir()
 	h := newKGHarness(t)
-	content, err := sqlitestore.NewSQLiteStore(filepath.Join(dir, "content.db"))
-	require.NoError(t, err)
+	content := sqlitetest.NewStore(t, "content.db")
 	h.srv.ContentStore = content
 	return h
 }

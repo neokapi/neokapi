@@ -62,6 +62,11 @@ jobs:
       eval_index: ${{ github.event_name == 'push' || steps.filter.outputs.eval_index }}
       wasm_stores: ${{ github.event_name == 'push' || steps.filter.outputs.wasm_stores }}
       go_files: ${{ github.event_name == 'push' || steps.filter.outputs.go_files }}
+      # Whether the pull request carries the `race` label, read from the API
+      # when this job runs rather than from the event: `gh pr create --label`
+      # adds the label in a second call after the PR opens, and the opened
+      # event's payload, which every re-run replays, can predate it (#4541).
+      race: ${{ steps.race.outputs.race == 'true' }}
       # Every operand is compared to 'true' on purpose. GitHub's `||` returns
       # the first TRUTHY operand rather than a boolean, and a non-empty string
       # is truthy, so a bare `steps.filter.outputs.cli` yields the *string*
@@ -75,6 +80,20 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+      - name: Read the race label
+        id: race
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -o pipefail
+          labels=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${PR}/labels" --jq '.[].name')
+          if grep -qx race <<<"$labels"; then
+            echo "race=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "race=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Detect changed paths
         id: filter
         if: github.event_name == 'pull_request'
@@ -111,7 +130,13 @@ jobs:
           # them skipped the only job that runs it, and the break surfaced on
           # main instead. That is the same shape as the kpz case above, found
           # the same way: by a PR fixing a scripts/ test and getting no Go run.
-          check_paths framework '^(core|kpz|memory|terms|providers|scripts)/' '^go\.(mod|sum)$' '^go\.work' '^\.github/workflows/ci\.yml$'
+          #
+          # Two more inputs sit outside those directories. voice/ is a package
+          # of the root module like memory/ and terms/. kapi.yaml is read by
+          # core/project's dogfood tests (TestDogfoodRecipeResolves and
+          # TestDogfoodRecipeVenue), so a pull request editing only the recipe
+          # skipped them and broke main (#4500).
+          check_paths framework '^(core|kpz|memory|terms|voice|providers|scripts)/' '^go\.(mod|sum)$' '^go\.work' '^kapi\.yaml$' '^\.github/workflows/ci\.yml$'
           # host's comment tests build the sourcecode plugin and read through
           # it, so a change to the plugin runs them. They also run the
           # formatters in node_modules/.bin, through the launchers the package
@@ -123,15 +148,10 @@ jobs:
           # A baseline edit is the one change that can take production down
           # while every PR check passes, so it gets its own filter.
           check_paths migrations '^bowrain/[a-z_]+/migrations\.go$' '^bowrain/migrations/'
-          # kapi: anything under kapi/
-          if echo "$CHANGED" | grep -E '^kapi/' | grep -q .; then
-            echo "kapi=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "kapi=false" >> "$GITHUB_OUTPUT"
-          fi
+          check_paths kapi '^kapi/'
           check_paths bowrain_plugin '^bowrain/plugin/'
           # bowrain: anything under bowrain/ except frontend app dirs, packages/, bowrain/core/, bowrain/plugin/, docker/, and deploy/
-          if echo "$CHANGED" | grep -E '^bowrain/' | grep -vE '^bowrain/(apps/(web|bowrain/frontend|keycloak-theme|ctrl|pulse)|packages/|emails/|core/|plugin/|docker/|deploy/)' | grep -q .; then
+          if grep -E '^bowrain/' <<< "$CHANGED" | grep -vE '^bowrain/(apps/(web|bowrain/frontend|keycloak-theme|ctrl|pulse)|packages/|emails/|core/|plugin/|docker/|deploy/)' >/dev/null; then
             echo "bowrain=true" >> "$GITHUB_OUTPUT"
           else
             echo "bowrain=false" >> "$GITHUB_OUTPUT"
@@ -861,7 +881,7 @@ jobs:
       # Test (bowrain) flake). pgtest prefers BOWRAIN_TEST_POSTGRES_URL and just
       # creates an isolated schema per test in it, so this is immune to that.
       postgres:
-        image: postgres:16-alpine
+        image: ghcr.io/neokapi/postgres:16-alpine
         env:
           POSTGRES_USER: bowrain
           POSTGRES_PASSWORD: bowrain
@@ -1026,7 +1046,7 @@ jobs:
       # Same GitHub-managed Postgres as Test (bowrain), for the same reason: a
       # per-binary testcontainer can be reaped mid-run by Ryuk under -race.
       postgres:
-        image: postgres:16-alpine
+        image: ghcr.io/neokapi/postgres:16-alpine
         env:
           POSTGRES_USER: bowrain
           POSTGRES_PASSWORD: bowrain
@@ -1072,7 +1092,7 @@ jobs:
     timeout-minutes: 10
     services:
       postgres:
-        image: postgres:16-alpine
+        image: ghcr.io/neokapi/postgres:16-alpine
         env:
           POSTGRES_USER: bowrain
           POSTGRES_PASSWORD: bowrain
@@ -1120,14 +1140,15 @@ jobs:
   # only when the PR carries the `race` label. Every push to main runs the full
   # suite with -race (the Makefile's FULL profile) and so does the nightly, so a
   # race that merges is reported on main within one CI run. Label a PR whose
-  # change is concurrency-heavy to race it before merge; the label is read when
-  # a run starts, so push or re-run after adding it. Each module's run has its
-  # own 900s timeout, which is what catches a hang.
+  # change is concurrency-heavy to race it before merge. Detect Changes reads
+  # the label from the API when it runs, so a label added later needs a push
+  # or a re-run. Each module's run has its own 900s timeout, which is what
+  # catches a hang.
   race-changed:
     name: Race (changed packages)
     runs-on: ubuntu-latest
     needs: changes
-    if: github.event_name == 'pull_request' && needs.changes.outputs.any_go == 'true' && contains(github.event.pull_request.labels.*.name, 'race')
+    if: github.event_name == 'pull_request' && needs.changes.outputs.any_go == 'true' && needs.changes.outputs.race == 'true'
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v7
@@ -1396,6 +1417,47 @@ jobs:
           LINT_CONFIG: ${{ matrix.config }}
         run: make ci-lint-tags LINT_CONFIG="$LINT_CONFIG"
 
+  # ── Function runtime under wasip1 ────────────────────────────────────────
+  # Functions are built with GOOS=wasip1 GOARCH=wasm, which no lint-tags leg
+  # compiles: js-wasm reaches core/function/sdk's wasm files under GOOS=js.
+  # This job lints and vets core/function/... and examples/functions/... under
+  # wasip1, and builds each example as a c-shared module. On a pull request it
+  # runs when the change reaches a package that build compiles or a file that
+  # defines it (`make ci-function-wasip1-affected`); on main it always runs.
+  function-wasip1:
+    name: Function runtime (wasip1)
+    runs-on: ubuntu-latest
+    needs: changes
+    if: github.event_name != 'pull_request' || needs.changes.outputs.go_files == 'true'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The pull request's merge commit and its first parent, the base.
+          fetch-depth: 2
+      # The wasip1 build shares no compiled package with the linux build
+      # caches, and its few modules download faster than the shared module
+      # cache restores, so the job restores no cache.
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.27.5"
+          cache: false
+      - name: Decide whether the change reaches the wasip1 build
+        id: gate
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -o pipefail
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=$(make -s ci-function-wasip1-affected LINT_BASE=HEAD^1)" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.gate.outputs.run == 'true'
+        uses: ./.github/actions/golangci
+      - name: Lint, vet and build the function runtime for wasip1
+        if: steps.gate.outputs.run == 'true'
+        run: make ci-function-wasip1
+
   # ── Edition storage guard ────────────────────────────────────────────────
   # Type-checks Go: every module on a push to main, and the directories a pull
   # request changed on a pull request (every module again when core/model, the
@@ -1491,6 +1553,12 @@ jobs:
       # the script runs them all, annotates each failure and lists the
       # failures at the end. `make <target>` reruns one.
       - name: Run the repo guards (scripts/guards/, ci lane)
+        env:
+          # check-architecture-docs reads the pull request description live,
+          # so a re-run sees an `Architecture: unchanged (...)` line added
+          # after the push. Named for that guard alone: the other guards
+          # see no GitHub token.
+          ARCHITECTURE_DOCS_TOKEN: ${{ github.token }}
         run: ./scripts/run-guards.sh ci
 
   # ── Reverts of main ──────────────────────────────────────────────────────
@@ -1786,6 +1854,7 @@ jobs:
       - lint-plugins
       - lint-scripts
       - lint-tags
+      - function-wasip1
       - fieldguard
       - test-isolation
       - docs-guard

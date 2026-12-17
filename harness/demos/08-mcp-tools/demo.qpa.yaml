@@ -1,0 +1,86 @@
+id: 08-mcp-tools
+title: Ạṇ ạṣṣịṣṭạṇṭ ẉịṭḥ ṇọ ṣḥẹḷḷ
+subtitle: "kapi ạṣ Ṃọḍẹḷ Çọṇṭẹx̣ṭ P̣ṛọṭọçọḷ ṭọọḷṣ, ḍọẉṇ ṭọ ạ ṛẹçọṛḍẹḍ p̣ṛẹ-ṛẹṿịẹẉ."
+kind: integration
+aspects:
+  - MCP integration
+  - size before you act
+  - the review queue
+  - a pre-review with a name on it
+needsAi: false
+mcp: true
+model: sonnet
+captureTimeoutSec: 300
+# The sandbox IS the project: a recipe at its root with a drafted French
+# catalog, so the project-scoped tools (review_queue, review_block, and
+# apply_edits for the pre-review) have a real queue to work. An assistant records a pre-review and never
+# establishes a unit, so the queue keeps its length and gains a score. The sandbox lives in os.tmpdir(), outside the repo.
+project: true
+# The fixture's voice profile is a file until a person reads it into this
+# machine's store, which is where the tools answer from.
+setup:
+  - kapi store import --yes
+outro:
+  line: Ạḍḍ kapi ṭọ ỵọụṛ ạṣṣịṣṭạṇṭ'ṣ ṂÇP̣ çọṇf̣ịg̣.
+  pointer: /reference/mcp
+
+prompt: >
+  Using kapi, take a look at content.json for me: what format is it, and how much
+  translatable content does it hold? Then show me what is waiting for review in French,
+  open the first unit with everything that governs it, and record your pre-review of
+  it with a score and your reasons.
+
+artifacts:
+  - id: wordcount
+    caption: "kapi inspect --stats on content.json: the real figure"
+    source: command
+    command: kapi inspect --stats content.json --json
+    report: stats
+    width: 1000
+    height: 640
+  - id: queue
+    caption: "the review queue afterwards, with the assistant's score on one unit"
+    source: command
+    command: kapi status --review -p . --json
+    report: json
+    reportTitle: "review_queue"
+    reportSub: "every unit awaiting a person, addressed by file, key and locale"
+    width: 1100
+    height: 760
+
+narration:
+  - id: title
+    kind: title
+    text: >-
+      Ạṇ ạṣṣịṣṭạṇṭ çạṇ ṛẹạçḥ kapi ẉịṭḥọụṭ ạ ṣḥẹḷḷ, ạṣ Ṃọḍẹḷ Çọṇṭẹx̣ṭ P̣ṛọṭọçọḷ ṭọọḷṣ ẉịṭḥ ṭỵp̣ẹḍ ṛẹṣụḷṭṣ. Ḥẹṛẹ ịṭ ṣịẓẹṣ ạ f̣ịḷẹ, ṛẹạḍṣ ṭḥẹ F̣ṛẹṇçḥ ṛẹṿịẹẉ q̣ụẹụẹ, ạṇḍ ṛẹçọṛḍṣ ạ p̣ṛẹ-ṛẹṿịẹẉ ụṇḍẹṛ ịṭṣ ọẉṇ ṇạṃẹ.
+  - id: tools
+    kind: terminal
+    caption: "Ṭỵp̣ẹḍ çạḷḷṣ, ṣṭṛụçṭụṛẹḍ ṛẹṣụḷṭṣ, ṇọ çọṇṣọḷẹ ṭọ ṣçṛạp̣ẹ."
+    text: >-
+      Ṭḥẹ ṣḥẹḷḷ ịṣ ṣẉịṭçḥẹḍ ọf̣f̣ ịṇ ṭḥịṣ ṣẹṣṣịọṇ, ṣọ ẹṿẹṛỵ ṣṭẹp̣ ịṣ ạ ṭọọḷ çạḷḷ ẉịṭḥ ạ ṣṭṛụçṭụṛẹḍ ṛẹṣụḷṭ ṛạṭḥẹṛ ṭḥạṇ ṭẹx̣ṭ ṣçṛạp̣ẹḍ f̣ṛọṃ ạ çọṇṣọḷẹ.
+  - id: wordcount
+    kind: artifact
+    artifact: wordcount
+    caption: "Ṭḥẹ ẹṇg̣ịṇẹ'ṣ ọẉṇ çọụṇṭ, f̣ọṛ ṭḥịṣ f̣ịḷẹ."
+    text: >-
+      Ṭḥẹ f̣ịṛṣṭ ṭẉọ çạḷḷṣ ḍẹṭẹçṭ ṭḥẹ f̣ọṛṃạṭ ạṇḍ ṣịẓẹ ṭḥẹ çọṇṭẹṇṭ, ạṇḍ ṭḥẹṣẹ ạṛẹ ṭḥẹ f̣ịg̣ụṛẹṣ ṭḥẹ ẹṇg̣ịṇẹ ịṭṣẹḷf̣ ḳẹẹp̣ṣ: ṭṛạṇṣḷạṭạḅḷẹ ẉọṛḍṣ ạṇḍ ṣẹg̣ṃẹṇṭṣ, f̣ọṛ ṭḥịṣ f̣ịḷẹ, ịṇ ṭḥịṣ f̣ọṛṃạṭ.
+  - id: review
+    kind: terminal
+    caption: "Ọṇẹ ụṇịṭ, ạṇḍ ẹṿẹṛỵṭḥịṇg̣ ạ ḍẹçịṣịọṇ ịṣ ṃạḍẹ ịṇ."
+    text: >-
+      Ṭḥẹṇ ṭḥẹ ṛẹṿịẹẉ q̣ụẹụẹ, f̣ịḷṭẹṛẹḍ ṭọ F̣ṛẹṇçḥ. Ạ ṣẹçọṇḍ çạḷḷ ọp̣ẹṇṣ ọṇẹ ụṇịṭ ạṇḍ ṛẹṭụṛṇṣ ẉḥạṭ ṭḥẹ ḍẹçịṣịọṇ ịṣ ṃạḍẹ ịṇ: ṭḥẹ p̣ọịṇṭ g̣ọṿẹṛṇịṇg̣ ṭḥẹ f̣ịḷẹ, ṭḥẹ ṿọịçẹ ịṇ f̣ọṛçẹ ṭḥẹṛẹ, ṭḥẹ ṇẹịg̣ḥḅọụṛịṇg̣ ḅḷọçḳṣ, ạṇḍ ṭḥẹ ṿẹṛṣịọṇ ạp̣p̣ṛọṿẹḍ ḷạṣṭ ṭịṃẹ, ẉḥẹṇ ṭḥẹṛẹ ịṣ ọṇẹ.
+  - id: approve
+    kind: terminal
+    caption: "Ạ p̣ṛẹ-ṛẹṿịẹẉ, ṛẹçọṛḍẹḍ ẉịṭḥ ṭḥẹ ạg̣ẹṇṭ'ṣ ṇạṃẹ ọṇ ịṭ."
+    text: >-
+      Ṭḥẹ p̣ṛẹ-ṛẹṿịẹẉ ịṣ ịṭṣ ọẉṇ çạḷḷ: ạ ṣçọṛẹ ạṇḍ ṭḥẹ ṛẹạṣọṇṣ f̣ọṛ ịṭ, ḅọụṇḍ ṭọ ṭḥẹ ẹx̣ạçṭ ṭẹx̣ṭ ṭḥẹ ạṣṣịṣṭạṇṭ j̣ụḍg̣ẹḍ ạṇḍ ṃạṛḳẹḍ ạṣ ạṇ ạṣṣịṣṭạṇṭ'ṣ. Ịṭ ịṇf̣ọṛṃṣ ṭḥẹ p̣ẹṛṣọṇ ẉḥọ ṛẹṿịẹẉṣ ṇẹx̣ṭ, ạṇḍ ọṇḷỵ ạ p̣ẹṛṣọṇ ẹṣṭạḅḷịṣḥẹṣ ṭḥẹ ụṇịṭ.
+  - id: queue
+    kind: artifact
+    artifact: queue
+    caption: "Ṭḥẹ ṣạṃẹ q̣ụẹụẹ, ẉịṭḥ ṭḥẹ ṣçọṛẹ ọṇ ṭḥẹ ụṇịṭ."
+    text: >-
+      Ạṇḍ ṭḥẹ q̣ụẹụẹ ạf̣ṭẹṛẉạṛḍṣ. Ṭḥẹ ụṇịṭ ịṣ ṣṭịḷḷ ṭḥẹṛẹ, ṇọẉ çạṛṛỵịṇg̣ ṭḥẹ ạṣṣịṣṭạṇṭ'ṣ ṣçọṛẹ. Ẹṿẹṛỵ ṛọẉ ạḍḍṛẹṣṣẹṣ ạ ụṇịṭ ḅỵ f̣ịḷẹ, ḳẹỵ ạṇḍ ḷọçạḷẹ, ẉḥịçḥ ịṣ ẉḥạṭ ạ p̣ẹṛṣọṇ ọp̣ẹṇịṇg̣ Kapi Ḍẹṣḳṭọp̣ ṣẹẹṣ ṇẹx̣ṭ.
+  - id: outro
+    kind: outro
+    text: >-
+      P̣ọịṇṭ ỵọụṛ ạṣṣịṣṭạṇṭ'ṣ çọṇf̣ịg̣ụṛạṭịọṇ ạṭ ṭḥẹ kapi ṣẹṛṿẹṛ, ạṇḍ ịṭ ṛẹạçḥẹṣ ṭḥẹ ṣạṃẹ ṛẹṿịẹẉ q̣ụẹụẹ ạ p̣ẹṛṣọṇ ẉọṛḳṣ f̣ṛọṃ.

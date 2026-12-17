@@ -319,7 +319,7 @@ stays in the project's store, where every checkout reads it; `kapi context
 log` is where the user reads what was decided, and `kapi store export -o
 backup.kpz` is the backup. If the user works on more than
 one machine, or with other people, tell them about sharing the context
-through a Bowrain server (`kapi share --via bowrain <server-url>`, then
+through a Bowrain server (`kapi share --via server <server-url>`, then
 `kapi context sync`; see section 6) and let them decide.
 
 ## 5. Document the workflow
@@ -341,7 +341,7 @@ A project is complete without this. Connect it when the user wants review,
 approval and terminology shared off the machine.
 
 Bowrain commands come from the `kapi-bowrain` plugin. Once the recipe declares
-a `bowrain:` block, running one of its verbs without the plugin installed offers
+a `server:` block, running one of its verbs without the plugin installed offers
 the install rather than failing, on a terminal it prompts, and `--yes` accepts
 without asking. To install it up front instead:
 
@@ -351,7 +351,7 @@ kapi plugin install bowrain             # from the plugin registry
 brew install neokapi/tap/bowrain-cli    # or via Homebrew
 ```
 
-Connect, `kapi init --server` adds the `bowrain:` block to the existing recipe
+Connect, `kapi init --server` adds the `server:` block to the existing recipe
 (idempotent; an already-connected project is a no-op):
 
 ```bash

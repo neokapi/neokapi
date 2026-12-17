@@ -3,7 +3,6 @@ package server
 import (
 	"context"
 	"errors"
-	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -17,6 +16,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/event"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/store/sqlitestore"
+	"github.com/neokapi/neokapi/bowrain/testutil/sqlitetest"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
 )
@@ -182,7 +182,7 @@ type srcSummonsHarness struct {
 
 func newSrcSummonsHarness(t *testing.T) *srcSummonsHarness {
 	t.Helper()
-	cs, err := sqlitestore.NewSQLiteStore(filepath.Join(t.TempDir(), "source-summons.db"))
+	cs, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(t, "source-summons.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = cs.Close() })
 

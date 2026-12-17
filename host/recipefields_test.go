@@ -19,7 +19,7 @@ func registerVenue(t *testing.T) {
 	projecttest.ResetExtensions()
 	t.Cleanup(projecttest.ResetExtensions)
 	project.RegisterExtension(project.Extension{
-		Name:  "bowrain",
+		Name:  "server",
 		Scope: project.ScopeProject,
 		Group: "bowrain",
 		Venue: true,
@@ -32,7 +32,7 @@ func venueExtras(t *testing.T) map[string]yaml.Node {
 	t.Helper()
 	var node yaml.Node
 	require.NoError(t, node.Encode(map[string]string{"url": "https://example.invalid"}))
-	return map[string]yaml.Node{"bowrain": node}
+	return map[string]yaml.Node{"server": node}
 }
 
 // TestWarnUnsyncedCoordinates covers what is left of the venue caveat now that

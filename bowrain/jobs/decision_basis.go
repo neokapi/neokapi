@@ -10,48 +10,18 @@ import (
 	"github.com/neokapi/neokapi/core/venue"
 )
 
-// The basis of a target the platform holds, and the one question the producers
-// ask of it.
+// Target bases.
 //
-// A translation records the source it was made from on the edition itself
-// (model.Edition.Derived). The stream home stamps it whenever a change set
-// writes the translation (a draft the job produced, a person's edit, a pushed
-// write), so the record of the write that left a translation's current
-// revision is where its basis lives, as it is locally (design 5.3, WP7). A
-// decision in the ledger carries the source it blessed, by revision
-// (unit_decisions.basis). One comparison answers for both: the recorded basis
-// against the revision of the source the block carries now (store.BasisStale).
-// Equal means the translation renders the source the project holds; different
-// means the source has changed under it, its wording or an inline code.
+// A translation records the source revision it was made from on its edition
+// (model.Edition.Derived), and a decision records the revision it blessed
+// (unit_decisions.basis). Either is stale when it names another revision than
+// the block holds (store.BasisStale). A target with neither record is left
+// alone, and a draft never replaces a decision's basis.
 //
-// Two boundaries hold the answer to the units the platform is entitled to speak
-// for:
-//
-//   - A target with neither a decision nor a recorded derivation is left
-//     alone. Nothing says what it translates, so re-drafting it would discard
-//     somebody's work on a guess.
-//   - A decision's basis is the decision's. A draft never replaces it, because
-//     that would erase an approval a source edit is supposed to withdraw
-//     rather than delete.
-//
-// The second boundary leaves a decided unit stale for as long as its re-review
-// takes, and a producer that read only the decision would draft it again on
-// every pass and pay for it each time. So the row carries a second mark beside
-// the decision, the source the platform's latest draft was made against
-// (store.DraftBasis), and the producers read the two together: a stale decided
-// unit is owed a draft until that mark names the source the block holds now,
-// and from then on it waits on a reviewer. A source changed again moves the
-// block's revision away from the mark, and the unit is owed once more.
-//
-// The mark carries the second question a producer has to ask as well. Comparing
-// the revisions answers "does this translation render the source the project
-// holds", and it cannot answer "does the project stand behind it": a reviewer
-// rejecting a translation of the CURRENT source moves neither revision, so the
-// row reads exactly like a settled one. The verdict is therefore read beside the
-// basis, and a rejection clears the mark (server.reviewLedger.clearDraftBasis),
-// which is what buys such a unit exactly one more draft. Once the pass stamps
-// the mark again the unit waits on the next verdict, and a second rejection
-// owes a second draft, so the two marks together admit no loop.
+// The row also carries the revision the latest draft was made against
+// (store.DraftBasis), so a stale decided unit is drafted once per source
+// change and then waits on a reviewer. A rejection clears that mark
+// (server.reviewLedger.clearDraftBasis), which buys exactly one more draft.
 
 // decisionUnitKey is the ledger's own key, rendered for an in-memory index: the
 // item whose identity namespace the unit lives in, the unit, and the variant in
@@ -152,24 +122,19 @@ func (l decisionLedger) record(sb *venue.StoredBlock, key model.EditionKey) (led
 	return d, ok
 }
 
-// needsDraft reports whether a locale still has work on this block. Three ways
-// a unit is owed one: it carries no target for the locale; it carries one whose
-// recorded basis names a revision of the source other than the one the block
-// holds; or a reviewer turned the translation down. The draft mark answers all three the
-// same way, because a unit the platform has already drafted against the source
-// the block holds now is waiting on a person whatever the row's verdict says.
+// needsDraft reports whether a locale still has work on this block. A unit is
+// owed a draft when it carries no target for the locale, when its target's
+// recorded basis names another source revision than the block holds, or when
+// a reviewer turned the translation down. A unit already drafted against the
+// current source waits on a person, whatever the row's verdict says.
 //
 // The verdict is read beside the basis because a rejection of a translation of
-// the CURRENT source moves neither revision: the row records the source the
-// block still carries, and grading it alone reported the unit as settled while
-// it sat at `draft` with a reviewer's refusal on it, waiting for somebody to
-// edit the source before the loop would look at it again (#2564).
+// the current source moves neither revision (#2564).
 //
-// This is the predicate the recycle pass partitions on and the estimate prices
-// from, so a quote and the run it precedes describe the same set of units. The
-// server's convergence derive counts the same units from the ledger's grouped
-// tally (store.DecisionBasisTally.Owed plus RejectedOwed, which are disjoint),
-// so a locale is pending on production exactly when a job for it would produce.
+// The recycle pass partitions on this predicate and the estimate prices from
+// it. The server's derive counts the same units from the ledger's grouped
+// tally (store.DecisionBasisTally.Owed plus RejectedOwed), so a locale is
+// pending exactly when a job for it would produce.
 func (l decisionLedger) needsDraft(sb *venue.StoredBlock, locale model.LocaleID) bool {
 	if sb == nil || sb.Block == nil {
 		return false
@@ -236,12 +201,24 @@ func variantText(k model.EditionKey) string {
 // derivedBasis returns the revision of the source a translation records it
 // was made from, when its derivation names the edition the block is written
 // in (auth) or the bare language of one.
+//
+// A block read back from the store names no source language, so its auth is
+// the zero key, while the change service stamps the language it knew
+// (core/change). For such a block any bare language is the source, as the
+// SQL tally reads it (pgDerivedStale), so the derive and the job agree on
+// which targets are owed (#4399).
 func derivedBasis(t model.Edition, auth model.EditionKey) (string, bool) {
 	d := t.Derived
 	if d == nil || d.Rev == "" {
 		return "", false
 	}
-	if d.From != auth && !d.From.IsZero() && (d.From.Tone != "" || d.From.Channel != "" || d.From.Locale != auth.Locale) {
+	if d.From == auth || d.From.IsZero() {
+		return d.Rev, true
+	}
+	if d.From.Tone != "" || d.From.Channel != "" {
+		return "", false
+	}
+	if auth.Locale != "" && d.From.Locale != auth.Locale {
 		return "", false
 	}
 	return d.Rev, true

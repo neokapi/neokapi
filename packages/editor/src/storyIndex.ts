@@ -7,15 +7,12 @@ import { getTargetText } from "./blockStatus";
  * A KBF bundle records, per block, the component file its string was extracted
  * from. A published Storybook records, per story, the file the story was
  * written in. Neither points at the other, and neither needs to: the two files
- * sit side by side by convention — `CollectionRail.tsx` beside
- * `CollectionRail.stories.tsx` — so the basename joins them.
+ * sit side by side by convention (`CollectionRail.tsx` beside
+ * `CollectionRail.stories.tsx`), so the basename joins them.
  *
- * The alternative was to have the extractor resolve a story id at extraction
- * time and write it into the bundle. That couples the extractor to Storybook's
- * id derivation (which depends on the *consuming* Storybook's config, not on
- * the component), bakes a stale id into every catalog, and cannot answer for a
- * component whose stories arrive later. Matching at read time asks the
- * Storybook that is actually being displayed.
+ * The join runs at read time, against the Storybook being displayed. A story
+ * id written in at extraction would depend on the consuming Storybook's
+ * config, go stale in every catalog, and miss stories added later.
  */
 
 /** One story, as `<storybook>/index.json` describes it. */
@@ -40,8 +37,8 @@ function componentOf(path: string): string {
 
 /**
  * The components an item's blocks were extracted from, in the order they first
- * appear — the order the document reads in, so the first match is the story a
- * reader most likely means.
+ * appear. That is the order the document reads in, so the first match is the
+ * story a reader most likely means.
  */
 export function componentsOf(blocks: EditorBlock[]): string[] {
   const seen = new Set<string>();
@@ -75,8 +72,8 @@ export function storiesForComponents(index: StoryIndex, components: string[]): S
  *
  * The same join `storiesForComponents` makes, computed once for a whole
  * collection instead of once per opened item. That is what lets a list say
- * which of its rows can be read in context BEFORE a reviewer clicks one — the
- * offer stops being made and then withdrawn.
+ * which of its rows can be read in context BEFORE a reviewer clicks one, so the
+ * list never makes an offer it then withdraws.
  */
 export function storyComponents(index: StoryIndex): Set<string> {
   const out = new Set<string>();
@@ -92,17 +89,17 @@ export function storyComponents(index: StoryIndex): Set<string> {
  * Whether a story renders the component an item was extracted from.
  *
  * Asked of the item's SOURCE path, never of its name. `source_path` is the same
- * fact `componentsOf` reads off the blocks, hoisted onto the item at ingest, so
- * both sides of the join run the one `componentOf` over the one kind of path —
- * and a list can ask it of 300 rows without fetching 300 documents. Deriving a
+ * fact `componentsOf` reads off the blocks, hoisted onto the item at ingest.
+ * Both sides of the join run the one `componentOf` over the one kind of path,
+ * so a list asks it of 300 rows without fetching 300 documents. Deriving a
  * component from the catalog's own name instead would be a second spelling of
  * this rule: one that has to know what a catalog is called, and that drifts the
  * moment the extractor names one differently.
  *
- * An item with no source path is not a component catalog and has no story — the
+ * An item with no source path is not a component catalog and has no story. The
  * `file` property this ultimately comes from is written by one reader, the JSX
  * one. Answering "yes" for a Markdown page that happens to share a basename with
- * a component would offer a reading `componentsOf` then declines to find.
+ * a component would offer a reading `componentsOf` then fails to find.
  */
 export function hasStoryFor(components: ReadonlySet<string>, sourcePath?: string): boolean {
   if (components.size === 0 || !sourcePath) return false;
@@ -124,7 +121,7 @@ export function storyURL(storybookURL: string, storyId: string): string {
  * That story, addressed through the embed origin.
  *
  * The application never frames a customer's host directly. Its content policy
- * names one origin — the embed shim — because the hosts a recipe may declare
+ * names one origin, the embed shim, because the hosts a recipe may declare
  * cannot be enumerated in advance, and widening frame-src to "any https" would
  * let an injection here frame anything at all, beside this session and this
  * API. The shim frames the story and relays the i18n runtime's two messages.
@@ -147,7 +144,7 @@ export function embeddedStoryURL(
  * The dictionary a story needs to render an item in one locale: message key →
  * the target text this surface currently holds, pending edits included.
  *
- * The key is the block's `hash` property — the bundle's block hash, which is
+ * The key is the block's `hash` property: the bundle's block hash, which is
  * what the i18n runtime looks a string up by at render time (both are
  * `hashKey(text, descriptor)`). A block without one cannot be addressed in a
  * running component and is left out rather than guessed at.

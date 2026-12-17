@@ -16,7 +16,7 @@ starting them by hand. Bowrain has two layers:
 - **Local rules**, declared in a project recipe, run around kapi commands in
   CLI and CI workflows.
 
-## Server-side automation
+## Server-side automation {#server-side-automation}
 
 Server-side automations are event-driven rules configured in the Bowrain web
 app under **Project > Automations**. They respond to events on the server and
@@ -36,7 +36,7 @@ so you write a `run_flow` action and the flow it runs in one place.
   }}
 />
 
-### Triggers
+### Triggers {#triggers}
 
 A rule fires on one of these events:
 
@@ -52,7 +52,7 @@ A connector fetch emits no event, so a rule cannot react to content fetched
 from a content platform. Start a run to catch that content up. No event fires
 when a flow finishes, so a rule cannot chain on a flow's completion.
 
-### Creating rules
+### Creating rules {#creating-rules}
 
 1. Navigate to **Project > Automations > Rules**
 2. Click **New Rule**
@@ -70,7 +70,7 @@ and duplicated from the editor. Bowrain checks a rule when you save it: every
 action must be one the server runs, and a `run_flow` action must name a flow
 the project can see. A rule that saves will fire.
 
-### Actions
+### Actions {#actions}
 
 | Action                 | What it does                                                                 |
 | ---------------------- | ---------------------------------------------------------------------------- |
@@ -94,20 +94,20 @@ records what it wrote. A flow the project cannot see, a flow whose tool this
 server lacks, or a tool that fails part way marks the step failed with the
 reason, in the run history and in the execution history.
 
-### Run history
+### Run history {#run-history}
 
 Every server-side automation run is recorded under **Project > Automations >
 Runs**, with its trigger, its steps, the outcome of each step, and per-step
 logs. A run in progress updates in place as each step starts and finishes.
 Check it when a rule did not do what you expected.
 
-## Local automation (CLI)
+## Local automation (CLI) {#local-automation-cli}
 
 Local automations run in kapi with the bowrain plugin. You declare them at the
 top level of your project's `kapi.yaml` recipe. They run actions before or
 after push, pull and flow runs, for developer and CI workflows.
 
-### Configuration
+### Configuration {#configuration}
 
 Add an `automations:` section to your `kapi.yaml` recipe:
 
@@ -129,7 +129,7 @@ automations:
       - type: pull
 ```
 
-### Trigger types
+### Trigger types {#trigger-types}
 
 | Trigger     | Fires when                                           |
 | ----------- | ---------------------------------------------------- |
@@ -140,7 +140,7 @@ automations:
 | `pre-flow`  | Before `kapi run` executes a flow                    |
 | `post-flow` | After `kapi run` completes                           |
 
-### Action types
+### Action types {#action-types}
 
 | Action           | Description                                                               |
 | ---------------- | ------------------------------------------------------------------------- |
@@ -170,7 +170,7 @@ the command's JSON document stays intact. A flow that cannot run, because the
 name is unknown or a tool fails, aborts the command whatever the value of
 `fail_on_error`.
 
-### Example: a check gate before push
+### Example: a check gate before push {#example-a-check-gate-before-push}
 
 Prevent pushing content that fails the checks:
 
@@ -200,9 +200,9 @@ run:
 the cause and the exit code `kapi check` uses when a check did not run. Without
 it, the command prints the cause and the push goes ahead.
 
-### Catching up on every push
+### Catching up on every push {#catching-up-on-every-push}
 
-The project's `bowrain.converge` policy controls catching the project up on
+The project's `server.converge` policy controls catching the project up on
 push. Automation rules have no part in it. With the default `on-push`, the
 server runs a full pass
 after every push: reuse, drafting, checks, terms, gates and review holds. Each
@@ -210,7 +210,7 @@ pass is recorded as a run anyone can watch:
 
 ```yaml
 # kapi.yaml
-bowrain:
+server:
   url: https://bowrain.example.com/my-team/abc123
   converge: on-push        # on-push (default) | manual
 ```
@@ -233,7 +233,7 @@ such as "3 shippable · 1 waiting for review". A **Run now** button starts a run
 app, and an in-flight run can be canceled. Translations waiting for review land in the
 [review session](/server/review).
 
-## Quality gate events
+## Quality gate events {#quality-gate-events}
 
 Bowrain derives each target language's ship state from these gates:
 
@@ -262,7 +262,7 @@ does not meet a bar, gate where it is produced: `kapi check --ship` exits
 non-zero when a ship gate is unmet, and a local `run_flow` action with
 `fail_on_error: true` aborts the command on the flow's findings.
 
-## When a job fails
+## When a job fails {#when-a-job-fails}
 
 A background job that stops for good, after any retries, sends a notice. The
 person who started the work receives it: whoever ran the push or the
@@ -286,10 +286,11 @@ keep the notifications and stop the email, turn off email for the
 **Automation** category in notification preferences.
 
 A run stops starting translation jobs once the workspace reaches its monthly AI
-usage limit. It stops with the reason *usage limit reached*, and the work done
-so far is kept.
+usage limit or runs out of credits. The remaining work is held rather than
+failed, the work done so far is kept, and the held work starts again on its own
+when the limit resets or credits are added. See [Run states](/server/runs#held-work).
 
-## Loop prevention
+## Loop prevention {#loop-prevention}
 
 Bowrain tracks which event caused each automation. If a chain of rules goes
 more than five levels deep, Bowrain stops it and logs a warning, so circular

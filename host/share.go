@@ -21,30 +21,30 @@ import (
 // they are shared.
 //
 // A project's context reaches as far as one of two rungs: this machine's
-// workspace, or a Bowrain server (the plugin's `bowrain:` block, which keeps
-// the context with `context: {backend: bowrain}`). Share names the rung in a
+// workspace, or a Bowrain server (the plugin's `server:` block, which keeps
+// the context with `context: {backend: server}`). Share names the rung in a
 // person's words, connects the project to a Bowrain server, and syncs through
 // it with the same sync `kapi context sync` runs.
 
 // The rungs of the sharing ladder.
 const (
 	ShareRungMachine = "machine"
-	ShareRungBowrain = "bowrain"
+	ShareRungVenue   = "server"
 )
 
-// ShareLabelBowrain names the ladder's top rung, and a bowrain context
+// ShareLabelVenue names the ladder's top rung, and a bowrain context
 // backend, on every surface a person reads.
-const ShareLabelBowrain = "Managed on Bowrain"
+const ShareLabelVenue = "Managed on Bowrain"
 
-// ShareViaBowrain is the place `kapi share --via` takes: a Bowrain server.
-const ShareViaBowrain = "bowrain"
+// ShareViaVenue is the place `kapi share --via` takes: a Bowrain server.
+const ShareViaVenue = "server"
 
-// bowrainPlugin is the registry name of the plugin that connects a project to
-// a Bowrain server, and bowrainConnect the handler of its `kapi init`
+// venuePlugin is the registry name of the plugin that connects a project to
+// a Bowrain server, and venueConnect the handler of its `kapi init`
 // contribution, which does the connecting.
 const (
-	bowrainPlugin  = "bowrain"
-	bowrainConnect = "init-connect"
+	venuePlugin  = "bowrain"
+	venueConnect = "init-connect"
 )
 
 // ShareRequest asks for one `kapi share`.
@@ -52,7 +52,7 @@ type ShareRequest struct {
 	// Project is the recipe path. The file may not exist yet: a share that
 	// names a place writes it.
 	Project string
-	// Via names the place to share through: bowrain. Empty syncs through the
+	// Via names the place to share through: server. Empty syncs through the
 	// place the recipe already names.
 	Via string
 	// Location is the Bowrain server's URL. A project already connected
@@ -96,7 +96,7 @@ type ShareRung struct {
 
 // ShareResult reports one `kapi share`.
 type ShareResult struct {
-	// Rung is where the project's rules reach: machine or bowrain.
+	// Rung is where the project's rules reach: machine or server.
 	Rung string `json:"rung"`
 	// Backend is the place the recipe shares the context through, nil when
 	// it names none.
@@ -119,8 +119,8 @@ type ShareResult struct {
 	Status *workspace.SyncStatus `json:"status,omitempty"`
 	// Ladder is every rung, printed when the rules stay on this machine.
 	Ladder []ShareRung `json:"ladder,omitempty"`
-	// BowrainPlugin reports whether the bowrain plugin is installed.
-	BowrainPlugin bool `json:"bowrain_plugin"`
+	// VenuePlugin reports whether the bowrain plugin is installed.
+	VenuePlugin bool `json:"bowrain_plugin"`
 
 	now time.Time
 }
@@ -135,14 +135,14 @@ func machineLabel() string {
 
 // shareLadder is the two rungs, with the current one marked.
 func shareLadder(current string, plugin bool) []ShareRung {
-	bowrainNext := "kapi share --via bowrain <server-url>"
+	venueNext := "kapi share --via server <server-url>"
 	if !plugin {
-		bowrainNext += "  (needs the kapi-bowrain plugin)"
+		venueNext += "  (needs the kapi-bowrain plugin)"
 	}
 	return []ShareRung{
 		{Rung: ShareRungMachine, Label: machineLabel(), Reach: "your rules, your assistants", Current: current == ShareRungMachine},
-		{Rung: ShareRungBowrain, Label: ShareLabelBowrain, Reach: "a team queue, who kept what, the same screens in a browser",
-			Current: current == ShareRungBowrain, Next: bowrainNext},
+		{Rung: ShareRungVenue, Label: ShareLabelVenue, Reach: "a team queue, who kept what, the same screens in a browser",
+			Current: current == ShareRungVenue, Next: venueNext},
 	}
 }
 
@@ -185,7 +185,7 @@ func (r *ShareResult) FormatText(w io.Writer) error {
 	} else if r.Backend != nil && r.Backend.Kind != project.ContextBackendLocal {
 		fmt.Fprintf(w, "  %s\n", r.statusLine())
 	}
-	if r.Rung == ShareRungBowrain {
+	if r.Rung == ShareRungVenue {
 		fmt.Fprintln(w, "  send with kapi push · bring back with kapi pull")
 	}
 	return nil
@@ -203,8 +203,8 @@ func (r *ShareResult) movedLine() string {
 // rungLine names the rung and the place, such as
 // "Managed on Bowrain · https://app.bowrain.cloud/acme/fernwell".
 func (r *ShareResult) rungLine() string {
-	if r.Rung == ShareRungBowrain {
-		line := ShareLabelBowrain
+	if r.Rung == ShareRungVenue {
+		line := ShareLabelVenue
 		if r.Server != "" {
 			line += " · " + r.Server
 		}
@@ -317,7 +317,7 @@ func (a *App) Share(ctx context.Context, req ShareRequest) (*ShareResult, error)
 	if req.Project == "" {
 		return nil, errors.New("share: no project path")
 	}
-	res := &ShareResult{BowrainPlugin: a.bowrainPlugin() != nil}
+	res := &ShareResult{VenuePlugin: a.venuePlugin() != nil}
 	if req.Via != "" {
 		if req.Status {
 			return nil, WithExitCode(ExitUsage, errors.New("--status reports where the rules reach and takes no --via"))
@@ -326,7 +326,7 @@ func (a *App) Share(ctx context.Context, req ShareRequest) (*ShareResult, error)
 			return nil, err
 		}
 	} else if req.Location != "" {
-		return nil, WithExitCode(ExitUsage, fmt.Errorf("%q names a place: give it with --via, such as kapi share --via bowrain %s", req.Location, req.Location))
+		return nil, WithExitCode(ExitUsage, fmt.Errorf("%q names a place: give it with --via, such as kapi share --via server %s", req.Location, req.Location))
 	}
 	if err := a.readRung(ctx, req.Project, res); err != nil {
 		return nil, err
@@ -336,13 +336,13 @@ func (a *App) Share(ctx context.Context, req ShareRequest) (*ShareResult, error)
 	switch {
 	case req.Status:
 		if !shared && res.Rung == ShareRungMachine {
-			res.Ladder = shareLadder(res.Rung, res.BowrainPlugin)
+			res.Ladder = shareLadder(res.Rung, res.VenuePlugin)
 		}
 		return res, nil
 	case req.FilesOnly || req.Merged != "":
 	case !shared:
 		if res.Rung == ShareRungMachine {
-			res.Ladder = shareLadder(res.Rung, res.BowrainPlugin)
+			res.Ladder = shareLadder(res.Rung, res.VenuePlugin)
 		}
 		return res, nil
 	}
@@ -382,7 +382,7 @@ func (a *App) readRung(ctx context.Context, recipe string, res *ShareResult) err
 	if split, ok := errors.AsType[*ContextSplitError](err); ok {
 		// The recipe connects to Bowrain and keeps its context elsewhere: the
 		// rung is Bowrain, and the problem says how to move the context.
-		res.Rung, res.Server, res.Problem = ShareRungBowrain, split.Venue, split.Error()
+		res.Rung, res.Server, res.Problem = ShareRungVenue, split.Venue, split.Error()
 		return nil
 	}
 	if err != nil {
@@ -393,9 +393,9 @@ func (a *App) readRung(ctx context.Context, recipe string, res *ShareResult) err
 		res.Status = a.ContextSyncStatus(ctx, filepath.Dir(recipe))
 	}
 	if server := recipeServer(recipe); server != "" {
-		res.Rung, res.Server = ShareRungBowrain, server
-	} else if info.Kind == project.ContextBackendBowrain {
-		res.Rung, res.Server = ShareRungBowrain, info.Location
+		res.Rung, res.Server = ShareRungVenue, server
+	} else if info.Kind == project.ContextBackendVenue {
+		res.Rung, res.Server = ShareRungVenue, info.Location
 	}
 	return nil
 }
@@ -412,13 +412,13 @@ func RecipeRung(recipe string) (string, error) {
 	}
 	info, err := ResolveContextBackend(recipe)
 	if _, ok := errors.AsType[*ContextSplitError](err); ok {
-		return ShareRungBowrain, nil
+		return ShareRungVenue, nil
 	}
 	if err != nil {
 		return "", err
 	}
-	if recipeServer(recipe) != "" || info.Kind == project.ContextBackendBowrain {
-		return ShareRungBowrain, nil
+	if recipeServer(recipe) != "" || info.Kind == project.ContextBackendVenue {
+		return ShareRungVenue, nil
 	}
 	return ShareRungMachine, nil
 }
@@ -431,41 +431,31 @@ func recipeServer(recipe string) string {
 	if err != nil {
 		return ""
 	}
-	if venue, ok := proj.Venue(); ok {
-		return venue.URL
-	}
-	hint, ok := PluginHintFor(bowrainPlugin)
+	binding, ok := serverBinding(proj)
 	if !ok {
 		return ""
 	}
-	node, ok := proj.Extras[hint.RecipeKey]
-	if !ok {
-		return ""
-	}
-	var block struct {
-		URL string `yaml:"url"`
-	}
-	if err := node.Decode(&block); err != nil || block.URL == "" {
+	if binding.URL == "" {
 		return "a Bowrain server"
 	}
-	return block.URL
+	return binding.URL
 }
 
-// bowrainPlugin is the installed bowrain plugin, nil when it is not.
-func (a *App) bowrainPlugin() *pluginhost.Plugin {
+// venuePlugin is the installed bowrain plugin, nil when it is not.
+func (a *App) venuePlugin() *pluginhost.Plugin {
 	if a.PluginHost == nil {
 		return nil
 	}
-	return a.PluginHost.Plugin(bowrainPlugin)
+	return a.PluginHost.Plugin(venuePlugin)
 }
 
 // shareVia connects the project to the place req names. Bowrain is the one
 // place a project's context is shared through.
 func (a *App) shareVia(ctx context.Context, req ShareRequest, res *ShareResult) error {
-	if req.Via != ShareViaBowrain {
-		return WithExitCode(ExitUsage, fmt.Errorf("--via %q is not a place to share through; use %s <server-url>", req.Via, ShareViaBowrain))
+	if req.Via != ShareViaVenue {
+		return WithExitCode(ExitUsage, fmt.Errorf("--via %q is not a place to share through; use %s <server-url>", req.Via, ShareViaVenue))
 	}
-	return a.shareViaBowrain(ctx, req, res)
+	return a.shareViaServer(ctx, req, res)
 }
 
 // ensureRecipe writes the draft `kapi init` writes when the folder has no
@@ -485,15 +475,15 @@ func (a *App) ensureRecipe(ctx context.Context, recipe string) (ShareFile, error
 	return file, nil
 }
 
-// shareViaBowrain connects the project to a Bowrain server through the
+// shareViaServer connects the project to a Bowrain server through the
 // plugin's `kapi init --server` handler. Without the plugin nothing is
 // written and the error says how to install it.
-func (a *App) shareViaBowrain(ctx context.Context, req ShareRequest, res *ShareResult) error {
-	plugin := a.bowrainPlugin()
+func (a *App) shareViaServer(ctx context.Context, req ShareRequest, res *ShareResult) error {
+	plugin := a.venuePlugin()
 	if plugin == nil {
-		hint, _ := PluginHintFor(bowrainPlugin)
+		hint, _ := PluginHintFor(venuePlugin)
 		return WithExitCode(ExitError, fmt.Errorf(
-			"sharing on Bowrain needs the kapi-bowrain plugin, which is not installed: install it with `kapi plugin install %s` or `brew install %s`, then run kapi share --via bowrain <server-url>",
+			"sharing on Bowrain needs the kapi-bowrain plugin, which is not installed: install it with `kapi plugin install %s` or `brew install %s`, then run kapi share --via server <server-url>",
 			hint.Plugin, hint.Formula))
 	}
 	// A project already connected moves its context and needs no server.
@@ -506,7 +496,7 @@ func (a *App) shareViaBowrain(ctx context.Context, req ShareRequest, res *ShareR
 		}
 	}
 	if req.Location == "" && !connected {
-		return WithExitCode(ExitUsage, errors.New("--via bowrain needs the server: kapi share --via bowrain <server-url>"))
+		return WithExitCode(ExitUsage, errors.New("--via server needs the server: kapi share --via server <server-url>"))
 	}
 	// The context moves with the project: the sync that follows the share
 	// pushes everything this machine holds to Bowrain.
@@ -515,11 +505,11 @@ func (a *App) shareViaBowrain(ctx context.Context, req ShareRequest, res *ShareR
 		return err
 	}
 	if !connected {
-		if err := a.connectBowrain(ctx, plugin, req, res); err != nil {
+		if err := a.connectServer(ctx, plugin, req, res); err != nil {
 			return err
 		}
 	}
-	if err := setBowrainBackend(ctx, req.Project, res); err != nil {
+	if err := setVenueBackend(ctx, req.Project, res); err != nil {
 		return err
 	}
 	res.Moved = move
@@ -552,19 +542,19 @@ func readContextToMove(recipe string) (*ContextMove, error) {
 	if err != nil {
 		return nil, err
 	}
-	if prev.Kind == project.ContextBackendBowrain {
+	if prev.Kind == project.ContextBackendVenue {
 		return nil, nil
 	}
 	return &ContextMove{From: prev.Kind}, nil
 }
 
-// setBowrainBackend writes `context: {backend: bowrain}` into the recipe.
-func setBowrainBackend(ctx context.Context, recipe string, res *ShareResult) error {
+// setVenueBackend writes `context: {backend: server}` into the recipe.
+func setVenueBackend(ctx context.Context, recipe string, res *ShareResult) error {
 	proj, err := project.LoadWithOptions(recipe, project.LoadOptions{SkipRequiresCheck: true})
 	if err != nil {
 		return fmt.Errorf("load project: %w", err)
 	}
-	want := project.ContextBackend{Backend: project.ContextBackendBowrain}
+	want := project.ContextBackend{Backend: project.ContextBackendVenue}
 	if proj.Context != nil && *proj.Context == want {
 		return nil
 	}
@@ -608,8 +598,8 @@ func removeStateDir(root string) {
 	_ = r.RemoveAll(project.StateDirName)
 }
 
-// connectBowrain runs the plugin's connect handler on the project.
-func (a *App) connectBowrain(ctx context.Context, plugin *pluginhost.Plugin, req ShareRequest, res *ShareResult) error {
+// connectServer runs the plugin's connect handler on the project.
+func (a *App) connectServer(ctx context.Context, plugin *pluginhost.Plugin, req ShareRequest, res *ShareResult) error {
 	// The plugin's handler connects the project its recipe describes, so the
 	// recipe is written first. A recipe this share wrote is taken away again
 	// when the connect fails, and the folder is left as it was.
@@ -623,7 +613,7 @@ func (a *App) connectBowrain(ctx context.Context, plugin *pluginhost.Plugin, req
 	if err != nil {
 		return err
 	}
-	args := []string{"command", bowrainConnect, "--server", req.Location}
+	args := []string{"command", venueConnect, "--server", req.Location}
 	if err := pluginhost.RunContributionSubprocess(ctx, plugin, args, root); err != nil {
 		if file.Action == ShareFileCreated {
 			_ = rootpath.Remove(root, req.Project)

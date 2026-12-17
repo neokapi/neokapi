@@ -4,6 +4,8 @@ import (
 	"context"
 	"log/slog"
 	"time"
+
+	"github.com/neokapi/neokapi/bowrain/observe"
 )
 
 // UsageHooks provides billing integration points for AI operations.
@@ -102,9 +104,15 @@ func (h *UsageHooks) reportMeter(ctx context.Context, workspaceID, eventName str
 
 	// Fire-and-forget: detach from the caller's cancellation (the meter event
 	// outlives this call) but keep its trace/values.
-	go h.Stripe.ReportMeterEvent(context.WithoutCancel(ctx), sub.StripeCustomerID, eventName, value, map[string]string{
-		"workspace_id":   workspaceID,
-		"operation_type": op,
-		"reference_id":   refID,
-	})
+	ctx = context.WithoutCancel(ctx)
+	go func() {
+		_ = observe.Contain(ctx, "billing meter report", func() error {
+			h.Stripe.ReportMeterEvent(ctx, sub.StripeCustomerID, eventName, value, map[string]string{
+				"workspace_id":   workspaceID,
+				"operation_type": op,
+				"reference_id":   refID,
+			})
+			return nil
+		})
+	}()
 }

@@ -1,7 +1,7 @@
 package main
 
 // change.go emits packages/contract-types/src/change.gen.ts: the change
-// contract (E-09) as every TypeScript client of the change service reads it.
+// contract as every TypeScript client of the change service reads it.
 //
 // What a sender writes, the change set (kapi.change/v1), is rendered from the
 // JSON Schema core/change/changeschema generates from the Go types, so the
@@ -272,7 +272,7 @@ func emitChange() (string, error) {
 	b.WriteString("// Regenerate with `make generate-contract-types`; the drift gate is\n")
 	b.WriteString("// `make check-contract-types` (mirrors check-reference-docs).\n")
 	b.WriteString("//\n")
-	b.WriteString("// The change contract (E-09): what a client of the change service sends and\n")
+	b.WriteString("// The change contract AD: what a client of the change service sends and\n")
 	b.WriteString("// what the service answers. The change set (kapi.change/v1) is rendered from\n")
 	b.WriteString("// the JSON Schema core/change/changeschema generates from the Go types, so\n")
 	b.WriteString("// these types refuse the structural mistakes the decoder refuses; a pattern,\n")

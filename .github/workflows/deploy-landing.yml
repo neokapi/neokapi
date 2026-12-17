@@ -68,7 +68,7 @@ jobs:
           # The dispatch input reaches actions/checkout's `ref`, so hold it to a
           # git-ref charset before anything else sees it.
           ref="${INPUT_REF:-}"
-          if [ -n "$ref" ] && printf '%s' "$ref" | grep -qE '[^A-Za-z0-9._/-]'; then
+          if [ -n "$ref" ] && grep -qE '[^A-Za-z0-9._/-]' <<< "$ref"; then
             echo "::error::refusing suspicious ref '$ref'"; exit 1
           fi
 
@@ -125,6 +125,16 @@ jobs:
       # PR previews still build it via web-landing.yml. VITE_POSTHOG_KEY is the
       # PUBLIC client-side key (same as _build-web.yml); prod always has analytics.
       #
+      # qpa for the landing and the bowrain docs comes from the translations
+      # bundle Bowrain publishes to the CDN, read without the server or its
+      # database. When no bundle is published yet, the step warns and the
+      # builds carry the files the checkout holds.
+      - name: Pull the published translations
+        uses: ./.github/actions/pull-bundle
+        with:
+          locales: qpa
+          cdn-url: ${{ vars.DOCS_CDN_URL }}
+
       # The landing belongs to main, so a stable docs run leaves it alone.
       - name: Build bowrain-web-landing (apex root)
         if: ${{ env.CHANNEL == 'next' }}
@@ -151,6 +161,19 @@ jobs:
           LOCALE: qps
         run: vp run build
 
+      # The AI pseudo-locale build, served at /qpa/. Its text is the committed
+      # translations/qpa.json the dogfood loop delivers, drafted by the
+      # pseudo-ai provider (marks below the letter). A string the catalog does
+      # not hold yet renders in English, and the build only warns about it.
+      # noindex and the hreflang exclusion come from vite.config.ts, as for qps.
+      - name: Build bowrain-web-landing (AI pseudo-locale at /qpa/)
+        if: ${{ env.CHANNEL == 'next' }}
+        working-directory: bowrain/web/landing
+        env:
+          VITE_BASE: /
+          LOCALE: qpa
+        run: vp run build
+
       # bowrain/web/docs is a standalone Docusaurus app, outside the pnpm
       # workspace by design (PR #425); install it on its own.
       - name: Install bowrain docs site dependencies
@@ -158,7 +181,7 @@ jobs:
         run: corepack pnpm install --ignore-workspace --config.strict-dep-builds=false
 
       # Every locale in docusaurus.config.ts's i18n.locales, in one build: en at
-      # the channel root and qps one level under it. A single-locale build
+      # the channel root and qps and qpa one level under it. A single-locale build
       # (`--locale qps`) keeps baseUrl and points every switcher link at itself.
       # nb stays out of i18n.locales until it has content, or Docusaurus would
       # serve English pages under /docs/nb/. The qps pseudo-locale is generated
@@ -190,30 +213,34 @@ jobs:
           set -euo pipefail
           rm -rf site && mkdir -p site/docs
           if [ "$CHANNEL" = "stable" ]; then
-            cp -r bowrain/web/docs/build/. site/docs/
+            cp -R bowrain/web/docs/build/. site/docs/
             # Both locale trees are subdirectories of the build output, so the
             # copy above already placed them. Assert rather than assume: a
             # missing pseudo-locale is invisible until someone goes looking for
             # it. This runs AFTER the copy — an assertion ahead of the thing it
             # asserts fails every time, which is how this step first broke.
             test -f site/docs/qps/index.html || { echo "::error::docs qps build missing from the site tree"; exit 1; }
+            test -f site/docs/qpa/index.html || { echo "::error::docs qpa build missing from the site tree"; exit 1; }
           else
-            cp -r bowrain/web/landing/dist/. site/
+            cp -R bowrain/web/landing/dist/. site/
             mkdir -p site/docs/next
-            cp -r bowrain/web/docs/build/. site/docs/next/
+            cp -R bowrain/web/docs/build/. site/docs/next/
             test -f site/qps/index.html || { echo "::error::landing qps build missing from the site tree"; exit 1; }
             test -f site/docs/next/qps/index.html || { echo "::error::docs qps build missing from the site tree"; exit 1; }
+            test -f site/qpa/index.html || { echo "::error::landing qpa build missing from the site tree"; exit 1; }
+            test -f site/docs/next/qpa/index.html || { echo "::error::docs qpa build missing from the site tree"; exit 1; }
 
             # The apex CloudFront router resolves a clean URL under /docs/ by
             # appending ".html" (the docs site is trailingSlash:false), and it
             # answers the two DIRECTORY roots it knows — /docs/ and /docs/<locale>/
-            # — from an explicit rule. /docs/next/ and /docs/next/qps/ are roots
+            # — from an explicit rule. /docs/next/ and its locale roots are roots
             # the router does not know, so it asks S3 for /docs/next.html and
-            # /docs/next/qps.html. Write those two files and the channel resolves
+            # /docs/next/<locale>.html. Write those files and the channel resolves
             # with no change to the edge. Every page below them already resolves,
             # because appending ".html" is exactly right for them.
             cp site/docs/next/index.html site/docs/next.html
             cp site/docs/next/qps/index.html site/docs/next/qps.html
+            cp site/docs/next/qpa/index.html site/docs/next/qpa.html
           fi
 
       - name: Upload site artifact

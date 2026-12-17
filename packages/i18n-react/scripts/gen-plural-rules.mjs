@@ -1,0 +1,165 @@
+#!/usr/bin/env node
+// Writes src/runtime/plural-rules.data.ts: the CLDR plural rules of every
+// language, cardinal and ordinal, compiled into JavaScript functions.
+//
+// The runtime chooses plural forms with these rules rather than with
+// Intl.PluralRules, which Hermes (React Native's engine) does not have. Rules
+// that are the same in several languages are written once.
+//
+//   node scripts/gen-plural-rules.mjs [cldr-json version] [dir]
+//
+// With a directory, plurals.json and ordinals.json are read from it; without
+// one they are fetched from the cldr-json repository at that version.
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+// The release Node's ICU carries (process.versions.cldr), which the tests
+// check the rules against.
+const VERSION = process.argv[2] ?? "48.0.0";
+const DIR = process.argv[3];
+const OUT = new URL("../src/runtime/plural-rules.data.ts", import.meta.url);
+
+async function load(name) {
+  if (DIR) return JSON.parse(readFileSync(join(DIR, `${name}.json`), "utf8"));
+  const url =
+    "https://raw.githubusercontent.com/unicode-org/cldr-json/" +
+    `${VERSION}/cldr-json/cldr-core/supplemental/${name}.json`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${url}: ${res.status}`);
+  return res.json();
+}
+
+// The order CLDR evaluates categories in; "other" is what is left.
+const ORDER = ["zero", "one", "two", "few", "many"];
+
+// Operands are passed positionally: n i v w f t e. `c` is the older name of
+// `e`, the compact exponent.
+const OPERANDS = { n: "n", i: "i", v: "v", w: "w", f: "f", t: "t", e: "e", c: "e" };
+
+/** Compiles one CLDR condition ("v = 0 and i % 10 = 2..4 or …") to JS. */
+function compileCondition(source) {
+  const condition = source.split("@")[0].trim();
+  if (condition === "") return "true";
+  return condition
+    .split(/\s+or\s+/)
+    .map((and) =>
+      and
+        .split(/\s+and\s+/)
+        .map(compileRelation)
+        .join("&&"),
+    )
+    .map((and) => (and.includes("&&") ? `(${and})` : and))
+    .join("||");
+}
+
+function compileRelation(relation) {
+  const m = /^([nivwftce])\s*(?:%\s*(\d+))?\s*(!=|=)\s*([\d.,\s]+)$/.exec(relation.trim());
+  if (!m) throw new Error(`cannot read relation "${relation}"`);
+  const [, operand, mod, op, list] = m;
+  const name = OPERANDS[operand];
+  const expr = mod ? `${name}%${mod}` : name;
+  // A range matches integers only, which matters for `n`, the one operand
+  // that may have a fraction.
+  const whole = operand === "n" ? "&&n%1===0" : "";
+  const parts = list.split(",").map((item) => {
+    const [lo, hi] = item.trim().split("..");
+    if (hi === undefined) return `${expr}===${lo}`;
+    return `(${expr}>=${lo}&&${expr}<=${hi}${whole})`;
+  });
+  const any = parts.length > 1 ? `(${parts.join("||")})` : parts[0];
+  return op === "=" ? any : `!${any.startsWith("(") ? any : `(${any})`}`;
+}
+
+/** Compiles one language's rules to the body of an arrow function. */
+function compileRules(rules) {
+  let body = '"other"';
+  for (const category of [...ORDER].reverse()) {
+    const source = rules[`pluralRule-count-${category}`];
+    if (source === undefined) continue;
+    body = `${compileCondition(source)}?"${category}":${body}`;
+  }
+  return body;
+}
+
+function compileTable(data, key) {
+  const table = data.supplemental[key];
+  const bodies = new Map();
+  const byLocale = {};
+  for (const [locale, rules] of Object.entries(table).sort(([a], [b]) => a.localeCompare(b))) {
+    const body = compileRules(rules);
+    if (!bodies.has(body)) bodies.set(body, bodies.size);
+    byLocale[locale] = bodies.get(body);
+  }
+  return { bodies: [...bodies.keys()], byLocale };
+}
+
+const plurals = await load("plurals");
+const ordinals = await load("ordinals");
+const cardinal = compileTable(plurals, "plurals-type-cardinal");
+const ordinal = compileTable(ordinals, "plurals-type-ordinal");
+
+const params = "(n, i, v, w, f, t, e)";
+// The categories a rule can answer, in CLDR order: "one few many other". The
+// body names each category it can return as a string literal.
+function categoryList(table) {
+  return table.bodies
+    .map((body) => {
+      const used = [...ORDER, "other"].filter((c) => body.includes(`"${c}"`));
+      return `  "${used.join(" ")}",`;
+    })
+    .join("\n");
+}
+function rulesList(table) {
+  return table.bodies
+    .map((body) => {
+      const unused = !/[nivwfte]/.test(body.replace(/"[a-z]+"/g, ""));
+      return `  ${unused ? "()" : params} => ${body},`;
+    })
+    .join("\n");
+}
+function localeList(table) {
+  // "af 0 ak 1 …": a string is far smaller in a bundle than an object literal.
+  return Object.entries(table.byLocale)
+    .map(([locale, index]) => `${locale} ${index}`)
+    .join(" ");
+}
+
+const cldr = plurals.supplemental.version._cldrVersion;
+const out = `// Generated by scripts/gen-plural-rules.mjs from CLDR ${cldr}. Do not edit.
+/* eslint-disable */
+// oxlint-disable
+
+import type { PluralRule } from "./plural-rules.ts";
+
+export const CLDR_VERSION = "${cldr}";
+
+export const CARDINAL_RULES: readonly PluralRule[] = [
+${rulesList(cardinal)}
+];
+
+export const CARDINAL_CATEGORIES: readonly string[] = [
+${categoryList(cardinal)}
+];
+
+export const CARDINAL_LOCALES =
+  "${localeList(cardinal)}";
+
+export const ORDINAL_RULES: readonly PluralRule[] = [
+${rulesList(ordinal)}
+];
+
+export const ORDINAL_CATEGORIES: readonly string[] = [
+${categoryList(ordinal)}
+];
+
+export const ORDINAL_LOCALES =
+  "${localeList(ordinal)}";
+`;
+writeFileSync(OUT, out);
+execFileSync("vp", ["fmt", "--write", fileURLToPath(OUT)], { stdio: "ignore" });
+console.log(
+  `CLDR ${cldr}: ${Object.keys(cardinal.byLocale).length} cardinal locales in ${cardinal.bodies.length} rules, ` +
+    `${Object.keys(ordinal.byLocale).length} ordinal locales in ${ordinal.bodies.length} rules`,
+);

@@ -65,6 +65,18 @@ matches() {
 
 echo ""
 
+# ── Installed dependencies ────────────────────────────────────────────────
+
+# Stop before any check when node_modules is missing or does not match
+# pnpm-lock.yaml. A fresh worktree otherwise resolves packages from the main
+# checkout and fails the oxfmt tests and the js/wasm store suites for reasons
+# the diff does not explain. The check never installs; it says to run
+# `vp install`.
+if ! ./scripts/require-node-modules.sh; then
+    fail "Installed dependencies are missing or stale. Run 'vp install', then 'make pre-push' again."
+    exit 1
+fi
+
 # ── Repo guards (scripts/guards/) ─────────────────────────────────────────
 
 # Every guard of the pre-push lane. One with no GUARD_PATHS runs on every push;
@@ -155,6 +167,30 @@ fi
 if matches '^core/' '^scripts/gen-contract-types/' '^packages/contract-types/'; then
     run_check "Contract types are fresh" make check-contract-types
     run_check "Contract types generator and type tests" make test-contract-types
+fi
+
+# ── Reference dataset ─────────────────────────────────────────────────────
+
+# packages/reference-data/data is generated from the Go command tree, the tool
+# and format metadata and their catalogs. A changed flag, help text or example
+# leaves it stale, and reference-data-drift.yml fails the pull request (#4379).
+# The same drift gate, over the sources scripts/gen-refs reads. About ten
+# seconds warm.
+if matches '^(core|providers|memory|terms|cli|host|kapi)/.*\.go$' '^core/i18n/(builtins/metadata\.json$|catalogs/)' \
+    '^host/i18n/' '^scripts/gen-refs/' '^packages/reference-data/data/'; then
+    run_check "Reference dataset is fresh" make check-reference-docs
+fi
+
+# ── Kapi Desktop bindings ─────────────────────────────────────────────────
+
+# The committed Wails bindings are generated from Go types in the framework and
+# host packages the desktop backend exposes, so a change there can leave them
+# stale while the desktop app's own directories are untouched. CI's Desktop
+# bindings job runs this gate on those changes (#4386 failed it on a
+# core/venue/connector type). Generation is cgo-off and needs the pinned wails3
+# CLI, which the first target installs.
+if matches '^(core|host|memory|terms|providers)/.*\.go$' '^apps/kapi-desktop/'; then
+    run_check "Kapi Desktop bindings are fresh" make --no-print-directory wails3-cli check-kapi-desktop-bindings
 fi
 
 # ── go mod tidy drift check ───────────────────────────────────────────────

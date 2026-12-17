@@ -24,6 +24,13 @@ type PushTermsOutcome struct {
 	// the same operations, so ChangesetID names that one and nothing new was
 	// proposed.
 	ChangesetUnchanged bool `json:"changeset_unchanged,omitempty"`
+	// KeepsIDs reports that the venue holds every concept and relation the
+	// push edited directly under the id the push names, except those in
+	// Suggested. A venue that does not report it may hold them under others.
+	KeepsIDs bool `json:"keeps_ids,omitempty"`
+	// Suggested names the concepts and relations whose edit waits as a
+	// suggestion, so the venue's terms do not hold it.
+	Suggested []string `json:"suggested,omitempty"`
 }
 
 // Empty reports whether the terminology part did nothing.

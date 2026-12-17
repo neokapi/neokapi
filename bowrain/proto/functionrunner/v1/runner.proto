@@ -1,0 +1,206 @@
+// runner.proto: the wire contract between the Bowrain server or worker and
+// the function runner, the service that runs function modules
+// (core/function) away from every credential the platform holds.
+//
+// Transport: HTTP/1.1. Each message is the binary protobuf encoding, with
+// Content-Type application/x-protobuf.
+//
+//   POST /v1/invoke   body InvokeRequest, answer InvokeResponse
+//   GET  /healthz     200 while the runner accepts invocations, 503 otherwise
+//
+// The runner answers HTTP 200 with an InvokeResponse for every request it
+// could read, whatever happened to the invocation; InvokeResponse.status says
+// how it ended. Other HTTP statuses mean the request never reached a
+// function: 400 an unreadable body, 401 a missing or wrong bearer token, 403
+// a caller outside loopback and the private ranges, 413 a body over the
+// runner's cap, 415 another content type, 503 a runner that is busy (with
+// Retry-After), has no token or blob host configured, or is shutting down.
+//
+// Every invoke carries the shared bearer token (Authorization: Bearer).
+//
+// Transport on AWS Lambda: the caller invokes the runner function
+// synchronously. The Lambda payload is JSON, so each message travels
+// base64-encoded in a small JSON envelope (functionrunner.LambdaEvent and
+// LambdaResult). Lambda authorizes the call (lambda:InvokeFunction) and no
+// token is sent. A synchronous payload is at most 6 MB each way, so the
+// module travels by Module.get_url and a large response by response_slot.
+//
+// Blobs move by presigned URL. The caller mints a GET for each input and a
+// PUT for each output slot, each valid for one object for minutes. The runner
+// host makes those requests; the function sees only opaque handles, never a
+// URL. The runner makes no other outbound request, requests only https URLs
+// on its allowed hosts, and refuses a connection to a loopback, link-local or
+// private address.
+//
+// Compatibility: field numbers are frozen, fields are never renamed, new
+// fields take fresh numbers. A change the runner cannot read safely raises
+// protocol_version.
+
+syntax = "proto3";
+
+package bowrain.functionrunner.v1;
+
+import "core/proto/content/v1/content.proto";
+import "core/proto/function/v1/function.proto";
+
+option go_package = "github.com/neokapi/neokapi/bowrain/proto/functionrunner/v1;functionrunnerv1";
+
+// ProtocolVersion is the version of this envelope. The runner refuses a
+// request with a version it does not know.
+enum ProtocolVersion {
+  PROTOCOL_VERSION_UNSPECIFIED = 0;
+  PROTOCOL_VERSION_1 = 1;
+}
+
+// InvokeRequest asks the runner for one invocation of one function.
+message InvokeRequest {
+  ProtocolVersion protocol_version = 1;
+  Module module = 2;
+  // Limits tighten the runner's own limits for this invocation. A zero field
+  // takes the runner's default; a value above the runner's ceiling is lowered
+  // to the ceiling.
+  Limits limits = 3;
+  // Function is the name the function is declared under. The runner stamps
+  // it on log lines and passes it to the function.
+  string function = 4;
+  // Config holds the settings the declaration passes to the function.
+  map<string, string> config = 5;
+  // Inputs are the blobs the function may read, by the name it knows each
+  // under. The runner hands the function a handle for each, never the URL.
+  map<string, InputBlob> inputs = 6;
+  // Outputs are the slots the runner may upload emitted blobs to, used in
+  // emit order. A function that emits more blobs than there are slots ends
+  // with STATUS_BLOB_TRANSFER.
+  repeated OutputSlot outputs = 7;
+  // Response_slot is where the runner writes the encoded InvokeResponse when
+  // it is larger than the runner's inline response limit. The answer then
+  // carries status, error and stats, and names this slot in spilled_to.
+  // Without a slot, an oversized response ends with STATUS_LIMIT.
+  OutputSlot response_slot = 8;
+
+  oneof kind {
+    CheckRequest check = 10;
+  }
+}
+
+// Module names the WebAssembly module to run.
+message Module {
+  // Digest is "sha256:" and the lowercase hex SHA-256 of the module bytes.
+  // The runner keeps compiled modules by digest.
+  string digest = 1;
+  // Wasm holds the module bytes. Empty asks the runner to use the module it
+  // holds under digest; when it holds none, it answers
+  // STATUS_MODULE_NOT_CACHED and the caller sends the bytes. The runner
+  // refuses bytes whose digest differs.
+  bytes wasm = 2;
+  // Get_url is a presigned GET for the module bytes. When wasm is empty and
+  // the runner holds no module under digest, it fetches the bytes from here
+  // instead of answering STATUS_MODULE_NOT_CACHED. The runner checks the URL
+  // as it checks blob URLs, and refuses bytes whose digest differs.
+  string get_url = 3;
+}
+
+// Limits are the per-invocation limits of core/function.Limits.
+message Limits {
+  uint32 memory_pages = 1;
+  uint32 timeout_ms = 2;
+  uint32 max_host_calls = 3;
+  uint32 max_findings = 4;
+  int64 max_blob_bytes = 5;
+  uint32 max_log_bytes = 6;
+}
+
+// CheckRequest runs a check function over blocks.
+message CheckRequest {
+  string source_locale = 1;
+  // Target_locale names the language under check. Empty checks the source.
+  string target_locale = 2;
+  // Blocks are the blocks to check, in order. The runner passes them to the
+  // function in batches.
+  repeated neokapi.content.v1.ContentBlock blocks = 3;
+}
+
+// InputBlob is one blob the function may read.
+message InputBlob {
+  // Get_url is a presigned GET for the object. The runner reads it with
+  // HTTP range requests.
+  string get_url = 1;
+  string media_type = 2;
+  // Size is the object's length in bytes. A presigned GET does not
+  // authorize HEAD, so the caller states it.
+  int64 size = 3;
+}
+
+// OutputSlot is one place the runner may upload an emitted blob.
+message OutputSlot {
+  // Id names the slot for the caller, typically the object key. The runner
+  // echoes it in OutputBlob.slot_id.
+  string id = 1;
+  // Put_url is a presigned PUT for the object.
+  string put_url = 2;
+}
+
+// Status says how an invocation ended.
+enum Status {
+  STATUS_UNSPECIFIED = 0;
+  // The function finished its work.
+  STATUS_OK = 1;
+  // The function answered with an error of its own.
+  STATUS_FUNCTION_ERROR = 2;
+  // The invocation ran past its time limit.
+  STATUS_TIMEOUT = 3;
+  // The module stopped abnormally: a trap, a panic, an exit, memory it
+  // could not get.
+  STATUS_TRAP = 4;
+  // The function broke a host-call, blob or finding limit.
+  STATUS_LIMIT = 5;
+  // The module or the function broke the ABI (including returning without a
+  // response), or the module failed to compile.
+  STATUS_ABI = 6;
+  // Module.wasm was empty and the runner holds no module under the digest.
+  STATUS_MODULE_NOT_CACHED = 7;
+  // The request is malformed: no module digest, a digest that does not
+  // match, an unknown protocol version, no kind, a URL the runner refuses.
+  STATUS_BAD_REQUEST = 8;
+  // Reading an input or uploading an output failed, or there was no output
+  // slot left for an emitted blob.
+  STATUS_BLOB_TRANSFER = 9;
+}
+
+// InvokeResponse reports one invocation. Findings and outputs emitted before
+// a failure are returned with it, and are partial.
+message InvokeResponse {
+  Status status = 1;
+  // Error says what went wrong; empty with STATUS_OK.
+  string error = 2;
+  repeated neokapi.function.v1.Finding findings = 3;
+  // Outputs are the blobs the function emitted, by the name it emitted each
+  // under, uploaded to their slots.
+  map<string, OutputBlob> outputs = 4;
+  // Log holds the function's log lines and what it wrote to standard output
+  // and standard error, up to the log limit.
+  string log = 5;
+  bool log_truncated = 6;
+  Stats stats = 7;
+  // Spilled_to is the id of InvokeRequest.response_slot when the full
+  // response was written there. Findings, outputs and the log are then in
+  // that object only.
+  string spilled_to = 8;
+}
+
+// OutputBlob is an emitted blob and the slot it was uploaded to.
+message OutputBlob {
+  string slot_id = 1;
+  string media_type = 2;
+  int64 size = 3;
+}
+
+// Stats describe the run.
+message Stats {
+  // Module_cached says the runner used a module it already held.
+  bool module_cached = 1;
+  uint32 compile_ms = 2;
+  uint32 run_ms = 3;
+  uint32 host_calls = 4;
+  uint32 batches = 5;
+}

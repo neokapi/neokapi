@@ -16,7 +16,12 @@ vi.mock("../src/runtime/index.ts", () => ({
 }));
 
 // Imports MUST come after vi.mock so the mock is hoisted into place.
-import { neokapiDecorator, neokapiGlobalType, neokapiLoader } from "../src/storybook/index.ts";
+import {
+  neokapiDecorator,
+  neokapiGlobalType,
+  neokapiInitialGlobals,
+  neokapiLoader,
+} from "../src/storybook/index.ts";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -31,7 +36,6 @@ describe("neokapiGlobalType", () => {
     expect(result).toEqual({
       name: "Language",
       description: "UI language",
-      defaultValue: "en",
       toolbar: {
         icon: "globe",
         items: [
@@ -43,10 +47,22 @@ describe("neokapiGlobalType", () => {
     });
   });
 
+  it("has no items when locales is empty", () => {
+    expect(neokapiGlobalType({ locales: [] }).toolbar?.items).toEqual([]);
+  });
+});
+
+describe("neokapiInitialGlobals", () => {
+  it("selects the first locale", () => {
+    const locales = [
+      { value: "nb", title: "Norsk" },
+      { value: "en", title: "English" },
+    ];
+    expect(neokapiInitialGlobals({ locales })).toEqual({ locale: "nb" });
+  });
+
   it('falls back to "en" when locales is empty', () => {
-    const result = neokapiGlobalType({ locales: [] });
-    expect(result.defaultValue).toBe("en");
-    expect(result.toolbar.items).toEqual([]);
+    expect(neokapiInitialGlobals({ locales: [] })).toEqual({ locale: "en" });
   });
 });
 

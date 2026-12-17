@@ -34,16 +34,16 @@ It takes two commands:
 The job pulls once and then checks offline, without a server request per file.
 The gate enforces exactly what the hub shows.
 
-## Prerequisites
+## Prerequisites {#prerequisites}
 
 - The project is claimed into a workspace (its `kapi.yaml` recipe has a
-  [`bowrain:` block](/cli/project-model)).
+  [`server:` block](/cli/project-model)).
 - The project has run `kapi pull` at least once, so its terms store contains
   the governed concepts.
-- The runner is authenticated. In CI, set `BOWRAIN_AUTH_TOKEN`; locally, run
+- The runner is authenticated. In CI, set `KAPI_SERVER_TOKEN`; locally, run
   [`kapi auth login`](/cli/commands/auth).
 
-## Locally
+## Locally {#locally}
 
 ```bash
 # 1. Pull results and governed terms from the workspace.
@@ -65,7 +65,7 @@ specific terms store with `--termstore`:
 kapi check --ship --locale fr
 ```
 
-## In GitHub Actions
+## In GitHub Actions {#in-github-actions}
 
 Install kapi with [`setup-kapi`](/cli/use-cases/github-actions) (the bowrain
 plugin is included by default), pull terms, then gate:
@@ -90,7 +90,7 @@ jobs:
         with:
           version: "1.2.0"
           plugins: bowrain@1.2.0
-          auth-token: ${{ secrets.BOWRAIN_AUTH_TOKEN }}
+          auth-token: ${{ secrets.KAPI_SERVER_TOKEN }}
           server: https://dev.bowrain.cloud
 
       - name: Pull results and governed terms
@@ -100,12 +100,12 @@ jobs:
         run: kapi check --ship
 ```
 
-The `auth-token` input exports `BOWRAIN_AUTH_TOKEN`, which `kapi pull` uses to
-access the workspace; the `server` input (exported as `BOWRAIN_SERVER_URL`) is
+The `auth-token` input exports `KAPI_SERVER_TOKEN`, which `kapi pull` uses to
+access the workspace; the `server` input (exported as `KAPI_SERVER_URL`) is
 only needed for a self-hosted server, since the hosted service is the default.
 A failing gate exits non-zero and fails the job.
 
-## Exit codes
+## Exit codes {#exit-codes}
 
 `kapi check --ship` returns a single exit code the CI runner gates on:
 
@@ -130,7 +130,7 @@ Add `--json` to feed the structured findings to another tool:
 kapi check --ship --json
 ```
 
-## Keeping the snapshot fresh
+## Keeping the snapshot fresh {#keeping-the-snapshot-fresh}
 
 `kapi pull` refreshes the local terms store on every run, so pulling at the
 start of each CI job keeps the gate in step with the governed terms. A change
@@ -139,7 +139,7 @@ to a preferred or forbidden term is a
 [change-set](/server/context#experiments-change-sets-and-pilots). Once it
 merges, the next CI run pulls it and gates against it.
 
-## Related
+## Related {#related}
 
 - [kapi pull](/cli/commands/pull): fetches results and governed terms into the local terms store
 - [Context](/server/context): where terms are governed

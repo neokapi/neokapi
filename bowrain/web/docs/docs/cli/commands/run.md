@@ -7,14 +7,14 @@ title: run
 
 Run composed multi-tool flows or custom project flows. For single built-in tools, use the top-level tool commands directly (for example `kapi translate`, `kapi exec qa`).
 
-## Synopsis
+## Synopsis {#synopsis}
 
 ```bash
 kapi run <flow-name> [flags]
 kapi flows
 ```
 
-## Description
+## Description {#description}
 
 `kapi run` executes a named multi-step pipeline. It reads a source, streams it through each tool, and writes the result to a sink.
 
@@ -31,7 +31,7 @@ Multiple input files can be processed in parallel. Use `--explain` to print the 
 
 Use `kapi flows` to see available flows, or `kapi tools` to see available tools.
 
-## Examples
+## Examples {#examples}
 
 ```bash
 # Draft with AI (top-level tool command)
@@ -62,7 +62,7 @@ kapi flows
 kapi tools
 ```
 
-## Flags (kapi run)
+## Flags (kapi run) {#flags-kapi-run}
 
 | Flag            | Short | Description                                                  |
 | --------------- | ----- | ------------------------------------------------------------ |
@@ -83,7 +83,7 @@ The `--format`, `--encoding`, `--source-lang`, and `--target-lang` flags are
 specific to `kapi run` and tool commands. They are not global flags.
 :::
 
-## Project-based flows
+## Project-based flows {#project-based-flows}
 
 In a project, create custom flows in a committed directory and name it in the recipe with `flows_dir: flows`:
 
@@ -123,7 +123,7 @@ leave out `--input`, `--output`, `--source-lang` and `--target-lang`. A project
 run is process-only: results land in the project store, and `kapi merge`
 writes the target files.
 
-## Built-in composed flows
+## Built-in composed flows {#built-in-composed-flows}
 
 Without a `.kapi` project, you can use built-in composed flows with explicit flags:
 
@@ -138,7 +138,7 @@ Available built-in composed flows:
 | `translate-qa`    | Draft then quality check with an AI provider |
 | `segmentation`    | Split source text into sentence segments  |
 
-## Top-level tool commands
+## Top-level tool commands {#top-level-tool-commands}
 
 Single tools run directly as top-level commands:
 
@@ -149,7 +149,7 @@ Single tools run directly as top-level commands:
 | `kapi exec qa`         | Run rule-based quality checks                 |
 | `kapi exec recycle`      | Pre-fill targets from content memory        |
 
-## Listing available tools
+## Listing available tools {#listing-available-tools}
 
 ```bash
 kapi tools

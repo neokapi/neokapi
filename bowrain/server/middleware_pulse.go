@@ -11,10 +11,7 @@ import (
 )
 
 func pulseWorkspaceVisibility(ws *platauth.Workspace) platauth.DashboardVisibility {
-	if ws.Type != platauth.WorkspaceTypeTeam || ws.DashboardVisibility == "" {
-		return platauth.DashboardPrivate
-	}
-	return ws.DashboardVisibility
+	return platauth.WorkspaceVisibility(ws)
 }
 
 func pulseProjectVisible(p *store.Project, workspaceID string) bool {

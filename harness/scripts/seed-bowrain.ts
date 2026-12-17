@@ -696,7 +696,7 @@ async function ensureRunnableProject(ws: string, pid: string, token: string): Pr
 /**
  * The project the project-screens walk opens (record-desktop.ts
  * bowrainProjectScreensWalk). A checkout connects it with
- * `kapi share --via bowrain`, sends its files with `kapi push`, and keeps its
+ * `kapi share --via server`, sends its files with `kapi push`, and keeps its
  * context on the server through the bowrain context backend, so the Overview and
  * Rules read a ledger a checkout wrote.
  *
@@ -868,9 +868,9 @@ function openCheckout(tokens: { alice: string; bob: string }): Checkout {
     XDG_DATA_HOME: path.join(root, "xdg-data"),
     XDG_CACHE_HOME: path.join(root, "cache"),
     XDG_CONFIG_HOME: path.join(root, "xdg-config"),
-    BOWRAIN_CONFIG_DIR: path.join(root, "bowrain-config"),
+    KAPI_SERVER_CONFIG_DIR: path.join(root, "kapi-server-config"),
     KAPI_PLUGINS_DIR: plugins,
-    BOWRAIN_SERVER_URL: BASE,
+    KAPI_SERVER_URL: BASE,
     GIT_CONFIG_GLOBAL: "/dev/null",
     GIT_CONFIG_NOSYSTEM: "1",
     GIT_CONFIG_COUNT: "1",
@@ -878,7 +878,7 @@ function openCheckout(tokens: { alice: string; bob: string }): Checkout {
   };
   const kapi = async (args: string[], actor: CheckoutActor = "alice"): Promise<string> => {
     const signedIn = {
-      BOWRAIN_AUTH_TOKEN: actor === "bob" ? tokens.bob : tokens.alice,
+      KAPI_SERVER_TOKEN: actor === "bob" ? tokens.bob : tokens.alice,
       GIT_CONFIG_VALUE_0: actor === "bob" ? BOB.name : ALICE.name,
     };
     const env: NodeJS.ProcessEnv =
@@ -900,7 +900,7 @@ function openCheckout(tokens: { alice: string; bob: string }): Checkout {
   return { dir, kapi, dispose: () => fs.rmSync(root, { recursive: true, force: true }) };
 }
 
-/** The recipe the checkout starts from; `kapi share --via bowrain` adds the `bowrain:` block. */
+/** The recipe the checkout starts from; `kapi share --via server` adds the `server:` block. */
 function screensRecipe(): string {
   return [
     "version: v1",
@@ -1003,12 +1003,12 @@ async function ensureScreensProject(
       fs.writeFileSync(path.join(co.dir, rel), body);
     }
     fs.writeFileSync(path.join(co.dir, "kapi.yaml"), screensRecipe());
-    await co.kapi(["share", "--via", "bowrain", BASE]);
+    await co.kapi(["share", "--via", "server", BASE]);
     const recipe = fs.readFileSync(path.join(co.dir, "kapi.yaml"), "utf8");
     if (!recipe.includes(`/${ws}/${pid}`)) {
       throw new Error(`screens project: kapi share connected another place than ${ws}/${pid}:\n${recipe}`);
     }
-    // `kapi share --via bowrain` writes `context: {backend: bowrain}`, so the
+    // `kapi share --via server` writes `context: {backend: server}`, so the
     // project's context is already kept on the server.
     if (!/^context:/m.test(recipe)) {
       throw new Error(`screens project: kapi share left the context off the server:\n${recipe}`);

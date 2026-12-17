@@ -38,7 +38,7 @@ func gitRepo(t *testing.T) string {
 func clearDetection(t *testing.T) {
 	t.Helper()
 	for _, key := range []string{
-		"BOWRAIN_STREAM",
+		StreamEnvVar, "BOWRAIN_STREAM",
 		"GITHUB_ACTIONS", "GITHUB_EVENT_NAME", "GITHUB_HEAD_REF", "GITHUB_REF_NAME",
 		"GITLAB_CI", "CI_MERGE_REQUEST_SOURCE_BRANCH_NAME", "CI_COMMIT_BRANCH",
 		"CIRCLECI", "CIRCLE_BRANCH",
@@ -91,7 +91,7 @@ func TestResolveStream_GitDetection(t *testing.T) {
 		_, err = ResolveStream("", "", "")
 		require.ErrorIs(t, err, ErrDetachedHEAD)
 		assert.Contains(t, err.Error(), "--stream")
-		assert.Contains(t, err.Error(), "BOWRAIN_STREAM")
+		assert.Contains(t, err.Error(), StreamEnvVar)
 	})
 
 	t.Run("CI wins over a detached checkout", func(t *testing.T) {
@@ -140,7 +140,7 @@ func TestResolveStream_ExplicitSourcesSkipGit(t *testing.T) {
 			t.Chdir(dir)
 
 			if tc.env != "" {
-				t.Setenv("BOWRAIN_STREAM", tc.env)
+				t.Setenv(StreamEnvVar, tc.env)
 			}
 			stream, err := ResolveStream("", tc.flag, tc.config)
 			require.NoError(t, err)
@@ -208,4 +208,16 @@ func TestResolveStream_AsksTheProjectsCheckout(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, "main", stream)
 	})
+}
+
+// TestResolveStream_IgnoresTheRetiredVariable: BOWRAIN_STREAM was retired
+// without an alias, so a value left in an environment names no stream. The
+// chain falls through to the recipe as if the variable were unset.
+func TestResolveStream_IgnoresTheRetiredVariable(t *testing.T) {
+	clearDetection(t)
+	t.Setenv("BOWRAIN_STREAM", "from-retired")
+
+	stream, err := ResolveStream("", "", "from-recipe")
+	require.NoError(t, err)
+	assert.Equal(t, "from-recipe", stream)
 }

@@ -86,6 +86,11 @@ import type {
   FeedPage,
   FeedQuery,
   ConvergenceRun,
+  ConvergenceStream,
+  TryAgainResult,
+  RecheckResult,
+  OlderPrompt,
+  OlderPromptDecision,
   ConvergenceEstimate,
   LoopRollup,
   ConvergenceRunScope,
@@ -112,6 +117,7 @@ import type {
   SlugCheckResponse,
   EmailChangeRequestResponse,
   EmailChangeConfirmResponse,
+  GitHubAccount,
   AccountSecurity,
   PasskeyListResponse,
   PasskeyRegisterStartResponse,
@@ -266,6 +272,16 @@ export interface ApiAdapter {
   checkSlug(slug: string): Promise<SlugCheckResponse>;
   requestEmailChange(newEmail: string): Promise<EmailChangeRequestResponse>;
   confirmEmailChange(token: string): Promise<EmailChangeConfirmResponse>;
+  /** The caller's linked GitHub account. */
+  getGitHubAccount(): Promise<GitHubAccount>;
+  /**
+   * The GitHub page where the caller signs in to link their account. GitHub
+   * returns them to the GitHub setup page with a code and state for
+   * {@link linkGitHubAccount}.
+   */
+  githubAccountLinkUrl(): Promise<{ url: string }>;
+  linkGitHubAccount(code: string, state: string): Promise<GitHubAccount>;
+  unlinkGitHubAccount(): Promise<GitHubAccount>;
 
   // Account security: self-service passkey (WebAuthn) management. The server
   // relays the ceremony (Cognito) or steers to an account console (Keycloak);
@@ -1295,6 +1311,15 @@ export interface ApiAdapter {
   listProjectFeed(workspaceSlug: string, projectId: string, query?: FeedQuery): Promise<FeedPage>;
 
   // Convergence runs (server-side `kapi up`): Bowrain AD-022
+  /**
+   * A stream's state (its owed work, languages and recent views); null from a
+   * server that predates stream state.
+   */
+  getConvergenceStream(
+    workspaceSlug: string,
+    projectId: string,
+    stream: string,
+  ): Promise<ConvergenceStream | null>;
   listConvergenceRuns(
     workspaceSlug: string,
     projectId: string,
@@ -1311,17 +1336,66 @@ export interface ApiAdapter {
     opts?: {
       trigger?: string;
       locales?: string[];
+      /** The stream to converge; the server converges main when it is omitted. */
+      stream?: string;
       scope?: ConvergenceRunScope;
       confirmed?: boolean;
     },
   ): Promise<ConvergenceRun | null>;
   cancelConvergenceRun(workspaceSlug: string, projectId: string, runId: string): Promise<void>;
   /**
-   * The provider-free pre-flight estimate for a project's next run (epic 019):
-   * source readiness first, then per-locale content memory/AI work and credit cost for the
-   * ready source, then the workspace balance. Starts no run.
+   * Send the stream's work that needs a person back to drafting: every item
+   * and language, or those named. A row a person has translated in since is
+   * kept. Needs manage-project permission.
    */
-  estimateConvergence(workspaceSlug: string, projectId: string): Promise<ConvergenceEstimate>;
+  tryNeedsPersonAgain(
+    workspaceSlug: string,
+    projectId: string,
+    stream: string,
+    opts?: { locale?: string; items?: string[] },
+  ): Promise<TryAgainResult>;
+  /**
+   * Check the stream's translations again in one language, or every
+   * language, and draft again the ones a model wrote that fail the checks.
+   * A translation a person wrote is kept. Needs manage-project permission.
+   */
+  recheckStream(
+    workspaceSlug: string,
+    projectId: string,
+    stream: string,
+    opts?: { locale?: string },
+  ): Promise<RecheckResult>;
+  /**
+   * The project's AI translations made with an older prompt, with what
+   * translating them again costs.
+   */
+  getOlderPrompt(workspaceSlug: string, projectId: string): Promise<OlderPrompt>;
+  /**
+   * Keep the project's AI translations made with an older prompt: each is
+   * marked as made with the current one. Needs manage-project permission.
+   */
+  keepOlderPrompt(workspaceSlug: string, projectId: string): Promise<OlderPromptDecision>;
+  /**
+   * Translate again the project's AI translations made with an older prompt.
+   * A translation a person wrote is kept. The stream given starts a run.
+   * Needs manage-project permission.
+   */
+  retranslateOlderPrompt(
+    workspaceSlug: string,
+    projectId: string,
+    stream: string,
+  ): Promise<OlderPromptDecision>;
+  /**
+   * The provider-free pre-flight estimate for the next run of one stream of a
+   * project (main when `stream` is omitted, as for a started run): source
+   * readiness first, then per-locale content memory/AI work and credit cost
+   * for the ready source, then the workspace balance. Starts no run.
+   */
+  estimateConvergence(
+    workspaceSlug: string,
+    projectId: string,
+    stream?: string,
+  ): Promise<ConvergenceEstimate>;
 
   /**
    * The workspace home's loop rollup: the most recent convergence run across

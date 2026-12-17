@@ -70,8 +70,11 @@ func ParseRepo(repoURL string) (Repo, error) {
 
 // PR is the delivery pull/merge request as the forge reports it.
 type PR struct {
-	Number int    // PR number (GitHub) or MR IID (GitLab)
-	URL    string // web URL
+	Number int    `json:"number"` // PR number (GitHub) or MR IID (GitLab)
+	URL    string `json:"url"`    // web URL
+	// Opened is true when EnsureDeliveryPR opened the request, false when it
+	// found one open and updated it.
+	Opened bool `json:"opened"`
 }
 
 // DeliveryRequest describes the one PR/MR the delivery loop maintains.
@@ -214,7 +217,7 @@ func (g *githubClient) EnsureDeliveryPR(ctx context.Context, req DeliveryRequest
 			fmt.Sprintf("%s/repos/%s/issues/%d/labels", api, req.Repo.Path, created.Number),
 			map[string][]string{"labels": req.Labels}, nil)
 	}
-	return PR{Number: created.Number, URL: created.HTMLURL}, nil
+	return PR{Number: created.Number, URL: created.HTMLURL, Opened: true}, nil
 }
 
 // ---------------------------------------------------------------------------
@@ -307,7 +310,7 @@ func (g *gitlabClient) EnsureDeliveryPR(ctx context.Context, req DeliveryRequest
 	if err := g.do(ctx, http.MethodPost, fmt.Sprintf("%s/projects/%s/merge_requests", api, project), payload, &created); err != nil {
 		return PR{}, err
 	}
-	return PR{Number: created.IID, URL: created.WebURL}, nil
+	return PR{Number: created.IID, URL: created.WebURL, Opened: true}, nil
 }
 
 // ---------------------------------------------------------------------------

@@ -4,10 +4,11 @@
 import { targetChanges, type FeedEntry } from "@neokapi/bowrain-client";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Text, View } from "react-native";
-import { useTranslation } from "react-i18next";
+import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 import { useCSSVariable } from "uniwind";
 
 import { countLabel, languageLabel, stateLabel, waitsForReview } from "../../lib/feed";
+import { standingLabel, termsOpLabel } from "../../lib/labels";
 import { Chip, ChipRow, PRISM_FILLS, ProgressRow, SplitBar } from "./parts";
 
 export interface PreviewProps {
@@ -19,7 +20,6 @@ export interface PreviewProps {
 const CONTEXT_OPS = ["add", "edit", "keep", "drop", "retire", "attest"];
 
 function PushPreview({ entry }: PreviewProps) {
-  const { t } = useTranslation();
   const muted = useCSSVariable("--color-muted-foreground");
   const c = entry.counts;
   return (
@@ -29,30 +29,56 @@ function PushPreview({ entry }: PreviewProps) {
           {entry.stream}
         </Chip>
       ) : null}
-      {c.collections ? <Chip>{t("feed.chip.collections", { count: c.collections })}</Chip> : null}
-      {c.files !== undefined ? <Chip>{t("feed.chip.files", { count: c.files })}</Chip> : null}
+      {c.collections ? (
+        <Chip>
+          {t(
+            "{count, plural, one {{count, number} collection} other {{count, number} collections}}",
+            { count: c.collections },
+          )}
+        </Chip>
+      ) : null}
+      {c.files !== undefined ? (
+        <Chip>
+          {t("{count, plural, one {{count, number} file} other {{count, number} files}}", {
+            count: c.files,
+          })}
+        </Chip>
+      ) : null}
       {c.blocks !== undefined ? (
-        <Chip tone="accent">{t("feed.chip.blocks", { count: c.blocks })}</Chip>
+        <Chip tone="accent">
+          {t("{count, plural, one {{count, number} block} other {{count, number} blocks}}", {
+            count: c.blocks,
+          })}
+        </Chip>
       ) : null}
       {c.files_removed ? (
-        <Chip tone="removed">{t("feed.chip.filesRemoved", { count: c.files_removed })}</Chip>
+        <Chip tone="removed">
+          {t(
+            "{count, plural, one {{count, number} file removed} other {{count, number} files removed}}",
+            { count: c.files_removed },
+          )}
+        </Chip>
       ) : null}
       {c.source_proposed ? (
-        <Chip>{t("feed.chip.sourceProposed", { count: c.source_proposed })}</Chip>
+        <Chip>
+          {t(
+            "{count, plural, one {{count, number} source approval sent for review} other {{count, number} source approvals sent for review}}",
+            { count: c.source_proposed },
+          )}
+        </Chip>
       ) : null}
     </ChipRow>
   );
 }
 
 function RunPreview({ entry, onOpenLanguage }: PreviewProps) {
-  const { t, i18n } = useTranslation();
   const standing = entry.standing ?? [];
   if (standing.length === 0) {
     return (
       <ChipRow>
         {(entry.locales ?? []).map((l) => (
           <Chip key={l} onPress={onOpenLanguage ? () => onOpenLanguage(l) : undefined}>
-            {languageLabel(l, i18n.language)}
+            {languageLabel(l, activeLocale())}
           </Chip>
         ))}
       </ChipRow>
@@ -65,14 +91,15 @@ function RunPreview({ entry, onOpenLanguage }: PreviewProps) {
         const fraction = units > 0 ? (s.produced ?? 0) / units : s.state === "shippable" ? 1 : 0;
         // A parked language waits for review unless the run stopped on a
         // problem, which the card's sentence names.
-        const key = s.state === "parked" && !waitsForReview(entry) ? "stopped" : s.state;
-        const state = t(`feed.standing.${key}`, { defaultValue: s.state });
+        const state = standingLabel(
+          s.state === "parked" && !waitsForReview(entry) ? "stopped" : s.state,
+        );
         return (
           <ProgressRow
             key={s.locale}
-            label={languageLabel(s.locale, i18n.language)}
+            label={languageLabel(s.locale, activeLocale())}
             fraction={fraction}
-            value={`${t("feed.unit.produced", { count: s.produced ?? 0 })} · ${state}`}
+            value={`${t("{count, plural, one {{count, number} translation} other {{count, number} translations}}", { count: s.produced ?? 0 })} · ${state}`}
             fill={PRISM_FILLS[i % PRISM_FILLS.length]}
             onPress={onOpenLanguage ? () => onOpenLanguage(s.locale) : undefined}
           />
@@ -83,7 +110,6 @@ function RunPreview({ entry, onOpenLanguage }: PreviewProps) {
 }
 
 function ReviewPreview({ entry, onOpenLanguage }: PreviewProps) {
-  const { t, i18n } = useTranslation();
   const c = entry.counts;
   const locale = entry.locales?.[0];
   return (
@@ -95,7 +121,7 @@ function ReviewPreview({ entry, onOpenLanguage }: PreviewProps) {
             testID={`feed-language-${locale}`}
             onPress={onOpenLanguage ? () => onOpenLanguage(locale) : undefined}
           >
-            {languageLabel(locale, i18n.language)}
+            {languageLabel(locale, activeLocale())}
           </Chip>
         </ChipRow>
       ) : null}
@@ -105,32 +131,32 @@ function ReviewPreview({ entry, onOpenLanguage }: PreviewProps) {
             key: "approved",
             value: (c.approved ?? 0) + (c.bulk_approved ?? 0),
             colour: "bg-primary",
-            label: t("feed.split.approved"),
+            label: t("Approved"),
           },
-          { key: "fixed", value: c.fixed ?? 0, colour: "bg-prism-3", label: t("feed.split.fixed") },
+          { key: "fixed", value: c.fixed ?? 0, colour: "bg-prism-3", label: t("Fixed") },
           {
             key: "rejected",
             value: c.rejected ?? 0,
             colour: "bg-corrective",
-            label: t("feed.split.rejected"),
+            label: t("Rejected"),
           },
           {
             key: "unreviewed",
             value: c.unreviewed ?? 0,
             colour: "bg-prism-2",
-            label: t("feed.split.sentBack"),
+            label: t("Sent back"),
           },
           {
             key: "source_accepted",
             value: c.source_accepted ?? 0,
             colour: "bg-prism-4",
-            label: t("feed.split.sourceAccepted"),
+            label: t("Source accepted"),
           },
           {
             key: "source_declined",
             value: c.source_declined ?? 0,
             colour: "bg-prism-5",
-            label: t("feed.split.sourceDeclined"),
+            label: t("Source declined"),
           },
         ]}
       />
@@ -146,7 +172,6 @@ function axesText(c: Record<string, string> | undefined): string {
 const COLLECTION_CHIPS = 3;
 
 function RecipePreview({ entry, onOpenLanguage }: PreviewProps) {
-  const { t, i18n } = useTranslation();
   const { added, removed } = targetChanges(entry);
   const collections = entry.diff?.collections ?? [];
   return (
@@ -157,12 +182,12 @@ function RecipePreview({ entry, onOpenLanguage }: PreviewProps) {
           tone="added"
           onPress={onOpenLanguage ? () => onOpenLanguage(l) : undefined}
         >
-          {`+ ${languageLabel(l, i18n.language)}`}
+          {`+ ${languageLabel(l, activeLocale())}`}
         </Chip>
       ))}
       {removed.map((l) => (
         <Chip key={`-${l}`} tone="removed">
-          {`− ${languageLabel(l, i18n.language)}`}
+          {`− ${languageLabel(l, activeLocale())}`}
         </Chip>
       ))}
       {collections.slice(0, COLLECTION_CHIPS).map((col) => (
@@ -178,7 +203,7 @@ function RecipePreview({ entry, onOpenLanguage }: PreviewProps) {
         </Chip>
       ))}
       {collections.length > COLLECTION_CHIPS ? (
-        <Chip>{t("feed.moreItems", { count: collections.length - COLLECTION_CHIPS })}</Chip>
+        <Chip>{t("+{count, number} more", { count: collections.length - COLLECTION_CHIPS })}</Chip>
       ) : null}
       {(entry.diff?.settings ?? []).map((s) => (
         <Chip key={`s-${s.name}`}>{`${s.name}: ${s.after || "–"}`}</Chip>
@@ -188,7 +213,6 @@ function RecipePreview({ entry, onOpenLanguage }: PreviewProps) {
 }
 
 function ContextPreview({ entry }: PreviewProps) {
-  const { t } = useTranslation();
   const samples = entry.samples ?? [];
   const total = CONTEXT_OPS.reduce((n, op) => n + (entry.counts[op] ?? 0), 0);
   const more = Math.max(0, total - samples.length);
@@ -222,7 +246,7 @@ function ContextPreview({ entry }: PreviewProps) {
       )}
       {more > 0 ? (
         <Text className="text-muted-foreground text-[13px]">
-          {t("feed.moreItems", { count: more })}
+          {t("+{count, number} more", { count: more })}
         </Text>
       ) : null}
     </View>
@@ -238,7 +262,6 @@ const STATE_TONE: Record<string, string> = {
 };
 
 function ChangeSetPreview({ entry }: PreviewProps) {
-  const { t } = useTranslation();
   const ops = Object.entries(entry.counts).filter(([, n]) => n > 0);
   return (
     <View className="gap-2">
@@ -246,7 +269,7 @@ function ChangeSetPreview({ entry }: PreviewProps) {
         {entry.state ? (
           <View className={`${STATE_TONE[entry.state] ?? "bg-chip"} rounded-md px-2 py-0.5`}>
             <Text className="text-foreground text-[12px] font-semibold uppercase">
-              {stateLabel(t, entry.state)}
+              {stateLabel(entry.state)}
             </Text>
           </View>
         ) : null}
@@ -259,9 +282,7 @@ function ChangeSetPreview({ entry }: PreviewProps) {
       {ops.length > 0 ? (
         <ChipRow>
           {ops.map(([op, n]) => (
-            <Chip key={op}>
-              {t(`feed.op.${op.replace(/\./g, "_")}`, { count: n, defaultValue: `${n} ${op}` })}
-            </Chip>
+            <Chip key={op}>{termsOpLabel(op.replace(/\./g, "_"), n) ?? `${n} ${op}`}</Chip>
           ))}
         </ChipRow>
       ) : null}
@@ -270,13 +291,12 @@ function ChangeSetPreview({ entry }: PreviewProps) {
 }
 
 function ContextFallback({ entry }: PreviewProps) {
-  const { t } = useTranslation();
   const kinds = Object.entries(entry.counts).filter(([k, n]) => !CONTEXT_OPS.includes(k) && n > 0);
   return (
     <ChipRow>
       {kinds.map(([k, n]) => (
         <Chip key={k} tone="accent">
-          {countLabel(t, { key: k, n })}
+          {countLabel({ key: k, n }, activeLocale())}
         </Chip>
       ))}
     </ChipRow>
@@ -288,7 +308,7 @@ export function Preview(props: PreviewProps) {
   switch (props.entry.kind) {
     case "push":
       return <PushPreview {...props} />;
-    case "convergence_run":
+    case "convergence_activity":
       return <RunPreview {...props} />;
     case "review_summary":
       return <ReviewPreview {...props} />;

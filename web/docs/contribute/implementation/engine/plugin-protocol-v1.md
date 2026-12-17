@@ -2,7 +2,7 @@
 sidebar_position: 9
 id: plugin-protocol-v1
 title: "Plugin protocol v1"
-description: "The versioned, language-neutral specification for kapi plugins: the manifest model, the three transport modes, the Mode-C gRPC surface and wire format, and the conformance suite an out-of-tree plugin repository runs against a released kapi to self-report conformance."
+description: "The versioned, language-neutral specification for kapi plugins: the manifest model, the three transport modes, the Mode-C gRPC surface and wire format, and the conformance suite that an out-of-tree plugin repository runs against a released kapi to report its own conformance."
 keywords:
   [
     plugin protocol,
@@ -18,43 +18,48 @@ keywords:
     Unix socket,
     specification,
   ]
+architecture: ../../architecture/engine/plugin-system.md
 ---
 
 import { LanesDiagram } from "@neokapi/docs-shared";
 
 # Plugin protocol v1
 
-This is the **versioned, language-neutral specification** for plugins targeting
-kapi. A plugin author in any language implements
-against this page and verifies the result with the
-[conformance suite](#conformance-suite), which runs against a *released* kapi
-module, so a plugin repository never needs to be inside this one.
+Implements [the plugin system](../../architecture/engine/plugin-system.md).
 
-The architectural rationale is [E-05](/contribute/architecture/engine/e-05-plugin-system);
-the in-process Go registries a Go plugin binary uses internally are
-[Note: Plugin model](plugin-model.md). This page is the wire.
+This is the **versioned, language-neutral specification** for kapi plugins. A
+plugin author in any language implements this page and verifies the result
+with the [conformance suite](#conformance-suite). The suite runs against a
+*released* kapi module, so a plugin repository never needs to be inside this
+one.
 
-## Versioning
+[The plugin system](/contribute/architecture/engine/plugin-system) explains the
+architecture. [Note: Plugin model](plugin-model.md) covers the in-process Go
+registries that a Go plugin binary uses internally. This page specifies the
+wire protocol.
+
+## Versioning {#versioning}
 
 The protocol is versioned as a whole, independently of any kapi release:
 
-- **`conformance.ProtocolVersion`** (`core/plugin/conformance`) names the
-  revision this repository implements. It is `1`.
+- **`conformance.ProtocolVersion`** (`core/plugin/conformance`) is the revision
+  that this repository implements. It is `1`.
 - **`manifest.CurrentVersion`** / **`manifest.SupportedVersions`**
-  (`core/plugin/manifest`) name the manifest-document revisions a kapi binary
-  accepts. A manifest declares its own with `manifest_version`.
+  (`core/plugin/manifest`) are the manifest-document revisions that a kapi
+  binary accepts. A manifest declares its own revision with
+  `manifest_version`.
 
-Within a protocol version the rules below are additive: capabilities, manifest
-fields, and conformance checks may be **added**, but an existing rule is not
-changed and a conformance check ID is not renamed or repurposed. A change that
-would break a conforming plugin is a new protocol version.
+Within a protocol version, the rules below only grow. Capabilities, manifest
+fields and conformance checks may be **added**. An existing rule stays the
+same, and a conformance check ID is never renamed or reused. A change that
+would break a conforming plugin requires a new protocol version.
 
-A plugin declares which revision it targets implicitly, by passing that
-revision's conformance suite. There is no protocol-version handshake on the
-wire: the manifest is read before any process is launched, so incompatibility is
-detected from disk rather than negotiated at runtime.
+A plugin's target revision is implicit: the plugin passes that revision's
+conformance suite. There is no protocol-version handshake on the wire. kapi
+reads the manifest before it launches any process, so it detects
+incompatibility from disk instead of negotiating at runtime.
 
-## Manifest
+## Manifest {#manifest}
 
 Every plugin installs into a single directory named for the plugin, directly
 under a discovery root, with a `manifest.json` at its root:
@@ -99,41 +104,41 @@ under a discovery root, with a `manifest.json` at its root:
 }
 ```
 
-The canonical Go types are `core/plugin/manifest/manifest.go`; the JSON Schema
-is embedded at `core/plugin/manifest/schema.json` and returned by
-`manifest.SchemaJSON()`, so a plugin's own build can validate its manifest
-against the exact document kapi validates against.
+The canonical Go types are in `core/plugin/manifest/manifest.go`. The JSON
+Schema is embedded at `core/plugin/manifest/schema.json` and returned by
+`manifest.SchemaJSON()`. A plugin's own build can therefore validate its
+manifest against the same schema that kapi uses.
 
-### Manifest rules
+### Manifest rules {#manifest-rules}
 
-These are the rules the host enforces at discovery time. A manifest that breaks
-any of them means the plugin does not register, usually silently, which is why
-the conformance suite checks each one by name.
+The host enforces these rules at discovery time. If a manifest breaks any of
+them, the plugin does not register, usually without any message. The
+conformance suite therefore checks each rule by name.
 
 | Rule                                                                                                        | Why it matters                                                                                |
 | ----------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
 | `manifest_version` is in `manifest.SupportedVersions`                                                       | An unsupported revision is rejected outright.                                                  |
-| No keys outside the schema (`additionalProperties: false`)                                                  | A misspelled key is silently ignored rather than taking effect.                                 |
-| `plugin` matches the install directory's name, and matches `[a-z0-9][a-z0-9-]*`                              | Discovery verifies the two agree and drops the plugin when they do not.                         |
+| No keys outside the schema (`additionalProperties: false`)                                                  | A misspelled key would otherwise be silently ignored.                                           |
+| `plugin` matches the install directory's name, and matches `[a-z0-9][a-z0-9-]*`                              | Discovery checks that the two match and drops the plugin when they differ.                      |
 | `binary` is relative to the plugin directory, resolves inside it, and is executable                         | Every transport execs this path.                                                               |
 | At least one capability section is populated                                                                | A plugin with no capabilities cannot be dispatched to.                                          |
 | `daemon` is present **exactly** when a `formats`, `tools`, `segmenters`, `comments`, or `source_connectors` is declared | The host reads the daemon's timeouts and handshake shape before it execs it.                     |
-| Every `comments[]` entry names a `language` matching `[a-z][a-z0-9]*`, its `extensions`, its comment `markers` (`line`, `block`), and a `canary` with `source` and `block` | The host reads every file with one of those extensions through the plugin, beside the canary, and reads single comment lines through the markers. |
+| Every `comments[]` entry specifies a `language` matching `[a-z][a-z0-9]*`, its `extensions`, its comment `markers` (`line`, `block`), and a `canary` with `source` and `block` | The host reads every file with one of those extensions through the plugin, together with the canary, and reads single comment lines through the markers. |
 | Every referenced JSON Schema resolves inside the plugin directory and parses                                | An unreadable schema degrades recipe validation to a structural-only check.                      |
 | Every non-bundled `models[].files[]` pins a 64-hex lowercase `sha256` and an `https` URL                     | The signed manifest is the only trust root for model bytes; the host rejects an unpinned one.     |
 | At most one model asset is `default`                                                                        | Otherwise "the default model" is ambiguous.                                                    |
 
-Capability names must not collide **between plugins**: kapi drops the
-conflicting entry from its dispatch table and reports the conflict, so an
-ambiguous capability does not dispatch until one plugin is removed. A
-collision with a *built-in* is resolved in the plugin's favour: installing a
-plugin for a format is an explicit signal to prefer it.
+Capability names must not collide **between plugins**. kapi drops the
+conflicting entry from its dispatch table and reports the conflict. An
+ambiguous capability is not dispatched until one plugin is removed. A
+collision with a *built-in* is resolved in favour of the plugin, because
+installing a plugin for a format is an explicit request to use it.
 
-### Discovery
+### Discovery {#discovery}
 
-Discovery is pure filesystem reads: **no subprocess is launched to enumerate
-capabilities.** Roots are scanned in precedence order (lower order wins a name
-conflict):
+Discovery only reads the filesystem. **kapi launches no subprocess to list
+capabilities.** It scans roots in precedence order. In a name conflict, the
+root with the lower order number wins:
 
 | Order       | Root                                                                                             | Source             |
 | ----------- | ------------------------------------------------------------------------------------------------ | ------------------ |
@@ -141,40 +146,40 @@ conflict):
 | 2           | `$XDG_DATA_HOME/kapi/plugins` (default `~/.local/share/kapi/plugins`)                              | per-user install   |
 | 3           | `/opt/homebrew/share/kapi/plugins`, `/usr/local/share/kapi/plugins`, `/usr/share/kapi/plugins`      | system install     |
 
-`$KAPI_PLUGINS_DIR_ONLY=1` restricts discovery to root 1, which is how this
-repository's own tests and scripts stay isolated from a developer's installed
-plugins. Under it, an install without an explicit target directory
-(`pluginhost.InstallTarget`) writes to the first root 1 entry and fails with
-`ErrEmptyPluginsDir` when root 1 is empty. kapi never consults `$PATH`.
+`$KAPI_PLUGINS_DIR_ONLY=1` restricts discovery to root 1. This repository's
+own tests and scripts use it to stay isolated from a developer's installed
+plugins. With it set, an install without an explicit target directory
+(`pluginhost.InstallTarget`) writes to the first root 1 entry. It fails with
+`ErrEmptyPluginsDir` when root 1 is empty. kapi never searches `$PATH`.
 
-Results are cached as JSON at `$KAPI_PLUGIN_CACHE`, else
+Results are cached as JSON at `$KAPI_PLUGIN_CACHE`, or else at
 `$XDG_CACHE_HOME/kapi/plugins-cache.json`. The cache records each root's
-directory mtime and is rejected when the binary's cache version changes,
-`GOOS`/`GOARCH` differ, the set of roots changes, or a root's mtime is newer
-than recorded.
+directory mtime. kapi discards the cache when the binary's cache version
+changes, when `GOOS`/`GOARCH` differ, when the set of roots changes, or when a
+root's mtime is newer than the recorded one.
 
-## Standard verbs
+## Standard verbs {#standard-verbs}
 
-Every plugin binary answers these, regardless of which transports it declares:
+Every plugin binary must handle these verbs, whichever transports it declares:
 
 ```
 <binary> version           # print the plugin's version, exit 0
 <binary> doctor            # self-check, exit 0 when healthy (only if selfcheck)
 ```
 
-kapi calls `version` to confirm an installed binary matches its manifest, and
-to warm first exec on macOS. `doctor` backs `kapi plugins doctor`; a plugin that
-bundles native libraries, models, or in-process engines declares
-`capabilities.selfcheck` and confirms those resolve.
+kapi calls `version` to confirm that an installed binary matches its manifest,
+and to warm up the first exec on macOS. `kapi plugins doctor` runs `doctor`. A
+plugin that bundles native libraries, models or in-process engines declares
+`capabilities.selfcheck`, and its `doctor` checks that those load.
 
 An **unrecognised** first argument must exit non-zero. A catch-all dispatcher
-silently absorbs verbs added by a later protocol revision instead of failing
-visibly, so this is a required rule rather than a style preference.
+would silently accept verbs added by a later protocol revision instead of
+failing visibly. This is therefore a required rule.
 
-## The three transports
+## The three transports {#the-three-transports}
 
-A manifest's capability sections determine which transports kapi uses. A plugin
-may declare any subset.
+A manifest's capability sections determine which transports kapi uses. A
+plugin may declare any subset.
 
 | Capability section      | Transport | Invocation                              |
 | ----------------------- | --------- | --------------------------------------- |
@@ -188,7 +193,7 @@ may declare any subset.
 | `source_connectors`     | Mode C    | `<binary> daemon`                       |
 | `schema_extensions`     | none      | validated in-process by kapi            |
 
-### Mode A: one-shot subprocess
+### Mode A: one-shot subprocess {#mode-a-one-shot-subprocess}
 
 ```
 <binary> command <name> [sub...] [args/flags...]
@@ -196,30 +201,73 @@ may declare any subset.
 
 - stdin / stdout / stderr are inherited from kapi. (A data-returning contribution
   is the exception: kapi captures stdout and discards stderr.)
-- The environment carries `KAPI_PLUGIN_DIR`, `KAPI_PLUGIN_NAME`, and
-  `KAPI_PLUGIN_VERSION` on top of kapi's own environment, **less the provider
-  API-key variables** (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`,
-  `GOOGLE_API_KEY`, `AZURE_OPENAI_API_KEY`). A plugin is separate software the
-  user installed; kapi's model credentials are not part of what installing it
-  granted. Everything else is inherited: `PATH`, `HOME`, `TMPDIR`,
-  `XDG_CACHE_HOME`, and any variables the plugin's own `models` declarations
-  resolve to. A plugin that genuinely needs to reach a model provider should
-  say so in its manifest rather than read the host's key by inheritance. The
-  conformance harness (`core/plugin/conformance`) scrubs the same variables, so
-  a plugin that reads one fails under `kapi plugin conform` the way it fails
-  under kapi; the list has one home, `core/credentials/providerenv`.
-- The **exit code is propagated** to kapi's caller.
-- The process exits after each command; no state carries over.
-- A command name the manifest does not declare must exit non-zero.
+- The environment contains `KAPI_PLUGIN_DIR`, `KAPI_PLUGIN_NAME` and
+  `KAPI_PLUGIN_VERSION` in addition to kapi's own environment, **minus the
+  provider API-key variables** (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`,
+  `GEMINI_API_KEY`, `GOOGLE_API_KEY`, `AZURE_OPENAI_API_KEY`). A plugin is
+  separate software that the user installed. Installing it does not give it
+  kapi's model credentials. Everything else is inherited: `PATH`, `HOME`,
+  `TMPDIR`, `XDG_CACHE_HOME`, and any variables that the plugin's own `models`
+  declarations resolve to. A plugin that needs to reach a model provider should
+  declare this in its manifest, and should not read the host's key by
+  inheritance. The conformance harness (`core/plugin/conformance`) removes the
+  same variables. A plugin that reads one therefore fails under
+  `kapi plugin conform` in the same way as under kapi. The list is defined in
+  one place, `core/credentials/providerenv`.
+- The **exit code is passed on** to kapi's caller.
+- The process exits after each command. No state carries over.
+- A command name that the manifest does not declare must exit non-zero.
 
-Command attachment follows the **no-shadowing rule**: installing a plugin never
-changes what an existing kapi verb means. Every plugin command also attaches
-under `kapi <group> <verb>`, and a command whose name collides with a built-in
-attaches under the group *only*. A plugin that needs to participate in a core
-verb uses a `command_contribution` rather than a same-name command. See
-[E-05](/contribute/architecture/engine/e-05-plugin-system).
+#### Command contributions {#command-contributions}
 
-### Mode B: session subprocess (MCP over stdio)
+To add an optional connection step to project setup, declare a handler
+under `capabilities.command_contributions`. This example uses a plugin
+named `example`. Its executable must implement `command connect`.
+
+```json
+{
+  "manifest_version": "1",
+  "plugin": "example",
+  "version": "1.0.0",
+  "binary": "kapi-example",
+  "capabilities": {
+    "command_contributions": [{
+      "command": "init",
+      "handler": "connect",
+      "engage_when": "destination",
+      "flags": [
+        { "name": "destination", "type": "string" },
+        { "name": "preview", "type": "bool" }
+      ]
+    }]
+  }
+}
+```
+
+| User input | What the executable receives after successful setup |
+| --- | --- |
+| `kapi init --name Help` | No call |
+| `kapi init --preview` | No call |
+| `kapi init --name Help --destination staging --preview=false` | `command connect --destination staging --preview=false` |
+
+`engage_when` must name one of the declared flags. Without it, any
+explicitly supplied flag from this contribution activates the handler.
+Explicit `false` counts as supplied. Defaults alone never activate it.
+
+`cli/pluginattach/attach.go` checks the whole contribution before adding
+flags. A duplicate name, a conflicting name or shorthand, or a shorthand
+longer than one byte skips the contribution. This includes collisions
+with inherited flags and earlier contributions. See
+[command ownership](../../architecture/engine/plugin-system.md#command-contributions).
+
+Only supplied flags from this contribution are forwarded, in declaration
+order. A true Boolean is a bare flag. Integers and strings take a separate
+value. A `stringSlice` is joined with commas into one value.
+`host/pluginhost/contribexec.go` starts the process in the directory
+selected by `--dir` or the current directory and sets `KAPI_PROJECT_DIR`
+to the same path. Cancellation propagates to the process.
+
+### Mode B: session subprocess (MCP over stdio) {#mode-b-session-subprocess-mcp-over-stdio}
 
 ```
 <binary> mcp-server
@@ -227,16 +275,18 @@ verb uses a `command_contribution` rather than a same-name command. See
 
 - One long-lived process per `kapi mcp` session.
 - The transport is **newline-delimited JSON-RPC 2.0** on stdin/stdout (the MCP
-  stdio transport). **stdout carries nothing else**: a stray log line corrupts
-  the stream and kills the session mid-call. Diagnostics go to stderr.
-- The server answers `initialize` with a `protocolVersion` and a
-  `serverInfo.name`, then serves `tools/list` and `tools/call`.
-- `tools/list` must include **every** tool the manifest declares; a declared
-  tool the server does not serve is a dead entry in kapi's dispatch table.
-- **Closing stdin ends the session**: the process must exit, or kapi leaks one
+  stdio transport). **stdout contains nothing else.** A stray log line corrupts
+  the stream and ends the session in the middle of a call. Diagnostics go to
+  stderr.
+- The server responds to `initialize` with a `protocolVersion` and a
+  `serverInfo.name`, and then serves `tools/list` and `tools/call`.
+- `tools/list` must include **every** tool that the manifest declares. A
+  declared tool that the server does not serve is a dead entry in kapi's
+  dispatch table.
+- **Closing stdin ends the session.** The process must exit, or kapi leaks one
   process per session.
 
-### Mode C: daemon over a Unix socket
+### Mode C: daemon over a Unix socket {#mode-c-daemon-over-a-unix-socket}
 
 ```
 <binary> daemon
@@ -244,30 +294,32 @@ verb uses a `command_contribution` rather than a same-name command. See
 {"socket":"/tmp/kapi-daemon-myplugin-12345.sock","version":"1.4.0","pid":12345}
 ```
 
-- The daemon binds a **Unix-domain socket**, prints exactly one JSON line, the
-  **handshake**, then keeps stdout open. Everything after that first line is
-  log output, which kapi forwards to its own stderr.
+- The daemon binds a **Unix-domain socket** and prints exactly one JSON line,
+  the **handshake**. It then keeps stdout open. Everything after that first
+  line is log output, which kapi forwards to its own stderr.
 - The handshake's `socket` is required and must be an **absolute path**. kapi
-  dials `unix://<socket>` and only that; it never connects over TCP.
-- The socket should be **owner-only** (mode `0600`, under `$TMPDIR`). kapi dials
-  it with insecure transport precisely because it is user-private.
-- kapi drives the connection to `READY` before dispatching, so a daemon that
-  bound its socket but never served fails fast rather than on first use.
-- The daemon stays alive until kapi exits or it hits `idle_timeout_seconds`
-  (default 300). Concurrent daemons are capped by `$KAPI_MAX_DAEMONS`
-  (default 8) with LRU eviction; a per-plugin spawn lock keeps a concurrent
-  first-use burst from starting redundant processes.
-- The daemon must **exit on SIGTERM** and release its socket file. Eviction,
-  idle timeout, and kapi's own exit all tear daemons down with SIGTERM, and a
-  stale socket blocks the next bind at that path.
-- `$KAPI_DAEMON_SOCKET_<PLUGIN>` (e.g. `KAPI_DAEMON_SOCKET_MYPLUGIN`) points
-  kapi at an already-running daemon's socket and skips `exec` entirely, which is how a
-  benchmark measures per-call cost without paying startup each time.
+  dials `unix://<socket>` and nothing else. It never connects over TCP.
+- The socket should be **owner-only** (mode `0600`, under `$TMPDIR`). kapi
+  dials it with insecure transport because only the user can access it.
+- kapi brings the connection to `READY` before dispatching. A daemon that bound
+  its socket but never serves therefore fails immediately, and not on first
+  use.
+- The daemon runs until kapi exits or the daemon reaches
+  `idle_timeout_seconds` (default 300). `$KAPI_MAX_DAEMONS` limits the number
+  of concurrent daemons (default 8), with LRU eviction. A per-plugin spawn lock
+  stops a burst of concurrent first calls from starting extra processes.
+- The daemon must **exit on SIGTERM** and remove its socket file. Eviction,
+  idle timeout and kapi's own exit all stop daemons with SIGTERM. A stale
+  socket file blocks the next bind at that path.
+- `$KAPI_DAEMON_SOCKET_<PLUGIN>` (for example `KAPI_DAEMON_SOCKET_MYPLUGIN`)
+  points kapi at the socket of a daemon that is already running, and skips
+  `exec` entirely. A benchmark uses this to measure per-call cost without
+  paying the startup cost each time.
 
-Mode C is POSIX-only today: the transport is a Unix socket, and the host returns
-an error on Windows.
+Mode C works on POSIX systems only. The transport is a Unix socket, and the
+host returns an error on Windows.
 
-## Mode-C gRPC surface
+## Mode-C gRPC surface {#mode-c-grpc-surface}
 
 A Mode-C daemon serves `BridgeService`, defined in
 `core/plugin/proto/v2/neokapi_bridge.proto`:
@@ -292,84 +344,94 @@ service BridgeService {
 }
 ```
 
-Only the RPCs backing declared capabilities need real implementations: a
-formats-only plugin may leave `Segment` and `LocateComments` unimplemented, and a
-segmenter-only plugin may leave `Process` unimplemented. `Shutdown` is recommended but optional;
-the host falls back to SIGTERM.
+Only the RPCs for declared capabilities need real implementations. A
+formats-only plugin may leave `Segment` and `LocateComments` unimplemented. A
+segmenter-only plugin may leave `Process` unimplemented. `Shutdown` is
+recommended but optional. Without it, the host uses SIGTERM.
 
-A daemon that serves gRPC without registering `BridgeService` answers every call
-with `Unimplemented`, which is indistinguishable from a plugin that provides
-nothing. The conformance suite probes for this explicitly.
+A daemon that serves gRPC without registering `BridgeService` returns
+`Unimplemented` for every call. This looks the same as a plugin that provides
+nothing. The conformance suite tests for this case explicitly.
 
-### LocateComments
+### LocateComments {#locatecomments}
 
-A plugin that declares `capabilities.comments` answers `LocateComments` for each
-language it lists. The request carries the language, the file's path and the
-file's bytes. The response is the comment layer's `comment.File` on the wire:
-every addressable comment as a `CommentSpan` (a half-open byte span into the bytes
-sent, an inclusive line range, the style, the subject, the doc and deprecated
-flags, and the runs) and every comment set aside as a `CommentExclusion` with its
-reason and, for a directive, its form. Between them they account for every
-comment in the file, each exactly once. A line comment's span runs from its
-marker to the end of its line, and a block comment's span holds both delimiters.
+A plugin that declares `capabilities.comments` implements `LocateComments` for
+each language it lists. The request contains the language, the file's path and
+the file's bytes. The response is the comment layer's `comment.File` on the
+wire. It lists:
 
-A file the plugin read and could not place the comments of exactly, such as one
-that does not parse, sets `unlocated` with the reason in `error`, and the host
-reports the language's comment check as not run. Any other failure is `error`
-alone. The host rejects a response whose spans fall outside the bytes it sent.
+- every addressable comment as a `CommentSpan`: a half-open byte span into the
+  bytes sent, an inclusive line range, the style, the subject, the doc and
+  deprecated flags, and the runs;
+- every excluded comment as a `CommentExclusion`, with its reason and, for a
+  directive, its form.
 
-An entry's `markers` name the language's comment delimiters: each `line` marker
-runs to the end of its line, and each `block` marker opens and closes; one marked
-`nested`, as in Rust, closes only once each comment opened inside it has closed.
-A `splice`, as C's backslash, carries a line comment whose line ends in it onto
-the next line. The host
-reads one comment line through them for the comment layer's `LineText`, with no
-call to the plugin. A line comment is whole to the end of its line unless a
-splice ends it, and a delimited comment only when it closes on the line it opens
-on. When a recipe
-declares comment directives, the host locates a file a second time with the
-marker lines blanked, so what the plugin locates must depend on the bytes alone.
+Together the two lists cover every comment in the file, each exactly once. A
+line comment's span runs from its marker to the end of its line. A block
+comment's span includes both delimiters.
 
-Each entry's `canary` is a small file in the language whose comment `block` holds
-a doubled word. The host sends it through `LocateComments` beside every real file
-and runs the hygiene check over the comment that comes back, so a plugin that
-misses the comment, or answers with other text, leaves the check invalid.
+If the plugin read a file but could not place its comments exactly, for
+example because the file does not parse, it sets `unlocated` and puts the
+reason in `error`. The host then reports the language's comment check as not
+run. Any other failure sets `error` only. The host rejects a response with
+spans outside the bytes it sent.
+
+An entry's `markers` list the language's comment delimiters. Each `line` marker
+runs to the end of its line. Each `block` marker has an opening and a closing
+delimiter. A block marker set as `nested`, as in Rust, closes only after every
+comment opened inside it has closed. A `splice`, such as C's backslash,
+continues a line comment onto the next line when the line ends with it. The
+host uses the markers to read one comment line for the comment layer's
+`LineText`, without calling the plugin. A line comment is complete to the end
+of its line, unless a splice ends the line. A delimited comment is complete
+only when it closes on the line where it opens. When a recipe declares comment
+directives, the host locates a file a second time with the marker lines
+blanked. The plugin's result must therefore depend only on the bytes.
+
+Each entry's `canary` is a small file in the language. Its comment `block`
+contains a doubled word. The host sends the canary through `LocateComments`
+together with every real file, and runs the hygiene check over the returned
+comment. If a plugin misses the comment, or returns other text, the check is
+invalid.
 
 An entry's optional `rewrite` lets kapi write the language's comments back. No
-RPC carries a write: the host renders and splices the text, and locates the
-rewritten bytes through `LocateComments`. The block holds:
+RPC performs a write. The host renders and inserts the text, and locates the
+rewritten bytes through `LocateComments`. The `rewrite` block contains:
 
-- `canary`: the write canary the host runs before the first comment of the
-  language is written in a run. `name` is the file name it is located under,
-  `source` its text, and `block` a comment that must rewrite to its own bytes.
-  `refused` is text a rewrite of `block` must refuse, such as text that turns
-  the comment into a directive. A language with delimited comments also names a
-  delimited comment in `delimited`, and in `terminator` text holding its closer,
-  which must be refused as `terminator`.
-- `formatters`: the formatters a project in the language may use, in the order
-  the host tries them within one directory. Each has a `name`, `detect` marker
-  files, and a `command`. The markers are the configuration files the formatter
-  loads, in the order it searches for them, and the host digests every one it
-  finds between the edited file and the marker that selected the formatter. A
-  marker has a `file` name, and either `contains`, when only a file holding that
-  text marks the project, or `key`, when the file is a JSON or YAML document the
-  formatter reads only for that top-level key. The `command` reads a file's bytes on standard input and
-  prints the formatted bytes, with `{file}` replaced by the file's resolved
-  path. The command's first element is found in `node_modules/.bin` from the
-  marker's directory upward, then on `PATH`.
-- `formatter_canary`: a file in the language holding a comment every listed
-  formatter rewrites. A formatter that returns it unchanged at a file's path, as
-  one set to ignore the file does, did not run for that file.
+- `canary`: the write canary that the host runs before the first comment of
+  the language is written in a run. `name` is the file name used to locate it,
+  `source` is its text, and `block` is a comment that must rewrite to its own
+  bytes. `refused` is text that a rewrite of `block` must reject, such as text
+  that turns the comment into a directive. A language with delimited comments
+  also gives a delimited comment in `delimited`, and in `terminator` text that
+  contains its closing delimiter. That text must be rejected as `terminator`.
+- `formatters`: the formatters that a project in the language may use, in the
+  order the host tries them within one directory. Each has a `name`, `detect`
+  marker files, and a `command`. The markers are the configuration files that
+  the formatter loads, in its search order. The host hashes every marker file
+  it finds between the edited file and the marker that selected the formatter.
+  A marker has a `file` name, and either `contains` or `key`. `contains` means
+  that only a file containing that text marks the project. `key` means that the
+  file is a JSON or YAML document, and the formatter reads only that top-level
+  key from it. The `command` reads a file's bytes on standard input and prints
+  the formatted bytes, with `{file}` replaced by the file's resolved path. The
+  command's first element is looked up in `node_modules/.bin` from the
+  marker's directory upward, and then on `PATH`.
+- `formatter_canary`: a file in the language with a comment that every listed
+  formatter rewrites. If a formatter returns it unchanged at a file's path, as
+  a formatter configured to ignore the file does, the formatter did not run for
+  that file.
 
-### Process lifecycle
+### Process lifecycle {#process-lifecycle}
 
 One `Process` stream handles a full document:
 
 1. **kapi sends `ProcessHeader`**: format name (`filter_class`), input document
    (`ContentRef`: path, inline bytes, or URI), the document's name
-   (`input_name`, sent however the bytes are transferred, for a reader that infers the
-   document's syntax from it), source/target locale, encoding, MIME type,
-   parameters, an optional output destination, and a `subscribe_parts` filter.
+   (`input_name`, sent however the bytes are transferred, for a reader that
+   infers the document's syntax from the name), source/target locale,
+   encoding, MIME type, parameters, an optional output destination, and a
+   `subscribe_parts` filter.
 2. **The plugin reads** its document, converts subscribed events to
    `ContentBlock`s, batches them into `ContentBlockBatch` (up to 1024 blocks per
    message), and streams them back.
@@ -380,26 +442,27 @@ One `Process` stream handles a full document:
 6. **kapi closes its send side** to signal no more processed parts.
 7. **The plugin sends `ProcessComplete`** with an output path or inline bytes.
 
-`ProcessComplete` ends every `Process` stream, a failed one included, which
-carries its reason in the `error` field. kapi fails a read or a write whose
-stream ends without it (`io.ErrUnexpectedEOF`, a truncated run), and fails the
-run when `error` is set. A plugin may send `ProcessComplete` before step 6, as
-okapi-bridge does once its pipeline has written the document; kapi accepts that
-completion when its own processed-part stream ends, waiting at most as long as
-the run's context allows. After a successful completion, kapi discards any
-processed part it still holds once the plugin has returned from `Process`,
-because the document is already written.
+`ProcessComplete` ends every `Process` stream, including a failed one. A failed
+stream puts its reason in the `error` field. kapi fails a read or a write whose
+stream ends without `ProcessComplete` (`io.ErrUnexpectedEOF`, a truncated
+run). It fails the run when `error` is set. A plugin may send
+`ProcessComplete` before step 6. okapi-bridge does this once its pipeline has
+written the document. kapi accepts that completion when its own processed-part
+stream ends, and waits at most as long as the run's context allows. After a
+successful completion, and once the plugin has returned from `Process`, kapi
+discards any processed parts it still has, because the document is already
+written.
 
-A **read-only** run omits both the output reference and the output locale: kapi
-closes its send side immediately after the header, and the plugin streams blocks
-without a writer.
+A **read-only** run omits both the output reference and the output locale.
+kapi closes its send side immediately after the header, and the plugin streams
+blocks without a writer.
 
-### Wire format
+### Wire format {#wire-format}
 
 Two lightweight message types keep gRPC framing cheap. `ContentBlock` is a
-stripped block (roughly a tenth the size of a full `BlockMessage`) omitting the
-skeleton and referent flags, which stay on the plugin's side, and
-`ContentBlockBatch` amortizes framing over up to 1024 of them:
+reduced block, roughly a tenth the size of a full `BlockMessage`. It omits the
+skeleton and referent flags, which stay on the plugin's side.
+`ContentBlockBatch` spreads the framing cost over up to 1024 blocks:
 
 ```protobuf
 message ContentBlockBatch {
@@ -407,20 +470,20 @@ message ContentBlockBatch {
 }
 ```
 
-`ProcessHeader.subscribe_parts` controls which part types cross the wire at all.
-Empty means all of them (backwards compatible); `[5]` means blocks only, letting
-the plugin write structural events directly without a round-trip. On a large
-spreadsheet that cuts message counts by roughly 3–4×, far more than any buffer
-tuning.
+`ProcessHeader.subscribe_parts` controls which part types are sent over the
+wire. Empty means all of them (backwards compatible). `[5]` means blocks only,
+so the plugin writes structural events directly without a round-trip. On a
+large spreadsheet this reduces message counts by roughly 3–4×, far more than
+any buffer tuning.
 
-Direction matters for batching:
+Batching depends on direction:
 
-- **Plugin → kapi is batched.** The plugin sends all its blocks before waiting
-  for any translation back, so a partial batch is never stranded.
-- **kapi → plugin is not.** Batching the return path would deadlock: the final
-  partial batch would be held until the processed-part stream closes, which needs
-  `ReadDone` from the plugin, which needs the translations. Per-part delivery
-  breaks the cycle.
+- **Plugin → kapi is batched.** The plugin sends all its blocks before it waits
+  for any translation, so a partial batch is never left unsent.
+- **kapi → plugin is not batched.** Batching the return path would deadlock.
+  The final partial batch would wait until the processed-part stream closes.
+  That requires `ReadDone` from the plugin, which requires the translations.
+  Sending each part separately breaks the cycle.
 
 Content is referenced three ways:
 
@@ -434,17 +497,16 @@ message ContentRef {
 }
 ```
 
-**Prefer `path`.** A real filesystem path lets the plugin resolve relative
-references, linked rule files, stand-off annotations, companion assets, and
-avoids moving bytes over the socket. The host raises the per-message ceiling to
-256 MB precisely because plugins that use `inline` stream whole documents.
+**Prefer `path`.** With a real filesystem path, the plugin can resolve
+relative references, linked rule files, stand-off annotations and companion
+assets, and no bytes move over the socket. The host raises the per-message
+limit to 256 MB because plugins that use `inline` stream whole documents.
 
-### Concurrency inside a daemon
+### Concurrency inside a daemon {#concurrency-inside-a-daemon}
 
-A daemon serves concurrent RPCs (a gRPC connection is multiplexed), so its
-internal design is its own business, but two patterns must hold,
-because getting them wrong deadlocks the protocol rather than merely slowing it
-down.
+A daemon serves concurrent RPCs, because a gRPC connection is multiplexed. The
+plugin author chooses the internal design, but two patterns are required.
+Getting them wrong deadlocks the protocol, and does more than slow it down.
 
 <LanesDiagram
   handoff="internal queue"
@@ -473,28 +535,28 @@ down.
       ],
     },
   ]}
-  caption="Convert and send a subscribed event before enqueuing it: applying translations and writing mutate the event in place, so reading it first avoids a race. Decoupling the two sides prevents the circular deadlock a single thread hits when it must both send on the stream and drain the translation queue. Bound the queue for back-pressure; keep the writer pool unbounded so a busy reader pool cannot starve it. A read-only run needs no writer side at all."
+  caption="Convert and send a subscribed event before you enqueue it. Applying translations and writing change the event in place, so reading it first avoids a race. Separating the two sides prevents the circular deadlock that a single thread hits when it must both send on the stream and empty the translation queue. Bound the queue for back-pressure. Keep the writer pool unbounded so a busy reader pool cannot starve it. A read-only run needs no writer side."
 />
 
-Reject excess concurrent streams with `RESOURCE_EXHAUSTED` rather than queueing
-without limit, and bound the translation-queue poll so a stuck stream aborts
-instead of pinning a worker forever.
+Reject excess concurrent streams with `RESOURCE_EXHAUSTED` instead of queueing
+without limit. Put a time limit on the translation-queue poll, so a stuck
+stream aborts and does not block a worker forever.
 
-### Parameters
+### Parameters {#parameters}
 
-Format, tool, and segmenter parameters arrive as `map<string, string>`
-(`ProcessHeader.filter_params` and `SegmentRequest.params`), described by the JSON
-Schema the manifest points at (`capabilities.formats[].schema`,
+Format, tool and segmenter parameters arrive as `map<string, string>`
+(`ProcessHeader.filter_params` and `SegmentRequest.params`). The JSON Schema
+referenced by the manifest describes them (`capabilities.formats[].schema`,
 `capabilities.tools[].schema`, `capabilities.segmenters[].schema`). The host
 loads those schemas through `core/format/schema` for CLI introspection and UI
-forms; validating a parameter's *value* is the plugin's own responsibility, since
-only the plugin defines what it accepts.
+forms. The plugin must validate each parameter's *value* itself, because only
+the plugin defines what it accepts.
 
-### Recipe schema extensions
+### Recipe schema extensions {#recipe-schema-extensions}
 
-`schema_extensions` never crosses a process boundary. Each entry binds a recipe
-YAML key at a scope (`project`, `defaults`, `collection`, `item`) to a JSON
-Schema file in the plugin directory:
+`schema_extensions` never crosses a process boundary. Each entry binds a
+recipe YAML key at a scope (`project`, `defaults`, `collection`, `item`) to a
+JSON Schema file in the plugin directory:
 
 ```json
 {
@@ -505,17 +567,17 @@ Schema file in the plugin directory:
 }
 ```
 
-At register time kapi compiles that schema and validates the recipe's payload
-under that key at parse time. A schema that cannot be read, parsed, or compiled
-degrades to a structural-only check with a warning: one plugin's broken schema
-never stops a recipe from loading, which is exactly why the conformance suite
-treats an unreadable schema as a failure on the plugin's side.
+kapi compiles that schema at registration time, and validates the recipe's
+value under that key at parse time. If a schema cannot be read, parsed or
+compiled, kapi falls back to a structural-only check and prints a warning. One
+plugin's broken schema never stops a recipe from loading. For that reason the
+conformance suite treats an unreadable schema as a plugin failure.
 
-## Model assets
+## Model assets {#model-assets}
 
-A plugin declares large data dependencies rather than fetching them itself, so
-downloads are uniform with the rest of kapi (one cache, one progress bar, one
-integrity check) and the plugin binary stays a pure compute engine:
+A plugin declares large data dependencies and does not download them itself.
+Downloads then work the same way as in the rest of kapi, with one cache, one
+progress bar and one integrity check. The plugin binary only computes:
 
 ```json
 "models": [
@@ -530,19 +592,19 @@ integrity check) and the plugin binary stays a pure compute engine:
 ]
 ```
 
-The host stages a model under
-`$XDG_CACHE_HOME/kapi/models/<plugin>/<id>/<version>/` and passes the plugin that
-directory; the plugin never accesses the network. Every non-bundled file **must**
-pin a lowercase 64-hex `sha256`, and should pin an immutable upstream revision in
-its URL rather than a moving branch. There is no unsafe escape hatch for a
-declared asset: the manifest ships inside the signed tarball, so those digests
-are the trust root. A `bundled: true` asset ships inside the tarball and needs
-only a `path`.
+The host stores a model under
+`$XDG_CACHE_HOME/kapi/models/<plugin>/<id>/<version>/` and passes that
+directory to the plugin. The plugin never accesses the network. Every
+non-bundled file **must** pin a lowercase 64-hex `sha256`. Its URL should pin
+an immutable upstream revision, and not a moving branch. A declared asset has
+no unsafe override. The manifest ships inside the signed tarball, so those
+digests are the root of trust. A `bundled: true` asset ships inside the
+tarball and needs only a `path`.
 
-## Distribution
+## Distribution {#distribution}
 
-A release tarball contains a single top-level directory named for the plugin, so
-a user can install without kapi at all:
+A release tarball contains a single top-level directory named after the
+plugin, so a user can install it without kapi:
 
 ```
 kapi-myplugin-1.4.0-darwin-arm64.tar.gz
@@ -553,42 +615,43 @@ kapi-myplugin-1.4.0-darwin-arm64.tar.gz
     └── schemas/server.json
 ```
 
-The plugin's `LICENSE` text ships inside the tarball, so the archive carries the
-terms of the work it contains; a plugin that bundles a third-party runtime ships
-that runtime's licence text beside it. A plugin's GitHub release is published as
-not-latest, so a tool that resolves the repository's latest release still finds
-kapi rather than the plugin.
+The plugin's `LICENSE` text ships inside the tarball, so the archive includes
+the terms of the work inside it. A plugin that bundles a third-party runtime
+also ships that runtime's licence text. A plugin's GitHub release is published
+as not-latest, so a tool that looks up the repository's latest release finds
+kapi and not the plugin.
 
 ```bash
 tar -xzf kapi-myplugin-*.tar.gz -C ~/.local/share/kapi/plugins/
 ```
 
-A registry is a JSON index over HTTPS mapping plugin → version → per-platform
-tarball URL, SHA-256, Sigstore bundle URL, and the pinned cosign certificate
-identity plus OIDC issuer. `kapi plugin install` verifies the SHA-256 against the
-registry-pinned hash, then the bundle's signing certificate against the pinned
-identity using [`sigstore-go`](https://github.com/sigstore/sigstore-go),
-mirroring `cosign verify-blob` keyless defaults (SCT, transparency-log, and
-observer-timestamp thresholds of 1). A registry entry missing `signature`,
-`cert_identity`, or `cert_oidc_issuer` is rejected unless `--unsafe` is passed,
-there is no silent unsigned install path.
+A registry is a JSON index over HTTPS. It maps plugin → version →
+per-platform tarball URL, SHA-256, Sigstore bundle URL, and the pinned cosign
+certificate identity plus OIDC issuer. `kapi plugin install` checks the
+SHA-256 against the hash pinned in the registry. It then checks the bundle's
+signing certificate against the pinned identity with
+[`sigstore-go`](https://github.com/sigstore/sigstore-go), using the same
+keyless defaults as `cosign verify-blob` (SCT, transparency-log and
+observer-timestamp thresholds of 1). A registry entry without `signature`,
+`cert_identity` or `cert_oidc_issuer` is rejected unless `--unsafe` is passed.
+kapi never installs an unsigned plugin silently.
 
-Because tarballs are fetched with Go's HTTP client rather than a browser, the
-extracted binary never carries the macOS quarantine attribute, so plugins need no
+Tarballs are fetched with Go's HTTP client, not a browser. The extracted
+binary therefore never has the macOS quarantine attribute, and plugins need no
 Apple notarization or Authenticode signature. The supply-chain layer (cosign +
-SHA-256) is the meaningful guarantee, and it is enforced on every platform. See
-[E-05](/contribute/architecture/engine/e-05-plugin-system).
+SHA-256) provides the guarantee, and kapi enforces it on every platform. See
+[the plugin system](/contribute/architecture/engine/plugin-system).
 
-## Conformance suite
+## Conformance suite {#conformance-suite}
 
-`core/plugin/conformance` is the executable form of this specification: a
-black-box driver that exercises the same contract the host relies on, against an
-installed plugin directory. It reads no plugin source, so the plugin may be
+`core/plugin/conformance` is the executable form of this specification. It is a
+black-box driver that tests an installed plugin directory against the same
+contract the host depends on. It reads no plugin source, so the plugin may be
 written in any language.
 
-It is in the **framework** module (`github.com/neokapi/neokapi`), so an
-out-of-tree plugin repository depends on a released kapi version and imports
-nothing else: no CLI, no cobra, no platform code.
+It is in the **framework** module (`github.com/neokapi/neokapi`). An
+out-of-tree plugin repository therefore depends on a released kapi version and
+imports nothing else: no CLI, no cobra, no platform code.
 
 ```go
 import "github.com/neokapi/neokapi/core/plugin/conformance"
@@ -598,9 +661,9 @@ func TestProtocolConformance(t *testing.T) {
 }
 ```
 
-`RunT` logs the full transcript and fails the test once per failing required
-check. For a non-test caller (a release gate, a `doctor`-style command), use
-`Run` and inspect the report:
+`RunT` logs the full transcript and fails the test once for each failing
+required check. For a caller outside a test (a release gate, a `doctor`-style
+command), use `Run` and inspect the report:
 
 ```go
 report, err := conformance.Run(ctx, conformance.Suite{Dir: dir})
@@ -614,44 +677,46 @@ if !report.OK() {
 }
 ```
 
-A failing check is never an `error` from `Run`; the error return is reserved for
-a suite that could not start. Callers gate on `report.OK()`.
+A failing check is never an `error` from `Run`. `Run` returns an error only
+when the suite could not start. Callers check `report.OK()`.
 
-### What it checks
+### What it checks {#what-it-checks}
 
-Checks are grouped and namespaced `<group>.<name>`. The authoritative list is
-`conformance.Checks()`, which returns every check (ID, title, transport, whether
-it is required, and a one-line statement of what breaks in kapi when it fails),
-without running anything, so CI can diff coverage over time.
+Checks are grouped and named `<group>.<name>`. The authoritative list is
+`conformance.Checks()`. It returns every check without running anything: the
+ID, title, transport, whether the check is required, and one line on what
+breaks in kapi when it fails. CI can therefore compare coverage over time.
 
 | Group      | Covers                                                                                                                                                                                                                    |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `manifest` | Every rule in [Manifest rules](#manifest-rules): presence, parse + validation, supported version, no unknown keys, name/directory agreement, binary resolution, capability/daemon consistency, schema files, model pinning |
-| `binary`   | The [standard verbs](#standard-verbs): `version` succeeds and agrees with the manifest, `doctor` succeeds when `selfcheck` is declared, an unknown verb is rejected                                                        |
+| `binary`   | The [standard verbs](#standard-verbs): `version` succeeds and matches the manifest, `doctor` succeeds when `selfcheck` is declared, an unknown verb is rejected                                                            |
 | `modeA`    | An undeclared command is rejected; optionally, one declared command is invoked and its exit code and output asserted                                                                                                       |
-| `modeB`    | The MCP handshake completes, `tools/list` covers every declared tool, stdout carries only JSON-RPC, and closing stdin ends the process                                                                                     |
-| `modeC`    | The handshake line, the bound socket and its permissions, gRPC reaching `READY`, `BridgeService` being registered, `Segment` answering for declared segmenters, `LocateComments` locating each declared comment language's canary, `Shutdown`, and SIGTERM termination with the socket released |
+| `modeB`    | The MCP handshake completes, `tools/list` covers every declared tool, stdout contains only JSON-RPC, and closing stdin ends the process                                                                                    |
+| `modeC`    | The handshake line, the bound socket and its permissions, gRPC reaching `READY`, `BridgeService` being registered, `Segment` responding for declared segmenters, `LocateComments` locating each declared comment language's canary, `Shutdown`, and SIGTERM termination with the socket removed |
 
-A check is **required** or **advisory**. An advisory failure is reported but does
-not clear `report.OK()`: it names something the host tolerates today that a
-well-behaved plugin should still fix. Two are advisory: a `version` verb that
-disagrees with the manifest, and a socket reachable by other users.
+A check is **required** or **advisory**. An advisory failure is reported but
+does not clear `report.OK()`. It reports something that the host accepts but
+that a well-behaved plugin should fix. Two checks are advisory: a `version`
+verb that does not match the manifest, and a socket that other users can
+reach.
 
-A check that does not apply is **skipped**, never failed: a plugin declaring no
-MCP tools skips the whole `modeB` group, Mode C skips on Windows, and each
-opt-in probe skips when not configured. A skip is not a deficiency.
+A check that does not apply is **skipped**, never failed. A plugin that
+declares no MCP tools skips the whole `modeB` group. Mode C is skipped on
+Windows. Each opt-in probe is skipped when it is not configured. A skip is not
+a defect.
 
-When a prerequisite fails, dependent checks skip with a pointer to the root cause
-rather than restating it: a daemon that never printed its handshake produces
-exactly one failure, not nine.
+When a prerequisite fails, the dependent checks are skipped with a reference
+to the root cause, so the cause is reported once. A daemon that never printed
+its handshake produces exactly one failure, not nine.
 
-### Opt-in probes
+### Opt-in probes {#opt-in-probes}
 
-The suite never invokes a plugin capability that could have side effects on its
-own initiative. It runs only the read-only standard verbs plus deliberately
-invalid arguments whose job is to prove the plugin rejects them. Doing real work
-is opt-in, because only the plugin author can judge which capabilities are safe to
-exercise unattended:
+By default, the suite never invokes a plugin capability that could have side
+effects. It runs only the read-only standard verbs, plus deliberately invalid
+arguments that test whether the plugin rejects them. Real work is opt-in,
+because only the plugin author knows which capabilities are safe to run
+unattended:
 
 ```go
 conformance.Suite{
@@ -673,19 +738,19 @@ conformance.Suite{
 ```
 
 The format probe passes only when the stream ends in a `ProcessComplete` with
-no `error`, the same condition the host applies (see
+no `error`. The host applies the same condition (see
 [Process lifecycle](#process-lifecycle)).
 
-`Suite` also carries `Env` (extra environment for every spawned process),
-`Only` / `Skip` (check IDs or group names), and `Logf` (a trace line per check).
-`Only` restricts which checks are *reported*; it does not disable the suite's own
-setup, so `Only: []string{"modeC"}` still resolves the manifest those checks
-need.
+`Suite` also has `Env` (extra environment for every started process),
+`Only` / `Skip` (check IDs or group names), and `Logf` (a trace line per
+check). `Only` limits which checks are *reported*. The suite's own setup still
+runs, so `Only: []string{"modeC"}` still resolves the manifest that those
+checks need.
 
-### Three budgets, not one
+### Time budgets {#three-budgets-not-one}
 
-A run has three independent budgets, because the suite spends time in three
-different ways and one knob cannot control them all:
+A run has three independent time budgets. The suite spends time in three
+different ways, and one setting cannot control all of them:
 
 | Field | Bounds | Default |
 | --- | --- | --- |
@@ -693,37 +758,40 @@ different ways and one knob cannot control them all:
 | `StartupTimeout` | how long a Mode-C daemon may take to print its handshake | the manifest's `daemon.startup_timeout_seconds`, else `DefaultStartupTimeout` (30s) |
 | `ShutdownGrace` | how long a daemon may take to exit after `Shutdown` or SIGTERM | `DefaultShutdownGrace` (5s) |
 
-The two daemon-lifecycle budgets are waits on the *plugin's* process, not work
-the suite does, so neither is clamped by `Timeout`; a check that owns one is
-given its `Timeout` plus that wait. Keeping them separate is what lets a caller
-shorten the one wait a healthy plugin never uses in full (the teardown grace) on
-a case written to prove a daemon ignores SIGTERM, without also starving startup.
-Collapsing them makes a loaded machine report every negative Mode-C case as the
-same startup timeout instead of the protocol violation it was written to catch.
+The two daemon-lifecycle budgets are waits on the *plugin's* process, and are
+separate from the suite's own work. `Timeout` therefore does not limit them. A
+check that uses one of them gets its `Timeout` plus that wait. With separate
+budgets, a caller can shorten the teardown grace, which a healthy plugin never
+uses in full, for a test case that checks whether a daemon ignores SIGTERM.
+Startup keeps its full budget. With a single budget, a loaded machine would
+report every negative Mode-C case as the same startup timeout, and not as the
+protocol violation that the case tests for.
 
-A startup timeout is reported as its own failure mode: the detail names the
-startup budget, the dependent checks skip citing it rather than a generic "the
-daemon did not start", and `Result.Err` wraps `ErrStartupTimeout`. It is the one
-Mode-C outcome an overloaded machine can produce on its own, so it is worth
-telling apart from a protocol violation, which is a claim about the plugin.
+A startup timeout is reported as a separate failure mode. The detail gives the
+startup budget. The dependent checks are skipped with a reference to the
+timeout, and not a generic "the daemon did not start". `Result.Err` wraps
+`ErrStartupTimeout`. An overloaded machine can produce this Mode-C outcome by
+itself, so it is reported apart from a protocol violation, which is a defect in
+the plugin.
 
-### The reference plugins
+### The reference plugins {#the-reference-plugins}
 
-Two plugins in this repository are checked by the suite's own tests, so the
+The suite's own tests check two plugins in this repository, so the
 specification and its examples cannot drift apart:
 
 - **`examples/plugins/hello/`**: a minimal Mode A + B plugin with no
-  third-party dependencies. If it ever stops conforming, the suite fails.
+  third-party dependencies. If it stops conforming, the suite fails.
 - **`core/plugin/conformance/testdata/probedaemon/`**: a Mode A + C fixture that
-  speaks the whole protocol and carries environment switches making it violate
-  one rule at a time (no handshake, non-JSON handshake, missing socket field,
-  relative socket, unregistered service, permissive socket, missing `Shutdown`,
-  ignored SIGTERM, leaked socket, a `Process` stream that ends without
-  `ProcessComplete` or with an `error` in it). Every negative path in the suite is verified
-  against a real subprocess rather than a mock.
+  implements the whole protocol. Environment switches make it break one rule
+  at a time: no handshake, non-JSON handshake, missing socket field, relative
+  socket, unregistered service, permissive socket, missing `Shutdown`, ignored
+  SIGTERM, leaked socket, and a `Process` stream that ends without
+  `ProcessComplete` or with an `error` in it. Every negative path in the suite
+  is tested against a real subprocess, not a mock.
 
-Out of tree, [neokapi/okapi-bridge](https://github.com/neokapi/okapi-bridge) is
-the reference implementation in a non-Go language: a JVM daemon exposing the
-Okapi Framework's Java filters over Mode C. It tests the protocol against
-released kapi versions and reports conformance on a schedule. These external
-checks do not gate this repository.
+Outside this repository,
+[neokapi/okapi-bridge](https://github.com/neokapi/okapi-bridge) is the
+reference implementation in a language other than Go. It is a JVM daemon that
+exposes the Okapi Framework's Java filters over Mode C. It tests the protocol
+against released kapi versions and reports conformance on a schedule. These
+external checks do not block changes to this repository.

@@ -9,7 +9,7 @@ description: Fixes for the problems that come up in normal use, from sync confli
 Each entry below is a problem that comes up in normal use, with what Bowrain
 does and what you do next.
 
-## Push and pull are out of sync
+## Push and pull are out of sync {#push-and-pull-are-out-of-sync}
 
 kapi keeps a project in step with the server the way git keeps a checkout in step
 with a remote. It compares content by hash, so a push or pull transfers only what
@@ -34,15 +34,17 @@ want to skip the content-hash comparison, because they do more work.
 
 See [the developer route](/cli/overview) for the full command set.
 
-## AI operations are blocked ("out of credits")
+## AI operations are blocked ("out of credits") {#ai-operations-are-blocked-out-of-credits}
 
 Hosted workspaces meter AI work in credits: paid plans have a monthly
 allowance, and every workspace receives a one-time grant of trial credits at
 creation. When the spendable balance is used up, only **AI operations** are
-blocked: AI drafting and AI quality checks return an error indicating the
-quota is exhausted. Everything that does not call an AI provider keeps working:
-browsing content, editing by hand, running content memory lookups, pushing,
-and pulling.
+blocked. A run holds the work it could not draft, shows **Out of credits**, and
+starts again on its own once credits are available; see
+[Run states](/server/runs#held-work). An AI action you start yourself, such as
+an AI quality check, returns an error that says the credits are used up.
+Everything that does not call an AI provider keeps working: browsing content,
+editing by hand, running content memory lookups, pushing, and pulling.
 
 You have three ways forward:
 
@@ -59,7 +61,43 @@ runs go to your own provider account), and a **self-hosted deployment** (which
 runs without the billing pipeline and imposes no credit limit). See
 [Security and privacy](/server/security-and-privacy#bring-your-own-ai-keys).
 
-## A connector sync failed
+## Files need a person {#files-need-a-person}
+
+When three drafts of a file in one language still leave work owed, the runs
+stop drafting that file in that language. The run parks with **Needs a
+person**, and the rest of the stream keeps converging. A change to the file's
+source, or a translation a person writes, returns the file to the runs.
+
+The cause can also be on the platform's side, such as a drafting fault that a
+later release fixes. Once it is fixed, a member who manages the project
+selects **Try again** on the run's banner. The files go back to drafting and
+a run starts. A file that a person has translated in since the drafts stopped
+stays with that person. The action is recorded in the audit log and the
+activity feed under the member's name.
+
+With the API, send
+`POST /api/v1/<workspace>/<project>/convergence/streams/<stream>/needs-person/try-again`.
+The body may name a `locale` and `items`; an empty body covers every file and
+language. The answer lists the `reopened` and `kept` rows and the `run_id` of
+the run that drafts them.
+
+## Drafts fail the checks after a fix {#recheck}
+
+A change to the terms, the voice or the decisions has the runs check every
+translation it reaches again. A fault elsewhere, such as a drafting fault that
+a later release fixes, leaves failing drafts that nothing checks again. A
+member who manages the project selects **Recheck** on the run's banner. A run
+starts and checks the stream's translations with no AI. Each failing
+translation that a model wrote is drafted again. A failing translation that a
+person wrote stays as it is, for a person to review. The action is recorded
+in the audit log and the activity feed under the member's name.
+
+With the API, send
+`POST /api/v1/<workspace>/<project>/convergence/streams/<stream>/recheck`.
+The body may name a `locale`; an empty body covers every target language. The
+answer carries the `run_id` of the run that rechecks the stream.
+
+## A connector sync failed {#a-connector-sync-failed}
 
 A connector reports its standing through its status: the time of the last sync,
 the count of items pending pull (changed upstream) and pending push (changed
@@ -75,7 +113,7 @@ like push and pull, it compares content and moves only what changed.
 
 See [Connectors](/server/connectors).
 
-## The desktop app cannot reach the server
+## The desktop app cannot reach the server {#the-desktop-app-cannot-reach-the-server}
 
 The Bowrain desktop app works against your server and keeps no copy of the
 content, so it needs a connection to that server.
@@ -91,7 +129,7 @@ content, so it needs a connection to that server.
 If the browser reaches the same server while the desktop app does not, check
 the server URL the app signed in to. See [The desktop app](/server/desktop-app).
 
-## Sign-in or session problems
+## Sign-in or session problems {#sign-in-or-session-problems}
 
 Access tokens are deliberately short-lived and the clients refresh them silently
 in the background, so a session that has been idle usually recovers automatically. If
@@ -109,7 +147,7 @@ sign-in fails outright:
 - **Clock skew.** Because sessions use short-lived, time-bounded tokens, a client
   whose clock is far off can fail validation. Correct the system clock.
 
-## Where to see automation run logs
+## Where to see automation run logs {#where-to-see-automation-run-logs}
 
 Automation runs are recorded per project. Each run captures its trigger, its
 steps, and the outcome of each step; each step keeps its own log lines. Open a

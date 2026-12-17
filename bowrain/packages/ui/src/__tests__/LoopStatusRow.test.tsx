@@ -21,7 +21,7 @@ describe("LoopStatusRow", () => {
     expect(
       within(activity).getByText("Translate flow completed for Website (fr)"),
     ).toBeInTheDocument();
-    expect(within(activity).getByText("5m ago")).toBeInTheDocument();
+    expect(within(activity).getByText("5 minutes ago")).toBeInTheDocument();
 
     const review = screen.getByTestId("loop-card-review");
     expect(within(review).getByText("7")).toBeInTheDocument();
@@ -57,7 +57,7 @@ describe("LoopStatusRow", () => {
     expect(screen.queryByTestId("loop-card-brand")).not.toBeInTheDocument();
   });
 
-  it("renders the latest-run card from the loop rollup", () => {
+  it("renders the latest-run card from the loop rollup, a credits stop as held", () => {
     render(
       <LoopStatusRow
         status={{
@@ -71,9 +71,9 @@ describe("LoopStatusRow", () => {
       />,
     );
     const run = screen.getByTestId("loop-card-run");
-    expect(within(run).getByText("Waiting for review")).toBeInTheDocument();
+    expect(within(run).getByText("Held")).toBeInTheDocument();
     expect(within(run).getByText(/needs credits/)).toBeInTheDocument();
-    expect(within(run).getByText(/Website · 3h ago/)).toBeInTheDocument();
+    expect(within(run).getByText(/Website · 3 hours ago/)).toBeInTheDocument();
   });
 
   it("renders a converged run without a stall badge", () => {

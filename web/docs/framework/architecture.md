@@ -25,10 +25,10 @@ Fidelity depends on the format and operation. No-op byte preservation,
 preservation outside an edit and semantic round-trip fidelity are distinct
 properties. Consult the [format evidence](/format-maturity) for the applicable
 reader and writer. Start with the [Go quickstart](/framework/go-quickstart), or
-read the [Architecture Decisions](/contribute/architecture/foundations/f-01-framework-and-modules)
+read the [Architecture Decisions](/contribute/architecture/foundations/framework-and-modules)
 for the system's design.
 
-## Processing Pipeline
+## Processing Pipeline {#processing-pipeline}
 
 <ArchitectureDiagram />
 
@@ -53,13 +53,13 @@ translation can **fan out** across N goroutines with an ordered fan-in; and the
 executor runs many documents in parallel, bounded by `MaxConcurrency`. Context
 cancellation propagates to every stage. Readers, writers, and tools can be
 supplied by [plugins](/contribute/implementation/engine/plugin-model) (the
-[`kapi-sat`](/contribute/architecture/multilingual/m-02-segmentation) segmenter, the
-[`kapi-pdfium`](/contribute/architecture/engine/e-08-document-structure-tiers) PDF
+[`kapi-sat`](/contribute/architecture/multilingual/segmentation) segmenter, the
+[`kapi-pdfium`](/contribute/architecture/engine/document-structure-tiers) PDF
 reader, or any remote plugin), dispatched as subprocesses over gRPC. See
-[F-01](/contribute/architecture/foundations/f-01-framework-and-modules) and
-[E-01](/contribute/architecture/engine/e-01-processing-engine).
+[The framework and its modules](/contribute/architecture/foundations/framework-and-modules) and
+[The processing engine](/contribute/architecture/engine/processing-engine).
 
-## Package Layout
+## Package Layout {#package-layout}
 
 The tree below is trimmed to the packages the rest of these pages refer to;
 `ls core` in the repository lists the rest.
@@ -105,7 +105,7 @@ outside `core/`. Front-ends such as the CLI and the desktop app, and any other
 consumer, attach through the plugin and extension registries. The framework
 imports none of them, so it depends on no particular platform.
 
-## The framework concepts
+## The framework concepts {#the-framework-concepts}
 
 To see these concepts working together in a few lines of Go (register the
 formats, read a file into the content model, run a tool, and write the result),
@@ -124,8 +124,8 @@ a few concepts, each with its own page:
 - **[Pipeline](/framework/pipeline)**: the concurrent executor that runs a flow:
   goroutines, buffered channels, and context-driven cancellation.
 
-## Related
+## Related {#related}
 
 - [Concepts](/framework/concepts): every term above in one table.
 - [Interface Reference](/contribute/interfaces): the Go interfaces and method signatures.
-- [Architecture Decisions](/contribute/architecture/foundations/f-01-framework-and-modules): the design rationale.
+- [Architecture Decisions](/contribute/architecture/foundations/framework-and-modules): the design rationale.

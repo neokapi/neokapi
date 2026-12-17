@@ -26,7 +26,7 @@ func TestRunsSemanticHTML(t *testing.T) {
 		{Text: &model.TextRun{Text: " for info"}},
 	}
 
-	assert.Equal(t, "Click <b>here</b> for info", model.RunsSemanticHTML(runs, reg))
+	assert.Equal(t, `Click <b data-kid="o1">here</b> for info`, model.RunsSemanticHTML(runs, reg))
 }
 
 func TestRunsSemanticHTMLPlaceholder(t *testing.T) {
@@ -38,7 +38,7 @@ func TestRunsSemanticHTMLPlaceholder(t *testing.T) {
 		{Text: &model.TextRun{Text: "Line two"}},
 	}
 
-	assert.Equal(t, "Line one<br/>Line two", model.RunsSemanticHTML(runs, reg))
+	assert.Equal(t, `Line one<br data-kid="p1"/>Line two`, model.RunsSemanticHTML(runs, reg))
 }
 
 func TestRunsSemanticHTMLUnknownType(t *testing.T) {
@@ -51,7 +51,7 @@ func TestRunsSemanticHTMLUnknownType(t *testing.T) {
 		{PcClose: &model.PcCloseRun{ID: "1", Type: "custom:foo", Data: "</x>"}},
 	}
 
-	assert.Equal(t, `Hello <span data-type="custom:foo">world</span>`,
+	assert.Equal(t, `Hello <span data-type="custom:foo" data-kid="o1">world</span>`,
 		model.RunsSemanticHTML(runs, reg))
 }
 
@@ -117,20 +117,22 @@ func TestParseRunsSemanticHTMLWithPlaceholder(t *testing.T) {
 	assert.Equal(t, "Line two", textParts[1])
 }
 
-// A placeholder of a type the vocabulary has no element for is written as a
-// span with its type and a closing slash, and reads back as that placeholder,
-// not as a code that opens.
+// A placeholder of a type the vocabulary has no element for is written as an
+// empty span with its type, and reads back as that placeholder, not as a code
+// that opens. A provider that gives it back closing itself is read the same.
 func TestParseRunsSemanticHTMLSelfClosingSpan(t *testing.T) {
 	reg := newVocabRegistry(t)
 	source := []model.Run{model.TextR("Reply to "), {Ph: &model.PlaceholderRun{ID: "p1", Type: "icu", Data: "{name}"}}}
 	html := model.RunsSemanticHTML(source, reg)
-	require.Equal(t, `Reply to <span data-type="icu"/>`, html)
+	require.Equal(t, `Reply to <span data-type="icu" data-kid="pp1"></span>`, html)
 
-	runs := model.ParseRunsSemanticHTML("Répondre à "+html[len("Reply to "):], source, reg)
-	require.Len(t, runs, 2)
-	assert.Equal(t, "Répondre à ", runs[0].Text.Text)
-	require.NotNil(t, runs[1].Ph)
-	assert.Equal(t, "{name}", runs[1].Ph.Data)
+	for _, reply := range []string{html[len("Reply to "):], `<span data-type="icu"/>`} {
+		runs := model.ParseRunsSemanticHTML("Répondre à "+reply, source, reg)
+		require.Len(t, runs, 2, reply)
+		assert.Equal(t, "Répondre à ", runs[0].Text.Text)
+		require.NotNil(t, runs[1].Ph, reply)
+		assert.Equal(t, "{name}", runs[1].Ph.Data)
+	}
 }
 
 func TestParseRunsSemanticHTMLAssignsIDsToExtraTags(t *testing.T) {

@@ -11,7 +11,7 @@ import (
 	"github.com/neokapi/neokapi/core/reconcile"
 	"github.com/neokapi/neokapi/core/ref"
 	"github.com/neokapi/neokapi/core/venue"
-	bowrainconn "github.com/neokapi/neokapi/core/venue/connector"
+	venueconn "github.com/neokapi/neokapi/core/venue/connector"
 	"github.com/neokapi/neokapi/host"
 )
 
@@ -38,7 +38,7 @@ func heldHere(t *testing.T, srv *refServer) string {
 
 // committedApproval scaffolds a project whose committed record holds one
 // approval, pointed at srv.
-func committedApproval(t *testing.T, srv *refServer) *BowrainSourceConnector {
+func committedApproval(t *testing.T, srv *refServer) *Connector {
 	t.Helper()
 	conn := newRefConnector(t, srv.Server, "proj1")
 	a := &host.App{}
@@ -54,11 +54,11 @@ func TestPush_SendsTheRecordUntilTheVenueHoldsIt(t *testing.T) {
 	srv := newRefServer(t, "proj1", ref.Ref{Content: 99, Context: "ctx-server", Decisions: "dec-server"})
 	conn := committedApproval(t, srv)
 
-	_, err := conn.Push(context.Background(), bowrainconn.PushOptions{})
+	_, err := conn.Push(context.Background(), venueconn.PushOptions{})
 	require.NoError(t, err)
 	require.Equal(t, 1, srv.decisionsSent, "the first push sends the committed record")
 
-	_, err = conn.Push(context.Background(), bowrainconn.PushOptions{})
+	_, err = conn.Push(context.Background(), venueconn.PushOptions{})
 	require.NoError(t, err)
 	assert.Equal(t, 2, srv.decisionsSent,
 		"the venue holds none of these decisions, so the record goes again")
@@ -66,7 +66,7 @@ func TestPush_SendsTheRecordUntilTheVenueHoldsIt(t *testing.T) {
 	// The venue now answers with exactly what this project holds.
 	srv.published.Decisions = heldHere(t, srv)
 	before := srv.decisionsSent
-	_, err = conn.Push(context.Background(), bowrainconn.PushOptions{})
+	_, err = conn.Push(context.Background(), venueconn.PushOptions{})
 	require.NoError(t, err)
 	assert.Equal(t, before, srv.decisionsSent, "a record the venue holds is not sent again")
 }
@@ -75,18 +75,18 @@ func TestPush_SendsTheRecordAgainWhenTheVenueLosesIt(t *testing.T) {
 	srv := newRefServer(t, "proj1", ref.Ref{Content: 99})
 	conn := committedApproval(t, srv)
 
-	_, err := conn.Push(context.Background(), bowrainconn.PushOptions{})
+	_, err := conn.Push(context.Background(), venueconn.PushOptions{})
 	require.NoError(t, err)
 	srv.published.Decisions = heldHere(t, srv)
 
-	_, err = conn.Push(context.Background(), bowrainconn.PushOptions{})
+	_, err = conn.Push(context.Background(), venueconn.PushOptions{})
 	require.NoError(t, err)
 	held := srv.decisionsSent
 
 	// The venue's ledger is gone, which is what a data reset that keeps the
 	// project id looks like from here.
 	srv.published.Decisions = ""
-	_, err = conn.Push(context.Background(), bowrainconn.PushOptions{})
+	_, err = conn.Push(context.Background(), venueconn.PushOptions{})
 	require.NoError(t, err)
 	assert.Greater(t, srv.decisionsSent, held,
 		"a venue that no longer holds the record is told again")
@@ -96,11 +96,11 @@ func TestPush_TellsEachStreamWhatItHolds(t *testing.T) {
 	srv := newRefServer(t, "proj1", ref.Ref{Content: 5})
 	conn := committedApproval(t, srv)
 
-	_, err := conn.Push(context.Background(), bowrainconn.PushOptions{})
+	_, err := conn.Push(context.Background(), venueconn.PushOptions{})
 	require.NoError(t, err)
 	srv.published.Decisions = heldHere(t, srv)
 
-	_, err = conn.Push(context.Background(), bowrainconn.PushOptions{})
+	_, err = conn.Push(context.Background(), venueconn.PushOptions{})
 	require.NoError(t, err)
 	onMain := srv.decisionsSent
 
@@ -109,7 +109,7 @@ func TestPush_TellsEachStreamWhatItHolds(t *testing.T) {
 	conn.stream = "feature"
 	conn.client.SetStream("feature")
 
-	_, err = conn.Push(context.Background(), bowrainconn.PushOptions{})
+	_, err = conn.Push(context.Background(), venueconn.PushOptions{})
 	require.NoError(t, err)
 	assert.Greater(t, srv.decisionsSent, onMain,
 		"a stream holding none of these decisions is told, whatever another stream holds")
@@ -119,18 +119,18 @@ func TestPush_SendsTheRecordWhenItCannotAskWhatTheVenueHolds(t *testing.T) {
 	srv := newRefServer(t, "proj1", ref.Ref{Content: 5})
 	conn := committedApproval(t, srv)
 
-	_, err := conn.Push(context.Background(), bowrainconn.PushOptions{})
+	_, err := conn.Push(context.Background(), venueconn.PushOptions{})
 	require.NoError(t, err)
 	srv.published.Decisions = heldHere(t, srv)
 
-	_, err = conn.Push(context.Background(), bowrainconn.PushOptions{})
+	_, err = conn.Push(context.Background(), venueconn.PushOptions{})
 	require.NoError(t, err)
 	quiet := srv.decisionsSent
 
 	// No tree, so no answer about what the venue holds. The push says what it
 	// has rather than assuming it has been heard.
 	srv.treeUnavailable = true
-	_, err = conn.Push(context.Background(), bowrainconn.PushOptions{})
+	_, err = conn.Push(context.Background(), venueconn.PushOptions{})
 	require.NoError(t, err)
 	assert.Greater(t, srv.decisionsSent, quiet,
 		"a push that cannot ask sends the record")
@@ -154,7 +154,7 @@ func TestPush_NamesTheItemOfADecisionNoRunResolved(t *testing.T) {
 	require.Len(t, records, 1)
 	assert.Equal(t, "locales/en.json", records[0].ItemName, "the record names the document's path")
 
-	_, err = conn.Push(context.Background(), bowrainconn.PushOptions{})
+	_, err = conn.Push(context.Background(), venueconn.PushOptions{})
 	require.NoError(t, err)
 	d := sentFor(t, srv, conn, "locales/en.json", "greeting")
 	assert.Equal(t, venue.ReviewStateApproved, d.ReviewState)

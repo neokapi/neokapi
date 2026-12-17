@@ -19,7 +19,7 @@ import { marshalFile, sourceRuns } from "@neokapi/kapi-format";
 
 import { runCompile } from "../src/commands/compile.ts";
 import { runExtract } from "../src/commands/extract.ts";
-import { tempDir } from "./temp-dir";
+import { tempDir } from "./temp-dir.ts";
 
 type Sources = Record<string, string>;
 

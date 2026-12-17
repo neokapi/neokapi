@@ -32,9 +32,9 @@ type PendingRecipeChange struct {
 
 // PendingRecipeChanges lists what this project's working tree has not yet taken,
 // oldest first so they apply in the order they were decided.
-func (c *BowrainClient) PendingRecipeChanges(ctx context.Context) ([]PendingRecipeChange, error) {
+func (c *Client) PendingRecipeChanges(ctx context.Context) ([]PendingRecipeChange, error) {
 	if c.workspace == "" || c.projectID == "" {
-		return nil, errors.New("recipe changes are project-scoped (use NewWorkspaceBowrainClient)")
+		return nil, errors.New("recipe changes are project-scoped (use NewWorkspaceClient)")
 	}
 
 	path := "/projects/" + url.PathEscape(c.projectID) + "/recipe-changes"
@@ -67,9 +67,9 @@ func (c *BowrainClient) PendingRecipeChanges(ctx context.Context) ([]PendingReci
 
 // MarkRecipeChangeApplied settles one change once the working tree holds it.
 // Marking twice is a no-op on the server: a retried pull must converge.
-func (c *BowrainClient) MarkRecipeChangeApplied(ctx context.Context, changeID string) error {
+func (c *Client) MarkRecipeChangeApplied(ctx context.Context, changeID string) error {
 	if c.workspace == "" || c.projectID == "" {
-		return errors.New("recipe changes are project-scoped (use NewWorkspaceBowrainClient)")
+		return errors.New("recipe changes are project-scoped (use NewWorkspaceClient)")
 	}
 
 	path := "/projects/" + url.PathEscape(c.projectID) +

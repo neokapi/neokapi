@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"slices"
 	"strings"
@@ -31,6 +32,12 @@ type PostgresStore struct {
 	// onLapsed hears the proposed source approvals a committed block write
 	// lapsed, when the caller collected none itself (OnSourceApprovalsLapsed).
 	onLapsed func(ctx context.Context, actor string, lapsed []platstore.LapsedSourceApproval)
+	// decisionsComponents keeps each stream's decisions component between
+	// reads (DecisionsComponent).
+	decisionsComponents decisionsComponents
+	// settledDecks remembers the review decks with nothing to classify
+	// (UnclassifiedReview).
+	settledDecks settledDecks
 }
 
 // SetSecretsCipher enables encryption-at-rest for secret columns (connector
@@ -719,6 +726,88 @@ func renameItemTx(ctx context.Context, tx Runner, projectID, stream, itemID, new
 		 WHERE project_id=$1 AND stream=$2 AND (item_id=$3 OR (item_id='' AND item_name=$4))`,
 		projectID, stream, itemID, oldName, newName); err != nil {
 		return fmt.Errorf("relabel the source proposals of %q: %w", newName, err)
+	}
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE assets SET item_name=$4 WHERE project_id=$1 AND stream=$2 AND item_name=$3`,
+		projectID, stream, oldName, newName); err != nil {
+		return fmt.Errorf("move the assets of %q to %q: %w", oldName, newName, err)
+	}
+	return moveRecordsByPathTx(ctx, tx, projectID, stream, oldName, newName)
+}
+
+// moveRecordsByPathTx moves the records that name an item by its path alone:
+// who wrote each translation by hand, the decisions waiting for main to hold
+// their content, and which blocks an extraction has read. Where the new path
+// has a record of the same thing, the moving file's stands, except that of two
+// waiting decisions the later one does (movePendingCarriesTx).
+//
+// The last two name a path on main and have no stream, so they move when main
+// does. A job keeps the path it was queued for, and a tag the paths it was
+// taken at.
+func moveRecordsByPathTx(ctx context.Context, tx Runner, projectID, stream, oldName, newName string) error {
+	const onStream = ` AND r.stream=$4`
+	records := []struct{ what, table, scope, same string }{
+		{"writers", "edition_writers", onStream, "m.stream=r.stream AND m.unit=r.unit AND m.variant=r.variant"},
+		{"scanned blocks", "extraction_scanned_blocks", "", "m.settings=r.settings AND m.block_key=r.block_key"},
+	}
+	for _, rec := range records {
+		args := []any{projectID, oldName, newName}
+		if rec.scope == onStream {
+			args = append(args, stream)
+		} else if stream != storeutil.DefaultStream("") {
+			continue
+		}
+		drop := `DELETE FROM ` + rec.table + ` r USING ` + rec.table + ` m
+			 WHERE r.project_id=$1 AND r.item_name=$3` + rec.scope + `
+			   AND m.project_id=r.project_id AND m.item_name=$2 AND ` + rec.same
+		if _, err := tx.ExecContext(ctx, drop, args...); err != nil {
+			return fmt.Errorf("clear the %s at %q: %w", rec.what, newName, err)
+		}
+		move := `UPDATE ` + rec.table + ` r SET item_name=$3
+			 WHERE r.project_id=$1 AND r.item_name=$2` + rec.scope
+		if _, err := tx.ExecContext(ctx, move, args...); err != nil {
+			return fmt.Errorf("move the %s of %q to %q: %w", rec.what, oldName, newName, err)
+		}
+	}
+	if stream == storeutil.DefaultStream("") {
+		return movePendingCarriesTx(ctx, tx, projectID, oldName, newName)
+	}
+	return nil
+}
+
+// movePendingCarriesTx moves the decisions waiting on a file of main to its new
+// path. Each is a reviewer's verdict with the time they gave it, so where both
+// paths have one on the same translation the later one stands, and of two
+// given at the same time the one that does not approve. The other is logged
+// and goes. A moved record is a new row, stamped with the time it moved and
+// unclaimed, as one held again is: records held together have one held_at, and
+// a pass that claimed the record dropped here must not take this one for it
+// (StandingPendingCarries, SettlePendingCarries).
+func movePendingCarriesTx(ctx context.Context, tx Runner, projectID, oldName, newName string) error {
+	const rank = `(%[1]s.reviewed_at, (%[1]s.review_state <> '` + venue.ReviewStateApproved + `')::int, (%[1]s.item_name = $2)::int)`
+	rows, err := tx.QueryContext(ctx,
+		`DELETE FROM overlay_pending_carries d USING overlay_pending_carries k
+		 WHERE d.project_id=$1 AND k.project_id=$1 AND k.unit=d.unit AND k.variant=d.variant
+		   AND ((d.item_name=$2 AND k.item_name=$3) OR (d.item_name=$3 AND k.item_name=$2))
+		   AND `+fmt.Sprintf(rank, "k")+` > `+fmt.Sprintf(rank, "d")+`
+		 RETURNING `+qualified("d", pendingCarryColumns),
+		projectID, oldName, newName)
+	if err != nil {
+		return fmt.Errorf("settle the pending decisions at %q: %w", newName, err)
+	}
+	dropped, err := scanPendingCarries(rows)
+	if err != nil {
+		return fmt.Errorf("settle the pending decisions at %q: %w", newName, err)
+	}
+	for _, c := range dropped {
+		slog.InfoContext(ctx, "overlay: a decision was not carried onto main",
+			"project", projectID, "stream", c.Overlay, "item", c.ItemName, "unit", c.Unit, "variant", c.Variant,
+			"reason", "the file moved to "+newName+", where a later decision on the same translation stands")
+	}
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE overlay_pending_carries SET item_name=$3, held_at=now(), claimed_until=NULL WHERE project_id=$1 AND item_name=$2`,
+		projectID, oldName, newName); err != nil {
+		return fmt.Errorf("move the pending decisions of %q to %q: %w", oldName, newName, err)
 	}
 	return nil
 }
@@ -1885,34 +1974,18 @@ func (s *PostgresStore) GetBlockStats(ctx context.Context, projectID, stream str
 
 	stream = storeutil.DefaultStream(stream)
 
-	// Get item names for the stream to scope the query.
-	items, err := s.ListItems(ctx, projectID, stream)
-	if err != nil {
-		return nil, fmt.Errorf("list items: %w", err)
-	}
-	if len(items) == 0 {
-		return nil, nil
-	}
-
-	// Build IN clause for item names.
-	placeholders := make([]string, len(items))
-	args := []any{projectID, stream}
-	for i, item := range items {
-		placeholders[i] = fmt.Sprintf("$%d", i+3)
-		args = append(args, item.Name)
-	}
-
-	// Use stored word_count values. Only legacy rows with NULL word_count need
-	// source_json decoding.
-	q := fmt.Sprintf(
-		`SELECT id, item_name, translatable,
-			CASE WHEN word_count IS NULL THEN source_json ELSE '' END,
-			COALESCE(word_count, -1)
-		 FROM blocks WHERE project_id = $1 AND stream = $2 AND item_name IN (%s)
-		 ORDER BY item_name, id`,
-		strings.Join(placeholders, ","))
-
-	rows, err := s.db.QueryContext(ctx, q, args...)
+	// The blocks of the stream's items, scoped by a join rather than by an
+	// IN list of item names, so the items are not read (with their previews)
+	// just to be named back to the database. Only legacy rows with a NULL
+	// word_count carry their source_json for decoding.
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT b.id, b.item_name, b.translatable,
+			CASE WHEN b.word_count IS NULL THEN b.source_json ELSE '' END,
+			COALESCE(b.word_count, -1)
+		 FROM blocks b
+		 JOIN items i ON i.project_id = b.project_id AND i.stream = b.stream AND i.name = b.item_name
+		 WHERE b.project_id = $1 AND b.stream = $2
+		 ORDER BY b.item_name, b.id`, projectID, stream)
 	if err != nil {
 		return nil, fmt.Errorf("query block stats: %w", err)
 	}
@@ -1925,7 +1998,6 @@ func (s *PostgresStore) GetBlockStats(ctx context.Context, projectID, stream str
 		sourceWords  int
 	}
 	var ordered []pending
-	var blockIDs []string
 	for rows.Next() {
 		var blockID, itemName, sourceJSON string
 		var translatable bool
@@ -1940,16 +2012,19 @@ func (s *PostgresStore) GetBlockStats(ctx context.Context, projectID, stream str
 			blockID: blockID, itemName: itemName, translatable: translatable,
 			sourceWords: wordCount,
 		})
-		blockIDs = append(blockIDs, blockID)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	states, err := LoadBlockTargetStates(ctx, s.db.DB, "pg", projectID, stream, blockIDs)
+	rows.Close()
+	if len(ordered) == 0 {
+		return nil, nil
+	}
+	states, err := loadStreamTargetStates(ctx, s.db.DB, projectID, stream)
 	if err != nil {
 		return nil, err
 	}
-	var result []platstore.BlockStatRow
+	result := make([]platstore.BlockStatRow, 0, len(ordered))
 	for _, p := range ordered {
 		locales, approved := SplitTargetStates(states[p.blockID])
 		result = append(result, platstore.BlockStatRow{
@@ -1960,7 +2035,31 @@ func (s *PostgresStore) GetBlockStats(ctx context.Context, projectID, stream str
 			ApprovedLocales: approved,
 		})
 	}
-	return result, rows.Err()
+	return result, nil
+}
+
+// loadStreamTargetStates reads the locale and status of every translation in
+// a stream, keyed by block. It answers what LoadBlockTargetStates answers for
+// every block of the stream in one scan of the stream's translations, where
+// naming the blocks costs a round trip per few thousand of them. A row of a
+// block the caller does not hold is never looked up.
+func loadStreamTargetStates(ctx context.Context, db Querier, projectID, stream string) (map[string][]TargetLocaleState, error) {
+	rows, err := db.QueryContext(ctx,
+		`SELECT block_id, locale, COALESCE(target_json->>'status', '') FROM translations
+		 WHERE project_id = $1 AND stream = $2`, projectID, stream)
+	if err != nil {
+		return nil, fmt.Errorf("load target states: %w", err)
+	}
+	defer rows.Close()
+	out := map[string][]TargetLocaleState{}
+	for rows.Next() {
+		var bid, locale, status string
+		if err := rows.Scan(&bid, &locale, &status); err != nil {
+			return nil, fmt.Errorf("scan target state: %w", err)
+		}
+		out[bid] = append(out[bid], TargetLocaleState{Locale: locale, Status: model.TargetStatus(status)})
+	}
+	return out, rows.Err()
 }
 
 // CountItemBlocks aggregates each item's blocks and translatable source words

@@ -24,7 +24,7 @@ type contextTestServer struct {
 	commit PushCommitRequest
 }
 
-func newContextTestServer(t *testing.T, contextChanged bool, undeclared []string) (*contextTestServer, *BowrainClient) {
+func newContextTestServer(t *testing.T, contextChanged bool, undeclared []string) (*contextTestServer, *Client) {
 	t.Helper()
 	rec := &contextTestServer{}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

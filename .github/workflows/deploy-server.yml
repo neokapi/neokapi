@@ -100,6 +100,8 @@ jobs:
       version: ${{ needs.image-tag.outputs.version }}
       commit: ${{ needs.image-tag.outputs.commit }}
       build-date: ${{ needs.image-tag.outputs.build_date }}
+    secrets:
+      BOWRAIN_AUTH_TOKEN: ${{ secrets.BOWRAIN_AUTH_TOKEN }}
 
   build-bravo:
     name: Build Bravo Agent Images

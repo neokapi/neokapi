@@ -11,7 +11,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Redirect, router, Stack, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect } from "react";
 import { FlatList, Pressable, Text, View } from "react-native";
-import { useTranslation } from "react-i18next";
+import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 
 import { QueryState } from "../../../../../components/List";
 import { ActivityStrip } from "../../../../../components/home/ActivityStrip";
@@ -43,25 +43,30 @@ import { reviewPlanKey } from "../../../../../lib/plan";
 import { usePullRefresh } from "../../../../../lib/pullRefresh";
 import { routeValue } from "../../../../../lib/routeParams";
 
-/** The title key of each plan level, for the project's plan card. */
+/** The title of each plan level, for the project's plan card. */
 const planStepTitle = {
-  coordinates: "plan.coordinates.title",
-  context: "plan.context.title",
-  exceptions: "plan.exceptions.title",
-  interfaces: "plan.interfaces.title",
-  policy: "plan.policy.title",
+  coordinates: () => t("Coordinates"),
+  context: () => t("Context"),
+  exceptions: () => t("Exceptions"),
+  interfaces: () => t("Interfaces in context"),
+  policy: () => t("Settled by the checks"),
 } as const;
 
 function ProjectHeader({ project }: { project: Project }) {
-  const { t, i18n } = useTranslation();
   const facts = [
     project.default_source_language
-      ? t("home.project.from", {
-          language: languageLabel(project.default_source_language, i18n.language),
+      ? t("From {language}", {
+          language: languageLabel(project.default_source_language, activeLocale()),
         })
       : undefined,
-    t("projects.languages", { count: project.target_languages.length }),
-    project.block_count ? t("home.project.blocks", { count: project.block_count }) : undefined,
+    t("{count, plural, one {1 language} other {{count, number} languages}}", {
+      count: project.target_languages.length,
+    }),
+    project.block_count
+      ? t("{count, plural, one {1 block} other {{count, number} blocks}}", {
+          count: project.block_count,
+        })
+      : undefined,
   ].filter(Boolean);
   const { large, lines } = useLargeText();
   // At the largest text sizes the facts go under the mark at full width, in
@@ -126,7 +131,6 @@ export default function ProjectHome() {
 }
 
 function Languages({ ws, project }: { ws: string; project: string }) {
-  const { t } = useTranslation();
   const { client } = useAuth();
   const qc = useQueryClient();
 
@@ -156,7 +160,7 @@ function Languages({ ws, project }: { ws: string; project: string }) {
   const counts = inboxCounts(inbox);
   const contextWaiting = waiting?.contextEntry?.waiting ?? 0;
   const byKind = waiting?.contextEntry?.by_kind ?? {};
-  const contextDetail = t("context.kinds", {
+  const contextDetail = t("{voice} voice · {terms} terms · {rules} rules · {notes} notes", {
     voice: byKind.voice_rule ?? 0,
     terms: byKind.concept ?? 0,
     rules: byKind.term_rule ?? 0,
@@ -168,13 +172,13 @@ function Languages({ ws, project }: { ws: string; project: string }) {
     queryKey: reviewPlanKey(ws, project),
     queryFn: ({ signal }) => client.with({ signal }).reviewPlan({ workspace: ws, project }),
   });
-  // Each t() call stands alone: the i18n transform reads a call's own key, so
-  // a call nested in another's arguments is never extracted.
-  const nextStep = plan.data?.next ? t(planStepTitle[plan.data.next]) : undefined;
+  // Each t() call stands alone: the i18n transform reads a call's own text,
+  // so a call nested in another's arguments is never extracted.
+  const nextStep = plan.data?.next ? planStepTitle[plan.data.next]() : undefined;
   const planDetail = plan.data
     ? nextStep !== undefined
-      ? t("plan.homeNext", { step: nextStep })
-      : t("plan.homeDone")
+      ? t("Next: {step}", { step: nextStep })
+      : t("Nothing waits for you")
     : undefined;
 
   const feed = useFeed(ws, project);
@@ -212,15 +216,18 @@ function Languages({ ws, project }: { ws: string; project: string }) {
   const extrasReady = languagesFinal && !inbox.isPending && !feed.isPending;
   const listed = languagesFinal ? languages : [];
   const planText =
-    planDetail ?? (plan.isError && !plan.isFetching ? t("common.loadFailed") : t("home.loading"));
+    planDetail ??
+    (plan.isError && !plan.isFetching
+      ? t("Could not load this. Check your connection.")
+      : t("Loading"));
   const contextText =
     counts === "loading"
-      ? t("home.loading")
+      ? t("Loading")
       : counts === "unknown"
-        ? t("home.countsUnavailable")
+        ? t("Not loaded")
         : contextWaiting > 0
           ? contextDetail
-          : t("context.upToDate");
+          : t("Up to date");
   const contextPill =
     counts === "loading" ? (
       <View className="bg-muted h-7 w-9 rounded-full" />
@@ -233,9 +240,7 @@ function Languages({ ws, project }: { ws: string; project: string }) {
 
   return (
     <View collapsable={false} className="bg-background flex-1">
-      <Stack.Screen
-        options={{ title: info?.name ?? t("languages.title"), headerLargeTitle: true }}
-      />
+      <Stack.Screen options={{ title: info?.name ?? t("Languages"), headerLargeTitle: true }} />
       <FlatList
         testID="language-list"
         contentInsetAdjustmentBehavior="automatic"
@@ -257,7 +262,7 @@ function Languages({ ws, project }: { ws: string; project: string }) {
               }
               className="border-primary/40 bg-primary/10 mx-4 mb-3 rounded-3xl border p-4 active:opacity-80"
             >
-              <Text className="text-foreground text-[17px] font-semibold">{t("plan.home")}</Text>
+              <Text className="text-foreground text-[17px] font-semibold">Review plan</Text>
               {/* A failed plan offers a retry on the same line, so the card keeps its height. */}
               <View className="flex-row items-center gap-3">
                 <Text className="text-muted-foreground flex-1 text-sm" numberOfLines={1}>
@@ -270,7 +275,7 @@ function Languages({ ws, project }: { ws: string; project: string }) {
             </Pressable>
             <ContextEntryCard
               count={contextWaiting}
-              title={t("context.title")}
+              title="Context"
               detail={contextText}
               detailLines={1}
               trailing={contextPill}
@@ -278,9 +283,7 @@ function Languages({ ws, project }: { ws: string; project: string }) {
                 router.push({ pathname: "/[ws]/[project]/context", params: { ws, project } })
               }
             />
-            {listed.length > 0 || !languagesFinal ? (
-              <SectionHeader title={t("home.languagesHeader")} />
-            ) : null}
+            {listed.length > 0 || !languagesFinal ? <SectionHeader title="Languages" /> : null}
           </View>
         }
         ListEmptyComponent={
@@ -289,7 +292,11 @@ function Languages({ ws, project }: { ws: string; project: string }) {
           ) : perms.isSuccess ? (
             <EmptyState
               icon={mayReview ? "language-outline" : "lock-closed-outline"}
-              title={mayReview ? t("languages.empty") : t("languages.noPermission")}
+              title={
+                mayReview
+                  ? t("This project has no target languages.")
+                  : t("You do not have review permission in this project.")
+              }
             />
           ) : (
             <QueryState query={perms} />

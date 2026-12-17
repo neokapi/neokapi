@@ -113,7 +113,7 @@ func gradeOnPlatform(t *testing.T, srv *Server, pid string) platformGrade {
 
 // pushGraded pushes the checkout's block, and the records given, as kapi push
 // does: the transfer hash taken under the project's language.
-func pushGraded(t *testing.T, srv *Server, client *apiclient.BowrainClient, b *model.Block, decisions []venue.UnitDecision) *apiclient.SyncPushResponse {
+func pushGraded(t *testing.T, srv *Server, client *apiclient.Client, b *model.Block, decisions []venue.UnitDecision) *apiclient.SyncPushResponse {
 	t.Helper()
 	resp, err := client.Push(context.Background(), map[string][]*model.Block{gradedItem: {b}}, gradedItems, nil,
 		decisions, apiclient.TransferUnder("en"))
@@ -122,7 +122,7 @@ func pushGraded(t *testing.T, srv *Server, client *apiclient.BowrainClient, b *m
 	return resp
 }
 
-func newGradedProject(t *testing.T) (*Server, string, *apiclient.BowrainClient) {
+func newGradedProject(t *testing.T) (*Server, string, *apiclient.Client) {
 	t.Helper()
 	srv, token := newTestServer(t)
 	pid := createProject(t, srv, token)
@@ -197,7 +197,7 @@ func TestDecisionGrading_AnInlineCodeChangeOnThePlatformGradesTheSameOnACheckout
 // A format that declares its own language (en-GB here, in an en project) makes
 // the change service take the basis under that language, and a checkout reads
 // a basis under either as current. The push sends it as the platform takes it
-// (venue.Basis, as BowrainSourceConnector does), so the platform grades the
+// (venue.Basis, as Connector does), so the platform grades the
 // approval as the checkout does, and retires it on a link change as the
 // checkout does.
 func TestDecisionGrading_ABasisTakenUnderTheFilesLanguageGradesTheSameOnThePlatform(t *testing.T) {
@@ -249,8 +249,8 @@ func approveOnPlatform(t *testing.T, srv *Server, pid string) {
 }
 
 // pulledRecord is the guide's Norwegian record as a pull brings it to a
-// checkout (BowrainSourceConnector.recordPulledDecisions).
-func pulledRecord(t *testing.T, client *apiclient.BowrainClient) state.UnitState {
+// checkout (Connector.recordPulledDecisions).
+func pulledRecord(t *testing.T, client *apiclient.Client) state.UnitState {
 	t.Helper()
 	resp, err := client.Pull(context.Background(), 0, nil, 0)
 	require.NoError(t, err)

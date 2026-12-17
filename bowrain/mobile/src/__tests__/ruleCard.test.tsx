@@ -2,7 +2,6 @@ import type { ContextCard as Card, ContextRuleExamples } from "@neokapi/bowrain-
 import { withTestProviders } from "./testProviders";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 
-import "../lib/i18n";
 import { ContextCard } from "../components/ContextCard";
 import { regexTokens } from "../lib/regexTokens";
 

@@ -1,0 +1,717 @@
+# Map each contract file to one architecture decision. A pull request that
+# touches a mapped path updates the decision or explains why it still holds:
+#
+#   Architecture: unchanged (<reason>)
+#
+# Paths under notes give advisory reminders. Run `make check-architecture-docs`
+# to validate paths and links. See web/docs/contribute/architecture/README.md
+# for how to add a decision, a note or an exception.
+
+entries:
+  # ── Foundations ─────────────────────────────────────────────────────────
+  - ad: foundations/framework-and-modules.md
+    paths:
+      # the module set of the workspace
+      - go.work
+      # a LICENSE file draws the license boundary by containment
+      - "**/LICENSE"
+
+  - ad: foundations/content-model.md
+    paths:
+      # Part, Block, Run, Layer and Overlay
+      - core/model/part.go
+      - core/model/block.go
+      - core/model/run.go
+      - core/model/layer.go
+      - core/model/overlay.go
+
+  - ad: foundations/identity.md
+    paths:
+      # short base62 ids
+      - core/id/id.go
+      # block identity, content, context and record hashes
+      - core/model/identity.go
+      # edition and run revisions
+      - core/model/revision.go
+      # the block store key
+      - core/blockstore/key.go
+
+  - ad: foundations/wire-schema.md
+    paths:
+      # the canonical content-model proto, its JSON schema and canonical JSON
+      - core/proto/content/v1/content.proto
+      - core/proto/content/v1/content.schema.json
+      - core/proto/content/v1/json.go
+      # the sync envelope proto
+      - core/proto/sync/v1/sync.proto
+
+  # ── Engine ──────────────────────────────────────────────────────────────
+  - ad: engine/processing-engine.md
+    paths:
+      # the executor, document source and flow
+      - core/flow/executor.go
+      - core/flow/documents.go
+      - core/flow/flow.go
+      # the steps shape of a flow document
+      - core/flow/steps.go
+      # the Collector and StreamingCollector interfaces
+      - core/flow/*collector.go
+      # observation and trace events
+      - core/observe/observe.go
+      - core/flow/trace.go
+    notes:
+      - note: engine/executor.md
+        paths:
+          - core/flow/batch.go
+          - core/tool/parallel.go
+      - note: engine/flow-steps-format.md
+        paths:
+          - core/flow/dataflow.go
+          - core/flow/placement.go
+      - note: engine/scaling-processing.md
+        paths:
+          - core/flow/filerunner.go
+
+  - ad: engine/format-system.md
+    paths:
+      # readers, writers, diagnostics and subfilters
+      - core/format/diagnostic.go
+      - core/format/subfilter.go
+      - core/format/reader.go
+      - core/format/writer.go
+      # the writer capability interfaces
+      - core/format/output_options.go
+      - core/format/refusal.go
+      - core/format/skeleton.go
+      - core/format/editcaps.go
+      - core/format/kept.go
+      - core/format/structural.go
+      # the format registry and comment provider
+      - core/registry/format.go
+      - core/comment/comment.go
+    notes:
+      - note: engine/implementing-formats.md
+        paths:
+          - core/formats/opsmatrix_structural_test.go
+      - note: engine/skeleton-store.md
+        paths:
+          - core/format/skeleton_stream.go
+          - core/format/extent.go
+      - note: engine/format-registry.md
+        paths:
+          - core/formats/register.go
+      - note: engine/comment-layer.md
+        paths:
+          - core/comment/rewrite.go
+          - core/comment/formatted.go
+      - note: engine/content-fidelity.md
+        paths:
+          - core/formats/openxml/dml.go
+          - core/formats/openxml/sml_styles.go
+      - note: engine/docx-paragraph-replay.md
+        paths:
+          - core/formats/openxml/wml_replay.go
+      - note: engine/writer-edit-capabilities.md
+        paths:
+          - core/formats/opsmatrix_capabilities_test.go
+          - core/formats/opsmatrix_kept_test.go
+
+  - ad: engine/tool-system.md
+    paths:
+      # tools, edit plans, segments and reuse
+      - core/tool/tool.go
+      - core/tool/session.go
+      - core/tool/editplan.go
+      - core/tool/segment.go
+      - core/tool/reuse.go
+      - core/tool/view.go
+      # tool metadata and parameter schemas
+      - core/schema/schema.go
+      # the tool registry and tool groups
+      - core/registry/tool.go
+      - core/registry/toolgroup.go
+    notes:
+      - note: engine/session-tool-authoring.md
+        paths:
+          - core/tool/overlaycache.go
+      - note: engine/tool-registration.md
+        paths:
+          - core/registry/stepconfig.go
+          - core/flow/locales.go
+
+  - ad: engine/flows-and-io-binding.md
+    paths:
+      # the binding kinds
+      - core/flow/binding.go
+      # the flow document and its bindings
+      - core/flow/definition.go
+      # memory:, terms: and srx: resource URIs
+      - core/flow/resolve.go
+      # the archive source and sink
+      - core/container/container.go
+      # the recipe's flows_dir and flow file loading
+      - core/project/flowsdir.go
+    notes:
+      - note: engine/archive-bindings.md
+        paths:
+          - core/formats/archive/reader.go
+
+  - ad: engine/plugin-system.md
+    paths:
+      # the plugin manifest type and its JSON schema
+      - core/plugin/manifest/manifest.go
+      - core/plugin/manifest/schema.json
+      - cli/pluginattach/attach.go
+      # the bridge plugin's gRPC protocol
+      - core/plugin/proto/v2/*.proto
+      # the recipe's requires: syntax
+      - core/project/requires.go
+      # the protocol version
+      - core/plugin/conformance/conformance.go
+    notes:
+      - note: engine/plugin-host.md
+        paths:
+          - host/pluginhost/discover.go
+          - host/pluginhost/daemon.go
+      - note: engine/plugin-protocol-v1.md
+        paths:
+          - core/plugin/conformance/binary_checks.go
+      - note: engine/plugin-model.md
+        paths:
+          - cli/plugin_registry.go
+
+  - ad: engine/execution-trust.md
+    paths:
+      # the exec-class tool classification
+      - core/project/execsurface.go
+      # the kapi trust command, its statuses and JSON output
+      - cli/trust.go
+      - host/output/trust.go
+      - cli/testdata/contract/trust_*.golden.json
+    notes:
+      - note: engine/exec-trust-record.md
+        paths:
+          - host/exectrust.go
+          - host/exectrust_files.go
+
+  - ad: engine/model-providers.md
+    paths:
+      # provider interfaces and content parts
+      - providers/ai/content.go
+      - providers/ai/provider.go
+      - providers/mt/provider.go
+      # default provider resolution
+      - host/config/aidefault.go
+    notes:
+      - note: engine/model-provider-internals.md
+        paths:
+          - providers/ai/catalog.go
+          - core/mt/tools/translate.go
+
+  - ad: engine/document-structure-tiers.md
+    paths:
+      # structure and geometry annotations and the coordinate model
+      - core/model/structure.go
+      # document metadata on the Layer
+      - core/docmeta/docmeta.go
+      # the pdf configuration schema (geometry, glyphs, tier 3)
+      - plugins/pdfium/formats/pdf/schema.json
+    notes:
+      - note: engine/pdf-reader.md
+        paths:
+          - plugins/pdfium/internal/pdfreader/reader.go
+          - plugins/pdfium/internal/pdfreader/structtree.go
+          - host/pluginhost/tier3_reader.go
+
+  - ad: engine/the-change-contract.md
+    paths:
+      # change sets, operations, reads and results
+      - core/change/set.go
+      - core/change/op.go
+      - core/change/ref.go
+      - core/change/read.go
+      - core/change/history.go
+      - core/change/describe.go
+      - core/change/capabilities.go
+      - core/change/errors.go
+      - core/change/result.go
+      # the Home interface and the commit hooks
+      - core/change/home.go
+      - core/change/hooks.go
+      # the frozen change JSON schemas
+      - core/change/testdata/schema*.json
+      - core/change/testdata/read*.json
+      - core/change/testdata/result*.json
+    notes:
+      - note: engine/file-home.md
+        paths:
+          - core/change/filehome/produce.go
+          - core/change/filehome/stage.go
+      - note: engine/change-applier.md
+        paths:
+          - core/change/apply.go
+          - core/change/service.go
+
+  - ad: engine/check-functions.md
+    paths:
+      - core/proto/function/v1/function.proto
+      - core/function/function.go
+      - core/function/check.go
+      - core/function/protocol/protocol.go
+      - core/function/protocol/blobs.go
+      - core/function/sdk/sdk.go
+      - core/function/sdk/abi_wasm.go
+    notes:
+      - note: engine/check-functions.md
+        paths:
+          - core/function/sdk/blocks.go
+          - core/function/sdk/blobs.go
+          - core/function/sdk/stub.go
+          - examples/functions/names/main.go
+
+  # ── Context ─────────────────────────────────────────────────────────────
+  - ad: context/project-model.md
+    paths:
+      # the kapi.yaml recipe schema
+      - core/project/project.go
+      # ProjectContext
+      - core/project/context.go
+      # the recipe extension mechanism
+      - core/project/extension.go
+      # project identity
+      - core/project/id.go
+      # the block store and session interface
+      - core/blockstore/blockstore.go
+
+  - ad: context/coordinates-and-governance.md
+    paths:
+      # governance points and the resolver
+      - core/project/profiles.go
+      # declared and typed axes
+      - core/project/axes.go
+      - core/axis/axis.go
+      # block selectors and placements
+      - core/project/blocks.go
+      # point constraints
+      - core/constraint/constraint.go
+
+  - ad: context/context-store-and-graph.md
+    paths:
+      # the workspace backend and remote interfaces
+      - core/workspace/backend.go
+      - core/workspace/remote.go
+      # graph scope, node and edge identity and kinds
+      - core/contextgraph/contextgraph.go
+      - core/contextgraph/nodes.go
+      # the backend conformance contract
+      - core/workspace/workspacetest/conformance.go
+
+  - ad: context/block-state-and-decisions.md
+    paths:
+      # the decision ledger and block state shapes
+      - core/state/ledger.go
+      - core/state/state.go
+      # the .kapi/state/ shard format
+      - core/state/committed.go
+      # the journal
+      - core/state/journal.go
+
+  - ad: context/freshness.md
+    paths:
+      # the composite ref
+      - core/ref/ref.go
+      # the persisted refs cache
+      - core/ref/refcache/refcache.go
+
+  - ad: context/retrieval.md
+    paths:
+      # navigation answer shapes and sources
+      - core/contextnav/nav.go
+      # rules-file names and the import line
+      - core/agentrules/block.go
+
+  - ad: context/voice-profiles.md
+    paths:
+      # the voice profile model, its store and resolution
+      - core/profile/profile.go
+      - core/profile/store.go
+      - core/profile/resolve.go
+
+  - ad: context/terms.md
+    paths:
+      # the terms store and terminology interfaces
+      - terms/store.go
+      - terms/terms.go
+      # the concept and term model
+      - terms/termtypes/*.go
+      # the terms bundle format
+      - terms/ktb/ktb.go
+
+  - ad: context/content-memory.md
+    paths:
+      # the producer interface
+      - core/memory/provider.go
+      # the content memory and store interfaces
+      - memory/memory.go
+      - memory/store.go
+      # the memory table schema
+      - memory/schema/memory.go
+      # the memory bundle format
+      - memory/kmb/schema.go
+
+  - ad: context/redaction.md
+    paths:
+      # placeholders, detectors and the vault
+      - core/redaction/redaction.go
+      - core/redaction/vault.go
+      # the redaction rules file
+      - core/redaction/rulesfile.go
+      # per-file policy resolution
+      - core/project/redaction.go
+
+  - ad: context/context-operations.md
+    paths:
+      # the kind registry and the policy for who decides
+      - core/contextop/registry.go
+      - core/contextop/policy.go
+      # operation wire types, kinds, scopes and records
+      - core/contextop/optypes/optypes.go
+      - core/contextop/contextop.go
+      # the operation id format
+      - core/workspace/opid.go
+
+  - ad: context/places.md
+    paths:
+      # places, their types and declarations
+      - core/place/place.go
+      - core/place/declare.go
+      # the containment fixture shared by Go and TypeScript
+      - core/place/testdata/containment.json
+      - packages/context-atlas/src/model/places.ts
+
+  - ad: context/surface-profiles.md
+    paths:
+      # surface profiles, slots and measurers
+      - core/surface/surface.go
+      # context assets
+      - core/project/surfaces.go
+      # display hints that surfaces read
+      - core/model/displayhint.go
+
+  # ── Surfaces ────────────────────────────────────────────────────────────
+  - ad: surfaces/kapi-cli.md
+    paths:
+      # exit codes and the --json error envelope
+      - host/exitcode.go
+      - cli/exitcode.go
+      # the shared output-format flags
+      - host/output/output.go
+      # the command sets of the binary and the browser build
+      - cli/kapicmds.go
+      - cli/browsercmds.go
+      - kapi/cmd/kapi-wasm-cli/main.go
+      - packages/engine/src/abi.ts
+      - packages/engine/src/globals.ts
+      - packages/engine/src/capabilities.ts
+    notes:
+      - note: surfaces/wasm-engine-abi.md
+        paths:
+          - packages/engine/src/protocol.ts
+          - packages/engine/src/runtime.ts
+          - packages/engine/src/storage.ts
+          - packages/engine/src/worker.ts
+      - note: surfaces/browser-labs.md
+        paths:
+          - web/src/components/KapiPlayground/config.ts
+          - packages/kapi-playground/src/runtime.ts
+          - packages/kapi-playground/src/plugins.ts
+          - packages/kapi-lab/src/useLabRuntime.ts
+          - packages/kapi-learn/src/player/useLabSession.ts
+          - packages/kapi-learn/src/player/useExplorerSession.ts
+
+  - ad: surfaces/kapi-desktop.md
+    paths:
+      # the change-set bindings
+      - apps/kapi-desktop/backend/changes.go
+
+  - ad: surfaces/agent-surfaces.md
+    paths:
+      # the MCP tool sets and initialize instructions
+      - host/mcp_sets.go
+      - host/mcp_instructions.go
+      # the MCP edit tools
+      - host/mcp_edit.go
+      # the kapi binary's MCP tools
+      - kapi/mcptools/tools.go
+      # hook decision shapes and the plugin's hook registration
+      - host/hook.go
+      - packages/kapi-claude-plugin/plugins/kapi/hooks/hooks.json
+
+  - ad: surfaces/toolbox.md
+    paths:
+      # multi-call dispatch and the exit-code mapping
+      - cli/toolbox.go
+      - host/toolbox.go
+
+  - ad: surfaces/i18n-runtime.md
+    paths:
+      # the exported types
+      - packages/i18n-react/src/types.ts
+      # key derivation, build side and runtime side
+      - packages/i18n-react/src/plugin/hash.ts
+      - packages/i18n-react/src/runtime/hash.ts
+
+  - ad: surfaces/visual-editor.md
+    paths:
+      # the content tree the engine hands the preview
+      - core/editor/anatomy.go
+      # the preview kit's types and entry point
+      - packages/ui/src/components/preview/types.ts
+      - packages/ui/src/components/preview/index.ts
+      # the run projection contract
+      - packages/kapi-format/src/run-projection.ts
+      # the vocabulary packs
+      - core/model/vocabularies/*.json
+
+  - ad: surfaces/context-centric-review.md
+    paths:
+      # the review model
+      - core/review/review.go
+      # display by name for inline codes
+      - core/model/codedisplay.go
+      - packages/kapi-format/src/code-display.ts
+
+  - ad: surfaces/shared-project-screens.md
+    paths:
+      - host/screens/screentypes/context.go
+      - host/screens/screentypes/decide.go
+      - host/screens/screentypes/kept.go
+      - host/screens/screentypes/overview.go
+      - host/screens/screentypes/reader.go
+      - host/screens/screentypes/steps.go
+      - packages/project-screens/src/port.ts
+      - packages/project-screens/src/types.ts
+    notes:
+      - note: surfaces/project-screen-bindings.md
+        paths:
+          - packages/project-screens/src/screens.tsx
+          - apps/kapi-desktop/frontend/src/lib/previewPort.ts
+          - apps/kapi-desktop/backend/venue_preview.go
+          - host/venue/client/screens.go
+
+  - ad: surfaces/in-app-help.md
+    paths:
+      # help topics and the docs-to-topic contract
+      - packages/ui/src/components/guide/types.ts
+      - packages/ui/src/components/guide/docs-topics.ts
+      - packages/ui/src/components/guide/index.ts
+
+  # ── Multilingual ────────────────────────────────────────────────────────
+  - ad: multilingual/bilingual-interop.md
+    paths:
+      # the extraction manifest
+      - core/project/extraction.go
+      # the extract and merge commands
+      - cli/extract.go
+      - cli/merge.go
+    notes:
+      - note: multilingual/bilingual-interop.md
+        paths:
+          - host/extract.go
+          - host/merge.go
+
+  - ad: multilingual/segmentation.md
+    paths:
+      # engine descriptors, the registry and the base breaker
+      - core/segment/segment.go
+      - core/segment/base.go
+      # the SaT segmenter protocol and parameter schema
+      - plugins/sat/satproto/satproto.go
+      - plugins/sat/segment/sat/schema.json
+    notes:
+      - note: multilingual/segmentation.md
+        paths:
+          - core/segment/mask.go
+          - core/segment/srx/srx.go
+          - core/segment/uax29/base.go
+
+  - ad: multilingual/multimodal-content.md
+    paths:
+      # OCR, layout and transcription engine interfaces
+      - core/vision/vision.go
+      - core/vision/layout.go
+      - core/asr/asr.go
+      # the kapi-vision and kapi-asr plugin protocols
+      - plugins/vision/visionproto/visionproto.go
+      - plugins/asr/asrproto/asrproto.go
+    notes:
+      - note: multilingual/multimodal-content.md
+        paths:
+          - core/ai/tools/media_refine.go
+          - core/asr/blocks.go
+
+  - ad: multilingual/math-and-equations.md
+    paths:
+      # the expression model and its converters
+      - core/math/math.go
+    notes:
+      - note: multilingual/omml-math.md
+        paths:
+          - core/math/nor.go
+          - core/math/omml.go
+          - core/formats/openxml/omml_math.go
+
+  - ad: multilingual/prompts-and-batching.md
+    paths:
+      # prompt sections and turns
+      - core/ai/prompt/section.go
+      - core/ai/prompt/context_sections.go
+      - core/ai/prompt/prompt.go
+      # the frozen translate prompt contract
+      - core/ai/prompt/testdata/translate_contract.golden
+    notes:
+      - note: multilingual/prompts-and-batching.md
+        paths:
+          - core/ai/prompt/translate.go
+          - core/ai/tools/translate.go
+
+  - ad: multilingual/content-packages.md
+    paths:
+      # the project parcel and the workspace transfer package
+      - kpz/kpz.go
+      - kpz/checkpoint.go
+      - kpz/history.go
+      - kpz/overlays.go
+      - kpz/workspacepkg.go
+      # the block bundle schema
+      - core/kbf/schema.go
+      - core/kbf/annotation.go
+
+  - ad: multilingual/metadata-i18n.md
+    paths:
+      # the catalog translator, scopes and locale resolution
+      - core/i18n/catalog.go
+      - core/i18n/resolve.go
+      - host/i18n/resolve.go
+    notes:
+      - note: multilingual/metadata-catalogs.md
+        paths:
+          - core/i18n/schema.go
+          - core/i18n/gen/catalog.go
+
+  # ── Assurance ───────────────────────────────────────────────────────────
+  - ad: assurance/parity.md
+    paths:
+      # the format spec schema the parity suite reads
+      - core/format/spec/spec.go
+
+  # ── Server ──────────────────────────────────────────────────────────────
+  - ad: server/the-server-venue.md
+    paths:
+      # the error body and its permanence rule
+      - host/venue/client/statuserror.go
+      # the parts a server says it applies beside content
+      - host/venue/client/pushparts.go
+      # the source-connector routes a venue plugin serves
+      - core/venue/connector/*.go
+      # the server binding a recipe declares
+      - host/venue/schema/server.go
+  - ad: server/push-and-pull.md
+    paths:
+      # the sync tree, the ref and the revision hashes
+      - core/venue/tree.go
+      - core/venue/ref.go
+      - core/venue/revision.go
+      # what a push carries beside content, and the verdicts on it
+      - core/venue/pushparts.go
+      - core/venue/governance.go
+      - core/venue/editionwrite.go
+      - core/venue/epoch.go
+      - core/venue/settings.go
+      - core/venue/shared.go
+      # the push, pull and tree bodies on the wire
+      - host/venue/client/sync_types.go
+      - host/venue/client/push.go
+      - host/venue/client/tree.go
+      - host/venue/client/contextobjects.go
+  - ad: server/streams-and-previews.md
+    paths:
+      # overlay origins and stream names
+      - core/venue/overlaystream.go
+      # the stream a recipe declares and how a checkout resolves it
+      - host/venue/schema/stream.go
+      - host/venue/project/stream.go
+  - ad: server/server-convergence.md
+    paths:
+      # runs, events and stream state on the wire
+      - host/venue/client/convergence.go
+      - core/convergence/events.go
+      # what a server does when the prompt contract changes
+      - core/venue/redraft.go
+      # where kapi up runs
+      - host/upvenue.go
+  - ad: server/content-delivery.md
+    paths:
+      # the bundle layout, pointer, manifest and record
+      - host/venue/bundle/bundle.go
+
+  # The bowrain/ prefix names a page under bowrain/web/docs/docs/developer/.
+  # The shared server contracts above stay with the framework.
+  - ad: bowrain/architecture/system.mdx
+    paths:
+      - bowrain/proto/v1/neokapi_service.proto
+  - ad: bowrain/architecture/workspace-access.mdx
+    paths:
+      - bowrain/core/auth/permission.go
+      - bowrain/core/auth/scopes.go
+      - bowrain/core/auth/coordinates.go
+      - bowrain/core/auth/types.go
+      - bowrain/billing/types.go
+  - ad: bowrain/architecture/context-and-review.mdx
+    paths:
+      - bowrain/core/store/contextobjects.go
+      - bowrain/core/store/contextreach.go
+      - bowrain/core/store/contextsessions.go
+      - bowrain/core/store/reviewdeck.go
+      - bowrain/core/store/reviewplansnapshot.go
+      - bowrain/knowledge/types.go
+  - ad: bowrain/architecture/execution.mdx
+    paths:
+      - bowrain/proto/functionrunner/v1/runner.proto
+      - bowrain/jobs/queue.go
+      - bowrain/core/agent/agent.go
+  - ad: bowrain/architecture/content-and-streams.mdx
+    paths:
+      - bowrain/core/store/store.go
+      - bowrain/core/store/types.go
+      - bowrain/core/store/overlay.go
+      - bowrain/core/store/decisionindex.go
+      - bowrain/core/store/blockwrite.go
+  - ad: bowrain/architecture/convergence.mdx
+    paths:
+      - bowrain/core/store/shipgate.go
+      - bowrain/core/store/shipstate.go
+  - ad: bowrain/architecture/events.mdx
+    paths:
+      - bowrain/core/event/event.go
+      - bowrain/core/event/quality_gate.go
+  - ad: bowrain/architecture/connectors.mdx
+    paths:
+      - bowrain/core/connector/integration.go
+      - bowrain/core/connector/store.go
+  - ad: bowrain/architecture/delivery.mdx
+    paths:
+      - bowrain/delivery/publisher.go
+  - ad: bowrain/app-shells.md
+    paths:
+      - bowrain/packages/app/src/platform.tsx
+      - bowrain/packages/ui/src/api/adapter.ts
+      - packages/bowrain-client/src/types.ts
+
+unmapped:
+  - ad: assurance/testing-and-documentation.md
+    reason: describes how the framework is tested and documented, a process rather than a code contract
+
+note_links:
+  field: architecture
+  section: Implementation notes

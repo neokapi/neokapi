@@ -15,7 +15,7 @@ your assistants suggested. The sections below follow the order of the app's
 surfaces: the context first, the files after. For what the app is
 and how to install it, see the [overview](/kapi/desktop/overview).
 
-## The Overview and Decide
+## The Overview and Decide {#the-overview-and-decide}
 
 The app opens on **Your context**: counts for the projects, the rules that
 apply, the terms, the open suggestions and what needs your decision, then **What's new**,
@@ -69,13 +69,13 @@ selected. **Sessions**, under Assistants in Project Settings, widens a kept rule
 suggestions](/kapi/desktop/recipes/review-your-assistants-suggestions) is the same
 walk, step by step, on the sample.
 
-## Search
+## Search {#search}
 
 **Search** looks up a word or a file. Give it a file and it shows what applies
 there. Search a word and it returns the terms that cover it, the prior wording
 that used it, and where.
 
-## Assistants
+## Assistants {#assistants}
 
 **Assistants**, a tab of **Project Settings**, has a row for Claude Code, Cursor, VS Code, Codex, Agent skills
 and Claude Desktop. A connected assistant reads **Connected** and what it gets:
@@ -89,7 +89,7 @@ assistants, **Sessions** lists what you and the assistants recorded in the
 project, one row per session. See [Connect an
 assistant](/kapi/desktop/recipes/connect-an-assistant).
 
-## Voice, terms and content memory
+## Voice, terms and content memory {#voice-terms-and-content-memory}
 
 **Voice** shows the voice profile that applies, as it applies: tone, style
 rules, pattern rules, examples, and the language, channel and persona
@@ -119,7 +119,7 @@ and every language the entry contains, beside **Edit**, **Mark entities** and
 marked, **Delete** and **Mark entities** act on all of them. **Add entry** sits
 at the top of the page.
 
-## Sessions
+## Sessions {#sessions}
 
 **Sessions** opens from a session on the Assistants page, or from **All
 sessions** under them. It lists what was recorded in the project, one session
@@ -131,7 +131,7 @@ operations, restores the context to its state before the session started. The
 reset is recorded too, and **Take this reset back** on it brings back what it
 set aside.
 
-## Share
+## Share {#share}
 
 <ThemedImage
   alt="The Share ladder: On this Mac and the managed rung, with the current rung marked"
@@ -141,13 +141,12 @@ set aside.
   }}
 />
 
-**Share**, a tab of **Project Settings**, is titled with the project's name, such as **Fernwell · Share**, and
-lists how widely your rules are shared as two rungs. Each rung states what
-moving to it changes for you, and the project's current rung has a **Current**
-badge. **On this Mac** is where every project starts: your rules and your
-assistants, read by every clone and worktree on this machine. While it is
-current, it shows your workspace folder. See [Share context with your
-team](/kapi/desktop/recipes/share-context-with-your-team).
+**Share**, a tab of **Project Settings**, lists how widely your rules are
+shared as two rungs. Each rung states what moving to it changes for you, and
+the project's current rung has a **Current** badge. **On this Mac** is where
+every project starts: your rules and your assistants, read by every clone and
+worktree on this machine. While it is current, it shows your workspace folder.
+See [Share context with your team](/kapi/desktop/recipes/share-context-with-your-team).
 
 :::note[Works with Bowrain]
 The second rung is **Managed on Bowrain**: a team queue, who kept what, the
@@ -171,9 +170,9 @@ or **Open Bowrain**. Preview reads and never writes, so it has no **Keep**,
 Until the project is connected, the rung also shows **About Bowrain**, which
 opens the Bowrain topic in **Help** (the full story is [How Bowrain and kapi fit
 together](https://bowrain.cloud/docs/getting-started/kapi-vs-bowrain)), and the
-command that connects it, `kapi share --via bowrain <server-url>`, which needs
+command that connects it, `kapi share --via server <server-url>`, which needs
 the **kapi-bowrain** plugin (`brew install neokapi/tap/bowrain-cli`). A
-project whose recipe declares a `bowrain:` block is on the second rung, which
+project whose recipe declares a `server:` block is on the second rung, which
 then shows the server and the workspace, for example
 `app.bowrain.cloud` and `acme`, and offers **Open the project** beside
 **Preview**. Once Bowrain keeps the context, the rung shows the number of
@@ -181,7 +180,7 @@ rules and the last sync, such as "12 rules · synced 10:03", the changes to
 push and to pull, and **Sync now**.
 :::
 
-## Where the project stands
+## Where the project stands {#where-the-project-stands}
 
 **Content**, a tab of **Project Settings**, shows the project's status on two
 axes.
@@ -219,7 +218,7 @@ project opens and again when they change, so no step reads them in by hand.
   outdatedNote="The clip shows an earlier layout of the project home. The app opens on the two-axis standing and where content sits, above the convergence hero."
 />
 
-## Collections and formats
+## Collections and formats {#collections-and-formats}
 
 A project's content is grouped into named collections: documentation, store
 copy, contracts, templates. Each is a set of patterns, and the home shows one
@@ -240,7 +239,7 @@ source, or a translation the project has for it. Formatting and placeholders
 stay as chips you type around, and saving writes the file through its format,
 leaving every other byte as it was.
 
-## Checks
+## Checks {#checks}
 
 Checks are tests for prose. **Run on everything** on the Overview runs them,
 and the Overview's findings count opens the findings, which read like a test report. A finding
@@ -256,7 +255,7 @@ would drop the formatting; edit them by hand in the file. When the text
 changed after the run, the panel shows the current text and prompts for
 confirmation before applying the fix. Collections can be re-run individually as you work.
 
-## Flows
+## Flows {#flows}
 
 **Project Settings → Flows** lists the flows a project runs over its content: a plain AI
 translation, a translation followed by quality checks, a pseudo-translation for
@@ -277,7 +276,7 @@ third tab, lists the formats kapi reads and their settings.
   outdatedNote="The clip shows an earlier layout. In the app, flows are a tab of Project Settings and run through the runner."
 />
 
-## Settings, providers, and plugins
+## Settings, providers, and plugins {#settings-providers-and-plugins}
 
 Settings has four tabs: **General** for appearance, **AI Models** for the
 providers and models kapi runs with (keys stay in your OS keychain, never in the
@@ -300,7 +299,7 @@ step.
   outdatedNote="The clip shows an earlier settings layout. In the app, Terms and Content Memory sit under Context, and Project Settings carries the governance bindings."
 />
 
-## And in every language
+## And in every language {#and-in-every-language}
 
 A project that declares target languages gets the multilingual half. Per-language
 coverage appears on the collections it applies to, and the **Review** queue lists
@@ -315,7 +314,7 @@ source language and the languages to translate into. Once the saved recipe
 declares the first target, the **Translate** button appears on the Overview, and
 the Review queue, Content Memory and the coverage appear.
 
-## Next
+## Next {#next}
 
 - [Overview](/kapi/desktop/overview): what the app is and how to install it.
 - [Your first project](/kapi/get-started/first-project): the step-by-step path through these surfaces.

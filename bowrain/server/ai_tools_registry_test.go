@@ -5,12 +5,12 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"testing"
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/service"
 	"github.com/neokapi/neokapi/bowrain/store/sqlitestore"
+	"github.com/neokapi/neokapi/bowrain/testutil/sqlitetest"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/registry"
 	"github.com/neokapi/neokapi/core/tool"
@@ -99,7 +99,7 @@ func TestFlowRunnerIsGrantedThePlatformProvider(t *testing.T) {
 	cfg.PlatformProvider = string(aiprovider.Demo)
 	srv := shutdownOnCleanup(t, NewServer(cfg))
 
-	cs, err := sqlitestore.NewSQLiteStore(filepath.Join(t.TempDir(), "content.db"))
+	cs, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(t, "content.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = cs.Close() })
 	require.NoError(t, cs.CreateProject(context.Background(), &store.Project{

@@ -16,8 +16,8 @@ func TestPlatformProviderConfig_build(t *testing.T) {
 		require.NotNil(t, prov)
 		assert.Equal(t, "demo", ptype)
 		assert.Equal(t, aiprovider.Demo, prov.Name())
-		// The rate limiter lookup must recognise the returned provider type.
-		assert.Contains(t, providerRateLimits, ptype)
+		// The rate limits must name the returned provider type.
+		assert.Contains(t, defaultRateLimits, ptype)
 	})
 
 	t.Run("generic provider (gemini) with key", func(t *testing.T) {

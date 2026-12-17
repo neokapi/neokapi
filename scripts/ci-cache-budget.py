@@ -25,7 +25,11 @@ prune deletes the caches nobody will read:
     blob an index still lists is a plain cache miss once deleted: the build
     rebuilds the layer and writes the blob again (checked on main,
     2026-11-28, with the keycloak image). The REST listing cannot show which
-    blobs an index lists, so an index is judged by its own reads.
+    blobs an index lists, so an index is judged by its own reads;
+  * the buildkit layer blobs past BUILDKIT_BUDGET_BYTES (1.5 GiB), least
+    recently read first. Every image build on main writes the layers it
+    changed, and a day of merges wrote more than the blobs the next builds
+    read, so the read age alone leaves the family unbounded.
 
 A listing prune cannot read deletes nothing: one whose pages hold a
 different number of caches than its total_count, or a cache without an id,
@@ -68,6 +72,7 @@ LIMIT_BYTES = 10 * 1024**3
 MAIN = "refs/heads/main"
 SHA_SUFFIX = re.compile(r"^(?P<family>.+)-(?:[0-9a-f]{40}|[0-9a-f]{64})$")
 STALE_DAYS = 3
+BUILDKIT_BUDGET_BYTES = 3 * 1024**3 // 2
 BUILDKIT_BLOB = "buildkit-blob-"
 BUILDKIT_INDEX = re.compile(r"^index-(?P<scope>.+)#(?P<n>[0-9]+)$")
 
@@ -109,6 +114,20 @@ def stale_buildkit(caches: list[dict], now: datetime.datetime) -> list[dict]:
         if c["key"].startswith(BUILDKIT_BLOB) or (m and int(m.group("n")) < newest[m.group("scope")]):
             out.append(c)
     return out
+
+
+def buildkit_over_budget(caches: list[dict]) -> list[dict]:
+    """The buildkit blobs on main past BUILDKIT_BUDGET_BYTES, keeping the
+    most recently read: a blob a build read last is the likeliest to be
+    read by the next one."""
+    blobs = [c for c in caches if c["ref"] == MAIN and c["key"].startswith(BUILDKIT_BLOB)]
+    blobs.sort(key=lambda c: (when(c["last_accessed_at"]), when(c["created_at"])), reverse=True)
+    kept = 0
+    for i, c in enumerate(blobs):
+        kept += c["size_in_bytes"]
+        if kept > BUILDKIT_BUDGET_BYTES:
+            return blobs[i:]
+    return []
 
 
 def fold(family: str) -> str:
@@ -193,7 +212,7 @@ def doomed_by_prune(caches: list[dict], now: datetime.datetime) -> list[dict]:
     nothing is deleted."""
     readable(caches)
     seen, out = set(), []
-    for c in superseded(caches) + off_main(caches) + stale_buildkit(caches, now):
+    for c in superseded(caches) + off_main(caches) + stale_buildkit(caches, now) + buildkit_over_budget(caches):
         if c["id"] not in seen:
             seen.add(c["id"])
             out.append(c)
@@ -222,7 +241,7 @@ def main_prune(repo: str) -> int:
                 continue
             print(f"::error::could not delete {c['key']}: {err.stderr.strip()}", file=sys.stderr)
             failed += 1
-    print(f"ci-cache-budget: {len(doomed)} superseded, off-main or unread buildkit caches")
+    print(f"ci-cache-budget: {len(doomed)} superseded, off-main, unread or over-budget buildkit caches")
     return 1 if failed else 0
 
 
@@ -242,7 +261,8 @@ def after_prune(caches: list[dict], now: datetime.datetime | None = None) -> lis
     moment before the next prune is a transient every save makes; check
     judges the state prune converges on."""
     now = now or datetime.datetime.now(datetime.timezone.utc)
-    doomed = {c["id"] for c in superseded(caches) + off_main(caches) + stale_buildkit(caches, now)}
+    doomed = {c["id"] for c in superseded(caches) + off_main(caches) + stale_buildkit(caches, now)
+              + buildkit_over_budget(caches)}
     return [c for c in caches if c["id"] not in doomed]
 
 
@@ -378,6 +398,20 @@ def self_test() -> int:
             failures.append(f"a listing with {broken} must delete nothing")
         except Unreadable:
             pass
+    # Blobs past the buildkit budget go least recently read first, whatever
+    # their age; blobs off main are not counted against it.
+    mib = 1024**2
+    budget = [c(70, "buildkit-blob-1-sha256:" + "a1" * 32, size=700 * mib, accessed="2026-11-28T11:00:00Z"),
+              c(71, "buildkit-blob-1-sha256:" + "a2" * 32, size=700 * mib, accessed="2026-11-28T10:00:00Z"),
+              c(72, "buildkit-blob-1-sha256:" + "a3" * 32, size=200 * mib, accessed="2026-11-28T09:00:00Z"),
+              c(73, "buildkit-blob-1-sha256:" + "a4" * 32, size=50 * mib, accessed="2026-11-28T08:00:00Z"),
+              c(74, "buildkit-blob-1-sha256:" + "a5" * 32, size=900 * mib, ref="refs/pull/2/merge",
+                accessed="2026-11-28T11:30:00Z")]
+    got = sorted(x["id"] for x in buildkit_over_budget(budget))
+    if got != [72, 73]:
+        failures.append(f"the 1.5 GiB buildkit budget keeps the newest reads and drops the rest: want [72, 73], got {got}")
+    if sorted(x["id"] for x in after_prune(budget, now)) != [70, 71]:
+        failures.append(f"after prune the blobs within the buildkit budget stay: {[x['id'] for x in after_prune(budget, now)]}")
     page = lambda total, *ids: {"total_count": total, "actions_caches": [c(i, f"k{i}") for i in ids]}
     if [x["id"] for x in caches_from_pages([page(3, 1, 2), page(3, 3)])] != [1, 2, 3]:
         failures.append("two pages that agree with total_count list every cache")

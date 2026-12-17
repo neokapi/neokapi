@@ -151,8 +151,8 @@ find i18n/qps -maxdepth 2 -name "*.json" | sort | while read -r f; do
   # -p for the recipe's qps tool config, same as the content tier: without it
   # the theme JSON keeps the ▒ markers the recipe turns off, so a page shows
   # bracketed chrome around unbracketed content.
-  $kapi pseudo-translate $f --target-lang qps -f json \
-    -p $repo_root/kapi.yaml -o $work/post.json -q
+  "$kapi" pseudo-translate "$f" --target-lang qps -f json \
+    -p "$repo_root/kapi.yaml" -o "$work/post.json" -q
 
   python3 - "$work/pre.json" "$work/post.json" "$f" <<'PY'
 import json, sys

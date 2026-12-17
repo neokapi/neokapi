@@ -7,11 +7,15 @@ import (
 )
 
 // WriteLevel writes which translations a pull wrote, when they are not the
-// server's live ones: the line a build log shows for a pull that fell back.
-// It writes nothing for a live pull, or a result that names no level (a
-// plugin older than the field).
+// server's live ones: the line a build log shows for a pull at a release tag
+// or one that fell back. It writes nothing for a live pull, or a result that
+// names no level (a plugin older than the field).
 func WriteLevel(w io.Writer, level, reason string) {
 	switch level {
+	case LevelPinned:
+		fmt.Fprintf(w, "Wrote the pinned translations: %s\n", reason)
+	case LevelBundle:
+		fmt.Fprintf(w, "Wrote the published translations: %s\n", reason)
 	case LevelLastKnown:
 		fmt.Fprintf(w, "Wrote the last known translations: %s\n", reason)
 	case LevelSource:

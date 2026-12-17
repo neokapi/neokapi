@@ -1,3 +1,4 @@
+import { t } from "@neokapi/i18n-react/runtime";
 import React from "react";
 import { Play, RotateCcw } from "lucide-react";
 import type { BootProgress } from "@neokapi/kapi-playground/runtime";
@@ -49,7 +50,12 @@ export default function Poster({
   const shape =
     lab.chapters.length === 0
       ? "A playground"
-      : `${lab.chapters.length} chapters${commands > 0 ? `, ${commands} commands` : ""}`;
+      : commands > 0
+        ? t(
+            "{chapters, plural, one {# chapter} other {# chapters}}, {commands, plural, one {# command} other {# commands}}",
+            { chapters: lab.chapters.length, commands },
+          )
+        : t("{count, plural, one {# chapter} other {# chapters}}", { count: lab.chapters.length });
 
   return (
     <div className={`kl-poster kl-poster--${lab.sample}`} data-status={status}>

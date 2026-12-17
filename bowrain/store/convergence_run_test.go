@@ -70,7 +70,7 @@ func TestConvergenceRunStore_Lifecycle(t *testing.T) {
 			assert.Equal(t, store.ConvergenceRunRunning, run.State)
 
 			// ActiveRun finds the running run.
-			active, err := rs.ActiveRun(ctx, "proj-1")
+			active, err := rs.ActiveRun(ctx, "proj-1", "main")
 			require.NoError(t, err)
 			require.NotNil(t, active)
 			assert.Equal(t, run.ID, active.ID)
@@ -96,7 +96,7 @@ func TestConvergenceRunStore_Lifecycle(t *testing.T) {
 			require.NotNil(t, got.FinishedAt)
 
 			// No longer active.
-			active, err = rs.ActiveRun(ctx, "proj-1")
+			active, err = rs.ActiveRun(ctx, "proj-1", "main")
 			require.NoError(t, err)
 			assert.Nil(t, active)
 
@@ -104,137 +104,6 @@ func TestConvergenceRunStore_Lifecycle(t *testing.T) {
 			runs, err := rs.ListRuns(ctx, "proj-1", 10)
 			require.NoError(t, err)
 			require.Len(t, runs, 1)
-		})
-	}
-}
-
-func TestConvergenceRunStore_GuardAndSweep(t *testing.T) {
-	for _, mk := range []func(*testing.T) convergeBackend{sqliteConvergeBackend, pgConvergeBackend} {
-		be := mk(t)
-		t.Run(be.name, func(t *testing.T) {
-			ctx := context.Background()
-			be.newProject(t, "proj-1")
-			rs := store.NewConvergenceRunStore(be.db)
-
-			// First running run succeeds. Its owner last renewed it five
-			// minutes ago.
-			stale := time.Now().Add(-5 * time.Minute)
-			first := &store.ConvergenceRun{ProjectID: "proj-1", Trigger: "cli", Owner: "dead-task", HeartbeatAt: &stale}
-			require.NoError(t, rs.CreateRunGuarded(ctx, first))
-
-			// A second running run for the same project is rejected by the
-			// partial unique index and mapped to ErrActiveRunExists (F8).
-			second := &store.ConvergenceRun{ProjectID: "proj-1", Trigger: "push"}
-			require.ErrorIs(t, rs.CreateRunGuarded(ctx, second), store.ErrActiveRunExists)
-
-			// The sweep marks the expired run failed (F3), freeing the guard.
-			swept, err := rs.FailExpiredRuns(ctx, "interrupted by server restart", time.Now().Add(-time.Minute))
-			require.NoError(t, err)
-			require.Len(t, swept, 1)
-			assert.Equal(t, first.ID, swept[0].ID)
-			assert.Equal(t, "proj-1", swept[0].ProjectID)
-			assert.Equal(t, first.Stream, swept[0].Stream)
-			got, err := rs.GetRun(ctx, first.ID)
-			require.NoError(t, err)
-			assert.Equal(t, store.ConvergenceRunFailed, got.State)
-			assert.Equal(t, "interrupted by server restart", got.Error)
-			require.NotNil(t, got.FinishedAt)
-
-			// With no running run, a new run starts cleanly.
-			third := &store.ConvergenceRun{ProjectID: "proj-1", Trigger: "cli"}
-			require.NoError(t, rs.CreateRunGuarded(ctx, third))
-			active, err := rs.ActiveRun(ctx, "proj-1")
-			require.NoError(t, err)
-			require.NotNil(t, active)
-			assert.Equal(t, third.ID, active.ID)
-		})
-	}
-}
-
-// TestConvergenceRunStore_SweepSparesLiveOwners is the rolling-deploy case: a
-// sweep fails only the runs whose heartbeat expired, never a run another
-// process still renews, and a terminal state written by one process is not
-// overwritten by the loop that drove the run.
-func TestConvergenceRunStore_SweepSparesLiveOwners(t *testing.T) {
-	for _, mk := range []func(*testing.T) convergeBackend{sqliteConvergeBackend, pgConvergeBackend} {
-		be := mk(t)
-		t.Run(be.name, func(t *testing.T) {
-			ctx := context.Background()
-			for _, p := range []string{"live", "dead", "legacy-old", "legacy-busy"} {
-				be.newProject(t, p)
-			}
-			rs := store.NewConvergenceRunStore(be.db)
-			now := time.Now()
-			stale := now.Add(-5 * time.Minute)
-
-			live := &store.ConvergenceRun{ProjectID: "live", Trigger: "push", Owner: "task-a"}
-			require.NoError(t, rs.CreateRun(ctx, live))
-			dead := &store.ConvergenceRun{ProjectID: "dead", Trigger: "push", Owner: "task-b", HeartbeatAt: &stale}
-			require.NoError(t, rs.CreateRun(ctx, dead))
-			// Rows written before runs had owners: one quiet for five minutes,
-			// one whose loop reported progress a moment ago.
-			legacyOld := &store.ConvergenceRun{ProjectID: "legacy-old", Trigger: "cli", CreatedAt: stale}
-			require.NoError(t, rs.CreateRun(ctx, legacyOld))
-			recent := now.Add(-5 * time.Second)
-			legacyBusy := &store.ConvergenceRun{ProjectID: "legacy-busy", Trigger: "cli", CreatedAt: stale, LastActivity: &recent}
-			require.NoError(t, rs.CreateRun(ctx, legacyBusy))
-
-			swept, err := rs.FailExpiredRuns(ctx, "interrupted", now.Add(-90*time.Second))
-			require.NoError(t, err)
-			var sweptIDs []string
-			for _, run := range swept {
-				sweptIDs = append(sweptIDs, run.ID)
-			}
-			assert.ElementsMatch(t, []string{dead.ID, legacyOld.ID}, sweptIDs)
-			for runID, want := range map[string]string{
-				live.ID:       store.ConvergenceRunRunning,
-				dead.ID:       store.ConvergenceRunFailed,
-				legacyOld.ID:  store.ConvergenceRunFailed,
-				legacyBusy.ID: store.ConvergenceRunRunning,
-			} {
-				got, err := rs.GetRun(ctx, runID)
-				require.NoError(t, err)
-				assert.Equal(t, want, got.State, "run of project %s", got.ProjectID)
-			}
-
-			// Renewal answers with the runs the owner still drives.
-			owned, err := rs.RenewOwnedRuns(ctx, "task-a", now)
-			require.NoError(t, err)
-			assert.Equal(t, map[string]bool{live.ID: true}, owned)
-			owned, err = rs.RenewOwnedRuns(ctx, "task-b", now)
-			require.NoError(t, err)
-			assert.Empty(t, owned, "a swept run is no longer its owner's")
-
-			// Another process cancels the live run; the owner's later writes
-			// leave the canceled row as it is.
-			canceled := *live
-			canceled.State = store.ConvergenceRunCanceled
-			canceled.Error = "canceled"
-			require.NoError(t, rs.UpdateRun(ctx, &canceled))
-			live.Passes = 3
-			require.NoError(t, rs.UpdateRun(ctx, live))
-			live.State = store.ConvergenceRunConverged
-			require.NoError(t, rs.UpdateRun(ctx, live))
-			got, err := rs.GetRun(ctx, live.ID)
-			require.NoError(t, err)
-			assert.Equal(t, store.ConvergenceRunCanceled, got.State)
-			assert.Equal(t, 0, got.Passes)
-			owned, err = rs.RenewOwnedRuns(ctx, "task-a", now)
-			require.NoError(t, err)
-			assert.Empty(t, owned, "the owner sees the cancel on its next heartbeat")
-
-			// At shutdown a process fails only its own runs.
-			mine := &store.ConvergenceRun{ProjectID: "live", Trigger: "push", Owner: "task-a"}
-			require.NoError(t, rs.CreateRun(ctx, mine))
-			theirs := &store.ConvergenceRun{ProjectID: "dead", Trigger: "push", Owner: "task-c"}
-			require.NoError(t, rs.CreateRun(ctx, theirs))
-			failed, err := rs.FailOwnedRuns(ctx, "task-a", "interrupted by server shutdown")
-			require.NoError(t, err)
-			require.Len(t, failed, 1)
-			assert.Equal(t, mine.ID, failed[0].ID)
-			got, err = rs.GetRun(ctx, theirs.ID)
-			require.NoError(t, err)
-			assert.Equal(t, store.ConvergenceRunRunning, got.State)
 		})
 	}
 }
@@ -386,70 +255,108 @@ func TestConvergenceRunStore_LatestRunForProjects(t *testing.T) {
 // unfinished. Failing it, by the sweep or at shutdown, counts the pushes it
 // read as unread again, so a follow-up run derives them. A run that ended on
 // its own keeps its reads.
-func TestConvergenceRunStore_FailingARunReleasesItsReads(t *testing.T) {
+// TestConvergenceRunStore_OneRunPerStream: the guard holds one running run per
+// project and stream. A run on a branch leaves main free, a second run on the
+// same stream is refused, and a run that names no stream is a run on main.
+func TestConvergenceRunStore_OneRunPerStream(t *testing.T) {
 	for _, mk := range []func(*testing.T) convergeBackend{sqliteConvergeBackend, pgConvergeBackend} {
 		be := mk(t)
 		t.Run(be.name, func(t *testing.T) {
 			ctx := context.Background()
-			for _, p := range []string{"swept", "shut-down", "completed", "legacy-stream"} {
-				be.newProject(t, p)
-			}
+			be.newProject(t, "proj-1")
 			rs := store.NewConvergenceRunStore(be.db)
-			stale := time.Now().Add(-5 * time.Minute)
 
-			// readByRun starts the run, records a push to its project's main
-			// stream, and has the run read it.
-			readByRun := func(run *store.ConvergenceRun) {
+			branch := &store.ConvergenceRun{ProjectID: "proj-1", Stream: "feature", Trigger: "push"}
+			require.NoError(t, rs.CreateRunGuarded(ctx, branch))
+
+			main := &store.ConvergenceRun{ProjectID: "proj-1", Trigger: "push"}
+			require.NoError(t, rs.CreateRunGuarded(ctx, main), "a branch run leaves main free")
+			assert.Equal(t, "main", main.Stream, "a run that names no stream runs on main")
+
+			again := &store.ConvergenceRun{ProjectID: "proj-1", Stream: "main", Trigger: "cli"}
+			require.ErrorIs(t, rs.CreateRunGuarded(ctx, again), store.ErrActiveRunExists)
+
+			got, err := rs.ActiveRun(ctx, "proj-1", "feature")
+			require.NoError(t, err)
+			require.NotNil(t, got)
+			assert.Equal(t, branch.ID, got.ID)
+			got, err = rs.ActiveRun(ctx, "proj-1", "")
+			require.NoError(t, err)
+			require.NotNil(t, got)
+			assert.Equal(t, main.ID, got.ID)
+			got, err = rs.ActiveRun(ctx, "proj-1", "other")
+			require.NoError(t, err)
+			assert.Nil(t, got)
+		})
+	}
+}
+
+// TestConvergenceWork_AMarkAfterTheReadOutlivesTheRun: a run clears only the
+// rows it read unchanged. A mark that lands after the read bumps the row's
+// generation, so the row stays and the stream is worked again; a draft mark
+// is not weakened by a later check mark.
+func TestConvergenceWork_AMarkAfterTheReadOutlivesTheRun(t *testing.T) {
+	for _, mk := range []func(*testing.T) convergeBackend{sqliteConvergeBackend, pgConvergeBackend} {
+		be := mk(t)
+		t.Run(be.name, func(t *testing.T) {
+			ctx := context.Background()
+			be.newProject(t, "proj-1")
+			rs := store.NewConvergenceRunStore(be.db)
+			kindOf := func(item string) string {
 				t.Helper()
-				require.NoError(t, rs.CreateRunGuarded(ctx, run))
-				require.NoError(t, rs.RecordPush(ctx, run.ProjectID, "main"))
-				require.NoError(t, rs.MarkPushesDerived(ctx, run.ProjectID, "main"))
-				streams, err := rs.StreamsWithUnderivedPushes(ctx, run.ProjectID)
-				require.NoError(t, err)
-				require.Empty(t, streams, "the run has read the push")
+				var kind string
+				require.NoError(t, be.db.QueryRowContext(ctx,
+					`SELECT kind FROM convergence_work WHERE project_id = $1 AND item = $2`, "proj-1", item).Scan(&kind))
+				return kind
 			}
 
-			swept := &store.ConvergenceRun{ProjectID: "swept", Stream: "main", Trigger: "push", Owner: "task-that-died", HeartbeatAt: &stale}
-			readByRun(swept)
-			// A run written before runs had streams derives "main".
-			legacy := &store.ConvergenceRun{ProjectID: "legacy-stream", Trigger: "push", Owner: "task-that-died", HeartbeatAt: &stale}
-			readByRun(legacy)
-			shutDown := &store.ConvergenceRun{ProjectID: "shut-down", Stream: "main", Trigger: "push", Owner: "task-stopping"}
-			readByRun(shutDown)
-			completed := &store.ConvergenceRun{ProjectID: "completed", Stream: "main", Trigger: "push", Owner: "task-that-died", HeartbeatAt: &stale}
-			readByRun(completed)
-			completed.State = store.ConvergenceRunConverged
-			require.NoError(t, rs.UpdateRun(ctx, completed))
-
-			sweptRuns, err := rs.FailExpiredRuns(ctx, "interrupted", time.Now().Add(-time.Minute))
+			require.NoError(t, rs.MarkWork(ctx, "proj-1", "", []store.WorkMark{
+				{Item: "a.json"}, {Item: "b.json", Kind: store.WorkCheck},
+			}))
+			streams, err := unreadStreams(ctx, rs, "proj-1")
 			require.NoError(t, err)
-			require.Len(t, sweptRuns, 2)
-			failed, err := rs.FailOwnedRuns(ctx, "task-stopping", "interrupted by server shutdown")
-			require.NoError(t, err)
-			require.Len(t, failed, 1)
-			assert.Equal(t, shutDown.ID, failed[0].ID)
+			assert.Equal(t, []string{"main"}, streams, "a mark that names no stream is on main")
 
-			for project, want := range map[string][]string{
-				"swept":         {"main"},
-				"legacy-stream": {"main"},
-				"shut-down":     {"main"},
-				"completed":     nil,
-			} {
-				streams, err := rs.StreamsWithUnderivedPushes(ctx, project)
-				require.NoError(t, err)
-				assert.Equal(t, want, streams, "project %s", project)
+			read, more, err := rs.ReadWork(ctx, "proj-1", "main", 10)
+			require.NoError(t, err)
+			assert.False(t, more)
+			require.Len(t, read, 2, "the derive reads both rows")
+			assert.Equal(t, "a.json", read[0].Item)
+			assert.Equal(t, store.WorkNeedsWork, read[0].State)
+			streams, err = unreadStreams(ctx, rs, "proj-1")
+			require.NoError(t, err)
+			assert.Empty(t, streams, "the derive read every mark")
+
+			// While the run works, a push changes a.json again and a review
+			// marks it for a check.
+			require.NoError(t, rs.MarkWork(ctx, "proj-1", "main", []store.WorkMark{{Item: "a.json", Kind: store.WorkCheck}}))
+			assert.Equal(t, store.WorkDraft, kindOf("a.json"), "a check mark does not weaken a draft mark")
+
+			cleared, err := rs.ClearWork(ctx, "proj-1", "main", read)
+			require.NoError(t, err)
+			assert.Len(t, cleared, 1, "only the row no mark changed since the read is cleared")
+			streams, err = unreadStreams(ctx, rs, "proj-1")
+			require.NoError(t, err)
+			assert.Equal(t, []string{"main"}, streams, "the mark after the read waits for the next view")
+			var left []string
+			rows, err := be.db.QueryContext(ctx, `SELECT item FROM convergence_work WHERE project_id = $1 ORDER BY item`, "proj-1")
+			require.NoError(t, err)
+			for rows.Next() {
+				var item string
+				require.NoError(t, rows.Scan(&item))
+				left = append(left, item)
 			}
-			awaiting, err := rs.ProjectsAwaitingAFollowUp(ctx)
-			require.NoError(t, err)
-			assert.Equal(t, []string{"legacy-stream", "shut-down", "swept"}, awaiting)
+			require.NoError(t, rows.Close())
+			assert.Equal(t, []string{"a.json"}, left, "the row read unchanged is cleared")
 
-			// The follow-up's derive reads them, and nothing awaits any more.
-			for _, p := range awaiting {
-				require.NoError(t, rs.MarkPushesDerived(ctx, p, "main"))
-			}
-			awaiting, err = rs.ProjectsAwaitingAFollowUp(ctx)
+			// The next view reads and clears it.
+			read, _, err = rs.ReadWork(ctx, "proj-1", "main", 10)
 			require.NoError(t, err)
-			assert.Empty(t, awaiting)
+			_, err = rs.ClearWork(ctx, "proj-1", "main", read)
+			require.NoError(t, err)
+			streams, err = unreadStreams(ctx, rs, "proj-1")
+			require.NoError(t, err)
+			assert.Empty(t, streams)
 		})
 	}
 }

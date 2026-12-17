@@ -48,7 +48,19 @@ type PushOptions struct {
 	// workspace baseline. They travel in the push and apply in its
 	// transaction; nil carries none.
 	Terms *apiclient.TermsEdits
+	// Preview pushes the content only, into the overlay stream Stream names,
+	// over main, which the venue drafts nothing in (#4487). It carries no
+	// declared context, governance, context ledger, terms or decisions.
+	Preview bool
+	// Origin is where a preview's overlay came from (overlay.Resolve names
+	// the stream and the origin from the flags and the CI job).
+	Origin venue.OverlayOrigin
+	// Head is the commit a preview's content was built from, or "".
+	Head string
 }
+
+// ErrPreviewNeedsStream refuses a preview push that names no overlay stream.
+var ErrPreviewNeedsStream = errors.New("a preview push writes an overlay stream, and none was named: pass --stream <name>, or --pr for a GitHub pull request")
 
 // PushResult holds the structured result of a push.
 type PushResult struct {
@@ -150,7 +162,7 @@ type PullResult struct {
 // every route carries the project's declared structure and governance by
 // construction: there is no push path that moves content while leaving the
 // collections it belongs to behind.
-func Push(ctx context.Context, app *host.App, proj *project.Project, opts PushOptions) (*PushResult, *source.BowrainSourceConnector, error) {
+func Push(ctx context.Context, app *host.App, proj *project.Project, opts PushOptions) (*PushResult, *source.Connector, error) {
 	if proj == nil {
 		return nil, nil, errors.New("push: no project")
 	}
@@ -169,9 +181,12 @@ func Push(ctx context.Context, app *host.App, proj *project.Project, opts PushOp
 // PushProject is Push over a project and connector the caller already holds,
 // such as a daemon that keeps one connector per checkout. The caller keeps
 // ownership of conn.
-func PushProject(ctx context.Context, app *host.App, proj *project.Project, conn *source.BowrainSourceConnector, opts PushOptions) (*PushResult, error) {
+func PushProject(ctx context.Context, app *host.App, proj *project.Project, conn *source.Connector, opts PushOptions) (*PushResult, error) {
 	if opts.Stream != "" {
 		conn.SetStream(opts.Stream)
+	}
+	if opts.Preview {
+		return pushPreview(ctx, conn, opts)
 	}
 
 	pushCtx, brand, err := BuildPushContext(ctx, app, proj, opts.DryRun)
@@ -247,6 +262,45 @@ func PushProject(ctx context.Context, app *host.App, proj *project.Project, conn
 	return pr, nil
 }
 
+// pushPreview pushes the project's content alone into the overlay stream
+// opts.Stream names.
+func pushPreview(ctx context.Context, conn *source.Connector, opts PushOptions) (*PushResult, error) {
+	if opts.Stream == "" || opts.Stream == "main" {
+		return nil, ErrPreviewNeedsStream
+	}
+	if err := opts.Origin.Validate(); err != nil {
+		return nil, err
+	}
+	conn.SetStream(opts.Stream)
+	// A daemon keeps the connector, so the next push through it is no
+	// preview unless it asks to be.
+	conn.SetPreview(opts.Origin, opts.Head)
+	defer conn.ClearPreview()
+	conn.SetPushParts(nil, nil)
+	result, err := conn.Push(ctx, connector.PushOptions{
+		Paths:  opts.Paths,
+		Force:  opts.Force,
+		DryRun: opts.DryRun,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &PushResult{
+		BlocksPushed:   result.BlocksPushed,
+		BlocksUploaded: result.BlocksUploaded,
+		WordCount:      result.WordCount,
+		FilesScanned:   result.FilesScanned,
+		ChunkCount:     result.ChunkCount,
+		PushID:         result.PushID,
+		AssetsPushed:   result.AssetsPushed,
+		AssetsFailed:   result.AssetsFailed,
+		AssetErrors:    result.AssetErrors,
+		Ingest:         result.Ingest,
+		DryRun:         opts.DryRun,
+		UpToDate:       !opts.DryRun && result.BlocksPushed == 0,
+	}, nil
+}
+
 // stageRecipeGovernance decides what the push carries for the recipe's
 // governance (host.StageGovernanceWrite), from the push context's document
 // and settings and the agreement the connector's sync cache records. A
@@ -254,7 +308,7 @@ func PushProject(ctx context.Context, app *host.App, proj *project.Project, conn
 // head, is made again after a pull of the project's context, so it rests on
 // the venue's head. A conflict refuses the push. A dry run decides from what
 // the checkout holds and pulls nothing.
-func stageRecipeGovernance(ctx context.Context, app *host.App, proj *project.Project, conn *source.BowrainSourceConnector, pushCtx *apiclient.PushContext, dryRun bool) (host.GovernanceStage, error) {
+func stageRecipeGovernance(ctx context.Context, app *host.App, proj *project.Project, conn *source.Connector, pushCtx *apiclient.PushContext, dryRun bool) (host.GovernanceStage, error) {
 	if pushCtx == nil || len(pushCtx.Governance) == 0 {
 		return host.GovernanceStage{}, nil
 	}
@@ -326,7 +380,7 @@ func settleParts(ctx context.Context, pr *PushResult, result *connector.PushResu
 // Pull downloads translations and governed terminology into the checkout
 // through conn, the connector the caller opened for its project and closes, so
 // a push that has just finished is pulled through without reconnecting.
-func Pull(ctx context.Context, conn *source.BowrainSourceConnector, locales []string, force, dryRun bool) (*PullResult, error) {
+func Pull(ctx context.Context, conn *source.Connector, locales []string, force, dryRun bool) (*PullResult, error) {
 	modelLocales := make([]model.LocaleID, len(locales))
 	for i, l := range locales {
 		modelLocales[i] = model.LocaleID(l)
@@ -336,7 +390,7 @@ func Pull(ctx context.Context, conn *source.BowrainSourceConnector, locales []st
 
 // PullWith is Pull with every option the connector takes, such as the file
 // the last known translations are kept in.
-func PullWith(ctx context.Context, conn *source.BowrainSourceConnector, opts connector.PullOptions) (*PullResult, error) {
+func PullWith(ctx context.Context, conn *source.Connector, opts connector.PullOptions) (*PullResult, error) {
 	if conn == nil {
 		return nil, errors.New("pull: no connector")
 	}

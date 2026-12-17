@@ -181,8 +181,6 @@ export function ConvergenceRunView({
 function finalStateLabel(state?: string): string {
   if (state === "converged") return t("Up to date");
   if (state === "parked") return t("Waiting for review");
-  if (state === "paused") return t("Paused");
-  if (state === "superseded") return t("Replaced");
   return state ?? t("done");
 }
 
@@ -422,7 +420,7 @@ interface ConvergePassBlockProps {
   live: boolean;
   /** This is the currently-running pass. */
   running: boolean;
-  /** The run has ended or paused: no row is still working. */
+  /** The run has ended: no row is still working. */
   stopped?: boolean;
 }
 
@@ -541,7 +539,7 @@ function LocaleStateIcon({
   if (state === "done") {
     return <CheckCircle2 size={13} className="shrink-0 text-green-600 dark:text-green-500" />;
   }
-  // A row the run left mid-way, because it paused or ended, is not working.
+  // A row the run left mid-way, because it ended, is not working.
   if (state === "running" && stopped) {
     return <PauseCircle size={13} className="shrink-0 text-muted-foreground" />;
   }
@@ -556,6 +554,7 @@ function triggerLabel(trigger: string): string {
     manual: t("Manual run"),
     cli: t("kapi up (CLI)"),
     push: t("On push"),
+    hold_released: t("Hold released"),
   };
   return labels[trigger] || trigger;
 }

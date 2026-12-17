@@ -12,7 +12,7 @@ Each core framework term has a one-line definition, an analogy where one helps,
 and a link to the page that covers it in full. The concept pages link here when
 they first use a term.
 
-## The content model
+## The content model {#the-content-model}
 
 These are the types that flow through the [pipeline](/framework/pipeline) and
 make up the [content model](/framework/content-model).
@@ -31,24 +31,24 @@ make up the [content model](/framework/content-model).
 | **Data** | Structure that is never translated but must survive the round trip, such as keys, attributes and layout. | | [Content Model](/framework/content-model) |
 | **Media** | Binary content, such as an image or an audio or video clip, carried through the pipeline. | | [Content Model](/framework/content-model) |
 
-## Vocabularies and inline codes
+## Vocabularies and inline codes {#vocabularies-and-inline-codes}
 
 | Term | Definition | Covered in |
 | --- | --- | --- |
 | **Vocabulary** | The typed catalogue of inline-code meanings (formatting, links, code spans, placeholders) that a Run's type draws from, with rules for what may be deleted, cloned or reordered. | [Vocabularies](/framework/vocabularies) |
 | **Semantic type** | The meaning attached to an inline code, for example "bold", "hyperlink" or "variable", the same in every format. | [Vocabularies](/framework/vocabularies) |
 
-## Processing
+## Processing {#processing}
 
 | Term | Definition | Analogy | Covered in |
 | --- | --- | --- | --- |
-| **Format** (reader / writer) | The paired components that parse a byte stream into Parts and write Parts back out byte-for-byte. | A codec | [Formats](/framework/formats) |
+| **Format** (reader / writer) | A reader extracts parts from the input. Where a writer is available, it turns parts into an output document. | A codec | [Formats](/framework/formats) |
 | **Tool** | A single processing step that reads Parts and writes Parts. Tools compose. | A stage in a shell pipeline | [Tools](/framework/tools) |
 | **Flow** | A named composition of tools. | A saved pipeline definition | [Flows](/framework/flows) |
 | **Pipeline / Executor** | The concurrent engine that runs a flow's tools as goroutines connected by channels. | | [Pipeline](/framework/pipeline) |
-| **Round trip** | Reading a document into the content model and writing it back out so that untouched content is byte-for-byte identical. Format tests check this property for every format. | | [Formats](/framework/formats) |
+| **Round trip** | Reading a document and writing it in the same format. Check [format evidence](/format-maturity) for byte preservation with and without edits. | | [Formats](/framework/formats) |
 
-## Stores and context
+## Stores and context {#stores-and-context}
 
 | Term | Definition | Covered in |
 | --- | --- | --- |
@@ -57,7 +57,7 @@ make up the [content model](/framework/content-model).
 | **Voice profile** | The tone, style measures and pattern rules content is checked and produced against (`core/profile`). Word rules are terms. | [Voice](/framework/checks/voice) |
 | **Point** (coordinates) | Where a piece of content sits in a project's context space, on axes such as brand and product. A voice profile, a terms store and gates are bound at a point, and all content at that point follows them. | [Projects](/kapi/projects) |
 
-## Checks
+## Checks {#checks}
 
 | Term | Definition | Covered in |
 | --- | --- | --- |
@@ -72,7 +72,7 @@ bindings, and the `.kpz`/`.kbf.json` formats are defined under
 [Projects](/kapi/projects).
 :::
 
-## Related
+## Related {#related}
 
 - [Architecture](/framework/architecture): how these pieces fit together.
 - [Content Model](/framework/content-model): the types above in full.

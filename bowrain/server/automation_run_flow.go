@@ -17,14 +17,13 @@ import (
 // rule naming any other type is rejected when it is saved, and one that
 // reaches the executor anyway fails its step instead of doing nothing.
 var knownAutomationActions = map[string]bool{
-	"auto_translate":            true,
-	"auto_extract":              true,
-	"auto_translate_new_locale": true,
-	"notify":                    true,
-	"create_review_tasks":       true,
-	"create_source_review":      true,
-	"write_overlay":             true,
-	"run_flow":                  true,
+	"auto_translate":       true,
+	"auto_extract":         true,
+	"notify":               true,
+	"create_review_tasks":  true,
+	"create_source_review": true,
+	"write_overlay":        true,
+	"run_flow":             true,
 }
 
 // actionReportsOwnOutcome names the actions whose work outlives

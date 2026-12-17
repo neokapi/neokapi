@@ -19,6 +19,7 @@ import (
 	"github.com/neokapi/neokapi/core/schema"
 	"github.com/neokapi/neokapi/core/tool"
 	"github.com/neokapi/neokapi/core/venue"
+	aiprovider "github.com/neokapi/neokapi/providers/ai"
 )
 
 // FlowRun is one run of a flow definition over content held in the store:
@@ -341,13 +342,17 @@ func (s *FlowService) grantAIProvider(ctx context.Context, aiRun *AIRun, name re
 	if s.aiProvider == nil {
 		return nil
 	}
-	if err := aiRun.Admit(ctx, SpendPlatformKey); err != nil {
-		return fmt.Errorf("tool %q: %w", name, err)
-	}
 	requested, _ := cfg["model"].(string)
 	prov, err := s.aiProvider(ctx, aiRun.workspace(), requested)
 	if err != nil {
 		return fmt.Errorf("tool %q: resolve AI provider: %w", name, err)
+	}
+	// A platform provider that costs nothing (aiprovider.IsMetered) spends
+	// nothing, so the balance is not asked.
+	if prov == nil || aiprovider.IsMetered(prov.Name()) {
+		if err := aiRun.Admit(ctx, SpendPlatformKey); err != nil {
+			return fmt.Errorf("tool %q: %w", name, err)
+		}
 	}
 	if prov != nil {
 		cfg[aitools.ProviderKey] = aiRun.Meter(prov, aiOperation(name), SpendPlatformKey)

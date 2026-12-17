@@ -71,3 +71,17 @@ func TestStatusActiveRun_CarriesTheStage(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(`{"id":"r1","state":"running","passes":0}`), &back))
 	assert.Empty(t, back.Stage, "a plugin that sends no stage leaves it empty")
 }
+
+// A stream that owes work says so on the content line when no run is in
+// flight; a converged one adds nothing.
+func TestStatusServerLine_SaysWhatTheStreamOwes(t *testing.T) {
+	var buf bytes.Buffer
+	writeServerLine(&buf, StatusServerSection{ServerURL: "https://example.test", Stream: &ServerStream{
+		Name: "main", State: "held", HoldReason: "needs_credits", Held: 3,
+	}})
+	assert.Contains(t, buf.String(), "stream main held (needs_credits) · 3 held")
+
+	buf.Reset()
+	writeServerLine(&buf, StatusServerSection{ServerURL: "https://example.test", Stream: &ServerStream{Name: "main", State: "converged"}})
+	assert.NotContains(t, buf.String(), "stream main")
+}

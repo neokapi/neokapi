@@ -6,7 +6,7 @@ import (
 )
 
 // ProjectSettings returns the recipe-owned project settings a push carries to
-// the venue, each resolved to its effective value: bowrain.converge (on-push
+// the venue, each resolved to its effective value: server.converge (on-push
 // when unset), defaults.translate_after (written when unset) and the term rules
 // the recipe declares ("" when it declares none). Sending the default for an
 // unset key is what returns the venue to the default when a recipe drops a

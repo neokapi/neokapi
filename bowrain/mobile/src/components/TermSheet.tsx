@@ -8,8 +8,9 @@
 import type { Concept, ConceptTerm, UnitTerm } from "@neokapi/bowrain-client";
 import { useQuery } from "@tanstack/react-query";
 import { ActivityIndicator, Modal, Pressable, ScrollView, Text, View } from "react-native";
-import { useTranslation } from "react-i18next";
+import { t } from "@neokapi/i18n-react/runtime";
 
+import { entryOf } from "../lib/labels";
 import { SafeAreaView } from "./SafeArea";
 
 /** A term in the container, in the unit it was met in. */
@@ -22,6 +23,20 @@ export interface TermStop {
 
 /** Terms with no forbidden or deprecated status first, then the rest. */
 const STATUS_ORDER = ["preferred", "approved", "admitted", "proposed", "deprecated", "forbidden"];
+
+const STATUS_LABEL: Record<string, () => string> = {
+  preferred: () => t("preferred"),
+  approved: () => t("approved"),
+  admitted: () => t("admitted"),
+  proposed: () => t("proposed"),
+  deprecated: () => t("avoid"),
+  forbidden: () => t("do not use"),
+};
+
+/** A term's status as the sheet words it; a status the app does not know shows as sent. */
+function termStatusLabel(status: string): string {
+  return entryOf(STATUS_LABEL, status)?.() ?? status;
+}
 
 function byStatus(a: ConceptTerm, b: ConceptTerm): number {
   const ai = STATUS_ORDER.indexOf(a.status);
@@ -91,7 +106,6 @@ function TermBody({
   onMove: (at: number) => void;
   onClose: () => void;
 }) {
-  const { t } = useTranslation();
   const { term, hasTarget } = stop;
   const conceptId = term.conceptId ?? "";
   const concept = useQuery({
@@ -121,7 +135,7 @@ function TermBody({
         <Pressable
           testID="term-prev"
           accessibilityRole="button"
-          accessibilityLabel={t("term.prev")}
+          accessibilityLabel="Previous term"
           disabled={at === 0}
           onPress={() => onMove(at - 1)}
           className="h-11 w-11 items-center justify-center"
@@ -133,12 +147,12 @@ function TermBody({
           </Text>
         </Pressable>
         <Text className="text-muted-foreground flex-1 text-center text-sm">
-          {t("term.of", { n: at + 1, count })}
+          {t("Term {n} of {count}", { n: at + 1, count })}
         </Text>
         <Pressable
           testID="term-next"
           accessibilityRole="button"
-          accessibilityLabel={t("term.next")}
+          accessibilityLabel="Next term"
           disabled={at + 1 >= count}
           onPress={() => onMove(at + 1)}
           className="h-11 w-11 items-center justify-center"
@@ -155,14 +169,14 @@ function TermBody({
           onPress={onClose}
           className="px-3 py-2"
         >
-          <Text className="text-primary text-base font-semibold">{t("common.done")}</Text>
+          <Text className="text-primary text-base font-semibold">Done</Text>
         </Pressable>
       </View>
 
       <ScrollView contentContainerClassName="gap-5 px-4 py-4 pb-16">
         <View className="gap-1">
           <Text className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
-            {t("term.kind")}
+            Term
           </Text>
           <Text testID="term-source" className="text-foreground text-2xl font-semibold">
             {term.term}
@@ -177,16 +191,20 @@ function TermBody({
 
         <View className="bg-muted gap-2 rounded-xl p-3">
           <Text className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
-            {t("term.use", { locale })}
+            {t("In {locale}", { locale })}
           </Text>
           {keep ? (
-            <Text className="text-foreground text-base">{t("term.keep", { term: term.term })}</Text>
+            <Text className="text-foreground text-base">
+              {t("Keep {term} as it is: it is not translated.", { term: term.term })}
+            </Text>
           ) : forms.length ? (
             <Text testID="term-forms" className="text-foreground text-lg font-semibold">
               {forms.join(", ")}
             </Text>
           ) : (
-            <Text className="text-muted-foreground text-base">{t("term.noForm")}</Text>
+            <Text className="text-muted-foreground text-base">
+              No approved form in this language yet.
+            </Text>
           )}
           {hasTarget ? (
             <Text
@@ -194,15 +212,17 @@ function TermBody({
               className={`text-sm ${term.satisfied ? "text-approve" : "text-corrective"}`}
             >
               {term.satisfied
-                ? t("term.used")
+                ? t("This translation uses it.")
                 : keep
-                  ? t("term.notKept", { term: term.term })
+                  ? t("This translation does not keep {term} as it is.", { term: term.term })
                   : term.missingForms.length
-                    ? t("term.unusedForms", {
+                    ? t("This translation does not use {form} in these forms: {forms}.", {
                         form: term.replacement ?? forms[0] ?? term.term,
                         forms: term.missingForms.join(", "),
                       })
-                    : t("term.unused", { form: term.replacement ?? forms[0] ?? term.term })}
+                    : t("This translation does not use {form}.", {
+                        form: term.replacement ?? forms[0] ?? term.term,
+                      })}
             </Text>
           ) : null}
         </View>
@@ -210,11 +230,13 @@ function TermBody({
         {loadConcept && conceptId ? (
           <View className="gap-3">
             <Text className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
-              {t("term.languages")}
+              Every language
             </Text>
             {concept.isPending ? <ActivityIndicator /> : null}
             {concept.isError ? (
-              <Text className="text-muted-foreground text-sm">{t("common.loadFailed")}</Text>
+              <Text className="text-muted-foreground text-sm">
+                Could not load this. Check your connection.
+              </Text>
             ) : null}
             {[...languages.entries()].map(([lang, list]) => (
               <View key={lang} testID={`term-lang-${lang}`} className="gap-1">
@@ -227,7 +249,7 @@ function TermBody({
                       {ct.text}
                     </Text>
                     <Text className="text-muted-foreground text-xs">
-                      {t(`term.status.${ct.status}`, { defaultValue: ct.status })}
+                      {termStatusLabel(ct.status)}
                     </Text>
                   </View>
                 ))}

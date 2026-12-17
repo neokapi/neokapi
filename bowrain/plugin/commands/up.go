@@ -47,7 +47,7 @@ var upCmd = &cobra.Command{
 flow over all content across every target language, looping until every gated
 scope ships or waits for review.
 
-In a server-connected project (a recipe with a bowrain: block) the loop runs on
+In a server-connected project (a recipe with a server: block) the loop runs on
 the Bowrain server by default, on the org's keys, against the org's Memory and
 terminology, and this command pushes local changes, streams the server run's
 live progress, and pulls the produced targets when the run finishes. Translations
@@ -60,7 +60,12 @@ workspace's voice profiles by name; the recipe states whether one is bound).
   --local   run the loop on this machine instead, then push the results so the
             server stays up to date.
 
-Without a bowrain: block the command is the local loop, identical to kapi up in
+  --redraft keep or redraft the project's AI translations made with an older
+            prompt before the run starts. It decides for the whole project
+            and needs the manage-project permission. Without it the
+            project's "When the AI prompt changes" setting applies.
+
+Without a server: block the command is the local loop, identical to kapi up in
 the open-source binary.
 
 --plan is always computed locally against the working tree (no server call): it
@@ -87,6 +92,9 @@ func runUp(cmd *cobra.Command, _ []string) error {
 	// so the local plan against the working tree is the honest preview.
 	// The local venue (no server, or --local) is byte-identical to built-in up.
 	if !connected || upLocal || flagBool(cmd, "plan") {
+		if connected {
+			applyProjectRedraftPolicy(cmd, proj)
+		}
 		if err := app.ExecuteUp(cmd, projectPath); err != nil {
 			return err
 		}
@@ -106,6 +114,9 @@ func runUp(cmd *cobra.Command, _ []string) error {
 	if err := cli.UndeclaredServerFlagError(cli.UndeclaredFlags(cmd, ServerRunFlags)); err != nil {
 		return err
 	}
+	if _, err := serverRedraft(cmd); err != nil {
+		return err
+	}
 	return runServerUp(cmd, proj)
 }
 
@@ -113,7 +124,7 @@ func runUp(cmd *cobra.Command, _ []string) error {
 // declares the same list for server-up (a test holds the two equal), and
 // kapi up forwards a server run only the flags the manifest declares,
 // refusing the rest before it dispatches.
-var ServerRunFlags = []string{"project", "json", "local", "timeout", "fail-on-incomplete-watch", "fail-on-unwritten"}
+var ServerRunFlags = []string{"project", "json", "local", "timeout", "fail-on-incomplete-watch", "fail-on-unwritten", "redraft"}
 
 // pushAfterLocalConverge uploads the results of a local converge to the server
 // so the remote copy never lags behind a `kapi up --local`.
@@ -130,6 +141,7 @@ func pushAfterLocalConverge(cmd *cobra.Command, proj *project.Project) error {
 		return fmt.Errorf("push after local run: %w", err)
 	}
 	defer conn.Close()
+	advanceConceptBaseline(proj, conn, terms, pr)
 	// The declared context (collections, coordinates, voice) and the
 	// terminology travelled with the push itself, in one transaction.
 	bres := pr.Brand
@@ -243,6 +255,7 @@ func runServerUp(cmd *cobra.Command, proj *project.Project) error {
 		return fmt.Errorf("push: %w", err)
 	}
 	defer conn.Close()
+	advanceConceptBaseline(proj, conn, terms, pr)
 	// The declared context (collections, coordinates, voice) and the
 	// terminology travelled with the push itself, in one transaction.
 	bres := pr.Brand
@@ -288,9 +301,11 @@ func runServerUp(cmd *cobra.Command, proj *project.Project) error {
 	// Phase 2b: start (or join) the server convergence run. Scope defaults to
 	// "all" (the CLI gates via the confirm above, not a subset); Confirmed records
 	// that the estimate was shown and accepted.
+	redraft, _ := serverRedraft(cmd)
 	run, err := client.StartConvergenceRun(ctx, apiclient.StartConvergenceRunRequest{
 		Trigger:   "cli",
 		Confirmed: true,
+		Redraft:   redraft,
 	})
 	if err != nil {
 		return fmt.Errorf("start server run: %w", err)
@@ -298,6 +313,7 @@ func runServerUp(cmd *cobra.Command, proj *project.Project) error {
 	if !app.Quiet && !jsonOut {
 		fmt.Fprintf(stderr, "Server run %s started.\n", runName(run.ID))
 	}
+	reportRunOlderPrompt(cmd, jsonStream, redraft, run.OlderPrompt)
 	// The id travels as data too. A consumer that loses the stream still holds
 	// the handle `kapi status` takes, and it holds it from the start rather than
 	// only in the closing record.
@@ -308,6 +324,22 @@ func runServerUp(cmd *cobra.Command, proj *project.Project) error {
 	watch, streamErr := watchServerRun(cmd, jsonStream, client, run, acc, upTimeout)
 	if streamErr != nil {
 		return streamErr
+	}
+	// The stream may need another view to converge: a push that landed while
+	// this one worked marks work the next view takes. Follow it.
+	for i := 0; watch.Complete && i < maxFollowedViews; i++ {
+		next := nextView(ctx, client, run.ID)
+		if next == nil {
+			break
+		}
+		if !app.Quiet && !jsonOut {
+			fmt.Fprintln(stderr, followingLine(next.ID, run.ID))
+		}
+		emitRunStarted(jsonStream, next, client.Stream())
+		run = next
+		if watch, streamErr = watchServerRun(cmd, jsonStream, client, run, acc, upTimeout); streamErr != nil {
+			return streamErr
+		}
 	}
 
 	// Phases 4 and 5: pull the produced targets back down, and close with the
@@ -322,7 +354,7 @@ func runServerUp(cmd *cobra.Command, proj *project.Project) error {
 // recipe's post-pull automations. It returns the translations the project
 // could not take into their files. Those do not fail the pull: every other
 // one is written, and the result names the ones that were not.
-func pullServerResults(cmd *cobra.Command, proj *project.Project, conn *bconn.BowrainSourceConnector) ([]connector.UnwrittenEdition, error) {
+func pullServerResults(cmd *cobra.Command, proj *project.Project, conn *bconn.Connector) ([]connector.UnwrittenEdition, error) {
 	ctx := cmd.Context()
 	if !app.Quiet && !flagBool(cmd, "json") {
 		fmt.Fprintln(cmd.ErrOrStderr(), "Pulling results...")
@@ -358,7 +390,7 @@ func pullServerResults(cmd *cobra.Command, proj *project.Project, conn *bconn.Bo
 // landed is finished work. Under --fail-on-incomplete-watch it is not
 // (skipsPull): the caller asked for all of the run or nothing, so nothing is
 // written and the command fails.
-func concludeServerRun(cmd *cobra.Command, stream *output.NDJSONStream, client *apiclient.BowrainClient, run *apiclient.ConvergenceRun, acc *runAccumulator, watch watchOutcome, pull func() ([]connector.UnwrittenEdition, error)) error {
+func concludeServerRun(cmd *cobra.Command, stream *output.NDJSONStream, client *apiclient.Client, run *apiclient.ConvergenceRun, acc *runAccumulator, watch watchOutcome, pull func() ([]connector.UnwrittenEdition, error)) error {
 	var unwritten []connector.UnwrittenEdition
 	if !skipsPull(cmd, watch) {
 		var err error
@@ -367,7 +399,9 @@ func concludeServerRun(cmd *cobra.Command, stream *output.NDJSONStream, client *
 		}
 	}
 	final := runStateNow(cmd.Context(), client, run, &watch)
-	if err := writeServerUpResult(cmd, stream, acc.output(final), final, watch, unwritten); err != nil {
+	out := acc.output(final)
+	out.Stream = streamStateNow(cmd.Context(), client)
+	if err := writeServerUpResult(cmd, stream, out, final, watch, unwritten); err != nil {
 		return err
 	}
 	// A run that ended failed/canceled is not ordinary parked work: surface it
@@ -407,7 +441,7 @@ func skipsPull(cmd *cobra.Command, watch watchOutcome) bool {
 // A watch that ended early is said when it ends, before the pull: as a
 // watch_ended record under --json, and on standard error in both modes, where
 // a person reading a log looks.
-func watchServerRun(cmd *cobra.Command, stream *output.NDJSONStream, client *apiclient.BowrainClient, run *apiclient.ConvergenceRun, acc *runAccumulator, timeout time.Duration) (watchOutcome, error) {
+func watchServerRun(cmd *cobra.Command, stream *output.NDJSONStream, client *apiclient.Client, run *apiclient.ConvergenceRun, acc *runAccumulator, timeout time.Duration) (watchOutcome, error) {
 	jsonOut := flagBool(cmd, "json")
 	quiet := app != nil && app.Quiet
 	stderr := cmd.ErrOrStderr()
@@ -595,7 +629,7 @@ const confirmAITokenThreshold = 50_000
 // and --json skip the prompt (assume yes), and a non-interactive terminal
 // without --yes proceeds rather than hanging CI. A best-effort estimate error
 // never blocks the run (the run itself is the source of truth).
-func confirmServerRun(cmd *cobra.Command, client *apiclient.BowrainClient, jsonOut bool) (bool, error) {
+func confirmServerRun(cmd *cobra.Command, client *apiclient.Client, jsonOut bool) (bool, error) {
 	stderr := cmd.ErrOrStderr()
 	est, err := client.EstimateConvergence(cmd.Context())
 	if err != nil {

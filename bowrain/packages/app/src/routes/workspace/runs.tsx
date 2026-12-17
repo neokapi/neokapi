@@ -5,6 +5,7 @@ import {
   AnalyticsEvents,
   Card,
   ConvergenceRunContext,
+  OlderPromptBanner,
   ConvergenceRunNowDialog,
   ConvergenceRunsList,
   ConvergenceRunView,
@@ -13,6 +14,7 @@ import {
   sharePercentBucket,
   useAnalytics,
   useApi,
+  useCallerPermissions,
   useWorkspace,
   PageContainer,
 } from "@neokapi/ui";
@@ -20,6 +22,7 @@ import type { ConvergenceRunScope } from "@neokapi/ui";
 import {
   convergenceEstimateQueryOptions,
   convergenceRunsQueryOptions,
+  convergenceStreamQueryOptions,
   projectQueryOptions,
 } from "../../queries";
 import { useConvergenceRunEvents } from "../../hooks/useConvergenceRunEvents";
@@ -51,11 +54,18 @@ export function RunsRoute() {
     }
   }, [activeWorkspace]);
 
-  const runsQuery = useQuery({
-    ...convergenceRunsQueryOptions(api, ws, projectId ?? ""),
+  // The stream's state and its views. A server that predates stream state
+  // answers null, and the page lists the project's runs instead.
+  const streamQuery = useQuery({
+    ...convergenceStreamQueryOptions(api, ws, projectId ?? "", stream),
     enabled: !!ws && !!projectId,
   });
-  const runs = runsQuery.data ?? [];
+  const streamState = streamQuery.data;
+  const runsQuery = useQuery({
+    ...convergenceRunsQueryOptions(api, ws, projectId ?? ""),
+    enabled: !!ws && !!projectId && streamQuery.isSuccess && streamState === null,
+  });
+  const runs = streamState?.runs ?? runsQuery.data ?? [];
 
   // The project's review-workflow setting gates the awaiting-review element on
   // completed runs. Governed review is opt-out: only an explicit "false" hides
@@ -66,9 +76,10 @@ export function RunsRoute() {
   });
   const reviewEnabled = projectQuery.data?.properties?.workflow_enabled !== "false";
 
-  // The pre-flight estimate — fetched only while the consent dialog is open.
+  // The pre-flight estimate of the stream the dialog runs, fetched only while
+  // the consent dialog is open.
   const estimateQuery = useQuery({
-    ...convergenceEstimateQueryOptions(api, ws, projectId ?? ""),
+    ...convergenceEstimateQueryOptions(api, ws, projectId ?? "", stream),
     enabled: consentOpen && !!ws && !!projectId,
   });
   const estimate = estimateQuery.data;
@@ -106,7 +117,12 @@ export function RunsRoute() {
 
   const startRun = useMutation({
     mutationFn: (scope: ConvergenceRunScope) =>
-      api.startConvergenceRun(ws, projectId ?? "", { trigger: "manual", scope, confirmed: true }),
+      api.startConvergenceRun(ws, projectId ?? "", {
+        trigger: "manual",
+        stream,
+        scope,
+        confirmed: true,
+      }),
     onSuccess: (run, scope) => {
       capture(AnalyticsEvents.convergenceRunStarted, {
         scope,
@@ -124,6 +140,47 @@ export function RunsRoute() {
     mutationFn: (runId: string) => api.cancelConvergenceRun(ws, projectId ?? "", runId),
     onSuccess: () =>
       void queryClient.invalidateQueries({ queryKey: ["convergenceRuns", ws, projectId] }),
+  });
+
+  // Send the files that need a person back to drafting, and follow the run
+  // the request started.
+  const { can } = useCallerPermissions(projectId);
+  const tryAgain = useMutation({
+    mutationFn: () => api.tryNeedsPersonAgain(ws, projectId ?? "", stream ?? "main"),
+    onSuccess: (result) => {
+      if (result.run_id) setSelectedRunId(result.run_id);
+      void queryClient.invalidateQueries({ queryKey: ["convergenceRuns", ws, projectId] });
+    },
+  });
+
+  // Check the stream's translations again and draft again the failing ones
+  // a model wrote, and follow the run the request started.
+  const recheck = useMutation({
+    mutationFn: () => api.recheckStream(ws, projectId ?? "", stream ?? "main"),
+    onSuccess: (result) => {
+      if (result.run_id) setSelectedRunId(result.run_id);
+      void queryClient.invalidateQueries({ queryKey: ["convergenceRuns", ws, projectId] });
+    },
+  });
+
+  // AI translations made with an older prompt, and the decision on them: a
+  // member who manages the project translates them again or keeps them.
+  const olderPromptQuery = useQuery({
+    queryKey: ["olderPrompt", ws, projectId],
+    queryFn: () => api.getOlderPrompt(ws, projectId ?? ""),
+    enabled: !!projectId,
+  });
+  const olderPrompt = olderPromptQuery.data;
+  const decideOlderPrompt = useMutation({
+    mutationFn: (decision: "retranslate" | "keep") =>
+      decision === "keep"
+        ? api.keepOlderPrompt(ws, projectId ?? "")
+        : api.retranslateOlderPrompt(ws, projectId ?? "", stream ?? "main"),
+    onSuccess: (result) => {
+      if (result.run_id) setSelectedRunId(result.run_id);
+      void queryClient.invalidateQueries({ queryKey: ["olderPrompt", ws, projectId] });
+      void queryClient.invalidateQueries({ queryKey: ["convergenceRuns", ws, projectId] });
+    },
   });
 
   // As a live run reaches its terminal event, refresh the list so its row
@@ -171,9 +228,21 @@ export function RunsRoute() {
 
   return (
     <PageContainer width="wide" className="space-y-6">
+      {olderPrompt && !olderPrompt.retranslating && olderPrompt.policy === "ask" && (
+        <OlderPromptBanner
+          count={olderPrompt.count}
+          credits={olderPrompt.credits}
+          onRetranslate={
+            can("manage_project") ? () => decideOlderPrompt.mutate("retranslate") : undefined
+          }
+          onKeep={can("manage_project") ? () => decideOlderPrompt.mutate("keep") : undefined}
+          deciding={decideOlderPrompt.isPending}
+        />
+      )}
       <ConvergenceRunsList
         runs={runs}
-        loading={runsQuery.isLoading}
+        stream={streamState}
+        loading={streamQuery.isLoading || (streamState === null && runsQuery.isLoading)}
         selectedRunId={selectedRunId}
         starting={startRun.isPending}
         cancelingRunId={cancelRun.isPending ? cancelRun.variables : null}
@@ -192,6 +261,10 @@ export function RunsRoute() {
             onBuyCredits={goToBilling}
             onOpenReview={goToReviewSurface}
             onOpenReviewSurface={goToReviewSurface}
+            onTryAgain={can("manage_project") ? () => tryAgain.mutate() : undefined}
+            tryingAgain={tryAgain.isPending}
+            onRecheck={can("manage_project") ? () => recheck.mutate() : undefined}
+            rechecking={recheck.isPending}
           />
           <ConvergenceRunView
             model={model}

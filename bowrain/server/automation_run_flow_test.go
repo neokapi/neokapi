@@ -302,6 +302,7 @@ func TestCreateAutomationRule_ValidatesRunFlow(t *testing.T) {
 		{"no flow named", `[{"type":"run_flow","config":{}}]`, http.StatusBadRequest, "run_flow names no flow"},
 		{"unknown flow", `[{"type":"run_flow","config":{"flow":"nope"}}]`, http.StatusBadRequest, "flow not found"},
 		{"unknown action type", `[{"type":"webhook","config":{"url":"https://example.com"}}]`, http.StatusBadRequest, `unsupported action type "webhook"`},
+		{"retired new-locale action", `[{"type":"auto_translate_new_locale","config":{}}]`, http.StatusBadRequest, `unsupported action type "auto_translate_new_locale"`},
 		{"no actions", `[]`, http.StatusBadRequest, "at least one action"},
 		{"built-in flow", `[{"type":"run_flow","config":{"flow":"qa"}}]`, http.StatusCreated, ""},
 		{"project flow", `[{"type":"run_flow","config":{"flow":"mine"}}]`, http.StatusCreated, ""},

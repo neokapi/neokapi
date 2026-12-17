@@ -6,7 +6,6 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -17,6 +16,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/event"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/store/sqlitestore"
+	"github.com/neokapi/neokapi/bowrain/testutil/sqlitetest"
 	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/stretchr/testify/assert"
@@ -28,7 +28,7 @@ import (
 // the full block store / job queue.
 func newOrchestratorHarness(t *testing.T) (*Server, *bstore.ConvergenceRunStore) {
 	t.Helper()
-	cs, err := sqlitestore.NewSQLiteStore(filepath.Join(t.TempDir(), "runs.db"))
+	cs, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(t, "runs.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = cs.Close() })
 	require.NoError(t, cs.CreateProject(t.Context(), &platstore.Project{ID: "proj-1", Name: "proj-1"}))
@@ -44,7 +44,7 @@ func newOrchestratorHarness(t *testing.T) (*Server, *bstore.ConvergenceRunStore)
 // through the bus's group subscription.
 func newOnPushHarness(t *testing.T) (*Server, *bstore.ConvergenceRunStore) {
 	t.Helper()
-	cs, err := sqlitestore.NewSQLiteStore(filepath.Join(t.TempDir(), "runs.db"))
+	cs, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(t, "runs.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = cs.Close() })
 
@@ -54,6 +54,9 @@ func newOnPushHarness(t *testing.T) (*Server, *bstore.ConvergenceRunStore) {
 	runStore := bstore.NewConvergenceRunStore(cs.DB())
 	s := &Server{ConvergenceRunStore: runStore, ContentStore: cs, EventBus: bus}
 	s.convergence = newConvergenceOrchestrator(s)
+	s.convergence.reconcileEvery = 25 * time.Millisecond
+	s.convergence.StartReconciler()
+	t.Cleanup(func() { s.convergence.Close(context.Background()) })
 	s.subscribeConvergeOnPush()
 	return s, runStore
 }
@@ -61,8 +64,8 @@ func newOnPushHarness(t *testing.T) (*Server, *bstore.ConvergenceRunStore) {
 // TestConvergeOnPush_GroupSubscriptionTriggersRun proves the on-push trigger
 // still fires through its durable group subscription: a group handler receives
 // every event type, so the type dispatch must start a run for a completed push
-// and ignore everything else. Interleaved non-trigger events (a project update
-// without new_locales, an unrelated event type, and a push for a manual-policy
+// and ignore everything else. Interleaved non-trigger events (a project
+// update, an unrelated event type, and a push for a manual-policy
 // project) are published FIRST on the same subscriber, so the final run count
 // of one also proves they were ignored.
 func TestConvergeOnPush_GroupSubscriptionTriggersRun(t *testing.T) {
@@ -74,7 +77,7 @@ func TestConvergeOnPush_GroupSubscriptionTriggersRun(t *testing.T) {
 	}))
 
 	// Non-triggers, in order, on the single group handler:
-	s.EventBus.Publish(platev.Event{Type: platev.EventProjectUpdated, ProjectID: "proj-1"})     // no new_locales
+	s.EventBus.Publish(platev.Event{Type: platev.EventProjectUpdated, ProjectID: "proj-1"})     // a project update
 	s.EventBus.Publish(platev.Event{Type: platev.EventBlockUpdated, ProjectID: "proj-1"})       // unrelated type
 	s.EventBus.Publish(platev.Event{Type: platev.EventPushCompleted, ProjectID: "proj-manual"}) // manual policy
 	// The trigger:
@@ -100,23 +103,35 @@ func TestConvergeOnPush_GroupSubscriptionTriggersRun(t *testing.T) {
 	assert.Empty(t, manualRuns, "a manual-policy project must not converge on push")
 }
 
-// TestConvergeOnPush_NewLocaleTriggersRun proves the second trigger through the
-// same group subscription: EventProjectUpdated carrying new_locales starts a
-// run (the retired auto-translate-new-locale automation's replacement, F10).
-func TestConvergeOnPush_NewLocaleTriggersRun(t *testing.T) {
+// TestConvergeOnPush_AddedTargetLanguageMarksWork proves the recipe.changed
+// route through the same group subscription: a target language added through
+// the project update marks every item in it, even on a manual project.
+func TestConvergeOnPush_AddedTargetLanguageMarksWork(t *testing.T) {
 	s, runStore := newOnPushHarness(t)
 	ctx := context.Background()
-	require.NoError(t, s.ContentStore.CreateProject(ctx, &platstore.Project{ID: "proj-1", Name: "proj-1"}))
+	require.NoError(t, s.ContentStore.CreateProject(ctx, &platstore.Project{
+		ID: "proj-manual", Name: "proj-manual", ConvergePolicy: platstore.ConvergePolicyManual,
+	}))
 
 	s.EventBus.Publish(platev.Event{
-		Type: platev.EventProjectUpdated, ProjectID: "proj-1",
-		Data: map[string]string{"new_locales": "de-DE"},
+		ID: "recipe-1", Type: platev.EventRecipeChanged, ProjectID: "proj-manual",
+		Data: platev.RecipeChange{
+			Source:  "project",
+			Targets: &platev.TargetsChange{Before: []string{"nb"}, After: []string{"qpa"}},
+		}.Data(),
 	})
 
 	require.Eventually(t, func() bool {
-		runs, err := runStore.ListRuns(ctx, "proj-1", 10)
-		return err == nil && len(runs) == 1 && runs[0].FinishedAt != nil
-	}, 15*time.Second, 25*time.Millisecond, "a locale addition must start (and finish) a run")
+		owed, _, err := runStore.LanguagesOwed(ctx, "proj-manual", "main")
+		return err == nil && owed["qpa"]
+	}, 15*time.Second, 25*time.Millisecond, "the added language is marked on main")
+	owed, all, err := runStore.LanguagesOwed(ctx, "proj-manual", "main")
+	require.NoError(t, err)
+	assert.False(t, all)
+	assert.False(t, owed["nb"], "a removed language is not marked")
+	runs, err := runStore.ListRuns(ctx, "proj-manual", 10)
+	require.NoError(t, err)
+	assert.Empty(t, runs, "a manual project starts no run")
 }
 
 // convergingFuncs models a project that converges: each pending locale is fully
@@ -409,7 +424,7 @@ func TestOrchestrator_DriveFailed(t *testing.T) {
 }
 
 func TestRunForProject_IDOR(t *testing.T) {
-	cs, err := sqlitestore.NewSQLiteStore(filepath.Join(t.TempDir(), "runs.db"))
+	cs, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(t, "runs.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = cs.Close() })
 	ctx := context.Background()
@@ -466,16 +481,16 @@ func TestCountFailingBlocks(t *testing.T) {
 	clean.SetEdition(model.Variant(fr), model.Edition{Runs: []model.Run{{Text: &model.TextRun{Text: "Oui"}}}})
 	nonTranslatable := &model.Block{ID: "b3", Translatable: false}
 
-	cs, err := sqlitestore.NewSQLiteStore(filepath.Join(t.TempDir(), "checks.db"))
+	cs, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(t, "checks.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = cs.Close() })
 	require.NoError(t, cs.CreateProject(t.Context(), &platstore.Project{ID: "p1", Name: "p1"}))
 	require.NoError(t, cs.StoreBlocks(t.Context(), "p1", "main",
 		[]*model.Block{dropped, clean, nonTranslatable}))
 
-	failing, err := countFailingBlocks(t.Context(), cs, "p1", "main", []model.LocaleID{fr})
+	failing, err := countFailingBlocks(t.Context(), cs, "p1", "main", []model.LocaleID{fr}, nil, nil)
 	require.NoError(t, err)
-	assert.Equal(t, 1, failing[fr])
+	assert.Equal(t, 1, failing.byLocale[fr])
 }
 
 // The walk answers every locale from one pass, and answers each of them the
@@ -488,16 +503,16 @@ func TestCountFailingBlocks_AllLocalesInOneWalk(t *testing.T) {
 	b.SetEdition(model.Variant(fr), model.Edition{Runs: []model.Run{{Text: &model.TextRun{Text: "Bonjour"}}}})
 	b.SetEdition(model.Variant(de), model.Edition{Runs: []model.Run{{Text: &model.TextRun{Text: "Hallo "}}, {Ph: &model.PlaceholderRun{ID: "1", Disp: "{name}"}}}})
 
-	cs, err := sqlitestore.NewSQLiteStore(filepath.Join(t.TempDir(), "checks.db"))
+	cs, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(t, "checks.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = cs.Close() })
 	require.NoError(t, cs.CreateProject(t.Context(), &platstore.Project{ID: "p1", Name: "p1"}))
 	require.NoError(t, cs.StoreBlocks(t.Context(), "p1", "main", []*model.Block{b}))
 
-	failing, err := countFailingBlocks(t.Context(), cs, "p1", "main", []model.LocaleID{fr, de})
+	failing, err := countFailingBlocks(t.Context(), cs, "p1", "main", []model.LocaleID{fr, de}, nil, nil)
 	require.NoError(t, err)
-	assert.Equal(t, 1, failing[fr], "French dropped the placeholder")
-	assert.Zero(t, failing[de], "German kept it")
+	assert.Equal(t, 1, failing.byLocale[fr], "French dropped the placeholder")
+	assert.Zero(t, failing.byLocale[de], "German kept it")
 }
 
 // Coverage is derived from the blocks themselves, for every locale at once.
@@ -508,7 +523,7 @@ func TestBlockCoverage_CountsTranslatablesPerLocale(t *testing.T) {
 	untranslated := model.NewBlock("b2", "No")
 	nonTranslatable := &model.Block{ID: "b3", Translatable: false}
 
-	cs, err := sqlitestore.NewSQLiteStore(filepath.Join(t.TempDir(), "coverage.db"))
+	cs, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(t, "coverage.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = cs.Close() })
 	require.NoError(t, cs.CreateProject(t.Context(), &platstore.Project{ID: "p1", Name: "p1"}))
@@ -530,9 +545,10 @@ func TestBlockCoverage_NoLocalesReadsNothing(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, cov)
 
-	failing, err := countFailingBlocks(t.Context(), nil, "p1", "main", nil)
+	failing, err := countFailingBlocks(t.Context(), nil, "p1", "main", nil, nil, nil)
 	require.NoError(t, err)
-	assert.Empty(t, failing)
+	assert.Empty(t, failing.byLocale)
+	assert.Empty(t, failing.byItem)
 }
 
 func convergenceEventTypes(t *testing.T, payloads [][]byte) []string {

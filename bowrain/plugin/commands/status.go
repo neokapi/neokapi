@@ -3,6 +3,7 @@ package commands
 import (
 	"context"
 	"encoding/json"
+	"github.com/neokapi/neokapi/host"
 
 	"github.com/neokapi/neokapi/cli"
 	"github.com/neokapi/neokapi/core/ref"
@@ -16,7 +17,7 @@ import (
 // serverStatusCmd is the plumbing behind the built-in `kapi status` server
 // section: it emits the project's sync standing and in-flight convergence runs
 // as JSON on stdout. The built-in status command shells out to this
-// (`kapi-bowrain command server-status --json`) when the recipe has a bowrain:
+// (`kapi-bowrain command server-status --json`) when the recipe has a server:
 // block and merges the result under a "server" section: one standing report
 // across the transport and convergence layers.
 //
@@ -33,14 +34,16 @@ var serverStatusCmd = &cobra.Command{
 // serverStatusJSON is the exact shape the built-in `kapi status` merges under
 // its "server" section.
 type serverStatusJSON struct {
-	ServerURL   string           `json:"server_url"`
-	Project     string           `json:"project"`
-	PendingPush int              `json:"pending_push"`
-	PendingPull int              `json:"pending_pull"`
-	LastSync    string           `json:"last_sync,omitempty"`
-	ActiveRuns  []activeRunJSON  `json:"active_runs"`
-	Terminology *terminologyJSON `json:"terminology,omitempty"`
-	Governance  *governanceJSON  `json:"governance,omitempty"`
+	ServerURL   string          `json:"server_url"`
+	Project     string          `json:"project"`
+	PendingPush int             `json:"pending_push"`
+	PendingPull int             `json:"pending_pull"`
+	LastSync    string          `json:"last_sync,omitempty"`
+	ActiveRuns  []activeRunJSON `json:"active_runs"`
+	// Stream is the state of this checkout's stream on the server.
+	Stream      *host.ServerStream `json:"stream,omitempty"`
+	Terminology *terminologyJSON   `json:"terminology,omitempty"`
+	Governance  *governanceJSON    `json:"governance,omitempty"`
 	// Unreached is why the server could not be asked: a connector that could
 	// not be built from the recipe, or a server that did not answer. The push
 	// count is still this checkout's own, and the pull count is not known.
@@ -169,10 +172,18 @@ func runServerStatus(cmd *cobra.Command, _ []string) error {
 		return json.NewEncoder(cmd.OutOrStdout()).Encode(out)
 	}
 
-	// List in-flight runs (best-effort; a server that predates convergence runs
+	// The state of this checkout's stream, and its view in flight. A server
+	// that predates stream state answers none, and its in-flight runs are
+	// listed instead (best-effort; a server that predates convergence runs
 	// reports none).
 	if client := conn.Client(); client != nil {
-		if runs, rerr := client.ListConvergenceRuns(ctx, 10); rerr == nil {
+		st, serr := client.GetConvergenceStream(ctx, "")
+		if serr == nil && st != nil {
+			out.Stream = toServerStream(st)
+			if r := st.LatestRun; r != nil && r.State == "running" {
+				out.ActiveRuns = append(out.ActiveRuns, activeRunJSON{ID: r.ID, State: r.State, Passes: r.Passes, Stage: r.CurrentStage})
+			}
+		} else if runs, rerr := client.ListConvergenceRuns(ctx, 10); rerr == nil {
 			for _, r := range runs {
 				if r.State == "running" {
 					out.ActiveRuns = append(out.ActiveRuns, activeRunJSON{ID: r.ID, State: r.State, Passes: r.Passes, Stage: r.CurrentStage})
@@ -188,7 +199,7 @@ const timeRFC3339 = "2006-01-02T15:04:05Z07:00"
 
 // readLocalStanding fills in the counts a connector's status measures. The
 // push count compares this checkout with its sync cache, so it needs no server.
-func readLocalStanding(ctx context.Context, conn *bconn.BowrainSourceConnector, out *serverStatusJSON) {
+func readLocalStanding(ctx context.Context, conn *bconn.Connector, out *serverStatusJSON) {
 	status, err := conn.Status(ctx)
 	if err != nil {
 		return

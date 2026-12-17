@@ -28,7 +28,7 @@ import { extractDocument } from "../src/extract/index.ts";
 import { hashKey } from "../src/plugin/hash.ts";
 import { transform } from "../src/plugin/transform.ts";
 import { CONTEXT_SEPARATOR, type PluginOptions } from "../src/types.ts";
-import { tempDir } from "./temp-dir";
+import { tempDir } from "./temp-dir.ts";
 
 function extract(code: string): Document | null {
   return extractDocument(code, { filename: "Test.tsx" });

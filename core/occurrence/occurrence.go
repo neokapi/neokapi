@@ -2,7 +2,7 @@
 //
 // "Which blocks use this term, in which collection and document, and in which
 // language?" is a cross-layer question the merged project store answers
-// ([C-03]). The terms and the blocks live in one file, so the question is a
+// ([the context store and graph AD]). The terms and the blocks live in one file, so the question is a
 // join rather than two lookups and a merge in application code. It needs no
 // server and no account. A connected project asks the server the same
 // question over more dimensions.
@@ -12,13 +12,13 @@
 // The live join above is one answer; the same occurrences also settle into the
 // project's property graph. BuildGraph (graph.go) computes the uses_term /
 // in_collection subgraph, which a host writer upserts into `graph_nodes` /
-// `graph_edges`. Block nodes are keyed on content key (F-03), concept and
+// `graph_edges`. Block nodes are keyed on content key (the identity AD), concept and
 // collection nodes on their ids. UsesInCollections then answers "term → blocks →
 // collection" by traversal, a walk the two-table join has no shape for. The
 // identity vocabulary the graph keys on lives in graph.go, settled: a block is
 // its content, a coordinate is edge data.
 //
-// [C-03]: https://neokapi.org/docs/contribute/architecture/context/c-03-context-store-and-graph
+// [the context store and graph AD]: https://neokapi.org/docs/contribute/architecture/context/context-store-and-graph
 package occurrence
 
 import (

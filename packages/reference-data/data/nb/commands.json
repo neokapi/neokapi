@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-13T23:21:57Z",
+  "generatedAt": "2026-12-16T11:30:21Z",
   "commands": [
     {
       "id": "add",
@@ -9042,7 +9042,7 @@
       ],
       "examples": [
         "kapi share",
-        "kapi share --via bowrain https://app.bowrain.cloud",
+        "kapi share --via server https://app.bowrain.cloud",
         "kapi share --status"
       ],
       "offlineCapable": true,
@@ -10534,6 +10534,11 @@
           "usage": "fyll bare ut måltekstene som har eksakte treff i innholdsminnet, i én gjennomgang, uten leverandørkall",
           "default": "false",
           "type": "bool"
+        },
+        {
+          "name": "redraft",
+          "usage": "what to do with stored AI translations made with an older prompt: keep (serve them) or redraft (translate them again); unset asks at a terminal and keeps elsewhere",
+          "type": "string"
         },
         {
           "name": "server",

@@ -16,7 +16,7 @@ The pages on workspaces, the hub, review, the editor, memory, terms and
 connectors apply to both. This page covers what the window around the app
 adds: installation, sign-in, the connection to the server, and updates.
 
-## What the desktop app adds
+## What the desktop app adds {#what-the-desktop-app-adds}
 
 - A native window and menus.
 - Sign-in through your browser, once. The app keeps the session in the
@@ -31,14 +31,14 @@ The desktop app needs a connection to the server. It keeps no copy of your
 content, content memory or terms. The server holds all of it, the same as for
 the browser.
 
-## Installation
+## Installation {#installation}
 
 Install with Homebrew (`brew install --cask neokapi/tap/bowrain`) or download a
 build for your platform. The [installation page](/installation#bowrain-desktop)
 lists the direct, version-pinned links for the current release. From a
 terminal with kapi installed, `kapi ui` opens the app.
 
-## First sign-in
+## First sign-in {#first-sign-in}
 
 1. Launch Bowrain.
 2. Click **Sign in**. Your browser opens the server's sign-in page. After you
@@ -52,7 +52,7 @@ one, open **Server** under **Sign in** and pick **Use Bowrain Cloud** or
 app remembers it. A session you are signed in to stays on its own server until
 you sign out. Opening a Bowrain link from a server selects that server.
 
-### Preset the server for your organisation
+### Preset the server for your organisation {#preset-the-server-for-your-organisation}
 
 If your organisation runs its own server, you can preset it. The app then signs
 in there unless the person chooses another server. The app reads the preset
@@ -62,7 +62,7 @@ from three places and uses the first one that names a server:
    `io.github.neokapi.bowrain` preference domain with a configuration profile
    from your device management service. The app reads the value only when the
    profile enforces it, so a person cannot override it with `defaults write`.
-2. **The `BOWRAIN_SERVER_URL` environment variable.**
+2. **The `KAPI_SERVER_URL` environment variable.**
 3. **The app's config file.** Put the server in `config.json` in the app's
    configuration directory: `~/Library/Application Support/bowrain-desktop/`
    on macOS, `%AppData%\bowrain-desktop\` on Windows, and
@@ -83,7 +83,7 @@ for roles and permissions, and [The editor](/server/translation-editor) for
 the editing surfaces. To work on local files and project configuration, such
 as the `kapi.yaml` recipe, use [kapi](/getting-started/kapi-vs-bowrain).
 
-## When the server cannot be reached
+## When the server cannot be reached {#when-the-server-cannot-be-reached}
 
 If the server is unreachable when you launch the app, it shows a screen that
 says it can't reach your server. The app retries on its own and opens your
@@ -95,30 +95,30 @@ says so and offers **Retry**. The app reconnects on its own when the server is
 back, and live updates and presence resume. Your edits save to the server, so
 wait for the indicator to clear before you continue editing.
 
-## Closing with unsaved changes
+## Closing with unsaved changes {#closing-with-unsaved-changes}
 
 When you close the window or quit while edits are still on their way to the
 server, the app waits until they are saved before it closes. If they cannot be
 saved, it asks whether to close anyway.
 
-## Live updates and presence
+## Live updates and presence {#live-updates-and-presence}
 
 The desktop app shows the same presence and live updates as the browser. A
 reviewer in the browser and a contributor in the desktop app see each other on
 the project, and a change one of them saves appears in the other's view without
 a refresh. See [Real-time collaboration](/server/collaboration).
 
-## Updates
+## Updates {#updates}
 
 The app checks for new releases and installs them from inside the app. If you
 installed with Homebrew, `brew upgrade --cask bowrain` also updates it.
 
-## Usage statistics
+## Usage statistics {#usage-statistics}
 
 On first launch, the app tells you that it collects usage statistics. You can
 turn them off in **Settings**.
 
-## Platform
+## Platform {#platform}
 
 Bowrain Desktop runs as a native application on macOS, Windows and Linux. It
 needs no additional runtimes or dependencies.

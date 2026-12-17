@@ -3,185 +3,100 @@ title: Source Language Preparation
 sidebar_position: 3
 ---
 
-# Source Language Preparation
+# Prepare a page before translation
 
-Check, clean and prepare source-language content before a run translates it into every target language. kapi runs these checks locally and in CI.
+Your menu says “Dashboard”, but the English help text sends customers to
+the “control panel”. Correct the source before the same mismatch reaches
+the French and German pages.
 
-## Why fix the source first
+## Start with the source {#why-fix-the-source-first}
 
-A misspelled term, an inconsistent placeholder format or a missing sentence boundary in the source reappears in every target language. A fix in the source is one fix instead of one per language.
+Check where the instruction leads. If the control panel and the dashboard
+are different screens, ask the writer which screen the customer needs.
+Here both names refer to the page that shows account activity. The menu
+uses “Dashboard”, so the help text should say “Open the dashboard.”
 
-Common source problems:
+## Check the English files {#checks-on-source-content}
 
-- **Inconsistent terms**: the same concept called different things in different files
-- **Placeholder errors**: mismatched or malformed variables (for example `%s` vs `%d` mismatch)
-- **Whitespace issues**: trailing spaces, mixed line endings, zero-width characters
-- **Length problems**: strings too long for UI constraints
-- **Missing translations**: source strings without corresponding target entries
+Save this message as `src/locales/en/app.json` in a new directory.
 
-## Checks on Source Content
+```json
+{"open":"Open the control panel."}
+```
 
-Run quality checks directly on source files without any server connection:
+From that directory, check the English files. This example applies a rule
+only to the folder whose messages refer to the account dashboard.
 
 ```bash
-# Run the rule-based checks on source content
-kapi exec qa -i src/locales/en/ --source-lang en
-
-# Check the source against the terms store's forbidden and retired terms
-kapi check src/locales/en/ --termstore product-terms
-
-# Validate XML/HTML structure in source strings
-kapi xml-validation -i src/locales/en/
+kapi check src/locales/en/ --validate strict --forbid "control panel"
 ```
 
-### Built-In Rules
+The command exits **3**. The finding points to `app.json:open` and names
+the phrase to review. You can run this check before you have a project,
+a server connection or a translated file.
 
-The `qa` tool validates:
+### Read the findings {#built-in-rules}
 
-| Rule           | What It Checks                                                 |
-| -------------- | -------------------------------------------------------------- |
-| `whitespace`   | Leading/trailing whitespace, double spaces, mixed line endings |
-| `punctuation`  | Missing or mismatched sentence-ending punctuation              |
-| `placeholders` | Placeholder format consistency and completeness                |
-| `terminology`  | Required terms present and correctly used                      |
-| `length`       | String length within configured limits                         |
-| `patterns`     | Custom regex patterns (for example brand name capitalization)  |
-| `characters`   | Invalid or unexpected Unicode characters                       |
+`--validate strict` asks the file reader to report structural and encoding
+problems and makes major problems fail the check. `--forbid` adds a pattern
+to look for in the source text. The phrase in this exercise is an editorial
+decision for this folder.
 
-## Example Flows for Source Prep
+A comparison of placeholders or required translations needs a target.
+Run those checks once you have a [draft](/cli/use-cases/website-translation).
 
-### Term Consistency Check
+## Apply the decision {#example-flows-for-source-prep}
 
-Create `flows/source-checks.yaml`, with `flows_dir: flows` in `kapi.yaml`:
+### Use the same term across pages {#term-consistency-check}
 
-Step config keys are the tool's own schema keys, in camelCase; see
-[the tool reference](https://neokapi.github.io/reference/tools/qa).
-kapi ignores an unrecognized key without an error, so a misspelled key
-silently drops its check. The locale comes from the run's `--target-lang`, so
-one flow serves every locale.
+If the rule also applies to other pages, record the decision on the
+[concept](/server/terminology) and review its scope. In a connected
+project, [pull](/cli/commands/pull) the reviewed terms and check the
+source with `kapi check src/locales/en/`. A forbidden term can fail a
+source check. An advisory rule reports the use for review.
 
-```yaml
-name: source-checks
-description: Validate source content quality before translation
-
-steps:
-  - tool: term-check
-    config:
-      case_sensitive: true
-
-  - tool: placeholder-check
-    config:
-      flag_extra: true
-
-  - tool: qa
-    config:
-      check_double_spaces: true
-      check_doubled_word: true
-      check_patterns: true
-      check_target_inconsistency: true
-```
-
-Run it, then gate on the findings. The flow annotates the content, and
-`kapi check` turns the findings into an exit code:
+### Estimate the work {#scoping-and-content-stats}
 
 ```bash
-kapi run source-checks --target-lang fr
-kapi check src/locales/en/*.json --target src/locales/fr/app.json \
-  --target-lang fr
+kapi inspect --stats src/locales/en/app.json
 ```
 
-The command exits non-zero when a finding fails; advisory findings are
-reported and fail nothing.
+The example has one block. In a project with target languages and paths,
+use [`kapi up --plan`](/cli/commands/up) to see what content memory can
+supply and what remains to translate.
 
-### Scoping and Content Stats
+### Correct the instruction {#cleanup}
 
-Before starting a project, analyze the source content:
+Keep the message key and replace the text in `app.json`.
 
-```bash
-# Content stats (blocks, words, characters) across all source files
-kapi inspect --stats src/locales/en/*.json
-
-# Memory reuse, remaining work, and token estimate for the pending locales
-kapi up --plan
+```json
+{"open":"Open the dashboard."}
 ```
 
-### Cleanup
+Repeat the original check with `--forbid "control panel"`. It exits **0**
+for the corrected file. Read the instruction in the interface before you
+send it for translation.
 
-`case-transform` normalizes the source; `whitespace-correct` tidies the target
-against it, so it runs after a target exists. Step config keys are camelCase,
-the same spelling as the tool's schema, which
-[the tool reference](https://neokapi.github.io/reference/tools/whitespace-correct)
-lists.
+## Check changes before merging {#ci-integration}
+
+### Before a push {#pre-push-check-gate}
+
+Run the same source check from the repository root. You can also include
+it in an existing pre-push hook. Keep the exit status so a failing check
+stops the push.
+
+### GitHub Actions {#github-actions}
+
+In a [workflow that installs kapi](/cli/use-cases/github-actions), add
+this step after checkout and setup. It checks the files in the pull
+request's working tree without calling Bowrain.
 
 ```yaml
-name: cleanup
-description: Normalize source case, then tidy the target's whitespace
-
-steps:
-  - tool: case-transform
-    config:
-      mode: title
-      apply_source: true
-
-  - tool: whitespace-correct
-    config:
-      normalize_spaces: true
-      match_source_whitespace: true
-      remove_zero_width_chars: true
+- name: Check account instructions
+  run: kapi check src/locales/en/ --validate strict --forbid "control panel"
 ```
 
-## CI Integration
+## Related {#related}
 
-### Pre-Push Check Gate
-
-Add the source checks to your CI pipeline so content that fails validation is never pushed to the server. Declare local automation rules at the top level of your `kapi.yaml` recipe:
-
-```yaml
-automations:
-  - name: checks-before-push
-    trigger: pre-push
-    actions:
-      - type: run_flow
-        config:
-          flow: source-checks
-          fail_on_error: true
-```
-
-### GitHub Actions
-
-Run the source checks on every pull request that modifies content files:
-
-```yaml
-name: Source checks
-
-on:
-  pull_request:
-    paths:
-      - "src/locales/en/**"
-
-jobs:
-  source-checks:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: neokapi/setup-kapi@v1
-        with:
-          version: "1.2.0"
-          plugins: bowrain@1.2.0
-
-      - name: Run the source checks
-        run: kapi run source-checks
-
-      - name: Content stats report
-        run: kapi inspect --stats src/locales/en/*.json --json
-```
-
-This catches source-language issues at the PR stage, before they propagate to translations.
-
-## Related
-
-- [Flows](/cli/flows/overview): available tools and flow configuration
-- [Terms](https://neokapi.github.io/framework/terminology): managing terms stores
-- [Rule-based checks](https://neokapi.github.io/framework/checks/rule-checks): rule-based content checks
-- [GitHub Actions](/cli/use-cases/github-actions): CI/CD integration
+- [Translate and review a help page](/cli/use-cases/website-translation)
+- [Check translations against workspace terms](/cli/use-cases/brand-terminology-ci)

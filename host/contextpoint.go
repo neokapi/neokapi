@@ -350,7 +350,7 @@ type ContextPointSources struct {
 	VoiceErr error
 	// Rules are what the project's context operations add at this point: the
 	// established rules widened to the workspace, and the suggestions awaiting a
-	// decision (C-11). Read through App.ContextRulesAt, the seam a check
+	// decision (the context operations AD). Read through App.ContextRulesAt, the seam a check
 	// resolves them with.
 	Rules contextop.Resolution
 	// Suggestions are this project's undecided operations, newest first, as the
@@ -581,7 +581,7 @@ func (a *App) ContextSourcesAt(cmd Command, req ContextPointRequest) (ContextPoi
 
 	// What the project's context operations add at this point: rules
 	// established and widened, and the suggestions nobody has established yet
-	// (C-11). Read through ContextRulesAt, the same seam a check resolves them
+	// (the context operations AD). Read through ContextRulesAt, the same seam a check resolves them
 	// with, so a suggestion an answer mentions is one a check reports.
 	if rules, rerr := a.ContextRulesAt(ctx, projectPath, point); rerr == nil {
 		src.Rules = rules

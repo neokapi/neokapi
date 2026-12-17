@@ -33,7 +33,7 @@ run() {
 	local dir=$1 start=$SECONDS
 	shift
 	(cd "$dir" && env -u KAPI_CONFIG_DIR -u KAPI_DATA_DIR -u KAPI_PLUGINS_DIR -u KAPI_DESKTOP_CONFIG_DIR \
-		-u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_CACHE_HOME -u BOWRAIN_CONFIG_DIR -u BOWRAIN_DESKTOP_CONFIG_DIR \
+		-u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_CACHE_HOME -u KAPI_SERVER_CONFIG_DIR -u BOWRAIN_DESKTOP_CONFIG_DIR \
 		-u CLAUDE_CONFIG_DIR -u KAPI_HOME_DIR -u VP_HOME \
 		HOME="$sentinel/home" GOCACHE="$gocache" GOMODCACHE="$gomodcache" GOPATH="$gopath" \
 		go test -trimpath -tags fts5 -count=1 "$@" >"$log" 2>&1) || {

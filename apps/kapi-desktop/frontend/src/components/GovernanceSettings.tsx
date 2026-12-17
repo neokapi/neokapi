@@ -22,8 +22,9 @@ import {
   SettingsRow,
   TagInput,
   VoiceBindingSelect,
+  formatList,
 } from "@neokapi/ui-primitives";
-import { t } from "@neokapi/i18n-react/runtime";
+import { t, useNeokapi } from "@neokapi/i18n-react/runtime";
 import { call } from "../hooks/useApi";
 import { qk } from "../lib/queryKeys";
 import { ChannelMap } from "./channels/ChannelMap";
@@ -59,12 +60,18 @@ export interface GovernanceSettingsProps {
 
 const NONE = "__none__";
 
+/** Items joined the way the UI language lists them: "A, B and C". */
+function listOf(items: string[], locale: string): string {
+  return formatList(items, { uiLocale: locale });
+}
+
 export function GovernanceSettings({
   tabID,
   project,
   onUpdate,
   governance: injected,
 }: GovernanceSettingsProps) {
+  const { locale } = useNeokapi();
   const query = useQuery({
     queryKey: qk.recipeGovernance(tabID),
     queryFn: () => call<RecipeGovernance>("RecipeGovernance", tabID),
@@ -94,9 +101,16 @@ export function GovernanceSettings({
               axes={governance.axes}
               allowNewAxis
               emptyText={t("Every collection sits at the project's own point.")}
-              note={t("{axes} come from a collection's channel.", {
-                axes: structural.map((a) => a.axis).join(" and "),
-              })}
+              note={t(
+                "{count, plural, one {{axes} comes from a collection's channel.} other {{axes} come from a collection's channel.}}",
+                {
+                  count: structural.length,
+                  axes: listOf(
+                    structural.map((a) => a.axis),
+                    locale,
+                  ),
+                },
+              )}
               onChange={(coordinates) => updateDefaults({ coordinates })}
             />
           </SettingsRow>

@@ -4,7 +4,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { router, Stack } from "expo-router";
 import { ScrollView, View } from "react-native";
-import { useTranslation } from "react-i18next";
+import { t } from "@neokapi/i18n-react/runtime";
 
 import { Cell, Section } from "../components/Grouped";
 import { QueryState } from "../components/List";
@@ -12,7 +12,6 @@ import { EmptyState } from "../components/home/parts";
 import { useAuth } from "../lib/auth";
 
 export default function ReviewLanguagesPicker() {
-  const { t } = useTranslation();
   const { client } = useAuth();
   const all = useQuery({
     queryKey: ["projects-everywhere"],
@@ -28,7 +27,7 @@ export default function ReviewLanguagesPicker() {
   if (!all.data) {
     return (
       <View className="bg-background flex-1">
-        <Stack.Screen options={{ title: t("follow.title") }} />
+        <Stack.Screen options={{ title: t("Languages you review") }} />
         <QueryState query={all} />
       </View>
     );
@@ -41,13 +40,19 @@ export default function ReviewLanguagesPicker() {
       contentInsetAdjustmentBehavior="automatic"
       contentContainerClassName="gap-7 pt-4 pb-12"
     >
-      <Stack.Screen options={{ title: t("follow.title") }} />
-      {groups.length === 0 ? <EmptyState icon="folder-open" title={t("follow.pickEmpty")} /> : null}
+      <Stack.Screen options={{ title: t("Languages you review") }} />
+      {groups.length === 0 ? (
+        <EmptyState icon="folder-open" title="You are not a member of any project yet." />
+      ) : null}
       {groups.map((g, i) => (
         <Section
           key={g.workspace.slug}
           header={g.workspace.name}
-          footer={i === groups.length - 1 ? t("follow.pickFooter") : undefined}
+          footer={
+            i === groups.length - 1
+              ? t("Pick a project to choose the languages you review there.")
+              : undefined
+          }
         >
           {g.projects.map((p) => (
             <Cell

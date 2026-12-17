@@ -93,6 +93,20 @@ CREATE INDEX IF NOT EXISTS idx_graph_edges_target ON graph_edges(target);
 CREATE INDEX IF NOT EXISTS idx_graph_edges_label ON graph_edges(label);
 CREATE INDEX IF NOT EXISTS idx_graph_edges_props ON graph_edges USING gin (properties);
 `
+	// The DDL is only run when an object is missing. CREATE INDEX IF NOT
+	// EXISTS takes a SHARE lock on its table before it checks the name, so
+	// running it against a live database queues behind every open write to
+	// graph_nodes and graph_edges, blocks new ones, and deadlocks with a
+	// writer that touches the two tables in the other order. On a replica
+	// starting beside a running one, that wait outlasts the health check.
+	present, err := graphSchemaPresent(ctx, s.pool)
+	if err != nil {
+		return fmt.Errorf("ensure graph schema: inspect catalog: %w", err)
+	}
+	if present {
+		return nil
+	}
+
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("ensure graph schema: begin: %w", err)
@@ -103,10 +117,46 @@ CREATE INDEX IF NOT EXISTS idx_graph_edges_props ON graph_edges USING gin (prope
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, graphSchemaLockKey); err != nil {
 		return fmt.Errorf("ensure graph schema: acquire lock: %w", err)
 	}
+	// Another replica may have created the schema while this one waited.
+	present, err = graphSchemaPresent(ctx, tx)
+	if err != nil {
+		return fmt.Errorf("ensure graph schema: inspect catalog: %w", err)
+	}
+	if present {
+		return nil
+	}
 	if _, err := tx.Exec(ctx, ddl); err != nil {
 		return fmt.Errorf("ensure graph schema: %w", err)
 	}
 	return tx.Commit(ctx)
+}
+
+// graphSchemaObjects names every relation EnsureGraph creates.
+var graphSchemaObjects = []string{
+	"graph_nodes",
+	"graph_edges",
+	"idx_graph_nodes_label",
+	"idx_graph_nodes_props",
+	"idx_graph_edges_source",
+	"idx_graph_edges_target",
+	"idx_graph_edges_label",
+	"idx_graph_edges_props",
+}
+
+// graphSchemaPresent reports whether every relation in graphSchemaObjects
+// exists on the search path. to_regclass resolves names without locking the
+// relations, so the check never waits on traffic to the graph tables.
+func graphSchemaPresent(ctx context.Context, q interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}) (bool, error) {
+	var n int
+	err := q.QueryRow(ctx,
+		`SELECT count(*) FROM unnest($1::text[]) AS o(name) WHERE to_regclass(o.name) IS NOT NULL`,
+		graphSchemaObjects).Scan(&n)
+	if err != nil {
+		return false, err
+	}
+	return n == len(graphSchemaObjects), nil
 }
 
 // --------------------------------------------------------------------------

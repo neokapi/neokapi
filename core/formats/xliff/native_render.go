@@ -276,7 +276,7 @@ func sourceBodyIsCurrent(sa *SourceBodyNativeAnnotation, block *model.Block) boo
 		// or an annotation that lost its snapshot, which must not be trusted.
 		return len(format.AuthoritativeRuns(block)) == 0
 	}
-	return model.RunsEditText(format.AuthoritativeRuns(block)) == sa.SourceAsRead
+	return model.RunsWitnessText(format.AuthoritativeRuns(block)) == sa.SourceAsRead
 }
 
 // emitInlinesOpts walks an inline tree and emits XML. Two things decide where a

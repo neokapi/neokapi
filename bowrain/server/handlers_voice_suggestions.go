@@ -58,7 +58,7 @@ var errVoiceNotProjected = errors.New("the workspace's voice profiles are not ke
 func (s *Server) projectVoiceSuggestions(ctx context.Context, projectID string) ([]workspace.Op, *projectLogView, error) {
 	proj, err := s.ContentStore.GetProject(ctx, projectID)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, noSuchProject(err)
 	}
 	if proj == nil || proj.WorkspaceID == "" {
 		return nil, nil, errors.New("the project is in no workspace")
@@ -97,7 +97,7 @@ func (s *Server) HandleListVoiceSuggestions(c *echo.Context) error {
 		return c.JSON(http.StatusOK, VoiceSuggestionsResponse{Suggestions: []VoiceSuggestion{}})
 	}
 	if err != nil {
-		return serverErr(c, err)
+		return projectErr(c, err)
 	}
 	out := VoiceSuggestionsResponse{Suggestions: []VoiceSuggestion{}}
 	for _, sg := range ops {
@@ -136,7 +136,7 @@ func (s *Server) resolveVoiceSuggestion(c *echo.Context, by string) error {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "no such suggestion awaiting review"})
 	}
 	if err != nil {
-		return serverErr(c, err)
+		return projectErr(c, err)
 	}
 	var target *workspace.Op
 	for i := range ops {

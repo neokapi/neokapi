@@ -16,8 +16,8 @@ import (
 //
 // So each takes a transaction-scoped advisory lock on the stream before its
 // first write. A push, and a removal made directly, hold it exclusively. Block
-// writes share it with each other, so they still run side by side, and wait for
-// an applying push to commit. A write-back that waited finds the rows the push
+// writes and recorded decisions share it with each other, so they still run
+// side by side, and wait for an applying push to commit. A write-back that waited finds the rows the push
 // removed or changed, and its guarded update skips them. The lock is released
 // when the transaction ends.
 

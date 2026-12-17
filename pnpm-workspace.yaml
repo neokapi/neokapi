@@ -58,7 +58,7 @@ catalog:
 
 # Cross-workspace version pins (was the root package.json npm "overrides").
 overrides:
-  "@tanstack/react-query": "5.108.4"
+  "@tanstack/react-query": "5.108.7"
   "webpackbar": "^7.0.0"
   vite@*: 'catalog:'
 
@@ -97,3 +97,13 @@ permissions:
     skills: false
   expo-sqlite:
     skills: false
+
+# A pnpm of another version than package.json#packageManager stops instead of
+# switching to the pinned one. A pnpm 11 switch writes the pinned pnpm into
+# pnpm-lock.yaml in its own form (an `@pnpm/exe` entry and tarball URLs), which
+# the pinned pnpm then rejects and scripts/check-lockfile-idempotent.sh
+# reports. A developer machine meets this when a global pnpm 11 comes first on
+# PATH: Vite+ asks that pnpm for its version before it runs its own, and the
+# question alone rewrites the lockfile. With `error`, Vite+ runs the pnpm it
+# manages instead.
+pmOnFail: error

@@ -3,7 +3,7 @@
 // on the web, where the document preview draws the file as its format does.
 import { Stack, useLocalSearchParams } from "expo-router";
 import { Linking, Pressable, Text } from "react-native";
-import { useTranslation } from "react-i18next";
+import { t } from "@neokapi/i18n-react/runtime";
 
 import { DocumentView } from "../../../../../components/explore/DocumentView";
 import { useAuth } from "../../../../../lib/auth";
@@ -11,7 +11,6 @@ import { documentLinkOf, exploreLink } from "../../../../../lib/exploreLink";
 import { routeValue } from "../../../../../lib/routeParams";
 
 export default function DocumentScreen() {
-  const { t } = useTranslation();
   const { session } = useAuth();
   const params = useLocalSearchParams<{
     ws: string;
@@ -41,7 +40,7 @@ export default function DocumentScreen() {
     <>
       <Stack.Screen
         options={{
-          title: t("explore.document.title"),
+          title: t("Document"),
           headerRight: web
             ? () => (
                 <Pressable
@@ -50,7 +49,7 @@ export default function DocumentScreen() {
                   hitSlop={8}
                   onPress={() => void Linking.openURL(web).catch(() => undefined)}
                 >
-                  <Text className="text-primary text-base">{t("explore.openOnWeb")}</Text>
+                  <Text className="text-primary text-base">Open on web</Text>
                 </Pressable>
               )
             : undefined,

@@ -232,11 +232,27 @@ func (st *staged) run(ctx context.Context) error {
 				}
 				continue
 			}
-			if !s.h.materialize || je.file.Bilingual || !je.drifted(ix) {
+			if !s.h.materialize || je.file.Bilingual || !je.exists {
 				continue
 			}
-			// The translation no longer holds the document's blocks: it
-			// follows the document again even though no content changed.
+			// The translation follows the document even though no content
+			// changed: its blocks, and every value of the document outside
+			// them, such as a key the recipe does not translate. It is
+			// rendered in memory and staged only when its bytes differ from
+			// the file's, so a file that already follows the document gets no
+			// staged sibling and its directory is left untouched.
+			var out bytes.Buffer
+			if err := st.editionPass(ctx, je, nil, nil, nil)(&out); err != nil {
+				return err
+			}
+			sum := sha256.Sum256(out.Bytes())
+			if "sha256:"+hex.EncodeToString(sum[:]) == digest {
+				continue
+			}
+			if f.tmp, f.after, f.diff, err = st.writeBytes(ctx, je.file.Path, source{path: je.file.Path}, out.Bytes()); err != nil {
+				return err
+			}
+			continue
 		}
 		if err := st.writeEdition(ctx, f, je, ix, changed[i], gone[i]); err != nil {
 			return err
@@ -402,31 +418,11 @@ func (st *staged) writeEdition(ctx context.Context, f *stagedFile, je *joinedEdi
 	if inPlace {
 		return st.writeEditionInPlace(ctx, f, je, ix, changed, gone)
 	}
-	src := s.ownSource()
-	si := 0
 	// written maps the id of each block the change gave new runs to its
 	// place in the document, for a block the writer refuses.
 	written := map[string]int{}
 	var err error
-	f.tmp, f.after, f.diff, err = st.write(ctx, je.file.Path, source{path: je.file.Path}, func(out io.Writer) error {
-		return pass{src: src, format: s.doc.Format, locale: s.doc.SourceLocale, encoding: s.doc.Encoding, out: out,
-			writeLocale: je.key.Locale, writerSource: src,
-			fn: func(b *model.Block) error {
-				runs, ok := changed[si]
-				if ok && !gone[si] {
-					written[b.ID] = si
-				}
-				if ti, paired := je.match[si]; !ok && paired {
-					// A block the change leaves keeps what the file held.
-					runs, ok = je.held(ti)
-				}
-				if ok && !gone[si] {
-					b.SetEdition(je.key, model.Edition{Runs: runs})
-				}
-				si++
-				return nil
-			}}.run(ctx)
-	})
+	f.tmp, f.after, f.diff, err = st.write(ctx, je.file.Path, source{path: je.file.Path}, st.editionPass(ctx, je, changed, gone, written))
 	if err != nil {
 		return st.refuseWritten(err, s.doc.Format.Name, func(id string, _ model.LocaleID) (editedEdition, bool) {
 			at, ok := written[id]
@@ -449,6 +445,35 @@ func (st *staged) writeEdition(ctx context.Context, f *stagedFile, je *joinedEdi
 		return st.restructureEditionFile(ctx, f, je, removed, nil)
 	}
 	return st.verifyEditionRemoved(ctx, f, je, removed)
+}
+
+// editionPass returns a writer of edition je's file from the document's
+// skeleton: each block takes the runs changed gives it, or else what the file
+// held for it, and a block in gone takes neither. written, when not nil,
+// receives the place of each block changed gave new runs.
+func (st *staged) editionPass(ctx context.Context, je *joinedEdition, changed map[int][]model.Run, gone map[int]bool, written map[string]int) func(io.Writer) error {
+	s := st.s
+	src := s.ownSource()
+	return func(out io.Writer) error {
+		si := 0
+		return pass{src: src, format: s.doc.Format, locale: s.doc.SourceLocale, encoding: s.doc.Encoding, out: out,
+			writeLocale: je.key.Locale, writerSource: src,
+			fn: func(b *model.Block) error {
+				runs, ok := changed[si]
+				if ok && !gone[si] && written != nil {
+					written[b.ID] = si
+				}
+				if ti, paired := je.match[si]; !ok && paired {
+					// A block the change leaves keeps what the file held.
+					runs, ok = je.held(ti)
+				}
+				if ok && !gone[si] {
+					b.SetEdition(je.key, model.Edition{Runs: runs})
+				}
+				si++
+				return nil
+			}}.run(ctx)
+	}
 }
 
 // stageKept stages the change to an edition a keeper holds: the blocks the

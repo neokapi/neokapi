@@ -18,14 +18,18 @@ import (
 // nothing in the run says so.
 var ErrDetachedHEAD = errors.New(
 	"this checkout is on a detached HEAD, so there is no branch to take the stream from: " +
-		"pass --stream, or set BOWRAIN_STREAM, or name one under the recipe's server stream")
+		"pass --stream, or set " + StreamEnvVar + ", or name one under the recipe's server stream")
+
+// StreamEnvVar names the environment variable that states the stream when no
+// --stream flag does. It is the second link of the ResolveStream chain.
+const StreamEnvVar = "KAPI_STREAM"
 
 // ResolveStream determines the active stream name of the project at root using
 // the resolution chain:
 //
 //  1. flagValue (e.g. --stream)
-//  2. BOWRAIN_STREAM environment variable
-//  3. configStream (recipe's bowrain.stream field), unless empty or $auto
+//  2. KAPI_STREAM environment variable (StreamEnvVar)
+//  3. configStream (recipe's server.stream field), unless empty or $auto
 //  4. CI / git branch auto-detection, in the checkout that holds root
 //  5. "main" fallback
 //
@@ -42,7 +46,7 @@ func ResolveStream(root, flagValue, configStream string) (string, error) {
 	if flagValue != "" {
 		return schema.NormalizeStreamName(flagValue), nil
 	}
-	if env := os.Getenv("BOWRAIN_STREAM"); env != "" {
+	if env := os.Getenv(StreamEnvVar); env != "" {
 		return schema.NormalizeStreamName(env), nil
 	}
 	if configStream != "" && configStream != schema.StreamAuto {

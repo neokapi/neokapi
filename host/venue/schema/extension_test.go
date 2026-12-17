@@ -199,7 +199,7 @@ func TestBoolDecoder_RejectsString(t *testing.T) {
 func TestRecipeValidate_SurfacesServerDecoderError(t *testing.T) {
 	src := `
 version: v1
-bowrain:
+server:
   url: "not a url"
 `
 	var p coreproj.KapiProject
@@ -249,7 +249,7 @@ collections:
         collection: app-strings
 plugins:
   okapi-bridge: "^1.47.0"
-bowrain:
+server:
   url: https://bowrain.example.com/my-team/abc123
   stream: $auto
 automations:

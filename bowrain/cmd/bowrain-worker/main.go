@@ -29,7 +29,9 @@ import (
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/credentials"
 	"github.com/neokapi/neokapi/bowrain/crypto"
+	"github.com/neokapi/neokapi/bowrain/delivery"
 	bowevent "github.com/neokapi/neokapi/bowrain/event"
+	"github.com/neokapi/neokapi/bowrain/functionrunner"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
 	sqlmemory "github.com/neokapi/neokapi/bowrain/memory"
@@ -230,16 +232,52 @@ func runWorker(dbURL string) error {
 
 	// Expose the DB pool's saturation as Prometheus gauges.
 	observe.RegisterDBStats(pgdb.DB, "worker")
+	// And write them to the log once a minute, where CloudWatch reads them.
+	stopPoolLog := observe.StartDBPoolLog(pgdb.DB, pgdb.Pool(), "worker", time.Minute)
+	defer stopPoolLog()
+
+	// The workspaces allowed the simulated pseudo-ai provider, by id.
+	pseudoAI := jobs.ParsePseudoAIAccess(os.Getenv(jobs.PseudoAIWorkspacesEnv))
+	if n := pseudoAI.Len(); n > 0 {
+		slog.Info("pseudo-ai provider enabled", "workspaces", n)
+	}
+
+	// Every model call this worker makes, in any job, is held to its
+	// provider's limits, which every worker task shares through PostgreSQL.
+	// The quota store's migrations created the limiter's tables.
+	platformLimits, err := jobs.PlatformRateLimitsFromEnv()
+	if err != nil {
+		return err
+	}
+	jobs.UseAIRateLimiter(jobs.NewAIRateLimiter(pgdb, platformLimits))
+
+	// One workspace runs at most this share of the AI jobs while another
+	// workspace has AI jobs waiting.
+	workspaceShare, err := jobs.WorkspaceShareFromEnv()
+	if err != nil {
+		return err
+	}
 
 	// Build translation worker dependencies.
 	translationDeps := &jobs.WorkerDeps{
-		QueueName:     "translation",
-		JobStore:      pgJS,
-		ContentStore:  cs,
-		CredStore:     credStore,
-		ProviderStore: providerStore,
-		Queue:         translationQueue,
-		QuotaStore:    pgQS,
+		// Jobs run side by side: a drafting job mostly waits on the model.
+		Concurrency:    translationConcurrency(),
+		WorkspaceShare: workspaceShare,
+		QueueName:      "translation",
+		JobStore:       pgJS,
+		ContentStore:   cs,
+		CredStore:      credStore,
+		ProviderStore:  providerStore,
+		PseudoAI:       pseudoAI,
+		// A warning or an error a job writes to its run log reaches the
+		// service log too. Progress lines, one per chunk, stay in the run log.
+		LogFunc: func(stepID, level, message string, _ map[string]string) {
+			if level == "warn" || level == "error" {
+				slog.Warn("translation: "+message, "step_id", stepID, "level", level)
+			}
+		},
+		Queue:      translationQueue,
+		QuotaStore: pgQS,
 		// content memory-first convergence: give the worker per-workspace content memory access so a
 		// convergence translation job recycles exact/near-exact matches before
 		// paying for AI, and ingest seeds pushed targets into the content memory. Mirrors the
@@ -253,6 +291,9 @@ func runWorker(dbURL string) error {
 		// A job the platform's AI service refused opens the outage the
 		// server pauses runs on, alerts on once, and probes for recovery.
 		Outage: jobs.NewAIOutageStore(pgdb),
+		// Draft jobs count the drafts that leave an item owing work, and
+		// leave an item to a person after too many (#4398).
+		DraftWork: bstore.NewConvergenceRunStore(pgdb.DB),
 	}
 
 	// Auth store: consulted for the workspace-level default voice profile
@@ -387,6 +428,30 @@ func runWorker(dbURL string) error {
 		}
 	}
 
+	// Content delivery: the worker publishes each project's translations
+	// bundle to the delivery bucket, when main goes quiet after an item
+	// converged and when a member asks through the API. Only the worker's task
+	// role may write there, so the server never publishes.
+	if delivery.Configured() && translationDeps.EventBus != nil {
+		if sink, err := delivery.NewS3SinkFromEnv(ctx); err != nil {
+			slog.Warn("content delivery is not configured", "error", err)
+		} else {
+			consumer := &delivery.Consumer{
+				Publisher: &delivery.Publisher{
+					Content: pgCS, Bars: bstore.NewDeliveryBarStore(pgdb.DB), Sink: sink,
+					ServerVersion: version.Version,
+				},
+				Claims: bstore.NewEventClaimStore(pgdb.DB),
+			}
+			consumer.Publisher.Locks = bstore.NewProjectLocks(pgdb.DB, "content-delivery")
+			if authStore != nil {
+				consumer.Publisher.Workspaces = authStore
+			}
+			consumer.Subscribe(translationDeps.EventBus)
+			slog.Info("content delivery publisher started", "bucket", os.Getenv(delivery.EnvBucket))
+		}
+	}
+
 	// A source write that collects no lapses of its own (an ingest) records
 	// the proposed approvals it lapsed once it commits.
 	pgCS.OnSourceApprovalsLapsed(func(ctx context.Context, actor string, lapsed []store.LapsedSourceApproval) {
@@ -515,6 +580,12 @@ func runWorker(dbURL string) error {
 
 	g, ctx := errgroup.WithContext(ctx)
 
+	// Hosted functions: probe the runner when BOWRAIN_FUNCTIONS_ENABLED is
+	// set, so turning them on shows in the logs and on /readyz before any
+	// job uses them. The probe never fails the worker.
+	functions := functionrunner.ProbeFromEnv(slog.Default())
+	go functions.Run(ctx)
+
 	// Health endpoint for liveness/readiness probes.
 	healthPort := envOrDefault("BOWRAIN_HEALTH_PORT", "8081")
 	g.Go(func() error {
@@ -561,6 +632,14 @@ func runWorker(dbURL string) error {
 				if overall == "ready" {
 					overall = "degraded"
 				}
+			}
+
+			// Function runner, from the probe's last result. Down degrades;
+			// no job depends on it yet.
+			fn := functions.Status()
+			components["functions"] = comp{Status: fn.Status, Error: fn.Error}
+			if fn.Status == "down" && overall == "ready" {
+				overall = "degraded"
 			}
 
 			// Blob store (presence: the worker cannot run extraction without it).
@@ -630,6 +709,7 @@ func runWorker(dbURL string) error {
 		PlatformResolver: platformResolver,
 		// A workspace that saved its own provider key extracts on it.
 		ProviderStore: providerStore,
+		PseudoAI:      pseudoAI,
 		// Extraction spends the platform key, so it is metered like every
 		// other AI path: the abuse cap sees each call and the credit ledger
 		// takes one deduction per job. Nil hooks (no STRIPE_SECRET_KEY)
@@ -897,6 +977,16 @@ func extractionConcurrency() int {
 		return n
 	}
 	return 4
+}
+
+// translationConcurrency is how many translation jobs the worker runs at
+// once: BOWRAIN_TRANSLATION_CONCURRENCY when it is a positive number, else
+// the jobs package default.
+func translationConcurrency() int {
+	if n, err := strconv.Atoi(os.Getenv("BOWRAIN_TRANSLATION_CONCURRENCY")); err == nil && n > 0 {
+		return n
+	}
+	return 0
 }
 
 func envOrDefault(key, fallback string) string {

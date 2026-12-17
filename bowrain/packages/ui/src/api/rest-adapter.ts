@@ -1,5 +1,10 @@
 import type { ReviewInvolvement, ServerReviewPlan } from "@neokapi/bowrain-client";
-import { ROUTES as BOWRAIN_ROUTES, feedQueryString, lensFromServer } from "@neokapi/bowrain-client";
+import {
+  ROUTES as BOWRAIN_ROUTES,
+  feedQueryString,
+  lensFromServer,
+  normalizeFeedEntry,
+} from "@neokapi/bowrain-client";
 import { CHANGE_RESULT_SCHEMA_ID } from "@neokapi/contract-types";
 import type { ComponentSchema } from "@neokapi/ui-primitives";
 import type {
@@ -94,6 +99,11 @@ import type {
   FeedPage,
   FeedQuery,
   ConvergenceRun,
+  ConvergenceStream,
+  TryAgainResult,
+  RecheckResult,
+  OlderPrompt,
+  OlderPromptDecision,
   ConvergenceEstimate,
   LoopRollup,
   ConvergenceRunScope,
@@ -128,6 +138,7 @@ import type {
   SlugCheckResponse,
   EmailChangeRequestResponse,
   EmailChangeConfirmResponse,
+  GitHubAccount,
   AccountSecurity,
   PasskeyListResponse,
   PasskeyRegisterStartResponse,
@@ -643,6 +654,25 @@ export class RestApiAdapter implements ApiAdapter {
       method: "POST",
       body: JSON.stringify({ new_email: newEmail }),
     });
+  }
+
+  async getGitHubAccount(): Promise<GitHubAccount> {
+    return this.fetchJSON("/api/v1/auth/me/github");
+  }
+
+  async githubAccountLinkUrl(): Promise<{ url: string }> {
+    return this.fetchJSON("/api/v1/auth/me/github/link-url");
+  }
+
+  async linkGitHubAccount(code: string, state: string): Promise<GitHubAccount> {
+    return this.fetchJSON("/api/v1/auth/me/github", {
+      method: "POST",
+      body: JSON.stringify({ code, state }),
+    });
+  }
+
+  async unlinkGitHubAccount(): Promise<GitHubAccount> {
+    return this.fetchJSON("/api/v1/auth/me/github", { method: "DELETE" });
   }
 
   async confirmEmailChange(token: string): Promise<EmailChangeConfirmResponse> {
@@ -3043,13 +3073,35 @@ export class RestApiAdapter implements ApiAdapter {
     const page = await this.fetchJSON<FeedPage>(
       `/api/v1${BOWRAIN_ROUTES.feed(workspaceSlug, projectId)}${feedQueryString(query)}`,
     );
-    return { entries: page.entries ?? [], next_cursor: page.next_cursor || undefined };
+    return {
+      entries: (page.entries ?? []).map(normalizeFeedEntry),
+      next_cursor: page.next_cursor || undefined,
+    };
   }
 
   // ── Convergence runs (server-side `kapi up`) — Bowrain AD-022 ────────────
 
   private convergenceRunsEp(ws: string, projectId: string) {
     return `${this.projectEp(ws, projectId)}/convergence/runs`;
+  }
+
+  /**
+   * A stream's state and its recent views, or null from a server that
+   * predates stream state (404), whose caller reads the run list instead.
+   */
+  async getConvergenceStream(
+    workspaceSlug: string,
+    projectId: string,
+    stream: string,
+  ): Promise<ConvergenceStream | null> {
+    try {
+      return await this.fetchJSON<ConvergenceStream>(
+        `${this.projectEp(workspaceSlug, projectId)}/convergence/streams/${encodeURIComponent(stream || "main")}`,
+      );
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) return null;
+      throw e;
+    }
   }
 
   async listConvergenceRuns(
@@ -3077,6 +3129,7 @@ export class RestApiAdapter implements ApiAdapter {
     opts?: {
       trigger?: string;
       locales?: string[];
+      stream?: string;
       scope?: ConvergenceRunScope;
       confirmed?: boolean;
     },
@@ -3090,6 +3143,7 @@ export class RestApiAdapter implements ApiAdapter {
         body: JSON.stringify({
           trigger: opts?.trigger ?? "manual",
           locales: opts?.locales,
+          stream: opts?.stream,
           scope: opts?.scope,
           confirmed: opts?.confirmed,
         }),
@@ -3109,11 +3163,66 @@ export class RestApiAdapter implements ApiAdapter {
     );
   }
 
+  async tryNeedsPersonAgain(
+    workspaceSlug: string,
+    projectId: string,
+    stream: string,
+    opts?: { locale?: string; items?: string[] },
+  ): Promise<TryAgainResult> {
+    return this.fetchJSON<TryAgainResult>(
+      `${this.projectEp(workspaceSlug, projectId)}/convergence/streams/${encodeURIComponent(stream || "main")}/needs-person/try-again`,
+      {
+        method: "POST",
+        body: JSON.stringify({ locale: opts?.locale ?? "", items: opts?.items ?? [] }),
+      },
+    );
+  }
+
+  async recheckStream(
+    workspaceSlug: string,
+    projectId: string,
+    stream: string,
+    opts?: { locale?: string },
+  ): Promise<RecheckResult> {
+    return this.fetchJSON<RecheckResult>(
+      `${this.projectEp(workspaceSlug, projectId)}/convergence/streams/${encodeURIComponent(stream || "main")}/recheck`,
+      { method: "POST", body: JSON.stringify({ locale: opts?.locale ?? "" }) },
+    );
+  }
+
+  async getOlderPrompt(workspaceSlug: string, projectId: string): Promise<OlderPrompt> {
+    return this.fetchJSON<OlderPrompt>(
+      `${this.projectEp(workspaceSlug, projectId)}/convergence/older-prompt`,
+    );
+  }
+
+  async keepOlderPrompt(workspaceSlug: string, projectId: string): Promise<OlderPromptDecision> {
+    return this.fetchJSON<OlderPromptDecision>(
+      `${this.projectEp(workspaceSlug, projectId)}/convergence/older-prompt/keep`,
+      { method: "POST" },
+    );
+  }
+
+  async retranslateOlderPrompt(
+    workspaceSlug: string,
+    projectId: string,
+    stream: string,
+  ): Promise<OlderPromptDecision> {
+    return this.fetchJSON<OlderPromptDecision>(
+      `${this.projectEp(workspaceSlug, projectId)}/convergence/streams/${encodeURIComponent(stream || "main")}/older-prompt/retranslate`,
+      { method: "POST" },
+    );
+  }
+
   async estimateConvergence(
     workspaceSlug: string,
     projectId: string,
+    stream?: string,
   ): Promise<ConvergenceEstimate> {
-    return this.fetchJSON(`${this.projectEp(workspaceSlug, projectId)}/convergence/estimate`);
+    const query = stream ? `?stream=${encodeURIComponent(stream)}` : "";
+    return this.fetchJSON(
+      `${this.projectEp(workspaceSlug, projectId)}/convergence/estimate${query}`,
+    );
   }
 
   async getLoopRollup(workspaceSlug: string): Promise<LoopRollup> {

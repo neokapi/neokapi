@@ -41,12 +41,12 @@ The model behind the loop (derived state, the lifecycle ladders, coverage
 gates) is called **convergence**: each `kapi up` pass converges the working
 tree on the state the recipe declares, the way `terraform apply` converges
 infrastructure on a program. The
-[architecture pages](/contribute/architecture/context/c-04-block-state-and-decisions), the
+[architecture pages](/contribute/architecture/context/block-state-and-decisions), the
 run's event stream, and the `--json` output use that vocabulary. In these pages, the
 term is *the loop*.
 :::
 
-## State is derived
+## State is derived {#state-is-derived}
 
 Kapi stores no workflow state, such as "in progress" flags or cursors. Every command
 **recomputes** a block's state from the content on disk and the project's assets,
@@ -56,7 +56,7 @@ blocks fall back to *pending*.
 
 State is kept per **edition**: one translatable block in one language.
 
-## The lifecycle ladders
+## The lifecycle ladders {#the-lifecycle-ladders}
 
 A target climbs a monotone ladder: each rung implies the ones below it. An
 absent target sits below the lowest rung; a present, non-empty target is at least
@@ -91,7 +91,7 @@ store them. *Approved* comes from an approval recorded in the project's
 [block-state record](#review-the-state-record) (below), and a
 `.kpz` parcel stores the full status for a hand-off.
 
-## The gate: coverage thresholds
+## The gate: coverage thresholds {#the-gate-coverage-thresholds}
 
 A **gate** is a set of coverage thresholds over the ladder: a state name to a
 minimum percent. A locale clears a gate when, for every threshold, at least that
@@ -231,7 +231,7 @@ zero. Editing a source block re-opens the hold for the changed segments only, so
 a fix re-settles and re-translates those segments and leaves the rest of the
 corpus alone.
 
-## Seeing it: `status` and `check`
+## Seeing it: `status` and `check` {#seeing-it-status-and-check}
 
 `kapi status` is the derived dashboard: coverage per locale and each locale's
 standing against its gate, recomputed on every run:
@@ -274,7 +274,7 @@ to enforcement. A bare `kapi check <files>` runs a checkset over the files you
 name, the way a test runner runs tests. See
 [Check translations in CI](/kapi/recipes/ship-gates-and-ci).
 
-## Running the loop: `kapi up`
+## Running the loop: `kapi up` {#running-the-loop-kapi-up}
 
 `kapi up` runs the loop. It reads what the recipe declares, then runs the
 project's default flow (`defaults.flow`) over all content across every target
@@ -354,7 +354,7 @@ edited source files, a store written by another kapi version, or a missing store
 trigger a re-extraction. `--no-extract` opts out; `--no-checks` skips the bound
 checks in the loop.
 
-### The run is live
+### The run is live {#the-run-is-live}
 
 `up` starts by printing a one-line **plan**: the blocks the pass will work on,
 exact content-memory leverage, remaining AI work, a token estimate and the
@@ -380,17 +380,43 @@ block, a block failing the bound checks, or a gate the language does not meet. A
 language with none of these keeps its current content, so its unanswered blocks cost
 nothing this run and the plan reports nothing to draft for it.
 
-A block the project store already has a draft for costs nothing further. The
-drafting step checks the store before it calls a provider. It reuses a stored
-translation of the same source when that translation was made under the
-configuration and governing context the step would use now. The plan counts such
-a block under **stored drafts** and quotes no tokens for it. A language withheld
-by its gate is priced this way on every run after the one that drafted it, so you
-pay for its drafts once. The workspace stores each draft pending review together
-with the details the drafting step matches on, so a run in a checkout whose
-`work/` was deleted reuses them at no cost. A changed model, prompt, voice
-profile or term rule, or an edited sentence, puts the block back under **drafted
-by flow**.
+A block the project store already holds an AI translation for costs nothing
+further. The drafting step checks the store before it calls a provider. It
+reuses a stored translation of the same source when that translation was made
+under the configuration and governing context the step would use now. The plan
+counts such a block under **stored AI translations** and quotes no tokens for it.
+A language withheld by its gate is priced this way on every run after the one
+that translated it, so you pay for its translations once. The workspace stores
+each translation pending review together with the details the drafting step
+matches on, so a run in a checkout whose `work/` was deleted reuses them at no
+cost. A changed model, instruction, voice profile or term rule, or an edited
+sentence, puts the block back under **drafted by flow**.
+
+A kapi release that rewords the translation prompt without changing what it
+asks for leaves stored AI translations in use. A release that changes what the
+prompt asks for raises its contract version, and the AI translations made with
+the older prompt are then reported with what translating them again would cost:
+
+```text
+plan: 4 block(s) missing · 0 recycled · 4 stored · 0 AI · ≈0 tokens · 4 AI translation(s) made with an older prompt, kept (≈13 tokens to translate again with --redraft=redraft)
+```
+
+`kapi up --redraft=redraft` translates them again and `--redraft=keep` keeps
+them. Without the flag, kapi asks at a terminal and keeps them in CI or under
+`--yes`. A kept translation is recorded as current, so the question comes once
+for each contract version. A rewording of the voice profile's section of the
+prompt leaves stored AI translations in use too; a change to the profile
+itself drafts the blocks it governs again.
+
+When the run happens on a server, `--redraft` decides for the whole project and
+needs permission to manage it. Without the flag, the project's setting for a
+prompt change applies.
+
+`kapi up --json` and `kapi up --quiet` print no plan line and ask nothing, so
+they keep these translations unless `--redraft` says otherwise. The result
+record of `--json` reports them as `older_prompt`, with `count`, `tokens` and
+`decision` (`keep` or `redraft`). `--quiet` prints one note on stderr and
+leaves its summary on stdout as it is.
 
 ```text
 kapi up · KapiMart · flow "default (built-in)" · anthropic/claude-sonnet-4-6 (your subscription)
@@ -430,7 +456,7 @@ passes view.
 loop. Use it when you want a specific composition, and use `kapi up` for the
 daily catch-up.
 
-### Drift, watched end to end
+### Drift, watched end to end {#drift-watched-end-to-end}
 
 Because state is derived, you can watch each step of the recovery from a source
 edit. Take German, fully caught up under
@@ -465,7 +491,7 @@ quotes that work before any tokens are spent:
 
 ```bash
 kapi up --plan
-# locale missing  stale  unanswered  content memory exact  stored drafts  drafted by flow  out of reach  ~tokens
+# locale missing  stale  unanswered  content memory exact  stored AI translations  drafted by flow  out of reach  ~tokens
 # de           0      1           0                     0              0                1             0        9
 #
 # 1 block(s) stale: their source changed since the translation was decided.
@@ -518,7 +544,7 @@ The loop produces translations and never approves them. The re-drafted block
 comes back at *draft*, in the review worklist, and the earlier approval is **not**
 restored. The locale does not ship until a person reviews the new pairing.
 
-## One verb, two venues
+## One verb, two venues {#one-verb-two-venues}
 
 The loop's compute runs *somewhere*. That place is the **venue**, a property of
 the project, and `kapi up` is the same command in either venue. Three concerns
@@ -553,8 +579,10 @@ its first line, and `kapi status` reports
 the effective venue and `server.converge` policy alongside the coverage grid.
 `kapi up --local` overrides the venue for one run, running the loop on your
 machine and then pushing the results so the server is never left stale;
-`kapi up --server` requires the server venue and fails if it is unavailable,
-for CI that must never spend local keys.
+`kapi up --server` requires the server venue and fails in a project that
+declares none, for CI that must never spend local keys. When no installed plugin
+reads the recipe's server block, `kapi up` fails and names the plugin version to
+install.
 
 **`kapi push` only moves data; it never translates.** A server that keeps the
 project continuously caught up (`server.converge`) is an explicit per-project

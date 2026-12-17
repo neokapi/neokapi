@@ -13,7 +13,7 @@ the full command surface and the plugin model, see the neokapi reference:
 - [`kapi plugin` command reference](https://neokapi.github.io/reference/commands/plugin)
 - [Plugin system](https://neokapi.github.io/contribute/plugins)
 
-## Synopsis
+## Synopsis {#synopsis}
 
 ```bash
 kapi plugin <command> [flags]
@@ -24,7 +24,7 @@ A **plugin** is a standalone format reader/writer or processing tool. A
 formats and tools register separately, so you can reference them by name (for
 example `okapi-html`) without knowing they came from a bundle.
 
-## Common commands
+## Common commands {#common-commands}
 
 ```bash
 kapi plugin list                 # installed plugins
@@ -35,7 +35,7 @@ kapi plugin update [<name>]      # update one, or all when omitted
 kapi plugin remove <name>        # remove all versions (or <name>@<version>)
 ```
 
-## The Okapi bridge bundle
+## The Okapi bridge bundle {#the-okapi-bridge-bundle}
 
 The Okapi bridge is the canonical bundle: it brings the Okapi Framework's family
 of format filters (desktop-publishing, CAT-tool, and document formats) into
@@ -52,7 +52,7 @@ your installation provides:
 kapi formats
 ```
 
-## Version pinning
+## Version pinning {#version-pinning}
 
 Pin a plugin version in the project's `kapi.yaml` recipe under the `plugins:` map so
 the whole team resolves the same build:

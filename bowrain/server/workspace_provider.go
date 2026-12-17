@@ -8,6 +8,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	aiprovider "github.com/neokapi/neokapi/providers/ai"
 )
 
 // platformJobModel is the model a platform translation job requests when the
@@ -59,4 +60,49 @@ func (s *Server) translationJobProvider(ctx context.Context, proj *store.Project
 		model = proj.Properties["ai_model"]
 	}
 	return "platform", model
+}
+
+// projectAIMetered reports whether the AI jobs a project starts (drafting and
+// extraction) run on a provider whose calls count against the workspace's AI
+// quota (aiprovider.IsMetered): the workspace's own provider config when it
+// has one, and the platform provider otherwise. A provider that costs nothing
+// is neither counted nor refused, so the quota gates ask this first. Whatever
+// cannot be read answers yes.
+func (s *Server) projectAIMetered(ctx context.Context, proj *store.Project) bool {
+	if cfg, ok := s.workspaceProviderConfig(ctx, proj.WorkspaceID); ok {
+		return aiprovider.IsMetered(aiprovider.ProviderID(cfg.Type))
+	}
+	if s.PlatformConfig == nil {
+		return true
+	}
+	return aiprovider.IsMetered(aiprovider.ProviderID(s.platformProviderConfigForWorkspace(ctx, proj.WorkspaceID).Provider))
+}
+
+// draftedByMessage names the provider and model that draft a project's
+// translation jobs, for the run's log: the workspace's own provider config
+// when it has one, and the platform provider otherwise. A run on pseudo-ai
+// says that it costs nothing and no model runs.
+func (s *Server) draftedByMessage(ctx context.Context, proj *store.Project) string {
+	provider, model := "platform", ""
+	if cfg, ok := s.workspaceProviderConfig(ctx, proj.WorkspaceID); ok {
+		provider, model = cfg.Type, jobs.BYOModel(cfg)
+	} else {
+		_, model = s.translationJobProvider(ctx, proj)
+		if s.PlatformConfig != nil {
+			if p := s.platformProviderConfigForWorkspace(ctx, proj.WorkspaceID); p.Provider != "" {
+				provider = p.Provider
+				if p.Model != "" {
+					model = p.Model
+				}
+			}
+		}
+	}
+	msg := "Drafting with " + provider
+	if model != "" && model != provider {
+		msg += " (" + model + ")"
+	}
+	if aiprovider.ProviderID(provider) == aiprovider.PseudoAI {
+		msg += ": simulated, no language model runs and nothing is billed"
+	}
+	return msg
 }

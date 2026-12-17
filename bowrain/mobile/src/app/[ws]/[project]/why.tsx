@@ -6,14 +6,13 @@
 import type { RelationSubject } from "@neokapi/bowrain-client";
 import { router, useLocalSearchParams } from "expo-router";
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
-import { useTranslation } from "react-i18next";
+import { activeLocale } from "@neokapi/i18n-react/runtime";
 
 import { whyRows, WhyRowList } from "../../../components/explore/WhyRows";
 import { openNode, useExplainOf, useNode } from "../../../lib/explore";
 import { routeValue } from "../../../lib/routeParams";
 
 export default function WhySheet() {
-  const { t, i18n } = useTranslation();
   const params = useLocalSearchParams<{
     ws: string;
     project: string;
@@ -27,7 +26,7 @@ export default function WhySheet() {
   const scope = { workspace: ws, project };
   const explain = useExplainOf(scope, block ? { block } : { path: path ?? "" });
   const node = useNode(scope, block ? `block:${block}` : "");
-  const rows = whyRows(explain.data, node.data, t, i18n.language);
+  const rows = whyRows(explain.data, node.data, activeLocale());
   const loading = explain.isPending || (Boolean(block) && node.isPending);
 
   // The sheet closes first, so the page opens in the Explore tab rather
@@ -49,14 +48,16 @@ export default function WhySheet() {
       contentContainerClassName="gap-4 pt-6 pb-10"
     >
       <Text accessibilityRole="header" className="text-foreground px-6 text-xl font-semibold">
-        {t("why.title")}
+        Why this?
       </Text>
       {loading ? (
         <View className="h-24 justify-center">
           <ActivityIndicator />
         </View>
       ) : explain.isError ? (
-        <Text className="text-muted-foreground px-6 text-base">{t("common.loadFailed")}</Text>
+        <Text className="text-muted-foreground px-6 text-base">
+          Could not load this. Check your connection.
+        </Text>
       ) : (
         <WhyRowList rows={rows} onOpen={open} />
       )}
@@ -67,9 +68,7 @@ export default function WhySheet() {
           onPress={() => open(here)}
           className="bg-primary mx-4 min-h-11 items-center justify-center rounded-full px-5 active:opacity-80"
         >
-          <Text className="text-primary-foreground text-base font-semibold">
-            {t("why.openInExplore")}
-          </Text>
+          <Text className="text-primary-foreground text-base font-semibold">Open in Explore</Text>
         </Pressable>
       ) : null}
     </ScrollView>

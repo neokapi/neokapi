@@ -7,9 +7,15 @@ import { PipelineDiagram } from "@neokapi/docs-shared";
 
 # Content Store
 
+Architecture: [Content and streams](/developer/architecture/content-and-streams).
+
 The Content Store is the versioned, content-addressable persistence layer for Bowrain projects.
 
-## Architecture
+It implements the storage side of the server venue contracts:
+[Push, pull and the sync tree](https://neokapi.github.io/next/contribute/architecture/server/push-and-pull) and
+[Streams and previews](https://neokapi.github.io/next/contribute/architecture/server/streams-and-previews).
+
+## Architecture {#architecture}
 
 The store sits between connectors, which pull and push external content, and the processing pipeline: flows, tools, content memory and terms. Versions record named snapshots of the store.
 
@@ -22,49 +28,43 @@ The store sits between connectors, which pull and push external content, and the
   ]}
 />
 
-### Key Concepts
+### Key Concepts {#key-concepts}
 
 - **BlockIdentity**: content-addressable hashing (SHA-256) for block deduplication and change detection
 - **ContentRef**: links blocks to their external connector source with sync tracking
 - **DisplayHint**: UI rendering guidance (preview, context, max length, content type)
 - **Version**: named snapshot of project state with block-level diffing
 
-## ContentStore Interface
+## ContentStore Interface {#contentstore-interface}
 
 `ContentStore` (`bowrain/core/store/store.go`) is the union of role
 interfaces, one per concern. All content operations are **stream-scoped**: an
 empty stream name defaults to `"main"`, which every project implicitly has.
 
-```go
-// ContentStore is the primary persistence interface for content,
-// the union of the role interfaces. All content operations are stream-scoped.
-type ContentStore interface {
-    ProjectStore    // projects: create, get, list, update, delete
-    StreamStore     // streams within a project
-    CollectionStore // collections (stream-scoped)
-    ItemStore       // items (stream-scoped)
-    BlockStore      // blocks, notes, history (stream-scoped)
-    VersionStore    // named versions + diffs (stream-scoped)
-    ChangeFeed      // incremental sync change log (stream-scoped)
-    AssetStore      // assets and locale variants
+Depend on the smallest role the caller needs. For example, a reader of
+version differences can take `VersionStore`. A block query takes
+`BlockStore` and returns blocks from the framework's `core/venue` package.
+See [the role interfaces](https://github.com/neokapi/neokapi/blob/main/bowrain/core/store/store.go)
+for the signatures. Optional capabilities such as overlays have their own
+interfaces.
 
-    Close() error
-}
-```
+## Push, changes and incremental reads {#incremental-reads}
 
-Representative signatures; note the `stream` parameter throughout:
+- **Push.** `bowrain/jobs/worker.go` defines the transaction boundary for
+  a push. `PushApplyStore` exposes the narrower `PushApplier` during
+  application and `PushApplied` to look up a committed job by ID.
+- **Edit.** `bowrain/changes/home.go` holds the rows of a stream item while
+  checking the operation's precondition. Block history and the change log
+  commit with the rows. The service in `bowrain/server` supplies policy.
+- **Read.** `bowrain/sync/ref.go` builds the stream's freshness reference.
+  `bowrain/server/handlers_sync.go` handles content paging and separately
+  reads decisions. A client can send `decisions_since`. A store implementing
+  `DecisionChangesReader` can return the changes and the next position.
+  The fallback reads the full ledger. If the ledger read fails, the page
+  can still carry content. An empty decision list alone cannot prove that
+  the checkout is current.
 
-```go
-// BlockStore
-StoreBlocks(ctx context.Context, projectID, stream string, blocks []*model.Block) error
-GetBlocks(ctx context.Context, query BlockQuery) ([]*StoredBlock, error)
-
-// VersionStore
-CreateVersion(ctx context.Context, projectID, stream, label, description string) (*Version, error)
-Diff(ctx context.Context, fromVersion, toVersion string) (*VersionDiff, error)
-```
-
-## Backends
+## Backends {#backends}
 
 Two backends implement `ContentStore`, with different roles:
 
@@ -88,7 +88,7 @@ defer store.Close()
 Both backends share one logical schema: projects, streams, collections,
 items, blocks, versions, the change log, and assets.
 
-## Held block writes
+## Held block writes {#held-block-writes}
 
 The server's change service reads and writes a stream's blocks through
 `BlockWriteStore`, which the PostgreSQL backend implements and the
@@ -122,7 +122,36 @@ that record its content (`target_added`, `target_modified`, `target_removed`).
 A `target_removed` row restores no translation, and a decision row restores
 nothing.
 
-## Block Identity
+## Streams {#streams}
+
+Every project has a `main` stream. Any other stream names a parent and records
+`base_cursor`, the parent's change-feed cursor when the stream was created. A
+stream's `kind` and properties are set when it is created and never change.
+
+A stream is stored in one of two forms:
+
+- **Branch stream** (empty `kind`). Creation copies the parent's content into
+  the stream, and the reconciler drafts it like main. `MergeStream` copies it
+  back only when the parent has not moved past `base_cursor`.
+- **Overlay** (`kind = "overlay"`, `bowrain/core/store/overlay.go`). The stream
+  starts empty and holds only the items that differ from its parent. Before an
+  item is first written, `CopyItemsFromParent` copies the parent's version of
+  it, so the blocks the change leaves alone keep the parent's translations.
+  Items the overlay removes are listed in its `overlay_removed` property. A
+  read of an overlay is the parent's current content with the overlay's items
+  over it. A preview push creates it, AI drafting stays off unless the stream
+  opts in, and it is deleted when its origin closes or after 14 days with no
+  preview.
+
+The word *overlay* also refers to target and annotation layers on a block
+in `bowrain/store/blockstore`. These layers are independent of stream kind.
+
+### A frozen parent {#frozen-parent}
+
+An overlay reads the parent's current content. Its `base_cursor` records
+the position at creation. It does not pin later reads to that snapshot.
+
+## Block Identity {#block-identity}
 
 Every stored block gets a content-addressable identity computed from its source text:
 
@@ -138,7 +167,7 @@ This enables:
 - **Change detection**: version diffs compare content hashes instead of full text
 - **Cache invalidation**: results can be cached by content hash
 
-## Version Tracking
+## Version Tracking {#version-tracking}
 
 Versions are named snapshots of a project's block state:
 
@@ -156,7 +185,7 @@ for _, change := range diff.Changes {
 }
 ```
 
-## Flow Integration
+## Flow Integration {#flow-integration}
 
 Server-side flows read from and write to the content store through the flow
 service: a run loads the project's blocks

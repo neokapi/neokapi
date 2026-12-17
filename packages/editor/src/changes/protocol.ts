@@ -110,9 +110,9 @@ export function editionContent(read: BlockRead, edition?: string): EditionConten
 
 /**
  * One change a person made in an editor: the whole edition, or one branch of a
- * plural or select, as text in placeholder form; or the whole edition as runs,
- * which is how a change to the edition's structure (a translation made plural,
- * the first translation of a plural message) travels, because placeholder text
+ * plural or select, as text in placeholder form; or the whole edition as runs.
+ * A change to the edition's structure (a translation made plural, the first
+ * translation of a plural message) travels as runs, because placeholder text
  * shows one branch only.
  */
 export type EditionEdit =

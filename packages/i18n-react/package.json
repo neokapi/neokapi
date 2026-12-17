@@ -2,14 +2,17 @@
   "name": "@neokapi/i18n-react",
   "version": "3.0.0",
   "private": false,
-  "description": "Zero-config i18n for React. Transforms vanilla JSX at build time using W3C HTML5 translatability rules. Supports build-time inlining (zero runtime) and OTA dynamic loading. Extracts translatable content as Kapi Bundle Format (KBF).",
+  "description": "Zero-config i18n for React. Transforms vanilla JSX (React DOM and React Native) at build time using W3C HTML5 translatability rules. Supports build-time inlining (zero runtime) and OTA dynamic loading. Extracts translatable content as Kapi Bundle Format (KBF).",
   "keywords": [
+    "expo",
     "i18n",
     "internationalization",
     "l10n",
     "localization",
+    "metro",
     "nextjs",
     "react",
+    "react-native",
     "translation",
     "vite",
     "webpack"
@@ -55,6 +58,10 @@
       "types": "./dist/plugin/esbuild.d.ts",
       "default": "./dist/plugin/esbuild.js"
     },
+    "./metro": {
+      "types": "./dist/plugin/metro.d.ts",
+      "default": "./dist/plugin/metro.js"
+    },
     "./runtime": {
       "types": "./dist/runtime/index.d.ts",
       "default": "./dist/runtime/index.js"
@@ -99,7 +106,7 @@
     "build": "node build.mjs",
     "test": "vp test",
     "test:watch": "vp test watch",
-    "typecheck": "vp check --no-fmt --no-lint",
+    "typecheck": "vp check --no-fmt --no-lint && tsc -p tsconfig.json --noEmit",
     "lint": "vp lint",
     "fmt": "vp fmt --write src/ tests/",
     "fmt:check": "vp fmt --check src/ tests/",
@@ -107,22 +114,22 @@
   },
   "dependencies": {
     "@neokapi/kapi-format": "^3.0.0",
-    "@swc/core": "^1.16.22",
+    "@swc/core": "^1.16.30",
     "unplugin": "^3.7.0"
   },
   "devDependencies": {
-    "@storybook/react-vite": "^10.6.10",
-    "@types/node": "^26.6.11",
+    "@storybook/react-vite": "^11.0.3",
+    "@types/node": "^26.6.12",
     "@types/react": "^19.3.3",
     "esbuild": "^0.28.2",
     "react": "^19.3.1",
-    "storybook": "^10.6.10",
+    "storybook": "^11.0.3",
     "typescript": "^7.0.2"
   },
   "peerDependencies": {
-    "@storybook/react-vite": "^10.6.10",
-    "react": "^19.3.1",
-    "storybook": "^10.6.10"
+    "@storybook/react-vite": "^10.0.0 || ^11.0.0",
+    "react": "^18.0.0 || ^19.0.0",
+    "storybook": "^10.0.0 || ^11.0.0"
   },
   "peerDependenciesMeta": {
     "@storybook/react-vite": {

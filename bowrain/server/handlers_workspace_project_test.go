@@ -553,3 +553,35 @@ func TestProjectUpdateSetsThePushSetting(t *testing.T) {
 	assert.Equal(t, http.StatusOK, update(`{"converge_policy":"manual"}`))
 	assert.Equal(t, store.ConvergePolicyManual, policy())
 }
+
+// What happens to AI translations made with an older prompt is a project
+// property a manager sets; anything but never, ask or always is refused.
+func TestProjectUpdateSetsTheOlderPromptPolicy(t *testing.T) {
+	srv, _ := newTestServerWithWorkspace(t, platauth.WorkspaceTypeTeam)
+	p := &store.Project{Name: "Redraft", WorkspaceID: "test-ws"}
+	require.NoError(t, srv.ContentStore.CreateProject(t.Context(), p))
+
+	update := func(body string) int {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPatch, "/", strings.NewReader(body))
+		req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+		c := echo.New().NewContext(req, rec)
+		c.SetPathValues(echo.PathValues{{Name: "id", Value: p.ID}})
+		c.Set("workspace_id", p.WorkspaceID)
+		setCallerPermissions(c, platauth.PermManageProject)
+		require.NoError(t, srv.HandleUpdateEditorProject(c))
+		return rec.Code
+	}
+	policy := func() string {
+		got, err := srv.ContentStore.GetProject(t.Context(), p.ID)
+		require.NoError(t, err)
+		return got.Properties["redraft_on_contract_change"]
+	}
+
+	assert.Equal(t, http.StatusOK, update(`{"properties":{"redraft_on_contract_change":"always"}}`))
+	assert.Equal(t, "always", policy())
+	assert.Equal(t, http.StatusBadRequest, update(`{"properties":{"redraft_on_contract_change":"sometimes"}}`))
+	assert.Equal(t, "always", policy(), "a refused value changes nothing")
+	assert.Equal(t, http.StatusOK, update(`{"properties":{"redraft_on_contract_change":"never"}}`))
+	assert.Equal(t, "never", policy())
+}

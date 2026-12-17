@@ -8,7 +8,7 @@ import type { CoordinateCell } from "@neokapi/bowrain-client";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useMemo } from "react";
 import { Modal, Pressable, ScrollView, Text, View } from "react-native";
-import { useTranslation } from "react-i18next";
+import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 import { useCSSVariable } from "uniwind";
 
 import { useLargeText } from "../lib/textScale";
@@ -170,25 +170,25 @@ export function CoordinatesTreemap({
   onZoom: (product: string) => void;
   onOpen: (cell: CoordinateCell) => void;
 }) {
-  const { t, i18n } = useTranslation();
   const colors = useMapColors();
-  const num = useMemo(() => new Intl.NumberFormat(i18n.language), [i18n.language]);
+  const num = useMemo(() => new Intl.NumberFormat(activeLocale()), [activeLocale()]);
   const { tiles, headers } = useMemo(
     () => layoutMap(cells, { x: 0, y: 0, w: width, h: height }, zoomed),
     [cells, width, height, zoomed],
   );
-  const blocks = (count: number) => t("plan.coordinates.blocks", { count });
+  const blocks = (count: number) =>
+    t("{count, plural, one {{count} block} other {{count} blocks}}", { count });
 
   return (
     <View testID="coordinates-map" style={{ width, height }}>
       {headers.map(({ group, rect }) => {
-        const name = group.product || t("plan.coordinates.noProduct");
+        const name = group.product || t("No product");
         return (
           <Pressable
             key={`h-${group.product}`}
             testID={`coordinates-product-${group.product}`}
             accessibilityRole="button"
-            accessibilityLabel={t("plan.coordinates.productLabel", {
+            accessibilityLabel={t("{name}, {blocks}. Shows its channels.", {
               name,
               blocks: blocks(group.blocks),
             })}
@@ -212,26 +212,22 @@ export function CoordinatesTreemap({
         );
       })}
       {tiles.map(({ cell, rect }) => {
-        const name = cell.channel || t("plan.coordinates.noChannel");
+        const name = cell.channel || t("No channel");
         const share = cellCoverage(cell, languages);
         const shade = cell.sourceOnly
           ? { fill: colors.muted, ink: colors.ink }
           : shadeOf(colors, share);
         const outline = outlineOf(cell, colors);
         const coverage = cell.sourceOnly
-          ? t("plan.coordinates.sourceOnly")
-          : t("plan.coordinates.established", { percent: Math.round(share * 100) });
+          ? t("Source only")
+          : t("{percent}% established", { percent: Math.round(share * 100) });
         const label = [
-          t("plan.coordinates.tileLabel", {
+          t("{name}, {blocks}, {coverage}", {
             name: zoomed === null && cell.product ? `${cell.product} ${name}` : name,
             blocks: blocks(cell.blocks),
             coverage,
           }),
-          outline === colors.added
-            ? t("plan.coordinates.outlineNew")
-            : outline
-              ? t("plan.coordinates.outlineChanged")
-              : null,
+          outline === colors.added ? t("New") : outline ? t("Changed") : null,
         ]
           .filter(Boolean)
           .join(", ");
@@ -295,9 +291,8 @@ export function CoordinateCellSheet({
   languageLabel: (l: string) => string;
   onClose: () => void;
 }) {
-  const { t } = useTranslation();
-  const noProduct = t("plan.coordinates.noProduct");
-  const noChannel = t("plan.coordinates.noChannel");
+  const noProduct = t("No product");
+  const noChannel = t("No channel");
   // At the largest text sizes a language's name takes a line of its own above
   // its bar, rather than being cut to a few letters beside it.
   const { large } = useLargeText();
@@ -312,7 +307,7 @@ export function CoordinateCellSheet({
         <SafeAreaView edges={["bottom"]} className="bg-background flex-1">
           <View className="flex-row flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 pt-5 pb-3">
             <Text className="text-foreground shrink text-lg font-semibold">
-              {t("plan.coordinates.cellTitle", {
+              {t("{product} · {channel}", {
                 product: cell.product || noProduct,
                 channel: cell.channel || noChannel,
               })}
@@ -324,7 +319,7 @@ export function CoordinateCellSheet({
               hitSlop={8}
               className="ml-auto"
             >
-              <Text className="text-primary text-base font-semibold">{t("common.done")}</Text>
+              <Text className="text-primary text-base font-semibold">Done</Text>
             </Pressable>
           </View>
           <ScrollView testID="coordinates-cell-detail" contentContainerClassName="gap-3 px-4 pb-8">
@@ -333,9 +328,11 @@ export function CoordinateCellSheet({
                 <Text className="text-foreground text-sm font-semibold">{col.name}</Text>
                 <Text className="text-muted-foreground text-xs">
                   {[
-                    t("plan.coordinates.blocks", { count: col.blocks }),
-                    col.voice ?? t("plan.coordinates.noVoice"),
-                    col.sourceOnly ? t("plan.coordinates.sourceOnly") : null,
+                    t("{count, plural, one {{count} block} other {{count} blocks}}", {
+                      count: col.blocks,
+                    }),
+                    col.voice ?? t("No voice"),
+                    col.sourceOnly ? t("Source only") : null,
                   ]
                     .filter(Boolean)
                     .join(" · ")}
@@ -378,7 +375,6 @@ export function CoordinateCellSheet({
 }
 
 export function ZoomOut({ product, onPress }: { product: string; onPress: () => void }) {
-  const { t } = useTranslation();
   const [primary] = useCSSVariable(["--color-primary"]);
   return (
     <Pressable
@@ -392,13 +388,8 @@ export function ZoomOut({ product, onPress }: { product: string; onPress: () => 
         size={16}
         color={typeof primary === "string" ? primary : undefined}
       />
-      <Text className="text-primary text-sm font-semibold">
-        {t("plan.coordinates.allProducts")}
-      </Text>
-      <Text className="text-muted-foreground text-sm">
-        {" "}
-        · {product || t("plan.coordinates.noProduct")}
-      </Text>
+      <Text className="text-primary text-sm font-semibold">All products</Text>
+      <Text className="text-muted-foreground text-sm"> · {product || t("No product")}</Text>
     </Pressable>
   );
 }

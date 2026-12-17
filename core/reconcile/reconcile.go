@@ -120,12 +120,17 @@ func Identify(scope string, b *model.Block) Prior {
 // reconcile one document at a time, but may pass the whole project's prior
 // priors, which is what lets content moved between files keep its identity.
 //
+// path is the document's project-relative path. A block nothing claims is
+// minted from it rather than from scope (see mint), so the same new file reads
+// to the same keys wherever it is read: by a producer and by a venue, in a pull
+// request's overlay and on main.
+//
 // Matching runs strongest signal first: both hashes, then content within the
 // block's own document, then content anywhere, then context alone. Each pass
 // consumes the priors it claims, so a prior is claimed at most once and two
 // blocks can never resolve to the same key, which is what keeps one block's
 // approval from silently approving another.
-func Blocks(scope string, current []*model.Block, prior []Prior) []Result {
+func Blocks(scope, path string, current []*model.Block, prior []Prior) []Result {
 	pool := newPool(prior)
 	out := make([]Result, len(current))
 	ids := make([]Prior, len(current))
@@ -175,7 +180,7 @@ func Blocks(scope string, current []*model.Block, prior []Prior) []Result {
 		return pool.take(ctxKey(id.Scope, id.ContextHash))
 	}, Edited)
 
-	mint(out, ids)
+	mint(out, ids, mintScope(scope, path))
 	return out
 }
 
@@ -193,24 +198,53 @@ func resolve(out []Result, ids []Prior, lookup func(Prior) (string, bool), kind 
 
 // mint assigns keys to the blocks nothing claimed. Derived from both hashes so
 // a project with no history reconciles to the same keys on a second run, with
-// an ordinal for blocks that are identical in both signals.
-func mint(out []Result, ids []Prior) {
-	seen := map[string]int{}
+// an ordinal for blocks that are identical in both signals. A minted key never
+// repeats a key another block of the same read resolved to.
+//
+// The document part of the mint is docScope (mintScope), derived from the
+// document's path, and not the scope the blocks match in. That scope is the
+// venue's identity for the document: on a server, an item row's id, which
+// differs between two streams that hold the same file. A key minted from it
+// differs too, so a decision made on a new file in a pull request's overlay
+// would name a block main never holds. The path is the same on every stream
+// and on both sides of a push, so the mint is too. Matching still runs in the
+// document's own scope, so no key a prior holds changes: only a block that
+// matches nothing is minted.
+//
+// The document is part of the mint for the reason scope is part of the
+// context lookup: two identical paragraphs in two documents are two blocks,
+// and a key derived from content and context alone would give them one.
+func mint(out []Result, ids []Prior, docScope string) {
+	taken := map[string]bool{}
+	for i := range out {
+		if out[i].Key != "" {
+			taken[out[i].Key] = true
+		}
+	}
 	for i := range out {
 		if out[i].Key != "" {
 			continue
 		}
-		// The scope is part of the mint for the reason it is part of the context
-		// lookup: two identical paragraphs in two documents are two blocks, and a
-		// key derived from content and context alone would give them one.
-		key := "u-" + model.ComputeContentHash(
-			ids[i].Scope + "|" + ids[i].ContentHash + "|" + ids[i].ContextHash)[:16]
-		seen[key]++
-		if n := seen[key]; n > 1 {
-			key += "-" + strconv.Itoa(n)
+		base := "u-" + model.ComputeContentHash(
+			docScope + "|" + ids[i].ContentHash + "|" + ids[i].ContextHash)[:16]
+		key := base
+		for n := 2; taken[key]; n++ {
+			key = base + "-" + strconv.Itoa(n)
 		}
+		taken[key] = true
 		out[i].Key, out[i].Kind = key, New
 	}
+}
+
+// mintScope is the document part of a minted key: the key DocumentKeyFor
+// gives the document's path. A producer resolves a document it reads for the
+// first time under that key, so a new file mints the same keys it did when
+// the mint read the matching scope. A caller with no path mints under scope.
+func mintScope(scope, path string) string {
+	if path == "" {
+		return scope
+	}
+	return DocumentKeyFor(path)
 }
 
 // pool hands out each prior at most once, across all three passes.

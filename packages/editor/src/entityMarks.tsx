@@ -7,8 +7,8 @@ import type { EditorEntity } from "./model";
  * source renderer so a marked entity looks the same in the grid, the card and
  * the reviewer.
  *
- * Positions arrive as UTF-8 *byte* offsets — the server reports them from
- * `model.Anchor.ByteSpan` over the block's plain source — so they are resolved
+ * Positions arrive as UTF-8 *byte* offsets, because the server reports them
+ * from `model.Anchor.ByteSpan` over the block's plain source. They are resolved
  * to code-point offsets before anything is sliced. Treating them as string
  * indices underlines the wrong words as soon as a source carries one non-ASCII
  * character ahead of the entity.
@@ -48,7 +48,7 @@ export function entityTypeColors(entityType: string): { bg: string; border: stri
 
 /**
  * Resolve entity annotations onto `text` (the block's plain source), dropping
- * the ones that do not locate. Sorted by position and non-overlapping — the
+ * the ones that do not locate. Sorted by position and non-overlapping: the
  * first mark to claim a range wins, so a renderer can walk them in one pass.
  */
 export function entityMarks(text: string, entities: EditorEntity[] | undefined): EntityMark[] {

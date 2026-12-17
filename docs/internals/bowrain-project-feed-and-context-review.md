@@ -28,7 +28,7 @@ agent session recorded six term rules. The workspace activity feed
 recipe changes and every context write.
 
 **The context.** On the dogfood project (workspace `bowrain-hq`, project
-`uek630Q5`, from `kapi.yaml`'s `bowrain.url`):
+`uek630Q5`, from `kapi.yaml`'s `server.url`):
 
 | Measure | Value |
 | --- | --- |
@@ -75,6 +75,7 @@ by item, and nothing on the platform can show which items a person has read.
 | `GET /:ws/changesets`, `/:id/blast-radius` | `HandleListChangeSets`, `HandleChangeSetBlastRadius` | terms change sets (`knowledge.ChangeSet`: `CreatedBy`, `Origin`, `MergedBy`, `Impact`) | list | already mapped by the recorder |
 | `GET /:ws/:id/context/objects` | `HandleListContextObjects` | the segments of the project's context ledger | none | none; writes publish no event |
 | `GET /:ws/:id/convergence/runs`, `/:runID/events` | `HandleListConvergenceRuns`, `HandleConvergenceRunSSE` | runs; live progress over SSE | limit | completion is mapped by the recorder |
+| `GET /:ws/:id/convergence/streams`, `/streams/:stream` | `HandleListConvergenceStreams`, `HandleGetConvergenceStream` | each stream's state: its needs-work rows by state and hold reason, its lease, its languages and its views | limit | `convergence.stream.changed` when a view opens or ends |
 | `GET /:ws/:id/automations/history` | `HandleListAutomationHistory` | automation runs | cursor | out of scope for the first version |
 | `GET /:ws/events` | `HandleWorkspaceEventsSSE` | the live change relay, `?project=` narrows it | live only | live prepend of new entries |
 | `GET /:ws/concepts/:cid/story` | `HandleGetConceptStory` | one concept's merged timeline | none | precedent for a per-object merge |
@@ -160,7 +161,7 @@ remain in block history (default, open to change).
 | Kind | Source event | Emitter | Counts | Opens |
 | --- | --- | --- | --- | --- |
 | `push` | `connector.push.completed`; `connector.push.sent_for_review` for a push that stores nothing and sends source approvals for review (it carries only `source_proposed`) | existing | `files`, `blocks` (in the event today as `files_count`, `blocks_count`); `source_proposed`, the source approvals the push sent for review; `blocks_added`, `blocks_changed`, `blocks_removed` to add | the stream at that push |
-| `convergence_run` | `convergence.run.completed` | existing | `state` and `passes` (in the event today); `failing_checks` and the per-locale `standing` from `ConvergenceRun` to add | the run (`/convergence/runs/:runID`) |
+| `convergence_activity` | `convergence.activity.summarized`, one per stream per quiet period, capped at an hour | reconciler | `passes`, `locales`, `produced`; `state` and `stall_reason` from the stream's state; each language's `standing`; `activity` with the drafted, converged, held and needs-person counts and the languages that passed and are behind. A client that does not send `known=convergence_activity` reads the kind as `convergence_run`, which the rows filed before the stream summaries keep | the stream's runs at the last view (`/convergence/runs/:runID`) |
 | `review_summary` | `review.decided`, `review.bulk_approved`, `review.push_decided`, `source.approval.declined` | existing, rolled up | `approved`, `fixed`, `rejected`, `bulk_approved`, per locale; `source_accepted` and `source_declined` under the source language, for the source approvals a push sent for review (an accept's `review.decided` carries `via: proposal` and counts as `source_accepted` only) | the review deck for that language |
 | `recipe_change` | new `recipe.changed`, and `project.setting_changed` | push handler | `collections_added`, `collections_removed`, `coordinates_changed`, `targets_added`, `targets_removed`, `settings_changed` | the recipe diff |
 | `context_change` | new `context.recorded`, `voice.profile.updated`, `voice.rule_auto_promoted`, `voice.rule_rejected` | context ledger writes, voice handlers | per subject (`terms`, `notes`, `voice_rules`) and per operation (`suggested`, `kept`, `dropped`, `imported`, `edited`, `attested`) | the Replay or Pending deck at those items |

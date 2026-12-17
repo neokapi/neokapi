@@ -30,7 +30,14 @@ import {
   useSyncExternalStore,
   useCallback,
 } from "react";
-import { hasICUSyntax, paramText, resolveICU, type ICUParamValue } from "./icu.ts";
+import {
+  hasICUSyntax,
+  literal,
+  paramText,
+  resolveICU,
+  unliteral,
+  type ICUParamValue,
+} from "./icu.ts";
 import {
   collectMarkerTokens,
   collectTokens,
@@ -41,6 +48,8 @@ import {
   type MarkerTranslate,
 } from "./markers.ts";
 import { KEY_MARK_CLOSE, keyMarkOpen } from "./keymarks.ts";
+import { setActiveLocale } from "./locale.ts";
+import { validateTranslations, type AcceptOptions, type AcceptResult } from "./bundle.ts";
 
 // ─── Translation store ───────────────────────────────────────
 
@@ -118,6 +127,7 @@ export function setTranslations(
   }
   const localeChanged = locale !== currentLocale;
   currentLocale = locale;
+  setActiveLocale(locale);
   dict = translations;
   if (localeChanged) {
     // Drop any in-flight chunk loads for the previous locale —
@@ -245,9 +255,11 @@ function isRTL(locale: string): boolean {
  * invoke it without also swapping the dict (unusual).
  */
 export function syncDocumentLocale(locale: string): void {
+  // React Native and server rendering have no document; a test environment
+  // can have one without an element tree. Each is a no-op.
   if (typeof document === "undefined") return;
   const html = document.documentElement;
-  if (!html) return;
+  if (!html || typeof html.setAttribute !== "function") return;
   html.setAttribute("lang", locale);
   html.setAttribute("dir", isRTL(locale) ? "rtl" : "ltr");
 }
@@ -335,13 +347,26 @@ function lookupText(
 
   // Substitute {param} tokens
   if (params) {
-    for (const [key, value] of Object.entries(params)) {
-      warnOnElementParam(hash, key, value);
-      text = text.replaceAll(`{${key}}`, paramText(value, currentLocale));
-    }
+    for (const [key, value] of Object.entries(params)) warnOnElementParam(hash, key, value);
+    text = substituteParams(text, params);
   }
 
-  return text;
+  return unliteral(text);
+}
+
+/**
+ * Substitutes the `{name}` tokens the message itself carries, in one pass over
+ * it. A value goes in with its braces held (`literal`), so neither a later
+ * parameter, a node parameter's token nor an element marker can be read out of
+ * a value: a name sent as "{actor}" stays that text. A token with no bound
+ * value keeps its braces.
+ */
+function substituteParams(text: string, params: Record<string, ICUParamValue>): string {
+  return text.replace(/\{([^{}]+)\}/g, (token, name: string) =>
+    Object.prototype.hasOwnProperty.call(params, name)
+      ? literal(paramText(params[name], currentLocale))
+      : token,
+  );
 }
 
 /**
@@ -472,9 +497,7 @@ function renderTx(
   if (stringTransform) text = stringTransform(text, { markers });
 
   // Substitute text params first (not element markers, not node params)
-  for (const [key, value] of Object.entries(textParams)) {
-    text = text.replaceAll(`{${key}}`, paramText(value, currentLocale));
-  }
+  text = substituteParams(text, textParams);
 
   // Tokens come in three shapes:
   //   `{=mN}`   — open of a paired pair (when a matching `{/=mN}`
@@ -506,7 +529,7 @@ function renderTx(
     while (i <= tokTo && i < tokens.length) {
       const tok = tokens[i];
       if (tok.start >= charEnd) break;
-      if (tok.start > cursor) out.push(text.slice(cursor, tok.start));
+      if (tok.start > cursor) out.push(unliteral(text.slice(cursor, tok.start)));
 
       if (tok.kind === "value") {
         out.push(nodeParams[tok.key]);
@@ -552,7 +575,7 @@ function renderTx(
       }
       i++;
     }
-    if (cursor < charEnd) out.push(text.slice(cursor, charEnd));
+    if (cursor < charEnd) out.push(unliteral(text.slice(cursor, charEnd)));
     return out;
   }
 
@@ -625,8 +648,14 @@ export type { MarkerToken, MarkerTranslate };
 
 /**
  * React hook for reactive translations. Re-renders when translations change.
+ *
+ * It and NeokapiProvider read the module's `currentLocale` and `generation`,
+ * which the React Compiler takes for constants. A host that compiles this
+ * package (a workspace link is not under node_modules) would then memoize
+ * their output on the first render and never see a switch, so both opt out.
  */
 export function useNeokapi() {
+  "use no memo";
   const subscribe = useCallback((callback: () => void) => {
     listeners.add(callback);
     return () => {
@@ -669,6 +698,7 @@ export function useNeokapi() {
  * the provider then simply makes subsequent switches reactive.
  */
 export function NeokapiProvider({ children }: { children: ReactNode }): ReactNode {
+  "use no memo"; // see useNeokapi
   useNeokapi(); // subscribe → re-render this provider when the store changes
   return createElement(Fragment, { key: `${currentLocale}:${generation}` }, children);
 }
@@ -724,15 +754,131 @@ export function t(
   // in a build the developer is looking at — Storybook and the packages that
   // test without the transform take this one — and a plural that renders as its
   // own source template in one of them is a plural nobody trusts.
-  let out = hasICUSyntax(text) ? resolveICU(text, actualParams, currentLocale) : text;
-  for (const [k, v] of Object.entries(actualParams)) {
-    out = out.replaceAll(`{${k}}`, paramText(v, currentLocale));
-  }
-  return out;
+  const out = hasICUSyntax(text) ? resolveICU(text, actualParams, currentLocale) : text;
+  return unliteral(substituteParams(out, actualParams));
+}
+
+/** A `tx()` parameter: text, a number, or a React node such as a bold name. */
+export type TxParamValue = ICUParamValue | ReactNode;
+
+/**
+ * Mark a message for translation outside JSX when a parameter is a React
+ * node: a name drawn in bold, a link, an avatar inside the sentence.
+ *
+ *     tx("{count, plural, one {{actor} pushed # block} other {{actor} pushed # blocks}}", {
+ *       actor: <Text className="font-semibold">{name}</Text>,
+ *       count,
+ *     })
+ *
+ * The translator reads the whole sentence with `{actor}` in it and may move
+ * it anywhere; the node is drawn where the translation puts its token. Text
+ * and number parameters, ICU plural and select included, behave as in `t()`.
+ *
+ * `tx` takes the arguments `t` takes and is extracted into the same catalog
+ * entry: `t("x")` and `tx("x")` share a hash. The plugin rewrites a call into
+ * a `__tx` lookup. A call whose parameters are all text answers with a
+ * string, which is what its type says, so the same message can label a
+ * control for a screen reader; one with a node parameter answers with a node.
+ *
+ * Without the plugin `tx` resolves the source text the same way.
+ */
+export function tx(
+  text: string,
+  context?: string,
+  params?: Record<string, string | number>,
+): string;
+export function tx(text: string, params: Record<string, string | number>): string;
+export function tx(text: string, context: string, params: Record<string, TxParamValue>): ReactNode;
+export function tx(text: string, params: Record<string, TxParamValue>): ReactNode;
+export function tx(
+  text: string,
+  contextOrParams?: string | Record<string, TxParamValue>,
+  params?: Record<string, TxParamValue>,
+): ReactNode {
+  const actualParams = typeof contextOrParams === "object" ? contextOrParams : params;
+  // No hash names a source string here, so no dictionary entry is read: the
+  // source text is the message, as in `t()` without the plugin.
+  return renderTx("", text, {}, actualParams);
 }
 
 // ─── Plural / Select authoring components ────────────────────
 
-export { Plural, Select, Case, Zero, One, Two, Few, Many, Other, pluralKeyFor } from "./plural.tsx";
+export {
+  Plural,
+  Select,
+  Case,
+  Zero,
+  One,
+  Two,
+  Few,
+  Many,
+  Other,
+  pluralKeyFor,
+  pluralKeysFor,
+} from "./plural.tsx";
+
+// ─── Locale choice and bundle validation ─────────────────────
+
+export { activeLocale, negotiateLocale } from "./locale.ts";
+export {
+  validateTranslations,
+  type AcceptOptions,
+  type AcceptResult,
+  type LastGoodStore,
+  type ValidateOptions,
+  type ValidationResult,
+} from "./bundle.ts";
+
+/**
+ * Validates a dictionary and activates it, or keeps the last good one.
+ *
+ * A payload that passes `validateTranslations` is activated and, with a
+ * `store`, recorded as the last good dictionary for `locale`. One that fails
+ * is not activated: the last good dictionary for the locale is, when the store
+ * holds one that still passes, and otherwise the runtime keeps what it had.
+ * Nothing here throws, a store that fails to read or write included, so a
+ * caller can run it before the first render without a guard.
+ *
+ *     const result = acceptTranslations("nb", bundled.nb, { store });
+ *     if (result.source !== "loaded") report(result.reason);
+ */
+export function acceptTranslations(
+  locale: string,
+  payload: unknown,
+  options: AcceptOptions = {},
+): AcceptResult {
+  const { store, syncDocumentLocale: sync, knownKeys } = options;
+  const set = { syncDocumentLocale: sync };
+  const checked = validateTranslations(payload, { knownKeys });
+  if (checked.ok) {
+    setTranslations(locale, checked.translations, set);
+    try {
+      store?.write(locale, JSON.stringify(checked.translations));
+    } catch {
+      // The dictionary is active; only the fallback for a later start is lost.
+    }
+    return { source: "loaded" };
+  }
+  let kept: string | null = null;
+  try {
+    kept = store?.read(locale) ?? null;
+  } catch {
+    kept = null;
+  }
+  if (kept !== null) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(kept);
+    } catch {
+      parsed = undefined;
+    }
+    const last = validateTranslations(parsed, { knownKeys });
+    if (last.ok) {
+      setTranslations(locale, last.translations, set);
+      return { source: "last-good", reason: checked.reason };
+    }
+  }
+  return { source: "none", reason: checked.reason };
+}
 
 export type { PluralProps, PluralFormKey, SelectProps, CaseProps } from "./plural.tsx";

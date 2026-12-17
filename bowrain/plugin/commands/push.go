@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -8,15 +9,18 @@ import (
 
 	"github.com/neokapi/neokapi/bowrain/plugin/commands/output"
 	"github.com/neokapi/neokapi/cli"
+	"github.com/neokapi/neokapi/host/venue/overlay"
 	"github.com/neokapi/neokapi/host/venue/project"
 	"github.com/neokapi/neokapi/host/venue/source"
 	"github.com/spf13/cobra"
 )
 
 var (
-	pushForce  bool
-	pushDryRun bool
-	pushStream string
+	pushForce   bool
+	pushDryRun  bool
+	pushStream  string
+	pushPreview bool
+	pushPR      string
 )
 
 var pushCmd = &cobra.Command{
@@ -35,7 +39,7 @@ One push is one transaction on the server. Beside the content it carries:
     directly. Governed edits (a term set to forbidden or preferred, a
     REPLACED_BY relation, a concept delete) become one change-set for review;
   - the context ledger, when the recipe keeps the project's context on the
-    server (context: {backend: bowrain}): the recorded operations the server
+    server (context: {backend: server}): the recorded operations the server
     does not hold yet.
 
 The server applies all of it or none of it. A refused terminology edit or
@@ -45,7 +49,15 @@ each part.
 Collections are created on first push, unchanged content is a no-op, and a
 changed voice lands as a new version with server-side edits archived rather
 than overwritten. A collection the recipe no longer names is reported, never
-deleted.`,
+deleted.
+
+--preview pushes the content alone into an overlay stream over main: no
+structure, terminology, context or decisions travel with it. The server
+recycles translations from content memory and checks them. Drafting with
+AI is off unless the pull request opts in with the bowrain:draft label, or
+a member turns it on through the stream API. Name the overlay with --stream,
+or with --pr for a GitHub pull request (its overlay is pr/<n>). In a pull or
+merge request's CI job the overlay is named after the request.`,
 	RunE: runPush,
 }
 
@@ -59,12 +71,25 @@ func runPush(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	defer conn.Close()
-	_, err = PushProject(cmd, proj, conn, transfer.PushOptions{
-		Paths:  args,
-		Force:  pushForce,
-		DryRun: pushDryRun,
-		Stream: pushStream,
-	})
+	opts := transfer.PushOptions{
+		Paths:   args,
+		Force:   pushForce,
+		DryRun:  pushDryRun,
+		Stream:  pushStream,
+		Preview: pushPreview,
+	}
+	if pushPR != "" && !pushPreview {
+		return errors.New("--pr names the pull request of a --preview push, and this push is no preview")
+	}
+	if pushPreview {
+		t, err := overlay.Resolve(cmd.Context(), proj.Root, pushStream, pushPR)
+		if err != nil {
+			return err
+		}
+		opts.Stream, opts.Origin = t.Stream, t.Origin
+		opts.Head = overlay.ContentHead(cmd.Context(), proj.Root)
+	}
+	_, err = PushProject(cmd, proj, conn, opts)
 	return err
 }
 
@@ -90,7 +115,7 @@ func (e *PushAutomationError) Unwrap() error { return e.Err }
 //
 // The returned report is nil only when nothing was pushed. A failed
 // automation returns a *PushAutomationError. The caller owns conn.
-func PushProject(cmd *cobra.Command, proj *project.Project, conn *source.BowrainSourceConnector, opts transfer.PushOptions) (*PushReport, error) {
+func PushProject(cmd *cobra.Command, proj *project.Project, conn *source.Connector, opts transfer.PushOptions) (*PushReport, error) {
 	if err := runLocalAutomations(cmd, proj, project.HookPrePush); err != nil {
 		return nil, &PushAutomationError{Trigger: project.HookPrePush, Err: err}
 	}
@@ -109,6 +134,7 @@ func PushProject(cmd *cobra.Command, proj *project.Project, conn *source.Bowrain
 	if err != nil {
 		return nil, err
 	}
+	advanceConceptBaseline(proj, conn, terms, pr)
 
 	out := output.PushOutput{
 		BlocksPushed:          pr.BlocksPushed,
@@ -152,7 +178,7 @@ func PushProject(cmd *cobra.Command, proj *project.Project, conn *source.Bowrain
 	}
 	out.PartsPending = pr.PartsPending && !pr.DryRun
 	out.CollectionsDeclared = pr.CollectionsDeclared
-	applyLoopStatus(&out, proj, conn.Stream())
+	applyLoopStatus(&out, proj, conn.Stream(), opts.Preview)
 
 	report := &PushReport{PushOutput: out, PushID: pr.PushID, ChunkCount: pr.ChunkCount}
 	if err := output.Print(cmd, out); err != nil {
@@ -178,12 +204,15 @@ type PushReport struct {
 // and the project's web destinations. URLs derive from the compound project URL
 // the way changesetURL does; they need a workspace slug, since the web surfaces
 // live under /<workspace>/. Review work lands on the workspace tasks queue.
-func applyLoopStatus(out *output.PushOutput, proj *project.Project, stream string) {
+func applyLoopStatus(out *output.PushOutput, proj *project.Project, stream string, preview bool) {
 	if proj.Recipe == nil || proj.Recipe.Server == nil || proj.Recipe.Server.URL == "" {
 		return
 	}
 	server := proj.Recipe.Server
 	out.Converge = string(server.ResolvedConverge())
+	if preview {
+		out.Converge = output.ConvergePreview
+	}
 
 	base := strings.TrimRight(server.ServerURL(), "/")
 	ws := server.Workspace()
@@ -203,5 +232,7 @@ func init() {
 	pushCmd.Flags().BoolVar(&pushForce, "force", false, "Re-upload everything, even unchanged blocks")
 	pushCmd.Flags().BoolVar(&pushDryRun, "dry-run", false, "Show what would be uploaded without sending")
 	pushCmd.Flags().StringVar(&pushStream, "stream", "", "Target stream (default: auto-detect from git/CI)")
+	pushCmd.Flags().BoolVar(&pushPreview, "preview", false, "Push the content only, into a preview stream over main, with AI drafting off unless the pull request has the bowrain:draft label: name it with --stream or --pr (default: the pull or merge request of the CI job)")
+	pushCmd.Flags().StringVar(&pushPR, "pr", "", "GitHub pull request a --preview is for, as a number or owner/repo#<n>; its overlay is pr/<n>")
 	cli.RegisterCommandFactory(func(parent *cobra.Command, _ *cli.App) { parent.AddCommand(pushCmd) })
 }

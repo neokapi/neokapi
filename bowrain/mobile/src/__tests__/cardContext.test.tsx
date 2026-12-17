@@ -2,7 +2,6 @@ import type { DeckCard, ReviewContext } from "@neokapi/bowrain-client";
 import { withTestProviders } from "./testProviders";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 
-import "../lib/i18n";
 import { ContextSheetBody } from "../components/ContextSheet";
 import { ReviewCard } from "../components/ReviewCard";
 import { fileName, whereParts } from "../lib/where";

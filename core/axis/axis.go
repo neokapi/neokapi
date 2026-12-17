@@ -2,7 +2,7 @@
 //
 // Content sits at a point: a value on each axis a project names, such as the
 // brand it belongs to, the market it ships in or the audience it addresses
-// (C-02). An axis is an open category unless the recipe types it: values are
+// (the coordinates and governance AD). An axis is an open category unless the recipe types it: values are
 // then compared by equality. A typed axis says more about its values:
 //
 //   - a category axis with declared values refuses any other value;

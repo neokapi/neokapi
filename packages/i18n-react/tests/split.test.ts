@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { runSplit } from "../src/commands/split.ts";
 import type { TranslationsManifest } from "../src/plugin/chunk-manifest.ts";
-import { tempDir } from "./temp-dir";
+import { tempDir } from "./temp-dir.ts";
 
 let workDir: string;
 let logSpy: ReturnType<typeof vi.spyOn>;

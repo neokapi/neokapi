@@ -3,3 +3,8 @@
 # CI runs run.sh. Without this file pnpm would find the root workspace above
 # and install that instead, leaving this lockfile unused.
 packages: []
+
+# A pnpm of another version than package.json#packageManager stops instead of
+# switching to the pinned one, which would rewrite pnpm-lock.yaml. See the
+# root pnpm-workspace.yaml.
+pmOnFail: error

@@ -1,0 +1,55 @@
+id: kapi-desktop-projects
+title: Ṣẹṭ ụp̣ ạ p̣ṛọj̣ẹçṭ
+subtitle: "Ọp̣ẹṇ ạ f̣ọḷḍẹṛ, ạḍḍ ạ ḷạṇg̣ụạg̣ẹ, çḥọọṣẹ ẉḥẹṛẹ ṭṛạṇṣḷạṭịọṇṣ g̣ọ, ạṇḍ ṣẹẹ ẉḥạṭ ṇẹẹḍṣ ṭṛạṇṣḷạṭịṇg̣."
+kind: use-case
+publishAs: kapi-desktop-projects
+terminal: desktop
+brand: desktop
+needsAi: false
+# One continuous narration read: uniform voice speed and tone across scenes.
+oneshot: true
+aspects:
+  - A folder becomes a project
+  - Languages
+  - Where translations go
+  - The plan
+outro:
+  line: Çḷịçḳ Ḅṛịṇg̣ ụp̣ ṭọ ḍạṭẹ ṭọ ṭṛạṇṣḷạṭẹ ṭḥẹ ṇẹẉ ṭẹx̣ṭ.
+
+# The folder holds a few help pages, made off camera. The app proposes a
+# collection for them when the folder opens, and the walk gives it a target
+# path, so the plan has work to show on the same project.
+narration:
+  - id: title
+    kind: title
+    text: >-
+      Ỵọụ'ḷḷ ọp̣ẹṇ ạ f̣ọḷḍẹṛ ọf̣ ḥẹḷp̣ p̣ạg̣ẹṣ ạṣ ạ p̣ṛọj̣ẹçṭ ạṇḍ ạḍḍ F̣ṛẹṇçḥ ạṣ ạ ḷạṇg̣ụạg̣ẹ.
+  - id: new-project
+    kind: desktop
+    beat: new-project
+    caption: Ḍṛọp̣ ạ f̣ọḷḍẹṛ ṭọ ọp̣ẹṇ ịṭ ạṣ ạ p̣ṛọj̣ẹçṭ.
+    text: >-
+      Ḍṛọp̣ ṭḥẹ f̣ọḷḍẹṛ ọṇ ṭḥẹ Ọp̣ẹṇ ṣçṛẹẹṇ. Ṭḥẹ ạp̣p̣ f̣ịṇḍṣ ṭḥẹ ṭḥṛẹẹ ḥẹḷp̣ p̣ạg̣ẹṣ ạṇḍ ṣḥọẉṣ ṭḥẹ ṇẹx̣ṭ ṣṭẹp̣ṣ.
+  - id: add-language
+    kind: desktop
+    beat: add-language
+    caption: Ạḍḍ F̣ṛẹṇçḥ.
+    text: >-
+      Ọp̣ẹṇ P̣ṛọj̣ẹçṭ Ṣẹṭṭịṇg̣ṣ. Ụṇḍẹṛ Ṭṛạṇṣḷạṭẹ ịṇṭọ, p̣ịçḳ F̣ṛẹṇçḥ, ạṇḍ çḷịçḳ Ṣạṿẹ Çḥạṇg̣ẹṣ.
+  - id: add-collection
+    kind: desktop
+    beat: add-collection
+    caption: Çḥọọṣẹ ẉḥẹṛẹ ṭḥẹ ṭṛạṇṣḷạṭịọṇṣ g̣ọ.
+    text: >-
+      Ọṇ ṭḥẹ Çọṇṭẹṇṭ ṭạḅ, ẹḍịṭ ṭḥẹ çọḷḷẹçṭịọṇ ṭḥẹ ạp̣p̣ f̣ọụṇḍ, ẹṇṭẹṛ ạ f̣ọḷḍẹṛ f̣ọṛ ṭḥẹ ṭṛạṇṣḷạṭịọṇṣ, ạṇḍ çḷịçḳ Ṣạṿẹ Çḥạṇg̣ẹṣ.
+  - id: plan
+    kind: desktop
+    beat: plan
+    caption: Ṣẹẹ ṭḥẹ ẉọṛḳ ḅẹf̣ọṛẹ ịṭ ṛụṇṣ.
+    hold: 10
+    text: >-
+      Ḅạçḳ ọṇ ṭḥẹ Ọṿẹṛṿịẹẉ, çḷịçḳ P̣ḷạṇ ṭọ ṣẹẹ ḥọẉ ṃụçḥ ṭẹx̣ṭ ḥạṣ ṇọ F̣ṛẹṇçḥ ṭṛạṇṣḷạṭịọṇ ỵẹṭ. Çḷịçḳ Ḅṛịṇg̣ ụp̣ ṭọ ḍạṭẹ ẉḥẹṇ ỵọụ ẉạṇṭ ṭọ ṭṛạṇṣḷạṭẹ ịṭ.
+  - id: outro
+    kind: outro
+    text: >-
+      Çḷịçḳ Ḅṛịṇg̣ ụp̣ ṭọ ḍạṭẹ ṭọ ṭṛạṇṣḷạṭẹ ṭḥẹ ṇẹẉ ṭẹx̣ṭ.

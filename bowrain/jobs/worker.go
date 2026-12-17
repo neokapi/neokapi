@@ -2,11 +2,13 @@ package jobs
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/neokapi/neokapi/bowrain/admission"
@@ -19,7 +21,6 @@ import (
 	"github.com/neokapi/neokapi/bowrain/knowledge"
 	"github.com/neokapi/neokapi/bowrain/observe"
 	"github.com/neokapi/neokapi/bowrain/resilience"
-	"github.com/neokapi/neokapi/bowrain/resilience/aiguard"
 	"github.com/neokapi/neokapi/bowrain/review"
 	diffcache "github.com/neokapi/neokapi/bowrain/sync"
 	"github.com/neokapi/neokapi/bowrain/voicelog"
@@ -31,7 +32,6 @@ import (
 	"github.com/neokapi/neokapi/core/venue"
 	aiprovider "github.com/neokapi/neokapi/providers/ai"
 	"github.com/neokapi/neokapi/terms"
-	"golang.org/x/time/rate"
 )
 
 // PushTransitionFunc runs fn against one transaction, handing it each store
@@ -95,8 +95,16 @@ type WorkerDeps struct {
 	// worker translation jobs that carry a saved ProviderConfigID. Optional; when
 	// nil, a job that names a saved config cannot be resolved.
 	ProviderStore ProviderConfigResolver
-	Queue         Queue
-	QuotaStore    QuotaStore // optional; nil disables quota enforcement
+	// PseudoAI lists the workspaces allowed a provider config of type
+	// pseudo-ai ($BOWRAIN_PSEUDO_AI_WORKSPACES). A job on such a config from
+	// any other workspace fails before the provider is built.
+	PseudoAI   PseudoAIAccess
+	Queue      Queue
+	QuotaStore QuotaStore // optional; nil disables quota enforcement
+	// DraftWork counts the drafts of an item and language that left it owing
+	// work, and names the ones that need a person (draftAttempt). Optional;
+	// nil counts nothing and drafts every item.
+	DraftWork DraftWorkStore
 	// Outage records the platform's AI outage when a job fails on it
 	// (resilience.FailurePlatformAI). Optional; nil records nothing.
 	Outage   *AIOutageStore
@@ -140,6 +148,17 @@ type WorkerDeps struct {
 	// under the orchestrator's stop timeout, or the task is killed mid-job and
 	// the grace buys nothing.
 	DrainGrace time.Duration
+	// Concurrency is how many jobs this worker runs at once. Zero uses
+	// defaultWorkerConcurrency. The calls the jobs make are held to the
+	// providers' limits by the shared AIRateLimiter, whatever the number.
+	Concurrency int
+	// WorkspaceShare is the fraction of the AI jobs running across every task
+	// that one workspace may hold while another workspace has AI jobs waiting
+	// (fair_share.go). Zero uses defaultWorkspaceShare; 1 turns it off.
+	WorkspaceShare float64
+	// ShareHoldDelay is how long a job its workspace's share held waits before
+	// its next delivery. Zero uses fairShareHoldDelay.
+	ShareHoldDelay time.Duration
 	// MemoryResolver returns the project's server content memory for a workspace, so a
 	// convergence translation job can recycle exact/near-exact matches before
 	// paying for AI (content memory-first convergence). Optional; when nil the job falls
@@ -228,6 +247,21 @@ func (d *WorkerDeps) drainGrace() time.Duration {
 	return defaultDrainGrace
 }
 
+// defaultWorkerConcurrency is how many jobs a worker runs at once when
+// nothing sets it. A drafting job spends most of its time waiting on the
+// model, so a task runs many side by side; the providers' limits, not this
+// number, bound what reaches them.
+const defaultWorkerConcurrency = 16
+
+// concurrency returns the configured number of jobs run at once, or the
+// default.
+func (d *WorkerDeps) concurrency() int {
+	if d.Concurrency > 0 {
+		return d.Concurrency
+	}
+	return defaultWorkerConcurrency
+}
+
 // queueLabel is this worker's bounded metric label.
 func (d *WorkerDeps) queueLabel() string {
 	if d.QueueName == "" {
@@ -287,16 +321,6 @@ func drainableJobContext(parent context.Context, grace time.Duration) (context.C
 // overwritten. processJobWithDeps treats it as a clean hand-off (no failure).
 var errLeaseLost = errors.New("job lease lost (resurrected by stale-job sweeper)")
 
-// providerRateLimits maps provider types to their default rate limits (requests/sec).
-var providerRateLimits = map[string]rate.Limit{
-	"openai":      10,
-	"azureopenai": 10,
-	"anthropic":   5,
-	"gemini":      5,
-	"ollama":      100,  // effectively unlimited (local)
-	"demo":        1000, // offline stub; no network
-}
-
 // RunWorkerWithDeps runs the translation worker loop with full dependency injection.
 func RunWorkerWithDeps(ctx context.Context, deps *WorkerDeps) error {
 	slog.InfoContext(ctx, "translation worker started")
@@ -310,17 +334,34 @@ func RunWorkerWithDeps(ctx context.Context, deps *WorkerDeps) error {
 	}
 	defer slog.InfoContext(ctx, "translation worker stopped")
 
+	// Each loop takes a job only when it has none, so no message waits in a
+	// busy worker while another task could run it, and on shutdown every
+	// loop stops taking jobs and drains the one it holds.
+	n := deps.concurrency()
+	slog.InfoContext(ctx, "translation worker running jobs at once", "concurrency", n)
+	var wg sync.WaitGroup
+	for range n {
+		wg.Go(func() { runWorkerLoop(ctx, deps) })
+	}
+	wg.Wait()
+	return ctx.Err()
+}
+
+// runWorkerLoop takes jobs from the queue one at a time and runs each to its
+// end, until ctx ends. RunWorkerWithDeps runs several side by side; the claim
+// (ClaimJob) admits one loop of any task per job.
+func runWorkerLoop(ctx context.Context, deps *WorkerDeps) {
 	for {
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
+			return
 		default:
 		}
 
 		jobID, ack, nack, err := deps.Queue.Dequeue(ctx)
 		if err != nil {
 			if ctx.Err() != nil {
-				return ctx.Err()
+				return
 			}
 			slog.WarnContext(ctx, "dequeue error", "error", err)
 			sleepCtx(ctx, 2*time.Second)
@@ -357,11 +398,33 @@ func RunWorkerWithDeps(ctx context.Context, deps *WorkerDeps) error {
 		// tag Transaction reads off the context, and a per-job name would
 		// aggregate nothing.
 		traceCtx, endTrace := observe.Transaction(jobCtx, "queue.task", queueLabel)
-		processErr := processJobWithDeps(traceCtx, deps, jobID)
+		// A panic in the job's own work is handled inside, as a failure of the
+		// job. One raised outside it, around the claim or the bookkeeping, ends
+		// here, and the stale-job sweeper picks the row up.
+		processErr := containWork(traceCtx, queueLabel, func(ctx context.Context) error {
+			return processJobWithDeps(ctx, deps, jobID)
+		})
 		endTrace(processErr)
 		observe.JobsInFlight.WithLabelValues(queueLabel).Dec()
 		stopDrain()
 		if processErr != nil {
+			if errors.Is(processErr, errHeldByShare) {
+				observe.JobsProcessedTotal.WithLabelValues(queueLabel, "held").Inc()
+				// Held by the workspace's share: the row is still queued and
+				// nothing was spent. Send the job again after a short delay as
+				// a fresh message and delete this one, so the hold counts
+				// nothing towards the queue's dead-letter limit and the
+				// message is not hidden for the visibility timeout.
+				if eqErr := enqueueAfter(postCtx, deps.Queue, jobID, deps.holdDelay()); eqErr != nil {
+					slog.WarnContext(postCtx, "job held at its workspace's share; re-enqueue failed, nacking instead",
+						"job_id", jobID, "enqueue_error", eqErr)
+					nack()
+				} else {
+					slog.DebugContext(postCtx, "job held at its workspace's share", "job_id", jobID)
+					ack()
+				}
+				continue
+			}
 			if de, ok := errors.AsType[*deferredError](processErr); ok {
 				observe.JobsProcessedTotal.WithLabelValues(queueLabel, "deferred").Inc()
 				// Parked on a known-down dependency. Re-enqueue with a delay
@@ -414,14 +477,20 @@ func RunWorkerWithDeps(ctx context.Context, deps *WorkerDeps) error {
 				slog.ErrorContext(postCtx, "job failed", "job_id", jobID, "error", processErr)
 				// Permanent failure (or exhausted retries): report to Sentry, tagged
 				// with the job ID so it resolves from the client-visible reference.
-				observe.CaptureError(processErr, jobID, map[string]string{"kind": "job", "job_id": jobID})
+				// A panic was reported with its stack when it was caught.
+				if !panicked(processErr) {
+					observe.CaptureError(processErr, jobID, map[string]string{"kind": "job", "job_id": jobID})
+				}
 			}
 			observe.ObserveJob(queueLabel, "failed", jobStart)
 			// …and tell the people waiting on it. This is the one branch that
 			// has ruled out both retry and deferral, so it fires once per job
 			// rather than once per attempt, the difference between a summons
 			// and a burst of mail on a flaky provider.
-			announceJobFailure(postCtx, deps, jobID, processErr)
+			_ = observe.Contain(postCtx, "job failure event", func() error {
+				announceJobFailure(postCtx, deps, jobID, processErr)
+				return nil
+			})
 		} else {
 			observe.ObserveJob(queueLabel, "success", jobStart)
 		}
@@ -439,9 +508,15 @@ func processJobWithDeps(ctx context.Context, deps *WorkerDeps, jobID string) err
 	// double-processing when multiple workers dequeue the same job ID. The
 	// returned epoch is our lease token: it invalidates our writes if the job is
 	// later swept and re-claimed by a fresh worker.
-	claimed, epoch, err := deps.JobStore.ClaimJob(ctx, jobID)
+	//
+	// The claim also keeps the job's workspace to its share of the workers
+	// while another workspace waits (fair_share.go); a held job is sent again.
+	claimed, held, epoch, err := deps.JobStore.ClaimJobWithinShare(ctx, jobID, deps.workspaceShare())
 	if err != nil {
 		return fmt.Errorf("claim job: %w", err)
+	}
+	if held {
+		return errHeldByShare
 	}
 	if !claimed {
 		slog.DebugContext(ctx, "job already claimed, skipping", "job_id", jobID)
@@ -455,14 +530,18 @@ func processJobWithDeps(ctx context.Context, deps *WorkerDeps, jobID string) err
 
 	// Route sync-push jobs to the dedicated handler.
 	if job.ItemName == "__sync_push__" {
-		return processSyncPushJob(ctx, deps, job)
+		return containHandler(ctx, deps, job, epoch, func(ctx context.Context) error {
+			return processSyncPushJob(ctx, deps, job)
+		})
 	}
 
 	// Route durable forge-ingest jobs (webhook/bind-triggered source ingests)
 	// to the dedicated handler. They carry no AI work, so the quota check and
 	// translation pipeline below do not apply.
 	if job.IsForgeIngest() {
-		return processForgeIngestJob(ctx, deps, job, epoch)
+		return containHandler(ctx, deps, job, epoch, func(ctx context.Context) error {
+			return processForgeIngestJob(ctx, deps, job, epoch)
+		})
 	}
 
 	// Route model recommendation sweeps (measured steerability) to the
@@ -470,39 +549,29 @@ func processJobWithDeps(ctx context.Context, deps *WorkerDeps, jobID string) err
 	// usage is recorded (operation "model_sweep") but they bypass the
 	// customer-facing quota gate below and never deduct credits.
 	if job.IsModelSweep() {
-		return processModelSweepJob(ctx, deps, job, epoch)
+		return containHandler(ctx, deps, job, epoch, func(ctx context.Context) error {
+			return processModelSweepJob(ctx, deps, job, epoch)
+		})
 	}
 
 	// Route project-wide checks to their handler. They run no AI work, so
 	// the quota check below does not apply.
 	if job.IsProjectCheck() {
-		return processProjectCheckJob(ctx, deps, job, epoch)
+		return containHandler(ctx, deps, job, epoch, func(ctx context.Context) error {
+			return processProjectCheckJob(ctx, deps, job, epoch)
+		})
 	}
 
 	// A draft job of the same item and language that tried to start while
 	// this one ran waited; it starts once this one has ended.
 	defer enqueueQueuedDraftSiblings(context.WithoutCancel(ctx), deps, job)
 
-	// A job a convergence run queued does not outlive the run: a canceled,
-	// failed or paused run's next run queues its own, from the state then.
-	if job.RunID != "" {
-		ended, err := deps.JobStore.RunEnded(ctx, job.RunID)
-		if err != nil {
-			slog.WarnContext(ctx, "reading the run of a job failed; running the job", "job_id", jobID, "run", job.RunID, "error", err)
-		} else if ended {
-			if _, err := deps.JobStore.FailJob(ctx, jobID, epoch, runEndedSkip); err != nil {
-				slog.WarnContext(ctx, "closing the job of an ended run failed", "job_id", jobID, "error", err)
-			}
-			slog.InfoContext(ctx, "job skipped: its convergence run has ended", "job_id", jobID, "run", job.RunID)
-			return nil
-		}
-	}
-
 	// Check the monthly token quota before starting. This is the internal abuse
 	// cap (see jobs.QuotaStore), a hard ceiling to bound runaway usage, not the
 	// user-facing credit ledger (bowrain/billing). It applies to platform and BYO
-	// jobs alike; credit deduction (below, per chunk) is platform-only.
-	if deps.QuotaStore != nil {
+	// jobs alike; credit deduction (below, per chunk) is platform-only. A job on
+	// a provider that costs nothing is not refused.
+	if deps.QuotaStore != nil && jobProviderMetered(ctx, deps, job) {
 		remaining, err := deps.QuotaStore.CheckQuota(ctx, job.WorkspaceSlug)
 		if err != nil {
 			slog.WarnContext(ctx, "quota check failed", "workspace", job.WorkspaceSlug, "error", err)
@@ -519,7 +588,9 @@ func processJobWithDeps(ctx context.Context, deps *WorkerDeps, jobID string) err
 	// Run the translation. Classify failures: a transient upstream error
 	// (provider 5xx/429/529, timeout, network) is retried via the broker; a
 	// permanent error (auth/validation/config, missing content) is failed now.
-	if err := executeTranslationWithDeps(ctx, deps, job, epoch); err != nil {
+	if err := containWork(ctx, job.Kind(), func(ctx context.Context) error {
+		return executeTranslationWithDeps(ctx, deps, job, epoch)
+	}); err != nil {
 		if errors.Is(err, errLeaseLost) {
 			// The sweeper resurrected this job and a fresh worker owns it now.
 			// Abandon quietly: do NOT mark failed (that would clobber the new
@@ -683,6 +754,35 @@ func deferInterruptedJob(ctx context.Context, deps *WorkerDeps, job *Translation
 	return &deferredError{err: cause, dependency: "worker-shutdown"}
 }
 
+// maxRefusedListed bounds how many refused drafts a log line names, and
+// maxRefusalRunes how much of each reason it carries. A job over a large
+// document can refuse hundreds of units for one cause; the first few name it.
+const (
+	maxRefusedListed = 10
+	maxRefusalRunes  = 200
+)
+
+// refusedDrafts names the first refused drafts with their reasons, for the run
+// log by unit key and for the service log by block id, each bounded.
+func refusedDrafts(failed []tools.FailedDraft) (units string, blocks []string) {
+	shown := failed[:min(len(failed), maxRefusedListed)]
+	unitList := make([]string, 0, len(shown)+1)
+	blocks = make([]string, 0, len(shown)+1)
+	for _, f := range shown {
+		reason := f.Reason
+		if r := []rune(reason); len(r) > maxRefusalRunes {
+			reason = string(r[:maxRefusalRunes]) + "…"
+		}
+		unitList = append(unitList, f.UnitKey+": "+reason)
+		blocks = append(blocks, f.BlockID+": "+reason)
+	}
+	if more := len(failed) - len(shown); more > 0 {
+		unitList = append(unitList, fmt.Sprintf("and %d more", more))
+		blocks = append(blocks, fmt.Sprintf("and %d more", more))
+	}
+	return strings.Join(unitList, "; "), blocks
+}
+
 func emitLog(deps *WorkerDeps, stepID, level, message string, data map[string]string) {
 	if deps.LogFunc != nil && stepID != "" {
 		deps.LogFunc(stepID, level, message, data)
@@ -745,6 +845,14 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 	// whether or not the project has a content memory: a job with no corpus to
 	// recycle from still pays only for the units that are genuinely owed work.
 	ledger := loadDecisionLedger(ctx, deps.ContentStore, job.ProjectID, jobStream)
+	// A recheck that failed on the item and language (a change to the
+	// terms, the voice or the decisions) owes a draft of each target that
+	// fails the checks at its point, beside what the ledger owes.
+	scope, scoped := readDraftScope(ctx, deps, job, jobStream)
+	recheck := newRecheckDrafts(ctx, deps, job, jobStream, tgtLocale, scope)
+	// An AI translation made with an older prompt is owed a new draft when
+	// the project translates those again (OlderPromptRedraftBelow).
+	olderPromptBelow := OlderPromptRedraftBelow(proj.Properties)
 	unitByBlockID := make(map[string]*venue.StoredBlock, len(storedBlocks))
 	owed := make([]*venue.StoredBlock, 0, len(storedBlocks))
 	for _, sb := range storedBlocks {
@@ -753,13 +861,38 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 		}
 		// A re-draft is a person's request for a new draft of a block whose
 		// decision may say it owes none.
-		if job.RedraftBlock == "" && !ledger.needsDraft(sb, tgtLocale) {
+		if job.RedraftBlock == "" && !ledger.needsDraft(sb, tgtLocale) && !recheck.owes(ctx, sb) &&
+			!madeWithOlderPrompt(sb.Block, tgtLocale, olderPromptBelow) {
 			continue
 		}
 		unitByBlockID[sb.Block.ID] = sb
 		owed = append(owed, sb)
 	}
 	storedBlocks = owed
+
+	// An overlay (#4487) whose drafting is off recycles from content memory
+	// and drafts nothing: no AI provider is called for it, whatever queued
+	// the job. Its recycling is no draft attempt.
+	overlay, err := DraftsNothing(ctx, deps.ContentStore, job.ProjectID, jobStream)
+	if err != nil {
+		return fmt.Errorf("read the job's stream: %w", err)
+	}
+
+	// An item and language whose drafts kept leaving it owing work is left to
+	// a person: this job drafts nothing. Otherwise the job is one attempt,
+	// recorded when it has drafted (attempt.finish).
+	attempt := beginDraftAttempt(deps, job, jobStream, scope, scoped && !overlay, len(owed))
+	if attempt.needsPerson {
+		emitLog(deps, job.StepID, "info",
+			"This file is left for a person to translate in this language, so no draft was made.",
+			map[string]string{"item": job.ItemName, "locale": job.TargetLocale})
+		return nil
+	}
+	if n := len(recheck.failing); n > 0 {
+		emitLog(deps, job.StepID, "info",
+			fmt.Sprintf("%d translations fail the checks after a change to the terms, the voice or the decisions, so they are drafted again.", n),
+			map[string]string{"rechecked": strconv.Itoa(n)})
+	}
 
 	// The drafts this job writes go through the stream's change service, as
 	// the tool that produced them: the state each block was read in is
@@ -820,9 +953,25 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 			// only genuinely-new segments cost credits. StoredBlock carries more
 			// than the Block, so re-query the remainder by ID to keep the slice
 			// shape (StoredBlock) the chunk loop expects.
-			storedBlocks = filterStoredByRemainder(storedBlocks, res.remainder)
+			// The targets a failed recheck owes are no recycle candidates:
+			// they go to the translator as they are.
+			storedBlocks = append(filterStoredByRemainder(storedBlocks, res.remainder), recheck.only(storedBlocks)...)
 			totalBlocks = len(storedBlocks)
 		}
+	}
+
+	// An overlay's job ends with its recycling: what content memory did not
+	// cover stays untranslated, and no provider is called.
+	if overlay {
+		if err := deps.JobStore.UpdateJobMemorySplit(ctx, job.ID, epoch, memoryFilled, 0); err != nil {
+			slog.WarnContext(ctx, "record content memory/AI split failed", "job_id", job.ID, "error", err)
+		}
+		if totalBlocks > 0 {
+			emitLog(deps, job.StepID, "info",
+				fmt.Sprintf("%d block(s) are left untranslated: this stream is an overlay whose drafting is off.", totalBlocks),
+				map[string]string{"item": job.ItemName, "locale": job.TargetLocale, "untranslated": strconv.Itoa(totalBlocks)})
+		}
+		return nil
 	}
 
 	// Record content-memory and AI block counts for convergence progress.
@@ -833,6 +982,7 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 
 	// Nothing left for AI (everything recycled or already translated): done.
 	if totalBlocks == 0 {
+		attempt.finish(ctx, false, recheck)
 		return nil
 	}
 
@@ -866,7 +1016,6 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 		return fmt.Errorf("resolve provider: %w", err)
 	}
 	prov := resolved.LLM
-	limiter := resolved.Limiter
 
 	cfg := jobTranslateConfig(ctx, deps, job, proj, storedBlocks)
 	repeats := watchRepeats(&cfg.ReviewFeedback)
@@ -890,17 +1039,23 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 	// internal batching + concurrency; we chunk for progress updates.
 	const progressChunk = translationProgressChunk
 	totalTokensUsed := 0
+	// Drafts of rechecked targets that fail the checks again.
+	failingAgain := 0
 	prevUsage := translateTool.TotalUsage()
+
+	// What the chunk in hand has set aside of the workspace's quota. The
+	// deferred release covers a chunk that panics.
+	var reservation *chunkReservation
+	defer func() { reservation.release(ctx) }()
 
 	for i := resumeFrom; i < totalBlocks; i += progressChunk {
 		end := min(i+progressChunk, totalBlocks)
 		chunk := storedBlocks[i:end]
 
-		// A block whose source moved since the job read it, because a push
-		// landed meanwhile, or that the push removed, is not sent: its draft
-		// would not land (the commit requires the source it was read at), and
-		// the block stays owed for the next pass, which drafts the source as
-		// it is then.
+		// A block whose source a push moved or removed since the job read it
+		// is not sent. Its draft would not land, because the commit requires
+		// the source it was read at, and the block stays owed for the next
+		// pass.
 		chunk, err = currentSourceOnly(ctx, deps.ContentStore, query, chunk)
 		if err != nil {
 			return fmt.Errorf("re-read chunk %d-%d: %w", i, end, err)
@@ -914,14 +1069,21 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 			continue
 		}
 
-		// Rate limit.
-		if err := limiter.Wait(ctx); err != nil {
-			return fmt.Errorf("rate limit: %w", err)
+		// Set the chunk's tokens aside against the workspace's ceiling before
+		// they are spent, so the jobs running at once cannot each spend the
+		// same remainder. Given back once the chunk's usage is recorded. A
+		// provider that costs nothing spends nothing to set aside.
+		if resolved.Metered() {
+			reservation, err = reserveChunkQuota(ctx, deps, job, chunk)
+			if err != nil {
+				return err
+			}
 		}
 
 		parts := storedBlocksToParts(chunk)
 		outParts, err := runToolOnParts(ctx, translateTool, parts)
 		if err != nil {
+			reservation.release(ctx)
 			return fmt.Errorf("translate chunk %d-%d: %w", i, end, err)
 		}
 
@@ -933,9 +1095,11 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 		// making steady chunk progress additionally never looks stale.
 		owner, lerr := deps.JobStore.RenewLease(ctx, job.ID, epoch)
 		if lerr != nil {
+			reservation.release(ctx)
 			return fmt.Errorf("renew lease: %w", lerr)
 		}
 		if !owner {
+			reservation.release(ctx)
 			return errLeaseLost
 		}
 
@@ -958,7 +1122,11 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 		// translation. Fail-open is not fail-silent, though: the discarded
 		// record is the only trace this spend ever leaves, so it is logged and
 		// counted rather than dropped.
-		if deps.QuotaStore != nil {
+		//
+		// A provider that costs nothing is not recorded: its tokens are
+		// simulated or local, and counting them would spend the workspace's
+		// quota on work that cost nobody anything.
+		if deps.QuotaStore != nil && resolved.Metered() {
 			if err := deps.QuotaStore.RecordUsage(ctx, AIUsageRecord{
 				WorkspaceSlug: job.WorkspaceSlug,
 				WorkspaceID:   job.WorkspaceID,
@@ -975,6 +1143,9 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 					"workspace", job.WorkspaceSlug, "model", job.Model)
 			}
 		}
+		// The chunk's usage is recorded, so its reservation is given back;
+		// in between the tokens counted twice, never not at all.
+		reservation.release(ctx)
 
 		// Deduct billing credits and report to Stripe Meters, but only for the
 		// platform-held key (resolved.Source, the shared hybrid-AI gate from
@@ -985,7 +1156,7 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 		// chunk>". A retried attempt covers whatever the job still owes, so
 		// the same offset names other blocks the second time. Keyed on the
 		// block, a chunk that is redone dedupes and a new one bills.
-		if deps.BillingHooks != nil && job.WorkspaceID != "" && resolved.Source == ProviderSourcePlatform {
+		if deps.BillingHooks != nil && job.WorkspaceID != "" && resolved.Source == ProviderSourcePlatform && resolved.Metered() {
 			deps.BillingHooks.DeductTokens(ctx, job.WorkspaceID, chunkTokens, "ai_translation",
 				chunkBillingRef(job.ID, chunk, i))
 		}
@@ -1006,6 +1177,7 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 			// not drafted, and stays owed.
 			recordDraftMarks(ctx, deps.ContentStore, job.ProjectID, jobStream, ledger, unitByBlockID,
 				withoutFailedDrafts(repeats.without(blocks, unitByBlockID, tgtLocale), translateTool.FailedDrafts()), tgtLocale)
+			failingAgain += recheck.stillFailing(ctx, blocks)
 			// Score the AI drafts against the standing voice profile (deterministic
 			// vocabulary check, zero AI) so the dashboard's compliance rate is
 			// voice-informed for every drafted block.
@@ -1030,14 +1202,15 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 	}
 
 	if failed := translateTool.FailedDrafts(); len(failed) > 0 {
-		reasons := make([]string, 0, len(failed))
-		for _, f := range failed {
-			reasons = append(reasons, f.UnitKey+": "+f.Reason)
-		}
+		units, blocks := refusedDrafts(failed)
 		emitLog(deps, job.StepID, "warn",
 			fmt.Sprintf("%d drafts were refused because the model's reply was not a usable translation, even after one corrected request. Those units got no draft and stay owed: %s",
-				len(failed), strings.Join(reasons, "; ")),
+				len(failed), units),
 			map[string]string{"failed_drafts": strconv.Itoa(len(failed))})
+		slog.WarnContext(ctx, "translation drafts refused",
+			"job_id", job.ID, "step_id", job.StepID, "project_id", job.ProjectID,
+			"item", job.ItemName, "locale", job.TargetLocale,
+			"refused", len(failed), "blocks", blocks)
 	}
 
 	if n := repeats.count(); n > 0 {
@@ -1049,6 +1222,7 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 	// Update total token usage on the job.
 	job.TokensUsed = totalTokensUsed
 
+	attempt.finish(ctx, len(translateTool.FailedDrafts())+repeats.count()+failingAgain > 0, recheck)
 	return nil
 }
 
@@ -1119,7 +1293,11 @@ func startLeaseHeartbeat(ctx context.Context, store leaseRenewer, jobID string, 
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				owner, err := store.RenewLease(ctx, jobID, epoch)
+				var owner bool
+				err := observe.Contain(ctx, "lease heartbeat", func() (err error) {
+					owner, err = store.RenewLease(ctx, jobID, epoch)
+					return err
+				})
 				if err != nil {
 					slog.WarnContext(ctx, "job lease heartbeat failed", "job_id", jobID, "error", err)
 					continue
@@ -1138,6 +1316,25 @@ func startLeaseHeartbeat(ctx context.Context, store leaseRenewer, jobID string, 
 		close(stop)
 		<-done
 	}
+}
+
+// jobProviderMetered reports, before the provider is built, whether a
+// translation job runs on a provider whose calls count against the quota
+// (aiprovider.IsMetered). Whatever cannot be read answers yes, so a lookup
+// that fails leaves the quota check in place.
+func jobProviderMetered(ctx context.Context, deps *WorkerDeps, job *TranslationJob) bool {
+	if job.IsPlatformProvider() {
+		platform := activePlatform(ctx, job.WorkspaceID, deps.Platform, deps.PlatformResolver)
+		return platform == nil || aiprovider.IsMetered(aiprovider.ProviderID(platform.Provider))
+	}
+	if deps.ProviderStore == nil {
+		return true
+	}
+	cfg, err := deps.ProviderStore.Resolve(ctx, job.WorkspaceID, job.ProviderConfigID)
+	if err != nil {
+		return true
+	}
+	return aiprovider.IsMetered(aiprovider.ProviderID(cfg.Type))
 }
 
 // resolveProvider selects the job's LLM provider and billing source. An empty or
@@ -1168,14 +1365,14 @@ func resolveProvider(ctx context.Context, deps *WorkerDeps, job *TranslationJob)
 					"job_id", job.ID, "project", job.ProjectID, "locale", job.TargetLocale, "model", rec)
 			}
 		}
-		prov, ptype, err := platform.Build(job.Model)
+		prov, _, err := platform.Build(job.Model)
 		if err != nil {
 			return nil, err
 		}
 		return &ResolvedProvider{
-			LLM:     prov,
-			Limiter: rate.NewLimiter(providerRateLimit(ptype), 1),
-			Source:  ProviderSourcePlatform,
+			LLM:      prov,
+			Source:   ProviderSourcePlatform,
+			Provider: aiprovider.ProviderID(platform.Provider),
 		}, nil
 	}
 
@@ -1191,23 +1388,28 @@ func resolveProvider(ctx context.Context, deps *WorkerDeps, job *TranslationJob)
 	if err != nil {
 		return nil, fmt.Errorf("resolve provider config %q: %w", job.ProviderConfigID, err)
 	}
+	if err := deps.PseudoAI.CheckProvider(cfg.Type, job.WorkspaceID); err != nil {
+		return nil, err
+	}
 
 	model := cfg.Model
 	if model == "" {
 		model = job.Model
 	}
-	prov, err := aiguard.NewProvider(aiprovider.ProviderID(cfg.Type), aiprovider.Config{
+	// The workspace's own key is paced under limits of its own, never the
+	// platform's.
+	prov, err := newLimitedProvider(aiprovider.ProviderID(cfg.Type), aiprovider.Config{
 		APIKey:  cfg.APIKey,
 		Model:   model,
 		BaseURL: cfg.BaseURL,
-	})
+	}, BYORateKey(cfg.ID))
 	if err != nil {
 		return nil, fmt.Errorf("build provider %q: %w", cfg.Type, err)
 	}
 	return &ResolvedProvider{
-		LLM:     prov,
-		Limiter: rate.NewLimiter(providerRateLimit(cfg.Type), 1),
-		Source:  ProviderSourceBYO,
+		LLM:      prov,
+		Source:   ProviderSourceBYO,
+		Provider: aiprovider.ProviderID(cfg.Type),
 	}, nil
 }
 
@@ -1390,13 +1592,6 @@ func runToolOnParts(ctx context.Context, t tool.Tool, parts []*model.Part) ([]*m
 	return tool.RunOnParts(ctx, t, parts)
 }
 
-func providerRateLimit(providerType string) rate.Limit {
-	if l, ok := providerRateLimits[providerType]; ok {
-		return l
-	}
-	return 5 // conservative default
-}
-
 // sleepCtx sleeps for the duration or until ctx is cancelled.
 func sleepCtx(ctx context.Context, d time.Duration) {
 	t := time.NewTimer(d)
@@ -1439,4 +1634,42 @@ func withoutFailedDrafts(blocks []*model.Block, failed []tools.FailedDraft) []*m
 		out = append(out, b)
 	}
 	return out
+}
+
+// DraftsNothing reports whether a project's stream is an overlay that drafts
+// nothing (#4487, store.Stream.Drafts): content memory recycles what it
+// holds there and no AI provider is called. An overlay whose drafting is on
+// drafts like any stream, through the same jobs, credits, quota and rate
+// limits. Errors are as IsOverlayStream's.
+func DraftsNothing(ctx context.Context, cs store.ContentStore, projectID, stream string) (bool, error) {
+	if cs == nil || stream == "" || stream == "main" {
+		return false, nil
+	}
+	st, err := cs.GetStream(ctx, projectID, stream)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return !st.Drafts(), nil
+}
+
+// IsOverlayStream reports whether a project's stream is an
+// overlay (#4487). Main is never one, and a stream with no row is not one: an
+// overlay's row is written before any content lands in it. Any other failure
+// to read the row is an error, so a job never drafts on a stream it could not
+// tell from an overlay.
+func IsOverlayStream(ctx context.Context, cs store.ContentStore, projectID, stream string) (bool, error) {
+	if cs == nil || stream == "" || stream == "main" {
+		return false, nil
+	}
+	st, err := cs.GetStream(ctx, projectID, stream)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return st.IsOverlay(), nil
 }

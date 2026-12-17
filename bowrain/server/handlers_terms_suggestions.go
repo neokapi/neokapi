@@ -51,7 +51,7 @@ type TermsSuggestionsResponse struct {
 func (s *Server) projectWorkspaceSlug(ctx context.Context, projectID string) (string, error) {
 	proj, err := s.ContentStore.GetProject(ctx, projectID)
 	if err != nil {
-		return "", err
+		return "", noSuchProject(err)
 	}
 	if proj == nil || proj.WorkspaceID == "" {
 		return "", errors.New("the project is in no workspace")
@@ -86,7 +86,7 @@ func (s *Server) HandleListTermsSuggestions(c *echo.Context) error {
 	ctx := c.Request().Context()
 	ops, log, err := s.projectSuggestions(ctx, c.Param("id"))
 	if err != nil {
-		return serverErr(c, err)
+		return projectErr(c, err)
 	}
 	out := TermsSuggestionsResponse{Suggestions: []TermsSuggestion{}}
 	for _, sg := range ops {
@@ -164,7 +164,7 @@ func (s *Server) resolveTermsSuggestion(c *echo.Context, by string) error {
 	projectID := c.Param("id")
 	ops, view, err := s.projectSuggestions(ctx, projectID)
 	if err != nil {
-		return serverErr(c, err)
+		return projectErr(c, err)
 	}
 	var target *workspace.Op
 	for i := range ops {

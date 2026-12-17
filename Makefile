@@ -287,12 +287,6 @@ check-ts-license-boundary: ## Guard: no Apache TypeScript imports the AGPL tree 
 check-lockfile-idempotent: ## Guard: re-resolving pnpm-lock.yaml with the pinned pnpm is a no-op
 	@./scripts/check-lockfile-idempotent.sh
 
-# This guard requires the installed pnpm workspace and runs in frontend CI.
-# Keeping the committed tree formatted prevents vp check --fix from changing
-# unrelated files during later work.
-check-fmt-fixed-point: ## Guard: the tree is already a fixed point of `vp fmt` (needs `vp install`)
-	@vp fmt . --check
-
 workspace-paths: ## Print the resolved locations outside this repo (see docs/internals/workspace-paths.md)
 	@echo "NEOKAPI_WORKSPACE_DIR = $(NEOKAPI_WORKSPACE_DIR)"
 	@echo "NEOKAPI_CHECKOUTS_DIR = $(NEOKAPI_CHECKOUTS_DIR)"
@@ -496,6 +490,7 @@ endif
 		--go-grpc_out=. --go-grpc_opt=paths=source_relative \
 		core/proto/content/v1/*.proto \
 		core/proto/sync/v1/*.proto \
+		core/proto/function/v1/*.proto \
 		core/plugin/proto/v1/*.proto core/plugin/proto/v2/*.proto
 
 _fw-deps:
@@ -668,6 +663,43 @@ ci-lint-tags: i18n-catalogs go-embed-placeholders ## Mirror one CI `lint-tags` l
 	$(GO) run ./scripts/editguard -config $(LINT_CONFIG)
 	$(GO) run ./scripts/projectionguard -config $(LINT_CONFIG)
 	$(GO) run ./scripts/keyguard -config $(LINT_CONFIG)
+
+# Functions are built for GOOS=wasip1 GOARCH=wasm, a configuration
+# scripts/tagmatrix does not run: its js-wasm run compiles core/function/sdk's
+# wasm files under GOOS=js. This target lints and vets the function runtime and
+# the example functions under wasip1, then builds each example as a function
+# author does. Every step runs, and the target fails if any of them failed.
+FUNCTION_WASIP1_ENV  := GOOS=wasip1 GOARCH=wasm
+FUNCTION_WASIP1_TAGS := fts5,integration,acceptance,e2e
+FUNCTION_WASIP1_PKGS := ./core/function/... ./examples/functions/...
+ci-function-wasip1: ## Mirror the CI `function-wasip1` job: lint, vet and build the function runtime and examples for wasip1
+	$(REQUIRE_GOLANGCI_LINT)
+	@rc=0; out="$$(mktemp -d)"; trap 'rm -rf "$$out"' EXIT; \
+	echo "lint (wasip1): $(FUNCTION_WASIP1_PKGS)"; \
+	$(FUNCTION_WASIP1_ENV) $(GOLANGCI_LINT) run --build-tags "$(FUNCTION_WASIP1_TAGS)" --max-issues-per-linter=0 --max-same-issues=0 $(FUNCTION_WASIP1_PKGS) || rc=1; \
+	echo "vet (wasip1): $(FUNCTION_WASIP1_PKGS)"; \
+	$(FUNCTION_WASIP1_ENV) $(GO) vet -tags "$(FUNCTION_WASIP1_TAGS)" $(FUNCTION_WASIP1_PKGS) || rc=1; \
+	for dir in examples/functions/*/; do \
+	  name="$$(basename "$$dir")"; \
+	  echo "build (wasip1, c-shared): examples/functions/$$name"; \
+	  $(FUNCTION_WASIP1_ENV) $(GO) build -buildmode=c-shared -o "$$out/$$name.wasm" "./$$dir" || rc=1; \
+	done; \
+	exit $$rc
+
+# Prints true when a change since LINT_BASE reaches a package the wasip1 build
+# compiles (the function packages and every repository package they import,
+# tests included) or a file that defines the job, and false otherwise.
+FUNCTION_WASIP1_ALWAYS := ^(go\.(mod|sum)|go\.work(\.sum)?|\.golangci\.yml|Makefile|\.github/workflows/ci\.yml|\.github/actions/)
+ci-function-wasip1-affected: ## Print whether a change since LINT_BASE affects the wasip1 function build
+	$(if $(LINT_BASE),,$(error LINT_BASE names the git ref to compare with))
+	@set -e; \
+	dirs="$$($(FUNCTION_WASIP1_ENV) $(GO) list -deps -test -tags "$(FUNCTION_WASIP1_TAGS)" -f '{{if not .Standard}}{{.Dir}}{{end}}' $(FUNCTION_WASIP1_PKGS) | sed -n 's#^$(CURDIR)/##p' | sort -u)"; \
+	changed="$$(git diff --name-only "$(LINT_BASE)" HEAD)"; \
+	if printf '%s\n' "$$changed" | grep -qE '$(FUNCTION_WASIP1_ALWAYS)'; then echo true; exit 0; fi; \
+	for f in $$changed; do \
+	  if printf '%s\n' "$$dirs" | grep -qxF "$$(dirname "$$f")"; then echo true; exit 0; fi; \
+	done; \
+	echo false
 
 # Prints true when a change since LINT_BASE reaches a package a `lint-tags` leg
 # compiles, and false otherwise. A leg that prints false skips its lint.
@@ -1466,7 +1498,7 @@ i18n-react-build: ## Build @neokapi/i18n-react (runtime + vite plugin + CLI) int
 # The `l10n-*` names are retained spellings on a developer-facing internal
 # surface; the concept is the repo's own multilingual content.
 
-L10N_LANGS := nb
+L10N_LANGS := qpa
 
 # The convergence stage binds the dogfood project deliberately — it is the one
 # workflow the isolation contract in CLAUDE.md carves out — so it does NOT set
@@ -1498,20 +1530,120 @@ LANDING_DIR           := bowrain/web/landing
 # What the set excludes is fixtures — tests and stories. Their strings are not
 # product copy: extracted, they ship in the runtime catalogs and reach the
 # translate stage as if a human had written them for users.
-src-ignores = --ignore "$(1)**/*.stories.tsx" --ignore "$(1)**/*.test.tsx" --ignore "$(1)**/__tests__/**" --ignore "$(1)**/stories/**"
+src-ignores = --ignore "$(1)**/*.stories.tsx" --ignore "$(1)**/*.test.tsx" --ignore "$(1)**/*.test.ts" --ignore "$(1)**/*.d.ts" --ignore "$(1)**/__tests__/**" --ignore "$(1)**/stories/**"
 # The bowrain surfaces also keep their `demo/` fixture trees out.
 bowrain-ui-ignores = $(call src-ignores,$(1)) --ignore "$(1)**/demo/**"
 
 # One variable per surface, and the extract targets below run exactly these —
 # so `l10n-extract-globs` can hand the whole set to the fixture guard and be
 # checking what the pipeline actually scans.
-KAPI_DESKTOP_EXTRACT_SRC := --src "src/**/*.{tsx,jsx}" --src "../../../packages/ui/src/**/*.tsx" --src "../../../packages/flow-editor/src/**/*.tsx" --src "../../../packages/status-views/src/**/*.tsx" --src "../../../packages/context-explorer/src/**/*.tsx" --src "../../../packages/context-atlas/src/**/*.tsx" --src "../../../packages/project-screens/src/**/*.tsx" --src "../../../packages/editor/src/**/*.tsx" --src "../../../packages/review/src/**/*.tsx" $(call src-ignores,) $(call src-ignores,../../../)
+KAPI_DESKTOP_EXTRACT_SRC := --src "src/**/*.{ts,tsx,jsx}" --src "../../../packages/ui/src/**/*.{ts,tsx}" --src "../../../packages/flow-editor/src/**/*.{ts,tsx}" --src "../../../packages/status-views/src/**/*.{ts,tsx}" --src "../../../packages/context-explorer/src/**/*.{ts,tsx}" --src "../../../packages/context-atlas/src/**/*.{ts,tsx}" --src "../../../packages/concept-ui/src/**/*.{ts,tsx}" --src "../../../packages/project-screens/src/**/*.{ts,tsx}" --src "../../../packages/editor/src/**/*.{ts,tsx}" --src "../../../packages/review/src/**/*.{ts,tsx}" $(call src-ignores,) $(call src-ignores,../../../)
 BOWRAIN_UI_IGNORES        := $(call bowrain-ui-ignores,)
-BOWRAIN_APP_EXTRACT_SRC   := --src "src/**/*.{tsx,jsx}" --src "../ui/src/**/*.tsx" --src "../../apps/web/src/**/*.tsx" --src "../../apps/bowrain/frontend/src/**/*.tsx" --src "../../../packages/ui/src/**/*.tsx" --src "../../../packages/context-explorer/src/**/*.tsx" --src "../../../packages/project-screens/src/**/*.tsx" --src "../../../packages/editor/src/**/*.tsx" --src "../../../packages/review/src/**/*.tsx" $(BOWRAIN_UI_IGNORES) $(call bowrain-ui-ignores,../) $(call bowrain-ui-ignores,../../) $(call src-ignores,../../../)
+BOWRAIN_APP_EXTRACT_SRC   := --src "src/**/*.{ts,tsx,jsx}" --src "../ui/src/**/*.{ts,tsx}" --src "../../apps/web/src/**/*.{ts,tsx}" --src "../../apps/bowrain/frontend/src/**/*.{ts,tsx}" --src "../../../packages/ui/src/**/*.{ts,tsx}" --src "../../../packages/context-explorer/src/**/*.{ts,tsx}" --src "../../../packages/concept-ui/src/**/*.{ts,tsx}" --src "../../../packages/project-screens/src/**/*.{ts,tsx}" --src "../../../packages/editor/src/**/*.{ts,tsx}" --src "../../../packages/review/src/**/*.{ts,tsx}" $(BOWRAIN_UI_IGNORES) $(call bowrain-ui-ignores,../) $(call bowrain-ui-ignores,../../) $(call src-ignores,../../../)
 # ctrl and pulse each scan only their own src/, so the unprefixed set is whole.
-BOWRAIN_SHELL_EXTRACT_SRC := --src "src/**/*.{tsx,jsx}" $(BOWRAIN_UI_IGNORES)
+BOWRAIN_SHELL_EXTRACT_SRC := --src "src/**/*.{ts,tsx,jsx}" $(BOWRAIN_UI_IGNORES)
 EMAILS_EXTRACT_SRC        := --src "src/*.tsx" --ignore "src/*.stories.tsx" --ignore "src/storybook-decorator.tsx"
-LANDING_EXTRACT_SRC       := --src "src/**/*.{tsx,jsx}"
+LANDING_EXTRACT_SRC       := --src "src/**/*.{ts,tsx,jsx}" $(call src-ignores,)
+# The mobile app's files that hold UI text, so the catalog holds the strings
+# the Metro transform looks up. Each entry is a glob: an Expo Router segment
+# such as [ws] is spelled [[]ws[]], since a bare [ws] is a character class and
+# matches no file.
+BOWRAIN_MOBILE_EXTRACT_SRC := \
+	--src "src/app/(tabs)/(home)/[[]ws[]]/[[]project[]]/index.tsx" \
+	--src "src/app/(tabs)/(home)/[[]ws[]]/index.tsx" \
+	--src "src/app/(tabs)/(home)/_layout.tsx" \
+	--src "src/app/(tabs)/(home)/workspaces.tsx" \
+	--src "src/app/(tabs)/_layout.tsx" \
+	--src "src/app/(tabs)/activity/[[]ws[]]/[[]project[]]/[[]entry[]].tsx" \
+	--src "src/app/(tabs)/activity/[[]ws[]]/[[]project[]]/touched.tsx" \
+	--src "src/app/(tabs)/activity/_layout.tsx" \
+	--src "src/app/(tabs)/activity/index.tsx" \
+	--src "src/app/(tabs)/activity/pick.tsx" \
+	--src "src/app/(tabs)/explore/[[]ws[]]/[[]project[]]/document.tsx" \
+	--src "src/app/(tabs)/explore/[[]ws[]]/[[]project[]]/node.tsx" \
+	--src "src/app/(tabs)/explore/[[]ws[]]/[[]project[]]/period.tsx" \
+	--src "src/app/(tabs)/explore/_layout.tsx" \
+	--src "src/app/(tabs)/explore/index.tsx" \
+	--src "src/app/(tabs)/explore/pick.tsx" \
+	--src "src/app/(tabs)/pinned/[[]ws[]]/[[]project[]]/[[]cid[]].tsx" \
+	--src "src/app/(tabs)/pinned/[[]ws[]]/[[]project[]]/preview.tsx" \
+	--src "src/app/(tabs)/pinned/_layout.tsx" \
+	--src "src/app/(tabs)/pinned/index.tsx" \
+	--src "src/app/(tabs)/pinned/pick.tsx" \
+	--src "src/app/(tabs)/review/[[]ws[]]/[[]project[]]/[[]locale[]].tsx" \
+	--src "src/app/(tabs)/review/_layout.tsx" \
+	--src "src/app/(tabs)/review/index.tsx" \
+	--src "src/app/[[]ws[]]/[[]project[]]/[[]locale[]].tsx" \
+	--src "src/app/[[]ws[]]/[[]project[]]/context.tsx" \
+	--src "src/app/[[]ws[]]/[[]project[]]/coordinates.tsx" \
+	--src "src/app/[[]ws[]]/[[]project[]]/languages.tsx" \
+	--src "src/app/[[]ws[]]/[[]project[]]/page.tsx" \
+	--src "src/app/[[]ws[]]/[[]project[]]/pin.tsx" \
+	--src "src/app/[[]ws[]]/[[]project[]]/plan.tsx" \
+	--src "src/app/[[]ws[]]/[[]project[]]/reviewed.tsx" \
+	--src "src/app/[[]ws[]]/[[]project[]]/why.tsx" \
+	--src "src/app/_layout.tsx" \
+	--src "src/app/account/index.tsx" \
+	--src "src/app/account/name.tsx" \
+	--src "src/app/review-languages.tsx" \
+	--src "src/app/server.tsx" \
+	--src "src/app/sign-in.tsx" \
+	--src "src/components/ActionBar.tsx" \
+	--src "src/components/CoAuthoredToggle.tsx" \
+	--src "src/components/CodeChip.tsx" \
+	--src "src/components/ContextCard.tsx" \
+	--src "src/components/ContextSession.tsx" \
+	--src "src/components/ContextSheet.tsx" \
+	--src "src/components/CoordinatesTreemap.tsx" \
+	--src "src/components/DecisionRow.tsx" \
+	--src "src/components/FixSheet.tsx" \
+	--src "src/components/InContextView.tsx" \
+	--src "src/components/List.tsx" \
+	--src "src/components/LivePreview.tsx" \
+	--src "src/components/OriginSheet.tsx" \
+	--src "src/components/PagesList.tsx" \
+	--src "src/components/ProjectPicker.tsx" \
+	--src "src/components/ReadingToggle.tsx" \
+	--src "src/components/RetryButton.tsx" \
+	--src "src/components/ReviewCard.tsx" \
+	--src "src/components/ReviewRuns.tsx" \
+	--src "src/components/RuleExamples.tsx" \
+	--src "src/components/RunEditor.tsx" \
+	--src "src/components/SwipeCard.tsx" \
+	--src "src/components/TermSheet.tsx" \
+	--src "src/components/UndoSnackbar.tsx" \
+	--src "src/components/UpdateBanner.tsx" \
+	--src "src/components/explore/BlockPage.tsx" \
+	--src "src/components/explore/DecisionPage.tsx" \
+	--src "src/components/explore/DocumentView.tsx" \
+	--src "src/components/explore/ExploreMap.tsx" \
+	--src "src/components/explore/LensView.tsx" \
+	--src "src/components/explore/NodeShelves.tsx" \
+	--src "src/components/explore/PinButton.tsx" \
+	--src "src/components/explore/ShareActions.tsx" \
+	--src "src/components/explore/SliceViews.tsx" \
+	--src "src/components/explore/TermPage.tsx" \
+	--src "src/components/explore/VoicePage.tsx" \
+	--src "src/components/explore/WhyRows.tsx" \
+	--src "src/components/explore/parts.tsx" \
+	--src "src/components/feed/FeedCard.tsx" \
+	--src "src/components/feed/FeedList.tsx" \
+	--src "src/components/feed/Preview.tsx" \
+	--src "src/components/feed/ReviewDecisions.tsx" \
+	--src "src/components/feed/TouchedLink.tsx" \
+	--src "src/components/home/AccountButton.tsx" \
+	--src "src/components/home/ActivityStrip.tsx" \
+	--src "src/components/home/HomeCards.tsx" \
+	--src "src/components/home/NextUpCard.tsx" \
+	--src "src/components/home/PlanCard.tsx" \
+	--src "src/components/home/ReviewMix.tsx" \
+	--src "src/components/home/parts.tsx" \
+	--src "src/components/review/ContextChangeCard.tsx" \
+	--src "src/components/review/ContextChanges.tsx" \
+	--src "src/lib/contextOrigin.ts" \
+	--src "src/lib/feed.ts" \
+	--src "src/lib/labels.ts" \
+	--src "src/lib/languages.ts"
 
 # A surface whose own wrapper components render translatable text carries a
 # componentMap in a neokapi-i18n.config.json, and *both* halves of the pipeline
@@ -1561,18 +1693,26 @@ BOWRAIN_APP_EXTRACT_FLAGS   := $(BOWRAIN_APP_EXTRACT_CONFIG) --out i18n/ --sourc
 BOWRAIN_SHELL_EXTRACT_FLAGS := $(BOWRAIN_SHELL_EXTRACT_CONFIG) --out i18n/ --target-locale qps $(BOWRAIN_SHELL_EXTRACT_SRC)
 EMAILS_EXTRACT_FLAGS        := $(EMAILS_EXTRACT_CONFIG) --out i18n/ --target-locale qps $(EMAILS_EXTRACT_SRC)
 LANDING_EXTRACT_FLAGS       := $(LANDING_EXTRACT_CONFIG) --out i18n/ --target-locale qps $(LANDING_EXTRACT_SRC)
+BOWRAIN_MOBILE_EXTRACT_FLAGS := --out i18n/ --target-locale qps $(BOWRAIN_MOBILE_EXTRACT_SRC)
 
 # Every surface whose source catalogs are per-file .kbf.json under <dir>/i18n
 # and whose targets land in <dir>/i18n-<lang>. The pseudo-translation pass and
 # the recipe's collections both key off this shape, so it is one list.
-L10N_KBF_DIRS := $(KAPI_DESKTOP_FRONTEND) $(BOWRAIN_APP_DIR) bowrain/apps/ctrl bowrain/apps/pulse $(EMAILS_DIR) $(LANDING_DIR)
+BOWRAIN_MOBILE_DIR := bowrain/mobile
+L10N_KBF_DIRS := $(KAPI_DESKTOP_FRONTEND) $(BOWRAIN_APP_DIR) bowrain/apps/ctrl bowrain/apps/pulse $(EMAILS_DIR) $(LANDING_DIR) $(BOWRAIN_MOBILE_DIR)
 
 # The landing page is the one entry in that list whose qps build is PUBLISHED
 # (bowrain.cloud/qps/) rather than read locally by a developer. It takes its
 # marker setting from the recipe, the way the docs sites do; every other surface
 # keeps the ▒ brackets, because there they are how an untranslated string is
 # spotted at a glance.
-L10N_KBF_PROBE_DIRS := $(filter-out $(LANDING_DIR),$(L10N_KBF_DIRS))
+L10N_KBF_PROBE_DIRS := $(filter-out $(LANDING_DIR) $(BOWRAIN_MOBILE_DIR),$(L10N_KBF_DIRS))
+
+# The mobile app keeps its react-i18next catalogs (en.json, nb.json) in i18n/
+# while its screens move (#4364), and a directory walk over i18n/ reads those
+# instead of the extracted catalogs below them. Its probe reads the extracted
+# tree alone.
+BOWRAIN_MOBILE_KBF := $(BOWRAIN_MOBILE_DIR)/i18n/src
 
 # <surface dir>:<compile output, relative to it>. The bowrain app compiles the
 # one catalog tree into both shells that render it.
@@ -1583,7 +1723,8 @@ L10N_COMPILE_TARGETS := \
 	bowrain/apps/ctrl:public/translations \
 	bowrain/apps/pulse:public/translations \
 	$(EMAILS_DIR):translations \
-	$(LANDING_DIR):translations
+	$(LANDING_DIR):translations \
+	bowrain/mobile:translations
 
 # The committed artifacts this pipeline owns, in two tiers told apart by what
 # each is a function of.
@@ -1656,6 +1797,7 @@ L10N_LOOP_LOCALE = core/i18n/catalogs/$(1).json host/i18n/catalogs/$(1).json \
 	bowrain/apps/pulse/public/translations/$(1).json \
 	$(LANDING_DIR)/translations/$(1).json \
 	bowrain/mobile/i18n/$(1).json \
+	bowrain/mobile/translations/$(1).json \
 	bowrain/mailer/templates/$(1) \
 	scripts/gen-refs/nativedocs/$(1) \
 	packages/reference-data/data/$(1)
@@ -1690,13 +1832,16 @@ landing-frontend-deps: ## Install landing page dependencies
 landing-extract: landing-frontend-deps i18n-react-build ## Extract landing page strings → bowrain/web/landing/i18n/
 	cd $(LANDING_DIR) && $(NEOKAPI_I18N_CLI) extract $(LANDING_EXTRACT_FLAGS) --warnings-json $(L10N_WARNINGS_DIR)/bowrain-landing.json
 
+bowrain-mobile-extract: i18n-react-build ## Extract the mobile app's moved screens → bowrain/mobile/i18n/ (per-file .kbf.json)
+	cd bowrain/mobile && $(NEOKAPI_I18N_CLI) extract $(BOWRAIN_MOBILE_EXTRACT_FLAGS) --warnings-json $(L10N_WARNINGS_DIR)/bowrain-mobile.json
+
 kapi-i18n-generate: i18n-catalogs ## Regenerate core/i18n/builtins/metadata.json from the Go registries
 	go generate ./core/i18n/...
 
 kapi-cli-i18n-generate: i18n-catalogs ## Regenerate host/i18n/commands.json from the cobra command tree
 	cd cli && go generate ./i18ngen/...
 
-l10n-extract: kapi-desktop-extract bowrain-app-extract bowrain-ctrl-extract bowrain-pulse-extract emails-extract landing-extract kapi-i18n-generate kapi-cli-i18n-generate ## Stage 1: every SOURCE catalog the recipe declares (no target languages)
+l10n-extract: kapi-desktop-extract bowrain-app-extract bowrain-ctrl-extract bowrain-pulse-extract emails-extract landing-extract bowrain-mobile-extract kapi-i18n-generate kapi-cli-i18n-generate ## Stage 1: every SOURCE catalog the recipe declares (no target languages)
 	@echo "✓ source catalogs extracted — every collection kapi.yaml declares now has content"
 
 # The extractor warnings the last `make l10n-extract` recorded, held to the
@@ -1717,6 +1862,7 @@ l10n-extract-globs: ## Print each extract surface as "<dir><TAB><extract flags>"
 	@printf '%s\t%s\n' 'bowrain/apps/pulse' '$(BOWRAIN_SHELL_EXTRACT_FLAGS)'
 	@printf '%s\t%s\n' '$(EMAILS_DIR)' '$(EMAILS_EXTRACT_FLAGS)'
 	@printf '%s\t%s\n' '$(LANDING_DIR)' '$(LANDING_EXTRACT_FLAGS)'
+	@printf '%s\t%s\n' 'bowrain/mobile' '$(BOWRAIN_MOBILE_EXTRACT_FLAGS)'
 
 # The app surfaces' qps dictionaries (public/translations/qps.json) are build
 # output, not committed. Each one is a function of the app's source, so the app
@@ -1739,13 +1885,14 @@ l10n-extract-globs: ## Print each extract surface as "<dir><TAB><extract flags>"
 # build that calls it has already loaded that package's dist/.
 QPS_KAPI ?= $(if $(wildcard bin/kapi),$(CURDIR)/bin/kapi,kapi)
 
-# $(1) surface dir, $(2) extract flags, $(3) compile outputs relative to $(1).
+# $(1) surface dir, $(2) extract flags, $(3) compile outputs relative to $(1),
+# $(4) the extracted catalogs to probe when they are not all of $(1)/i18n.
 define app-qps-recipe
 	@test -f packages/i18n-react/dist/cli.js || { echo "app-qps: @neokapi/i18n-react is not built; run 'make i18n-react-build'" >&2; exit 1; }
 	@command -v $(QPS_KAPI) >/dev/null 2>&1 || { echo "app-qps: no kapi at '$(QPS_KAPI)'; run 'make build' or put kapi on PATH" >&2; exit 1; }
 	@tmp=$$(mktemp -d) && trap 'rm -rf "$$tmp"' EXIT && \
 		{ (cd $(1) && $(NEOKAPI_I18N_CLI) extract $(2)) > "$$tmp/extract.log" 2>&1 || { cat "$$tmp/extract.log" >&2; exit 1; }; } && \
-		$(KAPI_ISO_ENV) $(QPS_KAPI) pseudo-translate $(1)/i18n --target-lang qps -o "$$tmp/qps" -q && \
+		$(KAPI_ISO_ENV) $(QPS_KAPI) pseudo-translate $(or $(4),$(1)/i18n) --target-lang qps -o "$$tmp/qps" -q && \
 		for out in $(3); do (cd $(1) && $(NEOKAPI_I18N_CLI) compile "$$tmp/qps" --out $$out >/dev/null) || exit 1; done
 endef
 
@@ -1761,10 +1908,13 @@ bowrain-ctrl-qps: ## Regenerate the ctrl qps dictionary
 bowrain-pulse-qps: ## Regenerate the pulse qps dictionary
 	$(call app-qps-recipe,bowrain/apps/pulse,$(BOWRAIN_SHELL_EXTRACT_FLAGS),public/translations)
 
-app-qps: kapi-desktop-qps bowrain-app-qps bowrain-ctrl-qps bowrain-pulse-qps ## Regenerate every app's qps dictionary
+bowrain-mobile-qps: ## Regenerate the mobile app's qps dictionary
+	$(call app-qps-recipe,$(BOWRAIN_MOBILE_DIR),$(BOWRAIN_MOBILE_EXTRACT_FLAGS),translations,$(BOWRAIN_MOBILE_KBF))
+
+app-qps: kapi-desktop-qps bowrain-app-qps bowrain-ctrl-qps bowrain-pulse-qps bowrain-mobile-qps ## Regenerate every app's qps dictionary
 
 # The stages below read the project's context from the workspace store. The
-# recipe keeps it on the Bowrain project its bowrain: block names, and this
+# recipe keeps it on the Bowrain project its server: block names, and this
 # pulls what that project holds that the store does not, which is what lets a fresh clone
 # converge, check and export. A second run pulls nothing, so every stage may
 # declare it.
@@ -1832,6 +1982,8 @@ l10n-pseudo: bin/kapi ## Pseudo-translate every surface into the qps probe local
 	@# isolated while the recipe still supplies the tool settings.
 	rm -rf $(LANDING_DIR)/i18n-qps
 	$(KAPI_ISO_ENV) ./bin/kapi pseudo-translate $(LANDING_DIR)/i18n --target-lang qps -p $(CURDIR)/kapi.yaml -o $(LANDING_DIR)/i18n-qps -q
+	rm -rf $(BOWRAIN_MOBILE_DIR)/i18n-qps
+	$(KAPI_ISO_ENV) ./bin/kapi pseudo-translate $(BOWRAIN_MOBILE_KBF) --target-lang qps -o $(BOWRAIN_MOBILE_DIR)/i18n-qps -q
 	@# The shell's <head> is prose too: the browser tab and the social card.
 	@# It stayed English in every locale because locale-meta.json only carried
 	@# head strings if a person typed them, and typing a translation by hand is
@@ -1998,7 +2150,8 @@ L10N_REPORT_PAIRS = \
 	bowrain/apps/ctrl/public/translations/$(1).json:bowrain/apps/ctrl/public/translations/qps.json \
 	bowrain/apps/pulse/public/translations/$(1).json:bowrain/apps/pulse/public/translations/qps.json \
 	$(LANDING_DIR)/translations/$(1).json:$(LANDING_DIR)/translations/qps.json \
-	bowrain/mobile/i18n/$(1).json:bowrain/mobile/i18n/en.json
+	bowrain/mobile/i18n/$(1).json:bowrain/mobile/i18n/en.json \
+	bowrain/mobile/translations/$(1).json:bowrain/mobile/translations/qps.json
 
 l10n-report: app-qps ## Report per-locale coverage and placeholder parity over the loop-owned tier (never gates)
 	@$(foreach lang,$(L10N_LANGS),node scripts/l10n-loop-report.mjs $(lang) $(call L10N_REPORT_PAIRS,$(lang));)
@@ -2859,8 +3012,8 @@ check-reference-docs: i18n-catalogs ## Drift gate: fail if the committed referen
 # The isolated store starts empty, so pull the repository's context from the
 # Bowrain project before checking. Without it, checks have no voice profile or
 # term rules. A pull writes nothing there. The isolated config holds no
-# sign-in, so the pull authenticates with BOWRAIN_AUTH_TOKEN and
-# BOWRAIN_SERVER_URL, which CI sets from its secret.
+# sign-in, so the pull authenticates with KAPI_SERVER_TOKEN and
+# KAPI_SERVER_URL, which CI sets from its secret.
 import-dogfood-context: build ## Pull the repository's context from Bowrain into the isolated store the gates use
 	$(KAPI_ISO_ENV) $(BIN_DIR)/kapi context sync --no-push -p $(CURDIR)/kapi.yaml
 
@@ -3328,7 +3481,7 @@ help: ## Show this help
         kapi-desktop-frontend-test kapi-desktop-frontend-check kapi-desktop-extract \
         kapi-desktop-bindings bowrain-desktop-bindings wails-bindings check-wails-bindings \
         check-kapi-desktop-bindings check-bowrain-desktop-bindings wails3-cli \
-        bowrain-app-extract bowrain-ctrl-extract bowrain-pulse-extract \
+        bowrain-app-extract bowrain-ctrl-extract bowrain-pulse-extract bowrain-mobile-extract \
         kapi-i18n-generate kapi-cli-i18n-generate i18n-react-build i18n-catalogs \
         l10n l10n-build l10n-extract l10n-converge l10n-pseudo l10n-compile \
         l10n-verify l10n-derived-paths l10n-loop-owned-paths l10n-owned-paths \
@@ -3336,7 +3489,7 @@ help: ## Show this help
         l10n-context-import \
         l10n-collapse-check l10n-report l10n-content-pairs l10n-content-check \
         l10n-orphans l10n-orphans-report l10n-stale-report \
-        app-qps kapi-desktop-qps bowrain-app-qps bowrain-ctrl-qps bowrain-pulse-qps \
+        app-qps kapi-desktop-qps bowrain-app-qps bowrain-ctrl-qps bowrain-pulse-qps bowrain-mobile-qps \
         flow-editor-deps flow-editor-check flow-editor-test \
         kapi-storybook kapi-storybook-build bowrain-storybook bowrain-storybook-build \
         cover test-e2e test-e2e-kapi gate-conformance test-e2e-bowrain test-e2e-cloud \

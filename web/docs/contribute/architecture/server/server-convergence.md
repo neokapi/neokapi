@@ -1,0 +1,230 @@
+---
+id: server-convergence
+sidebar_position: 4
+title: "Convergence on the server"
+description: "Architecture decision: how kapi observes the convergence loop a server runs. kapi up dispatches to the server venue. The server starts or reuses one run per stream. A run emits one event protocol and ends converged, parked, failed or canceled. The server reports each stream's outstanding work and the reasons work is held, including AI gates that pause and release work automatically."
+keywords: [convergence, kapi up, server run, run events, SSE, stall reason, needs work, held, needs person, ai_unavailable, needs_credits, quota_exceeded, drafting_off, recheck, prompt contract, redraft, server venue, architecture decision, neokapi]
+---
+
+import { GatedLoopDiagram } from "@neokapi/docs-shared";
+
+# Convergence on the server
+
+## Summary {#summary}
+
+`kapi up` runs the convergence loop. The loop settles the source, recycles
+and drafts translations, and checks them. It stops when each language meets its
+bar or needs a person. In a connected project the loop runs on the server.
+kapi pushes, requests a run from the server, follows the run's events, and
+pulls the result. The events use the same protocol a local run prints.
+
+Between runs, the server keeps a **needs-work set** for each stream and reports
+a **stream state**: working, held, needs a person, behind, or converged. Each
+held row records its reason. The server holds work during an AI outage, when
+the budget is exhausted, when the source is not settled, and in a preview
+stream with drafting off. It releases the work automatically when the cause
+clears.
+
+## Context {#context}
+
+A local `kapi up` uses the developer's keys and runs only while the command
+runs. A team needs the loop to run on shared keys and shared content memory,
+after every push, even when nobody is waiting. A build also needs to report a
+stream's status without running anything. The status covers outstanding work,
+work waiting for a person, and held work with its reasons.
+
+kapi therefore needs two views of the server's loop. One is a run it can follow
+while it waits. The other is a stream state it can read at any time.
+
+## Decision {#decision}
+
+### Venue selection for `kapi up` {#where-kapi-up-runs}
+
+`host.App.ResolveUpVenue` selects the venue for `kapi up`, once, for every
+surface that offers the verb. The loop runs on the server when the recipe binds
+a venue, and locally when it binds none. The server half comes from an
+installed plugin that reads the recipe's server block. When no installed plugin
+does, the run fails. The error names the plugin and the version to install. A
+local run in its place would spend the developer's provider and leave the
+server without the results. `kapi push` and `kapi pull` fail the same way, and
+`kapi status` reports the cause.
+
+In a connected project, `--local` runs the loop on this machine and then
+pushes, so the server's copy is current. Without a plugin that serves the
+project, `--local` still runs the loop, and a warning says that nothing is
+pushed. `--server` fails in a project that binds no venue. A plan (`--plan`) never dispatches. The local plan over the working
+tree previews the server's actions.
+
+On the server venue, `kapi up` is a push, a run, and a pull:
+
+1. Push the checkout ([Push, pull and the sync tree](push-and-pull.md)).
+2. Request a run of the stream from the server. If a run of that stream is
+   already in progress, the server returns that run and does not start
+   another.
+3. Follow the run's events until it ends.
+4. Pull the stream.
+
+The recipe's `converge:` policy controls when the server starts runs on its
+own. With `on-push`, the server starts a run after every push that stores
+content. With `manual`, it starts a run only on request ([the server venue](the-server-venue.md#the-recipe-binding)).
+
+### Server loop {#the-loop}
+
+<GatedLoopDiagram
+  nodes={[
+    { kind: "phase", role: "source", label: "settle source", steps: ["source checks", "source review"] },
+    { kind: "gate", label: "source gate", sub: "translate_after", hold: "held: source_not_ready" },
+    { kind: "phase", role: "translate", label: "produce", steps: ["recycle from content memory", "draft with AI", "target checks"] },
+    { kind: "gate", label: "AI gate", sub: "provider · budget · drafting", hold: "held: ai_unavailable, needs_credits, quota_exceeded, drafting_off" },
+    { kind: "gate", label: "ship gate", sub: "bars per language", hold: "needs a person" },
+    { kind: "done", label: "converged" },
+  ]}
+  caption="Work stopped at a gate is held with a reason or left to a person. The server releases held work when its cause clears."
+/>
+
+A server runs the same loop as a local `kapi up`. It uses its own stores and
+keys, and applies the project's governance resolved the same way a checkout
+resolves it
+([the context store and graph](../context/context-store-and-graph.md#hosted-venue-governance)).
+
+### Runs {#a-run}
+
+A run converges one stream. A client starts a run with a **trigger** (`cli`
+from kapi), optional languages, and a **scope**. The scope is `all`,
+`ready-only` (translate only content that passes the source gate), or `none`
+(start nothing). The server can also start runs itself, after a push, for a
+recheck, or for work it released.
+
+Before a run, a client can request an **estimate**. An estimate starts nothing
+and calls no AI provider. It splits the source into ready and held content. For
+each language, it lists the work content memory would recycle and the work AI
+would draft, with a token and cost estimate and the workspace's balance.
+
+A run reports its state, its completed passes, a status for each language, and
+its current loop phase. It ends in one of four states:
+
+| State | Meaning |
+| --- | --- |
+| `converged` | every gated language is shippable |
+| `parked` | work remains that the run cannot advance; the **stall reason** gives the cause |
+| `failed` | the loop broke |
+| `canceled` | a person or a server restart stopped it |
+
+The stall reason is an open vocabulary. The framework defines `needs_ai_key`,
+`rate_limited`, `no_progress`, `checks_failing`, `source_not_ready` and
+`no_target_locales`. A server adds its own, such as the hold reasons below. A
+client shows an unknown reason as text.
+
+### Run events {#run-events}
+
+A run emits the framework's event protocol (`core/convergence.Event`): pass
+start, language start, progress counts, language done, pass done,
+materialized, log lines, and exactly one `done` with the final state and stall
+reason. `kapi up --json` prints the same events as NDJSON, and the desktop app
+reads the same shape. Every surface therefore renders a run the same way,
+wherever the run executes.
+
+A server sends a run's events as server-sent events, each with an id. A client
+that loses the connection reconnects with the last id it received, and the
+server replays only the later events. The client treats a connection that
+closes cleanly before `done`, or is silent too long, as dropped. It never
+treats it as the end of the run. The server sends heartbeats so an idle run
+keeps its connection.
+
+### Stream state {#stream-state}
+
+The server keeps one **needs-work** row per stream, item and language while
+that item has outstanding work in that language. A row is in one of three
+states:
+
+- **needs work**: the loop will process it.
+- **held**, with a reason: the loop skips it until the reason clears.
+- **needs a person**: drafts were tried and the work is still outstanding, so
+  a person must decide.
+
+A new mark on the item, such as a source change or a check request, moves a
+held row or a needs-a-person row back to needs work. Rows that no pass has read
+yet are counted as unread.
+
+The server derives the stream's state from the rows. It reports the first
+state in this table that applies:
+
+| State | Meaning |
+| --- | --- |
+| `working` | a run is working the stream |
+| `held` | work is outstanding and held; `hold_reason` gives the reason that holds work longest |
+| `needs_person` | the remaining work needs a person |
+| `behind` | activity on the stream stopped while languages still have outstanding work |
+| `converged` | no work is outstanding |
+
+The response also counts the rows by state and hold reason, shows for each
+language whether it passed or is behind, and identifies the latest run.
+`kapi status` and `kapi up` print this as one line when the stream has
+outstanding work.
+
+### Hold reasons {#gates-that-hold-work}
+
+| Hold reason | Holds work when | Released when |
+| --- | --- | --- |
+| `source_not_ready` | the source is below the project's `translate_after` level | the source settles, or the level is lowered |
+| `ai_unavailable` | the AI provider fails | the provider responds again |
+| `needs_credits` | the workspace has no credits for the shared key | its balance changes |
+| `quota_exceeded` | the workspace is over its AI limit | the limit resets or rises |
+| `drafting_off` | a preview stream's work needs a draft ([Streams and previews](streams-and-previews.md#drafting-in-a-preview-stream)) | a member turns drafting on |
+
+When the AI provider fails during a run, the server holds the run's remaining
+work with `ai_unavailable`. It cancels the jobs that had not started and parks
+the run. It then probes the provider. Once the provider responds, the server
+releases the held work one stream at a time and starts a run for each. A client
+sees a parked run with stall reason `ai_unavailable` and a stream held for the
+same reason. The client does not need to do anything. While the provider is
+down, the server returns 503 with `Retry-After` to any request that needs it.
+
+A held stream never fails a build. Its languages with outstanding work lag, and
+a pull writes the translations the server has.
+
+### Rechecks {#rechecks}
+
+A change to terms, a voice profile or a decision can change the check results
+for existing translations. The server marks those translations for a
+**recheck**. A person who manages the project can also request one. A recheck
+run checks every marked translation without AI. It drafts again only the
+failing translations a model wrote.
+
+### Prompt contract changes {#prompt-contract}
+
+Each AI translation records the version of the prompt contract it was made
+under. Some translations were made under an older contract and have no
+decision from a person yet. When the server translates under a newer contract,
+the project property `redraft_on_contract_change` sets what happens to them:
+
+- `ask`, the default: the server reports their number and the cost of drafting
+  them again. A person who manages the project keeps them or requests new
+  drafts.
+- `always`: the stream's next run drafts them again.
+- `never`: they stay, and the server does not prompt anyone.
+
+A connected `kapi up` reads the same property for its local runs.
+
+## Consequences {#consequences}
+
+- The terminal, `--json`, the desktop app and a server all use one event
+  protocol, so a run looks the same wherever it executes.
+- After an outage or an empty budget, held work resumes automatically. Nobody
+  needs to restart a failed run.
+- A build can report a stream's outstanding work, and the reasons, without
+  starting a run.
+- The vocabularies (stall reasons, hold reasons) are open. A client prints an
+  unknown value and continues.
+
+## Related {#related}
+
+- [The server venue](the-server-venue.md)
+- [Push, pull and the sync tree](push-and-pull.md)
+- [Streams and previews](streams-and-previews.md)
+- [Kapi Desktop](../surfaces/kapi-desktop.md#runs-go-through-the-up-venue)
+- [Block state and the decision record](../context/block-state-and-decisions.md#stale-and-rejected-blocks-are-work)
+
+## Implementation notes {#implementation-notes}
+
+- [The server venue wire](../../implementation/server/server-wire.md#convergence): the estimate, run, event and stream-state routes.

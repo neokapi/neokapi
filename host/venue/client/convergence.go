@@ -10,6 +10,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	neturl "net/url"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -32,8 +33,9 @@ import (
 type ConvergenceRun struct {
 	ID            string                      `json:"id"`
 	ProjectID     string                      `json:"project_id"`
-	Trigger       string                      `json:"trigger"` // cli | push | manual
-	State         string                      `json:"state"`   // running | converged | parked | canceled | failed
+	Stream        string                      `json:"stream,omitempty"` // the stream the run converges
+	Trigger       string                      `json:"trigger"`          // cli | push | manual
+	State         string                      `json:"state"`            // running | converged | parked | canceled | failed
 	Passes        int                         `json:"passes"`
 	Locales       []ConvergenceLocaleStanding `json:"locales,omitempty"`
 	FailingChecks int                         `json:"failing_checks,omitempty"`
@@ -50,6 +52,19 @@ type ConvergenceRun struct {
 	BlockedOnSource int        `json:"blocked_on_source,omitempty"`
 	CreatedAt       time.Time  `json:"created_at,omitzero"`
 	FinishedAt      *time.Time `json:"finished_at,omitempty"`
+	// OlderPrompt is what the start did with the project's AI translations
+	// made with an older prompt. The server sets it only when the start named
+	// a decision (StartConvergenceRunRequest.Redraft); a server too old to
+	// act on one leaves it nil.
+	OlderPrompt *ConvergenceRunOlderPrompt `json:"older_prompt,omitempty"`
+}
+
+// ConvergenceRunOlderPrompt is a run start's decision on the project's AI
+// translations made with an older prompt: Decision is keep or redraft, and
+// Count is how many it covered.
+type ConvergenceRunOlderPrompt struct {
+	Decision string `json:"decision"`
+	Count    int    `json:"count"`
 }
 
 // ConvergenceLocaleStanding is one locale's standing within a run: the final
@@ -62,11 +77,20 @@ type ConvergenceLocaleStanding = convergence.LocaleStanding
 type StartConvergenceRunRequest struct {
 	Trigger string   `json:"trigger"`           // cli | push | manual (defaults to manual server-side)
 	Locales []string `json:"locales,omitempty"` // limit to these locales; empty = all pending
+	// Stream is the stream the run converges. Empty means the client's own
+	// stream, the one its pushes land on.
+	Stream string `json:"stream,omitempty"`
 	// Scope is the epic-019 pre-flight consent scope: all | ready-only | none.
 	// Empty defaults to "all". "none" is transport-only (no run started).
 	Scope string `json:"scope,omitempty"`
 	// Confirmed records explicit estimate confirmation (analytics/audit).
 	Confirmed bool `json:"confirmed,omitempty"`
+	// Redraft is `kapi up --redraft`: keep or redraft. The server keeps, or
+	// translates again, the project's AI translations made with an older
+	// prompt before the run starts. It is the project's decision and needs
+	// the manage-project permission. Empty leaves them to the project's
+	// redraft_on_contract_change.
+	Redraft string `json:"redraft,omitempty"`
 }
 
 // ConvergenceEstimate is the provider-free pre-flight the server computes before
@@ -119,12 +143,14 @@ type ConvergenceEstimateCredits struct {
 }
 
 // EstimateConvergence fetches the provider-free pre-flight estimate for the
-// project's next run. It starts no run and calls no AI provider.
-func (c *BowrainClient) EstimateConvergence(ctx context.Context) (*ConvergenceEstimate, error) {
+// next run of the client's stream, the stream StartConvergenceRun starts by
+// default. It starts no run and calls no AI provider.
+func (c *Client) EstimateConvergence(ctx context.Context) (*ConvergenceEstimate, error) {
 	if c == nil {
 		return nil, errors.New("bowrain: project is not connected to a server")
 	}
 	url := c.projectPrefix() + "/convergence/estimate"
+	url += "?stream=" + neturl.QueryEscape(c.Stream())
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, fmt.Errorf("create request: %w", err)
@@ -146,16 +172,20 @@ func (c *BowrainClient) EstimateConvergence(ctx context.Context) (*ConvergenceEs
 }
 
 // convergencePrefix is the project-scoped base for run endpoints.
-func (c *BowrainClient) convergencePrefix() string {
+func (c *Client) convergencePrefix() string {
 	return c.projectPrefix() + "/convergence/runs"
 }
 
 // StartConvergenceRun asks the server to start (or reuse) a convergence run for
-// the project. When a run is already in flight the server returns that run
-// (HTTP 200) rather than starting a second; a fresh run returns 201.
-func (c *BowrainClient) StartConvergenceRun(ctx context.Context, req StartConvergenceRunRequest) (*ConvergenceRun, error) {
+// one stream of the project, the client's own unless the request names
+// another. When a run of the stream is already in flight the server returns
+// that run (HTTP 200) rather than starting a second; a fresh run returns 201.
+func (c *Client) StartConvergenceRun(ctx context.Context, req StartConvergenceRunRequest) (*ConvergenceRun, error) {
 	if c == nil {
 		return nil, errors.New("bowrain: project is not connected to a server")
+	}
+	if req.Stream == "" {
+		req.Stream = c.Stream()
 	}
 	body, err := json.Marshal(req)
 	if err != nil {
@@ -186,7 +216,7 @@ func (c *BowrainClient) StartConvergenceRun(ctx context.Context, req StartConver
 
 // ListConvergenceRuns returns the project's recent runs, newest first. limit
 // <= 0 uses the server default.
-func (c *BowrainClient) ListConvergenceRuns(ctx context.Context, limit int) ([]ConvergenceRun, error) {
+func (c *Client) ListConvergenceRuns(ctx context.Context, limit int) ([]ConvergenceRun, error) {
 	u := c.convergencePrefix()
 	if limit > 0 {
 		u += "?limit=" + strconv.Itoa(limit)
@@ -212,7 +242,7 @@ func (c *BowrainClient) ListConvergenceRuns(ctx context.Context, limit int) ([]C
 }
 
 // GetConvergenceRun fetches one run by ID.
-func (c *BowrainClient) GetConvergenceRun(ctx context.Context, runID string) (*ConvergenceRun, error) {
+func (c *Client) GetConvergenceRun(ctx context.Context, runID string) (*ConvergenceRun, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.convergencePrefix()+"/"+runID, nil)
 	if err != nil {
 		return nil, fmt.Errorf("create request: %w", err)
@@ -234,7 +264,7 @@ func (c *BowrainClient) GetConvergenceRun(ctx context.Context, runID string) (*C
 }
 
 // CancelConvergenceRun requests cancellation of an in-flight run.
-func (c *BowrainClient) CancelConvergenceRun(ctx context.Context, runID string) error {
+func (c *Client) CancelConvergenceRun(ctx context.Context, runID string) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.convergencePrefix()+"/"+runID+"/cancel", nil)
 	if err != nil {
 		return fmt.Errorf("create request: %w", err)
@@ -251,6 +281,87 @@ func (c *BowrainClient) CancelConvergenceRun(ctx context.Context, runID string) 
 	return nil
 }
 
+// ConvergenceStream is the server's state of one stream of the project: the
+// work its needs-work set owes, by state, each language's state when the
+// stream last went quiet, and its newest view.
+type ConvergenceStream struct {
+	ProjectID string `json:"project_id"`
+	Stream    string `json:"stream"`
+	// State is working, held, needs_person, behind or converged.
+	State string `json:"state"`
+	// HoldReason is the reason a held stream holds work for longest.
+	HoldReason string                `json:"hold_reason,omitempty"`
+	Work       ConvergenceStreamWork `json:"work"`
+	// Languages is each target language's state, passed or behind.
+	Languages []ConvergenceStreamLanguage `json:"languages,omitempty"`
+	LatestRun *ConvergenceRun             `json:"latest_run,omitempty"`
+}
+
+// ConvergenceStreamWork counts a stream's needs-work rows by state.
+type ConvergenceStreamWork struct {
+	NeedsWork   int            `json:"needs_work"`
+	Unread      int            `json:"unread"`
+	Held        int            `json:"held"`
+	HeldReasons map[string]int `json:"held_reasons,omitempty"`
+	NeedsPerson int            `json:"needs_person"`
+}
+
+// ConvergenceStreamLanguage is one language's state on a stream.
+type ConvergenceStreamLanguage struct {
+	Locale string `json:"locale"`
+	State  string `json:"state"`
+}
+
+// Stream states the server reports.
+const (
+	StreamWorking   = "working"
+	StreamConverged = "converged"
+)
+
+// Running reports that the server works the stream now.
+func (s *ConvergenceStream) Running() bool {
+	return s != nil && (s.State == StreamWorking || (s.LatestRun != nil && s.LatestRun.State == "running"))
+}
+
+// GetConvergenceStream reads the state of one stream of the project, the
+// client's own when stream is empty. A server that predates stream state
+// answers (nil, nil), and the caller reads its runs instead.
+func (c *Client) GetConvergenceStream(ctx context.Context, stream string) (*ConvergenceStream, error) {
+	if c == nil {
+		return nil, errors.New("bowrain: project is not connected to a server")
+	}
+	if stream == "" {
+		stream = c.Stream()
+	}
+	u := c.projectPrefix() + "/convergence/streams/" + neturl.PathEscape(stream) + "?limit=1"
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		return nil, fmt.Errorf("create request: %w", err)
+	}
+	resp, err := c.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("get convergence stream: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		return nil, nil
+	}
+	if resp.StatusCode != http.StatusOK {
+		respBody, _ := io.ReadAll(resp.Body)
+		return nil, NewStatusError("get convergence stream", resp.StatusCode, respBody)
+	}
+	var st ConvergenceStream
+	if err := json.NewDecoder(resp.Body).Decode(&st); err != nil {
+		return nil, fmt.Errorf("decode convergence stream: %w", err)
+	}
+	if st.Stream == "" || st.State == "" {
+		// Not a stream's state: a server that answers the path with
+		// something else predates it.
+		return nil, nil
+	}
+	return &st, nil
+}
+
 // StreamConvergenceRunEvents subscribes to a run's SSE event stream and calls
 // onEvent for each convergence.Event until the terminal EventDone. A run is
 // long-lived, so the underlying connection can drop mid-run (proxy idle
@@ -263,7 +374,7 @@ func (c *BowrainClient) CancelConvergenceRun(ctx context.Context, runID string) 
 // id (Last-Event-ID), so the server replays only the events after it and none
 // is delivered twice. It returns only on the terminal frame, a hard error, an
 // HTTP error, or ctx cancellation.
-func (c *BowrainClient) StreamConvergenceRunEvents(ctx context.Context, runID string, onEvent func(convergence.Event)) error {
+func (c *Client) StreamConvergenceRunEvents(ctx context.Context, runID string, onEvent func(convergence.Event)) error {
 	var lastID string
 	backoff := 500 * time.Millisecond
 	const maxBackoff = 5 * time.Second
@@ -341,7 +452,7 @@ func transientStreamStatus(code int) bool {
 // non-nil err only for a hard/terminal failure. A clean EOF with no terminal
 // frame, or a connection silent past the idle bound, returns (false, lastID,
 // nil) so the caller reconnects and resumes.
-func (c *BowrainClient) streamOnce(ctx context.Context, runID, lastID string, onEvent func(convergence.Event)) (bool, string, error) {
+func (c *Client) streamOnce(ctx context.Context, runID, lastID string, onEvent func(convergence.Event)) (bool, string, error) {
 	url := c.convergencePrefix() + "/" + runID + "/events"
 	if lastID != "" {
 		url += "?after=" + lastID
@@ -452,7 +563,7 @@ func (c *BowrainClient) streamOnce(ctx context.Context, runID, lastID string, on
 // the bound costs a reconnect, and the resume replays nothing twice.
 const runStreamIdleBound = 45 * time.Second
 
-func (c *BowrainClient) runStreamIdle() time.Duration {
+func (c *Client) runStreamIdle() time.Duration {
 	if c.streamIdleBound > 0 {
 		return c.streamIdleBound
 	}

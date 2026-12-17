@@ -46,6 +46,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/crypto"
 	"github.com/neokapi/neokapi/bowrain/event"
 	"github.com/neokapi/neokapi/bowrain/forge"
+	"github.com/neokapi/neokapi/bowrain/functionrunner"
 	platgraph "github.com/neokapi/neokapi/bowrain/graph"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
@@ -132,9 +133,22 @@ type Server struct {
 	// prImpact debounces pull request reports in this process.
 	prImpact prImpactRunner
 
+	// ConnectorDeliveries records client file deliveries through forge
+	// connectors, which run off the request that carried them.
+	ConnectorDeliveries *bstore.ConnectorDeliveryStore
+	// DeliveryBars keeps each project's delivery bars. The bundles themselves
+	// are published by the worker (bowrain/delivery.Consumer).
+	DeliveryBars *bstore.DeliveryBarStore
+	// deliveries runs the deliveries this instance accepted.
+	deliveries deliveryPool
+
 	// GitHubApp authenticates forge delivery as an installed GitHub App
 	// (nil unless the GITHUB_APP_* config is complete).
 	GitHubApp *forge.GitHubApp
+	// overlayReported holds the last overlay report posted per project,
+	// overlay and pull request head, so a derivation that changes nothing
+	// posts no second check run (overlay_report.go).
+	overlayReported sync.Map
 
 	// EmailSender sends raw transactional emails. Prefer Mailer for
 	// template-rendered messages. Kept for backward compatibility with tests.
@@ -200,6 +214,11 @@ type Server struct {
 	// When set, gRPC requests (HTTP/2 with Content-Type: application/grpc)
 	// are routed to this server. When nil, gRPC is not available.
 	GRPCServer *grpc.Server
+
+	// FunctionRunner probes the hosted-functions runner and holds its
+	// client. Readiness reports it as the "functions" component. Nil, or a
+	// probe with functions off, reports "unconfigured".
+	FunctionRunner *functionrunner.Probe
 
 	// httpServer holds the underlying *http.Server for graceful shutdown.
 	// Set by Start() when gRPC multiplexing is active (h2c mode).
@@ -334,6 +353,13 @@ type Server struct {
 	// / content stores are not configured.
 	unclaimedPurger *jobs.UnclaimedProjectPurger
 
+	// overlaySweeper deletes overlays no preview has touched for
+	// store.OverlayIdleAfter (#4487). Nil when the store keeps no overlays.
+	overlaySweeper *jobs.OverlayIdleSweeper
+	// pendingCarryStop stops the pending carry sweep
+	// (overlay_pending_carry.go).
+	pendingCarryStop chan struct{}
+
 	// stepCompletionTracker monitors async automation steps. Nil when not configured.
 	stepCompletionTracker *event.StepCompletionTracker
 
@@ -381,6 +407,10 @@ type Server struct {
 	// planSnapshots keeps the review plan's snapshots fresh; nil when the
 	// content store keeps none, and the plan then counts on each request.
 	planSnapshots *planSnapshotRefresher
+
+	// stopPoolLog stops the database pool's periodic log line; nil without
+	// PostgreSQL.
+	stopPoolLog func()
 
 	// termsGraph rebuilds a workspace's context graphs after its terms
 	// change; nil when no graph store is configured.
@@ -643,7 +673,13 @@ func NewServer(cfg Config) *Server {
 			// without.
 			s.startupErr = err
 		case err != nil:
-			slog.Warn("failed to open PostgreSQL stores", "error", err)
+			// A configured database the stores cannot open or migrate is
+			// one this server cannot serve. Starting without it would pass
+			// the liveness check and replace a working task with one that
+			// answers every request with an error; refusing keeps the
+			// previous task serving, and the next start retries the
+			// migration, whose failed transaction recorded nothing.
+			s.startupErr = fmt.Errorf("open PostgreSQL stores: %w", err)
 		default:
 			s.ContentStore = pg.Content
 			// Encrypt secret columns (connector credentials, AI provider keys) at
@@ -668,6 +704,7 @@ func NewServer(cfg Config) *Server {
 				s.wsStores.termsRecorder = s.termsRecorder(pgStore, pg.DB)
 			}
 			pgSQL := pg.DB.DB // embedded *sql.DB
+			s.stopPoolLog = observe.StartDBPoolLog(pgSQL, pg.DB.Pool(), "server", time.Minute)
 			// Workspace-scoped AI provider configs (Epic 004), sealed at rest with
 			// the same cipher. Backs the /:ws/providers handlers.
 			s.ProviderStore = bstore.NewProviderConfigStore(pgSQL, secretsCipher)
@@ -678,6 +715,8 @@ func NewServer(cfg Config) *Server {
 			// post-install setup endpoints gate on.
 			s.ForgeInstallationStore = bstore.NewForgeInstallationStore(pgSQL)
 			s.PRImpactHeads = bstore.NewPRImpactHeadStore(pgSQL)
+			s.ConnectorDeliveries = bstore.NewConnectorDeliveryStore(pgSQL)
+			s.DeliveryBars = bstore.NewDeliveryBarStore(pgSQL)
 			s.AuditLogger = event.NewAuditLogger(pgSQL, s.EventBus)
 			s.AuditOutboxRelay = event.NewAuditOutboxRelay(s.AuditLogger, 0, 0)
 			s.AuditOutboxRelay.Start()
@@ -801,18 +840,12 @@ func NewServer(cfg Config) *Server {
 	// projects; manual projects converge only on demand (kapi up / REST).
 	if s.ConvergenceRunStore != nil {
 		s.convergence = newConvergenceOrchestrator(s)
-		// Reconcile runs whose server stopped renewing them before accepting
-		// new work, so the one-run guard is not held by a dead row (F3), then
-		// keep this server's own runs renewed. Runs another server still
-		// renews are left alone. Startup wiring, no request context exists yet.
-		s.convergence.SweepInterruptedRuns(context.Background())
-		// A server that stopped failed its own runs and started no follow-up
-		// for them: start it now for every project still waiting on one.
-		s.convergence.StartAwaitedFollowUps(context.Background())
-		s.convergence.StartHeartbeat()
+		// Take the streams with work, including the views a stopped server
+		// left open, and keep taking them as work is marked.
+		s.convergence.StartReconciler()
 		// Alert on, probe, and recover from the platform's AI outage, and
-		// resume the runs it paused.
-		s.convergence.StartOutageMonitor()
+		// release held work when its gate opens.
+		s.convergence.StartHoldMonitor()
 		s.subscribeConvergeOnPush()
 		s.subscribeForgeDelivery()
 		// Governed review → delivery continuation (RV-B): when a project's review
@@ -842,6 +875,11 @@ func NewServer(cfg Config) *Server {
 			Interval: time.Hour,
 		})
 	}
+
+	if overlays, ok := store.Overlays(s.ContentStore); ok {
+		s.overlaySweeper = jobs.NewOverlayIdleSweeper(jobs.OverlaySweepConfig{List: overlays, Delete: s.ContentStore})
+	}
+	s.startPendingCarrySweep()
 
 	// Wire up activity recorder (Bowrain AD-014).
 	if s.ActivityStore != nil {
@@ -925,6 +963,9 @@ func NewServer(cfg Config) *Server {
 		// member of the job's project, and a failure goes to whoever asked for
 		// the work. See job_failure_summons.go.
 		s.subscribeJobFailures()
+		// A refused draft label on a pull request tells the project's
+		// managers, whom the check on the pull request never names.
+		s.subscribeDraftLabelRefusals()
 	}
 	// A source approval a push sent for review opens a task for the people
 	// who may decide it, notified when the dispatcher is wired.
@@ -1017,9 +1058,14 @@ func NewServer(cfg Config) *Server {
 	// starts it rather than waiting for someone to ask.
 	s.subscribeTermScanOnPush()
 	s.subscribeReachOnPush()
-	// A run that drafted translations is followed by the review plan's
-	// settle pass, when the policy in force leaves them to the checks.
+	// A stream that drafted translations and went quiet is followed by the
+	// review plan's settle pass, when the policy in force leaves them to the
+	// checks.
 	s.subscribeSettleAfterRun()
+	// The stream activity events create review tasks and announce ship
+	// gates (convergence_consumers.go).
+	s.subscribeConvergenceConsumers()
+	s.subscribePendingCarries()
 	// The review plan and the review inbox read a snapshot of each
 	// project's counts, recomputed in the background after changes.
 	s.startPlanSnapshots(defaultPlanSnapshotConfig)
@@ -1110,6 +1156,8 @@ func NewServer(cfg Config) *Server {
 			if s.AuthStore != nil {
 				s.WebhookHandler.SetPlanSyncer(s.planSyncer())
 			}
+			// A credit pack releases the work held for want of credits.
+			s.WebhookHandler.SetCreditsAdded(s.releaseWorkspaceBudgetHolds)
 			// PostHog wiring deferred to after PostHog init below.
 		}
 		slog.Info("Stripe billing enabled")
@@ -1448,6 +1496,10 @@ func (s *Server) SetupRoutes(e *echo.Echo) {
 		authProtected.GET("/me/review", s.HandleReviewInbox)
 		authProtected.POST("/me/onboarding", s.HandleCompleteOnboarding)
 		authProtected.POST("/me/email", s.HandleRequestEmailChange)
+		authProtected.GET("/me/github", s.HandleGetGitHubAccount)
+		authProtected.GET("/me/github/link-url", s.HandleGitHubLinkURL)
+		authProtected.POST("/me/github", s.HandleLinkGitHubAccount)
+		authProtected.DELETE("/me/github", s.HandleUnlinkGitHubAccount)
 		authProtected.POST("/logout", s.HandleAuthLogout)
 		authProtected.POST("/token/exchange", s.HandleTokenExchange)
 
@@ -1845,6 +1897,7 @@ func (s *Server) registerWorkspaceContentRoutes(g *echo.Group, aiLimit echo.Midd
 	g.POST("/connectors/:id/fetch", s.HandleFetch)
 	g.POST("/connectors/:id/publish", s.HandlePublish)
 	g.POST("/connectors/:id/deliveries", s.HandleDeliverFiles)
+	g.GET("/connectors/:id/deliveries/:delivery", s.HandleDeliveryStatus)
 
 	// Governance profiles, the points the workspace's content occupies in the
 	// context space, aggregated read-only from collections, voices and
@@ -2050,6 +2103,7 @@ func (s *Server) registerWorkspaceContentRoutes(g *echo.Group, aiLimit echo.Midd
 	g.POST("/:id/streams", s.HandleCreateStream)
 	g.GET("/:id/streams/:stream", s.HandleGetStream)
 	g.PATCH("/:id/streams/:stream", s.HandleUpdateStream)
+	g.PUT("/:id/streams/:stream/drafting", s.HandleSetOverlayDrafting)
 	g.DELETE("/:id/streams/:stream", s.HandleArchiveStream)
 	g.POST("/:id/streams/:stream/restore", s.HandleRestoreStream)
 	g.POST("/:id/streams/:stream/merge", s.HandleMergeStream)
@@ -2244,6 +2298,10 @@ func (s *Server) registerWorkspaceContentRoutes(g *echo.Group, aiLimit echo.Midd
 	// Convergence runs (strategy 2026-07-kapi-up doc 03), project-scoped, not
 	// ref-scoped: /:ws/:id/convergence/runs
 	s.registerConvergenceRoutes(g)
+
+	// Content delivery: the delivery bars and the manual publish,
+	// /:ws/:id/delivery/...
+	s.registerDeliveryRoutes(g)
 }
 
 // registerConvergenceRoutes wires the project-scoped convergence-run endpoints
@@ -2257,6 +2315,16 @@ func (s *Server) registerConvergenceRoutes(g *echo.Group) {
 	g.GET("/:id/convergence/runs/:runID", s.HandleGetConvergenceRun)
 	g.POST("/:id/convergence/runs/:runID/cancel", s.HandleCancelConvergenceRun)
 	g.GET("/:id/convergence/runs/:runID/events", s.HandleConvergenceRunSSE)
+	// Stream state (#4398): the state of each stream and its views. The run
+	// routes above stay for the clients that read them.
+	g.GET("/:id/convergence/streams", s.HandleListConvergenceStreams)
+	g.GET("/:id/convergence/streams/:stream", s.HandleGetConvergenceStream)
+	g.POST("/:id/convergence/streams/:stream/runs", s.HandleStartConvergenceStreamRun)
+	g.POST("/:id/convergence/streams/:stream/needs-person/try-again", s.HandleTryNeedsPersonAgain)
+	g.POST("/:id/convergence/streams/:stream/recheck", s.HandleRecheckStream)
+	g.GET("/:id/convergence/older-prompt", s.HandleGetOlderPrompt)
+	g.POST("/:id/convergence/older-prompt/keep", s.HandleKeepOlderPrompt)
+	g.POST("/:id/convergence/streams/:stream/older-prompt/retranslate", s.HandleRetranslateOlderPrompt)
 }
 
 // readHeaderTimeout limits the header-read phase to prevent slow clients from
@@ -2356,6 +2424,7 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	// below and the phases after this one are about to close, and each is
 	// already bounded by its own timeout.
 	s.awaitActions(ctx)
+	s.awaitDeliveries(ctx)
 	s.planSnapshots.Close(ctx)
 	s.termsGraph.Close()
 	if s.convergence != nil {
@@ -2372,6 +2441,12 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	}
 	if s.unclaimedPurger != nil {
 		s.unclaimedPurger.Close()
+	}
+	if s.overlaySweeper != nil {
+		s.overlaySweeper.Close()
+	}
+	if s.pendingCarryStop != nil {
+		close(s.pendingCarryStop)
 	}
 	if s.progressTracker != nil {
 		s.progressTracker.Close()
@@ -2430,6 +2505,9 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	// with the count so far, while the stores they read are still open. The
 	// bus is closed, so no new failure can queue another.
 	s.flushJobFailureMail(ctx)
+	if s.stopPoolLog != nil {
+		s.stopPoolLog()
+	}
 	if s.JobQueue != nil {
 		collectErr("job-queue", s.JobQueue.Close())
 	}

@@ -196,7 +196,7 @@ func producedSuffix(viaMemory, viaDraft, viaAI int) string {
 	if viaDraft == 0 {
 		return fmt.Sprintf("  (recycled %d · AI %d)", viaMemory, viaAI)
 	}
-	return fmt.Sprintf("  (recycled %d · drafts %d · AI %d)", viaMemory, viaDraft, viaAI)
+	return fmt.Sprintf("  (recycled %d · stored %d · AI %d)", viaMemory, viaDraft, viaAI)
 }
 
 // printAbove writes a plain line above the live region.
@@ -286,7 +286,7 @@ func passWork(ev convergence.Event) string {
 		parts = append(parts, fmt.Sprintf("recycled %d", ev.ViaMemory))
 	}
 	if ev.ViaDraft > 0 {
-		parts = append(parts, fmt.Sprintf("from stored drafts %d", ev.ViaDraft))
+		parts = append(parts, fmt.Sprintf("from stored AI translations %d", ev.ViaDraft))
 	}
 	return strings.Join(parts, " · ")
 }

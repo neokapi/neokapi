@@ -18,7 +18,7 @@ the full tool catalog and the supported formats, see the neokapi reference:
 - [Flows](https://neokapi.github.io/framework/flows): the streaming-pipeline
   model.
 
-## Flows in a synced project
+## Flows in a synced project {#flows-in-a-synced-project}
 
 In a Bowrain project, a flow reads the source files and streams their blocks
 through the tools in order. With no `-o`, it commits the results to the project
@@ -32,7 +32,7 @@ Day to day, [`kapi up`](/cli/commands/up) runs the project's default flow for
 you, on the server when the project is connected. Run a named flow yourself
 for one composition in one pass, without the gate loop.
 
-## Built-in flows
+## Built-in flows {#built-in-flows}
 
 kapi ships a small set of composed flows you can run by name:
 
@@ -64,7 +64,7 @@ kapi run translate-qa -i input.html -o output.html --source-lang en --target-lan
 kapi run translate-qa
 ```
 
-## Custom flows
+## Custom flows {#custom-flows}
 
 Define a flow as a YAML file in the directory set by your recipe's
 `flows_dir:` key (here `flows_dir: flows`), composing the tools you need.
@@ -100,7 +100,7 @@ Run it with `kapi run translate-with-checks`. See
 [tool reference](https://neokapi.github.io/tools) for each step's
 configurable parameters.
 
-## Next steps
+## Next steps {#next-steps}
 
 - [Custom flows](/cli/flows/custom-flows)
 - [Automation](/server/automation)

@@ -92,14 +92,6 @@ func (s *Server) newReviewSoD(ctx context.Context, c *echo.Context, projectID, s
 	return &reviewSoD{gate: g}, nil
 }
 
-// wrote records that the actor writes one block's target in this pass, so vet
-// judges the actor as its author.
-func (g *reviewSoD) wrote(blockID, locale string) {
-	if g != nil {
-		g.gate.Wrote(blockID, locale)
-	}
-}
-
 // vet asks the gate about one block's target and renders a refusal the way the
 // routes answer it: the single route as a 403, a batch route as a record
 // against the block, so one protected block never answers for a whole
@@ -108,7 +100,27 @@ func (g *reviewSoD) vet(blockID, locale string) error {
 	if g == nil {
 		return reviewFault{http.StatusForbidden, "review permission could not be resolved"}
 	}
-	err := g.gate.Allow(blockID, locale)
+	return g.answer(g.gate.Allow(blockID, locale))
+}
+
+// vetOwn is vet for a target whose wording the actor writes in this pass.
+func (g *reviewSoD) vetOwn(blockID, locale string) error {
+	if g == nil {
+		return g.vet(blockID, locale)
+	}
+	return g.answer(g.gate.AllowOwn(blockID, locale))
+}
+
+// vetBy is vet for a target known to be written by author.
+func (g *reviewSoD) vetBy(blockID, locale, author string) error {
+	if g == nil {
+		return g.vet(blockID, locale)
+	}
+	return g.answer(g.gate.AllowVariantBy(blockID, locale, locale, author))
+}
+
+// answer renders the gate's refusal the way the routes answer it.
+func (g *reviewSoD) answer(err error) error {
 	if refusal, ok := errors.AsType[review.Refusal](err); ok {
 		if refusal.Reason == venue.RefusedSeparationOfDuties {
 			return reviewFault{http.StatusForbidden, sodRefusal}
@@ -140,6 +152,9 @@ type reviewLedger struct {
 	projectID string
 	stream    string
 	decider   string
+	// reviewer is the user id of the member acting, recorded beside each
+	// decision this ledger writes (platstore.WithReviewer); "" for a tool.
+	reviewer string
 
 	// Where this pass decides, resolved on first need and remembered,
 	// including a failure: a pass whose project or workspace cannot be read
@@ -176,13 +191,19 @@ func (s *Server) newReviewLedger(ctx context.Context, c *echo.Context, projectID
 	// The decider, as readably as the auth store can name them. Falls back to
 	// the opaque user id, an identity if a terse one.
 	decider, _ := c.Get("user_id").(string)
+	// The member a review action is recorded for: the authenticated user,
+	// and nobody when a tool acts.
+	reviewer := decider
+	if requestActorOf(c).isTool() {
+		reviewer = ""
+	}
 	if s.AuthStore != nil && decider != "" {
 		if u, err := s.AuthStore.GetUser(ctx, decider); err == nil && u != nil && u.Email != "" {
 			decider = u.Email
 		}
 	}
 	return &reviewLedger{
-		srv: s, ds: ds, projectID: projectID, stream: stream, decider: decider,
+		srv: s, ds: ds, projectID: projectID, stream: stream, decider: decider, reviewer: reviewer,
 		governing: map[[2]string]*coreprofile.PlacedStamps{},
 	}
 }
@@ -263,12 +284,21 @@ func (l *reviewLedger) projectContext(ctx context.Context) platgraph.ProjectCont
 	return l.logContext
 }
 
+// reviewed marks the decisions written with ctx as this ledger's member's
+// review action.
+func (l *reviewLedger) reviewed(ctx context.Context) context.Context {
+	if l.reviewer == "" {
+		return ctx
+	}
+	return platstore.WithReviewer(ctx, l.reviewer)
+}
+
 // write files a batch of verdicts and promotes what they bless.
 func (l *reviewLedger) write(ctx context.Context, decisions []venue.UnitDecision) {
 	if l == nil || len(decisions) == 0 {
 		return
 	}
-	if _, err := l.ds.UpsertUnitDecisions(ctx, l.projectID, l.stream, decisions); err != nil {
+	if _, err := l.ds.UpsertUnitDecisions(l.reviewed(ctx), l.projectID, l.stream, decisions); err != nil {
 		slog.WarnContext(ctx, "review decisions not recorded in ledger",
 			"project", l.projectID, "stream", l.stream, "count", len(decisions), "error", err)
 		return

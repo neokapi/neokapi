@@ -48,6 +48,21 @@ var streamArchiveCmd = &cobra.Command{
 	RunE:  runStreamArchive,
 }
 
+var streamTagCmd = &cobra.Command{
+	Use:   "tag <name>",
+	Short: "Tag the stream's translations as a release",
+	Long: `Tag the current stream's translations, as they stand now, as the release
+<name>. The server keeps a copy of them with the tag, so a build of that
+release pulls the same translations however the stream moves on:
+
+  kapi pull --at <name>
+
+Run it when you cut the release. The stream is the active one (--stream,
+KAPI_STREAM, the recipe, or the current git branch).`,
+	Args: cobra.ExactArgs(1),
+	RunE: runStreamTag,
+}
+
 var streamStatusCmd = &cobra.Command{
 	Use:   "status [stream]",
 	Short: "Show the status of a stream",
@@ -55,7 +70,7 @@ var streamStatusCmd = &cobra.Command{
 ahead it is of its base/parent, how many remote changes are available to pull,
 and how many local blocks are pending push.
 
-With no argument, the active stream (resolved from --stream, BOWRAIN_STREAM,
+With no argument, the active stream (resolved from --stream, KAPI_STREAM,
 the recipe, or the current git branch) is used.`,
 	Args: cobra.MaximumNArgs(1),
 	RunE: runStreamStatus,
@@ -75,6 +90,7 @@ func init() {
 	streamCmd.AddCommand(streamMergeCmd)
 	streamCmd.AddCommand(streamArchiveCmd)
 	streamCmd.AddCommand(streamStatusCmd)
+	streamCmd.AddCommand(streamTagCmd)
 	cli.RegisterCommandFactory(func(parent *cobra.Command, _ *cli.App) { parent.AddCommand(streamCmd) })
 }
 
@@ -147,6 +163,30 @@ func runStreamCreate(cmd *cobra.Command, args []string) error {
 		Description: stream.Description,
 	}
 	return output.Print(cmd, out)
+}
+
+func runStreamTag(cmd *cobra.Command, args []string) error {
+	proj, err := requireProject(cmd)
+	if err != nil {
+		return err
+	}
+	conn, err := bconn.NewSourceConnector(cmd.Context(), app, proj, app.FormatReg)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+
+	tag, err := conn.Client().TagRelease(cmd.Context(), args[0])
+	if err != nil {
+		return err
+	}
+	return output.Print(cmd, output.StreamTagOutput{
+		Name:     tag.Name,
+		Stream:   tag.Stream,
+		Kind:     tag.Kind,
+		Cursor:   tag.Cursor,
+		Snapshot: tag.Snapshot,
+	})
 }
 
 func runStreamDiff(cmd *cobra.Command, args []string) error {

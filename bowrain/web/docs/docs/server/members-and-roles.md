@@ -13,7 +13,7 @@ admins invite members, assign roles and project role templates, bind grants to
 a point in the context space, issue API tokens, and set the governance controls
 for teams that need stricter separation.
 
-## Workspace roles
+## Workspace roles {#workspace-roles}
 
 Every workspace member holds one workspace-level role, which sets what they can
 do across the whole workspace.
@@ -32,7 +32,7 @@ For finer control within a single project, use
 Members are not metered. A plan caps custodian seats, markets and brands, so
 you can invite everyone who reads the content.
 
-## Inviting members
+## Inviting members {#inviting-members}
 
 <ThemedImage
   alt="Workspace members and their roles"
@@ -52,7 +52,7 @@ workspace with the role you chose. Each invitation has an expiry date, and a
 pending invitation can be revoked from the same page at any time before it is
 used.
 
-## Project role templates
+## Project role templates {#project-role-templates}
 
 A workspace role is broad. Within a project, **role templates** set what a
 member may do. A template is a named bundle of permissions.
@@ -82,7 +82,7 @@ A template is assembled from individual permissions grouped by area:
   manage automation.
 - **Administration**: manage members, manage project.
 
-## Project-level members
+## Project-level members {#project-level-members}
 
 Adding someone to a project uses both of the above. In a project's members
 page, you assign a workspace member a **role template** and can limit it:
@@ -103,7 +103,7 @@ market, a custodian per brand and a project admin, each with the access their
 job needs. A language is one more axis, so limiting by language and limiting by
 point work the same way.
 
-## Custodians and points
+## Custodians and points {#custodians-and-points}
 
 A **custodian** is a member who may write the voice profile and the terms for
 a region of the context space. The grant makes the custodian: giving someone
@@ -125,7 +125,7 @@ queue, and contributors are not metered.
 See [Billing and credits](/server/billing-and-credits#custodians) for the plan
 allowances.
 
-## API tokens
+## API tokens {#api-tokens}
 
 For programmatic access, such as CI pipelines, scripts, and integrations, a
 workspace owner or admin can issue API tokens from **Workspace Settings > API
@@ -150,7 +150,7 @@ revokes access at once for anything using it. From the command line,
 `kapi auth token create`, `list` and `delete` do the same (see
 [`kapi auth`](/cli/commands/auth)).
 
-## Governance controls
+## Governance controls {#governance-controls}
 
 For stricter access separation, owners and admins set the governance controls
 under **Workspace Settings > Governance**:
@@ -176,7 +176,7 @@ under **Workspace Settings > Governance**:
 - **Workspace role overrides**: tune the default permissions of a workspace
   role when the built-in defaults do not fit.
 
-## Next steps
+## Next steps {#next-steps}
 
 - [Workspaces](/server/workspaces): the workspace concept and settings.
 - [Review](/server/review): the session a reviewer works in, and what a

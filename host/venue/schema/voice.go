@@ -2,7 +2,7 @@ package schema
 
 // VoiceSpec holds voice profile bindings for a project (per
 // Bowrain AD-015). Like AssetsSpec, this is project-level policy that only
-// affects bowrain-connected workflows today, but is declared at the recipe
+// affects server-connected workflows today, but is declared at the recipe
 // level for clarity.
 type VoiceSpec struct {
 	// Profile is the default voice profile ID for this project.

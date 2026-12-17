@@ -1,9 +1,6 @@
 import type { FeedEntry } from "@neokapi/bowrain-client";
-import i18n from "i18next";
 
-import "../lib/i18n";
 import {
-  actionOf,
   actorLabel,
   actorName,
   ageLabel,
@@ -12,12 +9,11 @@ import {
   dayLabel,
   deckLocaleOf,
   entryMeta,
+  entrySentence,
   entryTitle,
-  foldedActionOf,
+  foldedSentence,
 } from "../lib/feed";
 import { changeTypeOf, createSseParser } from "../lib/sse";
-
-const t = i18n.getFixedT("en");
 
 function entry(over: Partial<FeedEntry>): FeedEntry {
   return {
@@ -34,102 +30,99 @@ function entry(over: Partial<FeedEntry>): FeedEntry {
 describe("feed card sentences", () => {
   it("says what the actor did, with language names", () => {
     expect(
-      actionOf(
+      entrySentence(
         entry({
           kind: "recipe_change",
           diff: { targets: { before: ["nb"], after: ["nb", "ja", "ko"] } },
           counts: { targets_added: 2 },
         }),
-        t,
         "en",
       ),
-    ).toBe("added Japanese and Korean");
+    ).toBe("Ada added Japanese and Korean");
     expect(
-      actionOf(
+      entrySentence(
         entry({
           kind: "context_change",
           actor: { id: "u1", kind: "agent", name: "claude-code" },
           counts: { term_rule: 6, add: 6 },
         }),
-        t,
         "en",
       ),
-    ).toBe("proposed 6 term rules");
+    ).toBe("claude-code proposed 6 term rules");
     expect(
-      actionOf(
+      entrySentence(
         entry({
-          kind: "convergence_run",
+          kind: "convergence_activity",
           state: "converged",
           locales: ["nb", "de", "fr"],
           counts: { produced: 40 },
         }),
-        t,
         "en",
       ),
-    ).toBe("drafted 40 translations in 3 languages");
+    ).toBe("Ada drafted 40 translations in 3 languages");
     expect(
-      actionOf(
+      entrySentence(
         entry({
           kind: "review_summary",
           locales: ["nb"],
           counts: { approved: 120, bulk_approved: 1000, rejected: 14 },
         }),
-        t,
         "en",
       ),
-    ).toBe("approved 1,120 and rejected 14 in Norwegian Bokmål");
+    ).toBe("Ada reviewed 1,134 translations in Norwegian Bokmål");
     expect(
-      actionOf(
+      entrySentence(
         entry({
           kind: "review_summary",
           locales: ["en"],
           counts: { source_accepted: 2, source_declined: 1 },
         }),
-        t,
         "en",
       ),
-    ).toBe("accepted 2 source approvals and declined 1 source approval in English");
+    ).toBe("Ada accepted 2 source approvals and declined 1 source approval in English");
     expect(
-      actionOf(entry({ kind: "change_set", state: "merged", name: "Checkout terms" }), t, "en"),
-    ).toBe("merged Checkout terms");
+      entrySentence(entry({ kind: "change_set", state: "merged", name: "Checkout terms" }), "en"),
+    ).toBe("Ada merged Checkout terms");
   });
 
   it("says a push that stored nothing sent source approvals for review", () => {
-    expect(actionOf(entry({ counts: { source_proposed: 2 } }), t, "en")).toBe(
-      "sent 2 source approvals for review",
+    expect(entrySentence(entry({ counts: { source_proposed: 2 } }), "en")).toBe(
+      "Ada sent 2 source approvals for review",
     );
-    expect(actionOf(entry({ counts: {} }), t, "en")).toBe("synced the repository");
+    expect(entrySentence(entry({ counts: {} }), "en")).toBe("Ada synced the repository");
   });
 
   it("words a parked run from why it stopped", () => {
     const parked = (stall_reason?: string) =>
-      actionOf(
+      entrySentence(
         entry({
-          kind: "convergence_run",
+          kind: "convergence_activity",
           state: "parked",
           stall_reason,
           locales: ["nb"],
           counts: { produced: 34231 },
         }),
-        t,
         "en",
       );
-    expect(parked()).toBe("drafted 34,231 translations in Norwegian Bokmål for review");
+    expect(parked()).toBe("Ada drafted 34,231 translations in Norwegian Bokmål for review");
     expect(parked("no_progress")).toBe(
-      "drafted 34,231 translations in Norwegian Bokmål for review",
+      "Ada drafted 34,231 translations in Norwegian Bokmål for review",
     );
-    expect(parked("needs_credits")).toBe("stopped because the workspace is out of AI credits");
+    expect(parked("needs_credits")).toBe("Ada stopped because the workspace is out of AI credits");
     expect(parked("checks_failing")).toBe(
-      "drafted 34,231 translations in Norwegian Bokmål, and some fail checks",
+      "Ada drafted 34,231 translations in Norwegian Bokmål, and some fail checks",
     );
     expect(parked("quota_exceeded")).toBe(
-      "stopped because the workspace reached its monthly AI usage limit",
+      "Ada stopped because the workspace reached its monthly AI usage limit",
     );
     expect(parked("provider_quota_exhausted")).toBe(
-      "stopped because the AI provider's quota ran out",
+      "Ada stopped because the AI provider's quota ran out",
     );
-    expect(parked("no_target_locales")).toBe("stopped because the project has no target languages");
-    expect(parked("something_new")).toBe("stopped before finishing");
+    expect(parked("no_target_locales")).toBe(
+      "Ada stopped because the project has no target languages",
+    );
+    expect(parked("needs_person")).toBe("Ada left some files for a person to translate");
+    expect(parked("something_new")).toBe("Ada stopped before finishing");
   });
 
   it("names the reader's own entries in the second person", () => {
@@ -138,21 +131,21 @@ describe("feed card sentences", () => {
       counts: { blocks: 12 },
       stream: "main",
     });
-    expect(actorName(own, t)).toBe("You");
-    expect(actionOf(own, t, "en")).toBe("pushed 12 blocks to main");
-    expect(entryMeta(own, t, "en")).toMatch(/^You/);
+    expect(actorName(own)).toBe("You");
+    expect(entrySentence(own, "en")).toBe("You pushed 12 blocks to main");
+    expect(entryMeta(own, "en")).toMatch(/^You/);
     const waiting = entry({
-      kind: "convergence_run",
+      kind: "convergence_activity",
       actor: { id: "u1", kind: "person", name: "Ada", viewer: true },
       state: "parked",
       counts: { produced: 0 },
     });
-    expect(actionOf(waiting, t, "en")).toBe("have translations waiting for review");
-    expect(actorName(entry({ actor: { id: "u2", kind: "person", name: "Bo" } }), t)).toBe("Bo");
+    expect(entrySentence(waiting, "en")).toBe("You have translations waiting for review");
+    expect(actorName(entry({ actor: { id: "u2", kind: "person", name: "Bo" } }))).toBe("Bo");
   });
 
   it("names the convergence loop as Bowrain", () => {
-    expect(actorName(entry({ actor: { id: "", kind: "tool", name: "convergence" } }), t)).toBe(
+    expect(actorName(entry({ actor: { id: "", kind: "tool", name: "convergence" } }))).toBe(
       "Bowrain",
     );
   });
@@ -162,22 +155,22 @@ describe("feed card sentences", () => {
       actor: { id: "agent/claude", kind: "agent", name: "Claude" },
       on_behalf_of: { id: "u2", name: "Bea" },
     });
-    expect(actorName(agent, t)).toBe("Bea");
-    expect(actorLabel(agent, t)).toBe("Bea");
+    expect(actorName(agent)).toBe("Bea");
+    expect(actorLabel(agent)).toBe("Bea");
     expect(authorOf(agent)).toMatchObject({ id: "u2", kind: "person", name: "Bea" });
-    expect(authorByline(agent, t)).toBe("Co-authored by Claude");
+    expect(authorByline(agent)).toBe("Co-authored by Claude");
 
     const mine = entry({
       actor: { id: "agent/claude", kind: "agent", name: "Claude" },
       on_behalf_of: { id: "u1", name: "Ada", viewer: true },
     });
-    expect(actorName(mine, t)).toBe("You");
+    expect(actorName(mine)).toBe("You");
 
     const unnamed = entry({
       actor: { id: "agent/x", kind: "agent" },
       on_behalf_of: { id: "u2", name: "Bea" },
     });
-    expect(authorByline(unnamed, t)).toBe("Co-authored by an agent");
+    expect(authorByline(unnamed)).toBe("Co-authored by an agent");
   });
 
   it("keeps a tool as the actor, run for its member", () => {
@@ -185,7 +178,7 @@ describe("feed card sentences", () => {
       actor: { id: "u1", kind: "tool", name: "dogfood-sync" },
       on_behalf_of: { id: "u1", name: "Asgeir" },
     });
-    expect(authorByline(tool, t)).toBe("for Asgeir");
+    expect(authorByline(tool)).toBe("for Asgeir");
     expect(authorOf(tool).kind).toBe("tool");
   });
 
@@ -194,12 +187,12 @@ describe("feed card sentences", () => {
       actor: { id: "u1", kind: "tool", name: "dogfood-sync" },
       on_behalf_of: { id: "u1", name: "Asgeir" },
     });
-    expect(actorName(tool, t)).toBe("Dogfood sync");
+    expect(actorName(tool)).toBe("Dogfood sync");
   });
 
-  it("counts collections past two instead of naming each", () => {
+  it("names one collection and counts more", () => {
     const added = (n: number) =>
-      actionOf(
+      entrySentence(
         entry({
           kind: "recipe_change",
           diff: {
@@ -210,61 +203,91 @@ describe("feed card sentences", () => {
             })),
           },
         }),
-        t,
         "en",
       );
-    expect(added(2)).toBe("added the c0 collection and added the c1 collection");
-    expect(added(20)).toBe("added 20 collections");
+    expect(added(1)).toBe("Ada added the c0 collection");
+    expect(added(2)).toBe("Ada added 2 collections");
+    expect(added(20)).toBe("Ada added 20 collections");
   });
 
   it("says how many times a folded card's actor acted", () => {
-    const run = entry({ kind: "convergence_run", counts: { produced: 3 } });
-    expect(foldedActionOf({ key: "k", entries: [run, run, run] }, t, "en")).toBe("ran 3 times");
+    const run = entry({ kind: "convergence_activity", counts: { produced: 3 } });
+    expect(foldedSentence({ key: "k", entries: [run, run, run] }, "en")).toBe("Ada ran 3 times");
+  });
+
+  it("words a review of one kind with its verb, and in one sentence with its language", () => {
+    const review = (counts: FeedEntry["counts"]) =>
+      entrySentence(entry({ kind: "review_summary", locales: ["nb"], counts }), "en");
+    expect(review({ approved: 3, bulk_approved: 2 })).toBe(
+      "Ada approved 5 translations in Norwegian Bokmål",
+    );
+    expect(review({ rejected: 1 })).toBe("Ada rejected 1 translation in Norwegian Bokmål");
+    expect(review({ approved: 2, source_accepted: 1 })).toBe(
+      "Ada reviewed 2 translations and decided on 1 source approval in Norwegian Bokmål",
+    );
+  });
+
+  it("selects on the reader where English verbs agree", () => {
+    const mine = entry({
+      kind: "convergence_activity",
+      actor: { id: "u1", kind: "person", name: "Ada", viewer: true },
+      state: "parked",
+      stall_reason: "source_not_ready",
+    });
+    expect(entrySentence(mine, "en")).toBe("You are waiting for the source text to be reviewed");
+    expect(entrySentence({ ...mine, actor: { id: "u2", kind: "person", name: "Bo" } }, "en")).toBe(
+      "Bo is waiting for the source text to be reviewed",
+    );
+  });
+
+  it("draws a server-sent name as text, never as a token", () => {
+    expect(
+      entrySentence(entry({ kind: "change_set", state: "merged", name: "{actor}" }), "en"),
+    ).toBe("Ada merged {actor}");
+    expect(entrySentence(entry({ counts: { blocks: 2 }, stream: "{count}" }), "en")).toBe(
+      "Ada pushed 2 blocks to {count}",
+    );
   });
 
   it("states a compact age", () => {
     const now = new Date(2026, 10, 14, 15, 0);
-    expect(ageLabel(new Date(now.getTime() - 2 * 3_600_000).toISOString(), t, "en", now)).toBe(
-      "2h",
-    );
+    expect(ageLabel(new Date(now.getTime() - 2 * 3_600_000).toISOString(), "en", now)).toBe("2h");
   });
 });
 
 describe("feed rows", () => {
   it("names the kind and its object on the primary line", () => {
-    expect(entryTitle(entry({ stream: "main" }), t, "en")).toBe("Push · main");
-    expect(entryTitle(entry({ kind: "convergence_run", state: "converged" }), t, "en")).toBe(
+    expect(entryTitle(entry({ stream: "main" }), "en")).toBe("Push · main");
+    expect(entryTitle(entry({ kind: "convergence_activity", state: "converged" }), "en")).toBe(
       "Run · converged",
     );
     expect(
       entryTitle(
-        entry({ kind: "convergence_run", state: "parked", stall_reason: "quota_exceeded" }),
-        t,
+        entry({ kind: "convergence_activity", state: "parked", stall_reason: "quota_exceeded" }),
         "en",
       ),
     ).toBe("Run · stopped");
-    expect(entryTitle(entry({ kind: "convergence_run", state: "parked" }), t, "en")).toBe(
+    expect(entryTitle(entry({ kind: "convergence_activity", state: "parked" }), "en")).toBe(
       "Run · waiting for review",
     );
-    expect(entryTitle(entry({ kind: "review_summary", locales: ["fr"] }), t, "en")).toBe(
+    expect(entryTitle(entry({ kind: "review_summary", locales: ["fr"] }), "en")).toBe(
       "Review · French",
     );
     expect(
       entryTitle(
         entry({ kind: "coverage_milestone", locales: ["fr"], counts: { percent: 90 } }),
-        t,
         "en",
       ),
     ).toBe("French · 90%");
   });
 
   it("keeps the meta line to the actor, one count and the time", () => {
-    const meta = entryMeta(entry({ counts: { files: 3, blocks: 40 } }), t, "en");
+    const meta = entryMeta(entry({ counts: { files: 3, blocks: 40 } }), "en");
     const parts = meta.split(" · ");
     expect(parts).toHaveLength(3);
     expect(parts.slice(0, 2)).toEqual(["Ada", "40 blocks"]);
     expect(
-      entryMeta(entry({ kind: "context_change", counts: { term_rule: 1, add: 1 } }), t, "en"),
+      entryMeta(entry({ kind: "context_change", counts: { term_rule: 1, add: 1 } }), "en"),
     ).toContain("1 term rule");
   });
 
@@ -274,9 +297,9 @@ describe("feed rows", () => {
   });
 
   it("heads days as Today, Yesterday, then the date", () => {
-    expect(dayLabel(0, new Date(), t, "en")).toBe("Today");
-    expect(dayLabel(1, new Date(), t, "en")).toBe("Yesterday");
-    expect(dayLabel(5, new Date(2026, 10, 9), t, "en")).toContain("November");
+    expect(dayLabel(0, new Date(), "en")).toBe("Today");
+    expect(dayLabel(1, new Date(), "en")).toBe("Yesterday");
+    expect(dayLabel(5, new Date(2026, 10, 9), "en")).toContain("November");
   });
 });
 

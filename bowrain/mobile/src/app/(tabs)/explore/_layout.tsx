@@ -4,19 +4,18 @@
 // the project.
 // Each page pushes onto this stack, so Back walks the trail in reverse.
 import { Stack } from "expo-router";
-import { useTranslation } from "react-i18next";
+import { t } from "@neokapi/i18n-react/runtime";
 
 import { tabRoot, useStackOptions } from "../../../components/stackOptions";
 
 export const unstable_settings = { anchor: "index" };
 
 export default function ExploreLayout() {
-  const { t } = useTranslation();
   return (
     <Stack screenOptions={useStackOptions()}>
-      <Stack.Screen name="index" options={{ ...tabRoot, title: t("explore.title") }} />
+      <Stack.Screen name="index" options={{ ...tabRoot, title: t("Explore") }} />
       <Stack.Screen name="[ws]/[project]/node" options={{ title: "" }} />
-      <Stack.Screen name="[ws]/[project]/similar" options={{ title: t("explore.moreLikeThis") }} />
+      <Stack.Screen name="[ws]/[project]/similar" options={{ title: t("More like this") }} />
       <Stack.Screen name="[ws]/[project]/period" options={{ title: "" }} />
       <Stack.Screen name="[ws]/[project]/document" options={{ title: "" }} />
       <Stack.Screen

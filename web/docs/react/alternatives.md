@@ -9,7 +9,7 @@ keywords: [react-i18next, FormatJS, react-intl, LinguiJS, fbtee, Paraglide, alte
 
 If you use or are evaluating another React i18n library, these tables show where neokapi-i18n differs: how a string is identified, how much you wrap, and what ships at runtime. Every library here is well maintained, and the comparison is about fit for your codebase.
 
-## react-i18next
+## react-i18next {#react-i18next}
 
 The most widely used option. It uses developer-authored keys and a `t(key)` / `<Trans>` runtime.
 
@@ -23,7 +23,7 @@ The most widely used option. It uses developer-authored keys and a `t(key)` / `<
 
 Migrating from react-i18next typically means dropping the `t()` / `<Trans>` wrappers and re-running the extract against the bare JSX. Existing translations can be loaded as-is if you key them by the same source text; otherwise it's a one-time re-translation pass through your content memory.
 
-## FormatJS (react-intl)
+## FormatJS (react-intl) {#formatjs-react-intl}
 
 Developer-authored message descriptors with ICU formatting baked in.
 
@@ -37,7 +37,7 @@ Developer-authored message descriptors with ICU formatting baked in.
 
 FormatJS's ICU-in-source approach handles complex message composition well, and developers and translators both work in ICU. neokapi-i18n keeps the source in React components and gives translators' CAT tools the canonical ICU template.
 
-## Lingui
+## Lingui {#lingui}
 
 The closest in approach: Lingui uses macros (`<Trans>`, `t` tagged templates) to rewrite source text into hashed-key runtime lookups at build time.
 
@@ -51,7 +51,7 @@ The closest in approach: Lingui uses macros (`<Trans>`, `t` tagged templates) to
 
 Lingui and neokapi-i18n both use the source text as the key. They differ on opt-in. With Lingui you put every string into a macro (`<Trans>`, `` t`...` ``). neokapi-i18n extracts JSX text by default and keeps `t()` for strings outside JSX.
 
-## fbtee
+## fbtee {#fbtee}
 
 The modern continuation of Meta's `fbt`. fbtee rebuilds it for TypeScript, React 19, ESM, and Vite / Next.js with both Babel and SWC transforms, while keeping fbt's authoring model: every translatable string is wrapped in an explicit `<fbt>` marker, and the source text is the key.
 
@@ -66,7 +66,7 @@ The modern continuation of Meta's `fbt`. fbtee rebuilds it for TypeScript, React
 
 fbtee also uses the source text as the key, and it requires an `<fbt>` marker with a `desc` around every translatable string. The marker lets the Babel / SWC compiler and the ESLint plugin analyse, type-check and extract each string statically. You get compile-time guarantees and declarative inline plural and gender handling, and you write a wrapper on every string. neokapi-i18n extracts plain JSX with no wrapper.
 
-## Paraglide (Inlang)
+## Paraglide (Inlang) {#paraglide-inlang}
 
 Typed, per-message functions generated at build time. A message `welcome` becomes `m.welcome()`.
 
@@ -79,12 +79,12 @@ Typed, per-message functions generated at build time. A message `welcome` become
 
 Paraglide's typed functions give strong refactoring support, with message ids as function names. neokapi-i18n keys by source text. The two can coexist in one codebase, though most projects pick one.
 
-## Two properties the tables leave out
+## Two properties the tables leave out {#two-properties-the-tables-leave-out}
 
 - **Keys survive refactoring.** The key comes from the source text *and the element's own tag*, and never from its ancestors. You can wrap a section in a new `<div>`, move a paragraph into a `<Card>` or restructure the page around it, and every key and translation stays. The element still keeps a button's "Open" apart from a menu item's. Where it doesn't, you add a note to tell them apart.
 - **[Review happens on the running app](./in-context-review).** ALT+click a string to see its source and edit its target. Terminology and check findings appear on the live text, and the edit is written back to the `.kbf.json` as a git diff. Review needs no account and no network, because the strings are files in your repository. Anyone with a checkout can review.
 
-## Which to pick
+## Which to pick {#which-to-pick}
 
 - **You want zero-wrapper ergonomics and your strings mostly live in JSX** → neokapi-i18n.
 - **You want typed message functions that tree-shake to the messages you use** → Paraglide.
@@ -92,7 +92,7 @@ Paraglide's typed functions give strong refactoring support, with message ids as
 - **You want explicit, compile-time-checked inline markers with declarative plural/gender** → fbtee.
 - **You have a large existing react-i18next codebase** → stay with react-i18next unless you're doing a rewrite anyway.
 
-## Related
+## Related {#related}
 
 - [When neokapi-i18n isn't the right fit](./introduction#when-neokapi-i18n-isnt-the-right-fit): the cases where another approach serves you better.
 - [Quick start](./quickstart): try neokapi-i18n in a Vite + React project.

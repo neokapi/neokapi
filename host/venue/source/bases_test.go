@@ -15,7 +15,7 @@ import (
 	"github.com/neokapi/neokapi/core/ref"
 	"github.com/neokapi/neokapi/core/state"
 	"github.com/neokapi/neokapi/core/venue"
-	bowrainconn "github.com/neokapi/neokapi/core/venue/connector"
+	venueconn "github.com/neokapi/neokapi/core/venue/connector"
 	"github.com/neokapi/neokapi/host"
 )
 
@@ -32,7 +32,7 @@ const (
 
 // declaredCheckout is a checkout written in en-US whose ARB catalog declares
 // en, beside a JSON catalog that declares no language.
-func declaredCheckout(t *testing.T, srv *refServer) *BowrainSourceConnector {
+func declaredCheckout(t *testing.T, srv *refServer) *Connector {
 	t.Helper()
 	return checkoutOf(t, srv, "en-US", map[string]string{
 		arbSource:         `{"@@locale": "en", "greeting": "Read the guide", "farewell": "Goodbye now"}` + "\n",
@@ -45,7 +45,7 @@ func declaredCheckout(t *testing.T, srv *refServer) *BowrainSourceConnector {
 // approveFrench approves the French translation of key in doc through the
 // change service, as a person's review does, and returns the record the
 // project's ledger holds for it.
-func approveFrench(t *testing.T, c *BowrainSourceConnector, doc, key string) state.UnitState {
+func approveFrench(t *testing.T, c *Connector, doc, key string) state.UnitState {
 	t.Helper()
 	ctx := context.Background()
 	svc, err := c.app.ChangeService(ctx, host.ChangeServiceOptions{Project: c.project.RecipePath(), SourceLocale: "en-US"})
@@ -84,7 +84,7 @@ func approveFrench(t *testing.T, c *BowrainSourceConnector, doc, key string) sta
 }
 
 // scannedSource is the block keyed key in item as a push reads it.
-func scannedSource(t *testing.T, c *BowrainSourceConnector, item, key string) *model.Block {
+func scannedSource(t *testing.T, c *Connector, item, key string) *model.Block {
 	t.Helper()
 	scan, err := c.scanLocal(context.Background(), nil)
 	require.NoError(t, err)
@@ -99,7 +99,7 @@ func scannedSource(t *testing.T, c *BowrainSourceConnector, item, key string) *m
 
 // filedAs is the key a venue holding nothing files the block keyed key in
 // item under, as a push resolves it.
-func filedAs(t *testing.T, c *BowrainSourceConnector, item, key string) string {
+func filedAs(t *testing.T, c *Connector, item, key string) string {
 	t.Helper()
 	scan, err := c.scanLocal(context.Background(), nil)
 	require.NoError(t, err)
@@ -117,7 +117,7 @@ func filedAs(t *testing.T, c *BowrainSourceConnector, item, key string) string {
 // sentFor is the decision record a push sent for the block keyed key in
 // item, in French. The push sends it under the key the venue files the block
 // by, never the key the checkout's ledger names it by.
-func sentFor(t *testing.T, srv *refServer, c *BowrainSourceConnector, item, key string) venue.UnitDecision {
+func sentFor(t *testing.T, srv *refServer, c *Connector, item, key string) venue.UnitDecision {
 	t.Helper()
 	filed := filedAs(t, c, item, key)
 	require.NotEqual(t, key, filed, "a venue holding nothing mints the block a key of its own")
@@ -147,7 +147,7 @@ func TestPush_SendsEachBasisAsTheVenueTakesIt(t *testing.T) {
 		"the change service took the basis under the file's language, which a venue never stamps")
 	require.True(t, state.ReadSource(b, "en-US").HoldsBasis(record.Basis), "the checkout reads its approval current")
 
-	_, err := conn.Push(context.Background(), bowrainconn.PushOptions{})
+	_, err := conn.Push(context.Background(), venueconn.PushOptions{})
 	require.NoError(t, err)
 
 	d := sentFor(t, srv, conn, arbSource, "greeting")
@@ -182,7 +182,7 @@ func TestPush_OfNamedPathsSendsEveryBasisAsTheVenueTakesIt(t *testing.T) {
 	up(t, conn)
 	approveFrench(t, conn, arbSource, "greeting")
 
-	_, err := conn.Push(context.Background(), bowrainconn.PushOptions{
+	_, err := conn.Push(context.Background(), venueconn.PushOptions{
 		Paths: []string{filepath.Join(conn.project.Root, "locales", "en.json")},
 	})
 	require.NoError(t, err)
@@ -204,7 +204,7 @@ func TestPush_SendsAStaleBasisAsItIs(t *testing.T) {
 	b := scannedSource(t, conn, arbSource, "greeting")
 	require.False(t, state.ReadSource(b, "en-US").HoldsBasis(record.Basis), "the checkout reads its approval stale")
 
-	_, err := conn.Push(context.Background(), bowrainconn.PushOptions{})
+	_, err := conn.Push(context.Background(), venueconn.PushOptions{})
 	require.NoError(t, err)
 	d := sentFor(t, srv, conn, arbSource, "greeting")
 	assert.Equal(t, record.Basis, d.Basis)

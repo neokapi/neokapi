@@ -16,7 +16,7 @@ import type { Run } from "@neokapi/kapi-format";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Modal, Pressable, ScrollView, Text, View } from "react-native";
-import { useTranslation } from "react-i18next";
+import { t } from "@neokapi/i18n-react/runtime";
 
 import { markBusy } from "../lib/busy";
 import { fileName, humanize } from "../lib/where";
@@ -124,13 +124,10 @@ function sameRuns(a: readonly Run[] | undefined, b: readonly Run[] | undefined):
 }
 
 function Neighbour({ source, same, testID }: { source: Run[]; same: boolean; testID: string }) {
-  const { t } = useTranslation();
   return (
     <View testID={testID} className="bg-muted gap-1 rounded-xl px-3 py-2">
       <RunText runs={source} size="base" muted />
-      {same ? (
-        <Text className="text-foreground text-xs font-semibold">{t("details.sameText")}</Text>
-      ) : null}
+      {same ? <Text className="text-foreground text-xs font-semibold">Same text</Text> : null}
     </View>
   );
 }
@@ -150,7 +147,6 @@ export function ContextSheetBody({
   onClose: () => void;
   inContext?: InContextActions;
 }) {
-  const { t } = useTranslation();
   // In context opens first when the sheet can draw it.
   const [tab, setTab] = useState<"context" | "details">(inContext ? "context" : "details");
   return (
@@ -173,13 +169,13 @@ export function ContextSheetBody({
                 <Text
                   className={`text-base ${tab === k ? "text-foreground font-semibold" : "text-muted-foreground"}`}
                 >
-                  {t(k === "context" ? "inContext.tab" : "details.title")}
+                  {k === "context" ? t("In context") : t("Details")}
                 </Text>
               </Pressable>
             ))}
           </View>
         ) : (
-          <Text className="text-foreground text-lg font-semibold">{t("details.title")}</Text>
+          <Text className="text-foreground text-lg font-semibold">Details</Text>
         )}
         <Pressable
           testID="details-close"
@@ -188,7 +184,7 @@ export function ContextSheetBody({
           hitSlop={12}
           className="ml-auto"
         >
-          <Text className="text-primary text-base">{t("common.close")}</Text>
+          <Text className="text-primary text-base">Close</Text>
         </Pressable>
       </View>
       {inContext && tab === "context" ? (
@@ -220,7 +216,6 @@ function DetailsBody({
   where: string[];
   load: Load;
 }) {
-  const { t } = useTranslation();
   const ctx = useQuery({
     queryKey: reviewContextKey(scope, card.blockId, card.locale),
     queryFn: ({ signal }) => load(card, signal),
@@ -237,22 +232,20 @@ function DetailsBody({
 
   return (
     <ScrollView contentContainerClassName="gap-6 p-4 pb-12">
-      <Section title={t("details.where")}>
+      <Section title="Where it appears">
         {where.length > 0 ? (
           <Text className="text-foreground text-base font-semibold">{where.join(" · ")}</Text>
         ) : null}
-        {point?.collection ? (
-          <Row label={t("details.collection")} value={humanize(point.collection)} />
-        ) : null}
+        {point?.collection ? <Row label="Collection" value={humanize(point.collection)} /> : null}
         {extraAxes.map(([axis, value]) => (
           <Row key={axis} label={humanize(axis)} value={value} />
         ))}
-        <Row label={t("details.file")} value={card.item} mono />
-        {card.name ? <Row label={t("details.key")} value={card.name} mono /> : null}
+        <Row label="File" value={card.item} mono />
+        {card.name ? <Row label="Key" value={card.name} mono /> : null}
       </Section>
 
       {card.copies && card.copies.length > 0 ? (
-        <Section title={t("details.copies")}>
+        <Section title="Same translation">
           {card.copies.map((c) => (
             <View key={c.blockId} testID="details-copy" className="gap-0.5">
               <Text className="text-foreground text-sm font-medium">{fileName(c.item)}</Text>
@@ -270,15 +263,17 @@ function DetailsBody({
         <ActivityIndicator />
       ) : ctx.isError ? (
         <View className="items-start gap-2">
-          <Text className="text-muted-foreground text-sm">{t("common.loadFailed")}</Text>
+          <Text className="text-muted-foreground text-sm">
+            Could not load this. Check your connection.
+          </Text>
           <Pressable accessibilityRole="button" onPress={() => void ctx.refetch()}>
-            <Text className="text-primary text-sm">{t("common.retry")}</Text>
+            <Text className="text-primary text-sm">Try again</Text>
           </Pressable>
         </View>
       ) : (
         <>
           {before.length + after.length > 0 ? (
-            <Section title={t("details.around")}>
+            <Section title="Around it in the file">
               {before.map((n, i) => (
                 <Neighbour
                   key={n.key ?? `b${i}`}
@@ -291,7 +286,7 @@ function DetailsBody({
                 testID="details-this"
                 className="border-primary gap-1 rounded-xl border px-3 py-2"
               >
-                <Text className="text-primary text-xs font-semibold">{t("details.thisText")}</Text>
+                <Text className="text-primary text-xs font-semibold">This text</Text>
                 <RunText runs={card.source} size="base" />
               </View>
               {after.map((n, i) => (
@@ -306,15 +301,15 @@ function DetailsBody({
           ) : null}
 
           {point?.voice ? (
-            <Section title={t("details.voice")}>
+            <Section title="Voice profile">
               <Text className="text-foreground text-sm">{point.voice.name}</Text>
             </Section>
           ) : null}
 
           {match ? (
-            <Section title={t("details.memory")}>
+            <Section title="Closest in content memory">
               <Text className="text-muted-foreground text-xs">
-                {t("details.memoryScore", { score: Math.round(match.score) })}
+                {t("{score}% match", { score: Math.round(match.score) })}
               </Text>
               {match.target_runs && match.target_runs.length > 0 ? (
                 <RunText runs={drawable(match.target_runs)} size="base" />

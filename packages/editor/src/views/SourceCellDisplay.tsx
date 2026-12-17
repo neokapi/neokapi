@@ -13,7 +13,7 @@ interface SourceCellDisplayProps {
   /** The content to show, as the runs the server serves it in. */
   runs: readonly Run[];
   entities?: EditorEntity[];
-  /** The locale this text is written in — see FormattedSourceDisplay's `locale`. */
+  /** The locale this text is written in; see FormattedSourceDisplay's `locale`. */
   locale?: string;
 }
 
@@ -30,7 +30,7 @@ export function SourceCellDisplay({ runs, entities, locale }: SourceCellDisplayP
   );
   const [hoveredPairIndex, setHoveredPairIndex] = useState<number | null>(null);
 
-  // Entity positions are stated over the plain text — the text segments
+  // Entity positions are stated over the plain text: the text segments
   // concatenated, the inline codes contributing nothing.
   const marks = useMemo(
     () =>
@@ -53,7 +53,7 @@ export function SourceCellDisplay({ runs, entities, locale }: SourceCellDisplayP
           return <span key={i}>{markEntities(seg.value, offset, marks)}</span>;
         }
 
-        // Tag segment — no entity styling, just tag chips.
+        // Tag segment: tag chips, with no entity styling.
         const currentTagIndex = tagIndex;
         tagIndex++;
         const pairInfo = pairs.get(currentTagIndex);

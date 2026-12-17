@@ -106,7 +106,7 @@ jobs:
           # The dispatch input reaches actions/checkout's `ref`, so hold it to a
           # git-ref charset before anything else sees it.
           ref="${INPUT_REF:-}"
-          if [ -n "$ref" ] && printf '%s' "$ref" | grep -qE '[^A-Za-z0-9._/-]'; then
+          if [ -n "$ref" ] && grep -qE '[^A-Za-z0-9._/-]' <<< "$ref"; then
             echo "::error::refusing suspicious ref '$ref'"; exit 1
           fi
 
@@ -333,7 +333,7 @@ jobs:
           ALL_LOCALES_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'docs-all-locales') }}
         run: |
           set -euo pipefail
-          list="en,nb,qps"
+          list="en,nb,qps,qpa"
           if [ "$EVENT" = "pull_request" ] && [ "$ALL_LOCALES_LABEL" != "true" ]; then
             changed="$(gh api "repos/$REPO/pulls/$PR_NUMBER/files" --paginate --jq '.[].filename')"
             if ! grep -qE '^(web/i18n/|web/docusaurus\.config\.ts$|kapi\.yaml$|scripts/pseudo-docs-i18n\.sh$|\.github/actions/pseudo-locale/|\.github/workflows/docs-kapi\.yml$)' <<< "$changed"; then
@@ -348,6 +348,17 @@ jobs:
         uses: ./.github/actions/pseudo-locale
         with:
           site: web
+
+      # nb and qpa come from the translations bundle Bowrain publishes to the
+      # CDN, read without the server or its database. When no bundle is
+      # published yet, or the CDN cannot be reached, the step warns and the
+      # build carries the files the checkout holds.
+      - name: Pull the published translations
+        if: contains(steps.locales.outputs.list, 'nb') || contains(steps.locales.outputs.list, 'qpa')
+        uses: ./.github/actions/pull-bundle
+        with:
+          locales: nb,qpa
+          cdn-url: ${{ vars.DOCS_CDN_URL }}
 
       - name: Build kapi Docusaurus site
         run: vp run build

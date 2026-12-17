@@ -8,6 +8,7 @@
  *   import {
  *     neokapiDecorator,
  *     neokapiGlobalType,
+ *     neokapiInitialGlobals,
  *     neokapiLoader,
  *   } from '@neokapi/i18n-react/storybook';
  *
@@ -20,11 +21,12 @@
  *
  *   const preview: Preview = {
  *     globalTypes: { locale: neokapiGlobalType(i18n) },
+ *     initialGlobals: neokapiInitialGlobals(i18n),
  *     loaders: [neokapiLoader(i18n)],
  *     decorators: [neokapiDecorator(i18n)],
  *   };
  *
- * Pass the same options object to all three: they share one record of which
+ * Pass the same options object to each: they share one record of which
  * locale is in force, which is what lets the decorator skip work the loader
  * has already done.
  */
@@ -278,11 +280,20 @@ export function neokapiGlobalType(opts: NeokapiStorybookOptions): GlobalTypes[st
   return {
     name: "Language",
     description: "UI language",
-    defaultValue: opts.locales[0]?.value ?? "en",
     toolbar: {
       icon: "globe",
       items: opts.locales.map((l) => ({ value: l.value, title: l.title })),
       dynamicTitle: true,
     },
   };
+}
+
+/**
+ * `initialGlobals` entry that selects the first locale when the preview opens.
+ * Storybook takes the starting value of a toolbar global from here, so the
+ * dropdown shows the language the story is in. The key is `locale`, the global
+ * the loader and the decorator read.
+ */
+export function neokapiInitialGlobals(opts: NeokapiStorybookOptions): { locale: string } {
+  return { locale: opts.locales[0]?.value ?? "en" };
 }

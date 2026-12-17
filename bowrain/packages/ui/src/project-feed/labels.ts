@@ -1,7 +1,9 @@
 // The words of the project feed, in the UI language. The server sends kinds,
 // states and typed counts; each is worded here, with the language's plural
 // rules, and nothing is built from a server sentence.
-import { t } from "@neokapi/i18n-react/runtime";
+import { t, tx, type TxParamValue } from "@neokapi/i18n-react/runtime";
+import type { ReactNode } from "react";
+import { formatList } from "@neokapi/ui-primitives";
 import type {
   FeedActor,
   FeedActorKind,
@@ -16,7 +18,7 @@ export function kindLabel(kind: string): string {
   switch (kind) {
     case "push":
       return t("Push", "project feed kind");
-    case "convergence_run":
+    case "convergence_activity":
       return t("Run", "project feed kind");
     case "review_summary":
       return t("Review", "project feed kind");
@@ -204,7 +206,7 @@ export function entryTitle(e: FeedEntry, locale: string): string {
     case "push":
       object = e.stream;
       break;
-    case "convergence_run":
+    case "convergence_activity":
     case "change_set":
       object = e.state ? stateLabel(e.state) : undefined;
       break;
@@ -258,22 +260,7 @@ export function actorName(e: FeedEntry): string {
 
 /** Items joined the way the UI language lists them: "A, B and C". */
 export function listOf(items: string[], locale: string): string {
-  if (items.length <= 1) return items[0] ?? "";
-  // The package's lib predates Intl.ListFormat; every supported browser has it.
-  const ListFormat = (
-    Intl as unknown as {
-      ListFormat?: new (
-        locale: string,
-        opts: { type: "conjunction" },
-      ) => { format: (items: string[]) => string };
-    }
-  ).ListFormat;
-  try {
-    if (ListFormat) return new ListFormat(locale || "en", { type: "conjunction" }).format(items);
-  } catch {
-    // fall through
-  }
-  return items.join(", ");
+  return formatList(items, { uiLocale: locale });
 }
 
 /** The compact time of an entry: now, 5m, 2h, yesterday, or the date. */
@@ -297,186 +284,292 @@ export function ageText(iso: string, locale: string, now = new Date()): string {
   }
 }
 
+// The feed's sentences. Each is one message with the actor in it as `{actor}`,
+// so a translator can put the name where the language wants it. A screen that
+// draws the name in bold passes it as a node; anything else passes the name as
+// text and gets a string back.
+
+/** The actor of a sentence: their name as text, or a node that draws it. */
+type Actor = TxParamValue;
+
 const CONTEXT_OPS = ["add", "edit", "keep", "drop", "retire"];
 
-function contextAction(op: string, agent: boolean, items: string): string {
+function contextSentence(op: string, agent: boolean, actor: Actor, items: string): ReactNode {
   switch (op) {
     case "edit":
-      return t("edited {items}", { items });
+      return tx("{actor} edited {items}", { actor, items });
     case "keep":
-      return t("kept {items}", { items });
+      return tx("{actor} kept {items}", { actor, items });
     case "drop":
-      return t("dropped {items}", { items });
+      return tx("{actor} dropped {items}", { actor, items });
     case "retire":
-      return t("retired {items}", { items });
+      return tx("{actor} retired {items}", { actor, items });
     default:
-      return agent ? t("proposed {items}", { items }) : t("added {items}", { items });
+      return agent
+        ? tx("{actor} proposed {items}", { actor, items })
+        : tx("{actor} added {items}", { actor, items });
   }
 }
 
-function changeSetAction(state: string, name: string): string {
+function changeSetSentence(state: string, actor: Actor, name: string): ReactNode {
   switch (state) {
     case "created":
-      return t("opened {name}", { name });
+      return tx("{actor} opened {name}", { actor, name });
     case "approved":
-      return t("approved {name}", { name });
+      return tx("{actor} approved {name}", { actor, name });
     case "rejected":
-      return t("rejected {name}", { name });
+      return tx("{actor} rejected {name}", { actor, name });
     case "merged":
-      return t("merged {name}", { name });
+      return tx("{actor} merged {name}", { actor, name });
     case "abandoned":
-      return t("abandoned {name}", { name });
+      return tx("{actor} abandoned {name}", { actor, name });
     case "superseded":
-      return t("replaced {name}", { name });
+      return tx("{actor} replaced {name}", { actor, name });
     default:
-      return t("submitted {name} for review", { name });
+      return tx("{actor} submitted {name} for review", { actor, name });
   }
+}
+
+function pushSentence(e: FeedEntry, actor: Actor): ReactNode {
+  const c = e.counts ?? {};
+  if (c.blocks === undefined) {
+    // A push that stored nothing and sent source approvals for review.
+    if (c.source_proposed) {
+      return tx(
+        "{count, plural, one {{actor} sent # source approval for review} other {{actor} sent # source approvals for review}}",
+        { actor, count: c.source_proposed },
+      );
+    }
+    return tx("{actor} synced the repository", { actor });
+  }
+  return e.stream
+    ? tx(
+        "{count, plural, one {{actor} pushed # block to {stream}} other {{actor} pushed # blocks to {stream}}}",
+        { actor, count: c.blocks, stream: e.stream },
+      )
+    : tx("{count, plural, one {{actor} pushed # block} other {{actor} pushed # blocks}}", {
+        actor,
+        count: c.blocks,
+      });
+}
+
+function runSentence(e: FeedEntry, locale: string, actor: Actor): ReactNode {
+  const c = e.counts ?? {};
+  if (e.state === "parked") return tx("{actor} parked a run that needs attention", { actor });
+  if (e.state === "failed") return tx("{actor} could not finish a run", { actor });
+  if (e.state === "canceled") return tx("{actor} canceled a run", { actor });
+  const produced = c.produced ?? 0;
+  if (produced === 0) return tx("{actor} had nothing to draft", { actor });
+  const n = e.locales?.length ?? c.locales ?? 0;
+  if (n === 1 && e.locales) {
+    return tx(
+      "{count, plural, one {{actor} drafted # translation in {language}} other {{actor} drafted # translations in {language}}}",
+      { actor, count: produced, language: languageName(e.locales[0], locale) },
+    );
+  }
+  return tx(
+    "{actor} drafted {count, plural, one {# translation} other {# translations}} in {languages, plural, one {# language} other {# languages}}",
+    { actor, count: produced, languages: n },
+  );
+}
+
+/** Review decisions of one kind, as the sentence for that kind alone. */
+function reviewedOneKind(kind: string, actor: Actor, count: number, language: string): ReactNode {
+  const values = { actor, count, language };
+  switch (kind) {
+    case "fixed":
+      return tx(
+        "{count, plural, one {{actor} fixed # translation in {language}} other {{actor} fixed # translations in {language}}}",
+        values,
+      );
+    case "rejected":
+      return tx(
+        "{count, plural, one {{actor} rejected # translation in {language}} other {{actor} rejected # translations in {language}}}",
+        values,
+      );
+    case "unreviewed":
+      return tx(
+        "{count, plural, one {{actor} sent back # translation in {language}} other {{actor} sent back # translations in {language}}}",
+        values,
+      );
+    default:
+      return tx(
+        "{count, plural, one {{actor} approved # translation in {language}} other {{actor} approved # translations in {language}}}",
+        values,
+      );
+  }
+}
+
+function reviewSentence(e: FeedEntry, locale: string, actor: Actor): ReactNode {
+  const c = e.counts ?? {};
+  // Approvals one by one and in bulk read as one count; the split bar keeps
+  // the detail.
+  const kinds: Record<string, number> = {
+    approved: (c.approved ?? 0) + (c.bulk_approved ?? 0),
+    fixed: c.fixed ?? 0,
+    rejected: c.rejected ?? 0,
+    unreviewed: c.unreviewed ?? 0,
+  };
+  const decided = Object.keys(kinds).filter((k) => kinds[k] > 0);
+  const count = decided.reduce((sum, k) => sum + kinds[k], 0);
+  const accepted = c.source_accepted ?? 0;
+  const declined = c.source_declined ?? 0;
+  const sources = accepted + declined;
+  const language = e.locales?.[0] ? languageName(e.locales[0], locale) : "";
+
+  if (!language) {
+    return count
+      ? tx(
+          "{count, plural, one {{actor} reviewed # translation} other {{actor} reviewed # translations}}",
+          { actor, count },
+        )
+      : tx("{actor} reviewed translations", { actor });
+  }
+  if (count === 0) {
+    if (accepted && declined) {
+      return tx(
+        "{actor} accepted {accepted, plural, one {# source approval} other {# source approvals}} and declined {declined, plural, one {# source approval} other {# source approvals}} in {language}",
+        { actor, accepted, declined, language },
+      );
+    }
+    if (accepted) {
+      return tx(
+        "{count, plural, one {{actor} accepted # source approval in {language}} other {{actor} accepted # source approvals in {language}}}",
+        { actor, count: accepted, language },
+      );
+    }
+    if (declined) {
+      return tx(
+        "{count, plural, one {{actor} declined # source approval in {language}} other {{actor} declined # source approvals in {language}}}",
+        { actor, count: declined, language },
+      );
+    }
+    return tx("{actor} reviewed translations in {language}", { actor, language });
+  }
+  if (sources) {
+    return tx(
+      "{actor} reviewed {count, plural, one {# translation} other {# translations}} and decided on {sources, plural, one {# source approval} other {# source approvals}} in {language}",
+      { actor, count, sources, language },
+    );
+  }
+  if (decided.length === 1) return reviewedOneKind(decided[0], actor, count, language);
+  return tx(
+    "{count, plural, one {{actor} reviewed # translation in {language}} other {{actor} reviewed # translations in {language}}}",
+    { actor, count, language },
+  );
+}
+
+function recipeSentence(e: FeedEntry, locale: string, actor: Actor): ReactNode {
+  const { added, removed } = targetChanges(e);
+  const collections = e.diff?.collections ?? [];
+  const settings = e.diff?.settings ?? [];
+  const groups = [added, removed, collections, settings].filter((g) => g.length > 0);
+  if (groups.length === 0) return tx("{actor} made a change", { actor });
+  if (groups.length > 1 || collections.length > 1) {
+    // The preview lists each change; the sentence counts them.
+    const count = added.length + removed.length + collections.length + settings.length;
+    return tx(
+      "{count, plural, one {{actor} made # change to the recipe} other {{actor} made # changes to the recipe}}",
+      { actor, count },
+    );
+  }
+  const names = (codes: string[]) =>
+    listOf(
+      codes.map((l) => languageName(l, locale)),
+      locale,
+    );
+  if (added.length) return tx("{actor} added {languages}", { actor, languages: names(added) });
+  if (removed.length) {
+    return tx("{actor} removed {languages}", { actor, languages: names(removed) });
+  }
+  if (collections.length) {
+    const col = collections[0];
+    if (col.change === "added")
+      return tx("{actor} added the {name} collection", { actor, name: col.name });
+    if (col.change === "removed") {
+      return tx("{actor} removed the {name} collection", { actor, name: col.name });
+    }
+    return tx("{actor} moved {name}", { actor, name: col.name });
+  }
+  return tx("{count, plural, one {{actor} changed # setting} other {{actor} changed # settings}}", {
+    actor,
+    count: settings.length,
+  });
 }
 
 /**
- * What the actor did, as the sentence after their name: "added Japanese and
- * Korean", "proposed 6 term rules", "drafted 40 translations in 3 languages".
+ * What happened, as one sentence with the actor in it: "Ana pushed 40 blocks
+ * to main", "Ana proposed 6 term rules". With no actor given, the sentence
+ * names them as `actorName` does and is a string, for a label or a list; a
+ * node given as the actor, such as their name in bold, is drawn inside it.
  */
-export function actionText(e: FeedEntry, locale: string): string {
+export function entrySentence(e: FeedEntry, locale: string): string;
+export function entrySentence(e: FeedEntry, locale: string, actor: ReactNode): ReactNode;
+export function entrySentence(e: FeedEntry, locale: string, actor?: ReactNode): ReactNode {
+  const who: Actor = actor ?? actorName(e);
   const c = e.counts ?? {};
   switch (e.kind) {
-    case "push": {
-      if (c.blocks === undefined) {
-        // A push that stored nothing and sent source approvals for review.
-        if (c.source_proposed) {
-          return t(
-            "{count, plural, one {sent # source approval for review} other {sent # source approvals for review}}",
-            { count: c.source_proposed },
-          );
-        }
-        return t("synced the repository");
-      }
-      return e.stream
-        ? t(
-            "{count, plural, one {pushed # block to {stream}} other {pushed # blocks to {stream}}}",
-            {
-              count: c.blocks,
-              stream: e.stream,
-            },
-          )
-        : t("{count, plural, one {pushed # block} other {pushed # blocks}}", { count: c.blocks });
-    }
-    case "convergence_run": {
-      if (e.state === "parked") return t("parked a run that needs attention");
-      if (e.state === "failed") return t("could not finish a run");
-      if (e.state === "canceled") return t("canceled a run");
-      const produced = c.produced ?? 0;
-      if (produced === 0) return t("had nothing to draft");
-      const n = e.locales?.length ?? c.locales ?? 0;
-      const languages =
-        n === 1 && e.locales
-          ? languageName(e.locales[0], locale)
-          : t("{count, plural, one {# language} other {# languages}}", { count: n });
-      return t(
-        "{count, plural, one {drafted # translation in {languages}} other {drafted # translations in {languages}}}",
-        { count: produced, languages },
-      );
-    }
-    case "review_summary": {
-      const parts: string[] = [];
-      // Approvals one by one and in bulk read as one count; the split bar
-      // keeps the detail.
-      const approved = (c.approved ?? 0) + (c.bulk_approved ?? 0);
-      if (approved) parts.push(t("approved {count}", { count: approved }));
-      if (c.fixed) parts.push(t("fixed {count}", { count: c.fixed }));
-      if (c.rejected) parts.push(t("rejected {count}", { count: c.rejected }));
-      if (c.unreviewed) parts.push(t("sent back {count}", { count: c.unreviewed }));
-      if (c.source_accepted) {
-        parts.push(
-          t(
-            "{count, plural, one {accepted # source approval} other {accepted # source approvals}}",
-            { count: c.source_accepted },
-          ),
-        );
-      }
-      if (c.source_declined) {
-        parts.push(
-          t(
-            "{count, plural, one {declined # source approval} other {declined # source approvals}}",
-            { count: c.source_declined },
-          ),
-        );
-      }
-      const language = e.locales?.[0] ? languageName(e.locales[0], locale) : "";
-      return t("{parts} in {language}", { parts: listOf(parts, locale), language });
-    }
-    case "recipe_change": {
-      const parts: string[] = [];
-      const { added, removed } = targetChanges(e);
-      if (added.length) {
-        parts.push(
-          t("added {languages}", {
-            languages: listOf(
-              added.map((l) => languageName(l, locale)),
-              locale,
-            ),
-          }),
-        );
-      }
-      if (removed.length) {
-        parts.push(
-          t("removed {languages}", {
-            languages: listOf(
-              removed.map((l) => languageName(l, locale)),
-              locale,
-            ),
-          }),
-        );
-      }
-      for (const col of e.diff?.collections ?? []) {
-        if (col.change === "added")
-          parts.push(t("added the {name} collection", { name: col.name }));
-        else if (col.change === "removed") {
-          parts.push(t("removed the {name} collection", { name: col.name }));
-        } else parts.push(t("moved {name}", { name: col.name }));
-      }
-      if (e.diff?.settings?.length) {
-        parts.push(
-          t("{count, plural, one {changed # setting} other {changed # settings}}", {
-            count: e.diff.settings.length,
-          }),
-        );
-      }
-      return parts.length ? listOf(parts, locale) : t("made a change");
-    }
+    case "push":
+      return pushSentence(e, who);
+    case "convergence_activity":
+      return runSentence(e, locale, who);
+    case "review_summary":
+      return reviewSentence(e, locale, who);
+    case "recipe_change":
+      return recipeSentence(e, locale, who);
     case "context_change": {
       const op = CONTEXT_OPS.find((o) => (c[o] ?? 0) > 0) ?? "add";
       const main = mainCount(e);
-      return contextAction(op, e.actor.kind === "agent", main ? countText(main, locale) : "");
+      return contextSentence(
+        op,
+        e.actor.kind === "agent",
+        who,
+        main ? countText(main, locale) : "",
+      );
     }
     case "change_set":
-      return changeSetAction(e.state ?? "", e.name || t("a change set"));
+      return changeSetSentence(e.state ?? "", who, e.name || t("a change set"));
     case "coverage_milestone": {
       const language = e.locales?.[0] ? languageName(e.locales[0], locale) : "";
       return t("{language} reached {percent}%", { language, percent: c.percent ?? 0 });
     }
     default:
-      return t("made a change");
+      return tx("{actor} made a change", { actor: who });
   }
 }
 
-/** The sentence of a folded card: "ran 3 times". */
-export function foldedActionText(card: FeedCard, locale: string): string {
+/** The sentence of a folded card: "Ana ran 3 times". */
+export function foldedSentence(card: FeedCard, locale: string): string;
+export function foldedSentence(card: FeedCard, locale: string, actor: ReactNode): ReactNode;
+export function foldedSentence(card: FeedCard, locale: string, actor?: ReactNode): ReactNode {
   const lead = card.entries[0];
+  const who: Actor = actor ?? actorName(lead);
   const count = card.entries.length;
-  if (count < 2) return actionText(lead, locale);
-  switch (lead.kind) {
-    case "push":
-      return t("{count, plural, other {pushed # times}}", { count });
-    case "convergence_run":
-      return t("{count, plural, other {ran # times}}", { count });
-    case "context_change":
-      return t("{count, plural, other {made # context changes}}", { count });
-    case "change_set":
-      return t("{count, plural, other {updated # change sets}}", { count });
-    default:
-      return actionText(lead, locale);
+  if (count >= 2) {
+    switch (lead.kind) {
+      case "push":
+        return tx("{count, plural, one {{actor} pushed # time} other {{actor} pushed # times}}", {
+          actor: who,
+          count,
+        });
+      case "convergence_activity":
+        return tx("{count, plural, one {{actor} ran # time} other {{actor} ran # times}}", {
+          actor: who,
+          count,
+        });
+      case "context_change":
+        return tx(
+          "{count, plural, one {{actor} made # context change} other {{actor} made # context changes}}",
+          { actor: who, count },
+        );
+      case "change_set":
+        return tx(
+          "{count, plural, one {{actor} updated # change set} other {{actor} updated # change sets}}",
+          { actor: who, count },
+        );
+    }
   }
+  return entrySentence(lead, locale, who);
 }
 
 /** The count a row leads with, worded, or undefined. */

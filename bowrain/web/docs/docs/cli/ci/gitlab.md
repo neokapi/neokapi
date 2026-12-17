@@ -12,24 +12,24 @@ when you set `deliver: mr`; `check` gates merge requests on the project's ship
 gates. Both run on the `ghcr.io/neokapi/kapi` image with the server-sync
 plugin preinstalled, so a job needs no install step.
 
-## CI/CD variables
+## CI/CD variables {#cicd-variables}
 
 Set these under **Settings → CI/CD → Variables**:
 
 | Variable | Purpose |
 |---|---|
-| `BOWRAIN_AUTH_TOKEN` | Server auth token, minted with `kapi auth token create`; mark it **masked** |
+| `KAPI_SERVER_TOKEN` | Server auth token, minted with `kapi auth token create`; mark it **masked** |
 | `GITLAB_API_TOKEN` | Project access token with **api** scope; pushes the branch and opens the MR under `deliver: mr`, and posts and updates the MR notes |
-| `BOWRAIN_SERVER_URL` | **Self-hosted only.** The hosted service (`https://app.bowrain.cloud`) is the built-in default, and project commands read the server from the checked-out recipe's `bowrain:` block |
+| `KAPI_SERVER_URL` | **Self-hosted only.** The hosted service (`https://app.bowrain.cloud`) is the built-in default, and project commands read the server from the checked-out recipe's `server:` block |
 
-On a connected project (a recipe with a `bowrain:` block), `kapi up` runs the
+On a connected project (a recipe with a `server:` block), `kapi up` runs the
 loop on the **server**: the organization's AI keys, shared content memory, and
 terms are stored there, so the job needs no AI keys of its own. Only a
-local-venue run, a project with no `bowrain:` block, or `kapi up --local`,
+local-venue run, a project with no `server:` block, or `kapi up --local`,
 needs a provider key such as `ANTHROPIC_API_KEY` in the job. See
 [CI authentication](/cli/ci/overview#authenticating-a-runner).
 
-## Catch up and deliver a merge request
+## Catch up and deliver a merge request {#catch-up-and-deliver-a-merge-request}
 
 ```yaml title=".gitlab-ci.yml"
 stages: [build, test, kapi, deploy]
@@ -79,7 +79,7 @@ report:
     - 'echo "kapi up: $KAPI_OUTCOME after $KAPI_PASSES pass(es); waiting for review: ${KAPI_PARKED_LOCALES:-none}"'
 ```
 
-## Gate merge requests
+## Gate merge requests {#gate-merge-requests}
 
 ```yaml title=".gitlab-ci.yml"
 include:
@@ -96,7 +96,7 @@ cause in `did_not_run_cause`. This gate is the only job that fails when target
 languages are behind. To leave pushes to the default branch ungated, set the
 `rules` input to merge-request pipelines alone.
 
-## Report the cost of a change on its merge request
+## Report the cost of a change on its merge request {#report-the-cost-of-a-change-on-its-merge-request}
 
 With `plan: true` the job dry-runs the loop (pending translations, memory reuse, and
 a token estimate; no writes, no provider calls) and posts the result as one
@@ -113,7 +113,7 @@ include:
         - if: $CI_PIPELINE_SOURCE == "merge_request_event"
 ```
 
-## Related
+## Related {#related}
 
 - [The loop in CI](/cli/ci/overview): the surfaces map, the exit-code contract, and CI authentication
 - [The Bowrain GitHub App](/cli/ci/github-app): forge delivery with no pipeline, GitLab included

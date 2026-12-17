@@ -248,6 +248,10 @@ func (r *Reader) readMarkdownSpan(ctx context.Context, ch chan<- model.PartResul
 	// of it, and a per-span state would restart the heading trail and hand two
 	// spans the same names.
 	mdReader.ShareNaming(&r.naming)
+	// In MDX, `{#id}` after a heading can only be the heading's id: an
+	// expression there is not valid JavaScript. It is the heading's anchor,
+	// so it stays in the skeleton and every translation keeps it.
+	mdReader.KeepHeadingIDs()
 	// MDX composes the markdown reader, whose default surfaces code blocks as
 	// non-translatable content. MDX-specific content surfacing (code fences, JSX
 	// text, table cells) is tracked separately (#928); keep the embedded markdown

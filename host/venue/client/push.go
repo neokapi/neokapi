@@ -57,6 +57,12 @@ type PushInitRequest struct {
 	// stamps every source revision under its own and would read every basis
 	// the push carries as stale.
 	SourceLanguage model.LocaleID `json:"source_language,omitempty"`
+
+	// Preview and Origin say the push is a preview into an overlay of that
+	// origin. The venue refuses at init a push its stream's kind or origin
+	// does not take, so a refused push uploads nothing.
+	Preview bool                 `json:"preview,omitempty"`
+	Origin  *venue.OverlayOrigin `json:"origin,omitempty"`
 }
 
 // PushInitResponse is the response from the init endpoint.
@@ -163,6 +169,19 @@ type PushCommitRequest struct {
 	// when the project's context lives on the venue. The venue stores them in
 	// the push's transaction.
 	ContextObjects []ContextObjectWire `json:"context_objects,omitempty"`
+
+	// Preview makes the push a preview (#4487): content only, into an
+	// overlay stream over main that no AI provider drafts. A preview carries
+	// no context, decisions, writes, terms or context objects.
+	Preview bool `json:"preview,omitempty"`
+	// Origin says where a preview's overlay came from. The venue records it
+	// when the preview creates the overlay, and refuses a preview without
+	// one, or one whose origin differs from the overlay's.
+	Origin *venue.OverlayOrigin `json:"origin,omitempty"`
+	// Head is the commit a preview's content was built from. The venue
+	// records it on the overlay before the content lands, and drafts in a
+	// pull request's overlay only while that head is the one approved.
+	Head string `json:"head,omitempty"`
 }
 
 // PushUnchanged is the push id a push reports when the negotiation found
@@ -184,6 +203,17 @@ type pushSettings struct {
 	source         model.LocaleID
 	terms          *TermsEdits
 	ledger         []ContextObjectWire
+	preview        bool
+	origin         venue.OverlayOrigin
+	head           string
+}
+
+// AsPreview makes the push a preview: content only, into an overlay stream
+// of the given origin, built from the given head commit ("" when none is
+// known). The context, decisions, writes, terms and context objects the
+// other options and arguments name are left out of it.
+func AsPreview(origin venue.OverlayOrigin, head string) PushOption {
+	return func(s *pushSettings) { s.preview, s.origin, s.head = true, origin, head }
 }
 
 // AssertRef makes the push a compare-and-swap over the governance it carries:
@@ -374,10 +404,14 @@ const (
 // the blocks an item no longer lists; outside it nothing is touched, and a
 // push that declares no scope removes nothing. A collection the recipe no
 // longer names is reported (initResp.UndeclaredCollections), never deleted.
-func (c *BowrainClient) Push(ctx context.Context, blocksByItem map[string][]*model.Block, items []ItemMeta, pushCtx *PushContext, decisions []venue.UnitDecision, opts ...PushOption) (*SyncPushResponse, error) {
+func (c *Client) Push(ctx context.Context, blocksByItem map[string][]*model.Block, items []ItemMeta, pushCtx *PushContext, decisions []venue.UnitDecision, opts ...PushOption) (*SyncPushResponse, error) {
 	var settings pushSettings
 	for _, opt := range opts {
 		opt(&settings)
+	}
+	if settings.preview {
+		pushCtx, decisions = nil, nil
+		settings.writes, settings.terms, settings.ledger = nil, nil, nil
 	}
 	// Guard a nil client: callers build the client from the recipe's server:
 	// block, which is absent until the project is connected. Return a clear
@@ -412,6 +446,8 @@ func (c *BowrainClient) Push(ctx context.Context, blocksByItem map[string][]*mod
 		ContentModelEpoch:   venue.ContentModelEpoch,
 		AllowModelDowngrade: settings.allowDowngrade,
 		SourceLanguage:      settings.source,
+		Preview:             settings.preview,
+		Origin:              previewOrigin(settings),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("push init: %w", err)
@@ -595,6 +631,9 @@ func (c *BowrainClient) Push(ctx context.Context, blocksByItem map[string][]*mod
 		ContentModelEpoch: venue.ContentModelEpoch,
 		Terms:             settings.terms,
 		ContextObjects:    settings.ledger,
+		Preview:           settings.preview,
+		Origin:            previewOrigin(settings),
+		Head:              settings.head,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("push commit: %w", err)
@@ -633,7 +672,7 @@ func (p *PushContext) entriesIfChanged(changed bool) []*pb.SyncContextEntry {
 	return p.Entries
 }
 
-func (c *BowrainClient) pushInit(ctx context.Context, req PushInitRequest) (*PushInitResponse, error) {
+func (c *Client) pushInit(ctx context.Context, req PushInitRequest) (*PushInitResponse, error) {
 	body, err := json.Marshal(req)
 	if err != nil {
 		return nil, fmt.Errorf("marshal push init request: %w", err)
@@ -657,7 +696,7 @@ func (c *BowrainClient) pushInit(ctx context.Context, req PushInitRequest) (*Pus
 	return &result, json.NewDecoder(resp.Body).Decode(&result)
 }
 
-func (c *BowrainClient) pushCommit(ctx context.Context, req PushCommitRequest) (*SyncPushResponse, error) {
+func (c *Client) pushCommit(ctx context.Context, req PushCommitRequest) (*SyncPushResponse, error) {
 	body, err := json.Marshal(req)
 	if err != nil {
 		return nil, fmt.Errorf("marshal push commit request: %w", err)
@@ -679,4 +718,14 @@ func (c *BowrainClient) pushCommit(ctx context.Context, req PushCommitRequest) (
 	}
 	var result SyncPushResponse
 	return &result, json.NewDecoder(resp.Body).Decode(&result)
+}
+
+// previewOrigin is the origin a commit carries: a preview's, and none for any
+// other push.
+func previewOrigin(s pushSettings) *venue.OverlayOrigin {
+	if !s.preview {
+		return nil
+	}
+	o := s.origin
+	return &o
 }

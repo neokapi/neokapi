@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
+import { relativeTime } from "@neokapi/ui";
 
 /**
  * Subtle cache freshness indicator for Pulse pages.
@@ -37,25 +38,24 @@ export function CacheFreshness({ queryKeyPrefix }: { queryKeyPrefix: string[] })
 
   if (latestUpdate === 0) return null;
 
-  const ago = formatRelative(Date.now() - latestUpdate);
+  const ago = relativeTime(latestUpdate);
   const untilRefresh = earliestStale - Date.now();
+  // relativeTime speaks anything inside the minute as "now", which reads as a
+  // refresh already under way. A refresh still to come in that minute gets its
+  // own wording.
+  // A query that never goes stale (staleTime: Infinity) has no refresh to name.
+  const showRefresh = !isFetching && untilRefresh > 0 && Number.isFinite(untilRefresh);
+  const refreshSoon = untilRefresh < 60_000;
+  const when = relativeTime(earliestStale);
 
   return (
     <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground/60 select-none">
       <RefreshCw className={`h-3 w-3 ${isFetching ? "animate-spin text-primary/50" : ""}`} />
       <span>
         Updated {ago}
-        {untilRefresh > 0 && !isFetching && <> · refreshes in {formatRelative(untilRefresh)}</>}
+        {showRefresh && refreshSoon && <> · refreshes in under a minute</>}
+        {showRefresh && !refreshSoon && <> · refreshes {when}</>}
       </span>
     </div>
   );
-}
-
-function formatRelative(ms: number): string {
-  const sec = Math.round(ms / 1000);
-  if (sec < 5) return "just now";
-  if (sec < 60) return `${sec}s`;
-  const min = Math.round(sec / 60);
-  if (min < 60) return `${min}m`;
-  return `${Math.round(min / 60)}h`;
 }

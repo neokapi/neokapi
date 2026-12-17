@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// BOWRAIN_PROJECT_URL exists so a repo whose committed recipe points at
+// KAPI_SERVER_PROJECT_URL exists so a repo whose committed recipe points at
 // production can be dogfooded against a local stack without editing that
 // recipe — an edited recipe being one `git commit -a` away from redirecting
 // everyone's pushes.

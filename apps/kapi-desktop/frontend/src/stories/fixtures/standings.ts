@@ -152,7 +152,7 @@ const KAPIMART_ROW: WorkspaceProject = {
   context: KAPIMART,
   voice: "kapimart-store",
   sharing: {
-    kind: "bowrain",
+    kind: "server",
     location: "https://app.bowrain.cloud/acme/kapimart",
     from: "venue",
     workspace: LOCATION,
@@ -167,7 +167,7 @@ const FIELD_GUIDE_ROW: WorkspaceProject = {
   checkouts: [],
   context: FIELD_GUIDE,
   sharing: {
-    kind: "bowrain",
+    kind: "server",
     location: "https://app.bowrain.cloud/acme/field-guide",
     from: "venue",
     workspace: LOCATION,

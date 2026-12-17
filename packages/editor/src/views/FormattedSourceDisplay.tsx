@@ -24,7 +24,7 @@ interface FormattedSourceDisplayProps {
   entities?: EditorEntity[];
   /**
    * The locale this text is written in (the source language, or the target
-   * being displayed) — every caller should pass it: without it this reads
+   * being displayed). Every caller should pass it: without it this reads
    * left-to-right regardless of the actual language.
    */
   locale?: string;
@@ -108,7 +108,7 @@ interface StackEntry {
  * formatting each paired code implies (bold appears bold, links underlined,
  * etc.) plus a faint background tint in the category color.
  *
- * Placeholders (br, img) appear as small inline pills — matching
+ * Placeholders (br, img) appear as small inline pills, matching
  * the TagChipComponent placeholder style. The runs are read through the
  * primitives' chip projection, which answers for every run kind: a plural or
  * select reads as its ICU spelling.
@@ -116,8 +116,8 @@ interface StackEntry {
 export function FormattedSourceDisplay({ runs, entities, locale }: FormattedSourceDisplayProps) {
   const segments = useMemo(() => runsToSegments(runs), [runs]);
 
-  // Entity positions are stated over the plain text — the text segments
-  // concatenated, with the inline codes contributing nothing — so they are
+  // Entity positions are stated over the plain text: the text segments
+  // concatenated, with the inline codes contributing nothing. They are
   // resolved once here and applied as each text segment is emitted.
   const marks = useMemo(
     () =>
@@ -184,7 +184,7 @@ export function FormattedSourceDisplay({ runs, entities, locale }: FormattedSour
 
         if (span.span_type === "opening" && paired.has(i)) {
           stack.push({ span, style: spanStyle(span.type), colors });
-          // No visible element — formatting applied to enclosed text
+          // No visible element: the formatting applies to the enclosed text.
         } else if (span.span_type === "closing" && paired.has(i)) {
           // Pop matching entry
           for (let j = stack.length - 1; j >= 0; j--) {
@@ -195,7 +195,7 @@ export function FormattedSourceDisplay({ runs, entities, locale }: FormattedSour
           }
           // No visible element
         } else if (span.type === "struct:break") {
-          // Line break — render as return symbol + actual break
+          // Line break: a return symbol, then an actual break.
           elements.push(
             <span key={i}>
               <span
@@ -208,7 +208,7 @@ export function FormattedSourceDisplay({ runs, entities, locale }: FormattedSour
             </span>,
           );
         } else {
-          // Placeholder — render as small inline pill. The label comes from the
+          // Placeholder: a small inline pill. The label comes from the
           // registry, which expands the vocabulary's template over the span, so
           // a variable chip names the variable rather than its type.
           const label = semanticLabel(span);

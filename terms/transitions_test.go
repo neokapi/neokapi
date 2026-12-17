@@ -5,6 +5,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/terms"
+	"github.com/neokapi/neokapi/terms/termtypes"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -84,5 +85,14 @@ func TestIsGovernedTransition(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			assert.Equal(t, tt.want, terms.IsGovernedTransition(tt.from, tt.to))
 		})
+	}
+}
+
+func TestGovernedTermRemoval(t *testing.T) {
+	for _, status := range []model.TermStatus{model.TermForbidden, model.TermPreferred, model.TermApproved, ""} {
+		old := []termtypes.Term{{Locale: "de", Text: "Warnung", Status: status}}
+		want := status == model.TermForbidden || status == model.TermPreferred
+		assert.Equal(t, want, terms.GovernedUpdate(old, nil), status)
+		assert.False(t, terms.GovernedUpdate(old, old), status)
 	}
 }

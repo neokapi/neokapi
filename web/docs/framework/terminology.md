@@ -1,7 +1,7 @@
 ---
 sidebar_position: 11
 title: Terminology
-description: "neokapi's concept-oriented terminology system groups multi-locale terms under language-neutral concepts with lifecycle status and grammatical metadata, backing the kapi terms commands and the term-check pipeline tool."
+description: "Define a concept, choose terms for each locale, and check that translations use them. Look up the same terms in Go."
 keywords: [terminology, terms, TBX, concepts, term enforcement, quality checks]
 ---
 
@@ -9,426 +9,230 @@ import { PipelineDiagram, StreamDiagram } from "@neokapi/docs-shared";
 
 # Terminology
 
-neokapi manages terminology with a concept-oriented model inspired by the TBX
-(TermBase eXchange) standard: language-neutral concepts group multi-locale
-terms, each carrying a lifecycle status and optional grammatical metadata. The
-same model backs the `kapi terms` commands, the `term-check`, `dnt-check` and
-`term-extract` pipeline tools, and the `terms/` Go library.
+A customer opens the **dashboard** to see account activity. The navigation
+menu, help page and welcome message should all name that page consistently.
+A French reader should see **tableau de bord** in all three places, even
+when the surrounding sentences differ.
 
-## Concept-oriented model
+Start with the page and what it does. Record its names in each language.
+Then [check a translation](/kapi/recipes/terminology-checks) against that
+decision.
 
-A **concept** is a language-neutral knowledge unit. It carries a domain and a
-definition, and groups **terms** across locales. Each term has a lifecycle
-status, and a locale may hold several terms (a preferred form plus admitted
-variants).
+## Concept-oriented model {#concept-oriented-model}
+
+A **concept** identifies one meaning. Give it a stable ID, a domain and a
+definition that helps a writer distinguish it from similar concepts.
+A **term** names that concept in one locale. Each term has its own status.
 
 <StreamDiagram
-  title='Concept: "cloud storage"'
-  ariaLabel='Concept "cloud storage": its domain, its definition, and its terms in English, French, German and Japanese'
+  title="Concept ui-dashboard"
+  ariaLabel="The account dashboard has one definition and approved names in English and French"
   items={[
-    { kind: "Domain", detail: '"infrastructure"', role: "meta" },
-    { kind: "Definition", detail: '"Remote file storage accessed via internet"', role: "meta" },
-    { kind: "Term · en", detail: '"cloud storage"', role: "block", note: "preferred" },
-    { kind: "Term · fr", detail: '"stockage cloud"', role: "block", note: "preferred" },
-    { kind: "Term · fr", detail: '"stockage en nuage"', role: "block", note: "admitted" },
-    { kind: "Term · de", detail: '"Cloud-Speicher"', role: "block", note: "preferred" },
-    { kind: "Term · ja", detail: '"クラウドストレージ"', role: "block", note: "preferred" },
+    { kind: "Domain", detail: "ui", role: "meta" },
+    { kind: "Definition", detail: "Page showing account activity", role: "meta" },
+    { kind: "Term · en", detail: "dashboard", role: "block", note: "approved" },
+    { kind: "Term · fr", detail: "tableau de bord", role: "block", note: "approved" },
   ]}
 />
 
-Unlike a flat list of source→target pairs, a concept can hold several terms
-per locale, drive enforcement by status, and carry metadata on one
-language-neutral unit.
+Keep the same concept ID when you add another language or change a name.
+Give the dashboard of a car a separate concept. A text match on “dashboard”
+alone cannot tell these meanings apart. Use the surrounding text to choose
+the meaning and restrict lookups to the relevant domain.
 
-### Term lifecycle statuses
+### Term lifecycle statuses {#term-lifecycle-statuses}
 
-| Status       | Meaning                       | Usage                           |
-| ------------ | ----------------------------- | ------------------------------- |
-| `preferred`  | The recommended term          | Always suggest to translators   |
-| `approved`   | Accepted for use              | Valid alternative               |
-| `admitted`   | Allowed but not recommended   | Show with lower priority        |
-| `deprecated` | Being phased out              | Warn when found in translations |
-| `proposed`   | Under review, not yet approved | Show as suggestion with caveat |
-| `forbidden`  | Must not be used              | Flag as an error in checks      |
+| Status | Editorial decision |
+| --- | --- |
+| `proposed` | A reviewer still needs to assess this term. |
+| `approved` | Writers can use this term. |
+| `preferred` | Choose this term first when several are acceptable. |
+| `admitted` | Accept this alternative. |
+| `deprecated` | Retire this term from use. |
+| `forbidden` | Do not use this term. |
 
-Every "write this, not that" rule is a term. A use of a forbidden or competitor
-term in source content fails a check, and a use of a deprecated (retired) term
-reports. A concept marked `advisory` makes every such use report without
-failing. `kapi context review --keep <id> --advisory` and `kapi terms import --advisory` set
-the marking, as do an `x-advisory` descrip in TBX, an `advisory` column in CSV,
-and `"advisory": true` on a `kind: term` change-set entry.
+Give a synonym its own term so you can review it independently. Record a
+grammatical variation as a **form** of the same term. For example,
+`tableaux de bord` is the plural of `tableau de bord`. Forms let a check
+recognize spellings that differ from the one the reviewer approved.
 
-## Concept relations
+For a product name that stays the same in every language, mark the concept
+`do_not_translate`. You can then check that the source name survives in a
+new locale without adding a term for each language.
 
-A terms store persists typed, directed **relations**
-between concepts, so a renamed product points at its replacement and a
-deprecated term points at the one to use instead. The relation vocabulary is
-aligned with [SKOS](https://www.w3.org/2004/02/skos/):
+### Status transitions {#status-transitions}
 
-| Category        | Labels                          | Meaning                              |
-| --------------- | ------------------------------- | ------------------------------------ |
-| Hierarchy       | `broader`, `narrower`           | A parent/child concept relationship  |
-| Composition     | `part-of`, `has-part`           | A whole/component relationship       |
-| Association     | `related`                       | A non-hierarchical association       |
-| Succession      | `replaced-by`                   | A concept superseded by another      |
-| Guidance        | `use-instead`                   | A discouraged term points at a preferred one |
-| Cross-scheme    | `exact-match`, `close-match`    | Equivalence across schemes           |
-| Stance          | `competitor`                    | A competitor's term                  |
+A change to the preferred name can affect every page that mentions the
+concept. Inspect its [occurrences](/reference/commands/terms-occurrences)
+before deciding. Review translations in each affected locale separately.
 
-Each edge is a concept pointing at another under one of those labels:
+The framework [classifies changes](https://github.com/neokapi/neokapi/blob/main/terms/transitions.go).
+`ValidateTransition` accepts changes between known statuses.
+`IsGovernedTransition` flags changes to `preferred` or `forbidden` and
+changes away from `forbidden`. Keeping the same status requires no transition.
+The application decides who can review and apply a change. Imports and
+`AddConcept` write state directly, so an application that requires review
+must arrange it before the write.
+
+## Concept relations {#concept-relations}
+
+Use a relation when two concepts are connected. For example, the dashboard
+is part of the account area. Each has its own definition and terms.
+The arrow connects their concept IDs.
 
 <PipelineDiagram
-  channelLabel="use-instead"
+  channelLabel="PART_OF"
   stages={[
-    { label: "utilize", sub: "forbidden", role: "qa" },
-    { label: "use", sub: "preferred", role: "io" },
+    { label: "Dashboard", sub: "ui-dashboard" },
+    { label: "Account area", sub: "ui-account" },
   ]}
 />
 
-<PipelineDiagram
-  channelLabel="replaced-by"
-  stages={[
-    { label: "web store", sub: "deprecated", role: "qa" },
-    { label: "marketplace", sub: "preferred", role: "io" },
-  ]}
-/>
+The store checks that both concepts exist and that the relation type is
+known. Other [relation labels](https://github.com/neokapi/neokapi/blob/main/core/graph/labels.go)
+include `BROADER` for a more general concept and `REPLACED_BY` for a
+successor. To mark one name as preferred within a concept, set its term status.
 
-<PipelineDiagram
-  channelLabel="broader"
-  stages={[{ label: "cloud storage" }, { label: "infrastructure" }]}
-/>
+### Relation and term validity {#relation-and-term-validity}
 
-A relation is a first-class record with an ID, a source and target concept, a
-type from the vocabulary above, an optional note, and an optional validity
-(below). The terms store validates that the type is known and that both concepts
-exist before persisting an edge.
+A term or relation can apply to a time interval or a set of tags. Use a
+scope to ask which names applied to a market on a given date. An interval
+includes its start and excludes its end. A record without validity
+restrictions applies to every scope. A query without a scope skips this
+filter. The application defines what tags such as `market` mean.
 
-### Relation and term validity
+## Pipeline integration {#pipeline-integration}
 
-A relation, and an individual term, may carry a **validity**: a half-open time
-interval `[valid-from, valid-to)` plus a set of free-form tags. A query supplies
-a **scope** (a point in time and a set of tags) and only edges and terms whose
-validity matches the scope are returned. A nil validity is unbounded (it matches
-every scope); a nil scope applies no filtering.
+- **Discover candidates.** [`term-extract`](/reference/tools/term-extract)
+  suggests terms from source text. Check each candidate in context before
+  adding it to a concept.
+- **Check the source.** A forbidden word can fail a source check even when
+  you work in one language. An advisory word rule reports the use without
+  failing the check.
+- **Check a translation.** [`term-check`](/reference/tools/term-check)
+  finds terms in the source and looks for their expected equivalents in the
+  corresponding target. “Ouvrez le panneau” lacks the approved French name
+  for “Open the dashboard”. A finding identifies the missing term. A
+  reviewer still needs to assess the sentence as a whole.
 
-With validity, one terms store can answer scope-dependent queries: which terms were
-preferred *as of* last quarter, or which relations hold *within* a given market.
-Tags are open-ended (the framework assigns them no meaning); a caller chooses a
-tag vocabulary (for example a `market` key) and uses it consistently.
+A flow can also supply [word rules](/reference/serialization/voice-profile#term-rules)
+through `term_rules`. You can link a rule to a stored concept with
+`concept_id`. Use the terms store to share a definition across languages
+or to record several accepted names for a concept.
 
-### Status transitions
+## Terminology and content memory {#terminology-and-content-memory}
 
-A term's status changes over its lifetime. `ValidateTransition(from, to)`
-accepts any transition between known statuses (history is the guard), while
-`IsGovernedTransition(from, to)` reports whether a change is
-consequential enough to deserve review: any transition **to** `forbidden` or
-`preferred`, or any transition **from** `forbidden`. The framework only
-classifies. An application built on it sets the review a governed transition
-needs.
+[Content memory](/framework/content-memory) can suggest how someone
+translated “Open the dashboard” before. The terms store tells you what to
+call the dashboard today. Check reused translations against current terms,
+especially after a name changes.
 
-## Storage backends
+## Storage backends {#storage-backends}
 
-Two backends ship in the `terms/` package, both thread-safe
-(RWMutex-protected) and implementing the full `Terminology` interface:
+A **terms store** holds the concepts, their terms and their relations.
+Use `terms.NewInMemoryStore` for the lifetime of a Go process or
+`terms.NewSQLiteStore` to persist records between runs.
 
-1. **In-memory** (`terms.NewInMemoryStore`): fast and ephemeral, used
-   for session-scoped batch processing.
-2. **SQLite** (`terms.NewSQLiteStore`): persistent file-based storage
-   for CLI workflows, with fuzzy matching via SQL-based Levenshtein distance.
+## Working with terms in kapi {#cli-usage}
 
-The `Terminology` interface also accommodates server-side backends for multi-user
-deployments with project scoping, terminology streams, and workspace isolation.
+### Choosing a store {#resource-location}
 
-## CLI usage
+Inside a project, `kapi terms` uses the project's store by default.
+Outside a project it uses a local `terms.db`. A named store persists under
+your configuration directory and can serve several working directories.
+The [storage guide](/kapi/recipes/memory-and-terms-storage) explains how to
+select one. The [worked example](/kapi/recipes/terminology-checks) uses a
+separate named store so you can try a change without editing a project.
 
-### Resource location
+### Import and export {#import--export}
 
-All `kapi terms` commands (except `list`) accept these mutually exclusive flags:
+Use a [terms bundle](/reference/serialization/terms) to exchange concepts
+and relations together. Import the bundle into a store before running a
+check. A CSV file is useful for bringing in reviewed pairs from a spreadsheet.
+The [import reference](/reference/commands/terms-import) covers the available
+formats. A plain JSON export omits relations.
 
-| Flag            | Resolves to                         | Example                      |
-| --------------- | ----------------------------------- | ---------------------------- |
-| `--name <n>`    | `~/.config/kapi/terms/<n>.db`   | `--name project-terms`       |
-| `--local`       | `./terms.db` (current directory) | `--local`                    |
-| `--file <path>` | Explicit file path                  | `--file /shared/terms.db`    |
-| _(no flag)_     | Same as `--local`                   |                              |
+## Go library {#go-library}
 
-Databases are created on demand if they don't exist. `terms/` and `terms.db`
-are the on-disk names for a named or loose terms store. `~/.config/kapi` is the
-user config directory on Linux, and resolves to
-`~/Library/Application Support/kapi` on macOS. `kapi config path` prints the
-resolved location.
+### Choosing an interface {#interface}
 
-With no flag inside a project, the terms store is instead a set of tables in the
-project's own store, which `kapi store import` fills from a terms bundle; see
-[Memory & terms storage](/kapi/recipes/memory-and-terms-storage).
+The [`terms.Terminology` interface](https://github.com/neokapi/neokapi/blob/main/terms/terms.go)
+covers concept and relation storage, lookup and search. Use `Lookup` for a
+term, `LookupAll` for terms within a sentence and `Search` to browse terms
+and definitions. The [`terms.Store` interface](https://github.com/neokapi/neokapi/blob/main/terms/store.go)
+adds operations for persistence backends that distinguish streams.
 
-```bash
-# Import terms
-kapi terms import terms.json --name project-terms
+### Concepts and matches {#key-types}
 
-# Export terms
-kapi terms export --name project-terms --format bundle -o terms.json
+The [`termtypes` package](https://github.com/neokapi/neokapi/tree/main/terms/termtypes)
+defines `Concept`, `Term` and `ConceptRelation`. A `terms.TermMatch` connects
+a matched source term to its concept and position in the source. Read the
+target terms from that concept and select the statuses your application needs.
 
-# Look up a term by its text or a form it declares (exact, or --fuzzy)
-kapi terms lookup "encryption" --name project-terms -s en -t fr
-kapi terms lookup "authenticating users" -s en -t fr --fuzzy
+### Look up an approved translation {#example}
 
-# Search concepts, view statistics, list named terms stores
-kapi terms search "auth" -s en --limit 50
-kapi terms stats --name project-terms
-kapi terms list
-
-# Inside a project: where the extracted content uses a term or a concept
-kapi terms occurrences "content memory"
-kapi terms occurrences c-dashboard --locale nb --collection docs
-```
-
-The `kapi terms` commands cover import, export, lookup, search, occurrences,
-statistics, and listing. Inside a project, a term decision also lands through
-`kapi apply`: a `term` operation (`action`, `term`, `locale`, `status`,
-`replacement`, `replaces`, `do_not_translate`) is written to the project's
-terms store, and `kapi terms export` writes the store out as a bundle a pull
-request can review.
-
-You author concept **relations** in Kapi Desktop. It opens a per-concept
-dashboard over a local terms store: the `@neokapi/concept-ui` component, which
-shows a concept's terms, geography, constraints, a local relations widget and a
-timeline. There you add, retype, scope and remove edges. Each edge is a
-`ConceptRelation` record in the terms store, read through the
-[Go API](#go-library) below.
-
-## Pipeline integration
-
-Three pipeline tools bring terminology into the flow:
-
-- **`term-check`** scans each Block's source text for the terms a store or a
-  rule list carries, attaches the matches as `term` annotations (source term,
-  target suggestions, positions, status), and, where a target exists, checks
-  that it uses the expected rendering. Violations are reported as findings with
-  expected-versus-actual detail, and the tool exits non-zero on them, so it
-  also works as a gate. It takes its rules from the project's terms store
-  (`--termstore` outside a project) or from `term_rules:` in a flow step's
-  config: the same shape as every word rule, including the `terms:` a voice file carries (one `term`, its
-  `replacement`, an optional `advisory`, and optionally a `concept_id` that ties the rule
-  to a concept here). A concept marked do-not-translate yields a rule with no
-  replacement, and the check fails a target that does not keep its term verbatim.
-  A term written in the source's inline code, a quoted `kapi` command, an
-  example command line or a flag name owes no rendering, because code keeps its
-  words in a translation; the prose around it is checked as usual. A source
-  word rule leaves code out with `scope: prose` instead.
-  A rule marked `advisory: true` reports without failing; any other rule
-  fails. A rule resolved from a store carries no marking, so it fails by
-  default. The source term matches in its own casing only when
-  the tool or the rule sets `case_sensitive`.
-- **`dnt-check`** (do-not-translate) fails a target where a term listed under
-  `--terms` (product names, trademarks, code identifiers) was translated,
-  transliterated or dropped. The translate step masks those spans, so the model
-  never receives them and cannot translate them. A concept the terms store marks
-  do-not-translate is handled differently: the translate step lists it in
-  the prompt as a term to keep verbatim, and `term-check` fails a target that
-  does not keep it.
-- **`term-extract`** surfaces candidate terms from the source, for a curator to
-  approve into the store.
-
-Two further stages exist only in the Go library: `term-lookup` and
-`term-enforce` (`terms/tool.go`, `NewTermLookupTool` and `NewTermEnforceTool`).
-`term-lookup` scans a Block's source text and attaches the matches as
-`TermAnnotation` entries; `term-enforce` checks a translated block against the
-expected terminology and records the outcome as block properties
-(`term-enforce-passed`, `term-enforce-errors`, `term-enforce-violations`).
-Neither is a registered tool: a recipe cannot name them and `kapi tools` does
-not list them. The runner appends both automatically behind any registered tool
-whose schema declares that it requires terms, whenever a terms store is open,
-so a flow step gets the lookup and the enforcement without naming either.
-
-## Go library
-
-### Interface
-
-```go
-type Terminology interface {
-    AddConcept(concept Concept) error
-    GetConcept(id string) (Concept, bool)
-    DeleteConcept(id string) error
-    Lookup(sourceText string, opts LookupOptions) []TermMatch
-    LookupAll(sourceText string, opts LookupOptions) []TermMatch
-    Search(query string, sourceLocale, targetLocale model.LocaleID, offset, limit int) ([]Concept, int)
-
-    // Relations between concepts, optionally validity-scoped.
-    AddRelation(rel ConceptRelation) error
-    DeleteRelation(id string) error
-    RelationsOf(conceptID string, scope *graph.Scope) []ConceptRelation // both directions
-    ListRelations(scope *graph.Scope) []ConceptRelation
-
-    Count() int
-    Concepts() []Concept
-    Close() error
-}
-```
-
-(Every method, and the import/export helpers below, takes a `context.Context`
-as its first argument and returns an `error` as its last in the real API; both
-are elided here for readability.)
-
-`Lookup` finds the best match for a single term. `LookupAll` scans running text
-and returns every term occurrence with positions. The `term-check` tool, the
-`term-lookup` library stage and editor suggestions all use it. By
-default `LookupAll` matches
-case-insensitively (terminology should be recognized regardless of
-capitalization); set `CaseSensitive` to override.
-
-### Key types
-
-```go
-type Concept struct {
-    ID         string
-    Domain     string            // subject area (security, ui, marketing)
-    Definition string            // language-neutral description
-    Terms      []Term
-    Properties map[string]string // extensible metadata
-    CreatedAt  time.Time
-    UpdatedAt  time.Time
-}
-
-type Term struct {
-    Text         string
-    Locale       model.LocaleID
-    Status       model.TermStatus // preferred, approved, admitted, deprecated, proposed, forbidden
-    PartOfSpeech string
-    Gender       string
-    Note         string
-    Validity     *graph.Validity // optional time + tag scope (nil = unbounded)
-}
-
-type ConceptRelation struct {
-    ID           string
-    SourceID     string
-    TargetID     string
-    RelationType string          // a SKOS-aligned label: broader, use-instead, replaced-by, …
-    Note         string
-    Validity     *graph.Validity // optional time + tag scope (nil = unbounded)
-    CreatedAt    time.Time
-}
-
-type TermMatch struct {
-    Concept   Concept
-    Term      Term                // the matched source term
-    Score     float64             // 0.0-1.0
-    MatchType model.MatchStrategy // exact, normalized, fuzzy
-    Position  model.TextRange     // position in source text
-}
-
-type LookupOptions struct {
-    SourceLocale  model.LocaleID
-    TargetLocale  model.LocaleID
-    CaseSensitive bool
-    MinScore      float64             // minimum fuzzy score (default 0.8)
-    MatchModes    []model.MatchStrategy
-    Domains       []string            // restrict to specific domains
-    StatusFilter  []model.TermStatus  // only return terms with these statuses
-}
-```
-
-`Concept` helpers: `SourceTerm(locale)`, `TargetTerms(locale)`,
-`PreferredTerm(locale)`.
-
-### Example
+Save this program as `/tmp/dashboard.go`. Run `go run /tmp/dashboard.go`
+from the root of the neokapi checkout. It prints `dashboard → tableau de bord`.
+The example selects only terms with the exact status `approved`.
 
 ```go
 package main
 
 import (
-    "fmt"
+	"context"
+	"errors"
+	"fmt"
+	"log"
 
-    "github.com/neokapi/neokapi/core/model"
-    "github.com/neokapi/neokapi/terms"
+	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/terms"
+	"github.com/neokapi/neokapi/terms/termtypes"
 )
 
 func main() {
-    tb := terms.NewInMemoryStore()
-    defer tb.Close()
+	store := terms.NewInMemoryStore()
+	err := lookup(context.Background(), store)
+	if err := errors.Join(err, store.Close()); err != nil {
+		log.Fatal(err)
+	}
+}
 
-    tb.AddConcept(terms.Concept{
-        ID:         "c1",
-        Domain:     "security",
-        Definition: "Process of encoding information",
-        Terms: []terms.Term{
-            {Text: "encryption", Locale: "en", Status: model.TermPreferred},
-            {Text: "chiffrement", Locale: "fr", Status: model.TermPreferred},
-        },
-    })
+func lookup(ctx context.Context, store terms.Terminology) error {
+	concept := termtypes.Concept{
+		ID:         "ui-dashboard",
+		Domain:     "ui",
+		Definition: "Page showing account activity",
+		Terms: []termtypes.Term{
+			{Locale: "en", Text: "dashboard", Status: model.TermApproved},
+			{Locale: "fr", Text: "tableau de bord", Status: model.TermApproved},
+		},
+	}
+	if err := store.AddConcept(ctx, concept); err != nil {
+		return err
+	}
 
-    matches := tb.LookupAll(
-        "The encryption module handles end-to-end encryption",
-        terms.LookupOptions{SourceLocale: "en", TargetLocale: "fr"},
-    )
-    for _, m := range matches {
-        fmt.Printf("Found %q at [%d:%d] → %s (%s)\n",
-            m.Term.Text, m.Position.Start, m.Position.End,
-            m.Concept.TargetTerms("fr")[0].Text, m.Term.Status)
-    }
+	opts := terms.LookupOptions{SourceLocale: "en", TargetLocale: "fr"}
+	matches, err := store.LookupAll(ctx, "Open the dashboard", opts)
+	if err != nil {
+		return err
+	}
+	for _, match := range matches {
+		for _, target := range match.Concept.TargetTerms(opts.TargetLocale) {
+			if target.Status == model.TermApproved {
+				fmt.Printf("%s → %s\n", match.Term.Text, target.Text)
+			}
+		}
+	}
+	return nil
 }
 ```
 
-### Import / export
+`AddConcept` writes the complete concept. When you add another locale to
+an existing concept, read it with `GetConcept` first, check the error and
+whether the concept exists, then preserve the existing terms in your update.
 
-```go
-// JSON preserves the full concept-oriented structure
-count, err := terms.ImportJSON(tb, reader)
-err = terms.ExportJSON(tb, writer, "Project Terms")
+## Related {#related}
 
-// CSV is a flat source/target form with optional metadata
-opts := terms.CSVImportOptions{
-    SourceLocale: "en", TargetLocale: "fr", Domain: "general", HasHeader: true,
-}
-count, err = terms.ImportCSV(tb, reader, opts)
-err = terms.ExportCSV(tb, writer, "en", "fr", true)
-```
-
-CSV columns are `source,target,domain` (domain optional). With a header, a
-`concept_id` column gives each row's concept its id; `ExportCSV` writes one. A
-concept with no id in the file takes the id of its source term
-(`terms.ImportID`), so importing the same file twice writes the same concepts.
-Two rows with the same source term refer to the same concept; give them different
-`concept_id` values when they mean different things. `terms.ParseCSV`,
-`ParseJSON` and `ParseTBX` return the rows without writing them, for a store
-that processes each row itself. JSON carries the full concept structure, and a
-file exported from a store that keeps revisions may also carry `revisions`,
-the version of each concept at the export. Importing the file back applies
-each concept as an edit at that version:
-
-```json
-{
-  "name": "Project Terms",
-  "version": "1.0",
-  "concepts": [
-    {
-      "id": "c1",
-      "domain": "security",
-      "definition": "Encryption where only endpoints can decrypt",
-      "terms": [
-        { "text": "end-to-end encryption", "locale": "en", "status": "preferred" },
-        { "text": "chiffrement de bout en bout", "locale": "fr", "status": "preferred" }
-      ]
-    }
-  ]
-}
-```
-
-## Terminology and content memory
-
-Terminology and [content memory](/framework/content-memory) are separate
-systems that answer different questions:
-
-- **Content memory**: "How was this sentence rendered before?" (segment pairs).
-- **Terminology**: "What is the correct term for this concept?" (multi-locale
-  knowledge units).
-
-Both write to the `Block` annotation system, so any downstream tool or editor
-can read memory matches and term matches.
-
-## Related
-
-- [Content preparation](/framework/content-preparation): terminology beside segmentation, before translation.
-- [Rule-based checks](/framework/checks/rule-checks): `term-check` among the other checks.
-- [Terms bundle](/reference/serialization/terms): the file `kapi terms export` writes.
+- [Check a translation against an approved term](/kapi/recipes/terminology-checks)
+- [Prepare content for translation](/framework/content-preparation)
+- [Configure rule-based checks](/framework/checks/rule-checks)

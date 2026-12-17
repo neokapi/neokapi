@@ -97,7 +97,7 @@ func TestMeasureReconcileOnRead(t *testing.T) {
 			priors, err := hist.Priors(ctx, doc)
 			require.NoError(t, err)
 			t2 := time.Now()
-			results := reconcile.Blocks(doc, blocks, priors)
+			results := reconcile.Blocks(doc, p, blocks, priors)
 			t3 := time.Now()
 			_, err = hist.DocumentHead(ctx, doc)
 			require.NoError(t, err)

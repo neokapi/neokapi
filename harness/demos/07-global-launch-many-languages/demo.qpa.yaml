@@ -1,0 +1,97 @@
+id: 07-global-launch-many-languages
+title: Ṣẹẹ ṭḥẹ ḅịḷḷ ḅẹf̣ọṛẹ ỵọụ ṣp̣ẹṇḍ ịṭ
+subtitle: "F̣ọụṛ ḷạṇg̣ụạg̣ẹṣ, ọṇẹ p̣ạṣṣ, ạṇḍ ạ p̣ḷạṇ ṭḥạṭ ṛụṇṣ ẉịṭḥ ṇọ p̣ṛọṿịḍẹṛ çạḷḷṣ."
+kind: zero-to-hero
+aspects:
+  - multi-locale
+  - CJK / non-Latin
+  - placeholders preserved
+needsAi: true
+model: sonnet
+captureTimeoutSec: 360
+# The sandbox IS the project: a recipe at its root naming the four target
+# languages, so the commands read the way a user types them. The sandbox lives
+# in os.tmpdir(), outside the repo.
+project: true
+outro:
+  line: Ṛẹạḍ ṭḥẹ p̣ḷạṇ ḅẹf̣ọṛẹ ỵọụ ṛụṇ ṭḥẹ p̣ạṣṣ.
+  pointer: kapi up --plan
+
+# Both legs are stated as instructions in one message, in order, with the
+# go-ahead in it. A headless `claude -p` session gets no second turn, so a
+# request that reads as a checkpoint ends the take on "Shall I proceed?" (#2576):
+# the plan is presented, nobody answers, and the artifact stage finds no
+# catalogs to spotlight.
+prompt: >
+  We're launching our notes app in more markets. The recipe already lists German,
+  Spanish, French and Japanese. Do both of these, in order, without stopping to ask:
+  first show me the plan for the pending work, then bring the project up to date so
+  each language has a catalog beside src/en.json.
+
+artifacts:
+  - id: plan
+    caption: "kapi up --plan: the pending work, before anything runs"
+    source: command
+    # The plan runs on the committed fixtures, because on the post-run snapshot
+    # it is empty. `from: fixture` runs it in a copy under the system temp
+    # directory. A dry run still opens a project store, and a recording must
+    # write nothing into a tracked tree. Artifact commands run with project
+    # discovery off, so the command names the recipe.
+    command: d=$(mktemp -d) && cp -R . "$d" && cd "$d" && kapi up --plan --json -p kapi.yaml
+    from: fixture
+    report: json
+    reportTitle: "kapi up --plan --json"
+    reportSub: "units, memory leverage and an estimate per locale, computed locally"
+    width: 1120
+    height: 760
+  - id: ja
+    caption: "src/ja.json: Japanese, placeholders intact"
+    source: report
+    report: catalog
+    reportTitle: "src/ja.json (日本語)"
+    reportSub: "kapi · {{name}} and {{price}} preserved"
+    path: src/ja.json
+    width: 1120
+    height: 720
+  - id: status
+    caption: "kapi status: four locales, after one pass"
+    source: command
+    command: kapi status -p kapi.yaml --json
+    report: json
+    reportTitle: "kapi status --json"
+    reportSub: "per locale: how much is there, and how far it has come"
+    width: 1120
+    height: 760
+
+narration:
+  - id: title
+    kind: title
+    text: >-
+      F̣ọụṛ ṭạṛg̣ẹṭ ḷạṇg̣ụạg̣ẹṣ f̣ṛọṃ ọṇẹ Ẹṇg̣ḷịṣḥ f̣ịḷẹ ịṣ ọṇẹ p̣ṛọj̣ẹçṭ ṭọ ḅṛịṇg̣ ụp̣ ṭọ ḍạṭẹ, ạṇḍ ṭḥẹ p̣ḷạṇ ṣḥọẉṣ ẉḥạṭ ịṭ ẉịḷḷ çọṣṭ ḅẹf̣ọṛẹ ạṇỵṭḥịṇg̣ ịṣ ṣp̣ẹṇṭ.
+  - id: plan
+    kind: artifact
+    artifact: plan
+    caption: "Ẉḥạṭ ịṣ p̣ẹṇḍịṇg̣, p̣ẹṛ ḷọçạḷẹ, ḅẹf̣ọṛẹ ạ p̣ṛọṿịḍẹṛ ịṣ çạḷḷẹḍ."
+    text: >-
+      Ṭḥịṣ ịṣ ṭḥẹ p̣ṛẹṿịẹẉ. P̣ẹṛ ḷọçạḷẹ, ṭḥẹ ụṇịṭṣ ẉịṭḥ ṇọ ṭạṛg̣ẹṭ ỵẹṭ, ḥọẉ ṃạṇỵ ọf̣ ṭḥẹṃ ṭḥẹ p̣ṛọj̣ẹçṭ'ṣ ọẉṇ ṃẹṃọṛỵ çạṇ ạṇṣẉẹṛ, ạṇḍ ạṇ ẹṣṭịṃạṭẹ f̣ọṛ ṭḥẹ ṛẹṣṭ. Ịṭ ịṣ çọṃp̣ụṭẹḍ ọṇ ṭḥịṣ ṃạçḥịṇẹ, ṣọ ṛẹạḍịṇg̣ ịṭ çọṣṭṣ ṇọṭḥịṇg̣.
+  - id: work
+    kind: terminal
+    caption: "Ọṇẹ p̣ạṣṣ, f̣ọụṛ ḷọçạḷẹṣ, ḳẹỵṣ ạṇḍ p̣ḷạçẹḥọḷḍẹṛṣ çạṛṛịẹḍ."
+    text: >-
+      Ṭḥẹṇ ọṇẹ p̣ạṣṣ çọṇṿẹṛg̣ẹṣ ạḷḷ f̣ọụṛ ṭọg̣ẹṭḥẹṛ. kapi p̣ạṛṣẹṣ ṭḥẹ f̣ịḷẹ ạṣ ạ çạṭạḷọg̣, ṣọ ẹṿẹṛỵ ḳẹỵ ạṇḍ ẹṿẹṛỵ ịṇṭẹṛp̣ọḷạṭịọṇ p̣ḷạçẹḥọḷḍẹṛ ịṣ ṣṭṛụçṭụṛẹ ịṭ çạṛṛịẹṣ ṛạṭḥẹṛ ṭḥạṇ ṭẹx̣ṭ ạ ṃọḍẹḷ çạṇ ṛẹẉṛịṭẹ.
+  - id: ja
+    kind: artifact
+    artifact: ja
+    caption: "J̣ạp̣ạṇẹṣẹ, ẉịṭḥ ṭḥẹ p̣ḷạçẹḥọḷḍẹṛṣ ẉḥẹṛẹ ṭḥẹ çọḍẹ ẹx̣p̣ẹçṭṣ ṭḥẹṃ."
+    text: >-
+      Ḥẹṛẹ ịṣ ṭḥẹ J̣ạp̣ạṇẹṣẹ. Ṭḥẹ ịṇṭẹṛf̣ạçẹ ṭẹx̣ṭ ịṣ ịṇ ạ ṇọṇ-Ḷạṭịṇ ṣçṛịp̣ṭ, ṭḥẹ ṇạṃẹ ạṇḍ p̣ṛịçẹ p̣ḷạçẹḥọḷḍẹṛṣ ṣịṭ ẹx̣ạçṭḷỵ ẉḥẹṛẹ ṭḥẹ çọḍẹ ṛẹạḍṣ ṭḥẹṃ, ạṇḍ ṭḥẹ f̣ịḷẹ ịṣ ṣṭịḷḷ ṿạḷịḍ J̣ṢỌṆ.
+  - id: status
+    kind: artifact
+    artifact: status
+    caption: "F̣ọụṛ ḷọçạḷẹṣ, ọṇẹ ḷịṇẹ ẹạçḥ."
+    text: >-
+      Ạṇḍ ṭḥịṣ ịṣ ẉḥẹṛẹ ṭḥẹ p̣ṛọj̣ẹçṭ ṣṭạṇḍṣ ạf̣ṭẹṛẉạṛḍṣ. Ọṇẹ ḷịṇẹ p̣ẹṛ ḷọçạḷẹ, ạṇḍ ạḍḍịṇg̣ ạ f̣ịf̣ṭḥ ṃạṛḳẹṭ ḷạṭẹṛ ịṣ ọṇẹ ṃọṛẹ ẹṇṭṛỵ ịṇ ṭḥẹ ṛẹçịp̣ẹ ṛạṭḥẹṛ ṭḥạṇ ạ f̣ịf̣ṭḥ j̣ọḅ ṭọ ṣçḥẹḍụḷẹ.
+  - id: outro
+    kind: outro
+    text: >-
+      Ṛụṇ ṭḥẹ p̣ḷạṇ ọṇ ỵọụṛ ọẉṇ p̣ṛọj̣ẹçṭ f̣ịṛṣṭ. Ịṭ ṛẹạḍṣ ṭḥẹ p̣ẹṇḍịṇg̣ ẉọṛḳ ẉịṭḥọụṭ çạḷḷịṇg̣ ạ p̣ṛọṿịḍẹṛ, ṣọ ṭḥẹ ṇụṃḅẹṛ ạṛṛịṿẹṣ ḅẹf̣ọṛẹ ṭḥẹ ḅịḷḷ ḍọẹṣ.

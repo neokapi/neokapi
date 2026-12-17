@@ -20,9 +20,9 @@ kdiff [flags] FILE_A [FILE_B]
 With no file extension to go by, the format is sniffed from the content. A file
 of `-` reads standard input.
 
-## Two modes
+## Two modes {#two-modes}
 
-### Revision diff: two files
+### Revision diff: two files {#revision-diff-two-files}
 
 What text changed between two versions of a document.
 
@@ -37,7 +37,7 @@ kdiff proposal.docx proposal-v2.docx
 kdiff --target fr old.xliff new.xliff
 ```
 
-### Coverage diff: one file against its own translation
+### Coverage diff: one file against its own translation {#coverage-diff-one-file-against-its-own-translation}
 
 Pass a single file with `--target LOCALE` to compare a translation against the
 source *within that file*, a quick coverage report of which blocks are still
@@ -55,7 +55,7 @@ app [fr]: 18 translated, 3 untranslated, 1 identical to source
   Acme
 ```
 
-## How blocks are aligned
+## How blocks are aligned {#how-blocks-are-aligned}
 
 `kdiff` aligns the document's **blocks** and ignores line positions. It picks the
 alignment strategy for the format:
@@ -72,7 +72,7 @@ alignment strategy for the format:
 Force a strategy with `--by id` or `--by content` when the automatic choice is
 wrong for your file.
 
-## Output
+## Output {#output}
 
 The default output is a block-oriented unified diff: a `@@ <key> (kind) @@`
 header per changed block, then the removed (`-`) and added (`+`) text.
@@ -93,7 +93,7 @@ header per changed block, then the removed (`-`) and added (`+`) text.
 `--stat` prefixes a one-line summary (`2 changed, 1 added, 1 removed`). `-q,
 --brief` prints only whether the inputs differ.
 
-## Exit status
+## Exit status {#exit-status}
 
 `kdiff` follows the classic `diff` convention, so shell scripts and CI can branch
 on the result:
@@ -104,7 +104,7 @@ on the result:
 | `1` | They differ (or there is untranslated / copied content). |
 | `2` | An operational error (a file could not be read or parsed). |
 
-## Examples
+## Examples {#examples}
 
 ```bash
 # Review what changed in a release's source catalog
@@ -120,7 +120,7 @@ kdiff --json old.xliff new.xliff > changes.json
 kdiff --by content draft.docx final.docx
 ```
 
-## Options
+## Options {#options}
 
 | Flag | Meaning |
 | ---- | ------- |

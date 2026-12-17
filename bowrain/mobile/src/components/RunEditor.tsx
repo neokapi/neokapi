@@ -11,7 +11,7 @@ import {
 } from "@neokapi/kapi-format";
 import { useMemo } from "react";
 import { TextInput, View } from "react-native";
-import { useTranslation } from "react-i18next";
+import { t } from "@neokapi/i18n-react/runtime";
 
 import { CodeChip, LockedText } from "./CodeChip";
 
@@ -93,7 +93,6 @@ export interface RunEditorProps {
 }
 
 export function RunEditor({ segments, onChange }: RunEditorProps) {
-  const { t } = useTranslation();
   const fields = useMemo(() => segments.filter((s) => s.kind === "text").length, [segments]);
   let field = 0;
   return (
@@ -108,7 +107,7 @@ export function RunEditor({ segments, onChange }: RunEditorProps) {
           <TextInput
             key={`t${i}`}
             testID={`editor-field-${n}`}
-            accessibilityLabel={t("fix.editField", { n: n + 1, count: fields })}
+            accessibilityLabel={t("Text {n} of {count, number}", { n: n + 1, count: fields })}
             className="text-foreground min-w-6 text-base"
             value={s.text}
             multiline

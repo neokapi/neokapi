@@ -5,54 +5,25 @@ sidebar_position: 12
 
 # Connector System
 
+Architecture: [Connectors](/developer/architecture/connectors).
+
 Connectors sync content in both directions between Bowrain and external content sources. They pull content into the Content Store and push results back. The sections below cover the Go interfaces. To configure connectors on a server, see [Connectors](/server/connectors).
 
-## Connector Interfaces
+## Connector Interfaces {#connector-interfaces}
 
-The interfaces live in `bowrain/core/connector`. Two perspectives require two interfaces, both sharing a common base:
+Choose the interface by who initiates the exchange.
 
-```go
-// ConnectorBase contains shared connector identity and lifecycle methods.
-type ConnectorBase interface {
-    ID() string
-    Name() string
-    Category() Category
-    Status(ctx context.Context) (*SyncStatus, error)
-    Configure(config map[string]string) error
-    Close() error
-}
+| Owner | Source | Contract |
+| --- | --- | --- |
+| Framework | [`core/venue/connector/connector.go`](https://github.com/neokapi/neokapi/blob/main/core/venue/connector/connector.go) | `ConnectorBase` covers identity, configuration, status and lifetime. |
+| Checkout | [`core/venue/connector/source.go`](https://github.com/neokapi/neokapi/blob/main/core/venue/connector/source.go) | `SourceConnector` embeds the base and adds `Push` and `Pull`. The implementation lives in `host/venue/source`. |
+| Server | [`bowrain/core/connector/integration.go`](https://github.com/neokapi/neokapi/blob/main/bowrain/core/connector/integration.go) | `IntegrationConnector` embeds the same base and adds `List`, `Fetch` and `Publish` with Bowrain content items and options. |
 
-// IntegrationConnector represents a system that Bowrain reaches into.
-// Used by server-side integrations (WordPress, Figma, HubSpot, filesystem, Git).
-type IntegrationConnector interface {
-    ConnectorBase
+A repository can use either route. A developer running kapi initiates a
+push from the checkout. A forge webhook instead asks Bowrain to fetch
+from the repository and publish results back.
 
-    // Fetch retrieves source content FROM the external system INTO Bowrain.
-    Fetch(ctx context.Context, opts FetchOptions) ([]*ContentItem, error)
-
-    // Publish sends content FROM Bowrain TO the external system.
-    Publish(ctx context.Context, items []*ContentItem, opts PublishOptions) error
-
-    // List returns available content items without fetching full content.
-    List(ctx context.Context) ([]*ContentItem, error)
-}
-
-// SourceConnector represents a content source that pushes to and pulls from
-// Bowrain. Used by systems outside Bowrain (kapi CLI, Git hooks, CI/CD).
-type SourceConnector interface {
-    ConnectorBase
-
-    // Push sends source content FROM the source system TO Bowrain.
-    Push(ctx context.Context, opts PushOptions) (*PushResult, error)
-
-    // Pull retrieves content FROM Bowrain TO the source system.
-    Pull(ctx context.Context, opts PullOptions) (*PullResult, error)
-}
-```
-
-`IntegrationConnector` uses fetch/publish terminology from Bowrain's perspective; `SourceConnector` uses push/pull terminology from the source system's perspective. The full option and result types are declared alongside the interfaces in the connector package.
-
-## Categories
+## Categories {#categories}
 
 Connectors are organized by category:
 
@@ -65,9 +36,9 @@ Connectors are organized by category:
 | `marketing` | Marketing platforms        | HubSpotConnector            |
 | `analytics` | Product analytics          | PostHogConnector (locale demand; syncs no content) |
 
-## Built-in Connectors
+## Built-in Connectors {#built-in-connectors}
 
-### FileConnector
+### FileConnector {#fileconnector}
 
 Wraps the `FormatRegistry` to read/write content files. Single-tenant hosts only; see [Connector Registry](#connector-registry):
 
@@ -78,7 +49,7 @@ config := map[string]string{
 }
 ```
 
-### GitConnector
+### GitConnector {#gitconnector}
 
 Clone/pull repositories and discover resource files via glob patterns:
 
@@ -90,11 +61,11 @@ config := map[string]string{
 }
 ```
 
-### ForgeConnector
+### ForgeConnector {#forgeconnector}
 
 Wraps the git connector for GitHub/GitLab repositories and adds branch-and-pull-request delivery: a push webhook triggers the server, and results come back as one pull/merge request that every delivery updates in place. See [GitHub / GitLab connector](/server/connectors/github) for configuration.
 
-### WordPressConnector
+### WordPressConnector {#wordpressconnector}
 
 REST API integration for WordPress posts. Use a WordPress [application password](https://wordpress.org/documentation/article/application-passwords/), not the account login password (see the [WordPress connector guide](/server/connectors/wordpress)):
 
@@ -106,7 +77,7 @@ config := map[string]string{
 }
 ```
 
-### FigmaConnector
+### FigmaConnector {#figmaconnector}
 
 REST API for Figma text nodes with DisplayHints from bounding boxes:
 
@@ -117,7 +88,7 @@ config := map[string]string{
 }
 ```
 
-### HubSpotConnector
+### HubSpotConnector {#hubspotconnector}
 
 REST API for HubSpot CMS pages:
 
@@ -127,7 +98,7 @@ config := map[string]string{
 }
 ```
 
-## Connector Registry
+## Connector Registry {#connector-registry}
 
 The registry is in `bowrain/core/connector`; the concrete implementations and their registration helpers are in `bowrain/connector`.
 
@@ -138,7 +109,7 @@ Which types a registry offers is a security boundary, not a capability list, so 
 | `RegisterServer`   | forge, wordpress, figma, hubspot              | Bowrain server, ingest worker |
 | `RegisterForgeApp` | the forge connector in GitHub App mode        | Bowrain server, when a GitHub App is configured |
 | `RegisterLocal`    | file, git, forge, wordpress, figma, hubspot   | single-tenant hosts          |
-| `RegisterRemote`   | wordpress, figma, hubspot                     | desktop app                 |
+| `RegisterRemote`   | wordpress, figma, hubspot                     | remote subset shared by the server and local registries |
 
 A connector is built from a config map, and on a multi-tenant server that map is sent over the workspace connectors API by anyone holding `PermManageConnectors`. The `file` and `git` connectors take a filesystem path from that config, so `RegisterServer` omits them: a tenant must not be able to set a path on the host the server runs on. Server-side work that genuinely needs a local checkout (the context scan's repository harvest, for example) constructs its connector directly in Go with a path the server chose.
 
@@ -157,14 +128,22 @@ Every remote connector's HTTP client is built from a `bowrain/safehttp` policy, 
 
 At the API level, connector instances are workspace-scoped: they are created with `POST /api/v1/{workspace}/connectors` and addressed under that workspace. See [Connectors](/server/connectors) for the setup guides.
 
-## Implementing a Custom Connector
+## Implementing a Custom Connector {#implementing-a-custom-connector}
 
-1. Create a type implementing `connector.IntegrationConnector`
-2. Register a factory function on the registry, with the connector's category:
+Implement `IntegrationConnector` from `bowrain/core/connector`. Register a
+factory with the registry for the intended host. The category comes from
+the shared `core/venue/connector` package. This registration function takes
+your constructor as a parameter.
 
 ```go
-reg.Register("my-connector", connector.CategoryCMS,
-    func(config map[string]string) (connector.IntegrationConnector, error) {
-        return &MyConnector{config: config}, nil
-    })
+package integration
+
+import (
+    platform "github.com/neokapi/neokapi/bowrain/core/connector"
+    venue "github.com/neokapi/neokapi/core/venue/connector"
+)
+
+func RegisterHelpCenter(reg *platform.Registry, newHelpCenter platform.Factory) {
+    reg.Register("help-center", venue.CategoryCMS, newHelpCenter)
+}
 ```

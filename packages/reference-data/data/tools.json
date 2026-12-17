@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-09T09:39:09Z",
+  "generatedAt": "2026-12-15T09:30:43Z",
   "kind": "tool",
   "entries": [
     {
@@ -199,6 +199,10 @@
               {
                 "value": "demo",
                 "label": "Demo (illustrative)"
+              },
+              {
+                "value": "pseudo-ai",
+                "label": "Pseudo AI (simulated)"
               }
             ]
           }
@@ -403,6 +407,10 @@
               {
                 "value": "demo",
                 "label": "Demo (illustrative)"
+              },
+              {
+                "value": "pseudo-ai",
+                "label": "Pseudo AI (simulated)"
               }
             ]
           }
@@ -567,6 +575,10 @@
               {
                 "value": "demo",
                 "label": "Demo (illustrative)"
+              },
+              {
+                "value": "pseudo-ai",
+                "label": "Pseudo AI (simulated)"
               }
             ]
           }
@@ -729,6 +741,10 @@
               {
                 "value": "demo",
                 "label": "Demo (illustrative)"
+              },
+              {
+                "value": "pseudo-ai",
+                "label": "Pseudo AI (simulated)"
               }
             ]
           }
@@ -1373,7 +1389,7 @@
         }
       },
       "doc": {
-        "overview": "The **External Command** tool pipes each block's text through an external\ncommand-line program and captures the program's standard output as the new\ntext. It lets a pipeline reuse an existing CLI filter (a custom normalizer,\na spell-fixer, a transliterator) without writing a native tool.\n\nText can be sent to the command on standard input or substituted into the\nargument list via the `${source}` and `${target}` placeholders. A command is\nrequired, and a target locale is required when applying to the target. Each\ninvocation has a timeout; the exit code is recorded on the block, and a\nnon-zero exit leaves the text unchanged and records the error.\n\n**This tool runs code the recipe chooses, so it is gated.** It is exec-class:\na project that names it in a flow runs commands with your privileges and your\nenvironment, and a recipe is bound by entering a directory. kapi therefore\nasks once per project, before anything else happens with it, and remembers the\nanswer; an unattended run with nobody to ask refuses rather than assumes.\n`KAPI_TRUST_EXEC=1` grants it where the pipeline author decides, rather than\nthe repository being processed. The same classification withholds this\ntool from the agent surface, from the engine API, and from any recipe arriving\ninside a `.kpz`. See\n[E-06](/contribute/architecture/engine/e-06-execution-trust).\n\n**A redaction policy applies.** The program may send what it reads anywhere,\nso in a project that declares a [redaction policy](/framework/redaction) the\nprogram reads each withheld value as its placeholder, such as\n`[REDACTED:Person]`, and kapi puts the original back into the program's\noutput. A flow that runs this tool needs a `redact` step ahead of it. An\noutput that drops, alters, repeats or adds a placeholder leaves the block\nunchanged and records a failing `external-command.redaction-placeholder`\nfinding that names the block and the placeholder. `kapi exec` and `kapi up`\nprint the findings and exit with code 3, the code a failed check uses.\n",
+        "overview": "The **External Command** tool pipes each block's text through an external\ncommand-line program and captures the program's standard output as the new\ntext. It lets a pipeline reuse an existing CLI filter (a custom normalizer,\na spell-fixer, a transliterator) without writing a native tool.\n\nText can be sent to the command on standard input or substituted into the\nargument list via the `${source}` and `${target}` placeholders. A command is\nrequired, and a target locale is required when applying to the target. Each\ninvocation has a timeout; the exit code is recorded on the block, and a\nnon-zero exit leaves the text unchanged and records the error.\n\n**This tool runs code the recipe chooses, so it is gated.** It is exec-class:\na project that names it in a flow runs commands with your privileges and your\nenvironment, and a recipe is bound by entering a directory. kapi therefore\nasks once per project, before anything else happens with it, and remembers the\nanswer; an unattended run with nobody to ask refuses rather than assumes.\n`KAPI_TRUST_EXEC=1` grants it where the pipeline author decides, rather than\nthe repository being processed. The same classification withholds this\ntool from the agent surface, from the engine API, and from any recipe arriving\ninside a `.kpz`. See\n[Execution trust](/contribute/architecture/engine/execution-trust).\n\n**A redaction policy applies.** The program may send what it reads anywhere,\nso in a project that declares a [redaction policy](/framework/redaction) the\nprogram reads each withheld value as its placeholder, such as\n`[REDACTED:Person]`, and kapi puts the original back into the program's\noutput. A flow that runs this tool needs a `redact` step ahead of it. An\noutput that drops, alters, repeats or adds a placeholder leaves the block\nunchanged and records a failing `external-command.redaction-placeholder`\nfinding that names the block and the placeholder. `kapi exec` and `kapi up`\nprint the findings and exit with code 3, the code a failed check uses.\n",
         "parameters": {
           "apply_source": {
             "description": "Process source text.",
@@ -1702,6 +1718,10 @@
               {
                 "value": "demo",
                 "label": "Demo (illustrative)"
+              },
+              {
+                "value": "pseudo-ai",
+                "label": "Pseudo AI (simulated)"
               }
             ]
           },
@@ -2436,6 +2456,10 @@
               {
                 "value": "demo",
                 "label": "Demo (illustrative)"
+              },
+              {
+                "value": "pseudo-ai",
+                "label": "Pseudo AI (simulated)"
               }
             ]
           },
@@ -3308,6 +3332,10 @@
               {
                 "value": "demo",
                 "label": "Demo (illustrative)"
+              },
+              {
+                "value": "pseudo-ai",
+                "label": "Pseudo AI (simulated)"
               }
             ]
           }
@@ -3431,7 +3459,7 @@
         }
       },
       "doc": {
-        "overview": "The **Script** tool runs a user-provided ES5 JavaScript program for every\npart in the stream. The script receives the current part as a `part` object\nand can read and modify block source and target text. It is an escape hatch\nfor bespoke transformations that no built-in tool covers.\n\nInside the script, `part.type` identifies the part and `part.block` exposes\nthe block (with `id`, `translatable`, `source`, and `targets`). Helper\nfunctions are available: `emit(part)` forwards a part, `skip()` drops the\ncurrent part, and `log(msg)` writes a message to standard error. When the\nscript neither emits nor skips, the part passes through with any in-place\ntext edits applied. The script is provided inline or read from a `.js` file.\n\n**This tool runs code the recipe chooses, so it is gated.** It is exec-class:\nthe script is recipe-supplied, `file` reads a path the recipe names, and a\nrecipe is bound by entering a directory. kapi therefore asks once per project,\nbefore anything else happens with it, and remembers the answer; an unattended\nrun with nobody to ask refuses rather than assumes. `KAPI_TRUST_EXEC=1` grants\nit where the pipeline author decides, rather than the repository being\nprocessed. The same classification withholds this tool from the agent surface,\nfrom the engine API, and from any recipe arriving inside a `.kpz`. See\n[E-06](/contribute/architecture/engine/e-06-execution-trust).\n",
+        "overview": "The **Script** tool runs a user-provided ES5 JavaScript program for every\npart in the stream. The script receives the current part as a `part` object\nand can read and modify block source and target text. It is an escape hatch\nfor bespoke transformations that no built-in tool covers.\n\nInside the script, `part.type` identifies the part and `part.block` exposes\nthe block (with `id`, `translatable`, `source`, and `targets`). Helper\nfunctions are available: `emit(part)` forwards a part, `skip()` drops the\ncurrent part, and `log(msg)` writes a message to standard error. When the\nscript neither emits nor skips, the part passes through with any in-place\ntext edits applied. The script is provided inline or read from a `.js` file.\n\n**This tool runs code the recipe chooses, so it is gated.** It is exec-class:\nthe script is recipe-supplied, `file` reads a path the recipe names, and a\nrecipe is bound by entering a directory. kapi therefore asks once per project,\nbefore anything else happens with it, and remembers the answer; an unattended\nrun with nobody to ask refuses rather than assumes. `KAPI_TRUST_EXEC=1` grants\nit where the pipeline author decides, rather than the repository being\nprocessed. The same classification withholds this tool from the agent surface,\nfrom the engine API, and from any recipe arriving inside a `.kpz`. See\n[Execution trust](/contribute/architecture/engine/execution-trust).\n",
         "parameters": {
           "code": {
             "description": "Inline ES5 JavaScript source.",
@@ -4395,6 +4423,10 @@
               {
                 "value": "demo",
                 "label": "Demo (illustrative)"
+              },
+              {
+                "value": "pseudo-ai",
+                "label": "Pseudo AI (simulated)"
               }
             ],
             "ui:option-sets": [
@@ -4431,6 +4463,10 @@
                   {
                     "value": "demo",
                     "label": "Demo (illustrative)"
+                  },
+                  {
+                    "value": "pseudo-ai",
+                    "label": "Pseudo AI (simulated)"
                   }
                 ]
               },

@@ -5,7 +5,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import type { ComponentProps } from "react";
 import { Pressable, View } from "react-native";
-import { useTranslation } from "react-i18next";
+import { t } from "@neokapi/i18n-react/runtime";
 import { useCSSVariable } from "uniwind";
 
 import type { SwipeAction } from "./SwipeCard";
@@ -75,7 +75,6 @@ export function ActionBar({
     Record<"approve" | "approveHint" | "approveDenied" | "reject" | "rejectHint", string>
   >;
 }) {
-  const { t } = useTranslation();
   const [approve, reject, corrective, muted] = useCSSVariable([
     "--color-approve",
     "--color-reject",
@@ -89,8 +88,8 @@ export function ActionBar({
         icon="arrow-undo"
         color={String(muted)}
         size="sm"
-        label={t("undo.button")}
-        hint={t("undo.hint")}
+        label="Undo"
+        hint="Takes back the last decision."
         disabled={!canUndo}
         onPress={onUndo}
       />
@@ -99,8 +98,8 @@ export function ActionBar({
         icon="close"
         color={String(reject)}
         size="lg"
-        label={labels?.reject ?? t("actions.reject")}
-        hint={labels?.rejectHint ?? t("actions.rejectHint")}
+        label={labels?.reject ?? t("Reject")}
+        hint={labels?.rejectHint ?? t("Asks for a new draft, with a reason. Same as swiping left.")}
         disabled={!canReject}
         onPress={() => onAction("reject")}
       />
@@ -110,8 +109,8 @@ export function ActionBar({
           icon="create-outline"
           color={String(corrective)}
           size="md"
-          label={t("actions.fix")}
-          hint={t("actions.fixHint")}
+          label="Fix"
+          hint="Opens the fix sheet to correct the translation."
           onPress={() => onAction("fix")}
         />
       ) : null}
@@ -120,11 +119,12 @@ export function ActionBar({
         icon="checkmark"
         color={String(approve)}
         size="lg"
-        label={labels?.approve ?? t("actions.approve")}
+        label={labels?.approve ?? t("Approve")}
         hint={
           canApprove
-            ? (labels?.approveHint ?? t("actions.approveHint"))
-            : (labels?.approveDenied ?? t("actions.approveOwnWork"))
+            ? (labels?.approveHint ?? t("Approves the translation. Same as swiping right."))
+            : (labels?.approveDenied ??
+              t("You wrote this translation, so another reviewer approves it."))
         }
         disabled={!canApprove}
         onPress={() => onAction("approve")}
@@ -134,8 +134,8 @@ export function ActionBar({
         icon="arrow-up"
         color={String(muted)}
         size="sm"
-        label={t("actions.later")}
-        hint={t("actions.laterHint")}
+        label="Later"
+        hint="Moves the card to the end of the deck. Same as swiping up."
         onPress={() => onAction("later")}
       />
     </View>

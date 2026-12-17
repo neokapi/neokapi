@@ -4,7 +4,7 @@
 // review deck, which opens over the tabs from Home, Review or Activity so a
 // reviewer has the whole screen.
 import "../global.css";
-import "../lib/i18n";
+import "../lib/translations";
 
 import {
   persistQueryClientSave,
@@ -15,7 +15,7 @@ import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { AppState } from "react-native";
-import { useTranslation } from "react-i18next";
+import { NeokapiProvider, t } from "@neokapi/i18n-react/runtime";
 import { useColorScheme } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -136,7 +136,6 @@ function useNavigationTheme() {
 }
 
 function Screens() {
-  const { t } = useTranslation();
   // The transparent iOS header keeps a dark title in dark mode unless it is
   // given the foreground colour.
   const foreground = useCSSVariable("--color-foreground");
@@ -161,26 +160,26 @@ function Screens() {
             it takes an opaque header and starts below it. */}
         <Stack.Screen
           name="[ws]/[project]/[locale]"
-          options={{ title: t("deck.title"), headerTransparent: false }}
+          options={{ title: t("Review"), headerTransparent: false }}
         />
-        <Stack.Screen name="[ws]/[project]/reviewed" options={{ title: t("reviewed.title") }} />
+        <Stack.Screen name="[ws]/[project]/reviewed" options={{ title: t("Reviewed") }} />
         <Stack.Screen
           name="[ws]/[project]/page"
-          options={{ title: t("pages.view.pages"), headerTransparent: false }}
+          options={{ title: t("Pages"), headerTransparent: false }}
         />
-        <Stack.Screen name="[ws]/[project]/plan" options={{ title: t("plan.title") }} />
-        <Stack.Screen name="[ws]/[project]/languages" options={{ title: t("follow.title") }} />
-        <Stack.Screen name="review-languages" options={{ title: t("follow.title") }} />
+        <Stack.Screen name="[ws]/[project]/plan" options={{ title: t("Review plan") }} />
         <Stack.Screen
-          name="[ws]/[project]/coordinates"
-          options={{ title: t("plan.coordinates.mapTitle") }}
+          name="[ws]/[project]/languages"
+          options={{ title: t("Languages you review") }}
         />
+        <Stack.Screen name="review-languages" options={{ title: t("Languages you review") }} />
+        <Stack.Screen name="[ws]/[project]/coordinates" options={{ title: t("Coordinates map") }} />
         <Stack.Screen
           name="[ws]/[project]/context"
-          options={{ title: t("context.title"), headerTransparent: false }}
+          options={{ title: t("Context"), headerTransparent: false }}
         />
-        <Stack.Screen name="account/index" options={{ title: t("account.title") }} />
-        <Stack.Screen name="account/name" options={{ title: t("account.name.title") }} />
+        <Stack.Screen name="account/index" options={{ title: t("Account") }} />
+        <Stack.Screen name="account/name" options={{ title: t("Name") }} />
         <Stack.Screen
           name="[ws]/[project]/pin"
           options={{
@@ -226,7 +225,11 @@ export default function RootLayout() {
           <QueryProvider>
             <Themed>
               <StatusBar style="auto" />
-              <Screens />
+              {/* A language chosen on the account screen remounts the screens
+                  against its dictionary (lib/translations.ts). */}
+              <NeokapiProvider>
+                <Screens />
+              </NeokapiProvider>
             </Themed>
           </QueryProvider>
         </AuthProvider>

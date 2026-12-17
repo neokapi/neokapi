@@ -4,7 +4,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { type ComponentProps, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Animated, Text, useWindowDimensions, View } from "react-native";
-import { useTranslation } from "react-i18next";
+import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 import { useCSSVariable } from "uniwind";
 
 import { formatCount } from "../../lib/format";
@@ -72,8 +72,10 @@ export function CountsNotice({
   kind?: "failed" | "stale";
   onRetry: () => void;
 }) {
-  const { t } = useTranslation();
-  const text = kind === "stale" ? t("home.countsStale") : t("home.countsFailed");
+  const text =
+    kind === "stale"
+      ? t("Could not refresh what waits for you. These counts may be out of date.")
+      : t("Could not load what waits for you.");
   return (
     <View testID={`counts-${kind}`} className="items-center gap-2 px-8 pt-4 pb-2">
       <Text className="text-muted-foreground text-center text-sm">{text}</Text>
@@ -84,7 +86,6 @@ export function CountsNotice({
 
 /** A count of what waits, or a check when nothing does. */
 export function CountPill({ count, testID }: { count: number; testID?: string }) {
-  const { i18n } = useTranslation();
   const approve = useCSSVariable("--color-approve");
   if (count <= 0) {
     return (
@@ -96,7 +97,7 @@ export function CountPill({ count, testID }: { count: number; testID?: string })
   return (
     <View testID={testID} className="bg-primary min-w-9 items-center rounded-full px-2.5 py-1">
       <Text className="text-primary-foreground text-sm font-semibold tabular-nums">
-        {formatCount(count, i18n.language)}
+        {formatCount(count, activeLocale())}
       </Text>
     </View>
   );
@@ -208,7 +209,6 @@ function useReduceMotion(): boolean {
  * slowly, and hold still when the system asks for reduced motion.
  */
 export function SkeletonCards({ count = 3, testID }: { count?: number; testID?: string }) {
-  const { t } = useTranslation();
   const reduce = useReduceMotion();
   const pulse = useRef(new Animated.Value(1)).current;
   useEffect(() => {
@@ -227,7 +227,7 @@ export function SkeletonCards({ count = 3, testID }: { count?: number; testID?: 
       testID={testID}
       accessible
       accessibilityRole="progressbar"
-      accessibilityLabel={t("home.loading")}
+      accessibilityLabel="Loading"
       style={{ opacity: pulse }}
     >
       <View className="gap-3 px-4 pt-2">

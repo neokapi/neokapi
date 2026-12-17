@@ -17,15 +17,15 @@ Bowrain automates at two levels:
 - **The server side** covers the project's converge-on-push policy and CI
   pipelines.
 
-## Local rules
+## Local rules {#local-rules}
 
 Declare `automations:` at the top level of the `kapi.yaml` recipe. A
 pre-push check rule, for example, fires before `kapi push` completes, so source
 is sent to the server only after it passes your checks.
 
-## The server side
+## The server side {#the-server-side}
 
-With `bowrain.converge: on-push` (the default), the server starts
+With `server.converge: on-push` (the default), the server starts
 [a run](/the-loop) after every push, with no workflow file. For
 explicit pipelines, [The loop in CI](/cli/ci/overview) covers GitHub Actions,
 GitLab CI, and the Bowrain GitHub App; the simplest GitHub workflow runs
@@ -42,7 +42,7 @@ Every run, from a push, from CI, or started manually, lands in the project's
   summary) with a Run now button to start one by hand.
 </PendingMedia>
 
-## Next
+## Next {#next}
 
 The full automation rule schema and event types are documented in
 [Automation](/server/automation).

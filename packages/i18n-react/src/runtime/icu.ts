@@ -11,11 +11,12 @@
  *   {when, time}  {when, time, short|medium|long|full}
  *   Nested token substitution within branches
  *
- * Formatting goes through Intl.PluralRules / Intl.NumberFormat /
- * Intl.DateTimeFormat (built into all modern engines, zero polyfill).
- * Still ~1.5KB minified — compare to @formatjs/intl-messageformat at
- * 20KB+. `#` inside plural branches is locale-number-formatted.
+ * Plural forms are chosen with the compiled CLDR rules in plural-rules.ts;
+ * numbers, dates and times are formatted with Intl.NumberFormat and
+ * Intl.DateTimeFormat. `#` inside plural branches is locale-number-formatted.
  */
+
+import { cldrPluralCategory } from "./plural-rules.ts";
 
 /**
  * What a call site may hand a placeholder.
@@ -28,6 +29,25 @@
  * admits them so the substitution below can preserve that.
  */
 export type ICUParamValue = string | number | Date | boolean | null | undefined;
+
+// A value's braces, held as private-use stand-ins while the message is
+// assembled. A parameter's value is text from somewhere else (a file name, a
+// name from the server), and every pass after substitution reads braces as
+// tokens: the {name} of a node parameter, an element marker, a later
+// parameter. Held this way, a value can never become a token, and the
+// stand-ins turn back into braces when the output is drawn.
+const LITERAL_OPEN = "\uE000";
+const LITERAL_CLOSE = "\uE001";
+
+/** A substituted value with its braces held, so no later pass reads them. */
+export function literal(text: string): string {
+  return text.replace(/[{}]/g, (c) => (c === "{" ? LITERAL_OPEN : LITERAL_CLOSE));
+}
+
+/** Text with every held brace given back. */
+export function unliteral(text: string): string {
+  return text.replace(/[\uE000\uE001]/g, (c) => (c === LITERAL_OPEN ? "{" : "}"));
+}
 
 /**
  * A placeholder's text, with React's own rendering semantics: the values React
@@ -73,6 +93,8 @@ export function hasICUSyntax(text: string): boolean {
  * Resolve an ICU MessageFormat string with the given parameters.
  * Returns the resolved string with all plural/select branches
  * evaluated and number/date/time arguments formatted for `locale`.
+ * Each value comes back with its braces held (`literal`); the caller
+ * gives them back with `unliteral` once the message is assembled.
  */
 export function resolveICU(
   text: string,
@@ -81,6 +103,19 @@ export function resolveICU(
 ): string {
   if (!params) return text;
   return parseAndResolve(text, params, locale || "en");
+}
+
+/**
+ * An ICU message resolved to finished text, for a surface with no catalog: the
+ * CLI's console output and the hosted review panel. Each plural takes the form
+ * the language's CLDR rules choose, rather than an English "s" appended by hand.
+ */
+export function formatICU(
+  text: string,
+  params: Record<string, ICUParamValue>,
+  locale = "en",
+): string {
+  return unliteral(resolveICU(text, params, locale));
 }
 
 function parseAndResolve(
@@ -127,8 +162,8 @@ function parseExpression(
     const value =
       varName === "#"
         ? paramText(params._count, locale)
-        : varName in params
-          ? paramText(params[varName], locale)
+        : Object.prototype.hasOwnProperty.call(params, varName)
+          ? literal(paramText(params[varName], locale))
           : `{${varName}}`;
     return { value, end: i + 1 };
   }
@@ -153,7 +188,7 @@ function parseExpression(
     if (text[i] === "}") i++;
     const raw = params[varName];
     if (raw === undefined) return { value: `{${varName}}`, end: i };
-    return { value: formatValue(type, raw, style, locale), end: i };
+    return { value: literal(formatValue(type, raw, style, locale)), end: i };
   }
 
   if (text[i] === ",") i++; // skip comma before branches
@@ -194,11 +229,7 @@ function parseExpression(
     if (branches[`=${count}`] !== undefined) {
       selectedBranch = branches[`=${count}`];
     } else {
-      // Use Intl.PluralRules
-      const rules = new Intl.PluralRules(locale, {
-        type: type === "selectordinal" ? "ordinal" : "cardinal",
-      });
-      const category = rules.select(count);
+      const category = pluralCategory(count, locale, type === "selectordinal");
       selectedBranch = branches[category] ?? branches["other"] ?? "";
     }
     // Resolve # as the locale-formatted count value
@@ -250,6 +281,15 @@ function formatValue(
 
 function isDateTimeStyle(style: string): style is "short" | "medium" | "long" | "full" {
   return style === "short" || style === "medium" || style === "long" || style === "full";
+}
+
+/**
+ * The CLDR plural category of `n` in `locale`, from the compiled CLDR rules
+ * (`plural-rules.ts`) rather than `Intl.PluralRules`, which Hermes, the engine
+ * React Native runs, does not have.
+ */
+export function pluralCategory(n: number, locale: string, ordinal = false): string {
+  return cldrPluralCategory(n, locale, ordinal);
 }
 
 function formatNumber(n: number, style: string, locale: string): string {

@@ -61,6 +61,11 @@ func (s *Server) HandleSyncPushInit(c *echo.Context) error {
 		// SourceLanguage is the language the producer takes each source
 		// revision under: its recipe's source language.
 		SourceLanguage model.LocaleID `json:"source_language"`
+		// Preview and Origin say the push is a preview into an overlay of
+		// that origin, so a push the stream's kind refuses is refused before
+		// anything is uploaded (push_preview.go).
+		Preview bool                 `json:"preview,omitempty"`
+		Origin  *venue.OverlayOrigin `json:"origin,omitempty"`
 	}
 	if err := c.Bind(&req); err != nil {
 		return apiErr(c, http.StatusBadRequest, err.Error())
@@ -74,6 +79,10 @@ func (s *Server) HandleSyncPushInit(c *echo.Context) error {
 
 	if s.ContentStore == nil {
 		return apiErr(c, http.StatusServiceUnavailable, "content store not configured")
+	}
+
+	if status, msg := s.streamKindRefusal(c.Request().Context(), req.ProjectID, req.Stream, req.Preview, req.Origin); status != 0 {
+		return apiErr(c, status, msg)
 	}
 
 	diffEngine := bowsync.NewDiffEngine(s.ContentStore, s.SyncCache)
@@ -260,6 +269,16 @@ type pushCommitHead struct {
 	ContextOperations int               `json:"context_operations"`
 	ContextFresh      []string          `json:"context_fresh"`
 	ContextEvent      map[string]string `json:"context_event"`
+
+	// Preview makes the push a preview (#4487): content only, into an
+	// overlay stream over main that no AI provider drafts (push_preview.go).
+	Preview bool `json:"preview,omitempty"`
+	// Origin is where a preview's overlay came from. A preview without one
+	// is refused (push_preview.go).
+	Origin *venue.OverlayOrigin `json:"origin,omitempty"`
+	// Head is the commit a preview's content was built from. The worker
+	// records it on the overlay once the content lands.
+	Head string `json:"head,omitempty"`
 }
 
 // HandleSyncPushCommit finalizes a push by validating the manifest and enqueuing the worker job.
@@ -318,6 +337,12 @@ func (s *Server) HandleSyncPushCommit(c *echo.Context) error {
 				}
 			}
 		}
+	}
+
+	// A stream keeps its kind: a preview lands only in an overlay, and an
+	// overlay takes nothing else.
+	if status, msg := s.pushStreamRefusal(c.Request().Context(), &manifest, parts); status != 0 {
+		return apiErr(c, status, msg)
 	}
 
 	// The compare-and-swap, before anything is stored or queued.
@@ -626,6 +651,10 @@ func (s *Server) HandleSyncPull(c *echo.Context) error {
 
 	stream := refParam(c)
 
+	if at := c.QueryParam("at"); at != "" {
+		return s.syncPullAt(c, projectID, stream, at, cursor, limit)
+	}
+
 	var locales []string
 	if raw := c.QueryParam("locales"); raw != "" {
 		for l := range strings.SplitSeq(raw, ",") {
@@ -659,14 +688,12 @@ func (s *Server) HandleSyncPull(c *echo.Context) error {
 		}
 	}
 
-	// The decision ledger travels like the declared context: small, always
-	// current, on every page rather than cursor-driven. A store without the
-	// ledger capability sends none.
-	if ds, ok := s.ContentStore.(store.DecisionStore); ok {
-		if decisions, derr := ds.ListUnitDecisions(ctx, projectID, stream); derr == nil {
-			resp.Decisions = decisions
-		}
-	}
+	// The decision ledger rides on every page. A client that sends
+	// decisions_since holds the ledger up to that position and is sent only
+	// what was written since, with the position to ask from next; a client
+	// that does not send it is sent the whole ledger on every page, and keeps
+	// the last page's. A store without the ledger capability sends none.
+	s.pullDecisions(c, projectID, stream, &resp)
 
 	if len(cs.Changes) > 0 {
 		// Collect unique block IDs from the change log.
@@ -746,6 +773,36 @@ func (s *Server) HandleSyncPull(c *echo.Context) error {
 	}
 
 	return writePullResponse(c, resp)
+}
+
+// pullDecisions fills a pull page's decision ledger: the part written since
+// the position the client sent (decisions_since), or the whole of it for a
+// client that sent none. Best-effort, like the context: a ledger that cannot
+// be read costs the page its decisions rather than its content.
+func (s *Server) pullDecisions(c *echo.Context, projectID, stream string, resp *apiclient.RichPullResponse) {
+	ctx := c.Request().Context()
+	if raw := c.QueryParam("decisions_since"); raw != "" {
+		since, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || since < 0 {
+			since = 0
+		}
+		if dc, ok := s.ContentStore.(store.DecisionChangesReader); ok {
+			decisions, position, derr := dc.ListUnitDecisionsSince(ctx, projectID, stream, since)
+			if derr != nil {
+				slog.WarnContext(ctx, "sync pull: the decision ledger could not be read",
+					"project_id", projectID, "stream", stream, "error", derr)
+				return
+			}
+			resp.Decisions = decisions
+			resp.DecisionsPosition = position
+			return
+		}
+	}
+	if ds, ok := s.ContentStore.(store.DecisionStore); ok {
+		if decisions, derr := ds.ListUnitDecisions(ctx, projectID, stream); derr == nil {
+			resp.Decisions = decisions
+		}
+	}
 }
 
 // pullContextEntries renders the project's collections as the pull's context
@@ -959,6 +1016,11 @@ func (s *Server) HandleSyncPushStatus(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, err)
 	}
+	// The permission above is for the project in the path, so only that
+	// project's jobs answer. Another project's push reads as an unknown one.
+	jobList = slices.DeleteFunc(jobList, func(j *jobs.TranslationJob) bool {
+		return j.ProjectID != c.Param("id")
+	})
 
 	total := len(jobList)
 	completed := 0
@@ -992,6 +1054,10 @@ func (s *Server) HandleSyncPushStatus(c *echo.Context) error {
 	// and the remedy rather than only that it failed.
 	if reason != "" {
 		resp["reason"] = reason
+	}
+	// The reports below are read by push id alone, off the job row.
+	if total == 0 {
+		return c.JSON(http.StatusOK, resp)
 	}
 	// What the push's review gate did not accept. The producer polls this
 	// endpoint until the ingest lands, so it is where a refusal decided in

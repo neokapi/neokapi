@@ -410,7 +410,22 @@ type PushRequest struct {
 	// resolve the stream for this request from the project's checkout. A daemon
 	// older than the field ignores it, and PushResponse.stream then comes back
 	// empty.
-	Stream        string `protobuf:"bytes,5,opt,name=stream,proto3" json:"stream,omitempty"`
+	Stream string `protobuf:"bytes,5,opt,name=stream,proto3" json:"stream,omitempty"`
+	// Push the content only, into an overlay stream over main, which drafts
+	// with AI only once drafting is turned on. A daemon older than the field
+	// would ignore it and push normally, so the dispatcher sends it only to a
+	// daemon whose HealthResponse.features names FEATURE_PUSH_PREVIEW_ORIGIN
+	// ("push.preview.origin"). A preview names its overlay in stream.
+	Preview bool `protobuf:"varint,6,opt,name=preview,proto3" json:"preview,omitempty"`
+	// Where a preview's overlay came from (core/venue.OverlayOrigin): a kind,
+	// such as "preview" or "github_pull_request", and the reference that
+	// names it there, such as "owner/repo#142".
+	OverlayOriginKind string `protobuf:"bytes,8,opt,name=overlay_origin_kind,json=overlayOriginKind,proto3" json:"overlay_origin_kind,omitempty"`
+	OverlayOriginRef  string `protobuf:"bytes,9,opt,name=overlay_origin_ref,json=overlayOriginRef,proto3" json:"overlay_origin_ref,omitempty"`
+	// overlay_head is the commit a preview's content was built from, such as
+	// a pull request's head. The venue drafts in a pull request's overlay
+	// only while it holds the content of the head that was approved.
+	OverlayHead   string `protobuf:"bytes,10,opt,name=overlay_head,json=overlayHead,proto3" json:"overlay_head,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -476,6 +491,34 @@ func (x *PushRequest) GetDryRun() bool {
 func (x *PushRequest) GetStream() string {
 	if x != nil {
 		return x.Stream
+	}
+	return ""
+}
+
+func (x *PushRequest) GetPreview() bool {
+	if x != nil {
+		return x.Preview
+	}
+	return false
+}
+
+func (x *PushRequest) GetOverlayOriginKind() string {
+	if x != nil {
+		return x.OverlayOriginKind
+	}
+	return ""
+}
+
+func (x *PushRequest) GetOverlayOriginRef() string {
+	if x != nil {
+		return x.OverlayOriginRef
+	}
+	return ""
+}
+
+func (x *PushRequest) GetOverlayHead() string {
+	if x != nil {
+		return x.OverlayHead
 	}
 	return ""
 }
@@ -709,7 +752,14 @@ type PullRequest struct {
 	Stream string `protobuf:"bytes,6,opt,name=stream,proto3" json:"stream,omitempty"`
 	// The file the last known translations are kept in, as `--last-known`
 	// names it. Empty keeps them in the checkout's sync state.
-	LastKnown     string `protobuf:"bytes,7,opt,name=last_known,json=lastKnown,proto3" json:"last_known,omitempty"`
+	LastKnown string `protobuf:"bytes,7,opt,name=last_known,json=lastKnown,proto3" json:"last_known,omitempty"`
+	// The release tag to pull at, as `--at` names it: the translations the tag
+	// holds rather than the live ones. Empty pulls the live stream.
+	At string `protobuf:"bytes,8,opt,name=at,proto3" json:"at,omitempty"`
+	// The published bundle to pull from, as `--bundle` names it: the URL or
+	// path of a bundle pointer or manifest. The daemon reads nothing from the
+	// server for it. Empty pulls from the server.
+	Bundle        string `protobuf:"bytes,9,opt,name=bundle,proto3" json:"bundle,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -793,6 +843,20 @@ func (x *PullRequest) GetLastKnown() string {
 	return ""
 }
 
+func (x *PullRequest) GetAt() string {
+	if x != nil {
+		return x.At
+	}
+	return ""
+}
+
+func (x *PullRequest) GetBundle() string {
+	if x != nil {
+		return x.Bundle
+	}
+	return ""
+}
+
 type PullResponse struct {
 	state        protoimpl.MessageState `protogen:"open.v1"`
 	BlocksPulled int32                  `protobuf:"varint,1,opt,name=blocks_pulled,json=blocksPulled,proto3" json:"blocks_pulled,omitempty"`
@@ -837,7 +901,8 @@ type PullResponse struct {
 	// source, so it was not written, and its block keeps what the file held.
 	// Each names its rule. A held translation never fails the pull.
 	Held []*UnwrittenEdition `protobuf:"bytes,14,rep,name=held,proto3" json:"held,omitempty"`
-	// Which translations the pull wrote: "live" (the server's), "last-known"
+	// Which translations the pull wrote: "live" (the server's), "pinned" (the
+	// ones the release tag PullRequest.at holds), "last-known"
 	// (the last pull that reached the server, when this one could not) or
 	// "source" (none: the server could not be reached and no pull had recorded
 	// any). level_reason says why a pull fell back. Empty from a plugin older
@@ -1113,6 +1178,10 @@ type HealthResponse struct {
 	Version string                 `protobuf:"bytes,1,opt,name=version,proto3" json:"version,omitempty"`
 	// uptime in seconds since the daemon started.
 	UptimeSeconds int64 `protobuf:"varint,2,opt,name=uptime_seconds,json=uptimeSeconds,proto3" json:"uptime_seconds,omitempty"`
+	// The request fields this daemon acts on beyond those every daemon takes,
+	// so a caller can refuse rather than have an older daemon ignore one:
+	// "push.preview" for PushRequest.preview.
+	Features      []string `protobuf:"bytes,3,rep,name=features,proto3" json:"features,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1159,6 +1228,13 @@ func (x *HealthResponse) GetUptimeSeconds() int64 {
 		return x.UptimeSeconds
 	}
 	return 0
+}
+
+func (x *HealthResponse) GetFeatures() []string {
+	if x != nil {
+		return x.Features
+	}
+	return nil
 }
 
 type ShutdownRequest struct {
@@ -1277,13 +1353,18 @@ const file_core_plugin_proto_v1_connector_proto_rawDesc = "" +
 	"\vdirty_count\x18\x05 \x01(\x05R\n" +
 	"dirtyCount\"G\n" +
 	"\x11ListFilesResponse\x122\n" +
-	"\x05files\x18\x01 \x03(\v2\x1c.neokapi.plugin.v1.FileEntryR\x05files\"\xa3\x01\n" +
+	"\x05files\x18\x01 \x03(\v2\x1c.neokapi.plugin.v1.FileEntryR\x05files\"\xd2\x02\n" +
 	"\vPushRequest\x127\n" +
 	"\aproject\x18\x01 \x01(\v2\x1d.neokapi.plugin.v1.ProjectRefR\aproject\x12\x14\n" +
 	"\x05paths\x18\x02 \x03(\tR\x05paths\x12\x14\n" +
 	"\x05force\x18\x03 \x01(\bR\x05force\x12\x17\n" +
 	"\adry_run\x18\x04 \x01(\bR\x06dryRun\x12\x16\n" +
-	"\x06stream\x18\x05 \x01(\tR\x06stream\"\xc3\x05\n" +
+	"\x06stream\x18\x05 \x01(\tR\x06stream\x12\x18\n" +
+	"\apreview\x18\x06 \x01(\bR\apreview\x12.\n" +
+	"\x13overlay_origin_kind\x18\b \x01(\tR\x11overlayOriginKind\x12,\n" +
+	"\x12overlay_origin_ref\x18\t \x01(\tR\x10overlayOriginRef\x12!\n" +
+	"\foverlay_head\x18\n" +
+	" \x01(\tR\voverlayHeadJ\x04\b\a\x10\bR\fpull_request\"\xc3\x05\n" +
 	"\fPushResponse\x12#\n" +
 	"\rblocks_pushed\x18\x01 \x01(\x05R\fblocksPushed\x12#\n" +
 	"\rassets_pushed\x18\x02 \x01(\x05R\fassetsPushed\x12#\n" +
@@ -1306,7 +1387,7 @@ const file_core_plugin_proto_v1_connector_proto_rawDesc = "" +
 	"\x11terminology_error\x18\x10 \x01(\tR\x10terminologyError\x12\x16\n" +
 	"\x06report\x18\x11 \x01(\tR\x06report\x12)\n" +
 	"\x10automation_error\x18\x12 \x01(\tR\x0fautomationError\x12\x16\n" +
-	"\x06stream\x18\x13 \x01(\tR\x06stream\"\xef\x01\n" +
+	"\x06stream\x18\x13 \x01(\tR\x06stream\"\x97\x02\n" +
 	"\vPullRequest\x127\n" +
 	"\aproject\x18\x01 \x01(\v2\x1d.neokapi.plugin.v1.ProjectRefR\aproject\x12\x18\n" +
 	"\alocales\x18\x02 \x03(\tR\alocales\x12\x14\n" +
@@ -1315,7 +1396,9 @@ const file_core_plugin_proto_v1_connector_proto_rawDesc = "" +
 	"\x0flists_unwritten\x18\x05 \x01(\bR\x0elistsUnwritten\x12\x16\n" +
 	"\x06stream\x18\x06 \x01(\tR\x06stream\x12\x1d\n" +
 	"\n" +
-	"last_known\x18\a \x01(\tR\tlastKnown\"\xc1\x05\n" +
+	"last_known\x18\a \x01(\tR\tlastKnown\x12\x0e\n" +
+	"\x02at\x18\b \x01(\tR\x02at\x12\x16\n" +
+	"\x06bundle\x18\t \x01(\tR\x06bundle\"\xc1\x05\n" +
 	"\fPullResponse\x12#\n" +
 	"\rblocks_pulled\x18\x01 \x01(\x05R\fblocksPulled\x12#\n" +
 	"\rfiles_written\x18\x02 \x01(\x05R\ffilesWritten\x12#\n" +
@@ -1340,10 +1423,11 @@ const file_core_plugin_proto_v1_connector_proto_rawDesc = "" +
 	"\blanguage\x18\x03 \x01(\tR\blanguage\x12\x16\n" +
 	"\x06reason\x18\x04 \x01(\tR\x06reason\x12\x12\n" +
 	"\x04rule\x18\x05 \x01(\tR\x04rule\"\x0f\n" +
-	"\rHealthRequest\"Q\n" +
+	"\rHealthRequest\"m\n" +
 	"\x0eHealthResponse\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\tR\aversion\x12%\n" +
-	"\x0euptime_seconds\x18\x02 \x01(\x03R\ruptimeSeconds\"6\n" +
+	"\x0euptime_seconds\x18\x02 \x01(\x03R\ruptimeSeconds\x12\x1a\n" +
+	"\bfeatures\x18\x03 \x03(\tR\bfeatures\"6\n" +
 	"\x0fShutdownRequest\x12#\n" +
 	"\rgrace_seconds\x18\x01 \x01(\x05R\fgraceSeconds\"\x12\n" +
 	"\x10ShutdownResponse2\xd1\x02\n" +

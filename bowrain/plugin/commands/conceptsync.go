@@ -1,11 +1,14 @@
 package commands
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -25,6 +28,7 @@ import (
 	"github.com/neokapi/neokapi/host/venue/config"
 	bproject "github.com/neokapi/neokapi/host/venue/project"
 	bconn "github.com/neokapi/neokapi/host/venue/source"
+	"github.com/neokapi/neokapi/host/venue/transfer"
 	"github.com/neokapi/neokapi/terms"
 	"golang.org/x/sync/errgroup"
 )
@@ -98,10 +102,12 @@ type termRemovePayload struct {
 	ConceptID string `json:"concept_id"`
 	Locale    string `json:"locale"`
 	Text      string `json:"text"`
+	From      string `json:"from"`
 }
 
 type relationAddPayload struct {
-	Relation termtypes.ConceptRelation `json:"relation"`
+	Relation termtypes.ConceptRelation  `json:"relation"`
+	Replaces *termtypes.ConceptRelation `json:"replaces,omitempty"`
 }
 
 // ---------------------------------------------------------------------------
@@ -165,7 +171,7 @@ const conceptPushOrigin = "kapi-push/concepts"
 //
 // tb is the project's terms store, handed in rather than opened: it is a schema
 // of the project's one store, and the handle belongs to the caller's App.
-func PullConcepts(ctx context.Context, client *apiclient.BowrainClient, tb terms.Store, dryRun bool) (*PullConceptsResult, *bproject.ConceptBaseline, error) {
+func PullConcepts(ctx context.Context, client *apiclient.Client, tb terms.Store, dryRun bool) (*PullConceptsResult, *bproject.ConceptBaseline, error) {
 	concepts, kept, err := fetchServerConcepts(ctx, client)
 	if err != nil {
 		return nil, nil, err
@@ -206,7 +212,7 @@ func PullConcepts(ctx context.Context, client *apiclient.BowrainClient, tb terms
 // recipe-owned (the local store is the authority) so the only thing a push
 // needs from the server is what it already holds, to avoid proposing something
 // twice. That is a re-askable fact, not state the client must have persisted.
-func fetchServerConcepts(ctx context.Context, client *apiclient.BowrainClient) ([]termtypes.Concept, []termtypes.ConceptRelation, error) {
+func fetchServerConcepts(ctx context.Context, client *apiclient.Client) ([]termtypes.Concept, []termtypes.ConceptRelation, error) {
 	known := map[string]bool{}
 	var (
 		concepts   []termtypes.Concept
@@ -281,7 +287,7 @@ func writeConceptsToTerms(ctx context.Context, tb terms.Store, concepts []termty
 // fetchConceptRelations fetches the typed relations touching every concept in
 // conceptIDs using a bounded parallel fan-out, de-duplicated by relation ID and
 // sorted by ID so the pull stays deterministic despite the concurrent fetch.
-func fetchConceptRelations(ctx context.Context, client *apiclient.BowrainClient, conceptIDs []string) ([]termtypes.ConceptRelation, error) {
+func fetchConceptRelations(ctx context.Context, client *apiclient.Client, conceptIDs []string) ([]termtypes.ConceptRelation, error) {
 	g, ctx := errgroup.WithContext(ctx)
 	g.SetLimit(conceptPullRelationConcurrency)
 
@@ -325,19 +331,10 @@ func buildBaseline(concepts []termtypes.Concept, relations []termtypes.ConceptRe
 		Relations: make(map[string]bproject.BaselineRelation, len(relations)),
 	}
 	for _, c := range concepts {
-		bc := bproject.BaselineConcept{Domain: c.Domain, Definition: c.Definition, DoNotTranslate: c.DoNotTranslate}
-		for _, t := range c.Terms {
-			bc.Terms = append(bc.Terms, bproject.BaselineTerm{
-				Text:         t.Text,
-				Locale:       string(t.Locale),
-				Status:       string(t.Status),
-				PartOfSpeech: t.PartOfSpeech,
-				Gender:       t.Gender,
-				Note:         t.Note,
-				Forms:        t.Forms,
-			})
+		b.Concepts[c.ID] = bproject.BaselineConcept{
+			Domain: c.Domain, Definition: c.Definition, DoNotTranslate: c.DoNotTranslate,
+			Terms: baselineTerms(venue.TermInfos(c.Terms)),
 		}
-		b.Concepts[c.ID] = bc
 	}
 	for _, r := range relations {
 		b.Relations[r.ID] = bproject.BaselineRelation{
@@ -345,9 +342,89 @@ func buildBaseline(concepts []termtypes.Concept, relations []termtypes.ConceptRe
 			TargetID:     r.TargetID,
 			RelationType: r.RelationType,
 			Note:         r.Note,
+			Pulled:       &r,
 		}
 	}
 	return b
+}
+
+// baselineTerms is a concept's terms as the baseline records them.
+func baselineTerms(infos []apiclient.TermInfo) []bproject.BaselineTerm {
+	var out []bproject.BaselineTerm
+	for _, t := range infos {
+		out = append(out, bproject.BaselineTerm{
+			Text: t.Text, Locale: t.Locale, Status: t.Status,
+			PartOfSpeech: t.PartOfSpeech, Gender: t.Gender, Note: t.Note, Forms: t.Forms,
+		})
+	}
+	return out
+}
+
+// baselineAfterPush is the baseline a project diffs against once the server
+// applied edits: base with every direct edit the server holds under the id
+// the push named. An edit waiting in a change-set or as a suggestion is left
+// out, so the next push still carries it. It returns base when the server
+// does not report what it holds, and nil for a project with no baseline,
+// whose next push reads the workspace for one.
+func baselineAfterPush(base *bproject.ConceptBaseline, edits *apiclient.TermsEdits, outcome *venue.PushTermsOutcome) *bproject.ConceptBaseline {
+	if base == nil || edits.Empty() || outcome == nil || !outcome.KeepsIDs {
+		return base
+	}
+	waits := make(map[string]bool, len(outcome.Suggested))
+	for _, id := range outcome.Suggested {
+		waits[id] = true
+	}
+	out := &bproject.ConceptBaseline{
+		Concepts:  make(map[string]bproject.BaselineConcept, len(base.Concepts)+len(edits.Creates)),
+		Relations: make(map[string]bproject.BaselineRelation, len(base.Relations)+len(edits.RelationAdds)),
+	}
+	maps.Copy(out.Concepts, base.Concepts)
+	maps.Copy(out.Relations, base.Relations)
+	for _, c := range edits.Creates {
+		if !waits[c.ID] {
+			out.Concepts[c.ID] = bproject.BaselineConcept{Domain: c.Domain, Definition: c.Definition, Terms: baselineTerms(c.Terms)}
+		}
+	}
+	for _, u := range edits.Updates {
+		if !waits[u.ConceptID] {
+			// The terms an update carries keep the status a change-set has yet
+			// to change, so what it proposes stays a difference.
+			held := out.Concepts[u.ConceptID]
+			held.Domain, held.Definition, held.Terms = u.Concept.Domain, u.Concept.Definition, baselineTerms(u.Concept.Terms)
+			out.Concepts[u.ConceptID] = held
+		}
+	}
+	for _, a := range edits.RelationAdds {
+		if r := a.Relation; !waits[r.ID] {
+			out.Relations[r.ID] = bproject.BaselineRelation{
+				SourceID: a.SourceID, TargetID: r.TargetID, RelationType: r.RelationType, Note: r.Note,
+				Pulled: &termtypes.ConceptRelation{
+					ID: r.ID, SourceID: a.SourceID, TargetID: r.TargetID, RelationType: r.RelationType, Note: r.Note, Validity: r.Validity,
+				},
+			}
+		}
+	}
+	for _, r := range edits.RelationRemoves {
+		if !waits[r.RelationID] {
+			delete(out.Relations, r.RelationID)
+		}
+	}
+	return out
+}
+
+// advanceConceptBaseline records on conn, which saves it when it closes, what
+// the server confirmed of a push's terminology edits. A push the server has
+// not confirmed yet changes nothing: the next push sends the edits again
+// under the same ids, and the server holds them already.
+func advanceConceptBaseline(proj *bproject.Project, conn *bconn.Connector, edits *apiclient.TermsEdits, pr *transfer.PushResult) {
+	if edits.Empty() || pr.DryRun || pr.PartsPending || pr.Terms == nil {
+		return
+	}
+	base := bproject.LoadSyncCache(proj.Layout).ConceptBaseline
+	if base == nil {
+		return
+	}
+	conn.SetConceptBaseline(baselineAfterPush(base, edits, pr.Terms))
 }
 
 // conceptInfoToConcept maps a server concept DTO into the framework terms
@@ -384,24 +461,18 @@ func conceptInfoToConcept(ci apiclient.ConceptInfo) termtypes.Concept {
 // workspace baseline: ordinary edits that apply directly, and governed ones
 // bundled into one proposal. It returns nil when tb is nil or nothing changed.
 // When no baseline was pulled yet it reads the workspace's terminology to
-// establish one, so an empty workspace makes every local concept a create.
+// establish one (seedBaseline), so an empty workspace makes every local
+// concept a create, and a push from a project that never pulled removes
+// nothing.
 //
 // expectedTerms is the terms component of the ref this project last observed,
 // carried on the proposal. The plan is a DIFF against the baseline, so a
 // workspace whose terminology moved since makes every governed op a proposal
 // about a state that no longer exists, and the server refuses the push.
-func PlanConcepts(ctx context.Context, client *apiclient.BowrainClient, tb terms.Store, baseline *bproject.ConceptBaseline, expectedTerms string) (*apiclient.TermsEdits, error) {
+func PlanConcepts(ctx context.Context, client *apiclient.Client, tb terms.Store, baseline *bproject.ConceptBaseline, expectedTerms string) (*apiclient.TermsEdits, error) {
 	if tb == nil {
 		return nil, nil
 	}
-	if baseline == nil {
-		serverConcepts, serverRels, err := fetchServerConcepts(ctx, client)
-		if err != nil {
-			return nil, fmt.Errorf("read workspace terminology to seed against: %w", err)
-		}
-		baseline = buildBaseline(serverConcepts, serverRels)
-	}
-
 	local, err := tb.Concepts(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("read local concepts: %w", err)
@@ -409,6 +480,13 @@ func PlanConcepts(ctx context.Context, client *apiclient.BowrainClient, tb terms
 	localRels, err := tb.ListRelations(ctx, nil)
 	if err != nil {
 		return nil, fmt.Errorf("read local relations: %w", err)
+	}
+	if baseline == nil {
+		serverConcepts, serverRels, err := fetchServerConcepts(ctx, client)
+		if err != nil {
+			return nil, fmt.Errorf("read workspace terminology to seed against: %w", err)
+		}
+		local, baseline = seedBaseline(local, localRels, serverConcepts, serverRels)
 	}
 
 	plan := buildPushPlan(local, localRels, baseline)
@@ -418,6 +496,70 @@ func PlanConcepts(ctx context.Context, client *apiclient.BowrainClient, tb terms
 	name := "kapi push " + time.Now().UTC().Format("2006-01-02 15:04")
 	desc := fmt.Sprintf("Governed terminology edits proposed by kapi push: %d operation(s).", len(plan.governed))
 	return plan.edits(name, desc, expectedTerms), nil
+}
+
+// seedBaseline is what a project that never pulled diffs against: what the
+// workspace holds of the concepts and relations the project has too. Nothing
+// says the project removed what it lacks, since it never had it. So the rest
+// of the workspace is left out, and each concept both hold is returned with
+// the values only the workspace has.
+func seedBaseline(local []termtypes.Concept, localRels []termtypes.ConceptRelation, server []termtypes.Concept, serverRels []termtypes.ConceptRelation) ([]termtypes.Concept, *bproject.ConceptBaseline) {
+	held := make(map[string]termtypes.Concept, len(server))
+	for _, c := range server {
+		held[c.ID] = c
+	}
+	merged := make([]termtypes.Concept, 0, len(local))
+	var shared []termtypes.Concept
+	for _, c := range local {
+		if at, ok := held[c.ID]; ok {
+			shared = append(shared, at)
+			c = fillConcept(c, at)
+		}
+		merged = append(merged, c)
+	}
+	here := make(map[string]bool, len(localRels))
+	for _, r := range localRels {
+		here[r.ID] = true
+	}
+	var rels []termtypes.ConceptRelation
+	for _, r := range serverRels {
+		if here[r.ID] {
+			rels = append(rels, r)
+		}
+	}
+	return merged, buildBaseline(shared, rels)
+}
+
+// fillConcept is c with each value it leaves empty, and each term it lacks,
+// taken from what the workspace holds.
+func fillConcept(c, held termtypes.Concept) termtypes.Concept {
+	c.Domain = cmp.Or(c.Domain, held.Domain)
+	c.Definition = cmp.Or(c.Definition, held.Definition)
+	c.DoNotTranslate = c.DoNotTranslate || held.DoNotTranslate
+	at := make(map[termtypes.TermKey]int, len(c.Terms))
+	c.Terms = slices.Clone(c.Terms)
+	for i, t := range c.Terms {
+		at[termIdentity(t)] = i
+	}
+	for _, h := range held.Terms {
+		i, ok := at[termIdentity(h)]
+		if !ok {
+			c.Terms = append(c.Terms, h)
+			continue
+		}
+		t := &c.Terms[i]
+		t.PartOfSpeech = cmp.Or(t.PartOfSpeech, h.PartOfSpeech)
+		t.Gender = cmp.Or(t.Gender, h.Gender)
+		t.Note = cmp.Or(t.Note, h.Note)
+		t.CompetitorTerm = t.CompetitorTerm || h.CompetitorTerm
+		if len(t.Forms) == 0 {
+			t.Forms = h.Forms
+		}
+		if t.Validity == nil {
+			t.Validity = h.Validity
+		}
+	}
+	return c
 }
 
 // pushPlan is the classified diff a concept push executes: ordinary edits that
@@ -503,10 +645,11 @@ func buildPushPlan(local []termtypes.Concept, localRels []termtypes.ConceptRelat
 			// preferred, or a concept carrying the do-not-translate flag, is
 			// governed (the direct POST would 409), so route the whole concept
 			// through a change-set; otherwise create it directly.
-			if conceptHasGovernedTerm(c) || c.DoNotTranslate {
+			if terms.GovernedCreate(c.Terms) || c.DoNotTranslate {
 				plan.governed = append(plan.governed, newOp(opConceptCreate, conceptCreatePayload{Concept: c}))
 			} else {
 				plan.creates = append(plan.creates, apiclient.CreateConceptParams{
+					ID:         c.ID,
 					ProjectID:  c.ProjectID,
 					Domain:     c.Domain,
 					Definition: c.Definition,
@@ -574,7 +717,7 @@ func diffConceptTerms(conceptID string, local termtypes.Concept, base bproject.B
 		key := termIdentity(lt)
 		bt, inBase := baseByID[key]
 		if !inBase {
-			if isGovernedStatus(lt.Status) {
+			if terms.IsGovernedStatus(lt.Status) {
 				govOps = append(govOps, newOp(opTermAdd, termAddPayload{ConceptID: conceptID, Term: lt}))
 				continue
 			}
@@ -597,19 +740,17 @@ func diffConceptTerms(conceptID string, local termtypes.Concept, base bproject.B
 		ordinary = append(ordinary, lt)
 	}
 
-	// Terms removed locally that carried a FORBIDDEN status: route the removal
-	// through the change-set and keep the term in the ordinary PUT. Only
-	// un-forbidding is governed server-side (governedConceptUpdate); removing a
-	// preferred or any other term applies directly via the PUT below.
+	// Keep the original term in the direct update until removal is approved.
 	for _, bt := range base.Terms {
 		if _, ok := localByID[bt.TermIdentity()]; ok {
 			continue
 		}
-		if model.TermStatus(bt.Status) == model.TermForbidden {
+		if terms.IsGovernedStatus(model.TermStatus(bt.Status)) {
 			govOps = append(govOps, newOp(opTermRemove, termRemovePayload{
 				ConceptID: conceptID,
 				Locale:    bt.Locale,
 				Text:      bt.Text,
+				From:      bt.Status,
 			}))
 			ordinary = append(ordinary, baselineTermToTerm(bt))
 		}
@@ -620,8 +761,10 @@ func diffConceptTerms(conceptID string, local termtypes.Concept, base bproject.B
 
 // diffRelations classifies relation changes. An added REPLACED_BY relation is
 // governed; every other add is an ordinary direct add. Removals are ordinary
-// (the server ungates relation deletes). Relations are matched by ID; in-place
-// edits to an existing edge are not diffed (edges are effectively immutable).
+// (the server ungates relation deletes). Relations are matched by ID. A change
+// to a relation the workspace holds is proposed when the relation is
+// REPLACED_BY before or after it, and names the content it replaces. A change
+// to any other relation is not sent.
 func diffRelations(local []termtypes.ConceptRelation, baseline *bproject.ConceptBaseline) ([]relationAdd, []relationRemove, []apiclient.ChangeSetOpInput) {
 	localByID := make(map[string]termtypes.ConceptRelation, len(local))
 	localIDs := make([]string, 0, len(local))
@@ -641,10 +784,14 @@ func diffRelations(local []termtypes.ConceptRelation, baseline *bproject.Concept
 	)
 
 	for _, id := range localIDs {
-		if _, ok := baseline.Relations[id]; ok {
+		r := localByID[id]
+		if held, ok := baseline.Relations[id]; ok {
+			if was := held.Pulled; was != nil && !sameRelation(*was, r) &&
+				(was.RelationType == graph.LabelReplacedBy || r.RelationType == graph.LabelReplacedBy) {
+				gov = append(gov, newOp(opRelationAdd, relationAddPayload{Relation: r, Replaces: was}))
+			}
 			continue
 		}
-		r := localByID[id]
 		if r.RelationType == graph.LabelReplacedBy {
 			gov = append(gov, newOp(opRelationAdd, relationAddPayload{Relation: r}))
 			continue
@@ -652,6 +799,7 @@ func diffRelations(local []termtypes.ConceptRelation, baseline *bproject.Concept
 		adds = append(adds, relationAdd{
 			sourceID: r.SourceID,
 			params: apiclient.AddRelationParams{
+				ID:           r.ID,
 				TargetID:     r.TargetID,
 				RelationType: r.RelationType,
 				Note:         r.Note,
@@ -674,6 +822,34 @@ func diffRelations(local []termtypes.ConceptRelation, baseline *bproject.Concept
 	}
 
 	return adds, removes, gov
+}
+
+// sameRelation reports whether two relations with one id say the same.
+func sameRelation(a, b termtypes.ConceptRelation) bool {
+	return a.SourceID == b.SourceID && a.TargetID == b.TargetID &&
+		a.RelationType == b.RelationType && a.Note == b.Note && sameValidity(a.Validity, b.Validity)
+}
+
+// sameValidity reports whether two windows hold at the same times and tags. A
+// window that limits nothing is the same as none.
+func sameValidity(a, b *graph.Validity) bool {
+	var x, y graph.Validity
+	if a != nil {
+		x = *a
+	}
+	if b != nil {
+		y = *b
+	}
+	return sameInstant(x.ValidFrom, y.ValidFrom) && sameInstant(x.ValidTo, y.ValidTo) && maps.Equal(x.Tags, y.Tags)
+}
+
+// sameInstant compares two times as the workspace stores them, to the
+// microsecond.
+func sameInstant(a, b *time.Time) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return a.Truncate(time.Microsecond).Equal(b.Truncate(time.Microsecond))
 }
 
 // ---------------------------------------------------------------------------
@@ -911,7 +1087,7 @@ func PullProjectConcepts(ctx context.Context, proj *bproject.Project, dryRun boo
 // is a failure and must be returned as one. Swallowed with `return nil, nil`,
 // it lets a push carry every block and none of the terminology while reporting
 // success.
-func knowledgeClient(proj *bproject.Project) (*apiclient.BowrainClient, error) {
+func knowledgeClient(proj *bproject.Project) (*apiclient.Client, error) {
 	if bproject.LoadSyncCache(proj.Layout).ClaimToken != "" {
 		return nil, nil
 	}
@@ -1028,24 +1204,6 @@ func newOp(op string, payload any) apiclient.ChangeSetOpInput {
 // governed-transition identity for terms.
 func termIdentity(t termtypes.Term) termtypes.TermKey {
 	return termtypes.TermIdentity(t)
-}
-
-// isGovernedStatus reports whether a term status is one a governed transition
-// targets (forbidden or preferred), the statuses whose creation/addition the
-// server refuses on the direct path.
-func isGovernedStatus(s model.TermStatus) bool {
-	return s == model.TermForbidden || s == model.TermPreferred
-}
-
-// conceptHasGovernedTerm reports whether any of a concept's terms carries a
-// governed (forbidden/preferred) status.
-func conceptHasGovernedTerm(c termtypes.Concept) bool {
-	for _, t := range c.Terms {
-		if isGovernedStatus(t.Status) {
-			return true
-		}
-	}
-	return false
 }
 
 // ordinaryConceptChanged reports whether a concept's ordinary, directly-pushable

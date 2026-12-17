@@ -23,6 +23,8 @@ import (
 	"github.com/neokapi/neokapi/bowrain/billing"
 	"github.com/neokapi/neokapi/bowrain/cmd/internal/boot"
 	"github.com/neokapi/neokapi/bowrain/crypto"
+	"github.com/neokapi/neokapi/bowrain/functionrunner"
+	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/bowrain/migrations"
 	"github.com/neokapi/neokapi/bowrain/observe"
 	pb "github.com/neokapi/neokapi/bowrain/proto/v1"
@@ -298,6 +300,11 @@ func run() error {
 	if v := os.Getenv("BOWRAIN_PLATFORM_BASE_URL"); v != "" {
 		cfg.PlatformBaseURL = v
 	}
+	// The workspaces allowed the simulated pseudo-ai provider, by id.
+	cfg.PseudoAI = jobs.ParsePseudoAIAccess(os.Getenv(jobs.PseudoAIWorkspacesEnv))
+	if n := cfg.PseudoAI.Len(); n > 0 {
+		slog.Info("pseudo-ai provider enabled", "workspaces", n)
+	}
 	if envWebUI := os.Getenv("BOWRAIN_WEB_UI_DIR"); envWebUI != "" {
 		cfg.WebUIDir = envWebUI
 	}
@@ -321,6 +328,16 @@ func run() error {
 	if v := os.Getenv("BOWRAIN_AGENT_MAX_CONCURRENT"); v != "" {
 		if n, err := strconv.Atoi(v); err == nil {
 			cfg.AgentMaxConcurrent = n
+		}
+	}
+	if v := os.Getenv("BOWRAIN_CONNECTOR_DELIVERY_MAX"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			cfg.ConnectorDeliveryMax = n
+		}
+	}
+	if v := os.Getenv("BOWRAIN_CONNECTOR_DELIVERY_WORKSPACE_MAX"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			cfg.ConnectorDeliveryWorkspaceMax = n
 		}
 	}
 	if v := os.Getenv("BOWRAIN_AGENT_DOCKER_HOST"); v != "" {
@@ -475,8 +492,8 @@ func run() error {
 	}
 	if cfg.JWTSecret != "" {
 		grpcOpts = append(grpcOpts,
-			grpc.ChainUnaryInterceptor(server.GRPCAuthUnaryInterceptor(cfg.JWTSecret)),
-			grpc.ChainStreamInterceptor(server.GRPCAuthStreamInterceptor(cfg.JWTSecret)),
+			grpc.ChainUnaryInterceptor(server.GRPCAuthUnaryInterceptor(cfg.JWTSecret, srv.AuthStore)),
+			grpc.ChainStreamInterceptor(server.GRPCAuthStreamInterceptor(cfg.JWTSecret, srv.AuthStore)),
 		)
 	}
 	grpcOpts = append(grpcOpts, server.GRPCKeepaliveOptions()...)
@@ -490,6 +507,12 @@ func run() error {
 	// Graceful shutdown: start server in a goroutine, wait for signal.
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
+
+	// Hosted functions: probe the runner when BOWRAIN_FUNCTIONS_ENABLED is
+	// set, so turning them on is visible in the logs and on /api/v1/ready
+	// before any request uses them.
+	srv.FunctionRunner = functionrunner.ProbeFromEnv(slog.Default())
+	go srv.FunctionRunner.Run(ctx)
 
 	addr := fmt.Sprintf("%s:%d", cfg.Host, cfg.Port)
 	errCh := make(chan error, 1)

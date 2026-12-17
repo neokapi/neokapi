@@ -66,14 +66,24 @@ func (s *Server) subscribeShipGatesOnPush() {
 // cannot be recorded is logged and its event is skipped, so a write never fails
 // over an announcement.
 func (s *Server) announceShipGates(ctx context.Context, proj *store.Project, stream string, stats *store.TranslationDashboardStats) {
-	if s.EventBus == nil || proj == nil || stats == nil {
+	if proj == nil || stats == nil {
+		return
+	}
+	stream = runStream(stream)
+	// An overlay shows its ship states where it came from, such as a pull
+	// request's check (#4487): no quality.gate event, so no notification,
+	// automation or feed entry, and no failure record to clear later.
+	if st := s.overlayRow(ctx, proj.ID, stream); st != nil {
+		s.reportOverlay(ctx, proj, st, stats)
+		return
+	}
+	if s.EventBus == nil {
 		return
 	}
 	failures, ok := store.ShipGateFailures(s.ContentStore)
 	if !ok {
 		return
 	}
-	stream = runStream(stream)
 	slug := s.workspaceSlug(ctx, "", proj.WorkspaceID)
 
 	for _, ls := range stats.LocaleStats {
@@ -126,10 +136,12 @@ func (s *Server) announceShipGates(ctx context.Context, proj *store.Project, str
 // announces what changed. It serves a caller that holds no dashboard stats: a
 // write that changed the project, or a convergence run that has just finished.
 func (s *Server) announceShipGatesForProject(ctx context.Context, projectID, stream string) {
-	if s.EventBus == nil || s.ContentStore == nil {
+	if s.ContentStore == nil {
 		return
 	}
-	if _, ok := store.ShipGateFailures(s.ContentStore); !ok {
+	// Gates are announced only with a bus and a failure record; an overlay's
+	// state is reported to its origin without either.
+	if _, ok := store.ShipGateFailures(s.ContentStore); (!ok || s.EventBus == nil) && s.overlayRow(ctx, projectID, runStream(stream)) == nil {
 		return
 	}
 	proj, err := s.ContentStore.GetProject(ctx, projectID)

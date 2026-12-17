@@ -1,0 +1,97 @@
+id: 10-cli-points-and-voice
+title: Ạṣḳ ạ f̣ịḷẹ ẉḥẹṛẹ ịṭ ṣịṭṣ
+subtitle: "Ṭḥṛẹẹ ṣụṛf̣ạçẹṣ, ṭẉọ ḅṛạṇḍṣ, ạṇḍ ọṇẹ çọṃṃạṇḍ ṭḥạṭ ạṇṣẉẹṛṣ f̣ọṛ ạṇỵ ọf̣ ṭḥẹṃ."
+kind: use-case
+publishAs: cli-points-and-voice
+# A scripted plain-shell demo: every command is deterministic and offline, so it
+# runs for real and its output is recorded exactly.
+#
+# `fixtures/context/voice.yaml` holds the voice the recipe binds by name.
+# `setup:` imports it into the sandbox's store: the voice stays a voice, and its
+# word rules move into the project's terms. The partner page uses the forbidden
+# term among them.
+#
+# One `kapi check` run exits 3 on purpose and declares it with `expectExit: 3`.
+# A take where that check passes fails the capture.
+terminal: shell
+brand: kapi
+cwd: ~/voltway
+needsAi: false
+# The sandbox IS the project: a recipe at its root, so every command reads the
+# way a user types it. The sandbox lives in os.tmpdir(), outside the repo.
+project: true
+setup:
+  - kapi store import ./context --yes
+captureTimeoutSec: 180
+aspects:
+  - coordinates, not folders
+  - the voice in force here
+  - one gate over every surface
+outro:
+  line: Ạṣḳ ạ f̣ịḷẹ ịṇ ỵọụṛ ọẉṇ ṛẹp̣ọṣịṭọṛỵ ẉḥẹṛẹ ịṭ ṣịṭṣ.
+  pointer: kapi context <path>
+
+script:
+  - comment: "Voltway sells metering software: operator documentation, console strings, and a portal that ships under a partner's brand."
+  - command: ls
+  - comment: The brand every collection inherits is a decision, so it is recorded as one rather than typed into the file.
+  - command: echo '{"op":"recipe","path":"defaults.coordinates.brand","value":"voltway"}' > coordinates.jsonl
+  - command: kapi apply coordinates.jsonl
+  - comment: Ask any file where it sits. The documentation answers with the docs channel.
+  - command: kapi context docs/quickstart.md --explain
+  - comment: The partner page is three directories away, on another brand, and answers with the portal channel.
+  - command: kapi context partner/index.md --explain
+  - comment: What a writer reads for the same path. The path selects the portal's register, so no channel is named.
+  - command: kapi context partner/index.md
+  - comment: And this is the gate, over every surface, with no flags.
+  # The gate must fail here: the forbidden word on the partner page is the beat.
+  - command: kapi check
+    expectExit: 3
+  - comment: One word, corrected at the source.
+  - command: ksed -i 's/Our seamless platform/Our unified platform/' partner/index.md
+  - command: kapi check
+
+artifacts:
+  - id: recipe
+    caption: "kapi.yaml: each surface at a point, and one of them on another brand"
+    source: report
+    report: code
+    path: kapi.yaml
+    width: 1200
+    height: 1000
+
+narration:
+  - id: title
+    kind: title
+    text: >-
+      Ọṇẹ p̣ṛọḍụçṭ ṣḥịp̣ṣ ọṇ ṭḥṛẹẹ ṣụṛf̣ạçẹṣ, ọṇẹ ọf̣ ṭḥẹṃ ụṇḍẹṛ ạ p̣ạṛṭṇẹṛ'ṣ ḅṛạṇḍ. F̣ṛọṃ ạ ṭẹṛṃịṇạḷ, ẹṿẹṛỵ f̣ịḷẹ çạṇ ṣạỵ ẉḥẹṛẹ ịṭ ṣịṭṣ ạṇḍ ẉḥạṭ ṿọịçẹ g̣ọṿẹṛṇṣ ịṭ ṭḥẹṛẹ.
+  - id: recipe
+    kind: artifact
+    artifact: recipe
+    caption: "Ạ p̣ọịṇṭ p̣ẹṛ ṣụṛf̣ạçẹ, ạṇḍ ọṇẹ çọḷḷẹçṭịọṇ ọṇ ạṇọṭḥẹṛ ḅṛạṇḍ."
+    text: >-
+      Ṭḥẹ ṛẹçịp̣ẹ ḅịṇḍṣ ẹạçḥ ṣụṛf̣ạçẹ ṭọ ạ p̣ọịṇṭ: ṭḥẹ p̣ṛọḍụçṭ, ạṇḍ ṭḥẹ çḥạṇṇẹḷ ịṭ ṣḥịp̣ṣ ọṇ. Ṭḥẹ p̣ọṛṭạḷ çọḷḷẹçṭịọṇ ṃọṿẹṣ ọṇ ọṇẹ ạx̣ịṣ ọṇḷỵ, ṭḥẹ ḅṛạṇḍ, ạṇḍ ḳẹẹp̣ṣ ṭḥẹ p̣ṛọḍụçṭ ạṇḍ ṭḥẹ çḥạṇṇẹḷ ịṭ ịṇḥẹṛịṭṣ. Ṇọṭḥịṇg̣ ḍẹçḷạṛẹṣ ạ f̣ọḷḍẹṛ ṭạx̣ọṇọṃỵ ḅẹṣịḍẹ ṭḥẹ çọṇṭẹṇṭ.
+  - id: where
+    kind: terminal
+    through: 9
+    highlight: { text: [portal, helios] }
+    caption: "Ṭẉọ f̣ịḷẹṣ, ṭḥṛẹẹ ḍịṛẹçṭọṛịẹṣ ạp̣ạṛṭ, ṭẉọ ạṇṣẉẹṛṣ."
+    text: >-
+      Ạṣḳ ṭḥẹ ḍọçụṃẹṇṭạṭịọṇ ẉḥẹṛẹ ịṭ ṣịṭṣ ạṇḍ ịṭ ạṇṣẉẹṛṣ ẉịṭḥ ṭḥẹ ḍọçṣ çḥạṇṇẹḷ. Ạṣḳ ṭḥẹ p̣ạṛṭṇẹṛ p̣ạg̣ẹ, ṭḥṛẹẹ ḍịṛẹçṭọṛịẹṣ ạẉạỵ, ạṇḍ ịṭ ạṇṣẉẹṛṣ ẉịṭḥ ṭḥẹ p̣ọṛṭạḷ çḥạṇṇẹḷ ạṇḍ ṭḥẹ Ḥẹḷịọṣ ḅṛạṇḍ. Ṭḥẹ p̣ạṭḥ ḍịḍ ṇọṭ ḍẹçịḍẹ ẹịṭḥẹṛ ạṇṣẉẹṛ, ṭḥẹ ṛẹçịp̣ẹ ḍịḍ.
+  - id: voice
+    kind: terminal
+    through: 11
+    caption: "Ṭḥẹ p̣ọṛṭạḷ'ṣ ṛẹg̣ịṣṭẹṛ, ṣẹḷẹçṭẹḍ ḅỵ ṭḥẹ p̣ạṭḥ."
+    text: >-
+      Ạṣḳ ẉḥạṭ ạp̣p̣ḷịẹṣ ṭọ ṭḥẹ p̣ạṛṭṇẹṛ p̣ạg̣ẹ ạṇḍ ṭḥẹ p̣ọṛṭạḷ'ṣ ṛẹg̣ịṣṭẹṛ çọṃẹṣ ḅạçḳ ẉịṭḥ ṇọ çḥạṇṇẹḷ ṇạṃẹḍ ọṇ ṭḥẹ çọṃṃạṇḍ ḷịṇẹ. Ṭḥẹ ạṇṣẉẹṛ ḥọḷḍṣ ṭḥẹ ṭọṇẹ, ṭḥẹ ṣṭỵḷẹ ạṇḍ ṭḥẹ ẹx̣ạṃp̣ḷẹṣ. Ṭḥẹ ṭẹṛṃṣ ạṛẹ ḥẹḷḍ ọṇçẹ f̣ọṛ ṭḥẹ ẉḥọḷẹ çọṃp̣ạṇỵ, ẉḥịçḥ ịṣ ẉḥỵ ḅọṭḥ ạṇṣẉẹṛṣ ạḅọṿẹ ḷịṣṭẹḍ ṭḥẹ ṣạṃẹ ọṇẹṣ.
+  - id: gate
+    kind: terminal
+    through: 16
+    highlight: { text: [FAILS, seamless] }
+    caption: "Ọṇẹ ẉọṛḍ f̣ạịḷṣ ṭḥẹ g̣ạṭẹ, ṭḥẹṇ ṭḥẹ ṣạṃẹ çọṃṃạṇḍ p̣ạṣṣẹṣ."
+    text: >-
+      Ṭḥẹ çọṇf̣ịg̣ụṛẹḍ çḥẹçḳṣ ṛẹạḍ ṭḥẹ ṣạṃẹ ṿọịçẹ ạṇḍ ṭẹṛṃṣ. Ọṇẹ f̣ọṛḅịḍḍẹṇ ẉọṛḍ ọṇ ṭḥẹ p̣ạṛṭṇẹṛ p̣ạg̣ẹ f̣ạịḷṣ ṭḥẹ çḥẹçḳ, ṭḥẹ çọṃṃạṇḍ ẹx̣ịṭṣ ṭḥṛẹẹ, ạṇḍ çọṛṛẹçṭịṇg̣ ṭḥẹ ṣọụṛçẹ ịṣ ẹṇọụg̣ḥ ṭọ ṃạḳẹ ṭḥẹ ịḍẹṇṭịçạḷ çọṃṃạṇḍ p̣ạṣṣ. Ṭḥẹ ṛẹṣụḷṭ çọṿẹṛṣ ṭḥẹ çọṇf̣ịg̣ụṛẹḍ ẉọṛḍịṇg̣ ṛụḷẹṣ; ịṭ ịṣ ṇọṭ ạ g̣ẹṇẹṛạḷ j̣ụḍg̣ṃẹṇṭ ọf̣ ṿọịçẹ ọṛ f̣ạçṭụạḷ ạççụṛạçỵ.
+  - id: outro
+    kind: outro
+    text: >-
+      Ṛụṇ ṭḥẹ ṣạṃẹ q̣ụẹṣṭịọṇ ạg̣ạịṇṣṭ ạ f̣ịḷẹ ịṇ ỵọụṛ ọẉṇ ṛẹp̣ọṣịṭọṛỵ, ạṇḍ ṭḥẹ ạṇṣẉẹṛ ṇạṃẹṣ ṭḥẹ p̣ọịṇṭ, ṭḥẹ ṿọịçẹ, ạṇḍ ṭḥẹ çọḷḷẹçṭịọṇ ịṭ ḅẹḷọṇg̣ṣ ṭọ.

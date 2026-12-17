@@ -47,11 +47,11 @@ func TestSubmitSupersedesOpenChangeSetFromSameOrigin(t *testing.T) {
 	h := newSummonsHarness(t)
 	ctx := context.Background()
 
-	first := h.draftWithOrigin(t, "push one", "kapi-push/concepts", "ca", "cb")
+	first := h.draftWithOrigin(t, "push one", "acme-sync/terms", "ca", "cb")
 	c, _ := h.ctx(http.MethodPost, "/api/v1/acme/changesets/"+first+"/submit", "", "author", "id", first)
 	require.NoError(t, h.srv.HandleSubmitChangeSet(c))
 
-	second := h.draftWithOrigin(t, "push two", "kapi-push/concepts", "ca", "cb", "cc")
+	second := h.draftWithOrigin(t, "push two", "acme-sync/terms", "ca", "cb", "cc")
 	c, _ = h.ctx(http.MethodPost, "/api/v1/acme/changesets/"+second+"/submit", "", "author", "id", second)
 	require.NoError(t, h.srv.HandleSubmitChangeSet(c))
 
@@ -74,11 +74,11 @@ func TestSubmitIdenticalOpsIsIdempotent(t *testing.T) {
 	h := newSummonsHarness(t)
 	ctx := context.Background()
 
-	first := h.draftWithOrigin(t, "push one", "kapi-push/concepts", "ca", "cb")
+	first := h.draftWithOrigin(t, "push one", "acme-sync/terms", "ca", "cb")
 	c, _ := h.ctx(http.MethodPost, "/api/v1/acme/changesets/"+first+"/submit", "", "author", "id", first)
 	require.NoError(t, h.srv.HandleSubmitChangeSet(c))
 
-	second := h.draftWithOrigin(t, "push two", "kapi-push/concepts", "ca", "cb")
+	second := h.draftWithOrigin(t, "push two", "acme-sync/terms", "ca", "cb")
 	c, rec := h.ctx(http.MethodPost, "/api/v1/acme/changesets/"+second+"/submit", "", "author", "id", second)
 	require.NoError(t, h.srv.HandleSubmitChangeSet(c))
 

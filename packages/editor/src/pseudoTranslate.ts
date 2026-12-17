@@ -1,81 +1,32 @@
 /**
  * Client-side pseudo-translation for the visual editor preview.
  *
- * Mirrors the accent mapping from framework/core/tools/pseudo.go so that the
- * "Pseudo" preview mode can render source text as pseudo-translated on the fly
- * without a server round-trip.
+ * The accent tables, markers and expansion come from the shared transform in
+ * `@neokapi/i18n-react/runtime/pseudo`, whose tables are generated from the Go
+ * package core/pseudo. The "Pseudo" preview therefore draws the same glyphs
+ * the catalog build writes, without a server round-trip.
  */
 
-const accentMap: Record<string, string> = {
-  a: "à", // à
-  b: "ƃ", // ƃ
-  c: "ç", // ç
-  d: "đ", // đ
-  e: "é", // é
-  f: "ƒ", // ƒ
-  g: "ĝ", // ĝ
-  h: "ĥ", // ĥ
-  i: "î", // î
-  j: "ĵ", // ĵ
-  k: "ķ", // ķ
-  l: "ļ", // ļ
-  m: "ḿ", // ḿ
-  n: "ñ", // ñ
-  o: "ö", // ö
-  p: "þ", // þ
-  q: "ǫ", // ǫ
-  r: "ŕ", // ŕ
-  s: "š", // š
-  t: "ţ", // ţ
-  u: "ü", // ü
-  v: "ṽ", // ṽ
-  w: "ŵ", // ŵ
-  x: "ẋ", // ẋ
-  y: "ý", // ý
-  z: "ž", // ž
-  A: "À", // À
-  B: "Ƃ", // Ƃ
-  C: "Ç", // Ç
-  D: "Đ", // Đ
-  E: "É", // É
-  F: "Ƒ", // Ƒ
-  G: "Ĝ", // Ĝ
-  H: "Ĥ", // Ĥ
-  I: "Î", // Î
-  J: "Ĵ", // Ĵ
-  K: "Ķ", // Ķ
-  L: "Ļ", // Ļ
-  M: "Ḿ", // Ḿ
-  N: "Ñ", // Ñ
-  O: "Ö", // Ö
-  P: "Þ", // Þ
-  Q: "Ǫ", // Ǫ
-  R: "Ŕ", // Ŕ
-  S: "Š", // Š
-  T: "Ţ", // Ţ
-  U: "Ü", // Ü
-  V: "Ṽ", // Ṽ
-  W: "Ŵ", // Ŵ
-  X: "Ẋ", // Ẋ
-  Y: "Ý", // Ý
-  Z: "Ž", // Ž
-};
+import {
+  pseudoAccent as accent,
+  pseudoTransform,
+  pseudoWrap as wrap,
+  type PseudoStyle,
+} from "@neokapi/i18n-react/runtime/pseudo";
 
-/** Accent the letters of one text run; the shade markers wrap the whole block. */
-export function pseudoAccent(text: string): string {
-  let result = "";
-  for (const ch of text) {
-    result += accentMap[ch] ?? ch;
-  }
-  return result;
+export type { PseudoStyle };
+
+/** Accent the letters of one text run; the markers wrap the whole block. */
+export function pseudoAccent(text: string, style: PseudoStyle = "qps"): string {
+  return accent(text, style);
 }
 
-/** The shade markers a pseudo-translated block is wrapped in. */
-export function pseudoWrap(text: string): string {
-  return "▒ " + text + " ▒";
+/** The markers a pseudo-translated block is wrapped in. */
+export function pseudoWrap(text: string, style: PseudoStyle = "qps"): string {
+  return wrap(text, style);
 }
 
-/** Apply pseudo-translation accent mapping to plain text. */
-export function pseudoTranslate(text: string): string {
-  return pseudoWrap(pseudoAccent(text));
+/** Pseudo-translate plain text: accents, the style's expansion, and markers. */
+export function pseudoTranslate(text: string, style: PseudoStyle = "qps"): string {
+  return pseudoTransform(text, { style });
 }

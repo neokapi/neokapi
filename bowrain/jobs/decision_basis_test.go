@@ -15,10 +15,10 @@ import (
 )
 
 // basisFixture is the three-way shape every test in this file needs, seeded in a
-// real PostgreSQL store: one unit whose translation records a basis naming
-// wording the source no longer carries (stale), one whose translation records
-// none and that no decision names (unrecorded), and one whose translation was
-// made from the source the project holds now (fresh). All three carry a
+// real PostgreSQL store. One unit's translation records a basis naming wording
+// the source no longer carries (stale). One records none, and no decision names
+// it (unrecorded). One was made from the source the project holds now (fresh).
+// All three carry a
 // French target. The basis lives on the edition (model.Edition.Derived), where
 // the stream home records it when a change set writes the translation.
 type basisFixture struct {
@@ -103,10 +103,9 @@ func (f basisFixture) storedFor(t *testing.T) map[string]*venue.StoredBlock {
 }
 
 // TestDecisionLedger_NeedsDraft pins the predicate the recycle pass partitions on
-// and the estimate prices from: a target whose recorded basis names source
-// wording the block no longer holds is work; one recorded against the current
-// source is done; one the ledger has never heard of is left alone whatever the
-// source says.
+// and the estimate prices from. A target whose recorded basis names wording the
+// block no longer holds is work. One recorded against the current source is
+// done. One the ledger has never heard of is left alone.
 func TestDecisionLedger_NeedsDraft(t *testing.T) {
 	f := newBasisFixture(t)
 	ctx := t.Context()
@@ -140,6 +139,60 @@ func TestDecisionLedger_NeedsDraft(t *testing.T) {
 	ledger = loadDecisionLedger(ctx, f.cs, f.projectID, "main")
 	assert.False(t, ledger.needsDraft(stored[basisStaleSource], "fr"),
 		"an approval of the current source settles the unit")
+}
+
+// TestDecisionLedger_NeedsDraft_DerivationNamingTheSourceLanguage: the change
+// service stamps a translation's derivation with the source language it knew
+// (core/change), and a block read back from the store names none. A stale
+// translation stamped that way is owed a draft, and the job's predicate agrees
+// with the derive's tally of the same stream (#4399).
+func TestDecisionLedger_NeedsDraft_DerivationNamingTheSourceLanguage(t *testing.T) {
+	db := pgtest.NewTestDB(t)
+	ctx := t.Context()
+	cs, err := bstore.NewPostgresStoreFromDB(db)
+	require.NoError(t, err)
+	const projectID = "proj-from-en"
+	require.NoError(t, cs.CreateProject(ctx, &store.Project{
+		ID: projectID, Name: "From en", DefaultSourceLanguage: "en",
+		TargetLanguages: []model.LocaleID{"fr"},
+		Properties:      map[string]string{"translate_after": "none"},
+	}))
+	fromEn := func(id, source, target, basis string) *model.Block {
+		b := basisBlock(id, source, target)
+		b.SetDerivation(model.EditionKey{Locale: "fr"}, &model.Derivation{From: model.EditionKey{Locale: "en"}, Rev: basis})
+		return b
+	}
+	require.NoError(t, cs.StoreBlocksForItem(ctx, projectID, "main", "ui.json", []*model.Block{
+		fromEn("stale", basisStaleSource, "Sélecteur de couleur", srcRevision("Colour picker (the wording before the fix)")),
+		fromEn("fresh", basisFreshSource, "Supprimer le compte", srcRevision(basisFreshSource)),
+	}))
+	rows, err := cs.GetBlocks(ctx, store.BlockQuery{ProjectID: projectID, Stream: "main", ItemName: "ui.json"})
+	require.NoError(t, err)
+	require.Len(t, rows, 2)
+
+	ledger := loadDecisionLedger(ctx, cs, projectID, "main")
+	owed := 0
+	for _, sb := range rows {
+		require.Empty(t, sb.Block.SourceLocale, "a stored block names no source language")
+		fr, _ := sb.Block.Edition(model.EditionKey{Locale: "fr"})
+		require.NotNil(t, fr.Derived)
+		require.Equal(t, model.LocaleID("en"), fr.Derived.From.Locale, "the store keeps the language the derivation names")
+		if ledger.needsDraft(sb, "fr") {
+			owed++
+			assert.Equal(t, basisStaleSource, sb.Block.SourceText(), "only the translation of the old wording is owed")
+		}
+	}
+	assert.Equal(t, 1, owed)
+
+	tallies, err := cs.TallyDecisionBasis(ctx, projectID, "main")
+	require.NoError(t, err)
+	tallied := 0
+	for _, tl := range tallies {
+		if tl.Variant == "fr" {
+			tallied += tl.Owed
+		}
+	}
+	assert.Equal(t, owed, tallied, "the derive's tally and the job's predicate name the same units")
 }
 
 // TestRecycleBlocks_PartitionsOnTheRecordedBasis proves the recycle pass acts on
@@ -199,7 +252,7 @@ func TestEstimateConvergence_PricesTheRunsOwnPredicate(t *testing.T) {
 	proj, err := f.cs.GetProject(ctx, f.projectID)
 	require.NoError(t, err)
 
-	est, err := EstimateConvergence(ctx, f.cs, nil, nil, proj)
+	est, err := EstimateConvergence(ctx, f.cs, nil, nil, proj, "")
 	require.NoError(t, err)
 
 	require.Len(t, est.Locales, 1)
@@ -361,7 +414,7 @@ func TestDecisionLedger_NeedsDraft_DraftedStaleUnitWaitsOnReview(t *testing.T) {
 
 	proj, err := f.cs.GetProject(ctx, f.projectID)
 	require.NoError(t, err)
-	est, err := EstimateConvergence(ctx, f.cs, nil, nil, proj)
+	est, err := EstimateConvergence(ctx, f.cs, nil, nil, proj, "")
 	require.NoError(t, err)
 	assert.Equal(t, 1, est.Totals.Pending, "the quote prices the re-draft")
 
@@ -377,7 +430,7 @@ func TestDecisionLedger_NeedsDraft_DraftedStaleUnitWaitsOnReview(t *testing.T) {
 	assert.Equal(t, srcRevision("Colour picker (the wording before the fix)"), rec.Basis)
 	assert.Equal(t, srcRevision(basisStaleSource), rec.draftBasis)
 
-	est, err = EstimateConvergence(ctx, f.cs, nil, nil, proj)
+	est, err = EstimateConvergence(ctx, f.cs, nil, nil, proj, "")
 	require.NoError(t, err)
 	assert.Zero(t, est.Totals.Pending, "the quote owes nothing for a unit awaiting review")
 
@@ -530,7 +583,7 @@ func TestDecisionLedger_NeedsDraft_RejectedUnitOwesADraft(t *testing.T) {
 
 	proj, err := f.cs.GetProject(ctx, f.projectID)
 	require.NoError(t, err)
-	est, err := EstimateConvergence(ctx, f.cs, nil, nil, proj)
+	est, err := EstimateConvergence(ctx, f.cs, nil, nil, proj, "")
 	require.NoError(t, err)
 	assert.Equal(t, 2, est.Totals.Pending, "the quote prices the stale unit and the refused one")
 
@@ -543,7 +596,7 @@ func TestDecisionLedger_NeedsDraft_RejectedUnitOwesADraft(t *testing.T) {
 	rec = ledger[decisionUnitKey{item: f.item, unit: "fresh", variant: "fr"}]
 	assert.Equal(t, venue.ReviewStateRejected, rec.ReviewState, "the verdict is still the reviewer's")
 
-	est, err = EstimateConvergence(ctx, f.cs, nil, nil, proj)
+	est, err = EstimateConvergence(ctx, f.cs, nil, nil, proj, "")
 	require.NoError(t, err)
 	assert.Equal(t, 1, est.Totals.Pending, "the quote owes nothing more for the refused unit")
 

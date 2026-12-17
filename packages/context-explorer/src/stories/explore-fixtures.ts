@@ -247,9 +247,7 @@ export const EXPLAIN_SERVER: ExplainAnswer = {
     { aspect: "constraints", status: "unavailable", note: "The server holds no recipe." },
     { aspect: "span_rules", status: "unavailable", note: "The server holds no recipe." },
   ],
-  notes: [
-    "A block resolves through its file: points finer than the file are not built yet (#4053).",
-  ],
+  notes: ["This trace covers the file. A block selector can apply different rules to this block."],
 };
 
 /** A local answer, where the recipe is read and one binding wins. */

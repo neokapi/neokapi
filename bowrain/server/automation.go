@@ -247,18 +247,6 @@ func (s *Server) doExecuteAction(ctx context.Context, action event.AutomationAct
 		cancel()
 		s.executeNotifyAction(ctx, action, ev)
 
-	case "auto_translate_new_locale":
-		newLocales := ev.Data["new_locales"]
-		wsSlug := ev.Data["workspace_slug"]
-		if newLocales == "" {
-			cancel()
-			return nil
-		}
-		locales := strings.Split(newLocales, ",")
-		s.runAction(action.Type, cancel, func() {
-			s.triggerAutoTranslateNewLocales(actionCtx, ev.ProjectID, locales, wsSlug)
-		})
-
 	case "create_review_tasks":
 		s.runAction(action.Type, cancel, func() {
 			s.createReviewTasks(actionCtx, action, ev, stepID)
@@ -416,7 +404,7 @@ func (s *Server) triggerAutoTranslate(ctx context.Context, projectID string, ite
 	// error instead. See createTranslationJobs.
 	// The automation trigger predates stream scoping and fires for main-line
 	// pushes; jobs it spawns keep writing to main.
-	jobIDs, _ := s.createTranslationJobs(ctx, proj, "main", itemNames, locales, pushID, wsSlug, stepID, "")
+	jobIDs, _ := s.createTranslationJobs(ctx, proj, "main", itemNames, locales, pushID, wsSlug, stepID)
 
 	// Register spawned jobs on the automation step for visibility tracking.
 	//
@@ -453,27 +441,34 @@ func (s *Server) triggerAutoTranslate(ctx context.Context, projectID string, ite
 // its monthly AI usage limit is refused the same way, with
 // errStallQuotaExceeded. The automation caller discards the error: a refusal
 // there is a legitimate no-op.
-func (s *Server) createTranslationJobs(ctx context.Context, proj *store.Project, stream string, itemNames, locales []string, pushID, wsSlug, stepID, runID string) ([]string, error) {
+func (s *Server) createTranslationJobs(ctx context.Context, proj *store.Project, stream string, itemNames, locales []string, pushID, wsSlug, stepID string) ([]string, error) {
 	if s.JobStore == nil || s.JobQueue == nil {
 		return nil, nil
 	}
 	providerConfigID, model := s.translationJobProvider(ctx, proj)
+	// An overlay (#4487) recycles from content memory and calls
+	// no provider (the worker refuses to), so the AI gates below have nothing
+	// to guard on it.
+	overlay, err := jobs.DraftsNothing(ctx, s.ContentStore, proj.ID, stream)
+	if err != nil {
+		return nil, fmt.Errorf("read the stream: %w", err)
+	}
 	// Credit pre-check (Epic 004): refuse to spawn platform-key jobs for a
 	// zero-credit workspace so automation (and the convergence orchestrator)
 	// can't drive the ledger deeply negative. BYO jobs and self-hosted/unbilled
 	// deployments are never blocked.
-	if s.insufficientPlatformCredits(ctx, proj.WorkspaceID, providerConfigID) {
+	if !overlay && s.insufficientPlatformCredits(ctx, proj.WorkspaceID, providerConfigID) {
 		slog.Warn("translation jobs: skipped, workspace out of credits",
 			"workspace_id", proj.WorkspaceID, "project", proj.ID)
 		return nil, errStallNeedsCredits
 	}
 	// While the platform's AI service is out, a platform-key job would only
-	// meet the same refusal. A run pauses here instead and resumes when the
-	// outage ends; a workspace's own key is not affected.
-	if isPlatformProviderConfig(providerConfigID) && s.aiOutageOpen(ctx) {
+	// meet the same refusal. The run holds its work here instead, and the
+	// outage's end releases it; a workspace's own key is not affected.
+	if !overlay && isPlatformProviderConfig(providerConfigID) && s.aiOutageOpen(ctx) {
 		slog.Info("translation jobs: skipped, the platform's AI service is out",
 			"workspace_id", proj.WorkspaceID, "project", proj.ID)
-		return nil, pausedStall(errOutageOpen)
+		return nil, outageHold(errOutageOpen)
 	}
 	if wsSlug == "" {
 		wsSlug = "_anon"
@@ -482,21 +477,14 @@ func (s *Server) createTranslationJobs(ctx context.Context, proj *store.Project,
 	// over its monthly limit (jobs.QuotaStore), so jobs spawned now would each
 	// fail on arrival and each be announced as a failure. Refuse once here
 	// instead. A check that errors lets the jobs through; the worker checks
-	// again.
-	if s.QuotaStore != nil {
-		remaining, err := s.QuotaStore.CheckQuota(ctx, wsSlug)
-		if err != nil {
-			slog.Warn("translation jobs: usage-limit check failed; spawning anyway",
-				"workspace", wsSlug, "error", err)
-		} else if remaining <= 0 {
-			slog.Warn("translation jobs: skipped, workspace over its AI usage limit",
-				"workspace", wsSlug, "project", proj.ID)
-			return nil, errStallQuotaExceeded
-		}
+	// again. A provider that costs nothing is not refused.
+	if !overlay && s.projectAIMetered(ctx, proj) && s.overAIQuota(ctx, wsSlug) {
+		slog.Warn("translation jobs: skipped, workspace over its AI usage limit",
+			"workspace", wsSlug, "project", proj.ID)
+		return nil, errStallQuotaExceeded
 	}
 	// A source-only collection's items have no target language to draft.
 	var skip map[string]bool
-	var err error
 	if s.ContentStore != nil {
 		skip, err = sourceOnlyItems(ctx, s.ContentStore, proj.ID, stream)
 	}
@@ -522,7 +510,6 @@ func (s *Server) createTranslationJobs(ctx context.Context, proj *store.Project,
 				Model:            model,
 				PushID:           pushID,
 				StepID:           stepID,
-				RunID:            runID,
 				Status:           jobs.StatusQueued,
 			}
 			// A job already queued for the item and language reads the
@@ -650,7 +637,11 @@ func (s *Server) triggerAutoExtract(ctx context.Context, projectID string, itemN
 	}
 	holder, _ := s.ExtractionJobStore.(jobs.HeldExtractionStore)
 
-	if s.extractionOverUsageLimit(ctx, wsSlug) {
+	// Extraction runs on the project's provider only when the project names
+	// none of its own; one it names is counted.
+	ownProvider := proj.Properties["extraction_provider"]
+	extractionMetered := (ownProvider != "" && ownProvider != "platform") || s.projectAIMetered(ctx, proj)
+	if extractionMetered && s.extractionOverUsageLimit(ctx, wsSlug) {
 		held := 0
 		for _, itemName := range itemNames {
 			if holder == nil {
@@ -722,30 +713,6 @@ func (s *Server) triggerAutoExtract(ctx context.Context, projectID string, itemN
 			s.stepCompletionTracker.TrackStep(stepID, "", true)
 		}
 	}
-}
-
-// triggerAutoTranslateNewLocales creates translation jobs for all existing items in the new locales.
-func (s *Server) triggerAutoTranslateNewLocales(ctx context.Context, projectID string, locales []string, wsSlug string) {
-	if s.ContentStore == nil {
-		return
-	}
-
-	items, err := s.ContentStore.ListItems(ctx, projectID, "main")
-	if err != nil {
-		slog.Info("auto-translate-new-locale: failed to list items for", "id", projectID, "error", err)
-		return
-	}
-	if len(items) == 0 {
-		return
-	}
-
-	pushID := id.New()
-	var itemNames []string
-	for _, item := range items {
-		itemNames = append(itemNames, item.Name)
-	}
-
-	s.triggerAutoTranslate(ctx, projectID, itemNames, locales, pushID, wsSlug, "")
 }
 
 // workflowReviewEnabled reports whether human review fan-out is enabled for a

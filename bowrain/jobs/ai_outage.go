@@ -28,14 +28,19 @@ import (
 //   - ClaimProbe hands each recovery probe to one process, and backs the next
 //     one off.
 //   - Recover closes the outage, once.
-//   - ClaimResume paces the resumption of paused runs across the platform.
+//   - ClaimRelease paces the release of the work the outage held across the
+//     platform.
+//
+// The columns paused_runs and next_resume_at keep the names they were
+// created with: they count the holds the outage caused and pace releases.
 
 // AIOutage is the outage as a transition read it.
 type AIOutage struct {
-	StartedAt  time.Time
-	LastError  string
-	PausedRuns int
-	Probes     int
+	StartedAt time.Time
+	LastError string
+	// Holds counts the runs whose work the outage held.
+	Holds  int
+	Probes int
 }
 
 // AIOutageStore holds the platform's AI outage state in PostgreSQL. The table
@@ -86,7 +91,7 @@ func (s *AIOutageStore) ClaimConfirm(ctx context.Context, every time.Duration) (
 
 // Enter opens an outage with rawErr as its cause, and reports whether this
 // call opened it. During an open outage it records rawErr as the latest cause
-// and reports false. Runs paused while the outage was suspected stay counted.
+// and reports false. Holds made while the outage was suspected stay counted.
 func (s *AIOutageStore) Enter(ctx context.Context, rawErr string) (bool, error) {
 	res, err := s.db.ExecContext(ctx,
 		`UPDATE ai_outage
@@ -120,18 +125,18 @@ func (s *AIOutageStore) Open(ctx context.Context) (bool, error) {
 	return open, nil
 }
 
-// AddPausedRun counts one more paused run against the outage, open or
-// suspected. Recover resets the count.
-func (s *AIOutageStore) AddPausedRun(ctx context.Context) error {
+// AddHold counts one more run whose work the outage held, open or suspected.
+// Recover resets the count.
+func (s *AIOutageStore) AddHold(ctx context.Context) error {
 	if _, err := s.db.ExecContext(ctx,
 		`UPDATE ai_outage SET paused_runs = paused_runs + 1 WHERE id = 1`); err != nil {
-		return fmt.Errorf("count paused run: %w", err)
+		return fmt.Errorf("count held run: %w", err)
 	}
 	return nil
 }
 
 // ClaimAlert claims the operator alert for the open outage once it has been
-// open for at least after, so the alert can say how many runs it paused
+// open for at least after, so the alert can say how many runs it held
 // meanwhile. It returns the outage and true for exactly one caller per outage.
 func (s *AIOutageStore) ClaimAlert(ctx context.Context, after time.Duration) (AIOutage, bool, error) {
 	var o AIOutage
@@ -140,7 +145,7 @@ func (s *AIOutageStore) ClaimAlert(ctx context.Context, after time.Duration) (AI
 		 WHERE id = 1 AND started_at IS NOT NULL AND alerted_at IS NULL
 		   AND started_at <= NOW() - make_interval(secs => $1)
 		 RETURNING started_at, last_error, paused_runs, probes`, after.Seconds()).
-		Scan(&o.StartedAt, &o.LastError, &o.PausedRuns, &o.Probes)
+		Scan(&o.StartedAt, &o.LastError, &o.Holds, &o.Probes)
 	if errors.Is(err, sql.ErrNoRows) {
 		return AIOutage{}, false, nil
 	}
@@ -161,7 +166,7 @@ func (s *AIOutageStore) ClaimProbe(ctx context.Context, base, ceiling time.Durat
 		     next_probe_at = NOW() + make_interval(secs => LEAST($1 * power(2, LEAST(probes, 30)), $2))
 		 WHERE id = 1 AND started_at IS NOT NULL AND next_probe_at <= NOW()
 		 RETURNING started_at, last_error, paused_runs, probes`, base.Seconds(), ceiling.Seconds()).
-		Scan(&o.StartedAt, &o.LastError, &o.PausedRuns, &o.Probes)
+		Scan(&o.StartedAt, &o.LastError, &o.Holds, &o.Probes)
 	if errors.Is(err, sql.ErrNoRows) {
 		return AIOutage{}, false, nil
 	}
@@ -181,7 +186,7 @@ func (s *AIOutageStore) Recover(ctx context.Context) (AIOutage, bool, error) {
 		 FROM (SELECT started_at, last_error, paused_runs, probes FROM ai_outage WHERE id = 1 FOR UPDATE) AS prev
 		 WHERE o.id = 1 AND o.started_at IS NOT NULL
 		 RETURNING prev.started_at, prev.last_error, prev.paused_runs, prev.probes`).
-		Scan(&o.StartedAt, &o.LastError, &o.PausedRuns, &o.Probes)
+		Scan(&o.StartedAt, &o.LastError, &o.Holds, &o.Probes)
 	if errors.Is(err, sql.ErrNoRows) {
 		return AIOutage{}, false, nil
 	}
@@ -191,17 +196,17 @@ func (s *AIOutageStore) Recover(ctx context.Context) (AIOutage, bool, error) {
 	return o, true, nil
 }
 
-// ClaimResume claims the next slot to resume a paused run while no outage is
-// open or awaits its confirming probe, and holds the following one for
-// interval. Every process asks, and
-// one gets each slot, so runs resume at one per interval across the platform
-// rather than one per interval per process.
-func (s *AIOutageStore) ClaimResume(ctx context.Context, interval time.Duration) (bool, error) {
+// ClaimRelease claims the next slot to release a stream's held work while no
+// outage is open or awaits its confirming probe, and holds the following one
+// for interval. Every process asks, and one gets each slot, so streams start
+// again at one per interval across the platform rather than one per interval
+// per process.
+func (s *AIOutageStore) ClaimRelease(ctx context.Context, interval time.Duration) (bool, error) {
 	res, err := s.db.ExecContext(ctx,
 		`UPDATE ai_outage SET next_resume_at = NOW() + make_interval(secs => $1)
 		 WHERE id = 1 AND started_at IS NULL AND suspected_at IS NULL AND next_resume_at <= NOW()`, interval.Seconds())
 	if err != nil {
-		return false, fmt.Errorf("claim AI outage resume: %w", err)
+		return false, fmt.Errorf("claim AI outage release: %w", err)
 	}
 	n, _ := res.RowsAffected()
 	return n == 1, nil

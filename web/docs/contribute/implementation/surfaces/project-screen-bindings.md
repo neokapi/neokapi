@@ -1,0 +1,100 @@
+---
+id: project-screen-bindings
+sidebar_position: 11
+title: "Project screen bindings"
+description: "How project data reaches shared React views through local bindings or a server client. Where to change an answer and test it across Go and TypeScript."
+keywords: [ProjectScreensPort, Wails, fixtures, shared components, implementation note]
+architecture: ../../architecture/surfaces/shared-project-screens.md
+---
+
+# Project screen bindings
+
+Implements [shared project screens](../../architecture/surfaces/shared-project-screens.md).
+
+## Trace a read {#read}
+
+Start in `packages/project-screens/src/`. The `*View` components accept
+data and callbacks. The `*Screen` components in `screens.tsx` read through
+`ProjectScreensPort` in `port.ts`. Choose the path that matches the host.
+
+| Host | Entry point | Data source |
+| --- | --- | --- |
+| Local desktop tab | `OverviewPage`, `ReaderPage`, `DecidePage` | The page reads through `frontend/src/hooks/useApi.ts` and passes data to the view. |
+| Desktop preview | `VenuePreviewSheet` | `frontend/src/lib/previewPort.ts` supplies a read-only port for the tab or server. |
+| Web application | `OverviewScreen`, `ReaderScreen`, `DecideScreen` | The application's port resolves the current project and stream, calls its API and converts replies to screen data. |
+| Documentation example | `web/src/components/home/OverviewPreviewInner.tsx` | A prepared summary goes directly to `OverviewView`. |
+
+The desktop paths above start in `apps/kapi-desktop/`. The API module
+loads the generated Wails bindings. For example, a local file read reaches
+`App.ReaderFile` in `backend/reader.go`. The Reader gets ordered blocks,
+findings on blocks, findings about the whole file, and the rules in scope.
+`host/screens/readerbuild.go` places findings and computes their keys.
+The verdict can be `passed`, `failed` or `did_not_run`.
+
+### Preview the server's copy {#preview}
+
+`previewSource` selects the server when the sharing view has a venue
+host and a matching sign-in. Otherwise the preview reads the local tab.
+Neither port exposes a fix or a rule decision.
+
+The remote port calls `App.VenuePreview` in `backend/venue_preview.go`.
+`host/venue/client/screens.go` reads the [server routes](../server/server-wire.md#read-views).
+The Overview file rows pair a relative path with the server's item name.
+When a Reader opens first, the port requests the Overview to learn the
+mapping. It falls back to the path for an unknown item. A refused server
+read becomes a `PreviewRefusalError`. The port does not replace that
+answer with a local file.
+
+## Keep reads and actions in scope {#scope}
+
+Keep a port stable while it represents the same data source. `PortScope`
+remounts its children when the host replaces the port. The Reader also
+keys its content by path. `usePortRead` numbers requests, ignores older
+answers and unsubscribes on cleanup. An optional `subscribe` callback
+signals a new Overview, Reader or Decide read. The kept rules view
+listens for Decide changes.
+
+A host can supply `fixFinding` or `fixFile`. After a local edit the screen
+replaces its `ReaderFile` with the new answer. A `ReaderFixFiled` reply
+instead carries proposals and refusals. The screen keeps the original
+file and replaces proposals for the affected finding IDs. A rejected
+request sets an error on the action.
+
+A navigation host implements `navigate` and can restrict destinations
+through `canNavigate`. Without the restriction, `opens` accepts every
+target. The desktop preview accepts only `overview`, `reader`, `rules`
+and `kept`.
+
+## Change an answer {#change-an-answer}
+
+For example, to add evidence to a question in Decide, start with
+`host/screens/screentypes/decide.go` and the conversion in
+`host/screens/decide.go`. Check each producer of that reply and the
+corresponding TypeScript declaration in `packages/project-screens/src/types.ts`.
+Screen types are maintained by hand. They reuse generated types such as
+`Run` and `Anchor` from `@neokapi/contract-types`.
+
+The contract tests use the same JSON files in
+`packages/project-screens/fixtures/`.
+
+1. Run `go test -tags fts5 ./host/screens -run TestFixtures`. The test
+   compares Go output with each committed reply. For an intentional
+   change, set `KAPI_UPDATE_GOLDEN=1` for that command and review the diff.
+2. From `packages/project-screens`, run `vp check` and `vp test run`.
+   `src/fixtures.ts` checks the types. `src/__tests__/fixtures.test.ts`
+   checks values the views use. `screens.test.tsx` covers reads and actions.
+3. Check the application binding separately. A fixture cannot verify
+   which project a host selects or which actions it authorizes.
+
+## Related components {#related-components}
+
+Several other packages render project data. Each has its own input.
+
+| Package under `packages/` | What the caller supplies |
+| --- | --- |
+| `concept-ui` | A `ConceptDataSource` in `src/adapter.ts` lists concepts and reads a concept and its relations. Optional operations and explicit capability overrides control editing. The desktop adapter is `localConceptSource.ts`. |
+| `context-explorer` | A `ContextDataSource` in `src/source.ts` answers `governs` for a scope. Search, maps and impact queries are optional. See `localContextSource.ts` in the desktop. |
+| `context-atlas` | [Atlas data](../context/context-atlas.md) for comparing records by place, time and other dimensions. |
+| `editor` and `editor-grid` | The [visual editor](visual-editor.md) consumes editing and preview data. The desktop review page uses `VirtualList` from `editor-grid` for the queue. |
+| `flow-editor` | Flow definitions and tool descriptions. `defAdapter.ts` converts between a definition and the editor's specification. The host runs the flow. |
+| `status-views` | The host supplies convergence events to `reduceRun` and passes the resulting model to `ConvergenceRunView`. The desktop does this in `frontend/src/lib/convergeRun.ts` and its run view. |

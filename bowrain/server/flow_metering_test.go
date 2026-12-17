@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"path/filepath"
 	"testing"
 
 	"github.com/neokapi/neokapi/bowrain/auth"
@@ -12,6 +11,8 @@ import (
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/bowrain/service"
 	"github.com/neokapi/neokapi/bowrain/store/sqlitestore"
+	"github.com/neokapi/neokapi/bowrain/testutil/meteredai"
+	"github.com/neokapi/neokapi/bowrain/testutil/sqlitetest"
 	"github.com/neokapi/neokapi/core/model"
 	aiprovider "github.com/neokapi/neokapi/providers/ai"
 	"github.com/stretchr/testify/assert"
@@ -274,7 +275,7 @@ func TestFlowAIAccountantAdmitsAnUnresolvableWorkspace(t *testing.T) {
 // deducts the tokens it burned.
 func TestWiredFlowRunReachesBothLedgers(t *testing.T) {
 	cfg := DefaultConfig()
-	cfg.PlatformProvider = string(aiprovider.Demo)
+	cfg.PlatformProvider = string(meteredai.Provider) // offline, and its calls are counted
 	srv := shutdownOnCleanup(t, NewServer(cfg))
 
 	quota := &meterQuotaStore{remaining: 1_000_000}
@@ -285,7 +286,7 @@ func TestWiredFlowRunReachesBothLedgers(t *testing.T) {
 	srv.BillingHooks = &billing.UsageHooks{Store: bill}
 	srv.AuthStore = &meterAuthStore{ws: &platauth.Workspace{ID: "ws-1", Slug: "acme"}}
 
-	cs, err := sqlitestore.NewSQLiteStore(filepath.Join(t.TempDir(), "content.db"))
+	cs, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(t, "content.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = cs.Close() })
 	ctx := context.Background()
@@ -324,7 +325,7 @@ func TestWiredFlowRunReachesBothLedgers(t *testing.T) {
 // it closes with "out of AI credits" rather than a provider error.
 func TestWiredFlowRunFailsAnExhaustedWorkspace(t *testing.T) {
 	cfg := DefaultConfig()
-	cfg.PlatformProvider = string(aiprovider.Demo)
+	cfg.PlatformProvider = string(meteredai.Provider) // offline, and its calls are counted
 	srv := shutdownOnCleanup(t, NewServer(cfg))
 
 	quota := &meterQuotaStore{remaining: 1_000_000}
@@ -334,7 +335,7 @@ func TestWiredFlowRunFailsAnExhaustedWorkspace(t *testing.T) {
 	srv.BillingHooks = &billing.UsageHooks{Store: bill}
 	srv.AuthStore = &meterAuthStore{ws: &platauth.Workspace{ID: "ws-1", Slug: "acme"}}
 
-	cs, err := sqlitestore.NewSQLiteStore(filepath.Join(t.TempDir(), "content.db"))
+	cs, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(t, "content.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = cs.Close() })
 	ctx := context.Background()

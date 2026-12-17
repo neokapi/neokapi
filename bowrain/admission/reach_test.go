@@ -12,10 +12,13 @@ import (
 	"github.com/neokapi/neokapi/bowrain/admission"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/termsinput"
 	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
+	"github.com/neokapi/neokapi/terms"
 )
 
 const otherKey workspace.ProjectKey = "k1_other"
@@ -132,6 +135,114 @@ func TestAdmit_RefusesAWriteWhoseLandingCannotBeRead(t *testing.T) {
 					var ae *contextop.AdmitError
 					require.ErrorAs(t, err, &ae)
 					assert.Equal(t, contextop.RefusedUnreadable, ae.Reason)
+				})
+			}
+		})
+	}
+}
+
+// A pushed operation names no reserved id and no date some time zone cannot
+// write. The server's own terms writes put a pilot's copies under reserved
+// ids, so they pass.
+func TestAdmit_RefusesAPushedReservedIDOrDate(t *testing.T) {
+	const pilot = terms.ShadowIDPrefix + "p:c"
+	late, err := time.Parse(time.RFC3339, "9999-12-31T23:00:00-05:00")
+	require.NoError(t, err)
+	window := &graph.Validity{ValidTo: &late}
+	for name, open := range backends(t) {
+		t.Run(name, func(t *testing.T) {
+			for what, tc := range map[string]struct {
+				change projector.TermsChange
+				want   error
+			}{
+				"a concept":             {projector.TermsChange{PutConcepts: []termtypes.Concept{{ID: pilot}}}, termsinput.ErrReservedID},
+				"a concept's removal":   {projector.TermsChange{DeleteConcepts: []string{pilot}}, termsinput.ErrReservedID},
+				"a relation":            {projector.TermsChange{PutRelations: []termtypes.ConceptRelation{{ID: pilot, SourceID: "c-own", TargetID: "c-shared"}}}, termsinput.ErrReservedID},
+				"a relation's source":   {projector.TermsChange{PutRelations: []termtypes.ConceptRelation{{ID: "r", SourceID: pilot, TargetID: "c-shared"}}}, termsinput.ErrReservedID},
+				"a relation's target":   {projector.TermsChange{PutRelations: []termtypes.ConceptRelation{{ID: "r", SourceID: "c-own", TargetID: pilot}}}, termsinput.ErrReservedID},
+				"a relation's removal":  {projector.TermsChange{DeleteRelations: []string{pilot}}, termsinput.ErrReservedID},
+				"a term's date":         {projector.TermsChange{PutConcepts: []termtypes.Concept{{ID: "c", Terms: []termtypes.Term{{Text: "x", Locale: "en", Validity: window}}}}}, termsinput.ErrDate},
+				"a relation's date":     {projector.TermsChange{PutRelations: []termtypes.ConceptRelation{{ID: "r", SourceID: "c-own", TargetID: "c-shared", Validity: window}}}, termsinput.ErrDate},
+				"a concept's timestamp": {projector.TermsChange{PutConcepts: []termtypes.Concept{{ID: "c", CreatedAt: late}}}, termsinput.ErrDate},
+			} {
+				t.Run(what, func(t *testing.T) {
+					s := open(t)
+					proj, _ := sharedWorkspace(t, s)
+					_, err := admit(t, s, person(proj.ID, manage), proj, admission.Batch{Pushed: true, Ops: []workspace.Op{changeOp(t, tc.change)}})
+					require.ErrorIs(t, err, tc.want)
+					var ae *contextop.AdmitError
+					require.ErrorAs(t, err, &ae)
+					assert.Equal(t, contextop.RefusedUnreadable, ae.Reason)
+				})
+			}
+			t.Run("the server's write of a pilot's copy", func(t *testing.T) {
+				s := open(t)
+				proj, _ := sharedWorkspace(t, s)
+				_, err := admit(t, s, person(proj.ID, manage), proj, admission.Batch{Ops: []workspace.Op{changeOp(t, projector.TermsChange{PutConcepts: []termtypes.Concept{{ID: pilot}}})}})
+				require.NoError(t, err)
+			})
+		})
+	}
+}
+
+// An import records its concepts and the relations between them as separate
+// operations, and a push carries them together. What an earlier operation of
+// the push put counts as held where that operation lands, and nothing else
+// does.
+func TestAdmit_AnOperationBuildsOnEarlierOnesOfItsBatch(t *testing.T) {
+	put := func(ids ...string) projector.TermsChange {
+		var c projector.TermsChange
+		for _, id := range ids {
+			c.PutConcepts = append(c.PutConcepts, termtypes.Concept{ID: id})
+		}
+		return c
+	}
+	relate := func(source, target string) projector.TermsChange {
+		return projector.TermsChange{PutRelations: []termtypes.ConceptRelation{{ID: "r-new", SourceID: source, TargetID: target}}}
+	}
+	const in, wait = contextop.Admitted, contextop.Suggested
+	for what, tc := range map[string]struct {
+		perms   platauth.Permission
+		ops     []projector.TermsChange
+		want    []contextop.Outcome
+		refused bool
+	}{
+		"a relation between new concepts":           {manage, []projector.TermsChange{put("c-1", "c-2"), relate("c-1", "c-2")}, []contextop.Outcome{in, in}, false},
+		"and its removal":                           {manage, []projector.TermsChange{put("c-1", "c-2"), relate("c-1", "c-2"), {DeleteRelations: []string{"r-new"}}}, []contextop.Outcome{in, in, in}, false},
+		"a new concept and its removal":             {manage, []projector.TermsChange{put("c-1"), {DeleteConcepts: []string{"c-1"}}}, []contextop.Outcome{in, in}, false},
+		"both put by someone who may only suggest":  {platauth.PermViewContent | platauth.PermTranslate, []projector.TermsChange{put("c-1", "c-2"), relate("c-1", "c-2")}, []contextop.Outcome{wait, wait}, false},
+		"a concept whose put waits":                 {manage, []projector.TermsChange{put("c-1", "c-shared"), relate("c-1", "c-own")}, []contextop.Outcome{wait, wait}, false},
+		"a relation whose put waits, removed":       {manage, []projector.TermsChange{put("c-1", "c-shared"), relate("c-1", "c-own"), {DeleteRelations: []string{"r-new"}}}, []contextop.Outcome{wait, wait, wait}, false},
+		"a put waits and another concept does not":  {manage, []projector.TermsChange{put("c-1", "c-shared"), put("c-2"), relate("c-2", "c-own")}, []contextop.Outcome{wait, in, in}, false},
+		"a relation onto a concept nobody holds":    {manage, []projector.TermsChange{put("c-1"), relate("c-1", "c-gone")}, nil, true},
+		"a relation before the concept it joins":    {manage, []projector.TermsChange{relate("c-1", "c-own"), put("c-1")}, nil, true},
+		"a relation onto a concept the batch drops": {manage, []projector.TermsChange{put("c-1"), {DeleteConcepts: []string{"c-1"}}, relate("c-1", "c-own")}, nil, true},
+		"a removal of a relation nobody holds":      {manage, []projector.TermsChange{put("c-1"), {DeleteRelations: []string{"r-gone"}}}, nil, true},
+		"a removal of a concept nobody holds":       {manage, []projector.TermsChange{put("c-1"), {DeleteConcepts: []string{"c-gone"}}}, nil, true},
+	} {
+		t.Run(what, func(t *testing.T) {
+			for name, open := range backends(t) {
+				t.Run(name, func(t *testing.T) {
+					s := open(t)
+					proj, _ := sharedWorkspace(t, s)
+					p := person(proj.ID, tc.perms)
+					p.Workspace = platauth.PermViewContent | platauth.PermTranslate
+					batch := admission.Batch{Pushed: true}
+					for _, c := range tc.ops {
+						batch.Ops = append(batch.Ops, changeOp(t, c))
+					}
+					judged, err := admit(t, s, p, proj, batch)
+					if tc.refused {
+						var ae *contextop.AdmitError
+						require.ErrorAs(t, err, &ae)
+						assert.Equal(t, contextop.RefusedUnreadable, ae.Reason)
+						return
+					}
+					require.NoError(t, err)
+					for i, op := range batch.Ops {
+						got, _ := judged.Outcome(op.ID)
+						assert.Equal(t, tc.want[i], got, "operation %d", i+1)
+					}
 				})
 			}
 		})

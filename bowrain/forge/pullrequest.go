@@ -25,6 +25,15 @@ type PullRequestEvent struct {
 	HeadRepoPath   string // the head repository; differs from RepoPath for a fork
 	InstallationID int64
 	HTMLURL        string
+	// Label is the label a labeled or unlabeled event names, and Sender the
+	// login of the person whose action sent the event. SenderID is that
+	// person's GitHub account id, which, unlike the login, never changes.
+	Label    string
+	Sender   string
+	SenderID int64
+	// Merged reports, on a closed event, that the pull request was merged
+	// rather than closed unmerged.
+	Merged bool
 }
 
 // Fork reports whether the pull request comes from another repository. A
@@ -41,6 +50,7 @@ func ParsePullRequestEvent(body []byte) (PullRequestEvent, bool) {
 		Number      int    `json:"number"`
 		PullRequest struct {
 			HTMLURL string `json:"html_url"`
+			Merged  bool   `json:"merged"`
 			Head    struct {
 				SHA  string `json:"sha"`
 				Repo *struct {
@@ -58,6 +68,13 @@ func ParsePullRequestEvent(body []byte) (PullRequestEvent, bool) {
 		Installation struct {
 			ID int64 `json:"id"`
 		} `json:"installation"`
+		Label *struct {
+			Name string `json:"name"`
+		} `json:"label"`
+		Sender *struct {
+			Login string `json:"login"`
+			ID    int64  `json:"id"`
+		} `json:"sender"`
 	}
 	if err := json.Unmarshal(body, &p); err != nil {
 		return PullRequestEvent{}, false
@@ -74,9 +91,16 @@ func ParsePullRequestEvent(body []byte) (PullRequestEvent, bool) {
 		HeadSHA:        p.PullRequest.Head.SHA,
 		InstallationID: p.Installation.ID,
 		HTMLURL:        p.PullRequest.HTMLURL,
+		Merged:         p.PullRequest.Merged,
 	}
 	if p.PullRequest.Head.Repo != nil {
 		ev.HeadRepoPath = p.PullRequest.Head.Repo.FullName
+	}
+	if p.Label != nil {
+		ev.Label = p.Label.Name
+	}
+	if p.Sender != nil {
+		ev.Sender, ev.SenderID = p.Sender.Login, p.Sender.ID
 	}
 	return ev, true
 }

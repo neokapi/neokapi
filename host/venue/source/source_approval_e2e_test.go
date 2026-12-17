@@ -14,7 +14,7 @@ import (
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
-	bowrainconn "github.com/neokapi/neokapi/core/venue/connector"
+	venueconn "github.com/neokapi/neokapi/core/venue/connector"
 	"github.com/neokapi/neokapi/host"
 )
 
@@ -56,7 +56,7 @@ func TestSourceApprovalE2E_APushedApprovalIsSentForReviewAndADeclineRetiresIt(t 
 	assert.Equal(t, 1, second.VerdictsRetired)
 	assert.False(t, holdsSourceApproval(t, c, "farewell"), "the checkout drops the declined approval")
 
-	third, err := c.Push(context.Background(), bowrainconn.PushOptions{})
+	third, err := c.Push(context.Background(), venueconn.PushOptions{})
 	require.NoError(t, err)
 	s.settle(t, c, third.PushID)
 	assert.Nil(t, third.Governance, "nothing is left to send")
@@ -64,7 +64,7 @@ func TestSourceApprovalE2E_APushedApprovalIsSentForReviewAndADeclineRetiresIt(t 
 
 // approveSource approves the source of key in doc on the checkout, through
 // its change service.
-func approveSource(t *testing.T, c *BowrainSourceConnector, doc, key string) {
+func approveSource(t *testing.T, c *Connector, doc, key string) {
 	t.Helper()
 	ctx := context.Background()
 	svc, err := c.app.ChangeService(ctx, host.ChangeServiceOptions{Project: c.project.RecipePath(), SourceLocale: "en-US"})
@@ -89,7 +89,7 @@ func approveSource(t *testing.T, c *BowrainSourceConnector, doc, key string) {
 
 // holdsSourceApproval reports whether the checkout's record approves the
 // source of key.
-func holdsSourceApproval(t *testing.T, c *BowrainSourceConnector, key string) bool {
+func holdsSourceApproval(t *testing.T, c *Connector, key string) bool {
 	t.Helper()
 	st, err := c.workingStore(context.Background())
 	require.NoError(t, err)
@@ -104,9 +104,9 @@ func holdsSourceApproval(t *testing.T, c *BowrainSourceConnector, key string) bo
 }
 
 // pushReport pushes the checkout and waits for the worker.
-func pushReport(t *testing.T, s e2eSession, c *BowrainSourceConnector) *bowrainconn.PushResult {
+func pushReport(t *testing.T, s e2eSession, c *Connector) *venueconn.PushResult {
 	t.Helper()
-	res, err := c.Push(context.Background(), bowrainconn.PushOptions{})
+	res, err := c.Push(context.Background(), venueconn.PushOptions{})
 	require.NoError(t, err)
 	s.settle(t, c, res.PushID)
 	return res

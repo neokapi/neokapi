@@ -19,7 +19,7 @@ The storage model has two authoritative sources:
 > **Your files are the source of truth for the deliverable, and the store is the
 > source of truth for the context. Derived indexes and caches can be rebuilt.**
 
-## What's in the store
+## What's in the store {#whats-in-the-store}
 
 kapi separates derived content data from authored context. The checkout index
 belongs to one checkout; the context database is shared by the
@@ -33,14 +33,14 @@ project's checkouts in the local workspace.
 | checkout index | the checkout's `work/store.db` | **derived from your files**: the block cache, the overlays a run wrote, the extraction stamps | rebuilds on the next run |
 | cache | the checkout's `work/cache/` | **derived**: parse cache, extractions, collections, sync cache | rebuilds on the next run |
 
-### The checkout index stays with your checkout
+### The checkout index stays with your checkout {#the-checkout-index-stays-with-your-checkout}
 
 the checkout's `work/store.db` holds what kapi read out of the working tree: the parsed
 blocks, the translations a run produced before you merged them, and the stamps
 that let the next run skip a file it has already read. A second checkout of the
 project keeps one of its own, because each describes the tree beside it.
 
-### The context store sits outside your checkout
+### The context store sits outside your checkout {#the-context-store-sits-outside-your-checkout}
 
 The terms, the voice profiles, the content memory and the record of who
 approved what live in a **workspace** under your per-user data directory, one
@@ -68,7 +68,7 @@ Use [`kapi store import`](/kapi/context-portability#reading-context-in) to read
 context files from a checkout. Nothing in them applies until a person reads
 them in.
 
-## What to commit, and what to ignore
+## What to commit, and what to ignore {#what-to-commit-and-what-to-ignore}
 
 Commit the recipe and agent configuration. `.kapi/` holds checkout-local data:
 the block store, caches, redaction vault and personal reader filters. Shared
@@ -114,7 +114,7 @@ Rows in the checkout index are what kapi read out of your own files, so kapi
 rebuilds them from the files: delete the checkout's `work/store.db` and the next
 `kapi up` reads your files again.
 
-## Rebuilding the context store from its history
+## Rebuilding the context store from its history {#rebuilding-the-context-store-from-its-history}
 
 Every change to a project's terms, voice profiles, content memory and approvals
 is kept in `workspace.db` together with what it wrote: an import, an edit
@@ -135,7 +135,7 @@ whenever a store looks wrong. A row that no recorded change wrote is not
 written again. It takes a few seconds for a project with tens of
 thousands of approved entries.
 
-## One context graph
+## One context graph {#one-context-graph}
 
 The workspace keeps a graph that links a term to the blocks that use it, a
 decision to the block it approves, and both to their
@@ -144,9 +144,9 @@ for a project without a server: which blocks use this term, in which collection,
 which coordinate. Because the graph spans the projects you have opened, *which
 projects use this concept* is a query you can run locally too. A connected
 project runs the same query shapes server-side across more dimensions. See
-[C-03: The context store and graph](/contribute/architecture/context/c-03-context-store-and-graph).
+[The context store and graph](/contribute/architecture/context/context-store-and-graph).
 
-## Two stages: working, then ship
+## Two stages: working, then ship {#two-stages-working-then-ship}
 
 The store also explains the two stages of a run:
 
@@ -165,7 +165,7 @@ pre-merge) and "what's in the files and reviewed" (ship). In Kapi Desktop, the
 project home's **Content** axis is the working reading; `kapi status` reports
 the ship reading.
 
-## A decision is durable the moment it is recorded
+## A decision is durable the moment it is recorded {#a-decision-is-durable-the-moment-it-is-recorded}
 
 Approving a translation records a **decision** in the store, and it counts from
 that moment (see [Review](/kapi/convergence#review-the-state-record)). Every
@@ -190,7 +190,7 @@ The same model maps to a server-backed project: with the server plugin
 installed, it **pushes** its decisions to a remote (`kapi push`) and **pulls**
 them back (`kapi pull`), the same record with a different sink.
 
-## A store with nothing in it
+## A store with nothing in it {#a-store-with-nothing-in-it}
 
 kapi checks whether a store is present table by table. A context store whose
 terms tables are empty behaves exactly as though there were no terms store at
@@ -211,7 +211,7 @@ including the same one after a reset. A project's context can also be shared
 through a folder on your computer; see
 [Sharing context](/kapi/context-portability#from-the-browser).
 
-## The store, the content memory and your files
+## The store, the content memory and your files {#the-store-the-content-memory-and-your-files}
 
 - The **content memory** in the store is a recycle corpus. A `memory` operation
   through `kapi apply` adds leverage for future translation and records no
@@ -220,7 +220,7 @@ through a folder on your computer; see
 - Your **files** are authoritative for your translations. The store indexes
   what the files hold.
 
-## See also
+## See also {#see-also}
 
 - [Sharing context](/kapi/context-portability): sharing the context with the team, reading a checkout's context files in, and packing it into one file for a backup or another machine.
 - [The kapi loop](/kapi/convergence): the derived ladder, gates, and review queue.

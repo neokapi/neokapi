@@ -202,6 +202,11 @@ export const componentTranslatableAttributes = new Set([
   "emptyMessage",
   "emptyStateText",
   "filterPlaceholder",
+  // React Native's accessibility props: what a screen reader says for a
+  // control, and the hint it reads after. They are the native counterpart of
+  // `aria-label` and `aria-description`.
+  "accessibilityLabel",
+  "accessibilityHint",
 ]);
 
 /**

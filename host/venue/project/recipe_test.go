@@ -26,7 +26,7 @@ defaults:
 collections:
   - path: src/locales/**/*.json
     format: json
-bowrain:
+server:
   url: https://bowrain.example.com/team/proj
   stream: $auto
 automations:
@@ -103,7 +103,7 @@ func TestLoadRecipe_RejectsRetiredHooksKey(t *testing.T) {
 	path := filepath.Join(dir, "hooks.kapi")
 	require.NoError(t, os.WriteFile(path, []byte(`version: v1
 name: my-app
-bowrain:
+server:
   url: https://bowrain.example.com/team/proj
 hooks:
   pre-push: [qa]
@@ -119,7 +119,7 @@ func TestLoadRecipe_RejectsInvalidServerURL(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "bad.kapi")
 	require.NoError(t, os.WriteFile(path, []byte(`version: v1
-bowrain:
+server:
   url: "not a url"
 `), 0o644))
 
@@ -259,7 +259,7 @@ func TestFrameworkLoad_PreservesUnknownExtras(t *testing.T) {
 	path := filepath.Join(dir, "test.kapi")
 	src := `version: v1
 name: my-app
-bowrain:
+server:
   url: https://bowrain.example.com/team/proj
 some_future_thing:
   alpha: 1

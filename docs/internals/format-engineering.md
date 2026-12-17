@@ -15,12 +15,12 @@ Use these references for the corresponding implementation details:
 | Topic | Document |
 |---|---|
 | Step-by-step "add a format" tutorial (reader/writer/Run handling) | `web/docs/contribute/formats.md` |
-| Format-system architecture decision | `web/docs/contribute/architecture/engine/e-02-format-system.md` |
-| Bilingual format interop | `web/docs/contribute/architecture/multilingual/m-01-bilingual-interop.md` |
-| Parity testing decision | `web/docs/contribute/architecture/assurance/a-02-parity.md` |
+| Format-system architecture decision | `web/docs/contribute/architecture/engine/format-system.md` |
+| Bilingual format interop | `web/docs/contribute/architecture/multilingual/bilingual-interop.md` |
+| Parity testing decision | `web/docs/contribute/architecture/assurance/parity.md` |
 | Round-trip / three-engine test harness | `docs/internals/roundtrip-testing.md` |
 | General testing conventions | `docs/internals/TESTING.md` |
-| Interface signatures | `docs/internals/INTERFACES.md` |
+| Interface signatures | [Go source index](INTERFACES.md#data-format-interfaces) |
 | Skeleton store binary format | `web/docs/contribute/implementation/engine/skeleton-store.md` |
 | Maturity rubric + levels + audit procedure | `docs/internals/format-maturity.md` |
 
@@ -63,7 +63,7 @@ tests must assert the error is surfaced.)
 - `Block`: `Editions map[EditionKey]*Edition` (the edition it was read in under
   the zero key, every other under its key), `Native`, `Properties`,
   `Annotations`, stand-off `Overlays`. There is **no structural `Segment`**;
-  segmentation is an opt-in overlay (F-02).
+  segmentation is an opt-in overlay (the content model AD).
 - `Run`: a union: `Text` / `Ph` / `PcOpen`+`PcClose` (paired by a shared string
   ID) / `Sub` (→ child `Block`) / `Plural` / `Select`.
 
@@ -71,7 +71,7 @@ Inline markup lives **in runs** (verbatim in `Run.Data`), not in the text, so it
 survives translation. Writers render with `model.RenderRunsWithData(runs)`,
 never `SourceText()` (which drops codes). Notes land in
 `block.Annotations["note"]`. Formats populate `Block` fields directly and never through the tool capability
-views (`Annotate`/`Produce`/`Transform`, E-03);
+views (`Annotate`/`Produce`/`Transform`, the tool system AD);
 those are for tools, not formats. Writer value-resolution, shared by every
 writer: if `w.Locale` is set **and** `block.HasTarget(w.Locale)` →
 `TargetRuns(w.Locale)`, else `SourceRuns()` / raw.

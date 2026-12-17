@@ -229,10 +229,10 @@ func TestAppConfigEnvStillOverridesTheFile(t *testing.T) {
 func TestGlobalConfigFilePathIsolatesPluginNamespaces(t *testing.T) {
 	iso := t.TempDir()
 	t.Setenv("KAPI_CONFIG_DIR", iso)
-	t.Setenv("BOWRAIN_CONFIG_DIR", "")
+	t.Setenv("KAPI_SERVER_CONFIG_DIR", "")
 
 	assert.Equal(t, filepath.Join(iso, "kapi.yaml"), GlobalConfigFilePath())
-	assert.Equal(t, filepath.Join(iso, "bowrain", "bowrain.yaml"), GlobalConfigFilePath("bowrain"),
+	assert.Equal(t, filepath.Join(iso, "kapi-server", "kapi-server.yaml"), GlobalConfigFilePath("kapi-server"),
 		"a plugin namespace must nest under the pinned kapi config root")
 }
 
@@ -241,8 +241,8 @@ func TestGlobalConfigFilePathIsolatesPluginNamespaces(t *testing.T) {
 func TestGlobalConfigFilePathAppOverrideWins(t *testing.T) {
 	t.Setenv("KAPI_CONFIG_DIR", t.TempDir())
 	appDir := t.TempDir()
-	t.Setenv("BOWRAIN_CONFIG_DIR", appDir)
-	assert.Equal(t, filepath.Join(appDir, "bowrain.yaml"), GlobalConfigFilePath("bowrain"))
+	t.Setenv("KAPI_SERVER_CONFIG_DIR", appDir)
+	assert.Equal(t, filepath.Join(appDir, "kapi-server.yaml"), GlobalConfigFilePath("kapi-server"))
 }
 
 // TestUnsetGlobalConfigPrunesEmptyParents: removing the last leaf of a nested

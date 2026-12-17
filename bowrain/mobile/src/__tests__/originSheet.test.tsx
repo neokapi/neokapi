@@ -2,7 +2,6 @@ import type { ContextCard, ContextOrigin, ContextOriginPage } from "@neokapi/bow
 import { withTestProviders } from "./testProviders";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 
-import i18n from "../lib/i18n";
 import { ContextCard as Card } from "../components/ContextCard";
 import { OriginSheetBody } from "../components/OriginSheet";
 import { originLine, originSummary } from "../lib/contextOrigin";
@@ -20,8 +19,6 @@ jest.mock("react-native-reanimated", () => {
     FadeInDown: animation,
   };
 });
-
-const t = i18n.t.bind(i18n);
 
 const termsImport: ContextOrigin = {
   id: "0op-terms",
@@ -62,9 +59,9 @@ const sibling = { ...concept("c-kapi", [["en", "kapi"]]), reviewed: true };
 
 describe("the origin of a context item", () => {
   it("names the file and how many items it carried", () => {
-    expect(originLine(t, termsImport)).toBe("Imported from .kapi/terms.json · 61 items");
-    expect(originSummary(t, termsImport)).toBe("Added 61 concepts to this project's terms");
-    expect(originSummary(t, { ...termsImport, count: 1 })).toBe(
+    expect(originLine(termsImport)).toBe("Imported from .kapi/terms.json · 61 items");
+    expect(originSummary(termsImport)).toBe("Added 61 concepts to this project's terms");
+    expect(originSummary({ ...termsImport, count: 1 })).toBe(
       "Added 1 concept to this project's terms",
     );
   });
@@ -78,8 +75,8 @@ describe("the origin of a context item", () => {
       profile: "neokapi-documentation",
       count: 3,
     };
-    expect(originLine(t, edit)).toBe("Voice profile edited");
-    expect(originSummary(t, edit)).toBe("Edited the voice profile neokapi-documentation");
+    expect(originLine(edit)).toBe("Voice profile edited");
+    expect(originSummary(edit)).toBe("Edited the voice profile neokapi-documentation");
   });
 
   it("opens from the card's provenance line", async () => {

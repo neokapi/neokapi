@@ -90,14 +90,69 @@ func TestPseudoTranslateToolPreservesPlaceholders(t *testing.T) {
 
 	target := result.Resource.(*model.Block).TargetText("qps")
 	assert.Contains(t, target, "{count}", "placeholder name must stay literal: %q", target)
-	assert.Contains(t, target, "šţéþ", "static text around the placeholder should still accent")
+	assert.Contains(t, target, "šťéṕ", "static text around the placeholder should still accent")
+}
+
+// A catalog read as plain text carries an ICU plural or select as text. The
+// text of each form is transformed, so a form left untranslated stands out in
+// the pseudo locale, while the argument name, the keyword, the selectors, `#`
+// and every placeholder stay as the runtime reads them.
+func TestPseudoTranslateToolTransformsICUForms(t *testing.T) {
+	t.Parallel()
+	cfg := &tools.PseudoConfig{Prefix: "▒ ", Suffix: " ▒", TargetLocale: "qps"}
+	tl := tools.NewPseudoTranslateTool(cfg)
+
+	tests := []struct {
+		name   string
+		source string
+		want   string
+	}{
+		{
+			name:   "plural with an exact selector and a nested placeholder",
+			source: "{count, plural, =0 {Your cart is empty} one {# item for {name}} other {# items}}",
+			want:   "▒ {count, plural, =0 {Ýöüŕ ćàŕť îš éḿṕťý} one {# îťéḿ ḟöŕ {name}} other {# îťéḿš}} ▒",
+		},
+		{
+			name:   "select",
+			source: "{gender, select, female {She replied} other {They replied}}",
+			want:   "▒ {gender, select, female {Šĥé ŕéṕĺîéḋ} other {Ťĥéý ŕéṕĺîéḋ}} ▒",
+		},
+		{
+			name:   "selectordinal with an offset, text around it",
+			source: "You came {place, selectordinal, offset:1 one {#st} other {#th}} today",
+			want:   "▒ Ýöü ćàḿé {place, selectordinal, offset:1 one {#šť} other {#ťĥ}} ťöḋàý ▒",
+		},
+		{
+			name:   "plural nested in a select form",
+			source: "{who, select, me {{n, plural, one {# file} other {# files}}} other {Files}}",
+			want:   "▒ {who, select, me {{n, plural, one {# ḟîĺé} other {# ḟîĺéš}}} other {Ḟîĺéš}} ▒",
+		},
+		{
+			name:   "number argument and double braces stay whole",
+			source: "{n, number, integer} of {{total}}",
+			want:   "▒ {n, number, integer} öḟ {{total}} ▒",
+		},
+		{
+			name:   "unbalanced brace is copied from there on",
+			source: "Open { a brace",
+			want:   "▒ Öṕéñ { a brace ▒",
+		},
+	}
+	for i, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			block := model.NewBlock("tu"+strconv.Itoa(i), tt.source)
+			result := processPart(t, tl, &model.Part{Type: model.PartBlock, Resource: block})
+			assert.Equal(t, tt.want, result.Resource.(*model.Block).TargetText("qps"))
+		})
+	}
 }
 
 func TestPseudoTranslateToolPreservesPrintfVerbs(t *testing.T) {
 	t.Parallel()
 	// A catalog read as plain JSON carries printf conversions as text rather
 	// than as placeholder runs. The runtime formats them, so an accented verb
-	// prints as `%!đ(int=3)` in Go.
+	// prints as `%!ḋ(int=3)` in Go.
 	cfg := &tools.PseudoConfig{
 		Prefix:       "▒ ",
 		Suffix:       " ▒",
@@ -109,14 +164,14 @@ func TestPseudoTranslateToolPreservesPrintfVerbs(t *testing.T) {
 		source string
 		want   []string
 	}{
-		{"Total: %d tool(s)", []string{"%d", "Ţöţàļ"}},
-		{"%[1]s of %[2]d", []string{"%[1]s", "%[2]d", "öƒ"}},
-		{"%1$@ and %lld items", []string{"%1$@", "%lld", "îţéḿš"}},
+		{"Total: %d tool(s)", []string{"%d", "Ťöťàĺ"}},
+		{"%[1]s of %[2]d", []string{"%[1]s", "%[2]d", "öḟ"}},
+		{"%1$@ and %lld items", []string{"%1$@", "%lld", "îťéḿš"}},
 		{"%-10s|%.2f|%%", []string{"%-10s", "%.2f", "%%"}},
-		{"%(name)s signed in", []string{"%(name)s", "šîĝñéđ"}},
+		{"%(name)s signed in", []string{"%(name)s", "šîĝñéḋ"}},
 		// A space is not a flag: the percent sign in prose is left as it is
 		// and the word after it still accents.
-		{"50% of the text", []string{"50% öƒ"}},
+		{"50% of the text", []string{"50% öḟ"}},
 	}
 	for i, tt := range tests {
 		block := model.NewBlock("tu"+strconv.Itoa(i), tt.source)
@@ -148,13 +203,13 @@ func TestPseudoTranslateToolSkipsBlocksWithoutText(t *testing.T) {
 
 	text := model.NewBlock("tu3", "Hello")
 	result = processPart(t, tl, &model.Part{Type: model.PartBlock, Resource: text})
-	assert.Equal(t, "▒ Ĥéļļö ▒", result.Resource.(*model.Block).TargetText("qps"))
+	assert.Equal(t, "▒ Ĥéĺĺö ▒", result.Resource.(*model.Block).TargetText("qps"))
 }
 
 func TestPseudoTranslateToolPreservesMarkupTags(t *testing.T) {
 	t.Parallel()
 	// A YAML or JSON string carries HTML as text rather than as code runs.
-	// The consumer parses the tags, so `<ƃ>` would no longer be bold.
+	// The consumer parses the tags, so `<ḃ>` would no longer be bold.
 	cfg := &tools.PseudoConfig{
 		Prefix:       "▒ ",
 		Suffix:       " ▒",
@@ -166,11 +221,11 @@ func TestPseudoTranslateToolPreservesMarkupTags(t *testing.T) {
 		source string
 		want   []string
 	}{
-		{"<b>Bold</b> text", []string{"<b>Ƃöļđ</b>", "ţéẋţ"}},
-		{`Visit <a href="https://example.com/x">site</a>`, []string{`<a href="https://example.com/x">`, "</a>", "šîţé"}},
-		{"Line<br/>break<br />end", []string{"<br/>", "<br />", "ƃŕéàķ"}},
+		{"<b>Bold</b> text", []string{"<b>Ḃöĺḋ</b>", "ťéẋť"}},
+		{`Visit <a href="https://example.com/x">site</a>`, []string{`<a href="https://example.com/x">`, "</a>", "šîťé"}},
+		{"Line<br/>break<br />end", []string{"<br/>", "<br />", "ḃŕéàḱ"}},
 		// Prose with a bare angle bracket is text and accents.
-		{"a < b and c > d", []string{"à < ƃ"}},
+		{"a < b and c > d", []string{"à < ḃ"}},
 		{"love <3 you", []string{"<3 ýöü"}},
 	}
 	for i, tt := range tests {
@@ -203,7 +258,7 @@ func TestPseudoTranslateToolWithExpansion(t *testing.T) {
 	// With 50% expansion on 5 chars, should add padding of 2 tildes + space.
 	// Total should be longer than just accented + brackets.
 	assert.Contains(t, targetText, "~~")
-	assert.Greater(t, len([]rune(targetText)), len([]rune("[Ĥéļļö]")))
+	assert.Greater(t, len([]rune(targetText)), len([]rune("[Ĥéĺĺö]")))
 }
 
 func TestPseudoTranslateToolSkipsNonTranslatable(t *testing.T) {

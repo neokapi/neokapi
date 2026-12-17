@@ -17,9 +17,9 @@ import (
 // connected to a server at all, which sent the user looking at the recipe.
 func TestDaemonPushReportsWhyTheConnectorCouldNotBeBuilt(t *testing.T) {
 	daemonTestApp(t)
-	t.Setenv("BOWRAIN_PROJECT_URL", "")
-	t.Setenv("BOWRAIN_AUTH_TOKEN", "test-token")
-	t.Setenv("BOWRAIN_SERVER_URL", "http://127.0.0.1:2")
+	t.Setenv("KAPI_SERVER_PROJECT_URL", "")
+	t.Setenv("KAPI_SERVER_TOKEN", "test-token")
+	t.Setenv("KAPI_SERVER_URL", "http://127.0.0.1:2")
 
 	root := t.TempDir()
 	_, err := bproject.InitProject(t.Context(), root, &bproject.Recipe{
@@ -66,11 +66,11 @@ func TestDaemonPushNamesAMissingServerBlock(t *testing.T) {
 // checkout's branch.
 func TestDaemonTakesTheStreamFromTheProjectsCheckout(t *testing.T) {
 	daemonTestApp(t)
-	for _, key := range []string{"BOWRAIN_STREAM", "BOWRAIN_PROJECT_URL", "GITHUB_ACTIONS", "GITLAB_CI", "CIRCLECI", "TF_BUILD", "JENKINS_URL", "TRAVIS", "BUILDKITE"} {
+	for _, key := range []string{"KAPI_STREAM", "KAPI_SERVER_PROJECT_URL", "GITHUB_ACTIONS", "GITLAB_CI", "CIRCLECI", "TF_BUILD", "JENKINS_URL", "TRAVIS", "BUILDKITE"} {
 		t.Setenv(key, "")
 	}
-	t.Setenv("BOWRAIN_AUTH_TOKEN", "test-token")
-	t.Setenv("BOWRAIN_SERVER_URL", "http://127.0.0.1:1")
+	t.Setenv("KAPI_SERVER_TOKEN", "test-token")
+	t.Setenv("KAPI_SERVER_URL", "http://127.0.0.1:1")
 
 	elsewhere := t.TempDir()
 	gitCheckout(t, elsewhere, "daemon-started-here")
@@ -139,11 +139,11 @@ func TestDaemonServesANamedStreamOnADetachedHEAD(t *testing.T) {
 func streamTestProject(t *testing.T) string {
 	t.Helper()
 	daemonTestApp(t)
-	for _, key := range []string{"BOWRAIN_STREAM", "BOWRAIN_PROJECT_URL", "GITHUB_ACTIONS", "GITLAB_CI", "CIRCLECI", "TF_BUILD", "JENKINS_URL", "TRAVIS", "BUILDKITE"} {
+	for _, key := range []string{"KAPI_STREAM", "KAPI_SERVER_PROJECT_URL", "GITHUB_ACTIONS", "GITLAB_CI", "CIRCLECI", "TF_BUILD", "JENKINS_URL", "TRAVIS", "BUILDKITE"} {
 		t.Setenv(key, "")
 	}
-	t.Setenv("BOWRAIN_AUTH_TOKEN", "test-token")
-	t.Setenv("BOWRAIN_SERVER_URL", "http://127.0.0.1:1")
+	t.Setenv("KAPI_SERVER_TOKEN", "test-token")
+	t.Setenv("KAPI_SERVER_URL", "http://127.0.0.1:1")
 	root := t.TempDir()
 	_, err := bproject.InitProject(t.Context(), root, &bproject.Recipe{
 		Defaults: coreproj.Defaults{SourceLanguage: "en"},

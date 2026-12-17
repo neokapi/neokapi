@@ -69,7 +69,7 @@ func TestIdentity_EditedBranchTextKeepsIdentity(t *testing.T) {
 	}
 
 	grades := make(map[string]reconcile.Kind)
-	for _, res := range reconcile.Blocks(scope, readBlocks(t, "{count, plural, one {# document} other {# files}}\n"), prior) {
+	for _, res := range reconcile.Blocks(scope, scope, readBlocks(t, "{count, plural, one {# document} other {# files}}\n"), prior) {
 		grades[res.Block.Name] = res.Kind
 	}
 

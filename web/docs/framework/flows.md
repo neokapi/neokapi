@@ -27,7 +27,7 @@ or the built-in default when none is set) until the project's gates are met.
 [Understanding the CLI layers](/kapi/direct-execution-layer) explains how the
 two verbs relate and where the raw tool layer sits.
 
-## A flow is a sequence of tools
+## A flow is a sequence of tools {#a-flow-is-a-sequence-of-tools}
 
 At its simplest, a flow is a list of tools that Parts stream through in order.
 The framework models this directly:
@@ -56,12 +56,12 @@ over many documents at once, a flow can instead hold **tool factories**: each
 document then gets its own fresh tool chain, so per-document state never leaks
 between concurrent runs.
 
-## The two authored representations
+## The two authored representations {#the-two-authored-representations}
 
 A flow can be authored in two equivalent forms, and both compile to the same
 executable graph.
 
-### Steps: the human-authored form
+### Steps: the human-authored form {#steps-the-human-authored-form}
 
 The **steps** format is a YAML list of tools. It is the form people write by
 hand:
@@ -119,7 +119,7 @@ steps:
   - tool: xml-validation
 ```
 
-### Transformers
+### Transformers {#transformers}
 
 Some tools rewrite the **source** itself: redaction replacing sensitive spans
 with placeholders, a simplifier rephrasing for clarity, a normalizer. These
@@ -149,12 +149,12 @@ as `redact` placed after a step that sends source to a remote service (except
 a step producing an input the transformer's configuration requires), and warns
 when a transformer sits later than its earliest valid slot, since every
 overlay present at apply time must be rebased. See
-[the tool system AD](/contribute/architecture/engine/e-03-tool-system) for the model.
+[the tool system AD](/contribute/architecture/engine/tool-system) for the model.
 
 A flow that declares the removed `source_transforms:` field is rejected at
 load with a migration error: list the transformers as ordered steps instead.
 
-### Graph: the canonical form
+### Graph: the canonical form {#graph-the-canonical-form}
 
 Internally a flow is a directed graph of **tool nodes** connected by **edges**:
 
@@ -186,7 +186,7 @@ real `kapi` engine in your browser via WebAssembly.
 
 <FlowBuilderRunner defaultSampleId="support-reply" />
 
-## Source and sink: the flow's ends
+## Source and sink: the flow's ends {#source-and-sink-the-flows-ends}
 
 A flow processes a stream of blocks; *where that stream comes from and where the
 result goes* are its **source** and **sink** bindings. The same flow runs over a
@@ -210,10 +210,10 @@ resolved `source → sink` without running anything.
 A flow declares only *intrinsic* intent (a check flow that produces no document
 sets `sink: none`), never a path. Inside a project, a run with no `-o`
 lands its work in the store (process-only); `kapi merge` materializes files when
-you're ready. See [E-04](/contribute/architecture/engine/e-04-flows-and-io-binding) for the
+you're ready. See [Flows and I/O binding](/contribute/architecture/engine/flows-and-io-binding) for the
 full model.
 
-## Running a flow
+## Running a flow {#running-a-flow}
 
 A flow is run against a source. The runner resolves the source and sink bindings,
 instantiates the tool chain, and hands it to the executor. Composed (multi-tool)
@@ -246,7 +246,7 @@ look-alikes:
   caption="The pseudo-translate flow over the file binding: file → pseudo-translate → file."
 />
 
-## Built-in flows
+## Built-in flows {#built-in-flows}
 
 The framework ships a set of built-in flows covering common workflows:
 AI translation, AI translation with a quality pass, pseudo-translation for
@@ -257,7 +257,7 @@ turn audio and video into translated subtitle tracks (see
 run `kapi flows` or see the [Command Reference](/commands); both are generated
 from the live flow set.
 
-## Related reading
+## Related reading {#related-reading}
 
 - [Tools](/framework/tools): the units a flow composes.
 - [Pipeline](/framework/pipeline): how the executor runs a flow's graph concurrently.

@@ -7,25 +7,30 @@
 import type { DeckCard } from "@neokapi/bowrain-client";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Pressable, ScrollView, Text, View } from "react-native";
-import { useTranslation } from "react-i18next";
+import { t } from "@neokapi/i18n-react/runtime";
 import { useCSSVariable } from "uniwind";
 
 import { ReviewRuns } from "./ReviewRuns";
+import { entryOf } from "../lib/labels";
 import type { Reading } from "../lib/reading";
 import { fileName } from "../lib/where";
 
 /** The reason codes a card's reason line words; another code shows nothing. */
-const REASONS = new Set(["stale_source", "redraft", "long_source", "no_pre_review"]);
+const REASONS: Record<string, () => string> = {
+  stale_source: () => t("The source changed after this translation was approved."),
+  redraft: () => t("A new draft after an earlier rejection."),
+  long_source: () => t("A long source text, so read it in full."),
+  no_pre_review: () => t("No pre-review yet, so nothing has checked the meaning."),
+};
 
 /**
  * Why the card is not a quick one, worded in the reader's language. Findings
  * and the pre-review score already show as notes and chips, so only the
  * reasons nothing else on the card says are worded.
  */
-export function reasonKey(card: DeckCard): string | null {
+export function reasonText(card: DeckCard): string | null {
   if (card.group !== "closer" && card.group !== "desk") return null;
-  if (!card.reasonCode || !REASONS.has(card.reasonCode)) return null;
-  return `card.why.${card.reasonCode}`;
+  return (card.reasonCode && entryOf(REASONS, card.reasonCode)?.()) || null;
 }
 
 /** The card's lift off the page; the border carries the edge in dark mode. */
@@ -63,20 +68,22 @@ export function ReviewCard({
   /** Opens the "Why this?" sheet: what governs the card's text. */
   onWhy?: () => void;
 }) {
-  const { t } = useTranslation();
   const muted = useCSSVariable("--color-muted-foreground") as string | undefined;
-  const why = reasonKey(card);
+  const why = reasonText(card);
   const file = fileName(card.item);
   // As in git, the member is the author and the agent a co-author.
   const byline = !card.coAuthored
     ? null
     : card.writtenBy && card.coAuthor
-      ? t("card.writtenCoAuthored", { member: card.writtenBy, name: card.coAuthor })
+      ? t("Written by {member} · Co-authored by {name}", {
+          member: card.writtenBy,
+          name: card.coAuthor,
+        })
       : card.writtenBy
-        ? t("card.writtenCoAuthoredUnnamed", { member: card.writtenBy })
+        ? t("Written by {member} · Co-authored by an agent", { member: card.writtenBy })
         : card.coAuthor
-          ? t("card.coAuthored", { name: card.coAuthor })
-          : t("card.coAuthoredUnnamed");
+          ? t("Co-authored by {name}", { name: card.coAuthor })
+          : t("Co-authored by an agent");
   const footer = (
     <>
       <View className="min-w-0 flex-1 gap-0.5">
@@ -91,7 +98,7 @@ export function ReviewCard({
       </View>
       {onDetails ? (
         <View className="flex-row items-center gap-1">
-          <Text className="text-primary text-sm font-semibold">{t("card.details")}</Text>
+          <Text className="text-primary text-sm font-semibold">In context</Text>
           <Ionicons name="chevron-forward" size={14} color={muted} />
         </View>
       ) : null}
@@ -105,9 +112,11 @@ export function ReviewCard({
       style={{ boxShadow: CARD_SHADOW }}
     >
       <View className="flex-row flex-wrap items-center gap-2 px-5 pt-5">
-        {group ? <Tag label={t(`card.group.${group}`)} testID="card-group" /> : null}
+        {group ? (
+          <Tag label={group === "fast" ? t("Quick") : t("Look closer")} testID="card-group" />
+        ) : null}
         {card.preReview ? (
-          <Tag label={t("card.preReview", { score: card.preReview.score })} />
+          <Tag label={t("Pre-review score {score}", { score: card.preReview.score })} />
         ) : null}
       </View>
       {where && where.length > 0 ? (
@@ -146,7 +155,7 @@ export function ReviewCard({
         <View className="gap-2">
           {why ? (
             <Text testID="card-why" className="text-muted-foreground text-sm">
-              {t(why)}
+              {why}
             </Text>
           ) : null}
           {byline ? (
@@ -156,12 +165,17 @@ export function ReviewCard({
           ) : null}
           {card.copies && card.copies.length > 0 ? (
             <Text testID="card-copies" className="text-foreground text-sm">
-              {t("card.copies", { count: card.copies.length })}
+              {t(
+                "{count, plural, one {The same translation is waiting in 1 other place. Your decision applies there too.} other {The same translation is waiting in {count, number} other places. Your decision applies to all of them.}}",
+                { count: card.copies.length },
+              )}
             </Text>
           ) : null}
           {card.failingFindingsCount > 0 ? (
             <Text className="text-corrective text-sm">
-              {t("card.failingFindings", { count: card.failingFindingsCount })}
+              {t("{count, plural, one {1 failing check} other {{count, number} failing checks}}", {
+                count: card.failingFindingsCount,
+              })}
             </Text>
           ) : null}
           {card.notes.map((n, i) => (
@@ -176,12 +190,15 @@ export function ReviewCard({
               onPress={onWhy}
               className="min-h-11 flex-row items-center self-start active:opacity-60"
             >
-              <Text className="text-primary text-sm font-semibold">{t("why.link")}</Text>
+              <Text className="text-primary text-sm font-semibold">Why this?</Text>
             </Pressable>
           ) : null}
           {card.ownWork ? (
             <View className="bg-warning rounded-xl px-3 py-2">
-              <Text className="text-warning-foreground text-sm">{t("card.ownWork")}</Text>
+              <Text className="text-warning-foreground text-sm">
+                You wrote this translation, so another reviewer approves it. You can still fix or
+                reject it.
+              </Text>
             </View>
           ) : null}
         </View>
@@ -191,7 +208,7 @@ export function ReviewCard({
         <Pressable
           testID="card-details"
           accessibilityRole="button"
-          accessibilityLabel={t("card.detailsLabel", { file })}
+          accessibilityLabel={t("This text in context, in {file}", { file })}
           onPress={onDetails}
           className="border-border flex-row items-center gap-3 border-t px-5 py-3 active:opacity-60"
         >

@@ -46,7 +46,7 @@ func TestSyncProjectContext_RefusesAProjectWithNoPlace(t *testing.T) {
 	tab, _ := openSharingProject(t, app, "Syncing")
 
 	_, err := app.SyncProjectContext(tab)
-	require.EqualError(t, err, "there is nowhere to sync with: the context stays on this machine. Connect the project to a Bowrain server to share it: `kapi share --via bowrain <server-url>`")
+	require.EqualError(t, err, "there is nowhere to sync with: the context stays on this machine. Connect the project to a Bowrain server to share it: `kapi share --via server <server-url>`")
 }
 
 // TestShareView_NoPlaceStandsOnThisMac: a recipe that names no place, and a
@@ -76,7 +76,7 @@ func TestShareView_NoPlaceStandsOnThisMac(t *testing.T) {
 	assert.Equal(t, host.ShareRungMachine, view.Rung)
 	assert.Equal(t, &ProjectSharing{Kind: project.ContextBackendLocal, From: "default", Workspace: location}, view.Sharing)
 	assert.Nil(t, view.Rules, "a tab with no checkout counts no rules")
-	assert.False(t, view.BowrainPlugin, "nothing connects a project from a tab with no checkout")
+	assert.False(t, view.VenuePlugin, "nothing connects a project from a tab with no checkout")
 
 	_, err = app.ShareView("no-such-tab")
 	require.EqualError(t, err, `project tab "no-such-tab" not found`)
@@ -129,9 +129,9 @@ func TestShareView_KapiMartCountsTheMapsRules(t *testing.T) {
 	assert.Equal(t, summary.Rules, *view.Rules)
 }
 
-// TestShareView_ConnectedToBowrain: a recipe with a `bowrain:` block stands on
+// TestShareView_ConnectedToVenue: a recipe with a `server:` block stands on
 // the second rung and names the server it connects to.
-func TestShareView_ConnectedToBowrain(t *testing.T) {
+func TestShareView_ConnectedToVenue(t *testing.T) {
 	app := newWorkspaceApp(t)
 	tab, recipe := openSharingProject(t, app, "Bowrain")
 	data, err := os.ReadFile(recipe)
@@ -140,7 +140,7 @@ func TestShareView_ConnectedToBowrain(t *testing.T) {
 
 	view, err := app.ShareView(tab)
 	require.NoError(t, err)
-	assert.Equal(t, host.ShareRungBowrain, view.Rung)
+	assert.Equal(t, host.ShareRungVenue, view.Rung)
 	assert.Equal(t, "https://app.bowrain.cloud/acme/help", view.Sharing.VenueURL)
 	assert.Equal(t, "app.bowrain.cloud", view.Sharing.VenueHost)
 }

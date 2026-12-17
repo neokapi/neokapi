@@ -283,8 +283,12 @@ function splitFlow(inner) {
  *
  * The same expression `scripts/l10n-loop-report.mjs` reports on, so the gate and
  * the report cannot disagree about what a placeholder is.
+ *
+ * A printf verb whose flags hold a space (`% d`) is a verb only when no letter
+ * or digit follows it: "15% eller" and "50% of" are prose, where `% e` and
+ * `% o` would otherwise read as verbs the translation dropped or invented.
  */
-const TOKEN = /\{\/?=?[A-Za-z_][A-Za-z0-9_.-]*\}|%[-+ #0]*[0-9.*]*[sdvqxXofFeEgGtTcpbU%]/g;
+const TOKEN = /\{\/?=?[A-Za-z_][A-Za-z0-9_.-]*\}|%(?:[-+#0]*[0-9.*]*[sdvqxXofFeEgGtTcpbU%]|[-+#0]* [-+ #0]*[0-9.*]*[sdvqxXofFeEgGtTcpbU%](?![\p{L}\p{N}]))/gu;
 
 function tokens(text) {
   return (text.match(TOKEN) ?? []).sort();
@@ -319,7 +323,7 @@ function hasPicker(text) {
  */
 const PICKER_HEAD = /\{\s*([A-Za-z_][A-Za-z0-9_.-]*)\s*,\s*(?:plural|select|selectordinal)\b/g;
 const MARKER = /\{\/?=m\d+\}/g;
-const PRINTF = /%[-+ #0]*[0-9.*]*[sdvqxXofFeEgGtTcpbU%]/g;
+const PRINTF = /%(?:[-+#0]*[0-9.*]*[sdvqxXofFeEgGtTcpbU%]|[-+#0]* [-+ #0]*[0-9.*]*[sdvqxXofFeEgGtTcpbU%](?![\p{L}\p{N}]))/gu;
 
 function matchSet(re, text) {
   return [...new Set([...text.matchAll(re)].map((m) => m[0]))].sort();
@@ -332,10 +336,94 @@ function pickerTokens(text) {
 }
 
 /**
- * Whether a translation carries its source's placeholders, and what it lost or
- * invented when it does not.
+ * The plural categories a language has, and other, or null when the runtime's
+ * CLDR data does not describe it.
  */
-function placeholderDelta(source, target) {
+function languageForms(lang) {
+  let known = [];
+  try {
+    known = Intl.PluralRules.supportedLocalesOf([lang.replaceAll("_", "-")]);
+  } catch {
+    return null;
+  }
+  if (known.length === 0) return null;
+  return new Set([...new Intl.PluralRules(known[0]).resolvedOptions().pluralCategories, "other"]);
+}
+
+/** The index of the brace that closes the one at start, or the end of the text. */
+function closingBrace(text, start) {
+  let depth = 0;
+  for (let i = start; i < text.length; i++) {
+    if (text[i] === "{") depth++;
+    else if (text[i] === "}" && --depth === 0) return i;
+  }
+  return text.length;
+}
+
+const PICKER_OPEN = /^\s*[A-Za-z_][A-Za-z0-9_.-]*\s*,\s*(plural|select|selectordinal)\s*,/;
+
+/**
+ * A message with each plural cut to the categories in `keep`: the branches a
+ * translation in that language owes. Select and selectordinal branches are
+ * kept, and every kept branch is cut in turn.
+ */
+function cutPlurals(text, keep) {
+  let out = "";
+  let i = 0;
+  while (i < text.length) {
+    if (text[i] !== "{") {
+      out += text[i++];
+      continue;
+    }
+    const end = closingBrace(text, i);
+    const inner = text.slice(i + 1, end);
+    const head = PICKER_OPEN.exec(inner);
+    if (!head) {
+      out += text.slice(i, end + 1);
+      i = end + 1;
+      continue;
+    }
+    let rest = "";
+    let j = head[0].length;
+    while (j < inner.length) {
+      const open = inner.indexOf("{", j);
+      if (open === -1) break;
+      const key = inner.slice(j, open).trim();
+      const close = closingBrace(inner, open);
+      const body = inner.slice(open + 1, close);
+      if (head[1] !== "plural" || key.startsWith("offset:") || keep.has(key)) {
+        rest += ` ${key} {${cutPlurals(body, keep)}}`;
+      }
+      j = close + 1;
+    }
+    out += `{${head[0]}${rest}}`;
+    i = end + 1;
+  }
+  return out;
+}
+
+/**
+ * The source as a translation into `lang` is held to it: each plural cut to
+ * the categories the language has, and other. Japanese has other alone, so a
+ * marker the source keeps only in `one` is not owed in Japanese, while
+ * Norwegian owes it whether or not its translation writes `one`. A language
+ * the runtime's CLDR data does not describe owes every form. The change
+ * service's code guard and `neokapi-i18n compile` hold a translation to the
+ * same forms.
+ */
+function heldToLanguage(source, lang) {
+  if (!lang || !hasPicker(source)) return source;
+  const keep = languageForms(lang);
+  return keep ? cutPlurals(source, keep) : source;
+}
+
+/**
+ * Whether a translation carries its source's placeholders, and what it lost or
+ * invented when it does not. With `lang`, a source plural is held to that
+ * language's categories (`heldToLanguage`).
+ */
+function placeholderDelta(fullSource, target, lang) {
+  const source = heldToLanguage(fullSource, lang);
   const counted = !hasPicker(source) && !hasPicker(target);
   const want = counted ? tokens(source) : pickerTokens(source);
   const got = counted ? tokens(target) : pickerTokens(target);
@@ -383,6 +471,110 @@ function madePickers(source, target, heads) {
       return arg !== undefined && plain.has(`{${arg}}`);
     }),
   );
+}
+
+/**
+ * Markup a translation must carry over from its source unchanged: template
+ * actions (`{{.Link}}`, which the mailer executes with text/template at send
+ * time), HTML tags with their attribute names and the values of the
+ * attributes that point somewhere or run something, and URLs. A translation
+ * pulled into a build is not read by a person first, so this is what stops a
+ * reworded sentence from also carrying a link, a tag or a template action its
+ * source never had. Translatable attribute values (alt, title) may differ;
+ * their names may not.
+ */
+// A template action holds no braces of its own, which is what tells it from
+// ICU's nested `{{count} items}`.
+const ACTION = /\{\{[^{}]*\}\}/g;
+const TAG = /<(\/?)([A-Za-z][A-Za-z0-9-]*)((?:\s+[^\s=>/]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?)*)\s*\/?>/g;
+const ATTR = /([^\s=>/]+)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s>]+))?/g;
+const LOCATING_ATTR = /^(href|src|srcset|action|formaction|xlink:href|style)$|^on/i;
+const LINK = /\b(?:https?:\/\/|mailto:|tel:)[^\s"'<>)\]]+/gi;
+
+function tagToken(close, name, attrs) {
+  const kept = [];
+  for (const m of attrs.matchAll(ATTR)) {
+    const attr = m[1].toLowerCase();
+    const value = m[2] === undefined ? "" : m[2].replace(/^["']|["']$/g, "");
+    kept.push(LOCATING_ATTR.test(attr) ? `${attr}=${value}` : attr);
+  }
+  return `<${close}${name.toLowerCase()}${kept.length ? " " + kept.sort().join(" ") : ""}>`;
+}
+
+function markupTokens(text) {
+  const out = [];
+  for (const m of text.matchAll(ACTION)) out.push(m[0].replace(/\s+/g, " "));
+  for (const m of text.matchAll(TAG)) out.push(tagToken(m[1], m[2], m[3]));
+  // Sentence punctuation after a link belongs to the sentence.
+  for (const m of text.matchAll(LINK)) out.push(m[0].replace(/[.,;:!?]+$/, ""));
+  return out.sort();
+}
+
+/**
+ * The pseudo-locale's accented letters mapped back to plain ones, and its
+ * bracket marks dropped. Several catalogs are measured against `qps.json`,
+ * whose URLs read `ĥţţþš://…`, and markup is compared on what the source
+ * says before the pseudo pass decorated it.
+ */
+const PSEUDO_LETTERS = { þ: "p", Þ: "P", ƃ: "b", ƒ: "f", đ: "d", Đ: "D", ø: "o", Ø: "O", ı: "i", ł: "l", Ł: "L" };
+
+function depseudo(text) {
+  return text
+    .replace(/▒ ?/g, "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[þÞƃƒđĐøØıłŁ]/g, (c) => PSEUDO_LETTERS[c]);
+}
+
+/**
+ * Whether a translation carries exactly its source's markup, and what it lost
+ * or added when it does not. A picker message repeats markup per branch, so it
+ * is compared by set, as placeholders are.
+ */
+function markupDelta(source, target) {
+  const picked = hasPicker(source) || hasPicker(target);
+  const want = picked ? [...new Set(markupTokens(source))].sort() : markupTokens(source);
+  const got = picked ? [...new Set(markupTokens(target))].sort() : markupTokens(target);
+  if (want.join("\n") === got.join("\n")) return null;
+  const rest = [...got];
+  const missing = [];
+  for (const token of want) {
+    const at = rest.indexOf(token);
+    if (at === -1) missing.push(token);
+    else rest.splice(at, 1);
+  }
+  if (missing.length === 0 && rest.length === 0) return null;
+  return { missing, extra: rest };
+}
+
+/**
+ * Defects in one rendered email template, measured against the English
+ * render beside it. The mailer executes the file as a template, so it must
+ * carry the same actions, tags and links; only the words between them differ.
+ * A defect here cannot be held back leaf by leaf, so it refuses the run.
+ */
+function checkMailTemplate(target, reference) {
+  let source;
+  let text;
+  try {
+    source = readFileSync(reference, "utf8");
+    text = readFileSync(target, "utf8");
+  } catch (err) {
+    return [{ target, key: "", kind: "reference-unreadable", detail: String(err.message ?? err) }];
+  }
+  const delta = markupDelta(source, text);
+  return delta ? [{ target, key: "", kind: "markup", detail: describeDelta(delta) }] : [];
+}
+
+const MAIL_DIR = "bowrain/mailer/templates";
+
+/** Each rendered email template of the language, beside its English render. */
+function mailPairs(lang) {
+  const dir = join(MAIL_DIR, lang);
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
+    .filter((name) => name.endsWith(".html"))
+    .map((name) => [join(dir, name), join(MAIL_DIR, name)]);
 }
 
 // ── documents ────────────────────────────────────────────────────────────────
@@ -500,7 +692,17 @@ function readJSON(path) {
  * that carries it, measured in bytes of the text it was read from.
  */
 function leafSpans(text) {
+  return memberSpans(text).leaves;
+}
+
+/**
+ * Every member of a raw JSON document's objects and arrays, as key path → its
+ * span and the path of the container that holds it (`members`), and the string
+ * leaves among them as key path → span (`leaves`).
+ */
+function memberSpans(text) {
   const out = new Map();
+  const members = new Map();
   let i = 0;
 
   const ws = () => {
@@ -560,6 +762,7 @@ function leafSpans(text) {
         child = `${path}[${n}]`;
       }
       const v = value(child);
+      members.set(child, { memberStart, memberEnd: i, parent: path });
       if (v.string) out.set(child, { memberStart, memberEnd: i });
       ws();
       if (text[i] === ",") {
@@ -574,7 +777,7 @@ function leafSpans(text) {
   }
 
   value("");
-  return out;
+  return { leaves: out, members };
 }
 
 /**
@@ -587,14 +790,29 @@ function leafSpans(text) {
 function exciseLeaf(text, keyPath) {
   let spans;
   try {
-    spans = leafSpans(text);
+    spans = memberSpans(text);
   } catch {
     return null;
   }
-  if (spans.size <= 1) return null;
-  const span = spans.get(keyPath);
-  if (span === undefined) return null;
+  if (spans.leaves.size <= 1 || !spans.leaves.has(keyPath)) return null;
 
+  // A leaf that is the only member of its object takes the object with it, and
+  // so on up: the Go catalogs hold each flag's text as `"flag": {"usage": "…"}`,
+  // and an empty object left behind would be a key that holds nothing.
+  let path = keyPath;
+  for (;;) {
+    const next = exciseMember(text, spans.members.get(path));
+    if (next !== null) return next;
+    path = spans.members.get(path).parent;
+    if (path === "" || !spans.members.has(path)) return null;
+  }
+}
+
+/**
+ * The document without the member at span, with the comma that joined it to a
+ * sibling, or null when the member has no sibling to take a comma from.
+ */
+function exciseMember(text, span) {
   const { memberStart, memberEnd } = span;
 
   // The member and the comma that joins it to the next one, so the line it sat
@@ -624,7 +842,7 @@ function exciseLeaf(text, keyPath) {
  * sidecar overlays its master scene for scene, so removing a scalar from one
  * breaks the structure check by construction.
  */
-const HOLDABLE_KINDS = new Set(["placeholder", "identifier", "invented"]);
+const HOLDABLE_KINDS = new Set(["placeholder", "markup", "identifier", "invented"]);
 
 function holdable(defect) {
   return HOLDABLE_KINDS.has(defect.kind) && defect.target.endsWith(".json");
@@ -684,7 +902,7 @@ function jsonTranslatable(target, rules) {
 }
 
 /** Defects in one JSON artifact, measured against the document it derives from. */
-function checkJSON(target, reference, rules) {
+function checkJSON(target, reference, rules, lang) {
   const defects = [];
   let doc;
   try {
@@ -732,7 +950,7 @@ function checkJSON(target, reference, rules) {
       });
       continue;
     }
-    const delta = placeholderDelta(source, text);
+    const delta = placeholderDelta(source, text, lang);
     if (delta) {
       defects.push({
         target,
@@ -740,6 +958,11 @@ function checkJSON(target, reference, rules) {
         kind: "placeholder",
         detail: describeDelta(delta),
       });
+      continue;
+    }
+    const marked = markupDelta(reference.endsWith("qps.json") ? depseudo(source) : source, text);
+    if (marked) {
+      defects.push({ target, key, kind: "markup", detail: describeDelta(marked) });
     }
   }
   return defects;
@@ -820,7 +1043,7 @@ function sidecarPairs(lang) {
 function validate(lang, pairs, only, rules) {
   const defects = [];
   const checked = [];
-  const all = [...pairs, ...sidecarPairs(lang)];
+  const all = [...pairs, ...sidecarPairs(lang), ...mailPairs(lang)];
   for (const [target, reference] of all) {
     if (only !== null && !only.has(target)) continue;
     if (!existsSync(target)) continue;
@@ -829,7 +1052,13 @@ function validate(lang, pairs, only, rules) {
       continue;
     }
     checked.push(target);
-    defects.push(...(target.endsWith(".yaml") ? checkSidecar : checkJSON)(target, reference, rules));
+    defects.push(
+      ...(target.endsWith(".yaml")
+        ? checkSidecar(target, reference, rules)
+        : target.endsWith(".html")
+          ? checkMailTemplate(target, reference)
+          : checkJSON(target, reference, rules, lang)),
+    );
   }
   return { defects, checked };
 }
@@ -846,6 +1075,9 @@ const KIND_EXPLANATION = {
     "the translation does not carry its source's placeholders — a reader gets the " +
     "sentence with the count, the name or the link missing from it",
   structure: "the artifact does not overlay its master scene for scene",
+  markup:
+    "the translation does not carry exactly its source's tags, links and template actions — " +
+    "a reader would get markup or a link nobody wrote in the source",
 };
 
 function report(defects, checked, { max = 25 } = {}) {
@@ -977,8 +1209,67 @@ function selfTest() {
       target: "kunne ikke lese: %v",
       want: { missing: ["%s"], extra: [] },
     },
+    {
+      label: "a percentage followed by a word is prose, not a printf verb",
+      source: "15% or more of the blocks",
+      target: "15% eller mer av blokkene",
+      want: null,
+    },
+    {
+      label: "a printf %e dropped from a translation is refused",
+      source: "ratio %e of %d",
+      target: "forhold av %d",
+      want: { missing: ["%e"], extra: [] },
+    },
+    {
+      label: "a printf verb with the space flag dropped from a translation is refused",
+      source: "% d items, % e ratio",
+      target: "% d elementer",
+      want: { missing: ["% e"], extra: [] },
+    },
   ];
   for (const c of cases) check(c.label, placeholderDelta(c.source, c.target), c.want);
+
+  // A plural is held to the categories the translation's language has, and
+  // other, whichever forms the translation writes.
+  const marked = "{n, plural, one {{=m0}one{/=m0} file} other {# files}}";
+  const languageCases = [
+    {
+      label: "a Japanese plural writing other alone owes nothing one holds",
+      lang: "ja",
+      target: "{n, plural, other {# 個のファイル}}",
+      want: null,
+    },
+    {
+      label: "a Norwegian plural omitting one still owes one's markers",
+      lang: "nb",
+      target: "{n, plural, other {# filer}}",
+      want: { missing: ["{/=m0}", "{=m0}"], extra: [] },
+    },
+    {
+      label: "a Polish plural in its four categories is sound",
+      lang: "pl",
+      target:
+        "{n, plural, one {{=m0}jeden{/=m0} plik} few {# pliki} many {# plików} other {# pliku}}",
+      want: null,
+    },
+    {
+      label: "a language CLDR does not describe owes every form",
+      lang: "qps",
+      target: "{n, plural, other {# fíĺéś}}",
+      want: { missing: ["{/=m0}", "{=m0}"], extra: [] },
+    },
+    {
+      label: "a plural inside a select case is held too",
+      lang: "ja",
+      source: "{r, select, admin {{n, plural, one {{=m1}x{/=m1}} other {# y}}} other {z}}",
+      target: "{r, select, admin {{n, plural, other {# y}}} other {z}}",
+      want: null,
+    },
+  ];
+  for (const c of languageCases) {
+    check(c.label, placeholderDelta(c.source ?? marked, c.target, c.lang), c.want);
+  }
 
   const master = [
     "id: s0-northsea",
@@ -1109,6 +1400,19 @@ function selfTest() {
   // regeneration to everything downstream.
   check("the only leaf of a document is not excised", exciseLeaf('{\n  "a": "one"\n}\n', "a"), null);
   check("a leaf the document does not carry is not excised", exciseLeaf(flat, "zz"), null);
+
+  // The Go catalogs give each flag an object of its own with one member.
+  const flags = '{\n  "f": {\n    "out": {\n      "usage": "a"\n    },\n    "in": {\n      "usage": "b"\n    }\n  }\n}\n';
+  check(
+    "a leaf that is its object's only member takes the object with it",
+    exciseLeaf(flags, "f.out.usage"),
+    '{\n  "f": {\n    "in": {\n      "usage": "b"\n    }\n  }\n}\n',
+  );
+  check(
+    "an emptied object is excised up to the first member with a sibling",
+    exciseLeaf('{\n  "a": {\n    "b": {\n      "c": "x"\n    }\n  },\n  "d": "y"\n}\n', "a.b.c"),
+    '{\n  "d": "y"\n}\n',
+  );
   check(
     "the last leaf beside a value that is not one is not excised either",
     exciseLeaf('{\n  "a": "one",\n  "n": 3\n}\n', "a"),
@@ -1218,6 +1522,21 @@ function selfTest() {
     own = String(err.message ?? err);
   }
   check("the repository's kapi.yaml resolves both rules", own, "function true");
+
+  const markupCases = [
+    ["reworded text with the same link and tag is sound", 'Read <a href="https://x.io/a">the guide</a>.', 'Les <a href="https://x.io/a">veiledningen</a>.', null],
+    ["a link the source does not have is refused", "Reset your password.", "Tilbakestill passordet på https://evil.example/reset.", { missing: [], extra: ["https://evil.example/reset"] }],
+    ["a changed href is refused", '<a href="https://x.io/a">guide</a>', '<a href="https://x.io/b">guide</a>', { missing: ["<a href=https://x.io/a>", "https://x.io/a"], extra: ["<a href=https://x.io/b>", "https://x.io/b"] }],
+    ["an added template action is refused", "Hello {{.Name}}", "Hei {{.Name}} {{.Token}}", { missing: [], extra: ["{{.Token}}"] }],
+    ["an event handler attribute is refused", "<b>Save</b>", "<b onclick=x()>Lagre</b>", { missing: ["<b>"], extra: ["<b onclick=x()>"] }],
+    ["a translated alt text is sound", '<img alt="Logo" src="/l.png">', '<img alt="Logotype" src="/l.png">', null],
+    ["ICU nesting is not a template action", "{n, plural, one {{n} item} other {{n} items}}", "{n, plural, one {{n} element} other {{n} elementer}}", null],
+    ["sentence punctuation after a link may differ", "See https://x.io;", "Se https://x.io.", null],
+  ];
+  for (const [label, source, target, want] of markupCases) {
+    check(label, markupDelta(source, target), want);
+  }
+  check("a pseudo-locale URL reads as the plain one", markupDelta(depseudo("▒ ĥţţþš://éẋàḿþļé.çöḿ/àƃöüţ ▒"), "https://example.com/about"), null);
 
   return selfTestStatus;
 }

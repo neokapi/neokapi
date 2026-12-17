@@ -4,6 +4,8 @@ import (
 	"context"
 	"log/slog"
 	"time"
+
+	"github.com/neokapi/neokapi/bowrain/observe"
 )
 
 // Default cadence and threshold for the stale-job sweeper. The threshold is set
@@ -76,7 +78,11 @@ func (s *StaleJobSweeper) Run(ctx context.Context) error {
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-ticker.C:
-			requeued, failed, err := s.sweepOnce(ctx)
+			var requeued, failed int
+			err := observe.Contain(ctx, "stale-job sweep", func() (err error) {
+				requeued, failed, err = s.sweepOnce(ctx)
+				return err
+			})
 			if err != nil {
 				slog.WarnContext(ctx, "stale-job sweep error", "error", err)
 			} else if requeued > 0 || failed > 0 {

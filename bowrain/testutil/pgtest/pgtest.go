@@ -269,6 +269,7 @@ func openWithSchema(connStr, schema string, maxConns int32) (*storage.PgDB, erro
 	}
 
 	poolConfig.MaxConns = maxConns
+	storage.CancelQueriesOnContextEnd(poolConfig)
 	poolConfig.AfterConnect = func(ctx context.Context, conn *pgx.Conn) error {
 		_, err := conn.Exec(ctx, "SET search_path TO "+schema+", public")
 		return err
@@ -448,6 +449,7 @@ func openDatabase(connStr, database string, maxConns int32) (*storage.PgDB, erro
 	}
 	poolConfig.ConnConfig.Database = database
 	poolConfig.MaxConns = maxConns
+	storage.CancelQueriesOnContextEnd(poolConfig)
 
 	pool, err := pgxpool.NewWithConfig(context.Background(), poolConfig)
 	if err != nil {

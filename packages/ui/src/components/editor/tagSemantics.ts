@@ -1,6 +1,7 @@
 import type { SpanInfo } from "../../types/span";
 import { getDefaultRegistry, readableLabel, type ColorScheme } from "../../vocabularies";
 import { isDeletable, isCloneable } from "./tagConstraints";
+import { t } from "@neokapi/i18n-react/runtime";
 
 // Re-export ColorScheme as TagColorScheme for backward compatibility.
 export type TagColorScheme = ColorScheme;
@@ -186,12 +187,18 @@ export function validateTags(
       if (representative && !isDeletable(representative)) {
         errors.push({
           type: "deleted_non_deletable",
-          message: `Missing ${missing} non-deletable ${spanType} "${label}" tag${missing > 1 ? "s" : ""}`,
+          message: t(
+            '{count, plural, one {Missing # non-deletable {spanType} "{label}" tag} other {Missing # non-deletable {spanType} "{label}" tags}}',
+            { count: missing, spanType, label },
+          ),
         });
       } else {
         errors.push({
           type: "missing_tag",
-          message: `Missing ${missing} ${spanType} "${label}" tag${missing > 1 ? "s" : ""}`,
+          message: t(
+            '{count, plural, one {Missing # {spanType} "{label}" tag} other {Missing # {spanType} "{label}" tags}}',
+            { count: missing, spanType, label },
+          ),
         });
       }
     }
@@ -211,12 +218,18 @@ export function validateTags(
       if (representative && !isCloneable(representative)) {
         errors.push({
           type: "cloned_non_cloneable",
-          message: `Duplicated ${extra} non-cloneable ${spanType} "${label}" tag${extra > 1 ? "s" : ""}`,
+          message: t(
+            '{count, plural, one {Duplicated # non-cloneable {spanType} "{label}" tag} other {Duplicated # non-cloneable {spanType} "{label}" tags}}',
+            { count: extra, spanType, label },
+          ),
         });
       } else {
         warnings.push({
           type: "extra_tag",
-          message: `Extra ${extra} ${spanType} "${label}" tag${extra > 1 ? "s" : ""}`,
+          message: t(
+            '{count, plural, one {Extra # {spanType} "{label}" tag} other {Extra # {spanType} "{label}" tags}}',
+            { count: extra, spanType, label },
+          ),
         });
       }
     }
@@ -237,7 +250,7 @@ export function validateTags(
         const label = info?.label ?? typeName;
         errors.push({
           type: "unpaired",
-          message: `Closing "${label}" without matching opening tag`,
+          message: t('Closing "{label}" without matching opening tag', { label }),
         });
       }
     }
@@ -248,7 +261,10 @@ export function validateTags(
       const label = info?.label ?? typeName;
       errors.push({
         type: "unpaired",
-        message: `${count} opening "${label}" tag${count > 1 ? "s" : ""} without matching closing tag`,
+        message: t(
+          '{count, plural, one {# opening "{label}" tag without matching closing tag} other {# opening "{label}" tags without matching closing tag}}',
+          { count, label },
+        ),
       });
     }
   }

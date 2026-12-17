@@ -15,7 +15,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/core/model"
-	bowrainconn "github.com/neokapi/neokapi/core/venue/connector"
+	coreproj "github.com/neokapi/neokapi/core/project"
+	venueconn "github.com/neokapi/neokapi/core/venue/connector"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
 )
 
@@ -33,45 +34,45 @@ func TestPull_FallsBackToTheLastKnownTranslations(t *testing.T) {
 		"done":  {model.TextR("Ferdig")},
 	})
 	lastKnown := filepath.Join(t.TempDir(), "cache", "last-known.json.gz")
-	opts := bowrainconn.PullOptions{Locales: []model.LocaleID{"nb"}, LastKnown: lastKnown}
+	opts := venueconn.PullOptions{Locales: []model.LocaleID{"nb"}, LastKnown: lastKnown}
 
 	t.Run("with nothing recorded, an unreachable server leaves the source", func(t *testing.T) {
-		p.down = true
-		defer func() { p.down = false }()
+		p.down.Store(true)
+		defer func() { p.down.Store(false) }()
 		res, err := p.conn.Pull(ctx, opts)
 		require.NoError(t, err)
-		assert.Equal(t, bowrainconn.LevelSource, res.Level)
+		assert.Equal(t, venueconn.LevelSource, res.Level)
 		assert.Contains(t, res.LevelReason, "could not be reached")
 		assert.NoFileExists(t, filepath.Join(p.root, "msgs", "nb.json"))
 	})
 
 	res, err := p.conn.Pull(ctx, opts)
 	require.NoError(t, err)
-	assert.Equal(t, bowrainconn.LevelLive, res.Level)
+	assert.Equal(t, venueconn.LevelLive, res.Level)
 	assert.JSONEq(t, `{"saved": "Lagret i {path}", "done": "Ferdig"}`, p.read(t, "msgs/nb.json"))
 	require.FileExists(t, lastKnown, "a pull that reached the server records what it brought")
 	position := p.conn.refs.Ref("main").Content
 
 	t.Run("an unreachable server leaves the last known translations", func(t *testing.T) {
 		require.NoError(t, os.Remove(filepath.Join(p.root, "msgs", "nb.json")))
-		p.down = true
-		defer func() { p.down = false }()
+		p.down.Store(true)
+		defer func() { p.down.Store(false) }()
 		res, err := p.conn.Pull(ctx, opts)
 		require.NoError(t, err)
-		assert.Equal(t, bowrainconn.LevelLastKnown, res.Level)
+		assert.Equal(t, venueconn.LevelLastKnown, res.Level)
 		assert.Contains(t, res.LevelReason, "last pull that reached it")
 		assert.JSONEq(t, `{"saved": "Lagret i {path}", "done": "Ferdig"}`, p.read(t, "msgs/nb.json"))
 		assert.Equal(t, position, p.conn.refs.Ref("main").Content, "the position does not move")
 	})
 
 	t.Run("another branch of the checkout keeps its own last known file", func(t *testing.T) {
-		assert.NotEqual(t, p.conn.lastKnownPath(""), (&BowrainSourceConnector{project: p.conn.project, stream: "feature/x"}).lastKnownPath(""))
-		assert.Equal(t, "feature%2Fx.json.gz", filepath.Base((&BowrainSourceConnector{project: p.conn.project, stream: "feature/x"}).lastKnownPath("")))
+		assert.NotEqual(t, p.conn.lastKnownPath("", ""), (&Connector{project: p.conn.project, stream: "feature/x"}).lastKnownPath("", ""))
+		assert.Equal(t, "feature%2Fx.json.gz", filepath.Base((&Connector{project: p.conn.project, stream: "feature/x"}).lastKnownPath("", "")))
 	})
 
 	t.Run("a server that refuses is an error, not an outage", func(t *testing.T) {
-		p.status = http.StatusUnauthorized
-		defer func() { p.status = 0 }()
+		p.status.Store(http.StatusUnauthorized)
+		defer func() { p.status.Store(0) }()
 		_, err := p.conn.Pull(ctx, opts)
 		require.Error(t, err)
 	})
@@ -179,20 +180,50 @@ func TestPull_LastKnownGoesThroughTheGate(t *testing.T) {
 		"saved": {model.TextR("Lagret")},
 		"done":  {model.TextR("Ferdig")},
 	})
-	opts := bowrainconn.PullOptions{Locales: []model.LocaleID{"nb"}, LastKnown: filepath.Join(t.TempDir(), "last-known.json.gz")}
+	opts := venueconn.PullOptions{Locales: []model.LocaleID{"nb"}, LastKnown: filepath.Join(t.TempDir(), "last-known.json.gz")}
 
 	res, err := p.conn.Pull(ctx, opts)
 	require.NoError(t, err)
 	require.Len(t, res.Held, 1)
 
 	require.NoError(t, os.Remove(filepath.Join(p.root, "msgs", "nb.json")))
-	p.down = true
+	p.down.Store(true)
 	res, err = p.conn.Pull(ctx, opts)
 	require.NoError(t, err)
-	assert.Equal(t, bowrainconn.LevelLastKnown, res.Level)
+	assert.Equal(t, venueconn.LevelLastKnown, res.Level)
 	assert.JSONEq(t, `{"saved": "Saved to {path}", "done": "Ferdig"}`, p.read(t, "msgs/nb.json"),
 		"the held translation in the last known file is not written")
 	require.Len(t, res.Held, 1)
 	assert.Equal(t, "saved", res.Held[0].Block)
+	assert.Equal(t, gatePlaceholders, res.Held[0].Rule)
+}
+
+// TestPull_LastKnownNeedsNoVoice pins that a pull writes the last known
+// translations on a machine whose store does not hold the voice profile the
+// recipe binds: a fresh runner, with the server that shares the context down.
+// The pull's gate needs no voice, so the translations are written, the gate
+// still holds an unsound one, and the result says the voice was not there.
+func TestPull_LastKnownNeedsNoVoice(t *testing.T) {
+	ctx := context.Background()
+	p := newGateProject(t)
+	p.serve(t, "msgs/en.json", "json", "nb", map[string][]model.Run{
+		"saved": {model.TextR("Lagret")},
+		"done":  {model.TextR("Ferdig")},
+	})
+	opts := venueconn.PullOptions{Locales: []model.LocaleID{"nb"}, LastKnown: filepath.Join(t.TempDir(), "last-known.json.gz")}
+	res, err := p.conn.Pull(ctx, opts)
+	require.NoError(t, err)
+	assert.Empty(t, res.LevelReason, "a pull whose voice is unbound checks every write")
+
+	p.conn.project.Recipe.Defaults.Voice = &coreproj.VoiceBinding{Profile: "neokapi-documentation"}
+	require.NoError(t, p.conn.project.Save())
+	require.NoError(t, os.Remove(filepath.Join(p.root, "msgs", "nb.json")))
+	p.down.Store(true)
+	res, err = p.conn.Pull(ctx, opts)
+	require.NoError(t, err)
+	assert.Equal(t, venueconn.LevelLastKnown, res.Level)
+	assert.Contains(t, res.LevelReason, "the voice profile was not available")
+	assert.JSONEq(t, `{"saved": "Saved to {path}", "done": "Ferdig"}`, p.read(t, "msgs/nb.json"))
+	require.Len(t, res.Held, 1)
 	assert.Equal(t, gatePlaceholders, res.Held[0].Rule)
 }

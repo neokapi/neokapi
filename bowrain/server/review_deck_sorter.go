@@ -14,8 +14,13 @@ import (
 
 const (
 	// deckSortInterval is how often the sorter looks at every deck. Facts
-	// expire after a day (reviewDeckFresh), so a sweep also renews them.
+	// expire after one to one and a half days (reviewDeckFresh), so a sweep
+	// also renews the few that came due since the last.
 	deckSortInterval = 5 * time.Minute
+	// deckSortSlack is how much sooner than deckSortInterval a timed sweep
+	// may follow another task's, so tickers of tasks started a few seconds
+	// apart do not each skip the other's turn.
+	deckSortSlack = 30 * time.Second
 	// deckSortSettle is how long the sorter waits after a push or a run
 	// before it sweeps, so a burst of events is one sweep.
 	deckSortSettle = 20 * time.Second
@@ -30,8 +35,14 @@ const (
 // classifies each translation waiting for review into the deck's groups, as
 // a deck request does for the part it reaches, so the counts a reviewer
 // sees settle without anyone opening the deck. It sweeps on a timer and
-// shortly after a push or a convergence run completes. Deck requests still
+// shortly after a push or after a stream that drafted goes quiet. Deck requests still
 // classify what the sorter has not reached.
+//
+// Every server task runs a sorter, and between them they sweep once: the
+// advisory lock keeps two sweeps from overlapping, and the review_deck_sorter
+// row keeps a task from repeating a sweep another task has just made. A
+// timed sweep runs when no task finished one within deckSortInterval, and a
+// sweep after an event runs when no task started one since the event.
 type deckSorter struct {
 	s    *Server
 	db   *sql.DB
@@ -52,7 +63,7 @@ func (s *Server) startDeckSorter(db *sql.DB) *deckSorter {
 		done: make(chan struct{}),
 	}
 	if s.EventBus != nil {
-		for _, t := range []platev.EventType{platev.EventPushCompleted, platev.EventConvergenceRunCompleted} {
+		for _, t := range []platev.EventType{platev.EventPushCompleted, platev.EventWorkDrafted} {
 			d.subs = append(d.subs, s.EventBus.Subscribe(t, func(platev.Event) { d.nudge() }))
 		}
 	}
@@ -73,7 +84,9 @@ func (d *deckSorter) loop() {
 	ticker := time.NewTicker(deckSortInterval)
 	defer ticker.Stop()
 	var settle <-chan time.Time
-	// The first sweep waits for the server to settle after start.
+	var kicked time.Time
+	// The first sweep waits for the server to settle after start, and runs
+	// only when no other task swept within the interval.
 	first := time.After(deckSortSettle)
 	for {
 		select {
@@ -81,16 +94,17 @@ func (d *deckSorter) loop() {
 			return
 		case <-first:
 			first = nil
-			d.sweep()
+			d.sweep(time.Time{})
 		case <-ticker.C:
-			d.sweep()
+			d.sweep(time.Time{})
 		case <-d.kick:
 			if settle == nil {
+				kicked = time.Now()
 				settle = time.After(deckSortSettle)
 			}
 		case <-settle:
 			settle = nil
-			d.sweep()
+			d.sweep(kicked)
 		}
 	}
 }
@@ -110,7 +124,9 @@ func (d *deckSorter) Close() {
 
 // sweep classifies every unclassified translation of every project's
 // languages, under the advisory lock so one instance sweeps at a time.
-func (d *deckSorter) sweep() {
+// kicked is when the event that asked for the sweep arrived, zero for a
+// timed sweep; deckSweepDue says whether another task already made it.
+func (d *deckSorter) sweep(kicked time.Time) {
 	ctx, cancel := context.WithTimeout(context.Background(), deckSortTimeout)
 	defer cancel()
 	go func() {
@@ -135,14 +151,58 @@ func (d *deckSorter) sweep() {
 		_, _ = conn.ExecContext(context.WithoutCancel(ctx), `SELECT pg_advisory_unlock(hashtext($1))`, deckSortLockKey)
 	}()
 
+	due, err := deckSweepDue(ctx, conn, kicked)
+	if err != nil {
+		slog.Warn("deck sorter: read the last sweep", "error", err)
+		return
+	}
+	if !due {
+		return
+	}
+
 	sorted, err := d.s.sortDecks(ctx)
 	if err != nil && ctx.Err() == nil {
 		slog.Warn("deck sorter: sweep failed", "sorted", sorted, "error", err)
 		return
 	}
+	// A sweep cut short by its timeout still counts as made: what it left
+	// waits for the next one, as it would on this task.
+	if _, err := conn.ExecContext(context.WithoutCancel(ctx),
+		`UPDATE review_deck_sorter SET finished_at = NOW() WHERE id = 1`); err != nil {
+		slog.Warn("deck sorter: record the sweep", "error", err)
+	}
 	if sorted > 0 {
 		slog.Info("deck sorter: sorted translations", "count", sorted)
 	}
+}
+
+// sqlExecer is what deckSweepDue writes its claim through: the sweep's
+// connection, or a transaction a test rolls back.
+type sqlExecer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+// deckSweepDue claims a sweep for this task and reports whether it should
+// run. A timed sweep (kicked zero) is due when no task finished one within
+// deckSortInterval less deckSortSlack. A sweep after an event is due when no
+// task started one since the event arrived. Both are compared on the
+// database's clock: the event's age is measured on this task's monotonic
+// clock and handed over as an interval, never as a wall time. The caller
+// holds the advisory lock, so the read and the claim do not race.
+func deckSweepDue(ctx context.Context, conn sqlExecer, kicked time.Time) (bool, error) {
+	cond := `finished_at IS NULL OR finished_at < NOW() - make_interval(secs => $1)`
+	arg := (deckSortInterval - deckSortSlack).Seconds()
+	if !kicked.IsZero() {
+		cond = `started_at IS NULL OR started_at < NOW() - make_interval(secs => $1)`
+		arg = time.Since(kicked).Seconds()
+	}
+	res, err := conn.ExecContext(ctx,
+		`UPDATE review_deck_sorter SET started_at = NOW() WHERE id = 1 AND (`+cond+`)`, arg)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
 }
 
 // sortDecks classifies what waits unclassified in every language of every

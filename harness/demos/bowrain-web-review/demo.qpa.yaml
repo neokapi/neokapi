@@ -1,0 +1,71 @@
+id: bowrain-web-review
+title: Ṇọḅọḍỵ ạp̣p̣ṛọṿẹṣ ṭḥẹịṛ ọẉṇ ṭṛạṇṣḷạṭịọṇ
+subtitle: "Ọṇẹ q̣ụẹụẹ, ṭẉọ p̣ẹọp̣ḷẹ, ạṇḍ ạ ṛụḷẹ ṭḥẹ ṣẹṛṿẹṛ ạp̣p̣ḷịẹṣ."
+tagline: the server-side platform companion to kapi
+kind: use-case
+publishAs: bowrain-web-review
+terminal: desktop
+target: web
+brand: bowrain
+needsAi: false
+# One continuous narration read: uniform voice across scenes.
+oneshot: true
+outro:
+  line: Ṣẹṭ ṭḥẹ p̣ọḷịçỵ ụṇḍẹṛ Ṃẹṃḅẹṛṣ ạṇḍ ṛọḷẹṣ.
+  pointer: kapi pull
+aspects:
+  - One queue per project
+  - A verdict against every bar
+  - Separation of duties, enforced
+
+narration:
+  - id: title
+    kind: title
+    text: >-
+      Ṭẉọ p̣ẹọp̣ḷẹ, ọṇẹ q̣ụẹụẹ, ạṇḍ ạ ṛụḷẹ ṭḥẹ ṣẹṛṿẹṛ ạp̣p̣ḷịẹṣ: ṇọḅọḍỵ ạp̣p̣ṛọṿẹṣ ṭḥẹịṛ ọẉṇ ṭṛạṇṣḷạṭịọṇ. Ẉạṭçḥ ọṇẹ ạp̣p̣ṛọṿạḷ ḷạṇḍ, ạṇḍ ọṇẹ ḅẹ ṛẹf̣ụṣẹḍ.
+  - id: queue
+    kind: desktop
+    beat: queue
+    caption: Ẹṿẹṛỵṭḥịṇg̣ ṭṛạṇṣḷạṭẹḍ ạṇḍ ṇọṭ ỵẹṭ ḍẹçịḍẹḍ.
+    hold: 14
+    crop: { x: 0.14, y: 0.05, w: 0.28, h: 0.45 }
+    text: >-
+      Ṭḥẹ ẉọṛḳṣp̣ạçẹ ịṇḅọx̣ ṛọḷḷṣ ụp̣ ẹṿẹṛỵ p̣ṛọj̣ẹçṭ ẉạịṭịṇg̣ ọṇ ṣọṃẹḅọḍỵ. Ịṇṣịḍẹ ọṇẹ, ṭḥẹ q̣ụẹụẹ ịṣ ẹṿẹṛỵṭḥịṇg̣ ṭḥạṭ ḥạṣ ḅẹẹṇ ṭṛạṇṣḷạṭẹḍ ạṇḍ ṇọṭ ỵẹṭ ḍẹçịḍẹḍ, ṣçọp̣ẹḍ ṭọ ạ ṣịṇg̣ḷẹ ḷạṇg̣ụạg̣ẹ ẉịṭḥ ṭḥẹ ṣọụṛçẹ ṃạṛḳẹḍ.
+  - id: focus
+    kind: desktop
+    beat: focus
+    caption: "Ṭḥẹ ṿẹṛḍịçṭ, ḅẹf̣ọṛẹ ạṇỵọṇẹ ḍẹçịḍẹṣ."
+    hold: 14
+    crop: { selector: '[data-slot="reviewer-unit-header"]' }
+    highlight: { selector: '[data-testid="reviewer-verdict-passing"]' }
+    text: >-
+      Ạ ụṇịṭ ịṇ f̣ọçụṣ ọp̣ẹṇṣ ẉịṭḥ ịṭṣ ṿẹṛḍịçṭ. Çḥẹçḳṣ, ṭẹṛṃṣ ạṇḍ ṭḥẹ ṿọịçẹ ḅạṛ ạṛẹ ṭḥẹ ṭḥṛẹẹ ṭḥẹ ṣẹṛṿẹṛ ạp̣p̣ḷịẹṣ ẉḥẹṇ ṣọṃẹọṇẹ p̣ṛẹṣṣẹṣ ạp̣p̣ṛọṿẹ, ṣọ ṭḥẹ çḥịp̣ ṣạỵṣ ịṇ ạḍṿạṇçẹ ẉḥẹṭḥẹṛ ạṇ ạp̣p̣ṛọṿạḷ ẉịḷḷ ḥọḷḍ.
+  - id: approve
+    kind: desktop
+    beat: approve
+    caption: "Ạp̣p̣ṛọṿẹḍ, ạṇḍ ṭḥẹ q̣ụẹụẹ ṃọṿẹṣ ọṇ."
+    hold: 13
+    crop: { selector: '[data-slot="review-session-header"]' }
+    text: >-
+      Ṭḥịṣ ṭạṛg̣ẹṭ ạ çọḷḷẹạg̣ụẹ ẉṛọṭẹ, ạṇḍ ịṭ çḷẹạṛṣ ẹṿẹṛỵ ḅạṛ. Ạp̣p̣ṛọṿịṇg̣ ṛẹçọṛḍṣ ṭḥẹ ḍẹçịṣịọṇ ạg̣ạịṇṣṭ ṭḥẹ ẉọṛḳṣp̣ạçẹ ṛạṭḥẹṛ ṭḥạṇ ạ f̣ịḷẹ ọṇ ọṇẹ ḷạp̣ṭọp̣, ạṇḍ ṭḥẹ q̣ụẹụẹ ṃọṿẹṣ ṭọ ṭḥẹ ṇẹx̣ṭ ụṇịṭ.
+  - id: duties
+    kind: desktop
+    beat: duties
+    caption: "Ṛẹf̣ụṣẹḍ: ṭḥẹ ạụṭḥọṛ çạṇṇọṭ ḅẹ ṭḥẹ ṛẹṿịẹẉẹṛ."
+    hold: 15
+    crop: { selector: '[data-testid="error-notice"]' }
+    highlight: { selector: '[data-testid="error-notice"]' }
+    text: >-
+      Ṭḥịṣ ọṇẹ ṣḥẹ ẉṛọṭẹ ḥẹṛṣẹḷf̣. Ṭḥẹ ṣẹṛṿẹṛ ḍẹçḷịṇẹṣ ṭḥẹ ạp̣p̣ṛọṿạḷ ạṇḍ p̣ṛịṇṭṣ ịṭṣ ọẉṇ ṛẹạṣọṇ: ṣẹp̣ạṛạṭịọṇ ọf̣ ḍụṭịẹṣ ịṣ ṣẹṭ ṭọ ḅḷọçḳ, ṣọ ṭḥẹ ạụṭḥọṛ ọf̣ ạ ṭṛạṇṣḷạṭịọṇ ịṣ ṇẹṿẹṛ ṭḥẹ p̣ẹṛṣọṇ ẉḥọ ẹṣṭạḅḷịṣḥẹṣ ịṭ.
+  - id: second-reviewer
+    kind: desktop
+    beat: second-reviewer
+    caption: "Ạ çọḷḷẹạg̣ụẹ ḍẹçịḍẹṣ ịṭ, ạṇḍ ṭḥẹ çọụṇṭ ḍṛọp̣ṣ."
+    hold: 13
+    crop: { selector: '[data-slot="review-session-header"]' }
+    text: >-
+      Ạ çọḷḷẹạg̣ụẹ ẉḥọ ḥọḷḍṣ ṛẹṿịẹẉ p̣ẹṛṃịṣṣịọṇ f̣ọṛ ṭḥạṭ ḷạṇg̣ụạg̣ẹ ḍẹçịḍẹṣ ịṭ ịṇṣṭẹạḍ, ạṇḍ ṭḥẹ p̣ẹṇḍịṇg̣ çọụṇṭ ḍṛọp̣ṣ. Ṭẉọ p̣ẹọp̣ḷẹ, ọṇẹ ṛẹçọṛḍ, ạṇḍ ạ ṛụḷẹ ṇọ ṣụṛf̣ạçẹ çạṇ ṭạḷḳ ịṭṣ ẉạỵ ạṛọụṇḍ.
+  - id: outro
+    kind: outro
+    text: >-
+      Ṛẹṿịẹẉẹḍ ọṇ ṭḥẹ ṣẹṛṿẹṛ, ṭḥẹṇ p̣ụḷḷẹḍ ḅạçḳ ịṇṭọ ṭḥẹ ṛẹp̣ọṣịṭọṛỵ ịṭ çạṃẹ f̣ṛọṃ.

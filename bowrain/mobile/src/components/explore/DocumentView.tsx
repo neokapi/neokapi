@@ -18,7 +18,7 @@ import {
   View,
   type ListViewToken,
 } from "react-native";
-import { useTranslation } from "react-i18next";
+import { activeLocale } from "@neokapi/i18n-react/runtime";
 
 import { useAuth } from "../../lib/auth";
 import { languageLabel } from "../../lib/feed";
@@ -126,7 +126,6 @@ export function DocumentView({
   locales,
   initialLocale = "",
 }: DocumentViewProps) {
-  const { t, i18n } = useTranslation();
   const { client } = useAuth();
   const [locale, setLocale] = useState(initialLocale);
   const list = useRef<ComponentRef<typeof FlatList<DocumentBlock>>>(null);
@@ -173,7 +172,7 @@ export function DocumentView({
     list.current?.scrollToIndex({ index: f, viewPosition: 0.3, animated: false });
   }).current;
 
-  const label = (l: string) => languageLabel(l.split(";")[0], i18n.language);
+  const label = (l: string) => languageLabel(l.split(";")[0], activeLocale());
   const header = (
     <View className="gap-2 px-4 pt-2 pb-3">
       <Text className="text-muted-foreground text-sm" numberOfLines={2}>
@@ -183,7 +182,7 @@ export function DocumentView({
         <View className="flex-row flex-wrap gap-2">
           <Chip
             testID="explore-document-source"
-            label={t("explore.document.source")}
+            label="Source"
             selected={locale === ""}
             onPress={() => setLocale("")}
           />
@@ -214,9 +213,11 @@ export function DocumentView({
       <View className="bg-background flex-1">
         {header}
         <View className="items-start gap-2 px-5">
-          <Text className="text-muted-foreground text-base">{t("common.loadFailed")}</Text>
+          <Text className="text-muted-foreground text-base">
+            Could not load this. Check your connection.
+          </Text>
           <Pressable accessibilityRole="button" onPress={() => void doc.refetch()}>
-            <Text className="text-primary text-base">{t("common.retry")}</Text>
+            <Text className="text-primary text-base">Try again</Text>
           </Pressable>
         </View>
       </View>
@@ -243,13 +244,13 @@ export function DocumentView({
               testID="explore-document-missing"
               className="text-muted-foreground px-5 pb-2 text-sm"
             >
-              {t("explore.document.notFound")}
+              This block is not in the file as the server holds it now.
             </Text>
           ) : null}
         </>
       }
       ListEmptyComponent={
-        <Text className="text-muted-foreground px-5 text-base">{t("explore.document.empty")}</Text>
+        <Text className="text-muted-foreground px-5 text-base">The file holds no text.</Text>
       }
       ListFooterComponent={
         doc.isFetchingNextPage ? <ActivityIndicator className="my-4" /> : undefined

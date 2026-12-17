@@ -10,6 +10,7 @@ import (
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/terms/termstest"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/terms/termtypes"
 )
 
 // A merged change-set's op is a change to make, so it is applied to the
@@ -110,4 +111,54 @@ func TestMergeChangeSet_DeletesOnlyTheConceptItWasProposedFor(t *testing.T) {
 		res, err := NewEngine(nil, raced, store).MergeChangeSet(ctx, ws, store, cs)
 		assertConflict(t, tb, res, err)
 	})
+}
+
+// landsAfter creates a concept right after the nth read that misses it.
+type landsAfter struct {
+	sqlterms.Store
+	concept termtypes.Concept
+	misses  int
+}
+
+func (s *landsAfter) GetConceptAt(ctx context.Context, id string) (termtypes.Concept, string, bool, error) {
+	c, rev, ok, err := s.Store.GetConceptAt(ctx, id)
+	if err == nil && !ok && id == s.concept.ID {
+		if s.misses--; s.misses == 0 {
+			_, err = s.CreateConcept(ctx, s.concept, "")
+		}
+	}
+	return c, rev, ok, err
+}
+
+// Two proposals create a concept under one id. The one that merges second is
+// a conflict that carries the concept as it stands, whether the first landed
+// before the merge, after its check, or after the read its write follows.
+func TestMergeChangeSet_DoesNotReplaceWhatAnotherProposalCreated(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		misses int
+	}{{"before the merge", 0}, {"after the check", 1}, {"after the read", 2}} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			first := concept("c1", term("quay", "en-US", model.TermForbidden))
+			tb := termstest.Memory()
+			if tc.misses == 0 {
+				_, err := tb.CreateConcept(ctx, first, "")
+				require.NoError(t, err)
+			}
+			store := newMemStore()
+			cs := &ChangeSet{ID: "cs1", WorkspaceID: "ws", Name: "Add quay", CreatedBy: "alice"}
+			require.NoError(t, store.CreateChangeSet(ctx, cs))
+			appendOp(t, store, "ws", cs.ID, 0, OpConceptCreate, ConceptCreatePayload{Concept: concept("c1", term("quay", "en-US", model.TermAdmitted))})
+
+			res, err := NewEngine(nil, &landsAfter{Store: tb, concept: first, misses: tc.misses}, store).MergeChangeSet(ctx, "ws", store, *cs)
+			require.ErrorIs(t, err, ErrMergeConflict)
+			require.Len(t, res.Conflicts, 1)
+			require.NotNil(t, res.Conflicts[0].Current)
+			assert.Equal(t, model.TermForbidden, res.Conflicts[0].Current.Terms[0].Status)
+			held, _, _, err := tb.GetConceptAt(ctx, "c1")
+			require.NoError(t, err)
+			assert.Equal(t, model.TermForbidden, held.Terms[0].Status)
+		})
+	}
 }

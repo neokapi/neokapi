@@ -1,0 +1,59 @@
+id: bowrain-cli-auth-and-workspaces
+title: Ḅṛẹạḳ ṭḥẹ ḷạỵọụṭ ḅẹf̣ọṛẹ ạ ṭṛạṇṣḷạṭọṛ ṣẹẹṣ ịṭ
+subtitle: "P̣ṣẹụḍọ-ṭṛạṇṣḷạṭẹ ḷọçạḷḷỵ, ṭḥẹṇ çḥẹçḳ ẉḥẹṛẹ ṭḥẹ çọṇṭẹṇṭ g̣ọẹṣ."
+tagline: the bowrain plugin handles the server; kapi handles the files.
+kind: use-case
+publishAs: bowrain-cli-auth-and-workspaces
+terminal: shell
+brand: bowrain
+cwd: ~/bowmart/help-center
+needsAi: false
+captureTimeoutSec: 180
+outro:
+  line: Ṣịg̣ṇ ịṇ ịf̣ ṭḥẹ f̣ịṛṣṭ ạṇṣẉẹṛ ịṣ ẹṃp̣ṭỵ.
+  pointer: kapi auth login
+aspects:
+  - Pseudo-translate before you send
+  - Server and account at a glance
+  - Every workspace you can push to
+
+script:
+  - comment: Before sending anything for real translation, pseudo-translate locally.
+  - command: kapi pseudo-translate src/locales/en.json
+  - comment: Padded, accented copy (qps) surfaces truncation and layout bugs early.
+  - command: cat src/locales/en_qps.json
+  - comment: Which server and account is this checkout connected to?
+  - command: kapi auth status
+  - comment: List the workspaces you can push projects to.
+  - command: kapi workspace list
+
+narration:
+  - id: title
+    kind: title
+    text: >-
+      Ṭḥṛẹẹ q̣ụẹṣṭịọṇṣ ạ çọṇṇẹçṭẹḍ çḥẹçḳọụṭ ạṇṣẉẹṛṣ f̣ṛọṃ ṭḥẹ ṭẹṛṃịṇạḷ: ịṣ ṃỵ çọṇṭẹṇṭ ṛẹạḍỵ, ẉḥịçḥ ṣẹṛṿẹṛ ạṇḍ ạççọụṇṭ ịṣ ṭḥịṣ, ạṇḍ ẉḥẹṛẹ çạṇ Ị p̣ụṣḥ.
+  - id: pseudo
+    kind: terminal
+    through: 4
+    caption: "P̣ạḍḍẹḍ, ạççẹṇṭẹḍ, ạṇḍ ṣṭịḷḷ ṛẹạḍạḅḷẹ Ẹṇg̣ḷịṣḥ."
+    hold: 20
+    text: >-
+      P̣ṣẹụḍọ-ṭṛạṇṣḷạṭẹ ṛẹẉṛịṭẹṣ ṭḥẹ çạṭạḷọg̣ụẹ ạṣ p̣ạḍḍẹḍ, ạççẹṇṭẹḍ çọp̣ỵ. Ẹṿẹṛỵ ṣṭṛịṇg̣ g̣ṛọẉṣ ṭḥẹ ẉạỵ ạ ṛẹạḷ ṭṛạṇṣḷạṭịọṇ ḍọẹṣ, ạṇḍ ṭḥẹ ạççẹṇṭṣ ṃạḳẹ ạṇ ụṇṭṛạṇṣḷạṭẹḍ ṣṭṛịṇg̣ ọḅṿịọụṣ, ṣọ ṭṛụṇçạṭịọṇ ạṇḍ ḅṛọḳẹṇ ḷạỵọụṭ ṣḥọẉ ụp̣ ọṇ ỵọụṛ ọẉṇ ṣçṛẹẹṇ ṛạṭḥẹṛ ṭḥạṇ ịṇ ạ f̣ịḷẹ ạ ṭṛạṇṣḷạṭọṛ ḥạṣ ạḷṛẹạḍỵ ḅẹẹṇ p̣ạịḍ ṭọ f̣ịḷḷ ịṇ.
+  - id: auth
+    kind: terminal
+    through: 6
+    caption: Ṭḥẹ ṣẹṛṿẹṛ ạṇḍ ạççọụṇṭ ṭḥịṣ çḥẹçḳọụṭ ụṣẹṣ.
+    hold: 12
+    text: >-
+      kapi ạụṭḥ ṣṭạṭụṣ ṇạṃẹṣ ṭḥẹ ṣẹṛṿẹṛ ạṇḍ ṭḥẹ ạççọụṇṭ ṭḥịṣ çḥẹçḳọụṭ ịṣ çọṇṇẹçṭẹḍ ṭọ, ẉḥịçḥ ṣṭạṛṭṣ ṭọ ṃạṭṭẹṛ ṭḥẹ ṃọṃẹṇṭ ỵọụ ẉọṛḳ ạçṛọṣṣ ṃọṛẹ ṭḥạṇ ọṇẹ Bowrain ṣẹṛṿẹṛ.
+  - id: workspace
+    kind: terminal
+    through: 8
+    caption: Ẉḥẹṛẹ ạ p̣ṛọj̣ẹçṭ çạṇ ḅẹ p̣ụṣḥẹḍ.
+    hold: 17
+    text: >-
+      kapi ẉọṛḳṣp̣ạçẹ ḷịṣṭ ṣḥọẉṣ ẹṿẹṛỵ ẉọṛḳṣp̣ạçẹ ỵọụ çạṇ p̣ụṣḥ ạ p̣ṛọj̣ẹçṭ ịṇṭọ. Ẹạçḥ ḳẹẹp̣ṣ ịṭṣ ọẉṇ p̣ṛọj̣ẹçṭṣ, ịṭṣ ọẉṇ çọṇṭẹṇṭ ṃẹṃọṛỵ ạṇḍ ịṭṣ ọẉṇ ṭẹṛṃṣ, ṣọ p̣ụṣḥịṇg̣ ṭọ ṭḥẹ ẉṛọṇg̣ ọṇẹ ịṣ ạ q̣ụẹṣṭịọṇ ṭḥẹ ÇḶỊ ạṇṣẉẹṛṣ ḅẹf̣ọṛẹ ỵọụ ḍọ ịṭ.
+  - id: outro
+    kind: outro
+    text: >-
+      Ṣịg̣ṇ ịṇ ịf̣ ṭḥẹ f̣ịṛṣṭ ọf̣ ṭḥọṣẹ ạṇṣẉẹṛṣ çọṃẹṣ ḅạçḳ ẹṃp̣ṭỵ.

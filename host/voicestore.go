@@ -22,9 +22,7 @@ import (
 // binding against the project root — two halves of one round trip reading two
 // different stores depending on where the command was typed.
 func (a *App) ResolveVoiceStore(cmd Command) (StoreSelection, error) {
-	name, _ := cmd.Flags().GetString("name")
-	local, _ := cmd.Flags().GetBool("local")
-	file, _ := cmd.Flags().GetString("file")
+	name, local, file := resourceFlags(cmd)
 	explicit := name != "" || file != "" || local
 	if !explicit {
 		root, err := a.projectRootFor(cmd)

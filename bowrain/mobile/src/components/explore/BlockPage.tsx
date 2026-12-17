@@ -18,7 +18,7 @@ import type {
 import { shelfOf } from "@neokapi/context-explorer/explore/model.ts";
 import { useState, type ReactNode } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
-import { useTranslation } from "react-i18next";
+import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 
 import { useSimilar } from "../../lib/explore";
 import { MarkdownText } from "../MarkdownText";
@@ -28,6 +28,12 @@ import { PagedShelf } from "./NodeShelves";
 import { Chip, Shelf } from "./parts";
 
 const MODES: SimilarMode[] = ["point", "wording", "terms"];
+
+function modeLabel(mode: SimilarMode): string {
+  if (mode === "point") return t("Same place and kind");
+  if (mode === "wording") return t("Similar wording");
+  return t("Same terms");
+}
 
 /** "More like this": one shelf, three ways a block can be like another. */
 export function MoreLikeThis({
@@ -41,7 +47,6 @@ export function MoreLikeThis({
   onOpen: (ref: RelationSubject) => void;
   initialMode?: SimilarMode;
 }) {
-  const { t } = useTranslation();
   const [mode, setMode] = useState<SimilarMode>(initialMode);
   const similar = useSimilar(scope, block, mode);
   const shelf = similar.data?.shelf ?? {
@@ -54,14 +59,14 @@ export function MoreLikeThis({
     <Shelf
       testID="explore-shelf-similar"
       shelf={shelf}
-      title={t("explore.moreLikeThis")}
+      title="More like this"
       onOpen={onOpen}
-      empty={t("explore.noneAlike")}
+      empty={t("No block is like this one")}
       controls={MODES.map((m) => (
         <Chip
           key={m}
           testID={`explore-mode-${m}`}
-          label={t(`explore.mode.${m}`)}
+          label={modeLabel(m)}
           selected={m === mode}
           onPress={() => setMode(m)}
         />
@@ -72,7 +77,9 @@ export function MoreLikeThis({
           <ActivityIndicator />
         </View>
       ) : similar.isError ? (
-        <Text className="text-muted-foreground px-5 text-base">{t("common.loadFailed")}</Text>
+        <Text className="text-muted-foreground px-5 text-base">
+          Could not load this. Check your connection.
+        </Text>
       ) : undefined}
     </Shelf>
   );
@@ -111,7 +118,6 @@ function EditionText({
   markup?: string;
   testID?: string;
 }) {
-  const { t } = useTranslation();
   const runs = text.runs;
   return (
     <>
@@ -126,7 +132,9 @@ function EditionText({
       )}
       {text.truncated ? (
         <Text testID={`${testID}-cut`} className="text-muted-foreground text-sm">
-          {t("explore.cut", { count: cap })}
+          {t("{count, plural, one {Cut at {count} character} other {Cut at {count} characters}}", {
+            count: cap,
+          })}
         </Text>
       ) : null}
     </>
@@ -135,23 +143,26 @@ function EditionText({
 
 /** The limit an edition is held to, its length, and the server's judgement. */
 export function LimitLine({ limit, testID }: { limit: BlockLimit; testID?: string }) {
-  const { t } = useTranslation();
   const max = limit.limit.max_chars;
   const guide = limit.limit.guide?.max_chars;
   const of = max ?? guide;
   const text =
     of !== undefined
-      ? t("explore.lengthOfLimit", { count: limit.chars, limit: of })
-      : t("explore.length", { count: limit.chars });
+      ? t("{count} of {limit} characters", { count: limit.chars, limit: of })
+      : t("{count, plural, one {{count} character} other {{count} characters}}", {
+          count: limit.chars,
+        });
   const tone = limit.over
     ? "text-reject"
     : limit.over_guidance
       ? "text-warning-foreground"
       : "text-muted-foreground";
   const verdict = limit.over
-    ? t("explore.overLimit", { count: max !== undefined ? limit.chars - max : 0 })
+    ? t("{count, plural, one {{count} over} other {{count} over}}", {
+        count: max !== undefined ? limit.chars - max : 0,
+      })
     : limit.over_guidance
-      ? t("explore.overGuidance")
+      ? t("Past guidance")
       : null;
   return (
     <View testID={testID} className="flex-row flex-wrap items-center gap-x-2">
@@ -172,7 +183,6 @@ function languageOf(locale: string | undefined): string {
 
 /** The block's card: source, one translation, and their lengths against the limit. */
 function BlockCard({ answer, actions }: { answer: NeighboursAnswer; actions?: ReactNode }) {
-  const { t, i18n } = useTranslation();
   const subject = answer.subject;
   const content = answer.content;
   const targets = content?.targets ?? [];
@@ -184,7 +194,7 @@ function BlockCard({ answer, actions }: { answer: NeighboursAnswer; actions?: Re
   const facts = [subject.kind, subject.document].filter(Boolean).join(" · ");
   const label = (locale: string | undefined) => {
     const lang = languageOf(locale);
-    const name = languageLabel(lang, i18n.language);
+    const name = languageLabel(lang, activeLocale());
     return locale && locale !== lang ? `${name} (${locale.slice(lang.length + 1)})` : name;
   };
   return (
@@ -197,7 +207,7 @@ function BlockCard({ answer, actions }: { answer: NeighboursAnswer; actions?: Re
           {facts}
         </Text>
       ) : null}
-      <Labelled label={t("explore.source")}>
+      <Labelled label="Source">
         {content ? (
           <EditionText
             text={content.source}
@@ -237,7 +247,7 @@ function BlockCard({ answer, actions }: { answer: NeighboursAnswer; actions?: Re
               testID="explore-block-target"
             />
           ) : (
-            <Text className="text-muted-foreground text-base">{t("explore.noTranslation")}</Text>
+            <Text className="text-muted-foreground text-base">Not translated yet</Text>
           )}
           {targetLimit ? <LimitLine limit={targetLimit} testID="explore-block-limit" /> : null}
         </Labelled>
@@ -261,7 +271,6 @@ export function BlockPage({
   /** Buttons under the card: Pin, and "Why this?". */
   actions?: ReactNode;
 }) {
-  const { t } = useTranslation();
   const terms = shelfOf(answer.shelves, "uses_term");
   const decided = shelfOf(answer.shelves, "blessed_by");
   const versions = shelfOf(answer.shelves, "previous_versions");
@@ -278,8 +287,8 @@ export function BlockPage({
           onOpen={onOpen}
           empty={
             terms.empty === "no_terms"
-              ? t("explore.noTermsInWorkspace")
-              : t("explore.noTermsInBlock")
+              ? t("No terms in this workspace yet")
+              : t("No terms in this block")
           }
         />
       ) : null}
@@ -291,7 +300,7 @@ export function BlockPage({
           subject="block"
           shelf={decided}
           onOpen={onOpen}
-          empty={t("explore.nothingDecided")}
+          empty={t("Nothing decided on this block yet")}
         />
       ) : null}
       {versions ? (
@@ -301,7 +310,7 @@ export function BlockPage({
           subject="block"
           shelf={versions}
           onOpen={onOpen}
-          empty={t("explore.noVersions")}
+          empty={t("No previous version")}
         />
       ) : null}
       {nextTo ? (

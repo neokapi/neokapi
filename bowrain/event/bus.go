@@ -1,6 +1,7 @@
 package event
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"sync"
@@ -78,7 +79,7 @@ type retrier struct {
 
 // deliver runs the handler once and hands a failure to a retry goroutine.
 func (r *retrier) deliver(ev platev.Event) {
-	err := r.handler(ev)
+	err := r.call(ev)
 	if err == nil {
 		return
 	}
@@ -126,14 +127,9 @@ func (r *retrier) retry(ev platev.Event, err error) {
 	r.deadLetter(ev, attempts, err)
 }
 
-// call runs the handler, turning a panic into an error.
-func (r *retrier) call(ev platev.Event) (err error) {
-	defer func() {
-		if p := recover(); p != nil {
-			err = fmt.Errorf("handler panicked: %v", p)
-		}
-	}()
-	return r.handler(ev)
+// call runs the handler. A handler that panics has failed.
+func (r *retrier) call(ev platev.Event) error {
+	return dispatchEvent(context.Background(), r.handler, ev)
 }
 
 // deadLetter records an event the group's handler did not take.
@@ -234,14 +230,7 @@ func (b *ChannelEventBus) add(sub *platev.Subscription, retry *retrier) {
 	go func() {
 		defer close(s.done)
 		for ev := range s.ch {
-			func() {
-				defer func() {
-					if r := recover(); r != nil {
-						slog.Error("recovered panic in event handler", "subscriber_id", sub.ID, "panic", r)
-					}
-				}()
-				sub.Handler(ev)
-			}()
+			dispatchFanout(context.Background(), sub.Handler, ev)
 		}
 	}()
 

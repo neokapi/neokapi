@@ -13,6 +13,7 @@ import (
 
 	"github.com/labstack/echo/v5"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	"github.com/neokapi/neokapi/bowrain/knowledge"
 	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/core/workspace"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
@@ -114,6 +115,15 @@ func TestSyncPushCommit_PartsPrecheck(t *testing.T) {
 			perms: manager,
 			body:  map[string]any{"terms": governed},
 			code:  http.StatusConflict,
+		},
+		{
+			name:  "a proposal under an origin the server sets is refused",
+			perms: manager,
+			body: map[string]any{"terms": &apiclient.TermsEdits{Proposal: &apiclient.TermsProposal{
+				Name: "kapi push", Origin: knowledge.PushOrigin(pid, "someone-else", ""),
+				Ops: []apiclient.ChangeSetOpInput{{Op: "concept.delete", Payload: json.RawMessage(`{"concept_id":"c-one"}`)}},
+			}}},
+			code: http.StatusBadRequest,
 		},
 		{
 			name:  "a ledger object outside the context layout is refused",

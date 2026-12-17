@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/neokapi/neokapi/terms/termtypes"
 
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
+	"github.com/neokapi/neokapi/bowrain/termsinput"
 	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/terms"
@@ -95,7 +97,7 @@ type TermAddPayload struct {
 }
 
 // TermUpdatePayload is the payload for OpTermUpdate: locale+text identify the
-// existing term; Term carries its new field values.
+// existing term. Term carries its new fields with the same status.
 type TermUpdatePayload struct {
 	ConceptID string         `json:"concept_id"`
 	Locale    model.LocaleID `json:"locale"`
@@ -104,11 +106,13 @@ type TermUpdatePayload struct {
 }
 
 // TermRemovePayload is the payload for OpTermRemove: locale+text identify the
-// term to remove.
+// term to remove. From records the status the author saw. An empty or
+// missing value matches only a term with no status.
 type TermRemovePayload struct {
-	ConceptID string         `json:"concept_id"`
-	Locale    model.LocaleID `json:"locale"`
-	Text      string         `json:"text"`
+	ConceptID string           `json:"concept_id"`
+	Locale    model.LocaleID   `json:"locale"`
+	Text      string           `json:"text"`
+	From      model.TermStatus `json:"from"`
 }
 
 // TermStatusPayload is the payload for OpTermStatus: a term status transition,
@@ -127,6 +131,11 @@ type TermStatusPayload struct {
 // when its RelationType is graph.LabelReplacedBy.
 type RelationAddPayload struct {
 	Relation termtypes.ConceptRelation `json:"relation"`
+	// Replaces is the relation stored under the same id as the author read it,
+	// when the op changes a relation the workspace holds. The merge stores the
+	// change only while the workspace still holds that content. An op without
+	// it adds a relation, and never replaces one.
+	Replaces *termtypes.ConceptRelation `json:"replaces,omitempty"`
 }
 
 // RelationRemovePayload is the payload for OpRelationRemove.
@@ -155,11 +164,36 @@ func requireField(op OpType, field string) error {
 // Op validation
 // ---------------------------------------------------------------------------
 
-// ValidateOp decodes an op's payload according to its OpType and checks that
-// the required fields are present and well-formed. An unknown OpType is an
-// error. It validates structure only — whether the op is permitted (governed)
-// is answered separately by IsGovernedOp.
+// ValidateOp decodes the payload for a known operation and checks its fields.
+// IsGovernedOp determines whether a valid edit needs review.
 func ValidateOp(op ChangeSetOp) error {
+	if err := validateShape(op); err != nil {
+		return err
+	}
+	// Every payload spells what it names the same way.
+	var named struct {
+		ConceptID  string                    `json:"concept_id"`
+		RelationID string                    `json:"relation_id"`
+		Concept    termtypes.Concept         `json:"concept"`
+		Term       termtypes.Term            `json:"term"`
+		Relation   termtypes.ConceptRelation `json:"relation"`
+		Validity   *graph.Validity           `json:"validity"`
+	}
+	if err := decodePayload(op, &named); err != nil {
+		return err
+	}
+	if err := errors.Join(
+		termsinput.IDs(named.ConceptID, named.RelationID),
+		termsinput.Concept(named.Concept), termsinput.Relation(named.Relation),
+		termsinput.Validity(named.Term.Validity), termsinput.Validity(named.Validity),
+	); err != nil {
+		return fmt.Errorf("%s: %w", op.Op, err)
+	}
+	return nil
+}
+
+// validateShape checks that an op's payload holds the fields its type needs.
+func validateShape(op ChangeSetOp) error {
 	switch op.Op {
 	case OpConceptCreate:
 		var p ConceptCreatePayload
@@ -229,6 +263,12 @@ func ValidateOp(op ChangeSetOp) error {
 		if p.Text == "" {
 			return requireField(op.Op, "text")
 		}
+		if p.Term.Text == "" {
+			return requireField(op.Op, "term.text")
+		}
+		if p.Term.Locale == "" {
+			return requireField(op.Op, "term.locale")
+		}
 		if p.Term.Status != "" && !terms.KnownTermStatus(p.Term.Status) {
 			return fmt.Errorf("%s: unknown term status %q", op.Op, p.Term.Status)
 		}
@@ -247,6 +287,9 @@ func ValidateOp(op ChangeSetOp) error {
 		}
 		if p.Text == "" {
 			return requireField(op.Op, "text")
+		}
+		if p.From != "" && !terms.KnownTermStatus(p.From) {
+			return fmt.Errorf("%s: unknown term status %q", op.Op, p.From)
 		}
 		return nil
 
@@ -276,6 +319,9 @@ func ValidateOp(op ChangeSetOp) error {
 		}
 		if err := terms.ValidateRelation(p.Relation); err != nil {
 			return fmt.Errorf("%s: %w", op.Op, err)
+		}
+		if p.Replaces != nil && p.Replaces.ID != p.Relation.ID {
+			return fmt.Errorf("%s: replaces names relation %q, and the op changes %q", op.Op, p.Replaces.ID, p.Relation.ID)
 		}
 		return nil
 
@@ -315,13 +361,26 @@ func unknownOpError(o OpType) error {
 // Governed / ordinary classification
 // ---------------------------------------------------------------------------
 
-// IsGovernedOp reports whether an op is governed — that is, whether it may only
-// reach the live graph through a reviewed change-set (AD-021). Governed ops:
-// a term status transition that terms.IsGovernedTransition flags, a
-// REPLACED_BY relation, a concept deletion, and a do-not-translate change.
-// Every other op is ordinary. An unknown OpType is an error.
+// IsGovernedOp reports whether an op needs review before merge (AD-021).
+// A new preferred or forbidden term needs review whether it arrives with a
+// concept or on its own. It returns an error for unknown operations
+// or a payload it cannot decode for classification.
 func IsGovernedOp(op ChangeSetOp) (bool, error) {
 	switch op.Op {
+	case OpTermAdd:
+		var p TermAddPayload
+		if err := decodePayload(op, &p); err != nil {
+			return false, err
+		}
+		return terms.IsGovernedStatus(p.Term.Status), nil
+
+	case OpTermRemove:
+		var p TermRemovePayload
+		if err := decodePayload(op, &p); err != nil {
+			return false, err
+		}
+		return terms.IsGovernedStatus(p.From), nil
+
 	case OpTermStatus:
 		var p TermStatusPayload
 		if err := decodePayload(op, &p); err != nil {
@@ -334,7 +393,8 @@ func IsGovernedOp(op ChangeSetOp) (bool, error) {
 		if err := decodePayload(op, &p); err != nil {
 			return false, err
 		}
-		return p.Relation.RelationType == graph.LabelReplacedBy, nil
+		return p.Relation.RelationType == graph.LabelReplacedBy ||
+			(p.Replaces != nil && p.Replaces.RelationType == graph.LabelReplacedBy), nil
 
 	// Setting or clearing do-not-translate changes what the checks hold every
 	// target language to, so it is governed on an update and on a concept
@@ -351,12 +411,12 @@ func IsGovernedOp(op ChangeSetOp) (bool, error) {
 		if err := decodePayload(op, &p); err != nil {
 			return false, err
 		}
-		return p.Concept.DoNotTranslate, nil
+		return p.Concept.DoNotTranslate || terms.GovernedCreate(p.Concept.Terms), nil
 
 	case OpConceptDelete:
 		return true, nil
 
-	case OpTermAdd, OpTermUpdate, OpTermRemove, OpRelationRemove:
+	case OpTermUpdate, OpRelationRemove:
 		return false, nil
 
 	default:
@@ -364,10 +424,8 @@ func IsGovernedOp(op ChangeSetOp) (bool, error) {
 	}
 }
 
-// ChangeSetIsGoverned reports whether a change-set contains any governed op. A
-// governed change-set requires in_review → approved (with an approval from
-// someone other than its author) before merge; an ordinary change-set may merge
-// directly from draft by its author.
+// ChangeSetIsGoverned reports whether any op requires approval under CanMerge.
+// An ordinary change-set may merge directly from draft.
 func ChangeSetIsGoverned(ops []ChangeSetOp) (bool, error) {
 	for _, op := range ops {
 		governed, err := IsGovernedOp(op)
@@ -385,14 +443,9 @@ func ChangeSetIsGoverned(ops []ChangeSetOp) (bool, error) {
 // Change-set state machine
 // ---------------------------------------------------------------------------
 
-// allowedChangeSetTransitions is the change-set lifecycle, as an adjacency map
-// of from → set-of-allowed-to. merged and abandoned are terminal (absent as
-// keys). draft → merged is the ordinary fast-path: an ungoverned change-set
-// merges straight from draft. The separation-of-duties and governed gates are
-// enforced by CanMerge, which a merging service must consult before
-// SetMergeResult — this state machine only forbids double-merges and exits from
-// terminal states, never the gate itself. Reject re-opens in_review → draft;
-// approved → in_review re-opens for more review.
+// allowedChangeSetTransitions maps each active status to its possible next
+// states. Merged, abandoned and superseded change-sets are terminal. A draft
+// can merge directly only when CanMerge permits it.
 var allowedChangeSetTransitions = map[ChangeSetStatus]map[ChangeSetStatus]struct{}{
 	ChangeSetDraft: {
 		ChangeSetInReview:   {},
@@ -413,14 +466,9 @@ var allowedChangeSetTransitions = map[ChangeSetStatus]map[ChangeSetStatus]struct
 	},
 }
 
-// ValidateStatusTransition checks that a change-set may move from one status to
-// another. The only allowed edges are draft→in_review, draft→merged,
-// draft→abandoned, in_review→approved, in_review→draft, in_review→abandoned,
-// approved→merged, approved→abandoned, and approved→in_review. merged and
-// abandoned are terminal. Every other pairing — including a no-op same→same and
-// unknown statuses — is rejected with a descriptive error. This guards the
-// lifecycle shape only; the merge gate (separation of duties, governed approval)
-// lives in CanMerge.
+// ValidateStatusTransition checks that a change-set can move to the
+// requested status. It rejects unknown statuses and no-op changes. Before
+// recording a merge, callers must also check approval with CanMerge.
 func ValidateStatusTransition(from, to ChangeSetStatus) error {
 	if !from.IsValid() {
 		return fmt.Errorf("invalid change-set status %q", from)
@@ -437,28 +485,16 @@ func ValidateStatusTransition(from, to ChangeSetStatus) error {
 	return fmt.Errorf("invalid change-set transition: %s → %s", from, to)
 }
 
-// CanMerge reports whether a change-set may be merged given its governed
-// classification and its reviews. A governed change-set must be approved and
-// carry at least one approve verdict from a reviewer other than its author
-// (separation of duties). An ordinary change-set may merge while it is still a
-// draft or once approved. A nil return means merge is permitted; otherwise the
-// error explains why not.
+// CanMerge permits an ordinary change-set to merge from draft or approved.
+// A governed change-set must be approved and carry an approving review.
+// The reviewer must be someone who opened neither the change-set nor any of
+// its ops, unless the recorded review basis admits self-review.
 //
-// A self-review satisfies the gate only when its recorded basis admits one —
-// today that means "solo_owner", recorded by the server when the author was the
-// workspace's owner and no other member held review rights. The gate asks the
-// basis rather than testing a flag, so a future governance variant that also
-// waives the second pair of eyes joins by naming itself in
-// ReviewBasis.AdmitsSelfReview and changes nothing here.
-//
-// Self-ness is derived (Reviewer == CreatedBy), never read from the row, so the
-// stored basis and the identities can never contradict each other. The basis is
-// read as stored rather than re-derived because what mattered is who *could*
-// have reviewed at the time of the verdict: a workspace that later hires a
-// second reviewer has not retroactively made a merged change-set unreviewable,
-// and one that later loses everyone has not retroactively excused a
-// self-approval that was refused when it was attempted.
-func CanMerge(cs ChangeSet, governed bool, reviews []ChangeSetReview) error {
+// The server records the solo_owner basis when the author owns the workspace
+// and no other member can review. A later membership change leaves the
+// original decision intact. Compare the reviewer and author identities to
+// determine whether the review was a self-review.
+func CanMerge(cs ChangeSet, ops []ChangeSetOp, governed bool, reviews []ChangeSetReview) error {
 	if governed {
 		if cs.Status != ChangeSetApproved {
 			return fmt.Errorf("governed change-set must be approved before merge (status %q)", cs.Status)
@@ -467,12 +503,12 @@ func CanMerge(cs ChangeSet, governed bool, reviews []ChangeSetReview) error {
 			if r.Verdict != VerdictApprove {
 				continue
 			}
-			isSelfReview := r.Reviewer == cs.CreatedBy
+			isSelfReview := AuthoredBy(cs, ops, r.Reviewer)
 			if !isSelfReview || r.Basis.AdmitsSelfReview() {
 				return nil
 			}
 		}
-		return fmt.Errorf("governed change-set requires an approval from a reviewer other than its author %q (separation of duties)", cs.CreatedBy)
+		return fmt.Errorf("governed change-set requires an approval from a reviewer who wrote none of it (separation of duties; opened by %q)", cs.CreatedBy)
 	}
 	switch cs.Status {
 	case ChangeSetDraft, ChangeSetApproved:
@@ -558,11 +594,9 @@ func conceptIDOf(op ChangeSetOp) string {
 	return ""
 }
 
-// SameOps reports whether two op sequences propose the same edits: same
-// length, op types in order, and semantically equal payloads (JSON compared
-// through a canonical re-marshal, so key order and whitespace don't count).
-// Seq and BaseRev are ignored — they say when an op was authored, not what it
-// does.
+// SameOps compares operations in order by type and decoded JSON payload.
+// Whitespace, key order, sequence numbers and base revisions do not affect
+// which changes the operations propose.
 func SameOps(a, b []*ChangeSetOp) bool {
 	if len(a) != len(b) {
 		return false

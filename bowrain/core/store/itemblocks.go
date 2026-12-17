@@ -76,7 +76,7 @@ func ReplaceItemBlocksInSteps(ctx context.Context, bs ItemBlockReplacer, project
 			}
 			priors = append(priors, ItemBlockPrior(item.ID, sb.SourceID, sb.Block.ID, sb.ContentHash, sb.ContextHash))
 		}
-		ResolveItemBlockKeys(item.ID, blocks, priors)
+		ResolveItemBlockKeys(item.ID, itemName, blocks, priors)
 	}
 	keep := ItemBlockKeys(itemName, blocks)
 	if len(blocks) > 0 {
@@ -112,11 +112,13 @@ func ItemBlockPrior(itemID, sourceID, rowID, contentHash, contextHash string) re
 
 // ResolveItemBlockKeys sets each block's Key to the durable key a push
 // resolves for it (host.ResolveIdentity): the key of the prior it matches, or
-// a key minted under the item's scope when it matches none. A read that sets
-// no key is otherwise keyed by its reader names, which never match the rows a
-// push stored.
-func ResolveItemBlockKeys(itemID string, blocks []*model.Block, priors []reconcile.Prior) {
-	for _, r := range reconcile.Blocks(itemID, blocks, priors) {
+// a key minted from the item's name when it matches none. Priors match in the
+// item's scope, its id. The mint reads the name, so the same file stored in
+// two streams, such as a pull request's overlay and main, mints the same keys
+// (reconcile.Blocks). A read that sets no key is otherwise keyed by its reader
+// names, which never match the rows a push stored.
+func ResolveItemBlockKeys(itemID, itemName string, blocks []*model.Block, priors []reconcile.Prior) {
+	for _, r := range reconcile.Blocks(itemID, itemName, blocks, priors) {
 		if r.Block != nil {
 			r.Block.Key = r.Key
 		}

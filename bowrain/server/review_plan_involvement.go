@@ -261,22 +261,27 @@ func (d deckSplit) waiting(held bool) deckWaiting {
 	return w.plus(deckWaitingOf(d.open))
 }
 
-// countDeckSplit counts one language's deck by involvement.
+// countDeckSplit counts one language's deck by involvement, the two parts
+// at once.
 func countDeckSplit(ctx context.Context, decks platstore.ReviewDeckStore, q platstore.ReviewDeckQuery, pi projectInvolvement) (deckSplit, error) {
 	var out deckSplit
 	rest, open := pi.split(q)
-	var err error
+	g, gctx := errgroup.WithContext(ctx)
 	if rest != nil {
-		if out.rest, err = decks.CountReviewDeck(ctx, *rest); err != nil {
-			return out, err
-		}
+		g.Go(func() error {
+			var err error
+			out.rest, err = decks.CountReviewDeck(gctx, *rest)
+			return err
+		})
 	}
 	if open != nil {
-		if out.open, err = decks.CountReviewDeck(ctx, *open); err != nil {
-			return out, err
-		}
+		g.Go(func() error {
+			var err error
+			out.open, err = decks.CountReviewDeck(gctx, *open)
+			return err
+		})
 	}
-	return out, nil
+	return out, g.Wait()
 }
 
 // countDeckSplitByLocale counts each language's deck by involvement, one

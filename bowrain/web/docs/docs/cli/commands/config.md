@@ -22,13 +22,13 @@ The user config directory is `~/.config/kapi` on Linux and
 `$HOME/.config/kapi/kapi.yaml` is read on either platform as a
 lower-precedence layer, and `kapi config path` prints the location in use.
 
-## Per-machine bowrain defaults
+## Per-machine bowrain defaults {#per-machine-bowrain-defaults}
 
 ```bash
 kapi config get bowrain.server.url        # Read the default server URL
 kapi config set bowrain.server.url https://app.bowrain.cloud
 kapi config unset bowrain.server.url      # Restore the built-in default
-kapi config path bowrain                  # bowrain/bowrain.yaml under the user config directory
+kapi config path bowrain                  # kapi-server/kapi-server.yaml under the user config directory
 ```
 
 `kapi config list` shows every namespace at once, kapi's own keys alongside
@@ -38,7 +38,7 @@ each installed plugin's, and takes `-o json` like any other listing.
 | --- | --- | --- |
 | `bowrain.server.url` | Default server URL `kapi init` offers for new projects | `https://app.bowrain.cloud` |
 
-## Project settings
+## Project settings {#project-settings}
 
 A project's own server binding is stored in the recipe, so it is committed and
 versioned with the repository:
@@ -59,7 +59,7 @@ kapi config server.stream '$auto'
 | `server.url` | Compound server URL (encodes server / workspace / project) | `https://app.bowrain.cloud/my-team/proj_abc123` |
 | `server.stream` | Server stream (`$auto` for auto-detect) | `$auto` |
 
-## Precedence
+## Precedence {#precedence}
 
 The per-machine default is a starting point for new projects. For a project
 that already exists, the setting in its `kapi.yaml` wins. Set the default once:

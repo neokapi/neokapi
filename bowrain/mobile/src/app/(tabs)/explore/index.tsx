@@ -26,7 +26,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { useTranslation } from "react-i18next";
+import { t } from "@neokapi/i18n-react/runtime";
 import { useCSSVariable } from "uniwind";
 
 import {
@@ -56,6 +56,7 @@ import {
   useExploreSlice,
   useTermSearch,
 } from "../../../lib/explore";
+import { lensLabel } from "../../../lib/labels";
 import { openPeriod } from "../../../lib/lens";
 import { defaultGroup, isSlice, tapTile, type SliceFilter } from "../../../lib/slice";
 import { usePullRefresh } from "../../../lib/pullRefresh";
@@ -77,7 +78,6 @@ function Lenses({
   selected: ExploreLens;
   onSelect: (lens: ExploreLens) => void;
 }) {
-  const { t } = useTranslation();
   return (
     <ScrollView
       horizontal
@@ -89,7 +89,7 @@ function Lenses({
         <Chip
           key={lens}
           testID={`explore-lens-${lens}`}
-          label={t(`explore.lens.${lens}`)}
+          label={lensLabel(lens)}
           selected={lens === selected}
           onPress={() => onSelect(lens)}
         />
@@ -105,7 +105,6 @@ function conceptName(c: Concept): string {
 
 /** The search field and, below it, the terms whose wording matches. */
 function TermSearch({ recent }: { recent: RecentProject }) {
-  const { t } = useTranslation();
   const muted = useCSSVariable("--color-muted-foreground");
   const [q, setQ] = useState("");
   const scope = { workspace: recent.ws, project: recent.project };
@@ -119,9 +118,9 @@ function TermSearch({ recent }: { recent: RecentProject }) {
           testID="explore-search"
           value={q}
           onChangeText={setQ}
-          placeholder={t("explore.searchPlaceholder")}
+          placeholder="Find a term"
           placeholderTextColor={String(muted)}
-          accessibilityLabel={t("explore.searchPlaceholder")}
+          accessibilityLabel="Find a term"
           autoCapitalize="none"
           autoCorrect={false}
           returnKeyType="search"
@@ -136,7 +135,9 @@ function TermSearch({ recent }: { recent: RecentProject }) {
           </View>
         ) : (found.data ?? []).length === 0 ? (
           <Text className="text-muted-foreground px-2 py-3 text-base">
-            {found.isError ? t("common.loadFailed") : t("explore.noTerms")}
+            {found.isError
+              ? t("Could not load this. Check your connection.")
+              : t("No term matches")}
           </Text>
         ) : (
           <View className="bg-card overflow-hidden rounded-xl">
@@ -176,14 +177,23 @@ function TermSearch({ recent }: { recent: RecentProject }) {
 
 /** A place in the "Needs a look" shelf: its name, its state and its counts. */
 function LookCard({ tile, name, onOpen }: { tile: MapTile; name: string; onOpen: () => void }) {
-  const { t } = useTranslation();
   const c = useToneColors();
   const tone = tileTone(tile);
   const h = tile.health ?? {};
   const counts = [
-    h.over_limit ? t("explore.overLimitCount", { count: h.over_limit }) : null,
-    h.stale ? t("explore.staleCount", { count: h.stale }) : null,
-    h.awaiting_review ? t("explore.awaitingCount", { count: h.awaiting_review }) : null,
+    h.over_limit
+      ? t("{count, plural, one {{count} over a limit} other {{count} over a limit}}", {
+          count: h.over_limit,
+        })
+      : null,
+    h.stale
+      ? t("{count, plural, one {{count} stale} other {{count} stale}}", { count: h.stale })
+      : null,
+    h.awaiting_review
+      ? t("{count, plural, one {{count} awaiting review} other {{count} awaiting review}}", {
+          count: h.awaiting_review,
+        })
+      : null,
   ].filter(Boolean);
   return (
     <Pressable
@@ -206,7 +216,6 @@ function LookCard({ tile, name, onOpen }: { tile: MapTile; name: string; onOpen:
 }
 
 function ProjectMap({ recent }: { recent: RecentProject }) {
-  const { t } = useTranslation();
   const qc = useQueryClient();
   const { width } = useWindowDimensions();
   const scope = { workspace: recent.ws, project: recent.project };
@@ -230,7 +239,7 @@ function ProjectMap({ recent }: { recent: RecentProject }) {
   const mapWidth = width - 32;
   const mapHeight = Math.round(mapWidth * 0.8);
   const nameOf = (tile: MapTile) =>
-    slice ? valueName(tile, slice.axis, t) : tileName(tile, t("explore.projectDefault"));
+    slice ? valueName(tile, slice.axis) : tileName(tile, t("Project default"));
   const action = (tile: MapTile) => (slice ? tapTile(slice, filters, tile, nameOf(tile)) : null);
   const isDisabled = (tile: MapTile) => action(tile)?.kind === "none";
   const open = (tile: MapTile) => {
@@ -258,7 +267,7 @@ function ProjectMap({ recent }: { recent: RecentProject }) {
       <ProjectButton
         testID="explore-project"
         name={recent.name ?? recent.project}
-        hint={t("explore.pickHint")}
+        hint="Shows the map of another project"
         onPress={openPicker}
       />
       <TermSearch recent={recent} />
@@ -289,7 +298,9 @@ function ProjectMap({ recent }: { recent: RecentProject }) {
       ) : data ? (
         <>
           {tiles.length === 0 ? (
-            <Text className="text-muted-foreground px-5 text-base">{t("explore.emptyMap")}</Text>
+            <Text className="text-muted-foreground px-5 text-base">
+              Nothing pushed to this project yet
+            </Text>
           ) : (
             <View
               testID="explore-tiles"
@@ -300,7 +311,7 @@ function ProjectMap({ recent }: { recent: RecentProject }) {
             >
               {slice?.axis?.unit ? (
                 <Text className="text-muted-foreground px-5 text-sm">
-                  {t("explore.unit", { unit: slice.axis.unit })}
+                  {t("In {unit}", { unit: slice.axis.unit })}
                 </Text>
               ) : null}
               <View className="px-4">
@@ -324,13 +335,13 @@ function ProjectMap({ recent }: { recent: RecentProject }) {
           <View className="gap-2.5">
             <View className="flex-row items-baseline gap-2 px-5">
               <Text accessibilityRole="header" className="text-foreground text-lg font-semibold">
-                {t("explore.needsALook")}
+                Needs a look
               </Text>
               <Text className="text-muted-foreground text-base tabular-nums">{look.length}</Text>
             </View>
             {look.length === 0 ? (
               <Text className="text-muted-foreground px-5 text-base">
-                {t("explore.allSettled")}
+                Nothing over a limit or stale
               </Text>
             ) : (
               <ScrollView
@@ -359,23 +370,18 @@ function ProjectMap({ recent }: { recent: RecentProject }) {
 }
 
 function NoProject() {
-  const { t } = useTranslation();
   const muted = useCSSVariable("--color-muted-foreground");
   return (
     <View className="items-center gap-3 px-8 pt-24">
       <Ionicons name="map-outline" size={44} color={String(muted)} />
-      <Text className="text-foreground text-center text-lg font-semibold">
-        {t("activity.noProject")}
-      </Text>
+      <Text className="text-foreground text-center text-lg font-semibold">No project chosen</Text>
       <Pressable
         testID="explore-pick"
         accessibilityRole="button"
         onPress={openPicker}
         className="bg-primary mt-2 min-h-11 justify-center rounded-full px-5 active:opacity-80"
       >
-        <Text className="text-primary-foreground text-base font-semibold">
-          {t("activity.pick")}
-        </Text>
+        <Text className="text-primary-foreground text-base font-semibold">Choose a project</Text>
       </Pressable>
     </View>
   );

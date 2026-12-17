@@ -8,7 +8,7 @@ import type { InfiniteData, UseInfiniteQueryResult } from "@tanstack/react-query
 import { router } from "expo-router";
 import { useCallback, useMemo, type ReactElement } from "react";
 import { ActivityIndicator, SectionList, Text, View } from "react-native";
-import { useTranslation } from "react-i18next";
+import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 
 import { dayLabel, deckLocaleOf, entriesOf } from "../../lib/feed";
 import { usePullRefresh } from "../../lib/pullRefresh";
@@ -35,7 +35,6 @@ export function FeedList({
   empty?: string;
   testID?: string;
 }) {
-  const { t, i18n } = useTranslation();
   const pull = usePullRefresh(reload);
 
   const sections = useMemo(
@@ -43,11 +42,11 @@ export function FeedList({
       groupFeedByDay(entriesOf(feed.data))
         .map((day) => ({
           key: day.key,
-          title: dayLabel(day.daysAgo, day.date, t, i18n.language),
+          title: dayLabel(day.daysAgo, day.date, activeLocale()),
           data: foldFeed(day.entries),
         }))
         .filter((s) => s.data.length > 0),
-    [feed.data, t, i18n.language],
+    [feed.data, activeLocale()],
   );
 
   const openLanguage = useCallback(
@@ -93,10 +92,10 @@ export function FeedList({
         if (feed.hasNextPage && !feed.isFetchingNextPage) void feed.fetchNextPage();
       }}
       ListHeaderComponent={header}
-      renderSectionHeader={({ section }) => (
+      renderSectionHeader={({ section: { title } }) => (
         <View className="px-5 pt-5 pb-2">
           <Text accessibilityRole="header" className="text-foreground text-lg font-bold">
-            {section.title}
+            {title}
           </Text>
         </View>
       )}
@@ -111,7 +110,16 @@ export function FeedList({
         ) : undefined
       }
       ListEmptyComponent={
-        <QueryState query={feed} empty={feed.isSuccess && (empty ?? t("feed.empty"))} />
+        <QueryState
+          query={feed}
+          empty={
+            feed.isSuccess &&
+            (empty ??
+              t(
+                "Nothing has happened in this project yet. Pushes, runs, reviews and context changes appear here.",
+              ))
+          }
+        />
       }
     />
   );

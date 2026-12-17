@@ -1,5 +1,5 @@
 /**
- * The navigation answers over a project's context graph (C-06), as the
+ * The navigation answers over a project's context graph (the context retrieval AD), as the
  * server's `GET /:ws/:id/context/*` routes return them. The shapes are the
  * ones `@neokapi/context-explorer` declares for every venue, so a client draws
  * the same document `kapi context <verb> --json` prints.

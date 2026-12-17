@@ -9,10 +9,17 @@ import type { ContextCard, ImpactAnswer, ProjectScope } from "@neokapi/bowrain-c
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { ActivityIndicator, Pressable, Text, TextInput, View } from "react-native";
-import { useTranslation } from "react-i18next";
+import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 
 import { useAuth } from "../../lib/auth";
-import { contextCopyPrefix, keepRefusedKey, keepRefusedShown } from "../../lib/contextDeck";
+import { contextCopyKind, keepRefusedReason, keepRefusedShown } from "../../lib/contextDeck";
+import {
+  contextCopy,
+  contextKindLabel,
+  contextStatusLabel,
+  contextWhereLabel,
+  keepRefusedText,
+} from "../../lib/labels";
 import { ContextBody } from "../ContextCard";
 import { CARD_SHADOW } from "../ReviewCard";
 
@@ -54,7 +61,6 @@ export function measuresImpact(card: ContextCard): boolean {
 
 /** The impact line: what keeping the card reaches, as the server measured it. */
 function Impact({ card, scope }: { card: ContextCard; scope: ProjectScope }) {
-  const { t } = useTranslation();
   const { client } = useAuth();
   const measured = measuresImpact(card);
   const impact = useQuery<ImpactAnswer>({
@@ -71,14 +77,16 @@ function Impact({ card, scope }: { card: ContextCard; scope: ProjectScope }) {
   if (card.reach) {
     return (
       <Text testID="change-impact" className="text-foreground text-sm">
-        {t("context.candidate.reach", { count: card.reach.blocks })}
+        {t("{count, plural, one {Used in 1 block} other {Used in {count, number} blocks}}", {
+          count: card.reach.blocks,
+        })}
       </Text>
     );
   }
   if (!measured) {
     return (
       <Text testID="change-impact" className="text-muted-foreground text-sm">
-        {t("changes.impact.none")}
+        Changes no text by itself
       </Text>
     );
   }
@@ -86,7 +94,7 @@ function Impact({ card, scope }: { card: ContextCard; scope: ProjectScope }) {
     return (
       <View className="flex-row items-center gap-2">
         <ActivityIndicator size="small" />
-        <Text className="text-muted-foreground text-sm">{t("changes.impact.measuring")}</Text>
+        <Text className="text-muted-foreground text-sm">Measuring the impact</Text>
       </View>
     );
   }
@@ -94,20 +102,25 @@ function Impact({ card, scope }: { card: ContextCard; scope: ProjectScope }) {
   if (!impact.data?.evaluated || !totals) {
     return (
       <Text testID="change-impact" className="text-muted-foreground text-sm">
-        {t("changes.impact.unknown")}
+        Impact not measured
       </Text>
     );
   }
   return (
     <View testID="change-impact" className="flex-row flex-wrap gap-x-4 gap-y-1">
       <Text className="text-foreground text-sm font-semibold tabular-nums">
-        {t("changes.impact.blocks", { count: totals.blocks })}
+        {t("{count, plural, one {Reaches 1 block} other {Reaches {count, number} blocks}}", {
+          count: totals.blocks,
+        })}
       </Text>
       <Text
         testID="change-impact-stale"
         className={`text-sm tabular-nums ${totals.would_stale > 0 ? "text-corrective font-semibold" : "text-muted-foreground"}`}
       >
-        {t("changes.impact.stale", { count: totals.would_stale })}
+        {t(
+          "{count, plural, one {{count, number} approval goes back for review} other {{count, number} approvals go back for review}}",
+          { count: totals.would_stale },
+        )}
       </Text>
     </View>
   );
@@ -135,29 +148,30 @@ export function ContextChangeCard({
   onKeep: (text?: string) => void;
   onDrop: () => void;
 }) {
-  const { t, i18n } = useTranslation();
   const [editing, setEditing] = useState<string | null>(null);
-  const prefix = contextCopyPrefix(card);
+  const copy = contextCopy(contextCopyKind(card));
   const canKeep = card.actions.includes("keep");
   const canEdit = card.actions.includes("edit");
   const canDrop = card.actions.includes("reject");
 
-  const date = (iso?: string) => (iso ? new Date(iso).toLocaleDateString(i18n.language) : "");
+  const date = (iso?: string) => (iso ? new Date(iso).toLocaleDateString(activeLocale()) : "");
   const where = [
-    t(`context.where.${card.where.level}`),
+    contextWhereLabel(card.where.level),
     ...Object.entries(card.where.coordinates ?? {}).map(([axis, value]) => `${axis}: ${value}`),
   ];
-  if (card.where.valid_from)
-    where.push(t("context.validFrom", { date: date(card.where.valid_from) }));
-  if (card.where.valid_to) where.push(t("context.validTo", { date: date(card.where.valid_to) }));
-  const author = card.author.name || t("context.unknownAuthor");
+  if (card.where.valid_from) where.push(t("from {date}", { date: date(card.where.valid_from) }));
+  if (card.where.valid_to) where.push(t("until {date}", { date: date(card.where.valid_to) }));
+  const author = card.author.name || t("Unknown author");
   const byline =
     card.author.agent_authored && card.author.on_behalf_of
-      ? t("changes.byAgentFor", { name: author, member: card.author.on_behalf_of })
+      ? t("Written by {member} · Co-authored by {name}", {
+          name: author,
+          member: card.author.on_behalf_of,
+        })
       : card.author.agent_authored
-        ? t("changes.byAgent", { name: author })
-        : t("changes.byPerson", { name: author });
-  const refused = keepRefusedShown(card) ? keepRefusedKey(card) : undefined;
+        ? t("Suggested by {name}, an agent", { name: author })
+        : t("Written by {name}", { name: author });
+  const refused = keepRefusedShown(card) ? keepRefusedReason(card) : undefined;
 
   return (
     <View
@@ -167,21 +181,21 @@ export function ContextChangeCard({
     >
       <View className="flex-row flex-wrap items-center gap-2">
         <Chip
-          label={card.proposed ? t("context.candidate.label") : t(`context.kind.${card.kind}`)}
+          label={card.proposed ? t("Proposed term") : contextKindLabel(card.kind)}
           accent
           testID="change-kind"
         />
         {card.status && card.status !== "established" ? (
-          <Chip label={t(`context.status.${card.status}`)} testID="change-status" />
+          <Chip label={contextStatusLabel(card.status)} testID="change-status" />
         ) : null}
         {card.language ? <Chip label={card.language} /> : null}
       </View>
 
-      <Section label={t("changes.what")}>
+      <Section label="What changes">
         <ContextBody card={card} scope={{ ws: scope.workspace, project: scope.project }} />
       </Section>
 
-      <Section label={t("changes.where")}>
+      <Section label="Where it applies">
         <View testID="change-where" className="flex-row flex-wrap gap-2">
           {where.map((w) => (
             <Chip key={w} label={w} />
@@ -189,7 +203,7 @@ export function ContextChangeCard({
         </View>
       </Section>
 
-      <Section label={t("changes.impact.label")}>
+      <Section label="Impact">
         <Impact card={card} scope={scope} />
       </Section>
 
@@ -198,22 +212,20 @@ export function ContextChangeCard({
       </Text>
       {refused ? (
         <View testID="change-keep-refused" className="bg-warning rounded-xl px-3 py-2">
-          <Text className="text-warning-foreground text-sm">{t(refused)}</Text>
+          <Text className="text-warning-foreground text-sm">{keepRefusedText(refused)}</Text>
         </View>
       ) : null}
 
       {editing !== null ? (
         <View className="gap-2">
-          <Text className="text-muted-foreground text-xs font-semibold">
-            {t("context.translation.editLabel")}
-          </Text>
+          <Text className="text-muted-foreground text-xs font-semibold">Your wording</Text>
           <TextInput
             testID="change-edit-field"
             value={editing}
             onChangeText={setEditing}
             autoFocus
             autoCapitalize="none"
-            accessibilityLabel={t("context.translation.editLabel")}
+            accessibilityLabel="Your wording"
             className="border-border text-foreground min-h-12 rounded-xl border px-3 py-2.5 text-lg"
           />
           <View className="flex-row gap-2">
@@ -223,7 +235,7 @@ export function ContextChangeCard({
               onPress={() => setEditing(null)}
               className="bg-muted min-h-11 flex-1 items-center justify-center rounded-xl active:opacity-70"
             >
-              <Text className="text-foreground text-sm font-semibold">{t("common.cancel")}</Text>
+              <Text className="text-foreground text-sm font-semibold">Cancel</Text>
             </Pressable>
             <Pressable
               testID="change-edit-save"
@@ -233,7 +245,7 @@ export function ContextChangeCard({
               className={`bg-approve min-h-11 flex-1 items-center justify-center rounded-xl active:opacity-70 ${busy || editing.trim() === "" ? "opacity-50" : ""}`}
             >
               <Text className="text-approve-foreground text-sm font-semibold">
-                {t("changes.saveEdit")}
+                Keep your wording
               </Text>
             </Pressable>
           </View>
@@ -244,40 +256,36 @@ export function ContextChangeCard({
             <Pressable
               testID="change-drop"
               accessibilityRole="button"
-              accessibilityHint={t(`${prefix}.retire`)}
+              accessibilityHint={copy.retire}
               disabled={busy}
               onPress={onDrop}
               className="border-reject min-h-11 flex-1 items-center justify-center rounded-xl border active:opacity-70"
             >
-              <Text className="text-reject text-sm font-semibold">{t("changes.drop")}</Text>
+              <Text className="text-reject text-sm font-semibold">Drop</Text>
             </Pressable>
           ) : null}
           {canEdit ? (
             <Pressable
               testID="change-edit"
               accessibilityRole="button"
-              accessibilityHint={t("context.translation.editHint")}
+              accessibilityHint="Change the wording before you keep it."
               disabled={busy}
               onPress={() => setEditing(editableWording(card))}
               className="bg-muted min-h-11 flex-1 items-center justify-center rounded-xl active:opacity-70"
             >
-              <Text className="text-foreground text-sm font-semibold">
-                {t("context.translation.edit")}
-              </Text>
+              <Text className="text-foreground text-sm font-semibold">Edit</Text>
             </Pressable>
           ) : null}
           {canKeep ? (
             <Pressable
               testID="change-keep"
               accessibilityRole="button"
-              accessibilityHint={t(`${prefix}.keep`)}
+              accessibilityHint={copy.keep}
               disabled={busy}
               onPress={() => onKeep()}
               className="bg-approve min-h-11 flex-1 items-center justify-center rounded-xl active:opacity-70"
             >
-              <Text className="text-approve-foreground text-sm font-semibold">
-                {t("changes.keep")}
-              </Text>
+              <Text className="text-approve-foreground text-sm font-semibold">Keep</Text>
             </Pressable>
           ) : null}
         </View>

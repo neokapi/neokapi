@@ -96,9 +96,9 @@ func TestPluginRoutes_RefuseUnderNoProjectBeforeAnyRequest(t *testing.T) {
 	isolateKapi(t)
 	automationApp(t)
 	srv, hits := countingServer(t)
-	t.Setenv("BOWRAIN_AUTH_TOKEN", "test-token")
-	t.Setenv("BOWRAIN_SERVER_URL", srv.URL)
-	t.Setenv("BOWRAIN_CONFIG_DIR", t.TempDir())
+	t.Setenv("KAPI_SERVER_TOKEN", "test-token")
+	t.Setenv("KAPI_SERVER_URL", srv.URL)
+	t.Setenv("KAPI_SERVER_CONFIG_DIR", t.TempDir())
 	t.Chdir(connectedProject(t, srv))
 
 	for _, args := range pluginRoutes {
@@ -114,7 +114,7 @@ func TestPluginRoutes_RefuseUnderNoProjectBeforeAnyRequest(t *testing.T) {
 func TestPluginRoutes_HelpRunsNothing(t *testing.T) {
 	isolateKapi(t)
 	srv, hits := countingServer(t)
-	t.Setenv("BOWRAIN_AUTH_TOKEN", "test-token")
+	t.Setenv("KAPI_SERVER_TOKEN", "test-token")
 	t.Chdir(connectedProject(t, srv))
 
 	for _, args := range pluginRoutes {
@@ -134,9 +134,9 @@ func TestPluginRoutes_ExplicitProjectWinsOverTheWorkingDirectory(t *testing.T) {
 	isolateKapi(t)
 	automationApp(t)
 	t.Setenv(coreproj.NoProjectEnvVar, "")
-	t.Setenv("BOWRAIN_AUTH_TOKEN", "test-token")
-	t.Setenv("BOWRAIN_SERVER_URL", "")
-	t.Setenv("BOWRAIN_CONFIG_DIR", t.TempDir())
+	t.Setenv("KAPI_SERVER_TOKEN", "test-token")
+	t.Setenv("KAPI_SERVER_URL", "")
+	t.Setenv("KAPI_SERVER_CONFIG_DIR", t.TempDir())
 
 	here, hereHits := countingServer(t)
 	there, thereHits := countingServer(t)

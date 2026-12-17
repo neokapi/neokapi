@@ -199,7 +199,7 @@ func TestVTTUntouchedCueReconcilesAsUnchanged(t *testing.T) {
 		prior[i] = u
 	}
 
-	results := reconcile.Blocks(scope, v2, prior)
+	results := reconcile.Blocks(scope, scope, v2, prior)
 	require.Len(t, results, 2)
 	assert.Equal(t, reconcile.Unchanged, results[1].Kind, "Charlie, after an earlier cue was deleted")
 	assert.Equal(t, "k2", results[1].Key, "Charlie keeps the identity it had in v1")

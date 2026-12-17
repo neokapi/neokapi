@@ -1417,29 +1417,276 @@ var storeMigrations = []storage.Migration{
 			);
 		`,
 	},
+	{
+		Version:     57,
+		Description: "one running convergence run per project and stream",
+		SQL: `
+			-- Mirrors bowrain/store/migrations.go version 84.
+			UPDATE convergence_runs SET stream = 'main' WHERE stream = '';
+			DROP INDEX IF EXISTS idx_convergence_runs_one_active;
+			CREATE UNIQUE INDEX IF NOT EXISTS idx_convergence_runs_one_active_stream
+				ON convergence_runs(project_id, stream) WHERE state = 'running';
+		`,
+	},
+	{
+		Version:     58,
+		Description: "the needs-work set of server convergence",
+		SQL: `
+			-- Mirrors bowrain/store/migrations.go version 85.
+			CREATE TABLE IF NOT EXISTS convergence_work (
+				project_id      TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+				stream          TEXT NOT NULL,
+				item            TEXT NOT NULL DEFAULT '',
+				locale          TEXT NOT NULL DEFAULT '',
+				kind            TEXT NOT NULL DEFAULT 'draft',
+				generation      INTEGER NOT NULL DEFAULT 1,
+				read_generation INTEGER NOT NULL DEFAULT 0,
+				marked_at       TEXT NOT NULL DEFAULT '',
+				PRIMARY KEY (project_id, stream, item, locale)
+			);
+			CREATE INDEX IF NOT EXISTS idx_convergence_work_unread
+				ON convergence_work(project_id, stream) WHERE generation > read_generation;
+			INSERT INTO convergence_work (project_id, stream, item, locale, kind)
+				SELECT project_id, stream, '', '', 'draft' FROM convergence_pushes WHERE pushed > derived
+				ON CONFLICT DO NOTHING;
+			DROP TABLE IF EXISTS convergence_pushes;
+		`,
+	},
+	{
+		Version:     59,
+		Description: "convergence work states and draft attempts",
+		SQL:         `-- Mirrors bowrain/store/migrations.go version 87; Apply adds the columns.`,
+		Revision:    "1",
+		Apply: func(ctx context.Context, tx *sql.Tx) error {
+			return addMissingColumns(ctx, tx, "convergence_work", []string{
+				"state TEXT NOT NULL DEFAULT 'needs_work'",
+				"attempts INTEGER NOT NULL DEFAULT 0",
+				"source_generation INTEGER NOT NULL DEFAULT 0",
+				"updated_at TEXT NOT NULL DEFAULT ''",
+			})
+		},
+	},
+	{
+		Version:     60,
+		Description: "convergence work holds replace paused runs",
+		SQL:         `-- Mirrors bowrain/store/migrations.go version 88; Apply adds the column and moves paused runs.`,
+		Revision:    "1",
+		Apply: func(ctx context.Context, tx *sql.Tx) error {
+			if err := addMissingColumns(ctx, tx, "convergence_work", []string{
+				"hold_reason TEXT NOT NULL DEFAULT ''",
+			}); err != nil {
+				return err
+			}
+			_, err := tx.ExecContext(ctx, `
+				CREATE INDEX IF NOT EXISTS idx_convergence_work_held
+					ON convergence_work (hold_reason, marked_at) WHERE state = 'held';
+				INSERT INTO convergence_work (project_id, stream, item, locale, kind, generation, read_generation,
+					marked_at, updated_at, state, hold_reason)
+				SELECT DISTINCT project_id, CASE WHEN stream = '' THEN 'main' ELSE stream END, '', '', 'draft', 1, 1,
+					created_at, created_at, 'held', 'ai_unavailable'
+				FROM convergence_runs WHERE state = 'paused'
+				ON CONFLICT (project_id, stream, item, locale) DO UPDATE SET
+					state = 'held', hold_reason = 'ai_unavailable';
+				UPDATE convergence_runs SET state = 'parked' WHERE state = 'paused';
+				UPDATE convergence_runs SET state = 'canceled' WHERE state = 'superseded';
+			`)
+			if err != nil {
+				return fmt.Errorf("hold the work of paused runs: %w", err)
+			}
+			return nil
+		},
+	},
+	{
+		Version:     61,
+		Description: "convergence stream leases",
+		SQL:         `-- Mirrors bowrain/store/migrations.go version 89; Apply creates the table, adds the column and marks the main streams.`,
+		Revision:    "1",
+		Apply: func(ctx context.Context, tx *sql.Tx) error {
+			if _, err := tx.ExecContext(ctx, `
+				CREATE TABLE IF NOT EXISTS convergence_streams (
+					project_id     TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+					stream         TEXT NOT NULL,
+					lease_owner    TEXT NOT NULL DEFAULT '',
+					lease_until    TEXT NOT NULL DEFAULT '',
+					last_active_at TEXT NOT NULL DEFAULT '',
+					PRIMARY KEY (project_id, stream)
+				)`); err != nil {
+				return fmt.Errorf("create convergence_streams: %w", err)
+			}
+			if err := addMissingColumns(ctx, tx, "convergence_runs", []string{
+				"locales TEXT NOT NULL DEFAULT ''",
+			}); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, `
+				INSERT INTO convergence_work (project_id, stream, item, locale, kind, generation, read_generation)
+				SELECT id, 'main', '', '', 'check', 1, 0 FROM projects WHERE converge_policy <> 'manual'
+				ON CONFLICT (project_id, stream, item, locale) DO NOTHING`); err != nil {
+				return fmt.Errorf("mark the main streams: %w", err)
+			}
+			return nil
+		},
+	},
+	{
+		Version:     62,
+		Description: "convergence stream full passes; drop the run heartbeat",
+		SQL:         `-- Mirrors bowrain/store/migrations.go version 90; Apply adds the column and drops the heartbeat columns.`,
+		Revision:    "1",
+		Apply: func(ctx context.Context, tx *sql.Tx) error {
+			if err := addMissingColumns(ctx, tx, "convergence_streams", []string{
+				"full_pass_at TEXT NOT NULL DEFAULT ''",
+			}); err != nil {
+				return err
+			}
+			return dropColumns(ctx, tx, "convergence_runs", "owner", "heartbeat_at")
+		},
+	},
+	{
+		Version:     63,
+		Description: "convergence work rows a recheck failed",
+		SQL:         `-- Mirrors bowrain/store/migrations.go version 91; Apply adds the column.`,
+		Revision:    "1",
+		Apply: func(ctx context.Context, tx *sql.Tx) error {
+			return addMissingColumns(ctx, tx, "convergence_work", []string{
+				"check_failed BOOLEAN NOT NULL DEFAULT FALSE",
+			})
+		},
+	},
+	{
+		Version:     64,
+		Description: "convergence stream activity",
+		SQL:         `-- Mirrors bowrain/store/migrations.go version 92; Apply creates the table and adds the column.`,
+		Revision:    "1",
+		Apply: func(ctx context.Context, tx *sql.Tx) error {
+			if _, err := tx.ExecContext(ctx, `
+				CREATE TABLE IF NOT EXISTS convergence_activity (
+					id         TEXT PRIMARY KEY,
+					project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+					stream     TEXT NOT NULL,
+					at         TEXT NOT NULL,
+					data       TEXT NOT NULL DEFAULT ''
+				)`); err != nil {
+				return fmt.Errorf("create convergence_activity: %w", err)
+			}
+			if _, err := tx.ExecContext(ctx,
+				`CREATE INDEX IF NOT EXISTS idx_convergence_activity_stream ON convergence_activity (project_id, stream, at)`); err != nil {
+				return fmt.Errorf("index convergence_activity: %w", err)
+			}
+			return addMissingColumns(ctx, tx, "convergence_streams", []string{
+				"languages TEXT NOT NULL DEFAULT ''",
+			})
+		},
+	},
+	{
+		Version:     65,
+		Description: "convergence stream covered languages",
+		SQL:         `-- Mirrors bowrain/store/migrations.go version 93; Apply adds the column.`,
+		Revision:    "1",
+		Apply: func(ctx context.Context, tx *sql.Tx) error {
+			return addMissingColumns(ctx, tx, "convergence_streams", []string{
+				"covered_languages TEXT NOT NULL DEFAULT ''",
+			})
+		},
+	},
+	{
+		Version:     66,
+		Description: "stream kinds",
+		SQL:         `-- Mirrors bowrain/store/migrations.go version 94; Apply adds the column.`,
+		Revision:    "1",
+		Apply: func(ctx context.Context, tx *sql.Tx) error {
+			return addMissingColumns(ctx, tx, "streams", []string{
+				"kind TEXT NOT NULL DEFAULT ''",
+			})
+		},
+	},
+	{
+		Version:     67,
+		Description: "connector deliveries",
+		SQL: `
+			-- Mirrors bowrain/store/migrations.go version 96.
+			CREATE TABLE IF NOT EXISTS connector_deliveries (
+				id           TEXT PRIMARY KEY,
+				workspace_id TEXT NOT NULL,
+				connector_id TEXT NOT NULL,
+				state        TEXT NOT NULL,
+				files        INTEGER NOT NULL DEFAULT 0,
+				written      INTEGER NOT NULL DEFAULT 0,
+				outcome      TEXT NOT NULL DEFAULT '',
+				commit_sha   TEXT NOT NULL DEFAULT '',
+				pr_number    INTEGER NOT NULL DEFAULT 0,
+				pr_url       TEXT NOT NULL DEFAULT '',
+				error        TEXT NOT NULL DEFAULT '',
+				refused      BOOLEAN NOT NULL DEFAULT FALSE,
+				created_at   TEXT NOT NULL,
+				updated_at   TEXT NOT NULL
+			);
+			CREATE INDEX IF NOT EXISTS idx_connector_deliveries_created ON connector_deliveries (created_at);
+			CREATE UNIQUE INDEX IF NOT EXISTS idx_connector_deliveries_running
+				ON connector_deliveries (workspace_id, connector_id) WHERE state = 'running';
+		`,
+	},
+	{
+		Version:     68,
+		Description: "delivery bars",
+		SQL: `
+			-- Mirrors bowrain/store/migrations.go version 100.
+			-- One row per delivery bar a member set for a language of a
+			-- project: the origins it admits (comma-separated, empty for every
+			-- origin), the lowest review state it admits, and whether a failing
+			-- check holds a translation back. Rows are never updated, so a
+			-- language's rows are its history and the newest is in force. A
+			-- language with no row has the default bar (store.DefaultDeliveryBar).
+			CREATE TABLE IF NOT EXISTS delivery_bars (
+				project_id        TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+				locale            TEXT NOT NULL,
+				origins           TEXT NOT NULL DEFAULT '',
+				min_review        TEXT NOT NULL DEFAULT '',
+				no_failing_checks BOOLEAN NOT NULL DEFAULT TRUE,
+				set_by            TEXT NOT NULL DEFAULT '',
+				reason            TEXT NOT NULL DEFAULT '',
+				set_at            TEXT NOT NULL,
+				PRIMARY KEY (project_id, locale, set_at)
+			);
+			-- One row per time a member turned publishing on or off for a
+			-- project. Rows are never updated; the newest is in force. A
+			-- project with no row publishes nothing: the delivery bucket is
+			-- public, so a project's translations reach it only when a member
+			-- asked for that.
+			CREATE TABLE IF NOT EXISTS delivery_opt_ins (
+				project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+				enabled    BOOLEAN NOT NULL DEFAULT FALSE,
+				set_by     TEXT NOT NULL DEFAULT '',
+				reason     TEXT NOT NULL DEFAULT '',
+				set_at     TEXT NOT NULL,
+				PRIMARY KEY (project_id, set_at)
+			);
+			-- This repository's own project opts in, the first to publish its
+			-- docs from a bundle. Its bars: qpa delivers every origin and review state
+			-- with no failing check; nb delivers what the recipe, which declares
+			-- no gates, treats as shippable: translated or above, with no failing
+			-- check. Nothing is written where the project does not exist.
+			INSERT INTO delivery_opt_ins (project_id, enabled, set_by, reason, set_at)
+			SELECT 'uek630Q5', TRUE, 'seed', 'the docs and landing builds of this repository read their translations from a bundle', '2026-12-15T00:00:00.000000000Z'
+			WHERE EXISTS (SELECT 1 FROM projects WHERE id = 'uek630Q5')
+			ON CONFLICT DO NOTHING;
+			INSERT INTO delivery_bars (project_id, locale, origins, min_review, no_failing_checks, set_by, reason, set_at)
+			SELECT 'uek630Q5', 'qpa', '', '', TRUE, 'seed', 'the docs and landing builds read qpa from a bundle', '2026-12-15T00:00:00.000000000Z'
+			WHERE EXISTS (SELECT 1 FROM projects WHERE id = 'uek630Q5')
+			ON CONFLICT DO NOTHING;
+			INSERT INTO delivery_bars (project_id, locale, origins, min_review, no_failing_checks, set_by, reason, set_at)
+			SELECT 'uek630Q5', 'nb', '', 'translated', TRUE, 'seed', 'what the recipe treats as shippable', '2026-12-15T00:00:00.000000000Z'
+			WHERE EXISTS (SELECT 1 FROM projects WHERE id = 'uek630Q5')
+			ON CONFLICT DO NOTHING;
+		`,
+	},
 }
 
 // addMissingColumns adds each column definition to table unless the table
 // already has a column of that name. A definition starts with the column name.
 func addMissingColumns(ctx context.Context, tx *sql.Tx, table string, defs []string) error {
-	rows, err := tx.QueryContext(ctx, `SELECT name FROM pragma_table_info(?)`, table)
+	have, err := tableColumns(ctx, tx, table)
 	if err != nil {
-		return fmt.Errorf("read columns of %s: %w", table, err)
-	}
-	have := map[string]bool{}
-	for rows.Next() {
-		var name string
-		if err := rows.Scan(&name); err != nil {
-			_ = rows.Close()
-			return fmt.Errorf("read columns of %s: %w", table, err)
-		}
-		have[name] = true
-	}
-	if err := rows.Close(); err != nil {
-		return fmt.Errorf("read columns of %s: %w", table, err)
-	}
-	if err := rows.Err(); err != nil {
-		return fmt.Errorf("read columns of %s: %w", table, err)
+		return err
 	}
 	for _, def := range defs {
 		name, _, _ := strings.Cut(def, " ")
@@ -1451,4 +1698,42 @@ func addMissingColumns(ctx context.Context, tx *sql.Tx, table string, defs []str
 		}
 	}
 	return nil
+}
+
+// dropColumns drops each named column of table that the table has.
+func dropColumns(ctx context.Context, tx *sql.Tx, table string, names ...string) error {
+	have, err := tableColumns(ctx, tx, table)
+	if err != nil {
+		return err
+	}
+	for _, name := range names {
+		if !have[name] {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, "ALTER TABLE "+table+" DROP COLUMN "+name); err != nil {
+			return fmt.Errorf("drop column %s.%s: %w", table, name, err)
+		}
+	}
+	return nil
+}
+
+// tableColumns returns the names of table's columns.
+func tableColumns(ctx context.Context, tx *sql.Tx, table string) (map[string]bool, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT name FROM pragma_table_info(?)`, table)
+	if err != nil {
+		return nil, fmt.Errorf("read columns of %s: %w", table, err)
+	}
+	defer rows.Close()
+	have := map[string]bool{}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, fmt.Errorf("read columns of %s: %w", table, err)
+		}
+		have[name] = true
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read columns of %s: %w", table, err)
+	}
+	return have, nil
 }

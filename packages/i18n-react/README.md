@@ -48,6 +48,11 @@ carry: kapi reads both, so translations already produced keep compiling.
 
 ### 1. Add the plugin to your build tool
 
+Each adapter rewrites the JSX of `.jsx` and `.tsx` files, and the `t()` calls
+of a `.ts` or `.js` file that imports `t` from `@neokapi/i18n-react/runtime`.
+Files in `node_modules` are left as they are. Pass the `.ts` files to `extract`
+as well (`--src "src/**/*.{ts,tsx}"`), so the catalog holds their strings.
+
 <details open>
 <summary><strong>Vite</strong></summary>
 
@@ -130,6 +135,21 @@ await build({
 </details>
 
 <details>
+<summary><strong>React Native (Metro, Expo)</strong></summary>
+
+```js
+// metro.config.js
+const { getDefaultConfig } = require("expo/metro-config");
+const { withNeokapi } = require("@neokapi/i18n-react/metro");
+
+module.exports = withNeokapi(getDefaultConfig(__dirname));
+```
+
+Metro runs in runtime mode only: the application carries a dictionary per language and chooses one on the device. `withNeokapi` puts the transform in front of the Babel transformer the config already names, and rewrites the JSX of files below the project root, outside `node_modules`, along with the `t()` calls of any `.ts` or `.js` file there that imports `t` from `@neokapi/i18n-react/runtime`. Pass those files to `extract` too (`--src "src/**/*.{ts,tsx}"`), so the catalog holds their strings. The components imported from `react-native` need no `componentMap`: `Text` is inline text, the views are containers, and `TextInput`'s `placeholder`, `Button`'s `title`, `accessibilityLabel` and `accessibilityHint` are extracted. See [React Native](#react-native) for choosing the locale and validating a dictionary on the device.
+
+</details>
+
+<details>
 <summary><strong>Rspack</strong></summary>
 
 ```js
@@ -151,18 +171,17 @@ npx neokapi-i18n extract
 
 This scans your `src/` directory and produces one `.kbf.json` file per
 source document under `i18n/` (override with `--out <dir>`). Each
-translatable JSX element becomes a `Block` with structured `Run[]`
-that preserves inline markup, variable tokens, and conditional
-placeholders:
+translatable JSX element becomes a block that keeps its inline markup,
+variable tokens and conditional placeholders:
 
 ```
 i18n/
   src/
-    App.kbf.json      # one .kbf.json per source file, Block[] with typed Runs
+    App.kbf.json      # one .kbf.json per source file, one block per string
     Sidebar.kbf.json
 ```
 
-Each `.kbf.json` is plain JSON — `jq . i18n/src/App.kbf.json` to inspect any
+Each `.kbf.json` is plain JSON. Run `jq . i18n/src/App.kbf.json` to inspect any
 block.
 
 The directory mirrors the files scanned. A catalog left there for a source
@@ -184,8 +203,8 @@ kapi pseudo-translate i18n/ --target-lang qps
 kapi translate i18n/ --target-lang fr
 kapi translate i18n/ --target-lang de
 
-# Or hand off to your TMS / translators → they add each language as an
-# edition of every block (block.editions["fr"]) in each .kbf.json.
+# Or hand the directory to your translators: each language they add is
+# written beside the source of every block in the same .kbf.json files.
 # Commit the directory and you're done.
 ```
 
@@ -276,13 +295,13 @@ __tx(
 
 The compiled `translations/<locale>.json` keeps the same ICU shape —
 translators get per-form text with inline markup preserved. The
-runtime's `Intl.PluralRules` picks the right form at render time, and
+runtime's CLDR plural rules pick the right form at render time, and
 `<strong>` etc. splice back in via `{=mN}` tokens so the final HTML
 is identical to whatever the untranslated source would render.
 
-Pivot variables (`count`, `value`) are marked in the extracted Block
-as `kind: 'icu-pivot'` so validators know they must not be dropped
-from any target locale.
+Pivot variables (`count`, `value`) are marked in the extracted block
+as `kind: 'icu-pivot'`, and a target that drops one is left out of the
+compiled dictionary, so the app shows the source text for it.
 
 ## Three Modes
 
@@ -550,6 +569,34 @@ function detectLocale(): string {
 
 The plugin intentionally doesn't detect locale automatically — locale detection varies by framework, deployment, and business logic. The plugin's job is to translate; your app's job is to decide which language.
 
+### React Native
+
+The runtime reads no `document` or `navigator`. Choose the locale from the device's preferences with `negotiateLocale`, and activate the dictionary with `acceptTranslations`, which validates it first:
+
+```ts
+import { acceptTranslations, negotiateLocale } from "@neokapi/i18n-react/runtime";
+import { getLocales } from "expo-localization";
+import Storage from "expo-sqlite/kv-store";
+
+const dictionaries = { nb: require("./translations/nb.json") };
+const locale = negotiateLocale(
+  getLocales().map((l) => l.languageTag),
+  ["en", ...Object.keys(dictionaries)],
+  "en",
+);
+const result = acceptTranslations(locale, dictionaries[locale], {
+  syncDocumentLocale: false,
+  store: {
+    read: (l) => Storage.getItemSync(`translations.${l}`),
+    write: (l, json) => Storage.setItemSync(`translations.${l}`, json),
+  },
+});
+```
+
+`acceptTranslations` activates a dictionary only when it is an object of block hash to text whose braces balance; `validateTranslations` runs the same check on its own. With a `store`, the last dictionary that passed is kept, and a later one that fails is replaced by it. A dictionary that arrives over the air, or one an update carries, then cannot stop the application from rendering. Pass `knownKeys` to also refuse a dictionary that shares no key with the build.
+
+A `<Plural>` with no `locale` prop picks its form by the active locale.
+
 ## Fallback Locale Chain
 
 When a translation is missing in the primary locale, fall back through a chain of related locales before showing source text:
@@ -621,17 +668,20 @@ Plurals and gender are **translator-driven**. The developer writes plain English
 }
 ```
 
-The runtime resolves ICU using `Intl.PluralRules` (built into all
-browsers, zero polyfill).
+The runtime chooses plural forms with the CLDR plural rules of every
+language, compiled into the runtime (`src/runtime/plural-rules.data.ts`,
+written by `scripts/gen-plural-rules.mjs`). It does not call
+`Intl.PluralRules`, so React Native's Hermes engine, which lacks it, chooses
+the same form as a browser and needs no polyfill.
 
 ### Inline mode and ICU
 
 In inline mode, ICU-bearing blocks keep a tiny runtime call with the
-**translated template baked in** — the plural pivot is a runtime value,
+**translated template baked in**. The plural pivot is a runtime value,
 so the form choice can't happen at build time, but no dictionary is
-fetched and everything else on the page stays pure JSX. If your app
-uses no plurals and no ICU formats, inline mode ships nothing; if it
-uses one, it ships the ~2 kB resolver.
+fetched and everything else on the page stays pure JSX. Without plurals
+or ICU formats, inline mode ships nothing; with one, it ships the ~2 kB
+resolver.
 
 ## Number, Date, and Time Formatting
 
@@ -663,7 +713,7 @@ context (`data-i18n-note`, `t(text, context)`).
 
 Mapping a component **itself** in `componentMap` (e.g. `Hint → p`)
 changes that element's descriptor — the plugin warns when an unmapped
-component has translatable text so you map it before translating, not
+component holds text, so you map it before translating, not
 after.
 
 ## Translatability Rules
@@ -809,6 +859,42 @@ alone.
 Prefer inline JSX (`<button>English</button>`) when natural; reach
 for `t()` when the string genuinely belongs in data.
 
+### `tx()`: a node inside a sentence outside JSX
+
+`t()` answers with a string, so it has nowhere to put a React element.
+When a sentence built outside JSX holds one (a name drawn in bold, a
+link, an avatar), use `tx()`. It takes the same arguments, and a
+parameter may be a React node:
+
+```ts
+import { tx } from "@neokapi/i18n-react/runtime";
+
+export function pushedSentence(actor: ReactNode, count: number): ReactNode {
+  return tx(
+    "{count, plural, one {{actor} pushed {count, number} block} other {{actor} pushed {count, number} blocks}}",
+    { actor, count },
+  );
+}
+
+pushedSentence(<strong>{name}</strong>, 12); // <strong>Ana</strong> pushed 12 blocks
+```
+
+The translator reads the whole sentence with `{actor}` in it and can
+move it; the node is drawn where the translation puts the token.
+Concatenating a name and a phrase (`name + " " + t("pushed 12
+blocks")`) fixes the order for every language, and the translator never
+sees the subject.
+
+A call whose parameters are all strings and numbers has the type
+`string` and answers with one, so the same message labels a control for
+a screen reader: `tx(text, { actor: name, count })`. A call with a node
+parameter has the type `ReactNode`.
+
+`tx("x")` and `t("x")` share a hash, so they are one catalog entry. The
+plugin rewrites a `tx()` call into the same `__tx` lookup as JSX text
+with a node in it, in both modes. Without the plugin `tx` resolves the
+source text with the same plural and select rules.
+
 ### Opt out with standard HTML
 
 ```jsx
@@ -907,13 +993,12 @@ neokapi({ mode: "runtime", review: true });
 - **Saving writes straight into the local `.kbf.json` file** — your
   review is a git diff — and the live UI repaints in place (no
   reload).
-- **terms/checks** in the floating toolbar paints terminology matches
-  and findings from stand-off annotation files (`*.overlays.jsonl`, e.g.
-  produced by `kapi run term-check` / `qa` over `i18n/`) onto the
-  live page via the CSS Custom Highlight API — zero DOM mutation,
-  no layout shift.
-- Edits broadcast over SSE, so every open browser window of the dev
-  server repaints together.
+- **terms/checks** in the floating toolbar marks terminology matches
+  and check findings on the live page (run `kapi exec term-check` or
+  `kapi exec qa` over `i18n/` to produce them). The marks change no
+  markup and cause no layout shift.
+- Every open browser window of the dev server repaints together after
+  an edit.
 
 The middleware serves the KBF tree at `reviewKbfDir` (default:
 `i18n`). Review mode needs `mode: "runtime"` for live repaint;
@@ -977,6 +1062,7 @@ import type { Preview } from "@storybook/react-vite";
 import {
   neokapiDecorator,
   neokapiGlobalType,
+  neokapiInitialGlobals,
   neokapiLoader,
 } from "@neokapi/i18n-react/storybook";
 
@@ -992,6 +1078,7 @@ const preview: Preview = {
   globalTypes: {
     locale: neokapiGlobalType(i18n),
   },
+  initialGlobals: neokapiInitialGlobals(i18n),
   loaders: [neokapiLoader(i18n)],
   decorators: [neokapiDecorator(i18n)],
 };
@@ -1005,6 +1092,8 @@ pay nothing for the import.
 
 - `neokapiGlobalType(opts)` — returns a `globalTypes` entry registering
   the toolbar dropdown (icon: globe, dynamic title).
+- `neokapiInitialGlobals(opts)`: returns the `initialGlobals` entry that
+  selects the first locale when the preview opens.
 - `neokapiLoader(opts)` — fetches the active locale's catalog before the
   story renders. SSR-safe (no-ops when `fetch` is unavailable) and falls
   back to source text if the translation file can't be loaded.
@@ -1015,7 +1104,7 @@ pay nothing for the import.
   message carries invisible key marks (`readKeyMarks` in the runtime), so
   the host finds a message's element by key rather than by text.
 
-Pass the same options object to all three. Storybook runs loaders, then
+Pass the same options object to each. Storybook runs loaders, then
 mounts the story, then runs its `play` function, so registering the loader
 is what lets a `play` that opens a sheet or selects a row keep what it did:
 without it the catalog lands after `play` has run and the story re-keys
@@ -1071,12 +1160,10 @@ translate, content memory matching, checks, review — goes through the `kapi` C
 
 - **`--stream`: NDJSON block records on stdout.**
   `npx neokapi-i18n extract --stream` reads NUL-separated paths from
-  stdin and writes one JSON block record per line to stdout. The
-  wire form a `.kapi` project uses when it declares
-  `format: { name: exec, config: { command: "npx neokapi-i18n extract --stream" } }`.
+  stdin and writes one JSON block record per line to stdout, for a
+  consumer you write yourself.
 
-Both modes share the SWC walker — same hashes, same block content.
-`--stream` is just the inlined-pipe form of the default.
+Both modes produce the same hashes and the same block content.
 
 ### Compile accepts three inputs
 
@@ -1105,7 +1192,7 @@ npx neokapi-i18n compile i18n/
 LOCALE=qps npm run dev   # (or set the locale via your UI language picker)
 ```
 
-All translatable text becomes `[àccéntéd ànd pàddéd]` — instantly
+All text becomes `[àccéntéd ànd pàddéd]` — instantly
 visible in the UI. Placeholders like `{user.name}` and inline elements
 like `<a>here</a>` are preserved through every step.
 

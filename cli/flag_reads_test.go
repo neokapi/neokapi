@@ -603,6 +603,10 @@ func TestUpFlagsEachHaveAnEffect(t *testing.T) {
 		{flag: "materialize", fx: fx, base: p, with: []string{"--materialize"}},
 		{flag: "pre-review", fx: fx, base: p, with: []string{"--pre-review"}},
 		{flag: "plan", fx: fx, base: p, with: []string{"--plan"}},
+		// The plan reports the policy the run applies to AI translations made
+		// with an older prompt; older_prompt_test.go in core/ai/tools shows it
+		// changes what a run translates.
+		{flag: "redraft", fx: fx, base: append(slices.Clone(p), "--plan", "--json"), with: []string{"--redraft", "redraft"}},
 		{flag: "json", fx: fx, base: p, with: []string{"--json"}},
 		{flag: "local", fx: venue, base: []string{"--project", "kapi.yaml"}, with: []string{"--local"}},
 		{flag: "server", fx: fx, base: p, with: []string{"--server"}, refusal: "server"},

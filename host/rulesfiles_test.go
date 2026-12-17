@@ -858,8 +858,8 @@ func TestRulesFiles_AFolderFileGoesOnlyWhenTheContextIsComplete(t *testing.T) {
 
 	recipe, err := os.ReadFile(recipeOf(root))
 	require.NoError(t, err)
-	standInBowrainRemote(t)
-	require.NoError(t, os.WriteFile(recipeOf(root), append(recipe, []byte("context:\n  backend: bowrain\nbowrain:\n  url: https://bowrain.example/acme/rules\n")...), 0o644))
+	standInVenueRemote(t)
+	require.NoError(t, os.WriteFile(recipeOf(root), append(recipe, []byte("context:\n  backend: server\nserver:\n  url: https://bowrain.example/acme/rules\n")...), 0o644))
 	plant()
 	res, err = app.UpdateRulesFiles(t.Context(), recipeOf(root))
 	require.NoError(t, err)

@@ -192,7 +192,7 @@ func TestEditorAITranslateWithVoiceContext(t *testing.T) {
 
 	stats, err := editorAITranslate(ctx, cs, commitFor(t, cs, "p1"), nil, nil, "p1", "main", "hello.txt",
 		TranslateRequest{TargetLocale: "fr", Provider: "demo"},
-		nil, "ws-1", "acme", jobs.PlatformProviderConfig{}, voiceCtx)
+		nil, "ws-1", "acme", jobs.PlatformProviderConfig{}, voiceCtx, jobs.PseudoAIAccess{})
 	require.NoError(t, err)
 	require.NotNil(t, stats)
 	assert.Equal(t, 1, stats.TotalBlocks)

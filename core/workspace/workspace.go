@@ -368,6 +368,9 @@ func (w *Workspace) Forget(ctx context.Context, key ProjectKey) error {
 			return fmt.Errorf("workspace: forget the sync state of %s: %w", key, err)
 		}
 	}
+	if err := forgetListed(ctx, tx, prefix); err != nil {
+		return err
+	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("workspace: forget %s: %w", key, err)
 	}

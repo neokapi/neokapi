@@ -34,6 +34,9 @@ export const TRANSLATABLE_ATTRS: ReadonlySet<string> = new Set([
   "emptyMessage",
   "emptyStateText",
   "filterPlaceholder",
+  // React Native accessibility
+  "accessibilityLabel",
+  "accessibilityHint",
 ]);
 
 /**

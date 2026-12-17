@@ -34,9 +34,8 @@ import (
 // it. A decision recorded on one branch answers for another exactly when that
 // branch's files carry the same source and translation.
 //
-// The committed shards under `.kapi/state/` are this checkout's export of the
-// view, and an import source for the ledger. `kapi commit` writes them; opening
-// the store reads them back, as a fresh clone or a `git pull` does.
+// WorkStore.Commit writes the checkout's view to shards under .kapi/state/.
+// WorkStore.Import reads them. Opening the store leaves them alone.
 type WorkStore struct {
 	db        *storage.DB
 	committed string // this checkout's committed record directory
@@ -310,10 +309,8 @@ func newStore(db *storage.DB, committedPath string) *WorkStore {
 // start brings a freshly opened handle up: it carries any pre-ledger rows
 // across and registers the checkout.
 //
-// It reads no committed record. A project's decisions live in the ledger, and
-// a directory of shards in the checkout is what `kapi store export` wrote;
-// `kapi store import` reads one back. An open that imported them would let
-// whichever branch a checkout sits on decide what the whole project holds.
+// Opening a checkout leaves the shards alone. Otherwise a branch switch
+// could change the ledger that all checkouts share.
 func (w *WorkStore) start(ctx context.Context) error {
 	if err := w.carryLegacyRows(ctx); err != nil {
 		return err
@@ -415,9 +412,8 @@ ON CONFLICT(id) DO UPDATE SET path = excluded.path`, w.checkout, filepath.Clean(
 // written out survives the rebuild. Its entry answers only where its pairing
 // appears, so it claims nothing about another branch's wording.
 //
-// It runs at every open and again before every write of the record, so a
-// process holding the store open across a branch switch exports the record this
-// checkout holds.
+// Commit and RecordDiff call Import first. A branch switch can replace
+// the shards while this handle stays open.
 func (w *WorkStore) Import(ctx context.Context) error {
 	if w.committed == "" {
 		// A handle with no checkout (OpenLedger) has no record to read.
@@ -557,9 +553,7 @@ func scanPairings(rows *sql.Rows) ([]Pairing, error) {
 // RecordEntry appends one entry to the ledger and points this checkout's view
 // at its pairing.
 //
-// The entry is durable at once. There is no tier between recording and the
-// project's record: `kapi commit` writes the shards, and what it writes is what
-// the ledger already holds.
+// The ledger makes the entry durable. Commit copies the view to disk.
 func (w *WorkStore) RecordEntry(ctx context.Context, u UnitState, actor string, origin EntryOrigin) error {
 	return w.append(ctx, u, actor, origin, false)
 }
@@ -569,11 +563,10 @@ func (w *WorkStore) Put(ctx context.Context, u UnitState) error {
 	return w.append(ctx, u, u.Decision.By, OriginLocal, false)
 }
 
-// PutAll records decisions reached in this checkout as one batch, in order:
-// each is put to the policy as Put puts it, the entries that change the ledger
-// are recorded in one journal write (one transaction without a journal), and
-// this checkout's view is pointed at every pairing in one transaction. A
-// thousand decisions cost a handful of transactions rather than a thousand.
+// PutAll records decisions from this checkout in order. It applies the
+// same policy as Put. The changed entries take one journal write, or one
+// transaction without a journal. One transaction points the checkout's
+// view at all the pairings.
 //
 // The entries share one moment, so two decisions on one pairing in a batch
 // answer in the order given. When the policy refuses one, nothing is written.
@@ -1329,8 +1322,7 @@ type RecordDiff struct {
 // Changed reports how many lines a write of the record would touch.
 func (d RecordDiff) Changed() int { return len(d.Written) + d.Removed }
 
-// RecordDiff compares what this checkout holds against its committed shards. It
-// is what `kapi commit` is about to write and what a dry run reports.
+// RecordDiff imports any changes on disk and reports what Commit would write.
 func (w *WorkStore) RecordDiff(ctx context.Context) (RecordDiff, error) {
 	if err := w.Import(ctx); err != nil {
 		return RecordDiff{}, err

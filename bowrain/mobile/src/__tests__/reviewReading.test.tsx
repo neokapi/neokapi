@@ -6,7 +6,6 @@ import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-li
 import Storage from "expo-sqlite/kv-store";
 import { useState } from "react";
 
-import "../lib/i18n";
 import { ReadingToggle } from "../components/ReadingToggle";
 import { ReviewCard } from "../components/ReviewCard";
 import { readingKey, resetReadings, useReading, type Reading } from "../lib/reading";

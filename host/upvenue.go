@@ -43,10 +43,11 @@ const (
 type UpVenueOptions struct {
 	// Local keeps the loop on this machine in a connected project. The run
 	// still dispatches to the plumbing, which converges locally and then
-	// pushes so the server copy never goes stale.
+	// pushes so the server copy never goes stale. With no plugin that serves
+	// the project, the loop runs in this process and nothing is pushed.
 	Local bool
-	// ForceServer refuses to fall back to a local run: without a bound venue
-	// or without the plumbing, resolution fails instead.
+	// ForceServer requires the server venue: a recipe that binds none fails
+	// instead of running here, whatever the other options say.
 	ForceServer bool
 	// Plan is a dry run, which never dispatches: the server runs the same
 	// loop, so the local plan against the working tree is the honest preview.
@@ -58,8 +59,7 @@ type UpVenueDecision struct {
 	// Venue is where the loop runs.
 	Venue UpVenue
 	// HasServer reports whether the recipe binds a convergence venue at all,
-	// which is what separates "local because there is no server" from "local
-	// because the plumbing is missing", the second warrants a warning.
+	// whether or not an installed plugin reads the block.
 	HasServer bool
 	// ServerURL is the bound venue's URL, for the line a surface prints
 	// before the run.
@@ -67,36 +67,51 @@ type UpVenueDecision struct {
 	// Route is the plugin command the server venue dispatches to; nil for a
 	// local run.
 	Route *pluginhost.CommandRoute
+	// NotPushed is why the results of a Local run in a connected project stay
+	// on this machine: no installed plugin serves the project. It is empty for
+	// every other run, and a surface shows it before the run.
+	NotPushed string
 }
 
 // ResolveUpVenue decides where an `up` run executes for the recipe at
-// projectPath. The server venue engages when the recipe binds a convergence
-// venue AND an installed plugin provides the `server-up` plumbing.
+// projectPath. A recipe that binds a convergence venue runs there, through
+// the installed plugin that provides the `server-up` plumbing and reads the
+// recipe's server block.
 //
-// The errors are the --server contract: a surface that demanded the server
-// venue and cannot have it is told which half is missing.
+// With no such plugin a connected project is refused, and the error names the
+// plugin to install. Running it here instead would spend this machine's
+// provider and leave the server without the results. Local asks for that run,
+// and a plan runs nothing.
 func (a *App) ResolveUpVenue(projectPath string, opts UpVenueOptions) (UpVenueDecision, error) {
-	hasServer, serverURL := a.ServerRecipeURL(projectPath)
-	dec := UpVenueDecision{Venue: UpVenueLocal, HasServer: hasServer, ServerURL: serverURL}
-
-	var route *pluginhost.CommandRoute
-	if a.PluginHost != nil {
-		route = a.PluginHost.CommandRoute(serverUpCommand)
-	}
-
-	if opts.ForceServer {
-		switch {
-		case !hasServer:
+	binding, hasServer := recipeServerBinding(projectPath)
+	dec := UpVenueDecision{Venue: UpVenueLocal, HasServer: hasServer, ServerURL: binding.URL}
+	if !hasServer {
+		if opts.ForceServer {
 			return dec, fmt.Errorf("--server needs a recipe connected to a bowrain server%s. Run 'kapi init --server <url>' to connect this project", venueBlockHint())
-		case route == nil:
-			return dec, errors.New("--server needs the server venue plumbing, which no installed plugin provides. Install the bowrain plugin (kapi plugin install bowrain)")
 		}
+		return dec, nil
 	}
 
-	if hasServer && route != nil && !opts.Plan {
-		dec.Venue, dec.Route = UpVenueServer, route
+	problem := a.serverPluginProblem(serverUpCommand, binding.Key)
+	switch {
+	case problem != "" && opts.ForceServer:
+		return dec, unservedError("up", problem)
+	case opts.Plan:
+		return dec, nil
+	case problem != "" && opts.Local:
+		dec.NotPushed = problem
+		return dec, nil
+	case problem != "":
+		return dec, unservedError("up", problem+". To run the loop on this machine and push nothing, pass --local")
 	}
+	dec.Venue, dec.Route = UpVenueServer, a.PluginHost.CommandRoute(serverUpCommand)
 	return dec, nil
+}
+
+// notPushedWarning is the line a surface shows before a local run whose
+// results no installed plugin can push.
+func notPushedWarning(reason string) string {
+	return "warning: running the loop on this machine; its results are not pushed to the server: " + reason
 }
 
 // upLoopRunsOnServer reports whether an `up` run with opts runs its loop on
@@ -143,15 +158,21 @@ func (a *App) RunUpDispatch(ctx context.Context, projectPath, sourceLang string,
 		return nil, err
 	}
 	if dec.Venue != UpVenueServer {
+		if dec.NotPushed != "" && opts.LogWriter != nil {
+			fmt.Fprintln(opts.LogWriter, notPushedWarning(dec.NotPushed))
+		}
 		return a.RunUp(ctx, projectPath, sourceLang, opts)
 	}
-	if opts.RecycleOnly {
-		return nil, errors.New("a recycle-only pass runs locally; this project converges on its server")
+	// Local dispatches to the plumbing too, which then runs this machine's
+	// loop and reads these three (venueArgs): they are refused only for a
+	// server run.
+	if opts.RecycleOnly && !opts.Local {
+		return nil, errors.New("a recycle-only pass runs locally; this project converges on its server, so pass local to run it here")
 	}
-	if opts.PreReview {
+	if opts.PreReview && !opts.Local {
 		return nil, errors.New("a pre-review runs locally; this project converges on its server, so pass local to run it here")
 	}
-	if len(opts.RunConfig) > 0 {
+	if len(opts.RunConfig) > 0 && !opts.Local {
 		return nil, errors.New("a run with its own provider, credential or model runs locally; this project converges on its server, so pass local to run it here")
 	}
 	return runUpAtVenue(ctx, dec.Route, projectPath, opts)
@@ -194,6 +215,13 @@ func venueArgs(route *pluginhost.CommandRoute, projectPath string, opts UpOption
 		args = append(args, "--materialize=true")
 	}
 	if opts.Local {
+		if opts.RecycleOnly {
+			args = append(args, "--recycle-only=true")
+		}
+		if opts.PreReview {
+			args = append(args, "--pre-review=true")
+		}
+		args = append(args, runConfigArgs(opts.RunConfig)...)
 		return append(args, "--local=true"), nil
 	}
 	declared, err := ServerRunFlags(route)
@@ -211,6 +239,19 @@ func venueArgs(route *pluginhost.CommandRoute, projectPath string, opts UpOption
 		return nil, err
 	}
 	return args, nil
+}
+
+// runConfigArgs renders a run's AI settings (RunFlagToolConfig shape) as the
+// run flags `kapi up` takes, in runConfigFlags order. The plumbing's --local
+// run parses those flags as `kapi up --local --provider …` forwards them.
+func runConfigArgs(runConfig map[string]any) []string {
+	var args []string
+	for _, f := range runConfigFlags {
+		if v, ok := runConfig[f.key]; ok && v != nil && fmt.Sprint(v) != "" {
+			args = append(args, "--"+f.flag+"="+fmt.Sprint(v))
+		}
+	}
+	return args
 }
 
 // runVenueArgs runs the plumbing with args and reads the result out of its
@@ -321,6 +362,53 @@ type ServerRun struct {
 	Stage  string `json:"stage,omitempty"`
 }
 
+// ServerStream is the state of a stream on the server: what its needs-work
+// set owes when the command reads it. `kapi up` and `kapi status` report it
+// beside the run.
+type ServerStream struct {
+	Name string `json:"name"`
+	// State is working, held, needs_person, behind or converged.
+	State string `json:"state"`
+	// HoldReason is why a held stream holds work: ai_unavailable,
+	// needs_credits, quota_exceeded or source_not_ready.
+	HoldReason string `json:"hold_reason,omitempty"`
+	// Owed counts the item and language pairs owed and not held; Held those
+	// held; NeedsPerson those left to a person.
+	Owed        int `json:"owed"`
+	Held        int `json:"held"`
+	NeedsPerson int `json:"needs_person"`
+	// Behind names the languages that owed work when the stream last went
+	// quiet.
+	Behind []string `json:"behind,omitempty"`
+}
+
+// streamTextLimit is the longest a stream's name, state or reason is
+// printed, in characters. All are the server's text.
+const streamTextLimit = 60
+
+// Line says where the stream stands when it owes work, in one line: "stream
+// main held (needs_credits) · 3 held · 2 owed". Empty for a converged stream,
+// a stream being worked and a nil one.
+func (s *ServerStream) Line() string {
+	if s == nil || (s.State != "held" && s.State != "needs_person" && s.State != "behind") {
+		return ""
+	}
+	parts := []string{"stream " + termtext.Plain(s.Name, streamTextLimit) + " " + termtext.Plain(s.State, streamTextLimit)}
+	if s.HoldReason != "" {
+		parts[0] += " (" + termtext.Plain(s.HoldReason, streamTextLimit) + ")"
+	}
+	if s.Held > 0 {
+		parts = append(parts, fmt.Sprintf("%d held", s.Held))
+	}
+	if s.NeedsPerson > 0 {
+		parts = append(parts, fmt.Sprintf("%d need a person", s.NeedsPerson))
+	}
+	if s.Owed > 0 {
+		parts = append(parts, fmt.Sprintf("%d owed", s.Owed))
+	}
+	return strings.Join(parts, " · ")
+}
+
 // RunWatch is what happened to the caller's view of a server run.
 type RunWatch struct {
 	// Complete reports that the event stream reached the run's terminal event.
@@ -352,6 +440,14 @@ func plainVenueResult(out *ConvergeOutput) {
 		out.Run.ID = termtext.Plain(out.Run.ID, venueNameLimit)
 		out.Run.State = termtext.Plain(out.Run.State, venueNameLimit)
 		out.Run.Stage = termtext.Plain(out.Run.Stage, venueNameLimit)
+	}
+	if out.Stream != nil {
+		out.Stream.Name = termtext.Plain(out.Stream.Name, venueNameLimit)
+		out.Stream.State = termtext.Plain(out.Stream.State, venueNameLimit)
+		out.Stream.HoldReason = termtext.Plain(out.Stream.HoldReason, venueNameLimit)
+		for i, l := range out.Stream.Behind {
+			out.Stream.Behind[i] = termtext.Plain(l, venueNameLimit)
+		}
 	}
 	if out.Watch != nil {
 		out.Watch.Reason = termtext.Plain(out.Watch.Reason, venueNameLimit)
@@ -409,14 +505,22 @@ func outdatedVenuePluginError(p *pluginhost.Plugin) error {
 
 // pluginUpdateAdvice says how to update p, from how it was installed. A
 // plugin in a Homebrew Cellar gets the formula's upgrade, and one kapi's own
-// installer manages (kapiManagedPlugin) gets `kapi plugin update`. Any other
-// gets the directory that holds it and the advice to replace it, with no
+// installer manages (kapiManagedPlugin) gets the command that installs the
+// version released with this kapi, or `kapi plugin update` when this build
+// names no release or the plugin has its own. An update keeps the version a
+// plugin was pinned to, so it is not the advice where a version is known. Any
+// other gets the directory that holds it and the advice to replace it, with no
 // command that would not apply.
 func pluginUpdateAdvice(p *pluginhost.Plugin) string {
 	if formula := brewFormulaOf(p.Dir); formula != "" {
 		return "Update the plugin: brew upgrade " + formula
 	}
 	if kapiManagedPlugin(p) {
+		if hint, ok := PluginHintFor(p.Name()); ok {
+			if version, ok := releaseOf(KapiVersion()); ok && version != p.Version() {
+				return fmt.Sprintf("Install version %s, released with this kapi: %s", version, pluginInstallCommand(hint.Plugin, version))
+			}
+		}
 		return "Update the plugin: kapi plugin update " + p.Name()
 	}
 	return "Replace the plugin in " + p.Dir + " with a newer release; kapi's installer does not manage " + p.Source.Label

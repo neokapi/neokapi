@@ -49,16 +49,16 @@ const (
 // right .kapi project. The daemon caches projects by their root path.
 type SourceConnectorServiceClient interface {
 	// Status reports synchronization state (block counts, pending push/pull,
-	// last sync). Equivalent to bowrainconn.SourceConnector.Status.
+	// last sync). Equivalent to connector.SourceConnector.Status.
 	Status(ctx context.Context, in *StatusRequest, opts ...grpc.CallOption) (*StatusResponse, error)
 	// ListFiles returns per-file stats (path, format, block count, dirty
-	// count). Equivalent to BowrainSourceConnector.ListFiles.
+	// count). Equivalent to source.Connector.ListFiles.
 	ListFiles(ctx context.Context, in *ListFilesRequest, opts ...grpc.CallOption) (*ListFilesResponse, error)
-	// Push uploads local changes to the Bowrain server. Equivalent to
-	// bowrainconn.SourceConnector.Push.
+	// Push uploads local changes to the venue server. Equivalent to
+	// venueconn.SourceConnector.Push.
 	Push(ctx context.Context, in *PushRequest, opts ...grpc.CallOption) (*PushResponse, error)
-	// Pull downloads translated content from the Bowrain server.
-	// Equivalent to bowrainconn.SourceConnector.Pull.
+	// Pull downloads translated content from the venue server.
+	// Equivalent to connector.SourceConnector.Pull.
 	Pull(ctx context.Context, in *PullRequest, opts ...grpc.CallOption) (*PullResponse, error)
 }
 
@@ -122,16 +122,16 @@ func (c *sourceConnectorServiceClient) Pull(ctx context.Context, in *PullRequest
 // right .kapi project. The daemon caches projects by their root path.
 type SourceConnectorServiceServer interface {
 	// Status reports synchronization state (block counts, pending push/pull,
-	// last sync). Equivalent to bowrainconn.SourceConnector.Status.
+	// last sync). Equivalent to connector.SourceConnector.Status.
 	Status(context.Context, *StatusRequest) (*StatusResponse, error)
 	// ListFiles returns per-file stats (path, format, block count, dirty
-	// count). Equivalent to BowrainSourceConnector.ListFiles.
+	// count). Equivalent to source.Connector.ListFiles.
 	ListFiles(context.Context, *ListFilesRequest) (*ListFilesResponse, error)
-	// Push uploads local changes to the Bowrain server. Equivalent to
-	// bowrainconn.SourceConnector.Push.
+	// Push uploads local changes to the venue server. Equivalent to
+	// venueconn.SourceConnector.Push.
 	Push(context.Context, *PushRequest) (*PushResponse, error)
-	// Pull downloads translated content from the Bowrain server.
-	// Equivalent to bowrainconn.SourceConnector.Pull.
+	// Pull downloads translated content from the venue server.
+	// Equivalent to connector.SourceConnector.Pull.
 	Pull(context.Context, *PullRequest) (*PullResponse, error)
 	mustEmbedUnimplementedSourceConnectorServiceServer()
 }

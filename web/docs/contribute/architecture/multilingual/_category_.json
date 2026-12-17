@@ -1,6 +1,12 @@
 {
-  "label": "M: Multilingual",
+  "key": "architecture-multilingual",
+  "label": "Multilingual",
   "position": 5,
   "collapsible": true,
-  "collapsed": true
+  "collapsed": true,
+  "link": {
+    "type": "generated-index",
+    "slug": "/contribute/architecture/multilingual",
+    "description": "Bilingual formats, segmentation, multimodal content, prompts and content packages."
+  }
 }

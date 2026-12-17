@@ -143,7 +143,11 @@ jobs:
           # The macOS leg builds from source: assert it is genuinely an LGPL build
           # (BtbN prebuilt legs already pull the -lgpl asset by name).
           if [ "${RUNNER_OS}" = macOS ]; then
-            if "$ff" -hide_banner -buildconf | grep -qiE 'enable-gpl|enable-nonfree'; then
+            # Read the whole configuration before matching: grep -q stops at the
+            # first match, and under pipefail the SIGPIPE ffmpeg then takes
+            # would fail the pipeline and let a GPL build through.
+            buildconf="$("$ff" -hide_banner -buildconf)"
+            if grep -qiE 'enable-gpl|enable-nonfree' <<< "$buildconf"; then
               echo "::error::macOS ffmpeg build reports gpl/nonfree — not an LGPL build"
               exit 1
             fi

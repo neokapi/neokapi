@@ -17,6 +17,9 @@ import (
 //   - Ph: <x id="ID/"/>
 //   - Sub: <x id="sub:ID"/>
 //
+// Text that holds the tag syntax as prose is escaped (EscapeLiteralTags), so
+// ParseRunsPlaceholderText reads it back as text, never as a code.
+//
 // Plural/select runs contribute their 'other' form (or one present form).
 // This projection loses branch structure; ParseRunsPlaceholderText cannot
 // reconstruct it. A faithful edit must use InlineCodesPreserved to reject a
@@ -25,15 +28,18 @@ func RunsPlaceholderText(runs []Run) string {
 	if len(runs) == 0 {
 		return ""
 	}
-	var buf strings.Builder
-	appendRunsPlaceholder(&buf, runs)
-	return buf.String()
+	var t taggedText
+	appendTagged(&t, runs, false)
+	return t.String()
 }
 
 // PhPlaceholderTag is the tag RunsPlaceholderText draws a placeholder run with
 // the given ID as.
 func PhPlaceholderTag(id string) string { return `<x id="` + id + `/"/>` }
 
+// appendRunsPlaceholder writes runs as RunsPlaceholderText does, with text as
+// it is: a single code's tag, and the unescaped text ParseRunsEditText aligns
+// an edit against.
 func appendRunsPlaceholder(buf *strings.Builder, runs []Run) {
 	for _, r := range runs {
 		switch {
@@ -93,7 +99,8 @@ type runLookupKey struct {
 // the matching source run so the target preserves the full Run
 // structure.
 //
-// Text segments between placeholders become TextRuns. An unknown
+// Text segments between placeholders become TextRuns, with each literal tag
+// the text held unescaped (UnescapeLiteralTags). An unknown
 // placeholder (no source match) produces a minimal Ph run so the
 // output stays well-formed. Text that matches text the source marked
 // TextRun.NoTranslate keeps the mark (see carryNoTranslate).
@@ -116,14 +123,14 @@ func ParseRunsPlaceholderText(text string, sourceRuns []Run) []Run {
 
 	for _, loc := range runPlaceholderTagRe.FindAllStringSubmatchIndex(text, -1) {
 		if loc[0] > lastEnd {
-			appendText(text[lastEnd:loc[0]])
+			appendText(UnescapeLiteralTags(text[lastEnd:loc[0]]))
 		}
 		raw := text[loc[2]:loc[3]]
 		out = append(out, runFromPlaceholderID(raw, lookup))
 		lastEnd = loc[1]
 	}
 	if lastEnd < len(text) {
-		appendText(text[lastEnd:])
+		appendText(UnescapeLiteralTags(text[lastEnd:]))
 	}
 	return carryNoTranslate(out, sourceRuns)
 }

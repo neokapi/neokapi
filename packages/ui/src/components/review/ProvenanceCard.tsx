@@ -1,5 +1,5 @@
 import { AlertTriangle, Fingerprint } from "lucide-react";
-import { t } from "@neokapi/i18n-react/runtime";
+import { t, tx } from "@neokapi/i18n-react/runtime";
 import { Badge } from "../ui/badge";
 import { When } from "../ui/when";
 import { LayerCard } from "./LayerCard";
@@ -158,7 +158,7 @@ export function ProvenanceCard({
             {state && <Badge variant="outline">{state}</Badge>}
             {by && (
               <span className="text-muted-foreground">
-                {t("by")} <span translate="no">{by}</span>
+                {tx("by {name}", { name: <span translate="no">{by}</span> })}
               </span>
             )}
             {agentHost && (

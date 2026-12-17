@@ -15,6 +15,9 @@ jest.mock("expo-sqlite/kv-store", () => ({
     getItem: async (k: string) => mockStore.get(k) ?? null,
     setItem: async (k: string, v: string) => void mockStore.set(k, v),
     removeItem: async (k: string) => void mockStore.delete(k),
+    getItemSync: (k: string) => mockStore.get(k) ?? null,
+    setItemSync: (k: string, v: string) => void mockStore.set(k, v),
+    removeItemSync: (k: string) => mockStore.delete(k),
   },
 }));
 
@@ -32,7 +35,7 @@ jest.mock("expo-network", () => ({
 }));
 
 jest.mock("expo-localization", () => ({
-  getLocales: () => [{ languageCode: "en" }],
+  getLocales: () => [{ languageCode: "en", languageTag: "en-US" }],
 }));
 
 // The WebView is a native view; tests read the props it was given.
@@ -50,3 +53,8 @@ jest.mock("react-native-webview", () => {
   });
   return { WebView };
 });
+
+// The app activates its dictionary before the first render, and a screen reads
+// the active locale to format dates and numbers. Tests start the same way: the
+// device above prefers English, so the source text is active.
+require("../lib/translations");

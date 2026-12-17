@@ -149,6 +149,9 @@ export {
   Tooltip,
   TooltipTrigger,
   TooltipContent,
+  When,
+  formatWhen,
+  relativeTime,
 } from "@neokapi/ui-primitives";
 export type { ChartConfig, MarkdownProps, PageWidth } from "@neokapi/ui-primitives";
 export type {
@@ -395,8 +398,11 @@ export { ConvergenceRunView } from "@neokapi/status-views";
 export type { ConvergenceRunViewProps } from "@neokapi/status-views";
 export { ConvergenceRunsList } from "./components/ConvergenceRunsList";
 export type { ConvergenceRunsListProps } from "./components/ConvergenceRunsList";
-export { ConvergenceRunContext } from "./components/ConvergenceRunContext";
-export type { ConvergenceRunContextProps } from "./components/ConvergenceRunContext";
+export { ConvergenceRunContext, OlderPromptBanner } from "./components/ConvergenceRunContext";
+export type {
+  ConvergenceRunContextProps,
+  OlderPromptBannerProps,
+} from "./components/ConvergenceRunContext";
 export { ConvergenceRunNowDialog } from "./components/ConvergenceRunNowDialog";
 export type { ConvergenceRunNowDialogProps } from "./components/ConvergenceRunNowDialog";
 export { reduceRun, applyEvent, emptyRunModel } from "@neokapi/status-views";
@@ -582,8 +588,8 @@ export type {
   ContentChangeSet,
   MarkedEntity,
 } from "@neokapi/editor";
-export { setTranslation, toChangeRuns } from "./api/contentChanges";
-export type { TranslationContent } from "./api/contentChanges";
+export { setTranslation, toChangeRuns } from "@neokapi/editor";
+export type { TranslationContent } from "@neokapi/editor";
 export type { ChangeResult } from "@neokapi/contract-types";
 export { useContentChanges } from "./hooks/useContentChanges";
 export { ChangePrompts } from "./components/editor/ChangePrompts";
@@ -731,6 +737,8 @@ export type {
   FeedRecipeDiff,
   FeedScreen,
   ConvergenceRun,
+  ConvergenceStream,
+  ConvergenceStreamState,
   ConvergenceRunState,
   ConvergenceLocaleStanding,
   ConvergenceEstimate,
@@ -790,6 +798,7 @@ export type {
   OnboardingStatus,
   SlugCheckResponse,
   EmailChangeRequestResponse,
+  GitHubAccount,
   EmailChangeConfirmResponse,
   AccountSecurity,
   Passkey,

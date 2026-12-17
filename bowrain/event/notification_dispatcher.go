@@ -196,6 +196,11 @@ func (d *NotificationDispatcher) handleEvent(ev platev.Event) error {
 }
 
 func (d *NotificationDispatcher) mapEventToNotification(ev platev.Event) *bstore.Notification {
+	// An overlay notifies no one: it is shown where it came
+	// from only (#4487).
+	if ev.OnOverlay() {
+		return nil
+	}
 	n := &bstore.Notification{
 		ProjectID: ev.ProjectID,
 		ActorID:   ev.Actor,

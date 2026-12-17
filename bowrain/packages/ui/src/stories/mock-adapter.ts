@@ -725,6 +725,10 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
       status: "email updated",
       new_email: "new@example.com",
     }),
+    getGitHubAccount: async () => ({ available: true, linked: true, login: "octo" }),
+    githubAccountLinkUrl: async () => ({ url: "https://github.com/login/oauth/authorize" }),
+    linkGitHubAccount: async () => ({ available: true, linked: true, login: "octo" }),
+    unlinkGitHubAccount: async () => ({ available: true, linked: false }),
     adminListSlugReservations: async () => [],
     adminReleaseSlugReservation: notImpl,
 
@@ -1690,6 +1694,7 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
     listProjectFeed: async () => ({ entries: [] }),
 
     // --- Convergence runs (Bowrain AD-022) ------------------------------------------
+    getConvergenceStream: async () => null,
     listConvergenceRuns: async () => [],
     getConvergenceRun: async (_ws, projectId, runId) => ({
       id: runId,
@@ -1711,6 +1716,18 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
       created_at: new Date().toISOString(),
     }),
     cancelConvergenceRun: async () => {},
+    tryNeedsPersonAgain: async () => ({ reopened: [], kept: [] }),
+    recheckStream: async () => ({}),
+    getOlderPrompt: async () => ({
+      count: 0,
+      tokens: 0,
+      credits: 0,
+      contract: 1,
+      policy: "ask" as const,
+      retranslating: false,
+    }),
+    keepOlderPrompt: async () => ({ count: 0 }),
+    retranslateOlderPrompt: async () => ({ count: 0 }),
 
     // --- Tasks (Bowrain AD-014) -----------------------------------------------------
     listTasks: async () => ({ tasks: [], next_cursor: "" }),

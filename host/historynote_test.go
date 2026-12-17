@@ -46,7 +46,7 @@ func historyNotPulledIn(t *testing.T, recipe string) bool {
 // say so in one line naming kapi context sync.
 func TestUpAndStatus_SayWhenTheTranslationsHaveNoRecordedHistory(t *testing.T) {
 	a, cmd, recipe := newFlowProjectWith(t, project.MaterializeManual, func(p *project.KapiProject) {
-		p.Context = &project.ContextBackend{Backend: project.ContextBackendBowrain}
+		p.Context = &project.ContextBackend{Backend: project.ContextBackendVenue}
 	})
 	root := filepath.Dir(recipe)
 

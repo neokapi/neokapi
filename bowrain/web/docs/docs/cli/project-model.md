@@ -5,13 +5,16 @@ title: Project Model
 
 # Bowrain Project Model
 
-A connected project stores its configuration in the repository and its context on Bowrain, where every checkout and every teammate reads the same terms, voice profiles and decisions. On disk it is a kapi project with a `bowrain:` block in its recipe: a single `kapi.yaml` recipe file at the project root, the same project model the `kapi` CLI uses. kapi stores the checkout's own state outside it, in a directory under kapi's data root that `kapi state path` prints.
+A connected checkout uses the same project as its reviewers in Bowrain.
+The recipe identifies the project. The workspace shares terms, voice
+profiles and decisions. The checkout has its own working state.
 
-## Directory Structure
+## Directory Structure {#directory-structure}
 
 ```
 my-app/
 ├── kapi.yaml                   # the recipe (committed); fixed, conventional filename
+├── .kapi/rules.md              # agent rules (committed)
 ├── .mcp.json                   # agent wiring written by kapi init (committed)
 ├── flows/                      # file-per-flow definitions, named by flows_dir (optional)
 └── src/
@@ -22,17 +25,24 @@ my-app/
             └── messages.json
 ```
 
-Ownership zones at the project root:
+Commit `kapi.yaml` and review changes to it. For example, when you approve
+an axis on the server, the next [pull](/cli/commands/pull) writes it under
+`defaults.coordinates`. Keep flow definitions in the directory named by
+`flows_dir` or in the recipe itself.
 
-- **`kapi.yaml`**: hand-edited and committed to git. The recipe contains the project configuration. An axis approved on the server is also written to it: the next [`kapi pull`](/cli/commands/pull) edits `defaults.coordinates`, for review in git.
-- **`.kapi/`**: this checkout's cache, kept out of git. `work/store.db` stores the checkout's copy of its working tree: the block cache, the overlays a run wrote and the extraction stamps. It rebuilds from the content files. `work/cache/` contains files kapi can regenerate cheaply, and you can delete it at any time. You author nothing there: file-per-flow definitions sit in the committed directory set by the recipe's `flows_dir:` key, and kapi reads nothing from `.kapi/flows/`.
-- **The project's context store**: stored by kapi in a workspace under your data directory, outside the checkout. It contains the terms, the content memory, the voice profiles and the decision ledger. Every checkout of the project shares it, and every gate and lookup reads from it. `kapi context sync` shares it through the backend the recipe declares under `context:`, and `kapi store export` writes it to one file.
+Two kinds of data live outside the repository.
+
+- **Project context** includes terms, content memory, voice profiles and
+  decisions. Checkouts that use the same project identity and local workspace
+  share it. `kapi context sync` exchanges changes with the configured backend.
+- **Checkout state** includes the working copy of extracted content and sync
+  state. `kapi state path` prints the directory under the local data root.
 
 kapi can run the same queries as Bowrain over a project's own context, for one project and one stream. For example, kapi can list which blocks use a given term, by collection and coordinate, with no server.
 
-## Recipe schema
+## Recipe schema {#recipe-schema}
 
-The recipe is a YAML document. Bowrain projects layer a `bowrain:` block (and the optional top-level venue keys `hooks`, `automations`, `assets` and `brand_voice`) onto the framework's `KapiProject` schema.
+The recipe is a YAML document. Bowrain projects layer a `server:` block (and the optional top-level venue keys `hooks`, `automations`, `assets` and `brand_voice`) onto the framework's `KapiProject` schema.
 
 ```yaml
 version: v1
@@ -74,7 +84,7 @@ flows:
       - tool: pseudo-translate
         config: { method: extended }
 
-# The bowrain: block depends on the bowrain plugin. init declares the
+# The server: block depends on the bowrain plugin. init declares the
 # requirement so a plain kapi binary (without the plugin) fails fast instead of
 # silently ignoring the connection.
 requires:
@@ -82,7 +92,7 @@ requires:
 
 # Optional bowrain-server connection. Presence enables push/pull and makes the
 # server the default venue for `kapi up`.
-bowrain:
+server:
   url: https://app.bowrain.cloud/my-team/abc123
   stream: $auto              # auto-detect from git branch / CI
   converge: on-push          # on-push (default) | manual
@@ -101,17 +111,18 @@ assets:
   max_size: 100MB
 ```
 
-### Top-level fields
+### Top-level fields {#top-level-fields}
 
 | Field          | Type           | Description                                                            |
 | -------------- | -------------- | ---------------------------------------------------------------------- |
 | `version`      | string         | Schema version (currently `v1`)                                        |
+| `id`           | string         | Stable project identity shared by checkouts. Keep it across renames. |
 | `name`         | string         | Project display name                                                   |
 | `defaults`     | object         | Project-wide language, context and execution defaults                  |
 | `collections`  | list           | Content collections (see [Content Collections](#content-collections))  |
 | `profiles`     | map            | Governance bound per product, keyed by profile name (see [Profiles and channels](#profiles-and-channels)) |
 | `plugins`      | map            | Plugin dependencies as `name: version-constraint`                       |
-| `requires`     | map            | Plugin name → version constraint that gates loading; a `bowrain:` block adds `bowrain` so a plain kapi binary rejects the recipe |
+| `requires`     | map            | Plugin name → version constraint that gates loading; a `server:` block adds `bowrain` so a plain kapi binary rejects the recipe |
 | `flows`        | map            | Inline flow definitions                                                 |
 | `flows_dir`    | string         | A directory, relative to the recipe, containing one YAML file per flow. No default |
 | `ship_gate`    | gate           | The bar a locale must clear to be shippable (see [Gates](#gates))       |
@@ -119,12 +130,13 @@ assets:
 | `source_gate`  | gate           | The coverage bar the source must clear for `kapi check --ship`         |
 | `established_gate`, `established_gates` | gate, list | The bar for a locale to ship approved: a person approved the content |
 | `gates`        | map            | Named gates the rules above may reference                               |
-| `bowrain`      | object         | Bowrain-server connection coordinates (venue key)                       |
+| `server`       | object         | [Connection to the workspace project](#bowrain-block) |
+| `context`      | object         | [Where to share the project context](#sharing-the-projects-context-on-bowrain) |
 | `automations`  | list           | Local automation rules (see [Automations](#automations))               |
 | `assets`       | object         | Asset (image/binary) policy                                            |
 | `brand_voice`  | object         | A venue key the server also accepts for a profile and channel binding; bind the voice with `defaults.voice` or a profile's `voice:` instead |
 
-### `defaults` block
+### `defaults` block {#defaults-block}
 
 | Field              | Type   | Description                                              |
 | ------------------ | ------ | -------------------------------------------------------- |
@@ -138,23 +150,23 @@ assets:
 | `priority`         | string | The review priority every collection uses unless it sets its own: `high`, `normal` (the default) or `low` |
 | `materialize`      | string | When target files are written from the project store; `kapi up --materialize` forces `on-converge` |
 
-### `bowrain` block
+### `server` block {#bowrain-block}
 
-Only the connection coordinates sit under `bowrain:`:
+Only the connection coordinates sit under `server:`:
 
 | Field      | Description                                                                  |
 | ---------- | ---------------------------------------------------------------------------- |
 | `url`      | Compound URL: `<server>/<workspace>/<project-id>` or `<server>/projects/<id>` |
-| `stream`   | Server-side stream to sync against; `$auto` auto-detects from CI / git branch |
+| `stream`   | Server-side stream to sync against; `$auto` auto-detects from CI / git branch. `--stream` and the `KAPI_STREAM` environment variable take precedence |
 | `converge` | Server-side convergence policy: `on-push` (default) or `manual`              |
 
-### Sharing the project's context on Bowrain
+### Sharing the project's context on Bowrain {#sharing-the-projects-context-on-bowrain}
 
 When the project's context is stored on Bowrain, every checkout and every teammate
 reads the same terms, kept and dropped suggestions, and decisions. In the
-browser and in Kapi Desktop, Rules shows that record (see
+browser and in Bowrain Desktop, Rules shows that record (see
 [Overview, Reader and Rules](/server/project-overview)). From the command line,
-`kapi context sync` keeps it in step with the Bowrain project the `bowrain:`
+`kapi context sync` keeps it in step with the Bowrain project the `server:`
 block connects to.
 
 `kapi push` sends the same record. Each push sends the operations Bowrain
@@ -162,47 +174,45 @@ doesn't have yet, beside the content, the collections and your terms edits.
 Bowrain stores all of them together or none of them, so a rejected rule never
 leaves half a push on the server. The push report has one line for each part.
 
-A project on Bowrain stores its context there. `kapi share --via bowrain
-<server-url>` connects the project and moves its context in one step: it reads
-the context this machine holds, writes the `bowrain` backend into the recipe and syncs. A project that is
-already connected moves its context with `kapi share --via bowrain` and no
-server. The recipe then reads:
+A connected project can move existing local context to its workspace
+with `kapi share --via server`. The connection and the choice of backend
+then look like this.
 
 ```yaml
 context:
-  backend: bowrain
-bowrain:
+  backend: server
+server:
   url: https://app.bowrain.cloud/my-team/abc123
 ```
 
-A recipe with a `bowrain:` block and no `context:` block stores its context on
+A recipe with a `server:` block and no `context:` block stores its context on
 Bowrain too. A recipe that connects to Bowrain and sets `backend: local`
 keeps its context on the machine: `kapi share` reports the split, and a sync
 is refused, with the command that moves the context,
-`kapi share --via bowrain`. Content and context stay together, so reviewers read the same terms and rules the
+`kapi share --via server`. Content and context stay together, so reviewers read the same terms and rules the
 project's agents recorded.
 
 The `context:` block takes no other field for this backend. The project comes
-from `bowrain.url`, and the URL must point to a workspace project
+from `server.url`, and the URL must point to a workspace project
 (`<server>/<workspace>/<project-id>`). A project has one context, so every
-stream reads the same one. A recipe that sets the `bowrain` backend without a
-`bowrain:` block is rejected, with the block to add.
+stream reads the same one. A recipe that sets the `server` backend without a
+`server:` block is rejected, with the block to add.
 
 The sync signs in as the person `kapi auth login` stored, or in CI with
-`BOWRAIN_AUTH_TOKEN` and `BOWRAIN_SERVER_URL` together. The sign-in is sent
-only to the server it was made for: a recipe whose `bowrain.url` points to
+`KAPI_SERVER_TOKEN` and `KAPI_SERVER_URL` together. The sign-in is sent
+only to the server it was made for: a recipe whose `server.url` points to
 another server is rejected before any request, and so is a CI token with no
 server URL. The
 URL must use `https://`, except for a server on `localhost`. Reading the
 context needs view access to the
 project; sharing changes back needs permission to manage terms.
-`BOWRAIN_PROJECT_URL` points the context at another project, as it does for
+`KAPI_SERVER_PROJECT_URL` points the context at another project, as it does for
 `kapi push`. `kapi share` calls this location *Managed on Bowrain*.
 
-### Settings a push carries
+### Settings a push carries {#settings-a-push-carries}
 
 Three recipe settings control what the server does with the project:
-`bowrain.converge`, `defaults.translate_after` and the `term_rules:` the recipe
+`server.converge`, `defaults.translate_after` and the `term_rules:` the recipe
 declares on its flow steps and tool presets. Every push sends all three, at
 their effective values, so a key the recipe leaves unset is sent as its default
 (`on-push`, `written` and no term rules). The push compares them with the values
@@ -241,11 +251,14 @@ Every push repeats the line until the recipe and the server have the same
 value. The server records each change it applies in the audit log, with the
 pusher and the value before and after. Its runs read the value it stores.
 
-Lifecycle (`hooks`, `automations`) and asset policy (`assets`) sit at the **top level** of the recipe, beside `bowrain:`, because they are project policy.
+Lifecycle (`hooks`, `automations`) and asset policy (`assets`) sit at the **top level** of the recipe, beside `server:`, because they are project policy.
 
-`bowrain:`, `automations:`, `assets:` and `brand_voice:` are bowrain **recipe extensions**. kapi reads them only when the `kapi-bowrain` plugin is installed, and keeps them unchanged otherwise. `kapi init`, `kapi init-connect` and `kapi config server.url …` declare `requires: { bowrain: "*" }` whenever they write a `bowrain:` block. A plain `kapi` binary without the plugin then rejects the recipe with a "requires the bowrain plugin" error. See [C-01: The project model](https://neokapi.github.io/contribute/architecture/context/c-01-project-model).
+The Bowrain plugin reads the connection under `server:`. The plugin
+name belongs under `requires:`. When [init](/cli/commands/init) writes
+the connection it adds `requires: { bowrain: "*" }` so loading the recipe
+without the required plugin fails with an explanation.
 
-## Content Collections
+## Content Collections {#content-collections}
 
 Each entry under `collections:` is a content collection. Bare entries are single-pattern collections; named collections group multiple items together.
 
@@ -295,7 +308,7 @@ collections:
         format: json
 ```
 
-### Collection fields
+### Collection fields {#collection-fields}
 
 | Field              | Type            | Description                                                                |
 | ------------------ | --------------- | -------------------------------------------------------------------------- |
@@ -311,7 +324,7 @@ collections:
 | `source_language`  | string          | Source language override                                                   |
 | `target_languages` | list            | Target language override                                                   |
 
-### Content item fields
+### Content item fields {#content-item-fields}
 
 | Field              | Type            | Description                                                                |
 | ------------------ | --------------- | -------------------------------------------------------------------------- |
@@ -327,7 +340,7 @@ collections:
 
 A bare entry has `path`, `format` and `target` directly on the collection and has no `content:` list.
 
-## Profiles and channels
+## Profiles and channels {#profiles-and-channels}
 
 Content is written for a point in the context space. Two of its axes are structural: the **product** it belongs to and the **channel** it ships on. A key under `profiles:` is a product, the channels that profile declares are the channels that product ships on, and a named collection sets its point with one `channel:` reference. The declared axes (`brand`, `mode`, and any the project adds) come from `defaults.coordinates` and a collection's own `coordinates:`.
 
@@ -367,7 +380,7 @@ A profile that binds no `voice:` of its own uses the voice profile the store has
 
 A profile's `termstore:` applies to local runs only. The server applies the workspace terms instead, and a connected project that binds a terms store per profile warns about this on every run.
 
-## Gates
+## Gates {#gates}
 
 A gate sets the rung of the target ladder a scope must reach, and who may have approved it, for the scope to count as shippable.
 
@@ -378,7 +391,7 @@ A gate sets the rung of the target ladder a scope must reach, and who may have a
 
 [Ship states](/server/review#ship-states) describes the state the server derives from these.
 
-## Tool configuration
+## Tool configuration {#tool-configuration}
 
 A flow step's `config:` keys are the tool's own schema keys, listed in the
 [tool reference](https://neokapi.github.io/reference/tools/term-check). The
@@ -388,7 +401,7 @@ use instead, and whether a violation fails a check. The voice profile contains t
 under its `vocabulary:` section, and a run resolves the terms that apply at a
 block's point from the profile and the bound terms store.
 
-### Format object form
+### Format object form {#format-object-form}
 
 When you need to configure a format (apply a preset, pass options, run a subprocess extractor) use the object form:
 
@@ -406,7 +419,7 @@ collections:
       preset: strict-extraction
 ```
 
-## Automations
+## Automations {#automations}
 
 Automations are rules that run automatically at lifecycle points, declared at the top level of the recipe:
 
@@ -426,7 +439,7 @@ automations:
       - type: pull
 ```
 
-### Automation fields
+### Automation fields {#automation-fields}
 
 | Field     | Description                                                                                |
 | --------- | ------------------------------------------------------------------------------------------ |
@@ -435,7 +448,7 @@ automations:
 | `actions` | List of actions (`run_flow`, `wait_translate`, `pull`, `push`)                             |
 | `enabled` | Optional boolean (defaults to `true`)                                                      |
 
-## Project Discovery
+## Project Discovery {#project-discovery}
 
 kapi searches for a `kapi.yaml` recipe by walking up the directory tree (like git):
 
@@ -446,71 +459,40 @@ kapi status  # finds kapi.yaml at ../../../kapi.yaml
 
 All commands work from any subdirectory within the project. A directory contains at most one `kapi.yaml`, so discovery is unambiguous; an explicit `-p <path>` still overrides it.
 
-## Version Control
+## Version Control {#version-control}
 
-### Commit to git
+### Commit to git {#commit-to-git}
 
-- `kapi.yaml`: the recipe (single source of truth for configuration)
-- the agent wiring `kapi init` wrote (`.mcp.json`, `.claude/skills/kapi/SKILL.md`, and the other hosts' files where it wrote them)
+Keep the recipe, content files and shared flow definitions together.
+Commit the [agent setup](/cli/commands/init#version-control) your project
+uses, including `.kapi/rules.md`.
 
-### Do NOT commit
+### Keep private {#do-not-commit}
 
-`.kapi/`: `kapi init` writes `.kapi/.gitignore` with one line, `*`, so none of the cache is committed to git.
+Keep credentials, claim links and checkout state out of git. Treat the
+checkout's redaction vault as private data. It contains withheld originals
+that you cannot reconstruct from the content you sent. Before removing a
+workspace, sync each project's context or make an export with
+`kapi store export -o <file>.kpz`.
 
-Deleting the checkout's `work/` costs a re-extraction and nothing else. Deleting `.kapi/` also loses the sync state in the checkout's `sync/` and, if the project uses redaction, the withheld originals in the checkout's `vault/`. Those originals are local-only and cannot be rebuilt. Your context is in the workspace and survives. Deleting the workspace loses every project's terms, voice profiles, content memory and decisions, so before you remove it, push each project's context to its backend or take a copy with `kapi store export -o <file>.kpz`.
+## Initialization {#initialization}
 
-## Initialization
+Start in the directory that contains the source. [Set up a local project or
+connect to Bowrain](/cli/commands/init#examples). Check that the proposed
+collections include the files you want to share.
 
-Create a new bowrain project:
+### Init flags {#init-flags}
 
-```bash
-cd my-app/
-kapi init
-```
+[Init options](/cli/commands/init#options) covers local setup, languages,
+agent guidance and the connection. A saved login alone leaves a new
+checkout local. Use `--server` to request a connection.
 
-In interactive mode (default when stdin is a terminal), `kapi init` presents a guided setup wizard where you can sign in, choose a workspace, and configure your project.
-
-For non-interactive usage (for example CI/CD), use flags:
-
-```bash
-# Local-only project (no bowrain: block written)
-kapi init --source en --targets fr,de,ja
-
-# Connect to a server (anonymous claim)
-kapi init --server https://app.bowrain.cloud --anonymous
-
-# Apply a framework preset
-kapi init --preset nextjs
-
-# Connect to an existing project
-kapi init --server https://app.bowrain.cloud --project abc123
-```
-
-### Init flags
-
-| Flag          | Description                                                       |
-| ------------- | ----------------------------------------------------------------- |
-| `--server`    | Server URL                                                        |
-| `--workspace` | Create the project in this workspace (slug)                       |
-| `--project`   | Connect to an existing project by ID                              |
-| `--name`      | Project name (default: current directory name)                    |
-| `--source`    | Source locale (default: `en`)                                     |
-| `--targets`   | Target locales, comma-separated (for example `nb,fr`)             |
-| `--anonymous` | Create a project without signing in                               |
-| `--email`     | Create a project and email a link to claim it                     |
-| `--preset`    | Apply a framework preset (for example `nextjs`, `react-intl`, `angular`) |
-
-`kapi init` writes:
-
-1. `kapi.yaml` recipe at the project root (with a `bowrain:` block when a server was supplied)
-2. `.kapi/`, the checkout's cache, with a `.gitignore` of `*` that keeps the whole directory out of version control
-
-## Server Connection
+## Server Connection {#server-connection}
 
 The block's `url` field is a compound URL that encodes the server address, workspace, and project ID:
 
 ```yaml
-bowrain:
+server:
   # Workspace project
   url: https://app.bowrain.cloud/my-team/abc123
 
@@ -528,16 +510,10 @@ kapi pull    # Fetch results and recipe changes from the server
 kapi status  # Coverage, ship standing, and the server delta
 ```
 
-The active server URL is resolved from (first match wins):
+Use the [same server for login and setup](/cli/commands/init#server-url-resolution).
+Check the workspace and project in `server.url` before sending content.
 
-1. `url:` under the recipe's `bowrain:` block
-2. `--server` flag
-3. `BOWRAIN_SERVER_URL` environment variable / `server.url` in the per-machine [bowrain config](/cli/commands/config)
-4. Existing auth state (from `kapi auth login`)
-5. The hosted service (`https://app.bowrain.cloud`): commands that contact a
-   server fall back to it; self-hosted deployments configure one of the above
-
-## Next Steps
+## Next Steps {#next-steps}
 
 - [Initialize a Project](/cli/commands/init)
 - [Custom Flows](/cli/flows/custom-flows)

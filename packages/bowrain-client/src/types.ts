@@ -756,7 +756,7 @@ export type { DecisionReason };
 /** The project feed's kinds (bstore.FeedKinds): a closed list. */
 export const FEED_KINDS = [
   "push",
-  "convergence_run",
+  "convergence_activity",
   "review_summary",
   "recipe_change",
   "context_change",
@@ -858,7 +858,25 @@ export interface FeedEntry {
   standing?: FeedStanding[];
   /** A change set's name. */
   name?: string;
+  /** What a stream's convergence activity did over its period (FeedStreamActivity). */
+  activity?: FeedStreamActivity;
   link: FeedLink;
+}
+
+/**
+ * A stream's convergence activity over one quiet period: the work its views
+ * did, by kind, and each language's state when the stream went quiet
+ * (FeedStreamActivity).
+ */
+export interface FeedStreamActivity {
+  views: number;
+  drafted: number;
+  converged: number;
+  check_failed: number;
+  held: number;
+  needs_person: number;
+  languages_passed?: string[];
+  languages_behind?: string[];
 }
 
 /** One item a context change touched (event.ContextSample). */

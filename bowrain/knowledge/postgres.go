@@ -513,6 +513,9 @@ func scanRevision(row scanner) (*ConceptRevision, error) {
 // ---------------------------------------------------------------------------
 
 func (s *PostgresKnowledgeStore) CreateChangeSet(ctx context.Context, cs *ChangeSet) error {
+	if err := cs.CheckOrigin(); err != nil {
+		return err
+	}
 	if cs.ID == "" {
 		cs.ID = id.New()
 	}

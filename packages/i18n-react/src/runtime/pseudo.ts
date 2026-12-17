@@ -15,6 +15,7 @@
  *   setPseudoMode({ expansion: 30 });                  // +30% length
  *   setPseudoMode({ alphabet: "wobbly" });             // different accent set
  *   setPseudoMode({ expansion: 50, expansionChar: "·" });
+ *   setPseudoMode({ style: "qpa" });                   // the AI pseudo locale
  *   setPseudoMode(null);                               // off
  *
  * Stacks ON TOP of whatever the dict returns, so you can apply
@@ -24,38 +25,52 @@
 
 import { setStringTransform, type StringTransformContext } from "./index.js";
 import { protectionMask } from "./markers.js";
+import {
+  MARKUP_PATTERN,
+  PAD_CHAR,
+  PRINTF_PATTERN,
+  PSEUDO_STYLES,
+  type PseudoStyle,
+} from "./pseudo-tables.gen.js";
+
+export { PSEUDO_STYLES, type PseudoStyle } from "./pseudo-tables.gen.js";
 
 export type AlphabetName = "accented" | "wobbly" | "none";
 
 export interface PseudoConfig {
-  /** Characters prepended to every translated string. Default `"▒ "`. */
+  /**
+   * The pseudo locale to draw: `"qps"` (accents above the letter, `▒`
+   * markers) or `"qpa"` (accents below the letter, no markers). Neither
+   * expands unless `expansion` is set.
+   * Default `"qps"`. The style sets the defaults of every other field.
+   */
+  style?: PseudoStyle;
+  /** Characters prepended to every translated string. Default: the style's marker. */
   prefix?: string;
-  /** Characters appended to every translated string. Default `" ▒"`. */
+  /** Characters appended to every translated string. Default: the style's marker. */
   suffix?: string;
   /**
-   * Extra expansion relative to the text length, 0..100. Fillers
-   * (`expansionChar`) are distributed *between* the characters of the
-   * source, so the expansion is visible mid-word — handy for layout
-   * checks at any scale. 0 = off.
+   * Extra expansion relative to the text length, 0..100. 0 = off. Default:
+   * 0 for both styles.
+   *
+   * Without `expansionChar`, the padding is a space and a run of `~` at the
+   * end of the text, inside the markers, exactly as the catalog tool writes
+   * it. With `expansionChar`, fillers are distributed between the words of
+   * the source instead, which is a layout aid the catalog tool does not have.
    */
   expansion?: number;
-  /** Character inserted between letters for expansion. Default `"·"` (middle dot). */
+  /** Character distributed between words for expansion. Unset: tail padding. */
   expansionChar?: string;
   /**
    * ASCII → replacement letter mapping. Named alphabets:
-   *   - `"accented"` — uniform diacritic pass, close to the classic
-   *     pseudo-localisation look (default).
-   *   - `"wobbly"` — varied diacritics per letter, visually uneven.
+   *   - `"accented"` — the style's own table (default).
+   *   - `"wobbly"` — varied mathematical letter forms, visually uneven.
    *   - `"none"` — pass letters through untouched (useful for
    *     padding-only / wrapping-only modes).
    * Or pass a custom `{ a: "ɐ", b: "q", ... }` map for full control.
    */
   alphabet?: AlphabetName | Record<string, string>;
 }
-
-const DEFAULT_PREFIX = "\u2592 "; // ▒ + space
-const DEFAULT_SUFFIX = " \u2592";
-const DEFAULT_EXPANSION_CHAR = "\u00b7"; // ·
 
 /**
  * Well-known expansion characters consumers can surface in a picker
@@ -75,62 +90,12 @@ export const EXPANSION_CHAR_PRESETS: ReadonlyArray<{ value: string; label: strin
 
 // ── Alphabets ────────────────────────────────────────────────────
 
-// Classic uniform accent pass — same set the Go CLI tool uses, so
-// runtime-built pseudo matches catalog-built pseudo byte-for-byte.
-const ACCENTED: Record<string, string> = {
-  a: "\u00e0",
-  b: "\u0183",
-  c: "\u00e7",
-  d: "\u0111",
-  e: "\u00e9",
-  f: "\u0192",
-  g: "\u011d",
-  h: "\u0125",
-  i: "\u00ee",
-  j: "\u0135",
-  k: "\u0137",
-  l: "\u013c",
-  m: "\u1e3f",
-  n: "\u00f1",
-  o: "\u00f6",
-  p: "\u00fe",
-  q: "\u01eb",
-  r: "\u0155",
-  s: "\u0161",
-  t: "\u0163",
-  u: "\u00fc",
-  v: "\u1e7d",
-  w: "\u0175",
-  x: "\u1e8b",
-  y: "\u00fd",
-  z: "\u017e",
-  A: "\u00c0",
-  B: "\u0182",
-  C: "\u00c7",
-  D: "\u0110",
-  E: "\u00c9",
-  F: "\u0191",
-  G: "\u011c",
-  H: "\u0124",
-  I: "\u00ce",
-  J: "\u0134",
-  K: "\u0136",
-  L: "\u013b",
-  M: "\u1e3e",
-  N: "\u00d1",
-  O: "\u00d6",
-  P: "\u00de",
-  Q: "\u01ea",
-  R: "\u0154",
-  S: "\u0160",
-  T: "\u0162",
-  U: "\u00dc",
-  V: "\u1e7c",
-  W: "\u0174",
-  X: "\u1e8a",
-  Y: "\u00dd",
-  Z: "\u017d",
-};
+// The accent tables, markers and expansion rule come from the Go package
+// core/pseudo through a generated module, so runtime-built pseudo matches
+// catalog-built pseudo byte for byte. `qps` carries its marks above the
+// letter, `qpa` below. tests/pseudo-parity.test.ts runs the Go golden strings
+// through this module.
+const ACCENTED: Record<string, string> = PSEUDO_STYLES.qps.table;
 
 // "Wobbly" = letters that still read as their English source but
 // look visibly bent off the upright baseline. Unicode has no
@@ -221,152 +186,281 @@ export const BUILT_IN_ALPHABETS: Record<AlphabetName, Record<string, string>> = 
   none: {},
 };
 
-function resolveAlphabet(name: PseudoConfig["alphabet"]): Record<string, string> {
-  if (!name) return ACCENTED;
-  if (typeof name === "string") return BUILT_IN_ALPHABETS[name] ?? ACCENTED;
+function resolveAlphabet(
+  name: PseudoConfig["alphabet"],
+  style: PseudoStyle,
+): Readonly<Record<string, string>> {
+  const own = PSEUDO_STYLES[style].table;
+  if (!name || name === "accented") return own;
+  if (typeof name === "string") return BUILT_IN_ALPHABETS[name] ?? own;
   return name;
 }
 
-// ── Transform ────────────────────────────────────────────────────
+// ── Shared transform ─────────────────────────────────────────────
+//
+// These functions mirror core/pseudo/transform.go. The golden strings in
+// core/pseudo/testdata/golden.json hold both to the same output.
+
+const PRINTF = new RegExp(`^${PRINTF_PATTERN}`);
+const MARKUP = new RegExp(`^${MARKUP_PATTERN}`);
+const NONSPACING_MARK = /\p{Mn}/u;
+
+/** Index of the `}` closing the `{` at `open`, or -1 when braces do not balance. */
+function closingBrace(text: string, open: number): number {
+  let depth = 0;
+  for (let i = open; i < text.length; i++) {
+    const c = text[i];
+    if (c === "{") depth++;
+    else if (c === "}") {
+      depth--;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+
+/**
+ * One `{...}` argument. A plural, selectordinal or select argument keeps its
+ * name, keyword and selectors and has each form's message accented; any other
+ * argument comes back unchanged.
+ */
+function accentArgument(arg: string, table: Readonly<Record<string, string>>): string {
+  const inner = arg.slice(1, -1);
+  const c1 = inner.indexOf(",");
+  if (c1 < 0) return arg;
+  const name = inner.slice(0, c1);
+  if (/[{}]/.test(name)) return arg;
+  const rest = inner.slice(c1 + 1);
+  const c2 = rest.indexOf(",");
+  if (c2 < 0) return arg;
+  const kind = rest.slice(0, c2);
+  const k = kind.trim();
+  if (k !== "plural" && k !== "selectordinal" && k !== "select") return arg;
+  const forms = accentForms(rest.slice(c2 + 1), table);
+  if (forms === null) return arg;
+  return `{${name},${kind},${forms}}`;
+}
+
+/**
+ * The `selector {message}` pairs of a plural or select argument, each message
+ * accented; null when the text is not a sequence of such pairs.
+ */
+function accentForms(forms: string, table: Readonly<Record<string, string>>): string | null {
+  let out = "";
+  let sawForm = false;
+  for (let i = 0; i < forms.length;) {
+    const c = forms[i];
+    if (c === " " || c === "\t" || c === "\n" || c === "\r") {
+      out += c;
+      i++;
+    } else if (c === "{") {
+      const end = closingBrace(forms, i);
+      if (end < 0) return null;
+      out += "{" + accentWith(forms.slice(i + 1, end), table) + "}";
+      sawForm = true;
+      i = end + 1;
+    } else if (c === "}") {
+      return null;
+    } else {
+      let j = i;
+      while (j < forms.length && !" \t\n\r{}".includes(forms[j])) j++;
+      out += forms.slice(i, j);
+      i = j;
+    }
+  }
+  return sawForm ? out : null;
+}
+
+/** A slice of output: one accented character, or a token kept as written. */
+interface Piece {
+  text: string;
+  /** A character the distributed filler may follow. */
+  letter: boolean;
+  space: boolean;
+  /** Inside a protected element: not counted toward expansion. */
+  guarded: boolean;
+}
+
+function accentPieces(
+  text: string,
+  table: Readonly<Record<string, string>>,
+  protectedAt: boolean[] | null,
+): Piece[] {
+  const out: Piece[] = [];
+  const literal = (t: string, guarded = false) =>
+    out.push({ text: t, letter: false, space: false, guarded });
+  for (let i = 0; i < text.length;) {
+    const ch = String.fromCodePoint(text.codePointAt(i) ?? 0);
+    if (protectedAt !== null && protectedAt[i]) {
+      literal(ch, true);
+      i += ch.length;
+      continue;
+    }
+    if (ch === "{") {
+      const end = closingBrace(text, i);
+      if (end < 0) {
+        literal(text.slice(i));
+        break;
+      }
+      literal(accentArgument(text.slice(i, end + 1), table));
+      i = end + 1;
+      continue;
+    }
+    if (ch === "%" || ch === "<") {
+      const m = (ch === "%" ? PRINTF : MARKUP).exec(text.slice(i));
+      if (m) {
+        literal(m[0]);
+        i += m[0].length;
+        continue;
+      }
+    }
+    const whitespace = ch === " " || ch === "\t" || ch === "\n";
+    out.push({ text: table[ch] ?? ch, letter: !whitespace, space: whitespace, guarded: false });
+    i += ch.length;
+  }
+  return out;
+}
+
+function accentWith(text: string, table: Readonly<Record<string, string>>): string {
+  return accentPieces(text, table, null)
+    .map((p) => p.text)
+    .join("");
+}
+
+/**
+ * Accent the letters of `text` in a style, passing `{…}` arguments (except
+ * the forms of an ICU plural or select), printf conversions and markup tags
+ * through unchanged. The same as `pseudo.Accent` in Go.
+ */
+export function pseudoAccent(text: string, style: PseudoStyle = "qps"): string {
+  return accentWith(text, PSEUDO_STYLES[style].table);
+}
+
+/** Characters a reader sees: code points, less combining marks. */
+export function visibleLength(text: string): number {
+  let n = 0;
+  for (const ch of text) if (!NONSPACING_MARK.test(ch)) n++;
+  return n;
+}
+
+/** Tail padding for `n` visible characters: a space and the pad run, or "". */
+export function pseudoPadding(n: number, percent: number): string {
+  if (percent <= 0 || n <= 0) return "";
+  const k = Math.trunc((n * percent) / 100);
+  return k > 0 ? " " + PAD_CHAR.repeat(k) : "";
+}
+
+/** The markers a pseudo-translated block of a style is wrapped in. */
+export function pseudoWrap(text: string, style: PseudoStyle = "qps"): string {
+  const { prefix, suffix } = PSEUDO_STYLES[style];
+  return prefix + text + suffix;
+}
 
 /**
  * Transform a single string per the supplied config. Exported for
  * testing and for callers that want to apply the transform outside
  * the runtime hook.
  *
- * Placeholders in `{…}` are preserved verbatim — accent / wrap /
- * expansion skips brace contents so `{count}` (plain param) and
- * `{=m0}` (JSX element token) stay literal for downstream
- * substitution.
+ * With the default config it produces what the catalog tool writes for the
+ * same string (`pseudo.Text` in Go): `{…}` arguments, printf conversions and
+ * markup tags pass through, the forms of an ICU plural or select are
+ * accented, and the padding sits at the end inside the markers.
  *
  * The text between a pair of element markers is preserved too when
  * `context.markers` says that element answers `"no"`: a `<code>`, a
  * `<kbd>`, a `<samp>` or a `<var>` holds a command, a key the reader
  * presses, sample output or an identifier. Accenting `kapi check
- * --ship` into `ķàþî çĥéçķ --šĥîþ` leaves a reader with a command
- * that does not run. Protected characters are also left out of the
- * expansion count and take no filler, because they are not going to
- * grow in a real translation.
+ * --ship` leaves a reader with a command that does not run. Protected
+ * characters are also left out of the expansion count and take no filler,
+ * because they are not going to grow in a real translation.
  *
- * Expansion placement prioritises readability:
+ * With `expansionChar` set, filler placement prioritises readability:
  *   - `expansion >= 100` → between every character (full interleave).
- *     Needed to match the target length when it exceeds the source.
  *   - `expansion < 100` with spaces available → at word boundaries
- *     only, distributed evenly. Mid-word filler is avoided so the
- *     text stays scannable.
+ *     only, distributed evenly.
  *   - `expansion < 100` with no spaces → split between start and end.
- *     Last-resort pad for single-word strings.
  */
 export function pseudoTransform(
   text: string,
   config: PseudoConfig = {},
   context?: StringTransformContext,
 ): string {
-  const prefix = config.prefix ?? DEFAULT_PREFIX;
-  const suffix = config.suffix ?? DEFAULT_SUFFIX;
-  const expansion = Math.max(0, Math.min(100, config.expansion ?? 0));
-  const expansionChar = config.expansionChar ?? DEFAULT_EXPANSION_CHAR;
-  const alphabet = resolveAlphabet(config.alphabet);
+  const style = config.style ?? "qps";
+  const defaults = PSEUDO_STYLES[style];
+  const prefix = config.prefix ?? defaults.prefix;
+  const suffix = config.suffix ?? defaults.suffix;
+  const alphabet = resolveAlphabet(config.alphabet, style);
   const protectedAt = protectionMask(text, context?.markers);
+  const pieces = accentPieces(text, alphabet, protectedAt);
 
-  // Pass 1: walk the source, building per-position metadata. Keeps
-  // brace content and protected spans literal (letter=false) so
-  // filler never lands inside a placeholder or a command.
-  const chars: string[] = [];
-  const isLetter: boolean[] = [];
-  const isSpace: boolean[] = [];
-  let depth = 0;
-  let at = 0;
-  for (const ch of text) {
-    const guarded = protectedAt !== null && protectedAt[at];
-    at += ch.length;
-    if (ch === "{") {
-      depth++;
-      chars.push(ch);
-      isLetter.push(false);
-      isSpace.push(false);
-      continue;
-    }
-    if (ch === "}") {
-      if (depth > 0) depth--;
-      chars.push(ch);
-      isLetter.push(false);
-      isSpace.push(false);
-      continue;
-    }
-    if (depth > 0 || guarded) {
-      chars.push(ch);
-      isLetter.push(false);
-      isSpace.push(false);
-      continue;
-    }
-    const whitespace = ch === " " || ch === "\t" || ch === "\n";
-    chars.push(alphabet[ch] ?? ch);
-    isLetter.push(!whitespace);
-    isSpace.push(whitespace);
+  if (config.expansionChar === undefined || config.expansionChar === "") {
+    const body = pieces.map((p) => p.text).join("");
+    const counted = pieces.filter((p) => !p.guarded).reduce((n, p) => n + visibleLength(p.text), 0);
+    const percent =
+      config.expansion === undefined
+        ? defaults.expansion
+        : Math.max(0, Math.min(100, config.expansion));
+    return prefix + body + pseudoPadding(counted, percent) + suffix;
   }
+  return prefix + distributeFiller(pieces, config.expansion ?? 0, config.expansionChar) + suffix;
+}
 
-  // Pass 2: decide filler placement.
+/** The distributed filler layout `expansionChar` asks for. */
+function distributeFiller(pieces: Piece[], rawExpansion: number, fill: string): string {
+  const expansion = Math.max(0, Math.min(100, rawExpansion));
+  if (expansion === 0) return pieces.map((p) => p.text).join("");
+
   let body = "";
-  if (expansion === 0 || !expansionChar) {
-    body = chars.join("");
-  } else if (expansion >= 100) {
-    // Full interleave — between every letter, at the configured rate.
+  if (expansion >= 100) {
+    // Full interleave: between every letter, at the configured rate.
     const rate = expansion / 100;
     let accum = 0;
-    for (let i = 0; i < chars.length; i++) {
-      body += chars[i];
-      if (!isLetter[i]) continue;
+    for (const p of pieces) {
+      body += p.text;
+      if (!p.letter) continue;
       accum += rate;
       while (accum >= 1) {
-        body += expansionChar;
+        body += fill;
         accum -= 1;
       }
     }
-  } else {
-    // Sub-100%: keep words intact. Count letters + space positions,
-    // place the target number of fillers at word boundaries first;
-    // spill remainder to start + end if we run out of spaces.
-    const letterCount = isLetter.reduce((n, b) => n + (b ? 1 : 0), 0);
-    let wanted = Math.round((letterCount * expansion) / 100);
-    const spaceIndices: number[] = [];
-    for (let i = 0; i < isSpace.length; i++) {
-      if (isSpace[i]) spaceIndices.push(i);
-    }
-
-    const insertAfter: number[] = Array.from({ length: chars.length }, () => 0);
-    let leading = 0;
-    let trailing = 0;
-
-    if (spaceIndices.length === 0) {
-      // No word boundaries — pad the outside.
-      leading = Math.ceil(wanted / 2);
-      trailing = wanted - leading;
-    } else if (wanted <= spaceIndices.length) {
-      // Pick `wanted` evenly-spaced space positions.
-      for (let k = 0; k < wanted; k++) {
-        const idx = spaceIndices[Math.floor((k * spaceIndices.length) / wanted)];
-        insertAfter[idx] += 1;
-      }
-    } else {
-      // More fillers than spaces: put one at every space, then
-      // distribute the remainder split across start and end so the
-      // padding stays visible without cramming mid-word.
-      for (const idx of spaceIndices) insertAfter[idx] += 1;
-      const remaining = wanted - spaceIndices.length;
-      leading = Math.ceil(remaining / 2);
-      trailing = remaining - leading;
-    }
-
-    body += expansionChar.repeat(leading);
-    for (let i = 0; i < chars.length; i++) {
-      body += chars[i];
-      if (insertAfter[i] > 0) body += expansionChar.repeat(insertAfter[i]);
-    }
-    body += expansionChar.repeat(trailing);
+    return body;
   }
 
-  return prefix + body + suffix;
+  // Sub-100%: keep words intact. Place the target number of fillers at word
+  // boundaries first; spill the remainder to start and end.
+  const letterCount = pieces.reduce((n, p) => n + (p.letter ? 1 : 0), 0);
+  const wanted = Math.round((letterCount * expansion) / 100);
+  const spaceIndices: number[] = [];
+  pieces.forEach((p, i) => {
+    if (p.space) spaceIndices.push(i);
+  });
+
+  const insertAfter: number[] = Array.from({ length: pieces.length }, () => 0);
+  let leading = 0;
+  let trailing = 0;
+  if (spaceIndices.length === 0) {
+    leading = Math.ceil(wanted / 2);
+    trailing = wanted - leading;
+  } else if (wanted <= spaceIndices.length) {
+    for (let k = 0; k < wanted; k++) {
+      const idx = spaceIndices[Math.floor((k * spaceIndices.length) / wanted)];
+      insertAfter[idx] += 1;
+    }
+  } else {
+    for (const idx of spaceIndices) insertAfter[idx] += 1;
+    const remaining = wanted - spaceIndices.length;
+    leading = Math.ceil(remaining / 2);
+    trailing = remaining - leading;
+  }
+
+  body += fill.repeat(leading);
+  pieces.forEach((p, i) => {
+    body += p.text;
+    if (insertAfter[i] > 0) body += fill.repeat(insertAfter[i]);
+  });
+  body += fill.repeat(trailing);
+  return body;
 }
 
 // ── Runtime hook wiring ──────────────────────────────────────────

@@ -1,7 +1,6 @@
 import { codeDisplays, type Run } from "@neokapi/kapi-format";
 import { render, screen } from "@testing-library/react-native";
 
-import "../lib/i18n";
 import { RunText } from "../components/RunText";
 
 describe("codes in a string", () => {

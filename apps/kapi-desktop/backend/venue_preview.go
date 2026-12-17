@@ -1,7 +1,7 @@
 package backend
 
 // The Share page's preview of a connected project, read from the Bowrain
-// server the recipe's `bowrain:` block names: the server's own Overview, Reader,
+// server the recipe's `server:` block names: the server's own Overview, Reader,
 // questions and rules in force, through the sign-in `kapi auth login` keeps.
 // A refusal comes back as the server worded it, beside the one action that
 // answers it.
@@ -22,7 +22,7 @@ import (
 	"github.com/neokapi/neokapi/host/venue/schema"
 )
 
-// The parts of a project BowrainPreview reads.
+// The parts of a project VenuePreview reads.
 const (
 	PreviewOverview = "overview"
 	PreviewReader   = "reader"
@@ -40,10 +40,10 @@ const (
 	PreviewActionOpen = "open"
 )
 
-// BowrainPreviewAnswer is one part of the project as the server shows it,
+// VenuePreviewAnswer is one part of the project as the server shows it,
 // or the server's refusal. Exactly one of the part fields is set when
 // Refusal is nil.
-type BowrainPreviewAnswer struct {
+type VenuePreviewAnswer struct {
 	Overview *screentypes.OverviewSummaryDTO `json:"overview,omitempty"`
 	Reader   *screentypes.ReaderFileDTO      `json:"reader,omitempty"`
 	Decide   *screentypes.RulesDecideViewDTO `json:"decide,omitempty"`
@@ -63,12 +63,12 @@ type PreviewRefusal struct {
 	Action string `json:"action,omitempty"`
 }
 
-// BowrainPreview reads one part of a tab's project from the Bowrain server
+// VenuePreview reads one part of a tab's project from the Bowrain server
 // its recipe connects to: part is "overview", "reader" (item names the file),
 // "decide" or "kept". The DTOs are the server's own. A tab whose recipe names
 // no project in a workspace on a server is an error; a missing sign-in and a
 // refusal from the server are a Refusal.
-func (a *App) BowrainPreview(tabID, part, item string) (*BowrainPreviewAnswer, error) {
+func (a *App) VenuePreview(tabID, part, item string) (*VenuePreviewAnswer, error) {
 	op := a.getOpenProject(tabID)
 	if op == nil {
 		return nil, fmt.Errorf("project tab %q not found", tabID)
@@ -93,16 +93,16 @@ func (a *App) BowrainPreview(tabID, part, item string) (*BowrainPreviewAnswer, e
 	if err != nil {
 		return nil, err
 	}
-	t, refusal := a.bowrain.transport(server)
+	t, refusal := a.venue.transport(server)
 	if refusal != nil {
-		return &BowrainPreviewAnswer{Refusal: refusal}, nil
+		return &VenuePreviewAnswer{Refusal: refusal}, nil
 	}
 	c := apiclient.NewWorkspaceClientOn(t, ws, pid)
 	c.SetStream(projectStream(op.Project))
 
 	ctx, cancel := context.WithTimeout(context.Background(), sharingTimeout)
 	defer cancel()
-	out := &BowrainPreviewAnswer{}
+	out := &VenuePreviewAnswer{}
 	switch part {
 	case PreviewOverview:
 		out.Overview, err = c.OverviewSummary(ctx)
@@ -118,9 +118,9 @@ func (a *App) BowrainPreview(tabID, part, item string) (*BowrainPreviewAnswer, e
 		if refusal.Action == PreviewActionSignIn {
 			// The sign-in no longer works; the next read takes the one
 			// `kapi auth login` stores next.
-			a.bowrain.forget(server, t)
+			a.venue.forget(server, t)
 		}
-		return &BowrainPreviewAnswer{Refusal: refusal}, nil
+		return &VenuePreviewAnswer{Refusal: refusal}, nil
 	}
 	return out, nil
 }
@@ -136,7 +136,7 @@ func previewProject(raw string) (server, ws, pid string, err error) {
 		return "", "", "", fmt.Errorf("%q is not a Bowrain project URL", raw)
 	}
 	if u.Scheme == "http" && !loopbackHost(u.Hostname()) {
-		return "", "", "", fmt.Errorf("%s would send the sign-in unencrypted: give bowrain.url an https:// address", raw)
+		return "", "", "", fmt.Errorf("%s would send the sign-in unencrypted: give server.url an https:// address", raw)
 	}
 	if info.Workspace == "" || info.ProjectID == "" {
 		return "", "", "", fmt.Errorf("%s names no project in a workspace", raw)
@@ -153,11 +153,11 @@ func loopbackHost(host string) bool {
 	return false
 }
 
-// bowrainSignIns holds one transport per server, built from the stored
+// venueSignIns holds one transport per server, built from the stored
 // sign-in at the first read. The preview reads several parts at once, and
 // they share the transport so an expired access token is refreshed once and
 // the keychain is read once per server.
-type bowrainSignIns struct {
+type venueSignIns struct {
 	mu         sync.Mutex
 	transports map[string]*apiclient.Transport
 }
@@ -165,7 +165,7 @@ type bowrainSignIns struct {
 // transport answers the server's transport, built with the stored sign-in on
 // first use. The sign-in goes only to the server it names: the recipe names
 // the server, and anyone who commits to the project writes the recipe.
-func (b *bowrainSignIns) transport(server string) (*apiclient.Transport, *PreviewRefusal) {
+func (b *venueSignIns) transport(server string) (*apiclient.Transport, *PreviewRefusal) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	// The metadata names the server without a keychain read, so a project on
@@ -216,7 +216,7 @@ func loadSignIn(server string) (*config.StoredAuth, bool) {
 }
 
 // forget drops the server's transport when it is still t.
-func (b *bowrainSignIns) forget(server string, t *apiclient.Transport) {
+func (b *venueSignIns) forget(server string, t *apiclient.Transport) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.transports[server] == t {

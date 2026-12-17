@@ -62,6 +62,8 @@ import "github.com/neokapi/neokapi/bowrain/storage"
 //	76  block ids and item names compare byte by byte.
 //	79  a trigram index over each block's text, kept by triggers.
 //	80  the text index filled for the blocks written before it.
+//	103 each decision records the transaction that last wrote it, so a pull reads what changed.
+//	104 the review deck's rows record the transaction that last wrote them, so a deck knows nothing changed.
 
 // Migrations is the complete PostgreSQL content store schema as a single
 // consolidated baseline and subsequent migrations, including hash-partitioned
@@ -2607,6 +2609,555 @@ var Migrations = []storage.Migration{
 				derived    BIGINT NOT NULL DEFAULT 0,
 				PRIMARY KEY (project_id, stream)
 			);
+		`,
+	},
+	{
+		Version:     84,
+		Description: "one running convergence run per project and stream",
+		SQL: `
+			-- A run converges one stream, so the one-run guard is per stream:
+			-- a run on a branch leaves main and every other branch free. Rows
+			-- written before runs were scoped carry '' for main.
+			UPDATE convergence_runs SET stream = 'main' WHERE stream = '';
+			DROP INDEX IF EXISTS idx_convergence_runs_one_active;
+			CREATE UNIQUE INDEX IF NOT EXISTS idx_convergence_runs_one_active_stream
+				ON convergence_runs(project_id, stream) WHERE state = 'running';
+		`,
+	},
+	{
+		Version:     85,
+		Description: "the needs-work set of server convergence",
+		SQL: `
+			-- One row per stream, item and language that needs machine work
+			-- (#4398). An empty item is every item of the stream, an empty
+			-- locale every target language. A mark bumps generation; a derive
+			-- copies it to read_generation; a run that ends deletes the rows it
+			-- read unchanged. A stream's unread pushes carry over as a mark of
+			-- the whole stream.
+			CREATE TABLE IF NOT EXISTS convergence_work (
+				project_id      TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+				stream          TEXT NOT NULL,
+				item            TEXT NOT NULL DEFAULT '',
+				locale          TEXT NOT NULL DEFAULT '',
+				kind            TEXT NOT NULL DEFAULT 'draft',
+				generation      BIGINT NOT NULL DEFAULT 1,
+				read_generation BIGINT NOT NULL DEFAULT 0,
+				marked_at       TEXT NOT NULL DEFAULT '',
+				PRIMARY KEY (project_id, stream, item, locale)
+			);
+			CREATE INDEX IF NOT EXISTS idx_convergence_work_unread
+				ON convergence_work(project_id, stream) WHERE generation > read_generation;
+			INSERT INTO convergence_work (project_id, stream, item, locale, kind)
+				SELECT project_id, stream, '', '', 'draft' FROM convergence_pushes WHERE pushed > derived
+				ON CONFLICT DO NOTHING;
+			DROP TABLE IF EXISTS convergence_pushes;
+		`,
+	}, {
+		Version:     86,
+		Description: "the translations a release tag pins",
+		SQL: `
+			-- A release tag holds a copy of its stream's translated blocks as
+			-- they stood when it was made, so a pull at the tag gives the same
+			-- translations however the stream moves on. The copy is taken
+			-- from blocks and translations, and nothing reads it but a pull
+			-- at the tag: compacting the change log or rewriting a block
+			-- leaves it as it was. Tags made before this version hold no copy
+			-- (snapshot is false), and a pull at one is refused.
+			ALTER TABLE stream_tags ADD COLUMN IF NOT EXISTS snapshot BOOLEAN NOT NULL DEFAULT FALSE;
+
+			CREATE TABLE IF NOT EXISTS tag_blocks (
+				tag_id          TEXT NOT NULL REFERENCES stream_tags(id) ON DELETE CASCADE,
+				seq             BIGINT NOT NULL,
+				id              TEXT NOT NULL,
+				project_id      TEXT NOT NULL,
+				item_name       TEXT NOT NULL DEFAULT '',
+				source_id       TEXT NOT NULL DEFAULT '',
+				name            TEXT NOT NULL DEFAULT '',
+				type            TEXT NOT NULL DEFAULT '',
+				mime_type       TEXT NOT NULL DEFAULT '',
+				translatable    BOOLEAN NOT NULL DEFAULT TRUE,
+				content_hash    TEXT NOT NULL DEFAULT '',
+				context_hash    TEXT NOT NULL DEFAULT '',
+				source_revision TEXT NOT NULL DEFAULT '',
+				source_json     TEXT NOT NULL DEFAULT '[]',
+				properties      TEXT NOT NULL DEFAULT '{}',
+				overlays        JSONB NOT NULL DEFAULT '[]'::jsonb,
+				stored_at       TIMESTAMPTZ NOT NULL,
+				updated_at      TIMESTAMPTZ NOT NULL,
+				PRIMARY KEY (tag_id, seq),
+				UNIQUE (tag_id, id)
+			);
+
+			CREATE TABLE IF NOT EXISTS tag_translations (
+				tag_id      TEXT NOT NULL REFERENCES stream_tags(id) ON DELETE CASCADE,
+				block_id    TEXT NOT NULL,
+				locale      TEXT NOT NULL,
+				target_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+				PRIMARY KEY (tag_id, block_id, locale)
+			);
+		`,
+	},
+	{
+		Version:     87,
+		Description: "convergence work states and draft attempts",
+		SQL: `
+			-- A row of the needs-work set is needs_work or needs_person
+			-- (#4398). attempts counts the drafts of an item and language that
+			-- left it owing work, against the source it holds now: a mark from
+			-- a source change bumps source_generation and resets them. After
+			-- three the row is needs_person, and runs leave it to a person.
+			ALTER TABLE convergence_work ADD COLUMN IF NOT EXISTS state TEXT NOT NULL DEFAULT 'needs_work';
+			ALTER TABLE convergence_work ADD COLUMN IF NOT EXISTS attempts INTEGER NOT NULL DEFAULT 0;
+			ALTER TABLE convergence_work ADD COLUMN IF NOT EXISTS source_generation BIGINT NOT NULL DEFAULT 0;
+			ALTER TABLE convergence_work ADD COLUMN IF NOT EXISTS updated_at TEXT NOT NULL DEFAULT '';
+		`,
+	},
+	{
+		Version:     88,
+		Description: "convergence work holds replace paused runs",
+		SQL: `
+			-- A gate that refuses work (the platform's AI outage, credits, the
+			-- monthly AI quota) holds the rows of the needs-work set with its
+			-- reason, instead of pausing the run (#4398). A release moves them
+			-- back to needs_work.
+			ALTER TABLE convergence_work ADD COLUMN IF NOT EXISTS hold_reason TEXT NOT NULL DEFAULT '';
+			CREATE INDEX IF NOT EXISTS idx_convergence_work_held
+				ON convergence_work (hold_reason, marked_at) WHERE state = 'held';
+			-- A paused run's stream holds its work on the outage, and the run
+			-- ends parked: the outage monitor releases the stream, and a new
+			-- run derives it.
+			INSERT INTO convergence_work (project_id, stream, item, locale, kind, generation, read_generation,
+				marked_at, updated_at, state, hold_reason)
+			SELECT DISTINCT project_id, CASE WHEN stream = '' THEN 'main' ELSE stream END, '', '', 'draft', 1, 1,
+				created_at, created_at, 'held', 'ai_unavailable'
+			FROM convergence_runs WHERE state = 'paused'
+			ON CONFLICT (project_id, stream, item, locale) DO UPDATE SET
+				state = 'held', hold_reason = 'ai_unavailable';
+			UPDATE convergence_runs SET state = 'parked' WHERE state = 'paused';
+			UPDATE convergence_runs SET state = 'canceled' WHERE state = 'superseded';
+			DROP INDEX IF EXISTS idx_convergence_runs_paused;
+		`,
+	},
+	{
+		Version:     89,
+		Description: "convergence stream leases",
+		SQL: `
+			-- One server at a time works a stream of a project (#4398): it
+			-- holds the stream's lease while it works, and the next server
+			-- takes an expired lease and adopts the run view left open.
+			CREATE TABLE IF NOT EXISTS convergence_streams (
+				project_id     TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+				stream         TEXT NOT NULL,
+				lease_owner    TEXT NOT NULL DEFAULT '',
+				lease_until    TEXT NOT NULL DEFAULT '',
+				last_active_at TEXT NOT NULL DEFAULT '',
+				PRIMARY KEY (project_id, stream)
+			);
+			-- The target languages a converge-now asked for, so the server
+			-- that works the view converges those.
+			ALTER TABLE convergence_runs ADD COLUMN IF NOT EXISTS locales TEXT NOT NULL DEFAULT '';
+			-- The reconciler rederives every main stream that converges on
+			-- push once.
+			INSERT INTO convergence_work (project_id, stream, item, locale, kind, generation, read_generation)
+			SELECT id, 'main', '', '', 'check', 1, 0 FROM projects WHERE converge_policy <> 'manual'
+			ON CONFLICT (project_id, stream, item, locale) DO NOTHING;
+		`,
+	},
+	{
+		Version:     90,
+		Description: "convergence stream full passes; drop the run heartbeat",
+		SQL: `
+			-- A view of a stream derives the items its marks name (#4398).
+			-- full_pass_at is when a view last derived the whole stream, the
+			-- slow safety net for work no mark names.
+			ALTER TABLE convergence_streams ADD COLUMN IF NOT EXISTS full_pass_at TEXT NOT NULL DEFAULT '';
+			-- Stream leases replaced the run heartbeat; no server reads it.
+			ALTER TABLE convergence_runs DROP COLUMN IF EXISTS owner;
+			ALTER TABLE convergence_runs DROP COLUMN IF EXISTS heartbeat_at;
+		`,
+	},
+	{
+		Version:     91,
+		Description: "convergence work rows a recheck failed",
+		SQL: `
+			-- A check mark whose recheck failed becomes a draft mark
+			-- (#4398), and check_failed says so: the draft job of the item
+			-- and language redrafts the targets that fail the checks at their
+			-- point, beside the ones it owes for any other reason.
+			ALTER TABLE convergence_work ADD COLUMN IF NOT EXISTS check_failed BOOLEAN NOT NULL DEFAULT FALSE;
+		`,
+	},
+	{
+		Version:     92,
+		Description: "convergence stream activity",
+		SQL: `
+			-- What each view of a stream did, kept until the stream goes
+			-- quiet (#4398). The reconciler then publishes the stream's work,
+			-- item and language events and one summary for the whole quiet
+			-- period, and deletes the rows it summarized.
+			CREATE TABLE IF NOT EXISTS convergence_activity (
+				id         TEXT PRIMARY KEY,
+				project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+				stream     TEXT NOT NULL,
+				at         TEXT NOT NULL,
+				data       TEXT NOT NULL DEFAULT ''
+			);
+			CREATE INDEX IF NOT EXISTS idx_convergence_activity_stream ON convergence_activity (project_id, stream, at);
+			-- Each target language's state on the stream when it last went
+			-- quiet, so the next summary says which languages passed and
+			-- which fell behind.
+			ALTER TABLE convergence_streams ADD COLUMN IF NOT EXISTS languages TEXT NOT NULL DEFAULT '';
+		`,
+	},
+	{
+		Version:     93,
+		Description: "convergence stream covered languages",
+		SQL: `
+			-- The target languages a whole-stream derive of the stream has
+			-- answered for, as a JSON array (#4503). A target language
+			-- outside it has never been derived: it reads behind, never
+			-- passed, and the stream's next view derives the whole stream.
+			ALTER TABLE convergence_streams ADD COLUMN IF NOT EXISTS covered_languages TEXT NOT NULL DEFAULT '';
+		`,
+	},
+	{
+		Version:     94,
+		Description: "stream kinds",
+		SQL: `
+			-- A pull request's preview push lands in an overlay stream
+			-- (#4487), which no AI provider drafts. Main and branch streams
+			-- keep the empty kind.
+			ALTER TABLE streams ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT '';
+		`,
+	},
+	{
+		Version:     95,
+		Description: "decision review provenance",
+		SQL: `
+			-- Who decided a record through an authenticated review action,
+			-- as the server recorded it, and when by the server's clock. Any
+			-- other write of the record clears both, so decided_by, which a
+			-- push names, is never the only word on who decided (#4487).
+			ALTER TABLE unit_decisions ADD COLUMN IF NOT EXISTS reviewed_by TEXT NOT NULL DEFAULT '';
+			ALTER TABLE unit_decisions ADD COLUMN IF NOT EXISTS reviewed_at TIMESTAMPTZ;
+		`,
+	},
+	{
+		Version:     96,
+		Description: "connector deliveries",
+		SQL: `
+			-- A client's file delivery through a forge connector runs off the
+			-- request that carried it. Its row is how any server instance
+			-- answers the client polling for the result. state is running,
+			-- done or failed; outcome is opened, updated or unchanged once
+			-- done; refused marks a failure the request itself caused. The
+			-- timestamps are fixed-width UTC text, so one store scans and
+			-- compares them alike on PostgreSQL and SQLite.
+			CREATE TABLE IF NOT EXISTS connector_deliveries (
+				id           TEXT PRIMARY KEY,
+				workspace_id TEXT NOT NULL,
+				connector_id TEXT NOT NULL,
+				state        TEXT NOT NULL,
+				files        INTEGER NOT NULL DEFAULT 0,
+				written      INTEGER NOT NULL DEFAULT 0,
+				outcome      TEXT NOT NULL DEFAULT '',
+				commit_sha   TEXT NOT NULL DEFAULT '',
+				pr_number    INTEGER NOT NULL DEFAULT 0,
+				pr_url       TEXT NOT NULL DEFAULT '',
+				error        TEXT NOT NULL DEFAULT '',
+				refused      BOOLEAN NOT NULL DEFAULT FALSE,
+				created_at   TEXT NOT NULL,
+				updated_at   TEXT NOT NULL
+			);
+			CREATE INDEX IF NOT EXISTS idx_connector_deliveries_created ON connector_deliveries (created_at);
+			-- A connector runs one delivery at a time.
+			CREATE UNIQUE INDEX IF NOT EXISTS idx_connector_deliveries_running
+				ON connector_deliveries (workspace_id, connector_id) WHERE state = 'running';
+		`,
+	},
+	{
+		Version:     97,
+		Description: "overlay pending carries",
+		SQL: `
+			-- A reviewer's decision in a merged pull request's overlay on
+			-- content main does not hold yet, kept until main's push brings
+			-- the content and main takes the decision, or until it expires
+			-- (#4487). held_at is the database's clock, which the expiry
+			-- compares against. claimed_until is set while a pass judges the
+			-- record, so two passes never judge it at once; a record held
+			-- again has a new held_at and no claim.
+			CREATE TABLE IF NOT EXISTS overlay_pending_carries (
+				project_id      TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+				item_name       TEXT NOT NULL,
+				unit            TEXT NOT NULL,
+				variant         TEXT NOT NULL,
+				overlay         TEXT NOT NULL DEFAULT '',
+				revision        TEXT NOT NULL DEFAULT '',
+				source_revision TEXT NOT NULL DEFAULT '',
+				review_state    TEXT NOT NULL DEFAULT '',
+				status          TEXT NOT NULL DEFAULT '',
+				note            TEXT NOT NULL DEFAULT '',
+				reviewed_by     TEXT NOT NULL,
+				reviewed_at     TIMESTAMPTZ NOT NULL,
+				held_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
+				claimed_until   TIMESTAMPTZ,
+				PRIMARY KEY (project_id, item_name, unit, variant)
+			);
+			CREATE INDEX IF NOT EXISTS idx_overlay_pending_carries_held ON overlay_pending_carries (held_at);
+		`,
+	},
+	{
+		Version:     98,
+		Description: "query statistics",
+		SQL: `
+			-- pg_stat_statements keeps each query's calls and total time,
+			-- which names the query behind a slow database. It counts only
+			-- when the server preloads the library (RDS does, through the
+			-- parameter group). Diagnostics are optional: a role that may not
+			-- create the extension, or a server without it, leaves it out and
+			-- the migration still applies. Another session creating it at the
+			-- same moment is the same outcome.
+			DO $$
+			BEGIN
+				CREATE EXTENSION IF NOT EXISTS pg_stat_statements WITH SCHEMA public;
+			EXCEPTION
+				WHEN insufficient_privilege OR undefined_file OR feature_not_supported
+					OR unique_violation OR duplicate_object THEN
+					RAISE NOTICE 'pg_stat_statements not created: %', SQLERRM;
+			END
+			$$;
+		`,
+	},
+	{
+		Version:     99,
+		Description: "block ids and item names sort as blocks does",
+		SQL: `
+			-- A block id or item name compares with blocks.id and
+			-- blocks.item_name, which sort in "C". A comparison across two
+			-- collations can use no index, so a join of this column with
+			-- blocks scanned the table once per row. Changing only the
+			-- collation rewrites no table; the indexes that hold the column
+			-- are rebuilt. lock_timeout lets the migration fail, and the
+			-- next start retry it, rather than queue every query behind
+			-- the lock while a long one runs.
+			SET LOCAL lock_timeout = '10s';
+			ALTER TABLE IF EXISTS translations ALTER COLUMN block_id TYPE TEXT COLLATE "C";
+			ALTER TABLE IF EXISTS annotations ALTER COLUMN block_id TYPE TEXT COLLATE "C";
+			ALTER TABLE IF EXISTS overlays_ext ALTER COLUMN block_id TYPE TEXT COLLATE "C";
+			ALTER TABLE IF EXISTS block_history ALTER COLUMN block_id TYPE TEXT COLLATE "C";
+			ALTER TABLE IF EXISTS items ALTER COLUMN name TYPE TEXT COLLATE "C";
+			ALTER TABLE IF EXISTS unit_decisions ALTER COLUMN item_name TYPE TEXT COLLATE "C";
+			ALTER TABLE IF EXISTS change_log ALTER COLUMN block_id TYPE TEXT COLLATE "C";
+			ALTER TABLE IF EXISTS change_log_archive ALTER COLUMN block_id TYPE TEXT COLLATE "C";
+			ALTER TABLE IF EXISTS review_deck_facts ALTER COLUMN block_id TYPE TEXT COLLATE "C";
+			ALTER TABLE IF EXISTS ship_verdicts ALTER COLUMN block_id TYPE TEXT COLLATE "C";
+			ALTER TABLE IF EXISTS edition_writers ALTER COLUMN item_name TYPE TEXT COLLATE "C";
+			ALTER TABLE IF EXISTS pre_reviews ALTER COLUMN block_id TYPE TEXT COLLATE "C";
+			ALTER TABLE IF EXISTS overlay_pending_carries ALTER COLUMN item_name TYPE TEXT COLLATE "C";
+			ALTER TABLE IF EXISTS version_blocks ALTER COLUMN block_id TYPE TEXT COLLATE "C";
+			ALTER TABLE IF EXISTS assets ALTER COLUMN item_name TYPE TEXT COLLATE "C";
+			ALTER TABLE IF EXISTS block_asset_refs ALTER COLUMN block_id TYPE TEXT COLLATE "C";
+			ALTER TABLE IF EXISTS proposed_source_changes ALTER COLUMN item_name TYPE TEXT COLLATE "C";
+			ALTER TABLE IF EXISTS proposed_source_changes ALTER COLUMN block_id TYPE TEXT COLLATE "C";
+			ALTER TABLE IF EXISTS tag_blocks ALTER COLUMN item_name TYPE TEXT COLLATE "C";
+			ALTER TABLE IF EXISTS tag_translations ALTER COLUMN block_id TYPE TEXT COLLATE "C";
+		`,
+	},
+	{
+		Version:     100,
+		Description: "delivery bars",
+		SQL: `
+			-- One row per delivery bar a member set for a language of a
+			-- project: the origins it admits (comma-separated, empty for every
+			-- origin), the lowest review state it admits, and whether a failing
+			-- check holds a translation back. Rows are never updated, so a
+			-- language's rows are its history and the newest is in force. A
+			-- language with no row has the default bar (store.DefaultDeliveryBar).
+			CREATE TABLE IF NOT EXISTS delivery_bars (
+				project_id        TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+				locale            TEXT NOT NULL,
+				origins           TEXT NOT NULL DEFAULT '',
+				min_review        TEXT NOT NULL DEFAULT '',
+				no_failing_checks BOOLEAN NOT NULL DEFAULT TRUE,
+				set_by            TEXT NOT NULL DEFAULT '',
+				reason            TEXT NOT NULL DEFAULT '',
+				set_at            TEXT NOT NULL,
+				PRIMARY KEY (project_id, locale, set_at)
+			);
+			-- One row per time a member turned publishing on or off for a
+			-- project. Rows are never updated; the newest is in force. A
+			-- project with no row publishes nothing: the delivery bucket is
+			-- public, so a project's translations reach it only when a member
+			-- asked for that.
+			CREATE TABLE IF NOT EXISTS delivery_opt_ins (
+				project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+				enabled    BOOLEAN NOT NULL DEFAULT FALSE,
+				set_by     TEXT NOT NULL DEFAULT '',
+				reason     TEXT NOT NULL DEFAULT '',
+				set_at     TEXT NOT NULL,
+				PRIMARY KEY (project_id, set_at)
+			);
+			-- This repository's own project opts in, the first to publish its
+			-- docs from a bundle. Its bars: qpa delivers every origin and review state
+			-- with no failing check; nb delivers what the recipe, which declares
+			-- no gates, treats as shippable: translated or above, with no failing
+			-- check. Nothing is written where the project does not exist.
+			INSERT INTO delivery_opt_ins (project_id, enabled, set_by, reason, set_at)
+			SELECT 'uek630Q5', TRUE, 'seed', 'the docs and landing builds of this repository read their translations from a bundle', '2026-12-15T00:00:00.000000000Z'
+			WHERE EXISTS (SELECT 1 FROM projects WHERE id = 'uek630Q5')
+			ON CONFLICT DO NOTHING;
+			INSERT INTO delivery_bars (project_id, locale, origins, min_review, no_failing_checks, set_by, reason, set_at)
+			SELECT 'uek630Q5', 'qpa', '', '', TRUE, 'seed', 'the docs and landing builds read qpa from a bundle', '2026-12-15T00:00:00.000000000Z'
+			WHERE EXISTS (SELECT 1 FROM projects WHERE id = 'uek630Q5')
+			ON CONFLICT DO NOTHING;
+			INSERT INTO delivery_bars (project_id, locale, origins, min_review, no_failing_checks, set_by, reason, set_at)
+			SELECT 'uek630Q5', 'nb', '', 'translated', TRUE, 'seed', 'what the recipe treats as shippable', '2026-12-15T00:00:00.000000000Z'
+			WHERE EXISTS (SELECT 1 FROM projects WHERE id = 'uek630Q5')
+			ON CONFLICT DO NOTHING;
+		`,
+	},
+	{
+		Version:     101,
+		Description: "when the review deck sorter last swept",
+		SQL: `
+			-- One row: when a server last started and last finished a sweep
+			-- of every project's review deck. Every server task runs the
+			-- sorter, and the advisory lock keeps two sweeps from running at
+			-- once; this row keeps a task from repeating a sweep another task
+			-- has just finished, as each new task of a deploy otherwise does.
+			-- Times are the database's clock, the one every task compares.
+			CREATE TABLE IF NOT EXISTS review_deck_sorter (
+				id          SMALLINT PRIMARY KEY CHECK (id = 1),
+				started_at  TIMESTAMPTZ,
+				finished_at TIMESTAMPTZ
+			);
+			INSERT INTO review_deck_sorter (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
+		`,
+	},
+	{
+		Version:     102,
+		Description: "an index of the rejected review decisions",
+		SQL: `
+			-- Every translation batch reads the rejected decisions of its
+			-- language to tell the draft what a reviewer turned down. Without
+			-- an index the read visits every decision of the stream; this one
+			-- holds only the rejected rows, which are few.
+			CREATE INDEX IF NOT EXISTS idx_unit_decisions_rejected
+				ON unit_decisions(project_id, stream, variant)
+				WHERE review_state = 'rejected';
+		`,
+	},
+	{
+		Version:     103,
+		Description: "the transaction that last wrote each decision",
+		SQL: `
+			-- The id of the transaction that last inserted or updated each
+			-- ledger row. A pull asks for the rows written at or after a
+			-- position (PostgresStore.ListUnitDecisionsSince), so a client
+			-- that holds the ledger is sent what changed rather than the
+			-- whole of it on every page. A trigger sets it on every write,
+			-- so no write path has to remember it. Rows written before this
+			-- version hold 0, which only a read of the whole ledger returns,
+			-- and every client reads the whole ledger before it holds a
+			-- position. Adding a column with a constant default rewrites no
+			-- rows.
+			ALTER TABLE unit_decisions ADD COLUMN IF NOT EXISTS written_xid xid8 NOT NULL DEFAULT '0';
+
+			CREATE OR REPLACE FUNCTION unit_decisions_written_xid() RETURNS trigger
+			LANGUAGE plpgsql AS $fn$
+			BEGIN
+				NEW.written_xid := pg_current_xact_id();
+				RETURN NEW;
+			END
+			$fn$;
+			DROP TRIGGER IF EXISTS unit_decisions_written_xid ON unit_decisions;
+			CREATE TRIGGER unit_decisions_written_xid
+				BEFORE INSERT OR UPDATE ON unit_decisions
+				FOR EACH ROW EXECUTE FUNCTION unit_decisions_written_xid();
+
+			CREATE INDEX IF NOT EXISTS idx_unit_decisions_written
+				ON unit_decisions (project_id, stream, written_xid);
+		`,
+	},
+	{
+		Version:     104,
+		Description: "the transaction that last wrote each row a review deck reads",
+		SQL: `
+			-- The id of the transaction that last inserted or updated each
+			-- row a review deck's freshness reads, as unit_decisions records
+			-- it (version 103). A deck whose scan for translations to
+			-- classify found none remembers the position the scan read from,
+			-- and the next request checks, from these indexes, that no row
+			-- was written at or after it before it scans again
+			-- (PostgresStore.UnclassifiedReview). A trigger sets the column
+			-- on every write, so no write path has to remember it. Rows
+			-- written before this version hold 0. Adding a column with a
+			-- constant default rewrites no rows.
+			CREATE OR REPLACE FUNCTION stamp_written_xid() RETURNS trigger
+			LANGUAGE plpgsql AS $fn$
+			BEGIN
+				NEW.written_xid := pg_current_xact_id();
+				RETURN NEW;
+			END
+			$fn$;
+
+			ALTER TABLE translations ADD COLUMN IF NOT EXISTS written_xid xid8 NOT NULL DEFAULT '0';
+			DROP TRIGGER IF EXISTS translations_written_xid ON translations;
+			CREATE TRIGGER translations_written_xid
+				BEFORE INSERT OR UPDATE ON translations
+				FOR EACH ROW EXECUTE FUNCTION stamp_written_xid();
+			CREATE INDEX IF NOT EXISTS idx_translations_written ON translations (project_id, stream, written_xid);
+
+			ALTER TABLE blocks ADD COLUMN IF NOT EXISTS written_xid xid8 NOT NULL DEFAULT '0';
+			DROP TRIGGER IF EXISTS blocks_written_xid ON blocks;
+			CREATE TRIGGER blocks_written_xid
+				BEFORE INSERT OR UPDATE ON blocks
+				FOR EACH ROW EXECUTE FUNCTION stamp_written_xid();
+			CREATE INDEX IF NOT EXISTS idx_blocks_written ON blocks (project_id, stream, written_xid);
+
+			ALTER TABLE items ADD COLUMN IF NOT EXISTS written_xid xid8 NOT NULL DEFAULT '0';
+			DROP TRIGGER IF EXISTS items_written_xid ON items;
+			CREATE TRIGGER items_written_xid
+				BEFORE INSERT OR UPDATE ON items
+				FOR EACH ROW EXECUTE FUNCTION stamp_written_xid();
+			CREATE INDEX IF NOT EXISTS idx_items_written ON items (project_id, stream, written_xid);
+
+			ALTER TABLE pre_reviews ADD COLUMN IF NOT EXISTS written_xid xid8 NOT NULL DEFAULT '0';
+			DROP TRIGGER IF EXISTS pre_reviews_written_xid ON pre_reviews;
+			CREATE TRIGGER pre_reviews_written_xid
+				BEFORE INSERT OR UPDATE ON pre_reviews
+				FOR EACH ROW EXECUTE FUNCTION stamp_written_xid();
+			CREATE INDEX IF NOT EXISTS idx_pre_reviews_written ON pre_reviews (project_id, stream, written_xid);
+
+			ALTER TABLE review_deck_facts ADD COLUMN IF NOT EXISTS written_xid xid8 NOT NULL DEFAULT '0';
+			DROP TRIGGER IF EXISTS review_deck_facts_written_xid ON review_deck_facts;
+			CREATE TRIGGER review_deck_facts_written_xid
+				BEFORE INSERT OR UPDATE ON review_deck_facts
+				FOR EACH ROW EXECUTE FUNCTION stamp_written_xid();
+			CREATE INDEX IF NOT EXISTS idx_review_deck_facts_written ON review_deck_facts (project_id, stream, written_xid);
+		`,
+	},
+	{
+		Version:     105,
+		Description: "the transaction that created each context object",
+		SQL: `
+			-- The id of the transaction that created each context object, as
+			-- unit_decisions records it (version 103). A context pull asks
+			-- for the names created at or after a position
+			-- (PostgresStore.ListContextObjectsSince), so a client with
+			-- nothing to read is not sent every name the project holds. A
+			-- trigger sets it on every insert, so a server of an earlier
+			-- release that still writes during a deploy stamps its rows too.
+			-- Rows written before this version hold 0, which only a read of
+			-- every name returns, and every client reads those before it
+			-- holds a position. Adding a column with a constant default
+			-- rewrites no rows.
+			ALTER TABLE context_objects ADD COLUMN IF NOT EXISTS written_xid xid8 NOT NULL DEFAULT '0';
+			DROP TRIGGER IF EXISTS context_objects_written_xid ON context_objects;
+			CREATE TRIGGER context_objects_written_xid
+				BEFORE INSERT OR UPDATE ON context_objects
+				FOR EACH ROW EXECUTE FUNCTION stamp_written_xid();
+			CREATE INDEX IF NOT EXISTS idx_context_objects_written ON context_objects (project_id, written_xid);
 		`,
 	},
 }

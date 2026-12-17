@@ -44,8 +44,8 @@ func TestPseudo_SessionSkipsCachedTargetOnlyWhenConfigMatches(t *testing.T) {
 	cfg := &tools.PseudoConfig{Prefix: "[", Suffix: "]", TargetLocale: "qps"}
 
 	// First run computes the target and writes the overlay (with the config
-	// fingerprint). Pseudo accents the source, so "Hello" → "Ĥéļļö".
-	assert.Equal(t, "[Ĥéļļö]", runPseudoSession(t, store, cfg))
+	// fingerprint). Pseudo accents the source, so "Hello" → "Ĥéĺĺö".
+	assert.Equal(t, "[Ĥéĺĺö]", runPseudoSession(t, store, cfg))
 
 	// Tamper: replace the cached target text but KEEP the config fingerprint, so a
 	// reuse is observable (a recompute would yield "[Hello]" again).
@@ -67,7 +67,7 @@ func TestPseudo_SessionSkipsCachedTargetOnlyWhenConfigMatches(t *testing.T) {
 
 	// Changed config (different style) → re-runs, ignoring the stale cache.
 	changed := &tools.PseudoConfig{Prefix: "<", Suffix: ">", TargetLocale: "qps"}
-	assert.Equal(t, "<Ĥéļļö>", runPseudoSession(t, store, changed),
+	assert.Equal(t, "<Ĥéĺĺö>", runPseudoSession(t, store, changed),
 		"a changed config re-runs instead of serving the stale cached target")
 }
 

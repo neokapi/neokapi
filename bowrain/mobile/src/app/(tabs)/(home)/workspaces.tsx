@@ -7,7 +7,6 @@ import * as Haptics from "expo-haptics";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useMemo } from "react";
 import { FlatList, View } from "react-native";
-import { useTranslation } from "react-i18next";
 
 import { QueryState } from "../../../components/List";
 import { WorkspaceCard } from "../../../components/home/HomeCards";
@@ -62,7 +61,6 @@ function openWorkspace(w: Workspace) {
 }
 
 export default function Workspaces() {
-  const { t } = useTranslation();
   const { client } = useAuth();
   const workspaces = useQuery({
     queryKey: ["workspaces"],
@@ -142,14 +140,14 @@ export default function Workspaces() {
         ListHeaderComponent={
           <View className="pt-2">
             {settling || !layout.above ? null : hero}
-            {hasWorkspaces ? <SectionHeader title={t("home.workspacesHeader")} /> : null}
+            {hasWorkspaces ? <SectionHeader title="Your workspaces" /> : null}
           </View>
         }
         ListEmptyComponent={
           settling ? (
             <SkeletonCards testID="workspaces-loading" />
           ) : workspaces.isSuccess ? (
-            <EmptyState icon="business-outline" title={t("workspaces.empty")} />
+            <EmptyState icon="business-outline" title="You are not a member of any workspace." />
           ) : (
             <QueryState query={workspaces} />
           )

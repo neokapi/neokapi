@@ -17,7 +17,7 @@ A flow runs on the server in two ways: as the flow a
 action. Either way it runs in the background, reads the project's blocks,
 streams them through its tools and writes the results back.
 
-## How a server-side flow runs
+## How a server-side flow runs {#how-a-server-side-flow-runs}
 
 <PhaseFlow
   nodes={[
@@ -32,16 +32,16 @@ streams them through its tools and writes the results back.
 Progress and the outcome appear in the project's **Runs** view, and in
 `kapi up`'s terminal view when the run was started from a checkout.
 
-## Triggering flows
+## Triggering flows {#triggering-flows}
 
-### As part of a run
+### As part of a run {#as-part-of-a-run}
 
 Every run drives the project's default flow: recycle from memory, draft, check.
 Start one from the Runs view with **Run now**, from a checkout with
-[`kapi up`](/cli/commands/up), or let the project's `bowrain.converge` policy
+[`kapi up`](/cli/commands/up), or let the project's `server.converge` policy
 start one on every push.
 
-### From an automation rule
+### From an automation rule {#from-an-automation-rule}
 
 An automation rule runs a named flow when an event fires. See
 [Automation](/server/automation) for the triggers and for creating rules.
@@ -62,7 +62,7 @@ Example: draft content when a push imports it:
 }
 ```
 
-### From the web app
+### From the web app {#from-the-web-app}
 
 The Bowrain web app exposes a flow and automation editor under
 **Project > Automations**, with three tabs:
@@ -83,7 +83,7 @@ A flow works the same on content from any [connector](/server/connectors). A
 flow graph is independent of connectors, so content from a content platform, a
 design tool, a repository or a developer's checkout goes through the same steps.
 
-## Event flow
+## Event flow {#event-flow}
 
 The diagram shows the developer route, where a checkout pushes and the server
 runs the flow. Content from any other connector takes the same path on the
@@ -104,7 +104,7 @@ server.
   ]}
 />
 
-## Managing flow definitions
+## Managing flow definitions {#managing-flow-definitions}
 
 Project flow definitions are stored server-side and exposed through a
 project-scoped REST API. The flow editor in the web app (and the desktop app)
@@ -149,7 +149,7 @@ On the [developer route](/server/connectors/kapi), flow definitions can also
 be stored in the directory set by the recipe's `flows_dir:` key and be pushed
 with the rest of the project.
 
-## Composing multi-step work
+## Composing multi-step work {#composing-multi-step-work}
 
 Put multi-step work *inside* one flow definition: the node graph above chains
 `translate` and `qa` in one run. One flow cannot start another. Automations
@@ -159,7 +159,7 @@ when a flow finishes, so a rule cannot chain on one. See
 [Automation > Loop prevention](/server/automation#loop-prevention) for how
 Bowrain bounds event-driven work.
 
-## Related
+## Related {#related}
 
 - [Automation](/server/automation): event-driven automation rules
 - [Connectors](/server/connectors): where flow input comes from

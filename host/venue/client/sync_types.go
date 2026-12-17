@@ -186,13 +186,22 @@ type RichPullResponse struct {
 	// kapi.yaml is the authority for it.
 	Contexts []*pb.SyncContextEntry `json:"contexts,omitempty"`
 
-	// Decisions is the project's decision ledger — the latest workflow
+	// Decisions is the project's decision ledger: the latest workflow
 	// decision per (item, unit, variant), with decider identity, time, and
-	// the pairing each decision blesses, by revision. Like Contexts it is
-	// not cursor-driven: the ledger is small and the client reconciles it
+	// the pairing each decision blesses, by revision. It is not driven by the
+	// content cursor. A pull that sends no ledger position gets the whole
+	// ledger on every page; one that sends a position gets the records
+	// written since it (DecisionsPosition). The client reconciles either
 	// last-writer-wins into its working store, where `kapi commit` remains
 	// the only door into the git-tracked record.
 	Decisions []venue.UnitDecision `json:"decisions,omitempty"`
+
+	// DecisionsPosition answers a pull that sent decisions_since: Decisions
+	// then holds only the records written since that position, and this is
+	// the position to ask from on the next page and the next pull. Zero when
+	// the pull sent none, or when the server answered with the whole ledger
+	// and no position, as a server that predates the field does.
+	DecisionsPosition int64 `json:"decisions_position,omitempty"`
 
 	// Ref is the server's freshness ref for this stream. A pointer because a
 	// server too old to publish one and a server publishing an empty one are
@@ -200,4 +209,11 @@ type RichPullResponse struct {
 	// is empty, and a client that conflated them would clear a cached ref on
 	// contact with a server that never mentioned it.
 	Ref *ref.Ref `json:"ref,omitempty"`
+
+	// At names the release tag the page was read at, when the pull asked for
+	// one (?at=). A server that does not know the parameter serves the live
+	// stream and leaves At empty, so a client that asked for a tag reads an
+	// empty At as a refusal rather than writing live translations as pinned
+	// ones.
+	At string `json:"at,omitempty"`
 }

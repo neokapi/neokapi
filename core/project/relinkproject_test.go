@@ -56,13 +56,13 @@ func TestRelinkTakesOnlyThisProjectsState(t *testing.T) {
 
 	t.Run("the same project is relinked and the earlier directory removed", func(t *testing.T) {
 		root := filepath.Join(t.TempDir(), "app")
-		earlier := earlierCheckout(t, root, "version: v1\nname: app\nid: prj_same\nbowrain:\n  url: https://app.example/team/p1\n")
+		earlier := earlierCheckout(t, root, "version: v1\nname: app\nid: prj_same\nserver:\n  url: https://app.example/team/p1\n")
 		rec, err := dataroot.ReadRecord(earlier)
 		require.NoError(t, err)
 		require.NotNil(t, rec.Project, "the record names the project")
 		assert.Equal(t, dataroot.CheckoutProject{ID: "prj_same", Name: "app"}, *rec.Project)
 
-		later := laterCheckout(t, root, "version: v1\nname: app renamed\nid: prj_same\nbowrain:\n  url: https://APP.example/team/p1/\n")
+		later := laterCheckout(t, root, "version: v1\nname: app renamed\nid: prj_same\nserver:\n  url: https://APP.example/team/p1/\n")
 		plan, err := PlanRelink(later, root, RelinkOptions{})
 		require.NoError(t, err)
 		assert.False(t, plan.Unverified)
@@ -158,8 +158,8 @@ func TestRelinkBringsTheSyncStateOnlyToItsServerProject(t *testing.T) {
 
 	t.Run("a recipe that connects to another server project leaves the sync state, whatever the person states", func(t *testing.T) {
 		root := filepath.Join(t.TempDir(), "app")
-		earlier := earlierCheckout(t, root, "version: v1\nname: app\nid: prj_same\nbowrain:\n  url: https://app.example/team/p1\n")
-		later := laterCheckout(t, root, "version: v1\nname: app fork\nid: prj_same\nbowrain:\n  url: https://app.example/team/p2\n")
+		earlier := earlierCheckout(t, root, "version: v1\nname: app\nid: prj_same\nserver:\n  url: https://app.example/team/p1\n")
+		later := laterCheckout(t, root, "version: v1\nname: app fork\nid: prj_same\nserver:\n  url: https://app.example/team/p2\n")
 		for _, opts := range []RelinkOptions{{}, {SameProject: true}} {
 			plan, err := PlanRelink(later, root, opts)
 			require.NoError(t, err)
@@ -258,7 +258,7 @@ func TestRelinkComparesTheWorkspace(t *testing.T) {
 		root := filepath.Join(t.TempDir(), "app")
 		earlier := earlierCheckout(t, root, "version: v1\nname: app\nid: prj_same\n")
 		syncCache(t, earlier, `{"server_url":"https://app.example","workspace":"ws-a","project_id":"app"}`)
-		later := laterCheckout(t, root, "version: v1\nname: app\nid: prj_same\nbowrain:\n  url: https://app.example/ws-b/app\n")
+		later := laterCheckout(t, root, "version: v1\nname: app\nid: prj_same\nserver:\n  url: https://app.example/ws-b/app\n")
 		plan, err := PlanRelink(later, root, RelinkOptions{SameProject: true})
 		require.NoError(t, err)
 		assert.True(t, withheld(plan), "another workspace keeps the sync state, whatever the person states")
@@ -269,7 +269,7 @@ func TestRelinkComparesTheWorkspace(t *testing.T) {
 		root := filepath.Join(t.TempDir(), "app")
 		earlier := earlierCheckout(t, root, "version: v1\nname: app\nid: prj_same\n")
 		syncCache(t, earlier, `{"server_url":"https://app.example","workspace":"ws-a","project_id":"app"}`)
-		later := laterCheckout(t, root, "version: v1\nname: app\nid: prj_same\nbowrain:\n  url: https://app.example/ws-a/app\n")
+		later := laterCheckout(t, root, "version: v1\nname: app\nid: prj_same\nserver:\n  url: https://app.example/ws-a/app\n")
 		plan, err := PlanRelink(later, root, RelinkOptions{})
 		require.NoError(t, err)
 		assert.False(t, withheld(plan))
@@ -279,7 +279,7 @@ func TestRelinkComparesTheWorkspace(t *testing.T) {
 		root := filepath.Join(t.TempDir(), "app")
 		earlier := earlierCheckout(t, root, "version: v1\nname: app\nid: prj_same\n")
 		syncCache(t, earlier, `{"server_url":"https://app.example","project_id":"app"}`)
-		later := laterCheckout(t, root, "version: v1\nname: app\nid: prj_same\nbowrain:\n  url: https://app.example/ws-a/app\n")
+		later := laterCheckout(t, root, "version: v1\nname: app\nid: prj_same\nserver:\n  url: https://app.example/ws-a/app\n")
 		plan, err := PlanRelink(later, root, RelinkOptions{})
 		require.NoError(t, err)
 		assert.True(t, withheld(plan))
@@ -296,7 +296,7 @@ func TestRelinkComparesTheWorkspace(t *testing.T) {
 		root := filepath.Join(t.TempDir(), "app")
 		earlier := earlierCheckout(t, root, "version: v1\nname: app\nid: prj_same\n")
 		syncCache(t, earlier, `{"server_url":"https://app.example:443","workspace":"ws-a","project_id":"app"}`)
-		later := laterCheckout(t, root, "version: v1\nname: app\nid: prj_same\nbowrain:\n  url: https://APP.example/ws-a/app\n")
+		later := laterCheckout(t, root, "version: v1\nname: app\nid: prj_same\nserver:\n  url: https://APP.example/ws-a/app\n")
 		plan, err := PlanRelink(later, root, RelinkOptions{})
 		require.NoError(t, err)
 		assert.False(t, withheld(plan))

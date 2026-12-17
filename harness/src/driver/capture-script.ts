@@ -156,13 +156,13 @@ export async function captureScript(m: DemoManifest, opts: { force?: boolean } =
     ...(discoversProject ? { KAPI_NO_PROJECT: "" } : {}),
     ...(isBowrain
       ? {
-          BOWRAIN_AUTH_TOKEN: process.env.BOWRAIN_SESSION_TOKEN ?? "",
-          BOWRAIN_SERVER_URL: process.env.BOWRAIN_BACKEND_URL ?? "",
+          KAPI_SERVER_TOKEN: process.env.BOWRAIN_SESSION_TOKEN ?? "",
+          KAPI_SERVER_URL: process.env.BOWRAIN_BACKEND_URL ?? "",
           BOWRAIN_BACKEND_URL: process.env.BOWRAIN_BACKEND_URL ?? "",
           // Isolate the bowrain config dir too — otherwise `workspace list` /
-          // `auth` read the developer's real ~/.config/bowrain (server.url,
+          // `auth` read the developer's real ~/.config/kapi-server (server.url,
           // auth.json) instead of the seed's localhost server.
-          BOWRAIN_CONFIG_DIR: ensureDir(path.join(KAPI_ISO, "bowrain-config")),
+          KAPI_SERVER_CONFIG_DIR: ensureDir(path.join(KAPI_ISO, "kapi-server-config")),
           XDG_CONFIG_HOME: ensureDir(path.join(KAPI_ISO, "xdg-config")),
         }
       : {}),

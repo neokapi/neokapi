@@ -314,6 +314,10 @@ const (
 	// (not real-model) output. Used by the browser playground so AI commands
 	// run with no API keys. See demo.go.
 	Demo ProviderID = "demo"
+	// PseudoAI answers like a hosted model, with its latency, token usage and
+	// failures, and returns qpa pseudo-translations. It exercises the whole AI
+	// path at no cost. See pseudoai.go.
+	PseudoAI ProviderID = "pseudo-ai"
 )
 
 // IsLocalProvider reports whether a registered provider keeps content on the
@@ -333,6 +337,15 @@ func IsLocalProvider(id ProviderID) bool {
 		}
 	}
 	return false
+}
+
+// IsMetered reports whether a provider's calls count as AI spend: against a
+// usage cap, a credit balance or a bill. Only a registered provider that
+// declares ProviderInfo.Free is unmetered. An unregistered or empty id is
+// metered, so an unknown provider is never let past a spending gate.
+func IsMetered(id ProviderID) bool {
+	info, ok := ProviderInfoFor(id)
+	return !ok || !info.Free
 }
 
 // ProviderFactory creates an LLMProvider from a Config.
@@ -357,6 +370,13 @@ type ProviderInfo struct {
 	// user already pays for (no per-token cost), drives the "runs on your
 	// subscription" wording in plans instead of a $ estimate.
 	Subscription bool
+	// Free reports that a call costs nothing and reaches no network: the
+	// answer is simulated in process (pseudo-ai, demo). A host that meters AI
+	// spend or caps it skips a free provider's calls in both. A provider that
+	// can reach an endpoint is never free, even one that is usually local
+	// (Ollama takes any base URL), because the cap also bounds abuse. The zero
+	// value is metered, so a provider that declares nothing is counted.
+	Free bool
 	// DefaultModel is the model a fresh provider uses when the caller names none.
 	// It is the same value each provider applies as its Config.Model fallback,
 	// surfaced here so `kapi models` can list a provider's default without
@@ -422,8 +442,10 @@ func init() {
 		func(cfg Config) LLMProvider { return NewClaudeCodeProvider(cfg) })
 	RegisterProvider(ProviderInfo{Name: Ollama, Label: "Ollama", Local: true, DefaultModel: DefaultOllamaModel},
 		func(cfg Config) LLMProvider { return NewOllamaProvider(cfg) })
-	RegisterProvider(ProviderInfo{Name: Demo, Label: "Demo (illustrative)", Local: true},
+	RegisterProvider(ProviderInfo{Name: Demo, Label: "Demo (illustrative)", Local: true, Free: true},
 		func(cfg Config) LLMProvider { return NewDemoProvider(cfg) })
+	RegisterProvider(ProviderInfo{Name: PseudoAI, Label: "Pseudo AI (simulated)", Local: true, Free: true, DefaultModel: PseudoAIModelName},
+		func(cfg Config) LLMProvider { return NewPseudoAIProvider(cfg) })
 }
 
 // ProviderForModel infers the provider that serves a given model name, by
@@ -657,7 +679,7 @@ func DecodeSingleTranslation(content string) (string, error) {
 // TranslatesStructured reports whether a provider's Translate holds the reply
 // to SingleTranslationSchema (StructuredTranslate). These are the hosted
 // providers, whose structured mode is constrained decoding on the server.
-// Local and command-line providers keep the free-text reply: M-05 records that
+// Local and command-line providers keep the free-text reply: the prompts and batching AD records that
 // an on-device model translates better without a JSON envelope.
 func TranslatesStructured(id ProviderID) bool {
 	switch id {

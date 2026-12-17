@@ -20,7 +20,7 @@ import (
 	"github.com/neokapi/neokapi/core/ai/tools"
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
-	"golang.org/x/time/rate"
+	aiprovider "github.com/neokapi/neokapi/providers/ai"
 )
 
 // KnownTermsLoader loads known terms for a project and locale.
@@ -45,6 +45,9 @@ type ExtractionWorkerDeps struct {
 	// workspace's most recently updated config when it has one, and on the
 	// platform provider otherwise. Optional; nil always uses the platform.
 	ProviderStore WorkspaceProviderStore
+	// PseudoAI lists the workspaces allowed a provider config of type
+	// pseudo-ai ($BOWRAIN_PSEUDO_AI_WORKSPACES).
+	PseudoAI PseudoAIAccess
 	// BillingHooks deducts platform credits for what an extraction spends.
 	// Optional; nil (self-hosted / unbilled) disables credit deduction.
 	BillingHooks *billing.UsageHooks
@@ -149,7 +152,9 @@ func RunExtractionWorker(ctx context.Context, deps *ExtractionWorkerDeps) error 
 		// on this job's log lines.
 		runCtx, stopDrain := drainableJobContext(ctx, deps.drainGrace())
 		traceCtx, endTrace := observe.Transaction(observe.WithRequestID(runCtx, jobID), "queue.task", "extraction")
-		processErr := processExtractionJob(traceCtx, deps, jobID)
+		processErr := containWork(traceCtx, "extraction", func(ctx context.Context) error {
+			return processExtractionJob(ctx, deps, jobID)
+		})
 		endTrace(processErr)
 		stopDrain()
 		postCtx := context.WithoutCancel(ctx)
@@ -207,7 +212,9 @@ func processExtractionJob(ctx context.Context, deps *ExtractionWorkerDeps, jobID
 		"Extracting entities from "+job.ItemName,
 		map[string]string{"item": job.ItemName, "locale": job.Locale})
 
-	if err := executeExtraction(ctx, deps, job, epoch); err != nil {
+	if err := containWork(ctx, "extraction", func(ctx context.Context) error {
+		return executeExtraction(ctx, deps, job, epoch)
+	}); err != nil {
 		// A cancellation or the sweeper's re-claim took the lease mid-run.
 		// Abandon quietly: do NOT mark failed (that would clobber the reason a
 		// person's cancel wrote, or the fresh owner's run) and do NOT retry.
@@ -242,7 +249,7 @@ func processExtractionJob(ctx context.Context, deps *ExtractionWorkerDeps, jobID
 				slog.InfoContext(ctx, "extraction superseded by a queued job of the same file", "job_id", jobID)
 				return nil
 			}
-			// Retry budget exhausted — RetryOrFail marked the job failed.
+			// Retry budget exhausted: RetryOrFail marked the job failed.
 			emitExtractionLog(deps, job.StepID, "error",
 				"Extraction failed after retries: "+err.Error(),
 				map[string]string{"item": job.ItemName})
@@ -365,7 +372,6 @@ func executeExtraction(ctx context.Context, deps *ExtractionWorkerDeps, job *Ext
 	if err != nil {
 		return fmt.Errorf("resolve provider: %w", err)
 	}
-	limiter := resolved.Limiter
 
 	// The metering scope of this job: every model call the extract tool makes
 	// lands in it, and Settle records the usage and deducts the credits once.
@@ -377,10 +383,13 @@ func executeExtraction(ctx context.Context, deps *ExtractionWorkerDeps, job *Ext
 
 	// The balance is checked here, before the first model call: deduction is
 	// post-hoc, so a workspace with nothing to spend must fail before a token
-	// is burned rather than after the whole item has been extracted.
+	// is burned rather than after the whole item has been extracted. A
+	// provider that costs nothing spends nothing, so it is not asked.
 	source := spendSourceOf(resolved.Source)
-	if err := aiRun.Admit(ctx, source); err != nil {
-		return err
+	if resolved.Metered() {
+		if err := aiRun.Admit(ctx, source); err != nil {
+			return err
+		}
 	}
 	prov := aiRun.Meter(resolved.LLM, usageOpEntityExtract, source)
 
@@ -436,10 +445,6 @@ func executeExtraction(ctx context.Context, deps *ExtractionWorkerDeps, job *Ext
 		}
 		if !owner {
 			return errLeaseLost
-		}
-
-		if err := limiter.Wait(ctx); err != nil {
-			return fmt.Errorf("rate limit: %w", err)
 		}
 
 		parts := storedBlocksToParts(chunk)
@@ -641,14 +646,14 @@ func resolveExtractionProvider(ctx context.Context, deps *ExtractionWorkerDeps, 
 		// Build resolves the generic (e.g. bedrock) or Azure path from the same
 		// config; the operator-configured Model wins over the Azure-centric
 		// modelName default for non-Azure providers.
-		prov, ptype, err := platform.Build(modelName)
+		prov, _, err := platform.Build(modelName)
 		if err != nil {
 			return ResolvedProvider{}, err
 		}
 		return ResolvedProvider{
-			LLM:     prov,
-			Limiter: rate.NewLimiter(providerRateLimit(ptype), 1),
-			Source:  ProviderSourcePlatform,
+			LLM:      prov,
+			Source:   ProviderSourcePlatform,
+			Provider: aiprovider.ProviderID(platform.Provider),
 		}, nil
 	}
 
@@ -656,11 +661,10 @@ func resolveExtractionProvider(ctx context.Context, deps *ExtractionWorkerDeps, 
 	if err != nil {
 		return ResolvedProvider{}, err
 	}
-	cfg, _ := deps.CredStore.Get(providerConfigID)
 	return ResolvedProvider{
-		LLM:     prov,
-		Limiter: rate.NewLimiter(providerRateLimit(cfg.ProviderType), 1),
-		Source:  ProviderSourceBYO,
+		LLM:      prov,
+		Source:   ProviderSourceBYO,
+		Provider: prov.Name(),
 	}, nil
 }
 

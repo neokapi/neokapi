@@ -205,7 +205,7 @@ func (h decisionHealth) FileHealth(ctx context.Context) ([]contextnav.FileHealth
 		}
 		fh.Stale += t.Stale
 		// The stale decisions a draft has already answered wait on a reviewer
-		// (C-04, "stale awaiting review").
+		// (the block state and the decision record AD, "stale awaiting review").
 		fh.AwaitingReview += t.Stale - t.Owed
 	}
 	out := make([]contextnav.FileHealth, 0, len(order))

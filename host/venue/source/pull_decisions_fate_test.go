@@ -10,6 +10,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/formats"
 	"github.com/neokapi/neokapi/core/model"
 	coreproj "github.com/neokapi/neokapi/core/project"
@@ -17,7 +18,7 @@ import (
 	"github.com/neokapi/neokapi/core/registry"
 	"github.com/neokapi/neokapi/core/state"
 	"github.com/neokapi/neokapi/core/venue"
-	bowrainconn "github.com/neokapi/neokapi/core/venue/connector"
+	venueconn "github.com/neokapi/neokapi/core/venue/connector"
 	"github.com/neokapi/neokapi/host"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
 	"github.com/neokapi/neokapi/host/venue/config"
@@ -74,8 +75,13 @@ func newDecisionLedgerServer(t *testing.T, projectID string, decisions []venue.U
 // decisionsProject scaffolds a project bound to srv, with no source files: this
 // suite is about the decision ledger, and a pull with no blocks still carries
 // one.
+//
+// It gives the test a data root of its own: the project is named after its
+// t.TempDir(), whose base is the same for every test, and the decision ledger
+// is kept in the workspace under that name.
 func decisionsProject(t *testing.T, srv *httptest.Server, projectID string) *bproject.Project {
 	t.Helper()
+	devenvtest.DataRoot(t)
 	proj, err := bproject.InitProject(t.Context(), t.TempDir(), &bproject.Recipe{
 		Defaults: coreproj.Defaults{
 			SourceLanguage:  "en",
@@ -92,7 +98,7 @@ func decisionsProject(t *testing.T, srv *httptest.Server, projectID string) *bpr
 
 // decisionsConnector builds a connector over an existing project, reading the
 // refs from disk so a second connector picks up what the first one saved.
-func decisionsConnector(t *testing.T, a *host.App, proj *bproject.Project, srv *httptest.Server, projectID string) *BowrainSourceConnector {
+func decisionsConnector(t *testing.T, a *host.App, proj *bproject.Project, srv *httptest.Server, projectID string) *Connector {
 	t.Helper()
 	reg := registry.NewFormatRegistry()
 	formats.RegisterAll(reg)
@@ -100,7 +106,7 @@ func decisionsConnector(t *testing.T, a *host.App, proj *bproject.Project, srv *
 	client := apiclient.NewProjectBearerClient(srv.URL, projectID, "test-token")
 	client.SetStream("main")
 
-	return &BowrainSourceConnector{
+	return &Connector{
 		app:       a,
 		project:   proj,
 		client:    client,
@@ -139,7 +145,7 @@ func TestPull_DecisionsSurviveDeletingTheProjection(t *testing.T) {
 	proj := decisionsProject(t, srv.Server, projectID)
 	conn := decisionsConnector(t, first, proj, srv.Server, projectID)
 
-	res, err := conn.Pull(context.Background(), bowrainconn.PullOptions{})
+	res, err := conn.Pull(context.Background(), venueconn.PullOptions{})
 	require.NoError(t, err)
 	assert.Equal(t, 1, res.DecisionsStaged)
 	require.NoError(t, conn.Close())
@@ -170,7 +176,7 @@ func TestPull_DecisionsSurviveDeletingTheProjection(t *testing.T) {
 	defer second.Shutdown()
 	again := decisionsConnector(t, second, proj, srv.Server, projectID)
 
-	res, err = again.Pull(context.Background(), bowrainconn.PullOptions{})
+	res, err = again.Pull(context.Background(), venueconn.PullOptions{})
 	require.NoError(t, err)
 	assert.Zero(t, res.DecisionsStaged,
 		"the replay finds the decision already recorded and records nothing")
@@ -211,11 +217,11 @@ func TestPull_RecordingTheSameLedgerTwiceChangesNothing(t *testing.T) {
 	proj := decisionsProject(t, srv.Server, projectID)
 	conn := decisionsConnector(t, a, proj, srv.Server, projectID)
 
-	res, err := conn.Pull(context.Background(), bowrainconn.PullOptions{})
+	res, err := conn.Pull(context.Background(), venueconn.PullOptions{})
 	require.NoError(t, err)
 	require.Equal(t, 1, res.DecisionsStaged)
 
-	res, err = conn.Pull(context.Background(), bowrainconn.PullOptions{})
+	res, err = conn.Pull(context.Background(), venueconn.PullOptions{})
 	require.NoError(t, err)
 	assert.Zero(t, res.DecisionsStaged, "an identical record is left where it is")
 	require.NoError(t, conn.Close())
@@ -239,12 +245,12 @@ func TestPull_AnUnchangedStoreKeepsItsPosition(t *testing.T) {
 	proj := decisionsProject(t, srv.Server, projectID)
 	conn := decisionsConnector(t, a, proj, srv.Server, projectID)
 
-	_, err := conn.Pull(context.Background(), bowrainconn.PullOptions{})
+	_, err := conn.Pull(context.Background(), venueconn.PullOptions{})
 	require.NoError(t, err)
 	require.NoError(t, conn.Close())
 
 	again := decisionsConnector(t, a, proj, srv.Server, projectID)
-	_, err = again.Pull(context.Background(), bowrainconn.PullOptions{})
+	_, err = again.Pull(context.Background(), venueconn.PullOptions{})
 	require.NoError(t, err)
 	require.NoError(t, again.Close())
 

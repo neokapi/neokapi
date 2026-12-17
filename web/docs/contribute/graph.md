@@ -14,7 +14,7 @@ interface for concept management. The framework ships a SQLite backend
 (adjacency tables) for local and CLI use, and a server deployment can add its own
 backend behind the same interface.
 
-## Architecture
+## Architecture {#architecture}
 
 <PhaseFlow
   nodes={[
@@ -43,7 +43,7 @@ label, and a map of properties. An **edge** joins two nodes under a label and
 may carry a **validity** (a `ValidFrom`/`ValidTo` interval plus a set of tags),
 so a query can ask the graph a question at a point in time and within a scope. Both are defined in [Key Types](#key-types) below.
 
-## GraphStore Interface
+## GraphStore Interface {#graphstore-interface}
 
 ```go
 type GraphStore interface {
@@ -83,9 +83,9 @@ type GraphStore interface {
 }
 ```
 
-## Key Types
+## Key Types {#key-types}
 
-### Node
+### Node {#node}
 
 ```go
 type Node struct {
@@ -97,7 +97,7 @@ type Node struct {
 }
 ```
 
-### Edge
+### Edge {#edge}
 
 ```go
 type Edge struct {
@@ -112,7 +112,7 @@ type Edge struct {
 }
 ```
 
-### Direction
+### Direction {#direction}
 
 ```go
 type Direction int
@@ -123,7 +123,7 @@ const (
 )
 ```
 
-### Path
+### Path {#path}
 
 ```go
 type Path struct {
@@ -132,7 +132,7 @@ type Path struct {
 }
 ```
 
-## Temporal Validity
+## Temporal Validity {#temporal-validity}
 
 Edges can carry temporal bounds and tag-based scoping:
 
@@ -144,7 +144,7 @@ type Validity struct {
 }
 ```
 
-### Scope Matching
+### Scope Matching {#scope-matching}
 
 A `Scope` represents an evaluation point:
 
@@ -181,7 +181,7 @@ edge.Validity.IsActive()
 edge.Validity.IsExpired()
 ```
 
-## Edge Labels
+## Edge Labels {#edge-labels}
 
 Labels are aligned with W3C SKOS vocabulary for terminology interoperability:
 
@@ -214,7 +214,7 @@ graph.LabelCompetitor  // "COMPETITOR": voice → competitor term
 
 `InverseLabel()` returns the inverse of directional labels (e.g., `BROADER` -> `NARROWER`).
 
-## SQLite Backend
+## SQLite Backend {#sqlite-backend}
 
 ```go
 import (
@@ -233,9 +233,9 @@ edges in Go after retrieval.
 
 The SQLite backend has no native Cypher support, so `CypherQuery` and `CypherExec` return the sentinel `graph.ErrCypherNotSupported`. A server-side deployment can supply a backend with native Cypher support behind the same interface.
 
-## Usage Examples
+## Usage Examples {#usage-examples}
 
-### Building a Concept Hierarchy
+### Building a Concept Hierarchy {#building-a-concept-hierarchy}
 
 ```go
 store, _ := graphstore.NewSQLiteGraphStore(db)
@@ -263,7 +263,7 @@ path, _ := store.ShortestPath(ctx, "dog", "animal", 10)
 // path.Edges = [e2, e1]
 ```
 
-### Temporal Edges
+### Temporal Edges {#temporal-edges}
 
 ```go
 start := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -285,8 +285,8 @@ neighbors, _ := store.NeighborsScoped(ctx, "old-term", graph.Outgoing, scope, gr
 
 Use `FindNodes`, `Neighbors`, and `ShortestPath` for portable queries that work across all backends.
 
-## Related
+## Related {#related}
 
-- [C-03: The context store and graph](/contribute/architecture/context/c-03-context-store-and-graph): how the context graph uses this store.
+- [The context store and graph](/contribute/architecture/context/context-store-and-graph): how the context graph uses this store.
 - [Project store](/kapi/project-store): where the graph tables sit in a kapi project.
 - [Interface Reference](/contribute/interfaces): the framework's other Go contracts.

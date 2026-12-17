@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"sort"
+	"time"
 
 	"github.com/neokapi/neokapi/bowrain/analytics"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
@@ -73,6 +74,18 @@ type syncPushManifest struct {
 	// scopes deletion: a property key outside this set was written by someone
 	// this push knows nothing about, and survives it. See keepDeclaredProperties.
 	BlockPropertyKeys []string `json:"block_property_keys"`
+	// Preview makes the push a preview (#4487): the content only, into an
+	// overlay stream over main. The worker creates the overlay on the first
+	// one, and the push publishes EventPreviewPushed, which nothing that
+	// drafts with AI hears.
+	Preview bool `json:"preview,omitempty"`
+	// Origin is where a preview's overlay came from. The worker records it
+	// on the overlay it creates.
+	Origin *venue.OverlayOrigin `json:"origin,omitempty"`
+	// Head is the commit a preview's content was built from, or "". The
+	// worker clears the overlay's content head before the content lands
+	// and records this once it has (store.Stream.Drafts).
+	Head string `json:"head,omitempty"`
 	// Scope is the set of paths this push is authoritative over: the recipe's
 	// globs (with its exclusions negated), or the resolved paths of a scoped
 	// push. Within it the declared tree is exactly what the project holds;
@@ -132,6 +145,10 @@ func markJobFailed(ctx context.Context, deps *WorkerDeps, jobID, reason string) 
 		slog.Error("could not record sync job failure", "job_id", jobID, "reason", reason, "error", err)
 	}
 }
+
+// pushJudgements is how many times a push is judged before it fails because the
+// decisions ledger moves each time.
+const pushJudgements = 3
 
 // processSyncPushJob handles the sync protocol push (Bowrain AD-009).
 // It reads the manifest, downloads chunks, deserializes protobuf,
@@ -202,19 +219,62 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 	// "unreachable"), so a create that loses that race is not an error. One
 	// that fails for any other reason leaves the chunks below writing into a
 	// stream that does not exist, which is worth a line in the log.
-	if bs, canBranch := deps.ContentStore.(store.StreamBranchStore); canBranch && stream != "main" {
-		if _, err := deps.ContentStore.GetStream(ctx, projectID, stream); err != nil {
+	//
+	// A preview creates an overlay, and a stream keeps the kind it was made
+	// with. The commit handler refused a mismatch already; this refuses the
+	// one a push committed beside it could have made since.
+	bs, canBranch := deps.ContentStore.(store.StreamBranchStore)
+	if manifest.Preview && (!canBranch || stream == "main") {
+		markJobFailed(ctx, deps, job.ID, "a preview push needs an overlay stream, which this server cannot make here")
+		return fmt.Errorf("preview push to %q: no overlay stream", stream)
+	}
+	if canBranch && stream != "main" {
+		existing, err := deps.ContentStore.GetStream(ctx, projectID, stream)
+		if err != nil {
+			var kind store.StreamKind
+			if manifest.Preview {
+				kind = store.StreamKindOverlay
+			}
 			baseCursor, _ := deps.ContentStore.LatestCursor(ctx, projectID, "main")
-			if cerr := bs.CreateStream(ctx, &store.Stream{
+			created := &store.Stream{
 				ProjectID:  projectID,
 				Name:       stream,
+				Kind:       kind,
 				Parent:     "main",
 				BaseCursor: baseCursor,
 				Visibility: store.StreamPublic,
-			}); cerr != nil {
+			}
+			if manifest.Preview && manifest.Origin != nil {
+				created.SetOrigin(*manifest.Origin)
+			}
+			if cerr := bs.CreateStream(ctx, created); cerr != nil {
 				slog.Warn("could not auto-create stream for sync push",
 					"project_id", projectID, "stream", stream, "error", cerr)
 			}
+			if manifest.Preview {
+				// A create that lost a race to a push that is no preview
+				// made a branch stream, which a preview may not write.
+				existing, err = deps.ContentStore.GetStream(ctx, projectID, stream)
+				if err != nil {
+					markJobFailed(ctx, deps, job.ID, "the overlay stream could not be created")
+					return fmt.Errorf("preview push to %q: create overlay: %w", stream, err)
+				}
+			}
+		}
+		if existing != nil && existing.IsOverlay() != manifest.Preview {
+			reason := fmt.Sprintf("stream %q is a branch stream, and a preview push lands only in an overlay", stream)
+			if existing.IsOverlay() {
+				reason = fmt.Sprintf("stream %q is an overlay, which takes only a preview push", stream)
+			}
+			markJobFailed(ctx, deps, job.ID, reason)
+			return errors.New(reason)
+		}
+		// A create that lost a race to a preview of another origin made that
+		// origin's overlay, which this preview may not write.
+		if existing != nil && manifest.Preview && manifest.Origin != nil && existing.Origin() != *manifest.Origin {
+			reason := fmt.Sprintf("stream %q is the overlay of %s, and this preview is for %s", stream, existing.Origin(), *manifest.Origin)
+			markJobFailed(ctx, deps, job.ID, reason)
+			return errors.New(reason)
 		}
 	}
 
@@ -283,12 +343,35 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		sourceLocale = projectRow.DefaultSourceLanguage
 	}
 
+	// A pattern the push read no file under removes nothing. This reads the
+	// whole declared tree, so it runs before a preview narrows the tree to what
+	// differs from main.
+	manifest.Scope = manifest.Scope.Enumerated(manifest.Tree)
+
 	// 2. Stage every chunk. Nothing is written here: the chunks are
 	// downloaded, verified against the hashes the manifest promised, decoded,
 	// and checked against the state the push started from.
+	// A preview writes only what differs from main into its overlay
+	// (worker_sync_overlay.go).
+	var overlay *overlayChange
+	if manifest.Preview {
+		if err := clearContentHead(ctx, deps, projectID, stream); err != nil {
+			markJobFailed(ctx, deps, job.ID, "the overlay's content head could not be cleared")
+			return fmt.Errorf("preview push to %q: %w", stream, err)
+		}
+		overlay, err = overlayDifferences(ctx, deps, projectID, stream, &manifest)
+		if err != nil {
+			markJobFailed(ctx, deps, job.ID, "the overlay could not be compared with main")
+			return fmt.Errorf("preview push to %q: %w", stream, err)
+		}
+	}
+
 	staged, err := stagePush(ctx, deps, job, &manifest, projectID, stream, itemMetaMap)
 	if err != nil {
 		return err
+	}
+	if overlay != nil {
+		staged = overlay.keep(staged)
 	}
 
 	// Which document each declared entry IS, resolved against what the project
@@ -309,6 +392,7 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 			markJobFailed(ctx, deps, job.ID, "invalid decisions payload")
 			return fmt.Errorf("parse manifest decisions: %w", err)
 		}
+		decisions = standingDecisions(decisions)
 	}
 
 	var termsEdits *apiclient.TermsEdits
@@ -333,6 +417,13 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 			return fmt.Errorf("parse manifest edition writes: %w", err)
 		}
 	}
+	// A preview carries content only. The commit refuses one that carries
+	// decisions or writes; the worker refuses it again, so no decision record
+	// a client names, decider included, reaches an overlay through a push.
+	if manifest.Preview && (len(decisions) > 0 || len(writes) > 0) {
+		markJobFailed(ctx, deps, job.ID, "a preview push carries content only")
+		return fmt.Errorf("preview push to %q carries decisions or writes", stream)
+	}
 
 	// The platform is authoritative for review governance. Everything the
 	// gate needs is resolved here, before the transition opens: which rows
@@ -340,14 +431,18 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 	// hand, the workspace policy, and the pusher's review permission for each
 	// language a verdict or a withdrawn establishment names. A push that carries
 	// neither resolves no permission at all.
-	gov, gerr := newPushGovernor(ctx, deps, projectID, stream, workspaceID, projectRow.DefaultSourceLanguage, manifest.ActorID, manifest.ActorReview, staged, decisions)
-	if gerr != nil {
-		markJobFailed(ctx, deps, job.ID, gerr.Error())
-		return gerr
-	}
+	//
 	// A translation somebody wrote by hand on their checkout is theirs to the
 	// gate, whichever push carried the write.
-	if err := gov.noteWriters(ctx, deps, projectID, stream, staged, decisions, writes); err != nil {
+	judge := func() (*pushGovernor, error) {
+		g, err := newPushGovernor(ctx, deps, projectID, stream, workspaceID, projectRow.DefaultSourceLanguage, manifest.ActorID, manifest.ActorReview, staged, decisions, plan.MovedFrom)
+		if err != nil {
+			return nil, err
+		}
+		return g, g.noteWriters(ctx, deps, projectID, stream, staged, decisions, writes, plan.MovedFrom)
+	}
+	gov, err := judge()
+	if err != nil {
 		markJobFailed(ctx, deps, job.ID, err.Error())
 		return err
 	}
@@ -401,7 +496,8 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		}
 		// The context ledger and the terminology after the content, on the
 		// same transaction: either failing rolls the content back with it.
-		if parts.Ledger, aerr = applyPushLedger(ctx, tx, projectID, manifest.ActorID, deps.People, ledger); aerr != nil {
+		var carried termspush.Carried
+		if parts.Ledger, carried, aerr = applyPushLedger(ctx, tx, projectID, manifest.ActorID, deps.People, ledger); aerr != nil {
 			return fmt.Errorf("context ledger: %w", aerr)
 		}
 		// The project's governance document and recipe settings follow the
@@ -409,8 +505,9 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		if aerr = gov.materializeGovernance(ctx, tx, projectID, workspaceID, ledger); aerr != nil {
 			return fmt.Errorf("governance: %w", aerr)
 		}
-		termsResult, aerr = applyPushTerms(ctx, st, manifest.WorkspaceSlug, workspaceID, stream, pushTerms{
+		termsResult, aerr = applyPushTerms(ctx, st, manifest.WorkspaceSlug, workspaceID, projectID, stream, pushTerms{
 			Edits: termsEdits, Author: manifest.TermsAuthor, OnBehalfOf: manifest.TermsOnBehalfOf, Actor: manifest.ActorID,
+			Carried: carried,
 		})
 		if aerr != nil {
 			return fmt.Errorf("terms: %w", aerr)
@@ -450,11 +547,11 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		return tx.RecordPushApply(ctx, job.ID, record)
 	}
 
-	var aerr error
-	if deps.PushTransition != nil {
-		aerr = deps.PushTransition(ctx, apply)
-	} else {
-		aerr = applier.ApplyPush(ctx, func(tx store.PushApplier) error {
+	transition := func() error {
+		if deps.PushTransition != nil {
+			return deps.PushTransition(ctx, apply)
+		}
+		return applier.ApplyPush(ctx, func(tx store.PushApplier) error {
 			// No shared-pool transition: the voice store cannot join this
 			// transaction. It is read, so collections still bind the profile
 			// they name, and a voice write is refused rather than made through
@@ -467,6 +564,17 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 			}
 			return apply(PushStores{Content: tx, Voice: voice})
 		})
+	}
+	aerr := transition()
+	for range pushJudgements - 1 {
+		if !errors.Is(aerr, errJudgeAgain) {
+			break
+		}
+		// Nothing was written. The push is judged by what the ledger holds now.
+		if gov, aerr = judge(); aerr != nil {
+			break
+		}
+		aerr = transition()
 	}
 	if errors.Is(aerr, errPushAlreadyApplied) {
 		// Another run of this job committed between the marker read above and
@@ -598,6 +706,13 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 	// rather than failing the job. The bucket-lifecycle backstop (a TTL rule on
 	// the staging prefix) lives in bowrain-infra.
 	reclaimPushBlobs(ctx, deps, job.ID, manifestKey, manifest.Chunks)
+
+	if overlay != nil {
+		if err := recordOverlay(ctx, deps, projectID, stream, overlay.Removed, manifest.Head, time.Now()); err != nil {
+			slog.Warn("sync push: recording the overlay's removals failed; the next preview records them",
+				"project_id", projectID, "stream", stream, "error", err)
+		}
+	}
 
 	completed := newPushApplyRecord(parts, outcome, contextResult, termsResult)
 	completed.Correlation = correlation

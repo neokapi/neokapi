@@ -25,7 +25,7 @@ have the same switcher.
   outdated="wording"
 />
 
-## Real-time collaboration
+## Real-time collaboration {#real-time-collaboration}
 
 When teammates open the same project, you see their names and avatars on the
 blocks they are editing. Their edits and reviews appear in your editor without
@@ -47,11 +47,11 @@ saved content.
 
 See [Real-time collaboration](/server/collaboration) for the full picture.
 
-## Two views
+## Two views {#two-views}
 
 The editor has two views, toggled from the header:
 
-### Visual
+### Visual {#visual}
 
 The default view places an inline editing card over a formatted document
 preview, so you edit each block in the context it appears in. The card shows the
@@ -64,7 +64,7 @@ block in view. The preview can render source, target, or pseudo content.
 Use the Visual view for careful, in-context editing, especially of blocks with
 inline tags, where the surrounding layout matters.
 
-### Table
+### Table {#table}
 
 The Table view lists every block in a two-column grid (source and target) with a
 status accent on the left edge. Click or double-click a target cell to edit it
@@ -77,7 +77,7 @@ Use the Table view to scan a file and edit many blocks quickly.
 Both views share the same data, inline editor and chip rendering. Switching
 views changes only how the file is laid out.
 
-## Inline tags
+## Inline tags {#inline-tags}
 
 Many document formats contain inline markup (bold, links, placeholders, and so
 on) that the editor handles for you. In the default **formatted view**, text
@@ -102,24 +102,24 @@ Tags look and behave the same in every file format. See
 [Inline formatting](https://neokapi.github.io/framework/inline-formatting)
 for more details.
 
-## Per-block context
+## Per-block context {#per-block-context}
 
 The Visual card shows the context for the selected block:
 
-### Checks
+### Checks {#checks}
 
 The findings the last run produced for the block, each with a severity, a
 type and a message, and the voice findings from the profile that applies at the
 block's point.
 
-### Memory matches
+### Memory matches {#memory-matches}
 
 Content memory matches for the block, each with a score (green for a 100%
 exact match, yellow for fuzzy), the match type, the stored source and target,
 and an **Apply** button that copies the match into the target, with the tags
 and variables the match contains.
 
-### Terms
+### Terms {#terms}
 
 Terms found in the block appear in the term sidebar with their source term,
 suggested target term(s), lifecycle status (preferred, approved, admitted,
@@ -135,25 +135,25 @@ saved translation and its tags stay where they are.
   }}
 />
 
-## Entities
+## Entities {#entities}
 
 Select text in the source and press **⌘E** (Cmd+E / Ctrl+E) to mark it as an
 entity, for example a product name to leave untranslated. Marked entities are
 highlighted in the source and listed in the block context.
 
-## Progress tracking
+## Progress tracking {#progress-tracking}
 
 The progress bar shows progress with colour-coded segments: gray (not
 started), yellow (draft), blue (translated), green (reviewed), plus a
 percentage, an `X/Y translated` counter, and a per-status breakdown. It updates
 in real time as you work.
 
-## Status bar
+## Status bar {#status-bar}
 
 The bottom of the editor shows the current block position (Block N of M), source
 word and character counts, and target word counts.
 
-## Keyboard shortcuts
+## Keyboard shortcuts {#keyboard-shortcuts}
 
 | Key                           | Action                            |
 | ----------------------------- | --------------------------------- |
@@ -163,7 +163,7 @@ word and character counts, and target word counts.
 | **⌘E**                        | Mark selected source text as an entity |
 | **Ctrl+1** through **Ctrl+9** | Insert tag from the palette       |
 
-## File-wide operations
+## File-wide operations {#file-wide-operations}
 
 The header switcher's **Pre-process** view runs operations over the whole
 file, before or instead of per-block editing.
@@ -181,7 +181,7 @@ file, before or instead of per-block editing.
 
 Each operation reports how many blocks it filled.
 
-## File export
+## File export {#file-export}
 
 Click **Export** in the header to download the file in its original format
 with all translations applied. The browser and the desktop app both download

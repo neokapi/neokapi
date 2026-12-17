@@ -48,9 +48,7 @@ func (a *App) OpenTermsSQLite(cmd Command) (terms.Terminology, string, func(), e
 // so `kapi terms lookup`/`import` see the same vocabulary `kapi check --ship`
 // and `kapi term-check` enforce. Outside a project it falls back to ./terms.db.
 func (a *App) ResolveTermsCmdStore(cmd Command) (StoreSelection, error) {
-	name, _ := cmd.Flags().GetString("name")
-	local, _ := cmd.Flags().GetBool("local")
-	file, _ := cmd.Flags().GetString("file")
+	name, local, file := resourceFlags(cmd)
 	if name == "" && file == "" && !local {
 		sel, err := a.ResolveTermsStore(cmd, project.GovernancePoint{})
 		if err != nil {

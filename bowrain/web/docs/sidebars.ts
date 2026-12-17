@@ -1,20 +1,9 @@
 import type { SidebarsConfig } from "@docusaurus/plugin-content-docs";
 
-// One sidebar per top-level navbar section.
-//
-//   gettingStartedSidebar: what the platform is, how content stays current,
-//                          and the routes in; anchored to the site root
-//   usingBowrainSidebar:   the product, organized by what you do; shared
-//                          across the browser and desktop clients. Context
-//                          governance leads; the multilingual surfaces
-//                          (editor, memory) follow as the extension.
-//   cliSidebar:            the developer/CI connector: kapi + the bowrain
-//                          plugin. One route among the connectors, not the
-//                          default way into the platform.
-//   forDevelopersSidebar:  self-hosting + the developer/ engineering docs
-//
-// Section headings use `collapsible: false` so they render as static labels
-// rather than collapsible menus, consistent with the kapi docs site pattern.
+// Each navbar section has its own sidebar. The browser and desktop share
+// the task guides. The checkout connector has its own command reference.
+// The developer sidebar separates architecture from implementation.
+// Static headings use `collapsible: false`.
 const sidebars: SidebarsConfig = {
   gettingStartedSidebar: [
     {
@@ -67,6 +56,8 @@ const sidebars: SidebarsConfig = {
       items: [
         "server/review",
         "server/review-on-your-phone",
+        "server/runs",
+        "server/pull-request-previews",
       ],
     },
     {
@@ -93,6 +84,7 @@ const sidebars: SidebarsConfig = {
         "server/connectors/github",
         "server/connectors/kapi",
         "server/publish-on-brand",
+        "server/content-delivery",
         "server/flows",
         "server/automation",
       ],
@@ -216,6 +208,7 @@ const sidebars: SidebarsConfig = {
   ],
 
   forDevelopersSidebar: [
+    "developer/index",
     {
       type: "category",
       label: "Self-hosting",
@@ -234,11 +227,43 @@ const sidebars: SidebarsConfig = {
       collapsible: false,
       className: "sidebar-section-heading",
       items: [
-        "developer/server",
+        "developer/architecture/system",
+        "developer/architecture/workspace-access",
+        "developer/architecture/context-and-review",
+        "developer/architecture/execution",
+        "developer/architecture/content-and-streams",
+        "developer/architecture/convergence",
+        "developer/architecture/events",
+        "developer/architecture/connectors",
+        "developer/architecture/delivery",
         "developer/app-shells",
-        "developer/connectors",
+      ],
+    },
+    {
+      type: "category",
+      label: "Implementation",
+      collapsible: false,
+      className: "sidebar-section-heading",
+      items: [
+        "developer/server",
+        "developer/workspace-access",
+        "developer/context-storage",
+        "developer/review",
+        "developer/execution",
+        "developer/clients",
         "developer/content-store",
+        "developer/convergence",
         "developer/events",
+        "developer/connectors",
+        "developer/delivery",
+      ],
+    },
+    {
+      type: "category",
+      label: "Working on Bowrain",
+      collapsible: false,
+      className: "sidebar-section-heading",
+      items: [
         "developer/local-development",
         "developer/release",
       ],

@@ -21,7 +21,7 @@ routes into a workspace, see [Connectors](/server/connectors).
 
 :::
 
-## What it syncs
+## What it syncs {#what-it-syncs}
 
 The connector reads a single Figma file, identified by its file key.
 
@@ -30,7 +30,7 @@ The connector reads a single Figma file, identified by its file key.
 | Fetch (in) | Every text layer in the file with non-empty content. Each text layer becomes one block, named after the layer. Where the layer has a bounding box, the block has a display hint recording the frame position and a rough character-length estimate, which downstream tools can use for length-aware drafting. |
 | Publish (out) | Not supported. |
 
-## Prerequisites and credentials
+## Prerequisites and credentials {#prerequisites-and-credentials}
 
 You need a Figma file and a Figma personal access token that can read it.
 
@@ -43,7 +43,7 @@ The connector accepts the following configuration keys:
 | `name` | No | A human-readable name for the connector instance. |
 | `id` | No | A stable identifier for the connector instance. When omitted, one is derived from the file key. |
 
-## Setup
+## Setup {#setup}
 
 Add the connector from a project's **Connectors** view in the web app, or by
 posting its type and configuration to `POST /api/v1/{workspace}/connectors`.
@@ -63,7 +63,7 @@ Connectors are scoped to the workspace they are added in.
 The response returns the connector's `id`, `name`, and `category`. Use that `id`
 for subsequent fetch and status calls.
 
-## How sync works
+## How sync works {#how-sync-works}
 
 Sync is explicit: text is read only when you fetch, with **Fetch now** in the
 Connectors view or the fetch endpoint. The connector neither polls Figma nor
@@ -79,7 +79,7 @@ layer as a block on the target project's main content stream. Call
 
 The response reports how many items were fetched. A fetch stores source content
 and starts no run. Catch the content up as you would any project content, for
-example by starting a run or by letting the project's `bowrain.converge` policy
+example by starting a run or by letting the project's `server.converge` policy
 produce and review targets.
 
 To use the translated strings, export them from Bowrain or read them through
@@ -89,7 +89,7 @@ integration.
 Call `GET /api/v1/{workspace}/connectors/{id}/status` to see the connector's
 current view of the file.
 
-## Limitations
+## Limitations {#limitations}
 
 - The connector is pull-only. Figma's general REST API does not support writing
   text back, so there is no publish path; a publish call returns an error.

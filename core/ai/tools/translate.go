@@ -5,12 +5,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/neokapi/neokapi/core/constraint"
+	"log/slog"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 
+	"github.com/neokapi/neokapi/core/constraint"
+
+	"github.com/neokapi/neokapi/core/ai/internal/promptcontract"
 	"github.com/neokapi/neokapi/core/ai/prompt"
 	"github.com/neokapi/neokapi/core/blockstore"
 	corememory "github.com/neokapi/neokapi/core/memory"
@@ -107,11 +111,30 @@ type AITranslateTool struct {
 	priorMu    sync.Mutex
 	priorCache map[string]*prompt.PriorVersion
 	// configFP fingerprints the output-affecting config (provider, model, locales,
-	// term rules, voice profile). The session overlay cache stores it so a re-run with
-	// a changed model/prompt/voice re-translates instead of serving the stale
-	// cached target. See tool.OverlayConfigFingerprint.
+	// term rules, voice profile, prompt contract). The session overlay cache stores
+	// it so a re-run with a changed model/prompt/voice re-translates instead of
+	// serving the stale cached target. See tool.OverlayConfigFingerprint.
 	configFP string
+	// renderedFP is configFP as it is computed over the rendered prompt text
+	// instead of the prompt contract (prompt.Translate.RenderedFingerprint).
+	// A stored target keyed by it was made under prompt contract 1 with this
+	// configuration, and is served and stamped with configFP (restampConfig).
+	renderedFP string
+	// contract is the prompt contract this tool translates under
+	// (prompt.TranslateContract), and olderFP[i] is configFP under contract
+	// i+1, for each contract before it (madeUnder).
+	contract int
+	olderFP  []string
+	// olderPrompt is what the tool does with a stored target made under an
+	// older contract (tool.OlderPrompt). Empty keeps it.
+	olderPrompt tool.OlderPrompt
 }
+
+// PromptContract is the prompt contract new tools translate under, and
+// stamp on the AI translations they make (model.Origin.PromptContract). It
+// is prompt.TranslateContract; toolstest.RaisePromptContract raises it in a
+// test to stand for a later release.
+func PromptContract() int { return promptcontract.Current() }
 
 // translateRun is what one run of the tool counts, shared by the tools it
 // drafts placed blocks with.
@@ -157,6 +180,12 @@ func (t *AITranslateTool) forBlock(b constraint.BlockRef) *AITranslateTool {
 	if key == "" {
 		return t
 	}
+	return t.placedTool(g, key)
+}
+
+// placedTool is the tool that drafts the blocks placed at the governance g,
+// which key names (coreprofile.PlacedAt), built once and shared.
+func (t *AITranslateTool) placedTool(g coreprofile.Governance, key string) *AITranslateTool {
 	t.placedMu.Lock()
 	defer t.placedMu.Unlock()
 	if p, ok := t.placed[key]; ok {
@@ -198,6 +227,26 @@ func (t *AITranslateTool) ReusesStoredTarget(ctx context.Context, b *model.Block
 	if p := t.forBlock(constraint.BlockOf(b)); p != t {
 		return p.ReusesStoredTarget(ctx, b, stored)
 	}
+	return t.reuses(ctx, b, stored, t.olderPrompt != tool.OlderPromptRedraft)
+}
+
+// OlderPromptContract implements tool.OlderPromptReuser: the prompt contract a
+// stored target was made under, when it is older than this tool's and the
+// target would serve if it were kept.
+func (t *AITranslateTool) OlderPromptContract(ctx context.Context, b *model.Block, stored blockstore.TargetOverlay) (int, bool) {
+	if p := t.forBlock(constraint.BlockOf(b)); p != t {
+		return p.OlderPromptContract(ctx, b, stored)
+	}
+	contract, _, ok := t.madeUnder(stored.Config)
+	if !ok || contract >= t.contract {
+		return 0, false
+	}
+	return contract, t.reuses(ctx, b, stored, true)
+}
+
+// reuses is ReusesStoredTarget for this tool. keepOlder serves a target made
+// under an older prompt contract.
+func (t *AITranslateTool) reuses(ctx context.Context, b *model.Block, stored blockstore.TargetOverlay, keepOlder bool) bool {
 	if b == nil || !cachesTarget(b) {
 		return false
 	}
@@ -211,7 +260,120 @@ func (t *AITranslateTool) ReusesStoredTarget(ctx context.Context, b *model.Block
 		// keeps the draft it has, under whatever it was made, for a person.
 		return stored.ReusableFor(blockstore.AsReadSourceText(b), stored.Config, stored.ContextFingerprint())
 	}
-	return stored.ReusableFor(blockstore.AsReadSourceText(b), t.cacheFingerprint(ctx, b), tool.FeedbackFingerprint(t.contextFP, fb))
+	want := t.cacheFingerprint(ctx, b)
+	if contract, rest, ok := t.madeUnder(stored.Config); ok && (keepOlder || contract == t.contract) {
+		stored.Config = t.configFP + rest
+	}
+	return stored.ReusableFor(blockstore.AsReadSourceText(b), want, tool.FeedbackFingerprint(t.contextFP, fb))
+}
+
+// madeUnder reads a stored target's configuration as this tool's own under an
+// earlier key: the rendered-prompt fingerprint (renderedFP), which a target
+// made under prompt contract 1 carries, or the key of an older contract
+// (olderFP). It returns that contract and what follows the key (the
+// neighbourhood digest, the stamp of a rewritten source). ok is false for the
+// current key and for any other configuration.
+func (t *AITranslateTool) madeUnder(config string) (contract int, rest string, ok bool) {
+	cut := func(key string) (string, bool) {
+		if key == "" || key == t.configFP {
+			return "", false
+		}
+		rest, found := strings.CutPrefix(config, key)
+		return rest, found && (rest == "" || rest[0] == ':')
+	}
+	if rest, ok := cut(t.renderedFP); ok {
+		return 1, rest, true
+	}
+	for c, key := range t.olderFP {
+		if rest, ok := cut(key); ok {
+			return c + 1, rest, true
+		}
+	}
+	return 0, "", false
+}
+
+// restampConfig returns the current key for a stored target this tool keyed
+// under an earlier one (madeUnder). That is a target made under the current
+// contract before it had a key of its own, or one made under an older contract
+// that this tool keeps. ok is false for any other configuration, the current
+// key included, so stamping twice changes nothing.
+func (t *AITranslateTool) restampConfig(config string) (string, bool) {
+	contract, rest, ok := t.madeUnder(config)
+	if !ok || (contract < t.contract && t.olderPrompt == tool.OlderPromptRedraft) {
+		return "", false
+	}
+	return t.configFP + rest, true
+}
+
+// restampStored stamps every stored target of the session's target language
+// that this tool, or a tool it drafts a single placement with, keyed by its
+// rendered-prompt fingerprint, with the prompt-contract key. It runs once
+// when the tool opens a session, so a stored target the run never reaches is
+// stamped as well. A block placed at several points at once is stamped when
+// the run serves it (serveStored). It returns how many it stamped.
+func (t *AITranslateTool) restampStored(ctx context.Context, sess blockstore.Session) (int, error) {
+	if !sess.Capabilities().RandomAccess {
+		return 0, nil
+	}
+	tools := []*AITranslateTool{t}
+	for i := range t.placements {
+		tools = append(tools, t.placedTool(t.placements[i].Governance, strconv.Itoa(i)))
+	}
+	kind := blockstore.TargetOverlayKind(t.targetLocale)
+	var restamped []blockstore.Overlay
+	for o, err := range sess.ListOverlays(kind) {
+		if err != nil {
+			return 0, fmt.Errorf("translate: read stored targets: %w", err)
+		}
+		var stored blockstore.TargetOverlay
+		if json.Unmarshal(o.Payload, &stored) != nil {
+			continue
+		}
+		for _, tl := range tools {
+			if config, ok := tl.restampConfig(stored.Config); ok {
+				stored.Config = config
+				payload, err := json.Marshal(stored)
+				if err != nil {
+					return 0, fmt.Errorf("translate: encode stored target: %w", err)
+				}
+				restamped = append(restamped, blockstore.Overlay{Kind: o.Kind, BlockHash: o.BlockHash, Payload: payload})
+				break
+			}
+		}
+	}
+	for _, o := range restamped {
+		if err := sess.PutOverlay(o); err != nil {
+			if errors.Is(err, blockstore.ErrReadOnly) {
+				return 0, nil
+			}
+			return 0, fmt.Errorf("translate: stamp stored target: %w", err)
+		}
+	}
+	if n := len(restamped); n > 0 {
+		slog.DebugContext(ctx, "stamped stored AI translations with the prompt contract",
+			"count", n, "contract", prompt.TranslateContract, "locale", string(t.targetLocale))
+	}
+	return len(restamped), nil
+}
+
+// serveStored puts a stored target on the block when this tool reuses it, and
+// stamps it with the prompt-contract key when it carried the rendered-prompt
+// key. It reports whether the block was served.
+func (t *AITranslateTool) serveStored(ctx context.Context, sess blockstore.Session, o blockstore.Overlay, b *model.Block) bool {
+	var cached blockstore.TargetOverlay
+	if err := json.Unmarshal(o.Payload, &cached); err != nil || !t.ReusesStoredTarget(ctx, b, cached) || t.applyStored(ctx, b, cached) != nil {
+		return false
+	}
+	p := t.forBlock(constraint.BlockOf(b))
+	if config, ok := p.restampConfig(cached.Config); ok {
+		cached.Config = config
+		if payload, err := json.Marshal(cached); err == nil {
+			if err := sess.PutOverlay(blockstore.Overlay{Kind: o.Kind, BlockHash: o.BlockHash, Payload: payload}); err != nil && !errors.Is(err, blockstore.ErrReadOnly) {
+				slog.WarnContext(ctx, "stamp a stored AI translation with the prompt contract", "error", err)
+			}
+		}
+	}
+	return true
 }
 
 // applyStored puts a stored target on the block and counts the reuse. The
@@ -334,6 +496,10 @@ type AITranslateConfig struct {
 	// unit's rejections, and each draft is stamped with them
 	// (tool.FeedbackFingerprint).
 	ReviewFeedback tool.ReviewFeedbackGrant `json:"-" schema:"-"`
+	// OlderPrompt is what the tool does with a stored translation made with an
+	// older prompt contract (tool.OlderPrompt), handed by the host under
+	// tool.OlderPromptKey. Empty keeps it.
+	OlderPrompt tool.OlderPrompt `json:"-" schema:"-"`
 	// Instruction is a directive applied while translating, rendered into the
 	// prompt's Instruction section. It is the supported way to steer a
 	// translation without replacing the prompt: "Informal register", "keep
@@ -509,12 +675,15 @@ func NewAITranslateFromConfig(config map[string]any, targetLang string) (tool.To
 	if err != nil {
 		return nil, fmt.Errorf("translate config: %w", err)
 	}
+	olderPrompt, _ := config[tool.OlderPromptKey].(tool.OlderPrompt)
+	delete(config, tool.OlderPromptKey)
 
 	var cfg AITranslateConfig
 	if err := schema.ApplyConfig(config, &cfg); err != nil {
 		return nil, fmt.Errorf("translate config: %w", err)
 	}
 	cfg.ReviewFeedback = feedback
+	cfg.OlderPrompt = olderPrompt
 	cfg.OnProgress = onProgress
 	cfg.Profile = profile
 	cfg.Memory = corpus
@@ -550,7 +719,7 @@ func NewAITranslateTool(p aiprovider.LLMProvider, cfg AITranslateConfig) *AITran
 		termMap:      coreprofile.TermRuleMap(cfg.TermRules),
 		dnt:          sanitizeDNT(cfg.DNT),
 		keepSpans:    coreprofile.Governance{Profile: cfg.Profile, KeepSpansFrom: cfg.KeepSpansFrom}.KeepSpans(string(cfg.TargetLocale)),
-		voiceGuide:   coreprofile.RenderVoiceGuideCompact(cfg.Profile),
+		voiceGuide:   renderVoiceGuide(cfg.Profile),
 		instruction:  cfg.Instruction,
 		feedback:     cfg.ReviewFeedback.Units,
 		grant:        cfg.ReviewFeedback,
@@ -609,15 +778,13 @@ func NewAITranslateTool(p aiprovider.LLMProvider, cfg AITranslateConfig) *AITran
 		t.batchSize = 1
 	}
 	// Do-not-translate enforcement masks each protected span with a sentinel
-	// that must survive a single generation intact, so a tool with DNT terms
-	// translates one block per call, the batch path packs many sources into one
-	// structured-JSON generation where a per-span sentinel cannot be tracked
-	// safely. Correctness for the (small) protected set outweighs the batch win.
-	// Neighbour context also routes through the batched path (Process), which
-	// never applies the mask, so DNT downgrades context to `key`, the mask,
-	// which needs the single-block path, wins over the neighbourhood hint.
-	// A keep_span rule masks words per block the same way, so it takes the
-	// single-block path too.
+	// that must survive one generation intact, so a tool with DNT terms
+	// translates one block per call: a batch packs many sources into one
+	// structured-JSON generation where a per-span sentinel cannot be tracked.
+	// Neighbour context routes through the batched path (Process), which never
+	// applies the mask, so DNT downgrades context to `key`. A keep_span rule
+	// masks words per block the same way, so it takes the single-block path
+	// too.
 	if len(t.dnt) > 0 || len(t.keepSpans) > 0 {
 		t.batchSize = 1
 		t.concurrency = 1
@@ -630,12 +797,28 @@ func NewAITranslateTool(p aiprovider.LLMProvider, cfg AITranslateConfig) *AITran
 	}
 	t.ToolName = "translate"
 	t.ToolDescription = "Translates Blocks using AI/LLM"
-	t.configFP = aiConfigFingerprint(cfg, t.voiceGuide)
+	t.contract = promptcontract.Current()
+	t.olderPrompt = cfg.OlderPrompt
+	at := func(contract int) func(prompt.Translate) string {
+		return func(p prompt.Translate) string { return p.FingerprintAt(contract) }
+	}
+	// The keys read the voice through VoiceKey, not the prompt's wording of it
+	// (t.voiceGuide), so a rewording of the voice section keeps every key.
+	voiceKey := coreprofile.VoiceKey(cfg.Profile)
+	t.configFP = aiConfigFingerprint(cfg, voiceKey, at(t.contract))
+	t.renderedFP = aiConfigFingerprint(cfg, voiceKey, prompt.Translate.RenderedFingerprint)
+	for c := 1; c < t.contract; c++ {
+		t.olderFP = append(t.olderFP, aiConfigFingerprint(cfg, voiceKey, at(c)))
+	}
 	if len(cfg.KeepSpansFrom) > 0 {
 		// Another voice's keep_span rules shape the draft as well, so a cached
 		// draft made without them must not be served.
 		if spans, err := json.Marshal(t.keepSpans); err == nil {
 			t.configFP = tool.OverlayConfigFingerprint(t.configFP, string(spans))
+			t.renderedFP = tool.OverlayConfigFingerprint(t.renderedFP, string(spans))
+			for i := range t.olderFP {
+				t.olderFP[i] = tool.OverlayConfigFingerprint(t.olderFP[i], string(spans))
+			}
 		}
 	}
 	// Translate: writes the target locale; source stays read-only. The batched
@@ -644,23 +827,27 @@ func NewAITranslateTool(p aiprovider.LLMProvider, cfg AITranslateConfig) *AITran
 	return t
 }
 
+// renderVoiceGuide is the voice section of the translate prompt. A test
+// rewords it to show that the reuse key does not read it.
+var renderVoiceGuide = coreprofile.RenderVoiceGuideCompact
+
 // aiConfigFingerprint hashes the AI translate settings that change a block's
 // output, so the session overlay cache reuses a cached target only when they are
 // unchanged. The API key, batch sizing, and progress callback do not shape the
 // result and are excluded.
 //
-// Everything prompt-shaped (the task and constraint wording, the instruction,
-// the voice profile guidance, the term rules, the locales) enters through the
-// prompt builder's own Fingerprint, hashed from the text it actually renders.
-// Listing those inputs here by hand would mean that rewording a prompt (which
-// changes output) left the fingerprint untouched, and cached targets produced by
-// the old prompt would be served as if current.
-func aiConfigFingerprint(cfg AITranslateConfig, voiceGuide string) string {
+// Everything prompt-shaped (the prompt contract, the instruction, the voice
+// profile as coreprofile.VoiceKey renders it, the term rules, the locales)
+// enters through promptFP, which
+// is the prompt builder's Fingerprint (the contract key) or its
+// RenderedFingerprint (the key a stored target made under prompt contract 1
+// carries).
+func aiConfigFingerprint(cfg AITranslateConfig, voiceKey string, promptFP func(prompt.Translate) string) string {
 	p := prompt.Translate{
 		SourceLocale:   cfg.SourceLocale,
 		TargetLocale:   cfg.TargetLocale,
 		Instruction:    cfg.Instruction,
-		VoiceGuide:     voiceGuide,
+		VoiceGuide:     voiceKey,
 		PreferredTerms: coreprofile.TermRuleMap(cfg.TermRules),
 		DoNotTranslate: coreprofile.DoNotTranslateTerms(cfg.TermRules),
 	}
@@ -684,7 +871,7 @@ func aiConfigFingerprint(cfg AITranslateConfig, voiceGuide string) string {
 		"ai",
 		cfg.Provider,
 		cfg.Model,
-		p.Fingerprint(),
+		promptFP(p),
 		contextPolicy,
 		reuse,
 	)
@@ -721,6 +908,9 @@ func (t *AITranslateTool) SessionProcess(
 	in <-chan *model.Part,
 	out chan<- *model.Part,
 ) error {
+	if _, err := t.restampStored(ctx, sess); err != nil {
+		return err
+	}
 	if t.batchSize > 1 || t.concurrency > 1 {
 		// Batched path has its own goroutine fan-out; session-aware
 		// hydration is a sequential optimisation. Let the batch
@@ -791,11 +981,8 @@ func (t *AITranslateTool) sessionHandleBlock(
 	// neither served nor stored (cachesTarget).
 	cacheable := cachesTarget(block)
 	if randomAccess && cacheable && !t.leavesProducedAlone(ctx, block) {
-		if sc, err := sess.GetOverlay(overlayKind, hash); err == nil && len(sc.Payload) > 0 {
-			var cached blockstore.TargetOverlay
-			if err := json.Unmarshal(sc.Payload, &cached); err == nil && t.ReusesStoredTarget(ctx, block, cached) && t.applyStored(ctx, block, cached) == nil {
-				return nil
-			}
+		if sc, err := sess.GetOverlay(overlayKind, hash); err == nil && len(sc.Payload) > 0 && t.serveStored(ctx, sess, sc, block) {
+			return nil
 		}
 	}
 
@@ -879,16 +1066,13 @@ func (t *AITranslateTool) processBatchedWithSession(
 				// to the batch path, which knows both. A cache miss is a cost; a
 				// cache hit under the wrong neighbourhood is a wrong answer.
 				if caps.RandomAccess && t.contextPolicy != ContextNeighbours && cachesTarget(block) && !t.leavesProducedAlone(ctx, block) {
-					if sc, err := sess.GetOverlay(overlayKind, blockstore.OverlayKey(ctx, block.ID, block.SourceText())); err == nil && len(sc.Payload) > 0 {
-						var cached blockstore.TargetOverlay
-						if err := json.Unmarshal(sc.Payload, &cached); err == nil && t.ReusesStoredTarget(ctx, block, cached) && t.applyStored(ctx, block, cached) == nil {
-							select {
-							case out <- part:
-							case <-ctx.Done():
-								return
-							}
-							continue
+					if sc, err := sess.GetOverlay(overlayKind, blockstore.OverlayKey(ctx, block.ID, block.SourceText())); err == nil && len(sc.Payload) > 0 && t.serveStored(ctx, sess, sc, block) {
+						select {
+						case out <- part:
+						case <-ctx.Done():
+							return
 						}
+						continue
 					}
 				}
 				if !forward(part) {
@@ -1336,6 +1520,7 @@ func (t *AITranslateTool) aiOrigin(ctx context.Context, key string) model.Origin
 		Profile:            t.profileID,
 		ProfileVersion:     t.profileVersion,
 		ContextFingerprint: tool.FeedbackFingerprint(t.contextFP, t.feedback.ForBlock(ctx, key)),
+		PromptContract:     t.contract,
 	}
 }
 

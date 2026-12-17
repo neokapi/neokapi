@@ -135,7 +135,7 @@ document the MCP `context_search` tool returns.
 | what applies **here**? | `kapi context <path>` | call `context_read`, or read `context://<path>` |
 | what do we know about **this**? | `kapi context search <query>` | call `context_search` |
 
-### An answer with nothing in it
+### An answer with nothing in it {#an-answer-with-nothing-in-it}
 
 For a project with nothing recorded, the answer states that:
 
@@ -167,7 +167,7 @@ Suggestions can raise an answer from `empty` to `thin` and never to `covered`.
 `coverage` describes the answer, so a search for a word nobody here has written
 about is `empty` however much the project stores elsewhere.
 
-## Rules and suggestions
+## Rules and suggestions {#rules-and-suggestions}
 
 A new project starts with no rules. Rules come from ordinary work: an
 assistant notes the name the files always use, or the word you changed in its
@@ -312,7 +312,7 @@ a term is reworded. The [project file
 reference](/reference/project-file#profiles-and-channels) covers the field
 shapes in full.
 
-### Further axes
+### Further axes {#further-axes}
 
 A project can declare further dimensions its content varies along, under
 `defaults.coordinates`. Every collection inherits them, and a collection that
@@ -412,7 +412,7 @@ two ways.
 `kapi context <path> --explain` shows which of these chose the voice for that
 file.
 
-### Guidance with dates
+### Guidance with dates {#guidance-with-dates}
 
 A product's guidance can apply for a limited period, given as a date or an RFC3339
 instant. `valid_from` is inclusive and `valid_to` exclusive, so a `valid_to`
@@ -457,7 +457,7 @@ renderings per language. The guidance you write for the source applies to every
 language, and [the kapi loop](/kapi/convergence) updates the languages when the
 source changes.
 
-## Sharing context
+## Sharing context {#sharing-context}
 
 The context is stored in your workspace on this machine, shared by every clone and
 worktree of the project. To share it with the rest of the team, connect the
@@ -465,7 +465,7 @@ project to a server that keeps its context and run `kapi context sync`.
 [Sharing context](/kapi/context-portability) covers the `context:` block,
 backups, and reading context files into a project.
 
-## Related
+## Related {#related}
 
 - [Growing context](/kapi/context-decisions): noting a rule with the evidence behind it, reviewing suggestions, and going back to an earlier state.
 - [Sharing context](/kapi/context-portability): `kapi context sync`, and storing a project's context in one file.

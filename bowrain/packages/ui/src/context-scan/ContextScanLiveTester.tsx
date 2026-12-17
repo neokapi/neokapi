@@ -6,6 +6,7 @@ import { VoiceScoreGauge } from "../voice/VoiceScoreGauge";
 import { complianceBar } from "../voice/complianceBar";
 import { VoiceFindingsList } from "../voice/VoiceFindingsList";
 import { useCheckVoiceDraft } from "../hooks/useContextScanApi";
+import { t } from "@neokapi/i18n-react/runtime";
 
 export interface ContextScanLiveTesterProps {
   /** The draft under review — checks run against the current edits. */
@@ -60,7 +61,10 @@ export function ContextScanLiveTester({ profile, debounceMs = 500 }: ContextScan
             <p className="text-xs text-muted-foreground">
               {result.findings.length === 0
                 ? "No rule violations in this sample."
-                : `${result.findings.length} finding${result.findings.length === 1 ? "" : "s"} against the draft rules.`}
+                : t(
+                    "{count, plural, one {# finding against the draft rules.} other {# findings against the draft rules.}}",
+                    { count: result.findings.length },
+                  )}
             </p>
           </div>
           {result.findings.length > 0 && <VoiceFindingsList findings={result.findings} scanned />}

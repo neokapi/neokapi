@@ -53,6 +53,7 @@ import type { RelationItem } from "./grouping";
 import { buildRelationView, neighbourIds } from "./relations-group";
 import type { RelationView } from "./relations-group";
 import { useResource } from "./useResource";
+import { t } from "@neokapi/i18n-react/runtime";
 
 export interface RelationsPanelProps extends ConceptSectionProps {
   /** Neighbours per lane past which the lane collapses by default. */
@@ -295,7 +296,7 @@ function NeighbourChip({
           type="button"
           onClick={() => onRemove(item.relation.id)}
           disabled={busy}
-          aria-label={`Remove relation to ${label}`}
+          aria-label={t("Remove relation to {concept}", { concept: label })}
           className="mr-1 grid size-4 place-items-center rounded-full text-muted-foreground opacity-0 transition-opacity hover:bg-destructive/15 hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100 disabled:pointer-events-none"
         >
           <X className="size-3" />
@@ -374,9 +375,9 @@ function AddRelationDialog({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {RELATION_TYPES.map((t) => (
-                  <SelectItem key={t} value={t}>
-                    {relationLabel(t)}
+                {RELATION_TYPES.map((type) => (
+                  <SelectItem key={type} value={type}>
+                    {relationLabel(type)}
                   </SelectItem>
                 ))}
               </SelectContent>

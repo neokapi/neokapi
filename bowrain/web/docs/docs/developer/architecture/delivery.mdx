@@ -1,0 +1,57 @@
+---
+title: Content delivery
+description: How Bowrain publishes a project's translations behind a CDN, which part may write there, and how a publication is taken down.
+---
+
+import { KapiLink } from "@neokapi/docs-shared";
+
+# Content delivery
+
+The bundle layout, the delivery bars, the reader's rules and its fallback are
+the contract in
+<KapiLink to="/next/contribute/architecture/server/content-delivery">Content delivery</KapiLink>.
+This page says how Bowrain publishes and revokes bundles.
+
+## The worker publishes, the server asks {#the-worker-publishes}
+
+Only the worker writes the delivery bucket. Its task role is the one
+principal allowed to, so a fault in the API cannot put content on the public
+address. The server's part is to ask, through events on the bus:
+
+- when a project's main stream goes quiet after content converged on it;
+- when a manager asks for a publication now;
+- when a project stops being publishable or its workspace is deleted, for a
+  revocation.
+
+The worker's publisher handles these in a durable consumer group, so a
+request made during a deploy is not lost.
+
+## Publishability is checked at the last moment {#publishability}
+
+The publisher checks that the project may publish when it starts and again
+just before it makes the new bundle the latest one, because building a bundle
+takes a while. A project that stopped publishing in between gets nothing new,
+and its prefix is cleared. Publications and revocations of one project are
+serialized by a lock in PostgreSQL, so a publication still running cannot land
+after a revocation.
+
+## Content-addressed, so cheap to repeat {#content-addressed}
+
+A publication walks the stream's translations in bounded batches, admits each
+through its language's delivery bar, and writes record sets keyed by their
+digest. A set the bucket already holds is not written again, and a manifest
+identical to the current one moves nothing. Only the pointer changes, and only
+the pointer is invalidated on the CDN.
+
+## Revocation {#revocation}
+
+The server asks for a revocation only after the change that caused it has
+committed. The worker checks publishability again, so a project that publishes
+again by then keeps its bundles. Otherwise it removes the pointers first, so
+builds stop finding a bundle before its parts go, then the manifests and the
+objects, and invalidates the project's prefix on the CDN.
+
+## Implementation pages {#implementation-pages}
+
+- [Content delivery implementation](/developer/delivery): the events, the publishability checks, the bucket keys and cache headers Bowrain sets, configuration
+- [Configuration](/server/configuration#worker-environment-variables): the `CONTENT_DELIVERY_*` variables

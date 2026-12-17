@@ -9,7 +9,7 @@ import (
 )
 
 // ProjectServer describes where a project's `kapi up` runs. A project whose
-// recipe declares a `bowrain:` block is Bowrain-connected: the canonical run
+// recipe declares a `server:` block is Bowrain-connected: the canonical run
 // executes on the server. The desktop still runs the local engine for "Bring
 // up to date", so the UI discloses the venue honestly rather than implying a
 // remote run happened.
@@ -19,7 +19,7 @@ import (
 // dependency, since schema is the Apache-2.0 recipe vocabulary the desktop
 // already imports.
 type ProjectServer struct {
-	// Connected reports whether the recipe carries a `bowrain:` block with a URL.
+	// Connected reports whether the recipe carries a `server:` block with a URL.
 	Connected bool `json:"connected"`
 	// URL is the compound project URL exactly as written in the recipe.
 	URL string `json:"url,omitempty"`

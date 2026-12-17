@@ -83,10 +83,10 @@ type WorkspaceProject struct {
 }
 
 // ProjectSharing is where a project's context is kept and how far it reaches:
-// this machine's workspace, or the Bowrain server the recipe's `bowrain:`
+// this machine's workspace, or the Bowrain server the recipe's `server:`
 // block connects it to.
 type ProjectSharing struct {
-	// Kind is local or bowrain.
+	// Kind is local or server.
 	Kind string `json:"kind"`
 	// Location is where a shared backend keeps the context, as kapi context
 	// backend prints it.

@@ -10,36 +10,44 @@ import {
   TableRow,
   cn,
 } from "@neokapi/ui-primitives";
-import type { ConvergenceRun, ConvergenceRunState } from "../types/api";
+import {
+  isHeldRun,
+  type ConvergenceRun,
+  type ConvergenceRunState,
+  type ConvergenceStream,
+} from "../types/api";
 
 const runStateColor: Record<ConvergenceRunState, string> = {
   running: "bg-info/10 text-info dark:bg-info/20 dark:text-info",
   converged: "bg-success/10 text-success dark:bg-success/20 dark:text-success",
   parked: "bg-warning/10 text-warning-ink dark:bg-warning/20",
-  paused: "bg-warning/10 text-warning-ink dark:bg-warning/20",
-  superseded: "bg-muted text-muted-foreground",
   canceled: "bg-muted text-muted-foreground",
   failed: "bg-destructive/10 text-destructive dark:bg-destructive/20 dark:text-destructive",
 };
 
 // Display labels for the machine run states. The wire value `converged` reads
-// as the product's "up to date", `parked` as "waiting for review" and
-// `superseded` as "replaced"; the rest keep their plain casing.
+// as the product's "up to date" and `parked` as "waiting for review"; the rest
+// keep their plain casing.
 const runStateLabel: Record<ConvergenceRunState, string> = {
   running: "Running",
   converged: "Up to date",
   parked: "Waiting for review",
-  paused: "Paused",
-  superseded: "Replaced",
   canceled: "Canceled",
   failed: "Failed",
 };
+
+/** A run parked on a hold reads as held: it waits for no person. */
+function stateLabel(run: ConvergenceRun): string {
+  if (isHeldRun(run)) return "Held";
+  return runStateLabel[run.state] ?? run.state;
+}
 
 function triggerLabel(trigger: string): string {
   const labels: Record<string, string> = {
     manual: "Manual",
     cli: "kapi up",
     push: "On push",
+    hold_released: "Hold released",
   };
   return labels[trigger] || trigger;
 }
@@ -65,6 +73,69 @@ function localeSummary(run: ConvergenceRun): string {
   return parts.length > 0 ? parts.join(" · ") : `${locales.length} locales`;
 }
 
+const streamStateLabel: Record<string, string> = {
+  working: "Working",
+  held: "Held",
+  needs_person: "Needs a person",
+  behind: "Behind",
+  converged: "Up to date",
+};
+
+const streamStateColor: Record<string, string> = {
+  working: runStateColor.running,
+  held: runStateColor.parked,
+  needs_person: runStateColor.parked,
+  behind: runStateColor.parked,
+  converged: runStateColor.converged,
+};
+
+const holdReasonLabel: Record<string, string> = {
+  ai_unavailable: "AI service unavailable",
+  needs_credits: "needs credits",
+  quota_exceeded: "monthly AI quota used",
+  source_not_ready: "source not settled",
+};
+
+/** The stream's state: a badge, the work it owes, and its languages. */
+function StreamStateRow({ stream }: { stream: ConvergenceStream }) {
+  const facts: string[] = [];
+  if (stream.work.needs_work > 0) facts.push(`${stream.work.needs_work} owed`);
+  if (stream.work.held > 0) {
+    const reason = stream.hold_reason ? holdReasonLabel[stream.hold_reason] : undefined;
+    facts.push(reason ? `${stream.work.held} held: ${reason}` : `${stream.work.held} held`);
+  }
+  if (stream.work.needs_person > 0) facts.push(`${stream.work.needs_person} need a person`);
+  const languages = stream.languages ?? [];
+  return (
+    <div
+      className="flex flex-wrap items-center gap-2 text-[11px]"
+      data-testid="stream-state"
+      data-state={stream.state}
+    >
+      <Badge
+        variant="secondary"
+        className={cn("text-[10px]", streamStateColor[stream.state] ?? "bg-muted")}
+      >
+        {streamStateLabel[stream.state] ?? stream.state}
+      </Badge>
+      {facts.length > 0 && <span className="text-muted-foreground">{facts.join(" · ")}</span>}
+      {languages.map((l) => (
+        <Badge
+          key={l.locale}
+          variant="outline"
+          className={cn(
+            "font-mono text-[10px]",
+            l.state === "passed" ? "text-success" : "text-warning-ink",
+          )}
+          title={l.state === "passed" ? "Owes no work" : "Owes work"}
+        >
+          {l.locale}
+        </Badge>
+      ))}
+    </div>
+  );
+}
+
 function ts(value?: string): string {
   if (!value) return "·";
   return new Date(value).toLocaleString();
@@ -72,6 +143,8 @@ function ts(value?: string): string {
 
 export interface ConvergenceRunsListProps {
   runs: ConvergenceRun[];
+  /** The stream's state, shown above its runs; absent from a server that predates it. */
+  stream?: ConvergenceStream | null;
   loading?: boolean;
   selectedRunId?: string | null;
   starting?: boolean;
@@ -89,6 +162,7 @@ export interface ConvergenceRunsListProps {
  */
 export function ConvergenceRunsList({
   runs,
+  stream,
   loading,
   selectedRunId,
   starting,
@@ -110,6 +184,8 @@ export function ConvergenceRunsList({
           {starting ? "Starting…" : "Run now"}
         </Button>
       </div>
+
+      {stream && <StreamStateRow stream={stream} />}
 
       {loading ? (
         <div className="space-y-2">
@@ -145,7 +221,7 @@ export function ConvergenceRunsList({
                 >
                   <TableCell>
                     <Badge className={cn("text-[10px]", runStateColor[run.state])}>
-                      {runStateLabel[run.state] ?? run.state}
+                      {stateLabel(run)}
                     </Badge>
                   </TableCell>
                   <TableCell className="text-xs">{triggerLabel(run.trigger)}</TableCell>
@@ -160,11 +236,10 @@ export function ConvergenceRunsList({
                     {ts(run.created_at)}
                   </TableCell>
                   <TableCell className="text-[11px] text-muted-foreground">
-                    {/* A paused run has not finished; its finished_at is when it paused. */}
-                    {ts(run.state === "paused" ? undefined : run.finished_at)}
+                    {ts(run.finished_at)}
                   </TableCell>
                   <TableCell className="text-right">
-                    {(run.state === "running" || run.state === "paused") && (
+                    {run.state === "running" && (
                       <Button
                         size="sm"
                         variant="ghost"

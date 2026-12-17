@@ -243,6 +243,21 @@ func (tb *InMemoryStore) RelationsOf(_ context.Context, conceptID string, scope 
 	return out, nil
 }
 
+// GetRelation returns the relation stored under id, whatever namespace the id
+// sits in.
+func (tb *InMemoryStore) GetRelation(_ context.Context, id string) (termtypes.ConceptRelation, bool, error) {
+	tb.mu.RLock()
+	defer tb.mu.RUnlock()
+
+	for _, rel := range tb.relations {
+		if rel.ID == id {
+			rel.Validity = cloneValidity(rel.Validity)
+			return rel, true, nil
+		}
+	}
+	return termtypes.ConceptRelation{}, false, nil
+}
+
 // ListRelations returns all relations, filtered by the validity scope when one
 // is given.
 func (tb *InMemoryStore) ListRelations(_ context.Context, scope *graph.Scope) ([]termtypes.ConceptRelation, error) {

@@ -23,13 +23,13 @@ The full maintainer runbook, including signing identities, secrets and the
 Windows step, is in
 [`RELEASE.md`](https://github.com/neokapi/neokapi/blob/main/RELEASE.md).
 
-## Prerequisites
+## Prerequisites {#prerequisites}
 
 - The `neokapi/homebrew-tap` repository exists with a `Casks/` directory
 - The `HOMEBREW_TAP_TOKEN` secret is configured in the `neokapi/neokapi` repository settings (a GitHub PAT with write access to `neokapi/homebrew-tap`)
 - For the Windows signing step: a Mac with **SimplySign Desktop** logged in (see the maintainer runbook)
 
-## Cutting a release
+## Cutting a release {#cutting-a-release}
 
 ```bash
 make release-bowrain v=2.1.0          # pre-flight + annotated tag bowrain-v2.1.0 + push → CI builds & publishes
@@ -42,7 +42,7 @@ guards that the tree is clean, you are on `main` and in sync with `origin/main`,
 and the tag does not already exist. `release-bowrain.yml` additionally gates on
 the parity workflow having passed for the tagged commit.
 
-## What happens automatically
+## What happens automatically {#what-happens-automatically}
 
 The tag push triggers `release-bowrain.yml`, which:
 
@@ -68,7 +68,7 @@ Windows assets yet.
 > There is no standalone `bowrain` binary; all bowrain commands run as
 > `kapi <command>` once the `kapi-bowrain` plugin is installed.
 
-## Coordinated release (launch together with kapi)
+## Coordinated release (launch together with kapi) {#coordinated-release-launch-together-with-kapi}
 
 Independent cadence is the default. To make a `bowrain-v*` release appear in the
 package managers at the **same moment** as a kapi `v*` release (for example a
@@ -99,7 +99,7 @@ Windows signing stays the per-track Mac-local follow-up.
 > maintainer runbook:
 > [RELEASE.md → "Coordinated (simultaneous) release"](https://github.com/neokapi/neokapi/blob/main/RELEASE.md).
 
-## Verifying a release
+## Verifying a release {#verifying-a-release}
 
 ```bash
 gh release view bowrain-v2.1.0
@@ -113,7 +113,7 @@ kapi version
 On macOS, the downloaded DMG should open with no Gatekeeper warning
 (`spctl -a -t install -vvv <App>.dmg`).
 
-## Cleaning up a failed release
+## Cleaning up a failed release {#cleaning-up-a-failed-release}
 
 ```bash
 gh release delete bowrain-v2.1.0 --yes
@@ -121,7 +121,7 @@ git push origin :refs/tags/bowrain-v2.1.0
 git tag -d bowrain-v2.1.0
 ```
 
-## Release checklist
+## Release checklist {#release-checklist}
 
 - [ ] All CI checks pass on `main`
 - [ ] Version tag follows semver with the bowrain prefix (`bowrain-v2.1.0`)

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { t } from "@neokapi/i18n-react/runtime";
 import { Alert, AlertDescription, AlertTitle, Button, cn } from "@neokapi/ui-primitives";
 import type { ConvergenceRun } from "../types/api";
 
@@ -11,10 +12,10 @@ import type { ConvergenceRun } from "../types/api";
  *
  *  - source_not_ready → "Source not ready — settle N blocks" + Review source
  *  - needs_credits    → "Out of credits, N translations left for the AI" + Buy credits
- *  - quota_exceeded   → "AI usage limit reached" (resume when the limit resets)
+ *  - quota_exceeded   → "AI usage limit reached" (held until the limit resets)
+ *  - ai_unavailable   → "Waiting for the AI service" (held; starts again on its own)
+ *  - needs_person     → "Needs a person" (files whose drafts kept failing)
  *  - no_target_locales → "No target languages configured" (add one in settings)
- *  - paused           → "Paused" (the AI service is unavailable; resumes on its own)
- *  - superseded       → "Replaced by a newer run"
  *  - parked (checks)  → "Waiting for review" + Open review
  *  - running w/ frozen last_activity → "waiting…"
  *
@@ -45,20 +46,46 @@ export interface ConvergenceRunContextProps {
    * action after a completed run). Falls back to onOpenReview when unset.
    */
   onOpenReviewSurface?: () => void;
+  /**
+   * Send the files that need a person back to drafting (needs_person next
+   * action). Unset for a member who may not manage the project.
+   */
+  onTryAgain?: () => void;
+  /** True while a try-again request is in flight. */
+  tryingAgain?: boolean;
+  /**
+   * Check the stream's translations again, and draft again the ones a model
+   * wrote that fail (needs_person and parked runs). Unset for a member who
+   * may not manage the project.
+   */
+  onRecheck?: () => void;
+  /** True while a recheck request is in flight. */
+  rechecking?: boolean;
 }
 
-/** Human labels for the loop stage the run reports. */
-const stageLabel: Record<string, string> = {
-  "settle-source": "settle source",
-  settle_source: "settle source",
-  sync: "sync",
-  derive: "derive",
-  recycle: "recycle",
-  translate: "translate",
-  ai_translate: "translate",
-  checks: "checks",
-  materialize: "materialize",
-};
+/** The name of the loop stage the run reports, or undefined for one it does not know. */
+function stageLabel(stage: string): string | undefined {
+  switch (stage) {
+    case "settle-source":
+    case "settle_source":
+      return t("settle source", "loop stage");
+    case "sync":
+      return t("sync", "loop stage");
+    case "derive":
+      return t("derive", "loop stage");
+    case "recycle":
+      return t("recycle", "loop stage");
+    case "translate":
+    case "ai_translate":
+      return t("translate", "loop stage");
+    case "checks":
+      return t("checks", "loop stage");
+    case "materialize":
+      return t("materialize", "loop stage");
+    default:
+      return undefined;
+  }
+}
 
 /** Whether the run's last observable progress is stale (> 45s), i.e. "waiting". */
 function isIdle(run: ConvergenceRun): boolean {
@@ -71,13 +98,11 @@ function isIdle(run: ConvergenceRun): boolean {
 /** The one-line loop position: "Pass 2 · settle source · nb". */
 function positionLine(run: ConvergenceRun, live: boolean): string {
   const parts: string[] = [];
-  if (run.passes > 0) parts.push(`Pass ${run.passes}`);
-  if (run.current_stage) parts.push(stageLabel[run.current_stage] ?? run.current_stage);
+  if (run.passes > 0) parts.push(t("Pass {count}", { count: run.passes }));
+  if (run.current_stage) parts.push(stageLabel(run.current_stage) ?? run.current_stage);
   if (run.current_locale) parts.push(run.current_locale);
-  let line = parts.join(" · ");
-  if (run.state === "running" && live && isIdle(run)) {
-    line = line ? `${line} · waiting…` : "waiting…";
-  }
+  if (run.state === "running" && live && isIdle(run)) parts.push(t("waiting…"));
+  const line = parts.join(" · ");
   return line;
 }
 
@@ -91,7 +116,7 @@ function memoryAiSummary(run: ConvergenceRun): string | null {
     ai += l.via_ai ?? 0;
   }
   if (tm === 0 && ai === 0) return null;
-  return `Memory ${tm} · AI ${ai}`;
+  return t("Memory {memory} · AI {ai}", { memory: tm, ai });
 }
 
 export function ConvergenceRunContext({
@@ -102,13 +127,25 @@ export function ConvergenceRunContext({
   onBuyCredits,
   onOpenReview,
   onOpenReviewSurface,
+  onTryAgain,
+  tryingAgain,
+  onRecheck,
+  rechecking,
 }: ConvergenceRunContextProps) {
   const position = positionLine(run, !!live);
   const memoryAi = memoryAiSummary(run);
 
   // The labeled stall/hold banner: reason + next action. Only terminal-ish
   // states carry a stall_reason; a running run without one just shows position.
-  const banner = stallBanner(run, { onSettleSource, onBuyCredits, onOpenReview });
+  const banner = stallBanner(run, {
+    onSettleSource,
+    onBuyCredits,
+    onOpenReview,
+    onTryAgain,
+    tryingAgain,
+    onRecheck,
+    rechecking,
+  });
 
   // The review hand-off: a converged run whose new translations await a
   // person's approval. A run waiting for review carries the count inside its banner instead.
@@ -158,13 +195,17 @@ function awaitingReviewBanner(run: ConvergenceRun, onOpenReview?: () => void): R
   return (
     <BannerAlert
       variant="info"
-      title={`${total} block${total === 1 ? "" : "s"} awaiting review`}
+      title={t("{count, plural, one {# block awaiting review} other {# blocks awaiting review}}", {
+        count: total,
+      })}
       body={
         breakdown
-          ? `The run converged and queued the new translations for review (${breakdown}).`
-          : "The run converged and queued the new translations for review."
+          ? t("The run converged and queued the new translations for review ({breakdown}).", {
+              breakdown,
+            })
+          : t("The run converged and queued the new translations for review.")
       }
-      action={onOpenReview && { label: "Open review", onClick: onOpenReview }}
+      action={onOpenReview && { label: t("Open review"), onClick: onOpenReview }}
     />
   );
 }
@@ -176,26 +217,27 @@ function stallBanner(
     onSettleSource?: () => void;
     onBuyCredits?: () => void;
     onOpenReview?: () => void;
+    onTryAgain?: () => void;
+    tryingAgain?: boolean;
+    onRecheck?: () => void;
+    rechecking?: boolean;
   },
 ): ReactNode {
   const reason = run.stall_reason;
+  const recheck: BannerAction | undefined = actions.onRecheck && {
+    label: t("Recheck"),
+    onClick: actions.onRecheck,
+    disabled: actions.rechecking,
+  };
 
-  if (run.state === "paused") {
+  if (reason === "ai_unavailable") {
     return (
       <BannerAlert
         variant="warning"
-        title="Paused"
-        body="The AI service is unavailable on our side. We have been alerted, and this work resumes on its own when it is back. Work so far is saved."
-      />
-    );
-  }
-
-  if (run.state === "superseded") {
-    return (
-      <BannerAlert
-        variant="info"
-        title="Replaced by a newer run"
-        body="This run was paused while the AI service was unavailable. A newer run for this project started since, so this one did not resume."
+        title={t("Waiting for the AI service")}
+        body={t(
+          "The AI service is unavailable on our side, and we have been alerted. The rest of the work is held and starts again on its own when the service is back. Work so far is saved.",
+        )}
       />
     );
   }
@@ -205,14 +247,20 @@ function stallBanner(
     return (
       <BannerAlert
         variant="warning"
-        title="Source not ready"
+        title={t("Source not ready")}
         body={
           n > 0
-            ? `${n} block${n === 1 ? "" : "s"} need settling or source review before translating. Settle your source first (terminology, brand, source checks).`
-            : "Some blocks need settling or source review before translating."
+            ? t(
+                "{count, plural, one {# block needs settling or source review before translating. Settle your source first (terminology, brand, source checks).} other {# blocks need settling or source review before translating. Settle your source first (terminology, brand, source checks).}}",
+                { count: n },
+              )
+            : t("Some blocks need settling or source review before translating.")
         }
         action={
-          actions.onSettleSource && { label: "Review source", onClick: actions.onSettleSource }
+          actions.onSettleSource && {
+            label: t("Review source"),
+            onClick: actions.onSettleSource,
+          }
         }
       />
     );
@@ -223,13 +271,18 @@ function stallBanner(
     return (
       <BannerAlert
         variant="destructive"
-        title="Out of credits"
+        title={t("Out of credits")}
         body={
           remaining > 0
-            ? `${remaining} translation${remaining === 1 ? "" : "s"} left for the AI. Add credits to finish translating; work so far is saved.`
-            : "This workspace is out of credits. Add credits to finish translating; work so far is saved."
+            ? t(
+                "{count, plural, one {# translation left for the AI. The work is held, and starts again on its own when credits are added. Work so far is saved.} other {# translations left for the AI. The work is held, and starts again on its own when credits are added. Work so far is saved.}}",
+                { count: remaining },
+              )
+            : t(
+                "This workspace is out of credits. The work is held, and starts again on its own when credits are added. Work so far is saved.",
+              )
         }
-        action={actions.onBuyCredits && { label: "Buy credits", onClick: actions.onBuyCredits }}
+        action={actions.onBuyCredits && { label: t("Buy credits"), onClick: actions.onBuyCredits }}
       />
     );
   }
@@ -238,8 +291,30 @@ function stallBanner(
     return (
       <BannerAlert
         variant="destructive"
-        title="AI usage limit reached"
-        body="This workspace has reached its monthly AI usage limit, so no more translation jobs were started. Work so far is saved; run again when the limit resets or is raised."
+        title={t("AI usage limit reached")}
+        body={t(
+          "This workspace has reached its monthly AI usage limit, so no more translation jobs were started. The work is held, and starts again on its own when the limit resets or is raised. Work so far is saved.",
+        )}
+      />
+    );
+  }
+
+  if (reason === "needs_person") {
+    return (
+      <BannerAlert
+        variant="warning"
+        title={t("Needs a person")}
+        body={t(
+          "Some files kept failing to draft in a language, so they are left for a person to translate. A change to their source, or a translation written by a person, returns them to the loop. Once the cause of the failures is fixed, you can try drafting them again.",
+        )}
+        actions={[
+          actions.onTryAgain && {
+            label: t("Try again"),
+            onClick: actions.onTryAgain,
+            disabled: actions.tryingAgain,
+          },
+          recheck,
+        ]}
       />
     );
   }
@@ -248,8 +323,8 @@ function stallBanner(
     return (
       <BannerAlert
         variant="destructive"
-        title="AI provider unavailable"
-        body="The run could not reach an AI provider. This is a workspace configuration issue."
+        title={t("AI provider unavailable")}
+        body={t("The run could not reach an AI provider. This is a workspace configuration issue.")}
       />
     );
   }
@@ -258,8 +333,10 @@ function stallBanner(
     return (
       <BannerAlert
         variant="warning"
-        title="No target languages configured"
-        body="This project has no target languages, so there is nothing to converge toward. Add a target language in the project settings; the next run will translate into it."
+        title={t("No target languages configured")}
+        body={t(
+          "This project has no target languages, so there is nothing to converge toward. Add a target language in the project settings; the next run will translate into it.",
+        )}
       />
     );
   }
@@ -269,22 +346,33 @@ function stallBanner(
   // says how much new work sits in the review queue.
   if (run.state === "parked") {
     const { total, breakdown } = awaitingReview(run);
-    let body = "The run advanced everything it could. The remainder waits for review.";
-    if (total > 0) {
-      body += ` ${total} block${total === 1 ? "" : "s"} awaiting review${breakdown ? ` (${breakdown})` : ""}.`;
-    }
+    const body =
+      total === 0
+        ? t("The run advanced everything it could. The remainder waits for review.")
+        : breakdown
+          ? t(
+              "{count, plural, one {The run advanced everything it could. The remainder waits for review. # block awaiting review ({breakdown}).} other {The run advanced everything it could. The remainder waits for review. # blocks awaiting review ({breakdown}).}}",
+              { count: total, breakdown },
+            )
+          : t(
+              "{count, plural, one {The run advanced everything it could. The remainder waits for review. # block awaiting review.} other {The run advanced everything it could. The remainder waits for review. # blocks awaiting review.}}",
+              { count: total },
+            );
     return (
       <BannerAlert
         variant="warning"
-        title="Waiting for review"
+        title={t("Waiting for review")}
         body={body}
-        action={actions.onOpenReview && { label: "Open review", onClick: actions.onOpenReview }}
+        actions={[
+          actions.onOpenReview && { label: t("Open review"), onClick: actions.onOpenReview },
+          recheck,
+        ]}
       />
     );
   }
 
   if (run.state === "failed" && run.error) {
-    return <BannerAlert variant="destructive" title="Run failed" body={run.error} />;
+    return <BannerAlert variant="destructive" title={t("Run failed")} body={run.error} />;
   }
 
   return null;
@@ -310,17 +398,76 @@ const bannerClass: Record<BannerVariant, string> = {
   destructive: "border-destructive/40 bg-destructive/5",
 };
 
+export interface OlderPromptBannerProps {
+  /** How many AI translations were made with an older prompt. */
+  count: number;
+  /** What translating them again costs, in credits. */
+  credits: number;
+  /** Translate them again. Unset for a member who may not manage the project. */
+  onRetranslate?: () => void;
+  /** Keep them as they are. Unset for a member who may not manage the project. */
+  onKeep?: () => void;
+  /** True while a decision is in flight. */
+  deciding?: boolean;
+}
+
+/**
+ * OlderPromptBanner tells the people running a project that some of its AI
+ * translations were made with an older prompt, what translating them again
+ * costs, and, to a member who manages the project, offers to translate them
+ * again or keep them. A translation a person wrote is never among them.
+ */
+export function OlderPromptBanner({
+  count,
+  credits,
+  onRetranslate,
+  onKeep,
+  deciding,
+}: OlderPromptBannerProps) {
+  if (count <= 0) return null;
+  return (
+    <BannerAlert
+      variant="info"
+      title={t(
+        "{count, plural, one {# AI translation made with an older prompt} other {# AI translations made with an older prompt}}",
+        { count },
+      )}
+      body={t(
+        "The AI prompt changed since these were made. Translating them again costs about {credits, number} credits. Translations a person wrote stay as they are.",
+        { credits },
+      )}
+      actions={[
+        onRetranslate && {
+          label: t("Translate again"),
+          onClick: onRetranslate,
+          disabled: deciding,
+        },
+        onKeep && { label: t("Keep"), onClick: onKeep, disabled: deciding },
+      ]}
+    />
+  );
+}
+
+interface BannerAction {
+  label: string;
+  onClick: () => void;
+  disabled?: boolean;
+}
+
 function BannerAlert({
   variant,
   title,
   body,
-  action,
+  action: single,
+  actions,
 }: {
   variant: BannerVariant;
   title: string;
   body: string;
-  action?: { label: string; onClick: () => void };
+  action?: BannerAction;
+  actions?: (BannerAction | undefined)[];
 }) {
+  const shown = [single, ...(actions ?? [])].filter((a): a is BannerAction => !!a);
   return (
     <Alert className={cn(bannerClass[variant])}>
       <div className="flex items-start justify-between gap-4">
@@ -328,15 +475,20 @@ function BannerAlert({
           <AlertTitle>{title}</AlertTitle>
           <AlertDescription>{body}</AlertDescription>
         </div>
-        {action && (
-          <Button
-            size="sm"
-            variant={variant === "destructive" ? "default" : "outline"}
-            className="shrink-0"
-            onClick={action.onClick}
-          >
-            {action.label}
-          </Button>
+        {shown.length > 0 && (
+          <div className="flex shrink-0 gap-2">
+            {shown.map((action) => (
+              <Button
+                key={action.label}
+                size="sm"
+                variant={variant === "destructive" ? "default" : "outline"}
+                disabled={action.disabled}
+                onClick={action.onClick}
+              >
+                {action.label}
+              </Button>
+            ))}
+          </div>
         )}
       </div>
     </Alert>

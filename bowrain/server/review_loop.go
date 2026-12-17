@@ -19,8 +19,8 @@ import (
 // last pending review continues the loop straight through to delivery with no
 // extra user action:
 //
-//	approve last block ──▶ review.completed ──▶ completing convergence run
-//	                                              ──▶ run.completed(converged)
+//	approve last block ──▶ review.completed ──▶ check marks, rechecked
+//	                                              ──▶ item.converged, main goes quiet
 //	                                              ──▶ forge delivery (approved content)
 //
 // The helpers here are shared by the decide operations a stream's change
@@ -252,8 +252,8 @@ const reviewCompletionGroup = "review-completion"
 // approved, runs no production pass and converges, and a run with no pass
 // opens no review task (createCompletionReviewTasks), so review.completed is
 // not published again. A redelivered review.completed starts nothing, because
-// the start is claimed by event id. StartRun's active-run guard collapses two
-// events racing a live run.
+// the start is claimed by event id. A stream has one open view, so two events
+// racing a live run join it.
 func (s *Server) subscribeReviewCompletion() {
 	if s.EventBus == nil || s.convergence == nil {
 		return
@@ -275,6 +275,9 @@ func (s *Server) subscribeReviewCompletion() {
 // finish and deliver, so even a manual-policy governed project ships its
 // approved content. The run outlives the request that approved the last block,
 // so a fresh background context is correct here (matching startOnPushRun).
+//
+// The view rechecks the items the review approved: each approval marked its
+// item and language with a read check mark (content_changes_decide.go).
 func (s *Server) startReviewCompletionRun(ev platev.Event) error {
 	if ev.ProjectID == "" || s.convergence == nil {
 		return nil

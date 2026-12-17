@@ -24,6 +24,7 @@ import (
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/memory"
 	aiprovider "github.com/neokapi/neokapi/providers/ai"
 )
@@ -94,6 +95,11 @@ func (s *Server) HandleUpdateEditorProject(c *echo.Context) error {
 	if req.ConvergePolicy != nil && *req.ConvergePolicy != store.ConvergePolicyOnPush && *req.ConvergePolicy != store.ConvergePolicyManual {
 		return apiErr(c, http.StatusBadRequest, `converge_policy must be "on-push" or "manual"`)
 	}
+	if v, set := req.Properties[venue.PropertyRedraftOnContractChange]; set {
+		if _, ok := venue.ParseRedraftPolicy(v); !ok {
+			return apiErr(c, http.StatusBadRequest, venue.PropertyRedraftOnContractChange+` must be "never", "ask" or "always"`)
+		}
+	}
 
 	visibility := platauth.DashboardVisibility(req.DashboardVisibility)
 	if visibility != "" && !platauth.ValidDashboardVisibility[visibility] {
@@ -110,10 +116,13 @@ func (s *Server) HandleUpdateEditorProject(c *echo.Context) error {
 		}
 	}
 	var targets *platev.TargetsChange
+	var settings []platev.SettingChange
+	wasPublic := false
 	proj, _, err := s.ContentStore.EditProject(ctx, pid, func(proj *store.Project) (bool, error) {
 		if wsID != "" && proj.WorkspaceID != wsID {
 			return false, errNoProject
 		}
+		wasPublic = proj.DashboardVisibility == string(platauth.DashboardPublic)
 		for key, value := range req.Properties {
 			if isReviewPlanProperty(key) && value != proj.Properties[key] {
 				return false, errReviewPlanProperty
@@ -139,7 +148,15 @@ func (s *Server) HandleUpdateEditorProject(c *echo.Context) error {
 		if req.ConvergePolicy != nil {
 			proj.ConvergePolicy = *req.ConvergePolicy
 		}
+		before := maps.Clone(proj.Properties)
+		if proj.Properties == nil {
+			proj.Properties = map[string]string{}
+		}
 		maps.Copy(proj.Properties, req.Properties)
+		// A changed voice binding or term rules reach the checks at every
+		// point of the project, so the change names them and the project's
+		// streams are marked for a recheck (convergence_voice.go).
+		settings = changedCheckSettings(before, proj.Properties)
 		return true, nil
 	})
 	switch {
@@ -150,7 +167,12 @@ func (s *Server) HandleUpdateEditorProject(c *echo.Context) error {
 	case err != nil:
 		return serverErr(c, err)
 	}
-	if recipe := (platev.RecipeChange{Source: "project", Targets: targets}); !recipe.Empty() {
+	if wasPublic && proj.DashboardVisibility != string(platauth.DashboardPublic) {
+		// A bundle on the public delivery bucket is only for a public
+		// project (delivery.go).
+		s.requestContentRevoke(c, proj.WorkspaceID, proj.ID, "no longer public")
+	}
+	if recipe := (platev.RecipeChange{Source: "project", Targets: targets, Settings: settings}); !recipe.Empty() {
 		s.emitAudit(c, auditEvent{
 			Type:         platev.EventRecipeChanged,
 			WorkspaceID:  proj.WorkspaceID,
@@ -220,6 +242,10 @@ func (s *Server) HandleDeleteEditorProject(c *echo.Context) error {
 	pid := projectParam(c)
 	if err := s.ContentStore.ArchiveProject(c.Request().Context(), pid); err != nil {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+	}
+	if proj, err := s.ContentStore.GetProject(c.Request().Context(), pid); err == nil {
+		// An archived project does not publish (delivery.go).
+		s.requestContentRevoke(c, proj.WorkspaceID, pid, "archived")
 	}
 
 	// Archiving is the delete a person performs; permanent deletion empties the
@@ -317,6 +343,9 @@ func (s *Server) HandlePermanentlyDeleteProject(c *echo.Context) error {
 	if err := s.ContentStore.DeleteProject(ctx, pid); err != nil {
 		return serverErr(c, err)
 	}
+	// Archiving requested a revocation already; this one finds the project
+	// gone, and covers one archived before revocation existed.
+	s.requestContentRevoke(c, proj.WorkspaceID, pid, "deleted")
 
 	return c.NoContent(http.StatusNoContent)
 }
@@ -703,7 +732,7 @@ func (s *Server) HandleAITranslate(c *echo.Context) error {
 	}
 	stats, err := editorAITranslate(c.Request().Context(), s.ContentStore, commit, s.ProviderStore, s.QuotaStore,
 		pid, streamParam(c), fname, req, s.BillingHooks, wsID, c.Param("ws"),
-		s.platformProviderConfigForWorkspace(c.Request().Context(), wsID), voiceCtx)
+		s.platformProviderConfigForWorkspace(c.Request().Context(), wsID), voiceCtx, s.Config.PseudoAI)
 	if err != nil {
 		// The provider is circuit-broken: nothing was sent, no credits were
 		// spent. Say so with a typed 503 the editor renders as "queued, will
@@ -1252,6 +1281,9 @@ func (s *Server) HandleSaveProviderConfig(c *echo.Context) error {
 	if req.Name == "" {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "name is required"})
 	}
+	if err := s.Config.PseudoAI.CheckProvider(req.ProviderType, wsID); err != nil {
+		return c.JSON(http.StatusForbidden, ErrorResponse{Error: err.Error()})
+	}
 
 	saved, err := s.ProviderStore.Upsert(c.Request().Context(), &bstore.ProviderConfig{
 		ID:            req.ID,
@@ -1301,6 +1333,10 @@ func (s *Server) HandleTestProviderConfig(c *echo.Context) error {
 	var req SaveProviderConfigRequest
 	if err := c.Bind(&req); err != nil {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+	}
+	wsID, _ := c.Get("workspace_id").(string)
+	if err := s.Config.PseudoAI.CheckProvider(req.ProviderType, wsID); err != nil {
+		return c.JSON(http.StatusForbidden, ErrorResponse{Error: err.Error()})
 	}
 
 	prov := editorCreateProvider(req.ProviderType, req.APIKey, req.Model)

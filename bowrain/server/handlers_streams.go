@@ -1,11 +1,16 @@
 package server
 
 import (
+	"database/sql"
+	"errors"
+	"fmt"
 	"maps"
 	"net/http"
+	"strings"
 
 	"github.com/labstack/echo/v5"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/core/store"
 )
 
@@ -52,6 +57,9 @@ func (s *Server) HandleCreateStream(c *echo.Context) error {
 	}
 	if req.Name == "" {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "stream name is required"})
+	}
+	if err := serverOwnedStreamProperty(req.Properties); err != nil {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
 	}
 	if req.Parent == "" {
 		req.Parent = "main"
@@ -142,6 +150,9 @@ func (s *Server) HandleUpdateStream(c *echo.Context) error {
 	if err := c.Bind(&req); err != nil {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
 	}
+	if err := serverOwnedStreamProperty(req.Properties); err != nil {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+	}
 
 	if req.Description != nil {
 		st.Description = *req.Description
@@ -152,15 +163,34 @@ func (s *Server) HandleUpdateStream(c *echo.Context) error {
 	// Properties carry extensible metadata such as the stream-level voice
 	// binding (voice_profile_id). Merge so a single-key update never drops
 	// other keys, mirroring the project properties merge.
+	var settings []platev.SettingChange
 	if req.Properties != nil {
+		before := maps.Clone(st.Properties)
 		if st.Properties == nil {
 			st.Properties = make(map[string]string)
 		}
 		maps.Copy(st.Properties, req.Properties)
+		settings = changedCheckSettings(before, st.Properties)
 	}
 
 	if err := s.ContentStore.UpdateStream(ctx, st); err != nil {
 		return serverErr(c, err)
+	}
+	// A changed voice binding reaches the checks at every point of the
+	// stream, so the stream is marked for a recheck (convergence_voice.go).
+	if len(settings) > 0 {
+		if proj, err := s.ContentStore.GetProject(ctx, projectID); err == nil {
+			s.emitAudit(c, auditEvent{
+				Type:         platev.EventRecipeChanged,
+				WorkspaceID:  proj.WorkspaceID,
+				ProjectID:    projectID,
+				ResourceType: "stream",
+				ResourceID:   st.Name,
+				Data: platev.RecipeChange{
+					Source: recipeChangeSourceStream, Stream: st.Name, Settings: settings,
+				}.Data(),
+			})
+		}
 	}
 
 	return c.JSON(http.StatusOK, st)
@@ -217,8 +247,8 @@ func (s *Server) HandleMergeStream(c *echo.Context) error {
 	}
 	// A body that will not parse must not be read as "dry_run: false". Echo
 	// binds an empty body without error, so omitting the body still means a
-	// real merge — but a caller who sent something and got it wrong asked for
-	// something, and the something they most often ask for here is the preview.
+	// real merge. A caller who sent a body that does not parse asked for
+	// something, and what they most often ask for here is the preview.
 	if err := c.Bind(&req); err != nil {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
 	}
@@ -252,6 +282,9 @@ func (s *Server) HandleDiffStream(c *echo.Context) error {
 		return c.JSON(http.StatusNotImplemented, ErrorResponse{Error: "this deployment's store does not branch"})
 	}
 	diff, err := bs.DiffStream(c.Request().Context(), projectID, streamName)
+	if errors.Is(err, sql.ErrNoRows) {
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "stream not found"})
+	}
 	if err != nil {
 		return serverErr(c, err)
 	}
@@ -384,7 +417,18 @@ func (s *Server) HandleCreateStreamTag(c *echo.Context) error {
 		}
 	}
 
-	cursor, _ := s.ContentStore.LatestCursor(c.Request().Context(), projectID, streamName)
+	// A tag names one state for good, so a name already in use is refused
+	// in words rather than by the database's unique index.
+	if existing, err := s.ContentStore.GetStreamTag(c.Request().Context(), projectID, streamName, req.Name); err == nil && existing != nil {
+		return c.JSON(http.StatusConflict, ErrorResponse{Error: fmt.Sprintf("stream %s already has a tag %s; choose another name", streamName, req.Name)})
+	}
+
+	// A release tag reads its cursor in the transaction that copies the
+	// translations, so the two describe one state.
+	var cursor int64
+	if kind != store.TagKindRelease {
+		cursor, _ = s.ContentStore.LatestCursor(c.Request().Context(), projectID, streamName)
+	}
 
 	tag := &store.StreamTag{
 		ProjectID: projectID,
@@ -463,4 +507,16 @@ func (s *Server) HandleListProjectTags(c *echo.Context) error {
 	}
 
 	return c.JSON(http.StatusOK, tags)
+}
+
+// serverOwnedStreamProperty refuses a stream property only the server sets:
+// an overlay's own properties, such as its origin, by which a forge finds
+// the overlay.
+func serverOwnedStreamProperty(props map[string]string) error {
+	for k := range props {
+		if strings.HasPrefix(k, store.StreamPropertyOverlayPrefix) {
+			return fmt.Errorf("stream property %q is set by the server", k)
+		}
+	}
+	return nil
 }

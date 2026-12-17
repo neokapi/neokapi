@@ -31,6 +31,9 @@ import (
 type identityPlan struct {
 	// Renames maps item id → the path the declaration puts it at.
 	Renames map[string]string
+	// MovedFrom maps the path a renamed item is put at → the path the venue
+	// holds it at until the transition.
+	MovedFrom map[string]string
 	// Removals are items the declared scope covers and the declaration does not
 	// mention.
 	Removals []string
@@ -55,8 +58,9 @@ func planIdentity(
 	declared venue.Tree,
 ) (*identityPlan, error) {
 	plan := &identityPlan{
-		Renames: map[string]string{},
-		StoreAs: map[string]string{},
+		Renames:   map[string]string{},
+		MovedFrom: map[string]string{},
+		StoreAs:   map[string]string{},
 	}
 	// A push that declares no tree makes no claim about the project's shape. It
 	// adds and updates, exactly as a push did before trees existed.
@@ -73,6 +77,10 @@ func planIdentity(
 		return nil, fmt.Errorf("read the project tree to resolve identity: %w", err)
 	}
 
+	storedAt := make(map[string]string, len(stored))
+	for path, item := range stored {
+		storedAt[item.ID] = path
+	}
 	resolved := reconcile.DocumentUnits(declared.Units(), stored.Units())
 
 	claimed := map[string]bool{}
@@ -87,6 +95,7 @@ func planIdentity(
 			continue
 		}
 		plan.Renames[r.Key] = r.Path
+		plan.MovedFrom[r.Path] = storedAt[r.Key]
 		claimed[r.Key] = true
 	}
 

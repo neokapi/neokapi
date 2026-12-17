@@ -20,7 +20,7 @@ routes into a workspace, see [Connectors](/server/connectors).
 
 :::
 
-## What it syncs
+## What it syncs {#what-it-syncs}
 
 The connector works against HubSpot CMS site pages through the
 `cms/v3/pages/site-pages` API.
@@ -33,7 +33,7 @@ The connector works against HubSpot CMS site pages through the
 The connector reads the page title and meta description only. Page body
 content, modules, blog posts, emails, and landing pages are not included.
 
-## Prerequisites and credentials
+## Prerequisites and credentials {#prerequisites-and-credentials}
 
 You need a HubSpot account with the CMS pages API available, and a private app
 access token that can read and write CMS pages.
@@ -46,7 +46,7 @@ The connector accepts the following configuration keys:
 | `name` | No | A human-readable name for the connector instance. |
 | `id` | No | A stable identifier for the connector instance. When omitted, it defaults to `hubspot`. |
 
-## Setup
+## Setup {#setup}
 
 Add the connector from a project's **Connectors** view in the web app, or by
 posting its type and configuration to `POST /api/v1/{workspace}/connectors`.
@@ -65,7 +65,7 @@ Connectors are scoped to the workspace they are added in.
 The response returns the connector's `id`, `name`, and `category`. Use that `id`
 for subsequent fetch, publish, status, and remove calls.
 
-## How sync works
+## How sync works {#how-sync-works}
 
 Sync is explicit: content moves only when you fetch or publish, with **Fetch
 now** and **Publish** in the Connectors view or the endpoints below. The
@@ -81,7 +81,7 @@ as blocks on the target project's main content stream. Call
 
 The response reports how many items were fetched. A fetch stores source content
 and starts no run. Catch the content up as you would any project content, for
-example by starting a run or by letting the project's `bowrain.converge` policy
+example by starting a run or by letting the project's `server.converge` policy
 produce and review targets.
 
 **Publish** sends the project's stored title and meta-description text back to
@@ -99,7 +99,7 @@ changes on the live site, publish the page in HubSpot.
 Call `GET /api/v1/{workspace}/connectors/{id}/status` to see the connector's
 current view of HubSpot.
 
-## Limitations
+## Limitations {#limitations}
 
 - Only the HTML title and meta description are synced. Page body content and
   modules are out of scope.

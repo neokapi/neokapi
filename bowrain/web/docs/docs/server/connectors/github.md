@@ -27,7 +27,7 @@ you bind repositories from a project's Connectors page (below).
 
 :::
 
-## What it syncs
+## What it syncs {#what-it-syncs}
 
 Content files matching the connector's glob `patterns` on the tracked branch.
 Target files land at the conventional per-locale path: a path segment or
@@ -39,7 +39,7 @@ When a run leaves work waiting for review, the pull/merge request description
 states that. Approvals made in the project's [review session](/server/review)
 are included in a later delivery.
 
-## Setup with a token
+## Setup with a token {#setup-with-a-token}
 
 Create the connector, then point a webhook at the server:
 
@@ -74,12 +74,12 @@ Credentials are encrypted at rest like every connector secret. The connector
 ignores pushes to other branches, including the delivery branch, so its own
 deliveries never start another run.
 
-## GitHub App mode (no tokens, no per-repo webhooks)
+## GitHub App mode (no tokens, no per-repo webhooks) {#github-app-mode-no-tokens-no-per-repo-webhooks}
 
-With a GitHub App registered for your server, connectors on GitHub need neither
-a token nor a webhook secret. GitHub routes every installed repository's pushes
-to one app endpoint, and the server mints short-lived per-installation tokens
-for each delivery:
+On Bowrain Cloud the GitHub App is already registered, so connectors on GitHub
+need neither a token nor a webhook secret. GitHub routes every installed
+repository's pushes to the app, and the server uses short-lived tokens for the
+installation. A connector in app mode sets `auth` to `app`:
 
 ```json
 {
@@ -95,23 +95,15 @@ for each delivery:
 }
 ```
 
-Register the app once (GitHub → Settings → Developer settings → GitHub Apps →
-New) with **webhook URL** `$SERVER/api/webhooks/github-app`, a webhook secret,
-the **push** event, and repository permissions **Contents: read & write**,
-**Pull requests: read & write**, **Metadata: read**. Download the private key
-and configure the server:
+A self-hosted server registers its own app once. The events, permissions and
+server settings it needs are listed under
+[Self-hosting: register the app](/cli/ci/github-app#self-hosting-register-the-app).
 
-```bash
-GITHUB_APP_ID=<app id>
-GITHUB_APP_PRIVATE_KEY_FILE=/etc/bowrain/github-app.pem   # or GITHUB_APP_PRIVATE_KEY (PEM text)
-GITHUB_APP_WEBHOOK_SECRET=<webhook secret>
-GITHUB_API_URL=https://<host>/api/v3   # GitHub Enterprise Server only; omit for github.com
-```
-
-The only per-repository step is then to install the app on the repository.
-GitHub redirects to the server's setup page (set the app's **Setup URL** to
-`$SERVER/github/setup`). The page lists the installation's repositories, and
-one selection binds each to a project, with no curl and no tokens.
+The only per-repository step is to install the app on the repository. GitHub
+then returns you to Bowrain's setup page. An installation joins your workspace
+when an owner of the GitHub account it sits on signs in with GitHub there. The
+page lists the installation's repositories, and one selection binds each to a
+project, with no curl and no tokens.
 
 A visitor who arrives at the setup page without a Bowrain account signs in or
 creates one, and the installation is kept through login. They get a workspace
@@ -124,7 +116,7 @@ access token.
 
 See [The Bowrain GitHub App](/cli/ci/github-app) for the end-to-end walkthrough.
 
-## Delivering files your CI produced
+## Delivering files your CI produced {#delivering-files-your-ci-produced}
 
 When `kapi up` runs in your CI, the files it brings home are already in the
 CI checkout. A delivery-only connector carries them to the repository as a
@@ -139,7 +131,7 @@ Your CI sends the changed files, against the commit it checked out:
 
 ```bash
 curl -X POST "$SERVER/api/v1/<workspace>/connectors/<connector-id>/deliveries" \
-  -H "Authorization: Bearer $BOWRAIN_AUTH_TOKEN" -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $KAPI_SERVER_TOKEN" -H "Content-Type: application/json" \
   -d '{"base": "<commit sha>", "title": "Converged content",
        "files": [{"path": "locales/fr/app.json", "content": "<base64>"},
                  {"path": "locales/fr/old.json", "delete": true}]}'
@@ -148,10 +140,35 @@ curl -X POST "$SERVER/api/v1/<workspace>/connectors/<connector-id>/deliveries" \
 The App commits the files on the delivery branch, on top of `base`, and opens
 or refreshes the one pull request from that branch, so the pull request merges
 them into the branch as it stands. `base` must be a commit of the tracked
-branch. Files that match `base` open nothing. The token's member needs to
-manage connectors.
+branch. The token's member needs to manage connectors.
 
-## Related
+Bowrain answers `202 Accepted` with the delivery's `id` and delivers the files
+in the background, so a large delivery is not cut short by a timeout on the
+request. A delivery it can refuse from the request alone, such as a path
+outside the repository, gets `400` at once. Poll the delivery until its
+`state` is `done` or `failed`:
+
+```bash
+curl "$SERVER/api/v1/<workspace>/connectors/<connector-id>/deliveries/<id>" \
+  -H "Authorization: Bearer $KAPI_SERVER_TOKEN"
+```
+
+While it runs, `written` counts the files written so far out of `files`. Once
+it is `done`, `outcome` says what it did: `opened` the pull request,
+`updated` the open one, or `unchanged` when the files match `base` and
+nothing was committed. `pull_request` gives its `number` and `url`. A
+`failed` delivery carries its `error`, and `refused: true` when the request
+itself was the cause, such as a `base` the tracked branch does not hold.
+
+A connector runs one delivery at a time. While one runs, a new delivery gets
+`409 Conflict`, with the running delivery's id in `delivery` and in the
+`Location` header. Poll that one, and send yours again once it ends. The
+server runs a few deliveries at once, and fewer for any one workspace. Past
+either limit, the answer is `503` with `Retry-After`: send again after that
+many seconds. A request whose body does not arrive within 60 seconds is
+answered `408`.
+
+## Related {#related}
 
 - [Connectors](/server/connectors): the full connector row
 - [kapi connector](/server/connectors/kapi): the same repository, driven by a developer

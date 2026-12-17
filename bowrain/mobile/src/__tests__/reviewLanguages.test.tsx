@@ -10,7 +10,6 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react-nativ
 import { router } from "expo-router";
 import { Alert } from "react-native";
 
-import i18n from "../lib/i18n";
 import ReviewInbox from "../app/(tabs)/review/index";
 import ReviewLanguagesScreen from "../app/[ws]/[project]/languages";
 import { followedChipLabel } from "../lib/languages";
@@ -315,11 +314,10 @@ describe("the languages screen", () => {
 });
 
 describe("followedChipLabel", () => {
-  const t = i18n.t.bind(i18n);
   const label = (c: string) => c.toUpperCase();
   it("names one language, or the first and how many more", () => {
-    expect(followedChipLabel([], label, t)).toBe("No languages");
-    expect(followedChipLabel([["nb"], ["nb"]], label, t)).toBe("NB");
-    expect(followedChipLabel([["nb"], ["sv", "de"]], label, t)).toBe("NB +2");
+    expect(followedChipLabel([], label)).toBe("No languages");
+    expect(followedChipLabel([["nb"], ["nb"]], label)).toBe("NB");
+    expect(followedChipLabel([["nb"], ["sv", "de"]], label)).toBe("NB +2");
   });
 });

@@ -50,6 +50,19 @@ export interface SlugCheckResponse {
 }
 
 /** Response from POST /api/v1/auth/me/email (verification email sent). */
+/**
+ * The caller's linked GitHub account. A member who manages a project and
+ * linked their account turns AI drafting on in a pull request preview with
+ * the `bowrain:draft` label.
+ */
+export interface GitHubAccount {
+  /** False when this server cannot link GitHub accounts. */
+  available: boolean;
+  linked: boolean;
+  login?: string;
+  linked_at?: string;
+}
+
 export interface EmailChangeRequestResponse {
   status: string;
   new_email: string;
@@ -1515,18 +1528,27 @@ export interface AutomationLogEntry {
 // ---------------------------------------------------------------------------
 
 /**
- * Lifecycle state of a server-side convergence run. `paused` waits for the
- * platform's AI service and resumes on its own; `superseded` is a paused run a
- * newer run replaced, so it never resumed.
+ * Lifecycle state of a server-side convergence run. A run parked with a hold
+ * reason (see HOLD_STALL_REASONS) left its refused work held, and the work
+ * starts again on its own when the hold is released.
  */
-export type ConvergenceRunState =
-  | "running"
-  | "converged"
-  | "parked"
-  | "paused"
-  | "superseded"
-  | "canceled"
-  | "failed";
+export type ConvergenceRunState = "running" | "converged" | "parked" | "canceled" | "failed";
+
+/**
+ * The stall reasons that hold a run's refused work: the platform's AI service
+ * is unavailable, the workspace is out of credits, or it has used its monthly
+ * AI quota. The work starts again on its own when the reason clears.
+ */
+export const HOLD_STALL_REASONS: readonly string[] = [
+  "ai_unavailable",
+  "needs_credits",
+  "quota_exceeded",
+];
+
+/** Whether a run is parked on a hold rather than waiting for a person. */
+export function isHeldRun(run: { state: string; stall_reason?: string }): boolean {
+  return run.state === "parked" && HOLD_STALL_REASONS.includes(run.stall_reason ?? "");
+}
 
 /** One locale's rollup within a run, mirroring the run's event stream. */
 export interface ConvergenceLocaleStanding {
@@ -1545,6 +1567,51 @@ export interface ConvergenceLocaleStanding {
  * toward its ship gates. Matches the REST `convergenceRunView` shape from
  * bowrain/server/handlers_convergence.go.
  */
+/** One item and language that needed a person. */
+export interface NeedsPersonRow {
+  item: string;
+  locale: string;
+}
+
+/**
+ * What trying needs-person work again did: the rows sent back to drafting,
+ * the rows kept because a person has translated in them since, and the run
+ * that drafts them when one started.
+ */
+export interface TryAgainResult {
+  reopened: NeedsPersonRow[];
+  kept: NeedsPersonRow[];
+  run_id?: string;
+}
+
+/** What asking for a recheck did: the run that rechecks the stream, when one started. */
+export interface RecheckResult {
+  run_id?: string;
+}
+
+/**
+ * The project's AI translations made with an older prompt: those a model
+ * wrote that no person has decided yet, with what translating them again
+ * costs and what the project does with them.
+ */
+export interface OlderPrompt {
+  count: number;
+  tokens: number;
+  credits: number;
+  /** The prompt contract the server translates under. */
+  contract: number;
+  /** The project's redraft_on_contract_change: "never", "ask" or "always". */
+  policy: "never" | "ask" | "always";
+  /** Runs draft them again: the policy is always, or a person asked to. */
+  retranslating: boolean;
+}
+
+/** What keeping, or translating again, the AI translations made with an older prompt did. */
+export interface OlderPromptDecision {
+  count: number;
+  run_id?: string;
+}
+
 export interface ConvergenceRun {
   id: string;
   project_id: string;
@@ -1584,7 +1651,7 @@ export interface LoopRollupRun {
   project_name?: string;
   /** The project's default stream — the segment its deep links live under. */
   stream?: string;
-  /** running | converged | parked | paused | superseded | failed | canceled */
+  /** running | converged | parked | failed | canceled */
   state: string;
   /** Why a run waiting for review or a failed run did not converge (needs_credits | …). */
   stall_reason?: string;
@@ -1628,7 +1695,38 @@ export interface LoopRollupShip {
  */
 export interface LoopRollup {
   latest_run?: LoopRollupRun;
+  /** The state of the stream the latest run viewed. */
+  latest_stream?: ConvergenceStream & { project_name?: string };
   ship?: LoopRollupShip;
+}
+
+/** A stream's state: working, held, needs_person, behind or converged. */
+export type ConvergenceStreamState = "working" | "held" | "needs_person" | "behind" | "converged";
+
+/**
+ * A stream's state (GET /:ws/:id/convergence/streams/:stream): its owed work
+ * by state, each language's state when it last went quiet, and its views —
+ * matches `convergenceStreamView` in bowrain/server/convergence_stream_state.go.
+ */
+export interface ConvergenceStream {
+  project_id: string;
+  stream: string;
+  state: ConvergenceStreamState | (string & {});
+  /** On a held stream: ai_unavailable, needs_credits, quota_exceeded or source_not_ready. */
+  hold_reason?: string;
+  work: {
+    needs_work: number;
+    unread: number;
+    held: number;
+    held_reasons?: Record<string, number>;
+    needs_person: number;
+  };
+  /** Each language's state (passed or behind) when the stream last went quiet. */
+  languages?: { locale: string; state: string }[];
+  last_active_at?: string;
+  latest_run?: ConvergenceRun;
+  /** The stream's recent views, newest first. */
+  runs?: ConvergenceRun[];
 }
 
 /** The source-first readiness split of a convergence estimate. */

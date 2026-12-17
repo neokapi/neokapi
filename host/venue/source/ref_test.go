@@ -20,7 +20,7 @@ import (
 	"github.com/neokapi/neokapi/core/ref/refcache"
 	"github.com/neokapi/neokapi/core/registry"
 	"github.com/neokapi/neokapi/core/venue"
-	bowrainconn "github.com/neokapi/neokapi/core/venue/connector"
+	venueconn "github.com/neokapi/neokapi/core/venue/connector"
 	"github.com/neokapi/neokapi/host"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
 	"github.com/neokapi/neokapi/host/venue/config"
@@ -187,7 +187,7 @@ func newRefServer(t *testing.T, projectID string, published ref.Ref) *refServer 
 }
 
 // newRefConnector scaffolds a project pointed at srv with a real client.
-func newRefConnector(t *testing.T, srv *httptest.Server, projectID string) *BowrainSourceConnector {
+func newRefConnector(t *testing.T, srv *httptest.Server, projectID string) *Connector {
 	t.Helper()
 	root := t.TempDir()
 	reg := registry.NewFormatRegistry()
@@ -208,7 +208,7 @@ func newRefConnector(t *testing.T, srv *httptest.Server, projectID string) *Bowr
 	client := apiclient.NewProjectBearerClient(srv.URL, projectID, "test-token")
 	client.SetStream("main")
 
-	return &BowrainSourceConnector{
+	return &Connector{
 		app:       testApp(t),
 		project:   proj,
 		client:    client,
@@ -231,7 +231,7 @@ func testApp(t *testing.T) *host.App {
 	return a
 }
 
-func loadRefs(t *testing.T, conn *BowrainSourceConnector) *refcache.Cache {
+func loadRefs(t *testing.T, conn *Connector) *refcache.Cache {
 	t.Helper()
 	return refcache.Load(conn.project.Layout,
 		config.NormalizeServerURL(conn.project.Recipe.Server.ServerURL()),
@@ -247,7 +247,7 @@ func TestPull_RecordsTheServersRef(t *testing.T) {
 
 	func() {
 		defer conn.Close()
-		_, err := conn.Pull(context.Background(), bowrainconn.PullOptions{})
+		_, err := conn.Pull(context.Background(), venueconn.PullOptions{})
 		require.NoError(t, err)
 	}()
 
@@ -267,7 +267,7 @@ func TestDeletedRefCacheCostsOneRoundTripNotAWrongResult(t *testing.T) {
 
 	func() {
 		defer conn.Close()
-		_, err := conn.Pull(context.Background(), bowrainconn.PullOptions{})
+		_, err := conn.Pull(context.Background(), venueconn.PullOptions{})
 		require.NoError(t, err)
 	}()
 	before := loadRefs(t, conn).Ref("main")
@@ -300,7 +300,7 @@ func TestPull_AServerWithNoRefLeavesTheCachedOneStanding(t *testing.T) {
 
 	func() {
 		defer conn.Close()
-		_, err := conn.Pull(context.Background(), bowrainconn.PullOptions{})
+		_, err := conn.Pull(context.Background(), venueconn.PullOptions{})
 		require.NoError(t, err)
 	}()
 
@@ -319,7 +319,7 @@ func TestPush_AssertsTheObservedRef(t *testing.T) {
 	conn := newRefConnector(t, srv.Server, "proj1")
 	conn.refs.Observe("main", ref.Ref{Context: "ctx-observed", Terms: "trm-observed", Decisions: "dec-observed"})
 
-	_, err := conn.Push(context.Background(), bowrainconn.PushOptions{})
+	_, err := conn.Push(context.Background(), venueconn.PushOptions{})
 	require.NoError(t, err)
 
 	require.Equal(t, 1, srv.commits)
@@ -339,7 +339,7 @@ func TestPush_LearnsTheGovernanceItDidNotWrite(t *testing.T) {
 
 	func() {
 		defer conn.Close()
-		_, err := conn.Push(context.Background(), bowrainconn.PushOptions{})
+		_, err := conn.Push(context.Background(), venueconn.PushOptions{})
 		require.NoError(t, err)
 	}()
 
@@ -365,7 +365,7 @@ func TestPush_RecordsTheServersGovernanceNotItsOwnFold(t *testing.T) {
 
 	func() {
 		defer conn.Close()
-		_, err := conn.Push(context.Background(), bowrainconn.PushOptions{})
+		_, err := conn.Push(context.Background(), venueconn.PushOptions{})
 		require.NoError(t, err)
 	}()
 
@@ -378,7 +378,7 @@ func TestPush_RecordsTheServersGovernanceNotItsOwnFold(t *testing.T) {
 
 	// The next push asserts what the server answered, so it is accepted.
 	require.NoError(t, conn.Close())
-	_, err := conn.Push(context.Background(), bowrainconn.PushOptions{})
+	_, err := conn.Push(context.Background(), venueconn.PushOptions{})
 	require.NoError(t, err)
 	assert.Equal(t, "ctx-with-leftover", srv.commitAssert.Context)
 }
@@ -396,7 +396,7 @@ func TestPush_ThatCommittedNothingKeepsWhatTheNegotiationReported(t *testing.T) 
 
 	func() {
 		defer conn.Close()
-		_, err := conn.Push(context.Background(), bowrainconn.PushOptions{})
+		_, err := conn.Push(context.Background(), venueconn.PushOptions{})
 		require.NoError(t, err)
 	}()
 
@@ -421,7 +421,7 @@ func TestPush_ClaimsNothingWhenTheIngestIsUnconfirmed(t *testing.T) {
 
 	func() {
 		defer conn.Close()
-		_, err := conn.Push(context.Background(), bowrainconn.PushOptions{})
+		_, err := conn.Push(context.Background(), venueconn.PushOptions{})
 		require.NoError(t, err)
 	}()
 

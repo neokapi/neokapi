@@ -5,186 +5,150 @@ sidebar_position: 1
 
 # kapi init
 
-Set up a project in the current directory and, with the bowrain plugin installed, connect it to a workspace, so the checkout shares the team's terms, voice profiles and decisions.
+Prepare a checkout for work on content. Choose a local project, a new
+workspace project or a connection to one your team already uses.
 
-`kapi init` creates a `kapi.yaml` recipe at the project root, with collections proposed from the files in the tree, and sets the project up for the coding agents that work in it. The project's context (terms, content memory, voice profile and the decision record) is stored in your workspace. `.kapi/` beside the recipe is a cache for this checkout, kept out of git.
-
-## Usage
+## Usage {#usage}
 
 ```bash
 kapi init [flags]
 ```
 
-## Interactive mode
+## Local setup {#interactive-mode}
 
-When run in a terminal without flags, `kapi init` presents an interactive wizard.
+Run `kapi init` in the project root. It inspects the files and proposes
+collections without asking questions. It works offline. A stored login
+alone leaves the project local.
 
-**If you are already signed in** (via `kapi auth login`), the wizard goes straight
-to workspace selection, then project name and source locale.
-
-**If you are not signed in**, the wizard offers four paths:
-
-| Option                          | Description                                                                    |
-| ------------------------------- | ------------------------------------------------------------------------------ |
-| **Sign in to Bowrain**          | Authenticate via browser (OAuth device flow), select workspace, create project |
-| **Email me a claim link**       | Create anonymous project, receive claim email                                  |
-| **Continue without signing in** | Create anonymous project, print claim URL                                      |
-| **Local only**                  | No server connection; a pure local project                                     |
-
-All interactive paths include a **BCP-47 locale selector** with type-ahead
-filtering (press `/` to search) for the source locale.
-
-Authenticated paths include a **workspace selector** where you can choose an
-existing workspace or create a new one.
-
-## Examples
+For example, to work on English help pages and prepare French and German
+editions, run this in the directory that contains the pages.
 
 ```bash
-# Interactive mode (recommended)
-kapi init
+kapi init --name Help --source-locale en --target-locale fr --target-locale de
+```
 
-# Non-interactive: local project with locales
-kapi init --name "My App" --source en --targets fr,de,ja
+## Examples {#examples}
 
-# Non-interactive: a source-only project (no target language yet)
-kapi init --name "Docs" --source en
+To have reviewers work on those pages in Bowrain, install the
+[kapi connector](/server/connectors/kapi) and sign in. Use your server's
+address in place of the hosted address if you run Bowrain yourself.
 
-# Non-interactive: anonymous project (prints claim URL)
-kapi init --anonymous --name "My App" --source en
+```bash
+kapi auth login --server https://app.bowrain.cloud
+```
 
-# Non-interactive: anonymous project with email claim
-kapi init --name "My App" --email alex@example.com
+Choose **one** of the following commands in the project root. Substitute
+your workspace slug for `acme`.
 
-# Non-interactive: connect to an existing server project
-kapi init --server https://app.bowrain.cloud --project abc123
+**Create a project in the workspace** to share the checkout's work.
 
-# Non-interactive: create the project in a named workspace
+```bash
 kapi init --server https://app.bowrain.cloud --workspace acme
 ```
 
-## What happens
-
-1. Checks that no `kapi.yaml` recipe already exists (fails fast if one does)
-2. Proposes a collection for each kind of content it finds in the tree, unless a preset already named them
-3. Writes the `kapi.yaml` recipe at the project root
-4. Creates the `.kapi/` cache directory with an ignore rule that keeps all of it out of git
-5. Writes the MCP entry that starts `kapi mcp` for this project and the short kapi skill, as `kapi init` does
-6. Optionally creates a project on the Bowrain Server and writes the `bowrain:` block to the recipe
-
-After initialization, you can run `kapi status`, `kapi up`, `kapi run <flow>`,
-and other commands from anywhere within the project tree.
-
-## Options
-
-| Flag          | Description                                 | Default                        |
-| ------------- | ------------------------------------------- | ------------------------------ |
-| `--name`      | Project name                                | Directory name                 |
-| `--source`    | Source locale code (BCP 47)                 | `en`                           |
-| `--targets`   | Comma-separated target locale codes         | (none)                         |
-| `--preset`    | Apply a framework preset (for example `nextjs`, `react-intl`, `angular`) | (none) |
-| `--server`    | Bowrain Server URL                          | `BOWRAIN_SERVER_URL` or config |
-| `--workspace` | Create the project in this workspace (slug) | your only or first workspace   |
-| `--project`   | Server project ID (connect to existing)     | (none)                         |
-| `--anonymous` | Create anonymous project (prints claim URL) | `false`                        |
-| `--email`     | Create anonymous project, send claim email  | (none)                         |
-| `--json`      | Output in JSON format                       | `false`                        |
-| `--text`      | Output in text format (default)             | `true`                         |
-
-`--server`, `--workspace`, `--project`, `--anonymous` and `--email` are
-contributed by the bowrain plugin.
-
-## JSON output
-
-Use `--json` for machine-readable output (useful in CI/CD):
+**Join an existing project** to use the same context as its reviewers.
+Replace `abc123` with the project ID.
 
 ```bash
-kapi init --anonymous --name "My App" --source en --json
+kapi init --server https://app.bowrain.cloud --workspace acme --project abc123
 ```
 
-```json
-{
-  "root": "/path/to/my-app",
-  "recipe": "/path/to/my-app/kapi.yaml",
-  "state_dir": "/path/to/my-app/.kapi",
-  "project_id": "proj_abc123",
-  "server": "https://app.bowrain.cloud",
-  "claim_token": "clm_def456",
-  "claim_url": "https://app.bowrain.cloud/claim/clm_def456"
-}
+**Start without an account** if you want to claim a server project later.
+Keep the printed claim link private. To share context, sign in to that
+server and [claim the project](/cli/commands/auth#auth-claim).
+
+```bash
+kapi init --server https://app.bowrain.cloud --anonymous
 ```
 
-## Recipe file
+## What happens {#what-happens}
 
-`kapi init` creates `kapi.yaml` at the project root with this structure. The
-`name:` field contains the project's human-readable label; it defaults to the
-current directory name and is the only place that name is stored:
+1. In a new project, kapi writes `kapi.yaml` with a stable ID and collections
+   based on the files it finds. It respects `.gitignore`. A preset can
+   supply a layout before files exist.
+2. In an existing project, it keeps your collections and suggests additions
+   for uncovered files. Edit the recipe to change existing language settings.
+3. By default it writes [agent guidance](#version-control).
+4. With `--server`, the Bowrain plugin connects the project. It records
+   the required plugin and project URL in the recipe. A workspace project
+   supplies its context identity and log. If the connection fails after
+   local setup, fix the reported problem and run the command again.
+
+Running the command on a connected checkout keeps its connection. It
+doesn't switch the checkout to a different project.
+
+## Options {#options}
+
+| Option | Effect |
+| --- | --- |
+| `--dir` | Work in this directory instead of the current one. |
+| `--name` | Set the display name. Defaults to the directory name. |
+| `--source-locale` | Set the source language. Defaults to `en`. |
+| `--target-locale` | Add a target language. Repeat for each language. Omit for source-only work. |
+| `--list-presets` | List available presets and exit. |
+| `--preset`, `--framework` | Use a known catalog layout. |
+| `--mint-id` | Give an existing recipe a stable ID if it lacks one. |
+| `--agents` | Select the coding agents to configure, `all` or `none`. |
+| `--no-rules-files` | Skip writing rules and their references in `AGENTS.md` and `CLAUDE.md`. |
+
+The Bowrain plugin supplies the following options. Include `--server` to
+activate the connection.
+
+| Option | Effect |
+| --- | --- |
+| `--server` | Supply the base URL of the Bowrain server. |
+| `--workspace` | Choose a workspace by slug. Specify it when you belong to several. |
+| `--project` | Link an existing server project by ID. |
+| `--anonymous` | Create a server project with a claim link. |
+| `--email` | With `--anonymous`, request a claim link by email. |
+
+## JSON output {#json-output}
+
+Although `--json` is a global option, setup prints progress as text.
+Use the exit status to detect a failure and read the resulting `kapi.yaml`
+for the connection. Avoid logging a claim link.
+
+## Recipe file {#recipe-file}
+
+For a connected project, look for these entries alongside your generated
+`id`, `defaults` and `collections`. The URL identifies the server, workspace
+and project.
 
 ```yaml
-version: v1
-name: my-app
-
-defaults:
-  source_language: en
-  target_languages: [fr, de, ja]
-
-collections:
-  - path: src/locales/**/*.json
-    format: json
-  - path: content/*.md
-    format: markdown
-
-# Optional: connect to Bowrain Server (compound URL)
-bowrain:
-  url: https://app.bowrain.cloud/my-team/abc123
-  stream: $auto
+requires:
+  bowrain: "*"
+server:
+  url: https://app.bowrain.cloud/acme/abc123
 ```
 
-See [Project Model](/cli/project-model) for the full recipe schema.
+The [project model](/cli/project-model) describes the other fields.
 
-## Server URL resolution
+## Server URL resolution {#server-url-resolution}
 
-The server URL is resolved from (first match wins):
+Pass the same base URL to [login](/cli/commands/auth#auth-login) and
+`init --server`. Login can use a default address. The explicit `--server`
+on init requests a connection. Once connected, the project records its
+own URL under `server.url`.
 
-1. `--server` flag
-2. `BOWRAIN_SERVER_URL` environment variable
-3. `server.url` in the per-machine [bowrain config](/cli/commands/config)
-4. Existing auth state (from `kapi auth login`)
-5. The hosted service (`https://app.bowrain.cloud`), used only when init
-   contacts a server (sign-in, `--anonymous`, `--email`, `--project`); a plain
-   init with nothing configured writes a recipe with no `bowrain:` block
+## Project discovery {#project-discovery}
 
-Set it once globally with:
+Start setup at the intended root. Project commands such as `kapi status`
+search upward from a subdirectory for `kapi.yaml`.
 
-```bash
-kapi config set bowrain.server.url https://app.bowrain.cloud
-```
+## Version control {#version-control}
 
-## Project discovery
+Review and commit the recipe, including its ID. Keep the agent setup your
+project uses, including `.kapi/rules.md`, the references in `AGENTS.md`
+and `CLAUDE.md`, any folder-specific rules, the MCP configuration and the
+kapi skill. The default setup includes Claude Code and detects other
+supported hosts by their directories.
 
-Once initialized, kapi searches for a `kapi.yaml` recipe by walking up the directory tree
-(like git). You can run commands from any subdirectory:
+`kapi state path` locates this checkout's state outside the repository.
+Keep credentials, claim links and local state private.
 
-```bash
-cd my-project/src/locales/
-kapi status  # finds kapi.yaml up the tree
-```
+## Next steps {#next-steps}
 
-## Version control
-
-**Commit to git**:
-
-- `kapi.yaml`: the recipe (single source of truth)
-- the agent wiring `kapi init` wrote: `.mcp.json` and `.claude/skills/kapi/SKILL.md`, and the other hosts' files where it wrote them
-
-**Do NOT commit** `.kapi/`: it is this checkout's cache (`work/store.db`, the caches, the redaction vault, your personal saved filters), and `kapi init` writes an ignore rule that keeps all of it out.
-
-Auth tokens stay out of the project. They live in the OS keychain (keys `bowrain-auth:<server-url>` and `bowrain-refresh:<server-url>`). Non-secret metadata sits in `auth.json` in the bowrain config directory (`~/.config/bowrain` on Linux, `~/Library/Application Support/bowrain` on macOS).
-
-## Next steps
-
-After initialization:
-
-1. **Edit content collections** in `kapi.yaml` to match your file structure
-2. **Bind the context**: read the voice profile and terms in with `kapi store import`, which binds the voice under `defaults.voice` by name; declare coordinates under `defaults.coordinates`
-3. **Catch the project up**: `kapi up`
-4. **Connect to a server**: `kapi init --server …` on an existing project connects it and leaves an already-connected project untouched
+Check that the collections cover the intended files and the languages
+match the project. [Send the source](/cli/commands/push) when it is ready
+for review. [Pull the results](/cli/commands/pull) to inspect the changes
+in your checkout.

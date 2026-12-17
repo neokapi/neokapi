@@ -22,7 +22,7 @@ no file, or when the file is `-`, standard input is read. Exit status is `0` if
 any block matched, `1` if none did, `2` on error. That is the same convention
 as `grep`, so `kgrep` composes in shell conditionals.
 
-## Examples
+## Examples {#examples}
 
 ```bash
 # Find a word inside a Word document
@@ -43,7 +43,7 @@ if kgrep -q "DRAFT" manual.docx; then
 fi
 ```
 
-## Options
+## Options {#options}
 
 | Flag | Meaning |
 | ---- | ------- |

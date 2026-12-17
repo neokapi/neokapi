@@ -10,12 +10,15 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
 	pb "github.com/neokapi/neokapi/core/plugin/proto/v1"
 	"github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/core/venue/connector"
+	"github.com/neokapi/neokapi/host/venue/overlay"
 	"github.com/spf13/pflag"
 )
 
@@ -48,13 +51,37 @@ type SourceConnectorCall struct {
 	// Stream is the stream push and pull act on. Empty leaves the daemon to
 	// resolve it from the project's checkout on this request.
 	Stream string
+	// Preview makes a push a preview: the content only, into an overlay
+	// stream over main that the server drafts nothing in.
+	Preview bool
+	// PullRequest is --pr: the GitHub pull request a preview is for, as a
+	// number or "owner/repo#<n>". overlay.Resolve names the overlay from it,
+	// from Stream, or from the CI job.
+	PullRequest string
+	// Origin is the resolved origin of a preview's overlay, and Head the
+	// commit its content is built from.
+	Origin venue.OverlayOrigin
+	Head   string
 	// JSON makes pull print its result as one JSON object (--json) rather
 	// than as lines of text.
 	JSON bool
 	// LastKnown is the file pull keeps the last known translations in
 	// (--last-known). Empty keeps them in the checkout's sync state.
 	LastKnown string
+	// At names the release tag pull reads the translations of (--at),
+	// rather than the live ones.
+	At string
+	// Bundle names the published bundle pull reads the translations of
+	// (--bundle): a pointer or manifest URL or path, or the project's
+	// delivery root URL, under which the stream's latest pointer sits.
+	// Prepare resolves "latest" to the root KAPI_BUNDLE_BASE names.
+	Bundle string
 }
+
+// BundleBaseEnvVar names the project's delivery root `kapi pull --bundle latest`
+// reads the stream's latest publication under, for example
+// https://cdn.example.com.
+const BundleBaseEnvVar = "KAPI_BUNDLE_BASE"
 
 // genericSourceConnectorDispatcher routes "push", "pull", "status" and "ls" to
 // the corresponding RPC on the framework's SourceConnectorService. It is the
@@ -105,6 +132,9 @@ func (g *genericSourceConnectorDispatcher) Prepare(op string, args []string) (So
 	}
 	if op == "pull" {
 		call.JSON, _ = flags.GetBool("json")
+		if err := resolveBundle(&call); err != nil {
+			return call, err
+		}
 	}
 	if help {
 		usage := ""
@@ -143,6 +173,8 @@ func sourceConnectorFlags(call *SourceConnectorCall) (flags *pflag.FlagSet, take
 		flags.BoolVar(&call.Force, "force", false, "re-upload everything, even unchanged blocks")
 		flags.BoolVar(&call.DryRun, "dry-run", false, "show what would be uploaded without sending it")
 		flags.StringVar(&call.Stream, "stream", "", "stream to push to (default: the checkout's branch or CI branch)")
+		flags.BoolVar(&call.Preview, "preview", false, "push the content only, into a preview stream over main, with AI drafting off unless the pull request has the bowrain:draft label: name it with --stream or --pr (default: the pull or merge request of the CI job)")
+		flags.StringVar(&call.PullRequest, "pr", "", "GitHub pull request a --preview is for, as a number or owner/repo#<n>; its overlay is pr/<n>")
 	case "pull":
 		flags.BoolVar(&call.Force, "force", false, "re-download everything, even unchanged content")
 		flags.BoolVar(&call.DryRun, "dry-run", false, "show what would change without writing files")
@@ -150,6 +182,8 @@ func sourceConnectorFlags(call *SourceConnectorCall) (flags *pflag.FlagSet, take
 		flags.BoolVar(&call.FailOnUnwritten, "fail-on-unwritten", false, "exit 1 when a translation could not be written, or when the server could not be reached and no last known translations were recorded")
 		flags.StringVar(&call.Stream, "stream", "", "stream to pull from (default: the checkout's branch or CI branch)")
 		flags.StringVar(&call.LastKnown, "last-known", "", "file the last known translations are kept in, for a build to cache (default: the checkout's sync state)")
+		flags.StringVar(&call.At, "at", "", "release tag to pull the translations of, as they stood when it was made (default: the live translations)")
+		flags.StringVar(&call.Bundle, "bundle", "", "published bundle to pull the translations of, read without the server: latest (under $"+BundleBaseEnvVar+"), the project's delivery root URL, or the URL or path of a bundle pointer or manifest")
 	default:
 		return nil, false, fmt.Errorf("unknown source-connector op %q", call.Op)
 	}
@@ -226,12 +260,27 @@ func (g *genericSourceConnectorDispatcher) Dispatch(ctx context.Context, client 
 		return nil
 
 	case "push":
+		if call.PullRequest != "" && !call.Preview {
+			return errors.New("--pr names the pull request of a --preview push, and this push is no preview")
+		}
+		if call.Preview {
+			if err := previewTaken(ctx, pb.NewDaemonControlServiceClient(client.Conn)); err != nil {
+				return err
+			}
+			if err := previewStream(ctx, &call); err != nil {
+				return err
+			}
+		}
 		resp, err := sc.Push(ctx, &pb.PushRequest{
-			Project: ref,
-			Paths:   call.Paths,
-			Force:   call.Force,
-			DryRun:  call.DryRun,
-			Stream:  call.Stream,
+			Project:           ref,
+			Paths:             call.Paths,
+			Force:             call.Force,
+			DryRun:            call.DryRun,
+			Stream:            call.Stream,
+			Preview:           call.Preview,
+			OverlayOriginKind: call.Origin.Kind,
+			OverlayOriginRef:  call.Origin.Ref,
+			OverlayHead:       call.Head,
 		})
 		if err != nil {
 			return fmt.Errorf("daemon Push: %w", err)
@@ -264,11 +313,19 @@ func (g *genericSourceConnectorDispatcher) Dispatch(ctx context.Context, client 
 			ListsUnwritten: true,
 			Stream:         call.Stream,
 			LastKnown:      call.LastKnown,
+			At:             call.At,
+			Bundle:         call.Bundle,
 		})
 		if err != nil {
 			return fmt.Errorf("daemon Pull: %w", err)
 		}
+		if err := bundleHonoured(call.Bundle, resp.GetLevel()); err != nil {
+			return err
+		}
 		if err := streamHonoured("pull", call.Stream, resp.GetStream()); err != nil {
+			return err
+		}
+		if err := atHonoured(call.At, resp.GetLevel()); err != nil {
 			return err
 		}
 		unwritten, held := unwrittenEditions(resp.GetUnwritten()), unwrittenEditions(resp.GetHeld())
@@ -325,6 +382,78 @@ func streamHonoured(op, asked, answered string) error {
 		return nil
 	}
 	return fmt.Errorf("kapi %s ran on the stream of the project's checkout, not on --stream %s: the plugin serving it predates --stream. Update the plugin with kapi plugin update", op, asked)
+}
+
+// FeaturePushPreview is the HealthResponse feature of a daemon that acts on
+// PushRequest.preview and its overlay origin. A daemon that names only the
+// older "push.preview" sends a pull request number the server now refuses.
+const FeaturePushPreview = "push.preview.origin"
+
+// previewTaken refuses a preview push before anything is sent when the daemon
+// does not say it acts on PushRequest.preview and its origin. A daemon older
+// than either would push normally, or send a preview the server refuses.
+func previewTaken(ctx context.Context, dc pb.DaemonControlServiceClient) error {
+	callCtx, cancel := context.WithTimeout(ctx, connectorRPCTimeout)
+	defer cancel()
+	h, err := dc.Health(callCtx, &pb.HealthRequest{})
+	if err != nil {
+		return fmt.Errorf("daemon Health: %w", err)
+	}
+	if slices.Contains(h.GetFeatures(), FeaturePushPreview) {
+		return nil
+	}
+	return errors.New("kapi push --preview did not run: the plugin serving it predates overlay origins. Update the plugin with kapi plugin update")
+}
+
+// previewStream names the overlay a preview push writes, from --stream, --pr
+// or the CI job, and its origin. The push's stream is the overlay, so the
+// daemon resolves it rather than the checkout's branch.
+func previewStream(ctx context.Context, call *SourceConnectorCall) error {
+	t, err := overlay.Resolve(ctx, call.ProjectRoot, call.Stream, call.PullRequest)
+	if err != nil {
+		return err
+	}
+	call.Stream, call.Origin = t.Stream, t.Origin
+	call.Head = overlay.ContentHead(ctx, call.ProjectRoot)
+	return nil
+}
+
+// atHonoured reports an --at the daemon did not act on. A plugin older than the
+// request's at field ignores it and pulls the live translations, which are
+// not the tag's.
+func atHonoured(at, level string) error {
+	if at == "" || level == connector.LevelPinned || level == connector.LevelLastKnown || level == connector.LevelSource {
+		return nil
+	}
+	return fmt.Errorf("kapi pull wrote the live translations, not those of --at %s: the plugin serving it predates --at. Update the plugin with kapi plugin update", at)
+}
+
+// resolveBundle checks --bundle against the flag it does not combine with,
+// and resolves latest to the project's delivery root KAPI_BUNDLE_BASE names.
+func resolveBundle(call *SourceConnectorCall) error {
+	if call.Bundle == "" {
+		return nil
+	}
+	if call.At != "" {
+		return errors.New("kapi pull did not run: --bundle and --at name two different sets of translations; give one")
+	}
+	if call.Bundle == "latest" {
+		base := os.Getenv(BundleBaseEnvVar)
+		if base == "" {
+			return fmt.Errorf("kapi pull did not run: --bundle latest reads the stream's latest publication under the project's delivery root %s names, and it is not set. Set it, or give --bundle the root URL", BundleBaseEnvVar)
+		}
+		call.Bundle = base
+	}
+	return nil
+}
+
+// bundleHonoured reports a --bundle the daemon did not act on. A plugin older
+// than the request's bundle field ignores it and pulls from the server.
+func bundleHonoured(bundle, level string) error {
+	if bundle == "" || level == connector.LevelBundle || level == connector.LevelLastKnown || level == connector.LevelSource {
+		return nil
+	}
+	return fmt.Errorf("kapi pull wrote the server's translations, not those of --bundle %s: the plugin serving it predates --bundle. Update the plugin with kapi plugin update", bundle)
 }
 
 // unwrittenEditions reads a pull response's list of translations: the ones it

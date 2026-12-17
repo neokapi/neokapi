@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -167,4 +168,75 @@ func TestSyncTree_RevalidatesAgainstItsTag(t *testing.T) {
 	e.ServeHTTP(rec, req)
 	assert.Equal(t, http.StatusOK, rec.Code)
 	assert.NotEqual(t, etag, rec.Header().Get("ETag"))
+}
+
+// An overlay holds only what its preview changed, and its tree reads as main
+// beneath it: a file only main holds is served from main, a file the overlay
+// holds is served from the overlay, and a file the change removes is not
+// served. A preview producer then sends only what main lacks.
+func TestSyncTree_OverlayReadsMainBeneathIt(t *testing.T) {
+	srv, token := newTestServer(t)
+	e := srv.GetEcho()
+	pid := createProject(t, srv, token)
+	ctx := t.Context()
+
+	kept := &model.Block{ID: "k1", Translatable: true}
+	kept.SetSourceText("Unchanged")
+	before := &model.Block{ID: "c1", Translatable: true}
+	before.SetSourceText("Before")
+	require.NoError(t, srv.ContentStore.StoreBlocksForItem(ctx, pid, "main", "kept.json", []*model.Block{kept}))
+	require.NoError(t, srv.ContentStore.StoreBlocksForItem(ctx, pid, "main", "changed.json", []*model.Block{before}))
+	gone := &model.Block{ID: "g1", Translatable: true}
+	gone.SetSourceText("Removed")
+	require.NoError(t, srv.ContentStore.StoreBlocksForItem(ctx, pid, "main", "gone.json", []*model.Block{gone}))
+	branches, ok := srv.ContentStore.(platstore.StreamBranchStore)
+	require.True(t, ok, "the test server's store makes streams")
+	require.NoError(t, branches.CreateStream(ctx, &platstore.Stream{
+		ProjectID: pid, Name: "pr/3", Parent: "main", Kind: platstore.StreamKindOverlay,
+		Properties: map[string]string{platstore.StreamPropertyRemoved: `["gone.json"]`},
+	}))
+	after := &model.Block{ID: "c1", Translatable: true}
+	after.SetSourceText("After")
+	require.NoError(t, srv.ContentStore.StoreBlocksForItem(ctx, pid, "pr/3", "changed.json", []*model.Block{after}))
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/projects/"+pid+"/sync/pr%2F3/tree", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var overlay treeJSON
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &overlay))
+
+	main, rec := fetchTree(t, e, pid, "Bearer "+token, "")
+	require.Equal(t, http.StatusOK, rec.Code)
+
+	byPath := func(tree treeJSON) map[string]treeItemJSON {
+		out := map[string]treeItemJSON{}
+		for _, it := range tree.Items {
+			out[it.Path] = it
+		}
+		return out
+	}
+	o, m := byPath(overlay), byPath(main)
+	require.Len(t, m, 3)
+	require.Len(t, o, 2, "the overlay's tree holds main's files, less the one it removes")
+	assert.NotContains(t, o, "gone.json")
+	assert.Equal(t, m["kept.json"].Content, o["kept.json"].Content, "a file the overlay does not hold reads as main's")
+	assert.NotEqual(t, m["changed.json"].Content, o["changed.json"].Content, "a file the overlay holds reads as the overlay's")
+
+	// Before its first preview an overlay has no row. A producer about to
+	// preview into it asks for the overlay reading, which is main's tree; any
+	// other request reads the empty stream it names.
+	unbornTree := func(query string) treeJSON {
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/projects/"+pid+"/sync/try-x/tree"+query, nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, req)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		var tree treeJSON
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &tree))
+		return tree
+	}
+	assert.Equal(t, main.RootHash, unbornTree("?overlay=1").RootHash)
+	assert.Empty(t, unbornTree("").Items)
 }

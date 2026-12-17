@@ -1,12 +1,15 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
 import { describe, it, expect } from "vite-plus/test";
-import { pseudoAccent, pseudoTranslate, pseudoWrap } from "../pseudoTranslate";
+import { pseudoAccent, pseudoTranslate, pseudoWrap, type PseudoStyle } from "../pseudoTranslate";
 
 const OPEN = "▒ ";
 const CLOSE = " ▒";
 
 describe("pseudoTranslate", () => {
   it("wraps text in shade markers (with inner spaces) and accents ASCII letters", () => {
-    expect(pseudoTranslate("Hello")).toBe(`${OPEN}Ĥéļļö${CLOSE}`);
+    expect(pseudoTranslate("Hello")).toBe(`${OPEN}Ĥéĺĺö${CLOSE}`);
   });
 
   it("wraps with shade markers for empty string", () => {
@@ -14,7 +17,7 @@ describe("pseudoTranslate", () => {
   });
 
   it("preserves non-ASCII characters", () => {
-    expect(pseudoTranslate("café")).toBe(`${OPEN}çàƒé${CLOSE}`);
+    expect(pseudoTranslate("café")).toBe(`${OPEN}ćàḟé${CLOSE}`);
   });
 
   it("accents both upper and lower case", () => {
@@ -25,13 +28,8 @@ describe("pseudoTranslate", () => {
     expect(pseudoTranslate("Hi 123!")).toBe(`${OPEN}Ĥî 123!${CLOSE}`);
   });
 
-  it("handles a full sentence", () => {
-    const result = pseudoTranslate("Save changes?");
-    expect(result.startsWith(OPEN)).toBe(true);
-    expect(result.endsWith(CLOSE)).toBe(true);
-    // Should not contain any plain ASCII a-z / A-Z that has a mapping
-    expect(result).not.toContain("S");
-    expect(result).toContain("?");
+  it("draws qpa below the letter, with no markers or padding", () => {
+    expect(pseudoTranslate("Hello", "qpa")).toBe("Ḥẹḷḷọ");
   });
 });
 
@@ -39,7 +37,7 @@ describe("pseudoTranslate", () => {
 // the inline codes between the runs stay as they are.
 describe("pseudoAccent / pseudoWrap", () => {
   it("accents letters without the shade markers", () => {
-    expect(pseudoAccent("Hello")).toBe("Ĥéļļö");
+    expect(pseudoAccent("Hello")).toBe("Ĥéĺĺö");
     expect(pseudoAccent("")).toBe("");
   });
 
@@ -50,6 +48,36 @@ describe("pseudoAccent / pseudoWrap", () => {
 
   it("leaves the markup of a code untouched when the runs are joined", () => {
     const html = pseudoWrap(`${pseudoAccent("Click ")}<b>${pseudoAccent("here")}</b>`);
-    expect(html).toBe(`${OPEN}Çļîçķ <b>ĥéŕé</b>${CLOSE}`);
+    expect(html).toBe(`${OPEN}Ćĺîćḱ <b>ĥéŕé</b>${CLOSE}`);
   });
+});
+
+// core/pseudo/testdata/golden.json holds what the Go transform makes of each
+// string. The preview draws the same bytes for every case it can express: the
+// default expansion of each style.
+interface GoldenCase {
+  name: string;
+  style: PseudoStyle;
+  expansion?: number;
+  input: string;
+  want: string;
+}
+
+const golden = JSON.parse(
+  readFileSync(
+    fileURLToPath(new URL("../../../../core/pseudo/testdata/golden.json", import.meta.url)),
+    "utf8",
+  ),
+) as { cases: GoldenCase[] };
+
+describe("pseudoTranslate matches core/pseudo", () => {
+  const cases = golden.cases.filter((c) => c.expansion === undefined);
+  it("reads a non-empty golden file", () => {
+    expect(cases.length).toBeGreaterThan(20);
+  });
+  for (const c of cases) {
+    it(`${c.style} ${c.name}: ${JSON.stringify(c.input)}`, () => {
+      expect(pseudoTranslate(c.input, c.style)).toBe(c.want);
+    });
+  }
 });

@@ -161,13 +161,85 @@ const (
 	// and scans. Data carries stream, push_id and source_proposed.
 	EventPushSentForReview EventType = "connector.push.sent_for_review"
 
-	// EventConvergenceRunCompleted fires when a server-side convergence run
-	// reaches a terminal state. Data carries run_id, state (converged | parked
-	// | canceled | failed), and passes; ProjectID is the converged project.
-	// The forge delivery tier subscribes to it to publish produced
-	// translations as a pull/merge request.
-	EventConvergenceRunCompleted EventType = "convergence.run.completed"
-	EventSyncCompleted           EventType = "connector.sync.completed"
+	// EventPreviewPushed records a preview push applied to a pull request's
+	// overlay stream (#4487). Data carries what EventPushCompleted carries.
+	// It is its own event so that nothing that drafts with AI, posts or
+	// notifies hears of a preview: a consumer that acts on overlays
+	// subscribes to it on purpose.
+	EventPreviewPushed EventType = "source.preview.pushed"
+
+	EventSyncCompleted EventType = "connector.sync.completed"
+
+	// Convergence state events (#4398). The reconciler publishes them once
+	// per stream when the stream goes quiet, or when its oldest unsummarized
+	// view is an hour old, so a burst of changes yields one event of each
+	// kind. Data carries workspace_id, workspace_slug, stream, ended (quiet
+	// or cap), since and until; each event adds its own fields.
+	//
+	// EventWorkDrafted: drafts were queued. items, items_count, locales,
+	// drafted_count (item and language pairs).
+	EventWorkDrafted EventType = "work.drafted"
+	// EventWorkCheckFailed: rechecks failed and became drafts. count.
+	EventWorkCheckFailed EventType = "work.check_failed"
+	// EventWorkHeld: a gate held work. reasons (comma-separated hold
+	// reasons), held_count, held (JSON rows by reason), blocked_on_source.
+	EventWorkHeld EventType = "work.held"
+	// EventWorkNeedsPerson: drafts kept leaving work owed, and the rows are
+	// left to a person. count.
+	EventWorkNeedsPerson EventType = "work.needs_person"
+	// EventWorkTriedAgain: a person sent work that needed a person back to
+	// the runs, to be drafted again. Unlike the events above it is published
+	// at once, by the request. stream, locale (empty for every language),
+	// items, reopened_count, kept_count (rows left because a person
+	// translated in them since).
+	EventWorkTriedAgain EventType = "work.tried_again"
+	// EventWorkRechecked: a person asked for a stream's translations to be
+	// held to the checks again, and the ones a model drafted that fail to be
+	// drafted again. Published at once, by the request. stream, locale (empty
+	// for every language).
+	EventWorkRechecked EventType = "work.rechecked"
+	// EventWorkOlderPromptDecided: a person decided what happens to the
+	// project's AI translations made with an older prompt. Published at
+	// once, by the request. decision (keep or retranslate), count, contract,
+	// stream (the stream the request came from, empty for keep).
+	EventWorkOlderPromptDecided EventType = "work.older_prompt_decided"
+	// EventItemConverged: items were found current. items, items_count,
+	// rows_count, all_items (the whole stream).
+	EventItemConverged EventType = "item.converged"
+	// EventLanguagePassedCheck: languages that owe no work on the stream,
+	// and owed some, or had no state, when it last went quiet. locales,
+	// converged_count (the rows item.converged counts beside it). Published
+	// only when the stream goes quiet.
+	EventLanguagePassedCheck EventType = "language.passed_check"
+	// EventLanguageFellBehind: languages that had passed owe work again.
+	// locales, converged_count. Published only when the stream goes quiet.
+	EventLanguageFellBehind EventType = "language.fell_behind"
+	// EventConvergenceActivitySummarized summarizes a stream's views since
+	// its last summary. Its data: views, run_id (the last view's), state and
+	// stall_reason, standing (each language's state, JSON), passes,
+	// produced_count, locales, locales_count, the counts of the events
+	// above, languages_passed, languages_behind, and deliver. State and
+	// stall_reason give the stream's state worded as a run outcome:
+	// converged, parked, failed, or running at the cap. Deliver is "true"
+	// when an item of main converged since main last went quiet, and main
+	// is quiet now.
+	EventConvergenceActivitySummarized EventType = "convergence.activity.summarized"
+	// EventContentPublishRequested asks the content publisher, which runs in
+	// the worker, to publish a stream's translations bundle now. Data carries
+	// stream; Actor is the member who asked.
+	EventContentPublishRequested EventType = "content.publish_requested"
+	// EventContentRevokeRequested asks the content publisher to take a
+	// project's bundles off the public delivery bucket, because its members
+	// opted it out, it stopped being public, or it was archived or deleted.
+	// WorkspaceID names the workspace the bundles sit under. Data: reason,
+	// and scope "workspace" (with no ProjectID) for every project of a
+	// deleted workspace.
+	EventContentRevokeRequested EventType = "content.revoke_requested"
+	// EventConvergenceStreamChanged: a view of a stream opened or ended, so
+	// the stream's state may have changed. The apps read the stream's state
+	// again (GET …/convergence/streams/:stream). Data carries workspace_id,
+	// workspace_slug, stream, run_id and run_state (the view's state).
+	EventConvergenceStreamChanged EventType = "convergence.stream.changed"
 
 	// Flow events
 	EventFlowStarted   EventType = "flow.started"
@@ -233,6 +305,14 @@ const (
 	// carries the fields of RecipeChange, the before and after values
 	// included.
 	EventRecipeChanged EventType = "recipe.changed"
+
+	// EventTermsChanged records that a workspace's terms changed and the
+	// context graph of its projects was rebuilt against them, after the burst
+	// of concept, change-set and context events the change made has settled.
+	// Data carries workspace_slug and, when every event of the burst named
+	// its concept, concept_ids (comma-separated). Without concept_ids the
+	// change may reach any concept of the workspace.
+	EventTermsChanged EventType = "terms.changed"
 
 	// Workflow events (Bowrain AD-014)
 	EventPushAutomationsCompleted EventType = "push.automations.completed"
@@ -308,6 +388,18 @@ const (
 	// EventForgeInstallationConnected records a GitHub App installation
 	// connected to a workspace after its administrator signed in with GitHub.
 	EventForgeInstallationConnected EventType = "forge.installation.connected"
+	// EventForgeAccountLinked records a member linking a forge account, such
+	// as their GitHub account, after signing in to it; Unlinked, removing it.
+	EventForgeAccountLinked   EventType = "forge.account.linked"
+	EventForgeAccountUnlinked EventType = "forge.account.unlinked"
+	// EventDraftLabelRefused records that someone added the draft label to a
+	// pull request and turned nothing on, because they are not a member who
+	// manages the project with their GitHub account linked. The project's
+	// managers are notified. Data carries repo, pr, pr_url, sender (the
+	// GitHub login), stream and workspace_slug. It carries no stream_kind:
+	// the notice goes to the managers in Bowrain, since the check on the
+	// pull request names none of them.
+	EventDraftLabelRefused EventType = "forge.draft_label.refused"
 
 	// Authorization-decision events (security audit). Emitted when a request is
 	// denied by the permission layer so that access failures are visible.
@@ -352,6 +444,27 @@ type Event struct {
 	IP           string            `json:"ip,omitempty"`            // client IP
 	UserAgent    string            `json:"user_agent,omitempty"`    // client user-agent
 }
+
+// DataStreamKind is the Data key that names the kind of the stream an event
+// is about, set only for an overlay (StreamKindOverlay).
+const DataStreamKind = "stream_kind"
+
+// StreamKindOverlay is the DataStreamKind value of an overlay stream (#4487).
+const StreamKindOverlay = "overlay"
+
+// DataOverlayOriginKind and DataOverlayOriginRef name the origin of the
+// overlay a source.preview.pushed event is about (core/venue.OverlayOrigin),
+// so a forge's binding can tell its own overlays from others.
+const (
+	DataOverlayOriginKind = "overlay_origin_kind"
+	DataOverlayOriginRef  = "overlay_origin_ref"
+)
+
+// OnOverlay reports whether the event is about an overlay. An overlay is
+// shown where it came from (a pull request's check and page) and not in the
+// project's feed, so the activity feed and the notifications leave such an
+// event out.
+func (e Event) OnOverlay() bool { return e.Data[DataStreamKind] == StreamKindOverlay }
 
 // EventHandler processes an event. Fan-out delivery is best-effort: a
 // subscriber reading the tail has nothing to redeliver from, so it reports

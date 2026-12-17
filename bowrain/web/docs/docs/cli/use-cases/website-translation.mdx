@@ -3,168 +3,157 @@ title: Website Translation
 sidebar_label: Website Translation
 ---
 
-# Use case: a website in several languages
+# Translate a website help page
 
-Translate a website's content into several languages from its repository with
-kapi and the bowrain plugin, and, if you want reviewers in the browser, review
-the drafts in a Bowrain workspace. A language is one more coordinate, so the
-context that applies to the source applies to each target too.
+A customer needs to find the dashboard to see recent account activity.
+Your English help page says “Open the dashboard.” The French menu says
+“Tableau de bord”. Check that the French instructions use that name before
+you publish them.
 
-## Overview
+## Overview {#overview}
 
-1. Initialize a project and map your website's files.
-2. Catch up with `kapi up`: AI drafting, content-memory reuse, and checks
-   against your terms and voice profile.
-3. Review locally, or push to a workspace and review in the session.
-4. Keep the project in step with the workspace.
+Start with the page and its menu label. Agree on the name in each language.
+In this example the French reviewer approved “tableau de bord” for the
+account dashboard. The German reviewer uses “Dashboard”. Keep those
+decisions on the same [concept](/server/terminology).
 
-## Step 1: initialize the project
+You'll map the English page to its French and German files, check a French
+draft against the approved term and see what still needs review. The local
+exercise needs kapi and the files below. You can do it without an AI
+provider or a Bowrain account.
 
-Create a project in your website repository:
+## Map the page to its translations {#step-1-initialize-the-project}
+
+In an empty directory, create `help/account.md` with this content.
+
+```markdown
+# Your account
+
+Open the dashboard.
+```
+
+Run these commands from the directory that contains `help/`.
 
 ```bash
-# Initialize the project with source and target locales
-cd my-website/
-kapi init --name "Website" --source en-US --targets fr-FR,de-DE,ja-JP
-
-# Check project status and coverage
-kapi status
-
-# Configure content collections in kapi.yaml
-# Edit to map your local files to formats and target paths
+kapi init --name Website --source-locale en --target-locale fr --target-locale de
+kapi add "help/*.md" --target "i18n/{lang}"
 ```
 
-Example `kapi.yaml`:
+The first command creates `kapi.yaml` and finds the English Markdown files.
+The second gives that collection a destination for each language. Check the
+paths before drafting, especially if your site already has translations.
 
-```yaml
-version: v1
-name: Website
+| Language | Page |
+| --- | --- |
+| English source | `help/account.md` |
+| French | `i18n/fr/account.md` |
+| German | `i18n/de/account.md` |
 
-defaults:
-  source_language: en-US
-  target_languages: [fr-FR, de-DE, ja-JP]
-  voice:
-    profile: acme-docs
-
-collections:
-  - path: content/**/*.md
-    format: markdown
-    target: i18n/{lang}/{path}/{filename}
-  - path: src/locales/**/*.json
-    format: json
-```
-
-## Step 2: catch up with `kapi up`
-
-`kapi up` brings every target language up to date with the current source. It
-reuses content memory, drafts the rest with AI and runs the checks. Re-run it
-whenever the source changes.
+## Plan the translations {#step-2-catch-up-with-kapi-up}
 
 ```bash
-# Bring every target language up to date against the source
-kapi up
+kapi up --plan
 ```
 
-For finer control, run a single tool with `kapi exec`, or a custom flow with `kapi run`:
+Look for French and German in the plan. Each needs a heading and a sentence.
+If kapi reports no target paths, check the `target` on the collection in
+`kapi.yaml`. The plan runs locally without calling a provider.
+
+### Choose how to draft {#tools-and-flows}
+
+For the exercise, create `i18n/fr/account.md` with a draft that calls the
+dashboard a “panneau”.
+
+```markdown
+# Votre compte
+
+Ouvrez le panneau.
+```
+
+Save the German draft as `i18n/de/account.md`.
+
+```markdown
+# Ihr Konto
+
+Öffnen Sie das Dashboard.
+```
+
+On a site where you want automated drafts, [`kapi up`](/cli/commands/up)
+can reuse content memory and ask a configured provider for the remaining
+translations. Check the plan first. The default flow needs no custom flow
+file. With a connected project, the run normally takes place on the server.
+
+## Review the page in context {#step-3-review}
+
+Read the French instruction beside the menu. The reader needs to choose
+“Tableau de bord”. The draft gives them a different name to look for.
+
+### Check the approved term {#using-terms}
+
+Save the reviewed pair as `terms.csv`. The definition distinguishes this
+page from other meanings of “dashboard”.
+
+```csv
+source,target,domain,definition,concept_id
+dashboard,tableau de bord,ui,Page showing account activity,ui-dashboard
+```
+
+Use a fresh named terms store for this exercise. It persists locally and
+leaves the project's own terms unchanged. The import treats the pair as
+approved because the CSV omits the status column.
 
 ```bash
-# Run one tool over the project's collections
-kapi exec translate
-
-# Or run a custom flow declared in flows/translate-website.yaml
-kapi run translate-website
+kapi terms import terms.csv --name site-terms --header -s en -t fr
+kapi check --ship --locale fr --termstore site-terms
 ```
 
-A custom flow composes tools into a pipeline. `flows/translate-website.yaml`, with `flows_dir: flows` in `kapi.yaml`:
-
-```yaml
-name: translate-website
-description: Draft website content with AI and check it
-steps:
-  - tool: recycle
-  - tool: translate
-    config:
-      provider: anthropic
-      model: claude-sonnet-5
-  - tool: term-check
-  - tool: qa
-```
-
-### Tools and flows
-
-kapi tools and flows run on your local files:
-
-- **`kapi exec translate`**: draft with an AI provider
-- **`kapi exec recycle`**: pre-fill targets from content memory
-- **`kapi exec qa`**: rule-based quality checks (whitespace, punctuation, placeholders)
-- **`kapi exec term-check`**: check the terms that apply at each block's point
-- **`kapi run <flow>`**: execute a composed or custom multi-tool flow
-
-Tools and flows process every file that matches your recipe's `collections:`.
-
-## Step 3: review
-
-Locally, `kapi status --review` lists the translated blocks awaiting a
-decision, and `kapi apply` records one in the project's decision ledger, where
-every checkout reads it.
-
-For a reviewer who works in a browser or in the desktop app, connect the
-project to a workspace (step 4) and use the [review session](/server/review).
-It shows source and draft side by side, with the checks and the terms inline.
-A reviewer can approve everything that passes in one action, and the per-locale
-ship state shows what can go out today.
-
-### Using terms
-
-1. Import terms (TBX, CSV, JSON) with `kapi terms import`; they are stored in the project's terms store
-2. Every run and check reads the project's terms store with nothing bound; `kapi store import` reads a terms bundle into it
-3. Add `term-check` to your flow to check each target against the terms that apply
-4. In a workspace, the editor's context panel shows matched terms per block
-
-## Step 4: sync with a Bowrain workspace (optional)
-
-For team collaboration, connect your project to a Bowrain workspace:
+Expect the check to exit **3**. The terminology finding points to the
+paragraph in `i18n/fr/account.md` and names “tableau de bord” as missing.
+Change the sentence to “Ouvrez le tableau de bord.” and run the check again.
 
 ```bash
-# Connect to a workspace
-kapi init --server https://app.bowrain.cloud --project abc123
-
-# Check standing
-kapi status
-
-# Send local changes up
-kapi push
-
-# Fetch results and reviewers' decisions
-kapi pull
+kapi check --ship --locale fr --termstore site-terms
+kapi status --review
 ```
 
-The push/pull workflow is similar to git:
+The check passes. The review list still includes the heading and sentence
+in both languages. You checked the French term. A reviewer still needs to
+read each translation and confirm that the instructions match the site.
 
-| Git          | kapi             |
-| ------------ | ---------------- |
-| `git status` | `kapi status` |
-| `git diff`   | `kapi diff`   |
-| `git pull`   | `kapi pull`   |
-| `git push`   | `kapi push`   |
+## Share the work in Bowrain {#step-4-sync-with-a-bowrain-workspace-optional}
 
-kapi declares its tree on every push, so only changed blocks transfer over the network. On a connected project, `kapi up` runs the loop on the server and does push, catch up and pull in one command.
+For a real website, install the [Bowrain plugin](/cli/commands/plugins)
+and sign in. From the project directory, connect the local recipe to your
+workspace. Replace `acme` with your workspace.
 
-## Tips
+```bash
+kapi auth login --server https://app.bowrain.cloud
+kapi init --server https://app.bowrain.cloud --workspace acme
+```
 
-- **Initialize projects with `kapi init`** to write a `kapi.yaml` recipe and the checkout's `.kapi/` cache
-- **Bind a voice profile and a terms store** in `defaults:` so drafts and checks read the same context
-- **Define custom flows** in the directory set by `flows_dir:`, for your specific workflow
-- **Put `recycle` before `translate`** to reuse approved wording before spending credits
-- **Run `kapi pseudo-translate`** first to identify potential UI truncation issues
-- **Use local automations** to run the checks before pushing to a workspace
-- **Commit `kapi.yaml`** to git. `kapi init` keeps `.kapi/`, this checkout's cache, out of git
-- **Check `kapi status`** before pushing to see what changed
+If the project already exists in Bowrain, add `--project abc123` to the
+`init` command above, using its project ID. Check the
+[connection](/cli/commands/init) before sending website content.
 
-## Related
+1. Review the [concept and its translations](/server/terminology) in the
+   workspace. The local `site-terms` exercise store stays on your machine.
+2. [Push the source](/cli/commands/push) when it's ready for the team.
+   Open the [review session](/server/review) to decide on translations.
+3. [Pull the results](/cli/commands/pull) and run the
+   [project checks](/cli/use-cases/brand-terminology-ci) against the
+   workspace terms before publishing.
 
-- [Walkthrough](/walkthroughs/bowrain-getting-started)
-- [kapi init](/cli/commands/init)
-- [kapi run](/cli/commands/run)
-- [kapi push](/cli/commands/push) and [kapi pull](/cli/commands/pull)
-- [Using Bowrain walkthroughs](/server/walkthroughs)
+## Keep the page current {#tips}
+
+- Commit `kapi.yaml` with its generated project ID. Keep the generated
+  `.kapi/rules.md` with the project. kapi keeps checkout state in your
+  [local workspace](/cli/project-model).
+- When a menu label changes, review the affected help pages in each
+  language. Check any translation you reuse from content memory against
+  the current terms.
+
+## Related {#related}
+
+- [Prepare the source before translation](/cli/use-cases/source-prep)
+- [Review the project's status](/cli/commands/status)
+- [Run checks in GitHub Actions](/cli/use-cases/github-actions)

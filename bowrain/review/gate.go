@@ -81,7 +81,8 @@ type Config struct {
 	Stream      string
 
 	// BlockIDs and Locales bound the authorship query: the cross product is
-	// every pair this pass may judge.
+	// every pair this pass may judge. A tone or channel variant has an entry
+	// of its own in Locales, as the history names it.
 	BlockIDs []string
 	Locales  []string
 
@@ -188,13 +189,41 @@ func (g *Gate) Mode() platauth.SoDMode {
 // The refusal is a Refusal, so one protected block is recorded against that
 // block rather than answering for a whole selection.
 func (g *Gate) Allow(blockID, locale string) error {
+	return g.AllowVariant(blockID, locale, locale)
+}
+
+// AllowVariant is Allow for one variant of a language: the permission is the
+// language's, and the author is whoever last wrote that variant. The history
+// files authorship by the variant as text, which for a language's own
+// translation is the language.
+func (g *Gate) AllowVariant(blockID, variant, locale string) error {
 	if g == nil {
 		return Refusal{Reason: venue.RefusedNoReviewPermission, Locale: locale}
 	}
-	if g.cfg.Permits == nil || !g.cfg.Permits(locale) {
+	return g.AllowVariantBy(blockID, variant, locale, g.authors[platstore.TargetRef{BlockID: blockID, Locale: variant}])
+}
+
+// AllowVariantBy is AllowVariant for a translation the caller knows the author
+// of: one the actor writes in the same pass, or one written by hand on a
+// checkout, which the store's record of the target does not describe. The
+// author answers for this one question, and the gate keeps nothing of it: the
+// next question about the same target may be about other wording. An empty
+// author is nobody.
+func (g *Gate) AllowVariantBy(blockID, variant, locale, author string) error {
+	if g == nil || g.cfg.Permits == nil || !g.cfg.Permits(locale) {
 		return Refusal{Reason: venue.RefusedNoReviewPermission, Locale: locale}
 	}
-	return g.vetSoD(blockID, locale)
+	return g.vetSoD(blockID, variant, locale, author)
+}
+
+// AllowOwn is Allow for a translation the actor writes in this pass: one a
+// person edits and approves in one change is their own work, whoever wrote the
+// wording before.
+func (g *Gate) AllowOwn(blockID, locale string) error {
+	if g == nil {
+		return g.Allow(blockID, locale)
+	}
+	return g.AllowVariantBy(blockID, locale, locale, g.cfg.Actor)
 }
 
 // AllowWithdrawal answers the other review-level question for one language: may
@@ -214,43 +243,17 @@ func (g *Gate) AllowWithdrawal(locale string) error {
 	return nil
 }
 
-// Wrote records that the actor writes the target of blockID in locale in this
-// pass, so Allow judges the actor as its last author. A translation a person
-// edits and approves in one change is their own work, whoever wrote the
-// wording before.
-func (g *Gate) Wrote(blockID, locale string) {
-	if g == nil {
-		return
-	}
-	g.WrittenBy(blockID, locale, g.cfg.Actor)
-}
-
-// WrittenBy records author as the last author of the target of blockID in
-// locale, in place of what the store said: a push judges an approval of a
-// translation written by hand on a checkout, which the venue's own record of
-// the target does not describe.
-func (g *Gate) WrittenBy(blockID, locale, author string) {
-	if g == nil {
-		return
-	}
-	if g.authors == nil {
-		g.authors = map[platstore.TargetRef]string{}
-	}
-	g.authors[platstore.TargetRef{BlockID: blockID, Locale: locale}] = author
-}
-
-// vetSoD applies the workspace policy to one pair.
-func (g *Gate) vetSoD(blockID, locale string) error {
+// vetSoD applies the workspace policy to one pair, written by author.
+func (g *Gate) vetSoD(blockID, variant, locale, author string) error {
 	if g.cfg.Actor == "" || g.mode == platauth.SoDOff {
 		return nil
 	}
-	author := g.authors[platstore.TargetRef{BlockID: blockID, Locale: locale}]
 	if author == "" || author != g.cfg.Actor {
 		return nil // machine-authored, or somebody else's writing
 	}
 	g.violations++
 	if !g.cfg.Silent && g.cfg.Record != nil {
-		g.cfg.Record("approve_block:"+blockID+":"+locale, g.mode, 1)
+		g.cfg.Record("approve_block:"+blockID+":"+variant, g.mode, 1)
 	}
 	if g.mode == platauth.SoDBlock {
 		return Refusal{Reason: venue.RefusedSeparationOfDuties, Locale: locale}
@@ -297,6 +300,16 @@ func (p *LanguagePermits) Allows(locale string) bool {
 	}
 	p.cache[locale] = allowed
 	return allowed
+}
+
+// Answered reports whether Allows has already been asked about locale, so that
+// asking again looks nothing up.
+func (p *LanguagePermits) Answered(locale string) bool {
+	if p == nil {
+		return false
+	}
+	_, ok := p.cache[locale]
+	return ok
 }
 
 // Err reports the first permission lookup that failed, or nil. A caller that

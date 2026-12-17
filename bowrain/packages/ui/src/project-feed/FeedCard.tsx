@@ -16,13 +16,13 @@ import {
 import { cn } from "@neokapi/ui-primitives";
 import { ChevronDown, ChevronUp, GitBranch, Settings, Sparkles } from "../components/icons";
 import {
-  actionText,
   actorName,
   authorOf,
   coAuthorLine,
+  entrySentence,
+  foldedSentence,
   ageText,
   countText,
-  foldedActionText,
   languageName,
   stateLabel,
 } from "./labels";
@@ -241,7 +241,7 @@ export function FeedPreview({
           ) : null}
         </div>
       );
-    case "convergence_run": {
+    case "convergence_activity": {
       const standing = entry.standing ?? [];
       if (standing.length === 0) {
         return (
@@ -549,10 +549,13 @@ export function FeedCard({ card, onOpen, onOpenLanguage }: FeedCardProps) {
           <FeedAvatar actor={authorOf(lead)} name={name} />
           <div className="min-w-0 flex-1">
             <p className="text-[15px] leading-5 text-foreground">
-              <span className="font-semibold" translate="no">
-                {name}
-              </span>{" "}
-              {foldedActionText(card, locale)}
+              {foldedSentence(
+                card,
+                locale,
+                <span className="font-semibold" translate="no">
+                  {name}
+                </span>,
+              )}
             </p>
             <p className="mt-0.5 text-[13px] text-muted-foreground">
               {coAuthor && <>{coAuthor} · </>}
@@ -576,7 +579,7 @@ export function FeedCard({ card, onOpen, onOpenLanguage }: FeedCardProps) {
               {card.entries.slice(1).map((e) => (
                 <li key={e.id} className="flex items-baseline gap-2">
                   <span className="size-1.5 shrink-0 translate-y-[-2px] rounded-full bg-muted-foreground" />
-                  <span className="flex-1">{actionText(e, locale)}</span>
+                  <span className="flex-1">{entrySentence(e, locale)}</span>
                   <span className="text-[13px] text-muted-foreground">{ageText(e.at, locale)}</span>
                 </li>
               ))}

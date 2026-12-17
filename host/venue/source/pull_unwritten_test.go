@@ -22,7 +22,7 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 	coreproj "github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/ref/refcache"
-	bowrainconn "github.com/neokapi/neokapi/core/venue/connector"
+	venueconn "github.com/neokapi/neokapi/core/venue/connector"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
 	"github.com/neokapi/neokapi/host/venue/config"
 	bproject "github.com/neokapi/neokapi/host/venue/project"
@@ -80,7 +80,7 @@ func (w keepingWriter) Write(ctx context.Context, parts <-chan *model.Part) erro
 //     translation of help/en.json's topic leaves its file as it was.
 type unwrittenProject struct {
 	root   string
-	conn   *BowrainSourceConnector
+	conn   *Connector
 	served []apiclient.SyncBlock
 	cursor int64
 	keep   map[string]string
@@ -151,7 +151,7 @@ func newUnwrittenProject(t *testing.T) *unwrittenProject {
 	require.NoError(t, err)
 	client := apiclient.NewProjectBearerClient(srv.URL, "proj123", "test-token")
 	client.SetStream("main")
-	p.conn = &BowrainSourceConnector{
+	p.conn = &Connector{
 		app: app, project: proj, client: client, formatReg: app.FormatReg,
 		cache: bproject.LoadSyncCache(proj.Layout), refs: refcache.Load(proj.Layout, config.NormalizeServerURL(srv.URL), "proj123"),
 		stream: "main", maxBatch: 1000,
@@ -198,34 +198,34 @@ func TestPull_WritesTheRestAndReportsAnEditionItCannotWrite(t *testing.T) {
 	p.serve(t, "help/en.json", map[string]string{"topic": "Pour commencer"})
 	p.serve(t, "faq/en.json", map[string]string{"why": "Pourquoi donc ?"})
 
-	res, err := p.conn.Pull(ctx, bowrainconn.PullOptions{})
+	res, err := p.conn.Pull(ctx, venueconn.PullOptions{})
 	require.NoError(t, err)
 	assert.Equal(t, unwrittenSite, p.read(t, "site/fr.json"), "the other translation of the file is written, and the refused one is not")
 	assert.Equal(t, unwrittenHelp, p.read(t, "help/fr.json"), "the file the writer does not change stays")
 	assert.Equal(t, `{"why": "Pourquoi donc ?"}`+"\n", p.read(t, "faq/fr.json"), "the other file is written")
 	require.Len(t, res.Unwritten, 2)
 	topic, body := res.Unwritten[0], res.Unwritten[1]
-	assert.Equal(t, bowrainconn.UnwrittenEdition{File: "help/fr.json", Block: "topic", Language: "fr", Reason: topic.Reason}, topic)
+	assert.Equal(t, venueconn.UnwrittenEdition{File: "help/fr.json", Block: "topic", Language: "fr", Reason: topic.Reason}, topic)
 	assert.Contains(t, topic.Reason, "would be dropped")
-	assert.Equal(t, bowrainconn.UnwrittenEdition{File: "site/fr.json", Block: "body", Language: "fr", Reason: body.Reason}, body)
+	assert.Equal(t, venueconn.UnwrittenEdition{File: "site/fr.json", Block: "body", Language: "fr", Reason: body.Reason}, body)
 	assert.Contains(t, body.Reason, "content an edit does not change")
 	assert.Equal(t, 5, res.BlocksPulled)
 	assert.EqualValues(t, 42, p.conn.refs.Ref("main").Content, "the position moves past what the server sent")
 
 	t.Run("the next pull is served nothing and tries them again", func(t *testing.T) {
-		res, err := p.conn.Pull(ctx, bowrainconn.PullOptions{})
+		res, err := p.conn.Pull(ctx, venueconn.PullOptions{})
 		require.NoError(t, err)
 		assert.Zero(t, res.BlocksPulled, "the server sends nothing twice")
-		assert.Equal(t, []bowrainconn.UnwrittenEdition{topic, body}, res.Unwritten)
+		assert.Equal(t, []venueconn.UnwrittenEdition{topic, body}, res.Unwritten)
 		assert.Equal(t, unwrittenSite, p.read(t, "site/fr.json"))
 		assert.Equal(t, unwrittenHelp, p.read(t, "help/fr.json"))
 	})
 
 	t.Run("a pull of another language leaves them held", func(t *testing.T) {
-		res, err := p.conn.Pull(ctx, bowrainconn.PullOptions{Locales: []model.LocaleID{"de"}})
+		res, err := p.conn.Pull(ctx, venueconn.PullOptions{Locales: []model.LocaleID{"de"}})
 		require.NoError(t, err)
 		assert.Empty(t, res.Unwritten, "the pull did not try them")
-		res, err = p.conn.Pull(ctx, bowrainconn.PullOptions{})
+		res, err = p.conn.Pull(ctx, venueconn.PullOptions{})
 		require.NoError(t, err)
 		assert.Len(t, res.Unwritten, 2, "and the next pull of their language does")
 	})
@@ -233,7 +233,7 @@ func TestPull_WritesTheRestAndReportsAnEditionItCannotWrite(t *testing.T) {
 	t.Run("a newer translation from the server takes a held one's place", func(t *testing.T) {
 		p.served, p.cursor = nil, 43
 		p.serve(t, "help/en.json", map[string]string{"topic": "Pour bien commencer"})
-		res, err := p.conn.Pull(ctx, bowrainconn.PullOptions{})
+		res, err := p.conn.Pull(ctx, venueconn.PullOptions{})
 		require.NoError(t, err)
 		assert.Len(t, res.Unwritten, 2)
 		assert.EqualValues(t, 43, p.conn.refs.Ref("main").Content)
@@ -241,14 +241,14 @@ func TestPull_WritesTheRestAndReportsAnEditionItCannotWrite(t *testing.T) {
 
 	t.Run("a held translation is written once the writer takes it", func(t *testing.T) {
 		delete(p.keep, "topic")
-		res, err := p.conn.Pull(ctx, bowrainconn.PullOptions{})
+		res, err := p.conn.Pull(ctx, venueconn.PullOptions{})
 		require.NoError(t, err)
-		assert.Equal(t, []bowrainconn.UnwrittenEdition{body}, res.Unwritten)
+		assert.Equal(t, []venueconn.UnwrittenEdition{body}, res.Unwritten)
 		assert.Equal(t, `{"topic": "Pour bien commencer"}`+"\n", p.read(t, "help/fr.json"), "the file holds the newer translation")
 
-		res, err = p.conn.Pull(ctx, bowrainconn.PullOptions{})
+		res, err = p.conn.Pull(ctx, venueconn.PullOptions{})
 		require.NoError(t, err)
-		assert.Equal(t, []bowrainconn.UnwrittenEdition{body}, res.Unwritten, "the other one is still held")
+		assert.Equal(t, []venueconn.UnwrittenEdition{body}, res.Unwritten, "the other one is still held")
 	})
 }
 
@@ -264,21 +264,21 @@ func TestPull_WritesTheRestAndReportsABlockTheWriterRefuses(t *testing.T) {
 	p.serve(t, "site/en.json", map[string]string{"title": "Soyez les bienvenus", "last": "Terminé"})
 	p.serve(t, "faq/en.json", map[string]string{"why": "Pourquoi donc ?"})
 
-	res, err := p.conn.Pull(ctx, bowrainconn.PullOptions{})
+	res, err := p.conn.Pull(ctx, venueconn.PullOptions{})
 	require.NoError(t, err, "a block the writer refuses does not stop the pull")
 	assert.Equal(t, `{"title": "Bienvenue", "body": "Read this first", "last": "Terminé"}`+"\n", p.read(t, "site/fr.json"),
 		"the other translation of the file is written, and the refused one is not")
 	assert.Equal(t, `{"why": "Pourquoi donc ?"}`+"\n", p.read(t, "faq/fr.json"), "the other file is written")
 	require.Len(t, res.Unwritten, 1)
 	title := res.Unwritten[0]
-	assert.Equal(t, bowrainconn.UnwrittenEdition{File: "site/fr.json", Block: "title", Language: "fr", Reason: title.Reason}, title)
+	assert.Equal(t, venueconn.UnwrittenEdition{File: "site/fr.json", Block: "title", Language: "fr", Reason: title.Reason}, title)
 	assert.Contains(t, title.Reason, "the json writer cannot write block title")
 	assert.Contains(t, title.Reason, errRefusedWording.Error())
 	assert.EqualValues(t, 42, p.conn.refs.Ref("main").Content, "the position moves past what the server sent")
 
 	t.Run("it is written once the writer takes it", func(t *testing.T) {
 		delete(p.refuse, "title")
-		res, err := p.conn.Pull(ctx, bowrainconn.PullOptions{})
+		res, err := p.conn.Pull(ctx, venueconn.PullOptions{})
 		require.NoError(t, err)
 		assert.Empty(t, res.Unwritten)
 		assert.Contains(t, p.read(t, "site/fr.json"), `"title": "Soyez les bienvenus"`)
@@ -292,7 +292,7 @@ func TestPull_AForcedPullDropsWhatWasHeld(t *testing.T) {
 	ctx := context.Background()
 	p := newUnwrittenProject(t)
 	p.serve(t, "help/en.json", map[string]string{"topic": "Pour commencer"})
-	res, err := p.conn.Pull(ctx, bowrainconn.PullOptions{})
+	res, err := p.conn.Pull(ctx, venueconn.PullOptions{})
 	require.NoError(t, err)
 	require.Len(t, res.Unwritten, 1)
 	held := bproject.LoadSyncCache(p.conn.project.Layout).Unwritten
@@ -300,7 +300,7 @@ func TestPull_AForcedPullDropsWhatWasHeld(t *testing.T) {
 
 	// The server no longer holds the translation, so a replay sends none.
 	p.served, p.cursor = nil, 44
-	res, err = p.conn.Pull(ctx, bowrainconn.PullOptions{Force: true})
+	res, err = p.conn.Pull(ctx, venueconn.PullOptions{Force: true})
 	require.NoError(t, err)
 	assert.Empty(t, res.Unwritten)
 	assert.Empty(t, bproject.LoadSyncCache(p.conn.project.Layout).Unwritten)
@@ -318,7 +318,7 @@ func TestPull_AFailureThatIsNoRefusalStillStopsThePull(t *testing.T) {
 	require.NoError(t, os.Remove(blocked))
 	require.NoError(t, os.MkdirAll(filepath.Join(blocked, "taken"), 0o755))
 
-	_, err := p.conn.Pull(ctx, bowrainconn.PullOptions{})
+	_, err := p.conn.Pull(ctx, venueconn.PullOptions{})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "cursor not advanced")
 	assert.Zero(t, p.conn.refs.Ref("main").Content)
@@ -326,7 +326,7 @@ func TestPull_AFailureThatIsNoRefusalStillStopsThePull(t *testing.T) {
 
 // second builds another connector on the project, as another process that
 // works on the checkout holds one, with the sync cache it loaded.
-func (p *unwrittenProject) second(cache *bproject.SyncCache) *BowrainSourceConnector {
+func (p *unwrittenProject) second(cache *bproject.SyncCache) *Connector {
 	c := *p.conn
 	c.cache = cache
 	c.noteCache()
@@ -354,14 +354,14 @@ func TestPull_ReadsTheKeptTranslationsUnderItsLock(t *testing.T) {
 	p.serve(t, "help/en.json", map[string]string{"topic": "Pour commencer"})
 	loadedEarly := bproject.LoadSyncCache(p.conn.project.Layout)
 
-	res, err := p.conn.Pull(ctx, bowrainconn.PullOptions{})
+	res, err := p.conn.Pull(ctx, venueconn.PullOptions{})
 	require.NoError(t, err)
 	require.Len(t, res.Unwritten, 1)
 	require.Len(t, p.kept(), 1)
 
 	other := p.second(loadedEarly)
 	require.EqualValues(t, 42, other.refs.Ref("main").Content, "it read the position the pull saved")
-	res, err = other.Pull(ctx, bowrainconn.PullOptions{})
+	res, err = other.Pull(ctx, venueconn.PullOptions{})
 	require.NoError(t, err)
 	assert.Len(t, res.Unwritten, 1, "the pull tried the kept translation again")
 	assert.Len(t, p.kept(), 1, "and it is still kept")
@@ -378,7 +378,7 @@ func TestPull_WaitsForTheCheckoutsSyncLock(t *testing.T) {
 	require.NoError(t, err)
 	done := make(chan error, 1)
 	go func() {
-		_, err := p.conn.Pull(ctx, bowrainconn.PullOptions{})
+		_, err := p.conn.Pull(ctx, venueconn.PullOptions{})
 		done <- err
 	}()
 	select {
@@ -408,7 +408,7 @@ func TestClose_KeepsTheTranslationsAPullKept(t *testing.T) {
 	p.serve(t, "help/en.json", map[string]string{"topic": "Pour commencer"})
 	other := p.second(bproject.LoadSyncCache(p.conn.project.Layout))
 
-	res, err := p.conn.Pull(ctx, bowrainconn.PullOptions{})
+	res, err := p.conn.Pull(ctx, venueconn.PullOptions{})
 	require.NoError(t, err)
 	require.Len(t, res.Unwritten, 1)
 
@@ -434,7 +434,7 @@ func TestClose_KeepsThePositionAPullMovedTo(t *testing.T) {
 	p.serve(t, "faq/en.json", map[string]string{"why": "Pourquoi donc ?"})
 	older := p.second(bproject.LoadSyncCache(p.conn.project.Layout))
 
-	res, err := p.conn.Pull(ctx, bowrainconn.PullOptions{})
+	res, err := p.conn.Pull(ctx, venueconn.PullOptions{})
 	require.NoError(t, err)
 	require.Equal(t, 1, res.BlocksPulled)
 	require.Equal(t, int64(42), p.position(), "the pull moved the position on")
@@ -445,7 +445,7 @@ func TestClose_KeepsThePositionAPullMovedTo(t *testing.T) {
 	assert.Equal(t, int64(42), p.position(), "the closing connector left the position where the pull moved it")
 
 	later := p.second(bproject.LoadSyncCache(p.conn.project.Layout))
-	res, err = later.Pull(ctx, bowrainconn.PullOptions{})
+	res, err = later.Pull(ctx, venueconn.PullOptions{})
 	require.NoError(t, err)
 	assert.Equal(t, []int64{0, 42}, p.asked, "the next pull asks from the later position")
 	assert.Zero(t, res.BlocksPulled, "and nothing is pulled a second time")
@@ -462,13 +462,13 @@ func TestClose_KeepsAPositionAForcedPullStartedAgain(t *testing.T) {
 	ctx := context.Background()
 	p := newUnwrittenProject(t)
 	p.serve(t, "faq/en.json", map[string]string{"why": "Pourquoi donc ?"})
-	_, err := p.conn.Pull(ctx, bowrainconn.PullOptions{})
+	_, err := p.conn.Pull(ctx, venueconn.PullOptions{})
 	require.NoError(t, err)
 	require.Equal(t, int64(42), p.position())
 	older := p.second(bproject.LoadSyncCache(p.conn.project.Layout))
 
 	p.cursor = 7
-	_, err = p.conn.Pull(ctx, bowrainconn.PullOptions{Force: true})
+	_, err = p.conn.Pull(ctx, venueconn.PullOptions{Force: true})
 	require.NoError(t, err)
 	require.Equal(t, int64(7), p.position(), "the forced pull started the stream again")
 
@@ -494,7 +494,7 @@ func TestPull_ReportsAKeptTranslationItCanNoLongerTry(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			p := newUnwrittenProject(t)
 			p.serve(t, "help/en.json", map[string]string{"topic": "Pour commencer"})
-			_, err := p.conn.Pull(ctx, bowrainconn.PullOptions{})
+			_, err := p.conn.Pull(ctx, venueconn.PullOptions{})
 			require.NoError(t, err)
 
 			cache := bproject.LoadSyncCache(p.conn.project.Layout)
@@ -502,7 +502,7 @@ func TestPull_ReportsAKeptTranslationItCanNoLongerTry(t *testing.T) {
 			cache.Unwritten["main"][0].Block = tc.block
 			require.NoError(t, cache.Save(p.conn.project.Layout))
 
-			res, err := p.conn.Pull(ctx, bowrainconn.PullOptions{})
+			res, err := p.conn.Pull(ctx, venueconn.PullOptions{})
 			require.NoError(t, err)
 			require.Len(t, res.Unwritten, 1, "the pull lists it")
 			u := res.Unwritten[0]
@@ -512,7 +512,7 @@ func TestPull_ReportsAKeptTranslationItCanNoLongerTry(t *testing.T) {
 			assert.Contains(t, u.Reason, "cannot be tried again and is no longer held")
 			assert.Empty(t, p.kept())
 
-			res, err = p.conn.Pull(ctx, bowrainconn.PullOptions{})
+			res, err = p.conn.Pull(ctx, venueconn.PullOptions{})
 			require.NoError(t, err)
 			assert.Empty(t, res.Unwritten, "it was listed once, as it left")
 		})
@@ -547,7 +547,7 @@ const refusedFileXLIFF = `<?xml version="1.0" encoding="UTF-8"?>
 // blocks in served at cursor 7.
 type refusedFilePull struct {
 	root   string
-	conn   *BowrainSourceConnector
+	conn   *Connector
 	served []apiclient.SyncBlock
 }
 
@@ -582,7 +582,7 @@ func newRefusedFilePull(t *testing.T) *refusedFilePull {
 	require.NoError(t, err)
 	client := apiclient.NewProjectBearerClient(srv.URL, "proj123", "test-token")
 	client.SetStream("main")
-	p.conn = &BowrainSourceConnector{
+	p.conn = &Connector{
 		app: app, project: proj, client: client, formatReg: app.FormatReg,
 		cache: bproject.LoadSyncCache(proj.Layout), refs: refcache.Load(proj.Layout, config.NormalizeServerURL(srv.URL), "proj123"),
 		stream: "main", maxBatch: 1000,
@@ -619,30 +619,30 @@ func TestPull_ReportsEveryTranslationOfAFileItDidNotWrite(t *testing.T) {
 	p.serve(t, map[string]string{"note": "Voici une phrase."})
 	target := filepath.Join(p.root, "out", "fr", "note.xlf")
 
-	check := func(t *testing.T, res *bowrainconn.PullResult) {
+	check := func(t *testing.T, res *venueconn.PullResult) {
 		t.Helper()
 		assert.NoFileExists(t, target, "the file is not written")
 		assert.Zero(t, res.FilesWritten)
 		require.Len(t, res.Unwritten, 2, "both translations of the file are reported: %+v", res.Unwritten)
 		note, plain := res.Unwritten[0], res.Unwritten[1]
-		assert.Equal(t, bowrainconn.UnwrittenEdition{File: "out/fr/note.xlf", Block: "note", Language: "fr", Reason: note.Reason}, note)
+		assert.Equal(t, venueconn.UnwrittenEdition{File: "out/fr/note.xlf", Block: "note", Language: "fr", Reason: note.Reason}, note)
 		assert.Contains(t, note.Reason, "the xliff writer cannot write block note")
-		assert.Equal(t, bowrainconn.UnwrittenEdition{File: "out/fr/note.xlf", Block: "plain", Language: "fr", Reason: plain.Reason}, plain)
+		assert.Equal(t, venueconn.UnwrittenEdition{File: "out/fr/note.xlf", Block: "plain", Language: "fr", Reason: plain.Reason}, plain)
 		assert.Contains(t, plain.Reason, "out/fr/note.xlf was not written, because the translation of block note could not be written")
 
 		var text strings.Builder
-		bowrainconn.WriteUnwritten(&text, res.Unwritten)
+		venueconn.WriteUnwritten(&text, res.Unwritten)
 		assert.Contains(t, text.String(), "2 translations were not written.")
 		assert.Contains(t, text.String(), "out/fr/note.xlf (fr), block plain: out/fr/note.xlf was not written")
 	}
 
-	res, err := p.conn.Pull(ctx, bowrainconn.PullOptions{})
+	res, err := p.conn.Pull(ctx, venueconn.PullOptions{})
 	require.NoError(t, err)
 	assert.Equal(t, 1, res.BlocksPulled)
 	check(t, res)
 
 	t.Run("the next pull tries the held one again and reports the file the same way", func(t *testing.T) {
-		res, err := p.conn.Pull(ctx, bowrainconn.PullOptions{})
+		res, err := p.conn.Pull(ctx, venueconn.PullOptions{})
 		require.NoError(t, err)
 		assert.Zero(t, res.BlocksPulled, "the server sends nothing twice")
 		check(t, res)
@@ -663,7 +663,7 @@ func TestPull_WritesTheOtherNewTranslationOfAFileThatExists(t *testing.T) {
 	require.NoError(t, os.WriteFile(target, []byte(refusedFileXLIFF), 0o644))
 	p.serve(t, map[string]string{"note": "Voici une phrase.", "plain": "Salut"})
 
-	res, err := p.conn.Pull(ctx, bowrainconn.PullOptions{})
+	res, err := p.conn.Pull(ctx, venueconn.PullOptions{})
 	require.NoError(t, err)
 	assert.Equal(t, 1, res.FilesWritten)
 	require.Len(t, res.Unwritten, 1, "only the refused translation is reported: %+v", res.Unwritten)

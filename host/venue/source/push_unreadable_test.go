@@ -15,7 +15,7 @@ import (
 	"github.com/neokapi/neokapi/core/ref/refcache"
 	"github.com/neokapi/neokapi/core/registry"
 	"github.com/neokapi/neokapi/core/venue"
-	bowrainconn "github.com/neokapi/neokapi/core/venue/connector"
+	venueconn "github.com/neokapi/neokapi/core/venue/connector"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
 	"github.com/neokapi/neokapi/host/venue/config"
 	bproject "github.com/neokapi/neokapi/host/venue/project"
@@ -33,7 +33,7 @@ const futureBundle = `{
 
 // fileConnector is a project with the given collections and files, pointed at
 // srv.
-func fileConnector(t *testing.T, srv *scopeServer, collections []coreproj.Collection, files map[string]string) *BowrainSourceConnector {
+func fileConnector(t *testing.T, srv *scopeServer, collections []coreproj.Collection, files map[string]string) *Connector {
 	t.Helper()
 	root := t.TempDir()
 	reg := registry.NewFormatRegistry()
@@ -51,7 +51,7 @@ func fileConnector(t *testing.T, srv *scopeServer, collections []coreproj.Collec
 	}
 	client := apiclient.NewProjectBearerClient(srv.URL, "proj1", "test-token")
 	client.SetStream("main")
-	conn := &BowrainSourceConnector{
+	conn := &Connector{
 		app:       testApp(t),
 		project:   proj,
 		client:    client,
@@ -82,7 +82,7 @@ func TestPushStopsWhenAFileItCoversCannotBeRead(t *testing.T) {
 		"i18n/app.kbf.json":   futureBundle,
 	})
 
-	_, err := conn.Push(context.Background(), bowrainconn.PushOptions{})
+	_, err := conn.Push(context.Background(), venueconn.PushOptions{})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "i18n/app.kbf.json")
 	assert.Contains(t, err.Error(), "unsupported major schemaVersion 3")
@@ -120,7 +120,7 @@ func TestPushLeavesAFileNoFormatReadsOutOfItsScope(t *testing.T) {
 	require.Empty(t, conn.detectFormat(filepath.Join(conn.project.Root, "docs", "diagram.zzz")),
 		"the fixture needs a file no format reads")
 
-	_, err := conn.Push(context.Background(), bowrainconn.PushOptions{})
+	_, err := conn.Push(context.Background(), venueconn.PushOptions{})
 	require.NoError(t, err)
 
 	require.Len(t, srv.commits, 1)

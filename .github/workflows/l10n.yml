@@ -20,6 +20,9 @@ on:
       - "packages/ui/src/**"
       - "packages/flow-editor/src/**"
       - "packages/status-views/src/**"
+      - "packages/context-explorer/src/**"
+      - "packages/context-atlas/src/**"
+      - "packages/concept-ui/src/**"
       - "packages/project-screens/src/**"
       - "packages/editor/src/**"
       - "packages/review/src/**"
@@ -31,6 +34,7 @@ on:
       - "bowrain/apps/pulse/src/**"
       - "bowrain/emails/src/**"
       - "bowrain/web/landing/src/**"
+      - "bowrain/mobile/src/**"
       - "bowrain/mailer/subjects/en.json"
       # Go sources behind the two generated inventories (tool/format metadata
       # and the cobra command tree).
@@ -67,6 +71,9 @@ on:
       - "packages/ui/src/**"
       - "packages/flow-editor/src/**"
       - "packages/status-views/src/**"
+      - "packages/context-explorer/src/**"
+      - "packages/context-atlas/src/**"
+      - "packages/concept-ui/src/**"
       - "packages/project-screens/src/**"
       - "packages/editor/src/**"
       - "packages/review/src/**"
@@ -78,6 +85,7 @@ on:
       - "bowrain/apps/pulse/src/**"
       - "bowrain/emails/src/**"
       - "bowrain/web/landing/src/**"
+      - "bowrain/mobile/src/**"
       - "bowrain/mailer/subjects/en.json"
       # Go sources behind the two generated inventories (tool/format metadata
       # and the cobra command tree).

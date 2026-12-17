@@ -42,7 +42,7 @@ func newVenueTestProject(t *testing.T, connected bool) string {
 	projecttest.ResetExtensions()
 	t.Cleanup(projecttest.ResetExtensions)
 	project.RegisterExtensionGroup("platform", []project.Extension{
-		{Name: "bowrain", Scope: project.ScopeProject, Venue: true},
+		{Name: "server", Scope: project.ScopeProject, Venue: true},
 	})
 
 	dir := t.TempDir()
@@ -72,7 +72,7 @@ flows:
           provider: demo
 `
 	if connected {
-		body += `bowrain:
+		body += `server:
   url: https://bowrain.example/ws/venue-test
   converge: manual
 `
@@ -157,7 +157,11 @@ func TestResolveUpVenue(t *testing.T) {
 		wantServer bool
 	}{
 		{name: "no venue bound runs here", wantVenue: UpVenueLocal},
-		{name: "venue bound but no plumbing runs here", connected: true, wantVenue: UpVenueLocal, wantServer: true},
+		{name: "venue bound but no plumbing fails", connected: true, wantErr: "kapi plugin install bowrain", wantServer: true},
+		{
+			name: "local without plumbing runs here", connected: true,
+			opts: UpVenueOptions{Local: true}, wantVenue: UpVenueLocal, wantServer: true,
+		},
 		{name: "venue bound with plumbing dispatches", connected: true, plumbing: true, wantVenue: UpVenueServer, wantServer: true},
 		{
 			name: "local still dispatches so the server is pushed", connected: true, plumbing: true,
@@ -252,9 +256,8 @@ func TestRunUpDispatch_ServerVenueForwardsTheEmbeddedOptions(t *testing.T) {
 	}
 }
 
-// TestRunUpDispatch_LocalVenueRunsTheLoopHere keeps the fallback honest: with
-// the plumbing absent, a connected recipe still converges locally rather than
-// failing, the same degradation the CLI has.
+// TestRunUpDispatch_LocalVenueRunsTheLoopHere: with the plumbing absent, a
+// connected recipe converges on this machine when the caller asks for that.
 func TestRunUpDispatch_LocalVenueRunsTheLoopHere(t *testing.T) {
 	recipe := newVenueTestProject(t, true)
 	a := &App{}
@@ -264,6 +267,7 @@ func TestRunUpDispatch_LocalVenueRunsTheLoopHere(t *testing.T) {
 		UntilGate: false,
 		MaxPasses: 1,
 		NoChecks:  true,
+		Local:     true,
 	})
 	require.NoError(t, err)
 	require.NotNil(t, out)
@@ -423,7 +427,7 @@ func TestConvergeAISetup_FollowsTheVenue(t *testing.T) {
 		{name: "server run needs no key", connected: true, plumbing: true, step: anthropic, want: AISetupNone},
 		{name: "local run in a connected project needs a model", connected: true, plumbing: true, local: true, step: noProvider, want: AISetupChooseModel},
 		{name: "local run in a connected project needs the key", connected: true, plumbing: true, local: true, step: anthropic, want: AISetupMissingCredential},
-		{name: "connected project without plumbing runs here", connected: true, step: noProvider, want: AISetupChooseModel},
+		{name: "local run without plumbing needs a model", connected: true, local: true, step: noProvider, want: AISetupChooseModel},
 		{name: "project with no venue needs a model", plumbing: true, step: noProvider, want: AISetupChooseModel},
 		{name: "project with no venue needs the key", plumbing: true, step: anthropic, want: AISetupMissingCredential},
 	}
@@ -454,6 +458,42 @@ func TestConvergeAISetup_FollowsTheVenue(t *testing.T) {
 			need, err := a.ConvergeAISetup(context.Background(), proj, recipe, UpOptions{Local: tc.local}.VenueOptions(), nil)
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, need.Kind)
+		})
+	}
+}
+
+// A recycle-only pass, a pre-review and a run with its own AI settings run on
+// this machine. In a connected project the embedded dispatch refuses them for
+// a server run, and with Local it forwards them to the plumbing, which runs
+// this machine's loop.
+func TestRunUpDispatch_LocalRunsTheLocalOnlyOptions(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		opts UpOptions
+		flag string
+	}{
+		{"recycle-only", UpOptions{RecycleOnly: true}, "--recycle-only=true"},
+		{"pre-review", UpOptions{PreReview: true}, "--pre-review=true"},
+		{"run config", UpOptions{RunConfig: map[string]any{"provider": "demo", "model": "m1"}}, "--provider=demo"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			recipe := newVenueTestProject(t, true)
+			stub := newServerUpStub(t)
+			a := &App{PluginHost: stub.host}
+
+			_, err := a.RunUpDispatch(t.Context(), recipe, "", tc.opts)
+			require.ErrorContains(t, err, "pass local to run it here")
+			assert.Nil(t, stub.dispatchedArgs(t), "a server run is refused before dispatch")
+
+			local := tc.opts
+			local.Local = true
+			_, err = a.RunUpDispatch(t.Context(), recipe, "", local)
+			require.NoError(t, err)
+			assert.Contains(t, stub.dispatchedArgs(t), tc.flag)
+			assert.Contains(t, stub.dispatchedArgs(t), "--local=true")
+			if tc.opts.RunConfig != nil {
+				assert.Contains(t, stub.dispatchedArgs(t), "--model=m1")
+			}
 		})
 	}
 }

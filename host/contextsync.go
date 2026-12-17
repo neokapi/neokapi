@@ -25,7 +25,7 @@ import (
 // recorded, and every answer that reads the context says how far apart the two
 // were at the last contact.
 
-// RemoteOpener builds the remote for one backend kind. The bowrain backend
+// RemoteOpener builds the remote for one backend kind. The server backend
 // registers itself this way (host/venue/contextbackend), so this package does
 // not link its client.
 type RemoteOpener func(ctx context.Context, spec project.ContextBackend) (workspace.Remote, error)
@@ -56,7 +56,7 @@ func HasContextRemote(kind string) bool {
 // ContextBackendInfo says which backend a project's context is shared
 // through, and where that choice was made.
 type ContextBackendInfo struct {
-	// Kind is local or bowrain.
+	// Kind is local or server.
 	Kind string `json:"kind"`
 	// Location is where a shared backend keeps the context.
 	Location string `json:"location,omitempty"`
@@ -79,14 +79,14 @@ func (b ContextBackendInfo) FormatText(w io.Writer) error {
 		where += " (" + b.Location + ")"
 	}
 	switch {
-	case b.Kind == project.ContextBackendBowrain && b.From == "venue":
-		fmt.Fprintf(w, "Context: %s (%s), where the recipe connects the project.\n", ShareLabelBowrain, b.Location)
-	case b.Kind == project.ContextBackendBowrain:
-		fmt.Fprintf(w, "Context: %s (%s), declared in the recipe.\n", ShareLabelBowrain, b.Location)
+	case b.Kind == project.ContextBackendVenue && b.From == "venue":
+		fmt.Fprintf(w, "Context: %s (%s), where the recipe connects the project.\n", ShareLabelVenue, b.Location)
+	case b.Kind == project.ContextBackendVenue:
+		fmt.Fprintf(w, "Context: %s (%s), declared in the recipe.\n", ShareLabelVenue, b.Location)
 	case b.From == "recipe":
 		fmt.Fprintf(w, "Context backend: %s, declared in the recipe.\n", where)
 	default:
-		fmt.Fprintln(w, "Context backend: local. The context stays on this machine; connect the project to a Bowrain server with `kapi share --via bowrain <server-url>` to share it.")
+		fmt.Fprintln(w, "Context backend: local. The context stays on this machine; connect the project to a Bowrain server with `kapi share --via server <server-url>` to share it.")
 	}
 	if b.Status != nil {
 		fmt.Fprintln(w, SyncLine(b.Status))
@@ -193,15 +193,15 @@ func resolveBackend(layout project.Layout) (ContextBackendInfo, error) {
 	if err != nil {
 		return ContextBackendInfo{}, err
 	}
-	venue, onBowrain, err := project.RecipeVenue(layout.RecipePath)
+	venue, onVenue, err := project.RecipeVenue(layout.RecipePath)
 	if err != nil {
 		return ContextBackendInfo{}, err
 	}
 	from := "recipe"
 	switch {
-	case onBowrain && declared == nil:
-		declared, from = &project.ContextBackend{Backend: project.ContextBackendBowrain}, "venue"
-	case onBowrain && declared.Kind() != project.ContextBackendBowrain:
+	case onVenue && declared == nil:
+		declared, from = &project.ContextBackend{Backend: project.ContextBackendVenue}, "venue"
+	case onVenue && declared.Kind() != project.ContextBackendVenue:
 		info, err := describeBackend(layout, *declared, from)
 		if err != nil {
 			return ContextBackendInfo{}, err
@@ -230,7 +230,7 @@ func declaredBackend(layout project.Layout) (ContextBackendInfo, error) {
 // describeBackend fills in where a backend spec keeps the context.
 func describeBackend(layout project.Layout, spec project.ContextBackend, from string) (ContextBackendInfo, error) {
 	info := ContextBackendInfo{From: from, Kind: spec.Kind(), spec: spec}
-	if spec.Kind() == project.ContextBackendBowrain {
+	if spec.Kind() == project.ContextBackendVenue {
 		venue, err := project.ReadContextVenue(layout.RecipePath)
 		if err != nil {
 			return ContextBackendInfo{}, err
@@ -260,7 +260,7 @@ func (e *ContextSplitError) Error() string {
 		where = "this machine"
 	}
 	return fmt.Sprintf("%s connects the project to Bowrain (%s) and keeps its context on %s. "+
-		"A project on Bowrain keeps its context there: run `kapi share --via bowrain` to move it.",
+		"A project on Bowrain keeps its context there: run `kapi share --via server` to move it.",
 		filepath.Base(e.Recipe), e.Venue, where)
 }
 
@@ -311,7 +311,7 @@ func (a *App) projectSync(ctx context.Context, projectPath string) (*workspace.S
 		return nil, err
 	}
 	if info.Kind == project.ContextBackendLocal {
-		return nil, errors.New("there is nowhere to sync with: the context stays on this machine. Connect the project to a Bowrain server to share it: `kapi share --via bowrain <server-url>`")
+		return nil, errors.New("there is nowhere to sync with: the context stays on this machine. Connect the project to a Bowrain server to share it: `kapi share --via server <server-url>`")
 	}
 	s, err := a.contextSync(ctx, info, w)
 	if err != nil {
@@ -377,10 +377,11 @@ func (r ContextPush) FormatText(w io.Writer) error {
 	return nil
 }
 
-// describeRemote names the place a pull or a push reached. A bowrain backend
-// is named for the product and the project, never by its kind.
+// describeRemote names the place a pull or a push reached. A server backend,
+// the one remote that judges what it is sent, is named for the product and
+// the project, never by its kind.
 func describeRemote(d workspace.RemoteDescriptor) string {
-	if d.Kind == project.ContextBackendBowrain {
+	if d.Governed {
 		return "Bowrain (" + d.Location + ")"
 	}
 	return d.Kind + " " + d.Location
@@ -419,7 +420,7 @@ func (a *App) PushProjectContext(ctx context.Context, projectPath string) (Conte
 // unpushed, and the next push stages them again.
 //
 // It returns nil when the recipe keeps its context anywhere but on the venue
-// (`context: {backend: bowrain}`), when the project's store keeps no log, and
+// (`context: {backend: server}`), when the project's store keeps no log, and
 // when every operation is already on the venue.
 func (a *App) StageVenueContextPush(ctx context.Context, projectPath string) (*workspace.StagedPush, error) {
 	layout, err := project.LayoutFor(projectPath)
@@ -430,7 +431,7 @@ func (a *App) StageVenueContextPush(ctx context.Context, projectPath string) (*w
 	if err != nil {
 		return nil, err
 	}
-	if info.Kind != project.ContextBackendBowrain {
+	if info.Kind != project.ContextBackendVenue {
 		return nil, nil
 	}
 	w, err := a.Projector(ctx, layout.Root)
@@ -494,9 +495,12 @@ func (a *App) SyncProjectContextWith(ctx context.Context, projectPath string, re
 
 // syncError explains a failed pull or push and gives it its exit code.
 func syncError(err error, verb string, queued int) error {
+	var foreign *workspace.ForeignProjectError
 	switch {
 	case err == nil:
 		return nil
+	case errors.As(err, &foreign):
+		return fmt.Errorf("%w\n%s", err, foreignProjectHint(foreign))
 	case errors.Is(err, workspace.ErrRemoteUnreachable):
 		return WithExitCode(ExitUnreachable, fmt.Errorf(
 			"%w\nNothing changed here at the %s. %s to be shared; run `kapi context sync` again when the backend is reachable",
@@ -506,6 +510,19 @@ func syncError(err error, verb string, queued int) error {
 			"That happens when two machines share one kapi data directory; give each machine its own", err)
 	}
 	return err
+}
+
+// foreignProjectHint says how a checkout comes to answer to the project its
+// backend holds, when the backend records the project's context under another
+// key than the checkout: the recipe's id:, or with none its name.
+func foreignProjectHint(e *workspace.ForeignProjectError) string {
+	if strings.HasPrefix(string(e.Segment), project.IDPrefix) {
+		return fmt.Sprintf("The server project records its context under %s, and this checkout under %s, which is "+
+			"the id: in kapi.yaml or, when kapi.yaml has none, its name. Set `id: %s` in kapi.yaml and run the command again",
+			e.Segment, e.Project, e.Segment)
+	}
+	return fmt.Sprintf("The server project records its context under the name %q, and this checkout under %s. "+
+		"Set `name: %s` in kapi.yaml, remove any id: there, and run the command again", e.Segment, e.Project, e.Segment)
 }
 
 // ContextSyncStatus reports how far apart this machine and the project's

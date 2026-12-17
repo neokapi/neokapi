@@ -1,6 +1,12 @@
 {
-  "label": "S: Surfaces",
+  "key": "architecture-surfaces",
+  "label": "Surfaces",
   "position": 4,
   "collapsible": true,
-  "collapsed": true
+  "collapsed": true,
+  "link": {
+    "type": "generated-index",
+    "slug": "/contribute/architecture/surfaces",
+    "description": "The CLI, the desktop app, agent surfaces and the other ways people and programs reach the engine."
+  }
 }

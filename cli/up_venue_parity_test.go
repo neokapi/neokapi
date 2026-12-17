@@ -34,7 +34,7 @@ func venueParityProject(t *testing.T) string {
 	projecttest.ResetExtensions()
 	t.Cleanup(projecttest.ResetExtensions)
 	project.RegisterExtensionGroup("platform", []project.Extension{
-		{Name: "bowrain", Scope: project.ScopeProject, Venue: true},
+		{Name: "server", Scope: project.ScopeProject, Venue: true},
 	})
 
 	dir := t.TempDir()
@@ -51,7 +51,7 @@ collections:
   - name: app
     path: src/en.json
     target: src/{lang}.json
-bowrain:
+server:
   url: https://bowrain.example/ws/parity
   converge: manual
 `), 0o644))
@@ -131,7 +131,7 @@ func TestUpVenue_CLIAndMCPAgreeWithoutAServer(t *testing.T) {
 	recipe := venueParityProject(t)
 	proj, err := project.Load(recipe)
 	require.NoError(t, err)
-	delete(proj.Extras, "bowrain")
+	delete(proj.Extras, "server")
 	require.NoError(t, project.Save(recipe, proj))
 
 	a := &App{}
@@ -299,4 +299,27 @@ func TestUpVenue_APluginWithNoDeclarationIsRefusedWithTheUpdate(t *testing.T) {
 	require.NoError(t, cmd.ParseFlags([]string{"--local", "--jobs", "2"}))
 	require.NoError(t, runUpWithVenue(a, cmd, recipe))
 	assert.Contains(t, stubArgs(t, ph), "--jobs=2")
+}
+
+// --recycle-only and --pre-review run on this machine. A server run refuses
+// them and names --local, and under --local they reach the plumbing, which
+// runs this machine's loop.
+func TestUpVenue_LocalRunsTheLocalOnlyFlags(t *testing.T) {
+	recipe := venueParityProject(t)
+	for _, flag := range []string{"--recycle-only", "--pre-review"} {
+		t.Run(flag, func(t *testing.T) {
+			a := &App{}
+			ph := venuePluginHost(t, serverRunFlags...)
+			a.PluginHost = ph
+
+			cmd := NewUpCmd(a)
+			require.NoError(t, cmd.ParseFlags([]string{flag}))
+			require.ErrorContains(t, runUpWithVenue(a, cmd, recipe), "add --local")
+
+			cmd = NewUpCmd(a)
+			require.NoError(t, cmd.ParseFlags([]string{"--local", flag}))
+			require.NoError(t, runUpWithVenue(a, cmd, recipe))
+			assert.Contains(t, stubArgs(t, ph), flag+"=true")
+		})
+	}
 }

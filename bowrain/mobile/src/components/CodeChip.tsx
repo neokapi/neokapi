@@ -4,12 +4,24 @@
 // shows the code's human name, or words its kind.
 import type { CodeDisplay, CodeKind } from "@neokapi/kapi-format";
 import { Text } from "react-native";
-import { useTranslation } from "react-i18next";
+import { t } from "@neokapi/i18n-react/runtime";
 
-/** The words for a code with no human name, as the catalog holds them. */
+const CODE_WORDS: Record<CodeKind, () => string> = {
+  link: () => t("link"),
+  bold: () => t("bold"),
+  italic: () => t("italic"),
+  code: () => t("code"),
+  break: () => t("line break"),
+  image: () => t("image"),
+  variable: () => t("value"),
+  content: () => t("content"),
+  element: () => t("styled text"),
+  unknown: () => t("code"),
+};
+
+/** The words for a code with no human name. */
 export function useCodeWord(): (d: CodeDisplay) => string {
-  const { t } = useTranslation();
-  return (d) => d.name ?? t(`code.kind.${d.kind satisfies CodeKind}`);
+  return (d) => d.name ?? CODE_WORDS[d.kind]();
 }
 
 /**

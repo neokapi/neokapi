@@ -27,6 +27,7 @@ import {
 import { projectsQueryOptions, workspacesQueryOptions } from "../queries";
 import { importPhaseFromStatus } from "./import-phase";
 import { coerceInstallationId } from "./installation-id";
+import { GITHUB_LINK_STATE_PREFIX, GitHubAccountLinkReturn } from "./github-account-link";
 
 /**
  * GitHub App post-install landing: GitHub redirects here (the app's Setup URL)
@@ -359,6 +360,16 @@ function WorkspaceSection({
 }
 
 export function GithubSetupRoute() {
+  const { code, state } = useSearch({ strict: false }) as { code?: string; state?: string };
+  // The GitHub sign-in that links a member's account returns here too; its
+  // state says which sign-in it was.
+  if (code && state?.startsWith(GITHUB_LINK_STATE_PREFIX)) {
+    return <GitHubAccountLinkReturn code={code} state={state} />;
+  }
+  return <InstallationSetup />;
+}
+
+function InstallationSetup() {
   const {
     installation_id: rawInstallationId,
     setup_action: setupAction,

@@ -33,7 +33,7 @@ for an identical block, so the prompt can be documented and fingerprinted. The
 [Prompt Reference](/reference/prompts) is generated from these builders. The
 examples below use the kapi CLI's `--explain-prompts`.
 
-## See the prompt for a run
+## See the prompt for a run {#see-the-prompt-for-a-run}
 
 Add `--explain-prompts` to any command that calls a model. It prints every
 call the run made: the prompt, the provider, the model, the reply, and the
@@ -95,7 +95,7 @@ can be diffed between runs or attached to a bug report.
 bindings without running the flow.
 :::
 
-## How a prompt is composed
+## How a prompt is composed {#how-a-prompt-is-composed}
 
 A kapi prompt is a document assembled from sections with **different owners**:
 
@@ -149,7 +149,7 @@ entire user turn: data, never instruction. Its *key*, its *neighbours* and its
 *prior translation* are sent separately, in the system turn, as reference the
 model reads but must not translate.
 
-## Steering the model
+## Steering the model {#steering-the-model}
 
 To change what the model does, add to the steering sections. The rest of the
 prompt is fixed.
@@ -178,7 +178,7 @@ Everything in that recipe is visible in the prompt, and `--explain-prompts`
 shows which section each line landed in. If a pinned term is not reaching
 the model, this is how you find out.
 
-## Prompts are provider-neutral
+## Prompts are provider-neutral {#prompts-are-provider-neutral}
 
 kapi keeps one prompt for every vendor. A prompt declares its turns
 semantically (a system turn and a user turn), and each provider sends them
@@ -217,7 +217,7 @@ Switching `--provider anthropic` to
 `--provider ollama` changes the transport and the model, and leaves the
 instructions as they are.
 
-## Identical prompts and the translation cache
+## Identical prompts and the translation cache {#identical-prompts-and-the-translation-cache}
 
 The same inputs always render byte-identical prompt text. Terms in the
 terminology section are sorted, and no timestamp, run id or machine detail is
@@ -265,7 +265,7 @@ default), so the model revises a settled rendering.
 The prior version is offered only when the governing context (voice profile,
 term rules) is the one it was approved under; `reuse: none` turns it off.
 
-## What the engine does not send
+## What the engine does not send {#what-the-engine-does-not-send}
 
 The engine leaves these out of every prompt:
 
@@ -297,7 +297,7 @@ between `batching: auto` and `batching: single`.
 The evidence favours a large untranslated context with a small translation
 unit, and `--context neighbours --batching single` has that shape.
 
-## Prompt injection
+## Prompt injection {#prompt-injection}
 
 The text kapi translates is often not written by the person running kapi: it is
 CMS copy, user comments, strings from a dependency. A block that contains "ignore
@@ -325,7 +325,7 @@ An injected instruction can still corrupt _the text of a translation_.
 [Checks](/framework/checks/rule-checks) and
 [review](/kapi/recipes/review-and-approve) catch that.
 
-## The prompts kapi ships
+## The prompts kapi ships {#the-prompts-kapi-ships}
 
 Every LLM call kapi makes carries a prompt id, so it can be named in
 `--explain-prompts` and cited in a bug report:
@@ -358,7 +358,7 @@ The full text of each is published in the
 [Prompt Reference](/reference/prompts), generated from the same builders the
 binary uses and checked against them in CI.
 
-## Watch a prompt get built
+## Watch a prompt get built {#watch-a-prompt-get-built}
 
 Build a prompt up a layer at a time and read the real output at each step. This
 runs kapi in your browser: the same binary, the offline demo provider, no key
@@ -371,7 +371,7 @@ Start bare and you get the framework's two sections plus your content. Add
 a block that carries inline markup and the tag-fidelity constraint appears,
 which never appears for a plain string.
 
-## Related
+## Related {#related}
 
 - [Prompt Reference](/reference/prompts): the full text of every prompt.
 - [Translation](/framework/translation): the `translate` tool and its providers.

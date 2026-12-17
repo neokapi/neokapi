@@ -5,13 +5,18 @@ sidebar_position: 13
 
 # Event System and Automation
 
+Architecture: [Events and automation](/developer/architecture/events) and [Convergence](/developer/architecture/convergence).
+
 The event system provides pub/sub for reacting to content changes, triggering
 automation rules, and delivering webhooks. In a deployment the bus runs on
 Redis Streams (`BOWRAIN_EVENT_BACKEND=redis`), shared by the server and the
 worker; the in-process `ChannelEventBus` below backs single-process
 development and tests.
 
-## EventBus
+The convergence run events and stream states a client reads follow the server
+venue contract in [Convergence on the server](https://neokapi.github.io/next/contribute/architecture/server/server-convergence).
+
+## EventBus {#eventbus}
 
 The `ChannelEventBus` is a channel-based pub/sub implementation with per-subscriber goroutines:
 
@@ -43,7 +48,7 @@ The event types are declared in `bowrain/core/event` (imported as `platev`
 above); the bus, the emitting store decorator, the automation engine and
 webhook delivery live in `bowrain/event`.
 
-## Event Types
+## Event Types {#event-types}
 
 | Event                        | Emitted when                                   |
 | ---------------------------- | ---------------------------------------------- |
@@ -59,9 +64,20 @@ webhook delivery live in `bowrain/event`.
 | `connector.pull.completed`   | A pull from a connector completes              |
 | `connector.push.completed`   | A push completes                               |
 | `connector.push.sent_for_review` | A push stores no content and sends source approvals for review |
+| `source.preview.pushed`      | A preview push lands in an overlay stream, which drafts with AI only once drafting is turned on |
 | `connector.sync.completed`   | A connector sync completes                     |
 | `push.automations.completed` | Every automation for a push has completed      |
-| `convergence.run.completed`  | A run finishes                                 |
+| `convergence.activity.summarized` | A stream goes quiet, or an hour passes while it stays busy: one summary of its runs since the last one |
+| `content.publish_requested`  | A member asked for a stream's translations bundle to be published now |
+| `content.revoke_requested`   | A project's translations bundles are to be taken off the delivery bucket: its members turned publishing off, it stopped being public, it was archived or deleted, or its workspace was deleted |
+| `work.drafted`               | Drafts were queued on a stream since its last summary |
+| `work.check_failed`          | Rechecks failed and became drafts              |
+| `work.held`                  | Work was held, with the hold reasons in `reasons` |
+| `work.needs_person`          | Drafts kept leaving work owed, and the rows are left to a person |
+| `work.tried_again`           | A person sent work that needed a person back to drafting |
+| `work.rechecked`             | A person asked for a stream's translations to be checked again |
+| `item.converged`             | Items were found current                       |
+| `language.passed_check` / `language.fell_behind` | A language owes no work on a quiet stream, or owes work again |
 | `flow.started`               | A flow begins execution                        |
 | `flow.failed`                | A background job fails for good, after any retries; it drives the [job-failure notice](/server/automation#when-a-job-fails) |
 | `flow.completed`             | Declared; no execution path emits it, so no automation trigger fires on a flow finishing |
@@ -79,6 +95,7 @@ webhook delivery live in `bowrain/event`.
 | `content.access_changed`     | A block moves along the access ladder (open, restricted, published) that controls who may edit it |
 | `voice.check.started` / `voice.check.completed` | A voice check runs            |
 | `voice.drift` / `voice.corrected` / `voice.profile.updated` | The voice loop moves |
+| `forge.draft_label.refused` | Someone who may not turn drafting on adds the `bowrain:draft` label to a pull request. Data carries `repo`, `pr`, `pr_url`, `sender` (the GitHub login), `stream` and `workspace_slug`. The project's managers are notified |
 | `stream.created` / `stream.merged` / `stream.deleted` / `stream.locked` / `stream.unlocked` / `stream.tagged` | A stream changes |
 | `member.*`, `role.template.*`, `invite.*`, `token.*`, `auth.*`, `session.grant.created`, `authz.denied` | Membership and access |
 | `rollback.performed`, `platform_config.changed` | Administration               |
@@ -88,7 +105,27 @@ The canonical list is the `EventType` constants in
 `bowrain/core/event/event.go`. The automation editor offers only the types an
 execution path emits.
 
-## EventEmittingStore
+An overlay stream holds a proposed change over main: a GitHub pull request
+(named `pr/<n>`), a GitLab merge request (`mr/<iid>`), or a preview a person
+named. An event about an overlay carries `stream_kind: overlay` in its data,
+and `source.preview.pushed` also carries the overlay's origin as
+`overlay_origin_kind` and `overlay_origin_ref`, such as
+`github_pull_request` and `owner/repo#142`. An event about an overlay files
+no activity-feed entry and notifies no one, because an overlay is shown where
+it came from. No `quality.gate.*` event is published for an overlay.
+`forge.draft_label.refused` names the overlay in `stream` but carries no
+`stream_kind`: it notifies the members who manage the project, and only them,
+because the check on the pull request names none of them.
+
+When a pull request merges into the tracked branch, a reviewer's decisions on
+recycled translations in its overlay become decisions on main, attributed to
+the reviewer. A decision on content main does not hold yet, such as a string
+in a file the pull request added, waits until main's next push brings the
+content and content memory recycles the same translation there. Main then
+takes it through the same checks as a decision made on main. A decision main
+has not taken after 14 days is dropped.
+
+## EventEmittingStore {#eventemittingstore}
 
 The `EventEmittingStore` decorator wraps a `ContentStore` and emits events on all mutations:
 
@@ -101,7 +138,7 @@ bus := event.NewChannelEventBus()
 emittingStore := event.NewEventEmittingStore(cs, bus)
 ```
 
-## Automation Rules
+## Automation Rules {#automation-rules}
 
 The automation engine evaluates rules triggered by events. It takes the bus and
 an `ActionExecutor`, which runs a rule's actions (`run_flow`, `notify`, and
@@ -120,11 +157,11 @@ engine.AddRule(event.AutomationRule{
 engine.Start(ctx)
 ```
 
-### Loop Prevention
+### Loop Prevention {#loop-prevention}
 
 Automation chains are tracked via `CausationID`. If a chain exceeds the maximum depth (default 5), it is automatically broken to prevent infinite loops.
 
-## Quality gate events
+## Quality gate events {#quality-gate-events}
 
 The server publishes `quality.gate.fail` and `quality.gate.pass` from the ship
 gate (`bowrain/server/shipgate_events.go`). Each time it derives a project's
@@ -157,7 +194,7 @@ A failure notification has the group key
 `quality-gate:<project>:<stream>:<gate>:<locale>` (`event.QualityGateGroupKey`),
 and the pass for the same gate marks it read. The events block no operation.
 
-## Webhooks
+## Webhooks {#webhooks}
 
 Webhook delivery with HMAC-SHA256 signing and retry is a library primitive in
 `bowrain/event`; no workspace-facing surface configures outbound webhooks.

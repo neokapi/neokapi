@@ -55,7 +55,11 @@ Remove the database afterwards: `docker rm -f bowrain-test-pg`.
 `bowrain/compose.full.yaml` runs the server, the worker and every service they
 use in Docker. Give it a compose project of your own: the developer's stack is
 `bowrain-local`, and `stack-down` deletes a project's volumes. If `docker ps`
-shows `bowrain-local` containers up, they hold the ports; stop and ask.
+shows another stack holding the default ports, run yours beside it on ports of
+its own: every published port comes from a `STACK_*_PORT` variable, listed at
+the top of `bowrain/compose.full.yaml`. Set all nine, or the first one left at
+its default collides. The examples below use the defaults; substitute
+`$STACK_SERVER_PORT` for `8080` when you moved it.
 
 ```bash
 export COMPOSE_PROJECT_NAME=bowrain-verify

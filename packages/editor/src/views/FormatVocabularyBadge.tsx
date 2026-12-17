@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import type { Run } from "@neokapi/kapi-format";
 import { cn, getDefaultRegistry } from "@neokapi/ui-primitives";
 import { codeSpans } from "../editorText";
+import { t } from "@neokapi/i18n-react/runtime";
 
 // ---------------------------------------------------------------------------
 // Props
@@ -83,7 +84,10 @@ export function FormatVocabularyBadge({ runs, onClick }: FormatVocabularyBadgePr
         "bg-muted/40 hover:bg-muted/60 transition-colors border border-border/30",
         "cursor-pointer select-none",
       )}
-      title={`${summary.totalSpans} inline tag${summary.totalSpans !== 1 ? "s" : ""} across ${summary.totalTypes} type${summary.totalTypes !== 1 ? "s" : ""}`}
+      title={t(
+        "{count, plural, one {# inline tag} other {# inline tags}} across {types, plural, one {# type} other {# types}}",
+        { count: summary.totalSpans, types: summary.totalTypes },
+      )}
     >
       {summary.categories.map(({ category, count, color }) => (
         <span
@@ -98,7 +102,7 @@ export function FormatVocabularyBadge({ runs, onClick }: FormatVocabularyBadgePr
         </span>
       ))}
       <span className="text-[10px] text-muted-foreground ml-0.5">
-        {summary.totalSpans} tag{summary.totalSpans !== 1 ? "s" : ""}
+        {t("{count, plural, one {# tag} other {# tags}}", { count: summary.totalSpans })}
       </span>
     </button>
   );

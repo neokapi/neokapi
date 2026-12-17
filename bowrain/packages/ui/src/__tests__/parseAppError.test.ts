@@ -333,4 +333,16 @@ describe("the permission refusals are the ones the server writes", () => {
     expect(parsed.title).toBe("Separation of duties: you cannot review or approve your own work");
     expect(parsed.hint).toBeUndefined();
   });
+
+  it("reads a code that names an Object member as the server's own sentence", () => {
+    // `constructor` is inherited by every table, so a lookup by key alone
+    // would call Object() and return a phrase with no title.
+    for (const code of ["constructor", "toString", "hasOwnProperty"]) {
+      const parsed = parseAppError({ error: code });
+      expect(parsed.title).toBe(code.charAt(0).toUpperCase() + code.slice(1));
+    }
+    expect(parseAppError(Object.assign(new Error(""), { code: "constructor" })).title).toBe(
+      "Something went wrong",
+    );
+  });
 });

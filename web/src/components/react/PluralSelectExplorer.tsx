@@ -1,3 +1,4 @@
+import { pluralKeyFor, pluralKeysFor } from "@neokapi/i18n-react/runtime";
 import React, { useState } from "react";
 
 import styles from "./PluralSelectExplorer.module.css";
@@ -35,18 +36,18 @@ const TAG: Record<string, string> = {
 
 /**
  * PluralSelectExplorer shows the source-React ↔ translator-ICU duality live:
- * move the count / change the locale and watch which CLDR category
- * `Intl.PluralRules` resolves (the same lookup `<Plural>` does at render time),
- * alongside the canonical ICU template the extractor emits for translators.
- * Dependency-free (native Intl), so it renders the same on the server and client.
+ * move the count / change the locale and watch which CLDR category the
+ * i18n-react runtime selects (`pluralKeyFor`, the lookup `<Plural>` does at
+ * render time), alongside the canonical ICU template the extractor emits for
+ * translators. The runtime carries its own compiled CLDR rules, so the
+ * explorer shows the form the runtime picks on every engine.
  */
 export function PluralSelectExplorer(): React.ReactElement {
   const [count, setCount] = useState(1);
   const [locale, setLocale] = useState("en");
 
-  const rules = new Intl.PluralRules(locale);
-  const category = rules.select(count);
-  const used = rules.resolvedOptions().pluralCategories;
+  const category = pluralKeyFor(count, locale);
+  const used = pluralKeysFor(locale);
 
   const rendered = (FORMS[category] ?? FORMS.other).replace("#", String(count));
   const icu =
@@ -85,8 +86,10 @@ export function PluralSelectExplorer(): React.ReactElement {
           <div className={styles.colLabel}>Rendered — the source author&apos;s React</div>
           <div className={styles.rendered}>{rendered}</div>
           <div className={styles.hint}>
-            <code>Intl.PluralRules(&quot;{locale}&quot;)</code> selects <code>{category}</code> →{" "}
-            <code>{TAG[category]}</code>
+            <code>
+              pluralKeyFor({count}, &quot;{locale}&quot;)
+            </code>{" "}
+            selects <code>{category}</code> → <code>{TAG[category]}</code>
           </div>
         </div>
         <div className={styles.col}>

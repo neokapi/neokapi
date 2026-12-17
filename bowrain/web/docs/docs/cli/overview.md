@@ -30,22 +30,21 @@ there is no separate `bowrain` binary. Every command below is invoked as `kapi
 [Installation](/installation) to set it up.
 :::
 
-## The project model
+## The project model {#the-project-model}
 
-A connected project is a kapi project whose recipe declares a `bowrain:` block:
+Commit the recipe, `kapi.yaml`. It names the files and languages, selects
+the voice profile and records the connection under `server:`. Commit
+`.kapi/rules.md` with the other agent guidance your project uses.
 
-- **`kapi.yaml`**: the recipe (committed): languages, content collections,
-  flows, plugins, the voice binding, and the server connection
-- **the project's context store**: the terms, content memory, voice profiles and
-  decisions, in a workspace under your data directory, shared by every checkout
-- **`.kapi/`**: this checkout's cache (gitignored as a whole): `work/store.db`,
-  its projection of the working tree, and `sync/`, the sync state
+Each checkout has separate working and sync state. Run `kapi state path`
+to find it outside the repository. Checkouts using the same local
+workspace and project identity share terms, content memory and decisions.
 
 The CLI searches upward from the current directory, the way git finds a
 repository root. See [Project model](/cli/project-model) for the full recipe
 reference.
 
-## Catching a project up
+## Catching a project up {#catching-a-project-up}
 
 One verb brings every language up to date:
 
@@ -73,7 +72,7 @@ On a connected project, `kapi up` first prints its resolved venue (*server*).
 See [`kapi up`](/cli/commands/up) for flags and venue resolution, and
 [Keeping content caught up](/the-loop) for what a run does.
 
-## Moving content without producing
+## Moving content without producing {#moving-content-without-producing}
 
 `kapi push` and `kapi pull` only move content. Like `git push` and `git
 fetch`, they transfer project state and draft nothing:
@@ -87,7 +86,7 @@ kapi push      # send local changes up
 
 Only changed blocks transfer; sync is content-addressed.
 
-## Running one flow
+## Running one flow {#running-one-flow}
 
 To run one named flow in one pass, without the gate loop, define the flow
 inline in the recipe or in a file in the directory set by the recipe's
@@ -102,7 +101,7 @@ Ad-hoc file work stays available outside any project, for example
 `kapi translate messages.json --target-lang fr` or
 `kapi pseudo-translate src/locales/en.json`. See [Flows](/cli/flows/overview).
 
-## Configuration
+## Configuration {#configuration}
 
 ```bash
 kapi config name                                                   # print a project setting
@@ -112,7 +111,7 @@ kapi config set bowrain.server.url https://app.bowrain.cloud       # set the def
 
 See [`kapi config`](/cli/commands/config).
 
-## Next steps
+## Next steps {#next-steps}
 
 - [kapi connector](/server/connectors/kapi): where this route sits among the others
 - [Project model](/cli/project-model): the recipe reference

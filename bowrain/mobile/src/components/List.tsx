@@ -2,7 +2,6 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
-import { useTranslation } from "react-i18next";
 import { useCSSVariable } from "uniwind";
 
 /** A list row. A row that opens another screen shows a chevron. */
@@ -49,7 +48,6 @@ export function QueryState({
   query: Pick<UseQueryResult, "isPending" | "isError" | "refetch">;
   empty?: string | false;
 }) {
-  const { t } = useTranslation();
   if (query.isPending) {
     return (
       <View className="items-center p-8">
@@ -60,9 +58,11 @@ export function QueryState({
   if (query.isError) {
     return (
       <View className="items-center gap-3 p-8">
-        <Text className="text-muted-foreground text-base">{t("common.loadFailed")}</Text>
+        <Text className="text-muted-foreground text-base">
+          Could not load this. Check your connection.
+        </Text>
         <Pressable accessibilityRole="button" onPress={() => void query.refetch()}>
-          <Text className="text-primary text-base">{t("common.retry")}</Text>
+          <Text className="text-primary text-base">Try again</Text>
         </Pressable>
       </View>
     );

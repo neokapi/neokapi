@@ -1,0 +1,79 @@
+id: bowrain-cli-getting-started
+title: Ỵọụṛ çọṇṭẹṇṭ ṣṭạỵṣ ịṇ ỵọụṛ ṛẹp̣ọṣịṭọṛỵ
+subtitle: "ịṇịṭ çọṇṇẹçṭṣ ịṭ, p̣ụṣḥ ṃọṿẹṣ ịṭ, ụp̣ ṛụṇṣ ṭḥẹ ḷọọp̣."
+tagline: your files stay yours, and the server adds the team, the memory and the governance.
+kind: use-case
+publishAs: bowrain-cli-getting-started
+# A scripted plain-shell demo (no Claude): the bowrain CLI runs for real against
+# a live server (seeded by `make harness-seed`), so the commands and their output
+# are recorded exactly as a developer would see them.
+terminal: shell
+brand: bowrain
+cwd: ~/bowmart/help-center
+needsAi: false
+captureTimeoutSec: 180
+outro:
+  line: "Ịṇ ÇỊ, ṭḥẹ ṣạṃẹ ṭẉọ çọṃṃạṇḍṣ."
+  pointer: kapi push && kapi up
+aspects:
+  - init finds the content and connects the project
+  - push is pure transport
+  - up runs the loop on the server
+  - results land in the same files
+
+script:
+  - comment: BowMart's help-center copy, in English, sitting in your repo.
+  - command: cat src/locales/en.json
+  # kapi init proposes a collection for the catalog it finds (src/locales/en.json,
+  # with a src/locales/{lang}.json target), so no `kapi add` follows it: a
+  # second glob over src/locales/*.json would read the pulled targets as source.
+  - comment: Connect this project to your Bowrain server. init finds the catalog and declares it.
+  - command: kapi init --name help-center --source-locale en --target-locale fr --target-locale de --server $BOWRAIN_SERVER_URL -y
+  - comment: Push the source up. Pure transport, like git push.
+  - command: kapi push
+  - comment: Check standing, the coverage and what's pending, like git status.
+  - command: kapi status
+  - comment: Catch the project up. kapi up runs the loop on the server and pulls the results back.
+  - command: kapi up
+  - comment: The French catalog, in the file and format you started with.
+  - command: cat src/locales/fr.json
+
+narration:
+  - id: title
+    kind: title
+    text: >-
+      Ỵọụṛ çọṇṭẹṇṭ ṣṭạỵṣ ịṇ ỵọụṛ ṛẹp̣ọṣịṭọṛỵ. kapi ịṇịṭ çọṇṇẹçṭṣ ịṭ ṭọ ạ Bowrain ẉọṛḳṣp̣ạçẹ, ạṇḍ ṭḥẹ ṣẹṛṿẹṛ ạḍḍṣ ṭḥẹ ṭẹạṃ, ṭḥẹ ṣḥạṛẹḍ ṃẹṃọṛỵ ạṇḍ ṭḥẹ g̣ạṭẹṣ.
+  - id: push
+    kind: terminal
+    through: 6
+    caption: "P̣ụṣḥ ṃọṿẹṣ ṭḥẹ ṣọụṛçẹ, ạṇḍ ṭṛạṇṣḷạṭẹṣ ṇọṭḥịṇg̣."
+    hold: 16
+    text: >-
+      kapi ịṇịṭ f̣ọụṇḍ ṭḥẹ Ẹṇg̣ḷịṣḥ çạṭạḷọg̣ ạṇḍ ḍẹçḷạṛẹḍ ịṭ, ẉịṭḥ ạ p̣ḷạçẹ f̣ọṛ ẹạçḥ ḷạṇg̣ụạg̣ẹ ḅẹṣịḍẹ ịṭ. Ṭḥẹṇ p̣ụṣḥ. P̣ụṣḥ ịṣ p̣ụṛẹ ṭṛạṇṣp̣ọṛṭ: ịṭ ṃọṿẹṣ ṭḥẹ ṣọụṛçẹ ụp̣ ṭḥẹ ẉạỵ g̣ịṭ p̣ụṣḥ ḍọẹṣ, ạṇḍ ịṭ ṭṛạṇṣḷạṭẹṣ ṇọṭḥịṇg̣ ạṭ ạḷḷ. Ṇọṭḥịṇg̣ ḥạṣ ḷẹf̣ṭ ỵọụṛ ṛẹp̣ọṣịṭọṛỵ ẹx̣çẹp̣ṭ ạ çọp̣ỵ ọf̣ ṭḥẹ Ẹṇg̣ḷịṣḥ.
+  - id: status
+    kind: terminal
+    through: 8
+    highlight: { text: [content, governance] }
+    caption: "Ṭẉọ ạx̣ẹṣ, çọṇṭẹṇṭ ạṇḍ g̣ọṿẹṛṇạṇçẹ."
+    hold: 19
+    text: >-
+      kapi ṣṭạṭụṣ ṛẹạḍṣ ṭḥẹ ṣṭạṇḍịṇg̣ ọṇ ṭẉọ ạx̣ẹṣ. Ṭḥẹ çọṇṭẹṇṭ ḷịṇẹ çọụṇṭṣ ẉḥạṭ ịṣ ẉạịṭịṇg̣ ṭọ ṃọṿẹ ịṇ ẹạçḥ ḍịṛẹçṭịọṇ. Ṭḥẹ g̣ọṿẹṛṇạṇçẹ ḷịṇẹ ṣạỵṣ ẉḥẹṭḥẹṛ ṭḥẹ ṭẹṛṃṣ ạṇḍ ḍẹçịṣịọṇṣ ṭḥịṣ p̣ṛọj̣ẹçṭ ọḅṣẹṛṿẹḍ ạṛẹ ṣṭịḷḷ ṭḥẹ ọṇẹṣ ṭḥẹ ṣẹṛṿẹṛ ḥọḷḍṣ, ẉḥịçḥ ịṣ ṭḥẹ ḥạḷf̣ ṭḥạṭ g̣ọẹṣ ẉṛọṇg̣ q̣ụịẹṭḷỵ.
+  - id: up
+    kind: terminal
+    through: 10
+    highlight: venue
+    caption: "Ṭḥẹ ṿẹṇụẹ f̣ịṛṣṭ, ṭḥẹṇ ṭḥẹ ẉọṛḳ."
+    hold: 20
+    text: >-
+      kapi ụp̣ ṛụṇṣ ṭḥẹ ḷọọp̣, ạṇḍ ịṭ p̣ṛịṇṭṣ ịṭṣ ṿẹṇụẹ f̣ịṛṣṭ: ṣẹṛṿẹṛ, ḅẹçạụṣẹ ṭḥẹ ṛẹçịp̣ẹ ḍẹçḷạṛẹṣ ọṇẹ. Ṭḥẹ ẉọṛḳ ḥạp̣p̣ẹṇṣ ọṇ ṭḥẹ Bowrain ṣẹṛṿẹṛ ẉịṭḥ ṭḥẹ ṭẹạṃ'ṣ ḳẹỵṣ, ṣḥạṛẹḍ ṃẹṃọṛỵ ạṇḍ g̣ạṭẹṣ, ịṇ ṭḥẹ ọṛḍẹṛ ṃẹṃọṛỵ, ṭḥẹṇ ẠỊ, ṭḥẹṇ çḥẹçḳṣ, ạṇḍ ṭḥẹ p̣ṛọg̣ṛẹṣṣ ṣṭṛẹạṃṣ ḅạçḳ ịṇṭọ ỵọụṛ ṭẹṛṃịṇạḷ.
+  - id: pulled
+    kind: terminal
+    through: 12
+    caption: Ḅạçḳ ịṇ ṭḥẹ ṣạṃẹ f̣ịḷẹ ạṇḍ f̣ọṛṃạṭ.
+    hold: 14
+    text: >-
+      Ṭḥẹ ṛẹṣụḷṭṣ çọṃẹ ḅạçḳ ịṇṭọ ṭḥẹ f̣ịḷẹṣ ạṇḍ ṭḥẹ f̣ọṛṃạṭ ỵọụ ṣṭạṛṭẹḍ ẉịṭḥ. Ḥẹṛẹ ịṣ ṭḥẹ F̣ṛẹṇçḥ çạṭạḷọg̣ ḅẹṣịḍẹ ṭḥẹ Ẹṇg̣ḷịṣḥ ịṭ çạṃẹ f̣ṛọṃ, ạṇḍ ẉḥạṭẹṿẹṛ ṇẹẹḍṣ ạ p̣ẹṛṣọṇ ẉạịṭṣ f̣ọṛ ṛẹṿịẹẉ.
+  - id: outro
+    kind: outro
+    text: >-
+      Ịṇ ÇỊ, ṭḥẹ ṣạṃẹ ṭẉọ çọṃṃạṇḍṣ ḍọ ṭḥẹ ẉḥọḷẹ ọf̣ ịṭ.

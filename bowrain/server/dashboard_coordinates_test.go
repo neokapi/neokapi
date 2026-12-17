@@ -2,13 +2,13 @@ package server
 
 import (
 	"encoding/json"
-	"path/filepath"
 	"testing"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	pgstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/store/sqlitestore"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
+	"github.com/neokapi/neokapi/bowrain/testutil/sqlitetest"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/venue"
@@ -108,7 +108,7 @@ func TestDashboardCollectionCoordinates(t *testing.T) {
 		{
 			name: "sqlite",
 			open: func(t *testing.T) platstore.ContentStore {
-				cs, err := sqlitestore.NewSQLiteStore(filepath.Join(t.TempDir(), "dash.db"))
+				cs, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(t, "dash.db"))
 				require.NoError(t, err)
 				t.Cleanup(func() { _ = cs.Close() })
 				return cs

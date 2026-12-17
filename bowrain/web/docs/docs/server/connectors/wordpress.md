@@ -20,7 +20,7 @@ routes into a workspace, see [Connectors](/server/connectors).
 
 :::
 
-## What it syncs
+## What it syncs {#what-it-syncs}
 
 The connector works against WordPress posts through the `wp/v2/posts` REST
 endpoint.
@@ -33,7 +33,7 @@ endpoint.
 The connector reads posts only. Pages, custom post types, taxonomies, media,
 and custom fields are not included.
 
-## Prerequisites and credentials
+## Prerequisites and credentials {#prerequisites-and-credentials}
 
 You need a WordPress site whose REST API is reachable from Bowrain Server, and,
 for publishing, an account that may edit the posts you intend to route through
@@ -53,7 +53,7 @@ Authentication uses HTTP Basic auth. If `username` is empty the connector makes
 unauthenticated requests, which is sufficient to fetch public posts but not to
 publish.
 
-## Setup
+## Setup {#setup}
 
 Add the connector from a project's **Connectors** view in the web app, or by
 posting its type and configuration to `POST /api/v1/{workspace}/connectors`.
@@ -74,7 +74,7 @@ Connectors are scoped to the workspace they are added in.
 The response returns the connector's `id`, `name`, and `category`. Use that `id`
 for subsequent fetch, publish, status, and remove calls.
 
-## How sync works
+## How sync works {#how-sync-works}
 
 Sync is explicit: content moves only when you fetch or publish, with **Fetch
 now** and **Publish** in the Connectors view or the endpoints below. The
@@ -90,7 +90,7 @@ content, and excerpt as blocks on the target project's main content stream. Call
 
 The response reports how many items were fetched. A fetch stores source content
 and starts no run. Catch the content up as you would any project content, for
-example by starting a run or by letting the project's `bowrain.converge` policy
+example by starting a run or by letting the project's `server.converge` policy
 produce and review targets.
 
 **Publish** sends the project's stored block text back to the matching posts.
@@ -108,7 +108,7 @@ are updated, never created, and their publication status is left unchanged.
 Call `GET /api/v1/{workspace}/connectors/{id}/status` to see the connector's
 current view of the site.
 
-## Limitations
+## Limitations {#limitations}
 
 - Fetch returns the first 100 posts in one request and does not paginate; sites
   with more posts are not fully covered.

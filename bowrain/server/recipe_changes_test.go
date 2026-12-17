@@ -2,11 +2,11 @@ package server
 
 import (
 	"encoding/json"
-	"path/filepath"
 	"testing"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/store/sqlitestore"
+	"github.com/neokapi/neokapi/bowrain/testutil/sqlitetest"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/venue"
@@ -19,7 +19,7 @@ import (
 // read.
 func channelRefServer(t *testing.T) (*Server, string) {
 	t.Helper()
-	cs, err := sqlitestore.NewSQLiteStore(filepath.Join(t.TempDir(), "refs.db"))
+	cs, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(t, "refs.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = cs.Close() })
 

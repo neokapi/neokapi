@@ -67,6 +67,14 @@ var retiredProjectKeys = map[string]string{
 	"coordinates":    "profiles (each profile declares its channels)",
 	"verified_gate":  "established_gate",
 	"verified_gates": "established_gates",
+	"bowrain":        "server (the block that connects the project to a server)",
+}
+
+// RetiredProjectKey reports what a recipe declares instead of a retired
+// top-level key, and whether key is one.
+func RetiredProjectKey(key string) (replacement string, retired bool) {
+	replacement, retired = retiredProjectKeys[key]
+	return replacement, retired
 }
 
 // KapiProject is the root type for a .kapi project file.

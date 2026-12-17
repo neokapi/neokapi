@@ -214,7 +214,7 @@ var layers = []Layer{
 		Series: "F",
 		Title:  "Foundations",
 		Scope:  "The content model every format is read into, how a piece of content is identified, and the wire schema that carries it.",
-		AD:     "/contribute/architecture/foundations/f-01-framework-and-modules",
+		AD:     "/contribute/architecture/foundations/framework-and-modules",
 		Evals:  []string{"kbf-conformance"},
 	},
 	{
@@ -224,7 +224,7 @@ var layers = []Layer{
 		Title:  "Engine",
 		Scope:  "Reading a format, running tools over the content, binding flows, and writing the document back unchanged where nothing was edited.",
 		Rests:  "the content model being able to hold what the format carried",
-		AD:     "/contribute/architecture/engine/e-01-processing-engine",
+		AD:     "/contribute/architecture/engine/processing-engine",
 		Evals:  []string{"parity", "format-maturity", "engine-speed", "model-cost", "conversion-comparison"},
 	},
 
@@ -236,7 +236,7 @@ var layers = []Layer{
 		Title:  "Context",
 		Scope:  "What governs content at the point it sits: the coordinates, the voice profile, the terms, and the content memory holding what was already approved.",
 		Rests:  "the engine putting the right content in front of the governance",
-		AD:     "/contribute/architecture/context/c-01-project-model",
+		AD:     "/contribute/architecture/context/project-model",
 		Evals:  []string{"reuse-rules", "reuse-effect", "context-value", "authoring-effect", "voice-infer-quality"},
 	},
 	{
@@ -246,7 +246,7 @@ var layers = []Layer{
 		Title:  "Multilingual",
 		Scope:  "The call itself: what goes into a prompt, how many blocks travel together, and how the text was split before any of that.",
 		Rests:  "the context layer having resolved what applies before a prompt is built",
-		AD:     "/contribute/architecture/multilingual/m-01-bilingual-interop",
+		AD:     "/contribute/architecture/multilingual/bilingual-interop",
 		Evals:  []string{"prompt-contents", "batching-cost"},
 	},
 	{
@@ -256,7 +256,7 @@ var layers = []Layer{
 		Title:  "Assurance",
 		Scope:  "The checks that read finished content and report what breaks the rules, and whether they are right about it.",
 		Rests:  "every layer below, since a check reports on what they produced",
-		AD:     "/contribute/architecture/assurance/a-01-testing-and-documentation",
+		AD:     "/contribute/architecture/assurance/testing-and-documentation",
 		Evals:  []string{"check-accuracy", "authoring-checks"},
 	},
 
@@ -268,7 +268,7 @@ var layers = []Layer{
 		Title:  "Surfaces",
 		Scope:  "How kapi is reached: the CLI, the desktop app, the shipped Agent Skill, and the MCP tools an assistant calls.",
 		Rests:  "every layer below, since a surface is how a person or an agent gets at them",
-		AD:     "/contribute/architecture/surfaces/s-01-kapi-cli",
+		AD:     "/contribute/architecture/surfaces/kapi-cli",
 		Evals:  []string{"skill-triggering", "skill-completion", "mcp-surface"},
 	},
 }

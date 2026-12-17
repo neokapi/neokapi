@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"path/filepath"
 	"testing"
 
 	venueconn "github.com/neokapi/neokapi/core/venue/connector"
@@ -17,10 +16,12 @@ import (
 	bconn "github.com/neokapi/neokapi/bowrain/connector"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platconn "github.com/neokapi/neokapi/bowrain/core/connector"
+	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/crypto"
 	"github.com/neokapi/neokapi/bowrain/service"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/store/sqlitestore"
+	"github.com/neokapi/neokapi/bowrain/testutil/sqlitetest"
 	"github.com/neokapi/neokapi/core/registry"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -34,7 +35,7 @@ import (
 // test can simulate a restart by rebuilding the service layer.
 func newConnectorPersistenceServer(t *testing.T, cipher *crypto.Cipher) (*Server, *sqlitestore.SQLiteStore) {
 	t.Helper()
-	cs, err := sqlitestore.NewSQLiteStore(filepath.Join(t.TempDir(), "store.db"))
+	cs, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(t, "store.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = cs.Close() })
 
@@ -251,8 +252,12 @@ func (r *recordingConnector) Status(context.Context) (*venueconn.SyncStatus, err
 }
 
 func TestFetchPrefersPathIDOverBody(t *testing.T) {
-	s, _ := newConnectorPersistenceServer(t, connectorTestCipher(t))
+	s, cs := newConnectorPersistenceServer(t, connectorTestCipher(t))
 	const wsID = "ws-1"
+	s.ContentStore = cs
+	for id, ws := range map[string]string{"p1": wsID, "p2": "ws-2"} {
+		require.NoError(t, cs.CreateProject(t.Context(), &store.Project{ID: id, Name: id, WorkspaceID: ws, DefaultSourceLanguage: "en"}))
+	}
 
 	var fetched []string
 	s.ConnectorReg.Register("stub", venueconn.CategoryCMS, func(config map[string]string) (platconn.IntegrationConnector, error) {
@@ -278,6 +283,16 @@ func TestFetchPrefersPathIDOverBody(t *testing.T) {
 	require.NoError(t, s.HandleFetch(c))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	require.Equal(t, []string{"body-id"}, fetched, "with no path id, the body connector_id is used")
+
+	// A project of another workspace is not found, and the connector is not
+	// asked.
+	fetched = nil
+	for _, handle := range []echo.HandlerFunc{s.HandleFetch, s.HandlePublish} {
+		c, rec = connCtx(t, http.MethodPost, `{"project_id":"p2"}`, wsID, "path-id")
+		require.Error(t, handle(c))
+		require.Equal(t, http.StatusNotFound, rec.Code, rec.Body.String())
+	}
+	require.Empty(t, fetched)
 }
 
 // listingConnector is a stub IntegrationConnector whose List returns a fixed set

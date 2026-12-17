@@ -121,7 +121,7 @@ var ErrNoContextObjectRead = errors.New("context objects: the server reads one o
 // name order. Names the project does not hold are passed over; the caller
 // compares what arrived with what it asked for. A server with no read route
 // answers ErrNoContextObjectRead.
-func (c *BowrainClient) ReadContextObjects(ctx context.Context, names []string, limit int64, fn func(name string, data []byte) error) error {
+func (c *Client) ReadContextObjects(ctx context.Context, names []string, limit int64, fn func(name string, data []byte) error) error {
 	base, err := c.contextObjectsPath()
 	if err != nil {
 		return err
@@ -154,7 +154,7 @@ func readBatches(names []string) [][]string {
 	return out
 }
 
-func (c *BowrainClient) readContextObjects(ctx context.Context, target string, limit int64, fn func(string, []byte) error) error {
+func (c *Client) readContextObjects(ctx context.Context, target string, limit int64, fn func(string, []byte) error) error {
 	resp, err := c.contextObjectsDo(ctx, http.MethodGet, target, nil)
 	if err != nil {
 		return err

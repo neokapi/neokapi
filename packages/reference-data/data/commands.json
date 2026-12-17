@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-13T23:21:57Z",
+  "generatedAt": "2026-12-16T22:26:51Z",
   "commands": [
     {
       "id": "add",
@@ -1201,7 +1201,7 @@
         },
         {
           "name": "provider",
-          "usage": "AI provider: anthropic, openai, gemini, azureopenai, claude-code, ollama, demo. demo works offline with no credentials and writes illustrative output, for trying kapi",
+          "usage": "AI provider: anthropic, openai, gemini, azureopenai, claude-code, ollama, demo, pseudo-ai. demo works offline with no credentials and writes illustrative output, for trying kapi",
           "default": "anthropic",
           "type": "string"
         }
@@ -1917,7 +1917,7 @@
       ],
       "use": "sync",
       "short": "Share the context with the rest of the team",
-      "long": "Share this project's context through the Bowrain server kapi.yaml names: first\nread what others shared and merge it here, then share what was recorded on\nthis machine. Everything travels with its history: every suggestion, decision,\nterm and approved wording, and the rules you applied to every project, which\nhold on every machine that syncs the project. Withheld originals stay on this\nmachine. Running it twice changes nothing.\n\nThe place is declared in kapi.yaml, where every checkout reads it. A project\nconnected to a Bowrain server keeps its context there:\n\n  context:\n    backend: bowrain  # local (the default) or bowrain\n\nkapi share --via bowrain \u003cserver-url\u003e connects a project and writes the block.\n\nWith --merged it also reads the change a range of commits made on the default\nbranch and counts it as a person's signal: a suggestion whose preferred wording\nthe change added, or whose avoided wording it removed, becomes a rule when\nnothing contradicts it. Run it in CI after a merge. The same range records the\nsame evidence, so a second run changes nothing. A project that shares its\ncontext nowhere settles the merge on this machine.\n\n--no-push reads what others shared and shares nothing back, for a check or\na fresh checkout that only needs the context to answer from.\n\n--status says where the context is shared and how far this machine and the\nshared copy were apart at the last sync, without contacting it.\n\nOnce the context is merged, sync rewrites the project's rules files:\n.kapi/rules.md for the whole project, and a file in .claude/rules/ for each\nfolder whose rules differ from the root's. Sync writes only those files.\n\n--files-only writes them from the context this machine holds and does nothing\nelse, which also writes them for a project that has none yet. It also adds the\nline @.kapi/rules.md to the AGENTS.md and CLAUDE.md at the project root, so\nagents load the rules, and takes out the rules section earlier versions of kapi\nwrote inside AGENTS.md and CLAUDE.md files.\n\nIt exits with status 5 when the shared copy cannot be reached, and nothing\nchanges here.",
+      "long": "Share this project's context through the Bowrain server kapi.yaml names: first\nread what others shared and merge it here, then share what was recorded on\nthis machine. Everything travels with its history: every suggestion, decision,\nterm and approved wording, and the rules you applied to every project, which\nhold on every machine that syncs the project. Withheld originals stay on this\nmachine. Running it twice changes nothing.\n\nThe place is declared in kapi.yaml, where every checkout reads it. A project\nconnected to a Bowrain server keeps its context there:\n\n  context:\n    backend: server  # local (the default) or server\n\nkapi share --via server \u003cserver-url\u003e connects a project and writes the block.\n\nWith --merged it also reads the change a range of commits made on the default\nbranch and counts it as a person's signal: a suggestion whose preferred wording\nthe change added, or whose avoided wording it removed, becomes a rule when\nnothing contradicts it. Run it in CI after a merge. The same range records the\nsame evidence, so a second run changes nothing. A project that shares its\ncontext nowhere settles the merge on this machine.\n\n--no-push reads what others shared and shares nothing back, for a check or\na fresh checkout that only needs the context to answer from.\n\n--status says where the context is shared and how far this machine and the\nshared copy were apart at the last sync, without contacting it.\n\nOnce the context is merged, sync rewrites the project's rules files:\n.kapi/rules.md for the whole project, and a file in .claude/rules/ for each\nfolder whose rules differ from the root's. Sync writes only those files.\n\n--files-only writes them from the context this machine holds and does nothing\nelse, which also writes them for a project that has none yet. It also adds the\nline @.kapi/rules.md to the AGENTS.md and CLAUDE.md at the project root, so\nagents load the rules, and takes out the rules section earlier versions of kapi\nwrote inside AGENTS.md and CLAUDE.md files.\n\nIt exits with status 5 when the shared copy cannot be reached, and nothing\nchanges here.",
       "groupID": "context-person",
       "flags": [
         {
@@ -2858,7 +2858,7 @@
         },
         {
           "name": "provider",
-          "usage": "AI provider (Anthropic, OpenAI, Gemini, Azure OpenAI, Claude Code, Ollama, Demo (illustrative))",
+          "usage": "AI provider (Anthropic, OpenAI, Gemini, Azure OpenAI, Claude Code, Ollama, Demo (illustrative), Pseudo AI (simulated))",
           "default": "anthropic",
           "type": "string"
         },
@@ -3318,7 +3318,7 @@
         },
         {
           "name": "provider",
-          "usage": "Multimodal AI provider (Anthropic, OpenAI, Gemini, Azure OpenAI, Claude Code, Ollama, Demo (illustrative))",
+          "usage": "Multimodal AI provider (Anthropic, OpenAI, Gemini, Azure OpenAI, Claude Code, Ollama, Demo (illustrative), Pseudo AI (simulated))",
           "default": "anthropic",
           "type": "string"
         },
@@ -3925,7 +3925,7 @@
         },
         {
           "name": "provider",
-          "usage": "AI provider (Anthropic, OpenAI, Gemini, Azure OpenAI, Claude Code, Ollama, Demo (illustrative))",
+          "usage": "AI provider (Anthropic, OpenAI, Gemini, Azure OpenAI, Claude Code, Ollama, Demo (illustrative), Pseudo AI (simulated))",
           "default": "anthropic",
           "type": "string"
         },
@@ -4562,7 +4562,7 @@
         },
         {
           "name": "provider",
-          "usage": "AI provider (Anthropic, OpenAI, Gemini, Azure OpenAI, Claude Code, Ollama, Demo (illustrative))",
+          "usage": "AI provider (Anthropic, OpenAI, Gemini, Azure OpenAI, Claude Code, Ollama, Demo (illustrative), Pseudo AI (simulated))",
           "default": "anthropic",
           "type": "string"
         },
@@ -5358,7 +5358,7 @@
         },
         {
           "name": "provider",
-          "usage": "AI provider (Anthropic, OpenAI, Gemini, Azure OpenAI, Claude Code, Ollama, Demo (illustrative))",
+          "usage": "AI provider (Anthropic, OpenAI, Gemini, Azure OpenAI, Claude Code, Ollama, Demo (illustrative), Pseudo AI (simulated))",
           "default": "anthropic",
           "type": "string"
         },
@@ -5533,7 +5533,7 @@
         },
         {
           "name": "provider",
-          "usage": "AI provider (Anthropic, OpenAI, Gemini, Azure OpenAI, Claude Code, Ollama, Demo (illustrative))",
+          "usage": "AI provider (Anthropic, OpenAI, Gemini, Azure OpenAI, Claude Code, Ollama, Demo (illustrative), Pseudo AI (simulated))",
           "default": "anthropic",
           "type": "string"
         },
@@ -5913,7 +5913,7 @@
         },
         {
           "name": "provider",
-          "usage": "AI provider (Anthropic, OpenAI, Gemini, Azure OpenAI, Claude Code, Ollama, Demo (illustrative))",
+          "usage": "AI provider (Anthropic, OpenAI, Gemini, Azure OpenAI, Claude Code, Ollama, Demo (illustrative), Pseudo AI (simulated))",
           "default": "anthropic",
           "type": "string"
         },
@@ -6057,7 +6057,7 @@
         },
         {
           "name": "provider",
-          "usage": "AI provider (Anthropic, OpenAI, Gemini, Azure OpenAI, Claude Code, Ollama, Demo (illustrative))",
+          "usage": "AI provider (Anthropic, OpenAI, Gemini, Azure OpenAI, Claude Code, Ollama, Demo (illustrative), Pseudo AI (simulated))",
           "default": "anthropic",
           "type": "string"
         },
@@ -6979,7 +6979,7 @@
       ],
       "use": "ls [path...]",
       "short": "List the files the project's content tracks",
-      "long": "List the files matched by the project's content collections (honoring the\nexclude list). With --stats, also show per-file block and word counts.\n\n--untracked inverts the question: the files kapi can read that NO collection\ntracks. That is what a surface added since the recipe was written looks like:\ngoverned by nothing, and invisible to every listing that starts from the\ncollections. Review it and declare what belongs; like an untracked file in a\nversion-control status, it is reported and never adopted.\n\nIn a server-connected project (a recipe with a bowrain: block, with the\nbowrain plugin installed) a SYNC column reports each file's pending-push\nstanding (\"2 to push\" / \"synced\"), derived from the sync cache.\n\n  kapi ls\n  kapi ls src/\n  kapi ls --stats\n  kapi ls --untracked",
+      "long": "List the files matched by the project's content collections (honoring the\nexclude list). With --stats, also show per-file block and word counts.\n\n--untracked inverts the question: the files kapi can read that NO collection\ntracks. That is what a surface added since the recipe was written looks like:\ngoverned by nothing, and invisible to every listing that starts from the\ncollections. Review it and declare what belongs; like an untracked file in a\nversion-control status, it is reported and never adopted.\n\nIn a server-connected project (a recipe with a server: block, with the\nbowrain plugin installed) a SYNC column reports each file's pending-push\nstanding (\"2 to push\" / \"synced\"), derived from the sync cache.\n\n  kapi ls\n  kapi ls src/\n  kapi ls --stats\n  kapi ls --untracked",
       "groupID": "work",
       "flags": [
         {
@@ -8463,7 +8463,7 @@
         },
         {
           "name": "provider",
-          "usage": "AI provider: anthropic, openai, gemini, azureopenai, claude-code, ollama, demo. demo works offline with no credentials and writes illustrative output, for trying kapi",
+          "usage": "AI provider: anthropic, openai, gemini, azureopenai, claude-code, ollama, demo, pseudo-ai. demo works offline with no credentials and writes illustrative output, for trying kapi",
           "default": "anthropic",
           "type": "string"
         },
@@ -8944,7 +8944,7 @@
         },
         {
           "name": "provider",
-          "usage": "AI provider: anthropic, openai, gemini, azureopenai, claude-code, ollama, demo. demo works offline with no credentials and writes illustrative output, for trying kapi",
+          "usage": "AI provider: anthropic, openai, gemini, azureopenai, claude-code, ollama, demo, pseudo-ai. demo works offline with no credentials and writes illustrative output, for trying kapi",
           "default": "anthropic",
           "type": "string"
         },
@@ -8991,7 +8991,7 @@
       ],
       "use": "share [server-url]",
       "short": "Share the rules with your team",
-      "long": "Share this project's rules, terms and decisions with the people who work on\nit, and read what they shared.\n\nThe rules reach as far as one of two rungs:\n\n  On this machine      your rules, your assistants\n  Managed on Bowrain   a team queue, who kept what, the same screens in a browser\n\nWith no flags, share syncs through the Bowrain server kapi.yaml connects the\nproject to: it reads what the others shared, merges it here, and shares what\nwas kept on this machine. A project that is not connected prints the rungs,\nwith the command that connects it.\n\n--via bowrain connects the project to a Bowrain server and syncs once. It\nneeds the kapi-bowrain plugin, and runs the plugin's connect, which prints\nwhat it prints, so its output is not JSON under --json:\n\n  kapi share --via bowrain \u003cserver-url\u003e\n\nA folder with no kapi.yaml gets the one kapi init writes. Commit kapi.yaml so\nevery checkout connects to the same project.\n\nA project on Bowrain keeps its context there. --via bowrain writes\ncontext: {backend: bowrain} and syncs, so the context this machine holds moves\nwith the project. A project already connected moves its context with\nkapi share --via bowrain and no server. A recipe connected to Bowrain that\nkeeps its context on this machine is refused with that command.\n\n--status prints the rung and the last sync without syncing. --no-push,\n--files-only, --merged, --pr and --merger mean what they mean for\nkapi context sync, the spelling an assistant or a CI job uses.\n\nIt exits with status 5 when the server cannot be reached, and nothing\nchanges here.",
+      "long": "Share this project's rules, terms and decisions with the people who work on\nit, and read what they shared.\n\nThe rules reach as far as one of two rungs:\n\n  On this machine      your rules, your assistants\n  Managed on Bowrain   a team queue, who kept what, the same screens in a browser\n\nWith no flags, share syncs through the Bowrain server kapi.yaml connects the\nproject to: it reads what the others shared, merges it here, and shares what\nwas kept on this machine. A project that is not connected prints the rungs,\nwith the command that connects it.\n\n--via server connects the project to a Bowrain server and syncs once. It\nneeds the kapi-bowrain plugin, and runs the plugin's connect, which prints\nwhat it prints, so its output is not JSON under --json:\n\n  kapi share --via server \u003cserver-url\u003e\n\nA folder with no kapi.yaml gets the one kapi init writes. Commit kapi.yaml so\nevery checkout connects to the same project.\n\nA project on Bowrain keeps its context there. --via server writes\ncontext: {backend: server} and syncs, so the context this machine holds moves\nwith the project. A project already connected moves its context with\nkapi share --via server and no server. A recipe connected to Bowrain that\nkeeps its context on this machine is refused with that command.\n\n--status prints the rung and the last sync without syncing. --no-push,\n--files-only, --merged, --pr and --merger mean what they mean for\nkapi context sync, the spelling an assistant or a CI job uses.\n\nIt exits with status 5 when the server cannot be reached, and nothing\nchanges here.",
       "groupID": "work",
       "flags": [
         {
@@ -9036,13 +9036,13 @@
         },
         {
           "name": "via",
-          "usage": "the place to share through: bowrain \u003cserver-url\u003e",
+          "usage": "the place to share through: server \u003cserver-url\u003e",
           "type": "string"
         }
       ],
       "examples": [
         "kapi share",
-        "kapi share --via bowrain https://app.bowrain.cloud",
+        "kapi share --via server https://app.bowrain.cloud",
         "kapi share --status"
       ],
       "offlineCapable": true,
@@ -10178,7 +10178,7 @@
         },
         {
           "name": "provider",
-          "usage": "AI provider: anthropic, openai, gemini, azureopenai, claude-code, ollama, demo. demo works offline with no credentials and writes illustrative output, for trying kapi",
+          "usage": "AI provider: anthropic, openai, gemini, azureopenai, claude-code, ollama, demo, pseudo-ai. demo works offline with no credentials and writes illustrative output, for trying kapi",
           "default": "anthropic",
           "type": "string"
         },
@@ -10388,7 +10388,7 @@
       ],
       "use": "up",
       "short": "Bring the project up to date: run the default flow and stop where a gate holds content back",
-      "long": "Bring the project up to date: the recipe declares the languages, the flow, and\nthe gates that decide shippable; kapi up runs the project's default flow\n(defaults.flow) over every target language, looping until every gated locale is\nshippable or waits for review.\n\nWithout defaults.flow, up runs the built-in default flow, Memory reuse (recycle)\nfollowed by AI translate, so a recipe needs no flow YAML at all to catch up.\nSetting defaults.flow replaces the built-in default.\n\nBefore each pass, up re-syncs the project block store with the working tree:\nedited source files, a store written by another kapi version, or a missing\nstore trigger a re-extraction (the same shared path behind the desktop's\nRe-extract). --no-extract opts out.\n\nEach pass re-derives coverage from the working tree, runs the flow only for\nthe locales still short of their gate, and stops when everything ships, a pass\nmakes no progress (the remainder waits for review, because it needs a person), or the\npass cap is reached. After each pass the project's bound checks run over what was\nproduced: a translation with failing findings (dropped placeholders,\nterminology violations) still counts as translated, which it is, and holds its\nlocale out of shipping until the finding is fixed. 'kapi status' runs the same checks and\nreports the same verdict. --no-checks opts out.\n\nThe materialize policy determines whether the run owns delivery of the\ntarget-language files. Under 'defaults.materialize: on-converge' (or the\n--materialize flag) it does, and the ship gate holds it back: each pass drafts\ninto a run-local tree, and only a locale whose gated collections are all shippable\nhas its files written where the recipe points, and the files of a locale\nwaiting for review are absent, not merely unblessed. The default ('manual') leaves delivery to\n'kapi merge' and claims no gate.\n\nVenue: in a server-connected project (a recipe with a bowrain: block, with the\nbowrain plugin installed) the loop runs on the Bowrain server by default, on\nthe org's keys, against the org's shared Memory and terminology, and this command\npushes local changes, streams the server run's live progress, and pulls the\nproduced targets. --local keeps the loop on this machine and then pushes the\nresults so the server never goes stale; --server fails rather than falling\nback to a local run. The resolved venue is printed first whenever the recipe\nconnects to a server. Without that block, up is purely local.\n\n--plan is a dry run in every venue: instead of running anything, up reports\nthe pending work per (collection, locale): blocks missing a target, exact Memory\nleverage, the remaining AI work, and a rough token estimate, computed locally\nagainst the working tree, with no provider calls and no writes. Combine with\n--json for agents.\n\nup never fails the build on target drift: target content that is pending or\nwaiting for review is normal toil, reported rather than thrown. Use 'kapi status' to inspect\nstanding without running anything, and 'kapi check --ship' to enforce the\ngates (e.g. before a release tag).\n\n--passes 1 runs a single pass (the behavior of the bare 'kapi run');\n--passes N caps the loop at N passes.\n\n--recycle-only fills the targets the content memory answers exactly and\nstops: one pass, no provider calls. Near matches and the rest of the work wait\nfor a full run. Kapi Desktop runs the same pass when it reads a project's\nfiles.\n\n--pre-review, after the run, has the AI review tool score each translation\nawaiting review against the voice and terms that apply to its file. A score is\nadvisory: it never approves a block, and 'kapi status --review' lists it.",
+      "long": "Bring the project up to date: the recipe declares the languages, the flow, and\nthe gates that decide shippable; kapi up runs the project's default flow\n(defaults.flow) over every target language, looping until every gated locale is\nshippable or waits for review.\n\nWithout defaults.flow, up runs the built-in default flow, Memory reuse (recycle)\nfollowed by AI translate, so a recipe needs no flow YAML at all to catch up.\nSetting defaults.flow replaces the built-in default.\n\nBefore each pass, up re-syncs the project block store with the working tree:\nedited source files, a store written by another kapi version, or a missing\nstore trigger a re-extraction (the same shared path behind the desktop's\nRe-extract). --no-extract opts out.\n\nEach pass re-derives coverage from the working tree, runs the flow only for\nthe locales still short of their gate, and stops when everything ships, a pass\nmakes no progress (the remainder waits for review, because it needs a person), or the\npass cap is reached. After each pass the project's bound checks run over what was\nproduced: a translation with failing findings (dropped placeholders,\nterminology violations) still counts as translated, which it is, and holds its\nlocale out of shipping until the finding is fixed. 'kapi status' runs the same checks and\nreports the same verdict. --no-checks opts out.\n\nThe materialize policy determines whether the run owns delivery of the\ntarget-language files. Under 'defaults.materialize: on-converge' (or the\n--materialize flag) it does, and the ship gate holds it back: each pass drafts\ninto a run-local tree, and only a locale whose gated collections are all shippable\nhas its files written where the recipe points, and the files of a locale\nwaiting for review are absent, not merely unblessed. The default ('manual') leaves delivery to\n'kapi merge' and claims no gate.\n\nVenue: in a server-connected project (a recipe with a server: block) the loop\nruns on the Bowrain server by default, through the bowrain plugin, on\nthe org's keys, against the org's shared Memory and terminology, and this command\npushes local changes, streams the server run's live progress, and pulls the\nproduced targets. --local keeps the loop on this machine and then pushes the\nresults so the server never goes stale. Without a bowrain plugin that reads\nthe server: block, up fails and names the version to install; --local then\nruns the loop here and pushes nothing. --server fails in a project with no\nserver: block. The resolved venue is printed first whenever the recipe\nconnects to a server. Without that block, up is purely local.\n\n--plan is a dry run in every venue: instead of running anything, up reports\nthe pending work per (collection, locale): blocks missing a target, exact Memory\nleverage, the remaining AI work, and a rough token estimate, computed locally\nagainst the working tree, with no provider calls and no writes. Combine with\n--json for agents.\n\nup never fails the build on target drift: target content that is pending or\nwaiting for review is normal toil, reported rather than thrown. Use 'kapi status' to inspect\nstanding without running anything, and 'kapi check --ship' to enforce the\ngates (e.g. before a release tag).\n\n--passes 1 runs a single pass (the behavior of the bare 'kapi run');\n--passes N caps the loop at N passes.\n\n--recycle-only fills the targets the content memory answers exactly and\nstops: one pass, no provider calls. Near matches and the rest of the work wait\nfor a full run. Kapi Desktop runs the same pass when it reads a project's\nfiles.\n\n--pre-review, after the run, has the AI review tool score each translation\nawaiting review against the voice and terms that apply to its file. A score is\nadvisory: it never approves a block, and 'kapi status --review' lists it.",
       "groupID": "work",
       "flags": [
         {
@@ -10525,7 +10525,7 @@
         },
         {
           "name": "provider",
-          "usage": "AI provider: anthropic, openai, gemini, azureopenai, claude-code, ollama, demo. demo works offline with no credentials and writes illustrative output, for trying kapi",
+          "usage": "AI provider: anthropic, openai, gemini, azureopenai, claude-code, ollama, demo, pseudo-ai. demo works offline with no credentials and writes illustrative output, for trying kapi",
           "default": "anthropic",
           "type": "string"
         },
@@ -10536,8 +10536,13 @@
           "type": "bool"
         },
         {
+          "name": "redraft",
+          "usage": "what to do with stored AI translations made with an older prompt: keep (serve them) or redraft (translate them again); unset asks at a terminal and keeps elsewhere",
+          "type": "string"
+        },
+        {
           "name": "server",
-          "usage": "require the server venue: fail rather than run the loop locally when the recipe has no server or the server plumbing is unavailable",
+          "usage": "require the server venue: fail when the recipe has no server: block, rather than run the loop on this machine",
           "default": "false",
           "type": "bool"
         },

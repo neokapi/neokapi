@@ -86,7 +86,7 @@ func ResolveIdentity(byPath map[string][]*model.Block, priors Priors) []Resolved
 		// Content matching is project-wide on purpose: text moved from one file
 		// to another keeps its translation, so every document is matched against
 		// every unit in the prior set rather than only its own.
-		results := reconcile.Blocks(scope, d.Blocks, priors.Units)
+		results := reconcile.Blocks(scope, d.Path, d.Blocks, priors.Units)
 
 		rd := ResolvedDocument{Path: d.Path, Scope: scope, Kind: resolvedDocs[i].Kind}
 		for _, r := range results {

@@ -11,14 +11,14 @@ variables and command-line flags. For the service topology (PostgreSQL, job
 queue, worker and blob storage) and a production walkthrough, see
 [Self-Hosting](/server/self-hosting).
 
-## Precedence
+## Precedence {#precedence}
 
 The server reads command-line flags first, then applies environment-variable
 overrides on top, so an environment variable wins over the same value passed as
 a flag. All knobs have an environment variable; only a subset are also exposed as
 flags. The worker is configured **only** through environment variables.
 
-## Storage
+## Storage {#storage}
 
 Bowrain Server requires **PostgreSQL**. There is no SQLite or file backend. The
 connection string must use the `postgres://` or `postgresql://` scheme; the
@@ -32,12 +32,12 @@ BOWRAIN_DATABASE_URL=postgres://bowrain:password@localhost/bowrain
 
 The same `BOWRAIN_DATABASE_URL` must be given to the worker.
 
-## Server environment variables
+## Server environment variables {#server-environment-variables}
 
 All Bowrain variables use the `BOWRAIN_` prefix; a few external integrations
 (AWS, Stripe, PostHog) use their vendor's conventional names.
 
-### Core
+### Core {#core}
 
 | Variable | Default | Description |
 | --- | --- | --- |
@@ -57,7 +57,7 @@ All Bowrain variables use the `BOWRAIN_` prefix; a few external integrations
 | `BOWRAIN_LOG_FORMAT` | _(empty)_ | `text` or `json` |
 | `BOWRAIN_LOG_LEVEL` | _(empty)_ | `debug`, `info`, `warn`, `error` |
 
-### Authentication
+### Authentication {#authentication}
 
 | Variable | Default | Description |
 | --- | --- | --- |
@@ -90,7 +90,7 @@ at the issuer URL. The variable sets the *identity provider's* address. For
 the app's own origin, see `BOWRAIN_APP_PUBLIC_URL` below.
 :::
 
-### Origins and cookies
+### Origins and cookies {#origins-and-cookies}
 
 These decide which other origins may talk to the API, and whether session
 cookies are marked `Secure`.
@@ -125,7 +125,7 @@ Development leaves it off, because browsers discard `Secure` cookies sent over
 plain HTTP.
 :::
 
-### Blob storage
+### Blob storage {#blob-storage}
 
 Bowrain stores in-flight sync push payloads in a blob store, shared with the
 worker. The backend defaults to `local`; setting `S3_BLOB_BUCKET` selects `s3`.
@@ -141,7 +141,7 @@ worker. The backend defaults to `local`; setting `S3_BLOB_BUCKET` selects `s3`.
 | `S3_PUBLIC_ENDPOINT` | _(empty)_ | Endpoint presigned upload URLs are issued against, when clients reach the store under a different name than the server does |
 | `S3_FORCE_PATH_STYLE` | _(empty)_ | `true` for path-style addressing (MinIO) |
 
-### Email
+### Email {#email}
 
 Set `BOWRAIN_SMTP_HOST` + `BOWRAIN_SMTP_FROM` for an unauthenticated relay
 (local dev / Mailpit), add username/password for authenticated SMTP, or set
@@ -156,7 +156,7 @@ Set `BOWRAIN_SMTP_HOST` + `BOWRAIN_SMTP_FROM` for an unauthenticated relay
 | `BOWRAIN_SMTP_USE_TLS` | `true`/`1` for implicit TLS (SMTPS); otherwise STARTTLS |
 | `BOWRAIN_RESEND_API_KEY` | Resend API key (used instead of SMTP when set; reuses `BOWRAIN_SMTP_FROM`) |
 
-### Agent (@bravo)
+### Agent (@bravo) {#agent-bravo}
 
 The in-product agent is dark by default on every plan. When enabled for a
 workspace, it runs in containers; when `BOWRAIN_AGENT_RUNTIME` is unset it
@@ -170,7 +170,7 @@ falls back to local mock responses.
 | `BOWRAIN_AGENT_DOCKER_HOST` / `BOWRAIN_AGENT_DOCKER_NETWORK` | Docker runtime settings |
 | `BOWRAIN_AGENT_MODEL_PROVIDER` / `_MODEL_NAME` / `_MODEL_API_BASE` / `_MODEL_API_KEY` | Agent model configuration |
 
-### Billing, analytics, audit
+### Billing, analytics, audit {#billing-analytics-audit}
 
 | Variable | Description |
 | --- | --- |
@@ -180,7 +180,7 @@ falls back to local mock responses.
 | `BOWRAIN_AUDIT_RETENTION_DAYS` | Prune audit-log rows older than N days (0 = keep forever) |
 | `BOWRAIN_AUDIT_SIEM_WEBHOOK_URL` | Forward every audit event as NDJSON to an external SIEM |
 
-### GitHub App
+### GitHub App {#github-app}
 
 | Variable | Description |
 | --- | --- |
@@ -192,7 +192,7 @@ falls back to local mock responses.
 The worker reads the same variables for app-mode ingest. See
 [The Bowrain GitHub App](/cli/ci/github-app) for registering the app.
 
-### Rate limiting
+### Rate limiting {#rate-limiting}
 
 Abuse-prone endpoints have per-IP rate limits. Each knob is an integer; when
 unset, unparsable, or non-positive, the compiled default applies. The tightest
@@ -211,7 +211,7 @@ requests per minute except the claim-email cap, which is per hour.
 | `BOWRAIN_RL_AI_PER_MIN` | `20` | AI-consuming routes (AI drafting, voice check, context scan, @bravo) |
 | `BOWRAIN_RL_AI_BURST` | `10` | Burst for the AI limiter |
 
-## Worker environment variables
+## Worker environment variables {#worker-environment-variables}
 
 The worker (`bowrain-worker`) shares the database, the job queue and the blob
 store with the server, ingests pushes, and runs the drafting jobs a run
@@ -228,6 +228,18 @@ enqueues.
 | `BOWRAIN_PLATFORM_MODEL` | Default model for the provider |
 | `BOWRAIN_PLATFORM_BASE_URL` | Provider API base URL (for example self-hosted Ollama) |
 | `BOWRAIN_OPENAI_ENDPOINT` | Azure OpenAI endpoint (managed identity); consulted only when `BOWRAIN_PLATFORM_PROVIDER` is unset |
+| `BOWRAIN_TRANSLATION_CONCURRENCY` | Drafting jobs one worker runs at once; default `16` |
+| `BOWRAIN_WORKSPACE_SHARE` | The fraction of running drafting jobs one workspace may hold while another workspace has drafting jobs waiting; default `0.5`, and `1` turns the share off |
+| `CONTENT_DELIVERY_BUCKET` | S3 bucket [content delivery](/server/content-delivery) publishes bundles to. Unset turns publishing off. Needs the event bus |
+| `CONTENT_DELIVERY_BASE_URL` | Public base URL the bucket is served under, such as `https://cdn.example.com` |
+| `CONTENT_DELIVERY_DISTRIBUTION_ID` | CloudFront distribution in front of the bucket, invalidated when a pointer moves or a bundle is taken down; unset invalidates nothing |
+| `CONTENT_DELIVERY_S3_ENDPOINT` | An S3-compatible endpoint other than AWS, such as a local MinIO; addressing is then path-style |
+
+The workspace share keeps one workspace's burst from delaying everyone else.
+It counts the drafting jobs running on every worker, so it holds as the number
+of workers changes. A workspace with nobody else waiting uses every worker. A
+job held back by the share stays queued and starts again a few seconds later.
+It loses no retry.
 
 Bowrain redacts nothing itself: draft jobs and editor translations send block
 content and reviewers' notes to this provider as the platform stores them. To
@@ -243,7 +255,7 @@ The server reads `BLOB_STORAGE_LOCAL_DIR`; the worker reads `LOCAL_BLOB_DIR`.
 Point both at the same shared volume.
 :::
 
-## Command-line flags
+## Command-line flags {#command-line-flags}
 
 These flags are accepted by **bowrain-server**. Each maps to the corresponding
 `BOWRAIN_` environment variable, which takes precedence.
@@ -273,7 +285,7 @@ bowrain-server \
 | `--oidc-client-secret` | _(empty)_ | OIDC OAuth client secret |
 | `--web-ui-dir` | _(empty)_ | Path to built web UI static files |
 
-## Next steps
+## Next steps {#next-steps}
 
 - [Installation](/server/installation): quick start and native binaries.
 - [Self-Hosting](/server/self-hosting): production deployment, OIDC, backups.

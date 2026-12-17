@@ -18,7 +18,7 @@ that policy per market in the recipe, and one command,
 it. The gate model is [the kapi loop](/kapi/convergence); the schema is the
 [project-file reference](/reference/project-file#ship-gates).
 
-## The tiers
+## The tiers {#the-tiers}
 
 | Tier        | Policy                                                        | Gate                                              |
 | ----------- | ------------------------------------------------------------- | ------------------------------------------------- |
@@ -29,7 +29,7 @@ it. The gate model is [the kapi loop](/kapi/convergence); the schema is the
 A gate spells the approved rung `established`: `established: 80` requires at
 least 80% of blocks approved by a person.
 
-## The recipe
+## The recipe {#the-recipe}
 
 Define the tiers once in the `gates:` registry, then assign markets with
 `ship_gates:` rules; the most specific matching rule wins:
@@ -65,7 +65,7 @@ can pre-review that tail with a score and its reasons, which the review queue
 shows, but only a person approves a block, so the `established` tiers always
 measure people. See [who approves a block](/kapi/convergence#approver-classes).
 
-## Trade-offs
+## Trade-offs {#trade-offs}
 
 - **Review budget goes where the risk is.** The contractual tier consumes
   reviewer time proportional to its content; the long tail consumes none. A
@@ -80,7 +80,7 @@ measure people. See [who approves a block](/kapi/convergence#approver-classes).
   the machine tier recovers on the next `kapi up` pass; see
   [drift, watched end to end](/kapi/convergence#drift-watched-end-to-end).
 
-## In CI
+## In CI {#in-ci}
 
 `kapi check --ship` evaluates every scope against its own tier and exits `3`
 when any gate is unmet, so one job enforces the whole strategy:
@@ -98,7 +98,7 @@ the gate runs. Nothing else is needed, since gate evaluation makes no provider
 calls. The workflow wiring is
 [Ship gates & CI](/kapi/recipes/ship-gates-and-ci).
 
-## Next
+## Next {#next}
 
 - [The kapi loop](/kapi/convergence): ladders, gates, ship states, and the derived-state model.
 - [Ship gates & CI](/kapi/recipes/ship-gates-and-ci): the enforcement job on every PR.

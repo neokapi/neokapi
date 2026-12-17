@@ -137,6 +137,7 @@ func (s *Server) readiness(ctx context.Context) (map[string]ComponentStatus, str
 		"ai":            s.checkAI(),
 		"session_store": s.checkSessionStore(ctx),
 		"email":         s.checkEmail(),
+		"functions":     s.checkFunctions(),
 	}
 
 	// An open circuit is a real, currently-enforced degradation: the platform is
@@ -265,6 +266,23 @@ func (s *Server) checkSessionStore(ctx context.Context) ComponentStatus {
 	return ComponentStatus{Status: "up", Type: "memory"}
 }
 
+// checkFunctions reports the function runner from the probe's last result.
+// It never calls the runner itself, so a readiness request costs nothing
+// extra. A runner that is down degrades readiness and never makes it
+// unhealthy: no request depends on functions yet.
+func (s *Server) checkFunctions() ComponentStatus {
+	if s.FunctionRunner == nil {
+		return ComponentStatus{Status: "unconfigured"}
+	}
+	st := s.FunctionRunner.Status()
+	out := ComponentStatus{Status: st.Status, Type: "function-runner", Error: st.Error}
+	if st.Status == "up" {
+		latency := st.LatencyMs
+		out.LatencyMs = &latency
+	}
+	return out
+}
+
 func (s *Server) checkEmail() ComponentStatus {
 	if s.EmailSender == nil {
 		return ComponentStatus{Status: "unconfigured"}
@@ -329,13 +347,15 @@ func (s *Server) HandleInfo(c *echo.Context) error {
 	}
 
 	// AI provider types. Sourced from the framework provider registry so the
-	// settings UI never re-declares the Go provider constants. We omit the two
+	// settings UI never re-declares the Go provider constants. We omit the
 	// providers that aren't configurable as a hosted workspace credential:
-	// "demo" (illustrative playground backend) and "claude-code" (a keyless
-	// local-CLI subscription that can't run server-side).
+	// "demo" (illustrative playground backend), "claude-code" (a keyless
+	// local-CLI subscription that can't run server-side) and "pseudo-ai"
+	// (simulated, for the workspaces the operator lists, saved through the
+	// API rather than offered in the settings).
 	var providerTypes []ProviderTypeInfo
 	for _, p := range aiprovider.Providers() {
-		if p.Name == aiprovider.Demo || p.Name == aiprovider.ClaudeCode {
+		if p.Name == aiprovider.Demo || p.Name == aiprovider.ClaudeCode || p.Name == aiprovider.PseudoAI {
 			continue
 		}
 		providerTypes = append(providerTypes, ProviderTypeInfo{

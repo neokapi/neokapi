@@ -42,9 +42,9 @@ type output struct {
 //     JSON, generated from the proto descriptors for non-proto consumers
 //     (see schema.go). The protojson golden files under
 //     core/proto/content/v1/testdata remain the binding contract.
-//   - review.gen.ts — the review model (S-07) every review client reads,
+//   - review.gen.ts — the review model AD every review client reads,
 //     reflected from core/review and the structs it carries (see review.go).
-//   - change.gen.ts: the change contract (E-09), the change set from the
+//   - change.gen.ts: the change contract AD, the change set from the
 //     schema core/change/changeschema generates, and the result, read page and
 //     format description reflected from core/change (see change.go).
 var outputs = []output{

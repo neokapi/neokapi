@@ -213,7 +213,7 @@ func gradePO(t *testing.T, before, after string, cfg map[string]any) map[string]
 	}
 
 	grades := make(map[string]reconcile.Kind)
-	for _, res := range reconcile.Blocks(scope, read(after), prior) {
+	for _, res := range reconcile.Blocks(scope, scope, read(after), prior) {
 		grades[res.Block.Name] = res.Kind
 	}
 	return grades

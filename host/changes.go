@@ -108,6 +108,14 @@ type ChangeServiceOptions struct {
 	// pull write whole translations this way, where the editing surfaces
 	// edit a translation's file in place.
 	Materialize bool
+	// Unchecked builds a service with no commit check: a change set it applies
+	// meets no analyzer, reports no finding and records no governance
+	// fingerprint. kapi pull uses it when the voice profile the recipe binds
+	// is not on this machine. Its own gate holds each translation it writes to
+	// the source's codes, placeholders and markup, which need no voice, and
+	// the check would otherwise refuse every write for the voice it cannot
+	// read.
+	Unchecked bool
 	// WriterHook, inside a project, is given every writer the service opens
 	// for a source file, after the recipe configured it: kapi pull sets the
 	// locale variants of a document's media on it.
@@ -219,12 +227,14 @@ func (a *App) serviceOver(ctx context.Context, cmd Command, opts ChangeServiceOp
 		change.WithOrigin(origin),
 		change.WithAssets(&changeAssets{app: a, recipe: opts.Project}),
 	}
-	check, err := a.changeCommitCheck(changeHookCommand(ctx, cmd, opts.Project), opts.Project)
-	if err != nil {
-		return nil, err
-	}
-	if check != nil {
-		svcOpts = append(svcOpts, change.WithCommitCheck(check))
+	if !opts.Unchecked {
+		check, err := a.changeCommitCheck(changeHookCommand(ctx, cmd, opts.Project), opts.Project)
+		if err != nil {
+			return nil, err
+		}
+		if check != nil {
+			svcOpts = append(svcOpts, change.WithCommitCheck(check))
+		}
 	}
 	policy, err := a.changePolicy(opts.Project)
 	if err != nil {

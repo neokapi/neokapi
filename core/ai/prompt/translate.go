@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/neokapi/neokapi/core/model"
@@ -43,8 +44,7 @@ type Translate struct {
 // applies identically whether a block goes through the single or batch path.
 //
 // Preferred terms are sorted, so the same inputs always render byte-identical
-// prompt text. The rendered prompt feeds the translate config fingerprint, so
-// a prompt that reordered itself would invalidate the cache on every run.
+// prompt text, which the prompt golden test compares.
 func (t Translate) steering() []Section {
 	var out []Section
 
@@ -92,9 +92,9 @@ func (t Translate) steering() []Section {
 }
 
 // keepVerbatimList is the do-not-translate terms as the prompt renders them:
-// trimmed, deduplicated and sorted. The prompt fingerprint is derived from the
-// rendered text, so a list that reordered itself between runs would invalidate
-// every cached target on every run.
+// trimmed, deduplicated and sorted. The prompt fingerprint hashes this list, so
+// one that reordered itself between runs would invalidate every stored target
+// on every run.
 func keepVerbatimList(terms []string) []string {
 	seen := make(map[string]bool, len(terms))
 	out := make([]string, 0, len(terms))
@@ -114,19 +114,53 @@ func keepVerbatimList(terms []string) []string {
 // for callers that want the block on its own.
 func (t Translate) Directives() string { return renderSections(t.steering()) }
 
-// Fingerprint hashes every instruction this builder can send, the task, the
-// constraints, and the steering, across all three prompt shapes. The translate
-// tool folds it into its config fingerprint, so a *changed prompt* invalidates
-// cached targets automatically.
+// TranslateContract is the version of what the translate prompt asks of the
+// model. Raise it when an edit changes the task, a constraint or the reply the
+// model must give; leave it when an edit only rewords. A stored AI translation
+// made under an older contract is what a project setting decides about
+// (re-translate, keep, or ask); one made under this contract serves again.
 //
-// This is deliberately derived from the rendered text rather than from a
-// hand-maintained version constant: a constant is a step someone forgets, and
-// forgetting it means silently serving a translation produced by a prompt that
-// no longer exists. Reword anything above and the hash moves on its own.
+// The golden test over the rendered prompt (TestTranslatePromptContract) fails
+// on any change to the text until whoever made it says which of the two it
+// was, so the contract cannot move, or stay put, by accident.
+const TranslateContract = 1
+
+// Fingerprint is the translate tool's reuse key for the prompt: the contract
+// version and every input the prompt renders, the locales, the instruction,
+// the voice guidance, the term renderings and the terms kept verbatim. The
+// rendered wording is not in it, so a wording fix serves every stored
+// translation again, and a change to what is asked raises TranslateContract.
+// The AI translate tool keys with VoiceGuide set to profile.VoiceKey, the
+// frozen form of the voice, so the voice section's wording stays out as well.
 //
 // The source text is excluded, it varies per block and is fingerprinted by the
 // block's own content key.
-func (t Translate) Fingerprint() string {
+func (t Translate) Fingerprint() string { return t.FingerprintAt(TranslateContract) }
+
+// FingerprintAt is Fingerprint under the given prompt contract: the key a
+// translation made with these inputs under that contract carries. The
+// translate tool computes it for the contracts before TranslateContract, to
+// recognise a translation made with an older prompt.
+func (t Translate) FingerprintAt(contract int) string {
+	var b strings.Builder
+	partjoin.WriteNUL(&b, "translate", strconv.Itoa(contract),
+		string(t.SourceLocale), string(t.TargetLocale),
+		strings.TrimSpace(t.Instruction), strings.TrimSpace(t.VoiceGuide))
+	for _, k := range slices.Sorted(maps.Keys(t.PreferredTerms)) {
+		partjoin.WriteNUL(&b, "term", k, t.PreferredTerms[k])
+	}
+	for _, term := range keepVerbatimList(t.DoNotTranslate) {
+		partjoin.WriteNUL(&b, "keep", term)
+	}
+	sum := sha256.Sum256([]byte(b.String()))
+	return hex.EncodeToString(sum[:8])
+}
+
+// RenderedFingerprint hashes the rendered text of all three prompt shapes. A
+// stored translation keyed by it was made under prompt contract 1, and the
+// translate tool computes it to recognise one and stamp it with the contract
+// key (Fingerprint).
+func (t Translate) RenderedFingerprint() string {
 	var b strings.Builder
 	for _, turns := range [][]Turn{
 		t.Single("", false),
@@ -182,7 +216,8 @@ func (t Translate) constraints(preserveTags bool) []Section {
 			Origin: "framework (block has inline codes)",
 			Text: "The text contains XML tags. Reproduce every tag exactly as it appears. " +
 				"Do not modify, reorder, add or remove any tag, and place each one where it " +
-				"belongs in the target language.",
+				"belongs in the target language. Where the text shows &lt;x, that is literal " +
+				"text, not a tag: copy it as written.",
 		})
 	}
 	return out

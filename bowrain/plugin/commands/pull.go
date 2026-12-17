@@ -1,7 +1,9 @@
 package commands
 
 import (
+	"errors"
 	"fmt"
+	"os"
 
 	"github.com/neokapi/neokapi/host/venue/transfer"
 
@@ -9,6 +11,7 @@ import (
 	"github.com/neokapi/neokapi/cli"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue/connector"
+	"github.com/neokapi/neokapi/host/pluginhost"
 	bconn "github.com/neokapi/neokapi/host/venue/source"
 	"github.com/spf13/cobra"
 )
@@ -21,6 +24,8 @@ var (
 	pullConceptsOnly  bool
 	pullFailUnwritten bool
 	pullLastKnown     string
+	pullAt            string
+	pullBundle        string
 )
 
 var pullCmd = &cobra.Command{
@@ -63,7 +68,17 @@ the translations of the last pull that reached it, through the same checks.
 With none recorded it writes nothing and every file keeps what it held. Pull
 says which it wrote ("level" in --json: live, last-known or source) and exits
 0; --fail-on-unwritten makes a pull that wrote none exit 1. --last-known names
-the file the last known translations are kept in, for a build to cache.`,
+the file the last known translations are kept in, for a build to cache.
+
+--bundle pulls the translations a published bundle holds, and reads nothing
+from the server: a build reads them from the delivery host, and needs no
+credentials for a public project. "latest" reads the stream's latest
+publication under the project's delivery root KAPI_BUNDLE_BASE names
+(<delivery host>/content/<workspace id>/<project id>); a root URL reads it
+under that root; a pointer or manifest URL or path reads that publication.
+Every record set is verified against its digest, and each translation goes
+through the same checks and writers as a pull from the server. When the
+delivery host cannot be reached, pull writes the last bundle's translations.`,
 	RunE: runPull,
 }
 
@@ -76,9 +91,25 @@ func runPull(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("pre-pull automation: %w", err)
 	}
 
+	if pullBundle != "" && pullAt != "" {
+		return errors.New("--bundle and --at name two different sets of translations; give one")
+	}
+	if pullBundle == "latest" {
+		base := os.Getenv(pluginhost.BundleBaseEnvVar)
+		if base == "" {
+			return fmt.Errorf("--bundle latest reads the stream's latest publication under the project's delivery root %s names, and it is not set", pluginhost.BundleBaseEnvVar)
+		}
+		pullBundle = base
+	}
+
 	// The connector is on the --stream stream, or the checkout's when none is
-	// named.
-	conn, err := bconn.NewSourceConnectorOnStream(cmd.Context(), app, proj, app.FormatReg, pullStream)
+	// named. A pull from a bundle reads nothing from the server and needs no
+	// credentials.
+	newConn := bconn.NewSourceConnectorOnStream
+	if pullBundle != "" {
+		newConn = bconn.NewBundleConnectorOnStream
+	}
+	conn, err := newConn(cmd.Context(), app, proj, app.FormatReg, pullStream)
 	if err != nil {
 		return err
 	}
@@ -111,7 +142,7 @@ func runPull(cmd *cobra.Command, args []string) error {
 		locales[i] = model.LocaleID(l)
 	}
 	result, err := transfer.PullWith(cmd.Context(), conn, connector.PullOptions{
-		Locales: locales, Force: pullForce, DryRun: pullDryRun, LastKnown: pullLastKnown,
+		Locales: locales, Force: pullForce, DryRun: pullDryRun, LastKnown: pullLastKnown, At: pullAt, Bundle: pullBundle,
 	})
 	if err != nil {
 		return err
@@ -185,6 +216,8 @@ func init() {
 	pullCmd.Flags().StringVar(&pullStream, "stream", "", "Source stream (default: auto-detect from git/CI)")
 	pullCmd.Flags().BoolVar(&pullFailUnwritten, "fail-on-unwritten", false, "exit 1 when a translation could not be written, or when the server could not be reached and no last known translations were recorded")
 	pullCmd.Flags().StringVar(&pullLastKnown, "last-known", "", "file the last known translations are kept in, for a build to cache (default: the checkout's sync state)")
+	pullCmd.Flags().StringVar(&pullAt, "at", "", "release tag to pull the translations of, as they stood when it was made (default: the live translations)")
+	pullCmd.Flags().StringVar(&pullBundle, "bundle", "", "published bundle to pull the translations of, read without the server: latest (under $KAPI_BUNDLE_BASE), the project's delivery root URL, or the URL or path of a bundle pointer or manifest")
 	pullCmd.Flags().BoolVar(&pullConceptsOnly, "concepts", false, "Sync only the workspace terminology (concepts + relations) into the local terms; no content transport, no automations")
 	cli.RegisterCommandFactory(func(parent *cobra.Command, _ *cli.App) { parent.AddCommand(pullCmd) })
 }

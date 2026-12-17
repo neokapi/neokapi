@@ -32,7 +32,7 @@ import { branchContext, conditionalLiteralBranches } from "../extract/branches.t
 import { buildJSXPath, FRAGMENT_DESCRIPTOR } from "../extract/jsx-path.ts";
 import { buildRuns, type Occurrence } from "../extract/runs.ts";
 import { hasTranslatableText, isAllInlineContent, resolvePolicy } from "../extract/translatable.ts";
-import { collectTIdentifiers, walkTCalls } from "../extract/messages.ts";
+import { collectTIdentifiers, collectTxIdentifiers, walkTCalls } from "../extract/messages.ts";
 import { parseSyntaxFor } from "../parse-syntax.ts";
 import { resolveLibraryComponentMap } from "./manifests.ts";
 import {
@@ -460,6 +460,10 @@ export function transform(
   // `__t` call with the *translated* text baked in as the fallback —
   // still no dict fetch, the runtime only does substitution/ICU.
   const tNames = collectTIdentifiers(ast);
+  // A `tx()` call may carry a React node as a parameter, so it becomes a
+  // `__tx` lookup, which renders one, rather than `__t`, which answers with
+  // a string.
+  const txNames = collectTxIdentifiers(ast);
   // Slice via the UTF-8 buffer, not code.slice — SWC spans are byte
   // offsets; code.slice is UTF-16 code-unit indexed. Any non-ASCII
   // char (e.g. em-dash in a comment) above the t() call shifts the
@@ -486,6 +490,11 @@ export function transform(
 
     const desc = `t${CONTEXT_SEPARATOR}${call.context ?? ""}`;
     const hash = hashKey(call.text, desc);
+    const rich = txNames.has(call.callee);
+    const richCall = (fallback: string): string =>
+      call.paramsSrc
+        ? `__tx("${hash}", ${JSON.stringify(fallback)}, {}, ${call.paramsSrc})`
+        : `__tx("${hash}", ${JSON.stringify(fallback)}, {})`;
 
     if (mode === "inline") {
       const translated = dict?.[hash];
@@ -495,6 +504,17 @@ export function transform(
         console.warn(msg);
       }
       const resolved = translated ?? call.text;
+      if (rich) {
+        // The parameters are only known at render time, and one of them may
+        // be a node, so the translated text stays a runtime call.
+        ops.push({
+          offset: callStart,
+          deleteCount: callEnd - callStart,
+          insert: richCall(resolved),
+        });
+        needsTx = true;
+        continue;
+      }
       const hasICU = /\{[^{}]+,\s*(plural|select|selectordinal)\s*,/.test(resolved);
       if (!call.paramsSrc && !hasICU) {
         // Fully static: collapse to a plain string literal.
@@ -517,6 +537,17 @@ export function transform(
         insert: `__t(${args})`,
       });
       needsT = true;
+      continue;
+    }
+
+    if (rich) {
+      ops.push({
+        offset: callStart,
+        deleteCount: callEnd - callStart,
+        insert: richCall(call.text),
+      });
+      hashes.add(hash);
+      needsTx = true;
       continue;
     }
 

@@ -1,0 +1,101 @@
+id: s1-compass-ship-gate
+title: Ṭḥẹ p̣ịçḳẹṛ ịṣ ṭḥẹ g̣ạṭẹ
+subtitle: Ạ ṛẹṿịẹẉ ịṇ ṭḥẹ ṃọṛṇịṇg̣ ịṣ ẉḥỵ ạ ḷạṇg̣ụạg̣ẹ ịṣ ọf̣f̣ẹṛẹḍ ịṇ ṭḥẹ ạf̣ṭẹṛṇọọṇ.
+kind: use-case
+publishAs: multilingual-ship-states
+# A scripted plain-shell demo: every command is deterministic and offline. The AI
+# leg is the built-in `demo` provider, which needs no key and no network and
+# marks its own output, so a take costs nothing and claims nothing.
+terminal: shell
+brand: kapi
+cwd: ~/compass
+needsAi: false
+# The sandbox IS the Compass sample project, copied from samples/compass so the
+# recording and the sample a reader clones cannot drift apart.
+fixturesFrom: samples/compass
+project: true
+# The sample ships its context as files, and a fresh sandbox has a store that
+# has never held them, so the take starts where a reader does.
+setup:
+  - kapi store import ./context --yes
+captureTimeoutSec: 240
+aspects:
+  - review moves the edge
+  - ship states, not file presence
+  - one file the site reads
+outro:
+  line: Ḷẹṭ ỵọụṛ ḅụịḷḍ ṛẹạḍ ọṇẹ f̣ịḷẹ.
+  pointer: kapi status --ship --emit ship.json
+
+script:
+  - comment: Compass ships three languages from one source. Bring them up to date first.
+  - command: kapi up
+  - comment: Norwegian and German clear the ship gate on translated work. Dutch waits for review, because one of its units fails the project's bound checks.
+  - command: kapi status --ship --emit site/ship.json
+  - command: cat site/ship.json
+  - comment: The review queue names each unit's document, block and language, which a decision addresses. This selects the Dutch a person wrote and leaves what the stub drafted.
+  - command: >-
+      kapi status --review --json --jq '.pending[]|select(.locale=="nl" and (.target|startswith("⟦")|not))|{op:"decide",at:{doc:.relative,block:.key,edition:.locale},if_match:"*",outcome:"establish"}' > dutch.json
+  # The report goes to stderr, so the tail has to see stderr to trim it.
+  - command: kapi apply dutch.json 2>&1 | tail -3
+  - comment: Each approval is in the record as it is made, attributable, and reviewable in the context log.
+  - comment: A decision releases the language, so run the loop again. The drafts it already made are recycled, so the provider is asked for nothing a second time.
+  - command: kapi up
+  - comment: Dutch is offered now, in the translated state, because not every string in it is approved.
+  - command: kapi status --ship --emit site/ship.json
+  - command: cat site/ship.json
+  - comment: Establish the rest of Norwegian, and the same file says so.
+  - command: >-
+      kapi status --review --json --jq '.pending[]|select(.locale=="nb")|{op:"decide",at:{doc:.relative,block:.key,edition:.locale},if_match:"*",outcome:"establish"}' > norwegian.json
+  - command: kapi apply norwegian.json 2>&1 | tail -2
+  - command: kapi status --ship --emit site/ship.json
+  - command: cat site/ship.json
+
+artifacts:
+  # The page fetches ship.json and a catalog, so it needs a server rather than a
+  # file:// load. The default server roots at the sandbox, so the path carries
+  # the site/ prefix; settleMs covers the two fetches before the shot.
+  - id: picker
+    caption: "site/index.html: the picker, built from ship.json"
+    source: url
+    path: /site/index.html
+    port: 4599
+    settleMs: 1500
+    width: 1200
+    height: 760
+
+narration:
+  - id: title
+    kind: title
+    text: >-
+      Ẉḥọ ḍẹçịḍẹṣ ṭḥạṭ ạ ṛẹạḍẹṛ ṃạỵ ṣẹẹ ạ ḷạṇg̣ụạg̣ẹ? Ḥẹṛẹ ṭḥẹ ḷạṇg̣ụạg̣ẹ p̣ịçḳẹṛ ịṣ ṭḥẹ g̣ạṭẹ, ạṇḍ ạ ṛẹṿịẹẉ ịṇ ṭḥẹ ṃọṛṇịṇg̣ ịṣ ẉḥỵ ạ ḷạṇg̣ụạg̣ẹ ịṣ ọf̣f̣ẹṛẹḍ ịṇ ṭḥẹ ạf̣ṭẹṛṇọọṇ.
+  - id: parked
+    kind: terminal
+    through: 5
+    highlight: { text: ["waiting for review", withheld] }
+    caption: "Ḍụṭçḥ ịṣ ḍṛạf̣ṭẹḍ, ḳẹp̣ṭ, ạṇḍ ṇọṭ ọf̣f̣ẹṛẹḍ."
+    text: >-
+      Ḍụṭçḥ ẉạịṭṣ f̣ọṛ ṛẹṿịẹẉ ọṇ ạ f̣ạịḷịṇg̣ çḥẹçḳ. Ịṭṣ ḍṛạf̣ṭṣ ạṛẹ ṣạf̣ẹ ịṇ ṭḥẹ p̣ṛọj̣ẹçṭ ṣṭọṛẹ ạṇḍ ṇọṭḥịṇg̣ ạḅọụṭ ṭḥẹṃ ịṣ ḷọṣṭ; ẉḥạṭ ṭḥẹ g̣ạṭẹ ẉịṭḥḥọḷḍṣ ịṣ ḍẹḷịṿẹṛỵ, ụṇṭịḷ ṣọṃẹḅọḍỵ ḥạṣ ḷọọḳẹḍ ạṭ ṭḥẹ ụṇịṭ ṭḥạṭ f̣ạịḷẹḍ.
+  - id: review
+    kind: terminal
+    through: 10
+    caption: "Ṭẉẹṇṭỵ ạp̣p̣ṛọṿạḷṣ ṛẹçọṛḍẹḍ, ạṇḍ ṭḥẹ ḥẹḷḍ Ḍụṭçḥ ḍṛạf̣ṭṣ ẉṛịṭṭẹṇ ṭọ ṣịṭẹ/ḷọçạḷẹṣ/ṇḷ.j̣ṣọṇ."
+    text: >-
+      Ṭḥẹ ṛẹṿịẹẉ q̣ụẹụẹ ḷịṣṭṣ ẹạçḥ ụṇịṭ ẉịṭḥ ịṭṣ f̣ịḷẹ, ḳẹỵ ạṇḍ ḷạṇg̣ụạg̣ẹ. Ṭḥịṣ f̣ịḷṭẹṛ p̣ịçḳṣ ṭḥẹ Ḍụṭçḥ ạ p̣ẹṛṣọṇ ẉṛọṭẹ ạṇḍ ḷẹạṿẹṣ ṭḥẹ ṣṭụḅ'ṣ ḍṛạf̣ṭṣ ạḷọṇẹ, ạṇḍ ṭḥẹ ṭẉẹṇṭỵ ạp̣p̣ṛọṿạḷṣ ạṛẹ ṛẹçọṛḍẹḍ ạṣ ṭḥẹỵ ạṛẹ ṃạḍẹ. Ṛụṇ kapi ụp̣ ạg̣ạịṇ ạṇḍ ịṭ ẉṛịṭẹṣ ṭḥẹ ṇịṇẹṭẹẹṇ ḥẹḷḍ Ḍụṭçḥ ḍṛạf̣ṭṣ ṭọ ṣịṭẹ/ḷọçạḷẹṣ/ṇḷ.j̣ṣọṇ, ẉịṭḥọụṭ ạṣḳịṇg̣ ṭḥẹ p̣ṛọṿịḍẹṛ f̣ọṛ ạṇỵṭḥịṇg̣.
+  - id: offered
+    kind: terminal
+    through: 19
+    highlight: { text: [nl, nb] }
+    caption: Ḍụṭçḥ ọf̣f̣ẹṛẹḍ ạṣ ṭṛạṇṣḷạṭẹḍ. Ṇọṛẉẹg̣ịạṇ ịṣ ạp̣p̣ṛọṿẹḍ.
+    text: >-
+      Ḍụṭçḥ ịṣ ọf̣f̣ẹṛẹḍ ṇọẉ, ịṇ ṭḥẹ ṭṛạṇṣḷạṭẹḍ ṣṭạṭẹ, ḅẹçạụṣẹ ṇọṭ ẹṿẹṛỵ ṣṭṛịṇg̣ ịṇ ịṭ ịṣ ạp̣p̣ṛọṿẹḍ. Ạp̣p̣ṛọṿẹ ṭḥẹ ṛẹṣṭ ọf̣ Ṇọṛẉẹg̣ịạṇ ạṇḍ ṭḥẹ ṣạṃẹ f̣ịḷẹ ọf̣f̣ẹṛṣ ịṭ ạṣ ạp̣p̣ṛọṿẹḍ. Ṭḥṛẹẹ ḷạṇg̣ụạg̣ẹṣ, ṭẉọ ṣṭạṭẹṣ, ạṇḍ ṇọṇẹ ọf̣ ṭḥẹṃ çọṇf̣ịg̣ụṛẹḍ ḅỵ ḥạṇḍ.
+  - id: picker
+    kind: artifact
+    artifact: picker
+    caption: Ẉḥạṭ ṭḥẹ g̣ạṭẹ çḷẹạṛẹḍ ịṣ ẉḥạṭ ạ ṛẹạḍẹṛ çạṇ çḥọọṣẹ.
+    text: >-
+      Ạṇḍ ṭḥịṣ ịṣ ẉḥẹṛẹ ịṭ ḷạṇḍṣ. Ṭḥẹ p̣ịçḳẹṛ ọf̣f̣ẹṛṣ ẉḥạṭ ṭḥẹ g̣ạṭẹ çḷẹạṛẹḍ, ṃạṛḳṣ ẉḥạṭ ịṣ ṭṛạṇṣḷạṭẹḍ ḅụṭ ṇọṭ ỵẹṭ ẹṣṭạḅḷịṣḥẹḍ, ạṇḍ ḷẹạṿẹṣ ọụṭ ẉḥạṭ ịṣ ṇọṭ ṛẹạḍỵ. Ọṇẹ f̣ịḷẹ p̣ạṣṣẹṣ ḅẹṭẉẹẹṇ ṭḥẹ ḷọọp̣ ạṇḍ ṭḥẹ ṣịṭẹ.
+  - id: outro
+    kind: outro
+    text: >-
+      Ḥạṿẹ ỵọụṛ ḅụịḷḍ ṛẹạḍ ṭḥẹ ṣạṃẹ f̣ịḷẹ, ạṇḍ ạ ḷạṇg̣ụạg̣ẹ ạp̣p̣ẹạṛṣ ṭḥẹ ṃọṃẹṇṭ ạ p̣ẹṛṣọṇ ḍẹçịḍẹṣ ịṭ ịṣ ṛẹạḍỵ.

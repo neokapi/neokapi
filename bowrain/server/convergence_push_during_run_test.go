@@ -65,11 +65,10 @@ func (h *outageHarness) runsOf(projectID string) []*bstore.ConvergenceRun {
 	return runs
 }
 
-// A push that lands after a run's last look at the project, while the run is
-// still running, joins that run and starts nothing. The run ends without the
-// pushed content, so a follow-up run must converge it: one, however many
-// pushes joined.
-func TestPushDuringRun_AfterTheLastDeriveStartsOneFollowUp(t *testing.T) {
+// A push that lands after a view's last look at the project, while the view is
+// still open, joins that view. The view ends without the pushed content, so
+// the reconciler opens one more view for it, however many pushes joined.
+func TestPushDuringRun_AfterTheLastDeriveOpensOneMoreView(t *testing.T) {
 	h := newOutageHarness(t)
 	ctx := context.Background()
 	p := h.project("late-push")
@@ -77,7 +76,7 @@ func TestPushDuringRun_AfterTheLastDeriveStartsOneFollowUp(t *testing.T) {
 
 	run := &bstore.ConvergenceRun{
 		ProjectID: p, Stream: "main", Trigger: "push",
-		State: bstore.ConvergenceRunRunning, Owner: o.instanceID,
+		State: bstore.ConvergenceRunRunning,
 	}
 	require.NoError(t, h.runs.CreateRunGuarded(ctx, run))
 
@@ -98,7 +97,7 @@ func TestPushDuringRun_AfterTheLastDeriveStartsOneFollowUp(t *testing.T) {
 		},
 		Produce: o.produceFunc(p, "main", run.ID),
 	}
-	o.driveWith(ctx, run, funcs)
+	h.driveByHand(run, funcs)
 	require.True(t, pushed.Load(), "the pushes landed after the run's last derive")
 
 	got, err := h.runs.GetRun(ctx, run.ID)
@@ -116,12 +115,12 @@ func TestPushDuringRun_AfterTheLastDeriveStartsOneFollowUp(t *testing.T) {
 		}
 		return true
 	}, 30*time.Second, 50*time.Millisecond)
-	assert.Len(t, h.runsOf(p), 2, "one follow-up run for the two pushes")
+	assert.Len(t, h.runsOf(p), 2, "one more view for the two pushes")
 }
 
-// A push that lands while no run is running starts its own run, and a run that
-// saw everything pushed before it ended starts no follow-up.
-func TestPushDuringRun_NoFollowUpWhenTheRunSawThePush(t *testing.T) {
+// A push that lands while no view is open opens its own, and a view that saw
+// everything pushed before it ended leaves nothing to reconcile.
+func TestPushDuringRun_NothingMoreWhenTheViewSawThePush(t *testing.T) {
 	h := newOutageHarness(t)
 	p := h.project("seen-push")
 
@@ -132,9 +131,10 @@ func TestPushDuringRun_NoFollowUpWhenTheRunSawThePush(t *testing.T) {
 	}, 30*time.Second, 50*time.Millisecond)
 	assert.Equal(t, 6, h.frenchTargets(p, "sentence"))
 
-	// Give a wrongly started follow-up time to appear.
-	time.Sleep(500 * time.Millisecond)
-	assert.Len(t, h.runsOf(p), 1, "the run derived after the push landed: nothing follows it")
+	streams, err := unreadStreams(context.Background(), h.runs, p)
+	require.NoError(t, err)
+	assert.Empty(t, streams, "the run derived after the push landed: nothing follows it")
+	assert.Len(t, h.runsOf(p), 1)
 }
 
 // A block whose source moves while its job is translating is not sent to the
@@ -202,9 +202,9 @@ func TestTranslationJobs_OneQueuedJobPerItemAndLanguage(t *testing.T) {
 
 	// A server whose queue no worker reads, so the jobs stay queued.
 	s := h.server(jobs.NewChannelQueue(16), nil)
-	first, err := s.createTranslationJobs(ctx, proj, "main", []string{"a.json"}, []string{"fr"}, "push-1", "_anon", "", "")
+	first, err := s.createTranslationJobs(ctx, proj, "main", []string{"a.json"}, []string{"fr"}, "push-1", "_anon", "")
 	require.NoError(t, err)
-	second, err := s.createTranslationJobs(ctx, proj, "main", []string{"a.json"}, []string{"fr"}, "push-2", "_anon", "", "")
+	second, err := s.createTranslationJobs(ctx, proj, "main", []string{"a.json"}, []string{"fr"}, "push-2", "_anon", "")
 	require.NoError(t, err)
 	require.Len(t, first, 1)
 	require.Len(t, second, 1)
@@ -261,10 +261,10 @@ func TestTranslationJobs_NoTwoJobsTranslateTheSameItemAtOnce(t *testing.T) {
 		}
 	})
 
-	firstIDs, err := h.s.createTranslationJobs(ctx, proj, "main", []string{"a.json"}, []string{"fr"}, "push-1", "_anon", "", "")
+	firstIDs, err := h.s.createTranslationJobs(ctx, proj, "main", []string{"a.json"}, []string{"fr"}, "push-1", "_anon", "")
 	require.NoError(t, err)
 	<-started
-	secondIDs, err := h.s.createTranslationJobs(ctx, proj, "main", []string{"a.json"}, []string{"fr"}, "push-2", "_anon", "", "")
+	secondIDs, err := h.s.createTranslationJobs(ctx, proj, "main", []string{"a.json"}, []string{"fr"}, "push-2", "_anon", "")
 	require.NoError(t, err)
 	require.Len(t, secondIDs, 1)
 	assert.NotEqual(t, firstIDs[0], secondIDs[0], "a job being translated is not joined")
@@ -292,9 +292,13 @@ func TestCanceledRun_QueuedJobsNeverRun(t *testing.T) {
 	ctx := context.Background()
 	p := h.project("canceled")
 
-	// The run's server queues on a queue no worker reads yet.
+	// The run's server queues on a queue no worker reads yet, and it is the
+	// only server reconciling.
+	h.s.convergence.Close(ctx)
 	queue := jobs.NewChannelQueue(64)
 	s := h.server(queue, nil)
+	s.convergence.StartReconciler()
+	t.Cleanup(func() { s.convergence.Close(context.Background()) })
 	run, started, err := s.convergence.StartRun(ctx, p, "main", "cli", nil)
 	require.NoError(t, err)
 	require.True(t, started)
@@ -334,38 +338,4 @@ func TestCanceledRun_QueuedJobsNeverRun(t *testing.T) {
 	time.Sleep(2 * time.Second)
 	assert.Equal(t, before, theOutageFake.total(), "no job of the canceled run reaches the AI service")
 	assert.Zero(t, h.frenchTargets(p, "sentence"))
-}
-
-// A job whose run ended without taking it back, because the server driving
-// the run stopped first, is skipped by the worker: nothing reaches the AI
-// service for it.
-func TestEndedRun_LeftoverJobIsSkipped(t *testing.T) {
-	h := newOutageHarness(t)
-	ctx := context.Background()
-	p := h.project("ended")
-	proj, err := h.cs.GetProject(ctx, p)
-	require.NoError(t, err)
-
-	run := &bstore.ConvergenceRun{ProjectID: p, Stream: "main", Trigger: "push", State: bstore.ConvergenceRunRunning}
-	require.NoError(t, h.runs.CreateRunGuarded(ctx, run))
-	// The run's server queued a job and stopped before the job ran.
-	s := h.server(jobs.NewChannelQueue(16), nil)
-	ids, err := s.createTranslationJobs(ctx, proj, "main", []string{"a.json"}, []string{"fr"}, "push-1", "_anon", "", run.ID)
-	require.NoError(t, err)
-	require.Len(t, ids, 1)
-	run.State = bstore.ConvergenceRunFailed
-	run.Error = "interrupted by server shutdown"
-	require.NoError(t, h.runs.UpdateRun(ctx, run))
-
-	before := theOutageFake.total()
-	require.NoError(t, h.s.JobQueue.Enqueue(ctx, ids[0]))
-	require.Eventually(t, func() bool {
-		j, err := h.jobs.GetJob(ctx, ids[0])
-		return err == nil && j.Status == jobs.StatusFailed
-	}, 30*time.Second, 50*time.Millisecond)
-	j, err := h.jobs.GetJob(ctx, ids[0])
-	require.NoError(t, err)
-	assert.True(t, strings.HasPrefix(j.Error, "skipped:"), j.Error)
-	assert.Equal(t, before, theOutageFake.total(), "nothing reaches the AI service")
-	assert.Zero(t, h.frenchTargets(p, "Alpha"))
 }

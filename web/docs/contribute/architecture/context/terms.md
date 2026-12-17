@@ -1,0 +1,381 @@
+---
+id: terms
+sidebar_position: 8
+title: "Terms"
+description: "Architecture decision: terminology is concept-oriented. A Concept groups terms across locales, with status, forms and validity. The project's terms store is the authoritative copy, and bundles are used to exchange it. One pass finds every declared term in a text. One gate merges the rules from the store with the rules from the recipe."
+keywords: [terms, terminology, Concept, TBX, terms store, concept-oriented, validity, term rules, do-not-translate, span facts, architecture decision, neokapi]
+---
+
+import { PipelineDiagram } from "@neokapi/docs-shared";
+
+# Terms
+
+## Summary {#summary}
+
+Terminology is **concept-oriented**. A `Concept` groups terms across locales.
+Each term has a status, declared surface forms, grammatical metadata and an
+optional validity window. The `Terminology` interface has in-memory and SQLite
+backends, a tiered lookup, typed relations between concepts, and TBX import
+and export.
+
+The project's terms store is the authoritative copy. A `.terms.json` bundle
+contains the same data for exchange and review. Every "write this, not that"
+rule is a term. A voice profile contains no such rules
+([Voice profiles](voice-profiles.md)). One pass, `terms.Locate`, finds every
+declared term in a text and returns run-anchored occurrences. The term can be
+declared in the store, in a tool's `term_rules:` or in a voice file's `terms:`.
+One gate merges the rules from the store with the rules from the recipe, so
+every surface that checks terminology applies the same rules to a text.
+
+## Context {#context}
+
+A flat word list cannot express that *bug*, *defect* and *issue* are terms for
+one concept. It also cannot express that *bug* is preferred in engineering
+documentation and deprecated in customer-facing text. The framework needs:
+
+- progressive complexity: start from a word list and grow into concepts
+  without rewriting data;
+- terms as pipeline annotations, with no separate service;
+- run-anchored positions, so an interface can highlight inside a fragment;
+- a distinction between curated entries, do-not-translate markers and
+  candidates that a model proposed.
+
+TBX (ISO 30042:2019) is the interchange format for concept-oriented data.
+Native storage is SQLite. TBX is used for import and export.
+
+## Decision {#decision}
+
+### The concept model {#the-concept-model}
+
+A term has its text, locale, status (proposed, approved, preferred,
+admitted, deprecated, forbidden), part of speech, gender, note, a competitor
+flag, an optional validity, and its forms. A `Concept` has an id, domain,
+definition, its terms across locales, and two markings: do-not-translate and
+advisory.
+
+- **Forms** are the other surface shapes of a term in its own language, such
+  as the Norwegian plural *varsler* for *varsel*. A form is a spelling and has
+  no status. An alternative word is a separate term. Forms are declared,
+  because the shapes of a word differ per language. `kapi terms expand`
+  requests them from a model once, at authoring time, and writes them where a
+  reviewer can read them. Matching therefore stays deterministic.
+- **Do-not-translate** marks a concept whose source term is the same string in
+  every language, such as a product name, a trademark or a format acronym. The
+  marking is independent of whether a target term exists.
+- **Advisory** makes a use of the concept's forbidden, competitor or retired
+  terms report without failing. When it is unset, such a use fails.
+
+A bilingual CSV row supplies one term per language. Both terms take the
+row's status, which defaults to approved. A monolingual row can establish
+the meaning and the source wording before anyone translates it. Locales are stored
+in canonical BCP-47 form, so a check in `en-US` finds a term recorded under
+`en_US`.
+The structs, the interface and the TBX extensions are in the
+[terminology data model](../../implementation/context/terminology-data-model.md).
+
+### Storage and bundles {#the-terms-store-is-the-truth-a-bundle-is-how-it-travels}
+
+Terminology is authored content. A person decides what is do-not-translate
+and what the preferred wording is. kapi stores those decisions in the
+project's terms store in the user's workspace
+([the context store and graph](context-store-and-graph.md)). Every checkout,
+branch and worktree of the project reads them from there. Every read uses that
+store: the terminology gate, `kapi terms lookup`, retrieval and the governing
+fingerprint. Every write goes to that store. A `term` operation through
+`kapi apply` writes the store and records a context operation
+([Context operations](context-operations.md)).
+
+A terms bundle (`kind: "kapi-terms"`) serializes the store as JSON.
+`kapi terms export` writes one and `kapi store import` reads one. The default
+path is `.kapi/terms.json`. A project has exactly one set of terms, so one
+conventional path is enough. The content memory, by contrast, has a bundle per
+surface ([Content memory](content-memory.md)). The recipe contains no terms
+file path. A profile may bind a standalone store by name with `termstore:`. With empty project tables,
+profile bindings and declared rules can still govern the text. If a checkout has a bundle
+beside an empty store, kapi prints a notice that suggests `kapi store import`.
+A bundle has no effect until a person imports it.
+
+### Server sync {#terms-decided-on-a-server}
+
+Reviewers often make terminology decisions on the server. A connected project
+syncs its concepts with the server in both directions. Each sync compares
+against a baseline recorded at the last pull:
+
+- **Pull** writes the server's concepts and relations into the project's terms
+  store. It deletes the ones the server removed since the baseline. When pull
+  received any changes, it records a context observation whose actor is the
+  server's workspace. `kapi context log` can then show these changes apart from
+  local work.
+- **Push** reconciles local edits against the baseline. With no baseline,
+  nothing shows that the project removed what it lacks, so the push removes
+  nothing. Ordinary edits
+  (definitions, notes, proposed terms, ungoverned relations) apply directly.
+  Governed edits are sent together as one change set on the reviewed path.
+  They include a change to do-not-translate, a `replaced-by` relation or
+  a deleted concept.
+  The server records the proposal under the authenticated author and the
+  project. A later push replaces only that author's open proposal from that
+  project, and no client can name the origin the server records.
+
+Setting a term to *forbidden* or *preferred*, lifting a ban and removing
+a forbidden or preferred term require review. A change from preferred to
+approved keeps the term and is an ordinary transition. A term edit must
+preserve its status. A status change names both ends of the transition,
+and a removal names the status the author saw. The application checks
+that starting status again before applying the operation. A mismatch
+requires a fresh proposal.
+A proposed concept, term or relation that the store meanwhile holds with other
+content is a conflict too, so a second proposal never replaces what a first one
+put in place. A proposal that changes a stored relation names the content it
+replaces, and is a conflict once the workspace holds anything else. Everyone who wrote an operation of a proposal is its author for
+the review.
+
+The application records the review. A status alone gives no evidence of
+who approved it. An import can supply the status directly.
+
+### Lookup and matching {#tiered-lookup-and-the-one-matcher}
+
+A single-term lookup tries three tiers in order and returns the matches from
+the first tier that has an eligible result:
+
+1. **exact**: the term or a declared form, optionally case sensitive;
+2. **normalized**: NFC, case-folded, whitespace-normalized;
+3. **fuzzy**: Levenshtein distance over code points.
+
+Concept, domain, status and validity filters apply before a tier is chosen. A
+project view supplies the eligible concept ids. Search, which the terms
+browser uses, runs on a ranked full-text index.
+
+To scan a passage for the declared terms it uses, kapi calls
+`check.TermMatcher`. It is the single definition of what it means for a text to
+use a term. The word-rule check, the do-not-translate check and the occurrence
+index all use it. A word is therefore a hit for the whole gate or for none of
+it. The matching rules are:
+
+- a term matches under its text and every declared form;
+- word boundaries are Unicode-aware, an underscore continues a word, scripts
+  written without word separators take no boundary rule, and a multi-word term
+  matches across any whitespace;
+- placeholders are syntax, so `{vessel}` contains no term;
+- where two declared terms cover the same characters, the longer one is
+  reported and the shorter one is suppressed. If a project declares
+  `mooring_id` as a concept, those characters do not count as a use of
+  `mooring`.
+
+`term-check` reads the two sides of a translation differently. On the source
+side it looks for the rule's term as a whole word, and for English also its
+regular inflections. It treats program syntax such as inline code and command
+lines as syntax, because code keeps its words in a translation. On the target
+side the check passes if the text contains the preferred rendering, an
+accepted term or a declared form. This lets compounds such as *kaiplassene*
+pass. The rules for each side, and how a character reference in HTML is read,
+are in the
+[data model note](../../implementation/context/terminology-data-model.md#matching-a-text).
+
+### Locating declared terms {#locating-declared-terms-one-pass-two-sources}
+
+A term is declared in one of two places. The store contains the concepts
+that people chose for the project. A caller can also supply its own rules: a
+tool's `term_rules:`, a bound starter pack's terms, and the rules established
+across the workspace. Two separate queries could give two different results
+for one word.
+
+`terms.Locate` queries both sources at once. It matches the caller's rule sets
+and the store's concepts. It returns **occurrences**. Each occurrence contains
+the matched text, the declaration that applies, the concept, and an anchor
+into the block's runs. Store matches are deduplicated across candidate
+languages, because a term recorded in both `en-GB` and `en` is one decision.
+
+An occurrence records a **use** of a term. It is not a pass or fail result.
+The pass reports every declared term it finds, including preferred ones. The
+gate that consumes the occurrences determines which uses are violations. The
+word-rule gate reports a competitor's name, a forbidden term and a retired
+term. It reports them through the mapping that every check surface shares,
+under the `terms` analyzer (rule `terms.vocabulary`). If the store did not
+declare a finding's rule, the finding records the rule's source in
+`metadata.from`. A rule set marked as suggested (candidates nobody has kept;
+[Context operations](context-operations.md)) reports every hit and fails none.
+
+### The terms gate {#the-terms-gate}
+
+A concept can govern the wording in one language while another language
+still awaits review. For each target language, use the preferred term for
+drafting. If there is none, use the first approved, admitted or unmarked
+term in store order. The check accepts any of those renderings and their
+declared forms. A proposed, deprecated or forbidden target term can appear
+in a search but cannot supply a rendering. With no usable target term, the
+concept supplies no translation rule for that language. A do-not-translate
+concept requires the source wording even when it has no target terms.
+
+Two sources of term rules apply to a translation. The first is the terms
+bound at the location of its source: the project's store, or the `termstore:`
+of the profile that governs the point, read as rules for the language. The
+second is the `term_rules:` that the recipe declares on flow steps and in tool
+presets. The gate merges the two. A recipe rule replaces the stored rule for
+the same term. The drafting step receives the recipe's list, so the gate
+checks the draft against the same rules that the model received.
+
+Every surface that checks terminology uses the merged set:
+
+- the ship gate;
+- the loop checks behind `kapi status` and `kapi up`;
+- `kapi check` with a target;
+- the commit check of the change service
+  ([Agent surfaces: MCP and skills](../surfaces/agent-surfaces.md#governance-at-commit)).
+  It rejects an edit only for a failing violation that the edit introduces.
+
+A push sends the recipe's rules as a recipe-owned setting
+([the project model](project-model.md)). The server merges them with its own
+concepts in the same way.
+
+### Terms in generation {#terms-in-generation}
+
+Terminology affects generation in two ways, with different strength:
+
+- A string listed in a recipe or in `--dnt` is **masked**. The translate step
+  replaces it with a sentinel before the model sees the text, and restores it
+  afterwards. A masked run translates one block per call, because a per-span
+  sentinel cannot be tracked across a batched generation.
+- A concept marked do-not-translate in the store is **instructed and
+  checked**. The prompt lists it as a term to keep, and `term-check` fails a
+  target that does not keep it verbatim. Concepts are instructed instead of
+  masked, so that a store with a few product names does not force every run
+  to one block per call.
+
+Rules with a replacement are rendered as the renderings to use, limited to the
+text of the call. Both projections are part of the context fingerprint
+([Freshness and the composite ref](freshness.md)). Marking a concept
+do-not-translate therefore makes the content it governs stale.
+
+### Span facts {#span-facts-terms-entities-and-roles}
+
+A located term is a **span fact**. It is an overlay on the block's runs
+([the content model](../foundations/content-model.md)), stored apart from the
+text and moved to the target by alignment. A named entity is also a span fact,
+and so is a no-translate mark on a run. Terms never have a point of their own.
+Governance resolves at the block's point
+([Coordinates and governance](coordinates-and-governance.md#three-levels-point-span-facts-governance)),
+and its rules may target span facts: a product name kept verbatim, or a
+do-not-translate term kept as written.
+
+The model also has **role** and **language** overlays. A role overlay marks a
+span as a product name, a quotation, legal text, a citation or code. A
+language overlay marks a span in another language. A governance rule may then
+target a role ("product names are never translated", "legal text stays
+verbatim"), and a check applies the span's own language rules. A
+do-not-translate concept declares such a fact in the terms store, for every
+text that uses the term. A role overlay declares it for one span, whatever
+words the span contains.
+
+The rule that targets them is a `keep_span` constraint on the voice profile
+([Voice profiles](voice-profiles.md#voice-constraints-and-point-constraints)).
+
+### Annotations {#annotations}
+
+Three annotation types record terms on a block. Each is an overlay span whose
+range is a run anchor, so an interface can highlight without detecting
+boundaries again. `terms.Locate` converts a lookup's character range to an
+anchor once, so two callers cannot convert it differently.
+
+- **`term`**: a matched term with its concept id, target options, status, score
+  and match type.
+- **`term-candidate`**: a proposed term not yet in the store, for a reviewer to
+  accept, reject or defer.
+- **`entity`**: a named entity, with an optional do-not-translate flag.
+  Entities feed content-memory generalization ([Content memory](content-memory.md)),
+  redaction ([Redaction and clearance](redaction.md)), formatting hints and term-candidate
+  discovery.
+
+### Relations, validity and status {#relations-validity-and-status}
+
+The store persists typed, directed relations between concepts from a
+SKOS-aligned vocabulary (broader and narrower, part-of, related, replaced-by,
+use-instead, exact and close match, competitor). The store rejects a write
+unless the type is known and both concepts exist. Relations give the
+interfaces a graph to browse without a separate graph database. They also
+drive deprecation: a forbidden or deprecated term redirects through
+*use-instead* or *replaced-by* to its replacement.
+
+A term and a relation can each have an optional half-open
+`[valid-from, valid-to)` window and free-form tags. Lookups take a scope: an
+instant plus tags. A governing profile's window and the context graph's edges
+use the same temporal model
+([Coordinates and governance](coordinates-and-governance.md),
+[The context store and graph](context-store-and-graph.md)). A query for *what
+applied then* therefore works the same way everywhere.
+
+The framework validates status changes and classifies which need review.
+Every transition between known statuses is valid. Choosing a preferred
+term, banning a term or lifting a ban is a governed change. A new concept
+can make such a choice immediately. Removing a forbidden term lifts its
+ban. Repeating a status makes no change.
+
+For example, a German translator proposes *Warenkorb* for *shopping cart*.
+Recording the proposal is ordinary. Making *Warenkorb* the preferred
+German term calls for review. Moving it back to approved alone does not.
+The application decides who can approve the change and records the
+decision. The [transition rules](../../implementation/context/terminology-data-model.md#status-transitions)
+also cover replacing a concept's terms in one write.
+
+### Pipeline tools {#pipeline-tools}
+
+The terminology tools are ordinary pipeline stages
+([the tool system](../engine/tool-system.md)). `term-check`, `dnt-check`,
+`term-extract` and `entity-extract` are registered tools. `term-lookup` and
+`term-enforce` are library stages. The runner appends them after any
+registered tool whose schema requires a terms store. Each tool's behaviour is
+described in the
+[data model note](../../implementation/context/terminology-data-model.md#pipeline-tools).
+
+<PipelineDiagram
+  caption="Terms annotate the source before reuse and drafting, and validate the target afterwards."
+  stages={[
+    { label: "Source", sub: "binding", role: "io" },
+    { label: "entity-extract", sub: "model/NER", role: "annotate" },
+    { label: "term-lookup", role: "annotate" },
+    { label: "recycle", sub: "memory", role: "translate" },
+    { label: "translate", role: "translate" },
+    { label: "term-check", role: "qa" },
+    { label: "Sink", sub: "binding · optional", role: "io" },
+  ]}
+/>
+
+### The command surface {#the-command-surface}
+
+`kapi terms` has the subcommands `import`, `export`, `lookup`, `search`,
+`occurrences`, `stats`, `expand`, `validate` and `list`. For store operations such as
+`kapi terms import` and `lookup`, select a named store with `--name`. A profile
+binds a store by name with `profiles.<name>.termstore`. For `kapi check`,
+`--termstore` selects the store. The `--terms` option of
+`kapi exec dnt-check` lists strings to keep verbatim.
+`kapi terms occurrences` reads the occurrence index in the block cache
+([the context store and graph](context-store-and-graph.md)).
+
+## Consequences {#consequences}
+
+- Terminology runs as ordinary pipeline stages, and its positions are
+  run-anchored.
+- One pass locates every declared term. The gates that use it therefore give
+  the same result for whether a word is in use.
+- One gate merges the store and the recipe, so every surface applies the same
+  rules to a text.
+- There is one word list. A forbidden, competitor or retired term is set once,
+  in the store, and every check reads it there.
+- Terms are span facts. Governance at a point can target them, and a term
+  never has a point of its own.
+
+## See also {#see-also}
+
+- [Coordinates and governance](coordinates-and-governance.md): where
+  a terms store is bound.
+- [The context store and graph](context-store-and-graph.md): where
+  the store is kept and how occurrences are indexed.
+- [Voice profiles](voice-profiles.md): the `TermRule` shape and the
+  voice files that contain terms.
+- [Content memory](content-memory.md): the term rules that apply to a fill.
+- [Content model](../foundations/content-model.md): overlays and
+  annotations.
+
+## Implementation notes {#implementation-notes}
+
+- [Terminology data model](../../implementation/context/terminology-data-model.md): the structs, matching, the gate, the tools and the commands.

@@ -1,4 +1,4 @@
-import { Badge, Card, CardContent, cn } from "@neokapi/ui-primitives";
+import { Badge, Card, CardContent, cn, When, relativeTime } from "@neokapi/ui-primitives";
 import { One, Other, Plural } from "@neokapi/i18n-react/runtime";
 import type { ReactNode } from "react";
 import {
@@ -11,6 +11,7 @@ import {
   RefreshCw,
   Rocket,
 } from "./icons";
+import { isHeldRun } from "../types/api";
 
 // ---------------------------------------------------------------------------
 // Data shapes
@@ -44,7 +45,7 @@ export interface LoopVoiceHealth {
  * (GET /:ws/loop-rollup).
  */
 export interface LoopRunStatus {
-  /** running | converged | parked | paused | superseded | failed | canceled */
+  /** running | converged | parked | failed | canceled */
   state: string;
   /** Why a run waiting for review or a failed run did not converge (needs_credits | …). */
   stallReason?: string;
@@ -104,25 +105,11 @@ export interface LoopStatusRowProps {
 // Helpers
 // ---------------------------------------------------------------------------
 
-/** Compute relative time string from an ISO timestamp. */
-function relativeTime(iso: string): string {
-  const seconds = Math.floor((Date.now() - new Date(iso).getTime()) / 1000);
-  if (seconds < 60) return "just now";
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  return `${days}d ago`;
-}
-
 /** Human labels for the run lifecycle states. */
 const RUN_STATE_LABELS: Record<string, string> = {
   running: "Running",
   converged: "Converged",
   parked: "Waiting for review",
-  paused: "Paused",
-  superseded: "Replaced",
   failed: "Failed",
   canceled: "Canceled",
 };
@@ -139,6 +126,7 @@ const STALL_REASON_LABELS: Record<string, string> = {
   no_progress: "no progress",
   checks_failing: "checks failing",
   source_not_ready: "source not ready",
+  needs_person: "needs a person",
 };
 
 // ---------------------------------------------------------------------------
@@ -239,7 +227,7 @@ export function LoopStatusRow({
           <div className="space-y-1.5">
             <p className="line-clamp-2 text-sm leading-relaxed">{latestActivity.summary}</p>
             <p className="text-xs text-muted-foreground">
-              {relativeTime(latestActivity.created_at)}
+              <When iso={latestActivity.created_at} relative />
             </p>
           </div>
         ) : (
@@ -260,7 +248,9 @@ export function LoopStatusRow({
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-lg font-semibold leading-none">
-                {RUN_STATE_LABELS[latestRun.state] ?? latestRun.state}
+                {isHeldRun({ state: latestRun.state, stall_reason: latestRun.stallReason })
+                  ? "Held"
+                  : (RUN_STATE_LABELS[latestRun.state] ?? latestRun.state)}
               </span>
               {latestRun.stallReason && (
                 <Badge variant="outline" className="gap-1 text-[11px] font-normal">

@@ -34,7 +34,7 @@ var keyedItems = []apiclient.ItemMeta{{Name: keyedItem, Format: "json"}}
 
 // keyedProject is a project the server holds nothing of yet, written in
 // projectLanguage and translated into French.
-func keyedProject(t *testing.T, projectLanguage string) (*Server, string, *apiclient.BowrainClient) {
+func keyedProject(t *testing.T, projectLanguage string) (*Server, string, *apiclient.Client) {
 	t.Helper()
 	srv, token := newTestServer(t)
 	rec := httptest.NewRecorder()
@@ -72,7 +72,7 @@ func keyedCatalog(t *testing.T) []*model.Block {
 		blocks = append(blocks, b)
 	}
 	docs := reconcile.Documents([]reconcile.Document{{Path: keyedItem, Blocks: blocks}}, nil)
-	for _, r := range reconcile.Blocks(docs[0].Key, blocks, nil) {
+	for _, r := range reconcile.Blocks(docs[0].Key, keyedItem, blocks, nil) {
 		r.Block.Key = r.Key
 	}
 	for _, b := range blocks {
@@ -95,7 +95,7 @@ func approvalOf(b *model.Block) venue.UnitDecision {
 
 // pushKeyed pushes the catalog and the records given, as a checkout's push
 // does, and lands the push as a deployed worker does.
-func pushKeyed(t *testing.T, srv *Server, client *apiclient.BowrainClient, blocks []*model.Block, decisions []venue.UnitDecision) {
+func pushKeyed(t *testing.T, srv *Server, client *apiclient.Client, blocks []*model.Block, decisions []venue.UnitDecision) {
 	t.Helper()
 	resp, err := client.Push(context.Background(), map[string][]*model.Block{keyedItem: blocks}, keyedItems, nil,
 		decisions, apiclient.TransferUnder("en-US"))

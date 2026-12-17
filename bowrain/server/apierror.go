@@ -1,12 +1,14 @@
 package server
 
 import (
+	"database/sql"
 	"errors"
 	"net/http"
 	"strconv"
 
 	"github.com/labstack/echo/v5"
 	"github.com/neokapi/neokapi/bowrain/apierror"
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/resilience"
 )
 
@@ -51,6 +53,25 @@ func serverErr(c *echo.Context, err error) error {
 	return err
 }
 
+// projectErr answers a 404 when err says the project the request names does
+// not exist, and serverErr otherwise. A request for a deleted project, or for
+// an id that never named one, is the caller's mistake and not a failure.
+func projectErr(c *echo.Context, err error) error {
+	if errors.Is(err, errNoProject) || errors.Is(err, platstore.ErrNoContextProject) {
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: errNoProject.Error()})
+	}
+	return serverErr(c, err)
+}
+
+// noSuchProject turns a project read's sql.ErrNoRows into errNoProject, so a
+// caller can tell a missing project from a failed read.
+func noSuchProject(err error) error {
+	if errors.Is(err, sql.ErrNoRows) {
+		return errNoProject
+	}
+	return err
+}
+
 // serverErrStatus is serverErr for a 5xx the handler means specifically: a 502
 // because an upstream connector answered badly, a 503 because a store this
 // workspace needs is not configured. A bare error would render as 500 and lose
@@ -72,8 +93,11 @@ func serverErrStatus(c *echo.Context, status int, err error) error {
 }
 
 // unavailableErr renders an open-circuit rejection as a typed 503 and reports
-// whether it applied. It returns (nil, false) for every other error, so a
-// handler's own error handling stays exactly as it was:
+// whether it applied. Once it has written the 503 it returns errAnswered, never
+// nil, so a guard that answers a failed read with serverErr stops its caller
+// rather than letting the handler carry on past the 503. It returns
+// (nil, false) for every other error, so a handler's own error handling stays
+// exactly as it was:
 //
 //	if err != nil {
 //	    if resp, ok := unavailableErr(c, err); ok {
@@ -98,8 +122,9 @@ func unavailableErr(c *echo.Context, err error) (error, bool) {
 	if u.Kind == resilience.KindAI {
 		code = apierror.CodeAIUnavailable
 	}
-	return apiErr(c, http.StatusServiceUnavailable, code, map[string]any{
+	_ = apiErr(c, http.StatusServiceUnavailable, code, map[string]any{
 		"dependency":          u.Dependency,
 		"retry_after_seconds": retry,
-	}), true
+	})
+	return errAnswered, true
 }

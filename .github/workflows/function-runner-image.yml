@@ -1,0 +1,151 @@
+name: Function Runner Image
+
+# Builds the hosted-functions runner image (bowrain/docker/function-runner).
+# A push to main pushes it to the ECR repository the runner's task definition
+# pulls from (bowrain-infra modules/function-runner), bowrain-prod/function-runner,
+# tagged with the commit SHA and `main`. A pull request builds the image
+# without pushing.
+#
+# This workflow publishes the image and deploys nothing. The service runs
+# whatever tag bowrain-infra's 40-services names (default `main`), and only
+# while functions_enabled is on.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "bowrain/cmd/function-runner/**"
+      - "bowrain/functionrunner/**"
+      - "bowrain/proto/functionrunner/**"
+      - "bowrain/docker/function-runner/**"
+      - "bowrain/go.mod"
+      - "bowrain/go.sum"
+      # The runner links core/function and the content model beneath it.
+      - "core/**"
+      - "go.mod"
+      - "go.sum"
+      - ".github/workflows/function-runner-image.yml"
+  pull_request:
+    paths:
+      - "bowrain/cmd/function-runner/**"
+      - "bowrain/functionrunner/**"
+      - "bowrain/proto/functionrunner/**"
+      - "bowrain/docker/function-runner/**"
+      - "bowrain/go.mod"
+      - "bowrain/go.sum"
+      - "core/**"
+      - "go.mod"
+      - "go.sum"
+      - ".github/workflows/function-runner-image.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: function-runner-image-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: Build function runner image
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+        with:
+          driver-opts: image=ghcr.io/neokapi/buildkit:v0.35.2@sha256:cda1772938c171ca8ed91202b737a2a151f864463693b095b8085e8ee1c4ba7b
+
+      - name: Build the image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: bowrain/docker/function-runner/Dockerfile
+          push: false
+          build-args: |
+            COMMIT=${{ github.sha }}
+
+  publish:
+    name: Push function runner image to ECR
+    # Only from main: the deploy role trusts main and the prod environment,
+    # and `main` is the tag the service runs. No-op until the AWS environment
+    # exists, as in deploy-server.yml.
+    if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.AWS_DEPLOY_ROLE_ARN != '' }}
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    environment: prod
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Compute build metadata
+        id: meta
+        env:
+          GH_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          build_date=$(TZ=UTC git show -s --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd HEAD)
+          {
+            echo "version=$(git describe --tags --match 'v[0-9]*' --always 2>/dev/null || echo dev)"
+            echo "commit=${GH_SHA::7}"
+            echo "build_date=$build_date"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      # The registry is written out in the tags below, so the build-only guard
+      # can read them (scripts/check-release-build-only.py). This step fails
+      # when the assumed role's account and region name another registry.
+      - name: Log in to ECR
+        env:
+          REGION: ${{ vars.AWS_REGION }}
+          REGISTRY: 033113130199.dkr.ecr.eu-north-1.amazonaws.com
+        run: |
+          set -euo pipefail
+          account=$(aws sts get-caller-identity --query Account --output text)
+          if [ "$account.dkr.ecr.$REGION.amazonaws.com" != "$REGISTRY" ]; then
+            echo "::error::the deploy role is in $account/$REGION, not the registry $REGISTRY"
+            exit 1
+          fi
+          aws ecr get-login-password --region "$REGION" \
+            | docker login --username AWS --password-stdin "$REGISTRY"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+        with:
+          driver-opts: image=ghcr.io/neokapi/buildkit:v0.35.2@sha256:cda1772938c171ca8ed91202b737a2a151f864463693b095b8085e8ee1c4ba7b
+
+      - name: Build and push
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: bowrain/docker/function-runner/Dockerfile
+          push: true
+          provenance: false
+          tags: |
+            033113130199.dkr.ecr.eu-north-1.amazonaws.com/bowrain-prod/function-runner:${{ github.sha }}
+            033113130199.dkr.ecr.eu-north-1.amazonaws.com/bowrain-prod/function-runner:main
+          build-args: |
+            VERSION=${{ steps.meta.outputs.version }}
+            COMMIT=${{ steps.meta.outputs.commit }}
+            BUILD_DATE=${{ steps.meta.outputs.build_date }}
+
+      - name: Show the pushed image
+        env:
+          REGION: ${{ vars.AWS_REGION }}
+          GH_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          aws ecr describe-images --region "$REGION" --repository-name bowrain-prod/function-runner \
+            --image-ids imageTag="$GH_SHA" \
+            --query 'imageDetails[0].{tags:imageTags,digest:imageDigest,pushedAt:imagePushedAt,bytes:imageSizeInBytes}'

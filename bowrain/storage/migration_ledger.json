@@ -16,6 +16,11 @@
       "description": "auth baseline (folds 1-11) + api token tool name",
       "identity": "cdb7fa899ff69197220f8d1c0a18f092",
       "names": ["auth baseline (folds 1-11) + api token tool name"]
+    },
+    "13": {
+      "description": "linked forge accounts",
+      "identity": "1a94fdfdb3e54a5ef428182c99517306",
+      "names": ["linked forge accounts"]
     }
   },
   "billing_schema_migrations": {
@@ -47,6 +52,11 @@
       "description": "one queued extraction per file and locale, scanned blocks, skipped count",
       "identity": "f1422378e1021d7d5e99349b8d5f6833",
       "names": ["one queued extraction per file and locale, scanned blocks, skipped count"]
+    },
+    "7": {
+      "description": "item names sort as blocks does",
+      "identity": "4bbbb9eb20e3ea1bc7da9fd982a5c479",
+      "names": ["item names sort as blocks does"]
     }
   },
   "jobs_schema_migrations": {
@@ -89,6 +99,21 @@
       "description": "the convergence run a translation job was queued for",
       "identity": "c5b55d77d6219bd1545cfbb523ce7811",
       "names": ["the convergence run a translation job was queued for"]
+    },
+    "18": {
+      "description": "drop the convergence run of a translation job",
+      "identity": "bfa4e94b52666c331caa2a39cb754cc0",
+      "names": ["drop the convergence run of a translation job"]
+    },
+    "19": {
+      "description": "count a workspace's queued and running translation jobs",
+      "identity": "071b82cf3d0a4af15a871227c0276e80",
+      "names": ["count a workspace's queued and running translation jobs"]
+    },
+    "20": {
+      "description": "item names sort as blocks does",
+      "identity": "163039741fdcac6da63d2815e2d0cb58",
+      "names": ["item names sort as blocks does"]
     }
   },
   "knowledge_schema_migrations": {
@@ -122,6 +147,11 @@
       "description": "index ai usage by time",
       "identity": "bc05e6203a398aa3606a9a9bf4b88872",
       "names": ["index ai usage by time"]
+    },
+    "6": {
+      "description": "shared AI rate limits and quota reservations",
+      "identity": "a2d5a8a3a49349dbb504bd81f28d1426",
+      "names": ["shared AI rate limits and quota reservations"]
     }
   },
   "runner_schema_migrations": {
@@ -349,10 +379,70 @@
       "identity": "089b3c492b686b5a31982eb9b13ad43f",
       "names": ["the pushes a project's runs have derived from"]
     },
+    "57": {
+      "description": "one running convergence run per project and stream",
+      "identity": "bedcb38dfabc8e900c25f6e63a905c0d",
+      "names": ["one running convergence run per project and stream"]
+    },
+    "58": {
+      "description": "the needs-work set of server convergence",
+      "identity": "22479c09ac1d63d0f6e300a1cfb623f9",
+      "names": ["the needs-work set of server convergence"]
+    },
+    "59": {
+      "description": "convergence work states and draft attempts",
+      "identity": "f8fd9b61e6ef49a7decc843c9d848eb5",
+      "names": ["convergence work states and draft attempts"]
+    },
     "6": {
       "description": "convergence run loop-observability columns (stall_reason, stage, activity)",
       "identity": "bd4d529a53d9684a37f615b6158ca7c0",
       "names": ["convergence run loop-observability columns (stall_reason, stage, activity)"]
+    },
+    "60": {
+      "description": "convergence work holds replace paused runs",
+      "identity": "219909819aee59da51ce94ea3ba913da",
+      "names": ["convergence work holds replace paused runs"]
+    },
+    "61": {
+      "description": "convergence stream leases",
+      "identity": "1e913228a278ebc1a63f456039bc45dd",
+      "names": ["convergence stream leases"]
+    },
+    "62": {
+      "description": "convergence stream full passes; drop the run heartbeat",
+      "identity": "52169a40100c88622cf81715730ebff3",
+      "names": ["convergence stream full passes; drop the run heartbeat"]
+    },
+    "63": {
+      "description": "convergence work rows a recheck failed",
+      "identity": "9b6a42d0cae38ade693d27c06d27d97c",
+      "names": ["convergence work rows a recheck failed"]
+    },
+    "64": {
+      "description": "convergence stream activity",
+      "identity": "8cf266668b22329420ed8ade19ec30df",
+      "names": ["convergence stream activity"]
+    },
+    "65": {
+      "description": "convergence stream covered languages",
+      "identity": "1f11647890b1b59e5258b835760026cb",
+      "names": ["convergence stream covered languages"]
+    },
+    "66": {
+      "description": "stream kinds",
+      "identity": "500d68c2b49d25cc64b43ff30e9b0851",
+      "names": ["stream kinds"]
+    },
+    "67": {
+      "description": "connector deliveries",
+      "identity": "ce2f0e5c6781e33067f24a1146509805",
+      "names": ["connector deliveries"]
+    },
+    "68": {
+      "description": "delivery bars",
+      "identity": "390e41b72a5e2bc2f69f6441ee92653f",
+      "names": ["delivery bars"]
     },
     "7": {
       "description": "source-first convergence: blocked-on-source count on a run",
@@ -371,6 +461,36 @@
     }
   },
   "store_schema_migrations": {
+    "100": {
+      "description": "delivery bars",
+      "identity": "390e41b72a5e2bc2f69f6441ee92653f",
+      "names": ["delivery bars"]
+    },
+    "101": {
+      "description": "when the review deck sorter last swept",
+      "identity": "073a64d52452c91729d1d513e6652d4d",
+      "names": ["when the review deck sorter last swept"]
+    },
+    "102": {
+      "description": "an index of the rejected review decisions",
+      "identity": "b69f5872ab7ad12505ab3df6951e1267",
+      "names": ["an index of the rejected review decisions"]
+    },
+    "103": {
+      "description": "the transaction that last wrote each decision",
+      "identity": "e0de3f4eb4adb936f215e1dc09cda6a8",
+      "names": ["the transaction that last wrote each decision"]
+    },
+    "104": {
+      "description": "the transaction that last wrote each row a review deck reads",
+      "identity": "78e02edfab7d46d5eb27246f44bcfa61",
+      "names": ["the transaction that last wrote each row a review deck reads"]
+    },
+    "105": {
+      "description": "the transaction that created each context object",
+      "identity": "c6e04fc61cd9ff639946d5fcb1dc81be",
+      "names": ["the transaction that created each context object"]
+    },
     "24": {
       "description": "content store baseline (folds 1-23) + the decision basis",
       "identity": "b078e42912d0dc4acb04f2f7b431d5eb",
@@ -667,6 +787,86 @@
       "description": "the pushes a project's runs have derived from",
       "identity": "dfc5a5e556bb7c95c63e6da790e64ab6",
       "names": ["the pushes a project's runs have derived from"]
+    },
+    "84": {
+      "description": "one running convergence run per project and stream",
+      "identity": "bedcb38dfabc8e900c25f6e63a905c0d",
+      "names": ["one running convergence run per project and stream"]
+    },
+    "85": {
+      "description": "the needs-work set of server convergence",
+      "identity": "962ce047fbecb75cf34409b4f66176fe",
+      "names": ["the needs-work set of server convergence"]
+    },
+    "86": {
+      "description": "the translations a release tag pins",
+      "identity": "d25bbaa348eb72f8b775fae93622723c",
+      "names": ["the translations a release tag pins"]
+    },
+    "87": {
+      "description": "convergence work states and draft attempts",
+      "identity": "b12e9b6093f48b1e1427384b8f227a95",
+      "names": ["convergence work states and draft attempts"]
+    },
+    "88": {
+      "description": "convergence work holds replace paused runs",
+      "identity": "59beff61bcde2aeadc5a887d4eb41ba8",
+      "names": ["convergence work holds replace paused runs"]
+    },
+    "89": {
+      "description": "convergence stream leases",
+      "identity": "72a60fe795e7b67278f86f1af74fea2e",
+      "names": ["convergence stream leases"]
+    },
+    "90": {
+      "description": "convergence stream full passes; drop the run heartbeat",
+      "identity": "e2b32970ce862b6e5073d57cc8837e22",
+      "names": ["convergence stream full passes; drop the run heartbeat"]
+    },
+    "91": {
+      "description": "convergence work rows a recheck failed",
+      "identity": "086ae5f7bdc65ac77a8e6fb8b1109626",
+      "names": ["convergence work rows a recheck failed"]
+    },
+    "92": {
+      "description": "convergence stream activity",
+      "identity": "987596d349a53aeca4d33587cb60874a",
+      "names": ["convergence stream activity"]
+    },
+    "93": {
+      "description": "convergence stream covered languages",
+      "identity": "eb76de5d070e4bfb0468a271acce9520",
+      "names": ["convergence stream covered languages"]
+    },
+    "94": {
+      "description": "stream kinds",
+      "identity": "3dd65810bdba3a2c0c81ee3e36a808e2",
+      "names": ["stream kinds"]
+    },
+    "95": {
+      "description": "decision review provenance",
+      "identity": "addb6e34aba22f84671279346fa79f92",
+      "names": ["decision review provenance"]
+    },
+    "96": {
+      "description": "connector deliveries",
+      "identity": "ce2f0e5c6781e33067f24a1146509805",
+      "names": ["connector deliveries"]
+    },
+    "97": {
+      "description": "overlay pending carries",
+      "identity": "23b66af83d651667c3591917c5a8e3d0",
+      "names": ["overlay pending carries"]
+    },
+    "98": {
+      "description": "query statistics",
+      "identity": "9a3daed120886c2ac028a83142c0b8b6",
+      "names": ["query statistics"]
+    },
+    "99": {
+      "description": "block ids and item names sort as blocks does",
+      "identity": "aa1995455cb019e0ed567150c332dac9",
+      "names": ["block ids and item names sort as blocks does"]
     }
   },
   "tb_schema_migrations": {
@@ -793,6 +993,11 @@
       "description": "where a renamed voice profile went",
       "identity": "22232176a307b6f65031f0354ab323a8",
       "names": ["where a renamed voice profile went"]
+    },
+    "12": {
+      "description": "block ids sort as blocks does",
+      "identity": "23774e979797a75a44f7a603f31bbeb4",
+      "names": ["block ids sort as blocks does"]
     },
     "5": {
       "description": "voice baseline (folds 1-4) + shared constraints",

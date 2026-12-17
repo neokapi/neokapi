@@ -50,7 +50,7 @@ collections:
 	var p coreproj.KapiProject
 	require.NoError(t, yaml.Unmarshal([]byte(recipe), &p))
 	require.NoError(t, p.Validate())
-	c := &BowrainSourceConnector{project: &bproject.Project{Recipe: &bproject.Recipe{KapiProject: p}}}
+	c := &Connector{project: &bproject.Project{Recipe: &bproject.Recipe{KapiProject: p}}}
 
 	tests := []struct{ item, want string }{
 		// The corruption shape: {dir} expands; the target is the sidecar,

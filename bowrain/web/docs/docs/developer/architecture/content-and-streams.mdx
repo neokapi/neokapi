@@ -1,0 +1,78 @@
+---
+title: Content and streams
+description: How Bowrain stores a project's content, how streams and previews sit over main, and which parts own a write.
+---
+
+import { KapiLink } from "@neokapi/docs-shared";
+
+# Content and streams
+
+The contracts a server keeps for push, pull and the sync tree are
+<KapiLink to="/next/contribute/architecture/server/push-and-pull">Push, pull and the sync tree</KapiLink>,
+and those for streams and previews are
+<KapiLink to="/next/contribute/architecture/server/streams-and-previews">Streams and previews</KapiLink>.
+This page says how Bowrain is built to meet them.
+
+## One store, in PostgreSQL {#one-store}
+
+Bowrain keeps every project's content in one content store over PostgreSQL. A
+project holds collections, a collection holds items (the files), and an item
+holds blocks with their translations, notes and history. Every content
+operation names a stream. The server builds all of its stores on one database
+connection, so a push, a review decision and a run's result commit in the same
+place.
+
+The store is the union of small role interfaces: projects, streams,
+collections, items, blocks, versions, the change feed and assets. A component
+takes only the roles it uses. Decorators wrap the store for cross-cutting
+concerns: one publishes an event for every change (see
+[Events and automation](/developer/architecture/events)).
+
+## Who writes content {#who-writes}
+
+- **The worker** ingests a push: it reads the payload, extracts blocks and
+  writes the items the push changed.
+- **The change service** in the server applies edits and review decisions. It
+  holds the rows a change set touches and compares the revision each operation
+  names with what it holds, so a stale write is refused, never merged.
+- **Runs** write drafted and checked translations through the same paths.
+
+Every write lands in the change feed, which pulls read from and which the
+reconciler marks work from.
+
+## Streams {#streams}
+
+Every project has a `main` stream. Any other stream names a parent and the
+parent's position when it was made. A preview for a pull request is an
+**overlay**: it starts empty, holds only the items that differ from its
+parent, and reads as the parent's current content with those items over it.
+Before an item is first written in an overlay, the parent's version of it is
+copied in, so untouched blocks keep the parent's translations.
+
+An ordinary branch copies content from its parent. Merging a branch
+checks the parent's position. An overlay instead reads through to its
+parent and stores changed items. Preview drafting requires an opt-in.
+A preview push is limited to content so it cannot change project-wide
+context or review decisions.
+
+## What a checkout can resume {#resume}
+
+A push applies its accepted parts together. A retry must recognize a
+committed job even if the worker stopped before acknowledging delivery.
+A pull can resume changes to blocks and changes to review decisions
+independently. A decision on an unchanged block still needs to reach
+the checkout.
+
+## Identity and versions {#identity-and-versions}
+
+A block ID addresses a block in a project and stream. Hashes of its
+source and context let a reader compare versions of the content.
+Two blocks with the same text can still have different IDs. A version is a named
+snapshot of a stream that two versions can be diffed against. A release tag
+is a copy of a stream's translations kept with the tag, which a build pulls
+with `kapi pull --at`.
+
+## Implementation pages {#implementation-pages}
+
+- [Content Store](/developer/content-store): the interface, backends, held block writes, the overlay form, block identity
+- [Server API](/developer/server): the content, change and sync routes

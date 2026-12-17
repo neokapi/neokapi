@@ -3,7 +3,6 @@
 // button sit inside the sheet's scroll view and stay reachable.
 import { fireEvent, render, screen } from "@testing-library/react-native";
 
-import "../lib/i18n";
 import Server from "../app/server";
 
 const mockScale = { current: 1 };

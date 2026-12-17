@@ -466,7 +466,8 @@ func (s *Server) HandleApproveContextScan(c *echo.Context) error {
 // writes then land in both logs.
 func (s *Server) firstProjectForScan(c *echo.Context, wsID, userID string, locale model.LocaleID) (*store.Project, error) {
 	if s.Services == nil {
-		return nil, apiErr(c, http.StatusServiceUnavailable, "store not configured")
+		_ = apiErr(c, http.StatusServiceUnavailable, "store not configured")
+		return nil, errAnswered
 	}
 	ctx := c.Request().Context()
 	held, err := s.Services.Project.ListWorkspaceProjects(ctx, wsID)

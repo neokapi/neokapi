@@ -1,0 +1,213 @@
+package jobs
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"sync/atomic"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/neokapi/neokapi/bowrain/billing"
+	"github.com/neokapi/neokapi/bowrain/core/store"
+	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/bowrain/testutil/meteredai"
+	"github.com/neokapi/neokapi/core/model"
+	aiprovider "github.com/neokapi/neokapi/providers/ai"
+)
+
+// spendQuota caps the workspace at limit tokens and records that much usage,
+// so its monthly AI quota is spent.
+func spendQuota(t *testing.T, f *billingWorkerFixture, wsSlug string, limit int) {
+	t.Helper()
+	_, err := f.db.ExecContext(t.Context(),
+		`INSERT INTO ai_quotas (workspace_slug, monthly_limit) VALUES ($1, $2)`, wsSlug, limit)
+	require.NoError(t, err)
+	require.NoError(t, f.quota.RecordUsage(t.Context(), AIUsageRecord{
+		WorkspaceSlug: wsSlug, ProjectID: f.projectID, Model: "gpt", Operation: "translate", TotalTokens: limit,
+	}))
+	remaining, err := f.quota.CheckQuota(t.Context(), wsSlug)
+	require.NoError(t, err)
+	require.LessOrEqual(t, remaining, int64(0))
+}
+
+// translatedBlocks counts the fixture item's blocks that carry a target in
+// the locale.
+func translatedBlocks(t *testing.T, f *billingWorkerFixture, locale model.LocaleID) int {
+	t.Helper()
+	blocks, err := f.deps.ContentStore.GetBlocks(t.Context(), store.BlockQuery{
+		ProjectID: f.projectID, Stream: "main", ItemName: "en.json",
+	})
+	require.NoError(t, err)
+	n := 0
+	for _, b := range blocks {
+		if _, ok := b.Block.Edition(model.Variant(locale)); ok {
+			n++
+		}
+	}
+	return n
+}
+
+// A workspace that has spent its AI quota still drafts on a provider that
+// costs nothing: the pseudo-ai job runs to completion through the worker's
+// real entry point, and its tokens are neither counted against the quota nor
+// deducted as credits.
+func TestWorkerQuota_FreeProviderDraftsWhileTheQuotaIsSpent(t *testing.T) {
+	f := newBillingWorkerFixture(t)
+	ctx := t.Context()
+	const (
+		wsID   = "ws-free"
+		wsSlug = "free"
+		limit  = 1_000
+	)
+	spendQuota(t, f, wsSlug, limit)
+	require.NoError(t, f.billing.GrantCredits(ctx, wsID, 1_000_000, billing.SourcePlan))
+	f.deps.ProviderStore = &fakeProviderResolver{cfg: bstore.ProviderConfig{
+		ID: "cfg-pseudo", Type: string(aiprovider.PseudoAI), BaseURL: "latency=none",
+	}}
+	f.deps.PseudoAI = ParsePseudoAIAccess(wsID)
+
+	job := &TranslationJob{
+		ID:               "job-pseudo",
+		WorkspaceSlug:    wsSlug,
+		WorkspaceID:      wsID,
+		ProjectID:        f.projectID,
+		ItemName:         "en.json",
+		TargetLocale:     "fr",
+		ProviderConfigID: "cfg-pseudo",
+		Status:           StatusQueued,
+	}
+	require.NoError(t, f.deps.JobStore.CreateJob(ctx, job))
+	require.NoError(t, processJobWithDeps(ctx, f.deps, job.ID))
+
+	got, err := f.deps.JobStore.GetJob(ctx, job.ID)
+	require.NoError(t, err)
+	assert.Equal(t, StatusCompleted, got.Status, "a pseudo-ai job is not refused by a spent quota: %s", got.Error)
+	assert.Equal(t, 2, translatedBlocks(t, f, "fr"), "both blocks are drafted")
+
+	usage, err := f.quota.GetUsageSummary(ctx, wsSlug)
+	require.NoError(t, err)
+	assert.EqualValues(t, limit, usage.UsedTokens, "pseudo-ai tokens are not counted against the quota")
+	credits, err := f.billing.CheckCredits(ctx, wsID)
+	require.NoError(t, err)
+	assert.EqualValues(t, 1_000_000, credits, "pseudo-ai tokens burn no credits")
+}
+
+// Under the same spent quota, a job on a provider whose calls are billed is
+// still refused, and nothing is drafted.
+func TestWorkerQuota_MeteredProviderIsRefusedWhenTheQuotaIsSpent(t *testing.T) {
+	f := newBillingWorkerFixture(t)
+	ctx := t.Context()
+	const (
+		wsID   = "ws-metered"
+		wsSlug = "metered"
+		limit  = 1_000
+	)
+	spendQuota(t, f, wsSlug, limit)
+	f.deps.ProviderStore = &fakeProviderResolver{cfg: bstore.ProviderConfig{
+		ID: "cfg-metered", Type: string(meteredai.Provider),
+	}}
+
+	job := &TranslationJob{
+		ID:               "job-metered",
+		WorkspaceSlug:    wsSlug,
+		WorkspaceID:      wsID,
+		ProjectID:        f.projectID,
+		ItemName:         "en.json",
+		TargetLocale:     "fr",
+		ProviderConfigID: "cfg-metered",
+		Status:           StatusQueued,
+	}
+	require.NoError(t, f.deps.JobStore.CreateJob(ctx, job))
+	require.ErrorContains(t, processJobWithDeps(ctx, f.deps, job.ID), "quota exceeded")
+
+	got, err := f.deps.JobStore.GetJob(ctx, job.ID)
+	require.NoError(t, err)
+	assert.Equal(t, StatusFailed, got.Status)
+	assert.Contains(t, got.Error, "quota exceeded")
+	assert.Zero(t, translatedBlocks(t, f, "fr"), "a refused job drafts nothing")
+}
+
+// With quota to spare, the same split holds for what is counted: a metered
+// provider's tokens are recorded and a free provider's are not.
+func TestWorkerQuota_OnlyMeteredProvidersAreCounted(t *testing.T) {
+	for _, tc := range []struct {
+		provider aiprovider.ProviderID
+		counted  bool
+	}{
+		{aiprovider.PseudoAI, false},
+		{aiprovider.Demo, false},
+		{meteredai.Provider, true},
+	} {
+		t.Run(string(tc.provider), func(t *testing.T) {
+			f := newBillingWorkerFixture(t)
+			ctx := t.Context()
+			const wsID, wsSlug = "ws-count", "count"
+			f.deps.ProviderStore = &fakeProviderResolver{cfg: bstore.ProviderConfig{
+				ID: "cfg", Type: string(tc.provider), BaseURL: "latency=none",
+			}}
+			f.deps.PseudoAI = ParsePseudoAIAccess(wsID)
+
+			job := &TranslationJob{
+				ID: "job-count", WorkspaceSlug: wsSlug, WorkspaceID: wsID, ProjectID: f.projectID,
+				ItemName: "en.json", TargetLocale: "fr", ProviderConfigID: "cfg", Status: StatusQueued,
+			}
+			require.NoError(t, f.deps.JobStore.CreateJob(ctx, job))
+			require.NoError(t, processJobWithDeps(ctx, f.deps, job.ID))
+			require.Equal(t, 2, translatedBlocks(t, f, "fr"))
+
+			usage, err := f.quota.GetUsageSummary(ctx, wsSlug)
+			require.NoError(t, err)
+			if tc.counted {
+				assert.Positive(t, usage.UsedTokens, "a metered provider's tokens are counted")
+			} else {
+				assert.Zero(t, usage.UsedTokens, "a free provider's tokens are not counted")
+			}
+		})
+	}
+}
+
+// An Ollama config takes any base URL, so a workspace could point it at a
+// remote endpoint and draft without bound on the platform's workers. It is
+// metered like any provider that reaches a network: a spent quota refuses the
+// job before the endpoint is called.
+func TestWorkerQuota_OllamaIsRefusedWhenTheQuotaIsSpent(t *testing.T) {
+	f := newBillingWorkerFixture(t)
+	ctx := t.Context()
+	const (
+		wsID   = "ws-ollama"
+		wsSlug = "ollama"
+		limit  = 1_000
+	)
+	spendQuota(t, f, wsSlug, limit)
+	var calls atomic.Int32
+	endpoint := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	t.Cleanup(endpoint.Close)
+	f.deps.ProviderStore = &fakeProviderResolver{cfg: bstore.ProviderConfig{
+		ID: "cfg-ollama", Type: string(aiprovider.Ollama), BaseURL: endpoint.URL, Model: "llama3.2:3b",
+	}}
+
+	job := &TranslationJob{
+		ID:               "job-ollama",
+		WorkspaceSlug:    wsSlug,
+		WorkspaceID:      wsID,
+		ProjectID:        f.projectID,
+		ItemName:         "en.json",
+		TargetLocale:     "fr",
+		ProviderConfigID: "cfg-ollama",
+		Status:           StatusQueued,
+	}
+	require.NoError(t, f.deps.JobStore.CreateJob(ctx, job))
+	require.ErrorContains(t, processJobWithDeps(ctx, f.deps, job.ID), "quota exceeded")
+
+	got, err := f.deps.JobStore.GetJob(ctx, job.ID)
+	require.NoError(t, err)
+	assert.Equal(t, StatusFailed, got.Status)
+	assert.Contains(t, got.Error, "quota exceeded")
+	assert.Zero(t, translatedBlocks(t, f, "fr"), "a refused job drafts nothing")
+	assert.Zero(t, calls.Load(), "the endpoint is never called")
+}

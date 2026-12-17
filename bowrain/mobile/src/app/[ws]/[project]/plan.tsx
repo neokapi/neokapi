@@ -19,7 +19,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useRef, type ComponentRef, type ReactNode } from "react";
 import { Pressable, RefreshControl, ScrollView, Text, View, type ViewProps } from "react-native";
-import { useTranslation } from "react-i18next";
+import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 
 import { contextProposalsFact, contextScanFact, waitFact } from "../../../components/home/PlanCard";
 import { QueryState } from "../../../components/List";
@@ -27,6 +27,7 @@ import { useAuth } from "../../../lib/auth";
 import { usePullRefresh } from "../../../lib/pullRefresh";
 import { reviewPlanKey } from "../../../lib/plan";
 import { ageLabel, languageLabel } from "../../../lib/feed";
+import { planStepLabel } from "../../../lib/labels";
 
 /**
  * The plan's step for a level. A server that sends no steps reads as the plan
@@ -89,7 +90,6 @@ function Row({
   onLayout?: ViewProps["onLayout"];
   children?: ReactNode;
 }) {
-  const { t } = useTranslation();
   return (
     <View
       onLayout={onLayout}
@@ -111,7 +111,7 @@ function Row({
             testID={`plan-${level}-next`}
             className="text-primary text-xs font-semibold uppercase"
           >
-            {t("plan.next")}
+            Next
           </Text>
         ) : null}
       </View>
@@ -158,7 +158,6 @@ function RuleList({
   rules: PlanRule[];
   onOpen?: (r: PlanRule) => void;
 }) {
-  const { t } = useTranslation();
   if (rules.length === 0) return null;
   return (
     <View testID={testID} className="gap-1">
@@ -179,7 +178,9 @@ function RuleList({
             {planRuleLabel(r)}
           </Text>
           <Text className="text-muted-foreground text-sm">
-            {t("plan.exceptions.ruleCount", { count: r.count })}
+            {t("{count, plural, one {{count} finding} other {{count} findings}}", {
+              count: r.count,
+            })}
           </Text>
         </Pressable>
       ))}
@@ -188,7 +189,6 @@ function RuleList({
 }
 
 export default function ReviewPlanScreen() {
-  const { t, i18n } = useTranslation();
   const { ws, project, step } = useLocalSearchParams<{
     ws: string;
     project: string;
@@ -208,13 +208,13 @@ export default function ReviewPlanScreen() {
   if (!plan.data) {
     return (
       <View className="bg-background flex-1">
-        <Stack.Screen options={{ title: t("plan.title") }} />
+        <Stack.Screen options={{ title: t("Review plan") }} />
         <QueryState query={plan} />
       </View>
     );
   }
   const p = plan.data;
-  const lang = (l: string) => languageLabel(l, i18n.language);
+  const lang = (l: string) => languageLabel(l, activeLocale());
   const failing = p.languages.reduce((n, l) => n + l.failing, 0);
   const pages = p.languages.reduce((n, l) => n + l.pages, 0);
   const pagesTotal = p.languages.reduce((n, l) => n + l.pagesTotal, 0);
@@ -237,15 +237,18 @@ export default function ReviewPlanScreen() {
     switch (s.level) {
       case "coordinates":
         if (s.state === "attention") {
-          return t("plan.coordinates.changed", { count: p.coordinates.changed });
+          return t(
+            "{count, plural, one {{count} change since the last confirmation} other {{count} changes since the last confirmation}}",
+            { count: p.coordinates.changed },
+          );
         }
-        if (!p.coordinates.confirmed) return t("plan.coordinates.unconfirmed");
+        if (!p.coordinates.confirmed) return t("Not confirmed yet");
         return p.coordinates.confirmedByName
-          ? t("plan.coordinates.confirmedBy", { name: p.coordinates.confirmedByName })
-          : t("plan.coordinates.confirmed");
+          ? t("Confirmed by {name}", { name: p.coordinates.confirmedByName })
+          : t("Confirmed");
       case "context":
         if (s.state === "not_started") {
-          return contextScanFact(s.scan, t, i18n.language, {
+          return contextScanFact(s.scan, activeLocale(), {
             progress: p.context.scan?.progress,
             quotaResetsAt: s.quotaResetsAt ?? p.context.quotaResetsAt,
           });
@@ -254,28 +257,52 @@ export default function ReviewPlanScreen() {
           // Open for the team with nothing for this person: the terms are
           // missing in languages other reviewers decide.
           const others = (p.waiting ?? []).find((w) => w.reason === "other_languages");
-          if (others && s.mine === 0) return waitFact(others, t, i18n.language);
-          return t("plan.context.open_count", { count: s.count });
+          if (others && s.mine === 0) return waitFact(others, activeLocale());
+          return t(
+            "{count, plural, one {{count, number} context card} other {{count, number} context cards}}",
+            { count: s.count },
+          );
         }
-        return t("plan.context.concepts", { count: p.context.concepts });
+        return t(
+          "{count, plural, one {{count} term in the source language} other {{count} terms in the source language}}",
+          { count: p.context.concepts },
+        );
       case "exceptions":
-        if (s.state === "not_started") return t("plan.exceptions.notStarted");
-        if (failing > 0) return t("plan.exceptions.translations", { count: failing });
+        if (s.state === "not_started")
+          return t("Not started: the first check of the source starts it");
+        if (failing > 0)
+          return t(
+            "{count, plural, one {{count} translation fails a check} other {{count} translations fail a check}}",
+            { count: failing },
+          );
         if ((p.exceptions.sourceFindings ?? 0) > 0) {
-          return t("plan.exceptions.source", { count: p.exceptions.sourceFindings ?? 0 });
+          return t(
+            "{count, plural, one {{count} finding in the source} other {{count} findings in the source}}",
+            { count: p.exceptions.sourceFindings ?? 0 },
+          );
         }
-        return t("plan.exceptions.none");
+        return t("Nothing fails a check");
       case "interfaces":
-        if (pages === 0) return t("plan.interfaces.none");
+        if (pages === 0) return t("No pages to read");
         return p.involvement === "context"
-          ? t("plan.interfaces.sampleShort", { count: pages, total: pagesTotal })
-          : t("plan.interfaces.pages", { count: pages });
+          ? t(
+              "{count, plural, one {Read {count, number} of {total, number} pages} other {Read {count, number} of {total, number} pages}}",
+              { count: pages, total: pagesTotal },
+            )
+          : t(
+              "{count, plural, one {{count} page with a translation waiting} other {{count} pages with a translation waiting}}",
+              { count: pages },
+            );
       case "policy":
-        if (p.policy.settle === "none") return t("plan.policy.none");
-        if (p.policy.settle === "held") return t("plan.policy.waits");
+        if (p.policy.settle === "none")
+          return t("Every translation is read by a person, so nothing is settled here.");
+        if (p.policy.settle === "held") return t("Waits for the context");
         return settleable > 0
-          ? t("plan.policy.settleable", { count: settleable })
-          : t("plan.policy.nothing");
+          ? t(
+              "{count, plural, one {{count} translation clears every check} other {{count} translations clear every check}}",
+              { count: settleable },
+            )
+          : t("Nothing left to settle");
     }
   };
 
@@ -283,8 +310,7 @@ export default function ReviewPlanScreen() {
   const proposalsNote = (s: PlanStep): ReactNode => {
     const line = contextProposalsFact(
       s.proposals,
-      t,
-      i18n.language,
+      activeLocale(),
       s.quotaResetsAt ?? p.context.quotaResetsAt,
     );
     if (!line) return null;
@@ -303,9 +329,17 @@ export default function ReviewPlanScreen() {
     const last = p.policy.last;
     const name = auto?.byName ?? auto?.by ?? "";
     let autoLine: string | null = null;
-    if (auto?.skip === "no_one") autoLine = t("plan.policy.autoNoOne");
-    else if (auto?.skip === "no_permission") autoLine = t("plan.policy.autoNoPermission", { name });
-    else if (auto && settleNow) autoLine = t("plan.policy.auto", { name });
+    if (auto?.skip === "no_one")
+      autoLine = t(
+        "Nothing settles after a run until a manager sets the involvement or confirms the coordinates",
+      );
+    else if (auto?.skip === "no_permission")
+      autoLine = t(
+        "Nothing settles after a run: {name} no longer has review access to this project",
+        { name },
+      );
+    else if (auto && settleNow)
+      autoLine = t("Settles after each run, credited to {name}", { name });
     if (!autoLine && !last) return null;
     return (
       <View testID="plan-policy-state" className="gap-0.5 pl-10">
@@ -317,15 +351,21 @@ export default function ReviewPlanScreen() {
         {last ? (
           <Text testID="plan-policy-last" className="text-muted-foreground text-sm">
             {last.automatic
-              ? t("plan.policy.lastAuto", {
-                  count: last.approved,
-                  when: ageLabel(last.at, t, i18n.language),
-                })
-              : t("plan.policy.lastBy", {
-                  count: last.approved,
-                  when: ageLabel(last.at, t, i18n.language),
-                  name: last.byName ?? last.by ?? "",
-                })}
+              ? t(
+                  "{count, plural, one {Last pass after a run, {when}: {count} translation established} other {Last pass after a run, {when}: {count} translations established}}",
+                  {
+                    count: last.approved,
+                    when: ageLabel(last.at, activeLocale()),
+                  },
+                )
+              : t(
+                  "{count, plural, one {Last pass by {name}, {when}: {count} translation established} other {Last pass by {name}, {when}: {count} translations established}}",
+                  {
+                    count: last.approved,
+                    when: ageLabel(last.at, activeLocale()),
+                    name: last.byName ?? last.by ?? "",
+                  },
+                )}
           </Text>
         ) : null}
       </View>
@@ -338,7 +378,7 @@ export default function ReviewPlanScreen() {
         return (
           <Action
             testID="plan-coordinates-action"
-            label={t("plan.coordinates.open")}
+            label="Open the map"
             onPress={() =>
               router.push({
                 pathname: "/[ws]/[project]/coordinates",
@@ -352,7 +392,7 @@ export default function ReviewPlanScreen() {
           return (
             <Action
               testID="plan-context-action"
-              label={t("plan.context.open")}
+              label="Review context"
               onPress={() =>
                 router.push({ pathname: "/[ws]/[project]/context", params: { ws, project } })
               }
@@ -365,14 +405,14 @@ export default function ReviewPlanScreen() {
           <>
             <RuleList
               testID="plan-rules-source"
-              title={t("plan.exceptions.inSource")}
+              title="Source, by rule"
               rules={p.exceptions.byRule.source}
             />
             {p.languages.map((l) => (
               <RuleList
                 key={l.locale}
                 testID={`plan-rules-${l.locale}`}
-                title={t("plan.exceptions.inLanguage", { language: lang(l.locale) })}
+                title={t("{language}, by rule", { language: lang(l.locale) })}
                 rules={p.exceptions.byRule.targets[l.locale] ?? []}
                 onOpen={(r) => openRule(l.locale, r)}
               />
@@ -380,7 +420,7 @@ export default function ReviewPlanScreen() {
             {failing > 0 ? (
               <Action
                 testID="plan-exceptions-action"
-                label={t("plan.exceptions.open")}
+                label="Review the failing translations"
                 onPress={() => openDeck(p.languages.find((l) => l.failing > 0)?.locale)}
               />
             ) : null}
@@ -390,7 +430,7 @@ export default function ReviewPlanScreen() {
         return pages > 0 ? (
           <Action
             testID="plan-interfaces-action"
-            label={t("plan.interfaces.open")}
+            label="Read the pages"
             onPress={() =>
               openDeck(
                 p.languages.find((l) => l.pages > 0)?.locale ?? p.languages[0]?.locale,
@@ -406,7 +446,7 @@ export default function ReviewPlanScreen() {
 
   return (
     <View collapsable={false} className="bg-background flex-1">
-      <Stack.Screen options={{ title: t("plan.title") }} />
+      <Stack.Screen options={{ title: t("Review plan") }} />
       <ScrollView
         ref={scroll}
         testID="plan-list"
@@ -432,7 +472,7 @@ export default function ReviewPlanScreen() {
               level={level}
               state={s.state}
               next={p.next === level}
-              title={t(`planCard.steps.${level}`)}
+              title={planStepLabel(level)}
               fact={fact(s)}
               note={
                 level === "policy"
@@ -455,7 +495,10 @@ export default function ReviewPlanScreen() {
                   testID={`plan-held-${l.locale}`}
                   className="text-muted-foreground px-5 pt-2 text-sm"
                 >
-                  {t("plan.held", { count: l.held, language: lang(l.locale) })}
+                  {t(
+                    "{count, plural, one {{count, number} {language} translation is held until the context is decided.} other {{count, number} {language} translations are held until the context is decided.}}",
+                    { count: l.held, language: lang(l.locale) },
+                  )}
                 </Text>
               ))
           : null}

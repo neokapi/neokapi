@@ -1,46 +1,13 @@
 #!/usr/bin/env bash
 #
-# Guard: no absolute home directory may be committed to this repository.
-#
-# A path like /Users/<someone>/src/... only resolves on one laptop. Baked into
-# a Makefile, a script, a workflow, a test fixture or a doc, it silently breaks
-# every other clone — and, in a generated artefact, leaks the author's
-# directory layout. Locations outside the repository are named by environment
-# variable with a repo-relative default instead
-# (docs/internals/workspace-paths.md).
-#
-# What fails:
-#     /Users/<name>            macOS home directory
-#     /home/<name>/            Linux home directory (trailing slash required —
-#                              see the note on false positives below)
-#     C:\Users\<name>          Windows profile directory (any escaping depth)
-#
-# What passes, deliberately and narrowly:
-#
-#   1. PLACEHOLDER_USERS — names that are documentation stand-ins, not real
-#      accounts. They appear in CLI help transcripts, Storybook fixtures and
-#      unit-test tables where a plausible absolute path is the point.
-#
-#   2. SYSTEM_HOMES — fixed, machine-independent paths that merely live under
-#      /home/. These are not anybody's home directory.
-#
-#   3. VENDORED_FILES — vendored or generated files that carry an upstream
-#      author's home path in content this repository does not author. Excluded
-#      wholesale rather than by name, so a real leak in a file we DO author is
-#      still caught.
-#
-# `/home/<name>` is matched only with a trailing slash. Without that, the check
-# fires on i18next resource keys ("/home/title") and on URLs
-# ("http://uli.unicode.org/home/uli-documents"), neither of which is a path.
-# The trade-off is that a bare "/home/someone" with nothing after it is not
-# caught; every real-world instance has a path after it.
+# Reject machine-specific home paths in tracked files. See docs/internals/workspace-paths.md.
+# Match macOS and Windows profiles. Require a trailing slash after Linux account
+# names so that translation keys such as "/home/title" pass.
 #
 # Usage:
 #     ./scripts/check-abs-paths.sh              # scan tracked files
 #     ./scripts/check-abs-paths.sh --self-test  # prove the matcher both ways
 #
-# Wired into `make check-abs-paths` (part of `make lint`), `make pre-push`, and
-# the repo-guards job in .github/workflows/ci.yml.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -54,22 +21,15 @@ readonly ABS_HOME_RE="(/Users/${NAME}|/home/${NAME}/|[A-Za-z]:\\\\+Users\\\\+${N
 
 # 1. Documentation / fixture placeholders.
 readonly PLACEHOLDER_USERS='me|dev|demo|user|test|you'
-# 2. Fixed system paths that live under /home/ but are not a user's home:
-#    linuxbrew — the Linux Homebrew prefix (/home/linuxbrew/.linuxbrew),
-#                asserted by cli/selfupdate source detection;
-#    runner    — the GitHub Actions runner's working home;
-#    node      — the node Docker images' unprivileged user.
+# 2. Fixed home directories for Homebrew, GitHub Actions and Node containers.
 readonly SYSTEM_HOMES='linuxbrew|runner|node'
 readonly ALLOWED_NAMES="${PLACEHOLDER_USERS}|${SYSTEM_HOMES}"
 
-# 3. Vendored / generated content authored elsewhere. Excluded by path so a
-#    real leak in a file we DO author is still caught. (The reasons are spelled
-#    out without quoting the offending paths — this script scans itself.)
+# 3. Exempt upstream files by path so the same text in authored files still fails.
 readonly VENDORED_FILES=(
   # The SQLite amalgamation, verbatim from sqlite.org. Its documentation
   # comments use a Linux home directory as the database-URI example.
   core/internal/icu/sqlite3.h
-  core/internal/icu/sqlite3-binding.h
 )
 
 # scan_files reads NUL-separated paths on stdin and prints "file:line:match"
@@ -95,10 +55,7 @@ self_test() {
   # shellcheck disable=SC2064  # expand $tmp now, not at trap time
   trap "rm -rf '$tmp'" EXIT
 
-  # The leak fixture is interpolated, not a literal heredoc: spelling a real
-  # home path out in this file would make the guard flag itself once the script
-  # is tracked. "$u" is not in the matcher's name class, so the source form is
-  # inert while the file it generates is a genuine leak.
+  # Construct the leak at runtime so scanning this script still passes.
   local u=somebody
   cat >"$tmp/leak.txt" <<EOF
 OKAPI_REPO ?= /Users/$u/src/okapi/Okapi

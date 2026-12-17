@@ -7,17 +7,17 @@ import type { FeedCard as Card, FeedEntry } from "@neokapi/bowrain-client";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { memo, useState } from "react";
 import { Pressable, Text, View } from "react-native";
-import { useTranslation } from "react-i18next";
+import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 import { useCSSVariable } from "uniwind";
 
 import {
-  actionOf,
   actorLabel,
   actorName,
   ageLabel,
   authorByline,
   authorOf,
-  foldedActionOf,
+  entrySentence,
+  foldedSentence,
   languageLabel,
 } from "../../lib/feed";
 import { Avatar } from "./Avatar";
@@ -38,22 +38,21 @@ function MilestoneCard({
   entry: FeedEntry;
   onOpenLanguage: (l: string) => void;
 }) {
-  const { t, i18n } = useTranslation();
   const percent = entry.counts.percent ?? 0;
   const locale = entry.locales?.[0];
-  const language = locale ? languageLabel(locale, i18n.language) : "";
+  const language = locale ? languageLabel(locale, activeLocale()) : "";
   return (
     <Pressable
       testID={`feed-card-${entry.id}`}
       accessibilityRole="button"
-      accessibilityLabel={actionOf(entry, t, i18n.language)}
+      accessibilityLabel={entrySentence(entry, activeLocale())}
       onPress={() => locale && onOpenLanguage(locale)}
       className={`${CARD} overflow-hidden p-0 active:opacity-90`}
     >
       <View className="from-prism-1 via-prism-3 to-prism-5 h-1.5 bg-linear-to-r" />
       <View className="items-center gap-1 px-5 pt-5 pb-5">
         <Text className="text-muted-foreground text-[12px] font-semibold tracking-wide uppercase">
-          {t("feed.milestoneLabel")}
+          Coverage milestone
         </Text>
         <Text className="text-foreground text-[56px] leading-[64px] font-bold tabular-nums">
           {`${percent}%`}
@@ -66,7 +65,7 @@ function MilestoneCard({
           />
         </View>
         <Text className="text-muted-foreground mt-2 text-[13px]">
-          {ageLabel(entry.at, t, i18n.language)}
+          {ageLabel(entry.at, activeLocale())}
         </Text>
       </View>
     </Pressable>
@@ -74,17 +73,16 @@ function MilestoneCard({
 }
 
 function FoldedList({ entries }: { entries: FeedEntry[] }) {
-  const { t, i18n } = useTranslation();
   return (
     <View className="border-border mt-3 gap-2 border-t pt-3">
       {entries.map((e) => (
         <View key={e.id} className="flex-row items-baseline gap-2">
           <View className="bg-muted-foreground h-1.5 w-1.5 translate-y-[-2px] rounded-full" />
           <Text className="text-foreground flex-1 text-[14px]" numberOfLines={2}>
-            {actionOf(e, t, i18n.language)}
+            {entrySentence(e, activeLocale())}
           </Text>
           <Text className="text-muted-foreground text-[13px]">
-            {ageLabel(e.at, t, i18n.language)}
+            {ageLabel(e.at, activeLocale())}
           </Text>
         </View>
       ))}
@@ -93,19 +91,15 @@ function FoldedList({ entries }: { entries: FeedEntry[] }) {
 }
 
 function FeedCardView({ card, onOpen, onOpenLanguage }: FeedCardProps) {
-  const { t, i18n } = useTranslation();
   const [expanded, setExpanded] = useState(false);
   const primary = useCSSVariable("--color-primary");
   const lead = card.entries[0];
   if (lead.kind === "coverage_milestone") {
     return <MilestoneCard entry={lead} onOpenLanguage={onOpenLanguage} />;
   }
-  const name = actorName(lead, t);
-  const action = foldedActionOf(card, t, i18n.language);
+  const sentence = foldedSentence(card, activeLocale());
   const folded = card.entries.length > 1;
-  const meta = [authorByline(lead, t), ageLabel(lead.at, t, i18n.language)]
-    .filter(Boolean)
-    .join(" · ");
+  const meta = [authorByline(lead), ageLabel(lead.at, activeLocale())].filter(Boolean).join(" · ");
 
   // The header is the card's one accessible button. The preview opens the
   // same place when tapped, but stays a group, so a language chip inside it
@@ -115,14 +109,18 @@ function FeedCardView({ card, onOpen, onOpenLanguage }: FeedCardProps) {
     <View testID={`feed-card-${lead.id}`} className={CARD}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${name} ${action}. ${meta}`}
+        accessibilityLabel={`${sentence}. ${meta}`}
         onPress={() => onOpen(lead)}
         className="flex-row gap-3 active:opacity-70"
       >
-        <Avatar actor={authorOf(lead)} name={actorLabel(lead, t)} />
+        <Avatar actor={authorOf(lead)} name={actorLabel(lead)} />
         <View className="min-w-0 flex-1 justify-center">
           <Text className="text-foreground text-[15px] leading-5">
-            <Text className="font-semibold">{name}</Text> {action}
+            {foldedSentence(
+              card,
+              activeLocale(),
+              <Text className="font-semibold">{actorName(lead)}</Text>,
+            )}
           </Text>
           <Text className="text-muted-foreground mt-0.5 text-[13px]">{meta}</Text>
         </View>
@@ -144,8 +142,11 @@ function FeedCardView({ card, onOpen, onOpenLanguage }: FeedCardProps) {
           >
             <Text className="text-primary text-[14px] font-medium">
               {expanded
-                ? t("feed.showLess")
-                : t("feed.showAll", { count: card.entries.length - 1 })}
+                ? t("Show less")
+                : t(
+                    "{count, plural, one {Show {count, number} more} other {Show {count, number} more}}",
+                    { count: card.entries.length - 1 },
+                  )}
             </Text>
             <Ionicons
               name={expanded ? "chevron-up" : "chevron-down"}

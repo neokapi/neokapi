@@ -26,7 +26,7 @@ translation. The findings (the specific terms and rules that broke) are the
 substance; the 0–100 roll-up is a convenience, reliable only when calibrated
 against a labeled set.
 
-## Voice profiles with the CLI
+## Voice profiles with the CLI {#voice-profiles-with-the-cli}
 
 The `kapi voice` command group works against a profile from a built-in starter
 pack (`--pack`), the local voice store (`--profile`), or a standalone
@@ -53,7 +53,7 @@ kapi terms expand --locale nb
 kapi voice profiles
 ```
 
-## What voice checks assess
+## What voice checks assess {#what-voice-checks-assess}
 
 The default word-rule and pattern checks assess encoded rules. `kapi check
 --voice` adds advisory similarity to profile examples through the `kapi-check`
@@ -74,7 +74,7 @@ missing or null findings, invalid fields and invalid finding values are errors.
 Only an explicit empty findings array is a completed clean model response.
 Empty content skips model analysis and emits no score.
 
-## What a profile holds
+## What a profile holds {#what-a-profile-holds}
 
 A profile captures tone, style measures and pattern rules. Word rules ("write
 this, not that") are [terms](/framework/terminology), and a voice file may
@@ -148,7 +148,7 @@ Three rule fields do most of the work beyond the example above:
 Every field is listed in the
 [voice profile reference](/reference/serialization/voice-profile).
 
-## Compliance scoring
+## Compliance scoring {#compliance-scoring}
 
 Compliance is scored 0–100 across five dimensions: Tone, Style, Vocabulary
 (the word-rule findings), Clarity, and overall voice compliance. Each finding reduces the score by a
@@ -163,7 +163,7 @@ weight set by what it does to a check:
 The score is reported beside the findings. Whether a check fails depends only
 on whether a finding fails.
 
-## Starter packs
+## Starter packs {#starter-packs}
 
 Built-in packs provide ready-to-use starting points (`professional-b2b`,
 `friendly-dtc`, `technical-docs`, `marketing-blog`, and `customer-support`),
@@ -172,7 +172,7 @@ terms under `terms:`. Where a pack is bound as the voice, its terms apply beside
 the project's own, and a finding they raise names the pack (`pack
 technical-docs`).
 
-## Pipeline integration
+## Pipeline integration {#pipeline-integration}
 
 The `voice-check` tool runs in the pipeline alongside other tools:
 
@@ -197,7 +197,7 @@ The `term-lookup` and `term-enforce` stages in `terms/tool.go` are library
 code rather than recipe names: the runner appends them behind any tool whose
 schema requires terms, and neither appears in `kapi tools`.
 
-## MCP integration
+## MCP integration {#mcp-integration}
 
 AI agents reach voice checking through the `kapi mcp` server:
 
@@ -223,9 +223,9 @@ resource return the same answer.
 Server deployments can expose an HTTP MCP endpoint so agents consume profiles
 and scoring without a local CLI process.
 
-## Go library
+## Go library {#go-library}
 
-### Store
+### Store {#store}
 
 ```go
 type Store interface {
@@ -271,7 +271,7 @@ tone and style fields. Inside a project the voice tables live in the
 project's own store; a standalone store is `voice.db`. Server deployments can
 add a scope-partitioned PostgreSQL backend behind the same interface.
 
-### Scoring and resolution
+### Scoring and resolution {#scoring-and-resolution}
 
 ```go
 import "github.com/neokapi/neokapi/core/profile"
@@ -289,7 +289,7 @@ score := profile.CalculateScore(findings) // score.Overall = 94 (100 - 5 - 1)
 resolved := profile.ResolveProfile(base, "ja", "", "")
 ```
 
-### Pipeline tools
+### Pipeline tools {#pipeline-tools}
 
 ```go
 import (
@@ -306,7 +306,7 @@ checkTool := aitool.NewVoiceCheckTool(llmProvider, profile)
 vocabTool := tools.NewVoiceVocabCheckTool(profile, terminology)
 ```
 
-### Starter packs
+### Starter packs {#starter-packs-1}
 
 ```go
 import "github.com/neokapi/neokapi/core/profile/packs"
@@ -320,10 +320,10 @@ Packs are YAML files embedded via `go:embed`; each returns a
 `*profile.VoiceProfile` ready to use or customize, carrying the pack's terms
 (`CarriedTerms`, from `pack <name>`).
 
-### Content model integration
+### Content model integration {#content-model-integration}
 
 `VoiceAnnotation` is a registered payload (`voice`) stored as a
-block-scoped **annotation** ([F-02](/contribute/architecture/foundations/f-02-content-model)),
+block-scoped **annotation** ([the content model](/contribute/architecture/foundations/content-model)),
 the counterpart to positional overlays like `term` and `entity`. It is reached
 through the block's `Anno`/`SetAnno` helpers and registered for wire/store
 rehydration via `model.RegisterPayload`:
@@ -342,7 +342,7 @@ func (a *VoiceAnnotation) AnnotationType() string { return "voice" }
 Profiles serialize as both JSON and YAML, so they can be authored by hand or
 constructed programmatically as a `*profile.VoiceProfile`.
 
-## Related
+## Related {#related}
 
 - [Voice profile reference](/reference/serialization/voice-profile): every field of the file.
 - [Checks](/framework/checks): the engine voice checks run on.

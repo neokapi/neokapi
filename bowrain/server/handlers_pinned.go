@@ -178,7 +178,7 @@ func pinnedError(c *echo.Context, err error) error {
 	if errors.Is(err, ErrNoContextKey) {
 		return c.JSON(http.StatusConflict, ErrorResponse{Error: err.Error()})
 	}
-	return serverErr(c, err)
+	return projectErr(c, err)
 }
 
 // requirePinnedWrite refuses a member who cannot write to the project.

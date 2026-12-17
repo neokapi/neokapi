@@ -1,0 +1,65 @@
+---
+sidebar_position: 3
+title: "Bilingual interop: the extraction manifest"
+description: "Where kapi extract records each batch in the checkout's state directory, the fields of the kapi-extraction manifest, and the inputsHash and sourceHash match that lets an incremental re-extract reuse a file's work."
+architecture: ../../architecture/multilingual/bilingual-interop.md
+keywords: [kapi extract, extraction manifest, inputsHash, incremental extract, skeleton, implementation note]
+---
+
+# Bilingual interop: the extraction manifest
+
+Implements [Bilingual format interop](../../architecture/multilingual/bilingual-interop.md).
+
+## Extraction manifest {#extraction-manifest}
+
+Project extraction to XLIFF or PO writes a `project.ExtractionManifest` to
+`work/cache/extractions/<batch-id>/manifest.yaml` in checkout state. Each
+`ExtractionPair` groups the records for a target locale. An `ExtractionFile`
+links one source hash to the skeleton filename in the batch directory.
+
+```yaml
+schemaVersion: 1
+kind: kapi-extraction
+batchId: 6f2e8a1c-...
+generator: { id: kapi, version: v1.x }
+createdAt: 2026-04-24T10:00:00Z
+inputsHash: sha256:...
+sourceLocale: en
+options: { format: xliff2, xliffVersion: "2.2" }
+pairs:
+  - targetLocale: fr
+    output: out/northsea-en-to-fr.xliff
+    files:
+      - source: src/locales/en/app.json
+        sourceHash: sha256:...
+        blocks: 412
+        segments: 640
+        leverage: { exact: 108, fuzzy: 67, new: 237 }
+        skeleton: skel-<source-hash>.bin
+```
+
+## Incremental extraction {#incremental-extraction}
+
+`project.ExtractionInputsHash` in `core/project/extraction.go` hashes
+the recipe bytes and the XLIFF version, memory switch, segmentation
+switch and format. The contents of the memory store are outside the
+fingerprint. An unchanged file can therefore keep an earlier prefill.
+Use `kapi extract --force` to refresh it after a memory change.
+
+`loadReusablePrior` in `host/extract.go` indexes matching batches by
+target locale, source path and source hash. Only entries with a skeleton
+qualify. If copying the prior result fails, extraction processes the source
+again.
+
+## Native packages {#native-packages}
+
+`kapi extract --format kpz` writes a bilingual package for each source
+and target locale. `extractOneKpz` records `ifMatch` and `basis` by block
+ID in `InterchangeTask.Revisions`. `MergeOneKpz` reads that task from the
+returned package. This path uses the archive manifest. It creates no
+XLIFF or PO extraction batch.
+
+When a project snapshot restores skeletons, the `unpacked` batch has
+no `inputsHash`. A subsequent pack can find those templates without
+mistaking them for prior bilingual output. See
+[package encoding and verification](content-packages.md).

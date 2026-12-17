@@ -92,9 +92,9 @@ func setupKnowledgeProject(t *testing.T, srv *httptest.Server) {
 
 	t.Chdir(root)
 	t.Setenv("KAPI_NO_PROJECT", "")
-	t.Setenv("BOWRAIN_AUTH_TOKEN", "test-token")
-	t.Setenv("BOWRAIN_SERVER_URL", "")
-	t.Setenv("BOWRAIN_CONFIG_DIR", t.TempDir())
+	t.Setenv("KAPI_SERVER_TOKEN", "test-token")
+	t.Setenv("KAPI_SERVER_URL", "")
+	t.Setenv("KAPI_SERVER_CONFIG_DIR", t.TempDir())
 }
 
 func TestHandleConceptSearch(t *testing.T) {
@@ -250,9 +250,9 @@ func TestHandleConceptSearchRequiresWorkspace(t *testing.T) {
 	require.NoError(t, err)
 	t.Chdir(root)
 	t.Setenv("KAPI_NO_PROJECT", "")
-	t.Setenv("BOWRAIN_AUTH_TOKEN", "test-token")
-	t.Setenv("BOWRAIN_SERVER_URL", "")
-	t.Setenv("BOWRAIN_CONFIG_DIR", t.TempDir())
+	t.Setenv("KAPI_SERVER_TOKEN", "test-token")
+	t.Setenv("KAPI_SERVER_URL", "")
+	t.Setenv("KAPI_SERVER_CONFIG_DIR", t.TempDir())
 
 	_, _, err = handleConceptSearch(context.Background(), bowrainTestApp(), MCPConceptSearchInput{})
 	require.Error(t, err)

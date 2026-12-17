@@ -161,6 +161,26 @@ export function ProjectSettingsRoute() {
                 </SettingsRow>
               </div>
             )}
+            <div className="border-t border-border/50">
+              <SettingsRow
+                label="When the AI prompt changes"
+                help="What happens to unreviewed AI translations made with an older prompt. Ask shows how many there are and what translating them again costs."
+              >
+                <Select
+                  value={project.properties?.redraft_on_contract_change || "ask"}
+                  onValueChange={(v) => void setProperty("redraft_on_contract_change", v)}
+                >
+                  <SelectTrigger className="w-40" aria-label="When the AI prompt changes">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="ask">Ask</SelectItem>
+                    <SelectItem value="never">Keep them</SelectItem>
+                    <SelectItem value="always">Translate again</SelectItem>
+                  </SelectContent>
+                </Select>
+              </SettingsRow>
+            </div>
           </CardContent>
         </Card>
       </section>

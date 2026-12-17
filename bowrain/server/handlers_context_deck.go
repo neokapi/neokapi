@@ -55,7 +55,6 @@ const (
 	deckOutcomeDropped      = "dropped"
 	deckOutcomeProposed     = "proposed"
 	deckOutcomeSuggested    = "suggested"
-	deckRetireOriginStart   = "context-deck/retire/"
 )
 
 func (s *Server) registerContextDeckRoutes(g *echo.Group) {
@@ -902,9 +901,9 @@ func (s *Server) proposeConceptRetire(c *echo.Context, src deckSource, rv deckRe
 		WorkspaceID: src.wsID,
 		Name:        "Retire " + label,
 		Status:      knowledge.ChangeSetDraft,
-		Origin:      deckRetireOriginStart + concept.ID,
 		CreatedBy:   rv.userID,
 	}
+	cs.ProposeRetirement(concept.ID)
 	type retireOp struct {
 		op   knowledge.OpType
 		body any

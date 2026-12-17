@@ -296,7 +296,8 @@ func isTermStore(ctx context.Context, path string) (bool, error) {
 // a project (host.App.OpenTermsSQLite), the same route the native build uses.
 func standaloneTermsCmd(ctx context.Context, path string) host.Command {
 	cmd := host.NewEnvCommand(ctx, "terms")
-	cmd.Flags().String("file", path, "")
+	host.AddResourceFlags(cmd)
+	_ = cmd.Flags().Set("file", path)
 	return cmd
 }
 

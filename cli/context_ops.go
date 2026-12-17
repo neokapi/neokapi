@@ -13,7 +13,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// The recording half of the context surface (AD C-11).
+// The recording half of the context surface (the context operations AD).
 //
 // A recorded convention or wording change is a suggestion that a person
 // decides about in review. note and log exist here as well as over MCP

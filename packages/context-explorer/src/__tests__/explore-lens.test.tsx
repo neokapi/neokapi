@@ -125,7 +125,7 @@ describe("LensMap", () => {
     const tile = screen
       .getAllByTestId("lens-tile")
       .find((t) => t.getAttribute("data-id") === "kapimart")!;
-    expect(tile.getAttribute("title")).toContain("Findings: not answered");
+    expect(tile.getAttribute("title")).toContain("Findings (not answered)");
     expect(tile.getAttribute("title")).not.toContain("0 findings");
     expect(tile).not.toHaveTextContent(/finding/);
     const legend = screen

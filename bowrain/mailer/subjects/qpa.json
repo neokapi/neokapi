@@ -1,0 +1,14 @@
+{
+  "credits-exhausted": "Ỵọụṛ ẠỊ çṛẹḍịṭṣ ạṛẹ ẹx̣ḥạụṣṭẹḍ ({{.WorkspaceName}})",
+  "credits-warning": "Ỵọụṛ ẠỊ çṛẹḍịṭṣ ạṛẹ ṛụṇṇịṇg̣ ḷọẉ ({{.WorkspaceName}})",
+  "email-change-verify": "Çọṇf̣ịṛṃ ỵọụṛ ṇẹẉ Bowrain ẹṃạịḷ",
+  "invite": "Ỵọụ'ṿẹ ḅẹẹṇ ịṇṿịṭẹḍ ṭọ j̣ọịṇ {{.WorkspaceName}} ọṇ Bowrain",
+  "job-failed": "Ạ {{.JobKind}} j̣ọḅ ḍịḍ ṇọṭ f̣ịṇịṣḥ ({{.WorkspaceName}})",
+  "job-failures": "{{.Count}} {{.JobKind}} j̣ọḅṣ ḍịḍ ṇọṭ f̣ịṇịṣḥ ({{.WorkspaceName}})",
+  "notification": "{{.Title}} (Bowrain)",
+  "payment-failed": "P̣ạỵṃẹṇṭ f̣ạịḷẹḍ f̣ọṛ ỵọụṛ ṣụḅṣçṛịp̣ṭịọṇ ({{.WorkspaceName}})",
+  "review-request": "Ẉạịṭịṇg̣ f̣ọṛ ỵọụṛ ṛẹṿịẹẉ: {{.ChangeSetName}} ({{.WorkspaceName}})",
+  "subscription-changed": "Ỵọụṛ ṣụḅṣçṛịp̣ṭịọṇ ḥạṣ ḅẹẹṇ ụp̣ḍạṭẹḍ ({{.WorkspaceName}})",
+  "task-assigned": "{{.Priority}}: {{.TaskTitle}} ({{.WorkspaceName}})",
+  "welcome": "Ẉẹḷçọṃẹ ṭọ Bowrain ({{.WorkspaceName}})"
+}

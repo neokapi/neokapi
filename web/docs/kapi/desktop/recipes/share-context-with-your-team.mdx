@@ -17,11 +17,11 @@ widely its rules are shared. A project shares its context through a managed
 workspace on a server. A rule one person keeps then applies on every machine
 that syncs the project.
 
-## On this Mac
+## On this Mac {#on-this-mac}
 
-Every project starts here. The page is titled with the project's name, such
-as **Fernwell · Share**, and lists two rungs under "How far your rules
-reach". Each rung states what moving to it changes for you:
+Every project starts here. The page, titled **Share**, lists two rungs
+under "How far your rules reach". Each rung states what moving to it changes
+for you:
 
 <ThemedImage
   alt="The Share page with two rungs, On this Mac marked Current and the managed workspace"
@@ -47,7 +47,7 @@ of the same repository reads the same context. A rule you keep in one applies
 in all of them, with nothing to sync. Another machine, or another person, has
 no access to it until you share it.
 
-## Connect the project
+## Connect the project {#connect-the-project}
 
 Until the project is connected, the managed rung shows **Preview**, a link
 to more information, and the command that connects the project. **Preview**
@@ -64,7 +64,7 @@ checkout of the project connects to the same project on the server.
 Credentials never go in the recipe: each person signs in with their own
 account.
 
-## Sync
+## Sync {#sync}
 
 Once the server keeps the context, the managed rung is current. It shows the
 number of rules and when this Mac last synced, such as "12 rules · synced
@@ -96,14 +96,14 @@ When the `context:` block in `kapi.yaml` cannot be read, for example after a
 hand edit names a backend kapi does not have, the current rung shows "The
 place kapi.yaml names could not be read." and the recipe check's message.
 
-## The same on the command line
+## The same on the command line {#the-same-on-the-command-line}
 
 `kapi share` does the same from a terminal:
 
 | Command | What it does |
 | --- | --- |
 | `kapi share` | prints the rungs with the current one marked, with the command that connects the project, or syncs through the server `kapi.yaml` connects to |
-| `kapi share --via`, with the server's name and address | connects the project to a server, moves the context there, then syncs |
+| `kapi share --via server <server-url>` | connects the project to a server, moves the context there, then syncs |
 | `kapi share --status` | prints the rung and the last sync, without syncing |
 
 A recipe that connects to a server and sets `context: {backend: local}` keeps
@@ -112,7 +112,7 @@ command that moves the context. An assistant or a CI job runs
 `kapi context sync`, which syncs the same way; see
 [Sharing context](/kapi/context-portability) for its flags.
 
-## Next
+## Next {#next}
 
 - [Sharing context](/kapi/context-portability): `kapi context sync`, its
   status line, and what is shared with the context.

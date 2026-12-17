@@ -135,6 +135,7 @@ function ValidityChart({ model }: { model: ReturnType<typeof buildConstraintMode
               <div className="flex items-center gap-1.5">
                 {lane.locale && <LocalePill locale={lane.locale} />}
                 <span
+                  translate="no"
                   className={cn(
                     "truncate text-xs font-medium",
                     lane.active ? "text-foreground" : "text-muted-foreground",
@@ -174,6 +175,7 @@ function ValidityChart({ model }: { model: ReturnType<typeof buildConstraintMode
           <div className="relative h-5">
             {scale.ticks.map((tick, i) => (
               <span
+                translate="no"
                 key={`${tick.label}-${i}`}
                 className="absolute top-0 -translate-x-1/2 text-[10px] tabular-nums text-muted-foreground"
                 style={{ left: `${(tick.pos * 100).toFixed(2)}%` }}

@@ -94,7 +94,7 @@ func (s stagedChunk) ref() ChunkRef {
 // blob store keys on and what the worker resolves. It is deliberately NOT
 // model.ComputeContentHash: that TrimSpace-normalizes its input, which corrupts
 // the digest of compressed binary data.
-func (c *BowrainClient) stageChunk(index int, contentType string, blocks []*pb.SyncBlock) (*stagedChunk, error) {
+func (c *Client) stageChunk(index int, contentType string, blocks []*pb.SyncBlock) (*stagedChunk, error) {
 	chunk := &pb.SyncChunk{
 		ContentType: contentType,
 		RecordCount: int32(len(blocks)),
@@ -129,7 +129,7 @@ type uploadGrant struct {
 
 // requestUploadURLs asks for a presigned PUT per hash the venue does not
 // already hold.
-func (c *BowrainClient) requestUploadURLs(ctx context.Context, hashes []string) (*uploadGrant, error) {
+func (c *Client) requestUploadURLs(ctx context.Context, hashes []string) (*uploadGrant, error) {
 	body, err := json.Marshal(map[string]any{"hashes": hashes})
 	if err != nil {
 		return nil, fmt.Errorf("marshal upload request: %w", err)
@@ -161,7 +161,7 @@ func (c *BowrainClient) requestUploadURLs(ctx context.Context, hashes []string) 
 //
 // A window is the unit of both memory and parallelism: its chunks are held
 // while they upload and released after, and one grant covers all of them.
-func (c *BowrainClient) uploadWindowOfChunks(ctx context.Context, uploadID string, window []*stagedChunk) ([]ChunkRef, error) {
+func (c *Client) uploadWindowOfChunks(ctx context.Context, uploadID string, window []*stagedChunk) ([]ChunkRef, error) {
 	if len(window) == 0 {
 		return nil, nil
 	}
@@ -227,7 +227,7 @@ func (c *BowrainClient) uploadWindowOfChunks(ctx context.Context, uploadID strin
 // not used — it attaches this client's authorization, which the object store
 // has no business seeing and which some backends reject alongside a presigned
 // signature.
-func (c *BowrainClient) putDirect(ctx context.Context, url string, data []byte) error {
+func (c *Client) putDirect(ctx context.Context, url string, data []byte) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPut, url, bytes.NewReader(data))
 	if err != nil {
 		return err
@@ -249,7 +249,7 @@ func (c *BowrainClient) putDirect(ctx context.Context, url string, data []byte) 
 
 // putProxied writes a chunk through the API, for a deployment whose blob store
 // is a directory.
-func (c *BowrainClient) putProxied(ctx context.Context, uploadID string, ch *stagedChunk) error {
+func (c *Client) putProxied(ctx context.Context, uploadID string, ch *stagedChunk) error {
 	u := c.streamPrefix() + fmt.Sprintf("/push/chunks/%s/%d", uploadID, ch.Index)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPut, u, bytes.NewReader(ch.Data))
 	if err != nil {

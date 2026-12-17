@@ -34,6 +34,7 @@ import type {
 } from "./evolution-types";
 import { SIGNAL_IMPORTANCE, TONE_IMPORTANCE } from "./evolution-types";
 import type { Concept, Market, Relation, TermStatus, TimelineEvent } from "./types";
+import { t } from "@neokapi/i18n-react/runtime";
 
 // ── Inputs ───────────────────────────────────────────────────────────────────
 
@@ -57,15 +58,15 @@ const DEFAULTS = {
 
 // ── Date helpers (pure) ──────────────────────────────────────────────────────
 
-const t = (iso?: string | null): number => (iso ? Date.parse(iso) : NaN);
-const valid = (iso?: string | null): iso is string => !Number.isNaN(t(iso));
+const msOf = (iso?: string | null): number => (iso ? Date.parse(iso) : NaN);
+const valid = (iso?: string | null): iso is string => !Number.isNaN(msOf(iso));
 const DAY = 86_400_000;
 
 function minIso(values: Array<string | undefined | null>): string | undefined {
   let best: string | undefined;
   for (const v of values) {
     if (!valid(v)) continue;
-    if (best === undefined || t(v) < t(best)) best = v;
+    if (best === undefined || msOf(v) < msOf(best)) best = v;
   }
   return best;
 }
@@ -74,7 +75,7 @@ function maxIso(values: Array<string | undefined | null>): string | undefined {
   let best: string | undefined;
   for (const v of values) {
     if (!valid(v)) continue;
-    if (best === undefined || t(v) > t(best)) best = v;
+    if (best === undefined || msOf(v) > msOf(best)) best = v;
   }
   return best;
 }
@@ -84,7 +85,7 @@ function maxIso(values: Array<string | undefined | null>): string | undefined {
 function spanCap(status: TermStatus, end: string | null, now: string): SpanCap {
   if (isBannedStatus(status)) return "banned";
   if (end === null) return "open";
-  return t(end) <= t(now) ? "expired" : "bounded";
+  return msOf(end) <= msOf(now) ? "expired" : "bounded";
 }
 
 /** A span's own importance — drives which span labels survive a tight lane. */
@@ -143,12 +144,12 @@ function buildLaneDrafts(concept: Concept, genesis: string, now: string): Map<st
       lanes.set(locale, lane);
     }
     lane.spans.push(span);
-    if (t(start) < t(lane.earliest)) lane.earliest = start;
+    if (msOf(start) < msOf(lane.earliest)) lane.earliest = start;
     // A span inferred (no real validFrom) and pinned at/near genesis means the
     // lane was already present when the concept began — it is an origin-era lane,
     // not a locale that branches in later.
-    if (span.startInferred && t(start) <= t(genesis) + DAY) lane.hasGenesisSpan = true;
-    if (realFrom && (!lane.earliestReal || t(realFrom) < t(lane.earliestReal))) {
+    if (span.startInferred && msOf(start) <= msOf(genesis) + DAY) lane.hasGenesisSpan = true;
+    if (realFrom && (!lane.earliestReal || msOf(realFrom) < msOf(lane.earliestReal))) {
       lane.earliestReal = realFrom;
     }
     const act = maxIso([lane.latest, start, end ?? undefined]);
@@ -156,7 +157,9 @@ function buildLaneDrafts(concept: Concept, genesis: string, now: string): Map<st
     if (isPreferredStatus(term.status)) lane.hasPreferred = true;
   }
   for (const lane of lanes.values()) {
-    lane.spans.sort((a, b) => t(a.start) - t(b.start) || a.termText.localeCompare(b.termText));
+    lane.spans.sort(
+      (a, b) => msOf(a.start) - msOf(b.start) || a.termText.localeCompare(b.termText),
+    );
   }
   return lanes;
 }
@@ -169,7 +172,7 @@ function originLocale(lanes: Map<string, LaneDraft>): string | undefined {
       best = lane;
       continue;
     }
-    const dt = t(lane.earliest) - t(best.earliest);
+    const dt = msOf(lane.earliest) - msOf(best.earliest);
     if (dt < 0) best = lane;
     else if (dt === 0) {
       const aEn = lane.locale.toLowerCase().startsWith("en");
@@ -191,10 +194,10 @@ function originLocale(lanes: Map<string, LaneDraft>): string | undefined {
 function laneRename(lane: LaneDraft, now: string): EvolutionMilestone | undefined {
   const retired = [...lane.spans]
     .filter((s) => s.cap === "banned" || s.cap === "expired")
-    .sort((a, b) => t(b.start) - t(a.start))[0];
+    .sort((a, b) => msOf(b.start) - msOf(a.start))[0];
   const current = lane.spans
     .filter((s) => !isBannedStatus(s.status) && (s.end === null || s.cap === "bounded"))
-    .sort((a, b) => t(b.start) - t(a.start))[0];
+    .sort((a, b) => msOf(b.start) - msOf(a.start))[0];
   if (!retired || !current || retired.termText === current.termText) return undefined;
   // Require genuine temporal evidence of a handover: a real retirement date on
   // the old term, or a real start on the new one. Two undated terms (a legacy
@@ -203,16 +206,16 @@ function laneRename(lane: LaneDraft, now: string): EvolutionMilestone | undefine
   if (retired.end === null && current.startInferred) return undefined;
   // The successor must not pre-date the retired term, or the arrow reads
   // backwards (e.g. "folder → directory" when folder is the older wording).
-  if (t(current.start) < t(retired.start)) return undefined;
+  if (msOf(current.start) < msOf(retired.start)) return undefined;
   const at = maxIso([current.start, retired.end ?? retired.start]) ?? current.start;
   return {
     id: `ms:rename:${lane.locale}:${at}`,
-    at: t(at) > t(now) ? now : at,
+    at: msOf(at) > msOf(now) ? now : at,
     tone: "rename",
     kind: "rename",
     importance: TONE_IMPORTANCE.rename,
     summary: `${retired.termText} → ${current.termText}`,
-    detail: `Preferred wording in ${lane.locale} changed.`,
+    detail: t("Preferred wording in {locale} changed.", { locale: lane.locale }),
     laneKey: lane.locale,
   };
 }
@@ -242,20 +245,20 @@ function relationEvents(
       const at = from ?? concept.updatedAt ?? now;
       branches.push({
         id: `br:rename:${r.id}`,
-        at: t(at) > t(now) ? now : at,
+        at: msOf(at) > msOf(now) ? now : at,
         kind: "rename",
         relationType: r.type,
-        label: `renamed to ${other}`,
+        label: t("renamed to {concept}", { concept: other }),
         navigateId: otherId,
         importance: TONE_IMPORTANCE.rename,
       });
       milestones.push({
         id: `ms:rename:${r.id}`,
-        at: t(at) > t(now) ? now : at,
+        at: msOf(at) > msOf(now) ? now : at,
         tone: "rename",
         kind: "rename",
         importance: TONE_IMPORTANCE.rename,
-        summary: `Renamed to ${other}`,
+        summary: t("Renamed to {concept}", { concept: other }),
         ref: r.id,
         navigateId: otherId,
       });
@@ -266,7 +269,7 @@ function relationEvents(
     // (an undated relation is "always true" — it lives in the Relations panel),
     // and only once that date has arrived — a future validFrom/validTo has not
     // happened yet, so it is neither history nor allowed to stretch the axis.
-    if (from && t(from) <= t(now)) {
+    if (from && msOf(from) <= msOf(now)) {
       const tone: EvolutionTone = "relation";
       milestones.push({
         id: `ms:rel-on:${r.id}`,
@@ -275,7 +278,7 @@ function relationEvents(
         kind: "relation",
         importance:
           r.type === "COMPETITOR" ? TONE_IMPORTANCE.relation + 10 : TONE_IMPORTANCE.relation,
-        summary: `Linked ${rel} ${other}`,
+        summary: t("Linked {relation} {concept}", { relation: rel, concept: other }),
         ref: r.id,
         navigateId: otherId,
       });
@@ -284,19 +287,19 @@ function relationEvents(
         at: from,
         kind: "relation-on",
         relationType: r.type,
-        label: `${rel} ${other}`,
+        label: t("{relation} {concept}", { relation: rel, concept: other }),
         navigateId: otherId,
         importance: TONE_IMPORTANCE.relation,
       });
     }
-    if (to && t(to) <= t(now)) {
+    if (to && msOf(to) <= msOf(now)) {
       milestones.push({
         id: `ms:rel-off:${r.id}`,
         at: to,
         tone: "relation",
         kind: "relation",
         importance: TONE_IMPORTANCE.relation,
-        summary: `Unlinked ${rel} ${other}`,
+        summary: t("Unlinked {relation} {concept}", { relation: rel, concept: other }),
         ref: r.id,
         navigateId: otherId,
       });
@@ -334,7 +337,7 @@ function timelineMilestones(events: TimelineEvent[], now: string): EvolutionMile
         e.kind === "status" && tone !== "edit" ? (tone as MilestoneKind) : e.kind;
       return {
         id: e.id ?? `ms:${e.kind}:${e.at}:${e.ref ?? i}`,
-        at: t(e.at) > t(now) ? now : e.at,
+        at: msOf(e.at) > msOf(now) ? now : e.at,
         tone,
         kind,
         importance: TONE_IMPORTANCE[tone],
@@ -369,7 +372,7 @@ function contextMarkers(
     if (lane.locale === origin) continue;
     if (lane.hasGenesisSpan) continue;
     if (!lane.earliestReal) continue;
-    if (t(lane.earliestReal) <= t(genesis) + DAY) continue;
+    if (msOf(lane.earliestReal) <= msOf(genesis) + DAY) continue;
     out.push({
       id: `cx:market:${lane.locale}:${lane.earliestReal}`,
       at: lane.earliestReal,
@@ -382,13 +385,13 @@ function contextMarkers(
     if (e.kind !== "changeset" || !valid(e.at)) continue;
     out.push({
       id: `cx:cs:${e.ref ?? e.at}`,
-      at: t(e.at) > t(now) ? now : e.at,
+      at: msOf(e.at) > msOf(now) ? now : e.at,
       kind: "changeset",
       label: e.summary,
       ref: e.ref,
     });
   }
-  return out.sort((a, b) => t(a.at) - t(b.at));
+  return out.sort((a, b) => msOf(a.at) - msOf(b.at));
 }
 
 // ── Clustering (the clouds) ──────────────────────────────────────────────────
@@ -403,7 +406,7 @@ export function clusterMilestones(
   windowMs: number,
   laneKey: string | undefined,
 ): { kept: EvolutionMilestone[]; clusters: EvolutionCluster[] } {
-  const sorted = [...milestones].sort((a, b) => t(a.at) - t(b.at));
+  const sorted = [...milestones].sort((a, b) => msOf(a.at) - msOf(b.at));
   const kept: EvolutionMilestone[] = [];
   const clusters: EvolutionCluster[] = [];
   let run: EvolutionMilestone[] = [];
@@ -436,7 +439,7 @@ export function clusterMilestones(
       run.push(m);
       continue;
     }
-    const near = t(m.at) - t(run[run.length - 1].at) <= windowMs;
+    const near = msOf(m.at) - msOf(run[run.length - 1].at) <= windowMs;
     if (near) run.push(m);
     else {
       flush();
@@ -575,7 +578,7 @@ export function buildEvolutionModel(
       lane.locale !== origin &&
       !lane.hasGenesisSpan &&
       lane.earliestReal &&
-      t(lane.earliestReal) > t(genesis) + DAY
+      msOf(lane.earliestReal) > msOf(genesis) + DAY
     ) {
       lane.milestones.push({
         id: `ms:sibling:${lane.locale}:${lane.earliestReal}`,
@@ -583,8 +586,8 @@ export function buildEvolutionModel(
         tone: "sibling",
         kind: "sibling",
         importance: TONE_IMPORTANCE.sibling,
-        summary: `${lane.locale} added`,
-        detail: `A ${lane.locale} term joined the concept.`,
+        summary: t("{locale} added", { locale: lane.locale }),
+        detail: t("A {locale} term joined the concept.", { locale: lane.locale }),
         laneKey: lane.locale,
       });
     }
@@ -602,7 +605,7 @@ export function buildEvolutionModel(
       lane.locale !== origin &&
       !lane.hasGenesisSpan &&
       lane.earliestReal &&
-      t(lane.earliestReal) > t(genesis) + DAY
+      msOf(lane.earliestReal) > msOf(genesis) + DAY
     ) {
       siblingBranches.push({
         id: `br:sibling:${lane.locale}:${lane.earliestReal}`,
@@ -631,7 +634,7 @@ export function buildEvolutionModel(
       tone: "genesis",
       kind: "create",
       importance: TONE_IMPORTANCE.genesis,
-      summary: "Concept created",
+      summary: t("Concept created"),
     });
   }
   globalRaw.push(...relOut.milestones);
@@ -645,8 +648,8 @@ export function buildEvolutionModel(
     ...relOut.branches.map((b) => b.at),
     ...siblingBranches.map((b) => b.at),
   ];
-  const startMs = t(minIso(allDates) ?? genesis);
-  const endMs = Math.max(t(now), t(maxIso(allDates) ?? now));
+  const startMs = msOf(minIso(allDates) ?? genesis);
+  const endMs = Math.max(msOf(now), msOf(maxIso(allDates) ?? now));
   const unit = pickUnit(Math.max(endMs - startMs, DAY));
   const extent: EvolutionExtent = {
     start: new Date(startMs).toISOString(),
@@ -667,7 +670,7 @@ export function buildEvolutionModel(
       label: draft.locale,
       focused: false,
       importance:
-        (t(draft.latest) - startMs) / Math.max(endMs - startMs, 1) +
+        (msOf(draft.latest) - startMs) / Math.max(endMs - startMs, 1) +
         (draft.hasPreferred ? 1 : 0) +
         (draft.locale === origin ? 0.5 : 0),
       spans: draft.spans,
@@ -716,7 +719,7 @@ export function buildEvolutionModel(
     lanes,
     focusedLanes: lanes.filter((l) => l.focused),
     moreLanes: lanes.filter((l) => !l.focused),
-    branches: [...siblingBranches, ...relOut.branches].sort((a, b) => t(a.at) - t(b.at)),
+    branches: [...siblingBranches, ...relOut.branches].sort((a, b) => msOf(a.at) - msOf(b.at)),
     milestones: globalKept,
     globalClusters,
     context,

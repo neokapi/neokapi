@@ -657,7 +657,7 @@ items:
         - '**/*_test.go'
         - 'kapi/e2e/**'
       note: >-
-        the line is the dogfood workflow itself (make l10n, dogfood-sync.yml),
+        the line is the dogfood workflow itself (make l10n, converge-content.yml),
         or it already uses $(KAPI_ISO_ENV), isoEnv or kapiIsolationEnv().
     check: >-
       Every in-repo kapi run that is not the dogfood workflow sets
@@ -1228,7 +1228,7 @@ items:
         - 'bowrain/web/docs/docusaurus.config.ts'
         - 'bowrain/web/landing/**'
         - '.github/workflows/l10n.yml'
-        - '.github/workflows/dogfood-sync.yml'
+        - '.github/workflows/converge-content.yml'
         - '.github/workflows/docs-*.yml'
         - 'scripts/check-loop-output.sh'
     check: >-

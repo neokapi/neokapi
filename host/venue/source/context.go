@@ -51,7 +51,7 @@ type ContextPullResult struct {
 // what diverged. It writes nothing outside the cache: kapi.yaml is not touched,
 // the local voice store is not touched, and the profile a run resolves is
 // exactly the one the recipe binds — before this call and after it.
-func (c *BowrainSourceConnector) applyPulledContext(ctx context.Context, entries []*pb.SyncContextEntry) *ContextPullResult {
+func (c *Connector) applyPulledContext(ctx context.Context, entries []*pb.SyncContextEntry) *ContextPullResult {
 	result := &ContextPullResult{}
 	if len(entries) == 0 {
 		return result
@@ -96,7 +96,7 @@ func (c *BowrainSourceConnector) applyPulledContext(ctx context.Context, entries
 // server has it marked recipe-owned because some earlier push declared it, and
 // the push path already reports that as an undeclared collection. Saying it
 // twice, in two vocabularies, helps nobody.
-func (c *BowrainSourceConnector) recipeDivergesFrom(ctx context.Context, e *pb.SyncContextEntry) []string {
+func (c *Connector) recipeDivergesFrom(ctx context.Context, e *pb.SyncContextEntry) []string {
 	declared := c.declaredCollection(e.Name)
 	if declared == nil {
 		return nil
@@ -137,7 +137,7 @@ func (c *BowrainSourceConnector) recipeDivergesFrom(ctx context.Context, e *pb.S
 // rewrote it would make the same content read differently depending on where
 // the loop last ran. A resolution failure makes no claim at all — an
 // unreadable voice store is a fault to fix, not a divergence to announce.
-func (c *BowrainSourceConnector) voiceDivergesFrom(ctx context.Context, collection, serverProfile string) bool {
+func (c *Connector) voiceDivergesFrom(ctx context.Context, collection, serverProfile string) bool {
 	if c.app == nil || c.project == nil || c.project.Recipe == nil {
 		return false
 	}
@@ -162,7 +162,7 @@ func (c *BowrainSourceConnector) voiceDivergesFrom(ctx context.Context, collecti
 }
 
 // declaredCollection finds the recipe's collection of that name, or nil.
-func (c *BowrainSourceConnector) declaredCollection(name string) *coreproj.Collection {
+func (c *Connector) declaredCollection(name string) *coreproj.Collection {
 	if c.project == nil || c.project.Recipe == nil {
 		return nil
 	}

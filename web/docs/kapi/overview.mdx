@@ -29,7 +29,7 @@ language.
   caption="The writing loop: what you decide becomes a rule that the next look, draft and check all read."
 />
 
-## See what applies
+## See what applies {#see-what-applies}
 
 Run `kapi init` in a folder, or open it in Kapi Desktop with **Choose a
 folder**. `kapi explain` prints the project at a glance: its files and blocks,
@@ -43,7 +43,7 @@ them. kapi also writes the rules into a section of `AGENTS.md` and `CLAUDE.md`,
 which an agent loads as it starts, and rewrites it when the rules change. See
 [Context](/kapi/context).
 
-## Decide what becomes a rule
+## Decide what becomes a rule {#decide-what-becomes-a-rule}
 
 A suggestion comes from kapi's first look or from an assistant's
 `kapi context note`. Checks report a suggestion and never fail on it.
@@ -56,7 +56,7 @@ Word rules are stored in the **terms store**. Tone, style measures and pattern
 rules are stored in the **voice profile**, which the recipe binds with `defaults.voice`.
 See [Growing context](/kapi/context-decisions).
 
-## Check every edit
+## Check every edit {#check-every-edit}
 
 `kapi check <file>` runs the configured checks and prints each finding with
 its rule id. It exits `3` when a finding fails, so the same command gates CI,
@@ -71,7 +71,7 @@ accuracy and overall quality need their own review. See
 [Check content like tests](/kapi/recipes/verify-content) and the
 [check reference](/reference/checks).
 
-## Add languages when you need them
+## Add languages when you need them {#add-languages-when-you-need-them}
 
 Add a target language to the recipe when the project needs one. `kapi up` then
 translates changed content into each language, reuses earlier translations
@@ -82,7 +82,7 @@ language commands appear in
 [Add languages](/kapi/get-started/add-languages) and
 [the kapi loop](/kapi/convergence).
 
-## The engine underneath
+## The engine underneath {#the-engine-underneath}
 
 kapi runs on the open neokapi content engine: format readers read each file
 into blocks, tools and flows process them, and format writers put the edits
@@ -91,7 +91,7 @@ what they preserve; the [format evidence](/format-maturity) shows the results
 for each. `kapi help --all` lists every command, including the engine's. See
 [Framework](/framework/architecture).
 
-## Three ways to run it
+## Three ways to run it {#three-ways-to-run-it}
 
 The CLI, your agent and Kapi Desktop work on the same
 [kapi project](/reference/project-file), so a rule kept in one applies in all:
@@ -112,7 +112,7 @@ project, through a server the project connects to, as the desktop's
 **Share** tab does. See
 [Sharing context](/kapi/context-portability).
 
-## Next
+## Next {#next}
 
 - **[Your first project](/kapi/get-started/first-project)**: one project
   from an open folder to shared rules, each step in Kapi Desktop and in the

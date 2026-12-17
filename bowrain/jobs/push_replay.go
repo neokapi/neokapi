@@ -147,7 +147,9 @@ func publishPushCompleted(deps *WorkerDeps, projectID, stream, pushID string, ma
 		return
 	}
 	if !rec.changedBlocks() && rec.Collections == 0 {
-		publishPushSentForReview(deps, projectID, stream, pushID, manifest, rec)
+		if !manifest.Preview {
+			publishPushSentForReview(deps, projectID, stream, pushID, manifest, rec)
+		}
 		return
 	}
 	// The full item list rides on "items" because downstream consumers
@@ -176,8 +178,19 @@ func publishPushCompleted(deps *WorkerDeps, projectID, stream, pushID string, ma
 	if n := proposedCount(rec.Governance); n > 0 {
 		data["source_proposed"] = strconv.Itoa(n)
 	}
+	// A preview landed in an overlay: it goes out under its own type, which
+	// the consumers that start AI drafts, automations and scans do not hear.
+	typ := platev.EventPushCompleted
+	if manifest.Preview {
+		typ = platev.EventPreviewPushed
+		data[platev.DataStreamKind] = platev.StreamKindOverlay
+		if o := manifest.Origin; o != nil {
+			data[platev.DataOverlayOriginKind] = o.Kind
+			data[platev.DataOverlayOriginRef] = o.Ref
+		}
+	}
 	deps.EventBus.Publish(platev.Event{
-		Type:      platev.EventPushCompleted,
+		Type:      typ,
 		Source:    "sync-worker",
 		ProjectID: projectID,
 		Actor:     manifest.ActorID,

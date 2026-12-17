@@ -75,7 +75,7 @@ func (o VoiceRollupOptions) values() url.Values {
 // resolves the profile through a ladder (collection → stream → project →
 // workspace default) that only the server can walk. A client that recomposes
 // the rollup from per-project reads gets a different answer.
-func (c *BowrainClient) GetVoiceRollup(ctx context.Context, opts VoiceRollupOptions) (*VoiceRollup, error) {
+func (c *Client) GetVoiceRollup(ctx context.Context, opts VoiceRollupOptions) (*VoiceRollup, error) {
 	var out VoiceRollup
 	if err := c.getWorkspaceJSON(ctx, "/voice/rollup", opts.values(), &out); err != nil {
 		return nil, err

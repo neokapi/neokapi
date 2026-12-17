@@ -21,13 +21,14 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from "react-native";
-import { useTranslation } from "react-i18next";
+import { t } from "@neokapi/i18n-react/runtime";
+import { contextCopy, contextRefusedText, decidedByText } from "../../lib/labels";
 import { useCSSVariable } from "uniwind";
 
 import { useAuth } from "../../lib/auth";
 import {
   contextCardId,
-  contextCopyPrefix,
+  contextCopyKind,
   contextDecision,
   refusalCode,
   sendContextDecision,
@@ -58,7 +59,6 @@ export const ProjectChanges = memo(function ProjectChanges({
   /** A decision landed; the inbox counts have moved. */
   onDecided: () => void;
 }) {
-  const { t, i18n } = useTranslation();
   const { client } = useAuth();
   const qc = useQueryClient();
   const { width: screen } = useWindowDimensions();
@@ -96,11 +96,16 @@ export const ProjectChanges = memo(function ProjectChanges({
           contextDecision(card, action, text),
         );
         setDecided((s) => new Set([...s, id]));
-        if (result.outcome === "proposed") setNotice(t("context.outcome.proposed"));
-        else if (result.outcome === "suggested") setNotice(t("changes.suggested"));
+        if (result.outcome === "proposed") setNotice(t("Sent for review as a change set."));
+        else if (result.outcome === "suggested")
+          setNotice(
+            t(
+              "Your wording is saved as a suggestion. This workspace asks a second person to keep it.",
+            ),
+          );
         else if (result.outcome === "decided_by")
-          setNotice(t(`context.decidedBy.${result.action}`, { name: result.name }));
-        else if (result.outcome === "gone") setNotice(t("context.refused.not_pending"));
+          setNotice(decidedByText(result.action, result.name));
+        else if (result.outcome === "gone") setNotice(t("Someone reviewed this item already."));
         if (action === "keep")
           void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         else void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -113,16 +118,16 @@ export const ProjectChanges = memo(function ProjectChanges({
         // The pager's own wording where the deck's would mislead (a stale
         // card here shows again as it reads, rather than at the end), then
         // the deck's, then a plain failure.
-        const failed = t("changes.refused.failed");
-        const deckWording = i18n.exists(`context.refused.${code}`)
-          ? t(`context.refused.${code}`)
-          : failed;
-        setNotice(t(`changes.refused.${code}`, { defaultValue: deckWording }));
+        setNotice(
+          pagerRefusedText(code) ??
+            contextRefusedText(code) ??
+            t("The decision was not saved. Try again."),
+        );
       } finally {
         setBusy(null);
       }
     },
-    [client, entry.workspace, entry.project, onDecided, qc, t, i18n, deck],
+    [client, entry.workspace, entry.project, onDecided, qc, deck],
   );
 
   const onScroll = useCallback(
@@ -143,7 +148,7 @@ export const ProjectChanges = memo(function ProjectChanges({
       <Pressable
         testID={`changes-session-${entry.project}`}
         accessibilityRole="button"
-        accessibilityHint={t("changes.sessionHint")}
+        accessibilityHint="Opens every change in this project as a deck to swipe through."
         onPress={() => openContext(entry)}
         className="flex-row items-center gap-2 px-4 active:opacity-70"
       >
@@ -153,11 +158,14 @@ export const ProjectChanges = memo(function ProjectChanges({
           </Text>
           <Text className="text-muted-foreground text-[11px] tabular-nums">
             {cards.length > 0
-              ? t("changes.position", { position, count: waiting })
-              : t("changes.waiting", { count: entry.waiting })}
+              ? t("{position, number} of {count, number} waiting", { position, count: waiting })
+              : t(
+                  "{count, plural, one {{count, number} change waiting} other {{count, number} changes waiting}}",
+                  { count: entry.waiting },
+                )}
           </Text>
         </View>
-        <Text className="text-primary text-sm font-semibold">{t("changes.session")}</Text>
+        <Text className="text-primary text-sm font-semibold">Session</Text>
         <Ionicons name="chevron-forward" size={16} color={String(muted)} />
       </Pressable>
 
@@ -165,7 +173,7 @@ export const ProjectChanges = memo(function ProjectChanges({
         <Pressable
           testID="changes-notice"
           accessibilityRole="button"
-          accessibilityHint={t("common.dismiss")}
+          accessibilityHint="Dismiss"
           onPress={() => setNotice(null)}
           className="bg-warning mx-4 rounded-xl px-3 py-2"
         >
@@ -181,12 +189,14 @@ export const ProjectChanges = memo(function ProjectChanges({
           onPress={() => void deck.refetch()}
           className="mx-4 items-center gap-1 py-4"
         >
-          <Text className="text-muted-foreground text-sm">{t("common.loadFailed")}</Text>
-          <Text className="text-primary text-sm font-semibold">{t("common.retry")}</Text>
+          <Text className="text-muted-foreground text-sm">
+            Could not load this. Check your connection.
+          </Text>
+          <Text className="text-primary text-sm font-semibold">Try again</Text>
         </Pressable>
       ) : cards.length === 0 ? (
         <Text testID="changes-done" className="text-muted-foreground px-4 text-sm">
-          {t("changes.done")}
+          You have decided every change shown here. Pull to refresh for more.
         </Text>
       ) : (
         <FlatList
@@ -211,10 +221,10 @@ export const ProjectChanges = memo(function ProjectChanges({
               busy={busy === contextCardId(item)}
               onKeep={(text) => void decide(item, "keep", text)}
               onDrop={() =>
-                Alert.alert(t(`${contextCopyPrefix(item)}.retireTitle`), undefined, [
-                  { text: t("common.cancel"), style: "cancel" },
+                Alert.alert(contextCopy(contextCopyKind(item)).retireTitle, undefined, [
+                  { text: t("Cancel"), style: "cancel" },
                   {
-                    text: t("changes.drop"),
+                    text: t("Drop"),
                     style: "destructive",
                     onPress: () => void decide(item, "reject"),
                   },
@@ -227,3 +237,15 @@ export const ProjectChanges = memo(function ProjectChanges({
     </View>
   );
 });
+
+/** The pager's own wording for a refusal, where the deck's would mislead. */
+function pagerRefusedText(code: string): string | undefined {
+  switch (code) {
+    case "stale":
+      return t("This change moved since it was shown. It now shows as it reads.");
+    case "failed":
+      return t("The decision was not saved. Try again.");
+    default:
+      return undefined;
+  }
+}

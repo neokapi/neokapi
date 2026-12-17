@@ -13,7 +13,7 @@ import (
 	"github.com/neokapi/neokapi/core/editor"
 	"github.com/neokapi/neokapi/core/model"
 	coreproj "github.com/neokapi/neokapi/core/project"
-	bowrainconn "github.com/neokapi/neokapi/core/venue/connector"
+	venueconn "github.com/neokapi/neokapi/core/venue/connector"
 	"github.com/neokapi/neokapi/host"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
 )
@@ -76,7 +76,7 @@ func TestPushReadsTheBlocksACheckReads(t *testing.T) {
 		assert.Equal(t, idsAndTexts(checked[rel]), idsAndTexts(translatable(read)), "%s: the blocks push reads", rel)
 	}
 
-	_, err = conn.Push(context.Background(), bowrainconn.PushOptions{})
+	_, err = conn.Push(context.Background(), venueconn.PushOptions{})
 	require.NoError(t, err)
 	require.Len(t, srv.commits, 1)
 	commit := srv.commits[0]

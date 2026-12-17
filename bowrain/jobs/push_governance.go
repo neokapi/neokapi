@@ -1,11 +1,14 @@
 package jobs
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"iter"
 	"log/slog"
+	"maps"
 	"slices"
 	"sort"
 	"strconv"
@@ -56,28 +59,32 @@ type pushGovernor struct {
 	// of the source it holds (venue.SourceRevision).
 	source model.LocaleID
 
-	// storedID maps a block as the payload names it (row id, or the durable
-	// source id) to the row the venue holds, which is what authorship is keyed
-	// on. A block the venue does not hold yet is absent: nobody has written
-	// that translation here, so nobody can be conflicted about it.
-	storedID map[string]string
-	// unitID maps a decision's (item, unit) to the same row.
+	// rows holds the rows the venue has of the items this push names, by item
+	// and row id, which is what authorship is keyed on. A block the venue does
+	// not hold yet is absent: nobody has written that translation here, so
+	// nobody can be conflicted about it.
+	rows map[unitRef]bool
+	// unitID maps an (item, unit), as a block or a decision names it, to the
+	// same row.
 	unitID map[unitRef]string
-	// priorStatus is the rung each stored target sits on now, for the audit
-	// trail's before/after and for telling a withdrawal from a promotion.
-	priorStatus map[platstore.TargetRef]model.TargetStatus
-	// priorRevision is the revision of the translation each stored target
-	// holds now (languageRevision), and priorSource the revision of each
-	// stored row's source: the pairing a standing decision blessed. A pushed
-	// target that keeps both and lowers the rung is a withdrawal; one that
-	// changes either, an inline code included, is an edit.
-	priorRevision map[platstore.TargetRef]string
-	priorSource   map[string]string
+	// ledger holds the decisions recorded on the units this push's decisions
+	// name, under the path each has once the push has moved its files. A unit
+	// can have one and no row.
+	ledger map[unitVariantRef]venue.UnitDecision
+	// held is each translation the venue holds, by row and variant: what an
+	// approval or a withdrawal the push carries is compared with, and the
+	// audit trail's rung before the change.
+	held map[targetRef]heldTranslation
+	// priorSource is the revision of each stored row's source: with held, the
+	// pairing a standing decision blessed. A pushed target that keeps both and
+	// lowers the rung is a withdrawal; one that changes either, an inline code
+	// included, is an edit.
+	priorSource map[string]string
 	// pushedRevision is the revision of each translation this push writes over
 	// a stored target. A decision in the same push is judged against it rather
-	// than against priorRevision, because it is the translation the venue
-	// holds once the push lands.
-	pushedRevision map[platstore.TargetRef]string
+	// than against held, because it is the translation the venue holds once
+	// the push lands.
+	pushedRevision map[targetRef]string
 
 	counts   map[refusalRef]int
 	units    []venue.RefusedUnit
@@ -91,7 +98,7 @@ type pushGovernor struct {
 	// each unit this push's verdicts judge (noteWriters). The gate judges an
 	// approval of it as that person's, as it judges a person who edits and
 	// approves in one change in the editor.
-	writers map[unitVariantRef]string
+	writers map[unitVariantRef]handWriter
 
 	// priorSourceStatus is the status each stored row's source holds now.
 	priorSourceStatus map[string]model.SourceStatus
@@ -138,23 +145,34 @@ func (g *pushGovernor) refusedSourceApprovals() []refusedSourceApproval {
 // earlier push recorded keeps that push's author, so a checkout that pulled a
 // colleague's record and sends it again is not taken for its author. A write
 // of another revision by hand is the pusher's (venue.EditionWrite.ByHand),
-// and one by anybody else ends the earlier author's claim.
+// and one by anybody else ends the earlier author's claim. A file this push
+// moves has the writers recorded at the path it moves from (movedFrom), as it
+// has once the push has moved it.
 //
 // It reports an error when a store that keeps the writers failed to answer,
 // which fails the push as an unreadable authorship does.
-func (g *pushGovernor) noteWriters(ctx context.Context, deps *WorkerDeps, projectID, stream string, staged []stagedGroup, decisions []venue.UnitDecision, writes []venue.EditionWrite) error {
+func (g *pushGovernor) noteWriters(ctx context.Context, deps *WorkerDeps, projectID, stream string, staged []stagedGroup, decisions []venue.UnitDecision, writes []venue.EditionWrite, movedFrom map[string]string) error {
 	if !g.judging() {
 		return nil
 	}
-	type writer struct{ author, revision string }
-	known := map[unitVariantRef]writer{}
+	known := map[unitVariantRef]handWriter{}
 	if ws, ok := deps.ContentStore.(platstore.EditionWriterStore); ok {
-		rows, err := ws.EditionWriters(ctx, projectID, stream, judgedItems(staged, decisions))
+		items := judgedItems(staged, decisions)
+		for _, item := range items {
+			if from := movedFrom[item]; from != "" && !slices.Contains(items, from) {
+				items = append(items, from)
+			}
+		}
+		rows, err := ws.EditionWriters(ctx, projectID, stream, items)
 		if err != nil {
 			return fmt.Errorf("read who wrote the translations the push judges: %w", err)
 		}
-		for _, r := range rows {
-			known[unitVariantRef{item: r.ItemName, unit: r.Unit, variant: r.Variant}] = writer{author: r.Author, revision: r.Revision}
+		recordedAt := func(r platstore.EditionWriter) string { return r.ItemName }
+		for path, r := range afterMoves(rows, recordedAt, movedFrom) {
+			ref := unitVariantRef{item: path, unit: r.Unit, variant: r.Variant}
+			if _, stands := known[ref]; !stands {
+				known[ref] = handWriter{author: r.Author, revision: r.Revision}
+			}
 		}
 	}
 	for _, w := range writes {
@@ -164,16 +182,69 @@ func (g *pushGovernor) noteWriters(ctx context.Context, deps *WorkerDeps, projec
 		case had && prev.revision == w.Revision:
 			// The write an earlier push recorded, sent again.
 		case w.ByHand():
-			known[ref] = writer{author: g.actor, revision: w.Revision}
+			known[ref] = handWriter{author: g.actor, revision: w.Revision}
 		case had:
 			delete(known, ref)
 		}
 	}
-	g.writers = make(map[unitVariantRef]string, len(known))
-	for ref, w := range known {
-		g.writers[ref] = w.author
-	}
+	g.writers = known
 	return nil
+}
+
+// standingDecisions leaves one record for each unit and variant: the one the
+// ledger would hold after taking them in order. The later by record time
+// stands, and of two with one time, or with none, the later in the list, as
+// the store has it (DecisionStore.UpsertUnitDecisions). The gate then judges
+// the record that is written and no other.
+func standingDecisions(decisions []venue.UnitDecision) []venue.UnitDecision {
+	at := make(map[unitVariantRef]int, len(decisions))
+	out := make([]venue.UnitDecision, 0, len(decisions))
+	for _, d := range decisions {
+		ref := unitVariantRef{item: d.ItemName, unit: d.Unit, variant: d.Variant}
+		i, seen := at[ref]
+		if !seen {
+			at[ref] = len(out)
+			out = append(out, d)
+			continue
+		}
+		if prior := out[i]; prior.Updated != "" && d.Updated != "" && d.Updated < prior.Updated {
+			continue
+		}
+		out[i] = d
+	}
+	return out
+}
+
+// handWriter is who wrote one revision of a translation by hand. They are not
+// the author of any other revision.
+type handWriter struct{ author, revision string }
+
+// wrote reports whether somebody is recorded writing revision. An empty
+// revision names no wording, so nobody is.
+func (w handWriter) wrote(revision string) bool {
+	return w.author != "" && revision != "" && w.revision == revision
+}
+
+// afterMoves yields each record with the path it is at once the push has moved
+// its files: the new path for a record at a path a file moves from, and its own
+// path for any other. The records of moving files come first, so where two have
+// the same path, unit and variant, the first is the one the rename keeps.
+func afterMoves[R any](records []R, recordedAt func(R) string, movedFrom map[string]string) iter.Seq2[string, R] {
+	movedTo := make(map[string]string, len(movedFrom))
+	for to, from := range movedFrom {
+		movedTo[from] = to
+	}
+	return func(yield func(string, R) bool) {
+		for _, moving := range []bool{true, false} {
+			for _, r := range records {
+				at := recordedAt(r)
+				to, moves := movedTo[at]
+				if moves == moving && !yield(cmp.Or(to, at), r) {
+					return
+				}
+			}
+		}
+	}
 }
 
 // judgedItems names the items a push's verdicts are about: the items its
@@ -297,6 +368,12 @@ type acceptedKey struct{ blockID, item, unit, locale string }
 // reading: demoting on an unanswerable question would silently discard an
 // approval the pusher was entitled to make, and the content is not lost by a
 // failed push (the producer still holds it and sends it again).
+//
+// movedFrom names the files this push moves, by the path it puts each at, with
+// the path the venue holds it at until the transition (identityPlan.MovedFrom).
+// The rows and the permissions are read here rather than after the move,
+// because the lookups use connections of their own, which a push must not wait
+// for while it holds its transaction.
 func newPushGovernor(
 	ctx context.Context,
 	deps *WorkerDeps,
@@ -306,6 +383,7 @@ func newPushGovernor(
 	reach *PushReviewReach,
 	staged []stagedGroup,
 	decisions []venue.UnitDecision,
+	movedFrom map[string]string,
 ) (*pushGovernor, error) {
 	tool, _ := platev.ToolFromContext(ctx)
 	g := &pushGovernor{
@@ -314,12 +392,12 @@ func newPushGovernor(
 		tool:           tool.Name,
 		viaToken:       tool.Name != "" || (reach != nil && reach.APIToken),
 		source:         source,
-		storedID:       map[string]string{},
+		rows:           map[unitRef]bool{},
 		unitID:         map[unitRef]string{},
-		priorStatus:    map[platstore.TargetRef]model.TargetStatus{},
-		priorRevision:  map[platstore.TargetRef]string{},
+		ledger:         map[unitVariantRef]venue.UnitDecision{},
+		held:           map[targetRef]heldTranslation{},
 		priorSource:    map[string]string{},
-		pushedRevision: map[platstore.TargetRef]string{},
+		pushedRevision: map[targetRef]string{},
 		counts:         map[refusalRef]int{},
 		accepted:       map[acceptedKey]acceptedRung{},
 		withdrawals:    map[unitVariantRef]int{},
@@ -337,7 +415,9 @@ func newPushGovernor(
 	// Whether a push withdraws an established unit is a question about the rows the
 	// venue holds, so they are read before deciding whether there is anything
 	// to judge at all.
-	g.loadPriorRows(ctx, deps, projectID, stream, staged, decisions)
+	if err := g.loadPriorRows(ctx, deps, projectID, stream, staged, decisions, movedFrom); err != nil {
+		return nil, err
+	}
 	g.indexPushedTargets(staged)
 	g.indexPushedSources(staged)
 	approvesSource := g.approvesAnySource(staged)
@@ -362,18 +442,18 @@ func newPushGovernor(
 	// the push could exercise.
 	authority := boundAuthority(deps.ReviewAuthority, reach)
 
-	locales := verdictLocales(staged, decisions)
+	locales := verdictVariants(staged, decisions)
 	if approvesSource && source != "" && !slices.Contains(locales, string(source)) {
 		locales = append(locales, string(source))
 		sort.Strings(locales)
 	}
 
-	blockIDs := make([]string, 0, len(g.storedID))
+	blockIDs := make([]string, 0, len(g.rows))
 	seen := map[string]bool{}
-	for _, id := range g.storedID {
-		if id != "" && !seen[id] {
-			seen[id] = true
-			blockIDs = append(blockIDs, id)
+	for row := range g.rows {
+		if !seen[row.unit] {
+			seen[row.unit] = true
+			blockIDs = append(blockIDs, row.unit)
 		}
 	}
 	for _, id := range g.unitID {
@@ -411,28 +491,97 @@ func newPushGovernor(
 		return nil, err
 	}
 	g.gate = gate
+	// Every permission the transition may ask for is looked up here, before it
+	// opens, because a lookup uses a connection of its own.
+	for _, locale := range g.judgedLanguages(staged, decisions, locales) {
+		g.permits.Allows(locale)
+	}
+	if err := g.err(); err != nil {
+		return nil, err
+	}
 	return g, nil
+}
+
+// judgedLanguages is every language this push states something about that the
+// gate may be asked about: the languages of its verdicts, of the translations
+// it withdraws an approval from, and of every decision record, because the
+// ledger may hold an approval of any of them by the time the push applies.
+func (g *pushGovernor) judgedLanguages(staged []stagedGroup, decisions []venue.UnitDecision, verdicts []string) []string {
+	set := map[string]bool{}
+	for _, v := range verdicts {
+		set[decisionLocale(venue.UnitDecision{Variant: v})] = true
+	}
+	for _, d := range decisions {
+		set[decisionLocale(d)] = true
+	}
+	for _, group := range staged {
+		for _, b := range group.Blocks {
+			if b == nil {
+				continue
+			}
+			blockID := g.rowFor(group.ItemName, b)
+			for key, target := range b.EachEdition {
+				if g.withdrawsEstablished(blockID, b, key, target) {
+					set[string(key.Locale)] = true
+				}
+			}
+		}
+	}
+	delete(set, "")
+	return slices.Sorted(maps.Keys(set))
+}
+
+// errJudgeAgain reports that the decisions ledger has moved since the push was
+// judged, so that a record in it needs an answer the gate did not prepare. The
+// push is judged again from the start, outside the transition.
+var errJudgeAgain = errors.New("the decisions changed while this push was judged; push again")
+
+// answersFor reports errJudgeAgain when a record of this push withdraws an
+// approval held in the ledger and the gate is not ready to say whether the
+// pusher may: it never opened, because the ledger held no such approval when
+// the push was judged, or it has no answer for the language. It runs before
+// the gate changes anything the push carries, so a second judgement starts
+// from what the push sent.
+func (g *pushGovernor) answersFor(held, decisions []venue.UnitDecision) error {
+	ledger := make(map[unitVariantRef]venue.UnitDecision, len(held))
+	for _, d := range held {
+		ledger[unitVariantRef{item: d.ItemName, unit: d.Unit, variant: d.Variant}] = d
+	}
+	for _, d := range decisions {
+		prior, ok := ledger[unitVariantRef{item: d.ItemName, unit: d.Unit, variant: d.Variant}]
+		if !ok || d.CarriesVerdict() || !withdrawsInRecord(prior, d) {
+			continue
+		}
+		if g.gate == nil {
+			return errJudgeAgain
+		}
+		locale := decisionLocale(d)
+		if !g.viaToken && locale != "" && !g.permits.Answered(locale) {
+			return errJudgeAgain
+		}
+	}
+	return nil
 }
 
 // loadPriorRows reads, once per item, the rows the venue already holds: the
 // join between what the payload calls a block and what authorship is keyed on,
 // and the rung each target sits on now.
 //
-// Best-effort per item. An item the venue has never held has no prior rows and
-// no authorship, which is the correct answer for content arriving for the first
-// time rather than a failure to look.
+// An item the venue has never held has no prior rows and no authorship, which
+// is the correct answer for content arriving for the first time. A read that
+// fails is an error, because a withdrawal nobody could look for is not one that
+// is not there.
 func (g *pushGovernor) loadPriorRows(
 	ctx context.Context,
 	deps *WorkerDeps,
 	projectID, stream string,
 	staged []stagedGroup,
 	decisions []venue.UnitDecision,
-) {
-	items := map[string]bool{}
+	movedFrom map[string]string,
+) error {
 	var looseIDs []string
 	for _, group := range staged {
 		if group.ItemName != "" {
-			items[group.ItemName] = true
 			continue
 		}
 		for _, b := range group.Blocks {
@@ -441,23 +590,12 @@ func (g *pushGovernor) loadPriorRows(
 			}
 		}
 	}
-	for _, d := range decisions {
-		if d.ItemName != "" {
-			items[d.ItemName] = true
-		}
-	}
-
-	names := make([]string, 0, len(items))
-	for name := range items {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	for _, itemName := range names {
+	for _, itemName := range judgedItems(staged, decisions) {
 		rows, err := deps.ContentStore.GetBlocks(ctx, platstore.BlockQuery{
-			ProjectID: projectID, Stream: stream, ItemName: itemName,
+			ProjectID: projectID, Stream: stream, ItemName: cmp.Or(movedFrom[itemName], itemName),
 		})
 		if err != nil {
-			continue // an item the venue does not hold yet
+			return fmt.Errorf("read what the venue holds of %q: %w", itemName, err)
 		}
 		g.indexRows(itemName, rows)
 	}
@@ -465,25 +603,61 @@ func (g *pushGovernor) loadPriorRows(
 		rows, err := deps.ContentStore.GetBlocks(ctx, platstore.BlockQuery{
 			ProjectID: projectID, Stream: stream, IDs: looseIDs, Limit: len(looseIDs),
 		})
-		if err == nil {
-			g.indexRows("", rows)
+		if err != nil {
+			return fmt.Errorf("read the rows the push names by id: %w", err)
+		}
+		g.indexRows("", rows)
+	}
+	return g.loadLedger(ctx, deps, projectID, stream, decisions, movedFrom)
+}
+
+// loadLedger reads the decisions recorded on the units the push's decisions
+// name, and files each under the path it is recorded at once the push has moved
+// its files.
+func (g *pushGovernor) loadLedger(ctx context.Context, deps *WorkerDeps, projectID, stream string, decisions []venue.UnitDecision, movedFrom map[string]string) error {
+	units := make([]platstore.ItemUnit, 0, len(decisions))
+	for _, d := range decisions {
+		if d.ItemName == "" {
+			continue
+		}
+		units = append(units, platstore.ItemUnit{ItemName: d.ItemName, Unit: d.Unit})
+		if from := movedFrom[d.ItemName]; from != "" {
+			units = append(units, platstore.ItemUnit{ItemName: from, Unit: d.Unit})
 		}
 	}
+	if len(units) == 0 {
+		return nil
+	}
+	index, ok := platstore.DecisionIndex(deps.ContentStore)
+	if !ok {
+		return errors.New("this deployment cannot look up the decisions a push names")
+	}
+	held, err := index.UnitDecisionsOf(ctx, projectID, stream, units)
+	if err != nil {
+		return err
+	}
+	recordedAt := func(d venue.UnitDecision) string { return d.ItemName }
+	for path, d := range afterMoves(held, recordedAt, movedFrom) {
+		ref := unitVariantRef{item: path, unit: d.Unit, variant: d.Variant}
+		if _, stands := g.ledger[ref]; !stands {
+			d.ItemName = path
+			g.ledger[ref] = d
+		}
+	}
+	return nil
 }
 
 // indexRows records one item's rows under every name the payload may use for
 // them, the rung each of their targets holds, and the pairing each holds: the
-// translation's revision and the source's. The maps are keyed by language, so
-// a language's own edition fills its entry and a tone or channel variant fills
-// it only when the row holds no such edition.
+// translation's revision and the source's. A language's
+// tone and channel variants each have an entry of their own.
 func (g *pushGovernor) indexRows(itemName string, rows []*venue.StoredBlock) {
 	for _, row := range rows {
 		if row == nil || row.ID == "" {
 			continue
 		}
-		g.storedID[row.ID] = row.ID
-		if row.SourceID != "" {
-			g.storedID[row.SourceID] = row.ID
+		g.rows[unitRef{item: itemName, unit: row.ID}] = true
+		if itemName != "" && row.SourceID != "" {
 			g.unitID[unitRef{item: itemName, unit: row.SourceID}] = row.ID
 		}
 		if row.Block == nil {
@@ -498,14 +672,22 @@ func (g *pushGovernor) indexRows(itemName string, rows []*venue.StoredBlock) {
 			if key == auth {
 				continue
 			}
-			ref := platstore.TargetRef{BlockID: row.ID, Locale: string(key.Locale)}
-			if _, filled := g.priorRevision[ref]; filled && !isLanguageEdition(key) {
-				continue
+			g.held[targetRef{blockID: row.ID, variant: variantText(key)}] = heldTranslation{
+				status: model.TargetStatus(target.Status), revision: model.RunsRevision(key, target.Runs),
 			}
-			g.priorStatus[ref] = model.TargetStatus(target.Status)
-			g.priorRevision[ref] = languageRevision(key.Locale, target.Runs)
 		}
 	}
+}
+
+// targetRef names one translation of a stored row: a language's own, or one
+// of its tone or channel variants.
+type targetRef struct{ blockID, variant string }
+
+// heldTranslation is the rung of a stored translation and the revision of the
+// wording it was given to.
+type heldTranslation struct {
+	status   model.TargetStatus
+	revision string
 }
 
 // withdrawsEstablished reports whether a pushed target takes back an established unit the
@@ -514,24 +696,13 @@ func (g *pushGovernor) indexRows(itemName string, rows []*venue.StoredBlock) {
 // A pushed target that changes the translation or arrives with a moved source
 // is an edit, and the web's editor lowers an edited target without asking
 // anybody, so the worker does too.
-func (g *pushGovernor) withdrawsEstablished(blockID string, b *model.Block, locale string, target model.Edition) bool {
-	if blockID == "" {
+func (g *pushGovernor) withdrawsEstablished(blockID string, b *model.Block, key model.EditionKey, target model.Edition) bool {
+	held := g.held[targetRef{blockID: blockID, variant: variantText(key)}]
+	if held.status != model.TargetStatusEstablished || model.TargetStatus(target.Status).Rank() >= model.TargetStatusEstablished.Rank() {
 		return false
 	}
-	ref := platstore.TargetRef{BlockID: blockID, Locale: locale}
-	if g.priorStatus[ref] != model.TargetStatusEstablished || model.TargetStatus(target.Status).Rank() >= model.TargetStatusEstablished.Rank() {
-		return false
-	}
-	return g.priorRevision[ref] == languageRevision(model.LocaleID(locale), target.Runs) &&
+	return held.revision == model.RunsRevision(key, target.Runs) &&
 		g.priorSource[blockID] == venue.SourceRevision(b, g.source)
-}
-
-// languageRevision is the revision of a translation into locale with content
-// runs, as a decision on the language's own edition names it
-// (model.TargetRevision). The governor's maps hold one translation per
-// language, so every edition they hold is named this way.
-func languageRevision(locale model.LocaleID, runs []model.Run) string {
-	return model.RunsRevision(model.Variant(locale), runs)
 }
 
 // withdrawsInRecord reports whether a decision record takes back an established unit the
@@ -548,22 +719,25 @@ func withdrawsInRecord(held, d venue.UnitDecision) bool {
 		d.Basis != "" && d.Basis == held.Basis
 }
 
-// withdrawsAny reports whether anything in this push takes back an established unit, by
-// the rows the venue holds. It decides whether the gate opens for a push that
-// carries no verdict; the ledger itself is read inside the transition.
+// withdrawsAny reports whether anything in this push takes back an established
+// unit, by the rows the venue holds and by the decisions its ledger holds on the
+// units the push names. A unit can have a decision and no row, because its block
+// was removed or never stored. It decides whether the gate opens for a push that
+// carries no verdict; the transition then judges each record against the ledger
+// it reads itself (vetDecisions).
 func (g *pushGovernor) withdrawsAny(staged []stagedGroup, decisions []venue.UnitDecision) bool {
 	for _, group := range staged {
 		for _, b := range group.Blocks {
 			if b == nil {
 				continue
 			}
-			blockID := g.rowFor(b)
+			blockID := g.rowFor(group.ItemName, b)
 			auth := b.Authoritative(model.AuthorityPolicy{})
 			for key, target := range b.EachEdition {
 				if key == auth {
 					continue
 				}
-				if g.withdrawsEstablished(blockID, b, string(key.Locale), target) {
+				if g.withdrawsEstablished(blockID, b, key, target) {
 					return true
 				}
 			}
@@ -573,60 +747,65 @@ func (g *pushGovernor) withdrawsAny(staged []stagedGroup, decisions []venue.Unit
 		if d.CarriesVerdict() {
 			continue
 		}
+		if held, ok := g.ledger[unitVariantRef{item: d.ItemName, unit: d.Unit, variant: d.Variant}]; ok && withdrawsInRecord(held, d) {
+			return true
+		}
 		blockID := g.unitID[unitRef{item: d.ItemName, unit: d.Unit}]
 		locale := decisionLocale(d)
 		if blockID == "" || locale == "" {
 			continue
 		}
-		ref := platstore.TargetRef{BlockID: blockID, Locale: locale}
-		if g.priorStatus[ref] == model.TargetStatusEstablished &&
+		held := g.held[targetRef{blockID: blockID, variant: d.Variant}]
+		if held.status == model.TargetStatusEstablished &&
 			model.TargetStatus(d.Status).Rank() < model.TargetStatusEstablished.Rank() &&
-			d.Revision == g.priorRevision[ref] && d.Basis == g.priorSource[blockID] {
+			d.Revision == held.revision && d.Basis == g.priorSource[blockID] {
 			return true
 		}
 	}
 	return false
 }
 
-// rowFor resolves the row a payload block names, joined the way the rest of the
-// push joins it: by row id, then by the durable structural name.
-func (g *pushGovernor) rowFor(b *model.Block) string {
+// rowFor resolves the row of itemName a payload block names, as the store
+// resolves it: by row id, then by the durable key within the item. A block
+// with no item names a row by its id alone.
+func (g *pushGovernor) rowFor(itemName string, b *model.Block) string {
 	if b == nil {
 		return ""
 	}
-	if id, ok := g.storedID[b.ID]; ok {
-		return id
+	if g.rows[unitRef{item: itemName, unit: b.ID}] {
+		return b.ID
 	}
-	if b.Name != "" {
-		if id, ok := g.storedID[b.Name]; ok {
-			return id
-		}
+	if itemName == "" {
+		return ""
 	}
-	return ""
+	return g.unitID[unitRef{item: itemName, unit: convergence.BlockKey(b)}]
 }
 
-// allow puts one (block, locale) pair to the gate. It counts the refusal for
+// allow puts one translation to the gate: the permission is for its language,
+// and the author is the one who wrote this variant. It counts the refusal for
 // the report; countRefusal is false when the caller counts it itself. A
 // translation somebody wrote by hand on their checkout is judged as theirs.
 //
-// newRevision says the verdict judges a revision of the translation the venue
-// did not hold before this push. Unless somebody is recorded writing that
+// revision is the revision of the translation the verdict judges, and
+// newRevision says the venue did not hold it before this push. Unless somebody is recorded writing that
 // revision by hand, it is the pusher's to answer for (RecordDirector).
-func (g *pushGovernor) allow(blockID string, at unitVariantRef, locale, kind string, countRefusal, newRevision bool) (bool, string) {
+func (g *pushGovernor) allow(blockID string, at unitVariantRef, locale, kind, revision string, countRefusal, newRevision bool) (bool, string) {
 	if g.viaToken {
 		// A token reviews nothing: a person reviews with their own sign-in.
 		g.refuseForToken(at, locale, kind)
 		return false, venue.RefusedTokenApproval
 	}
 	key := gateKey(blockID, at.item, at.unit)
-	switch author := g.writers[at]; {
-	case author != "":
-		g.gate.WrittenBy(key, locale, author)
+	var err error
+	switch w := g.writers[at]; {
+	case w.wrote(revision):
+		err = g.gate.AllowVariantBy(key, at.variant, locale, w.author)
 	case newRevision:
 		// Whatever the push declared about how it was written.
-		g.gate.WrittenBy(key, locale, g.actor)
+		err = g.gate.AllowVariantBy(key, at.variant, locale, g.actor)
+	default:
+		err = g.gate.AllowVariant(key, at.variant, locale)
 	}
-	err := g.gate.Allow(key, locale)
 	if err == nil {
 		return true, ""
 	}
@@ -755,7 +934,8 @@ func (g *pushGovernor) vetTargets(staged []stagedGroup) {
 			if b == nil {
 				continue
 			}
-			blockID := g.rowFor(b)
+			blockID := g.rowFor(group.ItemName, b)
+			unit := convergence.BlockKey(b)
 			auth := b.Authoritative(model.AuthorityPolicy{})
 			for key, target := range b.EachEdition {
 				if key == auth {
@@ -763,36 +943,54 @@ func (g *pushGovernor) vetTargets(staged []stagedGroup) {
 				}
 				status := model.TargetStatus(target.Status)
 				locale := string(key.Locale)
-				prior := g.priorStatus[platstore.TargetRef{BlockID: blockID, Locale: locale}]
-				if g.withdrawsEstablished(blockID, b, locale, target) {
+				held := g.held[targetRef{blockID: blockID, variant: variantText(key)}]
+				if g.withdrawsEstablished(blockID, b, key, target) {
 					allowed, reason := g.allowWithdrawal(locale)
 					if allowed {
-						g.noteAccepted(blockID, group.ItemName, b.Name, locale, prior, status)
+						g.noteAccepted(blockID, group.ItemName, unit, locale, held.status, status)
 						continue
 					}
-					g.refuseWithdrawal(group.ItemName, b.Name, variantText(key), locale, reason)
-					target.Status = model.Status(prior)
+					g.refuseWithdrawal(group.ItemName, unit, variantText(key), locale, reason)
+					target.Status = model.Status(held.status)
 					b.SetEdition(key, target)
 					continue
 				}
 				if status.Rank() <= model.TargetStatusTranslated.Rank() {
 					continue
 				}
-				if status.Rank() <= prior.Rank() {
-					// The venue already holds this rung, or a higher one. The
-					// push claims nothing new, so there is nothing to judge,
-					// and judging it would let a pusher without review
-					// permission UNDO an approval by sending it back.
+				revision := model.RunsRevision(key, target.Runs)
+				newWording := held.revision != revision
+				if newWording {
+					// The rung the venue holds was given to other wording, or
+					// the venue holds no translation here. It says nothing
+					// about this one, which lands as unreviewed if refused.
+					held = heldTranslation{}
+				}
+				if blockID != "" && !newWording && g.priorSource[blockID] != venue.SourceRevision(b, g.source) {
+					// The approval was of the earlier source. The store takes
+					// it off when the source changes, and would not for a
+					// second copy of the block in the same push. A new
+					// approval of this pairing comes as a decision record.
+					target.Status = model.Status(refusedRung(target.Runs, ""))
+					b.SetEdition(key, target)
 					continue
 				}
-				at := unitVariantRef{item: group.ItemName, unit: convergence.BlockKey(b), variant: variantText(key)}
-				allowed, reason := g.allow(blockID, at, locale, venue.VerdictApproval, true, g.bringsNewRevision(blockID, locale))
+				if status.Rank() <= held.status.Rank() {
+					// The venue already holds this wording at this rung, or a
+					// higher one. The push claims nothing new, so there is
+					// nothing to judge, and judging it would let a pusher
+					// without review permission UNDO an approval by sending it
+					// back.
+					continue
+				}
+				at := unitVariantRef{item: group.ItemName, unit: unit, variant: variantText(key)}
+				allowed, reason := g.allow(blockID, at, locale, venue.VerdictApproval, revision, true, blockID != "" && newWording)
 				if allowed {
-					g.noteAccepted(blockID, group.ItemName, b.Name, locale, prior, status)
+					g.noteAccepted(blockID, group.ItemName, unit, locale, held.status, status)
 					continue
 				}
-				g.noteUnit(group.ItemName, b.Name, variantText(key), reason)
-				target.Status = model.Status(refusedRung(target.Runs, prior))
+				g.noteUnit(group.ItemName, unit, variantText(key), reason)
+				target.Status = model.Status(refusedRung(target.Runs, held.status))
 				b.SetEdition(key, target)
 			}
 		}
@@ -916,14 +1114,26 @@ func (g *pushGovernor) vetDecisions(held []venue.UnitDecision, decisions []venue
 			continue
 		}
 		blockID := g.unitID[unitRef{item: d.ItemName, unit: d.Unit}]
-		allowed, reason := g.allow(blockID, ref, locale, kind, false, g.judgesNewRevision(blockID, locale, d.Revision))
+		target := targetRef{blockID: blockID, variant: d.Variant}
+		revision := d.Revision
+		if revision == "" {
+			// A record that names no revision judges the translation the
+			// venue holds once this push lands.
+			revision, _ = g.currentTargetRevision(target)
+		}
+		allowed, reason := g.allow(blockID, ref, locale, kind, revision, false, g.judgesNewRevision(target, d.Revision))
 		if !allowed {
 			refuse(reason)
 			continue
 		}
 		d.DecidedBy = g.actor
-		priorRung := g.priorStatus[platstore.TargetRef{BlockID: blockID, Locale: locale}]
-		g.noteAccepted(blockID, d.ItemName, d.Unit, locale, priorRung, model.TargetStatus(d.Status))
+		// The rung the venue holds counts as the one before only when it was
+		// given to the pairing this verdict is about.
+		held := g.held[targetRef{blockID: blockID, variant: d.Variant}]
+		if (d.Revision != "" && d.Revision != held.revision) || (d.Basis != "" && d.Basis != g.priorSource[blockID]) {
+			held = heldTranslation{}
+		}
+		g.noteAccepted(blockID, d.ItemName, d.Unit, locale, held.status, model.TargetStatus(d.Status))
 		out = append(out, d)
 	}
 	return out
@@ -943,16 +1153,6 @@ func sameVerdict(a, b venue.UnitDecision) bool {
 		a.ReviewState == b.ReviewState &&
 		a.Revision == b.Revision &&
 		a.Basis == b.Basis
-}
-
-// carriesRejection reports whether any decision record is a rejection.
-func carriesRejection(decisions []venue.UnitDecision) bool {
-	for _, d := range decisions {
-		if d.ReviewState == venue.ReviewStateRejected {
-			return true
-		}
-	}
-	return false
 }
 
 // rejectionsToRedraft names the units whose draft mark this push's rejections
@@ -981,7 +1181,7 @@ func (g *pushGovernor) rejectionsToRedraft(held, written []venue.UnitDecision) [
 		if blockID == "" || locale == "" {
 			continue
 		}
-		if current, ok := g.currentTargetRevision(blockID, locale); !ok || current != d.Revision {
+		if current, ok := g.currentTargetRevision(targetRef{blockID: blockID, variant: d.Variant}); !ok || current != d.Revision {
 			continue
 		}
 		clears = append(clears, platstore.DraftBasis{ItemName: d.ItemName, Unit: d.Unit, Variant: d.Variant})
@@ -990,12 +1190,11 @@ func (g *pushGovernor) rejectionsToRedraft(held, written []venue.UnitDecision) [
 }
 
 // indexPushedTargets records the revision of each translation the push writes
-// over a target the venue already holds, a language's own edition before its
-// tone and channel variants, as indexRows does.
+// over a target the venue already holds, as indexRows does.
 func (g *pushGovernor) indexPushedTargets(staged []stagedGroup) {
 	for _, group := range staged {
 		for _, b := range group.Blocks {
-			blockID := g.rowFor(b)
+			blockID := g.rowFor(group.ItemName, b)
 			if blockID == "" {
 				continue
 			}
@@ -1004,11 +1203,7 @@ func (g *pushGovernor) indexPushedTargets(staged []stagedGroup) {
 				if key == auth {
 					continue
 				}
-				ref := platstore.TargetRef{BlockID: blockID, Locale: string(key.Locale)}
-				if _, filled := g.pushedRevision[ref]; filled && !isLanguageEdition(key) {
-					continue
-				}
-				g.pushedRevision[ref] = languageRevision(key.Locale, target.Runs)
+				g.pushedRevision[targetRef{blockID: blockID, variant: variantText(key)}] = model.RunsRevision(key, target.Runs)
 			}
 		}
 	}
@@ -1016,33 +1211,31 @@ func (g *pushGovernor) indexPushedTargets(staged []stagedGroup) {
 
 // bringsNewRevision reports whether the push writes a revision of the target
 // the venue does not hold now.
-func (g *pushGovernor) bringsNewRevision(blockID, locale string) bool {
-	ref := platstore.TargetRef{BlockID: blockID, Locale: locale}
+func (g *pushGovernor) bringsNewRevision(ref targetRef) bool {
 	pushed, ok := g.pushedRevision[ref]
-	return ok && pushed != g.priorRevision[ref]
+	return ok && pushed != g.held[ref].revision
 }
 
 // judgesNewRevision reports whether a decision judges a revision of the
 // target the venue did not hold before this push: one the push writes, or
 // one the venue never stored. A decision that names no revision judges the
 // one the push writes.
-func (g *pushGovernor) judgesNewRevision(blockID, locale, revision string) bool {
+func (g *pushGovernor) judgesNewRevision(ref targetRef, revision string) bool {
 	if revision == "" {
-		return g.bringsNewRevision(blockID, locale)
+		return g.bringsNewRevision(ref)
 	}
-	return revision != g.priorRevision[platstore.TargetRef{BlockID: blockID, Locale: locale}]
+	return revision != g.held[ref].revision
 }
 
 // currentTargetRevision is the revision of the translation the venue holds for
 // a target once this push lands: the one the push writes, or else the one
 // stored now. It reports false when the venue holds no translation for it.
-func (g *pushGovernor) currentTargetRevision(blockID, locale string) (string, bool) {
-	ref := platstore.TargetRef{BlockID: blockID, Locale: locale}
+func (g *pushGovernor) currentTargetRevision(ref targetRef) (string, bool) {
 	if r, ok := g.pushedRevision[ref]; ok {
 		return r, true
 	}
-	r, ok := g.priorRevision[ref]
-	return r, ok
+	held, ok := g.held[ref]
+	return held.revision, ok
 }
 
 // dropStaleRejections removes every rejection that names a translation other
@@ -1068,7 +1261,7 @@ func (g *pushGovernor) dropStaleRejections(held, decisions []venue.UnitDecision)
 		}
 		blockID := g.unitID[unitRef{item: d.ItemName, unit: d.Unit}]
 		locale := decisionLocale(d)
-		current, ok := g.currentTargetRevision(blockID, locale)
+		current, ok := g.currentTargetRevision(targetRef{blockID: blockID, variant: d.Variant})
 		if blockID == "" || locale == "" || !ok || current == d.Revision {
 			out = append(out, d)
 			continue
@@ -1159,9 +1352,9 @@ func carriesVerdict(staged []stagedGroup, decisions []venue.UnitDecision) bool {
 	return false
 }
 
-// verdictLocales is every language a verdict in this push names, for the one
-// authorship query the gate opens with.
-func verdictLocales(staged []stagedGroup, decisions []venue.UnitDecision) []string {
+// verdictVariants is every language, and every tone or channel variant, that a
+// verdict in this push names, for the one authorship query the gate opens with.
+func verdictVariants(staged []stagedGroup, decisions []venue.UnitDecision) []string {
 	set := map[string]bool{}
 	for _, group := range staged {
 		for _, b := range group.Blocks {
@@ -1171,7 +1364,7 @@ func verdictLocales(staged []stagedGroup, decisions []venue.UnitDecision) []stri
 			auth := b.Authoritative(model.AuthorityPolicy{})
 			for key, target := range b.EachEdition {
 				if key != auth && model.TargetStatus(target.Status).Rank() > model.TargetStatusTranslated.Rank() {
-					set[string(key.Locale)] = true
+					set[variantText(key)] = true
 				}
 			}
 		}
@@ -1180,8 +1373,8 @@ func verdictLocales(staged []stagedGroup, decisions []venue.UnitDecision) []stri
 		if !d.CarriesVerdict() {
 			continue
 		}
-		if locale := decisionLocale(d); locale != "" {
-			set[locale] = true
+		if decisionLocale(d) != "" {
+			set[d.Variant] = true
 		}
 	}
 	out := make([]string, 0, len(set))

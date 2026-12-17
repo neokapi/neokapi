@@ -8,7 +8,7 @@ import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from "react-native";
-import { useTranslation } from "react-i18next";
+import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 import { useCSSVariable } from "uniwind";
 
 import { Chip } from "../../../../../components/explore/parts";
@@ -18,11 +18,10 @@ import { usePinned } from "../../../../../lib/pinned";
 import { routeValue } from "../../../../../lib/routeParams";
 
 function Fact({ value, label, tone }: { value: number; label: string; tone?: string }) {
-  const { i18n } = useTranslation();
   return (
     <View className="min-w-24 gap-0.5">
       <Text className={`text-2xl font-semibold tabular-nums ${tone ?? "text-foreground"}`}>
-        {new Intl.NumberFormat(i18n.language).format(value)}
+        {new Intl.NumberFormat(activeLocale()).format(value)}
       </Text>
       <Text className="text-muted-foreground text-sm">{label}</Text>
     </View>
@@ -30,11 +29,10 @@ function Fact({ value, label, tone }: { value: number; label: string; tone?: str
 }
 
 function Answer({ ans }: { ans: ImpactAnswer }) {
-  const { t, i18n } = useTranslation();
   if (!ans.evaluated) {
     return (
       <Text testID="preview-unsupported" className="text-muted-foreground px-5 text-base">
-        {t("pinned.preview.notEvaluated")}
+        The server cannot evaluate this change here
       </Text>
     );
   }
@@ -50,14 +48,14 @@ function Answer({ ans }: { ans: ImpactAnswer }) {
   return (
     <View testID="preview-answer" className="gap-4">
       <View className="bg-card mx-4 flex-row flex-wrap gap-x-6 gap-y-3 rounded-2xl p-4">
-        <Fact value={ans.totals.blocks} label={t("pinned.preview.blocks")} />
+        <Fact value={ans.totals.blocks} label="blocks" />
         <Fact
           value={ans.totals.would_stale}
-          label={t("pinned.preview.wouldStale")}
+          label="approvals would go stale"
           tone={ans.totals.would_stale > 0 ? "text-warning-foreground" : undefined}
         />
-        <Fact value={ans.totals.collections} label={t("pinned.preview.collections")} />
-        <Fact value={ans.totals.token_estimate} label={t("pinned.preview.tokens")} />
+        <Fact value={ans.totals.collections} label="collections" />
+        <Fact value={ans.totals.token_estimate} label="tokens to re-draft" />
       </View>
       {perLocale.size > 0 ? (
         <View className="bg-card mx-4 overflow-hidden rounded-2xl">
@@ -67,10 +65,13 @@ function Answer({ ans }: { ans: ImpactAnswer }) {
               className={`min-h-11 flex-row items-center justify-between px-4 py-3 ${i > 0 ? "border-border border-t" : ""}`}
             >
               <Text className="text-foreground text-base">
-                {languageLabel(locale, i18n.language)}
+                {languageLabel(locale, activeLocale())}
               </Text>
               <Text className="text-muted-foreground text-sm tabular-nums">
-                {t("pinned.preview.localeLine", { would: e.would, already: e.already })}
+                {t("{would} would go stale · {already} already stale", {
+                  would: e.would,
+                  already: e.already,
+                })}
               </Text>
             </View>
           ))}
@@ -81,7 +82,6 @@ function Answer({ ans }: { ans: ImpactAnswer }) {
 }
 
 export default function PreviewChange() {
-  const { t } = useTranslation();
   const muted = String(useCSSVariable("--color-muted-foreground"));
   const { client } = useAuth();
   const qc = useQueryClient();
@@ -130,9 +130,7 @@ export default function PreviewChange() {
       keyboardShouldPersistTaps="handled"
       contentContainerClassName="gap-4 pt-2 pb-10"
     >
-      <Text className="text-muted-foreground px-5 text-sm uppercase">
-        {t("pinned.preview.term")}
-      </Text>
+      <Text className="text-muted-foreground px-5 text-sm uppercase">Term</Text>
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -152,9 +150,7 @@ export default function PreviewChange() {
         ))}
       </ScrollView>
       <View className="gap-2 px-4">
-        <Text className="text-muted-foreground px-1 text-sm uppercase">
-          {t("pinned.preview.insteadLabel")}
-        </Text>
+        <Text className="text-muted-foreground px-1 text-sm uppercase">Say instead</Text>
         <TextInput
           testID="preview-replacement"
           value={replacement}
@@ -162,10 +158,10 @@ export default function PreviewChange() {
             setReplacement(v);
             impact.reset();
           }}
-          placeholder={t("pinned.preview.insteadPlaceholder")}
+          placeholder="The wording to use instead"
           placeholderTextColor={muted}
           autoCapitalize="none"
-          accessibilityLabel={t("pinned.preview.insteadLabel")}
+          accessibilityLabel="Say instead"
           className="bg-card border-border text-foreground min-h-11 rounded-xl border px-3 text-base"
         />
         <Pressable
@@ -178,15 +174,15 @@ export default function PreviewChange() {
           }`}
         >
           {impact.isPending ? <ActivityIndicator color="white" /> : null}
-          <Text className="text-primary-foreground text-base font-semibold">
-            {t("pinned.preview.run")}
-          </Text>
+          <Text className="text-primary-foreground text-base font-semibold">Preview</Text>
         </Pressable>
       </View>
       {impact.data ? (
         <Answer ans={impact.data} />
       ) : impact.isError ? (
-        <Text className="text-reject px-5 text-sm">{t("common.loadFailed")}</Text>
+        <Text className="text-reject px-5 text-sm">
+          Could not load this. Check your connection.
+        </Text>
       ) : null}
     </ScrollView>
   );

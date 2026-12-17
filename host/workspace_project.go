@@ -66,10 +66,8 @@ func (a *App) RunPack(cmd Command) error {
 		fmt.Fprintf(os.Stderr, "Warning: pack: load recipe %s: %s (packing content only)\n", termtext.Path(projectPath), termtext.Error(lerr))
 	}
 
-	// Source identity + per-source skeletons collected from the project's
-	// extraction manifests (deduped by source hash). Raw bytes only with
-	// --with-source.
-	if err := a.collectProjectSources(pkg, layout, projectPath, withSource); err != nil {
+	// Collect one record per source path. Include raw bytes only with --with-source.
+	if err := collectProjectSources(pkg, layout, withSource); err != nil {
 		fmt.Fprintf(os.Stderr, "Warning: pack: collect sources: %s\n", termtext.Error(err))
 	}
 
@@ -152,16 +150,21 @@ func (a *App) RunPack(cmd Command) error {
 	return outputPrint(cmd, "Packed project working state → "+outPath)
 }
 
-// collectProjectSources gathers per-source identity + round-trip skeletons
-// from the project's extraction manifests, deduped by source content hash
-// (AD-025 §6). The skeleton (the derived extract template) always travels;
-// raw source bytes ride only with withSource. Sources whose format had no
-// skeleton emitter at extract time contribute identity only.
-func (a *App) collectProjectSources(pkg *kpz.Package, layout project.Layout, projectPath string, withSource bool) error {
+// Each archive pass reopens the file under the root that owns it.
+type snapshotFile struct{ root, path string }
+
+func (f snapshotFile) Open() (io.ReadCloser, error) {
+	return rootpath.OpenRegular(f.root, f.path)
+}
+
+// collectProjectSources reads source identities and skeletons from extraction
+// batches in checkout state. Only raw source files live under the project root.
+func collectProjectSources(pkg *kpz.Package, layout project.Layout, withSource bool) error {
 	manifests, err := project.ListExtractionManifests(layout)
 	if err != nil {
 		return err
 	}
+	extractions := layout.ExtractionsDir()
 	seen := make(map[string]bool) // source rel path → already added
 	for _, m := range manifests {
 		for _, pair := range m.Pairs {
@@ -180,11 +183,11 @@ func (a *App) collectProjectSources(pkg *kpz.Package, layout project.Layout, pro
 				// from its file into the parcel on demand.
 				if ef.Skeleton != "" {
 					skelPath := filepath.Join(project.ExtractionDir(layout, m.BatchID), ef.Skeleton)
-					if info, serr := statInProject(layout.Root, skelPath); serr == nil && info.Mode().IsRegular() {
+					if info, serr := statInProject(extractions, skelPath); serr == nil && info.Mode().IsRegular() {
 						member := kpz.SkeletonDir + ef.Source
 						pkg.Skeletons = append(pkg.Skeletons, kpz.SkeletonDoc{
 							Path: member, SourcePath: ef.Source, FormatID: ef.Format,
-							ContentHash: ef.SourceHash, Content: kpz.FileContent(skelPath),
+							ContentHash: ef.SourceHash, Content: snapshotFile{extractions, skelPath},
 						})
 						si.SkeletonPath = member
 					}
@@ -194,7 +197,7 @@ func (a *App) collectProjectSources(pkg *kpz.Package, layout project.Layout, pro
 				if withSource {
 					srcAbs := filepath.Join(layout.Root, ef.Source)
 					if info, serr := statInProject(layout.Root, srcAbs); serr == nil && info.Mode().IsRegular() {
-						pkg.Source = append(pkg.Source, kpz.SourceDoc{Path: kpz.SourceDir + ef.Source, Content: kpz.FileContent(srcAbs)})
+						pkg.Source = append(pkg.Source, kpz.SourceDoc{Path: kpz.SourceDir + ef.Source, Content: snapshotFile{layout.Root, srcAbs}})
 						si.HasRawSource = true
 					}
 				}
@@ -308,16 +311,8 @@ func (a *App) RunUnpack(cmd Command, snapshotPath string) error {
 		return err
 	}
 
-	// Restore per-source skeletons into an extraction cache dir so a later
-	// merge can reuse the round-trip templates without re-extracting (AD-025
-	// §6). One synthetic batch holds them all, keyed by source content hash
-	// (the same SkeletonFilename scheme extract uses).
 	if len(pkg.Skeletons) > 0 {
-		batchDir, derr := project.EnsureExtractionDir(layout, "unpacked")
-		if derr != nil {
-			return fmt.Errorf("unpack: create extraction dir: %w", derr)
-		}
-		if err := unpackSkeletons(batchDir, pkg.Skeletons); err != nil {
+		if err := unpackSkeletons(layout, pkg.Skeletons); err != nil {
 			return err
 		}
 	}
@@ -573,12 +568,11 @@ func (m simpleMessage) FormatText(w io.Writer) error {
 	return err
 }
 
-// unpackSkeletons writes each skeleton a package carries into batchDir, named
-// by its content hash. The hash is the package's word, so it must name one
-// file in batchDir: a hash spelled as a path is refused before anything is
-// written.
-func unpackSkeletons(batchDir string, skels []kpz.SkeletonDoc) error {
-	names := make([]string, len(skels))
+// unpackSkeletons records the restored templates as one batch. A later pack
+// finds them through its manifest, even without the original source files.
+func unpackSkeletons(layout project.Layout, skels []kpz.SkeletonDoc) error {
+	const batch = "unpacked"
+	files := make([]project.ExtractionFile, len(skels))
 	for i, skel := range skels {
 		hash := strings.TrimPrefix(skel.ContentHash, "sha256:")
 		if hash == "" {
@@ -587,12 +581,23 @@ func unpackSkeletons(batchDir string, skels []kpz.SkeletonDoc) error {
 		if err := checkPathSegment(hash, "unpack: the skeleton's content hash"); err != nil {
 			return err
 		}
-		names[i] = project.SkeletonFilename(hash)
+		files[i] = project.ExtractionFile{
+			Source: skel.SourcePath, SourceHash: skel.ContentHash,
+			Format: skel.FormatID, Skeleton: project.SkeletonFilename(hash),
+		}
+	}
+	batchDir, err := project.EnsureExtractionDir(layout, batch)
+	if err != nil {
+		return fmt.Errorf("unpack: create extraction dir: %w", err)
 	}
 	for i, skel := range skels {
-		if err := copyContentToFile(skel.Content, filepath.Join(batchDir, names[i])); err != nil {
+		if err := copyContentToFile(skel.Content, filepath.Join(batchDir, files[i].Skeleton)); err != nil {
 			return fmt.Errorf("unpack: write skeleton: %w", err)
 		}
 	}
-	return nil
+	return project.SaveExtractionManifest(layout, &project.ExtractionManifest{
+		BatchID:   batch,
+		Generator: project.ExtractionGenerator{ID: "kapi"},
+		Pairs:     []project.ExtractionPair{{Files: files}},
+	})
 }

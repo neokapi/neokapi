@@ -102,7 +102,12 @@ func (e *deferredError) Unwrap() error { return e.err }
 // It delegates to the platform's single classifier so the worker's retry
 // verdict and the circuit breaker's failure count can never disagree about
 // what "the upstream is in trouble" means.
-func isTransientError(err error) bool { return resilience.IsUpstreamFailure(err) }
+//
+// Work that panicked is tried again too, within the same attempt limit: a
+// panic can depend on what else was running.
+func isTransientError(err error) bool {
+	return panicked(err) || resilience.IsUpstreamFailure(err)
+}
 
 // deferralFor returns the deferral describing err when it is an open-circuit
 // rejection, or nil when the job should be handled by the ordinary retry path.

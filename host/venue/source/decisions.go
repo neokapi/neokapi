@@ -29,7 +29,7 @@ import (
 // write through the handle the surrounding process already holds, which is the
 // only way the in-process write gate can order them against whatever else that
 // process is writing.
-func (c *BowrainSourceConnector) workingStore(ctx context.Context) (*state.WorkStore, error) {
+func (c *Connector) workingStore(ctx context.Context) (*state.WorkStore, error) {
 	if c.app == nil {
 		return nil, errors.New("connector has no host app, so block state cannot reach the project store")
 	}
@@ -43,7 +43,7 @@ func (c *BowrainSourceConnector) workingStore(ctx context.Context) (*state.WorkS
 // leave the positions where they are. None of
 // them is evidence that the store changed, and replaying a change feed on a
 // guess would be a full re-pull on every contact.
-func (c *BowrainSourceConnector) bindRefsToStore(ctx context.Context) {
+func (c *Connector) bindRefsToStore(ctx context.Context) {
 	if c.app == nil || c.refs == nil {
 		return
 	}
@@ -79,7 +79,7 @@ func variantText(k model.EditionKey) string {
 // (itemPaths), and the scope verbatim when the scope is a path already or names
 // no document the project holds: the document the unit was decided in, as the
 // connector names items.
-func (c *BowrainSourceConnector) projectDecisions(ctx context.Context) ([]venue.UnitDecision, error) {
+func (c *Connector) projectDecisions(ctx context.Context) ([]venue.UnitDecision, error) {
 	st, err := c.workingStore(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("open project state: %w", err)
@@ -143,7 +143,7 @@ func (c *BowrainSourceConnector) projectDecisions(ctx context.Context) ([]venue.
 // maps under the key its path derives to (reconcile.DocumentKeyFor), which is
 // the key the change service files a decision under for a document no
 // extraction has resolved yet.
-func (c *BowrainSourceConnector) itemPaths(ctx context.Context, st *state.WorkStore) map[string]string {
+func (c *Connector) itemPaths(ctx context.Context, st *state.WorkStore) map[string]string {
 	out := map[string]string{}
 	if m, err := st.DocumentPaths(ctx); err == nil {
 		maps.Copy(out, m)
@@ -174,7 +174,7 @@ func (c *BowrainSourceConnector) itemPaths(ctx context.Context, st *state.WorkSt
 // resolves to its unit, so the change service and a flow read it on the block
 // it judges. A decision whose unit no block of the checkout resolves to, and
 // every decision when the tree cannot be read, keeps the venue's key.
-func (c *BowrainSourceConnector) checkoutKeyed(ctx context.Context, pulled []venue.UnitDecision) []venue.UnitDecision {
+func (c *Connector) checkoutKeyed(ctx context.Context, pulled []venue.UnitDecision) []venue.UnitDecision {
 	if len(pulled) == 0 || c.client == nil {
 		return pulled
 	}
@@ -224,7 +224,7 @@ func (c *BowrainSourceConnector) checkoutKeyed(ctx context.Context, pulled []ven
 // It also counts the records it could not record. A decision whose variant
 // does not parse is skipped, which is not fatal, and the count says the
 // reviewer's verdict is missing from this checkout.
-func (c *BowrainSourceConnector) recordPulledDecisions(ctx context.Context, pulled []venue.UnitDecision) (recorded, skipped int, err error) {
+func (c *Connector) recordPulledDecisions(ctx context.Context, pulled []venue.UnitDecision) (recorded, skipped int, err error) {
 	if len(pulled) == 0 {
 		return 0, 0, nil
 	}

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 
 	"github.com/neokapi/neokapi/core/comment"
 	"github.com/neokapi/neokapi/core/constraint"
@@ -12,7 +13,9 @@ import (
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/core/voicescope"
 	"github.com/neokapi/neokapi/bowrain/termscope"
+	voicepg "github.com/neokapi/neokapi/bowrain/voice"
 	"github.com/neokapi/neokapi/core/check"
+	"github.com/neokapi/neokapi/core/governing"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/tool"
@@ -37,6 +40,10 @@ type PointChecks struct {
 	// Voice governs the wording here. Nil leaves the vocabulary check out of
 	// the set, which is what "nothing is bound at this point" means.
 	Voice *coreprofile.VoiceProfile
+	// VoiceUnresolved says why the voice bound at this point was not checked:
+	// the binding names a profile the workspace does not hold. Voice is then
+	// nil, and VoiceFindings reports the binding instead of the vocabulary.
+	VoiceUnresolved string
 	// Terms is the vocabulary the voice check reads alongside the profile's
 	// own rules. Nil reports what the profile forbids and stays silent about
 	// every term the workspace itself retired.
@@ -48,6 +55,11 @@ type PointChecks struct {
 	// the item's collection, as the push carried them. Each block is held to
 	// them combined with its own format facts, the way `kapi check` holds it.
 	Constraints constraint.Constraint
+	// OlderPromptBelow holds an AI translation a model wrote, not yet decided,
+	// to the prompt contract: one made under a contract below it fails, so a
+	// recheck drafts it again. Zero when the project keeps those
+	// (OlderPromptRedraftBelow).
+	OlderPromptBelow int
 }
 
 // OfSource reports a set of checks at the source locale: there is no
@@ -76,6 +88,11 @@ type PointCheckBinding struct {
 //
 // Resolution failures are operational errors. They cannot silently narrow
 // the configured checks and leave a surface displaying a clean assessment.
+// One is not: a binding that names a profile the workspace does not hold. The
+// checks then run without the voice and say so (VoiceUnresolved), as `kapi
+// pull` writes without the check it cannot run and records why. Refusing
+// would stop every edit at the point, a rollback included, until someone
+// rebinds the voice.
 func ResolvePointChecks(ctx context.Context, b PointCheckBinding, projectID, stream, itemName, workspaceID string, locale model.LocaleID) (PointChecks, error) {
 	checks := PointChecks{TargetLocale: locale}
 	if err := ctx.Err(); err != nil {
@@ -93,6 +110,7 @@ func ResolvePointChecks(ctx context.Context, b PointCheckBinding, projectID, str
 	}
 	checks.SourceLocale = proj.DefaultSourceLanguage
 	checks.DNT = ProjectDNTTerms(proj)
+	checks.OlderPromptBelow = OlderPromptRedraftBelow(proj.Properties)
 	if b.Terms != nil {
 		if checks.Terms, err = b.Terms(ctx); err != nil {
 			return checks, fmt.Errorf("check terms: %w", err)
@@ -146,10 +164,35 @@ func ResolvePointChecks(ctx context.Context, b PointCheckBinding, projectID, str
 		}
 	}
 	checks.Voice, err = coreprofile.ResolveProfileFromContext(ctx, rc, voicescope.InWorkspace(b.Voice, workspaceID))
-	if err != nil {
+	switch {
+	case errors.Is(err, voicepg.ErrProfileNotFound), errors.Is(err, governing.ErrVoiceProfileNotFound):
+		checks.Voice = nil
+		checks.VoiceUnresolved = fmt.Sprintf("the voice bound at %s is not held in this workspace (%v), so the voice was not checked", voicePoint(rc), err)
+		slog.WarnContext(ctx, "voice binding does not resolve; checking without the voice",
+			"project", projectID, "stream", stream, "item", itemName, "workspace", workspaceID, "error", err)
+	case err != nil:
 		return checks, fmt.Errorf("check voice: %w", err)
 	}
 	return checks, nil
+}
+
+// voicePoint names the tier whose binding the resolution read: the most
+// specific one that binds a profile id (coreprofile.ResolveProfileFromContext).
+func voicePoint(rc coreprofile.ResolveContext) string {
+	for _, tier := range []struct {
+		name string
+		id   string
+	}{
+		{"the collection", rc.CollectionConfig[coreprofile.PropertyProfileID]},
+		{"the stream", rc.StreamProperties[coreprofile.PropertyProfileID]},
+		{"the project", rc.ProjectProperties[coreprofile.PropertyProfileID]},
+		{"the workspace", rc.RootProfileID},
+	} {
+		if tier.id != "" {
+			return fmt.Sprintf("%s (%q)", tier.name, tier.id)
+		}
+	}
+	return "this point"
 }
 
 // StandardFindings runs the standard per-locale checks on a scratch copy of
@@ -218,6 +261,11 @@ func LengthFindings(block *model.Block, checks PointChecks) []check.Finding {
 		fmt.Sprintf("Translation (%s)", checks.TargetLocale))
 }
 
+// VoiceUnresolvedCheck names the finding that reports a voice binding the
+// workspace cannot resolve. It reports and never fails: the content was not
+// judged against the voice, which says nothing about whether it keeps to it.
+const VoiceUnresolvedCheck = "voice.unresolved"
+
 // VoiceFindings runs the vocabulary governing the point on a scratch copy of
 // block: the profile's own rules and the workspace's retired, forbidden and
 // competitor terms, located in the source. It reports on its own annotation
@@ -225,6 +273,9 @@ func LengthFindings(block *model.Block, checks PointChecks) []check.Finding {
 // bound at the point it finds nothing.
 func VoiceFindings(ctx context.Context, block *model.Block, checks PointChecks) ([]check.Finding, error) {
 	if checks.Voice == nil {
+		if checks.VoiceUnresolved != "" {
+			return []check.Finding{{Category: "voice", Check: VoiceUnresolvedCheck, Message: checks.VoiceUnresolved}}, nil
+		}
 		return nil, nil
 	}
 	if err := ctx.Err(); err != nil {
@@ -244,6 +295,47 @@ func VoiceFindings(ctx context.Context, block *model.Block, checks PointChecks) 
 		return ann.Findings, nil
 	}
 	return nil, nil
+}
+
+// FailsChecks reports whether a block's target for checks.TargetLocale fails
+// the checks at its point: the standard set and the voice, with any finding
+// that fails and is not merely suggested, and the terminology bound there
+// (BlockTermVerdict). A check that cannot run counts as failing, so a target
+// nothing could vouch for is never read as passing.
+func FailsChecks(ctx context.Context, block *model.Block, checks PointChecks) bool {
+	return FailingCheck(ctx, block, checks) != ""
+}
+
+// FailingCheck names the first check at its point that a block's target for
+// checks.TargetLocale fails, as a person reads it, or returns "" when the
+// target passes them all (FailsChecks).
+func FailingCheck(ctx context.Context, block *model.Block, checks PointChecks) string {
+	if madeWithOlderPrompt(block, checks.TargetLocale, checks.OlderPromptBelow) {
+		return "the check for translations made with an older prompt"
+	}
+	if checks.SourceLocale != "" && (checks.Terms != nil || checks.Voice != nil) {
+		verdict, _ := BlockTermVerdict(ctx, block, checks.SourceLocale, checks.TargetLocale, checks.Terms, checks.Voice, nil)
+		if verdict == store.TermComplianceViolation {
+			return "the project's term rules"
+		}
+	}
+	standard, err := StandardFindings(ctx, block, checks)
+	if err != nil {
+		return "the standard checks, which could not run"
+	}
+	voice, err := VoiceFindings(ctx, block, checks)
+	if err != nil {
+		return "the voice checks, which could not run"
+	}
+	for _, f := range append(standard, voice...) {
+		if f.Fails && !f.Suggested {
+			if f.Check != "" {
+				return "the " + f.Check + " check"
+			}
+			return "the " + f.Category + " check"
+		}
+	}
+	return ""
 }
 
 // VoiceFamily names the family of a voice finding as `kapi check` reports

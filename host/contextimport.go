@@ -361,7 +361,7 @@ func (a *App) ImportProjectContext(ctx context.Context, projectPath string, req 
 		}
 	}
 	if res.Entries > 0 {
-		if tm := projector.MemoryView(db); tm != nil {
+		if tm := writer.Memory(); tm != nil {
 			a.RebuildMemorySearchIndexes(ctx, tm)
 		}
 	}

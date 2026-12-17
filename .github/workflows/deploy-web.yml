@@ -24,6 +24,8 @@ jobs:
   build:
     name: Build Web Assets
     uses: ./.github/workflows/_build-web.yml
+    secrets:
+      BOWRAIN_AUTH_TOKEN: ${{ secrets.BOWRAIN_AUTH_TOKEN }}
 
   deploy:
     name: Deploy to S3 + CloudFront

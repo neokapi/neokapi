@@ -7,7 +7,7 @@ import (
 	"github.com/neokapi/neokapi/host/output"
 )
 
-// The sharing half of the context surface (AD C-11). A recipe declares where
+// The sharing half of the context surface (the context operations AD). A recipe declares where
 // the project's context is shared (`context.backend`); sync merges what other
 // machines shared and then shares what this one recorded.
 
@@ -26,9 +26,9 @@ The place is declared in kapi.yaml, where every checkout reads it. A project
 connected to a Bowrain server keeps its context there:
 
   context:
-    backend: bowrain  # local (the default) or bowrain
+    backend: server  # local (the default) or server
 
-kapi share --via bowrain <server-url> connects a project and writes the block.
+kapi share --via server <server-url> connects a project and writes the block.
 
 With --merged it also reads the change a range of commits made on the default
 branch and counts it as a person's signal: a suggestion whose preferred wording

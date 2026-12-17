@@ -85,12 +85,19 @@ function generatedHead(locale: string): LocaleMeta {
 // the English page) and omitted the pseudo-locale (built).
 //
 // hreflang is filtered further, because "built" and "shippable" are different
-// questions: qps is built and must not be advertised to a search engine.
+// questions: the pseudo-locales are built and must not be advertised to a
+// search engine. qps carries its marks above the letter; qpa, which the
+// dogfood loop drafts through the AI path, carries them below (core/pseudo),
+// and "(AI)" tells the two apart.
 const LOCALE_LABELS: Record<string, string> = {
   en: "English",
   nb: "Norsk (bokmål)",
-  qps: "Þšéüđö Éñĝļîšĥ",
+  qps: "Ṕšéüḋö Éñĝĺîšĥ",
+  qpa: "P̣ṣẹụḍọ Ẹṇg̣ḷịṣḥ (AI)",
 };
+
+// The pseudo-locales: probes, not languages anyone reads.
+const PSEUDO_LOCALES: readonly string[] = ["qps", "qpa"];
 
 const localeMenu = [
   { code: "en", label: LOCALE_LABELS.en, href: rootBase },
@@ -105,15 +112,12 @@ function localeHtml(): PluginOption {
   return {
     name: "landing-locale-html",
     transformIndexHtml(html: string): string {
-      // qps is a probe, not a language anyone reads: it is noindex, and telling
-      // a search engine a pseudo-locale is an alternate of the English page
+      // A pseudo-locale is a probe, not a language anyone reads: it is noindex,
+      // and telling a search engine it is an alternate of the English page
       // would be a claim about content that does not exist. Every other built
-      // locale belongs here.
-      // string[], not the narrowed key union: qps is the only key in
-      // locale-meta.json today, so filtering it out narrows to `never` and the
-      // template below stops type-checking. The list is legitimately empty
-      // right now and gains entries when a real target locale ships.
-      const shippable: string[] = targetLocales.filter((l) => l !== "qps");
+      // locale belongs here. The list is legitimately empty while locale-meta.json
+      // names only pseudo-locales, and gains entries when a real one ships.
+      const shippable: string[] = targetLocales.filter((l) => !PSEUDO_LOCALES.includes(l));
       const alternates = [
         `    <link rel="alternate" hreflang="en" href="${origin}${rootBase}" />`,
         ...shippable.map(
@@ -122,13 +126,13 @@ function localeHtml(): PluginOption {
         `    <link rel="alternate" hreflang="x-default" href="${origin}${rootBase}" />`,
       ].join("\n");
       let out = html.replace("</head>", `${alternates}\n  </head>`);
-      // qps is the pseudo-locale build: real pages, machine-mangled text, used
-      // to see at a glance which strings run through the catalogs and which are
-      // hardcoded. It ships so that check is one URL rather than a local build,
-      // and it is noindex so it never competes with the English page in search.
-      // It is deliberately absent from the hreflang set above, which is built
-      // from locale-meta.json and lists shippable locales only.
-      if (locale === "qps") {
+      // A pseudo-locale build: real pages, marked text, used to see at a glance
+      // which strings run through the catalogs and which are hardcoded. qps is
+      // generated at build time; qpa is the catalog the loop delivers. Each
+      // ships so that check is one URL rather than a local build, and each is
+      // noindex so it never competes with the English page in search. Both are
+      // absent from the hreflang set above, which lists shippable locales only.
+      if (PSEUDO_LOCALES.includes(locale)) {
         out = out.replace(
           "</head>",
           '  <meta name="robots" content="noindex, nofollow" />\n  </head>',

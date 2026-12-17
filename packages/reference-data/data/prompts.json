@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-09T09:39:09Z",
+  "generatedAt": "2026-12-15T21:37:19Z",
   "version": "v4",
   "prompts": [
     {
@@ -60,7 +60,7 @@
             {
               "kind": "constraint",
               "origin": "framework (block has inline codes)",
-              "text": "The text contains XML tags. Reproduce every tag exactly as it appears. Do not modify, reorder, add or remove any tag, and place each one where it belongs in the target language."
+              "text": "The text contains XML tags. Reproduce every tag exactly as it appears. Do not modify, reorder, add or remove any tag, and place each one where it belongs in the target language. Where the text shows \u0026lt;x, that is literal text, not a tag: copy it as written."
             },
             {
               "kind": "constraint",

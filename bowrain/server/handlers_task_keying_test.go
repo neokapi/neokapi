@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -15,6 +14,7 @@ import (
 	"github.com/labstack/echo/v5"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/store/sqlitestore"
+	"github.com/neokapi/neokapi/bowrain/testutil/sqlitetest"
 )
 
 // TestListTasksIsKeyedByWorkspaceID pins the keying of the workspace task queue.
@@ -24,7 +24,7 @@ import (
 // reading c.Param("ws"), the **slug**, matches none of them, and a workspace
 // with open, system-created review work answers /:ws/tasks with an empty list.
 func TestListTasksIsKeyedByWorkspaceID(t *testing.T) {
-	cs, err := sqlitestore.NewSQLiteStore(filepath.Join(t.TempDir(), "tasks.db"))
+	cs, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(t, "tasks.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = cs.Close() })
 
@@ -61,7 +61,7 @@ func TestListTasksIsKeyedByWorkspaceID(t *testing.T) {
 // API lands under the same key the queue reads, so the two cannot drift apart
 // again.
 func TestCreateTaskWritesWorkspaceID(t *testing.T) {
-	cs, err := sqlitestore.NewSQLiteStore(filepath.Join(t.TempDir(), "tasks.db"))
+	cs, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(t, "tasks.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = cs.Close() })
 

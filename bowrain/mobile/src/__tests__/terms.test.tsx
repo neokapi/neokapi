@@ -2,7 +2,6 @@ import type { ReviewContainer } from "@neokapi/bowrain-client";
 import { withTestProviders } from "./testProviders";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 
-import "../lib/i18n";
 import { InContextView } from "../components/InContextView";
 import { markedParts } from "../components/RunText";
 

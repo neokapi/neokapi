@@ -169,7 +169,7 @@ func doclangBlocks(t *testing.T, doc string) []*model.Block {
 
 func doclangKeys(blocks []*model.Block, prior []reconcile.Prior) map[string]reconcile.Result {
 	out := map[string]reconcile.Result{}
-	for _, r := range reconcile.Blocks(doclangIdentityScope, blocks, prior) {
+	for _, r := range reconcile.Blocks(doclangIdentityScope, doclangIdentityScope, blocks, prior) {
 		out[r.Block.SourceText()] = r
 	}
 	return out

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -93,8 +94,59 @@ type FeedEntry struct {
 	// language.
 	Standing []FeedStanding `json:"standing,omitempty"`
 	// Name is a change set's name.
-	Name string   `json:"name,omitempty"`
-	Link FeedLink `json:"link"`
+	Name string `json:"name,omitempty"`
+	// Activity is what a stream's convergence activity did over its period
+	// and the state the stream reached.
+	Activity *FeedStreamActivity `json:"activity,omitempty"`
+	Link     FeedLink            `json:"link"`
+}
+
+// FeedStreamActivity is a stream's convergence activity over one quiet
+// period: the work its views did, by kind, and each language's state when
+// the stream went quiet.
+type FeedStreamActivity struct {
+	// Views counts the views of the period.
+	Views int `json:"views"`
+	// Drafted counts the item and language pairs drafted; Converged those
+	// found current; CheckFailed the rechecks that failed; Held the rows a
+	// gate held; NeedsPerson the rows left to a person.
+	Drafted     int `json:"drafted"`
+	Converged   int `json:"converged"`
+	CheckFailed int `json:"check_failed"`
+	Held        int `json:"held"`
+	NeedsPerson int `json:"needs_person"`
+	// LanguagesPassed and LanguagesBehind are the languages that owed no
+	// work, and owed some, when the stream went quiet.
+	LanguagesPassed []string `json:"languages_passed,omitempty"`
+	LanguagesBehind []string `json:"languages_behind,omitempty"`
+}
+
+// feedStreamActivityOf reads a stream activity entry's work from its
+// summary's data; nil for an entry recorded before summaries carried it.
+func feedStreamActivityOf(data map[string]string) *FeedStreamActivity {
+	if data["views"] == "" {
+		return nil
+	}
+	n := func(k string) int {
+		v, _ := strconv.Atoi(data[k])
+		return v
+	}
+	list := func(k string) []string {
+		if data[k] == "" {
+			return nil
+		}
+		return strings.Split(data[k], ",")
+	}
+	return &FeedStreamActivity{
+		Views:           n("views"),
+		Drafted:         n("drafted_count"),
+		Converged:       n("converged_count"),
+		CheckFailed:     n("check_failed"),
+		Held:            n("held_count"),
+		NeedsPerson:     n("needs_person"),
+		LanguagesPassed: list("languages_passed"),
+		LanguagesBehind: list("languages_behind"),
+	}
 }
 
 // FeedStanding is one language's standing at the end of a run.
@@ -141,8 +193,16 @@ func (s *Server) HandleProjectFeed(c *echo.Context) error {
 	}
 	q.Limit, _ = pageParams(c, 50, maxListPageSize)
 
+	// known names the kinds the client knows beyond the ones every client
+	// knows. A client that does not know convergence_activity reads it as
+	// convergence_run, the kind it renders the same entries under.
+	runKind := !slices.Contains(csvParam(c, "known"), string(bstore.FeedKindConvergenceActivity))
 	for _, k := range csvParam(c, "kind") {
 		kind := bstore.FeedKind(k)
+		if kind == bstore.FeedKindConvergenceActivity || kind == bstore.FeedKindConvergenceRun {
+			q.Kinds = append(q.Kinds, bstore.FeedKindConvergenceActivity, bstore.FeedKindConvergenceRun)
+			continue
+		}
 		if !slices.Contains(bstore.FeedKinds, kind) {
 			return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "unknown feed kind " + k})
 		}
@@ -191,7 +251,11 @@ func (s *Server) HandleProjectFeed(c *echo.Context) error {
 	viewer, _ := c.Get("user_id").(string)
 	resp := FeedResponse{Entries: make([]FeedEntry, 0, len(result.Activities)), NextCursor: result.NextCursor}
 	for i := range result.Activities {
-		resp.Entries = append(resp.Entries, feedEntryOf(&result.Activities[i], names, viewer))
+		e := feedEntryOf(&result.Activities[i], names, viewer)
+		if runKind && e.Kind == string(bstore.FeedKindConvergenceActivity) {
+			e.Kind = string(bstore.FeedKindConvergenceRun)
+		}
+		resp.Entries = append(resp.Entries, e)
 	}
 	return c.JSON(http.StatusOK, resp)
 }
@@ -270,13 +334,16 @@ func feedEntryOf(a *bstore.Activity, memberName func(string) string, viewer stri
 	switch a.Kind {
 	case bstore.FeedKindPush:
 		e.Link = FeedLink{Screen: FeedScreenStream, ID: a.EntityID, Stream: a.Stream}
-	case bstore.FeedKindConvergenceRun:
+	case bstore.FeedKindConvergenceActivity, bstore.FeedKindConvergenceRun:
+		e.Kind = string(bstore.FeedKindConvergenceActivity)
 		e.State = a.Data["state"]
 		e.StallReason = a.Data["stall_reason"]
 		if raw := a.Data["standing"]; raw != "" {
 			_ = json.Unmarshal([]byte(raw), &e.Standing)
 		}
-		e.Link = FeedLink{Screen: FeedScreenRun, ID: a.EntityID}
+		e.Activity = feedStreamActivityOf(a.Data)
+		// The link opens the stream's runs at its last view.
+		e.Link = FeedLink{Screen: FeedScreenRun, ID: a.EntityID, Stream: a.Stream}
 	case bstore.FeedKindReviewSummary:
 		locale := a.EntityID
 		e.Link = FeedLink{Screen: FeedScreenReviewDeck, Locale: locale, Stream: a.Stream}

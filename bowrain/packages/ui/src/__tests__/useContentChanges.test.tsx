@@ -11,7 +11,7 @@ import { ChangeRefusedError } from "@neokapi/editor";
 import { ApiProvider } from "../context/ApiContext";
 import { WorkspaceProvider } from "../context/WorkspaceContext";
 import { useContentChanges } from "../hooks/useContentChanges";
-import { setTranslation } from "../api/contentChanges";
+import { setTranslation } from "@neokapi/editor";
 import { createMockAdapter } from "../stories/mock-adapter";
 import { mockRevision } from "../stories/mockContentChanges";
 import type { BlockInfo, Workspace } from "../types/api";

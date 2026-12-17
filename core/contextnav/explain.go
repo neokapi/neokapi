@@ -13,7 +13,7 @@ import (
 
 // Explain answers how governance was resolved for a block or a file: for each
 // aspect the resolution covers, the layers it checked, the binding that won and
-// that binding's validity window (C-02). It extends what `--explain` reports
+// that binding's validity window (the coordinates and governance AD). It extends what `--explain` reports
 // for `kapi context <path>` (the point and the binding) into a trace per
 // aspect, read off the one resolution every run takes
 // (project.KapiProject.TraceGovernance).
@@ -51,12 +51,8 @@ const (
 	AspectNotBuilt = "not_built"
 )
 
-// The issues that track what explain cannot trace yet.
-const (
-	// IssueBlockPoints is block-level points: a block resolves through its
-	// file until they exist.
-	IssueBlockPoints = 4053
-)
+// IssueBlockPoints identifies the recipe selector work for block placement.
+const IssueBlockPoints = 4053
 
 // Window is a validity window, each bound written as a date or an RFC 3339
 // instant, empty when open on that side.
@@ -117,8 +113,8 @@ type ExplainAnswer struct {
 	Subject Item `json:"subject"`
 	// Document is the file the resolution ran for.
 	Document string `json:"document,omitempty"`
-	// ResolvesThrough is the finest location resolution reads: "file" until
-	// block-level points exist.
+	// ResolvesThrough is the scope of this trace, including when a block
+	// identifies the file.
 	ResolvesThrough string `json:"resolves_through"`
 	// Point is the point the resolution reached, `profile/channel`, empty for
 	// the project default.
@@ -149,8 +145,7 @@ func Explain(ctx context.Context, src Sources, req ExplainRequest) (*ExplainAnsw
 		}
 		ans.Subject = src.blockItem(b, coll)
 		document, collection = b.Properties.File, coll
-		ans.Notes = append(ans.Notes, fmt.Sprintf(
-			"A block resolves through its file: points finer than the file are not built yet (#%d).", IssueBlockPoints))
+		ans.Notes = append(ans.Notes, "This trace covers the file. A block selector can apply different rules to this block.")
 	case document != "":
 		ans.Subject = Item{Ref: Ref{Kind: KindDocument, ID: document}, Document: document}
 	default:

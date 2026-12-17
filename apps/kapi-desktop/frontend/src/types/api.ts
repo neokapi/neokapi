@@ -848,7 +848,7 @@ export interface ContextProjectStanding {
 
 /** A remote a project's context syncs with. The Go struct carries no JSON tags. */
 export interface RemoteDescriptor {
-  /** "bowrain", "file", "folder" or "transfer". */
+  /** "server", "file", "folder" or "transfer". */
   Kind: string;
   Location: string;
 }
@@ -870,7 +870,7 @@ export interface SyncStatus {
 
 /** Where a project's context is kept and how far it reaches. */
 export interface ProjectSharing {
-  /** "local" or "bowrain". */
+  /** "local" or "server". */
   kind: string;
   /** Where a shared backend keeps the context: the Bowrain project's URL. */
   location?: string;
@@ -889,7 +889,7 @@ export interface ProjectSharing {
 }
 
 /** The rungs of the sharing ladder, as `kapi share --status` names them. */
-export type ShareRungID = "machine" | "bowrain";
+export type ShareRungID = "machine" | "server";
 
 /** The Share page: how far a project's rules reach, and through what. */
 export interface ShareView {
@@ -909,7 +909,7 @@ export interface ShareView {
 }
 
 /** A part of a connected project the Share page's preview reads from Bowrain. */
-export type BowrainPreviewPart = "overview" | "reader" | "decide" | "kept";
+export type VenuePreviewPart = "overview" | "reader" | "decide" | "kept";
 
 /** Why the server, or this Mac, read nothing for the preview. */
 export interface PreviewRefusal {
@@ -922,7 +922,7 @@ export interface PreviewRefusal {
 }
 
 /** One part of a connected project as the Bowrain server shows it, or its refusal. */
-export interface BowrainPreviewAnswer {
+export interface VenuePreviewAnswer {
   overview?: OverviewSummary;
   reader?: ReaderFile;
   decide?: RulesDecideView;
@@ -2024,7 +2024,7 @@ export type { ConvergenceEvent as ConvergeEvent } from "@neokapi/status-views";
 
 /**
  * Where a project's `kapi up` runs (backend ProjectServer). A recipe with a
- * `bowrain:` block is Bowrain-connected — the canonical run executes on the
+ * `server:` block is server-connected: the canonical run executes on the
  * server; the desktop still runs the local engine, so the UI discloses the
  * venue rather than implying a remote run.
  */

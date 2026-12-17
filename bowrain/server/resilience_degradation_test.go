@@ -40,7 +40,7 @@ func TestUnavailableErr_DegradesRatherThanFails(t *testing.T) {
 	}
 	resp, ok := unavailableErr(c, err)
 	require.True(t, ok, "an open-circuit rejection must be recognised")
-	require.NoError(t, resp)
+	require.ErrorIs(t, resp, errAnswered, "the 503 is written and the caller stops")
 
 	assert.Equal(t, http.StatusServiceUnavailable, rec.Code,
 		"503, not 500: nothing broke, a known-down dependency was not called")

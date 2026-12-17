@@ -18,6 +18,8 @@
  *   `Error` whose `cause` is `{network: true}` on the desktop
  */
 
+import { t } from "@neokapi/i18n-react/runtime";
+import { uiLocaleTag } from "@neokapi/ui-primitives";
 import { ApiError } from "./ApiError";
 import { NetworkError } from "./NetworkError";
 
@@ -42,13 +44,18 @@ export interface AppError {
   reference?: string;
 }
 
-const GENERIC_TITLE = "Something went wrong";
+// Every phrase below is built when an error is parsed, never when the module
+// loads: `t()` reads the dictionary that is active at the call, and a module
+// evaluated before the dictionary arrives would keep English for good.
+
+/** The title when nothing readable can be extracted. */
+const genericTitle = () => t("Something went wrong");
 
 /** A request that never reached the server. */
-const UNREACHABLE: Phrase = {
-  title: "The server could not be reached",
-  hint: "Check your connection, then try again.",
-};
+const unreachable = (): Phrase => ({
+  title: t("The server could not be reached"),
+  hint: t("Check your connection, then try again."),
+});
 const MAX_TITLE_LENGTH = 160;
 
 interface Phrase {
@@ -57,32 +64,42 @@ interface Phrase {
 }
 
 /** Friendly phrasing for machine `code` values used by API envelopes. */
-const CODE_PHRASES: Record<string, Phrase> = {
-  unauthorized: {
-    title: "You need to sign in",
-    hint: "Your session may have expired. Sign in and try again.",
-  },
-  forbidden: {
-    title: "You don't have permission to do that",
-    hint: "Ask a workspace admin to grant you access.",
-  },
-  not_found: {
-    title: "That item could not be found",
-    hint: "It may have been moved or deleted. Try refreshing the page.",
-  },
-  conflict: {
-    title: "That change conflicts with the current state",
-    hint: "Refresh to pick up the latest changes, then try again.",
-  },
-  rate_limited: {
-    title: "Too many requests",
-    hint: "Wait a moment before trying again.",
-  },
-  invalid: {
-    title: "The request was not valid",
-    hint: "Check the values you entered and try again.",
-  },
+const CODE_PHRASES: Record<string, () => Phrase> = {
+  unauthorized: () => ({
+    title: t("You need to sign in"),
+    hint: t("Your session may have expired. Sign in and try again."),
+  }),
+  forbidden: () => ({
+    title: t("You don't have permission to do that"),
+    hint: t("Ask a workspace admin to grant you access."),
+  }),
+  not_found: () => ({
+    title: t("That item could not be found"),
+    hint: t("It may have been moved or deleted. Try refreshing the page."),
+  }),
+  conflict: () => ({
+    title: t("That change conflicts with the current state"),
+    hint: t("Refresh to pick up the latest changes, then try again."),
+  }),
+  rate_limited: () => ({
+    title: t("Too many requests"),
+    hint: t("Wait a moment before trying again."),
+  }),
+  invalid: () => ({
+    title: t("The request was not valid"),
+    hint: t("Check the values you entered and try again."),
+  }),
 };
+
+/** Whether `key` is the table's own entry, not one it inherits ("constructor"). */
+function hasOwn(table: object, key: string): boolean {
+  return Object.prototype.hasOwnProperty.call(table, key);
+}
+
+/** The phrase for a machine `code`, when there is one. */
+function codePhrase(code: string): Phrase | undefined {
+  return hasOwn(CODE_PHRASES, code) ? CODE_PHRASES[code]() : undefined;
+}
 
 /**
  * Friendly copy for the stable envelope codes the server puts in the `error`
@@ -93,60 +110,83 @@ const CODE_PHRASES: Record<string, Phrase> = {
  */
 const ENVELOPE_CODE_PHRASES: Record<string, (obj: Record<string, unknown>) => Phrase> = {
   project_limit_reached: (obj) => ({
-    title: limitTitle("project", obj),
+    title: projectLimitTitle(obj),
     // A free workspace's project ceiling guards against scripted signups
-    // rather than metering anything, so the hint does not sell an upgrade —
+    // rather than metering anything, so the hint does not sell an upgrade:
     // no paid plan lists a project count.
-    hint: "Create a new workspace, choose another, or get in touch.",
+    hint: t("Create a new workspace, choose another, or get in touch."),
   }),
   custodian_limit_reached: (obj) => ({
-    title: limitTitle("custodian", obj),
-    hint: "A custodian governs a brand, product or channel. Every other member is free: add them without a custodian's region, or upgrade for another custodian.",
+    title: custodianLimitTitle(obj),
+    hint: t(
+      "A custodian governs a brand, product or channel. Every other member is free: add them without a custodian's region, or upgrade for another custodian.",
+    ),
   }),
   upgrade_required: (obj) => ({
-    title: "This feature is not included in the workspace's current plan",
+    title: t("This feature is not included in the workspace's current plan"),
     hint:
       typeof obj.minimum_plan === "string" && obj.minimum_plan !== ""
-        ? `Upgrade to the ${obj.minimum_plan} plan to enable it.`
-        : "Upgrade the workspace's plan to enable it.",
+        ? t("Upgrade to the {plan} plan to enable it.", { plan: obj.minimum_plan })
+        : t("Upgrade the workspace's plan to enable it."),
   }),
   credits_exhausted: creditsPhrase,
   insufficient_credits: creditsPhrase,
   elevation_required: () => ({
-    title: "This action needs a recent security check",
-    hint: "Verify with your passkey or password to continue.",
+    title: t("This action needs a recent security check"),
+    hint: t("Verify with your passkey or password to continue."),
   }),
   account_console_required: () => ({
-    title: "Passkeys for this account are managed by your identity provider",
-    hint: "Open the account console to manage them.",
+    title: t("Passkeys for this account are managed by your identity provider"),
+    hint: t("Open the account console to manage them."),
   }),
 };
 
 function creditsPhrase(obj: Record<string, unknown>): Phrase {
   const resetsAt = typeof obj.resets_at === "string" ? formatResetDay(obj.resets_at) : undefined;
   return {
-    title: "This workspace has used its weekly credits",
+    title: t("This workspace has used its weekly credits"),
     hint: resetsAt
-      ? `Credits reset on ${resetsAt}. Upgrade the plan for a higher weekly allowance.`
-      : "Upgrade the plan for a higher weekly allowance, or wait for the weekly reset.",
+      ? t("Credits reset on {day}. Upgrade the plan for a higher weekly allowance.", {
+          day: resetsAt,
+        })
+      : t("Upgrade the plan for a higher weekly allowance, or wait for the weekly reset."),
   };
 }
 
-function limitTitle(noun: string, obj: Record<string, unknown>): string {
+/** The plan's limit and the workspace's count, when the envelope carries them. */
+function limitCounts(obj: Record<string, unknown>): { limit: number; current: number } | undefined {
   const limit = typeof obj.limit === "number" ? obj.limit : undefined;
-  if (limit === undefined) return `This workspace has reached its plan's ${noun} limit`;
-  const current = typeof obj.current === "number" ? obj.current : limit;
-  return `This workspace's plan allows ${limit} ${noun}${limit === 1 ? "" : "s"} and already has ${current}`;
+  if (limit === undefined) return undefined;
+  return { limit, current: typeof obj.current === "number" ? obj.current : limit };
 }
 
+function projectLimitTitle(obj: Record<string, unknown>): string {
+  const counts = limitCounts(obj);
+  if (!counts) return t("This workspace has reached its plan's project limit");
+  return t(
+    "{limit, plural, one {This workspace's plan allows # project and already has {current}} other {This workspace's plan allows # projects and already has {current}}}",
+    counts,
+  );
+}
+
+function custodianLimitTitle(obj: Record<string, unknown>): string {
+  const counts = limitCounts(obj);
+  if (!counts) return t("This workspace has reached its plan's custodian limit");
+  return t(
+    "{limit, plural, one {This workspace's plan allows # custodian and already has {current}} other {This workspace's plan allows # custodians and already has {current}}}",
+    counts,
+  );
+}
+
+/** The weekday of an instant, in the UI language. */
 function formatResetDay(iso: string): string | undefined {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return undefined;
-  return d.toLocaleDateString(undefined, { weekday: "long" });
+  return d.toLocaleDateString(uiLocaleTag(), { weekday: "long" });
 }
 
 function envelopePhrase(code: string, obj: Record<string, unknown>): Phrase | undefined {
-  return ENVELOPE_CODE_PHRASES[code]?.(obj);
+  return hasOwn(ENVELOPE_CODE_PHRASES, code) ? ENVELOPE_CODE_PHRASES[code](obj) : undefined;
 }
 
 /**
@@ -158,34 +198,34 @@ function envelopePhrase(code: string, obj: Record<string, unknown>): Phrase | un
  * says nothing about the cause: a 403 for separation of duties refuses the
  * reviewer for who they are, and no grant fixes it.
  */
-const STATUS_PHRASES: Record<number, Phrase> = {
+const STATUS_PHRASES: Record<number, () => Phrase> = {
   400: CODE_PHRASES.invalid,
   401: CODE_PHRASES.unauthorized,
   403: CODE_PHRASES.forbidden,
   404: CODE_PHRASES.not_found,
   409: CODE_PHRASES.conflict,
-  413: {
-    title: "That upload is too large",
-    hint: "Try a smaller file.",
-  },
+  413: () => ({
+    title: t("That upload is too large"),
+    hint: t("Try a smaller file."),
+  }),
   422: CODE_PHRASES.invalid,
   429: CODE_PHRASES.rate_limited,
-  500: {
-    title: "The server hit an unexpected error",
-    hint: "Try again in a moment. If it keeps happening, contact support.",
-  },
-  502: {
-    title: "The server is temporarily unreachable",
-    hint: "Try again in a moment.",
-  },
-  503: {
-    title: "The server is temporarily unavailable",
-    hint: "Try again in a moment.",
-  },
-  504: {
-    title: "The server took too long to respond",
-    hint: "Try again in a moment.",
-  },
+  500: () => ({
+    title: t("The server hit an unexpected error"),
+    hint: t("Try again in a moment. If it keeps happening, contact support."),
+  }),
+  502: () => ({
+    title: t("The server is temporarily unreachable"),
+    hint: t("Try again in a moment."),
+  }),
+  503: () => ({
+    title: t("The server is temporarily unavailable"),
+    hint: t("Try again in a moment."),
+  }),
+  504: () => ({
+    title: t("The server took too long to respond"),
+    hint: t("Try again in a moment."),
+  }),
 };
 
 /**
@@ -217,7 +257,7 @@ function isPermissionRefusal(message: string): boolean {
  * returns lowercase message text in the `error` field rather than codes).
  * Matched case-insensitively; prefix matches where noted.
  */
-const MESSAGE_PHRASES: Array<{ match: (msg: string) => boolean; phrase: Phrase }> = [
+const MESSAGE_PHRASES: Array<{ match: (msg: string) => boolean; phrase: () => Phrase }> = [
   {
     match: (m) => m.startsWith("rate limit exceeded"),
     phrase: CODE_PHRASES.rate_limited,
@@ -233,10 +273,10 @@ const MESSAGE_PHRASES: Array<{ match: (msg: string) => boolean; phrase: Phrase }
   },
   {
     match: (m) => m.startsWith("not a member of"),
-    phrase: {
-      title: "You're not a member of this workspace",
-      hint: "Ask a workspace admin to invite you.",
-    },
+    phrase: () => ({
+      title: t("You're not a member of this workspace"),
+      hint: t("Ask a workspace admin to invite you."),
+    }),
   },
   {
     match: isPermissionRefusal,
@@ -248,17 +288,17 @@ const MESSAGE_PHRASES: Array<{ match: (msg: string) => boolean; phrase: Phrase }
   },
   {
     match: (m) => m === "slug is already in use" || m === "slug is reserved from a recent rename",
-    phrase: {
-      title: "That handle is already taken",
-      hint: "Choose a different handle.",
-    },
+    phrase: () => ({
+      title: t("That handle is already taken"),
+      hint: t("Choose a different handle."),
+    }),
   },
   {
     match: (m) => m === "that email is already in use",
-    phrase: {
-      title: "That email address is already in use",
-      hint: "Sign in with that address, or use a different one.",
-    },
+    phrase: () => ({
+      title: t("That email address is already in use"),
+      hint: t("Sign in with that address, or use a different one."),
+    }),
   },
 ];
 
@@ -290,15 +330,15 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function statusPhrase(status: number | undefined): Phrase | undefined {
   if (status === undefined) return undefined;
-  if (STATUS_PHRASES[status]) return STATUS_PHRASES[status];
-  if (status >= 500) return STATUS_PHRASES[500];
+  if (STATUS_PHRASES[status]) return STATUS_PHRASES[status]();
+  if (status >= 500) return STATUS_PHRASES[500]();
   return undefined;
 }
 
 function messagePhrase(message: string): Phrase | undefined {
   const m = message.trim().toLowerCase();
   for (const entry of MESSAGE_PHRASES) {
-    if (entry.match(m)) return entry.phrase;
+    if (entry.match(m)) return entry.phrase();
   }
   return undefined;
 }
@@ -332,7 +372,7 @@ function fromRestEnvelope(obj: Record<string, unknown>, status?: number, depth =
     }
   }
   const envPhrase = envelopePhrase(message, obj);
-  const phrase = envPhrase ?? (code ? CODE_PHRASES[code] : undefined) ?? messagePhrase(message);
+  const phrase = envPhrase ?? (code ? codePhrase(code) : undefined) ?? messagePhrase(message);
   // Without local copy, the server's own sentence beats sentence-casing a code.
   const readable = truncate(sentenceCase(serverMessage ?? message));
   if (phrase) {
@@ -398,7 +438,7 @@ function fromObject(obj: Record<string, unknown>, status?: number, depth = 0): A
   }
   const phrase = statusPhrase(status);
   return {
-    title: phrase?.title ?? GENERIC_TITLE,
+    title: phrase?.title ?? genericTitle(),
     hint: phrase?.hint,
     raw: obj,
     status,
@@ -464,7 +504,7 @@ function fromString(text: string, fallbackTitle: string): AppError {
  * @param input anything that was thrown, rejected, or returned as an error
  * @param fallbackTitle title to use when nothing readable can be extracted
  */
-export function parseAppError(input: unknown, fallbackTitle: string = GENERIC_TITLE): AppError {
+export function parseAppError(input: unknown, fallbackTitle: string = genericTitle()): AppError {
   if (input === null || input === undefined) return { title: fallbackTitle };
 
   // The REST adapter's typed error: rebuild the presentation from the parsed
@@ -482,12 +522,12 @@ export function parseAppError(input: unknown, fallbackTitle: string = GENERIC_TI
     return base;
   }
 
-  if (input instanceof NetworkError) return { ...UNREACHABLE };
+  if (input instanceof NetworkError) return unreachable();
 
   const cause = input instanceof Error ? (input as { cause?: unknown }).cause : undefined;
   if (isRecord(cause)) {
     const wire = cause;
-    if (wire.network === true) return { ...UNREACHABLE };
+    if (wire.network === true) return unreachable();
     // A desktop call carries the server's status and response as its cause:
     // read them as the web's ApiError is read.
     if (typeof wire.status === "number") {
@@ -523,7 +563,7 @@ export function parseAppError(input: unknown, fallbackTitle: string = GENERIC_TI
     }
     if (result.code === undefined && typeof carrier.code === "string") {
       result.code = carrier.code;
-      const phrase = CODE_PHRASES[carrier.code];
+      const phrase = codePhrase(carrier.code);
       if (phrase) {
         if (result.title === fallbackTitle) result.title = phrase.title;
         if (!result.hint) result.hint = phrase.hint;

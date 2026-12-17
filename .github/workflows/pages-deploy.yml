@@ -202,7 +202,7 @@ jobs:
           echo "artifacts present in run ${RUN_ID}: ${names}"
           for slot in bowrain-web kapi-site kapi-site-next bowrain-site kapi-storybook bowrain-storybook; do
             key="has_${slot//-/_}"
-            if printf ' %s ' "${names}" | grep -q " ${slot} "; then
+            if grep -q " ${slot} " <<< " ${names} "; then
               echo "${key}=true"
             else
               echo "${key}=false"
@@ -237,7 +237,7 @@ jobs:
           fi
           mkdir -p "pages/${DEST}"
           (cd "pages/${DEST}" && find . -mindepth 1 -maxdepth 1 ! -name docs -exec rm -rf {} +)
-          cp -r artifacts/bowrain-web/* "pages/${DEST}/"
+          cp -R artifacts/bowrain-web/* "pages/${DEST}/"
 
       - name: Download kapi-site artifact
         if: ${{ github.event_name == 'workflow_run' && steps.target.outputs.skip != 'true' && steps.arts.outputs.has_kapi_site != 'false' }}
@@ -273,7 +273,7 @@ jobs:
               ! -name web ! -name storybook ! -name next ! -name .git \
               ! -name README.md ! -name CNAME ! -name .nojekyll \
               -exec rm -rf {} +)
-            cp -r artifacts/kapi-site/* pages/
+            cp -R artifacts/kapi-site/* pages/
             # Legacy (Jekyll) Pages build: a root .nojekyll keeps the Docusaurus
             # output served verbatim. `cp ... /*` skips dotfiles, so guarantee it
             # (also preserved by the clean above so it is never dropped).
@@ -281,7 +281,7 @@ jobs:
           else
             rm -rf "pages/${DEST}"
             mkdir -p "pages/${DEST}"
-            cp -r artifacts/kapi-site/* "pages/${DEST}/"
+            cp -R artifacts/kapi-site/* "pages/${DEST}/"
           fi
 
       # The next channel: the kapi site built from main, mounted at /next/. It is
@@ -307,7 +307,7 @@ jobs:
           fi
           rm -rf "pages/${DEST}"
           mkdir -p "pages/${DEST}"
-          cp -r artifacts/kapi-site-next/* "pages/${DEST}/"
+          cp -R artifacts/kapi-site-next/* "pages/${DEST}/"
 
       - name: Download bowrain-site artifact
         if: ${{ github.event_name == 'workflow_run' && steps.target.outputs.skip != 'true' && steps.arts.outputs.has_bowrain_site != 'false' }}
@@ -329,7 +329,7 @@ jobs:
           fi
           rm -rf "pages/${DEST}"
           mkdir -p "pages/${DEST}"
-          cp -r artifacts/bowrain-site/* "pages/${DEST}/"
+          cp -R artifacts/bowrain-site/* "pages/${DEST}/"
 
       - name: Download kapi-storybook artifact
         if: ${{ github.event_name == 'workflow_run' && steps.target.outputs.skip != 'true' && steps.arts.outputs.has_kapi_storybook != 'false' }}
@@ -351,7 +351,7 @@ jobs:
           fi
           rm -rf "pages/${DEST}"
           mkdir -p "pages/${DEST}"
-          cp -r artifacts/kapi-storybook/* "pages/${DEST}/"
+          cp -R artifacts/kapi-storybook/* "pages/${DEST}/"
 
       - name: Download bowrain-storybook artifact
         if: ${{ github.event_name == 'workflow_run' && steps.target.outputs.skip != 'true' && steps.arts.outputs.has_bowrain_storybook != 'false' }}
@@ -373,7 +373,7 @@ jobs:
           fi
           rm -rf "pages/${DEST}"
           mkdir -p "pages/${DEST}"
-          cp -r artifacts/bowrain-storybook/* "pages/${DEST}/"
+          cp -R artifacts/bowrain-storybook/* "pages/${DEST}/"
 
       # ---- PRODUCTION publish: commit + push to the org Pages repo.
       - name: Commit and push (production)

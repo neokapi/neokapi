@@ -1,7 +1,6 @@
 import type { Run } from "@neokapi/kapi-format";
 import { render, screen } from "@testing-library/react-native";
 
-import "../lib/i18n";
 import { toSegments } from "../components/RunEditor";
 import { RunText } from "../components/RunText";
 

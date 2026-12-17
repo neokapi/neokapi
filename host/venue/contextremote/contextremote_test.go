@@ -27,7 +27,7 @@ func TestNew_PlacesTheProject(t *testing.T) {
 	assert.Equal(t, workspace.RemoteDescriptor{Kind: "bowrain", Location: "https://bowrain.example/acme/p123", Governed: true}, r.Describe(), "the venue governs what it holds")
 }
 
-// BOWRAIN_PROJECT_URL points the context at the project it names, as it
+// KAPI_SERVER_PROJECT_URL points the context at the project it names, as it
 // points a push there.
 func TestNew_TheRedirectWins(t *testing.T) {
 	t.Setenv(projectURLEnvVar, "http://localhost:8080/dev/p9")
@@ -58,7 +58,7 @@ func TestNew_RefusesCleartextOffThisMachine(t *testing.T) {
 	t.Setenv(projectURLEnvVar, "")
 	_, err := New(Options{URL: "http://bowrain.example/acme/p1"})
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "give bowrain.url an https:// address")
+	assert.Contains(t, err.Error(), "give server.url an https:// address")
 	for _, raw := range []string{"http://localhost:8080/acme/p1", "http://127.0.0.1:8080/acme/p1", "http://[::1]:8080/acme/p1"} {
 		_, err := New(Options{URL: raw})
 		require.NoError(t, err, raw)
@@ -67,8 +67,8 @@ func TestNew_RefusesCleartextOffThisMachine(t *testing.T) {
 
 // signInFor stands in a CI sign-in: a token, and the server that issued it.
 func signInFor(t *testing.T, server string) {
-	t.Setenv("BOWRAIN_AUTH_TOKEN", "the-token")
-	t.Setenv("BOWRAIN_SERVER_URL", server)
+	t.Setenv("KAPI_SERVER_TOKEN", "the-token")
+	t.Setenv("KAPI_SERVER_URL", server)
 	t.Setenv(projectURLEnvVar, "")
 }
 
@@ -107,7 +107,7 @@ func TestASignInWithoutAServerIsRefused(t *testing.T) {
 	require.NoError(t, err)
 	err = r.Put(t.Context(), workspace.Object{Name: workspace.SegmentName("w1", "000000000000000000000001"), Data: []byte("x\n")})
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "BOWRAIN_SERVER_URL")
+	assert.Contains(t, err.Error(), "KAPI_SERVER_URL")
 	assert.Zero(t, hits.Load())
 }
 
@@ -177,4 +177,35 @@ func TestAServerWithoutMarkersServesNoJudgements(t *testing.T) {
 	require.NotErrorIs(t, err, workspace.ErrNoJudgements)
 	_, err = answer(http.StatusBadRequest, `{"error":"dir must be one of log/, blobs/, checkpoints/","code":"invalid_name"}`).List(t.Context(), workspace.RemoteLogDir)
 	require.NotErrorIs(t, err, workspace.ErrNoJudgements)
+}
+
+// A server older than listing from a position ignores since and answers with
+// every name. The remote reports no position, so a pull lists every name the
+// next time too. A newer server's position and its part of the names pass
+// through.
+func TestListSinceAgainstOlderAndNewerServers(t *testing.T) {
+	seg := workspace.SegmentName("w1", "000000000000000000000001")
+	for _, tt := range []struct {
+		name, body string
+		want       workspace.Listing
+	}{
+		{"older", `{"names":["` + seg + `"]}`, workspace.Listing{Names: []string{seg}}},
+		{"newer", `{"names":["` + seg + `"],"position":"42","changes":true}`, workspace.Listing{Names: []string{seg}, Position: "42", Changes: true}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var asked []string
+			hs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				asked = append(asked, r.URL.RawQuery)
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(tt.body))
+			}))
+			t.Cleanup(hs.Close)
+			r, err := New(Options{URL: hs.URL + "/ws/prj", Token: "t"})
+			require.NoError(t, err)
+			got, err := r.ListSince(t.Context(), workspace.RemoteLogDir, "41")
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+			assert.Equal(t, []string{"dir=log%2F&since=41"}, asked)
+		})
+	}
 }

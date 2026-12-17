@@ -93,6 +93,38 @@ type SignInResult struct {
 	NotAdministered []UnadministeredInstallation
 }
 
+// GitHubAccount is a GitHub account a person proved they hold by signing in.
+type GitHubAccount struct {
+	ID    int64
+	Login string
+}
+
+// SignedInAccount exchanges the sign-in code for a user token and returns the
+// account that signed in. It is how a workspace member links their GitHub
+// account: the code proves the person holds it. The token is revoked once the
+// account is read.
+func (a *GitHubApp) SignedInAccount(ctx context.Context, code, redirectURI string) (GitHubAccount, error) {
+	if !a.UserSignInEnabled() {
+		return GitHubAccount{}, errors.New("github app: user sign-in is not configured")
+	}
+	tok, err := a.exchangeCode(ctx, code, redirectURI)
+	if err != nil {
+		return GitHubAccount{}, err
+	}
+	defer a.revokeUserToken(context.WithoutCancel(ctx), tok)
+	var user struct {
+		ID    int64  `json:"id"`
+		Login string `json:"login"`
+	}
+	if err := a.doUser(ctx, tok, a.api()+"/user", &user); err != nil {
+		return GitHubAccount{}, err
+	}
+	if user.ID == 0 || user.Login == "" {
+		return GitHubAccount{}, errors.New("github sign-in: GitHub named no account")
+	}
+	return GitHubAccount{ID: user.ID, Login: user.Login}, nil
+}
+
 // AdministeredInstallations exchanges the sign-in code for a user token and
 // returns the app's installations that user administers: those on their own
 // account, and those on an organization they own. Membership alone, or write

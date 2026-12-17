@@ -39,7 +39,7 @@ func TestPushReadsNoLinkOutOfTheProject(t *testing.T) {
 	require.NoError(t, err)
 	reg := registry.NewFormatRegistry()
 	formats.RegisterAll(reg)
-	conn := &BowrainSourceConnector{app: testApp(t), project: proj, formatReg: reg}
+	conn := &Connector{app: testApp(t), project: proj, formatReg: reg}
 
 	assert.Equal(t, []string{"src/en.json"}, conn.contentPaths(), "the link is not listed")
 	_, _, err = conn.readBlocksAndMedia(context.Background(), link, "json")
@@ -77,7 +77,7 @@ func TestPushReadsNoTargetLinkOutOfTheProject(t *testing.T) {
 	require.NoError(t, err)
 	reg := registry.NewFormatRegistry()
 	formats.RegisterAll(reg)
-	conn := &BowrainSourceConnector{app: testApp(t), project: proj, formatReg: reg}
+	conn := &Connector{app: testApp(t), project: proj, formatReg: reg}
 
 	revs, err := conn.app.EditionRevisions(context.Background(), proj.RecipePath(), "src/en.json", []model.EditionKey{{Locale: "fr"}})
 	require.NoError(t, err)

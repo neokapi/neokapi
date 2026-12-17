@@ -8,7 +8,6 @@ import type {
 } from "@neokapi/bowrain-client";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 
-import "../lib/i18n";
 import { ActivityStrip, recentActors } from "../components/home/ActivityStrip";
 import { LanguageCard, ProjectCard, WorkspaceCard } from "../components/home/HomeCards";
 import { Monogram, monogramGradient } from "../components/home/Monogram";

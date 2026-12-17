@@ -24,12 +24,13 @@
   "dependencies": {
     "@monaco-editor/react": "^4.7.0",
     "@neokapi/flow-editor": "*",
+    "@neokapi/i18n-react": "*",
     "@neokapi/kapi-format": "*",
     "@neokapi/kapi-playground": "*",
     "@neokapi/reference-data": "*",
     "@neokapi/ui-primitives": "*",
     "gliner": "^0.0.19",
-    "lucide-react": "^1.87.0"
+    "lucide-react": "^1.90.0"
   },
   "devDependencies": {
     "@testing-library/jest-dom": "^8.0.0",

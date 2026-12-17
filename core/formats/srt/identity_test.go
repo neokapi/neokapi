@@ -169,7 +169,7 @@ func TestUntouchedCueReconcilesAsUnchanged(t *testing.T) {
 		prior[i] = u
 	}
 
-	results := reconcile.Blocks(scope, v2, prior)
+	results := reconcile.Blocks(scope, scope, v2, prior)
 	require.Len(t, results, 2)
 	assert.Equal(t, reconcile.Unchanged, results[0].Kind, "Alpha")
 	assert.Equal(t, "k0", results[0].Key)

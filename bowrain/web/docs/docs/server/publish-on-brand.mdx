@@ -39,7 +39,7 @@ connectors requires the **manage connectors** permission. Approving a scan's
 proposals and saving a voice profile require `manage_voice`, and promoting
 terms requires `manage_terms`.
 
-## 1. Set up the context
+## 1. Set up the context {#1-set-up-the-context}
 
 A run enforces what the workspace has written down. Every project in the
 workspace shares these:
@@ -68,7 +68,7 @@ JSON.
 A short profile is enough to continue. Further rules come from the fixes
 reviewers make to real output.
 
-## 2. Connect the system that stores your content
+## 2. Connect the system that stores your content {#2-connect-the-system-that-stores-your-content}
 
 Create a project with your source language and any target languages you want
 (see [First login](/server/getting-started)), then open the project's
@@ -97,7 +97,7 @@ or a contract, upload the file directly into the project and
 [export](/server/translation-editor#file-export) the finished file from the
 editor in its original format.
 
-## 3. Draft and check
+## 3. Draft and check {#3-draft-and-check}
 
 Content fetched from a connector is ordinary project content, and
 [a server run](/the-loop) catches it up. Each run:
@@ -120,7 +120,7 @@ write a [server-side flow](/server/flows) on the project's **Automations >
 Flows** tab and run it over the project. A flow works the same on content from
 any connector.
 
-## 4. Review
+## 4. Review {#4-review}
 
 Items that a run sets aside appear in the project's
 [review session](/server/review). It lists every pending block across items
@@ -135,7 +135,7 @@ radius. Promoting one makes it an enforced check on every later generation (see
 [ship state](/server/review#ship-states) on the dashboard shows what can go
 out today.
 
-## 5. Publish back
+## 5. Publish back {#5-publish-back}
 
 Content leaves Bowrain only when you publish it. In the project's
 **Connectors** view, click **Publish** on the connector and confirm. The
@@ -153,7 +153,7 @@ What is written back depends on the system:
 
 Each connector page lists what its publish writes.
 
-## What's next
+## What's next {#whats-next}
 
 - [Keeping content caught up](/the-loop): what a run does, who starts it, and where work waiting for review goes
 - [Context scan](/server/context-scan): propose axes, a voice profile and terms from material you already have

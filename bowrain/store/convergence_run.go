@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/neokapi/neokapi/bowrain/store/internal/storeutil"
 	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/id"
@@ -23,15 +24,6 @@ const (
 	ConvergenceRunParked    = convergence.RunParked
 	ConvergenceRunCanceled  = convergence.RunCanceled
 	ConvergenceRunFailed    = convergence.RunFailed
-
-	// ConvergenceRunPaused is a run the platform's AI outage stopped. It
-	// holds no project's one-run guard, and it resumes on its own when the
-	// outage ends (ResumePausedRun). No wire equivalent: like running, it is
-	// a server-side state between a start and an end.
-	ConvergenceRunPaused = "paused"
-	// ConvergenceRunSuperseded is a paused run a newer run for its project
-	// and stream replaced while it waited, so it never resumed. Terminal.
-	ConvergenceRunSuperseded = "superseded"
 )
 
 // ConvergenceRun is one server-side goal-seeking reconciliation of a project
@@ -79,13 +71,10 @@ type ConvergenceRun struct {
 	// source_not_ready stall is the "settle your source first" hold (epic 019).
 	BlockedOnSource int `json:"blocked_on_source,omitempty"`
 
-	// Owner is the id of the server process that drives the run, and
-	// HeartbeatAt the time it last renewed its claim (RenewOwnedRuns). A
-	// process sweeps only running runs whose heartbeat has expired
-	// (FailExpiredRuns), so it leaves another process's live runs alone.
-	// Neither is part of the API: they name a process, not the run.
-	Owner       string     `json:"-"`
-	HeartbeatAt *time.Time `json:"-"`
+	// Locales limits the view to these target languages when a converge-now
+	// asked for them; empty is every target language. The server that works
+	// the view reads it, whichever server opened it.
+	Locales []string `json:"-"`
 
 	CreatedAt  time.Time  `json:"created_at"`
 	FinishedAt *time.Time `json:"finished_at,omitempty"`
@@ -102,24 +91,29 @@ type ConvergenceLocaleStanding = convergence.LocaleStanding
 // ORDER BY) scan identically on both drivers.
 type ConvergenceRunStore struct {
 	db *sql.DB
+	// pg reports a PostgreSQL database. A query that matches a column against
+	// a list binds the list as one array on PostgreSQL and as one JSON array
+	// on SQLite.
+	pg bool
 }
 
 // NewConvergenceRunStore builds a store over a shared *sql.DB (PostgreSQL or
 // SQLite).
 func NewConvergenceRunStore(db *sql.DB) *ConvergenceRunStore {
-	return &ConvergenceRunStore{db: db}
+	_, pg := db.Driver().(*stdlib.Driver)
+	return &ConvergenceRunStore{db: db, pg: pg}
 }
 
 const rfc3339Nano = time.RFC3339Nano
 
-// heartbeatLayout is the fixed-width layout of heartbeat_at. RFC3339Nano drops
-// trailing zeros, so two of its values can sort out of time order as text; a
-// fixed width keeps the text order and the time order the same, which the
-// sweep's comparison relies on.
-const heartbeatLayout = "2006-01-02T15:04:05.000000000Z07:00"
+// stampLayout is the fixed-width layout of the lease and needs-work stamps.
+// RFC3339Nano drops trailing zeros, so two of its values can sort out of time
+// order as text; a fixed width keeps the text order and the time order the
+// same, which the lease comparisons rely on (convergence_streams.go).
+const stampLayout = "2006-01-02T15:04:05.000000000Z07:00"
 
-// heartbeatText formats t for heartbeat_at, in UTC.
-func heartbeatText(t time.Time) string { return t.UTC().Format(heartbeatLayout) }
+// stampText formats t in stampLayout, in UTC.
+func stampText(t time.Time) string { return t.UTC().Format(stampLayout) }
 
 // CreateRun inserts a new run, defaulting ID, CreatedAt, and State.
 func (s *ConvergenceRunStore) CreateRun(ctx context.Context, run *ConvergenceRun) error {
@@ -132,29 +126,20 @@ func (s *ConvergenceRunStore) CreateRun(ctx context.Context, run *ConvergenceRun
 	if run.State == "" {
 		run.State = ConvergenceRunRunning
 	}
-	// A run with an owner starts with a live heartbeat, so a sweep that runs
-	// before the owner's first renewal leaves it alone.
-	heartbeat := ""
-	if run.Owner != "" {
-		if run.HeartbeatAt == nil {
-			at := run.CreatedAt
-			run.HeartbeatAt = &at
-		}
-		heartbeat = heartbeatText(*run.HeartbeatAt)
-	}
+	run.Stream = RunStream(run.Stream)
 	standing, _ := json.Marshal(run.Standing)
 	_, err := s.db.ExecContext(ctx,
 		`INSERT INTO convergence_runs
 			(id, project_id, stream, trigger, state, passes, standing, failing_checks, error,
 			 stall_reason, current_stage, current_locale, last_activity, blocked_on_source, created_at, finished_at,
-			 owner, heartbeat_at)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)`,
+			 locales)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`,
 		run.ID, run.ProjectID, run.Stream, run.Trigger, run.State, run.Passes,
 		string(standing), run.FailingChecks, run.Error,
 		run.StallReason, run.CurrentStage, run.CurrentLocale, finishedText(run.LastActivity),
 		run.BlockedOnSource,
 		run.CreatedAt.UTC().Format(rfc3339Nano), finishedText(run.FinishedAt),
-		run.Owner, heartbeat)
+		strings.Join(run.Locales, ","))
 	if err != nil {
 		return fmt.Errorf("create convergence run: %w", err)
 	}
@@ -162,18 +147,26 @@ func (s *ConvergenceRunStore) CreateRun(ctx context.Context, run *ConvergenceRun
 }
 
 // ErrActiveRunExists is returned by CreateRun when the one-running-run-per-
-// project unique constraint rejects a second concurrent run. Callers treat it
+// stream unique constraint rejects a second concurrent run. Callers treat it
 // as "join the existing run" rather than an error.
-var ErrActiveRunExists = errors.New("a convergence run is already active for this project")
+var ErrActiveRunExists = errors.New("a convergence run is already active for this stream")
+
+// RunStream normalizes a run's stream: an empty stream is main.
+func RunStream(stream string) string {
+	if stream == "" {
+		return "main"
+	}
+	return stream
+}
 
 // CreateRunGuarded inserts a run and maps the unique-constraint violation from
-// the partial index (one running run per project) to ErrActiveRunExists, so a
-// racing starter can fall back to the in-flight run. The mapping is driver-
-// agnostic: on any insert error it re-checks ActiveRun and, if one now exists,
-// reports the conflict.
+// the partial index (one running run per project and stream) to
+// ErrActiveRunExists, so a racing starter can fall back to the in-flight run.
+// The mapping is driver-agnostic: on any insert error it re-checks ActiveRun
+// and, if one now exists, reports the conflict.
 func (s *ConvergenceRunStore) CreateRunGuarded(ctx context.Context, run *ConvergenceRun) error {
 	if err := s.CreateRun(ctx, run); err != nil {
-		if active, aerr := s.ActiveRun(ctx, run.ProjectID); aerr == nil && active != nil {
+		if active, aerr := s.ActiveRun(ctx, run.ProjectID, run.Stream); aerr == nil && active != nil {
 			return ErrActiveRunExists
 		}
 		return err
@@ -185,10 +178,9 @@ func (s *ConvergenceRunStore) CreateRunGuarded(ctx context.Context, run *Converg
 // failing checks, finished_at).
 //
 // Only a running run is updated. A terminal state is final: once a cancel from
-// another process or an expired-heartbeat sweep has ended a run, a later write
-// from the loop that drove it changes nothing, so the row keeps the outcome
-// recorded first. The loop learns of it on its next heartbeat
-// (RenewOwnedRuns) and stops.
+// another process has ended a run, a later write from the loop that drove it
+// changes nothing, so the row keeps the outcome recorded first. The loop
+// learns of it when it next renews its lease (ViewRunning) and stops.
 func (s *ConvergenceRunStore) UpdateRun(ctx context.Context, run *ConvergenceRun) error {
 	standing, _ := json.Marshal(run.Standing)
 	_, err := s.db.ExecContext(ctx,
@@ -206,126 +198,10 @@ func (s *ConvergenceRunStore) UpdateRun(ctx context.Context, run *ConvergenceRun
 	return nil
 }
 
-// RenewOwnedRuns sets the heartbeat of every running run owner drives to at,
-// and returns the ids of the runs owner still drives. A run the owner holds in
-// memory but that is missing from the answer was ended elsewhere (canceled by
-// another process, or swept after its heartbeat expired), and the owner stops
-// its loop.
-func (s *ConvergenceRunStore) RenewOwnedRuns(ctx context.Context, owner string, at time.Time) (map[string]bool, error) {
-	if owner == "" {
-		return nil, errors.New("renew convergence runs: no owner")
-	}
-	if _, err := s.db.ExecContext(ctx,
-		`UPDATE convergence_runs SET heartbeat_at=$1 WHERE owner=$2 AND state=$3`,
-		heartbeatText(at), owner, ConvergenceRunRunning); err != nil {
-		return nil, fmt.Errorf("renew convergence runs: %w", err)
-	}
-	rows, err := s.db.QueryContext(ctx,
-		`SELECT id FROM convergence_runs WHERE owner=$1 AND state=$2`, owner, ConvergenceRunRunning)
-	if err != nil {
-		return nil, fmt.Errorf("list owned convergence runs: %w", err)
-	}
-	defer rows.Close()
-	live := map[string]bool{}
-	for rows.Next() {
-		var runID string
-		if err := rows.Scan(&runID); err != nil {
-			return nil, fmt.Errorf("list owned convergence runs: %w", err)
-		}
-		live[runID] = true
-	}
-	return live, rows.Err()
-}
-
-// FailExpiredRuns marks failed, with the given reason, every running run whose
-// heartbeat is older than cutoff: the process that drove it stopped renewing
-// it, so no loop drives it, and it would otherwise hold the one-run guard for
-// its project forever. Returns the runs it swept, each with its id, project and
-// stream. The pushes each swept run had read count as unread again
-// (releasePushReads).
-//
-// A run with no heartbeat (written before runs had owners) is judged by its
-// last_activity, and failing that by created_at. Every process sweeps on the
-// same rule, so a run another process still renews is never touched. The
-// heartbeat and the cutoff both come from server process clocks; the lease is
-// long enough that clock skew between tasks does not matter.
-func (s *ConvergenceRunStore) FailExpiredRuns(ctx context.Context, reason string, cutoff time.Time) ([]*ConvergenceRun, error) {
-	swept, err := s.failRunsReleasingPushes(ctx, reason,
-		`UPDATE convergence_runs SET state=$1, error=$2, finished_at=$3
-		 WHERE state=$4
-		   AND COALESCE(NULLIF(heartbeat_at, ''), NULLIF(last_activity, ''), created_at) < $5
-		 RETURNING id, project_id, stream`,
-		ConvergenceRunFailed, reason, time.Now().UTC().Format(rfc3339Nano), ConvergenceRunRunning,
-		heartbeatText(cutoff))
-	if err != nil {
-		return nil, fmt.Errorf("sweep expired convergence runs: %w", err)
-	}
-	return swept, nil
-}
-
-// FailOwnedRuns marks failed, with the given reason, every running run owner
-// drives, and returns them. A process calls it as it shuts down: its loops end
-// with it, and failing their runs at once frees each project's one-run guard
-// without waiting for the heartbeat to expire. The pushes each failed run had
-// read count as unread again (releasePushReads).
-func (s *ConvergenceRunStore) FailOwnedRuns(ctx context.Context, owner, reason string) ([]*ConvergenceRun, error) {
-	if owner == "" {
-		return nil, nil
-	}
-	failed, err := s.failRunsReleasingPushes(ctx, reason,
-		`UPDATE convergence_runs SET state=$1, error=$2, finished_at=$3 WHERE owner=$4 AND state=$5
-		 RETURNING id, project_id, stream`,
-		ConvergenceRunFailed, reason, time.Now().UTC().Format(rfc3339Nano), owner, ConvergenceRunRunning)
-	if err != nil {
-		return nil, fmt.Errorf("fail owned convergence runs: %w", err)
-	}
-	return failed, nil
-}
-
-// failRunsReleasingPushes runs failSQL, an UPDATE of convergence_runs that
-// returns the id, project and stream of each run it fails, and releases the
-// pushes those runs had read, in one transaction: a run is never failed with
-// its reads still counted as derived.
-func (s *ConvergenceRunStore) failRunsReleasingPushes(ctx context.Context, reason, failSQL string, args ...any) ([]*ConvergenceRun, error) {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = tx.Rollback() }()
-
-	rows, err := tx.QueryContext(ctx, failSQL, args...)
-	if err != nil {
-		return nil, err
-	}
-	var failed []*ConvergenceRun
-	for rows.Next() {
-		run := &ConvergenceRun{State: ConvergenceRunFailed, Error: reason}
-		if err := rows.Scan(&run.ID, &run.ProjectID, &run.Stream); err != nil {
-			_ = rows.Close()
-			return nil, err
-		}
-		failed = append(failed, run)
-	}
-	if err := rows.Err(); err != nil {
-		_ = rows.Close()
-		return nil, err
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := releasePushReads(ctx, tx, failed); err != nil {
-		return nil, err
-	}
-	if err := tx.Commit(); err != nil {
-		return nil, err
-	}
-	return failed, nil
-}
-
 // GetRun retrieves a run by ID.
 func (s *ConvergenceRunStore) GetRun(ctx context.Context, runID string) (*ConvergenceRun, error) {
 	row := s.db.QueryRowContext(ctx,
-		`SELECT id, project_id, stream, trigger, state, passes, standing, failing_checks, error, stall_reason, current_stage, current_locale, last_activity, blocked_on_source, created_at, finished_at
+		`SELECT id, project_id, stream, trigger, state, passes, standing, failing_checks, error, stall_reason, current_stage, current_locale, last_activity, blocked_on_source, created_at, finished_at, locales
 		 FROM convergence_runs WHERE id = $1`, runID)
 	return scanConvergenceRun(row)
 }
@@ -336,7 +212,7 @@ func (s *ConvergenceRunStore) ListRuns(ctx context.Context, projectID string, li
 		limit = 20
 	}
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT id, project_id, stream, trigger, state, passes, standing, failing_checks, error, stall_reason, current_stage, current_locale, last_activity, blocked_on_source, created_at, finished_at
+		`SELECT id, project_id, stream, trigger, state, passes, standing, failing_checks, error, stall_reason, current_stage, current_locale, last_activity, blocked_on_source, created_at, finished_at, locales
 		 FROM convergence_runs WHERE project_id = $1 ORDER BY created_at DESC LIMIT $2`, projectID, limit)
 	if err != nil {
 		return nil, fmt.Errorf("list convergence runs: %w", err)
@@ -370,7 +246,7 @@ func (s *ConvergenceRunStore) LatestRunForProjects(ctx context.Context, projectI
 		args[i] = id
 	}
 	row := s.db.QueryRowContext(ctx, fmt.Sprintf(
-		`SELECT id, project_id, stream, trigger, state, passes, standing, failing_checks, error, stall_reason, current_stage, current_locale, last_activity, blocked_on_source, created_at, finished_at
+		`SELECT id, project_id, stream, trigger, state, passes, standing, failing_checks, error, stall_reason, current_stage, current_locale, last_activity, blocked_on_source, created_at, finished_at, locales
 		 FROM convergence_runs WHERE project_id IN (%s) ORDER BY created_at DESC LIMIT 1`,
 		strings.Join(placeholders, ", ")), args...)
 	run, err := scanConvergenceRun(row)
@@ -417,13 +293,14 @@ func (s *ConvergenceRunStore) HasRunBefore(ctx context.Context, projectIDs []str
 	return true, nil
 }
 
-// ActiveRun returns the project's currently-running run, or (nil, nil) when
-// none is in flight. It is the guard a start uses to avoid a second concurrent run.
-func (s *ConvergenceRunStore) ActiveRun(ctx context.Context, projectID string) (*ConvergenceRun, error) {
+// ActiveRun returns the running run of the project's stream, or (nil, nil)
+// when none is in flight. It is the guard a start uses to avoid a second
+// concurrent run on the stream. An empty stream means main.
+func (s *ConvergenceRunStore) ActiveRun(ctx context.Context, projectID, stream string) (*ConvergenceRun, error) {
 	row := s.db.QueryRowContext(ctx,
-		`SELECT id, project_id, stream, trigger, state, passes, standing, failing_checks, error, stall_reason, current_stage, current_locale, last_activity, blocked_on_source, created_at, finished_at
-		 FROM convergence_runs WHERE project_id = $1 AND state = $2 ORDER BY created_at DESC LIMIT 1`,
-		projectID, ConvergenceRunRunning)
+		`SELECT id, project_id, stream, trigger, state, passes, standing, failing_checks, error, stall_reason, current_stage, current_locale, last_activity, blocked_on_source, created_at, finished_at, locales
+		 FROM convergence_runs WHERE project_id = $1 AND stream = $2 AND state = $3 ORDER BY created_at DESC LIMIT 1`,
+		projectID, RunStream(stream), ConvergenceRunRunning)
 	run, err := scanConvergenceRun(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
@@ -498,14 +375,17 @@ func finishedText(t *time.Time) string {
 
 func scanConvergenceRun(row scannable) (*ConvergenceRun, error) {
 	var r ConvergenceRun
-	var standing, createdStr string
+	var standing, createdStr, locales string
 	var finishedStr, activityStr sql.NullString
 	if err := row.Scan(&r.ID, &r.ProjectID, &r.Stream, &r.Trigger, &r.State, &r.Passes,
 		&standing, &r.FailingChecks, &r.Error,
 		&r.StallReason, &r.CurrentStage, &r.CurrentLocale, &activityStr,
 		&r.BlockedOnSource,
-		&createdStr, &finishedStr); err != nil {
+		&createdStr, &finishedStr, &locales); err != nil {
 		return nil, err
+	}
+	if locales != "" {
+		r.Locales = strings.Split(locales, ",")
 	}
 	if standing != "" && standing != "{}" {
 		if err := json.Unmarshal([]byte(standing), &r.Standing); err != nil {

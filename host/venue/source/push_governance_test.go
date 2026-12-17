@@ -12,7 +12,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/ref"
 	"github.com/neokapi/neokapi/core/venue"
-	bowrainconn "github.com/neokapi/neokapi/core/venue/connector"
+	venueconn "github.com/neokapi/neokapi/core/venue/connector"
 	"github.com/neokapi/neokapi/host"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
 )
@@ -93,9 +93,9 @@ func TestPushRecordsTheGovernanceAgreement(t *testing.T) {
 		conn.SetPushContext(apiclient.NewPushContext(nil))
 		conn.SetPushParts(nil, segment)
 		conn.SetGovernanceAgreement(written, true)
-		res, err := conn.Push(t.Context(), bowrainconn.PushOptions{})
+		res, err := conn.Push(t.Context(), venueconn.PushOptions{})
 		require.NoError(t, err)
-		require.Equal(t, bowrainconn.IngestApplied, res.Ingest)
+		require.Equal(t, venueconn.IngestApplied, res.Ingest)
 		commits := srv.commitsMade()
 		require.Len(t, commits, 1, "a governance write reaches the venue with no content change")
 		assert.Equal(t, segment, commits[0].ContextObjects)
@@ -108,7 +108,7 @@ func TestPushRecordsTheGovernanceAgreement(t *testing.T) {
 		conn.SetPushContext(apiclient.NewPushContext(nil))
 		conn.SetPushParts(nil, segment)
 		conn.SetGovernanceAgreement(written, true)
-		_, _ = conn.Push(t.Context(), bowrainconn.PushOptions{})
+		_, _ = conn.Push(t.Context(), venueconn.PushOptions{})
 		assert.Equal(t, host.GovernanceAgreement{}, conn.GovernanceAgreement())
 	})
 }

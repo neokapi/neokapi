@@ -11,7 +11,7 @@ A format is a reader that turns a file into Blocks and a writer that writes
 them back. You implement both, carry inline markup as runs, and prove the
 roundtrip with tests before you register the format.
 
-## Structure
+## Structure {#structure}
 
 Create a package under `core/formats/` with these files:
 
@@ -24,7 +24,7 @@ core/formats/myformat/
 └── testdata/          # Sample files for testing
 ```
 
-## Reader
+## Reader {#reader}
 
 The reader must implement `format.DataFormatReader`. Embed `format.BaseFormatReader`
 for shared behavior:
@@ -106,7 +106,7 @@ The example above emits plain text. Most real-world formats contain inline
 markup (bold, links, images) that must be preserved through the pipeline;
 see [Inline Code Handling](#inline-code-handling) below.
 
-## Writer
+## Writer {#writer}
 
 The writer must implement `format.DataFormatWriter`. Embed `format.BaseFormatWriter`:
 
@@ -142,7 +142,7 @@ func (w *Writer) Write(ctx context.Context, parts <-chan *model.Part) error {
 }
 ```
 
-### Adding and Removing Blocks
+### Adding and Removing Blocks {#adding-and-removing-blocks}
 
 A writer that can add a block to a document, or remove one with its markup,
 implements `format.StructureEditor`: `Structural()` lists `insert_block` and
@@ -155,12 +155,12 @@ block goes where the reader would look for its key, and a comment the reader
 reads as a block's note goes with the block. Each declaration needs passing
 cells in the structural operations matrix
 (`core/formats/opsmatrix_structural_test.go`), and the
-[format system](/contribute/architecture/engine/e-02-format-system) describes
+[format system](/contribute/architecture/engine/format-system) describes
 what the JSON, YAML and ARB writers write.
 
 ---
 
-## Inline Code Handling
+## Inline Code Handling {#inline-code-handling}
 
 Most document formats contain inline markup: bold, italic, links, images,
 line breaks, variables, placeholders. The framework must preserve this markup
@@ -174,7 +174,7 @@ tokens) that carry the original markup in a `Data` field. This lets tools,
 translation engines, and content-memory matching project the runs to plain text, and the
 writer reconstructs the original markup by re-emitting each run's `Data`.
 
-### The Run Model
+### The Run Model {#the-run-model}
 
 A `Run` is a discriminated union: exactly one of its pointer fields is set:
 
@@ -228,7 +228,7 @@ type RunConstraints struct {
 }
 ```
 
-### How It Works
+### How It Works {#how-it-works}
 
 Consider this HTML paragraph:
 
@@ -263,7 +263,7 @@ engines get clean text with opaque tokens. The writer re-emits each run's
 `Data` to reconstruct the original markup, attributes such as
 `class="emphasis"` or `href="/help"` included.
 
-### Three Categories of Inline Elements
+### Three Categories of Inline Elements {#three-categories-of-inline-elements}
 
 When implementing a format reader, classify each inline element into one of
 three categories:
@@ -278,7 +278,7 @@ The reader determines what is inline vs. block-level. For HTML, this distinction
 is well-defined. For other formats (Markdown, XLIFF, custom XML), you choose
 the mapping based on what a translator needs to see as a contiguous unit.
 
-### Complete Reader Example with Inline Codes
+### Complete Reader Example with Inline Codes {#complete-reader-example-with-inline-codes}
 
 Here is how a reader collects inline content from a block-level element into a
 `[]model.Run` slice. This pattern applies to any format with inline markup:
@@ -346,7 +346,7 @@ func (r *Reader) collectFromNode(n *html.Node, runs *[]model.Run) {
 `block.SetSourceRuns(runs)`, or build the block directly with
 `model.NewRunsBlock(id, runs)`.
 
-### Reconstructing Markup in a Writer
+### Reconstructing Markup in a Writer {#reconstructing-markup-in-a-writer}
 
 The writer walks the run sequence and emits each run's content: the text of a
 `TextRun`, and the captured `Data` of an inline-code run. The framework provides
@@ -394,7 +394,7 @@ back as text. The first two cover every format whose reader and writer share a
 skeleton, the ZIP containers included; `TestEscapeSweepCoversEverySkeletonPair`
 fails when a format gains a skeleton pair outside them.
 
-### Attributes and New Codes a Writer Can Write
+### Attributes and New Codes a Writer Can Write {#attributes-and-new-codes-a-writer-can-write}
 
 Replaying `Data` keeps a code as it was read. A writer that can also write a
 changed attribute of a code, or a new code around text, declares it, and the
@@ -426,10 +426,10 @@ with a reason a caller can act on: the Markdown writer rejects a reference
 link's destination because the definition elsewhere may serve other links.
 Each declaration needs a cell in the operations matrix
 (`core/formats/opsmatrix_capabilities_test.go`) that writes it and reads it
-back; the build fails on a declaration without one. [E-02](/contribute/architecture/engine/e-02-format-system#edits-a-writer-can-write)
+back; the build fails on a declaration without one. [The format system](/contribute/architecture/engine/format-system#edits-a-writer-can-write)
 lists what each format declares.
 
-### Choosing Target vs Source Content
+### Choosing Target vs Source Content {#choosing-target-vs-source-content}
 
 When writing output, the writer must choose the right content. Use the target
 runs if a translation exists for the configured locale, otherwise fall back to
@@ -447,7 +447,7 @@ func (w *Writer) writeBlock(block *model.Block) {
 }
 ```
 
-### Using Skeletons for Document Structure
+### Using Skeletons for Document Structure {#using-skeletons-for-document-structure}
 
 Block-level structure that surrounds translatable content (opening and closing
 tags, whitespace, etc.) is captured in a **Skeleton**. The reader builds a
@@ -487,7 +487,7 @@ whitespace and attributes again, and can lose information doing so.
 
 ---
 
-## Document encoding
+## Document encoding {#document-encoding}
 
 A reader never decodes a charset. Every caller opens a document through
 `format.OpenDocument`, the ingestion seam, which settles the document's
@@ -533,7 +533,7 @@ it back unchanged. A new format joins the sweep through `bomSweepFormats`.
 
 ---
 
-## Run Metadata Fields
+## Run Metadata Fields {#run-metadata-fields}
 
 An inline-code run holds the raw markup and several fields beside it. Tools, editors
 and checks use these fields to handle inline codes:
@@ -554,7 +554,7 @@ tools use them when they are set.
 
 ---
 
-## Configuration
+## Configuration {#configuration}
 
 `DataFormatConfig` requires four methods: `FormatName()`, `Reset()`,
 `Validate()`, and `ApplyMap(values map[string]any) error`. `ApplyMap` applies
@@ -579,7 +579,7 @@ func (c *Config) ApplyMap(values map[string]any) error {
 }
 ```
 
-## Registration
+## Registration {#registration}
 
 Add your format inside `formats.RegisterAll()` in `core/formats/register.go`.
 `RegisterReader` takes the format name, a reader factory, a `FormatSignature`
@@ -601,7 +601,7 @@ reg.RegisterWriter("myformat", func() format.DataFormatWriter {
 
 ---
 
-## Testing
+## Testing {#testing}
 
 The helpers used below (`testutil.RawDocFromString`, `RawDocFromReader`,
 `CollectBlocks`, `CollectParts`, `PartsToChannel`) are in
@@ -610,7 +610,7 @@ package, it is importable only by formats inside this repository. A plugin
 format in another repository builds the `model.RawDocument` and drains the
 `Read` channel itself; each helper is a few lines.
 
-### Extraction Tests
+### Extraction Tests {#extraction-tests}
 
 Verify that the reader identifies the text and the inline
 codes:
@@ -633,7 +633,7 @@ func TestReadInlineRuns(t *testing.T) {
     assert.Equal(t, "Click here for info", blocks[0].SourceText())
 
     // Inline codes are preserved as a PcOpen/PcClose pair on the source runs.
-    // (There is no Segment type; segmentation is an opt-in overlay, F-02.)
+    // (There is no Segment type; segmentation is an opt-in overlay, [the content model](architecture/foundations/content-model.md).)
     runs := blocks[0].SourceRuns()
     require.Len(t, runs, 4) // "Click ", <b>, "here", </b> + trailing text coalesces
     require.NotNil(t, runs[1].PcOpen)
@@ -683,7 +683,7 @@ func TestReadLinkRun(t *testing.T) {
 }
 ```
 
-### Roundtrip Tests
+### Roundtrip Tests {#roundtrip-tests}
 
 Read a file, write it back, and compare the result with the original.
 This proves that inline codes survive the full read-write cycle:
@@ -711,7 +711,7 @@ func TestRoundTrip(t *testing.T) {
 }
 ```
 
-### Translation Roundtrip Tests
+### Translation Roundtrip Tests {#translation-roundtrip-tests}
 
 Verify that translated content with inline codes writes correctly:
 
@@ -754,11 +754,11 @@ See [Testing Strategy](/contribute/testing) for more patterns.
 
 ---
 
-## Inline Code Patterns by Format
+## Inline Code Patterns by Format {#inline-code-patterns-by-format}
 
 Different formats map to the same Run model in different ways:
 
-### HTML / XML
+### HTML / XML {#html--xml}
 
 Block-level elements (`<p>`, `<div>`, `<h1>`) are Block boundaries. Inline
 elements (`<b>`, `<a>`, `<em>`, `<span>`) become `PcOpen`/`PcClose` pairs. Void
@@ -770,7 +770,7 @@ Text:   "Click here for info"
 Runs:   [text, PcOpen <b>, text, PcClose </b>, text, PcOpen <a href="/help">, text, PcClose </a>]
 ```
 
-### Markdown
+### Markdown {#markdown}
 
 Emphasis markers (`*`, `**`, `` ` ``) become `PcOpen`/`PcClose` pairs. Links
 have the URL stored in the opening run's `Data` field.
@@ -781,13 +781,13 @@ Text:   "Click here for info"
 Runs:   [text, PcOpen **, text, PcClose **, text, PcOpen [, text, PcClose ](/help)]
 ```
 
-### XLIFF / Translation Formats
+### XLIFF / Translation Formats {#xliff--translation-formats}
 
 XLIFF `<pc>` maps to a `PcOpen`/`PcClose` pair, `<bpt>`/`<ept>` (begin/end
 paired tag) likewise. `<ph>` (placeholder) and `<it>` (isolated tag) map to a
 `Ph` run. The original XLIFF inline markup goes into the run's `Data`.
 
-### Templating / Variables
+### Templating / Variables {#templating--variables}
 
 Template variables like `\{name\}` or `$\{count\}` become `Ph` runs. The full
 variable expression goes into `Data`:
@@ -798,7 +798,7 @@ Text:   "Hello , you have  items"
 Runs:   [text, Ph {name}, text, Ph {count}, text]
 ```
 
-### Formats Without Inline Codes
+### Formats Without Inline Codes {#formats-without-inline-codes}
 
 Formats like JSON, YAML, or .properties typically don't have inline markup.
 Use `model.NewBlock(id, text)` to create a block with a single plain `TextRun`.
@@ -806,9 +806,9 @@ If these formats contain embedded HTML or Markdown, use nested Layers
 (see [Architecture](/framework/architecture)) to delegate inline
 handling to the appropriate sub-format reader.
 
-## Related
+## Related {#related}
 
-- [E-02: The format system](/contribute/architecture/engine/e-02-format-system): the reader and writer contracts and what each format declares.
+- [The format system](/contribute/architecture/engine/format-system): the reader and writer contracts and what each format declares.
 - [Interface Reference](/contribute/interfaces): `DataFormatReader`, `DataFormatWriter` and the run types.
 - [Testing Strategy](/contribute/testing): roundtrip and spec-suite tests.
 - [Plugin System](/contribute/plugins): shipping a format out of tree.

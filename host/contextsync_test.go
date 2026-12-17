@@ -19,21 +19,21 @@ import (
 	"github.com/neokapi/neokapi/core/workspace"
 )
 
-// sharedBowrainProject writes one project connected to Bowrain, whose context
-// a folder standing in for the server keeps (standInBowrainRemote), and
+// sharedVenueProject writes one project connected to Bowrain, whose context
+// a folder standing in for the server keeps (standInVenueRemote), and
 // copies it a second time: two machines' checkouts of one project.
-func sharedBowrainProject(t *testing.T) (first, second string) {
+func sharedVenueProject(t *testing.T) (first, second string) {
 	t.Helper()
 	t.Setenv("KAPI_CONFIG_DIR", t.TempDir())
 
 	first = contextOpsProject(t, "ctxsync-shared")
 	recipe, err := os.ReadFile(recipeOf(first))
 	require.NoError(t, err)
-	block := "context:\n  backend: bowrain\nbowrain:\n  url: https://bowrain.example/acme/ctxsync-shared\n"
+	block := "context:\n  backend: server\nserver:\n  url: https://bowrain.example/acme/ctxsync-shared\n"
 	require.NoError(t, os.WriteFile(recipeOf(first), append(recipe, []byte(block)...), 0o600))
 	second = t.TempDir()
 	require.NoError(t, os.CopyFS(second, os.DirFS(first)))
-	standInBowrainRemote(t)
+	standInVenueRemote(t)
 	return first, second
 }
 
@@ -41,7 +41,7 @@ func sharedBowrainProject(t *testing.T) (first, second string) {
 // it to the project's backend, pulls it on another machine and finds the same
 // stores there; then the other direction, and the answers' sync line.
 func TestContextTravelsThroughTheBackend(t *testing.T) {
-	first, second := sharedBowrainProject(t)
+	first, second := sharedVenueProject(t)
 	ctx := t.Context()
 	appA, _ := contextOpsApp(t)
 	appB, _ := contextOpsApp(t)
@@ -95,13 +95,13 @@ func TestContextTravelsThroughTheBackend(t *testing.T) {
 // a backend that cannot be reached, which exits with its own code and keeps
 // the queue, and a recipe that declares no backend.
 func TestContextSyncOfflineAndLocal(t *testing.T) {
-	first, _ := sharedBowrainProject(t)
+	first, _ := sharedVenueProject(t)
 	ctx := t.Context()
 	app, _ := contextOpsApp(t)
 	proposeUtilise(t, app, first, person)
 
 	gone := filepath.Join(t.TempDir(), "gone", "project")
-	RegisterContextRemote(project.ContextBackendBowrain, func(context.Context, project.ContextBackend) (workspace.Remote, error) {
+	RegisterContextRemote(project.ContextBackendVenue, func(context.Context, project.ContextBackend) (workspace.Remote, error) {
 		return workspace.NewFileRemote(gone), nil
 	})
 	_, err := app.PushProjectContext(ctx, recipeOf(first))
@@ -119,7 +119,7 @@ func TestContextSyncOfflineAndLocal(t *testing.T) {
 
 	info, err := app.ContextBackend(ctx, recipeOf(first))
 	require.NoError(t, err)
-	assert.Equal(t, project.ContextBackendBowrain, info.Kind)
+	assert.Equal(t, project.ContextBackendVenue, info.Kind)
 	assert.Equal(t, "recipe", info.From)
 
 	local := contextOpsProject(t, "ctxsync-local")
@@ -132,7 +132,7 @@ func TestContextSyncOfflineAndLocal(t *testing.T) {
 // the second machine's stores are rebuilt without what the reset set aside,
 // and both machines' logs keep it.
 func TestAResetTravelsWithTheContext(t *testing.T) {
-	first, second := sharedBowrainProject(t)
+	first, second := sharedVenueProject(t)
 	ctx := t.Context()
 	appA, _ := contextOpsApp(t)
 	appB, _ := contextOpsApp(t)

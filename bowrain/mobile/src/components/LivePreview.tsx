@@ -29,7 +29,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { WebView, type WebViewMessageEvent, type WebViewNavigation } from "react-native-webview";
-import { useTranslation } from "react-i18next";
+import { t } from "@neokapi/i18n-react/runtime";
 
 import { RunText } from "./RunText";
 import { SafeAreaView } from "./SafeArea";
@@ -247,7 +247,6 @@ export function LiveView({
   onFix,
   onClose,
 }: LiveViewProps) {
-  const { t } = useTranslation();
   const preview = container.preview;
   const units = container.units;
   const { stories, index } = useLiveStories(container, scope, loadIndex);
@@ -320,7 +319,13 @@ export function LiveView({
         testID={index.isError ? "live-unreadable" : "live-no-story"}
         className="text-muted-foreground p-4 text-sm"
       >
-        {t(index.isError ? "live.unreadable" : "live.noStory")}
+        {index.isError
+          ? t(
+              "This collection's Storybook could not be read, so the component is shown from its strings.",
+            )
+          : t(
+              "No story renders this component. A story beside it, named Component.stories.tsx, shows it running here.",
+            )}
       </Text>
     );
   } else {
@@ -350,11 +355,14 @@ export function LiveView({
 
   let storyNote = "";
   if (story) {
-    if (seeking && !shown?.length) storyNote = t("live.looking");
+    if (seeking && !shown?.length) storyNote = t("Looking for a story that shows these strings");
     else if (shown === undefined) storyNote = "";
     else if (shown.length)
-      storyNote = t("live.shows", { found: shown.length, count: units.length });
-    else storyNote = t("live.showsNone");
+      storyNote = t("Shows {found} of {count} strings", {
+        found: shown.length,
+        count: units.length,
+      });
+    else storyNote = t("Shows none of these strings");
   }
   const unitShown = !!unit && !!shown?.includes(unit.blockId);
   const done = unit ? isDone(unit) : false;
@@ -366,13 +374,17 @@ export function LiveView({
         <Pressable
           testID="live-close"
           accessibilityRole="button"
-          accessibilityLabel={t("live.close")}
+          accessibilityLabel="Close"
           onPress={onClose}
           className="h-10 w-10 items-center justify-center"
         >
           <Text className="text-foreground text-xl">✕</Text>
         </Pressable>
-        <Text className="text-foreground flex-1 text-base font-semibold" numberOfLines={1}>
+        <Text
+          translate="no"
+          className="text-foreground flex-1 text-base font-semibold"
+          numberOfLines={1}
+        >
           {container.title}
         </Text>
         <View
@@ -391,7 +403,7 @@ export function LiveView({
               <Text
                 className={`text-sm ${source === s ? "text-foreground font-semibold" : "text-muted-foreground"}`}
               >
-                {t(`inContext.reading.${s ? "source" : "translation"}`)}
+                {s ? t("Source") : t("Translation")}
               </Text>
             </Pressable>
           ))}
@@ -401,8 +413,8 @@ export function LiveView({
       {story ? (
         <Stepper
           testID="live-story"
-          prevLabel={t("live.prevStory")}
-          nextLabel={t("live.nextStory")}
+          prevLabel={t("Previous story")}
+          nextLabel={t("Next story")}
           canPrev={storyAt > 0}
           canNext={storyAt + 1 < stories.length}
           onPrev={() => pickStory(storyAt - 1)}
@@ -412,7 +424,7 @@ export function LiveView({
             {storyLabel(story)}
           </Text>
           <Text className="text-muted-foreground text-xs" numberOfLines={1}>
-            {t("live.storyOf", { n: storyAt + 1, count: stories.length })}
+            {t("Story {n} of {count}", { n: storyAt + 1, count: stories.length })}
             {storyNote ? ` · ${storyNote}` : ""}
           </Text>
         </Stepper>
@@ -424,16 +436,16 @@ export function LiveView({
         <View className="border-border bg-background gap-2 border-t px-2 pt-2 pb-3">
           <Stepper
             testID="live-string"
-            prevLabel={t("live.prevString")}
-            nextLabel={t("live.nextString")}
+            prevLabel={t("Previous string")}
+            nextLabel={t("Next string")}
             canPrev={at > 0}
             canNext={at + 1 < units.length}
             onPrev={() => setAt(at - 1)}
             onNext={() => setAt(at + 1)}
           >
             <Text className="text-muted-foreground text-xs">
-              {t("live.stringOf", { n: at + 1, count: units.length })}
-              {shown !== undefined && !unitShown ? ` · ${t("live.notShown")}` : ""}
+              {t("String {n} of {count}", { n: at + 1, count: units.length })}
+              {shown !== undefined && !unitShown ? ` · ${t("not in this story")}` : ""}
             </Text>
           </Stepper>
           <View testID="live-unit" className="gap-1 px-3">
@@ -460,9 +472,7 @@ export function LiveView({
                   }}
                   className="bg-approve/15 rounded-lg px-4 py-2"
                 >
-                  <Text className="text-foreground text-sm font-semibold">
-                    {t("inContext.approve")}
-                  </Text>
+                  <Text className="text-foreground text-sm font-semibold">Approve</Text>
                 </Pressable>
                 <Pressable
                   testID="live-fix"
@@ -470,13 +480,11 @@ export function LiveView({
                   onPress={() => onFix(unit)}
                   className="bg-muted rounded-lg px-4 py-2"
                 >
-                  <Text className="text-foreground text-sm font-semibold">
-                    {t("inContext.fix")}
-                  </Text>
+                  <Text className="text-foreground text-sm font-semibold">Fix</Text>
                 </Pressable>
               </View>
             ) : done ? (
-              <Text className="text-muted-foreground pl-4 text-xs">{t("inContext.decided")}</Text>
+              <Text className="text-muted-foreground pl-4 text-xs">Decided</Text>
             ) : null}
           </View>
         </View>

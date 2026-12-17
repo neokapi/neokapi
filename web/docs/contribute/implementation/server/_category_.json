@@ -1,0 +1,12 @@
+{
+  "key": "implementation-server",
+  "label": "Server",
+  "position": 7,
+  "collapsible": true,
+  "collapsed": true,
+  "link": {
+    "type": "generated-index",
+    "slug": "/contribute/implementation/server",
+    "description": "The server contract that lets kapi push, pull, converge and deliver content."
+  }
+}

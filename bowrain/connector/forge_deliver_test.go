@@ -49,6 +49,8 @@ func TestDeliverFiles(t *testing.T) {
 	})
 	require.NoError(t, err)
 	assert.Equal(t, "c0ffee", res.Commit)
+	assert.Equal(t, DeliveryUpdated, res.Outcome, "the fake finds the pull request open")
+	require.NotNil(t, res.PR)
 	assert.Equal(t, 1, res.PR.Number)
 	require.Len(t, fake.commits, 1)
 	assert.Equal(t, base, fake.commits[0].BaseSHA)
@@ -67,6 +69,8 @@ func TestDeliverFiles_NothingChanged(t *testing.T) {
 	})
 	require.NoError(t, err)
 	assert.Empty(t, res.Commit)
+	assert.Equal(t, DeliveryUnchanged, res.Outcome)
+	assert.Nil(t, res.PR)
 	assert.Zero(t, fake.called)
 }
 

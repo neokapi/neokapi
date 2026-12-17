@@ -19,7 +19,7 @@ export const feedEveryKind: FeedEntry[] = [
   },
   {
     id: "e-run",
-    kind: "convergence_run",
+    kind: "convergence_activity",
     at: minutesAgo(9),
     actor: { id: "system", kind: "tool", name: "convergence" },
     counts: { passes: 2, locales: 2, produced: 40 },
@@ -108,7 +108,7 @@ const convergence = { id: "system", kind: "tool" as const, name: "convergence" }
 export const feedFolded: FeedEntry[] = [
   {
     id: "e-fold-1",
-    kind: "convergence_run",
+    kind: "convergence_activity",
     at: minutesAgo(3),
     actor: convergence,
     counts: { passes: 1, locales: 2, produced: 12 },
@@ -122,7 +122,7 @@ export const feedFolded: FeedEntry[] = [
   },
   {
     id: "e-fold-quiet",
-    kind: "convergence_run",
+    kind: "convergence_activity",
     at: minutesAgo(6),
     actor: convergence,
     counts: { passes: 0, locales: 0, produced: 0 },
@@ -131,7 +131,7 @@ export const feedFolded: FeedEntry[] = [
   },
   {
     id: "e-fold-2",
-    kind: "convergence_run",
+    kind: "convergence_activity",
     at: minutesAgo(9),
     actor: convergence,
     counts: { passes: 1, locales: 1, produced: 4 },
@@ -141,7 +141,7 @@ export const feedFolded: FeedEntry[] = [
   },
   {
     id: "e-fold-3",
-    kind: "convergence_run",
+    kind: "convergence_activity",
     at: minutesAgo(20),
     actor: convergence,
     counts: { passes: 2, locales: 1, produced: 7 },

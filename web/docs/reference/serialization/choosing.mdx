@@ -22,7 +22,7 @@ keywords:
 Most of the time the answer follows from one question: **is this file staying
 inside kapi, or leaving it?**
 
-## Native or interchange
+## Native or interchange {#native-or-interchange}
 
 kapi's own formats are lossless. The industry interchange formats it also reads
 and writes (XLIFF and PO for content, TMX for content memory, TBX for terms)
@@ -48,7 +48,7 @@ sniffing. The two names keep the two outputs apart.
 Use an interchange format when the recipient is outside this project, and
 accept the loss knowingly. Use a native format everywhere else.
 
-## Bundle or project archive
+## Bundle or project archive {#bundle-or-project-archive}
 
 Both are native and lossless. Choose by asking **whether the recipient already
 shares your project context**. Size does not decide it.
@@ -68,7 +68,7 @@ Unpacking a `.kpz` can seed a fresh content memory, terms store and block
 store, and the regenerable caches rebuild faithfully. A bundle carries none of
 that context, so it cannot seed them.
 
-## Content bundle versus XLIFF
+## Content bundle versus XLIFF {#content-bundle-versus-xliff}
 
 [XLIFF](https://docs.oasis-open.org/xliff/xliff-core/v2.2/xliff-core-v2.2-part1.html)
 is the OASIS standard for exchanging content between translation tools. KBF
@@ -93,7 +93,7 @@ cannot read `.kpz`. Both travel through `kapi extract` / `kapi merge` (see the
 [bilingual workflow](/kapi/bilingual-workflow)); `--format` picks the carrier.
 KBF is also the internal content representation the pipeline operates on.
 
-## Concept mapping
+## Concept mapping {#concept-mapping}
 
 | KBF                              | XLIFF 2.2                                                                                   | Notes                                                                                                                 |
 | -------------------------------- | ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
@@ -116,7 +116,7 @@ KBF is also the internal content representation the pipeline operates on.
 | Validation `kind`s               | Validation Module (Extended)                                                                | Different scope; KBF's built-in checks are placeholder- and paired-code-centric.                                      |
 | (none)                           | Translation Candidates, Glossary, Format Style, Resource Data, Size/Length Restriction, ITS | XLIFF's Extended modules; KBF has no equivalents (see below).                                                         |
 
-## Design differences
+## Design differences {#design-differences}
 
 **JSON vs XML.** KBF is JSON with a deterministic serializer (sorted map keys,
 fixed field order, 2-space indent, no HTML escaping, trailing newline), so a
@@ -134,7 +134,7 @@ at the cost of a layer of indirection.
 structural child of `<unit>`, and gives each segment its own translation state.
 KBF has _no_ `Segment` type. Segmentation is an opt-in stand-off overlay
 anchored to run-index ranges
-([F-02](/contribute/architecture/foundations/f-02-content-model)). A block is always a flat
+([the content model](/contribute/architecture/foundations/content-model)). A block is always a flat
 `Run[]`, and its segmentation is metadata on top of that sequence.
 
 **Plural and select.** ICU plural and select constructs are first-class **Core**
@@ -157,7 +157,7 @@ interleaved with the content.
 tone or channel editions of one language, in each block's `editions` map. XLIFF
 is bilingual by design: a document declares one `srcLang` and one `trgLang`.
 
-## Where XLIFF is the stronger choice
+## Where XLIFF is the stronger choice {#where-xliff-is-the-stronger-choice}
 
 KBF is a deterministic content-exchange format for the pipeline, with a narrow
 scope. XLIFF is a mature, broad industry standard, and it is the better choice
@@ -189,7 +189,7 @@ in these areas:
   model is part of the standard, so any conformant merger can reconstruct the
   source. KBF's skeleton is an opaque, neokapi-internal payload.
 
-## When to use which
+## When to use which {#when-to-use-which}
 
 Use **KBF** when you are operating inside the kapi/neokapi pipeline: feeding
 blocks to an AI or MT step, exchanging content between tools, hashing or diffing
@@ -202,7 +202,7 @@ CAT tool or TMS), or when you need the workflow state, match candidates, or
 Extended modules described above. `kapi extract` can write XLIFF and
 `kapi merge` can read it, so one project can use both formats.
 
-## See also
+## See also {#see-also}
 
 - [Specification](/reference/serialization/content-bundle): the normative KBF schema.
 - [Bilingual workflow](/kapi/bilingual-workflow): extracting to and merging from interchange formats.

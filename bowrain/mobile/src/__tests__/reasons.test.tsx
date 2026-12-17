@@ -1,17 +1,14 @@
 import { DECISION_REASONS, PERSON_REASONS } from "@neokapi/contract-types";
 import { render, screen } from "@testing-library/react-native";
 
-import en from "../../i18n/en.json";
-import i18n from "../lib/i18n";
 import { DecisionRow } from "../components/DecisionRow";
-import { reasonLabel } from "../lib/reasons";
+import { reasonLabel } from "../lib/labels";
 
 describe("reasons", () => {
-  it("has a phrase in the catalog for every reason code a decision may carry", () => {
-    const phrases = en.reasons as Record<string, string>;
+  it("has a phrase for every reason code a decision may carry", () => {
     for (const code of DECISION_REASONS) {
-      expect(phrases[code]).toBeTruthy();
-      expect(reasonLabel(i18n.t, code)).toBe(phrases[code]);
+      expect(reasonLabel(code)).toBeTruthy();
+      expect(reasonLabel(code)).not.toBe(code);
     }
   });
 

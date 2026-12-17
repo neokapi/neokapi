@@ -2,20 +2,17 @@ import { statusMeta, type StatusTone } from "@neokapi/ui-primitives";
 import type { BlockStatusBucket, EditorBlock, TargetEntry, TargetStatus } from "./model";
 
 /**
- * Single source of truth for per-block translation status, the row paint it
- * derives, and the content memory and term score colourings. TranslationEditor,
- * VisualEditorCard, TermSidebar and the Translate, Review and Pre-process
- * surfaces all import it from here.
+ * Per-block translation status, the row paint it derives, and the content
+ * memory and term score colourings, for every editor surface.
  *
- * A status is *named* by `StatusBadge` from the shared primitives, not here: the
- * ladder, its wording and its colours are the vocabulary Kapi Desktop and the
- * platform share. What stays here is the reading of a block's payload and the
- * dot and margin rule a dense row paints from the resulting rung.
+ * `StatusBadge` in the shared primitives names a status: the ladder, its
+ * wording and its colours are shared by Kapi Desktop and the platform. This
+ * file reads a block's payload and gives the dot and margin rule a dense row
+ * paints from the resulting rung.
  *
- * A block's `targets` entry is either a bare string (legacy payloads) or a
- * `TargetInfo` object carrying the per-locale `Edition.Status` ladder value.
- * All reads must go through `getTargetText` / `getTargetStatus` /
- * `getBlockStatus` so both shapes work.
+ * A block's `targets` entry is a bare string (legacy payloads) or a
+ * `TargetInfo` carrying the per-locale `Edition.Status` value. Read it through
+ * `getTargetText`, `getTargetStatus` or `getBlockStatus`, which accept both.
  */
 
 /** The bucket the server counts a block under, for one locale. */
@@ -59,7 +56,7 @@ export function withTargetEntry(
 
 /**
  * Return a copy of the block with the per-locale target status set in the
- * canonical object shape (text preserved) — the same shape a reload would
+ * canonical object shape (text preserved), the same shape a reload would
  * fetch from the server after a review call. Nothing writes the legacy
  * block-global property anymore.
  */
@@ -89,7 +86,7 @@ export function captureTargetStatus(block: EditorBlock, locale: string): TargetS
 
 /**
  * Roll back an optimistic review-status write: restore ONLY the status field,
- * preserving whatever target text is current — a target save may have landed
+ * preserving whatever target text is current. A target save may have landed
  * while the review call was in flight, and clobbering it would show text the
  * server no longer holds. If the entry didn't exist at capture time and no
  * text has appeared since, the entry is removed instead.
@@ -127,14 +124,14 @@ export function getBlockStatus(block: EditorBlock, locale: string): BlockStatus 
   const status = getTargetStatus(block, locale);
   if (status === "established") return "established";
   // Every lower rung only means something when the locale actually has target
-  // text: a status entry without text (a phantom optimistic write, or the
+  // text. A status entry without text (a phantom optimistic write, or the
   // legacy block-global flag on a locale that was never translated) is still
-  // not-started — mirroring convergence.TargetState, which reports no state
-  // when no non-empty target exists, so the UI counts agree with coverage.
+  // not-started. convergence.TargetState reports no state when no non-empty
+  // target exists, so this keeps the UI counts in agreement with coverage.
   if (!getTargetText(block, locale)) return "not-started";
   if (status === "translated") return "translated";
   if (status === "draft") return "draft";
-  // Legacy block-global property — read fallback only (pre-per-locale blocks).
+  // Legacy block-global property: a read fallback for pre-per-locale blocks.
   if (block.properties["translation-status"] === "reviewed") return "established";
   if (block.properties["translation-status"] === "draft") return "draft";
   if (
@@ -151,12 +148,10 @@ export function blockStatusTone(status: BlockStatus): StatusTone {
   return statusMeta("content", status).tone;
 }
 
-// A row's dot and its margin rule are the badge's colour without the badge, so
-// they read the shared ladder's tone rather than a second table of their own:
-// muted at the bottom rung, neutral in the middle, green once a rung has been
-// earned. `not-started` is the exception, and stays blank — a locale with no
-// target text has nothing to paint, and an empty rule is how the pane has
-// always said so.
+// A row's dot and its margin rule are the badge's colour without the badge.
+// They read the shared ladder's tone: muted at the bottom rung, neutral in the
+// middle, green once a rung has been earned. `not-started` stays blank, since
+// a locale with no target text has nothing to paint.
 const TONE_DOT: Record<StatusTone, string> = {
   start: "bg-muted-foreground/60",
   middle: "bg-foreground/40",
@@ -207,7 +202,7 @@ export function memoryScoreClass(score: number): string {
 }
 
 /**
- * Colour class for a terminology status badge — the full model.TermStatus
+ * Colour class for a terminology status badge, over the full model.TermStatus
  * ladder. A forbidden term badges destructive, matching the brand hub's
  * TermStatusBadge.
  */

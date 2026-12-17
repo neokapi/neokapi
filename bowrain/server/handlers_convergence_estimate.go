@@ -18,7 +18,7 @@ import (
 // This file is the server-computed pre-flight ESTIMATE (roadmap epic 019, theme
 // B): the source-readiness-first, provider-free preview the Run-now dialog and
 // `kapi up` show before starting a run. It answers "what would a run do and
-// cost" without starting one — source readiness (settle first), then the
+// cost" without starting one: source readiness (settle first), then the
 // per-locale content memory/AI split and credit cost for the ready source, then the
 // workspace balance and how much of the AI work it covers.
 
@@ -26,8 +26,8 @@ import (
 // the provider-free jobs.ConvergenceEstimate with the workspace balance so the
 // consent surface can sequence source-readiness → credits in one round trip.
 type convergenceEstimateView struct {
-	// Source is the source-first readiness split (ready vs. held on the gate) —
-	// shown FIRST: "M of K blocks ready; N held — settle first".
+	// Source is the source-first readiness split (ready vs. held on the gate),
+	// shown first: "M of K blocks ready; N held, settle first".
 	Source jobs.SourceReadiness `json:"source"`
 	// Locales is the per-locale translation work over the READY source (pending,
 	// content memory-recyclable, paid-AI, ~tokens).
@@ -59,18 +59,18 @@ type convergenceCreditsView struct {
 	CoversAIUnits int `json:"covers_ai_units"`
 }
 
-// dollarsPerCreditPack is the pack price ($5) and its credit grant (200K) — the
+// dollarsPerCreditPack is the pack price ($5) and its credit grant (200K): the
 // $/credit rate the estimate prices the AI remainder at.
 const (
 	creditPackUSD     = 5.0
 	creditPackCredits = float64(billing.CreditPackCredits) // 200_000
 )
 
-// buildConvergenceEstimate assembles the provider-free estimate for a project:
-// source readiness + per-locale work (via jobs.EstimateConvergence, reusing the
-// run's recycle split) + the workspace credit balance. It is read-only and
-// starts no run.
-func (o *convergenceOrchestrator) buildConvergenceEstimate(ctx context.Context, proj *platstore.Project) (convergenceEstimateView, error) {
+// buildConvergenceEstimate assembles the provider-free estimate for a run of
+// one stream of a project: source readiness + per-locale work (via
+// jobs.EstimateConvergence, reusing the run's recycle split) + the workspace
+// credit balance. It is read-only and starts no run.
+func (o *convergenceOrchestrator) buildConvergenceEstimate(ctx context.Context, proj *platstore.Project, stream string) (convergenceEstimateView, error) {
 	s := o.server
 	var tm memory.Store
 	var tb terms.Terminology
@@ -84,7 +84,7 @@ func (o *convergenceOrchestrator) buildConvergenceEstimate(ctx context.Context, 
 		}
 	}
 
-	est, err := jobs.EstimateConvergence(ctx, s.ContentStore, tm, tb, proj)
+	est, err := jobs.EstimateConvergence(ctx, s.ContentStore, tm, tb, proj, runStream(stream))
 	if err != nil {
 		return convergenceEstimateView{}, err
 	}
@@ -136,18 +136,19 @@ func (o *convergenceOrchestrator) creditsEstimate(ctx context.Context, proj *pla
 }
 
 // trackEstimateComputed emits convergence_estimate_computed for a pre-flight
-// the server just computed, whichever surface asked — the web run-now dialog,
+// the server just computed, whichever surface asked: the web run-now dialog,
 // `kapi up`'s confirm, or any API client. The web-only client event
 // (convergence_estimate_viewed) samples dialog impressions and therefore misses
 // every CLI pre-flight; this one is the unbiased population, discriminated by
 // the mandatory `surface` property ("server" vs. "web-app").
 //
-// It carries the bucketed MAGNITUDE of the work a run would do — how many
-// credits the AI remainder would cost, how many units are left for AI after TM,
-// and TM's share — plus the cold-start cohort marker, which together size the
-// one-time new-workspace grant (billing.FreeTrialGrantCredits): "how large must
-// the grant be to cover N% of first projects?". Bucketed only: never an exact
-// credit amount, token count, locale work list, or any content.
+// It carries the bucketed magnitude of the work a run would do (how many
+// credits the AI remainder would cost, how many units are left for AI after
+// recycling, and the content memory's share) and the cold-start cohort
+// marker, which together size the one-time new-workspace grant
+// (billing.FreeTrialGrantCredits): "how large must the grant be to cover N% of
+// first projects?". Bucketed only: never an exact credit amount, token count,
+// locale work list, or any content.
 func (s *Server) trackEstimateComputed(ctx context.Context, proj *platstore.Project, view convergenceEstimateView) {
 	if s.PostHogClient == nil || proj == nil {
 		return
@@ -158,8 +159,8 @@ func (s *Server) trackEstimateComputed(ctx context.Context, proj *platstore.Proj
 }
 
 // estimateComputedProps builds the convergence_estimate_computed payload. Split
-// out of the capture so the taxonomy — every magnitude bucketed, nothing
-// carrying content — is directly testable.
+// out of the capture so the taxonomy (every magnitude bucketed, nothing
+// carrying content) is directly testable.
 func estimateComputedProps(proj *platstore.Project, view convergenceEstimateView, firstRun bool) map[string]any {
 	props := analytics.Props(proj.WorkspaceID, proj.ID)
 	props[analytics.PropSourceHeld] = view.Source.Held > 0
@@ -178,10 +179,11 @@ func estimateComputedProps(proj *platstore.Project, view convergenceEstimateView
 }
 
 // HandleConvergenceEstimate returns the provider-free pre-flight estimate for a
-// project's convergence run: source readiness first, then the per-locale content memory/AI
-// split and credit cost for the ready source, then the workspace balance. It
-// starts no run and calls no AI provider.
-// GET /…/projects/:id/convergence/estimate
+// convergence run of the stream ?stream= names (main when it names none, as
+// for a started run): source readiness first, then the per-locale content
+// memory/AI split and credit cost for the ready source, then the workspace
+// balance. It starts no run and calls no AI provider.
+// GET /…/projects/:id/convergence/estimate?stream=
 func (s *Server) HandleConvergenceEstimate(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
 		return err
@@ -193,7 +195,7 @@ func (s *Server) HandleConvergenceEstimate(c *echo.Context) error {
 	if err != nil {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
 	}
-	view, err := s.convergence.buildConvergenceEstimate(c.Request().Context(), proj)
+	view, err := s.convergence.buildConvergenceEstimate(c.Request().Context(), proj, c.QueryParam("stream"))
 	if err != nil {
 		return serverErr(c, err)
 	}

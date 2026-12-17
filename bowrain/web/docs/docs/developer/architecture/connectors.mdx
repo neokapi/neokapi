@@ -1,0 +1,49 @@
+---
+title: Connectors
+description: How Bowrain exchanges content with the systems that hold it, from a content platform it reaches into to a developer's checkout that pushes to it.
+---
+
+import { KapiLink } from "@neokapi/docs-shared";
+
+# Connectors
+
+A checkout's side of the exchange, push and pull through the `kapi-bowrain`
+plugin, is the contract in
+<KapiLink to="/next/contribute/architecture/server/push-and-pull">Push, pull and the sync tree</KapiLink>.
+This page covers how Bowrain's connectors are built.
+
+## Two directions, two interfaces {#two-directions}
+
+Content reaches Bowrain from two kinds of system:
+
+- **Systems Bowrain reaches into**, such as a content platform, a design tool
+  or a repository it watches. Bowrain fetches their content and publishes
+  results back to them, on a schedule, a webhook or a person's action.
+- **Systems that push to Bowrain**, such as kapi in a checkout or CI. They
+  push source and pull results, and Bowrain never calls them.
+
+The shared base and the source interface belong to the framework.
+The checkout can therefore push and pull without importing server code.
+Bowrain defines the integration interface for systems that it contacts
+itself. The server registry creates those integrations. A checkout
+initiates its own connection and never registers there.
+
+## Where connectors run {#where-connectors-run}
+
+A connector is configured per workspace and bound to a project. Its
+credentials are encrypted at rest. The content a connector brings in is
+stored like a push, and the same runs converge it.
+
+The forge connector is the repository case. A webhook, or the Bowrain GitHub
+App, tells the server about pushes and pull requests. The server delivers
+results as one pull request it keeps up to date, reports a pull request's
+content impact as a check, and keeps a preview stream for it (see
+[Content and streams](/developer/architecture/content-and-streams#streams)).
+With the GitHub App, the server mints a short-lived token per installation
+and records which workspace each installation belongs to, so no repository
+token is stored.
+
+## Implementation pages {#implementation-pages}
+
+- [Connectors](/developer/connectors): the interfaces, the built-in connectors, the registry, writing a connector
+- [Server API](/developer/server#connectors): the connector and inbound webhook routes

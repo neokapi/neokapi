@@ -1,0 +1,95 @@
+id: s0-northsea-context
+title: F̣ịṇḍ ṭḥẹ g̣ụịḍạṇçẹ f̣ọṛ ạ f̣ịḷẹ
+subtitle: "Ṭẉọ q̣ụẹṣṭịọṇṣ ạṇ ạṣṣịṣṭạṇṭ ṇẹẹḍṣ ạṇṣẉẹṛẹḍ, ạṇḍ f̣ịḷẹṣ ịṇ ṭḥẹ ṛẹp̣ọṣịṭọṛỵ ṭḥạṭ ạṇṣẉẹṛ ṭḥẹṃ."
+kind: use-case
+publishAs: monolingual-context
+# A scripted plain-shell demo: every command is deterministic, so it runs for
+# real and its output is recorded exactly. Nothing here reaches a network.
+terminal: shell
+brand: kapi
+cwd: ~/northsea
+needsAi: false
+# The sandbox IS the Northsea sample project, copied from samples/northsea so
+# the recording and the sample a reader clones cannot drift apart.
+fixturesFrom: samples/northsea
+project: true
+captureTimeoutSec: 180
+aspects:
+  - the graph is files
+  - by location
+  - by content
+outro:
+  line: Ạṣḳ ỵọụṛ ọẉṇ ṛẹp̣ọṣịṭọṛỵ ṭḥẹ ṣạṃẹ ṭẉọ q̣ụẹṣṭịọṇṣ.
+  pointer: kapi context search <word>
+
+# The sample ships its context files as the assistant drafted them, untracked,
+# next to content that is already committed. That is the state a review starts
+# from, so the first beat can be the review rather than a re-enactment of it.
+setup:
+  - git init -q
+  - git config user.email ops@northsea.example
+  - git config user.name Northsea
+  - git add docs app landing README.md
+  - git commit -qm "Northsea documentation, interface strings and landing page"
+
+script:
+  - comment: A company repository. Operator documentation, interface strings, one marketing page. One language.
+  - command: ls
+  - comment: This sample includes prepared guidance files. Inspect what will be added to the repository.
+  - command: git status --short
+  - comment: Commit the prepared guidance so its changes can be inspected in version control.
+  - command: git add -A && git commit -qm "Adopt the context graph" && git log --oneline -1
+  - comment: The files are a proposal until somebody reads them in. One command puts them in force for this project.
+  - command: kapi store import ./context --yes
+  - comment: One verb reconciles the project's context and the sources. No target languages, no provider, nothing to ask for.
+  - command: kapi up
+  - comment: The first question an agent asks. Where am I, and what governs here?
+  - command: kapi context docs/berths.md --explain
+  - comment: The same question, three directories away, at a different point and in a different register.
+  - command: kapi context landing/index.html --explain
+  - comment: The second question. What do we call this, and why?
+  - command: kapi context search mooring
+
+artifacts:
+  - id: landing
+    caption: "landing/index.html, the surface the landing channel governs"
+    source: html
+    path: landing/index.html
+    width: 1200
+    height: 900
+
+narration:
+  - id: title
+    kind: title
+    text: >-
+      Ạṇ ạṣṣịṣṭạṇṭ ẉọṛḳịṇg̣ ịṇ ỵọụṛ ṛẹp̣ọṣịṭọṛỵ ṇẹẹḍṣ ṭẉọ ạṇṣẉẹṛṣ ḅẹf̣ọṛẹ ịṭ ẉṛịṭẹṣ: ẉḥịçḥ g̣ụịḍạṇçẹ ạp̣p̣ḷịẹṣ ḥẹṛẹ, ạṇḍ ẉḥạṭ ḍọ ẉẹ çạḷḷ ṭḥịṣ? kapi ṛẹạḍṣ ṭḥẹ p̣ṛọj̣ẹçṭ f̣ịḷẹṣ ṭḥạṭ ṛẹçọṛḍ ṭḥọṣẹ ḍẹçịṣịọṇṣ.
+  - id: adopt
+    kind: terminal
+    through: 10
+    caption: "P̣ṛẹp̣ạṛẹḍ g̣ụịḍạṇçẹ, ṛẹạḍ ịṇ ạṇḍ ṛẹçọṇçịḷẹḍ."
+    text: >-
+      Ṭḥịṣ ḍẹṃọṇṣṭṛạṭịọṇ ṣṭạṛṭṣ ẉịṭḥ ạ p̣ṛẹp̣ạṛẹḍ ṛẹçịp̣ẹ, ṿọịçẹ p̣ṛọf̣ịḷẹ ạṇḍ ṭẹṛṃṣ. Ẉẹ çọṃṃịṭ ṭḥẹṃ, ṛẹạḍ ṭḥẹṃ ịṇṭọ ṭḥẹ p̣ṛọj̣ẹçṭ'ṣ çọṇṭẹx̣ṭ ẉịṭḥ ọṇẹ çọṃṃạṇḍ, ạṇḍ ṛụṇ kapi ụp̣ ṭọ ṛẹçọṇçịḷẹ ṭḥẹṃ ẉịṭḥ ṭḥẹ ṣọụṛçẹ f̣ịḷẹṣ. Ṭḥẹ ṛẹçọṛḍịṇg̣ ḍọẹṣ ṇọṭ ṣṭạṇḍ ịṇ f̣ọṛ ạ ḥụṃạṇ ṛẹṿịẹẉ ọf̣ ṭḥẹ g̣ụịḍạṇçẹ.
+  - id: landing
+    kind: artifact
+    artifact: landing
+    caption: "Ọṇẹ ọf̣ ṭḥṛẹẹ ṣụṛf̣ạçẹṣ, ạṇḍ ṭḥẹ ẉạṛṃẹṣṭ ṛẹg̣ịṣṭẹṛ ọf̣ ṭḥẹṃ."
+    text: >-
+      Ṭḥịṣ ịṣ ọṇẹ ọf̣ ṭḥẹ ṭḥṛẹẹ ṣụṛf̣ạçẹṣ, ṭḥẹ ṃạṛḳẹṭịṇg̣ p̣ạg̣ẹ. Ịṭ ṣịṭṣ ạṭ ṇọṛṭḥṣẹạ ṣḷạṣḥ ḷạṇḍịṇg̣, ẉḥẹṛẹ ṭḥẹ ṛẹg̣ịṣṭẹṛ ịṣ ẉạṛṃẹṛ ṭḥạṇ ṭḥẹ ḍọçụṃẹṇṭạṭịọṇ'ṣ. Ṭḥẹ ṭẹṛṃṣ ạṛẹ ṭḥẹ ṣạṃẹ ẹịṭḥẹṛ ẉạỵ.
+  - id: where
+    kind: terminal
+    through: 14
+    highlight: { text: [northsea/docs, northsea/landing] }
+    caption: "Ṭẉọ p̣ạṭḥṣ, ṭẉọ p̣ọịṇṭṣ, ọṇẹ ṿọịçẹ."
+    text: >-
+      Ạṣḳ ḅỵ ḷọçạṭịọṇ ạṇḍ ṭḥẹ ḍọçụṃẹṇṭạṭịọṇ ạṇṣẉẹṛṣ ẉịṭḥ ịṭṣ ọẉṇ p̣ọịṇṭ, ṭḥẹ ḷạṇḍịṇg̣ p̣ạg̣ẹ ẉịṭḥ ạṇọṭḥẹṛ. Ṣạṃẹ ṿọịçẹ p̣ṛọf̣ịḷẹ, ḍịf̣f̣ẹṛẹṇṭ ṛẹg̣ịṣṭẹṛ, ạṇḍ ṇẹịṭḥẹṛ ạṇṣẉẹṛ çạṃẹ f̣ṛọṃ ṭḥẹ ḍịṛẹçṭọṛỵ ṭḥẹ f̣ịḷẹ ḥạp̣p̣ẹṇṣ ṭọ ḷịṿẹ ịṇ.
+  - id: search
+    kind: terminal
+    through: 16
+    highlight: { text: [mooring, berth] }
+    caption: "Ṭḥẹ ḍẹçịṣịọṇ, ạṇḍ ẹṿẹṛỵ p̣ḷạçẹ ịṭ ḷạṇḍṣ."
+    text: >-
+      Ạṣḳ ḅỵ çọṇṭẹṇṭ ạṇḍ ỵọụ g̣ẹṭ ṭḥẹ ḍẹçịṣịọṇ ḅẹḥịṇḍ ạ ẉọṛḍ. Ṇọṛṭḥṣẹạ ṛẹṇạṃẹḍ ạ p̣ḷạçẹ ạḷọṇg̣ṣịḍẹ f̣ṛọṃ ṃọọṛịṇg̣ ṭọ ḅẹṛṭḥ, ạṇḍ ṭḥẹ ạṇṣẉẹṛ çạṛṛịẹṣ ḅọṭḥ ḥạḷṿẹṣ: ẉḥạṭ ṭọ ṣạỵ, ạṇḍ ṭḥẹ ọṇẹ f̣ịẹḷḍ ọṇ ṭḥẹ ẉịṛẹ ṭḥạṭ ḳẹẹp̣ṣ ṭḥẹ ṛẹṭịṛẹḍ ṇạṃẹ.
+  - id: outro
+    kind: outro
+    text: >-
+      Ḅọṭḥ q̣ụẹṣṭịọṇṣ ṛụṇ ọf̣f̣ḷịṇẹ ạg̣ạịṇṣṭ f̣ịḷẹṣ ỵọụ çạṇ ṛẹạḍ. Ạṣḳ ṭḥẹṃ ọf̣ ỵọụṛ ọẉṇ ṛẹp̣ọṣịṭọṛỵ ḅẹf̣ọṛẹ ạṇ ạṣṣịṣṭạṇṭ ẉṛịṭẹṣ ạ ḷịṇẹ ịṇ ịṭ.

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"strings"
 
@@ -59,6 +60,28 @@ func (s *Server) HandleSyncTree(c *echo.Context) error {
 	tree, err := diffEngine.LoadTree(ctx, projectID, stream, scope)
 	if err != nil {
 		return serverErr(c, err)
+	}
+	// An overlay holds only what differs from main, and reads as main beneath
+	// it, less the files its change removes: a preview then sends only what
+	// main lacks. Before its first preview an overlay has no row, and a
+	// producer about to preview into it asks for the overlay reading
+	// (?overlay=1), which is main's tree. A stream that cannot be read counts
+	// as having no row.
+	st, err := s.ContentStore.GetStream(ctx, projectID, stream)
+	if err != nil {
+		st = nil
+	}
+	unborn := st == nil && stream != mainStream && c.QueryParam("overlay") == "1"
+	if (st != nil && st.IsOverlay()) || unborn {
+		under, err := diffEngine.LoadTree(ctx, projectID, mainStream, scope)
+		if err != nil {
+			return serverErr(c, err)
+		}
+		for _, path := range st.OverlayRemoved() {
+			delete(under, path)
+		}
+		maps.Copy(under, tree)
+		tree = under
 	}
 
 	// The ref is best-effort in the same way the push's is: one that cannot be

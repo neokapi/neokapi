@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-09T09:39:09Z",
+  "generatedAt": "2026-12-15T09:30:43Z",
   "kind": "tool",
   "entries": [
     {
@@ -199,6 +199,10 @@
               {
                 "value": "demo",
                 "label": "Demo (illustrerende)"
+              },
+              {
+                "value": "pseudo-ai",
+                "label": "Pseudo AI (simulated)"
               }
             ]
           }
@@ -403,6 +407,10 @@
               {
                 "value": "demo",
                 "label": "Demo (illustrativ)"
+              },
+              {
+                "value": "pseudo-ai",
+                "label": "Pseudo AI (simulated)"
               }
             ]
           }
@@ -567,6 +575,10 @@
               {
                 "value": "demo",
                 "label": "Demo (illustrerende)"
+              },
+              {
+                "value": "pseudo-ai",
+                "label": "Pseudo AI (simulated)"
               }
             ]
           }
@@ -729,6 +741,10 @@
               {
                 "value": "demo",
                 "label": "Demo (illustrerende)"
+              },
+              {
+                "value": "pseudo-ai",
+                "label": "Pseudo AI (simulated)"
               }
             ]
           }
@@ -1373,7 +1389,7 @@
         }
       },
       "doc": {
-        "overview": "Verktøyet **External Command** sender teksten i hver blokk gjennom et eksternt\nkommandolinjeprogram og bruker programmets standardutdata som ny tekst. Du kan\ngjenbruke et eksisterende kommandolinjefilter i en pipeline, for eksempel et\negendefinert normaliseringsfilter, en stavefeilretter eller et\ntranslittereringsverktøy, uten å skrive et eget verktøy.\n\nTeksten kan sendes til kommandoens standardinngang eller settes inn i\nargumentlisten via plassholderne `${source}` og `${target}`. En kommando er\npåkrevd. En målspråkvariant er også påkrevd når verktøyet brukes på målteksten.\nHvert kall har en tidsfrist. Avslutningskoden registreres på blokken. Hvis koden\nikke er null, forblir teksten uendret, og feilen registreres.\n\n**Dette verktøyet kjører kode som oppskriften velger, og er derfor tilgangsbegrenset.**\nDet er i exec-klassen. Et prosjekt som angir verktøyet i en flyt, kjører\nkommandoer med dine rettigheter og ditt miljø. En oppskrift bindes når du går\ninn i en katalog. kapi spør derfor én gang per prosjekt, før noe annet skjer\nmed prosjektet, og husker svaret. En ubetjent kjøring avslås hvis ingen kan\nsvare, i stedet for å anta et svar. `KAPI_TRUST_EXEC=1` gir tillatelse der\npipeline-forfatteren bestemmer, i stedet for at tillatelsen styres av\nrepositoryet som behandles. Den samme klassifiseringen gjør at verktøyet ikke\ner tilgjengelig via agentgrensesnittet, motor-API-et eller oppskrifter som\nkommer i en `.kpz`. Se\n[E-06](/contribute/architecture/engine/e-06-execution-trust).\n\n**En sladdingspolicy gjelder.** Programmet kan sende det leser, hvor som helst.\nI et prosjekt som angir en [sladdingspolicy](/framework/redaction), leser\nprogrammet derfor hver tilbakeholdt verdi som en plassholder, for eksempel\n`[REDACTED:Person]`. kapi setter originalverdien tilbake i programmets utdata.\nEn flyt som kjører dette verktøyet, trenger et `redact`-steg før verktøyet.\nHvis utdataene utelater, endrer, gjentar eller legger til en plassholder,\nforblir blokken uendret. Det registreres et `external-command.redaction-placeholder`-funn\nsom angir blokken og plassholderen og markerer kontrollen som mislykket.\n`kapi exec` og `kapi up` skriver ut funnene og avslutter med kode 3, koden som\nbrukes ved en mislykket kontroll.\n",
+        "overview": "Verktøyet **External Command** sender teksten i hver blokk gjennom et eksternt\nkommandolinjeprogram og bruker programmets standardutdata som ny tekst. Du kan\ngjenbruke et eksisterende kommandolinjefilter i en pipeline, for eksempel et\negendefinert normaliseringsfilter, en stavefeilretter eller et\ntranslittereringsverktøy, uten å skrive et eget verktøy.\n\nTeksten kan sendes til kommandoens standardinngang eller settes inn i\nargumentlisten via plassholderne `${source}` og `${target}`. En kommando er\npåkrevd. En målspråkvariant er også påkrevd når verktøyet brukes på målteksten.\nHvert kall har en tidsfrist. Avslutningskoden registreres på blokken. Hvis koden\nikke er null, forblir teksten uendret, og feilen registreres.\n\n**Dette verktøyet kjører kode som oppskriften velger, og er derfor tilgangsbegrenset.**\nDet er i exec-klassen. Et prosjekt som angir verktøyet i en flyt, kjører\nkommandoer med dine rettigheter og ditt miljø. En oppskrift bindes når du går\ninn i en katalog. kapi spør derfor én gang per prosjekt, før noe annet skjer\nmed prosjektet, og husker svaret. En ubetjent kjøring avslås hvis ingen kan\nsvare, i stedet for å anta et svar. `KAPI_TRUST_EXEC=1` gir tillatelse der\npipeline-forfatteren bestemmer, i stedet for at tillatelsen styres av\nrepositoryet som behandles. Den samme klassifiseringen gjør at verktøyet ikke\ner tilgjengelig via agentgrensesnittet, motor-API-et eller oppskrifter som\nkommer i en `.kpz`. Se\n[Execution trust](/contribute/architecture/engine/execution-trust).\n\n**En sladdingspolicy gjelder.** Programmet kan sende det leser, hvor som helst.\nI et prosjekt som angir en [sladdingspolicy](/framework/redaction), leser\nprogrammet derfor hver tilbakeholdt verdi som en plassholder, for eksempel\n`[REDACTED:Person]`. kapi setter originalverdien tilbake i programmets utdata.\nEn flyt som kjører dette verktøyet, trenger et `redact`-steg før verktøyet.\nHvis utdataene utelater, endrer, gjentar eller legger til en plassholder,\nforblir blokken uendret. Det registreres et `external-command.redaction-placeholder`-funn\nsom angir blokken og plassholderen og markerer kontrollen som mislykket.\n`kapi exec` og `kapi up` skriver ut funnene og avslutter med kode 3, koden som\nbrukes ved en mislykket kontroll.\n",
         "parameters": {
           "apply_source": {
             "description": "Behandle kildetekst.",
@@ -1702,6 +1718,10 @@
               {
                 "value": "demo",
                 "label": "Demo (illustrasjon)"
+              },
+              {
+                "value": "pseudo-ai",
+                "label": "Pseudo AI (simulated)"
               }
             ]
           },
@@ -2436,6 +2456,10 @@
               {
                 "value": "demo",
                 "label": "Demo (illustrerende)"
+              },
+              {
+                "value": "pseudo-ai",
+                "label": "Pseudo AI (simulated)"
               }
             ]
           },
@@ -3308,6 +3332,10 @@
               {
                 "value": "demo",
                 "label": "Demo (illustrerende)"
+              },
+              {
+                "value": "pseudo-ai",
+                "label": "Pseudo AI (simulated)"
               }
             ]
           }
@@ -3431,7 +3459,7 @@
         }
       },
       "doc": {
-        "overview": "Verktøyet **Script** kjører et brukerspesifisert ES5 JavaScript-program for\nhver del i strømmen. Skriptet mottar den gjeldende delen som et `part`-objekt\nog kan lese og endre blokkens kilde- og måltekst. Det gir mulighet for\ntilpassede transformasjoner som ingen innebygde verktøy dekker.\n\nI skriptet identifiserer `part.type` delen, og `part.block` gir tilgang til\nblokken (med `id`, `translatable`, `source` og `targets`). Hjelpefunksjoner\ner tilgjengelige: `emit(part)` sender en del videre, `skip()` utelater den\ngjeldende delen, og `log(msg)` skriver en melding til standardfeil. Når\nskriptet verken sender ut eller utelater delen, passerer den med eventuelle\ndirekte tekstendringer. Skriptet oppgis direkte eller leses fra en `.js`-fil.\n\n**Dette verktøyet kjører kode som oppskriften velger, og er derfor tilgangsbegrenset.**\nDet tilhører exec-klassen: Oppskriften angir skriptet, `file` leser fra en\nbane oppskriften angir, og en oppskrift bindes ved at du går inn i en katalog.\nkapi spør derfor én gang per prosjekt, før noe annet skjer med det, og husker\nsvaret. En ubetjent kjøring avvises når ingen kan spørres, fremfor å anta et\nsvar. `KAPI_TRUST_EXEC=1` gir tilgang der forfatteren av pipelinen bestemmer,\nfremfor at repositoriet som behandles, gjør det. Den samme klassifiseringen\ngjør at verktøyet ikke er tilgjengelig via agentgrensesnittet eller motorens\nAPI, og heller ikke for oppskrifter som kommer i en `.kpz`-fil. Se\n[E-06](/contribute/architecture/engine/e-06-execution-trust).\n",
+        "overview": "Verktøyet **Script** kjører et brukerspesifisert ES5 JavaScript-program for\nhver del i strømmen. Skriptet mottar den gjeldende delen som et `part`-objekt\nog kan lese og endre blokkens kilde- og måltekst. Det gir mulighet for\ntilpassede transformasjoner som ingen innebygde verktøy dekker.\n\nI skriptet identifiserer `part.type` delen, og `part.block` gir tilgang til\nblokken (med `id`, `translatable`, `source` og `targets`). Hjelpefunksjoner\ner tilgjengelige: `emit(part)` sender en del videre, `skip()` utelater den\ngjeldende delen, og `log(msg)` skriver en melding til standardfeil. Når\nskriptet verken sender ut eller utelater delen, passerer den med eventuelle\ndirekte tekstendringer. Skriptet oppgis direkte eller leses fra en `.js`-fil.\n\n**Dette verktøyet kjører kode som oppskriften velger, og er derfor tilgangsbegrenset.**\nDet tilhører exec-klassen: Oppskriften angir skriptet, `file` leser fra en\nbane oppskriften angir, og en oppskrift bindes ved at du går inn i en katalog.\nkapi spør derfor én gang per prosjekt, før noe annet skjer med det, og husker\nsvaret. En ubetjent kjøring avvises når ingen kan spørres, fremfor å anta et\nsvar. `KAPI_TRUST_EXEC=1` gir tilgang der forfatteren av pipelinen bestemmer,\nfremfor at repositoriet som behandles, gjør det. Den samme klassifiseringen\ngjør at verktøyet ikke er tilgjengelig via agentgrensesnittet eller motorens\nAPI, og heller ikke for oppskrifter som kommer i en `.kpz`-fil. Se\n[Execution trust](/contribute/architecture/engine/execution-trust).\n",
         "parameters": {
           "code": {
             "description": "Innebygd ES5 JavaScript-kildekode.",
@@ -4395,6 +4423,10 @@
               {
                 "value": "demo",
                 "label": "Demo (illustrerende)"
+              },
+              {
+                "value": "pseudo-ai",
+                "label": "Pseudo AI (simulated)"
               }
             ],
             "ui:option-sets": [
@@ -4431,6 +4463,10 @@
                   {
                     "value": "demo",
                     "label": "Demo (illustrative)"
+                  },
+                  {
+                    "value": "pseudo-ai",
+                    "label": "Pseudo AI (simulated)"
                   }
                 ]
               },

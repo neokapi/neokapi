@@ -9,7 +9,20 @@ import { tileTint } from "@neokapi/context-explorer/explore/model.ts";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useMemo, useRef, useState, type ComponentRef } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
-import { useTranslation } from "react-i18next";
+import { activeLocale, t } from "@neokapi/i18n-react/runtime";
+import {
+  actorKindLabel,
+  lensEmptyLabel,
+  lensSizeLabel,
+  lensToneLabel,
+  measureLabel,
+  opKindCount,
+  opKindName,
+  opKindUnansweredLabel,
+  sizedByLabel,
+  termGroupLabel,
+  unansweredLabel,
+} from "../../lib/labels";
 import { useCSSVariable } from "uniwind";
 
 import { openNode } from "../../lib/explore";
@@ -54,26 +67,19 @@ function tileLabel(tile: LensTile): string {
 }
 
 function useNum() {
-  const { i18n } = useTranslation();
-  return useMemo(() => new Intl.NumberFormat(i18n.language), [i18n.language]);
+  return useMemo(() => new Intl.NumberFormat(activeLocale()), [activeLocale()]);
 }
 
 /** What a tile's size counts, worded with its count. */
-function sizeLabel(answer: LensSummary, n: number, t: ReturnType<typeof useTranslation>["t"]) {
-  return t(`explore.lensSize.${answer.size}`, { count: n });
+function sizeLabel(answer: LensSummary, n: number) {
+  return lensSizeLabel(answer.size, n);
 }
 
 /** A tile's measures, one phrase each; an unanswered one says so. */
-function measureLines(
-  tile: LensTile,
-  lens: LensName,
-  t: ReturnType<typeof useTranslation>["t"],
-): string[] {
+function measureLines(tile: LensTile, lens: LensName): string[] {
   return LENS_MEASURES[lens].map((m) => {
     const n = measureOf(tile, m);
-    if (n !== undefined) return t(`explore.measure.${m}`, { count: n });
-    const measure = t(`explore.measureName.${m}`);
-    return t("explore.measureUnanswered", { measure });
+    return n !== undefined ? measureLabel(m, n) : unansweredLabel(m);
   });
 }
 
@@ -89,7 +95,6 @@ function LensMap({
   width: number;
   onOpen: (tile: LensTile) => void;
 }) {
-  const { t } = useTranslation();
   const c = useToneColors();
   const num = useNum();
   const tiles = answer.tiles;
@@ -127,8 +132,8 @@ function LensMap({
             accessibilityRole="button"
             accessibilityLabel={[
               name,
-              sizeLabel(answer, tile.size, t),
-              ...measureLines(tile, lens, t),
+              sizeLabel(answer, tile.size),
+              ...measureLines(tile, lens),
             ].join(", ")}
             onPress={() => onOpen(tile)}
             style={{
@@ -172,26 +177,25 @@ function LensMap({
   );
 }
 
+/** The tones a lens map's key explains, in the order it lists them. */
+const LEGEND_TONES = ["alert", "attention", "unanswered"] as const;
+type LegendTone = (typeof LEGEND_TONES)[number];
+
 /** The key under a lens map: what each outline means. */
 function LensLegend({ lens }: { lens: LensName }) {
-  const { t } = useTranslation();
   const c = useToneColors();
-  const rows: { key: string; label: string; color: string; dashed?: boolean }[] = [
-    ...(lens === "people"
-      ? []
-      : [
-          {
-            key: "breaks",
-            label: t(lens === "terms" ? "explore.lensTone.breaks" : "explore.lensTone.fails"),
-            color: c.over,
-          },
-        ]),
-    { key: "waiting", label: t(`explore.lensTone.waiting_${lens}`), color: c.stale },
-    { key: "unanswered", label: t("explore.lensTone.unanswered"), color: c.ink, dashed: true },
-  ];
+  const looks: Record<LegendTone, { color: string; dashed?: boolean }> = {
+    alert: { color: c.over },
+    attention: { color: c.stale },
+    unanswered: { color: c.ink, dashed: true },
+  };
+  const rows = LEGEND_TONES.flatMap((key) => {
+    const label = lensToneLabel(lens, key);
+    return label ? [{ key, label, ...looks[key] }] : [];
+  });
   return (
     <View className="flex-row flex-wrap gap-x-4 gap-y-1 px-5">
-      {rows.map((r) => (
+      {rows.map(({ label, ...r }) => (
         <View key={r.key} className="flex-row items-center gap-1.5">
           <View
             style={{
@@ -204,7 +208,7 @@ function LensLegend({ lens }: { lens: LensName }) {
               backgroundColor: c.paper,
             }}
           />
-          <Text className="text-muted-foreground text-sm">{r.label}</Text>
+          <Text className="text-muted-foreground text-sm">{label}</Text>
         </View>
       ))}
     </View>
@@ -225,10 +229,9 @@ function LensRow({
   first: boolean;
   onOpen: () => void;
 }) {
-  const { t } = useTranslation();
   const muted = useCSSVariable("--color-muted-foreground");
   const machine = isToolActor(tile);
-  const lines = measureLines(tile, lens, t);
+  const lines = measureLines(tile, lens);
   return (
     <Pressable
       testID={`explore-lens-row-${tile.ref.id}`}
@@ -246,13 +249,17 @@ function LensRow({
           {tileLabel(tile)}
         </Text>
         <Text className="text-muted-foreground text-sm tabular-nums">
-          {sizeLabel(answer, tile.size, t)}
+          {sizeLabel(answer, tile.size)}
         </Text>
       </View>
       <Text className="text-muted-foreground text-sm" numberOfLines={2}>
         {[
-          machine ? t(`explore.actorKind.${tile.group}`) : null,
-          tile.points !== undefined ? t("explore.lensPoints", { count: tile.points }) : null,
+          machine ? actorKindLabel(tile.group ?? "") : null,
+          tile.points !== undefined
+            ? t("{count, plural, one {Governs {count} place} other {Governs {count} places}}", {
+                count: tile.points,
+              })
+            : null,
           ...lines,
         ]
           .filter(Boolean)
@@ -263,10 +270,8 @@ function LensRow({
 }
 
 /** The heading of a group of rows: a term status or an actor kind. */
-function groupTitle(lens: LensName, value: string, t: ReturnType<typeof useTranslation>["t"]) {
-  const key = lens === "people" ? `explore.actorKind.${value}` : `explore.termStatus.${value}`;
-  const label = t(key);
-  return label === key ? value : label;
+function groupTitle(lens: LensName, value: string) {
+  return lens === "people" ? actorKindLabel(value) : termGroupLabel(value);
 }
 
 /** The terms, voices or people lens: a map, its key, then the tiles grouped as rows. */
@@ -281,11 +286,10 @@ function TileLens({
   width: number;
   onOpen: (tile: LensTile) => void;
 }) {
-  const { t } = useTranslation();
   if (answer.tiles.length === 0) {
     return (
       <Text testID="explore-lens-empty" className="text-muted-foreground px-5 text-base">
-        {t(`explore.lensEmpty.${lens}`)}
+        {lensEmptyLabel(lens)}
       </Text>
     );
   }
@@ -293,8 +297,11 @@ function TileLens({
     <View className="gap-3">
       <Text className="text-muted-foreground px-5 text-sm">
         {answer.total > answer.tiles.length
-          ? t("explore.lensShowing", { shown: answer.tiles.length, count: answer.total })
-          : t(`explore.lensSizedBy.${answer.size}`)}
+          ? t(
+              "{count, plural, one {The first {shown} of {count}} other {The first {shown} of {count}}}",
+              { shown: answer.tiles.length, count: answer.total },
+            )
+          : sizedByLabel(answer.size)}
       </Text>
       <View className="px-4">
         <LensMap answer={answer} lens={lens} width={width} onOpen={onOpen} />
@@ -307,7 +314,7 @@ function TileLens({
               accessibilityRole="header"
               className="text-foreground px-5 pt-2 text-lg font-semibold"
             >
-              {groupTitle(lens, g.value, t)}
+              {groupTitle(lens, g.value)}
             </Text>
           ) : null}
           <View className="bg-card mx-4 overflow-hidden rounded-2xl">
@@ -347,11 +354,9 @@ const STRIP_HEIGHT = 120;
 
 /** A kind of operation in the strip's key; one the server could not count says so. */
 function KindName({ kind, unanswered }: { kind: string; unanswered: boolean }) {
-  const { t } = useTranslation();
-  const measure = t(`explore.opKindName.${kind}`);
   return (
     <Text className="text-muted-foreground text-sm">
-      {unanswered ? t("explore.measureUnanswered", { measure }) : measure}
+      {unanswered ? opKindUnansweredLabel(kind) : opKindName(kind)}
     </Text>
   );
 }
@@ -368,7 +373,6 @@ function TimeLens({
   onPeriod: (p: "day" | "week") => void;
   onOpen: (tile: LensTile) => void;
 }) {
-  const { t, i18n } = useTranslation();
   const colors = useKindColors();
   const muted = useCSSVariable("--color-muted");
   // The newest period is at the end of the strip, so it opens scrolled there.
@@ -376,8 +380,8 @@ function TimeLens({
   const largest = answer.tiles.reduce((m, tile) => Math.max(m, tile.size), 0);
   const fmt = useMemo(
     () =>
-      new Intl.DateTimeFormat(i18n.language, { day: "numeric", month: "short", timeZone: "UTC" }),
-    [i18n.language],
+      new Intl.DateTimeFormat(activeLocale(), { day: "numeric", month: "short", timeZone: "UTC" }),
+    [activeLocale()],
   );
   const dateOf = (tile: LensTile) => {
     const d = new Date(tile.from ?? `${tile.ref.id}T00:00:00Z`);
@@ -394,7 +398,7 @@ function TimeLens({
           <Chip
             key={p}
             testID={`explore-period-${p}`}
-            label={t(`explore.period.${p}`)}
+            label={p === "day" ? t("Days") : t("Weeks")}
             selected={period === p}
             onPress={() => onPeriod(p)}
           />
@@ -419,8 +423,10 @@ function TimeLens({
               accessibilityRole="button"
               accessibilityLabel={[
                 label,
-                t("explore.lensSize.operations", { count: tile.size }),
-                ...kinds.map((k) => t(`explore.opKind.${k}`, { count: tile.kinds?.[k] ?? 0 })),
+                t("{count, plural, one {{count} change} other {{count} changes}}", {
+                  count: tile.size,
+                }),
+                ...kinds.map((k) => opKindCount(k, tile.kinds?.[k] ?? 0)),
               ].join(", ")}
               onPress={() => onOpen(tile)}
               className="items-center gap-1 active:opacity-70"

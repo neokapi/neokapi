@@ -381,6 +381,9 @@ func (s *Server) HandleFetch(c *echo.Context) error {
 	}
 
 	wsID, _ := c.Get("workspace_id").(string)
+	if err := s.authorizeTransferProject(c, wsID, req.ProjectID); err != nil {
+		return err
+	}
 	connID := connectorIDFromRequest(c, req.ConnectorID)
 	items, err := s.Services.Connector.Fetch(c.Request().Context(), wsID, connID, req.ProjectID, connector.FetchOptions{
 		Paths: req.Paths,
@@ -408,6 +411,9 @@ func (s *Server) HandlePublish(c *echo.Context) error {
 	}
 
 	wsID, _ := c.Get("workspace_id").(string)
+	if err := s.authorizeTransferProject(c, wsID, req.ProjectID); err != nil {
+		return err
+	}
 	connID := connectorIDFromRequest(c, req.ConnectorID)
 	err := s.Services.Connector.Publish(c.Request().Context(), wsID, connID, req.ProjectID, connector.PublishOptions{
 		Message: req.Message,
@@ -753,4 +759,19 @@ func (s *Server) authorizeConnectorProject(c *echo.Context, wsID, id string) err
 		return serverErr(c, fmt.Errorf("read the connector's project: %w", err))
 	}
 	return s.requireOnProject(c, p, platauth.PermManageConnectors)
+}
+
+// authorizeTransferProject lets a connector fetch into or publish from the
+// project a request body names, where the route's own check does not see it.
+// It answers as authorizeConnectorProject does, and holds the caller to what
+// they may do on that project, deny rules included. An empty id names no
+// project.
+func (s *Server) authorizeTransferProject(c *echo.Context, wsID, id string) error {
+	if id == "" {
+		return nil
+	}
+	if err := s.authorizeConnectorProject(c, wsID, id); err != nil {
+		return err
+	}
+	return s.requireLandingPermission(c, id, platauth.PermManageConnectors)
 }

@@ -955,6 +955,7 @@ func editorAITranslate(
 	workspaceID, workspaceSlug string,
 	platform jobs.PlatformProviderConfig,
 	voiceCtx editorVoiceContext,
+	pseudoAI jobs.PseudoAIAccess,
 ) (*TranslationStatsResponse, error) {
 	proj, err := cs.GetProject(ctx, projectID)
 	if err != nil {
@@ -988,6 +989,9 @@ func editorAITranslate(
 		if cerr != nil {
 			return nil, fmt.Errorf("resolve provider config: %w", cerr)
 		}
+		if err := pseudoAI.CheckProvider(cfg.Type, workspaceID); err != nil {
+			return nil, err
+		}
 		m := cfg.Model
 		if m == "" {
 			m = req.Model
@@ -1002,6 +1006,9 @@ func editorAITranslate(
 		}
 	} else if req.APIKey != "" {
 		// Inline bring-your-own key.
+		if err := pseudoAI.CheckProvider(req.Provider, workspaceID); err != nil {
+			return nil, err
+		}
 		prov = editorCreateProvider(req.Provider, req.APIKey, req.Model)
 	} else if platform.Provider != "" {
 		// Platform path: the server chooses the AI backend (the hosted cloud's

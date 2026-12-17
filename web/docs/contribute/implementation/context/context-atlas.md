@@ -1,27 +1,33 @@
 ---
 sidebar_position: 5
 title: Context atlas
-description: Implementation note for C-06 and C-11. The kapi-context-atlas JSON document that `kapi context atlas --json` prints and the desktop's Explore view draws, field by field, with how the host builds each part and which data it omits.
+description: The kapi-context-atlas JSON document that `kapi context atlas --json` prints and the desktop's Explore view draws, field by field, with how the host builds each part and which data it omits.
+architecture:
+  - ../../architecture/context/retrieval.md
+  - ../../architecture/context/context-operations.md
+  - ../../architecture/context/places.md
 keywords: [context atlas, kapi context atlas, axes, places, gazetteer, geometry, map, history, events, content cells, JSON contract, implementation note]
 ---
 
 # Context atlas
 
-The context atlas is a single document that holds all of a project's context
-records. Each record sits at its point on the project's axes and carries the
-statuses it has held over time. Each event carries a recorded time and, where
-it differs, an effective time. `host.App.ContextAtlas` builds the document,
+Implements [Context retrieval](../../architecture/context/retrieval.md), [Context operations](../../architecture/context/context-operations.md) and [Places](../../architecture/context/places.md).
+
+The context atlas is a single document that contains all of a project's context
+records. Each record is placed at its point on the project's axes and lists the
+statuses it has had over time. Each event has a recorded time and, where it
+differs, an effective time. `host.App.ContextAtlas` builds the document,
 `kapi context atlas --json` prints it, and the desktop's Explore view draws
 it. The field names below are the contract between these three. See
-[C-11](/contribute/architecture/context/c-11-context-operations#the-atlas-reads-the-whole-context-at-once)
+[Context operations](/contribute/architecture/context/context-operations#the-atlas-reads-the-whole-context-at-once)
 for how the atlas relates to the other context operations,
-[C-06](/contribute/architecture/context/c-06-retrieval#the-atlas-reads-the-whole-context)
+[Context retrieval](/contribute/architecture/context/retrieval#the-atlas-reads-the-whole-context)
 for how it relates to the retrieval primitives and navigation,
-[C-02](/contribute/architecture/context/c-02-coordinates-and-governance#declared-axes-can-be-typed)
-for typed axes, and [C-12](/contribute/architecture/context/c-12-places) for
-the places a geo axis holds.
+[Coordinates and governance](/contribute/architecture/context/coordinates-and-governance#declared-axes-can-be-typed)
+for typed axes, and [Places](/contribute/architecture/context/places) for
+the places on a geo axis.
 
-## Request
+## Request {#request}
 
 ```go
 type ContextAtlasRequest struct {
@@ -36,7 +42,7 @@ type ContextAtlasRequest struct {
 `--all-projects` is given. When `Limit` truncates the records or the events,
 the host adds an entry to `notes` with the counts.
 
-## Document
+## Document {#document}
 
 ```go
 type ContextAtlas struct {
@@ -61,7 +67,7 @@ type AtlasSpan struct {
 `axes`, `places`, `records`, `events` and `notes` are always JSON arrays. An
 empty one is written as `[]`.
 
-### Axes
+### Axes {#axes}
 
 ```go
 type AtlasAxis struct {
@@ -78,21 +84,21 @@ type AtlasValue struct {
 }
 ```
 
-A geo value carries only an id and a label. The place's containment, members
+A geo value has only an id and a label. The place's containment, members
 and outline are in [`places`](#places), under the same id.
 
 | Source | Axes | Values |
 | --- | --- | --- |
 | `structural` | `product`, `channel` | the profiles and channels the recipe declares, and any a record uses |
-| `declared` | every axis `axes:` types or a coordinate names, and any other axis a record carries | a closed or ordered axis lists its declared values in order, then any other used; a geo axis lists the places the records use and every declared place, places made of places first, then by type from the widest kind to the narrowest (`place.Type.Rank`), then by name; a range axis lists used intervals by lower bound |
-| `derived` | `family`, `actor`, `project` (with `all_projects`), `locale`, `region` | the values the records use; `region` is a geo axis holding the place each locale names (`place.OfLocale`): the subdivision of a `-u-sd-` extension, else the country or M49 region of its region subtag |
+| `declared` | every axis that `axes:` types or that a coordinate refers to, and any other axis a record uses | a closed or ordered axis lists its declared values in order, then any other used; a geo axis lists the places the records use and every declared place, places made of places first, then by type from the widest kind to the narrowest (`place.Type.Rank`), then by name; a range axis lists used intervals by lower bound |
+| `derived` | `family`, `actor`, `project` (with `all_projects`), `locale`, `region` | the values the records use; `region` is a geo axis containing the place of each locale (`place.OfLocale`): the subdivision of a `-u-sd-` extension, else the country or M49 region of its region subtag |
 
-The view computes four further axes from the records, and the document does
-not carry them. They are the status at the start of the time window, the
+The view computes four more axes from the records. These axes are not in the
+document. They are the status at the start of the time window, the
 status at the snapshot, the lifetime (upcoming, in force, expired or open at
 the snapshot) and the time since the record was recorded.
 
-### Places
+### Places {#places}
 
 ```go
 type AtlasPlace struct {
@@ -118,38 +124,42 @@ type AtlasGeometry struct {
 `places` is the part of the project's gazetteer a map needs, sorted by id. The
 host collects:
 
-1. every place a record names on a geo axis, the derived `region` axis
-   included;
+1. every place a record refers to on a geo axis, including the derived
+   `region` axis;
 2. every place that contains one of those (`Gazetteer.Ancestors`), and the
    members of each place made of places, recursively;
 3. every place the recipe declares, with what contains it and what it is made
    of;
 4. then, for each country and subdivision in that set, the places directly
    below it (`Gazetteer.Children`), and for each region, the countries it
-   holds through its subregions.
+   contains through its subregions.
 
 The last step lets a map drill down by name. A map opened at Norway lists
 every Norwegian county, including counties with no records.
 
-`within` and `of` carry the declarations unchanged. A view that applies the
+`within` and `of` contain the declarations unchanged. A view that applies the
 containment rules of
-[C-12](/contribute/architecture/context/c-12-places#containment-and-overlap)
+[Places](/contribute/architecture/context/places#containment-and-overlap)
 to them gets the same results as the engine. `@neokapi/context-atlas`
 implements those rules in `model/places.ts`. The shared fixture
 `core/place/testdata/containment.json` tests the Go and the TypeScript
 implementations against the same cases.
 
-A declared place with `shape:` carries `geometry`. The host reads the file
+A declared place with `shape:` has a `geometry` field. The host reads the file
 from the checkout and reduces it to one Polygon or MultiPolygon geometry. It
-accepts a bare geometry, a Feature holding one, or a FeatureCollection of a
+accepts a bare geometry, a Feature containing one, or a FeatureCollection of a
 single such Feature. The host omits the geometry when the file cannot be read,
-is larger than 1 MiB (`atlasMaxShape`), or holds any other GeoJSON. It then
-adds a note that names the recipe key, such as `places.bergen.shape:
+is larger than 1 MiB (`atlasMaxShape`), or contains any other GeoJSON. It then
+adds a note that includes the recipe key, such as `places.bergen.shape:
 places/bergen.geojson is larger than 1 MiB, so the place has no outline.` When
-the project has no checkout on this machine, no place carries geometry, and
+the project has no checkout on this machine, no place has geometry, and
 the host adds a note for each shape file it did not read.
 
-### Records
+### Records {#records}
+
+The [atlas](https://github.com/neokapi/neokapi/blob/main/host/contextatlas.go)
+uses the [operation wire types](context-operations.md#the-record) for
+actors and evidence.
 
 ```go
 type AtlasRecord struct {
@@ -163,8 +173,8 @@ type AtlasRecord struct {
     ValidTo     *time.Time           `json:"valid_to,omitempty"`
     History     []AtlasState         `json:"history"`  // time order
     Short       string               `json:"short,omitempty"`
-    Actor       *contextop.Actor     `json:"actor,omitempty"`
-    Evidence    []contextop.Evidence `json:"evidence,omitempty"`
+    Actor       *optypes.Actor       `json:"actor,omitempty"`
+    Evidence    []optypes.Evidence   `json:"evidence,omitempty"`
     Text        string               `json:"text,omitempty"`
     Scope       string               `json:"scope,omitempty"`
     ContestedBy []string             `json:"contested_by,omitempty"`
@@ -181,46 +191,46 @@ that instant. Before the first entry, the record does not exist.
 
 | Family | Source | `id` | States |
 | --- | --- | --- | --- |
-| `rule` | an operation carrying a term rule | the operation id | `suggested`, `established`, `contested`, `withdrawn`, `dropped`, `reset` |
-| `note` | an operation carrying prose | the operation id | as above |
-| `memory` | an operation carrying a content-memory pair | the operation id | as above |
+| `rule` | an operation with a term rule | the operation id | `suggested`, `established`, `contested`, `withdrawn`, `dropped`, `reset` |
+| `note` | an operation with prose | the operation id | as above |
+| `memory` | an operation with a content-memory pair | the operation id | as above |
 | `term` | a concept in the terms store | `term:<concept>` (a concept id that starts `term:` is used as it is) | `established` |
 | `import` | an `import` operation, the provenance of the rows it brought in | the operation id | as for `rule` |
 | `content` | a cell of `kapi status` coverage | `content:<collection>:<locale>:<state>` | `not-started`, `draft`, `translated`, `established`, `stale` |
 
 How each part is built:
 
-- **Operations.** Every operation that carries a subject becomes a record,
+- **Operations.** Every operation that has a subject becomes a record,
   oldest first. The subject sets the family: `rule` for a term rule, `memory`
   for a content-memory pair, `note` for prose. An `import` operation has the
   family `import`. The rows of the imported file become term and
   content-memory records, and the import record is their provenance. The
   history comes from `Ledger.Histories`. It starts with the initial status at
   the operation's own instant and adds each change at the instant of the
-  operation that made it. When the log holds more than
-  `contextop.HistoryLimit` instants, each history holds only the first status
+  operation that made it. When the log contains more than
+  `contextop.HistoryLimit` instants, each history contains only the first status
   and the current one, and the host adds a note. A correction recorded without
-  a rule carries no subject, so it appears only as an event.
+  a rule has no subject, so it appears only as an event.
 - **Terms.** Each concept becomes one record at the coordinates the concept is
   scoped to. When those coordinates omit `product`, the host sets it from the
   concept's profile. The label is the head term followed by the forms it
   discourages. The window is that of the first discouraged form that has one,
-  or else that of the first term that has one. A rule a person kept produces
+  or else that of the first term that has one. A rule that a person kept produces
   two records with distinct ids: a `rule` record for the log entry and a
   `term` record for the concept in the terms store.
 - **Content cells.** The host measures the project with the same tally as
   `kapi status` (`ProjectCoverageTally`), one file at a time. It adds one
   record per collection, locale and state, weighted by its unit count. A stale
-  unit is counted under `stale` and excluded from `draft`. The tally holds only
+  unit is counted under `stale` and excluded from `draft`. The tally contains only
   the current state of each unit. Each cell therefore has one history entry,
   at `generated_at`, and a note states that earlier states are unknown.
 
-Every record's `coordinates` holds the record's point and the derived axes.
-`family` is always set. An operation also carries `actor` (a person, an agent
+Every record's `coordinates` contains the record's point and the derived axes.
+`family` is always set. An operation also has `actor` (a person, an agent
 or a tool). `project` is set when the atlas covers every project. A
-content-memory pair, a term and a content cell carry `locale` and `region`.
+content-memory pair, a term and a content cell have `locale` and `region`.
 
-### Events
+### Events {#events}
 
 ```go
 type AtlasEvent struct {
@@ -229,14 +239,14 @@ type AtlasEvent struct {
     Effective *time.Time       `json:"effective,omitempty"` // effective clock when it differs
     Kind      string           `json:"kind"`                // an operation kind | term-added | window-opens | window-closes
     Record    string           `json:"record,omitempty"`    // the record it bears on
-    Actor     *contextop.Actor `json:"actor,omitempty"`
+    Actor     *optypes.Actor   `json:"actor,omitempty"`
     Label     string           `json:"label,omitempty"`
 }
 ```
 
 Each context operation produces an event at the instant the log accepted it.
-`record` names the record of the operation's subject when that record is in
-the atlas. A record with a window produces `window-opens` and `window-closes`
+`record` is the id of the record for the operation's subject, when that record
+is in the atlas. A record with a window produces `window-opens` and `window-closes`
 events. Their `at` is the instant the window was set, by the operation that
 recorded the record or by the keep that added the window. Their `effective`
 is the bound. A profile with a validity window in the recipe produces the same
@@ -245,7 +255,7 @@ bound. A concept with a creation date in the terms store produces a
 `term-added` event at that date. The host does not read unit decisions and
 adds a note stating that.
 
-## Example
+## Example {#example}
 
 Trimmed from `kapi context atlas --json --no-content` over a copy of the
 KapiMart desktop sample, after `kapi store import context` and one note
@@ -323,18 +333,18 @@ places and the axes the example does not need are left out.
 }
 ```
 
-The note sits at `grunerlokka`, the content item's point, which lies inside
-the campaign's `oslo`. `places` holds the chain from that place up to the
+The note is at `grunerlokka`, the content item's point, which is inside
+the campaign's `oslo`. `places` contains the chain from that place up to the
 world. The full document also lists every Norwegian county and every country
 in Europe, which the map needs to drill from the world down to the
 neighbourhood.
 
-## Drawing the places
+## Drawing the places {#drawing-the-places}
 
 The map in `@neokapi/context-atlas` draws `places` over built-in outlines that
 ship in the package under `src/geo/`:
 
-| File | Holds | Keyed by |
+| File | Contents | Keyed by |
 | --- | --- | --- |
 | `world.json` | every country, object `countries` | ISO 3166-1 alpha-2 in lower case (`no`) |
 | `admin1/<cc>.json` | one country's subdivisions, object `subdivisions`, and its outline, object `outline` | ISO 3166-2 in lower case (`no-03`) |
@@ -355,39 +365,36 @@ vp run @neokapi/context-atlas#build-geometry
 It downloads the two Natural Earth files at the pinned release, checks their
 SHA-256 digests, keys every feature by place id, simplifies each shape relative
 to its size, and writes the TopoJSON. `--cache <dir>` reads files already
-downloaded to `<dir>`. Natural Earth carries some subdivisions under a code
+downloaded to `<dir>`. Natural Earth lists some subdivisions under a code
 that ISO 3166-2 has since replaced, or only as the parts of a current
 subdivision. For each of these, `scripts/geometry-successors.json` lists the
 current id, the features that compose it, and the ISO change or parent
 relation behind the mapping. The script unions the parts. The build fails on a
-row that names a code missing from Natural Earth, or an id that Natural Earth
-already carries. `src/geo/README.md` lists the release, the licence and the
+row with a code missing from Natural Earth, or with an id that Natural Earth
+already contains. `src/geo/README.md` lists the release, the licence and the
 ids that have no outline.
 
 A place with no outline in either file is drawn at its centroid when it has
 one, and is otherwise listed beside the map. The outlines are used only for
 drawing. Containment comes from the `within` and `of` declarations.
 
-## Navigation from the atlas
+## Navigation from the atlas {#navigation-from-the-atlas}
 
-:::note[Decided, not yet built]
-Navigation from an atlas record. Tracked in #4056.
-:::
+The atlas lists records at points and includes their histories. The
+document contains no links between records. A caller can request links
+separately through [context navigation](https://github.com/neokapi/neokapi/blob/main/core/contextnav/neighbours.go).
+For example, given a concept id, ask for the concept's neighbours to find
+blocks using its terms. Ask for an explanation of a block to see how its
+file inherits governance. A decision has its own decision context.
 
-The atlas is a flat set of records: each sits at a point and carries its
-history, and the document holds no relation between two records. The
-navigation questions of
-[C-06](/contribute/architecture/context/c-06-retrieval#navigating-the-graph)
-supply the relations. A view that draws the atlas asks **neighbours** for the
-record a person selects and draws its typed one-hop links (a term's blocks, a
-rule's concept, a content cell's decisions); **explain** and **decision
-context** answer for a block or a decision reached that way. The mapping onto the stores is in
-[Note: Context graph](context-graph.md#navigation-over-the-graph).
+[Context retrieval](/contribute/architecture/context/retrieval#navigating-the-graph)
+defines the questions. [Context graph](context-graph.md#navigation-over-the-graph)
+maps supported nodes and queries to the stores.
 
-## Cost
+## Cost {#cost}
 
 The host reads the operation log once for the records and once more for the
-histories. The history pass folds the log at each distinct instant, up to
+histories. The history pass replays the log at each distinct instant, up to
 `contextop.HistoryLimit` instants. The host reads the whole terms store, as
 `kapi context search` does. For content cells it reads every file of the
 project once per target language, as `kapi status` does. It keeps the counts

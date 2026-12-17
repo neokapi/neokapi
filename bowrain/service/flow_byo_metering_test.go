@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/neokapi/neokapi/bowrain/testutil/meteredai"
 	"github.com/neokapi/neokapi/core/flow"
 	aiprovider "github.com/neokapi/neokapi/providers/ai"
 	"github.com/stretchr/testify/assert"
@@ -20,7 +21,7 @@ func ownKeyTranslateFlow() *flow.FlowDefinition {
 		Name: "Translate on the workspace key",
 		Nodes: []flow.FlowNode{{
 			ID: "t", Type: flow.NodeTool, Name: "translate",
-			Config: map[string]any{"provider": string(aiprovider.Demo), "api_key": "workspace-key"},
+			Config: map[string]any{"provider": string(meteredai.Provider), "api_key": "workspace-key"},
 		}},
 	}
 }
@@ -116,7 +117,7 @@ func TestFlowRunSplitsAMixedRunByWhoseKeyPaid(t *testing.T) {
 				{ID: "t", Type: flow.NodeTool, Name: "translate"},
 				{
 					ID: "r", Type: flow.NodeTool, Name: "review",
-					Config: map[string]any{"provider": string(aiprovider.Demo)},
+					Config: map[string]any{"provider": string(meteredai.Provider)},
 				},
 			},
 		},
@@ -133,4 +134,53 @@ func TestFlowRunSplitsAMixedRunByWhoseKeyPaid(t *testing.T) {
 	assert.Positive(t, spend.Billable.TotalTokens(), "the granted step deducted nothing")
 	assert.Greater(t, spend.Total.TotalTokens(), spend.Billable.TotalTokens(),
 		"the workspace's own key was left out of the cap")
+}
+
+// A run whose platform provider costs nothing is not asked about the balance
+// and settles nothing, so a workspace over its cap still runs it.
+func TestFlowRunOnAFreePlatformProviderIsNeitherAdmittedNorRecorded(t *testing.T) {
+	fs, _ := newAIFlowFixture(t)
+	acct := &recordingAccountant{admitErr: errors.New("workspace monthly AI quota exceeded")}
+	fs.SetAIAccountant(acct)
+	fs.SetAIProviderResolver(func(context.Context, string, string) (aiprovider.LLMProvider, error) {
+		return aiprovider.NewPseudoAIProviderWithOptions(aiprovider.Config{},
+			aiprovider.PseudoAIOptions{Latency: aiprovider.PseudoLatencyNone}), nil
+	})
+
+	_, err := fs.RunFlow(context.Background(), FlowRun{
+		Definition: &flow.FlowDefinition{
+			ID:    "free",
+			Name:  "Translate on pseudo-ai",
+			Nodes: []flow.FlowNode{{ID: "t", Type: flow.NodeTool, Name: "translate"}},
+		},
+		ProjectID:     "p1",
+		TargetLocales: []string{"fr"},
+		Source:        "test",
+	})
+	require.NoError(t, err)
+	assert.Empty(t, acct.admitSource, "a provider that costs nothing spends nothing to admit")
+	assert.Empty(t, acct.settlements, "a provider that costs nothing has nothing to record")
+}
+
+// A step that names a free provider of its own is not counted either.
+func TestFlowRunDoesNotRecordAStepOnAFreeProviderOfItsOwn(t *testing.T) {
+	fs, _ := newAIFlowFixture(t)
+	acct := &recordingAccountant{}
+	fs.SetAIAccountant(acct)
+
+	_, err := fs.RunFlow(context.Background(), FlowRun{
+		Definition: &flow.FlowDefinition{
+			ID:   "free-own",
+			Name: "Translate on the demo provider",
+			Nodes: []flow.FlowNode{{
+				ID: "t", Type: flow.NodeTool, Name: "translate",
+				Config: map[string]any{"provider": string(aiprovider.Demo), "api_key": "unused"},
+			}},
+		},
+		ProjectID:     "p1",
+		TargetLocales: []string{"fr"},
+		Source:        "test",
+	})
+	require.NoError(t, err)
+	assert.Empty(t, acct.settlements, "a provider that costs nothing has nothing to record")
 }

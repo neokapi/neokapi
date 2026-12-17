@@ -12,7 +12,7 @@ import (
 	"github.com/neokapi/neokapi/core/contextnav"
 )
 
-// HandleContextImpact answers GET /:ws/:id/context/impact (C-05, "Impact:
+// HandleContextImpact answers GET /:ws/:id/context/impact (the freshness and the composite ref AD, "Impact:
 // freshness before a change"): kind=term_rule with term, replacement, scope
 // and locale, or kind=move (collection, to) or kind=voice (profile, voice).
 // It asks core/contextnav.Impact, the function `kapi context impact` asks,

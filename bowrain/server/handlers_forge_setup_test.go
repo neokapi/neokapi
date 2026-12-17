@@ -260,7 +260,7 @@ func fakeGitHubSignIn(t *testing.T, revoked *int) *httptest.Server {
 			_, _ = w.Write([]byte(`{"access_token":"ghu_user"}`))
 		case r.Method == http.MethodGet && r.URL.Path == "/user":
 			assert.Equal(t, "Bearer ghu_user", r.Header.Get("Authorization"))
-			_, _ = w.Write([]byte(`{"login":"octo"}`))
+			_, _ = w.Write([]byte(`{"login":"octo","id":583231}`))
 		case r.Method == http.MethodGet && r.URL.Path == "/user/installations":
 			_, _ = w.Write([]byte(`{"installations":[
 				{"id":77,"account":{"login":"acme","type":"Organization"}},

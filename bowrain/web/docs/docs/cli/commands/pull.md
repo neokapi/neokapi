@@ -10,13 +10,13 @@ review, the workspace's governed terms, and the recipe changes a person
 approved. `kapi pull` only moves content and drafts nothing. A teammate in the
 browser or in Kapi Desktop sees the same results on the server.
 
-## Usage
+## Usage {#usage}
 
 ```bash
 kapi pull [flags]
 ```
 
-## Examples
+## Examples {#examples}
 
 ```bash
 # Pull everything that changed on the server
@@ -37,12 +37,19 @@ kapi pull --force
 # Refresh only the workspace's governed terms into the local terms store
 kapi pull --concepts
 
+# Pull the translations a release tag holds
+kapi pull --at v2.4.0
+
+# Pull the latest published bundle, without the server
+KAPI_BUNDLE_BASE=https://cdn.bowrain.cloud/content/<workspace id>/<project id> \
+  kapi pull --bundle latest
+
 # Example output:
 # Pulled 12 blocks for 2 locales
 # Updated 4 file(s)
 ```
 
-## Options
+## Options {#options}
 
 | Flag         | Description                                                                 | Default |
 | ------------ | --------------------------------------------------------------------------- | ------- |
@@ -53,8 +60,10 @@ kapi pull --concepts
 | `--concepts` | Sync only the workspace terms (concepts + relations) into the local terms store; no content transport, no automations | `false` |
 | `--fail-on-unwritten` | Exit `1` when a translation could not be written, or when the server could not be reached and no last known translations were recorded | `false` |
 | `--last-known` | File the last known translations are kept in, for a build to cache | the checkout's sync state |
+| `--at`       | Release tag to pull the translations of, as they stood when it was made | the live translations |
+| `--bundle`   | Published bundle to pull, read without the server: `latest` (under `$KAPI_BUNDLE_BASE`), the project's delivery root URL, or the URL or path of a pointer or manifest | none |
 
-## What pull writes
+## What pull writes {#what-pull-writes}
 
 A pull reads the server's tree and the changes since the ref the client last
 committed or pulled (the protocol is described once, on
@@ -70,7 +79,10 @@ committed or pulled (the protocol is described once, on
 - **Content.** Targets produced by runs and promoted by review are written to
   the target files that the recipe's `collections:` list, with the format's own
   writer.
-  A file whose targets did not change is left untouched.
+  A file whose targets did not change is left untouched. A target file an
+  earlier pull wrote and that is gone from the checkout, for example after a
+  clean build, is written again: the pull reads every translation of its
+  languages from the server and says which file it is writing again.
 - **Decisions.** Review decisions made on the server are recorded in the
   project's decision ledger, where they take effect at once and every checkout
   of the project reads them. The pull writes no file.
@@ -101,7 +113,7 @@ Pull also reports what it did not apply:
 - **Held translations.** A translation that is unsound against its source is
   held back and not written. See [Held translations](#held-translations).
 
-## Held translations
+## Held translations {#held-translations}
 
 Pull checks each translation against its source before it writes it. A build
 ships what pull writes with no person reading it first, so a translation is
@@ -143,7 +155,7 @@ A held translation never makes pull exit non-zero, `--fail-on-unwritten`
 included. The language lags for that one string, which is ordinary pending
 work.
 
-## When the server cannot be reached
+## When the server cannot be reached {#when-the-server-cannot-be-reached}
 
 A build pulls translations when it builds, and never fails because the server
 is down. When pull cannot reach the server, or the server answers with an
@@ -159,8 +171,9 @@ A refusal is not an outage: an expired sign-in or a project that does not
 exist still fails the pull.
 
 Pull says which level it wrote, and `kapi pull --json` names it under
-`level` (`live`, `last-known` or `source`), with the reason under
-`level_reason`:
+`level`, with the reason under `level_reason`. The level is `live` for the
+server's translations, `pinned` for a release tag's, `bundle` for a published
+bundle's, and `last-known` or `source` for a pull that fell back:
 
 ```text
 Wrote the last known translations: the server could not be reached (...); wrote the translations of the last pull that reached it, at 2026-12-13T22:10:04Z
@@ -180,7 +193,32 @@ starts empty, so name a file with `--last-known` and cache it between runs:
 kapi pull --last-known .cache/kapi/last-known.json.gz
 ```
 
-## Unwritten translations
+## Release tags and published bundles {#release-tags-and-published-bundles}
+
+Two options read a fixed set of translations instead of the stream's live ones.
+Neither moves what your checkout holds about the stream, so the next ordinary
+pull continues where the last one stopped.
+
+- **`--at <tag>`** pulls the translations a release tag holds. Tag a release
+  with `kapi stream tag <name>` when you cut it: the server keeps a copy of the
+  stream's translations as they stand, and a later build of that release pulls
+  the same translations however the stream moves on. A tag the server does not
+  know fails the pull.
+- **`--bundle`** pulls the translations Bowrain published for a public project
+  (see [Content delivery](/server/content-delivery)). It reads the delivery
+  address and never the server, so it needs no sign-in. `latest` reads the
+  stream's newest publication under the root `KAPI_BUNDLE_BASE` names. Each
+  object is checked against its digest. A bundle that was never published, was
+  taken down or cannot be reached falls back like an unreachable server: to
+  the last bundle the checkout read, then to the source. A bundle published for
+  another project, or one whose content does not match its digest, fails the
+  pull.
+
+`--at` and `--bundle` name two different sets of translations, so a pull takes
+one or the other. Both write through the same checks and writers as any other
+pull.
+
+## Unwritten translations {#unwritten-translations}
 
 Pull stores each unwritten translation in the checkout's state and moves on, so
 the server sends nothing twice. Every later pull of that language tries the
@@ -212,7 +250,7 @@ A file that cannot be written at all still fails the pull: a format no
 installed plugin reads, or a path the checkout cannot write. Nothing is kept
 for it, and the next pull is sent the same changes again.
 
-## Exit codes
+## Exit codes {#exit-codes}
 
 - `0`: success (changes pulled or already up to date), unwritten and held
   translations reported
@@ -223,14 +261,14 @@ for it, and the next pull is sent the same changes again.
   translation does not count, and neither does a pull that fell back to the
   last known translations. A pull that fell back to the source does
 
-## Related commands
+## Related commands {#related-commands}
 
 - [`kapi push`](/cli/commands/push): the protocol, and what a push declares
 - [`kapi status`](/cli/commands/status): coverage, ship standing, and what is pending
 - [`kapi diff`](/cli/commands/diff): the changed blocks, per file
 - [`kapi up`](/cli/commands/up): push, run on the server, pull
 
-## When to use
+## When to use {#when-to-use}
 
 Pull from Bowrain Server to:
 

@@ -255,6 +255,12 @@ func TestPullGate(t *testing.T) {
 			locale: "nb",
 		},
 		{
+			name:   "an ICU plural whose forms open with a formatted argument is written",
+			source: []model.Run{model.TextR("{count, plural, one {{count, number} deck waiting} other {{count, number} decks waiting}}")},
+			target: []model.Run{model.TextR("{count, plural, one {{count, number} kortstokk venter} other {{count, number} kortstokker venter}}")},
+			locale: "nb",
+		},
+		{
 			name:   "a source plural flattened is held",
 			source: pluralSource,
 			locale: "nb",
@@ -306,4 +312,16 @@ func TestPullGateFor_TrustsOnlyTheTranslatedText(t *testing.T) {
 		require.NotNil(t, hold)
 		assert.Equal(t, gateSource, hold.Rule)
 	})
+}
+
+// A formatted argument at the start of an ICU form is no template action, and a
+// doubled brace around the same argument still is.
+func TestTextMarkupDelta_FormattedICUArgument(t *testing.T) {
+	src := "{count, plural, one {{count, number} deck waiting} other {{count, number} decks waiting}}"
+	assert.Empty(t, textMarkupDelta(src, "{count, plural, one {{count, number} kortstokk venter} other {{count, number} kortstokker venter}}"))
+	assert.Empty(t, textMarkupDelta("{when, date, short}", "{{when, date, short} i dag}"))
+	assert.NotEmpty(t, textMarkupDelta("{count, number} decks waiting", "{{count, number}} kortstokker venter"))
+	assert.NotEmpty(t, textMarkupDelta("Welcome", "{{.Secret, number} x}"))
+	assert.Empty(t, textMarkupDelta("{amount, number, ::currency/EUR .00}", "{{amount, number, ::currency/EUR .00} totalt}"))
+	assert.NotEmpty(t, textMarkupDelta("{count, number} decks", `{{count, number, x" | printf "%s" .Secret | "y} x}}`))
 }

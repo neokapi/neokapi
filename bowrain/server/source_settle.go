@@ -97,6 +97,36 @@ func (o *convergenceOrchestrator) settleSource(ctx context.Context, projectID, s
 	return res, nil
 }
 
+// settleItems is settleSource over the named items of the stream alone: the
+// items a view derives (convergence_scope.go).
+func (o *convergenceOrchestrator) settleItems(ctx context.Context, projectID, stream string, items []string) (settleResult, error) {
+	stream = runStream(stream)
+	s := o.server
+	res := settleResult{Level: model.TranslateAfterNone}
+	if s.ContentStore == nil || len(items) == 0 {
+		return res, nil
+	}
+	proj, err := s.ContentStore.GetProject(ctx, projectID)
+	if err != nil {
+		return res, fmt.Errorf("load project: %w", err)
+	}
+	res.Level = translateAfterFor(proj)
+	if res.Level == model.TranslateAfterNone {
+		return res, nil
+	}
+	for _, item := range items {
+		err := platstore.EachBlockBatch(ctx, s.ContentStore,
+			platstore.BlockQuery{ProjectID: projectID, Stream: stream, ItemName: item}, 0,
+			func(blocks []*venue.StoredBlock) error {
+				return o.settleBatch(ctx, projectID, stream, blocks, &res)
+			})
+		if err != nil {
+			return res, err
+		}
+	}
+	return res, nil
+}
+
 // settleBatch settles one batch of blocks and persists the ones that moved,
 // so the batch becomes garbage before the next one is read.
 func (o *convergenceOrchestrator) settleBatch(
@@ -179,22 +209,20 @@ func (o *convergenceOrchestrator) settleBatch(
 }
 
 // gateItemsBySource partitions the items of one stream of a project by the
-// translate_after level: an
-// item is producible when at least one of its translatable source blocks clears
-// the gate; an item whose blocks are ALL below the gate is held on source. It
-// returns the producible item names (order preserved) and how many named items
-// were fully held. At `translate_after: none` every item is
-// producible and none is held, so the caller behaves exactly as before
-// source-first.
-func (o *convergenceOrchestrator) gateItemsBySource(ctx context.Context, projectID, stream string, itemNames []string) (producible []string, blockedItems int, err error) {
+// translate_after level. An item is producible when at least one of its
+// translatable source blocks clears the gate; an item whose blocks are all
+// below the gate is held on source. It returns the producible and the held
+// item names, in the order given. At `translate_after: none` every item is
+// producible and none is held.
+func (o *convergenceOrchestrator) gateItemsBySource(ctx context.Context, projectID, stream string, itemNames []string) (producible, blocked []string, err error) {
 	s := o.server
 	proj, err := s.ContentStore.GetProject(ctx, projectID)
 	if err != nil {
-		return nil, 0, fmt.Errorf("load project: %w", err)
+		return nil, nil, fmt.Errorf("load project: %w", err)
 	}
 	gate := translateAfterFor(proj)
 	if gate == model.TranslateAfterNone {
-		return itemNames, 0, nil // opt-out: translate everything
+		return itemNames, nil, nil // opt-out: translate everything
 	}
 
 	// Per-item readiness: does the item have any translatable source block whose
@@ -206,22 +234,30 @@ func (o *convergenceOrchestrator) gateItemsBySource(ctx context.Context, project
 	// answer.
 	readyItem := map[string]bool{}
 	seenItem := map[string]bool{}
-	err = platstore.EachBlockBatch(ctx, s.ContentStore,
-		platstore.BlockQuery{ProjectID: projectID, Stream: runStream(stream)}, 0,
-		func(blocks []*venue.StoredBlock) error {
-			for _, sb := range blocks {
-				if sb == nil || sb.Block == nil || !sb.Block.Translatable {
-					continue
-				}
-				seenItem[sb.ItemName] = true
-				if gate.AdmitsBlock(sb.Block) {
-					readyItem[sb.ItemName] = true
-				}
+	visit := func(blocks []*venue.StoredBlock) error {
+		for _, sb := range blocks {
+			if sb == nil || sb.Block == nil || !sb.Block.Translatable {
+				continue
 			}
-			return nil
-		})
-	if err != nil {
-		return nil, 0, fmt.Errorf("load blocks for gate: %w", err)
+			seenItem[sb.ItemName] = true
+			if gate.AdmitsBlock(sb.Block) {
+				readyItem[sb.ItemName] = true
+			}
+		}
+		return nil
+	}
+	// A view that derives some items reads those items' blocks alone.
+	queries := []platstore.BlockQuery{{ProjectID: projectID, Stream: runStream(stream)}}
+	if !wholeOrNil(viewWorkFrom(ctx)) {
+		queries = queries[:0]
+		for _, name := range itemNames {
+			queries = append(queries, platstore.BlockQuery{ProjectID: projectID, Stream: runStream(stream), ItemName: name})
+		}
+	}
+	for _, q := range queries {
+		if err := platstore.EachBlockBatch(ctx, s.ContentStore, q, 0, visit); err != nil {
+			return nil, nil, fmt.Errorf("load blocks for gate: %w", err)
+		}
 	}
 	for _, name := range itemNames {
 		switch {
@@ -230,10 +266,10 @@ func (o *convergenceOrchestrator) gateItemsBySource(ctx context.Context, project
 		case readyItem[name]:
 			producible = append(producible, name)
 		default:
-			blockedItems++
+			blocked = append(blocked, name)
 		}
 	}
-	return producible, blockedItems, nil
+	return producible, blocked, nil
 }
 
 // settleBlockStatus runs the provider-free source checks over one block through

@@ -4,6 +4,7 @@
 // renders the same vocabulary and so the rules are unit-tested directly.
 
 import type { ConceptSummary, Term, RelationType, TermStatus } from "./types";
+import { t } from "@neokapi/i18n-react/runtime";
 
 // ── Term status ──────────────────────────────────────────────────────────────
 
@@ -19,12 +20,24 @@ export const TERM_STATUS_CLASS: Record<TermStatus, string> = {
 
 /** A short, sentence-case label for a status (matches the value itself). */
 export const TERM_STATUS_LABEL: Record<TermStatus, string> = {
-  preferred: "Preferred",
-  approved: "Approved",
-  admitted: "Admitted",
-  proposed: "Proposed",
-  deprecated: "Deprecated",
-  forbidden: "Forbidden",
+  get preferred() {
+    return t("Preferred", "term status");
+  },
+  get approved() {
+    return t("Approved", "term status");
+  },
+  get admitted() {
+    return t("Admitted", "term status");
+  },
+  get proposed() {
+    return t("Proposed", "term status");
+  },
+  get deprecated() {
+    return t("Deprecated", "term status");
+  },
+  get forbidden() {
+    return t("Forbidden", "term status");
+  },
 };
 
 /** True for statuses that mark a term as not-to-be-used (banned). */
@@ -41,16 +54,36 @@ export function isPreferredStatus(status: TermStatus): boolean {
 
 /** A reading label for a relation, phrased from the subject's point of view. */
 export const RELATION_LABEL: Record<RelationType, string> = {
-  BROADER: "broader than",
-  NARROWER: "narrower than",
-  PART_OF: "part of",
-  HAS_PART: "has part",
-  RELATED: "related to",
-  REPLACED_BY: "replaced by",
-  USE_INSTEAD: "use instead",
-  EXACT_MATCH: "exact match",
-  CLOSE_MATCH: "close match",
-  COMPETITOR: "competitor",
+  get BROADER() {
+    return t("broader than", "concept relation, read from the subject");
+  },
+  get NARROWER() {
+    return t("narrower than", "concept relation, read from the subject");
+  },
+  get PART_OF() {
+    return t("part of", "concept relation, read from the subject");
+  },
+  get HAS_PART() {
+    return t("has part", "concept relation, read from the subject");
+  },
+  get RELATED() {
+    return t("related to", "concept relation, read from the subject");
+  },
+  get REPLACED_BY() {
+    return t("replaced by", "concept relation, read from the subject");
+  },
+  get USE_INSTEAD() {
+    return t("use instead", "concept relation, read from the subject");
+  },
+  get EXACT_MATCH() {
+    return t("exact match", "concept relation, read from the subject");
+  },
+  get CLOSE_MATCH() {
+    return t("close match", "concept relation, read from the subject");
+  },
+  get COMPETITOR() {
+    return t("competitor", "concept relation, read from the subject");
+  },
 };
 
 export function relationLabel(type: RelationType): string {

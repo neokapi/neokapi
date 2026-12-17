@@ -1,0 +1,379 @@
+---
+id: push-and-pull
+sidebar_position: 2
+title: "Push, pull and the sync tree"
+description: "Architecture decision: how a checkout and a server exchange a project. A push compares the checkout's scan with the server's tree, uploads content-addressed chunks and commits one manifest. The manifest contains content, declared context, decisions, terms and context operations. A pull reads translations and decisions back in pages and writes them through the pull gate."
+keywords: [push, pull, sync tree, record hash, scope, manifest, chunk, ingest, freshness ref, compare-and-swap, pull gate, last known, release tag, server venue, architecture decision, neokapi]
+---
+
+import { SwimlaneDiagram } from "@neokapi/docs-shared";
+
+# Push, pull and the sync tree
+
+## Summary {#summary}
+
+A **push** sends the content a checkout read to the server. A **pull** copies
+the server's data back to the checkout. Both use the server's **tree**, which
+lists every item of a stream with its block keys and hashes. A push compares its
+own scan with the tree and uploads only the blocks the server does not have.
+It then commits one manifest, and the server applies the manifest as one
+state. A pull reads the stream's translations and decisions in pages from a
+cursor. It writes each translation through the **pull gate**, which skips any
+translation that would break its file.
+
+Every step is idempotent. A push retried after any failure sends nothing the
+server already has. A pull retried from the same cursor writes the same files.
+
+## Context {#context}
+
+A checkout and a server store the same project in different forms. The
+checkout has files, a recipe and a decision record in git. The server has
+blocks for each stream and the identities it assigned to them. It also has
+translations and decisions from its own loop and its reviewers. Several
+checkouts push to one stream, for example laptops, CI runners pinned to older
+releases, and fresh clones with no local state. Each checkout has only the
+content it read.
+
+The exchange therefore determines three things without relying on any one
+checkout's local state: the content the server is missing, the content that
+was removed, and the checkout changes the server accepts.
+
+## Decision {#decision}
+
+### Identity in the protocol {#identity-on-the-wire}
+
+An **item** is a file, identified by its path in the project. The server
+assigns each item an id and keeps the id when the file moves, so a renamed file
+keeps its translations, its approvals and the record of who wrote each
+translation. A **block** is identified by its durable key. Decisions
+and translations are stored under this key ([Identity](../foundations/identity.md)).
+
+Each block has a **record hash**. It combines the block's content hash, its
+context hash and the revision of its source (`venue.RecordHash`). The checkout
+computes the source revision under the project's source language, the same way
+the server does. As a result, a block whose only change is in its inline codes
+counts as changed. The push sends the language it used for revisions. If the
+server's project uses another source language, the server rejects the push,
+because every decision in the push would appear stale there.
+
+### The tree {#the-tree}
+
+The server returns a stream's **tree**, optionally limited to a scope. Each
+item in the tree has the server's item id and, in document order, its block
+keys, content hashes, context hashes and record hashes. The tree also contains
+a root hash over the whole tree and the freshness ref it was computed at
+([Freshness and the composite ref](../context/freshness.md)).
+
+A push uses the tree for two purposes:
+
+- The record hashes show which blocks the server already has. The push sends
+  only blocks whose record hash appears nowhere in the tree, so a block that
+  moved between files is not sent again.
+- The keys and hashes are the **priors** that block identity resolves against.
+  A cold checkout and a warm one therefore assign the same keys to the same
+  blocks.
+
+The push never uses the checkout's own cache for either purpose. A fresh clone
+has no cache, and a push from another machine makes the cache wrong.
+
+### The push {#the-push}
+
+<SwimlaneDiagram
+  actors={[
+    { label: "checkout", sub: "kapi push", role: "io" },
+    { label: "server", sub: "sync API", role: "translate" },
+    { label: "object storage", sub: "chunks by hash", role: "tool" },
+  ]}
+  messages={[
+    { from: 0, to: 1, label: "tree (scope)", detail: "keys · hashes · ref" },
+    { from: 0, to: 0, label: "diff scan against tree" },
+    { from: 0, to: 1, label: "init", detail: "hashes · epoch · source language" },
+    { from: 1, to: 0, label: "upload id · parts · transport · ref" },
+    { from: 0, to: 1, label: "upload grant (chunk hashes)" },
+    { from: 0, to: 2, label: "PUT chunk", detail: "skipped when held" },
+    { from: 0, to: 1, label: "commit manifest" },
+    { from: 1, to: 0, label: "202 · push id" },
+    { from: 0, to: 1, label: "status (push id)" },
+    { from: 1, to: 0, label: "applied · governance · parts" },
+  ]}
+  caption="One push: negotiate, upload the missing chunks, commit one manifest, confirm the ingest."
+/>
+
+**Init** negotiates the push. The checkout sends its item hashes, its context
+hash, the collections the recipe declares, the content-model epoch it reads
+into, and the source language. The server returns:
+
+- an upload id;
+- whether anything differs;
+- the collections it stores that the recipe no longer declares;
+- the **parts** it accepts in addition to content;
+- the **transport** for uploads;
+- the stream's ref.
+
+If nothing differs and the push has no other part, the push stops there and
+reports the stream as unchanged.
+
+**Upload** sends blocks in chunks. A chunk's name is the SHA-256 of its bytes.
+The checkout requests a grant for a set of chunk hashes. The server lists the
+hashes it already has. For direct transport, it also returns a presigned URL
+for each remaining chunk. With proxy transport, the chunk goes through the API.
+With either transport, the server verifies each chunk against its hash at
+commit.
+
+**Commit** sends one manifest. It lists the chunks, the metadata for each
+item, and every part in the next section. The server returns 202 with a push
+id and applies the manifest in one transaction. The checkout then polls the
+push's **status** until the ingest is applied or a short time limit passes:
+
+- **applied**: the server stored the push. The checkout records what it sent
+  only at this point, so the next push compares against the server's actual
+  state.
+- **queued** or **unknown**: the server accepted the push but did not confirm
+  it within the time limit, or the status request failed. This is not a
+  failure. The checkout records nothing, and the next push checks again.
+- **failed**: the push is an error. The checkout records nothing, so the next
+  push sends the same content again.
+
+### Push contents {#what-a-push-carries}
+
+| Part | Contents | Specified in |
+| --- | --- | --- |
+| Content | The changed blocks, with runs, overlays and skeleton | This AD |
+| Scope and tree | The paths the push covers, and every item read within them with its block keys | [The scope](#the-scope) |
+| Block property keys | The property keys this checkout's readers emit | [The scope](#the-scope) |
+| Declared context | The recipe's collections, their coordinates and resolved governance, when the context hash differs | [Coordinates and governance](../context/coordinates-and-governance.md) |
+| Decisions | The project's decision record | [Verdicts](#verdicts), [Block state and the decision record](../context/block-state-and-decisions.md) |
+| Edition writes | The origin of each translation: its source basis and its writer | [The review model](../surfaces/context-centric-review.md#a-push-carries-decisions-the-venue-settles-them) |
+| Terms | Ordinary concept edits, applied directly, and governed ones as one proposal for review | [Terms](../context/terms.md) |
+| Context operations | The log segments the server lacks, including any governance write | [Context operations](../context/context-operations.md#governance-writes), [the context store and graph](../context/context-store-and-graph.md#hosted-venue-governance) |
+| Expected ref | The governance components the checkout last observed | [Guards](#guards) |
+
+The server applies all parts in the push's transaction, or none of them. A
+push that contains decisions, writes, terms or context operations commits even
+when no block changed.
+
+A push can carry a new concept twice: as a concept edit, and as the log
+operation that recorded it. Both name the concept by the id the checkout gave
+it, so the server stores one concept. The same holds for a relation.
+
+- The id comes from a client. The server accepts a well-formed one and looks it
+  up only among the terms of the project's own workspace.
+- The server keeps one range of ids for its own copies of terms. A push that
+  names an id in that range is refused, whether an edit, the proposal or a log
+  operation names it. So is one with a date outside the years 1 to 9998 in UTC.
+- A log operation may build on an earlier one of the same push, as a relation
+  between two new concepts does. It needs the rights both operations need, so it
+  stands as a suggestion when the earlier one does. A relation to a concept that
+  neither the workspace nor the push holds is refused, and so is the removal of
+  one.
+- A create under an id the workspace holds changes nothing when the two are
+  equal. Otherwise it is an edit of that concept, under the rules of an edit: a
+  governed change is refused and travels in the proposal.
+- A create without an id takes the id of the concept in the same push's log
+  operations that equals it in every field the create has. Concepts that share
+  a spelling and differ in their definition stay separate.
+
+The server reports that it kept the ids, and names the edits that stand as
+suggestions. The checkout then counts the confirmed edits as sent. It sends a
+proposed or suggested edit again until a pull brings the result.
+
+### Scope {#the-scope}
+
+A payload of changed blocks cannot show which content was removed. The
+**scope** and the declared **tree** provide that information. The scope is the
+set of paths the push is authoritative for. It is either the recipe's globs
+with their exclusions, or the paths given to `kapi push <path>`. The tree lists
+every item the checkout read inside the scope, with the block keys each item
+currently has.
+
+Inside the scope, the server deletes any item missing from the tree. It also
+removes blocks that an item no longer lists. The server changes nothing outside
+the scope. A push without a scope removes nothing, so an older producer only
+adds content. If the recipe stops declaring a collection, the server reports it
+back and does not delete it, because its content still exists.
+
+A pattern in the scope counts only when the push read at least one file under
+it. A pattern with no files can mean that the files were deleted, or that this
+checkout never generated them, so the server removes nothing the pattern
+covers. This holds even when another pattern also covers the item. As a result,
+deleting the last file under a pattern leaves its item on the server.
+
+Block properties follow the same rule. The push declares the property keys its
+readers emit, and the server removes only properties with those keys. A CI
+runner on an older release therefore cannot delete a property its readers do
+not emit.
+
+### Guards {#guards}
+
+The push is rejected in the following cases. Where possible, the rejection
+happens before any upload.
+
+- **The content model is older.** A stream records the highest content-model
+  epoch it has received and rejects a producer with a lower epoch. An older
+  kapi therefore cannot flatten content a newer one wrote. `kapi push --force`
+  sends an explicit downgrade.
+- **The source language differs** from the project's.
+- **Governance changed.** The manifest lists the governance components it was
+  computed against. These come from the ref the checkout last observed, never
+  from one fetched during the push. The server compares only the components
+  the push writes. On a mismatch it returns 409 `governance_moved` with the
+  name of the changed component. The checkout pulls and pushes again ([Freshness and the composite ref](../context/freshness.md#compare-and-swap-per-component)).
+- **A part is unsupported.** If the server did not list a part at init, the
+  checkout itself rejects a push that contains it.
+
+### Verdicts {#verdicts}
+
+The server is authoritative for the changes it accepts
+([Block state and the decision record](../context/block-state-and-decisions.md#a-venue-is-authoritative-for-what-it-accepts)).
+The server checks each approval and each lowered rung in a push with the same
+gate its own review surfaces use. The gate requires review permission for the
+language and applies the workspace's separation-of-duties policy. It rejects
+approvals from an API token. If a verdict fails the gate, the server discards
+the verdict and still stores the content, at translated.
+
+The server judges a moved file by the approvals it has at its earlier path, and
+a decision on a removed paragraph or file by the decision it still has on
+record. If the server cannot read what it holds, the push fails.
+
+The push response includes:
+
+- rejections counted by language, kind and reason;
+- the rejected units, up to a limit, with a flag when the list is truncated;
+- approvals the server recorded as proposals for a reviewer.
+
+Each reason is a stable string the checkout compares against. For each rejected
+verdict, the checkout resets its own record to the basis the server kept, so
+the next push does not send it again.
+The full rules are in
+[The review model](../surfaces/context-centric-review.md#a-push-carries-decisions-the-venue-settles-them).
+
+### The pull {#the-pull}
+
+A live pull follows two positions. A reviewer can approve a translation
+without changing its text. The checkout must therefore ask for new
+decisions even when no block has changed.
+
+- The **content cursor** pages through changed blocks. A page carries their
+  current translations as full runs for the requested languages. If an
+  item no longer exists in the checkout, the pull skips that translation
+  and moves on. A rename or deletion cannot block the stream.
+- The **ledger position** asks for decisions written since the previous
+  read. The checkout passes the position the server returned to the next
+  request. The position is opaque. A read may repeat records so a write
+  that commits late still reaches the checkout. The latest record wins
+  for each item, unit and variant. Removing a row from the server's ledger
+  sends no deletion.
+
+A position of zero asks for the whole ledger. A position beyond the
+server's history does too, as after a restore. Without support for ledger
+positions, the two sides can exchange the whole ledger on each page.
+The context log is read outside the pull, through the context object
+routes, and follows the same rules with a position of its own. A server
+without one lists every object name on each read.
+[Checkout state](../../implementation/context/checkout-state.md#resuming-a-live-pull)
+shows how the checkout saves progress and recovers a missed page.
+
+Every live page includes the available collections and their owners.
+A collection declared in the recipe belongs to the recipe. The pull
+reports a difference in governance and leaves the recipe's choice intact
+([the project model](../context/project-model.md)). The last live page
+also carries the stream's ref when available. The ref identifies the
+governance the server published, independently of how much the checkout
+consumed. See [the wire format](../../implementation/server/server-wire.md#pull).
+
+A pull also applies recipe changes a reviewer approved on the server. Each
+change sets one recipe field through the same setter as a local fix. If the
+recipe already has a different value, the pull reports a conflict. The pull
+then marks the change as applied on the server. Marking a change twice is
+harmless.
+
+A pull **at a release tag** reads the translations stored with the tag, from
+the tag's start. It does not read or change the checkout's position in the
+stream. The server repeats the tag in each page, and the pull rejects a page
+without it.
+
+### Pull gate {#the-pull-gate}
+
+A pull writes into files that a build ships, and no person reviews them
+first. Before it writes a translation, the pull checks it against the source
+this checkout reads:
+
+| Rule | Skips a translation when |
+| --- | --- |
+| `source` | the server made it from a source other than the checkout's source |
+| `codes` | it drops or changes an inline code, or the plural or select used by its source |
+| `placeholders` | it drops an interpolation placeholder |
+| `markup` | its text adds or drops a tag, link or template action that is not in the source |
+| `message` | its source is an ICU message and it no longer parses as one |
+
+The pull takes only the translated text and the position of each code from
+the server. Every code it writes comes from the source. The pull reports a
+skipped translation with its rule and does not fail. That language lags for
+that string. The block keeps the file's existing text. In a file no earlier
+pull wrote, that text is the source.
+
+### Pull levels {#pull-levels}
+
+Every pull reports the level of the translations it wrote:
+
+| Level | Meaning |
+| --- | --- |
+| `live` | the server's translations, read on this pull |
+| `pinned` | a release tag's translations |
+| `bundle` | a published bundle's translations ([Content delivery](content-delivery.md)) |
+| `last-known` | the server could not be reached; the translations of the last pull that reached it |
+| `source` | nothing could be reached and nothing was recorded; every file keeps what it held |
+
+Each pull that reaches the server records the translations it received in a
+**last known** file. Each such file belongs to one server, project, stream and
+tag. A pull that cannot reach the server writes from that file through the same
+gate and changes nothing else. A build never fails because a language lags or
+the server is down. Only `--fail-on-unwritten` turns the `source` level into an
+error.
+
+### Shared context {#shared-context}
+
+A recipe may keep its context on the server it connects to
+([the context store and graph](../context/context-store-and-graph.md#sharing-through-a-backend-and-a-remote)).
+The server then stores the context layout's objects for the project. It lists
+a directory, reads objects (one at a time, or many in one framed response), and
+creates objects in batches, with one transaction per batch. It never replaces
+an object. It rejects a write of an existing name with different bytes. It also
+rejects:
+
+- operations bound to another project key;
+- operations bound to a key derived from one checkout;
+- governing operations outside the pusher's permissions.
+
+A push includes the objects the server is missing as one of its parts, so the
+server stores context and content together.
+
+## Consequences {#consequences}
+
+- Several checkouts, such as a fresh clone, a laptop and a pinned CI runner,
+  can push the same project without deleting each other's work. The server
+  treats a missing item as removed only inside a declared scope, and a missing
+  property only for declared keys.
+- A retried push sends at most the chunks that never arrived. If the server did
+  not confirm an ingest, the next push sends the content again.
+- During a server outage, a build uses the last known translations and does
+  not fail.
+- A server must hash, scope and grade exactly as `core/venue` does, and must
+  store a block without loss. The shared fixture in `core/venue/venuetest`
+  contains every field, run kind and overlay kind a block can have. A server's
+  own round-trip test can use it ([Note: Content-model parity](../../implementation/foundations/content-parity.md)).
+
+## Related {#related}
+
+- [The server venue](the-server-venue.md)
+- [Streams and previews](streams-and-previews.md)
+- [Block state and the decision record](../context/block-state-and-decisions.md)
+- [Freshness and the composite ref](../context/freshness.md)
+- [The change contract](../engine/the-change-contract.md): how a
+  checkout changes content locally before it pushes.
+- [The review model](../surfaces/context-centric-review.md)
+- [Note: Decision ledger](../../implementation/context/decision-ledger.md#a-venue-answers-a-pushed-record)
+
+## Implementation notes {#implementation-notes}
+
+- [The server venue wire](../../implementation/server/server-wire.md#push): the tree, ref, push and pull routes and their bodies, context objects and assets.

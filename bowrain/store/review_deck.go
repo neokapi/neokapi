@@ -43,6 +43,17 @@ const reviewDeckTranslations = ` FROM blocks b JOIN translations t
 	reviewDeckJoins + reviewDeckWhere
 
 // reviewDeckJoins are the rows beside each translation of a deck query.
+//
+// A decision joins on its item id, the leading columns of unit_decisions'
+// primary key, so each probe reads one index entry. The planner often
+// expects one row out of the facts join and probes per translation; joined
+// on the item name, each probe scanned every decision of the project.
+//
+// The joined block ids and item names share blocks' "C" collation
+// (TestBlockKeyColumnsShareTheBlocksCollation), so each join probes an
+// index. A COLLATE clause on one side would break that: a comparison across
+// two collations uses no index, and the probe scans the table once per
+// translation.
 const reviewDeckJoins = `
 	LEFT JOIN items i
 	ON i.project_id = b.project_id AND i.stream = $2 AND i.name = b.item_name
@@ -50,7 +61,7 @@ const reviewDeckJoins = `
 	ON pr.project_id = b.project_id AND pr.stream = $2 AND pr.block_id = b.id AND pr.locale = t.locale
 	LEFT JOIN unit_decisions d
 	ON b.source_id <> '' AND d.project_id = b.project_id AND d.stream = $2
-		AND d.item_name = b.item_name AND d.unit = b.source_id AND d.variant = t.locale
+		AND d.item_id = b.item_id AND d.unit = b.source_id AND d.variant = t.locale
 	LEFT JOIN review_deck_facts f
 	ON f.project_id = b.project_id AND f.stream = $2 AND f.block_id = b.id AND f.locale = t.locale`
 
@@ -61,13 +72,26 @@ const reviewDeckWhere = `
 	AND t.locale = ANY($3)`
 
 // reviewDeckFresh holds when a translation's facts were computed from the
-// rows as they stand, under the policy asked for, within the last day.
+// rows as they stand, under the policy asked for, and recently enough.
+//
+// Facts also expire with age, because the checks, terms and voice they were
+// computed under can change without touching the rows they name. Each row
+// lives between one and one and a half days, the extra part fixed by a hash of
+// its block and language (reviewDeckFactsSpread): facts computed together,
+// as a whole deck is after a push or a policy change, then come due over
+// twelve hours rather than in the same minute, so the sorter renews a few
+// hundred at a time instead of reclassifying the whole deck at once.
 const reviewDeckFresh = `(f.block_id IS NOT NULL
 	AND f.target_updated_at = t.updated_at AND f.source_revision = b.source_revision
 	AND f.policy = $4
 	AND f.prereview_at IS NOT DISTINCT FROM pr.created_at
 	AND f.decision_at IS NOT DISTINCT FROM d.updated_at
-	AND f.computed_at > NOW() - INTERVAL '1 day')`
+	AND f.computed_at > NOW() - INTERVAL '1 day' - ` + reviewDeckFactsSpread + `)`
+
+// reviewDeckFactsSpread is the part of a row's lifetime past one day: zero to
+// twelve hours, the same for the row each time its facts are computed. The
+// hash is widened before the offset so the full int4 range maps into it.
+const reviewDeckFactsSpread = `make_interval(secs => ((hashtext(f.block_id || '|' || f.locale)::bigint + 2147483648) % 43200)::double precision)`
 
 // reviewDeckSame names the translations a reviewer decides once: the same
 // source, codes included (its revision), and the same translation. A block
@@ -151,15 +175,36 @@ const coAuthoredOrigin = ` AND COALESCE(t.target_json->'origin'->>'kind', '') IN
 
 // UnclassifiedReview returns the pending translations of the deck whose facts
 // are missing or no longer hold. See platstore.ReviewDeckStore.
+//
+// A deck whose last scan found nothing is remembered as settled, with what the
+// scan read from (settledDeck). The next call checks from indexes that it
+// still is (stillSettled) and answers nothing without scanning, which on a
+// large deck saves a read of every waiting translation.
 func (s *PostgresStore) UnclassifiedReview(ctx context.Context, q platstore.ReviewDeckQuery, limit int) ([]platstore.ReviewDeckEntry, error) {
+	key, remember := settledDeckKey(q)
+	if remember {
+		if m, ok := s.settledDecks.get(key); ok {
+			still, err := s.stillSettled(ctx, q, m)
+			if err != nil {
+				return nil, err
+			}
+			if still {
+				return nil, nil
+			}
+		}
+	}
+	return s.unclassifiedOrSettled(ctx, q, limit, key, remember)
+}
+
+// unclassifiedReview scans the deck for the translations to classify.
+func unclassifiedReview(ctx context.Context, tx Querier, q platstore.ReviewDeckQuery, limit int) ([]platstore.ReviewDeckEntry, error) {
 	scope, args := reviewDeckArgs(q)
-	//nolint:gosec // the skeleton is fixed literals and $N tokens; every value binds through args
 	query := `SELECT b.id, b.item_name, t.locale, COALESCE(i.collection_id, ''),
 		t.updated_at, b.source_revision, pr.created_at, d.updated_at,
 		COALESCE(d.review_state, ''), COALESCE(d.basis, ''), COALESCE(d.revision, '')` +
 		reviewDeckFrom + scope + ` AND NOT ` + reviewDeckFresh +
 		` ORDER BY ` + BlockListOrder + fmt.Sprintf(` LIMIT $%d`, len(args)+1)
-	rows, err := s.db.DB.QueryContext(ctx, query, append(args, limit)...)
+	rows, err := tx.QueryContext(ctx, query, append(args, limit)...)
 	if err != nil {
 		return nil, fmt.Errorf("list unclassified review: %w", err)
 	}

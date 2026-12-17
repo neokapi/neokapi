@@ -5,9 +5,14 @@ sidebar_position: 14
 
 # Server API
 
+Architecture: [System architecture](/developer/architecture), [Content and streams](/developer/architecture/content-and-streams) and [Connectors](/developer/architecture/connectors).
+
 Bowrain provides both REST and gRPC APIs for programmatic access to the platform.
 
-## REST API
+The routes kapi uses implement the server venue contracts in the kapi
+architecture docs, starting at [The server venue](https://neokapi.github.io/next/contribute/architecture/server/the-server-venue).
+
+## REST API {#rest-api}
 
 The REST API serves on the configured HTTP port under `/api/v1`. Every route
 that touches a workspace's data is workspace-scoped: `:ws` is the workspace
@@ -17,13 +22,13 @@ authenticate as `Authorization: Bearer <token>`, on the REST API and on the MCP
 endpoint alike. A token's scopes narrow what an MCP tool may write, and a
 tool token's governed edits are kept as suggestions.
 
-### Health
+### Health {#health}
 
 ```
 GET /api/v1/health
 ```
 
-### Projects
+### Projects {#projects}
 
 ```
 GET    /api/v1/:ws/projects              # List projects in a workspace
@@ -35,7 +40,7 @@ GET    /api/v1/:ws/:id/blocks/:ref       # Blocks on a stream (?item=&locale=&st
 GET    /api/v1/:ws/:id/blocks/:ref/:bid  # One block
 ```
 
-### Content changes
+### Content changes {#content-changes}
 
 ```
 POST /api/v1/:ws/projects/:id/streams/:stream/changes  # Apply a change set to a stream
@@ -189,7 +194,7 @@ rejected with `422`. A rollback takes the revision the caller read as
 current content. The restored wording is written even when it brings back
 findings.
 
-### Sync
+### Sync {#sync}
 
 The `kapi-bowrain` plugin uses the sync routes. A push declares its tree,
 uploads only what the server is missing, and commits a manifest; a pull reads
@@ -325,7 +330,7 @@ The same routes exist under `/api/v1/projects/:id/sync/:ref/...` for a project
 that has not yet been claimed into a workspace, authenticated by its claim token.
 See [`kapi push`](/cli/commands/push) for the protocol as a client sees it.
 
-### Connectors
+### Connectors {#connectors}
 
 Connector instances are workspace-scoped and require the manage-connectors permission. See [Connectors](/server/connectors) for setup guides.
 
@@ -340,7 +345,7 @@ POST   /api/v1/:ws/connectors/:id/fetch    # Fetch content from the external sys
 POST   /api/v1/:ws/connectors/:id/publish  # Publish results back
 ```
 
-### Flows and automation
+### Flows and automation {#flows-and-automation}
 
 ```
 GET    /api/v1/:ws/:id/flows               # List flows (built-in catalog + project flows)
@@ -355,7 +360,7 @@ Runs are started and observed through the convergence routes under a project;
 the Runs view and `kapi up` are their clients. See
 [Server-side flows](/server/flows) and [Automation](/server/automation).
 
-### Saving a record against its revision
+### Saving a record against its revision {#saving-a-record-against-its-revision}
 
 Some records people edit have a `revision`, a token the server replaces on
 every write: project flows, markets (`PUT /api/v1/:ws/markets/:mid`) and
@@ -376,7 +381,7 @@ that records itself on an entry, or a merge that adds its origin, leaves the
 revision where it was, so it never causes an edit someone is making to be
 rejected.
 
-### Review and delivery
+### Review and delivery {#review-and-delivery}
 
 ```
 POST /api/v1/:ws/:id/review/approve-passing   # Bulk-approve every block passing checks, checked terminology and the voice bar
@@ -389,14 +394,14 @@ GET  /api/v1/:ws/:id/feed/:entry/decisions    # The decisions a review entry cou
 GET  /api/v1/:ws/:id/feed/:entry/touched      # The blocks, collections and terms an entry affected, paged
 ```
 
-### Webhooks (inbound)
+### Webhooks (inbound) {#webhooks-inbound}
 
 ```
 POST /api/webhooks/forge/:configID      # Repository push webhook (token mode)
 POST /api/webhooks/github-app           # GitHub App webhook
 ```
 
-### Running the Server
+### Running the Server {#running-the-server}
 
 ```bash
 bin/bowrain-server --port 8080 --host 0.0.0.0 \
@@ -406,7 +411,7 @@ bin/bowrain-server --port 8080 --host 0.0.0.0 \
 The server requires PostgreSQL. See [Configuration](/server/configuration) for
 the complete environment-variable and flag reference.
 
-## gRPC API
+## gRPC API {#grpc-api}
 
 The gRPC API provides streaming access. It is **multiplexed onto the same HTTP
 port** as the REST API using h2c (cleartext HTTP/2): requests carrying
@@ -416,68 +421,93 @@ runs behind a TLS-terminating reverse proxy in production (see
 [Self-Hosting](/server/self-hosting#reverse-proxy)), which routes `/neokapi.*`
 to the server.
 
-### Service Definition
+### Service Definition {#service-definition}
 
-The `NeokapiService` provides these RPCs:
+[`NeokapiService`](https://github.com/neokapi/neokapi/blob/main/bowrain/proto/v1/neokapi_service.proto)
+defines the project, version, connector, flow and event operations.
+`PullContent` and `PushContent` call the server's connector service and
+return counts. The checkout sync protocol carries block content separately.
 
-```protobuf
-service NeokapiService {
-  rpc CreateProject(CreateProjectRequest) returns (ProjectResponse);
-  rpc GetProject(GetProjectRequest) returns (ProjectResponse);
-  rpc ListProjects(ListProjectsRequest) returns (ListProjectsResponse);
-  rpc CreateVersion(CreateVersionRequest) returns (VersionResponse);
-  rpc ListVersions(ListVersionsRequest) returns (ListVersionsResponse);
-  rpc PullContent(PullContentRequest) returns (PullContentResponse);
-  rpc PushContent(PushContentRequest) returns (PushContentResponse);
-  rpc ExecuteFlow(ExecuteFlowRequest) returns (stream FlowProgressResponse);
-  rpc Subscribe(SubscribeRequest) returns (stream EventResponse);
-}
-```
+### Permissions {#grpc-permissions}
 
-### Streaming
+A caller signs in with a JWT in the `authorization` metadata. Each RPC asks for
+the permission its REST route asks for, narrowed by the scopes of the API token
+the JWT was exchanged for:
+
+| RPC | Permission |
+| --- | --- |
+| `GetProject`, `ListProjects`, `ListVersions` | Membership of the project's workspace |
+| `CreateProject` | `manage_files`, with the owner, admin or member role |
+| `CreateVersion` | `manage_streams` |
+| `PullContent`, `PushContent` | `manage_connectors`, on both the workspace and the project |
+| `ExecuteFlow` | `run_flows` |
+| `Subscribe` | `view_content`, judged per event on the project it is about |
+
+`CreateProject` requires `workspace_id`, and answers `INVALID_ARGUMENT` without
+it. Set a project's properties after you create it. A member without the
+permission receives `PERMISSION_DENIED`. A caller outside the workspace receives
+`NOT_FOUND`, the answer for a project that does not exist.
+
+### Streaming {#streaming}
 
 Two RPCs use server-side streaming:
 
 - **ExecuteFlow**: streams progress updates during flow execution
-- **Subscribe**: streams events matching the subscription filter
+- **Subscribe**: streams events matching the subscription filter, for the
+  projects you may view. An event carries the fields the workspace event stream
+  sends.
+
+A stream ends with `UNAUTHENTICATED` when the token it was opened with expires.
+Open it again with a new token to continue.
 
 Block content is not sent through this service. It moves over the canonical
 `neokapi.content.v1` sync wire (`core/proto/sync/v1/sync.proto`), which
 transports runs, overlays, segmentation and source-locale losslessly.
 
-### Client Example
+### Client Example {#client-example}
+
+Pass a configured client and an authenticated context with a deadline.
+The server requires the project ID. `ExecuteFlow` takes a YAML list of
+tool names under `tools`. Handle errors from both starting and reading
+the stream. A setup message can arrive before the server finishes
+validating the project.
 
 ```go
-// Production: connect through the TLS-terminating proxy (port 443).
-conn, err := grpc.NewClient("bowrain.example.com:443",
-    grpc.WithTransportCredentials(credentials.NewClientTLSFromCert(nil, "")),
+package example
+
+import (
+    "context"
+    "fmt"
+    "io"
+
+    serverv1 "github.com/neokapi/neokapi/bowrain/proto/v1"
 )
 
-// Local dev: the server speaks cleartext h2c on its HTTP port.
-// conn, err := grpc.NewClient("localhost:8080",
-//     grpc.WithTransportCredentials(insecure.NewCredentials()),
-// )
-
-client := serverv1.NewNeokapiServiceClient(conn)
-
-// Stream flow-execution progress
-stream, _ := client.ExecuteFlow(ctx, &serverv1.ExecuteFlowRequest{
-    ProjectId:  "proj-1",
-    FlowConfig: "name: qa\ntools:\n  - case-transform",
-})
-for {
-    resp, err := stream.Recv()
-    if err == io.EOF {
-        break
+func RunChecks(ctx context.Context, client serverv1.NeokapiServiceClient, projectID string) error {
+    stream, err := client.ExecuteFlow(ctx, &serverv1.ExecuteFlowRequest{
+        ProjectId:  projectID,
+        FlowConfig: "name: checks\ntools: [qa]",
+    })
+    if err != nil {
+        return err
     }
-    fmt.Println(resp.Stage, resp.Message)
+    for {
+        progress, err := stream.Recv()
+        if err == io.EOF {
+            return nil
+        }
+        if err != nil {
+            return err
+        }
+        fmt.Println(progress.Stage, progress.Message)
+    }
 }
 ```
 
-### Proto File Location
+### Proto File Location {#proto-file-location}
 
 The proto definitions are at `bowrain/proto/v1/neokapi_service.proto`. Generate Go code with:
 
 ```bash
-make proto
+make -C bowrain proto
 ```

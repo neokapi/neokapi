@@ -19,7 +19,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { Alert, Pressable, ScrollView, Switch, Text, TextInput, View } from "react-native";
-import { useTranslation } from "react-i18next";
+import { activeLocale, t } from "@neokapi/i18n-react/runtime";
+import { involvementLabel } from "../../../lib/labels";
 
 import { Cell, Section } from "../../../components/Grouped";
 import { QueryState } from "../../../components/List";
@@ -58,7 +59,6 @@ function ToggleRow({
 }
 
 export default function ReviewLanguagesScreen() {
-  const { t, i18n } = useTranslation();
   const params = useLocalSearchParams<{
     ws: string;
     project: string;
@@ -69,7 +69,7 @@ export default function ReviewLanguagesScreen() {
   const setup = params.setup === "1";
   const { client } = useAuth();
   const qc = useQueryClient();
-  const lang = (l: string) => languageLabel(l, i18n.language);
+  const lang = (l: string) => languageLabel(l, activeLocale());
 
   const languages = useQuery({
     queryKey: reviewLanguagesKey(ws, project),
@@ -87,7 +87,7 @@ export default function ReviewLanguagesScreen() {
   const [adding, setAdding] = useState("");
   const followed = picked ?? languages.data?.followed ?? [];
 
-  const failed = (e: Error) => Alert.alert(t("follow.failed"), e.message);
+  const failed = (e: Error) => Alert.alert(t("That didn't go through"), e.message);
   const save = useMutation({
     mutationFn: () => client.setFollowedLanguages(ws, project, followed),
     onSuccess: (next) => {
@@ -158,7 +158,7 @@ export default function ReviewLanguagesScreen() {
     onSettled: () => void qc.invalidateQueries({ queryKey: reviewPlanKey(ws, project) }),
   });
 
-  const title = setup ? t("follow.setupTitle") : t("follow.title");
+  const title = setup ? t("Set up review") : t("Languages you review");
   const l = languages.data;
   if (!l) {
     return (
@@ -173,12 +173,14 @@ export default function ReviewLanguagesScreen() {
   const projectRows = [...new Set([...l.project, ...after])];
   const confirmProject = (locale: string, enabled: boolean) =>
     Alert.alert(
-      t(enabled ? "follow.project.turnOn" : "follow.project.turnOff", { language: lang(locale) }),
-      t("follow.project.changeBody"),
+      enabled
+        ? t("Turn on {language}?", { language: lang(locale) })
+        : t("Turn off {language}?", { language: lang(locale) }),
+      t("This files a recipe change. It applies on the next sync."),
       [
-        { text: t("common.cancel"), style: "cancel" },
+        { text: t("Cancel"), style: "cancel" },
         {
-          text: t(enabled ? "follow.project.on" : "follow.project.off"),
+          text: enabled ? t("Turn on") : t("Turn off"),
           onPress: () => toggleProject.mutate({ locale, enabled }),
         },
       ],
@@ -201,7 +203,7 @@ export default function ReviewLanguagesScreen() {
       <Cell
         key={v}
         testID={`follow-override-level-${v}`}
-        title={t(`plan.involvement.${v}`)}
+        title={involvementLabel(v)}
         selected={current === v}
         onPress={() => setOverride(point, v)}
       />
@@ -217,16 +219,18 @@ export default function ReviewLanguagesScreen() {
         keyboardShouldPersistTaps="handled"
       >
         {canManage ? (
-          <Section header={t("follow.coordinates.header")}>
+          <Section header={t("Coordinates")}>
             <Cell
               testID="follow-coordinates"
               icon="grid"
               tile="violet"
-              title={t("follow.coordinates.title")}
+              title="Products, channels and voices"
               value={
                 confirmed === undefined
                   ? undefined
-                  : t(confirmed ? "follow.coordinates.confirmed" : "follow.coordinates.unconfirmed")
+                  : confirmed
+                    ? t("Confirmed")
+                    : t("Not confirmed")
               }
               chevron
               onPress={() =>
@@ -240,7 +244,10 @@ export default function ReviewLanguagesScreen() {
         ) : null}
 
         {canManage ? (
-          <Section header={t("follow.project.header")} footer={t("follow.project.footer")}>
+          <Section
+            header={t("Project languages")}
+            footer={t("A change goes to the recipe on the next sync and shows in the feed.")}
+          >
             {projectRows.map((locale) => {
               const on = after.includes(locale);
               const changing = on !== l.project.includes(locale);
@@ -250,7 +257,7 @@ export default function ReviewLanguagesScreen() {
                   testID={`follow-project-${locale}`}
                   title={lang(locale)}
                   value={on}
-                  detail={changing ? t("follow.project.pending") : undefined}
+                  detail={changing ? t("After the next sync") : undefined}
                   onChange={(v) => confirmProject(locale, v)}
                 />
               );
@@ -258,9 +265,9 @@ export default function ReviewLanguagesScreen() {
             <View className="flex-row items-center gap-2 px-4 py-2">
               <TextInput
                 testID="follow-project-add-input"
-                accessibilityLabel={t("follow.project.addPlaceholder")}
+                accessibilityLabel="Add a language, such as de"
                 className="text-foreground flex-1 py-2 text-base"
-                placeholder={t("follow.project.addPlaceholder")}
+                placeholder="Add a language, such as de"
                 value={adding}
                 onChangeText={setAdding}
                 autoCapitalize="none"
@@ -273,21 +280,19 @@ export default function ReviewLanguagesScreen() {
                 onPress={() => confirmProject(adding.trim(), true)}
                 className="bg-chip rounded-full px-3 py-1.5 disabled:opacity-40"
               >
-                <Text className="text-chip-foreground text-sm font-semibold">
-                  {t("follow.project.add")}
-                </Text>
+                <Text className="text-chip-foreground text-sm font-semibold">Add</Text>
               </Pressable>
             </View>
           </Section>
         ) : null}
 
         {canManage && plan.data ? (
-          <Section header={t("follow.involvement.header")}>
+          <Section header={t("Involvement")}>
             {INVOLVEMENTS.map((v) => (
               <Cell
                 key={v}
                 testID={`follow-involvement-${v}`}
-                title={t(`plan.involvement.${v}`)}
+                title={involvementLabel(v)}
                 selected={plan.data.involvement === v}
                 onPress={() => involve.mutate(v)}
               />
@@ -297,20 +302,22 @@ export default function ReviewLanguagesScreen() {
 
         {canManage && plan.data ? (
           <Section
-            header={t("follow.involvement.overrides.header")}
-            footer={t("follow.involvement.overrides.footer")}
+            header={t("Involvement by product or channel")}
+            footer={t(
+              "A setting here replaces the project's involvement for that content. Where two settings apply, the one that names more coordinates wins.",
+            )}
           >
             {overrides.map((o) => {
               const key = pointKey(o.coordinates);
               const point = pointLabel(o.coordinates);
-              const level = t(`plan.involvement.${o.involvement}`);
+              const level = involvementLabel(o.involvement);
               return (
                 <View key={key}>
                   <Cell
                     testID={`follow-override-${key}`}
                     title={point}
                     value={level}
-                    accessibilityLabel={t("follow.involvement.overrides.row", { point, level })}
+                    accessibilityLabel={t("{point}: {level}", { point, level })}
                     chevron
                     onPress={() => setEditing(editing === key ? null : key)}
                   />
@@ -319,7 +326,7 @@ export default function ReviewLanguagesScreen() {
                       {levels(o.coordinates, o.involvement)}
                       <Cell
                         testID="follow-override-remove"
-                        title={t("follow.involvement.overrides.remove")}
+                        title="Remove this setting"
                         destructive
                         onPress={() => removeOverride(key)}
                       />
@@ -334,7 +341,7 @@ export default function ReviewLanguagesScreen() {
                   <Cell
                     testID="follow-override-new-point"
                     title={pointLabel(newPoint)}
-                    value={t("follow.involvement.overrides.choose")}
+                    value={t("Choose the involvement")}
                   />
                   {levels(newPoint)}
                 </>
@@ -354,7 +361,7 @@ export default function ReviewLanguagesScreen() {
                 testID="follow-override-add"
                 icon="add"
                 tile="green"
-                title={t("follow.involvement.overrides.add")}
+                title="Set involvement for a product or channel"
                 onPress={() => {
                   setNewPoint(null);
                   setEditing("new");
@@ -364,9 +371,17 @@ export default function ReviewLanguagesScreen() {
           </Section>
         ) : null}
 
-        <Section header={t("follow.mine.header")} footer={t("follow.mine.footer")}>
+        <Section
+          header={t("Languages you review")}
+          footer={t(
+            "Only these appear in your Review tab. Everyone who reviews a language shares its one queue.",
+          )}
+        >
           {l.allowed.length === 0 ? (
-            <Cell testID="follow-mine-none" title={t("follow.mine.none")} />
+            <Cell
+              testID="follow-mine-none"
+              title="You don't have review permission for any language in this project."
+            />
           ) : (
             l.allowed.map((locale) => (
               <Cell
@@ -388,9 +403,7 @@ export default function ReviewLanguagesScreen() {
             onPress={() => save.mutate()}
             className="bg-primary items-center rounded-2xl py-4 active:opacity-80 disabled:opacity-50"
           >
-            <Text className="text-primary-foreground text-base font-semibold">
-              {t("follow.save")}
-            </Text>
+            <Text className="text-primary-foreground text-base font-semibold">Save</Text>
           </Pressable>
         </View>
       </ScrollView>

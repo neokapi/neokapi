@@ -175,6 +175,23 @@ var ExtractionMigrations = []storage.Migration{
 			);
 		`,
 	},
+	{
+		Version:     7,
+		Description: "item names sort as blocks does",
+		SQL: `
+			-- A block id or item name compares with blocks.id and
+			-- blocks.item_name, which sort in "C". A comparison across two
+			-- collations can use no index, so a join of this column with
+			-- blocks scanned the table once per row. Changing only the
+			-- collation rewrites no table; the indexes that hold the column
+			-- are rebuilt. lock_timeout lets the migration fail, and the
+			-- next start retry it, rather than queue every query behind
+			-- the lock while a long one runs.
+			SET LOCAL lock_timeout = '10s';
+			ALTER TABLE IF EXISTS extraction_jobs ALTER COLUMN item_name TYPE TEXT COLLATE "C";
+			ALTER TABLE IF EXISTS extraction_scanned_blocks ALTER COLUMN item_name TYPE TEXT COLLATE "C";
+		`,
+	},
 }
 
 // supersededExtraction is the error a job is closed with when a queued job of

@@ -4696,12 +4696,31 @@ export class ConvergeOutput {
         }
         if (/** @type {any} */(false)) {
             /**
+             * OlderPrompt reports the stored AI translations the run found made with
+             * an older prompt, and what it did with them. Nil when there were none.
+             * @member
+             * @type {OlderPromptOutcome | null | undefined}
+             */
+            this["older_prompt"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
              * Run names the server run this result is of, with the state the server
              * held after the pull. Nil for a local run.
              * @member
              * @type {ServerRun | null | undefined}
              */
             this["run"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Stream is the state of the run's stream after the pull: what it still
+             * owes once the views this command followed ended. Nil for a local run,
+             * and from a server that predates stream state.
+             * @member
+             * @type {ServerStream | null | undefined}
+             */
+            this["stream"] = undefined;
         }
         if (/** @type {any} */(false)) {
             /**
@@ -4749,6 +4768,8 @@ export class ConvergeOutput {
         const $$createField23_0 = $$createType115;
         const $$createField24_0 = $$createType117;
         const $$createField25_0 = $$createType119;
+        const $$createField26_0 = $$createType121;
+        const $$createField27_0 = $$createType123;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("locales" in $$parsedSource) {
             $$parsedSource["locales"] = $$createField3_0($$parsedSource["locales"]);
@@ -4768,14 +4789,20 @@ export class ConvergeOutput {
         if ("pre_review" in $$parsedSource) {
             $$parsedSource["pre_review"] = $$createField22_0($$parsedSource["pre_review"]);
         }
+        if ("older_prompt" in $$parsedSource) {
+            $$parsedSource["older_prompt"] = $$createField23_0($$parsedSource["older_prompt"]);
+        }
         if ("run" in $$parsedSource) {
-            $$parsedSource["run"] = $$createField23_0($$parsedSource["run"]);
+            $$parsedSource["run"] = $$createField24_0($$parsedSource["run"]);
+        }
+        if ("stream" in $$parsedSource) {
+            $$parsedSource["stream"] = $$createField25_0($$parsedSource["stream"]);
         }
         if ("watch" in $$parsedSource) {
-            $$parsedSource["watch"] = $$createField24_0($$parsedSource["watch"]);
+            $$parsedSource["watch"] = $$createField26_0($$parsedSource["watch"]);
         }
         if ("unwritten" in $$parsedSource) {
-            $$parsedSource["unwritten"] = $$createField25_0($$parsedSource["unwritten"]);
+            $$parsedSource["unwritten"] = $$createField27_0($$parsedSource["unwritten"]);
         }
         return new ConvergeOutput(/** @type {Partial<ConvergeOutput>} */($$parsedSource));
     }
@@ -5022,7 +5049,7 @@ export class DigestTheme {
      * @returns {DigestTheme}
      */
     static createFrom($$source = {}) {
-        const $$createField2_0 = $$createType121;
+        const $$createField2_0 = $$createType125;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("groups" in $$parsedSource) {
             $$parsedSource["groups"] = $$createField2_0($$parsedSource["groups"]);
@@ -5124,7 +5151,7 @@ export class ExecTrustRequest {
      * @returns {ExecTrustRequest}
      */
     static createFrom($$source = {}) {
-        const $$createField1_0 = $$createType123;
+        const $$createField1_0 = $$createType127;
         const $$createField2_0 = $$createType0;
         const $$createField3_0 = $$createType0;
         const $$createField4_0 = $$createType0;
@@ -5222,9 +5249,9 @@ export class FindingsReport {
      * @returns {FindingsReport}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType124;
-        const $$createField1_0 = $$createType125;
-        const $$createField2_0 = $$createType127;
+        const $$createField0_0 = $$createType128;
+        const $$createField1_0 = $$createType129;
+        const $$createField2_0 = $$createType131;
         const $$createField3_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("target" in $$parsedSource) {
@@ -5240,6 +5267,53 @@ export class FindingsReport {
             $$parsedSource["did_not_run"] = $$createField3_0($$parsedSource["did_not_run"]);
         }
         return new FindingsReport(/** @type {Partial<FindingsReport>} */($$parsedSource));
+    }
+}
+
+/**
+ * OlderPromptOutcome is what a run did with the stored AI translations made
+ * with an older prompt: Decision is "keep" or "redraft" (--redraft), and
+ * Tokens estimates what translating them again costs.
+ */
+export class OlderPromptOutcome {
+    /**
+     * Creates a new OlderPromptOutcome instance.
+     * @param {Partial<OlderPromptOutcome>} [$$source = {}] - The source object to create the OlderPromptOutcome.
+     */
+    constructor($$source = {}) {
+        if (!("count" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["count"] = 0;
+        }
+        if (!("tokens" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["tokens"] = 0;
+        }
+        if (!("decision" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["decision"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new OlderPromptOutcome instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {OlderPromptOutcome}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new OlderPromptOutcome(/** @type {Partial<OlderPromptOutcome>} */($$parsedSource));
     }
 }
 
@@ -5514,7 +5588,7 @@ export class RulesFilesResult {
      * @returns {RulesFilesResult}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType129;
+        const $$createField0_0 = $$createType133;
         const $$createField2_0 = $$createType0;
         const $$createField3_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
@@ -5640,6 +5714,92 @@ export class ServerRun {
     static createFrom($$source = {}) {
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         return new ServerRun(/** @type {Partial<ServerRun>} */($$parsedSource));
+    }
+}
+
+/**
+ * ServerStream is the state of a stream on the server: what its needs-work
+ * set owes when the command reads it. `kapi up` and `kapi status` report it
+ * beside the run.
+ */
+export class ServerStream {
+    /**
+     * Creates a new ServerStream instance.
+     * @param {Partial<ServerStream>} [$$source = {}] - The source object to create the ServerStream.
+     */
+    constructor($$source = {}) {
+        if (!("name" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["name"] = "";
+        }
+        if (!("state" in $$source)) {
+            /**
+             * State is working, held, needs_person, behind or converged.
+             * @member
+             * @type {string}
+             */
+            this["state"] = "";
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * HoldReason is why a held stream holds work: ai_unavailable,
+             * needs_credits, quota_exceeded or source_not_ready.
+             * @member
+             * @type {string | undefined}
+             */
+            this["hold_reason"] = undefined;
+        }
+        if (!("owed" in $$source)) {
+            /**
+             * Owed counts the item and language pairs owed and not held; Held those
+             * held; NeedsPerson those left to a person.
+             * @member
+             * @type {number}
+             */
+            this["owed"] = 0;
+        }
+        if (!("held" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["held"] = 0;
+        }
+        if (!("needs_person" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["needs_person"] = 0;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Behind names the languages that owed work when the stream last went
+             * quiet.
+             * @member
+             * @type {string[] | undefined}
+             */
+            this["behind"] = undefined;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ServerStream instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {ServerStream}
+     */
+    static createFrom($$source = {}) {
+        const $$createField6_0 = $$createType0;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("behind" in $$parsedSource) {
+            $$parsedSource["behind"] = $$createField6_0($$parsedSource["behind"]);
+        }
+        return new ServerStream(/** @type {Partial<ServerStream>} */($$parsedSource));
     }
 }
 
@@ -5839,6 +5999,17 @@ export class UpPlanOutput {
              */
             this["drift"] = (new project$0.StoreDrift());
         }
+        if (/** @type {any} */(false)) {
+            /**
+             * Redraft is what the run does with the stored AI translations made with
+             * an older prompt (Totals.OlderPrompt): keep or redraft. Empty when
+             * --redraft did not say, which keeps them unless a person at a terminal
+             * answers otherwise.
+             * @member
+             * @type {string | undefined}
+             */
+            this["redraft"] = undefined;
+        }
         if (!("note" in $$source)) {
             /**
              * Note documents the estimation method for agents reading the JSON.
@@ -5857,11 +6028,11 @@ export class UpPlanOutput {
      * @returns {UpPlanOutput}
      */
     static createFrom($$source = {}) {
-        const $$createField3_0 = $$createType131;
-        const $$createField4_0 = $$createType130;
-        const $$createField7_0 = $$createType133;
+        const $$createField3_0 = $$createType135;
+        const $$createField4_0 = $$createType134;
+        const $$createField7_0 = $$createType137;
         const $$createField11_0 = $$createType107;
-        const $$createField12_0 = $$createType134;
+        const $$createField12_0 = $$createType138;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("scopes" in $$parsedSource) {
             $$parsedSource["scopes"] = $$createField3_0($$parsedSource["scopes"]);
@@ -6004,6 +6175,27 @@ export class UpPlanScope {
              * @type {number | undefined}
              */
             this["drafts"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * OlderPrompt is the count of counted units whose stored AI translation
+             * was made with an older prompt contract and would serve if kept
+             * (tool.OlderPromptReuser). Kept, they are counted under Drafts as well;
+             * translated again (--redraft=redraft), under AIRemaining.
+             * @member
+             * @type {number | undefined}
+             */
+            this["older_prompt"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * OlderPromptTokens estimates the input tokens translating the OlderPrompt
+             * units again would take, on the TokenEstimate heuristic. Zero for a flow
+             * that calls no provider.
+             * @member
+             * @type {number | undefined}
+             */
+            this["older_prompt_tokens"] = undefined;
         }
         if (!("ai_remaining" in $$source)) {
             /**
@@ -6215,24 +6407,28 @@ const $$createType110 = FindingsReport.createFrom;
 const $$createType111 = $Create.Nullable($$createType110);
 const $$createType112 = PreReviewResult.createFrom;
 const $$createType113 = $Create.Nullable($$createType112);
-const $$createType114 = ServerRun.createFrom;
+const $$createType114 = OlderPromptOutcome.createFrom;
 const $$createType115 = $Create.Nullable($$createType114);
-const $$createType116 = RunWatch.createFrom;
+const $$createType116 = ServerRun.createFrom;
 const $$createType117 = $Create.Nullable($$createType116);
-const $$createType118 = connector$0.UnwrittenEdition.createFrom;
-const $$createType119 = $Create.Array($$createType118);
-const $$createType120 = DigestGroup.createFrom;
-const $$createType121 = $Create.Array($$createType120);
-const $$createType122 = output$0.TrustSite.createFrom;
+const $$createType118 = ServerStream.createFrom;
+const $$createType119 = $Create.Nullable($$createType118);
+const $$createType120 = RunWatch.createFrom;
+const $$createType121 = $Create.Nullable($$createType120);
+const $$createType122 = connector$0.UnwrittenEdition.createFrom;
 const $$createType123 = $Create.Array($$createType122);
-const $$createType124 = check$0.Target.createFrom;
-const $$createType125 = check$0.Summary.createFrom;
-const $$createType126 = check$0.Diagnostic.createFrom;
+const $$createType124 = DigestGroup.createFrom;
+const $$createType125 = $Create.Array($$createType124);
+const $$createType126 = output$0.TrustSite.createFrom;
 const $$createType127 = $Create.Array($$createType126);
-const $$createType128 = RulesFile.createFrom;
-const $$createType129 = $Create.Array($$createType128);
-const $$createType130 = UpPlanScope.createFrom;
+const $$createType128 = check$0.Target.createFrom;
+const $$createType129 = check$0.Summary.createFrom;
+const $$createType130 = check$0.Diagnostic.createFrom;
 const $$createType131 = $Create.Array($$createType130);
-const $$createType132 = UpPlanProviderGroup.createFrom;
+const $$createType132 = RulesFile.createFrom;
 const $$createType133 = $Create.Array($$createType132);
-const $$createType134 = project$0.StoreDrift.createFrom;
+const $$createType134 = UpPlanScope.createFrom;
+const $$createType135 = $Create.Array($$createType134);
+const $$createType136 = UpPlanProviderGroup.createFrom;
+const $$createType137 = $Create.Array($$createType136);
+const $$createType138 = project$0.StoreDrift.createFrom;

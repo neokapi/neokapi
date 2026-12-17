@@ -26,7 +26,7 @@ import { extractDocument } from "../src/extract/index.ts";
 import { hashKey } from "../src/plugin/hash.ts";
 import { transform } from "../src/plugin/transform.ts";
 import type { PluginOptions } from "../src/types.ts";
-import { tempDir } from "./temp-dir";
+import { tempDir } from "./temp-dir.ts";
 
 const tmpDirs: string[] = [];
 

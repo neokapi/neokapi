@@ -95,7 +95,7 @@ func (a *App) StageGovernanceWrite(ctx context.Context, projectPath string, g pr
 	if err != nil {
 		return out, err
 	}
-	if info.Kind != project.ContextBackendBowrain {
+	if info.Kind != project.ContextBackendVenue {
 		return out, nil
 	}
 	w, err := a.Projector(ctx, layout.Root)

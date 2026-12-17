@@ -2,20 +2,30 @@
 // on the server, the server itself, the app's appearance, what build and
 // update is running, and signing out.
 import { serverHost } from "@neokapi/bowrain-client";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { useState } from "react";
 import { Alert, ScrollView, Text, View } from "react-native";
-import { useTranslation } from "react-i18next";
+import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 
 import { Avatar } from "../../components/feed/Avatar";
 import { Cell, Section } from "../../components/Grouped";
 import { appInfo, type AppInfo } from "../../lib/appInfo";
+import { appearanceLabel } from "../../lib/labels";
 import { APPEARANCES, setAppearance, useAppearance } from "../../lib/appearance";
 import { useAuth } from "../../lib/auth";
 import { queuedDecisions } from "../../lib/decisions";
 import { useProfile } from "../../lib/profile";
+import {
+  bundledDictionaries,
+  languageChoices,
+  languageName,
+  offersLanguages,
+  setLanguage,
+  SOURCE_LOCALE,
+  useChosenLanguage,
+} from "../../lib/translations";
 
 const APPEARANCE_ICONS = { system: "contrast", light: "sunny", dark: "moon" } as const;
 
@@ -39,9 +49,9 @@ function ProfileHeader() {
  * The update the app runs: when it was published and the start of its id,
  * the build's own bundle, or none in development.
  */
-function updateLabel(info: AppInfo, t: (key: string) => string, uiLanguage: string): string {
-  if (!info.updatesEnabled) return t("account.about.updateNone");
-  if (!info.updateId) return t("account.about.updateEmbedded");
+function updateLabel(info: AppInfo, uiLanguage: string): string {
+  if (!info.updatesEnabled) return t("None in a development build");
+  if (!info.updateId) return t("Included in this build");
   const id = info.updateId.slice(0, 8);
   if (!info.updateCreatedAt) return id;
   let when: string;
@@ -55,8 +65,47 @@ function updateLabel(info: AppInfo, t: (key: string) => string, uiLanguage: stri
   return `${when} · ${id}`;
 }
 
+/**
+ * The app's language, shown in development builds, to members of the dogfood
+ * workspace and to a person who chose one there: the device's language,
+ * English, the dictionaries this build carries, and the pseudo locales. A
+ * language with no dictionary in the build falls back to the device's
+ * language.
+ */
+function LanguageSection() {
+  const { client } = useAuth();
+  const workspaces = useQuery({
+    queryKey: ["workspaces"],
+    queryFn: ({ signal }) => client.with({ signal }).workspaces(),
+  });
+  const chosen = useChosenLanguage();
+  const slugs = (workspaces.data ?? []).map((w) => w.slug);
+  const choices = languageChoices(offersLanguages(__DEV__, slugs), chosen);
+  if (choices.length === 0) return null;
+  const bundled = bundledDictionaries();
+  return (
+    <Section header={t("Language")}>
+      <Cell
+        testID="language-device"
+        title="Device language"
+        selected={chosen === null}
+        onPress={() => setLanguage(null)}
+      />
+      {choices.map((code) => (
+        <Cell
+          key={code}
+          testID={`language-${code}`}
+          title={languageName(code)}
+          value={code === SOURCE_LOCALE || code in bundled ? undefined : t("Not in this build")}
+          selected={chosen === code}
+          onPress={() => setLanguage(code)}
+        />
+      ))}
+    </Section>
+  );
+}
+
 export default function Account() {
-  const { t, i18n } = useTranslation();
   const { session, signOut } = useAuth();
   const qc = useQueryClient();
   const appearance = useAppearance();
@@ -70,18 +119,25 @@ export default function Account() {
   const confirmSignOut = () => {
     const queued = queuedDecisions(qc).length;
     if (queued > 0) {
-      Alert.alert(t("signOut.queuedTitle"), t("signOut.queuedBody", { count: queued }), [
-        { text: t("common.cancel"), style: "cancel" },
-        { text: t("signOut.confirm"), style: "destructive", onPress: doSignOut },
-      ]);
+      Alert.alert(
+        t("Decisions not sent"),
+        t(
+          "{count, plural, one {{count, number} decision has not reached the server. Signing out discards it.} other {{count, number} decisions have not reached the server. Signing out discards them.}}",
+          { count: queued },
+        ),
+        [
+          { text: t("Cancel"), style: "cancel" },
+          { text: t("Sign out"), style: "destructive", onPress: doSignOut },
+        ],
+      );
       return;
     }
     Alert.alert(
-      t("signOut.confirmTitle"),
-      session?.email ? t("signOut.signedInAs", { email: session.email }) : undefined,
+      t("Sign out of Bowrain?"),
+      session?.email ? t("Signed in as {email}", { email: session.email }) : undefined,
       [
-        { text: t("common.cancel"), style: "cancel" },
-        { text: t("signOut.confirm"), style: "destructive", onPress: doSignOut },
+        { text: t("Cancel"), style: "cancel" },
+        { text: t("Sign out"), style: "destructive", onPress: doSignOut },
       ],
     );
   };
@@ -100,8 +156,8 @@ export default function Account() {
           testID="account-name"
           icon="create"
           tile="green"
-          title={t("account.name.title")}
-          value={profile.ownName ?? t("account.name.notSet")}
+          title="Name"
+          value={profile.ownName ?? t("Not set")}
           chevron
           onPress={() => router.push("/account/name")}
         />
@@ -109,7 +165,7 @@ export default function Account() {
           testID="account-languages"
           icon="language"
           tile="amber"
-          title={t("follow.account")}
+          title="Languages you review"
           chevron
           onPress={() => router.push("/review-languages")}
         />
@@ -117,9 +173,9 @@ export default function Account() {
           testID="account"
           icon="person"
           tile="blue"
-          title={t("account.manage")}
+          title="Manage account"
           external
-          accessibilityHint={t("account.manageHint")}
+          accessibilityHint="Opens your account settings in the browser"
           onPress={() =>
             session && void WebBrowser.openBrowserAsync(`${session.serverUrl}/settings`)
           }
@@ -128,43 +184,41 @@ export default function Account() {
           testID="account-server"
           icon="server"
           tile="violet"
-          title={t("account.server")}
+          title="Server"
           value={session ? serverHost(session.serverUrl) : undefined}
           chevron
           onPress={() => router.push("/server")}
         />
       </Section>
 
-      <Section header={t("account.appearance.title")}>
+      <Section header={t("Appearance")}>
         {APPEARANCES.map((a) => (
           <Cell
             key={a}
             testID={`appearance-${a}`}
             icon={APPEARANCE_ICONS[a]}
             tile={a === "dark" ? "grey" : a === "light" ? "amber" : "green"}
-            title={t(`account.appearance.${a}`)}
+            title={appearanceLabel(a)}
             selected={appearance === a}
             onPress={() => void setAppearance(a)}
           />
         ))}
       </Section>
 
-      <Section header={t("account.about.title")}>
+      <LanguageSection />
+
+      <Section header={t("About")}>
         <Cell
           testID="about-version"
-          title={t("account.about.version")}
-          value={build ? t("account.about.versionBuild", { version, build }) : version}
+          title="Version"
+          value={build ? t("{version} ({build})", { version, build }) : version}
         />
-        <Cell
-          testID="about-update"
-          title={t("account.about.update")}
-          value={updateLabel(info, t, i18n.language)}
-        />
-        {info.channel ? <Cell title={t("account.about.channel")} value={info.channel} /> : null}
+        <Cell testID="about-update" title="Update" value={updateLabel(info, activeLocale())} />
+        {info.channel ? <Cell title="Channel" value={info.channel} /> : null}
       </Section>
 
       <Section>
-        <Cell testID="sign-out" title={t("signOut.button")} destructive onPress={confirmSignOut} />
+        <Cell testID="sign-out" title="Sign out" destructive onPress={confirmSignOut} />
       </Section>
     </ScrollView>
   );

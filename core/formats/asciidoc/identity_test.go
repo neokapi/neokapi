@@ -93,14 +93,14 @@ func TestAsciiDocIdentity_RewordingAHeadingIsAnEdit(t *testing.T) {
 	v2 := readBlocks(t, "== Installation\n\nNeeds Go.\n")
 
 	var priors []reconcile.Prior
-	for i, r := range reconcile.Blocks(scope, v1, nil) {
+	for i, r := range reconcile.Blocks(scope, scope, v1, nil) {
 		u := reconcile.Identify(scope, v1[i])
 		u.Key = r.Key
 		priors = append(priors, u)
 	}
 
 	var heading reconcile.Result
-	for _, r := range reconcile.Blocks(scope, v2, priors) {
+	for _, r := range reconcile.Blocks(scope, scope, v2, priors) {
 		if r.Block.SourceText() == "Installation" {
 			heading = r
 		}

@@ -160,3 +160,28 @@ func TestChannelBus_AuditAndActivityLandAfterAFailedDelivery(t *testing.T) {
 	require.Len(t, result.Activities, 1, "the activity lands")
 	assert.Contains(t, result.Activities[0].Summary, "Harbour")
 }
+
+// A group handler that panics on the first delivery is retried like one that
+// returned an error.
+func TestChannelBus_RetriesAGroupHandlerThatPanics(t *testing.T) {
+	bus := quickBus()
+	defer bus.Close()
+
+	var calls atomic.Int32
+	handled := make(chan string, 1)
+	bus.SubscribeGroup("g-panic", func(ev platev.Event) error {
+		if calls.Add(1) == 1 {
+			panic("nil map write")
+		}
+		handled <- ev.ID
+		return nil
+	})
+	bus.Publish(platev.Event{ID: "evt-panic", Type: platev.EventBlockCreated})
+
+	select {
+	case id := <-handled:
+		assert.Equal(t, "evt-panic", id)
+	case <-time.After(5 * time.Second):
+		t.Fatal("the event was never handled again")
+	}
+}

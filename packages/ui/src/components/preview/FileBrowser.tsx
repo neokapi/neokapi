@@ -8,6 +8,7 @@ import DocumentViewer from "./DocumentViewer";
 import { FileIcon, fileType } from "./fileTypes";
 import { formatBytes } from "./download";
 import type { ContentTree } from "./types";
+import { t } from "@neokapi/i18n-react/runtime";
 
 // FileBrowser — show many files across formats in list or grid views (a toggle).
 // Each item is a small FormatPreview thumbnail + name / format / size; selecting
@@ -77,7 +78,7 @@ export default function FileBrowser({
     <div className={cn("kapi-reference flex flex-col gap-3", className)}>
       <div className="flex items-center justify-between">
         <span className="text-xs text-muted-foreground">
-          {files.length} file{files.length === 1 ? "" : "s"}
+          {t("{count, plural, one {# file} other {# files}}", { count: files.length })}
         </span>
         <ToggleGroup
           type="single"

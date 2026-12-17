@@ -3,7 +3,7 @@
 // desk. A bar shows the shape at a glance; the legend under it gives the
 // numbers, and a screen reader reads the legend.
 import { Text, View } from "react-native";
-import { useTranslation } from "react-i18next";
+import { mixLabel } from "../../lib/labels";
 
 import { FixedLinesText } from "./parts";
 
@@ -24,9 +24,9 @@ const SEGMENTS = [
 ] as const;
 
 /** The legend's text: the groups that hold anything, in deck order. */
-export function mixLegend(mix: Mix, t: (key: string, o: { count: number }) => string): string {
+export function mixLegend(mix: Mix): string {
   return SEGMENTS.filter((s) => (mix[s.key] ?? 0) > 0)
-    .map((s) => t(`home.mix.${s.key}`, { count: mix[s.key] ?? 0 }))
+    .map((s) => mixLabel(s.key, mix[s.key] ?? 0))
     .join(" · ");
 }
 
@@ -42,10 +42,9 @@ export function ReviewMix({
   legendLines?: number;
   testID?: string;
 }) {
-  const { t } = useTranslation();
   const total = SEGMENTS.reduce((n, s) => n + (mix[s.key] ?? 0), 0);
   if (total === 0) return null;
-  const text = mixLegend(mix, t);
+  const text = mixLegend(mix);
   return (
     <View testID={testID} accessible accessibilityLabel={text} className="gap-1.5">
       <View className="bg-muted h-2 flex-row gap-0.5 overflow-hidden rounded-full">

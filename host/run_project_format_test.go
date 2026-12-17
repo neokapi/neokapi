@@ -139,7 +139,7 @@ func TestRunFromProject_BuiltinFlowOverCollectionsHonoursFormat(t *testing.T) {
 }
 
 // A project-bound run with no explicit -o commits overlays and emits no file
-// (E-04 §3). That default keys off the project context too, so a built-in flow
+// (the flows and I/O binding AD §3). That default keys off the project context too, so a built-in flow
 // that never received one wrote a sibling file instead.
 func TestRunFromProject_BuiltinFlowIsProcessOnlyWithoutOutput(t *testing.T) {
 	a, recipe, dir := mdxBoundProject(t)

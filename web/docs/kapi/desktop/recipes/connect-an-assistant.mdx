@@ -15,7 +15,7 @@ project's rules and records its suggestions for you to review. You do this once
 per project and assistant, on the project's **Assistants** page, with no
 terminal.
 
-## The Assistants page
+## The Assistants page {#the-assistants-page}
 
 Open the project's **Project Settings** and choose the **Assistants** tab. The
 title shows the project's name, and the line under it describes what connecting
@@ -48,7 +48,7 @@ a suggestion you have not decided yet. A session the check on every edit ran
 in also shows the files it edited, its checks and what they caught, such as
 `3 files · 4 checks · 2 caught`, or `2 files · 3 checks · clean` when no check failed.
 
-## Steps
+## Steps {#steps}
 
 1. **Open the project.** Connecting writes files into the project, so it needs
    a checkout on this machine. A context-only tab shows a message about this
@@ -72,7 +72,7 @@ in also shows the files it edited, its checks and what they caught, such as
    have not decided yet. **Reset to before this session** restores the context
    to its state before the session started.
 
-## What Connect writes
+## What Connect writes {#what-connect-writes}
 
 Connect writes what `kapi connect <assistant>` writes for that one assistant,
 and reports each file as created, updated or kept. A second Connect keeps every
@@ -105,7 +105,7 @@ that file and prompts for confirmation before it changes it. The entry refers
 to the `kapi` binary by its full path, since an app started from the Dock or the Start menu does not
 read your shell's `PATH`.
 
-## What the assistant then does
+## What the assistant then does {#what-the-assistant-then-does}
 
 The kapi skill instructs an assistant to follow four practices:
 
@@ -132,7 +132,7 @@ rule when you keep it. [Review your assistant's
 suggestions](/kapi/desktop/recipes/review-your-assistants-suggestions) walks
 through deciding.
 
-## The same on the command line
+## The same on the command line {#the-same-on-the-command-line}
 
 `kapi connect` writes the same files from a terminal:
 
@@ -146,7 +146,7 @@ See [use with Claude](/kapi/get-started/use-with-claude#what-kapi-init-wires-up)
 for each file and the edit and Stop hooks, and [rules files for
 agents](/kapi/context#rules-files).
 
-## Next
+## Next {#next}
 
 - [Review your assistant's suggestions](/kapi/desktop/recipes/review-your-assistants-suggestions):
   the review loop, on the sample.

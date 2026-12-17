@@ -209,10 +209,17 @@ type ConvergeOutput struct {
 	// PreReview counts what the AI pre-review scored after the run, nil when
 	// none was asked for (kapi up --pre-review).
 	PreReview *PreReviewResult `json:"pre_review,omitempty"`
+	// OlderPrompt reports the stored AI translations the run found made with
+	// an older prompt, and what it did with them. Nil when there were none.
+	OlderPrompt *OlderPromptOutcome `json:"older_prompt,omitempty"`
 
 	// Run names the server run this result is of, with the state the server
 	// held after the pull. Nil for a local run.
 	Run *ServerRun `json:"run,omitempty"`
+	// Stream is the state of the run's stream after the pull: what it still
+	// owes once the views this command followed ended. Nil for a local run,
+	// and from a server that predates stream state.
+	Stream *ServerStream `json:"stream,omitempty"`
 	// Watch says whether the caller saw the whole of a server run, and what
 	// ended the watch when it did not. Nil for a local run.
 	Watch *RunWatch `json:"watch,omitempty"`

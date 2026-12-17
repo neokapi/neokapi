@@ -7,7 +7,6 @@ import * as WebBrowser from "expo-web-browser";
 
 import ReviewInbox from "../app/(tabs)/review/index";
 import { waitingSummary } from "../components/home/HomeCards";
-import i18n from "../lib/i18n";
 import { anyWaiting, projectKey, summarize } from "../lib/home";
 import { sourceApprovalsUrl } from "../lib/reviewNav";
 import { withTestProviders } from "./testProviders";
@@ -57,7 +56,7 @@ describe("source approvals in the inbox", () => {
     expect(s.total).toEqual({ translations: 0, context: 0, sources: 2, languages: 0 });
     expect(s.byProject.get(projectKey("acme", "p1"))?.sourceEntry).toEqual(source);
     expect(anyWaiting(s.total)).toBe(true);
-    expect(waitingSummary(s.total, i18n.t)).toBe("2 source approvals");
+    expect(waitingSummary(s.total)).toBe("2 source approvals");
   });
 
   it("read a cache written before the inbox carried them as none", () => {

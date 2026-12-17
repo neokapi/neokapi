@@ -7,7 +7,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// The context surface (AD C-11), CLI half.
+// The context surface (the context operations AD), CLI half.
 //
 // `kapi context` is split by audience. A person asks what applies to a file,
 // searches, reviews suggestions, shares and resets. An assistant records notes

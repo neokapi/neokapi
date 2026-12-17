@@ -63,7 +63,7 @@ to enforcement with the gate. Add it to merge-request pipelines, and a quality
 regression cannot merge, while day-to-day drift goes to review and the build
 stays green.
 
-## Source first: settle before you fan out
+## Source first: settle before you fan out {#source-first-settle-before-you-fan-out}
 
 The loop is [source-first](/kapi/convergence#source-first). It settles the
 source and holds back each block until its source reaches `translate_after`,
@@ -77,7 +77,7 @@ routed to a source review), and kapi spends nothing on machine-translating
 content that is about to change. See [Source first](/kapi/convergence#source-first)
 for the model.
 
-## The surfaces
+## The surfaces {#the-surfaces}
 
 | CI | Install | Run |
 |---|---|---|
@@ -85,7 +85,7 @@ for the model.
 | GitLab CI | none needed (the components run on the image) | [`kapi-components`](https://gitlab.com/neokapi/kapi-components) from the CI/CD Catalog |
 | Anything container-based | `ghcr.io/neokapi/kapi` (cosign-signed, with the server-sync plugin preinstalled) | The CLI directly; the exit codes above are the contract |
 
-## Catch up on a schedule, deliver a pull request
+## Catch up on a schedule, deliver a pull request {#catch-up-on-a-schedule-deliver-a-pull-request}
 
 The produced translations are delivered as a branch and a pull request with
 the run report: outcome, passes, languages waiting for review. A run that leaves
@@ -150,7 +150,7 @@ delivery commits them.
 </TabItem>
 </Tabs>
 
-## Gate merges on content quality
+## Gate merges on content quality {#gate-merges-on-content-quality}
 
 `kapi check --ship` runs the project's bound quality gates (voice, terminology,
 rule-based checks, staleness) plus its ship/source coverage gates, and exits `3`
@@ -255,7 +255,7 @@ A project with no backend stores what the merge settled in the runner's
 workspace, so keep the kapi data directory between runs (`KAPI_DATA_DIR` and a
 cache step) or the evidence is lost with the runner.
 
-## Report the cost of a change on its pull request
+## Report the cost of a change on its pull request {#report-the-cost-of-a-change-on-its-pull-request}
 
 `kapi up --plan` dry-runs the loop: pending blocks, content-memory leverage, and a
 token estimate, with no writes, no provider calls, no keys. Posted on the pull request
@@ -294,7 +294,7 @@ stage.
 > This change leaves **42 block(s)** of pending translation work: 30
 > recoverable from content memory, 12 for AI (~450 tokens estimated).
 
-## Credentials and state on a runner
+## Credentials and state on a runner {#credentials-and-state-on-a-runner}
 
 - **A producing job uses an API key**: set a provider key (for example
   `ANTHROPIC_API_KEY`) as a CI secret. A subscription sign-in is bound to your
@@ -362,7 +362,7 @@ stage.
   project's context is stored on the server.
 
 :::note[Works with Bowrain]
-Everything on this page runs the loop inside your own CI. A project whose recipe declares a `bowrain:` block runs the same loop on a Bowrain server instead: `kapi up` pushes, the server catches every locale up against the workspace's shared memory and terminology, and the run streams back. Review happens in the Bowrain web app. See the [Bowrain documentation](https://bowrain.cloud/docs/).
+Everything on this page runs the loop inside your own CI. A project whose recipe declares a `server:` block runs the same loop on a Bowrain server instead: `kapi up` pushes, the server catches every locale up against the workspace's shared memory and terminology, and the run streams back. Review happens in the Bowrain web app. See the [Bowrain documentation](https://bowrain.cloud/docs/).
 :::
 
 ## Sync context around a job {#pull-context-before-push-after}
@@ -399,7 +399,7 @@ can retry it.
 A job whose gates depend on terms or a voice stored in the repository runs
 `kapi store import` before the gate, which reads them into the project's store.
 
-## Next
+## Next {#next}
 
 - [The kapi loop](/kapi/convergence): the loop and the derived-state model behind `status`, `up`, and the gates.
 - [Ship gates & CI](/kapi/recipes/ship-gates-and-ci): the enforcement recipe, end to end.

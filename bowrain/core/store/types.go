@@ -406,9 +406,10 @@ const (
 // from a parent stream at a specific cursor position (copy-on-write).
 type Stream struct {
 	ProjectID   string            `json:"project_id"`
-	Name        string            `json:"name"`        // "main", "v2.0", "feature/new-ui", "pr/142"
-	Parent      string            `json:"parent"`      // parent stream name; empty for "main"
-	BaseCursor  int64             `json:"base_cursor"` // cursor in parent at branch point
+	Name        string            `json:"name"`           // "main", "v2.0", "feature/new-ui"
+	Kind        StreamKind        `json:"kind,omitempty"` // "" for main and branch streams; StreamKindOverlay for a preview push's overlay
+	Parent      string            `json:"parent"`         // parent stream name; empty for "main"
+	BaseCursor  int64             `json:"base_cursor"`    // cursor in parent at branch point
 	Archived    bool              `json:"archived"`
 	Locked      bool              `json:"locked"`                // when true, no further content changes are allowed
 	LockedBy    string            `json:"locked_by,omitempty"`   // user who locked the stream
@@ -419,6 +420,49 @@ type Stream struct {
 	Properties  map[string]string `json:"properties,omitempty"`  // extensible metadata (voice bindings, etc.)
 	CreatedAt   time.Time         `json:"created_at"`
 	CreatedBy   string            `json:"created_by"`
+}
+
+// StreamKind says what a stream is for. It is set when the stream is created
+// and never changes.
+type StreamKind string
+
+// StreamKindOverlay is an overlay stream (#4487, core/venue.OverlayOrigin):
+// it holds what a preview push wrote over its parent, and nothing in it is
+// drafted by an AI provider. Main and branch streams have the empty kind.
+const StreamKindOverlay StreamKind = "overlay"
+
+// IsOverlay reports whether the stream is an overlay. A nil stream is not.
+func (s *Stream) IsOverlay() bool { return s != nil && s.Kind == StreamKindOverlay }
+
+// The stream properties that hold an overlay's origin. The preview that
+// creates the overlay sets them, and they never change.
+const (
+	StreamPropertyOriginKind = StreamPropertyOverlayPrefix + "origin_kind"
+	StreamPropertyOriginRef  = StreamPropertyOverlayPrefix + "origin_ref"
+)
+
+// StreamPropertyOverlayPrefix begins every stream property the server keeps
+// for an overlay. The stream API refuses to set one.
+const StreamPropertyOverlayPrefix = "overlay_"
+
+// Origin returns where an overlay came from: a pull request, a merge
+// request, or a named preview. Any other stream has the zero origin.
+func (s *Stream) Origin() venue.OverlayOrigin {
+	if !s.IsOverlay() {
+		return venue.OverlayOrigin{}
+	}
+	return venue.OverlayOrigin{Kind: s.Properties[StreamPropertyOriginKind], Ref: s.Properties[StreamPropertyOriginRef]}
+}
+
+// SetOrigin records an overlay's origin in its properties.
+func (s *Stream) SetOrigin(o venue.OverlayOrigin) {
+	if s.Properties == nil {
+		s.Properties = map[string]string{}
+	}
+	s.Properties[StreamPropertyOriginKind] = o.Kind
+	if o.Ref != "" {
+		s.Properties[StreamPropertyOriginRef] = o.Ref
+	}
 }
 
 // ---------------------------------------------------------------------------
@@ -446,6 +490,11 @@ type StreamTag struct {
 	Metadata  map[string]string `json:"metadata,omitempty"`
 	CreatedBy string            `json:"created_by"`
 	CreatedAt time.Time         `json:"created_at"`
+	// Snapshot reports that the tag holds a copy of its stream's translated
+	// blocks as they stood when it was made (TagSnapshotStore), so a pull at
+	// the tag gives the same translations however the stream moves on. Only a
+	// release tag holds one.
+	Snapshot bool `json:"snapshot"`
 }
 
 // ErrStreamLocked is returned when a write operation is attempted on a locked stream.

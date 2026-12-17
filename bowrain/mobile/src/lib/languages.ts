@@ -1,4 +1,4 @@
-import type { TFunction } from "i18next";
+import { t } from "@neokapi/i18n-react/runtime";
 
 // The query key of the languages a person follows in a project, shared by the
 // languages screen and anything that changes them.
@@ -11,13 +11,9 @@ export function reviewLanguagesKey(ws: string, project: string) {
  * first and how many more. The languages come in the order the inbox lists
  * its projects, each once.
  */
-export function followedChipLabel(
-  followed: string[][],
-  label: (code: string) => string,
-  t: TFunction,
-): string {
+export function followedChipLabel(followed: string[][], label: (code: string) => string): string {
   const all = [...new Set(followed.flat())];
-  if (all.length === 0) return t("follow.chipNone");
+  if (all.length === 0) return t("No languages");
   if (all.length === 1) return label(all[0]!);
-  return t("follow.chipMore", { first: label(all[0]!), count: all.length - 1 });
+  return t("{first} +{count}", { first: label(all[0]!), count: all.length - 1 });
 }

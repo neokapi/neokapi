@@ -1,3 +1,4 @@
+import { t } from "@neokapi/i18n-react/runtime";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FlowEditor, graphToSteps, stepsToGraph } from "@neokapi/flow-editor";
 import type { FlowFocusRequest, FlowSpec, FlowTrace, ToolInfo } from "@neokapi/flow-editor";
@@ -813,7 +814,12 @@ export default function FlowBuilderRunner({
             !busy &&
             !error &&
             trace &&
-            `Run complete${Object.keys(runs).length > 1 ? ` (${Object.keys(runs).length} files)` : ""}. Scrub the transport, click a node to inspect what it did, or Inspect the Sink for what was written.`}
+            (Object.keys(runs).length > 1
+              ? t(
+                  "Run complete ({count, plural, one {# file} other {# files}}). Scrub the transport, click a node to inspect what it did, or Inspect the Sink for what was written.",
+                  { count: Object.keys(runs).length },
+                )
+              : "Run complete. Scrub the transport, click a node to inspect what it did, or Inspect the Sink for what was written.")}
           {runtime.ready &&
             !busy &&
             !error &&

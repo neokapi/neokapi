@@ -2404,6 +2404,10 @@
             {
               "label": "Demo (illustrative)",
               "value": "demo"
+            },
+            {
+              "label": "Pseudo AI (simulated)",
+              "value": "pseudo-ai"
             }
           ],
           "title": "AI Provider",
@@ -2438,6 +2442,10 @@
                 {
                   "label": "Demo (illustrative)",
                   "value": "demo"
+                },
+                {
+                  "label": "Pseudo AI (simulated)",
+                  "value": "pseudo-ai"
                 }
               ],
               "when": {

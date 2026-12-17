@@ -1,0 +1,57 @@
+# Native reference doc for the `pattern-check` source-side check.
+# Source: core/check/sourcechecks.go (NewSourcePatternTool, PatternRule);
+# flags in cli/check.go.
+# A check, not a registry tool: it is configured by CLI flags, not a schema.
+# The rule ids are held to the ones core/check.SourceChecks reports.
+displayName: P̣ạṭṭẹṛṇ Çḥẹçḳ
+description: "Ṛẹq̣ụịṛẹ ạ p̣ạṭṭẹṛṇ ṭọ ạp̣p̣ẹạṛ ịṇ ẹṿẹṛỵ ṣọụṛçẹ ḅḷọçḳ, ọṛ f̣ọṛḅịḍ ọṇẹ f̣ṛọṃ ạp̣p̣ẹạṛịṇg̣ ạṭ ạḷḷ."
+rules:
+  - id: pattern.forbidden-pattern
+    severity: major
+    reports: The block's source text matches a pattern given with `--forbid`. The finding carries the text it matched.
+    fix: Remove or reword the matched text, or drop the pattern from the run when the text is intended.
+  - id: pattern.pattern-missing
+    severity: major
+    reports: The block's source text does not match a pattern given with `--require`. Every block is held to every required pattern.
+    fix: Add the required text to the block, or narrow the run to the files the requirement applies to.
+overview: |-
+  Ṭḥẹ **P̣ạṭṭẹṛṇ Çḥẹçḳ** ḥọḷḍṣ ẹạçḥ ṭṛạṇṣḷạṭạḅḷẹ ḅḷọçḳ'ṣ ṣọụṛçẹ ṭẹx̣ṭ ṭọ ṛẹg̣ụḷạṛ
+  ẹx̣p̣ṛẹṣṣịọṇṣ ṭḥẹ çạḷḷẹṛ ṇạṃẹṣ. `--f̣ọṛḅịḍ` g̣ịṿẹṣ ạ p̣ạṭṭẹṛṇ ṭḥạṭ ṃụṣṭ ṇọṭ ạp̣p̣ẹạṛ
+  ạṇḍ `--ṛẹq̣ụịṛẹ` ọṇẹ ṭḥạṭ ṃụṣṭ, ḅọṭḥ ṛẹp̣ẹạṭạḅḷẹ, ạṇḍ ḅọṭḥ ṛẹp̣ọṛṭẹḍ ạṭ ṃạj̣ọṛ
+  ṣẹṿẹṛịṭỵ: `p̣ạṭṭẹṛṇ.f̣ọṛḅịḍḍẹṇ-p̣ạṭṭẹṛṇ` ẉḥẹṇ ạ f̣ọṛḅịḍḍẹṇ p̣ạṭṭẹṛṇ ịṣ f̣ọụṇḍ, ạṇḍ
+  `p̣ạṭṭẹṛṇ.p̣ạṭṭẹṛṇ-ṃịṣṣịṇg̣` ẉḥẹṇ ạ ṛẹq̣ụịṛẹḍ ọṇẹ ịṣ ạḅṣẹṇṭ. Ạ f̣ọṛḅịḍḍẹṇ-p̣ạṭṭẹṛṇ
+  f̣ịṇḍịṇg̣ çạṛṛịẹṣ ṭḥẹ ṭẹx̣ṭ ịṭ ṃạṭçḥẹḍ, ṣọ ṭḥẹ ḅḷọçḳ ạṇḍ ṭḥẹ ọf̣f̣ẹṇḍịṇg̣ ẉọṛḍṣ ạṛẹ
+  ḅọṭḥ ṇạṃẹḍ.
+
+  Ṭḥẹ p̣ạṭṭẹṛṇṣ ạṛẹ Ģọ ṛẹg̣ụḷạṛ ẹx̣p̣ṛẹṣṣịọṇṣ, ṃạṭçḥẹḍ ạṣ ẉṛịṭṭẹṇ: ṇọ ịṃp̣ḷịçịṭ çạṣẹ
+  f̣ọḷḍịṇg̣ ạṇḍ ṇọ ịṃp̣ḷịçịṭ ẉọṛḍ ḅọụṇḍạṛịẹṣ, ṣọ `(?ị)ṭọḍọ` ịṣ ḥọẉ çạṣẹ ịṣ ịg̣ṇọṛẹḍ
+  ạṇḍ `\ḅḍṛạf̣ṭ\ḅ` ịṣ ḥọẉ ạ ẉḥọḷẹ ẉọṛḍ ịṣ ạṣḳẹḍ f̣ọṛ. Ạṇ ẹṃp̣ṭỵ p̣ạṭṭẹṛṇ, ọṇẹ ṭḥạṭ
+  ḍọẹṣ ṇọṭ çọṃp̣ịḷẹ, ọṛ ạ ṛụḷẹ ṭḥạṭ ḅọṭḥ ṛẹq̣ụịṛẹṣ ạṇḍ f̣ọṛḅịḍṣ ịṣ ṛẹf̣ụṣẹḍ ẉḥẹṇ ṭḥẹ
+  çḥẹçḳ ịṣ ḅụịḷṭ, ṛạṭḥẹṛ ṭḥạṇ q̣ụịẹṭḷỵ p̣ạṣṣịṇg̣ ẹṿẹṛỵṭḥịṇg̣.
+
+  Ịṭ ịṣ ṭḥẹ ẹṣçạp̣ẹ ḥạṭçḥ ḅẹṣịḍẹ ṭḥẹ çḥẹçḳṣ ṭḥạṭ ḳṇọẉ ẉḥạṭ ṭḥẹỵ ạṛẹ ḷọọḳịṇg̣ f̣ọṛ.
+  Ạ ṿọịçẹ p̣ṛọf̣ịḷẹ çạṛṛịẹṣ ṭḥẹ ṿọçạḅụḷạṛỵ ạ p̣ṛọj̣ẹçṭ ḍẹçịḍẹḍ, ạṇḍ ṭẹṛṃṣ çạṛṛỵ ṭḥẹ
+  ẉọṛḍṣ ịṭ ạg̣ṛẹẹḍ ọṇ; ạ p̣ạṭṭẹṛṇ ịṣ f̣ọṛ ṭḥẹ ḅạṛ ṭḥạṭ ḥạṣ ṇọ ṿọçạḅụḷạṛỵ ḅẹḥịṇḍ ịṭ,
+  ṣụçḥ ạṣ ạ p̣ḷạçẹḥọḷḍẹṛ ṣỵṇṭạx̣ ṭḥạṭ ṃụṣṭ ṣụṛṿịṿẹ ọṛ ạ ṃạṛḳẹṛ ṭḥạṭ ṃụṣṭ ṇẹṿẹṛ ṣḥịp̣.
+parameters:
+  --forbid:
+    description: Ạ ṛẹg̣ụḷạṛ ẹx̣p̣ṛẹṣṣịọṇ ṭḥạṭ ṃụṣṭ ṇọṭ ạp̣p̣ẹạṛ ịṇ ṭḥẹ ṣọụṛçẹ.
+    help: |-
+      Ṛẹp̣ọṛṭṣ ẹṿẹṛỵ ḅḷọçḳ ẉḥọṣẹ ṣọụṛçẹ ṃạṭçḥẹṣ. Ṛẹp̣ẹạṭạḅḷẹ, ṣọ ṣẹṿẹṛạḷ
+      p̣ṛọḥịḅịṭịọṇṣ çạṇ ḅẹ g̣ịṿẹṇ ịṇ ọṇẹ ṛụṇ.
+    values: "Ģọ ṛẹg̣ụḷạṛ ẹx̣p̣ṛẹṣṣịọṇ, ṛẹp̣ẹạṭạḅḷẹ"
+  --require:
+    description: Ạ ṛẹg̣ụḷạṛ ẹx̣p̣ṛẹṣṣịọṇ ṭḥạṭ ṃụṣṭ ạp̣p̣ẹạṛ ịṇ ṭḥẹ ṣọụṛçẹ.
+    help: |-
+      Ṛẹp̣ọṛṭṣ ẹṿẹṛỵ ḅḷọçḳ ẉḥọṣẹ ṣọụṛçẹ ḍọẹṣ ṇọṭ ṃạṭçḥ. Ṛẹp̣ẹạṭạḅḷẹ. Ạp̣p̣ḷịẹḍ p̣ẹṛ
+      ḅḷọçḳ, ṣọ ạ p̣ạṭṭẹṛṇ ọṇḷỵ ọṇẹ ṣẹçṭịọṇ ọf̣ ạ ḍọçụṃẹṇṭ çạṛṛịẹṣ ṛẹp̣ọṛṭṣ
+      ẹṿẹṛỵẉḥẹṛẹ ẹḷṣẹ.
+    values: "Ģọ ṛẹg̣ụḷạṛ ẹx̣p̣ṛẹṣṣịọṇ, ṛẹp̣ẹạṭạḅḷẹ"
+limitations:
+  - Ṛẹạḍṣ ṣọụṛçẹ ṭẹx̣ṭ ọṇḷỵ; ẉḥẹṭḥẹṛ ạ ṭṛạṇṣḷạṭịọṇ p̣ṛẹṣẹṛṿẹḍ ạ p̣ạṭṭẹṛṇ ịṣ ṭḥẹ ḅịḷịṇg̣ụạḷ `q̣ạ` çḥẹçḳ'ṣ q̣ụẹṣṭịọṇ.
+  - "Ạ ṛẹq̣ụịṛẹḍ p̣ạṭṭẹṛṇ ịṣ ạṣḳẹḍ ọf̣ ẹṿẹṛỵ ḅḷọçḳ, ṣọ ịṭ ṣụịṭṣ ạ ṛụḷẹ ṭḥạṭ ịṣ ṭṛụẹ ọf̣ ẹạçḥ ḅḷọçḳ ṛạṭḥẹṛ ṭḥạṇ ọf̣ ạ ḍọçụṃẹṇṭ ạṣ ạ ẉḥọḷẹ."
+  - "Ṃạṭçḥịṇg̣ ịṣ ọṿẹṛ ṭḥẹ ḅḷọçḳ'ṣ p̣ḷạịṇ ṭẹx̣ṭ, ṣọ ạ p̣ạṭṭẹṛṇ çạṇṇọṭ ạḍḍṛẹṣṣ ṭḥẹ ṛụṇṣ ạ p̣ḷạçẹḥọḷḍẹṛ ọṛ ạṇ ịṇḷịṇẹ çọḍẹ ṣṭạṇḍṣ f̣ọṛ."
+processingNotes:
+  - "Ọf̣f̣ ụṇḷẹṣṣ ạ p̣ạṭṭẹṛṇ ịṣ g̣ịṿẹṇ, ṣọ ạṇ ọṛḍịṇạṛỵ çḥẹçḳ ṛụṇ ṛẹp̣ọṛṭṣ ṇọṭḥịṇg̣ f̣ṛọṃ ịṭ."
+  - Ṛụṇṣ ọṿẹṛ ṭṛạṇṣḷạṭạḅḷẹ ḅḷọçḳṣ; çọṇṭẹṇṭ ạ ṛẹạḍẹṛ ṣụṛf̣ạçẹṣ ạṣ ṣṭṛụçṭụṛẹ ọṛ çọḍẹ ịṣ ṇẹṿẹṛ ṃạṭçḥẹḍ.
+  - "Ạṇ ẹṃp̣ṭỵ ọṛ ụṇçọṃp̣ịḷạḅḷẹ p̣ạṭṭẹṛṇ, ạṇḍ ạ ṛụḷẹ ṭḥạṭ ḅọṭḥ ṛẹq̣ụịṛẹṣ ạṇḍ f̣ọṛḅịḍṣ, ạṛẹ ẹṛṛọṛṣ ẉḥẹṇ ṭḥẹ çḥẹçḳ ịṣ ḅụịḷṭ."

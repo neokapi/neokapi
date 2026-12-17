@@ -3,6 +3,7 @@ package source
 import (
 	"testing"
 
+	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/model"
 	coreproj "github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/registry"
@@ -16,8 +17,15 @@ import (
 
 // newDecisionsConnector scaffolds a bare project and a local connector bound to
 // the given App, which is what reaches its store.
-func newDecisionsConnector(t *testing.T, a *host.App) *BowrainSourceConnector {
+//
+// The project is named after its directory, and every t.TempDir() ends in the
+// same "001", so every project these tests build has one name. The decision
+// ledger lives in the workspace, keyed by that name, so without a data root of
+// its own each test would read the decisions an earlier test (or an earlier
+// -count run) recorded.
+func newDecisionsConnector(t *testing.T, a *host.App) *Connector {
 	t.Helper()
+	devenvtest.DataRoot(t)
 	proj, err := bproject.InitProject(t.Context(), t.TempDir(), &bproject.Recipe{
 		Defaults: coreproj.Defaults{SourceLanguage: "en"},
 	})

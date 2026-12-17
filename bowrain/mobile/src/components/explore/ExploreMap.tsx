@@ -8,7 +8,8 @@ import type { MapTile } from "@neokapi/bowrain-client";
 import { tileTint, tileTone, type TileTone } from "@neokapi/context-explorer/explore/model.ts";
 import { useMemo } from "react";
 import { Pressable, Text, View } from "react-native";
-import { useTranslation } from "react-i18next";
+import { activeLocale, t } from "@neokapi/i18n-react/runtime";
+import { toneLabel } from "../../lib/labels";
 import { useCSSVariable } from "uniwind";
 
 import { pointName } from "../../lib/explore";
@@ -97,13 +98,13 @@ export function ExploreMap({
   /** The smallest share of the map a tile gets. */
   minShare?: number;
 }) {
-  const { t, i18n } = useTranslation();
   const c = useToneColors();
-  const num = useMemo(() => new Intl.NumberFormat(i18n.language), [i18n.language]);
+  const num = useMemo(() => new Intl.NumberFormat(activeLocale()), [activeLocale()]);
   const largest = tiles.reduce((m, tile) => Math.max(m, tile.blocks), 0);
   const total = tiles.reduce((s, tile) => s + tile.blocks, 0);
-  const blocks = (tile: MapTile) => t("explore.blocks", { count: tile.blocks });
-  const state = (tone: TileTone) => t(`explore.tone.${tone}`);
+  const blocks = (tile: MapTile) =>
+    t("{count, plural, one {{count} block} other {{count} blocks}}", { count: tile.blocks });
+  const state = (tone: TileTone) => toneLabel(tone);
   const placed = useMemo(
     () =>
       squarify(tiles, (tile) => Math.max(tile.blocks, total * minShare, 1), {
@@ -122,7 +123,7 @@ export function ExploreMap({
         const outline = toneOutline(tone, c);
         const fill = tileFill(tile, largest, c);
         const rect = inset(p, 2);
-        const name = nameOf ? nameOf(tile) : tileName(tile, t("explore.projectDefault"));
+        const name = nameOf ? nameOf(tile) : tileName(tile, t("Project default"));
         const disabled = isDisabled?.(tile) ?? false;
         const full = rect.w >= 72 && rect.h >= 44;
         const nameOnly = !full && rect.w >= 40 && rect.h >= 20;
@@ -132,7 +133,7 @@ export function ExploreMap({
             testID={`explore-tile-${tile.ref.id || "default"}`}
             accessibilityRole="button"
             accessibilityState={{ disabled }}
-            accessibilityLabel={t("explore.tileLabel", {
+            accessibilityLabel={t("{name}, {blocks}, {state}", {
               name,
               blocks: blocks(tile),
               state: state(tone),
@@ -172,7 +173,6 @@ export function ExploreMap({
 
 /** The key under the map: a settled tile, then each state that asks for a look. */
 export function MapLegend() {
-  const { t } = useTranslation();
   const c = useToneColors();
   const rows: { tone: TileTone; color: string; fill: string }[] = [
     { tone: "settled", color: "transparent", fill: mixHex(c.paper, c.accent, TINTS[3]) },
@@ -193,7 +193,7 @@ export function MapLegend() {
               backgroundColor: r.fill,
             }}
           />
-          <Text className="text-muted-foreground text-sm">{t(`explore.tone.${r.tone}`)}</Text>
+          <Text className="text-muted-foreground text-sm">{toneLabel(r.tone)}</Text>
         </View>
       ))}
     </View>

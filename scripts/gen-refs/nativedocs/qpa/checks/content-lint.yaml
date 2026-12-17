@@ -1,0 +1,70 @@
+# Native reference doc for the `content-lint` source-side check.
+# Source: core/check/sourcechecks.go (NewContentLintTool, contentLintFindings)
+# and core/check/hygiene.go (the shape predicates it reads).
+# A check, not a registry tool: it has no schema and no flag of its own.
+# The rule ids are held to the ones core/check.SourceChecks reports.
+displayName: Çọṇṭẹṇṭ Ḷịṇṭ
+description: "Ṛẹp̣ọṛṭ ṭḥẹ ṭẹx̣ṭ-ḥỵg̣ịẹṇẹ ḍẹf̣ẹçṭṣ ọf̣ ạ ṣịṇg̣ḷẹ ṣọụṛçẹ ṭẹx̣ṭ, çọṿẹṛịṇg̣ ẹṃp̣ṭịṇẹṣṣ, ṣṭṛạỵ ẉḥịṭẹṣp̣ạçẹ, ṣp̣ạçịṇg̣ ạṇḍ ṛẹp̣ẹṭịṭịọṇ."
+rules:
+  - id: hygiene.empty
+    severity: major
+    reports: The block holds nothing but whitespace. It is the only finding reported for that block, because the rest have nothing to judge.
+    fix: Give the block content, or remove the block from the source.
+  - id: hygiene.leading-whitespace
+    severity: minor
+    reports: Whitespace at the start of the block that an author left there.
+    fix: Remove the leading whitespace from the source text.
+  - id: hygiene.trailing-whitespace
+    severity: minor
+    reports: Whitespace at the end of the block, beyond a single terminating line break, that an author left there.
+    fix: Remove the trailing whitespace from the source text.
+  - id: hygiene.double-spaces
+    severity: minor
+    reports: Two or more spaces between two pieces of content on one line. In a comment the finding is major and covers a run of exactly two spaces.
+    fix: Replace the run of spaces with one space.
+  - id: hygiene.doubled-word
+    severity: minor
+    reports: A word immediately repeated, compared without regard to case. The finding quotes the word.
+    fix: Remove the repeated word.
+  - id: hygiene.control-char
+    severity: minor
+    reports: A stray control character, named by its code point. Tab, carriage return and line feed are ordinary whitespace and are never reported.
+    fix: Remove the control character, or replace it with the character the text needs.
+overview: |-
+  Ṭḥẹ **Çọṇṭẹṇṭ Ḷịṇṭ** çḥẹçḳ ịṣ ṭḥẹ ạḷẉạỵṣ-ọṇ ḥạḷf̣ ọf̣ `kapi çḥẹçḳ`. Ịṭ ṛẹạḍṣ ẹạçḥ
+  ṭṛạṇṣḷạṭạḅḷẹ ḅḷọçḳ'ṣ ṣọụṛçẹ ṭẹx̣ṭ ọṇ ịṭṣ ọẉṇ, ẉịṭḥ ṇọ ṭạṛg̣ẹṭ ạṇḍ ṇọ ḷọçạḷẹ
+  çọṃp̣ạṛịṣọṇ, ạṇḍ ṛẹp̣ọṛṭṣ ẉḥạṭ ịṣ ẉṛọṇg̣ ẉịṭḥ ṭḥẹ ṣḥạp̣ẹ ọf̣ ṭḥẹ çọṇṭẹṇṭ:
+
+  - `ḥỵg̣ịẹṇẹ.ẹṃp̣ṭỵ`: ṭḥẹ ḅḷọçḳ ḥọḷḍṣ ṇọṭḥịṇg̣ ḅụṭ ẉḥịṭẹṣp̣ạçẹ. Ṃạj̣ọṛ, ạṇḍ ṭḥẹ ọṇḷỵ
+    f̣ịṇḍịṇg̣ ṛẹp̣ọṛṭẹḍ f̣ọṛ ṭḥạṭ ḅḷọçḳ, ḅẹçạụṣẹ ṭḥẹ ṛẹṣṭ ḥạṿẹ ṇọṭḥịṇg̣ ṭọ j̣ụḍg̣ẹ.
+  - `ḥỵg̣ịẹṇẹ.ḷẹạḍịṇg̣-ẉḥịṭẹṣp̣ạçẹ` ạṇḍ `ḥỵg̣ịẹṇẹ.ṭṛạịḷịṇg̣-ẉḥịṭẹṣp̣ạçẹ`: ẉḥịṭẹṣp̣ạçẹ ọṇ
+    ạṇ ẹḍg̣ẹ ṭḥạṭ ạṇ ạụṭḥọṛ ḷẹf̣ṭ ṭḥẹṛẹ.
+  - `ḥỵg̣ịẹṇẹ.ḍọụḅḷẹ-ṣp̣ạçẹṣ`: ṭẉọ ọṛ ṃọṛẹ ṣp̣ạçẹṣ ḅẹṭẉẹẹṇ ṭẉọ p̣ịẹçẹṣ ọf̣ çọṇṭẹṇṭ ọṇ
+    ọṇẹ ḷịṇẹ.
+  - `ḥỵg̣ịẹṇẹ.ḍọụḅḷẹḍ-ẉọṛḍ`: ạ ẉọṛḍ ịṃṃẹḍịạṭẹḷỵ ṛẹp̣ẹạṭẹḍ, çọṃp̣ạṛẹḍ ẉịṭḥọụṭ ṛẹg̣ạṛḍ
+    ṭọ çạṣẹ.
+  - `ḥỵg̣ịẹṇẹ.çọṇṭṛọḷ-çḥạṛ`: ạ ṣṭṛạỵ çọṇṭṛọḷ çḥạṛạçṭẹṛ. Ṭạḅ, çạṛṛịạg̣ẹ ṛẹṭụṛṇ ạṇḍ
+    ḷịṇẹ f̣ẹẹḍ ạṛẹ ọṛḍịṇạṛỵ ẉḥịṭẹṣp̣ạçẹ ạṇḍ ạṛẹ ṇọṭ ṛẹp̣ọṛṭẹḍ.
+
+  Ẹṿẹṛỵṭḥịṇg̣ ḅụṭ ṭḥẹ ẹṃp̣ṭịṇẹṣṣ f̣ịṇḍịṇg̣ ịṣ ṃịṇọṛ, ṣọ ạ ḍọçụṃẹṇṭ ọf̣ ṇịṭṣ ṣṭịḷḷ
+  p̣ạṣṣẹṣ ạṇ ọṛḍịṇạṛỵ g̣ạṭẹ ạṇḍ ṣḥọẉṣ ịṇ ṭḥẹ ṣçọṛẹ. Ṭḥẹ ẹx̣çẹp̣ṭịọṇ ịṣ ạ ḍọụḅḷẹ
+  ṣp̣ạçẹ ịṇ ạ çọṃṃẹṇṭ, ẉḥịçḥ ịṣ ṃạj̣ọṛ.
+
+  Ẹṿẹṛỵ ọṇẹ ọf̣ ṭḥẹṣẹ ịṣ ạ j̣ụḍg̣ẹṃẹṇṭ ạḅọụṭ *ṣḥạp̣ẹ*, ạṇḍ ṣḥạp̣ẹ ịṣ j̣ụḍg̣ẹḍ ọṿẹṛ ṭḥẹ
+  ḅḷọçḳ'ṣ ṛụṇṣ ṛạṭḥẹṛ ṭḥạṇ ịṭṣ p̣ḷạịṇ ṭẹx̣ṭ. Ạ p̣ḷạçẹḥọḷḍẹṛ ịṣ çọṇṭẹṇṭ: ịṭ ḥọḷḍṣ ạ
+  p̣ọṣịṭịọṇ, ṣọ ṭḥẹ ṣp̣ạçẹ ḅẹṣịḍẹ ịṭ ṣẹp̣ạṛạṭẹṣ ịṭ f̣ṛọṃ ạ ẉọṛḍ ṛạṭḥẹṛ ṭḥạṇ ṭṛạịḷịṇg̣
+  ọf̣f̣ ṭḥẹ çọṇṭẹṇṭ'ṣ ẹḍg̣ẹ. Ạṇ ịṇḷịṇẹ çọḍẹ ṣp̣ạṇ ṣṭạṇḍṣ ẉḥọḷẹ, ṣọ ẉḥạṭ ạṇ
+  ạụṭḥọṛ ẉṛọṭẹ ịṇṣịḍẹ ḅạçḳṭịçḳṣ ịṣ q̣ụọṭẹḍ ṛạṭḥẹṛ ṭḥạṇ g̣ṛạḍẹḍ, ṣọ ṭẉọ ṣp̣ạçẹṣ ịṇ ạ
+  çọḍẹ ṣp̣ạṇ ạṛẹ ṭḥẹ ẹx̣ạṃp̣ḷẹ ṛạṭḥẹṛ ṭḥạṇ ạ ḍẹf̣ẹçṭ. Ạṇḍ ạ ṣịṇg̣ḷẹ ṭẹṛṃịṇạṭịṇg̣ ḷịṇẹ ḅṛẹạḳ ịṣ
+  ṭḥẹ çọṇṭẹṇṭ'ṣ ḷịṇẹ ẹṇḍịṇg̣, ẉḥịçḥ f̣ọṛṃạṭṣ ṣụçḥ ạṣ ạ ỴẠṂḶ ḅḷọçḳ ṣçạḷạṛ ṛẹq̣ụịṛẹ, ṣọ
+  ịṭ ịṣ ṇọṭ ẉḥịṭẹṣp̣ạçẹ ạṇỵọṇẹ ḷẹf̣ṭ ḅẹḥịṇḍ.
+limitations:
+  - Ṛẹạḍṣ ṣọụṛçẹ ṭẹx̣ṭ ọṇḷỵ; ạ ṃịṣṃạṭçḥ ḅẹṭẉẹẹṇ ạ ṣọụṛçẹ ạṇḍ ịṭṣ ṭṛạṇṣḷạṭịọṇ ịṣ ṭḥẹ ḅịḷịṇg̣ụạḷ `q̣ạ` çḥẹçḳ'ṣ q̣ụẹṣṭịọṇ.
+  - "J̣ụḍg̣ẹṣ ṣḥạp̣ẹ ṛạṭḥẹṛ ṭḥạṇ ḷạṇg̣ụạg̣ẹ, ạṇḍ p̣ẹṛf̣ọṛṃṣ ṇọ ṣp̣ẹḷḷịṇg̣, g̣ṛạṃṃạṛ ọṛ ṣṭỵḷẹ ạṇạḷỵṣịṣ."
+  - Ṛụṇṣ ọṿẹṛ ṭṛạṇṣḷạṭạḅḷẹ ḅḷọçḳṣ; çọṇṭẹṇṭ ạ ṛẹạḍẹṛ ṣụṛf̣ạçẹṣ ạṣ ṣṭṛụçṭụṛẹ ọṛ çọḍẹ ịṣ ṇẹṿẹṛ g̣ṛạḍẹḍ.
+processingNotes:
+  - Ạḷẉạỵṣ ọṇ. Ịṭ ṇẹẹḍṣ ṇọ çọṇf̣ịg̣ụṛạṭịọṇ ạṇḍ ḥạṣ ṇọ f̣ḷạg̣ ṭọ ẹṇạḅḷẹ ọṛ ḍịṣạḅḷẹ ịṭ.
+  - "F̣ịṇḍịṇg̣ṣ çạṛṛỵ ṭḥẹ ṣṭạḅḷẹ ṛụḷẹ ịḍ `ḥỵg̣ịẹṇẹ.<category>` ạṇḍ ṭḥẹ ḅḷọçḳ'ṣ ḷọçạṭịọṇ, ṣọ ạ f̣ịx̣ ḷọọp̣ çạṇ ạḍḍṛẹṣṣ ṭḥẹ ẹx̣ạçṭ ḅḷọçḳ ạṇḍ ṭṛạçḳ ạ ṛụḷẹ ạçṛọṣṣ ịṭẹṛạṭịọṇṣ."
+  - "Ṭḥẹ ḍọụḅḷẹ-ṣp̣ạçẹ ṛụḷẹ ḍịṣçọụṇṭṣ ạ ṛụṇ ọf̣ ṣp̣ạçẹṣ ṭḥạṭ ịṇḍẹṇṭṣ ạ çọṇṭịṇụạṭịọṇ ḷịṇẹ, ḅẹçạụṣẹ ṭḥạṭ ịṣ ṭḥẹ ṣọụṛçẹ'ṣ ḷịṇẹ ṣṭṛụçṭụṛẹ ṛạṭḥẹṛ ṭḥạṇ ṣp̣ạçịṇg̣ ịṇṣịḍẹ ạ ṣẹṇṭẹṇçẹ."
+  - "Ịṇ ạ çọṃṃẹṇṭ, ṭḥẹ ḍọụḅḷẹ-ṣp̣ạçẹ ṛụḷẹ ṛẹp̣ọṛṭṣ ọṇḷỵ ạ ṛụṇ ọf̣ ẹx̣ạçṭḷỵ ṭẉọ ṣp̣ạçẹṣ ḅẹṭẉẹẹṇ ṭẉọ çḥạṛạçṭẹṛṣ, ạṇḍ ṇọṭ ọṇẹ ṭḥạṭ ẹṇḍṣ ẉḥẹṛẹ ạ ẉọṛḍ ṣṭạṛṭṣ ọṇ ṭḥẹ ḷịṇẹ ạḅọṿẹ ọṛ ḅẹḷọẉ, ọṛ ọṇẹ ịṇṣịḍẹ ḅạçḳṭịçḳṣ ọṛ ḍọụḅḷẹ q̣ụọṭẹṣ, ḅẹçạụṣẹ ạ çọṃṃẹṇṭ ḷạỵṣ ṭẹx̣ṭ ọụṭ ịṇ çọḷụṃṇṣ ạṇḍ q̣ụọṭẹṣ ḷịṭẹṛạḷ ṭẹx̣ṭ. Ạ ḍọụḅḷẹ ṣp̣ạçẹ ịṭ ḍọẹṣ ṛẹp̣ọṛṭ ịṣ ṃạj̣ọṛ."
+  - "Ṭḥẹ ḍọụḅḷẹḍ-ẉọṛḍ ṛụḷẹ ṛẹp̣ọṛṭṣ ạ ṛẹp̣ẹạṭẹḍ *ẉọṛḍ*, ṣọ ạ ṛẹp̣ẹạṭẹḍ g̣ḷỵp̣ḥ ọṛ ḅụḷḷẹṭ, ṭḥẹ ṇọṭạṭịọṇ ạṇ ạụṭḥọṛ ṃẹạṇṭ ṭọ ṣḥọẉ, ịṣ ṇọṭ ọṇẹ."

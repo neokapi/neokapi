@@ -15,19 +15,19 @@ The loop uses the **system-installed** released kapi. Project context is stored
 in the user's workspace: terms, voice profiles, approved wording and decisions.
 
 The recipe connects the project to Bowrain and declares
-`context: {backend: bowrain}`, so the project's context is kept on the Bowrain
+`context: {backend: server}`, so the project's context is kept on the Bowrain
 project, beside the content. A CI runner starts with an empty workspace; before
 `kapi up` the job runs `kapi context sync --no-push`, which reads the context
 and shares nothing, and after it `kapi context sync` shares the decisions the
-run recorded. Both authenticate with the `BOWRAIN_AUTH_TOKEN` secret and
-`BOWRAIN_SERVER_URL`.
+run recorded. Both authenticate with the `BOWRAIN_AUTH_TOKEN` secret, which
+the workflows export as `KAPI_SERVER_TOKEN`, beside `KAPI_SERVER_URL`.
 
 `make import-dogfood-context` pulls the context into the isolated store used by
 the prose checks, and `make l10n-context-import` pulls it for the convergence
 loop. `make l10n-context-push` shares what a local run recorded. The isolated
 store has no sign-in, so a local run of the prose checks needs
-`BOWRAIN_AUTH_TOKEN` and `BOWRAIN_SERVER_URL` exported; the *Reference data*
-workflow sets both from the secret, which Dependabot pull requests read from
+`KAPI_SERVER_TOKEN` and `KAPI_SERVER_URL` exported; the *Reference data*
+workflow sets both, the token from the `BOWRAIN_AUTH_TOKEN` secret, which Dependabot pull requests read from
 the Dependabot secret of the same name.
 The isolation contract in [CLAUDE.md](../../CLAUDE.md) prevents other in-repo
 invocations from accessing the developer's project context.
@@ -48,7 +48,7 @@ The recipe declares each multilingual surface as a content collection with a
 the collapse guard (`l10n-collapse-check`) after them.
 
 Extraction and compilation run outside the recipe because
-[E-06](../../web/docs/contribute/architecture/engine/e-06-execution-trust.md)
+[Execution trust](../../web/docs/contribute/architecture/engine/execution-trust.md)
 requires explicit approval before a recipe can execute subprocesses. This
 build runs the React extractors and catalog compilers through Make.
 
@@ -399,13 +399,13 @@ return leg and before the gate, which classifies the compiled dictionaries and
 the per-locale renders as owned output alongside the catalogs they come from.
 
 `scripts/check-loop-output.sh` then reads what the run wrote, which is why it
-runs last. It classifies the working tree into derived (the owned set) and
-foreign (every other change git reports), and then opens the derived artifacts.
-The project store under `.kapi/` is gitignored, so nothing a run leaves there
-reaches either list. The nightly runs it with `--hold-back`, which
-answers a defect per string rather than per run: the defective leaf is removed
-from the artifact and named in the step log, the job summary and the pull
-request, and everything else the night produced is delivered. Every runtime that
+runs last. It separates derived artifacts from the agent rules that kapi
+writes and treats every other change git reports as foreign. The project
+store lives outside the checkout. This repository tracks `.kapi/rules.md`
+and ignores the other files under `.kapi/`. The nightly runs the check
+with `--hold-back`. It removes each defective leaf from the artifact and
+names it in the step log, the job summary and the pull request. The run
+delivers the rest of the changes. Every runtime that
 reads this tier falls back to the source string for a key it cannot find, so a
 withheld string reads as the pending work it is.
 
@@ -437,8 +437,11 @@ connector. Bowrain commits the files as its GitHub App on the connector's
 delivery branch (`bowrain/translations`) and opens or refreshes the one pull
 request from it against main, titled "Converged content from Bowrain". A person
 reads approved wording before it ships, and because the App made the commit,
-the pull request's checks start without approval. A night that brought nothing
-home sends nothing. Both scripts carry a `--self-test` that runs in the
+the pull request's checks start without approval. Bowrain accepts the files
+and delivers them in the background, and the script polls the delivery until
+it ends, then logs whether it opened the pull request, updated it, or changed
+nothing because the files already match. A night that brought nothing home
+sends nothing. Both scripts carry a `--self-test` that runs in the
 repo-guards job, because nothing on a pull request exercises either of them.
 
 The connector is `auth: app` with `delivery_only: true`, bound to the dogfood
@@ -466,7 +469,7 @@ name.
 
 | Kind | Name | Used by | Purpose |
 | --- | --- | --- | --- |
-| Secret | `BOWRAIN_AUTH_TOKEN` | `converge-content.yml` | a `bwt_` workspace API token of a member who manages connectors; `setup-kapi` exports it as the CLI's auth, and the delivery sends it to Bowrain |
+| Secret | `BOWRAIN_AUTH_TOKEN` | `converge-content.yml` | a `bwt_` workspace API token of a member who manages connectors; `setup-kapi` exports it as the CLI's auth (`KAPI_SERVER_TOKEN`), and the delivery sends it to Bowrain |
 | Variable | `DOGFOOD_SYNC_ENABLED` | `converge-content.yml` | must equal `true` or every job skips; no secret is read and no content moves |
 | Variable | `BOWRAIN_DELIVERY_CONNECTOR` | `converge-content.yml` | the id of the delivery-only forge connector above |
 
@@ -478,9 +481,9 @@ reversibly.
 
 | Piece | One-line justification |
 | --- | --- |
-| `l10n-extract` (and the extractors under it) | E-06: a recipe may not name a subprocess |
-| `l10n-context-import` | the store answers every retrieval and every gate, and one command opens a checkout's `.kapi/` layout into it |
-| `l10n-compile` | same; no runtime loads a catalog directly: the SPAs load compiled dictionaries, the emails rendered HTML, the Go binaries embedded MO |
+| `l10n-extract` (and the extractors under it) | The execution trust AD: a recipe may not name a subprocess |
+| `l10n-context-import` | pulls the project context from Bowrain into the local store before the run |
+| `l10n-compile` | compiles catalogs into dictionaries for apps, HTML for emails and embedded MO files for Go |
 | `l10n-converge` | the loop itself, one `kapi up` over the whole recipe |
 | `l10n-build` | the build tier with no loop in it: what the byte gate regenerates and what a pull request may safely have committed back |
 | `l10n-pseudo` | `qps` is a correctness probe, not project content, so it is not a target language |
