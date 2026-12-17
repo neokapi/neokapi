@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/host"
+	"github.com/neokapi/neokapi/host/progresstest"
 )
 
 // The explain command end to end through the root: the Overview with no path, the Reader
@@ -342,6 +343,8 @@ func TestRootHelp_WorkOrder(t *testing.T) {
 func TestBareKapi_PrintsTheMap(t *testing.T) {
 	writeLookProject(t, "", map[string]string{"docs/guide.md": "# Guide\n\nOpen the editor to write.\n"})
 
+	// runRoot includes stderr. A slower run can draw progress lines there.
+	progresstest.Hide(t)
 	bare := runRoot(t)
 	look := runRoot(t, ExplainVerb)
 	assert.Equal(t, look+"\nkapi --help for the commands\n", bare)
