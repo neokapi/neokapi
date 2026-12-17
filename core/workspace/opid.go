@@ -52,6 +52,29 @@ const (
 // has no look-alike characters.
 const crockford = "0123456789abcdefghjkmnpqrstvwxyz"
 
+// OpIDAfter is the id that sorts directly after id, for an operation that
+// takes the place of the one id names and must not sort after anything
+// recorded later. ok is false when id is not a full operation id, or is the
+// last one there is.
+func OpIDAfter(id string) (next string, ok bool) {
+	if len(id) != OpIDLength {
+		return "", false
+	}
+	b := []byte(id)
+	for i := len(b) - 1; i >= 0; i-- {
+		v := strings.IndexByte(crockford, b[i])
+		if v < 0 {
+			return "", false
+		}
+		if v < len(crockford)-1 {
+			b[i] = crockford[v+1]
+			return string(b), true
+		}
+		b[i] = crockford[0]
+	}
+	return "", false
+}
+
 // NewOpID mints an operation id for an operation accepted at the given moment,
 // sorting after the id given as after. An empty after means the log is empty.
 func NewOpID(at time.Time, after string) string {

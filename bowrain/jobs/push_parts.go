@@ -290,7 +290,7 @@ func (t pushTerms) open(ctx context.Context, st PushStores, at pushPlace) (terms
 		WorkspaceID: at.WorkspaceID, ProjectID: at.ProjectID, Stream: at.Stream,
 		Actor: cmp.Or(t.Author, t.Actor), OnBehalfOf: t.OnBehalfOf, Carried: t.Carried, Held: t.Held,
 	}
-	if e := t.Edits; e != nil && len(e.RelationAdds)+len(e.Updates) > 0 && st.Content != nil {
+	if e := t.Edits; st.Content != nil && (len(t.Held.Ops) > 0 || (e != nil && len(e.RelationAdds)+len(e.Updates) > 0)) {
 		out, err := admission.NotInForce(ctx, st.Content.ContextTx(), at.ProjectID)
 		if err != nil {
 			return termspush.Stores{}, termspush.Params{}, fmt.Errorf("read the terms that wait for a review: %w", err)

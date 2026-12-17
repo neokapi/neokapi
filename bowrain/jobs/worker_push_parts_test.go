@@ -13,6 +13,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/neokapi/neokapi/bowrain/termspush"
 	"google.golang.org/protobuf/proto"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
@@ -291,7 +293,7 @@ func TestPushParts_AllPartsLandTogether(t *testing.T) {
 	assert.Equal(t, []string{concepts[0].ID}, recorded, "the create is recorded in the project's log")
 	assert.Equal(t, []string{projector.RuleKindConcept + ":" + concepts[0].ID}, widened, "and its widening")
 
-	open, err := e.ks.ListOpenChangeSetsByOrigin(ctx, partsWorkspace, "kapi-push/concepts")
+	open, err := e.ks.ListOpenChangeSetsByOrigin(ctx, partsWorkspace, termspush.Origin(partsProject, "user-1"))
 	require.NoError(t, err)
 	require.Len(t, open, 1, "the governed edit is one change-set")
 	assert.Equal(t, knowledge.ChangeSetInReview, open[0].Status)
@@ -400,7 +402,7 @@ func TestPushParts_AFailingPartRollsBackTheContent(t *testing.T) {
 			assert.Len(t, e.concepts(t), conceptsBefore, "no terminology edit survived")
 			assert.Equal(t, objectsBefore, e.contextObjects(t), "no ledger object survived")
 			assert.Equal(t, keyBefore, e.contextKey(t), "the context binding rolled back")
-			open, err := e.ks.ListOpenChangeSetsByOrigin(t.Context(), partsWorkspace, "kapi-push/concepts")
+			open, err := e.ks.ListOpenChangeSetsByOrigin(t.Context(), partsWorkspace, termspush.Origin(partsProject, "user-1"))
 			require.NoError(t, err)
 			assert.Empty(t, open, "no change-set survived")
 
@@ -414,15 +416,18 @@ func TestPushParts_AFailingPartRollsBackTheContent(t *testing.T) {
 // The worker records the review gate's verdict on the context operations a
 // push brings, in the push's transaction. A member who may not manage terms
 // keeps a suggestion: the keep is stored, and a verdict in the server's own
-// segment names it. A manager's keep needs none.
+// segment names it. A manager's keep of a term rule waits for its review, and
+// is named in the same way. A manager's keep of a note needs no verdict.
 func TestPushParts_TheLedgerIsJudgedWithThePush(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
 		granted platauth.Permission
+		subject string
 		demoted bool
 	}{
-		{"translator", platauth.PermViewContent | platauth.PermTranslate, true},
-		{"manager", platauth.PermAll, false},
+		{"translator", platauth.PermViewContent | platauth.PermTranslate, "term", true},
+		{"manager", platauth.PermAll, "term", true},
+		{"manager keeping a note", platauth.PermAll, "note", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newPartsEnvGranting(t, tc.granted)
@@ -430,7 +435,7 @@ func TestPushParts_TheLedgerIsJudgedWithThePush(t *testing.T) {
 			at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 			observe := workspace.Op{
 				ID: "000000000000000000000002", Project: "prj_parts", Kind: "context.observe", At: at,
-				Payload: []byte(`{"actor":{"kind":"agent","name":"claude","session":"s1"},"subject":{"kind":"term"}}`),
+				Payload: []byte(`{"actor":{"kind":"agent","name":"claude","session":"s1"},"subject":{"kind":"` + tc.subject + `"}}`),
 			}
 			keep := workspace.Op{
 				ID: "000000000000000000000003", Project: "prj_parts", Kind: "context.keep", At: at,

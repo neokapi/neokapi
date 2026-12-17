@@ -1,6 +1,7 @@
 package admission_test
 
 import (
+	"context"
 	"encoding/json"
 	"testing"
 	"time"
@@ -9,6 +10,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/bowrain/admission"
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/bowrain/termslog"
 	"github.com/neokapi/neokapi/core/contextop"
@@ -224,6 +227,140 @@ func TestReview_OnlyAPersonsPushWaitsForIt(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, []string{mixed.ID}, judged.IDs(contextop.Suggested))
 			assert.NotContains(t, inForce(t, s, proj), "c-pier")
+		})
+	}
+}
+
+// A manager who sends a translator's suggestion again makes its ordinary part
+// take effect, and its governed part waits. Sending it once more changes
+// nothing, also after somebody else wrote the concept.
+func TestReview_AManagerResendsASuggestion(t *testing.T) {
+	for name, open := range backends(t) {
+		t.Run(name, func(t *testing.T) {
+			s := open(t)
+			proj, _ := sharedWorkspace(t, s)
+			p := person(proj.ID, manage)
+			_, err := admit(t, s, p, proj, admission.Batch{Ops: []workspace.Op{changeOp(t, puts(termOf("c-berth", "berth", model.TermApproved)))}})
+			require.NoError(t, err)
+			edited := termOf("c-berth", "berth", model.TermForbidden)
+			edited.Definition = "where a ship lies"
+			op := changeOp(t, puts(edited))
+			_, err = admit(t, s, person(proj.ID, platauth.PermViewContent|platauth.PermTranslate), proj, admission.Batch{Pushed: true, Ops: []workspace.Op{op}})
+			require.NoError(t, err)
+			assert.Empty(t, inForce(t, s, proj)["c-berth"].Definition, "a translator's write waits whole")
+
+			held := &admission.Held{}
+			_, err = admit(t, s, p, proj, admission.Batch{Pushed: true, Ops: []workspace.Op{op}, Held: held})
+			require.NoError(t, err)
+			assert.Equal(t, []string{op.ID}, held.IDs)
+			got := inForce(t, s, proj)["c-berth"]
+			assert.Equal(t, "where a ship lies", got.Definition)
+			assert.Equal(t, model.TermApproved, got.Terms[0].Status)
+
+			later := got
+			later.Definition = "a mooring"
+			_, err = admit(t, s, p, proj, admission.Batch{Ops: []workspace.Op{changeOp(t, puts(later))}})
+			require.NoError(t, err)
+			_, err = admit(t, s, p, proj, admission.Batch{Pushed: true, Ops: []workspace.Op{op}})
+			require.NoError(t, err)
+			assert.Equal(t, "a mooring", inForce(t, s, proj)["c-berth"].Definition)
+		})
+	}
+}
+
+// ledgerOp is an operation of the context ledger as a checkout records it.
+func ledgerOp(t *testing.T, kind contextop.Kind, subject, target string) workspace.Op {
+	t.Helper()
+	at = at.Add(time.Second)
+	body := map[string]any{"actor": map[string]string{"kind": "person"}}
+	if subject != "" {
+		body["subject"] = map[string]any{"kind": subject}
+	}
+	if target != "" {
+		body["target"] = target
+	}
+	payload, err := json.Marshal(body)
+	require.NoError(t, err)
+	return workspace.Op{ID: workspace.NewOpID(at, ""), Project: key, Kind: contextop.OpKindPrefix + string(kind), At: at, Payload: payload}
+}
+
+// The ledger's record of a term rule waits with the rule, since an
+// established record governs too. What puts no term rule in force, or takes
+// none out, does not wait.
+func TestReview_LedgerDecisionsOnTermRules(t *testing.T) {
+	for name, open := range backends(t) {
+		t.Run(name, func(t *testing.T) {
+			s := open(t)
+			proj, _ := sharedWorkspace(t, s)
+			p := person(proj.ID, manage)
+			push := func(op workspace.Op) []string {
+				judged, err := admit(t, s, p, proj, admission.Batch{Pushed: true, Ops: []workspace.Op{op}})
+				require.NoError(t, err)
+				return judged.IDs(contextop.Suggested)
+			}
+			rule, other, note := ledgerOp(t, contextop.KindObserve, "term", ""), ledgerOp(t, contextop.KindObserve, "term", ""), ledgerOp(t, contextop.KindObserve, "note", "")
+			for _, op := range []workspace.Op{rule, other, note} {
+				assert.Empty(t, push(op), "a suggestion governs nothing")
+			}
+			for _, kind := range []contextop.Kind{contextop.KindKeep, contextop.KindEstablish, contextop.KindWiden} {
+				op := ledgerOp(t, kind, "", rule.ID)
+				assert.Equal(t, []string{op.ID}, push(op), kind)
+			}
+			direct := ledgerOp(t, contextop.KindEdit, "term", "")
+			assert.Equal(t, []string{direct.ID}, push(direct))
+			assert.Empty(t, push(ledgerOp(t, contextop.KindDrop, "", other.ID)), "nothing established it")
+			if len(push(ledgerOp(t, contextop.KindKeep, "", note.ID))) > 0 {
+				t.Error("a note is no term rule")
+			}
+
+			kept := ledgerOp(t, contextop.KindKeep, "", rule.ID)
+			_, err := admit(t, s, p, proj, admission.Batch{Ops: []workspace.Op{kept}})
+			require.NoError(t, err)
+			drop := ledgerOp(t, contextop.KindDrop, "", rule.ID)
+			assert.Equal(t, []string{drop.ID}, push(drop), "it takes an established rule out")
+		})
+	}
+}
+
+// Once the change is in force through a merged change-set, the decision that
+// caused the write is established. One whose rule is not in force is left a
+// suggestion, and so is the write itself.
+func TestEstablish_OnlyWhatIsInForce(t *testing.T) {
+	for name, open := range backends(t) {
+		t.Run(name, func(t *testing.T) {
+			s := open(t)
+			proj, _ := sharedWorkspace(t, s)
+			p := person(proj.ID, manage)
+			var ids []string
+			keep := func(id string) workspace.Op {
+				rule := ledgerOp(t, contextop.KindObserve, "term", "")
+				kept := ledgerOp(t, contextop.KindKeep, "", rule.ID)
+				at = at.Add(time.Second)
+				write, err := projector.TermsWrite(key, at, projector.Origin{By: "keep", Cause: kept.ID}, puts(termOf(id, id, model.TermForbidden)))
+				require.NoError(t, err)
+				write.ID = workspace.NewOpID(at, "")
+				held := &admission.Held{}
+				_, err = admit(t, s, p, proj, admission.Batch{Pushed: true, Ops: []workspace.Op{rule, kept, write}, Held: held})
+				require.NoError(t, err)
+				assert.ElementsMatch(t, []string{kept.ID, write.ID}, held.IDs)
+				ids = append(ids, held.IDs...)
+				return kept
+			}
+			merged, replaced := keep("c-merged"), keep("c-replaced")
+			_, err := admit(t, s, p, proj, admission.Batch{Ops: []workspace.Op{changeOp(t, puts(termOf("c-merged", "c-merged", model.TermForbidden)))}})
+			require.NoError(t, err)
+			for range 2 {
+				require.NoError(t, s.InContextTx(t.Context(), func(ctx context.Context, tx platstore.ContextTx) error {
+					return admission.Establish(ctx, tx, proj, ids, "reviewer")
+				}))
+			}
+			admitted := map[string]bool{}
+			for _, e := range gated(t, s, proj).Admitted {
+				admitted[e.Op.ID] = true
+			}
+			assert.True(t, admitted[merged.ID])
+			assert.False(t, admitted[replaced.ID])
+			assert.NotContains(t, inForce(t, s, proj), "c-replaced")
 		})
 	}
 }

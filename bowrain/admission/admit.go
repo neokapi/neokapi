@@ -329,7 +329,9 @@ type logTx struct {
 	// where each lands (landing).
 	wrote batchWrites
 	// kind is who appends, and review holds what waits for a change-set.
-	kind   principal.Kind
+	kind principal.Kind
+	// held are the operations the log held before the append.
+	held   map[string]bool
 	review review
 }
 
@@ -340,7 +342,9 @@ func (l *logTx) Select(ctx context.Context) ([]workspace.Op, error) {
 		return nil, err
 	}
 	out := make([]workspace.Op, 0, len(entries))
+	l.held = make(map[string]bool, len(entries))
 	for _, e := range entries {
+		l.held[e.Op.ID] = true
 		// A verdict counts only as a system write.
 		if e.Op.Kind == workspace.OpGateVerdict && !SystemWrite(e) {
 			continue
@@ -365,13 +369,13 @@ func (l *logTx) Put(ctx context.Context, a contextop.Admission) error {
 			return err
 		}
 	}
-	ordinary, err := l.recordRemainder(ctx, a.Latest)
+	ordinary, err := l.recordRemainder(ctx)
 	if err != nil {
 		return fmt.Errorf("admission: record the ordinary part of what waits for review in project %s: %w", l.project.ID, err)
 	}
 	if len(ordinary) > 0 {
 		a.Admitted = append(slices.Clone(a.Admitted), ordinary...)
-		a.Latest = ordinary[len(ordinary)-1]
+		a.Latest = max(a.Latest, ordinary[len(ordinary)-1])
 	}
 	var record []platstore.ContextObject
 	if len(a.Demoted) > 0 || len(a.Reinstated) > 0 {

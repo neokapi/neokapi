@@ -112,9 +112,6 @@ func propose(ctx context.Context, engine *knowledge.Engine, ks knowledge.Store, 
 	if len(ops) == 0 {
 		return nil
 	}
-	for _, op := range ops {
-		res.Outcome.Waiting = append(res.Outcome.Waiting, waitingTerm(op, ""))
-	}
 	for i := range ops {
 		// A deletion is of the concept as the push found it.
 		if err := knowledge.PinDeleteRevision(ctx, st.Terms, &ops[i]); err != nil {
@@ -125,12 +122,24 @@ func propose(ctx context.Context, engine *knowledge.Engine, ks knowledge.Store, 
 	if err != nil {
 		return err
 	}
+	// A relation to a concept nobody is asked to review, because its creation
+	// was declined, cannot take effect.
+	all = withoutOrphans(all, p.Waits)
+	if len(all) == 0 {
+		return nil
+	}
 	held := knowledge.HeldOps{ProjectID: p.ProjectID, Ops: slices.Clone(p.Held.IDs)}
 	if open != nil && open.Held != nil {
 		held.Ops = append(held.Ops, open.Held.Ops...)
 	}
 	slices.Sort(held.Ops)
 	held.Ops = slices.Compact(held.Ops)
+
+	for _, op := range ops {
+		if containsOp(all, op) {
+			res.Outcome.Waiting = append(res.Outcome.Waiting, waitingTerm(op, ""))
+		}
+	}
 
 	cs := &knowledge.ChangeSet{
 		WorkspaceID: p.WorkspaceID, Name: name, Description: description,
@@ -175,6 +184,28 @@ func propose(ctx context.Context, engine *knowledge.Engine, ks knowledge.Store, 
 	res.Submitted = cs
 	res.Governed, _ = knowledge.ChangeSetIsGoverned(all)
 	return nil
+}
+
+// withoutOrphans drops each relation to a concept that is not in force and
+// that ops do not create.
+func withoutOrphans(ops []knowledge.ChangeSetOp, waits func(string) bool) []knowledge.ChangeSetOp {
+	if waits == nil {
+		return ops
+	}
+	created := map[string]bool{}
+	for _, op := range ops {
+		if op.Op == knowledge.OpConceptCreate {
+			created[waitingTerm(op, "").ConceptID] = true
+		}
+	}
+	return slices.DeleteFunc(ops, func(op knowledge.ChangeSetOp) bool {
+		var body knowledge.RelationAddPayload
+		if op.Op != knowledge.OpRelationAdd || json.Unmarshal(op.Payload, &body) != nil {
+			return false
+		}
+		orphan := func(id string) bool { return waits(id) && !created[id] }
+		return orphan(body.Relation.SourceID) || orphan(body.Relation.TargetID)
+	})
 }
 
 func opsOf(ctx context.Context, ks knowledge.Store, workspaceID, id string) ([]knowledge.ChangeSetOp, error) {

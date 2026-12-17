@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
-	"strings"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
@@ -23,8 +22,9 @@ type Held struct {
 	IDs []string
 }
 
-// lastOpID sorts after every operation id a log holds.
-var lastOpID = strings.Repeat("z", workspace.OpIDLength)
+// newestID is an operation's id moved after every id a log holds. Ids keep
+// their order among themselves, and stay distinct.
+func newestID(id string) string { return "z" + id[min(1, len(id)):] }
 
 // fill reports what waits once the append is judged.
 func (r *review) fill(out *Held, governed []knowledge.ChangeSetOp) {
@@ -34,7 +34,7 @@ func (r *review) fill(out *Held, governed []knowledge.ChangeSetOp) {
 	out.Ops = governed
 	for _, op := range r.waiting {
 		out.IDs = append(out.IDs, op.ID)
-		if cause := causeOf(op); cause != "" {
+		if cause := causeOf(op.Op); cause != "" {
 			out.IDs = append(out.IDs, cause)
 		}
 	}
@@ -108,7 +108,7 @@ func GovernedOps(ctx context.Context, tx platstore.ContextTx, projectID string, 
 	// A keep records the suggestion's steps again, after everything in the
 	// log, so it is judged as the newest operation.
 	kept := op
-	kept.ID = lastOpID
+	kept.ID = newestID(op.ID)
 	after, err := r.view.at(ctx, want, []workspace.Op{kept})
 	if err != nil {
 		return nil, err
@@ -157,7 +157,7 @@ func Establish(ctx context.Context, tx platstore.ContextTx, project Project, ids
 			if subject = causeOf(op); subject == "" {
 				continue
 			}
-			op.ID = lastOpID
+			op.ID = newestID(op.ID)
 		} else if op.Kind != workspace.OpContextReset {
 			continue
 		}
