@@ -130,7 +130,7 @@ func (g *pushGovernor) indexPushedSources(staged []stagedGroup) {
 			if b == nil {
 				continue
 			}
-			blockID := g.rowFor(b)
+			blockID := g.rowFor(group.ItemName, b)
 			if blockID == "" || g.priorSource[blockID] != venue.SourceRevision(b, g.source) {
 				g.writesSource[sourceUnit(group.ItemName, b)] = true
 			}
@@ -143,7 +143,7 @@ func (g *pushGovernor) indexPushedSources(staged []stagedGroup) {
 func (g *pushGovernor) approvesAnySource(staged []stagedGroup) bool {
 	for _, group := range staged {
 		for _, b := range group.Blocks {
-			if b != nil && claimsSourceApproval(b) && !g.holdsSourceApproval(g.rowFor(b), b) {
+			if b != nil && claimsSourceApproval(b) && !g.holdsSourceApproval(g.rowFor(group.ItemName, b), b) {
 				return true
 			}
 		}
@@ -239,7 +239,7 @@ func (g *pushGovernor) vetSources(staged []stagedGroup) {
 			if b == nil || !claimsSourceApproval(b) {
 				continue
 			}
-			blockID := g.rowFor(b)
+			blockID := g.rowFor(group.ItemName, b)
 			if g.holdsSourceApproval(blockID, b) {
 				continue
 			}

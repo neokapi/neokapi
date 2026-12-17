@@ -36,9 +36,9 @@ func TestPushGovernor_IndexesALanguageByItsOwnEdition(t *testing.T) {
 		require.NoError(t, err)
 
 		g.indexRows("ui.json", []*venue.StoredBlock{row})
-		assert.Equal(t, model.TargetStatusEstablished, g.priorStatus[fr])
+		assert.Equal(t, model.TargetStatusEstablished, g.held[heldRef{blockID: fr.BlockID, variant: "fr"}].status)
 		assert.Equal(t, languageRevision("fr", text("Enregistrer")), g.priorRevision[fr])
-		assert.Equal(t, model.TargetStatusTranslated, g.priorStatus[de], "a language held only as a variant")
+		assert.Equal(t, model.TargetStatusTranslated, g.held[heldRef{blockID: de.BlockID, variant: variantText(model.EditionKey{Locale: "de", Tone: "formal"})}].status)
 		assert.Equal(t, languageRevision("de", text("Speichern Sie")), g.priorRevision[de])
 
 		g.indexPushedTargets([]stagedGroup{{ItemName: "ui.json", Blocks: []*model.Block{pushed}}})
