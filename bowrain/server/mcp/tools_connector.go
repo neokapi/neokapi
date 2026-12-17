@@ -124,7 +124,10 @@ func (s *MCPServer) handleConnectorStatus(ctx context.Context, req *mcp.CallTool
 	if input.ConnectorID == "" {
 		return nil, connectorStatusOutput{}, errors.New("connector_id is required")
 	}
-	if err := s.authorizeWorkspace(ctx, req, input.WorkspaceID); err != nil {
+	// Any member may ask. The caller's permissions travel with the call, since
+	// a connector that belongs to a project takes the permission on it.
+	ctx, err := s.authorizeWorkspaceWrite(ctx, req, input.WorkspaceID, 0)
+	if err != nil {
 		return nil, connectorStatusOutput{}, err
 	}
 

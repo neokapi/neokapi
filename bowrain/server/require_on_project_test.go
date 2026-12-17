@@ -54,15 +54,22 @@ func TestRequireOnProject(t *testing.T) {
 	require.Error(t, check(owner, platauth.RoleOwner, platauth.PermManageConnectors), "a deny rule on the project counts")
 	require.NoError(t, check(owner, platauth.RoleOwner, platauth.PermManageProject), "and denies what it names")
 
-	s.AuthStore = unreadableGrants{s.AuthStore}
+	s.AuthStore = unreadableGrants{AuthStore: s.AuthStore}
 	require.Error(t, check(owner, platauth.RoleOwner, platauth.PermManageProject),
 		"a grant that cannot be read refuses, whatever the workspace role holds")
 }
 
-// unreadableGrants is an auth store that cannot read project grants.
-type unreadableGrants struct{ auth.AuthStore }
+// unreadableGrants is an auth store that cannot read project grants, or with
+// only set, those of one project.
+type unreadableGrants struct {
+	auth.AuthStore
+	only string
+}
 
-func (unreadableGrants) ResolveProjectPermissions(context.Context, string, string) (*platauth.ResolvedPermission, error) {
+func (g unreadableGrants) ResolveProjectPermissions(ctx context.Context, projectID, userID string) (*platauth.ResolvedPermission, error) {
+	if g.only != "" && g.only != projectID {
+		return g.AuthStore.ResolveProjectPermissions(ctx, projectID, userID)
+	}
 	return nil, errors.New("connection reset by peer")
 }
 

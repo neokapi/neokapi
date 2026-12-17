@@ -44,10 +44,6 @@ func callAs(userID string) *mcp.CallToolRequest {
 // never reached the connector.
 type recordingConnectors struct{ projects []string }
 
-func (r *recordingConnectors) GetConnector(string, string) (connector.IntegrationConnector, error) {
-	return nil, nil
-}
-
 func (r *recordingConnectors) Fetch(_ context.Context, _, _, projectID string, _ connector.FetchOptions) ([]*connector.ContentItem, error) {
 	r.projects = append(r.projects, projectID)
 	return nil, nil

@@ -23,7 +23,7 @@ import (
 // callCountingConnector hands out one file and counts how it is used.
 type callCountingConnector struct {
 	recordingConnector
-	fetches, publishes int
+	fetches, publishes, lists, probes, checks int
 }
 
 func (r *callCountingConnector) Fetch(context.Context, platconn.FetchOptions) ([]*platconn.ContentItem, error) {

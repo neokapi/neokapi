@@ -16,22 +16,30 @@ import (
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 )
 
-// errConnectorProject reports a caller who may not manage connectors on the
-// project a fetch or publish names or on the one the connector is bound to.
-var errConnectorProject = fmt.Errorf("%w: you need the manage_connectors permission on this project and on the project the connector belongs to", principal.ErrNotPermitted)
+// errConnectorProject reports a caller who may not manage connectors on a
+// project the use affects: the one it names, or the one the connector is
+// bound to.
+var errConnectorProject = fmt.Errorf("%w: you need the manage_connectors permission on the project the connector belongs to and on the project you use it for", principal.ErrNotPermitted)
+
+// errConnectorPermissions reports that the caller's permissions on a project
+// the use affects could not be read. Nothing was learned about the caller.
+var errConnectorPermissions = errors.New("your permissions could not be read; try again")
 
 // checkConnectorUse has the connector service ask connectorUse before every
-// fetch and publish, from the REST routes, gRPC and MCP alike.
+// use of a live connector, from the REST routes, gRPC and MCP alike.
 func (s *Server) checkConnectorUse() {
 	if s.Services != nil && s.Services.Connector != nil {
 		s.Services.Connector.SetUseCheck(s.connectorUse)
 	}
 }
 
-// connectorUse judges a fetch into or a publish from projectID. Both the
-// project and the one the connector is bound to are affected, so the caller
-// needs manage_connectors on each. A context with no member on it is the
-// server's own ingest, which names the bound project and no other.
+// connectorUse judges a use of a connector: a fetch into or a publish from
+// projectID, or for an empty one, a use on the connector's own account. The
+// project and the one the connector is bound to are both affected, so the
+// caller needs manage_connectors on each. The server uses a connector for the
+// project it is bound to and no other, and says so with the system principal
+// of that project (principal.SystemOf). A context that carries neither a
+// member nor that is refused.
 func (s *Server) connectorUse(ctx context.Context, workspaceID, connectorID, projectID string) error {
 	bound, err := s.connectorBinding(ctx, workspaceID, connectorID)
 	if err != nil {
@@ -41,41 +49,84 @@ func (s *Server) connectorUse(ctx context.Context, workspaceID, connectorID, pro
 		return nil
 	}
 	own, _ := principal.FromContext(ctx)
-	if own.UserID == "" {
-		if bound == "" || bound == projectID {
+	if own.Kind == principal.System {
+		if bound != "" && bound == own.ProjectID && (projectID == "" || projectID == bound) {
 			return nil
 		}
 		return errConnectorProject
 	}
+	if own.UserID == "" {
+		return errConnectorProject
+	}
 	for _, id := range []string{projectID, bound} {
-		if id == "" || (id == own.ProjectID && own.Project.Has(platauth.PermManageConnectors)) {
+		if id == "" {
 			continue
 		}
-		p, err := s.principalOn(ctx, own, workspaceID, id)
-		switch {
-		case errors.Is(err, principal.ErrNoMember):
-			return errConnectorProject
-		case err != nil:
-			return fmt.Errorf("read your permissions on the connector's project: %w", err)
-		case !p.Project.Has(platauth.PermManageConnectors):
-			return errConnectorProject
+		if err := s.mayManageConnectors(ctx, own, workspaceID, id); err != nil {
+			return err
 		}
 	}
 	return nil
 }
 
+// connectorRemoval judges removing a connector: the caller needs
+// manage_connectors on the project it is bound to. A config whose secrets no
+// longer decrypt can still be removed, and so can a connector whose project is
+// gone.
+func (s *Server) connectorRemoval(ctx context.Context, workspaceID, connectorID string) error {
+	bound, err := s.connectorBinding(ctx, workspaceID, connectorID, bstore.WithRedactedSecrets())
+	if err != nil {
+		return err
+	}
+	if bound == "" || s.AuthStore == nil {
+		return nil
+	}
+	own, _ := principal.FromContext(ctx)
+	if own.UserID == "" {
+		return errConnectorProject
+	}
+	if s.ContentStore != nil {
+		if _, err := s.ContentStore.GetProject(ctx, bound); errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+	}
+	return s.mayManageConnectors(ctx, own, workspaceID, bound)
+}
+
+// mayManageConnectors refuses a member without manage_connectors on a project
+// of the workspace.
+func (s *Server) mayManageConnectors(ctx context.Context, own principal.Principal, workspaceID, projectID string) error {
+	if projectID == own.ProjectID && own.Project.Has(platauth.PermManageConnectors) {
+		return nil
+	}
+	p, err := s.principalOn(ctx, own, workspaceID, projectID)
+	switch {
+	case errors.Is(err, principal.ErrNoMember):
+		return errConnectorProject
+	case err != nil:
+		return fmt.Errorf("%w: %w", errConnectorPermissions, err)
+	case !p.Project.Has(platauth.PermManageConnectors):
+		return errConnectorProject
+	}
+	return nil
+}
+
 // connectorBinding is the project a connector is bound to, empty for none.
-// The stored config decides. A config that cannot be read or decrypted is an
-// error. The live instance answers for a connector with no stored row.
-func (s *Server) connectorBinding(ctx context.Context, workspaceID, connectorID string) (string, error) {
+// The stored config decides. A config that cannot be read, or decrypted
+// unless opts blank its secrets, is an error. The live instance answers for a
+// connector with no stored row.
+func (s *Server) connectorBinding(ctx context.Context, workspaceID, connectorID string, opts ...bstore.GetOption) (string, error) {
 	if s.ConnectorConfigStore != nil {
-		cfg, err := s.ConnectorConfigStore.Get(ctx, workspaceID, connectorID)
+		cfg, err := s.ConnectorConfigStore.Get(ctx, workspaceID, connectorID, opts...)
 		if err == nil {
 			return cfg.Config["project_id"], nil
 		}
 		if !errors.Is(err, bstore.ErrConnectorConfigNotFound) {
 			return "", fmt.Errorf("read the connector's config: %w", err)
 		}
+	}
+	if s.Services == nil || s.Services.Connector == nil {
+		return "", nil
 	}
 	return s.Services.Connector.BoundProject(workspaceID, connectorID), nil
 }
@@ -114,12 +165,17 @@ func (s *Server) principalOn(ctx context.Context, own principal.Principal, works
 	return p, nil
 }
 
-// connectorRefusal answers a use connectorUse refused with a 403. It returns
-// nil for any other error, and for none.
-func connectorRefusal(c *echo.Context, err error) error {
+// connectorRefusal answers a use connectorUse refused with a 403, and one it
+// could not judge with a 503. It returns nil for any other error, and for
+// none.
+func (s *Server) connectorRefusal(c *echo.Context, err error) error {
+	if errors.Is(err, errConnectorPermissions) {
+		return permissionsUnavailable(c, err)
+	}
 	if !errors.Is(err, errConnectorProject) {
 		return nil
 	}
+	s.emitAuthzDenied(c, platauth.PermManageConnectors, "connector_project")
 	_ = apiErr(c, http.StatusForbidden, errConnectorProject.Error())
 	return errAccessDenied
 }
@@ -128,6 +184,9 @@ func connectorRefusal(c *echo.Context, err error) error {
 func connectorStatusErr(call string, err error) error {
 	if errors.Is(err, errConnectorProject) {
 		return status.Error(codes.PermissionDenied, errConnectorProject.Error())
+	}
+	if errors.Is(err, errConnectorPermissions) {
+		return status.Error(codes.Unavailable, errConnectorPermissions.Error())
 	}
 	return status.Errorf(codes.Internal, "%s: %v", call, err)
 }
