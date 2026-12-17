@@ -197,7 +197,7 @@ PINS = [
         "name": "Keycloak image",
         "where": [("bowrain/docker/keycloak/Dockerfile", r"FROM quay\.io/keycloak/keycloak:(\d+\.\d+\.\d+)-\d+")],
         "latest": ("github-release", "keycloak/keycloak"),
-        "note": "A release that ships guava 33.7.2 or later retires the CVE-2026-102554 entry in .github/trivy/bowrain-keycloak.trivyignore.yaml: take it, drop the entry, and sign in once on the local stack (the dev realm and the e2e suites use this image).",
+        "note": "Update the Keycloak version and digest in the Dockerfile and the Compose files. Check the Trivy exceptions against the new image, build the theme and sign in on the local stack.",
     },
     {
         "name": "actionlint",
