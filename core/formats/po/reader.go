@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"strconv"
 	"strings"
 
 	coreenc "github.com/neokapi/neokapi/core/encoding"
@@ -534,6 +535,20 @@ func attachComments(block *model.Block, entry *poEntry) {
 	}
 }
 
+// pluralTranslation reads the index and text after "msgstr[". Only a complete
+// decimal index can address a translation, since slot zero holds real text.
+func pluralTranslation(rest string) (int, string, bool) {
+	index, text, ok := strings.Cut(rest, "]")
+	if !ok {
+		return 0, "", false
+	}
+	n, err := strconv.ParseUint(strings.TrimSpace(index), 10, strconv.IntSize-1)
+	if err != nil {
+		return 0, "", false
+	}
+	return int(n), unquotePO(strings.TrimSpace(text)), true
+}
+
 // readContentSkeleton does a single-pass parse of the PO file, simultaneously
 // building structured entries, emitting parts, and writing skeleton data.
 // Non-translatable lines (comments, msgctxt, msgid, blank lines) become
@@ -692,20 +707,20 @@ func (r *Reader) readContentSkeleton(ctx context.Context, ch chan<- model.PartRe
 			continue
 		}
 
-		if strings.HasPrefix(line, "msgstr[") {
+		if rest, ok := strings.CutPrefix(line, "msgstr["); ok {
+			n, val, valid := pluralTranslation(rest)
+			if !valid {
+				currentField = fieldNone
+				addLine(line, fieldNone, -1)
+				continue
+			}
 			if current == nil {
 				current = newEntry()
 			}
-			closeBracket := strings.Index(line, "]")
-			if closeBracket > 7 {
-				n := 0
-				_, _ = fmt.Sscanf(line[7:closeBracket], "%d", &n)
-				val := unquotePO(strings.TrimSpace(line[closeBracket+1:]))
-				current.entry.msgstrPlurals[n] = val
-				currentPluralIndex = n
-				currentField = fieldMsgstrPlural
-				addLine(line, fieldMsgstrPlural, n)
-			}
+			current.entry.msgstrPlurals[n] = val
+			currentPluralIndex = n
+			currentField = fieldMsgstrPlural
+			addLine(line, fieldMsgstrPlural, n)
 			continue
 		}
 
@@ -724,6 +739,9 @@ func (r *Reader) readContentSkeleton(ctx context.Context, ch chan<- model.PartRe
 		if strings.HasPrefix(trimmed, "\"") && current != nil {
 			val := unquotePO(trimmed)
 			switch currentField {
+			case fieldNone:
+				// Keep continuations of malformed fields as raw text.
+				addLine(line, fieldNone, -1)
 			case fieldMsgctxt:
 				current.entry.msgctxt += val
 				addLine(line, fieldMsgctxt, -1)
@@ -1098,20 +1116,18 @@ func (r *Reader) parseEntries() []*poEntry {
 			continue
 		}
 
-		if strings.HasPrefix(line, "msgstr[") {
+		if rest, ok := strings.CutPrefix(line, "msgstr["); ok {
+			n, val, valid := pluralTranslation(rest)
+			if !valid {
+				currentField = fieldNone
+				continue
+			}
 			if current == nil {
 				current = &poEntry{msgstrPlurals: make(map[int]string)}
 			}
-			// Parse msgstr[N]
-			closeBracket := strings.Index(line, "]")
-			if closeBracket > 7 {
-				n := 0
-				_, _ = fmt.Sscanf(line[7:closeBracket], "%d", &n)
-				val := unquotePO(strings.TrimSpace(line[closeBracket+1:]))
-				current.msgstrPlurals[n] = val
-				currentPluralIndex = n
-				currentField = fieldMsgstrPlural
-			}
+			current.msgstrPlurals[n] = val
+			currentPluralIndex = n
+			currentField = fieldMsgstrPlural
 			continue
 		}
 

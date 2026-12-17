@@ -2,6 +2,7 @@ package po_test
 
 import (
 	"bytes"
+	"strings"
 	"testing"
 
 	"github.com/neokapi/neokapi/core/formats/po"
@@ -11,14 +12,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestReadMalformed feeds broken, truncated, and garbage PO input and asserts
-// that Open and Read fail cleanly — never panicking. The PO reader is a
-// deliberately tolerant, line-oriented parser (mirroring Okapi's POFilter,
-// which recovers from malformed entries rather than aborting the file), so
-// most of these inputs do not raise a parse error: they are skipped or parsed
-// best-effort. The contract verified here is that any failure surfaces as an
-// error (from Open, or as PartResult.Error on the channel) and never as a
-// panic or a silently swallowed crash.
+// TestReadMalformed checks that the reader recovers from damaged entries
+// or signals an error through Open or PartResult.Error. Neither path may panic.
 func TestReadMalformed(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -38,8 +33,7 @@ func TestReadMalformed(t *testing.T) {
 			input: "msgid \"key\"\nmsgstr \"unterminated\n",
 		},
 		{
-			// A multiline string whose continuation lines are never
-			// terminated — quotes open but the file ends mid-string.
+			// The file ends inside a continuation line.
 			name:  "unterminated multiline string",
 			input: "msgid \"\"\n\"line one\\n\"\n\"line two with no close\nmsgstr \"x\"\n",
 		},
@@ -51,22 +45,15 @@ func TestReadMalformed(t *testing.T) {
 			input: "\"orphaned continuation\"\nmsgid \"k\"\nmsgstr \"v\"\n",
 		},
 		{
-			// "msgstr[" with no closing bracket and no index. The bracket
-			// index parse (strings.Index for "]") returns -1, which the
-			// closeBracket > 7 guard must reject without indexing past the
-			// end of the line.
 			name:  "lone msgstr open bracket no index",
 			input: "msgid \"k\"\nmsgstr[\n",
 		},
 		{
-			// "msgstr[" followed by a non-numeric index. fmt.Sscanf fails
-			// to parse the index; the entry must not panic.
 			name:  "msgstr bracket non-numeric index",
 			input: "msgid \"k\"\nmsgid_plural \"ks\"\nmsgstr[x] \"v\"\n",
 		},
 		{
-			// Random non-PO text. Every line is a continuation/garbage with
-			// no keyword, so no entries are produced — but it must not crash.
+			// There is no keyword to start an entry.
 			name:  "garbage text",
 			input: "definitely not a po file :: {[<>]} \x07\n\tmore junk\n",
 		},
@@ -77,7 +64,7 @@ func TestReadMalformed(t *testing.T) {
 			input: "msgid \"\"\nmsgstr \"Plural-Forms: nplurals=; plural=(\\n\"\n\nmsgid \"k\"\nmsgid_plural \"ks\"\nmsgstr[0] \"a\"\n",
 		},
 		{
-			// Empty input — no entries, but Open and Read must succeed.
+			// Open and Read must accept an empty file.
 			name:  "empty input",
 			input: "",
 		},
@@ -100,8 +87,7 @@ func TestReadMalformed(t *testing.T) {
 			})
 			t.Cleanup(func() { reader.Close() })
 
-			// If Open rejected the input outright, that is a clean failure —
-			// nothing more to drain.
+			// If Open failed, there is no channel to drain.
 			if openErr != nil {
 				return
 			}
@@ -123,7 +109,7 @@ func TestReadMalformed(t *testing.T) {
 
 // TestReadGarbageBinary feeds raw binary/garbage bytes (including a NUL byte
 // and high bytes that defeat UTF-8 detection). Either Open rejects the input
-// while transcoding, or Read drains cleanly — but neither may panic.
+// while transcoding, or Read drains cleanly. Neither may panic.
 func TestReadGarbageBinary(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
@@ -139,7 +125,7 @@ func TestReadGarbageBinary(t *testing.T) {
 	})
 	t.Cleanup(func() { reader.Close() })
 	if openErr != nil {
-		// Open surfaced a transcoding error — a clean rejection, no panic.
+		// Open reported a transcoding error.
 		return
 	}
 
@@ -170,4 +156,38 @@ func TestReadNilReader(t *testing.T) {
 	})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "po:")
+}
+
+func TestMalformedPluralIndexKeepsValidTranslations(t *testing.T) {
+	t.Parallel()
+	for _, field := range []string{"msgstr[x]", "msgstr[0x]", "msgstr[]", "msgstr[", "msgstr[-0]", "msgstr[999999999999999999999]"} {
+		t.Run(field, func(t *testing.T) {
+			input := `msgid ""
+msgstr ""
+"Language: fr\n"
+
+msgid "cat"
+msgid_plural "cats"
+msgstr[0] "chat"
+` + field + ` "invalid"
+" continuation"
+msgstr[1] "chats"
+`
+			blocks := translatableBlocks(readDefault(t, input))
+			require.Len(t, blocks, 2)
+			assert.Equal(t, "chat", blocks[0].TargetText(model.LocaleFrench))
+			assert.Equal(t, "chats", blocks[1].TargetText(model.LocaleFrench))
+			assert.Equal(t, input, skeletonRoundtrip(t, input))
+
+			var targets []string
+			output := noLocaleRoundtrip(t, input, func(b *model.Block) {
+				targets = append(targets, b.TargetText(model.LocaleFrench))
+				if b.Properties["plural-form"] == "singular" {
+					b.SetTargetText(model.LocaleFrench, "un chat")
+				}
+			})
+			assert.Equal(t, []string{"chat", "chats"}, targets)
+			assert.Equal(t, strings.Replace(input, `msgstr[0] "chat"`, `msgstr[0] "un chat"`, 1), output)
+		})
+	}
 }
