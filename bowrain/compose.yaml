@@ -1,6 +1,6 @@
 # Development dependencies: Keycloak OIDC + Mailpit SMTP
 #
-# The bowrain-server and Vite dev server run locally — not in Docker.
+# Run bowrain-server and the Vite dev server on the host.
 #
 # Local dev (Traefik + TLS):
 #   docker compose up -d --wait         # auto-loads compose.override.yaml
@@ -90,7 +90,7 @@ services:
 
   # One-shot: create the job queues (visibility timeout mirrors prod).
   sqs-init:
-    image: amazon/aws-cli:2.43.6
+    image: amazon/aws-cli:2.44.2@sha256:8e55a5c3781f1955396e0192a05385a2f654796a17f77dee5180ea34a7dac315
     depends_on:
       elasticmq:
         condition: service_started
@@ -113,7 +113,7 @@ services:
         echo 'sqs queues ready'
 
   # Standard PostgreSQL 16. The brand knowledge graph runs on the plain-SQL
-  # graph backend, which needs no extension — so dev matches managed
+  # graph backend, which needs no extension. Dev matches managed
   # RDS/Aurora. See bowrain/graph/NOTES.md.
   postgres:
     image: postgres:16-alpine
