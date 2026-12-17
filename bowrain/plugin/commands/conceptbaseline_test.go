@@ -96,3 +96,75 @@ func TestBaselineAfterPush_AGovernedEditStaysProposed(t *testing.T) {
 	assert.Empty(t, second.Updates)
 	assert.Empty(t, second.Creates)
 }
+
+// A project that never pulled cannot have removed what it lacks. Its push adds
+// and edits, and leaves the rest of the workspace as it is.
+func TestPlanConcepts_WithNoBaselineRemovesNothing(t *testing.T) {
+	srv, _ := conceptSyncServer(t)
+	ctx := t.Context()
+	client := apiclient.NewWorkspaceClient(srv.URL, "acme", "proj1", "tok")
+	plan := func(t *testing.T, concepts ...termtypes.Concept) *apiclient.TermsEdits {
+		t.Helper()
+		tb := newProjectTerms(t)
+		for _, c := range concepts {
+			require.NoError(t, tb.AddConcept(ctx, c))
+		}
+		edits, err := PlanConcepts(ctx, client, tb, nil, "")
+		require.NoError(t, err)
+		return edits
+	}
+	term := func(text string, status model.TermStatus) termtypes.Term {
+		return termtypes.Term{Text: text, Locale: "en", Status: status}
+	}
+
+	t.Run("with no terms of its own", func(t *testing.T) {
+		assert.Nil(t, plan(t))
+	})
+	t.Run("with a new concept", func(t *testing.T) {
+		edits := plan(t, termtypes.Concept{ID: "c-new", Terms: []termtypes.Term{term("Widget", model.TermApproved)}})
+		require.NotNil(t, edits)
+		require.Len(t, edits.Creates, 1)
+		assert.Empty(t, edits.Updates)
+		assert.Empty(t, edits.RelationRemoves)
+		assert.Nil(t, edits.Proposal)
+	})
+	t.Run("with part of a concept the workspace holds", func(t *testing.T) {
+		assert.Nil(t, plan(t, termtypes.Concept{ID: "c-greeting", Terms: []termtypes.Term{term("Hi", model.TermApproved)}}))
+	})
+	t.Run("with another term on one", func(t *testing.T) {
+		edits := plan(t, termtypes.Concept{ID: "c-cta", Terms: []termtypes.Term{term("Begin", model.TermApproved)}})
+		require.NotNil(t, edits)
+		assert.Nil(t, edits.Proposal)
+		assert.Empty(t, edits.RelationRemoves)
+		up := updateFor(edits, "c-cta")
+		require.NotNil(t, up)
+		assert.Equal(t, "Call to action.", up.Concept.Definition)
+		require.Len(t, up.Concept.Terms, 2)
+		assert.Equal(t, "Begin", up.Concept.Terms[0].Text)
+		assert.Equal(t, "Get started", up.Concept.Terms[1].Text)
+		assert.True(t, up.Concept.Terms[1].CompetitorTerm)
+		assert.NotNil(t, up.Concept.Terms[1].Validity)
+	})
+	t.Run("with a governed term", func(t *testing.T) {
+		edits := plan(t, termtypes.Concept{ID: "c-cta", Terms: []termtypes.Term{term("Click here", model.TermForbidden)}})
+		require.NotNil(t, edits)
+		require.NotNil(t, edits.Proposal)
+		require.Len(t, edits.Proposal.Ops, 1)
+		assert.Equal(t, "term.add", edits.Proposal.Ops[0].Op)
+	})
+}
+
+// What the project says itself stands over what the workspace holds.
+func TestFillConcept(t *testing.T) {
+	held := termtypes.Concept{Domain: "ui", Definition: "Held.", DoNotTranslate: true, Terms: []termtypes.Term{
+		{Text: "Varsel", Locale: "nb", Status: model.TermForbidden, Note: "held", Gender: "neuter", Forms: []string{"varsler"}},
+	}}
+	local := termtypes.Concept{Definition: "Local.", Terms: []termtypes.Term{{Text: "varsel", Locale: "nb", Status: model.TermApproved, Note: "local"}}}
+	got := fillConcept(local, held)
+	assert.Equal(t, "ui", got.Domain)
+	assert.Equal(t, "Local.", got.Definition)
+	assert.True(t, got.DoNotTranslate)
+	require.Len(t, got.Terms, 1)
+	assert.Equal(t, termtypes.Term{Text: "varsel", Locale: "nb", Status: model.TermApproved, Note: "local", Gender: "neuter", Forms: []string{"varsler"}}, got.Terms[0])
+	assert.Empty(t, local.Terms[0].Gender, "the project's own copy is not changed")
+}
