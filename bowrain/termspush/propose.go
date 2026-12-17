@@ -36,7 +36,18 @@ func IsOrigin(origin string) bool {
 // takes the older one's place. A change that an approved change-set already
 // holds is not proposed twice, and neither is one a reviewer rejected, until
 // it is a different change.
+//
+// The report names too what waits for a person and is in no change-set
+// (admission.Held.Rules).
 func Propose(ctx context.Context, st Stores, p Params, in *apiclient.TermsProposal, res *Result) error {
+	if err := proposeOps(ctx, st, p, in, res); err != nil {
+		return err
+	}
+	res.Outcome.Waiting = append(res.Outcome.Waiting, p.Held.Rules...)
+	return nil
+}
+
+func proposeOps(ctx context.Context, st Stores, p Params, in *apiclient.TermsProposal, res *Result) error {
 	var ops []knowledge.ChangeSetOp
 	name, description := "Terms pushed for review", ""
 	if in != nil {

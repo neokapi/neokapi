@@ -77,12 +77,15 @@ type decideParityPushed struct {
 }
 
 // seedDecideParity stores the parity project as a push leaves it: its
-// collections at their points, each file's blocks, and its ledger.
+// collections at their points, each file's blocks, and its ledger, with the
+// rule the ledger keeps reviewed and in force.
 func seedDecideParity(t *testing.T, e *echo.Echo, cs platstore.ContentStore) string {
 	t.Helper()
-	return seedDecideParityIn(t, cs, "ws", func(pid string) workspace.Remote {
+	pid := seedDecideParityIn(t, cs, "ws", func(pid string) workspace.Remote {
 		return &routeRemote{h: e, base: "/api/v1/ws/" + pid + "/context/objects"}
 	})
+	acceptWaiting(t, cs, pid)
+	return pid
 }
 
 // seedDecideParityIn is seedDecideParity for a project in workspace wsID,

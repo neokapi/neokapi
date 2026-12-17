@@ -51,6 +51,7 @@ func TestContextLogPush_KapisOperationsReachTheServersLog(t *testing.T) {
 	require.NoError(t, err)
 
 	srv, token := newTestServer(t)
+	withPostgresTerms(t, srv)
 	hs := httptest.NewServer(srv.GetEcho())
 	t.Cleanup(hs.Close)
 	proj := &platstore.Project{
@@ -65,6 +66,8 @@ func TestContextLogPush_KapisOperationsReachTheServersLog(t *testing.T) {
 		objects = append(objects, workspace.Object{Name: d.Path, Data: d.Data})
 	}
 	require.NoError(t, contextRemote(t, hs.URL, "test", proj.ID, token).Put(ctx, objects...))
+	// The checkout holds governed terms, which wait for a review.
+	require.Len(t, reviewPushedTerms(t, srv, token), 1)
 
 	log, key, err := srv.ProjectLog(ctx, proj.ID)
 	require.NoError(t, err)

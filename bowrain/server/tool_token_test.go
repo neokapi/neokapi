@@ -239,9 +239,10 @@ func TestToolToken_MintListAndRevoke(t *testing.T) {
 }
 
 // A tool's push that carries a keep a person recorded is stored, and the keep
-// stands as a suggestion: a tool never decides. When the person pushes the
-// same keep with their own sign-in, it takes effect: a judgement is upgraded,
-// never downgraded.
+// stands as a suggestion: a tool never decides. A person's keep of a note takes
+// effect when the person pushes it with their own sign-in: a judgement is
+// upgraded, never downgraded. (A keep of a term rule waits for its review
+// whoever pushes it.)
 func TestToolToken_PushCarryingAPersonsKeepIsUpgradedByThePerson(t *testing.T) {
 	srv, owner := newTestServer(t)
 	ctx := t.Context()
@@ -253,7 +254,7 @@ func TestToolToken_PushCarryingAPersonsKeepIsUpgradedByThePerson(t *testing.T) {
 	_, toolToken := mintTool(t, srv, "dogfood-sync")
 
 	d := newDesktop(t, "site")
-	observed := d.observe(t, "use", "utilise")
+	observed := d.noteAt(t, "Docks are numbered.", nil)
 	kept := d.keep(t, observed.ID)
 	segments := d.push(t)
 	base := "/api/v1/test/" + p.ID + "/context/objects"

@@ -256,7 +256,7 @@ func proposePushTerms(ctx context.Context, st PushStores, at pushPlace, t pushTe
 	if t.Edits != nil {
 		in = t.Edits.Proposal
 	}
-	if (in == nil || len(in.Ops) == 0) && len(t.Held.Ops) == 0 {
+	if (in == nil || len(in.Ops) == 0) && t.Held.Empty() {
 		return res, nil
 	}
 	stores, params, err := t.open(ctx, st, at)

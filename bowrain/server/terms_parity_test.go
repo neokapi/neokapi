@@ -115,7 +115,7 @@ func TestTermsParity_AWebEditIsTheSameHistoryAsAKapiEdit(t *testing.T) {
 	for _, d := range pkg.Layout {
 		objects = append(objects, workspace.Object{Name: d.Path, Data: d.Data})
 	}
-	require.NoError(t, contextRemote(t, hs.URL, "test", proj.ID, token).Put(ctx, objects...))
+	recordCheckout(t, srv, proj.ID, "test-user", objects...)
 
 	// The push brought the checkout's concepts into the workspace's terms, at
 	// the same ids: the rows are what the pushed log folds to.
@@ -155,7 +155,7 @@ func TestTermsParity_AWebEditIsTheSameHistoryAsAKapiEdit(t *testing.T) {
 	for _, d := range kapiPkg.Layout {
 		kapiObjects = append(kapiObjects, workspace.Object{Name: d.Path, Data: d.Data})
 	}
-	require.NoError(t, contextRemote(t, hs.URL, "test", kapiCopy.ID, token).Put(ctx, kapiObjects...))
+	recordCheckout(t, srv, kapiCopy.ID, "test-user", kapiObjects...)
 	kapiLog, kapiKey, err := srv.ProjectLog(ctx, kapiCopy.ID)
 	require.NoError(t, err)
 	require.Equal(t, w.Key(), kapiKey)

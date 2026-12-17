@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"sync"
 	"testing"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
+	"github.com/neokapi/neokapi/bowrain/core/store"
 	bevent "github.com/neokapi/neokapi/bowrain/event"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
@@ -174,6 +176,8 @@ func TestContextEvents_PushIsRecorded_Postgres(t *testing.T) {
 	require.True(t, ok)
 	names, err := cos.ListContextObjects(t.Context(), pid, workspace.RemoteLogDir)
 	require.NoError(t, err)
+	// The kept rule waits for a review, which the server's own segment says.
+	names = slices.DeleteFunc(names, func(n string) bool { return workspace.SegmentWriter(n) == store.ServerWriter })
 	require.Len(t, names, 1)
 	obj, err := cos.GetContextObject(t.Context(), pid, names[0])
 	require.NoError(t, err)

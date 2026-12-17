@@ -155,6 +155,7 @@ func seedOverviewParity(t *testing.T, srv *Server, e *echo.Echo, cs platstore.Co
 	caller.perms |= contextObjectWritePermission
 	caller.userID = "asgeir"
 	require.NoError(t, r.Put(ctx, workspace.Object{Name: workspace.SegmentName("desktop", ops[0].ID), Data: segment}))
+	acceptWaiting(t, cs, p.ID)
 	caller.perms, caller.userID = perms, user
 	return p.ID
 }

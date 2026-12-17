@@ -8,8 +8,11 @@ import (
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
+	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/projector"
+	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/core/workspace"
+	"github.com/neokapi/neokapi/terms/termtypes"
 )
 
 // Held is what one pushed append leaves waiting for a review.
@@ -20,38 +23,75 @@ type Held struct {
 	// IDs are the operations Ops decides: the waiting terms writes and
 	// resets, and the ledger decisions the writes carry out.
 	IDs []string
+	// Rules are the waiting decisions on term rules that no change-set holds,
+	// because they make no terms write. A second person decides them in the
+	// project's context review.
+	Rules []venue.WaitingTerm
 }
+
+// Empty reports that nothing waits.
+func (h Held) Empty() bool { return len(h.Ops) == 0 && len(h.Rules) == 0 }
 
 // newestID is an operation's id moved after every id a log holds. Ids keep
 // their order among themselves, and stay distinct.
 func newestID(id string) string { return "z" + id[min(1, len(id)):] }
 
-// fill reports what waits once the append is judged.
-func (r *review) fill(out *Held, governed []knowledge.ChangeSetOp) {
-	if out == nil || len(r.waiting) == 0 {
+// fill reports what waits once the append is judged. texts are the terms of
+// the concepts the waiting terms writes change: a decision on a rule for one
+// of them is carried out by the write, so the change-set decides both. The
+// write itself need not name the decision (kapi records it as an apply).
+func (r *review) fill(out *Held, governed []knowledge.ChangeSetOp, texts map[string]bool) {
+	if out == nil {
 		return
 	}
 	out.Ops = governed
 	for _, op := range r.waiting {
 		out.IDs = append(out.IDs, op.ID)
-		if cause := causeOf(op.Op); cause != "" {
-			out.IDs = append(out.IDs, cause)
+	}
+	for _, op := range r.decisions {
+		term := r.ruleTerm(op)
+		if texts[term] {
+			out.IDs = append(out.IDs, op.ID)
+			continue
 		}
+		out.Rules = append(out.Rules, venue.WaitingTerm{Change: op.Kind, Term: term})
 	}
 	slices.Sort(out.IDs)
 	out.IDs = slices.Compact(out.IDs)
 }
 
-// causeOf is the context operation a store write carries out, "" when it
-// names none.
-func causeOf(op workspace.Op) string {
-	var body struct {
-		Origin projector.Origin `json:"origin"`
+func addTexts(out map[string]bool, concepts ...termtypes.Concept) {
+	for _, c := range concepts {
+		for _, t := range c.Terms {
+			out[t.Text] = true
+		}
 	}
-	if json.Unmarshal(op.Payload, &body) != nil {
-		return ""
+}
+
+// ruleTerm is the term a waiting decision is about, "" when its rule states
+// none.
+func (r *review) ruleTerm(op workspace.Op) string {
+	for _, from := range []workspace.Op{op, r.bearers[op.ID]} {
+		var body struct {
+			Subject struct {
+				Term struct {
+					Term string `json:"term"`
+				} `json:"term"`
+			} `json:"subject"`
+		}
+		if json.Unmarshal(from.Payload, &body) == nil && body.Subject.Term.Term != "" {
+			return body.Subject.Term.Term
+		}
 	}
-	return body.Origin.Cause
+	return ""
+}
+
+// noteBearer keeps the operation that states the rule op decides.
+func (r *review) noteBearer(op string, bearer workspace.Op) {
+	if r.bearers == nil {
+		r.bearers = map[string]workspace.Op{}
+	}
+	r.bearers[op] = bearer
 }
 
 // NotInForce names the concepts a project's log puts that are not in force
@@ -147,29 +187,43 @@ func Establish(ctx context.Context, tx platstore.ContextTx, project Project, ids
 	demoted := workspace.Demoted(verdicts)
 	r := &review{view: &termsView{tx: tx, project: project.ID}}
 	met := map[string]bool{}
+	// open holds, for each term a write among ids is about, whether the write
+	// would still change something governed.
+	open := map[string]bool{}
 	for _, id := range ids {
 		op, ok := byID[id]
-		if !ok {
+		if !ok || (op.Kind != projector.KindTerms && op.Kind != workspace.OpContextReset) {
 			continue
 		}
-		subject := id
 		if op.Kind == projector.KindTerms {
-			if subject = causeOf(op); subject == "" {
-				continue
-			}
 			op.ID = newestID(op.ID)
-		} else if op.Kind != workspace.OpContextReset {
-			continue
 		}
-		governed, err := r.leaves(ctx, op)
+		leaves, err := r.leaves(ctx, op)
 		if err != nil {
 			return err
 		}
-		if was, seen := met[subject]; seen {
-			met[subject] = was && !governed
-		} else {
-			met[subject] = !governed
+		if op.Kind == workspace.OpContextReset {
+			met[id] = !leaves
+			continue
 		}
+		texts, err := r.textsOf(ctx, op, byID)
+		if err != nil {
+			return err
+		}
+		for text := range texts {
+			open[text] = open[text] || leaves
+		}
+	}
+	for _, id := range ids {
+		op, ok := byID[id]
+		if rule, err := contextop.RuleOf(op.Kind); !ok || err != nil || !rule.Context() || op.Kind == workspace.OpContextReset {
+			continue
+		}
+		if _, bearer := ledgerRule(op, byID); bearer != "" {
+			r.noteBearer(id, byID[bearer])
+		}
+		leaves, written := open[r.ruleTerm(op)]
+		met[id] = written && !leaves
 	}
 	var out []string
 	for _, id := range ids {
@@ -192,6 +246,31 @@ func Establish(ctx context.Context, tx platstore.ContextTx, project Project, ids
 		return fmt.Errorf("admission: establish what a merged change-set decided in project %s: %w", project.ID, err)
 	}
 	return nil
+}
+
+// textsOf is the terms the concepts a write touches have held in any version
+// the log has of them.
+func (r *review) textsOf(ctx context.Context, op workspace.Op, log map[string]workspace.Op) (map[string]bool, error) {
+	touched, err := r.footprint(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+	ids, out := setOf(touched.concepts), map[string]bool{}
+	for _, o := range log {
+		if o.Kind != projector.KindTerms {
+			continue
+		}
+		change, err := projector.TermsChangeOf(ctx, r.view.blobs(r.view.project), o)
+		if err != nil {
+			return nil, err
+		}
+		for _, c := range change.PutConcepts {
+			if ids[c.ID] {
+				addTexts(out, c)
+			}
+		}
+	}
+	return out, nil
 }
 
 // leaves reports whether op would still make a governed change.

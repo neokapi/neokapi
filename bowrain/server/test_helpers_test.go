@@ -19,6 +19,7 @@ import (
 	"github.com/labstack/echo/v5"
 	"github.com/neokapi/neokapi/bowrain/auth"
 	"github.com/neokapi/neokapi/bowrain/jobs"
+	"github.com/neokapi/neokapi/bowrain/knowledge"
 	sqlmemory "github.com/neokapi/neokapi/bowrain/memory"
 	"github.com/neokapi/neokapi/bowrain/service"
 	"github.com/neokapi/neokapi/bowrain/storage"
@@ -59,6 +60,9 @@ func initTestStoresOnDB(t *testing.T, srv *Server, db *storage.PgDB) {
 	// GitHub App installation ownership, as in production wiring — the record
 	// the post-install setup endpoints gate on.
 	srv.ForgeInstallationStore = bstore.NewForgeInstallationStore(db.DB)
+	ks, err := knowledge.NewPostgresKnowledgeStore(db)
+	require.NoError(t, err)
+	srv.KnowledgeStore = ks
 	srv.PRImpactHeads = bstore.NewPRImpactHeadStore(db.DB)
 	srv.ConnectorDeliveries = bstore.NewConnectorDeliveryStore(db.DB)
 

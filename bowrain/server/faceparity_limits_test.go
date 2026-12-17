@@ -103,7 +103,7 @@ func TestFaceParity_ServerBlockLimitMatchesTheCheckout(t *testing.T) {
 	for _, d := range pkg.Layout {
 		objects = append(objects, workspace.Object{Name: d.Path, Data: d.Data})
 	}
-	require.NoError(t, contextRemote(t, hs.URL, "test", proj.ID, token).Put(ctx, objects...))
+	recordCheckout(t, srv, proj.ID, "test-user", objects...)
 
 	col := &platstore.Collection{
 		ID: proj.ID + "-docs", ProjectID: proj.ID, Name: "Docs", Kind: platstore.CollectionUploaded,

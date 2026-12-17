@@ -42,6 +42,10 @@ type review struct {
 	// and waiting those this gate holds.
 	applied []workspace.Op
 	waiting []waitingOp
+	// decisions are the waiting operations on the ledger's and the widened
+	// term rules. bearers holds, for each, the operation that states its rule.
+	decisions []workspace.Op
+	bearers   map[string]workspace.Op
 	// touched is what the waiting operations name.
 	touched footprint
 	// rules are the term rules in force beside the concepts, read once.
@@ -81,6 +85,9 @@ func (r *review) why(ctx context.Context, op workspace.Op, byID map[string]works
 		return "", err
 	}
 	if op.Kind != projector.KindTerms && op.Kind != workspace.OpContextReset {
+		if ruled != "" {
+			r.decisions = append(r.decisions, op)
+		}
 		return ruled, nil
 	}
 	want, err := r.footprint(ctx, op)
@@ -157,6 +164,7 @@ func (r *review) dangling(ctx context.Context, op workspace.Op, after termsState
 // it was read from.
 func (r *review) remainder(ctx context.Context, key workspace.ProjectKey, held *Held) ([]workspace.Op, error) {
 	if len(r.waiting) == 0 {
+		r.fill(held, nil, nil)
 		return nil, nil
 	}
 	waiting := make([]workspace.Op, 0, len(r.waiting))
@@ -182,7 +190,11 @@ func (r *review) remainder(ctx context.Context, key workspace.ProjectKey, held *
 	if err != nil {
 		return nil, err
 	}
-	r.fill(held, append(change.governed, joins...))
+	texts := map[string]bool{}
+	for _, state := range []termsState{before, after} {
+		addTexts(texts, slices.Collect(maps.Values(state.concepts))...)
+	}
+	r.fill(held, append(change.governed, joins...), texts)
 	if again {
 		// The ordinary part of an operation sent again is what it still
 		// changes at its own place in the log: nothing, once it was recorded

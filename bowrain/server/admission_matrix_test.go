@@ -179,6 +179,9 @@ type matrixEntry struct {
 	// ActorPayload reports that the pushed operation's payload names its
 	// actor, so a payload that disagrees with the push's stamp applies.
 	ActorPayload bool
+	// Reviewed reports that the write is a pushed governed terms change, which
+	// waits for a second person even when its author may govern terms.
+	Reviewed bool
 	// Claim reports that a claim token reaches the entry point.
 	Claim bool
 	// OwnersWork reports that the item the write decides was pushed in
@@ -348,6 +351,10 @@ func expectedOutcome(e matrixEntry, c matrixCell) matrixOutcome {
 		return outAdmitted
 	}
 	if perm.Has(e.Govern) && actorDecides(p) {
+		if e.Reviewed {
+			// A pushed governed change waits for a second person.
+			return outSuggested
+		}
 		return outAdmitted
 	}
 	return outSuggested

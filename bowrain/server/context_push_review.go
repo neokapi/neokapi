@@ -26,7 +26,7 @@ import (
 // same operations again, which wait again and are proposed. It returns nil
 // when nothing waits.
 func (s *Server) proposeHeldTerms(ctx context.Context, wsSlug, projectID string, p principal.Principal, held admission.Held) (*venue.PushTermsOutcome, error) {
-	if len(held.Ops) == 0 {
+	if held.Empty() {
 		return nil, nil
 	}
 	if s.KnowledgeStore == nil || s.wsStores == nil {

@@ -106,12 +106,11 @@ func TestFaceParity_ServerGovernanceMatchesTheCheckout(t *testing.T) {
 
 	pkg, _, err := a.ProjectContextPackage(ctx, p.Recipe)
 	require.NoError(t, err)
-	remote := contextRemote(t, hs.URL, "test", proj.ID, token)
 	var objects []workspace.Object
 	for _, d := range pkg.Layout {
 		objects = append(objects, workspace.Object{Name: d.Path, Data: d.Data})
 	}
-	require.NoError(t, remote.Put(ctx, objects...))
+	recordCheckout(t, srv, proj.ID, "test-user", objects...)
 
 	d := local.Decision
 	document := d.Path

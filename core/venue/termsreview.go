@@ -3,6 +3,7 @@ package venue
 import (
 	"fmt"
 	"io"
+	"strings"
 )
 
 // termsReviewShown bounds the changes a text report names. The outcome holds
@@ -36,6 +37,8 @@ func writeTermsChanges(w io.Writer, heading string, changes []WaitingTerm) {
 		}
 		if c.ChangesetID != "" {
 			line += " (change-set " + c.ChangesetID + ")"
+		} else if strings.HasPrefix(c.Change, "context.") {
+			line += " (in the project's context review)"
 		}
 		fmt.Fprintln(w, line)
 	}
@@ -62,6 +65,9 @@ func termsChangeName(change string) string {
 		return "new relation"
 	case "relation.remove":
 		return "relation removal"
+	}
+	if strings.HasPrefix(change, "context.") {
+		return "rule decision"
 	}
 	return change
 }

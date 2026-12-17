@@ -526,6 +526,21 @@ func (d *desktop) observeAt(t *testing.T, term, instead string, point map[string
 	return r
 }
 
+// noteAt records a note at a point, which governs no term, so a keep of it
+// waits for no review.
+func (d *desktop) noteAt(t *testing.T, text string, point map[string]string) contextop.Record {
+	t.Helper()
+	r, err := contextop.NewLedger(d.ws, nil).Append(t.Context(), contextop.Record{
+		Project: d.key,
+		Actor:   optypes.Actor{Kind: optypes.ActorPerson, Name: "asgeir"},
+		Kind:    contextop.KindObserve,
+		Subject: optypes.Subject{Kind: optypes.SubjectNote, Text: text},
+		Scope:   contextop.Scope{Coordinates: point},
+	})
+	require.NoError(t, err)
+	return r
+}
+
 // keep records a person keeping a suggestion, and returns the keep's id.
 func (d *desktop) keep(t *testing.T, id string) string {
 	t.Helper()
@@ -563,9 +578,10 @@ func TestContextLedger_DecisionsStayInReach_SQLite(t *testing.T) {
 	r := &routeRemote{h: e, base: "/api/v1/ws/" + pid + "/context/objects"}
 
 	d := newDesktop(t, "site")
-	atAcme := d.observeAt(t, "use", "utilise", map[string]string{"brand": "acme"})
+	atAcme := d.noteAt(t, "Docks are numbered.", map[string]string{"brand": "acme"})
 	keptAtAcme := d.keep(t, atAcme.ID)
-	atOther := d.observeAt(t, "sign in", "login", map[string]string{"brand": "other"})
+	ruleAtAcme := d.observeAt(t, "use", "utilise", map[string]string{"brand": "acme"})
+	atOther := d.noteAt(t, "Berths are lettered.", map[string]string{"brand": "other"})
 	require.NoError(t, r.Put(ctx, d.push(t)...), "a decision at acme and a suggestion at other")
 
 	keptAtOther := d.keep(t, atOther.ID)
@@ -580,7 +596,7 @@ func TestContextLedger_DecisionsStayInReach_SQLite(t *testing.T) {
 	kept, err := ledger.Append(ctx, contextop.Record{Kind: contextop.KindKeep, Target: atOther.ID})
 	require.NoError(t, err)
 	assert.True(t, suggestedOps(t, cs, pid)[kept.ID], "a keep at another brand through the server is a suggestion")
-	dropped, err := ledger.Append(ctx, contextop.Record{Kind: contextop.KindDrop, Target: atAcme.ID})
+	dropped, err := ledger.Append(ctx, contextop.Record{Kind: contextop.KindDrop, Target: ruleAtAcme.ID})
 	require.NoError(t, err)
 	assert.False(t, suggestedOps(t, cs, pid)[dropped.ID], "a decision at acme is the custodian's")
 

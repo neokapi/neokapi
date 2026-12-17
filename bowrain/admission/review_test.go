@@ -268,6 +268,14 @@ func TestReview_AManagerResendsASuggestion(t *testing.T) {
 	}
 }
 
+// termRuleOp is an agent's suggestion to stop using term.
+func termRuleOp(t *testing.T, term string) workspace.Op {
+	t.Helper()
+	op := ledgerOp(t, contextop.KindObserve, "", "")
+	op.Payload = []byte(`{"actor":{"kind":"person"},"subject":{"kind":"term","term":{"term":"` + term + `","replacement":"x"}}}`)
+	return op
+}
+
 // ledgerOp is an operation of the context ledger as a checkout records it.
 func ledgerOp(t *testing.T, kind contextop.Kind, subject, target string) workspace.Op {
 	t.Helper()
@@ -333,10 +341,10 @@ func TestEstablish_OnlyWhatIsInForce(t *testing.T) {
 			p := person(proj.ID, manage)
 			var ids []string
 			keep := func(id string) workspace.Op {
-				rule := ledgerOp(t, contextop.KindObserve, "term", "")
+				rule := termRuleOp(t, id)
 				kept := ledgerOp(t, contextop.KindKeep, "", rule.ID)
 				at = at.Add(time.Second)
-				write, err := projector.TermsWrite(key, at, projector.Origin{By: "keep", Cause: kept.ID}, puts(termOf(id, id, model.TermForbidden)))
+				write, err := projector.TermsWrite(key, at, projector.Origin{By: "apply"}, puts(termOf(id, id, model.TermForbidden)))
 				require.NoError(t, err)
 				write.ID = workspace.NewOpID(at, "")
 				held := &admission.Held{}

@@ -45,7 +45,9 @@ type WaitingTerm struct {
 	ConceptID string `json:"concept_id,omitempty"`
 	// Term is the text the change is about, when it is about a term.
 	Term string `json:"term,omitempty"`
-	// Change is the kind of change, as a change-set names its operations.
+	// Change is the kind of change, as a change-set names its operations. A
+	// decision on a rule that no change-set holds has the kind of its
+	// operation in the context ledger.
 	Change string `json:"change"`
 	// ChangesetID is the change-set that decides it, or that declined it.
 	ChangesetID string `json:"changeset_id,omitempty"`

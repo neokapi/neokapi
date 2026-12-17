@@ -169,17 +169,24 @@ func TestTermsGate_APushedEditIsReviewedByItsPushersRole(t *testing.T) {
 	assert.Equal(t, model.TermForbidden, termStatus(t, s, "c-berth"), "the kept suggestion took effect")
 	assert.Equal(t, model.TermForbidden, foldedStatus(t, s, p.ID, "c-berth"))
 
-	// The manager's own pushed edit takes effect at once.
+	// The manager's own pushed edit waits in a change-set, and the list names
+	// nothing a change-set decides. The owner is the only reviewer, so the
+	// owner may approve it.
 	preferred := berth
 	preferred.Terms = []termtypes.Term{{Text: "berth", Locale: "en", Status: model.TermPreferred}}
 	require.NoError(t, co.w.Terms().AddConcept(ctx, preferred))
 	co.push(t, hs.URL, p.ID, owner)
-	assert.Equal(t, model.TermPreferred, termStatus(t, s, "c-berth"))
-
+	assert.Equal(t, model.TermForbidden, termStatus(t, s, "c-berth"))
+	assert.Equal(t, model.TermForbidden, foldedStatus(t, s, p.ID, "c-berth"))
 	rec = memoryReq(t, s, http.MethodGet, "/api/v1/test/"+p.ID+"/terms/suggestions", owner, "")
 	require.Equal(t, http.StatusOK, rec.Code)
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &list))
 	assert.Empty(t, list.Suggestions)
+	sets := reviewPushedTerms(t, s, owner)
+	require.Len(t, sets, 1)
+	assert.Equal(t, "test-user", sets[0].CreatedBy)
+	assert.Equal(t, model.TermPreferred, termStatus(t, s, "c-berth"))
+	assert.Equal(t, model.TermPreferred, foldedStatus(t, s, p.ID, "c-berth"))
 }
 
 // A translator's voice profile edit is accepted at the push and demoted by

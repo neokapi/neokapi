@@ -51,6 +51,9 @@ func (r *review) ruled(ctx context.Context, op workspace.Op, byID map[string]wor
 		governed, err = r.resetsRule(ctx, op, byID)
 	default:
 		states, bearer := ledgerRule(op, byID)
+		if bearer != "" {
+			r.noteBearer(op.ID, byID[bearer])
+		}
 		governed = states || (bearer != "" && liftsRule(op.Kind) && r.rules.ledger[bearer])
 	}
 	if err != nil || !governed {

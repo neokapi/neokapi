@@ -113,7 +113,7 @@ func TestVoiceParity_AWebEditIsTheSameHistoryAsAKapiEdit(t *testing.T) {
 	}
 	require.NoError(t, cs.CreateProject(ctx, proj))
 	pushRecipe(t, cs, proj.ID, before.Recipe)
-	require.NoError(t, contextRemote(t, hs.URL, "test", proj.ID, token).Put(ctx, contextPackage(t, b, before.Recipe)...))
+	recordCheckout(t, srv, proj.ID, "test-user", contextPackage(t, b, before.Recipe)...)
 
 	// The web approval of the same translation.
 	blk := &model.Block{ID: fixture.DecisionKey, Translatable: true}
@@ -168,7 +168,7 @@ func TestVoiceParity_AWebEditIsTheSameHistoryAsAKapiEdit(t *testing.T) {
 		WorkspaceID: "test-ws", Properties: map[string]string{},
 	}
 	require.NoError(t, cs.CreateProject(ctx, kapiCopy))
-	require.NoError(t, contextRemote(t, hs.URL, "test", kapiCopy.ID, token).Put(ctx, kapiPackage...))
+	recordCheckout(t, srv, kapiCopy.ID, "test-user", kapiPackage...)
 
 	// The same log: an edit record naming the same change and fingerprint,
 	// and a voice.write putting the same profile under the same id.
