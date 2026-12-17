@@ -160,6 +160,11 @@ it, so the server stores one concept. The same holds for a relation.
 - The server keeps one range of ids for its own copies of terms. A push that
   names an id in that range is refused, whether an edit, the proposal or a log
   operation names it. So is one with a date outside the years 1 to 9998 in UTC.
+- A log operation may build on an earlier one of the same push, as a relation
+  between two new concepts does. It needs the rights both operations need, so it
+  stands as a suggestion when the earlier one does. A relation to a concept that
+  neither the workspace nor the push holds is refused, and so is the removal of
+  one.
 - A create under an id the workspace holds changes nothing when the two are
   equal. Otherwise it is an edit of that concept, under the rules of an edit: a
   governed change is refused and travels in the proposal.

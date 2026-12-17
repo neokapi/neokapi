@@ -320,6 +320,9 @@ type logTx struct {
 	pusher  platstore.Pusher
 	batch   Batch
 	reach   reach
+	// wrote is what the operations judged so far in this append put, by
+	// where each lands (landing).
+	wrote batchWrites
 }
 
 // Select implements contextop.LogTx.
@@ -463,6 +466,10 @@ func (l *logTx) landing(ctx context.Context, op workspace.Op, rule contextop.Kin
 				if err != nil {
 					return contextop.Landing{}, err
 				}
+				if put, ok := l.wrote.relations[t.relation]; ok {
+					joined, held = append(slices.Clone(joined), put.joins...), true
+					add(put.lands)
+				}
 				if !held && !t.mayCreate {
 					return contextop.Landing{}, fmt.Errorf("relation %s is held by no project, so where its removal lands cannot be read", t.relation)
 				}
@@ -473,12 +480,17 @@ func (l *logTx) landing(ctx context.Context, op workspace.Op, rule contextop.Kin
 				if err != nil {
 					return contextop.Landing{}, err
 				}
+				if lands, ok := l.wrote.concepts[id]; ok {
+					held = true
+					add(lands)
+				}
 				if !held && !t.mayCreate {
 					return contextop.Landing{}, fmt.Errorf("concept %s is held by no project, so where the write lands cannot be read", id)
 				}
 				add(projects)
 			}
 		}
+		l.wrote.record(change, out.Projects)
 		return out, nil
 	}
 	return contextop.Landing{}, nil
