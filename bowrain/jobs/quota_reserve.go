@@ -14,13 +14,16 @@ import (
 type chunkReservation struct {
 	store QuotaReserver
 	id    int64
+	// released is set by the first release.
+	released bool
 }
 
-// release gives the reservation back. A failure leaves it to expire.
+// release gives the reservation back, once. A failure leaves it to expire.
 func (r *chunkReservation) release(ctx context.Context) {
-	if r == nil {
+	if r == nil || r.released {
 		return
 	}
+	r.released = true
 	if err := r.store.ReleaseQuota(context.WithoutCancel(ctx), r.id); err != nil {
 		slog.WarnContext(ctx, "releasing a quota reservation failed; it expires", "error", err)
 	}

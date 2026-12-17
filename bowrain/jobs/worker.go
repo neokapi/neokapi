@@ -398,7 +398,12 @@ func runWorkerLoop(ctx context.Context, deps *WorkerDeps) {
 		// tag Transaction reads off the context, and a per-job name would
 		// aggregate nothing.
 		traceCtx, endTrace := observe.Transaction(jobCtx, "queue.task", queueLabel)
-		processErr := processJobWithDeps(traceCtx, deps, jobID)
+		// A panic in the job's own work is handled inside, as a failure of the
+		// job. One raised outside it, around the claim or the bookkeeping, ends
+		// here, and the stale-job sweeper picks the row up.
+		processErr := containWork(traceCtx, queueLabel, func(ctx context.Context) error {
+			return processJobWithDeps(ctx, deps, jobID)
+		})
 		endTrace(processErr)
 		observe.JobsInFlight.WithLabelValues(queueLabel).Dec()
 		stopDrain()
@@ -472,14 +477,20 @@ func runWorkerLoop(ctx context.Context, deps *WorkerDeps) {
 				slog.ErrorContext(postCtx, "job failed", "job_id", jobID, "error", processErr)
 				// Permanent failure (or exhausted retries): report to Sentry, tagged
 				// with the job ID so it resolves from the client-visible reference.
-				observe.CaptureError(processErr, jobID, map[string]string{"kind": "job", "job_id": jobID})
+				// A panic was reported with its stack when it was caught.
+				if !panicked(processErr) {
+					observe.CaptureError(processErr, jobID, map[string]string{"kind": "job", "job_id": jobID})
+				}
 			}
 			observe.ObserveJob(queueLabel, "failed", jobStart)
 			// …and tell the people waiting on it. This is the one branch that
 			// has ruled out both retry and deferral, so it fires once per job
 			// rather than once per attempt, the difference between a summons
 			// and a burst of mail on a flaky provider.
-			announceJobFailure(postCtx, deps, jobID, processErr)
+			_ = observe.Contain(postCtx, "job failure event", func() error {
+				announceJobFailure(postCtx, deps, jobID, processErr)
+				return nil
+			})
 		} else {
 			observe.ObserveJob(queueLabel, "success", jobStart)
 		}
@@ -519,14 +530,18 @@ func processJobWithDeps(ctx context.Context, deps *WorkerDeps, jobID string) err
 
 	// Route sync-push jobs to the dedicated handler.
 	if job.ItemName == "__sync_push__" {
-		return processSyncPushJob(ctx, deps, job)
+		return containHandler(ctx, deps, job, epoch, func(ctx context.Context) error {
+			return processSyncPushJob(ctx, deps, job)
+		})
 	}
 
 	// Route durable forge-ingest jobs (webhook/bind-triggered source ingests)
 	// to the dedicated handler. They carry no AI work, so the quota check and
 	// translation pipeline below do not apply.
 	if job.IsForgeIngest() {
-		return processForgeIngestJob(ctx, deps, job, epoch)
+		return containHandler(ctx, deps, job, epoch, func(ctx context.Context) error {
+			return processForgeIngestJob(ctx, deps, job, epoch)
+		})
 	}
 
 	// Route model recommendation sweeps (measured steerability) to the
@@ -534,13 +549,17 @@ func processJobWithDeps(ctx context.Context, deps *WorkerDeps, jobID string) err
 	// usage is recorded (operation "model_sweep") but they bypass the
 	// customer-facing quota gate below and never deduct credits.
 	if job.IsModelSweep() {
-		return processModelSweepJob(ctx, deps, job, epoch)
+		return containHandler(ctx, deps, job, epoch, func(ctx context.Context) error {
+			return processModelSweepJob(ctx, deps, job, epoch)
+		})
 	}
 
 	// Route project-wide checks to their handler. They run no AI work, so
 	// the quota check below does not apply.
 	if job.IsProjectCheck() {
-		return processProjectCheckJob(ctx, deps, job, epoch)
+		return containHandler(ctx, deps, job, epoch, func(ctx context.Context) error {
+			return processProjectCheckJob(ctx, deps, job, epoch)
+		})
 	}
 
 	// A draft job of the same item and language that tried to start while
@@ -569,7 +588,9 @@ func processJobWithDeps(ctx context.Context, deps *WorkerDeps, jobID string) err
 	// Run the translation. Classify failures: a transient upstream error
 	// (provider 5xx/429/529, timeout, network) is retried via the broker; a
 	// permanent error (auth/validation/config, missing content) is failed now.
-	if err := executeTranslationWithDeps(ctx, deps, job, epoch); err != nil {
+	if err := containWork(ctx, job.Kind(), func(ctx context.Context) error {
+		return executeTranslationWithDeps(ctx, deps, job, epoch)
+	}); err != nil {
 		if errors.Is(err, errLeaseLost) {
 			// The sweeper resurrected this job and a fresh worker owns it now.
 			// Abandon quietly: do NOT mark failed (that would clobber the new
@@ -1022,6 +1043,11 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 	failingAgain := 0
 	prevUsage := translateTool.TotalUsage()
 
+	// What the chunk in hand has set aside of the workspace's quota. The
+	// deferred release covers a chunk that panics.
+	var reservation *chunkReservation
+	defer func() { reservation.release(ctx) }()
+
 	for i := resumeFrom; i < totalBlocks; i += progressChunk {
 		end := min(i+progressChunk, totalBlocks)
 		chunk := storedBlocks[i:end]
@@ -1047,7 +1073,6 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 		// they are spent, so the jobs running at once cannot each spend the
 		// same remainder. Given back once the chunk's usage is recorded. A
 		// provider that costs nothing spends nothing to set aside.
-		var reservation *chunkReservation
 		if resolved.Metered() {
 			reservation, err = reserveChunkQuota(ctx, deps, job, chunk)
 			if err != nil {
@@ -1268,7 +1293,11 @@ func startLeaseHeartbeat(ctx context.Context, store leaseRenewer, jobID string, 
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				owner, err := store.RenewLease(ctx, jobID, epoch)
+				var owner bool
+				err := observe.Contain(ctx, "lease heartbeat", func() (err error) {
+					owner, err = store.RenewLease(ctx, jobID, epoch)
+					return err
+				})
 				if err != nil {
 					slog.WarnContext(ctx, "job lease heartbeat failed", "job_id", jobID, "error", err)
 					continue

@@ -6,6 +6,7 @@ import (
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/store/internal/storeutil"
+	"github.com/neokapi/neokapi/core/panics"
 	"golang.org/x/sync/errgroup"
 )
 
@@ -97,8 +98,9 @@ func (s *PostgresStore) ShipGateRollup(ctx context.Context, q platstore.ShipGate
 
 	// The two queries read the same rows for different answers and neither
 	// depends on the other, so they run side by side on two connections.
+	var relay panics.Relay
 	g, gctx := errgroup.WithContext(ctx)
-	g.Go(func() error {
+	readRollup := func() error {
 		rows, err := s.db.QueryContext(gctx, rollupSQL,
 			q.ProjectID, stream, q.Locales, scoredBlocks, scoredLocales, scoredBelow, q.Gate,
 			voiceGoverned, string(platstore.TermComplianceUnchecked))
@@ -118,9 +120,9 @@ func (s *PostgresStore) ShipGateRollup(ctx context.Context, q platstore.ShipGate
 			out.Scopes[cid][loc] = c
 		}
 		return rows.Err()
-	})
+	}
 	var stale []platstore.ShipGateStale
-	g.Go(func() error {
+	readStale := func() error {
 		staleRows, err := s.db.QueryContext(gctx, staleSQL, q.ProjectID, stream, q.Locales, q.Gate)
 		if err != nil {
 			return fmt.Errorf("list stale ship verdicts: %w", err)
@@ -134,8 +136,16 @@ func (s *PostgresStore) ShipGateRollup(ctx context.Context, q platstore.ShipGate
 			stale = append(stale, st)
 		}
 		return staleRows.Err()
-	})
-	if err := g.Wait(); err != nil {
+	}
+	for _, read := range []func() error{readRollup, readStale} {
+		g.Go(func() (err error) {
+			relay.Run(func() { err = read() })
+			return err
+		})
+	}
+	err := g.Wait()
+	relay.Raise()
+	if err != nil {
 		return out, err
 	}
 	out.Stale = stale

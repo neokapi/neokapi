@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/panics"
 )
 
 // ReadAll receives Parts from in until the channel closes and returns them in
@@ -32,7 +33,8 @@ func ReadAll(ctx context.Context, in <-chan *model.Part) ([]*model.Part, error) 
 //
 // Process runs in its own goroutine while the caller drains the output channel
 // concurrently, so a fan-out tool that emits more parts than it consumes cannot
-// deadlock on the bounded buffer.
+// deadlock on the bounded buffer. A panic in Process is raised again on the
+// caller's goroutine, where the caller can recover it.
 func RunOnParts(ctx context.Context, t Tool, parts []*model.Part) ([]*model.Part, error) {
 	in := make(chan *model.Part, len(parts))
 	out := make(chan *model.Part, len(parts))
@@ -41,9 +43,11 @@ func RunOnParts(ctx context.Context, t Tool, parts []*model.Part) ([]*model.Part
 	}
 	close(in)
 
+	var relay panics.Relay
 	errCh := make(chan error, 1)
 	go func() {
-		err := t.Process(ctx, in, out)
+		var err error
+		relay.Run(func() { err = t.Process(ctx, in, out) })
 		close(out)
 		errCh <- err
 	}()
@@ -52,7 +56,9 @@ func RunOnParts(ctx context.Context, t Tool, parts []*model.Part) ([]*model.Part
 	for pt := range out {
 		result = append(result, pt)
 	}
-	if err := <-errCh; err != nil {
+	err := <-errCh
+	relay.Raise()
+	if err != nil {
 		return nil, err
 	}
 	return result, nil

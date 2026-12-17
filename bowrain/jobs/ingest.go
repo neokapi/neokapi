@@ -124,7 +124,10 @@ func ForgeIngest(ctx context.Context, deps ForgeIngestDeps, p ForgeIngestParams)
 	if deps.Fetcher == nil {
 		return errors.New("forge ingest: no connector fetcher configured")
 	}
-	if _, err := deps.Fetcher.Fetch(ctx, p.WorkspaceID, p.ConnectorID, p.ProjectID, platconn.FetchOptions{}); err != nil {
+	if err := containWork(ctx, "forge-ingest", func(ctx context.Context) error {
+		_, err := deps.Fetcher.Fetch(ctx, p.WorkspaceID, p.ConnectorID, p.ProjectID, platconn.FetchOptions{})
+		return err
+	}); err != nil {
 		slog.WarnContext(ctx, "forge ingest: fetch failed",
 			"source", p.Source, "connector", p.ConnectorID, "project", p.ProjectID, "error", err)
 		if deps.Recorder != nil {

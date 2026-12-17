@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/neokapi/neokapi/bowrain/observe"
 	corestorage "github.com/neokapi/neokapi/core/storage"
 )
 
@@ -71,7 +72,11 @@ func (s *ContextScanUploadSweeper) Run(ctx context.Context) error {
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-ticker.C:
-			jobsCleaned, blobsDeleted, err := s.sweepOnce(ctx)
+			var jobsCleaned, blobsDeleted int
+			err := observe.Contain(ctx, "brand-scan upload sweep", func() (err error) {
+				jobsCleaned, blobsDeleted, err = s.sweepOnce(ctx)
+				return err
+			})
 			if err != nil {
 				slog.WarnContext(ctx, "brand-scan upload sweep error", "error", err)
 			} else if jobsCleaned > 0 || blobsDeleted > 0 {

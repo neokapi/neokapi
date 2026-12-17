@@ -165,7 +165,9 @@ func RunContextScanWorker(ctx context.Context, deps *ContextScanWorkerDeps) erro
 		// id rides as the correlation tag, which is also what puts request_id
 		// on this job's log lines.
 		traceCtx, endTrace := observe.Transaction(observe.WithRequestID(ctx, jobID), "queue.task", "brand-scan")
-		processErr := processContextScanJob(traceCtx, deps, jobID)
+		processErr := containWork(traceCtx, "brand-scan", func(ctx context.Context) error {
+			return processContextScanJob(ctx, deps, jobID)
+		})
 		endTrace(processErr)
 		if processErr != nil {
 			if _, ok := errors.AsType[*transientError](processErr); ok {
@@ -222,7 +224,9 @@ func processContextScanJob(ctx context.Context, deps *ContextScanWorkerDeps, job
 		}
 	}
 
-	if err := executeContextScan(ctx, deps, job, epoch); err != nil {
+	if err := containWork(ctx, "brand-scan", func(ctx context.Context) error {
+		return executeContextScan(ctx, deps, job, epoch)
+	}); err != nil {
 		if errors.Is(err, errLeaseLost) {
 			slog.InfoContext(ctx, "brand-scan lease lost mid-run; abandoning to fresh owner",
 				"job_id", jobID)
@@ -661,7 +665,9 @@ func readContextScanUpload(ctx context.Context, reg *registry.FormatRegistry, bl
 		return "", "", errors.New("blob is not a brand-scan upload")
 	}
 	text, err = contextscan.ExtractFile(reg, env.Data, env.Filename, env.ContentType) //nolint:contextcheck // in-memory reader over already-downloaded bytes; no cancellation surface
-	if err != nil {
+	if err := hidePanic(ctx, "brand-scan", err); panicked(err) {
+		return env.Filename, "", errors.New("the file could not be read because of an internal error")
+	} else if err != nil {
 		return env.Filename, "", err
 	}
 	return env.Filename, text, nil

@@ -4,6 +4,8 @@ import (
 	"context"
 	"log/slog"
 	"time"
+
+	"github.com/neokapi/neokapi/bowrain/observe"
 )
 
 const (
@@ -58,16 +60,25 @@ func (s *TrialSweeper) Run(ctx context.Context) error {
 
 	// Sweep once at startup so a worker that was down over a trial boundary
 	// catches up immediately rather than one interval late.
-	s.sweep(ctx)
+	s.contain(ctx)
 
 	for {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-ticker.C:
-			s.sweep(ctx)
+			s.contain(ctx)
 		}
 	}
+}
+
+// contain runs one sweep. One that panics is reported, and the next tick
+// sweeps again.
+func (s *TrialSweeper) contain(ctx context.Context) {
+	_ = observe.Contain(ctx, "trial sweep", func() error {
+		s.sweep(ctx)
+		return nil
+	})
 }
 
 // sweep downgrades one batch of expired trials.
