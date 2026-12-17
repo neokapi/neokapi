@@ -69,8 +69,8 @@ type StreamActivity struct {
 	State       string `json:"state,omitempty"`
 	StallReason string `json:"stall_reason,omitempty"`
 
-	// Deliver says an item of the main stream converged since the stream
-	// last went quiet: its next quiet summary delivers.
+	// Deliver asks the next quiet summary to publish main. A view can
+	// clear work marks or converge after drafting without marks.
 	Deliver bool `json:"deliver,omitempty"`
 }
 
