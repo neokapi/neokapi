@@ -726,6 +726,48 @@ func renameItemTx(ctx context.Context, tx Runner, projectID, stream, itemID, new
 		projectID, stream, itemID, oldName, newName); err != nil {
 		return fmt.Errorf("relabel the source proposals of %q: %w", newName, err)
 	}
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE assets SET item_name=$4 WHERE project_id=$1 AND stream=$2 AND item_name=$3`,
+		projectID, stream, oldName, newName); err != nil {
+		return fmt.Errorf("move the assets of %q to %q: %w", oldName, newName, err)
+	}
+	return moveRecordsByPathTx(ctx, tx, projectID, stream, oldName, newName)
+}
+
+// moveRecordsByPathTx moves the records that name an item by its path alone:
+// who wrote each translation by hand, the approvals waiting for main to hold
+// their content, and which blocks an extraction has read. Where the new path
+// has a record of the same thing, the moving file's stands.
+//
+// The last two name a path on main and have no stream, so they move when main
+// does. A job keeps the path it was queued for, and a tag the paths it was
+// taken at.
+func moveRecordsByPathTx(ctx context.Context, tx Runner, projectID, stream, oldName, newName string) error {
+	const onStream = ` AND r.stream=$4`
+	records := []struct{ what, table, scope, same string }{
+		{"writers", "edition_writers", onStream, "m.stream=r.stream AND m.unit=r.unit AND m.variant=r.variant"},
+		{"pending approvals", "overlay_pending_carries", "", "m.unit=r.unit AND m.variant=r.variant"},
+		{"scanned blocks", "extraction_scanned_blocks", "", "m.settings=r.settings AND m.block_key=r.block_key"},
+	}
+	for _, rec := range records {
+		args := []any{projectID, oldName, newName}
+		if rec.scope == onStream {
+			args = append(args, stream)
+		} else if stream != storeutil.DefaultStream("") {
+			continue
+		}
+		drop := `DELETE FROM ` + rec.table + ` r USING ` + rec.table + ` m
+			 WHERE r.project_id=$1 AND r.item_name=$3` + rec.scope + `
+			   AND m.project_id=r.project_id AND m.item_name=$2 AND ` + rec.same
+		if _, err := tx.ExecContext(ctx, drop, args...); err != nil {
+			return fmt.Errorf("clear the %s at %q: %w", rec.what, newName, err)
+		}
+		move := `UPDATE ` + rec.table + ` r SET item_name=$3
+			 WHERE r.project_id=$1 AND r.item_name=$2` + rec.scope
+		if _, err := tx.ExecContext(ctx, move, args...); err != nil {
+			return fmt.Errorf("move the %s of %q to %q: %w", rec.what, oldName, newName, err)
+		}
+	}
 	return nil
 }
 

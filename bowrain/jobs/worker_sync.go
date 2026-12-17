@@ -426,14 +426,14 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 	// hand, the workspace policy, and the pusher's review permission for each
 	// language a verdict or a withdrawn establishment names. A push that carries
 	// neither resolves no permission at all.
-	gov, gerr := newPushGovernor(ctx, deps, projectID, stream, workspaceID, projectRow.DefaultSourceLanguage, manifest.ActorID, manifest.ActorReview, staged, decisions)
+	gov, gerr := newPushGovernor(ctx, deps, projectID, stream, workspaceID, projectRow.DefaultSourceLanguage, manifest.ActorID, manifest.ActorReview, staged, decisions, plan.MovedFrom)
 	if gerr != nil {
 		markJobFailed(ctx, deps, job.ID, gerr.Error())
 		return gerr
 	}
 	// A translation somebody wrote by hand on their checkout is theirs to the
 	// gate, whichever push carried the write.
-	if err := gov.noteWriters(ctx, deps, projectID, stream, staged, decisions, writes); err != nil {
+	if err := gov.noteWriters(ctx, deps, projectID, stream, staged, decisions, writes, plan.MovedFrom); err != nil {
 		markJobFailed(ctx, deps, job.ID, err.Error())
 		return err
 	}

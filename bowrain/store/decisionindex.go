@@ -98,6 +98,39 @@ func (s *PostgresStore) ListUnitDecisionsOnUnits(ctx context.Context, projectID,
 	return out, total, rows.Err()
 }
 
+// UnitDecisionsOf implements platstore.DecisionIndexReader. The units travel as
+// two arrays, so a push that names thousands is one query, and each is looked
+// up by the ledger's key.
+func (s *PostgresStore) UnitDecisionsOf(ctx context.Context, projectID, stream string, units []platstore.ItemUnit) ([]venue.UnitDecision, error) {
+	if len(units) == 0 {
+		return nil, nil
+	}
+	stream = storeutil.DefaultStream(stream)
+	items, names := make([]string, len(units)), make([]string, len(units))
+	for i, u := range units {
+		items[i], names[i] = u.ItemName, u.Unit
+	}
+	rows, err := s.db.QueryContext(ctx,
+		`WITH u AS MATERIALIZED (SELECT DISTINCT item, unit FROM unnest($3::text[], $4::text[]) AS u(item, unit))
+		SELECT `+decisionIndexColumns+` FROM u
+		JOIN items i ON i.project_id = $1 AND i.stream = $2 AND i.name = u.item
+		JOIN unit_decisions d ON d.project_id = $1 AND d.stream = $2 AND d.item_id = i.id AND d.unit = u.unit`,
+		projectID, stream, items, names)
+	if err != nil {
+		return nil, fmt.Errorf("decisions of the named units: %w", err)
+	}
+	defer rows.Close()
+	var out []venue.UnitDecision
+	for rows.Next() {
+		d, err := scanIndexedDecision(rows, projectID, stream)
+		if err != nil {
+			return nil, fmt.Errorf("scan decision: %w", err)
+		}
+		out = append(out, d)
+	}
+	return out, rows.Err()
+}
+
 // ListUnitDecisionsBy implements platstore.DecisionIndexReader.
 func (s *PostgresStore) ListUnitDecisionsBy(ctx context.Context, projectID, stream, decidedBy string, limit int) ([]venue.UnitDecision, int, error) {
 	stream = storeutil.DefaultStream(stream)

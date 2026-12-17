@@ -254,29 +254,11 @@ func applyStagedPush(
 ) (*pushOutcome, error) {
 	out := &pushOutcome{}
 
-	// The source approvals a reviewer already declined, read on this
-	// transaction before the gate judges the approvals this push carries.
-	if err := gov.prepareProposals(ctx, tx, projectID, stream, staged, decisions); err != nil {
-		return nil, err
-	}
-
-	// Review governance, before anything is written. Every rung above
-	// translated this payload claims, and every established unit it takes back, is put
-	// to the platform's own gate, and what fails it is settled here rather
-	// than stored and undone later. The content is untouched: a push moves
-	// content, and only the verdict on it is the platform's to withhold or to
-	// keep.
-	gov.vetTargets(staged)
-	// A block's own source approval goes to the same gate, whether or not the
-	// block names an item.
-	gov.vetSources(staged)
-
 	// The decisions ledger is read, and the decisions assertion made, before
 	// this push writes anything. The assertion is about the ledger the client
 	// observed. A removal or a rename this push applies below can take rows out
 	// of it, and an assertion made after them compares the client's ref with a
-	// ledger the push itself changed. The same read tells the governance applied
-	// with the upsert which verdicts the platform already holds.
+	// ledger the push itself changed.
 	var held []venue.UnitDecision
 	if len(decisions) > 0 {
 		if expected.Decisions != "" || gov.judging() || carriesRejection(decisions) {
@@ -302,6 +284,34 @@ func applyStagedPush(
 		return nil, err
 	}
 	out.Renamed = len(plan.Renames)
+
+	// A file that moved takes its decisions with it, under the path this push
+	// names them by. The governance below and the upsert ask which verdicts the
+	// platform holds for what the push carries, so they ask the ledger as it
+	// stands now.
+	if held != nil && out.Renamed > 0 {
+		var err error
+		if held, err = tx.ListUnitDecisions(ctx, projectID, stream); err != nil {
+			return nil, fmt.Errorf("read the decision ledger: %w", err)
+		}
+	}
+
+	// The source approvals a reviewer already declined, read on this
+	// transaction before the gate judges the approvals this push carries.
+	if err := gov.prepareProposals(ctx, tx, projectID, stream, staged, decisions); err != nil {
+		return nil, err
+	}
+
+	// Review governance, before any content is written. Every rung above
+	// translated this payload claims, and every established unit it takes back, is put
+	// to the platform's own gate, and what fails it is settled here rather
+	// than stored and undone later. The content is untouched: a push moves
+	// content, and only the verdict on it is the platform's to withhold or to
+	// keep.
+	gov.vetTargets(staged)
+	// A block's own source approval goes to the same gate, whether or not the
+	// block names an item.
+	gov.vetSources(staged)
 
 	for _, g := range staged {
 		// Governance has judged every staged block above, and the declared

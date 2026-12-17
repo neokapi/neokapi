@@ -44,7 +44,8 @@ was removed, and the checkout changes the server accepts.
 
 An **item** is a file, identified by its path in the project. The server
 assigns each item an id and keeps the id when the file moves, so a renamed file
-keeps its translations. A **block** is identified by its durable key. Decisions
+keeps its translations, its approvals and the record of who wrote each
+translation. A **block** is identified by its durable key. Decisions
 and translations are stored under this key ([Identity](../foundations/identity.md)).
 
 Each block has a **record hash**. It combines the block's content hash, its
@@ -224,6 +225,10 @@ gate its own review surfaces use. The gate requires review permission for the
 language and applies the workspace's separation-of-duties policy. It rejects
 approvals from an API token. If a verdict fails the gate, the server discards
 the verdict and still stores the content, at translated.
+
+The server judges a moved file by the approvals it has at its earlier path, and
+a decision on a removed paragraph or file by the decision it still has on
+record. If the server cannot read what it holds, the push fails.
 
 The push response includes:
 
