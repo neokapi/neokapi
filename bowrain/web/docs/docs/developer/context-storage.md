@@ -22,6 +22,15 @@ A push can carry operations with the content. Reading those operations
 through the same admission policy keeps a checkout from granting itself
 review authority.
 
+When two people remove the same concept or relation, both checkouts
+can still push later edits. If no project holds the item, `logTx.landing`
+in `admission/admit.go` checks a pushed removal against the receiving
+project's log before the push. Only a member who can read that log can
+use it as evidence. In `admission/touched.go`, `priorTerms` folds the
+admitted writes once for the batch. Check `RemovedConcepts` or
+`RemovedRelations` on the fold. A suggestion or a missing endpoint
+cannot establish a removal. A later put clears it.
+
 ## Which rows change {#projections}
 
 | View | Write and rebuild path |
