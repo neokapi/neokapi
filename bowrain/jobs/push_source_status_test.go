@@ -366,7 +366,7 @@ func TestPushedByAToken_AnEditedSourceLosesItsApprovals(t *testing.T) {
 			sourceApproval(item, "greeting", source, "u-reviewer"),
 			{ItemName: item, Unit: "greeting", Variant: "fr",
 				Status: string(model.TargetStatusEstablished), ReviewState: venue.ReviewStateApproved,
-				Revision: languageRevision("fr", fr.Runs), Basis: venue.SourceRevision(b, sourceLang),
+				Revision: model.RunsRevision(model.Variant("fr"), fr.Runs), Basis: venue.SourceRevision(b, sourceLang),
 				DecidedBy: "u-reviewer", Updated: "2026-11-28T10:00:00Z"},
 		}
 	}

@@ -81,7 +81,8 @@ type Config struct {
 	Stream      string
 
 	// BlockIDs and Locales bound the authorship query: the cross product is
-	// every pair this pass may judge.
+	// every pair this pass may judge. A tone or channel variant has an entry
+	// of its own in Locales, as the history names it.
 	BlockIDs []string
 	Locales  []string
 
@@ -188,13 +189,21 @@ func (g *Gate) Mode() platauth.SoDMode {
 // The refusal is a Refusal, so one protected block is recorded against that
 // block rather than answering for a whole selection.
 func (g *Gate) Allow(blockID, locale string) error {
+	return g.AllowVariant(blockID, locale, locale)
+}
+
+// AllowVariant is Allow for one variant of a language: the permission is the
+// language's, and the author is whoever last wrote that variant. The history
+// files authorship by the variant as text, which for a language's own
+// translation is the language.
+func (g *Gate) AllowVariant(blockID, variant, locale string) error {
 	if g == nil {
 		return Refusal{Reason: venue.RefusedNoReviewPermission, Locale: locale}
 	}
 	if g.cfg.Permits == nil || !g.cfg.Permits(locale) {
 		return Refusal{Reason: venue.RefusedNoReviewPermission, Locale: locale}
 	}
-	return g.vetSoD(blockID, locale)
+	return g.vetSoD(blockID, variant, locale)
 }
 
 // AllowWithdrawal answers the other review-level question for one language: may
@@ -240,17 +249,17 @@ func (g *Gate) WrittenBy(blockID, locale, author string) {
 }
 
 // vetSoD applies the workspace policy to one pair.
-func (g *Gate) vetSoD(blockID, locale string) error {
+func (g *Gate) vetSoD(blockID, variant, locale string) error {
 	if g.cfg.Actor == "" || g.mode == platauth.SoDOff {
 		return nil
 	}
-	author := g.authors[platstore.TargetRef{BlockID: blockID, Locale: locale}]
+	author := g.authors[platstore.TargetRef{BlockID: blockID, Locale: variant}]
 	if author == "" || author != g.cfg.Actor {
 		return nil // machine-authored, or somebody else's writing
 	}
 	g.violations++
 	if !g.cfg.Silent && g.cfg.Record != nil {
-		g.cfg.Record("approve_block:"+blockID+":"+locale, g.mode, 1)
+		g.cfg.Record("approve_block:"+blockID+":"+variant, g.mode, 1)
 	}
 	if g.mode == platauth.SoDBlock {
 		return Refusal{Reason: venue.RefusedSeparationOfDuties, Locale: locale}
