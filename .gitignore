@@ -146,10 +146,8 @@ bowrain/web/docs/i18n/qpa/
 core/i18n/catalogs/*.mo
 host/i18n/catalogs/*.mo
 
-# Dogfood project state for the root kapi.yaml recipe. `.kapi/` is a cache; the
-# project's context lives on the Bowrain project (`context: {backend: server}`).
-# `.kapi/rules.md` is the exception: kapi writes the project's agent rules there,
-# and the root AGENTS.md and CLAUDE.md load it, so it is committed.
+# The root project shares context through Bowrain. Commit the agent rules
+# that AGENTS.md and CLAUDE.md load. Leave local snapshots out of git.
 /.kapi/*
 !/.kapi/rules.md
 # A `kapi memory`/`kapi terms` run with no --file/--name defaults to --local,
