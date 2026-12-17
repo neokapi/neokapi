@@ -299,6 +299,29 @@ func TermsChangeOf(ctx context.Context, log LogReader, op workspace.Op) (TermsCh
 	return mergeTermsSteps(steps), nil
 }
 
+// RulesChangeOf reads what a rules.write changes among the rules in force
+// across the workspace, less the widened concepts (RuleKindConcept), which
+// are a concept's reach rather than a rule of their own.
+func RulesChangeOf(ctx context.Context, log LogReader, op workspace.Op) (widened []workspace.Rule, narrowed []string, err error) {
+	steps, _, err := decodeSteps(ctx, log, op)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, s := range steps {
+		for _, r := range s.WidenRules {
+			if r.Kind != RuleKindConcept {
+				widened = append(widened, r)
+			}
+		}
+		for _, id := range s.NarrowRules {
+			if !strings.HasPrefix(id, RuleKindConcept+":") {
+				narrowed = append(narrowed, id)
+			}
+		}
+	}
+	return widened, narrowed, nil
+}
+
 // ErrBlobPayload reports an operation whose change sits in a blob, which a
 // reader of the payload alone cannot read.
 var ErrBlobPayload = errors.New("projector: the operation's change sits in a blob")

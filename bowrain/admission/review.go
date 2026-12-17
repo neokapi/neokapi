@@ -1,6 +1,7 @@
 package admission
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"maps"
@@ -43,42 +44,58 @@ type review struct {
 	waiting []workspace.Op
 	// touched is what the waiting operations name.
 	touched footprint
+	// rules are the term rules in force beside the concepts, read once.
+	rules *rulesInForce
 }
 
 // reviewed implements contextop.AdmitProject.Reviewed. It is asked only of an
 // operation its author may otherwise make, so a tool's and a suggester's
 // operations never reach it.
-func (l *logTx) reviewed(ctx context.Context, op workspace.Op) (string, error) {
+func (l *logTx) reviewed(ctx context.Context, op workspace.Op, byID map[string]workspace.Op) (string, error) {
 	if !l.batch.Pushed || l.kind != principal.Person {
 		return "", nil
 	}
-	var want footprint
-	switch op.Kind {
-	case projector.KindTerms:
-		change, err := projector.TermsChangeOf(ctx, l.reader(), op)
-		if err != nil {
-			return "", err
-		}
-		want = footprintOf(change)
-	case workspace.OpContextReset:
-		var err error
-		if want, err = l.review.view.undone(ctx, op, l.review.applied); err != nil {
-			return "", err
-		}
-	default:
-		return "", nil
-	}
-	why, err := l.review.judge(ctx, op, want)
+	why, err := l.review.why(ctx, op, byID)
 	if err != nil {
 		return "", fmt.Errorf("admission: read what operation %s changes: %w", workspace.ShortOpID(op.ID), err)
 	}
 	if why == "" {
 		l.review.applied = append(l.review.applied, op)
-		return "", nil
 	}
-	l.review.waiting = append(l.review.waiting, op)
-	l.review.touched.concepts = append(l.review.touched.concepts, want.concepts...)
-	l.review.touched.relations = append(l.review.touched.relations, want.relations...)
+	return why, nil
+}
+
+// why says why an operation waits, "" for one that takes effect.
+func (r *review) why(ctx context.Context, op workspace.Op, byID map[string]workspace.Op) (string, error) {
+	ruled, err := r.ruled(ctx, op, byID)
+	if err != nil {
+		return "", err
+	}
+	var want footprint
+	switch op.Kind {
+	case projector.KindTerms:
+		change, err := projector.TermsChangeOf(ctx, r.view.blobs(r.view.project), op)
+		if err != nil {
+			return "", err
+		}
+		want = footprintOf(change)
+	case workspace.OpContextReset:
+		if want, err = r.view.undone(ctx, op, r.applied); err != nil {
+			return "", err
+		}
+	default:
+		return ruled, nil
+	}
+	why, err := r.judge(ctx, op, want)
+	if err != nil {
+		return "", err
+	}
+	why = cmp.Or(why, ruled)
+	if why != "" {
+		r.waiting = append(r.waiting, op)
+		r.touched.concepts = append(r.touched.concepts, want.concepts...)
+		r.touched.relations = append(r.touched.relations, want.relations...)
+	}
 	return why, nil
 }
 

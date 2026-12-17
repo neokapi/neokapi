@@ -271,31 +271,38 @@ const maxTargetHops = 8
 // (byID) does not hold. It also refuses a declared kind other than the
 // target's, and an operation that acts on another but names neither.
 func SubjectOf(op workspace.Op, byID map[string]workspace.Op) (optypes.SubjectKind, error) {
+	kind, _, err := BearerOf(op, byID)
+	return kind, err
+}
+
+// BearerOf is SubjectOf with the id of the operation that holds the subject:
+// the one a chain of targets ends at, or op itself when it names no target.
+func BearerOf(op workspace.Op, byID map[string]workspace.Op) (optypes.SubjectKind, string, error) {
 	own, target, err := subjectFields(op)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	if target == "" {
 		if own == "" {
 			if r, err := RuleOf(op.Kind); err == nil && r.Targets {
-				return "", &UnreadableError{ID: op.ID, Kind: op.Kind, Why: "it names neither the operation it acts on nor a subject"}
+				return "", "", &UnreadableError{ID: op.ID, Kind: op.Kind, Why: "it names neither the operation it acts on nor a subject"}
 			}
 		}
-		return own, nil
+		return own, op.ID, nil
 	}
 	resolved := optypes.SubjectNone
 	at := target
 	for hop := 0; ; hop++ {
 		if hop == maxTargetHops {
-			return "", &UnreadableError{ID: op.ID, Kind: op.Kind, Why: "the chain of operations it acts on is too long to follow"}
+			return "", "", &UnreadableError{ID: op.ID, Kind: op.Kind, Why: "the chain of operations it acts on is too long to follow"}
 		}
 		t, ok := byID[at]
 		if !ok {
-			return "", &UnreadableError{ID: op.ID, Kind: op.Kind, Target: at}
+			return "", "", &UnreadableError{ID: op.ID, Kind: op.Kind, Target: at}
 		}
 		held, next, err := subjectFields(t)
 		if err != nil {
-			return "", err
+			return "", "", err
 		}
 		if held != "" || next == "" {
 			resolved = held
@@ -304,9 +311,9 @@ func SubjectOf(op workspace.Op, byID map[string]workspace.Op) (optypes.SubjectKi
 		at = next
 	}
 	if own != "" && own != resolved {
-		return "", &UnreadableError{ID: op.ID, Kind: op.Kind, Declared: own, Held: resolved}
+		return "", "", &UnreadableError{ID: op.ID, Kind: op.Kind, Declared: own, Held: resolved}
 	}
-	return resolved, nil
+	return resolved, at, nil
 }
 
 // subjectFields reads the subject kind and the target a context operation's
