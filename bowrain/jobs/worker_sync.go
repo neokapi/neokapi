@@ -10,6 +10,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/neokapi/neokapi/bowrain/admission"
 	"github.com/neokapi/neokapi/bowrain/analytics"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/core/store"
@@ -488,7 +489,8 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		// The context ledger and the terminology after the content, on the
 		// same transaction: either failing rolls the content back with it.
 		var carried termspush.Carried
-		if parts.Ledger, carried, aerr = applyPushLedger(ctx, tx, projectID, manifest.ActorID, deps.People, ledger); aerr != nil {
+		var held admission.Held
+		if parts.Ledger, carried, aerr = applyPushLedger(ctx, tx, projectID, manifest.ActorID, deps.People, ledger, &held); aerr != nil {
 			return fmt.Errorf("context ledger: %w", aerr)
 		}
 		// The project's governance document and recipe settings follow the
@@ -496,15 +498,15 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		if aerr = gov.materializeGovernance(ctx, tx, projectID, workspaceID, ledger); aerr != nil {
 			return fmt.Errorf("governance: %w", aerr)
 		}
-		termsResult, aerr = applyPushTerms(ctx, st, manifest.WorkspaceSlug, workspaceID, stream, pushTerms{
-			Edits: termsEdits, Author: manifest.TermsAuthor, OnBehalfOf: manifest.TermsOnBehalfOf, Actor: manifest.ActorID,
-			Carried: carried,
-		})
-		if aerr != nil {
-			return fmt.Errorf("terms: %w", aerr)
+		place := pushPlace{
+			Slug: manifest.WorkspaceSlug, WorkspaceID: workspaceID, ProjectID: projectID, Stream: stream,
 		}
-		if termsResult != nil {
-			parts.Terms = termsResult.Outcome
+		pushed := pushTerms{
+			Edits: termsEdits, Author: manifest.TermsAuthor, OnBehalfOf: manifest.TermsOnBehalfOf, Actor: manifest.ActorID,
+			Carried: carried, Held: held,
+		}
+		if termsResult, aerr = applyPushTerms(ctx, st, place, pushed); aerr != nil {
+			return fmt.Errorf("terms: %w", aerr)
 		}
 		// The terms operations the ledger carried reach the workspace's terms
 		// through the review gate, on the same transaction.
@@ -512,6 +514,14 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 			if err := materializePushedTerms(ctx, st, manifest.WorkspaceSlug, workspaceID); err != nil {
 				return fmt.Errorf("terms: %w", err)
 			}
+		}
+		// The governed changes go to review once the ordinary ones are in
+		// the workspace's terms.
+		if termsResult, aerr = proposePushTerms(ctx, st, place, pushed, termsResult); aerr != nil {
+			return fmt.Errorf("terms: %w", aerr)
+		}
+		if termsResult != nil {
+			parts.Terms = termsResult.Outcome
 		}
 		// The voice operations the push carried reach the workspace's voice
 		// profiles through the review gate, on the same transaction.

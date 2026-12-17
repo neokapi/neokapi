@@ -525,10 +525,14 @@ func (s *PostgresKnowledgeStore) CreateChangeSet(ctx context.Context, cs *Change
 		cs.Status = ChangeSetDraft
 	}
 
-	_, err := s.run().ExecContext(ctx,
-		`INSERT INTO kg_changesets (workspace_id, id, name, description, status, origin, created_by, created_at, updated_at)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-		cs.WorkspaceID, cs.ID, cs.Name, cs.Description, string(cs.Status), cs.Origin, cs.CreatedBy, cs.CreatedAt, cs.UpdatedAt)
+	held, err := heldJSON(cs.Held)
+	if err != nil {
+		return err
+	}
+	_, err = s.run().ExecContext(ctx,
+		`INSERT INTO kg_changesets (workspace_id, id, name, description, status, origin, created_by, created_at, updated_at, held)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+		cs.WorkspaceID, cs.ID, cs.Name, cs.Description, string(cs.Status), cs.Origin, cs.CreatedBy, cs.CreatedAt, cs.UpdatedAt, held)
 	if err != nil {
 		return fmt.Errorf("insert change-set: %w", err)
 	}
@@ -679,7 +683,7 @@ func (s *PostgresKnowledgeStore) SetMergeResult(ctx context.Context, workspaceID
 }
 
 // changeSetColumns is the SELECT list scanChangeSet expects, in order.
-const changeSetColumns = `workspace_id, id, name, description, status, origin, superseded_by, created_by, created_at, updated_at, submitted_at, merged_at, merged_by, impact_summary`
+const changeSetColumns = `workspace_id, id, name, description, status, origin, superseded_by, created_by, created_at, updated_at, submitted_at, merged_at, merged_by, impact_summary, held`
 
 // changeSetColumnsC is changeSetColumns qualified with the "c" alias, for the
 // joined queries. Derived rather than spelled twice so the two cannot drift.
@@ -783,15 +787,29 @@ func (s *PostgresKnowledgeStore) SetChangeSetImpact(ctx context.Context, workspa
 // ListOpenChangeSetsByOrigin returns the workspace's undecided (draft or
 // in-review) change-sets carrying the given origin, oldest first.
 func (s *PostgresKnowledgeStore) ListOpenChangeSetsByOrigin(ctx context.Context, workspaceID, origin string) ([]*ChangeSet, error) {
+	return s.listByOrigin(ctx, workspaceID, origin, ` AND status IN ('draft', 'in_review')`)
+}
+
+// ListChangeSetsByOrigin returns every change-set of the workspace carrying
+// the given origin, oldest first.
+func (s *PostgresKnowledgeStore) ListChangeSetsByOrigin(ctx context.Context, workspaceID, origin string) ([]*ChangeSet, error) {
+	return s.listByOrigin(ctx, workspaceID, origin, "")
+}
+
+func (s *PostgresKnowledgeStore) listByOrigin(ctx context.Context, workspaceID, origin, filter string) ([]*ChangeSet, error) {
 	if origin == "" {
 		return nil, nil
 	}
-	rows, err := s.run().QueryContext(ctx,
+	return s.queryChangeSets(ctx,
 		`SELECT `+changeSetColumns+` FROM kg_changesets
-		 WHERE workspace_id = $1 AND origin = $2 AND status IN ('draft', 'in_review')
+		 WHERE workspace_id = $1 AND origin = $2`+filter+`
 		 ORDER BY created_at, id`, workspaceID, origin)
+}
+
+func (s *PostgresKnowledgeStore) queryChangeSets(ctx context.Context, query string, args ...any) ([]*ChangeSet, error) {
+	rows, err := s.run().QueryContext(ctx, query, args...)
 	if err != nil {
-		return nil, fmt.Errorf("list change-sets by origin: %w", err)
+		return nil, fmt.Errorf("list change-sets: %w", err)
 	}
 	defer rows.Close()
 	var result []*ChangeSet
@@ -803,6 +821,59 @@ func (s *PostgresKnowledgeStore) ListOpenChangeSetsByOrigin(ctx context.Context,
 		result = append(result, cs)
 	}
 	return result, rows.Err()
+}
+
+// SetChangeSetHeld records the operations a change-set decides.
+func (s *PostgresKnowledgeStore) SetChangeSetHeld(ctx context.Context, workspaceID, changesetID string, held HeldOps) error {
+	data, err := heldJSON(&held)
+	if err != nil {
+		return err
+	}
+	if _, err := s.run().ExecContext(ctx,
+		`UPDATE kg_changesets SET held = $3 WHERE workspace_id = $1 AND id = $2`, workspaceID, changesetID, data); err != nil {
+		return fmt.Errorf("record what change-set %s decides: %w", changesetID, err)
+	}
+	return nil
+}
+
+// HeldBy returns the newest change-set deciding each held operation of a
+// project's log.
+func (s *PostgresKnowledgeStore) HeldBy(ctx context.Context, workspaceID, projectID string) (map[string]*ChangeSet, error) {
+	sets, err := s.queryChangeSets(ctx,
+		`SELECT `+changeSetColumns+` FROM kg_changesets
+		 WHERE workspace_id = $1 AND held->>'project_id' = $2
+		 ORDER BY created_at, id`, workspaceID, projectID)
+	if err != nil {
+		return nil, err
+	}
+	return heldBy(sets), nil
+}
+
+// heldBy maps each operation to the last change-set that decides it.
+func heldBy(sets []*ChangeSet) map[string]*ChangeSet {
+	out := map[string]*ChangeSet{}
+	for _, cs := range sets {
+		if cs.Held == nil {
+			continue
+		}
+		for _, op := range cs.Held.Ops {
+			out[op] = cs
+		}
+	}
+	return out
+}
+
+// heldJSON is the held column's value, nil for a change-set that decides no
+// operation of a log.
+func heldJSON(h *HeldOps) (any, error) {
+	if h == nil || len(h.Ops) == 0 {
+		return nil, nil
+	}
+	data, err := json.Marshal(h)
+	if err != nil {
+		return nil, fmt.Errorf("encode held operations: %w", err)
+	}
+	return string(data), nil
 }
 
 // SupersedeChangeSet moves an undecided change-set to superseded and records
@@ -841,10 +912,10 @@ func scanChangeSet(row scanner, extra ...any) (*ChangeSet, error) {
 	var cs ChangeSet
 	var status string
 	var submittedAt, mergedAt sql.NullTime
-	var impact []byte
+	var impact, held []byte
 	dest := []any{&cs.WorkspaceID, &cs.ID, &cs.Name, &cs.Description, &status,
 		&cs.Origin, &cs.SupersededBy,
-		&cs.CreatedBy, &cs.CreatedAt, &cs.UpdatedAt, &submittedAt, &mergedAt, &cs.MergedBy, &impact}
+		&cs.CreatedBy, &cs.CreatedAt, &cs.UpdatedAt, &submittedAt, &mergedAt, &cs.MergedBy, &impact, &held}
 	err := row.Scan(append(dest, extra...)...)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -858,6 +929,12 @@ func scanChangeSet(row scanner, extra ...any) (*ChangeSet, error) {
 			return nil, fmt.Errorf("decode change-set impact summary: %w", err)
 		}
 		cs.Impact = &sum
+	}
+	if len(held) > 0 {
+		cs.Held = &HeldOps{}
+		if err := json.Unmarshal(held, cs.Held); err != nil {
+			return nil, fmt.Errorf("decode the operations a change-set decides: %w", err)
+		}
 	}
 	cs.Status = ChangeSetStatus(status)
 	cs.CreatedAt = cs.CreatedAt.UTC()

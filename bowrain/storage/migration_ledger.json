@@ -117,10 +117,10 @@
     }
   },
   "knowledge_schema_migrations": {
-    "6": {
-      "description": "knowledge graph baseline (folds 1-5) + market revisions",
-      "identity": "40bb5f75b8d015a56ea5cb2ce66ae705",
-      "names": ["knowledge graph baseline (folds 1-5) + market revisions"]
+    "7": {
+      "description": "knowledge graph baseline (folds 1-6) + held operations",
+      "identity": "bfd65f45a791907f5bcff5d4216cfc5b",
+      "names": ["knowledge graph baseline (folds 1-6) + held operations"]
     }
   },
   "model_sweep_schema_migrations": {

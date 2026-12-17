@@ -71,6 +71,9 @@ type Batch struct {
 	// account on the server (boundActor). A pushed batch with no People
 	// accepts no recorded name but its pusher's.
 	People People
+	// Held receives what a pushed batch leaves waiting for a review. Nil
+	// when the caller opens no change-set.
+	Held *Held
 }
 
 // People reports whether id names an account on the server: an id the

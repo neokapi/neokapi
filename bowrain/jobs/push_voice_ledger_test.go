@@ -208,7 +208,7 @@ func TestPushVoiceLedger_RecordsEachWriteOnce(t *testing.T) {
 					newPushVoiceLedger(ctx, deps, st.Content, "p1", "user-1", ledger), []*pb.SyncContextEntry{entry}); rerr != nil {
 					return rerr
 				}
-				_, _, aerr := applyPushLedger(ctx, st.Content, "p1", "user-1", deps.People, ledger)
+				_, _, aerr := applyPushLedger(ctx, st.Content, "p1", "user-1", deps.People, ledger, nil)
 				return aerr
 			})
 			require.NoError(t, err)

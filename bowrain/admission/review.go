@@ -71,20 +71,12 @@ func (r *review) why(ctx context.Context, op workspace.Op, byID map[string]works
 	if err != nil {
 		return "", err
 	}
-	var want footprint
-	switch op.Kind {
-	case projector.KindTerms:
-		change, err := projector.TermsChangeOf(ctx, r.view.blobs(r.view.project), op)
-		if err != nil {
-			return "", err
-		}
-		want = footprintOf(change)
-	case workspace.OpContextReset:
-		if want, err = r.view.undone(ctx, op, r.applied); err != nil {
-			return "", err
-		}
-	default:
+	if op.Kind != projector.KindTerms && op.Kind != workspace.OpContextReset {
 		return ruled, nil
+	}
+	want, err := r.footprint(ctx, op)
+	if err != nil {
+		return "", err
 	}
 	why, err := r.judge(ctx, op, want)
 	if err != nil {
@@ -148,7 +140,7 @@ func (r *review) dangling(ctx context.Context, op workspace.Op, after termsState
 // remainder is the ordinary part of what the waiting operations change, as
 // one terms write for each stream, sorting after latest. It is recorded under
 // the author, whose operations it was read from.
-func (r *review) remainder(ctx context.Context, key workspace.ProjectKey, latest string) ([]workspace.Op, error) {
+func (r *review) remainder(ctx context.Context, key workspace.ProjectKey, latest string, held *Held) ([]workspace.Op, error) {
 	if len(r.waiting) == 0 {
 		return nil, nil
 	}
@@ -164,6 +156,7 @@ func (r *review) remainder(ctx context.Context, key workspace.ProjectKey, latest
 	if err != nil {
 		return nil, err
 	}
+	r.fill(held, change.governed)
 	streams, err := r.streamsOf(ctx)
 	if err != nil {
 		return nil, err
@@ -320,7 +313,7 @@ func sortedUnion[V any](a, b map[string]V) []string {
 // recordRemainder stores the ordinary part of what waits, in a segment of the
 // server's under the author, and returns its ids for the admitted marker.
 func (l *logTx) recordRemainder(ctx context.Context, latest string) ([]string, error) {
-	ops, err := l.review.remainder(ctx, l.project.Key, latest)
+	ops, err := l.review.remainder(ctx, l.project.Key, latest, l.batch.Held)
 	if err != nil || len(ops) == 0 {
 		return nil, err
 	}

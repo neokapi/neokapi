@@ -24,6 +24,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/neokapi/neokapi/bowrain/admission"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
 	bowsync "github.com/neokapi/neokapi/bowrain/sync"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
@@ -144,6 +145,15 @@ type Params struct {
 	OnBehalfOf string
 	// Carried is what the push's context ledger carries of the same edits.
 	Carried Carried
+	// ProjectID is the project the push is for. With Actor it names the
+	// origin of the push's proposal, so a push replaces only the open
+	// proposal of the same person from the same project.
+	ProjectID string
+	// Held is what the push's context ledger leaves waiting for a review.
+	Held admission.Held
+	// Waits reports a concept that is in the project's log and not in force,
+	// because it waits for a review or was declined. Nil holds none.
+	Waits func(conceptID string) bool
 }
 
 // Result is what Apply did: the outcome the push reports, the events to
@@ -198,6 +208,10 @@ func Apply(ctx context.Context, st Stores, p Params, edits *apiclient.TermsEdits
 		if err != nil {
 			return nil, fmt.Errorf("read concept %s: %w", u.ConceptID, err)
 		}
+		if !ok && ap.waits(u.ConceptID) {
+			res.Outcome.Suggested = append(res.Outcome.Suggested, u.ConceptID)
+			continue
+		}
 		if !ok {
 			return nil, fmt.Errorf("edit concept %s: the workspace holds no such concept", u.ConceptID)
 		}
@@ -219,80 +233,5 @@ func Apply(ctx context.Context, st Stores, p Params, edits *apiclient.TermsEdits
 		event(knowledge.EventConceptRelationRemoved, r.SourceID)
 	}
 
-	if edits.Proposal != nil && len(edits.Proposal.Ops) > 0 {
-		if err := propose(ctx, st, p, edits.Proposal, res); err != nil {
-			return nil, err
-		}
-	}
 	return res, nil
-}
-
-// propose records the governed operations as one change-set and submits it.
-func propose(ctx context.Context, stores Stores, p Params, in *apiclient.TermsProposal, res *Result) error {
-	ks := stores.Knowledge
-	if ks == nil {
-		return errors.New("terms: governed edits need the workspace's knowledge store, which is unavailable")
-	}
-	if p.WorkspaceID == "" {
-		return errors.New("terms: governed edits need a workspace")
-	}
-	cs := &knowledge.ChangeSet{
-		WorkspaceID: p.WorkspaceID,
-		Name:        in.Name,
-		Description: in.Description,
-		Status:      knowledge.ChangeSetDraft,
-		Origin:      in.Origin,
-		CreatedBy:   p.Actor,
-	}
-	if err := ks.CreateChangeSet(ctx, cs); err != nil {
-		return fmt.Errorf("create change-set: %w", err)
-	}
-	ops := make([]*knowledge.ChangeSetOp, 0, len(in.Ops))
-	for _, o := range in.Ops {
-		op := &knowledge.ChangeSetOp{
-			WorkspaceID: p.WorkspaceID,
-			ChangesetID: cs.ID,
-			Op:          knowledge.OpType(o.Op),
-			Payload:     o.Payload,
-			BaseRev:     o.BaseRev,
-			CreatedBy:   p.Actor,
-		}
-		// A deletion is of the concept as the push found it.
-		if err := knowledge.PinDeleteRevision(ctx, stores.Terms, op); err != nil {
-			return err
-		}
-		if err := ks.AppendOp(ctx, op); err != nil {
-			return fmt.Errorf("append change-set operation %q: %w", o.Op, err)
-		}
-		ops = append(ops, op)
-	}
-	engine := knowledge.NewEngine(nil, stores.Terms, ks)
-	submitted, err := engine.SubmitChangeSet(ctx, cs, ops)
-	if err != nil {
-		return fmt.Errorf("submit change-set: %w", err)
-	}
-	changeset := func(t knowledge.EventType, csID string) {
-		res.Events = append(res.Events, knowledge.MergeEvent{
-			Type: t, WorkspaceID: p.WorkspaceID, ChangesetID: csID, Actor: p.Actor, OnBehalfOf: p.OnBehalfOf,
-		})
-	}
-	res.Outcome.ConceptsProposed = len(ops)
-	res.Outcome.ChangesetID = submitted.ID
-	res.Outcome.ChangesetUnchanged = submitted.Unchanged
-	res.Digest = knowledge.DigestChangeSet(cs.Name, ops)
-	if !submitted.Unchanged {
-		changeset(knowledge.EventChangeSetCreated, cs.ID)
-	}
-	res.Events = append(res.Events, submitted.RetirementEvents(p.Actor, p.OnBehalfOf)...)
-	if submitted.Unchanged {
-		return nil
-	}
-	changeset(knowledge.EventChangeSetSubmitted, cs.ID)
-	res.Submitted = cs
-	values := make([]knowledge.ChangeSetOp, 0, len(ops))
-	for _, op := range ops {
-		values = append(values, *op)
-	}
-	res.Governed, _ = knowledge.ChangeSetIsGoverned(values)
-	return nil
 }

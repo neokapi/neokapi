@@ -113,6 +113,15 @@ type Store interface {
 	// returns nothing — hand-drafted change-sets never participate in
 	// supersession.
 	ListOpenChangeSetsByOrigin(ctx context.Context, workspaceID, origin string) ([]*ChangeSet, error)
+	// ListChangeSetsByOrigin returns every change-set carrying the given
+	// origin, whatever its status, oldest first. An empty origin returns
+	// nothing.
+	ListChangeSetsByOrigin(ctx context.Context, workspaceID, origin string) ([]*ChangeSet, error)
+	// SetChangeSetHeld records the operations a change-set decides.
+	SetChangeSetHeld(ctx context.Context, workspaceID, changesetID string, held HeldOps) error
+	// HeldBy returns, for the operations of a project's log that a
+	// change-set decides, the newest change-set that does.
+	HeldBy(ctx context.Context, workspaceID, projectID string) (map[string]*ChangeSet, error)
 	// SupersedeChangeSet moves an undecided change-set to superseded and
 	// records the successor's id, validating the lifecycle edge.
 	SupersedeChangeSet(ctx context.Context, workspaceID, changesetID, successorID string) error

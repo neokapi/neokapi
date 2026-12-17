@@ -14,21 +14,23 @@ import "github.com/neokapi/neokapi/bowrain/storage"
 //	3  solo self-approval marker
 //	4  change-set origin and supersession
 //	5  stored change-set blast-radius summary
+//	6  market revisions
 //
-// Baseline is version 6, above every number issued, so an existing database
+// Baseline is version 7, above every number issued, so an existing database
 // applies it once and any drift between its schema and its bookkeeping is
-// repaired. Retired numbers are never reused; the next migration is version 7.
+// repaired. Retired numbers are never reused; the next migration is version 8.
 //
 // The subsystem carries exactly one baseline (TestKgMigrations_Baseline
 // enforces it), so a schema change is made by editing the baseline in place and
 // bumping its version. Version 5 added kg_changesets.impact_summary, the blast
 // radius computed at submit, so reading it is a row rather than a walk over
 // every stored block. Version 6 added kg_markets.revision, the token an update
-// names to say which version of the market it was based on.
+// names to say which version of the market it was based on. Version 7 added
+// kg_changesets.held, the operations of a project's log a change-set decides.
 var Migrations = []storage.Migration{
 	{
-		Version:     6,
-		Description: "knowledge graph baseline (folds 1-5) + market revisions",
+		Version:     7,
+		Description: "knowledge graph baseline (folds 1-6) + held operations",
 		SQL: `
 			CREATE TABLE IF NOT EXISTS kg_markets (
 				workspace_id TEXT NOT NULL,
@@ -105,12 +107,16 @@ var Migrations = []storage.Migration{
 				merged_at    TIMESTAMPTZ,
 				merged_by    TEXT NOT NULL DEFAULT '',
 				impact_summary JSONB,
+				held         JSONB,
 				PRIMARY KEY (workspace_id, id)
 			);
 			CREATE INDEX IF NOT EXISTS idx_kg_changesets_status ON kg_changesets(workspace_id, status);
 			ALTER TABLE kg_changesets ADD COLUMN IF NOT EXISTS origin        TEXT NOT NULL DEFAULT '';
 			ALTER TABLE kg_changesets ADD COLUMN IF NOT EXISTS superseded_by TEXT NOT NULL DEFAULT '';
 			ALTER TABLE kg_changesets ADD COLUMN IF NOT EXISTS impact_summary JSONB;
+			ALTER TABLE kg_changesets ADD COLUMN IF NOT EXISTS held JSONB;
+			CREATE INDEX IF NOT EXISTS idx_kg_changesets_held
+				ON kg_changesets(workspace_id, (held->>'project_id')) WHERE held IS NOT NULL;
 			CREATE INDEX IF NOT EXISTS idx_kg_changesets_origin
 				ON kg_changesets(workspace_id, origin) WHERE origin != '' AND status IN ('draft', 'in_review');
 

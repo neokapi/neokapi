@@ -247,6 +247,15 @@ type ChangeSet struct {
 	// submitted. Nil while a draft, and nil when the submit-time walk did not
 	// finish — readers then fall back to a live scan.
 	Impact *ImpactSummary `json:"impact_summary,omitempty"`
+	// Held names the operations of a project's log this change-set decides.
+	// The server sets it on a push's proposal.
+	Held *HeldOps `json:"held,omitempty"`
+}
+
+// HeldOps are operations of one project's log that wait for a change-set.
+type HeldOps struct {
+	ProjectID string   `json:"project_id"`
+	Ops       []string `json:"ops"`
 }
 
 // ChangeSetSummary is a change-set header with the number of ops it carries, so

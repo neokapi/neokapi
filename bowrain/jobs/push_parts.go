@@ -1,6 +1,7 @@
 package jobs
 
 import (
+	"cmp"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -53,8 +54,8 @@ func (l pushLedger) empty() bool { return len(l.Objects) == 0 }
 
 // applyPushLedger stores the ledger objects and binds the project's context
 // on tx. It returns what the ledger puts in the terms store beside the
-// outcome.
-func applyPushLedger(ctx context.Context, tx store.PushApplier, projectID, actor string, people admission.People, l pushLedger) (*venue.PushLedgerOutcome, termspush.Carried, error) {
+// outcome, and fills held with what the ledger leaves waiting for a review.
+func applyPushLedger(ctx context.Context, tx store.PushApplier, projectID, actor string, people admission.People, l pushLedger, held *admission.Held) (*venue.PushLedgerOutcome, termspush.Carried, error) {
 	var none termspush.Carried
 	if l.empty() {
 		return nil, none, nil
@@ -115,7 +116,7 @@ func applyPushLedger(ctx context.Context, tx store.PushApplier, projectID, actor
 	// for the request that committed the push, and records the judgement on
 	// the push's transaction.
 	if _, err := admission.Admit(ctx, tx.ContextTx(), p, admission.Project{ID: projectID, Key: key},
-		admission.Batch{Ops: ops, Objects: batch, Pushed: true, People: people}); err != nil {
+		admission.Batch{Ops: ops, Objects: batch, Pushed: true, People: people, Held: held}); err != nil {
 		if exists, ok := errors.AsType[*store.ContextObjectExistsError](err); ok {
 			return nil, none, fmt.Errorf("the project already holds context object %s with other bytes", exists.Name)
 		}
@@ -227,35 +228,76 @@ type pushTerms struct {
 	Actor string
 	// Carried is what the push's context ledger carries of the same edits.
 	Carried termspush.Carried
+	// Held is what the ledger leaves waiting for a review.
+	Held admission.Held
 }
 
 // applyPushTerms applies the terminology edits on the transition's terms and
 // knowledge stores.
-func applyPushTerms(ctx context.Context, st PushStores, slug, workspaceID, stream string, t pushTerms) (*termspush.Result, error) {
+func applyPushTerms(ctx context.Context, st PushStores, at pushPlace, t pushTerms) (*termspush.Result, error) {
 	if t.Edits.Empty() {
 		return nil, nil
 	}
-	if st.Terms == nil {
-		return nil, errors.New("this worker cannot apply terminology edits in a push's transaction")
-	}
-	if slug == "" {
-		return nil, errors.New("terminology edits need the project to be in a workspace")
-	}
-	tb, err := st.Terms(ctx, slug, workspaceID)
+	stores, params, err := t.open(ctx, st, at)
 	if err != nil {
-		return nil, fmt.Errorf("open the workspace's terms store: %w", err)
+		return nil, err
 	}
 	// The edits are recorded as the pusher's, and admission judges each by
 	// the principal the push recorded: a tool's edits are the tool's,
 	// whatever author identity the push names.
-	ctx = termslog.WithWriter(ctx, pusherOf(ctx, t.Actor))
-	return termspush.Apply(ctx, termspush.Stores{Terms: tb, Knowledge: st.Knowledge}, termspush.Params{
-		WorkspaceID: workspaceID,
-		Stream:      stream,
-		Actor:       t.Author,
-		OnBehalfOf:  t.OnBehalfOf,
-		Carried:     t.Carried,
-	}, t.Edits)
+	return termspush.Apply(termslog.WithWriter(ctx, pusherOf(ctx, t.Actor)), stores, params, t.Edits)
+}
+
+// proposePushTerms puts the push's governed changes in review, once its
+// ordinary ones are in the terms store. It returns res, or a new result when
+// the push carried its terms in the ledger alone.
+func proposePushTerms(ctx context.Context, st PushStores, at pushPlace, t pushTerms, res *termspush.Result) (*termspush.Result, error) {
+	var in *apiclient.TermsProposal
+	if t.Edits != nil {
+		in = t.Edits.Proposal
+	}
+	if (in == nil || len(in.Ops) == 0) && len(t.Held.Ops) == 0 {
+		return res, nil
+	}
+	stores, params, err := t.open(ctx, st, at)
+	if err != nil {
+		return nil, err
+	}
+	if res == nil {
+		res = &termspush.Result{Outcome: &venue.PushTermsOutcome{}}
+	}
+	return res, termspush.Propose(ctx, stores, params, in, res)
+}
+
+// pushPlace is where a push's terms apply.
+type pushPlace struct {
+	Slug, WorkspaceID, ProjectID, Stream string
+}
+
+// open binds the stores and the parameters a push's terms are written with.
+func (t pushTerms) open(ctx context.Context, st PushStores, at pushPlace) (termspush.Stores, termspush.Params, error) {
+	if st.Terms == nil {
+		return termspush.Stores{}, termspush.Params{}, errors.New("this worker cannot apply terminology edits in a push's transaction")
+	}
+	if at.Slug == "" {
+		return termspush.Stores{}, termspush.Params{}, errors.New("terminology edits need the project to be in a workspace")
+	}
+	tb, err := st.Terms(ctx, at.Slug, at.WorkspaceID)
+	if err != nil {
+		return termspush.Stores{}, termspush.Params{}, fmt.Errorf("open the workspace's terms store: %w", err)
+	}
+	params := termspush.Params{
+		WorkspaceID: at.WorkspaceID, ProjectID: at.ProjectID, Stream: at.Stream,
+		Actor: cmp.Or(t.Author, t.Actor), OnBehalfOf: t.OnBehalfOf, Carried: t.Carried, Held: t.Held,
+	}
+	if e := t.Edits; e != nil && len(e.RelationAdds)+len(e.Updates) > 0 && st.Content != nil {
+		out, err := admission.NotInForce(ctx, st.Content.ContextTx(), at.ProjectID)
+		if err != nil {
+			return termspush.Stores{}, termspush.Params{}, fmt.Errorf("read the terms that wait for a review: %w", err)
+		}
+		params.Waits = func(id string) bool { return out[id] }
+	}
+	return termspush.Stores{Terms: tb, Knowledge: st.Knowledge}, params, nil
 }
 
 // materializePushedTerms brings the workspace's terms rows to what its

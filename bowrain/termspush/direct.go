@@ -84,6 +84,12 @@ func (a *applier) write(ctx context.Context, id string, fn func(context.Context)
 	return nil
 }
 
+// waits reports a concept that is not in force and that the project's log
+// holds.
+func (a *applier) waits(conceptID string) bool {
+	return a.p.Waits != nil && a.p.Waits(conceptID)
+}
+
 // stream is the stream a new concept is filed under, empty for main.
 func (a *applier) stream() string {
 	if a.p.Stream == "main" {
@@ -268,6 +274,11 @@ func (a *applier) relations(ctx context.Context, adds []apiclient.RelationEdit) 
 		named[e.Relation.ID] = true
 	}
 	for _, e := range adds {
+		// A relation takes effect with the concepts it joins.
+		if a.waits(e.SourceID) || a.waits(e.Relation.TargetID) {
+			a.out.Suggested = append(a.out.Suggested, e.Relation.ID)
+			continue
+		}
 		rel := termtypes.ConceptRelation{
 			ID:           e.Relation.ID,
 			SourceID:     e.SourceID,

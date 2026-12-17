@@ -1026,3 +1026,39 @@ func (f *fakeKnowledgeStore) Close() error { return nil }
 
 // compile-time check that the fake satisfies the Store interface.
 var _ knowledge.Store = (*fakeKnowledgeStore)(nil)
+
+func (f *fakeKnowledgeStore) ListChangeSetsByOrigin(_ context.Context, ws, origin string) ([]*knowledge.ChangeSet, error) {
+	var out []*knowledge.ChangeSet
+	for _, cs := range f.changesets {
+		if origin != "" && cs.WorkspaceID == ws && cs.Origin == origin {
+			cp := *cs
+			out = append(out, &cp)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].CreatedAt.Before(out[j].CreatedAt) })
+	return out, nil
+}
+
+func (f *fakeKnowledgeStore) SetChangeSetHeld(_ context.Context, ws, id string, held knowledge.HeldOps) error {
+	for _, cs := range f.changesets {
+		if cs.WorkspaceID == ws && cs.ID == id {
+			cs.Held = &held
+		}
+	}
+	return nil
+}
+
+func (f *fakeKnowledgeStore) HeldBy(_ context.Context, ws, projectID string) (map[string]*knowledge.ChangeSet, error) {
+	out := map[string]*knowledge.ChangeSet{}
+	for _, cs := range f.changesets {
+		if cs.WorkspaceID != ws || cs.Held == nil || cs.Held.ProjectID != projectID {
+			continue
+		}
+		for _, op := range cs.Held.Ops {
+			if at := out[op]; at == nil || at.CreatedAt.Before(cs.CreatedAt) {
+				out[op] = cs
+			}
+		}
+	}
+	return out, nil
+}

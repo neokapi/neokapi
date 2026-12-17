@@ -31,11 +31,29 @@ type PushTermsOutcome struct {
 	// Suggested names the concepts and relations whose edit waits as a
 	// suggestion, so the venue's terms do not hold it.
 	Suggested []string `json:"suggested,omitempty"`
+	// Waiting names the governed changes of this push that are not in force:
+	// each takes effect once ChangesetID is approved and merged.
+	Waiting []WaitingTerm `json:"waiting,omitempty"`
+	// Declined names the governed changes of this push that a reviewer
+	// rejected before. They are not proposed again.
+	Declined []WaitingTerm `json:"declined,omitempty"`
+}
+
+// WaitingTerm is one governed change a review decides.
+type WaitingTerm struct {
+	// ConceptID names the concept, empty for a relation.
+	ConceptID string `json:"concept_id,omitempty"`
+	// Term is the text the change is about, when it is about a term.
+	Term string `json:"term,omitempty"`
+	// Change is the kind of change, as a change-set names its operations.
+	Change string `json:"change"`
+	// ChangesetID is the change-set that decides it, or that declined it.
+	ChangesetID string `json:"changeset_id,omitempty"`
 }
 
 // Empty reports whether the terminology part did nothing.
 func (o *PushTermsOutcome) Empty() bool {
-	return o == nil || (o.ConceptsApplied == 0 && o.RelationsApplied == 0 && o.ConceptsProposed == 0)
+	return o == nil || (o.ConceptsApplied == 0 && o.RelationsApplied == 0 && o.ConceptsProposed == 0 && len(o.Waiting) == 0 && len(o.Declined) == 0)
 }
 
 // PushLedgerOutcome is what the context ledger part of a push did.

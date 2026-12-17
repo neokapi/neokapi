@@ -470,3 +470,39 @@ func (s *memStore) Close() error { return nil }
 
 // compile-time check that the fake satisfies the Store interface.
 var _ Store = (*memStore)(nil)
+
+func (s *memStore) ListChangeSetsByOrigin(_ context.Context, ws, origin string) ([]*ChangeSet, error) {
+	var out []*ChangeSet
+	for _, cs := range s.changesets {
+		if origin != "" && cs.WorkspaceID == ws && cs.Origin == origin {
+			cp := *cs
+			out = append(out, &cp)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].CreatedAt.Before(out[j].CreatedAt) })
+	return out, nil
+}
+
+func (s *memStore) SetChangeSetHeld(_ context.Context, ws, id string, held HeldOps) error {
+	for _, cs := range s.changesets {
+		if cs.WorkspaceID == ws && cs.ID == id {
+			cs.Held = &held
+		}
+	}
+	return nil
+}
+
+func (s *memStore) HeldBy(_ context.Context, ws, projectID string) (map[string]*ChangeSet, error) {
+	out := map[string]*ChangeSet{}
+	for _, cs := range s.changesets {
+		if cs.WorkspaceID != ws || cs.Held == nil || cs.Held.ProjectID != projectID {
+			continue
+		}
+		for _, op := range cs.Held.Ops {
+			if at := out[op]; at == nil || at.CreatedAt.Before(cs.CreatedAt) {
+				out[op] = cs
+			}
+		}
+	}
+	return out, nil
+}
