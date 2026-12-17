@@ -126,7 +126,7 @@ type getVoiceGuideOutput struct {
 }
 
 func (s *MCPServer) handleGetVoiceGuide(ctx context.Context, req *mcp.CallToolRequest, input getVoiceGuideInput) (*mcp.CallToolResult, getVoiceGuideOutput, error) {
-	ctx, profile, err := s.workspaceProfile(ctx, toolCall(req, "get_voice_guide"), input.WorkspaceID, input.ProfileID)
+	_, profile, err := s.workspaceProfile(ctx, toolCall(req, "get_voice_guide"), input.WorkspaceID, input.ProfileID)
 	if err != nil {
 		return nil, getVoiceGuideOutput{}, err
 	}

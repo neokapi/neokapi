@@ -78,7 +78,8 @@ func (s *Server) resolveCaller(ctx context.Context, who caller, workspaceID, pro
 }
 
 // authorizeCaller resolves the caller (callerPrincipal) and refuses one who
-// does not hold need (principal.ErrNotPermitted), recording the denial as requirePermission records it.
+// does not hold need (principal.ErrNotPermitted), recording the denial as
+// requirePermission records it.
 func (s *Server) authorizeCaller(ctx context.Context, who caller, workspaceID, projectID string, need principal.Need) (principal.Principal, error) {
 	p, err := s.callerPrincipal(ctx, who, workspaceID, projectID)
 	if err != nil {

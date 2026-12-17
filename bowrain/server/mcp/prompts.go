@@ -68,7 +68,7 @@ func (s *MCPServer) handleWriteInVoice(ctx context.Context, req *mcp.GetPromptRe
 	contentType := req.Params.Arguments["content_type"]
 	locale := req.Params.Arguments["locale"]
 
-	ctx, profile, err := s.workspaceProfile(ctx, promptCall(req.GetExtra(), "write_in_voice"), req.Params.Arguments["workspace_id"], profileID)
+	_, profile, err := s.workspaceProfile(ctx, promptCall(req.GetExtra(), "write_in_voice"), req.Params.Arguments["workspace_id"], profileID)
 	if err != nil {
 		return nil, err
 	}
@@ -99,7 +99,7 @@ func (s *MCPServer) handleRewriteInVoicePrompt(ctx context.Context, req *mcp.Get
 	locale := req.Params.Arguments["locale"]
 	channel := req.Params.Arguments["channel"]
 
-	ctx, profile, err := s.workspaceProfile(ctx, promptCall(req.GetExtra(), "rewrite_in_voice"), req.Params.Arguments["workspace_id"], profileID)
+	_, profile, err := s.workspaceProfile(ctx, promptCall(req.GetExtra(), "rewrite_in_voice"), req.Params.Arguments["workspace_id"], profileID)
 	if err != nil {
 		return nil, err
 	}
@@ -124,7 +124,7 @@ func (s *MCPServer) handleCheckDraft(ctx context.Context, req *mcp.GetPromptRequ
 	draft := req.Params.Arguments["draft"]
 	locale := req.Params.Arguments["locale"]
 
-	ctx, profile, err := s.workspaceProfile(ctx, promptCall(req.GetExtra(), "check_draft"), req.Params.Arguments["workspace_id"], profileID)
+	_, profile, err := s.workspaceProfile(ctx, promptCall(req.GetExtra(), "check_draft"), req.Params.Arguments["workspace_id"], profileID)
 	if err != nil {
 		return nil, err
 	}
