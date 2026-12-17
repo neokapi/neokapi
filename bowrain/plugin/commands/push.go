@@ -134,6 +134,7 @@ func PushProject(cmd *cobra.Command, proj *project.Project, conn *source.Connect
 	if err != nil {
 		return nil, err
 	}
+	advanceConceptBaseline(proj, conn, terms, pr)
 
 	out := output.PushOutput{
 		BlocksPushed:          pr.BlocksPushed,

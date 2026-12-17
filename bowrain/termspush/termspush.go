@@ -11,6 +11,11 @@
 // forbidden or preferred, removing either term, changing do-not-translate
 // and adding a REPLACED_BY relation all need review. A change-set supersedes
 // the open one from its origin unless both hold the same operations.
+//
+// A new concept or relation keeps the id the project gave it. The id comes
+// from a client, so it is looked up in the workspace's own terms store and
+// nowhere else, and a create under an id that store holds is an edit, under
+// the rules of an edit.
 package termspush
 
 import (
@@ -19,14 +24,11 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/neokapi/neokapi/terms/termtypes"
-
 	"github.com/neokapi/neokapi/bowrain/knowledge"
-	"github.com/neokapi/neokapi/bowrain/storage"
 	bowsync "github.com/neokapi/neokapi/bowrain/sync"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
+	"github.com/neokapi/neokapi/bowrain/termsinput"
 	"github.com/neokapi/neokapi/core/graph"
-	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/ref"
 	"github.com/neokapi/neokapi/core/venue"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
@@ -45,6 +47,12 @@ func Validate(edits *apiclient.TermsEdits) error {
 		return nil
 	}
 	for i, c := range edits.Creates {
+		if !wellFormedID(c.ID) {
+			return fmt.Errorf("concept %d is created under a malformed id", i+1)
+		}
+		if err := errors.Join(termsinput.IDs(c.ID), termDates(c.Terms)); err != nil {
+			return fmt.Errorf("concept %d: %w", i+1, err)
+		}
 		if c.DoNotTranslate {
 			return fmt.Errorf("%w: concept %d is created with its do-not-translate flag set", ErrGoverned, i+1)
 		}
@@ -56,10 +64,19 @@ func Validate(edits *apiclient.TermsEdits) error {
 		if u.ConceptID == "" {
 			return errors.New("a concept edit names no concept")
 		}
+		if err := errors.Join(termsinput.IDs(u.ConceptID), termDates(u.Concept.Terms)); err != nil {
+			return fmt.Errorf("a concept edit: %w", err)
+		}
 	}
 	for _, a := range edits.RelationAdds {
+		if !wellFormedID(a.Relation.ID) {
+			return fmt.Errorf("a relation from %s is added under a malformed id", a.SourceID)
+		}
 		if a.SourceID == "" || a.Relation.TargetID == "" {
 			return errors.New("a relation names no source or no target")
+		}
+		if err := errors.Join(termsinput.IDs(a.Relation.ID, a.SourceID, a.Relation.TargetID), termsinput.Validity(a.Relation.Validity)); err != nil {
+			return fmt.Errorf("a relation: %w", err)
 		}
 		if a.Relation.RelationType == graph.LabelReplacedBy {
 			return fmt.Errorf("%w: a REPLACED_BY relation from %s", ErrGoverned, a.SourceID)
@@ -68,6 +85,9 @@ func Validate(edits *apiclient.TermsEdits) error {
 	for _, r := range edits.RelationRemoves {
 		if r.RelationID == "" {
 			return errors.New("a relation removal names no relation")
+		}
+		if err := termsinput.IDs(r.RelationID, r.SourceID); err != nil {
+			return fmt.Errorf("a relation removal: %w", err)
 		}
 	}
 	if p := edits.Proposal; p != nil && len(p.Ops) > 0 {
@@ -78,6 +98,15 @@ func Validate(edits *apiclient.TermsEdits) error {
 		}
 	}
 	return nil
+}
+
+// termDates checks the validity windows of the terms an edit carries.
+func termDates(infos []apiclient.TermInfo) error {
+	var err error
+	for _, t := range infos {
+		err = errors.Join(err, termsinput.Validity(t.Validity))
+	}
+	return err
 }
 
 // AssertRef refuses a proposal whose operations were computed against
@@ -102,11 +131,6 @@ type Stores struct {
 	Knowledge knowledge.Store
 }
 
-// streamer is a terms store that files a concept under a stream.
-type streamer interface {
-	AddConceptWithStream(ctx context.Context, concept termtypes.Concept, stream string) error
-}
-
 // Params name where the edits apply and who made them.
 type Params struct {
 	// WorkspaceID scopes the change-set; the terms store is the workspace's.
@@ -118,6 +142,8 @@ type Params struct {
 	// when Actor is a machine identity.
 	Actor      string
 	OnBehalfOf string
+	// Carried is what the push's context ledger carries of the same edits.
+	Carried Carried
 }
 
 // Result is what Apply did: the outcome the push reports, the events to
@@ -155,86 +181,38 @@ func Apply(ctx context.Context, st Stores, p Params, edits *apiclient.TermsEdits
 			Type: t, WorkspaceID: p.WorkspaceID, ConceptID: conceptID, Actor: p.Actor, OnBehalfOf: p.OnBehalfOf,
 		})
 	}
-	now := time.Now()
-
-	for _, c := range edits.Creates {
-		concept := termtypes.Concept{
-			ID:         id.New(),
-			ProjectID:  c.ProjectID,
-			Domain:     c.Domain,
-			Definition: c.Definition,
-			Terms:      venue.EditedTerms(nil, venue.TermEdits(c.Terms)),
-			CreatedAt:  now,
-			UpdatedAt:  now,
+	ap := &applier{st: st.Terms, p: p, out: res.Outcome, event: event, now: time.Now()}
+	if len(edits.Creates)+len(edits.Updates) > 0 {
+		writer, ok := st.Terms.(sqlterms.ConceptWriter)
+		if !ok {
+			return nil, errors.New("terms: the workspace's terms store cannot write a concept at a revision")
 		}
-		var err error
-		if s, ok := st.Terms.(streamer); ok && p.Stream != "" && p.Stream != "main" {
-			err = s.AddConceptWithStream(ctx, concept, p.Stream)
-		} else {
-			err = st.Terms.AddConcept(ctx, concept)
-		}
-		if err != nil {
-			return nil, fmt.Errorf("create concept: %w", err)
-		}
-		res.Outcome.ConceptsApplied++
-		event(knowledge.EventConceptCreated, concept.ID)
+		ap.writer = writer
 	}
-
-	writer, isWriter := st.Terms.(sqlterms.ConceptWriter)
-	if len(edits.Updates) > 0 && !isWriter {
-		return nil, errors.New("terms: the workspace's terms store cannot write a concept at a revision")
+	res.Outcome.KeepsIDs = true
+	if err := ap.creates(ctx, edits.Creates); err != nil {
+		return nil, err
 	}
 	for _, u := range edits.Updates {
-		existing, base, ok, err := writer.GetConceptAt(ctx, u.ConceptID)
+		existing, base, ok, err := ap.writer.GetConceptAt(ctx, u.ConceptID)
 		if err != nil {
 			return nil, fmt.Errorf("read concept %s: %w", u.ConceptID, err)
 		}
 		if !ok {
 			return nil, fmt.Errorf("edit concept %s: the workspace holds no such concept", u.ConceptID)
 		}
-		next := venue.EditedTerms(existing.Terms, venue.TermEdits(u.Concept.Terms))
-		if terms.GovernedUpdate(existing.Terms, next) {
-			return nil, fmt.Errorf("%w: concept %s: a term status transition to or from forbidden or preferred", ErrGoverned, u.ConceptID)
+		if err := ap.edit(ctx, existing, base, u.Concept); err != nil {
+			return nil, err
 		}
-		if u.Concept.DoNotTranslate != nil && *u.Concept.DoNotTranslate != existing.DoNotTranslate {
-			return nil, fmt.Errorf("%w: concept %s: its do-not-translate flag", ErrGoverned, u.ConceptID)
-		}
-		existing.Domain = u.Concept.Domain
-		existing.Definition = u.Concept.Definition
-		existing.Terms = next
-		existing.UpdatedAt = now
-		// The edit is the person's, made against what they pulled. It lands
-		// only on the concept as read here; a write that landed in between
-		// refuses the push, and the person pulls and decides again.
-		if _, err := writer.UpdateConcept(ctx, existing, "", base); err != nil {
-			if errors.Is(err, storage.ErrStale) {
-				return nil, fmt.Errorf("edit concept %s: it changed on the server while this push was applied; pull, then push again", u.ConceptID)
-			}
-			return nil, fmt.Errorf("edit concept %s: %w", u.ConceptID, err)
-		}
-		res.Outcome.ConceptsApplied++
-		event(knowledge.EventConceptUpdated, u.ConceptID)
 	}
-
-	for _, a := range edits.RelationAdds {
-		rel := termtypes.ConceptRelation{
-			ID:           id.New(),
-			SourceID:     a.SourceID,
-			TargetID:     a.Relation.TargetID,
-			RelationType: a.Relation.RelationType,
-			Note:         a.Relation.Note,
-			Validity:     a.Relation.Validity,
-			CreatedAt:    now,
-		}
-		if err := st.Terms.AddRelation(ctx, rel); err != nil {
-			return nil, fmt.Errorf("add relation from %s: %w", a.SourceID, err)
-		}
-		res.Outcome.RelationsApplied++
-		event(knowledge.EventConceptRelationAdded, a.SourceID)
+	if err := ap.relations(ctx, edits.RelationAdds); err != nil {
+		return nil, err
 	}
 
 	for _, r := range edits.RelationRemoves {
-		if err := st.Terms.DeleteRelation(ctx, r.RelationID); err != nil {
+		if err := ap.write(ctx, r.RelationID, func(ctx context.Context) error {
+			return st.Terms.DeleteRelation(ctx, r.RelationID)
+		}); err != nil {
 			return nil, fmt.Errorf("remove relation %s: %w", r.RelationID, err)
 		}
 		res.Outcome.RelationsApplied++

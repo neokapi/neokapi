@@ -23,8 +23,8 @@ import (
 // (/api/v1/:ws/...), not under a project, so every method here requires a
 // workspace-scoped client (NewWorkspaceClient). It mirrors the GET-with-
 // JSON-decode pattern of the rest of the client and lets kapi read the governed
-// vocabulary through the bowrain plugin — the concept pull folded into
-// `kapi pull`/`kapi sync` and the knowledge-graph MCP tools — so offline
+// vocabulary through the bowrain plugin (the concept pull folded into
+// `kapi pull` and the knowledge-graph MCP tools), so offline
 // `kapi check --ship` gates against the same truth.
 
 // ---------------------------------------------------------------------------
@@ -88,8 +88,8 @@ type GraphViz struct {
 	Edges []GraphVizEdge `json:"edges"`
 }
 
-// ChangeSet is the header of a reviewable draft of edits to the graph and brand
-// voice vocabulary, mirroring the server's knowledge.ChangeSet. Status moves
+// ChangeSet is the header of a reviewable draft of edits to the graph and the
+// word rules, mirroring the server's knowledge.ChangeSet. Status moves
 // through draft → in_review → approved → merged, or abandoned.
 type ChangeSet struct {
 	ID          string `json:"id"`
@@ -200,7 +200,7 @@ type Pilot struct {
 // ChangeSetDetail is a change-set with its ops, reviews, and pilots, plus
 // whether it carries a governed op. It mirrors the server's
 // ChangeSetDetailResponse, whose embedded change-set is flattened onto the top
-// level of the JSON — hence the embedded ChangeSet here.
+// level of the JSON, hence the embedded ChangeSet here.
 type ChangeSetDetail struct {
 	ChangeSet
 	Governed bool              `json:"governed"`
@@ -223,8 +223,8 @@ type ChangeSetImpact struct {
 	Projects       []ProjectImpact `json:"projects"`
 	Samples        []BlockSample   `json:"samples"`
 
-	// Partial reports that the walk did not finish — it exhausted its time
-	// budget before scanning every block — so every count above is a LOWER
+	// Partial reports that the walk did not finish (it exhausted its time
+	// budget before scanning every block), so every count above is a LOWER
 	// BOUND, not a total. A caller that renders them as totals is reporting a
 	// smaller blast radius than the change actually has, which is the reading
 	// that gets a governed change approved on the strength of a number nobody
@@ -510,7 +510,7 @@ func (c *Client) ChangesetCounts(ctx context.Context) (*ChangeSetCounts, error) 
 
 // GetChangesetBlastRadius returns a change-set's blast radius over stored
 // content (GET /api/v1/:ws/changesets/:id/blast-radius). A submitted
-// change-set answers from the summary computed at submit — totals only, with
+// change-set answers from the summary computed at submit: totals only, with
 // Stored set and ComputedAt stamped. RefreshChangesetBlastRadius runs the live
 // walk instead, which is the only path carrying the breakdown and the samples.
 func (c *Client) GetChangesetBlastRadius(ctx context.Context, id string) (*ChangeSetImpact, error) {
@@ -534,7 +534,7 @@ func (c *Client) changesetBlastRadius(ctx context.Context, id string, q url.Valu
 // TrialFindings returns the findings diff for one stream
 // (GET /api/v1/:ws/changesets/:id/pilots/:project/:stream/findings): what the
 // check matchers raise under the live graph and under the graph the draft would
-// produce. No pilot need exist — a reviewer may ask what a draft would do to a
+// produce. No pilot need exist: a reviewer may ask what a draft would do to a
 // stream before binding it to one.
 func (c *Client) TrialFindings(ctx context.Context, id, projectID, stream string) (*TrialReport, error) {
 	var out TrialReport
@@ -598,6 +598,9 @@ type TrialReport struct {
 // /api/v1/:ws/concepts). Creating a term already forbidden or preferred is a
 // governed transition the server refuses with a 409.
 type CreateConceptParams struct {
+	// ID names the concept in a push, so the venue stores it under the id the
+	// project gave it. POST /concepts does not read it.
+	ID             string     `json:"id,omitempty"`
 	ProjectID      string     `json:"project_id,omitempty"`
 	Domain         string     `json:"domain"`
 	Definition     string     `json:"definition"`
@@ -608,7 +611,7 @@ type CreateConceptParams struct {
 // UpdateConceptParams applies an ordinary concept edit (PUT
 // /api/v1/:ws/concepts/:cid): domain, definition, and the full terms list.
 // The PUT must not entail a governed status transition or the server refuses it
-// with a 409 — a concept-sync push keeps the governed terms at their baseline
+// with a 409. A concept-sync push keeps the governed terms at their baseline
 // status here and routes the real transition through a change-set.
 type UpdateConceptParams struct {
 	Domain     string `json:"domain"`
@@ -640,6 +643,8 @@ func (p UpdateConceptParams) MarshalJSON() ([]byte, error) {
 // target (POST /api/v1/:ws/concepts/:cid/relations). A REPLACED_BY relation is
 // governed and refused with a 409.
 type AddRelationParams struct {
+	// ID names the relation in a push, as CreateConceptParams.ID does.
+	ID           string          `json:"id,omitempty"`
 	TargetID     string          `json:"target_id"`
 	RelationType string          `json:"relation_type"`
 	Note         string          `json:"note,omitempty"`
@@ -708,7 +713,7 @@ func (c *Client) RemoveRelation(ctx context.Context, sourceID, relationID string
 // CreateChangeset opens a new draft change-set and returns its header (POST
 // /api/v1/:ws/changesets). A non-empty origin marks an automated proposal:
 // the origin admits one open change-set, and submitting a new one supersedes
-// it (identical ops are idempotent — submit returns the open change-set).
+// it (identical ops are idempotent: submit returns the open change-set).
 func (c *Client) CreateChangeset(ctx context.Context, name, description, origin string) (*ChangeSet, error) {
 	var out ChangeSet
 	body := createChangeSetBody{Name: name, Description: description, Origin: origin}
@@ -731,7 +736,7 @@ func (c *Client) AppendChangesetOp(ctx context.Context, changesetID string, op C
 // SubmitChangeset moves a draft change-set into review and returns its refreshed
 // header (POST /api/v1/:ws/changesets/:id/submit).
 //
-// expectedTerms is the terms component of the ref this client last observed —
+// expectedTerms is the terms component of the ref this client last observed,
 // the compare-and-swap assertion. The ops in a change-set are a DIFF against
 // the terminology the client pulled, so a workspace whose terminology moved
 // since makes the proposal a description of a state that no longer exists; the
@@ -757,7 +762,7 @@ func (c *Client) SubmitChangeset(ctx context.Context, changesetID, expectedTerms
 // knowledge-graph surface, marshaling body (when non-nil) as the JSON request
 // body and decoding the JSON response into out (when non-nil). It accepts the
 // 2xx success codes the write handlers return (200/201 with a body, 204 with
-// none) and surfaces any other status as an error carrying the server body —
+// none) and surfaces any other status as an error carrying the server body,
 // notably the 409 a governed edit draws on the direct path. It requires a
 // workspace-scoped client.
 func (c *Client) knowledgeWrite(ctx context.Context, method, path string, body, out any) error {
@@ -809,7 +814,7 @@ func (c *Client) knowledgeWrite(ctx context.Context, method, path string, body, 
 }
 
 // wsPrefix returns the URL prefix for workspace content endpoints
-// (/api/v1/:ws). Unlike projectPrefix it carries no project segment — the
+// (/api/v1/:ws). Unlike projectPrefix it carries no project segment: the
 // knowledge graph is workspace-scoped.
 func (c *Client) wsPrefix() string {
 	return fmt.Sprintf("%s/api/v1/%s", c.baseURL, url.PathEscape(c.workspace))
@@ -817,7 +822,7 @@ func (c *Client) wsPrefix() string {
 
 // getWorkspaceJSON issues a GET against a workspace-scoped path
 // (/api/v1/:ws/<path>) and decodes the JSON body into out. It requires a
-// workspace-scoped client — these surfaces sit above the project, not under it.
+// workspace-scoped client: these surfaces sit above the project, not under it.
 func (c *Client) getWorkspaceJSON(ctx context.Context, path string, query url.Values, out any) error {
 	if c.workspace == "" {
 		return errors.New("workspace-scoped surface requires a workspace-scoped client (use NewWorkspaceClient)")

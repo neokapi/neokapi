@@ -153,7 +153,7 @@ SHA-256 of the bytes sent. Through the proxy a chunk stays under 2 MiB.
 | `contexts` | `SyncContextEntry` list, sent only when `context_changed` |
 | `decisions` | `venue.UnitDecision` list |
 | `writes` | `venue.EditionWrite` list |
-| `terms` | `client.TermsEdits`: concept and relation edits, and a governed `proposal` with `expected_terms_ref` |
+| `terms` | `client.TermsEdits`: concept and relation edits, and a governed `proposal` with `expected_terms_ref`. A new concept or relation names its `id` |
 | `context_objects` | `[{name, data}]`, data base64 |
 | `expected_ref` | the compare-and-swap ref |
 | `content_model_epoch` | recorded on the stream once committed |
@@ -169,7 +169,10 @@ determine at commit time.
 `status` (`no_jobs`, `in_progress`, `completed`, `failed`), job counts,
 `reason` for a failure, `governance` (`venue.PushGovernance`: `refusals`,
 `units`, `units_truncated`, `proposed`), and `terms` and `ledger` (the
-outcomes of the push's parts) once applied. The push id `unchanged` identifies a
+outcomes of the push's parts) once applied. In `terms`
+(`venue.PushTermsOutcome`), `keeps_ids` says the server holds the direct edits
+under the ids the push named, except those listed in `suggested`. The push id
+`unchanged` identifies a
 push that ended at negotiation. It has no status to query.
 
 ## Pull {#pull}
@@ -348,6 +351,7 @@ mismatch, or a preview into the wrong stream kind. These rejections are 400 or
 | returns 404 or 405 to `POST …/tree` | sends the scope in the query |
 | fails the upload grant | uploads through the proxy route |
 | returns no `parts` at init | rejects a push that contains terms or context objects |
+| omits `keeps_ids` for the terms it applied | sends the new concepts and relations again until a pull |
 | returns 404 or 405 to `…/context/objects/read` | reads objects one at a time |
 | returns no `position` for a list with `since` | compares the whole list on every pull |
 | returns 404 to `…/recipe-changes` | treats it as nothing pending |

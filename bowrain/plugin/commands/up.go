@@ -141,6 +141,7 @@ func pushAfterLocalConverge(cmd *cobra.Command, proj *project.Project) error {
 		return fmt.Errorf("push after local run: %w", err)
 	}
 	defer conn.Close()
+	advanceConceptBaseline(proj, conn, terms, pr)
 	// The declared context (collections, coordinates, voice) and the
 	// terminology travelled with the push itself, in one transaction.
 	bres := pr.Brand
@@ -254,6 +255,7 @@ func runServerUp(cmd *cobra.Command, proj *project.Project) error {
 		return fmt.Errorf("push: %w", err)
 	}
 	defer conn.Close()
+	advanceConceptBaseline(proj, conn, terms, pr)
 	// The declared context (collections, coordinates, voice) and the
 	// terminology travelled with the push itself, in one transaction.
 	bres := pr.Brand
