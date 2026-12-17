@@ -454,6 +454,35 @@ func logOf(inv *Invocation) string {
 	return inv.Log
 }
 
+func TestConcurrentRuntimeAndDiskCache(t *testing.T) {
+	t.Parallel()
+	// Each process reads wazero's version once. Start with a fresh copy
+	// even when another test has already opened a runtime or disk cache.
+	const child = "KAPI_TEST_CONCURRENT_WAZERO_INIT"
+	if os.Getenv(child) == "" {
+		cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestConcurrentRuntimeAndDiskCache$")
+		cmd.Env = append(os.Environ(), child+"=1")
+		out, err := cmd.CombinedOutput()
+		require.NoError(t, err, "%s", out)
+		return
+	}
+
+	ctx := t.Context()
+	dir := t.TempDir()
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		rt, err := NewRuntime(ctx, Limits{})
+		if assert.NoError(t, err) {
+			assert.NoError(t, rt.Close(ctx))
+		}
+	})
+	cache, err := NewCompilationCache(dir)
+	if assert.NoError(t, err) {
+		assert.NoError(t, cache.Close(ctx))
+	}
+	wg.Wait()
+}
+
 func TestCompilationCacheInADirectory(t *testing.T) {
 	buildModules(t)
 	ctx := context.Background()
