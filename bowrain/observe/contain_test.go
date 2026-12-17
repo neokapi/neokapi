@@ -19,6 +19,8 @@ func TestContain(t *testing.T) {
 	slog.SetDefault(slog.New(slog.NewTextHandler(&logged, nil)))
 	defer slog.SetDefault(prev)
 
+	counter := PanicsContainedTotal.WithLabelValues("contain-test")
+	before := testutil.ToFloat64(counter)
 	boom := errors.New("boom")
 	if err := Contain(t.Context(), "contain-test", func() error { return boom }); !errors.Is(err, boom) {
 		t.Fatalf("an error passes through, got %v", err)
@@ -38,7 +40,7 @@ func TestContain(t *testing.T) {
 	if !bytes.Contains(logged.Bytes(), []byte("lost")) || !bytes.Contains(logged.Bytes(), []byte("contain_test.go")) {
 		t.Fatalf("the log carries the value and the stack, got %s", logged.String())
 	}
-	if n := testutil.ToFloat64(PanicsContainedTotal.WithLabelValues("contain-test")); n != 1 {
+	if n := testutil.ToFloat64(counter) - before; n != 1 {
 		t.Fatalf("one panic is counted, got %v", n)
 	}
 }
