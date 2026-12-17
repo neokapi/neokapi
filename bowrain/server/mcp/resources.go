@@ -70,7 +70,7 @@ func (s *MCPServer) handleReadProfile(ctx context.Context, req *mcp.ReadResource
 	if profileID == "" {
 		return nil, mcp.ResourceNotFoundError(uri)
 	}
-	profile, err := s.workspaceProfile(ctx, ws, extraCaller(req.GetExtra()), profileID)
+	ctx, profile, err := s.workspaceProfile(ctx, resourceCall(req.GetExtra(), "voice_profile"), ws, profileID)
 	if err != nil {
 		return nil, err
 	}
@@ -89,7 +89,7 @@ func (s *MCPServer) handleReadVocabulary(ctx context.Context, req *mcp.ReadResou
 	if profileID == "" {
 		return nil, mcp.ResourceNotFoundError(uri)
 	}
-	profile, err := s.workspaceProfile(ctx, ws, extraCaller(req.GetExtra()), profileID)
+	ctx, profile, err := s.workspaceProfile(ctx, resourceCall(req.GetExtra(), "brand_vocabulary"), ws, profileID)
 	if err != nil {
 		return nil, err
 	}
@@ -117,7 +117,7 @@ func (s *MCPServer) handleReadExamples(ctx context.Context, req *mcp.ReadResourc
 	if profileID == "" {
 		return nil, mcp.ResourceNotFoundError(uri)
 	}
-	profile, err := s.workspaceProfile(ctx, ws, extraCaller(req.GetExtra()), profileID)
+	ctx, profile, err := s.workspaceProfile(ctx, resourceCall(req.GetExtra(), "brand_examples"), ws, profileID)
 	if err != nil {
 		return nil, err
 	}
@@ -135,6 +135,10 @@ func (s *MCPServer) handleReadTerminology(ctx context.Context, req *mcp.ReadReso
 	workspaceID := extractParam(uri, "brand://terminology/")
 	if workspaceID == "" {
 		return nil, mcp.ResourceNotFoundError(uri)
+	}
+	ctx, err := s.authorizeWorkspace(ctx, resourceCall(req.GetExtra(), "brand_terminology"), workspaceID)
+	if err != nil {
+		return nil, err
 	}
 	profiles, err := s.voiceStore.ListProfiles(ctx, workspaceID)
 	if err != nil {

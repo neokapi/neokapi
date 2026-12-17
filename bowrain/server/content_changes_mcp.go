@@ -2,10 +2,7 @@ package server
 
 import (
 	"context"
-	"database/sql"
 	"errors"
-	"fmt"
-	"slices"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/core/store"
@@ -18,12 +15,12 @@ import (
 // the user it acts for may do on the project, and to the rules every surface
 // holds an agent to. landed does what a change set that landed asks of the
 // rest of the server.
-func (s *Server) mcpChangeService(ctx context.Context, userID, projectID, stream string) (*change.Service, func(context.Context, *change.Result), error) {
+func (s *Server) mcpChangeService(ctx context.Context, userID, tokenID, projectID, stream string) (*change.Service, func(context.Context, *change.Result), error) {
 	proj, err := s.ContentStore.GetProject(ctx, projectID)
 	if err != nil {
 		return nil, nil, err
 	}
-	sender, err := s.userSender(ctx, userID, proj)
+	sender, err := s.userSender(ctx, userID, tokenID, proj)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -32,14 +29,14 @@ func (s *Server) mcpChangeService(ctx context.Context, userID, projectID, stream
 }
 
 // userSender is a user as a change set's sender off a request: the
-// permissions the user holds on the project, resolved by the project access
-// middleware's resolver as a request to the project's workspace resolves them.
+// permissions the user holds on the project, resolved as a request to the
+// project's workspace resolves them (callerPrincipal) and narrowed by the API
+// token tokenID when the user signed in with one. Someone who is no member of
+// the workspace may do nothing.
 //
 // A membership or workspace read that fails is an error, as the workspace
-// middleware answers it with 503: the plan decides whether a custodian's
-// authority stands, so resolving without it would keep authority a lapsed
-// plan suspends.
-func (s *Server) userSender(ctx context.Context, userID string, proj *store.Project) (changeSender, error) {
+// middleware answers it with 503.
+func (s *Server) userSender(ctx context.Context, userID, tokenID string, proj *store.Project) (changeSender, error) {
 	sender := changeSender{userID: userID, name: userID}
 	if s.AuthStore == nil {
 		// A deployment with no auth store holds nobody to permissions.
@@ -53,28 +50,13 @@ func (s *Server) userSender(ctx context.Context, userID string, proj *store.Proj
 			sender.name = u.Email
 		}
 	}
-	req := principal.Request{UserID: userID, ProjectID: proj.ID, WorkspaceID: proj.WorkspaceID}
-	m, err := s.AuthStore.GetMembership(ctx, proj.WorkspaceID, userID)
-	switch {
-	case err == nil && m != nil:
-		req.Role = m.Role
-	case err != nil && !errors.Is(err, sql.ErrNoRows):
-		return changeSender{}, fmt.Errorf("the workspace membership could not be read; try again: %w", err)
-	}
-	w, err := s.AuthStore.GetWorkspace(ctx, proj.WorkspaceID)
-	if err != nil {
-		return changeSender{}, fmt.Errorf("the project's workspace could not be read; try again: %w", err)
-	}
-	req.Plan = w.Plan
-	p, _ := s.resolvePrincipal(ctx, req)
-	if p.CustodyLapsed {
-		s.recordMCPCustodyLapse(ctx, userID, proj.WorkspaceID, p.Coordinates)
+	p, err := s.callerPrincipal(ctx, caller{userID: userID, tokenID: tokenID, path: mcpPath}, proj.WorkspaceID, proj.ID)
+	if err != nil && !errors.Is(err, principal.ErrNoMember) {
+		return changeSender{}, err
 	}
 	sender.allows = func(perm platauth.Permission, locale string) bool {
-		if !p.Project.Has(perm) {
-			return false
-		}
-		return locale == "" || !perm.LanguageScoped() || len(p.Languages) == 0 || slices.Contains(p.Languages, locale)
+		return p.Holds(principal.Need{Permission: perm}) &&
+			(locale == "" || !perm.LanguageScoped() || p.ReachesLanguage(locale))
 	}
 	return sender, nil
 }

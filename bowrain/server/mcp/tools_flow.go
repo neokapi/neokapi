@@ -7,6 +7,9 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	"github.com/neokapi/neokapi/bowrain/principal"
+
 	"github.com/neokapi/neokapi/bowrain/service"
 	"github.com/neokapi/neokapi/core/flow"
 	"github.com/neokapi/neokapi/core/registry"
@@ -45,7 +48,7 @@ type flowSummary struct {
 }
 
 func (s *MCPServer) handleListFlows(ctx context.Context, req *mcp.CallToolRequest, input listFlowsInput) (*mcp.CallToolResult, listFlowsOutput, error) {
-	projectID, err := s.authorizeOptionalProject(ctx, req, input.ProjectID)
+	ctx, projectID, err := s.authorizeOptionalProject(ctx, toolCall(req, "list_flows"), input.ProjectID)
 	if err != nil {
 		return nil, listFlowsOutput{}, err
 	}
@@ -116,7 +119,7 @@ func (s *MCPServer) handleRunFlow(ctx context.Context, req *mcp.CallToolRequest,
 	if input.ProjectID == "" {
 		return nil, runFlowOutput{}, errors.New("project_id is required")
 	}
-	projectID, err := s.authorizeProject(ctx, req, input.ProjectID)
+	ctx, projectID, who, err := s.authorizeProjectAs(ctx, toolCall(req, "run_flow"), input.ProjectID)
 	if err != nil {
 		return nil, runFlowOutput{}, err
 	}
@@ -126,6 +129,9 @@ func (s *MCPServer) handleRunFlow(ctx context.Context, req *mcp.CallToolRequest,
 
 	def, err := s.resolveFlow(ctx, projectID, input.FlowName)
 	if err != nil {
+		return nil, runFlowOutput{}, err
+	}
+	if err := s.authorizeLanguages(who, flowLanguages(def, input.TargetLocale)); err != nil {
 		return nil, runFlowOutput{}, err
 	}
 
@@ -155,6 +161,36 @@ func (s *MCPServer) handleRunFlow(ctx context.Context, req *mcp.CallToolRequest,
 		out.Message = "No blocks to process."
 	}
 	return nil, out, nil
+}
+
+// flowLanguages are the languages a run of def writes: the one the call
+// names, or each one a step's own config pins when the call names none.
+func flowLanguages(def *flow.FlowDefinition, target string) []string {
+	if target != "" {
+		return []string{target}
+	}
+	var out []string
+	for _, n := range def.Nodes {
+		if l, _ := n.Config["target_locale"].(string); l != "" {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// authorizeLanguages refuses a caller who may not translate into every one of
+// languages: a flow writes translations, so it takes what writing them takes
+// on the HTTP routes.
+func (s *MCPServer) authorizeLanguages(who principal.Principal, languages []string) error {
+	if s.membership == nil {
+		return nil
+	}
+	for _, l := range languages {
+		if !who.Holds(needs(platauth.PermTranslate)) || !who.ReachesLanguage(l) {
+			return fmt.Errorf("%w: you may not translate into %s", ErrNotPermitted, l)
+		}
+	}
+	return nil
 }
 
 type getFlowStatusInput struct {

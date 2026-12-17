@@ -376,7 +376,7 @@ func (s *Server) openPromotionGate(ctx context.Context, proj *platstore.Project,
 	if m, err := s.AuthStore.GetMembership(ctx, proj.WorkspaceID, user.ID); err != nil || m == nil {
 		return &promotionGate{refused: "the decider is not a member of the workspace"}
 	}
-	sender, err := s.userSender(ctx, user.ID, proj)
+	sender, err := s.userSender(ctx, user.ID, "", proj)
 	if err != nil {
 		return &promotionGate{refused: "the decider's permissions could not be read"}
 	}

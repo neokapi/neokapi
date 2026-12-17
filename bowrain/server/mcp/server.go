@@ -5,12 +5,10 @@ package mcp
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"strings"
 	"time"
 
-	"github.com/neokapi/neokapi/bowrain/admission"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/principal"
 
@@ -50,43 +48,42 @@ type ConnectorResolver interface {
 	ConnectorStatus(ctx context.Context, workspaceID, connectorID string) (*venueconn.SyncStatus, error)
 }
 
-// MembershipChecker validates that an authenticated principal belongs to a
-// workspace. It gates the client-supplied workspace_id that workspace-scoped
-// tools accept, so a caller cannot target a workspace they are not a member of.
+// MembershipChecker resolves and judges the principal behind a call. It gates
+// the client-supplied workspace_id and project_id the tools accept.
 type MembershipChecker interface {
 	IsMember(ctx context.Context, workspaceID, userID string) bool
 	// MemberWorkspaces lists the ids of the workspaces userID belongs to.
 	MemberWorkspaces(ctx context.Context, userID string) ([]string, error)
+	// Authorize resolves the caller as the HTTP routes resolve one: the
+	// project's grant or the workspace role, the deny rules, and the scopes
+	// of an API token. It returns principal.ErrNoMember for someone who is no
+	// member of the workspace and principal.ErrNotPermitted for a member who
+	// does not hold what the call needs. A token that no longer stands, or
+	// whose scopes cannot be read, is another error.
+	Authorize(ctx context.Context, c Call) (principal.Principal, error)
 }
 
-// WorkspaceGrant is what a caller may do in a workspace: the permissions the
-// workspace resolves for the member, narrowed by the scopes of the API token
-// a JWT was exchanged for, and the tool when that token is a tool's.
-type WorkspaceGrant struct {
-	Permissions platauth.Permission
-	// Tool and TokenID name the tool and its token when a tool token
-	// signed the caller in. The tool is then who writes, for the member.
-	Tool    string
-	TokenID string
-	// Principal is the caller as the routes resolve it, the token's scopes
-	// applied. A write tool carries it, so admission judges the write by
-	// what the caller may do rather than by the member's role alone.
-	Principal *principal.Principal
+// Call is a call to judge: what is called, by whom, on what, and what it
+// needs. ProjectID is empty for a call on the workspace, and TokenID for a
+// person's own sign-in.
+type Call struct {
+	Name                   string
+	UserID, TokenID        string
+	WorkspaceID, ProjectID string
+	Need                   principal.Need
 }
 
-// PermissionChecker resolves a caller's grant in a workspace, as the HTTP
-// routes resolve it. tokenID is the API token a JWT was exchanged for, empty
-// for a person's own sign-in. A token that no longer stands, or whose scopes
-// cannot be read, is an error. A membership checker that is no
-// PermissionChecker admits no write tool.
-type PermissionChecker interface {
-	WorkspaceGrant(ctx context.Context, workspaceID, userID, tokenID string) (WorkspaceGrant, error)
+// ExchangedTokenVerifier checks the API token a JWT was exchanged for. A
+// membership checker that is one refuses a JWT whose token no longer stands,
+// as the REST routes do.
+type ExchangedTokenVerifier interface {
+	VerifyExchangedToken(ctx context.Context, claims *platauth.Claims) error
 }
 
 // APITokenVerifier authenticates an API token (bwt_) sent as the bearer
 // token, as the REST routes do. A membership checker that is one lets an API
-// token call the MCP endpoint: its scopes narrow what a write tool may do,
-// and a tool token's writes are judged as the tool's (PermissionChecker).
+// token call the MCP endpoint: its scopes narrow what a call may do, and a
+// tool token's writes are judged as the tool's.
 type APITokenVerifier interface {
 	VerifyAPIToken(ctx context.Context, token string) (APITokenIdentity, error)
 }
@@ -137,6 +134,7 @@ type MCPServer struct {
 	flowRunner     FlowRunner
 	tracker        EventTracker
 	changes        ChangeServiceFactory
+	createProject  ProjectCreator
 	server         *mcp.Server
 	handler        http.Handler
 	metadata       *oauthex.ProtectedResourceMetadata
@@ -183,94 +181,24 @@ func WithMembershipChecker(m MembershipChecker) Option {
 	return func(s *MCPServer) { s.membership = m }
 }
 
-// authorizeWorkspace rejects a workspace-scoped tool call whose authenticated
-// principal is not a member of workspaceID, so a client-supplied workspace_id
-// is validated against the caller's identity rather than trusted.
-func (s *MCPServer) authorizeWorkspace(ctx context.Context, req *mcp.CallToolRequest, workspaceID string) error {
-	return s.authorizeWorkspaceForUser(ctx, workspaceID, callerID(req))
+// actAs returns ctx naming the principal, and the tool its token acts as, as
+// who writes.
+func (s *MCPServer) actAs(ctx context.Context, p principal.Principal) context.Context {
+	ctx = platev.WithActor(ctx, p.UserID, "")
+	if p.IsTool() {
+		ctx = platev.WithTool(ctx, platev.Tool{Name: p.Tool, TokenID: p.TokenID})
+	}
+	return principal.WithContext(ctx, p)
 }
 
-func (s *MCPServer) authorizeWorkspaceForUser(ctx context.Context, workspaceID, userID string) error {
-	if s.membership == nil {
-		return nil // no-auth / single-user deployment: no enforcement
-	}
-	if userID == "" || workspaceID == "" || !s.membership.IsMember(ctx, workspaceID, userID) {
-		return fmt.Errorf("not authorized for workspace %q", workspaceID)
-	}
-	return nil
-}
+// ProjectCreator creates a project as the principal the context carries.
+type ProjectCreator func(ctx context.Context, p *store.Project) error
 
-// authorizeWorkspaceWrite is authorizeWorkspace for a tool that writes: the
-// caller must hold perm in the workspace, as the equivalent HTTP route
-// requires it, from their effective permissions with the token's scopes
-// applied. The returned context names the caller (and the tool, for a tool
-// token) as who writes, so the review gate judges the write as theirs.
-func (s *MCPServer) authorizeWorkspaceWrite(ctx context.Context, req *mcp.CallToolRequest, workspaceID string, perm platauth.Permission) (context.Context, error) {
-	userID := callerID(req)
-	if s.membership == nil {
-		// No-auth / single-user deployment: no enforcement, and the caller,
-		// when there is one, still writes as themselves.
-		if userID != "" {
-			ctx = platev.WithActor(ctx, userID, "")
-		}
-		return ctx, nil
-	}
-	if err := s.authorizeWorkspaceForUser(ctx, workspaceID, userID); err != nil {
-		return ctx, err
-	}
-	pc, ok := s.membership.(PermissionChecker)
-	if !ok {
-		return ctx, fmt.Errorf("not authorized to write in workspace %q: this server cannot resolve permissions", workspaceID)
-	}
-	grant, err := pc.WorkspaceGrant(ctx, workspaceID, userID, callerTokenID(req))
-	if err != nil {
-		slog.WarnContext(ctx, "mcp: write refused", "workspace_id", workspaceID, "user_id", userID, "error", err)
-		return ctx, fmt.Errorf("not authorized to write in workspace %q", workspaceID)
-	}
-	if !grant.Permissions.Has(perm) {
-		return ctx, fmt.Errorf("not authorized to write in workspace %q: the write needs %s", workspaceID, perm)
-	}
-	return s.actAs(ctx, userID, grant), nil
-}
-
-// authorizeContextWrite is authorizeWorkspaceWrite for a write to context
-// state, which admission judges where it lands: any member who may write to
-// the workspace passes, and a governed write its caller may not make stands
-// as a suggestion. A viewer is refused.
-func (s *MCPServer) authorizeContextWrite(ctx context.Context, req *mcp.CallToolRequest, workspaceID string) (context.Context, error) {
-	userID := callerID(req)
-	if s.membership == nil {
-		return s.authorizeWorkspaceWrite(ctx, req, workspaceID, 0)
-	}
-	if err := s.authorizeWorkspaceForUser(ctx, workspaceID, userID); err != nil {
-		return ctx, err
-	}
-	pc, ok := s.membership.(PermissionChecker)
-	if !ok {
-		return ctx, fmt.Errorf("not authorized to write in workspace %q: this server cannot resolve permissions", workspaceID)
-	}
-	grant, err := pc.WorkspaceGrant(ctx, workspaceID, userID, callerTokenID(req))
-	if err != nil {
-		slog.WarnContext(ctx, "mcp: write refused", "workspace_id", workspaceID, "user_id", userID, "error", err)
-		return ctx, fmt.Errorf("not authorized to write in workspace %q", workspaceID)
-	}
-	if grant.Permissions&admission.WritePermission == 0 {
-		return ctx, fmt.Errorf("not authorized to write in workspace %q", workspaceID)
-	}
-	return s.actAs(ctx, userID, grant), nil
-}
-
-// actAs returns ctx naming the caller, and the tool its token acts as, as who
-// writes.
-func (s *MCPServer) actAs(ctx context.Context, userID string, grant WorkspaceGrant) context.Context {
-	ctx = platev.WithActor(ctx, userID, "")
-	if grant.Tool != "" {
-		ctx = platev.WithTool(ctx, platev.Tool{Name: grant.Tool, TokenID: grant.TokenID})
-	}
-	if grant.Principal != nil {
-		ctx = principal.WithContext(ctx, *grant.Principal)
-	}
-	return ctx
+// WithProjectCreator creates projects through f, with the limits and the
+// defaults the HTTP route gives a new project. Without it a project is written
+// straight to the content store.
+func WithProjectCreator(f ProjectCreator) Option {
+	return func(s *MCPServer) { s.createProject = f }
 }
 
 // WithSandbox adds sandbox code execution.
@@ -392,7 +320,8 @@ func NewMCPServerWithStore(voiceStore coreprofile.Store, contentStore store.Cont
 
 	// Wrap with OAuth 2.1 bearer token validation when JWTSecret is configured.
 	if cfg.JWTSecret != "" {
-		verifier := keycloakTokenVerifier(cfg.JWTSecret)
+		exchanged, _ := ms.membership.(ExchangedTokenVerifier)
+		verifier := keycloakTokenVerifier(cfg.JWTSecret, exchanged)
 		if v, ok := ms.membership.(APITokenVerifier); ok {
 			verifier = withAPITokens(verifier, v)
 		}
@@ -409,11 +338,19 @@ func NewMCPServerWithStore(voiceStore coreprofile.Store, contentStore store.Cont
 
 // keycloakTokenVerifier returns an auth.TokenVerifier that validates Bowrain
 // JWT tokens (the same tokens used by the REST API).
-func keycloakTokenVerifier(jwtSecret string) auth.TokenVerifier {
+//
+// exchanged, when there is one, is asked whether the API token a JWT was
+// exchanged for still stands.
+func keycloakTokenVerifier(jwtSecret string, exchanged ExchangedTokenVerifier) auth.TokenVerifier {
 	return func(ctx context.Context, token string, req *http.Request) (*auth.TokenInfo, error) {
 		claims, err := platauth.ValidateToken(token, jwtSecret)
 		if err != nil {
 			return nil, fmt.Errorf("%w: %w", auth.ErrInvalidToken, err)
+		}
+		if exchanged != nil {
+			if err := exchanged.VerifyExchangedToken(ctx, claims); err != nil {
+				return nil, fmt.Errorf("%w: %w", auth.ErrInvalidToken, err)
+			}
 		}
 		return &auth.TokenInfo{
 			UserID:     claims.Subject,
@@ -422,7 +359,7 @@ func keycloakTokenVerifier(jwtSecret string) auth.TokenVerifier {
 				"email": claims.Email,
 				"name":  claims.Name,
 				// The API token a JWT was exchanged for: its scopes narrow
-				// what a write tool may do (authorizeWorkspaceWrite).
+				// what a call may do (authorize).
 				tokenIDKey: claims.TokenID,
 			},
 		}, nil

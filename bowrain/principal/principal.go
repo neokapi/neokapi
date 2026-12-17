@@ -129,6 +129,30 @@ func (p Principal) At(projectID string) platauth.Permission {
 	return p.Project & p.Workspace
 }
 
+// Need is what a call asks its caller to hold. A zero Need asks for
+// membership only.
+type Need struct {
+	// Permission is judged where the call's effect lands: on the project the
+	// principal was resolved for, or on the workspace for a workspace
+	// resource.
+	Permission platauth.Permission
+	// Workspace asks for Permission on the workspace as well. A connector
+	// belongs to the workspace and acts on one project, so using it takes the
+	// permission on both.
+	Workspace bool
+}
+
+// Holds reports whether the principal has what need asks for.
+func (p Principal) Holds(need Need) bool {
+	return p.Project.Has(need.Permission) && (!need.Workspace || p.Workspace.Has(need.Permission))
+}
+
+// ReachesLanguage reports whether the principal's language-scoped permissions
+// reach locale. No languages means every language.
+func (p Principal) ReachesLanguage(locale string) bool {
+	return len(p.Languages) == 0 || slices.Contains(p.Languages, locale)
+}
+
 // Landing is what the principal may do with an effect that lands in every
 // one of projectIDs: the intersection over all of them. No project is the
 // project the principal was resolved for.
@@ -227,6 +251,9 @@ var ErrUnreadableScope = errors.New("the api token's scopes cannot be read")
 // ErrNoMember reports a principal with no member behind it in the
 // workspace.
 var ErrNoMember = errors.New("no member of the workspace")
+
+// ErrNotPermitted reports a member who does not hold what a call needs.
+var ErrNotPermitted = errors.New("insufficient permissions")
 
 // Store is what the resolver reads: memberships, role templates, overrides,
 // deny rules, the workspace's plan and API tokens.

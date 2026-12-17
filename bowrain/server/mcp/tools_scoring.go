@@ -36,8 +36,8 @@ type voiceScopeInput struct {
 // an unknown persona simply leaves the base profile unchanged. Returns an error
 // when no profile is bound at any level, matching the prior behavior of an
 // empty/unknown profile ID.
-func (s *MCPServer) resolveProfile(ctx context.Context, req *mcp.CallToolRequest, profileID string, scope voiceScopeInput, locale, channel string) (*coreprofile.VoiceProfile, error) {
-	projectID, err := s.authorizeOptionalProject(ctx, req, scope.ProjectID)
+func (s *MCPServer) resolveProfile(ctx context.Context, c call, profileID string, scope voiceScopeInput, locale, channel string) (*coreprofile.VoiceProfile, error) {
+	ctx, projectID, err := s.authorizeOptionalProject(ctx, c, scope.ProjectID)
 	if err != nil {
 		return nil, err
 	}
@@ -100,7 +100,7 @@ type scoreVoiceComplianceOutput struct {
 }
 
 func (s *MCPServer) handleScoreVoiceCompliance(ctx context.Context, req *mcp.CallToolRequest, input scoreVoiceComplianceInput) (*mcp.CallToolResult, scoreVoiceComplianceOutput, error) {
-	profile, err := s.resolveProfile(ctx, req, input.ProfileID, input.voiceScopeInput, input.Locale, "")
+	profile, err := s.resolveProfile(ctx, toolCall(req, "score_voice_compliance"), input.ProfileID, input.voiceScopeInput, input.Locale, "")
 	if err != nil {
 		return nil, scoreVoiceComplianceOutput{}, err
 	}
@@ -137,7 +137,7 @@ type suggestCorrectionsOutput struct {
 }
 
 func (s *MCPServer) handleSuggestCorrections(ctx context.Context, req *mcp.CallToolRequest, input suggestCorrectionsInput) (*mcp.CallToolResult, suggestCorrectionsOutput, error) {
-	profile, err := s.resolveProfile(ctx, req, input.ProfileID, input.voiceScopeInput, input.Locale, "")
+	profile, err := s.resolveProfile(ctx, toolCall(req, "suggest_corrections"), input.ProfileID, input.voiceScopeInput, input.Locale, "")
 	if err != nil {
 		return nil, suggestCorrectionsOutput{}, err
 	}
@@ -199,7 +199,7 @@ type rewriteInVoiceOutput struct {
 }
 
 func (s *MCPServer) handleRewriteInVoice(ctx context.Context, req *mcp.CallToolRequest, input rewriteInVoiceInput) (*mcp.CallToolResult, rewriteInVoiceOutput, error) {
-	resolved, err := s.resolveProfile(ctx, req, input.ProfileID, input.voiceScopeInput, input.Locale, input.Channel)
+	resolved, err := s.resolveProfile(ctx, toolCall(req, "rewrite_in_voice"), input.ProfileID, input.voiceScopeInput, input.Locale, input.Channel)
 	if err != nil {
 		return nil, rewriteInVoiceOutput{}, err
 	}

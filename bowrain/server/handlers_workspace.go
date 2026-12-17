@@ -4,9 +4,11 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/labstack/echo/v5"
@@ -16,6 +18,7 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/core/model"
 	coreproj "github.com/neokapi/neokapi/core/project"
 )
@@ -552,7 +555,7 @@ func (s *Server) HandleCreateWorkspaceProject(c *echo.Context) error {
 		return apiErr(c, http.StatusServiceUnavailable, "store not configured")
 	}
 
-	if err := s.requireRole(c, platauth.RoleOwner, platauth.RoleAdmin, platauth.RoleMember); err != nil {
+	if err := s.requireRole(c, projectCreators...); err != nil {
 		return err
 	}
 	if err := s.requirePermission(c, platauth.PermManageFiles); err != nil {
@@ -587,27 +590,13 @@ func (s *Server) HandleCreateWorkspaceProject(c *echo.Context) error {
 		}
 	}
 
-	// A project is a container, not value: customers split and merge them for
-	// tooling reasons, so metering one only made them contort their structure to
-	// fit the bill. What a plan bounds is the scope of custody — markets and
-	// brands — and how many custodians hold it.
-	//
-	// What survives is an abuse guard on Free, which is a different argument: a
-	// workspace with no payment instrument can be created by script, and each one
-	// holds storage. It is deliberately not a plan limit and appears on no
-	// pricing surface. See billing.ProjectAbuseCap.
 	plan, _ := c.Get("workspace_plan").(string)
-	if cap := billing.ProjectAbuseCap(billing.Plan(plan)); cap > 0 {
-		held, err := s.Services.Project.ListWorkspaceProjects(ctx, workspaceID)
-		if err == nil {
-			count := len(held)
-			if count >= cap {
-				return apiErr(c, http.StatusForbidden, "project_limit_reached", map[string]any{
-					"current": count,
-					"limit":   cap,
-				})
-			}
-		}
+	if err := s.projectLimit(ctx, workspaceID, plan); err != nil {
+		limit, _ := errors.AsType[*projectLimitError](err)
+		return apiErr(c, http.StatusForbidden, "project_limit_reached", map[string]any{
+			"current": limit.Current,
+			"limit":   limit.Limit,
+		})
 	}
 
 	p := &store.Project{
@@ -623,6 +612,65 @@ func (s *Server) HandleCreateWorkspaceProject(c *echo.Context) error {
 		return serverErr(c, err)
 	}
 	return c.JSON(http.StatusCreated, p)
+}
+
+// projectLimitError refuses another project in a workspace at its cap.
+type projectLimitError struct{ Current, Limit int }
+
+func (e *projectLimitError) Error() string {
+	return fmt.Sprintf("the workspace holds %d projects and its limit is %d", e.Current, e.Limit)
+}
+
+// projectLimit is a *projectLimitError when the workspace holds as many
+// projects as its plan's abuse cap allows, and nil otherwise.
+//
+// A project is a container, not value: customers split and merge them for
+// tooling reasons, so metering one only made them contort their structure to
+// fit the bill. What a plan bounds is the scope of custody (markets and
+// brands) and how many custodians hold it.
+//
+// What survives is an abuse guard on Free, which is a different argument: a
+// workspace with no payment instrument can be created by script, and each one
+// holds storage. It is deliberately not a plan limit and appears on no
+// pricing surface. See billing.ProjectAbuseCap.
+func (s *Server) projectLimit(ctx context.Context, workspaceID, plan string) error {
+	limit := billing.ProjectAbuseCap(billing.Plan(plan))
+	if limit <= 0 {
+		return nil
+	}
+	held, err := s.Services.Project.ListWorkspaceProjects(ctx, workspaceID)
+	if err != nil || len(held) < limit {
+		return nil
+	}
+	return &projectLimitError{Current: len(held), Limit: limit}
+}
+
+// projectCreators are the workspace roles that may create a project. The
+// permission is asked for beside the role.
+var projectCreators = []platauth.Role{platauth.RoleOwner, platauth.RoleAdmin, platauth.RoleMember}
+
+// createProjectAs creates p for a caller off the REST routes, whose
+// permission is already judged: it holds the caller to the roles and the cap
+// HandleCreateWorkspaceProject holds a request to. With no auth store it only
+// creates.
+func (s *Server) createProjectAs(ctx context.Context, userID string, p *store.Project) error {
+	if s.AuthStore != nil {
+		m, err := s.AuthStore.GetMembership(ctx, p.WorkspaceID, userID)
+		if err != nil || m == nil {
+			return principal.ErrNoMember
+		}
+		if !slices.Contains(projectCreators, m.Role) {
+			return principal.ErrNotPermitted
+		}
+		w, err := s.AuthStore.GetWorkspace(ctx, p.WorkspaceID)
+		if err != nil {
+			return fmt.Errorf("read the workspace: %w", err)
+		}
+		if err := s.projectLimit(ctx, p.WorkspaceID, w.Plan); err != nil {
+			return err
+		}
+	}
+	return s.createProject(ctx, userID, p)
 }
 
 // createProject creates p in its workspace with what every new project gets:

@@ -381,6 +381,13 @@ func (s *Server) HandleFetch(c *echo.Context) error {
 	}
 
 	wsID, _ := c.Get("workspace_id").(string)
+	// The project arrives in the body, where the route's own check never sees
+	// it, so it is judged here as binding a connector to it is.
+	if req.ProjectID != "" {
+		if err := s.authorizeConnectorProject(c, wsID, req.ProjectID); err != nil {
+			return err
+		}
+	}
 	connID := connectorIDFromRequest(c, req.ConnectorID)
 	items, err := s.Services.Connector.Fetch(c.Request().Context(), wsID, connID, req.ProjectID, connector.FetchOptions{
 		Paths: req.Paths,
@@ -408,6 +415,13 @@ func (s *Server) HandlePublish(c *echo.Context) error {
 	}
 
 	wsID, _ := c.Get("workspace_id").(string)
+	// The project arrives in the body, where the route's own check never sees
+	// it, so it is judged here as binding a connector to it is.
+	if req.ProjectID != "" {
+		if err := s.authorizeConnectorProject(c, wsID, req.ProjectID); err != nil {
+			return err
+		}
+	}
 	connID := connectorIDFromRequest(c, req.ConnectorID)
 	err := s.Services.Connector.Publish(c.Request().Context(), wsID, connID, req.ProjectID, connector.PublishOptions{
 		Message: req.Message,
