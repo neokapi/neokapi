@@ -373,8 +373,44 @@ rejects:
 - operations bound to a key derived from one checkout;
 - governing operations outside the pusher's permissions.
 
-A push includes the objects the server is missing as one of its parts, so the
-server stores context and content together.
+`kapi pull`, `kapi push` and `kapi up` exchange the context without being
+asked:
+
+| Command | Reads the context | Sends the context |
+| --- | --- | --- |
+| `kapi pull` | first, before the translations | no |
+| `kapi push` | first, before it decides what to send | as one part of the push |
+| `kapi up` | first, and again with the results | as one part of the opening push, then what the run recorded at the end |
+
+A dry run, a preview, a pull at a release tag and a pull of a bundle exchange
+none. Neither does a project outside a workspace, or a server without the
+routes. The report names that reason as `skipped`.
+
+The contracts are:
+
+- **A failed read never fails a pull.** The pull reports why under `not_read`
+  and continues with the context this machine read last.
+- **A push sends nothing when it could not read.** The terms it sends are the
+  difference between the local terms and what the server holds. Without the
+  read, a change another member made would be sent as this member's edit.
+- **A term another member changed is never sent back.** The comparison treats
+  operations read from the server as part of the server's state
+  (`projector.TermsArrived`). When both members changed one concept, the later
+  operation stands, and the report lists the concept under `conflicts`.
+- **The closing send of `kapi up` does not change its exit code.** A failure
+  is reported as `send_error`, apart from `sent`, because zero sent also means
+  that there was nothing to send. The operations stay in the local log, and
+  the next push sends them.
+- **A refused context part is named.** The server answers with a code. The
+  message then states the number of operations and that nothing was stored,
+  content included (`transfer.ContextRefusedError`).
+- **Rules files follow the context.** A pull that read the context rewrites
+  kapi's own rules files when the rules changed, and names each file it wrote.
+  With no change it writes nothing.
+
+`connector.ContextExchange` is the report, with the same fields on every
+surface. A plugin that exchanges context declares the manifest feature
+`context.exchange`. kapi prints a notice when the installed plugin does not.
 
 ## Consequences {#consequences}
 

@@ -78,6 +78,18 @@ type SourceConnectorCall struct {
 	Bundle string
 }
 
+// exchangesContext reports a call that reads or sends the project's context:
+// a push that sends, and a pull of the live translations.
+func (c SourceConnectorCall) exchangesContext() bool {
+	switch c.Op {
+	case "push":
+		return !c.DryRun && !c.Preview
+	case "pull":
+		return !c.DryRun && c.At == "" && c.Bundle == ""
+	}
+	return false
+}
+
 // BundleBaseEnvVar names the project's delivery root `kapi pull --bundle latest`
 // reads the stream's latest publication under, for example
 // https://cdn.example.com.
@@ -315,6 +327,7 @@ func (g *genericSourceConnectorDispatcher) Dispatch(ctx context.Context, client 
 			LastKnown:      call.LastKnown,
 			At:             call.At,
 			Bundle:         call.Bundle,
+			ListsContext:   true,
 		})
 		if err != nil {
 			return fmt.Errorf("daemon Pull: %w", err)
@@ -363,6 +376,7 @@ func (g *genericSourceConnectorDispatcher) Dispatch(ctx context.Context, client 
 		// A translation the pull gate held back does not fail the pull, with
 		// or without --fail-on-unwritten: its language lags for that string.
 		connector.WriteHeld(os.Stdout, held)
+		connector.WriteContext(os.Stdout, contextExchange(resp.GetContext()))
 		if te := resp.GetTerminologyError(); te != "" {
 			return fmt.Errorf("the content above was pulled; the workspace terminology was not: %s", te)
 		}
@@ -482,6 +496,7 @@ type pullJSON struct {
 	LevelReason            string                       `json:"level_reason,omitempty"`
 	Unwritten              []connector.UnwrittenEdition `json:"unwritten"`
 	Held                   []connector.UnwrittenEdition `json:"held"`
+	Context                *connector.ContextExchange   `json:"context,omitempty"`
 }
 
 // printPullJSON writes a pull's result to w as one JSON object. Both lists
@@ -502,10 +517,30 @@ func printPullJSON(w io.Writer, resp *pb.PullResponse, unwritten, held []connect
 		LevelReason:            resp.GetLevelReason(),
 		Unwritten:              nonNil(unwritten),
 		Held:                   nonNil(held),
+		Context:                contextExchange(resp.GetContext()),
 	}
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
 	return enc.Encode(out)
+}
+
+// contextExchange reads a pull response's context report, nil when the
+// response carries none.
+func contextExchange(c *pb.ContextExchange) *connector.ContextExchange {
+	if c == nil {
+		return nil
+	}
+	out := &connector.ContextExchange{
+		Read: int(c.GetRead()), Sent: int(c.GetSent()), Skipped: c.GetSkipped(), NotRead: c.GetNotRead(),
+		SendError: c.GetSendError(), RulesFilesError: c.GetRulesFilesError(),
+	}
+	for _, x := range c.GetConflicts() {
+		out.Conflicts = append(out.Conflicts, connector.ContextConflict{Concept: x.GetConcept(), Kept: x.GetKept()})
+	}
+	for _, f := range c.GetRulesFiles() {
+		out.RulesFiles = append(out.RulesFiles, connector.RulesFileChange{Path: f.GetPath(), Action: f.GetAction()})
+	}
+	return out
 }
 
 // nonNil is list, or an empty list when it is nil, so it encodes as [].

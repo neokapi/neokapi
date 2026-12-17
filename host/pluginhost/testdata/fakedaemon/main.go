@@ -5,7 +5,7 @@
 // a gRPC server. By default no service methods are registered (the pool
 // only needs a successful TCP-level dial + RPC connection to consider it
 // ready). When FAKE_DAEMON_BRIDGE=1, the daemon registers a minimal
-// BridgeService implementation that handles the Process RPC — used by
+// BridgeService implementation that handles the Process RPC, used by
 // format-factory tests to drive a Mode-C reader/writer end to end
 // without a real Java daemon.
 //
@@ -77,7 +77,7 @@ func main() {
 		}
 	}
 
-	// Optional startup delay — widens the race window for tests that
+	// Optional startup delay: widens the race window for tests that
 	// validate concurrent-spawn coordination.
 	if d := os.Getenv("FAKE_DAEMON_STARTUP_DELAY"); d != "" {
 		if dur, err := time.ParseDuration(d); err == nil {
@@ -118,7 +118,7 @@ func main() {
 	signal.Notify(sigCh, syscall.SIGTERM, syscall.SIGINT)
 
 	// Print handshake unless explicitly suppressed. When suppressed, we
-	// also do NOT emit any subsequent stdout lines — the daemon just
+	// also do NOT emit any subsequent stdout lines: the daemon just
 	// hangs, which is what the pool's startup-timeout test expects.
 	if os.Getenv("FAKE_DAEMON_NO_HANDSHAKE") == "1" {
 		// Block forever (until SIGTERM).
@@ -247,6 +247,12 @@ func (f *fakeConnector) Pull(_ context.Context, req *connectorpb.PullRequest) (*
 			return nil, err
 		}
 	}
+	// FAKE_DAEMON_CONTEXT is the context report the pull carries, as JSON.
+	if raw := os.Getenv("FAKE_DAEMON_CONTEXT"); raw != "" {
+		if err := json.Unmarshal([]byte(raw), &resp.Context); err != nil {
+			return nil, err
+		}
+	}
 	// FAKE_DAEMON_LEVEL is the level the pull reports, with a reason that
 	// names the --last-known file it was asked for.
 	if lvl := os.Getenv("FAKE_DAEMON_LEVEL"); lvl != "" {
@@ -325,7 +331,7 @@ func (f *fakeBridge) Process(stream pb.BridgeService_ProcessServer) error {
 	// Mirror the Java BridgeServiceImpl write-enabled check:
 	//   writeEnabled = header.hasOutput() || !header.getOutputLocale().isEmpty()
 	// OutputRef presence alone is not enough: the Go client omits OutputRef in
-	// inline-write mode (issue #636 — sending OutputRef{path:""} caused
+	// inline-write mode (issue #636: sending OutputRef{path:""} caused
 	// FileNotFoundException on the real Java daemon), so output_locale also
 	// enables write mode.
 	hasOutput := header.Header.Output != nil || header.Header.OutputLocale != ""

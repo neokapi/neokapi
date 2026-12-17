@@ -1,0 +1,76 @@
+//go:build !js
+
+package pluginhost
+
+import (
+	"encoding/json"
+	"path/filepath"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/neokapi/neokapi/core/plugin/manifest"
+	"github.com/neokapi/neokapi/core/venue/connector"
+)
+
+// TestPullRouteReportsTheContext: the context report of a pull reaches the
+// text and the JSON `kapi pull` prints.
+func TestPullRouteReportsTheContext(t *testing.T) {
+	buildFakeDaemon(t)
+	proj := writeConnectorProject(t, filepath.Join(t.TempDir(), "proj"))
+	t.Setenv("KAPI_NO_PROJECT", "")
+	t.Setenv("KAPI_PROJECT", "")
+	t.Setenv("FAKE_DAEMON_CONTEXT", `{"read":3,"conflicts":[{"concept":"basket","kept":"theirs"}],"rules_files":[{"path":".kapi/rules.md","action":"updated"}]}`)
+	r := newConnectorRoute(t)
+
+	var err error
+	out := stdoutOf(t, func() { err = r.dispatch(t, "pull", "-p", proj) })
+	require.NoError(t, err)
+	assert.Contains(t, out, "Read 3 operations of the project's context")
+	assert.Contains(t, out, `"basket"`)
+	assert.Contains(t, out, ".kapi/rules.md (updated)")
+
+	out = stdoutOf(t, func() { err = r.dispatch(t, "pull", "-p", proj, "--json") })
+	require.NoError(t, err)
+	var got struct {
+		Context *connector.ContextExchange `json:"context"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(out), &got), out)
+	require.NotNil(t, got.Context)
+	assert.Equal(t, connector.ContextExchange{
+		Read:       3,
+		Conflicts:  []connector.ContextConflict{{Concept: "basket", Kept: connector.KeptTheirs}},
+		RulesFiles: []connector.RulesFileChange{{Path: ".kapi/rules.md", Action: "updated"}},
+	}, *got.Context)
+}
+
+// TestNoContextExchangeNotice: kapi names a plugin whose commands exchange no
+// context, and says nothing about one that declares the feature.
+func TestNoContextExchangeNotice(t *testing.T) {
+	older := &Plugin{Manifest: &manifest.Manifest{Plugin: "bowrain", Version: "1.5.0-rc9"}}
+	assert.Contains(t, NoContextExchangeNotice(older), "kapi context sync")
+	current := &Plugin{Manifest: &manifest.Manifest{Plugin: "bowrain", Version: "1.5.0",
+		Capabilities: manifest.Capabilities{Features: []string{manifest.FeatureContextExchange}}}}
+	assert.Empty(t, NoContextExchangeNotice(current))
+}
+
+// TestExchangesContext: only a push that sends and a pull of the live
+// translations exchange context.
+func TestExchangesContext(t *testing.T) {
+	for _, tc := range []struct {
+		call SourceConnectorCall
+		want bool
+	}{
+		{SourceConnectorCall{Op: "pull"}, true},
+		{SourceConnectorCall{Op: "pull", DryRun: true}, false},
+		{SourceConnectorCall{Op: "pull", At: "v1"}, false},
+		{SourceConnectorCall{Op: "pull", Bundle: "latest"}, false},
+		{SourceConnectorCall{Op: "push"}, true},
+		{SourceConnectorCall{Op: "push", DryRun: true}, false},
+		{SourceConnectorCall{Op: "push", Preview: true}, false},
+		{SourceConnectorCall{Op: "status"}, false},
+	} {
+		assert.Equal(t, tc.want, tc.call.exchangesContext(), "%+v", tc.call)
+	}
+}

@@ -696,7 +696,8 @@ The command line is divided by audience:
 | A person | `kapi context atlas` | lay out the whole context, over time and across its axes |
 | A person | `kapi context suggest` | record what the files show as suggestions |
 | A person | `kapi context reset --before <point>` | go back to an earlier point |
-| A person | `kapi context sync` | pull, settle a merge, push |
+| A person | `kapi pull`, `kapi push`, `kapi up` | exchange the context of a connected project beside its content |
+| A person | `kapi context sync` | exchange the context alone, or settle a merge |
 | An assistant | `kapi context note`, `log` | record, and read back |
 | Maintenance | `kapi store import`, `export`, `rebuild`, `locales` | the store itself |
 
@@ -711,6 +712,8 @@ for a connected project. With
 merge when `--merged` identifies one. It pushes unless `--no-push` is given.
 `kapi store export` and `import` move the operations as one file
 ([the context store and graph](context-store-and-graph.md)).
+`kapi pull`, `kapi push` and `kapi up` exchange the same operations beside the
+content ([Push and pull](../server/push-and-pull.md#shared-context)).
 
 A server stores the log that a project's machines push, as the segments
 of the remote layout. It records its own operations through one ledger writer.

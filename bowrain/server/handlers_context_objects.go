@@ -59,15 +59,15 @@ const (
 	contextOperationConflictCode = apiclient.ContextOperationConflictCode
 	// contextPinnedNamespaceCode answers a push carrying a settings write to
 	// pinned collections, with status 403.
-	contextPinnedNamespaceCode = "context_pinned_namespace"
+	contextPinnedNamespaceCode = apiclient.ContextPinnedNamespaceCode
 	// contextVerdictCode answers a push carrying a review gate verdict
 	// (workspace.OpGateVerdict), which only the server records, with status
 	// 403.
-	contextVerdictCode = "context_verdict"
+	contextVerdictCode = apiclient.ContextVerdictCode
 	// contextReservedWriterCode answers a push carrying a segment named
 	// under the server's writer name (platstore.ServerWriter), with status
 	// 403.
-	contextReservedWriterCode = "context_reserved_writer"
+	contextReservedWriterCode = apiclient.ContextReservedWriterCode
 )
 
 // reservedSegment reports an object no push may write: a segment named under
@@ -97,12 +97,18 @@ const contextObjectWritePermission = governingPermissions
 const contextObjectPushPermission = platauth.PermEditSource | platauth.PermTranslate | platauth.PermReview | governingPermissions
 
 // requirePushPermission refuses a member who holds none of the permissions a
-// push of context objects needs.
+// push of context objects needs, with contextNoWriteCode, which tells a push
+// of content and context together which part was refused.
 func (s *Server) requirePushPermission(c *echo.Context) error {
 	if perms := callerPermissions(c); perms&contextObjectPushPermission != 0 {
 		return nil
 	}
-	return s.requirePermission(c, contextObjectPushPermission)
+	if _, ok := principalOf(c); !ok {
+		return s.requirePermission(c, contextObjectPushPermission)
+	}
+	s.emitAuthzDenied(c, contextObjectPushPermission, "insufficient_permissions")
+	_ = c.JSON(http.StatusForbidden, ErrorResponse{Error: "insufficient project permissions", Code: contextNoWriteCode})
+	return errAccessDenied
 }
 
 // The bodies of GET and POST /:id/context/objects, the shapes the client

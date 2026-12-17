@@ -51,6 +51,23 @@ func emitWatchEnded(stream *output.NDJSONStream, run *apiclient.ConvergenceRun, 
 	}{Type: "watch_ended", ID: run.ID, Reason: watch.Reason, Stage: watch.Stage, Detail: watch.Detail, PullSkipped: pullSkipped})
 }
 
+// emitContext writes the run's context exchange as one NDJSON record of type
+// "context". A context that could not be sent is in its send_error, because a
+// sent count of 0 also means there was nothing to send. host.RunUpDispatch
+// reads the record back onto the run's result.
+func emitContext(cmd *cobra.Command, stream *output.NDJSONStream, exchange *connector.ContextExchange) error {
+	if exchange == nil {
+		return nil
+	}
+	if stream == nil {
+		stream = output.NewNDJSONStream(cmd.OutOrStdout())
+	}
+	return stream.Encode(struct {
+		Type string `json:"type"`
+		*connector.ContextExchange
+	}{Type: "context", ContextExchange: exchange})
+}
+
 // writeServerUpResult closes the document the way cli.PrintUpResultStream does,
 // with the run and the watch beside the result.
 //

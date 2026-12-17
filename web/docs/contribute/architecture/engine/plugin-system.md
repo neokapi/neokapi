@@ -114,6 +114,9 @@ identity (`plugin`, `version`, `binary`, `license`, `author`, `homepage`,
 ```
 
 The required fields are `manifest_version`, `plugin`, `version` and `binary`.
+`capabilities.features` optionally names behaviour that an earlier release of
+the plugin lacks. kapi uses it to say what an older plugin leaves undone, and
+ignores a name it does not know.
 The `daemon` block is present only for plugins that declare formats,
 segmenters, comment languages or source connectors (Mode C).
 `manifest.SupportedVersions` lists the manifest-document revisions that a kapi

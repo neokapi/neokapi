@@ -247,13 +247,9 @@ func (w *Workspace) WriterID(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	var id string
-	err = db.QueryRowContext(ctx, `SELECT value FROM workspace_sync_meta WHERE key = 'writer'`).Scan(&id)
-	if err == nil {
-		return id, nil
-	}
-	if !errors.Is(err, sql.ErrNoRows) {
-		return "", fmt.Errorf("workspace: read the writer id: %w", err)
+	id, err := heldWriterID(ctx, db)
+	if err != nil || id != "" {
+		return id, err
 	}
 	var raw [10]byte
 	if _, err := rand.Read(raw[:]); err != nil {
@@ -264,7 +260,14 @@ func (w *Workspace) WriterID(ctx context.Context) (string, error) {
 		`INSERT INTO workspace_sync_meta (key, value) VALUES ('writer', ?) ON CONFLICT(key) DO NOTHING`, id); err != nil {
 		return "", fmt.Errorf("workspace: record the writer id: %w", err)
 	}
-	if err := db.QueryRowContext(ctx, `SELECT value FROM workspace_sync_meta WHERE key = 'writer'`).Scan(&id); err != nil {
+	return heldWriterID(ctx, db)
+}
+
+// heldWriterID reads the workspace's writer id, empty when none is minted.
+func heldWriterID(ctx context.Context, db *storage.DB) (string, error) {
+	var id string
+	err := db.QueryRowContext(ctx, `SELECT value FROM workspace_sync_meta WHERE key = 'writer'`).Scan(&id)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return "", fmt.Errorf("workspace: read the writer id: %w", err)
 	}
 	return id, nil
