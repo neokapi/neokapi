@@ -199,14 +199,16 @@ func (o *convergenceOrchestrator) releaseStream(ctx context.Context, projectID, 
 	if n == 0 {
 		return false
 	}
+	log := slog.Default()
 	if started {
 		ctx = context.WithoutCancel(ctx)
 		o.trackRunStarted(ctx, run)
 		o.publishStreamChanged(ctx, run)
+		log = log.With("run", run.ID)
 	}
 	o.nudge()
-	slog.InfoContext(ctx, "convergence: released held work",
-		"project", projectID, "stream", stream, "reason", reason, "rows", n, "run", run.ID, "started", started)
+	log.InfoContext(ctx, "convergence: released held work",
+		"project", projectID, "stream", stream, "reason", reason, "rows", n, "started", started)
 	return true
 }
 
