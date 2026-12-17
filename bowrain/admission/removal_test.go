@@ -9,6 +9,7 @@ import (
 
 	"github.com/neokapi/neokapi/bowrain/admission"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
@@ -61,6 +62,29 @@ func TestAdmit_RepeatedRemoval(t *testing.T) {
 					assertUnreadable(t, err)
 				})
 			}
+			t.Run("empty ids in history cannot prove a removal", func(t *testing.T) {
+				s := open(t)
+				proj := project(t, s)
+				ctx := t.Context()
+				// Seed a malformed historical segment with an authentic judgement.
+				bad := changeOp(t, projector.TermsChange{DeleteConcepts: []string{""}, DeleteRelations: []string{""}})
+				data, err := workspace.EncodeSegment([]workspace.Op{bad})
+				require.NoError(t, err)
+				require.NoError(t, s.PutContextObjects(ctx, proj.ID, platstore.Member("seeder"),
+					[]platstore.ContextObject{{Name: workspace.SegmentName("w1", bad.ID), Data: data}}))
+				mark, err := admission.JudgementObject([]string{bad.ID})
+				require.NoError(t, err)
+				require.NoError(t, s.PutContextObjects(ctx, proj.ID, platstore.ServerPusher(), []platstore.ContextObject{mark}))
+				for _, change := range []projector.TermsChange{
+					{DeleteConcepts: []string{"unknown"}},
+					{DeleteRelations: []string{"unknown"}},
+					{DeleteConcepts: []string{""}},
+					{DeleteRelations: []string{""}},
+				} {
+					_, err := admit(t, s, person(proj.ID, manage), proj, admission.Batch{Pushed: true, Ops: []workspace.Op{changeOp(t, change)}})
+					assertUnreadable(t, err)
+				}
+			})
 			t.Run("a repeat cannot authorize another removal", func(t *testing.T) {
 				s := open(t)
 				proj, _ := sharedWorkspace(t, s)

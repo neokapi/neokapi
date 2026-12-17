@@ -473,6 +473,9 @@ func (l *logTx) landing(ctx context.Context, op workspace.Op, rule contextop.Kin
 			}
 		}
 		for _, t := range touchedBy(change) {
+			if t.removal && t.concept == "" && t.relation == "" {
+				return contextop.Landing{}, errors.New("a removal must name a concept or relation by id")
+			}
 			concepts := []string{t.concept}
 			if t.relation != "" {
 				joined, held, err := l.reach.RelationConcepts(ctx, t.relation)

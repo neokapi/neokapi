@@ -99,7 +99,8 @@ func (l *logTx) requireRemoval(ctx context.Context, t touch) error {
 			}
 			l.prior = prior
 		}
-		if l.prior.RemovedConcepts[t.concept] || l.prior.RemovedRelations[t.relation] {
+		if (t.concept != "" && l.prior.RemovedConcepts[t.concept]) ||
+			(t.relation != "" && l.prior.RemovedRelations[t.relation]) {
 			return nil
 		}
 	}
