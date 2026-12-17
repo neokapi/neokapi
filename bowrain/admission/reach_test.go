@@ -46,6 +46,9 @@ func sharedWorkspace(t *testing.T, s store) (own admission.Project, other string
 		require.NoError(t, err)
 		require.NoError(t, s.PutContextObjects(ctx, projectID, platstore.Member("seeder"),
 			[]platstore.ContextObject{{Name: workspace.SegmentName("w1", op.ID), Data: data}}))
+		marker, err := admission.JudgementObject([]string{op.ID})
+		require.NoError(t, err)
+		require.NoError(t, s.PutContextObjects(ctx, projectID, platstore.ServerPusher(), []platstore.ContextObject{marker}))
 	}
 	seed(ownID, key, projector.TermsChange{
 		PutConcepts:  []termtypes.Concept{{ID: "c-own"}, {ID: "c-shared"}},

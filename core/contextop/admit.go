@@ -111,6 +111,11 @@ type AdmitProject struct {
 	// the append. Nil checks nothing. An operation the log holds is not
 	// checked: it arrives again as it was admitted.
 	Recorded func(ctx context.Context, op workspace.Op, actor optypes.Actor) error
+	// Reviewed says why an operation its author may make waits for someone
+	// else's review, "" when it takes effect. It is asked of each operation
+	// in turn, a held one that would be reinstated included, and of none
+	// that stands as a suggestion already. Nil lets each take effect.
+	Reviewed func(ctx context.Context, op workspace.Op) (why string, err error)
 }
 
 // Admission is what Admit hands a log transaction to write, all of it or
@@ -520,6 +525,11 @@ func judge(ctx context.Context, p AdmitPrincipal, project AdmitProject, op works
 		}
 		if !p.Authority.Reaches(points) {
 			why = "it governs a point outside the coordinates the principal holds"
+		}
+	}
+	if why == "" && project.Reviewed != nil {
+		if why, err = project.Reviewed(ctx, op); err != nil {
+			return refuse(RefusedUnreadable, err)
 		}
 	}
 	if why == "" {

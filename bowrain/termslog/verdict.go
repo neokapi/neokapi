@@ -54,9 +54,3 @@ func OpPermission(op workspace.Op, byID map[string]workspace.Op) (platauth.Permi
 	}
 	return p, nil
 }
-
-// trustedVerdict reports whether a verdict is a system write: read from the
-// server's own segment, marked as the server's own (admission.SystemWrite).
-func trustedVerdict(e Entry) bool {
-	return admission.SystemWrite(e)
-}

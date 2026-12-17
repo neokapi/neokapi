@@ -130,12 +130,20 @@ func TestAuthority_ConflictsFollowTheServersAcceptedOrder(t *testing.T) {
 	early := workspace.NewOpID(time.Now().Add(-24*time.Hour), "")
 	first := concept("c-quay", "quay")
 	second := concept("c-quay", "quay")
-	second.Terms[0].Status = "preferred"
+	second.Terms[0].Status = "admitted"
 	store(t, cs, "p-a", "kapi", platstore.Pusher{UserID: "ann"}, late)(putIn(keyA, first))
 	store(t, cs, "p-b", "kapi", platstore.Pusher{UserID: "ann"}, early)(putIn(keyB, second))
 	require.NoError(t, rec.MaterializeStore(ctx, tb))
-	assert.Equal(t, map[string][2]string{"c-quay": {"preferred", "p-a,p-b"}}, rows(t, tb),
+	assert.Equal(t, map[string][2]string{"c-quay": {"admitted", "p-a,p-b"}}, rows(t, tb),
 		"the version the server accepted last stands, though its id sorts first")
+
+	// A governed version waits for its review, in whatever order the ids
+	// sort, and the concept keeps applying in both projects.
+	banned := concept("c-quay", "quay")
+	banned.Terms[0].Status = "forbidden"
+	store(t, cs, "p-a", "kapi", platstore.Pusher{UserID: "ann"}, workspace.NewOpID(time.Now().Add(48*time.Hour), ""))(putIn(keyA, banned))
+	require.NoError(t, rec.MaterializeStore(ctx, tb))
+	assert.Equal(t, map[string][2]string{"c-quay": {"admitted", "p-a,p-b"}}, rows(t, tb))
 }
 
 // An operation no member pushed takes effect nowhere: a claim token's push,

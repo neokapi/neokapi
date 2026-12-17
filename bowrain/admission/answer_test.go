@@ -56,8 +56,9 @@ func TestAdmitAnswer_StandsOrFallsTogetherAcrossProjects(t *testing.T) {
 			assert.Empty(t, together[0].IDs(contextop.Admitted), "the part in her own project waits with the rest of the answer")
 			assert.Len(t, together[0].IDs(contextop.Suggested), 1)
 			assert.Len(t, together[1].IDs(contextop.Suggested), 1)
+			part := together[0].IDs(contextop.Suggested)
 			for _, e := range gated(t, s, own).Admitted {
-				assert.NotEqual(t, projector.KindTerms, e.Op.Kind, "no part of the answer takes effect")
+				assert.NotContains(t, part, e.Op.ID, "no part of the answer takes effect")
 			}
 
 			apart := run(false, "apart")

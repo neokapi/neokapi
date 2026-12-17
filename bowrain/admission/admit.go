@@ -161,7 +161,8 @@ func AdmitAnswer(ctx context.Context, tx platstore.ContextTx, p principal.Princi
 				return nil, &KeyMismatchError{Bound: workspace.ProjectKey(now), Pushed: project.Key}
 			}
 		}
-		lt := &logTx{tx: tx, project: project, pusher: p.Pusher(), batch: batch, reach: &txReach{tx: tx, project: project.ID}}
+		lt := &logTx{tx: tx, project: project, pusher: p.Pusher(), kind: p.Kind, batch: batch, reach: &txReach{tx: tx, project: project.ID},
+			review: review{view: &termsView{tx: tx, batch: batch.Objects, project: project.ID}}}
 		judgedAs := Principal(p, project.ID)
 		if p.Kind == principal.System {
 			if err := checkSystemBatch(ctx, p, lt, batch); err != nil {
@@ -177,6 +178,7 @@ func AdmitAnswer(ctx context.Context, tx platstore.ContextTx, p principal.Princi
 			Base:         lt.base,
 			Answer:       batch.Answer,
 			Recorded:     lt.recorded,
+			Reviewed:     lt.reviewed,
 		}, batch.Ops)
 		if err != nil {
 			return nil, err
@@ -323,6 +325,9 @@ type logTx struct {
 	// wrote is what the operations judged so far in this append put, by
 	// where each lands (landing).
 	wrote batchWrites
+	// kind is who appends, and review holds what waits for a change-set.
+	kind   principal.Kind
+	review review
 }
 
 // Select implements contextop.LogTx.
@@ -356,6 +361,14 @@ func (l *logTx) Put(ctx context.Context, a contextop.Admission) error {
 		if err := l.tx.PutContextObjects(ctx, l.project.ID, l.pusher, objects); err != nil {
 			return err
 		}
+	}
+	ordinary, err := l.recordRemainder(ctx, a.Latest)
+	if err != nil {
+		return fmt.Errorf("admission: record the ordinary part of what waits for review in project %s: %w", l.project.ID, err)
+	}
+	if len(ordinary) > 0 {
+		a.Admitted = append(slices.Clone(a.Admitted), ordinary...)
+		a.Latest = ordinary[len(ordinary)-1]
 	}
 	var record []platstore.ContextObject
 	if len(a.Demoted) > 0 || len(a.Reinstated) > 0 {

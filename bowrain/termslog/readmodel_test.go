@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/bowrain/admission"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
@@ -120,7 +121,9 @@ func TestReadModel_ScopeWideningAndTheReviewGate(t *testing.T) {
 	materialize()
 	assert.Equal(t, map[string][2]string{"c-berth": {"approved", "workspace"}}, rows(t, tb))
 
-	// The manager keeps the translator's suggestion: it takes effect.
+	// The manager keeps the translator's suggestion. It bans a term, so a
+	// keep that is pushed waits for a review, and one the server records
+	// after that review takes effect.
 	rd, err := rec.ProjectLog(ctx, cs.DB(), "p-a", keyA)
 	require.NoError(t, err)
 	reader := rd.Reader
@@ -132,6 +135,16 @@ func TestReadModel_ScopeWideningAndTheReviewGate(t *testing.T) {
 	}
 	require.NotEmpty(t, viewers.ID, "the translator's suggestion")
 	pushOp(t, cs, "p-a", "ann")(projector.KeepSuggestion(ctx, reader, viewers, at))
+	materialize()
+	assert.Equal(t, map[string][2]string{"c-berth": {"approved", "workspace"}}, rows(t, tb), "a pushed keep waits")
+	kept, err := projector.KeepSuggestion(ctx, reader, viewers, at)
+	require.NoError(t, err)
+	kept.ID = nextOpID()
+	require.NoError(t, cs.InContextTx(ctx, func(ctx context.Context, tx platstore.ContextTx) error {
+		_, err := admission.Admit(ctx, tx, gatePrincipal(ctx, t, cs, fixtureGate, "p-a", platstore.Pusher{UserID: "ann"}),
+			admission.Project{ID: "p-a", Key: keyA}, admission.Batch{Ops: []workspace.Op{kept}})
+		return err
+	}))
 	materialize()
 	assert.Equal(t, map[string][2]string{"c-berth": {"forbidden", "workspace"}}, rows(t, tb))
 
