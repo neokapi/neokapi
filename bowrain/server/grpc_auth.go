@@ -2,8 +2,10 @@ package server
 
 import (
 	"context"
+	"errors"
 	"strings"
 
+	"github.com/neokapi/neokapi/bowrain/auth"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -13,11 +15,16 @@ import (
 
 type grpcUserKey struct{}
 
+// errTokenExpired ends a stream whose token expired while it was open.
+var errTokenExpired = errors.New("the token expired")
+
 // GRPCAuthUnaryInterceptor validates JWT tokens from gRPC metadata and injects
-// the authenticated user claims into the context.
-func GRPCAuthUnaryInterceptor(jwtSecret string) grpc.UnaryServerInterceptor {
+// the authenticated user claims into the context. A JWT exchanged for an API
+// token is refused when that token no longer stands, as AuthMiddleware refuses
+// it.
+func GRPCAuthUnaryInterceptor(jwtSecret string, authStore auth.AuthStore) grpc.UnaryServerInterceptor {
 	return func(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
-		claims, err := extractClaims(ctx, jwtSecret)
+		claims, err := grpcClaims(ctx, jwtSecret, authStore)
 		if err != nil {
 			return nil, err
 		}
@@ -26,18 +33,26 @@ func GRPCAuthUnaryInterceptor(jwtSecret string) grpc.UnaryServerInterceptor {
 	}
 }
 
-// GRPCAuthStreamInterceptor validates JWT tokens for streaming RPCs.
-func GRPCAuthStreamInterceptor(jwtSecret string) grpc.StreamServerInterceptor {
+// GRPCAuthStreamInterceptor validates JWT tokens for streaming RPCs. The
+// stream ends with Unauthenticated when its token expires, so a client signs
+// in again to keep receiving.
+func GRPCAuthStreamInterceptor(jwtSecret string, authStore auth.AuthStore) grpc.StreamServerInterceptor {
 	return func(srv any, ss grpc.ServerStream, info *grpc.StreamServerInfo, handler grpc.StreamHandler) error {
-		claims, err := extractClaims(ss.Context(), jwtSecret)
+		claims, err := grpcClaims(ss.Context(), jwtSecret, authStore)
 		if err != nil {
 			return err
 		}
-		wrapped := &authServerStream{
-			ServerStream: ss,
-			ctx:          context.WithValue(ss.Context(), grpcUserKey{}, claims),
+		ctx := context.WithValue(ss.Context(), grpcUserKey{}, claims)
+		if claims.ExpiresAt != nil {
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithDeadlineCause(ctx, claims.ExpiresAt.Time, errTokenExpired)
+			defer cancel()
 		}
-		return handler(srv, wrapped)
+		err = handler(srv, &authServerStream{ServerStream: ss, ctx: ctx})
+		if errors.Is(context.Cause(ctx), errTokenExpired) {
+			return status.Error(codes.Unauthenticated, "the token expired")
+		}
+		return err
 	}
 }
 
@@ -45,6 +60,18 @@ func GRPCAuthStreamInterceptor(jwtSecret string) grpc.StreamServerInterceptor {
 func GRPCUserFromContext(ctx context.Context) (*platauth.Claims, bool) {
 	claims, ok := ctx.Value(grpcUserKey{}).(*platauth.Claims)
 	return claims, ok
+}
+
+// grpcClaims reads the call's claims and checks the API token behind them.
+func grpcClaims(ctx context.Context, jwtSecret string, authStore auth.AuthStore) (*platauth.Claims, error) {
+	claims, err := extractClaims(ctx, jwtSecret)
+	if err != nil {
+		return nil, err
+	}
+	if err := verifyExchangedToken(ctx, claims, authStore); err != nil {
+		return nil, status.Error(codes.Unauthenticated, "invalid token")
+	}
+	return claims, nil
 }
 
 func extractClaims(ctx context.Context, jwtSecret string) (*platauth.Claims, error) {

@@ -39,6 +39,9 @@ message CreateProjectRequest {
   string source_locale = 2;
   repeated string target_locales = 3;
   map<string, string> properties = 4;
+  // The workspace the project is created in. Required when the server
+  // authenticates its callers.
+  string workspace_id = 5;
 }
 
 message GetProjectRequest {
