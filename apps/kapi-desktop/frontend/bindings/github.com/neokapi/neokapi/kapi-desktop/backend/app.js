@@ -1601,16 +1601,10 @@ export function GetSampleInfo(tabID) {
 }
 
 /**
- * GetSessionState returns the persisted session: the projects to restore and
- * which one was active. The frontend reads this
- * at startup to reopen the previous session; if LastOpenProjects is empty it
- * falls back to the home screen.
- * 
- * A remembered project whose recipe is gone from disk is left out, so it is
- * never restored as a tab. It keeps its place in the recent list, where
- * ListRecentFiles marks it unavailable and the user can remove it (#2560).
- * The persisted list is not rewritten here: the frontend saves the session
- * again as soon as the restore settles.
+ * GetSessionState returns the tabs to restore and the active project.
+ * It omits missing recipes. The frontend opens the home screen if no
+ * tabs remain and saves the session after restoring it. The workspace
+ * registry supplies the separate list of recent folders.
  * @returns {$CancellablePromise<$models.SessionState>}
  */
 export function GetSessionState() {
