@@ -200,7 +200,7 @@ func (g *GRPCServer) PullContent(ctx context.Context, req *pb.PullContentRequest
 	opts := connector.FetchOptions{}
 	items, err := g.srv.Services.Connector.Fetch(ctx, p.WorkspaceID, req.ConnectorId, req.ProjectId, opts)
 	if err != nil {
-		return nil, status.Errorf(codes.Internal, "pull content: %v", err)
+		return nil, connectorStatusErr("pull content", err)
 	}
 	var count int
 	for _, item := range items {
@@ -225,7 +225,7 @@ func (g *GRPCServer) PushContent(ctx context.Context, req *pb.PushContentRequest
 
 	opts := connector.PublishOptions{}
 	if err := g.srv.Services.Connector.Publish(ctx, p.WorkspaceID, req.ConnectorId, req.ProjectId, opts); err != nil {
-		return nil, status.Errorf(codes.Internal, "push content: %v", err)
+		return nil, connectorStatusErr("push content", err)
 	}
 	return &pb.PushContentResponse{PushedCount: int32(counts.Total)}, nil
 }

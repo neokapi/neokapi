@@ -450,7 +450,7 @@ the JWT was exchanged for:
 | `GetProject`, `ListProjects`, `ListVersions` | Membership of the project's workspace |
 | `CreateProject` | `manage_files`, with the owner, admin or member role |
 | `CreateVersion` | `manage_streams` |
-| `PullContent`, `PushContent` | `manage_connectors`, on both the workspace and the project |
+| `PullContent`, `PushContent` | `manage_connectors`, on the workspace, the project and the project the connector is bound to |
 | `ExecuteFlow` | `run_flows` |
 | `Subscribe` | `view_content`, judged per event on the project it is about |
 

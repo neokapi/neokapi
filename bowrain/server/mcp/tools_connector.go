@@ -7,6 +7,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/core/connector"
 )
 
@@ -48,7 +49,8 @@ func (s *MCPServer) handleConnectorPull(ctx context.Context, req *mcp.CallToolRe
 	if input.ProjectID == "" {
 		return nil, connectorPullOutput{}, errors.New("project_id is required")
 	}
-	if err := s.authorizeWorkspace(ctx, req, input.WorkspaceID); err != nil {
+	ctx, err := s.authorizeWorkspaceWrite(ctx, req, input.WorkspaceID, platauth.PermManageConnectors)
+	if err != nil {
 		return nil, connectorPullOutput{}, err
 	}
 	projectID, err := s.authorizeProject(ctx, req, input.ProjectID)
@@ -86,7 +88,8 @@ func (s *MCPServer) handleConnectorPush(ctx context.Context, req *mcp.CallToolRe
 	if input.ProjectID == "" {
 		return nil, connectorPushOutput{}, errors.New("project_id is required")
 	}
-	if err := s.authorizeWorkspace(ctx, req, input.WorkspaceID); err != nil {
+	ctx, err := s.authorizeWorkspaceWrite(ctx, req, input.WorkspaceID, platauth.PermManageConnectors)
+	if err != nil {
 		return nil, connectorPushOutput{}, err
 	}
 	projectID, err := s.authorizeProject(ctx, req, input.ProjectID)

@@ -294,7 +294,8 @@ type Request struct {
 
 // Resolve builds the principal of req. A member with no standing in the
 // workspace resolves to a principal with no permissions and ErrNoMember. An
-// API token whose scopes do not parse is ErrUnreadableScope.
+// API token whose scopes do not parse is ErrUnreadableScope. A grant that
+// cannot be read is an error and a principal with no permissions.
 func (r *Resolver) Resolve(ctx context.Context, req Request) (Principal, error) {
 	p := Principal{
 		Kind: Person, UserID: req.UserID, Tool: req.Tool, TokenID: req.TokenID,
@@ -332,7 +333,10 @@ func (r *Resolver) Resolve(ctx context.Context, req Request) (Principal, error) 
 	}
 
 	// The workspace: the role's permissions, with the workspace's override.
-	wsGrant := r.roleGrant(ctx, p.WorkspaceID, role)
+	wsGrant, err := r.roleGrant(ctx, p.WorkspaceID, role)
+	if err != nil {
+		return p, err
+	}
 	wsPerms, wsLapsed := r.effective(ctx, p.WorkspaceID, "", req.UserID, role, plan, wsGrant)
 	p.Workspace = wsPerms
 
@@ -340,8 +344,15 @@ func (r *Resolver) Resolve(ctx context.Context, req Request) (Principal, error) 
 	// otherwise the workspace role answers.
 	grant := wsGrant
 	if req.ProjectID != "" {
-		if resolved, err := r.Store.ResolveProjectPermissions(ctx, req.ProjectID, req.UserID); err == nil && resolved != nil {
+		resolved, err := r.Store.ResolveProjectPermissions(ctx, req.ProjectID, req.UserID)
+		switch {
+		case err == nil && resolved != nil:
 			grant = *resolved
+		case err != nil && !errors.Is(err, sql.ErrNoRows):
+			// The grant may be narrower than the role, so a failed read
+			// leaves nothing to judge by.
+			p.Workspace = 0
+			return p, fmt.Errorf("resolve project permissions: %w", err)
 		}
 	}
 	p.Project, p.CustodyLapsed = wsPerms, wsLapsed
@@ -365,16 +376,20 @@ func (r *Resolver) Resolve(ctx context.Context, req Request) (Principal, error) 
 
 // roleGrant is a workspace role's permissions, with the workspace's
 // override of the role. No role grants nothing.
-func (r *Resolver) roleGrant(ctx context.Context, workspaceID string, role platauth.Role) platauth.ResolvedPermission {
+func (r *Resolver) roleGrant(ctx context.Context, workspaceID string, role platauth.Role) (platauth.ResolvedPermission, error) {
 	if role == "" {
-		return platauth.ResolvedPermission{}
+		return platauth.ResolvedPermission{}, nil
 	}
 	if workspaceID != "" {
-		if perms, ok, err := r.Store.GetWorkspaceRoleOverride(ctx, workspaceID, role); err == nil && ok {
-			return platauth.ResolvedPermission{Permissions: perms}
+		perms, ok, err := r.Store.GetWorkspaceRoleOverride(ctx, workspaceID, role)
+		if err != nil {
+			return platauth.ResolvedPermission{}, fmt.Errorf("read workspace role override: %w", err)
+		}
+		if ok {
+			return platauth.ResolvedPermission{Permissions: perms}, nil
 		}
 	}
-	return *platauth.DefaultPermissionsForRole(role)
+	return *platauth.DefaultPermissionsForRole(role), nil
 }
 
 // effective subtracts the deny rules and suspended custody from a grant.

@@ -29,10 +29,53 @@ type ConnectorService struct {
 	mu sync.Mutex
 	// active maps workspaceID -> connectorID -> instance.
 	active map[string]map[string]connector.IntegrationConnector
+	// bound maps workspaceID -> connectorID -> the project the instance's
+	// config names.
+	bound map[string]map[string]string
+
+	// useCheck judges a fetch or a publish before the connector is used (see
+	// SetUseCheck).
+	useCheck ConnectorUseCheck
 
 	// tracker captures connector_published analytics events. Optional; nil
 	// disables capture (see Services.SetEventTracker).
 	tracker EventTracker
+}
+
+// ConnectorUseCheck judges whether the caller ctx carries may use a connector
+// for a project. An error refuses the use.
+type ConnectorUseCheck func(ctx context.Context, workspaceID, connectorID, projectID string) error
+
+// SetUseCheck sets the check Fetch and Publish ask before they touch the
+// connector or the project. Every surface that moves content through a
+// connector calls those two, so one check covers them all. Without one, the
+// caller decides. Set it before the service is used.
+func (s *ConnectorService) SetUseCheck(check ConnectorUseCheck) { s.useCheck = check }
+
+// BoundProject is the project an active connector's config names, empty for a
+// connector bound to none.
+func (s *ConnectorService) BoundProject(workspaceID, connectorID string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.bound[workspaceID][connectorID]
+}
+
+// use returns the connector for a fetch into or a publish from projectID,
+// once the use check allows it.
+func (s *ConnectorService) use(ctx context.Context, workspaceID, connectorID, projectID string) (connector.IntegrationConnector, error) {
+	if projectID == "" {
+		return nil, ErrProjectIDRequired
+	}
+	c, err := s.lookup(workspaceID, connectorID)
+	if err != nil {
+		return nil, err
+	}
+	if s.useCheck != nil {
+		if err := s.useCheck(ctx, workspaceID, connectorID, projectID); err != nil {
+			return nil, err
+		}
+	}
+	return c, nil
 }
 
 // NewConnectorService creates a new ConnectorService.
@@ -41,6 +84,7 @@ func NewConnectorService(s store.ContentStore, reg *connector.Registry) *Connect
 		store:        s,
 		connectorReg: reg,
 		active:       make(map[string]map[string]connector.IntegrationConnector),
+		bound:        make(map[string]map[string]string),
 	}
 }
 
@@ -74,6 +118,10 @@ func (s *ConnectorService) AddConnector(workspaceID, name string, config map[str
 		s.active[workspaceID] = ws
 	}
 	ws[c.ID()] = c
+	if s.bound[workspaceID] == nil {
+		s.bound[workspaceID] = make(map[string]string)
+	}
+	s.bound[workspaceID][c.ID()] = config["project_id"]
 	return c, nil
 }
 
@@ -107,6 +155,7 @@ func (s *ConnectorService) RemoveConnector(workspaceID, id string) error {
 	c, ok := s.active[workspaceID][id]
 	if ok {
 		delete(s.active[workspaceID], id)
+		delete(s.bound[workspaceID], id)
 	}
 	s.mu.Unlock()
 	if !ok {
@@ -160,10 +209,7 @@ func (s *ConnectorService) ListContent(ctx context.Context, workspaceID, connect
 // Each item stores in its own transaction, and a partial failure heals on the
 // next fetch.
 func (s *ConnectorService) Fetch(ctx context.Context, workspaceID, connectorID, projectID string, opts connector.FetchOptions) ([]*connector.ContentItem, error) {
-	if projectID == "" {
-		return nil, ErrProjectIDRequired
-	}
-	c, err := s.lookup(workspaceID, connectorID)
+	c, err := s.use(ctx, workspaceID, connectorID, projectID)
 	if err != nil {
 		return nil, err
 	}
@@ -181,10 +227,7 @@ func (s *ConnectorService) Fetch(ctx context.Context, workspaceID, connectorID, 
 
 // Publish sends content from the store to a connector.
 func (s *ConnectorService) Publish(ctx context.Context, workspaceID, connectorID, projectID string, opts connector.PublishOptions) error {
-	if projectID == "" {
-		return ErrProjectIDRequired
-	}
-	c, err := s.lookup(workspaceID, connectorID)
+	c, err := s.use(ctx, workspaceID, connectorID, projectID)
 	if err != nil {
 		return err
 	}

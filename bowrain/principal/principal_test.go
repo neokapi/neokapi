@@ -1,6 +1,8 @@
 package principal_test
 
 import (
+	"context"
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -186,4 +188,46 @@ func TestClaimAndSystemPrincipals(t *testing.T) {
 	assert.Equal(t, principal.System, s.Kind)
 	assert.Zero(t, s.At("p-1"), "the system holds no permission")
 	assert.Equal(t, platstore.ServerPusher(), s.Pusher())
+}
+
+// failingGrants is a store whose project grants or role overrides cannot be
+// read.
+type failingGrants struct {
+	principal.Store
+	project, override error
+}
+
+func (s failingGrants) ResolveProjectPermissions(ctx context.Context, projectID, userID string) (*platauth.ResolvedPermission, error) {
+	if s.project != nil {
+		return nil, s.project
+	}
+	return s.Store.ResolveProjectPermissions(ctx, projectID, userID)
+}
+
+func (s failingGrants) GetWorkspaceRoleOverride(ctx context.Context, workspaceID string, role platauth.Role) (platauth.Permission, bool, error) {
+	if s.override != nil {
+		return 0, false, s.override
+	}
+	return s.Store.GetWorkspaceRoleOverride(ctx, workspaceID, role)
+}
+
+// A grant that cannot be read leaves no permissions: the workspace role does
+// not stand in for it.
+func TestResolve_AnUnreadableGrantGrantsNothing(t *testing.T) {
+	f := newFixture(t)
+	down := errors.New("the database is down")
+	req := principal.Request{UserID: f.users["admin"], WorkspaceID: f.ws, ProjectID: "p-a"}
+	require.NotZero(t, f.resolve(t, req).Project, "an admin with no project grant has the role's permissions")
+
+	for name, store := range map[string]failingGrants{
+		"project grant": {Store: f.store, project: down},
+		"role override": {Store: f.store, override: down},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p, err := (&principal.Resolver{Store: store}).Resolve(t.Context(), req)
+			require.ErrorIs(t, err, down)
+			assert.Zero(t, p.Project)
+			assert.Zero(t, p.Workspace)
+		})
+	}
 }

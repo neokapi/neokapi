@@ -14,6 +14,7 @@ func callerPrincipal(c *echo.Context) principal.Principal {
 	if !ok {
 		p.Kind = principal.Person
 		p.UserID, _ = c.Get("user_id").(string)
+		p.WorkspaceID, _ = c.Get("workspace_id").(string)
 	}
 	return p
 }
