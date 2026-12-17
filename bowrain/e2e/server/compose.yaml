@@ -170,7 +170,7 @@ services:
   # One-shot: create the job queues (visibility timeout mirrors prod; DLQ /
   # redrive is a prod durability concern provisioned by Terraform).
   sqs-init:
-    image: amazon/aws-cli:latest
+    image: amazon/aws-cli:2.44.2@sha256:8e55a5c3781f1955396e0192a05385a2f654796a17f77dee5180ea34a7dac315
     depends_on:
       elasticmq:
         condition: service_started

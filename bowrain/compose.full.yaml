@@ -155,7 +155,7 @@ services:
 
   # One-shot: create the blob bucket, mirroring the Terraform S3 bucket in prod.
   s3-init:
-    image: amazon/aws-cli:2.43.6
+    image: amazon/aws-cli:2.44.2@sha256:8e55a5c3781f1955396e0192a05385a2f654796a17f77dee5180ea34a7dac315
     depends_on:
       s3:
         condition: service_started
@@ -195,7 +195,7 @@ services:
   # (a 5m visibility timeout matching the stale-sweeper contract; DLQ/redrive is
   # a prod durability concern provisioned by Terraform, not needed for local dev).
   sqs-init:
-    image: amazon/aws-cli:2.43.6
+    image: amazon/aws-cli:2.44.2@sha256:8e55a5c3781f1955396e0192a05385a2f654796a17f77dee5180ea34a7dac315
     depends_on:
       elasticmq:
         condition: service_started
