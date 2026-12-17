@@ -68,8 +68,9 @@ func (s *Server) registerChangesetRoutes(g *echo.Group) {
 type CreateChangeSetRequest struct {
 	Name        string `json:"name"`
 	Description string `json:"description,omitempty"`
-	// Origin marks an automated proposal ("kapi-push/concepts"); the origin
-	// admits one open change-set at a time — see HandleSubmitChangeSet.
+	// Origin marks an automated proposal. Its author has one open change-set
+	// per origin at a time (HandleSubmitChangeSet). The origins the server
+	// sets itself are refused (knowledge.ReservedOrigin).
 	Origin string `json:"origin,omitempty"`
 }
 
@@ -226,7 +227,14 @@ func (s *Server) HandleCreateChangeSet(c *echo.Context) error {
 		Origin:      strings.TrimSpace(req.Origin),
 		CreatedBy:   actor,
 	}
-	if err := s.KnowledgeStore.CreateChangeSet(c.Request().Context(), cs); err != nil {
+	err := s.KnowledgeStore.CreateChangeSet(c.Request().Context(), cs)
+	if errors.Is(err, knowledge.ErrReservedOrigin) {
+		if cs.Origin == knowledge.LegacyPushOrigin {
+			return c.JSON(http.StatusBadRequest, ErrorResponse{Error: outdatedPushPlugin})
+		}
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+	}
+	if err != nil {
 		return serverErr(c, err)
 	}
 
@@ -235,6 +243,10 @@ func (s *Server) HandleCreateChangeSet(c *echo.Context) error {
 	s.publishKnowledgeEvents(c, []knowledge.MergeEvent{ev})
 	return c.JSON(http.StatusCreated, cs)
 }
+
+// outdatedPushPlugin answers a bowrain plugin that opens its proposal itself,
+// under the origin every push once shared, as 1.3.0 does.
+const outdatedPushPlugin = "this version of the bowrain plugin cannot propose terms to this server; upgrade kapi and the bowrain plugin, then push again"
 
 // HandleGetChangeSet returns a change-set with its ops, reviews, and pilots.
 func (s *Server) HandleGetChangeSet(c *echo.Context) error {
@@ -281,7 +293,7 @@ func (s *Server) HandleGetChangeSet(c *echo.Context) error {
 		Ops:        opPtrs,
 		Reviews:    reviews,
 		Pilots:     pilots,
-		SoloReview: s.soloReviewOverride(ctx, wsID, viewer, cs),
+		SoloReview: s.soloReviewOverride(ctx, wsID, viewer, cs, changeSetOpValues(opPtrs)),
 	})
 }
 
@@ -527,11 +539,17 @@ func (s *Server) recordChangeSetReview(c *echo.Context, verdict knowledge.Review
 		return resp
 	}
 
+	opPtrs, err := s.KnowledgeStore.ListOps(ctx, wsID, cs.ID)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	ops := changeSetOpValues(opPtrs)
+
 	// Self-ness is derived here and nowhere stored; the basis is what gets
-	// written down.
+	// written down. Whoever wrote any of the ops is an author too.
 	basis := knowledge.BasisPeer
-	if actor != "" && actor == cs.CreatedBy {
-		if !s.soloReviewOverride(ctx, wsID, actor, cs) {
+	if knowledge.AuthoredBy(*cs, ops, actor) {
+		if !s.soloReviewOverride(ctx, wsID, actor, cs, ops) {
 			return c.JSON(http.StatusForbidden, ErrorResponse{Error: "separation of duties: a change-set's author cannot review their own change-set"})
 		}
 		basis = knowledge.BasisSoloOwner

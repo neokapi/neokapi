@@ -374,26 +374,10 @@ func sameRelation(a, b termtypes.ConceptRelation) (bool, error) {
 // relationKey is everything an add says about a relation but its id.
 func relationKey(r termtypes.ConceptRelation) (string, error) {
 	key, err := json.Marshal(apiclient.RelationEdit{SourceID: r.SourceID, Relation: apiclient.AddRelationParams{
-		TargetID: r.TargetID, RelationType: r.RelationType, Note: r.Note, Validity: storedValidity(r.Validity),
+		TargetID: r.TargetID, RelationType: r.RelationType, Note: r.Note, Validity: sqlterms.StoredValidity(r.Validity),
 	}})
 	if err != nil {
 		return "", fmt.Errorf("compare relation %s: %w", r.ID, err)
 	}
 	return string(key), nil
-}
-
-// storedValidity is v as the terms store gives it back: in one time zone, to
-// the microsecond, and nil when it limits nothing.
-func storedValidity(v *graph.Validity) *graph.Validity {
-	if v == nil || (v.ValidFrom == nil && v.ValidTo == nil && len(v.Tags) == 0) {
-		return nil
-	}
-	at := func(t *time.Time) *time.Time {
-		if t == nil {
-			return nil
-		}
-		u := t.UTC().Truncate(time.Microsecond)
-		return &u
-	}
-	return &graph.Validity{ValidFrom: at(v.ValidFrom), ValidTo: at(v.ValidTo), Tags: v.Tags}
 }

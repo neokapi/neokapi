@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
+	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/terms/termtypes"
 
 	"github.com/neokapi/neokapi/bowrain/storage"
@@ -222,7 +224,7 @@ func (tb *PostgresStore) replaceRelations(ctx context.Context, tx storage.Runner
 		}
 		for _, w := range want {
 			h, ok := byID[w.Relation.ID]
-			if !ok || streams[w.Relation.ID] != w.Stream || !sameRelation(h, w.Relation) {
+			if !ok || streams[w.Relation.ID] != w.Stream || !SameRelation(h, w.Relation) {
 				same = false
 				break
 			}
@@ -248,17 +250,33 @@ func (tb *PostgresStore) replaceRelations(ctx context.Context, tx storage.Runner
 	return true, nil
 }
 
-// sameRelation reports whether two relations say the same thing.
-func sameRelation(a, b termtypes.ConceptRelation) bool {
+// SameRelation reports whether two relations say the same thing.
+func SameRelation(a, b termtypes.ConceptRelation) bool {
 	ja, _ := json.Marshal(struct {
 		S, T, R, N string
 		V          any
-	}{a.SourceID, a.TargetID, a.RelationType, a.Note, a.Validity})
+	}{a.SourceID, a.TargetID, a.RelationType, a.Note, StoredValidity(a.Validity)})
 	jb, _ := json.Marshal(struct {
 		S, T, R, N string
 		V          any
-	}{b.SourceID, b.TargetID, b.RelationType, b.Note, b.Validity})
+	}{b.SourceID, b.TargetID, b.RelationType, b.Note, StoredValidity(b.Validity)})
 	return string(ja) == string(jb)
+}
+
+// StoredValidity is v as the terms store gives it back: in one time zone, to
+// the microsecond, and nil when it limits nothing.
+func StoredValidity(v *graph.Validity) *graph.Validity {
+	if v == nil || (v.ValidFrom == nil && v.ValidTo == nil && len(v.Tags) == 0) {
+		return nil
+	}
+	at := func(t *time.Time) *time.Time {
+		if t == nil {
+			return nil
+		}
+		u := t.UTC().Truncate(time.Microsecond)
+		return &u
+	}
+	return &graph.Validity{ValidFrom: at(v.ValidFrom), ValidTo: at(v.ValidTo), Tags: v.Tags}
 }
 
 // Locked runs fn on a transaction that holds the workspace's terms lock, with

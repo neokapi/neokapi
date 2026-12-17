@@ -291,6 +291,8 @@ export interface TermStatusPayload {
 
 export interface RelationAddPayload {
   relation: ConceptRelation;
+  /** The stored relation this op changes, as its author read it. Absent on an addition. */
+  replaces?: ConceptRelation;
 }
 
 export interface RelationRemovePayload {
@@ -387,7 +389,7 @@ export interface ChangeSet {
   name: string;
   description?: string;
   status: ChangeSetStatus;
-  /** Automated-proposal origin ("kapi-push/concepts"); one open change-set per origin. */
+  /** The automated producer of a proposal; its author has one open change-set per origin. */
   origin?: string;
   /** The successor's id, set exactly when status is "superseded". */
   superseded_by?: string;

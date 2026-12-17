@@ -84,13 +84,13 @@ const reviewPermission = platauth.PermManageVoice
 // Deny rules are likewise not consulted, which can only overcount eligible
 // reviewers — and overcounting withholds the override, which is the safe
 // direction to be wrong in.
-func (s *Server) soloReviewOverride(ctx context.Context, wsID, actor string, cs *knowledge.ChangeSet) bool {
+func (s *Server) soloReviewOverride(ctx context.Context, wsID, actor string, cs *knowledge.ChangeSet, ops []knowledge.ChangeSetOp) bool {
 	if s.AuthStore == nil || wsID == "" || actor == "" || cs == nil {
 		return false
 	}
 	// Only ever relevant to a self-review. A machine-authored change-set never
 	// reaches here: its author is "tool/<name>", which no user ID equals.
-	if actor != cs.CreatedBy {
+	if !knowledge.AuthoredBy(*cs, ops, actor) {
 		return false
 	}
 	return s.soleReviewer(ctx, wsID, actor)

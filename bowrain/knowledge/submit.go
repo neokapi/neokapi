@@ -21,7 +21,7 @@ var ErrSubmitRefused = errors.New("change-set submit refused")
 // SubmitResult is what submitting a change-set did.
 type SubmitResult struct {
 	// ID names the change-set in review: the one submitted, or, when
-	// Unchanged, the open change-set of the same origin that already holds
+	// Unchanged, the author's open change-set of the same origin that already holds
 	// the same ops.
 	ID string
 	// Unchanged reports that an open change-set of the same origin held the
@@ -45,12 +45,12 @@ func (r SubmitResult) RetirementEvents(actor, onBehalfOf string) []MergeEvent {
 
 // SubmitChangeSet moves the draft cs, holding ops, into review.
 //
-// A change-set that carries an origin is an automated proposal, and an origin
-// admits one open proposal at a time. An open change-set of the origin in
+// A change-set that carries an origin is an automated proposal, and its author
+// has one open proposal per origin. Their open change-set of the origin in
 // review with the same ops makes the submit idempotent: the draft is abandoned
-// and the open one is returned. Any other open change-set of the origin is
+// and the open one is returned. Their other open change-sets of the origin are
 // superseded by this one, so repeated pushes converge to a single reviewable
-// change-set.
+// change-set. What someone else proposed, or added ops to, stays open.
 //
 // The caller checks that cs is a non-empty draft, and publishes the events
 // and summons that follow.
@@ -82,23 +82,25 @@ func (e *Engine) submitDraft(ctx context.Context, st Store, cs *ChangeSet, ops [
 		if err != nil {
 			return res, err
 		}
+		var replaced []*ChangeSet
 		for _, prior := range open {
-			if prior.ID == cs.ID || prior.Status != ChangeSetInReview {
+			if prior.ID == cs.ID {
 				continue
 			}
 			priorOps, err := st.ListOps(ctx, cs.WorkspaceID, prior.ID)
 			if err != nil {
 				return res, err
 			}
-			if SameOps(priorOps, ops) {
-				res.ID, res.Unchanged = prior.ID, true
-				break
-			}
-		}
-		for _, prior := range open {
-			if prior.ID == cs.ID || prior.ID == res.ID {
+			if !replaces(cs, ops, prior, priorOps) {
 				continue
 			}
+			if !res.Unchanged && prior.Status == ChangeSetInReview && SameOps(priorOps, ops) {
+				res.ID, res.Unchanged = prior.ID, true
+				continue
+			}
+			replaced = append(replaced, prior)
+		}
+		for _, prior := range replaced {
 			events, err := e.SupersedeChangeSet(ctx, cs.WorkspaceID, st, *prior, res.ID)
 			if err != nil {
 				return res, fmt.Errorf("%w: %w", ErrSubmitRefused, err)
