@@ -1129,16 +1129,6 @@ func sameVerdict(a, b venue.UnitDecision) bool {
 		a.Basis == b.Basis
 }
 
-// carriesRejection reports whether any decision record is a rejection.
-func carriesRejection(decisions []venue.UnitDecision) bool {
-	for _, d := range decisions {
-		if d.ReviewState == venue.ReviewStateRejected {
-			return true
-		}
-	}
-	return false
-}
-
 // rejectionsToRedraft names the units whose draft mark this push's rejections
 // clear, the way a rejection in the editor clears it
 // (server.reviewLedger.clearDraftBasis). written is what the push records after
