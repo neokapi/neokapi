@@ -866,6 +866,7 @@ once to an exit code and an HTTP status (`Code.ExitCode`, `Code.HTTPStatus`):
 | `not_permitted` | the policy does not permit the operation for its sender | 3 | 403 |
 | `budget_exceeded` | a resource bound was reached | 3 | 413 |
 | `unreachable` | a backend did not respond | 5 | 503 |
+| `busy` | another write holds the content for longer than the change waits; sending it again can succeed | 3 | 503 |
 
 A rejected operation reports no revision or position, because nothing was
 written. A change set rejected after its documents were read lists each

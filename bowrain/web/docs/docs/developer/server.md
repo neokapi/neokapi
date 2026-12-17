@@ -76,6 +76,7 @@ its first rejection's code maps to:
 | `budget_exceeded` | 413 |
 | `guard`, `gate_failed`, `unsupported` | 422 |
 | `unreachable` | 503 |
+| `busy` | 503, with `Retry-After` |
 
 The read routes answer what a change set needs before it is sent, and each
 needs permission to view the project's content. `read` takes `{doc, blocks,

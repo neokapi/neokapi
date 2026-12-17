@@ -347,6 +347,7 @@ func TestChangeResultExit(t *testing.T) {
 		"stale":       {refused(change.CodeStale), 3},
 		"gate failed": {refused(change.CodeGateFailed), 3},
 		"unreachable": {refused(change.CodeUnreachable), 5},
+		"busy":        {refused(change.CodeBusy), 3},
 		"partial":     {&change.Result{Status: change.SetPartial}, 3},
 	} {
 		t.Run(name, func(t *testing.T) {

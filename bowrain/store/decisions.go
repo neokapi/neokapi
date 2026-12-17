@@ -87,17 +87,14 @@ func DecisionUnchanged(old, next venue.UnitDecision) bool {
 // when the unit resolves to a stored block and the decision still blesses the
 // current translation.
 func (s *PostgresStore) UpsertUnitDecisions(ctx context.Context, projectID, stream string, decisions []venue.UnitDecision) (int, error) {
-	tx, err := s.db.BeginTx(ctx, nil)
+	// A push judges its records against the ledger it read, so a decision
+	// waits for a push that is applying.
+	tx, err := beginStreamWrite(ctx, s.db, projectID, stream, false)
 	if err != nil {
-		return 0, fmt.Errorf("begin decisions tx: %w", err)
+		return 0, err
 	}
 	defer tx.Rollback() //nolint:errcheck // no-op after Commit; the commit error is what matters
 
-	// A push judges its records against the ledger it read, so a decision
-	// waits for a push that is applying.
-	if err := lockStream(ctx, tx, projectID, stream, false); err != nil {
-		return 0, err
-	}
 	changed, err := upsertUnitDecisionsTx(ctx, tx, projectID, stream, decisions)
 	if err != nil {
 		return 0, err
@@ -415,9 +412,14 @@ func scanUnitDecisions(rows *sql.Rows, projectID, stream string) ([]venue.UnitDe
 
 // GetUnitDecision implements platstore.UnitDecisionReader.
 func (s *PostgresStore) GetUnitDecision(ctx context.Context, projectID, stream, itemName, unit, variant string) (*venue.UnitDecision, error) {
-	stream = storeutil.DefaultStream(stream)
+	return unitDecision(ctx, s.db.DB, projectID, storeutil.DefaultStream(stream), itemName, unit, variant)
+}
+
+// unitDecision reads the decision on record for one unit and variant on q, or
+// nil when there is none.
+func unitDecision(ctx context.Context, q Runner, projectID, stream, itemName, unit, variant string) (*venue.UnitDecision, error) {
 	d := venue.UnitDecision{ProjectID: projectID, Stream: stream}
-	err := s.db.QueryRowContext(ctx,
+	err := q.QueryRowContext(ctx,
 		`SELECT item_name, unit, variant, status, revision, basis, review_state,
 			decided_by, decided_at, note, reasons, agent_host, parked, assignee, governing_fingerprint, updated
 		 FROM unit_decisions

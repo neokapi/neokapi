@@ -67,6 +67,10 @@ type Server struct {
 	// startupErr is why this server must not serve (StartupError).
 	startupErr error
 
+	// streamWait is how long a write made for a request waits for a push being
+	// applied to its stream; zero is store.StreamWait.
+	streamWait time.Duration
+
 	Config         Config
 	FormatRegistry *registry.FormatRegistry
 	ToolRegistry   *registry.ToolRegistry
