@@ -182,7 +182,7 @@ func reportConceptPush(cmd *cobra.Command, stream *output.NDJSONStream, res *Pus
 		return nil
 	}
 	if jsonOut {
-		if res.ConceptsProposed == 0 {
+		if res.ConceptsProposed == 0 && len(res.Waiting) == 0 && len(res.Declined) == 0 {
 			return nil
 		}
 		if stream == nil {
@@ -193,7 +193,11 @@ func reportConceptPush(cmd *cobra.Command, stream *output.NDJSONStream, res *Pus
 			Proposed  int    `json:"concepts_proposed"`
 			ID        string `json:"changeset_id,omitempty"`
 			ReviewURL string `json:"changeset_url,omitempty"`
-		}{Type: "changeset", Proposed: res.ConceptsProposed, ID: res.ChangesetID, ReviewURL: res.ChangesetURL})
+
+			Waiting  []venue.WaitingTerm `json:"terms_waiting,omitempty"`
+			Declined []venue.WaitingTerm `json:"terms_declined,omitempty"`
+		}{Type: "changeset", Proposed: res.ConceptsProposed, ID: res.ChangesetID, ReviewURL: res.ChangesetURL,
+			Waiting: res.Waiting, Declined: res.Declined})
 	}
 	if app != nil && app.Quiet {
 		return nil
@@ -214,6 +218,7 @@ func reportConceptPush(cmd *cobra.Command, stream *output.NDJSONStream, res *Pus
 			fmt.Fprintf(w, "Review it at %s\n", res.ChangesetURL)
 		}
 	}
+	venue.WriteTermsReview(w, res.Waiting, res.Declined)
 	return nil
 }
 

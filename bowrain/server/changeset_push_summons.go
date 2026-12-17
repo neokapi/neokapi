@@ -15,7 +15,8 @@ import (
 // change-sets a push proposed. Stable by design (see contextGraphGroup).
 const pushChangeSetGroup = "push-changeset-summons"
 
-// pushWorkerSource is the event source the push worker publishes under.
+// pushWorkerSource is the event source of a push's change-sets, whether the
+// push worker or the context objects route proposed them.
 const pushWorkerSource = "sync-worker"
 
 // subscribePushChangeSets summons the reviewers of a change-set a push
@@ -36,7 +37,8 @@ func (s *Server) subscribePushChangeSets() {
 
 // handlePushedChangeSet acts on one event the push worker published about a
 // change-set. Events from any other source are the REST routes', which summon
-// in the request.
+// in the request. A merge from any source records in the project's log which
+// of its decisions the merge carried out (establishMerged).
 //
 // A summons opens a task, writes notifications and sends mail, none of which
 // a second delivery may repeat, so it runs once per event id. The error is the
@@ -44,6 +46,9 @@ func (s *Server) subscribePushChangeSets() {
 // superseded change-set's tasks is safe to repeat, since a closed task is not
 // listed again.
 func (s *Server) handlePushedChangeSet(ev platev.Event) error {
+	if ev.Type == knowledge.EventChangeSetMerged {
+		return s.establishMerged(context.Background(), ev)
+	}
 	if ev.Source != pushWorkerSource {
 		return nil
 	}

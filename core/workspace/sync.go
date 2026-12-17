@@ -226,6 +226,9 @@ func (w *Workspace) NewSync(remote Remote, key ProjectKey, applier Applier, opts
 	}
 }
 
+// Remote is the remote the project is linked to.
+func (s *Sync) Remote() Remote { return s.remote }
+
 // sync brings the sync state's schema up to date on first use.
 func (w *Workspace) sync() (*storage.DB, error) {
 	if w.backend.Describe().ReadOnly {

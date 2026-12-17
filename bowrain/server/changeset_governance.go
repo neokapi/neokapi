@@ -96,6 +96,19 @@ func (s *Server) soloReviewOverride(ctx context.Context, wsID, actor string, cs 
 	return s.soleReviewer(ctx, wsID, actor)
 }
 
+// reviewBasis says on what basis actor may decide work that author wrote, and
+// false when separation of duties refuses it. A change-set's verdict and the
+// keep of a governed suggestion both ask it.
+func (s *Server) reviewBasis(ctx context.Context, wsID, actor, author string) (knowledge.ReviewBasis, bool) {
+	if actor == "" || actor != author {
+		return knowledge.BasisPeer, true
+	}
+	if !s.soleReviewer(ctx, wsID, actor) {
+		return "", false
+	}
+	return knowledge.BasisSoloOwner, true
+}
+
 // soleReviewer reports whether actor owns the workspace and no other member
 // holds the review permission, which is when the owner may review their own
 // work. It fails closed, as soloReviewOverride describes.

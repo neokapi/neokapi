@@ -88,8 +88,16 @@ func (s *Server) HandleListTermsSuggestions(c *echo.Context) error {
 	if err != nil {
 		return projectErr(c, err)
 	}
+	// A change-set decides these, so they are listed there.
+	inReview, err := s.suggestionsInReview(ctx, c.Param("id"))
+	if err != nil {
+		return projectErr(c, err)
+	}
 	out := TermsSuggestionsResponse{Suggestions: []TermsSuggestion{}}
 	for _, sg := range ops {
+		if inReview[sg.ID] != nil {
+			continue
+		}
 		change, err := projector.TermsChangeOf(ctx, log.reader, sg)
 		if err != nil {
 			return serverErr(c, err)
@@ -157,7 +165,8 @@ func (s *Server) HandleDropTermsSuggestion(c *echo.Context) error {
 func (s *Server) resolveTermsSuggestion(c *echo.Context, by string) error {
 	// A keep or a drop by a member who may not decide it stands as a
 	// suggestion (admission); only a viewer is refused here.
-	if _, err := s.requireContextWrite(c, c.Param("id"), platauth.PermManageTerms); err != nil {
+	p, err := s.requireContextWrite(c, c.Param("id"), platauth.PermManageTerms)
+	if err != nil {
 		return err
 	}
 	ctx := c.Request().Context()
@@ -175,8 +184,14 @@ func (s *Server) resolveTermsSuggestion(c *echo.Context, by string) error {
 	if target == nil {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "no such suggestion awaiting review"})
 	}
+	if answered, err := s.refuseHeldSuggestion(c, target.ID); answered {
+		return err
+	}
 	var op workspace.Op
 	if by == projector.OriginKeep {
+		if answered, err := s.refuseGovernedKeep(c, p, *target, view.by[target.ID]); answered {
+			return err
+		}
 		op, err = projector.KeepSuggestion(ctx, view.reader, *target, time.Now())
 	} else {
 		op, err = projector.DropSuggestion(*target, time.Now())

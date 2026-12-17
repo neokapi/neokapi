@@ -170,6 +170,7 @@ func PushProject(cmd *cobra.Command, proj *project.Project, conn *source.Connect
 		out.ChangesetID = cres.ChangesetID
 		out.ChangesetURL = cres.ChangesetURL
 		out.ChangesetUnchanged = cres.ChangesetUnchanged
+		out.TermsWaiting, out.TermsDeclined = cres.Waiting, cres.Declined
 	}
 	if pr.Ledger != nil {
 		out.ContextObjects = pr.Ledger.Objects

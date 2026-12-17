@@ -15,6 +15,7 @@ import (
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
+	"github.com/neokapi/neokapi/bowrain/termspush"
 )
 
 // registerChangesetRoutes registers the change-set half of the brand
@@ -216,6 +217,9 @@ func (s *Server) HandleCreateChangeSet(c *echo.Context) error {
 	}
 	if strings.TrimSpace(req.Name) == "" {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "name is required"})
+	}
+	if termspush.IsOrigin(strings.TrimSpace(req.Origin)) {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "the origin is one the server gives the proposals of a push"})
 	}
 
 	cs := &knowledge.ChangeSet{
@@ -512,7 +516,7 @@ func (s *Server) HandleRejectChangeSet(c *echo.Context) error {
 // evaporates the moment a second eligible reviewer exists; nothing is cached,
 // and the check runs on every attempt.
 func (s *Server) recordChangeSetReview(c *echo.Context, verdict knowledge.ReviewVerdict) error {
-	if err := s.requirePermission(c, platauth.PermManageVoice); err != nil {
+	if err := s.requirePermission(c, reviewPermission); err != nil {
 		return err
 	}
 	if s.KnowledgeStore == nil {
@@ -529,12 +533,9 @@ func (s *Server) recordChangeSetReview(c *echo.Context, verdict knowledge.Review
 
 	// Self-ness is derived here and nowhere stored; the basis is what gets
 	// written down.
-	basis := knowledge.BasisPeer
-	if actor != "" && actor == cs.CreatedBy {
-		if !s.soloReviewOverride(ctx, wsID, actor, cs) {
-			return c.JSON(http.StatusForbidden, ErrorResponse{Error: "separation of duties: a change-set's author cannot review their own change-set"})
-		}
-		basis = knowledge.BasisSoloOwner
+	basis, ok := s.reviewBasis(ctx, wsID, actor, cs.CreatedBy)
+	if !ok {
+		return c.JSON(http.StatusForbidden, ErrorResponse{Error: "separation of duties: a change-set's author cannot review their own change-set"})
 	}
 	if cs.Status != knowledge.ChangeSetInReview {
 		return c.JSON(http.StatusConflict, ErrorResponse{

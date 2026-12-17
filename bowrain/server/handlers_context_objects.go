@@ -320,12 +320,13 @@ func (s *Server) HandlePutContextObjects(c *echo.Context) error {
 	}
 	p, err := s.admissionPrincipal(c, projectID)
 	var ops []workspace.Op
+	var held admission.Held
 	if err == nil {
 		ops, err = pushedOps(batch, key)
 	}
 	if err == nil {
 		_, err = s.admitContext(ctx, projectID, key, p, admission.Batch{
-			Ops: ops, Objects: batch, Pushed: true, Bind: accepted.bindKey != "", People: s.people(),
+			Ops: ops, Objects: batch, Pushed: true, Bind: accepted.bindKey != "", People: s.people(), Held: &held,
 		})
 	}
 	if answer, ok := admissionRefusal(c, err); ok {
@@ -357,7 +358,14 @@ func (s *Server) HandlePutContextObjects(c *echo.Context) error {
 			return serverErr(c, err)
 		}
 	}
+	waiting, err := s.proposeHeldTerms(ctx, c.Param("ws"), projectID, p, held)
+	if err != nil {
+		return serverErr(c, err)
+	}
 	s.emitPushedContext(c, projectID, accepted)
+	if !waiting.Empty() {
+		return c.JSON(http.StatusOK, apiclient.ContextObjectsStored{Terms: waiting})
+	}
 	return c.NoContent(http.StatusNoContent)
 }
 

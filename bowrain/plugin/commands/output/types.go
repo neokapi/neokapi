@@ -299,6 +299,11 @@ type PushOutput struct {
 	// ChangesetUnchanged: the ops matched the change-set already in review;
 	// ChangesetID names it and nothing new was created.
 	ChangesetUnchanged bool `json:"changeset_unchanged,omitempty"`
+	// TermsWaiting names the governed terms changes that take effect once a
+	// reviewer approves them, and TermsDeclined those a reviewer rejected
+	// before, which the push did not propose again.
+	TermsWaiting  []venue.WaitingTerm `json:"terms_waiting,omitempty"`
+	TermsDeclined []venue.WaitingTerm `json:"terms_declined,omitempty"`
 
 	// CollectionsDeclared counts the collections the push declared, the
 	// structure the content is stored into.
@@ -581,6 +586,7 @@ func (o PushOutput) formatConcepts(w io.Writer) {
 			fmt.Fprintf(w, "Review it at %s\n", o.ChangesetURL)
 		}
 	}
+	venue.WriteTermsReview(w, o.TermsWaiting, o.TermsDeclined)
 }
 
 // formatStructure reports the collections the push declared.

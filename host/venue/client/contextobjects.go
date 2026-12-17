@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+
+	"github.com/neokapi/neokapi/core/venue"
 )
 
 // The context object routes, /api/v1/:ws/:id/context/objects, hold the
@@ -73,6 +75,12 @@ type ContextObjectList struct {
 // travels as base64, as encoding/json writes a byte slice.
 type ContextObjectBatch struct {
 	Objects []ContextObjectWire `json:"objects"`
+}
+
+// ContextObjectsStored is the body of a POST that left governed terms changes
+// waiting for a review. One that left none has no body.
+type ContextObjectsStored struct {
+	Terms *venue.PushTermsOutcome `json:"terms,omitempty"`
 }
 
 // ContextObjectWire is one object of a batch.
@@ -175,25 +183,34 @@ func (c *Client) GetContextObject(ctx context.Context, name string, limit int64)
 }
 
 // PutContextObjects writes one batch of objects, which the server writes in
-// one transaction.
-func (c *Client) PutContextObjects(ctx context.Context, objs []ContextObjectWire) error {
+// one transaction. The answer names the governed terms changes among them that
+// wait for a review.
+func (c *Client) PutContextObjects(ctx context.Context, objs []ContextObjectWire) (ContextObjectsStored, error) {
+	var stored ContextObjectsStored
 	base, err := c.contextObjectsPath()
 	if err != nil {
-		return err
+		return stored, err
 	}
 	body, err := json.Marshal(ContextObjectBatch{Objects: objs})
 	if err != nil {
-		return fmt.Errorf("encode the context object batch: %w", err)
+		return stored, fmt.Errorf("encode the context object batch: %w", err)
 	}
 	resp, err := c.contextObjectsDo(ctx, http.MethodPost, base, body)
 	if err != nil {
-		return err
+		return stored, err
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusNoContent && resp.StatusCode != http.StatusOK {
-		return contextObjectError(resp)
+	switch resp.StatusCode {
+	case http.StatusNoContent:
+		return stored, nil
+	case http.StatusOK:
+		// The objects are stored whatever the body holds.
+		if err := json.NewDecoder(resp.Body).Decode(&stored); err != nil {
+			return ContextObjectsStored{}, nil //nolint:nilerr // the write succeeded; only its report is unreadable
+		}
+		return stored, nil
 	}
-	return nil
+	return stored, contextObjectError(resp)
 }
 
 // contextObjectsDo sends one request through the transport, which refreshes

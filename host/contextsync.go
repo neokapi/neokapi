@@ -16,6 +16,7 @@ import (
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/rootpath"
+	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/core/workspace"
 )
 
@@ -359,6 +360,25 @@ func (r ContextPull) FormatText(w io.Writer) error {
 type ContextPush struct {
 	workspace.PushReport
 	Seconds float64 `json:"seconds"`
+	// Terms names the governed terms changes the push left waiting for a
+	// review on Bowrain, and ReviewURL the change-set that holds them.
+	Terms     *venue.PushTermsOutcome `json:"terms,omitempty"`
+	ReviewURL string                  `json:"review_url,omitempty"`
+}
+
+// termsReviewReporter is a remote that reviews governed terms changes and can
+// say which of a push wait.
+type termsReviewReporter interface {
+	TakeTermsReview() (*venue.PushTermsOutcome, string)
+}
+
+// contextPushOf reports a push of s that started at start.
+func contextPushOf(s *workspace.Sync, report workspace.PushReport, start time.Time) ContextPush {
+	out := ContextPush{PushReport: report, Seconds: time.Since(start).Seconds()}
+	if r, ok := s.Remote().(termsReviewReporter); ok {
+		out.Terms, out.ReviewURL = r.TakeTermsReview()
+	}
+	return out
 }
 
 // FormatText renders a push.
@@ -372,6 +392,12 @@ func (r ContextPush) FormatText(w io.Writer) error {
 	}
 	if r.Checkpoint != "" {
 		fmt.Fprintf(w, "Wrote a checkpoint through %s for a fast first pull.\n", workspace.ShortOpID(r.Checkpoint))
+	}
+	if r.Terms != nil {
+		venue.WriteTermsReview(w, r.Terms.Waiting, r.Terms.Declined)
+	}
+	if r.ReviewURL != "" {
+		fmt.Fprintf(w, "Review it at %s\n", r.ReviewURL)
 	}
 	fmt.Fprintln(w, SyncLine(&r.SyncStatus))
 	return nil
@@ -409,7 +435,7 @@ func (a *App) PushProjectContext(ctx context.Context, projectPath string) (Conte
 	}
 	start := time.Now()
 	report, err := s.Push(ctx)
-	res := ContextPush{PushReport: report, Seconds: time.Since(start).Seconds()}
+	res := contextPushOf(s, report, start)
 	return res, syncError(err, "push", res.ToPush)
 }
 
@@ -485,7 +511,8 @@ func (a *App) SyncProjectContextWith(ctx context.Context, projectPath string, re
 	if push {
 		start := time.Now()
 		report, err := s.Push(ctx)
-		res.Push = &ContextPush{PushReport: report, Seconds: time.Since(start).Seconds()}
+		pushed := contextPushOf(s, report, start)
+		res.Push = &pushed
 		if err != nil {
 			return res, syncError(err, "push", res.Push.ToPush)
 		}
@@ -670,7 +697,8 @@ func (a *App) SyncProjectContext(ctx context.Context, req ContextSyncRequest) (C
 	if s != nil && !req.NoPush {
 		start := time.Now()
 		report, perr := s.Push(ctx)
-		res.Push = &ContextPush{PushReport: report, Seconds: time.Since(start).Seconds()}
+		pushed := contextPushOf(s, report, start)
+		res.Push = &pushed
 		if perr != nil {
 			return res, syncError(perr, "push", res.Push.ToPush)
 		}

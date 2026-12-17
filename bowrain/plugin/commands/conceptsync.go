@@ -144,8 +144,11 @@ type PushConceptsResult struct {
 	// already in review, so ChangesetID names that one and nothing new was
 	// created.
 	ChangesetUnchanged bool
-	DryRun             bool
-	Pending            bool
+	// Waiting and Declined are the outcome's (venue.PushTermsOutcome).
+	Waiting  []venue.WaitingTerm
+	Declined []venue.WaitingTerm
+	DryRun   bool
+	Pending  bool
 }
 
 // conceptPushOrigin is the origin every kapi-push concept change-set carries;
@@ -936,6 +939,8 @@ func conceptResult(proj *bproject.Project, outcome *venue.PushTermsOutcome, dryR
 		ConceptsProposed:   outcome.ConceptsProposed,
 		ChangesetID:        outcome.ChangesetID,
 		ChangesetUnchanged: outcome.ChangesetUnchanged,
+		Waiting:            outcome.Waiting,
+		Declined:           outcome.Declined,
 		DryRun:             dryRun,
 		Pending:            pending && !dryRun,
 	}

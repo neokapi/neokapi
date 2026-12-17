@@ -13,6 +13,7 @@
 package contextremote
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -24,6 +25,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/core/workspace"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
 	"github.com/neokapi/neokapi/host/venue/config"
@@ -68,6 +70,45 @@ type Remote struct {
 	// oneAtATime is set once the server answers that it has no read route,
 	// so later reads go straight to one Get each.
 	oneAtATime atomic.Bool
+
+	// review is what the puts since the last TakeTermsReview left waiting.
+	reviewMu sync.Mutex
+	review   *venue.PushTermsOutcome
+}
+
+// TakeTermsReview returns the governed terms changes the puts since the last
+// call left waiting for a review, with the address of the change-set that
+// holds them, and forgets them. It returns nil when none waits.
+func (r *Remote) TakeTermsReview() (*venue.PushTermsOutcome, string) {
+	r.reviewMu.Lock()
+	defer r.reviewMu.Unlock()
+	out := r.review
+	r.review = nil
+	if out == nil || out.ChangesetID == "" {
+		return out, ""
+	}
+	return out, fmt.Sprintf("%s/%s/context/changes/%s", r.server, r.workspace, out.ChangesetID)
+}
+
+// noteTermsReview adds one put's outcome. A later put of the same push
+// replaces the open change-set with one that holds both, so its id stands.
+func (r *Remote) noteTermsReview(out *venue.PushTermsOutcome) {
+	if out.Empty() {
+		return
+	}
+	r.reviewMu.Lock()
+	defer r.reviewMu.Unlock()
+	if was := r.review; was != nil {
+		for _, w := range was.Waiting {
+			if out.ChangesetID != "" && w.ChangesetID == was.ChangesetID {
+				w.ChangesetID = out.ChangesetID
+			}
+			out.Waiting = append(out.Waiting, w)
+		}
+		out.Declined = append(was.Declined, out.Declined...)
+		out.ChangesetID = cmp.Or(out.ChangesetID, was.ChangesetID)
+	}
+	r.review = out
 }
 
 // New places a remote on the project the URL names. It reaches nothing: the
@@ -323,9 +364,11 @@ func (r *Remote) Put(ctx context.Context, objs ...workspace.Object) error {
 		if len(batch) == 0 {
 			return nil
 		}
-		if err := c.PutContextObjects(ctx, batch); err != nil {
+		stored, err := c.PutContextObjects(ctx, batch)
+		if err != nil {
 			return r.refusal("write", batch[0].Name, err)
 		}
+		r.noteTermsReview(stored.Terms)
 		batch, size = nil, 0
 		return nil
 	}
