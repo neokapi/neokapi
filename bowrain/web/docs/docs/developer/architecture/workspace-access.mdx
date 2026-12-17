@@ -1,0 +1,53 @@
+---
+title: Workspace access and usage
+description: How membership, scope, review authority, audit and billing apply to a workspace operation.
+---
+
+# Workspace access and usage
+
+Sharing a translation project involves several decisions. A person can
+read the project, edit French and still need someone else to approve a
+term. A subscription can enable an operation while the member's role
+forbids it. The server checks the requested effect where it will land.
+
+## Identity and scope {#scope}
+
+A sign-in establishes identity. A workspace membership provides a role.
+A project membership can narrow or change the effective role. Language
+and coordinate restrictions limit the part of a project a grant covers.
+A tool acts under its own restrictions, including the scope of its token.
+The server keeps review authority with people.
+
+The workspace slug appears in links. The durable workspace ID identifies
+the owner of stored provider configuration and usage. Renaming a workspace
+must never transfer those resources to a later user of its slug.
+
+A direct project with a claim token can exist outside a workspace. Claiming
+it binds it to a workspace. Public delivery, sign-in, operator routes and
+workspace project requests have different access paths.
+
+## Deferred work and the audit trail {#deferred}
+
+A worker can process a push after membership changes. It resolves the
+authority for a pushed approval when writing it. After the server has
+admitted a context operation, replay uses its recorded judgement.
+[Shared context and review](/developer/architecture/context-and-review)
+explains that distinction.
+
+An audit event describes a committed write. For writers that stage an
+audit event, its intent commits with the change. Delivery can recover
+after a process stops between commit and publication. Replaying that
+intent must never produce a second audit entry.
+
+## Capacity and credits {#usage}
+
+The plan determines available features. A workspace can also have feature
+overrides. Accounting separates the credits a workspace spends with a
+platform provider from the limit on metered AI usage. A workspace using
+its own key can consume part of the usage limit without spending platform
+credits. The engine can run independently of the platform's plans and
+payment provider.
+
+## Implementation pages {#implementation-pages}
+
+- [Request authority, audit and accounting](/developer/workspace-access)

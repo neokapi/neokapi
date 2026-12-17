@@ -655,6 +655,59 @@ entries:
       # the bundle layout, pointer, manifest and record
       - host/venue/bundle/bundle.go
 
+  # The bowrain/ prefix names a page under bowrain/web/docs/docs/developer/.
+  # The shared server contracts above stay with the framework.
+  - ad: bowrain/architecture/system.mdx
+    paths:
+      - bowrain/proto/v1/neokapi_service.proto
+  - ad: bowrain/architecture/workspace-access.mdx
+    paths:
+      - bowrain/core/auth/permission.go
+      - bowrain/core/auth/scopes.go
+      - bowrain/core/auth/coordinates.go
+      - bowrain/core/auth/types.go
+      - bowrain/billing/types.go
+  - ad: bowrain/architecture/context-and-review.mdx
+    paths:
+      - bowrain/core/store/contextobjects.go
+      - bowrain/core/store/contextreach.go
+      - bowrain/core/store/contextsessions.go
+      - bowrain/core/store/reviewdeck.go
+      - bowrain/core/store/reviewplansnapshot.go
+      - bowrain/knowledge/types.go
+  - ad: bowrain/architecture/execution.mdx
+    paths:
+      - bowrain/proto/functionrunner/v1/runner.proto
+      - bowrain/jobs/queue.go
+      - bowrain/core/agent/agent.go
+  - ad: bowrain/architecture/content-and-streams.mdx
+    paths:
+      - bowrain/core/store/store.go
+      - bowrain/core/store/types.go
+      - bowrain/core/store/overlay.go
+      - bowrain/core/store/decisionindex.go
+      - bowrain/core/store/blockwrite.go
+  - ad: bowrain/architecture/convergence.mdx
+    paths:
+      - bowrain/core/store/shipgate.go
+      - bowrain/core/store/shipstate.go
+  - ad: bowrain/architecture/events.mdx
+    paths:
+      - bowrain/core/event/event.go
+      - bowrain/core/event/quality_gate.go
+  - ad: bowrain/architecture/connectors.mdx
+    paths:
+      - bowrain/core/connector/integration.go
+      - bowrain/core/connector/store.go
+  - ad: bowrain/architecture/delivery.mdx
+    paths:
+      - bowrain/delivery/publisher.go
+  - ad: bowrain/app-shells.md
+    paths:
+      - bowrain/packages/app/src/platform.tsx
+      - bowrain/packages/ui/src/api/adapter.ts
+      - packages/bowrain-client/src/types.ts
+
 unmapped:
   - ad: assurance/testing-and-documentation.md
     reason: describes how the framework is tested and documented, a process rather than a code contract
