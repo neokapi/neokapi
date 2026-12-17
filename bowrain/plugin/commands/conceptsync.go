@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
 	"sort"
 	"strings"
@@ -25,6 +26,7 @@ import (
 	"github.com/neokapi/neokapi/host/venue/config"
 	bproject "github.com/neokapi/neokapi/host/venue/project"
 	bconn "github.com/neokapi/neokapi/host/venue/source"
+	"github.com/neokapi/neokapi/host/venue/transfer"
 	"github.com/neokapi/neokapi/terms"
 	"golang.org/x/sync/errgroup"
 )
@@ -326,19 +328,10 @@ func buildBaseline(concepts []termtypes.Concept, relations []termtypes.ConceptRe
 		Relations: make(map[string]bproject.BaselineRelation, len(relations)),
 	}
 	for _, c := range concepts {
-		bc := bproject.BaselineConcept{Domain: c.Domain, Definition: c.Definition, DoNotTranslate: c.DoNotTranslate}
-		for _, t := range c.Terms {
-			bc.Terms = append(bc.Terms, bproject.BaselineTerm{
-				Text:         t.Text,
-				Locale:       string(t.Locale),
-				Status:       string(t.Status),
-				PartOfSpeech: t.PartOfSpeech,
-				Gender:       t.Gender,
-				Note:         t.Note,
-				Forms:        t.Forms,
-			})
+		b.Concepts[c.ID] = bproject.BaselineConcept{
+			Domain: c.Domain, Definition: c.Definition, DoNotTranslate: c.DoNotTranslate,
+			Terms: baselineTerms(venue.TermInfos(c.Terms)),
 		}
-		b.Concepts[c.ID] = bc
 	}
 	for _, r := range relations {
 		b.Relations[r.ID] = bproject.BaselineRelation{
@@ -349,6 +342,80 @@ func buildBaseline(concepts []termtypes.Concept, relations []termtypes.ConceptRe
 		}
 	}
 	return b
+}
+
+// baselineTerms is a concept's terms as the baseline records them.
+func baselineTerms(infos []apiclient.TermInfo) []bproject.BaselineTerm {
+	var out []bproject.BaselineTerm
+	for _, t := range infos {
+		out = append(out, bproject.BaselineTerm{
+			Text: t.Text, Locale: t.Locale, Status: t.Status,
+			PartOfSpeech: t.PartOfSpeech, Gender: t.Gender, Note: t.Note, Forms: t.Forms,
+		})
+	}
+	return out
+}
+
+// baselineAfterPush is the baseline a project diffs against once the server
+// applied edits: base with every direct edit the server holds under the id
+// the push named. An edit waiting in a change-set or as a suggestion is left
+// out, so the next push still carries it. It returns base when the server
+// does not report what it holds, and nil for a project with no baseline,
+// whose next push reads the workspace for one.
+func baselineAfterPush(base *bproject.ConceptBaseline, edits *apiclient.TermsEdits, outcome *venue.PushTermsOutcome) *bproject.ConceptBaseline {
+	if base == nil || edits.Empty() || outcome == nil || !outcome.KeepsIDs {
+		return base
+	}
+	waits := make(map[string]bool, len(outcome.Suggested))
+	for _, id := range outcome.Suggested {
+		waits[id] = true
+	}
+	out := &bproject.ConceptBaseline{
+		Concepts:  make(map[string]bproject.BaselineConcept, len(base.Concepts)+len(edits.Creates)),
+		Relations: make(map[string]bproject.BaselineRelation, len(base.Relations)+len(edits.RelationAdds)),
+	}
+	maps.Copy(out.Concepts, base.Concepts)
+	maps.Copy(out.Relations, base.Relations)
+	for _, c := range edits.Creates {
+		if !waits[c.ID] {
+			out.Concepts[c.ID] = bproject.BaselineConcept{Domain: c.Domain, Definition: c.Definition, Terms: baselineTerms(c.Terms)}
+		}
+	}
+	for _, u := range edits.Updates {
+		if !waits[u.ConceptID] {
+			// The terms an update carries keep the status a change-set has yet
+			// to change, so what it proposes stays a difference.
+			held := out.Concepts[u.ConceptID]
+			held.Domain, held.Definition, held.Terms = u.Concept.Domain, u.Concept.Definition, baselineTerms(u.Concept.Terms)
+			out.Concepts[u.ConceptID] = held
+		}
+	}
+	for _, a := range edits.RelationAdds {
+		if r := a.Relation; !waits[r.ID] {
+			out.Relations[r.ID] = bproject.BaselineRelation{SourceID: a.SourceID, TargetID: r.TargetID, RelationType: r.RelationType, Note: r.Note}
+		}
+	}
+	for _, r := range edits.RelationRemoves {
+		if !waits[r.RelationID] {
+			delete(out.Relations, r.RelationID)
+		}
+	}
+	return out
+}
+
+// advanceConceptBaseline records on conn, which saves it when it closes, what
+// the server confirmed of a push's terminology edits. A push the server has
+// not confirmed yet changes nothing: the next push sends the edits again
+// under the same ids, and the server holds them already.
+func advanceConceptBaseline(proj *bproject.Project, conn *bconn.Connector, edits *apiclient.TermsEdits, pr *transfer.PushResult) {
+	if edits.Empty() || pr.DryRun || pr.PartsPending || pr.Terms == nil {
+		return
+	}
+	base := bproject.LoadSyncCache(proj.Layout).ConceptBaseline
+	if base == nil {
+		return
+	}
+	conn.SetConceptBaseline(baselineAfterPush(base, edits, pr.Terms))
 }
 
 // conceptInfoToConcept maps a server concept DTO into the framework terms
@@ -508,6 +575,7 @@ func buildPushPlan(local []termtypes.Concept, localRels []termtypes.ConceptRelat
 				plan.governed = append(plan.governed, newOp(opConceptCreate, conceptCreatePayload{Concept: c}))
 			} else {
 				plan.creates = append(plan.creates, apiclient.CreateConceptParams{
+					ID:         c.ID,
 					ProjectID:  c.ProjectID,
 					Domain:     c.Domain,
 					Definition: c.Definition,
@@ -651,6 +719,7 @@ func diffRelations(local []termtypes.ConceptRelation, baseline *bproject.Concept
 		adds = append(adds, relationAdd{
 			sourceID: r.SourceID,
 			params: apiclient.AddRelationParams{
+				ID:           r.ID,
 				TargetID:     r.TargetID,
 				RelationType: r.RelationType,
 				Note:         r.Note,

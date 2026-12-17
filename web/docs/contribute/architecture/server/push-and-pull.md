@@ -151,6 +151,23 @@ The server applies all parts in the push's transaction, or none of them. A
 push that contains decisions, writes, terms or context operations commits even
 when no block changed.
 
+A push can carry a new concept twice: as a concept edit, and as the log
+operation that recorded it. Both name the concept by the id the checkout gave
+it, so the server stores one concept. The same holds for a relation.
+
+- The id comes from a client. The server accepts a well-formed one and looks it
+  up only among the terms of the project's own workspace.
+- A create under an id the workspace holds changes nothing when the two are
+  equal. Otherwise it is an edit of that concept, under the rules of an edit: a
+  governed change is refused and travels in the proposal.
+- A create without an id takes the id of the concept in the same push's log
+  operations that equals it in every field the create has. Concepts that share
+  a spelling and differ in their definition stay separate.
+
+The server reports that it kept the ids, and names the edits that stand as
+suggestions. The checkout then counts the confirmed edits as sent. It sends a
+proposed or suggested edit again until a pull brings the result.
+
 ### Scope {#the-scope}
 
 A payload of changed blocks cannot show which content was removed. The
