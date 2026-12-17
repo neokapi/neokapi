@@ -2,6 +2,7 @@ package jobs
 
 import (
 	"testing"
+	"time"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/core/store"
@@ -189,6 +190,94 @@ func TestPushReviewGovernance_AuditsANewApprovalOfNewWording(t *testing.T) {
 			events := pushDecided(t, bus)
 			require.Len(t, events, 1)
 			assert.Equal(t, "1", events[0].Data["decided"])
+		})
+	}
+}
+
+// formalBlock is unit b1 with an approved French translation and a formal
+// variant of it.
+func formalBlock(text string, status model.TargetStatus) *model.Block {
+	b := reviewedBlock("b1", "Hello", "fr", "Bonjour", model.TargetStatusEstablished)
+	b.SetEdition(model.EditionKey{Locale: "fr", Tone: "formal"},
+		model.Edition{Runs: []model.Run{model.TextR(text)}, Status: model.Status(status)})
+	return b
+}
+
+// storedFormal is the status the venue holds for the formal variant of b1.
+func storedFormal(t *testing.T, deps *WorkerDeps, pid string) model.TargetStatus {
+	t.Helper()
+	rows, err := deps.ContentStore.GetBlocks(t.Context(), store.BlockQuery{ProjectID: pid, Stream: "main", ItemName: "en.json"})
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	got, ok := rows[0].Block.Edition(model.EditionKey{Locale: "fr", Tone: "formal"})
+	require.True(t, ok)
+	return model.TargetStatus(got.Status)
+}
+
+// A decision on a variant is compared with the revision that variant has.
+func TestPushReviewGovernance_ADecisionOnAVariant(t *testing.T) {
+	formal := model.EditionKey{Locale: "fr", Tone: "formal"}
+	revision := model.RunsRevision(formal, []model.Run{model.TextR("Mes hommages")})
+	decision := func(status model.TargetStatus, state string, at time.Time) []venue.UnitDecision {
+		return []venue.UnitDecision{{
+			ItemName: "en.json", Unit: "b1", Variant: variantText(formal), Status: string(status), ReviewState: state,
+			Revision: revision, Basis: srcRevision("Hello"), Updated: at.UTC().Format(time.RFC3339),
+		}}
+	}
+	approved := func(t *testing.T) (*WorkerDeps, string) {
+		deps, pid := seedApproved(t, "en.json")
+		require.NoError(t, governedPush{projectID: pid, actor: "u-reviewer", item: "en.json",
+			blocks:    []*model.Block{formalBlock("Mes hommages", model.TargetStatusEstablished)},
+			decisions: decision(model.TargetStatusEstablished, venue.ReviewStateApproved, time.Now()),
+		}.run(t, deps, "job-formal"))
+		require.Equal(t, model.TargetStatusEstablished, storedFormal(t, deps, pid))
+		return deps, pid
+	}
+
+	t.Run("a withdrawal sent alone needs review permission", func(t *testing.T) {
+		for allowed, want := range map[bool]model.TargetStatus{
+			false: model.TargetStatusEstablished, true: model.TargetStatusTranslated,
+		} {
+			deps, pid := approved(t)
+			deps.ReviewAuthority = pushAuthority{review: map[string]bool{"fr": allowed}}
+			require.NoError(t, governedPush{projectID: pid, actor: "u-other", item: "en.json",
+				decisions: decision(model.TargetStatusTranslated, "", time.Now().Add(time.Minute)),
+			}.run(t, deps, "job-withdraw"))
+			assert.Equal(t, want, storedFormal(t, deps, pid), "permission: %v", allowed)
+			d, ok := heldDecision(t, deps, pid, "b1", variantText(formal))
+			require.True(t, ok)
+			assert.Equal(t, string(want), d.Status, "permission: %v", allowed)
+		}
+	})
+
+	t.Run("a rejection of the wording the venue holds is not stale", func(t *testing.T) {
+		deps, pid := approved(t)
+		require.NoError(t, governedPush{projectID: pid, actor: "u-reviewer", item: "en.json",
+			decisions: decision(model.TargetStatusTranslated, venue.ReviewStateRejected, time.Now().Add(time.Minute)),
+		}.run(t, deps, "job-reject"))
+		assert.True(t, jobGovernance(t, deps, "push-job-reject").Empty())
+		d, ok := heldDecision(t, deps, pid, "b1", variantText(formal))
+		require.True(t, ok)
+		assert.Equal(t, venue.ReviewStateRejected, d.ReviewState)
+	})
+}
+
+// The author of a variant is the one who wrote that variant, in a later push
+// too, and whoever wrote another variant of the language is not.
+func TestPushReviewGovernance_AVariantHasItsOwnAuthor(t *testing.T) {
+	for approver, want := range map[string]model.TargetStatus{
+		"u-writer":   model.TargetStatusTranslated,
+		"u-reviewer": model.TargetStatusEstablished,
+	} {
+		t.Run(approver, func(t *testing.T) {
+			// u-reviewer pushed the language's own translation.
+			deps, pid := seedApproved(t, "en.json")
+			deps.ReviewAuthority = pushAuthority{review: map[string]bool{"fr": true}, mode: platauth.SoDBlock}
+			require.NoError(t, governedPush{projectID: pid, actor: "u-writer", item: "en.json",
+				blocks: []*model.Block{formalBlock("Mes hommages", model.TargetStatusTranslated)}}.run(t, deps, "job-write"))
+			require.NoError(t, governedPush{projectID: pid, actor: approver, item: "en.json",
+				blocks: []*model.Block{formalBlock("Mes hommages", model.TargetStatusEstablished)}}.run(t, deps, "job-approve"))
+			assert.Equal(t, want, storedFormal(t, deps, pid))
 		})
 	}
 }

@@ -67,19 +67,17 @@ type pushGovernor struct {
 	// held is each translation the venue holds, by row and variant: what an
 	// approval or a withdrawal the push carries is compared with, and the
 	// audit trail's rung before the change.
-	held map[heldRef]heldTranslation
-	// priorRevision is the revision of the translation each stored target
-	// holds now (languageRevision), and priorSource the revision of each
-	// stored row's source: the pairing a standing decision blessed. A pushed
-	// target that keeps both and lowers the rung is a withdrawal; one that
-	// changes either, an inline code included, is an edit.
-	priorRevision map[platstore.TargetRef]string
-	priorSource   map[string]string
+	held map[targetRef]heldTranslation
+	// priorSource is the revision of each stored row's source: with held, the
+	// pairing a standing decision blessed. A pushed target that keeps both and
+	// lowers the rung is a withdrawal; one that changes either, an inline code
+	// included, is an edit.
+	priorSource map[string]string
 	// pushedRevision is the revision of each translation this push writes over
 	// a stored target. A decision in the same push is judged against it rather
-	// than against priorRevision, because it is the translation the venue
-	// holds once the push lands.
-	pushedRevision map[platstore.TargetRef]string
+	// than against held, because it is the translation the venue holds once
+	// the push lands.
+	pushedRevision map[targetRef]string
 
 	counts   map[refusalRef]int
 	units    []venue.RefusedUnit
@@ -318,10 +316,9 @@ func newPushGovernor(
 		source:         source,
 		rows:           map[unitRef]bool{},
 		unitID:         map[unitRef]string{},
-		held:           map[heldRef]heldTranslation{},
-		priorRevision:  map[platstore.TargetRef]string{},
+		held:           map[targetRef]heldTranslation{},
 		priorSource:    map[string]string{},
-		pushedRevision: map[platstore.TargetRef]string{},
+		pushedRevision: map[targetRef]string{},
 		counts:         map[refusalRef]int{},
 		accepted:       map[acceptedKey]acceptedRung{},
 		withdrawals:    map[unitVariantRef]int{},
@@ -364,7 +361,7 @@ func newPushGovernor(
 	// the push could exercise.
 	authority := boundAuthority(deps.ReviewAuthority, reach)
 
-	locales := verdictLocales(staged, decisions)
+	locales := verdictVariants(staged, decisions)
 	if approvesSource && source != "" && !slices.Contains(locales, string(source)) {
 		locales = append(locales, string(source))
 		sort.Strings(locales)
@@ -475,9 +472,8 @@ func (g *pushGovernor) loadPriorRows(
 
 // indexRows records one item's rows under every name the payload may use for
 // them, the rung each of their targets holds, and the pairing each holds: the
-// translation's revision and the source's. The maps are keyed by language, so
-// a language's own edition fills its entry and a tone or channel variant fills
-// it only when the row holds no such edition.
+// translation's revision and the source's. A language's
+// tone and channel variants each have an entry of their own.
 func (g *pushGovernor) indexRows(itemName string, rows []*venue.StoredBlock) {
 	for _, row := range rows {
 		if row == nil || row.ID == "" {
@@ -499,20 +495,16 @@ func (g *pushGovernor) indexRows(itemName string, rows []*venue.StoredBlock) {
 			if key == auth {
 				continue
 			}
-			g.held[heldRef{blockID: row.ID, variant: variantText(key)}] = heldTranslation{
-				status: model.TargetStatus(target.Status), revision: languageRevision(key.Locale, target.Runs),
+			g.held[targetRef{blockID: row.ID, variant: variantText(key)}] = heldTranslation{
+				status: model.TargetStatus(target.Status), revision: model.RunsRevision(key, target.Runs),
 			}
-			ref := platstore.TargetRef{BlockID: row.ID, Locale: string(key.Locale)}
-			if _, filled := g.priorRevision[ref]; filled && !isLanguageEdition(key) {
-				continue
-			}
-			g.priorRevision[ref] = languageRevision(key.Locale, target.Runs)
 		}
 	}
 }
 
-// heldRef names one translation of a stored row.
-type heldRef struct{ blockID, variant string }
+// targetRef names one translation of a stored row: a language's own, or one
+// of its tone or channel variants.
+type targetRef struct{ blockID, variant string }
 
 // heldTranslation is the rung of a stored translation and the revision of the
 // wording it was given to.
@@ -528,20 +520,12 @@ type heldTranslation struct {
 // is an edit, and the web's editor lowers an edited target without asking
 // anybody, so the worker does too.
 func (g *pushGovernor) withdrawsEstablished(blockID string, b *model.Block, key model.EditionKey, target model.Edition) bool {
-	held := g.held[heldRef{blockID: blockID, variant: variantText(key)}]
+	held := g.held[targetRef{blockID: blockID, variant: variantText(key)}]
 	if held.status != model.TargetStatusEstablished || model.TargetStatus(target.Status).Rank() >= model.TargetStatusEstablished.Rank() {
 		return false
 	}
-	return held.revision == languageRevision(key.Locale, target.Runs) &&
+	return held.revision == model.RunsRevision(key, target.Runs) &&
 		g.priorSource[blockID] == venue.SourceRevision(b, g.source)
-}
-
-// languageRevision is the revision of a translation into locale with content
-// runs, as a decision on the language's own edition names it
-// (model.TargetRevision). The governor's maps hold one translation per
-// language, so every edition they hold is named this way.
-func languageRevision(locale model.LocaleID, runs []model.Run) string {
-	return model.RunsRevision(model.Variant(locale), runs)
 }
 
 // withdrawsInRecord reports whether a decision record takes back an established unit the
@@ -588,7 +572,7 @@ func (g *pushGovernor) withdrawsAny(staged []stagedGroup, decisions []venue.Unit
 		if blockID == "" || locale == "" {
 			continue
 		}
-		held := g.held[heldRef{blockID: blockID, variant: d.Variant}]
+		held := g.held[targetRef{blockID: blockID, variant: d.Variant}]
 		if held.status == model.TargetStatusEstablished &&
 			model.TargetStatus(d.Status).Rank() < model.TargetStatusEstablished.Rank() &&
 			d.Revision == held.revision && d.Basis == g.priorSource[blockID] {
@@ -614,7 +598,8 @@ func (g *pushGovernor) rowFor(itemName string, b *model.Block) string {
 	return g.unitID[unitRef{item: itemName, unit: convergence.BlockKey(b)}]
 }
 
-// allow puts one (block, locale) pair to the gate. It counts the refusal for
+// allow puts one translation to the gate: the permission is for its language,
+// and the author is the one who wrote this variant. It counts the refusal for
 // the report; countRefusal is false when the caller counts it itself. A
 // translation somebody wrote by hand on their checkout is judged as theirs.
 //
@@ -630,12 +615,12 @@ func (g *pushGovernor) allow(blockID string, at unitVariantRef, locale, kind str
 	key := gateKey(blockID, at.item, at.unit)
 	switch author := g.writers[at]; {
 	case author != "":
-		g.gate.WrittenBy(key, locale, author)
+		g.gate.WrittenBy(key, at.variant, author)
 	case newRevision:
 		// Whatever the push declared about how it was written.
-		g.gate.WrittenBy(key, locale, g.actor)
+		g.gate.WrittenBy(key, at.variant, g.actor)
 	}
-	err := g.gate.Allow(key, locale)
+	err := g.gate.AllowVariant(key, at.variant, locale)
 	if err == nil {
 		return true, ""
 	}
@@ -772,7 +757,7 @@ func (g *pushGovernor) vetTargets(staged []stagedGroup) {
 				}
 				status := model.TargetStatus(target.Status)
 				locale := string(key.Locale)
-				held := g.held[heldRef{blockID: blockID, variant: variantText(key)}]
+				held := g.held[targetRef{blockID: blockID, variant: variantText(key)}]
 				if g.withdrawsEstablished(blockID, b, key, target) {
 					allowed, reason := g.allowWithdrawal(locale)
 					if allowed {
@@ -787,7 +772,7 @@ func (g *pushGovernor) vetTargets(staged []stagedGroup) {
 				if status.Rank() <= model.TargetStatusTranslated.Rank() {
 					continue
 				}
-				newWording := held.revision != languageRevision(key.Locale, target.Runs)
+				newWording := held.revision != model.RunsRevision(key, target.Runs)
 				if newWording {
 					// The rung the venue holds was given to other wording, or
 					// the venue holds no translation here. It says nothing
@@ -942,7 +927,7 @@ func (g *pushGovernor) vetDecisions(held []venue.UnitDecision, decisions []venue
 			continue
 		}
 		blockID := g.unitID[unitRef{item: d.ItemName, unit: d.Unit}]
-		allowed, reason := g.allow(blockID, ref, locale, kind, false, g.judgesNewRevision(blockID, locale, d.Revision))
+		allowed, reason := g.allow(blockID, ref, locale, kind, false, g.judgesNewRevision(targetRef{blockID: blockID, variant: d.Variant}, d.Revision))
 		if !allowed {
 			refuse(reason)
 			continue
@@ -950,7 +935,7 @@ func (g *pushGovernor) vetDecisions(held []venue.UnitDecision, decisions []venue
 		d.DecidedBy = g.actor
 		// The rung the venue holds counts as the one before only when it was
 		// given to the pairing this verdict is about.
-		held := g.held[heldRef{blockID: blockID, variant: d.Variant}]
+		held := g.held[targetRef{blockID: blockID, variant: d.Variant}]
 		if (d.Revision != "" && d.Revision != held.revision) || (d.Basis != "" && d.Basis != g.priorSource[blockID]) {
 			held = heldTranslation{}
 		}
@@ -1012,7 +997,7 @@ func (g *pushGovernor) rejectionsToRedraft(held, written []venue.UnitDecision) [
 		if blockID == "" || locale == "" {
 			continue
 		}
-		if current, ok := g.currentTargetRevision(blockID, locale); !ok || current != d.Revision {
+		if current, ok := g.currentTargetRevision(targetRef{blockID: blockID, variant: d.Variant}); !ok || current != d.Revision {
 			continue
 		}
 		clears = append(clears, platstore.DraftBasis{ItemName: d.ItemName, Unit: d.Unit, Variant: d.Variant})
@@ -1021,8 +1006,7 @@ func (g *pushGovernor) rejectionsToRedraft(held, written []venue.UnitDecision) [
 }
 
 // indexPushedTargets records the revision of each translation the push writes
-// over a target the venue already holds, a language's own edition before its
-// tone and channel variants, as indexRows does.
+// over a target the venue already holds, as indexRows does.
 func (g *pushGovernor) indexPushedTargets(staged []stagedGroup) {
 	for _, group := range staged {
 		for _, b := range group.Blocks {
@@ -1035,11 +1019,7 @@ func (g *pushGovernor) indexPushedTargets(staged []stagedGroup) {
 				if key == auth {
 					continue
 				}
-				ref := platstore.TargetRef{BlockID: blockID, Locale: string(key.Locale)}
-				if _, filled := g.pushedRevision[ref]; filled && !isLanguageEdition(key) {
-					continue
-				}
-				g.pushedRevision[ref] = languageRevision(key.Locale, target.Runs)
+				g.pushedRevision[targetRef{blockID: blockID, variant: variantText(key)}] = model.RunsRevision(key, target.Runs)
 			}
 		}
 	}
@@ -1047,33 +1027,31 @@ func (g *pushGovernor) indexPushedTargets(staged []stagedGroup) {
 
 // bringsNewRevision reports whether the push writes a revision of the target
 // the venue does not hold now.
-func (g *pushGovernor) bringsNewRevision(blockID, locale string) bool {
-	ref := platstore.TargetRef{BlockID: blockID, Locale: locale}
+func (g *pushGovernor) bringsNewRevision(ref targetRef) bool {
 	pushed, ok := g.pushedRevision[ref]
-	return ok && pushed != g.priorRevision[ref]
+	return ok && pushed != g.held[ref].revision
 }
 
 // judgesNewRevision reports whether a decision judges a revision of the
 // target the venue did not hold before this push: one the push writes, or
 // one the venue never stored. A decision that names no revision judges the
 // one the push writes.
-func (g *pushGovernor) judgesNewRevision(blockID, locale, revision string) bool {
+func (g *pushGovernor) judgesNewRevision(ref targetRef, revision string) bool {
 	if revision == "" {
-		return g.bringsNewRevision(blockID, locale)
+		return g.bringsNewRevision(ref)
 	}
-	return revision != g.priorRevision[platstore.TargetRef{BlockID: blockID, Locale: locale}]
+	return revision != g.held[ref].revision
 }
 
 // currentTargetRevision is the revision of the translation the venue holds for
 // a target once this push lands: the one the push writes, or else the one
 // stored now. It reports false when the venue holds no translation for it.
-func (g *pushGovernor) currentTargetRevision(blockID, locale string) (string, bool) {
-	ref := platstore.TargetRef{BlockID: blockID, Locale: locale}
+func (g *pushGovernor) currentTargetRevision(ref targetRef) (string, bool) {
 	if r, ok := g.pushedRevision[ref]; ok {
 		return r, true
 	}
-	r, ok := g.priorRevision[ref]
-	return r, ok
+	held, ok := g.held[ref]
+	return held.revision, ok
 }
 
 // dropStaleRejections removes every rejection that names a translation other
@@ -1099,7 +1077,7 @@ func (g *pushGovernor) dropStaleRejections(held, decisions []venue.UnitDecision)
 		}
 		blockID := g.unitID[unitRef{item: d.ItemName, unit: d.Unit}]
 		locale := decisionLocale(d)
-		current, ok := g.currentTargetRevision(blockID, locale)
+		current, ok := g.currentTargetRevision(targetRef{blockID: blockID, variant: d.Variant})
 		if blockID == "" || locale == "" || !ok || current == d.Revision {
 			out = append(out, d)
 			continue
@@ -1190,9 +1168,9 @@ func carriesVerdict(staged []stagedGroup, decisions []venue.UnitDecision) bool {
 	return false
 }
 
-// verdictLocales is every language a verdict in this push names, for the one
-// authorship query the gate opens with.
-func verdictLocales(staged []stagedGroup, decisions []venue.UnitDecision) []string {
+// verdictVariants is every language, and every tone or channel variant, that a
+// verdict in this push names, for the one authorship query the gate opens with.
+func verdictVariants(staged []stagedGroup, decisions []venue.UnitDecision) []string {
 	set := map[string]bool{}
 	for _, group := range staged {
 		for _, b := range group.Blocks {
@@ -1202,7 +1180,7 @@ func verdictLocales(staged []stagedGroup, decisions []venue.UnitDecision) []stri
 			auth := b.Authoritative(model.AuthorityPolicy{})
 			for key, target := range b.EachEdition {
 				if key != auth && model.TargetStatus(target.Status).Rank() > model.TargetStatusTranslated.Rank() {
-					set[string(key.Locale)] = true
+					set[variantText(key)] = true
 				}
 			}
 		}
@@ -1211,8 +1189,8 @@ func verdictLocales(staged []stagedGroup, decisions []venue.UnitDecision) []stri
 		if !d.CarriesVerdict() {
 			continue
 		}
-		if locale := decisionLocale(d); locale != "" {
-			set[locale] = true
+		if decisionLocale(d) != "" {
+			set[d.Variant] = true
 		}
 	}
 	out := make([]string, 0, len(set))
