@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"slices"
 	"strings"
@@ -735,9 +736,10 @@ func renameItemTx(ctx context.Context, tx Runner, projectID, stream, itemID, new
 }
 
 // moveRecordsByPathTx moves the records that name an item by its path alone:
-// who wrote each translation by hand, the approvals waiting for main to hold
+// who wrote each translation by hand, the decisions waiting for main to hold
 // their content, and which blocks an extraction has read. Where the new path
-// has a record of the same thing, the moving file's stands.
+// has a record of the same thing, the moving file's stands, except that of two
+// waiting decisions the later one does (movePendingCarriesTx).
 //
 // The last two name a path on main and have no stream, so they move when main
 // does. A job keeps the path it was queued for, and a tag the paths it was
@@ -746,7 +748,6 @@ func moveRecordsByPathTx(ctx context.Context, tx Runner, projectID, stream, oldN
 	const onStream = ` AND r.stream=$4`
 	records := []struct{ what, table, scope, same string }{
 		{"writers", "edition_writers", onStream, "m.stream=r.stream AND m.unit=r.unit AND m.variant=r.variant"},
-		{"pending approvals", "overlay_pending_carries", "", "m.unit=r.unit AND m.variant=r.variant"},
 		{"scanned blocks", "extraction_scanned_blocks", "", "m.settings=r.settings AND m.block_key=r.block_key"},
 	}
 	for _, rec := range records {
@@ -767,6 +768,46 @@ func moveRecordsByPathTx(ctx context.Context, tx Runner, projectID, stream, oldN
 		if _, err := tx.ExecContext(ctx, move, args...); err != nil {
 			return fmt.Errorf("move the %s of %q to %q: %w", rec.what, oldName, newName, err)
 		}
+	}
+	if stream == storeutil.DefaultStream("") {
+		return movePendingCarriesTx(ctx, tx, projectID, oldName, newName)
+	}
+	return nil
+}
+
+// movePendingCarriesTx moves the decisions waiting on a file of main to its new
+// path. Each is a reviewer's verdict with the time they gave it, so where both
+// paths have one on the same translation the later one stands, and of two
+// given at the same time the one that does not approve. The other is logged
+// and goes. A moved record is a new row, stamped with the time it moved and
+// unclaimed, as one held again is: records held together have one held_at, and
+// a pass that claimed the record dropped here must not take this one for it
+// (StandingPendingCarries, SettlePendingCarries).
+func movePendingCarriesTx(ctx context.Context, tx Runner, projectID, oldName, newName string) error {
+	const rank = `(%[1]s.reviewed_at, (%[1]s.review_state <> '` + venue.ReviewStateApproved + `')::int, (%[1]s.item_name = $2)::int)`
+	rows, err := tx.QueryContext(ctx,
+		`DELETE FROM overlay_pending_carries d USING overlay_pending_carries k
+		 WHERE d.project_id=$1 AND k.project_id=$1 AND k.unit=d.unit AND k.variant=d.variant
+		   AND ((d.item_name=$2 AND k.item_name=$3) OR (d.item_name=$3 AND k.item_name=$2))
+		   AND `+fmt.Sprintf(rank, "k")+` > `+fmt.Sprintf(rank, "d")+`
+		 RETURNING `+qualified("d", pendingCarryColumns),
+		projectID, oldName, newName)
+	if err != nil {
+		return fmt.Errorf("settle the pending decisions at %q: %w", newName, err)
+	}
+	dropped, err := scanPendingCarries(rows)
+	if err != nil {
+		return fmt.Errorf("settle the pending decisions at %q: %w", newName, err)
+	}
+	for _, c := range dropped {
+		slog.InfoContext(ctx, "overlay: a decision was not carried onto main",
+			"project", projectID, "stream", c.Overlay, "item", c.ItemName, "unit", c.Unit, "variant", c.Variant,
+			"reason", "the file moved to "+newName+", where a later decision on the same translation stands")
+	}
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE overlay_pending_carries SET item_name=$3, held_at=now(), claimed_until=NULL WHERE project_id=$1 AND item_name=$2`,
+		projectID, oldName, newName); err != nil {
+		return fmt.Errorf("move the pending decisions of %q to %q: %w", oldName, newName, err)
 	}
 	return nil
 }

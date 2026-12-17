@@ -261,11 +261,9 @@ func applyStagedPush(
 	// ledger the push itself changed.
 	var held []venue.UnitDecision
 	if len(decisions) > 0 {
-		if expected.Decisions != "" || gov.judging() || carriesRejection(decisions) {
-			var herr error
-			if held, herr = tx.ListUnitDecisions(ctx, projectID, stream); herr != nil {
-				return nil, fmt.Errorf("read the decision ledger: %w", herr)
-			}
+		var herr error
+		if held, herr = tx.ListUnitDecisions(ctx, projectID, stream); herr != nil {
+			return nil, fmt.Errorf("read the decision ledger: %w", herr)
 		}
 		// Only records that decide something assert the decisions component.
 		// Records of what was produced merge by record time, and a server run
@@ -294,6 +292,12 @@ func applyStagedPush(
 		if held, err = tx.ListUnitDecisions(ctx, projectID, stream); err != nil {
 			return nil, fmt.Errorf("read the decision ledger: %w", err)
 		}
+	}
+
+	// The gate was opened by what the ledger held before this transaction. A
+	// decision recorded since then can need an answer it did not prepare.
+	if err := gov.answersFor(held, decisions); err != nil {
+		return nil, err
 	}
 
 	// The source approvals a reviewer already declined, read on this

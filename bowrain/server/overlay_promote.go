@@ -93,6 +93,10 @@ func heldFromPending(p platstore.PendingCarry) heldDecision {
 	}
 }
 
+// standingDecisions reports which of the decisions a pass judges are still the
+// ones held. It is nil for decisions read from the overlay itself.
+type standingDecisions func(ctx context.Context) (map[platstore.DecisionKey]bool, error)
+
 // carryOutcome is what main made of a set of held decisions.
 type carryOutcome struct {
 	carried, dropped int
@@ -164,7 +168,7 @@ func (s *Server) promoteOverlayDecisions(ctx context.Context, proj *platstore.Pr
 			})
 		}
 	}
-	out, err := s.carryOntoMain(ctx, proj, list)
+	out, err := s.carryOntoMain(ctx, proj, list, nil)
 	if err != nil {
 		return 0, 0, 0, err
 	}
@@ -190,7 +194,7 @@ func (s *Server) promoteOverlayDecisions(ctx context.Context, proj *platstore.Pr
 // carryOntoMain judges held decisions against main and writes those main
 // takes onto its ledger. A decision on content main does not hold yet is
 // returned as waiting; every other decision is settled, carried or dropped.
-func (s *Server) carryOntoMain(ctx context.Context, proj *platstore.Project, list []heldDecision) (carryOutcome, error) {
+func (s *Server) carryOntoMain(ctx context.Context, proj *platstore.Project, list []heldDecision, standing standingDecisions) (carryOutcome, error) {
 	var out carryOutcome
 	if len(list) == 0 {
 		return out, nil
@@ -250,6 +254,25 @@ func (s *Server) carryOntoMain(ctx context.Context, proj *platstore.Project, lis
 			default:
 				byDecider[h.reviewedBy] = append(byDecider[h.reviewedBy], candidate{h: h, blockID: msb.Block.ID})
 			}
+		}
+	}
+	// A push can move the file a decision waits on, and drop the decision for
+	// a later one at the new path. Main's blocks at that path are readable only
+	// once the push has committed, so a decision judged against them is checked
+	// again here. One that no longer stands is left for the next pass.
+	if standing != nil && len(byDecider) > 0 {
+		stands, err := standing(ctx)
+		if err != nil {
+			return out, err
+		}
+		for by, cands := range byDecider {
+			byDecider[by] = slices.DeleteFunc(cands, func(c candidate) bool {
+				if stands[c.h.key()] {
+					return false
+				}
+				out.waiting = append(out.waiting, c.h)
+				return true
+			})
 		}
 	}
 	// Then main's gate, once per decider, over main's blocks.

@@ -308,6 +308,16 @@ func (p *LanguagePermits) Allows(locale string) bool {
 	return allowed
 }
 
+// Answered reports whether Allows has already been asked about locale, so that
+// asking again looks nothing up.
+func (p *LanguagePermits) Answered(locale string) bool {
+	if p == nil {
+		return false
+	}
+	_, ok := p.cache[locale]
+	return ok
+}
+
 // Err reports the first permission lookup that failed, or nil. A caller that
 // acts on refusals must check it: a failed lookup is a reason to stop, not a
 // reason to refuse.

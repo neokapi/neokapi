@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"sync"
 	"testing"
 	"time"
@@ -9,6 +10,7 @@ import (
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/event"
+	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/stretchr/testify/assert"
@@ -269,4 +271,60 @@ func TestPendingCarry_ExpiredRecordIsDropped(t *testing.T) {
 	for _, d := range decisionsOnMain(t, e, "locales/new.json") {
 		assert.NotEqual(t, "Matches the product's greeting", d.Note, "an expired record carries nothing")
 	}
+}
+
+// beforeBlocks runs a step once, before a pass reads main's blocks.
+type beforeBlocks struct {
+	*bstore.PostgresStore
+	once sync.Once
+	step func()
+}
+
+func (b *beforeBlocks) ItemBlocks(ctx context.Context, projectID, stream, item string, units []string) ([]*venue.StoredBlock, error) {
+	b.once.Do(b.step)
+	return b.PostgresStore.ItemBlocks(ctx, projectID, stream, item, units)
+}
+
+// A pass has claimed an approval when a push moves another file to its path,
+// with a later rejection of the same translation. The rename drops the
+// approval, and the pass does not record it: main takes the rejection.
+func TestPendingCarry_ADecisionDroppedByARenameIsNotCarried(t *testing.T) {
+	e := newPRImpactEnv(t, "")
+	ctx := t.Context()
+	mergeNewFile(t, e)
+
+	var approval platstore.PendingCarry
+	for _, p := range pendingCarries(t, e) {
+		if p.ReviewState == venue.ReviewStateApproved && p.ReviewedBy == "u-reviewer" {
+			approval = p
+		}
+	}
+	require.NotEmpty(t, approval.Unit)
+	rejection := approval
+	rejection.ItemName, rejection.ReviewState, rejection.Status = "locales/old.json", venue.ReviewStateRejected, string(model.TargetStatusDraft)
+	rejection.ReviewedAt = approval.ReviewedAt.Add(time.Second)
+
+	pushNewFileToMain(t, e, true, nil)
+	item, err := e.cs.GetItem(ctx, "proj1", "main", "locales/new.json")
+	require.NoError(t, err)
+	rename := func(to string) {
+		require.NoError(t, e.cs.ApplyPush(ctx, func(tx platstore.PushApplier) error {
+			return tx.RenameItem(ctx, "proj1", "main", item.ID, to)
+		}))
+	}
+	rename("locales/old.json")
+	// The move took the waiting decisions along. Put them back where the
+	// pull request left them, beside the rejection that waits at this path.
+	moved := pendingCarries(t, e)
+	require.NoError(t, e.cs.SettlePendingCarries(ctx, moved))
+	require.NoError(t, e.cs.HoldPendingCarries(ctx, []platstore.PendingCarry{approval, rejection}))
+
+	e.s.ContentStore = &beforeBlocks{PostgresStore: e.cs, step: func() { rename("locales/new.json") }}
+	e.s.carryPending(ctx, "proj1")
+	assert.Empty(t, decisionsOnMain(t, e, "locales/new.json"), "the dropped approval is not recorded")
+
+	e.s.carryPending(ctx, "proj1")
+	onMain := decisionsOnMain(t, e, "locales/new.json")
+	require.Len(t, onMain, 1)
+	assert.Equal(t, venue.ReviewStateRejected, onMain[0].ReviewState)
 }

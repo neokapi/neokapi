@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"iter"
 	"log/slog"
+	"maps"
 	"slices"
 	"sort"
 	"strconv"
@@ -97,7 +98,7 @@ type pushGovernor struct {
 	// each unit this push's verdicts judge (noteWriters). The gate judges an
 	// approval of it as that person's, as it judges a person who edits and
 	// approves in one change in the editor.
-	writers map[unitVariantRef]string
+	writers map[unitVariantRef]handWriter
 
 	// priorSourceStatus is the status each stored row's source holds now.
 	priorSourceStatus map[string]model.SourceStatus
@@ -154,8 +155,7 @@ func (g *pushGovernor) noteWriters(ctx context.Context, deps *WorkerDeps, projec
 	if !g.judging() {
 		return nil
 	}
-	type writer struct{ author, revision string }
-	known := map[unitVariantRef]writer{}
+	known := map[unitVariantRef]handWriter{}
 	if ws, ok := deps.ContentStore.(platstore.EditionWriterStore); ok {
 		items := judgedItems(staged, decisions)
 		for _, item := range items {
@@ -171,7 +171,7 @@ func (g *pushGovernor) noteWriters(ctx context.Context, deps *WorkerDeps, projec
 		for path, r := range afterMoves(rows, recordedAt, movedFrom) {
 			ref := unitVariantRef{item: path, unit: r.Unit, variant: r.Variant}
 			if _, stands := known[ref]; !stands {
-				known[ref] = writer{author: r.Author, revision: r.Revision}
+				known[ref] = handWriter{author: r.Author, revision: r.Revision}
 			}
 		}
 	}
@@ -182,16 +182,23 @@ func (g *pushGovernor) noteWriters(ctx context.Context, deps *WorkerDeps, projec
 		case had && prev.revision == w.Revision:
 			// The write an earlier push recorded, sent again.
 		case w.ByHand():
-			known[ref] = writer{author: g.actor, revision: w.Revision}
+			known[ref] = handWriter{author: g.actor, revision: w.Revision}
 		case had:
 			delete(known, ref)
 		}
 	}
-	g.writers = make(map[unitVariantRef]string, len(known))
-	for ref, w := range known {
-		g.writers[ref] = w.author
-	}
+	g.writers = known
 	return nil
+}
+
+// handWriter is who wrote one revision of a translation by hand. They are not
+// the author of any other revision.
+type handWriter struct{ author, revision string }
+
+// wrote reports whether somebody is recorded writing revision. An empty
+// revision names no wording, so nobody is.
+func (w handWriter) wrote(revision string) bool {
+	return w.author != "" && revision != "" && w.revision == revision
 }
 
 // afterMoves yields each record with the path it is at once the push has moved
@@ -340,8 +347,8 @@ type acceptedKey struct{ blockID, item, unit, locale string }
 //
 // movedFrom names the files this push moves, by the path it puts each at, with
 // the path the venue holds it at until the transition (identityPlan.MovedFrom).
-// The rows are read here rather than after the move, because the permission
-// lookups they lead to use connections of their own, which a push must not wait
+// The rows and the permissions are read here rather than after the move,
+// because the lookups use connections of their own, which a push must not wait
 // for while it holds its transaction.
 func newPushGovernor(
 	ctx context.Context,
@@ -460,7 +467,76 @@ func newPushGovernor(
 		return nil, err
 	}
 	g.gate = gate
+	// Every permission the transition may ask for is looked up here, before it
+	// opens, because a lookup uses a connection of its own.
+	for _, locale := range g.judgedLanguages(staged, decisions, locales) {
+		g.permits.Allows(locale)
+	}
+	if err := g.err(); err != nil {
+		return nil, err
+	}
 	return g, nil
+}
+
+// judgedLanguages is every language this push states something about that the
+// gate may be asked about: the languages of its verdicts, of the translations
+// it withdraws an approval from, and of every decision record, because the
+// ledger may hold an approval of any of them by the time the push applies.
+func (g *pushGovernor) judgedLanguages(staged []stagedGroup, decisions []venue.UnitDecision, verdicts []string) []string {
+	set := map[string]bool{}
+	for _, v := range verdicts {
+		set[decisionLocale(venue.UnitDecision{Variant: v})] = true
+	}
+	for _, d := range decisions {
+		set[decisionLocale(d)] = true
+	}
+	for _, group := range staged {
+		for _, b := range group.Blocks {
+			if b == nil {
+				continue
+			}
+			blockID := g.rowFor(group.ItemName, b)
+			for key, target := range b.EachEdition {
+				if g.withdrawsEstablished(blockID, b, key, target) {
+					set[string(key.Locale)] = true
+				}
+			}
+		}
+	}
+	delete(set, "")
+	return slices.Sorted(maps.Keys(set))
+}
+
+// errJudgeAgain reports that the decisions ledger has moved since the push was
+// judged, so that a record in it needs an answer the gate did not prepare. The
+// push is judged again from the start, outside the transition.
+var errJudgeAgain = errors.New("the decisions changed while this push was judged; push again")
+
+// answersFor reports errJudgeAgain when a record of this push withdraws an
+// approval held in the ledger and the gate is not ready to say whether the
+// pusher may: it never opened, because the ledger held no such approval when
+// the push was judged, or it has no answer for the language. It runs before
+// the gate changes anything the push carries, so a second judgement starts
+// from what the push sent.
+func (g *pushGovernor) answersFor(held, decisions []venue.UnitDecision) error {
+	ledger := make(map[unitVariantRef]venue.UnitDecision, len(held))
+	for _, d := range held {
+		ledger[unitVariantRef{item: d.ItemName, unit: d.Unit, variant: d.Variant}] = d
+	}
+	for _, d := range decisions {
+		prior, ok := ledger[unitVariantRef{item: d.ItemName, unit: d.Unit, variant: d.Variant}]
+		if !ok || d.CarriesVerdict() || !withdrawsInRecord(prior, d) {
+			continue
+		}
+		if g.gate == nil {
+			return errJudgeAgain
+		}
+		locale := decisionLocale(d)
+		if !g.viaToken && locale != "" && !g.permits.Answered(locale) {
+			return errJudgeAgain
+		}
+	}
+	return nil
 }
 
 // loadPriorRows reads, once per item, the rows the venue already holds: the
@@ -686,19 +762,19 @@ func (g *pushGovernor) rowFor(itemName string, b *model.Block) string {
 // the report; countRefusal is false when the caller counts it itself. A
 // translation somebody wrote by hand on their checkout is judged as theirs.
 //
-// newRevision says the verdict judges a revision of the translation the venue
-// did not hold before this push. Unless somebody is recorded writing that
+// revision is the revision of the translation the verdict judges, and
+// newRevision says the venue did not hold it before this push. Unless somebody is recorded writing that
 // revision by hand, it is the pusher's to answer for (RecordDirector).
-func (g *pushGovernor) allow(blockID string, at unitVariantRef, locale, kind string, countRefusal, newRevision bool) (bool, string) {
+func (g *pushGovernor) allow(blockID string, at unitVariantRef, locale, kind, revision string, countRefusal, newRevision bool) (bool, string) {
 	if g.viaToken {
 		// A token reviews nothing: a person reviews with their own sign-in.
 		g.refuseForToken(at, locale, kind)
 		return false, venue.RefusedTokenApproval
 	}
 	key := gateKey(blockID, at.item, at.unit)
-	switch author := g.writers[at]; {
-	case author != "":
-		g.gate.WrittenBy(key, at.variant, author)
+	switch w := g.writers[at]; {
+	case w.wrote(revision):
+		g.gate.WrittenBy(key, at.variant, w.author)
 	case newRevision:
 		// Whatever the push declared about how it was written.
 		g.gate.WrittenBy(key, at.variant, g.actor)
@@ -856,7 +932,8 @@ func (g *pushGovernor) vetTargets(staged []stagedGroup) {
 				if status.Rank() <= model.TargetStatusTranslated.Rank() {
 					continue
 				}
-				newWording := held.revision != model.RunsRevision(key, target.Runs)
+				revision := model.RunsRevision(key, target.Runs)
+				newWording := held.revision != revision
 				if newWording {
 					// The rung the venue holds was given to other wording, or
 					// the venue holds no translation here. It says nothing
@@ -881,7 +958,7 @@ func (g *pushGovernor) vetTargets(staged []stagedGroup) {
 					continue
 				}
 				at := unitVariantRef{item: group.ItemName, unit: unit, variant: variantText(key)}
-				allowed, reason := g.allow(blockID, at, locale, venue.VerdictApproval, true, blockID != "" && newWording)
+				allowed, reason := g.allow(blockID, at, locale, venue.VerdictApproval, revision, true, blockID != "" && newWording)
 				if allowed {
 					g.noteAccepted(blockID, group.ItemName, unit, locale, held.status, status)
 					continue
@@ -1011,7 +1088,14 @@ func (g *pushGovernor) vetDecisions(held []venue.UnitDecision, decisions []venue
 			continue
 		}
 		blockID := g.unitID[unitRef{item: d.ItemName, unit: d.Unit}]
-		allowed, reason := g.allow(blockID, ref, locale, kind, false, g.judgesNewRevision(targetRef{blockID: blockID, variant: d.Variant}, d.Revision))
+		target := targetRef{blockID: blockID, variant: d.Variant}
+		revision := d.Revision
+		if revision == "" {
+			// A record that names no revision judges the translation the
+			// venue holds once this push lands.
+			revision, _ = g.currentTargetRevision(target)
+		}
+		allowed, reason := g.allow(blockID, ref, locale, kind, revision, false, g.judgesNewRevision(target, d.Revision))
 		if !allowed {
 			refuse(reason)
 			continue

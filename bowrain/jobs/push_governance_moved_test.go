@@ -393,3 +393,158 @@ func TestAReadThatFailsFailsThePush(t *testing.T) {
 		require.ErrorContains(t, err, "connection reset", name)
 	}
 }
+
+// The recorded author of a translation answers for the wording they wrote and
+// for no other. A push that changes a colleague's wording and approves it is
+// approving the pusher's own work, whether or not it says who wrote it.
+func TestARecordedAuthorAnswersOnlyForTheirOwnWording(t *testing.T) {
+	const pusher, colleague = "u-pusher", "u-colleague"
+	for name, tc := range map[string]struct {
+		author, text string
+		refused      bool
+	}{
+		"a colleague's wording, changed":     {colleague, "Coucou", true},
+		"a colleague's wording, as written":  {colleague, "Salut", false},
+		"the pusher's own wording, as is":    {pusher, "Salut", true},
+		"the pusher's own wording, replaced": {pusher, "Coucou", true},
+	} {
+		for _, path := range []string{beforeMov, afterMov} {
+			for _, recordOnly := range []bool{false, true} {
+				t.Run(name+", at "+path+", record only "+strconv.FormatBool(recordOnly), func(t *testing.T) {
+					p := newMovedProject(t)
+					p.push(t, treePush{actor: tc.author, mayReview: true, mode: platauth.SoDBlock, send: []string{beforeMov},
+						files: map[string][]*model.Block{beforeMov: {hello("Salut", model.TargetStatusTranslated), bye()}},
+						writes: []venue.EditionWrite{{ItemName: beforeMov, Unit: "hello", Variant: "fr", Revision: frRevision("Salut"),
+							Basis: srcRevision("Hello"), Writer: venue.WriterPerson, Origin: "apply"}}})
+
+					tp := treePush{actor: pusher, mayReview: true, mode: platauth.SoDBlock,
+						files:     map[string][]*model.Block{path: {hello(tc.text, model.TargetStatusEstablished), bye()}},
+						decisions: []venue.UnitDecision{helloRecord(path, tc.text, model.TargetStatusEstablished, laterAt)}}
+					if !recordOnly {
+						tp.send = []string{path}
+					}
+					report := p.push(t, tp)
+					if tc.refused {
+						requireOneRefusal(t, report, venue.VerdictApproval)
+						assert.Equal(t, venue.RefusedSeparationOfDuties, report.Refusals[0].Reason)
+						assert.Equal(t, model.TargetStatusTranslated, p.status(t, path, "hello"))
+						d, _ := heldDecision(t, p.deps, movedPID, "hello", "fr")
+						assert.NotEqual(t, frRevision(tc.text), d.Revision, "the ledger keeps the approval of the earlier wording")
+						return
+					}
+					assert.Empty(t, report.Refusals)
+					assert.Equal(t, model.TargetStatusEstablished, p.status(t, path, "hello"))
+				})
+			}
+		}
+	}
+}
+
+// An approval recorded after a push was judged and before it applies is
+// judged too: the push is judged again, and a record that lowers the approval
+// needs review permission.
+func TestAnApprovalRecordedWhileAPushIsJudgedHolds(t *testing.T) {
+	german := venue.UnitDecision{ItemName: beforeMov, Unit: "bye", Variant: "de",
+		Status: string(model.TargetStatusEstablished), ReviewState: venue.ReviewStateApproved,
+		Revision: "r1:other", Basis: srcRevision("Bye"), Updated: laterAt}
+	for name, also := range map[string][]venue.UnitDecision{
+		"no gate was open":                       nil,
+		"the gate was open for another language": {german},
+	} {
+		for _, path := range []string{beforeMov, afterMov} {
+			for _, mayReview := range []bool{false, true} {
+				t.Run(name+", at "+path+", may review "+strconv.FormatBool(mayReview), func(t *testing.T) {
+					p := &movedProject{deps: newTestWorkerDeps(t)}
+					require.NoError(t, p.deps.ContentStore.CreateProject(t.Context(),
+						&store.Project{ID: movedPID, Name: "Moved", DefaultSourceLanguage: "en"}))
+					files := func(path string) map[string][]*model.Block {
+						return map[string][]*model.Block{path: {hello("Bonjour", model.TargetStatusTranslated), bye()}}
+					}
+					p.push(t, treePush{actor: "u-pusher", files: files(beforeMov), send: []string{beforeMov}})
+
+					transitions := 0
+					p.deps.PushTransition = func(ctx context.Context, fn func(PushStores) error) error {
+						if transitions++; transitions == 1 {
+							_, err := p.deps.ContentStore.(store.DecisionStore).UpsertUnitDecisions(ctx, movedPID, "main",
+								[]venue.UnitDecision{helloRecord(beforeMov, "Bonjour", model.TargetStatusEstablished, approvedAt)})
+							require.NoError(t, err)
+						}
+						return p.deps.ContentStore.(store.PushApplyStore).ApplyPush(ctx, func(tx store.PushApplier) error {
+							return fn(PushStores{Content: tx})
+						})
+					}
+					report := p.push(t, treePush{actor: "u-pusher", mayReview: mayReview, files: files(path),
+						decisions: append([]venue.UnitDecision{helloRecord(path, "Bonjour", model.TargetStatusTranslated, laterAt)}, also...)})
+
+					want := model.TargetStatusTranslated
+					if !mayReview {
+						want = model.TargetStatusEstablished
+						kinds := map[string]int{}
+						for _, r := range report.Refusals {
+							kinds[r.Kind+" "+r.Locale] = r.Count
+						}
+						assert.Equal(t, 1, kinds[venue.VerdictDemotion+" fr"], "%+v", report.Refusals)
+					}
+					assert.Equal(t, want, p.recorded(t, path))
+					assert.Equal(t, want, p.status(t, path, "hello"))
+					if also == nil {
+						assert.Equal(t, 2, transitions, "the push is judged again once")
+					}
+				})
+			}
+		}
+	}
+}
+
+// A push whose decisions move at every judgement fails and changes nothing.
+func TestAPushStopsWhenTheDecisionsKeepMoving(t *testing.T) {
+	g := &pushGovernor{}
+	held := []venue.UnitDecision{helloRecord(beforeMov, "Bonjour", model.TargetStatusEstablished, approvedAt)}
+	lower := helloRecord(beforeMov, "Bonjour", model.TargetStatusTranslated, laterAt)
+	require.ErrorIs(t, g.answersFor(held, []venue.UnitDecision{lower}), errJudgeAgain)
+	require.NoError(t, g.answersFor(nil, []venue.UnitDecision{lower}))
+
+	p := newMovedProject(t)
+	transitions := 0
+	p.deps.PushTransition = func(context.Context, func(PushStores) error) error {
+		transitions++
+		return errJudgeAgain
+	}
+	p.deps.ReviewAuthority = pushAuthority{}
+	tree := map[string][]*pb.SyncBlock{beforeMov: {venue.BlockToProto(bye(), beforeMov)}}
+	job := uploadPush(t, p.deps, "job-moving", movedPID, nil, declaring([]string{"**"}, treeOf(tree)))
+	require.ErrorIs(t, ProcessSyncPushJobForTest(t.Context(), p.deps, job.ID), errJudgeAgain)
+	assert.Equal(t, pushJudgements, transitions)
+	assert.Equal(t, model.TargetStatusEstablished, p.status(t, beforeMov, "hello"))
+}
+
+// Three files that each take the next one's path are edits at the paths they
+// keep, not a chain of moves, so no rename meets a path that still has content
+// and nobody's record moves to another file's text.
+func TestAChainOfPathsIsJudgedAtEachPath(t *testing.T) {
+	const writer = "u-writer"
+	p := newMovedProject(t)
+	block := func(text, french string, status model.TargetStatus) *model.Block {
+		return reviewedBlock("hello", text, "fr", french, status)
+	}
+	texts := [][2]string{{"First", "Premier"}, {"Second", "Deuxieme"}, {"Third", "Troisieme"}}
+	paths := []string{"a.json", "b.json", "c.json", "d.json"}
+	var writes []venue.EditionWrite
+	before, after := map[string][]*model.Block{}, map[string][]*model.Block{}
+	var approvals []venue.UnitDecision
+	for i, text := range texts {
+		before[paths[i]] = []*model.Block{block(text[0], text[1], model.TargetStatusTranslated)}
+		after[paths[i+1]] = []*model.Block{block(text[0], text[1], model.TargetStatusEstablished)}
+		writes = append(writes, venue.EditionWrite{ItemName: paths[i], Unit: "hello", Variant: "fr", Revision: frRevision(text[1]),
+			Basis: srcRevision(text[0]), Writer: venue.WriterPerson, Origin: "apply"})
+		d := helloRecord(paths[i+1], text[1], model.TargetStatusEstablished, laterAt)
+		d.Basis = srcRevision(text[0])
+		approvals = append(approvals, d)
+	}
+	p.push(t, treePush{actor: writer, mayReview: true, mode: platauth.SoDBlock, send: paths[:3], files: before, writes: writes})
+	report := p.push(t, treePush{actor: writer, mayReview: true, mode: platauth.SoDBlock, send: paths[1:], files: after, decisions: approvals})
+	requireOneRefusal(t, report, venue.VerdictApproval)
+	for _, path := range paths[1:] {
+		assert.Equal(t, model.TargetStatusTranslated, p.status(t, path, "hello"), path)
+	}
+}
