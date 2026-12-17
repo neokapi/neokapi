@@ -181,14 +181,14 @@ func TestSoloReviewOverride(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			srv := shutdownOnCleanup(t, NewServer(DefaultConfig()))
 			srv.AuthStore = tc.store()
-			assert.Equal(t, tc.want, srv.soloReviewOverride(t.Context(), ws, tc.actor, tc.cs))
+			assert.Equal(t, tc.want, srv.soloReviewOverride(t.Context(), ws, tc.actor, tc.cs, nil))
 		})
 	}
 
 	t.Run("no auth store fails closed", func(t *testing.T) {
 		srv := shutdownOnCleanup(t, NewServer(DefaultConfig()))
 		srv.AuthStore = nil
-		assert.False(t, srv.soloReviewOverride(t.Context(), ws, author, cs))
+		assert.False(t, srv.soloReviewOverride(t.Context(), ws, author, cs, nil))
 	})
 }
 
@@ -233,7 +233,7 @@ func TestSoloReviewerCanApproveOwnChangeSet(t *testing.T) {
 
 	// The merge gate reads the same marker, so the change-set is mergeable —
 	// which is the point of allowing the review at all.
-	assert.NoError(t, knowledge.CanMerge(*updated, true, []knowledge.ChangeSetReview{*reviews[0]}))
+	assert.NoError(t, knowledge.CanMerge(*updated, nil, true, []knowledge.ChangeSetReview{*reviews[0]}))
 }
 
 // TestSoloReviewerOverrideEndsWithASecondReviewer is the other half of the rule.
@@ -345,7 +345,7 @@ func TestMachineAuthoredChangeSetIsReviewableByTheOwner(t *testing.T) {
 
 	approved, err := h.fake.GetChangeSet(ctx, kgTestWS, created.ID)
 	require.NoError(t, err)
-	assert.NoError(t, knowledge.CanMerge(*approved, true, []knowledge.ChangeSetReview{*reviews[0]}))
+	assert.NoError(t, knowledge.CanMerge(*approved, nil, true, []knowledge.ChangeSetReview{*reviews[0]}))
 }
 
 // TestChangeSetOpsCarryTheMachineAuthor checks the op rows agree with the

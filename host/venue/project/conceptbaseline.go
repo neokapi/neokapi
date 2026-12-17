@@ -53,6 +53,10 @@ type BaselineRelation struct {
 	TargetID     string `json:"target_id"`
 	RelationType string `json:"relation_type"`
 	Note         string `json:"note,omitempty"`
+	// Pulled is the whole relation as the workspace held it. A proposal that
+	// changes the relation names it as the content it replaces. It is absent
+	// from a cache an earlier release wrote, until the next pull.
+	Pulled *termtypes.ConceptRelation `json:"pulled,omitempty"`
 }
 
 // TermIdentity keys a term within its concept by locale + lowered text, the

@@ -106,7 +106,8 @@ type termRemovePayload struct {
 }
 
 type relationAddPayload struct {
-	Relation termtypes.ConceptRelation `json:"relation"`
+	Relation termtypes.ConceptRelation  `json:"relation"`
+	Replaces *termtypes.ConceptRelation `json:"replaces,omitempty"`
 }
 
 // ---------------------------------------------------------------------------
@@ -341,6 +342,7 @@ func buildBaseline(concepts []termtypes.Concept, relations []termtypes.ConceptRe
 			TargetID:     r.TargetID,
 			RelationType: r.RelationType,
 			Note:         r.Note,
+			Pulled:       &r,
 		}
 	}
 	return b
@@ -394,7 +396,12 @@ func baselineAfterPush(base *bproject.ConceptBaseline, edits *apiclient.TermsEdi
 	}
 	for _, a := range edits.RelationAdds {
 		if r := a.Relation; !waits[r.ID] {
-			out.Relations[r.ID] = bproject.BaselineRelation{SourceID: a.SourceID, TargetID: r.TargetID, RelationType: r.RelationType, Note: r.Note}
+			out.Relations[r.ID] = bproject.BaselineRelation{
+				SourceID: a.SourceID, TargetID: r.TargetID, RelationType: r.RelationType, Note: r.Note,
+				Pulled: &termtypes.ConceptRelation{
+					ID: r.ID, SourceID: a.SourceID, TargetID: r.TargetID, RelationType: r.RelationType, Note: r.Note, Validity: r.Validity,
+				},
+			}
 		}
 	}
 	for _, r := range edits.RelationRemoves {
@@ -754,8 +761,10 @@ func diffConceptTerms(conceptID string, local termtypes.Concept, base bproject.B
 
 // diffRelations classifies relation changes. An added REPLACED_BY relation is
 // governed; every other add is an ordinary direct add. Removals are ordinary
-// (the server ungates relation deletes). Relations are matched by ID; in-place
-// edits to an existing edge are not diffed (edges are effectively immutable).
+// (the server ungates relation deletes). Relations are matched by ID. A change
+// to a relation the workspace holds is proposed when the relation is
+// REPLACED_BY before or after it, and names the content it replaces. A change
+// to any other relation is not sent.
 func diffRelations(local []termtypes.ConceptRelation, baseline *bproject.ConceptBaseline) ([]relationAdd, []relationRemove, []apiclient.ChangeSetOpInput) {
 	localByID := make(map[string]termtypes.ConceptRelation, len(local))
 	localIDs := make([]string, 0, len(local))
@@ -775,10 +784,14 @@ func diffRelations(local []termtypes.ConceptRelation, baseline *bproject.Concept
 	)
 
 	for _, id := range localIDs {
-		if _, ok := baseline.Relations[id]; ok {
+		r := localByID[id]
+		if held, ok := baseline.Relations[id]; ok {
+			if was := held.Pulled; was != nil && !sameRelation(*was, r) &&
+				(was.RelationType == graph.LabelReplacedBy || r.RelationType == graph.LabelReplacedBy) {
+				gov = append(gov, newOp(opRelationAdd, relationAddPayload{Relation: r, Replaces: was}))
+			}
 			continue
 		}
-		r := localByID[id]
 		if r.RelationType == graph.LabelReplacedBy {
 			gov = append(gov, newOp(opRelationAdd, relationAddPayload{Relation: r}))
 			continue
@@ -809,6 +822,34 @@ func diffRelations(local []termtypes.ConceptRelation, baseline *bproject.Concept
 	}
 
 	return adds, removes, gov
+}
+
+// sameRelation reports whether two relations with one id say the same.
+func sameRelation(a, b termtypes.ConceptRelation) bool {
+	return a.SourceID == b.SourceID && a.TargetID == b.TargetID &&
+		a.RelationType == b.RelationType && a.Note == b.Note && sameValidity(a.Validity, b.Validity)
+}
+
+// sameValidity reports whether two windows hold at the same times and tags. A
+// window that limits nothing is the same as none.
+func sameValidity(a, b *graph.Validity) bool {
+	var x, y graph.Validity
+	if a != nil {
+		x = *a
+	}
+	if b != nil {
+		y = *b
+	}
+	return sameInstant(x.ValidFrom, y.ValidFrom) && sameInstant(x.ValidTo, y.ValidTo) && maps.Equal(x.Tags, y.Tags)
+}
+
+// sameInstant compares two times as the workspace stores them, to the
+// microsecond.
+func sameInstant(a, b *time.Time) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return a.Truncate(time.Microsecond).Equal(b.Truncate(time.Microsecond))
 }
 
 // ---------------------------------------------------------------------------

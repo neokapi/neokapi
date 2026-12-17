@@ -53,7 +53,25 @@ const ops: ChangeSetOp[] = [
       created_at: now,
     },
   }),
-  mk(6, "concept.update", { concept_id: "c-1", definition: "The act of completing a purchase." }),
+  mk(6, "relation.add", {
+    relation: {
+      id: "r-2",
+      source_id: "c-3",
+      target_id: "c-4",
+      relation_type: "REPLACED_BY",
+      note: "Use the new name in every market from the spring release.",
+      created_at: now,
+    },
+    replaces: {
+      id: "r-2",
+      source_id: "c-3",
+      target_id: "c-4",
+      relation_type: "REPLACED_BY",
+      note: "Use the new name in Norway.",
+      created_at: now,
+    },
+  }),
+  mk(7, "concept.update", { concept_id: "c-1", definition: "The act of completing a purchase." }),
 ];
 
 const pad: Decorator = (Story) => (

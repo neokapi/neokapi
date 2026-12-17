@@ -103,7 +103,7 @@ func TestGovernedChangeSetLifecycle(t *testing.T) {
 	require.NoError(t, err)
 	reviews, err := store.ListReviews(ctx, testWS, cs.ID)
 	require.NoError(t, err)
-	require.Error(t, CanMerge(*got, true, derefReviews(reviews)), "self-approval must not satisfy SoD")
+	require.Error(t, CanMerge(*got, nil, true, derefReviews(reviews)), "self-approval must not satisfy SoD")
 
 	// A second reviewer's approval clears the gate.
 	require.NoError(t, store.AddReview(ctx, &ChangeSetReview{
@@ -112,7 +112,7 @@ func TestGovernedChangeSetLifecycle(t *testing.T) {
 	reviews, err = store.ListReviews(ctx, testWS, cs.ID)
 	require.NoError(t, err)
 	require.Len(t, reviews, 2)
-	require.NoError(t, CanMerge(*got, true, derefReviews(reviews)))
+	require.NoError(t, CanMerge(*got, nil, true, derefReviews(reviews)))
 
 	mergedAt := time.Now().UTC()
 	require.NoError(t, store.SetMergeResult(ctx, testWS, cs.ID, "bob", mergedAt))
@@ -187,7 +187,7 @@ func TestOrdinaryDraftMerge(t *testing.T) {
 
 	// The merging service gates first, then merges. An ops-less (ungoverned)
 	// draft passes the gate.
-	require.NoError(t, CanMerge(*cs, false, nil))
+	require.NoError(t, CanMerge(*cs, nil, false, nil))
 
 	mergedAt := time.Now().UTC()
 	require.NoError(t, store.SetMergeResult(ctx, testWS, cs.ID, "alice", mergedAt))
@@ -232,7 +232,7 @@ func TestOrdinaryChangeSetOps(t *testing.T) {
 	governed, err := ChangeSetIsGoverned(derefOps(ops))
 	require.NoError(t, err)
 	assert.False(t, governed)
-	require.NoError(t, CanMerge(*cs, false, nil))
+	require.NoError(t, CanMerge(*cs, nil, false, nil))
 
 	// RemoveOp drops a single op; remaining seqs are untouched.
 	require.NoError(t, store.RemoveOp(ctx, testWS, cs.ID, 2))

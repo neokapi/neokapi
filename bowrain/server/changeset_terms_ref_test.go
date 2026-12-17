@@ -53,7 +53,7 @@ func draftWithOneOp(t *testing.T, h *kgHarness, id string) {
 	ctx := t.Context()
 	require.NoError(t, h.fake.CreateChangeSet(ctx, &knowledge.ChangeSet{
 		ID: id, WorkspaceID: kgTestWS, Name: "kapi push", Status: knowledge.ChangeSetDraft,
-		CreatedBy: "ana", Origin: "kapi-push/concepts",
+		CreatedBy: "ana", Origin: "acme-sync/terms",
 	}))
 	require.NoError(t, h.fake.AppendOp(ctx, &knowledge.ChangeSetOp{
 		ChangesetID: id, WorkspaceID: kgTestWS, Op: knowledge.OpTermStatus,

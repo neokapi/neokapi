@@ -86,7 +86,7 @@ var conceptWriters = map[string]conceptWriter{
 	"termspush.(*applier).create":                 {writerPerson, "TestTermsPush_ACreateLandsOnlyOnTheConceptItRead"},
 	"termscope.(*storeView).AddConceptWithStream": {writerCreates, "TestEveryConceptWriterIsListed"},
 	"knowledge.editConcept":                       {writerDerives, "TestMergeChangeSet_KeepsAnEditMadeMeanwhile"},
-	"knowledge.applyTermsOp":                      {writerCreates, "TestMergeChangeSet_KeepsAnEditMadeMeanwhile"},
+	"knowledge.createConcept":                     {writerDerives, "TestMergeChangeSet_DoesNotReplaceWhatAnotherProposalCreated"},
 	"knowledge.(*Engine).replacePilotShadow":      {writerCreates, "TestEveryConceptWriterIsListed"},
 	"knowledge.cloneInMemoryTerms":                {writerCopy, "TestEveryConceptWriterIsListed"},
 	"knowledge.(*Engine).seedConcept":             {writerCopy, "TestEveryConceptWriterIsListed"},
