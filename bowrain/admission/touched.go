@@ -1,19 +1,24 @@
 package admission
 
 import (
+	"context"
+	"fmt"
 	"slices"
+	"time"
 
 	"github.com/neokapi/neokapi/core/projector"
+	"github.com/neokapi/neokapi/core/workspace"
 )
 
 // touch is one concept or relation a terms change touches. mayCreate
 // reports one the change may bring into being, which then lands in the
-// project whose log holds the change; any other must be held somewhere, so
-// where the change lands can be read.
+// project whose log holds the change. Any other must be held somewhere
+// unless a removal repeats one that already took effect.
 type touch struct {
 	concept   string
 	relation  string
 	mayCreate bool
+	removal   bool
 }
 
 // touchedBy enumerates every concept and relation a terms change touches,
@@ -29,7 +34,7 @@ func touchedBy(c projector.TermsChange) []touch {
 		out = append(out, touch{concept: concept.ID, mayCreate: true})
 	}
 	for _, id := range c.DeleteConcepts {
-		out = append(out, touch{concept: id})
+		out = append(out, touch{concept: id, removal: true})
 	}
 	for _, r := range c.PutRelations {
 		// A put of a held relation can move it off the concepts it joined, so
@@ -41,7 +46,7 @@ func touchedBy(c projector.TermsChange) []touch {
 			touch{concept: r.TargetID, mayCreate: slices.Contains(put, r.TargetID)})
 	}
 	for _, id := range c.DeleteRelations {
-		out = append(out, touch{relation: id})
+		out = append(out, touch{relation: id, removal: true})
 	}
 	return out
 }
@@ -81,4 +86,58 @@ func (w *batchWrites) record(c projector.TermsChange, projects []string) {
 	for _, id := range c.DeleteRelations {
 		delete(w.relations, id)
 	}
+}
+
+// requireRemoval checks a touch with no live holder. Only a pushed removal
+// can repeat one that took effect in this project's readable log.
+func (l *logTx) requireRemoval(ctx context.Context, t touch) error {
+	if t.removal && len(l.history) != 0 {
+		if l.prior == nil {
+			prior, err := l.priorTerms(ctx)
+			if err != nil {
+				return err
+			}
+			l.prior = prior
+		}
+		if l.prior.RemovedConcepts[t.concept] || l.prior.RemovedRelations[t.relation] {
+			return nil
+		}
+	}
+	if t.relation != "" {
+		return fmt.Errorf("relation %s is held by no project, so where its removal lands cannot be read", t.relation)
+	}
+	return fmt.Errorf("concept %s is held by no project, so where the write lands cannot be read", t.concept)
+}
+
+// priorTerms folds only the terms writes and resets the server admitted.
+// A suggestion can count towards reach but cannot prove a removal.
+func (l *logTx) priorTerms(ctx context.Context) (*projector.TermsFold, error) {
+	judged, err := ReadJudged(ctx, l.tx, l.project.ID)
+	if err != nil {
+		return nil, err
+	}
+	var verdicts []workspace.Op
+	for _, e := range l.history {
+		if e.Op.Kind == workspace.OpGateVerdict && SystemWrite(e) {
+			verdicts = append(verdicts, e.Op)
+		}
+	}
+	demoted := workspace.Demoted(verdicts)
+	log := unjudgedLog{tx: l.tx, project: l.project.ID}
+	for _, e := range l.history {
+		if demoted[e.Op.ID] || (e.PushedBy.Server && !SystemWrite(e)) {
+			continue
+		}
+		switch e.Op.Kind {
+		case projector.KindTerms, workspace.OpContextReset:
+			if !judged[e.Op.ID] {
+				continue
+			}
+		case workspace.OpForgetProject:
+		default:
+			continue
+		}
+		log.entries = append(log.entries, e)
+	}
+	return projector.FoldTerms(ctx, log, l.project.Key, time.Time{}, nil)
 }

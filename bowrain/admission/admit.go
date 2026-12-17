@@ -161,7 +161,11 @@ func AdmitAnswer(ctx context.Context, tx platstore.ContextTx, p principal.Princi
 				return nil, &KeyMismatchError{Bound: workspace.ProjectKey(now), Pushed: project.Key}
 			}
 		}
-		lt := &logTx{tx: tx, project: project, pusher: p.Pusher(), batch: batch, reach: &txReach{tx: tx, project: project.ID}}
+		lt := &logTx{
+			tx: tx, project: project, pusher: p.Pusher(), batch: batch,
+			reach:   &txReach{tx: tx, project: project.ID},
+			canRead: p.At(project.ID).Has(platauth.PermViewContent),
+		}
 		judgedAs := Principal(p, project.ID)
 		if p.Kind == principal.System {
 			if err := checkSystemBatch(ctx, p, lt, batch); err != nil {
@@ -323,6 +327,12 @@ type logTx struct {
 	// wrote is what the operations judged so far in this append put, by
 	// where each lands (landing).
 	wrote batchWrites
+
+	// A repeated removal needs evidence from this project's readable log
+	// as it stood before the push. The batch cannot supply its own proof.
+	canRead bool
+	history []Entry
+	prior   *projector.TermsFold
 }
 
 // Select implements contextop.LogTx.
@@ -330,6 +340,9 @@ func (l *logTx) Select(ctx context.Context) ([]workspace.Op, error) {
 	entries, err := ReadProjectLog(ctx, l.tx, l.project.ID, l.project.Key)
 	if err != nil {
 		return nil, err
+	}
+	if l.batch.Pushed && l.canRead {
+		l.history = entries
 	}
 	out := make([]workspace.Op, 0, len(entries))
 	for _, e := range entries {
@@ -471,7 +484,10 @@ func (l *logTx) landing(ctx context.Context, op workspace.Op, rule contextop.Kin
 					add(put.lands)
 				}
 				if !held && !t.mayCreate {
-					return contextop.Landing{}, fmt.Errorf("relation %s is held by no project, so where its removal lands cannot be read", t.relation)
+					if err := l.requireRemoval(ctx, t); err != nil {
+						return contextop.Landing{}, err
+					}
+					continue
 				}
 				concepts = joined
 			}
@@ -485,7 +501,9 @@ func (l *logTx) landing(ctx context.Context, op workspace.Op, rule contextop.Kin
 					add(lands)
 				}
 				if !held && !t.mayCreate {
-					return contextop.Landing{}, fmt.Errorf("concept %s is held by no project, so where the write lands cannot be read", id)
+					if err := l.requireRemoval(ctx, touch{concept: id, removal: t.removal && t.relation == ""}); err != nil {
+						return contextop.Landing{}, err
+					}
 				}
 				add(projects)
 			}
