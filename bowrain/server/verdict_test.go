@@ -41,7 +41,9 @@ func holdsTerm(concepts []termtypes.Concept, text string) bool {
 // the suggestion in their own checkout, pushes and pulls. A translator, who may
 // not manage terms, finds the rule a suggestion afterwards, on the server and
 // in the checkout that kept it; the server lists the terms write for review.
-// A manager's keep stays established in both places.
+// A manager's keep changes a governed term rule, so it waits for another
+// member's review: a pull leaves it out of force in the checkout too, and
+// once approved it is established in both places.
 func TestVerdict_ARefusedKeepIsASuggestionEverywhere(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
@@ -72,6 +74,8 @@ func TestVerdict_ARefusedKeepIsASuggestionEverywhere(t *testing.T) {
 			require.NoError(t, err)
 			_, err = a.SyncProjectContextWith(ctx, p.Recipe, contextRemote(t, hs.URL, "test", proj.ID, owner), true, true)
 			require.NoError(t, err)
+			// The owner's shared terms are in force: another member approved them.
+			approveWaiting(t, s, proj.ID)
 
 			kept, err := a.KeepContextOperation(ctx, host.ContextKeepRequest{
 				Actor: optypes.Actor{Kind: optypes.ActorPerson, Name: "member"}, Project: p.Recipe, ID: rule.ID,
@@ -89,6 +93,23 @@ func TestVerdict_ARefusedKeepIsASuggestionEverywhere(t *testing.T) {
 			require.NoError(t, err)
 			_, err = a.SyncProjectContextWith(ctx, p.Recipe, remote, true, false)
 			require.NoError(t, err)
+
+			if tc.applies {
+				// The manager's keep waits: neither the checkout nor the server
+				// holds it in force until another member approves it.
+				local, err = w.Terms().Concepts(ctx)
+				require.NoError(t, err)
+				assert.False(t, holdsTerm(local, "Reuse"), "the waiting keep is not in force in the checkout")
+				log, key, err := s.ProjectLog(ctx, proj.ID)
+				require.NoError(t, err)
+				folded, err := projector.ConceptsAsOf(ctx, log, key, time.Time{})
+				require.NoError(t, err)
+				assert.False(t, holdsTerm(folded, "Reuse"), "nor in the server's fold")
+
+				approveWaiting(t, s, proj.ID)
+				_, err = a.SyncProjectContextWith(ctx, p.Recipe, remote, true, false)
+				require.NoError(t, err)
+			}
 
 			status := optypes.StatusSuggested
 			if tc.applies {

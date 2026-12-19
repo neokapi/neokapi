@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"strconv"
 	"strings"
@@ -22,7 +23,7 @@ var _ platstore.DecisionIndexReader = (*PostgresStore)(nil)
 // decisionIndexColumns is what every navigation read selects, in the order
 // scanIndexedDecision reads it.
 const decisionIndexColumns = `i.name, d.unit, d.variant, d.status, d.revision, d.basis, d.review_state,
-	d.decided_by, d.decided_at, d.note, d.reasons, d.agent_host, d.parked, d.assignee, d.governing_fingerprint, d.updated`
+	d.decided_by, d.decided_at, d.note, d.reasons, d.agent_host, d.parked, d.assignee, d.governing_fingerprint, d.updated, d.verdict_at`
 
 const decisionIndexFrom = ` FROM unit_decisions d
 	JOIN items i ON i.project_id = d.project_id AND i.stream = d.stream AND i.id = d.item_id`
@@ -31,9 +32,11 @@ type rowScanner interface{ Scan(dest ...any) error }
 
 func scanIndexedDecision(r rowScanner, projectID, stream string) (venue.UnitDecision, error) {
 	d := venue.UnitDecision{ProjectID: projectID, Stream: stream}
+	var verdictAt sql.NullTime
 	err := r.Scan(&d.ItemName, &d.Unit, &d.Variant, &d.Status, &d.Revision, &d.Basis,
 		&d.ReviewState, &d.DecidedBy, &d.DecidedAt, &d.Note, reasonsInto(&d.Reasons), &d.AgentHost,
-		&d.Parked, &d.Assignee, &d.GoverningFingerprint, &d.Updated)
+		&d.Parked, &d.Assignee, &d.GoverningFingerprint, &d.Updated, &verdictAt)
+	d.VerdictAt = verdictAtText(verdictAt)
 	return d, err
 }
 

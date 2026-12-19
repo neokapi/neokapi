@@ -658,6 +658,12 @@ func (c *Connector) SetConceptBaseline(b *bproject.ConceptBaseline) {
 	c.baselineSet = true
 }
 
+// SetTermsProposal records what the push proposed of the project's governed
+// terms edits on the connector's in-memory sync cache, which Close saves.
+func (c *Connector) SetTermsProposal(p *bproject.TermsProposal) {
+	c.cache.TermsProposal = p
+}
+
 // ObserveTermsRef records the terms component a terminology pull observed on the
 // server, on the connector's in-memory refs. The same single Close() persists
 // it alongside the baseline it belongs with, for the same reason: two writers to
@@ -1333,7 +1339,7 @@ func (c *Connector) pushAssets(
 			// indicates the blob exists (dedup).
 			if !urlResp.Exists && urlResp.UploadURL != "" {
 				// Direct upload to blob storage via SAS URL.
-				if err := uploadToSASURL(ctx, urlResp.UploadURL, m.Data, m.MimeType); err != nil {
+				if err := uploadToSASURL(ctx, urlResp.UploadURL, urlResp.UploadHeaders, m.Data, m.MimeType); err != nil {
 					note(itemName, m.ID, fmt.Errorf("upload blob: %w", err))
 					continue // best-effort, per asset
 				}
@@ -1376,14 +1382,18 @@ type assetPushResult struct {
 // three do not.
 const maxAssetErrorsReported = 3
 
-// uploadToSASURL uploads data directly to a pre-signed Azure SAS URL.
-func uploadToSASURL(ctx context.Context, sasURL string, data []byte, contentType string) error {
+// uploadToSASURL uploads data directly to a pre-signed URL, with the headers
+// the URL was signed with.
+func uploadToSASURL(ctx context.Context, sasURL string, headers map[string]string, data []byte, contentType string) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPut, sasURL, bytes.NewReader(data))
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Content-Type", contentType)
 	req.Header.Set("x-ms-blob-type", "BlockBlob")
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return err

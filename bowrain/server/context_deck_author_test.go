@@ -135,11 +135,15 @@ func conceptCard(t *testing.T, deck contextDeckResponse, term string) contextDec
 	})
 }
 
-// keepAs sends a keep of a card as a principal and returns the status.
+// keepAs sends a keep of a card as a principal and returns the status. A
+// card that approves a waiting change sends back what it showed of it.
 func keepAs(t *testing.T, env *matrixEnv, f *matrixFixture, p principalKind, card contextDeckCard) (int, string) {
 	t.Helper()
-	status, raw := env.send(t, p, f, http.MethodPost, "/api/v1/test/"+f.A+"/context/deck/decide",
-		contextDeckDecideRequest{Item: card.Item, Revision: card.Revision, BaseRevision: card.BaseRevision, Action: deckActionKeep})
+	req := contextDeckDecideRequest{Item: card.Item, Revision: card.Revision, BaseRevision: card.BaseRevision, Action: deckActionKeep}
+	if card.Approval != nil {
+		req.Approval = &reviewShown{Waiting: card.Approval.Waiting, Digest: card.Approval.Digest}
+	}
+	status, raw := env.send(t, p, f, http.MethodPost, "/api/v1/test/"+f.A+"/context/deck/decide", req)
 	return status, string(raw)
 }
 

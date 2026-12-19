@@ -32,7 +32,7 @@ var logWriteCalls = []string{"PutContextObjects", "PutContextObjectsThen", "PutC
 
 // verdictCalls build a review gate verdict, a system operation only
 // admission records.
-var verdictCalls = []string{"GateVerdict", "GateVerdictBy"}
+var verdictCalls = []string{"GateVerdict", "GateVerdictBy", "GateVerdictReview", "GateApproval"}
 
 // firstSegmentCalls build the server's first segment of a new project's
 // log, which the store writes in the transaction that creates the project.
@@ -159,7 +159,7 @@ func TestOnlyAdmissionWritesTheContextLog(t *testing.T) {
 
 	// The walk must see the writes it guards, or a rename would leave it
 	// passing over nothing.
-	for _, want := range []string{"PutContextObjects", "GateVerdictBy", "FirstSegment", "insert into context_objects"} {
+	for _, want := range []string{"PutContextObjects", "GateVerdictReview", "GateApproval", "FirstSegment", "insert into context_objects"} {
 		assert.True(t, seen[want], "the guard found no %s; update it to the name the code uses now", want)
 	}
 }

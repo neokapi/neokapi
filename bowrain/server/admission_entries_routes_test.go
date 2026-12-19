@@ -32,7 +32,7 @@ func routeEntries() []matrixEntry {
 		{
 			ID: "S1.context", Routes: []string{"POST /api/v1/:ws/:id/context/objects"},
 			Writes: "a pushed context keep of a term rule", Submit: contextObjectPushPermission, SubmitAny: true,
-			Govern: platauth.PermManageTerms, Pushed: true, ActorPayload: true,
+			Govern: platauth.PermManageTerms, Pushed: true, ActorPayload: true, Reviewed: true,
 			Reaches: []effectReach{reachOwn, reachOther}, Backends: []matrixBackend{backendPostgres, backendSQLite},
 			Drive: driveS1Context,
 		},

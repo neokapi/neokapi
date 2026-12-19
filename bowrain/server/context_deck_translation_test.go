@@ -73,6 +73,8 @@ func TestContextDeck_KeepTermThenItsTranslation(t *testing.T) {
 	e, cs, ks, tb, srv := deckServer(t, caller)
 	q := wireTermProposalJobs(t, srv)
 	pid := seedDecideParity(t, e, cs)
+	// The seed push opened the change-set its waiting rules travel in.
+	seeded := len(ks.changesets)
 	cid := fileCandidate(t, tb, pid, "Flowgraph", termcandidate.Reach{
 		Blocks: 40, Collections: []termcandidate.CollectionCount{{Name: "docs", Blocks: 40}},
 	}, nil)
@@ -104,7 +106,7 @@ func TestContextDeck_KeepTermThenItsTranslation(t *testing.T) {
 	require.Equal(t, http.StatusOK, decideRoute(t, e, http.MethodPost, pid, "/context/deck/decide",
 		contextDeckDecideRequest{Item: tr.Item, Revision: tr.Revision, BaseRevision: tr.BaseRevision, Action: "keep", Text: "graphe de flot"}, &out))
 	assert.Equal(t, deckOutcomeKept, out.Outcome)
-	assert.Empty(t, ks.changesets, "keeping a proposal proposes no change set")
+	assert.Len(t, ks.changesets, seeded, "keeping a proposal proposes no change set")
 
 	cp, _, err := tb.GetConcept(t.Context(), cid)
 	require.NoError(t, err)

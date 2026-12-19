@@ -126,4 +126,12 @@ type UnitDecision struct {
 	GoverningFingerprint string `json:"governingFingerprint,omitempty"`
 	// Updated orders conflicting records for last-writer-wins reconciliation.
 	Updated string `json:"updated,omitempty"`
+	// VerdictAt is when the venue recorded the record's verdict (its status,
+	// review state, revision and basis), by the venue's clock, in RFC 3339
+	// with microseconds. A venue sets it; a producer keeps the value it last
+	// read and sends it back unchanged, also when it records a verdict of its
+	// own, so that the venue accepts a changed verdict only while its own is
+	// still the one the producer read (RefusedNewerVerdict). Empty on a record
+	// the venue has no time for, and from a producer older than the field.
+	VerdictAt string `json:"verdict_at,omitempty"`
 }

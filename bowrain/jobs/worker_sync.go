@@ -1,6 +1,7 @@
 package jobs
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -13,6 +14,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/analytics"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/knowledge"
 	"github.com/neokapi/neokapi/bowrain/principal"
 	blockwire "github.com/neokapi/neokapi/bowrain/store/blockstore"
 	"github.com/neokapi/neokapi/bowrain/termspush"
@@ -147,7 +149,7 @@ func markJobFailed(ctx context.Context, deps *WorkerDeps, jobID, reason string) 
 }
 
 // pushJudgements is how many times a push is judged before it fails because the
-// decisions ledger moves each time.
+// translations or decisions it is about change each time.
 const pushJudgements = 3
 
 // processSyncPushJob handles the sync protocol push (Bowrain AD-009).
@@ -434,14 +436,14 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 	//
 	// A translation somebody wrote by hand on their checkout is theirs to the
 	// gate, whichever push carried the write.
-	judge := func() (*pushGovernor, error) {
-		g, err := newPushGovernor(ctx, deps, projectID, stream, workspaceID, projectRow.DefaultSourceLanguage, manifest.ActorID, manifest.ActorReview, staged, decisions, plan.MovedFrom)
+	judge := func(needed *judgeAgainError) (*pushGovernor, error) {
+		g, err := newPushGovernor(ctx, deps, projectID, stream, workspaceID, projectRow.DefaultSourceLanguage, manifest.ActorID, manifest.ActorReview, staged, decisions, plan.MovedFrom, needed)
 		if err != nil {
 			return nil, err
 		}
 		return g, g.noteWriters(ctx, deps, projectID, stream, staged, decisions, writes, plan.MovedFrom)
 	}
-	gov, err := judge()
+	gov, err := judge(nil)
 	if err != nil {
 		markJobFailed(ctx, deps, job.ID, err.Error())
 		return err
@@ -511,9 +513,17 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		if aerr = gov.materializeGovernance(ctx, tx, projectID, workspaceID, ledger); aerr != nil {
 			return fmt.Errorf("governance: %w", aerr)
 		}
+		// What of the project's log waits for this pusher's review travels in
+		// the change-set the push proposes.
+		var release *knowledge.LogReleasePayload
+		if !ledger.empty() {
+			if release, aerr = pushRelease(ctx, tx, projectID, manifest.ActorID); aerr != nil {
+				return fmt.Errorf("context ledger: %w", aerr)
+			}
+		}
 		termsResult, aerr = applyPushTerms(ctx, st, manifest.WorkspaceSlug, workspaceID, projectID, stream, pushTerms{
-			Edits: termsEdits, Author: manifest.TermsAuthor, OnBehalfOf: manifest.TermsOnBehalfOf, Actor: manifest.ActorID,
-			Carried: carried,
+			Edits: termsEdits, Author: cmp.Or(manifest.TermsAuthor, manifest.ActorID), OnBehalfOf: manifest.TermsOnBehalfOf, Actor: manifest.ActorID,
+			Carried: carried, Release: release,
 		})
 		if aerr != nil {
 			return fmt.Errorf("terms: %w", aerr)
@@ -576,8 +586,9 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		if !errors.Is(aerr, errJudgeAgain) {
 			break
 		}
-		// Nothing was written. The push is judged by what the ledger holds now.
-		if gov, aerr = judge(); aerr != nil {
+		needed, _ := errors.AsType[*judgeAgainError](aerr)
+		// Nothing was written. The push is judged by what the venue holds now.
+		if gov, aerr = judge(needed); aerr != nil {
 			break
 		}
 		aerr = transition()

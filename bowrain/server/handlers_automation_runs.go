@@ -13,15 +13,16 @@ import (
 
 // runInRoute checks perm, then loads the run the path names within the
 // project the path names. A run of another project answers 404, the same as
-// an id that does not exist. A nil run means the response has been written
-// and the error is the handler's result.
+// an id that does not exist. Every refusal returns a non-nil error, which the
+// handler returns: errAnswered once this helper has written the response.
 func (s *Server) runInRoute(c *echo.Context, perm platauth.Permission) (*bstore.AutomationRun, error) {
 	if err := s.requirePermission(c, perm); err != nil {
 		return nil, err
 	}
 	run, err := s.AutomationRunStore.GetProjectRun(c.Request().Context(), projectParam(c), c.Param("runId"))
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, c.JSON(http.StatusNotFound, ErrorResponse{Error: "automation run not found"})
+		_ = c.JSON(http.StatusNotFound, ErrorResponse{Error: "automation run not found"})
+		return nil, errAnswered
 	}
 	if err != nil {
 		return nil, serverErr(c, err)
@@ -59,7 +60,7 @@ func (s *Server) HandleGetAutomationRun(c *echo.Context) error {
 	}
 
 	run, err := s.runInRoute(c, platauth.PermViewContent)
-	if run == nil {
+	if err != nil {
 		return err
 	}
 
@@ -84,7 +85,7 @@ func (s *Server) HandleListAutomationRunSteps(c *echo.Context) error {
 	}
 
 	run, err := s.runInRoute(c, platauth.PermViewContent)
-	if run == nil {
+	if err != nil {
 		return err
 	}
 	steps, err := s.AutomationRunStore.ListSteps(c.Request().Context(), run.ID)
@@ -104,7 +105,7 @@ func (s *Server) HandleListStepLogs(c *echo.Context) error {
 	}
 
 	run, err := s.runInRoute(c, platauth.PermViewContent)
-	if run == nil {
+	if err != nil {
 		return err
 	}
 	stepID := c.Param("stepId")
@@ -132,7 +133,7 @@ func (s *Server) HandleCancelAutomationRun(c *echo.Context) error {
 	}
 
 	run, err := s.runInRoute(c, platauth.PermManageAutomation)
-	if run == nil {
+	if err != nil {
 		return err
 	}
 	switch err := s.runManager.CancelRun(c.Request().Context(), run.ID, "cancelled by user"); {

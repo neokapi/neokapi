@@ -175,7 +175,11 @@ it, so the server stores one concept. The same holds for a relation.
 
 The server reports that it kept the ids, and names the edits that stand as
 suggestions. The checkout then counts the confirmed edits as sent. It sends a
-proposed or suggested edit again until a pull brings the result.
+proposed or suggested edit again until a pull brings the result, except a
+proposed edit whose change-set was abandoned or rejected, which it
+leaves out until the edit changes. When governed terms wait for review, the
+report names them and the change-set they wait in
+([governed writes in a shared log](../context/terms.md#governed-writes-in-a-shared-log)).
 
 ### Scope {#the-scope}
 
@@ -249,6 +253,19 @@ The server judges a moved file by the approvals it has at its earlier path, and
 a decision on a removed paragraph or file by the decision it still has on
 record. If the server cannot read what it holds, the push fails.
 
+The server records when each verdict was given, by its own clock
+(`UnitDecision.VerdictAt`), and sends that time with each record a pull
+returns. A pushed record names the verdict time the checkout last read. The
+server accepts a changed verdict only while that time is still the record's.
+Otherwise it keeps its own verdict, refuses the pushed one with
+`RefusedNewerVerdict`, and returns its record on the refusal. A record that
+names no time is refused only where it takes a rejection the server holds off
+the same wording. A block that states a rung without a record is refused only
+where it approves the wording the server holds a rejection of. Where two
+records of one unit meet, on a carry onto main or where a moved file lands on a
+path that kept decisions, the later verdict stands; of two given at the same
+time, the one that does not approve.
+
 The push response includes:
 
 - rejections counted by language, kind and reason;
@@ -256,8 +273,9 @@ The push response includes:
 - approvals the server recorded as proposals for a reviewer.
 
 Each reason is a stable string the checkout compares against. For each rejected
-verdict, the checkout resets its own record to the basis the server kept, so
-the next push does not send it again.
+verdict, the checkout resets its own record to the basis the server kept, or
+to the record the server returned with the refusal, so the next push does not
+send it again.
 The full rules are in
 [The review model](../surfaces/context-centric-review.md#a-push-carries-decisions-the-venue-settles-them).
 
@@ -358,6 +376,10 @@ rejects:
 - operations bound to another project key;
 - operations bound to a key derived from one checkout;
 - governing operations outside the pusher's permissions.
+
+A batch that leaves governed terms waiting for review is answered with the
+change-set they wait in and the terms, and `kapi context sync` reports them as
+a push does. Otherwise the server answers with no content.
 
 A push includes the objects the server is missing as one of its parts, so the
 server stores context and content together.
