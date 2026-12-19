@@ -2,7 +2,9 @@ package server
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -41,14 +43,14 @@ type srcAuthStore struct {
 	projectMembers []*platauth.ProjectMembership
 	// projectPerms holds the effective permissions of an EXPLICIT project
 	// membership. A user absent from this map has none, which the real store
-	// reports as an error and the resolver answers with the workspace role.
+	// reports as sql.ErrNoRows and the resolver answers with the workspace role.
 	projectPerms map[string]platauth.Permission
 	overrides    map[platauth.Role]platauth.Permission
 	users        map[string]*platauth.User
 	byEmail      map[string]*platauth.User
 }
 
-var errNoProjectMembership = errors.New("no project membership")
+var errNoProjectMembership = fmt.Errorf("no project membership: %w", sql.ErrNoRows)
 
 func (a *srcAuthStore) ListMembers(context.Context, string) ([]*platauth.Membership, error) {
 	return a.members, nil
