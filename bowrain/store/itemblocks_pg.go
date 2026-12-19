@@ -101,6 +101,13 @@ func replaceItemBlocksTx(ctx context.Context, tx Runner, projectID, stream, item
 			return 0, err
 		}
 		platstore.ResolveItemBlockKeys(itemID, itemName, blocks, priors)
+		if gate, ok := platstore.ImportGateOn(ctx); ok {
+			rows, err := getBlocksOn(ctx, tx, platstore.BlockQuery{ProjectID: projectID, Stream: stream, ItemName: itemName})
+			if err != nil {
+				return 0, fmt.Errorf("read the translations of %q: %w", itemName, err)
+			}
+			gate.Govern(itemName, blocks, platstore.HeldByUnit(rows))
+		}
 	}
 	keep := platstore.ItemBlockKeys(itemName, blocks)
 	if len(blocks) > 0 {

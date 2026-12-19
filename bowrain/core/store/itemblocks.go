@@ -77,6 +77,9 @@ func ReplaceItemBlocksInSteps(ctx context.Context, bs ItemBlockReplacer, project
 			priors = append(priors, ItemBlockPrior(item.ID, sb.SourceID, sb.Block.ID, sb.ContentHash, sb.ContextHash))
 		}
 		ResolveItemBlockKeys(item.ID, itemName, blocks, priors)
+		if gate, ok := ImportGateOn(ctx); ok {
+			gate.Govern(itemName, blocks, HeldByUnit(rows))
+		}
 	}
 	keep := ItemBlockKeys(itemName, blocks)
 	if len(blocks) > 0 {
