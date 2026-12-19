@@ -27,6 +27,39 @@ func (e *ContextObjectExistsError) Error() string {
 // Is reports a match with ErrContextObjectExists.
 func (e *ContextObjectExistsError) Is(target error) bool { return target == ErrContextObjectExists }
 
+// ErrContextWriterHeld reports a put of a segment under a writer id another
+// account holds.
+var ErrContextWriterHeld = errors.New("another account holds that writer id")
+
+// ContextWriterHeldError names the writer id a put was refused on. It matches
+// ErrContextWriterHeld under errors.Is.
+type ContextWriterHeldError struct {
+	Writer string
+}
+
+func (e *ContextWriterHeldError) Error() string {
+	return ErrContextWriterHeld.Error() + ": " + e.Writer
+}
+
+// Is reports a match with ErrContextWriterHeld.
+func (e *ContextWriterHeldError) Is(target error) bool { return target == ErrContextWriterHeld }
+
+// ContextWriterStore is the capability of a context object store that ties
+// each writer id of a project's log to one account. A put that creates a
+// segment holds its writer id for the pusher, on the transaction that stores
+// it, and a put
+// under a writer id another account holds is refused with a
+// *ContextWriterHeldError. A writer id a claim token held passes to the
+// member who redeemed the claim.
+type ContextWriterStore interface {
+	// CheckContextWriters answers as a put of the segments named would,
+	// without writing anything.
+	CheckContextWriters(ctx context.Context, projectID string, pushedBy Pusher, names []string) error
+	// RecordClaimRedeemer records that userID redeemed the claim of the
+	// unclaimed project projectID.
+	RecordClaimRedeemer(ctx context.Context, projectID, userID string) error
+}
+
 // ErrNoContextObject reports a context object the project does not hold.
 var ErrNoContextObject = errors.New("the project holds no context object by that name")
 
@@ -139,8 +172,9 @@ type ContextObjectStore interface {
 	// PutContextObjects creates the objects of batch in one transaction and
 	// stamps each new one with pushedBy. When one name is refused, no object
 	// of the batch is written and the error is a *ContextObjectExistsError
-	// naming it. A blob whose name is not the address of its bytes is
-	// refused before anything is written.
+	// naming it, or a *ContextWriterHeldError when the store ties writer ids
+	// to accounts (ContextWriterStore). A blob whose name is not the address
+	// of its bytes is refused before anything is written.
 	PutContextObjects(ctx context.Context, projectID string, pushedBy Pusher, batch []ContextObject) error
 	// DigestContextObjects returns the SHA256 digest of every object under
 	// dir, keyed by name. A reader compares it with the list it read before
@@ -180,6 +214,22 @@ var ErrNoContextProject = errors.New("no project by that id")
 func ContextObjects(cs ContentStore) (ContextObjectStore, bool) {
 	for cs != nil {
 		if s, ok := cs.(ContextObjectStore); ok {
+			return s, true
+		}
+		inner, ok := cs.(interface{ Unwrap() ContentStore })
+		if !ok {
+			return nil, false
+		}
+		cs = inner.Unwrap()
+	}
+	return nil, false
+}
+
+// ContextWriters returns the store's writer binding (ContextWriterStore),
+// looking through any decorator that wraps the store, as ContextObjects does.
+func ContextWriters(cs ContentStore) (ContextWriterStore, bool) {
+	for cs != nil {
+		if s, ok := cs.(ContextWriterStore); ok {
 			return s, true
 		}
 		inner, ok := cs.(interface{ Unwrap() ContentStore })

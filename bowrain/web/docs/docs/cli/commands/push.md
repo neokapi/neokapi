@@ -94,6 +94,24 @@ ref it was committed as. It is gitignored and survives deleting the checkout's `
 Deleting it loses an anonymous project's claim token. Otherwise the next push
 declares the tree again, and the server returns the items it is missing.
 
+## The project's context {#project-context}
+
+In a project claimed into a workspace, a push also sends the project's
+context: the rules, suggestions and decisions recorded on your machine that
+the server does not hold yet. It reads what other members shared first. If it
+cannot read the context, it sends nothing and tells you why.
+
+When you and another member changed the same term, the later change stands.
+Push names the term, so that you can check it.
+
+The server stores the content and the context together or not at all. If your
+role may not write what the push carries, the whole push is refused. The
+message gives the number of context operations, and `kapi context log` lists
+them. Ask a project admin for a role that may write the project's context, then
+push again.
+
+`--dry-run` and `--preview` exchange no context.
+
 ## Decisions the server accepts {#decisions-the-server-accepts}
 
 Push sends the project's committed decision record with the content it

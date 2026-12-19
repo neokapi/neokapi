@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"sync"
 )
@@ -22,7 +23,7 @@ import (
 // The host calls Prepare before it acquires a daemon, and Dispatch with a
 // live DaemonClient only when Prepare succeeds. Its Conn field is a
 // ready-to-use *grpc.ClientConn. The dispatcher MUST NOT close the
-// client — the pool owns its lifetime.
+// client: the pool owns its lifetime.
 type SourceConnectorDispatcher interface {
 	// Plugin returns the plugin name this dispatcher belongs to.
 	Plugin() string
@@ -124,5 +125,13 @@ func DispatchViaDaemon(ctx context.Context, pool *DaemonPool, plugin *Plugin, op
 	if err != nil {
 		return fmt.Errorf("acquire daemon for %q: %w", plugin.Name(), err)
 	}
-	return d.Dispatch(ctx, client, call)
+	if err := d.Dispatch(ctx, client, call); err != nil {
+		return err
+	}
+	if call.exchangesContext() {
+		if notice := NoContextExchangeNotice(plugin); notice != "" {
+			fmt.Fprintln(os.Stderr, notice)
+		}
+	}
+	return nil
 }

@@ -16,6 +16,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/workspace"
+	apiclient "github.com/neokapi/neokapi/host/venue/client"
 )
 
 // admitContext appends to a project's log through admission
@@ -173,12 +174,12 @@ func admissionRefusal(c *echo.Context, err error) (error, bool) {
 // contextOperationOrderCode answers, with status 400, a chained write whose
 // id does not follow the head of its kind or runs ahead of the server's
 // clock (contextop.RefusedOrder).
-const contextOperationOrderCode = "operation_order"
+const contextOperationOrderCode = apiclient.ContextOperationOrderCode
 
 // contextForeignActorCode answers, with status 403, a pushed operation
 // recorded as another account's work (contextop.RefusedActor).
-const contextForeignActorCode = "context_foreign_actor"
+const contextForeignActorCode = apiclient.ContextForeignActorCode
 
 // contextNoWriteCode answers a write by a principal that may not write to
 // the project's context, or by none, with status 403.
-const contextNoWriteCode = "context_no_write"
+const contextNoWriteCode = apiclient.ContextNoWriteCode

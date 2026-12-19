@@ -3176,4 +3176,46 @@ var Migrations = []storage.Migration{
 			ALTER TABLE unit_decisions ADD COLUMN IF NOT EXISTS verdict_at TIMESTAMPTZ;
 		`,
 	},
+	{
+		Version:     107,
+		Description: "the account each writer id of a project's log belongs to",
+		SQL: `
+			-- The account that holds each writer id of a project's log: the
+			-- member (holder_user) or, before anyone signed in, the claim
+			-- token of an unclaimed project (holder_claim). A put of a
+			-- segment inserts the row on the transaction that stores it, so
+			-- of two first pushes under one writer id the second finds the
+			-- first one's row. The server's own writer id has no row.
+			CREATE TABLE IF NOT EXISTS context_writers (
+				project_id   TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+				writer       TEXT NOT NULL,
+				holder_user  TEXT NOT NULL DEFAULT '',
+				holder_claim TEXT NOT NULL DEFAULT '',
+				PRIMARY KEY (project_id, writer)
+			);
+			-- The member who redeemed the claim of an unclaimed project, keyed
+			-- by the project, which is the claim's id. That member takes over
+			-- the writer ids the claim token held. A claim token is redeemed
+			-- once, and the row goes with the project, so a project created
+			-- later under the same id starts with no redeemer.
+			CREATE TABLE IF NOT EXISTS context_claim_redeemers (
+				project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+				user_id    TEXT NOT NULL
+			);
+			-- Each writer id already in a log is held by whoever pushed its
+			-- newest stamped segment.
+			INSERT INTO context_writers (project_id, writer, holder_user, holder_claim)
+			SELECT o.project_id, n.writer, o.pushed_by, CASE WHEN o.pushed_by <> '' THEN '' ELSE o.pushed_claim END
+			FROM (
+				SELECT project_id, split_part(name, '/', 2) AS writer, MAX(name) AS name
+				FROM context_objects
+				WHERE starts_with(name, 'log/') AND NOT pushed_server
+				  AND (pushed_by <> '' OR pushed_claim <> '')
+				  AND split_part(name, '/', 2) <> 'bowrain'
+				GROUP BY 1, 2
+			) n
+			JOIN context_objects o ON o.project_id = n.project_id AND o.name = n.name
+			ON CONFLICT DO NOTHING;
+		`,
+	},
 }

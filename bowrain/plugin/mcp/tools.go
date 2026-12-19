@@ -156,6 +156,10 @@ type MCPPushOutput struct {
 	FilesScanned int  `json:"files_scanned"`
 	DryRun       bool `json:"dry_run,omitempty"`
 	UpToDate     bool `json:"up_to_date,omitempty"`
+	// Context is the project context the call exchanged with the server: what
+	// it read and sent, why either did not happen, and the rules files it
+	// rewrote.
+	Context *venueconn.ContextExchange `json:"context,omitempty"`
 }
 
 type MCPPullInput struct {
@@ -171,6 +175,10 @@ type MCPPullOutput struct {
 	FilesWritten int  `json:"files_written,omitempty"`
 	DryRun       bool `json:"dry_run,omitempty"`
 	UpToDate     bool `json:"up_to_date,omitempty"`
+	// Context is the project context the call exchanged with the server: what
+	// it read and sent, why either did not happen, and the rules files it
+	// rewrote.
+	Context *venueconn.ContextExchange `json:"context,omitempty"`
 }
 
 type MCPLsInput struct {
@@ -228,7 +236,7 @@ func handleProjectStatus(ctx context.Context, a *cli.App, input MCPProjectInput)
 
 	conn, err := source.NewSourceConnector(ctx, a, proj, a.FormatReg)
 	if err != nil {
-		// No server configured — return local info only.
+		// No server configured: return local info only.
 		return nil, out, nil
 	}
 	defer conn.Close()
@@ -284,6 +292,7 @@ func handleProjectPush(ctx context.Context, a *cli.App, input MCPPushInput) (*mc
 		FilesScanned: rep.FilesScanned,
 		DryRun:       rep.DryRun,
 		UpToDate:     rep.UpToDate,
+		Context:      rep.Context,
 	}
 	return nil, out, err
 }
@@ -305,7 +314,7 @@ func handleProjectPull(ctx context.Context, a *cli.App, input MCPPullInput) (*mc
 		locales[i] = model.LocaleID(l)
 	}
 
-	result, err := conn.Pull(ctx, venueconn.PullOptions{
+	result, err := commands.PullProject(ctx, proj, conn, venueconn.PullOptions{
 		Locales: locales,
 		Force:   input.Force,
 		DryRun:  input.DryRun,
@@ -318,14 +327,11 @@ func handleProjectPull(ctx context.Context, a *cli.App, input MCPPullInput) (*mc
 		BlocksPulled: result.BlocksPulled,
 		LocalesCount: result.LocalesCount,
 		FilesWritten: result.FilesWritten,
+		DryRun:       result.DryRun,
+		UpToDate:     !result.DryRun && result.BlocksPulled == 0,
+		Context:      result.Context,
 	}
-	if input.DryRun {
-		out.DryRun = true
-	} else if result.BlocksPulled == 0 {
-		out.UpToDate = true
-	}
-
-	return nil, out, nil
+	return nil, out, result.ConceptsError
 }
 
 func handleProjectLs(ctx context.Context, a *cli.App, input MCPLsInput) (*mcp.CallToolResult, MCPLsOutput, error) {

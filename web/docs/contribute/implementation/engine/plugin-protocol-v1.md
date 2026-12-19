@@ -109,6 +109,14 @@ Schema is embedded at `core/plugin/manifest/schema.json` and returned by
 `manifest.SchemaJSON()`. A plugin's own build can therefore validate its
 manifest against the same schema that kapi uses.
 
+`capabilities.features` is an optional list of strings (`manifest.Feature*`).
+`context.exchange` states that the plugin's `pull`, `push` and `server-up`
+read and send the project's context. Without it, kapi runs the command and
+prints a notice that names `kapi context sync` and the update command
+(`pluginhost.NoContextExchangeNotice`). The connector's `PullRequest` sets
+`lists_context` when kapi prints the report itself. A daemon that does not see
+the field writes the report to its standard error.
+
 ### Manifest rules {#manifest-rules}
 
 The host enforces these rules at discovery time. If a manifest breaks any of

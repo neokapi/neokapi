@@ -13,6 +13,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/plugin/commands/output"
 	"github.com/neokapi/neokapi/cli"
 	"github.com/neokapi/neokapi/core/check"
+	"github.com/neokapi/neokapi/core/venue/connector"
 	"github.com/neokapi/neokapi/host/venue/project"
 	bconn "github.com/neokapi/neokapi/host/venue/source"
 	"github.com/spf13/cobra"
@@ -116,16 +117,29 @@ func executeLocalAction(cmd *cobra.Command, action project.ActionConfig, proj *p
 			return err
 		}
 		defer conn.Close()
-		_, err = transfer.Pull(cmd.Context(), conn, nil, false, false)
-		return err
+		pulled, err := PullProject(cmd.Context(), proj, conn, connector.PullOptions{})
+		if err != nil {
+			return err
+		}
+		connector.WriteContext(automationOutput(cmd), pulled.Context)
+		return pulled.ConceptsError
 
 	case "push":
 		fmt.Fprintln(automationOutput(cmd), "  Pushing content...")
-		_, conn, err := transfer.Push(cmd.Context(), app, proj, transfer.PushOptions{})
+		terms, exchange, err := planPush(cmd.Context(), proj)
+		if err != nil {
+			return err
+		}
+		pr, conn, err := transfer.Push(cmd.Context(), app, proj, transfer.PushOptions{Terms: terms})
 		if conn != nil {
 			conn.Close()
 		}
-		return err
+		if err != nil {
+			return withConflicts(err, exchange)
+		}
+		countSent(exchange, pr)
+		connector.WriteContext(automationOutput(cmd), exchange)
+		return nil
 
 	default:
 		fmt.Fprintf(automationOutput(cmd), "  Unknown action type: %s (skipping)\n", action.Type)
@@ -134,25 +148,19 @@ func executeLocalAction(cmd *cobra.Command, action project.ActionConfig, proj *p
 }
 
 // runFlowAction runs the flow a run_flow action names over the project's
-// collections, the way `kapi run <flow>` does with no --input: the recipe's
-// content, its locale passes, its standing bindings, the results committed to
-// the project store. The flow's own output, the findings its check steps
-// report included, prints in the output of the command that triggered it.
+// collections, as `kapi run <flow>` does with no --input. The flow's output,
+// the findings its check steps report included, prints in the output of the
+// command that triggered it.
 //
 // A flow that cannot run (an unknown name, a tool that fails to assemble or
-// fails part way) fails the action whatever the config says, as a server
-// rule's run_flow step fails with its reason. fail_on_error decides what the
-// flow's findings do: true aborts the command with the findings summary and
-// the gate exit code, unset or false reports them and continues, which is
-// what `kapi run` itself does.
+// fails part way) always fails the action. fail_on_error decides what the
+// flow's findings do. True aborts the command with the findings summary and
+// the gate exit code. Unset or false reports them and continues.
 //
-// A gate over checks that did not run has nothing to pass. That is a check
-// step that read no content block, which `kapi check` reports as
-// nothing_to_check, and a flow that holds no check step at all, which leaves
-// the content in scope unchecked (content_not_checked). fail_on_error treats
-// both as it treats findings: true aborts the command with the cause and the
-// exit code `kapi check` uses when a check did not run, unset or false reports
-// the cause and continues. Findings take precedence when a run has both.
+// fail_on_error applies in the same way to checks that did not run: a check
+// step that read no content block (nothing_to_check), and a flow with no check
+// step (content_not_checked). True aborts with the cause and the exit code
+// `kapi check` uses for it. Findings take precedence when a run has both.
 func runFlowAction(cmd *cobra.Command, action project.ActionConfig, proj *project.Project) error {
 	flowName := strings.TrimSpace(action.Config["flow"])
 	if flowName == "" {

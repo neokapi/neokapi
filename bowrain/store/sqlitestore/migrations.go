@@ -1693,6 +1693,36 @@ var storeMigrations = []storage.Migration{
 			return addMissingColumns(ctx, tx, "unit_decisions", []string{"verdict_at TEXT"})
 		},
 	},
+	{
+		Version:     70,
+		Description: "the account each writer id of a project's log belongs to",
+		SQL: `
+			-- Mirrors bowrain/store/migrations.go version 107.
+			CREATE TABLE IF NOT EXISTS context_writers (
+				project_id   TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+				writer       TEXT NOT NULL,
+				holder_user  TEXT NOT NULL DEFAULT '',
+				holder_claim TEXT NOT NULL DEFAULT '',
+				PRIMARY KEY (project_id, writer)
+			);
+			CREATE TABLE IF NOT EXISTS context_claim_redeemers (
+				project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+				user_id    TEXT NOT NULL
+			);
+			INSERT INTO context_writers (project_id, writer, holder_user, holder_claim)
+			SELECT o.project_id, n.writer, o.pushed_by, CASE WHEN o.pushed_by <> '' THEN '' ELSE o.pushed_claim END
+			FROM (
+				SELECT project_id, substr(name, 5, instr(substr(name, 5), '/') - 1) AS writer, MAX(name) AS name
+				FROM context_objects
+				WHERE substr(name, 1, 4) = 'log/' AND pushed_server = 0
+				  AND (pushed_by <> '' OR pushed_claim <> '')
+				GROUP BY 1, 2
+			) n
+			JOIN context_objects o ON o.project_id = n.project_id AND o.name = n.name
+			WHERE n.writer <> 'bowrain'
+			ON CONFLICT DO NOTHING;
+		`,
+	},
 }
 
 // addMissingColumns adds each column definition to table unless the table

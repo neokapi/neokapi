@@ -252,7 +252,20 @@ type Capabilities struct {
 	// omit it (doctor still verifies their binary presence and version). It
 	// keeps per-plugin self-check verbs off the top-level command surface.
 	SelfCheck bool `json:"selfcheck,omitempty"`
+
+	// Features names behaviour of the plugin's commands that an earlier
+	// release of it lacks (the Feature* constants). kapi reads it to say
+	// what an older plugin leaves undone. A name kapi does not know is
+	// ignored.
+	Features []string `json:"features,omitempty"`
 }
+
+// FeatureContextExchange names a source-connector plugin whose pull, push and
+// server-up read and send the project's context.
+const FeatureContextExchange = "context.exchange"
+
+// HasFeature reports whether the plugin declares the feature.
+func (c Capabilities) HasFeature(name string) bool { return slices.Contains(c.Features, name) }
 
 // ConfigNamespace declares a dotted key prefix a plugin owns in `kapi config`,
 // so a user configures every part of kapi through one verb:
