@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"sort"
 
@@ -305,6 +306,14 @@ func applyStagedPush(
 	// block names an item.
 	gov.vetSources(staged)
 
+	// Who wrote each translation of every item this push may change, before
+	// it stores, prunes or retires any, so a writer whose wording leaves its
+	// path with this push is still known where the wording arrives.
+	writersBefore, err := tx.WritersOf(ctx, projectID, stream, changedItems(staged, declared, plan.Removals, writes))
+	if err != nil {
+		return nil, err
+	}
+
 	for _, g := range staged {
 		// Governance has judged every staged block above, and the declared
 		// tree below orders and prunes the item whatever is written here. The
@@ -407,7 +416,7 @@ func applyStagedPush(
 	// holds once the blocks are in and before the writes below record the
 	// pusher: a writer at another path whose wording this push brought here
 	// is credited with it, whatever the push declared.
-	if err := tx.CreditMovedWriters(ctx, projectID, stream, gov.actor, touchedTranslations(staged, writes)); err != nil {
+	if err := tx.CreditMovedWriters(ctx, projectID, stream, gov.actor, touchedTranslations(staged, writes), writersBefore); err != nil {
 		return nil, fmt.Errorf("credit the writers of the translations the push moved: %w", err)
 	}
 
@@ -683,6 +692,28 @@ func checkExpectedHashes(g stagedGroup, rows []*venue.StoredBlock) error {
 		}
 	}
 	return nil
+}
+
+// changedItems names every item a push may store into, prune or retire: the
+// items its blocks and writes name, every item it declares and every item it
+// retires.
+func changedItems(staged []stagedGroup, declared venue.Tree, removals []string, writes []venue.EditionWrite) []string {
+	seen := map[string]bool{}
+	for _, g := range staged {
+		if g.ItemName != "" {
+			seen[g.ItemName] = true
+		}
+	}
+	for name := range declared {
+		seen[name] = true
+	}
+	for _, name := range removals {
+		seen[name] = true
+	}
+	for _, w := range writes {
+		seen[w.ItemName] = true
+	}
+	return slices.Sorted(maps.Keys(seen))
 }
 
 // touchedTranslations names every translation a push stores or writes: each

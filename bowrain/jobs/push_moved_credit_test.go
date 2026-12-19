@@ -153,3 +153,46 @@ func TestAWriterIsCreditedWhenTheirWordingIsCopiedAndThenReplacedInALaterPush(t 
 	assert.Equal(t, venue.RefusedMovedOwnWork, refusedFor(report, beforeMov), "%+v", report)
 	assert.Equal(t, model.TargetStatusTranslated, p.status(t, beforeMov, "hello"))
 }
+
+func TestAWriterIsCreditedWhenTheirWordingLeavesItsPathAndArrivesAtAnother(t *testing.T) {
+	for name, gone := range map[string]map[string][]*model.Block{
+		// b.json is deleted.
+		"the file is deleted": {},
+		// b.json stays without the paragraph.
+		"the paragraph is deleted": {"b.json": {bye()}},
+		// b.json keeps the paragraph without its French translation.
+		"the translation is dropped": {"b.json": {untranslatedEvening()}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			const writer, mover = "u-writer", "u-mover"
+			p := newMovedProject(t)
+			p.push(t, treePush{actor: writer, mayReview: true, mode: platauth.SoDBlock, send: []string{"b.json"},
+				files: map[string][]*model.Block{
+					beforeMov: {hello("Bonjour", model.TargetStatusEstablished), bye()},
+					"b.json":  {evening(model.TargetStatusTranslated)},
+				},
+				writes: []venue.EditionWrite{byHand("b.json", "Bonsoir", "Good evening")}})
+
+			// One push takes the wording out of b.json and puts it in en.json,
+			// declaring no writes.
+			after := map[string][]*model.Block{beforeMov: {evening(model.TargetStatusTranslated), bye()}}
+			send := []string{beforeMov}
+			for path, blocks := range gone {
+				after[path] = blocks
+				send = append(send, path)
+			}
+			p.push(t, treePush{actor: mover, mayReview: true, mode: platauth.SoDBlock, send: send, files: after})
+
+			report := approve(p, t, writer, after, beforeMov, "Bonsoir", "Good evening")
+			assert.Equal(t, venue.RefusedMovedOwnWork, refusedFor(report, beforeMov), "%+v", report)
+			assert.Equal(t, model.TargetStatusTranslated, p.status(t, beforeMov, "hello"))
+		})
+	}
+}
+
+// untranslatedEvening is evening with no French translation.
+func untranslatedEvening() *model.Block {
+	b := evening(model.TargetStatusTranslated)
+	b.RemoveEdition(model.Variant("fr"))
+	return b
+}

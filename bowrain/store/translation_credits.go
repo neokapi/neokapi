@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
@@ -23,17 +24,19 @@ import (
 // or replaces the writer a path records.
 //
 // Credits follow from what a push stores, not from the edition writes it
-// declares, so a push that declares none credits the same people. Over the
-// translations a push touched, once its blocks are stored and before its
-// writes are recorded:
+// declares, so a push that declares none credits the same people. The push
+// reads edition_writers over every item it stores, prunes or retires before
+// it writes any (WritersOf), so a writer whose block or file the push removes
+// still counts. Over the translations the push touched and every path that
+// snapshot names, once its blocks are stored and before its writes are
+// recorded:
 //
-//   - a translation that holds a revision its path's edition_writers row does
-//     not record arrived in this push. Every other path's recorded writer of
-//     that revision, other than the pusher, whose path no longer holds it, is
-//     credited with it;
+//   - a translation that holds a revision its path's edition_writers row did
+//     not record arrived in this push. Every writer of that revision recorded
+//     at another path, other than the pusher, is credited with it;
 //   - a path whose recorded revision it no longer holds gave that revision
 //     up. Its writer is credited at every other path that still holds the
-//     revision and records another writer for it, or none.
+//     revision and records another writer for it.
 
 // itemUnitVariant names one translation of a unit at one path.
 type itemUnitVariant struct{ item, unit, variant string }
@@ -55,35 +58,63 @@ type heldTranslation struct{ blockID, revision string }
 type translationCredit struct{ blockID, variant, revision, author string }
 
 // CreditMovedWriters implements platstore.PushApplier.
-func (a pushApply) CreditMovedWriters(ctx context.Context, projectID, stream, pusher string, touched []platstore.TranslationRef) error {
-	if len(touched) == 0 {
+func (a pushApply) CreditMovedWriters(ctx context.Context, projectID, stream, pusher string, touched []platstore.TranslationRef, before []platstore.RecordedWriter) error {
+	if len(touched) == 0 && len(before) == 0 {
 		return nil
 	}
 	if err := a.hold(ctx, projectID, stream); err != nil {
 		return err
 	}
-	return creditMovedWriters(ctx, a.tx, projectID, storeutil.DefaultStream(stream), pusher, touched)
+	return creditMovedWriters(ctx, a.tx, projectID, storeutil.DefaultStream(stream), pusher, touched, before)
+}
+
+// WritersOf implements platstore.PushApplier.
+func (a pushApply) WritersOf(ctx context.Context, projectID, stream string, items []string) ([]platstore.RecordedWriter, error) {
+	if len(items) == 0 {
+		return nil, nil
+	}
+	if err := a.hold(ctx, projectID, stream); err != nil {
+		return nil, err
+	}
+	rows, err := a.tx.QueryContext(ctx,
+		`SELECT item_name, unit, variant, revision, author FROM edition_writers
+		 WHERE project_id=$1 AND stream=$2 AND item_name=ANY($3)`,
+		projectID, storeutil.DefaultStream(stream), items)
+	if err != nil {
+		return nil, fmt.Errorf("read who wrote the translations a push changes: %w", err)
+	}
+	recorded, err := scanRecordedWriters(rows)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]platstore.RecordedWriter, len(recorded))
+	for i, r := range recorded {
+		out[i] = platstore.RecordedWriter{
+			ItemName: r.at.item, Unit: r.at.unit, Variant: r.at.variant,
+			Revision: r.revision, Author: r.author,
+		}
+	}
+	return out, nil
 }
 
 // creditMovedWriters records the credits the translations a push touched
-// give, on tx.
-func creditMovedWriters(ctx context.Context, tx Runner, projectID, stream, pusher string, touched []platstore.TranslationRef) error {
+// give, on tx. before is edition_writers over the items the push changes, as
+// it stood before the push wrote any.
+func creditMovedWriters(ctx context.Context, tx Runner, projectID, stream, pusher string, touched []platstore.TranslationRef, before []platstore.RecordedWriter) error {
 	paths := map[itemUnitVariant]bool{}
 	for _, t := range touched {
 		if t.ItemName != "" && t.Unit != "" && t.Variant != "" {
 			paths[itemUnitVariant{t.ItemName, t.Unit, t.Variant}] = true
 		}
 	}
+	priorAt := make(map[itemUnitVariant]recordedWriter, len(before))
+	for _, b := range before {
+		at := itemUnitVariant{b.ItemName, b.Unit, b.Variant}
+		paths[at] = true
+		priorAt[at] = recordedWriter{at: at, revision: b.Revision, author: b.Author}
+	}
 	if len(paths) == 0 {
 		return nil
-	}
-	prior, err := recordedWritersAt(ctx, tx, projectID, stream, paths)
-	if err != nil {
-		return err
-	}
-	priorAt := make(map[itemUnitVariant]recordedWriter, len(prior))
-	for _, r := range prior {
-		priorAt[r.at] = r
 	}
 	held, err := heldTranslations(ctx, tx, projectID, stream, paths)
 	if err != nil {
@@ -113,6 +144,13 @@ func creditMovedWriters(ctx context.Context, tx Runner, projectID, stream, pushe
 	if err != nil {
 		return err
 	}
+	// The rows of the blocks and files the push removed are gone from the
+	// table; the snapshot still has them.
+	for _, r := range priorAt {
+		if wanted[unitRevision{r.at.unit, r.at.variant, r.revision}] && !slices.Contains(others, r) {
+			others = append(others, r)
+		}
+	}
 	byRevision := map[unitRevision][]recordedWriter{}
 	more := map[itemUnitVariant]bool{}
 	for _, r := range others {
@@ -134,7 +172,7 @@ func creditMovedWriters(ctx context.Context, tx Runner, projectID, stream, pushe
 	var credits []translationCredit
 	for _, w := range arrived {
 		for _, o := range byRevision[unitRevision{w.at.unit, w.at.variant, w.revision}] {
-			if o.at == w.at || o.author == pusher || holds(o.at, o.revision) {
+			if o.at == w.at || o.author == pusher {
 				continue
 			}
 			credits = append(credits, translationCredit{held[w.at].blockID, w.at.variant, w.revision, o.author})
@@ -149,26 +187,6 @@ func creditMovedWriters(ctx context.Context, tx Runner, projectID, stream, pushe
 		}
 	}
 	return insertCredits(ctx, tx, projectID, stream, credits)
-}
-
-// recordedWritersAt reads what edition_writers records at paths.
-func recordedWritersAt(ctx context.Context, tx Runner, projectID, stream string, paths map[itemUnitVariant]bool) ([]recordedWriter, error) {
-	items := make([]string, 0, len(paths))
-	units := make([]string, 0, len(paths))
-	variants := make([]string, 0, len(paths))
-	for p := range paths {
-		items, units, variants = append(items, p.item), append(units, p.unit), append(variants, p.variant)
-	}
-	rows, err := tx.QueryContext(ctx,
-		`SELECT w.item_name, w.unit, w.variant, w.revision, w.author
-		 FROM unnest($3::text[], $4::text[], $5::text[]) AS v(item, unit, variant)
-		 JOIN edition_writers w ON w.project_id=$1 AND w.stream=$2
-		   AND w.item_name=v.item AND w.unit=v.unit AND w.variant=v.variant`,
-		projectID, stream, items, units, variants)
-	if err != nil {
-		return nil, fmt.Errorf("read who wrote the translations a push stores: %w", err)
-	}
-	return scanRecordedWriters(rows)
 }
 
 // recordedWritersOfRevisions reads the edition_writers rows, at any path,

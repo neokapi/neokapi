@@ -23,6 +23,14 @@ func storePush(t *testing.T, srv *Server, pid, author string, files map[string][
 	applier, ok := srv.ContentStore.(platstore.PushApplyStore)
 	require.True(t, ok, "the server's store applies pushes")
 	require.NoError(t, applier.ApplyPush(t.Context(), func(tx platstore.PushApplier) error {
+		items := make([]string, 0, len(files))
+		for item := range files {
+			items = append(items, item)
+		}
+		before, err := tx.WritersOf(t.Context(), pid, "main", items)
+		if err != nil {
+			return err
+		}
 		var touched []platstore.TranslationRef
 		for item, blocks := range files {
 			if _, err := tx.ReturnItem(t.Context(), pid, item, blocks); err != nil {
@@ -35,13 +43,13 @@ func storePush(t *testing.T, srv *Server, pid, author string, files map[string][
 				touched = append(touched, platstore.TranslationRef{ItemName: item, Unit: b.Name, Variant: "fr"})
 			}
 		}
-		if err := tx.CreditMovedWriters(t.Context(), pid, "main", author, touched); err != nil {
+		if err := tx.CreditMovedWriters(t.Context(), pid, "main", author, touched, before); err != nil {
 			return err
 		}
 		if _, err := tx.RecordEditionWrites(t.Context(), pid, "main", author, writes); err != nil {
 			return err
 		}
-		_, err := tx.RecordDirector(t.Context(), pid, "main", author)
+		_, err = tx.RecordDirector(t.Context(), pid, "main", author)
 		return err
 	}))
 }
