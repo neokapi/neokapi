@@ -20,6 +20,9 @@ type RoleTemplateRequest struct {
 
 // HandleListRoleTemplates returns all role templates for the workspace.
 func (s *Server) HandleListRoleTemplates(c *echo.Context) error {
+	if err := s.requireWorkspacePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	workspaceID, _ := c.Get("workspace_id").(string)
 	ctx := c.Request().Context()
 
@@ -46,6 +49,9 @@ func (s *Server) HandleListRoleTemplates(c *echo.Context) error {
 // HandleCreateRoleTemplate creates a custom role template. Admin/owner only.
 func (s *Server) HandleCreateRoleTemplate(c *echo.Context) error {
 	if err := s.requireRole(c, platauth.RoleAdmin, platauth.RoleOwner); err != nil {
+		return err
+	}
+	if err := s.requireWorkspacePermission(c, platauth.PermManageMembers); err != nil {
 		return err
 	}
 
@@ -103,6 +109,9 @@ func (s *Server) HandleUpdateRoleTemplate(c *echo.Context) error {
 	if err := s.requireRole(c, platauth.RoleAdmin, platauth.RoleOwner); err != nil {
 		return err
 	}
+	if err := s.requireWorkspacePermission(c, platauth.PermManageMembers); err != nil {
+		return err
+	}
 
 	var req RoleTemplateRequest
 	if err := c.Bind(&req); err != nil {
@@ -152,6 +161,9 @@ func (s *Server) HandleUpdateRoleTemplate(c *echo.Context) error {
 // HandleDeleteRoleTemplate deletes a custom (non-builtin) role template. Admin/owner only.
 func (s *Server) HandleDeleteRoleTemplate(c *echo.Context) error {
 	if err := s.requireRole(c, platauth.RoleAdmin, platauth.RoleOwner); err != nil {
+		return err
+	}
+	if err := s.requireWorkspacePermission(c, platauth.PermManageMembers); err != nil {
 		return err
 	}
 
