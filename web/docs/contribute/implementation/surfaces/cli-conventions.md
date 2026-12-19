@@ -164,7 +164,7 @@ Three exceptions are intentional:
 - **`kapi status` always exits 0.** Target-language drift is pending work, so
   the reporting command never fails on it. `kapi check --ship` is
   the explicit enforcement point; see
-  [the convergence model](/kapi/convergence).
+  [the update loop](/kapi/convergence).
 
 ## One config verb {#one-config-verb}
 

@@ -44,10 +44,10 @@ func (s *RuleStore) ListRules(ctx context.Context, projectID string) ([]StoredRu
 	return rules, rows.Err()
 }
 
-func (s *RuleStore) GetRule(ctx context.Context, id string) (*StoredRule, error) {
+func (s *RuleStore) GetRule(ctx context.Context, projectID, id string) (*StoredRule, error) {
 	row := s.db.QueryRowContext(ctx,
 		`SELECT id, project_id, name, trigger, conditions, actions, enabled, builtin, created_at, updated_at
-		 FROM automation_rules WHERE id = $1`, id)
+		 FROM automation_rules WHERE id = $1 AND project_id = $2`, id, projectID)
 	return scanRule(row)
 }
 
@@ -69,21 +69,23 @@ func (s *RuleStore) UpdateRule(ctx context.Context, rule *StoredRule) error {
 	now := time.Now().UTC()
 	_, err := s.db.ExecContext(ctx,
 		`UPDATE automation_rules SET name=$1, trigger=$2, conditions=$3, actions=$4, enabled=$5, updated_at=$6
-		 WHERE id=$7 AND builtin=FALSE`,
-		rule.Name, string(rule.Trigger), string(condJSON), string(actJSON), rule.Enabled, now, rule.ID)
+		 WHERE id=$7 AND project_id=$8 AND builtin=FALSE`,
+		rule.Name, string(rule.Trigger), string(condJSON), string(actJSON), rule.Enabled, now, rule.ID, rule.ProjectID)
 	return err
 }
 
-func (s *RuleStore) DeleteRule(ctx context.Context, id string) error {
+func (s *RuleStore) DeleteRule(ctx context.Context, projectID, id string) error {
 	_, err := s.db.ExecContext(ctx,
-		`DELETE FROM automation_rules WHERE id=$1 AND builtin=FALSE`, id)
+		`DELETE FROM automation_rules WHERE id=$1 AND project_id=$2 AND builtin=FALSE`, id, projectID)
 	return err
 }
 
-func (s *RuleStore) ToggleRule(ctx context.Context, id string, enabled bool) error {
+// ToggleRule enables or disables a rule of the project that is not built in.
+func (s *RuleStore) ToggleRule(ctx context.Context, projectID, id string, enabled bool) error {
 	now := time.Now().UTC()
 	_, err := s.db.ExecContext(ctx,
-		`UPDATE automation_rules SET enabled=$1, updated_at=$2 WHERE id=$3`, enabled, now, id)
+		`UPDATE automation_rules SET enabled=$1, updated_at=$2 WHERE id=$3 AND project_id=$4 AND builtin=FALSE`,
+		enabled, now, id, projectID)
 	return err
 }
 

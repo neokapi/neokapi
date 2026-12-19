@@ -212,7 +212,7 @@ would take the first unmatched prior with the same words, often from another
 document. The translation and review attached to that prior would then move to a
 different file. When the block's own document is searched first, the block keeps
 its own key. Repeated text inside one document keeps its keys in document order,
-which is the order a venue returns priors in.
+which is the order a server returns priors in.
 
 **Content is graded before context.** This resolves the ambiguous case. Suppose
 a paragraph is deleted and the one below moves into its place. Its words match
@@ -230,13 +230,13 @@ repeats a key that another block of the same read already has.
 **Matching uses the scope and new keys use the path.** The path part of
 a new key is `reconcile.DocumentKeyFor(path)`, the key a producer gives a
 document it reads for the first time. Matching runs in the document's resolved
-scope (see below). On a venue, the scope is the item's own id. Two streams can
+scope (see below). On a server, the scope is the item's own id. Two streams can
 store one file under two item rows, for example a pull request's overlay and
 main. A key built from the scope would therefore differ between them. A decision
 made on a new file in the overlay would then point to a block that main never
 stores. The path is the same on every stream and on both sides of a push. So a
-producer and a venue, or an overlay and main, build the same key for the same new
-block. Only blocks that match nothing get a new key, so no key that a venue
+producer and a server, or an overlay and main, build the same key for the same new
+block. Only blocks that match nothing get a new key, so no key that a server
 already stores changes. A file that moves keeps the keys of its blocks. A block
 that is new in the moved file gets a key built from the new path.
 
@@ -276,7 +276,7 @@ whole prior set. It processes paths in a fixed order, so two runs over the same
 tree produce the same keys. The resolved key is written to the block as
 `Block.Key` ([the content model](content-model.md)). `convergence.BlockKey` reads
 it, and falls back to the name when it is empty. The priors come from the
-venue's own tree (`venue.Tree.Priors()`), fetched before a push declares its
+server's own tree (`venue.Tree.Priors()`), fetched before a push declares its
 contents. They do not come from a local store, so a fresh clone resolves the same
 way as an existing checkout. A block that matches a prior takes that prior's key.
 When neither signal finds an available candidate, reconciliation assigns a new key.

@@ -225,7 +225,7 @@ func (s *Server) completeLocaleReviewTasks(ctx context.Context, proj *platstore.
 		if t.Data["locale"] != locale {
 			continue
 		}
-		if err := s.TaskStore.Complete(ctx, t.ID, completedBy); err != nil {
+		if err := s.TaskStore.Complete(ctx, t.WorkspaceID, t.ID, completedBy); err != nil {
 			slog.WarnContext(ctx, "review loop: complete review task failed", "task", t.ID, "error", err)
 			continue
 		}

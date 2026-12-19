@@ -558,6 +558,10 @@ const config: Config = {
             to: "/contribute/architecture/surfaces/in-app-help",
           },
           {
+            from: "/contribute/architecture/server/the-server-venue",
+            to: "/contribute/architecture/server/server-protocol",
+          },
+          {
             from: "/contribute/implementation/repo/agent-evaluation",
             to: "/contribute/implementation/assurance/agent-evaluation",
           },

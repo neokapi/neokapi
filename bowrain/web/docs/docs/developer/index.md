@@ -24,7 +24,7 @@ server must do: they link to them and describe only how Bowrain is built.
 | Resolve a member's authority or meter usage | [Workspace access](/developer/architecture/workspace-access) | [Request authority, audit and accounting](/developer/workspace-access) |
 | Change how a term reaches reviewers | [Context and review](/developer/architecture/context-and-review) | [Workspace views](/developer/context-storage), [plans and decks](/developer/review) |
 | Apply an edit or sync a branch | [Content and streams](/developer/architecture/content-and-streams) | [Content store](/developer/content-store) |
-| Decide what to run next | [Convergence](/developer/architecture/convergence) | [Reconciler](/developer/convergence) |
+| Decide what to run next | [The update loop](/developer/architecture/convergence) | [Reconciler](/developer/convergence) |
 | Execute a job or invoke a module | [Background execution](/developer/architecture/execution) | [Queues and runtimes](/developer/execution) |
 | React to a change | [Events and automation](/developer/architecture/events) | [Event system](/developer/events) |
 | Read from a content system | [Connectors](/developer/architecture/connectors) | [Interfaces and registration](/developer/connectors) |

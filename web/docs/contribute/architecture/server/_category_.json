@@ -7,6 +7,6 @@
   "link": {
     "type": "generated-index",
     "slug": "/contribute/architecture/server",
-    "description": "The contract a server meets so kapi can push, pull, converge and deliver through it."
+    "description": "The contract a server meets so kapi can push, pull, run the update loop and deliver through it."
   }
 }
