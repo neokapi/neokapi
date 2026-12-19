@@ -25,7 +25,7 @@ Set these under **Settings → CI/CD → Variables**:
 On a connected project (a recipe with a `server:` block), `kapi up` runs the
 loop on the **server**: the organization's AI keys, shared content memory, and
 terms are stored there, so the job needs no AI keys of its own. Only a
-local-venue run, a project with no `server:` block, or `kapi up --local`,
+local run, a project with no `server:` block, or `kapi up --local`,
 needs a provider key such as `ANTHROPIC_API_KEY` in the job. See
 [CI authentication](/cli/ci/overview#authenticating-a-runner).
 
@@ -117,5 +117,5 @@ include:
 
 - [The loop in CI](/cli/ci/overview): the surfaces map, the exit-code contract, and CI authentication
 - [The Bowrain GitHub App](/cli/ci/github-app): forge delivery with no pipeline, GitLab included
-- [`kapi up`](/cli/commands/up): flags, venue resolution, the run stream
+- [`kapi up`](/cli/commands/up): flags, choosing a local or remote run, the run stream
 - [Gate governed terms in CI](/cli/use-cases/brand-terminology-ci): governed terms as a merge gate

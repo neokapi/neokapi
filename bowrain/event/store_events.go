@@ -876,6 +876,16 @@ func (s *EventEmittingStore) DecisionProvenance(ctx context.Context, projectID, 
 	return ps.DecisionProvenance(ctx, projectID, stream)
 }
 
+// CarryDecisions forwards the optional DecisionProvenanceStore capability. No
+// event is emitted here, as for UpsertUnitDecisions.
+func (s *EventEmittingStore) CarryDecisions(ctx context.Context, projectID, stream string, carried []store.CarriedDecision) (int, []store.DecisionKey, error) {
+	ps, ok := s.inner.(store.DecisionProvenanceStore)
+	if !ok {
+		return 0, nil, fmt.Errorf("content store %T records no decision provenance", s.inner)
+	}
+	return ps.CarryDecisions(ctx, projectID, stream, carried)
+}
+
 var _ store.PushApplyStore = (*EventEmittingStore)(nil)
 
 // ApplyPush forwards the optional PushApplyStore capability. A governance

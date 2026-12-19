@@ -171,7 +171,7 @@ are in [Note: Workspace storage](../../implementation/context/workspace-storage.
     { label: "operation log", sub: "workspace.db", role: "annotate" },
     { label: "projector", sub: "core/projector", role: "tool" },
     { label: "typed stores", sub: "context store", role: "translate" },
-    { label: "graph copy", sub: "on convergence", role: "qa" },
+    { label: "graph copy", sub: "on each run", role: "qa" },
   ]}
   caption="Every authored write is first an operation. The projector applies operations to the typed stores in log order. The graph copy is built from the stores and the block cache."
 />
@@ -197,14 +197,14 @@ projector's writer so that replay can reproduce its change. Rebuilding a
 search index needs write access too, but changes no authored data and
 creates no operation.
 
-A hosted venue keeps its terms store as a projection of its projects' logs. A
+A server keeps its terms store as a projection of its projects' logs. A
 write is recorded as the same operation and is appended only through
 admission. The rows are the result of folding the admitted, judged
 operations. A row that no admitted operation produced is dropped and is never
-recorded on the venue's account. The venue records its voice profile writes
+recorded on the server's account. The server records its voice profile writes
 the same way and resolves governance by folding the log
 ([Context operations](context-operations.md#surfaces)). Under its own writer
-name, the venue writes only the closed set of system writes. No push may write
+name, the server writes only the closed set of system writes. No push may write
 under that name ([Context operations](context-operations.md#system-writes)).
 
 The operation format, checkpoints, the voice and forget semantics and the
@@ -293,7 +293,7 @@ pulls, merges by operation id and pushes. A transfer file
 (`kapi store export`, `kapi store import`) uses the same layout in one `.kpz`.
 
 The authority to approve a change depends on the source of those objects.
-A governing venue decides which writes it admits. When you import a
+A governing server decides which writes it admits. When you import a
 transfer file, the receiving workspace judges the operations by their
 recorded actors under its own policy. It must replay those operations
 because installing the sender's projection would bypass that judgement.
@@ -301,12 +301,12 @@ because installing the sender's projection would bypass that judgement.
 The remote layout, the adapters and the sync bookkeeping are in
 [Note: Workspace storage](../../implementation/context/workspace-storage.md#sharing-through-a-remote).
 
-### Hosted venue governance {#hosted-venue-governance}
+### Server governance {#hosted-venue-governance}
 
-A hosted venue has no checkout, so it reads the recipe's governance from the
+A server has no checkout, so it reads the recipe's governance from the
 project's log. A `governance.write` operation contains the recipe's
 governance part as one versioned document (`project.EncodeGovernance`). Beside
-it are the project settings that the recipe owns: the converge policy, the
+it are the project settings that the recipe owns: the `converge:` policy, the
 `translate_after` level and the term rules. The document is the recipe without
 the parts that govern nothing: flows, plugins and their requirements, gates,
 the preset, the context backend and platform keys. It contains the profiles
@@ -318,21 +318,21 @@ The operation records the governance it was written over. Its `Base` is the
 id of the `governance.write` that was the head when its author read it, so
 successive writes form a chain. Admission appends a write only over the
 current head ([Context operations](./context-operations.md#governance-writes)).
-The venue's governance document and the project's recipe settings are
-projections of the newest admitted write. The venue writes both in the
+The server's governance document and the project's recipe settings are
+projections of the newest admitted write. The server writes both in the
 transaction that accepts it (`projector.GovernanceAsOf`). No other writer
 changes either.
 
 kapi sends a `governance.write` with a push when the recipe's governance
-changed since the checkout last matched the venue, and the venue's governance
+changed since the checkout last matched the server, and the server's governance
 did not change ([Context operations](./context-operations.md#governance-writes)).
-The operation goes in the push's ledger part, beside every operation the venue
-does not have. The venue decodes the document into a `KapiProject`
+The operation goes in the push's ledger part, beside every operation the server
+does not have. The server decodes the document into a `KapiProject`
 (`project.DecodeGovernance`). It resolves through `ResolveGovernanceFor`,
 `TraceGovernance` and `CoordinatesAt`, the same resolver a checkout runs. Its
 checks, drafts and navigation results therefore resolve a point in the same
 way as a checkout of the same recipe. For a project whose log contains no
-admitted governance write, the venue resolves each collection at the point its
+admitted governance write, the server resolves each collection at the point its
 push recorded and traces nothing.
 
 ### The graph copy {#the-graph-copy-answers-traversals}
@@ -341,7 +341,7 @@ push recorded and traces nothing.
 labelled nodes, and labelled edges with optional time bounds.
 `core/contextgraph` owns the vocabulary (the labels, the scope tuple, the id
 scheme and the constructors). `host.MaterializeContextGraphInDB` writes the
-copy on the convergence path, after extraction commits. Its inputs are the
+copy during each `kapi up` run, after extraction commits. Its inputs are the
 block cache, the terms store, the decision ledger and the recipe. It is a
 derived copy: each pass clears and rebuilds its own project's subgraph. The
 `uses_term` edges depend on both the blocks and the terms, so a change to
@@ -400,7 +400,7 @@ The parse cache, the extraction batches, the overlays and `store.db` are
 rebuilt from the content files. A held-back locale's drafts are stored in the
 workspace home, so deleting the checkout's `work/` loses none of them. Data
 that no source can reproduce is stored beside `work/`: the redaction vault and
-a venue's sync state.
+a server's sync state.
 
 Deleting `<DataDir>/workspaces/` removes the authored context of every project
 that no backend stores. First push each project, or write it to a transfer

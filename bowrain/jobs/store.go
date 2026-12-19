@@ -715,6 +715,11 @@ func (s *jobStore) SetPushGovernance(ctx context.Context, jobID, report string) 
 	return nil
 }
 
+// pushJobsFilter selects the jobs of one push. The index on a job's push,
+// idx_jobs_push_id, covers only jobs with one, so the filter states that the
+// push id is not empty; without that a generic plan cannot take the index.
+const pushJobsFilter = `push_id = $1 AND push_id <> ''`
+
 // PushGovernance reads back what a push's review gate refused. The report is
 // written by the ingest job, the first job a push creates, so the read names
 // that row rather than whichever of the push's jobs sorts first.
@@ -722,7 +727,7 @@ func (s *jobStore) PushGovernance(ctx context.Context, pushID string) (string, e
 	var report string
 	err := s.db.QueryRowContext(ctx,
 		`SELECT governance_report FROM translation_jobs
-		 WHERE push_id = $1 AND item_name = $2 AND governance_report <> ''
+		 WHERE `+pushJobsFilter+` AND item_name = $2 AND governance_report <> ''
 		 LIMIT 1`, pushID, SyncPushItemName).Scan(&report)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
@@ -750,7 +755,7 @@ func (s *jobStore) PushParts(ctx context.Context, pushID string) (string, error)
 	var report string
 	err := s.db.QueryRowContext(ctx,
 		`SELECT parts_report FROM translation_jobs
-		 WHERE push_id = $1 AND item_name = $2 AND parts_report <> ''
+		 WHERE `+pushJobsFilter+` AND item_name = $2 AND parts_report <> ''
 		 LIMIT 1`, pushID, SyncPushItemName).Scan(&report)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
@@ -822,7 +827,7 @@ func (s *jobStore) DeleteUnstartedPushJobs(ctx context.Context, pushID string) (
 	}
 	res, err := s.db.ExecContext(ctx,
 		`DELETE FROM translation_jobs
-		 WHERE push_id = $1
+		 WHERE `+pushJobsFilter+`
 		   AND (status = 'queued'
 		        OR (status = 'failed' AND error LIKE 'skipped:%' AND done_blocks = 0))`, pushID)
 	if err != nil {
@@ -838,7 +843,7 @@ func (s *jobStore) ListJobsByPushID(ctx context.Context, pushID string) ([]*Tran
 				provider_config_id, model, push_id, step_id, status, progress, total_blocks, done_blocks,
 				tokens_used, error, created_at, updated_at, workspace_id, via_memory, via_ai, stream, created_by, redraft_block, error_class
 		 FROM translation_jobs
-		 WHERE push_id = $1
+		 WHERE `+pushJobsFilter+`
 		 ORDER BY created_at ASC`, pushID)
 	if err != nil {
 		return nil, fmt.Errorf("list jobs by push_id: %w", err)

@@ -1,6 +1,7 @@
 package sqlitestore
 
 import (
+	"database/sql"
 	"path/filepath"
 	"testing"
 
@@ -340,4 +341,30 @@ func TestStoreAssetVariantRequiresItsChangeLogEntry(t *testing.T) {
 		MimeType: "image/png",
 	})
 	require.Error(t, err, "a variant whose change-log entry failed must not report success")
+}
+
+// A variant belongs to its asset's project: storing or reading one through
+// another project finds no asset and changes nothing.
+func TestAssetVariantsAreScopedToTheAssetsProject(t *testing.T) {
+	s := newTestStore(t)
+	ctx := t.Context()
+	owner, other := createTestProject(t, s), createTestProject(t, s)
+
+	asset := &venue.Asset{BlobKey: "aabbccdd", MimeType: "image/png"}
+	require.NoError(t, s.StoreAsset(ctx, owner.ID, "main", asset))
+	require.NoError(t, s.StoreAssetVariant(ctx, owner.ID,
+		&venue.AssetVariant{AssetID: asset.ID, Locale: "fr-FR", BlobKey: "eeff0011", MimeType: "image/png"}))
+
+	err := s.StoreAssetVariant(ctx, other.ID,
+		&venue.AssetVariant{AssetID: asset.ID, Locale: "fr-FR", BlobKey: "99999999", MimeType: "image/png"})
+	require.ErrorIs(t, err, sql.ErrNoRows)
+	_, err = s.GetAssetVariant(ctx, other.ID, asset.ID, "fr-FR")
+	require.ErrorIs(t, err, sql.ErrNoRows)
+	listed, err := s.ListAssetVariants(ctx, other.ID, asset.ID)
+	require.NoError(t, err)
+	assert.Empty(t, listed)
+
+	got, err := s.GetAssetVariant(ctx, owner.ID, asset.ID, "fr-FR")
+	require.NoError(t, err)
+	assert.Equal(t, "eeff0011", got.BlobKey)
 }

@@ -3,7 +3,7 @@ id: push-and-pull
 sidebar_position: 2
 title: "Push, pull and the sync tree"
 description: "Architecture decision: how a checkout and a server exchange a project. A push compares the checkout's scan with the server's tree, uploads content-addressed chunks and commits one manifest. The manifest contains content, declared context, decisions, terms and context operations. A pull reads translations and decisions back in pages and writes them through the pull gate."
-keywords: [push, pull, sync tree, record hash, scope, manifest, chunk, ingest, freshness ref, compare-and-swap, pull gate, last known, release tag, server venue, architecture decision, neokapi]
+keywords: [push, pull, sync tree, record hash, scope, manifest, chunk, ingest, freshness ref, compare-and-swap, pull gate, last known, release tag, server protocol, architecture decision, neokapi]
 ---
 
 import { SwimlaneDiagram } from "@neokapi/docs-shared";
@@ -249,6 +249,19 @@ The server judges a moved file by the approvals it has at its earlier path, and
 a decision on a removed paragraph or file by the decision it still has on
 record. If the server cannot read what it holds, the push fails.
 
+The server records when each verdict was given, by its own clock
+(`UnitDecision.VerdictAt`), and sends that time with each record a pull
+returns. A pushed record names the verdict time the checkout last read. The
+server accepts a changed verdict only while that time is still the record's.
+Otherwise it keeps its own verdict, refuses the pushed one with
+`RefusedNewerVerdict`, and returns its record on the refusal. A record that
+names no time is refused only where it takes a rejection the server holds off
+the same wording. A block that states a rung without a record is refused only
+where it approves the wording the server holds a rejection of. Where two
+records of one unit meet, on a carry onto main or where a moved file lands on a
+path that kept decisions, the later verdict stands; of two given at the same
+time, the one that does not approve.
+
 The push response includes:
 
 - rejections counted by language, kind and reason;
@@ -256,8 +269,9 @@ The push response includes:
 - approvals the server recorded as proposals for a reviewer.
 
 Each reason is a stable string the checkout compares against. For each rejected
-verdict, the checkout resets its own record to the basis the server kept, so
-the next push does not send it again.
+verdict, the checkout resets its own record to the basis the server kept, or
+to the record the server returned with the refusal, so the next push does not
+send it again.
 The full rules are in
 [The review model](../surfaces/context-centric-review.md#a-push-carries-decisions-the-venue-settles-them).
 
@@ -379,7 +393,7 @@ server stores context and content together.
 
 ## Related {#related}
 
-- [The server venue](the-server-venue.md)
+- [Server protocol](server-protocol.md)
 - [Streams and previews](streams-and-previews.md)
 - [Block state and the decision record](../context/block-state-and-decisions.md)
 - [Freshness and the composite ref](../context/freshness.md)
@@ -390,4 +404,4 @@ server stores context and content together.
 
 ## Implementation notes {#implementation-notes}
 
-- [The server venue wire](../../implementation/server/server-wire.md#push): the tree, ref, push and pull routes and their bodies, context objects and assets.
+- [The server protocol wire](../../implementation/server/server-wire.md#push): the tree, ref, push and pull routes and their bodies, context objects and assets.

@@ -207,7 +207,7 @@ processing:
 1. **Extract.** `kapi extract` redacts each source before memory pre-fill and
    writes the batch sidecar. Merge always restores the incoming source. It
    restores the target unless configured otherwise.
-2. **Ingest.** The push to a venue redacts each file as it reads it, and
+2. **Ingest.** The push to a server redacts each file as it reads it, and
    stores the originals in the project vault.
 3. **The flow placement gate.** In a project that declares redaction, the
    gate rejects two kinds of flow: a flow that sends source to a remote

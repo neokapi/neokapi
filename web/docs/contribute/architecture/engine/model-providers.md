@@ -376,10 +376,10 @@ Precedence, for every step of every flow a run executes (`kapi up`, `kapi run`,
 A step that sets its own provider keeps it, so a flow that compares two
 providers still compares them. The run prints a note for each flag that a step
 overrode with its own value. `host.seedRunConfig` applies the rule in one
-place. `ResolveProjectFlow` and the convergence flow resolve through it. The
+place. `ResolveProjectFlow` and the flow of `kapi up` resolve through it. The
 AI-setup check (`ProjectFlowNeedsAISetup`) uses the same run configuration, so
 kapi never prompts you to set up a provider when you passed `--provider`. The
-desktop passes no run flags. The server venue runs with the provider configured
+desktop passes no run flags. A run on the server uses the provider configured
 for its workspace, so `kapi up` rejects a run flag there and suggests
 `--local`.
 

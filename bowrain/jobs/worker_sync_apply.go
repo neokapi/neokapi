@@ -294,9 +294,11 @@ func applyStagedPush(
 		}
 	}
 
-	// The gate was opened by what the ledger held before this transaction. A
-	// decision recorded since then can need an answer it did not prepare.
-	if err := gov.answersFor(held, decisions); err != nil {
+	// The gate judges by the rows and the ledger as they stand on this
+	// transaction, with the moved files at their new paths. A translation or a
+	// decision that changed since the gate was prepared can need an answer it
+	// does not have.
+	if err := gov.judgeBy(ctx, tx, projectID, stream, staged, decisions, held); err != nil {
 		return nil, err
 	}
 
@@ -312,6 +314,12 @@ func applyStagedPush(
 	// than stored and undone later. The content is untouched: a push moves
 	// content, and only the verdict on it is the platform's to withhold or to
 	// keep.
+	// A verdict the venue recorded after the producer read the unit stands
+	// against the pushed one, before the gate judges what remains.
+	decisions, err := gov.keepNewerVerdicts(ctx, tx, projectID, stream, staged, decisions, held)
+	if err != nil {
+		return nil, err
+	}
 	gov.vetTargets(staged)
 	// A block's own source approval goes to the same gate, whether or not the
 	// block names an item.

@@ -191,7 +191,7 @@ term rules and protected spans that apply across the placements. With no
 placement it uses the file's governance. Selector order cannot choose a
 different voice.
 
-A draft records its governing context. A checkout and a hosted venue with
+A draft records its governing context. A checkout and a server with
 the same governance document and context must agree on the fingerprint
 for a block in a given language. Review and the staleness check resolve
 the block again, so a mobile rule can affect a shared button without
@@ -355,7 +355,7 @@ the recipe governance that a push sends. A channel's surface and a content
 item's kind and hard limits therefore apply in the server's check, its
 translate prompt and its review context. The surface profiles and the
 allowance reach the server in the project's operation log, in the same way
-as the voice profiles. The op-log projector folds them for a venue that has
+as the voice profiles. The op-log projector folds them for a server that has
 the log and no store. If a server attaches no profiles, it resolves a surface
 as a coordinate with no guidance and no allowance.
 
