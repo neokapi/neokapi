@@ -2,52 +2,49 @@ package server
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"strings"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/principal"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 )
 
 // The source-review summons: how a source change that needs a decision reaches
 // the people entitled to make it.
 //
-// Both venues that open a source-review task — a reviewer's proposed source
-// change (handlers_source_proposals.go) and a run held below the translate_after level
-// (createSourceReviewTask, driven by the convergence orchestrator) — must reach
-// every entitled member, not the first one found. Telling only one leaves
-// everybody else equally entitled to settle the source unaware, and if that one
-// person is away the source sits unsettled with the run parked behind it and no
-// second name to escalate to.
+// A reviewer's proposed source change (handlers_source_proposals.go) and a run
+// held below the translate_after level (createSourceReviewTask) both open a
+// source-review task and tell every entitled member, so one absent member
+// cannot leave the source unsettled.
 //
-// sourceOwners is the source-side counterpart of changeSetReviewers: EVERY
-// member whose effective permissions for the project include PermEditSource,
-// resolved exactly as ProjectAccessMiddleware resolves them — explicit project
-// membership (or a group binding) first, the workspace role as the fallback,
-// honouring a per-workspace role override — so the reach can never disagree
-// with the rights that gate the decision.
-//
-// Task-assignment semantics follow the change-set summons: ONE task, assigned
-// to the first eligible owner so it has a name on it, left unassigned but
-// visible in the queue when there is none, and a notification to every eligible
-// owner so the work is not invisible to the rest of them.
+// The reach is every member whose effective permissions on the project, as
+// the principal resolver computes them, include PermEditSource and
+// PermViewContent. One task goes to the first of them, or stays unassigned in
+// the queue; each of them gets a notification.
 
 // sourceOwners lists the users who may edit a project's source content, in a
-// stable order (workspace roster first). Returns nil when nobody qualifies —
-// which is a real answer, not a failure: the task still lands in the queue.
+// stable order (workspace roster first). It returns nil when nobody qualifies,
+// and the task still lands in the queue.
 func (s *Server) sourceOwners(ctx context.Context, proj *platstore.Project) []string {
 	if s.AuthStore == nil || proj == nil || proj.ID == "" {
 		return nil
 	}
 	var out []string
-	seen := map[string]bool{}
-	add := func(userID string, perms platauth.Permission) {
-		if userID == "" || seen[userID] || !perms.Has(platauth.PermEditSource) {
+	considered := map[string]bool{}
+	consider := func(userID string, role platauth.Role) {
+		if userID == "" || considered[userID] {
 			return
 		}
-		seen[userID] = true
-		out = append(out, userID)
+		considered[userID] = true
+		// The summons names the content, so it goes only to someone who
+		// may also see it.
+		perms := s.projectPermissionsFor(ctx, proj, userID, role)
+		if perms.Has(platauth.PermEditSource) && perms.Has(platauth.PermViewContent) {
+			out = append(out, userID)
+		}
 	}
 
 	if proj.WorkspaceID != "" {
@@ -60,7 +57,7 @@ func (s *Server) sourceOwners(ctx context.Context, proj *platstore.Project) []st
 			if m == nil {
 				continue
 			}
-			add(m.UserID, s.projectPermissionsFor(ctx, proj, m.UserID, m.Role))
+			consider(m.UserID, m.Role)
 		}
 	}
 
@@ -77,23 +74,32 @@ func (s *Server) sourceOwners(ctx context.Context, proj *platstore.Project) []st
 		if pm == nil {
 			continue
 		}
-		add(pm.UserID, s.projectPermissionsFor(ctx, proj, pm.UserID, ""))
+		consider(pm.UserID, "")
 	}
 	return out
 }
 
-// projectPermissionsFor resolves one user's effective permissions on a project
-// the way ProjectAccessMiddleware does: an explicit project membership (or
-// group role binding) decides, and only when the user has neither does the
-// workspace role — with its per-workspace override — stand in.
+// projectPermissionsFor is one user's effective permissions on a project, as
+// the principal resolver answers them for a request: the explicit project
+// membership or group binding, else the workspace role with its override, less
+// the deny rules that apply. A read that fails leaves the user out of the
+// summons, so a deny rule nobody could read tells no one about the content.
 func (s *Server) projectPermissionsFor(ctx context.Context, proj *platstore.Project, userID string, wsRole platauth.Role) platauth.Permission {
 	if userID == "" {
 		return 0
 	}
-	if resolved, err := s.AuthStore.ResolveProjectPermissions(ctx, proj.ID, userID); err == nil && resolved != nil {
-		return resolved.Permissions
+	p, err := s.resolvePrincipal(ctx, principal.Request{
+		UserID: userID, ProjectID: proj.ID, WorkspaceID: proj.WorkspaceID,
+		Role: wsRole, ScopesRead: true,
+	})
+	if err != nil {
+		if !errors.Is(err, principal.ErrNoMember) {
+			slog.WarnContext(ctx, "source summons: cannot resolve the member's permissions; the member is not told",
+				"project", proj.ID, "user_id", userID, "error", err)
+		}
+		return 0
 	}
-	return s.workspaceRolePermissions(ctx, proj.WorkspaceID, wsRole)
+	return p.Project
 }
 
 // notifySourceOwners persists and pushes one notification per eligible source
@@ -194,8 +200,8 @@ func (s *Server) userIDForDecider(ctx context.Context, decidedBy string) string 
 
 // notifyDemotedApprovers tells the reviewers whose approvals a proposed source
 // change would undo, minus anyone already summoned as a source owner (they have
-// the fuller message). The wording is theirs, not the owner's: they are not
-// being asked to decide, they are being told their decision is at stake.
+// the fuller message). The wording addresses them as approvers: it tells them
+// their decision is at stake and asks for no decision.
 func (s *Server) notifyDemotedApprovers(ctx context.Context, task *bstore.Task, owners, approvers []string) {
 	if s.NotificationDispatcher == nil || task == nil || len(approvers) == 0 {
 		return
