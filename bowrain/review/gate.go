@@ -113,7 +113,7 @@ type Gate struct {
 	mode    platauth.SoDMode
 	authors map[platstore.TargetRef]string
 
-	violations int
+	violations map[platstore.TargetRef]bool
 }
 
 // Open reads the workspace policy and, when it is on, the authorship for the
@@ -161,7 +161,7 @@ func (g *Gate) Violations() int {
 	if g == nil {
 		return 0
 	}
-	return g.violations
+	return len(g.violations)
 }
 
 // Mode is the workspace policy this pass is judged under.
@@ -251,7 +251,10 @@ func (g *Gate) vetSoD(blockID, variant, locale, author string) error {
 	if author == "" || author != g.cfg.Actor {
 		return nil // machine-authored, or somebody else's writing
 	}
-	g.violations++
+	if g.violations == nil {
+		g.violations = map[platstore.TargetRef]bool{}
+	}
+	g.violations[platstore.TargetRef{BlockID: blockID, Locale: variant}] = true
 	if !g.cfg.Silent && g.cfg.Record != nil {
 		g.cfg.Record("approve_block:"+blockID+":"+variant, g.mode, 1)
 	}
