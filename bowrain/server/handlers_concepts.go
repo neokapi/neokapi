@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -1338,23 +1339,45 @@ func (s *Server) HandleExportConceptsJSON(c *echo.Context) error {
 // requireVisibleConcept answers 404 when the concept the path names is
 // limited to projects of which the caller may view none
 // (termscope.VisibleTo), the same answer as for a concept that does not
-// exist. A concept the store does not hold passes: its history, comments and
-// observations stay readable after it is deleted. After writing a response
-// it returns a non-nil error, so the handler stops.
+// exist. For a concept the store no longer holds, the scope is the one the
+// newest revision in its history records (knowledge.ConceptRevision.Scope),
+// and a concept whose history records none counts as one of the whole
+// workspace. After writing a response it returns a non-nil error, so the
+// handler stops.
 func (s *Server) requireVisibleConcept(c *echo.Context) error {
 	if s.wsStores == nil {
 		return nil
 	}
-	tb, err := s.wsStores.getTerms(c.Request().Context(), c.Param("ws"))
+	ctx := c.Request().Context()
+	cid := c.Param("cid")
+	tb, err := s.wsStores.getTerms(ctx, c.Param("ws"))
 	if err != nil {
 		return serverErrStatus(c, http.StatusServiceUnavailable, err)
 	}
-	concept, ok, err := tb.GetConcept(c.Request().Context(), c.Param("cid"))
+	concept, ok, err := tb.GetConcept(ctx, cid)
 	if err != nil {
 		return serverErr(c, err)
 	}
-	if ok && !termscope.VisibleTo(concept, s.viewableProjects(c)) {
-		_ = c.JSON(http.StatusNotFound, ErrorResponse{Error: fmt.Sprintf("concept %q not found", c.Param("cid"))})
+	var projects []string
+	switch {
+	case ok:
+		projects = termscope.Projects(concept)
+	case s.KnowledgeStore != nil:
+		wsID, _ := c.Get("workspace_id").(string)
+		revs, err := s.KnowledgeStore.ListRevisions(ctx, wsID, cid)
+		if err != nil {
+			return serverErr(c, err)
+		}
+		for _, rev := range slices.Backward(revs) {
+			if ps, known := rev.Scope(); known {
+				projects = ps
+				break
+			}
+		}
+	}
+	visible := s.viewableProjects(c)
+	if len(projects) > 0 && !slices.ContainsFunc(projects, visible) {
+		_ = c.JSON(http.StatusNotFound, ErrorResponse{Error: fmt.Sprintf("concept %q not found", cid)})
 		return errAnswered
 	}
 	return nil

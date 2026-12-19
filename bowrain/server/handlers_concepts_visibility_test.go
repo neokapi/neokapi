@@ -118,3 +118,63 @@ func TestConcepts_ListProjectParameterIsChecked(t *testing.T) {
 		assert.Equal(t, tc.want, do(t, s, http.MethodGet, "/api/v1/test/concepts"+tc.query, memberToken, ""), tc.query)
 	}
 }
+
+// deleteThroughChangeSet deletes a concept the way the workspace does: an
+// approved change-set with a concept.delete op, merged by the knowledge
+// engine, which records the deletion's revision.
+func deleteThroughChangeSet(t *testing.T, s *Server, cid string) {
+	t.Helper()
+	ctx := t.Context()
+	tb, err := s.wsStores.getTerms(ctx, "test")
+	require.NoError(t, err)
+	ks := s.KnowledgeStore
+	cs := &knowledge.ChangeSet{ID: "cs-del-" + cid, WorkspaceID: "test-ws", Name: "Retire " + cid, CreatedBy: "test-user"}
+	require.NoError(t, ks.CreateChangeSet(ctx, cs))
+	payload, err := json.Marshal(knowledge.ConceptDeletePayload{ConceptID: cid})
+	require.NoError(t, err)
+	op := knowledge.ChangeSetOp{WorkspaceID: "test-ws", ChangesetID: cs.ID, Op: knowledge.OpConceptDelete, Payload: payload}
+	require.NoError(t, knowledge.PinDeleteRevision(ctx, tb, &op))
+	require.NoError(t, ks.AppendOp(ctx, &op))
+	require.NoError(t, ks.SetChangeSetStatus(ctx, "test-ws", cs.ID, knowledge.ChangeSetInReview))
+	require.NoError(t, ks.SetChangeSetStatus(ctx, "test-ws", cs.ID, knowledge.ChangeSetApproved))
+	require.NoError(t, ks.AddReview(ctx, &knowledge.ChangeSetReview{
+		WorkspaceID: "test-ws", ChangesetID: cs.ID, Reviewer: "reviewer", Verdict: knowledge.VerdictApprove,
+	}))
+	loaded, err := ks.GetChangeSet(ctx, "test-ws", cs.ID)
+	require.NoError(t, err)
+	_, err = knowledge.NewEngine(nil, tb, ks).MergeChangeSet(ctx, "test-ws", ks, *loaded)
+	require.NoError(t, err)
+	_, ok, err := tb.GetConcept(ctx, cid)
+	require.NoError(t, err)
+	require.False(t, ok, "the concept is deleted")
+}
+
+// A deleted concept keeps the project scope it had: its story, observations
+// and comments answer 404 to a caller who may view none of its projects, and
+// stay readable to the owner. A deleted concept of the whole workspace stays
+// readable to the member.
+func TestConcepts_DeletedConceptKeepsItsScope(t *testing.T) {
+	s, ownerToken, memberToken := conceptVisibilityFixture(t)
+	ctx := t.Context()
+	for _, cid := range []string{"c-hidden", "c-all"} {
+		require.NoError(t, s.KnowledgeStore.AddComment(ctx, &knowledge.Comment{
+			WorkspaceID: "test-ws", ConceptID: cid, Body: "note on " + cid, Author: "test-user",
+		}))
+		require.NoError(t, s.KnowledgeStore.AddObservation(ctx, &knowledge.Observation{
+			WorkspaceID: "test-ws", ConceptID: cid, Kind: knowledge.ObservationCustomer, Quote: "seen", Source: "support",
+		}))
+		deleteThroughChangeSet(t, s, cid)
+	}
+
+	for _, path := range []string{"/story", "/observations", "/comments"} {
+		rec := memoryReq(t, s, http.MethodGet, "/api/v1/test/concepts/c-hidden"+path, memberToken, "")
+		assert.Equal(t, http.StatusNotFound, rec.Code, "member "+path+": "+rec.Body.String())
+
+		rec = memoryReq(t, s, http.MethodGet, "/api/v1/test/concepts/c-hidden"+path, ownerToken, "")
+		assert.Equal(t, http.StatusOK, rec.Code, "owner "+path+": "+rec.Body.String())
+		assert.Contains(t, rec.Body.String(), "c-hidden", "owner "+path)
+
+		rec = memoryReq(t, s, http.MethodGet, "/api/v1/test/concepts/c-all"+path, memberToken, "")
+		assert.Equal(t, http.StatusOK, rec.Code, "member, whole-workspace concept "+path+": "+rec.Body.String())
+	}
+}
