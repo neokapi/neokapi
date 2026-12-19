@@ -57,6 +57,13 @@ const (
 	// changes nothing about the one the venue holds now; the venue keeps its
 	// own record and sends it back when it holds one.
 	RefusedStaleRejection = "the rejection names a translation the platform no longer holds"
+	// RefusedNewerVerdict: the push carries a verdict that would replace one
+	// the venue recorded after the producer last read the unit's record. The
+	// record names the venue's verdict it was based on (UnitDecision.VerdictAt),
+	// and that is no longer the venue's verdict; a record that names none is
+	// refused only when it approves the wording the venue holds a rejection of.
+	// The venue keeps its verdict and sends it back on the next pull.
+	RefusedNewerVerdict = "the platform recorded a newer verdict on this translation: pull, then decide again"
 	// RefusedNoteTooLong: the decision states a note longer than
 	// MaxDecisionNote characters. The rest of the push lands; this decision
 	// does not, and the venue keeps the record it held.

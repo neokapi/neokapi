@@ -85,7 +85,7 @@ func (s *Server) HandleSyncPushInit(c *echo.Context) error {
 		return apiErr(c, status, msg)
 	}
 
-	diffEngine := bowsync.NewDiffEngine(s.ContentStore, s.SyncCache)
+	diffEngine := bowsync.NewDiffEngine(s.ContentStore, s.SyncCache).WithVoice(s.voiceHeld)
 
 	// The model generation is checked before anything else is computed: a push
 	// that would flatten what a richer kapi wrote is refused here, so the

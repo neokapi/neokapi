@@ -247,9 +247,16 @@ as the already-loaded profile. The two kinds of project fill different tiers.
 The tiers rank the same way for both.
 
 The locale, channel and persona overrides are applied once, at the end of the
-chain. A `--channel` flag overrides the recipe's channel for one call. An id
-that does not resolve is a configuration error. It is never silently
-ignored.
+chain. A `--channel` flag overrides the recipe's channel for one call.
+
+The most specific tier that binds an id decides. When the store holds no
+profile under that id, resolution stops with an `UnresolvedBindingError` that
+names the tier and the id. It never falls through to a broader tier, because
+that tier's profile is not the one bound at the point. Each caller reports the
+error where the voice is used. A check reports it as a failing finding that
+names the point and the id. A draft written without the voice says so in its
+output. When a server holds a collection binding that no longer resolves, the
+next push sends the collection's context again, so the binding is restored.
 
 ### Recipe or server {#the-recipe-authors-one-venue-applies}
 

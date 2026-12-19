@@ -95,9 +95,11 @@ func (s *AgentService) CreateConversation(ctx context.Context, workspaceID, user
 	return conv, nil
 }
 
-// GetConversation retrieves a conversation by ID.
-func (s *AgentService) GetConversation(ctx context.Context, id string) (*platagent.Conversation, error) {
-	return s.store.GetConversation(ctx, id)
+// GetConversation retrieves the owner's conversation with the id. Another
+// user's conversation, or one in another workspace, is
+// platagent.ErrConversationNotFound.
+func (s *AgentService) GetConversation(ctx context.Context, owner platagent.Owner, id string) (*platagent.Conversation, error) {
+	return s.store.GetConversation(ctx, owner, id)
 }
 
 // ListConversations returns paginated conversations for a user in a workspace.
@@ -107,21 +109,25 @@ func (s *AgentService) ListConversations(ctx context.Context, workspaceID, userI
 
 // DeleteConversation removes a conversation and all its messages.
 // Also releases any associated container and revokes tokens.
-func (s *AgentService) DeleteConversation(ctx context.Context, convID string) error {
+func (s *AgentService) DeleteConversation(ctx context.Context, owner platagent.Owner, convID string) error {
+	if _, err := s.store.GetConversation(ctx, owner, convID); err != nil {
+		return err
+	}
 	s.cleanupConversation(ctx, convID)
-	return s.store.DeleteConversation(ctx, convID)
+	return s.store.DeleteConversation(ctx, owner, convID)
 }
 
 // SendMessage persists a user message and generates a synchronous agent response.
 // Used by JSON API clients. For SSE streaming, use SendMessageStream.
-func (s *AgentService) SendMessage(ctx context.Context, conversationID, userID, content string) (*platagent.Message, *platagent.Message, error) {
+func (s *AgentService) SendMessage(ctx context.Context, owner platagent.Owner, conversationID, content string) (*platagent.Message, *platagent.Message, error) {
+	userID := owner.UserID
 	// Persist user message.
 	userMsg := &platagent.Message{
 		ConversationID: conversationID,
 		Role:           platagent.RoleUser,
 		Content:        content,
 	}
-	if err := s.store.AddMessage(ctx, userMsg); err != nil {
+	if err := s.store.AddMessage(ctx, owner, userMsg); err != nil {
 		return nil, nil, fmt.Errorf("add user message: %w", err)
 	}
 
@@ -132,12 +138,12 @@ func (s *AgentService) SendMessage(ctx context.Context, conversationID, userID, 
 		Role:           platagent.RoleAssistant,
 		Content:        fmt.Sprintf("I received your message: %q. Use SSE streaming for full agent responses.", content),
 	}
-	if err := s.store.AddMessage(ctx, assistantMsg); err != nil {
+	if err := s.store.AddMessage(ctx, owner, assistantMsg); err != nil {
 		return nil, nil, fmt.Errorf("add assistant message: %w", err)
 	}
 
 	// Update conversation timestamp.
-	conv, err := s.store.GetConversation(ctx, conversationID)
+	conv, err := s.store.GetConversation(ctx, owner, conversationID)
 	if err == nil {
 		_ = s.store.UpdateConversation(ctx, conv)
 	}
@@ -160,17 +166,23 @@ func (s *AgentService) SendMessage(ctx context.Context, conversationID, userID, 
 }
 
 // ListMessages returns paginated messages for a conversation.
-func (s *AgentService) ListMessages(ctx context.Context, conversationID string, limit, offset int) ([]*platagent.Message, error) {
-	return s.store.ListMessages(ctx, conversationID, limit, offset)
+// The owner's conversation is read first, so an id that is not theirs is
+// platagent.ErrConversationNotFound rather than an empty list.
+func (s *AgentService) ListMessages(ctx context.Context, owner platagent.Owner, conversationID string, limit, offset int) ([]*platagent.Message, error) {
+	if _, err := s.store.GetConversation(ctx, owner, conversationID); err != nil {
+		return nil, err
+	}
+	return s.store.ListMessages(ctx, owner, conversationID, limit, offset)
 }
 
 // ApproveToolCall approves a gated tool call.
-func (s *AgentService) ApproveToolCall(ctx context.Context, conversationID, toolCallID, userID string) error {
+func (s *AgentService) ApproveToolCall(ctx context.Context, owner platagent.Owner, conversationID, toolCallID string) error {
+	userID := owner.UserID
 	tc := &platagent.ToolCall{
 		ID:     toolCallID,
 		Status: platagent.ToolCallRunning,
 	}
-	if err := s.store.UpdateToolCall(ctx, tc); err != nil {
+	if err := s.store.UpdateToolCall(ctx, owner, conversationID, tc); err != nil {
 		return fmt.Errorf("approve tool call: %w", err)
 	}
 
@@ -191,12 +203,13 @@ func (s *AgentService) ApproveToolCall(ctx context.Context, conversationID, tool
 }
 
 // DenyToolCall denies a gated tool call.
-func (s *AgentService) DenyToolCall(ctx context.Context, conversationID, toolCallID, userID string) error {
+func (s *AgentService) DenyToolCall(ctx context.Context, owner platagent.Owner, conversationID, toolCallID string) error {
+	userID := owner.UserID
 	tc := &platagent.ToolCall{
 		ID:     toolCallID,
 		Status: platagent.ToolCallDenied,
 	}
-	if err := s.store.UpdateToolCall(ctx, tc); err != nil {
+	if err := s.store.UpdateToolCall(ctx, owner, conversationID, tc); err != nil {
 		return fmt.Errorf("deny tool call: %w", err)
 	}
 
@@ -217,13 +230,13 @@ func (s *AgentService) DenyToolCall(ctx context.Context, conversationID, toolCal
 }
 
 // CancelConversation marks a conversation as failed and releases resources.
-func (s *AgentService) CancelConversation(ctx context.Context, conversationID string) error {
-	s.cleanupConversation(ctx, conversationID)
-
-	conv, err := s.store.GetConversation(ctx, conversationID)
+func (s *AgentService) CancelConversation(ctx context.Context, owner platagent.Owner, conversationID string) error {
+	conv, err := s.store.GetConversation(ctx, owner, conversationID)
 	if err != nil {
 		return fmt.Errorf("get conversation: %w", err)
 	}
+	s.cleanupConversation(ctx, conversationID)
+
 	conv.Status = platagent.ConversationFailed
 	return s.store.UpdateConversation(ctx, conv)
 }
@@ -232,13 +245,14 @@ func (s *AgentService) CancelConversation(ctx context.Context, conversationID st
 // When a pool is configured, it routes to a real ZeroClaw container.
 // Otherwise, it falls back to the synchronous mock response.
 func (s *AgentService) SendMessageStream(ctx context.Context, conversationID, userID, workspaceID, workspaceRole, content, mode string, bravoCtx map[string]string, sse SSEWriter) error {
+	owner := platagent.Owner{WorkspaceID: workspaceID, UserID: userID}
 	// Persist user message.
 	userMsg := &platagent.Message{
 		ConversationID: conversationID,
 		Role:           platagent.RoleUser,
 		Content:        content,
 	}
-	if err := s.store.AddMessage(ctx, userMsg); err != nil {
+	if err := s.store.AddMessage(ctx, owner, userMsg); err != nil {
 		return fmt.Errorf("add user message: %w", err)
 	}
 
@@ -249,7 +263,7 @@ func (s *AgentService) SendMessageStream(ctx context.Context, conversationID, us
 
 	// No pool and no queue: local mock response.
 	if s.pool == nil {
-		return s.sendLocalStream(ctx, conversationID, userID, content, sse)
+		return s.sendLocalStream(ctx, owner, conversationID, content, sse)
 	}
 
 	// Create a scoped agent token for MCP delegation.
@@ -272,7 +286,7 @@ func (s *AgentService) SendMessageStream(ctx context.Context, conversationID, us
 	}
 
 	// Stream response from ZeroClaw gateway → SSE to client.
-	result, err := s.streamFromGateway(ctx, container, conversationID, userID, content, mode, bravoCtx, sse)
+	result, err := s.streamFromGateway(ctx, container, owner, conversationID, content, mode, bravoCtx, sse)
 	if err != nil {
 		return fmt.Errorf("gateway stream: %w", err)
 	}
@@ -304,7 +318,7 @@ func (s *AgentService) SendMessageStream(ctx context.Context, conversationID, us
 	}
 
 	// Update conversation timestamp.
-	conv, _ := s.store.GetConversation(ctx, conversationID)
+	conv, _ := s.store.GetConversation(ctx, owner, conversationID)
 	if conv != nil {
 		_ = s.store.UpdateConversation(ctx, conv)
 	}
@@ -327,13 +341,14 @@ func (s *AgentService) SendMessageStream(ctx context.Context, conversationID, us
 
 // sendLocalStream emits SSE events from a local (non-container) agent response.
 // Used when no container pool is configured (e.g., development/testing).
-func (s *AgentService) sendLocalStream(ctx context.Context, conversationID, userID, content string, sse SSEWriter) error {
+func (s *AgentService) sendLocalStream(ctx context.Context, owner platagent.Owner, conversationID, content string, sse SSEWriter) error {
+	userID := owner.UserID
 	assistantMsg := &platagent.Message{
 		ConversationID: conversationID,
 		Role:           platagent.RoleAssistant,
 		Content:        fmt.Sprintf("I received your message: %q. No agent container pool is configured.", content),
 	}
-	if err := s.store.AddMessage(ctx, assistantMsg); err != nil {
+	if err := s.store.AddMessage(ctx, owner, assistantMsg); err != nil {
 		return fmt.Errorf("add assistant message: %w", err)
 	}
 
@@ -341,7 +356,7 @@ func (s *AgentService) sendLocalStream(ctx context.Context, conversationID, user
 	_ = sse.WriteEvent(SSEContentDelta, ContentDeltaData{Delta: assistantMsg.Content})
 	_ = sse.WriteEvent(SSEMessageEnd, MessageEndData{ID: assistantMsg.ID})
 
-	conv, err := s.store.GetConversation(ctx, conversationID)
+	conv, err := s.store.GetConversation(ctx, owner, conversationID)
 	if err == nil {
 		_ = s.store.UpdateConversation(ctx, conv)
 	}

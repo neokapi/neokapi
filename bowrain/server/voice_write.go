@@ -2,6 +2,8 @@ package server
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"log/slog"
 	"time"
 
@@ -138,6 +140,23 @@ func (s *Server) projectVoice(ctx context.Context, projectID string) coreprofile
 		}
 	}
 	return s.voiceIn(wsID)
+}
+
+// voiceHeld reports whether the workspace of projectID holds a voice profile
+// under id (bowsync.VoiceHeld). Without a voice store nothing can be checked,
+// and every id counts as held.
+func (s *Server) voiceHeld(ctx context.Context, projectID, id string) (bool, error) {
+	if s.VoiceStore == nil {
+		return true, nil
+	}
+	p, err := s.projectVoice(ctx, projectID).GetProfile(ctx, id)
+	switch {
+	case errors.Is(err, platvoice.ErrProfileNotFound), errors.Is(err, sql.ErrNoRows):
+		return false, nil
+	case err != nil:
+		return false, err
+	}
+	return p != nil, nil
 }
 
 // requestVoice is the voice store of the workspace a request addresses.
