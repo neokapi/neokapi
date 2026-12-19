@@ -330,16 +330,41 @@ func (s *PostgresAuthStore) AddMember(ctx context.Context, workspaceID, userID s
 
 func (s *PostgresAuthStore) RemoveMember(ctx context.Context, workspaceID, userID string) error {
 	res, err := s.audited(ctx).ExecContext(ctx,
-		`DELETE FROM workspace_members WHERE workspace_id=$1 AND user_id=$2`,
+		`WITH owners AS (`+lockOwners+`)
+		 DELETE FROM workspace_members
+		 WHERE workspace_id=$1 AND user_id=$2
+		   AND (role <> 'owner' OR (SELECT count(*) FROM owners) > 1)`,
 		workspaceID, userID)
 	if err != nil {
 		return fmt.Errorf("remove member: %w", err)
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		return errors.New("membership not found")
+		return s.unchangedMember(ctx, workspaceID, userID)
 	}
 	return nil
+}
+
+// lockOwners selects the workspace's owners ($1 or the statement's workspace
+// parameter) and locks their rows. Two changes that would each leave one owner
+// run one after the other: the second re-reads the owners the first left.
+const lockOwners = `SELECT user_id FROM workspace_members WHERE workspace_id = $1 AND role = 'owner' FOR UPDATE`
+
+// unchangedMember explains a membership change that changed no row: the
+// member is not one of the workspace's, or the change would leave the
+// workspace with no owner.
+func (s *PostgresAuthStore) unchangedMember(ctx context.Context, workspaceID, userID string) error {
+	var role string
+	err := s.db.QueryRowContext(ctx,
+		`SELECT role FROM workspace_members WHERE workspace_id=$1 AND user_id=$2`,
+		workspaceID, userID).Scan(&role)
+	if errors.Is(err, sql.ErrNoRows) {
+		return errors.New("membership not found")
+	}
+	if err != nil {
+		return fmt.Errorf("read membership: %w", err)
+	}
+	return ErrLastOwner
 }
 
 func (s *PostgresAuthStore) UpdateRole(ctx context.Context, workspaceID, userID string, role platauth.Role) error {
@@ -347,14 +372,17 @@ func (s *PostgresAuthStore) UpdateRole(ctx context.Context, workspaceID, userID 
 		return fmt.Errorf("invalid role: %s", role)
 	}
 	res, err := s.audited(ctx).ExecContext(ctx,
-		`UPDATE workspace_members SET role=$1 WHERE workspace_id=$2 AND user_id=$3`,
-		string(role), workspaceID, userID)
+		`WITH owners AS (`+lockOwners+`)
+		 UPDATE workspace_members SET role=$3
+		 WHERE workspace_id=$1 AND user_id=$2
+		   AND (role <> 'owner' OR $3 = 'owner' OR (SELECT count(*) FROM owners) > 1)`,
+		workspaceID, userID, string(role))
 	if err != nil {
 		return fmt.Errorf("update role: %w", err)
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		return errors.New("membership not found")
+		return s.unchangedMember(ctx, workspaceID, userID)
 	}
 	return nil
 }
