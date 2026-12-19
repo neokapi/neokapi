@@ -25,8 +25,10 @@ import (
 //  5. The upload and the fetch report each translation they did not take.
 
 // ImportGate is who one upload or fetch comes from, and what it did not take.
-// ReplaceItem applies it when the context carries one (WithImportGate). The
-// zero value is a fetch's: nobody may review.
+// ReplaceItem and ReplaceItemBlocks apply it to every call: the gate the
+// context carries (WithImportGate), or a fetch's when it carries none, so a
+// caller that names nobody gets the strictest rules. The zero value is a
+// fetch's: nobody may review.
 type ImportGate struct {
 	// Reviews reports whether the uploader holds review permission for a
 	// language. Nil for a fetch.
@@ -58,6 +60,17 @@ type importGateKey struct{}
 // WithImportGate carries g on ctx for the ReplaceItem it is passed to.
 func WithImportGate(ctx context.Context, g *ImportGate) context.Context {
 	return context.WithValue(ctx, importGateKey{}, g)
+}
+
+// Governed is ctx carrying an import gate, and that gate: the one ctx
+// carries, or a fetch's added when it carries none. ReplaceItem calls it
+// before it stores anything, so the store's writes see the gate as well.
+func Governed(ctx context.Context) (context.Context, *ImportGate) {
+	if g, ok := ImportGateOn(ctx); ok {
+		return ctx, g
+	}
+	g := &ImportGate{}
+	return WithImportGate(ctx, g), g
 }
 
 // ImportGateOn is the gate ctx carries, if it carries one.

@@ -310,3 +310,26 @@ func (r *fetchingConnector) List(context.Context) ([]*platconn.ContentItem, erro
 func (r *fetchingConnector) Status(context.Context) (*venueconn.SyncStatus, error) {
 	return &venueconn.SyncStatus{ConnectorID: r.id}, nil
 }
+
+func TestReplaceItemAppliesTheImportRulesWhenTheCallerNamesNoGate(t *testing.T) {
+	f := newImportFixture(t)
+	ctx := bstore.WithChangeContext(t.Context(), bstore.ChangeContext{Actor: "rita"})
+	replace := func(target string, status model.TargetStatus) {
+		t.Helper()
+		_, err := platstore.ReplaceItem(ctx, f.cs, f.proj.ID, "main",
+			&platstore.Item{Name: "app.xlf", Format: "xliff2", ItemType: "file", Properties: map[string]string{}},
+			[]*model.Block{fetchedBlock(target, status)}, nil)
+		require.NoError(t, err)
+	}
+
+	replace("Bonjour", model.TargetStatusEstablished)
+	_, status := f.held(t)
+	assert.Equal(t, model.TargetStatusTranslated, status, "a status the caller passes is not a verdict")
+	assert.Empty(t, f.lastAuthor(t), "a write that names no gate is nobody's")
+
+	f.approve(t)
+	replace("Salut", model.TargetStatusTranslated)
+	text, status := f.held(t)
+	assert.Equal(t, "Bonjour", text, "an approved translation stays")
+	assert.Equal(t, model.TargetStatusEstablished, status)
+}
