@@ -444,3 +444,26 @@ func TestEvaluateChangeSet_StoredBlockWithNoSourceLocale(t *testing.T) {
 	require.NotNil(t, imp.Reach)
 	assert.Equal(t, 1, imp.Reach.Annotate.Blocks)
 }
+
+// TestEvaluateChangeSet_VisibleLimitsTheWalk: a project Visible reports false
+// for is not walked, so none of its blocks are counted or sampled.
+func TestEvaluateChangeSet_VisibleLimitsTheWalk(t *testing.T) {
+	ctx := context.Background()
+	bs := newFakeBlockSource()
+	bs.addProject(&store.Project{ID: "open", Name: "Open", WorkspaceID: "ws"})
+	bs.addProject(&store.Project{ID: "closed", Name: "Closed", WorkspaceID: "ws"})
+	bs.addBlocks("open", "main", srcBlock("b1", "a.md", "en-US", "synergy here"))
+	bs.addBlocks("closed", "main", srcBlock("b2", "a.md", "en-US", "synergy there"))
+	e := NewEngine(bs, terms.NewInMemoryStore(), nil)
+
+	imp, err := e.EvaluateChangeSet(ctx, "ws", ChangeSet{}, []ChangeSetOp{synergyBan(t)}, EvalOptions{
+		Visible: func(id string) bool { return id == "open" },
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 1, imp.TotalBlocks)
+	require.Len(t, imp.Samples, 1)
+	assert.Equal(t, "b1", imp.Samples[0].BlockID)
+	for _, p := range imp.Projects {
+		assert.Equal(t, "open", p.ProjectID)
+	}
+}

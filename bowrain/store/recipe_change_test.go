@@ -57,7 +57,7 @@ func TestPendingRecipeChanges(t *testing.T) {
 		}
 	}
 	require.NotEmpty(t, brandID)
-	require.NoError(t, s.MarkRecipeChangeApplied(ctx, brandID))
+	require.NoError(t, s.MarkRecipeChangeApplied(ctx, "p1", brandID))
 
 	rest, err := s.PendingRecipeChanges(ctx, "p1")
 	require.NoError(t, err)
@@ -66,7 +66,7 @@ func TestPendingRecipeChanges(t *testing.T) {
 
 	// Marking an already-applied change is a no-op rather than an error: a
 	// retried pull must converge, not fail.
-	require.NoError(t, s.MarkRecipeChangeApplied(ctx, brandID))
+	require.NoError(t, s.MarkRecipeChangeApplied(ctx, "p1", brandID))
 
 	// A settled path can be proposed again — a later approval of the same axis
 	// is a new decision, not a duplicate of a spent one.
@@ -74,4 +74,30 @@ func TestPendingRecipeChanges(t *testing.T) {
 	rest, err = s.PendingRecipeChanges(ctx, "p1")
 	require.NoError(t, err)
 	assert.Len(t, rest, 2)
+}
+
+// A change is settled only through the project that holds it.
+func TestMarkRecipeChangeApplied_OnlyThroughItsProject(t *testing.T) {
+	s := newTestStore(t)
+	ctx := t.Context()
+
+	raw, err := json.Marshal("acme")
+	require.NoError(t, err)
+	require.NoError(t, s.ProposeRecipeChange(ctx, &PendingRecipeChange{
+		WorkspaceID: "ws1", ProjectID: "p1", Path: "defaults.coordinates.brand", Value: raw, CreatedBy: "ada",
+	}))
+	pending, err := s.PendingRecipeChanges(ctx, "p1")
+	require.NoError(t, err)
+	require.Len(t, pending, 1)
+	changeID := pending[0].ID
+
+	require.ErrorIs(t, s.MarkRecipeChangeApplied(ctx, "p2", changeID), ErrRecipeChangeNotFound)
+	require.ErrorIs(t, s.MarkRecipeChangeApplied(ctx, "p1", "no-such-change"), ErrRecipeChangeNotFound)
+	still, err := s.PendingRecipeChanges(ctx, "p1")
+	require.NoError(t, err)
+	assert.Len(t, still, 1, "the change is still pending")
+
+	require.NoError(t, s.MarkRecipeChangeApplied(ctx, "p1", changeID))
+	require.NoError(t, s.MarkRecipeChangeApplied(ctx, "p1", changeID), "a retried pull converges")
+	require.ErrorIs(t, s.MarkRecipeChangeApplied(ctx, "p2", changeID), ErrRecipeChangeNotFound)
 }

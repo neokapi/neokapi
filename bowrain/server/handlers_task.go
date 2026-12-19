@@ -193,12 +193,14 @@ func (s *Server) HandleCreateTask(c *echo.Context) error {
 
 // taskInRoute loads the task the path names within the request's workspace
 // and checks that the caller may view the task's project. A task of another
-// workspace answers 404, the same as an id that does not exist. A nil task
-// means the response has been written and the error is the handler's result.
+// workspace answers 404, the same as an id that does not exist. Every refusal
+// returns a non-nil error, which the handler returns: errAnswered once this
+// helper has written the response.
 func (s *Server) taskInRoute(c *echo.Context) (*bstore.Task, error) {
 	task, err := s.TaskStore.Get(c.Request().Context(), taskWorkspaceID(c), c.Param("taskId"))
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, c.JSON(http.StatusNotFound, ErrorResponse{Error: "task not found"})
+		_ = c.JSON(http.StatusNotFound, ErrorResponse{Error: "task not found"})
+		return nil, errAnswered
 	}
 	if err != nil {
 		return nil, serverErr(c, err)
@@ -229,7 +231,7 @@ func (s *Server) HandleGetTask(c *echo.Context) error {
 	}
 
 	task, err := s.taskInRoute(c)
-	if task == nil {
+	if err != nil {
 		return err
 	}
 	return c.JSON(http.StatusOK, task)
@@ -243,7 +245,7 @@ func (s *Server) HandleUpdateTask(c *echo.Context) error {
 
 	ctx := c.Request().Context()
 	task, err := s.taskInRoute(c)
-	if task == nil {
+	if err != nil {
 		return err
 	}
 
@@ -304,7 +306,7 @@ func (s *Server) HandleDeleteTask(c *echo.Context) error {
 	}
 
 	task, err := s.taskInRoute(c)
-	if task == nil {
+	if err != nil {
 		return err
 	}
 	if err := s.requireTaskManagement(c, task); err != nil {
@@ -331,7 +333,7 @@ func (s *Server) HandleAssignTask(c *echo.Context) error {
 	}
 
 	task, err := s.taskInRoute(c)
-	if task == nil {
+	if err != nil {
 		return err
 	}
 	if err := s.requireTaskManagement(c, task); err != nil {
@@ -351,7 +353,7 @@ func (s *Server) HandleCompleteTask(c *echo.Context) error {
 	}
 
 	task, err := s.taskInRoute(c)
-	if task == nil {
+	if err != nil {
 		return err
 	}
 	if !assignedToCaller(c, task) {
@@ -389,7 +391,7 @@ func (s *Server) HandleCancelTask(c *echo.Context) error {
 	}
 
 	task, err := s.taskInRoute(c)
-	if task == nil {
+	if err != nil {
 		return err
 	}
 	if err := s.requireTaskManagement(c, task); err != nil {

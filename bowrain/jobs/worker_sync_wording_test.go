@@ -105,7 +105,7 @@ func TestPushReviewGovernance_AnApprovalAnswersForItsOwnFile(t *testing.T) {
 	gov, err := newPushGovernor(t.Context(), deps, pid, "main", "ws", "en", "u-other", nil, []stagedGroup{
 		{ItemName: "a.json", Blocks: []*model.Block{reviewedBlock("b1", "Hello", "fr", "Bonjour", model.TargetStatusEstablished)}},
 		{ItemName: "b.json", Blocks: []*model.Block{reviewedBlock("b1", "Hello", "fr", "Bonjour", model.TargetStatusEstablished)}},
-	}, nil, nil)
+	}, nil, nil, nil)
 	require.NoError(t, err)
 	byKey := reviewedBlock("b1", "Hello", "fr", "Bonjour", model.TargetStatusEstablished)
 	byRow := reviewedBlock(rows[0].ID, "Hello", "fr", "Bonjour", model.TargetStatusEstablished)
@@ -120,7 +120,7 @@ func TestPushReviewGovernance_AnApprovalAnswersForItsOwnFile(t *testing.T) {
 		{ItemName: "a.json", Blocks: []*model.Block{byKey}},
 		{ItemName: "b.json", Blocks: []*model.Block{byRow}},
 	}
-	gov, err = newPushGovernor(t.Context(), deps, pid, "main", "ws", "en", "u-other", &PushReviewReach{}, staged, nil, nil)
+	gov, err = newPushGovernor(t.Context(), deps, pid, "main", "ws", "en", "u-other", &PushReviewReach{}, staged, nil, nil, nil)
 	require.NoError(t, err)
 	gov.vetTargets(staged)
 	fr := model.Variant("fr")
