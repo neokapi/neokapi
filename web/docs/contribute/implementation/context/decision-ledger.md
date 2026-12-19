@@ -532,6 +532,22 @@ that it did not apply, and sends its record back. The project takes that
 record. If the venue has no record, the project keeps the basis without the
 rejection.
 
+A venue also orders verdicts by when it recorded them. The hosted server
+stores the time of each verdict in `unit_decisions.verdict_at`, which a write
+moves only when the record's status, review state, revision or basis changes;
+a note, an assignee or a draft mark leaves it. Rows written before the column
+existed hold NULL. A pull returns the time as `verdict_at` on each record. A
+pushed record that names a `verdict_at` other than the stored one, or names
+one where the stored time is NULL, is refused with `RefusedNewerVerdict`, and
+the report sends the stored record back. A record that names none, and a
+block approved without a record, are refused only where they approve the
+revision and basis of a stored rejection. A carry onto main compares
+`verdict_at`; where main's time is NULL, a rejection replaces an approval of
+the same wording and nothing else does, and otherwise the review replaces a
+record last written no later than the review. A fold of a moved file compares
+`verdict_at`; where either time is NULL, only a rejection replaces an approval
+of the same wording.
+
 A venue also keeps a decision after its content is removed. Removing a file
 from a checkout does not change the record, which still contains the decision.
 A project sends its record again only when that record's fold changes. A venue

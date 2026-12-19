@@ -815,7 +815,8 @@ func movePendingCarriesTx(ctx context.Context, tx Runner, projectID, oldName, ne
 // decisions recorded on it, and a later move can bring a file back to that
 // path. The moving item keeps its identity, because it holds the current
 // content and approvals. The occupant's decisions move onto it for every unit
-// the mover has none for; where both hold one, the mover's stands. The
+// the mover has none for; where both hold one, the mover's stands, unless the
+// occupant's is a later verdict on the same wording (keepLaterVerdictsTx). The
 // occupant's source proposals and assets move with them, its check tallies are
 // dropped (they are recomputed), and the occupant's row goes.
 //
@@ -842,6 +843,10 @@ func foldEmptyOccupantTx(ctx context.Context, tx Runner, projectID, stream, item
 		return fmt.Errorf("rename item %s to %q: item %s still holds content there", itemID, newName, occupant)
 	}
 
+	later, err := keepLaterVerdictsTx(ctx, tx, projectID, stream, itemID, occupant, newName)
+	if err != nil {
+		return err
+	}
 	steps := []struct {
 		what string
 		sql  string
@@ -887,7 +892,70 @@ func foldEmptyOccupantTx(ctx context.Context, tx Runner, projectID, stream, item
 			return fmt.Errorf("fold the empty item %s at %q into %s: %s: %w", occupant, newName, itemID, st.what, err)
 		}
 	}
+	// The verdicts that replaced the mover's now say what status its
+	// translations have.
+	now := time.Now().UTC()
+	for _, d := range later {
+		var blockID, revision string
+		err := tx.QueryRowContext(ctx,
+			`SELECT id, source_revision FROM blocks WHERE project_id=$1 AND stream=$2 AND item_id=$3 AND source_id=$4`,
+			projectID, stream, itemID, d.Unit).Scan(&blockID, &revision)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("read the block of decision %s/%s: %w", d.Unit, d.Variant, err)
+		}
+		if err := projectDecisionTx(ctx, tx, projectID, stream, blockID, revision, d, now); err != nil {
+			return err
+		}
+	}
 	return nil
+}
+
+// keepLaterVerdictsTx takes out the mover's record of every unit on which the
+// occupant holds a verdict on the same wording that replaces it, and returns
+// those verdicts, which then move onto the mover. The wording is the same when
+// both records are about one translation of one source; a rejection that names
+// no source is about the translation alone. The order is
+// platstore.Verdict.Replaces: by verdict_at, the server's time of each verdict,
+// the later stands, and of two given at the same time the one that does not
+// approve. Where either time is unknown, the occupant's rejection replaces the
+// mover's approval and nothing else does. The mover's record goes into the
+// block history as superseded.
+func keepLaterVerdictsTx(ctx context.Context, tx Runner, projectID, stream, mover, occupant, newName string) ([]venue.UnitDecision, error) {
+	const beats = `o.project_id=$1 AND o.stream=$2 AND o.item_id=$4
+		  AND m.project_id=$1 AND m.stream=$2 AND m.item_id=$3 AND m.unit=o.unit AND m.variant=o.variant
+		  AND o.revision <> '' AND o.revision = m.revision
+		  AND (o.basis = m.basis OR (o.basis = '' AND o.review_state = '` + venue.ReviewStateRejected + `'))
+		  AND o.review_state IN ('` + venue.ReviewStateApproved + `', '` + venue.ReviewStateRejected + `')
+		  AND CASE WHEN o.verdict_at IS NOT NULL AND m.verdict_at IS NOT NULL
+		      THEN o.verdict_at > m.verdict_at
+		           OR (o.verdict_at = m.verdict_at AND o.review_state <> '` + venue.ReviewStateApproved + `'
+		               AND m.review_state = '` + venue.ReviewStateApproved + `')
+		      ELSE o.review_state = '` + venue.ReviewStateRejected + `' AND m.review_state = '` + venue.ReviewStateApproved + `'
+		      END`
+	later, err := queryUnitDecisions(ctx, tx, projectID, stream,
+		`SELECT `+qualified("o", unitDecisionColumns)+` FROM unit_decisions o, unit_decisions m WHERE `+beats,
+		projectID, stream, mover, occupant)
+	if err != nil || len(later) == 0 {
+		return nil, err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO block_history
+			(project_id, block_id, locale, change_type, text, origin, author, edit_reason, stream, created_at)
+		SELECT m.project_id, b.id, m.variant, 'decision_superseded', '', m.review_state, m.decided_by,
+			'superseded: a later decision on this translation was recorded at ' || $5 || ', where the file moved',
+			m.stream, NOW()
+		FROM unit_decisions o, unit_decisions m
+		JOIN blocks b ON b.project_id=m.project_id AND b.stream=m.stream AND b.item_id=m.item_id AND b.source_id=m.unit
+		WHERE `+beats, projectID, stream, mover, occupant, newName); err != nil {
+		return nil, fmt.Errorf("record the decisions a later one at %q replaces: %w", newName, err)
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM unit_decisions m USING unit_decisions o WHERE `+beats,
+		projectID, stream, mover, occupant); err != nil {
+		return nil, fmt.Errorf("drop the decisions a later one at %q replaces: %w", newName, err)
+	}
+	return later, nil
 }
 
 func (s *PostgresStore) GetItemByID(ctx context.Context, projectID, stream, itemID string) (*platstore.Item, error) {
@@ -1762,8 +1830,7 @@ func (s *PostgresStore) GetBlocks(ctx context.Context, query platstore.BlockQuer
 
 	// Constant skeleton + rendered fragments that carry $N placeholders only;
 	// every value binds through args. Limit and offset are ints, formatted.
-	const skeleton = `SELECT b.id, b.project_id, b.item_name, b.source_id, b.name, b.type, b.mime_type, b.translatable,
-			b.content_hash, b.context_hash, b.source_revision, b.source_json, b.properties, b.overlays, b.stored_at, b.updated_at
+	const skeleton = `SELECT ` + storedBlockColumns + `
 		 FROM blocks b %s WHERE %s ORDER BY %s%s`
 	// A keyset page is walked by id, so it stays ordered by id whatever the
 	// caller asked for. See BlockQuery.Order and OrderingOf.
@@ -2350,6 +2417,10 @@ func scanItemPg(row scanner) (*platstore.Item, error) {
 	}
 	return &item, nil
 }
+
+// storedBlockColumns are the columns scanStoredBlockPg reads, in its order.
+const storedBlockColumns = `b.id, b.project_id, b.item_name, b.source_id, b.name, b.type, b.mime_type, b.translatable,
+			b.content_hash, b.context_hash, b.source_revision, b.source_json, b.properties, b.overlays, b.stored_at, b.updated_at`
 
 func scanStoredBlockPg(row scanner) (*venue.StoredBlock, error) {
 	var sb venue.StoredBlock
