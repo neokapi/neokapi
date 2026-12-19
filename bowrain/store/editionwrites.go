@@ -77,14 +77,6 @@ func recordEditionWritesTx(ctx context.Context, tx Runner, projectID, stream, au
 		byItem[w.ItemName] = append(byItem[w.ItemName], w)
 	}
 
-	var valid []venue.EditionWrite
-	for _, item := range items {
-		valid = append(valid, byItem[item]...)
-	}
-	if err := creditMovedWriters(ctx, tx, projectID, stream, author, valid); err != nil {
-		return 0, err
-	}
-
 	rec := writeRecorder{
 		tx: tx, projectID: projectID, stream: stream, author: author, correlation: correlation,
 	}

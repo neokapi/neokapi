@@ -403,6 +403,14 @@ func applyStagedPush(
 		}
 	}
 
+	// Who else wrote each translation the push stored, from what the store
+	// holds once the blocks are in and before the writes below record the
+	// pusher: a writer at another path whose wording this push brought here
+	// is credited with it, whatever the push declared.
+	if err := tx.CreditMovedWriters(ctx, projectID, stream, gov.actor, touchedTranslations(staged, writes)); err != nil {
+		return nil, fmt.Errorf("credit the writers of the translations the push moved: %w", err)
+	}
+
 	// How each translation came to be, after the decisions. The basis a
 	// translation was made from lands on the edition the venue holds and on
 	// the block history row this push wrote for it. A write that names no
@@ -675,4 +683,30 @@ func checkExpectedHashes(g stagedGroup, rows []*venue.StoredBlock) error {
 		}
 	}
 	return nil
+}
+
+// touchedTranslations names every translation a push stores or writes: each
+// edition of each block it stores under an item, by the unit key the store
+// files the block under, and each edition write.
+func touchedTranslations(staged []stagedGroup, writes []venue.EditionWrite) []store.TranslationRef {
+	var out []store.TranslationRef
+	for _, g := range staged {
+		if g.ItemName == "" {
+			continue
+		}
+		for _, b := range g.Blocks {
+			unit := convergence.BlockKey(b)
+			for _, k := range b.EditionKeys() {
+				variant, err := k.MarshalText()
+				if err != nil {
+					continue
+				}
+				out = append(out, store.TranslationRef{ItemName: g.ItemName, Unit: unit, Variant: string(variant)})
+			}
+		}
+	}
+	for _, w := range writes {
+		out = append(out, store.TranslationRef{ItemName: w.ItemName, Unit: w.Unit, Variant: w.Variant})
+	}
+	return out
 }

@@ -51,6 +51,18 @@ func approve(p *movedProject, t *testing.T, actor string, files map[string][]*mo
 }
 
 func TestAWriterCannotApproveTheirWordingAfterSomeoneElseSwapsTheFiles(t *testing.T) {
+	for name, declared := range map[string][]venue.EditionWrite{
+		"the swap declares its write": {byHand(beforeMov, "Bonsoir", "Good evening")},
+		"the swap declares no writes": nil,
+	} {
+		t.Run(name, func(t *testing.T) { swapAndApprove(t, declared) })
+	}
+}
+
+// swapAndApprove has a writer write b.json's French by hand, a mover swap
+// en.json and b.json declaring writes, and the writer then approve their
+// wording at its new path.
+func swapAndApprove(t *testing.T, writes []venue.EditionWrite) {
 	const writer, mover = "u-writer", "u-mover"
 	p := newMovedProject(t)
 	p.push(t, treePush{actor: writer, mayReview: true, mode: platauth.SoDBlock, send: []string{"b.json"},
@@ -65,7 +77,7 @@ func TestAWriterCannotApproveTheirWordingAfterSomeoneElseSwapsTheFiles(t *testin
 		"b.json":  {hello("Bonjour", model.TargetStatusEstablished), bye()},
 	}
 	p.push(t, treePush{actor: mover, mayReview: true, mode: platauth.SoDBlock, send: []string{beforeMov, "b.json"},
-		files: after, writes: []venue.EditionWrite{byHand(beforeMov, "Bonsoir", "Good evening")},
+		files: after, writes: writes,
 		decisions: []venue.UnitDecision{helloRecord("b.json", "Bonjour", model.TargetStatusEstablished, laterAt)}})
 
 	report := approve(p, t, writer, after, beforeMov, "Bonsoir", "Good evening")

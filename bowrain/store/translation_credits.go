@@ -4,32 +4,36 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"maps"
 	"strings"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	"github.com/neokapi/neokapi/bowrain/store/internal/storeutil"
 	"github.com/neokapi/neokapi/core/model"
-	"github.com/neokapi/neokapi/core/venue"
 )
 
 // A translation written by hand at one path can reach another path of the
-// project by a push that copies it there. The push names its pusher as the
-// writer at the new path (edition_writers), so the person who wrote the
+// project by a push that copies it there. The writer edition_writers records
+// at the new path is the pusher, or nobody, so the person who wrote the
 // wording would no longer count as its author there. translation_credits adds
 // them back: each row names one more person who counts as the writer of one
 // revision of one translation, and the review gate refuses every one of them
 // as its approver (TargetCredits). Credit is only ever added. It never moves
 // or replaces the writer a path records.
 //
-// A credit is given only where the wording could have moved: the other path
-// recorded the same unit, variant and revision by somebody else, and no longer
-// holds that revision once the push is stored. Two cases reach it:
+// Credits follow from what a push stores, not from the edition writes it
+// declares, so a push that declares none credits the same people. Over the
+// translations a push touched, once its blocks are stored and before its
+// writes are recorded:
 //
-//   - the push writes the revision by hand at one path, and another path that
-//     recorded it gives it up, in this push or in an earlier one;
-//   - the push changes the translation at a path that recorded the revision,
-//     and a path an earlier push wrote it to still holds it.
+//   - a translation that holds a revision its path's edition_writers row does
+//     not record arrived in this push. Every other path's recorded writer of
+//     that revision, other than the pusher, whose path no longer holds it, is
+//     credited with it;
+//   - a path whose recorded revision it no longer holds gave that revision
+//     up. Its writer is credited at every other path that still holds the
+//     revision and records another writer for it, or none.
 
 // itemUnitVariant names one translation of a unit at one path.
 type itemUnitVariant struct{ item, unit, variant string }
@@ -50,20 +54,30 @@ type heldTranslation struct{ blockID, revision string }
 // translationCredit is one row of translation_credits.
 type translationCredit struct{ blockID, variant, revision, author string }
 
-// creditMovedWriters records the credits a push's writes give, before the
-// writes replace what edition_writers records. pusher is the author of the
-// push's writes by hand. It runs once the push's blocks are stored, so the
-// translations it reads are the ones the push leaves.
-func creditMovedWriters(ctx context.Context, tx Runner, projectID, stream, pusher string, writes []venue.EditionWrite) error {
-	var items []string
-	seen := map[string]bool{}
-	for _, w := range writes {
-		if !seen[w.ItemName] {
-			seen[w.ItemName] = true
-			items = append(items, w.ItemName)
+// CreditMovedWriters implements platstore.PushApplier.
+func (a pushApply) CreditMovedWriters(ctx context.Context, projectID, stream, pusher string, touched []platstore.TranslationRef) error {
+	if len(touched) == 0 {
+		return nil
+	}
+	if err := a.hold(ctx, projectID, stream); err != nil {
+		return err
+	}
+	return creditMovedWriters(ctx, a.tx, projectID, storeutil.DefaultStream(stream), pusher, touched)
+}
+
+// creditMovedWriters records the credits the translations a push touched
+// give, on tx.
+func creditMovedWriters(ctx context.Context, tx Runner, projectID, stream, pusher string, touched []platstore.TranslationRef) error {
+	paths := map[itemUnitVariant]bool{}
+	for _, t := range touched {
+		if t.ItemName != "" && t.Unit != "" && t.Variant != "" {
+			paths[itemUnitVariant{t.ItemName, t.Unit, t.Variant}] = true
 		}
 	}
-	prior, err := recordedWritersOf(ctx, tx, projectID, stream, items)
+	if len(paths) == 0 {
+		return nil
+	}
+	prior, err := recordedWritersAt(ctx, tx, projectID, stream, paths)
 	if err != nil {
 		return err
 	}
@@ -71,30 +85,28 @@ func creditMovedWriters(ctx context.Context, tx Runner, projectID, stream, pushe
 	for _, r := range prior {
 		priorAt[r.at] = r
 	}
+	held, err := heldTranslations(ctx, tx, projectID, stream, paths)
+	if err != nil {
+		return err
+	}
 
-	// handWritten are the revisions this push writes by hand where its pusher
-	// becomes their writer; changed are the recorded revisions this push
-	// writes something else over.
-	var handWritten, changed []recordedWriter
-	for _, w := range writes {
-		at := itemUnitVariant{w.ItemName, w.Unit, w.Variant}
+	var arrived, givenUp []recordedWriter
+	for at := range paths {
+		h := held[at]
 		prev, had := priorAt[at]
-		if had && prev.revision == w.Revision {
-			continue
+		if h.revision != "" && !(had && prev.revision == h.revision) {
+			arrived = append(arrived, recordedWriter{at: at, revision: h.revision, author: pusher})
 		}
-		if w.ByHand() && pusher != "" {
-			handWritten = append(handWritten, recordedWriter{at: at, revision: w.Revision, author: pusher})
-		}
-		if had {
-			changed = append(changed, prev)
+		if had && h.revision != prev.revision {
+			givenUp = append(givenUp, prev)
 		}
 	}
-	if len(handWritten) == 0 && len(changed) == 0 {
+	if len(arrived) == 0 && len(givenUp) == 0 {
 		return nil
 	}
 
 	wanted := map[unitRevision]bool{}
-	for _, r := range append(append([]recordedWriter{}, handWritten...), changed...) {
+	for _, r := range append(append([]recordedWriter{}, arrived...), givenUp...) {
 		wanted[unitRevision{r.at.unit, r.at.variant, r.revision}] = true
 	}
 	others, err := recordedWritersOfRevisions(ctx, tx, projectID, stream, wanted)
@@ -102,61 +114,59 @@ func creditMovedWriters(ctx context.Context, tx Runner, projectID, stream, pushe
 		return err
 	}
 	byRevision := map[unitRevision][]recordedWriter{}
-	paths := map[itemUnitVariant]bool{}
+	more := map[itemUnitVariant]bool{}
 	for _, r := range others {
 		rev := unitRevision{r.at.unit, r.at.variant, r.revision}
 		byRevision[rev] = append(byRevision[rev], r)
-		paths[r.at] = true
+		if !paths[r.at] {
+			more[r.at] = true
+		}
 	}
-	for _, r := range handWritten {
-		paths[r.at] = true
-	}
-	for _, r := range changed {
-		paths[r.at] = true
-	}
-	held, err := heldTranslations(ctx, tx, projectID, stream, paths)
-	if err != nil {
-		return err
+	if len(more) > 0 {
+		otherHeld, err := heldTranslations(ctx, tx, projectID, stream, more)
+		if err != nil {
+			return err
+		}
+		maps.Copy(held, otherHeld)
 	}
 	holds := func(at itemUnitVariant, revision string) bool { return held[at].revision == revision }
 
 	var credits []translationCredit
-	for _, w := range handWritten {
-		if !holds(w.at, w.revision) {
-			continue // the write describes another translation than the one held
-		}
+	for _, w := range arrived {
 		for _, o := range byRevision[unitRevision{w.at.unit, w.at.variant, w.revision}] {
-			if o.at == w.at || o.author == w.author || holds(o.at, o.revision) {
+			if o.at == w.at || o.author == pusher || holds(o.at, o.revision) {
 				continue
 			}
 			credits = append(credits, translationCredit{held[w.at].blockID, w.at.variant, w.revision, o.author})
 		}
 	}
-	for _, c := range changed {
-		if holds(c.at, c.revision) {
-			continue
-		}
-		for _, o := range byRevision[unitRevision{c.at.unit, c.at.variant, c.revision}] {
-			if o.at == c.at || o.author == c.author || !holds(o.at, o.revision) {
+	for _, g := range givenUp {
+		for _, o := range byRevision[unitRevision{g.at.unit, g.at.variant, g.revision}] {
+			if o.at == g.at || o.author == g.author || !holds(o.at, o.revision) {
 				continue
 			}
-			credits = append(credits, translationCredit{held[o.at].blockID, o.at.variant, o.revision, c.author})
+			credits = append(credits, translationCredit{held[o.at].blockID, o.at.variant, o.revision, g.author})
 		}
 	}
 	return insertCredits(ctx, tx, projectID, stream, credits)
 }
 
-// recordedWritersOf reads what edition_writers records for items.
-func recordedWritersOf(ctx context.Context, tx Runner, projectID, stream string, items []string) ([]recordedWriter, error) {
-	if len(items) == 0 {
-		return nil, nil
+// recordedWritersAt reads what edition_writers records at paths.
+func recordedWritersAt(ctx context.Context, tx Runner, projectID, stream string, paths map[itemUnitVariant]bool) ([]recordedWriter, error) {
+	items := make([]string, 0, len(paths))
+	units := make([]string, 0, len(paths))
+	variants := make([]string, 0, len(paths))
+	for p := range paths {
+		items, units, variants = append(items, p.item), append(units, p.unit), append(variants, p.variant)
 	}
 	rows, err := tx.QueryContext(ctx,
-		`SELECT item_name, unit, variant, revision, author FROM edition_writers
-		 WHERE project_id=$1 AND stream=$2 AND item_name = ANY($3::text[])`,
-		projectID, stream, items)
+		`SELECT w.item_name, w.unit, w.variant, w.revision, w.author
+		 FROM unnest($3::text[], $4::text[], $5::text[]) AS v(item, unit, variant)
+		 JOIN edition_writers w ON w.project_id=$1 AND w.stream=$2
+		   AND w.item_name=v.item AND w.unit=v.unit AND w.variant=v.variant`,
+		projectID, stream, items, units, variants)
 	if err != nil {
-		return nil, fmt.Errorf("read who wrote the translations a push writes: %w", err)
+		return nil, fmt.Errorf("read who wrote the translations a push stores: %w", err)
 	}
 	return scanRecordedWriters(rows)
 }

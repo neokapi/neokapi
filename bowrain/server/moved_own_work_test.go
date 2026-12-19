@@ -15,13 +15,15 @@ import (
 )
 
 // storePush applies one push by author on the store's own push transaction:
-// the blocks of each item, the edition writes beside them, and the pusher as
-// the member who answers for the rest, as the worker records them.
+// the blocks of each item, the credits they give, the edition writes beside
+// them, and the pusher as the member who answers for the rest, in the order
+// the worker records them.
 func storePush(t *testing.T, srv *Server, pid, author string, files map[string][]*model.Block, writes []venue.EditionWrite) {
 	t.Helper()
 	applier, ok := srv.ContentStore.(platstore.PushApplyStore)
 	require.True(t, ok, "the server's store applies pushes")
 	require.NoError(t, applier.ApplyPush(t.Context(), func(tx platstore.PushApplier) error {
+		var touched []platstore.TranslationRef
 		for item, blocks := range files {
 			if _, err := tx.ReturnItem(t.Context(), pid, item, blocks); err != nil {
 				return err
@@ -29,6 +31,12 @@ func storePush(t *testing.T, srv *Server, pid, author string, files map[string][
 			if err := tx.StoreBlocksForItem(t.Context(), pid, "main", item, blocks); err != nil {
 				return err
 			}
+			for _, b := range blocks {
+				touched = append(touched, platstore.TranslationRef{ItemName: item, Unit: b.Name, Variant: "fr"})
+			}
+		}
+		if err := tx.CreditMovedWriters(t.Context(), pid, "main", author, touched); err != nil {
+			return err
 		}
 		if _, err := tx.RecordEditionWrites(t.Context(), pid, "main", author, writes); err != nil {
 			return err

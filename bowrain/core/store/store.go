@@ -334,6 +334,12 @@ type PushApplier interface {
 	// the block history row this push wrote for it. It returns how many writes
 	// it recorded.
 	RecordEditionWrites(ctx context.Context, projectID, stream, author string, writes []venue.EditionWrite) (int, error)
+	// CreditMovedWriters credits the people who wrote a translation's wording
+	// by hand at another path of the project, once the push has stored its
+	// blocks and before it records its edition writes (translation_credits).
+	// touched names every translation the push stored or wrote; the credits
+	// follow from what the store holds, never from what the push declared.
+	CreditMovedWriters(ctx context.Context, projectID, stream, pusher string, touched []TranslationRef) error
 	// RecordDirector names member as answering for every translation this
 	// push brought in that no person is recorded writing by hand: the block
 	// history rows the push wrote for a new translation revision. A revision
