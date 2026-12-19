@@ -240,8 +240,9 @@ func TestToolToken_MintListAndRevoke(t *testing.T) {
 
 // A tool's push that carries a keep a person recorded is stored, and the keep
 // stands as a suggestion: a tool never decides. When the person pushes the
-// same keep with their own sign-in, it takes effect: a judgement is upgraded,
-// never downgraded.
+// same keep with their own sign-in, it changes a governed term rule, so it
+// waits for another member's review, and takes effect as the person's once
+// approved: a judgement is upgraded, never downgraded.
 func TestToolToken_PushCarryingAPersonsKeepIsUpgradedByThePerson(t *testing.T) {
 	srv, owner := newTestServer(t)
 	ctx := t.Context()
@@ -268,9 +269,12 @@ func TestToolToken_PushCarryingAPersonsKeepIsUpgradedByThePerson(t *testing.T) {
 
 	person := &routeRemote{h: srv.GetEcho(), base: base, bearer: owner}
 	require.NoError(t, person.Put(ctx, segments...))
-	assert.False(t, suggestedOps(t, cos, p.ID)[kept], "the person's push of the same keep reinstates it")
+	assert.True(t, suggestedOps(t, cos, p.ID)[kept], "the person's push of the same keep waits for review")
+	approveWaiting(t, srv, p.ID)
+	assert.False(t, suggestedOps(t, cos, p.ID)[kept], "the approved keep is in force")
 
-	// The ledger shows the person who reinstated the keep as its decider, and
+	// The ledger shows the person who sent the keep for review as its decider,
+	// not the member who approved it, and
 	// the tool that first pushed it as who recorded it.
 	ledger, err := srv.ContextSettler(p.ID)
 	require.NoError(t, err)

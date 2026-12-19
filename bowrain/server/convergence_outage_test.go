@@ -18,6 +18,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/storage"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
+	voicepg "github.com/neokapi/neokapi/bowrain/voice"
 	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/model"
 	aiprovider "github.com/neokapi/neokapi/providers/ai"
@@ -227,6 +228,9 @@ type outageHarness struct {
 	alerted  atomic.Int32 // held runs the last alert reported
 	// quota is the AI usage the worker records, in the harness's database.
 	quota *jobs.QuotaStoreDB
+	// voice is the voice store the server and the worker read; it holds no
+	// profile until a test creates one.
+	voice *voicepg.PostgresVoiceStore
 	// saved is the provider config every workspace has saved for its own
 	// key; nil, the default, is none, and work runs on the platform provider.
 	saved atomic.Pointer[bstore.ProviderConfig]
@@ -266,8 +270,10 @@ func newOutageHarness(t *testing.T) *outageHarness {
 
 	bus := event.NewChannelEventBus()
 	t.Cleanup(bus.Close)
+	vs, err := voicepg.NewPostgresVoiceStore(db)
+	require.NoError(t, err)
 	h := &outageHarness{
-		t: t, cs: cs, jobs: js, db: db, quota: qs,
+		t: t, cs: cs, jobs: js, db: db, quota: qs, voice: vs,
 		runs:   bstore.NewConvergenceRunStore(db.DB),
 		outage: jobs.NewAIOutageStore(db),
 	}
@@ -292,6 +298,7 @@ func newOutageHarness(t *testing.T) *outageHarness {
 			Outage:        h.outage,
 			EventBus:      bus,
 			DraftWork:     h.runs,
+			VoiceStore:    vs,
 		})
 	}()
 	t.Cleanup(func() { cancel(); <-done })
@@ -325,7 +332,7 @@ func (h *outageHarness) driveByHand(run *bstore.ConvergenceRun, funcs convergenc
 func (h *outageHarness) server(queue jobs.Queue, bus platev.EventBus) *Server {
 	s := &Server{
 		ContentStore: h.cs, JobStore: h.jobs, JobQueue: queue,
-		ConvergenceRunStore: h.runs, AIOutage: h.outage, EventBus: bus,
+		ConvergenceRunStore: h.runs, AIOutage: h.outage, EventBus: bus, VoiceStore: h.voice,
 		latestProviderConfig: h.savedProvider,
 	}
 	s.convergence = newConvergenceOrchestrator(s)

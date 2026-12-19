@@ -175,7 +175,11 @@ it, so the server stores one concept. The same holds for a relation.
 
 The server reports that it kept the ids, and names the edits that stand as
 suggestions. The checkout then counts the confirmed edits as sent. It sends a
-proposed or suggested edit again until a pull brings the result.
+proposed or suggested edit again until a pull brings the result, except a
+proposed edit whose change-set was abandoned or rejected, which it
+leaves out until the edit changes. When governed terms wait for review, the
+report names them and the change-set they wait in
+([governed writes in a shared log](../context/terms.md#governed-writes-in-a-shared-log)).
 
 ### Scope {#the-scope}
 
@@ -186,17 +190,53 @@ with their exclusions, or the paths given to `kapi push <path>`. The tree lists
 every item the checkout read inside the scope, with the block keys each item
 currently has.
 
-Inside the scope, the server deletes any item missing from the tree. It also
-removes blocks that an item no longer lists. The server changes nothing outside
-the scope. A push without a scope removes nothing, so an older producer only
-adds content. If the recipe stops declaring a collection, the server reports it
-back and does not delete it, because its content still exists.
+Inside the scope, a push to main [retires](#retired-items) any item missing
+from the tree, and removes blocks that an item no longer lists. The server
+changes nothing outside the scope. A push without a scope removes nothing, so an
+older producer only adds content. If the recipe stops declaring a collection,
+the server reports it back and does not delete it, because its content still
+exists. A push of the whole recipe also reports how many items no pattern of
+the recipe mentions, such as items made on the server or by a connector.
 
 A pattern in the scope counts only when the push read at least one file under
 it. A pattern with no files can mean that the files were deleted, or that this
 checkout never generated them, so the server removes nothing the pattern
 covers. This holds even when another pattern also covers the item. As a result,
-deleting the last file under a pattern leaves its item on the server.
+deleting the last file under a pattern leaves its item on the server, where a
+person can delete it.
+
+The checkout narrows the scope further before it sends it. It excludes each
+missing file that git still tracks, because a sparse checkout lacks files nobody
+deleted, and each missing file in a submodule that is not checked out. A
+deletion therefore counts once it is staged or committed. When git cannot list
+its files, or the checkout could not read the server's tree, the push removes
+nothing.
+
+### Retired items {#retired-items}
+
+An item whose source file is gone is **retired**, not deleted. Reads of the
+project leave it out: trees, counts, coverage, work queues, review, search, the
+context graph and pulls. The server keeps its translations, its history and its
+decisions.
+
+- **Only main retires.** The server enforces this. A push to another stream
+  leaves that stream's copy as it is. A preview records which files its pull
+  request removes.
+- **A returning path restores the item.** The push that declares the path again
+  brings the item back with its translations and approvals, under the block keys
+  the file arrives with. A paragraph whose words changed keeps its earlier
+  translation, marked stale. A translation the push itself carries takes
+  precedence over the retired one, and so does one the item already has on main.
+- **Review permission covers retired approvals.** A push that would lower or
+  withdraw an approval needs review permission, whether the translation is on
+  main, is returning with its file, or has only its decision left in the ledger.
+- **Retiring and restoring are part of the push's transaction.** If any part of
+  the push fails, no item changes.
+- **The push reports both.** Its status names the retired and the returned
+  items, and the server records one event that names the retired ones.
+- **Deleting an item or a project on purpose** deletes its retired content too.
+
+A renamed file is not retired. Its item moves to the new path.
 
 Block properties follow the same rule. The push declares the property keys its
 readers emit, and the server removes only properties with those keys. A CI
@@ -245,9 +285,18 @@ language and applies the workspace's separation-of-duties policy. It rejects
 approvals from an API token. If a verdict fails the gate, the server discards
 the verdict and still stores the content, at translated.
 
-The server judges a moved file by the approvals it has at its earlier path, and
-a decision on a removed paragraph or file by the decision it still has on
-record. If the server cannot read what it holds, the push fails.
+The server judges a push inside its transaction, while it holds the stream.
+It first moves the files the push renames and restores the retired content the
+push brings back. It then reads what it holds under the paths and keys the push
+names, and judges every block and decision against that. A decision record that
+names a path a moved file left, and that the push no longer declares, is filed
+under the file's new path. A moved file is
+judged by the approvals it moved with, a returning paragraph by the approval it
+returned with, and a decision on a removed paragraph or file by the decision
+the server still has on record. Review permissions and the workspace policy
+are looked up before the transaction, for every language the push names. A
+language that was not looked up is refused. If the server cannot read what it
+holds, the push fails.
 
 The server records when each verdict was given, by its own clock
 (`UnitDecision.VerdictAt`), and sends that time with each record a pull
@@ -266,12 +315,24 @@ The push response includes:
 
 - rejections counted by language, kind and reason;
 - the rejected units, up to a limit, with a flag when the list is truncated;
-- approvals the server recorded as proposals for a reviewer.
+- approvals the server recorded as proposals for a reviewer;
+- the verdict time the server gave each record it wrote, up to a limit, with a
+  flag when the list is truncated.
 
 Each reason is a stable string the checkout compares against. For each rejected
 verdict, the checkout resets its own record to the basis the server kept, or
 to the record the server returned with the refusal, so the next push does not
 send it again.
+
+The checkout keeps the verdict time of each record by the server's own item and
+unit keys. A pull replaces it, and so do the times a push response lists and
+the record returned with a refusal. When the server did not confirm a push, or
+truncated its list of times, the checkout drops the time of every record that
+push carried until the next pull, so its next change is judged on the
+no-time rule rather than refused as stale. A push sends one record per unit
+and language: when the project holds a pulled record and a local one for the
+same unit, it sends the one with the later record time.
+
 The full rules are in
 [The review model](../surfaces/context-centric-review.md#a-push-carries-decisions-the-venue-settles-them).
 
@@ -373,6 +434,10 @@ rejects:
 - operations bound to a key derived from one checkout;
 - governing operations outside the pusher's permissions.
 
+A batch that leaves governed terms waiting for review is answered with the
+change-set they wait in and the terms, and `kapi context sync` reports them as
+a push does. Otherwise the server answers with no content.
+
 A push includes the objects the server is missing as one of its parts, so the
 server stores context and content together.
 
@@ -382,6 +447,8 @@ server stores context and content together.
   can push the same project without deleting each other's work. The server
   treats a missing item as removed only inside a declared scope, and a missing
   property only for declared keys.
+- A file deleted by mistake, or on a branch merged too early, costs no
+  translation. Restoring the file and pushing brings the translations back.
 - A retried push sends at most the chunks that never arrived. If the server did
   not confirm an ingest, the next push sends the content again.
 - During a server outage, a build uses the last known translations and does

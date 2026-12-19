@@ -31,12 +31,17 @@ import (
 type identityPlan struct {
 	// Renames maps item id → the path the declaration puts it at.
 	Renames map[string]string
-	// MovedFrom maps the path a renamed item is put at → the path the venue
-	// holds it at until the transition.
+	// MovedFrom maps the path a rename puts an item at to the path main or the
+	// stream holds it at before the push (followMoves).
 	MovedFrom map[string]string
 	// Removals are items the declared scope covers and the declaration does not
-	// mention.
+	// mention. Only a push to main has any (retires).
 	Removals []string
+	// Returns are declared items main holds as retired.
+	Returns []string
+	// Outside is what main holds that no pattern of the scope mentions. The
+	// push leaves it alone.
+	Outside *venue.PushOutside
 	// Reads the resolved path an item's blocks should be written under, keyed
 	// by the path the producer declared. It is the identity, not the address:
 	// a renamed item is renamed BEFORE content lands, so the blocks in the pack
@@ -68,6 +73,11 @@ func planIdentity(
 		return plan, nil
 	}
 
+	var err error
+	if plan.Returns, err = returning(ctx, deps, projectID, stream, declared); err != nil {
+		return nil, err
+	}
+
 	diffEngine := bowsync.NewDiffEngine(deps.ContentStore, deps.SyncCache)
 	// The venue's whole tree, not the scope's: a file moved INTO the scope from
 	// outside it is still the same document, and a scoped read would see only
@@ -83,39 +93,30 @@ func planIdentity(
 	}
 	resolved := reconcile.DocumentUnits(declared.Units(), stored.Units())
 
-	claimed := map[string]bool{}
 	for _, r := range resolved {
 		plan.StoreAs[r.Path] = r.Path
-		if r.Kind != reconcile.Moved {
-			// Unchanged and Edited resolve to the item already at this path;
-			// New has no prior to claim. Neither moves anything.
-			if r.Kind != reconcile.New {
-				claimed[r.Key] = true
-			}
-			continue
+		// Unchanged and Edited resolve to the item already at this path, and
+		// New has no prior to claim. Neither moves anything.
+		if r.Kind == reconcile.Moved {
+			plan.Renames[r.Key] = r.Path
+			plan.MovedFrom[r.Path] = storedAt[r.Key]
 		}
-		plan.Renames[r.Key] = r.Path
-		plan.MovedFrom[r.Path] = storedAt[r.Key]
-		claimed[r.Key] = true
 	}
 
-	// Whatever the scope covers and the declaration does not name is gone. This
-	// is the half that was computed and thrown away for as long as a push had
-	// no scope: without one, an item absent from a push means "not looked at"
-	// as readily as "removed", and acting on it would be data loss.
-	//
-	// An item claimed by a rename is not a removal — it is the same document,
-	// now at another path, and its old path is vacated by the rename itself.
-	for path, ti := range stored {
-		if declared[path].Path != "" || claimed[ti.ID] {
-			continue
-		}
-		if !scope.Covers(path) {
-			continue
-		}
-		plan.Removals = append(plan.Removals, path)
+	// A stream other than main keeps its items. This is decided here rather
+	// than asked of the producer, so no client can retire an item by pushing
+	// to another stream.
+	if !retires(stream) {
+		return plan, nil
 	}
-	sort.Strings(plan.Removals)
+
+	// Whatever the scope covers and the declaration does not name is gone.
+	// Without a scope an item absent from a push means "not looked at" as
+	// readily as "removed", and nothing is. An item claimed by a rename is the
+	// same document at another path, and its old path is vacated by the rename
+	// itself.
+	plan.Removals = venue.Gone(stored, declared, scope)
+	plan.Outside = venue.OutsideOf(stored, declared, scope)
 	return plan, nil
 }
 
@@ -140,11 +141,49 @@ func (p *identityPlan) applyRenames(ctx context.Context, tx store.PushApplier, p
 	return nil
 }
 
-func (p *identityPlan) applyRemovals(ctx context.Context, tx store.PushApplier, projectID, stream string) (int, error) {
-	for _, path := range p.Removals {
-		if err := tx.DeleteItem(ctx, projectID, stream, path); err != nil {
-			return 0, fmt.Errorf("remove item %q the source no longer has: %w", path, err)
+// applyRemovals retires the planned removals: the items leave every read of
+// main, and everything about them is kept for the file's return
+// (store.PushApplier.RetireItems).
+func (p *identityPlan) applyRemovals(ctx context.Context, tx store.PushApplier, projectID string) ([]string, error) {
+	if len(p.Removals) == 0 {
+		return nil, nil
+	}
+	if _, err := tx.RetireItems(ctx, projectID, p.Removals); err != nil {
+		return nil, fmt.Errorf("retire the items the source no longer has: %w", err)
+	}
+	return p.Removals, nil
+}
+
+// followMoves files each decision record and edition write that names a path
+// this push moves a file away from under the path the file moves to, so it is
+// judged and recorded with the file. A path the push still declares holds the
+// file the push puts there, and a record naming it stays with that file.
+func (p *identityPlan) followMoves(declared venue.Tree, decisions []venue.UnitDecision, writes []venue.EditionWrite) ([]venue.UnitDecision, []venue.EditionWrite) {
+	if len(p.MovedFrom) == 0 {
+		return decisions, writes
+	}
+	movedTo := make(map[string]string, len(p.MovedFrom))
+	for to, from := range p.MovedFrom {
+		if _, declares := declared[from]; !declares {
+			movedTo[from] = to
 		}
 	}
-	return len(p.Removals), nil
+	if len(movedTo) == 0 {
+		return decisions, writes
+	}
+	followed := false
+	for i, d := range decisions {
+		if to, moved := movedTo[d.ItemName]; moved {
+			decisions[i].ItemName, followed = to, true
+		}
+	}
+	for i, w := range writes {
+		if to, moved := movedTo[w.ItemName]; moved {
+			writes[i].ItemName = to
+		}
+	}
+	if followed {
+		decisions = standingDecisions(decisions)
+	}
+	return decisions, writes
 }

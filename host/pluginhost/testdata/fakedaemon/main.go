@@ -226,7 +226,15 @@ func (f *fakeConnector) ListFiles(_ context.Context, req *connectorpb.ListFilesR
 }
 
 func (f *fakeConnector) Push(_ context.Context, req *connectorpb.PushRequest) (*connectorpb.PushResponse, error) {
-	return &connectorpb.PushResponse{Stream: actedOn(req.GetStream())}, f.record(connectorCall{
+	// FAKE_DAEMON_PUSH_JSON is the JSON report the push answers with. Set empty,
+	// it stands for a daemon older than that report.
+	report, set := os.LookupEnv("FAKE_DAEMON_PUSH_JSON")
+	if !set {
+		report = "{}"
+	}
+	return &connectorpb.PushResponse{
+		Stream: actedOn(req.GetStream()), Report: "Pushed 1 blocks\n", ReportJson: report,
+	}, f.record(connectorCall{
 		RPC: "Push", Root: req.GetProject().GetRoot(), Paths: req.GetPaths(), Force: req.GetForce(), DryRun: req.GetDryRun(),
 		Stream: req.GetStream(),
 	})

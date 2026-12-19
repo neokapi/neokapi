@@ -34,12 +34,10 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
-	"slices"
 	"strings"
 	"time"
 
-	"github.com/neokapi/neokapi/terms/termtypes"
-
+	"github.com/neokapi/neokapi/bowrain/admission"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
@@ -250,34 +248,6 @@ func ReadGated(ctx context.Context, r ObjectReader, g *Gate, projectID string, k
 	return out, nil
 }
 
-// candidate is one project's version of a concept.
-type candidate struct {
-	project    string
-	concept    termtypes.Concept
-	stream     string
-	op         string
-	acceptedAt int64
-	accepted   int64
-}
-
-// newer orders candidates by the server's accepted sequence, newest first,
-// never by the operation ids a client chose.
-func newer(a, b candidate) int {
-	if a.acceptedAt != b.acceptedAt {
-		if a.acceptedAt > b.acceptedAt {
-			return -1
-		}
-		return 1
-	}
-	if a.accepted != b.accepted {
-		if a.accepted > b.accepted {
-			return -1
-		}
-		return 1
-	}
-	return strings.Compare(b.project, a.project)
-}
-
 // Fold folds the logs of the workspace's bound projects through the review
 // gate into the workspace's terms.
 //
@@ -293,13 +263,11 @@ func (l *Log) Fold(ctx context.Context, tx storage.Runner) (*Folded, error) {
 		return nil, err
 	}
 	g := l.gate()
-	candidates := map[string][]candidate{}
-	widened := map[string]bool{}
-	rels := map[string]sqlterms.ProjectedRelation{}
 	out := &Folded{
 		Suggestions: map[string][]workspace.Op{}, SuggestedBy: map[string]platstore.Pusher{},
 		touched: map[string]bool{}, touchedRels: map[string]bool{},
 	}
+	var folds []admission.ProjectTerms
 	for _, p := range projects {
 		if p.Key == "" {
 			continue
@@ -313,70 +281,29 @@ func (l *Log) Fold(ctx context.Context, tx storage.Runner) (*Folded, error) {
 		if err != nil {
 			return nil, err
 		}
-		for id := range fold.Touched {
-			out.touched[id] = true
-		}
+		maps.Copy(out.touched, fold.Touched)
 		maps.Copy(out.touchedRels, fold.TouchedRelations)
-		byOp := map[string]Entry{}
-		for _, e := range rd.Admitted {
-			byOp[e.Op.ID] = e
-		}
-		for _, c := range fold.Concepts {
-			e := byOp[fold.Revisions[c.ID]]
-			candidates[c.ID] = append(candidates[c.ID], candidate{
-				project: p.ID, concept: c, stream: fold.Streams[c.ID], op: e.Op.ID,
-				acceptedAt: e.AcceptedAt, accepted: e.Accepted,
-			})
-		}
-		for id := range fold.Widened {
-			widened[id] = true
-		}
-		for _, r := range fold.Relations {
-			rels[r.ID] = sqlterms.ProjectedRelation{Relation: r, Stream: fold.RelationStreams[r.ID]}
-		}
+		folds = append(folds, admission.TermsOf(p.ID, fold, rd.Admitted))
 		if len(rd.Suggestions) > 0 {
 			out.Suggestions[p.ID] = append(out.Suggestions[p.ID], rd.Suggestions...)
 		}
 		maps.Copy(out.SuggestedBy, rd.SuggestedBy)
 	}
-	held := map[string]bool{}
-	for _, id := range sortedKeys(candidates) {
-		cs := candidates[id]
-		lands := map[string]bool{}
-		var projectsOf []string
-		for _, c := range cs {
-			if !lands[c.project] {
-				lands[c.project] = true
-				projectsOf = append(projectsOf, c.project)
-			}
-		}
-		slices.Sort(projectsOf)
-		// Every candidate is a version the gate admitted when the server
-		// accepted it, judged then against every project the concept applied
-		// in (admission.Admit); the newest stands.
-		slices.SortFunc(cs, newer)
-		w := cs[0]
-		concept := w.concept
-		if widened[id] {
+	merged := admission.MergeTerms(folds)
+	for _, c := range merged.Concepts {
+		concept, scope := c.Concept, "workspace"
+		if c.Widened {
 			termscope.Limit(&concept)
 		} else {
-			termscope.Limit(&concept, projectsOf...)
-		}
-		scope := "workspace"
-		if !widened[id] {
-			scope = strings.Join(projectsOf, ",")
+			termscope.Limit(&concept, c.Projects...)
+			scope = strings.Join(c.Projects, ",")
 		}
 		out.Concepts = append(out.Concepts, sqlterms.ProjectedConcept{
-			Concept: concept, Stream: w.stream, Revision: revision(w.op, scope),
+			Concept: concept, Stream: c.Stream, Revision: revision(c.Op, scope),
 		})
-		held[id] = true
 	}
-	for _, id := range sortedKeys(rels) {
-		r := rels[id]
-		if !held[r.Relation.SourceID] || !held[r.Relation.TargetID] {
-			continue
-		}
-		out.Relations = append(out.Relations, r)
+	for _, r := range merged.Relations {
+		out.Relations = append(out.Relations, sqlterms.ProjectedRelation{Relation: r.Relation, Stream: r.Stream})
 	}
 	// What the logs give an account of: Replace deletes no row of anything
 	// else.
@@ -393,15 +320,6 @@ func (l *Log) Fold(ctx context.Context, tx storage.Runner) (*Folded, error) {
 func revision(op, scope string) string {
 	sum := sha256.Sum256([]byte(partjoin.NUL(op, scope)))
 	return hex.EncodeToString(sum[:12])
-}
-
-func sortedKeys[V any](m map[string]V) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	slices.Sort(out)
-	return out
 }
 
 // Workspaces finds a workspace by its slug or by its id.

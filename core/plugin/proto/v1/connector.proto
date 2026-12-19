@@ -200,6 +200,10 @@ message PushResponse {
 
   // The stream the push went to.
   string stream = 19;
+
+  // What the push did, as the JSON object `kapi push --json` prints. Empty
+  // when nothing was pushed, and from a daemon older than the field.
+  string report_json = 20;
 }
 
 // ---------------------------------------------------------------------------

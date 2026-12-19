@@ -57,12 +57,13 @@ func (s *Server) HandleListReviewQueue(c *echo.Context) error {
 
 // reviewItemInRoute loads the review item the path names, within the project
 // the path names. An item of another project answers 404, the same as an id
-// that does not exist. A nil item means the response has been written and the
-// error is the handler's result.
+// that does not exist. Every refusal returns a non-nil error, which the
+// handler returns: errAnswered once this helper has written the response.
 func (s *Server) reviewItemInRoute(c *echo.Context, itemID string) (*bstore.ReviewItem, error) {
 	item, err := s.ReviewQueueStore.GetItem(c.Request().Context(), projectParam(c), itemID)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, c.JSON(http.StatusNotFound, ErrorResponse{Error: "review item not found"})
+		_ = c.JSON(http.StatusNotFound, ErrorResponse{Error: "review item not found"})
+		return nil, errAnswered
 	}
 	if err != nil {
 		return nil, serverErr(c, err)
@@ -71,11 +72,11 @@ func (s *Server) reviewItemInRoute(c *echo.Context, itemID string) (*bstore.Revi
 }
 
 // requireReviewItem is reviewItemInRoute followed by the language check for
-// perm on the item's locale. A nil item means the response has been written
-// and the error is the handler's result.
+// perm on the item's locale. Every refusal returns a non-nil error, which the
+// handler returns.
 func (s *Server) requireReviewItem(c *echo.Context, itemID string, perm platauth.Permission) (*bstore.ReviewItem, error) {
 	item, err := s.reviewItemInRoute(c, itemID)
-	if item == nil {
+	if err != nil {
 		return nil, err
 	}
 	if item.Locale != "" {
@@ -96,7 +97,7 @@ func (s *Server) HandleGetReviewQueueItem(c *echo.Context) error {
 	}
 
 	item, err := s.reviewItemInRoute(c, c.Param("itemId"))
-	if item == nil {
+	if err != nil {
 		return err
 	}
 	return c.JSON(http.StatusOK, item)
@@ -133,7 +134,7 @@ func (s *Server) HandleDecideReviewItem(c *echo.Context) error {
 	projectID := projectParam(c)
 
 	item, err := s.requireReviewItem(c, itemID, platauth.PermReview)
-	if item == nil {
+	if err != nil {
 		return err
 	}
 
@@ -221,7 +222,7 @@ func (s *Server) HandleAssignReviewItem(c *echo.Context) error {
 	}
 
 	item, err := s.reviewItemInRoute(c, itemID)
-	if item == nil {
+	if err != nil {
 		return err
 	}
 	if item.Locale != "" &&
@@ -288,7 +289,7 @@ func (s *Server) HandleSplitReviewItem(c *echo.Context) error {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
 	}
 
-	if item, err := s.requireReviewItem(c, itemID, platauth.PermReview); item == nil {
+	if _, err := s.requireReviewItem(c, itemID, platauth.PermReview); err != nil {
 		return err
 	}
 

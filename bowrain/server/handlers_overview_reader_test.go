@@ -156,6 +156,8 @@ func seedOverviewParity(t *testing.T, srv *Server, e *echo.Echo, cs platstore.Co
 	caller.userID = "asgeir"
 	require.NoError(t, r.Put(ctx, workspace.Object{Name: workspace.SegmentName("desktop", ops[0].ID), Data: segment}))
 	caller.perms, caller.userID = perms, user
+	// The checkout's governed keeps wait until another member approves them.
+	approveWaiting(t, srv, p.ID)
 	return p.ID
 }
 

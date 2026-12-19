@@ -299,6 +299,9 @@ type PushOutput struct {
 	// ChangesetUnchanged: the ops matched the change-set already in review;
 	// ChangesetID names it and nothing new was created.
 	ChangesetUnchanged bool `json:"changeset_unchanged,omitempty"`
+	// TermsWaiting names the governed terms whose change waits for review in
+	// the change-set; it takes effect when the change-set merges.
+	TermsWaiting []string `json:"terms_waiting,omitempty"`
 
 	// CollectionsDeclared counts the collections the push declared, the
 	// structure the content is stored into.
@@ -331,6 +334,8 @@ type PushOutput struct {
 	// a collection is visible; the server keeps both the collection and the
 	// content grouped under it.
 	UndeclaredCollections []string `json:"undeclared_collections,omitempty"`
+
+	PushItems
 
 	// VerdictsRefused names the approvals the platform did not
 	// accept, and the demotions it did not apply: the pusher held no review
@@ -371,6 +376,7 @@ func (o PushOutput) FormatText(w io.Writer) error {
 	}
 	o.formatAssets(w)
 	o.formatIngest(w)
+	o.FormatItems(w)
 	o.formatStructure(w)
 	o.FormatVoice(w)
 	o.formatUndeclared(w)
@@ -439,6 +445,82 @@ func (o PushOutput) formatAssets(w io.Writer) {
 	for _, e := range o.AssetErrors {
 		fmt.Fprintf(w, "  %s\n", e)
 	}
+}
+
+// PushItems is what became of the files the server holds and the checkout does
+// not have.
+type PushItems struct {
+	// Retired items left the project and keep their translations. While the
+	// server has not confirmed the push they are the ones it was sent, and on
+	// a dry run the ones it would retire.
+	ItemsRetired int      `json:"items_retired,omitempty"`
+	RetiredItems []string `json:"retired_items,omitempty"`
+	// Returned items are files that came back, with their translations.
+	ItemsReturned int      `json:"items_returned,omitempty"`
+	ReturnedItems []string `json:"returned_items,omitempty"`
+	// Kept items are missing here, and the push did not declare them removed:
+	// no file matched their pattern, or git still tracks them.
+	ItemsKept int      `json:"items_kept,omitempty"`
+	KeptItems []string `json:"kept_items,omitempty"`
+	// OutsideRecipe is what the server holds that no pattern of the recipe
+	// mentions.
+	OutsideRecipe *venue.PushOutside `json:"outside_recipe,omitempty"`
+}
+
+// FormatItems says what became of the files the server holds and the checkout
+// does not have. Exported so `kapi up`'s push step reports the same lines.
+func (o PushOutput) FormatItems(w io.Writer) {
+	if n := len(o.RetiredItems); n > 0 {
+		verb := "Retired"
+		switch {
+		case o.DryRun:
+			verb = "Would retire"
+		case o.Ingest != "applied":
+			verb = "Retiring"
+		}
+		fmt.Fprintf(w, "%s %s whose source is gone: %s\n", verb, countFiles(n), nameSome(o.RetiredItems, n))
+		if n == 1 {
+			fmt.Fprintln(w, "  The server keeps its translations. Restore the file and push to bring them back")
+		} else {
+			fmt.Fprintln(w, "  The server keeps their translations. Restore a file and push to bring them back")
+		}
+	}
+	if n := len(o.ReturnedItems); n > 0 {
+		whose := "their"
+		if n == 1 {
+			whose = "its"
+		}
+		fmt.Fprintf(w, "Brought back %s with %s translations: %s\n", countFiles(n), whose, nameSome(o.ReturnedItems, n))
+	}
+	if n := len(o.KeptItems); n > 0 {
+		fmt.Fprintf(w, "Kept %s on the server that this checkout does not have: %s\n", countFiles(n), nameSome(o.KeptItems, n))
+		fmt.Fprintln(w, "  No file here matches their pattern, or git still tracks them")
+	}
+	if out := o.OutsideRecipe; out != nil && out.Count > 0 {
+		fmt.Fprintf(w, "Left %s on the server that no pattern in kapi.yaml matches: %s\n", countFiles(out.Count), nameSome(out.Items, out.Count))
+	}
+}
+
+// itemsNamed is how many files a line of the push report names. The JSON
+// output lists every one.
+const itemsNamed = 3
+
+// countFiles renders a number of files.
+func countFiles(n int) string {
+	if n == 1 {
+		return "1 file"
+	}
+	return fmt.Sprintf("%d files", n)
+}
+
+// nameSome names the first of total files, and how many more there are.
+func nameSome(names []string, total int) string {
+	shown := names[:min(len(names), itemsNamed)]
+	s := strings.Join(shown, ", ")
+	if more := total - len(shown); more > 0 {
+		s += fmt.Sprintf(" and %d more", more)
+	}
+	return s
 }
 
 // formatIngest says what the server did with the upload, not what the client
@@ -577,9 +659,20 @@ func (o PushOutput) formatConcepts(w io.Writer) {
 			fmt.Fprint(w, ", unchanged since the last push, still in review")
 		}
 		fmt.Fprintln(w)
-		if o.ChangesetURL != "" {
-			fmt.Fprintf(w, "Review it at %s\n", o.ChangesetURL)
+	}
+	if len(o.TermsWaiting) > 0 {
+		if len(o.TermsWaiting) == 1 {
+			fmt.Fprint(w, "Terms: 1 term waits for review")
+		} else {
+			fmt.Fprintf(w, "Terms: %d terms wait for review", len(o.TermsWaiting))
 		}
+		if o.ChangesetID != "" {
+			fmt.Fprintf(w, " in change-set %s", o.ChangesetID)
+		}
+		fmt.Fprintf(w, ": %s\n", strings.Join(o.TermsWaiting, ", "))
+	}
+	if (o.ConceptsProposed > 0 || len(o.TermsWaiting) > 0) && o.ChangesetURL != "" {
+		fmt.Fprintf(w, "Review it at %s\n", o.ChangesetURL)
 	}
 }
 

@@ -24,6 +24,10 @@ type recheckDrafts struct {
 	// again, and failedCheck names the check the first of them fails.
 	failedAgain int
 	failedCheck string
+	// blocked counts the targets that fail only because the voice bound at
+	// the point does not resolve. A draft cannot change that, so they are
+	// not drafted again.
+	blocked int
 }
 
 // newRecheckDrafts resolves the checks at the job's point when its scope's
@@ -58,6 +62,10 @@ func (r *recheckDrafts) owes(ctx context.Context, sb *venue.StoredBlock) bool {
 	if !FailsChecks(ctx, sb.Block, r.checks) {
 		return false
 	}
+	if !Redraftable(ctx, sb.Block, r.checks) {
+		r.blocked++
+		return false
+	}
 	r.failing[sb.Block.ID] = true
 	return true
 }
@@ -87,6 +95,14 @@ func (r *recheckDrafts) only(stored []*venue.StoredBlock) []*venue.StoredBlock {
 	return out
 }
 
+// redraftable is the checks a redraft is held to: every check at the point
+// except the unresolved voice binding, which no draft changes (Redraftable).
+func (r *recheckDrafts) redraftable() PointChecks {
+	c := r.checks
+	c.VoiceUnresolved = ""
+	return c
+}
+
 // stillFailing counts the drafts of rechecked targets that fail the checks
 // again, and remembers them: each leaves the item owing work.
 func (r *recheckDrafts) stillFailing(ctx context.Context, drafted []*model.Block) int {
@@ -95,7 +111,7 @@ func (r *recheckDrafts) stillFailing(ctx context.Context, drafted []*model.Block
 		if b == nil || !r.failing[b.ID] {
 			continue
 		}
-		if c := FailingCheck(ctx, b, r.checks); c != "" {
+		if c := FailingCheck(ctx, b, r.redraftable()); c != "" {
 			n++
 			if r.failedCheck == "" {
 				r.failedCheck = c

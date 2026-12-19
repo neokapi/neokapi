@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"sync"
 	"testing"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/bowrain/admission"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	bevent "github.com/neokapi/neokapi/bowrain/event"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
@@ -174,10 +176,13 @@ func TestContextEvents_PushIsRecorded_Postgres(t *testing.T) {
 	require.True(t, ok)
 	names, err := cos.ListContextObjects(t.Context(), pid, workspace.RemoteLogDir)
 	require.NoError(t, err)
-	require.Len(t, names, 1)
-	obj, err := cos.GetContextObject(t.Context(), pid, names[0])
+	// The server's own verdicts sit beside the pushed segment: the pushed keep
+	// waited for review, and was approved.
+	pushed := slices.DeleteFunc(slices.Clone(names), func(n string) bool { return workspace.SegmentWriter(n) == admission.Writer })
+	require.Len(t, pushed, 1)
+	obj, err := cos.GetContextObject(t.Context(), pid, pushed[0])
 	require.NoError(t, err)
-	require.NoError(t, contextRemote(t, base, "test", pid, token).Put(t.Context(), workspace.Object{Name: names[0], Data: obj.Data}))
+	require.NoError(t, contextRemote(t, base, "test", pid, token).Put(t.Context(), workspace.Object{Name: pushed[0], Data: obj.Data}))
 	verifyAuditChain(t, base, token)
 	entries, err := srv.AuditLogger.QueryAuditLog(t.Context(), bevent.AuditQuery{WorkspaceID: "test-ws", EventType: string(platev.EventContextRecorded)})
 	require.NoError(t, err)

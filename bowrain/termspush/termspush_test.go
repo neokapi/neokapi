@@ -6,6 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/bowrain/knowledge"
 	"github.com/neokapi/neokapi/core/graph"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
 )
@@ -53,6 +54,13 @@ func TestValidate(t *testing.T) {
 			invalid: true,
 		},
 		{
+			name: "a proposal naming log operations to release",
+			edits: &apiclient.TermsEdits{Proposal: &apiclient.TermsProposal{
+				Ops: []apiclient.ChangeSetOpInput{{Op: "log.release", Payload: json.RawMessage(`{"project_id":"p","ops":["x"],"digest":"d"}`)}},
+			}},
+			invalid: true,
+		},
+		{
 			name: "a well-formed proposal",
 			edits: &apiclient.TermsEdits{Proposal: &apiclient.TermsProposal{
 				Ops: []apiclient.ChangeSetOpInput{{Op: "concept.delete", Payload: json.RawMessage(`{"concept_id":"c1"}`)}},
@@ -72,4 +80,11 @@ func TestValidate(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestWaitingNames(t *testing.T) {
+	require.Equal(t, []string{"dash board", "dashboard"}, waitingNames([]knowledge.LogReleaseChange{
+		{Kind: "ledger", ID: "0way58"}, {Kind: "term", ID: "c1", Text: "dash board"}, {Kind: "term", ID: "c1", Text: "dashboard"}, {Kind: "term", ID: "c1", Text: "dashboard"},
+	}))
+	require.Equal(t, []string{"c2"}, waitingNames([]knowledge.LogReleaseChange{{Kind: "do_not_translate", ID: "c2"}}))
 }

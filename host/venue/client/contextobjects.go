@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+
+	"github.com/neokapi/neokapi/core/venue"
 )
 
 // The context object routes, /api/v1/:ws/:id/context/objects, hold the
@@ -174,26 +176,42 @@ func (c *Client) GetContextObject(ctx context.Context, name string, limit int64)
 	return data, nil
 }
 
+// ContextObjectsPushed is what the server answers a batch with when the
+// batch left governed terms waiting for review: the change-set they wait in,
+// and the terms (venue.PushTermsOutcome's ChangesetID and Waiting).
+type ContextObjectsPushed struct {
+	Terms *venue.PushTermsOutcome `json:"terms"`
+}
+
 // PutContextObjects writes one batch of objects, which the server writes in
-// one transaction.
-func (c *Client) PutContextObjects(ctx context.Context, objs []ContextObjectWire) error {
+// one transaction. It returns what waits for review because of the batch,
+// nil when nothing does.
+func (c *Client) PutContextObjects(ctx context.Context, objs []ContextObjectWire) (*ContextObjectsPushed, error) {
 	base, err := c.contextObjectsPath()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	body, err := json.Marshal(ContextObjectBatch{Objects: objs})
 	if err != nil {
-		return fmt.Errorf("encode the context object batch: %w", err)
+		return nil, fmt.Errorf("encode the context object batch: %w", err)
 	}
 	resp, err := c.contextObjectsDo(ctx, http.MethodPost, base, body)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusNoContent && resp.StatusCode != http.StatusOK {
-		return contextObjectError(resp)
+	switch resp.StatusCode {
+	case http.StatusNoContent:
+		return nil, nil
+	case http.StatusOK:
+		var out ContextObjectsPushed
+		if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&out); err != nil {
+			return nil, fmt.Errorf("read what the server answered the context object batch: %w", err)
+		}
+		return &out, nil
+	default:
+		return nil, contextObjectError(resp)
 	}
-	return nil
 }
 
 // contextObjectsDo sends one request through the transport, which refreshes

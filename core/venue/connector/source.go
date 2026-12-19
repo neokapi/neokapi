@@ -119,6 +119,23 @@ type PushResult struct {
 	// VoiceLeft names the voice profiles the venue already held and left as
 	// they were (venue.PushParts.VoiceLeft).
 	VoiceLeft []string
+
+	// Gone names the files this push declared removed from the source, as the
+	// checkout saw it. Retired is what the venue did: the items it retired,
+	// or Gone while the venue has not confirmed the push and on a dry run.
+	// Empty after an applied push to a stream that keeps its items.
+	Gone    []string
+	Retired []string
+	// Returned names the files the venue had retired that this push brought
+	// back, with their translations.
+	Returned []string
+	// Kept names the files the venue holds that are missing here and that the
+	// push did not declare removed: no file matched their pattern, or git
+	// still tracks them.
+	Kept []string
+	// Outside is what the venue holds that the recipe does not mention
+	// (venue.PushParts.Outside).
+	Outside *venue.PushOutside
 }
 
 // Ingest states reported by PushResult.Ingest.

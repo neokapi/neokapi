@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"time"
 
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/id"
 )
 
@@ -131,11 +132,12 @@ func (s *SourceProposalStore) Get(ctx context.Context, proposalID string) (*Prop
 	return scanSourceProposal(row)
 }
 
-// ListOpen returns the open proposals for a project, newest first.
+// ListOpen returns the open proposals for a project, newest first. A proposal
+// on a retired item waits with the item and is not listed.
 func (s *SourceProposalStore) ListOpen(ctx context.Context, projectID string) ([]ProposedSourceChange, error) {
 	rows, err := s.db.QueryContext(ctx,
-		sourceProposalSelect+` WHERE project_id = $1 AND status = 'open' ORDER BY created_at DESC`,
-		projectID)
+		sourceProposalSelect+` WHERE project_id = $1 AND status = 'open' AND stream <> $2 ORDER BY created_at DESC`,
+		projectID, platstore.StreamRetired)
 	if err != nil {
 		return nil, err
 	}

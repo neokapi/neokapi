@@ -85,7 +85,7 @@ func (s *Server) HandleSyncPushInit(c *echo.Context) error {
 		return apiErr(c, status, msg)
 	}
 
-	diffEngine := bowsync.NewDiffEngine(s.ContentStore, s.SyncCache)
+	diffEngine := bowsync.NewDiffEngine(s.ContentStore, s.SyncCache).WithVoice(s.voiceHeld)
 
 	// The model generation is checked before anything else is computed: a push
 	// that would flatten what a richer kapi wrote is refused here, so the
@@ -254,6 +254,9 @@ type pushCommitHead struct {
 	// ContentModelEpoch is the generation this push wrote, recorded on the
 	// stream now that it has been accepted.
 	ContentModelEpoch int `json:"content_model_epoch"`
+	// WholeRecipe says the scope is the recipe's own rather than the paths
+	// of a scoped push.
+	WholeRecipe bool `json:"whole_recipe,omitempty"`
 
 	// Terms is the terminology part (host/venue/client.TermsEdits), checked
 	// here and applied by the worker in the push's transaction. TermsAuthor
@@ -384,6 +387,9 @@ func (s *Server) HandleSyncPushCommit(c *echo.Context) error {
 	// the only check between a client-supplied hash and the worker that
 	// resolves it.
 	for _, chunk := range manifest.Chunks {
+		if !isContentHash(chunk.Hash) {
+			return apiErr(c, http.StatusBadRequest, fmt.Sprintf("chunk %d: hash is not a sha256 digest", chunk.Index))
+		}
 		exists, err := s.BlobStore.Exists(c.Request().Context(), chunk.Hash)
 		if err != nil || !exists {
 			return apiErr(c, http.StatusBadRequest, fmt.Sprintf("chunk %d (hash %s) not found in storage", chunk.Index, chunk.Hash))
@@ -573,7 +579,7 @@ func (s *Server) pushGovernanceFor(ctx context.Context, pushID string) *venue.Pu
 		return nil
 	}
 	var report venue.PushGovernance
-	if json.Unmarshal([]byte(raw), &report) != nil || report.Empty() {
+	if json.Unmarshal([]byte(raw), &report) != nil || (report.Empty() && len(report.Verdicts) == 0) {
 		return nil
 	}
 	return &report
@@ -1076,6 +1082,17 @@ func (s *Server) HandleSyncPushStatus(c *echo.Context) error {
 		}
 		if len(parts.VoiceLeft) > 0 {
 			resp["voice_left"] = parts.VoiceLeft
+		}
+		// The files the push found gone, those that came back, and the
+		// items the recipe does not mention.
+		if len(parts.Retired) > 0 {
+			resp["retired"] = parts.Retired
+		}
+		if len(parts.Returned) > 0 {
+			resp["returned"] = parts.Returned
+		}
+		if parts.Outside != nil {
+			resp["outside_recipe"] = parts.Outside
 		}
 	}
 	return c.JSON(http.StatusOK, resp)

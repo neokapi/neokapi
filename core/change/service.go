@@ -666,16 +666,23 @@ func (r *applyRun) checkCommit(ctx context.Context, p *docPlan) error {
 		if ci >= len(p.changes) {
 			break
 		}
+		at := p.changes[ci].Ref
+		for _, f := range o.Standing {
+			if !slices.ContainsFunc(r.findings[p], func(g Finding) bool { return g.Rule == f.Rule && g.Message == f.Message }) {
+				f.At = &at
+				r.findings[p] = append(r.findings[p], f)
+			}
+		}
 		found := NewFindings(o)
 		if len(found) == 0 {
 			continue
 		}
-		at := p.changes[ci].Ref
 		for fi := range found {
 			found[fi].At = &at
 		}
-		// The document lists every finding the edit introduced; the gate
-		// weighs the failing ones.
+		// The document lists every finding the edit introduced, and every
+		// standing finding once; the gate weighs the failing ones the edit
+		// introduced.
 		r.findings[p] = append(r.findings[p], found...)
 		intro := slices.DeleteFunc(slices.Clone(found), func(f Finding) bool { return !f.Fails })
 		if len(intro) == 0 {
