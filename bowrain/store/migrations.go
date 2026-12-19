@@ -3195,11 +3195,11 @@ var Migrations = []storage.Migration{
 			);
 			-- The member who redeemed the claim of an unclaimed project, keyed
 			-- by the project, which is the claim's id. That member takes over
-			-- the writer ids the claim token held. A claim is redeemed before
-			-- the content store need hold the project, so the row names it
-			-- without a reference.
+			-- the writer ids the claim token held. A claim token is redeemed
+			-- once, and the row goes with the project, so a project created
+			-- later under the same id starts with no redeemer.
 			CREATE TABLE IF NOT EXISTS context_claim_redeemers (
-				project_id TEXT PRIMARY KEY,
+				project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
 				user_id    TEXT NOT NULL
 			);
 			-- Each writer id already in a log is held by whoever pushed its

@@ -1706,7 +1706,7 @@ var storeMigrations = []storage.Migration{
 				PRIMARY KEY (project_id, writer)
 			);
 			CREATE TABLE IF NOT EXISTS context_claim_redeemers (
-				project_id TEXT PRIMARY KEY,
+				project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
 				user_id    TEXT NOT NULL
 			);
 			INSERT INTO context_writers (project_id, writer, holder_user, holder_claim)

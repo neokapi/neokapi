@@ -160,3 +160,31 @@ func TestMigrations_WriterIDsAreHeldByTheirNewestPusher(t *testing.T) {
 	assert.Equal(t, map[string][2]string{"w1": {"member-b", ""}, "w2": {"", p.ID}}, holders)
 	require.ErrorIs(t, s.CheckContextWriters(ctx, p.ID, platstore.Member("member-a"), []string{segmentObject("w1", 6).Name}), platstore.ErrContextWriterHeld)
 }
+
+// The holder of each writer id and the member who redeemed a claim go with
+// the project. A project created later under the same id starts with neither,
+// so the earlier redeemer takes over nothing its claim token pushes.
+func TestContextWriters_GoWithTheProject(t *testing.T) {
+	s := newTestStore(t)
+	ctx := t.Context()
+	p := createTestProject(t, s)
+	require.NoError(t, s.PutContextObjects(ctx, p.ID, platstore.Pusher{Claim: p.ID}, []platstore.ContextObject{segmentObject("w1", 1)}))
+	require.NoError(t, s.RecordClaimRedeemer(ctx, p.ID, "member-earlier"))
+	require.NoError(t, s.PutContextObjects(ctx, p.ID, platstore.Member("member-earlier"), []platstore.ContextObject{segmentObject("w1", 2)}))
+
+	require.NoError(t, s.DeleteProject(ctx, p.ID))
+	again := &platstore.Project{ID: p.ID, Name: "Again", DefaultSourceLanguage: p.DefaultSourceLanguage}
+	require.NoError(t, s.CreateProject(ctx, again))
+
+	token := platstore.Pusher{Claim: p.ID}
+	require.NoError(t, s.PutContextObjects(ctx, p.ID, token, []platstore.ContextObject{segmentObject("w1", 3)}),
+		"the new project's claim token holds the writer id afresh")
+	err := s.PutContextObjects(ctx, p.ID, platstore.Member("member-earlier"), []platstore.ContextObject{segmentObject("w1", 4)})
+	require.ErrorIs(t, err, platstore.ErrContextWriterHeld, "the earlier redeemer takes over nothing")
+
+	require.NoError(t, s.RecordClaimRedeemer(ctx, p.ID, "member-later"))
+	require.ErrorIs(t, s.PutContextObjects(ctx, p.ID, platstore.Member("member-earlier"), []platstore.ContextObject{segmentObject("w1", 4)}),
+		platstore.ErrContextWriterHeld)
+	require.NoError(t, s.PutContextObjects(ctx, p.ID, platstore.Member("member-later"), []platstore.ContextObject{segmentObject("w1", 4)}),
+		"the member who redeemed the new claim takes it over")
+}
