@@ -152,6 +152,14 @@ func (s *Server) HandleClaimProject(c *echo.Context) error {
 		return apiErr(c, http.StatusBadRequest, err.Error())
 	}
 
+	// The member who redeemed the claim takes over the writer ids its claim
+	// token pushed under.
+	if writers, ok := store.ContextWriters(s.ContentStore); ok {
+		if err := writers.RecordClaimRedeemer(ctx, projectID, userID); err != nil {
+			return serverErr(c, err)
+		}
+	}
+
 	// Associate the project with the workspace in the content store.
 	if s.ContentStore != nil && s.AuthStore != nil {
 		ws, err := s.AuthStore.GetWorkspaceBySlug(ctx, wsSlug)

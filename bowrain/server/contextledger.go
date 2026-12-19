@@ -480,37 +480,6 @@ type projectContextLog struct {
 	// verdicts names the verdicts the server wrote, by operation id
 	// (serverVerdicts).
 	verdicts map[string]bool
-	// writers names who pushed the newest segment under each writer id
-	// (writerPushers).
-	writers map[string]platstore.Pusher
-}
-
-// readWriters returns who pushed the newest segment under each writer id the
-// project's log holds. The map is shared and read-only.
-func (p *projectContextLog) readWriters(ctx context.Context, objects platstore.ContextObjectStore, projectID string) (map[string]platstore.Pusher, error) {
-	if _, _, _, err := p.readPushers(ctx, objects, projectID); err != nil {
-		return nil, err
-	}
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return p.writers, nil
-}
-
-// writerPushers names who pushed the newest segment, in name order, under
-// each writer id.
-func writerPushers(segments map[string]readSegment) map[string]platstore.Pusher {
-	newest := map[string]string{}
-	for name := range segments {
-		w := workspace.SegmentWriter(name)
-		if name > newest[w] {
-			newest[w] = name
-		}
-	}
-	out := make(map[string]platstore.Pusher, len(newest))
-	for w, name := range newest {
-		out[w] = segments[name].pushedBy
-	}
-	return out
 }
 
 // readVerdicts is readPushers, with the ids of the verdicts the server wrote
@@ -594,7 +563,7 @@ func (p *projectContextLog) readPushers(ctx context.Context, objects platstore.C
 	}
 	_, span := coreobserve.Start(ctx, "context.log", "context log: merge segments")
 	p.key, p.list, p.ops = key, list, mergeSegments(segments)
-	p.pushers, p.verdicts, p.writers = segmentPushers(segments), serverVerdicts(segments), writerPushers(segments)
+	p.pushers, p.verdicts = segmentPushers(segments), serverVerdicts(segments)
 	span.SetAttr("ops", strconv.Itoa(len(p.ops)))
 	span.End(nil)
 	return key, slices.Clone(p.ops), p.pushers, nil

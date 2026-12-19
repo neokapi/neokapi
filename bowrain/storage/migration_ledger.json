@@ -454,6 +454,11 @@
       "identity": "d591829db0dfbd06f9719a945518418e",
       "names": ["source-first convergence: blocked-on-source count on a run"]
     },
+    "70": {
+      "description": "the account each writer id of a project's log belongs to",
+      "identity": "f22dbef713fe404562b6dda7cde5ad9e",
+      "names": ["the account each writer id of a project's log belongs to"]
+    },
     "8": {
       "description": "connector last-sync timestamp (real status, not fabricated now)",
       "identity": "10e51319e4c4842177fccb952d24b685",
@@ -500,6 +505,11 @@
       "description": "when each decision's verdict was recorded",
       "identity": "f2277a64b1d0a8d8e2663531e6ddcc25",
       "names": ["when each decision's verdict was recorded"]
+    },
+    "107": {
+      "description": "the account each writer id of a project's log belongs to",
+      "identity": "922b86665b0c0289eac8b71948df667c",
+      "names": ["the account each writer id of a project's log belongs to"]
     },
     "24": {
       "description": "content store baseline (folds 1-23) + the decision basis",

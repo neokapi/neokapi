@@ -618,9 +618,11 @@ its judgement. No push may write under the server's writer name. A store
 rejects a context object with no actor.
 
 A writer id belongs to one workspace, and the account that pushes its first
-segment holds it. The server refuses a push under a writer id that another
-account holds (`context_writer_account`), except that the first member to push
-after a claim token takes the claim's writer id over. A checkout never reads
+segment holds it. The store records the holder on the transaction that stores
+the segment, so of two first pushes under one writer id only one is stored.
+The server refuses a push under a writer id that another account holds
+(`context_writer_account`). A writer id a claim token holds passes to the
+member who redeemed the claim, and to no one else. A checkout never reads
 the origin of an operation from a segment's name: an operation is its own when
 a push of a segment holding it was confirmed in this workspace
 (`workspace_sync_segments.pushed`), and pulled otherwise.

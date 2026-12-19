@@ -185,6 +185,7 @@ func putContextObjectsTx(ctx context.Context, tx Runner, projectID string, pushe
 		return strings.Compare(a.Name, b.Name)
 	})
 	created := 0
+	var createdNames []string
 	for _, obj := range batch {
 		data := obj.Data
 		if data == nil {
@@ -203,6 +204,7 @@ func putContextObjectsTx(ctx context.Context, tx Runner, projectID string, pushe
 			return 0, fmt.Errorf("put context object %s: %w", obj.Name, err)
 		} else if n == 1 {
 			created++
+			createdNames = append(createdNames, obj.Name)
 			continue
 		}
 		var held []byte
@@ -215,7 +217,36 @@ func putContextObjectsTx(ctx context.Context, tx Runner, projectID string, pushe
 			return 0, &platstore.ContextObjectExistsError{Name: obj.Name}
 		}
 	}
+	// A segment this put created holds its writer id for the pusher; one the
+	// project held with the same bytes changes nothing.
+	if err := storeutil.BindWriters(ctx, tx, pgWriterSQL, projectID, pushedBy, createdNames, true); err != nil {
+		return 0, err
+	}
 	return created, nil
+}
+
+// pgWriterSQL is the writer binding (storeutil.BindWriters) in Postgres.
+var pgWriterSQL = storeutil.WriterSQL{
+	Claim: `INSERT INTO context_writers (project_id, writer, holder_user, holder_claim)
+		VALUES ($1, $2, $3, $4) ON CONFLICT (project_id, writer) DO NOTHING`,
+	Holder:   `SELECT holder_user, holder_claim FROM context_writers WHERE project_id = $1 AND writer = $2`,
+	Redeemer: `SELECT user_id FROM context_claim_redeemers WHERE project_id = $1`,
+	TakeOver: `UPDATE context_writers SET holder_user = $1, holder_claim = '' WHERE project_id = $2 AND writer = $3`,
+}
+
+// CheckContextWriters implements platstore.ContextWriterStore.
+func (s *PostgresStore) CheckContextWriters(ctx context.Context, projectID string, pushedBy platstore.Pusher, names []string) error {
+	return storeutil.BindWriters(ctx, s.db, pgWriterSQL, projectID, pushedBy, names, false)
+}
+
+// RecordClaimRedeemer implements platstore.ContextWriterStore.
+func (s *PostgresStore) RecordClaimRedeemer(ctx context.Context, projectID, userID string) error {
+	if _, err := s.db.ExecContext(ctx,
+		`INSERT INTO context_claim_redeemers (project_id, user_id) VALUES ($1, $2)
+		 ON CONFLICT (project_id) DO NOTHING`, projectID, userID); err != nil {
+		return fmt.Errorf("record who redeemed the claim of %s: %w", projectID, err)
+	}
+	return nil
 }
 
 // DigestContextObjects implements platstore.ContextObjectStore.
@@ -470,3 +501,5 @@ func RunnerOf(tx platstore.ContextTx) (Runner, bool) {
 	t, ok := tx.(contextTx)
 	return t.q, ok
 }
+
+var _ platstore.ContextWriterStore = (*PostgresStore)(nil)

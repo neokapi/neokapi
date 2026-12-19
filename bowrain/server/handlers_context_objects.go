@@ -69,7 +69,7 @@ const (
 	// 403.
 	contextReservedWriterCode = apiclient.ContextReservedWriterCode
 	// contextWriterAccountCode answers a push carrying a segment under a
-	// writer id another account holds (checkWriterAccounts), with status 403.
+	// writer id another account holds (writerHeld), with status 403.
 	contextWriterAccountCode = apiclient.ContextWriterAccountCode
 )
 
@@ -348,6 +348,9 @@ func (s *Server) HandlePutContextObjects(c *echo.Context) error {
 			Error: "the project already holds that context object with other bytes", Details: exists.Name, Code: contextObjectExistsCode,
 		})
 	}
+	if held, ok := errors.AsType[*platstore.ContextWriterHeldError](err); ok {
+		return writerHeld(c, held)
+	}
 	if err != nil {
 		return serverErr(c, err)
 	}
@@ -432,11 +435,18 @@ func (s *Server) acceptContextBatch(c *echo.Context, cos platstore.ContextObject
 			})
 		}
 	}
-	if refusal, err := s.checkWriterAccounts(c, cos, segments); err != nil || refusal != "" {
+	if writers, ok := platstore.ContextWriters(s.ContentStore); ok {
+		names := make([]string, len(segments))
+		for i, obj := range segments {
+			names[i] = obj.Name
+		}
+		err := writers.CheckContextWriters(c.Request().Context(), c.Param("id"), requestActorOf(c).pusher(), names)
+		if held, ok := errors.AsType[*platstore.ContextWriterHeldError](err); ok {
+			return accepted, true, writerHeld(c, held)
+		}
 		if err != nil {
 			return accepted, true, serverErr(c, err)
 		}
-		return accepted, true, c.JSON(http.StatusForbidden, ErrorResponse{Error: refusal, Code: contextWriterAccountCode})
 	}
 	var keys []workspace.ProjectKey
 	for _, obj := range segments {
@@ -552,49 +562,15 @@ func (s *Server) acceptContextBatch(c *echo.Context, cos platstore.ContextObject
 	return accepted, false, nil
 }
 
-// checkWriterAccounts refuses segments under a writer id that another
-// account holds, and says why; it returns "" when the push may write them.
-//
-// The writer id in a segment's name is one workspace's, and every checkout
-// reads the operations it pulls as that workspace's. So the account that
-// pushes a writer id's first segment holds it: a member, or before anyone
-// signed in, a claim token, whose writer id the member who signs in next takes
-// over. The newest segment a writer id has here is enough to know who holds
-// it, because this check let every earlier push through.
-func (s *Server) checkWriterAccounts(c *echo.Context, cos platstore.ContextObjectStore, segments []platstore.ContextObject) (string, error) {
-	if len(segments) == 0 {
-		return "", nil
-	}
-	projectID := c.Param("id")
-	holders, err := s.contextLogs.project(projectID).readWriters(c.Request().Context(), cos, projectID)
-	if err != nil {
-		return "", err
-	}
-	pusher := requestActorOf(c).pusher()
-	for _, obj := range segments {
-		w := workspace.SegmentWriter(obj.Name)
-		holder, ok := holders[w]
-		if !ok || sameAccount(holder, pusher) {
-			continue
-		}
-		return fmt.Sprintf("the segments under writer id %s were pushed by another account; each workspace pushes under its own writer id, so push from a workspace this account has not shared", w), nil
-	}
-	return "", nil
-}
-
-// sameAccount reports whether a push by now may follow one by before under
-// one writer id: the same member, or the same claim token, or a member after
-// a claim token, who takes the project over.
-func sameAccount(before, now platstore.Pusher) bool {
-	switch {
-	case before.UserID != "":
-		return now.UserID == before.UserID
-	case before.Claim != "":
-		return now.UserID != "" || now.Claim == before.Claim
-	}
-	// An object stored before pushes were stamped names no account, and the
-	// server stamps every object a request writes, so none can be made so.
-	return true
+// writerHeld answers a push carrying a segment under a writer id another
+// account holds. The store decides it on the transaction that stores the
+// segments (platstore.ContextWriterStore); the check before admission only
+// answers early.
+func writerHeld(c *echo.Context, held *platstore.ContextWriterHeldError) error {
+	return c.JSON(http.StatusForbidden, ErrorResponse{
+		Error: fmt.Sprintf("the segments under writer id %s were pushed by another account; each workspace pushes under its own writer id, so push from a workspace this account has not shared", held.Writer),
+		Code:  contextWriterAccountCode,
+	})
 }
 
 // sameOperation reports whether two readings of one operation id say the

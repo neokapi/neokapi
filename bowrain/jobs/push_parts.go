@@ -119,6 +119,9 @@ func applyPushLedger(ctx context.Context, tx store.PushApplier, projectID, actor
 		if exists, ok := errors.AsType[*store.ContextObjectExistsError](err); ok {
 			return nil, none, fmt.Errorf("the project already holds context object %s with other bytes", exists.Name)
 		}
+		if held, ok := errors.AsType[*store.ContextWriterHeldError](err); ok {
+			return nil, none, fmt.Errorf("another account holds writer id %s; push from a workspace of your own", held.Writer)
+		}
 		return nil, none, fmt.Errorf("store the context ledger: %w", err)
 	}
 	carried, err := carriedTerms(ctx, l, ops)
