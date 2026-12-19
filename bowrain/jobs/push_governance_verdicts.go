@@ -21,9 +21,11 @@ import (
 // the refusal, so the producer can take it.
 //
 // A record that names no time comes from a producer older than the field. It
-// is refused only where it approves the wording the venue holds a rejection
-// of. A block states a status and no time, and is judged the same way, unless
-// the push carries the unit's record with the time the venue holds.
+// is refused only where it takes the rejection the venue holds off the same
+// wording: an approval, or the basis such a producer keeps after the venue
+// refused its approval. A block states a status and no time, and its approval
+// is judged the same way, unless the push carries the unit's record with the
+// time the venue holds.
 
 // keepNewerVerdicts takes out each pushed record that would replace a verdict
 // the venue recorded after the producer read it, and lowers each pushed
@@ -115,7 +117,7 @@ func staleVerdict(prior, d venue.UnitDecision) bool {
 	if d.VerdictAt != "" {
 		return !sameVerdictTime(d.VerdictAt, prior.VerdictAt)
 	}
-	return d.CarriesVerdict() && prior.ReviewState == venue.ReviewStateRejected &&
+	return d.ReviewState != venue.ReviewStateRejected && prior.ReviewState == venue.ReviewStateRejected &&
 		platstore.SameWording(prior, d)
 }
 

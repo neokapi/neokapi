@@ -76,10 +76,14 @@ func TestAStaleCheckoutCannotReplaceANewerRejection(t *testing.T) {
 	cases := map[string]struct {
 		base   func(approved venue.UnitDecision) string // the verdict time the record names
 		record bool
+		basis  bool // the record and the block state the translation at translated, with no verdict
 	}{
 		"record from a producer that names no time": {base: func(venue.UnitDecision) string { return "" }, record: true},
 		"record naming the approval it read":        {base: func(a venue.UnitDecision) string { return a.VerdictAt }, record: true},
 		"block without a record":                    {},
+		"record retired to its basis by a producer that names no time": {
+			base: func(venue.UnitDecision) string { return "" }, record: true, basis: true,
+		},
 	}
 	for name, tc := range cases {
 		for _, mayReview := range []bool{true, false} {
@@ -89,14 +93,26 @@ func TestAStaleCheckoutCannotReplaceANewerRejection(t *testing.T) {
 				require.NotEmpty(t, approved.VerdictAt)
 				rejected := p.rejectHello(t, beforeMov)
 
+				status := model.TargetStatusEstablished
+				if tc.basis {
+					status = model.TargetStatusTranslated
+				}
 				tp := treePush{actor: "u-stale", mayReview: mayReview, send: []string{beforeMov},
-					files: map[string][]*model.Block{beforeMov: {hello("Bonjour", model.TargetStatusEstablished), bye()}}}
+					files: map[string][]*model.Block{beforeMov: {hello("Bonjour", status), bye()}}}
 				if tc.record {
-					stale := helloRecord(beforeMov, "Bonjour", model.TargetStatusEstablished, staleAt)
+					stale := helloRecord(beforeMov, "Bonjour", status, staleAt)
 					stale.VerdictAt = tc.base(approved)
 					tp.decisions = []venue.UnitDecision{stale}
 				}
-				p.requireKeptRejection(t, p.push(t, tp), beforeMov, rejected)
+				report := p.push(t, tp)
+				if tc.basis {
+					requireOneRefusal(t, report, venue.VerdictDemotion)
+					assert.Equal(t, venue.RefusedNewerVerdict, report.Refusals[0].Reason)
+					assert.Equal(t, venue.ReviewStateRejected, p.heldRecord(t, beforeMov).ReviewState)
+					assert.Equal(t, rejected.VerdictAt, p.heldRecord(t, beforeMov).VerdictAt)
+					return
+				}
+				p.requireKeptRejection(t, report, beforeMov, rejected)
 			})
 		}
 	}

@@ -255,8 +255,9 @@ returns. A pushed record names the verdict time the checkout last read. The
 server accepts a changed verdict only while that time is still the record's.
 Otherwise it keeps its own verdict, refuses the pushed one with
 `RefusedNewerVerdict`, and returns its record on the refusal. A record that
-names no time, and a block that states a rung without a record, are refused
-only where it approves the wording the server holds a rejection of. Where two
+names no time is refused only where it takes a rejection the server holds off
+the same wording. A block that states a rung without a record is refused only
+where it approves the wording the server holds a rejection of. Where two
 records of one unit meet, on a carry onto main or where a moved file lands on a
 path that kept decisions, the later verdict stands; of two given at the same
 time, the one that does not approve.

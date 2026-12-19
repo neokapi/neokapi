@@ -1488,6 +1488,7 @@ unit_decisions.unit text NOT NULL
 unit_decisions.updated text NOT NULL DEFAULT ''::text
 unit_decisions.updated_at timestamp with time zone NOT NULL DEFAULT now()
 unit_decisions.variant text NOT NULL
+unit_decisions.verdict_at timestamp with time zone NULL
 unit_decisions.written_xid xid8 NOT NULL DEFAULT '0'::xid8
 user_forge_accounts.account_id bigint NOT NULL
 user_forge_accounts.forge text NOT NULL

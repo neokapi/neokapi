@@ -539,9 +539,10 @@ a note, an assignee or a draft mark leaves it. Rows written before the column
 existed hold NULL. A pull returns the time as `verdict_at` on each record. A
 pushed record that names a `verdict_at` other than the stored one, or names
 one where the stored time is NULL, is refused with `RefusedNewerVerdict`, and
-the report sends the stored record back. A record that names none, and a
-block approved without a record, are refused only where they approve the
-revision and basis of a stored rejection. A carry onto main compares
+the report sends the stored record back. A record that names none is refused
+only where it states anything but a rejection for the revision and basis of a
+stored rejection; a block approved without a record, only where it approves
+them. A carry onto main compares
 `verdict_at`; where main's time is NULL, a rejection replaces an approval of
 the same wording and nothing else does, and otherwise the review replaces a
 record last written no later than the review. A fold of a moved file compares
