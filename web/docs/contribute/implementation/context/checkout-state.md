@@ -22,7 +22,7 @@ root ([a checkout's own state](../../architecture/context/project-model.md#a-che
 ├── checkout.json               ← the checkout's location, folder identity and project
 ├── filters.local.json          ← personal saved filters
 ├── vault/                      ← withheld originals, owner-only
-├── sync/                       ← a venue's refs and sync cache
+├── sync/                       ← a server's refs and sync cache
 └── work/                       ← free to delete, always
     ├── store.db                ← this checkout's projection
     └── cache/                  ← parse cache, extraction batches, collection overlays
@@ -155,7 +155,7 @@ the state directory, unless the person passes `--same-project`.
 
 The sync state is bound to one server project: the cache's `server_url`,
 `workspace` and `project_id`. kapi compares them after the host's server URL
-normalisation. A relink moves the sync state only when the recipe's venue
+normalisation. A relink moves the sync state only when the recipe's server
 block sets every one of those fields, and each one equals the cache's value.
 If a field differs, the sync state belongs to another server project, and it
 stays where it is whatever the person passes. If either side leaves a field
@@ -255,7 +255,7 @@ The [checkout](https://github.com/neokapi/neokapi/blob/main/host/venue/source/so
 collects both approvals. It calls `Consume` and `ConsumeDecisions` after
 applying the pull. The next live pull starts at (20, 110). The content
 cursor only advances. The ledger position takes the value supplied by
-the venue, even if it decreased. Reading a tag or bundle never advances
+the server, even if it decreased. Reading a tag or bundle never advances
 the live ledger position.
 
 A page without a positive ledger position invalidates the saved ledger

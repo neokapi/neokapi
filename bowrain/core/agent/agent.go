@@ -5,8 +5,30 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"time"
 )
+
+// Owner is the user a conversation belongs to, in the workspace it was
+// started in. Every read and write of a conversation, its messages and its
+// tool calls is keyed by the owner as well as by the id.
+type Owner struct {
+	WorkspaceID string
+	UserID      string
+}
+
+// OwnerOf returns the owner a conversation is stored under.
+func OwnerOf(c *Conversation) Owner {
+	return Owner{WorkspaceID: c.WorkspaceID, UserID: c.UserID}
+}
+
+// ErrConversationNotFound is returned when no conversation with the id
+// belongs to the owner.
+var ErrConversationNotFound = errors.New("conversation not found")
+
+// ErrToolCallNotFound is returned when no tool call with the id belongs to
+// the conversation and its owner.
+var ErrToolCallNotFound = errors.New("tool call not found")
 
 // ConversationStatus represents the state of a conversation.
 type ConversationStatus string
@@ -111,20 +133,25 @@ type UsageSummary struct {
 
 // AgentStore persists agent conversations, messages, tool calls, and config.
 type AgentStore interface {
-	// Conversations
+	// Conversations. A conversation is found only through its owner: an id
+	// that names another user's conversation, or one in another workspace,
+	// answers ErrConversationNotFound.
 	CreateConversation(ctx context.Context, conv *Conversation) error
-	GetConversation(ctx context.Context, id string) (*Conversation, error)
+	GetConversation(ctx context.Context, owner Owner, id string) (*Conversation, error)
 	ListConversations(ctx context.Context, workspaceID, userID string, limit, offset int) ([]*Conversation, int, error)
+	// UpdateConversation writes conv under the owner it carries.
 	UpdateConversation(ctx context.Context, conv *Conversation) error
-	DeleteConversation(ctx context.Context, id string) error
+	DeleteConversation(ctx context.Context, owner Owner, id string) error
 
-	// Messages
-	AddMessage(ctx context.Context, msg *Message) error
-	ListMessages(ctx context.Context, conversationID string, limit, offset int) ([]*Message, error)
+	// Messages, written to and read from the owner's conversation only.
+	AddMessage(ctx context.Context, owner Owner, msg *Message) error
+	ListMessages(ctx context.Context, owner Owner, conversationID string, limit, offset int) ([]*Message, error)
 
-	// Tool calls
+	// Tool calls. UpdateToolCall changes a tool call only when it belongs to
+	// a message of the owner's conversation, and answers ErrToolCallNotFound
+	// otherwise.
 	AddToolCall(ctx context.Context, tc *ToolCall) error
-	UpdateToolCall(ctx context.Context, tc *ToolCall) error
+	UpdateToolCall(ctx context.Context, owner Owner, conversationID string, tc *ToolCall) error
 
 	// Config
 	GetAgentConfig(ctx context.Context, workspaceID string) (*AgentConfig, error)

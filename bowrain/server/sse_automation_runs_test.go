@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/labstack/echo/v5"
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/event"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
@@ -58,6 +59,7 @@ func openRunStream(t *testing.T, srv *Server, projectID, runID string) (*syncRec
 	rec := newSyncRecorder()
 	c := e.NewContext(req, rec)
 	c.SetPathValues(echo.PathValues{{Name: "id", Value: projectID}, {Name: "runId", Value: runID}})
+	setCallerPermissions(c, platauth.PermViewContent)
 	done := make(chan error, 1)
 	go func() { done <- srv.HandleAutomationRunSSE(c) }()
 	return rec, cancel, done
@@ -213,6 +215,7 @@ func TestHandleCancelAutomationRun_PushesRunFinished(t *testing.T) {
 	rec := httptest.NewRecorder()
 	c := e.NewContext(req, rec)
 	c.SetPathValues(echo.PathValues{{Name: "id", Value: projectID}, {Name: "runId", Value: run.ID}})
+	setCallerPermissions(c, platauth.PermManageAutomation)
 	require.NoError(t, srv.HandleCancelAutomationRun(c))
 	require.Equal(t, http.StatusOK, rec.Code)
 

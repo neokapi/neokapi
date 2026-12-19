@@ -359,7 +359,7 @@ The runner reads the cardinality declarations in the tool chain to work out
 which locales to process. This is the only place that selects locales by
 applicability. The CLI's project flow run and the desktop runner both resolve
 their locale passes through it, so the two always select the same locales.
-Convergence (`kapi up`) deliberately selects by need instead: a pass runs only
+The update loop (`kapi up`) deliberately selects by need instead: a pass runs only
 for the locales that have not yet reached their ship gate.
 
 The resolver is `ResolveFlowLocales`

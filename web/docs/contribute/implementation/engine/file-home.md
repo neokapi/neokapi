@@ -143,7 +143,7 @@ When the writer rejects an edit (`format.StructureError`), the operation in the 
 
 ## Committing a document a run produced {#a-document-a-run-produced}
 
-A flow, a pull and a convergence pass's delivery write a whole document, and they commit it through the home too. `Home.Produce(ctx, path, before, write)` stages the output of `write` beside the file at `path` (`atomicfile.StageWithParents`), with the file's mode, and hashes the bytes as they are written. `before` is the file's digest when the producer read it (`filehome.Digest`, empty for a file that did not exist). `Produced.Commit` opens the lock file that the file's change sets use (`Home.lockPath`, the same directory and the same `PrepareLocks`), takes the lock, and hashes the file again:
+A flow, a pull and the delivery of a `kapi up` pass write a whole document, and they commit it through the home too. `Home.Produce(ctx, path, before, write)` stages the output of `write` beside the file at `path` (`atomicfile.StageWithParents`), with the file's mode, and hashes the bytes as they are written. `before` is the file's digest when the producer read it (`filehome.Digest`, empty for a file that did not exist). `Produced.Commit` opens the lock file that the file's change sets use (`Home.lockPath`, the same directory and the same `PrepareLocks`), takes the lock, and hashes the file again:
 
 - If the file still has digest `before`, the staged file is renamed onto it.
 - If the file already contains the produced bytes (the run changed nothing, or an identical run committed first), the staged file is discarded and nothing is written.
@@ -151,7 +151,7 @@ A flow, a pull and a convergence pass's delivery write a whole document, and the
 
 The home has the producer's bytes but not its operations, so it does not apply a moved file again here. The kapi host tracks each document of a flow run. When the file moved, it applies the run's operations through the change service. The service reads the file again under the lock and rejects the operations whose `if_match` fails. `Produced.Release` discards a staged file that was not committed.
 
-A home built with `Options.WriteNothing` stages nothing. `Produce` runs the producer only to compute the digest, and `Commit` writes nothing. `--print-ops` uses this. `Options.WriteUnder` sets a directory where such a home still writes, as any home does: the private draft tree of a printing convergence pass, which its delivery gate reads. A home that only produces documents takes a nil layout, and `Open` on it is rejected.
+A home built with `Options.WriteNothing` stages nothing. `Produce` runs the producer only to compute the digest, and `Commit` writes nothing. `--print-ops` uses this. `Options.WriteUnder` sets a directory where such a home still writes, as any home does: the private draft tree of a printing `kapi up` pass, which its delivery gate reads. A home that only produces documents takes a nil layout, and `Open` on it is rejected.
 
 A change's record (`change.EditionChange.Block`) is a copy of the block as the change left it, including a copy of its set of editions. The home removes the editions it joined from their own files after the writer has seen the block. The record still contains the stamp the change left on such an edition (`TestFileHome_TheRecordReadsAnEditionInItsOwnFileAsTheChangeLeftIt`).
 

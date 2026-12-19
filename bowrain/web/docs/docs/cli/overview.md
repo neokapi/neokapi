@@ -68,8 +68,8 @@ kapi up --plan   # dry run: pending work, reuse from memory, and a cost estimate
   caption="kapi up on a connected project: the server runs the work, the checkout receives the results, and a person reviews what a machine cannot decide."
 />
 
-On a connected project, `kapi up` first prints its resolved venue (*server*).
-See [`kapi up`](/cli/commands/up) for flags and venue resolution, and
+On a connected project, `kapi up` first prints where it runs (*server*).
+See [`kapi up`](/cli/commands/up) for flags and how it chooses between local and remote, and
 [Keeping content caught up](/the-loop) for what a run does.
 
 ## Moving content without producing {#moving-content-without-producing}

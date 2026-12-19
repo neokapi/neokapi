@@ -35,6 +35,9 @@ type EvalOptions struct {
 	// ProjectID restricts the walk to one project. Empty walks every project of
 	// the workspace.
 	ProjectID string
+	// Visible, when set, limits the walk to the projects it reports true for:
+	// the projects whose content the reader may view. Nil walks every project.
+	Visible func(projectID string) bool
 	// Streams replaces the default stream set ("main" plus the project's pilot
 	// streams) with exactly these, for a walk that is about one branch rather
 	// than about the workspace. A stream the project does not have is dropped,
@@ -585,6 +588,9 @@ func (e *Engine) walkBlocks(
 
 	for _, p := range projects {
 		if opts.ProjectID != "" && p.ID != opts.ProjectID {
+			continue
+		}
+		if opts.Visible != nil && !opts.Visible(p.ID) {
 			continue
 		}
 		for _, stream := range e.resolveStreams(ctx, p.ID, opts) {
