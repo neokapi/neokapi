@@ -5,6 +5,7 @@ import (
 	"time"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -40,6 +41,26 @@ func TestCorruptStoredTimestampIsReported(t *testing.T) {
 		got, err := s.GetProject(ctx, p.ID)
 		require.NoError(t, err)
 		assert.Nil(t, got.ArchivedAt)
+	})
+
+	t.Run("context reach counted_at", func(t *testing.T) {
+		item := contextop.ItemRef{Kind: contextop.ItemConcept, ID: "dashboard"}
+		at := time.Date(2026, 7, 1, 10, 0, 0, 123456789, time.UTC)
+		require.NoError(t, s.PutContextReach(ctx, p.ID, "main", []platstore.ContextReach{
+			{Item: item, WordsDigest: "words", Blocks: 2, CountedAt: at},
+		}))
+		rows, err := s.ContextReach(ctx, p.ID, "main")
+		require.NoError(t, err)
+		require.Len(t, rows, 1)
+		assert.Equal(t, at, rows[0].CountedAt)
+
+		_, err = s.db.ExecContext(ctx, `UPDATE context_reach SET counted_at='yesterday' WHERE project_id=?`, p.ID)
+		require.NoError(t, err)
+		rows, err = s.ContextReach(ctx, p.ID, "main")
+		require.ErrorContains(t, err, "parse counted_at")
+		require.ErrorContains(t, err, "project "+p.ID)
+		require.ErrorContains(t, err, item.ID)
+		assert.Nil(t, rows)
 	})
 
 	t.Run("collection updated_at", func(t *testing.T) {

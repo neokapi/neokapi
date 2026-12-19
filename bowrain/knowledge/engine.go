@@ -127,7 +127,7 @@ func applyTermsOp(ctx context.Context, tb terms.Terminology, op ChangeSetOp) err
 		if err := decodePayload(op, &p); err != nil {
 			return err
 		}
-		return tb.AddConcept(ctx, p.Concept)
+		return createConcept(ctx, tb, op, p.Concept)
 
 	case OpConceptUpdate:
 		var p ConceptUpdatePayload
@@ -186,6 +186,14 @@ func applyTermsOp(ctx context.Context, tb terms.Terminology, op ChangeSetOp) err
 			return err
 		}
 		return editConcept(ctx, tb, op.Op, p.ConceptID, func(c *termtypes.Concept) error {
+			if idx := findTerm(c.Terms, p.Term.Locale, p.Term.Text); idx >= 0 {
+				held := c.Terms[idx]
+				if sameTerm(held, p.Term) {
+					return nil
+				}
+				return &staleOpError{OpConflict{Seq: op.Seq, ConceptID: c.ID, Reason: fmt.Sprintf(
+					"term %q (%s) was added already, with status %q. Change its status with term.status", held.Text, held.Locale, held.Status)}}
+			}
 			c.Terms = append(copyTerms(c.Terms), p.Term)
 			return nil
 		})
@@ -248,6 +256,15 @@ func applyTermsOp(ctx context.Context, tb terms.Terminology, op ChangeSetOp) err
 		if err := decodePayload(op, &p); err != nil {
 			return err
 		}
+		if _, ok := tb.(sqlterms.ConceptWriter); ok {
+			held, err := storedRelation(ctx, tb, p.Relation.ID)
+			if err != nil {
+				return fmt.Errorf("%s: %w", op.Op, err)
+			}
+			if conflict := relationConflict(op, p, held); conflict != nil {
+				return &staleOpError{*conflict}
+			}
+		}
 		if err := tb.AddRelation(ctx, p.Relation); err != nil {
 			return fmt.Errorf("%s: %w", op.Op, err)
 		}
@@ -266,6 +283,73 @@ func applyTermsOp(ctx context.Context, tb terms.Terminology, op ChangeSetOp) err
 	default:
 		return unknownOpError(op.Op)
 	}
+}
+
+// createConcept stores a proposed concept. On the workspace's store a concept
+// already held under the id is left as it is when it says the same, and is a
+// conflict otherwise: whoever wrote it did so after this one was proposed.
+func createConcept(ctx context.Context, tb terms.Terminology, op ChangeSetOp, concept termtypes.Concept) error {
+	w, ok := tb.(sqlterms.ConceptWriter)
+	if !ok {
+		return tb.AddConcept(ctx, concept)
+	}
+	_, _, err := sqlterms.Rederive(ctx, w, concept.ID, "", func(held termtypes.Concept, exists bool) (termtypes.Concept, bool, error) {
+		switch {
+		case !exists:
+			return concept, true, nil
+		case terms.SameConcept(held, concept):
+			return held, false, nil
+		default:
+			return held, false, &staleOpError{OpConflict{Seq: op.Seq, ConceptID: concept.ID, Reason: createHeld, Current: &held}}
+		}
+	})
+	return err
+}
+
+// storedRelation is the relation a workspace store holds under id, nil when it
+// holds none. An in-memory candidate snapshot answers nil for every id.
+func storedRelation(ctx context.Context, tb any, id string) (*termtypes.ConceptRelation, error) {
+	st, ok := tb.(interface {
+		sqlterms.ConceptWriter
+		GetRelation(ctx context.Context, id string) (termtypes.ConceptRelation, bool, error)
+	})
+	if !ok {
+		return nil, nil
+	}
+	held, exists, err := st.GetRelation(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("read relation %q: %w", id, err)
+	}
+	if !exists {
+		return nil, nil
+	}
+	return &held, nil
+}
+
+// relationConflict is the conflict of storing what p says over what the
+// workspace holds under the relation's id, or nil when there is none. An op
+// that says what the workspace holds changes nothing. An op that changes a
+// relation names the content it replaces, and any other content is a conflict.
+func relationConflict(op ChangeSetOp, p RelationAddPayload, held *termtypes.ConceptRelation) *OpConflict {
+	reason := ""
+	switch {
+	case held != nil && sqlterms.SameRelation(*held, p.Relation):
+	case p.Replaces == nil && held != nil:
+		reason = relationHeld
+	case p.Replaces != nil && held == nil:
+		reason = relationGone
+	case p.Replaces != nil && !sqlterms.SameRelation(*held, *p.Replaces):
+		reason = relationChanged
+	}
+	if reason == "" {
+		return nil
+	}
+	return &OpConflict{Seq: op.Seq, ConceptID: p.Relation.SourceID, Reason: reason}
+}
+
+// sameTerm reports whether two terms say the same thing.
+func sameTerm(a, b termtypes.Term) bool {
+	return terms.SameConcept(termtypes.Concept{Terms: []termtypes.Term{a}}, termtypes.Concept{Terms: []termtypes.Term{b}})
 }
 
 // editConcept applies edit to the concept stored under conceptID. Each op is

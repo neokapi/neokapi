@@ -3,6 +3,7 @@ import { withThemeByClassName } from "@storybook/addon-themes";
 import {
   neokapiDecorator,
   neokapiGlobalType,
+  neokapiInitialGlobals,
   neokapiLoader,
   type NeokapiStorybookOptions,
 } from "@neokapi/i18n-react/storybook";
@@ -208,6 +209,7 @@ export function createPreview(options: CreatePreviewOptions = {}): Preview {
       globalTypes: {
         locale: neokapiGlobalType(i18n),
       },
+      initialGlobals: neokapiInitialGlobals(i18n),
     }),
   };
 

@@ -505,7 +505,7 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		if aerr = gov.materializeGovernance(ctx, tx, projectID, workspaceID, ledger); aerr != nil {
 			return fmt.Errorf("governance: %w", aerr)
 		}
-		termsResult, aerr = applyPushTerms(ctx, st, manifest.WorkspaceSlug, workspaceID, stream, pushTerms{
+		termsResult, aerr = applyPushTerms(ctx, st, manifest.WorkspaceSlug, workspaceID, projectID, stream, pushTerms{
 			Edits: termsEdits, Author: manifest.TermsAuthor, OnBehalfOf: manifest.TermsOnBehalfOf, Actor: manifest.ActorID,
 			Carried: carried,
 		})

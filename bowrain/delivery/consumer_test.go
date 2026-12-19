@@ -60,3 +60,18 @@ func TestHandle_PanicSettlesTheClaimAsFailed(t *testing.T) {
 		t.Fatal("the claim was never settled")
 	}
 }
+
+func TestHandle_FailedPublicationSettlesTheClaimAsFailed(t *testing.T) {
+	claims := settledClaims{settled: make(chan error, 1)}
+	c := &Consumer{Claims: claims}
+	require.NoError(t, c.Handle(platev.Event{
+		ID: "quiet", Type: platev.EventConvergenceActivitySummarized,
+		ProjectID: "p", Data: map[string]string{"deliver": "true", "stream": "main"},
+	}))
+	select {
+	case err := <-claims.settled:
+		require.ErrorContains(t, err, "content delivery is not configured")
+	case <-time.After(10 * time.Second):
+		t.Fatal("the publication claim was never settled")
+	}
+}

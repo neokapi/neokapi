@@ -19,6 +19,48 @@ func TestSettingsDefaults(t *testing.T) {
 	assert.Equal(t, "dark", s.settings.Theme)
 }
 
+func TestSettingsLoad(t *testing.T) {
+	defaults := AppSettings{Theme: "system", UILanguage: "en"}
+	for _, tc := range []struct {
+		name string
+		file string
+		want AppSettings
+	}{
+		{"older file omits language", `{"theme":"dark"}`, AppSettings{Theme: "dark", UILanguage: "en"}},
+		{"malformed", `{"theme":"dark",`, defaults},
+		{"wrong type between valid fields", `{"theme":"dark","samples_dismissed":"yes","ui_language":"qps"}`, defaults},
+		{"wrong type in a list", `{"last_open_projects":["a",false],"active_project":"a"}`, defaults},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Setenv("KAPI_DESKTOP_CONFIG_DIR", dir)
+			path := filepath.Join(dir, "settings.json")
+			require.NoError(t, os.WriteFile(path, []byte(tc.file), 0o600))
+			store := newSettingsStore()
+			assert.Equal(t, tc.want, store.settings)
+			data, err := os.ReadFile(path)
+			require.NoError(t, err)
+			assert.Equal(t, tc.file, string(data))
+		})
+	}
+}
+
+func TestSettingsLoadPreservesExistingListsOnError(t *testing.T) {
+	baseline := func() AppSettings {
+		return AppSettings{
+			StepsDismissed:   []string{"kept"},
+			HiddenLocales:    []string{"en"},
+			CustomLocales:    []CustomLocale{{Code: "nb"}},
+			LastOpenProjects: []string{"project"},
+		}
+	}
+	s := &settingsStore{filePath: filepath.Join(t.TempDir(), "settings.json"), settings: baseline()}
+	file := `{"steps_dismissed":["lost"],"hidden_locales":["qps"],"custom_locales":[{"code":"de"}],"last_open_projects":["other"],"theme":42}`
+	require.NoError(t, os.WriteFile(s.filePath, []byte(file), 0o600))
+	s.load()
+	assert.Equal(t, baseline(), s.settings)
+}
+
 func TestSettingsPersistence(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "settings.json")
@@ -167,10 +209,8 @@ func TestSettingsBackwardCompatibility(t *testing.T) {
 	assert.Equal(t, "qps", reloaded.settings.UILanguage)
 }
 
-// TestTelemetryProjectionFollowsSharedConfig is finding 4: the desktop
-// telemetry state is a projection of the shared kapi config, so `kapi
-// telemetry off` disables desktop analytics and the machine reports one
-// identity — not a second, settings.json-local opt-out and a separate id.
+// The desktop reads the same telemetry settings and machine ID as the CLI.
+// Running `kapi telemetry off` also disables desktop analytics.
 func TestTelemetryProjectionFollowsSharedConfig(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("KAPI_CONFIG_DIR", dir)
@@ -202,8 +242,7 @@ func TestTelemetryProjectionFollowsSharedConfig(t *testing.T) {
 	assert.True(t, app.GetSettings().TelemetryNoticeShown)
 }
 
-// TestSaveSettingsDoesNotPersistTelemetry confirms the telemetry projection is
-// never written into settings.json — it belongs to the shared kapi config.
+// SaveSettings leaves telemetry in the shared kapi config.
 func TestSaveSettingsDoesNotPersistTelemetry(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("KAPI_CONFIG_DIR", dir)

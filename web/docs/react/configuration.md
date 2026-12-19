@@ -279,13 +279,14 @@ You choose the file name. The CLI reads it through `--config`, and the plugin ta
 
 ## Storybook integration {#storybook-integration}
 
-`@neokapi/i18n-react/storybook` exports a toolbar entry, a loader and a decorator for switching locales inside Storybook:
+`@neokapi/i18n-react/storybook` exports a toolbar entry, its starting value, a loader and a decorator for switching locales inside Storybook:
 
 ```ts title=".storybook/preview.ts"
 import type { Preview } from "@storybook/react-vite";
 import {
   neokapiDecorator,
   neokapiGlobalType,
+  neokapiInitialGlobals,
   neokapiLoader,
 } from "@neokapi/i18n-react/storybook";
 
@@ -301,6 +302,7 @@ const preview: Preview = {
   globalTypes: {
     locale: neokapiGlobalType(i18n),
   },
+  initialGlobals: neokapiInitialGlobals(i18n),
   loaders: [neokapiLoader(i18n)],
   decorators: [neokapiDecorator(i18n)],
 };
@@ -308,7 +310,7 @@ const preview: Preview = {
 export default preview;
 ```
 
-All three take the same options object. The loader fetches the catalog before the decorator renders the story. Storybook then runs the story's `play` function. Loading the catalog at this stage prevents a later catalog update from remounting the story and discarding the state produced by `play`.
+Each of them takes the same options object. The first locale in the list is selected when Storybook opens. The loader fetches the catalog before the decorator renders the story. Storybook then runs the story's `play` function. Loading the catalog at this stage prevents a later catalog update from remounting the story and discarding the state produced by `play`.
 
 And in `.storybook/main.ts`, enable the plugin so stories get the runtime transform:
 

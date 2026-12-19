@@ -68,6 +68,15 @@ surface both shells share is documented and recorded once, and the page does
 not state which shell it was recorded in. [The desktop app](/server/desktop-app)
 documents what the desktop shell adds, as additions to the same application.
 
+## Clients with separate interfaces {#other-clients}
+
+The phone app has its own review screens and reads the same server
+decisions. A checkout sends content and retrieves results through the
+kapi plugin. The public activity dashboard and operator console have
+separate API clients. None of these clients mounts the shared browser
+and desktop application.
+
 ## Implementation pages {#implementation-pages}
 
+- [Client adapters and review sessions](/developer/clients)
 - [Local development](/developer/local-development): running the web shell and the server on your machine

@@ -113,6 +113,9 @@ against a baseline recorded at the last pull:
   Governed edits are sent together as one change set on the reviewed path.
   They include a change to do-not-translate, a `replaced-by` relation or
   a deleted concept.
+  The server records the proposal under the authenticated author and the
+  project. A later push replaces only that author's open proposal from that
+  project, and no client can name the origin the server records.
 
 Setting a term to *forbidden* or *preferred*, lifting a ban and removing
 a forbidden or preferred term require review. A change from preferred to
@@ -121,6 +124,11 @@ preserve its status. A status change names both ends of the transition,
 and a removal names the status the author saw. The application checks
 that starting status again before applying the operation. A mismatch
 requires a fresh proposal.
+A proposed concept, term or relation that the store meanwhile holds with other
+content is a conflict too, so a second proposal never replaces what a first one
+put in place. A proposal that changes a stored relation names the content it
+replaces, and is a conflict once the workspace holds anything else. Everyone who wrote an operation of a proposal is its author for
+the review.
 
 The application records the review. A status alone gives no evidence of
 who approved it. An import can supply the status directly.

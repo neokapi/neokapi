@@ -229,11 +229,14 @@ type ChangeSet struct {
 	Name        string          `json:"name"`
 	Description string          `json:"description,omitempty"`
 	Status      ChangeSetStatus `json:"status"`
-	// Origin identifies the automated producer that proposes this change-set
-	// ("kapi-push/concepts"). One open change-set exists per origin: submitting
-	// a new one supersedes the open one, and identical ops are idempotent.
-	// Empty for change-sets a person drafts by hand.
+	// Origin identifies the automated producer that proposes this change-set.
+	// An author has one open change-set per origin: submitting a new one
+	// supersedes their open one, and identical ops are idempotent. Empty for
+	// change-sets a person drafts by hand. The server sets the origins it
+	// reserves (ReservedOrigin); CheckOrigin refuses one from a client.
 	Origin string `json:"origin,omitempty"`
+	// serverOrigin records that the server set a reserved Origin.
+	serverOrigin bool
 	// SupersededBy is the id of the change-set that replaced this one; set
 	// exactly when Status is superseded.
 	SupersededBy string     `json:"superseded_by,omitempty"`

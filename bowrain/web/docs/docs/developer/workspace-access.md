@@ -1,0 +1,53 @@
+---
+title: Request authority, audit and accounting
+description: Where to follow a workspace request, a deferred approval and the credit record in Bowrain.
+---
+
+# Request authority, audit and accounting
+
+Architecture: [Workspace access and usage](/developer/architecture/workspace-access).
+
+## Follow an approval {#approval}
+
+Paths on this page start in `bowrain/`.
+
+1. `core/auth` defines roles, permission bits, scopes and coordinate
+   filters. `auth` holds the membership store and identity provider
+   adapters. A coordinate filter can constrain only part of a point.
+2. `principal/principal.go` combines membership, applicable denials,
+   plan restrictions and token scopes. An unreadable scope produces an
+   error. `server/principal.go` carries this result on the request.
+   A session grant can narrow it further.
+3. `auth/review_authority.go` resolves authority for a worker receiving
+   a pushed approval outside a request. Check the project and language
+   of the change along with the membership. The block's editing access
+   in `store/abac.go` and the status of its translation are independent.
+4. `admission/admit.go` records the judgement on a context write.
+   `server/admission_matrix_test.go` exercises the routes and their
+   expected outcomes. Consult that matrix when adding a write path.
+
+## Follow an audit event {#audit}
+
+An audited writer using `auditoutbox` stages an event with an ID and
+timestamp. The store inserts the intent into `audit_outbox` on the
+transaction that commits the write. A rollback drops both. After commit
+the [event bus](/developer/events) carries the event. The consumer appends
+the audit entry and clears the intent. `event.AuditOutboxRelay` picks up
+intents still present after a grace period. Both paths use the same
+chained insert keyed by event ID.
+
+## Follow a model call {#accounting}
+
+| Question | Implementation |
+| --- | --- |
+| Is the feature enabled? | `billing/middleware.go` reads the workspace plan and feature overrides. `billing/webhooks.go` handles subscription events and can refresh the cached workspace plan. |
+| Which key is used? | `jobs/resolved_provider.go` separates the provider from its source. The workspace resolver takes the durable workspace ID and saved configuration ID. |
+| Does the call count? | `ResolvedProvider.Metered` delegates to the provider classification. Metered jobs use `jobs/quota.go`. `jobs/quota_reserve.go` can reserve capacity per translation chunk. |
+| Which balance changes? | Platform-key calls use `billing.UsageHooks` for credits. A metered workspace-key call still counts toward the usage limit. `billing/hooks.go` derives the external meter event's idempotency key from a reference for the work. |
+| What about flows? | `service/flow_metering.go` defines the accountant supplied to a flow run. A deployment without an accountant can run flows without platform metering. |
+
+A reservation failure and an exhausted allowance have different outcomes.
+If the reservation store cannot answer, the chunk may proceed. Capacity
+held by another running job can cause a wait. Insufficient remaining quota
+can stop the chunk. See [Background execution](/developer/architecture/execution)
+for the job lifecycle.

@@ -1,67 +1,7 @@
 #!/usr/bin/env bash
 #
-# Guard: a convergence run commits derived artifacts only when what it wrote in
-# them is sound.
-#
-# `kapi up` writes target-language artifacts (catalogs, narration sidecars,
-# runtime dictionaries) out of the project store. This gate classifies
-# everything the run left in the working tree, using git for all path matching:
-#
-#   derived  — every committed artifact the pipeline owns (`make
-#              l10n-owned-paths`): the target-language tier `kapi up` writes and
-#              the build tier the extractors and compilers write. Both are
-#              legitimate output of a convergence run; the byte gate covers only
-#              the second, which is why this gate reads the union rather than
-#              `make l10n-derived-paths`.
-#   rules    — the agent rules files kapi owns outright: `.kapi/rules.md` and
-#              `.claude/rules/kapi-*.md` (RULES_SPECS). A run refreshes them
-#              from the context it read, and they hold no target-language
-#              content, so they are delivered as written, removals included.
-#   foreign  — every other change git reports. A convergence run has no business
-#              writing it, so its presence is a symptom of the run rather than
-#              content to deliver, whatever the delivery step stages. A
-#              hand-written AGENTS.md or CLAUDE.md is foreign: the root ones
-#              load the rules with the line `@.kapi/rules.md`, which a person
-#              adds, and no run edits them.
-#
-# The project store under .kapi/ is gitignored except `.kapi/rules.md`, so
-# nothing else a run leaves there reaches any list. The context a run brought home travels to
-# the Bowrain project, and the workflow's `kapi context sync` step reports it.
-#
-# It then reads the derived artifacts themselves
-# (`scripts/check-derived-content.mjs`) and refuses — non-zero, naming every
-# defect — a run whose output does not parse, dropped a placeholder its source
-# carries, or translated a machine identifier the recipe does not declare
-# translatable. Foreign changes are refused too, and separately: a convergence
-# run does not author source.
-#
-# Content is the authority here because the file-shaped question is not one.
-# Classifying which files moved cannot see a run that wrote the wrong content to
-# the right files, and twice it did not: a return leg wrote translated scene ids
-# into 16 narration sidecars, and 275 committed strings shipped with the hole
-# where their placeholder had been. Both runs moved exactly the files a
-# convergence run moves.
-#
-# `--hold-back` changes what a defect costs. Without it one bad leaf refuses the
-# whole run, so a night of sound work is thrown away over a single string; with
-# it the defective leaf is removed from the artifact and named, and the rest of
-# the run is delivered. Every runtime that reads this tier falls back to the
-# source string for a key it cannot find, so the withheld string reads as the
-# pending work it is rather than as a hole in a sentence. The nightly passes it;
-# a bare run is a reading and leaves the tree alone.
-#
-# What it never does is turn a defect into a pass. A leaf whose removal would
-# empty its artifact, an artifact that does not parse, and every narration
-# sidecar defect refuse the run exactly as before: a sidecar overlays its master
-# scene for scene, so there is no leaf to take out of one.
-#
-# A removal carries no content to read, so what excuses one is the context: an
-# owned artifact that disappeared is delivered only when the run brought
-# decisions home. `--decisions N` passes that count, which the nightly takes
-# from the operations its `kapi context sync` step shared with Bowrain.
-# With the default of 0, a catalog or a sidecar the run removed is an erasure
-# and refuses the run. A sidecar that became identical to its source is dropped
-# by design, and it is dropped because a decision changed its wording.
+# Check generated content and agent rules before delivery. Reject other changes.
+# See docs/internals/l10n-ci.md for the project store and the hold-back policy.
 #
 # Usage:
 #     ./scripts/check-loop-output.sh                 # gate the working tree
@@ -91,11 +31,7 @@ usage() {
   sed -n '/^# Usage:/,/^#     .*--self-test/p' "$0" | sed 's/^# \{0,1\}//'
 }
 
-# porcelain prints one NUL-terminated "XY path" record per change, index and
-# working tree together. --no-renames keeps every record to a single path, so a
-# rename reads as a delete plus an add rather than a two-record entry; -uall
-# lists untracked files individually, which is how a first narration sidecar or
-# a first catalog for a new locale shows up at all.
+# Count each path once, including untracked files. A rename touches both paths.
 porcelain() {
   git status --porcelain=v1 -z --untracked-files=all --no-renames -- "$@"
 }
@@ -134,20 +70,7 @@ outputs() {
   printf '%s\n' "$@" >>"$GITHUB_OUTPUT"
 }
 
-# content_defects prints the content reader's report for the given derived paths
-# and returns its exit code. One invocation per locale line, each restricted to
-# what this run wrote: the gate's question is about the run, not about the
-# standing of the committed tier.
-#
-# Everything the reader said is printed, on a sound run as well as a defective
-# one, because with hold-back on there is something to say either way: the
-# records naming what left the artifacts come back the same way the defects do.
-# The caller separates them.
-#
-# A run that produced no derived change asks nothing. A checkout whose reader is
-# missing is fatal rather than permissive, for the same reason an unreadable
-# derived set is: a gate that cannot read what was written would pass everything
-# while looking armed.
+# Report both defects and withheld strings for changed artifacts in each locale.
 content_defects() {
   local pairs="$1" hold="$2"
   shift 2
@@ -474,11 +397,7 @@ narration:
     text: Rett det der det leses.
 '
 
-# planted_repo builds a scratch checkout shaped like this one and prints its
-# path. It ignores the project store the way this repository does, and holds a
-# recipe naming which leaves are prose, one derived catalog beside the
-# inventory it derives from, one demo whose narration sidecar does not exist
-# yet, and one source file.
+# The fixture mirrors this checkout's ignore rules and starts without a sidecar.
 planted_repo() {
   local dir="$1"
   mkdir -p "$dir/core/i18n/catalogs" "$dir/core/i18n/builtins" \
@@ -559,10 +478,7 @@ self_test() {
   # shellcheck disable=SC2064  # expand $tmp now, not at trap time
   trap "cd '$start'; rm -rf '$tmp'" EXIT
 
-  # The self-test runs the gate against scratch repositories inside a real job.
-  # Its Actions side effects belong to those runs, not to the job hosting it, so
-  # the step summary and the step outputs are redirected to the scratch dir —
-  # the last case reads the redirected file to prove the counts are published.
+  # Keep scratch runs out of the host job's summary and outputs.
   local outfile="$tmp/step-output"
   export GITHUB_STEP_SUMMARY="$tmp/step-summary"
   export GITHUB_OUTPUT="$outfile"
@@ -653,9 +569,7 @@ self_test() {
   expect "a source edit is refused" "$repo" 1 \
     "core/flow/executor.go" "outside the loop's scope"
 
-  # What a run leaves in the project store is ignored by git, so it is neither
-  # derived nor foreign: the store's work tree, its database and a decision
-  # shard all stay out of the classification.
+  # This repository ignores snapshots and stray files under .kapi/.
   git -C "$repo" checkout -q -- .
   mkdir -p "$repo/.kapi/work" "$repo/.kapi/state"
   printf 'store\n' >"$repo/.kapi/work/store.db"
@@ -752,11 +666,6 @@ self_test() {
   rm -f "$repo/harness/demos/demo-a/demo.nb.yaml"
   git -C "$repo" checkout -q -- .
 
-  # Holding a leaf back. With --hold-back the gate removes the defective leaves
-  # and delivers the rest of what the run wrote, which is what the nightly asks
-  # for: one bad translation used to discard a whole night's work. Every runtime
-  # that reads this tier falls back to the source string for a key it cannot
-  # find, so a withheld leaf reads as the pending work it is.
   HOLD=hold
 
   printf '{"tools":{"qa":{"displayName":"Kvalitet","category":"quality","description":"Kontrollerte blokk(er)"}}}\n' \

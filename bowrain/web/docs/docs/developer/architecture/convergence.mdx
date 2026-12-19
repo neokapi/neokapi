@@ -47,8 +47,12 @@ settled, and a preview has drafting on. A gate that refuses moves the rows to
 - a source review, for unsettled source;
 - turning drafting on, for a preview.
 
-A release returns the rows to the set and starts a run. The **outage
-monitor** runs in every server and coordinates through PostgreSQL: one server
+A release returns the rows to the set and opens a run in one transaction.
+If the stream already has a run, the release joins it. Work released after
+that run's last read stays in the set for the next run. A failed transaction
+leaves the rows held.
+
+The **outage monitor** runs in every server. Through PostgreSQL, one server
 confirms an outage with a probe, alerts the operators, and releases held
 streams gradually once the provider answers, so recovery does not arrive at
 the provider as one burst.

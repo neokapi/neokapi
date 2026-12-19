@@ -5,7 +5,7 @@ sidebar_position: 13
 
 # Event System and Automation
 
-Architecture: [Events and automation](/developer/architecture/events).
+Architecture: [Events and automation](/developer/architecture/events) and [Convergence](/developer/architecture/convergence).
 
 The event system provides pub/sub for reacting to content changes, triggering
 automation rules, and delivering webhooks. In a deployment the bus runs on

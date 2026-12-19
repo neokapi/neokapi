@@ -5,7 +5,7 @@ sidebar_position: 14
 
 # Server API
 
-Architecture: [System architecture](/developer/architecture).
+Architecture: [System architecture](/developer/architecture), [Content and streams](/developer/architecture/content-and-streams) and [Connectors](/developer/architecture/connectors).
 
 Bowrain provides both REST and gRPC APIs for programmatic access to the platform.
 
@@ -423,21 +423,10 @@ to the server.
 
 ### Service Definition {#service-definition}
 
-The `NeokapiService` provides these RPCs:
-
-```protobuf
-service NeokapiService {
-  rpc CreateProject(CreateProjectRequest) returns (ProjectResponse);
-  rpc GetProject(GetProjectRequest) returns (ProjectResponse);
-  rpc ListProjects(ListProjectsRequest) returns (ListProjectsResponse);
-  rpc CreateVersion(CreateVersionRequest) returns (VersionResponse);
-  rpc ListVersions(ListVersionsRequest) returns (ListVersionsResponse);
-  rpc PullContent(PullContentRequest) returns (PullContentResponse);
-  rpc PushContent(PushContentRequest) returns (PushContentResponse);
-  rpc ExecuteFlow(ExecuteFlowRequest) returns (stream FlowProgressResponse);
-  rpc Subscribe(SubscribeRequest) returns (stream EventResponse);
-}
-```
+[`NeokapiService`](https://github.com/neokapi/neokapi/blob/main/bowrain/proto/v1/neokapi_service.proto)
+defines the project, version, connector, flow and event operations.
+`PullContent` and `PushContent` call the server's connector service and
+return counts. The checkout sync protocol carries block content separately.
 
 ### Permissions {#grpc-permissions}
 
@@ -477,30 +466,41 @@ transports runs, overlays, segmentation and source-locale losslessly.
 
 ### Client Example {#client-example}
 
+Pass a configured client and an authenticated context with a deadline.
+The server requires the project ID. `ExecuteFlow` takes a YAML list of
+tool names under `tools`. Handle errors from both starting and reading
+the stream. A setup message can arrive before the server finishes
+validating the project.
+
 ```go
-// Production: connect through the TLS-terminating proxy (port 443).
-conn, err := grpc.NewClient("bowrain.example.com:443",
-    grpc.WithTransportCredentials(credentials.NewClientTLSFromCert(nil, "")),
+package example
+
+import (
+    "context"
+    "fmt"
+    "io"
+
+    serverv1 "github.com/neokapi/neokapi/bowrain/proto/v1"
 )
 
-// Local dev: the server speaks cleartext h2c on its HTTP port.
-// conn, err := grpc.NewClient("localhost:8080",
-//     grpc.WithTransportCredentials(insecure.NewCredentials()),
-// )
-
-client := serverv1.NewNeokapiServiceClient(conn)
-
-// Stream flow-execution progress
-stream, _ := client.ExecuteFlow(ctx, &serverv1.ExecuteFlowRequest{
-    ProjectId:  "proj-1",
-    FlowConfig: "name: qa\ntools:\n  - case-transform",
-})
-for {
-    resp, err := stream.Recv()
-    if err == io.EOF {
-        break
+func RunChecks(ctx context.Context, client serverv1.NeokapiServiceClient, projectID string) error {
+    stream, err := client.ExecuteFlow(ctx, &serverv1.ExecuteFlowRequest{
+        ProjectId:  projectID,
+        FlowConfig: "name: checks\ntools: [qa]",
+    })
+    if err != nil {
+        return err
     }
-    fmt.Println(resp.Stage, resp.Message)
+    for {
+        progress, err := stream.Recv()
+        if err == io.EOF {
+            return nil
+        }
+        if err != nil {
+            return err
+        }
+        fmt.Println(progress.Stage, progress.Message)
+    }
 }
 ```
 
@@ -509,5 +509,5 @@ for {
 The proto definitions are at `bowrain/proto/v1/neokapi_service.proto`. Generate Go code with:
 
 ```bash
-make proto
+make -C bowrain proto
 ```

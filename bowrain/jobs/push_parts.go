@@ -231,7 +231,7 @@ type pushTerms struct {
 
 // applyPushTerms applies the terminology edits on the transition's terms and
 // knowledge stores.
-func applyPushTerms(ctx context.Context, st PushStores, slug, workspaceID, stream string, t pushTerms) (*termspush.Result, error) {
+func applyPushTerms(ctx context.Context, st PushStores, slug, workspaceID, projectID, stream string, t pushTerms) (*termspush.Result, error) {
 	if t.Edits.Empty() {
 		return nil, nil
 	}
@@ -251,6 +251,7 @@ func applyPushTerms(ctx context.Context, st PushStores, slug, workspaceID, strea
 	ctx = termslog.WithWriter(ctx, pusherOf(ctx, t.Actor))
 	return termspush.Apply(ctx, termspush.Stores{Terms: tb, Knowledge: st.Knowledge}, termspush.Params{
 		WorkspaceID: workspaceID,
+		ProjectID:   projectID,
 		Stream:      stream,
 		Actor:       t.Author,
 		OnBehalfOf:  t.OnBehalfOf,

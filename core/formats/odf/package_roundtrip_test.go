@@ -6,6 +6,7 @@ import (
 	encxml "encoding/xml"
 	"errors"
 	"io"
+	"strconv"
 	"testing"
 
 	"github.com/neokapi/neokapi/core/format"
@@ -13,19 +14,14 @@ import (
 	"github.com/neokapi/neokapi/core/internal/testutil"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/registry"
+	"github.com/neokapi/neokapi/core/safeio"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-// The ODF reader and writer a production run gets come from the format
-// registry, which hands every SubfilterAware reader and writer the registry
-// itself as a resolver. These tests take the pair from the registry rather than
-// constructing it directly, so what they exercise is the pair a `kapi run`
-// builds — the configuration the package's other round-trip tests, which
-// construct the pair themselves, do not reach.
-
-// registryPair returns the ODF reader/writer the format registry constructs,
-// with the skeleton store core/flow's FileRunner wires between them.
+// These tests obtain the reader and writer the way `kapi run` does.
+// The registry supplies itself as the resolver for each SubfilterAware
+// reader and writer.
 func registryPair(t *testing.T) (format.DataFormatReader, format.DataFormatWriter, *format.SkeletonStore) {
 	t.Helper()
 	reg := registry.NewFormatRegistry()
@@ -44,10 +40,8 @@ func registryPair(t *testing.T) (format.DataFormatReader, format.DataFormatWrite
 	return reader, writer, skel
 }
 
-// zipEntries reads a ZIP archive into a name → bytes map, and reports the
-// entry order and each entry's compression method — the ODF package
-// requirements (OpenDocument 1.3 part 3 §3.3) that a plain content comparison
-// would miss.
+// zipEntries records entry order and compression alongside the file bytes.
+// OpenDocument 1.3 part 3 §3.3 sets requirements for all three.
 func zipEntries(t *testing.T, data []byte) (map[string][]byte, []string, map[string]uint16) {
 	t.Helper()
 	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
@@ -127,9 +121,8 @@ func odtBody(inner string) string {
 <office:body><office:text>` + inner + `</office:text></office:body></office:document-content>`
 }
 
-// masterPageStyles builds a styles.xml whose master page carries one
-// paragraph — the translatable text a header or footer holds, and the reason
-// styles.xml is a translatable stream and not only a stylesheet.
+// masterPageStyles builds a styles.xml with a translatable paragraph
+// in a master page, as in a header or footer.
 func masterPageStyles(paragraph string) string {
 	return `<?xml version="1.0" encoding="UTF-8"?>
 <office:document-styles
@@ -141,14 +134,9 @@ func masterPageStyles(paragraph string) string {
 </office:document-styles>`
 }
 
-// A run that translates nothing hands back the package it was given: every
-// stream byte for byte, through the reader and writer a registry builds.
-//
-// The cases are the ones a real .odt puts in the way of a skeleton rebuilt
-// from parsed tokens rather than sliced from the source — a decoder reports
-// `<a/>` and `<a></a>` the same way, hands back `'` for `&apos;`, resolves
-// `<text:s>` and `<text:tab/>` into characters, and folds a CRLF inside text
-// to LF (XML 1.0 §2.11).
+// A round trip without edits must preserve every stream byte for byte.
+// XML parsers can lose the spelling of empty tags and entities or fold
+// CRLF to LF (XML 1.0 §2.11). ODF extraction also expands spaces and tabs.
 func TestRegistryPair_UntranslatedPackageIsByteExact(t *testing.T) {
 	ctx := t.Context()
 
@@ -179,6 +167,12 @@ func TestRegistryPair_UntranslatedPackageIsByteExact(t *testing.T) {
 			name: "resolved space and tab markup comes back as markup",
 			content: odtBody(
 				`<text:p>Spaces [ <text:s text:c="4"/>] and a tab [<text:tab/>] here</text:p>`),
+			styles: masterPageStyles("Help"),
+		},
+		{
+			name: "a malformed space count keeps its original markup",
+			content: odtBody(
+				`<text:p>A<text:s text:c="3x"/>B<text:s text:c="0"/>C</text:p>`),
 			styles: masterPageStyles("Help"),
 		},
 		{
@@ -229,9 +223,7 @@ func TestRegistryPair_UntranslatedPackageIsByteExact(t *testing.T) {
 	}
 }
 
-// A run that does translate hands back a package too — the translation lands
-// inside the element it came from, and every other byte of the stream is where
-// it was.
+// A translation changes only the text inside the original element.
 func TestRegistryPair_TranslatedPackageStaysAPackage(t *testing.T) {
 	ctx := t.Context()
 	source := makeODFZipWithStyles(mimeODT,
@@ -323,4 +315,28 @@ func TestRegistryPair_ExtractionFollowsODFRules(t *testing.T) {
 	direct, err := reg.NewReader("odf")
 	require.NoError(t, err)
 	assert.Equal(t, want, read(direct))
+}
+
+func TestReadSpaceCounts(t *testing.T) {
+	for _, tc := range []struct {
+		count string
+		want  string
+	}{
+		{"3", "a   b"},
+		{" 2 ", "a  b"},
+		{"3x", "a b"},
+		{"0", "a b"},
+		{"-2", "a b"},
+		{"bad", "a b"},
+		{strconv.FormatInt(safeio.DefaultMaxEntrySize+1, 10), "a b"},
+		{"9999999999999999999999", "a b"},
+	} {
+		t.Run(tc.count, func(t *testing.T) {
+			body := odtBody(`<text:p>a<text:s text:c="` + tc.count + `"/>b</text:p><text:p>next<text:s style:c="2"/>line</text:p>`)
+			blocks := testutil.FilterBlocks(readParts(t, makeODFZip(mimeODT, body)))
+			require.Len(t, blocks, 2)
+			assert.Equal(t, tc.want, blocks[0].SourceText())
+			assert.Equal(t, "next line", blocks[1].SourceText())
+		})
+	}
 }

@@ -25,9 +25,11 @@ import (
 // Modules are built once per test binary with the toolchain running the
 // tests: mainline Go, GOOS=wasip1, as a reactor.
 var (
-	buildOnce sync.Once
-	buildDir  string
-	buildErr  error
+	buildOnce   sync.Once
+	buildDir    string
+	buildErr    error
+	moduleCache *CompilationCache
+	compileMu   sync.Mutex
 )
 
 const (
@@ -64,6 +66,7 @@ func buildModules(t *testing.T) {
 				return
 			}
 		}
+		moduleCache, buildErr = NewCompilationCache("")
 	})
 	require.NoError(t, buildErr)
 }
@@ -77,6 +80,9 @@ func (e *buildError) Error() string { return "build " + e.pkg + ": " + e.err.Err
 
 func TestMain(m *testing.M) {
 	code := m.Run()
+	if moduleCache != nil {
+		_ = moduleCache.Close(context.Background())
+	}
 	if buildDir != "" {
 		_ = os.RemoveAll(buildDir)
 	}
@@ -87,12 +93,17 @@ func compile(t *testing.T, limits Limits, name string) *Module {
 	t.Helper()
 	buildModules(t)
 	ctx := context.Background()
-	rt, err := NewRuntime(ctx, limits)
+	// Share only the compiled code. Each test owns its runtime and limits.
+	rt, err := NewRuntime(ctx, limits, WithCompilationCache(moduleCache))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = rt.Close(ctx) })
 	wasm, err := os.ReadFile(filepath.Join(buildDir, name+".wasm"))
 	require.NoError(t, err)
+	// Concurrent misses can each compile the same Go module. Let the
+	// first compile populate the cache before the other tests look it up.
+	compileMu.Lock()
 	mod, err := rt.Compile(ctx, wasm)
+	compileMu.Unlock()
 	require.NoError(t, err)
 	return mod
 }
@@ -452,6 +463,35 @@ func logOf(inv *Invocation) string {
 		return ""
 	}
 	return inv.Log
+}
+
+func TestConcurrentRuntimeAndDiskCache(t *testing.T) {
+	t.Parallel()
+	// Each process reads wazero's version once. Start with a fresh copy
+	// even when another test has already opened a runtime or disk cache.
+	const child = "KAPI_TEST_CONCURRENT_WAZERO_INIT"
+	if os.Getenv(child) == "" {
+		cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestConcurrentRuntimeAndDiskCache$")
+		cmd.Env = append(os.Environ(), child+"=1")
+		out, err := cmd.CombinedOutput()
+		require.NoError(t, err, "%s", out)
+		return
+	}
+
+	ctx := t.Context()
+	dir := t.TempDir()
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		rt, err := NewRuntime(ctx, Limits{})
+		if assert.NoError(t, err) {
+			assert.NoError(t, rt.Close(ctx))
+		}
+	})
+	cache, err := NewCompilationCache(dir)
+	if assert.NoError(t, err) {
+		assert.NoError(t, cache.Close(ctx))
+	}
+	wg.Wait()
 }
 
 func TestCompilationCacheInADirectory(t *testing.T) {

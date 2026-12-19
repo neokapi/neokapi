@@ -55,6 +55,28 @@ export const AsReviewer: Story = {
   decorators: [withUser("alex"), pad],
 };
 
+/** Whoever added an operation is an author too, and cannot approve. */
+export const AsAuthorOfAnOperation: Story = {
+  args: {
+    changeset: {
+      ...changeset,
+      ops: [
+        {
+          workspace_id: "ws-1",
+          changeset_id: "cs-1",
+          seq: 1,
+          op: "concept.delete",
+          payload: { concept_id: "c-utilize" },
+          base_rev: 0,
+          created_by: "alex",
+          created_at: now,
+        },
+      ],
+    },
+  },
+  decorators: [withUser("alex"), pad],
+};
+
 /** The author cannot approve their own experiment (separation of duties). */
 export const AsAuthor: Story = {
   args: { changeset },

@@ -174,6 +174,30 @@ describe("opDiffRow / opSummary", () => {
       ),
     ).toBe("cloud use instead cloud-services");
   });
+  it("shows what a changed relation said before and says now", () => {
+    const held = {
+      id: "r-1",
+      source_id: "cloud",
+      target_id: "cloud-services",
+      relation_type: "REPLACED_BY" as const,
+      note: "old name",
+      created_at: "2026-06-13T10:00:00Z",
+    };
+    const op = mkOp("relation.add", {
+      relation: {
+        ...held,
+        relation_type: "RELATED",
+        note: "",
+        validity: { tags: { market: "no" } },
+      },
+      replaces: held,
+    });
+    expect(opDiffRow(op).verb).toBe("Change relation");
+    expect(opSummary(op)).toBe(
+      "cloud replaced by cloud-services (old name) → cloud related to cloud-services [market: no]",
+    );
+    expect(isGovernedOp(op)).toBe(true);
+  });
   it("summarises a concept update by the field it touches", () => {
     expect(opSummary(mkOp("concept.update", { concept_id: "c-1", definition: "x" }))).toBe(
       "Edit concept c-1 (definition)",

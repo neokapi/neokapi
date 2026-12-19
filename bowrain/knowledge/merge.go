@@ -17,8 +17,12 @@ import (
 // the proposal. The merge result identifies the conflicts. Nothing was applied.
 var ErrMergeConflict = errors.New("knowledge: change-set has stale-draft conflicts")
 
-// The reasons a concept deletion conflicts.
+// The reasons a creation or a deletion conflicts.
 const (
+	createHeld            = "the workspace already holds a concept under this id, with other content; pull it, then propose the change to it"
+	relationHeld          = "the workspace already holds a relation under this id, with other content; pull it, then propose the change to it"
+	relationChanged       = "the relation changed after this edit of it was proposed; pull it, then propose the change again"
+	relationGone          = "the relation was removed after this edit of it was proposed; pull, then propose it again"
 	deleteChanged         = "the concept changed after its deletion was proposed; review the change, then propose the deletion again"
 	deleteNamesNoRevision = "the deletion does not say which version of the concept it was proposed against; propose it again"
 	deleteAfterEdit       = "the change-set edits the concept and then deletes it; propose the deletion on its own"
@@ -108,7 +112,7 @@ func (e *Engine) MergeChangeSet(ctx context.Context, workspaceID string, store S
 	if err != nil {
 		return nil, fmt.Errorf("classify change-set %q: %w", cs.ID, err)
 	}
-	if err := CanMerge(cs, governed, reviews); err != nil {
+	if err := CanMerge(cs, ops, governed, reviews); err != nil {
 		return nil, fmt.Errorf("change-set %q is not mergeable: %w", cs.ID, err)
 	}
 
@@ -124,7 +128,12 @@ func (e *Engine) MergeChangeSet(ctx context.Context, workspaceID string, store S
 		if err != nil {
 			return nil, err
 		}
+		creates, err := detectCreateConflicts(ctx, w, ops)
+		if err != nil {
+			return nil, err
+		}
 		conflicts = append(conflicts, deletes...)
+		conflicts = append(conflicts, creates...)
 	}
 	if len(conflicts) > 0 {
 		res.Conflicts = conflicts
@@ -222,7 +231,7 @@ func (e *Engine) checkTermStatuses(ctx context.Context, ops []ChangeSetOp) error
 	var draft *terms.InMemoryStore
 	seeded := make(map[string]bool)
 	for _, op := range ops {
-		if op.Op != OpTermStatus && op.Op != OpTermUpdate && op.Op != OpTermRemove {
+		if op.Op != OpTermAdd && op.Op != OpTermStatus && op.Op != OpTermUpdate && op.Op != OpTermRemove {
 			continue
 		}
 		if draft == nil {
@@ -306,6 +315,95 @@ func detectDeleteConflicts(ctx context.Context, w sqlterms.ConceptWriter, ops []
 		conflicts = append(conflicts, conflict)
 	}
 	return conflicts, nil
+}
+
+// detectCreateConflicts reports each proposed concept or relation the
+// workspace already holds with other content, such as one that another
+// proposal created first, and each edit of a relation that changed since.
+// A concept the change-set itself created or deleted earlier is left to the
+// ops that follow. Each relation is judged as the earlier ops leave it.
+func detectCreateConflicts(ctx context.Context, w sqlterms.ConceptWriter, ops []ChangeSetOp) ([]OpConflict, error) {
+	var conflicts []OpConflict
+	seen := map[string]bool{}
+	relations := relationsAhead{held: map[string]*termtypes.ConceptRelation{}, deleted: map[string]bool{}}
+	for _, op := range ops {
+		switch op.Op {
+		case OpRelationRemove:
+			var p RelationRemovePayload
+			if err := decodePayload(op, &p); err != nil {
+				return nil, err
+			}
+			relations.held[p.RelationID] = nil
+			continue
+		case OpRelationAdd:
+			var p RelationAddPayload
+			if err := decodePayload(op, &p); err != nil {
+				return nil, err
+			}
+			held, err := relations.get(ctx, w, p.Relation.ID)
+			if err != nil {
+				return nil, err
+			}
+			if conflict := relationConflict(op, p, held); conflict != nil {
+				conflicts = append(conflicts, *conflict)
+			}
+			relations.held[p.Relation.ID] = &p.Relation
+			continue
+		case OpConceptDelete:
+			relations.deleteConcept(conceptIDOf(op))
+		}
+		cid := conceptIDOf(op)
+		if op.Op != OpConceptCreate || seen[cid] {
+			seen[cid] = true
+			continue
+		}
+		seen[cid] = true
+		var p ConceptCreatePayload
+		if err := decodePayload(op, &p); err != nil {
+			return nil, err
+		}
+		held, _, ok, err := w.GetConceptAt(ctx, p.Concept.ID)
+		if err != nil {
+			return nil, fmt.Errorf("read concept %q: %w", p.Concept.ID, err)
+		}
+		if ok && !terms.SameConcept(held, p.Concept) {
+			conflicts = append(conflicts, OpConflict{Seq: op.Seq, ConceptID: p.Concept.ID, Reason: createHeld, Current: &held})
+		}
+	}
+	return conflicts, nil
+}
+
+// relationsAhead is the workspace's relations as the operations read so far
+// leave them, nil for one that is not there.
+type relationsAhead struct {
+	held    map[string]*termtypes.ConceptRelation
+	deleted map[string]bool // the concepts deleted so far
+}
+
+// get is the relation stored under id, read from the workspace the first time.
+func (r relationsAhead) get(ctx context.Context, w any, id string) (*termtypes.ConceptRelation, error) {
+	if held, ok := r.held[id]; ok {
+		return held, nil
+	}
+	held, err := storedRelation(ctx, w, id)
+	if err != nil {
+		return nil, err
+	}
+	if held != nil && (r.deleted[held.SourceID] || r.deleted[held.TargetID]) {
+		held = nil
+	}
+	r.held[id] = held
+	return held, nil
+}
+
+// deleteConcept removes a concept's relations, as deleting it does.
+func (r relationsAhead) deleteConcept(id string) {
+	r.deleted[id] = true
+	for rid, held := range r.held {
+		if held != nil && (held.SourceID == id || held.TargetID == id) {
+			r.held[rid] = nil
+		}
+	}
 }
 
 // snapshotConcept builds the revision snapshot for a concept after a merge: the
