@@ -28,7 +28,7 @@ func matrixEntries() []matrixEntry {
 	pushPerm := contextObjectPushPermission
 	both := []matrixBackend{backendPostgres, backendSQLite}
 	pg := []matrixBackend{backendPostgres}
-	return slices.Concat(serverEntries(both, pg, pushPerm), pushCommitEntries(), routeEntries(), systemEntries(), localEntries())
+	return slices.Concat(serverEntries(both, pg, pushPerm), conceptEntries(), pushCommitEntries(), routeEntries(), systemEntries(), localEntries())
 }
 
 // serverEntries are the context object push and the terms, voice and pinned

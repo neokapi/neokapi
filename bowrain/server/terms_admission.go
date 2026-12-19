@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"maps"
 	"net/http"
 
 	"github.com/labstack/echo/v5"
@@ -10,10 +11,13 @@ import (
 	"github.com/neokapi/neokapi/bowrain/admission"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/principal"
+	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/bowrain/termscope"
 	"github.com/neokapi/neokapi/bowrain/termslog"
 	platvoice "github.com/neokapi/neokapi/bowrain/voice"
 	"github.com/neokapi/neokapi/bowrain/voicewrite"
 	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/terms/termtypes"
 )
 
 // requireTermsWrite admits a route's write to the workspace's terms as far
@@ -39,9 +43,104 @@ func (s *Server) requireTermsWrite(c *echo.Context, landing string) (*termslog.O
 	if err != nil {
 		return nil, err
 	}
+	if p, err = s.withLogProjects(c, p); err != nil {
+		return nil, err
+	}
 	ctx, out := termslog.WithOutcome(principal.WithContext(ctx, p))
 	c.SetRequest(c.Request().WithContext(ctx))
 	return out, nil
+}
+
+// withLogProjects adds to p what it may do on each other project of the
+// workspace whose log records terms writes, so admission judges each part of
+// a write on the project it lands in. A permission that could not be read is
+// a 503 and no write.
+func (s *Server) withLogProjects(c *echo.Context, p principal.Principal) (principal.Principal, error) {
+	cs, ok := postgresContentStore(s.ContentStore)
+	if !ok || p.WorkspaceID == "" {
+		return p, nil
+	}
+	projects, err := bstore.LedgerReadsAt(cs.DB()).WorkspaceProjects(c.Request().Context(), p.WorkspaceID)
+	if err != nil {
+		return p, serverErr(c, err)
+	}
+	elsewhere := maps.Clone(p.Elsewhere)
+	if elsewhere == nil {
+		elsewhere = map[string]platauth.Permission{}
+	}
+	for _, pr := range projects {
+		if pr.Key == "" || pr.ID == p.ProjectID {
+			continue
+		}
+		at, err := s.principalAt(c, pr.ID)
+		switch {
+		case principal.Unresolved(err):
+			return p, permissionsUnavailable(c, err)
+		case err != nil:
+			elsewhere[pr.ID] = 0
+		default:
+			elsewhere[pr.ID] = at.Project
+		}
+	}
+	p.Elsewhere = elsewhere
+	return p, nil
+}
+
+// errNoCommonProject refuses a write over concepts that apply in no common
+// project, which the terms log would record nowhere.
+const errNoCommonProject = "the concepts apply in no common project, so the write would take effect nowhere"
+
+// requireConceptWrite admits a write that changes concepts the workspace
+// holds. The write lands in each project of the workspace where every one of
+// the concepts applies (termscope.Joins), the projects the terms log records
+// it in. On a recorded store admission judges each of those parts with the
+// principal's permission there (requireTermsWrite). A store with no log
+// needs manage_terms on each of them, refuses a write that lands in none
+// (409), and needs manage_terms in the workspace when it has no project.
+// A removal from no project is judged in the workspace
+// (requireConceptRemoval).
+func (s *Server) requireConceptWrite(c *echo.Context, concepts ...termtypes.Concept) (*termslog.Outcome, error) {
+	return s.judgeConceptWrite(c, false, concepts)
+}
+
+// requireConceptRemoval is requireConceptWrite for a removal, which a store
+// with no log judges in the workspace when it lands in no project: what it
+// removes is held, wherever it applies.
+func (s *Server) requireConceptRemoval(c *echo.Context, concepts ...termtypes.Concept) (*termslog.Outcome, error) {
+	return s.judgeConceptWrite(c, true, concepts)
+}
+
+func (s *Server) judgeConceptWrite(c *echo.Context, removal bool, concepts []termtypes.Concept) (*termslog.Outcome, error) {
+	_, _, recorded, err := s.workspaceTermsLog(c.Request().Context(), c.Param("ws"))
+	if err != nil {
+		return nil, serverErrStatus(c, http.StatusServiceUnavailable, err)
+	}
+	if recorded {
+		return s.requireTermsWrite(c, "")
+	}
+	wsID, _ := c.Get("workspace_id").(string)
+	projects := s.workspaceProjectIDs(c.Request().Context(), wsID)
+	var landing []string
+	for _, pid := range projects {
+		if termscope.Joins(pid, concepts...) {
+			landing = append(landing, pid)
+		}
+	}
+	if len(landing) == 0 && (removal || len(projects) == 0) {
+		return nil, s.requirePermission(c, platauth.PermManageTerms)
+	}
+	if len(landing) == 0 {
+		if err := c.JSON(http.StatusConflict, ErrorResponse{Error: errNoCommonProject}); err != nil {
+			return nil, err
+		}
+		return nil, errAnswered
+	}
+	for _, pid := range landing {
+		if err := s.requireLandingPermission(c, pid, platauth.PermManageTerms); err != nil {
+			return nil, err
+		}
+	}
+	return nil, nil
 }
 
 // requireContextWrite refuses a write to context state by a principal that
