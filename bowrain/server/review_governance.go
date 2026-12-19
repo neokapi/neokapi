@@ -130,10 +130,11 @@ func (g *reviewSoD) answer(err error) error {
 	return err
 }
 
-// reviewLedger writes review verdicts where they last. Two writes, in order:
-// the decision ledger, carrying the decider's identity, the time and the hash
-// of the translation each verdict blesses, and then the workspace content
-// memory through jobs.PromoteDecisionsToMemory, the same door the push-ingest
+// reviewLedger says what a review verdict is recorded with, and takes the
+// verdict on to the workspace content memory. The record itself, carrying the
+// decider's identity, the time and the hash of the translation the verdict
+// blesses, lands in the write that moves the block's status
+// (store.BlockReviewStore). The content memory follows through jobs.PromoteDecisionsToMemory, the same door the push-ingest
 // path uses, so the two entry points cannot disagree about what an approval
 // admits.
 //
@@ -142,13 +143,10 @@ func (g *reviewSoD) answer(err error) error {
 // a corpus verdict) the project's source language and the workspace memory. A
 // pass over a corpus then pays per batch rather than per block.
 //
-// Best-effort by design: the projected status is already written, so a store
-// without the ledger capability, or a failed write, must not fail the review
-// the user just made. Every failure is logged, because a ledger that quietly
-// misses reviews is worse than none.
+// Only the content memory is best-effort: by then the review has landed, so a
+// promotion that fails is logged and does not fail it.
 type reviewLedger struct {
 	srv       *Server
-	ds        platstore.DecisionStore
 	projectID string
 	stream    string
 	decider   string
@@ -184,8 +182,7 @@ type reviewLedger struct {
 // newReviewLedger opens a ledger over the request's content store, or reports
 // nil when the store keeps no decision ledger.
 func (s *Server) newReviewLedger(ctx context.Context, c *echo.Context, projectID, stream string) *reviewLedger {
-	ds, ok := s.ContentStore.(platstore.DecisionStore)
-	if !ok {
+	if _, ok := s.ContentStore.(platstore.DecisionStore); !ok {
 		return nil
 	}
 	// The decider, as readably as the auth store can name them. Falls back to
@@ -203,7 +200,7 @@ func (s *Server) newReviewLedger(ctx context.Context, c *echo.Context, projectID
 		}
 	}
 	return &reviewLedger{
-		srv: s, ds: ds, projectID: projectID, stream: stream, decider: decider, reviewer: reviewer,
+		srv: s, projectID: projectID, stream: stream, decider: decider, reviewer: reviewer,
 		governing: map[[2]string]*coreprofile.PlacedStamps{},
 	}
 }
@@ -287,20 +284,15 @@ func (l *reviewLedger) projectContext(ctx context.Context) platgraph.ProjectCont
 // reviewed marks the decisions written with ctx as this ledger's member's
 // review action.
 func (l *reviewLedger) reviewed(ctx context.Context) context.Context {
-	if l.reviewer == "" {
+	if l == nil || l.reviewer == "" {
 		return ctx
 	}
 	return platstore.WithReviewer(ctx, l.reviewer)
 }
 
-// write files a batch of verdicts and promotes what they bless.
-func (l *reviewLedger) write(ctx context.Context, decisions []venue.UnitDecision) {
+// promote takes recorded verdicts on to the workspace content memory.
+func (l *reviewLedger) promote(ctx context.Context, decisions []venue.UnitDecision) {
 	if l == nil || len(decisions) == 0 {
-		return
-	}
-	if _, err := l.ds.UpsertUnitDecisions(l.reviewed(ctx), l.projectID, l.stream, decisions); err != nil {
-		slog.WarnContext(ctx, "review decisions not recorded in ledger",
-			"project", l.projectID, "stream", l.stream, "count", len(decisions), "error", err)
 		return
 	}
 	corpus := make([]venue.UnitDecision, 0, len(decisions))
@@ -319,30 +311,6 @@ func (l *reviewLedger) write(ctx context.Context, decisions []venue.UnitDecision
 		return
 	}
 	jobs.PromoteDecisionsToMemory(ctx, l.srv.ContentStore, pm, l.projectID, l.stream, l.sourceLang, corpus)
-}
-
-// clearDraftBasis removes the platform's mark that it has already drafted this
-// unit against the source the block holds now (store.DraftBasis).
-//
-// The mark is what stops a stale decided unit from being drafted again on every
-// pass: once it names the current source, the unit waits on a reviewer instead.
-// A rejection is that reviewer saying the draft will not do, so the unit is
-// owed a fresh one and the mark has to go. Left standing, a rejected re-draft
-// would read as stale, be owed nothing, and wait on a review that is already in.
-//
-// Best-effort, like every other ledger write here: the rung the reviewer set is
-// already stored, and a failure costs the unit a pass, never the verdict.
-func (l *reviewLedger) clearDraftBasis(ctx context.Context, sb *venue.StoredBlock, locale string) {
-	if l == nil || sb == nil || sb.SourceID == "" || sb.ItemName == "" {
-		return
-	}
-	err := l.ds.RecordDraftBases(ctx, l.projectID, l.stream, []platstore.DraftBasis{{
-		ItemName: sb.ItemName, Unit: sb.SourceID, Variant: locale,
-	}})
-	if err != nil {
-		slog.WarnContext(ctx, "rejected translation's draft mark not cleared; the next pass may leave it waiting on a review already made",
-			"project", l.projectID, "stream", l.stream, "unit", sb.SourceID, "locale", locale, "error", err)
-	}
 }
 
 // resolveScope finds the project this pass decides in and the slug of the

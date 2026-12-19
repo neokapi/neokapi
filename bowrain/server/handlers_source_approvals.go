@@ -124,6 +124,9 @@ func (s *Server) decideSourceApproval(c *echo.Context, p *bstore.ProposedSourceC
 				return s.answerBlockChanged(c, p.ProjectID, &blockChangedError{current: current}, "")
 			}
 		}
+		if refusal.Code == change.CodeBusy {
+			return serverErr(c, platstore.ErrStreamBusy)
+		}
 		return c.JSON(refusal.Code.HTTPStatus(), ErrorResponse{Error: refusal.Message})
 	}
 	s.emitSourceApprovalDecision(c, platev.EventSourceApprovalAccepted, p, source, req.Reason)
