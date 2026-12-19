@@ -927,7 +927,7 @@ func (s *Server) HandleGetMemoryEntries(c *echo.Context) error {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
 	}
 	if pid := c.QueryParam("project_id"); pid != "" {
-		if err := s.requireMemoryProject(c, pid); err != nil {
+		if err := s.requireViewableProject(c, pid); err != nil {
 			return err
 		}
 	}
@@ -996,11 +996,11 @@ func (s *Server) HandleGetMemoryEntries(c *echo.Context) error {
 	return c.JSON(http.StatusOK, MemorySearchResponse{Entries: infos, TotalCount: total})
 }
 
-// requireMemoryProject answers 404 unless projectID names a project of the
+// requireViewableProject answers 404 unless projectID names a project of the
 // request's workspace, and 403 unless the caller may view its content. It
 // returns nil only when it wrote nothing; after writing a response it returns
 // a non-nil error, so the handler stops.
-func (s *Server) requireMemoryProject(c *echo.Context, projectID string) error {
+func (s *Server) requireViewableProject(c *echo.Context, projectID string) error {
 	if s.ContentStore == nil {
 		_ = c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "content store not configured"})
 		return errAnswered

@@ -205,10 +205,19 @@ func (s *Server) HandleListConcepts(c *echo.Context) error {
 		})
 	}
 
+	for _, pid := range []string{c.QueryParam("project"), c.QueryParam("project_id")} {
+		if pid == "" {
+			continue
+		}
+		if err := s.requireViewableProject(c, pid); err != nil {
+			return err
+		}
+	}
 	tb, err := s.wsStores.getProjectTerms(c.Request().Context(), ws, c.QueryParam("project"))
 	if err != nil {
 		return serverErrStatus(c, http.StatusServiceUnavailable, err)
 	}
+	tb = termscope.VisibleStoreView(tb, s.viewableProjects(c))
 
 	ctx := c.Request().Context()
 	stream := c.QueryParam("stream")
@@ -476,7 +485,7 @@ func (s *Server) HandleGetConcept(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, err)
 	}
-	if !ok {
+	if !ok || !termscope.VisibleTo(concept, s.viewableProjects(c)) {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: fmt.Sprintf("concept %q not found", c.Param("cid"))})
 	}
 	return c.JSON(http.StatusOK, conceptInfoAt(concept, rev))
@@ -572,6 +581,9 @@ func (s *Server) HandleGetConceptStory(c *echo.Context) error {
 	}
 	if s.KnowledgeStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: errKnowledgeUnavailable.Error()})
+	}
+	if err := s.requireVisibleConcept(c); err != nil {
+		return err
 	}
 
 	cid := c.Param("cid")
@@ -669,6 +681,9 @@ func (s *Server) HandleListConceptRelations(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
 		return err
 	}
+	if err := s.requireVisibleConcept(c); err != nil {
+		return err
+	}
 	if s.wsStores == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
 	}
@@ -676,7 +691,7 @@ func (s *Server) HandleListConceptRelations(c *echo.Context) error {
 	if err != nil {
 		return serverErrStatus(c, http.StatusServiceUnavailable, err)
 	}
-	rels, err := tb.RelationsOf(c.Request().Context(), c.Param("cid"), scopeFromQuery(c))
+	rels, err := termscope.VisibleStoreView(tb, s.viewableProjects(c)).RelationsOf(c.Request().Context(), c.Param("cid"), scopeFromQuery(c))
 	if err != nil {
 		return serverErr(c, err)
 	}
@@ -789,6 +804,9 @@ func (s *Server) HandleConceptBlastRadius(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
 		return err
 	}
+	if err := s.requireVisibleConcept(c); err != nil {
+		return err
+	}
 	engine, err := s.knowledgeEngineFor(c.Request().Context(), c.Param("ws"))
 	if err != nil {
 		return serverErrStatus(c, http.StatusServiceUnavailable, err)
@@ -820,6 +838,9 @@ func (s *Server) HandleListObservations(c *echo.Context) error {
 	}
 	if s.KnowledgeStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: errKnowledgeUnavailable.Error()})
+	}
+	if err := s.requireVisibleConcept(c); err != nil {
+		return err
 	}
 	wsID, _ := c.Get("workspace_id").(string)
 	obs, err := s.KnowledgeStore.ListObservationsByConcept(c.Request().Context(), wsID, c.Param("cid"))
@@ -905,6 +926,9 @@ func (s *Server) HandleListConceptComments(c *echo.Context) error {
 	}
 	if s.KnowledgeStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: errKnowledgeUnavailable.Error()})
+	}
+	if err := s.requireVisibleConcept(c); err != nil {
+		return err
 	}
 	wsID, _ := c.Get("workspace_id").(string)
 	comments, err := s.KnowledgeStore.ListCommentsByConcept(c.Request().Context(), wsID, c.Param("cid"))
@@ -1269,10 +1293,13 @@ func (s *Server) HandleExportConceptsJSON(c *echo.Context) error {
 	if s.wsStores == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
 	}
-	tb, err := s.wsStores.getTerms(c.Request().Context(), c.Param("ws"))
+	store, err := s.wsStores.getTerms(c.Request().Context(), c.Param("ws"))
 	if err != nil {
 		return serverErrStatus(c, http.StatusServiceUnavailable, err)
 	}
+	// The file holds the concepts the caller sees (VisibleStoreView), and the
+	// revisions of those alone.
+	tb := termscope.VisibleStoreView(store, s.viewableProjects(c))
 	// The file carries the revision each concept had, so importing it back
 	// applies each concept as an edit at that revision (sqlterms.ImportRows)
 	// and reports one that changed since. The revisions are read before the
@@ -1288,7 +1315,7 @@ func (s *Server) HandleExportConceptsJSON(c *echo.Context) error {
 	for i, cp := range all {
 		ids[i] = cp.ID
 	}
-	revs, err := tb.ConceptRevisions(ctx, ids)
+	revs, err := store.ConceptRevisions(ctx, ids)
 	if err != nil {
 		return serverErr(c, err)
 	}
@@ -1307,6 +1334,31 @@ func (s *Server) HandleExportConceptsJSON(c *echo.Context) error {
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+
+// requireVisibleConcept answers 404 when the concept the path names is
+// limited to projects of which the caller may view none
+// (termscope.VisibleTo), the same answer as for a concept that does not
+// exist. A concept the store does not hold passes: its history, comments and
+// observations stay readable after it is deleted. After writing a response
+// it returns a non-nil error, so the handler stops.
+func (s *Server) requireVisibleConcept(c *echo.Context) error {
+	if s.wsStores == nil {
+		return nil
+	}
+	tb, err := s.wsStores.getTerms(c.Request().Context(), c.Param("ws"))
+	if err != nil {
+		return serverErrStatus(c, http.StatusServiceUnavailable, err)
+	}
+	concept, ok, err := tb.GetConcept(c.Request().Context(), c.Param("cid"))
+	if err != nil {
+		return serverErr(c, err)
+	}
+	if ok && !termscope.VisibleTo(concept, s.viewableProjects(c)) {
+		_ = c.JSON(http.StatusNotFound, ErrorResponse{Error: fmt.Sprintf("concept %q not found", c.Param("cid"))})
+		return errAnswered
+	}
+	return nil
+}
 
 // conceptGovernedConflict refuses a governed edit on the direct path with a 409
 // and a hint to route it through a change-set.
