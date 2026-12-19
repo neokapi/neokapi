@@ -58,6 +58,9 @@ func (s *Server) HandleCreateStream(c *echo.Context) error {
 	if req.Name == "" {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "stream name is required"})
 	}
+	if store.ReservedStream(req.Name) {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: store.ErrReservedStream.Error()})
+	}
 	if err := serverOwnedStreamProperty(req.Properties); err != nil {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
 	}

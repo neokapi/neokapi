@@ -11,13 +11,16 @@ import (
 	"github.com/neokapi/neokapi/core/venue"
 )
 
-// pushWrites applies one push: blocks into en.json, then the edition writes
-// beside them, on one transaction.
+// pushWrites applies one push: blocks into en.json, with what they bring back
+// returned first, then the edition writes beside them, on one transaction.
 func pushWrites(t *testing.T, s *PostgresStore, projectID, author string, blocks []*model.Block, writes []venue.EditionWrite) int {
 	t.Helper()
 	n := 0
 	require.NoError(t, s.ApplyPush(t.Context(), func(tx platstore.PushApplier) error {
 		if len(blocks) > 0 {
+			if _, err := tx.ReturnItem(t.Context(), projectID, "en.json", blocks); err != nil {
+				return err
+			}
 			if err := tx.StoreBlocksForItem(t.Context(), projectID, "main", "en.json", blocks); err != nil {
 				return err
 			}

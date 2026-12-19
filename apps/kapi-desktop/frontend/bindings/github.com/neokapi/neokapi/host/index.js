@@ -44,6 +44,7 @@ export {
     ContextProvenance,
     ContextPull,
     ContextPush,
+    ContextReview,
     ContextRule,
     ContextScope,
     ContextSearchResult,

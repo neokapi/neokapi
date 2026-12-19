@@ -422,6 +422,23 @@ type Stream struct {
 	CreatedBy   string            `json:"created_by"`
 }
 
+// StreamRetired is the reserved stream value that holds the content of retired
+// items: the blocks, translations, notes and history of a file the source no
+// longer has (PushApplier.RetireItems). It names no stream. No row of the
+// streams table carries it, no request may name it (ReservedStream), and a
+// read of main or of any other stream does not see it. The item's own row
+// stays on main, marked retired, and anchors the decisions recorded on it.
+//
+// Git refuses "~" in a branch name, so a stream named after a branch never
+// equals it.
+const StreamRetired = "~retired"
+
+// ErrReservedStream answers a request that names StreamRetired as a stream.
+var ErrReservedStream = errors.New("the stream name \"" + StreamRetired + "\" is reserved")
+
+// ReservedStream reports whether name is a value no stream may have.
+func ReservedStream(name string) bool { return name == StreamRetired }
+
 // StreamKind says what a stream is for. It is set when the stream is created
 // and never changes.
 type StreamKind string

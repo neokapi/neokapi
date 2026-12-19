@@ -147,8 +147,11 @@ type PushConceptsResult struct {
 	// already in review, so ChangesetID names that one and nothing new was
 	// created.
 	ChangesetUnchanged bool
-	DryRun             bool
-	Pending            bool
+	// Waiting names the governed terms whose change waits for review in
+	// the change-set: it takes effect when the change-set merges.
+	Waiting []string
+	DryRun  bool
+	Pending bool
 }
 
 // conceptPushOrigin is the origin every kapi-push concept change-set carries;
@@ -1014,21 +1017,44 @@ func plural(n int, one, many string) string {
 // the workspace knowledge client (skipping silently, with nil, when the project
 // is not workspace-claimed) and diffs the project's terms against the
 // sync-cache baseline, reading the workspace's terminology for one when none
-// was pulled yet. Nil when nothing changed.
-func conceptEdits(ctx context.Context, proj *bproject.Project) (*apiclient.TermsEdits, error) {
+// was pulled yet. Nil when nothing changed. A governed edit a reviewer
+// declined is left out until it changes (leaveOutWithdrawn); the record it
+// returns is what recordProposal saves once the server confirms the push.
+func conceptEdits(ctx context.Context, proj *bproject.Project) (*apiclient.TermsEdits, *bproject.TermsProposal, error) {
 	client, err := knowledgeClient(proj)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if client == nil {
-		return nil, nil
+		return nil, nil, nil
 	}
 	cache := bproject.LoadSyncCache(proj.Layout)
 	tb, err := projectTermsIfAny(ctx, proj)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return PlanConcepts(ctx, client, tb, cache.ConceptBaseline, observedTermsRef(proj))
+	edits, err := PlanConcepts(ctx, client, tb, cache.ConceptBaseline, observedTermsRef(proj))
+	if err != nil {
+		return nil, nil, err
+	}
+	rec, err := withdrawnProposal(ctx, client, cache.TermsProposal)
+	if err != nil {
+		return nil, nil, err
+	}
+	leaveOutWithdrawn(edits, rec)
+	if edits.Empty() {
+		edits = nil
+	}
+	return edits, rec, nil
+}
+
+// recordProposal records on conn, which saves it when it closes, what a
+// push the server confirmed proposed of the project's governed terms edits.
+func recordProposal(conn *bconn.Connector, rec *bproject.TermsProposal, edits *apiclient.TermsEdits, pr *transfer.PushResult) {
+	if pr.DryRun || pr.PartsPending {
+		return
+	}
+	conn.SetTermsProposal(proposalAfterPush(rec, edits, pr.Terms))
 }
 
 // conceptResult is the report of a push's terminology part: what the server
@@ -1044,6 +1070,7 @@ func conceptResult(proj *bproject.Project, outcome *venue.PushTermsOutcome, dryR
 		ConceptsProposed:   outcome.ConceptsProposed,
 		ChangesetID:        outcome.ChangesetID,
 		ChangesetUnchanged: outcome.ChangesetUnchanged,
+		Waiting:            outcome.Waiting,
 		DryRun:             dryRun,
 		Pending:            pending && !dryRun,
 	}

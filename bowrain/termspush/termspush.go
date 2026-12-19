@@ -21,8 +21,10 @@ package termspush
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/neokapi/neokapi/bowrain/knowledge"
@@ -152,6 +154,10 @@ type Params struct {
 	OnBehalfOf string
 	// Carried is what the push's context ledger carries of the same edits.
 	Carried Carried
+	// Release is what of the project's context log waits for review from
+	// this push's author. It travels in the change-set the push proposes,
+	// so the change-set's merge puts it in force.
+	Release *knowledge.LogReleasePayload
 }
 
 // Result is what Apply did: the outcome the push reports, the events to
@@ -173,6 +179,9 @@ type Result struct {
 func Apply(ctx context.Context, st Stores, p Params, edits *apiclient.TermsEdits) (*Result, error) {
 	res := &Result{Outcome: &venue.PushTermsOutcome{}}
 	if edits.Empty() {
+		if p.Release != nil {
+			return res, propose(ctx, st, p, nil, res)
+		}
 		return res, nil
 	}
 	if st.Terms == nil {
@@ -227,7 +236,7 @@ func Apply(ctx context.Context, st Stores, p Params, edits *apiclient.TermsEdits
 		event(knowledge.EventConceptRelationRemoved, r.SourceID)
 	}
 
-	if edits.Proposal != nil && len(edits.Proposal.Ops) > 0 {
+	if edits.Proposal != nil && len(edits.Proposal.Ops) > 0 || p.Release != nil {
 		if err := propose(ctx, st, p, edits.Proposal, res); err != nil {
 			return nil, err
 		}
@@ -235,8 +244,16 @@ func Apply(ctx context.Context, st Stores, p Params, edits *apiclient.TermsEdits
 	return res, nil
 }
 
-// propose records the governed operations as one change-set and submits it.
+// waitingName is the name a push gives the change-set that holds only what
+// its context log sent for review.
+const waitingName = "Terms that wait for review"
+
+// propose records the governed operations, and the release of what the
+// project's context log holds for review, as one change-set and submits it.
 func propose(ctx context.Context, stores Stores, p Params, in *apiclient.TermsProposal, res *Result) error {
+	if in == nil {
+		in = &apiclient.TermsProposal{Name: waitingName}
+	}
 	ks := stores.Knowledge
 	if ks == nil {
 		return errors.New("terms: governed edits need the workspace's knowledge store, which is unavailable")
@@ -277,6 +294,20 @@ func propose(ctx context.Context, stores Stores, p Params, in *apiclient.TermsPr
 		}
 		ops = append(ops, op)
 	}
+	if p.Release != nil {
+		payload, err := json.Marshal(p.Release)
+		if err != nil {
+			return err
+		}
+		op := &knowledge.ChangeSetOp{
+			WorkspaceID: p.WorkspaceID, ChangesetID: cs.ID, Op: knowledge.OpLogRelease, Payload: payload, CreatedBy: p.Actor,
+		}
+		if err := ks.AppendOp(ctx, op); err != nil {
+			return fmt.Errorf("append the release of waiting operations: %w", err)
+		}
+		ops = append(ops, op)
+		res.Outcome.Waiting = waitingNames(p.Release.Changes)
+	}
 	engine := knowledge.NewEngine(nil, stores.Terms, ks)
 	submitted, err := engine.SubmitChangeSet(ctx, cs, ops)
 	if err != nil {
@@ -287,7 +318,7 @@ func propose(ctx context.Context, stores Stores, p Params, in *apiclient.TermsPr
 			Type: t, WorkspaceID: p.WorkspaceID, ChangesetID: csID, Actor: p.Actor, OnBehalfOf: p.OnBehalfOf,
 		})
 	}
-	res.Outcome.ConceptsProposed = len(ops)
+	res.Outcome.ConceptsProposed = len(in.Ops)
 	res.Outcome.ChangesetID = submitted.ID
 	res.Outcome.ChangesetUnchanged = submitted.Unchanged
 	res.Digest = knowledge.DigestChangeSet(cs.Name, ops)
@@ -306,4 +337,23 @@ func propose(ctx context.Context, stores Stores, p Params, in *apiclient.TermsPr
 	}
 	res.Governed, _ = knowledge.ChangeSetIsGoverned(values)
 	return nil
+}
+
+// waitingNames names the terms a release changes, each once. A change that
+// carries no text, such as a recorded rule whose terms the release also
+// changes, is named by its id only when no change has text.
+func waitingNames(changes []knowledge.LogReleaseChange) []string {
+	var named, ids []string
+	for _, c := range changes {
+		if c.Text != "" && !slices.Contains(named, c.Text) {
+			named = append(named, c.Text)
+		}
+		if c.ID != "" && !slices.Contains(ids, c.ID) {
+			ids = append(ids, c.ID)
+		}
+	}
+	if len(named) > 0 {
+		return named
+	}
+	return ids
 }

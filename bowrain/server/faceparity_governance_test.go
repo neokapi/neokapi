@@ -112,6 +112,8 @@ func TestFaceParity_ServerGovernanceMatchesTheCheckout(t *testing.T) {
 		objects = append(objects, workspace.Object{Name: d.Path, Data: d.Data})
 	}
 	require.NoError(t, remote.Put(ctx, objects...))
+	// The checkout's governed terms wait until another member approves them.
+	approveWaiting(t, srv, proj.ID)
 
 	d := local.Decision
 	document := d.Path

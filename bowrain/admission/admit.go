@@ -185,6 +185,9 @@ func AdmitAnswer(ctx context.Context, tx platstore.ContextTx, p principal.Princi
 		if err != nil {
 			return nil, err
 		}
+		if j, adm, err = lt.waitForReview(ctx, j, adm); err != nil {
+			return nil, err
+		}
 		answer = answer || batch.Answer
 		suggested = suggested || len(j.IDs(contextop.Suggested)) > 0
 		out[i] = judgedPart{lt: lt, j: j, adm: adm}
@@ -193,6 +196,9 @@ func AdmitAnswer(ctx context.Context, tx platstore.ContextTx, p principal.Princi
 	for i, jp := range out {
 		if answer && suggested {
 			jp.j, jp.adm = contextop.AsSuggestions(jp.j, jp.adm)
+		}
+		if err := jp.lt.reviewedAnswer(ctx, p, jp.adm); err != nil {
+			return nil, err
 		}
 		if err := jp.lt.Put(ctx, jp.adm); err != nil {
 			return nil, err
@@ -333,6 +339,9 @@ type logTx struct {
 	canRead bool
 	history []Entry
 	prior   *projector.TermsFold
+	// review are the operations of the append that wait for review
+	// (waitForReview).
+	review []string
 }
 
 // Select implements contextop.LogTx.
@@ -373,7 +382,7 @@ func (l *logTx) Put(ctx context.Context, a contextop.Admission) error {
 	var record []platstore.ContextObject
 	if len(a.Demoted) > 0 || len(a.Reinstated) > 0 {
 		// A reinstatement names the member who decided it.
-		seg, err := VerdictSegment(l.project.Key, a.Latest, a.Demoted, a.Reinstated, l.pusher.UserID)
+		seg, err := ReviewVerdictSegment(l.project.Key, a.Latest, a.Demoted, l.review, a.Reinstated, l.pusher.UserID)
 		if err != nil {
 			return err
 		}

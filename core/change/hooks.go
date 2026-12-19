@@ -56,6 +56,11 @@ type EditionChange struct {
 type CheckOutcome struct {
 	Before []Finding
 	After  []Finding
+	// Standing are findings about where the edition sits rather than about
+	// its text, such as a voice binding the store cannot resolve. No edit of
+	// the edition changes them, so they are reported with the document's
+	// findings and never refuse the change.
+	Standing []Finding
 }
 
 // CommitCheck runs the deterministic rules that govern the changed editions
