@@ -44,7 +44,6 @@ type TermsResolver interface {
 
 // ConnectorResolver provides workspace-scoped connector access.
 type ConnectorResolver interface {
-	GetConnector(workspaceID, id string) (connector.IntegrationConnector, error)
 	Fetch(ctx context.Context, workspaceID, connectorID, projectID string, opts connector.FetchOptions) ([]*connector.ContentItem, error)
 	Publish(ctx context.Context, workspaceID, connectorID, projectID string, opts connector.PublishOptions) error
 	ConnectorStatus(ctx context.Context, workspaceID, connectorID string) (*venueconn.SyncStatus, error)

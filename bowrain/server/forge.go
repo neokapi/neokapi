@@ -18,6 +18,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/event"
 	"github.com/neokapi/neokapi/bowrain/forge"
 	"github.com/neokapi/neokapi/bowrain/jobs"
+	"github.com/neokapi/neokapi/bowrain/principal"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/model"
 )
@@ -147,6 +148,7 @@ func (s *Server) forgeIngest(ctx context.Context, cfg bstore.ConnectorConfig, ev
 		// than starting a fresh context.Background().
 		gctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Minute)
 		defer cancel()
+		gctx = principal.WithContext(gctx, principal.SystemOf(projectID)) // the server's own fetch
 		_ = jobs.ForgeIngest(gctx, deps, jobs.ForgeIngestParams{
 			WorkspaceID: workspaceID,
 			ConnectorID: connectorID,
@@ -432,7 +434,8 @@ func (s *Server) deliverToForges(ctx context.Context, ev platev.Event) error {
 
 	title, bodyText := forgeDeliveryReport(ev, proj)
 	for _, cfg := range bound {
-		conn, err := s.Services.Connector.Connector(cfg.WorkspaceID, cfg.ID)
+		// The server's own delivery of the project's content.
+		conn, err := s.Services.Connector.Connector(principal.WithContext(ctx, principal.SystemOf(ev.ProjectID)), cfg.WorkspaceID, cfg.ID)
 		if err != nil {
 			slog.Warn("forge delivery: connector not live", "connector", cfg.ID, "error", err)
 			failed = append(failed, fmt.Errorf("connector %s: %w", cfg.ID, err))

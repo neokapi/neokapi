@@ -102,7 +102,9 @@ Server-side connectors are scoped to a workspace and managed from a project's
 content it can see, fetch it into the project and publish results back. Saved
 credentials are write-only: Bowrain uses them for sync and never displays them
 again. The workspace connectors API offers the same operations for scripting.
-Both need the **manage connectors** permission.
+Both need the **manage connectors** permission on the project. A connector can
+belong to one project, as a GitHub repository does. You then need the permission
+on that project to browse, fetch, publish, deliver files or remove the connector.
 
 Sync is explicit: content moves when you select **Fetch now** or **Publish**, or
 call the corresponding endpoints. A fetch emits no event, so automation rules do

@@ -332,7 +332,7 @@ See [`kapi push`](/cli/commands/push) for the protocol as a client sees it.
 
 ### Connectors {#connectors}
 
-Connector instances are workspace-scoped and require the manage-connectors permission. See [Connectors](/server/connectors) for setup guides.
+Connector instances are workspace-scoped and require the manage-connectors permission. A connector bound to a project also needs that permission on its own project for every route that reads from it, writes through it or removes it. See [Connectors](/server/connectors) for setup guides.
 
 ```
 GET    /api/v1/:ws/connectors              # List active connectors
@@ -439,7 +439,7 @@ the JWT was exchanged for:
 | `GetProject`, `ListProjects`, `ListVersions` | Membership of the project's workspace |
 | `CreateProject` | `manage_files`, with the owner, admin or member role |
 | `CreateVersion` | `manage_streams` |
-| `PullContent`, `PushContent` | `manage_connectors`, on both the workspace and the project |
+| `PullContent`, `PushContent` | `manage_connectors`, on the workspace, the project and the project the connector is bound to |
 | `ExecuteFlow` | `run_flows` |
 | `Subscribe` | `view_content`, judged per event on the project it is about |
 
