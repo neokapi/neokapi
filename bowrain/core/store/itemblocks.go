@@ -56,10 +56,14 @@ func ReplaceItemBlocks(ctx context.Context, bs ItemBlockReplacer, projectID, str
 // transaction. The store runs before the prune, so a failure between the two
 // leaves surplus rows for the next read to remove. A write to the item between
 // the read and the prune can be removed by the prune.
+//
+// It stores under the import rules (ImportGate) the context carries, or a
+// fetch's when it carries none.
 func ReplaceItemBlocksInSteps(ctx context.Context, bs ItemBlockReplacer, projectID, stream, itemName string, blocks []*model.Block) (int, error) {
 	if itemName == "" {
 		return 0, errors.New("replace item blocks: no item name")
 	}
+	ctx, gate := Governed(ctx)
 	if len(blocks) > 0 {
 		item, err := bs.GetItem(ctx, projectID, stream, itemName)
 		if err != nil {
@@ -77,6 +81,7 @@ func ReplaceItemBlocksInSteps(ctx context.Context, bs ItemBlockReplacer, project
 			priors = append(priors, ItemBlockPrior(item.ID, sb.SourceID, sb.Block.ID, sb.ContentHash, sb.ContextHash))
 		}
 		ResolveItemBlockKeys(item.ID, itemName, blocks, priors)
+		gate.Govern(itemName, blocks, HeldByUnit(rows))
 	}
 	keep := ItemBlockKeys(itemName, blocks)
 	if len(blocks) > 0 {
