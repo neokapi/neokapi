@@ -291,7 +291,7 @@ func gateKey(blockID, item, unit string) string {
 // because a report that never arrives is a producer that goes on re-sending
 // the same refused verdicts, and nothing anywhere saying why.
 func recordPushGovernance(ctx context.Context, deps *WorkerDeps, jobID string, report venue.PushGovernance) {
-	if report.Empty() || deps.JobStore == nil {
+	if (report.Empty() && len(report.Verdicts) == 0) || deps.JobStore == nil {
 		return
 	}
 	payload, err := json.Marshal(report)
