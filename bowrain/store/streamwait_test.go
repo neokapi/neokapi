@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/storage"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
 )
@@ -197,7 +198,8 @@ func TestWaitingReviewsLeaveThePoolFree(t *testing.T) {
 	p := createTestProject(t, s)
 	sb := seedStreamWaitBlock(t, s, p.ID)
 	const pool = 4
-	s.db.SetMaxOpenConns(pool)
+	// The SQL ceiling at or below the pgx pool, as the server sets it.
+	storage.ConfigureSQLOverPool(s.db.DB, pool)
 	holdStreamAsPush(t, s, p.ID)
 
 	const wait = 3 * time.Second
