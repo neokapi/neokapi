@@ -893,6 +893,11 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 			fmt.Sprintf("%d translations fail the checks after a change to the terms, the voice or the decisions, so they are drafted again.", n),
 			map[string]string{"rechecked": strconv.Itoa(n)})
 	}
+	if recheck.blocked > 0 {
+		emitLog(deps, job.StepID, "warn",
+			fmt.Sprintf("%d translations fail the checks only because %s. A new draft cannot change that, so they are not drafted again.", recheck.blocked, recheck.checks.VoiceUnresolved),
+			map[string]string{"item": job.ItemName, "locale": job.TargetLocale, "blocked": strconv.Itoa(recheck.blocked)})
+	}
 
 	// The drafts this job writes go through the stream's change service, as
 	// the tool that produced them: the state each block was read in is
@@ -984,6 +989,14 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 	if totalBlocks == 0 {
 		attempt.finish(ctx, false, recheck)
 		return nil
+	}
+
+	// A voice binding that does not resolve leaves the drafts without the
+	// voice; the job's output says so.
+	if why := jobTranslateBinding(deps, job, proj).VoiceUnresolved(ctx); why != "" {
+		emitLog(deps, job.StepID, "warn",
+			fmt.Sprintf("These drafts are written without the voice: %s.", why),
+			map[string]string{"item": job.ItemName, "locale": job.TargetLocale, "check": VoiceUnresolvedCheck})
 	}
 
 	// Where this attempt starts. Chunks persist as they complete, so an attempt

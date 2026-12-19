@@ -623,3 +623,32 @@ func TestAuditGapReport_ChangeLogReadIsCapped(t *testing.T) {
 	assert.Equal(t, maxGapChangeLogRows, rep.UnrecordedChangeSets[0].Changes, "the read stopped at the cap")
 	assert.False(t, rep.Complete)
 }
+
+// keptBus keeps what is published.
+type keptBus struct {
+	lostBus
+	events []platev.Event
+}
+
+func (b *keptBus) Publish(ev platev.Event) { b.events = append(b.events, ev) }
+
+// A project's lifecycle events name its workspace, the deletion included,
+// so a reader can tell whose project they report after it is gone.
+func TestProjectEvents_NameTheirWorkspace(t *testing.T) {
+	h := newOutboxHarness(t)
+	ctx := t.Context()
+	bus := &keptBus{}
+	es := NewEventEmittingStore(h.pdb, bus)
+
+	p := &store.Project{Name: "Named", WorkspaceID: "ws-9", DefaultSourceLanguage: model.LocaleEnglish}
+	require.NoError(t, es.CreateProject(ctx, p))
+	p.Name = "Renamed"
+	require.NoError(t, es.UpdateProject(ctx, p))
+	require.NoError(t, es.DeleteProject(ctx, p.ID))
+
+	require.Len(t, bus.events, 3)
+	for _, ev := range bus.events {
+		assert.Equal(t, "ws-9", ev.WorkspaceID, ev.Type)
+		assert.Equal(t, p.ID, ev.ProjectID, ev.Type)
+	}
+}

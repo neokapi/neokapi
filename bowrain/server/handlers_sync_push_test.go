@@ -226,26 +226,30 @@ func TestSyncPush_UploadBudgetEnforced(t *testing.T) {
 }
 
 // TestSyncPush_CommitRejectsChunkNotInStorage pins that a commit manifest may
-// only name chunks this server actually stored. The check was previously
-// skipped whenever the blob store implemented ChunkedBlobStore — which the
-// local store used on every self-hosted deployment does — so the hash travelled
-// to the worker unexamined. The hashes here are well formed; what they lack is
-// a preceding upload.
+// only name chunks this server stored, under their SHA-256 digest. A hash that
+// is not a digest is refused before the blob store is asked about it; a
+// well-formed digest with no preceding upload is refused as not found. The
+// check runs for every blob store, the self-hosted local one included.
 func TestSyncPush_CommitRejectsChunkNotInStorage(t *testing.T) {
+	const notADigest = "chunk 0: hash is not a sha256 digest"
 	tests := []struct {
 		name string
 		hash string
+		want string
 	}{
-		{"digest that was never uploaded", strings.Repeat("ab", 32)},
-		{"path traversal in place of a digest", "../../../../etc/passwd"},
-		{"relative path into the blob root", "../_uploads/x"},
-		{"absolute path", "/etc/passwd"},
-		{"empty", ""},
+		{"digest that was never uploaded", strings.Repeat("ab", 32), "chunk 0 (hash " + strings.Repeat("ab", 32) + ") not found in storage"},
+		{"path traversal in place of a digest", "../../../../etc/passwd", notADigest},
+		{"relative path into the blob root", "../_uploads/x", notADigest},
+		{"absolute path", "/etc/passwd", notADigest},
+		{"upper-case digest", strings.Repeat("AB", 32), notADigest},
+		{"empty", "", notADigest},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			srv, token := newTestServer(t)
+			store := &keyRecordingStore{BlobStore: srv.BlobStore}
+			srv.BlobStore = store
 			e := srv.GetEcho()
 			authHeader := "Bearer " + token
 			pid := createProject(t, srv, token)
@@ -269,9 +273,14 @@ func TestSyncPush_CommitRejectsChunkNotInStorage(t *testing.T) {
 			e.ServeHTTP(rec, req)
 
 			require.Equal(t, http.StatusBadRequest, rec.Code, "commit must not be queued")
-			var resp map[string]any
+			var resp map[string]string
 			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
-			assert.Contains(t, resp["error"], "not found in storage")
+			require.NotEmpty(t, resp["reference"])
+			delete(resp, "reference") // a fresh id per request
+			assert.Equal(t, map[string]string{"error": tt.want, "message": tt.want}, resp)
+			if tt.want == notADigest {
+				assert.Empty(t, store.seen(), "the store is not asked about a hash that is not a digest")
+			}
 		})
 	}
 }

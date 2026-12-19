@@ -793,7 +793,7 @@ func (s *Server) HandleConceptBlastRadius(c *echo.Context) error {
 	if err != nil {
 		return serverErrStatus(c, http.StatusServiceUnavailable, err)
 	}
-	opts := knowledge.EvalOptions{}
+	opts := knowledge.EvalOptions{Visible: s.viewableProjects(c)}
 	if raw := c.QueryParam("locales"); raw != "" {
 		for part := range strings.SplitSeq(raw, ",") {
 			if p := strings.TrimSpace(part); p != "" {

@@ -90,7 +90,7 @@ var branchStreamCopies = []struct {
 	{table: "overlays_ext", columns: "project_id, block_id, kind, payload", stamp: "updated_at"},
 	{table: "pre_reviews", columns: "project_id, block_id, locale, score, reviewer, reasons, revision, created_at"},
 	{table: "unit_decisions", columns: "project_id, item_id, item_name, unit, variant, status, " +
-		"revision, basis, review_state, decided_by, decided_at, note, parked, assignee, governing_fingerprint, updated", stamp: "updated_at"},
+		"revision, basis, review_state, decided_by, decided_at, note, parked, assignee, governing_fingerprint, updated, verdict_at", stamp: "updated_at"},
 }
 
 // branchStreamContent copies one stream's content into another, ids intact.

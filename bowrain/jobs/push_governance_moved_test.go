@@ -389,7 +389,7 @@ func TestAReadThatFailsFailsThePush(t *testing.T) {
 		"of a file":    {{ItemName: beforeMov, Blocks: []*model.Block{lower}}},
 		"of loose ids": {{Blocks: []*model.Block{lower}}},
 	} {
-		_, err := newPushGovernor(t.Context(), &deps, movedPID, "main", "", "en", "u-pusher", &PushReviewReach{}, staged, nil, nil)
+		_, err := newPushGovernor(t.Context(), &deps, movedPID, "main", "", "en", "u-pusher", &PushReviewReach{}, staged, nil, nil, nil)
 		require.ErrorContains(t, err, "connection reset", name)
 	}
 }
@@ -498,11 +498,16 @@ func TestAnApprovalRecordedWhileAPushIsJudgedHolds(t *testing.T) {
 
 // A push whose decisions move at every judgement fails and changes nothing.
 func TestAPushStopsWhenTheDecisionsKeepMoving(t *testing.T) {
-	g := &pushGovernor{}
-	held := []venue.UnitDecision{helloRecord(beforeMov, "Bonjour", model.TargetStatusEstablished, approvedAt)}
+	// A gate that never opened has no answer for a withdrawal of an approval
+	// the ledger holds by the time the transaction reads it.
+	held := helloRecord(beforeMov, "Bonjour", model.TargetStatusEstablished, approvedAt)
 	lower := helloRecord(beforeMov, "Bonjour", model.TargetStatusTranslated, laterAt)
-	require.ErrorIs(t, g.answersFor(held, []venue.UnitDecision{lower}), errJudgeAgain)
-	require.NoError(t, g.answersFor(nil, []venue.UnitDecision{lower}))
+	g := &pushGovernor{}
+	g.clearRows()
+	g.ledger = map[unitVariantRef]venue.UnitDecision{{item: held.ItemName, unit: held.Unit, variant: held.Variant}: held}
+	require.ErrorIs(t, g.prepared(nil, []venue.UnitDecision{lower}, nil), errJudgeAgain)
+	g.ledger = map[unitVariantRef]venue.UnitDecision{}
+	require.NoError(t, g.prepared(nil, []venue.UnitDecision{lower}, nil))
 
 	p := newMovedProject(t)
 	transitions := 0
@@ -592,4 +597,88 @@ func TestTwoRecordsOfOneTranslationAreJudgedByTheOneThatStands(t *testing.T) {
 			assert.Equal(t, frRevision("Coucou"), d.Revision)
 		})
 	}
+}
+
+// A translation approved after a push was judged and before it applies is
+// judged too, for a push that carries no decision record: the push is judged
+// again by the rows its transaction reads, and lowering the approval needs
+// review permission.
+func TestATranslationApprovedWhileAPushIsJudgedHolds(t *testing.T) {
+	for _, mayReview := range []bool{false, true} {
+		t.Run("may review "+strconv.FormatBool(mayReview), func(t *testing.T) {
+			p := &movedProject{deps: newTestWorkerDeps(t)}
+			require.NoError(t, p.deps.ContentStore.CreateProject(t.Context(),
+				&store.Project{ID: movedPID, Name: "Moved", DefaultSourceLanguage: "en"}))
+			files := map[string][]*model.Block{beforeMov: {hello("Bonjour", model.TargetStatusTranslated), bye()}}
+			p.push(t, treePush{actor: "u-pusher", files: files, send: []string{beforeMov}})
+
+			transitions := 0
+			p.deps.PushTransition = func(ctx context.Context, fn func(PushStores) error) error {
+				if transitions++; transitions == 1 {
+					approveHello(t, p.deps)
+				}
+				return p.deps.ContentStore.(store.PushApplyStore).ApplyPush(ctx, func(tx store.PushApplier) error {
+					return fn(PushStores{Content: tx})
+				})
+			}
+			// The checkout still holds the translation as it was pushed, and
+			// sends it again with the other file's change.
+			files = map[string][]*model.Block{beforeMov: {hello("Bonjour", model.TargetStatusTranslated),
+				reviewedBlock("bye", "Bye", "fr", "Salut", model.TargetStatusTranslated)}}
+			report := p.push(t, treePush{actor: "u-pusher", mayReview: mayReview, files: files, send: []string{beforeMov}})
+
+			assert.Equal(t, 2, transitions, "the push is judged again once")
+			if mayReview {
+				assert.Empty(t, report.Refusals)
+				assert.Equal(t, model.TargetStatusTranslated, p.status(t, beforeMov, "hello"))
+				return
+			}
+			requireOneRefusal(t, report, venue.VerdictDemotion)
+			assert.Equal(t, model.TargetStatusEstablished, p.status(t, beforeMov, "hello"))
+		})
+	}
+}
+
+// approveHello raises the French translation of "hello" to established, as a
+// reviewer's save in the editor does.
+func approveHello(t *testing.T, deps *WorkerDeps) {
+	t.Helper()
+	rows, err := deps.ContentStore.GetBlocks(t.Context(), store.BlockQuery{ProjectID: movedPID, Stream: "main", ItemName: beforeMov})
+	require.NoError(t, err)
+	for _, r := range rows {
+		if r.SourceID != "hello" {
+			continue
+		}
+		_, err := deps.ContentStore.UpdateBlock(t.Context(), movedPID, "main", r.Block.ID, func(cur *venue.StoredBlock) error {
+			target, _ := cur.Block.Edition(model.Variant("fr"))
+			target.Status = model.Status(model.TargetStatusEstablished)
+			cur.Block.SetEdition(model.Variant("fr"), target)
+			return nil
+		})
+		require.NoError(t, err)
+		return
+	}
+	t.Fatal("no row for hello")
+}
+
+// A refused approval that a push states on the block and in its decision record
+// is one refusal: the report counts it once and names its unit once.
+func TestARefusedApprovalOnTheBlockAndInTheRecordCountsOnce(t *testing.T) {
+	const pusher = "u-pusher"
+	p := newMovedProject(t)
+	p.push(t, treePush{actor: pusher, mayReview: true, mode: platauth.SoDBlock, send: []string{beforeMov},
+		files: map[string][]*model.Block{beforeMov: {hello("Salut", model.TargetStatusTranslated), bye()}},
+		writes: []venue.EditionWrite{{ItemName: beforeMov, Unit: "hello", Variant: "fr", Revision: frRevision("Salut"),
+			Basis: srcRevision("Hello"), Writer: venue.WriterPerson, Origin: "apply"}}})
+
+	report := p.push(t, treePush{actor: pusher, mayReview: true, mode: platauth.SoDBlock, send: []string{beforeMov},
+		files:     map[string][]*model.Block{beforeMov: {hello("Salut", model.TargetStatusEstablished), bye()}},
+		decisions: []venue.UnitDecision{helloRecord(beforeMov, "Salut", model.TargetStatusEstablished, laterAt)}})
+
+	requireOneRefusal(t, report, venue.VerdictApproval)
+	assert.Equal(t, venue.RefusedSeparationOfDuties, report.Refusals[0].Reason)
+	assert.Equal(t, 1, report.Refusals[0].Count)
+	require.Len(t, report.Units, 1)
+	assert.Equal(t, "hello", report.Units[0].Unit)
+	assert.Equal(t, model.TargetStatusTranslated, p.status(t, beforeMov, "hello"))
 }

@@ -54,7 +54,7 @@ func TestAssetVariants_BelongToTheAssetsProject(t *testing.T) {
 		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
 		return resp["variants"]
 	}
-	variant := `{"locale":"fr","blob_key":"cccc0001","mime_type":"image/png"}`
+	variant := `{"locale":"fr","blob_key":"cccc000100000000000000000000000000000000000000000000000000000000","mime_type":"image/png"}`
 
 	t.Run("an asset of another project", func(t *testing.T) {
 		assert.Empty(t, listed(t, theirs.ID))
@@ -71,7 +71,7 @@ func TestAssetVariants_BelongToTheAssetsProject(t *testing.T) {
 		assert.Equal(t, http.StatusCreated, call(t, http.MethodPost, own.ID+"/variants", variant).Code)
 		got := listed(t, own.ID)
 		require.Len(t, got, 1)
-		assert.Equal(t, "cccc0001", got[0].BlobKey)
+		assert.Equal(t, "cccc000100000000000000000000000000000000000000000000000000000000", got[0].BlobKey)
 	})
 	t.Run("a blob that is stored already is not signed for upload", func(t *testing.T) {
 		ref, err := bs.Upload(ctx, []byte("stored content"), storage.UploadOptions{})
