@@ -475,6 +475,12 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		if !claimed {
 			return errPushAlreadyApplied
 		}
+		// The stream's lock first: a voice profile the push carries takes the
+		// workspace's context lock below, before the content's writes would
+		// take the stream's.
+		if err := tx.HoldStream(ctx, projectID, stream); err != nil {
+			return err
+		}
 		// Collections first, and on this transaction: an item naming a
 		// collection that does not exist yet falls to the project's default
 		// collection, and a reconcile that outlived a failed push would leave

@@ -210,6 +210,11 @@ func (a pushApply) BindContextKey(ctx context.Context, projectID, key string) (s
 	return bindContextKeyTx(ctx, a.tx, projectID, key)
 }
 
+// HoldStream implements platstore.PushApplier.
+func (a pushApply) HoldStream(ctx context.Context, projectID, stream string) error {
+	return a.hold(ctx, projectID, stream)
+}
+
 // ClaimPushApply marks the push job applied on the push's transaction. It
 // reports false when the job was applied by an earlier, committed run.
 func (a pushApply) ClaimPushApply(ctx context.Context, jobID string) (bool, error) {
