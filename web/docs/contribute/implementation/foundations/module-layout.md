@@ -34,7 +34,7 @@ core/
     projectdb/        Checkout store for extracted content and derived indexes
     project/          Recipe file format and layout resolution
     state/            Workflow-state model
-    convergence/      Convergence model over project state
+    convergence/      Update-loop model over project state
     gate/             Ship gates
     check/            Deterministic and model-backed content verification
     contextgraph/     Identity vocabulary of the context graph
@@ -44,7 +44,7 @@ core/
     occurrence/       Where a term is actually used
     reconcile/        Matching a fresh read against the previous one
     ref/              The composite freshness ref
-    venue/            Sync-wire conversion and the ref components a venue folds
+    venue/            Sync-wire conversion and the ref components a server folds
     segment/          Segmentation engines and masking
     profile/          Voice-profile model
     redaction/        Span redaction and restoration
@@ -73,7 +73,7 @@ providers/
 `AUDIT_MODULES` in the root Makefile lists the framework and application
 modules. It includes the server and its CLI plugin. The plugin builds in
 its own module and links the framework, host and CLI. It communicates with
-the server through [the venue client](../server/server-wire.md).
+the server through [the server client](../server/server-wire.md).
 
 - `make check-module-boundaries` runs `scripts/check-go-module-boundaries.sh`.
   It uses `go list -mod=readonly -deps` in each module. It also checks that
@@ -94,7 +94,7 @@ GOWORK=off go -C kapi list -mod=readonly -deps ./cmd/kapi
 ```
 
 The output includes `host/venue/contextbackend` and `host/venue/client`.
-[The server venue](../../architecture/server/the-server-venue.md#two-contracts)
+[Server protocol](../../architecture/server/server-protocol.md#two-contracts)
 explains which operations run in that process.
 
 ## Locale functions {#locale-functions}

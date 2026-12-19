@@ -853,6 +853,9 @@ export const CHANGE_OP_STATUSES: readonly ChangeOpStatus[] = ["applied", "unchan
  * - `budget_exceeded`: a resource bound was hit. Split the change.
  * - `unreachable`: the server or backend holding the content did not answer.
  *   Retry later.
+ * - `busy`: another write holds the content, and the change waited as long as
+ *   it may. Nothing the refused operation asks for is written. Send the same
+ *   operation again in a moment.
  */
 export type ChangeErrorCode =
   | "invalid"
@@ -865,8 +868,9 @@ export type ChangeErrorCode =
   | "unsupported"
   | "not_permitted"
   | "budget_exceeded"
-  | "unreachable";
-export const CHANGE_ERROR_CODES: readonly ChangeErrorCode[] = ["invalid", "not_found", "ambiguous", "stale", "doc_changed", "guard", "gate_failed", "unsupported", "not_permitted", "budget_exceeded", "unreachable"];
+  | "unreachable"
+  | "busy";
+export const CHANGE_ERROR_CODES: readonly ChangeErrorCode[] = ["invalid", "not_found", "ambiguous", "stale", "doc_changed", "guard", "gate_failed", "unsupported", "not_permitted", "budget_exceeded", "unreachable", "busy"];
 
 /**
  * Subcode narrows a guard refusal.
@@ -924,6 +928,7 @@ export const CHANGE_ERROR_HTTP_STATUS: Readonly<Record<ChangeErrorCode, number>>
   not_permitted: 403,
   budget_exceeded: 413,
   unreachable: 503,
+  busy: 503,
 };
 
 /** The exit code a command line returns for each refusal. Mirrors core/change.Code.ExitCode. */
@@ -939,6 +944,7 @@ export const CHANGE_ERROR_EXIT_CODE: Readonly<Record<ChangeErrorCode, number>> =
   not_permitted: 3,
   budget_exceeded: 3,
   unreachable: 5,
+  busy: 3,
 };
 
 // ── The result (kapi.change-result/v1) ──────────────────────────────────────

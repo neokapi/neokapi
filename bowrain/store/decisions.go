@@ -87,17 +87,14 @@ func DecisionUnchanged(old, next venue.UnitDecision) bool {
 // when the unit resolves to a stored block and the decision still blesses the
 // current translation.
 func (s *PostgresStore) UpsertUnitDecisions(ctx context.Context, projectID, stream string, decisions []venue.UnitDecision) (int, error) {
-	tx, err := s.db.BeginTx(ctx, nil)
+	// A push judges its records against the ledger it read, so a decision
+	// waits for a push that is applying.
+	tx, err := beginStreamWrite(ctx, s.db, projectID, stream, false)
 	if err != nil {
-		return 0, fmt.Errorf("begin decisions tx: %w", err)
+		return 0, err
 	}
 	defer tx.Rollback() //nolint:errcheck // no-op after Commit; the commit error is what matters
 
-	// A push judges its records against the ledger it read, so a decision
-	// waits for a push that is applying.
-	if err := lockStream(ctx, tx, projectID, stream, false); err != nil {
-		return 0, err
-	}
 	changed, err := upsertUnitDecisionsTx(ctx, tx, projectID, stream, decisions)
 	if err != nil {
 		return 0, err
@@ -109,6 +106,14 @@ func (s *PostgresStore) UpsertUnitDecisions(ctx context.Context, projectID, stre
 }
 
 // upsertUnitDecisionsTx is the work, on whatever executor the caller brings.
+// blockOfUnitQuery reads the block a unit names in one item. The unique index
+// on a block's unit, idx_blocks_source_id, covers only rows with a unit. A
+// cached statement runs as a generic plan, where $4 has no known value, so the
+// query states that the unit is not empty; without that the planner cannot
+// take the index and reads every block of the stream.
+const blockOfUnitQuery = `SELECT id, source_revision FROM blocks
+	WHERE project_id=$1 AND stream=$2 AND item_name=$3 AND source_id=$4 AND source_id <> ''`
+
 func upsertUnitDecisionsTx(ctx context.Context, tx Runner, projectID, stream string, decisions []venue.UnitDecision) (int, error) {
 	if len(decisions) == 0 {
 		return 0, nil
@@ -185,9 +190,9 @@ func upsertUnitDecisionsTx(ctx context.Context, tx Runner, projectID, stream str
 		// and counts against it.
 		counted := d
 		if counted.ReviewState == venue.ReviewStateRejected && counted.Basis == "" && d.ItemName != "" {
-			err := tx.QueryRowContext(ctx,
-				`SELECT source_revision FROM blocks WHERE project_id=$1 AND stream=$2 AND item_name=$3 AND source_id=$4`,
-				projectID, stream, d.ItemName, d.Unit).Scan(&counted.Basis)
+			var blockID string
+			err := tx.QueryRowContext(ctx, blockOfUnitQuery,
+				projectID, stream, d.ItemName, d.Unit).Scan(&blockID, &counted.Basis)
 			if err != nil && err != sql.ErrNoRows {
 				return changed, fmt.Errorf("resolve rejected block %s/%s: %w", d.ItemName, d.Unit, err)
 			}
@@ -221,8 +226,7 @@ func upsertUnitDecisionsTx(ctx context.Context, tx Runner, projectID, stream str
 		// arrives.
 		var blockID, blockRevision string
 		if d.ItemName != "" {
-			err := tx.QueryRowContext(ctx,
-				`SELECT id, source_revision FROM blocks WHERE project_id=$1 AND stream=$2 AND item_name=$3 AND source_id=$4`,
+			err := tx.QueryRowContext(ctx, blockOfUnitQuery,
 				projectID, stream, d.ItemName, d.Unit).Scan(&blockID, &blockRevision)
 			if err != nil && err != sql.ErrNoRows {
 				return changed, fmt.Errorf("resolve decision block %s/%s: %w", d.ItemName, d.Unit, err)
@@ -415,9 +419,14 @@ func scanUnitDecisions(rows *sql.Rows, projectID, stream string) ([]venue.UnitDe
 
 // GetUnitDecision implements platstore.UnitDecisionReader.
 func (s *PostgresStore) GetUnitDecision(ctx context.Context, projectID, stream, itemName, unit, variant string) (*venue.UnitDecision, error) {
-	stream = storeutil.DefaultStream(stream)
+	return unitDecision(ctx, s.db.DB, projectID, storeutil.DefaultStream(stream), itemName, unit, variant)
+}
+
+// unitDecision reads the decision on record for one unit and variant on q, or
+// nil when there is none.
+func unitDecision(ctx context.Context, q Runner, projectID, stream, itemName, unit, variant string) (*venue.UnitDecision, error) {
 	d := venue.UnitDecision{ProjectID: projectID, Stream: stream}
-	err := s.db.QueryRowContext(ctx,
+	err := q.QueryRowContext(ctx,
 		`SELECT item_name, unit, variant, status, revision, basis, review_state,
 			decided_by, decided_at, note, reasons, agent_host, parked, assignee, governing_fingerprint, updated
 		 FROM unit_decisions

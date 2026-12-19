@@ -63,7 +63,7 @@ over HTTP. The server and plugin share protocol types in
 [`core/venue`](../core/venue/). The plugin has no dependency on Bowrain Core.
 
 The [module map](../CONTRIBUTING.md#repository-layout) lists the permitted
-dependencies. See the [server contract](../web/docs/contribute/architecture/server/the-server-venue.md)
+dependencies. See the [server contract](../web/docs/contribute/architecture/server/server-protocol.md)
 for the request paths.
 
 ## Quick start

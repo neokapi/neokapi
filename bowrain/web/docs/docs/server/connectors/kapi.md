@@ -82,7 +82,7 @@ sending the source.
 
 ```bash
 kapi up          # catch the project up; runs on the server
-kapi status      # per-scope coverage, ship standing, server standing, and venue
+kapi status      # per-scope coverage, ship standing, server standing, and where runs happen
 kapi push        # send local changes up (pure transport)
 kapi pull        # fetch teammates' and reviewers' work (pure transport)
 ```
@@ -98,7 +98,7 @@ mechanics of a run are in [Keeping content caught up](/the-loop).
 ## In CI {#in-ci}
 
 A CI job has a server token and no AI provider keys. The run executes on the
-server venue, so provider credentials stay in the workspace. The release gate
+server, so provider credentials stay in the workspace. The release gate
 is a separate step that you add:
 
 ```bash

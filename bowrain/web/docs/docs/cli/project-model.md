@@ -42,7 +42,7 @@ kapi can run the same queries as Bowrain over a project's own context, for one p
 
 ## Recipe schema {#recipe-schema}
 
-The recipe is a YAML document. Bowrain projects layer a `server:` block (and the optional top-level venue keys `hooks`, `automations`, `assets` and `brand_voice`) onto the framework's `KapiProject` schema.
+The recipe is a YAML document. Bowrain projects layer a `server:` block (and the optional top-level server keys `hooks`, `automations`, `assets` and `brand_voice`) onto the framework's `KapiProject` schema.
 
 ```yaml
 version: v1
@@ -91,7 +91,7 @@ requires:
   bowrain: "*"
 
 # Optional bowrain-server connection. Presence enables push/pull and makes the
-# server the default venue for `kapi up`.
+# server the default place `kapi up` runs.
 server:
   url: https://app.bowrain.cloud/my-team/abc123
   stream: $auto              # auto-detect from git branch / CI
@@ -134,7 +134,7 @@ assets:
 | `context`      | object         | [Where to share the project context](#sharing-the-projects-context-on-bowrain) |
 | `automations`  | list           | Local automation rules (see [Automations](#automations))               |
 | `assets`       | object         | Asset (image/binary) policy                                            |
-| `brand_voice`  | object         | A venue key the server also accepts for a profile and channel binding; bind the voice with `defaults.voice` or a profile's `voice:` instead |
+| `brand_voice`  | object         | A top-level key the server also accepts for a profile and channel binding; bind the voice with `defaults.voice` or a profile's `voice:` instead |
 
 ### `defaults` block {#defaults-block}
 
@@ -158,7 +158,7 @@ Only the connection coordinates sit under `server:`:
 | ---------- | ---------------------------------------------------------------------------- |
 | `url`      | Compound URL: `<server>/<workspace>/<project-id>` or `<server>/projects/<id>` |
 | `stream`   | Server-side stream to sync against; `$auto` auto-detects from CI / git branch. `--stream` and the `KAPI_STREAM` environment variable take precedence |
-| `converge` | Server-side convergence policy: `on-push` (default) or `manual`              |
+| `converge` | When the server runs the update loop: `on-push` (default) or `manual`         |
 
 ### Sharing the project's context on Bowrain {#sharing-the-projects-context-on-bowrain}
 

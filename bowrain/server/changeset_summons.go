@@ -292,7 +292,7 @@ func (s *Server) closeChangeSetReviewTasks(ctx context.Context, wsID, changesetI
 		if t.Data["changeset_id"] != changesetID {
 			continue
 		}
-		if err := s.TaskStore.Complete(ctx, t.ID, completedBy); err != nil {
+		if err := s.TaskStore.Complete(ctx, t.WorkspaceID, t.ID, completedBy); err != nil {
 			slog.ErrorContext(ctx, "change-set summons: failed to close the review task; it stays open",
 				"task", t.ID, "change_set_id", changesetID, "error", err)
 		}

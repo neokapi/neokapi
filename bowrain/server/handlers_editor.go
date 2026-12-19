@@ -383,7 +383,7 @@ func (s *Server) HandleUploadFiles(c *echo.Context) error {
 		return err
 	}
 
-	info, err := editorAddFiles(ctx, s.ContentStore, s.FormatRegistry, pid, streamParam(c), files)
+	info, err := editorAddFiles(s.boundStreamWait(ctx), s.ContentStore, s.FormatRegistry, pid, streamParam(c), files)
 	if err != nil {
 		return serverErr(c, err)
 	}
@@ -418,7 +418,10 @@ func (s *Server) HandleRemoveFile(c *echo.Context) error {
 		return rerr
 	}
 
-	info, err := editorRemoveFile(ctx, s.ContentStore, pid, stream, fname)
+	info, err := editorRemoveFile(s.boundStreamWait(ctx), s.ContentStore, pid, stream, fname)
+	if errors.Is(err, store.ErrStreamBusy) {
+		return serverErr(c, err)
+	}
 	if err != nil {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
 	}
@@ -729,6 +732,11 @@ func (s *Server) HandleAITranslate(c *echo.Context) error {
 	commit, err := s.requestCommit(c, pid)
 	if err != nil {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+	}
+	// The translation is paid for before it is written, so a stream that takes
+	// no write is found out first.
+	if err := s.streamTakesWrites(c.Request().Context(), pid, streamParam(c)); err != nil {
+		return serverErr(c, err)
 	}
 	stats, err := editorAITranslate(c.Request().Context(), s.ContentStore, commit, s.ProviderStore, s.QuotaStore,
 		pid, streamParam(c), fname, req, s.BillingHooks, wsID, c.Param("ws"),

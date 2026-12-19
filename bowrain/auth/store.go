@@ -19,6 +19,9 @@ var (
 	// stolen, replayed token. The token's entire family has been revoked and the
 	// caller must clear the session and force re-authentication.
 	ErrRefreshTokenReuse = errors.New("refresh token reuse detected")
+
+	// ErrInviteNotFound is an invitation that is not one of the workspace's.
+	ErrInviteNotFound = errors.New("invite not found")
 )
 
 // AuthStore persists users, workspaces, and membership data.
@@ -68,7 +71,7 @@ type AuthStore interface {
 	GetInviteByCode(ctx context.Context, code string) (*platauth.Invite, error)
 	ListInvites(ctx context.Context, workspaceID string) ([]*platauth.Invite, error)
 	IncrementInviteUseCount(ctx context.Context, inviteID string) error
-	DeleteInvite(ctx context.Context, inviteID string) error
+	DeleteInvite(ctx context.Context, workspaceID, inviteID string) error
 
 	// API tokens
 	CreateAPIToken(ctx context.Context, token *platauth.APIToken, tokenHash string) error

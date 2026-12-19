@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/labstack/echo/v5"
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/event"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
@@ -51,6 +52,7 @@ func TestHandleListAutomationHistory_Paging(t *testing.T) {
 		rec := httptest.NewRecorder()
 		c := echo.New().NewContext(req, rec)
 		c.SetPathValues(echo.PathValues{{Name: "id", Value: "proj-1"}})
+		setCallerPermissions(c, platauth.PermViewContent)
 		require.NoError(t, s.HandleListAutomationHistory(c))
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 		var page event.HistoryPage
@@ -83,6 +85,7 @@ func TestHandleListAutomationHistory_Paging(t *testing.T) {
 		rec := httptest.NewRecorder()
 		c := echo.New().NewContext(req, rec)
 		c.SetPathValues(echo.PathValues{{Name: "id", Value: "proj-none"}})
+		setCallerPermissions(c, platauth.PermViewContent)
 		require.NoError(t, s.HandleListAutomationHistory(c))
 
 		var raw map[string]any
@@ -97,6 +100,7 @@ func TestHandleListAutomationHistory_NoStore(t *testing.T) {
 	rec := httptest.NewRecorder()
 	c := echo.New().NewContext(req, rec)
 
+	setCallerPermissions(c, platauth.PermViewContent)
 	require.NoError(t, s.HandleListAutomationHistory(c))
 	assert.Equal(t, http.StatusOK, rec.Code)
 

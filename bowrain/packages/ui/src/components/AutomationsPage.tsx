@@ -77,7 +77,8 @@ export function AutomationsPage({ workspaceSlug, projectId }: AutomationsPagePro
   });
 
   const toggleMutation = useMutation({
-    mutationFn: (ruleId: string) => api.toggleAutomationRule(workspaceSlug, projectId, ruleId),
+    mutationFn: ({ ruleId, enabled }: { ruleId: string; enabled: boolean }) =>
+      api.toggleAutomationRule(workspaceSlug, projectId, ruleId, enabled),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: rulesQueryKey });
     },
@@ -165,7 +166,7 @@ export function AutomationsPage({ workspaceSlug, projectId }: AutomationsPagePro
               <div key={rule.id} className="flex items-center gap-4 rounded-md border px-4 py-3">
                 <Switch
                   checked={rule.enabled}
-                  onCheckedChange={() => toggleMutation.mutate(rule.id)}
+                  onCheckedChange={(enabled) => toggleMutation.mutate({ ruleId: rule.id, enabled })}
                   disabled={toggleMutation.isPending}
                 />
                 <div className="flex-1 min-w-0">

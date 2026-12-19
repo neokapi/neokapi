@@ -28,7 +28,7 @@ approve a change in a shared project belongs to the server.
 
 The plugin runs as a separate process. Put shared wire types in
 [`core/venue`](core/venue/) and client operations in
-[`host/venue`](host/venue/). The [server contract](web/docs/contribute/architecture/server/the-server-venue.md)
+[`host/venue`](host/venue/). The [server contract](web/docs/contribute/architecture/server/server-protocol.md)
 distinguishes plugin commands from the context sync client built into kapi.
 
 `make check-module-boundaries` checks the Go imports in the table. It also

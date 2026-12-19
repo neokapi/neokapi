@@ -1,7 +1,7 @@
 ---
 title: The kapi loop in CI
 description: "Run the kapi loop in the CI you already use. Catch up on a schedule and deliver a pull request, gate merges on content quality, and report the translation cost of a change on its PR, on GitHub, GitLab, or any container-based runner."
-keywords: [kapi, kapi loop, convergence, CI, CD, continuous translation, GitHub Actions, GitLab CI, pipeline, ship gate, kapi up, container image, multilingual publishing]
+keywords: [kapi, kapi loop, update loop, CI, CD, continuous translation, GitHub Actions, GitLab CI, pipeline, ship gate, kapi up, container image, multilingual publishing]
 ---
 
 import Tabs from "@theme/Tabs";
@@ -71,7 +71,7 @@ then translates. A term left unresolved or a sentence left off-brand in the sour
 paid for once per language and again on the fix. In CI this shows up two ways. `kapi check --ship`
 runs the project's `source_gate` alongside the target ship gates, so a merge whose
 **source** is off-brand or below its terminology bar fails the gate the same way a
-target-coverage regression does. And under source-first convergence, source below the project's
+target-coverage regression does. And when the loop runs source first, source below the project's
 `defaults.translate_after` level **holds** (reported as `source_not_ready`,
 routed to a source review), and kapi spends nothing on machine-translating
 content that is about to change. See [Source first](/kapi/convergence#source-first)
@@ -300,7 +300,7 @@ stage.
   `ANTHROPIC_API_KEY`) as a CI secret. A subscription sign-in is bound to your
   user and its usage window; see
   [Let kapi run Claude](/kapi/get-started/use-with-claude#let-kapi-run-claude).
-  In a server-connected project (a recipe that declares a server venue) the server
+  In a server-connected project (a recipe that declares a server) the server
   stores the keys instead, and the job authenticates with a server token.
 - **A gate-only job needs no keys at all**: `check --ship` and `up --plan`
   read the working tree.

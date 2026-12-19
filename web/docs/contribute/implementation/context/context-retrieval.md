@@ -276,5 +276,5 @@ are in the code:
 | Suggestions at a point | `App.ContextRulesAt`, the function checks use |
 | The atlas | `host.App.ContextAtlas` |
 | The navigation questions | `core/contextnav`; a checkout assembles its sources in `host.App.ContextNavSources` |
-| Voice, term rules and fingerprint on a hosted venue | `core/governing` |
+| Voice, term rules and fingerprint on a server | `core/governing` |
 | Impact over a recipe | `contextnav.RecipeImpact` |

@@ -27,15 +27,12 @@ func (s *PostgresStore) ReplaceItemBlocks(ctx context.Context, projectID, stream
 	stream = storeutil.DefaultStream(stream)
 	ctx, lapses := s.collectLapses(ctx)
 
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := beginStreamWrite(ctx, s.db, projectID, stream, false)
 	if err != nil {
-		return 0, fmt.Errorf("begin tx: %w", err)
+		return 0, err
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	if err := lockStream(ctx, tx, projectID, stream, false); err != nil {
-		return 0, err
-	}
 	n, err := replaceItemBlocksTx(ctx, tx, projectID, stream, itemName, blocks)
 	if err != nil {
 		return 0, err
@@ -63,15 +60,12 @@ func (s *PostgresStore) ReplaceItem(ctx context.Context, projectID, stream strin
 	stream = storeutil.DefaultStream(stream)
 	ctx, lapses := s.collectLapses(ctx)
 
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := beginStreamWrite(ctx, s.db, projectID, stream, false)
 	if err != nil {
-		return 0, fmt.Errorf("begin tx: %w", err)
+		return 0, err
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	if err := lockStream(ctx, tx, projectID, stream, false); err != nil {
-		return 0, err
-	}
 	if err := storeItemTx(ctx, tx, projectID, stream, item); err != nil {
 		return 0, err
 	}

@@ -2,11 +2,13 @@ package server
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"time"
 
 	"github.com/labstack/echo/v5"
+	"github.com/neokapi/neokapi/bowrain/auth"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/mailer"
@@ -129,10 +131,15 @@ func (s *Server) HandleDeleteInvite(c *echo.Context) error {
 	}
 
 	inviteID := c.Param("id")
+	wsID, _ := c.Get("workspace_id").(string)
 	ctx := c.Request().Context()
 
-	if err := s.AuthStore.DeleteInvite(ctx, inviteID); err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+	err := s.AuthStore.DeleteInvite(ctx, wsID, inviteID)
+	if errors.Is(err, auth.ErrInviteNotFound) {
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "invite not found"})
+	}
+	if err != nil {
+		return serverErr(c, err)
 	}
 	s.emitAudit(c, auditEvent{
 		Type:         platev.EventInviteRevoked,
