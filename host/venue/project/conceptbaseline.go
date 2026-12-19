@@ -23,6 +23,11 @@ type ConceptBaseline struct {
 
 	// Relations holds the pulled typed relations keyed by relation ID.
 	Relations map[string]BaselineRelation `json:"relations,omitempty"`
+
+	// LogPosition is the workspace log's local position when the snapshot was
+	// taken (workspace.Op.Seq). A terms write the log received after it can
+	// be newer than the snapshot.
+	LogPosition int64 `json:"log_position,omitempty"`
 }
 
 // BaselineConcept is the diff-relevant state of one pulled concept.

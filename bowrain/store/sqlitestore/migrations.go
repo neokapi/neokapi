@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/neokapi/neokapi/bowrain/storage"
+	"github.com/neokapi/neokapi/bowrain/store/internal/storeutil"
 )
 
 // storeMigrations defines the SQLite content store schema. Mirrors
@@ -1691,6 +1692,56 @@ var storeMigrations = []storage.Migration{
 		Revision: "1",
 		Apply: func(ctx context.Context, tx *sql.Tx) error {
 			return addMissingColumns(ctx, tx, "unit_decisions", []string{"verdict_at TEXT"})
+		},
+	},
+	{
+		Version:     70,
+		Description: "the account each writer id of a project's log belongs to",
+		SQL: `
+			-- Mirrors bowrain/store/migrations.go version 108.
+			CREATE TABLE IF NOT EXISTS context_writers (
+				project_id   TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+				writer       TEXT NOT NULL,
+				holder_user  TEXT NOT NULL DEFAULT '',
+				holder_claim TEXT NOT NULL DEFAULT '',
+				PRIMARY KEY (project_id, writer)
+			);
+			CREATE TABLE IF NOT EXISTS context_claim_redeemers (
+				project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+				user_id    TEXT NOT NULL
+			);
+			-- The earliest stamped segment by when the server stored it
+			-- (pushed_at, then the order of the rows), never by its name.
+			INSERT INTO context_writers (project_id, writer, holder_user, holder_claim)
+			SELECT project_id, writer, pushed_by, CASE WHEN pushed_by <> '' THEN '' ELSE pushed_claim END
+			FROM (
+				SELECT project_id, substr(name, 5, instr(substr(name, 5), '/') - 1) AS writer,
+					pushed_by, pushed_claim,
+					ROW_NUMBER() OVER (
+						PARTITION BY project_id, substr(name, 5, instr(substr(name, 5), '/') - 1)
+						ORDER BY pushed_at, rowid
+					) AS n
+				FROM context_objects
+				WHERE substr(name, 1, 4) = 'log/' AND pushed_server = 0
+				  AND (pushed_by <> '' OR pushed_claim <> '')
+			)
+			WHERE n = 1 AND writer <> 'bowrain'
+			ON CONFLICT DO NOTHING;
+		`,
+		Revision: "1",
+		Apply: func(ctx context.Context, tx *sql.Tx) error {
+			return storeutil.WarnContestedWriters(ctx, tx, `
+				SELECT project_id, writer FROM (
+					SELECT DISTINCT project_id, substr(name, 5, instr(substr(name, 5), '/') - 1) AS writer,
+						pushed_by, CASE WHEN pushed_by <> '' THEN '' ELSE pushed_claim END AS claim
+					FROM context_objects
+					WHERE substr(name, 1, 4) = 'log/' AND pushed_server = 0
+					  AND (pushed_by <> '' OR pushed_claim <> '')
+				)
+				WHERE writer <> 'bowrain'
+				GROUP BY project_id, writer
+				HAVING COUNT(*) > 1
+				ORDER BY project_id, writer`)
 		},
 	},
 }

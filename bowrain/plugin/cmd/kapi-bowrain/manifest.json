@@ -10,6 +10,7 @@
   "min_kapi_version": "0.1.0",
   "group": "bowrain",
   "capabilities": {
+    "features": ["context.exchange"],
     "commands": [
       {"name": "server-up", "hidden": true,
         "short": "Plumbing for kapi up's server venue: push, run the loop on the server, stream progress, pull results",
