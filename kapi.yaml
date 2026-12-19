@@ -371,6 +371,12 @@ collections:
         format:
           name: yaml
           config:
+            # The prose values are markdown. A backtick code span is a
+            # command, a key or a file name, so the reader holds it as an
+            # inline code that no translation can change.
+            use_code_finder: true
+            code_finder_rules:
+              - "(?s)``.+?``|`[^`]+`"
             key_path_patterns:
               - displayName
               - description
