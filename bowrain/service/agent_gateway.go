@@ -44,7 +44,8 @@ func StreamFromGateway(
 	ctx context.Context,
 	container *AgentContainer,
 	store platagent.AgentStore,
-	conversationID, userID, content, mode string,
+	owner platagent.Owner,
+	conversationID, content, mode string,
 	bravoCtx map[string]string,
 	sink EventSink,
 ) (*GatewayResult, error) {
@@ -130,7 +131,7 @@ func StreamFromGateway(
 		Role:           platagent.RoleAssistant,
 		Content:        webhookResp.Response,
 	}
-	if err := store.AddMessage(ctx, msg); err != nil {
+	if err := store.AddMessage(ctx, owner, msg); err != nil {
 		return nil, fmt.Errorf("persist assistant message: %w", err)
 	}
 
@@ -147,11 +148,12 @@ func StreamFromGateway(
 func (s *AgentService) streamFromGateway(
 	ctx context.Context,
 	container *AgentContainer,
-	conversationID, userID, content, mode string,
+	owner platagent.Owner,
+	conversationID, content, mode string,
 	bravoCtx map[string]string,
 	sse SSEWriter,
 ) (*GatewayResult, error) {
-	return StreamFromGateway(ctx, container, s.store, conversationID, userID, content, mode, bravoCtx, sse)
+	return StreamFromGateway(ctx, container, s.store, owner, conversationID, content, mode, bravoCtx, sse)
 }
 
 // contextPrefix returns a context instruction prefix describing the user's current location.
