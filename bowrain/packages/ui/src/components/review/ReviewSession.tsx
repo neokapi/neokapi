@@ -350,6 +350,7 @@ export function ReviewSession({
           voiceScore: e.voice_score,
           voiceBar: e.voice_bar,
           preReview: e.pre_review,
+          selfReview: e.self_review,
         });
       }
       if (pageEntries.length < QUEUE_PAGE_SIZE || offset + pageEntries.length >= page.total) break;
@@ -385,6 +386,7 @@ export function ReviewSession({
         voiceScore: e.voiceScore,
         voiceBar: e.voiceBar,
         preReview: e.preReview,
+        selfReview: e.selfReview,
       });
     }
     return { entries, total: Math.max(total, entries.length), pinned, counts };

@@ -48,6 +48,10 @@ type pendingReviewEntry struct {
 	// PreReview is the pre-review an agent recorded on this translation, while
 	// the translation stands at the revision it judged.
 	PreReview *preReviewView `json:"pre_review,omitempty"`
+	// SelfReview names the member who self-reviewed the translation at its
+	// current wording, and when: they directed the work, and another member's
+	// approval decides it.
+	SelfReview *deckSelfReview `json:"self_review,omitempty"`
 }
 
 type pendingReviewResponse struct {
@@ -204,6 +208,25 @@ func (s *Server) HandleListPendingReview(c *echo.Context) error {
 	// each paired with the bar of the profile that produced it. Both are the
 	// helpers shipstate.go uses, so the queue's verdict is the predicate the bulk
 	// pass applies.
+	// Who self-reviewed what the page holds, which a peer reads before
+	// deciding it. A failed read leaves the page without it.
+	var selfReviews map[store.TargetRef]store.SelfReview
+	if authors, ok := s.ContentStore.(store.TargetAuthorStore); ok && len(ids) > 0 {
+		pageLocales := map[string]bool{}
+		var ls []string
+		for _, r := range refs {
+			if !pageLocales[r.Locale] {
+				pageLocales[r.Locale] = true
+				ls = append(ls, r.Locale)
+			}
+		}
+		if selfReviews, err = authors.SelfReviews(ctx, pid, streamParam(c), ids, ls); err != nil {
+			slog.WarnContext(ctx, "pending review: read self-reviews failed", "project", pid, "error", err)
+			selfReviews = nil
+		}
+	}
+	names := map[string]string{}
+
 	wsID, _ := c.Get("workspace_id").(string)
 	gate := s.resolveTermGate(ctx, proj, streamParam(c), wsID)
 	scores := latestVoiceScores(ctx, s.projectVoice(ctx, pid), pid, streamParam(c))
@@ -220,6 +243,9 @@ func (s *Server) HandleListPendingReview(c *echo.Context) error {
 		loc := model.LocaleID(r.Locale)
 		entry.PreReview = preReviewViewOf(freshPreReview(preReviews, storedByID[r.BlockID], loc))
 		if block := blockByID[r.BlockID]; block != nil {
+			if sr, ok := selfReviews[store.TargetRef{BlockID: r.BlockID, Locale: r.Locale}]; ok && sr.Text == block.TargetText(loc) {
+				entry.SelfReview = &deckSelfReview{By: s.memberAuthor(ctx, sr.By, names).Name, At: sr.At}
+			}
 			// Not governed, not checked and compliant are different answers, and a
 			// queue reporting compliance for either of the first two would claim
 			// evidence nobody gathered.

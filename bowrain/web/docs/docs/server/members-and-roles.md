@@ -165,10 +165,15 @@ under **Workspace Settings > Governance**:
   any other translation a push brings in that the workspace did not hold
   before, such as one a run on a laptop produced. The rule applies to an
   approval of it in that push or any later one, as in the web app. A draft a
-  run on the server produced has no human author, so the one person in a
-  workspace can always approve it. In context review, a term or rule an
-  agent or a tool wrote can be kept by the member who directed it, under every
-  setting. A term or rule you wrote yourself needs another person.
+  run on the server produced was directed by the member who started the run.
+  That member may review it. With the setting off, or when they are the only
+  member who can review, their approval decides it. In a team under warn or
+  block, their approval is recorded as a self-review, and another reviewer's
+  approval decides it. A translation whose latest change names nobody, such as
+  one a connector brought in, can be approved by anyone with review
+  permission. In context review, a term or rule an agent or a tool wrote
+  follows the same rule. A term or rule you wrote yourself needs another
+  person.
 - **Teams**: group members so they can be granted project roles in bulk.
 - **Deny rules**: negative permissions that always override grants. A rule
   targets a user, a workspace role, or a team, and removes specific permissions

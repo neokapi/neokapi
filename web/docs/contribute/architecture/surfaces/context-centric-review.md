@@ -127,10 +127,19 @@ reasons. The queue shows them, and they never count as a decision.
 
 Every verdict applies to a language. A reviewer decides the languages they have
 review permission for. Promotion must also pass the workspace
-separation-of-duties policy, which checks one thing: the author of the wording
-under review. The person who last wrote a translation by hand cannot approve
-it, unless the policy is off or set to warn. A target that a run produced has
-no human author, so one person can decide it.
+separation-of-duties policy, which checks the writer of the wording under
+review. The person who last wrote a translation by hand is its author and
+cannot approve it, unless the policy is off or set to warn. The member who
+directed an agent or a tool that wrote it is its director. With the policy
+off, or when that member is the workspace's only reviewer, the director's
+approval decides. In a team under warn or block, the director's approval is a
+self-review. It records who checked which wording, moves no rung, and takes the
+translation out of that member's queue. Another member with review permission
+sees who self-reviewed it, and that member's approval decides. A self-review
+never counts as the peer step, as for context items under
+[system writes](../context/context-operations.md#system-writes). A translation
+whose latest write names nobody, such as one a connector fetch brought in, has
+neither author nor director, and anyone with review permission decides it.
 
 The author comes from the block history, which records every writer: a person
 through `kapi apply`, ksed, Kapi Desktop or the browser engine, an agent
@@ -151,9 +160,9 @@ push writes for a translation the server stores. It treats an approval of that
 translation, in the same push or a later one, as an approval by the author.
 The first pusher of a revision stays its author when another checkout that
 pulled the record sends the same write. A write of another revision by anyone
-else ends the claim. A translation that a flow produced, or that a pull, a
-merge or an edit outside kapi brought in, has no author, and one person can
-decide it.
+else ends the claim. A translation that a server flow produced is directed by
+the member who started the run. One that a pull, a merge or an edit outside
+kapi brought in names no writer, and anyone with review permission decides it.
 
 ### Same object on every client {#every-client-renders-the-same-object}
 

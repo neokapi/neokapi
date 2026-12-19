@@ -63,6 +63,16 @@ func TestReviewApproveOfDirectedWorkIsASelfReviewInATeam(t *testing.T) {
 			require.NotNil(t, deck.Cards[0].SelfReview, "the peer sees who self-reviewed it")
 			assert.Equal(t, "Ada", deck.Cards[0].SelfReview.By)
 
+			mine := deckCall(t, s, s.HandleListPendingReview, wsID, projID, "", "u-reviewer", testReviewer, nil, url.Values{"locale": {"fr"}})
+			require.Equal(t, http.StatusOK, mine.Code, mine.Body.String())
+			assert.Empty(t, decodeJSON[pendingReviewResponse](t, mine).Entries, "the queue leaves it to a peer too")
+			queue := deckCall(t, s, s.HandleListPendingReview, wsID, projID, "", "u-other", testReviewer, nil, url.Values{"locale": {"fr"}})
+			require.Equal(t, http.StatusOK, queue.Code, queue.Body.String())
+			entries := decodeJSON[pendingReviewResponse](t, queue).Entries
+			require.Len(t, entries, 1)
+			require.NotNil(t, entries[0].SelfReview, "the peer's queue names who self-reviewed it")
+			assert.Equal(t, "Ada", entries[0].SelfReview.By)
+
 			rec = callReviewBlockGoverned(t, s, wsID, projID, bid, approveBody("fr"), testReviewer, "u-other")
 			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 			assert.Equal(t, model.TargetStatusEstablished, targetStatus(t, s, projID, bid, "fr"), "the peer's approval decides")
