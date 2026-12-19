@@ -69,7 +69,13 @@ A pull reads the server's tree and the changes since the ref the client last
 committed or pulled (the protocol is described once, on
 [`kapi push`](/cli/commands/push)), and writes several things into the tree:
 
-- **Recipe changes**, first. When a person approved an axis a
+- **Project context**, first. Pull reads the rules, suggestions and decisions
+  other members shared, and stores them in your workspace. When the rules
+  changed, it rewrites the project's rules files (`.kapi/rules.md` and the
+  files in `.claude/rules/`) and lists each file it wrote. A change you made
+  to one of these files by hand is replaced. When the rules did not change,
+  pull leaves the files alone.
+- **Recipe changes.** When a person approved an axis a
   [context scan](/server/context-scan) proposed, the approval is waiting as a
   pending recipe change. Pull writes it into `kapi.yaml` as
   `defaults.coordinates.<axis>` and marks it settled on the server. A value the
@@ -178,6 +184,10 @@ bundle's, and `last-known` or `source` for a pull that fell back:
 ```text
 Wrote the last known translations: the server could not be reached (...); wrote the translations of the last pull that reached it, at 2026-12-13T22:10:04Z
 ```
+
+When the project's context cannot be read, pull says so and continues with the
+context your machine read last. `kapi pull --json` gives the reason under
+`context.not_read`.
 
 A pull that falls back moves nothing your checkout holds about the server, and
 pulls no governed terms. The next pull that reaches the server continues where

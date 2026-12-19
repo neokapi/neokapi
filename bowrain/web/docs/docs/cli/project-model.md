@@ -34,7 +34,8 @@ Two kinds of data live outside the repository.
 
 - **Project context** includes terms, content memory, voice profiles and
   decisions. Checkouts that use the same project identity and local workspace
-  share it. `kapi context sync` exchanges changes with the configured backend.
+  share it. For a connected project, `kapi pull`, `kapi push` and `kapi up`
+  exchange it with the server.
 - **Checkout state** includes the working copy of extracted content and sync
   state. `kapi state path` prints the directory under the local data root.
 
@@ -166,10 +167,11 @@ When the project's context is stored on Bowrain, every checkout and every teamma
 reads the same terms, kept and dropped suggestions, and decisions. In the
 browser and in Bowrain Desktop, Rules shows that record (see
 [Overview, Reader and Rules](/server/project-overview)). From the command line,
-`kapi context sync` keeps it in step with the Bowrain project the `server:`
-block connects to.
+`kapi pull`, `kapi push` and `kapi up` keep it in step with the Bowrain project
+the `server:` block connects to. `kapi context sync` does the same without the
+content.
 
-`kapi push` sends the same record. Each push sends the operations Bowrain
+Each push sends the operations Bowrain
 doesn't have yet, beside the content, the collections and your terms edits.
 Bowrain stores all of them together or none of them, so a rejected rule never
 leaves half a push on the server. The push report has one line for each part.

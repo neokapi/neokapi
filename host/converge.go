@@ -193,6 +193,11 @@ type ConvergeOutput struct {
 	ConceptsProposed int    `json:"concepts_proposed,omitempty"`
 	ChangesetID      string `json:"changeset_id,omitempty"`
 	ChangesetURL     string `json:"changeset_url,omitempty"`
+
+	// Context is what a run on a server did with the project's context: what
+	// it read and sent, and why either did not happen. Nil for a run that
+	// exchanged none.
+	Context *connector.ContextExchange `json:"context,omitempty"`
 	// Warnings name what the run could not take in, such as a declared file in
 	// a format no installed reader opens (check.WarningFormatNoReader). The run
 	// set that content aside and converged the rest.

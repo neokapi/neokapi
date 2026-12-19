@@ -1,0 +1,35 @@
+package main
+
+import (
+	"reflect"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+
+	venueconn "github.com/neokapi/neokapi/core/venue/connector"
+)
+
+// TestContextMessageCarriesEveryField: the pull's response carries the whole
+// context report, so a field added to the report reaches kapi.
+func TestContextMessageCarriesEveryField(t *testing.T) {
+	assert.Nil(t, contextMessage(nil))
+	in := &venueconn.ContextExchange{
+		Read: 1, Sent: 2, Skipped: "skipped", NotRead: "not read", SendError: "send error", RulesFilesError: "files error",
+		Conflicts:  []venueconn.ContextConflict{{Concept: "basket", Kept: venueconn.KeptTheirs}},
+		RulesFiles: []venueconn.RulesFileChange{{Path: ".kapi/rules.md", Action: "updated"}},
+	}
+	for i, v := 0, reflect.ValueOf(*in); i < v.NumField(); i++ {
+		assert.False(t, v.Field(i).IsZero(), "the test sets %s", v.Type().Field(i).Name)
+	}
+	got := contextMessage(in)
+	assert.EqualValues(t, 1, got.GetRead())
+	assert.EqualValues(t, 2, got.GetSent())
+	assert.Equal(t, "skipped", got.GetSkipped())
+	assert.Equal(t, "not read", got.GetNotRead())
+	assert.Equal(t, "send error", got.GetSendError())
+	assert.Equal(t, "files error", got.GetRulesFilesError())
+	assert.Equal(t, "basket", got.GetConflicts()[0].GetConcept())
+	assert.Equal(t, venueconn.KeptTheirs, got.GetConflicts()[0].GetKept())
+	assert.Equal(t, ".kapi/rules.md", got.GetRulesFiles()[0].GetPath())
+	assert.Equal(t, "updated", got.GetRulesFiles()[0].GetAction())
+}

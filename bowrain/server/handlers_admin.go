@@ -807,7 +807,12 @@ func (s *Server) HandleAdminAddMember(c *echo.Context) error {
 		if existing.Role == role {
 			return c.JSON(http.StatusConflict, ErrorResponse{Error: "user is already a member with this role"})
 		}
-		if err := s.AuthStore.UpdateRole(ctx, wsID, req.UserID, role); err != nil {
+		// Platform administration acts with an owner's authority over the
+		// workspace's roles; the last owner is still kept.
+		if err := s.AuthStore.UpdateRole(ctx, wsID, req.UserID, role, true); err != nil {
+			if memberChangeRefused(c, err) {
+				return nil
+			}
 			return serverErr(c, err)
 		}
 	} else {

@@ -175,10 +175,17 @@ type PullOutput struct {
 	// into the project's decision ledger. The field name is a rename
 	// boundary: the wire keeps it. A recorded decision is durable the moment
 	// it arrives.
-	DecisionsStaged int    `json:"decisions_staged,omitempty"`
-	Stream          string `json:"stream,omitempty"`
-	DryRun          bool   `json:"dry_run,omitempty"`
-	UpToDate        bool   `json:"up_to_date,omitempty"`
+	DecisionsStaged int `json:"decisions_staged,omitempty"`
+	// DecisionsSkipped counts the decisions the pull could not read and so
+	// did not record. The server does not offer them again.
+	DecisionsSkipped int    `json:"decisions_skipped,omitempty"`
+	Stream           string `json:"stream,omitempty"`
+	DryRun           bool   `json:"dry_run,omitempty"`
+	UpToDate         bool   `json:"up_to_date,omitempty"`
+
+	// Context is the project context the pull read and the rules files it
+	// rewrote. Nil when the pull read none: --dry-run, --at and --bundle.
+	Context *connector.ContextExchange `json:"context,omitempty"`
 
 	// Concept sync (governed terminology pulled into the local terms).
 	ConceptsPulled         int `json:"concepts_pulled,omitempty"`
@@ -239,6 +246,10 @@ func (o PullOutput) FormatText(w io.Writer) error {
 			fmt.Fprintf(w, "Skipped %d retired item(s): the server still holds them, this checkout no longer does\n", o.ItemsRetired)
 		}
 	}
+	if o.DecisionsSkipped > 0 {
+		fmt.Fprintf(w, "Could not read %d server decision(s), so they were not recorded; the server does not offer them again\n", o.DecisionsSkipped)
+	}
+	connector.WriteContext(w, o.Context)
 	if o.ConceptsPulled > 0 {
 		verb := "Pulled"
 		if o.DryRun {
@@ -315,6 +326,11 @@ type PushOutput struct {
 	ContextOperations int  `json:"context_operations,omitempty"`
 	ContextBound      bool `json:"context_bound,omitempty"`
 
+	// Context is the project context the push read before it sent anything,
+	// and how many recorded operations the server took. Nil on a dry run and
+	// a preview, which exchange none.
+	Context *connector.ContextExchange `json:"context,omitempty"`
+
 	// PartsPending reports that the server has not yet confirmed applying the
 	// push, so the terms and context counts are what the push carried.
 	PartsPending bool `json:"parts_pending,omitempty"`
@@ -381,6 +397,7 @@ func (o PushOutput) FormatText(w io.Writer) error {
 	o.FormatVoice(w)
 	o.formatUndeclared(w)
 	o.formatConcepts(w)
+	o.formatContext(w)
 	o.formatContextLedger(w)
 	o.formatPartsPending(w)
 	o.FormatGovernance(w)
@@ -686,6 +703,17 @@ func (o PushOutput) formatStructure(w io.Writer) {
 		verb = "would declare"
 	}
 	fmt.Fprintf(w, "Structure: %s %d collection(s)\n", verb, o.CollectionsDeclared)
+}
+
+// formatContext reports the context the push read. formatContextLedger
+// reports what it sent.
+func (o PushOutput) formatContext(w io.Writer) {
+	if o.Context == nil {
+		return
+	}
+	read := *o.Context
+	read.Sent = 0
+	connector.WriteContext(w, &read)
 }
 
 // formatContextLedger reports the context ledger part.

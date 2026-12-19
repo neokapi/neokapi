@@ -35,6 +35,7 @@ func newStreamingServerUpStub(t *testing.T) *serverUpStub {
 	binPath := filepath.Join(dir, "kapi-venue-stub")
 	lines := []string{
 		`{"type":"changeset","concepts_proposed":2,"changeset_id":"EMezX9AS"}`,
+		`{"type":"context","read":4,"sent":0,"send_error":"the server could not be reached"}`,
 		`{"type":"voice_profile","voice_profile":"house","voice_profile_action":"pushed"}`,
 		`{"type":"pass_start","pass":1,"max_passes":5,"pending":["nb"]}`,
 		`{"type":"locale_start","locale":"nb","units":12,"pass":1}`,
@@ -91,6 +92,9 @@ func TestRunUpDispatch_ServerVenueStreamsProgressEvents(t *testing.T) {
 	assert.True(t, out.Converged)
 	assert.Equal(t, 2, out.ConceptsProposed)
 	assert.Equal(t, "EMezX9AS", out.ChangesetID)
+	require.NotNil(t, out.Context)
+	assert.Equal(t, 4, out.Context.Read)
+	assert.Equal(t, "the server could not be reached", out.Context.SendError)
 
 	// Every progress event reached the caller, in the order the run emitted them.
 	var types []convergence.EventType

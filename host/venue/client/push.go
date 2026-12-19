@@ -42,7 +42,7 @@ type PushInitRequest struct {
 
 	// ContentModelEpoch states the generation of content model this producer
 	// reads into. A stream that has received a higher one refuses this push
-	// rather than letting it flatten what a richer kapi wrote — see
+	// rather than letting it flatten what a richer kapi wrote. See
 	// core/venue.ContentModelEpoch. Stated at init so the refusal costs no
 	// upload.
 	ContentModelEpoch int `json:"content_model_epoch,omitempty"`
@@ -79,7 +79,7 @@ type PushInitResponse struct {
 	ContextChanged bool `json:"context_changed"`
 
 	// UndeclaredCollections lists recipe-owned collections the server holds
-	// that this push no longer declares. Reported, never acted on — the same
+	// that this push no longer declares. Reported, never acted on. It is the same
 	// contract as DeletedItems, and for a stronger reason: a collection is
 	// where content lives, so dropping one on a recipe edit would take the
 	// server-side content grouped under it with it.
@@ -88,7 +88,7 @@ type PushInitResponse struct {
 	// Transport is how this venue takes chunks: "direct" when it can grant
 	// presigned PUTs to object storage, "proxy" when the bytes have to come
 	// through the API. Stated at init because it decides how large a chunk may
-	// be — the 2 MiB cap that shaped chunking is the API's request limit, and
+	// be: the 2 MiB cap that shaped chunking is the API's request limit, and
 	// nothing imposes it on a write that never reaches the API.
 	Transport string `json:"transport,omitempty"`
 
@@ -116,12 +116,12 @@ type PushCommitRequest struct {
 	// Contexts carries the context content type: the collections the recipe
 	// declares, their coordinates and their resolved governance. It rides in
 	// the manifest rather than in a chunk because it is the shape the uploaded
-	// items are stored into — one push is one consistent state.
+	// items are stored into: one push is one consistent state.
 	Contexts []*pb.SyncContextEntry `json:"contexts,omitempty"`
 
 	// Decisions carries the project's committed decision record (core/state):
 	// who approved which unit, when, and the hash of the translation each
-	// decision blesses. A sidecar like Contexts rather than a chunk — the
+	// decision blesses. A sidecar like Contexts rather than a chunk: the
 	// ledger is small next to content, and it belongs in the same transaction
 	// as the content it judges. The server upserts idempotently, so sending
 	// the full set every push is correct first; a hash fast-path is an
@@ -141,17 +141,17 @@ type PushCommitRequest struct {
 	// BlockPropertyKeys declares the property keys this producer's readers
 	// emit, so the server knows what this push is authoritative about and
 	// leaves the rest of a stored block's properties alone. See
-	// core/venue.BlockPropertyKeys — it scopes deletion, never transfer.
+	// core/venue.BlockPropertyKeys: it scopes deletion, never transfer.
 	BlockPropertyKeys []string `json:"block_property_keys,omitempty"`
 
 	// Scope is the set of paths this push is authoritative over: the recipe's
 	// globs, or the resolved paths of a scoped push. Within it the declared
 	// tree is exactly what the project holds; outside it nothing is touched.
-	// A push declaring no scope removes no item — see core/venue.Scope.
+	// A push declaring no scope removes no item. See core/venue.Scope.
 	Scope venue.Scope `json:"scope,omitempty"`
 
 	// Tree declares, per item this producer read, the block keys it holds and
-	// the content hash of each — so the venue can remove what the source no
+	// the content hash of each, so the venue can remove what the source no
 	// longer has, and can recognise a file that moved by what is inside it. A
 	// push carries only what changed, so what it carries cannot say what is
 	// gone; this is what says it. See core/venue.Tree.
@@ -226,7 +226,7 @@ func AsPreview(origin venue.OverlayOrigin, head string) PushOption {
 // the server refuses the commit when a component this push writes has moved
 // since observed.
 //
-// The value to pass is the ref the caller LAST OBSERVED — the cached one, not
+// The value to pass is the ref the caller LAST OBSERVED: the cached one, not
 // one fetched at the start of this push. The payload was built by diffing
 // against the cached ref, so that is the state the write is correct against; a
 // freshly fetched value would happily accept a write computed from ground that
@@ -237,7 +237,7 @@ func AssertRef(observed ref.Ref) PushOption {
 
 // DeclareBlockProperties tells the server which block property keys this
 // producer's readers emit, so a push is authoritative about those and about
-// nothing else. Computed over every block the producer read — see
+// nothing else. Computed over every block the producer read. See
 // core/venue.BlockPropertyKeys.
 //
 // A push that declares nothing is read as knowing nothing, so it adds and
@@ -251,18 +251,14 @@ func DeclareBlockProperties(keys []string) PushOption {
 // authoritative over, and every item within it, with the block keys and content
 // hashes each holds now.
 //
-// The two together are what let a push say what is GONE. A payload of changed
-// blocks cannot: a removed string simply stops being sent, and a venue that
-// upserts what arrives keeps it forever. The tree says what each item holds,
-// and the scope says which items this push speaks for — so absence inside the
-// scope is an answer, and absence outside it is silence.
+// Scope and tree together state what was removed. A payload of changed blocks
+// cannot: a removed string is no longer sent, and a venue that upserts what
+// arrives keeps it forever. The venue treats an item missing from the tree as
+// removed when it is inside the scope, and leaves every other item alone, so
+// `kapi push <subdir>` changes nothing outside that subdir.
 //
-// The scope is also what makes a scoped push safe by construction rather than
-// by nobody looking: `kapi push <subdir>` declares that subdir, and every file
-// outside it is out of scope by the same rule that governs the rest.
-//
-// A push that declares no scope removes no item — an older producer makes no
-// claim about what is missing, so its push stays purely additive.
+// A push that declares no scope removes no item. An older producer makes no
+// claim about what is missing, so its push only adds.
 func DeclareTree(scope venue.Scope, tree venue.Tree) PushOption {
 	return func(s *pushSettings) {
 		s.scope = scope
@@ -298,7 +294,7 @@ func TransferUnder(source model.LocaleID) PushOption {
 }
 
 // AllowModelDowngrade lets this push write content from an older model
-// generation than the stream has already received — what `kapi push --force`
+// generation than the stream has already received. It is what `kapi push --force`
 // means when the two disagree. Without it the server refuses, because the
 // alternative is silently flattening work a richer kapi did.
 func AllowModelDowngrade() PushOption {
@@ -324,7 +320,7 @@ type PushContext struct {
 // NewPushContext stamps each entry's content hash, folds them into the push's
 // context hash, and returns both. A push with no declared collections yields
 // the empty-fold hash, which is exactly what a server holding no collections
-// computes — so an uncoordinated project negotiates "unchanged" rather than
+// computes, so an uncoordinated project negotiates "unchanged" rather than
 // re-reconciling nothing on every push.
 func NewPushContext(entries []*pb.SyncContextEntry) *PushContext {
 	return &PushContext{Entries: entries, Hash: venue.ContextHashOf(entries)}
@@ -371,8 +367,8 @@ const (
 	// safely under the compressed cap even in the pathological no-compression
 	// case (incompressible payloads), with comfortable headroom for the proto
 	// chunk envelope. Sizing the boundary from proto.Size of each block (which
-	// accounts for source text, targets, annotations, skeleton, runs — the
-	// whole serialized block) — rather than from SourceText alone — is what
+	// accounts for source text, targets, annotations, skeleton, runs: the
+	// whole serialized block) rather than from SourceText alone is what
 	// prevents oversized chunks from slipping through.
 	maxProxyChunkMarshaledBytes = 1536 * 1024 // 1.5 MiB
 
@@ -384,37 +380,26 @@ const (
 	// Sized from object-storage guidance, which puts useful part sizes at
 	// 16–64 MB: below that band the per-request overhead starts to dominate,
 	// above it a failure costs more to retry than it saves. This is the bottom
-	// of the band on purpose — the bound is on the MARSHALED bytes, which are
+	// of the band on purpose: the bound is on the MARSHALED bytes, which are
 	// then compressed, so the object that lands is smaller again, and the
 	// window holds several of them at once.
 	maxDirectChunkMarshaledBytes = 16 * 1024 * 1024 // 16 MiB
 )
 
 // Push performs a complete push: init → upload chunks → commit.
-// blocksByItem maps item_name → blocks for that item; items is the item
-// metadata; pushCtx is the context content type — the collections the recipe
-// declares, which travel in the commit manifest so the structure the items are
-// stored into lands in the same transaction as the items themselves. A nil
-// pushCtx pushes content without touching the declared context, which is what
-// a caller that has no recipe to read (or a --no-brand-style opt-out) wants.
 //
-// What this push says about the project's content.
+// blocksByItem maps item_name → the blocks the producer found changed when it
+// diffed its scan against the venue's tree. An unchanged item is absent from
+// it. The hashes sent at init cover that subset and are change indicators,
+// never Merkle roots over the project. items is the item metadata.
 //
-// blocksByItem carries only the blocks the producer found changed when it
-// diffed its scan against the venue's tree: an unchanged item is absent from
-// the map, and a changed item carries only its changed blocks. The ItemHashes
-// and RootHash sent at init are computed over that subset. They are change
-// indicators for init's fast path, never Merkle roots over the whole project,
-// and the client reads none of the per-item verdicts init returns
-// (initResp.DeletedItems included).
+// pushCtx is the context content type, the collections the recipe declares.
+// They travel in the commit manifest, so they land in the same transaction as
+// the items stored into them. A nil pushCtx leaves the declared context alone.
 //
-// What is gone travels separately, as the declared scope and tree
-// (DeclareTree). The scope is the set of paths this push is authoritative
-// over; the tree lists every item read within it with the block keys each
-// holds. Inside the scope the server deletes an item the tree omits and prunes
-// the blocks an item no longer lists; outside it nothing is touched, and a
-// push that declares no scope removes nothing. A collection the recipe no
-// longer names is reported (initResp.UndeclaredCollections), never deleted.
+// What was removed travels as the declared scope and tree (DeclareTree). A
+// collection the recipe no longer names is reported
+// (initResp.UndeclaredCollections), never deleted.
 func (c *Client) Push(ctx context.Context, blocksByItem map[string][]*model.Block, items []ItemMeta, pushCtx *PushContext, decisions []venue.UnitDecision, opts ...PushOption) (*SyncPushResponse, error) {
 	var settings pushSettings
 	for _, opt := range opts {
@@ -431,7 +416,7 @@ func (c *Client) Push(ctx context.Context, blocksByItem map[string][]*model.Bloc
 		return nil, errors.New("bowrain: project is not connected to a server. Run 'kapi init --server <url>' to connect")
 	}
 	// 1. Hashes over the blocks being sent, for init's fast path only. They are
-	//    change indicators, not authoritative roots — what this push claims
+	//    change indicators, not authoritative roots. What this push claims
 	//    about the project's whole content is the declared tree, and what it is
 	//    authoritative over is the declared scope.
 	itemHashes := make(map[string]string)
@@ -448,7 +433,7 @@ func (c *Client) Push(ctx context.Context, blocksByItem map[string][]*model.Bloc
 	}
 	rootHash := venue.ComputeRootHash(itemHashes)
 
-	// 2. Init — send item hashes and the declared context.
+	// 2. Init: send item hashes and the declared context.
 	initResp, err := c.pushInit(ctx, PushInitRequest{
 		ItemHashes:          itemHashes,
 		RootHash:            rootHash,
@@ -500,16 +485,14 @@ func (c *Client) Push(ctx context.Context, blocksByItem map[string][]*model.Bloc
 		return commitResp, nil
 	}
 
-	// initResp's item verdicts are not read at all any more. They were the
-	// venue's answer to a question the producer now answers for itself, and the
-	// deletion half of them was never actionable: without a declared scope, an
-	// item absent from a push means "not looked at" as readily as "removed".
-	// The declared tree and scope carry both halves honestly.
+	// initResp's item verdicts are not read: without a declared scope, an item
+	// absent from a push means "not looked at" as readily as "removed". The
+	// declared tree and scope state both.
 	//
 	// The context reconcile is skipped when the server already holds this
-	// context — the fast path's whole point. The entries are dropped from the
-	// manifest rather than sent and ignored, so an unedited recipe costs
-	// nothing beyond the hash it negotiated on.
+	// context. The entries are dropped from the manifest rather than sent and
+	// ignored, so an unedited recipe costs nothing beyond the hash it
+	// negotiated on.
 	contexts := pushCtx.entriesIfChanged(initResp.ContextChanged)
 
 	// 3. The blocks to send were decided before this call: the producer fetched
@@ -576,7 +559,7 @@ func (c *Client) Push(ctx context.Context, blocksByItem map[string][]*model.Bloc
 		for _, b := range blocks {
 			sb := venue.BlockToProto(b, itemName)
 			// Skeleton is format scaffolding that belongs at the connector edge,
-			// not durably in the content store — the standing invariant keeps it
+			// not durably in the content store: the standing invariant keeps it
 			// off the default push wire. The proto field stays reserved for the
 			// future opt-in (backlog 014); until that exists, the default push
 			// drops it so skeleton bytes never land in the staging chunk blobs.
@@ -708,6 +691,10 @@ func (c *Client) pushInit(ctx context.Context, req PushInitRequest) (*PushInitRe
 	return &result, json.NewDecoder(resp.Body).Decode(&result)
 }
 
+// PushCommitOp is the StatusError.Path of a refused push commit, the request
+// that stores a push or none of it.
+const PushCommitOp = "push commit"
+
 func (c *Client) pushCommit(ctx context.Context, req PushCommitRequest) (*SyncPushResponse, error) {
 	body, err := json.Marshal(req)
 	if err != nil {
@@ -726,7 +713,7 @@ func (c *Client) pushCommit(ctx context.Context, req PushCommitRequest) (*SyncPu
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusAccepted {
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		return nil, NewStatusError("push commit", resp.StatusCode, b)
+		return nil, NewStatusError(PushCommitOp, resp.StatusCode, b)
 	}
 	var result SyncPushResponse
 	return &result, json.NewDecoder(resp.Body).Decode(&result)

@@ -152,6 +152,9 @@ func (s *Server) HandleListWorkspaces(c *echo.Context) error {
 }
 
 func (s *Server) HandleGetWorkspace(c *echo.Context) error {
+	if err := s.requireWorkspacePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.AuthStore == nil {
 		return apiErr(c, http.StatusServiceUnavailable, "auth not configured")
 	}
@@ -202,6 +205,9 @@ func (s *Server) HandleUpdateWorkspace(c *echo.Context) error {
 
 	// Verify the calling user has admin or owner role.
 	if err := s.requireRole(c, platauth.RoleAdmin, platauth.RoleOwner); err != nil {
+		return err
+	}
+	if err := s.requireWorkspacePermission(c, platauth.PermManageProject); err != nil {
 		return err
 	}
 
@@ -316,6 +322,9 @@ func (s *Server) HandleDeleteWorkspace(c *echo.Context) error {
 	if err := s.requireRole(c, platauth.RoleOwner); err != nil {
 		return err
 	}
+	if err := s.requireWorkspacePermission(c, platauth.PermManageProject); err != nil {
+		return err
+	}
 
 	w, err := s.AuthStore.GetWorkspaceBySlug(c.Request().Context(), c.Param("ws"))
 	if err != nil {
@@ -334,6 +343,9 @@ func (s *Server) HandleDeleteWorkspace(c *echo.Context) error {
 }
 
 func (s *Server) HandleListMembers(c *echo.Context) error {
+	if err := s.requireWorkspacePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.AuthStore == nil {
 		return apiErr(c, http.StatusServiceUnavailable, "auth not configured")
 	}
@@ -350,6 +362,9 @@ func (s *Server) HandleListMembers(c *echo.Context) error {
 
 func (s *Server) HandleAddMember(c *echo.Context) error {
 	if err := s.requireRole(c, platauth.RoleAdmin, platauth.RoleOwner); err != nil {
+		return err
+	}
+	if err := s.requireWorkspacePermission(c, platauth.PermManageMembers); err != nil {
 		return err
 	}
 	if s.AuthStore == nil {
@@ -374,6 +389,9 @@ func (s *Server) HandleAddMember(c *echo.Context) error {
 	// is checked where a membership becomes custodial (HandleAddProjectMember).
 
 	role := platauth.Role(req.Role)
+	if err := s.requireOwnerToGrantOwner(c, role); err != nil {
+		return err
+	}
 	ctx, audit := s.stageAudit(ctx, c, auditEvent{
 		Type:         platev.EventMemberAdded,
 		WorkspaceID:  w.ID,
@@ -393,6 +411,9 @@ func (s *Server) HandleUpdateMemberRole(c *echo.Context) error {
 	if err := s.requireRole(c, platauth.RoleAdmin, platauth.RoleOwner); err != nil {
 		return err
 	}
+	if err := s.requireWorkspacePermission(c, platauth.PermManageMembers); err != nil {
+		return err
+	}
 	if s.AuthStore == nil {
 		return apiErr(c, http.StatusServiceUnavailable, "auth not configured")
 	}
@@ -408,6 +429,12 @@ func (s *Server) HandleUpdateMemberRole(c *echo.Context) error {
 	}
 
 	role := platauth.Role(req.Role)
+	if err := s.requireOwnerToGrantOwner(c, role); err != nil {
+		return err
+	}
+	if err := s.requireOwnerToChangeMember(c, w.ID, c.Param("uid")); err != nil {
+		return err
+	}
 	ctx, audit := s.stageAudit(c.Request().Context(), c, auditEvent{
 		Type:         platev.EventMemberRoleChanged,
 		WorkspaceID:  w.ID,
@@ -415,8 +442,11 @@ func (s *Server) HandleUpdateMemberRole(c *echo.Context) error {
 		ResourceID:   c.Param("uid"),
 		After:        map[string]string{"role": string(role), "scope": "workspace"},
 	})
-	err = s.AuthStore.UpdateRole(ctx, w.ID, c.Param("uid"), role)
+	err = s.AuthStore.UpdateRole(ctx, w.ID, c.Param("uid"), role, callerIsOwner(c))
 	audit.done(err)
+	if memberChangeRefused(c, err) {
+		return nil
+	}
 	if err != nil {
 		return apiErr(c, http.StatusBadRequest, err.Error())
 	}
@@ -427,12 +457,18 @@ func (s *Server) HandleRemoveMember(c *echo.Context) error {
 	if err := s.requireRole(c, platauth.RoleAdmin, platauth.RoleOwner); err != nil {
 		return err
 	}
+	if err := s.requireWorkspacePermission(c, platauth.PermManageMembers); err != nil {
+		return err
+	}
 	if s.AuthStore == nil {
 		return apiErr(c, http.StatusServiceUnavailable, "auth not configured")
 	}
 	w, err := s.AuthStore.GetWorkspaceBySlug(c.Request().Context(), c.Param("ws"))
 	if err != nil {
 		return apiErr(c, http.StatusNotFound, err.Error())
+	}
+	if err := s.requireOwnerToChangeMember(c, w.ID, c.Param("uid")); err != nil {
+		return err
 	}
 	ctx, audit := s.stageAudit(c.Request().Context(), c, auditEvent{
 		Type:         platev.EventMemberRemoved,
@@ -441,8 +477,11 @@ func (s *Server) HandleRemoveMember(c *echo.Context) error {
 		ResourceID:   c.Param("uid"),
 		Data:         map[string]string{"scope": "workspace"},
 	})
-	err = s.AuthStore.RemoveMember(ctx, w.ID, c.Param("uid"))
+	err = s.AuthStore.RemoveMember(ctx, w.ID, c.Param("uid"), callerIsOwner(c))
 	audit.done(err)
+	if memberChangeRefused(c, err) {
+		return nil
+	}
 	if err != nil {
 		return apiErr(c, http.StatusNotFound, err.Error())
 	}

@@ -61,7 +61,7 @@ func stageSyncPushWithCollection(t *testing.T, deps *WorkerDeps, projectID, jobI
 	require.NoError(t, err)
 	rawHash := sha256.Sum256(chunkData)
 	chunkHash := hex.EncodeToString(rawHash[:])
-	_, err = deps.BlobStore.Upload(ctx, chunkData, corestorage.UploadOptions{})
+	_, err = stageChunk(t, ctx, deps, projectID, chunkData)
 	require.NoError(t, err)
 
 	itemsJSON, err := json.Marshal([]map[string]string{

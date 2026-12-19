@@ -702,6 +702,10 @@ func (s *EventEmittingStore) GetAssetVariant(ctx context.Context, projectID, ass
 	return s.inner.GetAssetVariant(ctx, projectID, assetID, locale)
 }
 
+func (s *EventEmittingStore) WorkspaceHoldsBlob(ctx context.Context, workspaceID, blobKey string) (bool, error) {
+	return s.inner.WorkspaceHoldsBlob(ctx, workspaceID, blobKey)
+}
+
 func (s *EventEmittingStore) ListAssetVariants(ctx context.Context, projectID, assetID string) ([]*venue.AssetVariant, error) {
 	return s.inner.ListAssetVariants(ctx, projectID, assetID)
 }

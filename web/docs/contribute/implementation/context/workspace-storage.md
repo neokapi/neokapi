@@ -667,6 +667,8 @@ The host returns a `ContextSplitError` if a connected recipe declares a
 local backend. A server backend requires `server.url`. Opening its remote
 also requires a project in a workspace.
 
+`kapi pull`, `kapi push` and `kapi up` exchange the context of a project on a
+server through one helper in the venue plugin.
 `kapi context sync` pulls, settles a merge when `--merged` gives one,
 and pushes (`host.App.SyncProjectContext`). `kapi context sync --status`
 reports the backend and the last known distance without contacting it. Every

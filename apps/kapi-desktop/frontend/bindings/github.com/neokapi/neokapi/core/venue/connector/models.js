@@ -7,6 +7,190 @@
 import { Create as $Create } from "@wailsio/runtime";
 
 /**
+ * ContextConflict is a concept two members changed at the same time.
+ */
+export class ContextConflict {
+    /**
+     * Creates a new ContextConflict instance.
+     * @param {Partial<ContextConflict>} [$$source = {}] - The source object to create the ContextConflict.
+     */
+    constructor($$source = {}) {
+        if (!("concept" in $$source)) {
+            /**
+             * Concept names the concept: a term of it, or its id.
+             * @member
+             * @type {string}
+             */
+            this["concept"] = "";
+        }
+        if (!("kept" in $$source)) {
+            /**
+             * Kept is the change that stands, the later one: "yours" or "theirs".
+             * @member
+             * @type {string}
+             */
+            this["kept"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ContextConflict instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {ContextConflict}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new ContextConflict(/** @type {Partial<ContextConflict>} */($$parsedSource));
+    }
+}
+
+/**
+ * ContextExchange is what a pull, a push or an up did with the project's
+ * context: the rules, notes and decisions its members share through the
+ * venue. Each field is set only when it applies, so a reader tells "nothing
+ * to send" (Sent is 0) from "the send failed" (SendError).
+ */
+export class ContextExchange {
+    /**
+     * Creates a new ContextExchange instance.
+     * @param {Partial<ContextExchange>} [$$source = {}] - The source object to create the ContextExchange.
+     */
+    constructor($$source = {}) {
+        if (!("read" in $$source)) {
+            /**
+             * Read counts the operations read from the venue that this machine did
+             * not hold.
+             * @member
+             * @type {number}
+             */
+            this["read"] = 0;
+        }
+        if (!("sent" in $$source)) {
+            /**
+             * Sent counts the operations this machine recorded that the venue took.
+             * @member
+             * @type {number}
+             */
+            this["sent"] = 0;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Skipped says why the command exchanged no context, such as a project
+             * that is in no workspace.
+             * @member
+             * @type {string | undefined}
+             */
+            this["skipped"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * NotRead says why the venue's context could not be read. The command
+             * went on with the context this machine read last.
+             * @member
+             * @type {string | undefined}
+             */
+            this["not_read"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * SendError says why the context recorded here was not sent. It stays on
+             * this machine, and the next push or up sends it.
+             * @member
+             * @type {string | undefined}
+             */
+            this["send_error"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Conflicts lists the concepts this checkout and another member both
+             * changed, neither having seen the other's change.
+             * @member
+             * @type {ContextConflict[] | undefined}
+             */
+            this["conflicts"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * RulesFiles lists the project's rules files the command rewrote from
+             * the context it read. A change made to one by hand is replaced.
+             * @member
+             * @type {RulesFileChange[] | undefined}
+             */
+            this["rules_files"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * RulesFilesError says why the rules files could not be refreshed.
+             * @member
+             * @type {string | undefined}
+             */
+            this["rules_files_error"] = undefined;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ContextExchange instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {ContextExchange}
+     */
+    static createFrom($$source = {}) {
+        const $$createField5_0 = $$createType1;
+        const $$createField6_0 = $$createType3;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("conflicts" in $$parsedSource) {
+            $$parsedSource["conflicts"] = $$createField5_0($$parsedSource["conflicts"]);
+        }
+        if ("rules_files" in $$parsedSource) {
+            $$parsedSource["rules_files"] = $$createField6_0($$parsedSource["rules_files"]);
+        }
+        return new ContextExchange(/** @type {Partial<ContextExchange>} */($$parsedSource));
+    }
+}
+
+/**
+ * RulesFileChange is a rules file the command created, rewrote or removed.
+ */
+export class RulesFileChange {
+    /**
+     * Creates a new RulesFileChange instance.
+     * @param {Partial<RulesFileChange>} [$$source = {}] - The source object to create the RulesFileChange.
+     */
+    constructor($$source = {}) {
+        if (!("path" in $$source)) {
+            /**
+             * Path is project-relative and slash-separated.
+             * @member
+             * @type {string}
+             */
+            this["path"] = "";
+        }
+        if (!("action" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["action"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new RulesFileChange instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {RulesFileChange}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new RulesFileChange(/** @type {Partial<RulesFileChange>} */($$parsedSource));
+    }
+}
+
+/**
  * UnwrittenEdition is one translation a pull could not write into its file.
  */
 export class UnwrittenEdition {
@@ -70,3 +254,9 @@ export class UnwrittenEdition {
         return new UnwrittenEdition(/** @type {Partial<UnwrittenEdition>} */($$parsedSource));
     }
 }
+
+// Private type creation functions
+const $$createType0 = ContextConflict.createFrom;
+const $$createType1 = $Create.Array($$createType0);
+const $$createType2 = RulesFileChange.createFrom;
+const $$createType3 = $Create.Array($$createType2);
