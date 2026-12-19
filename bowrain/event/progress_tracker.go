@@ -66,10 +66,7 @@ func (pt *ProgressTracker) Close() {
 // in-memory set only spares the store a write it would refuse.
 func (pt *ProgressTracker) handleEvent(ev platev.Event) error {
 	// Only check progress after batch operations that change translation state.
-	switch ev.Type {
-	case platev.EventPushCompleted, platev.EventFlowCompleted:
-		// These are batch operations worth checking.
-	default:
+	if !platev.ChangesStreamContent(ev) && ev.Type != platev.EventFlowCompleted {
 		return nil
 	}
 

@@ -17,6 +17,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/neokapi/neokapi/bowrain/plugin/commands"
+	"github.com/neokapi/neokapi/bowrain/plugin/commands/output"
 	"github.com/neokapi/neokapi/cli"
 	"github.com/neokapi/neokapi/core/locale"
 	"github.com/neokapi/neokapi/core/model"
@@ -156,6 +157,10 @@ type MCPPushOutput struct {
 	FilesScanned int  `json:"files_scanned"`
 	DryRun       bool `json:"dry_run,omitempty"`
 	UpToDate     bool `json:"up_to_date,omitempty"`
+
+	// What became of the files the server holds and the checkout does not
+	// have, as 'kapi push --json' reports it.
+	output.PushItems
 }
 
 type MCPPullInput struct {
@@ -279,6 +284,7 @@ func handleProjectPush(ctx context.Context, a *cli.App, input MCPPushInput) (*mc
 		return nil, MCPPushOutput{}, err
 	}
 	out := MCPPushOutput{
+		PushItems:    rep.PushItems,
 		BlocksPushed: rep.BlocksPushed,
 		WordCount:    rep.WordCount,
 		FilesScanned: rep.FilesScanned,

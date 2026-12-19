@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sort"
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
@@ -276,23 +277,29 @@ func applyStagedPush(
 		return nil, err
 	}
 	out.Renamed = len(plan.Renames)
+	decisions, writes = plan.followMoves(declared, decisions, writes)
 
-	// A file that moved takes its decisions with it, under the path this push
-	// names them by. The governance below and the upsert ask which verdicts the
-	// platform holds for what the push carries, so they ask the ledger as it
-	// stands now.
-	if held != nil && out.Renamed > 0 {
-		var err error
+	// Then the files that came back, for the same reason: their blocks belong
+	// to the rows that hold their translations.
+	returned, moved, err := plan.applyReturns(ctx, tx, projectID, stream, staged)
+	if err != nil {
+		return nil, err
+	}
+	out.Returned = returned
+
+	// A file that moved or came back takes its decisions with it, under the
+	// path and the keys this push names them by. The governance below and the
+	// upsert ask which verdicts the platform holds for what the push carries,
+	// so they ask the ledger as it stands now.
+	if held != nil && (moved || out.Renamed > 0) {
 		if held, err = tx.ListUnitDecisions(ctx, projectID, stream); err != nil {
 			return nil, fmt.Errorf("read the decision ledger: %w", err)
 		}
 	}
 
-	// The gate judges by the rows and the ledger as they stand on this
-	// transaction, with the moved files at their new paths. A translation or a
-	// decision that changed since the gate was prepared can need an answer it
-	// does not have.
-	if err := gov.judgeBy(ctx, tx, projectID, stream, staged, decisions, held); err != nil {
+	// The gate judges the push from what the venue holds now, on this
+	// transaction: every file has moved and returned, under the stream's lock.
+	if err := gov.judge(ctx, tx, projectID, stream, staged, decisions, writes); err != nil {
 		return nil, err
 	}
 
@@ -310,7 +317,7 @@ func applyStagedPush(
 	// keep.
 	// A verdict the venue recorded after the producer read the unit stands
 	// against the pushed one, before the gate judges what remains.
-	decisions, err := gov.keepNewerVerdicts(ctx, tx, projectID, stream, staged, decisions, held)
+	decisions, err = gov.keepNewerVerdicts(ctx, tx, projectID, stream, staged, decisions, held)
 	if err != nil {
 		return nil, err
 	}
@@ -358,6 +365,12 @@ func applyStagedPush(
 		// carried is never offered back as approved.
 	}
 
+	for _, name := range out.Returned {
+		if !slices.Contains(out.ItemNames, name) {
+			out.ItemNames = append(out.ItemNames, name)
+		}
+	}
+
 	// Removals land after every chunk's blocks, and inside the same
 	// transaction. A push is chunked, so no single chunk knows an item's whole
 	// content: pruning against one would delete everything the others carried.
@@ -381,11 +394,9 @@ func applyStagedPush(
 	// And then the items the declaration does not mention at all. Last, so an
 	// item this push emptied is removed for what the declaration says rather
 	// than for the order two statements ran in.
-	removed, err := plan.applyRemovals(ctx, tx, projectID, stream)
-	if err != nil {
+	if out.Retired, err = plan.applyRemovals(ctx, tx, projectID); err != nil {
 		return nil, err
 	}
-	out.Removed = removed
 
 	// The decisions ledger settles last, so decisions that arrived with the
 	// content they judge can resolve their rows and project their status. The
@@ -460,7 +471,10 @@ type pushOutcome struct {
 	// lists them.
 	Pruned    int
 	ItemNames []string
-	Removed   int
+	// Retired names the items whose file the source no longer has, and
+	// Returned the retired items whose file is back.
+	Retired   []string
+	Returned  []string
 	Renamed   int
 	Decisions int
 	// Writes is how many edition writes described a translation the venue
@@ -523,8 +537,15 @@ func recordDeclaredOrder(
 	return nil
 }
 
-// changedBlocks reports whether the transition wrote or pruned a block.
-func (o *pushOutcome) changedBlocks() bool { return o.Stored > 0 || o.Pruned > 0 }
+// changedBlocks reports whether the transition wrote or pruned a block, or
+// brought an item's blocks back.
+func (o *pushOutcome) changedBlocks() bool {
+	return o.Stored > 0 || o.Pruned > 0 || len(o.Returned) > 0
+}
+
+// changedHeld reports whether the transition changed which blocks the stream
+// holds, which is what the cached diff of the stream is taken from.
+func (o *pushOutcome) changedHeld() bool { return o.changedBlocks() || len(o.Retired) > 0 }
 
 // stagedItemRow is the item row a group writes, with its collection binding
 // resolved against this transition's own writes.

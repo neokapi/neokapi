@@ -61,6 +61,7 @@ webhook delivery live in `bowrain/event`.
 | `version.created`            | A version snapshot is created                  |
 | `collection.created` / `collection.updated` / `collection.deleted` | A collection changes |
 | `item.created` / `item.deleted` | An item is added or removed                 |
+| `item.retired`               | A push to `main` found files gone from the source and retired their items. One event per push: `items` lists them and `count` is their number |
 | `connector.pull.completed`   | A pull from a connector completes              |
 | `connector.push.completed`   | A push completes                               |
 | `connector.push.sent_for_review` | A push stores no content and sends source approvals for review |

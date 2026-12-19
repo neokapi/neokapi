@@ -152,6 +152,7 @@ func PushProject(cmd *cobra.Command, proj *project.Project, conn *source.Connect
 		Ingest:                pr.Ingest,
 		VerdictsRetired:       pr.VerdictsRetired,
 		RecipeGovernance:      recipeGovernanceOutput(pr),
+		PushItems:             pushItems(pr),
 	}
 	if pr.Governance != nil {
 		out.VerdictsRefused = pr.Governance.Refusals
@@ -191,6 +192,17 @@ func PushProject(cmd *cobra.Command, proj *project.Project, conn *source.Connect
 		return report, &PushAutomationError{Trigger: project.HookPostPush, Err: err}
 	}
 	return report, nil
+}
+
+// pushItems is the push's answer about files the server holds and the checkout
+// does not have, as the output reports it.
+func pushItems(pr *transfer.PushResult) output.PushItems {
+	return output.PushItems{
+		ItemsRetired: len(pr.Retired), RetiredItems: pr.Retired,
+		ItemsReturned: len(pr.Returned), ReturnedItems: pr.Returned,
+		ItemsKept: len(pr.Kept), KeptItems: pr.Kept,
+		OutsideRecipe: pr.Outside,
+	}
 }
 
 // PushReport is what PushProject pushed: the report it printed, and the

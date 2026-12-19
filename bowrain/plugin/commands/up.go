@@ -160,6 +160,9 @@ func pushAfterLocalConverge(cmd *cobra.Command, proj *project.Project) error {
 	if err := reportVoicePush(cmd, nil, bres, flagBool(cmd, "json")); err != nil {
 		return err
 	}
+	if err := reportPushItems(cmd, nil, pr, flagBool(cmd, "json")); err != nil {
+		return err
+	}
 	if err := reportPushGovernance(cmd, nil, pr, flagBool(cmd, "json")); err != nil {
 		return err
 	}
@@ -286,6 +289,9 @@ func runServerUp(cmd *cobra.Command, proj *project.Project) error {
 		}
 	}
 	if err := reportVoicePush(cmd, jsonStream, bres, jsonOut); err != nil {
+		return err
+	}
+	if err := reportPushItems(cmd, jsonStream, pr, jsonOut); err != nil {
 		return err
 	}
 	if err := reportPushGovernance(cmd, jsonStream, pr, jsonOut); err != nil {
@@ -584,6 +590,30 @@ func reportRecipeGovernance(cmd *cobra.Command, stream *output.NDJSONStream, pr 
 		}{Type: "recipe_governance", RecipeGovernance: g})
 	}
 	output.PushOutput{RecipeGovernance: g}.FormatRecipeGovernance(cmd.ErrOrStderr())
+	return nil
+}
+
+// reportPushItems says what became of the files the server holds and the
+// checkout does not have (output.FormatItems). Silent when there are none.
+// Under --json it is one NDJSON record of type "items".
+func reportPushItems(cmd *cobra.Command, stream *output.NDJSONStream, pr *transfer.PushResult, jsonOut bool) error {
+	items := pushItems(pr)
+	if items.ItemsRetired == 0 && items.ItemsReturned == 0 && items.ItemsKept == 0 && items.OutsideRecipe == nil {
+		return nil
+	}
+	if jsonOut {
+		if stream == nil {
+			stream = output.NewNDJSONStream(cmd.OutOrStdout())
+		}
+		return stream.Encode(struct {
+			Type string `json:"type"`
+			output.PushItems
+		}{Type: "items", PushItems: items})
+	}
+	if app != nil && app.Quiet {
+		return nil
+	}
+	output.PushOutput{PushItems: items, DryRun: pr.DryRun, Ingest: pr.Ingest}.FormatItems(cmd.ErrOrStderr())
 	return nil
 }
 

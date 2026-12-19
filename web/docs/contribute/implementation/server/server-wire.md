@@ -149,6 +149,7 @@ SHA-256 of the bytes sent. Through the proxy a chunk stays under 2 MiB.
 | `chunks` | `[{index, content_type, hash, record_count, byte_size}]` |
 | `items` | `[{name, format, block_index_json, preview_html, collection}]`, aligned with `SyncItemMeta` |
 | `scope`, `tree` | `venue.Scope` and `venue.Tree` ([Push, pull and the sync tree](../../architecture/server/push-and-pull.md#the-scope)) |
+| `whole_recipe` | the scope is the whole recipe rather than named paths, so the server reports the items it leaves out |
 | `block_property_keys` | the property keys this producer's readers emit |
 | `contexts` | `SyncContextEntry` list, sent only when `context_changed` |
 | `decisions` | `venue.UnitDecision` list |
@@ -174,6 +175,54 @@ outcomes of the push's parts) once applied. In `terms`
 under the ids the push named, except those listed in `suggested`. The push id
 `unchanged` identifies a
 push that ended at negotiation. It has no status to query.
+
+Three more fields report the [retired items](../../architecture/server/push-and-pull.md#retired-items).
+`retired` and `returned` list item paths in path order. `outside_recipe` is
+`{count, items}` for a `whole_recipe` push, where `items` holds the first 20
+paths.
+
+The scope carries the checkout's declaration of what it read. `kapi push` sends
+a pattern that matched no file, and each missing file git still tracks, as an
+exclusion (`!<path>`). The server applies the same rule to the patterns of a
+client that does not (`venue.Scope.Enumerated`).
+
+## Retired items in the store {#retired-items}
+
+The PostgreSQL backend keeps a retired item's row on main with
+`items.retired_at` set, because decisions are keyed on the item. The rows of its
+blocks move to the reserved stream value `~retired` (`store.StreamRetired`):
+`blocks`, `translations`, `annotations`, `overlays_ext`, `block_history`,
+`proposed_source_changes` and `pre_reviews`. A read of content names its
+stream, so it never meets them. A read of `items` carries the condition
+`retired_at IS NULL`.
+`TestEveryStoreReadLeavesARetiredItemOut` calls every read method of the store
+and fails when one returns a retired item.
+
+A returning file takes its blocks back by key, then by content and context. A
+retired block that nothing matches stays under `~retired`, where a later push
+of the same words finds it. If main already holds a block at the key, its
+translation of a language stands, and the retired one fills a missing language.
+
+`store.PlanReturn` makes these decisions. The push worker returns everything a
+push brings back (`PushApplier.ReturnItem`) right after its renames, and before
+the review gate. A block written later that would still bring retired content
+back fails the push (`StoreBlocksForItem`). A retired row that fills a row main
+holds takes, for each language it fills, its history and, under a changed key,
+its decision and the record of who wrote it by hand.
+
+The gate then reads, on the push's transaction (`PushApplier.GetBlocks`,
+`UnitDecisionsOf`, `EditionWriters` and `LastTargetAuthors`): the live and the
+retired rows of each file a push carries, the ledger entry of each unit a
+decision names, and who wrote each translation. A withdrawal is refused even
+when no row of the block exists. A block of no item names its row by id. On
+main, a retired row with that id is judged as the row the block writes, with the
+status the ledger gave it while it was retired, unless main holds the id or a
+file's rows include it. Permissions and the separation-of-duties mode are
+looked up before the transaction (`review.LanguagePermits.Prepare`).
+
+No stream can be named `~retired`. The API, the MCP server, the push worker and
+the store refuse it, and the `streams` table has a check constraint. Git refuses
+`~` in a branch name, so no branch produces it.
 
 ## Pull {#pull}
 
