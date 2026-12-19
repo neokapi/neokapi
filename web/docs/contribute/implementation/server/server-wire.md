@@ -210,6 +210,14 @@ back fails the push (`StoreBlocksForItem`). A retired row that fills a row main
 holds takes, for each language it fills, its history and, under a changed key,
 its decision and the record of who wrote it by hand.
 
+Before the gate, the worker reads each pushed file's rows on the same
+transaction, under the stream's lock. A block's `expected_hash` is compared with
+the hash of its row, found by the row id or by the key the store files the row
+under (`source_id`: the block's unit, then its name, then its id). A mismatch
+fails the push. Stored properties that the push does not list in
+`block_property_keys` are copied onto the block, so a row that returns keeps its
+properties. A block of no item names its row by id alone.
+
 The gate then reads, on the push's transaction (`PushApplier.GetBlocks`,
 `UnitDecisionsOf`, `EditionWriters` and `LastTargetAuthors`): the live and the
 retired rows of each file a push carries, the ledger entry of each unit a
