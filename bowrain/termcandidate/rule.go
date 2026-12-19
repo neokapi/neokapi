@@ -16,6 +16,7 @@ import (
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/termscope"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/partjoin"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/terms"
 )
@@ -127,7 +128,7 @@ func FileRule(ctx context.Context, tb terms.Terminology, projectID string, sourc
 // project under a voice profile: the same for every filing of the rule, so
 // the store holds one candidate however many filings race.
 func RuleID(projectID, profileID, avoid string) string {
-	sum := sha256.Sum256([]byte(projectID + "\x00" + profileID + "\x00" + strings.ToLower(strings.TrimSpace(avoid))))
+	sum := sha256.Sum256([]byte(partjoin.NUL(projectID, profileID, strings.ToLower(strings.TrimSpace(avoid)))))
 	return "voice-rule-" + hex.EncodeToString(sum[:16])
 }
 
