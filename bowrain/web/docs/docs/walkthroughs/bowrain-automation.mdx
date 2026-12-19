@@ -2,7 +2,7 @@
 id: bowrain-automation
 title: "Automate sync with local rules + CI"
 sidebar_label: "Automation"
-description: "Configure local automation in kapi.yaml and server runs through CI or the converge-on-push policy."
+description: "Configure local automation in kapi.yaml and server runs through CI or the run-on-push policy."
 ---
 
 import { PendingMedia } from "@neokapi/docs-shared";
@@ -14,7 +14,7 @@ Bowrain automates at two levels:
 - **Local rules**, declared under the top-level `automations:` key of the
   `kapi.yaml` recipe, run on the developer's machine, for example as a
   pre-push check gate.
-- **The server side** covers the project's converge-on-push policy and CI
+- **The server side** covers the project's run-on-push policy and CI
   pipelines.
 
 ## Local rules {#local-rules}

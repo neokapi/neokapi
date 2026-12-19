@@ -2,8 +2,8 @@
 sidebar_position: 3
 title: Keeping content caught up
 slug: /the-loop
-description: How a Bowrain project stays current. A connector sync, a push or a developer's command starts a server run that drafts and checks content. Items that need a person go to review, and the ship gate controls release. The formal name for the model is convergence.
-keywords: [convergence, catch up, bowrain, server run, converge on push, ship gate, review, runs, waiting for review, connectors]
+description: How a Bowrain project stays current. A connector sync, a push or a developer's command starts a server run that drafts and checks content. Items that need a person go to review, and the ship gate controls release. The formal name for the model is the update loop.
+keywords: [update loop, up to date, catch up, bowrain, server run, run on push, ship gate, review, runs, waiting for review, connectors]
 ---
 
 import { PhaseFlow, LanesDiagram, GatedLoopDiagram, ThemedVideo, KapiLink } from "@neokapi/docs-shared";
@@ -64,9 +64,8 @@ Each of the three steps happens in its own place:
 
 :::note[The formal name]
 The model behind this (derived state, lifecycle ladders, coverage gates) is
-formally called **convergence**; the server-side runs are *convergence as a
-service*. The REST API, the run event stream, and `--json` output use that
-vocabulary. On the kapi site the same model is named *the kapi loop*.
+called **the update loop**. A run on the server is the same loop, run by the
+server. On the kapi site the same model is named *the kapi loop*.
 :::
 
 ## Source first {#source-first}
@@ -102,7 +101,7 @@ You can set the gate to require a person's approval.
       sub: "ship_gate",
       hold: "wait: review queue",
     },
-    { kind: "done", label: "converged" },
+    { kind: "done", label: "up to date" },
   ]}
   caption="A server run checks the source first. It translates a block only when its source status meets translate_after. Work that needs review is added to the review queue."
 />
@@ -171,11 +170,11 @@ A connector, push policy or explicit command can start a server run:
   the same way a repository sets CI to run on `git push`. See
   [Automation](/server/automation).
 - **From a developer's terminal or CI.** [`kapi up`](/cli/commands/up) on a
-  connected project prints its resolved venue first (*server*), pushes the
+  connected project prints where the run happens first (*server*), pushes the
   drift, streams the run's progress live into the same terminal view, and pulls
-  the results down. `kapi up --local` overrides the venue for one run: the work
+  the results down. `kapi up --local` overrides that choice for one run: the work
   runs on that machine with its keys, and kapi pushes the results so the server
-  stays current. `kapi up --server` requires the server venue and fails if it is
+  stays current. `kapi up --server` requires the server and fails if it is
   unavailable, for CI that must never spend local keys.
   See the [kapi connector](/server/connectors/kapi) and
   [the loop in CI](/cli/ci/overview).
@@ -190,7 +189,7 @@ Every surface reads the same derived state:
   such as "3 shippable · 1 waiting for review". A **Run now** button starts a run from the
   app, and an in-flight run can be canceled.
 - **In the terminal**, [`kapi status`](/cli/commands/status) shows the
-  per-language coverage grid, the server standing, and the effective venue and
+  per-language coverage grid, the server standing, where runs happen, and the
   `server.converge` policy.
 - **In the review session**, translations waiting for review are the worklist.
   A run reports them as awaiting a person and exits zero.

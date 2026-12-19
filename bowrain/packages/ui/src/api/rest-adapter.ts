@@ -2581,11 +2581,14 @@ export class RestApiAdapter implements ApiAdapter {
     workspaceSlug: string,
     projectId: string,
     ruleId: string,
+    enabled: boolean,
   ): Promise<AutomationRule> {
     return this.fetchJSON(
       `${this.automationsEp(workspaceSlug, projectId)}/${encodeURIComponent(ruleId)}/toggle`,
       {
         method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled }),
       },
     );
   }

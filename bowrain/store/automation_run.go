@@ -164,6 +164,16 @@ func (s *AutomationRunStore) GetRun(ctx context.Context, runID string) (*Automat
 	return scanRun(row)
 }
 
+// GetProjectRun retrieves an automation run of a project by ID. A run of
+// another project is sql.ErrNoRows, the same as an id that does not exist.
+func (s *AutomationRunStore) GetProjectRun(ctx context.Context, projectID, runID string) (*AutomationRun, error) {
+	row := s.db.QueryRowContext(ctx,
+		`SELECT id, project_id, trigger_type, trigger_id, trigger_data,
+			status, step_count, done_count, error, started_at, ended_at
+		 FROM automation_runs WHERE id = $1 AND project_id = $2`, runID, projectID)
+	return scanRun(row)
+}
+
 // ListRuns returns automation runs for a project, newest first.
 func (s *AutomationRunStore) ListRuns(ctx context.Context, projectID, status string, limit, offset int) ([]*AutomationRun, error) {
 	var args []any
@@ -371,15 +381,16 @@ func (s *AutomationRunStore) AppendLogs(ctx context.Context, logs []AutomationLo
 	return nil
 }
 
-// ListLogs returns logs for a step, oldest first.
-func (s *AutomationRunStore) ListLogs(ctx context.Context, stepID string, limit int) ([]AutomationLog, error) {
+// ListLogs returns the logs of a step of a run, oldest first. A step of
+// another run has none.
+func (s *AutomationRunStore) ListLogs(ctx context.Context, runID, stepID string, limit int) ([]AutomationLog, error) {
 	if limit <= 0 {
 		limit = 100
 	}
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT id, step_id, run_id, level, message, data, timestamp
-		 FROM automation_logs WHERE step_id = $1 ORDER BY timestamp LIMIT $2`,
-		stepID, limit)
+		 FROM automation_logs WHERE step_id = $1 AND run_id = $2 ORDER BY timestamp LIMIT $3`,
+		stepID, runID, limit)
 	if err != nil {
 		return nil, fmt.Errorf("list logs: %w", err)
 	}

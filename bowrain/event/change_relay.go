@@ -180,8 +180,10 @@ func (r *ChangeRelay) dispatch(ev platev.Event) {
 // workspace ID) should be delivered to the client.
 func clientMatches(c *relayClient, eventProjectID, eventWorkspaceID string) bool {
 	if c.projectID != "" {
-		// Project-scoped: only this project's events.
-		return eventProjectID == c.projectID
+		// Project-scoped: only this project's events, and only when the
+		// project is in the client's workspace as far as it can be resolved.
+		return eventProjectID == c.projectID &&
+			(eventWorkspaceID == "" || eventWorkspaceID == c.workspaceID)
 	}
 	// Workspace-scoped: events for any project in the workspace. When the
 	// event's workspace can't be resolved (no project, no cached mapping),

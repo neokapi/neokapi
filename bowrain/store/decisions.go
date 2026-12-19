@@ -105,6 +105,14 @@ func (s *PostgresStore) UpsertUnitDecisions(ctx context.Context, projectID, stre
 	return changed, nil
 }
 
+// blockOfUnitQuery reads the block a unit names in one item. The unique index
+// on a block's unit, idx_blocks_source_id, covers only rows with a unit. A
+// cached statement runs as a generic plan, where $4 has no known value, so the
+// query states that the unit is not empty; without that the planner cannot
+// take the index and reads every block of the stream.
+const blockOfUnitQuery = `SELECT id, source_revision FROM blocks
+	WHERE project_id=$1 AND stream=$2 AND item_name=$3 AND source_id=$4 AND source_id <> ''`
+
 // upsertUnitDecisionsTx is the work, on whatever executor the caller brings. A
 // record whose verdict changes is stamped with the time of the write.
 func upsertUnitDecisionsTx(ctx context.Context, tx Runner, projectID, stream string, decisions []venue.UnitDecision) (int, error) {
@@ -209,9 +217,9 @@ func upsertDecisionsGivenAt(ctx context.Context, tx Runner, projectID, stream st
 		// and counts against it.
 		counted := d
 		if counted.ReviewState == venue.ReviewStateRejected && counted.Basis == "" && d.ItemName != "" {
-			err := tx.QueryRowContext(ctx,
-				`SELECT source_revision FROM blocks WHERE project_id=$1 AND stream=$2 AND item_name=$3 AND source_id=$4`,
-				projectID, stream, d.ItemName, d.Unit).Scan(&counted.Basis)
+			var blockID string
+			err := tx.QueryRowContext(ctx, blockOfUnitQuery,
+				projectID, stream, d.ItemName, d.Unit).Scan(&blockID, &counted.Basis)
 			if err != nil && err != sql.ErrNoRows {
 				return changed, fmt.Errorf("resolve rejected block %s/%s: %w", d.ItemName, d.Unit, err)
 			}
@@ -256,8 +264,7 @@ func upsertDecisionsGivenAt(ctx context.Context, tx Runner, projectID, stream st
 		// arrives.
 		var blockID, blockRevision string
 		if d.ItemName != "" {
-			err := tx.QueryRowContext(ctx,
-				`SELECT id, source_revision FROM blocks WHERE project_id=$1 AND stream=$2 AND item_name=$3 AND source_id=$4`,
+			err := tx.QueryRowContext(ctx, blockOfUnitQuery,
 				projectID, stream, d.ItemName, d.Unit).Scan(&blockID, &blockRevision)
 			if err != nil && err != sql.ErrNoRows {
 				return changed, fmt.Errorf("resolve decision block %s/%s: %w", d.ItemName, d.Unit, err)

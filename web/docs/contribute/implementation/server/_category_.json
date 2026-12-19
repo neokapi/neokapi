@@ -7,6 +7,6 @@
   "link": {
     "type": "generated-index",
     "slug": "/contribute/implementation/server",
-    "description": "The server contract that lets kapi push, pull, converge and deliver content."
+    "description": "The server contract that lets kapi push, pull, run the update loop and deliver content."
   }
 }

@@ -121,7 +121,7 @@ The notes are grouped by the same areas as the decisions, one directory each.
 
 | Note | Implements |
 | --- | --- |
-| [The server venue wire](server/server-wire.md) | [The server venue](../architecture/server/the-server-venue.md), [Push, pull and the sync tree](../architecture/server/push-and-pull.md), [Streams and previews](../architecture/server/streams-and-previews.md), [Convergence on the server](../architecture/server/server-convergence.md) |
+| [The server protocol wire](server/server-wire.md) | [Server protocol](../architecture/server/server-protocol.md), [Push, pull and the sync tree](../architecture/server/push-and-pull.md), [Streams and previews](../architecture/server/streams-and-previews.md), [The update loop on the server](../architecture/server/server-convergence.md) |
 | [The delivery bundle format](server/delivery-bundle.md) | [Content delivery](../architecture/server/content-delivery.md) |
 
 ## Repository infrastructure {#repo}

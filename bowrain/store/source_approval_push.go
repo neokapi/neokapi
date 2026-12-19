@@ -24,7 +24,16 @@ import (
 
 var _ platstore.SourceApprovalFiler = pushApply{}
 
+// proposedBlockQuery reads the block a proposed approval names. It states that the
+// unit is not empty, so that a generic plan can take the partial unique index
+// idx_blocks_source_id (see blockOfUnitQuery).
+const proposedBlockQuery = `SELECT b.id, b.source_json, b.item_id FROM blocks b
+	WHERE b.project_id = $1 AND b.stream = $2 AND b.item_name = $3 AND b.source_id = $4
+	  AND b.source_id <> ''
+	LIMIT 1`
+
 // DeclinedSourceApprovals reports which of keys a reviewer declined.
+
 func (a pushApply) DeclinedSourceApprovals(ctx context.Context, projectID, stream string, keys []platstore.SourceApprovalKey) (map[platstore.SourceApprovalKey]bool, error) {
 	return declinedSourceApprovals(ctx, a.tx, projectID, stream, keys)
 }
@@ -84,9 +93,7 @@ func fileSourceApprovals(ctx context.Context, tx Runner, proposals []platstore.S
 		// neither, and its proposal lapses at the first write of its source.
 		var blockID, sourceJSON, itemID string
 		err := tx.QueryRowContext(ctx,
-			`SELECT b.id, b.source_json, b.item_id FROM blocks b
-			 WHERE b.project_id = $1 AND b.stream = $2 AND b.item_name = $3 AND b.source_id = $4
-			 LIMIT 1`,
+			proposedBlockQuery,
 			p.ProjectID, stream, p.ItemName, p.Unit).Scan(&blockID, &sourceJSON, &itemID)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return nil, fmt.Errorf("read the block of the proposed approval of %s: %w", p.Unit, err)
