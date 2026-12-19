@@ -83,10 +83,13 @@ func TestHandleWorkspaceEventsSSE_StreamsEvents(t *testing.T) {
 	require.Eventually(t, func() bool { return srv.changeRelay.ClientCount() == 1 },
 		2*time.Second, 10*time.Millisecond)
 
+	// The event names its workspace: the relay delivers no event whose
+	// workspace it cannot tell.
 	bus.Publish(platev.Event{
-		Type:      platev.EventBlockUpdated,
-		ProjectID: "p1",
-		Data:      map[string]string{"block_id": "b1", "item_name": "home.json"},
+		Type:        platev.EventBlockUpdated,
+		ProjectID:   "p1",
+		WorkspaceID: "ws-1",
+		Data:        map[string]string{"block_id": "b1", "item_name": "home.json"},
 	})
 
 	// Give the handler time to write the frame.
