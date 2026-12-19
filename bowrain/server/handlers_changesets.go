@@ -857,6 +857,11 @@ func (s *Server) HandleStartPilot(c *echo.Context) error {
 	if strings.TrimSpace(req.Stream) == "" {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "stream is required"})
 	}
+	// A pilot changes which concepts govern the project's stream, so it needs
+	// manage_terms on that project, a project of this workspace.
+	if err := s.requireLandingPermission(c, req.ProjectID, platauth.PermManageTerms); err != nil {
+		return err
+	}
 	pilot, err := engine.StartPilot(ctx, wsID, s.KnowledgeStore, *cs, req.ProjectID, req.Stream)
 	if errors.Is(err, knowledge.ErrInvalidPilotProject) {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "project_id must identify one project without surrounding whitespace or commas"})
@@ -894,6 +899,9 @@ func (s *Server) HandleStopPilot(c *echo.Context) error {
 	}
 	project := c.Param("project")
 	stream := c.Param("stream")
+	if err := s.requireLandingPermission(c, project, platauth.PermManageTerms); err != nil {
+		return err
+	}
 	if err := engine.StopPilot(ctx, wsID, s.KnowledgeStore, *cs, project, stream); err != nil {
 		return serverErr(c, err)
 	}
