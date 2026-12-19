@@ -10,7 +10,8 @@
 // Direct edits follow the concept routes' review policy. Setting a term to
 // forbidden or preferred, removing either term, changing do-not-translate
 // and adding a REPLACED_BY relation all need review. A change-set supersedes
-// the open one from its origin unless both hold the same operations.
+// the one its author has open from the same project, unless both hold the same
+// operations. Other people's proposals stay open.
 //
 // A new concept or relation keeps the id the project gave it. The id comes
 // from a client, so it is looked up in the workspace's own terms store and
@@ -91,6 +92,11 @@ func Validate(edits *apiclient.TermsEdits) error {
 		}
 	}
 	if p := edits.Proposal; p != nil && len(p.Ops) > 0 {
+		// The server names a pushed proposal by its author and project
+		// (propose). A plugin sends the one name every push once shared.
+		if p.Origin != knowledge.LegacyPushOrigin && knowledge.ReservedOrigin(p.Origin) {
+			return fmt.Errorf("%w: %q", knowledge.ErrReservedOrigin, p.Origin)
+		}
 		for _, in := range p.Ops {
 			if err := knowledge.ValidateOp(knowledge.ChangeSetOp{Op: knowledge.OpType(in.Op), Payload: in.Payload, BaseRev: in.BaseRev}); err != nil {
 				return fmt.Errorf("proposed operation %q: %w", in.Op, err)
@@ -135,6 +141,8 @@ type Stores struct {
 type Params struct {
 	// WorkspaceID scopes the change-set; the terms store is the workspace's.
 	WorkspaceID string
+	// ProjectID is the project the push is of.
+	ProjectID string
 	// Stream is the stream the push targets. A concept created on a stream
 	// other than main is filed under it.
 	Stream string
@@ -236,14 +244,17 @@ func propose(ctx context.Context, stores Stores, p Params, in *apiclient.TermsPr
 	if p.WorkspaceID == "" {
 		return errors.New("terms: governed edits need a workspace")
 	}
+	if p.ProjectID == "" || p.Actor == "" {
+		return errors.New("terms: governed edits need the project and the author they come from")
+	}
 	cs := &knowledge.ChangeSet{
 		WorkspaceID: p.WorkspaceID,
 		Name:        in.Name,
 		Description: in.Description,
 		Status:      knowledge.ChangeSetDraft,
-		Origin:      in.Origin,
 		CreatedBy:   p.Actor,
 	}
+	cs.ProposeFromPush(p.ProjectID, p.OnBehalfOf)
 	if err := ks.CreateChangeSet(ctx, cs); err != nil {
 		return fmt.Errorf("create change-set: %w", err)
 	}

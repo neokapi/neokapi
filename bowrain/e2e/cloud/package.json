@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@12.28.0",
+  "packageManager": "pnpm@12.29.0",
   "scripts": {
     "test": "playwright test",
     "test:headed": "playwright test --headed",
@@ -11,8 +11,8 @@
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.2",
-    "@types/node": "^26.6.11",
+    "@playwright/test": "^1.66.0",
+    "@types/node": "^26.6.12",
     "typescript": "^7.0.2"
   }
 }

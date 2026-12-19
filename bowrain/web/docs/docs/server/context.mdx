@@ -252,7 +252,9 @@ yourself.
 
 A change-set with only ordinary operations merges directly from `draft` by its
 author. A change-set containing any governed operation must be submitted, approved
-by a second person, and only then merged. The diagram shows the reviewed path.
+by a second person, and only then merged. Everyone who added an operation counts
+as an author, so none of them can approve it. A workspace owner who is its only
+reviewer can. The diagram shows the reviewed path.
 
 <PhaseFlow
   nodes={[
@@ -320,7 +322,10 @@ against exactly the terms the hub shows, the pattern documented in
 [Gate governed terms in CI](/cli/use-cases/brand-terminology-ci). A
 [`kapi push`](/cli/commands/push) sends local term edits back: ordinary
 edits apply directly, and governed edits become a submitted change-set
-proposal. Edits from the hub and edits from a project are subject to the same
+proposal. Your next push from the same project replaces your own open proposal,
+and other people's stay open. When two proposals change the same concept, the
+one merged second is refused with the conflict if the first changed what it
+started from. Edits from the hub and edits from a project are subject to the same
 separation of duties.
 
 AI assistants retrieve the same approved context through the bowrain plugin's

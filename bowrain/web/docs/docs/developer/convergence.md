@@ -64,8 +64,19 @@ drafted with a `hold_reason`, queues nothing and parks
 | `source_not_ready` | The item's source is below `translate_after` | A completed source review or accepted source approval |
 | `drafting_off` | An overlay with drafting off | Turning drafting on |
 
-A release moves the rows back to `needs_work` and starts a run with the
-trigger `hold_released`. A new mark on a held row also returns it to
+A release returns rows with the matching reason to `needs_work`. Bowrain
+commits that change and the new run together. The reconciler sees the
+released work with its `hold_released` run. If a run is already active,
+it keeps its original trigger. If opening the run fails, the rows stay
+held for the next release attempt.
+
+A release that joins a run after its last read leaves unread rows.
+`StreamsWithWork` in `bowrain/store/convergence_streams.go` selects a stream
+with an open run under either policy. Once that run closes, unread rows
+alone can trigger another run only under `on-push`. A manual project keeps
+the rows for its [next run](/server/runs#held-work).
+
+A push can also mark a held row. That mark returns the row to
 `needs_work`, and the run it starts asks the gate again.
 
 ## The AI outage monitor {#the-ai-outage-monitor}

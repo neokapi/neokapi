@@ -1062,6 +1062,7 @@ import type { Preview } from "@storybook/react-vite";
 import {
   neokapiDecorator,
   neokapiGlobalType,
+  neokapiInitialGlobals,
   neokapiLoader,
 } from "@neokapi/i18n-react/storybook";
 
@@ -1077,6 +1078,7 @@ const preview: Preview = {
   globalTypes: {
     locale: neokapiGlobalType(i18n),
   },
+  initialGlobals: neokapiInitialGlobals(i18n),
   loaders: [neokapiLoader(i18n)],
   decorators: [neokapiDecorator(i18n)],
 };
@@ -1090,6 +1092,8 @@ pay nothing for the import.
 
 - `neokapiGlobalType(opts)` — returns a `globalTypes` entry registering
   the toolbar dropdown (icon: globe, dynamic title).
+- `neokapiInitialGlobals(opts)`: returns the `initialGlobals` entry that
+  selects the first locale when the preview opens.
 - `neokapiLoader(opts)` — fetches the active locale's catalog before the
   story renders. SSR-safe (no-ops when `fetch` is unavailable) and falls
   back to source text if the translation file can't be loaded.
@@ -1100,7 +1104,7 @@ pay nothing for the import.
   message carries invisible key marks (`readKeyMarks` in the runtime), so
   the host finds a message's element by key rather than by text.
 
-Pass the same options object to all three. Storybook runs loaders, then
+Pass the same options object to each. Storybook runs loaders, then
 mounts the story, then runs its `play` function, so registering the loader
 is what lets a `play` that opens a sheet or selects a row keep what it did:
 without it the catalog lands after `play` has run and the story re-keys

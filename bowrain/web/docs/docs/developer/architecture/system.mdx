@@ -10,8 +10,8 @@ import { SwimlaneDiagram, KapiLink } from "@neokapi/docs-shared";
 
 Bowrain is a server, a worker and their clients around one PostgreSQL
 database. The server answers people and tools. The worker does the work that
-takes time. Both share the database, a job queue and an event bus, and neither
-holds state the other cannot read.
+takes time. They share durable state through the database, exchange jobs through
+queues and publish changes on an event bus.
 
 What a server must do for kapi to work against it, whoever builds it, is
 described in the kapi docs from
@@ -25,7 +25,7 @@ contracts.
 | --- | --- |
 | `bowrain-server` | REST and gRPC API, sign-in, live updates to clients, the convergence reconciler, the forge webhooks |
 | `bowrain-worker` | Ingests pushes, runs drafting and extraction jobs, publishes delivery bundles |
-| `function-runner` | Runs hosted function modules for the server and worker, with no credentials of its own |
+| `function-runner` | Optional WebAssembly invocation service. The server and worker probe its readiness |
 | PostgreSQL | The one authoritative store: content, streams, context, workspaces, jobs, the needs-work set |
 | Job queue | SQS, or a compatible broker; carries work from the server to the worker |
 | Event bus | Redis Streams; carries events between the server and the worker, in both directions |
@@ -76,11 +76,16 @@ apps over the same API.
 - **Writes to the public.** Only the worker writes the delivery bucket, and
   only through the publisher, which checks the project may publish before it
   does.
-- **Tenancy.** Every request is scoped to a workspace by middleware before a
-  handler runs, and every content query names a project.
+- **Tenancy.** Middleware resolves access on workspace routes. Direct project,
+  sign-in, public and operator requests have their own access paths.
+  [Workspace access and usage](/developer/architecture/workspace-access)
+  describes these boundaries.
 
 ## Architecture pages {#architecture-pages}
 
+- [Workspace access and usage](/developer/architecture/workspace-access)
+- [Shared context and review](/developer/architecture/context-and-review)
+- [Background execution](/developer/architecture/execution)
 - [Content and streams](/developer/architecture/content-and-streams)
 - [Convergence](/developer/architecture/convergence)
 - [Events and automation](/developer/architecture/events)

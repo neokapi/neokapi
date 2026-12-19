@@ -115,8 +115,9 @@ convergence binding has two fields.
   identifies a project in a workspace. `<server>/projects/<project>` identifies
   a project that is not in a workspace yet.
 - `converge:` `on-push` (the default) or `manual`. With `on-push`, the server
-  starts a run whenever a push stores content. With `manual`, it starts a run
-  only on request. A push transfers content in both modes.
+  starts a run when a push stores content. With `manual`, a push transfers
+  content without starting a run. In either mode a client can request a run
+  and the server can [resume held work](server-convergence.md#a-run).
 
 The extension also has a `stream:` field, the stream a checkout syncs with
 ([Streams and previews](streams-and-previews.md#choosing-a-stream)). A recipe

@@ -116,3 +116,63 @@ func TestConvergenceWork_Holds(t *testing.T) {
 		})
 	}
 }
+
+func TestConvergenceWork_ReleaseAndOpenRun(t *testing.T) {
+	for _, mk := range []func(*testing.T) convergeBackend{sqliteConvergeBackend, pgConvergeBackend} {
+		be := mk(t)
+		t.Run(be.name, func(t *testing.T) {
+			ctx := t.Context()
+			be.newProject(t, "proj")
+			rs := store.NewConvergenceRunStore(be.db)
+			run := &store.ConvergenceRun{ProjectID: "proj", Trigger: "hold_released"}
+			require.NoError(t, rs.HoldWork(ctx, "proj", "main", "fr", []string{"a.json"}, "ai_unavailable"))
+			require.NoError(t, rs.HoldWork(ctx, "proj", "main", "fr", []string{"b.json"}, "needs_credits"))
+
+			n, opened, err := rs.ReleaseHeldAndOpenRun(ctx, run, "quota_exceeded")
+			require.NoError(t, err)
+			assert.Zero(t, n)
+			assert.False(t, opened)
+			active, err := rs.ActiveRun(ctx, "proj", "main")
+			require.NoError(t, err)
+			assert.Nil(t, active, "no matching work means no run")
+
+			// Reusing a closed run's ID must fail and roll back the release.
+			closed := &store.ConvergenceRun{ProjectID: "proj", State: store.ConvergenceRunParked, Trigger: "push"}
+			require.NoError(t, rs.CreateRun(ctx, closed))
+			run.ID = closed.ID
+			_, _, err = rs.ReleaseHeldAndOpenRun(ctx, run, "ai_unavailable")
+			require.Error(t, err)
+			held, err := rs.HeldWork(ctx, "proj", "main")
+			require.NoError(t, err)
+			assert.Len(t, held["ai_unavailable"], 1)
+			assert.Len(t, held["needs_credits"], 1)
+
+			run.ID = ""
+			n, opened, err = rs.ReleaseHeldAndOpenRun(ctx, run, "ai_unavailable")
+			require.NoError(t, err)
+			require.True(t, opened)
+			assert.Equal(t, 1, n)
+			assert.Equal(t, "main", run.Stream)
+			assert.NotEmpty(t, run.ID)
+			unread, err := rs.HasUnreadWork(ctx, "proj", "main")
+			require.NoError(t, err)
+			assert.True(t, unread)
+
+			// The second reason joins the open run without replacing its trigger.
+			other := &store.ConvergenceRun{ProjectID: "proj", Stream: "main", Trigger: "other"}
+			n, opened, err = rs.ReleaseHeldAndOpenRun(ctx, other, "needs_credits")
+			require.NoError(t, err)
+			assert.Equal(t, 1, n)
+			assert.False(t, opened)
+			assert.Empty(t, other.ID)
+			active, err = rs.ActiveRun(ctx, "proj", "main")
+			require.NoError(t, err)
+			require.NotNil(t, active)
+			assert.Equal(t, run.ID, active.ID)
+			assert.Equal(t, "hold_released", active.Trigger)
+			held, err = rs.HeldWork(ctx, "proj", "main")
+			require.NoError(t, err)
+			assert.Empty(t, held)
+		})
+	}
+}

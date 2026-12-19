@@ -64,9 +64,10 @@ On the server venue, `kapi up` is a push, a run, and a pull:
 3. Follow the run's events until it ends.
 4. Pull the stream.
 
-The recipe's `converge:` policy controls when the server starts runs on its
-own. With `on-push`, the server starts a run after every push that stores
-content. With `manual`, it starts a run only on request ([the server venue](the-server-venue.md#the-recipe-binding)).
+The recipe's [`converge:` policy](the-server-venue.md#the-recipe-binding)
+controls whether a push that stores content triggers a run. With `on-push`
+it does. With `manual` the push stores the content and the client can request
+a run separately. Both policies allow the server to resume held work.
 
 ### Server loop {#the-loop}
 
@@ -175,10 +176,14 @@ outstanding work.
 When the AI provider fails during a run, the server holds the run's remaining
 work with `ai_unavailable`. It cancels the jobs that had not started and parks
 the run. It then probes the provider. Once the provider responds, the server
-releases the held work one stream at a time and starts a run for each. A client
-sees a parked run with stall reason `ai_unavailable` and a stream held for the
-same reason. The client does not need to do anything. While the provider is
-down, the server returns 503 with `Retry-After` to any request that needs it.
+releases held work one stream at a time. Each release opens a run or joins
+the stream's active run. Work released after that run's final read remains
+unread. With `on-push` the server can pick it up automatically. With `manual`
+the client can request another run if the stream is behind.
+
+During the outage the client sees a parked run with stall reason
+`ai_unavailable` and a stream held for the same reason. The server returns
+503 with `Retry-After` to any request that needs the provider.
 
 A held stream never fails a build. Its languages with outstanding work lag, and
 a pull writes the translations the server has.

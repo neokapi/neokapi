@@ -796,6 +796,9 @@ func (f *fakeKnowledgeStore) LatestRevisions(context.Context, string) (map[strin
 // --- Change-sets -----------------------------------------------------------
 
 func (f *fakeKnowledgeStore) CreateChangeSet(_ context.Context, cs *knowledge.ChangeSet) error {
+	if err := cs.CheckOrigin(); err != nil {
+		return err
+	}
 	if cs.ID == "" {
 		cs.ID = f.nextID("cs")
 	}

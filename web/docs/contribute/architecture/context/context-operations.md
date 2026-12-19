@@ -632,12 +632,19 @@ a delete, either end of a relation it puts, and the ends of a relation it
 deletes. A widened concept lands in every bound project. A voice profile or a
 widening lands in the workspace and in every bound project. Admission reads
 the landing from the workspace's logs, counting every operation in them. It
-therefore never finds fewer projects than the write reaches. If a touched
-concept or relation exists in no project, and the write cannot create it,
-admission rejects the write. The server records a terms write in the log of
-each bound project it reaches. It records a removal only in the logs that
-contain what it removes. The workspace's lock is held while admission reads
-and writes.
+therefore never finds fewer projects than the write reaches. The server
+records a terms write in the log of each bound project it reaches. It
+records a removal in the logs that contain what it removes. The workspace's
+lock is held while admission reads and writes.
+
+If no project holds a concept or relation, a write must create it or
+repeat a removal that already took effect. For a repeated removal, the
+pusher must be able to read the project receiving the push. Its log must
+show an admitted removal of that same concept or relation still in force.
+The push records the operation under the usual review policy and changes
+nothing else. A suggestion cannot establish removal. Losing an endpoint
+can hide a relation without removing it. Once a project holds the item
+again, admission checks the live holders as usual.
 
 ### Reset {#a-reset-goes-back-to-an-earlier-point}
 

@@ -26,7 +26,9 @@ func (s *SQLiteStore) ContextReach(ctx context.Context, projectID, stream string
 			return nil, fmt.Errorf("read the context reach of project %s: %w", projectID, err)
 		}
 		r.Item.Kind = contextop.ItemKind(kind)
-		r.CountedAt, _ = time.Parse(sessionTime, at)
+		if r.CountedAt, err = time.Parse(sessionTime, at); err != nil {
+			return nil, fmt.Errorf("context reach of project %s, stream %s, item %s: parse counted_at: %w", projectID, stream, r.Item.ID, err)
+		}
 		out = append(out, r)
 	}
 	return out, rows.Err()

@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	"github.com/neokapi/neokapi/bowrain/knowledge"
 	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/bowrain/termslog"
 	"github.com/neokapi/neokapi/core/model"
@@ -69,7 +70,7 @@ func TestPushParts_ARedeliveredJobAppliesOnce(t *testing.T) {
 	rels, err := tb.ListRelations(ctx, nil)
 	require.NoError(t, err)
 	assert.Len(t, rels, 1, "the relation applied once")
-	open, err := e.ks.ListOpenChangeSetsByOrigin(ctx, partsWorkspace, "kapi-push/concepts")
+	open, err := e.ks.ListOpenChangeSetsByOrigin(ctx, partsWorkspace, knowledge.PushOrigin(partsProject, "user-1", ""))
 	require.NoError(t, err)
 	assert.Len(t, open, 1, "the change-set was proposed once")
 

@@ -83,8 +83,18 @@ func (s *settingsStore) load() {
 	if err != nil {
 		return
 	}
-	// A corrupt settings file keeps the defaults so the app still starts; the next save rewrites it.
-	_ = json.Unmarshal(data, &s.settings)
+	// Older files inherit defaults for fields they omit. Decode into a
+	// separate copy because Unmarshal can reuse slice storage and apply
+	// some fields even when it returns a type error.
+	next := s.settings
+	next.StepsDismissed = slices.Clone(next.StepsDismissed)
+	next.HiddenLocales = slices.Clone(next.HiddenLocales)
+	next.CustomLocales = slices.Clone(next.CustomLocales)
+	next.LastOpenProjects = slices.Clone(next.LastOpenProjects)
+	if err := json.Unmarshal(data, &next); err != nil {
+		return
+	}
+	s.settings = next
 }
 
 func (s *settingsStore) save() {
@@ -265,16 +275,10 @@ func (a *App) overviewStepsDismissed(key string) bool {
 	return slices.Contains(a.settings.settings.StepsDismissed, key)
 }
 
-// GetSessionState returns the persisted session: the projects to restore and
-// which one was active. The frontend reads this
-// at startup to reopen the previous session; if LastOpenProjects is empty it
-// falls back to the home screen.
-//
-// A remembered project whose recipe is gone from disk is left out, so it is
-// never restored as a tab. It keeps its place in the recent list, where
-// ListRecentFiles marks it unavailable and the user can remove it (#2560).
-// The persisted list is not rewritten here: the frontend saves the session
-// again as soon as the restore settles.
+// GetSessionState returns the tabs to restore and the active project.
+// It omits missing recipes. The frontend opens the home screen if no
+// tabs remain and saves the session after restoring it. The workspace
+// registry supplies the separate list of recent folders.
 func (a *App) GetSessionState() SessionState {
 	a.settings.mu.Lock()
 	s := a.settings.settings

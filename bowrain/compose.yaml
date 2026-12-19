@@ -1,6 +1,6 @@
 # Development dependencies: Keycloak OIDC + Mailpit SMTP
 #
-# The bowrain-server and Vite dev server run locally — not in Docker.
+# Run bowrain-server and the Vite dev server on the host.
 #
 # Local dev (Traefik + TLS):
 #   docker compose up -d --wait         # auto-loads compose.override.yaml
@@ -18,7 +18,7 @@
 
 services:
   keycloak:
-    image: quay.io/keycloak/keycloak:26.8.2-4@sha256:b12c63c23040beff917078db3d32acfefae21383dc96362cd4b47dd7a9e3ec43
+    image: quay.io/keycloak/keycloak:26.8.3-0@sha256:d4b6ba7b426d96b94d4b47d631d6eaa435c86a4857785491522aec92c51bc222
     # The custom "bowrain" login theme is OPTIONAL. When its provider jar has
     # been built (`make keycloak-theme`) it is installed and used; otherwise the
     # realm's loginTheme is stripped at import so login still renders with
@@ -30,8 +30,8 @@ services:
         set -e
         mkdir -p /opt/keycloak/data/import
         cp /realm-src/bowrain-admin-realm.json /opt/keycloak/data/import/
-        jar="$$(find /theme-src -maxdepth 1 -type f -name '*.jar' 2>/dev/null | head -1)"
-        if [ -n "$$jar" ]; then
+        jar=/theme-src/keycloak-theme-for-kc-all-other-versions.jar
+        if [ -f "$$jar" ]; then
           cp "$$jar" /opt/keycloak/providers/
           cp /realm-src/realm.json /opt/keycloak/data/import/realm.json
           echo "keycloak: using the custom bowrain login theme"
@@ -90,7 +90,7 @@ services:
 
   # One-shot: create the job queues (visibility timeout mirrors prod).
   sqs-init:
-    image: amazon/aws-cli:2.43.6
+    image: amazon/aws-cli:2.44.2@sha256:8e55a5c3781f1955396e0192a05385a2f654796a17f77dee5180ea34a7dac315
     depends_on:
       elasticmq:
         condition: service_started
@@ -113,7 +113,7 @@ services:
         echo 'sqs queues ready'
 
   # Standard PostgreSQL 16. The brand knowledge graph runs on the plain-SQL
-  # graph backend, which needs no extension — so dev matches managed
+  # graph backend, which needs no extension. Dev matches managed
   # RDS/Aurora. See bowrain/graph/NOTES.md.
   postgres:
     image: postgres:16-alpine

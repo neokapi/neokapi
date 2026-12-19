@@ -131,6 +131,11 @@ type TermStatusPayload struct {
 // when its RelationType is graph.LabelReplacedBy.
 type RelationAddPayload struct {
 	Relation termtypes.ConceptRelation `json:"relation"`
+	// Replaces is the relation stored under the same id as the author read it,
+	// when the op changes a relation the workspace holds. The merge stores the
+	// change only while the workspace still holds that content. An op without
+	// it adds a relation, and never replaces one.
+	Replaces *termtypes.ConceptRelation `json:"replaces,omitempty"`
 }
 
 // RelationRemovePayload is the payload for OpRelationRemove.
@@ -315,6 +320,9 @@ func validateShape(op ChangeSetOp) error {
 		if err := terms.ValidateRelation(p.Relation); err != nil {
 			return fmt.Errorf("%s: %w", op.Op, err)
 		}
+		if p.Replaces != nil && p.Replaces.ID != p.Relation.ID {
+			return fmt.Errorf("%s: replaces names relation %q, and the op changes %q", op.Op, p.Replaces.ID, p.Relation.ID)
+		}
 		return nil
 
 	case OpRelationRemove:
@@ -385,7 +393,8 @@ func IsGovernedOp(op ChangeSetOp) (bool, error) {
 		if err := decodePayload(op, &p); err != nil {
 			return false, err
 		}
-		return p.Relation.RelationType == graph.LabelReplacedBy, nil
+		return p.Relation.RelationType == graph.LabelReplacedBy ||
+			(p.Replaces != nil && p.Replaces.RelationType == graph.LabelReplacedBy), nil
 
 	// Setting or clearing do-not-translate changes what the checks hold every
 	// target language to, so it is governed on an update and on a concept
@@ -478,14 +487,14 @@ func ValidateStatusTransition(from, to ChangeSetStatus) error {
 
 // CanMerge permits an ordinary change-set to merge from draft or approved.
 // A governed change-set must be approved and carry an approving review.
-// The reviewer must be someone other than the author unless the recorded
-// review basis admits self-review.
+// The reviewer must be someone who opened neither the change-set nor any of
+// its ops, unless the recorded review basis admits self-review.
 //
 // The server records the solo_owner basis when the author owns the workspace
 // and no other member can review. A later membership change leaves the
 // original decision intact. Compare the reviewer and author identities to
 // determine whether the review was a self-review.
-func CanMerge(cs ChangeSet, governed bool, reviews []ChangeSetReview) error {
+func CanMerge(cs ChangeSet, ops []ChangeSetOp, governed bool, reviews []ChangeSetReview) error {
 	if governed {
 		if cs.Status != ChangeSetApproved {
 			return fmt.Errorf("governed change-set must be approved before merge (status %q)", cs.Status)
@@ -494,12 +503,12 @@ func CanMerge(cs ChangeSet, governed bool, reviews []ChangeSetReview) error {
 			if r.Verdict != VerdictApprove {
 				continue
 			}
-			isSelfReview := r.Reviewer == cs.CreatedBy
+			isSelfReview := AuthoredBy(cs, ops, r.Reviewer)
 			if !isSelfReview || r.Basis.AdmitsSelfReview() {
 				return nil
 			}
 		}
-		return fmt.Errorf("governed change-set requires an approval from a reviewer other than its author %q (separation of duties)", cs.CreatedBy)
+		return fmt.Errorf("governed change-set requires an approval from a reviewer who wrote none of it (separation of duties; opened by %q)", cs.CreatedBy)
 	}
 	switch cs.Status {
 	case ChangeSetDraft, ChangeSetApproved:

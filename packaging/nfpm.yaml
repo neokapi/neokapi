@@ -27,6 +27,17 @@ description: |
   pipelines, and pluggable tools. Installs the kapi CLI plus the
   kgrep / ksed / kcat / kconv toolbox aliases (busybox-style symlinks).
 
+overrides:
+  deb:
+    depends:
+      - libc6 (>= 2.28)
+      - libstdc++6
+  rpm:
+    depends:
+      - glibc >= 2.28
+      - libstdc++
+      - libgcc
+
 contents:
   - src: packaging/.stage/kapi
     dst: /usr/bin/kapi

@@ -94,10 +94,9 @@ var (
 	ErrABI           = protocol.ErrABI
 )
 
-// newRuntimeMu serializes wazero runtime construction. wazero v1.12.0 caches
-// its own version string in a package variable on the first construction
-// without synchronization, so two runtimes built at once race on it.
-var newRuntimeMu sync.Mutex
+// wazeroInitMu guards the first access to wazero v1.12.0's unsynchronized
+// version cache. Both the runtime and disk cache constructors access it.
+var wazeroInitMu sync.Mutex
 
 // Runtime compiles and runs function modules. It is safe for concurrent use.
 type Runtime struct {
@@ -118,7 +117,9 @@ func NewCompilationCache(dir string) (*CompilationCache, error) {
 	if dir == "" {
 		return &CompilationCache{c: wazero.NewCompilationCache()}, nil
 	}
+	wazeroInitMu.Lock()
 	c, err := wazero.NewCompilationCacheWithDir(dir)
+	wazeroInitMu.Unlock()
 	if err != nil {
 		return nil, fmt.Errorf("function: compilation cache in %s: %w", dir, err)
 	}
@@ -150,9 +151,9 @@ func NewRuntime(ctx context.Context, limits Limits, opts ...RuntimeOption) (*Run
 	for _, opt := range opts {
 		opt(&cfg)
 	}
-	newRuntimeMu.Lock()
+	wazeroInitMu.Lock()
 	rt := wazero.NewRuntimeWithConfig(ctx, cfg)
-	newRuntimeMu.Unlock()
+	wazeroInitMu.Unlock()
 	if _, err := wasi_snapshot_preview1.Instantiate(ctx, rt); err != nil {
 		_ = rt.Close(ctx)
 		return nil, fmt.Errorf("function: start WASI: %w", err)

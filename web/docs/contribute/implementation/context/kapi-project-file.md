@@ -796,10 +796,17 @@ Kapi Desktop at `apps/kapi-desktop/`:
 - Resolves content patterns against the filesystem via `App.MatchContent(tabID)`,
   using the same `core/project` glob expansion the CLI relies on for `extract` /
   `merge`; pattern resolution is shared framework code that every surface uses
-- Stores recent files (`recent.json`) and settings (`settings.json`) in its own
-  config root (`~/.config/kapi-desktop` on Linux,
-  `~/Library/Application Support/kapi-desktop` on macOS), overridable with
-  `KAPI_DESKTOP_CONFIG_DIR` (`apps/kapi-desktop/backend/paths.go`)
+- Lists recent folders from the workspace registry through
+  `App.ListWorkspaceProjects` (`apps/kapi-desktop/backend/workspacehome.go`)
+- Stores preferences and the tabs to reopen in `settings.json`. Set
+  `KAPI_DESKTOP_CONFIG_DIR` to override the default folder,
+  `~/.config/kapi-desktop` on Linux or
+  `~/Library/Application Support/kapi-desktop` on macOS.
+
+At startup, `settingsStore.load` (`apps/kapi-desktop/backend/settings.go`)
+keeps defaults for fields an older file omits. If the JSON is malformed or
+a field has an incompatible type, it keeps all defaults. Loading leaves
+the file untouched until the next save.
 
 ## Code map {#code-map}
 

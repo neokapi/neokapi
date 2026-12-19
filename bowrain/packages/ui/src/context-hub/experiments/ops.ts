@@ -13,6 +13,7 @@ import type {
   TermUpdatePayload,
   TermRemovePayload,
   TermStatusPayload,
+  ConceptRelation,
   RelationAddPayload,
   RelationRemovePayload,
 } from "../../types/brand-graph";
@@ -49,7 +50,9 @@ export function isGovernedOp(op: ChangeSetOp): boolean {
     }
     case "relation.add": {
       const p = op.payload as RelationAddPayload;
-      return p.relation.relation_type === "REPLACED_BY";
+      return (
+        p.relation.relation_type === "REPLACED_BY" || p.replaces?.relation_type === "REPLACED_BY"
+      );
     }
     case "concept.update": {
       // Setting or clearing do-not-translate changes what the checks hold every
@@ -120,6 +123,23 @@ export function opCategory(op: OpType): OpCategory {
     default:
       return "concept";
   }
+}
+
+/** A relation as a phrase, with its note and validity when it has them. */
+function relationText(r: ConceptRelation): string {
+  const phrase = RELATION_PHRASE[r.relation_type] ?? r.relation_type;
+  const limits = [
+    r.validity?.valid_from && `from ${r.validity.valid_from}`,
+    r.validity?.valid_to && `to ${r.validity.valid_to}`,
+    ...Object.entries(r.validity?.tags ?? {}).map(([k, v]) => `${k}: ${v}`),
+  ].filter(Boolean);
+  return [
+    `${r.source_id} ${phrase} ${r.target_id}`,
+    r.note && `(${r.note})`,
+    limits.length > 0 && `[${limits.join(", ")}]`,
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
 
 /** Decompose an op into a legible diff row. */
@@ -221,13 +241,15 @@ export function opDiffRow(op: ChangeSetOp): OpDiffRow {
     }
     case "relation.add": {
       const p = op.payload as RelationAddPayload;
-      const phrase = RELATION_PHRASE[p.relation.relation_type] ?? p.relation.relation_type;
-      return {
-        ...base,
-        verb: "Add relation",
-        summary: `${p.relation.source_id} ${phrase} ${p.relation.target_id}`,
-        tone: "default",
-      };
+      if (p.replaces) {
+        return {
+          ...base,
+          verb: "Change relation",
+          summary: `${relationText(p.replaces)} → ${relationText(p.relation)}`,
+          tone: "default",
+        };
+      }
+      return { ...base, verb: "Add relation", summary: relationText(p.relation), tone: "default" };
     }
     case "relation.remove": {
       const p = op.payload as RelationRemovePayload;

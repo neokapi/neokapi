@@ -40,7 +40,11 @@ export function ReviewsPanel({ changeset }: ReviewsPanelProps) {
   const [comment, setComment] = useState("");
 
   const isReviewing = changeset.status === "in_review";
-  const isAuthor = !!currentUserId && currentUserId === changeset.created_by;
+  // Whoever wrote one of the ops is an author too.
+  const isAuthor =
+    !!currentUserId &&
+    (currentUserId === changeset.created_by ||
+      changeset.ops.some((op) => op.created_by === currentUserId));
   // The server sets this rather than the client, because it holds the whole
   // membership.
   // Treating it as the single source keeps the button and the rule in step.
