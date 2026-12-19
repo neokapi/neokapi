@@ -37,12 +37,21 @@ func nextOpID() string {
 func pushOp(t *testing.T, cs *bstore.PostgresStore, projectID, member string) func(workspace.Op, error) {
 	return func(op workspace.Op, err error) {
 		t.Helper()
+		pushOpID(t, cs, projectID, member)(op, err)
+	}
+}
+
+// pushOpID is pushOp, returning the id the operation was pushed under.
+func pushOpID(t *testing.T, cs *bstore.PostgresStore, projectID, member string) func(workspace.Op, error) string {
+	return func(op workspace.Op, err error) string {
+		t.Helper()
 		require.NoError(t, err)
 		op.ID = nextOpID()
 		data, err := workspace.EncodeSegment([]workspace.Op{op})
 		require.NoError(t, err)
 		accept(t, cs, fixtureGate, projectID, platstore.Pusher{UserID: member},
 			platstore.ContextObject{Name: workspace.SegmentName("kapi"+member, op.ID), Data: data}, op.ID)
+		return op.ID
 	}
 }
 
@@ -120,7 +129,8 @@ func TestReadModel_ScopeWideningAndTheReviewGate(t *testing.T) {
 	materialize()
 	assert.Equal(t, map[string][2]string{"c-berth": {"approved", "workspace"}}, rows(t, tb))
 
-	// The manager keeps the translator's suggestion: it takes effect.
+	// The manager keeps the translator's suggestion. The keep bans a term,
+	// so it waits for review, and takes effect once approved.
 	rd, err := rec.ProjectLog(ctx, cs.DB(), "p-a", keyA)
 	require.NoError(t, err)
 	reader := rd.Reader
@@ -131,7 +141,10 @@ func TestReadModel_ScopeWideningAndTheReviewGate(t *testing.T) {
 		}
 	}
 	require.NotEmpty(t, viewers.ID, "the translator's suggestion")
-	pushOp(t, cs, "p-a", "ann")(projector.KeepSuggestion(ctx, reader, viewers, at))
+	keep := pushOpID(t, cs, "p-a", "ann")(projector.KeepSuggestion(ctx, reader, viewers, at))
+	materialize()
+	assert.Equal(t, map[string][2]string{"c-berth": {"approved", "workspace"}}, rows(t, tb), "the keep waits for review")
+	approve(t, cs, "p-a", keep)
 	materialize()
 	assert.Equal(t, map[string][2]string{"c-berth": {"forbidden", "workspace"}}, rows(t, tb))
 

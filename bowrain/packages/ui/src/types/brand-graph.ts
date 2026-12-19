@@ -241,7 +241,27 @@ export type OpType =
   | "term.remove"
   | "term.status"
   | "relation.add"
-  | "relation.remove";
+  | "relation.remove"
+  | "log.release";
+
+/**
+ * The payload of "log.release": operations of a project's context log that
+ * wait for review, and what they change of the governed rules in force. Only
+ * the server writes one; merging the change-set puts them in force.
+ */
+export interface LogReleasePayload {
+  project_id: string;
+  ops: string[];
+  changes: {
+    kind: string;
+    id?: string;
+    locale?: string;
+    text?: string;
+    before?: string;
+    after?: string;
+  }[];
+  digest: string;
+}
 
 export interface ConceptCreatePayload {
   concept: GraphConcept;
@@ -309,7 +329,8 @@ export type ChangeSetOpPayload =
   | TermRemovePayload
   | TermStatusPayload
   | RelationAddPayload
-  | RelationRemovePayload;
+  | RelationRemovePayload
+  | LogReleasePayload;
 
 /** One ordered op within a change-set (knowledge.ChangeSetOp). */
 export interface ChangeSetOp {

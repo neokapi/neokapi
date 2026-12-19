@@ -85,6 +85,46 @@ type conceptSnapshot struct {
 	Deleted   bool                        `json:"deleted,omitempty"`
 }
 
+// MergeGate checks, before anything is written, that cs may merge: its
+// status, and for a governed change-set an approval that separation of
+// duties admits. A caller that writes more than the engine does in a merge
+// (a server releasing what waits in a log) asks it first, naming in also the
+// authors the change-set's rows do not (AuthoredBy).
+func MergeGate(ctx context.Context, store Store, workspaceID string, cs ChangeSet, also ...string) error {
+	ptrs, err := store.ListOps(ctx, workspaceID, cs.ID)
+	if err != nil {
+		return fmt.Errorf("list ops of change-set %q: %w", cs.ID, err)
+	}
+	ops := make([]ChangeSetOp, 0, len(ptrs))
+	for _, p := range ptrs {
+		if p != nil {
+			ops = append(ops, *p)
+		}
+	}
+	reviews, err := loadReviews(ctx, store, workspaceID, cs.ID)
+	if err != nil {
+		return err
+	}
+	governed, err := ChangeSetIsGoverned(ops)
+	if err != nil {
+		return fmt.Errorf("classify change-set %q: %w", cs.ID, err)
+	}
+	if err := CanMerge(cs, ops, governed, reviews, also...); err != nil {
+		return fmt.Errorf("change-set %q is not mergeable: %w", cs.ID, &notMergeable{err})
+	}
+	return nil
+}
+
+// ErrNotMergeable is the merge gate's refusal (MergeGate).
+var ErrNotMergeable = errors.New("knowledge: change-set is not mergeable")
+
+type notMergeable struct{ reason error }
+
+func (e *notMergeable) Error() string { return e.reason.Error() }
+func (e *notMergeable) Unwrap() []error {
+	return []error{ErrNotMergeable, e.reason}
+}
+
 // MergeChangeSet checks approvals, revisions and proposed term transitions
 // before writing to the workspace. It applies the operations in order,
 // records one revision per affected concept, marks the change-set merged
@@ -113,7 +153,7 @@ func (e *Engine) MergeChangeSet(ctx context.Context, workspaceID string, store S
 		return nil, fmt.Errorf("classify change-set %q: %w", cs.ID, err)
 	}
 	if err := CanMerge(cs, ops, governed, reviews); err != nil {
-		return nil, fmt.Errorf("change-set %q is not mergeable: %w", cs.ID, err)
+		return nil, fmt.Errorf("change-set %q is not mergeable: %w", cs.ID, &notMergeable{err})
 	}
 
 	res := &MergeResult{ChangeSetID: cs.ID}

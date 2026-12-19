@@ -128,6 +128,24 @@ func applyPushLedger(ctx context.Context, tx store.PushApplier, projectID, actor
 	return out, carried, nil
 }
 
+// pushRelease is what of a project's context log waits for review and was
+// sent by the pusher actor, with what it changes of the governed rules in
+// force, read on the push's transaction. It is nil when nothing waits.
+func pushRelease(ctx context.Context, tx store.PushApplier, projectID, actor string) (*knowledge.LogReleasePayload, error) {
+	raw, err := tx.ContextTx().ContextKey(ctx, projectID)
+	if err != nil {
+		return nil, fmt.Errorf("read the project's context key: %w", err)
+	}
+	if raw == "" {
+		return nil, nil
+	}
+	p, err := pushPrincipal(ctx, projectID, actor)
+	if err != nil {
+		return nil, err
+	}
+	return termspush.WaitingRelease(ctx, tx.ContextTx(), admission.Project{ID: projectID, Key: workspace.ProjectKey(raw)}, p.Pusher().UserID)
+}
+
 // carriedTerms is what the ledger's operations leave in the terms store: the
 // last version of each concept and relation they put and do not delete.
 func carriedTerms(ctx context.Context, l pushLedger, ops []workspace.Op) (termspush.Carried, error) {
@@ -227,12 +245,19 @@ type pushTerms struct {
 	Actor string
 	// Carried is what the push's context ledger carries of the same edits.
 	Carried termspush.Carried
+	// Release is what of the project's log waits for the pusher's review.
+	Release *knowledge.LogReleasePayload
 }
 
 // applyPushTerms applies the terminology edits on the transition's terms and
 // knowledge stores.
 func applyPushTerms(ctx context.Context, st PushStores, slug, workspaceID, projectID, stream string, t pushTerms) (*termspush.Result, error) {
-	if t.Edits.Empty() {
+	if t.Release != nil && (st.Terms == nil || st.Knowledge == nil || slug == "") {
+		// No change-set can be proposed here: what waits is reviewed on the
+		// project's suggestions instead.
+		t.Release = nil
+	}
+	if t.Edits.Empty() && t.Release == nil {
 		return nil, nil
 	}
 	if st.Terms == nil {
@@ -256,6 +281,7 @@ func applyPushTerms(ctx context.Context, st PushStores, slug, workspaceID, proje
 		Actor:       t.Author,
 		OnBehalfOf:  t.OnBehalfOf,
 		Carried:     t.Carried,
+		Release:     t.Release,
 	}, t.Edits)
 }
 

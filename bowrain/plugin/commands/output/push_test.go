@@ -200,6 +200,28 @@ func TestPushOutput_FormatText_VoiceLine(t *testing.T) {
 			},
 		},
 		{
+			// A governed term the push changed waits for review: the report
+			// names the term, the change-set it waits in and where to review
+			// it, even when the push proposed no operation of its own.
+			name: "terms that wait name their change-set",
+			out: PushOutput{
+				BlocksPushed: 1,
+				TermsWaiting: []string{"banword", "otherword"},
+				ChangesetID:  "cs-9",
+				ChangesetURL: "https://bowrain.cloud/acme/context/changes/cs-9",
+			},
+			contains: []string{
+				"Terms: 2 terms wait for review in change-set cs-9: banword, otherword",
+				"Review it at https://bowrain.cloud/acme/context/changes/cs-9",
+			},
+			absent: []string{"governed edit(s)"},
+		},
+		{
+			name:     "one term that waits",
+			out:      PushOutput{BlocksPushed: 1, TermsWaiting: []string{"banword"}, ChangesetID: "cs-9"},
+			contains: []string{"Terms: 1 term waits for review in change-set cs-9: banword"},
+		},
+		{
 			name:   "nothing undeclared, no line",
 			out:    PushOutput{BlocksPushed: 1},
 			absent: []string{"no longer declares"},

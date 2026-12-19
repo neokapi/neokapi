@@ -289,7 +289,7 @@ stores the context layout's objects at `/api/v1/<ws>/<project>/context/objects`:
 | `…/context/objects?dir=<dir>&since=<position>` | GET | `{names: [...], position, changes}` |
 | `…/context/objects/<name>` | GET | the object's bytes |
 | `…/context/objects/read?names=<a,b,…>` | GET | framed objects, `Content-Type: application/vnd.kapi.context-objects` |
-| `…/context/objects` | POST | `{objects: [{name, data}]}`, data base64; one transaction per batch |
+| `…/context/objects` | POST | `{objects: [{name, data}]}`, data base64; one transaction per batch. 204, or 200 `{terms: {changeset_id, waiting, …}}` when governed terms of the pusher's wait for review |
 
 A list with `since`, empty or not, returns the `position` to send next time.
 With `changes: true`, `names` contains only the objects created since the
@@ -298,6 +298,15 @@ was empty, or the server does not recognise the position. A position is opaque
 to the client. The PostgreSQL store uses a transaction id
 (`context_objects.written_xid`), as it does for the decision ledger, so a write
 that commits late is still listed. An object can be listed twice.
+
+A 200 answer to a write is the push's terms outcome (`venue.PushTermsOutcome`):
+`changeset_id` names the pusher's open change-set for the project and
+`waiting` names every governed term of theirs that waits in it, not only those
+of this batch. The client keeps the latest answer of a sync
+(`contextremote.Remote.WaitingForReview`), and the review page is
+`<server>/<ws>/context/changes/<changeset_id>`. The change-set holds the
+release as one `log.release` operation, `{project_id, ops, changes, digest}`,
+which only the server writes: a client operation of that type is refused.
 
 A read requests at most 200 names and about 6 KiB of query. The response is a
 sequence of frames in name order: a 4-byte big-endian name length, the name, an
