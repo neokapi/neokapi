@@ -504,10 +504,18 @@ func (s *PostgresAuthStore) IncrementInviteUseCount(ctx context.Context, inviteI
 	return nil
 }
 
-func (s *PostgresAuthStore) DeleteInvite(ctx context.Context, inviteID string) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM workspace_invites WHERE id = $1`, inviteID)
+// DeleteInvite removes an invitation of workspaceID. An invitation that does
+// not exist, or belongs to another workspace, is ErrInviteNotFound.
+func (s *PostgresAuthStore) DeleteInvite(ctx context.Context, workspaceID, inviteID string) error {
+	res, err := s.db.ExecContext(ctx,
+		`DELETE FROM workspace_invites WHERE id = $1 AND workspace_id = $2`, inviteID, workspaceID)
 	if err != nil {
 		return fmt.Errorf("delete invite: %w", err)
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return fmt.Errorf("delete invite: %w", err)
+	} else if n == 0 {
+		return ErrInviteNotFound
 	}
 	return nil
 }
