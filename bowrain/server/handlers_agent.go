@@ -1,6 +1,7 @@
 package server
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/labstack/echo/v5"
 	"github.com/neokapi/neokapi/bowrain/billing"
+	platagent "github.com/neokapi/neokapi/bowrain/core/agent"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/service"
@@ -43,6 +45,42 @@ func (s *Server) HandleCreateBravoConversation(c *echo.Context) error {
 	}
 
 	return c.JSON(http.StatusCreated, conv)
+}
+
+// conversationOwner is the caller, in the request's workspace: the only owner
+// whose conversations a request can reach.
+func conversationOwner(c *echo.Context) platagent.Owner {
+	wsID, _ := c.Get("workspace_id").(string)
+	userID, _ := c.Get("user_id").(string)
+	return platagent.Owner{WorkspaceID: wsID, UserID: userID}
+}
+
+// callersConversation loads the conversation the path names when the caller
+// owns it in this workspace. Any other conversation answers 404, the same as
+// one that does not exist, and the error is errAnswered.
+func (s *Server) callersConversation(c *echo.Context) (*platagent.Conversation, error) {
+	conv, err := s.AgentService.GetConversation(c.Request().Context(), conversationOwner(c), c.Param("id"))
+	if errors.Is(err, platagent.ErrConversationNotFound) {
+		_ = apiErr(c, http.StatusNotFound, "conversation not found")
+		return nil, errAnswered
+	}
+	if err != nil {
+		_ = serverErr(c, err)
+		return nil, errAnswered
+	}
+	return conv, nil
+}
+
+// agentErr answers a service error: a conversation or tool call the caller
+// does not own is 404, anything else a server error.
+func agentErr(c *echo.Context, err error) error {
+	if errors.Is(err, platagent.ErrConversationNotFound) {
+		return apiErr(c, http.StatusNotFound, "conversation not found")
+	}
+	if errors.Is(err, platagent.ErrToolCallNotFound) {
+		return apiErr(c, http.StatusNotFound, "tool call not found")
+	}
+	return serverErr(c, err)
 }
 
 // HandleListBravoConversations lists conversations for the current user.
@@ -82,14 +120,13 @@ func (s *Server) HandleGetBravoConversation(c *echo.Context) error {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "agent not configured"})
 	}
 
-	convID := c.Param("id")
-	conv, err := s.AgentService.GetConversation(c.Request().Context(), convID)
+	conv, err := s.callersConversation(c)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "conversation not found"})
+		return nil
 	}
 
 	// Fetch recent messages.
-	msgs, err := s.AgentService.ListMessages(c.Request().Context(), convID, 50, 0)
+	msgs, err := s.AgentService.ListMessages(c.Request().Context(), conversationOwner(c), conv.ID, 50, 0)
 	if err != nil {
 		msgs = nil
 	}
@@ -106,9 +143,8 @@ func (s *Server) HandleDeleteBravoConversation(c *echo.Context) error {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "agent not configured"})
 	}
 
-	convID := c.Param("id")
-	if err := s.AgentService.DeleteConversation(c.Request().Context(), convID); err != nil {
-		return serverErr(c, err)
+	if err := s.AgentService.DeleteConversation(c.Request().Context(), conversationOwner(c), c.Param("id")); err != nil {
+		return agentErr(c, err)
 	}
 	return c.NoContent(http.StatusNoContent)
 }
@@ -146,6 +182,11 @@ func (s *Server) HandleSendBravoMessage(c *echo.Context) error {
 	}
 	if req.Content == "" {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "content is required"})
+	}
+	// The conversation is checked before a session grant is written for it
+	// or a stream is opened.
+	if _, err := s.callersConversation(c); err != nil {
+		return nil
 	}
 
 	// SSE streaming mode.
@@ -222,9 +263,9 @@ func (s *Server) HandleSendBravoMessage(c *echo.Context) error {
 	}
 
 	// JSON mode (backward-compatible with Phase 1 clients).
-	userMsg, assistantMsg, err := s.AgentService.SendMessage(c.Request().Context(), convID, userID, req.Content)
+	userMsg, assistantMsg, err := s.AgentService.SendMessage(c.Request().Context(), conversationOwner(c), convID, req.Content)
 	if err != nil {
-		return serverErr(c, err)
+		return agentErr(c, err)
 	}
 
 	return c.JSON(http.StatusOK, map[string]any{
@@ -243,9 +284,9 @@ func (s *Server) HandleListBravoMessages(c *echo.Context) error {
 	limit, _ := strconv.Atoi(c.QueryParam("limit"))
 	offset, _ := strconv.Atoi(c.QueryParam("offset"))
 
-	msgs, err := s.AgentService.ListMessages(c.Request().Context(), convID, limit, offset)
+	msgs, err := s.AgentService.ListMessages(c.Request().Context(), conversationOwner(c), convID, limit, offset)
 	if err != nil {
-		return serverErr(c, err)
+		return agentErr(c, err)
 	}
 
 	return c.JSON(http.StatusOK, map[string]any{"messages": msgs})
@@ -261,12 +302,8 @@ func (s *Server) HandleApproveBravoToolCall(c *echo.Context) error {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "agent not configured"})
 	}
 
-	convID := c.Param("id")
-	tcID := c.Param("tcid")
-	userID := c.Get("user_id").(string)
-
-	if err := s.AgentService.ApproveToolCall(c.Request().Context(), convID, tcID, userID); err != nil {
-		return serverErr(c, err)
+	if err := s.AgentService.ApproveToolCall(c.Request().Context(), conversationOwner(c), c.Param("id"), c.Param("tcid")); err != nil {
+		return agentErr(c, err)
 	}
 	return c.JSON(http.StatusOK, map[string]string{"status": "approved"})
 }
@@ -277,12 +314,8 @@ func (s *Server) HandleDenyBravoToolCall(c *echo.Context) error {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "agent not configured"})
 	}
 
-	convID := c.Param("id")
-	tcID := c.Param("tcid")
-	userID := c.Get("user_id").(string)
-
-	if err := s.AgentService.DenyToolCall(c.Request().Context(), convID, tcID, userID); err != nil {
-		return serverErr(c, err)
+	if err := s.AgentService.DenyToolCall(c.Request().Context(), conversationOwner(c), c.Param("id"), c.Param("tcid")); err != nil {
+		return agentErr(c, err)
 	}
 	return c.JSON(http.StatusOK, map[string]string{"status": "denied"})
 }
@@ -297,9 +330,8 @@ func (s *Server) HandleCancelBravoConversation(c *echo.Context) error {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "agent not configured"})
 	}
 
-	convID := c.Param("id")
-	if err := s.AgentService.CancelConversation(c.Request().Context(), convID); err != nil {
-		return serverErr(c, err)
+	if err := s.AgentService.CancelConversation(c.Request().Context(), conversationOwner(c), c.Param("id")); err != nil {
+		return agentErr(c, err)
 	}
 	return c.JSON(http.StatusOK, map[string]string{"status": "cancelled"})
 }
@@ -314,6 +346,14 @@ func (s *Server) HandleCancelBravoConversation(c *echo.Context) error {
 func (s *Server) HandleUpdateBravoMode(c *echo.Context) error {
 	if s.SessionStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "session store not configured"})
+	}
+	// A grant is written only for the caller's own conversation, and there
+	// is none without the agent.
+	if s.AgentService == nil {
+		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "agent not configured"})
+	}
+	if _, err := s.callersConversation(c); err != nil {
+		return nil
 	}
 
 	convID := c.Param("id")

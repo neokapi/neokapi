@@ -50,11 +50,16 @@ func (s *Store) CreateConversation(ctx context.Context, conv *platagent.Conversa
 	return err
 }
 
-func (s *Store) GetConversation(ctx context.Context, convID string) (*platagent.Conversation, error) {
+func (s *Store) GetConversation(ctx context.Context, owner platagent.Owner, convID string) (*platagent.Conversation, error) {
 	row := s.db.QueryRowContext(ctx,
 		`SELECT id, workspace_id, user_id, project_id, title, status, created_at, updated_at
-		 FROM agent_conversations WHERE id = $1`, convID)
-	return scanConversation(row)
+		 FROM agent_conversations WHERE id = $1 AND workspace_id = $2 AND user_id = $3`,
+		convID, owner.WorkspaceID, owner.UserID)
+	conv, err := scanConversation(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, platagent.ErrConversationNotFound
+	}
+	return conv, err
 }
 
 func (s *Store) ListConversations(ctx context.Context, workspaceID, userID string, limit, offset int) ([]*platagent.Conversation, int, error) {
@@ -94,46 +99,50 @@ func (s *Store) ListConversations(ctx context.Context, workspaceID, userID strin
 
 func (s *Store) UpdateConversation(ctx context.Context, conv *platagent.Conversation) error {
 	conv.UpdatedAt = time.Now().UTC()
-	_, err := s.db.ExecContext(ctx,
-		`UPDATE agent_conversations SET title = $1, status = $2, project_id = $3, updated_at = $4 WHERE id = $5`,
-		conv.Title, string(conv.Status), conv.ProjectID, conv.UpdatedAt, conv.ID)
-	return err
+	r, err := s.db.ExecContext(ctx,
+		`UPDATE agent_conversations SET title = $1, status = $2, project_id = $3, updated_at = $4
+		 WHERE id = $5 AND workspace_id = $6 AND user_id = $7`,
+		conv.Title, string(conv.Status), conv.ProjectID, conv.UpdatedAt, conv.ID, conv.WorkspaceID, conv.UserID)
+	return oneRow(r, err, platagent.ErrConversationNotFound)
 }
 
-func (s *Store) DeleteConversation(ctx context.Context, convID string) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM agent_conversations WHERE id = $1`, convID)
-	return err
+func (s *Store) DeleteConversation(ctx context.Context, owner platagent.Owner, convID string) error {
+	r, err := s.db.ExecContext(ctx,
+		`DELETE FROM agent_conversations WHERE id = $1 AND workspace_id = $2 AND user_id = $3`,
+		convID, owner.WorkspaceID, owner.UserID)
+	return oneRow(r, err, platagent.ErrConversationNotFound)
 }
 
 // ---------------------------------------------------------------------------
 // Messages
 // ---------------------------------------------------------------------------
 
-func (s *Store) AddMessage(ctx context.Context, msg *platagent.Message) error {
+func (s *Store) AddMessage(ctx context.Context, owner platagent.Owner, msg *platagent.Message) error {
 	if msg.ID == "" {
 		msg.ID = id.New()
 	}
 	msg.CreatedAt = time.Now().UTC()
 
-	_, err := s.db.ExecContext(ctx,
+	r, err := s.db.ExecContext(ctx,
 		`INSERT INTO agent_messages (id, conversation_id, role, content, input_tokens, output_tokens, created_at)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+		 SELECT $1, c.id, $3, $4, $5, $6, $7 FROM agent_conversations c
+		 WHERE c.id = $2 AND c.workspace_id = $8 AND c.user_id = $9`,
 		msg.ID, msg.ConversationID, string(msg.Role), msg.Content,
-		msg.InputTokens, msg.OutputTokens, msg.CreatedAt)
-	return err
+		msg.InputTokens, msg.OutputTokens, msg.CreatedAt, owner.WorkspaceID, owner.UserID)
+	return oneRow(r, err, platagent.ErrConversationNotFound)
 }
 
-func (s *Store) ListMessages(ctx context.Context, conversationID string, limit, offset int) ([]*platagent.Message, error) {
+func (s *Store) ListMessages(ctx context.Context, owner platagent.Owner, conversationID string, limit, offset int) ([]*platagent.Message, error) {
 	if limit <= 0 {
 		limit = 50
 	}
 
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT id, conversation_id, role, content, input_tokens, output_tokens, created_at
-		 FROM agent_messages
-		 WHERE conversation_id = $1
-		 ORDER BY created_at ASC LIMIT $2 OFFSET $3`,
-		conversationID, limit, offset)
+		`SELECT m.id, m.conversation_id, m.role, m.content, m.input_tokens, m.output_tokens, m.created_at
+		 FROM agent_messages m JOIN agent_conversations c ON c.id = m.conversation_id
+		 WHERE m.conversation_id = $1 AND c.workspace_id = $4 AND c.user_id = $5
+		 ORDER BY m.created_at ASC LIMIT $2 OFFSET $3`,
+		conversationID, limit, offset, owner.WorkspaceID, owner.UserID)
 	if err != nil {
 		return nil, err
 	}
@@ -208,15 +217,34 @@ func (s *Store) AddToolCall(ctx context.Context, tc *platagent.ToolCall) error {
 	return err
 }
 
-func (s *Store) UpdateToolCall(ctx context.Context, tc *platagent.ToolCall) error {
+func (s *Store) UpdateToolCall(ctx context.Context, owner platagent.Owner, conversationID string, tc *platagent.ToolCall) error {
 	output := tc.Output
 	if len(output) == 0 {
 		output = json.RawMessage("{}")
 	}
-	_, err := s.db.ExecContext(ctx,
-		`UPDATE agent_tool_calls SET output = $1, status = $2, duration = $3, error = $4 WHERE id = $5`,
-		string(output), string(tc.Status), int64(tc.Duration), tc.Error, tc.ID)
-	return err
+	r, err := s.db.ExecContext(ctx,
+		`UPDATE agent_tool_calls SET output = $1, status = $2, duration = $3, error = $4
+		 WHERE id = $5 AND message_id IN (
+		   SELECT m.id FROM agent_messages m JOIN agent_conversations c ON c.id = m.conversation_id
+		   WHERE c.id = $6 AND c.workspace_id = $7 AND c.user_id = $8)`,
+		string(output), string(tc.Status), int64(tc.Duration), tc.Error, tc.ID,
+		conversationID, owner.WorkspaceID, owner.UserID)
+	return oneRow(r, err, platagent.ErrToolCallNotFound)
+}
+
+// oneRow turns a write that matched no row into notFound.
+func oneRow(r sql.Result, err error, notFound error) error {
+	if err != nil {
+		return err
+	}
+	n, err := r.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return notFound
+	}
+	return nil
 }
 
 // ---------------------------------------------------------------------------

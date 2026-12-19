@@ -191,6 +191,21 @@ func (s *Server) promoteOverlayDecisions(ctx context.Context, proj *platstore.Pr
 	return out.carried, out.dropped + dropped, len(out.waiting), nil
 }
 
+// decidedSince is why a decision is not carried onto a unit whose own record
+// on main stands against it.
+const decidedSince = "main's own decision on the unit stands"
+
+// mainStands reports whether main's own record of a held decision's unit
+// stands against it (platstore.Verdict.Replaces).
+func mainStands(onMain map[platstore.DecisionKey]platstore.DecisionProvenance, h heldDecision) bool {
+	p, ok := onMain[h.key()]
+	if !ok {
+		return false
+	}
+	held := platstore.Verdict{Decision: p.Verdict, At: p.VerdictAt, Written: p.UpdatedAt}
+	return !(platstore.Verdict{Decision: h.d, At: h.reviewedAt}).Replaces(held)
+}
+
 // carryOntoMain judges held decisions against main and writes those main
 // takes onto its ledger. A decision on content main does not hold yet is
 // returned as waiting; every other decision is settled, carried or dropped.
@@ -198,10 +213,6 @@ func (s *Server) carryOntoMain(ctx context.Context, proj *platstore.Project, lis
 	var out carryOutcome
 	if len(list) == 0 {
 		return out, nil
-	}
-	ledger, ok := s.ContentStore.(platstore.DecisionStore)
-	if !ok {
-		return out, errors.New("this server keeps no decision ledger")
 	}
 	blocks, ok := s.ContentStore.(platstore.BlockWriteStore)
 	if !ok {
@@ -249,8 +260,8 @@ func (s *Server) carryOntoMain(ctx context.Context, proj *platstore.Project, lis
 			switch {
 			case platstore.TargetRevision(msb, model.LocaleID(h.d.Variant)) != h.d.Revision:
 				drop(h, "main holds another translation")
-			case onMainBy[h.key()].UpdatedAt.After(h.reviewedAt):
-				drop(h, "main decided the unit after the review")
+			case mainStands(onMainBy, h):
+				drop(h, decidedSince)
 			default:
 				byDecider[h.reviewedBy] = append(byDecider[h.reviewedBy], candidate{h: h, blockID: msb.Block.ID})
 			}
@@ -277,8 +288,8 @@ func (s *Server) carryOntoMain(ctx context.Context, proj *platstore.Project, lis
 	}
 	// Then main's gate, once per decider, over main's blocks.
 	now := time.Now().UTC().Format(time.RFC3339Nano)
-	var carry []venue.UnitDecision
-	var carryKeys []platstore.DecisionKey
+	var carry []platstore.CarriedDecision
+	taken := map[platstore.DecisionKey]heldDecision{}
 	for _, by := range slices.Sorted(maps.Keys(byDecider)) {
 		cands := byDecider[by]
 		blockIDs := make([]string, 0, len(cands))
@@ -296,24 +307,33 @@ func (s *Server) carryOntoMain(ctx context.Context, proj *platstore.Project, lis
 				continue
 			}
 			d := c.h.d
-			carry = append(carry, venue.UnitDecision{
-				ProjectID: proj.ID, Stream: mainStream,
-				ItemName: d.ItemName, Unit: d.Unit, Variant: d.Variant,
-				Revision: d.Revision, ReviewState: d.ReviewState, Status: d.Status, Note: d.Note,
-				DecidedBy: g.attribution, DecidedAt: now, Updated: now,
+			carry = append(carry, platstore.CarriedDecision{
+				Decision: venue.UnitDecision{
+					ProjectID: proj.ID, Stream: mainStream,
+					ItemName: d.ItemName, Unit: d.Unit, Variant: d.Variant,
+					Revision: d.Revision, ReviewState: d.ReviewState, Status: d.Status, Note: d.Note,
+					DecidedBy: g.attribution, DecidedAt: now, Updated: now,
+				},
+				ReviewedAt: c.h.reviewedAt,
 			})
-			carryKeys = append(carryKeys, c.h.key())
+			taken[c.h.key()] = c.h
 		}
 	}
 	if len(carry) == 0 {
 		return out, nil
 	}
-	n, err := ledger.UpsertUnitDecisions(ctx, proj.ID, mainStream, carry)
+	// Main can have decided a unit since it was read above. The store compares
+	// again as it writes, and main's later record stands.
+	n, later, err := provenance.CarryDecisions(ctx, proj.ID, mainStream, carry)
 	if err != nil {
 		return out, err
 	}
 	out.carried = n
-	out.settled = append(out.settled, carryKeys...)
+	for _, k := range later {
+		drop(taken[k], decidedSince)
+		delete(taken, k)
+	}
+	out.settled = append(out.settled, slices.Collect(maps.Keys(taken))...)
 	return out, nil
 }
 

@@ -225,12 +225,23 @@ func (c *Connector) checkoutKeyed(ctx context.Context, pulled []venue.UnitDecisi
 // does not parse is skipped, which is not fatal, and the count says the
 // reviewer's verdict is missing from this checkout.
 func (c *Connector) recordPulledDecisions(ctx context.Context, pulled []venue.UnitDecision) (recorded, skipped int, err error) {
-	if len(pulled) == 0 {
-		return 0, 0, nil
-	}
 	st, err := c.workingStore(ctx)
 	if err != nil {
 		return 0, 0, fmt.Errorf("open project state: %w", err)
+	}
+	// A record is filed under its document's key, as the change service files
+	// a decision made here (host.DocumentIndex.Scope), so the project holds one
+	// record for each unit. Records an earlier pull filed under the path move
+	// there first.
+	docs, err := c.app.DocumentIndex(ctx, c.project.Root)
+	if err != nil {
+		return 0, 0, fmt.Errorf("read the project's documents: %w", err)
+	}
+	if err := st.RekeyAddresses(ctx, docs.Key); err != nil {
+		return 0, 0, fmt.Errorf("file pulled records under their documents' keys: %w", err)
+	}
+	if len(pulled) == 0 {
+		return 0, 0, nil
 	}
 
 	for _, d := range pulled {
@@ -248,9 +259,13 @@ func (c *Connector) recordPulledDecisions(ctx context.Context, pulled []venue.Un
 		}
 		// A venue older than AgentHost sends the agent host inside the note.
 		d = venue.SplitNote(d)
-		k := state.Key{Scope: d.ItemName, Unit: d.Unit, Variant: variant}
+		scope := d.ItemName
+		if scope != "" && !reconcile.IsDocumentKey(scope) {
+			scope = docs.Key(scope)
+		}
+		k := state.Key{Scope: scope, Unit: d.Unit, Variant: variant}
 		if prev, ok := st.Get(ctx, k); ok {
-			if prev.Updated != "" && d.Updated != "" && d.Updated <= prev.Updated {
+			if prev.Updated != "" && d.Updated != "" && !state.UpdatedBefore(prev.Updated, d.Updated) {
 				continue // local record is as new or newer: leave it
 			}
 		}
@@ -276,7 +291,7 @@ func (c *Connector) recordPulledDecisions(ctx context.Context, pulled []venue.Un
 			},
 			GoverningFingerprint: d.GoverningFingerprint,
 			Updated:              d.Updated,
-			Scope:                d.ItemName,
+			Scope:                scope,
 		}
 		if err := st.RecordEntry(ctx, next, d.DecidedBy, state.OriginVenue); err != nil {
 			return recorded, skipped, fmt.Errorf("record block state %s/%s: %w", d.Unit, d.Variant, err)

@@ -69,6 +69,12 @@ Each writer follows from these rules:
   what the server produced. Those translations arrive as content, and the pull
   records their write in the block history. Where the source in the server's
   record is the source that the checkout has, the pull uses it as the basis.
+  The server names a record's item by path, and the pull files the record
+  under the document's key (`host.DocumentIndex.Key`), where the change
+  service files a decision made in the checkout. A pulled record replaces the
+  one under that key only when its `Updated` is later, compared as instants.
+  Each pull first moves records an earlier pull filed under a path to the key
+  (`WorkStore.RekeyAddresses`).
 - kapi writes a governing fingerprint read back from a content-memory bundle
   only to a decision.
 - If the server rejected a verdict, kapi withdraws it (a revocation entry),
@@ -154,8 +160,9 @@ extraction reads a document, the checkout's view records the document's
 content and its location (`project.DocumentAdopter`, implemented by the
 project pool). `WorkStore.AdoptDocuments` matches each read against the
 project's known documents. It moves the decisions filed under an address to
-the identity
-([document keys are recorded in the log](/contribute/architecture/context/block-state-and-decisions#document-keys-are-recorded-in-the-log)).
+the identity. Where the identity already holds a record for a unit, the record
+with the later `Updated` stays. At an equal or unknown time, the identity's
+record stays ([document keys are recorded in the log](/contribute/architecture/context/block-state-and-decisions#document-keys-are-recorded-in-the-log)).
 A run resolves the scope of every decision it records or reads through one
 `host.DocumentIndex`, read once from the store. A file that moves keeps its
 approvals. The path is the document's *address*. Where the project has no
@@ -531,6 +538,23 @@ The server changes nothing. It keeps the block's record, reports the rejection
 that it did not apply, and sends its record back. The project takes that
 record. If the server has no record, the project keeps the basis without the
 rejection.
+
+A server also orders verdicts by when it recorded them. The hosted server
+stores the time of each verdict in `unit_decisions.verdict_at`, which a write
+moves only when the record's status, review state, revision or basis changes;
+a note, an assignee or a draft mark leaves it. Rows written before the column
+existed hold NULL. A pull returns the time as `verdict_at` on each record. A
+pushed record that names a `verdict_at` other than the stored one, or names
+one where the stored time is NULL, is refused with `RefusedNewerVerdict`, and
+the report sends the stored record back. A record that names none is refused
+only where it states anything but a rejection for the revision and basis of a
+stored rejection; a block approved without a record, only where it approves
+them. A carry onto main compares
+`verdict_at`; where main's time is NULL, a rejection replaces an approval of
+the same wording and nothing else does, and otherwise the review replaces a
+record last written no later than the review. A fold of a moved file compares
+`verdict_at`; where either time is NULL, only a rejection replaces an approval
+of the same wording.
 
 A server also keeps a decision after its content is removed. Removing a file
 from a checkout does not change the record, which still contains the decision.

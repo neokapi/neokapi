@@ -67,7 +67,9 @@ func (s *SQLiteStore) UpsertUnitDecisions(ctx context.Context, projectID, stream
 	defer tx.Rollback() //nolint:errcheck // no-op after Commit; the commit error is what matters
 
 	changed := 0
-	now := time.Now().UTC().Format(time.RFC3339)
+	at := time.Now()
+	now := at.UTC().Format(time.RFC3339)
+	verdictStamp := bstore.FormatVerdictAt(at)
 	for _, d := range decisions {
 		if d.Unit == "" || d.Variant == "" {
 			continue
@@ -84,13 +86,14 @@ func (s *SQLiteStore) UpsertUnitDecisions(ctx context.Context, projectID, stream
 		var parked int
 		row := tx.QueryRowContext(ctx,
 			`SELECT status, revision, basis, review_state, decided_by, decided_at, note, reasons, agent_host, parked, assignee,
-				governing_fingerprint, updated, rejection_basis, rejection_count
+				governing_fingerprint, updated, rejection_basis, rejection_count, verdict_at
 			 FROM unit_decisions
 			 WHERE project_id=? AND stream=? AND item_id=? AND unit=? AND variant=?`,
 			projectID, stream, itemID, d.Unit, d.Variant)
+		var verdictAt sql.NullString
 		switch err := row.Scan(&old.Status, &old.Revision, &old.Basis, &old.ReviewState, &old.DecidedBy,
 			&old.DecidedAt, &old.Note, reasonsInto(&old.Reasons), &old.AgentHost, &parked, &old.Assignee, &old.GoverningFingerprint, &old.Updated,
-			&tally.Basis, &tally.Count); {
+			&tally.Basis, &tally.Count, &verdictAt); {
 		case err == nil:
 			old.Parked = parked != 0
 			haveOld = true
@@ -137,13 +140,18 @@ func (s *SQLiteStore) UpsertUnitDecisions(ctx context.Context, projectID, stream
 			}
 		}
 		tally = platstore.CountRejection(stored, tally, counted)
+		// The verdict time moves only with the verdict, as in the Postgres
+		// store.
+		if !haveOld || platstore.VerdictChanged(old, d) {
+			verdictAt = sql.NullString{String: verdictStamp, Valid: true}
+		}
 
 		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO unit_decisions
 				(project_id, stream, item_id, item_name, unit, variant, status, revision, basis,
 				 review_state, decided_by, decided_at, note, reasons, agent_host, parked, assignee, governing_fingerprint, updated, updated_at,
-				 rejection_basis, rejection_count)
-			 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+				 rejection_basis, rejection_count, verdict_at)
+			 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 			 ON CONFLICT (project_id, stream, item_id, unit, variant) DO UPDATE SET
 				item_name=excluded.item_name,
 				status=excluded.status, revision=excluded.revision, basis=excluded.basis,
@@ -151,10 +159,10 @@ func (s *SQLiteStore) UpsertUnitDecisions(ctx context.Context, projectID, stream
 				decided_at=excluded.decided_at, note=excluded.note, reasons=excluded.reasons, agent_host=excluded.agent_host, parked=excluded.parked,
 				assignee=excluded.assignee, governing_fingerprint=excluded.governing_fingerprint,
 				updated=excluded.updated, updated_at=excluded.updated_at,
-				rejection_basis=excluded.rejection_basis, rejection_count=excluded.rejection_count`,
+				rejection_basis=excluded.rejection_basis, rejection_count=excluded.rejection_count, verdict_at=excluded.verdict_at`,
 			projectID, stream, itemID, d.ItemName, d.Unit, d.Variant, d.Status, d.Revision, d.Basis,
 			d.ReviewState, d.DecidedBy, d.DecidedAt, d.Note, encodeReasons(d.Reasons), d.AgentHost, boolInt(d.Parked), d.Assignee, d.GoverningFingerprint, d.Updated, now,
-			tally.Basis, tally.Count); err != nil {
+			tally.Basis, tally.Count, verdictAt); err != nil {
 			return changed, fmt.Errorf("upsert decision %s/%s: %w", d.Unit, d.Variant, err)
 		}
 		changed++
@@ -225,7 +233,7 @@ func (s *SQLiteStore) ListUnitDecisions(ctx context.Context, projectID, stream s
 	stream = storeutil.DefaultStream(stream)
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT item_name, unit, variant, status, revision, basis, review_state,
-			decided_by, decided_at, note, reasons, agent_host, parked, assignee, governing_fingerprint, updated
+			decided_by, decided_at, note, reasons, agent_host, parked, assignee, governing_fingerprint, updated, verdict_at
 		 FROM unit_decisions WHERE project_id=? AND stream=?
 		 ORDER BY item_name, unit, variant`,
 		projectID, stream)
@@ -238,11 +246,13 @@ func (s *SQLiteStore) ListUnitDecisions(ctx context.Context, projectID, stream s
 	for rows.Next() {
 		d := venue.UnitDecision{ProjectID: projectID, Stream: stream}
 		var parked int
+		var verdictAt sql.NullString
 		if err := rows.Scan(&d.ItemName, &d.Unit, &d.Variant, &d.Status, &d.Revision, &d.Basis,
-			&d.ReviewState, &d.DecidedBy, &d.DecidedAt, &d.Note, reasonsInto(&d.Reasons), &d.AgentHost, &parked, &d.Assignee, &d.GoverningFingerprint, &d.Updated); err != nil {
+			&d.ReviewState, &d.DecidedBy, &d.DecidedAt, &d.Note, reasonsInto(&d.Reasons), &d.AgentHost, &parked, &d.Assignee, &d.GoverningFingerprint, &d.Updated, &verdictAt); err != nil {
 			return nil, fmt.Errorf("scan decision: %w", err)
 		}
 		d.Parked = parked != 0
+		d.VerdictAt = verdictAt.String
 		out = append(out, d)
 	}
 	return out, rows.Err()
@@ -253,7 +263,7 @@ func (s *SQLiteStore) ListRejectedDecisions(ctx context.Context, projectID, stre
 	stream = storeutil.DefaultStream(stream)
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT item_name, unit, variant, status, revision, basis, review_state,
-			decided_by, decided_at, note, reasons, agent_host, parked, assignee, governing_fingerprint, updated
+			decided_by, decided_at, note, reasons, agent_host, parked, assignee, governing_fingerprint, updated, verdict_at
 		 FROM unit_decisions
 		 WHERE project_id=? AND stream=? AND variant=? AND review_state=?
 		 ORDER BY item_name, unit, variant`,
@@ -267,11 +277,13 @@ func (s *SQLiteStore) ListRejectedDecisions(ctx context.Context, projectID, stre
 	for rows.Next() {
 		d := venue.UnitDecision{ProjectID: projectID, Stream: stream}
 		var parked int
+		var verdictAt sql.NullString
 		if err := rows.Scan(&d.ItemName, &d.Unit, &d.Variant, &d.Status, &d.Revision, &d.Basis,
-			&d.ReviewState, &d.DecidedBy, &d.DecidedAt, &d.Note, reasonsInto(&d.Reasons), &d.AgentHost, &parked, &d.Assignee, &d.GoverningFingerprint, &d.Updated); err != nil {
+			&d.ReviewState, &d.DecidedBy, &d.DecidedAt, &d.Note, reasonsInto(&d.Reasons), &d.AgentHost, &parked, &d.Assignee, &d.GoverningFingerprint, &d.Updated, &verdictAt); err != nil {
 			return nil, fmt.Errorf("scan rejected decision: %w", err)
 		}
 		d.Parked = parked != 0
+		d.VerdictAt = verdictAt.String
 		out = append(out, d)
 	}
 	return out, rows.Err()
@@ -282,14 +294,15 @@ func (s *SQLiteStore) GetUnitDecision(ctx context.Context, projectID, stream, it
 	stream = storeutil.DefaultStream(stream)
 	d := venue.UnitDecision{ProjectID: projectID, Stream: stream}
 	var parked int
+	var verdictAt sql.NullString
 	err := s.db.QueryRowContext(ctx,
 		`SELECT item_name, unit, variant, status, revision, basis, review_state,
-			decided_by, decided_at, note, reasons, agent_host, parked, assignee, governing_fingerprint, updated
+			decided_by, decided_at, note, reasons, agent_host, parked, assignee, governing_fingerprint, updated, verdict_at
 		 FROM unit_decisions
 		 WHERE project_id=? AND stream=? AND item_name=? AND unit=? AND variant=?`,
 		projectID, stream, itemName, unit, variant).
 		Scan(&d.ItemName, &d.Unit, &d.Variant, &d.Status, &d.Revision, &d.Basis,
-			&d.ReviewState, &d.DecidedBy, &d.DecidedAt, &d.Note, reasonsInto(&d.Reasons), &d.AgentHost, &parked, &d.Assignee, &d.GoverningFingerprint, &d.Updated)
+			&d.ReviewState, &d.DecidedBy, &d.DecidedAt, &d.Note, reasonsInto(&d.Reasons), &d.AgentHost, &parked, &d.Assignee, &d.GoverningFingerprint, &d.Updated, &verdictAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -297,6 +310,7 @@ func (s *SQLiteStore) GetUnitDecision(ctx context.Context, projectID, stream, it
 		return nil, fmt.Errorf("get decision: %w", err)
 	}
 	d.Parked = parked != 0
+	d.VerdictAt = verdictAt.String
 	return &d, nil
 }
 
