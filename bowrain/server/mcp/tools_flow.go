@@ -103,7 +103,10 @@ type runFlowOutput struct {
 	Status        string `json:"status"`
 	FlowName      string `json:"flow_name"`
 	BlocksUpdated int    `json:"blocks_updated"`
-	Message       string `json:"message,omitempty"`
+	// ApprovedKept counts the approved translations the run's drafts would
+	// have replaced and did not.
+	ApprovedKept int    `json:"approved_kept,omitempty"`
+	Message      string `json:"message,omitempty"`
 }
 
 // handleRunFlow runs a flow over a project's stored content through the same
@@ -150,6 +153,7 @@ func (s *MCPServer) handleRunFlow(ctx context.Context, req *mcp.CallToolRequest,
 		Status:        "completed",
 		FlowName:      input.FlowName,
 		BlocksUpdated: res.Blocks,
+		ApprovedKept:  res.Kept,
 	}
 	if res.Items == 0 {
 		out.Message = "No blocks to process."

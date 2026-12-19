@@ -114,6 +114,11 @@
       "description": "item names sort as blocks does",
       "identity": "163039741fdcac6da63d2815e2d0cb58",
       "names": ["item names sort as blocks does"]
+    },
+    "21": {
+      "description": "the edition a re-draft may replace",
+      "identity": "78726241b83990c29b291863bf518e81",
+      "names": ["the edition a re-draft may replace"]
     }
   },
   "knowledge_schema_migrations": {

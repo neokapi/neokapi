@@ -132,7 +132,7 @@ func TestExecuteFlowShedsWhenSaturated(t *testing.T) {
 
 	f := &flow.Flow{Name: "noop"}
 	items := []*flow.Item{{Input: &model.RawDocument{URI: "mem://doc"}}}
-	err = fs.ExecuteFlow(context.Background(), f, items, "")
+	err = fs.ExecuteFlow(context.Background(), f, items)
 	require.ErrorIs(t, err, ErrCapacityExhausted)
 }
 
