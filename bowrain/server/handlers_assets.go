@@ -212,14 +212,21 @@ func (s *Server) HandleAssetUploadURL(c *echo.Context) error {
 // grantBlobUpload answers an upload-URL request for a content-addressed blob.
 // A blob that is stored and that an asset or variant of the request's
 // workspace names (WorkspaceHoldsBlob) is reported as existing. Any other
-// blob, one stored for another workspace included, gets a grant. A client that
-// sends the checksum headers gets a URL the store accepts only for the bytes
-// the key names; any other client gets an unsigned URL, and the bytes are
-// checked when the asset or variant is registered. A store with no presigned
-// URLs tells the client to go through the server.
+// blob, one stored for another workspace included, gets a grant.
+//
+// A store that signs checksums grants only a URL it accepts for the bytes the
+// key names, and answers 426 to a client that does not send the checksum
+// headers. A store that presigns without checksums grants an unsigned URL for
+// a blob that is not stored, and no URL for one that is, so no other bytes
+// can replace a stored blob. A store with no presigned URLs tells the client
+// to go through the server.
 func (s *Server) grantBlobUpload(c *echo.Context, key, checksum string) error {
 	if !isContentHash(key) {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "blob_key is not a sha256 digest"})
+	}
+	signer, canSign := s.BlobStore.(blobverify.ChecksumUploader)
+	if canSign && checksum != checksumSHA256 {
+		return c.JSON(http.StatusUpgradeRequired, ErrorResponse{Error: errAssetChecksumRequired})
 	}
 	ctx := c.Request().Context()
 	wsID, _ := c.Get("workspace_id").(string)
@@ -227,21 +234,25 @@ func (s *Server) grantBlobUpload(c *echo.Context, key, checksum string) error {
 	if err != nil {
 		return serverErr(c, err)
 	}
-	if held {
-		exists, err := s.BlobStore.Exists(ctx, key)
-		if err != nil {
-			return serverErr(c, err)
-		}
-		if exists {
-			return c.JSON(http.StatusOK, UploadURLResponse{Exists: true})
-		}
+	stored, err := s.BlobStore.Exists(ctx, key)
+	if err != nil {
+		return serverErr(c, err)
 	}
-	if signer, ok := s.BlobStore.(blobverify.ChecksumUploader); ok && checksum == checksumSHA256 {
+	if held && stored {
+		return c.JSON(http.StatusOK, UploadURLResponse{Exists: true})
+	}
+	if canSign {
 		url, headers, err := signer.GenerateChecksumUploadURL(ctx, key, corestorage.SignOptions{})
 		if err != nil {
 			return serverErr(c, err)
 		}
 		return c.JSON(http.StatusOK, UploadURLResponse{UploadURL: url, UploadHeaders: headers})
+	}
+	if stored {
+		// A stored blob gets no URL that is not bound to its digest, so no
+		// other bytes can replace it. The client registers the asset on the
+		// stored bytes, which registration verifies.
+		return c.JSON(http.StatusOK, UploadURLResponse{})
 	}
 	url, err := s.BlobStore.GenerateUploadURL(ctx, key, corestorage.SignOptions{})
 	if err != nil {
@@ -254,11 +265,16 @@ func (s *Server) grantBlobUpload(c *echo.Context, key, checksum string) error {
 	return c.JSON(http.StatusOK, UploadURLResponse{UploadURL: url})
 }
 
+// errAssetChecksumRequired answers an asset upload-URL request without the
+// checksum headers, on a store that signs uploads with the content's
+// checksum.
+const errAssetChecksumRequired = "this server accepts asset uploads only with the content's sha256 checksum; upgrade kapi and the bowrain plugin, then push again"
+
 // verifyStoredBlob refuses a registration whose blob_key is not a SHA-256
 // digest, before any store access, or whose stored blob does not hold the
-// bytes its key names. It removes such a blob so the next push uploads the
-// right ones. A blob not stored yet is left to the existing flow. It returns
-// errAnswered once it has written a response.
+// bytes its key names, or that names no stored blob (409). It removes a blob
+// whose bytes do not match so the next push uploads the right ones. It
+// returns errAnswered once it has written a response.
 func (s *Server) verifyStoredBlob(c *echo.Context, key string) error {
 	if !isContentHash(key) {
 		_ = c.JSON(http.StatusBadRequest, ErrorResponse{Error: "blob_key is not a sha256 digest"})
@@ -269,8 +285,11 @@ func (s *Server) verifyStoredBlob(c *echo.Context, key string) error {
 	}
 	err := blobverify.Verify(c.Request().Context(), s.BlobStore, key)
 	switch {
-	case err == nil, errors.Is(err, corestorage.ErrBlobNotFound):
+	case err == nil:
 		return nil
+	case errors.Is(err, corestorage.ErrBlobNotFound):
+		_ = c.JSON(http.StatusConflict, ErrorResponse{Error: "blob_key names no stored content; upload it, then register it"})
+		return errAnswered
 	case errors.Is(err, blobverify.ErrContentMismatch):
 		_ = c.JSON(http.StatusConflict, ErrorResponse{Error: "the stored content does not match blob_key; upload it again"})
 		return errAnswered

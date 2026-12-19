@@ -54,7 +54,9 @@ func TestAssetVariants_BelongToTheAssetsProject(t *testing.T) {
 		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
 		return resp["variants"]
 	}
-	variant := `{"locale":"fr","blob_key":"cccc000100000000000000000000000000000000000000000000000000000000","mime_type":"image/png"}`
+	variantRef, err := bs.Upload(ctx, []byte("the French image"), storage.UploadOptions{})
+	require.NoError(t, err)
+	variant := `{"locale":"fr","blob_key":"` + variantRef.Key + `","mime_type":"image/png"}`
 
 	t.Run("an asset of another project", func(t *testing.T) {
 		assert.Empty(t, listed(t, theirs.ID))
@@ -71,7 +73,7 @@ func TestAssetVariants_BelongToTheAssetsProject(t *testing.T) {
 		assert.Equal(t, http.StatusCreated, call(t, http.MethodPost, own.ID+"/variants", variant).Code)
 		got := listed(t, own.ID)
 		require.Len(t, got, 1)
-		assert.Equal(t, "cccc000100000000000000000000000000000000000000000000000000000000", got[0].BlobKey)
+		assert.Equal(t, variantRef.Key, got[0].BlobKey)
 	})
 	t.Run("a blob the workspace stores already is not signed for upload", func(t *testing.T) {
 		ref, err := bs.Upload(ctx, []byte("stored content"), storage.UploadOptions{})
