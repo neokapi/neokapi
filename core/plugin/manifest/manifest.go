@@ -439,7 +439,16 @@ type FlagSpec struct {
 	Type        string `json:"type"` // "bool" | "string" | "int" | "stringSlice"
 	Description string `json:"description,omitempty"`
 	Default     any    `json:"default,omitempty"`
+	// OptionalValue lets a string flag of a command contribution be given
+	// with no value. kapi forwards such a flag with the value written after
+	// `=`, or else with the command's first argument, or else empty, and the
+	// handler resolves an empty value to its own default.
+	OptionalValue bool `json:"optional_value,omitempty"`
 }
+
+// FlagNoValue is the value pflag holds for an OptionalValue flag given with
+// no value. kapi forwards it as an empty value, never as this word.
+const FlagNoValue = "default"
 
 // MCPTool describes one MCP tool the plugin exposes.
 type MCPTool struct {
@@ -922,6 +931,9 @@ func (m *Manifest) Validate() error {
 			case "bool", "string", "int", "stringSlice":
 			default:
 				return fmt.Errorf("capabilities.command_contributions[%d].flags[%d]: invalid type %q (want bool|string|int|stringSlice)", i, j, fl.Type)
+			}
+			if fl.OptionalValue && fl.Type != "string" {
+				return fmt.Errorf("capabilities.command_contributions[%d].flags[%d]: optional_value applies to a string flag, not %q", i, j, fl.Type)
 			}
 		}
 		if cc.EngageWhen != "" {
