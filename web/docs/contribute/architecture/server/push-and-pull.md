@@ -221,6 +221,20 @@ happens before any upload.
 - **A part is unsupported.** If the server did not list a part at init, the
   checkout itself rejects a push that contains it.
 
+### Other writes during a push {#writes-during-a-push}
+
+A push holds its stream from its first write until it ends. A review decision,
+a saved translation or an upload made in that time waits for it. A request
+waits a few seconds and is then rejected with `503`, a `Retry-After` header and
+the code `busy` or `push_in_progress`. The rejected operation stores nothing,
+and the same request can be sent again. A waiting request holds no database
+connection, so requests that write nothing to the stream are still answered.
+The server's own jobs wait until the push ends, because nobody is there to send
+their work again.
+
+The status a review decision sets and the record of the decision are stored
+together or not at all.
+
 ### Verdicts {#verdicts}
 
 The server is authoritative for the changes it accepts

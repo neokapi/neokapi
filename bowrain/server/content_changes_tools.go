@@ -65,9 +65,12 @@ func (s *Server) commitTo(c *echo.Context, proj *store.Project, stream, wsID str
 		sc := s.newStreamChange(ctx, c, proj, stream, wsID, "", changeSender{})
 		ctx, _ = changes.WithChange(ctx, "")
 		ctx = store.WithSourceApprovalLapses(ctx, &store.SourceApprovalLapses{})
-		res, _, landed, err := changes.CommitDrafts(ctx, sc.home, sc.toolService(), tool, drafts)
+		res, _, landed, err := changes.CommitDrafts(sc.s.boundStreamWait(ctx), sc.home, sc.toolService(), tool, drafts)
 		if err != nil {
 			return nil, err
+		}
+		if changes.Busy(res) != nil {
+			return nil, store.ErrStreamBusy
 		}
 		sc.landed(ctx, res)
 		return landed, nil

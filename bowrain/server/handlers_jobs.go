@@ -5,9 +5,12 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 
 	"github.com/labstack/echo/v5"
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/jobs"
+	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/bowrain/resilience"
 	"github.com/neokapi/neokapi/core/id"
 )
@@ -73,6 +76,17 @@ func (s *Server) HandleCreateTranslationJob(c *echo.Context) error {
 
 	if req.ProjectID == "" || req.ItemName == "" || req.TargetLocale == "" {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "project_id, item_name, and target_locale are required"})
+	}
+
+	// The job writes translations into its project, so the caller needs the
+	// translate permission there, in the job's language. The project must be
+	// one of this workspace's.
+	if err := s.requireLandingPermission(c, req.ProjectID, platauth.PermTranslate); err != nil {
+		return err
+	}
+	if p, ok := principal.FromContext(c.Request().Context()); ok && len(p.Languages) > 0 &&
+		!slices.Contains(p.Languages, req.TargetLocale) {
+		return deny(c, "no access to language: "+req.TargetLocale)
 	}
 
 	// The billing workspace ID (set by WorkspaceAccessMiddleware) drives credit
@@ -157,6 +171,9 @@ func (s *Server) HandleCreateProjectTranslationJob(c *echo.Context) error {
 	}
 	if err := c.Bind(&req); err != nil {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+	}
+	if err := s.requireLanguagePermission(c, platauth.PermTranslate, req.TargetLocale); err != nil {
+		return err
 	}
 
 	if req.ItemName == "" || req.TargetLocale == "" {

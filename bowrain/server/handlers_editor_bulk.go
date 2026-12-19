@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/labstack/echo/v5"
+	"github.com/neokapi/neokapi/bowrain/changes"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/change"
@@ -148,6 +149,9 @@ func (s *Server) HandleBulkReviewBlocks(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, err)
 	}
+	if res != nil && res.Status == change.SetRefused && changes.Busy(res) != nil {
+		return serverErr(c, store.ErrStreamBusy)
+	}
 	for _, r := range refused {
 		if br := results[r.Block]; br != nil {
 			br.Error = "the server could not apply the change to this block"
@@ -163,6 +167,12 @@ func (s *Server) HandleBulkReviewBlocks(c *echo.Context) error {
 			}
 			br := results[applied[i].At.Block]
 			if br == nil || br.Error != "" {
+				continue
+			}
+			if op.Status == change.OpRefused {
+				if op.Error != nil {
+					br.Error = op.Error.Message
+				}
 				continue
 			}
 			br.OK = true

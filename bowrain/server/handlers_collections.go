@@ -370,7 +370,7 @@ func (s *Server) HandleUploadToCollection(c *echo.Context) error {
 		return err
 	}
 
-	info, err := editorAddFilesToCollection(ctx, s.ContentStore, s.FormatRegistry, pid, streamParam(c), cid, files)
+	info, err := editorAddFilesToCollection(s.boundStreamWait(ctx), s.ContentStore, s.FormatRegistry, pid, streamParam(c), cid, files)
 	if err != nil {
 		return serverErr(c, err)
 	}

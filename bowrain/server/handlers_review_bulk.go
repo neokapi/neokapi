@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/labstack/echo/v5"
+	"github.com/neokapi/neokapi/bowrain/changes"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
@@ -336,9 +337,16 @@ func (s *Server) approvePassing(c *echo.Context, proj *platstore.Project, stream
 				}
 			}
 			remaining += pending + len(set.Ops) - landed
+			if changes.Busy(res) != nil {
+				return platstore.ErrStreamBusy
+			}
 			return nil
 		})
-	if walkErr != nil {
+	// A push that takes the stream during the pass ends it. The approvals made
+	// before it stand and are followed up below; the caller is asked to run the
+	// pass again for the rest.
+	busy := errors.Is(walkErr, platstore.ErrStreamBusy)
+	if walkErr != nil && !busy {
 		return ApprovePassingResponse{}, walkErr
 	}
 
@@ -379,6 +387,9 @@ func (s *Server) approvePassing(c *echo.Context, proj *platstore.Project, stream
 		})
 	}
 
+	if busy {
+		return ApprovePassingResponse{}, walkErr
+	}
 	return ApprovePassingResponse{
 		Approved:               approved,
 		Skipped:                skipped + sodRefused,

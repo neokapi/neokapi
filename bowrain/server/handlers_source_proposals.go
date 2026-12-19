@@ -225,6 +225,9 @@ func (s *Server) HandleDecideSourceProposal(c *echo.Context) error {
 			return s.answerBlockChanged(c, pid, changed, proposal.FoundInLocale)
 		}
 		if refused, ok := errors.AsType[*change.Error](err); ok {
+			if refused.Code == change.CodeBusy {
+				return serverErr(c, platstore.ErrStreamBusy)
+			}
 			return c.JSON(refused.Code.HTTPStatus(), ErrorResponse{Error: "apply source change: " + refused.Message})
 		}
 		return serverErr(c, fmt.Errorf("apply source change: %w", err))

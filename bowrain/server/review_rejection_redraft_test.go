@@ -207,7 +207,7 @@ func TestOrchestrator_RejectionRedraftsOnce(t *testing.T) {
 		}
 	}
 	require.NotNil(t, sb)
-	ledger := &reviewLedger{srv: s, ds: cs, projectID: p.ID, stream: "main",
+	ledger := &reviewLedger{srv: s, projectID: p.ID, stream: "main",
 		decider: "reviewer@example.com", governing: map[[2]string]*coreprofile.PlacedStamps{}}
 	prev := s.unitDecisionFor(ctx, p.ID, "main", sb, fr)
 	ledger.write(ctx, []venue.UnitDecision{unitDecisionFor(

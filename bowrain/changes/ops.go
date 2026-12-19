@@ -429,6 +429,10 @@ func ApplyEach(ctx context.Context, svc *change.Service, set change.Set, actor c
 		if res.Status != change.SetRefused {
 			return res, set.Ops, refused, nil
 		}
+		if Busy(res) != nil {
+			// The stream takes no write now, whichever blocks are left out.
+			return res, set.Ops, refused, nil
+		}
 		type blockRef struct{ doc, block string }
 		drop := map[blockRef]bool{}
 		for i, r := range res.Ops {
@@ -456,4 +460,18 @@ func ApplyEach(ctx context.Context, svc *change.Service, set change.Set, actor c
 		}
 		set.Ops = kept
 	}
+}
+
+// Busy is the refusal of the first operation of res that waited as long as it
+// may for a push being applied to the stream, or nil.
+func Busy(res *change.Result) *change.Error {
+	if res == nil {
+		return nil
+	}
+	for _, op := range res.Ops {
+		if op.Status == change.OpRefused && op.Error != nil && op.Error.Code == change.CodeBusy {
+			return op.Error
+		}
+	}
+	return nil
 }
