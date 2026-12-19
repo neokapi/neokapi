@@ -389,8 +389,10 @@ func (r *Resolver) Resolve(ctx context.Context, req Request) (Principal, error) 
 	p.Workspace, p.Project, p.CustodyLapsed = wsPerms, perms, lapsed
 	p.Languages, p.Coordinates = grant.Languages, grant.Coordinates
 
-	if scopes != nil && !scopes.IsFullAccess {
-		p = p.Narrow(scopes.Permissions, scopes.Languages, scopes.Coordinates)
+	if scopes != "" {
+		if p, err = narrowToScopes(p, scopes, req.ProjectID); err != nil {
+			return p, err
+		}
 	}
 	if p.Kind == Tool {
 		p.Project &^= ReviewDeniedToTools
@@ -437,33 +439,64 @@ func (r *Resolver) effective(ctx context.Context, workspaceID, projectID, userID
 	return perms, false, nil
 }
 
-// scopes reads the request's token scopes: nil for no token, or a token
-// whose scopes are empty.
-func (r *Resolver) scopes(ctx context.Context, req Request) (*platauth.ResolvedScopes, error) {
+// scopes reads the request's token scopes as stored: empty for no token, or
+// a token whose scopes are empty. Scopes that do not parse are
+// ErrUnreadableScope.
+func (r *Resolver) scopes(ctx context.Context, req Request) (string, error) {
 	raw := req.Scopes
 	if !req.ScopesRead {
 		if req.TokenID == "" {
-			return nil, nil
+			return "", nil
 		}
 		t, err := r.Store.GetAPITokenByID(ctx, req.TokenID)
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
 			// A revoked token narrows nothing it stamped; what it wrote was
 			// judged when it wrote it.
-			return nil, nil
+			return "", nil
 		case err != nil:
-			return nil, fmt.Errorf("load api token %s: %w", req.TokenID, err)
+			return "", fmt.Errorf("load api token %s: %w", req.TokenID, err)
 		}
 		raw = t.Scopes
 	}
 	if raw == "" {
-		return nil, nil
+		return "", nil
 	}
-	s, err := platauth.ParseScopes(raw)
+	if _, err := platauth.ParseScopes(raw); err != nil {
+		return "", fmt.Errorf("%w: %w", ErrUnreadableScope, err)
+	}
+	return raw, nil
+}
+
+// narrowToScopes narrows a principal to its token's scopes. The project is
+// narrowed by the scopes that apply to projectID, and the workspace by the
+// unbound scopes alone, so a scope bound to one project grants nothing in
+// the workspace or on another project (At). A token with no scope that
+// reaches projectID is ErrNoMember there, as a caller with no membership is.
+func narrowToScopes(p Principal, raw, projectID string) (Principal, error) {
+	atWorkspace, err := platauth.ParseScopesAt(raw, "")
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrUnreadableScope, err)
+		return p, fmt.Errorf("%w: %w", ErrUnreadableScope, err)
 	}
-	return s, nil
+	atProject := atWorkspace
+	if projectID != "" {
+		if atProject, err = platauth.ParseScopesAt(raw, projectID); err != nil {
+			return p, fmt.Errorf("%w: %w", ErrUnreadableScope, err)
+		}
+	}
+	if projectID != "" && !atProject.IsFullAccess && atProject.Permissions == 0 {
+		// No scope reaches the project: the token has no standing there.
+		return p.Narrow(0, nil, nil), ErrNoMember
+	}
+	workspace := p.Workspace
+	if !atProject.IsFullAccess {
+		p = p.Narrow(atProject.Permissions, atProject.Languages, atProject.Coordinates)
+	}
+	p.Workspace = workspace
+	if !atWorkspace.IsFullAccess {
+		p.Workspace &= atWorkspace.Permissions
+	}
+	return p, nil
 }
 
 // OfPusher resolves the principal a stored write's stamp names, on a

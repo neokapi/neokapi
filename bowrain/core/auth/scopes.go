@@ -16,7 +16,7 @@ const (
 	ScopeRead      ScopeAction = "read"
 	ScopeTranslate ScopeAction = "translate"
 	// ScopeContribute is the machine's share of the convergence loop: push and
-	// pull content, seed memory, run flows, and PROPOSE governed terminology —
+	// pull content, seed memory, run flows, and PROPOSE governed terminology,
 	// without the permissions that decide a review (review, manage_voice). A
 	// CI token on this scope structurally cannot approve what it proposed.
 	ScopeContribute ScopeAction = "contribute"
@@ -38,16 +38,14 @@ type ResolvedScope struct {
 type ResolvedScopes struct {
 	Permissions Permission // union of all scope permissions
 	// Languages is the union of the languages the token's scopes name, sorted.
-	// Empty means all, which happens only when no scope named one.
-	//
-	// It used to INTERSECT, which widened rather than narrowed: two disjoint
-	// scopes — "translate:fr" and "review:de" — intersected to the empty set,
-	// and empty means *all*, so a token granted two specific locales came out
-	// able to act in every one. Permissions and Coordinates both union; this now
-	// matches them.
-	Languages  []string
-	ProjectIDs []string // allowed projects (empty = all)
-	// Coordinates is the union of the regions the token's scopes name — a token
+	// Empty means all, which happens only when no scope named one. It unions
+	// as Permissions and Coordinates do: an intersection of two disjoint
+	// scopes, "translate:fr" and "review:de", would be empty, and empty means
+	// every language.
+	Languages []string
+	// ProjectIDs lists the projects that project-bound scopes name.
+	ProjectIDs []string
+	// Coordinates is the union of the regions the token's scopes name: a token
 	// holding two regions holds both. Empty means the whole space, which happens
 	// only when no scope named a region.
 	Coordinates  CoordinateReach
@@ -102,10 +100,9 @@ func actionPermissions(action ScopeAction) Permission {
 // because the grammar is positional: a fifth field would be unreadable at a
 // glance and ambiguous against the language list it follows.
 //
-// The last example is the point of carrying regions on tokens at all. A pipeline
-// that pushes one brand's content structurally cannot propose into another —
-// the same separation-of-duties argument ScopeContribute already makes about
-// approval, extended one axis.
+// The last example is why tokens carry regions. A pipeline that pushes one
+// brand's content cannot propose into another, the same separation of duties
+// ScopeContribute applies to approval, extended one axis.
 func ParseScope(s string) (ResolvedScope, error) {
 	s = strings.TrimSpace(s)
 	if s == "" {
@@ -220,35 +217,75 @@ func ValidateScopes(scopesJSON string) error {
 }
 
 // ParseScopes parses a JSON array of scope strings (from api_tokens.scopes column)
-// and returns the combined resolved scopes.
+// and returns the union of every scope, whichever project it names. It is
+// for validating a token and for comparing what two tokens carry; what a
+// token may do on a request is ParseScopesAt.
 func ParseScopes(scopesJSON string) (*ResolvedScopes, error) {
-	var scopes []string
-	if err := json.Unmarshal([]byte(scopesJSON), &scopes); err != nil {
+	scopes, err := parseScopeList(scopesJSON)
+	if err != nil {
+		return nil, err
+	}
+	return combineScopes(scopes, false), nil
+}
+
+// ParseScopesAt returns what a token's scopes grant on one project: the union
+// of its unbound scopes and of the scopes that name projectID. An empty
+// projectID is the workspace, where only unbound scopes apply. A token none of
+// whose scopes apply grants nothing there (Permissions 0); it never falls back
+// to the token's other scopes.
+func ParseScopesAt(scopesJSON, projectID string) (*ResolvedScopes, error) {
+	scopes, err := parseScopeList(scopesJSON)
+	if err != nil {
+		return nil, err
+	}
+	applies := make([]ResolvedScope, 0, len(scopes))
+	for _, sc := range scopes {
+		if sc.ProjectID == "" || (projectID != "" && sc.ProjectID == projectID) {
+			applies = append(applies, sc)
+		}
+	}
+	return combineScopes(applies, true), nil
+}
+
+// parseScopeList parses every scope of a JSON array. One that does not parse
+// fails the whole list.
+func parseScopeList(scopesJSON string) ([]ResolvedScope, error) {
+	var raw []string
+	if err := json.Unmarshal([]byte(scopesJSON), &raw); err != nil {
 		return nil, fmt.Errorf("invalid scopes JSON: %w", err)
 	}
-
-	if len(scopes) == 0 {
+	if len(raw) == 0 {
 		return nil, errors.New("empty scopes array")
 	}
-
-	result := &ResolvedScopes{}
-	projectSet := map[string]struct{}{}
-	langSet := map[string]struct{}{}
-
-	for _, s := range scopes {
+	out := make([]ResolvedScope, 0, len(raw))
+	for _, s := range raw {
 		resolved, err := ParseScope(s)
 		if err != nil {
 			return nil, fmt.Errorf("parsing scope %q: %w", s, err)
 		}
+		out = append(out, resolved)
+	}
+	return out, nil
+}
 
+// combineScopes unions scopes. projectBoundFull lets "project:p:*" count as
+// full access, which is right only when every scope given applies to p.
+func combineScopes(scopes []ResolvedScope, projectBoundFull bool) *ResolvedScopes {
+	result := &ResolvedScopes{}
+	projectSet := map[string]struct{}{}
+	langSet := map[string]struct{}{}
+
+	for _, resolved := range scopes {
 		// Union permissions.
 		result.Permissions |= resolved.Permissions
 
-		// "*" is full access only when it is also unbounded in space. "*@brand=acme"
-		// grants every permission inside one region, and marking that full access
-		// would hand it the whole space: IsFullAccess makes the principal resolver
-		// skip narrowing altogether, so the region would be dropped rather than applied.
-		if resolved.Action == ScopeAll && resolved.Coordinates.Unconstrained() {
+		// "*" is full access only when it is also unbounded in space.
+		// "*@brand=acme" grants every permission inside one region. The
+		// principal resolver skips narrowing for full access, so marking it
+		// full would drop the region. "project:p:*" is full access only where
+		// the caller asked for p's scopes.
+		if resolved.Action == ScopeAll && resolved.Coordinates.Unconstrained() &&
+			(resolved.ProjectID == "" || projectBoundFull) {
 			result.IsFullAccess = true
 		}
 
@@ -267,20 +304,14 @@ func ParseScopes(scopesJSON string) (*ResolvedScopes, error) {
 		}
 	}
 
-	// Constraints UNION across scopes, and a scope that names none contributes
-	// nothing rather than opening everything. The whole token is unconstrained
-	// only when no scope named a constraint at all.
+	// Constraints union across scopes, and a scope that names none adds
+	// nothing. The whole token is unconstrained only when no scope named a
+	// constraint at all. An intersection would let two disjoint languages
+	// meet at the empty set, which means every language.
 	//
-	// Union is what fixes the widening bug: languages used to INTERSECT, so
-	// "translate:fr" plus "review:de" intersected to the empty set — and empty
-	// means *all* — handing every language to a token granted two.
-	//
-	// Silence not widening is the other half, and it is the fail-closed choice.
-	// "translate:fr" plus "review" cannot be expressed exactly by one flattened
-	// language list, so one of the two acts is misrepresented either way. Taking
-	// ["fr"] under-grants review; taking "all" over-grants translate. On an
-	// authorization surface the first is the safe direction, and it is also what
-	// this returned before.
+	// "translate:fr" plus "review" has no exact flattened language list.
+	// Taking ["fr"] under-grants review; taking every language over-grants
+	// translate. The first fails closed, so it is the one taken.
 	result.Languages = make([]string, 0, len(langSet))
 	for lang := range langSet {
 		result.Languages = append(result.Languages, lang)
@@ -303,5 +334,5 @@ func ParseScopes(scopesJSON string) (*ResolvedScopes, error) {
 		result.Coordinates = nil
 	}
 
-	return result, nil
+	return result
 }

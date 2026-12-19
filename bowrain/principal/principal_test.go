@@ -112,6 +112,42 @@ func TestResolve_TokenScopes(t *testing.T) {
 	require.ErrorIs(t, err, principal.ErrUnreadableScope, "an unreadable scope never resolves to the role")
 }
 
+// A scope bound to a project grants on that project only: neither in the
+// workspace nor on another project.
+func TestResolve_ProjectBoundTokenScopes(t *testing.T) {
+	f := newFixture(t)
+	read := platauth.PermViewContent
+	tr := platauth.PermViewContent | platauth.PermTranslate
+	manage := platauth.PermAll &^ (platauth.PermManageProject | platauth.PermManageMembers)
+	tok := func(projectID, scopes string) principal.Principal {
+		return f.resolve(t, principal.Request{UserID: f.users["admin"], ProjectID: projectID, TokenID: "t1", Scopes: scopes, ScopesRead: true})
+	}
+
+	onA := tok("p-a", `["project:p-a:translate:fr"]`)
+	assert.Equal(t, tr, onA.Project)
+	assert.Equal(t, []string{"fr"}, onA.Languages)
+	assert.Zero(t, onA.Workspace, "a project-bound scope grants nothing in the workspace")
+	assert.Zero(t, onA.At("p-b"), "nor on another project")
+
+	onB, err := f.r.Resolve(t.Context(), principal.Request{UserID: f.users["admin"], WorkspaceID: f.ws, ProjectID: "p-b", TokenID: "t1", Scopes: `["project:p-a:translate"]`, ScopesRead: true})
+	require.ErrorIs(t, err, principal.ErrNoMember, "a token with no scope for p-b has no standing there")
+	assert.Zero(t, onB.Project)
+	assert.Zero(t, onB.Workspace)
+	assert.Zero(t, tok("", `["project:p-a:admin"]`).Workspace, "nor in the workspace")
+
+	mixed := tok("p-a", `["project:p-a:manage","read"]`)
+	assert.Equal(t, manage, mixed.Project)
+	assert.Equal(t, read, mixed.Workspace, "the workspace takes the unbound scope alone")
+	assert.Equal(t, read, mixed.At("p-b"))
+	assert.Equal(t, read, tok("p-b", `["project:p-a:manage","read"]`).Project)
+
+	full := tok("p-a", `["project:p-a:*"]`)
+	assert.True(t, full.Project.Has(platauth.PermManageTerms), "project:p-a:* is full access on p-a")
+	assert.Zero(t, full.Workspace, "and nothing in the workspace")
+	_, err = f.r.Resolve(t.Context(), principal.Request{UserID: f.users["admin"], WorkspaceID: f.ws, ProjectID: "p-b", TokenID: "t1", Scopes: `["project:p-a:*"]`, ScopesRead: true})
+	require.ErrorIs(t, err, principal.ErrNoMember, "or on another project")
+}
+
 func TestResolve_StoredTokenScopesForAPusher(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()

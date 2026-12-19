@@ -592,10 +592,9 @@ func (s *Server) requireRole(c *echo.Context, allowed ...platauth.Role) error {
 //     membership of.
 //
 // Deny rules, suspended custody and an API token's scopes narrow the result,
-// and a tool never holds review. A token whose scopes cannot be read is
-// refused here (403), so no request runs with its role's full permissions. A
-// store that cannot answer is a 503: nothing was learned about the caller, so
-// the request is not refused and no denial is recorded.
+// and a tool never holds review. A token whose scopes cannot be read, or a
+// stored grant whose scope does not parse, is refused (403). A store that
+// cannot answer gives a 503 and records no denial.
 // Routes outside WorkspaceAccessMiddleware (the flat sync routes) are
 // resolved through the project's workspace.
 func (s *Server) ProjectAccessMiddleware() echo.MiddlewareFunc {
@@ -690,6 +689,11 @@ func (s *Server) ProjectAccessMiddleware() echo.MiddlewareFunc {
 			if principal.Unresolved(err) {
 				_ = permissionsUnavailable(c, err)
 				return nil
+			}
+			if errors.Is(err, principal.ErrNoMember) && p.TokenID != "" && projectID != "" {
+				// No scope of the token reaches this project, so to the
+				// token the project does not exist.
+				return c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
 			}
 			if p.CustodyLapsed {
 				s.recordCustodyLapse(c, p.Coordinates)
