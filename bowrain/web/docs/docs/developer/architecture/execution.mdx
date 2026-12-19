@@ -51,9 +51,12 @@ handles to blobs. The runner host performs the transfers. Runner readiness
 and the scheduling of a particular job are independent.
 
 A conversational agent instead works within a conversation, with tool
-policy and a stream of responses. A tool request on a project still
-depends on that project's grants. A conversation cannot confer a person's
-authority to review.
+policy and a stream of responses. A conversation belongs to the person
+who started it, in the workspace where they started it. Only that person,
+in that workspace, can read it, add to it, change its mode, decide its
+tool requests or remove it. Any other request for it is answered as if it
+did not exist. A tool request on a project still depends on that project's
+grants. A conversation cannot confer a person's authority to review.
 
 ## Implementation pages {#implementation-pages}
 
