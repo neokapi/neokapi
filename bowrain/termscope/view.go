@@ -4,6 +4,7 @@ import (
 	"context"
 	"iter"
 	"maps"
+	"slices"
 	"sync"
 
 	"github.com/neokapi/neokapi/terms/termtypes"
@@ -28,7 +29,32 @@ func View(tb terms.Terminology, projectID string) terms.Terminology {
 	if tb == nil || projectID == "" {
 		return tb
 	}
-	return &view{Terminology: tb, project: projectID}
+	return &view{Terminology: tb, keep: appliesIn(projectID)}
+}
+
+// VisibleStoreView is StoreView for a reader rather than a project: the
+// store's concepts of the whole workspace, and the concepts limited to
+// projects of which visible reports at least one. Reads see nothing else.
+// Writes go to the store unchanged.
+func VisibleStoreView(tb terms.Store, visible func(projectID string) bool) terms.Store {
+	if tb == nil || visible == nil {
+		return tb
+	}
+	sv := &storeView{store: tb}
+	sv.Terminology, sv.keep = tb, func(cp termtypes.Concept) bool { return VisibleTo(cp, visible) }
+	return sv
+}
+
+// VisibleTo reports whether a reader sees a concept: it applies in the whole
+// workspace, or it is limited to projects of which visible reports at least
+// one.
+func VisibleTo(cp termtypes.Concept, visible func(projectID string) bool) bool {
+	ps := Projects(cp)
+	return len(ps) == 0 || slices.ContainsFunc(ps, visible)
+}
+
+func appliesIn(projectID string) func(termtypes.Concept) bool {
+	return func(cp termtypes.Concept) bool { return AppliesIn(cp, projectID) }
 }
 
 // StoreView is View for a terms.Store: the stream-aware reads are narrowed
@@ -40,13 +66,14 @@ func StoreView(tb terms.Store, projectID string) terms.Store {
 		return tb
 	}
 	sv := &storeView{store: tb}
-	sv.Terminology, sv.project = tb, projectID
+	sv.Terminology, sv.keep = tb, appliesIn(projectID)
 	return sv
 }
 
 type view struct {
 	terms.Terminology
-	project string
+	// keep reports whether a read sees a concept.
+	keep func(termtypes.Concept) bool
 
 	once    sync.Once
 	visible map[string]bool
@@ -62,7 +89,7 @@ func (v *view) visibleIDs(ctx context.Context) (map[string]bool, error) {
 		}
 		v.visible = map[string]bool{}
 		for _, cp := range concepts {
-			if AppliesIn(cp, v.project) {
+			if v.keep(cp) {
 				v.visible[cp.ID] = true
 			}
 		}
@@ -72,7 +99,7 @@ func (v *view) visibleIDs(ctx context.Context) (map[string]bool, error) {
 
 func (v *view) GetConcept(ctx context.Context, id string) (termtypes.Concept, bool, error) {
 	cp, ok, err := v.Terminology.GetConcept(ctx, id)
-	if err != nil || !ok || AppliesIn(cp, v.project) {
+	if err != nil || !ok || v.keep(cp) {
 		return cp, ok, err
 	}
 	return termtypes.Concept{}, false, nil
@@ -83,7 +110,13 @@ func (v *view) Concepts(ctx context.Context) ([]termtypes.Concept, error) {
 	if err != nil {
 		return nil, err
 	}
-	return Filter(concepts, v.project), nil
+	out := make([]termtypes.Concept, 0, len(concepts))
+	for _, cp := range concepts {
+		if v.keep(cp) {
+			out = append(out, cp)
+		}
+	}
+	return out, nil
 }
 
 func (v *view) Count(ctx context.Context) (int, error) {
@@ -147,7 +180,7 @@ func (v *view) projectConcepts(page conceptPage) iter.Seq2[termtypes.Concept, er
 				return
 			}
 			for _, cp := range got {
-				if AppliesIn(cp, v.project) && !yield(cp, nil) {
+				if v.keep(cp) && !yield(cp, nil) {
 					return
 				}
 			}

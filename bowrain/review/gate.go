@@ -277,11 +277,42 @@ type LanguagePermits struct {
 	base  Query
 	cache map[string]bool
 	err   error
+	// failed holds the lookups Prepare could not answer, reported by Err once
+	// their locale is asked about. sealed is set by Prepare.
+	failed map[string]error
+	sealed bool
 }
 
 // NewLanguagePermits prepares the predicate. A nil Authority permits nothing.
 func NewLanguagePermits(ctx context.Context, auth Authority, base Query) *LanguagePermits {
-	return &LanguagePermits{ctx: ctx, auth: auth, base: base, cache: map[string]bool{}}
+	return &LanguagePermits{ctx: ctx, auth: auth, base: base, cache: map[string]bool{}, failed: map[string]error{}}
+}
+
+// Prepare looks each locale up now and seals the predicate: from then on it
+// looks nothing up, and refuses a locale it was not prepared for. A caller
+// that cannot wait on a lookup later, such as one holding a transaction, asks
+// here first. A lookup that failed is reported by Err once Allows is asked
+// about its locale, so a language the caller never needs does not fail it.
+func (p *LanguagePermits) Prepare(locales []string) {
+	if p == nil {
+		return
+	}
+	if p.auth != nil {
+		for _, locale := range locales {
+			if _, ok := p.cache[locale]; ok {
+				continue
+			}
+			q := p.base
+			q.Locale = locale
+			allowed, err := p.auth.AllowsLanguage(p.ctx, q)
+			if err != nil {
+				p.failed[locale] = fmt.Errorf("resolve review permission for %s: %w", locale, err)
+				allowed = false
+			}
+			p.cache[locale] = allowed
+		}
+	}
+	p.sealed = true
 }
 
 // Allows is the predicate a Config.Permits takes.
@@ -290,7 +321,13 @@ func (p *LanguagePermits) Allows(locale string) bool {
 		return false
 	}
 	if allowed, ok := p.cache[locale]; ok {
+		if err := p.failed[locale]; err != nil && p.err == nil {
+			p.err = err
+		}
 		return allowed
+	}
+	if p.sealed {
+		return false
 	}
 	q := p.base
 	q.Locale = locale
@@ -303,16 +340,6 @@ func (p *LanguagePermits) Allows(locale string) bool {
 	}
 	p.cache[locale] = allowed
 	return allowed
-}
-
-// Answered reports whether Allows has already been asked about locale, so that
-// asking again looks nothing up.
-func (p *LanguagePermits) Answered(locale string) bool {
-	if p == nil {
-		return false
-	}
-	_, ok := p.cache[locale]
-	return ok
 }
 
 // Err reports the first permission lookup that failed, or nil. A caller that

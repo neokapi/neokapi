@@ -71,7 +71,10 @@ documents what the desktop shell adds, as additions to the same application.
 ## Clients with separate interfaces {#other-clients}
 
 The phone app has its own review screens and reads the same server
-decisions. A checkout sends content and retrieves results through the
+decisions. It is the client that keeps a context card approving a change
+that waits for review: it shows the card's difference and sends back the
+approval the card carries (`ContextCard.approval` in
+`@neokapi/bowrain-client`). A checkout sends content and retrieves results through the
 kapi plugin. The public activity dashboard and operator console have
 separate API clients. None of these clients mounts the shared browser
 and desktop application.

@@ -36,7 +36,7 @@ func (s *Server) subscribeContextGraphOnPush() {
 		return
 	}
 	s.EventBus.SubscribeGroup(contextGraphGroup, func(ev platev.Event) error {
-		if ev.Type != platev.EventPushCompleted {
+		if !platev.ChangesStreamContent(ev) {
 			return nil
 		}
 		s.rebuildContextGraph(sqlGraph, ev)

@@ -147,8 +147,11 @@ type PushConceptsResult struct {
 	// already in review, so ChangesetID names that one and nothing new was
 	// created.
 	ChangesetUnchanged bool
-	DryRun             bool
-	Pending            bool
+	// Waiting names the governed terms whose change waits for review in
+	// the change-set: it takes effect when the change-set merges.
+	Waiting []string
+	DryRun  bool
+	Pending bool
 }
 
 // conceptPushOrigin is the origin every kapi-push concept change-set carries;
@@ -262,7 +265,8 @@ func fetchServerConcepts(ctx context.Context, client *apiclient.Client) ([]termt
 // writeConceptsToTerms writes every concept then every relation into the
 // project's terms store, refreshing any concept already present. Relations are
 // added after all concepts so the store's referential check (both endpoints must
-// exist) is satisfied.
+// exist) is satisfied. What the store already holds is not written again: each
+// write is recorded in the project's log and travels to every member.
 //
 // It neither opens nor closes: the store is a schema of the project's one store
 // and the App owns the pool, so closing it here would take the content memory,
@@ -276,7 +280,18 @@ func writeConceptsToTerms(ctx context.Context, tb terms.Store, concepts []termty
 			return fmt.Errorf("write concept %s: %w", c.ID, err)
 		}
 	}
+	local, err := tb.ListRelations(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("list local relations: %w", err)
+	}
+	held := make(map[string]termtypes.ConceptRelation, len(local))
+	for _, rel := range local {
+		held[rel.ID] = rel
+	}
 	for _, rel := range relations {
+		if have, ok := held[rel.ID]; ok && sameRelation(have, rel) {
+			continue
+		}
 		if err := tb.AddRelation(ctx, rel); err != nil {
 			return fmt.Errorf("write relation %s: %w", rel.ID, err)
 		}
@@ -881,6 +896,12 @@ func conceptPull(ctx context.Context, proj *bproject.Project, dryRun bool) (*Pul
 	if err != nil {
 		return nil, nil, err
 	}
+	// Read before the server's answer, so a write the log receives while the
+	// server answers counts as newer than the snapshot.
+	position, err := logPosition(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
 	before := bproject.LoadSyncCache(proj.Layout).ConceptBaseline
 	res, baseline, err := PullConcepts(ctx, client, tb, dryRun)
 	if err != nil {
@@ -889,8 +910,19 @@ func conceptPull(ctx context.Context, proj *bproject.Project, dryRun bool) (*Pul
 	if dryRun {
 		return res, nil, nil
 	}
+	baseline.LogPosition = position
 	if err := dropWithdrawnTerms(ctx, tb, before, baseline); err != nil {
 		return nil, nil, err
+	}
+	// The project's log gains an operation for each term that changed here. A
+	// fresh checkout that read the project's context already holds the
+	// workspace's terms, so nothing arrived.
+	after, err := logPosition(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	if after == position {
+		return res, baseline, nil
 	}
 	if err := recordConceptArrival(ctx, proj, res, before, baseline); err != nil {
 		return nil, nil, err
@@ -1014,21 +1046,50 @@ func plural(n int, one, many string) string {
 // the workspace knowledge client (skipping silently, with nil, when the project
 // is not workspace-claimed) and diffs the project's terms against the
 // sync-cache baseline, reading the workspace's terminology for one when none
-// was pulled yet. Nil when nothing changed.
-func conceptEdits(ctx context.Context, proj *bproject.Project) (*apiclient.TermsEdits, error) {
+// was pulled yet. A change that reached the terms from another member
+// (baselineWithArrivals) is not an edit of this checkout. Nil when nothing
+// changed. A governed edit a reviewer declined is left out until it changes
+// (leaveOutWithdrawn); the record it returns is what recordProposal saves once
+// the server confirms the push.
+func conceptEdits(ctx context.Context, proj *bproject.Project) (*apiclient.TermsEdits, *bproject.TermsProposal, error) {
 	client, err := knowledgeClient(proj)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if client == nil {
-		return nil, nil
+		return nil, nil, nil
 	}
 	cache := bproject.LoadSyncCache(proj.Layout)
 	tb, err := projectTermsIfAny(ctx, proj)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return PlanConcepts(ctx, client, tb, cache.ConceptBaseline, observedTermsRef(proj))
+	baseline, err := baselineWithArrivals(ctx, proj, cache.ConceptBaseline)
+	if err != nil {
+		return nil, nil, err
+	}
+	edits, err := PlanConcepts(ctx, client, tb, baseline, observedTermsRef(proj))
+	if err != nil {
+		return nil, nil, err
+	}
+	rec, err := withdrawnProposal(ctx, client, cache.TermsProposal)
+	if err != nil {
+		return nil, nil, err
+	}
+	leaveOutWithdrawn(edits, rec)
+	if edits.Empty() {
+		edits = nil
+	}
+	return edits, rec, nil
+}
+
+// recordProposal records on conn, which saves it when it closes, what a
+// push the server confirmed proposed of the project's governed terms edits.
+func recordProposal(conn *bconn.Connector, rec *bproject.TermsProposal, edits *apiclient.TermsEdits, pr *transfer.PushResult) {
+	if pr.DryRun || pr.PartsPending {
+		return
+	}
+	conn.SetTermsProposal(proposalAfterPush(rec, edits, pr.Terms))
 }
 
 // conceptResult is the report of a push's terminology part: what the server
@@ -1044,6 +1105,7 @@ func conceptResult(proj *bproject.Project, outcome *venue.PushTermsOutcome, dryR
 		ConceptsProposed:   outcome.ConceptsProposed,
 		ChangesetID:        outcome.ChangesetID,
 		ChangesetUnchanged: outcome.ChangesetUnchanged,
+		Waiting:            outcome.Waiting,
 		DryRun:             dryRun,
 		Pending:            pending && !dryRun,
 	}
@@ -1051,19 +1113,6 @@ func conceptResult(proj *bproject.Project, outcome *venue.PushTermsOutcome, dryR
 		res.ChangesetURL = changesetURL(proj, res.ChangesetID)
 	}
 	return res
-}
-
-// PullProjectConcepts snapshots the workspace's terminology into the project.
-//
-// It is exported for the same reason as its push counterpart: a pull arrives
-// by two routes, `kapi pull` and `kapi-bowrain pull`, and both record the
-// baseline. The offline terminology gate, `kapi status`'s terms line and the
-// push's diff all read that baseline.
-//
-// The caller must hand the returned baseline to the connector via
-// SetConceptBaseline so the connector's single Close() persists it.
-func PullProjectConcepts(ctx context.Context, proj *bproject.Project, dryRun bool) (*PullConceptsResult, *bproject.ConceptBaseline, error) {
-	return conceptPull(ctx, proj, dryRun)
 }
 
 // ---------------------------------------------------------------------------
@@ -1122,7 +1171,7 @@ func projectTerms(ctx context.Context, proj *bproject.Project) (terms.Store, err
 	if err != nil {
 		return nil, fmt.Errorf("open project store: %w", err)
 	}
-	tb := w.With(projector.Origin{By: "pull"}).Terms()
+	tb := w.With(projector.Origin{By: projector.OriginPull}).Terms()
 	if tb == nil {
 		return nil, nil
 	}

@@ -24,7 +24,7 @@ import (
 // retireRefusedVerdicts brings the project's committed record into line with
 // what the venue accepted, and reports how many records it changed.
 //
-// The venue reports refusals in five ways:
+// The venue reports refusals in six ways:
 //
 //   - No review permission is about the language. Every verdict this push
 //     carried for it was refused, whether or not the bounded unit list names it.
@@ -32,6 +32,8 @@ import (
 //     which is written back as it is.
 //   - A refused rejection of a replaced translation takes the venue's record,
 //     or keeps the basis without the rejection when the venue holds none.
+//   - A verdict refused for a newer one takes the venue's record and its
+//     verdict time.
 //   - A declined source approval drops the project's approval record, so the
 //     source is unapproved here too and the approval is not sent again.
 //   - Every other refusal applies to the units the venue named.
@@ -50,6 +52,7 @@ func (c *Connector) retireRefusedVerdicts(ctx context.Context, report *venue.Pus
 	kept := map[unitKey]venue.UnitDecision{}
 	staleRejections := map[unitKey]bool{}
 	declined := map[unitKey]bool{}
+	venueTimes := map[state.VenueUnit]string{}
 	for _, u := range report.Units {
 		unit := u.Unit
 		if local, ok := c.venueUnits[[2]string{u.ItemName, u.Unit}]; ok {
@@ -81,6 +84,17 @@ func (c *Connector) retireRefusedVerdicts(ctx context.Context, report *venue.Pus
 			declined[key] = true
 			continue
 		}
+		if u.Reason == venue.RefusedNewerVerdict {
+			// The venue recorded a verdict after this checkout last read the
+			// unit, and sent it back: it becomes the project's record, whole,
+			// with the venue's time for it. Without the record there is
+			// nothing to write, and the next pull brings it.
+			if u.Held != nil {
+				kept[key] = *u.Held
+				venueTimes[state.VenueUnit{Item: u.ItemName, Unit: u.Unit, Variant: u.Variant}] = u.Held.VerdictAt
+			}
+			continue
+		}
 		if u.Reason == venue.RefusedStaleRejection {
 			if u.Held != nil {
 				kept[key] = *u.Held
@@ -95,6 +109,9 @@ func (c *Connector) retireRefusedVerdicts(ctx context.Context, report *venue.Pus
 	st, err := c.workingStore(ctx)
 	if err != nil {
 		return 0, fmt.Errorf("open project state: %w", err)
+	}
+	if err := st.RecordVerdictTimes(ctx, c.verdictVenue(), venueTimes); err != nil {
+		return 0, err
 	}
 	// Each record's item as the push named it (projectDecisions), which is
 	// how the venue's report names it back.

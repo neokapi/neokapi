@@ -61,6 +61,9 @@ func TestProjectLog_FoldsAsTheCheckoutDoes(t *testing.T) {
 	sync := ws.NewSync(contextRemote(t, hs.URL, "test", p.ID, token), key, w.Syncer(), workspace.SyncOptions{LocalKinds: projector.LocalKinds})
 	_, err = sync.Push(ctx)
 	require.NoError(t, err)
+	// The preferred terms are governed, so they wait until another member
+	// approves them.
+	approveWaiting(t, srv, p.ID)
 
 	log, bound, err := srv.ProjectLog(ctx, p.ID)
 	require.NoError(t, err)

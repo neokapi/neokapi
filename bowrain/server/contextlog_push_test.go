@@ -65,6 +65,9 @@ func TestContextLogPush_KapisOperationsReachTheServersLog(t *testing.T) {
 		objects = append(objects, workspace.Object{Name: d.Path, Data: d.Data})
 	}
 	require.NoError(t, contextRemote(t, hs.URL, "test", proj.ID, token).Put(ctx, objects...))
+	// The keep changes a governed term rule, so it waits until another
+	// member approves it.
+	approveWaiting(t, srv, proj.ID)
 
 	log, key, err := srv.ProjectLog(ctx, proj.ID)
 	require.NoError(t, err)

@@ -179,6 +179,10 @@ type matrixEntry struct {
 	// ActorPayload reports that the pushed operation's payload names its
 	// actor, so a payload that disagrees with the push's stamp applies.
 	ActorPayload bool
+	// Reviewed reports a pushed change to the governed rules in force. It
+	// waits for another member's review, so it stands as a suggestion
+	// whoever pushes it.
+	Reviewed bool
 	// Claim reports that a claim token reaches the entry point.
 	Claim bool
 	// OwnersWork reports that the item the write decides was pushed in
@@ -186,6 +190,10 @@ type matrixEntry struct {
 	// token's keep of it is the owner keeping their own work, which the deck
 	// refuses (contextDeckCard.judge).
 	OwnersWork bool
+	// Author is the principal who pushed the item the write decides. Their
+	// own keep of it is refused, as the deck refuses it
+	// (contextDeckCard.judge).
+	Author principalKind
 	// SoD is the workspace's separation-of-duties policy the entry point is
 	// run under. Empty leaves the workspace's default.
 	SoD platauth.SoDMode
@@ -303,6 +311,8 @@ func expectedOutcome(e matrixEntry, c matrixCell) matrixOutcome {
 	switch {
 	case e.OwnersWork && (p == pNarrowed || p == pTool):
 		return outRefused
+	case e.Author != "" && p == e.Author:
+		return outRefused
 	case p == pUnattributed, p == pMalformed:
 		return outRefused
 	case p == pForgedSegment, p == pForgedVerdict:
@@ -347,7 +357,7 @@ func expectedOutcome(e matrixEntry, c matrixCell) matrixOutcome {
 		// Nothing governs the write: whoever may send it makes it.
 		return outAdmitted
 	}
-	if perm.Has(e.Govern) && actorDecides(p) {
+	if perm.Has(e.Govern) && actorDecides(p) && !e.Reviewed {
 		return outAdmitted
 	}
 	return outSuggested

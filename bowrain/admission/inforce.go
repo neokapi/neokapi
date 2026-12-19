@@ -1,0 +1,274 @@
+package admission
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+	"time"
+
+	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
+	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+	"github.com/neokapi/neokapi/core/graph"
+	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/projector"
+	"github.com/neokapi/neokapi/core/workspace"
+	"github.com/neokapi/neokapi/terms"
+	"github.com/neokapi/neokapi/terms/termtypes"
+)
+
+// RuleKind is where a governed term rule is held.
+type RuleKind string
+
+const (
+	// RuleTerm is a term a concept forbids, prefers or marks as a rival's.
+	RuleTerm RuleKind = "term"
+	// RuleDoNotTranslate is a concept whose source term every language keeps.
+	RuleDoNotTranslate RuleKind = "do_not_translate"
+	// RuleReplacedBy is a relation that names a concept's successor.
+	RuleReplacedBy RuleKind = "replaced_by"
+	// RuleLedger is a term rule a project's context ledger established.
+	RuleLedger RuleKind = "ledger"
+	// RuleWidened is a rule put in force across the workspace.
+	RuleWidened RuleKind = "widened"
+)
+
+// RuleKey names one governed rule. Project is set for a rule one project's log
+// holds on its own.
+type RuleKey struct {
+	Kind    RuleKind
+	Project string
+	ID      string
+	Locale  string
+	Text    string
+}
+
+// InForce is every governed term rule in force in a workspace, each with its
+// whole content as JSON: what it says, where it applies and whether it fails a
+// check. Two states of a workspace govern content alike when their InForce is
+// equal.
+type InForce map[RuleKey]string
+
+// Difference is the governed rules two states of a workspace do not share.
+type Difference struct {
+	Key           RuleKey
+	Before, After string
+}
+
+// Differ returns the rules before and after do not share, sorted.
+func Differ(before, after InForce) []Difference {
+	var out []Difference
+	for k, b := range before {
+		if a := after[k]; a != b {
+			out = append(out, Difference{Key: k, Before: b, After: a})
+		}
+	}
+	for k, a := range after {
+		if _, ok := before[k]; !ok {
+			out = append(out, Difference{Key: k, After: a})
+		}
+	}
+	slices.SortFunc(out, func(a, b Difference) int { return compareKeys(a.Key, b.Key) })
+	return out
+}
+
+// where is the place a concept's rules apply.
+type where struct {
+	Projects []string `json:"projects,omitempty"`
+	Widened  bool     `json:"widened,omitempty"`
+	Stream   string   `json:"stream,omitempty"`
+}
+
+// termRule is what a governed term holds content to.
+type termRule struct {
+	Where      where            `json:"where"`
+	Text       string           `json:"text"`
+	Locale     model.LocaleID   `json:"locale"`
+	Status     model.TermStatus `json:"status"`
+	Competitor bool             `json:"competitor,omitempty"`
+	Forms      []string         `json:"forms,omitempty"`
+	Validity   *graph.Validity  `json:"validity,omitempty"`
+	Advisory   bool             `json:"advisory,omitempty"`
+	TextScope  string           `json:"text_scope,omitempty"`
+}
+
+// keptTerm is a term a do-not-translate concept keeps in every language.
+type keptTerm struct {
+	Text   string         `json:"text"`
+	Locale model.LocaleID `json:"locale"`
+	Forms  []string       `json:"forms,omitempty"`
+}
+
+// doNotTranslateRule is what a do-not-translate concept holds content to.
+type doNotTranslateRule struct {
+	Where     where      `json:"where"`
+	Keeps     []keptTerm `json:"keeps"`
+	TextScope string     `json:"text_scope,omitempty"`
+	Advisory  bool       `json:"advisory,omitempty"`
+}
+
+// governedTerm reports a term whose status is governed, or a rival's name.
+func governedTerm(t termtypes.Term) bool {
+	return terms.IsGovernedStatus(t.Status) || t.CompetitorTerm
+}
+
+// addConcept adds the rules a concept puts in force.
+func (f InForce) addConcept(c WorkspaceConcept) error {
+	at := where{Stream: c.Stream, Widened: c.Widened}
+	if !c.Widened {
+		at.Projects = c.Projects
+	}
+	byKey := map[RuleKey][]termRule{}
+	locales := map[model.LocaleID]bool{}
+	for _, t := range c.Concept.Terms {
+		locales[t.Locale] = true
+		if !governedTerm(t) {
+			continue
+		}
+		id := termtypes.TermIdentity(t)
+		k := RuleKey{Kind: RuleTerm, ID: c.Concept.ID, Locale: id.Locale, Text: id.Text}
+		byKey[k] = append(byKey[k], termRule{
+			Where: at, Text: t.Text, Locale: t.Locale, Status: t.Status, Competitor: t.CompetitorTerm,
+			Forms: terms.NormalizeForms(t.Text, t.Forms), Validity: sqlterms.StoredValidity(t.Validity),
+			Advisory: c.Concept.Advisory, TextScope: c.Concept.TextScope(),
+		})
+	}
+	for k, rules := range byKey {
+		if err := f.put(k, rules); err != nil {
+			return err
+		}
+	}
+	if !c.Concept.DoNotTranslate {
+		return nil
+	}
+	rule := doNotTranslateRule{Where: at, TextScope: c.Concept.TextScope(), Advisory: c.Concept.Advisory}
+	for _, loc := range slices.Sorted(maps.Keys(locales)) {
+		if t := c.Concept.HeadTerm(loc); t != nil {
+			rule.Keeps = append(rule.Keeps, keptTerm{t.Text, t.Locale, terms.NormalizeForms(t.Text, t.Forms)})
+		}
+	}
+	return f.put(RuleKey{Kind: RuleDoNotTranslate, ID: c.Concept.ID}, rule)
+}
+
+// addRelation adds the rule a relation puts in force.
+func (f InForce) addRelation(r WorkspaceRelation) error {
+	if r.Relation.RelationType != graph.LabelReplacedBy {
+		return nil
+	}
+	return f.put(RuleKey{Kind: RuleReplacedBy, ID: r.Relation.ID}, struct {
+		Source   string          `json:"source"`
+		Target   string          `json:"target"`
+		Note     string          `json:"note,omitempty"`
+		Stream   string          `json:"stream,omitempty"`
+		Validity *graph.Validity `json:"validity,omitempty"`
+	}{r.Relation.SourceID, r.Relation.TargetID, r.Relation.Note, r.Stream, sqlterms.StoredValidity(r.Relation.Validity)})
+}
+
+func (f InForce) put(k RuleKey, content any) error {
+	data, err := json.Marshal(content)
+	if err != nil {
+		return fmt.Errorf("admission: render the %s rule of %s: %w", k.Kind, k.ID, err)
+	}
+	f[k] = string(data)
+	return nil
+}
+
+// addTerms adds the rules a workspace's concepts and relations put in force.
+func (f InForce) addTerms(w WorkspaceTerms) error {
+	for _, c := range w.Concepts {
+		if err := f.addConcept(c); err != nil {
+			return err
+		}
+	}
+	for _, r := range w.Relations {
+		if err := f.addRelation(r); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// addWidened adds the rules a project's log puts in force in every project.
+// A widened concept is read from where its own rules apply.
+func (f InForce) addWidened(project string, rules map[string]workspace.Rule) error {
+	for id, r := range rules {
+		if r.Kind == projector.RuleKindConcept {
+			continue
+		}
+		if err := f.put(RuleKey{Kind: RuleWidened, Project: project, ID: id}, struct {
+			Kind    string `json:"kind"`
+			Origin  string `json:"origin"`
+			Payload string `json:"payload"`
+		}{r.Kind, string(r.Origin), string(r.Payload)}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// addLedger adds the term rules a project's context ledger established. A
+// contested rule stays established until somebody decides it.
+func (f InForce) addLedger(ctx context.Context, project string, log projector.LogReader) error {
+	records, err := contextop.NewLedger(readOnly{log}, nil).Records(ctx, contextop.Filter{Subjects: true})
+	if err != nil {
+		return err
+	}
+	for _, r := range records {
+		// A check reads a ledger rule through Record.Rule; a subject that
+		// holds none governs nothing.
+		if _, ok := r.Rule(); !ok || !r.Established || r.Subject.Kind != optypes.SubjectTerm {
+			continue
+		}
+		if err := f.put(RuleKey{Kind: RuleLedger, Project: project, ID: r.ID}, struct {
+			Subject optypes.Subject `json:"subject"`
+			Scope   contextop.Scope `json:"scope"`
+		}{r.Subject, r.Scope}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// readOnly is a log that records nothing.
+type readOnly struct{ projector.LogReader }
+
+func (readOnly) Record(context.Context, ...workspace.Op) ([]workspace.Op, error) {
+	return nil, errors.New("admission: this reading of the log records nothing")
+}
+
+// ProjectLog is a project's admitted log.
+type ProjectLog struct {
+	Project Project
+	Entries []Entry
+	Blobs   ObjectReader
+}
+
+// RulesInForce folds the admitted logs of a workspace's projects into every
+// governed rule they put in force.
+func RulesInForce(ctx context.Context, logs []ProjectLog) (InForce, error) {
+	out := InForce{}
+	folds := make([]ProjectTerms, 0, len(logs))
+	for _, l := range logs {
+		reader := GatedReader(l.Blobs, l.Project.ID, l.Entries)
+		fold, err := projector.FoldTerms(ctx, reader, l.Project.Key, time.Time{}, nil)
+		if err != nil {
+			return nil, err
+		}
+		folds = append(folds, TermsOf(l.Project.ID, fold, l.Entries))
+		if err := errors.Join(out.addWidened(l.Project.ID, fold.Rules), out.addLedger(ctx, l.Project.ID, reader)); err != nil {
+			return nil, err
+		}
+	}
+	return out, out.addTerms(MergeTerms(folds))
+}
+
+func compareKeys(a, b RuleKey) int {
+	return cmp.Or(
+		cmp.Compare(a.Kind, b.Kind), cmp.Compare(a.Project, b.Project), cmp.Compare(a.ID, b.ID),
+		cmp.Compare(a.Locale, b.Locale), cmp.Compare(a.Text, b.Text),
+	)
+}

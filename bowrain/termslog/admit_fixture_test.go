@@ -74,3 +74,20 @@ func admitPushed(t *testing.T, cs *bstore.PostgresStore, g admitRoles, projectID
 		return err
 	})
 }
+
+// approve puts operations that wait for review in force, as a reviewer who
+// was shown what they change approves them.
+func approve(t *testing.T, cs *bstore.PostgresStore, projectID string, ids ...string) {
+	t.Helper()
+	ctx := t.Context()
+	key, err := cs.ContextKey(ctx, projectID)
+	require.NoError(t, err)
+	project := admission.Project{ID: projectID, Key: workspace.ProjectKey(key)}
+	require.NoError(t, cs.InContextTx(ctx, func(ctx context.Context, tx platstore.ContextTx) error {
+		shown, err := admission.Changes(ctx, tx, project, ids)
+		if err != nil {
+			return err
+		}
+		return admission.Release(ctx, tx, project, "reviewer", ids, admission.ChangeDigest(shown))
+	}))
+}

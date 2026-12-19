@@ -7,6 +7,7 @@ import { ApiProvider } from "../context/ApiContext";
 import { AnalyticsProvider } from "../context/AnalyticsContext";
 import { WorkspaceProvider } from "../context/WorkspaceContext";
 import type { ApiAdapter } from "../api/adapter";
+import { ApiError } from "../errors";
 import type { DenyRule, Group, Workspace } from "../types/api";
 
 const workspace: Workspace = {
@@ -142,6 +143,37 @@ describe("GovernanceSettings (workspace policy)", () => {
       expect(api.setRoleOverride).toHaveBeenCalledWith("northsea", "viewer", ["read"]),
     );
     expect(capture).toHaveBeenCalledWith("settings_saved", { section: "governance" });
+  });
+
+  it("leaves off the rows whose list the caller may not read", async () => {
+    const refused = () =>
+      vi.fn(async () => {
+        throw new ApiError({ message: "insufficient permissions", status: 403 });
+      });
+    renderPage(
+      stubAdapter({
+        listDenyRules: refused(),
+        listRoleOverrides: refused(),
+      } as unknown as Partial<ApiAdapter>),
+    );
+    expect(await screen.findByText("Reviewers")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByLabelText("Separation of duties")).toHaveTextContent("Warn"),
+    );
+    expect(screen.queryByText("Workspace role overrides")).not.toBeInTheDocument();
+    expect(screen.queryByText("Deny rules")).not.toBeInTheDocument();
+    expect(screen.queryByText("Couldn't load the governance settings")).not.toBeInTheDocument();
+  });
+
+  it("still reports a failed read that is not a refusal", async () => {
+    renderPage(
+      stubAdapter({
+        listDenyRules: vi.fn(async () => {
+          throw new ApiError({ message: "server error", status: 500 });
+        }),
+      } as unknown as Partial<ApiAdapter>),
+    );
+    expect(await screen.findByText("Couldn't load the governance settings")).toBeInTheDocument();
   });
 
   it("reports a load failure in place", async () => {
