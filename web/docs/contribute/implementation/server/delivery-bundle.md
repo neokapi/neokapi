@@ -106,8 +106,8 @@ same bytes. A reader accepts lines up to 16 MiB.
   "item": "docs/intro.md",
   "name": "p3",
   "unit": "u-…",
-  "source_text": "Run kapi up to converge.",
-  "source": [{ "id": "s1", "runs": [{ "text": { "text": "Run " } }, { "ph": { "id": "1", "type": "code", "data": "<code>kapi up</code>", "equiv": "kapi up" } }, { "text": { "text": " to converge." } }] }],
+  "source_text": "Run kapi up to catch up.",
+  "source": [{ "id": "s1", "runs": [{ "text": { "text": "Run " } }, { "ph": { "id": "1", "type": "code", "data": "<code>kapi up</code>", "equiv": "kapi up" } }, { "text": { "text": " to catch up." } }] }],
   "source_hash": "<content hash>",
   "target": [{ "id": "s1", "runs": [ … ] }],
   "provenance": {

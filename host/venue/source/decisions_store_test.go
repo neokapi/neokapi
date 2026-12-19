@@ -6,6 +6,7 @@ import (
 	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/model"
 	coreproj "github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/reconcile"
 	"github.com/neokapi/neokapi/core/registry"
 	"github.com/neokapi/neokapi/core/state"
 	"github.com/neokapi/neokapi/core/venue"
@@ -58,10 +59,10 @@ func TestStagePulledDecisions_WritesThroughTheAppsHandle(t *testing.T) {
 	// reached one store rather than two.
 	st, err := a.OpenProjectState(t.Context(), c.project.Root)
 	require.NoError(t, err)
-	us, found := st.Get(t.Context(), state.Key{Scope: "locales/en.json", Unit: "greeting", Variant: model.Variant("fr")})
+	us, found := st.Get(t.Context(), state.Key{Scope: reconcile.DocumentKeyFor("locales/en.json"), Unit: "greeting", Variant: model.Variant("fr")})
 	require.True(t, found)
 	assert.Equal(t, "approved", us.Decision.ReviewState)
-	assert.Equal(t, "locales/en.json", us.Scope)
+	assert.Equal(t, reconcile.DocumentKeyFor("locales/en.json"), us.Scope, "filed under the document's key")
 }
 
 // A newer local record wins: staging reconciles by the Updated stamp rather than
@@ -149,7 +150,7 @@ func TestDecisions_CarryTheGoverningContextBothWays(t *testing.T) {
 	require.Equal(t, 1, staged)
 	st, err := a.OpenProjectState(t.Context(), c.project.Root)
 	require.NoError(t, err)
-	us, found := st.Get(t.Context(), state.Key{Scope: "locales/en.json", Unit: "greeting", Variant: model.Variant("fr")})
+	us, found := st.Get(t.Context(), state.Key{Scope: reconcile.DocumentKeyFor("locales/en.json"), Unit: "greeting", Variant: model.Variant("fr")})
 	require.True(t, found)
 	assert.Equal(t, "fp-venue", us.GoverningFingerprint)
 
@@ -204,7 +205,7 @@ func TestDecisions_ARejectionCarriesTheApprovedBasis(t *testing.T) {
 	require.Equal(t, 1, staged)
 	st, err := a.OpenProjectState(t.Context(), c.project.Root)
 	require.NoError(t, err)
-	us, found := st.Get(t.Context(), state.Key{Scope: "locales/en.json", Unit: "greeting", Variant: model.Variant("fr")})
+	us, found := st.Get(t.Context(), state.Key{Scope: reconcile.DocumentKeyFor("locales/en.json"), Unit: "greeting", Variant: model.Variant("fr")})
 	require.True(t, found)
 	assert.Equal(t, "fp-approved", us.GoverningFingerprint)
 	assert.Equal(t, "r:2222222222222222", us.Revision, "a pulled decision keeps the pairing it was made on")

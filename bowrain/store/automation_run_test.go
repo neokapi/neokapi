@@ -117,7 +117,7 @@ func TestAutomationRunStore_Logs(t *testing.T) {
 	require.NoError(t, store.AppendLogs(ctx, logs))
 
 	// List logs.
-	got, err := store.ListLogs(ctx, step.ID, 100)
+	got, err := store.ListLogs(ctx, step.RunID, step.ID, 100)
 	require.NoError(t, err)
 	require.Len(t, got, 3)
 	assert.Equal(t, "info", got[0].Level)

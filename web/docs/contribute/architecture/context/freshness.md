@@ -66,7 +66,7 @@ A ref has four components: one position and three identity hashes
   ([Block state and the decision record](block-state-and-decisions.md)).
   A record that contains only the output for a unit (its target and the
   source it was written for) is left out. A producer writes one such record
-  for every unit it drafts. A run on the venue writes thousands of them
+  for every unit it drafts. A run on the server writes thousands of them
   between a client's pull and its push, and none of them is a decision that
   the client missed.
 
@@ -142,12 +142,12 @@ stream it keeps three kinds of information.
 
 - The **content cursor** records how far the checkout consumed the change
   feed.
-- The **ledger position** records how far it read the venue's decisions.
-  Only the venue interprets this position. After a restore, the venue can
+- The **ledger position** records how far it read the server's decisions.
+  Only the server interprets this position. After a restore, the server can
   return a lower value.
-- The **governance identities** describe what the venue published. The
+- The **governance identities** describe what the server published. The
   decisions identity answers whether decisions changed. It cannot tell
-  the venue which rows to send next.
+  the server which rows to send next.
 
 A [live pull](../server/push-and-pull.md#the-pull) saves progress after it
 writes the translations and records the decisions, or keeps the work for
@@ -191,9 +191,9 @@ The framework makes the comparison once. Each surface displays the result:
 
 | Surface | What it does with the ref |
 | --- | --- |
-| `kapi status` | the **governance axis** of the report: the ref this project observed, compared with the ref its venue publishes now. The content axis is the coverage grid beside it. |
+| `kapi status` | the **governance axis** of the report: the ref this project observed, compared with the ref its server publishes now. The content axis is the coverage grid beside it. |
 | Retrieval results | a **staleness note** on the result, listing the governance components that changed since this process last read. No note for a project that has never observed governance, because a position with no identities is not a valid baseline. |
-| `kapi check` | the **staleness gate**, in the default gate set and in `--ship`. A convergence records each target it wrote as the flow's `content.edit`, with the producer's origin as the transition's producer in the block history ([the context store and graph](context-store-and-graph.md#edits-are-recorded-as-content-edit)). The gate takes a decision's **governing basis**, or, for an undecided target, the producer's stamp from the flow's last write. It compares that value with the context that applies at the file's governance point. The same resolver computes the fingerprint that a decision records as `governingFingerprint` ([Block state and the decision record](block-state-and-decisions.md)). A decision and a produced target are therefore checked against one definition of the applicable context. |
+| `kapi check` | the **staleness gate**, in the default gate set and in `--ship`. A run records each target it wrote as the flow's `content.edit`, with the producer's origin as the transition's producer in the block history ([the context store and graph](context-store-and-graph.md#edits-are-recorded-as-content-edit)). The gate takes a decision's **governing basis**, or, for an undecided target, the producer's stamp from the flow's last write. It compares that value with the context that applies at the file's governance point. The same resolver computes the fingerprint that a decision records as `governingFingerprint` ([Block state and the decision record](block-state-and-decisions.md)). A decision and a produced target are therefore checked against one definition of the applicable context. |
 
 Two properties of the gate matter. First, it runs at the file's governance
 point, so a per-file `channel:` override
@@ -219,7 +219,7 @@ work already written requires judgement, and neither component can make that
 judgement. The gate enforces. It fails a target and does not try to guess its
 replacement.
 
-Venues add their published refs to the framework's shared comparison. With
+Servers add their published refs to the framework's shared comparison. With
 the comparison in one place, results stay consistent when a component is
 added.
 
@@ -228,7 +228,7 @@ added.
 The comparison above runs after a change and reports that governance changed.
 **Impact** runs the same resolution before a change is made. For a proposed
 change, it resolves the governing context of every collection, per target
-language, twice. It resolves once over the venue's current data and once over
+language, twice. It resolves once over the server's current data and once over
 an in-memory copy with the change applied. Both resolutions use the same fold
 function that producers stamp with and that the staleness gate compares
 against. The fingerprint that impact predicts is therefore the one the gate
@@ -251,7 +251,7 @@ apply to one profile or target language.
 
 A checkout evaluates all three changes against its recipe. A hosted
 project can do the same when it holds a governance document and an
-operation log. Without those inputs, the venue can still evaluate a term
+operation log. Without those inputs, the server can still evaluate a term
 rule against the stores it holds. A move or a voice change then returns
 a reason why it cannot be evaluated.
 
@@ -266,7 +266,7 @@ A ref belongs to a stream
 ([streams and previews](../server/streams-and-previews.md)). The default
 stream is `"main"`. The framework defines this value itself, because it cannot
 import the recipe vocabulary that also defines it. Where both are in scope, a
-check asserts that they are equal. A project with no venue has one stream and
+check asserts that they are equal. A project with no server has one stream and
 no ref. This is the ordinary local case: there is nothing to be behind.
 
 ## Consequences {#consequences}

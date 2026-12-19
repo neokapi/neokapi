@@ -130,7 +130,7 @@ therefore never reused. A merge treats it as stale and writes none of it.
 
 `origin` contains the provenance that the producer recorded, including the
 `ContextFingerprint` of the governing context. Most target formats have no
-place to store it. A convergence records it beside each target it writes, as
+place to store it. A run of the update loop records it beside each target it writes, as
 the producer of the flow's `content.edit` in the block history. The staleness
 gate reads it there. The overlay also keeps it for a session that resumes the
 work.

@@ -3160,4 +3160,20 @@ var Migrations = []storage.Migration{
 			CREATE INDEX IF NOT EXISTS idx_context_objects_written ON context_objects (project_id, written_xid);
 		`,
 	},
+	{
+		Version:     106,
+		Description: "when each decision's verdict was recorded",
+		SQL: `
+			-- When the record's verdict (status, review state, revision,
+			-- basis) last changed, by the server's clock. updated_at moves
+			-- with any write to the row, a draft mark or a note among them,
+			-- so it cannot say which of two verdicts is later. A push states
+			-- the verdict time it last read, and its verdict is taken only
+			-- while that is still the record's. Rows written before this
+			-- version hold NULL: no time is known for their verdict, and an
+			-- approval never replaces a rejection of the same wording on
+			-- such a row. Adding a nullable column rewrites no rows.
+			ALTER TABLE unit_decisions ADD COLUMN IF NOT EXISTS verdict_at TIMESTAMPTZ;
+		`,
+	},
 }

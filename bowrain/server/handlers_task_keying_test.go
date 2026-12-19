@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/labstack/echo/v5"
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/store/sqlitestore"
 	"github.com/neokapi/neokapi/bowrain/testutil/sqlitetest"
@@ -80,6 +81,7 @@ func TestCreateTaskWritesWorkspaceID(t *testing.T) {
 	c.Set("workspace_id", wsID)
 	c.Set("user_id", "user-1")
 
+	setCallerOnProject(c, "proj-1", platauth.PermViewContent|platauth.PermManageMembers)
 	require.NoError(t, srv.HandleCreateTask(c))
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 

@@ -1,7 +1,7 @@
 ---
 title: The loop in CI
 description: Every CI and delivery surface for a repository connected to a Bowrain server, GitHub Actions, GitLab CI, container runners, and the no-pipeline forge delivery, plus the exit-code contract and CI authentication.
-keywords: [kapi loop, CI, continuous convergence, GitHub Actions, GitLab CI, GitHub App, forge, KAPI_SERVER_TOKEN, ship gate]
+keywords: [kapi loop, CI, continuous updates, GitHub Actions, GitLab CI, GitHub App, forge, KAPI_SERVER_TOKEN, ship gate]
 ---
 
 import { LanesDiagram, KapiLink } from "@neokapi/docs-shared";
@@ -15,7 +15,7 @@ in the team's review session on the server, and the ship gate protects
 releases. An ordinary build passes while target languages are behind.
 
 On a project connected to a Bowrain server, a CI run of `kapi up` executes on
-the **server venue**. The job pushes the drift, the server runs the loop with
+the **server**. The job pushes the drift, the server runs the loop with
 the organization's AI keys, shared content memory and terms, and the results
 are pulled into the working tree. The runner has a server token and no
 provider keys.
@@ -53,7 +53,7 @@ reporting on GitHub and GitLab:
       role: "io",
       steps: [
         "a push webhook is sent to the server",
-        "the server re-ingests and converges",
+        "the server re-ingests and runs the loop",
         "one PR/MR, updated in place",
       ],
     },
@@ -82,7 +82,7 @@ keep passing.
 | GitHub Actions | [`setup-kapi`](https://github.com/neokapi/setup-kapi) installs the CLI (the bowrain plugin included by default); [`kapi-action`](https://github.com/neokapi/kapi-action) runs `kapi up` and reports what changed, and a step of your own commits it or opens a pull request. The reusable [`kapi-workflows`](https://github.com/neokapi/kapi-workflows) (`up.yml@v1`, `gate.yml@v1`) compose both into one-line jobs | [GitHub Actions](/cli/use-cases/github-actions) |
 | GitLab CI | [`kapi-components`](https://gitlab.com/neokapi/kapi-components) from the CI/CD Catalog: `up` runs `kapi up` and reports what changed, and with `deliver: mr` opens a merge request; `check` gates merge-request pipelines | [GitLab CI](/cli/ci/gitlab) |
 | Any container runner | `ghcr.io/neokapi/kapi` (cosign-signed; the server-sync plugin is preinstalled, so `kapi up` / `push` / `pull` work out of the box) and the CLI directly; the exit codes above are the contract | this page |
-| No pipeline | The forge connector / Bowrain GitHub App: the server converges on every push to the tracked branch and delivers the results back as one PR/MR | [The Bowrain GitHub App](/cli/ci/github-app) |
+| No pipeline | The forge connector / Bowrain GitHub App: the server runs the loop on every push to the tracked branch and delivers the results back as one PR/MR | [The Bowrain GitHub App](/cli/ci/github-app) |
 
 ## Which to use when {#which-to-use-when}
 
@@ -122,11 +122,11 @@ checked-out recipe's `server:` block. On GitHub Actions,
 variables. On GitLab, set them as masked CI/CD variables. List and revoke
 tokens with `kapi auth token list` and `kapi auth token delete`.
 
-What a job needs beyond the server token depends on its venue:
+What a job needs beyond the server token depends on where the loop runs:
 
-- **Server venue** (a connected project): nothing. The server stores the AI
+- **Remote** (a connected project): nothing. The server stores the AI
   keys; the job only pushes, watches, and pulls.
-- **Local venue** (`kapi up --local`, or a project with no `server:` block):
+- **Local** (`kapi up --local`, or a project with no `server:` block):
   the loop runs inside the job and needs a provider key, for example
   `ANTHROPIC_API_KEY`, as a CI secret.
 - **Gate-only jobs**: `kapi check --ship` reads the working tree and needs

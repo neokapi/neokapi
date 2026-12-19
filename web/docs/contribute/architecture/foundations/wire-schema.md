@@ -2,7 +2,7 @@
 id: wire-schema
 sidebar_position: 4
 title: "The content-model wire schema"
-description: "The shared content messages used by plugins and sync, the metadata a venue adds and the limits of schema and fixture checks."
+description: "The shared content messages used by plugins and sync, the metadata server sync adds and the limits of schema and fixture checks."
 keywords: [wire schema, protobuf, protojson, content model, canonical serialization, protoconvert, projection, compatibility policy, architecture decision, neokapi]
 ---
 
@@ -13,7 +13,7 @@ keywords: [wire schema, protobuf, protojson, content model, canonical serializat
 The content model has one canonical wire representation. It is the set of
 protobuf messages in `core/proto/content/v1/content.proto` (proto package
 `neokapi.content.v1`). `core/plugin/protoconvert` converts these messages to and
-from `core/model`. The plugin bridge uses these messages directly. Venue sync reuses
+from `core/model`. The plugin bridge uses these messages directly. Server sync reuses
 run, segment and overlay messages in its own envelope. A consumer that needs a
 smaller view can define a labeled **projection** for its purpose.
 
@@ -45,7 +45,7 @@ omits the durable `Key` ([Identity](identity.md)), `SourceLocale`, the
 connector reference and target status, origin, score and derivation. A
 standalone conversion through this message cannot recover them. A host that
 needs these values must retain them or choose an envelope that carries them.
-Venue sync adds these fields. The list of editions native to a file
+Server sync adds these fields. The list of editions native to a file
 (`Block.Native`) comes from the reader. See the
 [comparison by field](../../implementation/foundations/content-parity.md#the-invariant).
 
@@ -154,7 +154,7 @@ check what a new type represents.
 - Golden files detect changes to the JSON examples they cover. A new field
   needs its own conversion and compatibility coverage.
 - Each projection or envelope must state which fields it preserves. A passing
-  plugin test alone says nothing about whether a venue stores the revision a
+  plugin test alone says nothing about whether a server stores the revision a
   reviewer needs.
 
 ## See also {#see-also}

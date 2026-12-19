@@ -18,7 +18,7 @@ Only the worker writes the delivery bucket. Its task role is the one
 principal allowed to, so a fault in the API cannot put content on the public
 address. The server's part is to ask, through events on the bus:
 
-- when main goes quiet after a run cleared pending work or converged
+- when main goes quiet after a run cleared pending work or came up to date
   after drafting translations, including a run a person started,
 - when a manager asks for a publication now,
 - when a project stops being publishable or its workspace is deleted, for a

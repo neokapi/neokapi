@@ -41,25 +41,25 @@ rely on an operation the page marks as failed or unverified.
       title: "Content platforms",
       sub: "wordpress · hubspot",
       role: "io",
-      steps: ["fetch over the API", "converge in the workspace", "publish back"],
+      steps: ["fetch over the API", "catch up in the workspace", "publish back"],
     },
     {
       title: "Design tools",
       sub: "figma",
       role: "io",
-      steps: ["fetch text layers", "converge in the workspace", "export from the editor"],
+      steps: ["fetch text layers", "catch up in the workspace", "export from the editor"],
     },
     {
       title: "Code repositories",
       sub: "github · gitlab · git",
       role: "io",
-      steps: ["push webhook", "converge server-side", "deliver a pull request"],
+      steps: ["push webhook", "catch up on the server", "deliver a pull request"],
     },
     {
       title: "A developer's checkout",
       sub: "kapi",
       role: "io",
-      steps: ["kapi push / kapi up", "converge on the server", "results land in the tree"],
+      steps: ["kapi push / kapi up", "catch up on the server", "results land in the tree"],
     },
   ]}
   caption="Peer routes into the same workspace. The server-side routes need no checkout at all; the last is the developer and CI path."
@@ -69,7 +69,7 @@ rely on an operation the page marks as failed or unverified.
 
 1. **Fetch.** The connector reads source content from the external system and
    delivers it into the project.
-2. **Converge.** The workspace catches the content up: checks the source
+2. **Catch up.** The workspace catches the content up: checks the source
    against the context, reuses matches from content memory, drafts the rest,
    checks everything against the voice profile and the terms that apply, and
    sets aside for review the items that need a person. See [Keeping content caught up](/the-loop).

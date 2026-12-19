@@ -15,7 +15,7 @@ queues and publish changes on an event bus.
 
 What a server must do for kapi to work against it, whoever builds it, is
 described in the kapi docs from
-<KapiLink to="/next/contribute/architecture/server/the-server-venue">The server venue</KapiLink>
+<KapiLink to="/next/contribute/architecture/server/server-protocol">Server protocol</KapiLink>
 and the pages after it. This page and the pages under it describe how Bowrain meets those
 contracts.
 
@@ -23,7 +23,7 @@ contracts.
 
 | Component | Role |
 | --- | --- |
-| `bowrain-server` | REST and gRPC API, sign-in, live updates to clients, the convergence reconciler, the forge webhooks |
+| `bowrain-server` | REST and gRPC API, sign-in, live updates to clients, the reconciler of the update loop, the forge webhooks |
 | `bowrain-worker` | Ingests pushes, runs drafting and extraction jobs, publishes delivery bundles |
 | `function-runner` | Optional WebAssembly invocation service. The server and worker probe its readiness |
 | PostgreSQL | The one authoritative store: content, streams, context, workspaces, jobs, the needs-work set |
@@ -55,7 +55,7 @@ apps over the same API.
     { from: 2, to: 1, label: "job results", detail: "PostgreSQL + event bus" },
     { from: 1, to: 0, label: "run progress", detail: "server-sent events" },
   ]}
-  caption="A push is stored and queued by the server, ingested by the worker, and converged by the server's reconciler through drafting jobs the worker runs."
+  caption="A push is stored and queued by the server, ingested by the worker, and brought up to date by the server's reconciler through drafting jobs the worker runs."
 />
 
 - **Clients to server**: HTTPS. REST under `/api/v1`, gRPC on the same port
@@ -87,7 +87,7 @@ apps over the same API.
 - [Shared context and review](/developer/architecture/context-and-review)
 - [Background execution](/developer/architecture/execution)
 - [Content and streams](/developer/architecture/content-and-streams)
-- [Convergence](/developer/architecture/convergence)
+- [The update loop](/developer/architecture/convergence)
 - [Events and automation](/developer/architecture/events)
 - [Connectors](/developer/architecture/connectors)
 - [Content delivery](/developer/architecture/delivery)

@@ -219,3 +219,26 @@ func TestChangeRelay_NonBlockingOnFullClient(t *testing.T) {
 		t.Fatal("relay blocked the event bus on a full client")
 	}
 }
+
+// A client narrowed to a project of another workspace receives nothing.
+func TestChangeRelay_ProjectOfAnotherWorkspace(t *testing.T) {
+	bus := NewChannelEventBus()
+	defer bus.Close()
+	relay := NewChangeRelay(bus, fakeResolver{"proj-1": "ws-1", "proj-2": "ws-2"})
+	defer relay.Close()
+
+	_, other := relay.Subscribe("ws-1", "proj-2")
+	_, own := relay.Subscribe("ws-1", "proj-1")
+
+	bus.Publish(platev.Event{Type: platev.EventBlockUpdated, ProjectID: "proj-2", Data: map[string]string{"block_id": "b2"}})
+	bus.Publish(platev.Event{Type: platev.EventBlockUpdated, ProjectID: "proj-1", Data: map[string]string{"block_id": "b1"}})
+
+	ce, ok := recvOne(t, own)
+	require.True(t, ok)
+	assert.Equal(t, "b1", ce.BlockID)
+	select {
+	case ce := <-other:
+		t.Fatalf("a project of another workspace delivered %+v", ce)
+	default:
+	}
+}

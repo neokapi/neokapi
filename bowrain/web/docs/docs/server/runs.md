@@ -34,7 +34,7 @@ When more than one applies, the page shows the first in this order.
 Each run in the list ends in one state:
 
 - **Running**: the run is in progress.
-- **Converged**, shown as *Up to date*: the run took everything as far as it
+- **Up to date**: the run took everything as far as it
   can go without a person.
 - **Waiting for review**: the run finished, and the rest waits for a reviewer
   in the [review session](/server/review).
