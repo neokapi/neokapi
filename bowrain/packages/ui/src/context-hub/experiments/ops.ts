@@ -16,6 +16,7 @@ import type {
   ConceptRelation,
   RelationAddPayload,
   RelationRemovePayload,
+  LogReleasePayload,
 } from "../../types/brand-graph";
 
 // ── Governed classification ──────────────────────────────────────────────────
@@ -68,6 +69,7 @@ export function isGovernedOp(op: ChangeSetOp): boolean {
       );
     }
     case "concept.delete":
+    case "log.release":
       return true;
     default:
       return false;
@@ -258,6 +260,19 @@ export function opDiffRow(op: ChangeSetOp): OpDiffRow {
         verb: "Remove relation",
         summary: `Remove relation ${p.relation_id}`,
         tone: "destructive",
+      };
+    }
+    case "log.release": {
+      // Pushed changes that wait for review: merging puts each in force.
+      const p = op.payload as LogReleasePayload;
+      const names = p.changes.map((c) =>
+        [c.text || c.id, c.locale && `(${c.locale})`].filter(Boolean).join(" "),
+      );
+      return {
+        ...base,
+        verb: "Put in force",
+        summary: `Put in force what was pushed: ${[...new Set(names)].join(", ")}`,
+        tone: "default",
       };
     }
     default:

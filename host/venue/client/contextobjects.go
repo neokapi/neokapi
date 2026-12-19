@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+
+	"github.com/neokapi/neokapi/core/venue"
 )
 
 // The context object routes, /api/v1/:ws/:id/context/objects, hold the
@@ -54,6 +56,30 @@ const (
 	// made over governance the project has since replaced: the head it was
 	// written over is no longer the head (contextop.RefusedStale).
 	ContextGovernanceMovedCode = "governance_moved"
+	// ContextPinnedNamespaceCode answers a push carrying a settings write to
+	// pinned collections, with status 403.
+	ContextPinnedNamespaceCode = "context_pinned_namespace"
+	// ContextVerdictCode answers a push carrying a review gate verdict,
+	// which only the server records, with status 403.
+	ContextVerdictCode = "context_verdict"
+	// ContextReservedWriterCode answers a push carrying a segment named
+	// under the server's writer name, with status 403.
+	ContextReservedWriterCode = "context_reserved_writer"
+	// ContextWriterAccountCode answers, with status 403, a push carrying a
+	// segment under a writer id whose segments another account pushed. A
+	// writer id is one workspace's, and the account that first pushes under
+	// it holds it.
+	ContextWriterAccountCode = "context_writer_account"
+	// ContextOperationOrderCode answers, with status 400, a chained write
+	// whose id does not follow the head of its kind or runs ahead of the
+	// server's clock (contextop.RefusedOrder).
+	ContextOperationOrderCode = "operation_order"
+	// ContextForeignActorCode answers, with status 403, a pushed operation
+	// recorded as another account's work (contextop.RefusedActor).
+	ContextForeignActorCode = "context_foreign_actor"
+	// ContextNoWriteCode answers a write by a principal that may not write
+	// to the project's context, or by none, with status 403.
+	ContextNoWriteCode = "context_no_write"
 )
 
 // ContextObjectList is the body of GET /:ws/:id/context/objects?dir=.
@@ -174,26 +200,42 @@ func (c *Client) GetContextObject(ctx context.Context, name string, limit int64)
 	return data, nil
 }
 
+// ContextObjectsPushed is what the server answers a batch with when the
+// batch left governed terms waiting for review: the change-set they wait in,
+// and the terms (venue.PushTermsOutcome's ChangesetID and Waiting).
+type ContextObjectsPushed struct {
+	Terms *venue.PushTermsOutcome `json:"terms"`
+}
+
 // PutContextObjects writes one batch of objects, which the server writes in
-// one transaction.
-func (c *Client) PutContextObjects(ctx context.Context, objs []ContextObjectWire) error {
+// one transaction. It returns what waits for review because of the batch,
+// nil when nothing does.
+func (c *Client) PutContextObjects(ctx context.Context, objs []ContextObjectWire) (*ContextObjectsPushed, error) {
 	base, err := c.contextObjectsPath()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	body, err := json.Marshal(ContextObjectBatch{Objects: objs})
 	if err != nil {
-		return fmt.Errorf("encode the context object batch: %w", err)
+		return nil, fmt.Errorf("encode the context object batch: %w", err)
 	}
 	resp, err := c.contextObjectsDo(ctx, http.MethodPost, base, body)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusNoContent && resp.StatusCode != http.StatusOK {
-		return contextObjectError(resp)
+	switch resp.StatusCode {
+	case http.StatusNoContent:
+		return nil, nil
+	case http.StatusOK:
+		var out ContextObjectsPushed
+		if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&out); err != nil {
+			return nil, fmt.Errorf("read what the server answered the context object batch: %w", err)
+		}
+		return &out, nil
+	default:
+		return nil, contextObjectError(resp)
 	}
-	return nil
 }
 
 // contextObjectsDo sends one request through the transport, which refreshes

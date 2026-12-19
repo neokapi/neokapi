@@ -1,0 +1,873 @@
+package admission
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/principal"
+	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/projector"
+	"github.com/neokapi/neokapi/core/workspace"
+)
+
+// A pushed operation that would change a governed term rule waits for review,
+// whatever its author may do. What an operation changes is read from the folds
+// every reader of the log runs, with the operation and without it, so no list
+// of operation kinds has to be complete: a put, a removal, a reset, a keep and
+// an operation with an old id are judged by the same comparison.
+
+const (
+	// ReviewWhy says why a governed operation waits.
+	ReviewWhy = "it changes a governed term rule, which takes effect once somebody reviews it"
+	// DependsWhy says why an operation that builds on a waiting one waits.
+	DependsWhy = "it builds on an operation that waits for review"
+)
+
+// workspaceLogs reads the admitted logs of projectID's workspace on tx, with
+// project's own first.
+func workspaceLogs(ctx context.Context, tx platstore.ContextTx, project Project) ([]ProjectLog, error) {
+	listed, err := tx.WorkspaceProjects(ctx, project.ID)
+	if err != nil {
+		return nil, err
+	}
+	// An archived project is not among the listed ones, and its own log still
+	// holds what it wrote.
+	if !slices.ContainsFunc(listed, func(p platstore.ContextProject) bool { return p.ID == project.ID }) {
+		listed = append(listed, platstore.ContextProject{ID: project.ID, Key: string(project.Key)})
+	}
+	logs := []ProjectLog{{Project: project}}
+	for _, p := range listed {
+		if p.Key == "" && p.ID != project.ID {
+			continue
+		}
+		l := ProjectLog{Project: Project{ID: p.ID, Key: workspace.ProjectKey(p.Key)}}
+		if p.ID == project.ID {
+			l.Project.Key = project.Key
+		}
+		entries, err := ReadProjectLog(ctx, tx, l.Project.ID, l.Project.Key)
+		if err != nil {
+			return nil, err
+		}
+		judged, err := ReadJudged(ctx, tx, l.Project.ID)
+		if err != nil {
+			return nil, err
+		}
+		l.Blobs = tx
+		l.Entries, _ = (&Gate{}).Admit(entries, judged)
+		// The gate applied the verdicts. Left in, one that set an operation
+		// aside would hide what it changes when it is judged again.
+		l.Entries = slices.DeleteFunc(l.Entries, func(e Entry) bool { return e.Op.Kind == workspace.OpGateVerdict })
+		if p.ID == project.ID {
+			logs[0] = l
+			continue
+		}
+		logs = append(logs, l)
+	}
+	return logs, nil
+}
+
+// withOps is logs with ops accepted last in the first project's log.
+func withOps(logs []ProjectLog, ops []workspace.Op) []ProjectLog {
+	out := slices.Clone(logs)
+	entries := slices.Clone(out[0].Entries)
+	for _, op := range ops {
+		entries = append(entries, Entry{Op: op, AcceptedAt: 1<<63 - 1, Accepted: int64(len(entries) + 1)})
+	}
+	out[0].Entries = entries
+	return out
+}
+
+// split decides which of ops, in order, wait for review. waitingPuts are the
+// concepts that only operations already waiting in the log put. It returns why
+// each waits, by id.
+func split(ctx context.Context, logs []ProjectLog, ops []workspace.Op, waitingPuts map[string]bool) (map[string]string, error) {
+	waits := map[string]string{}
+	if !slices.ContainsFunc(ops, func(op workspace.Op) bool { return maySteer(op.Kind) }) {
+		return waits, nil
+	}
+	before, err := RulesInForce(ctx, logs)
+	if err != nil {
+		return nil, err
+	}
+	after, err := RulesInForce(ctx, withOps(logs, ops))
+	if err != nil {
+		return nil, err
+	}
+	if maps.Equal(before, after) && len(waitingPuts) == 0 {
+		return waits, nil
+	}
+	ix, err := newIndex(ctx, logs)
+	if err != nil {
+		return nil, err
+	}
+	puts := maps.Clone(waitingPuts)
+	if puts == nil {
+		puts = map[string]bool{}
+	}
+	var accepted []workspace.Op
+	for _, op := range ops {
+		t, err := ix.touches(ctx, op)
+		if err != nil {
+			return nil, err
+		}
+		why := ""
+		switch {
+		case t.dependsOn(puts, waits, ix):
+			why = DependsWhy
+		default:
+			changes, err := ix.changes(ctx, op, t)
+			if err != nil {
+				return nil, err
+			}
+			if changes {
+				why = ReviewWhy
+			}
+		}
+		if why != "" {
+			waits[op.ID] = why
+			for _, id := range t.puts {
+				puts[id] = true
+			}
+			continue
+		}
+		accepted = append(accepted, op)
+		ix.add(0, Entry{Op: op, AcceptedAt: 1<<63 - 1, Accepted: int64(len(ix.entries[0]) + 1)}, t)
+	}
+	// The whole fold settles it: what is accepted leaves every governed rule
+	// as it was.
+	if after, err = RulesInForce(ctx, withOps(logs, accepted)); err != nil {
+		return nil, err
+	}
+	if d := Differ(before, after); len(d) > 0 {
+		return nil, &contextop.AdmitError{Reason: contextop.RefusedUnreadable,
+			Err: fmt.Errorf("the operations that need no review change the %s rule of %s between them", d[0].Key.Kind, d[0].Key.ID)}
+	}
+	return waits, nil
+}
+
+// maySteer reports the operation kinds a governed term rule is folded from.
+func maySteer(kind string) bool {
+	return kind == projector.KindTerms || kind == projector.KindRules ||
+		strings.HasPrefix(kind, contextop.OpKindPrefix) || kind == workspace.OpForgetProject
+}
+
+// touched is what one operation can change.
+type touched struct {
+	concepts, relations, rules, subjects map[string]bool
+	// puts are the concepts the operation puts, and joins the concepts its
+	// relations join without putting them.
+	puts, joins []string
+	cause       string
+	// wide reports an operation whose effect on the ledger is read from all
+	// of it.
+	wide bool
+}
+
+func newTouched() touched {
+	return touched{concepts: map[string]bool{}, relations: map[string]bool{}, rules: map[string]bool{}, subjects: map[string]bool{}}
+}
+
+func (t touched) merge(o touched) touched {
+	maps.Copy(t.concepts, o.concepts)
+	maps.Copy(t.relations, o.relations)
+	maps.Copy(t.rules, o.rules)
+	maps.Copy(t.subjects, o.subjects)
+	t.wide = t.wide || o.wide
+	return t
+}
+
+// dependsOn reports an operation that builds on one that waits: it joins a
+// concept only a waiting operation puts, or names a waiting operation.
+func (t touched) dependsOn(puts map[string]bool, waits map[string]string, ix *index) bool {
+	if waits[t.cause] != "" {
+		return true
+	}
+	for id := range t.subjects {
+		if waits[id] != "" {
+			return true
+		}
+	}
+	return slices.ContainsFunc(t.joins, func(id string) bool { return puts[id] && !ix.holds(id) })
+}
+
+// index finds the operations that touch a concept, a relation, a widened rule
+// or a ledger subject, so one operation is judged by folding those alone.
+type index struct {
+	logs    []ProjectLog
+	entries [][]Entry
+	touch   [][]touched
+	// by maps "c:<concept>", "r:<relation>", "w:<rule>" and "s:<subject>" to
+	// positions in entries, per project.
+	by []map[string][]int
+	// resets are the positions of each project's resets.
+	resets [][]int
+	// joins maps a concept to the relations that join it, and ends a relation
+	// to the concepts it has joined.
+	joins, ends map[string]map[string]bool
+	ops         map[string]workspace.Op
+}
+
+func newIndex(ctx context.Context, logs []ProjectLog) (*index, error) {
+	ix := &index{
+		logs: logs, entries: make([][]Entry, len(logs)), touch: make([][]touched, len(logs)), by: make([]map[string][]int, len(logs)),
+		resets: make([][]int, len(logs)), joins: map[string]map[string]bool{}, ends: map[string]map[string]bool{},
+		ops: map[string]workspace.Op{},
+	}
+	for i, l := range logs {
+		ix.by[i] = map[string][]int{}
+		if i == 0 {
+			for _, e := range l.Entries {
+				ix.ops[e.Op.ID] = e.Op
+			}
+		}
+		for _, e := range l.Entries {
+			t, err := ix.direct(ctx, i, e.Op)
+			if err != nil {
+				return nil, err
+			}
+			ix.add(i, e, t)
+		}
+	}
+	return ix, nil
+}
+
+// add files an operation at the end of project i's log.
+func (ix *index) add(i int, e Entry, t touched) {
+	at := len(ix.entries[i])
+	ix.entries[i] = append(ix.entries[i], e)
+	ix.touch[i] = append(ix.touch[i], t)
+	if i == 0 {
+		ix.ops[e.Op.ID] = e.Op
+	}
+	if e.Op.Kind == workspace.OpContextReset || e.Op.Kind == workspace.OpForgetProject {
+		ix.resets[i] = append(ix.resets[i], at)
+		return
+	}
+	for prefix, ids := range map[string]map[string]bool{"c:": t.concepts, "r:": t.relations, "w:": t.rules, "s:": t.subjects} {
+		for id := range ids {
+			ix.by[i][prefix+id] = append(ix.by[i][prefix+id], at)
+		}
+	}
+	for r := range t.relations {
+		for c := range t.concepts {
+			link(ix.joins, c, r)
+			link(ix.ends, r, c)
+		}
+	}
+}
+
+func link(m map[string]map[string]bool, a, b string) {
+	if m[a] == nil {
+		m[a] = map[string]bool{}
+	}
+	m[a][b] = true
+}
+
+// holds reports whether any project's admitted log puts the concept.
+func (ix *index) holds(concept string) bool {
+	for i := range ix.by {
+		for _, at := range ix.by[i]["c:"+concept] {
+			if slices.Contains(ix.touch[i][at].puts, concept) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// direct is what an operation of project i names itself.
+func (ix *index) direct(ctx context.Context, i int, op workspace.Op) (touched, error) {
+	t := newTouched()
+	reader := GatedReader(ix.logs[i].Blobs, ix.logs[i].Project.ID, nil)
+	switch {
+	case op.Kind == projector.KindTerms:
+		change, err := projector.TermsChangeOf(ctx, reader, op)
+		if err != nil {
+			return t, err
+		}
+		for _, c := range change.PutConcepts {
+			t.concepts[c.ID] = true
+			t.puts = append(t.puts, c.ID)
+		}
+		for _, id := range change.DeleteConcepts {
+			t.concepts[id] = true
+		}
+		for _, r := range change.PutRelations {
+			t.relations[r.ID] = true
+			for _, id := range []string{r.SourceID, r.TargetID} {
+				t.concepts[id] = true
+				if !slices.Contains(t.puts, id) {
+					t.joins = append(t.joins, id)
+				}
+			}
+		}
+		for _, id := range change.DeleteRelations {
+			t.relations[id] = true
+		}
+	case op.Kind == projector.KindRules:
+		widened, narrowed, err := projector.RulesChangeOf(ctx, reader, op)
+		if err != nil {
+			return t, err
+		}
+		for _, r := range widened {
+			narrowed = append(narrowed, r.ID)
+		}
+		for _, id := range narrowed {
+			t.rules[id] = true
+			if c, ok := strings.CutPrefix(id, projector.RuleKindConcept+":"); ok {
+				t.concepts[c] = true
+			}
+		}
+	case op.Kind == workspace.OpContextReset:
+	case strings.HasPrefix(op.Kind, contextop.OpKindPrefix):
+		id := op.ID
+		for range len(ix.ops) + 1 {
+			_, target := contextop.ScopeOf(op)
+			next, ok := ix.ops[target]
+			if target == "" {
+				break
+			}
+			id = target
+			if !ok {
+				break
+			}
+			op = next
+		}
+		t.subjects[id] = true
+	}
+	if op.Kind == projector.KindTerms || op.Kind == projector.KindRules {
+		origin, err := projector.OriginOf(op)
+		if err != nil {
+			return t, err
+		}
+		t.cause = origin.Cause
+	}
+	return t, nil
+}
+
+const kindEstablish = contextop.OpKindPrefix + string(contextop.KindEstablish)
+
+// touches is what a new operation of the first project can change.
+func (ix *index) touches(ctx context.Context, op workspace.Op) (touched, error) {
+	if op.Kind == workspace.OpForgetProject {
+		return touched{}, &contextop.AdmitError{Reason: contextop.RefusedSystem, Op: op.ID, Kind: op.Kind}
+	}
+	if op.Kind != workspace.OpContextReset {
+		ix.ops[op.ID] = op
+		t, err := ix.direct(ctx, 0, op)
+		if err != nil {
+			return t, err
+		}
+		if op.Kind == kindEstablish {
+			t.wide = true
+		}
+		return t, nil
+	}
+	// A reset changes what it sets aside, and what an earlier reset it sets
+	// aside had covered.
+	held := make([]workspace.Op, 0, len(ix.entries[0])+1)
+	for _, e := range ix.entries[0] {
+		held = append(held, e.Op)
+	}
+	was, is := workspace.SetAside(held), workspace.SetAside(append(held, op))
+	t := newTouched()
+	for at, e := range ix.entries[0] {
+		if was[e.Op.ID] != is[e.Op.ID] {
+			t = t.merge(ix.touch[0][at])
+		}
+	}
+	return t, nil
+}
+
+// changes reports whether accepting op changes a governed rule. It folds only
+// the operations that touch what op touches.
+func (ix *index) changes(ctx context.Context, op workspace.Op, t touched) (bool, error) {
+	concepts, relations := maps.Clone(t.concepts), maps.Clone(t.relations)
+	for c := range t.concepts {
+		for r := range ix.joins[c] {
+			relations[r] = true
+		}
+	}
+	near := maps.Clone(concepts)
+	for r := range relations {
+		maps.Copy(near, ix.ends[r])
+	}
+	// What settled a rule is read from the whole ledger.
+	ledger := strings.HasPrefix(op.Kind, contextop.OpKindPrefix)
+	wide := ledger && (t.wide || ix.anySettled())
+	logs := make([]ProjectLog, 0, len(ix.logs))
+	for i, l := range ix.logs {
+		at := map[int]bool{}
+		take := func(prefix string, ids map[string]bool) {
+			for id := range ids {
+				for _, n := range ix.by[i][prefix+id] {
+					at[n] = true
+				}
+			}
+		}
+		take("c:", near)
+		take("r:", relations)
+		take("w:", t.rules)
+		if i == 0 {
+			take("s:", t.subjects)
+		}
+		if len(at) == 0 && i > 0 {
+			continue
+		}
+		for _, n := range ix.resets[i] {
+			at[n] = true
+		}
+		if i == 0 && wide {
+			for n, e := range ix.entries[i] {
+				if strings.HasPrefix(e.Op.Kind, contextop.OpKindPrefix) {
+					at[n] = true
+				}
+			}
+		}
+		l.Entries = nil
+		for _, n := range slices.Sorted(maps.Keys(at)) {
+			l.Entries = append(l.Entries, ix.entries[i][n])
+		}
+		logs = append(logs, l)
+	}
+	before, err := RulesInForce(ctx, logs)
+	if err != nil {
+		return false, err
+	}
+	after, err := RulesInForce(ctx, withOps(logs, []workspace.Op{op}))
+	if err != nil {
+		return false, err
+	}
+	return !maps.Equal(before, after), nil
+}
+
+// anySettled reports whether the first project's ledger holds a settling.
+func (ix *index) anySettled() bool {
+	return slices.ContainsFunc(ix.entries[0], func(e Entry) bool { return e.Op.Kind == kindEstablish })
+}
+
+// Overtaken refuses a release: the waiting operations no longer change what
+// their reviewer was shown. Now is what they change as the log stands.
+type Overtaken struct{ Now []Difference }
+
+func (*Overtaken) Error() string {
+	return "the terms changed after this change was shown for review; review what it changes now"
+}
+
+var errNotWaiting = errors.New("admission: the operation does not wait for review")
+
+// Changes returns what the waiting operations ids of a project would change of
+// the governed rules in force, read on tx.
+func Changes(ctx context.Context, tx platstore.ContextTx, project Project, ids []string) ([]Difference, error) {
+	out, err := ChangesEach(ctx, tx, project, [][]string{ids})
+	if err != nil {
+		return nil, err
+	}
+	return out[0], nil
+}
+
+// ChangesEach is Changes for each group of waiting operations, reading the
+// log and folding the rules in force once.
+func ChangesEach(ctx context.Context, tx platstore.ContextTx, project Project, groups [][]string) ([][]Difference, error) {
+	return changesEach(ctx, tx, project, groups, true)
+}
+
+// WouldChange returns what the operations ids of a project's log would
+// change of the governed rules in force if they took effect, whether they
+// wait for review or not: a suggestion's keep changes that much.
+func WouldChange(ctx context.Context, tx platstore.ContextTx, project Project, ids []string) ([]Difference, error) {
+	out, err := changesEach(ctx, tx, project, [][]string{ids}, false)
+	if err != nil {
+		return nil, err
+	}
+	return out[0], nil
+}
+
+func changesEach(ctx context.Context, tx platstore.ContextTx, project Project, groups [][]string, waitingOnly bool) ([][]Difference, error) {
+	logs, err := workspaceLogs(ctx, tx, project)
+	if err != nil {
+		return nil, err
+	}
+	entries, err := ReadProjectLog(ctx, tx, project.ID, project.Key)
+	if err != nil {
+		return nil, err
+	}
+	waiting := waitingIn(entries)
+	before, err := RulesInForce(ctx, logs)
+	if err != nil {
+		return nil, err
+	}
+	out := make([][]Difference, len(groups))
+	for g, ids := range groups {
+		var ops []workspace.Op
+		for _, id := range ids {
+			i := slices.IndexFunc(entries, func(e Entry) bool { return e.Op.ID == id })
+			if i < 0 || waitingOnly && !waiting[id] {
+				return nil, fmt.Errorf("%w: %s", errNotWaiting, workspace.ShortOpID(id))
+			}
+			ops = append(ops, entries[i].Op)
+		}
+		after, err := RulesInForce(ctx, withOps(logs, ops))
+		if err != nil {
+			return nil, err
+		}
+		out[g] = Differ(before, after)
+	}
+	return out, nil
+}
+
+// ChangeDigest names a list of differences: two lists have the same digest
+// exactly when they hold the same differences in the same order. Differ
+// sorts what it returns, so the digest of a change is stable.
+func ChangeDigest(diffs []Difference) string {
+	h := sha256.New()
+	for _, d := range diffs {
+		for _, f := range []string{string(d.Key.Kind), d.Key.Project, d.Key.ID, d.Key.Locale, d.Key.Text, d.Before, d.After} {
+			_, _ = fmt.Fprintf(h, "%d:%s", len(f), f)
+		}
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+// IsNotWaiting reports whether err refuses an operation that does not wait
+// for review.
+func IsNotWaiting(err error) bool { return errors.Is(err, errNotWaiting) }
+
+// WaitingFrom lists the operations of a project's log that wait for review
+// and were sent by sender, in the order the log holds them.
+func WaitingFrom(ctx context.Context, tx platstore.ContextTx, project Project, sender string) ([]string, error) {
+	entries, err := ReadProjectLog(ctx, tx, project.ID, project.Key)
+	if err != nil {
+		return nil, err
+	}
+	waiting := WaitingIn(entries)
+	var out []string
+	for _, e := range entries {
+		if by, ok := waiting[e.Op.ID]; ok && by == sender {
+			out = append(out, e.Op.ID)
+		}
+	}
+	return out, nil
+}
+
+// Withdraw stops the waiting operations ids of a project from waiting: they
+// stay suggestions nobody has decided, and no approval puts them in force.
+// An id that no longer waits is left as it is.
+func Withdraw(ctx context.Context, tx platstore.ContextTx, project Project, by string, ids []string) error {
+	if err := tx.LockWorkspace(ctx, project.ID); err != nil {
+		return err
+	}
+	if err := tx.LockContext(ctx, project.ID); err != nil {
+		return err
+	}
+	entries, err := ReadProjectLog(ctx, tx, project.ID, project.Key)
+	if err != nil {
+		return err
+	}
+	waiting := waitingIn(entries)
+	still := slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return !waiting[id] })
+	if len(still) == 0 {
+		return nil
+	}
+	latest := ""
+	for _, e := range entries {
+		latest = max(latest, e.Op.ID)
+	}
+	verdict, err := VerdictSegment(project.Key, latest, still, nil, by)
+	if err != nil {
+		return err
+	}
+	return tx.PutContextObjects(ctx, project.ID, platstore.ServerPusher(), []platstore.ContextObject{verdict})
+}
+
+// Waiting lists the operations of a project's log that wait for review, in
+// the order the log holds them.
+func Waiting(ctx context.Context, tx platstore.ContextTx, project Project) ([]string, error) {
+	entries, err := ReadProjectLog(ctx, tx, project.ID, project.Key)
+	if err != nil {
+		return nil, err
+	}
+	waiting := waitingIn(entries)
+	var out []string
+	for _, e := range entries {
+		if waiting[e.Op.ID] {
+			out = append(out, e.Op.ID)
+		}
+	}
+	return out, nil
+}
+
+// WaitingIn reads, from a project's log entries, the operations the server's
+// verdicts leave waiting for review, each with the member whose push sent it.
+func WaitingIn(entries []Entry) map[string]string {
+	var verdicts []workspace.Op
+	for _, e := range entries {
+		if e.Op.Kind == workspace.OpGateVerdict && SystemWrite(e) {
+			verdicts = append(verdicts, e.Op)
+		}
+	}
+	return workspace.WaitingBy(verdicts)
+}
+
+// ApprovedAsOne reports whether the latest of the server's verdicts in a
+// project's log entries that names any of the operations ids is one
+// approval naming exactly them: they were approved together, and nothing
+// judged any of them since.
+func ApprovedAsOne(entries []Entry, ids []string) bool {
+	if len(ids) == 0 {
+		return false
+	}
+	var verdicts []workspace.Op
+	for _, e := range entries {
+		if e.Op.Kind == workspace.OpGateVerdict && SystemWrite(e) {
+			verdicts = append(verdicts, e.Op)
+		}
+	}
+	slices.SortFunc(verdicts, func(a, b workspace.Op) int { return strings.Compare(a.ID, b.ID) })
+	want := slices.Compact(slices.Sorted(slices.Values(ids)))
+	for _, v := range slices.Backward(verdicts) {
+		demoted, reinstated := workspace.VerdictDemotes(v), workspace.VerdictReinstates(v)
+		names := func(id string) bool { return slices.Contains(demoted, id) || slices.Contains(reinstated, id) }
+		if !slices.ContainsFunc(want, names) {
+			continue
+		}
+		return workspace.VerdictApprovedBy(v) != "" && len(demoted) == 0 &&
+			slices.Equal(slices.Compact(slices.Sorted(slices.Values(reinstated))), want)
+	}
+	return false
+}
+
+// waitingIn reads the operations of a project's log entries that the
+// server's verdicts leave waiting for review.
+func waitingIn(entries []Entry) map[string]bool {
+	var verdicts []workspace.Op
+	for _, e := range entries {
+		if e.Op.Kind == workspace.OpGateVerdict && SystemWrite(e) {
+			verdicts = append(verdicts, e.Op)
+		}
+	}
+	return workspace.Waiting(verdicts)
+}
+
+// Release puts the waiting operations ids of a project in force, as by
+// approved them, when what they change has the digest shown
+// (ChangeDigest): the change the reviewer was shown. It returns *Overtaken,
+// and writes nothing, when they change anything else.
+func Release(ctx context.Context, tx platstore.ContextTx, project Project, by string, ids []string, shown string) error {
+	return release(ctx, tx, project, by, ids, shown, false)
+}
+
+// MergeRelease is Release for a change-set's merge. When an approval of
+// exactly the operations ids already put them in force, and nothing judged
+// them since, the release is settled and MergeRelease writes nothing. Any
+// other settlement of them returns what Release returns for operations that
+// no longer wait.
+func MergeRelease(ctx context.Context, tx platstore.ContextTx, project Project, by string, ids []string, shown string) error {
+	return release(ctx, tx, project, by, ids, shown, true)
+}
+
+func release(ctx context.Context, tx platstore.ContextTx, project Project, by string, ids []string, shown string, settledHolds bool) error {
+	if err := tx.LockWorkspace(ctx, project.ID); err != nil {
+		return err
+	}
+	if err := tx.LockContext(ctx, project.ID); err != nil {
+		return err
+	}
+	if settledHolds {
+		entries, err := ReadProjectLog(ctx, tx, project.ID, project.Key)
+		if err != nil {
+			return err
+		}
+		if ApprovedAsOne(entries, ids) {
+			return nil
+		}
+	}
+	now, err := Changes(ctx, tx, project, ids)
+	if err != nil {
+		return err
+	}
+	if len(now) == 0 || ChangeDigest(now) != shown {
+		return &Overtaken{Now: now}
+	}
+	entries, err := ReadProjectLog(ctx, tx, project.ID, project.Key)
+	if err != nil {
+		return err
+	}
+	latest := ""
+	for _, e := range entries {
+		latest = max(latest, e.Op.ID)
+	}
+	verdict, err := ApprovalSegment(project.Key, latest, ids, by)
+	if err != nil {
+		return err
+	}
+	marker, err := JudgementObject(ids)
+	if err != nil {
+		return err
+	}
+	return tx.PutContextObjects(ctx, project.ID, platstore.ServerPusher(), []platstore.ContextObject{verdict, marker})
+}
+
+// ReviewPermission is what a member needs, beside the permission an
+// operation needs, to put in force a change to a governed rule.
+const ReviewPermission = platauth.PermManageVoice
+
+// reviewedAnswer refuses what p records outside a push when it would change a
+// governed rule in force and p does not hold the review permission. A pushed
+// change to a governed rule waits for review (waitForReview); one the server
+// records for a member, such as the keep of a suggestion, takes effect when
+// it is admitted, so only a member who may review it may record it.
+func (l *logTx) reviewedAnswer(ctx context.Context, p principal.Principal, adm contextop.Admission) error {
+	if l.batch.Pushed || p.Kind == principal.System || p.At(l.project.ID).Has(ReviewPermission) {
+		return nil
+	}
+	effective := map[string]bool{}
+	for _, id := range adm.Admitted {
+		effective[id] = true
+	}
+	for _, id := range adm.Reinstated {
+		effective[id] = true
+	}
+	var ops []workspace.Op
+	for _, op := range l.batch.Ops {
+		if effective[op.ID] {
+			ops = append(ops, op)
+		}
+	}
+	if !slices.ContainsFunc(ops, func(op workspace.Op) bool { return maySteer(op.Kind) }) {
+		return nil
+	}
+	logs, err := workspaceLogs(ctx, l.tx, l.project)
+	if err != nil {
+		return err
+	}
+	logs[0].Blobs = batchBlobs{l}
+	before, err := RulesInForce(ctx, logs)
+	if err != nil {
+		return err
+	}
+	after, err := RulesInForce(ctx, withOps(logs, ops))
+	if err != nil {
+		return err
+	}
+	if d := Differ(before, after); len(d) > 0 {
+		return &contextop.AdmitError{Reason: contextop.RefusedPermission, Op: ops[0].ID, Kind: ops[0].Kind,
+			Need: contextop.Need(ReviewPermission.String()),
+			Err:  fmt.Errorf("it changes the governed %s rule of %s", d[0].Key.Kind, d[0].Key.ID)}
+	}
+	return nil
+}
+
+// waitForReview splits what contextop.Judge admitted from a push into what
+// takes effect and what waits for review.
+func (l *logTx) waitForReview(ctx context.Context, j contextop.Judged, adm contextop.Admission) (contextop.Judged, contextop.Admission, error) {
+	if !l.batch.Pushed {
+		return j, adm, nil
+	}
+	entries, err := ReadProjectLog(ctx, l.tx, l.project.ID, l.project.Key)
+	if err != nil {
+		return j, adm, err
+	}
+	// An operation that already waits for review, sent again, still waits:
+	// nothing is judged anew.
+	waiting := waitingIn(entries)
+	if slices.ContainsFunc(j.Reinstated, func(id string) bool { return waiting[id] }) {
+		still := func(ids []string) []string {
+			return slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return waiting[id] })
+		}
+		j.Reinstated, adm.Reinstated = still(j.Reinstated), still(adm.Reinstated)
+	}
+	var ops []workspace.Op
+	again := map[string]bool{}
+	for _, id := range j.Reinstated {
+		again[id] = true
+	}
+	for _, op := range l.batch.Ops {
+		if o, judged := j.Outcome(op.ID); again[op.ID] || (judged && o == contextop.Admitted) {
+			ops = append(ops, op)
+		}
+	}
+	if !slices.ContainsFunc(ops, func(op workspace.Op) bool { return maySteer(op.Kind) }) {
+		return j, adm, nil
+	}
+	// The blobs the push carries are read from the batch.
+	logs, err := workspaceLogs(ctx, l.tx, l.project)
+	if err != nil {
+		return j, adm, err
+	}
+	logs[0].Blobs = batchBlobs{l}
+	puts, err := l.waitingPuts(ctx, entries, waiting)
+	if err != nil {
+		return j, adm, err
+	}
+	waits, err := split(ctx, logs, ops, puts)
+	if err != nil || len(waits) == 0 {
+		return j, adm, err
+	}
+	fresh := func(ids []string) []string {
+		return slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return waits[id] != "" })
+	}
+	j.Reinstated, adm.Reinstated, adm.Admitted = fresh(j.Reinstated), fresh(adm.Reinstated), fresh(adm.Admitted)
+	j.Ops = slices.Clone(j.Ops)
+	judged := map[string]bool{}
+	for i, x := range j.Ops {
+		judged[x.Op.ID] = true
+		if why := waits[x.Op.ID]; why != "" {
+			j.Ops[i].Outcome, j.Ops[i].Why = contextop.Suggested, why
+			adm.Demoted = append(adm.Demoted, x.Op.ID)
+			l.review = append(l.review, x.Op.ID)
+		}
+	}
+	// A held operation sent again by a principal who may make it waits too,
+	// and the answer names it.
+	for _, op := range ops {
+		if why := waits[op.ID]; why != "" && !judged[op.ID] {
+			j.Ops = append(j.Ops, contextop.Judgement{Op: op, Outcome: contextop.Suggested, Why: why})
+			adm.Demoted = append(adm.Demoted, op.ID)
+			l.review = append(l.review, op.ID)
+		}
+	}
+	return j, adm, nil
+}
+
+// waitingPuts are the concepts operations that wait in the log put.
+func (l *logTx) waitingPuts(ctx context.Context, entries []Entry, waiting map[string]bool) (map[string]bool, error) {
+	out := map[string]bool{}
+	for _, e := range entries {
+		if e.Op.Kind != projector.KindTerms || !waiting[e.Op.ID] {
+			continue
+		}
+		change, err := projector.TermsChangeOf(ctx, l.reader(), e.Op)
+		if err != nil {
+			return nil, err
+		}
+		for _, c := range change.PutConcepts {
+			out[c.ID] = true
+		}
+	}
+	return out, nil
+}
+
+// batchBlobs reads a project's objects, those the append carries included.
+type batchBlobs struct{ l *logTx }
+
+func (b batchBlobs) ListContextObjects(ctx context.Context, projectID, dir string) ([]string, error) {
+	return b.l.tx.ListContextObjects(ctx, projectID, dir)
+}
+
+func (b batchBlobs) GetContextObject(ctx context.Context, projectID, name string) (*platstore.ContextObject, error) {
+	for _, obj := range b.l.batch.Objects {
+		if obj.Name == name {
+			return &obj, nil
+		}
+	}
+	return b.l.tx.GetContextObject(ctx, projectID, name)
+}

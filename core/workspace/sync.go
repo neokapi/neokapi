@@ -70,6 +70,16 @@ CREATE TABLE IF NOT EXISTS workspace_sync_admitted (
     id     TEXT NOT NULL,
     PRIMARY KEY (remote, id)
 ) WITHOUT ROWID;`,
+}, {
+	// Which segments this workspace wrote. A remote segment's name carries a
+	// writer id, and anyone who can write to the remote can choose it, so the
+	// origin of an operation is read from what this workspace recorded when a
+	// push was confirmed, never from a name. A row from before the column
+	// reads as pulled: nothing this workspace kept says otherwise, and its
+	// next push of new operations marks those.
+	Version:     3,
+	Description: "segments this workspace pushed",
+	SQL:         `ALTER TABLE workspace_sync_segments ADD COLUMN pushed INTEGER NOT NULL DEFAULT 0;`,
 }}
 
 // syncTables are the tables of the sync state, each keyed by Sync.rid.
@@ -151,6 +161,9 @@ type Sync struct {
 	// rid keys the sync state: the project and the remote.
 	rid string
 }
+
+// Remote is the remote the sync reaches.
+func (s *Sync) Remote() Remote { return s.remote }
 
 // SyncStatus says how far this workspace and the remote are apart.
 type SyncStatus struct {
@@ -247,13 +260,9 @@ func (w *Workspace) WriterID(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	var id string
-	err = db.QueryRowContext(ctx, `SELECT value FROM workspace_sync_meta WHERE key = 'writer'`).Scan(&id)
-	if err == nil {
-		return id, nil
-	}
-	if !errors.Is(err, sql.ErrNoRows) {
-		return "", fmt.Errorf("workspace: read the writer id: %w", err)
+	id, err := heldWriterID(ctx, db)
+	if err != nil || id != "" {
+		return id, err
 	}
 	var raw [10]byte
 	if _, err := rand.Read(raw[:]); err != nil {
@@ -264,7 +273,14 @@ func (w *Workspace) WriterID(ctx context.Context) (string, error) {
 		`INSERT INTO workspace_sync_meta (key, value) VALUES ('writer', ?) ON CONFLICT(key) DO NOTHING`, id); err != nil {
 		return "", fmt.Errorf("workspace: record the writer id: %w", err)
 	}
-	if err := db.QueryRowContext(ctx, `SELECT value FROM workspace_sync_meta WHERE key = 'writer'`).Scan(&id); err != nil {
+	return heldWriterID(ctx, db)
+}
+
+// heldWriterID reads the workspace's writer id, empty when none is minted.
+func heldWriterID(ctx context.Context, db *storage.DB) (string, error) {
+	var id string
+	err := db.QueryRowContext(ctx, `SELECT value FROM workspace_sync_meta WHERE key = 'writer'`).Scan(&id)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return "", fmt.Errorf("workspace: read the writer id: %w", err)
 	}
 	return id, nil
@@ -1516,8 +1532,8 @@ func (p *StagedPush) confirm(ctx context.Context, db *storage.DB) error {
 		if err != nil {
 			return err
 		}
-		if _, err := db.ExecContext(ctx, `INSERT INTO workspace_sync_segments (remote, name, pending, applied, blob)
-VALUES (?, ?, 0, 1, ?) ON CONFLICT(remote, name) DO UPDATE SET applied = 1, pending = 0`, s.rid, seg.Name, address); err != nil {
+		if _, err := db.ExecContext(ctx, `INSERT INTO workspace_sync_segments (remote, name, pending, applied, blob, pushed)
+VALUES (?, ?, 0, 1, ?, 1) ON CONFLICT(remote, name) DO UPDATE SET applied = 1, pending = 0, blob = excluded.blob, pushed = 1`, s.rid, seg.Name, address); err != nil {
 			return fmt.Errorf("workspace: record %s: %w", seg.Name, err)
 		}
 	}

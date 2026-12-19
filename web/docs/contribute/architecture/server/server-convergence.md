@@ -57,12 +57,16 @@ tree previews the server's actions.
 
 On a server, `kapi up` is a push, a run, and a pull:
 
-1. Push the checkout ([Push, pull and the sync tree](push-and-pull.md)).
+1. Read the project's context, then push the checkout
+   ([Push, pull and the sync tree](push-and-pull.md)).
 2. Request a run of the stream from the server. If a run of that stream is
    already in progress, the server returns that run and does not start
    another.
 3. Follow the run's events until it ends.
-4. Pull the stream.
+4. Read the context again and pull the stream. Then send the context recorded
+   on this machine. A failed send is reported in the `context` record of the
+   output and does not change the exit code
+   ([Shared context](push-and-pull.md#shared-context)).
 
 The recipe's [`converge:` policy](server-protocol.md#the-recipe-binding)
 controls whether a push that stores content triggers a run. With `on-push`

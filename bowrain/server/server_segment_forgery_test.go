@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 
 	"github.com/neokapi/neokapi/terms/termtypes"
 
@@ -329,4 +330,40 @@ func TestAdmittedMarkers_ReadByACheckoutAndWrittenByNoPush(t *testing.T) {
 	held, err := cos.ListContextObjects(ctx, p.ID, workspace.RemoteJudgedDir)
 	require.NoError(t, err)
 	assert.NotContains(t, held, name, "the forged marker is not stored")
+}
+
+// The writer id a claim token pushed under passes to the member who redeemed
+// the claim, and to no other member of the workspace the project moved to.
+func TestClaimTokenPush_TheWriterIDPassesToTheRedeemer(t *testing.T) {
+	s, owner := newTestServer(t)
+	withPostgresTerms(t, s)
+	key := workspace.ProjectKey("prj_claimwriterclaimwriterclaimw")
+	pid, claim := anonymousProject(t, s, string(key))
+	first, _ := checkoutSegment(t, key, "w0claim")
+	rec := pushLedgerThroughRoutes(t, s, "ClaimToken "+claim, pid, []apiclient.ContextObjectWire{first})
+	require.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
+	require.Empty(t, drainPushQueueGated(t, s))
+
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/projects/claim", strings.NewReader(`{"claim_token":"`+claim+`"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+owner)
+	claimed := httptest.NewRecorder()
+	s.GetEcho().ServeHTTP(claimed, req)
+	require.Equal(t, http.StatusOK, claimed.Code, claimed.Body.String())
+
+	other := gateMember(t, s, "other-admin", platauth.RoleAdmin)
+	second, _ := checkoutSegment(t, key, "w0claim")
+	rec = pushLedgerThroughRoutes(t, s, "Bearer "+other, pid, []apiclient.ContextObjectWire{second})
+	require.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+	var refused ErrorResponse
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &refused))
+	assert.Equal(t, apiclient.ContextWriterAccountCode, refused.Code, "a member who did not redeem the claim is refused")
+
+	rec = pushLedgerThroughRoutes(t, s, "Bearer "+owner, pid, []apiclient.ContextObjectWire{second})
+	require.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
+	require.Empty(t, drainPushQueueGated(t, s), "the member who redeemed the claim pushes on under its writer id")
+	cos, _ := s.contextObjects()
+	obj, err := cos.GetContextObject(t.Context(), pid, second.Name)
+	require.NoError(t, err)
+	assert.Equal(t, platstore.Member("test-user"), obj.PushedBy)
 }

@@ -527,6 +527,12 @@ func chunked(s []string, n int) func(func([]string) bool) {
 
 // EditionWriters implements platstore.EditionWriterStore.
 func (s *PostgresStore) EditionWriters(ctx context.Context, projectID, stream string, items []string) ([]platstore.EditionWriter, error) {
+	return editionWritersOn(ctx, s.db, projectID, stream, items)
+}
+
+// editionWritersOn is EditionWriters on q, which is the pool or one
+// transaction.
+func editionWritersOn(ctx context.Context, q Runner, projectID, stream string, items []string) ([]platstore.EditionWriter, error) {
 	if len(items) == 0 {
 		return nil, nil
 	}
@@ -534,7 +540,7 @@ func (s *PostgresStore) EditionWriters(ctx context.Context, projectID, stream st
 	for chunk := range chunked(items, writeLookupChunk) {
 		args := []any{projectID, storeutil.DefaultStream(stream)}
 		args = append(args, anyStrings(chunk)...)
-		rows, err := s.db.QueryContext(ctx,
+		rows, err := q.QueryContext(ctx,
 			`SELECT item_name, unit, variant, revision, author FROM edition_writers
 			 WHERE project_id=$1 AND stream=$2 AND item_name IN (`+placeholderList("pg", 3, len(chunk))+`)
 			 ORDER BY item_name, unit, variant`,

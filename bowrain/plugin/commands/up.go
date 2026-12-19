@@ -95,6 +95,15 @@ func runUp(cmd *cobra.Command, _ []string) error {
 		if connected {
 			applyProjectRedraftPolicy(cmd, proj)
 		}
+		// The loop drafts and checks with the context this machine holds, so
+		// a local run of a connected project reads the server's first. A run
+		// on this machine goes on without it.
+		if connected && !flagBool(cmd, "plan") {
+			report, _ := readProjectContext(cmd.Context(), proj)
+			if !app.Quiet {
+				connector.WriteContext(cmd.ErrOrStderr(), report)
+			}
+		}
 		if err := app.ExecuteUp(cmd, projectPath); err != nil {
 			return err
 		}
@@ -132,16 +141,25 @@ func pushAfterLocalConverge(cmd *cobra.Command, proj *project.Project) error {
 	if !app.Quiet {
 		fmt.Fprintln(cmd.ErrOrStderr(), "Pushing produced results to the server...")
 	}
-	terms, err := conceptEdits(cmd.Context(), proj)
-	if err != nil {
-		return fmt.Errorf("terminology: %w", err)
-	}
-	pr, conn, err := transfer.Push(cmd.Context(), app, proj, transfer.PushOptions{Terms: terms})
+	terms, proposal, exchange, err := planPush(cmd.Context(), proj)
 	if err != nil {
 		return fmt.Errorf("push after local run: %w", err)
 	}
+	pr, conn, err := transfer.Push(cmd.Context(), app, proj, transfer.PushOptions{Terms: terms})
+	if err != nil {
+		return withConflicts(fmt.Errorf("push after local run: %w", err), exchange)
+	}
 	defer conn.Close()
 	advanceConceptBaseline(proj, conn, terms, pr)
+	recordProposal(conn, proposal, terms, pr)
+	countSent(exchange, pr)
+	if flagBool(cmd, "json") {
+		if err := emitContext(cmd, nil, exchange); err != nil {
+			return err
+		}
+	} else if !app.Quiet {
+		connector.WriteContext(cmd.ErrOrStderr(), exchange)
+	}
 	// The declared context (collections, coordinates, voice) and the
 	// terminology travelled with the push itself, in one transaction.
 	bres := pr.Brand
@@ -157,6 +175,9 @@ func pushAfterLocalConverge(cmd *cobra.Command, proj *project.Project) error {
 		}
 	}
 	if err := reportVoicePush(cmd, nil, bres, flagBool(cmd, "json")); err != nil {
+		return err
+	}
+	if err := reportPushItems(cmd, nil, pr, flagBool(cmd, "json")); err != nil {
 		return err
 	}
 	if err := reportPushGovernance(cmd, nil, pr, flagBool(cmd, "json")); err != nil {
@@ -182,18 +203,19 @@ func reportConceptPush(cmd *cobra.Command, stream *output.NDJSONStream, res *Pus
 		return nil
 	}
 	if jsonOut {
-		if res.ConceptsProposed == 0 {
+		if res.ConceptsProposed == 0 && len(res.Waiting) == 0 {
 			return nil
 		}
 		if stream == nil {
 			stream = output.NewNDJSONStream(cmd.OutOrStdout())
 		}
 		return stream.Encode(struct {
-			Type      string `json:"type"`
-			Proposed  int    `json:"concepts_proposed"`
-			ID        string `json:"changeset_id,omitempty"`
-			ReviewURL string `json:"changeset_url,omitempty"`
-		}{Type: "changeset", Proposed: res.ConceptsProposed, ID: res.ChangesetID, ReviewURL: res.ChangesetURL})
+			Type      string   `json:"type"`
+			Proposed  int      `json:"concepts_proposed"`
+			Waiting   []string `json:"waiting,omitempty"`
+			ID        string   `json:"changeset_id,omitempty"`
+			ReviewURL string   `json:"changeset_url,omitempty"`
+		}{Type: "changeset", Proposed: res.ConceptsProposed, Waiting: res.Waiting, ID: res.ChangesetID, ReviewURL: res.ChangesetURL})
 	}
 	if app != nil && app.Quiet {
 		return nil
@@ -203,16 +225,24 @@ func reportConceptPush(cmd *cobra.Command, stream *output.NDJSONStream, res *Pus
 		fmt.Fprintf(w, "Applied %d concept edit(s) and %d relation edit(s) directly.\n",
 			res.ConceptsApplied, res.RelationsApplied)
 	}
+	in := "in a change-set"
+	if res.ChangesetID != "" {
+		in = "in change-set " + res.ChangesetID
+	}
 	if res.ConceptsProposed > 0 {
-		in := "in a change-set"
-		if res.ChangesetID != "" {
-			in = "in change-set " + res.ChangesetID
-		}
 		fmt.Fprintf(w, "Proposed %d governed terminology edit(s) %s. They take effect when reviewed.\n",
 			res.ConceptsProposed, in)
-		if res.ChangesetURL != "" {
-			fmt.Fprintf(w, "Review it at %s\n", res.ChangesetURL)
+	}
+	if len(res.Waiting) > 0 {
+		if len(res.Waiting) == 1 {
+			fmt.Fprintf(w, "1 term waits for review %s: %s. It takes effect when it merges.\n", in, res.Waiting[0])
+		} else {
+			fmt.Fprintf(w, "%d terms wait for review %s: %s. They take effect when it merges.\n",
+				len(res.Waiting), in, strings.Join(res.Waiting, ", "))
 		}
+	}
+	if (res.ConceptsProposed > 0 || len(res.Waiting) > 0) && res.ChangesetURL != "" {
+		fmt.Fprintf(w, "Review it at %s\n", res.ChangesetURL)
 	}
 	return nil
 }
@@ -222,7 +252,7 @@ func reportConceptPush(cmd *cobra.Command, stream *output.NDJSONStream, res *Pus
 // local venue uses, then pull the produced targets. The event protocol is
 // identical to a local run, so a remote run is indistinguishable in the
 // terminal (and as NDJSON under --json).
-func runServerUp(cmd *cobra.Command, proj *project.Project) error {
+func runServerUp(cmd *cobra.Command, proj *project.Project) (retErr error) {
 	ctx := cmd.Context()
 	jsonOut := flagBool(cmd, "json")
 	stderr := cmd.ErrOrStderr()
@@ -246,16 +276,26 @@ func runServerUp(cmd *cobra.Command, proj *project.Project) error {
 	if !app.Quiet && !jsonOut {
 		fmt.Fprintln(stderr, "Pushing local changes...")
 	}
-	terms, err := conceptEdits(ctx, proj)
+	terms, proposal, exchange, err := planPush(ctx, proj)
 	if err != nil {
-		return fmt.Errorf("terminology: %w", err)
+		return err
 	}
 	pr, conn, err := transfer.Push(ctx, app, proj, transfer.PushOptions{Terms: terms})
 	if err != nil {
-		return fmt.Errorf("push: %w", err)
+		return withConflicts(fmt.Errorf("push: %w", err), exchange)
 	}
 	defer conn.Close()
 	advanceConceptBaseline(proj, conn, terms, pr)
+	recordProposal(conn, proposal, terms, pr)
+	countSent(exchange, pr)
+	if jsonOut {
+		// The document's context record is written with the results, so a run
+		// that fails before it names the conflicts in its error.
+		defer func() { retErr = withConflicts(retErr, exchange) }()
+	}
+	if !app.Quiet && !jsonOut {
+		connector.WriteContext(stderr, exchange)
+	}
 	// The declared context (collections, coordinates, voice) and the
 	// terminology travelled with the push itself, in one transaction.
 	bres := pr.Brand
@@ -275,6 +315,9 @@ func runServerUp(cmd *cobra.Command, proj *project.Project) error {
 		}
 	}
 	if err := reportVoicePush(cmd, jsonStream, bres, jsonOut); err != nil {
+		return err
+	}
+	if err := reportPushItems(cmd, jsonStream, pr, jsonOut); err != nil {
 		return err
 	}
 	if err := reportPushGovernance(cmd, jsonStream, pr, jsonOut); err != nil {
@@ -344,40 +387,51 @@ func runServerUp(cmd *cobra.Command, proj *project.Project) error {
 
 	// Phases 4 and 5: pull the produced targets back down, and close with the
 	// result.
+	if jsonOut && skipsPull(cmd, watch) {
+		if err := emitContext(cmd, jsonStream, exchange); err != nil {
+			return err
+		}
+	}
 	return concludeServerRun(cmd, jsonStream, client, run, acc, watch, func() ([]connector.UnwrittenEdition, error) {
-		return pullServerResults(cmd, proj, conn)
+		return pullServerResults(cmd, jsonStream, proj, conn, exchange)
 	})
 }
 
-// pullServerResults is the transport back: it pulls the translations the
-// server holds into the project's files, then the terminology, and runs the
-// recipe's post-pull automations. It returns the translations the project
-// could not take into their files. Those do not fail the pull: every other
-// one is written, and the result names the ones that were not.
-func pullServerResults(cmd *cobra.Command, proj *project.Project, conn *bconn.Connector) ([]connector.UnwrittenEdition, error) {
+// pullServerResults is the transport back. It reads the project's context and
+// pulls the translations the server holds into the project's files, then the
+// terminology. It runs the recipe's post-pull automations, and sends the
+// context recorded here since the run began. exchange is what the run's opening push
+// did with the context, and the report of both ends closes the context part
+// of the run's output.
+//
+// It returns the translations the project could not take into their files.
+// Those do not fail the pull: every other one is written, and the result
+// names the ones that were not. Neither does context that could not be sent.
+func pullServerResults(cmd *cobra.Command, stream *output.NDJSONStream, proj *project.Project, conn *bconn.Connector, exchange *connector.ContextExchange) ([]connector.UnwrittenEdition, error) {
 	ctx := cmd.Context()
-	if !app.Quiet && !flagBool(cmd, "json") {
+	jsonOut := flagBool(cmd, "json")
+	if !app.Quiet && !jsonOut {
 		fmt.Fprintln(cmd.ErrOrStderr(), "Pulling results...")
 	}
-	pull, err := transfer.Pull(ctx, conn, nil, false, false)
+	pull, err := PullProject(ctx, proj, conn, connector.PullOptions{})
 	if err != nil {
 		return nil, fmt.Errorf("pull: %w", err)
 	}
-	pulled, baseline, err := conceptPull(ctx, proj, false)
-	if err != nil {
-		return nil, err
-	}
-	if baseline != nil {
-		conn.SetConceptBaseline(baseline)
-	}
-	if pulled != nil {
-		conn.ObserveTermsRef(pulled.TermsRef)
+	if pull.ConceptsError != nil {
+		return nil, withConflicts(pull.ConceptsError, pull.Context)
 	}
 
 	// Recipe post-pull automations run after the pull (sync parity: e.g.
 	// reformat/regenerate the pulled locale files).
 	if err := runLocalAutomations(cmd, proj, "post-pull"); err != nil {
-		return nil, fmt.Errorf("post-pull automation: %w", err)
+		return nil, withConflicts(fmt.Errorf("post-pull automation: %w", err), pull.Context)
+	}
+	sendProjectContext(ctx, proj, pull.Context)
+	if jsonOut {
+		return pull.Unwritten, emitContext(cmd, stream, joinExchanges(exchange, pull.Context))
+	}
+	if !app.Quiet {
+		connector.WriteContext(cmd.ErrOrStderr(), pull.Context)
 	}
 	return pull.Unwritten, nil
 }
@@ -573,6 +627,30 @@ func reportRecipeGovernance(cmd *cobra.Command, stream *output.NDJSONStream, pr 
 		}{Type: "recipe_governance", RecipeGovernance: g})
 	}
 	output.PushOutput{RecipeGovernance: g}.FormatRecipeGovernance(cmd.ErrOrStderr())
+	return nil
+}
+
+// reportPushItems says what became of the files the server holds and the
+// checkout does not have (output.FormatItems). Silent when there are none.
+// Under --json it is one NDJSON record of type "items".
+func reportPushItems(cmd *cobra.Command, stream *output.NDJSONStream, pr *transfer.PushResult, jsonOut bool) error {
+	items := pushItems(pr)
+	if items.ItemsRetired == 0 && items.ItemsReturned == 0 && items.ItemsKept == 0 && items.OutsideRecipe == nil {
+		return nil
+	}
+	if jsonOut {
+		if stream == nil {
+			stream = output.NewNDJSONStream(cmd.OutOrStdout())
+		}
+		return stream.Encode(struct {
+			Type string `json:"type"`
+			output.PushItems
+		}{Type: "items", PushItems: items})
+	}
+	if app != nil && app.Quiet {
+		return nil
+	}
+	output.PushOutput{PushItems: items, DryRun: pr.DryRun, Ingest: pr.Ingest}.FormatItems(cmd.ErrOrStderr())
 	return nil
 }
 

@@ -36,7 +36,7 @@ import (
 //
 // It built /<ws>/changesets/<id>, which has never been a route: the app serves
 // /<ws>/context/changes/<id>. Every push that proposed governed terminology
-// therefore ended by printing a 404 — the change-set was real and a reviewer
+// therefore ended by printing a 404: the change-set was real and a reviewer
 // was waiting on it, and the only thing pointing at it was wrong, so following
 // the link was indistinguishable from nothing having happened.
 //
@@ -60,17 +60,17 @@ func TestChangesetURLMatchesTheWebRoute(t *testing.T) {
 		"the web route table is the authority for the CLI's review link; if it moved, point this test at it")
 
 	// Reduce to a bool BEFORE asserting. assert.Contains prints its haystack,
-	// and the haystack here is the whole route table — 33KB of unrelated TSX
+	// and the haystack here is the whole route table, 33KB of unrelated TSX
 	// inlined as one escaped string, with the sentence explaining the breakage
 	// last. A cross-layer test earns its keep only if whoever trips it can see
 	// in one line what they broke and why it mattered; buried under forty pages
 	// of imports it reads as noise from a package they have never opened.
 	assert.True(t, strings.Contains(string(src), `path: "changes/$id"`),
-		`%s no longer declares path: "changes/$id" — kapi links /<ws>/context/changes/<id> `+
+		`%s no longer declares path: "changes/$id": kapi links /<ws>/context/changes/<id> `+
 			`after a push proposes governed terminology, so that link now 404s for everyone it reaches`,
 		routes)
 	assert.False(t, strings.Contains(string(src), `path: "changesets/$id"`),
-		`%s declares path: "changesets/$id" — that was the CLI's old broken link; `+
+		`%s declares path: "changesets/$id": that was the CLI's old broken link; `+
 			`if the app now serves it, changesetURL should be pointed back at it deliberately, not by accident`,
 		routes)
 }
@@ -157,7 +157,7 @@ func conceptSyncServer(t *testing.T) (*httptest.Server, *conceptSyncRecorder) {
 		_ = json.NewEncoder(w).Encode([]termtypes.ConceptRelation{})
 	})
 
-	// Writes — recorded, not applied.
+	// Writes: recorded, not applied.
 	mux.HandleFunc("PUT /api/v1/{ws}/concepts/{cid}", func(w http.ResponseWriter, r *http.Request) {
 		body := decodeBody(r)
 		rec.recordUpdate(r.PathValue("cid"), body)
@@ -217,7 +217,7 @@ func decodeBody(r *http.Request) map[string]any {
 }
 
 // newProjectTerms opens a throwaway project's store and returns its terms
-// schema — the shape a concept pull and push now work against. One handle for
+// schema, the shape a concept pull and push now work against. One handle for
 // the whole test: the store carries every subsystem, so a second opener would be
 // a second connection pool on one file.
 func newProjectTerms(t *testing.T) *terms.SQLiteStore {
@@ -431,7 +431,7 @@ func TestPlanConceptsNewConceptCreatesDirectly(t *testing.T) {
 // single deferred Close() and be readable by a later push. The bug was that the
 // concept pull wrote the baseline to disk independently and the deferred
 // conn.Close() then re-saved the connector's own cache (which never carried the
-// baseline), erasing it — so every subsequent push found a nil baseline and was
+// baseline), erasing it, so every subsequent push found a nil baseline and was
 // permanently inert. This test drives the real conceptPull → SetConceptBaseline
 // → conn.Close() → conceptPush sequence against an httptest workspace server.
 func TestConceptPull_BaselineSurvivesConnectorCloseThenPushReadsIt(t *testing.T) {
@@ -497,15 +497,13 @@ func TestConceptPull_BaselineSurvivesConnectorCloseThenPushReadsIt(t *testing.T)
 	assert.Len(t, reloaded.ConceptBaseline.Concepts, 2)
 
 	// A later push reads that persisted baseline: an ordinary local edit applies
-	// directly, proving the baseline round-tripped to disk and is usable — i.e.
+	// directly, proving the baseline round-tripped to disk and is usable, i.e.
 	// concept push is not inert after a pull.
-	projTerms, err := projectTerms(t.Context(), proj)
-	require.NoError(t, err)
-	editConcept(t, projTerms, "c-cta", func(c *termtypes.Concept) {
+	editConcept(t, termsCheckout{app: app, proj: proj}.terms(t), "c-cta", func(c *termtypes.Concept) {
 		c.Definition = "Primary call to action."
 	})
 
-	edits, perr := conceptEdits(context.Background(), proj)
+	edits, _, perr := conceptEdits(context.Background(), proj)
 	require.NoError(t, perr)
 	require.NotNil(t, edits)
 	u := updateFor(edits, "c-cta")
@@ -524,4 +522,27 @@ func TestPlanConceptsWithoutTermsSkips(t *testing.T) {
 	edits, err := PlanConcepts(context.Background(), client, nil, nil, "")
 	require.NoError(t, err)
 	assert.Nil(t, edits, "a push carries no terminology when the project has none")
+}
+
+// TestPullConceptsAgainRecordsNothing: a pull of terminology the project
+// already holds, relations included, adds no operation to the project's log,
+// so there is nothing for the next push to send.
+func TestPullConceptsAgainRecordsNothing(t *testing.T) {
+	t.Setenv("KAPI_SERVER_TOKEN", "tok")
+	returnLegApp(t)
+	srv, _ := conceptSyncServer(t)
+	c := termsCheckout{app: app}
+	c.proj, _ = newReturnLegProject(t, srv.URL)
+
+	res, baseline, err := conceptPull(t.Context(), c.proj, false)
+	require.NoError(t, err)
+	require.Equal(t, 1, res.Relations)
+	cache := bproject.LoadSyncCache(c.proj.Layout)
+	cache.ConceptBaseline = baseline
+	require.NoError(t, cache.Save(c.proj.Layout))
+	held := c.newestOp(t)
+
+	_, _, err = conceptPull(t.Context(), c.proj, false)
+	require.NoError(t, err)
+	assert.Equal(t, held, c.newestOp(t))
 }

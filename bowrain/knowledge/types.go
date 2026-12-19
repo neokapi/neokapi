@@ -139,6 +139,10 @@ const (
 	OpTermStatus     OpType = "term.status"
 	OpRelationAdd    OpType = "relation.add"
 	OpRelationRemove OpType = "relation.remove"
+	// OpLogRelease puts in force the operations of a project's context log
+	// that wait for review (LogReleasePayload). Only the server writes one:
+	// ValidateOp refuses it, so no client can name operations to release.
+	OpLogRelease OpType = "log.release"
 )
 
 // IsValid reports whether o is one of the nine known op types.

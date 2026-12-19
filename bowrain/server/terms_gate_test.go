@@ -63,6 +63,18 @@ func (co gateCheckout) tryPush(t *testing.T, server, pid, token string) error {
 	return err
 }
 
+// checkoutOf opens another person's checkout of the project, in a workspace
+// of their own, and pulls the project into it as the member token names.
+// Each person pushes from their own workspace, under its own writer id.
+func (co gateCheckout) checkoutOf(t *testing.T, server, pid, token string) gateCheckout {
+	t.Helper()
+	other := openGateCheckout(t, co.key)
+	_, err := other.ws.NewSync(contextRemote(t, server, "test", pid, token), other.key, other.w.Syncer(),
+		workspace.SyncOptions{LocalKinds: projector.LocalKinds}).Pull(t.Context())
+	require.NoError(t, err)
+	return other
+}
+
 // gateMember adds a member with a workspace role and returns their token.
 func gateMember(t *testing.T, s *Server, userID string, role platauth.Role) string {
 	t.Helper()
@@ -121,8 +133,9 @@ func foldedStatus(t *testing.T, s *Server, pid, id string) model.TermStatus {
 // view the project pushes nothing. A translator's pushed edit banning a term
 // stands as a suggestion: neither the workspace's terms nor any fold of the
 // server's log applies it, and the project lists it for review. A manager
-// keeps it, and it takes effect; a translator's keep of it is a suggestion
-// too. A manager's own pushed edit takes effect at once.
+// keeps it, and it takes effect; the translator's own keep of it is
+// refused. A manager's own pushed edit of a governed term waits for another
+// member's review too, and takes effect once approved.
 func TestTermsGate_APushedEditIsReviewedByItsPushersRole(t *testing.T) {
 	s, owner := newTestServer(t)
 	p := gateProject(t, s)
@@ -140,11 +153,12 @@ func TestTermsGate_APushedEditIsReviewedByItsPushersRole(t *testing.T) {
 
 	// The translator bans the term in their checkout. A viewer may not push
 	// it at all; the translator pushes it.
+	trco := co.checkoutOf(t, hs.URL, p.ID, translator)
 	banned := berth
 	banned.Terms = []termtypes.Term{{Text: "berth", Locale: "en", Status: model.TermForbidden}}
-	require.NoError(t, co.w.Terms().AddConcept(ctx, banned))
-	require.Error(t, co.tryPush(t, hs.URL, p.ID, viewer), "a viewer pushes nothing")
-	co.push(t, hs.URL, p.ID, translator)
+	require.NoError(t, trco.w.Terms().AddConcept(ctx, banned))
+	require.Error(t, trco.tryPush(t, hs.URL, p.ID, viewer), "a viewer pushes nothing")
+	trco.push(t, hs.URL, p.ID, translator)
 	assert.Equal(t, model.TermApproved, termStatus(t, s, "c-berth"), "the translator's pushed edit does not take effect")
 	assert.Equal(t, model.TermApproved, foldedStatus(t, s, p.ID, "c-berth"), "nor does any fold of the server's log apply it")
 
@@ -158,11 +172,12 @@ func TestTermsGate_APushedEditIsReviewedByItsPushersRole(t *testing.T) {
 	require.Len(t, sg.Change.PutConcepts, 1)
 	assert.Equal(t, model.TermForbidden, sg.Change.PutConcepts[0].Terms[0].Status)
 
-	// The translator may not decide it: the translator's keep is stored as a
-	// suggestion of its own and changes nothing. A manager keeps it.
+	// The translator may not decide it: their keep of their own suggestion is
+	// refused, as the deck refuses it, and changes nothing. A manager keeps it.
 	rec = memoryReq(t, s, http.MethodPost, "/api/v1/test/"+p.ID+"/terms/suggestions/"+sg.ID+"/keep", translator, "")
-	assert.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
-	assert.Equal(t, model.TermApproved, termStatus(t, s, "c-berth"), "the translator's keep stands as a suggestion")
+	assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), keepRefusedOwnWork)
+	assert.Equal(t, model.TermApproved, termStatus(t, s, "c-berth"), "the translator's keep changes nothing")
 	assert.Equal(t, model.TermApproved, foldedStatus(t, s, p.ID, "c-berth"))
 	rec = memoryReq(t, s, http.MethodPost, "/api/v1/test/"+p.ID+"/terms/suggestions/"+sg.ID+"/keep", owner, "")
 	require.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
@@ -174,8 +189,18 @@ func TestTermsGate_APushedEditIsReviewedByItsPushersRole(t *testing.T) {
 	preferred.Terms = []termtypes.Term{{Text: "berth", Locale: "en", Status: model.TermPreferred}}
 	require.NoError(t, co.w.Terms().AddConcept(ctx, preferred))
 	co.push(t, hs.URL, p.ID, owner)
-	assert.Equal(t, model.TermPreferred, termStatus(t, s, "c-berth"))
+	assert.Equal(t, model.TermForbidden, termStatus(t, s, "c-berth"), "the manager's own governed edit waits")
+	assert.Equal(t, model.TermForbidden, foldedStatus(t, s, p.ID, "c-berth"))
 
+	rec = memoryReq(t, s, http.MethodGet, "/api/v1/test/"+p.ID+"/terms/suggestions", owner, "")
+	require.Equal(t, http.StatusOK, rec.Code)
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &list))
+	require.Len(t, list.Suggestions, 1)
+	assert.Equal(t, "test-user", list.Suggestions[0].By)
+
+	approveWaiting(t, s, p.ID)
+	assert.Equal(t, model.TermPreferred, termStatus(t, s, "c-berth"), "the approved edit took effect")
+	assert.Equal(t, model.TermPreferred, foldedStatus(t, s, p.ID, "c-berth"))
 	rec = memoryReq(t, s, http.MethodGet, "/api/v1/test/"+p.ID+"/terms/suggestions", owner, "")
 	require.Equal(t, http.StatusOK, rec.Code)
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &list))
@@ -195,9 +220,10 @@ func TestTermsGate_AVoiceEditIsGatedInEveryFold(t *testing.T) {
 	ctx := t.Context()
 	translator := gateMember(t, s, "tr", platauth.RoleMember)
 
-	co := openGateCheckout(t, "prj_termsgatevoicevoicevoicevoi")
-	require.NoError(t, co.w.Voice().CreateProfile(ctx, &coreprofile.VoiceProfile{ID: "house", Name: "House", Description: "Plain."}))
-	co.push(t, hs.URL, p.ID, owner)
+	owners := openGateCheckout(t, "prj_termsgatevoicevoicevoicevoi")
+	require.NoError(t, owners.w.Voice().CreateProfile(ctx, &coreprofile.VoiceProfile{ID: "house", Name: "House", Description: "Plain."}))
+	owners.push(t, hs.URL, p.ID, owner)
+	co := owners.checkoutOf(t, hs.URL, p.ID, translator)
 	require.NoError(t, co.w.Voice().UpdateProfile(ctx, &coreprofile.VoiceProfile{ID: "house", Name: "House", Description: "Loud."}))
 	co.push(t, hs.URL, p.ID, translator)
 	_, err := co.ws.NewSync(contextRemote(t, hs.URL, "test", p.ID, translator), co.key, co.w.Syncer(),

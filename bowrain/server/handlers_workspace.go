@@ -152,6 +152,9 @@ func (s *Server) HandleListWorkspaces(c *echo.Context) error {
 }
 
 func (s *Server) HandleGetWorkspace(c *echo.Context) error {
+	if err := s.requireWorkspacePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.AuthStore == nil {
 		return apiErr(c, http.StatusServiceUnavailable, "auth not configured")
 	}
@@ -202,6 +205,9 @@ func (s *Server) HandleUpdateWorkspace(c *echo.Context) error {
 
 	// Verify the calling user has admin or owner role.
 	if err := s.requireRole(c, platauth.RoleAdmin, platauth.RoleOwner); err != nil {
+		return err
+	}
+	if err := s.requireWorkspacePermission(c, platauth.PermManageProject); err != nil {
 		return err
 	}
 
@@ -316,6 +322,9 @@ func (s *Server) HandleDeleteWorkspace(c *echo.Context) error {
 	if err := s.requireRole(c, platauth.RoleOwner); err != nil {
 		return err
 	}
+	if err := s.requireWorkspacePermission(c, platauth.PermManageProject); err != nil {
+		return err
+	}
 
 	w, err := s.AuthStore.GetWorkspaceBySlug(c.Request().Context(), c.Param("ws"))
 	if err != nil {
@@ -334,6 +343,9 @@ func (s *Server) HandleDeleteWorkspace(c *echo.Context) error {
 }
 
 func (s *Server) HandleListMembers(c *echo.Context) error {
+	if err := s.requireWorkspacePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.AuthStore == nil {
 		return apiErr(c, http.StatusServiceUnavailable, "auth not configured")
 	}
@@ -350,6 +362,9 @@ func (s *Server) HandleListMembers(c *echo.Context) error {
 
 func (s *Server) HandleAddMember(c *echo.Context) error {
 	if err := s.requireRole(c, platauth.RoleAdmin, platauth.RoleOwner); err != nil {
+		return err
+	}
+	if err := s.requireWorkspacePermission(c, platauth.PermManageMembers); err != nil {
 		return err
 	}
 	if s.AuthStore == nil {
@@ -396,6 +411,9 @@ func (s *Server) HandleUpdateMemberRole(c *echo.Context) error {
 	if err := s.requireRole(c, platauth.RoleAdmin, platauth.RoleOwner); err != nil {
 		return err
 	}
+	if err := s.requireWorkspacePermission(c, platauth.PermManageMembers); err != nil {
+		return err
+	}
 	if s.AuthStore == nil {
 		return apiErr(c, http.StatusServiceUnavailable, "auth not configured")
 	}
@@ -437,6 +455,9 @@ func (s *Server) HandleUpdateMemberRole(c *echo.Context) error {
 
 func (s *Server) HandleRemoveMember(c *echo.Context) error {
 	if err := s.requireRole(c, platauth.RoleAdmin, platauth.RoleOwner); err != nil {
+		return err
+	}
+	if err := s.requireWorkspacePermission(c, platauth.PermManageMembers); err != nil {
 		return err
 	}
 	if s.AuthStore == nil {

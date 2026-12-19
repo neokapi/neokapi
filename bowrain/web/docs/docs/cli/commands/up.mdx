@@ -152,6 +152,23 @@ or a remote run.
   ]}
 />
 
+## The project's context {#project-context}
+
+In a project claimed into a workspace, `kapi up` exchanges the project's
+context with the content. It reads what other members shared before the run, and
+again with the results. At the end it sends the rules, suggestions and decisions
+recorded on your machine, including those the run recorded. It rewrites the
+project's rules files when the rules changed, and lists each file it wrote.
+
+With the server venue, `kapi up` sends nothing when it cannot read the context
+first. With `--local`, the run starts from the context your machine read last.
+
+If the send at the end fails, `kapi up` reports it and keeps its exit code. The
+context stays on your machine, and the next `kapi push` or `kapi up` sends it.
+`kapi up --json` prints one record of type `context`, where `send_error` gives
+the reason. A pipeline that must not lose the context checks that field. A
+`sent` of `0` without it means that there was nothing to send.
+
 ## Exit Codes {#exit-codes}
 
 The exit code reports whether the work happened. A server run continues if the

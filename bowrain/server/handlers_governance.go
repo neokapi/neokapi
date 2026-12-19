@@ -81,6 +81,9 @@ type groupRequest struct {
 }
 
 func (s *Server) HandleListGroups(c *echo.Context) error {
+	if err := s.requireWorkspacePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.AuthStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "auth not configured"})
 	}
@@ -97,6 +100,9 @@ func (s *Server) HandleListGroups(c *echo.Context) error {
 
 func (s *Server) HandleCreateGroup(c *echo.Context) error {
 	if err := s.govRequireAdmin(c); err != nil {
+		return err
+	}
+	if err := s.requireWorkspacePermission(c, platauth.PermManageMembers); err != nil {
 		return err
 	}
 	var req groupRequest
@@ -119,6 +125,9 @@ func (s *Server) HandleDeleteGroup(c *echo.Context) error {
 	if err := s.govRequireAdmin(c); err != nil {
 		return err
 	}
+	if err := s.requireWorkspacePermission(c, platauth.PermManageMembers); err != nil {
+		return err
+	}
 	wsID, _ := c.Get("workspace_id").(string)
 	gid := c.Param("gid")
 	if err := s.AuthStore.DeleteGroup(c.Request().Context(), wsID, gid); err != nil {
@@ -129,6 +138,9 @@ func (s *Server) HandleDeleteGroup(c *echo.Context) error {
 }
 
 func (s *Server) HandleListGroupMembers(c *echo.Context) error {
+	if err := s.requireWorkspacePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if err := s.groupInWorkspace(c); err != nil {
 		return err
 	}
@@ -144,6 +156,9 @@ func (s *Server) HandleListGroupMembers(c *echo.Context) error {
 
 func (s *Server) HandleAddGroupMember(c *echo.Context) error {
 	if err := s.govRequireAdmin(c); err != nil {
+		return err
+	}
+	if err := s.requireWorkspacePermission(c, platauth.PermManageMembers); err != nil {
 		return err
 	}
 	if err := s.groupInWorkspace(c); err != nil {
@@ -167,6 +182,9 @@ func (s *Server) HandleRemoveGroupMember(c *echo.Context) error {
 	if err := s.govRequireAdmin(c); err != nil {
 		return err
 	}
+	if err := s.requireWorkspacePermission(c, platauth.PermManageMembers); err != nil {
+		return err
+	}
 	if err := s.groupInWorkspace(c); err != nil {
 		return err
 	}
@@ -186,6 +204,9 @@ type groupBindingRequest struct {
 }
 
 func (s *Server) HandleListGroupBindings(c *echo.Context) error {
+	if err := s.requireWorkspacePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if err := s.groupInWorkspace(c); err != nil {
 		return err
 	}
@@ -201,6 +222,9 @@ func (s *Server) HandleListGroupBindings(c *echo.Context) error {
 
 func (s *Server) HandleAddGroupBinding(c *echo.Context) error {
 	if err := s.govRequireAdmin(c); err != nil {
+		return err
+	}
+	if err := s.requireWorkspacePermission(c, platauth.PermManageMembers); err != nil {
 		return err
 	}
 	if err := s.groupInWorkspace(c); err != nil {
@@ -249,6 +273,9 @@ func (s *Server) HandleRemoveGroupBinding(c *echo.Context) error {
 	if err := s.govRequireAdmin(c); err != nil {
 		return err
 	}
+	if err := s.requireWorkspacePermission(c, platauth.PermManageMembers); err != nil {
+		return err
+	}
 	if err := s.groupInWorkspace(c); err != nil {
 		return err
 	}
@@ -275,6 +302,9 @@ func (s *Server) HandleListDenyRules(c *echo.Context) error {
 	if err := s.govRequireAdmin(c); err != nil {
 		return err
 	}
+	if err := s.requireWorkspacePermission(c, platauth.PermManageMembers); err != nil {
+		return err
+	}
 	wsID, _ := c.Get("workspace_id").(string)
 	rules, err := s.AuthStore.ListDenyRules(c.Request().Context(), wsID)
 	if err != nil {
@@ -288,6 +318,9 @@ func (s *Server) HandleListDenyRules(c *echo.Context) error {
 
 func (s *Server) HandleCreateDenyRule(c *echo.Context) error {
 	if err := s.govRequireAdmin(c); err != nil {
+		return err
+	}
+	if err := s.requireWorkspacePermission(c, platauth.PermManageMembers); err != nil {
 		return err
 	}
 	var req denyRuleRequest
@@ -330,6 +363,9 @@ func (s *Server) HandleDeleteDenyRule(c *echo.Context) error {
 	if err := s.govRequireAdmin(c); err != nil {
 		return err
 	}
+	if err := s.requireWorkspacePermission(c, platauth.PermManageMembers); err != nil {
+		return err
+	}
 	wsID, _ := c.Get("workspace_id").(string)
 	rid := c.Param("rid")
 	if err := s.AuthStore.DeleteDenyRule(c.Request().Context(), wsID, rid); err != nil {
@@ -343,6 +379,9 @@ func (s *Server) HandleDeleteDenyRule(c *echo.Context) error {
 
 func (s *Server) HandleListRoleOverrides(c *echo.Context) error {
 	if err := s.govRequireAdmin(c); err != nil {
+		return err
+	}
+	if err := s.requireWorkspacePermission(c, platauth.PermManageMembers); err != nil {
 		return err
 	}
 	wsID, _ := c.Get("workspace_id").(string)
@@ -363,6 +402,9 @@ type roleOverrideRequest struct {
 
 func (s *Server) HandleSetRoleOverride(c *echo.Context) error {
 	if err := s.govRequireAdmin(c); err != nil {
+		return err
+	}
+	if err := s.requireWorkspacePermission(c, platauth.PermManageMembers); err != nil {
 		return err
 	}
 	role := platauth.Role(c.Param("role"))
@@ -391,6 +433,9 @@ func (s *Server) HandleSetRoleOverride(c *echo.Context) error {
 // ── Separation of duties ────────────────────────────────────────────────────
 
 func (s *Server) HandleGetSoD(c *echo.Context) error {
+	if err := s.requireWorkspacePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	wsID, _ := c.Get("workspace_id").(string)
 	mode, err := s.AuthStore.GetSoDMode(c.Request().Context(), wsID)
 	if err != nil {
@@ -401,6 +446,9 @@ func (s *Server) HandleGetSoD(c *echo.Context) error {
 
 func (s *Server) HandleSetSoD(c *echo.Context) error {
 	if err := s.govRequireAdmin(c); err != nil {
+		return err
+	}
+	if err := s.requireWorkspacePermission(c, platauth.PermManageMembers); err != nil {
 		return err
 	}
 	var req struct {
