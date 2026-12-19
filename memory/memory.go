@@ -409,6 +409,9 @@ type SearchFilter struct {
 	EntityTypes  []string            // filter by entity types (empty = all)
 	EntityValues []EntityValueFilter // filter by specific entity value+type pairs (OR-matched)
 	HasCodes     *bool               // nil = all, true = only with codes, false = only without
+	// ExcludeProjectIDs leaves out the entries of these projects. An entry
+	// that belongs to no project is kept.
+	ExcludeProjectIDs []string
 }
 
 // EntityValueFilter matches entries that have an entity mapping with the

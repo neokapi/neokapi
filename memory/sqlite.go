@@ -1775,6 +1775,14 @@ func filterWhere(filter SearchFilter) (string, []any) {
 		clauses = append(clauses, "e.project_id = ?")
 		args = append(args, filter.ProjectID)
 	}
+	if len(filter.ExcludeProjectIDs) > 0 {
+		placeholders := make([]string, len(filter.ExcludeProjectIDs))
+		for i, pid := range filter.ExcludeProjectIDs {
+			placeholders[i] = "?"
+			args = append(args, pid)
+		}
+		clauses = append(clauses, "(e.project_id IS NULL OR e.project_id NOT IN ("+strings.Join(placeholders, ",")+"))")
+	}
 	if len(filter.SessionIDs) > 0 {
 		placeholders := make([]string, len(filter.SessionIDs))
 		for i, sid := range filter.SessionIDs {

@@ -20,6 +20,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	bmemory "github.com/neokapi/neokapi/bowrain/memory"
+	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/id"
@@ -943,6 +944,14 @@ func (s *Server) HandleGetMemoryEntries(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, err)
 	}
+	// A list of the whole content memory leaves out the projects the caller
+	// may not view; a list narrowed to a project was checked above.
+	var filter memory.SearchFilter
+	if projectID == "" {
+		if filter.ExcludeProjectIDs, err = s.memoryHiddenProjects(c); err != nil {
+			return err
+		}
+	}
 
 	stream := c.QueryParam("stream")
 	ctx := c.Request().Context()
@@ -957,14 +966,16 @@ func (s *Server) HandleGetMemoryEntries(c *echo.Context) error {
 			RequireLocale: targetLocale,
 			Stream:        stream,
 			StreamChain:   chain[1:],
+			Filter:        filter,
 			Offset:        offset,
 			Limit:         limit,
 		})
 	} else {
-		entries, total, err = tm.SearchEntries(ctx, memory.SearchParams{
+		entries, total, err = tm.SearchEntriesFiltered(ctx, memory.SearchParams{
 			Query:         query,
 			AnyLocale:     sourceLocale,
 			RequireLocale: targetLocale,
+			Filter:        filter,
 			Offset:        offset,
 			Limit:         limit,
 		})
@@ -1034,11 +1045,47 @@ func (s *Server) HandleGetMemoryCount(c *echo.Context) error {
 		return serverErr(c, err)
 	}
 
-	count, err := tm.Count(c.Request().Context())
+	hidden, err := s.memoryHiddenProjects(c)
+	if err != nil {
+		return err
+	}
+	var count int
+	if len(hidden) == 0 {
+		count, err = tm.Count(c.Request().Context())
+	} else {
+		_, count, err = tm.SearchEntriesFiltered(c.Request().Context(), memory.SearchParams{
+			Filter: memory.SearchFilter{ExcludeProjectIDs: hidden}, Limit: 1,
+		})
+	}
 	if err != nil {
 		return serverErr(c, err)
 	}
 	return c.JSON(http.StatusOK, map[string]int{"count": count})
+}
+
+// memoryHiddenProjects lists the projects of the request's workspace that the
+// caller may not view. A read of the whole content memory leaves their
+// entries out. A failure returns a non-nil error, which the handler returns.
+func (s *Server) memoryHiddenProjects(c *echo.Context) ([]string, error) {
+	wsID, _ := c.Get("workspace_id").(string)
+	if s.ContentStore == nil || wsID == "" {
+		return nil, nil
+	}
+	projects, err := s.ContentStore.ListWorkspaceProjects(c.Request().Context(), wsID)
+	if err != nil {
+		return nil, serverErr(c, err)
+	}
+	var hidden []string
+	for _, p := range projects {
+		at, err := s.principalAt(c, p.ID)
+		if principal.Unresolved(err) {
+			return nil, permissionsUnavailable(c, err)
+		}
+		if err != nil || !at.Project.Has(platauth.PermViewContent) {
+			hidden = append(hidden, p.ID)
+		}
+	}
+	return hidden, nil
 }
 
 // HandleAddMemoryEntry adds a new content-memory entry.

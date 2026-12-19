@@ -85,3 +85,37 @@ func TestMemoryReads_NeedViewPermission(t *testing.T) {
 	assertOnlyRefusal(t, rec.Body.Bytes(), entry.ID)
 	assert.Equal(t, http.StatusOK, do(t, s, http.MethodGet, memoryList, ownerToken, ""))
 }
+
+// TestMemoryReads_LeaveOutProjectsTheCallerMayNotView: the unfiltered list
+// and the count leave out the entries of a project the caller is denied
+// viewing, and keep them for a caller who may view it.
+func TestMemoryReads_LeaveOutProjectsTheCallerMayNotView(t *testing.T) {
+	s, ownerToken, _, entry := promotedEntry(t)
+	ctx := t.Context()
+	memberToken := addWorkspaceMember(t, s, "member-deny", "member-deny@example.com", platauth.RoleMember)
+	require.NoError(t, s.AuthStore.CreateDenyRule(ctx, &platauth.DenyRule{
+		WorkspaceID: "test-ws", SubjectType: platauth.DenySubjectUser, SubjectID: "member-deny",
+		ProjectID: "p-mem", DeniedPerms: platauth.PermViewContent,
+	}))
+
+	count := func(token string) int {
+		t.Helper()
+		rec := memoryReq(t, s, http.MethodGet, "/api/v1/test/translation-memory/count", token, "")
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		var out map[string]int
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
+		return out["count"]
+	}
+	rec := memoryReq(t, s, http.MethodGet, memoryList, memberToken, "")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.NotContains(t, rec.Body.String(), entry.ID, "a denied project's entry is left out")
+	var page MemorySearchResponse
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &page))
+	assert.Zero(t, page.TotalCount)
+
+	rec = memoryReq(t, s, http.MethodGet, memoryList, ownerToken, "")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), entry.ID, "the owner may view the project")
+	assert.Zero(t, count(memberToken))
+	assert.Equal(t, 1, count(ownerToken))
+}
