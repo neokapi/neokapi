@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/bowrain/storage/blobverify"
+	"github.com/neokapi/neokapi/bowrain/storage/staging"
 	"github.com/neokapi/neokapi/core/storage"
 )
 
@@ -197,4 +198,66 @@ func TestStore_RefusesANonDigestKey(t *testing.T) {
 		require.ErrorIs(t, blobverify.Verify(ctx, s, bad), blobverify.ErrNotContentKey, "blobverify.Verify %q", bad)
 	}
 	assert.Equal(t, good, readAll(t, s, key), "nothing was deleted")
+}
+
+// A staging key names an object under {prefix}/staging/{owner}/{digest}: a
+// keyed upload and a checksum-signed URL take only the bytes its digest
+// names, and the verified read checks them against that digest. A key of any
+// other shape under staging/ is refused like any other non-digest key.
+func TestStore_StagingKeys(t *testing.T) {
+	s := newS3Store(t)
+	ctx := t.Context()
+	data := []byte("a staged chunk")
+	digest := keyOf(data)
+	key := staging.ChunkKey("ws-a", "p-1", digest)
+
+	ref, err := s.Upload(ctx, data, storage.UploadOptions{Key: key})
+	require.NoError(t, err)
+	assert.Equal(t, key, ref.Key)
+	objKey, err := s.objectKey(key)
+	require.NoError(t, err)
+	assert.Equal(t, s.prefix+"/staging/"+staging.Owner("ws-a", "p-1")+"/"+digest, objKey)
+	got, err := blobverify.Read(ctx, s, key)
+	require.NoError(t, err)
+	assert.Equal(t, data, got)
+	held, err := s.Exists(ctx, digest)
+	require.NoError(t, err)
+	assert.False(t, held, "the staged chunk is not stored under its bare digest")
+	_, err = s.Upload(ctx, []byte("other bytes"), storage.UploadOptions{Key: key})
+	require.ErrorIs(t, err, blobverify.ErrNotContentKey, "content its digest does not name is refused")
+
+	other := []byte("a chunk uploaded through a signed URL")
+	otherKey := staging.ChunkKey("ws-a", "p-1", keyOf(other))
+	url, headers, err := s.GenerateChecksumUploadURL(ctx, otherKey, storage.SignOptions{ExpiresIn: 5 * time.Minute})
+	require.NoError(t, err)
+	put := func(body []byte) int {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPut, url, bytes.NewReader(body))
+		require.NoError(t, err)
+		for k, v := range headers {
+			req.Header.Set(k, v)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		require.NoError(t, err)
+		_ = resp.Body.Close()
+		return resp.StatusCode
+	}
+	assert.NotEqual(t, http.StatusOK, put(data), "other bytes are refused")
+	assert.Equal(t, http.StatusOK, put(other))
+	assert.Equal(t, other, readAll(t, s, otherKey))
+
+	owner := staging.Owner("ws-a", "p-1")
+	for _, bad := range []string{
+		"staging/../" + digest,
+		"staging/" + owner + "/" + digest + "/x",
+		"staging/ws-a/" + digest,
+	} {
+		_, err := s.Exists(ctx, bad)
+		require.ErrorIs(t, err, blobverify.ErrNotContentKey, "Exists %q", bad)
+		_, err = s.Upload(ctx, data, storage.UploadOptions{Key: bad})
+		require.ErrorIs(t, err, blobverify.ErrNotContentKey, "Upload %q", bad)
+		_, _, err = s.GenerateChecksumUploadURL(ctx, bad, storage.SignOptions{})
+		require.ErrorIs(t, err, blobverify.ErrNotContentKey, "GenerateChecksumUploadURL %q", bad)
+		_, err = blobverify.Read(ctx, s, bad)
+		require.ErrorIs(t, err, blobverify.ErrNotContentKey, "blobverify.Read %q", bad)
+	}
 }

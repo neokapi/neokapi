@@ -93,7 +93,7 @@ func (p governedPush) run(t *testing.T, deps *WorkerDeps, jobID string) error {
 		chunkData, err := proto.Marshal(chunk)
 		require.NoError(t, err)
 		sum := sha256.Sum256(chunkData)
-		_, err = deps.BlobStore.Upload(ctx, chunkData, corestorage.UploadOptions{})
+		_, err = stageChunk(t, ctx, deps, p.projectID, chunkData)
 		require.NoError(t, err)
 		chunks = append(chunks, map[string]any{
 			"index": i, "content_type": "blocks", "hash": hex.EncodeToString(sum[:]),

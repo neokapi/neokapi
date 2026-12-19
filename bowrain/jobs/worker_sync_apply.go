@@ -47,6 +47,7 @@ func stagePush(
 	manifest *syncPushManifest,
 	projectID, stream string,
 	itemMetas map[string]*pb.SyncItemMeta,
+	chunkKey func(hash string) string,
 ) ([]stagedGroup, error) {
 	var staged []stagedGroup
 
@@ -62,7 +63,7 @@ func stagePush(
 		// never uploaded under that digest. Bytes that do not match are removed
 		// (only that object, never a correct copy written since), so the next
 		// push uploads the chunk again instead of failing on it every time.
-		chunkData, err := blobverify.Read(ctx, deps.BlobStore, chunkRef.Hash)
+		chunkData, err := blobverify.Read(ctx, deps.BlobStore, chunkKey(chunkRef.Hash))
 		if errors.Is(err, blobverify.ErrContentMismatch) {
 			markJobFailed(ctx, deps, job.ID,
 				fmt.Sprintf("chunk %d content does not match its hash", chunkRef.Index))

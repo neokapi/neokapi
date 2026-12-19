@@ -16,14 +16,15 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/neokapi/neokapi/bowrain/storage/staging"
 	"github.com/neokapi/neokapi/core/storage"
 )
 
 // errBadKey marks a storage key that cannot name a blob in this store. Keys
 // arrive from clients (a sync manifest's chunk hashes, an asset lookup), and a
-// key is only ever a SHA-256 digest this store itself produced — so anything
-// else is rejected before it reaches the filesystem rather than resolved into a
-// path and tried.
+// key is only ever a SHA-256 digest or a staging key (staging.Parse) — so
+// anything else is rejected before it reaches the filesystem rather than
+// resolved into a path and tried.
 var errBadKey = errors.New("invalid blob key")
 
 // blobKeyPattern is the exact shape of a key this store issues: the lowercase
@@ -63,10 +64,14 @@ func (s *Store) contain(rel ...string) (string, error) {
 }
 
 // blobPath maps a storage key to its sharded on-disk path:
-// {rootDir}/{key[0:2]}/{key[2:4]}/{key}. The key is validated first — it is a
+// {rootDir}/{key[0:2]}/{key[2:4]}/{key}, or {rootDir}/staging/{owner}/{digest}
+// for a staging key. The key is validated first — it is a
 // path component, so a value like "../../etc/passwd" would otherwise select a
 // file outside the store.
 func (s *Store) blobPath(key string) (string, error) {
+	if owner, digest, ok := staging.Parse(key); ok {
+		return s.contain("staging", owner, digest)
+	}
 	if !blobKeyPattern.MatchString(key) {
 		return "", errBadKey
 	}
@@ -84,11 +89,20 @@ func (s *Store) uploadDir(uploadID string) (string, error) {
 	return s.contain("_uploads", uploadID)
 }
 
-// Upload stores binary content and returns a content-addressed BlobRef.
-// If a blob with the same SHA-256 key already exists, the existing ref is returned.
+// Upload stores binary content and returns a content-addressed BlobRef, or
+// one for opts.Key when it is a staging key whose digest is the content's
+// SHA-256. If a blob with the same key already exists, the existing ref is
+// returned.
 func (s *Store) Upload(_ context.Context, data []byte, opts storage.UploadOptions) (*storage.BlobRef, error) {
 	hash := sha256.Sum256(data)
 	key := hex.EncodeToString(hash[:])
+	if opts.Key != "" {
+		_, digest, ok := staging.Parse(opts.Key)
+		if !ok || digest != key {
+			return nil, errBadKey
+		}
+		key = opts.Key
+	}
 
 	path, err := s.blobPath(key)
 	if err != nil {

@@ -305,6 +305,7 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		markJobFailed(ctx, deps, job.ID, "project could not be read")
 		return fmt.Errorf("read project %s: %w", projectID, err)
 	}
+	chunkKey := projectChunkKeys(projectRow)
 
 	// The context content type reconciles inside the transition below, and
 	// before the chunks are stored within it. The collections are the
@@ -366,7 +367,7 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		}
 	}
 
-	staged, err := stagePush(ctx, deps, job, &manifest, projectID, stream, itemMetaMap)
+	staged, err := stagePush(ctx, deps, job, &manifest, projectID, stream, itemMetaMap, chunkKey)
 	if err != nil {
 		return err
 	}
@@ -712,7 +713,7 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 	// failed delete orphans a blob rather than losing content, so it warns
 	// rather than failing the job. The bucket-lifecycle backstop (a TTL rule on
 	// the staging prefix) lives in bowrain-infra.
-	reclaimPushBlobs(ctx, deps, job.ID, manifestKey, manifest.Chunks)
+	reclaimPushBlobs(ctx, deps, job.ID, manifestKey, manifest.Chunks, chunkKey)
 
 	if overlay != nil {
 		if err := recordOverlay(ctx, deps, projectID, stream, overlay.Removed, manifest.Head, time.Now()); err != nil {
