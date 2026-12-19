@@ -42,6 +42,29 @@ func PushOrigin(projectID, author, onBehalfOf string) string {
 	return origin
 }
 
+// PushOriginOf reads the project, author and issuer PushOrigin wrote into
+// origin. ok is false for any other origin.
+func PushOriginOf(origin string) (projectID, author, onBehalfOf string, ok bool) {
+	rest, found := strings.CutPrefix(origin, LegacyPushOrigin+"/")
+	if !found {
+		return "", "", "", false
+	}
+	parts := strings.Split(rest, "/")
+	if len(parts) < 2 || len(parts) > 3 {
+		return "", "", "", false
+	}
+	var err error
+	for i, part := range parts {
+		if parts[i], err = url.PathUnescape(part); err != nil {
+			return "", "", "", false
+		}
+	}
+	if len(parts) == 3 {
+		onBehalfOf = parts[2]
+	}
+	return parts[0], parts[1], onBehalfOf, parts[0] != "" && parts[1] != ""
+}
+
 // ProposeFromPush marks cs as what its author proposes by pushing projectID.
 // The caller has authenticated cs.CreatedBy and onBehalfOf.
 func (cs *ChangeSet) ProposeFromPush(projectID, onBehalfOf string) {
@@ -64,12 +87,15 @@ func (cs *ChangeSet) CheckOrigin() error {
 }
 
 // AuthoredBy reports whether actor wrote any part of the change-set: they
-// opened it, or one of its ops is theirs.
-func AuthoredBy(cs ChangeSet, ops []ChangeSetOp, actor string) bool {
+// opened it, one of its ops is theirs, or they are one of also, the authors
+// the change-set's own rows do not name, such as the senders of what it
+// releases.
+func AuthoredBy(cs ChangeSet, ops []ChangeSetOp, actor string, also ...string) bool {
 	if actor == "" {
 		return false
 	}
-	return actor == cs.CreatedBy || slices.ContainsFunc(ops, func(op ChangeSetOp) bool { return op.CreatedBy == actor })
+	return actor == cs.CreatedBy || slices.Contains(also, actor) ||
+		slices.ContainsFunc(ops, func(op ChangeSetOp) bool { return op.CreatedBy == actor })
 }
 
 // soleAuthor reports whether the change-set and all its ops have one author.

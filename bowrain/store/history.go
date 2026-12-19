@@ -7,7 +7,6 @@ import (
 	"time"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
-	"github.com/neokapi/neokapi/bowrain/store/internal/storeutil"
 	"github.com/neokapi/neokapi/core/model"
 )
 
@@ -101,7 +100,6 @@ func recordTargetHistoryPg(ctx context.Context, tx Runner, projectID, stream, bl
 
 // GetBlockHistory returns history entries for a block in a specific locale.
 func (s *PostgresStore) GetBlockHistory(ctx context.Context, projectID, stream, blockID string, locale string, limit int) ([]platstore.BlockHistoryEntry, error) {
-	stream = storeutil.DefaultStream(stream)
 	if limit <= 0 || limit > MaxHistoryEntries {
 		limit = MaxHistoryEntries
 	}
@@ -109,10 +107,10 @@ func (s *PostgresStore) GetBlockHistory(ctx context.Context, projectID, stream, 
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT id, change_type, text, coded_text, origin, author, actor_role, edit_reason, correlation_id, basis, basis_from, created_at
 		 FROM block_history
-		 WHERE project_id = $1 AND stream = $2 AND block_id = $3 AND locale = $4
+		 WHERE project_id = $1 AND stream = ANY($2) AND block_id = $3 AND locale = $4
 		 ORDER BY id DESC
 		 LIMIT $5`,
-		projectID, stream, blockID, locale, limit)
+		projectID, historyStreams(stream), blockID, locale, limit)
 	if err != nil {
 		return nil, fmt.Errorf("query block history: %w", err)
 	}
@@ -147,18 +145,17 @@ var _ platstore.EditionHistoryStore = (*PostgresStore)(nil)
 // (platstore.EditionHistoryStore). A limit outside 1..MaxEditionHistoryRows
 // reads MaxEditionHistoryRows.
 func (s *PostgresStore) EditionHistory(ctx context.Context, projectID, stream, blockID, variant string, limit int) ([]platstore.BlockHistoryEntry, error) {
-	stream = storeutil.DefaultStream(stream)
 	if limit <= 0 || limit > MaxEditionHistoryRows {
 		limit = MaxEditionHistoryRows
 	}
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT id, change_type, text, coded_text, origin, author, actor_role, edit_reason, correlation_id, basis, basis_from, created_at
 		 FROM block_history
-		 WHERE project_id = $1 AND stream = $2 AND block_id = $3 AND locale = $4
+		 WHERE project_id = $1 AND stream = ANY($2) AND block_id = $3 AND locale = $4
 		   AND change_type IN `+contentHistoryTypes+`
 		 ORDER BY id DESC
 		 LIMIT $5`,
-		projectID, stream, blockID, variant, limit)
+		projectID, historyStreams(stream), blockID, variant, limit)
 	if err != nil {
 		return nil, fmt.Errorf("query edition history: %w", err)
 	}

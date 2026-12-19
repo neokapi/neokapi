@@ -44,6 +44,45 @@ type ConceptUpdatePayload struct {
 	DoNotTranslate *bool `json:"do_not_translate,omitempty"`
 }
 
+// LogReleasePayload is the payload for OpLogRelease (governed): the waiting
+// operations of one project's context log, what they change of the governed
+// rules in force when the change-set was proposed, and a digest of that
+// change. The merge puts the operations in force only while they change
+// exactly that.
+type LogReleasePayload struct {
+	ProjectID string             `json:"project_id"`
+	Ops       []string           `json:"ops"`
+	Changes   []LogReleaseChange `json:"changes"`
+	Digest    string             `json:"digest"`
+}
+
+// LogReleaseChange is one governed rule a release changes; Before or After
+// is empty when the rule is added or removed.
+type LogReleaseChange struct {
+	Kind   string `json:"kind"`
+	ID     string `json:"id,omitempty"`
+	Locale string `json:"locale,omitempty"`
+	Text   string `json:"text,omitempty"`
+	Before string `json:"before,omitempty"`
+	After  string `json:"after,omitempty"`
+}
+
+// LogReleases returns the log releases among ops, decoded.
+func LogReleases(ops []ChangeSetOp) ([]LogReleasePayload, error) {
+	var out []LogReleasePayload
+	for _, op := range ops {
+		if op.Op != OpLogRelease {
+			continue
+		}
+		var p LogReleasePayload
+		if err := decodePayload(op, &p); err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, nil
+}
+
 // ConceptDeletePayload is the payload for OpConceptDelete (governed).
 type ConceptDeletePayload struct {
 	ConceptID string `json:"concept_id"`
@@ -164,6 +203,9 @@ func requireField(op OpType, field string) error {
 // Op validation
 // ---------------------------------------------------------------------------
 
+// errLogReleaseReserved refuses a log release from a client.
+var errLogReleaseReserved = errors.New("log.release: only the server proposes a release of waiting operations")
+
 // ValidateOp decodes the payload for a known operation and checks its fields.
 // IsGovernedOp determines whether a valid edit needs review.
 func ValidateOp(op ChangeSetOp) error {
@@ -195,6 +237,9 @@ func ValidateOp(op ChangeSetOp) error {
 // validateShape checks that an op's payload holds the fields its type needs.
 func validateShape(op ChangeSetOp) error {
 	switch op.Op {
+	case OpLogRelease:
+		return errLogReleaseReserved
+
 	case OpConceptCreate:
 		var p ConceptCreatePayload
 		if err := decodePayload(op, &p); err != nil {
@@ -413,7 +458,7 @@ func IsGovernedOp(op ChangeSetOp) (bool, error) {
 		}
 		return p.Concept.DoNotTranslate || terms.GovernedCreate(p.Concept.Terms), nil
 
-	case OpConceptDelete:
+	case OpConceptDelete, OpLogRelease:
 		return true, nil
 
 	case OpTermUpdate, OpRelationRemove:
@@ -494,7 +539,9 @@ func ValidateStatusTransition(from, to ChangeSetStatus) error {
 // and no other member can review. A later membership change leaves the
 // original decision intact. Compare the reviewer and author identities to
 // determine whether the review was a self-review.
-func CanMerge(cs ChangeSet, ops []ChangeSetOp, governed bool, reviews []ChangeSetReview) error {
+//
+// also names authors the change-set's rows do not (AuthoredBy).
+func CanMerge(cs ChangeSet, ops []ChangeSetOp, governed bool, reviews []ChangeSetReview, also ...string) error {
 	if governed {
 		if cs.Status != ChangeSetApproved {
 			return fmt.Errorf("governed change-set must be approved before merge (status %q)", cs.Status)
@@ -503,7 +550,7 @@ func CanMerge(cs ChangeSet, ops []ChangeSetOp, governed bool, reviews []ChangeSe
 			if r.Verdict != VerdictApprove {
 				continue
 			}
-			isSelfReview := AuthoredBy(cs, ops, r.Reviewer)
+			isSelfReview := AuthoredBy(cs, ops, r.Reviewer, also...)
 			if !isSelfReview || r.Basis.AdmitsSelfReview() {
 				return nil
 			}

@@ -197,6 +197,8 @@ func TestContextDeck_Decide_SQLite(t *testing.T) {
 	caller := &decideCaller{userID: "member-a", perms: decideAll}
 	e, cs, ks := deckSQLiteServer(t, caller)
 	pid := seedDecideParity(t, e, cs)
+	// The seed push opened the change-set its waiting rules travel in.
+	seeded := len(ks.changesets)
 	deck := readContextDeck(t, e, pid, "")
 	// The reader's own note shows under Mine.
 	deck.Cards = append(deck.Cards, readContextDeck(t, e, pid, "?coauthored=mine").Cards...)
@@ -269,7 +271,7 @@ func TestContextDeck_Decide_SQLite(t *testing.T) {
 	after := readContextDeck(t, e, pid, "")
 	assert.Equal(t, 2, after.Counts.Total, "the two contested sides still wait")
 	assert.Equal(t, map[string]int{"voice_rule": 0, "concept": 0, "term_rule": 2, "note": 0}, after.Counts.ByKind)
-	assert.Empty(t, ks.changesets, "keeping proposes no change set")
+	assert.Len(t, ks.changesets, seeded, "keeping proposes no change set")
 
 	// The ledger holds the attestations and the keep, as a person's.
 	srv := &Server{ContentStore: cs}

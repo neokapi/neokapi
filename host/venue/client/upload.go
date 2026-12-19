@@ -124,13 +124,17 @@ func (c *Client) stageChunk(index int, contentType string, blocks []*pb.SyncBloc
 type uploadGrant struct {
 	Transport string            `json:"transport"`
 	URLs      map[string]string `json:"urls"`
-	Have      []string          `json:"have"`
+	// Headers holds, per hash, the headers its URL was signed with. The
+	// object store refuses the upload without them.
+	Headers map[string]map[string]string `json:"headers"`
+	Have    []string                     `json:"have"`
 }
 
 // requestUploadURLs asks for a presigned PUT per hash the venue does not
-// already hold.
+// already hold. It says it sends the checksum headers, so each URL comes back
+// signed with its chunk's SHA-256 and the store takes no other bytes under it.
 func (c *Client) requestUploadURLs(ctx context.Context, hashes []string) (*uploadGrant, error) {
-	body, err := json.Marshal(map[string]any{"hashes": hashes})
+	body, err := json.Marshal(map[string]any{"hashes": hashes, "checksum": "sha256"})
 	if err != nil {
 		return nil, fmt.Errorf("marshal upload request: %w", err)
 	}
@@ -207,7 +211,7 @@ func (c *Client) uploadWindowOfChunks(ctx context.Context, uploadID string, wind
 		wg.Go(func() {
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			errs[i] = c.putDirect(ctx, url, ch.Data)
+			errs[i] = c.putDirect(ctx, url, grant.Headers[ch.Hash], ch.Data)
 		})
 	}
 	wg.Wait()
@@ -227,12 +231,15 @@ func (c *Client) uploadWindowOfChunks(ctx context.Context, uploadID string, wind
 // not used — it attaches this client's authorization, which the object store
 // has no business seeing and which some backends reject alongside a presigned
 // signature.
-func (c *Client) putDirect(ctx context.Context, url string, data []byte) error {
+func (c *Client) putDirect(ctx context.Context, url string, headers map[string]string, data []byte) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPut, url, bytes.NewReader(data))
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Content-Type", "application/octet-stream")
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
 	req.ContentLength = int64(len(data))
 
 	resp, err := c.httpClient.Do(req)

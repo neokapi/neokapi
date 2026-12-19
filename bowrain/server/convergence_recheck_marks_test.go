@@ -122,3 +122,30 @@ func TestRecheckMarks_ARedraftThatFailsAgainIsLeftForAPerson(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, left["fr"]["b.json"], "the item surfaces for a person")
 }
+
+// A target that fails the checks only because the voice bound at its point
+// does not resolve is never sent to a model: a new draft cannot change a
+// binding. Two rechecks ask no model, and the item stays owed.
+func TestRecheckMarks_AnUnresolvedVoiceBindingIsNotRedrafted(t *testing.T) {
+	h := newOutageHarness(t)
+	ctx := context.Background()
+	p := h.projectIn("recheck-unresolved-voice", "ws-recheck-unresolved-voice")
+	require.NoError(t, h.s.startOnPushRun(pushOf(p, "a.json", "b.json"), "push"))
+	require.Equal(t, bstore.ConvergenceRunConverged, h.awaitView(p).State)
+	h.awaitSettled(p)
+
+	proj, err := h.cs.GetProject(ctx, p)
+	require.NoError(t, err)
+	if proj.Properties == nil {
+		proj.Properties = map[string]string{}
+	}
+	proj.Properties["voice_profile_id"] = "0b9c4f1e-2a7d-4f61-9a55-3c1d2e8f7a10"
+	require.NoError(t, h.cs.UpdateProject(ctx, proj))
+
+	from := len(theOutageFake.snapshot())
+	for range 2 {
+		run := recheckAndWait(t, h, p)
+		assert.NotEqual(t, bstore.ConvergenceRunConverged, run.State, "a target the voice was not checked against is owed")
+	}
+	assert.Empty(t, theOutageFake.snapshot()[from:], "no model is asked to draft a target only a binding fails")
+}

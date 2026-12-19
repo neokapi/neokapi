@@ -505,7 +505,7 @@ func TestConceptPull_BaselineSurvivesConnectorCloseThenPushReadsIt(t *testing.T)
 		c.Definition = "Primary call to action."
 	})
 
-	edits, perr := conceptEdits(context.Background(), proj)
+	edits, _, perr := conceptEdits(context.Background(), proj)
 	require.NoError(t, perr)
 	require.NotNil(t, edits)
 	u := updateFor(edits, "c-cta")

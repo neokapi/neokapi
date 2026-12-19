@@ -69,6 +69,7 @@ const EVENT_DESCRIPTIONS: Record<string, string> = {
   "collection.deleted": "Deleted collection",
   "item.created": "Added item",
   "item.deleted": "Removed item",
+  "item.retired": "Retired items whose files are gone",
   "connector.push.completed": "Push completed",
   "connector.push.sent_for_review": "Push sent source approvals for review",
   "connector.pull.completed": "Pull completed",

@@ -132,7 +132,7 @@ func pushAfterLocalConverge(cmd *cobra.Command, proj *project.Project) error {
 	if !app.Quiet {
 		fmt.Fprintln(cmd.ErrOrStderr(), "Pushing produced results to the server...")
 	}
-	terms, err := conceptEdits(cmd.Context(), proj)
+	terms, proposal, err := conceptEdits(cmd.Context(), proj)
 	if err != nil {
 		return fmt.Errorf("terminology: %w", err)
 	}
@@ -142,6 +142,7 @@ func pushAfterLocalConverge(cmd *cobra.Command, proj *project.Project) error {
 	}
 	defer conn.Close()
 	advanceConceptBaseline(proj, conn, terms, pr)
+	recordProposal(conn, proposal, terms, pr)
 	// The declared context (collections, coordinates, voice) and the
 	// terminology travelled with the push itself, in one transaction.
 	bres := pr.Brand
@@ -157,6 +158,9 @@ func pushAfterLocalConverge(cmd *cobra.Command, proj *project.Project) error {
 		}
 	}
 	if err := reportVoicePush(cmd, nil, bres, flagBool(cmd, "json")); err != nil {
+		return err
+	}
+	if err := reportPushItems(cmd, nil, pr, flagBool(cmd, "json")); err != nil {
 		return err
 	}
 	if err := reportPushGovernance(cmd, nil, pr, flagBool(cmd, "json")); err != nil {
@@ -182,18 +186,19 @@ func reportConceptPush(cmd *cobra.Command, stream *output.NDJSONStream, res *Pus
 		return nil
 	}
 	if jsonOut {
-		if res.ConceptsProposed == 0 {
+		if res.ConceptsProposed == 0 && len(res.Waiting) == 0 {
 			return nil
 		}
 		if stream == nil {
 			stream = output.NewNDJSONStream(cmd.OutOrStdout())
 		}
 		return stream.Encode(struct {
-			Type      string `json:"type"`
-			Proposed  int    `json:"concepts_proposed"`
-			ID        string `json:"changeset_id,omitempty"`
-			ReviewURL string `json:"changeset_url,omitempty"`
-		}{Type: "changeset", Proposed: res.ConceptsProposed, ID: res.ChangesetID, ReviewURL: res.ChangesetURL})
+			Type      string   `json:"type"`
+			Proposed  int      `json:"concepts_proposed"`
+			Waiting   []string `json:"waiting,omitempty"`
+			ID        string   `json:"changeset_id,omitempty"`
+			ReviewURL string   `json:"changeset_url,omitempty"`
+		}{Type: "changeset", Proposed: res.ConceptsProposed, Waiting: res.Waiting, ID: res.ChangesetID, ReviewURL: res.ChangesetURL})
 	}
 	if app != nil && app.Quiet {
 		return nil
@@ -203,16 +208,24 @@ func reportConceptPush(cmd *cobra.Command, stream *output.NDJSONStream, res *Pus
 		fmt.Fprintf(w, "Applied %d concept edit(s) and %d relation edit(s) directly.\n",
 			res.ConceptsApplied, res.RelationsApplied)
 	}
+	in := "in a change-set"
+	if res.ChangesetID != "" {
+		in = "in change-set " + res.ChangesetID
+	}
 	if res.ConceptsProposed > 0 {
-		in := "in a change-set"
-		if res.ChangesetID != "" {
-			in = "in change-set " + res.ChangesetID
-		}
 		fmt.Fprintf(w, "Proposed %d governed terminology edit(s) %s. They take effect when reviewed.\n",
 			res.ConceptsProposed, in)
-		if res.ChangesetURL != "" {
-			fmt.Fprintf(w, "Review it at %s\n", res.ChangesetURL)
+	}
+	if len(res.Waiting) > 0 {
+		if len(res.Waiting) == 1 {
+			fmt.Fprintf(w, "1 term waits for review %s: %s. It takes effect when it merges.\n", in, res.Waiting[0])
+		} else {
+			fmt.Fprintf(w, "%d terms wait for review %s: %s. They take effect when it merges.\n",
+				len(res.Waiting), in, strings.Join(res.Waiting, ", "))
 		}
+	}
+	if (res.ConceptsProposed > 0 || len(res.Waiting) > 0) && res.ChangesetURL != "" {
+		fmt.Fprintf(w, "Review it at %s\n", res.ChangesetURL)
 	}
 	return nil
 }
@@ -246,7 +259,7 @@ func runServerUp(cmd *cobra.Command, proj *project.Project) error {
 	if !app.Quiet && !jsonOut {
 		fmt.Fprintln(stderr, "Pushing local changes...")
 	}
-	terms, err := conceptEdits(ctx, proj)
+	terms, proposal, err := conceptEdits(ctx, proj)
 	if err != nil {
 		return fmt.Errorf("terminology: %w", err)
 	}
@@ -256,6 +269,7 @@ func runServerUp(cmd *cobra.Command, proj *project.Project) error {
 	}
 	defer conn.Close()
 	advanceConceptBaseline(proj, conn, terms, pr)
+	recordProposal(conn, proposal, terms, pr)
 	// The declared context (collections, coordinates, voice) and the
 	// terminology travelled with the push itself, in one transaction.
 	bres := pr.Brand
@@ -275,6 +289,9 @@ func runServerUp(cmd *cobra.Command, proj *project.Project) error {
 		}
 	}
 	if err := reportVoicePush(cmd, jsonStream, bres, jsonOut); err != nil {
+		return err
+	}
+	if err := reportPushItems(cmd, jsonStream, pr, jsonOut); err != nil {
 		return err
 	}
 	if err := reportPushGovernance(cmd, jsonStream, pr, jsonOut); err != nil {
@@ -573,6 +590,30 @@ func reportRecipeGovernance(cmd *cobra.Command, stream *output.NDJSONStream, pr 
 		}{Type: "recipe_governance", RecipeGovernance: g})
 	}
 	output.PushOutput{RecipeGovernance: g}.FormatRecipeGovernance(cmd.ErrOrStderr())
+	return nil
+}
+
+// reportPushItems says what became of the files the server holds and the
+// checkout does not have (output.FormatItems). Silent when there are none.
+// Under --json it is one NDJSON record of type "items".
+func reportPushItems(cmd *cobra.Command, stream *output.NDJSONStream, pr *transfer.PushResult, jsonOut bool) error {
+	items := pushItems(pr)
+	if items.ItemsRetired == 0 && items.ItemsReturned == 0 && items.ItemsKept == 0 && items.OutsideRecipe == nil {
+		return nil
+	}
+	if jsonOut {
+		if stream == nil {
+			stream = output.NewNDJSONStream(cmd.OutOrStdout())
+		}
+		return stream.Encode(struct {
+			Type string `json:"type"`
+			output.PushItems
+		}{Type: "items", PushItems: items})
+	}
+	if app != nil && app.Quiet {
+		return nil
+	}
+	output.PushOutput{PushItems: items, DryRun: pr.DryRun, Ingest: pr.Ingest}.FormatItems(cmd.ErrOrStderr())
 	return nil
 }
 
