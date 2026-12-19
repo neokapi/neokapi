@@ -26,7 +26,7 @@ func (s *Server) shipInputsChanged(ctx context.Context, workspaceID, projectID, 
 }
 
 // subscribeShipGatesOnPush announces the gates a landed push changed. The worker
-// applies a push and publishes EventPushCompleted once its content is stored, so
+// applies a push and publishes the event that announces it (ChangesStreamContent) once its content is stored, so
 // the server derives the pushed stream's ship states from that event. The
 // handler always acknowledges: an announcement that fails is logged, and the
 // next write to the project announces again.
@@ -35,7 +35,7 @@ func (s *Server) subscribeShipGatesOnPush() {
 		return
 	}
 	s.EventBus.SubscribeGroup(shipGatesOnPushGroup, func(ev platev.Event) error {
-		if ev.Type != platev.EventPushCompleted || ev.ProjectID == "" || s.ContentStore == nil {
+		if !platev.ChangesStreamContent(ev) || ev.ProjectID == "" || s.ContentStore == nil {
 			return nil
 		}
 		// Event-bus callback: the announcement outlives the request that

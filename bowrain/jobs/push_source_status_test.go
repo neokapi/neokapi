@@ -411,7 +411,7 @@ func TestPushGovernor_KeepsTheSourceApprovalsItRefused(t *testing.T) {
 	staged := []stagedGroup{{ItemName: "en.json", Blocks: []*model.Block{b}}}
 	revision := venue.SourceRevision(b, sourceLang)
 
-	g, err := newPushGovernor(t.Context(), deps, pid, "main", "ws-1", sourceLang, "u-writer", nil, staged, nil, nil, nil)
+	g, err := newPushGovernor(t.Context(), deps, pid, "main", "ws-1", sourceLang, "u-writer", nil, staged, nil, nil)
 	require.NoError(t, err)
 	g.vetSources(staged)
 

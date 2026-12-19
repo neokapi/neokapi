@@ -117,6 +117,13 @@ type PushResult struct {
 
 	// CollectionsDeclared counts the collections the push declared.
 	CollectionsDeclared int
+
+	// Retired, Returned, Kept and Outside say what became of the files the
+	// venue holds and the checkout does not have (connector.PushResult).
+	Retired  []string
+	Returned []string
+	Kept     []string
+	Outside  *venue.PushOutside
 }
 
 // PullResult holds the structured result of a pull.
@@ -249,10 +256,14 @@ func PushProject(ctx context.Context, app *host.App, proj *project.Project, conn
 		Governance:            result.Governance,
 		VerdictsRetired:       result.VerdictsRetired,
 		RecipeGovernance:      gov,
+		Retired:               result.Retired,
+		Returned:              result.Returned,
+		Kept:                  result.Kept,
+		Outside:               result.Outside,
 	}
 	if opts.DryRun {
 		pr.DryRun = true
-	} else if result.BlocksPushed == 0 && opts.Terms.Empty() && ledger == nil && len(gov.Objects) == 0 {
+	} else if result.BlocksPushed == 0 && len(result.Gone) == 0 && opts.Terms.Empty() && ledger == nil && len(gov.Objects) == 0 {
 		pr.UpToDate = true
 	}
 	if pushCtx != nil {
@@ -296,8 +307,9 @@ func pushPreview(ctx context.Context, conn *source.Connector, opts PushOptions) 
 		AssetsFailed:   result.AssetsFailed,
 		AssetErrors:    result.AssetErrors,
 		Ingest:         result.Ingest,
+		Kept:           result.Kept,
 		DryRun:         opts.DryRun,
-		UpToDate:       !opts.DryRun && result.BlocksPushed == 0,
+		UpToDate:       !opts.DryRun && result.BlocksPushed == 0 && len(result.Gone) == 0,
 	}, nil
 }
 

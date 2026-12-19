@@ -362,6 +362,7 @@ func NewMCPServerWithStore(voiceStore coreprofile.Store, contentStore store.Cont
 	// slow agent call is attributable to the method rather than to "the MCP
 	// endpoint". Installed unconditionally; it is a no-op without Sentry.
 	s.AddReceivingMiddleware(ms.tracingMiddleware())
+	s.AddReceivingMiddleware(refuseReservedStream())
 
 	// Install analytics middleware when a tracker is configured.
 	if ms.tracker != nil {

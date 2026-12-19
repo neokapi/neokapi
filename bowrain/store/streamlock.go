@@ -88,6 +88,9 @@ func beginStreamWrite(ctx context.Context, db *storage.PgDB, projectID, stream s
 // lockStream takes the stream's write lock for the rest of tx: exclusively for a
 // push or a removal, shared for a block write.
 func lockStream(ctx context.Context, tx Runner, projectID, stream string, exclusive bool) error {
+	if platstore.ReservedStream(stream) {
+		return platstore.ErrReservedStream
+	}
 	query := lockStreamShared
 	if exclusive {
 		query = lockStreamExclusive

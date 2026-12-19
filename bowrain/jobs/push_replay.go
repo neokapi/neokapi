@@ -33,6 +33,7 @@ type pushApplyRecord struct {
 	Stored      int                        `json:"stored"`
 	Items       []string                   `json:"items,omitempty"`
 	Removed     int                        `json:"removed,omitempty"`
+	Returned    int                        `json:"returned,omitempty"`
 	Unchanged   int                        `json:"unchanged,omitempty"`
 	Pruned      int                        `json:"pruned,omitempty"`
 	Collections int                        `json:"collections,omitempty"`
@@ -51,7 +52,8 @@ func newPushApplyRecord(parts venue.PushParts, outcome *pushOutcome, ctxResult *
 		rec.Governance = outcome.Governance
 		rec.Stored = outcome.Stored
 		rec.Items = outcome.ItemNames
-		rec.Removed = outcome.Removed
+		rec.Removed = len(outcome.Retired)
+		rec.Returned = len(outcome.Returned)
 		rec.Unchanged = outcome.Unchanged
 		rec.Pruned = outcome.Pruned
 	}
@@ -72,7 +74,7 @@ func newPushApplyRecord(parts venue.PushParts, outcome *pushOutcome, ctxResult *
 // changedBlocks reports whether the push wrote or pruned a block. A push whose
 // blocks the venue already held as they arrived changed no content, so it
 // leaves the diff cache as it is and announces nothing.
-func (r pushApplyRecord) changedBlocks() bool { return r.Stored > 0 || r.Pruned > 0 }
+func (r pushApplyRecord) changedBlocks() bool { return r.Stored > 0 || r.Pruned > 0 || r.Returned > 0 }
 
 // termsResult is the record's terminology part as Apply returned it, for the
 // events publishPushParts sends.
@@ -102,7 +104,7 @@ func finishReplayedPush(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 	emitLog(deps, job.StepID, "info", "This push was already applied; finishing it", nil)
 	recordPushParts(ctx, deps, job.ID, rec.Parts)
 	recordPushGovernance(ctx, deps, job.ID, rec.Governance)
-	if rec.changedBlocks() && deps.SyncCache != nil {
+	if (rec.changedBlocks() || rec.Removed > 0) && deps.SyncCache != nil {
 		deps.SyncCache.InvalidateProject(ctx, job.ProjectID)
 	}
 	if err := deps.JobStore.UpdateJobStatus(ctx, job.ID, StatusCompleted, ""); err != nil {
@@ -161,9 +163,12 @@ func publishPushCompleted(deps *WorkerDeps, projectID, stream, pushID string, ma
 		"items_sample": strings.Join(sampleItemNames(rec.Items, 3), ","),
 		"files_count":  strconv.Itoa(len(rec.Items)),
 		"blocks_count": strconv.Itoa(rec.Stored),
-		// Files the source no longer has, which the push removed, and the
-		// collections the recipe declared.
+		// Files the source no longer has, which the push retired and
+		// removed_items names, files that came back, and the collections the
+		// recipe declared.
 		"files_removed":     strconv.Itoa(rec.Removed),
+		"removed_items":     strings.Join(rec.Parts.Retired, ","),
+		"files_returned":    strconv.Itoa(rec.Returned),
 		"collections_count": strconv.Itoa(rec.Collections),
 		"push_id":           pushID,
 		// Collections the recipe stopped declaring. Reported, never acted
