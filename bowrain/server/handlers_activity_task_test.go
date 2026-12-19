@@ -121,7 +121,7 @@ func TestHandleCreateTask(t *testing.T) {
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "demo"}})
 	c.Set("user_id", "user-1")
 
-	setCallerOnProject(c, "proj-1", platauth.PermViewContent)
+	setCallerOnProject(c, "proj-1", platauth.PermViewContent|platauth.PermManageMembers)
 	err := srv.HandleCreateTask(c)
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusCreated, rec.Code)
@@ -184,7 +184,7 @@ func TestHandleGetTask(t *testing.T) {
 	c := e.NewContext(req, rec)
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "demo"}, {Name: "taskId", Value: task.ID}})
 
-	setCallerOnProject(c, "proj-1", platauth.PermViewContent)
+	setCallerOnProject(c, "proj-1", platauth.PermViewContent|platauth.PermManageMembers)
 	err := srv.HandleGetTask(c)
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, rec.Code)
@@ -214,7 +214,7 @@ func TestHandleCompleteTask(t *testing.T) {
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "demo"}, {Name: "taskId", Value: task.ID}})
 	c.Set("user_id", "user-2")
 
-	setCallerOnProject(c, "proj-1", platauth.PermViewContent)
+	setCallerOnProject(c, "proj-1", platauth.PermViewContent|platauth.PermManageMembers)
 	err := srv.HandleCompleteTask(c)
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, rec.Code)
@@ -245,7 +245,7 @@ func TestHandleCancelTask(t *testing.T) {
 	c := e.NewContext(req, rec)
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "demo"}, {Name: "taskId", Value: task.ID}})
 
-	setCallerOnProject(c, "proj-1", platauth.PermViewContent)
+	setCallerOnProject(c, "proj-1", platauth.PermViewContent|platauth.PermManageMembers)
 	err := srv.HandleCancelTask(c)
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, rec.Code)

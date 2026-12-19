@@ -149,8 +149,9 @@ func (s *Server) HandleCreateTask(c *echo.Context) error {
 	if req.ProjectID == "" {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "project_id is required"})
 	}
-	// The project is one of the request's workspace that the caller may view.
-	if err := s.requireLandingPermission(c, req.ProjectID, platauth.PermViewContent); err != nil {
+	// The project is one of the request's workspace where the caller manages
+	// who does the work.
+	if err := s.requireLandingPermission(c, req.ProjectID, platauth.PermManageMembers); err != nil {
 		return err
 	}
 
@@ -208,6 +209,19 @@ func (s *Server) taskInRoute(c *echo.Context) (*bstore.Task, error) {
 	return task, nil
 }
 
+// requireTaskManagement checks that the caller manages who does the work on
+// the task's project: the permission to create, assign, cancel or delete a
+// task, and to change one assigned to someone else.
+func (s *Server) requireTaskManagement(c *echo.Context, task *bstore.Task) error {
+	return s.requireLandingPermission(c, task.ProjectID, platauth.PermManageMembers)
+}
+
+// assignedToCaller reports whether the task is assigned to the signed-in user.
+func assignedToCaller(c *echo.Context, task *bstore.Task) bool {
+	userID, _ := c.Get("user_id").(string)
+	return userID != "" && task.AssigneeID == userID
+}
+
 // HandleGetTask returns a single task.
 func (s *Server) HandleGetTask(c *echo.Context) error {
 	if s.TaskStore == nil {
@@ -243,6 +257,14 @@ func (s *Server) HandleUpdateTask(c *echo.Context) error {
 	}
 	if err := c.Bind(&req); err != nil {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid request body"})
+	}
+	// The assignee may change their own task; reassigning it, or changing
+	// anyone else's, is task management.
+	reassigns := req.AssigneeID != nil && *req.AssigneeID != task.AssigneeID
+	if reassigns || !assignedToCaller(c, task) {
+		if err := s.requireTaskManagement(c, task); err != nil {
+			return err
+		}
 	}
 
 	if req.Priority != nil {
@@ -285,6 +307,9 @@ func (s *Server) HandleDeleteTask(c *echo.Context) error {
 	if task == nil {
 		return err
 	}
+	if err := s.requireTaskManagement(c, task); err != nil {
+		return err
+	}
 	if err := s.TaskStore.Delete(c.Request().Context(), task.WorkspaceID, task.ID); err != nil {
 		return serverErr(c, err)
 	}
@@ -309,6 +334,9 @@ func (s *Server) HandleAssignTask(c *echo.Context) error {
 	if task == nil {
 		return err
 	}
+	if err := s.requireTaskManagement(c, task); err != nil {
+		return err
+	}
 	if err := s.TaskStore.Assign(c.Request().Context(), task.WorkspaceID, task.ID, req.AssigneeID); err != nil {
 		return serverErr(c, err)
 	}
@@ -325,6 +353,11 @@ func (s *Server) HandleCompleteTask(c *echo.Context) error {
 	task, err := s.taskInRoute(c)
 	if task == nil {
 		return err
+	}
+	if !assignedToCaller(c, task) {
+		if err := s.requireTaskManagement(c, task); err != nil {
+			return err
+		}
 	}
 	userID, _ := c.Get("user_id").(string)
 	ctx := c.Request().Context()
@@ -357,6 +390,9 @@ func (s *Server) HandleCancelTask(c *echo.Context) error {
 
 	task, err := s.taskInRoute(c)
 	if task == nil {
+		return err
+	}
+	if err := s.requireTaskManagement(c, task); err != nil {
 		return err
 	}
 	if err := s.TaskStore.Cancel(c.Request().Context(), task.WorkspaceID, task.ID); err != nil {

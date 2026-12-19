@@ -3,7 +3,9 @@ package server
 import (
 	"net/http"
 	"testing"
+	"time"
 
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/event"
@@ -143,11 +145,17 @@ func TestAutomation_SameProjectStillWorks(t *testing.T) {
 	require.Equal(t, http.StatusOK, code, body)
 	assert.Contains(t, body, "secret log line")
 
-	// Toggle with no body flips the rule and answers with it.
-	code, body = doWithBody(t, s, http.MethodPatch, base+"rule-a/toggle", f.ownerToken, "")
-	require.Equal(t, http.StatusOK, code, body)
-	assert.Contains(t, body, `"enabled":false`)
-	assert.False(t, f.rules(t, "proj-a")["rule-a"].Enabled)
+	// Toggle names the state it sets and answers with the rule; a request
+	// that names none is refused, and repeating one leaves the same state.
+	assert.Equal(t, http.StatusBadRequest, do(t, s, http.MethodPatch, base+"rule-a/toggle", f.ownerToken, ""))
+	assert.Equal(t, http.StatusBadRequest, do(t, s, http.MethodPatch, base+"rule-a/toggle", f.ownerToken, `{}`))
+	assert.True(t, f.rules(t, "proj-a")["rule-a"].Enabled)
+	for range 2 {
+		code, body = doWithBody(t, s, http.MethodPatch, base+"rule-a/toggle", f.ownerToken, `{"enabled":false}`)
+		require.Equal(t, http.StatusOK, code, body)
+		assert.Contains(t, body, `"enabled":false`)
+		assert.False(t, f.rules(t, "proj-a")["rule-a"].Enabled)
+	}
 	code, body = doWithBody(t, s, http.MethodPatch, base+"rule-a/toggle", f.ownerToken, `{"enabled":true}`)
 	require.Equal(t, http.StatusOK, code, body)
 	assert.True(t, f.rules(t, "proj-a")["rule-a"].Enabled)
@@ -253,4 +261,59 @@ func TestTasks_SameWorkspaceStillWorks(t *testing.T) {
 	res, err = s.TaskStore.List(t.Context(), bstore.TaskQuery{WorkspaceID: "test-ws"})
 	require.NoError(t, err)
 	assert.Empty(t, res.Tasks)
+}
+
+// TestTasks_TranslatorWorksOnTheirOwnTask: a member who may view the project
+// reads tasks and updates or completes one assigned to them; creating,
+// assigning, cancelling, deleting and changing someone else's task need the
+// permission to manage who does the work.
+func TestTasks_TranslatorWorksOnTheirOwnTask(t *testing.T) {
+	f := newAutomationScopeFixture(t)
+	s := f.s
+	ctx := t.Context()
+	require.NoError(t, s.AuthStore.SeedDefaultRoleTemplates(ctx, "test-ws"))
+	translatorID := addProjectMember(t, s, "test-ws", "proj-a", "translator", nil)
+	translator, err := platauth.GenerateToken(&platauth.User{ID: translatorID, Email: translatorID + "@test.com"}, "test-secret", time.Hour)
+	require.NoError(t, err)
+	mine := &bstore.Task{WorkspaceID: "test-ws", ProjectID: "proj-a", Type: bstore.TaskTranslate, Title: "Mine", AssigneeID: translatorID, CreatedBy: "test-user"}
+	theirs := &bstore.Task{WorkspaceID: "test-ws", ProjectID: "proj-a", Type: bstore.TaskTranslate, Title: "Theirs", AssigneeID: "test-user", CreatedBy: "test-user"}
+	open := &bstore.Task{WorkspaceID: "test-ws", ProjectID: "proj-a", Type: bstore.TaskTranslate, Title: "Open", CreatedBy: "test-user"}
+	for _, task := range []*bstore.Task{mine, theirs, open} {
+		require.NoError(t, s.TaskStore.Create(ctx, task))
+	}
+	base := "/api/v1/test/tasks"
+	status := func(id string) bstore.TaskStatus {
+		res, err := s.TaskStore.List(ctx, bstore.TaskQuery{WorkspaceID: "test-ws"})
+		require.NoError(t, err)
+		for _, task := range res.Tasks {
+			if task.ID == id {
+				return task.Status
+			}
+		}
+		t.Fatalf("task %s not found", id)
+		return ""
+	}
+
+	assert.Equal(t, http.StatusOK, do(t, s, http.MethodGet, base+"/"+theirs.ID, translator, ""), "reading a task needs only view")
+
+	for _, tc := range []struct{ name, method, path, body string }{
+		{"create", http.MethodPost, base, `{"project_id":"proj-a","type":"translate","title":"New"}`},
+		{"assign", http.MethodPost, base + "/" + open.ID + "/assign", `{"assignee_id":"` + translatorID + `"}`},
+		{"cancel own", http.MethodPost, base + "/" + mine.ID + "/cancel", ""},
+		{"delete own", http.MethodDelete, base + "/" + mine.ID, ""},
+		{"update someone else's", http.MethodPatch, base + "/" + theirs.ID, `{"title":"Changed"}`},
+		{"reassign own", http.MethodPatch, base + "/" + mine.ID, `{"assignee_id":"test-user"}`},
+		{"complete someone else's", http.MethodPost, base + "/" + theirs.ID + "/complete", ""},
+		{"complete an unassigned one", http.MethodPost, base + "/" + open.ID + "/complete", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, http.StatusForbidden, do(t, s, tc.method, tc.path, translator, tc.body))
+		})
+	}
+	assert.Equal(t, bstore.TaskStatusOpen, status(theirs.ID))
+	assert.Equal(t, bstore.TaskStatusOpen, status(open.ID))
+
+	require.Equal(t, http.StatusOK, do(t, s, http.MethodPatch, base+"/"+mine.ID, translator, `{"title":"Mine, renamed"}`))
+	require.Equal(t, http.StatusOK, do(t, s, http.MethodPost, base+"/"+mine.ID+"/complete", translator, ""))
+	assert.Equal(t, bstore.TaskStatusCompleted, status(mine.ID))
 }

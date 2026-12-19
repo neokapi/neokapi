@@ -196,9 +196,9 @@ func (s *Server) HandleDeleteAutomationRule(c *echo.Context) error {
 	return c.NoContent(http.StatusNoContent)
 }
 
-// HandleToggleAutomationRule enables or disables a rule of the project and
-// answers with the rule. A body {"enabled": bool} sets the state; with no
-// body the rule's state flips.
+// HandleToggleAutomationRule sets whether a rule of the project is enabled,
+// from the body {"enabled": bool}, and answers with the rule. A body without
+// "enabled" answers 400, so a repeated request leaves the same state.
 func (s *Server) HandleToggleAutomationRule(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermManageAutomation); err != nil {
 		return err
@@ -216,18 +216,17 @@ func (s *Server) HandleToggleAutomationRule(c *echo.Context) error {
 	if err := c.Bind(&req); err != nil {
 		return c.JSON(http.StatusBadRequest, map[string]string{"error": err.Error()})
 	}
+	if req.Enabled == nil {
+		return c.JSON(http.StatusBadRequest, map[string]string{"error": "enabled is required"})
+	}
 
 	rule, err := s.changeableRule(c, projectID, ruleID)
 	if rule == nil {
 		return err
 	}
-	enabled := !rule.Enabled
-	if req.Enabled != nil {
-		enabled = *req.Enabled
-	}
 
 	ctx := c.Request().Context()
-	if err := s.AutomationRuleStore.ToggleRule(ctx, projectID, ruleID, enabled); err != nil {
+	if err := s.AutomationRuleStore.ToggleRule(ctx, projectID, ruleID, *req.Enabled); err != nil {
 		return serverErr(c, err)
 	}
 	s.reloadAutomationRules()

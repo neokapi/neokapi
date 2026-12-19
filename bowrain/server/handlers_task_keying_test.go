@@ -81,7 +81,7 @@ func TestCreateTaskWritesWorkspaceID(t *testing.T) {
 	c.Set("workspace_id", wsID)
 	c.Set("user_id", "user-1")
 
-	setCallerOnProject(c, "proj-1", platauth.PermViewContent)
+	setCallerOnProject(c, "proj-1", platauth.PermViewContent|platauth.PermManageMembers)
 	require.NoError(t, srv.HandleCreateTask(c))
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 
