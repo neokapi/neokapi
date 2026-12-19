@@ -59,6 +59,10 @@ type ApprovePassingRequest struct {
 // that dimension governs with no verdict or score yet. SkippedSelfAuthored
 // counts translations the caller wrote, in a workspace whose
 // separation-of-duties policy blocks self-approval. The six sum to Skipped.
+// SelfReviewed counts translations the caller directed, in a team under a
+// warn or block policy, that the pass recorded as the caller's self-review: a
+// self-review already recorded at the same wording is not counted again. Each
+// stays pending, a peer's approval decides it, and none is in Skipped.
 type ApprovePassingResponse struct {
 	Approved               int  `json:"approved"`
 	Skipped                int  `json:"skipped"`
@@ -68,6 +72,7 @@ type ApprovePassingResponse struct {
 	SkippedBelowVoiceBar   int  `json:"skipped_below_voice_bar"`
 	SkippedVoiceNotChecked int  `json:"skipped_voice_not_checked"`
 	SkippedSelfAuthored    int  `json:"skipped_self_authored"`
+	SelfReviewed           int  `json:"self_reviewed"`
 	RemainingPending       int  `json:"remaining_pending"`
 	ReviewCompleted        bool `json:"review_completed"`
 }
@@ -210,6 +215,10 @@ func (s *Server) approvePassing(c *echo.Context, proj *platstore.Project, stream
 	touchedSet := map[model.LocaleID]bool{}
 	perLocale := map[model.LocaleID]int{}
 	sodRefused, sodViolations := 0, 0
+	// The translations the caller directed: self-reviewed for a peer, or, as
+	// the workspace's only reviewer, approved by the caller's self-review.
+	selfReviewed := map[model.LocaleID]int{}
+	selfDecided := map[model.LocaleID]int{}
 	sodActor, _ := c.Get("user_id").(string)
 	sodMode := platauth.SoDOff
 
@@ -268,6 +277,16 @@ func (s *Server) approvePassing(c *echo.Context, proj *platstore.Project, stream
 				}
 			}
 
+			// What the caller already self-reviewed at its current wording is
+			// not recorded again.
+			var seen map[platstore.TargetRef]platstore.SelfReview
+			authorStore, _ := s.ContentStore.(platstore.TargetAuthorStore)
+			if authorStore != nil {
+				if seen, err = authorStore.SelfReviews(ctx, pid, stream, blockIDs, localeStrings); err != nil {
+					return err
+				}
+			}
+
 			set := change.Set{}
 			pending := 0
 			for _, sb := range batch {
@@ -287,6 +306,10 @@ func (s *Server) approvePassing(c *echo.Context, proj *platstore.Project, stream
 					}
 					scored := scores[string(locale.Normalize(loc))]
 					blocker := blockApproveBlocker(ctx, sb.Block, loc, scored, gate)
+					var refused error
+					if blocker == approveBlockerNone {
+						refused = sod.vet(sb.Block.ID, string(loc))
+					}
 					switch {
 					case blocker != approveBlockerNone:
 						// Failing/non-compliant: left pending for a person, and named
@@ -294,12 +317,27 @@ func (s *Server) approvePassing(c *echo.Context, proj *platstore.Project, stream
 						skipped++
 						skippedBy[blocker]++
 						pending++
-					case sod.vet(sb.Block.ID, string(loc)) != nil:
+					case selfReviewRefusal(refused):
+						// The caller directed this translation, in a team: the
+						// pass records their self-review, and a peer decides.
+						text := sb.Block.TargetText(loc)
+						ref := platstore.TargetRef{BlockID: sb.Block.ID, Locale: string(loc)}
+						if prior, ok := seen[ref]; authorStore != nil && (!ok || prior.By != sodActor || prior.Text != text) {
+							if err := authorStore.RecordSelfReview(ctx, pid, stream, sb.Block.ID, string(loc), sodActor, text); err != nil {
+								return err
+							}
+							selfReviewed[loc]++
+						}
+						pending++
+					case refused != nil:
 						// The caller wrote this translation and the workspace
 						// blocks self-approval: left pending for someone else.
 						sodRefused++
 						pending++
 					default:
+						if sod.selfDecided(sb.Block.ID, string(loc)) {
+							selfDecided[loc]++
+						}
 						set.Ops = append(set.Ops, change.Op{Kind: change.KindDecide,
 							At:      change.Ref{Doc: sb.ItemName, Block: sb.Block.ID, Edition: model.EditionKey{Locale: loc}},
 							IfMatch: platstore.TargetRevision(sb, loc),
@@ -387,8 +425,31 @@ func (s *Server) approvePassing(c *echo.Context, proj *platstore.Project, stream
 		})
 	}
 
+	// One self-review record per locale the pass self-reviewed or decided
+	// by self-review, with how many translations it covered.
+	for loc, n := range selfReviewed {
+		s.emitAudit(c, auditEvent{
+			Type: platev.EventType(eventTranslationSelfReview), ProjectID: pid,
+			ResourceType: "project", ResourceID: pid, Effect: "allow",
+			Data: map[string]string{"actor": sodActor, "locale": string(loc), "stream": stream,
+				"mode": string(sodMode), "decides": "false", "count": strconv.Itoa(n)},
+		})
+	}
+	for loc, n := range selfDecided {
+		s.emitAudit(c, auditEvent{
+			Type: platev.EventType(eventTranslationSelfReview), ProjectID: pid,
+			ResourceType: "project", ResourceID: pid, Effect: "allow",
+			Data: map[string]string{"actor": sodActor, "locale": string(loc), "stream": stream,
+				"mode": string(sodMode), "decides": "true", "count": strconv.Itoa(n)},
+		})
+	}
+
 	if busy {
 		return ApprovePassingResponse{}, walkErr
+	}
+	selfReviewedTotal := 0
+	for _, n := range selfReviewed {
+		selfReviewedTotal += n
 	}
 	return ApprovePassingResponse{
 		Approved:               approved,
@@ -399,6 +460,7 @@ func (s *Server) approvePassing(c *echo.Context, proj *platstore.Project, stream
 		SkippedBelowVoiceBar:   skippedBy[approveBlockerVoice],
 		SkippedVoiceNotChecked: skippedBy[approveBlockerVoiceNotChecked],
 		SkippedSelfAuthored:    sodRefused,
+		SelfReviewed:           selfReviewedTotal,
 		RemainingPending:       remaining,
 		ReviewCompleted:        reviewCompleted,
 	}, nil
@@ -420,4 +482,11 @@ func inCoAuthoredScope(b *model.Block, loc model.LocaleID, coAuthored string, wr
 		return caller != "" && wrote[platstore.TargetRef{BlockID: b.ID, Locale: string(loc)}] == caller
 	}
 	return true
+}
+
+// selfReviewRefusal reports whether err is the gate's answer to an approval of
+// work the caller directed, in a team: a self-review a peer decides.
+func selfReviewRefusal(err error) bool {
+	fault, ok := errors.AsType[reviewFault](err)
+	return ok && fault.msg == selfReviewNotice
 }

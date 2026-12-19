@@ -33,6 +33,10 @@ func approvePassingAs(t *testing.T, s *Server, wsID, projID, user, body string) 
 // and approves nothing outside it.
 func TestApprovePassing_HonoursTheCoAuthoredFilter(t *testing.T) {
 	s, wsID, _ := newRecheckHarness(t)
+	// With the policy off the director's approval of their own drafts
+	// decides, so the pass shows the filter alone.
+	// TestApprovePassing_RecordsSelfReviewsOfDirectedWork covers a policy.
+	require.NoError(t, s.AuthStore.SetSoDMode(t.Context(), wsID, platauth.SoDOff))
 	projID, ids := seedGovernedProject(t, s, wsID, []*model.Block{
 		pendingFrBlock("b1", "Hello", "Bonjour"),
 		pendingFrBlock("b2", "Bye", "Au revoir"),

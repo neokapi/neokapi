@@ -125,8 +125,10 @@ func (s *Server) HandleListPendingReview(c *echo.Context) error {
 		return serverErr(c, err)
 	}
 	pq := store.PendingReviewQuery{
-		CoAuthored:         coauthored,
-		DirectedBy:         directedBy,
+		CoAuthored: coauthored,
+		DirectedBy: directedBy,
+		// What the caller self-reviewed waits for a peer, not for them.
+		SelfReviewedBy:     directedBy,
 		ProjectID:          pid,
 		Stream:             streamParam(c),
 		Locales:            locales,

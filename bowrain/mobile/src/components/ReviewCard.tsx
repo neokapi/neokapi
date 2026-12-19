@@ -163,6 +163,11 @@ export function ReviewCard({
               {byline}
             </Text>
           ) : null}
+          {card.selfReview ? (
+            <Text testID="card-self-review" className="text-foreground text-sm">
+              {t("Self-reviewed by {name}", { name: card.selfReview.by })}
+            </Text>
+          ) : null}
           {card.copies && card.copies.length > 0 ? (
             <Text testID="card-copies" className="text-foreground text-sm">
               {t(

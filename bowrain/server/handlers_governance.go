@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"net/http"
@@ -9,6 +10,7 @@ import (
 	"github.com/labstack/echo/v5"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
+	"github.com/neokapi/neokapi/bowrain/core/store"
 )
 
 // All governance endpoints are workspace-scoped and restricted to admin/owner.
@@ -53,6 +55,15 @@ func (s *Server) groupInWorkspace(c *echo.Context) error {
 // sodRefusal is the sentence a caller sees when the workspace's
 // separation-of-duties policy refuses their own work.
 const sodRefusal = "separation of duties: you cannot review or approve your own work"
+
+// selfReviewNotice is the sentence a caller sees when their approval of work
+// they directed is recorded as a self-review: in a team under a warn or block
+// policy, another member's approval decides it.
+const selfReviewNotice = "recorded as your self-review of work you directed; another member approves it"
+
+// eventTranslationSelfReview is the audit event of a self-review of a
+// translation: a member's approval of work they directed.
+const eventTranslationSelfReview = "review.self_review"
 
 // recordSoDViolation logs an actor acting on their own work, under the policy
 // that judged it. It is written whether the policy blocked or only warned: what
@@ -467,4 +478,28 @@ func (s *Server) HandleSetSoD(c *echo.Context) error {
 	}
 	s.emitAudit(c, auditEvent{Type: platev.EventType("sod.mode_changed"), ResourceType: "sod_policy", After: map[string]string{"mode": string(mode)}})
 	return c.JSON(http.StatusOK, map[string]string{"mode": string(mode)})
+}
+
+// emitTranslationSelfReview records a member's approval of a translation they
+// directed in the audit trail: one a peer decides, or, with decides set, one
+// their approval decided as the workspace's only reviewer.
+func (s *Server) emitTranslationSelfReview(ctx context.Context, c *echo.Context, proj *store.Project, blockID, locale string, decides bool) {
+	actor, _ := c.Get("user_id").(string)
+	mode := platauth.SoDOff
+	if s.AuthStore != nil {
+		if m, err := s.AuthStore.GetSoDMode(ctx, proj.WorkspaceID); err == nil {
+			mode = m
+		}
+	}
+	s.emitAudit(c, auditEvent{
+		Type:         platev.EventType(eventTranslationSelfReview),
+		ProjectID:    proj.ID,
+		ResourceType: "translation",
+		ResourceID:   blockID + ":" + locale,
+		Effect:       "allow",
+		Data: map[string]string{
+			"actor": actor, "block": blockID, "locale": locale, "mode": string(mode),
+			"decides": strconv.FormatBool(decides),
+		},
+	})
 }

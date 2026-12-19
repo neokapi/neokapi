@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/labstack/echo/v5"
+	"github.com/neokapi/neokapi/bowrain/auth"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
@@ -81,6 +82,7 @@ func (s *Server) newReviewSoD(ctx context.Context, c *echo.Context, projectID, s
 	}
 	if s.AuthStore != nil {
 		cfg.Policy = s.AuthStore
+		cfg.Solo = auth.SoleReviewer(ctx, s.AuthStore, wsID, actor, platauth.PermReview)
 	}
 	if ts, ok := s.ContentStore.(platstore.TargetAuthorStore); ok {
 		cfg.Authors = ts
@@ -119,9 +121,19 @@ func (g *reviewSoD) vetBy(blockID, locale, author string) error {
 	return g.answer(g.gate.AllowVariantBy(blockID, locale, locale, author))
 }
 
+// selfDecided reports whether the actor's approval of blockID's translation
+// in locale passed as a self-review that decides it: work they directed, as
+// the workspace's only reviewer (review.Gate.SelfReviewDecided).
+func (g *reviewSoD) selfDecided(blockID, locale string) bool {
+	return g != nil && g.gate.SelfReviewDecided(blockID, locale)
+}
+
 // answer renders the gate's refusal the way the routes answer it.
 func (g *reviewSoD) answer(err error) error {
 	if refusal, ok := errors.AsType[review.Refusal](err); ok {
+		if refusal.SelfReview {
+			return reviewFault{http.StatusForbidden, selfReviewNotice}
+		}
 		if refusal.Reason == venue.RefusedSeparationOfDuties {
 			return reviewFault{http.StatusForbidden, sodRefusal}
 		}
