@@ -298,10 +298,11 @@ merge compares, not a copy of the file. The base belongs to one server,
 project and stream, and lives in the checkout's work store. It is never
 committed. A pull records the base of every block it reads, and an applied
 push records the base of every block it sent. A block the server does not
-hold needs no base. A block that kapi holds no base for and the server holds
-in another version, as in a checkout that never pulled, has no common
-version: each field that differs is a clash. `kapi push` then suggests a pull
-first.
+hold needs no base, because the push overwrites nothing. The server refuses a
+pushed block that it holds and that comes without a base, as in a checkout
+that never pulled, and asks for a pull first. The pull records the bases, and
+the next push goes through as usual, so a block without a base never reaches
+the merge.
 
 **What the server does.** A push carries, with each block it changes, that
 block's base. Inside the push's transaction, under the stream's lock, the
@@ -309,6 +310,7 @@ server compares the base with what it holds:
 
 | The server holds | Outcome |
 | --- | --- |
+| the block, and the push sends no base for it | The block is refused, with a request to pull first. The push's other blocks land. |
 | the base | Only the checkout changed the block. The pushed version lands. |
 | the pushed version | Both sides made the same change. Nothing changes. |
 | something else | Both sides changed the block. The server merges the two changes. |

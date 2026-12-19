@@ -222,14 +222,16 @@ without `base`.
 the stream lock. For each pushed block
 that has a stored row:
 
-1. If the stored record hash equals `base.record_hash`, the pushed block lands.
-2. If it equals the pushed block's record hash, nothing changes.
-3. Otherwise each field is compared by digest: stored against base, and
+1. If the block has no `base`, it is refused with a message to pull first,
+   and nothing of it is applied. A removal without a base is refused the same
+   way. The push's other blocks are applied.
+2. If the stored record hash equals `base.record_hash`, the pushed block lands.
+3. If it equals the pushed block's record hash, nothing changes.
+4. Otherwise each field is compared by digest: stored against base, and
    pushed against base. The field takes the side that changed, or the shared
    value when both sides hold the same one. When both changed to different
    values, the stored value stays and a row in `block_conflicts` records the
-   clash. A block with no `base` treats every differing field as changed on
-   both sides.
+   clash.
 
 Undeclared properties are copied from the stored row before the merge, as
 they are now, so they never clash. Translations merge per language; their
@@ -243,10 +245,12 @@ clash on the field `removed`.
 | --- | --- |
 | `merged` | `[{item, unit, fields}]`: blocks where at least one field took the server's value |
 | `conflicts` | `[{id, item, unit, field, locale, reason}]`, `reason` = `RefusedConcurrentEdit` |
+| `pull_first` | `[{item, unit}]`: blocks the server holds that came without a base, refused unapplied |
 | `truncated` | the lists stop at the same limit as `governance.units` |
 
-kapi prints both lists in the push summary and records nothing for a field in
-`conflicts`. A pull page marks a block that has an open conflict with
+kapi prints the lists in the push summary, records nothing for a field in
+`conflicts` or a block in `pull_first`, and asks for a pull when `pull_first`
+is not empty. A pull page marks a block that has an open conflict with
 `conflicts: [{id, field, locale}]`, and the pull report and `kapi status` count
 them.
 
