@@ -481,3 +481,40 @@ func TestStoreProfileResolver(t *testing.T) {
 	require.NotNil(t, profile)
 	assert.Equal(t, "Test", profile.Name)
 }
+
+// TestResolveProfileFromContext_UnresolvedBinding: a tier that binds an id
+// the store does not hold stops the walk with an UnresolvedBindingError
+// naming the tier and the id. The broader tiers' profiles are not used.
+func TestResolveProfileFromContext_UnresolvedBinding(t *testing.T) {
+	store := &mockVoiceStore{profiles: map[string]*VoiceProfile{
+		"proj-voice": {ID: "proj-voice", Name: "Project Voice"},
+		"ws-default": {ID: "ws-default", Name: "Workspace Default"},
+	}}
+	tests := []struct {
+		name string
+		rc   ResolveContext
+		tier BindingTier
+		id   string
+	}{
+		{"collection", ResolveContext{
+			CollectionConfig:  map[string]string{PropertyProfileID: "0b9c-old-uuid"},
+			ProjectProperties: map[string]string{PropertyProfileID: "proj-voice"},
+			RootProfileID:     "ws-default",
+		}, TierCollection, "0b9c-old-uuid"},
+		{"stream", ResolveContext{
+			StreamProperties: map[string]string{PropertyProfileID: "gone"},
+			RootProfileID:    "ws-default",
+		}, TierStream, "gone"},
+		{"explicit", ResolveContext{ExplicitProfileID: "gone", RootProfileID: "ws-default"}, TierExplicit, "gone"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			profile, err := ResolveProfileFromContext(t.Context(), tt.rc, store)
+			assert.Nil(t, profile)
+			var unresolved *UnresolvedBindingError
+			require.ErrorAs(t, err, &unresolved)
+			assert.Equal(t, tt.tier, unresolved.Tier)
+			assert.Equal(t, tt.id, unresolved.ID)
+		})
+	}
+}
