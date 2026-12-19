@@ -282,11 +282,11 @@ project, the host infers the server backend from `server.url` when the
 `context:` block is absent. The [project model](project-model.md#converging-somewhere-else)
 covers explicit settings and conflicts.
 
-A shared backend is a
-`workspace.Remote` with one layout: append-only operation segments under each
-writer's own name, the blobs they reference, and checkpoints. A remote must
-support three operations (list, read, create-only write), so no lock is
-needed. A remote can also list only the names created since a position it
+A shared backend is a `workspace.Remote` with one layout: append-only
+operation segments under each writer's own name, the blobs they reference,
+and checkpoints. A workspace writes each project under a writer id of its own
+on each remote (`Workspace.WriterID`). A remote must support three operations (list, read,
+create-only write), so no lock is needed. A remote can also list only the names created since a position it
 returned earlier. Such a listing can repeat a name and never omits a new one,
 so a pull with nothing new stays small as the log grows. `kapi context sync`
 pulls, merges by operation id and pushes. For a project on a server,

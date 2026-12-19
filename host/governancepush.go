@@ -135,11 +135,16 @@ func (a *App) StageGovernanceWrite(ctx context.Context, projectPath string, g pr
 		return out, nil
 	}
 	g.Base = max(agreed.Head, out.Head)
-	ws, err := a.Workspace(ctx)
+	// The write goes to the remote the project's ledger syncs with, under
+	// the writer id this workspace holds there.
+	s, err := a.contextSync(ctx, info, w)
 	if err != nil {
 		return out, err
 	}
-	writer, err := ws.WriterID(ctx)
+	if s == nil {
+		return out, fmt.Errorf("project %s keeps no log to write its governance to", w.Key())
+	}
+	writer, err := s.WriterID(ctx)
 	if err != nil {
 		return out, err
 	}
