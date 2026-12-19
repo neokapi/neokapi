@@ -2815,6 +2815,23 @@ func (s *PostgresStore) GetAssetVariant(ctx context.Context, projectID, assetID,
 	return scanAssetVariant(row)
 }
 
+func (s *PostgresStore) WorkspaceHoldsBlob(ctx context.Context, workspaceID, blobKey string) (bool, error) {
+	var held bool
+	err := s.db.QueryRowContext(ctx,
+		`SELECT EXISTS (
+			SELECT 1 FROM assets a JOIN projects p ON p.id = a.project_id
+			 WHERE p.workspace_id = $1 AND a.blob_key = $2
+			UNION ALL
+			SELECT 1 FROM asset_variants v JOIN assets a ON a.id = v.asset_id
+			 JOIN projects p ON p.id = a.project_id
+			 WHERE p.workspace_id = $1 AND v.blob_key = $2)`,
+		workspaceID, blobKey).Scan(&held)
+	if err != nil {
+		return false, fmt.Errorf("workspace holds blob: %w", err)
+	}
+	return held, nil
+}
+
 func (s *PostgresStore) ListAssetVariants(ctx context.Context, projectID, assetID string) ([]*venue.AssetVariant, error) {
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT v.asset_id, v.locale, v.blob_key, v.status, v.mime_type, v.size_bytes, v.properties, v.created_at, v.updated_at
