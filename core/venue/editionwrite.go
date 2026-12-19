@@ -79,6 +79,20 @@ func (w EditionWrite) ByHand() bool {
 	return true
 }
 
+// ByARun reports whether a run on the checkout made the translation: a tool
+// wrote it there rather than a pull, a merge or an edit outside kapi bringing
+// it in. The member who pushed it directed it.
+func (w EditionWrite) ByARun() bool {
+	if w.Writer != WriterTool {
+		return false
+	}
+	switch w.Origin {
+	case OriginMerge, OriginPull, OriginObserved:
+		return false
+	}
+	return true
+}
+
 // HasBasis reports whether the write names the source the translation was
 // made from. A pulled translation names none, whatever the write carries: the
 // venue made it, and the venue's own record holds its source.

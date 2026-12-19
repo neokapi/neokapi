@@ -315,7 +315,7 @@ func (g *Gate) vetSoD(blockID, variant, locale, author string, directed bool) er
 		ref := platstore.TargetRef{BlockID: blockID, Locale: variant}
 		if !g.cfg.Solo {
 			// In a team, a peer's approval decides work the actor directed.
-			return Refusal{Reason: venue.RefusedSeparationOfDuties, Locale: locale, SelfReview: true}
+			return Refusal{Reason: venue.RefusedSelfReview, Locale: locale, SelfReview: true}
 		}
 		if g.selfReviewed == nil {
 			g.selfReviewed = map[platstore.TargetRef]bool{}

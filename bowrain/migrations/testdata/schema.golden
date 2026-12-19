@@ -306,6 +306,7 @@ block_history.change_type text NOT NULL
 block_history.coded_text text NOT NULL DEFAULT ''::text
 block_history.correlation_id text NOT NULL DEFAULT ''::text
 block_history.created_at timestamp with time zone NOT NULL DEFAULT now()
+block_history.directed boolean NOT NULL DEFAULT false
 block_history.directed_by text NOT NULL DEFAULT ''::text
 block_history.edit_reason text NOT NULL DEFAULT ''::text
 block_history.id bigint NOT NULL DEFAULT nextval('block_history_id_seq'::regclass)
@@ -576,6 +577,7 @@ dnt_entries.project_id text NOT NULL
 dnt_entries.source text NOT NULL DEFAULT ''::text
 dnt_entries.text text NOT NULL
 edition_writers.author text NOT NULL
+edition_writers.directed boolean NOT NULL DEFAULT false
 edition_writers.item_name text NOT NULL
 edition_writers.origin text NOT NULL DEFAULT ''::text
 edition_writers.project_id text NOT NULL

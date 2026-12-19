@@ -43,6 +43,12 @@ func originText(o model.Origin) string {
 	return o.Kind
 }
 
+// directedOrigin reports whether an agent or a model wrote a translation, so
+// the member a history row names directed it rather than wrote it by hand.
+func directedOrigin(o model.Origin) bool {
+	return o.Kind == model.OriginAgent || o.Kind == model.OriginAI
+}
+
 func sqlListTranslationTextByBlocks(dialect string, nblocks int) string {
 	return `SELECT block_id, locale, text FROM translations
 		WHERE project_id = ` + placeholder(dialect, 1) + ` AND stream = ` + placeholder(dialect, 2) + `
@@ -91,10 +97,10 @@ func recordTargetHistoryPg(ctx context.Context, tx Runner, projectID, stream, bl
 		}
 		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO block_history
-				(project_id, stream, block_id, locale, change_type, text, coded_text, origin, author, actor_role, edit_reason, correlation_id, basis, basis_from, created_at)
-			 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
+				(project_id, stream, block_id, locale, change_type, text, coded_text, origin, author, directed, actor_role, edit_reason, correlation_id, basis, basis_from, created_at)
+			 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
 			projectID, stream, blockID, variant, changeType, newText, coded, originText(nt.Origin),
-			cc.Actor, cc.ActorRole, cc.Reason, cc.CorrelationID, basis, basisFrom, now); err != nil {
+			cc.Actor, directedOrigin(nt.Origin), cc.ActorRole, cc.Reason, cc.CorrelationID, basis, basisFrom, now); err != nil {
 			return fmt.Errorf("record block history for %s/%s: %w", blockID, variant, err)
 		}
 	}

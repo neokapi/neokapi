@@ -72,7 +72,7 @@ func (s *SQLiteStore) DirectedTargets(ctx context.Context, projectID, stream str
 	for _, l := range locales {
 		args = append(args, l)
 	}
-	query := `SELECT block_id, locale, COALESCE(NULLIF(author, ''), directed_by), (origin IN ('agent', 'ai') OR author = '') FROM block_history WHERE id IN (
+	query := `SELECT block_id, locale, COALESCE(NULLIF(author, ''), directed_by), directed FROM block_history WHERE id IN (
 			SELECT MAX(id) FROM block_history
 			WHERE project_id = ? AND stream = ?
 			  AND change_type IN ('target_added', 'target_modified')

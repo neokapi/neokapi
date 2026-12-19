@@ -300,6 +300,11 @@ type ContentStore interface {
 // against the rows this same transition is about to replace. A lookup made on
 // the pool would answer from the state the push started in, and the answer
 // would be wrong in exactly the cases that matter.
+// UnitVariant names one translation of a unit of an item.
+type UnitVariant struct {
+	ItemName, Unit, Variant string
+}
+
 type PushApplier interface {
 	StoreItem(ctx context.Context, projectID, stream string, item *Item) error
 	StoreBlocks(ctx context.Context, projectID, stream string, blocks []*model.Block) error
@@ -342,6 +347,12 @@ type PushApplier interface {
 	// (TargetAuthorStore), whatever the push declared about how it was
 	// written. It returns how many rows it named.
 	RecordDirector(ctx context.Context, projectID, stream, member string) (int, error)
+	// RecordSelfReviews records member's self-review of each translation at,
+	// at the wording the push leaves it: approvals the push carried of work
+	// member directed, which in a team under a warn or block policy another
+	// member's approval decides. A unit or a translation the venue does not
+	// hold is left out. It returns how many it recorded.
+	RecordSelfReviews(ctx context.Context, projectID, stream, member string, at []UnitVariant) (int, error)
 	GetItem(ctx context.Context, projectID, stream, itemName string) (*Item, error)
 
 	// The reads a push is judged from, on its transaction once its files

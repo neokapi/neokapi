@@ -45,6 +45,12 @@ type pushGovernor struct {
 	gate    *review.Gate
 	permits *review.LanguagePermits
 	actor   string
+	// selfReviewed holds each translation the pusher approved as work they
+	// directed, and whether the approval decided it (noteSelfReview).
+	// selfReviews are those it did not decide, which the push records as the
+	// pusher's self-reviews (PushApplier.RecordSelfReviews).
+	selfReviewed map[unitVariantRef]bool
+	selfReviews  []platstore.UnitVariant
 	// authority answers the pusher's review permission and the workspace
 	// policy, and mode is that policy, read before the transition
 	// (preparePushGovernor). A nil authority is a deployment that cannot
@@ -173,7 +179,7 @@ func (g *pushGovernor) noteWriters(ctx context.Context, reads pushReads, project
 		return fmt.Errorf("read who wrote the translations the push judges: %w", err)
 	}
 	for _, r := range rows {
-		known[unitVariantRef{item: r.ItemName, unit: r.Unit, variant: r.Variant}] = handWriter{author: r.Author, revision: r.Revision}
+		known[unitVariantRef{item: r.ItemName, unit: r.Unit, variant: r.Variant}] = handWriter{author: r.Author, revision: r.Revision, directed: r.Directed}
 	}
 	for _, w := range writes {
 		ref := unitVariantRef{item: w.ItemName, unit: w.Unit, variant: w.Variant}
@@ -182,7 +188,10 @@ func (g *pushGovernor) noteWriters(ctx context.Context, reads pushReads, project
 		case had && prev.revision == w.Revision:
 			// The write an earlier push recorded, sent again.
 		case w.ByHand():
-			known[ref] = handWriter{author: g.actor, revision: w.Revision}
+			known[ref] = handWriter{author: g.actor, revision: w.Revision, directed: w.Writer == venue.WriterAgent}
+		case w.ByARun():
+			// A run on the pusher's checkout made it: the pusher directed it.
+			known[ref] = handWriter{author: g.actor, revision: w.Revision, directed: true}
 		case had:
 			delete(known, ref)
 		}
@@ -215,9 +224,13 @@ func standingDecisions(decisions []venue.UnitDecision) []venue.UnitDecision {
 	return out
 }
 
-// handWriter is who wrote one revision of a translation by hand. They are not
-// the author of any other revision.
-type handWriter struct{ author, revision string }
+// handWriter is who wrote one revision of a translation by hand, or, when
+// directed is set, the member an agent wrote it for. They answer for no other
+// revision.
+type handWriter struct {
+	author, revision string
+	directed         bool
+}
 
 // wrote reports whether somebody is recorded writing revision. An empty
 // revision names no wording, so nobody is.
@@ -875,23 +888,47 @@ func (g *pushGovernor) allow(blockID string, at unitVariantRef, locale, kind, re
 	key := gateKey(blockID, at.item, at.unit)
 	var err error
 	switch w := g.writers[at]; {
+	case w.wrote(revision) && w.directed:
+		// An agent wrote it for the member: theirs to self-review.
+		err = g.gate.AllowVariantDirected(key, at.variant, locale, w.author)
 	case w.wrote(revision):
 		err = g.gate.AllowVariantBy(key, at.variant, locale, w.author)
 	case newRevision:
-		// Whatever the push declared about how it was written, the pusher
-		// directed it. A push records no self-review, so in a team under a
-		// warn or block policy the approval is refused (Refusal.SelfReview).
-		err = g.gate.AllowVariantDirected(key, at.variant, locale, g.actor)
+		// A revision the push declares nothing about is the pusher's own.
+		err = g.gate.AllowVariantBy(key, at.variant, locale, g.actor)
 	default:
 		err = g.gate.AllowVariant(key, at.variant, locale)
 	}
 	if err == nil {
+		if g.gate.SelfReviewDecided(key, at.variant) {
+			g.noteSelfReview(at, true)
+		}
 		return true, ""
 	}
 	if refusal, ok := errors.AsType[review.Refusal](err); ok {
+		if refusal.SelfReview {
+			g.noteSelfReview(at, false)
+		}
 		return false, refusal.Reason
 	}
 	return false, venue.RefusedNoReviewPermission
+}
+
+// noteSelfReview keeps the pusher's approval of a translation they directed:
+// one that decides it (the workspace's only reviewer), or one recorded as
+// their self-review for another member to decide. Each translation is kept
+// once, however many times the push states the approval.
+func (g *pushGovernor) noteSelfReview(at unitVariantRef, decides bool) {
+	if g.selfReviewed == nil {
+		g.selfReviewed = map[unitVariantRef]bool{}
+	}
+	if _, seen := g.selfReviewed[at]; seen {
+		return
+	}
+	g.selfReviewed[at] = decides
+	if !decides {
+		g.selfReviews = append(g.selfReviews, platstore.UnitVariant{ItemName: at.item, Unit: at.unit, Variant: at.variant})
+	}
 }
 
 // refusedApproval names one refused verdict: the unit, the revision of the
@@ -1549,6 +1586,35 @@ func (g *pushGovernor) emitAudit(ctx context.Context, deps *WorkerDeps, projectI
 	for _, ev := range g.rungSummaryEvents(projectID, stream, "") {
 		deps.EventBus.Publish(ev)
 	}
+}
+
+// recordSelfReviews files one audit record for the whole push of the
+// pusher's approvals of work they directed: how many the push recorded as
+// self-reviews, and how many decided their translation.
+func (g *pushGovernor) recordSelfReviews(deps *WorkerDeps, projectID string) {
+	if deps.EventBus == nil || len(g.selfReviewed) == 0 {
+		return
+	}
+	decided := 0
+	for _, d := range g.selfReviewed {
+		if d {
+			decided++
+		}
+	}
+	deps.EventBus.Publish(platev.Event{
+		Type:      platev.EventType("review.self_review"),
+		Source:    "sync-worker",
+		ProjectID: projectID,
+		Actor:     g.actor,
+		Data: map[string]string{
+			"actor":    g.actor,
+			"resource": "push:" + projectID,
+			"mode":     string(g.mode),
+			"count":    strconv.Itoa(len(g.selfReviewed) - decided),
+			"decided":  strconv.Itoa(decided),
+			"via":      "push",
+		},
+	})
 }
 
 // recordSoDViolations files one audit record for the whole push when the

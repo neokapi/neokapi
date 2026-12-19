@@ -24,9 +24,11 @@ const targetContentChangeTypes = `('target_added', 'target_modified')`
 const targetAuthorColumn = `COALESCE(NULLIF(author, ''), directed_by)`
 
 // targetDirectedColumn is whether the member targetAuthorColumn names
-// directed the wording rather than wrote it by hand: an agent or a model wrote
-// it, or no person is recorded writing it.
-const targetDirectedColumn = `(origin IN ('agent', 'ai') OR author = '')`
+// directed the wording rather than wrote it by hand: an agent, a model or a
+// tool wrote it for them. A push sets it only for a write it declares an
+// agent's or a tool's, and a row written before the column reads as
+// written by hand.
+const targetDirectedColumn = `directed`
 
 // latestTargetRows selects, for each (block, locale) pair of $3.., the latest
 // content change on the streams $2, with the columns cols. A pair's latest

@@ -1744,6 +1744,17 @@ var storeMigrations = []storage.Migration{
 				ORDER BY project_id, writer`)
 		},
 	},
+	{
+		Version:     71,
+		Description: "whether the member a translation names directed it",
+		// Mirrors bowrain/store/migrations.go version 109 for block_history.
+		Revision: "1",
+		Apply: func(ctx context.Context, tx *sql.Tx) error {
+			return addMissingColumns(ctx, tx, "block_history", []string{
+				"directed BOOLEAN NOT NULL DEFAULT 0",
+			})
+		},
+	},
 }
 
 // addMissingColumns adds each column definition to table unless the table

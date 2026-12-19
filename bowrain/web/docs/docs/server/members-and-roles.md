@@ -160,13 +160,13 @@ under **Workspace Settings > Governance**:
   of content the approver wrote). It covers approving a translation block by
   block, over a selection, and through **Approve everything passing**, where a
   refused target is left pending and counted. A translation written by hand on
-  a laptop, with `kapi apply`, in Kapi Desktop or through an agent working for
-  that person, counts as the work of the person who first pushes it. So does
-  any other translation a push brings in that the workspace did not hold
-  before, such as one a run on a laptop produced. The rule applies to an
-  approval of it in that push or any later one, as in the web app. A draft a
-  run on the server produced was directed by the member who started the run.
-  That member may review it. With the setting off, or when they are the only
+  a laptop, with `kapi apply` or in Kapi Desktop, counts as the work of the
+  person who first pushes it. So does any other translation a push brings in
+  that the workspace did not hold before, unless the push records that an
+  agent wrote it or a run produced it. The rule applies to an approval of it
+  in that push or any later one, as in the web app. A translation an agent
+  wrote or a run produced, on a laptop or on the server, was directed by the
+  member who pushed it or started the run. That member may review it. With the setting off, or when they are the only
   member who can review, their approval decides it. In a team under warn or
   block, their approval is recorded as a self-review, and another reviewer's
   approval decides it. A translation whose latest change names nobody, such as

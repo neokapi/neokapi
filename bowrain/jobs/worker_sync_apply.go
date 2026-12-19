@@ -423,6 +423,11 @@ func applyStagedPush(
 	if _, err := tx.RecordDirector(ctx, projectID, stream, gov.actor); err != nil {
 		return nil, err
 	}
+	// The approvals of work the pusher directed that a peer decides are
+	// recorded as the pusher's self-reviews, at the wording the push leaves.
+	if _, err := tx.RecordSelfReviews(ctx, projectID, stream, gov.actor, gov.selfReviews); err != nil {
+		return nil, err
+	}
 
 	// A permission this venue could not resolve is not a refusal. Rolling the
 	// transition back leaves the producer holding the content and the

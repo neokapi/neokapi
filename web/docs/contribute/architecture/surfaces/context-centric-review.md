@@ -151,18 +151,22 @@ author of the branch's content. On the server, the policy reads the server's own
 block history. There, the server's editor and change route record the person who
 sends each change, and an agent's change belongs to its person. Content written
 on a checkout reaches the server through a push, which records the writer of
-each translation. A translation that a person or an agent wrote by hand on the
-checkout belongs to the pusher. This excludes translations that a pull or a
-merge brought in, and observed ones. The server keeps that author for the
-translation's revision, whether or not it stores the translation
-(`edition_writers`). It records the author in the block history row that a
-push writes for a translation the server stores. It treats an approval of that
-translation, in the same push or a later one, as an approval by the author.
-The first pusher of a revision stays its author when another checkout that
-pulled the record sends the same write. A write of another revision by anyone
-else ends the claim. A translation that a server flow produced is directed by
-the member who started the run. One that a pull, a merge or an edit outside
-kapi brought in names no writer, and anyone with review permission decides it.
+each translation. A translation that a person wrote by hand on the checkout
+belongs to the pusher as its author. One that an agent wrote or a run produced
+there belongs to the pusher as its director. This excludes translations that a
+pull or a merge brought in, and observed ones. The server keeps that writer,
+and whether they directed it, for the translation's revision, whether or not
+it stores the translation (`edition_writers`). It records the writer in the
+block history row that a push writes for a translation the server stores. It
+treats an approval of that translation, in the same push or a later one, as an
+approval by that writer. The first pusher of a revision stays its writer when
+another checkout that pulled the record sends the same write. A write of
+another revision by anyone else ends the claim. Any other revision a push
+brings in, with no record of its writer, is the pusher's own work. A record
+made before the server kept whether its writer directed it reads as work by
+hand. A translation that a server flow produced is directed by the member who
+started the run. One that a pull, a merge or an edit outside kapi brought in
+names no writer, and anyone with review permission decides it.
 
 ### Same object on every client {#every-client-renders-the-same-object}
 

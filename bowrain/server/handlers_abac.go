@@ -174,6 +174,11 @@ func (s *Server) enforcePublishSoD(c *echo.Context, projectID, stream, blockID, 
 	}
 	for _, l := range locales {
 		err := gate.Allow(blockID, l)
+		if refusal, ok := errors.AsType[review.Refusal](err); ok && refusal.SelfReview && gate.Mode() == platauth.SoDBlock {
+			// Work the publisher directed waits for a peer's approval
+			// under the block policy, so it is not theirs to publish.
+			return deny(c, sodRefusal)
+		}
 		if gate.Violations() == 0 {
 			continue
 		}

@@ -1331,6 +1331,9 @@ type EditionWriter struct {
 	Variant  string
 	Revision string
 	Author   string
+	// Directed is set when an agent wrote the translation for Author
+	// (venue.WriterAgent): Author directed it and did not write it by hand.
+	Directed bool
 }
 
 // EditionWriterStore keeps who wrote each translation a checkout holds by

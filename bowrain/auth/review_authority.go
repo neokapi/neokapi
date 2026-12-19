@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
@@ -165,9 +166,16 @@ func SoleReviewer(ctx context.Context, store AuthStore, wsID, actor string, perm
 
 // memberHolds reports whether a workspace member holds perm, honouring a
 // per-workspace override of their role's defaults, the order a live request
-// resolves them in.
+// resolves them in. An override that cannot be read counts the member as
+// holding perm: a workspace whose permissions are unknown is not taken for
+// one with a single reviewer.
 func memberHolds(ctx context.Context, store AuthStore, wsID string, m *platauth.Membership, perm platauth.Permission) bool {
-	if perms, ok, err := store.GetWorkspaceRoleOverride(ctx, wsID, m.Role); err == nil && ok {
+	perms, ok, err := store.GetWorkspaceRoleOverride(ctx, wsID, m.Role)
+	if err != nil {
+		slog.WarnContext(ctx, "read a workspace role override", "workspace", wsID, "role", m.Role, "error", err)
+		return true
+	}
+	if ok {
 		return perms.Has(perm)
 	}
 	resolved := platauth.DefaultPermissionsForRole(m.Role)
