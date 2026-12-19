@@ -121,8 +121,9 @@ func foldedStatus(t *testing.T, s *Server, pid, id string) model.TermStatus {
 // view the project pushes nothing. A translator's pushed edit banning a term
 // stands as a suggestion: neither the workspace's terms nor any fold of the
 // server's log applies it, and the project lists it for review. A manager
-// keeps it, and it takes effect; a translator's keep of it is a suggestion
-// too. A manager's own pushed edit takes effect at once.
+// keeps it, and it takes effect; the translator's own keep of it is
+// refused. A manager's own pushed edit of a governed term waits for another
+// member's review too, and takes effect once approved.
 func TestTermsGate_APushedEditIsReviewedByItsPushersRole(t *testing.T) {
 	s, owner := newTestServer(t)
 	p := gateProject(t, s)
@@ -158,11 +159,12 @@ func TestTermsGate_APushedEditIsReviewedByItsPushersRole(t *testing.T) {
 	require.Len(t, sg.Change.PutConcepts, 1)
 	assert.Equal(t, model.TermForbidden, sg.Change.PutConcepts[0].Terms[0].Status)
 
-	// The translator may not decide it: the translator's keep is stored as a
-	// suggestion of its own and changes nothing. A manager keeps it.
+	// The translator may not decide it: their keep of their own suggestion is
+	// refused, as the deck refuses it, and changes nothing. A manager keeps it.
 	rec = memoryReq(t, s, http.MethodPost, "/api/v1/test/"+p.ID+"/terms/suggestions/"+sg.ID+"/keep", translator, "")
-	assert.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
-	assert.Equal(t, model.TermApproved, termStatus(t, s, "c-berth"), "the translator's keep stands as a suggestion")
+	assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), keepRefusedOwnWork)
+	assert.Equal(t, model.TermApproved, termStatus(t, s, "c-berth"), "the translator's keep changes nothing")
 	assert.Equal(t, model.TermApproved, foldedStatus(t, s, p.ID, "c-berth"))
 	rec = memoryReq(t, s, http.MethodPost, "/api/v1/test/"+p.ID+"/terms/suggestions/"+sg.ID+"/keep", owner, "")
 	require.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
@@ -174,8 +176,18 @@ func TestTermsGate_APushedEditIsReviewedByItsPushersRole(t *testing.T) {
 	preferred.Terms = []termtypes.Term{{Text: "berth", Locale: "en", Status: model.TermPreferred}}
 	require.NoError(t, co.w.Terms().AddConcept(ctx, preferred))
 	co.push(t, hs.URL, p.ID, owner)
-	assert.Equal(t, model.TermPreferred, termStatus(t, s, "c-berth"))
+	assert.Equal(t, model.TermForbidden, termStatus(t, s, "c-berth"), "the manager's own governed edit waits")
+	assert.Equal(t, model.TermForbidden, foldedStatus(t, s, p.ID, "c-berth"))
 
+	rec = memoryReq(t, s, http.MethodGet, "/api/v1/test/"+p.ID+"/terms/suggestions", owner, "")
+	require.Equal(t, http.StatusOK, rec.Code)
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &list))
+	require.Len(t, list.Suggestions, 1)
+	assert.Equal(t, "test-user", list.Suggestions[0].By)
+
+	approveWaiting(t, s, p.ID)
+	assert.Equal(t, model.TermPreferred, termStatus(t, s, "c-berth"), "the approved edit took effect")
+	assert.Equal(t, model.TermPreferred, foldedStatus(t, s, p.ID, "c-berth"))
 	rec = memoryReq(t, s, http.MethodGet, "/api/v1/test/"+p.ID+"/terms/suggestions", owner, "")
 	require.Equal(t, http.StatusOK, rec.Code)
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &list))

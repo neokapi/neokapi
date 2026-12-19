@@ -29,6 +29,7 @@ import (
 	coreobserve "github.com/neokapi/neokapi/core/observe"
 	"github.com/neokapi/neokapi/core/partjoin"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
+	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
 )
 
@@ -63,6 +64,16 @@ type contextDeckCard struct {
 	// decides reports that the reader's keep takes effect: the reader holds
 	// what the card's kind needs, at its coordinates.
 	decides bool
+	// waiting are the operations that wait for review to settle the item,
+	// and waitingBy the members who sent them. A keep of the card approves
+	// them: it follows the change-set rule (judge).
+	waiting, waitingBy []string
+	// governs reports that keeping the item changes a governed rule in
+	// force, so the keeper needs the review permission too.
+	governs bool
+	// Approval is what the operations that wait to settle the item change,
+	// for the reviewer to see before keeping the card.
+	Approval *contextReview `json:"approval,omitempty"`
 	// scanConcept is the concept a scan candidate card names the scan as
 	// proposing, and scanRequesters the members the concept records as
 	// having requested the scan. Both count only when the log shows the
@@ -370,6 +381,10 @@ type deckReviewer struct {
 	languages []string
 	// sod is the workspace's separation-of-duties policy (reviewerSoD).
 	sod platauth.SoDMode
+	// person reports that a person signed in: the request's token is
+	// neither a tool's nor a project's claim token. Only a person approves
+	// a change that waits for review.
+	person bool
 }
 
 // deckSource is what the deck of one project is dealt from.
@@ -384,6 +399,74 @@ type deckSource struct {
 	pushers map[string]platstore.Pusher
 	// log is the project's log in the order the server accepted it.
 	log []admission.Entry
+	// waiting are the operations of the log that wait for review, each with
+	// the member whose push sent it.
+	waiting map[string]string
+}
+
+// dealApprovals shows, on each card that settles a change waiting for
+// review, what the change does, all read at once.
+func (s *Server) dealApprovals(ctx context.Context, src deckSource, cards []contextDeckCard) error {
+	var at []int
+	var groups [][]string
+	for i := range cards {
+		if len(cards[i].waiting) > 0 {
+			at = append(at, i)
+			groups = append(groups, cards[i].waiting)
+		}
+	}
+	if len(groups) == 0 {
+		return nil
+	}
+	approvals, err := s.waitingApprovals(ctx, src.project.ID, src.key, groups)
+	if admission.IsNotWaiting(err) {
+		// A change was decided after the deck read the log: its card shows
+		// no approval, and a keep of it is refused as stale.
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	for g, i := range at {
+		cards[i].Approval = approvals[g]
+	}
+	return nil
+}
+
+// waitingFor is what waits for review to settle the ledger item id: the item
+// itself, or a decision on it. It returns the operations and the members
+// who sent them.
+func (src deckSource) waitingFor(id string, records map[string]contextop.Record) (ids, senders []string) {
+	if len(src.waiting) == 0 {
+		return nil, nil
+	}
+	for _, e := range src.log {
+		sender, ok := src.waiting[e.Op.ID]
+		if ok && (e.Op.ID == id || records[e.Op.ID].Target == id) {
+			ids = append(ids, e.Op.ID)
+			senders = addSender(senders, sender)
+		}
+	}
+	// A store write that carried out the rule, or a waiting operation on it
+	// (the terms a keep writes), waits with it, and the card approves both.
+	for _, e := range src.log {
+		sender, ok := src.waiting[e.Op.ID]
+		if !ok || slices.Contains(ids, e.Op.ID) {
+			continue
+		}
+		if origin, err := projector.OriginOf(e.Op); err == nil && origin.Cause != "" && (origin.Cause == id || slices.Contains(ids, origin.Cause)) {
+			ids = append(ids, e.Op.ID)
+			senders = addSender(senders, sender)
+		}
+	}
+	return ids, senders
+}
+
+func addSender(senders []string, sender string) []string {
+	if sender != "" && !slices.Contains(senders, sender) {
+		return append(senders, sender)
+	}
+	return senders
 }
 
 // opAuthor reads who wrote a ledger operation.
@@ -473,6 +556,23 @@ func (s *Server) memberAuthor(ctx context.Context, userID string, names map[stri
 func (card *contextDeckCard) judge(rv deckReviewer, need platauth.Permission, reaches, bound, suggests bool) {
 	author := card.Author.judged()
 	coAuthored, directedBy := card.Author.coAuthorship()
+	if len(card.waiting) > 0 {
+		// A keep approves a change a member sent for review. As for a
+		// governed change-set, its sender is its author, and the approver
+		// needs the review permission too.
+		author = contextDeckAuthor{Kind: string(optypes.ActorPerson)}
+		if slices.Contains(card.waitingBy, rv.userID) {
+			author.userID = rv.userID
+		} else if len(card.waitingBy) > 0 {
+			author.userID = card.waitingBy[0]
+		}
+		coAuthored, directedBy = false, nil
+		need |= reviewPermission
+	}
+	if card.governs {
+		need |= reviewPermission
+	}
+	approves := len(card.waiting) > 0
 	// Under block, agent or tool work whose directing member no record
 	// names has nobody who answers for it. That holds for a scan the server
 	// started on its own too: nobody can keep its candidates on its behalf.
@@ -508,7 +608,7 @@ func (card *contextDeckCard) judge(rv deckReviewer, need platauth.Permission, re
 	}
 	card.Actions = []string{}
 	card.KeepRefused = ""
-	card.decides = rv.perms.Has(need) && reaches
+	card.decides = rv.perms.Has(need) && reaches && (!approves || rv.person)
 	offered := card.decides || (suggests && rv.perms&admission.WritePermission != 0)
 	if bound && offered {
 		switch {
@@ -516,6 +616,11 @@ func (card *contextDeckCard) judge(rv deckReviewer, need platauth.Permission, re
 			card.KeepRefused = keepRefusedOwnWork
 		case card.Basis == "":
 			card.KeepRefused = keepRefusedUnknownAuthor
+		case (approves || card.governs) && !card.decides:
+			// A keep of a change that waits for review is its approval, and
+			// a keep of a governed suggestion puts a governed rule in force:
+			// a reader who may not decide either has nothing to keep.
+			card.KeepRefused = keepRefusedNoPermission
 		case card.Status == string(optypes.StatusContested):
 			card.KeepRefused = keepRefusedContested
 		default:
@@ -589,6 +694,10 @@ func (s *Server) contextItems(ctx context.Context, src deckSource, rv deckReview
 	bound := src.key != ""
 	names := map[string]string{}
 	var bulk []contextop.Record
+	byID := make(map[string]contextop.Record, len(src.records))
+	for _, r := range src.records {
+		byID[r.ID] = r
+	}
 
 	for _, r := range src.records {
 		if !r.Kind.Bears() || !r.Status.Answers() {
@@ -631,8 +740,13 @@ func (s *Server) contextItems(ctx context.Context, src deckSource, rv deckReview
 		default:
 			continue
 		}
+		card.waiting, card.waitingBy = src.waitingFor(r.ID, byID)
 		card.judge(rv, governingPermission(r.Subject.Kind), rv.reach.Unconstrained() || rv.reach.Reaches(r.Scope.Coordinates), bound, true)
 		cards = append(cards, card)
+	}
+
+	if err := s.dealApprovals(ctx, src, cards); err != nil {
+		return nil, err
 	}
 
 	origins := s.deckOrigins(ctx, bulk, src.pushers, names)

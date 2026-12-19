@@ -40,6 +40,15 @@ applies an action to a card. Follow both in `server/handlers_context_deck.go`.
 4. The server checks the reviewer, language scope and separation of duties.
    Keeping the proposal or the reviewer's edit writes a term. Rejecting it
    records that wording as rejected for this language.
+5. A card for a pushed change that waits for review carries `approval`: the
+   waiting operations, each governed rule they change and a digest of those
+   changes. `GET /terms/suggestions` lists the same object for a waiting
+   suggestion. A keep sends `approval.waiting` and `approval.digest` back,
+   on the deck or on `POST /terms/suggestions/:op/keep`. Without them the
+   server answers 428. When the waiting operations or the change differ
+   from what the client sent, it answers 409 and changes nothing. Only a
+   person approves; the sender approves only as the workspace's sole
+   reviewer. Follow it in `server/review_release.go`.
 
 The acceptance cases in `server/context_deck_translation_test.go` cover
 the source and target pair, rejection, language limits and self-review.

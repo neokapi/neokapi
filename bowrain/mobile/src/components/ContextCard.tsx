@@ -31,6 +31,29 @@ import { RegexText } from "./RegexText";
 import { CARD_SHADOW } from "./ReviewCard";
 import { RuleExamples } from "./RuleExamples";
 
+// What keeping the card approves: each governed rule the waiting change
+// adds, changes or removes. The server refuses the keep when the change
+// differs from this list.
+function Approval({ changes }: { changes: NonNullable<Card["approval"]>["changes"] }) {
+  return (
+    <View testID="context-approval" className="gap-1">
+      <Label>{t("Keeping this approves")}</Label>
+      {changes.map((c, i) => {
+        const name = [c.text || c.id, c.locale].filter(Boolean).join(" · ");
+        return (
+          <Text key={i} className="text-foreground text-sm">
+            {!c.before
+              ? t("Adds {name}", { name })
+              : !c.after
+                ? t("Removes {name}", { name })
+                : t("Changes {name}", { name })}
+          </Text>
+        );
+      })}
+    </View>
+  );
+}
+
 function Chip({ label, accent, testID }: { label: string; accent?: boolean; testID?: string }) {
   return (
     <View testID={testID} className={`rounded-full px-3 py-1 ${accent ? "bg-chip" : "bg-muted"}`}>
@@ -424,6 +447,8 @@ export function ContextCard({
         </View>
 
         <OriginLine card={card} onOpen={onOpenOrigin} />
+
+        {card.approval?.changes?.length ? <Approval changes={card.approval.changes} /> : null}
 
         {card.self_review ? (
           <View testID="context-self-review" className="bg-muted rounded-xl px-3 py-2">

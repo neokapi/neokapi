@@ -658,6 +658,12 @@ func (c *Connector) SetConceptBaseline(b *bproject.ConceptBaseline) {
 	c.baselineSet = true
 }
 
+// SetTermsProposal records what the push proposed of the project's governed
+// terms edits on the connector's in-memory sync cache, which Close saves.
+func (c *Connector) SetTermsProposal(p *bproject.TermsProposal) {
+	c.cache.TermsProposal = p
+}
+
 // ObserveTermsRef records the terms component a terminology pull observed on the
 // server, on the connector's in-memory refs. The same single Close() persists
 // it alongside the baseline it belongs with, for the same reason: two writers to

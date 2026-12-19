@@ -113,7 +113,9 @@ func (r *routeRemote) Put(ctx context.Context, objs ...workspace.Object) error {
 		return err
 	}
 	rec := r.do(ctx, http.MethodPost, r.base, body)
-	if rec.Code != http.StatusNoContent {
+	// As apiclient.PutContextObjects: 200 answers a push whose operations
+	// wait for review, and names the change-set that holds them.
+	if rec.Code != http.StatusNoContent && rec.Code != http.StatusOK {
 		return routeError(rec)
 	}
 	return nil
@@ -283,7 +285,7 @@ func ledgerRoundTrip(t *testing.T, srv *Server, r *routeRemote, projectID, userI
 	require.NoError(t, err)
 	assert.Equal(t, "site", key, "the first push binds the project key")
 
-	ledger, err := srv.ContextLedger(ctx, projectID, LedgerMember{UserID: userID, Permissions: platauth.PermManageTerms})
+	ledger, err := srv.ContextLedger(ctx, projectID, LedgerMember{UserID: userID, Permissions: platauth.PermManageTerms | reviewPermission})
 	require.NoError(t, err)
 	records, err := ledger.Records(ctx, contextop.Filter{})
 	require.NoError(t, err)
@@ -507,9 +509,10 @@ func TestContextLedger_Postgres(t *testing.T) {
 	})
 }
 
-// testMember is a member with the permission to govern the whole project.
+// testMember is a member who decides term rules across the whole project:
+// they manage terms and hold the review permission.
 func testMember(userID string) LedgerMember {
-	return LedgerMember{UserID: userID, Permissions: platauth.PermManageTerms}
+	return LedgerMember{UserID: userID, Permissions: platauth.PermManageTerms | reviewPermission}
 }
 
 // observeAt records a term rule suggestion seen at a point.
@@ -567,6 +570,9 @@ func TestContextLedger_DecisionsStayInReach_SQLite(t *testing.T) {
 	keptAtAcme := d.keep(t, atAcme.ID)
 	atOther := d.observeAt(t, "sign in", "login", map[string]string{"brand": "other"})
 	require.NoError(t, r.Put(ctx, d.push(t)...), "a decision at acme and a suggestion at other")
+	// The keep at acme is in the custodian's reach, and changes a governed
+	// term rule, so it waits until another member approves it.
+	approveWaiting(t, srv, pid)
 
 	keptAtOther := d.keep(t, atOther.ID)
 	rec := r.do(ctx, http.MethodPost, r.base, pushBody(t, d.push(t)))
@@ -575,7 +581,7 @@ func TestContextLedger_DecisionsStayInReach_SQLite(t *testing.T) {
 	assert.True(t, suggested[keptAtOther], "a decision at another brand stands as a suggestion")
 	assert.False(t, suggested[keptAtAcme], "a decision at acme is the custodian's")
 
-	ledger, err := srv.ContextLedger(ctx, pid, LedgerMember{UserID: "custodian", Permissions: platauth.PermManageTerms, Reach: acme})
+	ledger, err := srv.ContextLedger(ctx, pid, LedgerMember{UserID: "custodian", Permissions: platauth.PermManageTerms | reviewPermission, Reach: acme})
 	require.NoError(t, err)
 	kept, err := ledger.Append(ctx, contextop.Record{Kind: contextop.KindKeep, Target: atOther.ID})
 	require.NoError(t, err)

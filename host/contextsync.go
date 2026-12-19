@@ -359,6 +359,34 @@ func (r ContextPull) FormatText(w io.Writer) error {
 type ContextPush struct {
 	workspace.PushReport
 	Seconds float64 `json:"seconds"`
+	// Review names what the push left waiting for review on a remote that
+	// reviews governed terms, nil when nothing waits.
+	Review *ContextReview `json:"review,omitempty"`
+}
+
+// ContextReview names the governed terms a push left waiting for review,
+// the change-set they wait in, and the page that reviews it. They take
+// effect when a reviewer merges the change-set.
+type ContextReview struct {
+	Waiting     []string `json:"waiting"`
+	ChangesetID string   `json:"changeset_id"`
+	URL         string   `json:"url,omitempty"`
+}
+
+// reviewWaiter is a remote that reports what a push left waiting for review.
+type reviewWaiter interface {
+	WaitingForReview() (terms []string, changesetID, link string)
+}
+
+// pushed is the report of a push through s that took seconds.
+func pushed(s *workspace.Sync, report workspace.PushReport, seconds float64) *ContextPush {
+	out := &ContextPush{PushReport: report, Seconds: seconds}
+	if rw, ok := s.Remote().(reviewWaiter); ok {
+		if terms, id, link := rw.WaitingForReview(); id != "" {
+			out.Review = &ContextReview{Waiting: terms, ChangesetID: id, URL: link}
+		}
+	}
+	return out
 }
 
 // FormatText renders a push.
@@ -372,6 +400,18 @@ func (r ContextPush) FormatText(w io.Writer) error {
 	}
 	if r.Checkpoint != "" {
 		fmt.Fprintf(w, "Wrote a checkpoint through %s for a fast first pull.\n", workspace.ShortOpID(r.Checkpoint))
+	}
+	if r.Review != nil {
+		if len(r.Review.Waiting) == 1 {
+			fmt.Fprintf(w, "1 term waits for review in change-set %s: %s. It takes effect when it merges.\n",
+				r.Review.ChangesetID, r.Review.Waiting[0])
+		} else {
+			fmt.Fprintf(w, "%d terms wait for review in change-set %s: %s. They take effect when it merges.\n",
+				len(r.Review.Waiting), r.Review.ChangesetID, strings.Join(r.Review.Waiting, ", "))
+		}
+		if r.Review.URL != "" {
+			fmt.Fprintf(w, "Review it at %s\n", r.Review.URL)
+		}
 	}
 	fmt.Fprintln(w, SyncLine(&r.SyncStatus))
 	return nil
@@ -409,7 +449,7 @@ func (a *App) PushProjectContext(ctx context.Context, projectPath string) (Conte
 	}
 	start := time.Now()
 	report, err := s.Push(ctx)
-	res := ContextPush{PushReport: report, Seconds: time.Since(start).Seconds()}
+	res := *pushed(s, report, time.Since(start).Seconds())
 	return res, syncError(err, "push", res.ToPush)
 }
 
@@ -485,7 +525,7 @@ func (a *App) SyncProjectContextWith(ctx context.Context, projectPath string, re
 	if push {
 		start := time.Now()
 		report, err := s.Push(ctx)
-		res.Push = &ContextPush{PushReport: report, Seconds: time.Since(start).Seconds()}
+		res.Push = pushed(s, report, time.Since(start).Seconds())
 		if err != nil {
 			return res, syncError(err, "push", res.Push.ToPush)
 		}
@@ -670,7 +710,7 @@ func (a *App) SyncProjectContext(ctx context.Context, req ContextSyncRequest) (C
 	if s != nil && !req.NoPush {
 		start := time.Now()
 		report, perr := s.Push(ctx)
-		res.Push = &ContextPush{PushReport: report, Seconds: time.Since(start).Seconds()}
+		res.Push = pushed(s, report, time.Since(start).Seconds())
 		if perr != nil {
 			return res, syncError(perr, "push", res.Push.ToPush)
 		}

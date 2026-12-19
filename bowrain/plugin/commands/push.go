@@ -124,7 +124,7 @@ func PushProject(cmd *cobra.Command, proj *project.Project, conn *source.Connect
 	// relation edits are classified against the pulled baseline here, and the
 	// server applies them in the push's transaction. Skipped silently only
 	// when the project is not claimed into a workspace.
-	terms, err := conceptEdits(cmd.Context(), proj)
+	terms, proposal, err := conceptEdits(cmd.Context(), proj)
 	if err != nil {
 		return nil, fmt.Errorf("terminology: %w", err)
 	}
@@ -135,6 +135,7 @@ func PushProject(cmd *cobra.Command, proj *project.Project, conn *source.Connect
 		return nil, err
 	}
 	advanceConceptBaseline(proj, conn, terms, pr)
+	recordProposal(conn, proposal, terms, pr)
 
 	out := output.PushOutput{
 		BlocksPushed:          pr.BlocksPushed,
@@ -170,6 +171,7 @@ func PushProject(cmd *cobra.Command, proj *project.Project, conn *source.Connect
 		out.ChangesetID = cres.ChangesetID
 		out.ChangesetURL = cres.ChangesetURL
 		out.ChangesetUnchanged = cres.ChangesetUnchanged
+		out.TermsWaiting = cres.Waiting
 	}
 	if pr.Ledger != nil {
 		out.ContextObjects = pr.Ledger.Objects

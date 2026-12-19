@@ -175,7 +175,11 @@ it, so the server stores one concept. The same holds for a relation.
 
 The server reports that it kept the ids, and names the edits that stand as
 suggestions. The checkout then counts the confirmed edits as sent. It sends a
-proposed or suggested edit again until a pull brings the result.
+proposed or suggested edit again until a pull brings the result, except a
+proposed edit whose change-set was abandoned or rejected, which it
+leaves out until the edit changes. When governed terms wait for review, the
+report names them and the change-set they wait in
+([governed writes in a shared log](../context/terms.md#governed-writes-in-a-shared-log)).
 
 ### Scope {#the-scope}
 
@@ -344,6 +348,10 @@ rejects:
 - operations bound to another project key;
 - operations bound to a key derived from one checkout;
 - governing operations outside the pusher's permissions.
+
+A batch that leaves governed terms waiting for review is answered with the
+change-set they wait in and the terms, and `kapi context sync` reports them as
+a push does. Otherwise the server answers with no content.
 
 A push includes the objects the server is missing as one of its parts, so the
 server stores context and content together.

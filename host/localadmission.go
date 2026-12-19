@@ -55,6 +55,17 @@ func carryingOut(ctx context.Context, id string, binding bool) context.Context {
 	return context.WithValue(ctx, carryingKey{}, carrying{id: id, binding: binding})
 }
 
+// applyOrigin is the origin of a store write `kapi apply`'s appliers make
+// under ctx: when the write carries out a rule (carryingOut), its Cause names
+// the rule, so a reader can tell the write belongs with it.
+func applyOrigin(ctx context.Context) projector.Origin {
+	origin := projector.Origin{By: "apply"}
+	if c, ok := ctx.Value(carryingKey{}).(carrying); ok {
+		origin.Cause = c.id
+	}
+	return origin
+}
+
 // follows reports whether the store writes ctx makes carry out what the log
 // folds the rule they name to.
 func (l *AdmittedLog) follows(ctx context.Context) (bool, error) {
