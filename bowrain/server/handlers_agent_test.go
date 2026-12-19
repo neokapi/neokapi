@@ -172,13 +172,15 @@ func TestHandleListBravoMessages(t *testing.T) {
 
 	conv, err := srv.AgentService.CreateConversation(reqCtx, "ws-1", "user-1", "", "Chat")
 	require.NoError(t, err)
-	_, _, err = srv.AgentService.SendMessage(reqCtx, conv.ID, "user-1", "Msg 1")
+	_, _, err = srv.AgentService.SendMessage(reqCtx, platagent.OwnerOf(conv), conv.ID, "Msg 1")
 	require.NoError(t, err)
 
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	rec := httptest.NewRecorder()
 	c := e.NewContext(req, rec)
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "demo"}, {Name: "id", Value: conv.ID}})
+	c.Set("user_id", "user-1")
+	c.Set("workspace_id", "ws-1")
 
 	err = srv.HandleListBravoMessages(c)
 	require.NoError(t, err)
@@ -202,6 +204,8 @@ func TestHandleDeleteBravoConversation(t *testing.T) {
 	rec := httptest.NewRecorder()
 	c := e.NewContext(req, rec)
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "demo"}, {Name: "id", Value: conv.ID}})
+	c.Set("user_id", "user-1")
+	c.Set("workspace_id", "ws-1")
 
 	err = srv.HandleDeleteBravoConversation(c)
 	require.NoError(t, err)
@@ -220,6 +224,8 @@ func TestHandleCancelBravoConversation(t *testing.T) {
 	rec := httptest.NewRecorder()
 	c := e.NewContext(req, rec)
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "demo"}, {Name: "id", Value: conv.ID}})
+	c.Set("user_id", "user-1")
+	c.Set("workspace_id", "ws-1")
 
 	err = srv.HandleCancelBravoConversation(c)
 	require.NoError(t, err)

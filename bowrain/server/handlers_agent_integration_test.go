@@ -73,6 +73,8 @@ func TestBravoEndToEnd_ConversationLifecycle(t *testing.T) {
 	rec = httptest.NewRecorder()
 	c = e.NewContext(req, rec)
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "demo"}, {Name: "id", Value: conv.ID}})
+	c.Set("user_id", userID)
+	c.Set("workspace_id", wsID)
 
 	require.NoError(t, srv.HandleListBravoMessages(c))
 	require.Equal(t, http.StatusOK, rec.Code)
@@ -123,6 +125,8 @@ func TestBravoEndToEnd_ConversationLifecycle(t *testing.T) {
 	rec = httptest.NewRecorder()
 	c = e.NewContext(req, rec)
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "demo"}, {Name: "id", Value: conv.ID}})
+	c.Set("user_id", userID)
+	c.Set("workspace_id", wsID)
 
 	require.NoError(t, srv.HandleCancelBravoConversation(c))
 	require.Equal(t, http.StatusOK, rec.Code)
@@ -145,6 +149,8 @@ func TestBravoEndToEnd_ConversationLifecycle(t *testing.T) {
 	rec = httptest.NewRecorder()
 	c = e.NewContext(req, rec)
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "demo"}, {Name: "id", Value: conv.ID}})
+	c.Set("user_id", userID)
+	c.Set("workspace_id", wsID)
 
 	require.NoError(t, srv.HandleDeleteBravoConversation(c))
 	require.Equal(t, http.StatusNoContent, rec.Code)
@@ -260,7 +266,7 @@ func TestBravoEndToEnd_ToolCallApproval(t *testing.T) {
 	conv, err := srv.AgentService.CreateConversation(ctx, wsID, userID, "", "Approval Test")
 	require.NoError(t, err)
 
-	_, assistantMsg, err := srv.AgentService.SendMessage(ctx, conv.ID, userID, "Push changes")
+	_, assistantMsg, err := srv.AgentService.SendMessage(ctx, platagent.OwnerOf(conv), conv.ID, "Push changes")
 	require.NoError(t, err)
 
 	// Inject a tool call that needs approval (simulating the agent pausing).
