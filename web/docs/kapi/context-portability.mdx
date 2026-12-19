@@ -19,8 +19,13 @@ Project Settings shows where the context is kept and runs the sync. On the
 command line, `kapi context sync` shares the context with the rest of the
 team, and `kapi share` runs the same sync for a person.
 
+For a project on a server, `kapi pull`, `kapi push` and `kapi up` read and
+send the context beside the content. You need `kapi context sync` when you
+want to exchange the context alone.
+
 | Command | Use it to |
 | --- | --- |
+| `kapi pull`, `kapi push`, `kapi up` | exchange the content and the context together |
 | `kapi context sync` | read in what the rest of the team recorded, and share what you recorded |
 | `kapi context sync --no-push` | read in what the rest of the team recorded and share nothing, as a check or a fresh checkout does |
 | `kapi context sync --status` | show where the context is kept and whether there is anything to sync |
@@ -105,7 +110,8 @@ command that connects it writes the `server:` block and `backend: server`,
 and moves the context this machine holds to the server. The server's
 documentation gives both. Credentials never go in the recipe: each person
 signs in with their own account. Commit the recipe, so every checkout
-connects to the same project. Then sync before you work and when you are done:
+connects to the same project. `kapi pull`, `kapi push` and `kapi up` then
+exchange the context with the content. To exchange the context alone, run:
 
 ```bash
 kapi context sync

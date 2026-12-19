@@ -326,12 +326,12 @@ func TestAuditOutbox_MembershipWritesCommitTheirIntent(t *testing.T) {
 	assert.Equal(t, 1, count())
 
 	missing, in := auditoutbox.Stage(ctx, platev.Event{Type: platev.EventMemberRoleChanged, WorkspaceID: ws.ID, ResourceID: "nobody"})
-	require.Error(t, as.UpdateRole(missing, ws.ID, "nobody", platauth.RoleAdmin))
+	require.Error(t, as.UpdateRole(missing, ws.ID, "nobody", platauth.RoleAdmin, true))
 	in.Settle()
 	assert.Equal(t, 1, count(), "a role change on no membership records nothing")
 
 	removed, in := auditoutbox.Stage(ctx, platev.Event{Type: platev.EventMemberRemoved, WorkspaceID: ws.ID, ResourceID: member.ID})
-	require.NoError(t, as.RemoveMember(removed, ws.ID, member.ID))
+	require.NoError(t, as.RemoveMember(removed, ws.ID, member.ID, true))
 	in.Settle()
 	assert.Equal(t, 2, count())
 }

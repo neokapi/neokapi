@@ -617,6 +617,16 @@ Every governed operation, including the settling, takes effect only through
 its judgement. No push may write under the server's writer name. A store
 rejects a context object with no actor.
 
+A writer id belongs to one workspace, and the account that pushes its first
+segment holds it. The store records the holder on the transaction that stores
+the segment, so of two first pushes under one writer id only one is stored.
+The server refuses a push under a writer id that another account holds
+(`context_writer_account`). A writer id a claim token holds passes to the
+member who redeemed the claim, and to no one else. A checkout never reads
+the origin of an operation from a segment's name: an operation is its own when
+a push of a segment holding it was confirmed in this workspace
+(`workspace_sync_segments.pushed`), and pulled otherwise.
+
 A claim token acts as the claim principal (`principal.ClaimOf`). It is not a
 member. It writes only to the project it claims. It has only the permissions
 needed to bring in that project's content (`principal.ClaimPermissions`). It
@@ -696,7 +706,8 @@ The command line is divided by audience:
 | A person | `kapi context atlas` | lay out the whole context, over time and across its axes |
 | A person | `kapi context suggest` | record what the files show as suggestions |
 | A person | `kapi context reset --before <point>` | go back to an earlier point |
-| A person | `kapi context sync` | pull, settle a merge, push |
+| A person | `kapi pull`, `kapi push`, `kapi up` | exchange the context of a connected project beside its content |
+| A person | `kapi context sync` | exchange the context alone, or settle a merge |
 | An assistant | `kapi context note`, `log` | record, and read back |
 | Maintenance | `kapi store import`, `export`, `rebuild`, `locales` | the store itself |
 
@@ -711,6 +722,8 @@ for a connected project. With
 merge when `--merged` identifies one. It pushes unless `--no-push` is given.
 `kapi store export` and `import` move the operations as one file
 ([the context store and graph](context-store-and-graph.md)).
+`kapi pull`, `kapi push` and `kapi up` exchange the same operations beside the
+content ([Push and pull](../server/push-and-pull.md#shared-context)).
 
 A server stores the log that a project's machines push, as the segments
 of the remote layout. It records its own operations through one ledger writer.

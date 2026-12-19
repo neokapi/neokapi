@@ -76,6 +76,9 @@ project URL identifies the server in both cases.
 - **Transfer content.** kapi discovers a plugin from its manifest. The
   source connector serves `push` and `pull`. The plugin contributes
   `server-up` for [the update loop on the server](server-convergence.md).
+  These three exchange the project's context with the content, and report it
+  as one `connector.ContextExchange`
+  ([Push and pull](push-and-pull.md#shared-context)).
   It also supplies the server information shown by `status` and `ls`.
 
 The [HTTP contract](../../implementation/server/server-wire.md) lets another

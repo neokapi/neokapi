@@ -167,6 +167,11 @@
           "type": "boolean",
           "description": "The plugin implements the standard `<binary> doctor` self-check run by `kapi plugins doctor`."
         },
+        "features": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Behaviour of the plugin's commands that an earlier release of it lacks, such as `context.exchange`: pull, push and server-up read and send the project's context."
+        },
         "comments": {
           "type": "array",
           "items": {
