@@ -365,6 +365,11 @@ type PushApplier interface {
 	// RecordPushApply stores what the run applied, which the redelivered run
 	// finishes from (see PushApplyStore.PushApplied).
 	ClaimPushApply(ctx context.Context, jobID string) (bool, error)
+	// HoldStream takes the stream's write lock for the rest of the push.
+	// A push takes it before anything else it locks, the workspace's context
+	// lock included, so two pushes to one stream never wait on each other in
+	// opposite orders.
+	HoldStream(ctx context.Context, projectID, stream string) error
 	RecordPushApply(ctx context.Context, jobID string, record []byte) error
 
 	// The identity verbs. A push declares a tree, and the document each entry

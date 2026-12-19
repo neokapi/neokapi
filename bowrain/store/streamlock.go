@@ -11,19 +11,15 @@ import (
 	"github.com/neokapi/neokapi/bowrain/store/internal/storeutil"
 )
 
-// Writers to a project stream take turns with a push applying to it.
+// Writers to a project stream take turns with a push applying to it, through a
+// transaction-scoped advisory lock on the stream. Without it, a push and a
+// write-back that take block rows in different orders deadlock. A push, and
+// a removal made directly, hold the lock exclusively. Block writes and recorded
+// decisions share it, so they wait only for an applying push.
 //
-// A push applies in one transaction and takes its row locks item by item. A
-// write-back, or any other block write, takes the same rows in the order it
-// read them. Each can hold a row the other waits on, and Postgres then fails one
-// of them with "deadlock detected": the push, or the server run writing back.
-//
-// So each takes a transaction-scoped advisory lock on the stream before its
-// first write. A push, and a removal made directly, hold it exclusively. Block
-// writes and recorded decisions share it with each other, so they still run
-// side by side, and wait for an applying push to commit. A write-back that waited finds the rows the push
-// removed or changed, and its guarded update skips them. The lock is released
-// when the transaction ends.
+// A push takes its stream's lock before any other (PushApplier.HoldStream).
+// The workspace's context lock, which admission and a voice profile write
+// take, comes after it, so two pushes to one stream wait in the same order.
 
 const (
 	lockStreamExclusive = `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`

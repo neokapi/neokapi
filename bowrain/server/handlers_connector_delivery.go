@@ -16,6 +16,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/connector"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/forge"
+	"github.com/neokapi/neokapi/bowrain/service"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/id"
 )
@@ -199,6 +200,22 @@ func (s *Server) HandleDeliverFiles(c *echo.Context) error {
 		return apiErr(c, http.StatusServiceUnavailable, "store not configured")
 	}
 	wsID, _ := c.Get("workspace_id").(string)
+	// Asked before the body is read and a slot is taken: the delivery writes
+	// to the repository of the project the connector belongs to.
+	conn, err := s.Services.Connector.Connector(c.Request().Context(), wsID, connectorIDParam(c))
+	if refused := s.connectorRefusal(c, err); refused != nil {
+		return refused
+	}
+	if errors.Is(err, service.ErrConnectorNotFound) {
+		return apiErr(c, http.StatusNotFound, "connector not found")
+	}
+	if err != nil {
+		return serverErr(c, err)
+	}
+	fc, ok := conn.(connector.FileDeliverer)
+	if !ok {
+		return apiErr(c, http.StatusBadRequest, "only a forge connector delivers files")
+	}
 	if !s.deliveries.acquire(wsID, s.Config.ConnectorDeliveryMax, s.Config.ConnectorDeliveryWorkspaceMax) {
 		c.Response().Header().Set("Retry-After", strconv.Itoa(int(deliveryRetryAfter.Seconds())))
 		return apiErr(c, http.StatusServiceUnavailable, "the server is running as many deliveries as it takes for this workspace; try again shortly")
@@ -215,15 +232,6 @@ func (s *Server) HandleDeliverFiles(c *echo.Context) error {
 	}
 	if err != nil {
 		return apiErr(c, http.StatusBadRequest, "the body is not a delivery: "+err.Error())
-	}
-
-	conn, err := s.Services.Connector.Connector(wsID, connectorIDParam(c))
-	if err != nil {
-		return apiErr(c, http.StatusNotFound, "connector not found")
-	}
-	fc, ok := conn.(connector.FileDeliverer)
-	if !ok {
-		return apiErr(c, http.StatusBadRequest, "only a forge connector delivers files")
 	}
 
 	files := make([]forge.FileChange, len(req.Files))
@@ -337,6 +345,14 @@ func (s *Server) HandleDeliveryStatus(c *echo.Context) error {
 		return apiErr(c, http.StatusServiceUnavailable, "store not configured")
 	}
 	wsID, _ := c.Get("workspace_id").(string)
+	// A delivery names the project's pull request and says what went wrong
+	// with its repository.
+	if err := s.connectorUse(c.Request().Context(), wsID, connectorIDParam(c), ""); err != nil {
+		if refused := s.connectorRefusal(c, err); refused != nil {
+			return refused
+		}
+		return serverErr(c, err)
+	}
 	d, err := s.ConnectorDeliveries.Get(c.Request().Context(), wsID, connectorIDParam(c), c.Param("delivery"))
 	if errors.Is(err, bstore.ErrConnectorDeliveryNotFound) {
 		return apiErr(c, http.StatusNotFound, "delivery not found")

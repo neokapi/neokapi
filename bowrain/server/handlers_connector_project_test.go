@@ -23,7 +23,7 @@ import (
 // callCountingConnector hands out one file and counts how it is used.
 type callCountingConnector struct {
 	recordingConnector
-	fetches, publishes int
+	fetches, publishes, lists, probes, checks int
 }
 
 func (r *callCountingConnector) Fetch(context.Context, platconn.FetchOptions) ([]*platconn.ContentItem, error) {
@@ -71,9 +71,9 @@ func TestConnectorRoutes_JudgeTheProjectTheyName(t *testing.T) {
 	_, err = srv.Services.Connector.AddConnector(wsID, "counting", map[string]string{"id": "c1"})
 	require.NoError(t, err)
 
-	call := func(t *testing.T, verb, project string) int {
+	callOn := func(t *testing.T, connID, verb, project string) int {
 		t.Helper()
-		req := httptest.NewRequest(http.MethodPost, "/api/v1/"+wsSlug+"/connectors/c1/"+verb,
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/"+wsSlug+"/connectors/"+connID+"/"+verb,
 			strings.NewReader(`{"project_id":"`+project+`"}`))
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Authorization", "Bearer "+jwt)
@@ -85,6 +85,10 @@ func TestConnectorRoutes_JudgeTheProjectTheyName(t *testing.T) {
 		require.NoError(t, dec.Decode(&body))
 		require.ErrorIs(t, dec.Decode(&body), io.EOF, "the answer is one document")
 		return rec.Code
+	}
+	call := func(t *testing.T, verb, project string) int {
+		t.Helper()
+		return callOn(t, "c1", verb, project)
 	}
 	files := func(t *testing.T, project string) int {
 		t.Helper()
@@ -110,6 +114,11 @@ func TestConnectorRoutes_JudgeTheProjectTheyName(t *testing.T) {
 			assert.Zero(t, files(t, tc.project))
 		})
 	}
+	t.Run("a connector that does not exist", func(t *testing.T) {
+		for _, verb := range []string{"fetch", "publish"} {
+			assert.Equal(t, http.StatusNotFound, callOn(t, "no-such-connector", verb, pid), verb)
+		}
+	})
 	t.Run("a project of the workspace", func(t *testing.T) {
 		assert.Equal(t, http.StatusOK, call(t, "fetch", pid))
 		assert.Equal(t, http.StatusOK, call(t, "publish", pid))

@@ -829,6 +829,7 @@ func NewServer(cfg Config) *Server {
 	// remote connectors and their credentials survive a restart. Fail-soft per
 	// connector; never aborts boot. Startup wiring, no request context exists.
 	s.rehydrateConnectors(context.Background())
+	s.checkConnectorUse()
 
 	// Wire up automation engine with run manager (Bowrain AD-013).
 	s.runHub = newAutomationRunHub()

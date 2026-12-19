@@ -29,10 +29,52 @@ type ConnectorService struct {
 	mu sync.Mutex
 	// active maps workspaceID -> connectorID -> instance.
 	active map[string]map[string]connector.IntegrationConnector
+	// bound maps workspaceID -> connectorID -> the project the instance's
+	// config names.
+	bound map[string]map[string]string
+
+	// useCheck judges a fetch or a publish before the connector is used (see
+	// SetUseCheck).
+	useCheck ConnectorUseCheck
 
 	// tracker captures connector_published analytics events. Optional; nil
 	// disables capture (see Services.SetEventTracker).
 	tracker EventTracker
+}
+
+// ConnectorUseCheck judges whether the caller ctx carries may use a connector
+// for a project, or for an empty projectID, on the connector's own account:
+// its content, its status and what it delivers. An error refuses the use.
+type ConnectorUseCheck func(ctx context.Context, workspaceID, connectorID, projectID string) error
+
+// SetUseCheck sets the check every use of a live connector passes first:
+// Fetch, Publish, ListContent, ConnectorStatus, and Connector, which hands the
+// instance out. No other method returns an active instance, so no surface
+// reaches one unchecked. Without a check, the caller decides. Set it before
+// the service is used.
+func (s *ConnectorService) SetUseCheck(check ConnectorUseCheck) { s.useCheck = check }
+
+// BoundProject is the project an active connector's config names, empty for a
+// connector bound to none.
+func (s *ConnectorService) BoundProject(workspaceID, connectorID string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.bound[workspaceID][connectorID]
+}
+
+// use returns the active connector once the use check allows it for
+// projectID, or for an empty one on its own account.
+func (s *ConnectorService) use(ctx context.Context, workspaceID, connectorID, projectID string) (connector.IntegrationConnector, error) {
+	c, err := s.lookup(workspaceID, connectorID)
+	if err != nil {
+		return nil, err
+	}
+	if s.useCheck != nil {
+		if err := s.useCheck(ctx, workspaceID, connectorID, projectID); err != nil {
+			return nil, err
+		}
+	}
+	return c, nil
 }
 
 // NewConnectorService creates a new ConnectorService.
@@ -41,6 +83,7 @@ func NewConnectorService(s store.ContentStore, reg *connector.Registry) *Connect
 		store:        s,
 		connectorReg: reg,
 		active:       make(map[string]map[string]connector.IntegrationConnector),
+		bound:        make(map[string]map[string]string),
 	}
 }
 
@@ -74,18 +117,23 @@ func (s *ConnectorService) AddConnector(workspaceID, name string, config map[str
 		s.active[workspaceID] = ws
 	}
 	ws[c.ID()] = c
+	if s.bound[workspaceID] == nil {
+		s.bound[workspaceID] = make(map[string]string)
+	}
+	s.bound[workspaceID][c.ID()] = config["project_id"]
 	return c, nil
 }
 
-// lookup returns an active connector within a workspace, or ErrConnectorNotFound.
-// Connector returns the live connector instance for a workspace, for callers
-// that need the concrete connector surface (e.g. forge delivery drives
-// Publish with per-item target files rather than the generic single-item
-// grouping of ConnectorService.Publish).
-func (s *ConnectorService) Connector(workspaceID, id string) (connector.IntegrationConnector, error) {
-	return s.lookup(workspaceID, id)
+// Connector returns the live connector instance for a workspace, once the use
+// check allows the caller ctx carries, for callers that need the concrete
+// connector surface (e.g. forge delivery drives Publish with per-item target
+// files rather than the generic single-item grouping of
+// ConnectorService.Publish).
+func (s *ConnectorService) Connector(ctx context.Context, workspaceID, id string) (connector.IntegrationConnector, error) {
+	return s.use(ctx, workspaceID, id, "")
 }
 
+// lookup returns an active connector within a workspace, or ErrConnectorNotFound.
 func (s *ConnectorService) lookup(workspaceID, id string) (connector.IntegrationConnector, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -96,17 +144,13 @@ func (s *ConnectorService) lookup(workspaceID, id string) (connector.Integration
 	return c, nil
 }
 
-// GetConnector returns an active connector by workspace + ID.
-func (s *ConnectorService) GetConnector(workspaceID, id string) (connector.IntegrationConnector, error) {
-	return s.lookup(workspaceID, id)
-}
-
 // RemoveConnector closes and removes an active connector within a workspace.
 func (s *ConnectorService) RemoveConnector(workspaceID, id string) error {
 	s.mu.Lock()
 	c, ok := s.active[workspaceID][id]
 	if ok {
 		delete(s.active[workspaceID], id)
+		delete(s.bound[workspaceID], id)
 	}
 	s.mu.Unlock()
 	if !ok {
@@ -115,17 +159,23 @@ func (s *ConnectorService) RemoveConnector(workspaceID, id string) error {
 	return c.Close()
 }
 
-// ListActive returns all active connector instances in a workspace, sorted by
-// connector ID.
-func (s *ConnectorService) ListActive(workspaceID string) []connector.IntegrationConnector {
+// ActiveConnector names a live connector.
+type ActiveConnector struct {
+	ID, Name string
+	Category venueconn.Category
+}
+
+// ListActive names the active connectors of a workspace, sorted by connector
+// ID.
+func (s *ConnectorService) ListActive(workspaceID string) []ActiveConnector {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	ws := s.active[workspaceID]
-	result := make([]connector.IntegrationConnector, 0, len(ws))
+	result := make([]ActiveConnector, 0, len(ws))
 	for _, c := range ws {
-		result = append(result, c)
+		result = append(result, ActiveConnector{ID: c.ID(), Name: c.Name(), Category: c.Category()})
 	}
-	slices.SortFunc(result, func(a, b connector.IntegrationConnector) int { return cmp.Compare(a.ID(), b.ID()) })
+	slices.SortFunc(result, func(a, b ActiveConnector) int { return cmp.Compare(a.ID, b.ID) })
 	return result
 }
 
@@ -134,7 +184,7 @@ func (s *ConnectorService) ListActive(workspaceID string) []connector.Integratio
 // ListContentItems binding (a plain c.List): read-only, connector-wide, and
 // project-agnostic. Callers may narrow the result by path/ID after the fact.
 func (s *ConnectorService) ListContent(ctx context.Context, workspaceID, connectorID string) ([]*connector.ContentItem, error) {
-	c, err := s.lookup(workspaceID, connectorID)
+	c, err := s.use(ctx, workspaceID, connectorID, "")
 	if err != nil {
 		return nil, err
 	}
@@ -163,7 +213,7 @@ func (s *ConnectorService) Fetch(ctx context.Context, workspaceID, connectorID, 
 	if projectID == "" {
 		return nil, ErrProjectIDRequired
 	}
-	c, err := s.lookup(workspaceID, connectorID)
+	c, err := s.use(ctx, workspaceID, connectorID, projectID)
 	if err != nil {
 		return nil, err
 	}
@@ -184,7 +234,7 @@ func (s *ConnectorService) Publish(ctx context.Context, workspaceID, connectorID
 	if projectID == "" {
 		return ErrProjectIDRequired
 	}
-	c, err := s.lookup(workspaceID, connectorID)
+	c, err := s.use(ctx, workspaceID, connectorID, projectID)
 	if err != nil {
 		return err
 	}
@@ -225,7 +275,7 @@ func (s *ConnectorService) Publish(ctx context.Context, workspaceID, connectorID
 
 // ConnectorStatus returns the sync status for a connector.
 func (s *ConnectorService) ConnectorStatus(ctx context.Context, workspaceID, connectorID string) (*venueconn.SyncStatus, error) {
-	c, err := s.lookup(workspaceID, connectorID)
+	c, err := s.use(ctx, workspaceID, connectorID, "")
 	if err != nil {
 		return nil, err
 	}

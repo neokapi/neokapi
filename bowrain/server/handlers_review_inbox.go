@@ -168,7 +168,11 @@ func (s *Server) HandleReviewInbox(c *echo.Context) error {
 			return serverErr(c, err)
 		}
 		for _, p := range projects {
-			perms, reach := s.inboxProjectAccess(ctx, userID, ws, p, scopes)
+			perms, reach, err := s.inboxProjectAccess(ctx, userID, ws, p, scopes)
+			if err != nil {
+				_ = permissionsUnavailable(c, err)
+				return nil
+			}
 			entry, ok, err := s.contextInbox(ctx, ws, p, userID, perms, reach)
 			if err != nil {
 				return serverErr(c, err)
@@ -193,7 +197,11 @@ func (s *Server) HandleReviewInbox(c *echo.Context) error {
 				})
 				proj.Waiting += n
 			}
-			locales := s.reviewableLocales(ctx, userID, ws, p, scopes)
+			locales, err := s.reviewableLocales(ctx, userID, ws, p, scopes)
+			if err != nil {
+				_ = permissionsUnavailable(c, err)
+				return nil
+			}
 			if saved, isSaved := followed[p.ID]; isSaved {
 				locales = keepFollowed(locales, saved)
 				proj.Saved = true
@@ -284,31 +292,35 @@ func anyWaiting(counts map[string]deckSplit) bool {
 // inboxProjectAccess is what the user may do in the project and the
 // coordinates their grants reach, as the principal resolver resolves it and an
 // API token's scopes narrow it.
-func (s *Server) inboxProjectAccess(ctx context.Context, userID string, ws *platauth.Workspace, p *store.Project, scopes string) (platauth.Permission, platauth.CoordinateReach) {
-	pr := s.inboxPrincipal(ctx, userID, ws, p, scopes)
-	return pr.Project, pr.Coordinates
+func (s *Server) inboxProjectAccess(ctx context.Context, userID string, ws *platauth.Workspace, p *store.Project, scopes string) (platauth.Permission, platauth.CoordinateReach, error) {
+	pr, err := s.inboxPrincipal(ctx, userID, ws, p, scopes)
+	return pr.Project, pr.Coordinates, err
 }
 
 // inboxPrincipal is the user's principal on a project, narrowed by an API
-// token's scopes. Scopes that cannot be read grant nothing.
-func (s *Server) inboxPrincipal(ctx context.Context, userID string, ws *platauth.Workspace, p *store.Project, scopes string) principal.Principal {
+// token's scopes. Scopes that cannot be read grant nothing. An error is a
+// read that failed.
+func (s *Server) inboxPrincipal(ctx context.Context, userID string, ws *platauth.Workspace, p *store.Project, scopes string) (principal.Principal, error) {
 	pr, err := s.resolvePrincipal(ctx, principal.Request{
 		UserID: userID, ProjectID: p.ID, WorkspaceID: ws.ID, Role: ws.Role, Plan: ws.Plan,
 		Scopes: scopes, ScopesRead: true,
 	})
 	if errors.Is(err, principal.ErrUnreadableScope) {
-		return principal.Principal{}
+		return principal.Principal{}, nil
 	}
-	return pr
+	if principal.Unresolved(err) {
+		return principal.Principal{}, err
+	}
+	return pr, nil
 }
 
 // reviewableLocales is the project's target languages the user may review:
 // the review permission as the principal resolver resolves it, narrowed by an
 // API token's scopes, then by the languages the permission reaches.
-func (s *Server) reviewableLocales(ctx context.Context, userID string, ws *platauth.Workspace, p *store.Project, scopes string) []string {
-	may, languages := s.reviewReach(ctx, userID, ws, p, scopes)
-	if !may {
-		return nil
+func (s *Server) reviewableLocales(ctx context.Context, userID string, ws *platauth.Workspace, p *store.Project, scopes string) ([]string, error) {
+	may, languages, err := s.reviewReach(ctx, userID, ws, p, scopes)
+	if err != nil || !may {
+		return nil, err
 	}
 	var out []string
 	for _, l := range p.TargetLanguages {
@@ -316,7 +328,7 @@ func (s *Server) reviewableLocales(ctx context.Context, userID string, ws *plata
 			out = append(out, string(l))
 		}
 	}
-	return out
+	return out, nil
 }
 
 // sourceApprovalsWaiting counts the open proposed approvals of the project's
@@ -326,7 +338,10 @@ func (s *Server) sourceApprovalsWaiting(ctx context.Context, userID string, ws *
 	if s.SourceProposalStore == nil || p.DefaultSourceLanguage == "" {
 		return 0, nil
 	}
-	may, languages := s.reviewReach(ctx, userID, ws, p, scopes)
+	may, languages, err := s.reviewReach(ctx, userID, ws, p, scopes)
+	if err != nil {
+		return 0, err
+	}
 	if !may || (len(languages) > 0 && !slices.Contains(languages, string(p.DefaultSourceLanguage))) {
 		return 0, nil
 	}
@@ -336,7 +351,7 @@ func (s *Server) sourceApprovalsWaiting(ctx context.Context, userID string, ws *
 // reviewReach reports whether the user holds the review permission in the
 // project, as the principal resolver resolves it and an API token's scopes
 // narrow it, and the languages it reaches (empty: every language).
-func (s *Server) reviewReach(ctx context.Context, userID string, ws *platauth.Workspace, p *store.Project, scopes string) (bool, []string) {
-	pr := s.inboxPrincipal(ctx, userID, ws, p, scopes)
-	return pr.Project.Has(platauth.PermReview), pr.Languages
+func (s *Server) reviewReach(ctx context.Context, userID string, ws *platauth.Workspace, p *store.Project, scopes string) (bool, []string, error) {
+	pr, err := s.inboxPrincipal(ctx, userID, ws, p, scopes)
+	return pr.Project.Has(platauth.PermReview), pr.Languages, err
 }

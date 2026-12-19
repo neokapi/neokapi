@@ -1,0 +1,192 @@
+package server
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"net/http"
+
+	"github.com/labstack/echo/v5"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	"github.com/neokapi/neokapi/bowrain/principal"
+	bstore "github.com/neokapi/neokapi/bowrain/store"
+)
+
+// errConnectorProject reports a caller who may not manage connectors on a
+// project the use affects: the one it names, or the one the connector is
+// bound to.
+var errConnectorProject = fmt.Errorf("%w: you need the manage_connectors permission on the project the connector belongs to and on the project you use it for", principal.ErrNotPermitted)
+
+// errConnectorPermissions reports that the caller's permissions on a project
+// the use affects could not be read. Nothing was learned about the caller.
+var errConnectorPermissions = errors.New("your permissions could not be read; try again")
+
+// checkConnectorUse has the connector service ask connectorUse before every
+// use of a live connector, from the REST routes, gRPC and MCP alike.
+func (s *Server) checkConnectorUse() {
+	if s.Services != nil && s.Services.Connector != nil {
+		s.Services.Connector.SetUseCheck(s.connectorUse)
+	}
+}
+
+// connectorUse judges a use of a connector: a fetch into or a publish from
+// projectID, or for an empty one, a use on the connector's own account. The
+// project and the one the connector is bound to are both affected, so the
+// caller needs manage_connectors on each. The server uses a connector for the
+// project it is bound to and no other, and says so with the system principal
+// of that project (principal.SystemOf). A context that carries neither a
+// member nor that is refused.
+func (s *Server) connectorUse(ctx context.Context, workspaceID, connectorID, projectID string) error {
+	bound, err := s.connectorBinding(ctx, workspaceID, connectorID)
+	if err != nil {
+		return err
+	}
+	if s.AuthStore == nil {
+		return nil
+	}
+	own, _ := principal.FromContext(ctx)
+	if own.Kind == principal.System {
+		if bound != "" && bound == own.ProjectID && (projectID == "" || projectID == bound) {
+			return nil
+		}
+		return errConnectorProject
+	}
+	if own.UserID == "" {
+		return errConnectorProject
+	}
+	for _, id := range []string{projectID, bound} {
+		if id == "" {
+			continue
+		}
+		if err := s.mayManageConnectors(ctx, own, workspaceID, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// connectorRemoval judges removing a connector: the caller needs
+// manage_connectors on the project it is bound to. A config whose secrets no
+// longer decrypt can still be removed, and so can a connector whose project is
+// gone.
+func (s *Server) connectorRemoval(ctx context.Context, workspaceID, connectorID string) error {
+	bound, err := s.connectorBinding(ctx, workspaceID, connectorID, bstore.WithRedactedSecrets())
+	if err != nil {
+		return err
+	}
+	if bound == "" || s.AuthStore == nil {
+		return nil
+	}
+	own, _ := principal.FromContext(ctx)
+	if own.UserID == "" {
+		return errConnectorProject
+	}
+	if s.ContentStore != nil {
+		if _, err := s.ContentStore.GetProject(ctx, bound); errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+	}
+	return s.mayManageConnectors(ctx, own, workspaceID, bound)
+}
+
+// mayManageConnectors refuses a member without manage_connectors on a project
+// of the workspace.
+func (s *Server) mayManageConnectors(ctx context.Context, own principal.Principal, workspaceID, projectID string) error {
+	if projectID == own.ProjectID && own.Project.Has(platauth.PermManageConnectors) {
+		return nil
+	}
+	p, err := s.principalOn(ctx, own, workspaceID, projectID)
+	switch {
+	case errors.Is(err, principal.ErrNoMember):
+		return errConnectorProject
+	case err != nil:
+		return fmt.Errorf("%w: %w", errConnectorPermissions, err)
+	case !p.Project.Has(platauth.PermManageConnectors):
+		return errConnectorProject
+	}
+	return nil
+}
+
+// connectorBinding is the project a connector is bound to, empty for none.
+// The stored config decides. A config that cannot be read, or decrypted
+// unless opts blank its secrets, is an error. The live instance answers for a
+// connector with no stored row.
+func (s *Server) connectorBinding(ctx context.Context, workspaceID, connectorID string, opts ...bstore.GetOption) (string, error) {
+	if s.ConnectorConfigStore != nil {
+		cfg, err := s.ConnectorConfigStore.Get(ctx, workspaceID, connectorID, opts...)
+		if err == nil {
+			return cfg.Config["project_id"], nil
+		}
+		if !errors.Is(err, bstore.ErrConnectorConfigNotFound) {
+			return "", fmt.Errorf("read the connector's config: %w", err)
+		}
+	}
+	if s.Services == nil || s.Services.Connector == nil {
+		return "", nil
+	}
+	return s.Services.Connector.BoundProject(workspaceID, connectorID), nil
+}
+
+// principalOn resolves the caller on another project of the workspace, with
+// the token's scopes and the session's grant applied again. A project outside
+// the workspace is principal.ErrNoMember.
+func (s *Server) principalOn(ctx context.Context, own principal.Principal, workspaceID, projectID string) (principal.Principal, error) {
+	if s.ContentStore == nil {
+		return principal.Principal{}, principal.ErrNoMember
+	}
+	proj, err := s.ContentStore.GetProject(ctx, projectID)
+	switch {
+	case errors.Is(err, sql.ErrNoRows), err == nil && (proj == nil || proj.WorkspaceID != workspaceID):
+		return principal.Principal{}, principal.ErrNoMember
+	case err != nil:
+		return principal.Principal{}, err
+	}
+	p, err := s.resolveCaller(ctx, caller{userID: own.UserID, tokenID: own.TokenID}, workspaceID, projectID)
+	if err != nil {
+		return principal.Principal{}, err
+	}
+	if own.Session != "" {
+		if s.SessionStore == nil {
+			return principal.Principal{}, principal.ErrNoMember
+		}
+		grant, err := GetSessionGrant(ctx, s.SessionStore, own.Session)
+		if err != nil {
+			return principal.Principal{}, fmt.Errorf("read the session's grant: %w", err)
+		}
+		if grant == nil {
+			return principal.Principal{}, principal.ErrNoMember
+		}
+		p = narrowBySession(p, own.Session, grant, projectID)
+	}
+	return p, nil
+}
+
+// connectorRefusal answers a use connectorUse refused with a 403, and one it
+// could not judge with a 503. It returns nil for any other error, and for
+// none.
+func (s *Server) connectorRefusal(c *echo.Context, err error) error {
+	if errors.Is(err, errConnectorPermissions) {
+		return permissionsUnavailable(c, err)
+	}
+	if !errors.Is(err, errConnectorProject) {
+		return nil
+	}
+	s.emitAuthzDenied(c, platauth.PermManageConnectors, "connector_project")
+	_ = apiErr(c, http.StatusForbidden, errConnectorProject.Error())
+	return errAccessDenied
+}
+
+// connectorStatusErr is the gRPC status of a failed fetch or publish.
+func connectorStatusErr(call string, err error) error {
+	if errors.Is(err, errConnectorProject) {
+		return status.Error(codes.PermissionDenied, errConnectorProject.Error())
+	}
+	if errors.Is(err, errConnectorPermissions) {
+		return status.Error(codes.Unavailable, errConnectorPermissions.Error())
+	}
+	return status.Errorf(codes.Internal, "%s: %v", call, err)
+}

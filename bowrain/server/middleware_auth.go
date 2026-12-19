@@ -498,6 +498,24 @@ func workspaceLookupUnavailable(c *echo.Context, op, wsSlug string, err error) e
 	return apiErr(c, http.StatusServiceUnavailable, codeWorkspaceLookupFailed)
 }
 
+// permissionsUnavailable answers a request whose caller's permissions could
+// not be read with a 503, as workspaceLookupUnavailable does, and returns
+// errAnswered.
+func permissionsUnavailable(c *echo.Context, err error) error {
+	level := slog.LevelError
+	if c.Request().Context().Err() != nil {
+		level = slog.LevelInfo // the client went away
+	}
+	slog.Log(c.Request().Context(), level, "permission resolution failed",
+		"path", c.Path(), "reference", apierror.RequestID(c), "error", err)
+	_ = apiErr(c, http.StatusServiceUnavailable, codePermissionsLookupFailed)
+	return errAnswered
+}
+
+// codePermissionsLookupFailed is the stable code for a permission lookup that
+// could not be completed.
+const codePermissionsLookupFailed = "permissions_lookup_failed"
+
 // codeWorkspaceLookupFailed is the stable code for a workspace or membership
 // lookup that could not be completed.
 const codeWorkspaceLookupFailed = "workspace_lookup_failed"
@@ -575,7 +593,9 @@ func (s *Server) requireRole(c *echo.Context, allowed ...platauth.Role) error {
 //
 // Deny rules, suspended custody and an API token's scopes narrow the result,
 // and a tool never holds review. A token whose scopes cannot be read is
-// refused here (403), so no request runs with its role's full permissions.
+// refused here (403), so no request runs with its role's full permissions. A
+// store that cannot answer is a 503: nothing was learned about the caller, so
+// the request is not refused and no denial is recorded.
 // Routes outside WorkspaceAccessMiddleware (the flat sync routes) are
 // resolved through the project's workspace.
 func (s *Server) ProjectAccessMiddleware() echo.MiddlewareFunc {
@@ -666,6 +686,10 @@ func (s *Server) ProjectAccessMiddleware() echo.MiddlewareFunc {
 				return c.JSON(http.StatusForbidden, ErrorResponse{
 					Error: "the api token's scopes cannot be read; issue a new token", Code: codeTokenScopesUnreadable,
 				})
+			}
+			if principal.Unresolved(err) {
+				_ = permissionsUnavailable(c, err)
+				return nil
 			}
 			if p.CustodyLapsed {
 				s.recordCustodyLapse(c, p.Coordinates)
