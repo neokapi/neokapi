@@ -1362,3 +1362,35 @@ func TestService_AssetsApplyAsOneBatch(t *testing.T) {
 		assert.Equal(t, "the ledger refused the batch", op.Error.Message)
 	}
 }
+
+// standingCheck reports one standing failing finding on every changed
+// edition, and nothing about the text.
+type standingCheck struct{}
+
+func (standingCheck) Check(_ context.Context, changes []change.EditionChange) ([]change.CheckOutcome, string, error) {
+	out := make([]change.CheckOutcome, len(changes))
+	for i := range changes {
+		out[i].Standing = []change.Finding{{Rule: "voice.unresolved.voice", Message: "the bound voice is not held", Fails: true}}
+	}
+	return out, "gov_1", nil
+}
+
+// A standing finding is reported once per document and never refuses the
+// change: no edit of the edition changes it.
+func TestService_CommitCheckStandingFindings(t *testing.T) {
+	h := newMemHome(map[string][]memBlock{"a": {textBlock("one", "First"), textBlock("two", "Second")}})
+	svc := newMemService(h, change.WithCommitCheck(standingCheck{}))
+	one, two := readBlock(t, svc, "a", "one"), readBlock(t, svc, "a", "two")
+	res, err := svc.Apply(context.Background(), change.Set{Ops: []change.Op{
+		edit(one.Ref, one.Rev, "First, edited"), edit(two.Ref, two.Rev, "Second, edited"),
+	}}, svcPerson)
+	require.NoError(t, err)
+	require.Equal(t, change.SetApplied, res.Status, "%+v", res.Ops)
+	require.Len(t, res.Docs, 1)
+	require.Len(t, res.Docs[0].Findings, 1, "the standing finding is listed once for the document")
+	f := res.Docs[0].Findings[0]
+	assert.Equal(t, "voice.unresolved.voice", f.Rule)
+	assert.True(t, f.Fails)
+	require.NotNil(t, f.At)
+	assert.Equal(t, "one", f.At.Block)
+}

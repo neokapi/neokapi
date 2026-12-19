@@ -31,7 +31,9 @@ func (r *recordingRecipeChanges) PendingRecipeChanges(context.Context, string) (
 	return r.proposed, nil
 }
 
-func (r *recordingRecipeChanges) MarkRecipeChangeApplied(context.Context, string) error { return nil }
+func (r *recordingRecipeChanges) MarkRecipeChangeApplied(context.Context, string, string) error {
+	return nil
+}
 
 // approveAxis posts one approval at the given project and returns the recorder,
 // so each case reads as the request it makes.

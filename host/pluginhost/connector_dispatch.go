@@ -3,6 +3,7 @@
 package pluginhost
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -62,8 +63,8 @@ type SourceConnectorCall struct {
 	// commit its content is built from.
 	Origin venue.OverlayOrigin
 	Head   string
-	// JSON makes pull print its result as one JSON object (--json) rather
-	// than as lines of text.
+	// JSON makes push and pull print their result as one JSON object (--json)
+	// rather than as lines of text.
 	JSON bool
 	// LastKnown is the file pull keeps the last known translations in
 	// (--last-known). Empty keeps them in the checkout's sync state.
@@ -130,8 +131,10 @@ func (g *genericSourceConnectorDispatcher) Prepare(op string, args []string) (So
 	if err := flags.Parse(args); err != nil {
 		return call, fmt.Errorf("kapi %s did not run: %w. kapi %s --help lists the flags it takes", op, err, op)
 	}
-	if op == "pull" {
+	if op == "pull" || op == "push" {
 		call.JSON, _ = flags.GetBool("json")
+	}
+	if op == "pull" {
 		if err := resolveBundle(&call); err != nil {
 			return call, err
 		}
@@ -288,7 +291,11 @@ func (g *genericSourceConnectorDispatcher) Dispatch(ctx context.Context, client 
 		if err := streamHonoured("push", call.Stream, resp.GetStream()); err != nil {
 			return err
 		}
-		if report := resp.GetReport(); report != "" {
+		if call.JSON {
+			if err := printPushJSON(os.Stdout, os.Stderr, resp); err != nil {
+				return err
+			}
+		} else if report := resp.GetReport(); report != "" {
 			fmt.Print(report)
 		} else {
 			fmt.Printf("pushed %d blocks (%d words) across %d files; uploaded: %d; assets: %d; push_id: %s\n",
@@ -514,6 +521,37 @@ func nonNil(list []connector.UnwrittenEdition) []connector.UnwrittenEdition {
 		return []connector.UnwrittenEdition{}
 	}
 	return list
+}
+
+// printPushJSON writes a push's result to w as one JSON object. What the
+// project's automations printed is in the text report alone, so a push one of
+// them failed writes that report to errw. A daemon older than the JSON report
+// answers with its counts, which make a shorter object under the same names.
+func printPushJSON(w, errw io.Writer, resp *pb.PushResponse) error {
+	if resp.GetAutomationError() != "" {
+		fmt.Fprint(errw, resp.GetReport())
+	}
+	raw := []byte(resp.GetReportJson())
+	if len(raw) == 0 {
+		var err error
+		if raw, err = json.Marshal(map[string]any{
+			"blocks_pushed":   resp.GetBlocksPushed(),
+			"blocks_uploaded": resp.GetBlocksUploaded(),
+			"word_count":      resp.GetWordCount(),
+			"files_scanned":   resp.GetFilesScanned(),
+			"ingest":          resp.GetIngest(),
+			"stream":          resp.GetStream(),
+		}); err != nil {
+			return fmt.Errorf("render the push report: %w", err)
+		}
+	}
+	var out bytes.Buffer
+	if err := json.Indent(&out, raw, "", "  "); err != nil {
+		return fmt.Errorf("read the push report: %w", err)
+	}
+	out.WriteByte('\n')
+	_, err := out.WriteTo(w)
+	return err
 }
 
 // printPushExtras reports the parts of a push that are not blocks: the media

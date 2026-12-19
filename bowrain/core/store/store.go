@@ -305,10 +305,6 @@ type PushApplier interface {
 	// itemName) would write it, read on the push's transaction. A push writes
 	// only the blocks it reports false for.
 	UnchangedBlocks(ctx context.Context, projectID, stream, itemName string, blocks []*model.Block) ([]bool, error)
-	// JudgedBlocks reads the stream's blocks of items, and the ones with ids,
-	// with their translations. It holds the stream's write lock, so what it
-	// reads stands until the push commits, and the review gate judges by it.
-	JudgedBlocks(ctx context.Context, projectID, stream string, items, ids []string) ([]*venue.StoredBlock, error)
 	SetBlockOrder(ctx context.Context, projectID, stream, itemName string, keys []string) error
 	PruneItemBlocks(ctx context.Context, projectID, stream, itemName string, keep []string) (int, error)
 	UpsertUnitDecisions(ctx context.Context, projectID, stream string, decisions []venue.UnitDecision) (int, error)
@@ -343,6 +339,17 @@ type PushApplier interface {
 	// written. It returns how many rows it named.
 	RecordDirector(ctx context.Context, projectID, stream, member string) (int, error)
 	GetItem(ctx context.Context, projectID, stream, itemName string) (*Item, error)
+
+	// The reads a push is judged from, on its transaction once its files
+	// have moved and returned: the rows, the decisions on the named units,
+	// who wrote each translation by hand, and the last author of each
+	// translation (TargetAuthorStore). The review gate reads nothing about
+	// the content on a connection of its own.
+	GetBlocks(ctx context.Context, query BlockQuery) ([]*venue.StoredBlock, error)
+	UnitDecisionsOf(ctx context.Context, projectID, stream string, units []ItemUnit) ([]venue.UnitDecision, error)
+	EditionWriters(ctx context.Context, projectID, stream string, items []string) ([]EditionWriter, error)
+	LastTargetAuthors(ctx context.Context, projectID, stream string, blockIDs, locales []string) (map[TargetRef]string, error)
+
 	GetCollectionByName(ctx context.Context, projectID, name, stream string) (*Collection, error)
 	GetDefaultCollection(ctx context.Context, projectID string) (*Collection, error)
 
@@ -394,6 +401,28 @@ type PushApplier interface {
 	// the declared tree does not mention.
 	RenameItem(ctx context.Context, projectID, stream, itemID, newName string) error
 	DeleteItem(ctx context.Context, projectID, stream, itemName string) error
+
+	// RetireItems hides items of main whose source file is gone, and keeps
+	// everything about them: blocks, translations, notes, history and
+	// decisions. No read of main returns them afterwards. It returns how many
+	// of the named items it retired; a name main does not hold is skipped.
+	// Only main retires, so it takes no stream.
+	//
+	// ReturnItem brings an item of main back for the blocks that arrive at
+	// its path, before they are written, and reports what returned. blocks is
+	// everything that arrives for the item, so two blocks with the same words
+	// each take their own retired one. A block that returns keeps its id, its
+	// translations and its history, under the key it arrives with.
+	RetireItems(ctx context.Context, projectID string, names []string) (int, error)
+	ReturnItem(ctx context.Context, projectID, itemName string, blocks []*model.Block) (ItemReturn, error)
+}
+
+// RetiredItemStore is the optional capability of retiring items
+// (PushApplier.RetireItems). A store without it has none.
+type RetiredItemStore interface {
+	// RetiredAmong returns which of the named items of a project's main
+	// stream are retired, sorted.
+	RetiredAmong(ctx context.Context, projectID string, names []string) ([]string, error)
 }
 
 // PushApplyStore is the optional capability of applying a whole push as one

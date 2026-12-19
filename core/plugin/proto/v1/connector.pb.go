@@ -569,7 +569,10 @@ type PushResponse struct {
 	// the content landed. The dispatcher prints the report, then fails.
 	AutomationError string `protobuf:"bytes,18,opt,name=automation_error,json=automationError,proto3" json:"automation_error,omitempty"`
 	// The stream the push went to.
-	Stream        string `protobuf:"bytes,19,opt,name=stream,proto3" json:"stream,omitempty"`
+	Stream string `protobuf:"bytes,19,opt,name=stream,proto3" json:"stream,omitempty"`
+	// What the push did, as the JSON object `kapi push --json` prints. Empty
+	// when nothing was pushed, and from a daemon older than the field.
+	ReportJson    string `protobuf:"bytes,20,opt,name=report_json,json=reportJson,proto3" json:"report_json,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -733,6 +736,13 @@ func (x *PushResponse) GetAutomationError() string {
 func (x *PushResponse) GetStream() string {
 	if x != nil {
 		return x.Stream
+	}
+	return ""
+}
+
+func (x *PushResponse) GetReportJson() string {
+	if x != nil {
+		return x.ReportJson
 	}
 	return ""
 }
@@ -1364,7 +1374,7 @@ const file_core_plugin_proto_v1_connector_proto_rawDesc = "" +
 	"\x13overlay_origin_kind\x18\b \x01(\tR\x11overlayOriginKind\x12,\n" +
 	"\x12overlay_origin_ref\x18\t \x01(\tR\x10overlayOriginRef\x12!\n" +
 	"\foverlay_head\x18\n" +
-	" \x01(\tR\voverlayHeadJ\x04\b\a\x10\bR\fpull_request\"\xc3\x05\n" +
+	" \x01(\tR\voverlayHeadJ\x04\b\a\x10\bR\fpull_request\"\xe4\x05\n" +
 	"\fPushResponse\x12#\n" +
 	"\rblocks_pushed\x18\x01 \x01(\x05R\fblocksPushed\x12#\n" +
 	"\rassets_pushed\x18\x02 \x01(\x05R\fassetsPushed\x12#\n" +
@@ -1387,7 +1397,9 @@ const file_core_plugin_proto_v1_connector_proto_rawDesc = "" +
 	"\x11terminology_error\x18\x10 \x01(\tR\x10terminologyError\x12\x16\n" +
 	"\x06report\x18\x11 \x01(\tR\x06report\x12)\n" +
 	"\x10automation_error\x18\x12 \x01(\tR\x0fautomationError\x12\x16\n" +
-	"\x06stream\x18\x13 \x01(\tR\x06stream\"\x97\x02\n" +
+	"\x06stream\x18\x13 \x01(\tR\x06stream\x12\x1f\n" +
+	"\vreport_json\x18\x14 \x01(\tR\n" +
+	"reportJson\"\x97\x02\n" +
 	"\vPullRequest\x127\n" +
 	"\aproject\x18\x01 \x01(\v2\x1d.neokapi.plugin.v1.ProjectRefR\aproject\x12\x18\n" +
 	"\alocales\x18\x02 \x03(\tR\alocales\x12\x14\n" +

@@ -152,3 +152,25 @@ func TestChangesetURLDegradesWithoutAServerBase(t *testing.T) {
 		})
 	}
 }
+
+// A run whose push left governed terms waiting names them, the change-set
+// and its review link, in text and as the change-set record under --json.
+func TestReportConceptPushNamesWhatWaits(t *testing.T) {
+	res := &PushConceptsResult{
+		Waiting: []string{"banword"}, ChangesetID: "cs-9", ChangesetURL: "https://bowrain.cloud/acme/context/changes/cs-9",
+	}
+
+	var stdout, stderr bytes.Buffer
+	require.NoError(t, reportConceptPush(reportCmd(&stdout, &stderr), nil, res, false))
+	assert.Contains(t, stderr.String(), "1 term waits for review in change-set cs-9: banword. It takes effect when it merges.")
+	assert.Contains(t, stderr.String(), "Review it at https://bowrain.cloud/acme/context/changes/cs-9")
+
+	stdout.Reset()
+	stderr.Reset()
+	require.NoError(t, reportConceptPush(reportCmd(&stdout, &stderr), nil, res, true))
+	var record map[string]any
+	require.NoError(t, json.Unmarshal(stdout.Bytes(), &record))
+	assert.Equal(t, "changeset", record["type"])
+	assert.Equal(t, "cs-9", record["changeset_id"])
+	assert.Equal(t, []any{"banword"}, record["waiting"])
+}

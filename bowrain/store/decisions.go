@@ -66,6 +66,117 @@ func resolveItemIDPg(ctx context.Context, tx Runner, projectID, stream, itemName
 	return itemID, nil
 }
 
+// decisionReadBatch is how many records one read of the item ids or of the
+// stored rows covers.
+const decisionReadBatch = 1000
+
+// resolveItemIDsPg is resolveItemIDPg for every item a batch of decisions
+// names: one read for each thousand names, and a row minted for each name the
+// stream does not hold yet. The empty name maps to the empty id.
+func resolveItemIDsPg(ctx context.Context, tx Runner, projectID, stream string, decisions []venue.UnitDecision) (map[string]string, error) {
+	out := map[string]string{"": ""}
+	var names []string
+	for _, d := range decisions {
+		if _, seen := out[d.ItemName]; !seen && d.Unit != "" && d.Variant != "" {
+			out[d.ItemName] = ""
+			names = append(names, d.ItemName)
+		}
+	}
+	for lo := 0; lo < len(names); lo += decisionReadBatch {
+		hi := min(lo+decisionReadBatch, len(names))
+		rows, err := tx.QueryContext(ctx,
+			`SELECT name, id FROM items WHERE project_id=$1 AND stream=$2 AND name = ANY($3)`,
+			projectID, stream, names[lo:hi])
+		if err != nil {
+			return nil, fmt.Errorf("resolve the items of the decisions: %w", err)
+		}
+		for rows.Next() {
+			var name, itemID string
+			if err := rows.Scan(&name, &itemID); err != nil {
+				rows.Close()
+				return nil, fmt.Errorf("scan item: %w", err)
+			}
+			out[name] = itemID
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return nil, fmt.Errorf("resolve the items of the decisions: %w", err)
+		}
+	}
+	for _, name := range names {
+		if out[name] != "" {
+			continue
+		}
+		itemID, err := resolveItemIDPg(ctx, tx, projectID, stream, name)
+		if err != nil {
+			return nil, err
+		}
+		out[name] = itemID
+	}
+	return out, nil
+}
+
+// heldKey is a unit_decisions row's key within one project and stream.
+type heldKey struct{ itemID, unit, variant string }
+
+// heldDecision is a stored row as the upsert compares it.
+type heldDecision struct {
+	decision  venue.UnitDecision
+	tally     platstore.RejectionTally
+	verdictAt sql.NullTime
+}
+
+// heldDecisionsPg reads the stored row of every unit a batch of decisions
+// names: one read for each thousand records.
+func heldDecisionsPg(ctx context.Context, tx Runner, projectID, stream string, itemIDs map[string]string, decisions []venue.UnitDecision) (map[heldKey]heldDecision, error) {
+	out := map[heldKey]heldDecision{}
+	var items, units, variants []string
+	seen := map[heldKey]bool{}
+	for _, d := range decisions {
+		if d.Unit == "" || d.Variant == "" {
+			continue
+		}
+		k := heldKey{itemID: itemIDs[d.ItemName], unit: d.Unit, variant: d.Variant}
+		if seen[k] {
+			continue
+		}
+		seen[k] = true
+		items, units, variants = append(items, k.itemID), append(units, k.unit), append(variants, k.variant)
+	}
+	for lo := 0; lo < len(units); lo += decisionReadBatch {
+		hi := min(lo+decisionReadBatch, len(units))
+		rows, err := tx.QueryContext(ctx,
+			`SELECT d.item_id, d.unit, d.variant, d.status, d.revision, d.basis, d.review_state, d.decided_by, d.decided_at,
+				d.note, d.reasons, d.agent_host, d.parked, d.assignee, d.governing_fingerprint, d.updated,
+				d.rejection_basis, d.rejection_count, d.verdict_at
+			 FROM unit_decisions d
+			 JOIN unnest($3::text[], $4::text[], $5::text[]) AS k(item_id, unit, variant)
+			   ON d.item_id = k.item_id AND d.unit = k.unit AND d.variant = k.variant
+			 WHERE d.project_id=$1 AND d.stream=$2`,
+			projectID, stream, items[lo:hi], units[lo:hi], variants[lo:hi])
+		if err != nil {
+			return nil, fmt.Errorf("read the stored decisions: %w", err)
+		}
+		for rows.Next() {
+			var k heldKey
+			var h heldDecision
+			old := &h.decision
+			if err := rows.Scan(&k.itemID, &k.unit, &k.variant, &old.Status, &old.Revision, &old.Basis, &old.ReviewState, &old.DecidedBy,
+				&old.DecidedAt, &old.Note, reasonsInto(&old.Reasons), &old.AgentHost, &old.Parked, &old.Assignee, &old.GoverningFingerprint, &old.Updated,
+				&h.tally.Basis, &h.tally.Count, &h.verdictAt); err != nil {
+				rows.Close()
+				return nil, fmt.Errorf("scan stored decision: %w", err)
+			}
+			out[k] = h
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return nil, fmt.Errorf("read the stored decisions: %w", err)
+		}
+	}
+	return out, nil
+}
+
 // DecisionUnchanged reports whether an incoming decision carries nothing the
 // stored row does not already say: the idempotency test for re-pushes. Shared
 // with the SQLite store so the two backends cannot disagree on what counts as
@@ -157,35 +268,22 @@ func upsertDecisionsGivenAt(ctx context.Context, tx Runner, projectID, stream st
 	if reviewer != "" {
 		reviewedAt = &now
 	}
+	itemIDs, err := resolveItemIDsPg(ctx, tx, projectID, stream, decisions)
+	if err != nil {
+		return 0, err
+	}
+	held, err := heldDecisionsPg(ctx, tx, projectID, stream, itemIDs, decisions)
+	if err != nil {
+		return 0, err
+	}
 	for i, d := range decisions {
 		if d.Unit == "" || d.Variant == "" {
 			continue
 		}
-
-		itemID, err := resolveItemIDPg(ctx, tx, projectID, stream, d.ItemName)
-		if err != nil {
-			return changed, err
-		}
-
-		var old venue.UnitDecision
-		var tally platstore.RejectionTally
-		var haveOld bool
-		row := tx.QueryRowContext(ctx,
-			`SELECT status, revision, basis, review_state, decided_by, decided_at, note, reasons, agent_host, parked, assignee,
-				governing_fingerprint, updated, rejection_basis, rejection_count, verdict_at
-			 FROM unit_decisions
-			 WHERE project_id=$1 AND stream=$2 AND item_id=$3 AND unit=$4 AND variant=$5`,
-			projectID, stream, itemID, d.Unit, d.Variant)
-		var oldVerdictAt sql.NullTime
-		switch err := row.Scan(&old.Status, &old.Revision, &old.Basis, &old.ReviewState, &old.DecidedBy,
-			&old.DecidedAt, &old.Note, reasonsInto(&old.Reasons), &old.AgentHost, &old.Parked, &old.Assignee, &old.GoverningFingerprint, &old.Updated,
-			&tally.Basis, &tally.Count, &oldVerdictAt); {
-		case err == nil:
-			haveOld = true
-		case err == sql.ErrNoRows:
-		default:
-			return changed, fmt.Errorf("read decision %s/%s: %w", d.Unit, d.Variant, err)
-		}
+		itemID := itemIDs[d.ItemName]
+		key := heldKey{itemID: itemID, unit: d.Unit, variant: d.Variant}
+		prior, haveOld := held[key]
+		old, tally, oldVerdictAt := prior.decision, prior.tally, prior.verdictAt
 		d.Reasons = venue.NormalizeReasons(d.Reasons)
 		// A client older than agent_host folds the agent host into the
 		// note; the store keeps the note as the person typed it and the host
@@ -265,6 +363,9 @@ func upsertDecisionsGivenAt(ctx context.Context, tx Runner, projectID, stream st
 				ItemName: d.ItemName, Unit: d.Unit, Variant: d.Variant, VerdictAt: FormatVerdictAt(verdictAt.Time),
 			})
 		}
+		// A later record of the same unit in this batch is judged against
+		// the row as this one left it.
+		held[key] = heldDecision{decision: d, tally: tally, verdictAt: verdictAt}
 
 		// Resolve the stored block the unit names. A decision for content this
 		// store has never held stays ledger-only and heals when the content

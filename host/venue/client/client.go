@@ -252,6 +252,13 @@ type PushStatusResponse struct {
 	// VoiceLeft names the voice profiles the push carried that the venue
 	// already holds, and left as it holds them (venue.PushParts.VoiceLeft).
 	VoiceLeft []string `json:"voice_left,omitempty"`
+
+	// Retired, Returned and Outside are venue.PushParts' own: the files the
+	// push found gone, those it brought back, and what the venue holds that
+	// the recipe does not mention.
+	Retired  []string           `json:"retired,omitempty"`
+	Returned []string           `json:"returned,omitempty"`
+	Outside  *venue.PushOutside `json:"outside_recipe,omitempty"`
 }
 
 // BlockContent represents a block with its translations from the server.
@@ -1145,7 +1152,10 @@ type AssetInput struct {
 // AssetUploadURLResponse is the response from the upload-url endpoint.
 type AssetUploadURLResponse struct {
 	UploadURL string `json:"upload_url,omitempty"`
-	Exists    bool   `json:"exists"`
+	// UploadHeaders must be sent with the upload when present: the URL is
+	// signed with them.
+	UploadHeaders map[string]string `json:"upload_headers,omitempty"`
+	Exists        bool              `json:"exists"`
 }
 
 // AssetResponse is the API response for an asset.
@@ -1177,6 +1187,9 @@ func (c *Client) GetAssetUploadURL(ctx context.Context, blobKey, contentType str
 		"blob_key":     blobKey,
 		"content_type": contentType,
 		"size":         size,
+		// The upload sends the checksum headers the URL comes with, so the
+		// store takes only the bytes blobKey names.
+		"checksum": "sha256",
 	}
 	body, err := json.Marshal(payload)
 	if err != nil {

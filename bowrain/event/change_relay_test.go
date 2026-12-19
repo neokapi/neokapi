@@ -220,6 +220,53 @@ func TestChangeRelay_NonBlockingOnFullClient(t *testing.T) {
 	}
 }
 
+// Each workspace's clients receive that workspace's events only. An event
+// whose workspace cannot be resolved (a platform-wide event, or a project the
+// resolver does not know) reaches no client.
+func TestChangeRelay_DeliversOnlyTheClientsWorkspace(t *testing.T) {
+	bus := NewChannelEventBus()
+	defer bus.Close()
+	relay := NewChangeRelay(bus, fakeResolver{"proj-1": "ws-1", "proj-2": "ws-2"})
+	defer relay.Close()
+
+	_, one := relay.Subscribe("ws-1", "")
+	_, two := relay.Subscribe("ws-2", "")
+	_, foreign := relay.Subscribe("ws-1", "proj-2")
+
+	// Not deliverable: no workspace, an unknown project, another workspace's
+	// project for a client of ws-1.
+	bus.Publish(platev.Event{Type: platev.EventAuthLogin, Actor: "user-1"})
+	bus.Publish(platev.Event{Type: platev.EventBlockUpdated, ProjectID: "unknown", Data: map[string]string{"block_id": "lost"}})
+	// Workspace events: by the event's own workspace, and by its project.
+	bus.Publish(platev.Event{Type: platev.EventMemberAdded, WorkspaceID: "ws-2", Actor: "user-2"})
+	bus.Publish(platev.Event{Type: platev.EventBlockUpdated, ProjectID: "proj-2", Data: map[string]string{"block_id": "b2"}})
+	bus.Publish(platev.Event{Type: platev.EventMemberAdded, WorkspaceID: "ws-1", Actor: "user-1"})
+
+	got := func(ch <-chan ChangeEvent, n int) []string {
+		var types []string
+		for range n {
+			ce, ok := recvOne(t, ch)
+			require.True(t, ok)
+			types = append(types, ce.Type+"/"+ce.BlockID)
+		}
+		return types
+	}
+	assert.Equal(t, []string{"member.added/"}, got(one, 1))
+	assert.Equal(t, []string{"member.added/", "block.updated/b2"}, got(two, 2))
+
+	// The last event published reached ws-1, so anything else meant for these
+	// clients is queued by now.
+	select {
+	case ce := <-one:
+		t.Fatalf("workspace ws-1 received %+v", ce)
+	case ce := <-two:
+		t.Fatalf("workspace ws-2 received %+v", ce)
+	case ce := <-foreign:
+		t.Fatalf("a client of ws-1 received a ws-2 project's event %+v", ce)
+	default:
+	}
+}
+
 // A client narrowed to a project of another workspace receives nothing.
 func TestChangeRelay_ProjectOfAnotherWorkspace(t *testing.T) {
 	bus := NewChannelEventBus()

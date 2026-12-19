@@ -83,7 +83,7 @@ func serverEntries(both, pg []matrixBackend, pushPerm platauth.Permission) []mat
 		{
 			ID: "S8.terms-keep", Routes: []string{"POST /api/v1/:ws/:id/terms/suggestions/:op/keep"},
 			Writes: "a kept terms suggestion", Submit: platauth.PermManageTerms, Govern: platauth.PermManageTerms,
-			Reaches: []effectReach{reachOwn}, Backends: pg,
+			Author: pTranslator, Reaches: []effectReach{reachOwn}, Backends: pg,
 			Drive: driveS8TermsKeep,
 		},
 		{

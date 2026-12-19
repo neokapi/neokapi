@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/neokapi/neokapi/bowrain/admission"
-	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/workspace"
 )
 
@@ -18,13 +17,9 @@ import (
 // A governed operation takes effect only once a judgement names it and no
 // verdict does, whoever stored it. Until then it is a suggestion.
 
-// Governed reports whether an operation is one the review gate decides: a
-// kind the registry marks judged (contextop.KindRule.Judged), a write to a
-// governed store or a governed context operation.
-func Governed(op workspace.Op) bool {
-	rule, err := contextop.RuleOf(op.Kind)
-	return err == nil && rule.Judged()
-}
+// Governed reports whether an operation is one the review gate decides
+// (admission.Governed).
+func Governed(op workspace.Op) bool { return admission.Governed(op) }
 
 // ReadJudged reads the governed operations of a project the gate has
 // admitted (admission.ReadJudged).

@@ -223,6 +223,23 @@ export interface ContextRuleExamples {
   complete: boolean;
 }
 
+/** What a change that waits for review does (contextReview). */
+export interface ContextApproval {
+  waiting: string[];
+  changes: ContextApprovalChange[];
+  digest: string;
+}
+
+/** One governed rule a waiting change changes; `before` or `after` is absent when it is added or removed. */
+export interface ContextApprovalChange {
+  kind: "term" | "do_not_translate" | "replaced_by" | "ledger" | "widened";
+  id?: string;
+  locale?: string;
+  text?: string;
+  before?: string;
+  after?: string;
+}
+
 /** One context item waiting for review (contextDeckCard). */
 export interface ContextCard {
   item: ContextItemRef;
@@ -234,6 +251,14 @@ export interface ContextCard {
    * back as `base_revision`, and the server refuses one without it.
    */
   base_revision?: string;
+  /**
+   * What keeping the card approves: the operations that wait for review to
+   * settle it, each governed rule they change, and a digest of those
+   * changes. A keep sends `waiting` and `digest` back as `approval`; the
+   * server refuses one without it, and refuses it as stale when the change
+   * differs from it.
+   */
+  approval?: ContextApproval;
   status?: "suggested" | "established" | "contested";
   term?: { term: string; replacement?: string; forms?: string[] };
   terms?: { text: string; locale: string; status?: string }[];
@@ -435,6 +460,8 @@ export interface ContextDecision {
   revision: string;
   /** The card's `base_revision`, which the decision acts at. */
   base_revision?: string;
+  /** What the card showed of a waiting change: its `approval` without the changes. */
+  approval?: { waiting: string[]; digest: string };
   /** Edit is never sent: an edit is a keep that carries `text`. */
   action: Exclude<ContextAction, "edit">;
   note?: string;

@@ -658,6 +658,12 @@ func (c *Connector) SetConceptBaseline(b *bproject.ConceptBaseline) {
 	c.baselineSet = true
 }
 
+// SetTermsProposal records what the push proposed of the project's governed
+// terms edits on the connector's in-memory sync cache, which Close saves.
+func (c *Connector) SetTermsProposal(p *bproject.TermsProposal) {
+	c.cache.TermsProposal = p
+}
+
 // ObserveTermsRef records the terms component a terminology pull observed on the
 // server, on the connector's in-memory refs. The same single Close() persists
 // it alongside the baseline it belongs with, for the same reason: two writers to
@@ -853,10 +859,12 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 	// deletion sends no block, so a payload of changes cannot express one.
 	localTree := venue.TreeFromBlocks(blockMap)
 
-	// A pattern this scan read no file under claims nothing about what is gone.
-	// The tree fetch above asked for the whole scope, so a file moved out from
-	// under such a pattern is still matched to the item it was.
-	scope = scope.Enumerated(localTree)
+	// What this push says about the files the venue holds and this checkout
+	// lacks. The tree fetch above asked for the whole scope, so a file moved
+	// out from under a pattern that now matches nothing is still the item it
+	// was.
+	missing := c.absences(ctx, scope, localTree, serverTree)
+	scope = missing.scope
 
 	var changed []itemBlock
 	var held map[string]struct{}
@@ -869,6 +877,11 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 			key := convergence.BlockKey(b)
 			switch {
 			case opts.Force, c.preview && held == nil:
+				changed = append(changed, itemBlock{itemName: itemName, block: b})
+			case held != nil && missing.fresh[itemName]:
+				// The venue has no item for this file: it is new, or it is
+				// back after the venue retired it. Text the venue holds in
+				// another file does not bring this one in.
 				changed = append(changed, itemBlock{itemName: itemName, block: b})
 			case held != nil:
 				// Content-addressed and global: a block that moved between
@@ -957,6 +970,9 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 			BlocksPushed: len(changed),
 			FilesScanned: len(hashMap),
 			WordCount:    pushWords,
+			Gone:         missing.gone,
+			Retired:      missing.gone,
+			Kept:         missing.kept,
 		}, nil
 	}
 
@@ -971,9 +987,9 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 	// produce, inside the scope this push declares, is exactly that case, and
 	// comparing the two trees is how it is seen. A push whose tree fetch failed
 	// cannot make that comparison and does not pretend to: it stays additive.
-	if len(changed) == 0 && !venueHoldsMoreThan(serverTree, localTree, scope) &&
+	if len(changed) == 0 && len(missing.gone) == 0 && !missing.moved && !venueHoldsMoreBlocks(serverTree, localTree) &&
 		!c.PushContextChanged() && !sendRecord && !sendWrites && !c.pushPartsPending() {
-		return &venueconn.PushResult{FilesScanned: len(hashMap)}, nil
+		return &venueconn.PushResult{FilesScanned: len(hashMap), Kept: missing.kept}, nil
 	}
 
 	// Generate per-item editor metadata (BlockIndex + PreviewHTML) for changed items.
@@ -1011,6 +1027,9 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 	// between a downgrade and an accident.
 	if opts.Force {
 		pushOpts = append(pushOpts, apiclient.AllowModelDowngrade())
+	}
+	if len(opts.Paths) == 0 {
+		pushOpts = append(pushOpts, apiclient.ForWholeRecipe())
 	}
 	if c.preview {
 		pushOpts = append(pushOpts, apiclient.AsPreview(c.origin, c.head))
@@ -1078,6 +1097,8 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 			WordCount:      pushWords,
 			PushID:         pushID,
 			Ingest:         ingest,
+			Gone:           missing.gone,
+			Kept:           missing.kept,
 		}, nil
 	}
 
@@ -1155,6 +1176,13 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 		return nil, err
 	}
 
+	// The venue's own list, once it applied the push. Until then, the files
+	// the push declared gone.
+	removed := parts.Retired
+	if ingest != venueconn.IngestApplied {
+		removed = missing.gone
+	}
+
 	return &venueconn.PushResult{
 		BlocksPushed:          totalStored,
 		BlocksUploaded:        blocksUploaded,
@@ -1172,6 +1200,11 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 		Terms:                 parts.Terms,
 		Ledger:                parts.Ledger,
 		VoiceLeft:             parts.VoiceLeft,
+		Gone:                  missing.gone,
+		Retired:               removed,
+		Returned:              parts.Returned,
+		Kept:                  missing.kept,
+		Outside:               parts.Outside,
 	}, nil
 }
 
@@ -1261,7 +1294,8 @@ func (c *Connector) confirmIngest(ctx context.Context, pushID string) (string, *
 					"the local sync record was left untouched so the next push sends this content again",
 				pushID, st.Failed)
 		case st.Completed > 0:
-			return venueconn.IngestApplied, st.Governance, venue.PushParts{Terms: st.Terms, Ledger: st.Ledger, VoiceLeft: st.VoiceLeft}, nil
+			return venueconn.IngestApplied, st.Governance, venue.PushParts{Terms: st.Terms, Ledger: st.Ledger, VoiceLeft: st.VoiceLeft,
+				Retired: st.Retired, Returned: st.Returned, Outside: st.Outside}, nil
 		case st.Total == 0:
 			// No job exists for this push id. Either the deployment runs no
 			// worker or the job has not been recorded yet; keep waiting, and
@@ -1342,7 +1376,7 @@ func (c *Connector) pushAssets(
 			// indicates the blob exists (dedup).
 			if !urlResp.Exists && urlResp.UploadURL != "" {
 				// Direct upload to blob storage via SAS URL.
-				if err := uploadToSASURL(ctx, urlResp.UploadURL, m.Data, m.MimeType); err != nil {
+				if err := uploadToSASURL(ctx, urlResp.UploadURL, urlResp.UploadHeaders, m.Data, m.MimeType); err != nil {
 					note(itemName, m.ID, fmt.Errorf("upload blob: %w", err))
 					continue // best-effort, per asset
 				}
@@ -1385,14 +1419,18 @@ type assetPushResult struct {
 // three do not.
 const maxAssetErrorsReported = 3
 
-// uploadToSASURL uploads data directly to a pre-signed Azure SAS URL.
-func uploadToSASURL(ctx context.Context, sasURL string, data []byte, contentType string) error {
+// uploadToSASURL uploads data directly to a pre-signed URL, with the headers
+// the URL was signed with.
+func uploadToSASURL(ctx context.Context, sasURL string, headers map[string]string, data []byte, contentType string) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPut, sasURL, bytes.NewReader(data))
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Content-Type", contentType)
 	req.Header.Set("x-ms-blob-type", "BlockBlob")
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return err
@@ -2998,31 +3036,23 @@ func (c *Connector) commentsOnly() commentsOnlyClaims {
 }
 
 // lookupCachedHashForItem finds a block's cached hash for a specific item.
-// venueHoldsMoreThan reports whether the venue holds an item, or a block within
-// one, that this scan did not produce, inside the scope this push declares.
+// venueHoldsMoreBlocks reports whether the venue holds, in a file this scan
+// read, a block the scan did not produce. A file the scan did not read at all
+// is the absence absences answers for.
 //
-// It answers whether to push at all, never what to delete. The deletion itself
-// is decided at the far side, from the declared tree and scope, which is why a
-// fresh clone with no cache still prunes: there is nothing local to miss
-// against here, and everything to declare there.
-//
-// It reads the venue's tree rather than the local cache for the same reason the
-// diff does. The cache is what THIS machine last sent; the tree is what the
-// venue actually holds. A deletion made on another machine, or a push that
-// half-landed, is only visible in the second.
-func venueHoldsMoreThan(serverTree *apiclient.TreeResponse, localTree venue.Tree, scope venue.Scope) bool {
+// It answers whether to push, never what to delete. The deletion is decided at
+// the far side, from the declared tree, which is why a fresh clone with no
+// cache still prunes. It reads the venue's tree rather than the local cache
+// because the cache is what this machine last sent: a deletion made on another
+// machine, or a push that half landed, shows in the tree alone.
+func venueHoldsMoreBlocks(serverTree *apiclient.TreeResponse, localTree venue.Tree) bool {
 	if serverTree == nil {
 		return false
 	}
 	for _, item := range serverTree.Items {
-		if len(scope) > 0 && !scope.Covers(item.Path) {
-			continue
-		}
 		local, scanned := localTree[item.Path]
 		if !scanned {
-			// The venue holds a file this scan did not read. Inside a declared
-			// scope that is a deletion; with no scope declared it is silence.
-			return len(scope) > 0
+			continue
 		}
 		have := make(map[string]struct{}, len(local.Keys))
 		for _, k := range local.Keys {

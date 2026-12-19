@@ -885,6 +885,15 @@ func pgFilterWhere(filter fw.SearchFilter, startN int) (string, []any, int) {
 		args = append(args, filter.ProjectID)
 		argN++
 	}
+	if filter.AllowProjects != nil {
+		ids := filter.AllowProjects.IDs
+		if ids == nil {
+			ids = []string{}
+		}
+		clauses = append(clauses, fmt.Sprintf("(e.project_id IS NULL OR e.project_id = '' OR e.project_id = ANY($%d))", argN))
+		args = append(args, ids)
+		argN++
+	}
 	if len(filter.SessionIDs) > 0 {
 		placeholders := make([]string, len(filter.SessionIDs))
 		for i, sid := range filter.SessionIDs {

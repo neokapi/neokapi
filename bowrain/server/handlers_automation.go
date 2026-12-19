@@ -148,7 +148,7 @@ func (s *Server) HandleUpdateAutomationRule(c *echo.Context) error {
 	if err := c.Bind(&req); err != nil {
 		return c.JSON(http.StatusBadRequest, map[string]string{"error": err.Error()})
 	}
-	if existing, err := s.changeableRule(c, projectID, ruleID); existing == nil {
+	if _, err := s.changeableRule(c, projectID, ruleID); err != nil {
 		return err
 	}
 	if err := s.validateAutomationRule(c.Request().Context(), projectID, req); err != nil {
@@ -185,7 +185,7 @@ func (s *Server) HandleDeleteAutomationRule(c *echo.Context) error {
 		return c.JSON(http.StatusServiceUnavailable, map[string]string{"error": "automation store not configured"})
 	}
 
-	if existing, err := s.changeableRule(c, projectID, ruleID); existing == nil {
+	if _, err := s.changeableRule(c, projectID, ruleID); err != nil {
 		return err
 	}
 	if err := s.AutomationRuleStore.DeleteRule(c.Request().Context(), projectID, ruleID); err != nil {
@@ -220,8 +220,7 @@ func (s *Server) HandleToggleAutomationRule(c *echo.Context) error {
 		return c.JSON(http.StatusBadRequest, map[string]string{"error": "enabled is required"})
 	}
 
-	rule, err := s.changeableRule(c, projectID, ruleID)
-	if rule == nil {
+	if _, err := s.changeableRule(c, projectID, ruleID); err != nil {
 		return err
 	}
 
@@ -231,7 +230,7 @@ func (s *Server) HandleToggleAutomationRule(c *echo.Context) error {
 	}
 	s.reloadAutomationRules()
 
-	rule, err = s.AutomationRuleStore.GetRule(ctx, projectID, ruleID)
+	rule, err := s.AutomationRuleStore.GetRule(ctx, projectID, ruleID)
 	if err != nil {
 		return serverErr(c, err)
 	}
@@ -240,18 +239,20 @@ func (s *Server) HandleToggleAutomationRule(c *echo.Context) error {
 
 // changeableRule loads a rule of the project that a request may change. A
 // rule of another project answers 404, the same as an id that does not exist,
-// and a built-in rule answers 409. A nil rule means the response has been
-// written and the error is the handler's result.
+// and a built-in rule answers 409. Every refusal returns a non-nil error, which
+// the handler returns: errAnswered once this helper has written the response.
 func (s *Server) changeableRule(c *echo.Context, projectID, ruleID string) (*event.StoredRule, error) {
 	rule, err := s.AutomationRuleStore.GetRule(c.Request().Context(), projectID, ruleID)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, c.JSON(http.StatusNotFound, map[string]string{"error": "automation rule not found"})
+		_ = c.JSON(http.StatusNotFound, map[string]string{"error": "automation rule not found"})
+		return nil, errAnswered
 	}
 	if err != nil {
 		return nil, serverErr(c, err)
 	}
 	if rule.Builtin {
-		return nil, c.JSON(http.StatusConflict, map[string]string{"error": "a built-in rule cannot be changed"})
+		_ = c.JSON(http.StatusConflict, map[string]string{"error": "a built-in rule cannot be changed"})
+		return nil, errAnswered
 	}
 	return rule, nil
 }

@@ -47,6 +47,16 @@ A change to an established policy can also arrive as a change set for
 peer review. The server checks the revisions again at merge. A conflict
 leaves the proposal unapplied.
 
+A governed write in a pushed log waits for review when its author may make
+it, and the push proposes its release in the author's change set. A
+reviewer approves it on the deck, where the client shows what it changes
+and echoes that back, or by merging the change set. Either holds only while
+the change is what the reviewer saw. A merge applies the release and the
+change set's own edits together or not at all, and a change set that is not
+approved releases nothing. Its author or a reviewer may abandon it, and a
+reviewer may reject it; either withdraws the change, and the checkout does
+not propose it again until the edit changes. See <KapiLink to="/next/contribute/architecture/context/terms#governed-writes-in-a-shared-log">governed writes in a shared log</KapiLink>.
+
 The workspace graph answers where a concept is already used. To estimate
 the effect of a proposed change, the knowledge service evaluates the draft
 against content. Stored relationships alone cannot predict matches for a

@@ -2,6 +2,8 @@ package jobs
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"log/slog"
 	"slices"
 	"time"
@@ -315,6 +317,26 @@ func (b TranslateBinding) VoiceProfile(ctx context.Context, col *store.Collectio
 		return nil
 	}
 	return profile
+}
+
+// VoiceUnresolved says why the voice bound for this translation is left out:
+// a binding names a profile the workspace does not hold. It is empty when the
+// voice resolves, when nothing is bound, and when resolution failed for
+// another reason, which VoiceProfile logs.
+func (b TranslateBinding) VoiceUnresolved(ctx context.Context) string {
+	if b.Voice == nil {
+		return ""
+	}
+	scope := voicescope.Scope{WorkspaceID: b.WorkspaceID, ProjectID: b.ProjectID, Stream: b.stream(), Locale: b.TargetLocale}
+	if col := b.Collection(ctx); col != nil {
+		scope.CollectionID = col.ID
+	}
+	_, err := voicescope.Resolve(ctx, b.Store, b.WorkspaceDefault, b.Voice, scope)
+	var unresolved *coreprofile.UnresolvedBindingError
+	if !errors.As(err, &unresolved) {
+		return ""
+	}
+	return fmt.Sprintf("the voice profile %q bound at the %s is not held in this workspace", unresolved.ID, unresolved.Tier)
 }
 
 // termRules builds the terminology governing this translation from the bound
