@@ -2,6 +2,8 @@ package server
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -95,13 +97,46 @@ func TestRoleGrants_StayWithinTheCallersPermissions(t *testing.T) {
 	})
 
 	t.Run("an api token grants no more than its scopes", func(t *testing.T) {
+		// Managing roles takes manage_members, which only the "admin" and "*"
+		// scopes carry, so a narrower token is refused before any grant is
+		// weighed, and stores nothing.
 		token := pw.mintToken(t, "contribute-only", `["contribute"]`)
+		overrideBefore, _, err := pw.srv.AuthStore.GetWorkspaceRoleOverride(ctx, pw.wsID, platauth.RoleMember)
+		require.NoError(t, err)
 		rec := pw.do(t, http.MethodPost, roles, token, `{"name":"by-token","permissions":["manage_project"]}`)
 		assert.Equal(t, http.StatusForbidden, rec.Code)
-		assert.JSONEq(t, grantRefused, rec.Body.String())
+		assert.JSONEq(t, `{"error":"insufficient workspace permissions"}`, rec.Body.String())
 		rec = pw.do(t, http.MethodPut, memberOverride, token, `{"permissions":["manage_project"]}`)
 		assert.Equal(t, http.StatusForbidden, rec.Code)
+		assert.JSONEq(t, `{"error":"insufficient workspace permissions"}`, rec.Body.String())
+		templates, err := pw.srv.AuthStore.ListRoleTemplates(ctx, pw.wsID)
+		require.NoError(t, err)
+		for _, rt := range templates {
+			assert.NotEqual(t, "by-token", rt.Name, "no template was stored")
+		}
+		overrideAfter, _, err := pw.srv.AuthStore.GetWorkspaceRoleOverride(ctx, pw.wsID, platauth.RoleMember)
+		require.NoError(t, err)
+		assert.Equal(t, overrideBefore, overrideAfter, "the override is unchanged")
+
+		// A token that may manage roles grants no more than its issuer holds:
+		// the admin's own "admin" token cannot grant what a deny rule takes
+		// from the admin.
+		seed := sha256.Sum256([]byte("admin-token"))
+		adminToken := "bwt_" + hex.EncodeToString(seed[:])
+		hash := sha256.Sum256([]byte(adminToken))
+		require.NoError(t, pw.srv.AuthStore.CreateAPIToken(ctx, &platauth.APIToken{
+			UserID: "user-admin", WorkspaceID: pw.wsID, Name: "admin-token",
+			TokenPrefix: adminToken[:8], Scopes: `["admin"]`,
+		}, hex.EncodeToString(hash[:])))
+		rec = pw.do(t, http.MethodPost, roles, adminToken, `{"name":"by-admin-token","permissions":["view_content","manage_tm"]}`)
+		assert.Equal(t, http.StatusForbidden, rec.Code)
 		assert.JSONEq(t, grantRefused, rec.Body.String())
+		rec = pw.do(t, http.MethodPut, memberOverride, adminToken, `{"permissions":["view_content","manage_tm"]}`)
+		assert.Equal(t, http.StatusForbidden, rec.Code)
+		assert.JSONEq(t, grantRefused, rec.Body.String())
+		overrideAfter, _, err = pw.srv.AuthStore.GetWorkspaceRoleOverride(ctx, pw.wsID, platauth.RoleMember)
+		require.NoError(t, err)
+		assert.Equal(t, overrideBefore, overrideAfter, "the override is unchanged")
 
 		full := pw.mintToken(t, "full-access", `["*"]`)
 		rec = pw.do(t, http.MethodPost, roles, full, `{"name":"by-full-token","permissions":["manage_project"]}`)
