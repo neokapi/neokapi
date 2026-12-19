@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestMarshalLanguages(t *testing.T) {
@@ -25,24 +26,33 @@ func TestMarshalLanguages(t *testing.T) {
 	}
 }
 
-func TestUnmarshalLanguages(t *testing.T) {
+func TestParseLanguages(t *testing.T) {
 	tests := []struct {
 		name string
 		in   string
 		want []string
 	}{
-		{"empty-string", "", nil},
 		{"empty-array", "[]", nil},
+		{"spaced-empty-array", " [ ] ", nil},
 		{"single", `["fr"]`, []string{"fr"}},
 		{"multiple", `["fr","de"]`, []string{"fr", "de"}},
-		{"invalid-json", "not json", nil},
-		{"wrong-type", `{"a":1}`, nil},
-		{"json-empty-after-parse", `[]`, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, unmarshalLanguages(tt.in))
+			got, err := parseLanguages(tt.in)
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
 		})
+	}
+}
+
+// A value that is not a JSON array of strings is an error, never the empty
+// scope, because the empty scope reaches every language.
+func TestParseLanguages_DamagedValueIsAnError(t *testing.T) {
+	for _, in := range []string{"", "null", "not json", `{"a":1}`, `[1,2]`, `["fr"`} {
+		got, err := parseLanguages(in)
+		require.Error(t, err, "input %q", in)
+		assert.Nil(t, got, "input %q", in)
 	}
 }
 
@@ -54,7 +64,8 @@ func TestLanguagesRoundtrip(t *testing.T) {
 		{"en-US", "zh-Hant"},
 	}
 	for _, langs := range cases {
-		got := unmarshalLanguages(marshalLanguages(langs))
+		got, err := parseLanguages(marshalLanguages(langs))
+		require.NoError(t, err)
 		assert.Equal(t, langs, got)
 	}
 }
