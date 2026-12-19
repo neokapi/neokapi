@@ -650,7 +650,7 @@ The service calls six hooks that a host supplies. Each is optional.
 | Hook | Called | Without one |
 | --- | --- | --- |
 | `Policy` | for every operation, before anything is read | every operation is permitted |
-| `CommitCheck` | over the changed editions, before anything is written. It returns findings before and after, and the governance fingerprint it used | nothing is checked |
+| `CommitCheck` | over the changed editions, before anything is written. It returns findings before and after, standing findings, and the governance fingerprint it used | nothing is checked |
 | `Assets` | to prepare `decide`, `term`, `memory` and `recipe` before anything is written, and to apply them after the content landed | those operations are rejected as `unsupported` |
 | `Recorder` | after the homes committed, with the transitions and the fingerprint | nothing is recorded |
 | `EditionStates` | once by each read of a document, with the maximum number of blocks the read shows, for the status and basis of its derived editions | a read shows the status in the document and no basis |
@@ -659,6 +659,11 @@ The service calls six hooks that a host supplies. Each is optional.
 The service rejects a change only for a failing finding that the change
 introduces (`change.Introduced`). Under `report`, the change lands with its
 findings, and a person's overridden findings go to the record.
+
+A standing finding (`CheckOutcome.Standing`) is about where an edition sits
+rather than about its text. A voice binding that names a profile the store
+does not hold is one. No edit changes it, so the service never rejects a
+change for it. The document lists each standing finding once.
 
 The kapi host's policy (`ChangePolicy`) lets a person send every operation.
 An agent may change content. The policy rejects an agent's operation as
@@ -874,7 +879,7 @@ document with `written: false`. A resolved position prints its run and its
 offset, including a zero offset.
 
 Each document includes the findings the edit introduced, failing or not
-(`change.NewFindings`). Each finding includes its range, where the rule
+(`change.NewFindings`), and the standing findings. Each finding includes its range, where the rule
 locates one, and for a term rule, the required wording. The list is empty
 when the check ran and found nothing, and absent where no check applies. A
 `gate_failed` rejection counts the failing findings and leaves them on the
