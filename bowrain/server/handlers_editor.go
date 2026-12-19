@@ -944,11 +944,12 @@ func (s *Server) HandleGetMemoryEntries(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, err)
 	}
-	// A list of the whole content memory leaves out the projects the caller
-	// may not view; a list narrowed to a project was checked above.
+	// A list of the whole content memory keeps the entries of no project and
+	// of the projects the caller may view; a list narrowed to a project was
+	// checked above.
 	var filter memory.SearchFilter
 	if projectID == "" {
-		if filter.ExcludeProjectIDs, err = s.memoryHiddenProjects(c); err != nil {
+		if filter.AllowProjects, err = s.memoryVisibleProjects(c); err != nil {
 			return err
 		}
 	}
@@ -1045,47 +1046,44 @@ func (s *Server) HandleGetMemoryCount(c *echo.Context) error {
 		return serverErr(c, err)
 	}
 
-	hidden, err := s.memoryHiddenProjects(c)
+	visible, err := s.memoryVisibleProjects(c)
 	if err != nil {
 		return err
 	}
-	var count int
-	if len(hidden) == 0 {
-		count, err = tm.Count(c.Request().Context())
-	} else {
-		_, count, err = tm.SearchEntriesFiltered(c.Request().Context(), memory.SearchParams{
-			Filter: memory.SearchFilter{ExcludeProjectIDs: hidden}, Limit: 1,
-		})
-	}
+	_, count, err := tm.SearchEntriesFiltered(c.Request().Context(), memory.SearchParams{
+		Filter: memory.SearchFilter{AllowProjects: visible}, Limit: 1,
+	})
 	if err != nil {
 		return serverErr(c, err)
 	}
 	return c.JSON(http.StatusOK, map[string]int{"count": count})
 }
 
-// memoryHiddenProjects lists the projects of the request's workspace that the
-// caller may not view. A read of the whole content memory leaves their
-// entries out. A failure returns a non-nil error, which the handler returns.
-func (s *Server) memoryHiddenProjects(c *echo.Context) ([]string, error) {
+// memoryVisibleProjects is the projects whose content-memory entries the
+// caller may read: the active projects of the request's workspace on which
+// the caller holds view permission. The entries of every other project,
+// archived, deleted or not of this workspace, are left out. A failure
+// returns a non-nil error, which the handler returns.
+func (s *Server) memoryVisibleProjects(c *echo.Context) (*memory.ProjectAllowList, error) {
+	allowed := &memory.ProjectAllowList{IDs: []string{}}
 	wsID, _ := c.Get("workspace_id").(string)
 	if s.ContentStore == nil || wsID == "" {
-		return nil, nil
+		return allowed, nil
 	}
 	projects, err := s.ContentStore.ListWorkspaceProjects(c.Request().Context(), wsID)
 	if err != nil {
 		return nil, serverErr(c, err)
 	}
-	var hidden []string
 	for _, p := range projects {
 		at, err := s.principalAt(c, p.ID)
 		if principal.Unresolved(err) {
 			return nil, permissionsUnavailable(c, err)
 		}
-		if err != nil || !at.Project.Has(platauth.PermViewContent) {
-			hidden = append(hidden, p.ID)
+		if err == nil && at.Project.Has(platauth.PermViewContent) {
+			allowed.IDs = append(allowed.IDs, p.ID)
 		}
 	}
-	return hidden, nil
+	return allowed, nil
 }
 
 // HandleAddMemoryEntry adds a new content-memory entry.

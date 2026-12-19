@@ -322,23 +322,33 @@ func TestPostgresMemory_EntitiesPairInTextOrderAndBySegment(t *testing.T) {
 	assert.Equal(t, "Globex", matches[0].EntityAdaptations[0].CurrentValue)
 }
 
-// TestPostgresMemory_SearchExcludeProjects: entries of an excluded project are
-// left out of the results and the total; an entry of no project is kept.
-func TestPostgresMemory_SearchExcludeProjects(t *testing.T) {
+// TestPostgresMemory_SearchAllowProjects: a filtered search with an allow list
+// keeps the entries of no project and of the listed projects; an empty list
+// keeps only the entries of no project.
+func TestPostgresMemory_SearchAllowProjects(t *testing.T) {
 	tm := openTestPostgresMemory(t)
 	for _, e := range []struct{ id, project string }{{"e-a", "p-a"}, {"e-b", "p-b"}, {"e-none", ""}} {
 		entry := trilingual(e.id, "Hello "+e.id, "Bonjour", "Hallo")
 		entry.ProjectID = e.project
 		require.NoError(t, tm.Add(t.Context(), entry))
 	}
-	entries, total, err := tm.SearchEntriesFiltered(t.Context(), memory.SearchParams{
-		Filter: memory.SearchFilter{ExcludeProjectIDs: []string{"p-b"}}, Limit: 10,
-	})
-	require.NoError(t, err)
-	assert.Equal(t, 2, total)
-	var ids []string
-	for _, e := range entries {
-		ids = append(ids, e.ID)
+	for _, tc := range []struct {
+		allow *memory.ProjectAllowList
+		want  []string
+	}{
+		{nil, []string{"e-a", "e-b", "e-none"}},
+		{&memory.ProjectAllowList{IDs: []string{"p-a"}}, []string{"e-a", "e-none"}},
+		{&memory.ProjectAllowList{}, []string{"e-none"}},
+	} {
+		entries, total, err := tm.SearchEntriesFiltered(t.Context(), memory.SearchParams{
+			Filter: memory.SearchFilter{AllowProjects: tc.allow}, Limit: 10,
+		})
+		require.NoError(t, err)
+		assert.Equal(t, len(tc.want), total)
+		var ids []string
+		for _, e := range entries {
+			ids = append(ids, e.ID)
+		}
+		assert.ElementsMatch(t, tc.want, ids)
 	}
-	assert.ElementsMatch(t, []string{"e-a", "e-none"}, ids)
 }

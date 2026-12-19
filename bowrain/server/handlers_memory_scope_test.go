@@ -9,6 +9,7 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/memory"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -118,4 +119,54 @@ func TestMemoryReads_LeaveOutProjectsTheCallerMayNotView(t *testing.T) {
 	assert.Contains(t, rec.Body.String(), entry.ID, "the owner may view the project")
 	assert.Zero(t, count(memberToken))
 	assert.Equal(t, 1, count(ownerToken))
+}
+
+// TestMemoryReads_KeepOnlyProjectsTheCallerMayView: the whole-memory list and
+// count keep the entries of no project and of the active projects the caller
+// may view. The entries of an archived project, of a deleted project and of a
+// project id from another workspace are left out.
+func TestMemoryReads_KeepOnlyProjectsTheCallerMayView(t *testing.T) {
+	s, ownerToken, _, entry := promotedEntry(t)
+	ctx := t.Context()
+	memberToken := addWorkspaceMember(t, s, "member-view", "member-view@example.com", platauth.RoleMember)
+	addWorkspaceWithOwner(t, s, "ws-far", "far", "user-far", "far@example.com")
+	for _, p := range []*platstore.Project{
+		{ID: "p-archived", Name: "Archived", WorkspaceID: "test-ws", DefaultSourceLanguage: "en"},
+		{ID: "p-deleted", Name: "Deleted", WorkspaceID: "test-ws", DefaultSourceLanguage: "en"},
+		{ID: "p-far", Name: "Far", WorkspaceID: "ws-far", DefaultSourceLanguage: "en"},
+	} {
+		require.NoError(t, s.ContentStore.CreateProject(ctx, p))
+	}
+	tm, err := s.wsStores.getMemory(ctx, "test")
+	require.NoError(t, err)
+	hidden := []string{"m-archived", "m-deleted", "m-far"}
+	for i, pid := range []string{"p-archived", "p-deleted", "p-far"} {
+		require.NoError(t, tm.Add(ctx, memory.Entry{
+			ID: hidden[i], ProjectID: pid, HintSrcLang: "en",
+			Variants: map[model.LocaleID][]model.Run{
+				"en": {{Text: &model.TextRun{Text: "Hidden " + pid}}},
+				"nb": {{Text: &model.TextRun{Text: "Skjult " + pid}}},
+			},
+		}))
+	}
+	require.NoError(t, s.ContentStore.ArchiveProject(ctx, "p-archived"))
+	require.NoError(t, s.ContentStore.DeleteProject(ctx, "p-deleted"))
+
+	count := func(token string) int {
+		t.Helper()
+		rec := memoryReq(t, s, http.MethodGet, "/api/v1/test/translation-memory/count", token, "")
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		var out map[string]int
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
+		return out["count"]
+	}
+	for _, token := range []string{memberToken, ownerToken} {
+		rec := memoryReq(t, s, http.MethodGet, memoryList, token, "")
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		for _, id := range hidden {
+			assert.NotContains(t, rec.Body.String(), id)
+		}
+		assert.Contains(t, rec.Body.String(), entry.ID, "an active project the caller may view is kept")
+		assert.Equal(t, 1, count(token))
+	}
 }
