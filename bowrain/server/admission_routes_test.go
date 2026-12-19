@@ -25,11 +25,6 @@ var matrixReadOnlyRoutes = map[string]string{
 // row for yet, with the entry point (#4112) whose admission each passes
 // through. Like matrixGaps, the list only shrinks: a new route gets a row.
 var matrixRoutesWithoutRow = map[string]string{
-	"DELETE /api/v1/:ws/concepts/:cid":                      "S5: termslog.RecordTerms",
-	"PUT /api/v1/:ws/concepts/:cid":                         "S5: termslog.RecordTerms",
-	"POST /api/v1/:ws/concepts/:cid/relations":              "S5: termslog.RecordTerms",
-	"DELETE /api/v1/:ws/concepts/:cid/relations/:rid":       "S5: termslog.RecordTerms",
-	"POST /api/v1/:ws/concepts/bulk-delete":                 "S5: termslog.RecordTerms",
 	"POST /api/v1/:ws/concepts/import/csv":                  "S5: termslog.RecordTerms",
 	"POST /api/v1/:ws/concepts/import/json":                 "S5: termslog.RecordTerms",
 	"POST /api/v1/:ws/concepts/:cid/observations":           "S5: the knowledge store beside the terms",
@@ -62,7 +57,7 @@ var matrixRoutesWithoutRow = map[string]string{
 
 // matrixRoutesWithoutRowCeiling is the size of matrixRoutesWithoutRow. It
 // only falls.
-const matrixRoutesWithoutRowCeiling = 33
+const matrixRoutesWithoutRowCeiling = 28
 
 // Every route that writes context state has a row in the matrix, or is
 // listed as one awaiting a row. A route added to a context-writing family
