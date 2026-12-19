@@ -10,7 +10,9 @@ import (
 	"strings"
 
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
+	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
+	"github.com/neokapi/neokapi/bowrain/storage/staging"
 	"github.com/neokapi/neokapi/bowrain/termspush"
 	"github.com/neokapi/neokapi/core/venue"
 )
@@ -33,6 +35,7 @@ type pushApplyRecord struct {
 	Stored      int                        `json:"stored"`
 	Items       []string                   `json:"items,omitempty"`
 	Removed     int                        `json:"removed,omitempty"`
+	Returned    int                        `json:"returned,omitempty"`
 	Unchanged   int                        `json:"unchanged,omitempty"`
 	Pruned      int                        `json:"pruned,omitempty"`
 	Collections int                        `json:"collections,omitempty"`
@@ -51,7 +54,8 @@ func newPushApplyRecord(parts venue.PushParts, outcome *pushOutcome, ctxResult *
 		rec.Governance = outcome.Governance
 		rec.Stored = outcome.Stored
 		rec.Items = outcome.ItemNames
-		rec.Removed = outcome.Removed
+		rec.Removed = len(outcome.Retired)
+		rec.Returned = len(outcome.Returned)
 		rec.Unchanged = outcome.Unchanged
 		rec.Pruned = outcome.Pruned
 	}
@@ -72,7 +76,7 @@ func newPushApplyRecord(parts venue.PushParts, outcome *pushOutcome, ctxResult *
 // changedBlocks reports whether the push wrote or pruned a block. A push whose
 // blocks the venue already held as they arrived changed no content, so it
 // leaves the diff cache as it is and announces nothing.
-func (r pushApplyRecord) changedBlocks() bool { return r.Stored > 0 || r.Pruned > 0 }
+func (r pushApplyRecord) changedBlocks() bool { return r.Stored > 0 || r.Pruned > 0 || r.Returned > 0 }
 
 // termsResult is the record's terminology part as Apply returned it, for the
 // events publishPushParts sends.
@@ -102,31 +106,41 @@ func finishReplayedPush(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 	emitLog(deps, job.StepID, "info", "This push was already applied; finishing it", nil)
 	recordPushParts(ctx, deps, job.ID, rec.Parts)
 	recordPushGovernance(ctx, deps, job.ID, rec.Governance)
-	if rec.changedBlocks() && deps.SyncCache != nil {
+	if (rec.changedBlocks() || rec.Removed > 0) && deps.SyncCache != nil {
 		deps.SyncCache.InvalidateProject(ctx, job.ProjectID)
 	}
 	if err := deps.JobStore.UpdateJobStatus(ctx, job.ID, StatusCompleted, ""); err != nil {
 		return fmt.Errorf("mark sync push job completed: %w", err)
 	}
-	reclaimPushBlobs(ctx, deps, job.ID, manifestKey, manifest.Chunks)
 	workspaceID := ""
 	if p, err := deps.ContentStore.GetProject(ctx, job.ProjectID); err == nil && p != nil {
 		workspaceID = p.WorkspaceID
+		reclaimPushBlobs(ctx, deps, job.ID, manifestKey, manifest.Chunks, projectChunkKeys(p))
+	} else {
+		slog.Warn("could not read the project of a replayed push; its chunk blobs are left to expire",
+			"job_id", job.ID, "project_id", job.ProjectID, "error", err)
 	}
 	publishPushCompleted(deps, job.ProjectID, stream, job.PushID, manifest, rec)
 	publishPushParts(deps, job.ProjectID, workspaceID, manifest.WorkspaceSlug, manifest.ActorID, rec.termsResult(), manifest.ContextEvent)
 	return nil
 }
 
-// reclaimPushBlobs deletes the manifest and every chunk blob it referenced.
-// A failed delete orphans a blob rather than losing content, so it warns.
-func reclaimPushBlobs(ctx context.Context, deps *WorkerDeps, jobID, manifestKey string, chunks []syncChunkRef) {
+// projectChunkKeys returns the staging key of each chunk hash for a project
+// (staging.ChunkKey), the key the push's grant and upload wrote the chunk to.
+func projectChunkKeys(p *store.Project) func(hash string) string {
+	return func(hash string) string { return staging.ChunkKey(p.WorkspaceID, p.ID, hash) }
+}
+
+// reclaimPushBlobs deletes the manifest and every chunk blob it referenced,
+// at the chunk's staging key. A failed delete orphans a blob rather than
+// losing content, so it warns.
+func reclaimPushBlobs(ctx context.Context, deps *WorkerDeps, jobID, manifestKey string, chunks []syncChunkRef, chunkKey func(hash string) string) {
 	if err := deps.BlobStore.Delete(ctx, manifestKey); err != nil {
 		slog.Warn("could not delete sync push manifest blob",
 			"job_id", jobID, "manifest_key", manifestKey, "error", err)
 	}
 	for _, chunkRef := range chunks {
-		if err := deps.BlobStore.Delete(ctx, chunkRef.Hash); err != nil {
+		if err := deps.BlobStore.Delete(ctx, chunkKey(chunkRef.Hash)); err != nil {
 			slog.Warn("could not delete sync push chunk blob",
 				"job_id", jobID, "chunk_hash", chunkRef.Hash, "error", err)
 		}
@@ -161,9 +175,12 @@ func publishPushCompleted(deps *WorkerDeps, projectID, stream, pushID string, ma
 		"items_sample": strings.Join(sampleItemNames(rec.Items, 3), ","),
 		"files_count":  strconv.Itoa(len(rec.Items)),
 		"blocks_count": strconv.Itoa(rec.Stored),
-		// Files the source no longer has, which the push removed, and the
-		// collections the recipe declared.
+		// Files the source no longer has, which the push retired and
+		// removed_items names, files that came back, and the collections the
+		// recipe declared.
 		"files_removed":     strconv.Itoa(rec.Removed),
+		"removed_items":     strings.Join(rec.Parts.Retired, ","),
+		"files_returned":    strconv.Itoa(rec.Returned),
 		"collections_count": strconv.Itoa(rec.Collections),
 		"push_id":           pushID,
 		// Collections the recipe stopped declaring. Reported, never acted

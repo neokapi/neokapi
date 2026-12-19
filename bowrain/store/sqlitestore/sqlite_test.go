@@ -368,3 +368,41 @@ func TestAssetVariantsAreScopedToTheAssetsProject(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "eeff0011", got.BlobKey)
 }
+
+// WorkspaceHoldsBlob answers for the assets and asset variants of the
+// workspace's own projects, in every stream, and for no other workspace's.
+func TestWorkspaceHoldsBlob(t *testing.T) {
+	s := newTestStore(t)
+	ctx := t.Context()
+	project := func(ws string) *platstore.Project {
+		p := &platstore.Project{Name: "P " + ws, WorkspaceID: ws, DefaultSourceLanguage: model.LocaleEnglish}
+		require.NoError(t, s.CreateProject(ctx, p))
+		return p
+	}
+	near, far := project("ws-near"), project("ws-far")
+
+	asset := &venue.Asset{BlobKey: "blob-asset", MimeType: "image/png"}
+	require.NoError(t, s.StoreAsset(ctx, near.ID, "main", asset))
+	require.NoError(t, s.StoreAssetVariant(ctx, near.ID,
+		&venue.AssetVariant{AssetID: asset.ID, Locale: "fr-FR", BlobKey: "blob-variant", MimeType: "image/png"}))
+	require.NoError(t, s.StoreAsset(ctx, near.ID, "feature", &venue.Asset{BlobKey: "blob-stream", MimeType: "image/png"}))
+	require.NoError(t, s.StoreAsset(ctx, far.ID, "main", &venue.Asset{BlobKey: "blob-far", MimeType: "image/png"}))
+
+	for _, tc := range []struct {
+		ws, key string
+		want    bool
+	}{
+		{"ws-near", "blob-asset", true},
+		{"ws-near", "blob-variant", true},
+		{"ws-near", "blob-stream", true},
+		{"ws-near", "blob-far", false},
+		{"ws-far", "blob-asset", false},
+		{"ws-far", "blob-variant", false},
+		{"ws-far", "blob-far", true},
+		{"ws-near", "blob-none", false},
+	} {
+		held, err := s.WorkspaceHoldsBlob(ctx, tc.ws, tc.key)
+		require.NoError(t, err)
+		assert.Equal(t, tc.want, held, "%s holds %s", tc.ws, tc.key)
+	}
+}

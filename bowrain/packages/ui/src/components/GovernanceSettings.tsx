@@ -1,5 +1,6 @@
 // The workspace's governance: who may decide, and the teams decisions are
-// granted to. Admin and owner only; the API enforces it.
+// granted to. Admin and owner only; the API enforces it, and a row whose list
+// the caller may not read is left off the page.
 //
 // Where content sits and what governs it there are project matters, edited on
 // the project's settings with the shared governance forms. What lives here is
@@ -28,7 +29,7 @@ import { useApi } from "../context/ApiContext";
 import { useAnalytics } from "../context/AnalyticsContext";
 import { AnalyticsEvents } from "../analytics-events";
 import { useWorkspace } from "../context/WorkspaceContext";
-import { ErrorNotice } from "../errors";
+import { ApiError, ErrorNotice } from "../errors";
 import { ShieldCheck, Users } from "./icons";
 import type { DenyRule, Group, SoDMode } from "../types/api";
 
@@ -39,6 +40,17 @@ const SOD_DESCRIPTIONS: Record<SoDMode, string> = {
 };
 
 const WORKSPACE_ROLES = ["owner", "admin", "member", "viewer"] as const;
+
+// readable answers a list the caller may not read with null, so the page
+// leaves its row off; any other failure still throws.
+async function readable<T>(read: Promise<T>): Promise<T | null> {
+  try {
+    return await read;
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 403) return null;
+    throw e;
+  }
+}
 
 export function GovernanceSettings() {
   const api = useApi();
@@ -52,14 +64,15 @@ export function GovernanceSettings() {
   const [groups, setGroups] = useState<Group[]>([]);
   const [newGroup, setNewGroup] = useState("");
 
-  const [denyRules, setDenyRules] = useState<DenyRule[]>([]);
+  // null: the caller may not read the list, so its row is not shown.
+  const [denyRules, setDenyRules] = useState<DenyRule[] | null>([]);
   const [denyForm, setDenyForm] = useState({
     subject_type: "user",
     subject_id: "",
     permissions: "",
   });
 
-  const [overrides, setOverrides] = useState<Record<string, string[]>>({});
+  const [overrides, setOverrides] = useState<Record<string, string[]> | null>({});
   const [overrideEdit, setOverrideEdit] = useState<Record<string, string>>({});
 
   const [error, setError] = useState<{ title: string; cause?: unknown } | null>(null);
@@ -70,8 +83,8 @@ export function GovernanceSettings() {
       const [s, g, d, o] = await Promise.all([
         api.getSoDMode(ws),
         api.listGroups(ws),
-        api.listDenyRules(ws),
-        api.listRoleOverrides(ws),
+        readable(api.listDenyRules(ws)),
+        readable(api.listRoleOverrides(ws)),
       ]);
       setSod(s.mode);
       setGroups(g);
@@ -188,100 +201,104 @@ export function GovernanceSettings() {
               </div>
             </SettingsRow>
 
-            <SettingsRow
-              label="Workspace role overrides"
-              help="The permissions a workspace role carries; blank keeps the built-in default."
-            >
-              <ul className="flex flex-col gap-2">
-                {WORKSPACE_ROLES.map((role) => (
-                  <li key={role} className="flex flex-wrap items-center gap-2">
-                    <span className="w-20 text-sm capitalize">{role}</span>
-                    <Input
-                      placeholder={overrides[role]?.join(",") || "default permissions"}
-                      value={overrideEdit[role] ?? overrides[role]?.join(",") ?? ""}
-                      aria-label={`${role} permissions`}
-                      onChange={(e) => setOverrideEdit((o) => ({ ...o, [role]: e.target.value }))}
-                      className="min-w-0 flex-1 font-mono text-[12px]"
-                    />
-                    <Button variant="outline" size="sm" onClick={() => void saveOverride(role)}>
-                      Save
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            </SettingsRow>
-
-            <SettingsRow
-              label="Deny rules"
-              help="A deny rule always overrides a grant. Its subject is a user, a workspace role or a team."
-            >
-              <div className="mb-2 flex flex-wrap items-end gap-2">
-                <Select
-                  value={denyForm.subject_type}
-                  onValueChange={(v) => setDenyForm((f) => ({ ...f, subject_type: v }))}
-                >
-                  <SelectTrigger className="w-28" aria-label="Subject">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="user">User</SelectItem>
-                    <SelectItem value="role">Role</SelectItem>
-                    <SelectItem value="group">Group</SelectItem>
-                  </SelectContent>
-                </Select>
-                <Input
-                  placeholder="subject id (user/role/group)"
-                  aria-label="Subject id"
-                  value={denyForm.subject_id}
-                  onChange={(e) => setDenyForm((f) => ({ ...f, subject_id: e.target.value }))}
-                  className="max-w-[180px]"
-                />
-                <Input
-                  placeholder="permissions e.g. manage_tm,review"
-                  aria-label="Denied permissions"
-                  value={denyForm.permissions}
-                  onChange={(e) => setDenyForm((f) => ({ ...f, permissions: e.target.value }))}
-                  className="max-w-[240px]"
-                />
-                <Button size="sm" onClick={() => void createDeny()}>
-                  Add deny
-                </Button>
-              </div>
-              {denyRules.length === 0 ? (
-                <p className="text-xs text-muted-foreground/60">No deny rules.</p>
-              ) : (
-                <ul className="divide-y divide-border/30">
-                  {denyRules.map((r) => (
-                    <li key={r.id} className="flex items-center justify-between py-2 text-sm">
-                      <span>
-                        <Badge variant="outline" className="px-1.5 py-0 text-[10px]">
-                          {r.subject_type}
-                        </Badge>{" "}
-                        <span className="font-mono">{r.subject_id}</span>
-                        <span className="text-muted-foreground">
-                          {" "}
-                          denied perms {r.denied_perms}
-                        </span>
-                        {r.project_id && (
-                          <span className="text-muted-foreground/70">
-                            {" "}
-                            · project {r.project_id}
-                          </span>
-                        )}
-                      </span>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="text-destructive"
-                        onClick={() => void api.deleteDenyRule(ws, r.id).then(reload)}
-                      >
-                        Delete
+            {overrides && (
+              <SettingsRow
+                label="Workspace role overrides"
+                help="The permissions a workspace role carries; blank keeps the built-in default."
+              >
+                <ul className="flex flex-col gap-2">
+                  {WORKSPACE_ROLES.map((role) => (
+                    <li key={role} className="flex flex-wrap items-center gap-2">
+                      <span className="w-20 text-sm capitalize">{role}</span>
+                      <Input
+                        placeholder={overrides[role]?.join(",") || "default permissions"}
+                        value={overrideEdit[role] ?? overrides[role]?.join(",") ?? ""}
+                        aria-label={`${role} permissions`}
+                        onChange={(e) => setOverrideEdit((o) => ({ ...o, [role]: e.target.value }))}
+                        className="min-w-0 flex-1 font-mono text-[12px]"
+                      />
+                      <Button variant="outline" size="sm" onClick={() => void saveOverride(role)}>
+                        Save
                       </Button>
                     </li>
                   ))}
                 </ul>
-              )}
-            </SettingsRow>
+              </SettingsRow>
+            )}
+
+            {denyRules && (
+              <SettingsRow
+                label="Deny rules"
+                help="A deny rule always overrides a grant. Its subject is a user, a workspace role or a team."
+              >
+                <div className="mb-2 flex flex-wrap items-end gap-2">
+                  <Select
+                    value={denyForm.subject_type}
+                    onValueChange={(v) => setDenyForm((f) => ({ ...f, subject_type: v }))}
+                  >
+                    <SelectTrigger className="w-28" aria-label="Subject">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="user">User</SelectItem>
+                      <SelectItem value="role">Role</SelectItem>
+                      <SelectItem value="group">Group</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <Input
+                    placeholder="subject id (user/role/group)"
+                    aria-label="Subject id"
+                    value={denyForm.subject_id}
+                    onChange={(e) => setDenyForm((f) => ({ ...f, subject_id: e.target.value }))}
+                    className="max-w-[180px]"
+                  />
+                  <Input
+                    placeholder="permissions e.g. manage_tm,review"
+                    aria-label="Denied permissions"
+                    value={denyForm.permissions}
+                    onChange={(e) => setDenyForm((f) => ({ ...f, permissions: e.target.value }))}
+                    className="max-w-[240px]"
+                  />
+                  <Button size="sm" onClick={() => void createDeny()}>
+                    Add deny
+                  </Button>
+                </div>
+                {denyRules.length === 0 ? (
+                  <p className="text-xs text-muted-foreground/60">No deny rules.</p>
+                ) : (
+                  <ul className="divide-y divide-border/30">
+                    {denyRules.map((r) => (
+                      <li key={r.id} className="flex items-center justify-between py-2 text-sm">
+                        <span>
+                          <Badge variant="outline" className="px-1.5 py-0 text-[10px]">
+                            {r.subject_type}
+                          </Badge>{" "}
+                          <span className="font-mono">{r.subject_id}</span>
+                          <span className="text-muted-foreground">
+                            {" "}
+                            denied perms {r.denied_perms}
+                          </span>
+                          {r.project_id && (
+                            <span className="text-muted-foreground/70">
+                              {" "}
+                              · project {r.project_id}
+                            </span>
+                          )}
+                        </span>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="text-destructive"
+                          onClick={() => void api.deleteDenyRule(ws, r.id).then(reload)}
+                        >
+                          Delete
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </SettingsRow>
+            )}
           </CardContent>
         </Card>
       </section>

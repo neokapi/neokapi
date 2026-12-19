@@ -139,6 +139,42 @@ func TestContextObjectRoutes_PushedByAndPermissions_SQLite(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, status, "a directory is named with its slash")
 }
 
+// A writer id is held by the account that pushed its first segment: another
+// member's push under it is refused with 403 and writes nothing, while the
+// holder pushes on under it and the other member under a writer id of their
+// own.
+func TestContextObjectRoutes_AWriterIDIsHeldByOneAccount_SQLite(t *testing.T) {
+	ctx := t.Context()
+	cs := newContextObjectSQLiteStore(t)
+	pid := seedContextObjectProject(t, cs)
+	perms := platauth.PermViewContent | contextObjectWritePermission
+	aURL := contextObjectSQLiteServer(t, cs, "member-a", perms)
+	bURL := contextObjectSQLiteServer(t, cs, "member-b", perms)
+	a := contextRemote(t, aURL, "ws", pid, "unused")
+	b := contextRemote(t, bURL, "ws", pid, "unused")
+	seg := func(writer, id, text string) workspace.Object {
+		return workspace.Object{Name: workspace.SegmentName(writer, id), Data: workspacetest.Segment("prj", id, text)}
+	}
+
+	require.NoError(t, a.Put(ctx, seg("w1", "000000000000000000000001", "one")))
+
+	forged := seg("w1", "000000000000000000000002", "two")
+	body, err := json.Marshal(contextObjectBatch{Objects: []apiclient.ContextObjectWire{{Name: forged.Name, Data: forged.Data}}})
+	require.NoError(t, err)
+	status, raw := rawRequest(t, http.MethodPost, bURL+"/api/v1/ws/"+pid+"/context/objects", "", body)
+	require.Equal(t, http.StatusForbidden, status, string(raw))
+	var refused ErrorResponse
+	require.NoError(t, json.Unmarshal(raw, &refused))
+	assert.Equal(t, apiclient.ContextWriterAccountCode, refused.Code)
+	assert.Contains(t, refused.Error, "w1", "the refusal names the writer id")
+	assert.Contains(t, refused.Error, "set KAPI_DATA_DIR to a new, empty directory", "the refusal says how to recover")
+	_, err = cs.GetContextObject(ctx, pid, forged.Name)
+	require.ErrorIs(t, err, platstore.ErrNoContextObject, "a refused push writes nothing")
+
+	require.NoError(t, b.Put(ctx, seg("w2", "000000000000000000000003", "three")), "another account pushes under a writer id of its own")
+	require.NoError(t, a.Put(ctx, seg("w1", "000000000000000000000004", "four")), "the holder pushes on under its writer id")
+}
+
 // The conflict answer carries the code the client maps to ErrObjectExists.
 func TestContextObjectRoutes_ConflictBody_SQLite(t *testing.T) {
 	ctx := t.Context()

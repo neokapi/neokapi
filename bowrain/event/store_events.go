@@ -702,6 +702,10 @@ func (s *EventEmittingStore) GetAssetVariant(ctx context.Context, projectID, ass
 	return s.inner.GetAssetVariant(ctx, projectID, assetID, locale)
 }
 
+func (s *EventEmittingStore) WorkspaceHoldsBlob(ctx context.Context, workspaceID, blobKey string) (bool, error) {
+	return s.inner.WorkspaceHoldsBlob(ctx, workspaceID, blobKey)
+}
+
 func (s *EventEmittingStore) ListAssetVariants(ctx context.Context, projectID, assetID string) ([]*venue.AssetVariant, error) {
 	return s.inner.ListAssetVariants(ctx, projectID, assetID)
 }
@@ -766,6 +770,18 @@ func (s *EventEmittingStore) DecisionsComponent(ctx context.Context, projectID, 
 		return "", err
 	}
 	return venue.DecisionsComponent(decisions), nil
+}
+
+var _ store.RetiredItemStore = (*EventEmittingStore)(nil)
+
+// RetiredAmong forwards the optional RetiredItemStore capability. A store
+// without it retires nothing.
+func (s *EventEmittingStore) RetiredAmong(ctx context.Context, projectID string, names []string) ([]string, error) {
+	rs, ok := s.inner.(store.RetiredItemStore)
+	if !ok {
+		return nil, nil
+	}
+	return rs.RetiredAmong(ctx, projectID, names)
 }
 
 var _ store.RejectionLedger = (*EventEmittingStore)(nil)

@@ -166,3 +166,24 @@ func TestSyncPushCommit_PartsPrecheck(t *testing.T) {
 		require.Len(t, edits.Creates, 1)
 	})
 }
+
+// A member who may push content and may not write the project's context is
+// refused with a code that names the context, and nothing is queued.
+func TestPushCommitNamesARefusedContextPart(t *testing.T) {
+	s, token := newTestServer(t)
+	pid := createProject(t, s, token)
+	name := workspace.SegmentName("w1", "000000000000000000000001")
+	objects := []apiclient.ContextObjectWire{{Name: name, Data: []byte("{}")}}
+	for what, body := range map[string]map[string]any{
+		"context alone":       {"context_objects": objects},
+		"context and content": {"context_objects": objects, "tree": map[string]any{"items": map[string]any{"a.json": map[string]any{}}}},
+	} {
+		t.Run(what, func(t *testing.T) {
+			rec := commitWithParts(t, s, pid, platauth.PermViewContent|platauth.PermManageFiles, body)
+			require.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+			var refused ErrorResponse
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &refused))
+			assert.Equal(t, apiclient.ContextNoWriteCode, refused.Code, rec.Body.String())
+		})
+	}
+}

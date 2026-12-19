@@ -135,7 +135,26 @@ type PushGovernance struct {
 	// decline. A producer keeps its approval record for each: the reviewer's
 	// answer reaches it in the report of a later push.
 	Proposed []ProposedApprovals `json:"proposed,omitempty"`
+	// Verdicts is the verdict time of each record the push wrote, as the
+	// venue holds it after the push (UnitDecision.VerdictAt). The producer
+	// keeps it and names it beside the record in its next push. Bounded by
+	// VerdictTimeLimit; when the push wrote more, VerdictsTruncated is set and
+	// the producer names no time for the records it sent until it pulls.
+	Verdicts          []VerdictTime `json:"verdicts,omitempty"`
+	VerdictsTruncated bool          `json:"verdicts_truncated,omitempty"`
 }
+
+// VerdictTime is the time a venue holds for one record's verdict.
+type VerdictTime struct {
+	ItemName  string `json:"item"`
+	Unit      string `json:"unit"`
+	Variant   string `json:"variant"`
+	VerdictAt string `json:"verdict_at"`
+}
+
+// VerdictTimeLimit bounds PushGovernance.Verdicts, so a push that writes a
+// corpus of records does not write every time into the job record.
+const VerdictTimeLimit = 20000
 
 // ProposedApprovals counts one language's approvals a push sent for review.
 type ProposedApprovals struct {
@@ -150,7 +169,7 @@ type ProposedApprovals struct {
 const RefusedUnitLimit = 5000
 
 // Empty reports whether the venue refused no verdict and sent none for
-// review.
+// review. A report can be empty and still carry verdict times.
 func (g PushGovernance) Empty() bool { return len(g.Refusals) == 0 && len(g.Proposed) == 0 }
 
 // AsBasis returns the record a venue keeps when it refuses the verdict the

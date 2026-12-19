@@ -155,7 +155,8 @@ func (s *Server) requireContextWrite(c *echo.Context, landing string, need plata
 	}
 	if err != nil || p.Project&admission.WritePermission == 0 {
 		s.emitAuthzDenied(c, need, "no_write")
-		return principal.Principal{}, deny(c, "the principal may not write to this context")
+		_ = c.JSON(http.StatusForbidden, ErrorResponse{Error: "the principal may not write to this context", Code: contextNoWriteCode})
+		return principal.Principal{}, errAccessDenied
 	}
 	return p, nil
 }

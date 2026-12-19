@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 )
 
 // OlderPrompt counts the AI translations of a project, in every stream, made
@@ -23,9 +25,11 @@ var errOlderPromptNeedsPostgres = errors.New("counting AI translations by prompt
 // model wrote, not yet decided, made under a contract older than $2. A row
 // recorded before contracts were stamped carries none, and counts as 1. A
 // contract that is not a whole number counts as 1 too, so one malformed row
-// cannot fail the query for the project.
+// cannot fail the query for the project. The
+// translations of a retired item are left out: nobody can ask for them again.
 const olderPromptWhere = `
 	project_id = $1
+	AND stream <> '` + platstore.StreamRetired + `'
 	AND target_json->'origin'->>'kind' = 'ai'
 	AND target_json->>'status' = 'draft'
 	AND COALESCE(CASE WHEN target_json->'origin'->>'prompt_contract' ~ '^[0-9]{1,9}$'

@@ -19,7 +19,7 @@ type DecisionIndexReader interface {
 	// named units, the newest first, and how many there are in all.
 	ListUnitDecisionsOnUnits(ctx context.Context, projectID, stream string, units []ItemUnit, limit int) ([]venue.UnitDecision, int, error)
 	// UnitDecisionsOf returns every latest decision on the named units, in no
-	// order.
+	// order. A retired item's decisions are among them.
 	UnitDecisionsOf(ctx context.Context, projectID, stream string, units []ItemUnit) ([]venue.UnitDecision, error)
 	// ListUnitDecisionsBy returns a page of the decisions one decider
 	// recorded, the newest first, and how many there are in all.

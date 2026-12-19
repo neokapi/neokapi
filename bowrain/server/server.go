@@ -1339,6 +1339,7 @@ func (s *Server) SetupRoutes(e *echo.Echo) {
 	// server's logger. Request bodies decode as requestJSONSerializer says.
 	e.Logger = slog.Default()
 	e.JSONSerializer = requestJSONSerializer{}
+	e.Binder = &streamBinder{}
 
 	// Middleware, order matters:
 	// 1. Request ID (propagate/generate correlation ID)
@@ -1375,6 +1376,8 @@ func (s *Server) SetupRoutes(e *echo.Echo) {
 	// handler that needs a different policy, the document previews, the SPA in
 	// development, overrides it rather than adding it.
 	e.Use(securityHeaders())
+	// No request may name the stream value that holds retired items.
+	e.Use(refuseReservedStream())
 
 	// Per-IP throttle knobs (env-overridable) used across the abuse-prone
 	// public and pre-auth routes below.
