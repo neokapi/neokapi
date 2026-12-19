@@ -36,17 +36,7 @@ type ItemUnit struct {
 // DecisionIndex finds the DecisionIndexReader a content store offers, looking
 // through the stores that wrap another (Unwrap), as Governance does.
 func DecisionIndex(s any) (DecisionIndexReader, bool) {
-	for s != nil {
-		if r, ok := s.(DecisionIndexReader); ok {
-			return r, true
-		}
-		inner, ok := s.(interface{ Unwrap() ContentStore })
-		if !ok {
-			return nil, false
-		}
-		s = inner.Unwrap()
-	}
-	return nil, false
+	return Capability[DecisionIndexReader](s)
 }
 
 // DecisionChangesReader is the optional capability of a decision store that

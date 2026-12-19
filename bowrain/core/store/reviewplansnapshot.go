@@ -71,15 +71,5 @@ type ReviewPlanSnapshotStore interface {
 // ReviewPlanSnapshots finds the review plan snapshot store behind a content
 // store, looking through any decorator that names what it wraps.
 func ReviewPlanSnapshots(cs ContentStore) (ReviewPlanSnapshotStore, bool) {
-	for cs != nil {
-		if s, ok := cs.(ReviewPlanSnapshotStore); ok {
-			return s, true
-		}
-		inner, ok := cs.(interface{ Unwrap() ContentStore })
-		if !ok {
-			return nil, false
-		}
-		cs = inner.Unwrap()
-	}
-	return nil, false
+	return Capability[ReviewPlanSnapshotStore](cs)
 }

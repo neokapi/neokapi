@@ -24,15 +24,5 @@ type CollectionCoverageStore interface {
 // CollectionCoverages finds the coverage store behind a content store,
 // looking through any decorator that names what it wraps.
 func CollectionCoverages(cs ContentStore) (CollectionCoverageStore, bool) {
-	for cs != nil {
-		if s, ok := cs.(CollectionCoverageStore); ok {
-			return s, true
-		}
-		inner, ok := cs.(interface{ Unwrap() ContentStore })
-		if !ok {
-			return nil, false
-		}
-		cs = inner.Unwrap()
-	}
-	return nil, false
+	return Capability[CollectionCoverageStore](cs)
 }
