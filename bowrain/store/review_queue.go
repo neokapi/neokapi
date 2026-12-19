@@ -128,12 +128,13 @@ func (s *ReviewQueueStore) CreateItem(ctx context.Context, item *ReviewItem) err
 	return err
 }
 
-// GetItem retrieves a single review item by ID.
-func (s *ReviewQueueStore) GetItem(ctx context.Context, id string) (*ReviewItem, error) {
+// GetItem retrieves a single review item of a project by ID. An item of
+// another project is sql.ErrNoRows, the same as an id that does not exist.
+func (s *ReviewQueueStore) GetItem(ctx context.Context, projectID, id string) (*ReviewItem, error) {
 	row := s.db.QueryRowContext(ctx,
 		`SELECT id, project_id, type, status, push_id, data, occurrences,
 		 assigned_to, decided_by, decided_at, comment, edits, confidence, locale, created_at
-		 FROM review_items WHERE id = $1`, id)
+		 FROM review_items WHERE id = $1 AND project_id = $2`, id, projectID)
 	return s.scanReviewItem(row)
 }
 
@@ -224,8 +225,8 @@ func (s *ReviewQueueStore) ListItems(ctx context.Context, q ReviewQueueQuery) (*
 	return result, nil
 }
 
-// Decide applies a review decision to an item.
-func (s *ReviewQueueStore) Decide(ctx context.Context, itemID string, req DecideRequest) error {
+// Decide applies a review decision to an undecided item of a project.
+func (s *ReviewQueueStore) Decide(ctx context.Context, projectID, itemID string, req DecideRequest) error {
 	status := ReviewItemApproved
 	if req.Decision == "reject" {
 		status = ReviewItemRejected
@@ -239,8 +240,8 @@ func (s *ReviewQueueStore) Decide(ctx context.Context, itemID string, req Decide
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	result, err := s.db.ExecContext(ctx,
 		`UPDATE review_items SET status = $1, decided_by = $2, decided_at = $3, comment = $4, edits = $5
-		 WHERE id = $6 AND status IN ('pending', 'assigned')`,
-		string(status), req.UserID, now, req.Comment, edits, itemID)
+		 WHERE id = $6 AND project_id = $7 AND status IN ('pending', 'assigned')`,
+		string(status), req.UserID, now, req.Comment, edits, itemID, projectID)
 	if err != nil {
 		return err
 	}
@@ -251,15 +252,17 @@ func (s *ReviewQueueStore) Decide(ctx context.Context, itemID string, req Decide
 	return nil
 }
 
-// BatchDecide applies the same decision to multiple items.
-func (s *ReviewQueueStore) BatchDecide(ctx context.Context, itemIDs []string, req DecideRequest) (int, error) {
+// BatchDecide applies the same decision to the undecided items of a project
+// among itemIDs, and returns the ids it decided. An id of another project, or
+// of an item already decided, is skipped.
+func (s *ReviewQueueStore) BatchDecide(ctx context.Context, projectID string, itemIDs []string, req DecideRequest) ([]string, error) {
 	if len(itemIDs) == 0 {
-		return 0, nil
+		return nil, nil
 	}
 
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
 
@@ -274,28 +277,32 @@ func (s *ReviewQueueStore) BatchDecide(ctx context.Context, itemIDs []string, re
 	}
 
 	now := time.Now().UTC().Format(time.RFC3339Nano)
-	var decided int
+	var decided []string
 	for _, id := range itemIDs {
 		result, err := tx.ExecContext(ctx,
 			`UPDATE review_items SET status = $1, decided_by = $2, decided_at = $3, comment = $4, edits = $5
-			 WHERE id = $6 AND status IN ('pending', 'assigned')`,
-			string(status), req.UserID, now, req.Comment, edits, id)
+			 WHERE id = $6 AND project_id = $7 AND status IN ('pending', 'assigned')`,
+			string(status), req.UserID, now, req.Comment, edits, id, projectID)
 		if err != nil {
-			return 0, err
+			return nil, err
 		}
-		affected, _ := result.RowsAffected()
-		decided += int(affected)
+		if affected, _ := result.RowsAffected(); affected > 0 {
+			decided = append(decided, id)
+		}
 	}
 
-	return decided, tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return decided, nil
 }
 
-// Assign assigns a review item to a user.
-func (s *ReviewQueueStore) Assign(ctx context.Context, itemID, userID string) error {
+// Assign assigns an undecided review item of a project to a user.
+func (s *ReviewQueueStore) Assign(ctx context.Context, projectID, itemID, userID string) error {
 	result, err := s.db.ExecContext(ctx,
 		`UPDATE review_items SET assigned_to = $1, status = 'assigned'
-		 WHERE id = $2 AND status IN ('pending', 'assigned')`,
-		userID, itemID)
+		 WHERE id = $2 AND project_id = $3 AND status IN ('pending', 'assigned')`,
+		userID, itemID, projectID)
 	if err != nil {
 		return err
 	}
@@ -306,8 +313,9 @@ func (s *ReviewQueueStore) Assign(ctx context.Context, itemID, userID string) er
 	return nil
 }
 
-// SplitItem removes specified occurrences from an existing item and creates a new item with those occurrences.
-func (s *ReviewQueueStore) SplitItem(ctx context.Context, itemID string, occurrenceBlockIDs []string) (*ReviewItem, error) {
+// SplitItem removes specified occurrences from an existing item of a project
+// and creates a new item in the same project with those occurrences.
+func (s *ReviewQueueStore) SplitItem(ctx context.Context, projectID, itemID string, occurrenceBlockIDs []string) (*ReviewItem, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
@@ -318,7 +326,7 @@ func (s *ReviewQueueStore) SplitItem(ctx context.Context, itemID string, occurre
 	row := tx.QueryRowContext(ctx,
 		`SELECT id, project_id, type, status, push_id, data, occurrences,
 		 assigned_to, decided_by, decided_at, comment, edits, confidence, locale, created_at
-		 FROM review_items WHERE id = $1`, itemID)
+		 FROM review_items WHERE id = $1 AND project_id = $2`, itemID, projectID)
 	original, err := s.scanReviewItem(row)
 	if err != nil {
 		return nil, err
@@ -346,8 +354,8 @@ func (s *ReviewQueueStore) SplitItem(ctx context.Context, itemID string, occurre
 	// Update original.
 	keepJSON, _ := json.Marshal(keep)
 	if _, err := tx.ExecContext(ctx,
-		`UPDATE review_items SET occurrences = $1 WHERE id = $2`,
-		string(keepJSON), itemID); err != nil {
+		`UPDATE review_items SET occurrences = $1 WHERE id = $2 AND project_id = $3`,
+		string(keepJSON), itemID, projectID); err != nil {
 		return nil, err
 	}
 

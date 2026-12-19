@@ -129,6 +129,7 @@ const ENVELOPE_CODE_PHRASES: Record<string, (obj: Record<string, unknown>) => Ph
         ? t("Upgrade to the {plan} plan to enable it.", { plan: obj.minimum_plan })
         : t("Upgrade the workspace's plan to enable it."),
   }),
+  push_in_progress: pushInProgress,
   credits_exhausted: creditsPhrase,
   insufficient_credits: creditsPhrase,
   elevation_required: () => ({
@@ -140,6 +141,14 @@ const ENVELOPE_CODE_PHRASES: Record<string, (obj: Record<string, unknown>) => Ph
     hint: t("Open the account console to manage them."),
   }),
 };
+
+/** A write refused because a push held the content for longer than a request waits. */
+function pushInProgress(): Phrase {
+  return {
+    title: t("A push is being applied to this project"),
+    hint: t("Try again in a moment."),
+  };
+}
 
 function creditsPhrase(obj: Record<string, unknown>): Phrase {
   const resetsAt = typeof obj.resets_at === "string" ? formatResetDay(obj.resets_at) : undefined;
@@ -499,6 +508,20 @@ function fromString(text: string, fallbackTitle: string): AppError {
 }
 
 /**
+ * A change set refused because a push held the stream for longer than the
+ * request waited (a change result whose refusal carries the code `busy`).
+ * Nothing was written, so the person sends the same change again. A change set
+ * that landed in part keeps the server's sentence, which says what did not.
+ */
+function busyRefusal(input: unknown): AppError | undefined {
+  if (!(input instanceof Error)) return undefined;
+  const { error, result } = input as Error & { error?: unknown; result?: unknown };
+  if (!isRecord(error) || error.code !== "busy") return undefined;
+  if (!isRecord(result) || result.status !== "refused") return undefined;
+  return { ...pushInProgress(), raw: result, code: "busy", status: 503 };
+}
+
+/**
  * Turn any error value into a human-readable `{title, detail?, hint?, raw?}`.
  *
  * @param input anything that was thrown, rejected, or returned as an error
@@ -523,6 +546,9 @@ export function parseAppError(input: unknown, fallbackTitle: string = genericTit
   }
 
   if (input instanceof NetworkError) return unreachable();
+
+  const busy = busyRefusal(input);
+  if (busy) return busy;
 
   const cause = input instanceof Error ? (input as { cause?: unknown }).cause : undefined;
   if (isRecord(cause)) {
