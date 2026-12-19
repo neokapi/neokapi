@@ -13,6 +13,8 @@ import { ReviewSession } from "../components/review/ReviewSession";
 import { ApiProvider } from "../context/ApiContext";
 import { WorkspaceProvider } from "../context/WorkspaceContext";
 import type { ReviewQueueFilter } from "../components/review/reviewQueue";
+import type { ChangeResult } from "@neokapi/contract-types";
+import type { ContentChangeSet } from "@neokapi/editor";
 import { createMockAdapter, type MockAdapter } from "../stories/mock-adapter";
 import { sampleProject } from "../stories/fixtures";
 import type {
@@ -109,6 +111,20 @@ function renderSession(
   );
   return { adapter };
 }
+
+/** The result of a change set refused while a push is applied to the stream. */
+const busy = (set: ContentChangeSet): ChangeResult => ({
+  schema: "kapi.change-result/v1",
+  status: "refused",
+  record: null,
+  docs: [],
+  ops: set.ops.map((op, i) => ({
+    i,
+    op: op.op,
+    status: "refused",
+    error: { code: "busy", message: "a push is being applied to this stream" },
+  })),
+});
 
 const e1 = "itm-msg1::b1::fr-FR";
 const e2 = "itm-msg1::b2::fr-FR";
@@ -306,6 +322,43 @@ describe("ReviewSession", () => {
     await waitFor(() => expect(adapter.changeSetCalls).toHaveLength(2));
     expect(adapter.changeSetCalls[1].set.gate).toBe("report");
     await waitFor(() => expect(screen.queryByTestId("reviewer-editor")).not.toBeInTheDocument());
+  });
+
+  it("keeps the editor open while a push is applied, and sends the same save again", async () => {
+    const user = userEvent.setup();
+    let apply!: ReturnType<typeof vi.spyOn<MockAdapter, "applyChanges">>;
+    renderSession(stats, (adapter) => {
+      apply = vi
+        .spyOn(adapter, "applyChanges")
+        .mockImplementationOnce(async (_ws, _project, set) => busy(set));
+    });
+    await waitForQueue();
+
+    await user.click(screen.getByTestId("reviewer-edit"));
+    await user.click(screen.getByTestId("unified-save"));
+
+    expect(await screen.findByText(/A push is being applied to this project/)).toBeInTheDocument();
+    expect(screen.getByTestId("reviewer-editor")).toBeInTheDocument();
+
+    await user.click(screen.getByTestId("unified-save"));
+    await waitFor(() => expect(screen.queryByTestId("reviewer-editor")).not.toBeInTheDocument());
+    expect(apply).toHaveBeenCalledTimes(2);
+    expect(apply.mock.calls[1][2].ops).toEqual(apply.mock.calls[0][2].ops);
+  });
+
+  it("brings an entry back when its approval meets a push being applied", async () => {
+    const user = userEvent.setup();
+    renderSession(stats, (adapter) => {
+      vi.spyOn(adapter, "applyChanges").mockImplementationOnce(async (_ws, _project, set) =>
+        busy(set),
+      );
+    });
+    await waitForQueue();
+
+    await user.click(screen.getByTestId("reviewer-approve"));
+
+    expect(await screen.findByText(/A push is being applied to this project/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId(`queue-row-${e1}`)).toBeInTheDocument());
   });
 
   it("falls back to the local reconstruction when the re-read fails", async () => {

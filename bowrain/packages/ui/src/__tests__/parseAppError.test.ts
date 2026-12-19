@@ -22,6 +22,15 @@ describe("parseAppError", () => {
         hasRaw: true,
       },
       {
+        name: "a write refused while a push is applied",
+        input: {
+          error: "push_in_progress",
+          message: "A push is being applied to this stream. Nothing more was saved.",
+        },
+        title: "A push is being applied to this project",
+        hasRaw: true,
+      },
+      {
         name: "REST envelope {error, details}",
         input: { error: "invalid request body", details: "field name is required" },
         title: "Invalid request body",

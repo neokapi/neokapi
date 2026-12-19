@@ -48,6 +48,10 @@ type streamDecisions struct {
 	// through, opened on the first.
 	ledger     *reviewLedger
 	ledgerOpen bool
+	// busy is the refusal of a decision that waited as long as it may for a
+	// push being applied to the stream. Every later decision of the change
+	// answers with it at once, rather than waiting again.
+	busy *change.Error
 	// quiet files no review.decided record per decision: a bulk action over
 	// a corpus files one record for the pass.
 	quiet bool
@@ -178,6 +182,9 @@ func (d *streamDecisions) Apply(ctx context.Context, actor change.Actor, set *ch
 	if err := venue.CheckDecisionInput(req.Note, body.Reasons); err != nil {
 		return "", &change.Error{Code: change.CodeInvalid, Field: err.Field, Message: err.Message}
 	}
+	if d.busy != nil {
+		return "", d.busy
+	}
 	demoteTo := model.TargetStatusTranslated
 	switch body.Outcome {
 	case change.OutcomeEstablish:
@@ -186,11 +193,9 @@ func (d *streamDecisions) Apply(ctx context.Context, actor change.Actor, set *ch
 		req.Status = string(model.TargetStatusDraft)
 		demoteTo = model.TargetStatusDraft
 	}
-	if !d.ledgerOpen {
-		d.ledger, d.ledgerOpen = d.s.newReviewLedger(ctx, d.c, d.proj.ID, d.stream), true
-	}
+	d.openLedger(ctx)
 	out, err := d.s.applyBlockReview(ctx, d.c, blockReviewInput{
-		ProjectID: d.proj.ID, Stream: d.stream, BlockID: row.Block.ID, Request: req,
+		ProjectID: d.proj.ID, Stream: d.stream, BlockID: row.Block.ID, Read: row, Request: req,
 		DemoteTo: demoteTo, PromoteTo: model.TargetStatusEstablished,
 		// Both were asked when the decision was prepared.
 		Elevate: func() error { return nil },
@@ -204,7 +209,7 @@ func (d *streamDecisions) Apply(ctx context.Context, actor change.Actor, set *ch
 		},
 	})
 	if err != nil {
-		return "", decisionRefusal(err)
+		return "", d.refusal(err)
 	}
 	if !out.Changed && !out.Recorded {
 		// The same person's same decision, with the same note and reasons,
@@ -237,6 +242,22 @@ func (d *streamDecisions) Apply(ctx context.Context, actor change.Actor, set *ch
 	return change.OpApplied, nil
 }
 
+// openLedger opens the ledger the change's decisions are filed in, once.
+func (d *streamDecisions) openLedger(ctx context.Context) {
+	if !d.ledgerOpen {
+		d.ledger, d.ledgerOpen = d.s.newReviewLedger(ctx, d.c, d.proj.ID, d.stream), true
+	}
+}
+
+// refusal is decisionRefusal, and remembers that the stream was busy.
+func (d *streamDecisions) refusal(err error) *change.Error {
+	refused := decisionRefusal(err)
+	if refused.Code == change.CodeBusy {
+		d.busy = refused
+	}
+	return refused
+}
+
 // decisionRefusal is a review refusal as the change contract reports it.
 func decisionRefusal(err error) *change.Error {
 	if _, ok := asBlockChanged(err); ok {
@@ -254,6 +275,10 @@ func decisionRefusal(err error) *change.Error {
 			code = change.CodeUnsupported
 		}
 		return &change.Error{Code: code, Message: fault.msg}
+	}
+	if errors.Is(err, store.ErrStreamBusy) {
+		return &change.Error{Code: change.CodeBusy,
+			Message: "a push is being applied to this stream, so the decision was not recorded; try again in a moment"}
 	}
 	return &change.Error{Code: change.CodeUnreachable, Message: "the decision could not be recorded: " + err.Error()}
 }

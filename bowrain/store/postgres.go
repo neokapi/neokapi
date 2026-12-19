@@ -589,17 +589,14 @@ func (s *PostgresStore) ListItems(ctx context.Context, projectID, stream string)
 }
 
 func (s *PostgresStore) DeleteItem(ctx context.Context, projectID, stream, itemName string) error {
-	tx, err := s.db.BeginTx(ctx, nil)
+	// Held exclusively, as a push holds it, so block writes on the stream
+	// finish before the removal or wait for it (see lockStream).
+	tx, err := beginStreamWrite(ctx, s.db, projectID, stream, true)
 	if err != nil {
-		return fmt.Errorf("begin tx: %w", err)
+		return err
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	// Held exclusively, as a push holds it, so block writes on the stream
-	// finish before the removal or wait for it (see lockStream).
-	if err := lockStream(ctx, tx, projectID, stream, true); err != nil {
-		return err
-	}
 	if err := deleteItemTx(ctx, tx, projectID, stream, itemName); err != nil {
 		return err
 	}
@@ -1108,17 +1105,14 @@ func setBlockOrderTx(ctx context.Context, tx Runner, projectID, stream, itemName
 
 func (s *PostgresStore) storeBlocks(ctx context.Context, projectID, stream, itemName string, blocks []*model.Block, wb *storeutil.WriteBack) error {
 	ctx, lapses := s.collectLapses(ctx)
-	tx, err := s.db.BeginTx(ctx, nil)
+	// Shared with other block writes, and taken before any row, so a push
+	// applying to the stream commits first or waits for this write to.
+	tx, err := beginStreamWrite(ctx, s.db, projectID, stream, false)
 	if err != nil {
-		return fmt.Errorf("begin tx: %w", err)
+		return err
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	// Shared with other block writes, and taken before any row, so a push
-	// applying to the stream commits first or waits for this write to.
-	if err := lockStream(ctx, tx, projectID, stream, false); err != nil {
-		return err
-	}
 	if err := storeBlocksTx(ctx, tx, projectID, stream, itemName, blocks, wb); err != nil {
 		return err
 	}
