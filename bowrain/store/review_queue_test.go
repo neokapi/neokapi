@@ -1,6 +1,7 @@
 package store
 
 import (
+	"database/sql"
 	"encoding/json"
 	"testing"
 
@@ -56,7 +57,7 @@ func TestReviewQueueStore_CreateAndGet(t *testing.T) {
 	assert.NotEmpty(t, item.ID)
 	assert.False(t, item.CreatedAt.IsZero())
 
-	got, err := rq.GetItem(ctx, item.ID)
+	got, err := rq.GetItem(ctx, proj.ID, item.ID)
 	require.NoError(t, err)
 	assert.Equal(t, item.ID, got.ID)
 	assert.Equal(t, proj.ID, got.ProjectID)
@@ -127,7 +128,7 @@ func TestReviewQueueStore_Decide(t *testing.T) {
 	require.NoError(t, rq.CreateItem(ctx, item))
 
 	t.Run("approve", func(t *testing.T) {
-		err := rq.Decide(ctx, item.ID, DecideRequest{
+		err := rq.Decide(ctx, proj.ID, item.ID, DecideRequest{
 			Decision: "approve",
 			Comment:  "Looks good",
 			UserID:   "user-1",
@@ -135,7 +136,7 @@ func TestReviewQueueStore_Decide(t *testing.T) {
 		})
 		require.NoError(t, err)
 
-		got, err := rq.GetItem(ctx, item.ID)
+		got, err := rq.GetItem(ctx, proj.ID, item.ID)
 		require.NoError(t, err)
 		assert.Equal(t, ReviewItemApproved, got.Status)
 		assert.Equal(t, "user-1", got.DecidedBy)
@@ -144,7 +145,7 @@ func TestReviewQueueStore_Decide(t *testing.T) {
 	})
 
 	t.Run("already decided fails", func(t *testing.T) {
-		err := rq.Decide(ctx, item.ID, DecideRequest{
+		err := rq.Decide(ctx, proj.ID, item.ID, DecideRequest{
 			Decision: "reject", UserID: "user-2",
 		})
 		require.Error(t, err)
@@ -167,16 +168,48 @@ func TestReviewQueueStore_BatchDecide(t *testing.T) {
 		ids = append(ids, item.ID)
 	}
 
-	decided, err := rq.BatchDecide(ctx, ids[:3], DecideRequest{
+	decided, err := rq.BatchDecide(ctx, proj.ID, ids[:3], DecideRequest{
 		Decision: "approve", UserID: "user-1",
 	})
 	require.NoError(t, err)
-	assert.Equal(t, 3, decided)
+	assert.Equal(t, ids[:3], decided)
 
 	// Remaining should be 2.
 	result, err := rq.ListItems(ctx, ReviewQueueQuery{ProjectID: proj.ID, Status: ReviewItemPending})
 	require.NoError(t, err)
 	assert.Equal(t, 2, result.Total)
+}
+
+// Every read and write by item id answers only within the project it names.
+func TestReviewQueueStore_OtherProjectsItem(t *testing.T) {
+	rq, cs := newTestReviewStore(t)
+	proj := createReviewProject(t, cs)
+	other := createReviewProject(t, cs)
+	ctx := t.Context()
+
+	item := &ReviewItem{
+		ProjectID: proj.ID, Type: ReviewItemEntityReview,
+		Data:        json.RawMessage(`{"text":"Acme"}`),
+		Occurrences: []Occurrence{{BlockID: "b1"}, {BlockID: "b2"}},
+		Locale:      "en-US",
+	}
+	require.NoError(t, rq.CreateItem(ctx, item))
+
+	_, err := rq.GetItem(ctx, other.ID, item.ID)
+	require.ErrorIs(t, err, sql.ErrNoRows)
+	require.Error(t, rq.Decide(ctx, other.ID, item.ID, DecideRequest{Decision: "approve", UserID: "u"}))
+	decided, err := rq.BatchDecide(ctx, other.ID, []string{item.ID}, DecideRequest{Decision: "approve", UserID: "u"})
+	require.NoError(t, err)
+	assert.Empty(t, decided)
+	require.Error(t, rq.Assign(ctx, other.ID, item.ID, "u"))
+	_, err = rq.SplitItem(ctx, other.ID, item.ID, []string{"b2"})
+	require.ErrorIs(t, err, sql.ErrNoRows)
+
+	got, err := rq.GetItem(ctx, proj.ID, item.ID)
+	require.NoError(t, err)
+	assert.Equal(t, ReviewItemPending, got.Status)
+	assert.Empty(t, got.AssignedTo)
+	assert.Len(t, got.Occurrences, 2)
 }
 
 func TestReviewQueueStore_Assign(t *testing.T) {
@@ -190,10 +223,10 @@ func TestReviewQueueStore_Assign(t *testing.T) {
 	}
 	require.NoError(t, rq.CreateItem(ctx, item))
 
-	err := rq.Assign(ctx, item.ID, "reviewer-1")
+	err := rq.Assign(ctx, proj.ID, item.ID, "reviewer-1")
 	require.NoError(t, err)
 
-	got, err := rq.GetItem(ctx, item.ID)
+	got, err := rq.GetItem(ctx, proj.ID, item.ID)
 	require.NoError(t, err)
 	assert.Equal(t, ReviewItemAssigned, got.Status)
 	assert.Equal(t, "reviewer-1", got.AssignedTo)
@@ -217,14 +250,14 @@ func TestReviewQueueStore_SplitItem(t *testing.T) {
 	require.NoError(t, rq.CreateItem(ctx, item))
 
 	// Split b2 into a separate item.
-	newItem, err := rq.SplitItem(ctx, item.ID, []string{"b2"})
+	newItem, err := rq.SplitItem(ctx, proj.ID, item.ID, []string{"b2"})
 	require.NoError(t, err)
 	assert.NotEqual(t, item.ID, newItem.ID)
 	assert.Len(t, newItem.Occurrences, 1)
 	assert.Equal(t, "b2", newItem.Occurrences[0].BlockID)
 
 	// Original should have 2 remaining.
-	original, err := rq.GetItem(ctx, item.ID)
+	original, err := rq.GetItem(ctx, proj.ID, item.ID)
 	require.NoError(t, err)
 	assert.Len(t, original.Occurrences, 2)
 }
@@ -243,7 +276,7 @@ func TestReviewQueueStore_SplitItem_InvalidSplit(t *testing.T) {
 	require.NoError(t, rq.CreateItem(ctx, item))
 
 	// Can't split all occurrences (would leave original empty).
-	_, err := rq.SplitItem(ctx, item.ID, []string{"b1"})
+	_, err := rq.SplitItem(ctx, proj.ID, item.ID, []string{"b1"})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "both items")
 }

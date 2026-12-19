@@ -2,7 +2,9 @@ package server
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 
@@ -15,6 +17,9 @@ import (
 
 // HandleListReviewQueue returns review items for a project with filtering and pagination.
 func (s *Server) HandleListReviewQueue(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	projectID := c.Param("id")
 	if s.ReviewQueueStore == nil {
 		return c.JSON(http.StatusOK, bstore.ReviewQueueResult{Items: []bstore.ReviewItem{}})
@@ -48,21 +53,57 @@ func (s *Server) HandleListReviewQueue(c *echo.Context) error {
 	return c.JSON(http.StatusOK, result)
 }
 
-// HandleGetReviewQueueItem returns a single review item.
+// reviewItemInRoute loads the review item the path names, within the project
+// the path names. An item of another project answers 404, the same as an id
+// that does not exist. A nil item means the response has been written and the
+// error is the handler's result.
+func (s *Server) reviewItemInRoute(c *echo.Context, itemID string) (*bstore.ReviewItem, error) {
+	item, err := s.ReviewQueueStore.GetItem(c.Request().Context(), projectParam(c), itemID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, c.JSON(http.StatusNotFound, ErrorResponse{Error: "review item not found"})
+	}
+	if err != nil {
+		return nil, serverErr(c, err)
+	}
+	return item, nil
+}
+
+// requireReviewItem is reviewItemInRoute followed by the language check for
+// perm on the item's locale. A nil item means the response has been written
+// and the error is the handler's result.
+func (s *Server) requireReviewItem(c *echo.Context, itemID string, perm platauth.Permission) (*bstore.ReviewItem, error) {
+	item, err := s.reviewItemInRoute(c, itemID)
+	if item == nil {
+		return nil, err
+	}
+	if item.Locale != "" {
+		if err := s.requireLanguagePermission(c, perm, item.Locale); err != nil {
+			return nil, err
+		}
+	}
+	return item, nil
+}
+
+// HandleGetReviewQueueItem returns a single review item of the route's project.
 func (s *Server) HandleGetReviewQueueItem(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.ReviewQueueStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "review queue not configured"})
 	}
 
-	itemID := c.Param("itemId")
-	item, err := s.ReviewQueueStore.GetItem(c.Request().Context(), itemID)
-	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "review item not found"})
+	item, err := s.reviewItemInRoute(c, c.Param("itemId"))
+	if item == nil {
+		return err
 	}
 	return c.JSON(http.StatusOK, item)
 }
 
-// HandleDecideReviewItem applies an approve/reject decision to a review item.
+// HandleDecideReviewItem applies an approve/reject decision to a review item
+// of the route's project. Its side effects run only after the item, the
+// caller's permission and the caller's language scope have been checked and
+// the decision has been recorded.
 func (s *Server) HandleDecideReviewItem(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermReview); err != nil {
 		return err
@@ -87,20 +128,15 @@ func (s *Server) HandleDecideReviewItem(c *echo.Context) error {
 	}
 
 	ctx := c.Request().Context()
+	projectID := projectParam(c)
 
-	// Load the item to check language permission and for side effects.
-	item, err := s.ReviewQueueStore.GetItem(ctx, itemID)
-	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "review item not found"})
-	}
-	if item.Locale != "" {
-		if err := s.requireLanguagePermission(c, platauth.PermReview, item.Locale); err != nil {
-			return err
-		}
+	item, err := s.requireReviewItem(c, itemID, platauth.PermReview)
+	if item == nil {
+		return err
 	}
 
 	userID, _ := c.Get("user_id").(string)
-	err = s.ReviewQueueStore.Decide(ctx, itemID, bstore.DecideRequest{
+	err = s.ReviewQueueStore.Decide(ctx, projectID, itemID, bstore.DecideRequest{
 		Decision: req.Decision,
 		Comment:  req.Comment,
 		Edits:    req.Edits,
@@ -110,13 +146,33 @@ func (s *Server) HandleDecideReviewItem(c *echo.Context) error {
 		return c.JSON(http.StatusUnprocessableEntity, ErrorResponse{Error: err.Error()})
 	}
 
-	// Process side effects (terms creation, rejected terms, DNT entries).
 	wsSlug, _ := c.Get("workspace_slug").(string)
-	go s.processDecisionSideEffects(context.WithoutCancel(ctx), item, wsSlug)
+	s.runDecisionSideEffects(ctx, projectID, []string{itemID}, wsSlug)
 
 	s.trackReviewDecision(c, req.Decision, 1, item.Locale)
 
 	return c.JSON(http.StatusOK, map[string]any{"ok": true})
+}
+
+// runDecisionSideEffects reads each decided item of the project as recorded
+// and applies its side effects, after the request has been answered.
+func (s *Server) runDecisionSideEffects(ctx context.Context, projectID string, itemIDs []string, wsSlug string) {
+	if len(itemIDs) == 0 {
+		return
+	}
+	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				slog.Error("recovered panic in review decision side effects", "panic", r)
+			}
+		}()
+		bgCtx := context.WithoutCancel(ctx)
+		for _, id := range itemIDs {
+			if item, err := s.ReviewQueueStore.GetItem(bgCtx, projectID, id); err == nil {
+				s.processDecisionSideEffects(bgCtx, item, wsSlug)
+			}
+		}
+	}()
 }
 
 // trackReviewDecision captures a review_approved / review_rejected analytics
@@ -141,7 +197,7 @@ func (s *Server) trackReviewDecision(c *echo.Context, decision string, batchSize
 	s.trackEvent(userID, event, props)
 }
 
-// HandleAssignReviewItem assigns a review item to a user.
+// HandleAssignReviewItem assigns a review item of the route's project to a user.
 func (s *Server) HandleAssignReviewItem(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermManageMembers); err != nil {
 		return err
@@ -159,7 +215,11 @@ func (s *Server) HandleAssignReviewItem(c *echo.Context) error {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
 	}
 
-	err := s.ReviewQueueStore.Assign(c.Request().Context(), itemID, req.UserID)
+	if item, err := s.reviewItemInRoute(c, itemID); item == nil {
+		return err
+	}
+
+	err := s.ReviewQueueStore.Assign(c.Request().Context(), projectParam(c), itemID, req.UserID)
 	if err != nil {
 		return c.JSON(http.StatusUnprocessableEntity, ErrorResponse{Error: err.Error()})
 	}
@@ -167,8 +227,13 @@ func (s *Server) HandleAssignReviewItem(c *echo.Context) error {
 	return c.JSON(http.StatusOK, map[string]any{"ok": true})
 }
 
-// HandleSplitReviewItem splits occurrences from a review item into a new item.
+// HandleSplitReviewItem splits occurrences from a review item of the route's
+// project into a new item in the same project.
 func (s *Server) HandleSplitReviewItem(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermReview); err != nil {
+		return err
+	}
+
 	if s.ReviewQueueStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "review queue not configured"})
 	}
@@ -181,12 +246,18 @@ func (s *Server) HandleSplitReviewItem(c *echo.Context) error {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
 	}
 
-	newItem, err := s.ReviewQueueStore.SplitItem(c.Request().Context(), itemID, req.OccurrenceIDs)
+	if item, err := s.requireReviewItem(c, itemID, platauth.PermReview); item == nil {
+		return err
+	}
+
+	ctx := c.Request().Context()
+	projectID := projectParam(c)
+	newItem, err := s.ReviewQueueStore.SplitItem(ctx, projectID, itemID, req.OccurrenceIDs)
 	if err != nil {
 		return c.JSON(http.StatusUnprocessableEntity, ErrorResponse{Error: err.Error()})
 	}
 
-	original, _ := s.ReviewQueueStore.GetItem(c.Request().Context(), itemID)
+	original, _ := s.ReviewQueueStore.GetItem(ctx, projectID, itemID)
 
 	return c.JSON(http.StatusOK, map[string]any{
 		"original": original,
@@ -194,7 +265,9 @@ func (s *Server) HandleSplitReviewItem(c *echo.Context) error {
 	})
 }
 
-// HandleBatchDecideReviewItems applies the same decision to multiple review items.
+// HandleBatchDecideReviewItems applies the same decision to several review
+// items of the route's project. An id that names no item of the project is
+// skipped; an item outside the caller's languages refuses the whole request.
 func (s *Server) HandleBatchDecideReviewItems(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermReview); err != nil {
 		return err
@@ -217,22 +290,27 @@ func (s *Server) HandleBatchDecideReviewItems(c *echo.Context) error {
 	}
 
 	ctx := c.Request().Context()
+	projectID := projectParam(c)
 
-	// Check language permission for each item before deciding.
+	inProject := make([]string, 0, len(req.ItemIDs))
 	for _, id := range req.ItemIDs {
-		item, getErr := s.ReviewQueueStore.GetItem(ctx, id)
-		if getErr != nil {
+		item, err := s.ReviewQueueStore.GetItem(ctx, projectID, id)
+		if errors.Is(err, sql.ErrNoRows) {
 			continue
+		}
+		if err != nil {
+			return serverErr(c, err)
 		}
 		if item.Locale != "" {
 			if err := s.requireLanguagePermission(c, platauth.PermReview, item.Locale); err != nil {
 				return err
 			}
 		}
+		inProject = append(inProject, id)
 	}
 
 	userID, _ := c.Get("user_id").(string)
-	decided, err := s.ReviewQueueStore.BatchDecide(ctx, req.ItemIDs, bstore.DecideRequest{
+	decided, err := s.ReviewQueueStore.BatchDecide(ctx, projectID, inProject, bstore.DecideRequest{
 		Decision: req.Decision,
 		UserID:   userID,
 	})
@@ -240,28 +318,19 @@ func (s *Server) HandleBatchDecideReviewItems(c *echo.Context) error {
 		return serverErr(c, err)
 	}
 
-	// Process side effects for each decided item.
 	wsSlug, _ := c.Get("workspace_slug").(string)
-	go func() {
-		defer func() {
-			if r := recover(); r != nil {
-				slog.Error("recovered panic in review decision side effects", "panic", r)
-			}
-		}()
-		bgCtx := context.WithoutCancel(ctx)
-		for _, id := range req.ItemIDs {
-			if item, getErr := s.ReviewQueueStore.GetItem(bgCtx, id); getErr == nil {
-				s.processDecisionSideEffects(bgCtx, item, wsSlug)
-			}
-		}
-	}()
+	s.runDecisionSideEffects(ctx, projectID, decided, wsSlug)
 
-	s.trackReviewDecision(c, req.Decision, decided, "")
+	s.trackReviewDecision(c, req.Decision, len(decided), "")
 
-	return c.JSON(http.StatusOK, map[string]any{"ok": true, "decided": decided})
+	return c.JSON(http.StatusOK, map[string]any{"ok": true, "decided": len(decided)})
 }
 
-// HandleSyncReviewDecisions processes offline review decisions from the mobile app.
+// HandleSyncReviewDecisions records review decisions made offline in the
+// mobile app. Each decision passes the checks an online decision passes: an
+// item outside the route's project, an invalid decision or an item already
+// decided is a conflict, and an item outside the caller's languages is
+// refused.
 func (s *Server) HandleSyncReviewDecisions(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermReview); err != nil {
 		return err
@@ -285,13 +354,29 @@ func (s *Server) HandleSyncReviewDecisions(c *echo.Context) error {
 
 	userID, _ := c.Get("user_id").(string)
 	ctx := c.Request().Context()
+	projectID := projectParam(c)
 	wsSlug, _ := c.Get("workspace_slug").(string)
 	var synced int
-	var conflicts []string
-	var decidedIDs []string
+	var conflicts, refused, decidedIDs []string
 
 	for _, d := range req.Decisions {
-		err := s.ReviewQueueStore.Decide(ctx, d.ItemID, bstore.DecideRequest{
+		if d.Decision != "approve" && d.Decision != "reject" {
+			conflicts = append(conflicts, d.ItemID)
+			continue
+		}
+		item, err := s.ReviewQueueStore.GetItem(ctx, projectID, d.ItemID)
+		if errors.Is(err, sql.ErrNoRows) {
+			conflicts = append(conflicts, d.ItemID)
+			continue
+		}
+		if err != nil {
+			return serverErr(c, err)
+		}
+		if item.Locale != "" && !allowsLanguage(c, platauth.PermReview, item.Locale) {
+			refused = append(refused, d.ItemID)
+			continue
+		}
+		err = s.ReviewQueueStore.Decide(ctx, projectID, d.ItemID, bstore.DecideRequest{
 			Decision: d.Decision,
 			Comment:  d.Comment,
 			Edits:    d.Edits,
@@ -305,23 +390,11 @@ func (s *Server) HandleSyncReviewDecisions(c *echo.Context) error {
 		}
 	}
 
-	// Process side effects for decided items.
-	go func() {
-		defer func() {
-			if r := recover(); r != nil {
-				slog.Error("recovered panic in sync review decision side effects", "panic", r)
-			}
-		}()
-		bgCtx := context.WithoutCancel(ctx)
-		for _, id := range decidedIDs {
-			if item, getErr := s.ReviewQueueStore.GetItem(bgCtx, id); getErr == nil {
-				s.processDecisionSideEffects(bgCtx, item, wsSlug)
-			}
-		}
-	}()
+	s.runDecisionSideEffects(ctx, projectID, decidedIDs, wsSlug)
 
 	return c.JSON(http.StatusOK, map[string]any{
 		"synced":    synced,
 		"conflicts": conflicts,
+		"refused":   refused,
 	})
 }
