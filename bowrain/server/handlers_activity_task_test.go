@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/labstack/echo/v5"
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -120,6 +121,7 @@ func TestHandleCreateTask(t *testing.T) {
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "demo"}})
 	c.Set("user_id", "user-1")
 
+	setCallerOnProject(c, "proj-1", platauth.PermViewContent|platauth.PermManageMembers)
 	err := srv.HandleCreateTask(c)
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusCreated, rec.Code)
@@ -182,6 +184,7 @@ func TestHandleGetTask(t *testing.T) {
 	c := e.NewContext(req, rec)
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "demo"}, {Name: "taskId", Value: task.ID}})
 
+	setCallerOnProject(c, "proj-1", platauth.PermViewContent|platauth.PermManageMembers)
 	err := srv.HandleGetTask(c)
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, rec.Code)
@@ -211,12 +214,13 @@ func TestHandleCompleteTask(t *testing.T) {
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "demo"}, {Name: "taskId", Value: task.ID}})
 	c.Set("user_id", "user-2")
 
+	setCallerOnProject(c, "proj-1", platauth.PermViewContent|platauth.PermManageMembers)
 	err := srv.HandleCompleteTask(c)
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, rec.Code)
 
 	// Verify task is completed.
-	got, err := srv.TaskStore.Get(ctx, task.ID)
+	got, err := srv.TaskStore.Get(ctx, "demo", task.ID)
 	require.NoError(t, err)
 	assert.Equal(t, bstore.TaskStatusCompleted, got.Status)
 	assert.Equal(t, "user-2", got.CompletedBy)
@@ -241,11 +245,12 @@ func TestHandleCancelTask(t *testing.T) {
 	c := e.NewContext(req, rec)
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "demo"}, {Name: "taskId", Value: task.ID}})
 
+	setCallerOnProject(c, "proj-1", platauth.PermViewContent|platauth.PermManageMembers)
 	err := srv.HandleCancelTask(c)
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, rec.Code)
 
-	got, err := srv.TaskStore.Get(ctx, task.ID)
+	got, err := srv.TaskStore.Get(ctx, "demo", task.ID)
 	require.NoError(t, err)
 	assert.Equal(t, bstore.TaskStatusCancelled, got.Status)
 }
@@ -353,7 +358,7 @@ func seedReviewTasks(t *testing.T, srv *Server) {
 	for _, task := range seed {
 		require.NoError(t, srv.TaskStore.Create(ctx, task))
 	}
-	require.NoError(t, srv.TaskStore.Assign(ctx, seed[2].ID, "user-1"))
+	require.NoError(t, srv.TaskStore.Assign(ctx, "demo", seed[2].ID, "user-1"))
 }
 
 // The review inbox and the dashboard filter over review|review_terms|

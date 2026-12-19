@@ -192,13 +192,14 @@ func (s *TaskStore) Create(ctx context.Context, t *Task) error {
 	return err
 }
 
-// Get retrieves a task by ID.
-func (s *TaskStore) Get(ctx context.Context, taskID string) (*Task, error) {
+// Get retrieves a task of a workspace by ID. A task of another workspace is
+// sql.ErrNoRows, the same as an id that does not exist.
+func (s *TaskStore) Get(ctx context.Context, workspaceID, taskID string) (*Task, error) {
 	row := s.db.QueryRowContext(ctx,
 		`SELECT id, workspace_id, project_id, stream, type, status, priority,
 		 title, description, assignee_id, created_by, completed_by, data, due_at,
 		 created_at, updated_at, completed_at
-		 FROM tasks WHERE id = $1`, taskID)
+		 FROM tasks WHERE id = $1 AND workspace_id = $2`, taskID, workspaceID)
 	return scanTask(row)
 }
 
@@ -363,7 +364,7 @@ func (s *TaskStore) CountOpenByType(ctx context.Context, workspaceID, projectID,
 	return n, err
 }
 
-// Update updates a task's mutable fields.
+// Update updates a task's mutable fields, within t.WorkspaceID.
 func (s *TaskStore) Update(ctx context.Context, t *Task) error {
 	t.UpdatedAt = time.Now().UTC()
 	dataJSON, _ := json.Marshal(t.Data)
@@ -380,48 +381,49 @@ func (s *TaskStore) Update(ctx context.Context, t *Task) error {
 		`UPDATE tasks SET status = $1, priority = $2, title = $3, description = $4,
 		 assignee_id = $5, completed_by = $6, data = $7, due_at = $8,
 		 updated_at = $9, completed_at = $10
-		 WHERE id = $11`,
+		 WHERE id = $11 AND workspace_id = $12`,
 		string(t.Status), string(t.Priority), t.Title, t.Description,
 		t.AssigneeID, t.CompletedBy, string(dataJSON), dueAt,
 		t.UpdatedAt.UTC().Format(time.RFC3339Nano), completedAt,
-		t.ID)
+		t.ID, t.WorkspaceID)
 	return err
 }
 
-// Assign assigns a task to a user and sets status to in_progress.
-func (s *TaskStore) Assign(ctx context.Context, taskID, assigneeID string) error {
+// Assign assigns an open task of a workspace to a user and sets status to
+// in_progress.
+func (s *TaskStore) Assign(ctx context.Context, workspaceID, taskID, assigneeID string) error {
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	_, err := s.db.ExecContext(ctx,
 		`UPDATE tasks SET assignee_id = $1, status = 'in_progress', updated_at = $2
-		 WHERE id = $3 AND status IN ('open', 'in_progress')`,
-		assigneeID, now, taskID)
+		 WHERE id = $3 AND workspace_id = $4 AND status IN ('open', 'in_progress')`,
+		assigneeID, now, taskID, workspaceID)
 	return err
 }
 
-// Complete marks a task as completed.
-func (s *TaskStore) Complete(ctx context.Context, taskID, userID string) error {
+// Complete marks an open task of a workspace as completed.
+func (s *TaskStore) Complete(ctx context.Context, workspaceID, taskID, userID string) error {
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	_, err := s.db.ExecContext(ctx,
 		`UPDATE tasks SET status = 'completed', completed_by = $1, completed_at = $2, updated_at = $3
-		 WHERE id = $4 AND status IN ('open', 'in_progress')`,
-		userID, now, now, taskID)
+		 WHERE id = $4 AND workspace_id = $5 AND status IN ('open', 'in_progress')`,
+		userID, now, now, taskID, workspaceID)
 	return err
 }
 
-// Cancel marks a task as cancelled.
-func (s *TaskStore) Cancel(ctx context.Context, taskID string) error {
+// Cancel marks an open task of a workspace as cancelled.
+func (s *TaskStore) Cancel(ctx context.Context, workspaceID, taskID string) error {
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	_, err := s.db.ExecContext(ctx,
 		`UPDATE tasks SET status = 'cancelled', updated_at = $1
-		 WHERE id = $2 AND status IN ('open', 'in_progress')`,
-		now, taskID)
+		 WHERE id = $2 AND workspace_id = $3 AND status IN ('open', 'in_progress')`,
+		now, taskID, workspaceID)
 	return err
 }
 
-// Delete removes a task.
-func (s *TaskStore) Delete(ctx context.Context, taskID string) error {
+// Delete removes a task of a workspace.
+func (s *TaskStore) Delete(ctx context.Context, workspaceID, taskID string) error {
 	_, err := s.db.ExecContext(ctx,
-		`DELETE FROM tasks WHERE id = $1`, taskID)
+		`DELETE FROM tasks WHERE id = $1 AND workspace_id = $2`, taskID, workspaceID)
 	return err
 }
 

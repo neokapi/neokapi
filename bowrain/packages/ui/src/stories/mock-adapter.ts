@@ -1382,10 +1382,11 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
       _ws: string,
       _pid: string,
       ruleId: string,
+      enabled: boolean,
     ): Promise<AutomationRule> => {
       const rule = _automationRules.find((r) => r.id === ruleId);
       if (rule) {
-        rule.enabled = !rule.enabled;
+        rule.enabled = enabled;
         rule.updated_at = new Date().toISOString();
         return rule;
       }

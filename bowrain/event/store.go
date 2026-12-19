@@ -36,11 +36,15 @@ type HistoryEntry struct {
 // AutomationRuleStore persists automation rules.
 type AutomationRuleStore interface {
 	ListRules(ctx context.Context, projectID string) ([]StoredRule, error)
-	GetRule(ctx context.Context, id string) (*StoredRule, error)
+	// GetRule, UpdateRule, DeleteRule and ToggleRule answer only for a rule
+	// of the project they name; a rule of another project is sql.ErrNoRows
+	// from GetRule and left unchanged by the others.
+	GetRule(ctx context.Context, projectID, id string) (*StoredRule, error)
 	CreateRule(ctx context.Context, rule *StoredRule) error
+	// UpdateRule writes a rule of rule.ProjectID that is not built in.
 	UpdateRule(ctx context.Context, rule *StoredRule) error
-	DeleteRule(ctx context.Context, id string) error
-	ToggleRule(ctx context.Context, id string, enabled bool) error
+	DeleteRule(ctx context.Context, projectID, id string) error
+	ToggleRule(ctx context.Context, projectID, id string, enabled bool) error
 }
 
 // HistoryQuery selects one page of a project's automation execution history.
