@@ -34,6 +34,15 @@ A connector is configured per workspace and bound to a project. Its
 credentials are encrypted at rest. The content a connector brings in is
 stored like a push, and the same runs bring it up to date.
 
+Translations in fetched content follow the review rules of a push. A status
+in the content is never a verdict, so a translation marked as reviewed is
+stored as translated. Wording the project already holds keeps its status.
+A fetch is nobody's work and never replaces an approved translation: the
+project keeps the approved wording, and the fetch result lists the
+upstream wording as not taken. A file uploaded in the editor follows the
+same rules, except that an uploader who reviews the language replaces an
+approved translation, and the new wording waits for review.
+
 The forge connector is the repository case. A webhook, or the Bowrain GitHub
 App, tells the server about pushes and pull requests. The server delivers
 results as one pull request it keeps up to date, reports a pull request's

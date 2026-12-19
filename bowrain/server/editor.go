@@ -214,6 +214,9 @@ type ProjectInfoResponse struct {
 	Collections  []CollectionResponse  `json:"collections,omitempty"`
 	Streams      []store.Stream        `json:"streams,omitempty"`
 	ActiveStream string                `json:"active_stream,omitempty"`
+	// NotTaken lists the translations an upload carried and the project kept
+	// its approved translation for (store.ImportGate).
+	NotTaken []store.KeptTranslation `json:"not_taken,omitempty"`
 	// Type is the project-type rollup over its collections' origins plus the
 	// project-level source-connector signal: "connected" (all connector-sourced,
 	// read-only source), "managed" (UI-native, editable), or "hybrid" (a
