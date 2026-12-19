@@ -40,7 +40,7 @@ func ResolveRecipePath(explicit string) (string, error) {
 }
 
 // ResolveNewRecipePath is ResolveRecipePath for a command that writes a new
-// recipe where the person points it (kapi share, kapi connect). A location
+// recipe where the person points it (kapi connect). A location
 // the person named is returned as RecipeIn resolves it, whether or not a
 // recipe is there yet, and the command judges it.
 func ResolveNewRecipePath(explicit string) (string, error) {

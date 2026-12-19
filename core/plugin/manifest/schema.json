@@ -333,7 +333,8 @@
                     "short": { "type": "string", "maxLength": 1 },
                     "type": { "type": "string", "enum": ["bool", "string", "int", "stringSlice"] },
                     "description": { "type": "string" },
-                    "default": {}
+                    "default": {},
+                    "optional_value": { "type": "boolean" }
                   }
                 }
               }

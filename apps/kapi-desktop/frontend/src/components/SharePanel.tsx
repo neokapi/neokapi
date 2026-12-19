@@ -3,12 +3,13 @@
 // the server a recipe's `server:` block connects to, which keeps the context
 // every machine that syncs the project reads.
 //
-// The backend's ShareView names the rung the way `kapi share --status` does,
-// and the list marks it. The facts and actions sit under the rung they
-// belong to: the workspace under this Mac's while it is current, and the
-// server, the counts and Sync now under Bowrain's once the recipe connects
-// to one. Sync now is the sync `kapi share` runs. Its result, or its error
-// word for word, stays under the rung until the next sync.
+// The list marks the rung the project stands on: Bowrain's once the backend
+// reports that the server keeps the context, this Mac's otherwise. The facts
+// and actions sit under the rung they belong to: the workspace under this
+// Mac's while it is current, and the server, the counts and Sync now under
+// Bowrain's once the recipe connects to one. Sync now is the sync `kapi
+// context sync` runs, and `kapi pull`, `push` and `up` run it too. Its result,
+// or its error word for word, stays under the rung until the next sync.
 
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -46,7 +47,7 @@ import type {
 export const BOWRAIN_ABOUT_URL = "https://bowrain.cloud/docs/getting-started/kapi-vs-bowrain";
 
 /** The command that connects a project to a Bowrain server. */
-export const BOWRAIN_SHARE_COMMAND = "kapi share --via server <server-url>";
+export const BOWRAIN_SHARE_COMMAND = "kapi init --server";
 
 /** The rungs of the ladder, nearest first. */
 export const RUNGS: ShareRungID[] = ["machine", "server"];
@@ -56,11 +57,16 @@ export function syncsThroughVenue(sharing: ProjectSharing): boolean {
   return sharing.kind === "server";
 }
 
+/** The rung a project stands on: Bowrain's once the server keeps its context. */
+export function currentRung(view: ShareView): ShareRungID {
+  return syncsThroughVenue(view.sharing) ? "server" : "machine";
+}
+
 /** The rungs a project has reached. This Mac always is; Bowrain's once the recipe connects to a server. */
 export function reachedRungs(view: ShareView): Record<ShareRungID, boolean> {
   return {
     machine: true,
-    server: view.rung === "server",
+    server: currentRung(view) === "server",
   };
 }
 
@@ -145,6 +151,7 @@ export function SharePanel({
   if (!view) return query.isLoading ? <LoadingSpinner /> : null;
 
   const reached = reachedRungs(view);
+  const current = currentRung(view);
 
   return (
     <div data-slot="share-panel">
@@ -159,10 +166,10 @@ export function SharePanel({
             key={rung}
             rung={rung}
             view={view}
-            current={view.rung === rung}
+            current={current === rung}
             reached={reached[rung]}
           >
-            {rung === "machine" && view.rung === "machine" && (
+            {rung === "machine" && current === "machine" && (
               <MachineDetail view={view} contextOnly={contextOnly} />
             )}
             {rung === "server" && (
@@ -171,9 +178,6 @@ export function SharePanel({
                 contextOnly={contextOnly}
                 onPreview={contextOnly ? undefined : () => setPreviewing(true)}
               />
-            )}
-            {rung === "server" && view.rung === "server" && view.error && (
-              <ViewError error={view.error} />
             )}
             {rung === "server" && syncsThroughVenue(view.sharing) && (
               <SyncDetail
@@ -359,13 +363,13 @@ function NeedsCheckout() {
   );
 }
 
-/** What reading the recipe's place reported, word for word. */
+/** What reading the recipe reported, word for word. */
 function ViewError({ error }: { error: string }) {
   return (
     <div className="mt-3 ml-7">
       <p className="flex items-center gap-1.5 text-sm text-warning-ink">
         <TriangleAlert size={14} aria-hidden className="shrink-0" />
-        <span>The place kapi.yaml names could not be read.</span>
+        <span>kapi.yaml could not be read.</span>
       </p>
       <p
         data-slot="share-view-error"
@@ -550,7 +554,7 @@ function VenueDetail({
       Preview
     </Button>
   );
-  if (view.rung !== "server") {
+  if (currentRung(view) !== "server") {
     return (
       <Actions>
         {preview}

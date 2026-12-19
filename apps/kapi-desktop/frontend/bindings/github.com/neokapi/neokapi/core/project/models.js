@@ -698,47 +698,6 @@ export class ContentItem {
 }
 
 /**
- * ContextBackend is where a project's context is shared: the `context:`
- * block of a recipe.
- * 
- * 	context:
- * 	  backend: server   # local (default) or server
- * 
- * A server backend names no location here: the project is the one the
- * recipe's `server: {url: ...}` block connects to, and the sign-in is the
- * one `kapi auth login` stores. `kapi context sync` shares the context
- * through it.
- */
-export class ContextBackend {
-    /**
-     * Creates a new ContextBackend instance.
-     * @param {Partial<ContextBackend>} [$$source = {}] - The source object to create the ContextBackend.
-     */
-    constructor($$source = {}) {
-        if (/** @type {any} */(false)) {
-            /**
-             * Backend names the kind: local or server. Empty means local.
-             * @member
-             * @type {string | undefined}
-             */
-            this["backend"] = undefined;
-        }
-
-        Object.assign(this, $$source);
-    }
-
-    /**
-     * Creates a new ContextBackend instance from a string or object.
-     * @param {any} [$$source = {}]
-     * @returns {ContextBackend}
-     */
-    static createFrom($$source = {}) {
-        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        return new ContextBackend(/** @type {Partial<ContextBackend>} */($$parsedSource));
-    }
-}
-
-/**
  * Defaults holds project-wide processing defaults.
  */
 export class Defaults {
@@ -1507,17 +1466,6 @@ export class KapiProject {
              */
             this["requires"] = undefined;
         }
-        if (/** @type {any} */(false)) {
-            /**
-             * Context says where the project's context is shared: on this machine
-             * only (the default), or through the Bowrain project the recipe connects
-             * to, which every checkout pulls from and pushes to. See
-             * contextbackend.go.
-             * @member
-             * @type {ContextBackend | null | undefined}
-             */
-            this["context"] = undefined;
-        }
 
         Object.assign(this, $$source);
     }
@@ -1542,7 +1490,6 @@ export class KapiProject {
         const $$createField16_0 = $$createType44;
         const $$createField17_0 = $$createType27;
         const $$createField18_0 = $$createType46;
-        const $$createField19_0 = $$createType48;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("plugins" in $$parsedSource) {
             $$parsedSource["plugins"] = $$createField3_0($$parsedSource["plugins"]);
@@ -1585,9 +1532,6 @@ export class KapiProject {
         }
         if ("requires" in $$parsedSource) {
             $$parsedSource["requires"] = $$createField18_0($$parsedSource["requires"]);
-        }
-        if ("context" in $$parsedSource) {
-            $$parsedSource["context"] = $$createField19_0($$parsedSource["context"]);
         }
         return new KapiProject(/** @type {Partial<KapiProject>} */($$parsedSource));
     }
@@ -1837,7 +1781,7 @@ export class PluginStatus {
      * @returns {PluginStatus}
      */
     static createFrom($$source = {}) {
-        const $$createField1_0 = $$createType50;
+        const $$createField1_0 = $$createType48;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("issues" in $$parsedSource) {
             $$parsedSource["issues"] = $$createField1_0($$parsedSource["issues"]);
@@ -1940,7 +1884,7 @@ export class Profile {
      * @returns {Profile}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType52;
+        const $$createField0_0 = $$createType50;
         const $$createField1_0 = $$createType22;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("channels" in $$parsedSource) {
@@ -2103,8 +2047,8 @@ export class ShipGateRule {
      * @returns {ShipGateRule}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType54;
-        const $$createField1_0 = $$createType55;
+        const $$createField0_0 = $$createType52;
+        const $$createField1_0 = $$createType53;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("when" in $$parsedSource) {
             $$parsedSource["when"] = $$createField0_0($$parsedSource["when"]);
@@ -2293,12 +2237,10 @@ var $$createType46 = /** @type {(...args: any[]) => any} */(function $$initCreat
     }
     return $$createType46(...args);
 });
-const $$createType47 = ContextBackend.createFrom;
-const $$createType48 = $Create.Nullable($$createType47);
-const $$createType49 = PluginIssue.createFrom;
+const $$createType47 = PluginIssue.createFrom;
+const $$createType48 = $Create.Array($$createType47);
+const $$createType49 = Channel.createFrom;
 const $$createType50 = $Create.Array($$createType49);
-const $$createType51 = Channel.createFrom;
-const $$createType52 = $Create.Array($$createType51);
-const $$createType53 = gate$0.Selector.createFrom;
-const $$createType54 = $Create.Nullable($$createType53);
-const $$createType55 = GateRef.createFrom;
+const $$createType51 = gate$0.Selector.createFrom;
+const $$createType52 = $Create.Nullable($$createType51);
+const $$createType53 = GateRef.createFrom;

@@ -612,31 +612,30 @@ already established are dropped and widened from Sessions.
 this machine, and a managed server. The current rung is marked. The project
 rows on the home show the same value as one word.
 
-`ShareView` reads the page through the host's `kapi share --status`. It
-returns:
+`ShareView` reads the page from the recipe and the last sync. It returns:
 
-- the rung
 - the context backend the recipe resolves to
 - the rule count
-- whether the server's plugin is installed
+- whether an installed plugin serves a project on a server
 - whether a sign-in on this machine refers to that server
 
 The backend comes from `host.ResolveContextBackend`. It returns the kind
-(`local`, or the server's own kind), where it keeps the context, and whether
-the recipe declared it, the server binding implied it, or neither did.
+(`local`, or `server` when the recipe has a `server:` block), where it keeps
+the context, and whether the server binding chose it. The page marks the
+second rung when the kind is `server`, and the first otherwise.
 `ContextSyncStatus` returns how far apart this machine and the server were at
 the last sync, without contacting the server. A tab with no readable checkout
-on this machine is on the first rung. So is a recipe whose `context:` block
-the recipe check rejects, and the rung shows that message beside it.
+on this machine is on the first rung. So is a recipe the recipe check
+rejects, such as one with a `context:` block, and the rung shows that message
+beside it.
 
 The first rung is the workspace itself
 ([the context store and graph](../context/context-store-and-graph.md)). Every
 clone and worktree of the project on this machine reads the same context
 store. The second rung is the server project connected by `server.url`.
 Until the recipe declares one, the rung shows the command that connects the
-project, which needs the server's plugin. The desktop writes no `context:`
-block itself. Once the recipe declares a server, the rung shows where it
-points. The host rejects an explicit local backend on a connected project
+project, `kapi init --server`, which needs the server's plugin. Once the
+recipe declares a server, the rung shows where it points
 ([the project model](../context/project-model.md#converging-somewhere-else)).
 For a shared project, the rung also shows the rule count, the last sync,
 the counts to push and to pull, and **Sync now**.
@@ -936,8 +935,8 @@ package manager.
   or platform import fails `make audit-modules` without depending on review.
 - A project bound to a server runs there from the desktop, as
   it does from the CLI. The team's state therefore has one home.
-- The desktop writes the recipe's `context:` block, the agent wiring and the
-  rules files through the same host calls as the CLI. A project shared or
+- The desktop writes the agent wiring and the rules files through the same
+  host calls as the CLI. A project shared or
   connected from the desktop is therefore the same project that
   `kapi context sync` and `kapi init` see.
 - Tabs support several open projects. Each project-scoped method requires a

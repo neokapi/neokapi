@@ -75,10 +75,10 @@
       {
         "command": "init",
         "handler": "init-connect",
-        "short": "Connect the new project to a Bowrain server",
+        "short": "Connect the project to a Bowrain server",
         "engage_when": "server",
         "flags": [
-          {"name": "server", "type": "string", "description": "Bowrain server URL (connect this project to it)"},
+          {"name": "server", "type": "string", "optional_value": true, "description": "Connect this project to a server: the URL given, or else the configured server, the server you signed in to, or the hosted default"},
           {"name": "anonymous", "type": "bool", "description": "Create the project without signing in"},
           {"name": "project", "type": "string", "description": "Attach to an existing server project by ID"},
           {"name": "email", "type": "string", "description": "Email a link to claim an anonymous project"},

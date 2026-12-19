@@ -696,9 +696,9 @@ async function ensureRunnableProject(ws: string, pid: string, token: string): Pr
 /**
  * The project the project-screens walk opens (record-desktop.ts
  * bowrainProjectScreensWalk). A checkout connects it with
- * `kapi share --via server`, sends its files with `kapi push`, and keeps its
- * context on the server through the bowrain context backend, so the Overview and
- * Rules read a ledger a checkout wrote.
+ * `kapi init --server`, sends its files with `kapi push`, and keeps its
+ * context on the server the `server:` block names, so the Overview and Rules
+ * read a ledger a checkout wrote.
  *
  * The recipe's id is fixed: the server keeps the id a connecting recipe sends
  * and answers a second connect with the project it already holds, which is
@@ -900,7 +900,7 @@ function openCheckout(tokens: { alice: string; bob: string }): Checkout {
   return { dir, kapi, dispose: () => fs.rmSync(root, { recursive: true, force: true }) };
 }
 
-/** The recipe the checkout starts from; `kapi share --via server` adds the `server:` block. */
+/** The recipe the checkout starts from; `kapi init --server` adds the `server:` block. */
 function screensRecipe(): string {
   return [
     "version: v1",
@@ -1003,15 +1003,11 @@ async function ensureScreensProject(
       fs.writeFileSync(path.join(co.dir, rel), body);
     }
     fs.writeFileSync(path.join(co.dir, "kapi.yaml"), screensRecipe());
-    await co.kapi(["share", "--via", "server", BASE]);
+    await co.kapi(["init", `--server=${BASE}`, `--workspace=${ws}`]);
     const recipe = fs.readFileSync(path.join(co.dir, "kapi.yaml"), "utf8");
+    // The `server:` block is what keeps the project's context on the server.
     if (!recipe.includes(`/${ws}/${pid}`)) {
-      throw new Error(`screens project: kapi share connected another place than ${ws}/${pid}:\n${recipe}`);
-    }
-    // `kapi share --via server` writes `context: {backend: server}`, so the
-    // project's context is already kept on the server.
-    if (!/^context:/m.test(recipe)) {
-      throw new Error(`screens project: kapi share left the context off the server:\n${recipe}`);
+      throw new Error(`screens project: kapi init connected another place than ${ws}/${pid}:\n${recipe}`);
     }
     console.log(`  · checkout connected to ${BASE}/${ws}/${pid}`);
     await co.kapi(["push"]);
