@@ -54,6 +54,7 @@ var contextRefusalCodes = []string{
 	apiclient.ContextObjectExistsCode, apiclient.ContextObjectInvalidCode, apiclient.ContextKeyMismatchCode,
 	apiclient.ContextCheckoutKeyCode, apiclient.ContextInvalidSegmentCode, apiclient.ContextOperationConflictCode,
 	apiclient.ContextVerdictCode, apiclient.ContextReservedWriterCode, apiclient.ContextOperationOrderCode, apiclient.ContextForeignActorCode,
+	apiclient.ContextWriterAccountCode,
 }
 
 // explainRefusal names the context part of a push the venue refused at

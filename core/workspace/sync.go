@@ -70,6 +70,16 @@ CREATE TABLE IF NOT EXISTS workspace_sync_admitted (
     id     TEXT NOT NULL,
     PRIMARY KEY (remote, id)
 ) WITHOUT ROWID;`,
+}, {
+	// Which segments this workspace wrote. A remote segment's name carries a
+	// writer id, and anyone who can write to the remote can choose it, so the
+	// origin of an operation is read from what this workspace recorded when a
+	// push was confirmed, never from a name. A row from before the column
+	// reads as pulled: nothing this workspace kept says otherwise, and its
+	// next push of new operations marks those.
+	Version:     3,
+	Description: "segments this workspace pushed",
+	SQL:         `ALTER TABLE workspace_sync_segments ADD COLUMN pushed INTEGER NOT NULL DEFAULT 0;`,
 }}
 
 // syncTables are the tables of the sync state, each keyed by Sync.rid.
@@ -1519,8 +1529,8 @@ func (p *StagedPush) confirm(ctx context.Context, db *storage.DB) error {
 		if err != nil {
 			return err
 		}
-		if _, err := db.ExecContext(ctx, `INSERT INTO workspace_sync_segments (remote, name, pending, applied, blob)
-VALUES (?, ?, 0, 1, ?) ON CONFLICT(remote, name) DO UPDATE SET applied = 1, pending = 0`, s.rid, seg.Name, address); err != nil {
+		if _, err := db.ExecContext(ctx, `INSERT INTO workspace_sync_segments (remote, name, pending, applied, blob, pushed)
+VALUES (?, ?, 0, 1, ?, 1) ON CONFLICT(remote, name) DO UPDATE SET applied = 1, pending = 0, blob = excluded.blob, pushed = 1`, s.rid, seg.Name, address); err != nil {
 			return fmt.Errorf("workspace: record %s: %w", seg.Name, err)
 		}
 	}

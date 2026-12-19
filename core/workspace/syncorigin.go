@@ -8,64 +8,84 @@ import (
 
 // PulledOps returns the ids of a project's operations that another workspace,
 // or a venue, wrote and a pull read from any remote. The operations this
-// workspace recorded are not among them, pushed or not. The answer comes from
-// the pulled segments, which name their writer.
+// workspace recorded are not among them, pushed or not.
+//
+// The answer comes from what this workspace recorded itself: a segment is
+// its own when a push of it was confirmed here (workspace_sync_segments.pushed).
+// The writer id in a segment's name decides nothing, since whoever can write
+// to the remote chooses the name. An operation that a pushed segment holds is
+// this workspace's own even when another segment repeats it.
 func (w *Workspace) PulledOps(ctx context.Context, key ProjectKey) (map[string]bool, error) {
 	db, err := w.sync()
 	if err != nil {
 		return nil, err
 	}
-	writer, err := heldWriterID(ctx, db)
-	if err != nil {
-		return nil, err
-	}
 	prefix := string(key) + " "
 	rows, err := db.QueryContext(ctx,
-		`SELECT name, blob FROM workspace_sync_segments WHERE substr(remote, 1, length(?)) = ? AND blob <> ''`, prefix, prefix)
+		`SELECT name, blob, pushed FROM workspace_sync_segments WHERE substr(remote, 1, length(?)) = ? AND blob <> ''`, prefix, prefix)
 	if err != nil {
 		return nil, fmt.Errorf("workspace: read sync state: %w", err)
 	}
-	segs, err := foreignSegments(rows, writer)
+	pulled, pushed, err := segmentsBySide(rows)
 	if err != nil {
 		return nil, err
 	}
+	own := map[string]bool{}
+	if err := w.eachSegmentOp(ctx, key, pushed, func(id string) { own[id] = true }); err != nil {
+		return nil, err
+	}
 	out := map[string]bool{}
-	for _, seg := range segs {
-		data, err := w.Blob(ctx, seg.blob)
-		if err != nil {
-			return nil, fmt.Errorf("workspace: read the pulled segment %s: %w", seg.name, err)
+	if err := w.eachSegmentOp(ctx, key, pulled, func(id string) {
+		if !own[id] {
+			out[id] = true
 		}
-		ops, err := DecodeSegment(data, key)
-		if err != nil {
-			return nil, fmt.Errorf("workspace: read the pulled segment %s: %w", seg.name, err)
-		}
-		for _, op := range ops {
-			out[op.ID] = true
-		}
+	}); err != nil {
+		return nil, err
 	}
 	return out, nil
 }
 
-// keptSegment is a segment a pull read, and the blob that holds its bytes.
+// eachSegmentOp calls fn with the id of each operation the segments hold.
+func (w *Workspace) eachSegmentOp(ctx context.Context, key ProjectKey, segs []keptSegment, fn func(id string)) error {
+	for _, seg := range segs {
+		data, err := w.Blob(ctx, seg.blob)
+		if err != nil {
+			return fmt.Errorf("workspace: read the segment %s: %w", seg.name, err)
+		}
+		ops, err := DecodeSegment(data, key)
+		if err != nil {
+			return fmt.Errorf("workspace: read the segment %s: %w", seg.name, err)
+		}
+		for _, op := range ops {
+			fn(op.ID)
+		}
+	}
+	return nil
+}
+
+// keptSegment is a segment a sync recorded, and the blob that holds its bytes.
 type keptSegment struct{ name, blob string }
 
-// foreignSegments reads the segments writer did not write, and closes rows.
-func foreignSegments(rows *sql.Rows, writer string) ([]keptSegment, error) {
+// segmentsBySide splits the segments rows lists into those a pull read and
+// those this workspace pushed, and closes rows.
+func segmentsBySide(rows *sql.Rows) (pulled, pushed []keptSegment, err error) {
 	defer func() { _ = rows.Close() }()
-	var out []keptSegment
 	for rows.Next() {
 		var seg keptSegment
-		if err := rows.Scan(&seg.name, &seg.blob); err != nil {
-			return nil, fmt.Errorf("workspace: read sync state: %w", err)
+		var mine bool
+		if err := rows.Scan(&seg.name, &seg.blob, &mine); err != nil {
+			return nil, nil, fmt.Errorf("workspace: read sync state: %w", err)
 		}
-		if SegmentWriter(seg.name) != writer {
-			out = append(out, seg)
+		if mine {
+			pushed = append(pushed, seg)
+		} else {
+			pulled = append(pulled, seg)
 		}
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("workspace: read sync state: %w", err)
+		return nil, nil, fmt.Errorf("workspace: read sync state: %w", err)
 	}
-	return out, nil
+	return pulled, pushed, nil
 }
 
 // RemoteOps returns the ids of a project's operations that a remote is known

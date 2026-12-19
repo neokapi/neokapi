@@ -63,6 +63,11 @@ const (
 	// ContextReservedWriterCode answers a push carrying a segment named
 	// under the server's writer name, with status 403.
 	ContextReservedWriterCode = "context_reserved_writer"
+	// ContextWriterAccountCode answers, with status 403, a push carrying a
+	// segment under a writer id whose segments another account pushed. A
+	// writer id is one workspace's, and the account that first pushes under
+	// it holds it.
+	ContextWriterAccountCode = "context_writer_account"
 	// ContextOperationOrderCode answers, with status 400, a chained write
 	// whose id does not follow the head of its kind or runs ahead of the
 	// server's clock (contextop.RefusedOrder).

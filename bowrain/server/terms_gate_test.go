@@ -63,6 +63,18 @@ func (co gateCheckout) tryPush(t *testing.T, server, pid, token string) error {
 	return err
 }
 
+// checkoutOf opens another person's checkout of the project, in a workspace
+// of their own, and pulls the project into it as the member token names.
+// Each person pushes from their own workspace, under its own writer id.
+func (co gateCheckout) checkoutOf(t *testing.T, server, pid, token string) gateCheckout {
+	t.Helper()
+	other := openGateCheckout(t, co.key)
+	_, err := other.ws.NewSync(contextRemote(t, server, "test", pid, token), other.key, other.w.Syncer(),
+		workspace.SyncOptions{LocalKinds: projector.LocalKinds}).Pull(t.Context())
+	require.NoError(t, err)
+	return other
+}
+
 // gateMember adds a member with a workspace role and returns their token.
 func gateMember(t *testing.T, s *Server, userID string, role platauth.Role) string {
 	t.Helper()
@@ -140,11 +152,12 @@ func TestTermsGate_APushedEditIsReviewedByItsPushersRole(t *testing.T) {
 
 	// The translator bans the term in their checkout. A viewer may not push
 	// it at all; the translator pushes it.
+	trco := co.checkoutOf(t, hs.URL, p.ID, translator)
 	banned := berth
 	banned.Terms = []termtypes.Term{{Text: "berth", Locale: "en", Status: model.TermForbidden}}
-	require.NoError(t, co.w.Terms().AddConcept(ctx, banned))
-	require.Error(t, co.tryPush(t, hs.URL, p.ID, viewer), "a viewer pushes nothing")
-	co.push(t, hs.URL, p.ID, translator)
+	require.NoError(t, trco.w.Terms().AddConcept(ctx, banned))
+	require.Error(t, trco.tryPush(t, hs.URL, p.ID, viewer), "a viewer pushes nothing")
+	trco.push(t, hs.URL, p.ID, translator)
 	assert.Equal(t, model.TermApproved, termStatus(t, s, "c-berth"), "the translator's pushed edit does not take effect")
 	assert.Equal(t, model.TermApproved, foldedStatus(t, s, p.ID, "c-berth"), "nor does any fold of the server's log apply it")
 
@@ -195,9 +208,10 @@ func TestTermsGate_AVoiceEditIsGatedInEveryFold(t *testing.T) {
 	ctx := t.Context()
 	translator := gateMember(t, s, "tr", platauth.RoleMember)
 
-	co := openGateCheckout(t, "prj_termsgatevoicevoicevoicevoi")
-	require.NoError(t, co.w.Voice().CreateProfile(ctx, &coreprofile.VoiceProfile{ID: "house", Name: "House", Description: "Plain."}))
-	co.push(t, hs.URL, p.ID, owner)
+	owners := openGateCheckout(t, "prj_termsgatevoicevoicevoicevoi")
+	require.NoError(t, owners.w.Voice().CreateProfile(ctx, &coreprofile.VoiceProfile{ID: "house", Name: "House", Description: "Plain."}))
+	owners.push(t, hs.URL, p.ID, owner)
+	co := owners.checkoutOf(t, hs.URL, p.ID, translator)
 	require.NoError(t, co.w.Voice().UpdateProfile(ctx, &coreprofile.VoiceProfile{ID: "house", Name: "House", Description: "Loud."}))
 	co.push(t, hs.URL, p.ID, translator)
 	_, err := co.ws.NewSync(contextRemote(t, hs.URL, "test", p.ID, translator), co.key, co.w.Syncer(),

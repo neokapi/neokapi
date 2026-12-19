@@ -617,6 +617,14 @@ Every governed operation, including the settling, takes effect only through
 its judgement. No push may write under the server's writer name. A store
 rejects a context object with no actor.
 
+A writer id belongs to one workspace, and the account that pushes its first
+segment holds it. The server refuses a push under a writer id that another
+account holds (`context_writer_account`), except that the first member to push
+after a claim token takes the claim's writer id over. A checkout never reads
+the origin of an operation from a segment's name: an operation is its own when
+a push of a segment holding it was confirmed in this workspace
+(`workspace_sync_segments.pushed`), and pulled otherwise.
+
 A claim token acts as the claim principal (`principal.ClaimOf`). It is not a
 member. It writes only to the project it claims. It has only the permissions
 needed to bring in that project's content (`principal.ClaimPermissions`). It
