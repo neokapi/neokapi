@@ -1028,6 +1028,13 @@ func (s *Server) conceptCards(ctx context.Context, src deckSource, names map[str
 			card.Where.Level = string(contextop.LevelProject)
 		}
 		card.Proposed = termcandidate.IsCandidate(cp, source)
+		// Keeping a word-rule candidate puts a governed rule in force (the
+		// term to avoid becomes forbidden), so it is decided as any other
+		// governed keep: with the review permission too.
+		card.governs = card.Proposed && termcandidate.IsRule(cp)
+		if rule, _, ok := termcandidate.RuleOf(cp, source); ok && card.Proposed {
+			card.Term = &contextDeckTermRule{Term: rule.Term, Replacement: rule.Replacement}
+		}
 		if reach, ok := termcandidate.ReachOf(cp); ok {
 			card.Reach = &contextDeckReach{Blocks: reach.Blocks, Collections: []contextDeckCollectionReach{}}
 			for _, cc := range reach.Collections {
@@ -1057,7 +1064,11 @@ func (s *Server) conceptCards(ctx context.Context, src deckSource, names map[str
 			// the person who keeps it reviews a tool's work.
 			if by := cp.Properties[termcandidate.PropProposedBy]; by != "" {
 				card.Author = s.memberAuthor(ctx, by, names)
-				if by == termcandidate.ScanIdentity {
+				// The scan and the corrections loop file on the server's
+				// account; the members who requested the scan, or whose
+				// corrections produced the rule, direct the work when the log
+				// shows the filer alone wrote it (scanWork).
+				if platstore.Filer(by) {
 					card.scanConcept = cp.ID
 					card.scanRequesters = termcandidate.RequestedBy(cp)
 				}

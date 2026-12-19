@@ -111,7 +111,7 @@ export type Dimension = "tone" | "style" | "vocabulary" | "clarity" | "complianc
  * A reviewer's in-place correction (original → corrected), fed to the
  * correction-learning loop via `POST /:ws/:id/voice/:ref/corrections`.
  * Repeated corrections surface as candidate rules and, past the profile's
- * auto-promote threshold, harden into an enforced check. `profile_id` is the
+ * threshold, are proposed for review in the project; a kept rule is checked. `profile_id` is the
  * bound voice profile — resolved from `stream.properties.voice_profile_id`
  * (falling back to the workspace default).
  */
@@ -126,8 +126,8 @@ export interface VoiceCorrectionRequest {
 
 /** Server acknowledgement of a stored correction. */
 export interface VoiceCorrectionResult {
-  /** Whether the correction crossed the threshold and auto-promoted a rule. */
-  auto_promoted?: boolean;
+  /** The term of the rule this correction proposed for review, when it reached the threshold. */
+  proposed?: string;
 }
 
 export type VoiceSeverity = "neutral" | "minor" | "major" | "critical";

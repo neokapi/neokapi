@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strconv"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/neokapi/neokapi/core/contextop/optypes"
+	"github.com/neokapi/neokapi/terms/termtypes"
 
 	"github.com/labstack/echo/v5"
 
@@ -27,6 +29,7 @@ import (
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/model"
 	coreobserve "github.com/neokapi/neokapi/core/observe"
+	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/rulesview"
 	"github.com/neokapi/neokapi/core/workspace"
 )
@@ -726,6 +729,7 @@ func (s *Server) keepCandidate(c *echo.Context, src deckSource, rv deckReviewer,
 		s.publishKnowledgeEvents(c, []knowledge.MergeEvent{
 			conceptEvent(knowledge.EventConceptUpdated, src.wsID, card.Item.ID, rv.userID),
 		})
+		s.recordRuleDecision(c, src, rv, concept, coreprofile.RuleDecisionPromoted)
 	}
 	cards, err := s.contextItems(ctx, src, rv)
 	if err != nil {
@@ -787,8 +791,43 @@ func (s *Server) forgetCandidate(c *echo.Context, src deckSource, rv deckReviewe
 		s.publishKnowledgeEvents(c, []knowledge.MergeEvent{
 			conceptEvent(knowledge.EventConceptDeleted, src.wsID, concept.ID, rv.userID),
 		})
+		s.recordRuleDecision(c, src, rv, concept, coreprofile.RuleDecisionRejected)
 	}
 	return c.JSON(http.StatusOK, contextDeckDecideResponse{Outcome: deckOutcomeDropped})
+}
+
+// recordRuleDecision records a person's decision on a word rule that a voice
+// profile's corrections proposed (termcandidate.FileRule) with the profile,
+// so the correction loop proposes the term no more and the profile's
+// candidate list shows who decided it. Any other candidate records nothing.
+// The terms store already holds the decision, so a failure here is logged.
+func (s *Server) recordRuleDecision(c *echo.Context, src deckSource, rv deckReviewer, concept termtypes.Concept, status coreprofile.RuleDecisionStatus) {
+	rule, profileID, ok := termcandidate.RuleOf(concept, src.project.DefaultSourceLanguage)
+	if !ok || profileID == "" || s.VoiceStore == nil {
+		return
+	}
+	ctx := c.Request().Context()
+	d := &coreprofile.RuleDecision{
+		ProfileID:       profileID,
+		Term:            rule.Term,
+		Replacement:     rule.Replacement,
+		Dimension:       rule.Dimension,
+		Status:          status,
+		CorrectionCount: rule.CorrectionCount,
+		DecidedBy:       rv.userID,
+		DecidedAt:       time.Now().UTC(),
+	}
+	event, op := EventVoiceRuleRejected, platev.ContextOpDrop
+	if status == coreprofile.RuleDecisionPromoted {
+		d.ConceptID = concept.ID
+		event, op = EventVoiceRulePromoted, platev.ContextOpKeep
+	}
+	if err := s.voiceIn(src.wsID).RecordRuleDecision(ctx, d); err != nil {
+		slog.WarnContext(ctx, "context deck: record the decision on a proposed rule", "profile_id", profileID, "term", rule.Term, "error", err)
+		return
+	}
+	actor, _ := requestSession(c)
+	s.publishVoiceRuleEvent(c, event, actor, op, src.wsID, rv.userID, profileID, rule.Term, rule.Replacement)
 }
 
 // refuseStaleDrop answers a drop whose candidate was written after the card

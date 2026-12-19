@@ -283,10 +283,12 @@ const (
 	EventVoiceProfileUpdated EventType = "voice.profile.updated"
 
 	// The correction-learning loop's rule decisions. A correction-derived rule
-	// is promoted by a reviewer, promoted by the profile's autonomy setting,
-	// or rejected; a promoted rule can be demoted. Each carries the context
-	// change it makes (ContextChange). The demotion's value predates the
-	// voice vocabulary and stays, because the audit log holds events under it.
+	// is promoted or rejected by a reviewer; a promoted rule can be demoted.
+	// Each carries the context change it makes (ContextChange). The server
+	// publishes no rule_auto_promoted event: the profile's threshold proposes
+	// a rule for review instead. The type stays because the audit log and the
+	// feed hold events under it, as the demotion's value, which predates the
+	// voice vocabulary, does.
 	EventVoiceRulePromoted     EventType = "voice.rule_promoted"
 	EventVoiceRuleAutoPromoted EventType = "voice.rule_auto_promoted"
 	EventVoiceRuleRejected     EventType = "voice.rule_rejected"
