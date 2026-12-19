@@ -20,6 +20,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	bmemory "github.com/neokapi/neokapi/bowrain/memory"
+	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/id"
@@ -943,6 +944,15 @@ func (s *Server) HandleGetMemoryEntries(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, err)
 	}
+	// A list of the whole content memory keeps the entries of no project and
+	// of the projects the caller may view; a list narrowed to a project was
+	// checked above.
+	var filter memory.SearchFilter
+	if projectID == "" {
+		if filter.AllowProjects, err = s.memoryVisibleProjects(c); err != nil {
+			return err
+		}
+	}
 
 	stream := c.QueryParam("stream")
 	ctx := c.Request().Context()
@@ -957,14 +967,16 @@ func (s *Server) HandleGetMemoryEntries(c *echo.Context) error {
 			RequireLocale: targetLocale,
 			Stream:        stream,
 			StreamChain:   chain[1:],
+			Filter:        filter,
 			Offset:        offset,
 			Limit:         limit,
 		})
 	} else {
-		entries, total, err = tm.SearchEntries(ctx, memory.SearchParams{
+		entries, total, err = tm.SearchEntriesFiltered(ctx, memory.SearchParams{
 			Query:         query,
 			AnyLocale:     sourceLocale,
 			RequireLocale: targetLocale,
+			Filter:        filter,
 			Offset:        offset,
 			Limit:         limit,
 		})
@@ -1034,11 +1046,44 @@ func (s *Server) HandleGetMemoryCount(c *echo.Context) error {
 		return serverErr(c, err)
 	}
 
-	count, err := tm.Count(c.Request().Context())
+	visible, err := s.memoryVisibleProjects(c)
+	if err != nil {
+		return err
+	}
+	_, count, err := tm.SearchEntriesFiltered(c.Request().Context(), memory.SearchParams{
+		Filter: memory.SearchFilter{AllowProjects: visible}, Limit: 1,
+	})
 	if err != nil {
 		return serverErr(c, err)
 	}
 	return c.JSON(http.StatusOK, map[string]int{"count": count})
+}
+
+// memoryVisibleProjects is the projects whose content-memory entries the
+// caller may read: the active projects of the request's workspace on which
+// the caller holds view permission. The entries of every other project,
+// archived, deleted or not of this workspace, are left out. A failure
+// returns a non-nil error, which the handler returns.
+func (s *Server) memoryVisibleProjects(c *echo.Context) (*memory.ProjectAllowList, error) {
+	allowed := &memory.ProjectAllowList{IDs: []string{}}
+	wsID, _ := c.Get("workspace_id").(string)
+	if s.ContentStore == nil || wsID == "" {
+		return allowed, nil
+	}
+	projects, err := s.ContentStore.ListWorkspaceProjects(c.Request().Context(), wsID)
+	if err != nil {
+		return nil, serverErr(c, err)
+	}
+	for _, p := range projects {
+		at, err := s.principalAt(c, p.ID)
+		if principal.Unresolved(err) {
+			return nil, permissionsUnavailable(c, err)
+		}
+		if err == nil && at.Project.Has(platauth.PermViewContent) {
+			allowed.IDs = append(allowed.IDs, p.ID)
+		}
+	}
+	return allowed, nil
 }
 
 // HandleAddMemoryEntry adds a new content-memory entry.
