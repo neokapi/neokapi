@@ -3,6 +3,7 @@ package service
 import (
 	"bytes"
 	"fmt"
+	platagent "github.com/neokapi/neokapi/bowrain/core/agent"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -39,7 +40,7 @@ func TestStreamFromGateway_CapturesUsage(t *testing.T) {
 	}
 
 	var buf bytes.Buffer
-	result, err := svc.streamFromGateway(ctx, container, conv.ID, "user1", "Hello", "ask", nil, NewSSEWriter(&buf))
+	result, err := svc.streamFromGateway(ctx, container, platagent.OwnerOf(conv), conv.ID, "Hello", "ask", nil, NewSSEWriter(&buf))
 	require.NoError(t, err)
 
 	// JSON webhook response does not include usage data.
@@ -48,7 +49,7 @@ func TestStreamFromGateway_CapturesUsage(t *testing.T) {
 	assert.NotEmpty(t, result.MessageID)
 
 	// Verify persisted message.
-	msgs, err := svc.ListMessages(ctx, conv.ID, 10, 0)
+	msgs, err := svc.ListMessages(ctx, platagent.OwnerOf(conv), conv.ID, 10, 0)
 	require.NoError(t, err)
 	require.Len(t, msgs, 1)
 	assert.Equal(t, "Done.", msgs[0].Content)

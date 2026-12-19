@@ -123,7 +123,7 @@ desc, match-type priority, entry ID).
 
 ## Automatic reuse {#automatic-reuse}
 
-An automatic fill checks one thing in the corpus, on every venue: whether this
+An automatic fill checks one thing in the corpus, locally and on a server: whether this
 source, in these words, was approved before. `LookupOptions.ExactOrCosmetic`
 selects this check. `TieredLookup` then keeps every exact-tier match. Its only
 other candidates are the entries whose source has the query's cosmetic key
@@ -134,7 +134,7 @@ fuzzy pool to the entries with the same key instead.
 The SQLite store keeps the key in `tm_variants.cosmetic_key`, indexed with the
 locale (migration 7) and filled for older variants by migration 8. The
 in-memory store computes it beside its other keys. The server's PostgreSQL
-store has its own versioned column. Its recycle pass and convergence estimate
+store has its own versioned column. Its recycle pass and run estimate
 read every pending block of a run in one query per exact key column, plus one
 query for the cosmetic key.
 

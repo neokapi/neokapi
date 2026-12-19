@@ -407,7 +407,7 @@ that the store would take from the clock is set from the operation's instant.
 A write that would leave the store unchanged records nothing. An operation
 larger than 32 KiB stores its steps in a blob that it refers to. A batch of
 entries or concepts is split, so each blob stays well below the 64 MiB limit.
-A pass that writes many rows, such as an import or a convergence run's
+A pass that writes many rows, such as an import or a run's
 absorbed record, collects them into one batch. The batch is recorded as one
 operation per store.
 
@@ -488,7 +488,7 @@ Measured in process on an M-series laptop, 16 goroutine writers
 | 13 000 decisions read in as one import | 0.7 s |
 | rebuild of those 13 000 decisions from the log | 0.3 s |
 | checkpoint of them (10.6 MB) / rebuild from the checkpoint | 0.3 s / 0.4 s |
-| a convergence pass of edits: 400 `content.edit` operations, 75 200 hash-only transitions, a document at a time | 22.2 MB in the operations and their blobs; 2.0 s (0.027 ms a transition), under a machine load average of about 18 |
+| a pass of the update loop: 400 `content.edit` operations, 75 200 hash-only transitions, a document at a time | 22.2 MB in the operations and their blobs; 2.0 s (0.027 ms a transition), under a machine load average of about 18 |
 | the same pass recorded in one `RecordEdits` call, over a history that contains the first | 1.8 s |
 | after both passes | `workspace.db` 17.7 MB, the context store 85.8 MB (150 400 `block_history` rows) |
 | rebuild of the 800 edits | 2.2 s |
@@ -519,14 +519,14 @@ actor `tool:<flow>`. Each transition contains:
 - the kind of operation that the run's change to the edition amounts to, as
   `change.Diff` would send it;
 - the tool that made the change: the tool's stamp, or the run's only tool,
-  without the counter that a convergence pass adds;
+  without the counter that a pass of the update loop adds;
 - as the row's producer, the producing tool's stamp (provider, model and
   governing context fingerprint).
 
 The basis is the source that the run read before it started. So a source edited
 during the run reads as drift. A run that reproduces a person's or an agent's
-wording records nothing over their write. `kapi pull` records a venue's
-translation with a basis only where the venue's record states that it was made
+wording records nothing over their write. `kapi pull` records a server's
+translation with a basis only where the server's record states that it was made
 from the source in the checkout (`host.WithStatedBases`). It records any other
 pulled translation without a basis. Kapi Desktop, `kapi apply`, ksed, the MCP
 edit tools and the browser engine edit content through the change service. So
@@ -678,9 +678,9 @@ shared backend is a `workspace.Remote` with the same layout:
 | `blobs/<sha256>` | the payloads that those operations refer to |
 | `checkpoints/<op-id>.kpz` | the projections as of one operation (`kpz.KindCheckpoint`) |
 
-A remote that governs its content (`RemoteDescriptor.Governed`, a hosted venue)
+A remote that governs its content (`RemoteDescriptor.Governed`, a hosted server)
 also lists `judged/<writer>/<op-id>.json` (`workspace.RemoteJudgedDir`). These
-are judgement objects. Each lists the governed operations that the venue
+are judgement objects. Each lists the governed operations that the server
 admitted. Only such a remote has them, and no push writes them. A pull reads
 the objects that it has not read yet (`workspace_sync_judgements`). It records
 the operations that they mark (`workspace_sync_admitted`).
@@ -692,8 +692,8 @@ already present on the remote, so no push sends it. It gives the verdict an id
 just after the newest operation that the verdict refers to. The projector
 reports which kinds are governed (`workspace.JudgedKinds`). kapi rejects a pull
 from a governing remote through an applier that cannot report the kinds. A
-venue older than the markers rejects requests for the directory. Its remote
-returns `workspace.ErrNoJudgements`, and the pull applies the venue's verdicts
+server older than the markers rejects requests for the directory. Its remote
+returns `workspace.ErrNoJudgements`, and the pull applies the server's verdicts
 without markers.
 
 `<writer>` is an id that each workspace creates once (`Workspace.WriterID`).
@@ -705,7 +705,7 @@ nothing. A second create with other bytes returns `ErrObjectExists`.
 
 | Adapter | Create-only write | Access |
 | --- | --- | --- |
-| `host/venue/contextremote` | the venue's context object routes, which create an object once and reject other bytes under an existing name | the sign-in that `kapi auth login` stores, or a token in CI |
+| `host/venue/contextremote` | the server's context object routes, which create an object once and reject other bytes under an existing name | the sign-in that `kapi auth login` stores, or a token in CI |
 | `FileRemote` | a temporary file linked into place; tests use it, and the browser engine's folder remote uses its layout | the filesystem's |
 | `MemoryRemote` | a map, packed into a transfer file | none |
 | the browser engine's folder remote (`kapiSyncContext`) | the `FileRemote` layout in a folder that the page has access to, with each file written under a dot-name and moved into place | the folder that the person granted to the page |
@@ -873,7 +873,7 @@ this store, with a single writer and no other process on the file, it costs
 32 ms at the median and 47 ms at the 99th percentile. The sixteen-process run
 above measures 33 ms and 89 ms. So contention adds about a millisecond to the
 median. A 50 ms target for that write would measure FTS5, not the workspace. A
-converge worker with a batch of entries should use `BulkAddWithStream`, which
+server worker with a batch of entries should use `BulkAddWithStream`, which
 writes the batch in one transaction. At the decision rate
 (`-memory-every=1`), the store saturates, and the tail latency rises with it.
 

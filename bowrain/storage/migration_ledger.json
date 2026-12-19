@@ -444,6 +444,11 @@
       "identity": "390e41b72a5e2bc2f69f6441ee92653f",
       "names": ["delivery bars"]
     },
+    "69": {
+      "description": "when each decision's verdict was recorded",
+      "identity": "2e5bb496d50b39b406cbb7775d4bf68c",
+      "names": ["when each decision's verdict was recorded"]
+    },
     "7": {
       "description": "source-first convergence: blocked-on-source count on a run",
       "identity": "d591829db0dfbd06f9719a945518418e",
@@ -490,6 +495,11 @@
       "description": "the transaction that created each context object",
       "identity": "c6e04fc61cd9ff639946d5fcb1dc81be",
       "names": ["the transaction that created each context object"]
+    },
+    "106": {
+      "description": "when each decision's verdict was recorded",
+      "identity": "f2277a64b1d0a8d8e2663531e6ddcc25",
+      "names": ["when each decision's verdict was recorded"]
     },
     "24": {
       "description": "content store baseline (folds 1-23) + the decision basis",

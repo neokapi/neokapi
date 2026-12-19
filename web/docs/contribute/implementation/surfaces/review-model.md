@@ -32,7 +32,7 @@ dialogs. They pass the platform's own rows to the cards as extra props: the
 term hits, the score against the bar, the latest block note, and the check
 issues on the error and warning scale.
 
-When a venue leaves a row empty, the card draws its empty state. The same block
+When a checkout or a server leaves a row empty, the card draws its empty state. The same block
 then looks the same on either surface. The cards define the origin kinds, the
 decision states, the tone of a finding and the neutral chip for a term rule, in
 one place.

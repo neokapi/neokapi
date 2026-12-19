@@ -45,7 +45,7 @@ revision. The push, storage and pull paths each have to preserve both.
 | --- | --- | --- | --- |
 | **Proto push** | kapi → server | `core/venue` (`BlockToProto`/`ProtoToBlock`), message `SyncBlock` in `core/proto/sync/v1` | typed `neokapi.content.v1.OverlayMessage` (reuses `protoconvert.OverlayToProto`) |
 | **JSON pull** | server → kapi | `host/venue/client` (`StoredBlockToSyncBlock`/`SyncBlockToBlock`), JSON `SyncBlock` | discriminated JSON blob via `core/venue.MarshalOverlays` (matches the annotations blob idiom) |
-| **Store** | venue persistence | a venue implementation's store (`StoreBlocks`/`GetBlock`) | an `overlays` column whose codec delegates to `core/venue` |
+| **Store** | server persistence | a server implementation's store (`StoreBlocks`/`GetBlock`) | an `overlays` column whose codec delegates to `core/venue` |
 
 The overlay JSON codec is defined once in `core/venue` (`overlays_json.go`).
 The JSON pull path and the store share it, so the wire shape is defined in one
@@ -113,7 +113,7 @@ Check the path that actually handles the field.
 | `TestCanonicalJSONGolden` in `core/proto/content/v1/json_test.go` | Encoding and decoding the checked-in protobuf JSON examples |
 | `TestKitchenSinkRoundTrip` in `core/venue/conformance_test.go` | Model to sync protobuf and back, comparing the populated fixture with `Identity` cleared |
 | `TestSyncBlockJSONKitchenSinkRoundTrip` in `host/venue/client/sync_conformance_test.go` | The equivalent check for the JSON sync converters |
-| `TestSyncOverlayFullChainRoundTrip` in the venue store | A database round trip for selected fields, including overlays, source runs, properties, edition text, status and derivation. The test also checks the French derivation through the JSON pull converter. |
+| `TestSyncOverlayFullChainRoundTrip` in the server store | A database round trip for selected fields, including overlays, source runs, properties, edition text, status and derivation. The test also checks the French derivation through the JSON pull converter. |
 
 `core/venue/conformance_test.go` uses reflection to check fixture coverage.
 `TestBlockFixtureIsComplete` checks exported block fields with the exclusions

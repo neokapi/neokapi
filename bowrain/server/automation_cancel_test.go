@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/labstack/echo/v5"
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/event"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
@@ -24,6 +25,7 @@ func cancelRun(t *testing.T, srv *Server, projectID, runID string) *httptest.Res
 	rec := httptest.NewRecorder()
 	c := e.NewContext(httptest.NewRequest(http.MethodPost, "/", nil), rec)
 	c.SetPathValues(echo.PathValues{{Name: "id", Value: projectID}, {Name: "runId", Value: runID}})
+	setCallerPermissions(c, platauth.PermManageAutomation)
 	require.NoError(t, srv.HandleCancelAutomationRun(c))
 	return rec
 }

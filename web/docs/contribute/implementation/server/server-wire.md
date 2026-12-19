@@ -1,21 +1,21 @@
 ---
 sidebar_position: 1
 id: server-wire
-title: "The server venue wire"
-description: "Implementation note on the HTTP wire between kapi's venue client (host/venue/client, host/venue/auth) and a server venue: route prefixes and authorization, sign-in, projects and workspaces, the push and pull routes and their bodies, streams, convergence, context objects, the read views, error bodies, and the fallbacks kapi uses with an older server."
+title: "The server protocol wire"
+description: "Implementation note on the HTTP wire between kapi's server client (host/venue/client, host/venue/auth) and a server: route prefixes and authorization, sign-in, projects and workspaces, the push and pull routes and their bodies, streams, runs of the update loop, context objects, the read views, error bodies, and the fallbacks kapi uses with an older server."
 architecture:
-  - ../../architecture/server/the-server-venue.md
+  - ../../architecture/server/server-protocol.md
   - ../../architecture/server/push-and-pull.md
   - ../../architecture/server/streams-and-previews.md
   - ../../architecture/server/server-convergence.md
-keywords: [server venue, wire, REST, host/venue/client, push init, push commit, upload grant, tree, ref, pull, streams, tags, convergence, SSE, context objects, error envelope, implementation note]
+keywords: [server protocol, wire, REST, host/venue/client, push init, push commit, upload grant, tree, ref, pull, streams, tags, update loop, runs, SSE, context objects, error envelope, implementation note]
 ---
 
-# The server venue wire
+# The server protocol wire
 
-Implements [the server venue](../../architecture/server/the-server-venue.md), [push, pull and the sync tree](../../architecture/server/push-and-pull.md), [streams and previews](../../architecture/server/streams-and-previews.md) and [convergence on the server](../../architecture/server/server-convergence.md).
+Implements [the server protocol](../../architecture/server/server-protocol.md), [push, pull and the sync tree](../../architecture/server/push-and-pull.md), [streams and previews](../../architecture/server/streams-and-previews.md) and [the update loop on the server](../../architecture/server/server-convergence.md).
 
-This note lists what the venue client in `host/venue/client` and
+This note lists what the server client in `host/venue/client` and
 `host/venue/auth` sends to a server and what it reads back, at field level. The
 Go types listed here are the source of truth. Every body is JSON unless
 stated otherwise.
@@ -247,7 +247,7 @@ A server removes a preview stream when its pull request closes, and after a
 period with no preview push. The reference server that kapi is developed against
 uses 14 days.
 
-## Convergence {#convergence}
+## Runs {#convergence}
 
 | Route | Method | Body and response |
 | --- | --- | --- |

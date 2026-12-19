@@ -1,25 +1,25 @@
 ---
 id: server-convergence
 sidebar_position: 4
-title: "Convergence on the server"
-description: "Architecture decision: how kapi observes the convergence loop a server runs. kapi up dispatches to the server venue. The server starts or reuses one run per stream. A run emits one event protocol and ends converged, parked, failed or canceled. The server reports each stream's outstanding work and the reasons work is held, including AI gates that pause and release work automatically."
-keywords: [convergence, kapi up, server run, run events, SSE, stall reason, needs work, held, needs person, ai_unavailable, needs_credits, quota_exceeded, drafting_off, recheck, prompt contract, redraft, server venue, architecture decision, neokapi]
+title: "The update loop on the server"
+description: "Architecture decision: how kapi observes the update loop a server runs. kapi up dispatches to the server. The server starts or reuses one run per stream. A run emits one event protocol and ends up to date, parked, failed or canceled. The server reports each stream's outstanding work and the reasons work is held, including AI gates that pause and release work automatically."
+keywords: [update loop, kapi up, server run, run events, SSE, stall reason, needs work, held, needs person, ai_unavailable, needs_credits, quota_exceeded, drafting_off, recheck, prompt contract, redraft, remote server, architecture decision, neokapi]
 ---
 
 import { GatedLoopDiagram } from "@neokapi/docs-shared";
 
-# Convergence on the server
+# The update loop on the server
 
 ## Summary {#summary}
 
-`kapi up` runs the convergence loop. The loop settles the source, recycles
+`kapi up` runs the update loop. The loop settles the source, recycles
 and drafts translations, and checks them. It stops when each language meets its
 bar or needs a person. In a connected project the loop runs on the server.
 kapi pushes, requests a run from the server, follows the run's events, and
 pulls the result. The events use the same protocol a local run prints.
 
 Between runs, the server keeps a **needs-work set** for each stream and reports
-a **stream state**: working, held, needs a person, behind, or converged. Each
+a **stream state**: working, held, needs a person, behind, or up to date. Each
 held row records its reason. The server holds work during an AI outage, when
 the budget is exhausted, when the source is not settled, and in a preview
 stream with drafting off. It releases the work automatically when the cause
@@ -38,11 +38,11 @@ while it waits. The other is a stream state it can read at any time.
 
 ## Decision {#decision}
 
-### Venue selection for `kapi up` {#where-kapi-up-runs}
+### Where `kapi up` runs {#where-kapi-up-runs}
 
-`host.App.ResolveUpVenue` selects the venue for `kapi up`, once, for every
-surface that offers the verb. The loop runs on the server when the recipe binds
-a venue, and locally when it binds none. The server half comes from an
+`host.App.ResolveUpVenue` decides whether `kapi up` runs locally or remotely,
+once, for every surface that offers the verb. The loop runs on the server when
+the recipe binds a server, and locally when it binds none. The server half comes from an
 installed plugin that reads the recipe's server block. When no installed plugin
 does, the run fails. The error names the plugin and the version to install. A
 local run in its place would spend the developer's provider and leave the
@@ -52,10 +52,10 @@ server without the results. `kapi push` and `kapi pull` fail the same way, and
 In a connected project, `--local` runs the loop on this machine and then
 pushes, so the server's copy is current. Without a plugin that serves the
 project, `--local` still runs the loop, and a warning says that nothing is
-pushed. `--server` fails in a project that binds no venue. A plan (`--plan`) never dispatches. The local plan over the working
+pushed. `--server` fails in a project that binds no server. A plan (`--plan`) never dispatches. The local plan over the working
 tree previews the server's actions.
 
-On the server venue, `kapi up` is a push, a run, and a pull:
+On a server, `kapi up` is a push, a run, and a pull:
 
 1. Push the checkout ([Push, pull and the sync tree](push-and-pull.md)).
 2. Request a run of the stream from the server. If a run of that stream is
@@ -64,7 +64,7 @@ On the server venue, `kapi up` is a push, a run, and a pull:
 3. Follow the run's events until it ends.
 4. Pull the stream.
 
-The recipe's [`converge:` policy](the-server-venue.md#the-recipe-binding)
+The recipe's [`converge:` policy](server-protocol.md#the-recipe-binding)
 controls whether a push that stores content triggers a run. With `on-push`
 it does. With `manual` the push stores the content and the client can request
 a run separately. Both policies allow the server to resume held work.
@@ -78,7 +78,7 @@ a run separately. Both policies allow the server to resume held work.
     { kind: "phase", role: "translate", label: "produce", steps: ["recycle from content memory", "draft with AI", "target checks"] },
     { kind: "gate", label: "AI gate", sub: "provider · budget · drafting", hold: "held: ai_unavailable, needs_credits, quota_exceeded, drafting_off" },
     { kind: "gate", label: "ship gate", sub: "bars per language", hold: "needs a person" },
-    { kind: "done", label: "converged" },
+    { kind: "done", label: "up to date" },
   ]}
   caption="Work stopped at a gate is held with a reason or left to a person. The server releases held work when its cause clears."
 />
@@ -90,7 +90,7 @@ resolves it
 
 ### Runs {#a-run}
 
-A run converges one stream. A client starts a run with a **trigger** (`cli`
+A run brings one stream up to date. A client starts a run with a **trigger** (`cli`
 from kapi), optional languages, and a **scope**. The scope is `all`,
 `ready-only` (translate only content that passes the source gate), or `none`
 (start nothing). The server can also start runs itself, after a push, for a
@@ -224,7 +224,7 @@ A connected `kapi up` reads the same property for its local runs.
 
 ## Related {#related}
 
-- [The server venue](the-server-venue.md)
+- [Server protocol](server-protocol.md)
 - [Push, pull and the sync tree](push-and-pull.md)
 - [Streams and previews](streams-and-previews.md)
 - [Kapi Desktop](../surfaces/kapi-desktop.md#runs-go-through-the-up-venue)
@@ -232,4 +232,4 @@ A connected `kapi up` reads the same property for its local runs.
 
 ## Implementation notes {#implementation-notes}
 
-- [The server venue wire](../../implementation/server/server-wire.md#convergence): the estimate, run, event and stream-state routes.
+- [The server protocol wire](../../implementation/server/server-wire.md#convergence): the estimate, run, event and stream-state routes.

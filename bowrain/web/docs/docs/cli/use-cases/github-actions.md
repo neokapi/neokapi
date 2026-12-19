@@ -168,7 +168,7 @@ jobs:
 
 On a server-connected project the `bowrain-auth-token` secret and `server`
 input are all the job needs; the loop runs on the Bowrain server. A
-local-venue run passes the `anthropic-api-key` secret instead. The workflow
+local run passes the `anthropic-api-key` secret instead. The workflow
 exposes `outcome`, `passes`, `parked-locales`, `has-changes`, and
 `pull-request-url` as job outputs.
 

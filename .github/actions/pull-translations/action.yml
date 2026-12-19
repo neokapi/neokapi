@@ -1,13 +1,22 @@
 name: Pull translations
 description: >-
   Fetch the approved translations for this repository's content from Bowrain
-  and compile them into what each product loads, before a build. A failure at
-  any point leaves the committed translations in place and warns: target
-  languages lagging behind never block a build.
+  and compile them into what each product loads, before a build. A setup
+  error fails the job: the pinned kapi or plugin does not install, the pinned
+  kapi does not load the recipe, or a toolchain or the source extraction
+  fails. Any later failure, such as an unreachable server, a refused token,
+  held-back translations or a failed compile, leaves the committed
+  translations in place and warns: target languages lagging behind never
+  block a build.
 
 # The calling step sets KAPI_SERVER_TOKEN in its env, from the
 # BOWRAIN_AUTH_TOKEN secret; without it the action skips the pull. It is read from the
 # environment rather than an input so the release guards can read the steps.
+#
+# A setup error is one the commit being built carries, so a rerun fails the
+# same way and only a change to the repository fixes it. Everything that
+# depends on the server's state (reachable or not, the token accepted or not,
+# translations approved or held back) is drift, and the build falls back.
 inputs:
   setup-node:
     description: "true sets up Node and the workspace dependencies; false when the job already did"
@@ -59,16 +68,36 @@ runs:
         # main may save a cache, so the pull parses without one.
         parse-cache: "false"
 
-    # Every step from here on continues on error: the action falls back to
-    # the committed translations rather than failing the build it serves.
-    - if: steps.armed.outputs.armed == 'true' && inputs.setup-node == 'true'
+    # The pinned kapi reads the recipe as every later step does, from the
+    # checkout alone and without contacting the server. A recipe it rejects
+    # (a value it does not know, a malformed block, invalid YAML) would fail
+    # the context sync and the pull in the same way, where it would read as
+    # an unreachable server.
+    - name: Check that the pinned kapi loads the recipe
+      if: steps.kapi.outcome == 'success'
+      id: recipe
+      continue-on-error: true
+      shell: bash
+      run: |
+        if ! kapi config name -p kapi.yaml > /dev/null 2> "$RUNNER_TEMP/kapi-recipe.err"; then
+          cat "$RUNNER_TEMP/kapi-recipe.err" >&2
+          exit 1
+        fi
+
+    # The steps up to the setup check continue on error so that the check
+    # can name the one that failed. Every step after it continues on error
+    # because the action falls back to the committed translations rather
+    # than failing the build it serves.
+    - name: Set up Node
+      if: steps.armed.outputs.armed == 'true' && inputs.setup-node == 'true'
       id: node
       continue-on-error: true
       uses: ./.github/actions/setup-node-ui
       with:
         cache: restore only
 
-    - if: steps.armed.outputs.armed == 'true'
+    - name: Set up Go
+      if: steps.armed.outputs.armed == 'true'
       id: go
       continue-on-error: true
       uses: actions/setup-go@v7
@@ -89,13 +118,50 @@ runs:
         restore-keys: ${{ steps.armed.outputs.cache-prefix }}
 
     # Pulling writes into the files the extracted catalogs name, so the
-    # source catalogs come first. They are build output, gitignored.
+    # source catalogs come first. They are build output, gitignored. The
+    # extractors read only this checkout, so a failure here is a defect in
+    # the repository's own build rather than drift.
     - name: Extract the source catalogs
-      if: steps.kapi.outcome == 'success' && steps.go.outcome == 'success' && steps.node.outcome != 'failure'
+      if: steps.recipe.outcome == 'success' && steps.go.outcome == 'success' && steps.node.outcome != 'failure'
       id: extract
       continue-on-error: true
       shell: bash
       run: make l10n-extract
+
+    - name: Stop on a setup error
+      if: steps.armed.outputs.armed == 'true'
+      id: setup
+      shell: bash
+      env:
+        KAPI: ${{ steps.kapi.outcome }}
+        RECIPE: ${{ steps.recipe.outcome }}
+        NODE: ${{ steps.node.outcome }}
+        GO: ${{ steps.go.outcome }}
+        EXTRACT: ${{ steps.extract.outcome }}
+      run: |
+        # One line with no control character and every % escaped, so the
+        # reason stays one annotation and reads as written.
+        plain() { tr -s '[:cntrl:]' ' ' | sed 's/ *$//' | cut -c1-300 | sed 's/%/%25/g'; }
+        if [ "$KAPI" = "failure" ]; then
+          step="Install kapi and the bowrain plugin"
+          reason="the pinned kapi or bowrain plugin version could not be installed; the setup-kapi log above says which"
+        elif [ "$RECIPE" = "failure" ]; then
+          step="Check that the pinned kapi loads the recipe"
+          reason="the pinned kapi does not load kapi.yaml: $(plain < "$RUNNER_TEMP/kapi-recipe.err")"
+        elif [ "$NODE" = "failure" ]; then
+          step="Set up Node"
+          reason="Node or the workspace dependencies could not be installed"
+        elif [ "$GO" = "failure" ]; then
+          step="Set up Go"
+          reason="Go could not be installed"
+        elif [ "$EXTRACT" = "failure" ]; then
+          step="Extract the source catalogs"
+          reason="make l10n-extract failed on this checkout"
+        else
+          exit 0
+        fi
+        echo "::error title=Translation pull setup::${step}: ${reason}. This is a setup error of the repository rather than translations lagging behind, so the build stops instead of shipping the committed translations."
+        exit 1
 
     # Writing a translation into its file runs the project's checks, which
     # read the voice profiles and terms the project keeps on Bowrain. A
@@ -163,13 +229,9 @@ runs:
 
     - name: Keep the committed translations when the pull did not finish
       id: result
-      if: always() && steps.armed.outputs.armed == 'true'
+      if: always() && steps.armed.outputs.armed == 'true' && steps.setup.outcome == 'success'
       shell: bash
       env:
-        KAPI: ${{ steps.kapi.outcome }}
-        NODE: ${{ steps.node.outcome }}
-        GO: ${{ steps.go.outcome }}
-        EXTRACT: ${{ steps.extract.outcome }}
         CONTEXT: ${{ steps.context.outcome }}
         PULL: ${{ steps.pull.outcome }}
         COMPILE: ${{ steps.compile.outcome }}
@@ -223,8 +285,8 @@ runs:
           fi
           exit 0
         fi
-        failed=kapi
-        for step in KAPI NODE GO EXTRACT PULL COMPILE; do
+        failed=pull
+        for step in PULL COMPILE; do
           if [ "${!step}" = "failure" ]; then failed="$(echo "$step" | tr '[:upper:]_' '[:lower:]-')"; break; fi
         done
         # Put every owned artifact back as git has it, and drop what the pull
