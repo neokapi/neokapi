@@ -259,8 +259,11 @@ type PendingReviewQuery struct {
 	// deck (ReviewDeckQuery.CoAuthored).
 	CoAuthored string
 	DirectedBy string
-	Limit      int
-	Offset     int
+	// SelfReviewedBy leaves out what this member self-reviewed, as
+	// ReviewDeckQuery.SelfReviewedBy does.
+	SelfReviewedBy string
+	Limit          int
+	Offset         int
 }
 
 // Version represents a named snapshot of project state.
@@ -1267,28 +1270,54 @@ type TargetRef struct {
 	Locale  string
 }
 
-// TargetAuthorStore is the optional capability that names who last wrote each
-// target by hand. Separation of duties asks the question per language, both
-// where a reviewer approves a target and where one is published: approving the
-// French wording you typed is a conflict of interest, approving the German
-// wording somebody else typed is not.
+// SelfReview is a member's self-review of one translation: they checked the
+// work they directed at Text, and a peer's approval decides it.
+type SelfReview struct {
+	By   string
+	At   time.Time
+	Text string
+}
+
+// HistorySelfReview is the block_history change type of a self-review.
+const HistorySelfReview = "self_review"
+
+// TargetAuthorStore is the optional capability that names who answers for
+// each target's current wording. Separation of duties asks the question per
+// language, both where a reviewer approves a target and where one is
+// published: approving the French wording you typed is a conflict of
+// interest, approving the German wording somebody else typed is not.
 //
-// Two filters make the answer mean "who wrote this translation". Only content
-// changes count, so the decision rows the ledger files against the same block
-// do not make the previous reviewer look like the author. Only attributed
-// changes count. A target a run produced was written outside any request, with
-// no acting user, so it reports nothing and one person can still approve what
-// the machine wrote.
+// The answer reads the latest content change of each target, so the decision
+// rows the ledger files against the same block do not make the previous
+// reviewer look like the author. That change names the person who wrote the
+// wording by hand (author), or else the member who directed the tool, agent or
+// push that wrote it (directed_by), or nobody. A target a run or a connector
+// fetch wrote with no acting member names nobody, so anyone with review
+// permission may approve it.
 //
 // Assert for it rather than for a concrete store type: a concrete-type
 // assertion dies the moment the store is wrapped in the event-emitting
 // decorator.
 type TargetAuthorStore interface {
-	// LastTargetAuthors returns the last human author of each (block, locale)
-	// target in the cross product of blockIDs and locales. A pair with no
-	// attributed content change is absent from the map. One query answers a
-	// whole batch, so a bulk approval does not become a round trip per block.
+	// LastTargetAuthors returns the member who answers for the current
+	// wording of each (block, locale) target in the cross product of blockIDs
+	// and locales: its author, or else its director. A pair whose latest
+	// content change names nobody, or that has none, is absent from the map.
+	// One query answers a whole batch, so a bulk approval does not become a
+	// round trip per block.
 	LastTargetAuthors(ctx context.Context, projectID, stream string, blockIDs, locales []string) (map[TargetRef]string, error)
+	// DirectedTargets reports, for each pair LastTargetAuthors names, whether
+	// that member directed the current wording rather than wrote it by hand:
+	// an agent or a model wrote it (origin agent or ai), or no person is
+	// recorded writing it and directed_by names the member.
+	DirectedTargets(ctx context.Context, projectID, stream string, blockIDs, locales []string) (map[TargetRef]bool, error)
+	// RecordSelfReview records that member checked the translation of
+	// blockID in locale, at text, where a peer's approval decides it. It
+	// moves no rung.
+	RecordSelfReview(ctx context.Context, projectID, stream, blockID, locale, member, text string) error
+	// SelfReviews returns the latest self-review of each pair of the cross
+	// product that has one.
+	SelfReviews(ctx context.Context, projectID, stream string, blockIDs, locales []string) (map[TargetRef]SelfReview, error)
 }
 
 // EditionWriter is who wrote one translation a checkout holds by hand, as the

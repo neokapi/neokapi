@@ -528,6 +528,7 @@ func (g *pushGovernor) judge(
 		BlockIDs:    blockIDs,
 		Locales:     locales,
 		Policy:      fixedSoDMode(g.mode),
+		Solo:        g.soleReviewer(ctx),
 		Authors:     reads,
 		Permits:     g.permits.Allows,
 		// One record for the push, filed with the count, rather than one per
@@ -877,8 +878,10 @@ func (g *pushGovernor) allow(blockID string, at unitVariantRef, locale, kind, re
 	case w.wrote(revision):
 		err = g.gate.AllowVariantBy(key, at.variant, locale, w.author)
 	case newRevision:
-		// Whatever the push declared about how it was written.
-		err = g.gate.AllowVariantBy(key, at.variant, locale, g.actor)
+		// Whatever the push declared about how it was written, the pusher
+		// directed it. A push records no self-review, so in a team under a
+		// warn or block policy the approval is refused (Refusal.SelfReview).
+		err = g.gate.AllowVariantDirected(key, at.variant, locale, g.actor)
 	default:
 		err = g.gate.AllowVariant(key, at.variant, locale)
 	}
@@ -1568,4 +1571,12 @@ func (g *pushGovernor) recordSoDViolations(deps *WorkerDeps, projectID string) {
 			"via":      "push",
 		},
 	})
+}
+
+// soleReviewer reports whether the pusher is the workspace's only member who
+// may review, so their approval of work they directed decides it
+// (review.Config.Solo).
+func (g *pushGovernor) soleReviewer(ctx context.Context) bool {
+	ss, ok := g.authority.(review.SoloSource)
+	return ok && g.mode != platauth.SoDOff && ss.SoleReviewer(ctx, g.workspaceID, g.actor)
 }
