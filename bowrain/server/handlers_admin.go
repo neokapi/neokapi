@@ -808,6 +808,9 @@ func (s *Server) HandleAdminAddMember(c *echo.Context) error {
 			return c.JSON(http.StatusConflict, ErrorResponse{Error: "user is already a member with this role"})
 		}
 		if err := s.AuthStore.UpdateRole(ctx, wsID, req.UserID, role); err != nil {
+			if lastOwnerConflict(c, err) {
+				return nil
+			}
 			return serverErr(c, err)
 		}
 	} else {

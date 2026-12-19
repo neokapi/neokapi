@@ -46,6 +46,9 @@ func (s *Server) HandleCreateInvite(c *echo.Context) error {
 	if !platauth.ValidRoles[role] {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid role"})
 	}
+	if err := s.requireOwnerToGrantOwner(c, role); err != nil {
+		return err
+	}
 
 	maxUses := req.MaxUses
 	if maxUses <= 0 {

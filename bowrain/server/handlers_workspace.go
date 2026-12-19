@@ -374,6 +374,9 @@ func (s *Server) HandleAddMember(c *echo.Context) error {
 	// is checked where a membership becomes custodial (HandleAddProjectMember).
 
 	role := platauth.Role(req.Role)
+	if err := s.requireOwnerToGrantOwner(c, role); err != nil {
+		return err
+	}
 	ctx, audit := s.stageAudit(ctx, c, auditEvent{
 		Type:         platev.EventMemberAdded,
 		WorkspaceID:  w.ID,
@@ -408,6 +411,12 @@ func (s *Server) HandleUpdateMemberRole(c *echo.Context) error {
 	}
 
 	role := platauth.Role(req.Role)
+	if err := s.requireOwnerToGrantOwner(c, role); err != nil {
+		return err
+	}
+	if err := s.requireOwnerToChangeMember(c, w.ID, c.Param("uid")); err != nil {
+		return err
+	}
 	ctx, audit := s.stageAudit(c.Request().Context(), c, auditEvent{
 		Type:         platev.EventMemberRoleChanged,
 		WorkspaceID:  w.ID,
@@ -417,6 +426,9 @@ func (s *Server) HandleUpdateMemberRole(c *echo.Context) error {
 	})
 	err = s.AuthStore.UpdateRole(ctx, w.ID, c.Param("uid"), role)
 	audit.done(err)
+	if lastOwnerConflict(c, err) {
+		return nil
+	}
 	if err != nil {
 		return apiErr(c, http.StatusBadRequest, err.Error())
 	}
@@ -434,6 +446,9 @@ func (s *Server) HandleRemoveMember(c *echo.Context) error {
 	if err != nil {
 		return apiErr(c, http.StatusNotFound, err.Error())
 	}
+	if err := s.requireOwnerToChangeMember(c, w.ID, c.Param("uid")); err != nil {
+		return err
+	}
 	ctx, audit := s.stageAudit(c.Request().Context(), c, auditEvent{
 		Type:         platev.EventMemberRemoved,
 		WorkspaceID:  w.ID,
@@ -443,6 +458,9 @@ func (s *Server) HandleRemoveMember(c *echo.Context) error {
 	})
 	err = s.AuthStore.RemoveMember(ctx, w.ID, c.Param("uid"))
 	audit.done(err)
+	if lastOwnerConflict(c, err) {
+		return nil
+	}
 	if err != nil {
 		return apiErr(c, http.StatusNotFound, err.Error())
 	}

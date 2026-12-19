@@ -22,6 +22,10 @@ var (
 
 	// ErrInviteNotFound is an invitation that is not one of the workspace's.
 	ErrInviteNotFound = errors.New("invite not found")
+
+	// ErrLastOwner is returned by UpdateRole and RemoveMember when the change
+	// would leave the workspace with no owner.
+	ErrLastOwner = errors.New("the workspace must keep an owner")
 )
 
 // AuthStore persists users, workspaces, and membership data.
