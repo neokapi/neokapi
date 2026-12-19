@@ -143,6 +143,16 @@ func (a pushApply) UpsertUnitDecisions(ctx context.Context, projectID, stream st
 	return upsertUnitDecisionsTx(ctx, a.tx, projectID, stream, decisions)
 }
 
+// RecordPushedDecisions implements platstore.PushApplier.
+func (a pushApply) RecordPushedDecisions(ctx context.Context, projectID, stream string, decisions []venue.UnitDecision) (int, []venue.VerdictTime, error) {
+	if err := a.hold(ctx, projectID, stream); err != nil {
+		return 0, nil, err
+	}
+	var stamped []venue.VerdictTime
+	n, err := upsertDecisionsGivenAt(ctx, a.tx, projectID, stream, decisions, nil, &stamped)
+	return n, stamped, err
+}
+
 // ListUnitDecisions holds the stream's write lock, because a push judges its
 // records against what it reads here, and no decision may be recorded between
 // the reading and the push's own writes.

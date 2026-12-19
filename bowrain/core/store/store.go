@@ -308,6 +308,10 @@ type PushApplier interface {
 	SetBlockOrder(ctx context.Context, projectID, stream, itemName string, keys []string) error
 	PruneItemBlocks(ctx context.Context, projectID, stream, itemName string, keep []string) (int, error)
 	UpsertUnitDecisions(ctx context.Context, projectID, stream string, decisions []venue.UnitDecision) (int, error)
+	// RecordPushedDecisions is UpsertUnitDecisions for the records a push
+	// carried. It also returns, for each record it wrote, the verdict time
+	// the record holds after the write, which the push reports back.
+	RecordPushedDecisions(ctx context.Context, projectID, stream string, decisions []venue.UnitDecision) (int, []venue.VerdictTime, error)
 	ListUnitDecisions(ctx context.Context, projectID, stream string) ([]venue.UnitDecision, error)
 	// RejectedDecisions reads the stream's rejection records, on the push's
 	// transaction. A push that approves a translation without a record of

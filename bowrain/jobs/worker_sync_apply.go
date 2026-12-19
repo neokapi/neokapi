@@ -255,6 +255,7 @@ func applyStagedPush(
 	// of it, and an assertion made after them compares the client's ref with a
 	// ledger the push itself changed.
 	var held []venue.UnitDecision
+	var verdicts []venue.VerdictTime
 	if len(decisions) > 0 {
 		var herr error
 		if held, herr = tx.ListUnitDecisions(ctx, projectID, stream); herr != nil {
@@ -408,11 +409,12 @@ func applyStagedPush(
 		// and nothing more, so the venue records that the translation exists
 		// without recording an approval nobody was entitled to give.
 		decisions = gov.vetDecisions(held, decisions)
-		applied, derr := tx.UpsertUnitDecisions(ctx, projectID, stream, decisions)
+		applied, stamped, derr := tx.RecordPushedDecisions(ctx, projectID, stream, decisions)
 		if derr != nil {
 			return nil, derr
 		}
 		out.Decisions = applied
+		verdicts = stamped
 		// A rejection the push recorded owes its unit a new draft, as one made
 		// in the editor does, so it clears the platform's draft mark in this
 		// same transition.
@@ -457,6 +459,12 @@ func applyStagedPush(
 		return nil, err
 	}
 	out.Governance = gov.report()
+	// The time each written record's verdict holds now goes back with the
+	// report, so the producer names it in its next push.
+	if len(verdicts) > venue.VerdictTimeLimit {
+		verdicts, out.Governance.VerdictsTruncated = verdicts[:venue.VerdictTimeLimit], true
+	}
+	out.Governance.Verdicts = verdicts
 	return out, nil
 }
 

@@ -579,7 +579,7 @@ func (s *Server) pushGovernanceFor(ctx context.Context, pushID string) *venue.Pu
 		return nil
 	}
 	var report venue.PushGovernance
-	if json.Unmarshal([]byte(raw), &report) != nil || report.Empty() {
+	if json.Unmarshal([]byte(raw), &report) != nil || (report.Empty() && len(report.Verdicts) == 0) {
 		return nil
 	}
 	return &report
