@@ -2,6 +2,8 @@ package server
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -10,49 +12,45 @@ import (
 	"github.com/labstack/echo/v5"
 	"github.com/neokapi/neokapi/bowrain/auditoutbox"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
 )
 
-// recordReviewDecision appends a server-made review to the decision ledger
-// with the decider's identity, the time, and the revision of the translation
-// it blesses, then promotes the wording into the workspace content memory. It
-// writes through ledger, or opens one for the single decision it writes when
-// ledger is nil.
+// reviewRecords is what a review of one translation files: the decision
+// record, with the decider's identity, the time and the revision of the
+// translation it blesses, and the draft mark a rejection clears. sb is the
+// block as the review leaves it and prev the decision on record. It files
+// nothing when the same decision already stands and the review moved no rung.
 //
-// A verdict that is not an approval carries the row's existing basis forward
-// rather than stamping the source and context in front of it, so the one row
-// this call reads is the row it is about to replace.
-func (s *Server) recordReviewDecision(ctx context.Context, c *echo.Context, ledger *reviewLedger, projectID, stream string, sb *venue.StoredBlock, locale string, status model.TargetStatus, req ReviewBlockRequest, moved bool) bool {
-	if sb == nil || sb.SourceID == "" {
-		return false
+// A verdict that is not an approval carries the record's existing basis
+// forward, so the record read here is the one the review replaces.
+func (l *reviewLedger) reviewRecords(sb *venue.StoredBlock, prev *venue.UnitDecision, status model.TargetStatus, req ReviewBlockRequest, governing string, moved bool) platstore.BlockReview {
+	if l == nil || sb.SourceID == "" {
+		return platstore.BlockReview{}
 	}
-	if ledger == nil {
-		ledger = s.newReviewLedger(ctx, c, projectID, stream)
-	}
-	if ledger == nil {
-		return false
-	}
-	prev := s.unitDecisionFor(ctx, projectID, stream, sb, locale)
 	carried := prev
 	if req.Reviewed {
 		// An approval re-stamps the basis; see unitDecisionFor.
 		carried = nil
 	}
-	governing := ledger.governingFingerprint(ctx, sb, locale)
-	next := unitDecisionFor(sb, locale, status, req.Reviewed, ledger.decider, governing, carried)
+	next := unitDecisionFor(sb, req.TargetLocale, status, req.Reviewed, l.decider, governing, carried)
 	next.Note, next.Reasons = req.Note, req.Reasons
 	// A decision that moved the rung is always recorded; one that moved
 	// nothing is recorded unless it is already on record.
 	if !moved && decisionStands(prev, next) {
-		return false
+		return platstore.BlockReview{}
 	}
-	ledger.write(ctx, []venue.UnitDecision{next})
-	if status == model.TargetStatusDraft && !restatesRejection(prev, next) {
-		ledger.clearDraftBasis(ctx, sb, locale)
+	review := platstore.BlockReview{Decisions: []venue.UnitDecision{next}}
+	// The draft mark says the platform has already drafted the unit against
+	// the source the block holds now, so a stale unit waits for a reviewer
+	// rather than being drafted on every pass. A rejection asks for a fresh
+	// draft, so the mark goes with it.
+	if status == model.TargetStatusDraft && sb.ItemName != "" && !restatesRejection(prev, next) {
+		review.ClearDrafts = []platstore.DraftBasis{{ItemName: sb.ItemName, Unit: sb.SourceID, Variant: req.TargetLocale}}
 	}
-	return true
+	return review
 }
 
 // restatesRejection reports whether next rejects the same draft prev already
@@ -124,15 +122,19 @@ type blockReviewInput struct {
 	ProjectID string
 	Stream    string
 	BlockID   string
-	Request   ReviewBlockRequest
-	DemoteTo  model.TargetStatus
+	// Read is the block as the change service read it. The context an approval
+	// is made under is resolved from it before the write begins, since the
+	// write holds a database connection.
+	Read     *venue.StoredBlock
+	Request  ReviewBlockRequest
+	DemoteTo model.TargetStatus
 	// PromoteTo is the rung an approving call lands on. Empty means
 	// established, the only rung a person's approval reaches.
 	PromoteTo model.TargetStatus
 	Elevate   func() error
 	Vet       func(blockID, locale string) error
-	// Ledger, when set, is the decision ledger a pass of many decisions writes
-	// through; nil opens one for the decision.
+	// Ledger is the decision ledger the review files its record in, shared by
+	// a pass of many decisions. Nil files none.
 	Ledger *reviewLedger
 	// Audit, when set, is the audit event of a decision that moves the
 	// target from one rung to another, or false for none. It is staged on
@@ -171,8 +173,8 @@ type blockReviewOutcome struct {
 }
 
 // applyBlockReview moves one block's target for one locale to the requested
-// rung: the status transition, the demotion rules, the decision-ledger write
-// and the change event. It is the whole of the review semantics: every decide
+// rung: the status transition, the demotion rules, the decision record and the
+// change event. The status and the record land in one write, or neither does. It is the whole of the review semantics: every decide
 // operation a stream applies goes through it (streamDecisions). The caller
 // owns the dashboard-cache invalidation and the review-loop continuation,
 // which are per change set rather than per block.
@@ -185,9 +187,20 @@ func (s *Server) applyBlockReview(ctx context.Context, c *echo.Context, in block
 		promoteTo = model.TargetStatusEstablished
 	}
 
+	reviews, ok := s.ContentStore.(platstore.BlockReviewStore)
+	if !ok {
+		return blockReviewOutcome{}, fmt.Errorf("the content store %T records no reviews", s.ContentStore)
+	}
+	governing := ""
+	if req.Reviewed {
+		governing = in.Ledger.governingFingerprint(ctx, in.Read, req.TargetLocale)
+	}
+
 	// The decision is made on the block as the write holds it, so the status
-	// lands on the wording that was judged. out is what the decision leaves.
+	// lands on the wording that was judged. out is what the decision leaves,
+	// and records what it filed.
 	var out blockReviewOutcome
+	var records platstore.BlockReview
 	clearedLegacy := false
 	var audit stagedAudit
 	if in.Audit != nil {
@@ -195,7 +208,7 @@ func (s *Server) applyBlockReview(ctx context.Context, c *echo.Context, in block
 		// decision's event joins it once the write knows the rungs.
 		ctx, _ = auditoutbox.Ensure(ctx)
 	}
-	sb, err := s.ContentStore.UpdateBlock(ctx, in.ProjectID, in.Stream, in.BlockID, func(sb *venue.StoredBlock) error {
+	judge := func(sb *venue.StoredBlock, prev *venue.UnitDecision) error {
 		if err := checkBaseRevision(sb, loc, req.BaseRevision); err != nil {
 			return err
 		}
@@ -212,8 +225,16 @@ func (s *Server) applyBlockReview(ctx context.Context, c *echo.Context, in block
 			if from == model.TargetStatusEstablished {
 				// Established is the top of the ladder; approving it again
 				// must not demote it. Idempotent success, keeping the rung.
+				// The decision may still be new: a second person's approval,
+				// or the same person's with another note.
 				out = blockReviewOutcome{HadTarget: true, From: from, Status: from}
-				return errNothingToWrite
+				records = in.Ledger.reviewRecords(sb, prev, from, req, governing, false)
+				records.KeepBlock = true
+				if len(records.Decisions) == 0 {
+					return errNothingToWrite
+				}
+				out.Recorded = true
+				return nil
 			}
 			// Separation of duties applies to a real promotion. A call that lands
 			// on a rung the target already holds moves nothing, so there is no
@@ -256,40 +277,44 @@ func (s *Server) applyBlockReview(ctx context.Context, c *echo.Context, in block
 		target.Status = model.Status(status)
 		sb.Block.SetTargetEdition(model.Variant(loc), target)
 		out = blockReviewOutcome{HadTarget: true, From: from, Status: status, Approval: approval, Changed: from != status}
+		// The review is a decision, and decisions live in the ledger as well
+		// as in the status written here. The ledger is what travels to the
+		// client on pull, where the same record lands in the project's
+		// committed state.
+		records = in.Ledger.reviewRecords(sb, prev, status, req, governing, out.Changed)
+		out.Recorded = len(records.Decisions) > 0
 		if in.Audit != nil && out.Changed {
 			if ev, ok := in.Audit(from, status); ok {
 				_, audit = s.stageAudit(ctx, c, ev)
 			}
 		}
 		return nil
-	})
+	}
+	_, err := reviews.ReviewBlock(in.Ledger.reviewed(ctx), in.ProjectID, in.Stream, in.BlockID, req.TargetLocale,
+		func(sb *venue.StoredBlock, prev *venue.UnitDecision) (platstore.BlockReview, error) {
+			err := judge(sb, prev)
+			return records, err
+		})
 	if err != nil {
 		audit.done(err)
 	}
 	switch {
 	case nothingToWrite(err):
-		// No rung moves, and the decision may still be new: a second
-		// person's approval, or the same person's with another note.
-		if out.HadTarget {
-			out.Recorded = s.recordReviewDecision(ctx, c, in.Ledger, in.ProjectID, in.Stream, sb, req.TargetLocale, out.Status, req, false)
-		}
 		return out, nil
-	case err != nil && sb == nil:
+	case errors.Is(err, sql.ErrNoRows):
 		return blockReviewOutcome{}, reviewFault{http.StatusNotFound, "block not found: " + err.Error()}
 	case err != nil:
 		return blockReviewOutcome{}, err
+	}
+	in.Ledger.promote(ctx, records.Decisions)
+	if records.KeepBlock {
+		return out, nil
 	}
 	if clearedLegacy {
 		s.emitEditorBlockChange(c, in.ProjectID, in.BlockID, req.ItemName, in.Stream, "updated")
 		return blockReviewOutcome{}, nil
 	}
 
-	// The review is a DECISION, and decisions live in the ledger, with the
-	// decider's identity, the time, and the revision of the translation it
-	// blesses, as well as in the projected status the write above landed. The
-	// ledger is what travels to the client on pull, where the same record
-	// lands in the project's committed state.
-	out.Recorded = s.recordReviewDecision(ctx, c, in.Ledger, in.ProjectID, in.Stream, sb, req.TargetLocale, out.Status, req, out.Changed)
 	if audit.in != nil {
 		audit.done(nil)
 		out.Audited = true

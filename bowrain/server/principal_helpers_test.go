@@ -14,6 +14,7 @@ func callerPrincipal(c *echo.Context) principal.Principal {
 	if !ok {
 		p.Kind = principal.Person
 		p.UserID, _ = c.Get("user_id").(string)
+		p.WorkspaceID, _ = c.Get("workspace_id").(string)
 	}
 	return p
 }
@@ -37,5 +38,15 @@ func setCallerLanguages(c *echo.Context, languages []string) {
 func setCallerReach(c *echo.Context, reach platauth.CoordinateReach) {
 	p := callerPrincipal(c)
 	p.Coordinates = reach
+	setPrincipal(c, p)
+}
+
+// setCallerOnProject sets what a test's caller may do on projectID, as the
+// request's principal for that project, so a workspace route that checks a
+// permission where a body or record names the project finds it resolved.
+func setCallerOnProject(c *echo.Context, projectID string, perms platauth.Permission) {
+	p := callerPrincipal(c)
+	p.ProjectID = projectID
+	p.Project, p.Workspace = perms, perms
 	setPrincipal(c, p)
 }

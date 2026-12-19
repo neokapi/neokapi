@@ -67,6 +67,10 @@ type Server struct {
 	// startupErr is why this server must not serve (StartupError).
 	startupErr error
 
+	// streamWait is how long a write made for a request waits for a push being
+	// applied to its stream; zero is store.StreamWait.
+	streamWait time.Duration
+
 	Config         Config
 	FormatRegistry *registry.FormatRegistry
 	ToolRegistry   *registry.ToolRegistry
@@ -825,6 +829,7 @@ func NewServer(cfg Config) *Server {
 	// remote connectors and their credentials survive a restart. Fail-soft per
 	// connector; never aborts boot. Startup wiring, no request context exists.
 	s.rehydrateConnectors(context.Background())
+	s.checkConnectorUse()
 
 	// Wire up automation engine with run manager (Bowrain AD-013).
 	s.runHub = newAutomationRunHub()

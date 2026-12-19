@@ -2,6 +2,9 @@ package server
 
 import (
 	"context"
+	"database/sql"
+	"errors"
+	"fmt"
 	"slices"
 
 	"github.com/labstack/echo/v5"
@@ -57,24 +60,31 @@ func narrowBySession(p principal.Principal, sessionID string, grant *platauth.Se
 // through a workspace route. Every narrowing the request's own principal
 // carries applies again: the token's scopes and the session's grant. An empty
 // projectID is the request's own principal. A project outside the workspace
-// is ok false.
-func (s *Server) principalAt(c *echo.Context, projectID string) (principal.Principal, bool) {
+// is principal.ErrNoMember, as is a request with no principal. Other errors
+// are reads that failed (principal.Unresolved).
+func (s *Server) principalAt(c *echo.Context, projectID string) (principal.Principal, error) {
 	own, ok := principalOf(c)
-	if !ok || projectID == "" || projectID == own.ProjectID {
-		return own, ok
+	if !ok {
+		return own, principal.ErrNoMember
+	}
+	if projectID == "" || projectID == own.ProjectID {
+		return own, nil
 	}
 	if s.AuthStore == nil {
 		// A deployment with no auth store resolves nobody: the principal the
 		// request carries stands, as it does for every other check.
-		return own, true
+		return own, nil
 	}
 	if s.ContentStore == nil || own.UserID == "" {
-		return principal.Principal{}, false
+		return principal.Principal{}, principal.ErrNoMember
 	}
 	ctx := c.Request().Context()
 	proj, err := s.ContentStore.GetProject(ctx, projectID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return principal.Principal{}, fmt.Errorf("read the project: %w", err)
+	}
 	if err != nil || proj == nil || own.WorkspaceID == "" || proj.WorkspaceID != own.WorkspaceID {
-		return principal.Principal{}, false
+		return principal.Principal{}, principal.ErrNoMember
 	}
 	role, _ := c.Get("workspace_role").(platauth.Role)
 	plan, _ := c.Get("workspace_plan").(string)
@@ -82,29 +92,49 @@ func (s *Server) principalAt(c *echo.Context, projectID string) (principal.Princ
 		UserID: own.UserID, ProjectID: projectID, WorkspaceID: own.WorkspaceID, Role: role, Plan: plan,
 	}))
 	if err != nil {
-		return principal.Principal{}, false
+		return principal.Principal{}, err
 	}
 	if own.Session != "" && s.SessionStore != nil {
 		grant, err := GetSessionGrant(ctx, s.SessionStore, own.Session)
 		if err != nil || grant == nil {
-			return principal.Principal{}, false
+			return principal.Principal{}, principal.ErrNoMember
 		}
 		p = narrowBySession(p, own.Session, grant, projectID)
 	}
-	return p, true
+	return p, nil
+}
+
+// viewableProjects reports, for a project of the request's workspace, whether
+// the caller may view its content. Each project resolves once per request; a
+// project outside the workspace, or one whose permissions cannot be read,
+// counts as not viewable.
+func (s *Server) viewableProjects(c *echo.Context) func(projectID string) bool {
+	seen := map[string]bool{}
+	return func(projectID string) bool {
+		if v, ok := seen[projectID]; ok {
+			return v
+		}
+		p, err := s.principalAt(c, projectID)
+		v := err == nil && p.Project.Has(platauth.PermViewContent)
+		seen[projectID] = v
+		return v
+	}
 }
 
 // requireLandingPermission verifies that the request's principal holds perm
 // where a write's effect lands: on projectID, a project of the request's
 // workspace, or, for an empty projectID, on the request's own resource. It
 // answers as requirePermission does, and a project outside the workspace is
-// denied.
+// denied. Permissions that could not be read are a 503 and no denial.
 func (s *Server) requireLandingPermission(c *echo.Context, projectID string, perm platauth.Permission) error {
 	if projectID == "" {
 		return s.requirePermission(c, perm)
 	}
-	p, ok := s.principalAt(c, projectID)
-	if !ok {
+	p, err := s.principalAt(c, projectID)
+	if principal.Unresolved(err) {
+		return permissionsUnavailable(c, err)
+	}
+	if err != nil {
 		s.emitAuthzDenied(c, perm, "no_permission_context")
 		return deny(c, "no permission on project "+projectID)
 	}

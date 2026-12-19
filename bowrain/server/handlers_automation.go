@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"net/http"
@@ -76,6 +77,9 @@ func ruleValidationResponse(c *echo.Context, err error) error {
 
 // HandleListAutomationRules returns all automation rules for a project.
 func (s *Server) HandleListAutomationRules(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	projectID := c.Param("id")
 	if s.AutomationRuleStore == nil {
 		return c.JSON(http.StatusOK, []event.StoredRule{})
@@ -144,6 +148,9 @@ func (s *Server) HandleUpdateAutomationRule(c *echo.Context) error {
 	if err := c.Bind(&req); err != nil {
 		return c.JSON(http.StatusBadRequest, map[string]string{"error": err.Error()})
 	}
+	if _, err := s.changeableRule(c, projectID, ruleID); err != nil {
+		return err
+	}
 	if err := s.validateAutomationRule(c.Request().Context(), projectID, req); err != nil {
 		return ruleValidationResponse(c, err)
 	}
@@ -172,12 +179,16 @@ func (s *Server) HandleDeleteAutomationRule(c *echo.Context) error {
 		return err
 	}
 
+	projectID := c.Param("id")
 	ruleID := c.Param("ruleId")
 	if s.AutomationRuleStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, map[string]string{"error": "automation store not configured"})
 	}
 
-	if err := s.AutomationRuleStore.DeleteRule(c.Request().Context(), ruleID); err != nil {
+	if _, err := s.changeableRule(c, projectID, ruleID); err != nil {
+		return err
+	}
+	if err := s.AutomationRuleStore.DeleteRule(c.Request().Context(), projectID, ruleID); err != nil {
 		return serverErr(c, err)
 	}
 	s.reloadAutomationRules()
@@ -185,30 +196,65 @@ func (s *Server) HandleDeleteAutomationRule(c *echo.Context) error {
 	return c.NoContent(http.StatusNoContent)
 }
 
-// HandleToggleAutomationRule enables or disables a rule.
+// HandleToggleAutomationRule sets whether a rule of the project is enabled,
+// from the body {"enabled": bool}, and answers with the rule. A body without
+// "enabled" answers 400, so a repeated request leaves the same state.
 func (s *Server) HandleToggleAutomationRule(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermManageAutomation); err != nil {
 		return err
 	}
 
+	projectID := c.Param("id")
 	ruleID := c.Param("ruleId")
 	if s.AutomationRuleStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, map[string]string{"error": "automation store not configured"})
 	}
 
 	var req struct {
-		Enabled bool `json:"enabled"`
+		Enabled *bool `json:"enabled"`
 	}
 	if err := c.Bind(&req); err != nil {
 		return c.JSON(http.StatusBadRequest, map[string]string{"error": err.Error()})
 	}
+	if req.Enabled == nil {
+		return c.JSON(http.StatusBadRequest, map[string]string{"error": "enabled is required"})
+	}
 
-	if err := s.AutomationRuleStore.ToggleRule(c.Request().Context(), ruleID, req.Enabled); err != nil {
+	if _, err := s.changeableRule(c, projectID, ruleID); err != nil {
+		return err
+	}
+
+	ctx := c.Request().Context()
+	if err := s.AutomationRuleStore.ToggleRule(ctx, projectID, ruleID, *req.Enabled); err != nil {
 		return serverErr(c, err)
 	}
 	s.reloadAutomationRules()
 
-	return c.NoContent(http.StatusOK)
+	rule, err := s.AutomationRuleStore.GetRule(ctx, projectID, ruleID)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	return c.JSON(http.StatusOK, rule)
+}
+
+// changeableRule loads a rule of the project that a request may change. A
+// rule of another project answers 404, the same as an id that does not exist,
+// and a built-in rule answers 409. Every refusal returns a non-nil error, which
+// the handler returns: errAnswered once this helper has written the response.
+func (s *Server) changeableRule(c *echo.Context, projectID, ruleID string) (*event.StoredRule, error) {
+	rule, err := s.AutomationRuleStore.GetRule(c.Request().Context(), projectID, ruleID)
+	if errors.Is(err, sql.ErrNoRows) {
+		_ = c.JSON(http.StatusNotFound, map[string]string{"error": "automation rule not found"})
+		return nil, errAnswered
+	}
+	if err != nil {
+		return nil, serverErr(c, err)
+	}
+	if rule.Builtin {
+		_ = c.JSON(http.StatusConflict, map[string]string{"error": "a built-in rule cannot be changed"})
+		return nil, errAnswered
+	}
+	return rule, nil
 }
 
 // HandleListAutomationEvents returns available event types for automation triggers.
@@ -236,6 +282,9 @@ func (s *Server) HandleListAutomationEvents(c *echo.Context) error {
 // first: {entries, next_cursor}. ?limit bounds the page, ?cursor continues from
 // a previous one.
 func (s *Server) HandleListAutomationHistory(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.AutomationRuleStore == nil {
 		return c.JSON(http.StatusOK, event.HistoryPage{Entries: []event.HistoryEntry{}})
 	}

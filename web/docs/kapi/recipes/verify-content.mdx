@@ -478,7 +478,7 @@ kapi then checks each comment in those files under the voice and terms of its
 point, as it checks Go comments, and a check of the project reads none of the
 values. The item applies only to the comments. When another item also matches
 those files, that item owns their values wherever either item is listed, so
-`kapi up` converges the values and the comments stay at the comments-only
+`kapi up` brings the values up to date and the comments stay at the comments-only
 item's point. A check that names a file, such as
 `kapi check .github/workflows/release.yaml`, checks its values too, at the next
 item that matches the file or at the project's default point, and
@@ -635,7 +635,7 @@ collections:
 ```
 
 A bare `kapi check`, `kapi check --ship` and a check scoped to a diff read those
-comments as well. If the item also names a `target:`, `kapi up` converges the
+comments as well. If the item also names a `target:`, `kapi up` updates the
 YAML file as it would without the key, each comment stays where it is in every
 file it writes, and the ship gate checks the comments once, in the source
 language. Set on a format whose comments kapi cannot read, the key makes the

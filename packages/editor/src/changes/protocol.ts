@@ -203,6 +203,10 @@ export function refusalMessage(res: ChangeResult): string {
         return t("This wording fails a project rule: {message}", {
           message: first.error.message,
         });
+      case "busy":
+        return res.status === "refused"
+          ? t("Not saved: a push is being applied to this project. Try again in a moment.")
+          : first.error.message;
       default:
         return first.error.message;
     }

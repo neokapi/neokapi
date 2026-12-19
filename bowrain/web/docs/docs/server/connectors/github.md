@@ -123,7 +123,7 @@ CI checkout. A delivery-only connector carries them to the repository as a
 pull request the App opens, so the pull request's checks start the way they
 would for a person's. Add `"delivery_only": "true"` to the app-mode config
 above. Bowrain then does nothing else with the repository: a push ingests
-nothing, and a convergence run on the server delivers nothing through it.
+nothing, and a run on the server delivers nothing through it.
 Creating an app-mode connector needs your workspace to own the App's
 installation on that repository.
 
@@ -132,7 +132,7 @@ Your CI sends the changed files, against the commit it checked out:
 ```bash
 curl -X POST "$SERVER/api/v1/<workspace>/connectors/<connector-id>/deliveries" \
   -H "Authorization: Bearer $KAPI_SERVER_TOKEN" -H "Content-Type: application/json" \
-  -d '{"base": "<commit sha>", "title": "Converged content",
+  -d '{"base": "<commit sha>", "title": "Updated translations",
        "files": [{"path": "locales/fr/app.json", "content": "<base64>"},
                  {"path": "locales/fr/old.json", "delete": true}]}'
 ```
@@ -140,7 +140,7 @@ curl -X POST "$SERVER/api/v1/<workspace>/connectors/<connector-id>/deliveries" \
 The App commits the files on the delivery branch, on top of `base`, and opens
 or refreshes the one pull request from that branch, so the pull request merges
 them into the branch as it stands. `base` must be a commit of the tracked
-branch. The token's member needs to manage connectors.
+branch. The token's member needs to manage connectors on the project the repository belongs to.
 
 Bowrain answers `202 Accepted` with the delivery's `id` and delivers the files
 in the background, so a large delivery is not cut short by a timeout on the

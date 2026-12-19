@@ -305,10 +305,18 @@ type PushApplier interface {
 	// itemName) would write it, read on the push's transaction. A push writes
 	// only the blocks it reports false for.
 	UnchangedBlocks(ctx context.Context, projectID, stream, itemName string, blocks []*model.Block) ([]bool, error)
+	// JudgedBlocks reads the stream's blocks of items, and the ones with ids,
+	// with their translations. It holds the stream's write lock, so what it
+	// reads stands until the push commits, and the review gate judges by it.
+	JudgedBlocks(ctx context.Context, projectID, stream string, items, ids []string) ([]*venue.StoredBlock, error)
 	SetBlockOrder(ctx context.Context, projectID, stream, itemName string, keys []string) error
 	PruneItemBlocks(ctx context.Context, projectID, stream, itemName string, keep []string) (int, error)
 	UpsertUnitDecisions(ctx context.Context, projectID, stream string, decisions []venue.UnitDecision) (int, error)
 	ListUnitDecisions(ctx context.Context, projectID, stream string) ([]venue.UnitDecision, error)
+	// RejectedDecisions reads the stream's rejection records, on the push's
+	// transaction. A push that approves a translation without a record of
+	// its own is judged against them.
+	RejectedDecisions(ctx context.Context, projectID, stream string) ([]venue.UnitDecision, error)
 	// RecordDraftBases writes draft marks inside the push, so a rejection the
 	// push records clears its unit's mark in the same transition (see
 	// DecisionStore.RecordDraftBases).
@@ -365,6 +373,11 @@ type PushApplier interface {
 	// RecordPushApply stores what the run applied, which the redelivered run
 	// finishes from (see PushApplyStore.PushApplied).
 	ClaimPushApply(ctx context.Context, jobID string) (bool, error)
+	// HoldStream takes the stream's write lock for the rest of the push.
+	// A push takes it before anything else it locks, the workspace's context
+	// lock included, so two pushes to one stream never wait on each other in
+	// opposite orders.
+	HoldStream(ctx context.Context, projectID, stream string) error
 	RecordPushApply(ctx context.Context, jobID string, record []byte) error
 
 	// The identity verbs. A push declares a tree, and the document each entry

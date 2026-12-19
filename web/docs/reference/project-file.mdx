@@ -352,7 +352,7 @@ terms, `kapi check` gates them against that vocabulary, and
 point each use sits at.
 
 On a connected project, the resolved product and channel travel to the server as
-the content's coordinates, so both venues resolve the same voice for the same
+the content's coordinates, so the checkout and the server resolve the same voice for the same
 content. A profile's `termstore:` does not: it names a store on this machine, and
 a connected run warns that the binding applies locally only.
 
@@ -779,11 +779,11 @@ A collection and a content item can each declare a `redaction:` of their own (se
 `defaults.translate_after` is the source status a block must reach before the
 loop translates it. The loop delays each block's fan-out until its source gets
 there. It is a separate setting from the top-level [`source_gate`](#source_gate)
-coverage bar that `kapi check --ship` evaluates. Source-first convergence
+coverage bar that `kapi check --ship` evaluates. Running the loop source first
 settles the source (terminology, voice, source checks) and delays the fan-out until
 it is settled, so an unsettled, non-compliant source is translated into every locale once
 it is ready rather than redone when it changes. See
-[Convergence: source first](/kapi/convergence#source-first).
+[The kapi loop: source first](/kapi/convergence#source-first).
 
 ```yaml
 defaults:
@@ -800,9 +800,9 @@ defaults:
 | `established` | A person approved the source (voice-critical or regulated content)     |
 | `none`        | Deliberate opt-out: translate without settling the source first         |
 
-On a connected project, a source below this level **pauses** the convergence run
+On a connected project, a source below this level **pauses** the run
 (`source_not_ready`) and opens a source-review task rather than translating; the
-source-side coverage bar and this convergence level are independent controls.
+source-side coverage bar and the `translate_after` level are independent controls.
 
 #### formats {#formats}
 
@@ -1220,7 +1220,7 @@ ordinary build.
 [`defaults.translate_after`](#defaults-translate-after) is a separate setting:
 the level (`written` / `established` / `none`) a block's source must reach before
 the loop translates it. The coverage bar measures *is the
-source shippable?*; the convergence level controls *may this source be translated
+source shippable?*; the `translate_after` level controls *may this source be translated
 yet?*.
 
 ## Key Properties {#key-properties}

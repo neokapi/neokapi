@@ -200,13 +200,14 @@ func (s *Server) HandleConceptProjects(c *echo.Context) error {
 			"the workspace vocabulary could not be read, so this answer says how the concept stands without saying what to use instead")
 	}
 
+	visible := s.viewableProjects(c)
 	var uses []contextgraph.ConceptUse
 	for _, p := range rollup {
 		// A project the workspace no longer holds leaves its subgraph behind
 		// until something clears it; naming it here would report a project the
 		// reader cannot open.
 		name, known := names[p.Scope.Project]
-		if !known {
+		if !known || !visible(p.Scope.Project) {
 			continue
 		}
 		res.Projects = append(res.Projects, ConceptProjectUseResponse{
@@ -277,6 +278,7 @@ func (s *Server) conceptProjectsByScan(
 	// gets the workspace back the moment the answer changes source.
 	usage, err := engine.ConceptUsage(c.Request().Context(), wsID, conceptID, knowledge.EvalOptions{
 		ProjectID:  c.QueryParam("project"),
+		Visible:    s.viewableProjects(c),
 		Budget:     s.scanBudget(),
 		MaxSamples: limit,
 	})

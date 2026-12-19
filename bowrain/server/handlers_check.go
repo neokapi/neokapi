@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"net/http"
@@ -137,6 +138,17 @@ func (s *Server) HandleCheckFile(c *echo.Context) error {
 	req := bindCheckRequest(c)
 	if req.Locale == "" {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "locale is required"})
+	}
+	// An item the stream does not hold answers 404 before the checks at its
+	// point are resolved, which read the item's collection.
+	if req.Item != "" {
+		item, err := s.ContentStore.GetItem(ctx, pid, stream, req.Item)
+		switch {
+		case errors.Is(err, sql.ErrNoRows) || (err == nil && item == nil):
+			return c.JSON(http.StatusNotFound, ErrorResponse{Error: "item not found"})
+		case err != nil:
+			return serverErr(c, err)
+		}
 	}
 
 	storedBlocks, err := s.ContentStore.GetBlocks(ctx, store.BlockQuery{

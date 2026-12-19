@@ -247,19 +247,26 @@ as the already-loaded profile. The two kinds of project fill different tiers.
 The tiers rank the same way for both.
 
 The locale, channel and persona overrides are applied once, at the end of the
-chain. A `--channel` flag overrides the recipe's channel for one call. An id
-that does not resolve is a configuration error. It is never silently
-ignored.
+chain. A `--channel` flag overrides the recipe's channel for one call.
 
-### Recipe and venue {#the-recipe-authors-one-venue-applies}
+The most specific tier that binds an id decides. When the store holds no
+profile under that id, resolution stops with an `UnresolvedBindingError` that
+names the tier and the id. It never falls through to a broader tier, because
+that tier's profile is not the one bound at the point. Each caller reports the
+error where the voice is used. A check reports it as a failing finding that
+names the point and the id. A draft written without the voice says so in its
+output. When a server holds a collection binding that no longer resolves, the
+next push sends the collection's context again, so the binding is restored.
 
-Governance is written in the recipe. At any moment exactly one venue applies
-it. When the project runs on its own, the recipe applies. When it runs
+### Recipe or server {#the-recipe-authors-one-venue-applies}
+
+Governance is written in the recipe. At any moment exactly one source applies
+it, the recipe or the server. When the project runs on its own, the recipe applies. When it runs
 connected, a server's stored rows apply. A push sends every declared
-collection, its point and the voice that governs it. Both venues therefore
+collection, its point and the voice that governs it. The checkout and the server therefore
 resolve the same voice for the same content. A profile's `termstore:` refers
 to a store on the local machine, and a push does not send it. If a run binds
-one and also binds a venue, kapi prints a warning and continues.
+one and also binds a server, kapi prints a warning and continues.
 
 ### Binding and sources {#binding-and-sources}
 

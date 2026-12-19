@@ -175,7 +175,7 @@ func TestAutomation_RunFlow_StartsTheFlow(t *testing.T) {
 	assert.Equal(t, "pseudo-on-pull", step.RuleName)
 	assert.Equal(t, bstore.RunStatusCompleted, run.Status)
 
-	logs, err := srv.AutomationRunStore.ListLogs(context.Background(), step.ID, 20)
+	logs, err := srv.AutomationRunStore.ListLogs(context.Background(), step.RunID, step.ID, 20)
 	require.NoError(t, err)
 	var wrote bool
 	for _, l := range logs {

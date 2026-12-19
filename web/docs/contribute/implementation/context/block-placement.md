@@ -61,7 +61,7 @@ evaluates each placement and reports conflicting voices as
 
 The [resolver](https://github.com/neokapi/neokapi/blob/main/core/governing/resolver.go)
 builds placements from the governance document for a target language.
-A hosted venue can therefore recompute the stamp for each block from the
+A hosted server can therefore recompute the stamp for each block from the
 same inputs as the checkout. The [resolver tests](https://github.com/neokapi/neokapi/blob/main/core/governing/resolver_test.go)
 cover both a placed block and a document without placements.
 

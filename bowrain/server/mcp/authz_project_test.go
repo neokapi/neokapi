@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/core/connector"
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/service"
@@ -43,10 +44,6 @@ func callAs(userID string) *mcp.CallToolRequest {
 // never reached the connector.
 type recordingConnectors struct{ projects []string }
 
-func (r *recordingConnectors) GetConnector(string, string) (connector.IntegrationConnector, error) {
-	return nil, nil
-}
-
 func (r *recordingConnectors) Fetch(_ context.Context, _, _, projectID string, _ connector.FetchOptions) ([]*connector.ContentItem, error) {
 	r.projects = append(r.projects, projectID)
 	return nil, nil
@@ -59,6 +56,17 @@ func (r *recordingConnectors) Publish(_ context.Context, _, _, projectID string,
 
 func (r *recordingConnectors) ConnectorStatus(context.Context, string, string) (*venueconn.SyncStatus, error) {
 	return &venueconn.SyncStatus{}, nil
+}
+
+// connectorManagers is a membership whose members may manage connectors in
+// their workspaces, resolved as the platform's checker resolves a grant.
+type connectorManagers struct{ fakeMembership }
+
+func (m *connectorManagers) WorkspaceGrant(ctx context.Context, workspaceID, userID, _ string) (WorkspaceGrant, error) {
+	if !m.IsMember(ctx, workspaceID, userID) {
+		return WorkspaceGrant{}, fmt.Errorf("not a member of workspace %s", workspaceID)
+	}
+	return WorkspaceGrant{Permissions: platauth.PermManageConnectors}, nil
 }
 
 // tenantFixture is an MCP server wired the way the platform wires it, with a
@@ -85,7 +93,7 @@ func newTenantFixture(t *testing.T) *tenantFixture {
 	conns := &recordingConnectors{}
 	voice := &memVoiceStore{profiles: []*coreprofile.VoiceProfile{{ID: "vp1", Name: "Voice", Scope: tenantOwn}}}
 	ms, err := NewMCPServerWithStore(voice, cs, Config{},
-		WithMembershipChecker(&fakeMembership{members: map[string]bool{tenantOwn + "/" + tenantUser: true}}),
+		WithMembershipChecker(&connectorManagers{fakeMembership{members: map[string]bool{tenantOwn + "/" + tenantUser: true}}}),
 		WithToolRegistry(reg),
 		WithFlowCatalog(service.NewFlowCatalog(defs)),
 		WithFlowRunner(service.NewFlowService(cs, nil, reg)),

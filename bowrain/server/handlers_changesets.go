@@ -843,7 +843,7 @@ func (s *Server) HandleChangeSetBlastRadius(c *echo.Context) error {
 	if err != nil {
 		return serverErrStatus(c, http.StatusServiceUnavailable, err)
 	}
-	impact, err := s.evaluateChangeSetImpact(ctx, engine, wsID, cs)
+	impact, err := s.evaluateChangeSetImpact(ctx, engine, wsID, cs, s.viewableProjects(c))
 	if err != nil {
 		return serverErr(c, err)
 	}
@@ -855,8 +855,9 @@ func (s *Server) HandleChangeSetBlastRadius(c *echo.Context) error {
 }
 
 // evaluateChangeSetImpact runs the bounded blast-radius walk for one
-// change-set, including its pilot streams.
-func (s *Server) evaluateChangeSetImpact(ctx context.Context, engine *knowledge.Engine, wsID string, cs *knowledge.ChangeSet) (*knowledge.ChangeSetImpact, error) {
+// change-set, including its pilot streams, over the projects visible reports
+// true for (every project when visible is nil).
+func (s *Server) evaluateChangeSetImpact(ctx context.Context, engine *knowledge.Engine, wsID string, cs *knowledge.ChangeSet, visible func(string) bool) (*knowledge.ChangeSetImpact, error) {
 	opPtrs, err := s.KnowledgeStore.ListOps(ctx, wsID, cs.ID)
 	if err != nil {
 		return nil, err
@@ -868,6 +869,7 @@ func (s *Server) evaluateChangeSetImpact(ctx context.Context, engine *knowledge.
 	return engine.EvaluateChangeSet(ctx, wsID, *cs, changeSetOpValues(opPtrs), knowledge.EvalOptions{
 		PilotStreams: pilotStreams(pilots),
 		Budget:       blastRadiusBudget,
+		Visible:      visible,
 	})
 }
 
@@ -890,7 +892,7 @@ func (s *Server) recordChangeSetImpact(ctx context.Context, wsSlug, wsID, change
 	if err != nil {
 		return
 	}
-	impact, err := s.evaluateChangeSetImpact(ctx, engine, wsID, cs)
+	impact, err := s.evaluateChangeSetImpact(ctx, engine, wsID, cs, nil)
 	if err != nil {
 		slog.WarnContext(ctx, "blast-radius summary not stored: the walk failed",
 			"workspace_id", wsID, "change_set_id", changesetID, "error", err)
@@ -940,6 +942,11 @@ func (s *Server) HandleStartPilot(c *echo.Context) error {
 	if strings.TrimSpace(req.Stream) == "" {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "stream is required"})
 	}
+	// A pilot changes which concepts govern the project's stream, so it needs
+	// manage_terms on that project, a project of this workspace.
+	if err := s.requireLandingPermission(c, req.ProjectID, platauth.PermManageTerms); err != nil {
+		return err
+	}
 	pilot, err := engine.StartPilot(ctx, wsID, s.KnowledgeStore, *cs, req.ProjectID, req.Stream)
 	if errors.Is(err, knowledge.ErrInvalidPilotProject) {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "project_id must identify one project without surrounding whitespace or commas"})
@@ -977,6 +984,9 @@ func (s *Server) HandleStopPilot(c *echo.Context) error {
 	}
 	project := c.Param("project")
 	stream := c.Param("stream")
+	if err := s.requireLandingPermission(c, project, platauth.PermManageTerms); err != nil {
+		return err
+	}
 	if err := engine.StopPilot(ctx, wsID, s.KnowledgeStore, *cs, project, stream); err != nil {
 		return serverErr(c, err)
 	}
@@ -1014,13 +1024,18 @@ func (s *Server) HandleTrialFindings(c *echo.Context) error {
 	if cs == nil {
 		return resp
 	}
+	// The trial reads the stream's content, so it needs view permission on a
+	// project of this workspace.
+	if err := s.requireLandingPermission(c, c.Param("project"), platauth.PermViewContent); err != nil {
+		return err
+	}
 	opPtrs, err := s.KnowledgeStore.ListOps(ctx, wsID, cs.ID)
 	if err != nil {
 		return serverErr(c, err)
 	}
 
 	report, err := engine.TrialFindings(ctx, wsID, *cs, changeSetOpValues(opPtrs),
-		c.Param("project"), c.Param("stream"), knowledge.EvalOptions{Budget: blastRadiusBudget})
+		c.Param("project"), c.Param("stream"), knowledge.EvalOptions{Budget: blastRadiusBudget, Visible: s.viewableProjects(c)})
 	if err != nil {
 		return serverErr(c, err)
 	}

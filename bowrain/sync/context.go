@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 
+	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/venue"
 )
 
@@ -34,6 +35,11 @@ type ContextDiffResult struct {
 	// Workspace-owned collections are deliberately absent: they were never the
 	// recipe's to declare, so their absence from a push says nothing.
 	Undeclared []string
+
+	// UnresolvedVoice lists recipe-owned collections whose bound voice profile
+	// id the workspace does not hold. Each makes the context Changed, so the
+	// push carries the context and the commit binds the collection again.
+	UnresolvedVoice []string
 }
 
 // CompareContext performs the context-level comparison. clientContextHash is
@@ -64,6 +70,30 @@ func (d *DiffEngine) CompareContext(ctx context.Context, projectID, stream, clie
 
 	result := &ContextDiffResult{
 		Changed: venue.ComputeContextHash(serverHashes) != clientContextHash,
+	}
+	// The hash covers what the recipe declares, and a bound profile id is
+	// minted on the server, so an id that no longer resolves leaves the hash
+	// equal. The push then has to carry the context for the commit to bind
+	// the collection again.
+	if d.voiceHeld != nil {
+		for _, col := range collections {
+			if col == nil || !venue.IsRecipeOwned(col.Owner) {
+				continue
+			}
+			id := col.ConnectorConfig[coreprofile.PropertyProfileID]
+			if id == "" {
+				continue
+			}
+			held, err := d.voiceHeld(ctx, projectID, id)
+			if err != nil {
+				return nil, fmt.Errorf("check the voice bound at collection %s: %w", col.Name, err)
+			}
+			if !held {
+				result.UnresolvedVoice = append(result.UnresolvedVoice, col.Name)
+				result.Changed = true
+			}
+		}
+		slices.Sort(result.UnresolvedVoice)
 	}
 	for name := range serverHashes {
 		if !slices.Contains(declared, name) {

@@ -252,7 +252,7 @@ nothing, and a language whose first result meets every gate publishes no pass.
 A fail event for a gate that is unmet because a check has no result states
 that reason.
 
-Bowrain derives ship states when a convergence run finishes and when someone
+Bowrain derives ship states when a run finishes and when someone
 reads the project dashboard or the ship feed, so an event follows the change it
 reports by at most one of these.
 

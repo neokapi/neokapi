@@ -3,6 +3,7 @@ package service
 import (
 	"bytes"
 	"fmt"
+	platagent "github.com/neokapi/neokapi/bowrain/core/agent"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -44,7 +45,7 @@ func TestStreamFromGateway_Success(t *testing.T) {
 	var buf bytes.Buffer
 	sse := NewSSEWriter(&buf)
 
-	result, err := svc.streamFromGateway(ctx, container, conv.ID, "user1", "Hello", "ask", nil, sse)
+	result, err := svc.streamFromGateway(ctx, container, platagent.OwnerOf(conv), conv.ID, "Hello", "ask", nil, sse)
 	require.NoError(t, err)
 	assert.NotEmpty(t, result.MessageID)
 
@@ -54,7 +55,7 @@ func TestStreamFromGateway_Success(t *testing.T) {
 	assert.Contains(t, output, "event: message_end")
 
 	// Assistant message should be persisted.
-	msgs, err := svc.ListMessages(ctx, conv.ID, 10, 0)
+	msgs, err := svc.ListMessages(ctx, platagent.OwnerOf(conv), conv.ID, 10, 0)
 	require.NoError(t, err)
 	assert.Len(t, msgs, 1)
 	assert.Equal(t, "Hello world!", msgs[0].Content)
@@ -134,7 +135,7 @@ func TestStreamFromGateway_ServerError(t *testing.T) {
 	}
 
 	var buf bytes.Buffer
-	_, err = svc.streamFromGateway(ctx, container, conv.ID, "user1", "Hello", "ask", nil, NewSSEWriter(&buf))
+	_, err = svc.streamFromGateway(ctx, container, platagent.OwnerOf(conv), conv.ID, "Hello", "ask", nil, NewSSEWriter(&buf))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "500")
 }

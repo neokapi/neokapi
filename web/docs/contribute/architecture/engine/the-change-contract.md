@@ -535,7 +535,7 @@ from the source's skeleton. The file home also commits that document
 
 Every flow that the kapi host runs commits this way: `kapi translate`,
 `pseudo-translate`, `run`, `exec` and `up`, the same runs in Kapi Desktop and
-over MCP, a pull's target files, and the delivery of a convergence pass's
+over MCP, a pull's target files, and the delivery of a `kapi up` pass's
 drafts. The host's flow home takes its locks in the same place as the
 project's change service. So a flow and a change set on one file take turns.
 
@@ -570,7 +570,7 @@ revision moved is a transition. A transition includes:
   rewritten, `replace_text` for text moved around the same codes, or
   `remove_edition`
 - the tool that made it: the tool in its stamp, or the run's only tool,
-  without the counter a convergence pass adds
+  without the counter a `kapi up` pass adds
 
 The read before the run is an ordinary read. So if someone edited the file
 outside kapi since the last recorded change, that read records the edit as
@@ -650,7 +650,7 @@ The service calls six hooks that a host supplies. Each is optional.
 | Hook | Called | Without one |
 | --- | --- | --- |
 | `Policy` | for every operation, before anything is read | every operation is permitted |
-| `CommitCheck` | over the changed editions, before anything is written. It returns findings before and after, and the governance fingerprint it used | nothing is checked |
+| `CommitCheck` | over the changed editions, before anything is written. It returns findings before and after, standing findings, and the governance fingerprint it used | nothing is checked |
 | `Assets` | to prepare `decide`, `term`, `memory` and `recipe` before anything is written, and to apply them after the content landed | those operations are rejected as `unsupported` |
 | `Recorder` | after the homes committed, with the transitions and the fingerprint | nothing is recorded |
 | `EditionStates` | once by each read of a document, with the maximum number of blocks the read shows, for the status and basis of its derived editions | a read shows the status in the document and no basis |
@@ -659,6 +659,11 @@ The service calls six hooks that a host supplies. Each is optional.
 The service rejects a change only for a failing finding that the change
 introduces (`change.Introduced`). Under `report`, the change lands with its
 findings, and a person's overridden findings go to the record.
+
+A standing finding (`CheckOutcome.Standing`) is about where an edition sits
+rather than about its text. A voice binding that names a profile the store
+does not hold is one. No edit changes it, so the service never rejects a
+change for it. The document lists each standing finding once.
 
 The kapi host's policy (`ChangePolicy`) lets a person send every operation.
 An agent may change content. The policy rejects an agent's operation as
@@ -866,6 +871,7 @@ once to an exit code and an HTTP status (`Code.ExitCode`, `Code.HTTPStatus`):
 | `not_permitted` | the policy does not permit the operation for its sender | 3 | 403 |
 | `budget_exceeded` | a resource bound was reached | 3 | 413 |
 | `unreachable` | a backend did not respond | 5 | 503 |
+| `busy` | another write holds the content for longer than the change waits; sending it again can succeed | 3 | 503 |
 
 A rejected operation reports no revision or position, because nothing was
 written. A change set rejected after its documents were read lists each
@@ -873,7 +879,7 @@ document with `written: false`. A resolved position prints its run and its
 offset, including a zero offset.
 
 Each document includes the findings the edit introduced, failing or not
-(`change.NewFindings`). Each finding includes its range, where the rule
+(`change.NewFindings`), and the standing findings. Each finding includes its range, where the rule
 locates one, and for a term rule, the required wording. The list is empty
 when the check ran and found nothing, and absent where no check applies. A
 `gate_failed` rejection counts the failing findings and leaves them on the

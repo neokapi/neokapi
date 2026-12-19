@@ -87,17 +87,14 @@ func DecisionUnchanged(old, next venue.UnitDecision) bool {
 // when the unit resolves to a stored block and the decision still blesses the
 // current translation.
 func (s *PostgresStore) UpsertUnitDecisions(ctx context.Context, projectID, stream string, decisions []venue.UnitDecision) (int, error) {
-	tx, err := s.db.BeginTx(ctx, nil)
+	// A push judges its records against the ledger it read, so a decision
+	// waits for a push that is applying.
+	tx, err := beginStreamWrite(ctx, s.db, projectID, stream, false)
 	if err != nil {
-		return 0, fmt.Errorf("begin decisions tx: %w", err)
+		return 0, err
 	}
 	defer tx.Rollback() //nolint:errcheck // no-op after Commit; the commit error is what matters
 
-	// A push judges its records against the ledger it read, so a decision
-	// waits for a push that is applying.
-	if err := lockStream(ctx, tx, projectID, stream, false); err != nil {
-		return 0, err
-	}
 	changed, err := upsertUnitDecisionsTx(ctx, tx, projectID, stream, decisions)
 	if err != nil {
 		return 0, err
@@ -108,8 +105,42 @@ func (s *PostgresStore) UpsertUnitDecisions(ctx context.Context, projectID, stre
 	return changed, nil
 }
 
-// upsertUnitDecisionsTx is the work, on whatever executor the caller brings.
+// blockOfUnitQuery reads the block a unit names in one item. The unique index
+// on a block's unit, idx_blocks_source_id, covers only rows with a unit. A
+// cached statement runs as a generic plan, where $4 has no known value, so the
+// query states that the unit is not empty; without that the planner cannot
+// take the index and reads every block of the stream.
+const blockOfUnitQuery = `SELECT id, source_revision FROM blocks
+	WHERE project_id=$1 AND stream=$2 AND item_name=$3 AND source_id=$4 AND source_id <> ''`
+
+// upsertUnitDecisionsTx is the work, on whatever executor the caller brings. A
+// record whose verdict changes is stamped with the time of the write.
 func upsertUnitDecisionsTx(ctx context.Context, tx Runner, projectID, stream string, decisions []venue.UnitDecision) (int, error) {
+	return upsertDecisionsGivenAt(ctx, tx, projectID, stream, decisions, nil)
+}
+
+// verdictTime is a verdict time as the column holds it: UTC, to the
+// microsecond.
+func verdictTime(t time.Time) time.Time { return t.UTC().Truncate(time.Microsecond) }
+
+// FormatVerdictAt writes a verdict time as venue.UnitDecision.VerdictAt
+// carries it.
+func FormatVerdictAt(t time.Time) string {
+	return verdictTime(t).Format("2006-01-02T15:04:05.000000Z07:00")
+}
+
+// verdictAtText reads the column into venue.UnitDecision.VerdictAt.
+func verdictAtText(t sql.NullTime) string {
+	if !t.Valid {
+		return ""
+	}
+	return FormatVerdictAt(t.Time)
+}
+
+// upsertDecisionsGivenAt is upsertUnitDecisionsTx with the time each verdict
+// was given, for a verdict given before it reaches this stream
+// (CarryDecisions). givenAt is nil, or holds one time per record.
+func upsertDecisionsGivenAt(ctx context.Context, tx Runner, projectID, stream string, decisions []venue.UnitDecision, givenAt []time.Time) (int, error) {
 	if len(decisions) == 0 {
 		return 0, nil
 	}
@@ -124,7 +155,7 @@ func upsertUnitDecisionsTx(ctx context.Context, tx Runner, projectID, stream str
 	if reviewer != "" {
 		reviewedAt = &now
 	}
-	for _, d := range decisions {
+	for i, d := range decisions {
 		if d.Unit == "" || d.Variant == "" {
 			continue
 		}
@@ -139,13 +170,14 @@ func upsertUnitDecisionsTx(ctx context.Context, tx Runner, projectID, stream str
 		var haveOld bool
 		row := tx.QueryRowContext(ctx,
 			`SELECT status, revision, basis, review_state, decided_by, decided_at, note, reasons, agent_host, parked, assignee,
-				governing_fingerprint, updated, rejection_basis, rejection_count
+				governing_fingerprint, updated, rejection_basis, rejection_count, verdict_at
 			 FROM unit_decisions
 			 WHERE project_id=$1 AND stream=$2 AND item_id=$3 AND unit=$4 AND variant=$5`,
 			projectID, stream, itemID, d.Unit, d.Variant)
+		var oldVerdictAt sql.NullTime
 		switch err := row.Scan(&old.Status, &old.Revision, &old.Basis, &old.ReviewState, &old.DecidedBy,
 			&old.DecidedAt, &old.Note, reasonsInto(&old.Reasons), &old.AgentHost, &old.Parked, &old.Assignee, &old.GoverningFingerprint, &old.Updated,
-			&tally.Basis, &tally.Count); {
+			&tally.Basis, &tally.Count, &oldVerdictAt); {
 		case err == nil:
 			haveOld = true
 		case err == sql.ErrNoRows:
@@ -185,21 +217,32 @@ func upsertUnitDecisionsTx(ctx context.Context, tx Runner, projectID, stream str
 		// and counts against it.
 		counted := d
 		if counted.ReviewState == venue.ReviewStateRejected && counted.Basis == "" && d.ItemName != "" {
-			err := tx.QueryRowContext(ctx,
-				`SELECT source_revision FROM blocks WHERE project_id=$1 AND stream=$2 AND item_name=$3 AND source_id=$4`,
-				projectID, stream, d.ItemName, d.Unit).Scan(&counted.Basis)
+			var blockID string
+			err := tx.QueryRowContext(ctx, blockOfUnitQuery,
+				projectID, stream, d.ItemName, d.Unit).Scan(&blockID, &counted.Basis)
 			if err != nil && err != sql.ErrNoRows {
 				return changed, fmt.Errorf("resolve rejected block %s/%s: %w", d.ItemName, d.Unit, err)
 			}
 		}
 		tally = platstore.CountRejection(stored, tally, counted)
 
+		// The verdict time moves only with the verdict. A record that names
+		// one is not trusted for it: on a push it is the producer's base.
+		verdictAt := oldVerdictAt
+		if !haveOld || platstore.VerdictChanged(old, d) {
+			given := now
+			if givenAt != nil {
+				given = givenAt[i]
+			}
+			verdictAt = sql.NullTime{Time: verdictTime(given), Valid: true}
+		}
+
 		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO unit_decisions
 				(project_id, stream, item_id, item_name, unit, variant, status, revision, basis,
 				 review_state, decided_by, decided_at, note, reasons, agent_host, parked, assignee, governing_fingerprint, updated, updated_at,
-				 rejection_basis, rejection_count, reviewed_by, reviewed_at)
-			 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)
+				 rejection_basis, rejection_count, reviewed_by, reviewed_at, verdict_at)
+			 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25)
 			 ON CONFLICT (project_id, stream, item_id, unit, variant) DO UPDATE SET
 				item_name=EXCLUDED.item_name,
 				status=EXCLUDED.status, revision=EXCLUDED.revision, basis=EXCLUDED.basis,
@@ -208,10 +251,10 @@ func upsertUnitDecisionsTx(ctx context.Context, tx Runner, projectID, stream str
 				assignee=EXCLUDED.assignee, governing_fingerprint=EXCLUDED.governing_fingerprint,
 				updated=EXCLUDED.updated, updated_at=EXCLUDED.updated_at,
 				rejection_basis=EXCLUDED.rejection_basis, rejection_count=EXCLUDED.rejection_count,
-				reviewed_by=EXCLUDED.reviewed_by, reviewed_at=EXCLUDED.reviewed_at`,
+				reviewed_by=EXCLUDED.reviewed_by, reviewed_at=EXCLUDED.reviewed_at, verdict_at=EXCLUDED.verdict_at`,
 			projectID, stream, itemID, d.ItemName, d.Unit, d.Variant, d.Status, d.Revision, d.Basis,
 			d.ReviewState, d.DecidedBy, d.DecidedAt, d.Note, encodeReasons(d.Reasons), d.AgentHost, d.Parked, d.Assignee, d.GoverningFingerprint, d.Updated, now,
-			tally.Basis, tally.Count, reviewer, reviewedAt); err != nil {
+			tally.Basis, tally.Count, reviewer, reviewedAt, verdictAt); err != nil {
 			return changed, fmt.Errorf("upsert decision %s/%s: %w", d.Unit, d.Variant, err)
 		}
 		changed++
@@ -221,8 +264,7 @@ func upsertUnitDecisionsTx(ctx context.Context, tx Runner, projectID, stream str
 		// arrives.
 		var blockID, blockRevision string
 		if d.ItemName != "" {
-			err := tx.QueryRowContext(ctx,
-				`SELECT id, source_revision FROM blocks WHERE project_id=$1 AND stream=$2 AND item_name=$3 AND source_id=$4`,
+			err := tx.QueryRowContext(ctx, blockOfUnitQuery,
 				projectID, stream, d.ItemName, d.Unit).Scan(&blockID, &blockRevision)
 			if err != nil && err != sql.ErrNoRows {
 				return changed, fmt.Errorf("resolve decision block %s/%s: %w", d.ItemName, d.Unit, err)
@@ -242,56 +284,110 @@ func upsertUnitDecisionsTx(ctx context.Context, tx Runner, projectID, stream str
 			return changed, fmt.Errorf("log decision %s/%s: %w", d.Unit, d.Variant, err)
 		}
 
-		// Project the status: only while BOTH halves of the pairing the
-		// decision blessed still hold: the source it was blessed for
-		// (platstore.DecisionProjects), and the translation the row currently
-		// carries. A decision arriving against a source this store has since
-		// changed, its wording or an inline code, is recorded but moves
-		// nothing; projecting it would stamp an approval onto a source nobody
-		// approved a translation of. A rejection of a translation written
-		// outside kapi names no source and lowers it all the same.
-		if d.Status == "" {
-			continue
-		}
-		if !platstore.DecisionProjects(d.Status, d.Basis, blockRevision) {
-			continue
-		}
-		var targetJSON string
-		err = tx.QueryRowContext(ctx,
-			`SELECT target_json FROM translations WHERE project_id=$1 AND stream=$2 AND block_id=$3 AND locale=$4`,
-			projectID, stream, blockID, d.Variant).Scan(&targetJSON)
-		if errors.Is(err, sql.ErrNoRows) {
-			continue
-		}
-		if err != nil {
-			return changed, fmt.Errorf("read target for decision %s/%s: %w", d.Unit, d.Variant, err)
-		}
-		tgt, uerr := UnmarshalTargetJSON([]byte(targetJSON))
-		if uerr != nil {
-			continue // an unreadable target is not this write's to repair
-		}
-		if d.Revision != platstore.VariantRevision(d.Variant, tgt.Runs) {
-			continue // decision blesses a different translation: stale on arrival
-		}
-		if _, err := tx.ExecContext(ctx,
-			`UPDATE translations SET target_json = jsonb_set(target_json, '{status}', to_jsonb($5::text)), updated_at=$6
-			 WHERE project_id=$1 AND stream=$2 AND block_id=$3 AND locale=$4`,
-			projectID, stream, blockID, d.Variant, d.Status, now); err != nil {
-			return changed, fmt.Errorf("project decision status %s/%s: %w", d.Unit, d.Variant, err)
+		if err := projectDecisionTx(ctx, tx, projectID, stream, blockID, blockRevision, d, now); err != nil {
+			return changed, err
 		}
 	}
 
 	return changed, nil
 }
 
+// projectDecisionTx puts a decision's status on the translation it is about,
+// only while BOTH halves of the pairing the decision blessed still hold: the
+// source it was blessed for (platstore.DecisionProjects), and the translation
+// the row currently carries. A decision arriving against a source this store
+// has since changed, its wording or an inline code, is recorded but moves
+// nothing; projecting it would stamp an approval onto a source nobody approved
+// a translation of. A rejection of a translation written outside kapi names no
+// source and lowers it all the same.
+func projectDecisionTx(ctx context.Context, tx Runner, projectID, stream, blockID, blockRevision string, d venue.UnitDecision, now time.Time) error {
+	if d.Status == "" || !platstore.DecisionProjects(d.Status, d.Basis, blockRevision) {
+		return nil
+	}
+	var targetJSON string
+	err := tx.QueryRowContext(ctx,
+		`SELECT target_json FROM translations WHERE project_id=$1 AND stream=$2 AND block_id=$3 AND locale=$4`,
+		projectID, stream, blockID, d.Variant).Scan(&targetJSON)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read target for decision %s/%s: %w", d.Unit, d.Variant, err)
+	}
+	tgt, uerr := UnmarshalTargetJSON([]byte(targetJSON))
+	if uerr != nil {
+		return nil //nolint:nilerr // an unreadable target is not this write's to repair
+	}
+	if d.Revision != platstore.VariantRevision(d.Variant, tgt.Runs) {
+		return nil // decision blesses a different translation: stale on arrival
+	}
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE translations SET target_json = jsonb_set(target_json, '{status}', to_jsonb($5::text)), updated_at=$6
+		 WHERE project_id=$1 AND stream=$2 AND block_id=$3 AND locale=$4`,
+		projectID, stream, blockID, d.Variant, d.Status, now); err != nil {
+		return fmt.Errorf("project decision status %s/%s: %w", d.Unit, d.Variant, err)
+	}
+	return nil
+}
+
+// CarryDecisions implements platstore.DecisionProvenanceStore. It holds the
+// stream's write lock exclusively, so no verdict is recorded between the
+// comparison and the write.
+func (s *PostgresStore) CarryDecisions(ctx context.Context, projectID, stream string, carried []platstore.CarriedDecision) (int, []platstore.DecisionKey, error) {
+	if len(carried) == 0 {
+		return 0, nil, nil
+	}
+	stream = storeutil.DefaultStream(stream)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, nil, fmt.Errorf("begin carried decisions tx: %w", err)
+	}
+	defer tx.Rollback() //nolint:errcheck // no-op after Commit; the commit error is what matters
+	if err := lockStream(ctx, tx, projectID, stream, true); err != nil {
+		return 0, nil, err
+	}
+	var write []venue.UnitDecision
+	var given []time.Time
+	var later []platstore.DecisionKey
+	for _, c := range carried {
+		d := c.Decision
+		var held platstore.Verdict
+		var verdictAt sql.NullTime
+		err := tx.QueryRowContext(ctx,
+			`SELECT status, review_state, revision, basis, verdict_at, updated_at FROM unit_decisions
+			 WHERE project_id=$1 AND stream=$2 AND item_name=$3 AND unit=$4 AND variant=$5`,
+			projectID, stream, d.ItemName, d.Unit, d.Variant).Scan(&held.Decision.Status, &held.Decision.ReviewState,
+			&held.Decision.Revision, &held.Decision.Basis, &verdictAt, &held.Written)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return 0, nil, fmt.Errorf("compare the carried decision %s/%s: %w", d.Unit, d.Variant, err)
+		}
+		held.At = verdictAt.Time
+		if err == nil && !(platstore.Verdict{Decision: d, At: c.ReviewedAt}).Replaces(held) {
+			later = append(later, platstore.DecisionKey{Item: d.ItemName, Unit: d.Unit, Variant: d.Variant})
+			continue
+		}
+		write = append(write, d)
+		given = append(given, c.ReviewedAt)
+	}
+	n, err := upsertDecisionsGivenAt(ctx, tx, projectID, stream, write, given)
+	if err != nil {
+		return 0, nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, nil, fmt.Errorf("commit carried decisions: %w", err)
+	}
+	return n, later, nil
+}
+
 var _ platstore.DecisionProvenanceStore = (*PostgresStore)(nil)
 
 // DecisionProvenance returns what the server recorded about each decision
-// of a stream: the member whose review action last wrote it, and when, and
-// when anything last wrote it.
+// of a stream: the member whose review action last wrote it, and when, when
+// anything last wrote it, and when its verdict last changed.
 func (s *PostgresStore) DecisionProvenance(ctx context.Context, projectID, stream string) (map[platstore.DecisionKey]platstore.DecisionProvenance, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT item_name, unit, variant, reviewed_by, reviewed_at, updated_at
+		`SELECT item_name, unit, variant, reviewed_by, reviewed_at, updated_at, verdict_at,
+			status, review_state, revision, basis
 		 FROM unit_decisions WHERE project_id=$1 AND stream=$2`,
 		projectID, storeutil.DefaultStream(stream))
 	if err != nil {
@@ -302,13 +398,19 @@ func (s *PostgresStore) DecisionProvenance(ctx context.Context, projectID, strea
 	for rows.Next() {
 		var k platstore.DecisionKey
 		var p platstore.DecisionProvenance
-		var reviewedAt sql.NullTime
-		if err := rows.Scan(&k.Item, &k.Unit, &k.Variant, &p.ReviewedBy, &reviewedAt, &p.UpdatedAt); err != nil {
+		var reviewedAt, verdictAt sql.NullTime
+		if err := rows.Scan(&k.Item, &k.Unit, &k.Variant, &p.ReviewedBy, &reviewedAt, &p.UpdatedAt, &verdictAt,
+			&p.Verdict.Status, &p.Verdict.ReviewState, &p.Verdict.Revision, &p.Verdict.Basis); err != nil {
 			return nil, fmt.Errorf("scan decision provenance: %w", err)
 		}
 		if reviewedAt.Valid {
 			p.ReviewedAt = reviewedAt.Time
 		}
+		if verdictAt.Valid {
+			p.VerdictAt = verdictAt.Time
+			p.Verdict.VerdictAt = FormatVerdictAt(verdictAt.Time)
+		}
+		p.Verdict.ItemName, p.Verdict.Unit, p.Verdict.Variant = k.Item, k.Unit, k.Variant
 		out[k] = p
 	}
 	return out, rows.Err()
@@ -395,7 +497,7 @@ func (s *PostgresStore) ListRejectedDecisions(ctx context.Context, projectID, st
 
 // unitDecisionColumns are the columns scanUnitDecisions reads, in its order.
 const unitDecisionColumns = `item_name, unit, variant, status, revision, basis, review_state,
-			decided_by, decided_at, note, reasons, agent_host, parked, assignee, governing_fingerprint, updated`
+			decided_by, decided_at, note, reasons, agent_host, parked, assignee, governing_fingerprint, updated, verdict_at`
 
 // scanUnitDecisions reads rows selected as unitDecisionColumns and closes them.
 func scanUnitDecisions(rows *sql.Rows, projectID, stream string) ([]venue.UnitDecision, error) {
@@ -404,10 +506,12 @@ func scanUnitDecisions(rows *sql.Rows, projectID, stream string) ([]venue.UnitDe
 	var out []venue.UnitDecision
 	for rows.Next() {
 		d := venue.UnitDecision{ProjectID: projectID, Stream: stream}
+		var verdictAt sql.NullTime
 		if err := rows.Scan(&d.ItemName, &d.Unit, &d.Variant, &d.Status, &d.Revision, &d.Basis,
-			&d.ReviewState, &d.DecidedBy, &d.DecidedAt, &d.Note, reasonsInto(&d.Reasons), &d.AgentHost, &d.Parked, &d.Assignee, &d.GoverningFingerprint, &d.Updated); err != nil {
+			&d.ReviewState, &d.DecidedBy, &d.DecidedAt, &d.Note, reasonsInto(&d.Reasons), &d.AgentHost, &d.Parked, &d.Assignee, &d.GoverningFingerprint, &d.Updated, &verdictAt); err != nil {
 			return nil, fmt.Errorf("scan decision: %w", err)
 		}
+		d.VerdictAt = verdictAtText(verdictAt)
 		out = append(out, d)
 	}
 	return out, rows.Err()
@@ -415,22 +519,29 @@ func scanUnitDecisions(rows *sql.Rows, projectID, stream string) ([]venue.UnitDe
 
 // GetUnitDecision implements platstore.UnitDecisionReader.
 func (s *PostgresStore) GetUnitDecision(ctx context.Context, projectID, stream, itemName, unit, variant string) (*venue.UnitDecision, error) {
-	stream = storeutil.DefaultStream(stream)
+	return unitDecision(ctx, s.db.DB, projectID, storeutil.DefaultStream(stream), itemName, unit, variant)
+}
+
+// unitDecision reads the decision on record for one unit and variant on q, or
+// nil when there is none.
+func unitDecision(ctx context.Context, q Runner, projectID, stream, itemName, unit, variant string) (*venue.UnitDecision, error) {
 	d := venue.UnitDecision{ProjectID: projectID, Stream: stream}
-	err := s.db.QueryRowContext(ctx,
+	var verdictAt sql.NullTime
+	err := q.QueryRowContext(ctx,
 		`SELECT item_name, unit, variant, status, revision, basis, review_state,
-			decided_by, decided_at, note, reasons, agent_host, parked, assignee, governing_fingerprint, updated
+			decided_by, decided_at, note, reasons, agent_host, parked, assignee, governing_fingerprint, updated, verdict_at
 		 FROM unit_decisions
 		 WHERE project_id=$1 AND stream=$2 AND item_name=$3 AND unit=$4 AND variant=$5`,
 		projectID, stream, itemName, unit, variant).
 		Scan(&d.ItemName, &d.Unit, &d.Variant, &d.Status, &d.Revision, &d.Basis,
-			&d.ReviewState, &d.DecidedBy, &d.DecidedAt, &d.Note, reasonsInto(&d.Reasons), &d.AgentHost, &d.Parked, &d.Assignee, &d.GoverningFingerprint, &d.Updated)
+			&d.ReviewState, &d.DecidedBy, &d.DecidedAt, &d.Note, reasonsInto(&d.Reasons), &d.AgentHost, &d.Parked, &d.Assignee, &d.GoverningFingerprint, &d.Updated, &verdictAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("get decision: %w", err)
 	}
+	d.VerdictAt = verdictAtText(verdictAt)
 	return &d, nil
 }
 

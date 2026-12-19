@@ -9,8 +9,8 @@ Architecture: [System architecture](/developer/architecture), [Content and strea
 
 Bowrain provides both REST and gRPC APIs for programmatic access to the platform.
 
-The routes kapi uses implement the server venue contracts in the kapi
-architecture docs, starting at [The server venue](https://neokapi.github.io/next/contribute/architecture/server/the-server-venue).
+The routes kapi uses implement the server protocol in the kapi
+architecture docs, starting at [Server protocol](https://neokapi.github.io/next/contribute/architecture/server/server-protocol).
 
 ## REST API {#rest-api}
 
@@ -76,6 +76,7 @@ its first rejection's code maps to:
 | `budget_exceeded` | 413 |
 | `guard`, `gate_failed`, `unsupported` | 422 |
 | `unreachable` | 503 |
+| `busy` | 503, with `Retry-After` |
 
 The read routes answer what a change set needs before it is sent, and each
 needs permission to view the project's content. `read` takes `{doc, blocks,
@@ -332,7 +333,7 @@ See [`kapi push`](/cli/commands/push) for the protocol as a client sees it.
 
 ### Connectors {#connectors}
 
-Connector instances are workspace-scoped and require the manage-connectors permission. See [Connectors](/server/connectors) for setup guides.
+Connector instances are workspace-scoped and require the manage-connectors permission. A connector bound to a project also needs that permission on its own project for every route that reads from it, writes through it or removes it. See [Connectors](/server/connectors) for setup guides.
 
 ```
 GET    /api/v1/:ws/connectors              # List active connectors
@@ -356,7 +357,7 @@ DELETE /api/v1/:ws/:id/flows/:flowId       # Delete a project flow
        /api/v1/:ws/:id/automations         # Automation rules (see Automation)
 ```
 
-Runs are started and observed through the convergence routes under a project;
+Runs are started and observed through the run routes under a project;
 the Runs view and `kapi up` are their clients. See
 [Server-side flows](/server/flows) and [Automation](/server/automation).
 
@@ -439,7 +440,7 @@ the JWT was exchanged for:
 | `GetProject`, `ListProjects`, `ListVersions` | Membership of the project's workspace |
 | `CreateProject` | `manage_files`, with the owner, admin or member role |
 | `CreateVersion` | `manage_streams` |
-| `PullContent`, `PushContent` | `manage_connectors`, on both the workspace and the project |
+| `PullContent`, `PushContent` | `manage_connectors`, on the workspace, the project and the project the connector is bound to |
 | `ExecuteFlow` | `run_flows` |
 | `Subscribe` | `view_content`, judged per event on the project it is about |
 

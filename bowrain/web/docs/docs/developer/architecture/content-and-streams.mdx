@@ -31,7 +31,11 @@ concerns: one publishes an event for every change (see
 ## Who writes content {#who-writes}
 
 - **The worker** ingests a push: it reads the payload, extracts blocks and
-  writes the items the push changed.
+  writes the items the push changed. A push holds its stream exclusively for
+  its whole transaction, and takes that lock before any other. The
+  workspace's context lock, which a voice profile write and the admission of
+  ledger operations take, comes after it. Two pushes to one stream therefore
+  wait in the same order and never deadlock.
 - **The change service** in the server applies edits and review decisions. It
   holds the rows a change set touches and compares the revision each operation
   names with what it holds, so a stale write is refused, never merged.

@@ -145,6 +145,58 @@ func (a pushApply) ListUnitDecisions(ctx context.Context, projectID, stream stri
 	return listUnitDecisionsTx(ctx, a.tx, projectID, stream)
 }
 
+// RejectedDecisions holds the stream's write lock for the reason
+// ListUnitDecisions does. It reads by idx_unit_decisions_rejected, which holds
+// only the rejected rows.
+func (a pushApply) RejectedDecisions(ctx context.Context, projectID, stream string) ([]venue.UnitDecision, error) {
+	if err := a.hold(ctx, projectID, stream); err != nil {
+		return nil, err
+	}
+	stream = storeutil.DefaultStream(stream)
+	return queryUnitDecisions(ctx, a.tx, projectID, stream,
+		`SELECT `+unitDecisionColumns+`
+		 FROM unit_decisions
+		 WHERE project_id=$1 AND stream=$2 AND review_state=$3`,
+		projectID, stream, venue.ReviewStateRejected)
+}
+
+// JudgedBlocks implements platstore.PushApplier.
+func (a pushApply) JudgedBlocks(ctx context.Context, projectID, stream string, items, ids []string) ([]*venue.StoredBlock, error) {
+	if len(items) == 0 && len(ids) == 0 {
+		return nil, nil
+	}
+	if err := a.hold(ctx, projectID, stream); err != nil {
+		return nil, err
+	}
+	rows, err := a.tx.QueryContext(ctx,
+		`SELECT `+storedBlockColumns+` FROM blocks b
+		 WHERE b.project_id=$1 AND b.stream=$2 AND (b.item_name = ANY($3::text[]) OR b.id = ANY($4::text[]))
+		 ORDER BY b.id`,
+		projectID, storeutil.DefaultStream(stream), items, ids)
+	if err != nil {
+		return nil, fmt.Errorf("read the blocks a push is judged by: %w", err)
+	}
+	defer rows.Close()
+	var out []*venue.StoredBlock
+	for rows.Next() {
+		sb, err := scanStoredBlockPg(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, sb)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read the blocks a push is judged by: %w", err)
+	}
+	// The transaction has one connection, so the cursor closes before the
+	// translations are read on it.
+	rows.Close()
+	if err := HydrateOverlays(ctx, a.tx, "pg", projectID, storeutil.DefaultStream(stream), out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (a pushApply) RecordDraftBases(ctx context.Context, projectID, stream string, drafts []platstore.DraftBasis) error {
 	if err := a.hold(ctx, projectID, stream); err != nil {
 		return err
@@ -208,6 +260,11 @@ func (a pushApply) ContextTx() platstore.ContextTx { return ContextTxOn(a.tx) }
 // transaction, when it is bound to none, and returns the key it is bound to.
 func (a pushApply) BindContextKey(ctx context.Context, projectID, key string) (string, error) {
 	return bindContextKeyTx(ctx, a.tx, projectID, key)
+}
+
+// HoldStream implements platstore.PushApplier.
+func (a pushApply) HoldStream(ctx context.Context, projectID, stream string) error {
+	return a.hold(ctx, projectID, stream)
 }
 
 // ClaimPushApply marks the push job applied on the push's transaction. It

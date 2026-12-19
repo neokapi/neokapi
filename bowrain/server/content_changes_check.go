@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/model"
@@ -94,6 +95,14 @@ func (k *streamCommitCheck) Check(ctx context.Context, changes []change.EditionC
 		pc, err := k.point(ctx, ch.Ref.Doc, locale)
 		if err != nil {
 			return nil, "", fmt.Errorf("resolve the checks for %s: %w", ch.Ref.Doc, err)
+		}
+		// A voice binding that does not resolve is reported on the change as
+		// a standing finding. No edit changes it, so it never refuses one,
+		// a rollback included.
+		if pc.VoiceUnresolved != "" {
+			at := ch.Ref
+			outcomes[i].Standing = []change.Finding{{Rule: jobs.VoiceUnresolvedCheck + ".voice", Fails: true, At: &at, Message: pc.VoiceUnresolved}}
+			pc.VoiceUnresolved = ""
 		}
 		for _, before := range []bool{true, false} {
 			runs := ch.After

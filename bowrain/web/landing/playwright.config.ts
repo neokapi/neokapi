@@ -26,7 +26,7 @@ export default defineConfig({
     ...devices["Desktop Chrome"],
   },
   webServer: {
-    command: `vp run dev -- --port ${PORT} --strictPort`,
+    command: `vp run dev --port ${PORT} --strictPort`,
     port: PORT,
     timeout: 60_000,
     reuseExistingServer: false,

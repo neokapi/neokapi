@@ -23,7 +23,7 @@ import (
 type RecipeChangeStore interface {
 	ProposeRecipeChange(ctx context.Context, ch *bstore.PendingRecipeChange) error
 	PendingRecipeChanges(ctx context.Context, projectID string) ([]*bstore.PendingRecipeChange, error)
-	MarkRecipeChangeApplied(ctx context.Context, changeID string) error
+	MarkRecipeChangeApplied(ctx context.Context, projectID, changeID string) error
 }
 
 // ApproveAxisRequest approves one axis of a project's context space.
@@ -217,9 +217,10 @@ func (s *Server) HandleListPendingRecipeChanges(c *echo.Context) error {
 	return c.JSON(http.StatusOK, changes)
 }
 
-// HandleMarkRecipeChangeApplied settles one change once a working tree has
-// taken it. Marking an already-applied change is a no-op: a retried pull must
-// converge rather than fail.
+// HandleMarkRecipeChangeApplied settles one of the path project's changes once
+// a working tree has taken it. Marking an already-applied change is a no-op: a
+// retried pull must converge rather than fail. A change of another project is
+// 404.
 func (s *Server) HandleMarkRecipeChangeApplied(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermManageVoice); err != nil {
 		return err
@@ -227,7 +228,11 @@ func (s *Server) HandleMarkRecipeChangeApplied(c *echo.Context) error {
 	if s.RecipeChangeStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "recipe changes not configured"})
 	}
-	if err := s.RecipeChangeStore.MarkRecipeChangeApplied(c.Request().Context(), c.Param("changeID")); err != nil {
+	err := s.RecipeChangeStore.MarkRecipeChangeApplied(c.Request().Context(), projectParam(c), c.Param("changeID"))
+	if errors.Is(err, bstore.ErrRecipeChangeNotFound) {
+		return apiErr(c, http.StatusNotFound, "recipe change not found")
+	}
+	if err != nil {
 		return serverErr(c, fmt.Errorf("mark recipe change applied: %w", err))
 	}
 	return c.NoContent(http.StatusNoContent)

@@ -63,7 +63,7 @@ export default defineConfig({
         env: { WAILS_SERVER_PORT: String(SERVER_PORT), ...isolationEnv },
       }
     : {
-        command: `vp run dev -- --port ${DEV_PORT} --strictPort`,
+        command: `vp run dev --port ${DEV_PORT} --strictPort`,
         port: DEV_PORT,
         timeout: 30000,
         reuseExistingServer: false,

@@ -108,12 +108,12 @@ func TestConnectorAddPersistsAndSurvivesRestart(t *testing.T) {
 	// Simulate a restart: rebuild the service layer (a fresh, empty
 	// ConnectorService) and rehydrate from the store.
 	s.Services = service.NewServices(cs, s.ConnectorReg, s.FormatRegistry, s.ToolRegistry)
-	_, err = s.Services.Connector.GetConnector(wsID, id)
+	_, err = s.Services.Connector.Connector(t.Context(), wsID, id)
 	require.Error(t, err, "precondition: the live instance is gone after a restart")
 
 	s.rehydrateConnectors(context.Background())
 
-	conn, err := s.Services.Connector.GetConnector(wsID, id)
+	conn, err := s.Services.Connector.Connector(t.Context(), wsID, id)
 	require.NoError(t, err, "the connector must be live again after rehydration")
 	assert.Equal(t, id, conn.ID(), "the rehydrated instance keeps its persisted id")
 }
@@ -151,7 +151,7 @@ func TestConnectorUpdatePreservesBlankSecret(t *testing.T) {
 	assert.Equal(t, "https://new.example.com", stored.Config["url"])
 
 	// The live instance was reconfigured in place (still addressable by id).
-	_, err = s.Services.Connector.GetConnector(wsID, id)
+	_, err = s.Services.Connector.Connector(t.Context(), wsID, id)
 	require.NoError(t, err)
 
 	// Updating a connector that does not exist is a 404.
@@ -183,7 +183,7 @@ func TestConnectorRemoveDeletesPersistedRow(t *testing.T) {
 	require.ErrorIs(t, err, bstore.ErrConnectorConfigNotFound)
 
 	// The live instance is gone too.
-	_, err = s.Services.Connector.GetConnector(wsID, id)
+	_, err = s.Services.Connector.Connector(t.Context(), wsID, id)
 	require.Error(t, err)
 
 	// A second remove is a 404.

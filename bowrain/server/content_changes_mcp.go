@@ -66,7 +66,10 @@ func (s *Server) userSender(ctx context.Context, userID string, proj *store.Proj
 		return changeSender{}, fmt.Errorf("the project's workspace could not be read; try again: %w", err)
 	}
 	req.Plan = w.Plan
-	p, _ := s.resolvePrincipal(ctx, req)
+	p, err := s.resolvePrincipal(ctx, req)
+	if principal.Unresolved(err) {
+		return changeSender{}, fmt.Errorf("your permissions could not be read; try again: %w", err)
+	}
 	if p.CustodyLapsed {
 		s.recordCallerCustodyLapse(ctx, caller{userID: userID, path: mcpPath}, proj.WorkspaceID, p.Coordinates)
 	}

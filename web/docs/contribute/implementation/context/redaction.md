@@ -122,7 +122,7 @@ unless `--no-restore` is set.
 
 ### Ingest {#ingest}
 
-Ingest to a venue (`host/venue/source`) resolves each file's policy with
+Ingest to a server (`host/venue/source`) resolves each file's policy with
 `host.RedactionFor` and applies it with `host.RedactAtIngest`. The originals
 go into the project vault.
 

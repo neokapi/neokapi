@@ -77,6 +77,10 @@ const (
 	// CodeDependencyUnavailable is any other circuit-broken upstream (a CMS
 	// connector, the forge API, the mail relay). Same detail fields.
 	CodeDependencyUnavailable = "dependency_unavailable"
+	// CodePushInProgress is a write refused because a push is being applied to
+	// its stream and did not end within the time a request waits. Nothing was
+	// written. Retry-After says when to send the request again.
+	CodePushInProgress = "push_in_progress"
 
 	// CodeGovernanceMoved is a compare-and-swap failure on a stream's freshness
 	// ref: the write asserted the governance component it last observed, and
@@ -163,7 +167,8 @@ var messages = map[string]string{
 	// Workspace resolution. A lookup that could not be completed is not the
 	// same as a workspace that is not there, and the sentence says so: the
 	// client is told to retry rather than told its workspace is gone.
-	"workspace_lookup_failed": "The workspace could not be looked up just now. This is temporary, so try again.",
+	"workspace_lookup_failed":   "The workspace could not be looked up just now. This is temporary, so try again.",
+	"permissions_lookup_failed": "Your permissions could not be read just now. This is temporary, so try again.",
 
 	// Server components not configured.
 	"auth not configured":          "Authentication is not configured on this server.",
@@ -220,6 +225,8 @@ func MessageFor(code string, details map[string]any) string {
 				v, detailOr(details, "install", "kapi plugins install --channel beta bowrain"))
 		}
 		return "This server needs a newer kapi-bowrain plugin than the one sending this request."
+	case CodePushInProgress:
+		return "A push is being applied to this stream. Nothing more was saved. Try again in a moment."
 	case CodeGovernanceMoved:
 		if component, ok := details["component"]; ok {
 			return fmt.Sprintf("The project's %v moved on the server since this client last looked. Pull first, then send this again.", component)

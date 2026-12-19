@@ -28,9 +28,21 @@ func (p *presigningStore) GenerateUploadURL(_ context.Context, key string, _ cor
 	return "https://objects.example/" + key + "?signature=stub", nil
 }
 
+func (p *presigningStore) GenerateChecksumUploadURL(ctx context.Context, key string, opts corestorage.SignOptions) (string, map[string]string, error) {
+	url, err := p.GenerateUploadURL(ctx, key, opts)
+	return url, map[string]string{"X-Amz-Checksum-Sha256": "stub"}, err
+}
+
+// requestUploads asks for upload URLs as a client that sends the checksum
+// headers.
 func requestUploads(t *testing.T, e http.Handler, projectID, authHeader string, hashes []string) (map[string]any, *httptest.ResponseRecorder) {
 	t.Helper()
-	body, err := json.Marshal(map[string]any{"hashes": hashes})
+	return requestUploadsWith(t, e, projectID, authHeader, map[string]any{"hashes": hashes, "checksum": "sha256"})
+}
+
+func requestUploadsWith(t *testing.T, e http.Handler, projectID, authHeader string, payload map[string]any) (map[string]any, *httptest.ResponseRecorder) {
+	t.Helper()
+	body, err := json.Marshal(payload)
 	require.NoError(t, err)
 	req := httptest.NewRequest(http.MethodPost,
 		"/api/v1/projects/"+projectID+"/sync/main/push/uploads", bytes.NewReader(body))
@@ -78,10 +90,35 @@ func TestSyncPushUploads_GrantsDirectWrites(t *testing.T) {
 
 	assert.Len(t, urls, 1)
 	assert.Contains(t, urls, missingHash)
+	headers, _ := out["headers"].(map[string]any)
+	assert.Contains(t, headers, missingHash, "each URL comes with the headers it was signed with")
 	assert.NotContains(t, urls, presentHash,
 		"an object the venue already holds is the same bytes, by construction — re-uploading it would move the same content twice")
 	require.Len(t, have, 1)
 	assert.Equal(t, presentHash, have[0])
+}
+
+// A client that does not say it sends the checksum headers gets no direct URL:
+// it proxies, and the server stores what it receives under the hash of those
+// bytes. Clients released before checksum-signed URLs keep pushing this way.
+func TestSyncPushUploads_AClientWithoutChecksumsProxies(t *testing.T) {
+	srv, token := newTestServer(t)
+	pid := createProject(t, srv, token)
+	present := []byte("already here")
+	ref, err := srv.BlobStore.Upload(t.Context(), present, corestorage.UploadOptions{})
+	require.NoError(t, err)
+
+	store := &presigningStore{BlobStore: srv.BlobStore}
+	srv.BlobStore = store
+	e := srv.GetEcho()
+
+	out, rec := requestUploadsWith(t, e, pid, "Bearer "+token,
+		map[string]any{"hashes": []string{ref.Key, hashOf([]byte("not here yet"))}})
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.Equal(t, "proxy", out["transport"])
+	assert.Empty(t, out["urls"])
+	assert.Equal(t, []any{ref.Key}, out["have"])
+	assert.Empty(t, store.granted, "no URL is signed for it")
 }
 
 // A store with no presigning — the self-hosted local backend — says so, and the
@@ -225,4 +262,9 @@ type endpointPresigningStore struct {
 
 func (p *endpointPresigningStore) GenerateUploadURL(_ context.Context, key string, _ corestorage.SignOptions) (string, error) {
 	return p.endpoint + "/" + key + "?signature=stub", nil
+}
+
+func (p *endpointPresigningStore) GenerateChecksumUploadURL(ctx context.Context, key string, opts corestorage.SignOptions) (string, map[string]string, error) {
+	url, err := p.GenerateUploadURL(ctx, key, opts)
+	return url, map[string]string{}, err
 }

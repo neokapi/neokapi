@@ -1543,9 +1543,12 @@ func (w *WorkStore) AdoptDocuments(ctx context.Context, current []reconcile.DocU
 // that did not move.
 //
 // The ledger is append-only, so the move is a fresh entry per unit carrying the
-// record under its new scope, and the view row follows. Rows already under `to`
-// win: re-keying is a migration of an address into an identity, and it must
-// never displace a decision recorded against the identity itself.
+// record under its new scope, and the view row follows. Where the identity
+// already holds a record for the unit, the one with the later Updated stays
+// and the other leaves the view. A pull files the venue's verdict under the
+// address on a checkout that has not resolved the document, so the address can
+// hold a rejection given after the approval the identity holds. At an equal or
+// unknown time the identity's record stays.
 func (w *WorkStore) rekeyScope(ctx context.Context, from, to string) error {
 	if from == "" || to == "" || from == to {
 		return nil
@@ -1559,15 +1562,18 @@ func (w *WorkStore) rekeyScope(ctx context.Context, from, to string) error {
 	}
 	for _, u := range moving {
 		k := Key{Scope: to, Unit: u.Unit, Variant: u.Variant}
-		if _, taken, perr := w.pairingOf(ctx, k); perr != nil {
+		if p, taken, perr := w.pairingOf(ctx, k); perr != nil {
 			return perr
 		} else if taken {
-			// The identity already answers for this unit. The address's copy is
-			// the older one, and leaving it would make the same unit answer twice.
-			if derr := w.dropView(ctx, u.Key()); derr != nil {
-				return derr
+			held, _ := w.applies(ctx, p)
+			if !UpdatedBefore(held.Updated, u.Updated) {
+				// Leaving the address's copy would make the same unit answer
+				// twice.
+				if derr := w.dropView(ctx, u.Key()); derr != nil {
+					return derr
+				}
+				continue
 			}
-			continue
 		}
 		moved := u
 		moved.Scope = to
@@ -1579,6 +1585,56 @@ func (w *WorkStore) rekeyScope(ctx context.Context, from, to string) error {
 		}
 	}
 	return nil
+}
+
+// RekeyAddresses files every record this checkout holds under a document's
+// path under the key keyFor gives the path, as AdoptDocuments does for the
+// documents an extraction reads. A scope that is already a key, and a path
+// keyFor answers with "" or the path itself, stay where they are.
+func (w *WorkStore) RekeyAddresses(ctx context.Context, keyFor func(path string) string) error {
+	rows, err := w.db.QueryContext(ctx,
+		`SELECT DISTINCT scope FROM unit_view WHERE checkout = ? ORDER BY scope`, w.checkout)
+	if err != nil {
+		return fmt.Errorf("state: list scopes: %w", err)
+	}
+	var scopes []string
+	for rows.Next() {
+		var scope string
+		if err := rows.Scan(&scope); err != nil {
+			rows.Close()
+			return fmt.Errorf("state: scan scope: %w", err)
+		}
+		scopes = append(scopes, scope)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("state: list scopes: %w", err)
+	}
+	for _, scope := range scopes {
+		if scope == "" || reconcile.IsDocumentKey(scope) {
+			continue
+		}
+		if err := w.rekeyScope(ctx, scope, keyFor(scope)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// UpdatedBefore reports whether record time a is earlier than b. Times that
+// parse are compared as instants, since a venue writes fractional seconds and
+// a checkout whole ones. When either is empty the answer is false; other text
+// is compared as text.
+func UpdatedBefore(a, b string) bool {
+	if a == "" || b == "" {
+		return false
+	}
+	ta, errA := time.Parse(time.RFC3339Nano, a)
+	tb, errB := time.Parse(time.RFC3339Nano, b)
+	if errA == nil && errB == nil {
+		return ta.Before(tb)
+	}
+	return a < b
 }
 
 // putDocument records where a document currently lives in this checkout and

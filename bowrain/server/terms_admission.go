@@ -50,11 +50,11 @@ func (s *Server) requireTermsWrite(c *echo.Context, landing string) (*termslog.O
 // which judges the write, and is returned. need names the permission the
 // write governs, for the audit record of a refusal.
 func (s *Server) requireContextWrite(c *echo.Context, landing string, need platauth.Permission) (principal.Principal, error) {
-	p, ok := principalOf(c)
-	if landing != "" {
-		p, ok = s.principalAt(c, landing)
+	p, err := s.principalAt(c, landing)
+	if principal.Unresolved(err) {
+		return principal.Principal{}, permissionsUnavailable(c, err)
 	}
-	if !ok || p.Project&admission.WritePermission == 0 {
+	if err != nil || p.Project&admission.WritePermission == 0 {
 		s.emitAuthzDenied(c, need, "no_write")
 		return principal.Principal{}, deny(c, "the principal may not write to this context")
 	}

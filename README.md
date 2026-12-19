@@ -20,7 +20,7 @@ are verified separately; see the [format documentation](web/docs/framework/forma
 You can work on project files locally with the `kapi` CLI or kapi-desktop.
 [Bowrain](bowrain/README.md) is the open-source server and hosted service.
 Connect a project to share context, review changes and run checks on the server.
-The [server contract](web/docs/contribute/architecture/server/the-server-venue.md)
+The [server contract](web/docs/contribute/architecture/server/server-protocol.md)
 describes how the clients connect.
 
 ## Install

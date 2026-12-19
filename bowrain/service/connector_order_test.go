@@ -27,7 +27,7 @@ func TestListActiveIsSortedByID(t *testing.T) {
 	for range 20 {
 		var got []string
 		for _, c := range svc.ListActive("ws-a") {
-			got = append(got, c.ID())
+			got = append(got, c.ID)
 		}
 		assert.Equal(t, want, got)
 	}

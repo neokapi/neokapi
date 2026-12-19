@@ -704,7 +704,7 @@ func TestBindInstallationRepo_FetchFailureKeepsBinding(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, cfg.LastError, "exit status 128")
 	assert.True(t, cfg.LastSyncAt.IsZero(), "a failed fetch is not a sync")
-	_, err = s.Services.Connector.GetConnector("ws1", connID)
+	_, err = s.Services.Connector.Connector(t.Context(), "ws1", connID)
 	require.NoError(t, err, "the live connector stays registered")
 
 	// No push event: a failed ingest must not start a convergence run.

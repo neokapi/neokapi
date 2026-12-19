@@ -1,6 +1,8 @@
 package principal_test
 
 import (
+	"context"
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -186,4 +188,80 @@ func TestClaimAndSystemPrincipals(t *testing.T) {
 	assert.Equal(t, principal.System, s.Kind)
 	assert.Zero(t, s.At("p-1"), "the system holds no permission")
 	assert.Equal(t, platstore.ServerPusher(), s.Pusher())
+}
+
+// failingGrants is a store one of whose reads fails.
+type failingGrants struct {
+	principal.Store
+	project, override, denies, membership, plan error
+}
+
+func (s failingGrants) ResolveProjectPermissions(ctx context.Context, projectID, userID string) (*platauth.ResolvedPermission, error) {
+	if s.project != nil {
+		return nil, s.project
+	}
+	return s.Store.ResolveProjectPermissions(ctx, projectID, userID)
+}
+
+func (s failingGrants) GetWorkspaceRoleOverride(ctx context.Context, workspaceID string, role platauth.Role) (platauth.Permission, bool, error) {
+	if s.override != nil {
+		return 0, false, s.override
+	}
+	return s.Store.GetWorkspaceRoleOverride(ctx, workspaceID, role)
+}
+
+func (s failingGrants) ResolveDenies(ctx context.Context, workspaceID, projectID, userID string, role platauth.Role) (platauth.Permission, error) {
+	if s.denies != nil {
+		return 0, s.denies
+	}
+	return s.Store.ResolveDenies(ctx, workspaceID, projectID, userID, role)
+}
+
+func (s failingGrants) GetMembership(ctx context.Context, workspaceID, userID string) (*platauth.Membership, error) {
+	if s.membership != nil {
+		return nil, s.membership
+	}
+	return s.Store.GetMembership(ctx, workspaceID, userID)
+}
+
+func (s failingGrants) GetWorkspace(ctx context.Context, id string) (*platauth.Workspace, error) {
+	if s.plan != nil {
+		return nil, s.plan
+	}
+	return s.Store.GetWorkspace(ctx, id)
+}
+
+// A grant that cannot be read leaves no permissions: the workspace role does
+// not stand in for it.
+func TestResolve_AnUnreadableGrantGrantsNothing(t *testing.T) {
+	f := newFixture(t)
+	down := errors.New("the database is down")
+	req := principal.Request{UserID: f.users["admin"], WorkspaceID: f.ws, ProjectID: "p-a"}
+	require.NotZero(t, f.resolve(t, req).Project, "an admin with no project grant has the role's permissions")
+
+	for name, store := range map[string]failingGrants{
+		"project grant": {Store: f.store, project: down},
+		"role override": {Store: f.store, override: down},
+		"deny rules":    {Store: f.store, denies: down},
+		"membership":    {Store: f.store, membership: down},
+		"plan":          {Store: f.store, plan: down},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p, err := (&principal.Resolver{Store: store}).Resolve(t.Context(), req)
+			require.ErrorIs(t, err, down)
+			assert.True(t, principal.Unresolved(err))
+			assert.Zero(t, p.Project)
+			assert.Zero(t, p.Workspace)
+		})
+	}
+}
+
+// Finding nothing is an answer: it refuses and is not a failed read.
+func TestUnresolved_LeavesAnswersAlone(t *testing.T) {
+	f := newFixture(t)
+	_, err := f.r.Resolve(t.Context(), principal.Request{UserID: "nobody", WorkspaceID: f.ws, ProjectID: "p-a"})
+	require.ErrorIs(t, err, principal.ErrNoMember)
+	assert.False(t, principal.Unresolved(err))
+	assert.False(t, principal.Unresolved(principal.ErrUnreadableScope))
+	assert.False(t, principal.Unresolved(nil))
 }

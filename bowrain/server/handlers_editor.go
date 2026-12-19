@@ -20,6 +20,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	bmemory "github.com/neokapi/neokapi/bowrain/memory"
+	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/id"
@@ -383,7 +384,7 @@ func (s *Server) HandleUploadFiles(c *echo.Context) error {
 		return err
 	}
 
-	info, err := editorAddFiles(ctx, s.ContentStore, s.FormatRegistry, pid, streamParam(c), files)
+	info, err := editorAddFiles(s.boundStreamWait(ctx), s.ContentStore, s.FormatRegistry, pid, streamParam(c), files)
 	if err != nil {
 		return serverErr(c, err)
 	}
@@ -418,7 +419,10 @@ func (s *Server) HandleRemoveFile(c *echo.Context) error {
 		return rerr
 	}
 
-	info, err := editorRemoveFile(ctx, s.ContentStore, pid, stream, fname)
+	info, err := editorRemoveFile(s.boundStreamWait(ctx), s.ContentStore, pid, stream, fname)
+	if errors.Is(err, store.ErrStreamBusy) {
+		return serverErr(c, err)
+	}
 	if err != nil {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
 	}
@@ -730,6 +734,11 @@ func (s *Server) HandleAITranslate(c *echo.Context) error {
 	if err != nil {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
 	}
+	// The translation is paid for before it is written, so a stream that takes
+	// no write is found out first.
+	if err := s.streamTakesWrites(c.Request().Context(), pid, streamParam(c)); err != nil {
+		return serverErr(c, err)
+	}
 	stats, err := editorAITranslate(c.Request().Context(), s.ContentStore, commit, s.ProviderStore, s.QuotaStore,
 		pid, streamParam(c), fname, req, s.BillingHooks, wsID, c.Param("ws"),
 		s.platformProviderConfigForWorkspace(c.Request().Context(), wsID), voiceCtx, s.Config.PseudoAI)
@@ -908,10 +917,20 @@ func (s *Server) HandleLookupTermsForBlock(c *echo.Context) error {
 	return c.JSON(http.StatusOK, matches)
 }
 
-// HandleGetMemoryEntries searches content-memory entries.
+// HandleGetMemoryEntries searches content-memory entries. It needs view
+// permission on the workspace; a project_id narrows the list to one project
+// of the workspace, on which the caller needs view permission too.
 func (s *Server) HandleGetMemoryEntries(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.wsStores == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
+	}
+	if pid := c.QueryParam("project_id"); pid != "" {
+		if err := s.requireMemoryProject(c, pid); err != nil {
+			return err
+		}
 	}
 
 	ws := c.Param("ws")
@@ -924,6 +943,15 @@ func (s *Server) HandleGetMemoryEntries(c *echo.Context) error {
 	tm, err := s.wsStores.getMemory(c.Request().Context(), ws)
 	if err != nil {
 		return serverErr(c, err)
+	}
+	// A list of the whole content memory keeps the entries of no project and
+	// of the projects the caller may view; a list narrowed to a project was
+	// checked above.
+	var filter memory.SearchFilter
+	if projectID == "" {
+		if filter.AllowProjects, err = s.memoryVisibleProjects(c); err != nil {
+			return err
+		}
 	}
 
 	stream := c.QueryParam("stream")
@@ -939,14 +967,16 @@ func (s *Server) HandleGetMemoryEntries(c *echo.Context) error {
 			RequireLocale: targetLocale,
 			Stream:        stream,
 			StreamChain:   chain[1:],
+			Filter:        filter,
 			Offset:        offset,
 			Limit:         limit,
 		})
 	} else {
-		entries, total, err = tm.SearchEntries(ctx, memory.SearchParams{
+		entries, total, err = tm.SearchEntriesFiltered(ctx, memory.SearchParams{
 			Query:         query,
 			AnyLocale:     sourceLocale,
 			RequireLocale: targetLocale,
+			Filter:        filter,
 			Offset:        offset,
 			Limit:         limit,
 		})
@@ -978,8 +1008,33 @@ func (s *Server) HandleGetMemoryEntries(c *echo.Context) error {
 	return c.JSON(http.StatusOK, MemorySearchResponse{Entries: infos, TotalCount: total})
 }
 
-// HandleGetMemoryCount returns the content-memory entry count.
+// requireMemoryProject answers 404 unless projectID names a project of the
+// request's workspace, and 403 unless the caller may view its content. It
+// returns nil only when it wrote nothing; after writing a response it returns
+// a non-nil error, so the handler stops.
+func (s *Server) requireMemoryProject(c *echo.Context, projectID string) error {
+	if s.ContentStore == nil {
+		_ = c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "content store not configured"})
+		return errAnswered
+	}
+	wsID, _ := c.Get("workspace_id").(string)
+	proj, err := s.ContentStore.GetProject(c.Request().Context(), projectID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return serverErr(c, err)
+	}
+	if err != nil || proj == nil || wsID == "" || proj.WorkspaceID != wsID {
+		_ = c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
+		return errAnswered
+	}
+	return s.requireLandingPermission(c, projectID, platauth.PermViewContent)
+}
+
+// HandleGetMemoryCount returns the content-memory entry count. It needs view
+// permission on the workspace.
 func (s *Server) HandleGetMemoryCount(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.wsStores == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
 	}
@@ -991,11 +1046,44 @@ func (s *Server) HandleGetMemoryCount(c *echo.Context) error {
 		return serverErr(c, err)
 	}
 
-	count, err := tm.Count(c.Request().Context())
+	visible, err := s.memoryVisibleProjects(c)
+	if err != nil {
+		return err
+	}
+	_, count, err := tm.SearchEntriesFiltered(c.Request().Context(), memory.SearchParams{
+		Filter: memory.SearchFilter{AllowProjects: visible}, Limit: 1,
+	})
 	if err != nil {
 		return serverErr(c, err)
 	}
 	return c.JSON(http.StatusOK, map[string]int{"count": count})
+}
+
+// memoryVisibleProjects is the projects whose content-memory entries the
+// caller may read: the active projects of the request's workspace on which
+// the caller holds view permission. The entries of every other project,
+// archived, deleted or not of this workspace, are left out. A failure
+// returns a non-nil error, which the handler returns.
+func (s *Server) memoryVisibleProjects(c *echo.Context) (*memory.ProjectAllowList, error) {
+	allowed := &memory.ProjectAllowList{IDs: []string{}}
+	wsID, _ := c.Get("workspace_id").(string)
+	if s.ContentStore == nil || wsID == "" {
+		return allowed, nil
+	}
+	projects, err := s.ContentStore.ListWorkspaceProjects(c.Request().Context(), wsID)
+	if err != nil {
+		return nil, serverErr(c, err)
+	}
+	for _, p := range projects {
+		at, err := s.principalAt(c, p.ID)
+		if principal.Unresolved(err) {
+			return nil, permissionsUnavailable(c, err)
+		}
+		if err == nil && at.Project.Has(platauth.PermViewContent) {
+			allowed.IDs = append(allowed.IDs, p.ID)
+		}
+	}
+	return allowed, nil
 }
 
 // HandleAddMemoryEntry adds a new content-memory entry.
