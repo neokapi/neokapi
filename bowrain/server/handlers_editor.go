@@ -916,10 +916,20 @@ func (s *Server) HandleLookupTermsForBlock(c *echo.Context) error {
 	return c.JSON(http.StatusOK, matches)
 }
 
-// HandleGetMemoryEntries searches content-memory entries.
+// HandleGetMemoryEntries searches content-memory entries. It needs view
+// permission on the workspace; a project_id narrows the list to one project
+// of the workspace, on which the caller needs view permission too.
 func (s *Server) HandleGetMemoryEntries(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.wsStores == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
+	}
+	if pid := c.QueryParam("project_id"); pid != "" {
+		if err := s.requireMemoryProject(c, pid); err != nil {
+			return err
+		}
 	}
 
 	ws := c.Param("ws")
@@ -986,8 +996,30 @@ func (s *Server) HandleGetMemoryEntries(c *echo.Context) error {
 	return c.JSON(http.StatusOK, MemorySearchResponse{Entries: infos, TotalCount: total})
 }
 
-// HandleGetMemoryCount returns the content-memory entry count.
+// requireMemoryProject answers 404 unless projectID names a project of the
+// request's workspace, and 403 unless the caller may view its content. A nil
+// return means neither was written.
+func (s *Server) requireMemoryProject(c *echo.Context, projectID string) error {
+	if s.ContentStore == nil {
+		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "content store not configured"})
+	}
+	wsID, _ := c.Get("workspace_id").(string)
+	proj, err := s.ContentStore.GetProject(c.Request().Context(), projectID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return serverErr(c, err)
+	}
+	if err != nil || proj == nil || wsID == "" || proj.WorkspaceID != wsID {
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
+	}
+	return s.requireLandingPermission(c, projectID, platauth.PermViewContent)
+}
+
+// HandleGetMemoryCount returns the content-memory entry count. It needs view
+// permission on the workspace.
 func (s *Server) HandleGetMemoryCount(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.wsStores == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
 	}
