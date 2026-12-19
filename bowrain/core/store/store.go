@@ -353,6 +353,7 @@ type PushApplier interface {
 	UnitDecisionsOf(ctx context.Context, projectID, stream string, units []ItemUnit) ([]venue.UnitDecision, error)
 	EditionWriters(ctx context.Context, projectID, stream string, items []string) ([]EditionWriter, error)
 	LastTargetAuthors(ctx context.Context, projectID, stream string, blockIDs, locales []string) (map[TargetRef]string, error)
+	TargetCredits(ctx context.Context, projectID, stream string, blockIDs, locales []string) (map[TargetRef]TargetCredit, error)
 
 	GetCollectionByName(ctx context.Context, projectID, name, stream string) (*Collection, error)
 	GetDefaultCollection(ctx context.Context, projectID string) (*Collection, error)

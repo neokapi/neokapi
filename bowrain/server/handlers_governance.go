@@ -9,6 +9,7 @@ import (
 	"github.com/labstack/echo/v5"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
+	"github.com/neokapi/neokapi/core/venue"
 )
 
 // All governance endpoints are workspace-scoped and restricted to admin/owner.
@@ -53,6 +54,11 @@ func (s *Server) groupInWorkspace(c *echo.Context) error {
 // sodRefusal is the sentence a caller sees when the workspace's
 // separation-of-duties policy refuses their own work.
 const sodRefusal = "separation of duties: you cannot review or approve your own work"
+
+// movedOwnWorkRefusal is the sentence a caller sees when the policy refuses
+// them a translation they wrote by hand in another file of the project, before
+// a push brought the wording here.
+const movedOwnWorkRefusal = "separation of duties: " + venue.RefusedMovedOwnWork
 
 // recordSoDViolation logs an actor acting on their own work, under the policy
 // that judged it. It is written whether the policy blocked or only warned: what

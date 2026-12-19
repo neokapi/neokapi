@@ -267,6 +267,10 @@ func (emptyReads) LastTargetAuthors(context.Context, string, string, []string, [
 	return map[store.TargetRef]string{}, nil
 }
 
+func (emptyReads) TargetCredits(context.Context, string, string, []string, []string) (map[store.TargetRef]store.TargetCredit, error) {
+	return map[store.TargetRef]store.TargetCredit{}, nil
+}
+
 // A block of no item that names a retired row by id is judged against the row
 // with the approval recorded while it was retired.
 func TestABlockOfNoItemIsJudgedByTheApprovalRecordedWhileItsRowWasRetired(t *testing.T) {

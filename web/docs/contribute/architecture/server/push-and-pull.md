@@ -281,7 +281,11 @@ The server is authoritative for the changes it accepts
 ([Block state and the decision record](../context/block-state-and-decisions.md#a-venue-is-authoritative-for-what-it-accepts)).
 The server checks each approval and each lowered rung in a push with the same
 gate its own review surfaces use. The gate requires review permission for the
-language and applies the workspace's separation-of-duties policy. It rejects
+language and applies the workspace's separation-of-duties policy, under which
+the writer of a translation's wording cannot approve it. Everyone credited with
+writing that wording in another file of the project counts as its writer too,
+and an approval by one of them is refused with `RefusedMovedOwnWork`
+([the review model](../surfaces/context-centric-review.md#the-decision-set-is-the-same-on-every-client)). It rejects
 approvals from an API token. If a verdict fails the gate, the server discards
 the verdict and still stores the content, at translated.
 
