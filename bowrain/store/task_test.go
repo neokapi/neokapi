@@ -1,6 +1,7 @@
 package store
 
 import (
+	"database/sql"
 	"testing"
 	"time"
 
@@ -37,7 +38,7 @@ func TestTaskStore_CRUD(t *testing.T) {
 		assert.NotEmpty(t, task.ID)
 		assert.Equal(t, TaskStatusOpen, task.Status)
 
-		got, err := store.Get(ctx, task.ID)
+		got, err := store.Get(ctx, "ws-1", task.ID)
 		require.NoError(t, err)
 		assert.Equal(t, task.Title, got.Title)
 		assert.Equal(t, TaskPriorityHigh, got.Priority)
@@ -59,7 +60,7 @@ func TestTaskStore_CRUD(t *testing.T) {
 		err := store.Update(ctx, task)
 		require.NoError(t, err)
 
-		got, err := store.Get(ctx, task.ID)
+		got, err := store.Get(ctx, "ws-1", task.ID)
 		require.NoError(t, err)
 		assert.Equal(t, "Review all blocks", got.Title)
 		assert.Equal(t, TaskPriorityUrgent, got.Priority)
@@ -75,10 +76,10 @@ func TestTaskStore_CRUD(t *testing.T) {
 		}
 		require.NoError(t, store.Create(ctx, task))
 
-		err := store.Delete(ctx, task.ID)
+		err := store.Delete(ctx, "ws-1", task.ID)
 		require.NoError(t, err)
 
-		_, err = store.Get(ctx, task.ID)
+		_, err = store.Get(ctx, "ws-1", task.ID)
 		assert.Error(t, err)
 	})
 }
@@ -98,20 +99,20 @@ func TestTaskStore_Lifecycle(t *testing.T) {
 	assert.Equal(t, TaskStatusOpen, task.Status)
 
 	t.Run("assign sets in_progress", func(t *testing.T) {
-		err := store.Assign(ctx, task.ID, "user-2")
+		err := store.Assign(ctx, "ws-1", task.ID, "user-2")
 		require.NoError(t, err)
 
-		got, err := store.Get(ctx, task.ID)
+		got, err := store.Get(ctx, "ws-1", task.ID)
 		require.NoError(t, err)
 		assert.Equal(t, TaskStatusInProgress, got.Status)
 		assert.Equal(t, "user-2", got.AssigneeID)
 	})
 
 	t.Run("complete sets completed", func(t *testing.T) {
-		err := store.Complete(ctx, task.ID, "user-2")
+		err := store.Complete(ctx, "ws-1", task.ID, "user-2")
 		require.NoError(t, err)
 
-		got, err := store.Get(ctx, task.ID)
+		got, err := store.Get(ctx, "ws-1", task.ID)
 		require.NoError(t, err)
 		assert.Equal(t, TaskStatusCompleted, got.Status)
 		assert.Equal(t, "user-2", got.CompletedBy)
@@ -120,10 +121,10 @@ func TestTaskStore_Lifecycle(t *testing.T) {
 
 	t.Run("cannot complete already completed task", func(t *testing.T) {
 		// Complete is a no-op for already completed tasks (WHERE status IN clause).
-		err := store.Complete(ctx, task.ID, "user-3")
+		err := store.Complete(ctx, "ws-1", task.ID, "user-3")
 		require.NoError(t, err)
 
-		got, err := store.Get(ctx, task.ID)
+		got, err := store.Get(ctx, "ws-1", task.ID)
 		require.NoError(t, err)
 		assert.Equal(t, "user-2", got.CompletedBy) // unchanged
 	})
@@ -142,10 +143,10 @@ func TestTaskStore_Cancel(t *testing.T) {
 	}
 	require.NoError(t, store.Create(ctx, task))
 
-	err := store.Cancel(ctx, task.ID)
+	err := store.Cancel(ctx, "ws-1", task.ID)
 	require.NoError(t, err)
 
-	got, err := store.Get(ctx, task.ID)
+	got, err := store.Get(ctx, "ws-1", task.ID)
 	require.NoError(t, err)
 	assert.Equal(t, TaskStatusCancelled, got.Status)
 }
@@ -212,7 +213,7 @@ func TestTaskStore_DueAt(t *testing.T) {
 	}
 	require.NoError(t, store.Create(ctx, task))
 
-	got, err := store.Get(ctx, task.ID)
+	got, err := store.Get(ctx, "ws-1", task.ID)
 	require.NoError(t, err)
 	require.NotNil(t, got.DueAt)
 	assert.WithinDuration(t, due, *got.DueAt, time.Second)
@@ -371,8 +372,8 @@ func TestTaskStore_Counts(t *testing.T) {
 	for _, task := range seed {
 		require.NoError(t, store.Create(ctx, task))
 	}
-	require.NoError(t, store.Assign(ctx, seed[2].ID, "u1"))
-	require.NoError(t, store.Complete(ctx, seed[3].ID, "u1"))
+	require.NoError(t, store.Assign(ctx, "ws-1", seed[2].ID, "u1"))
+	require.NoError(t, store.Complete(ctx, "ws-1", seed[3].ID, "u1"))
 
 	t.Run("groups the workspace by status", func(t *testing.T) {
 		counts, err := store.Counts(ctx, TaskQuery{WorkspaceID: "ws-1"})
@@ -408,4 +409,28 @@ func TestTaskStore_Counts(t *testing.T) {
 		assert.Equal(t, 0, counts.Total)
 		assert.Len(t, counts.ByStatus, 4)
 	})
+}
+
+// Every read and write by task id answers only within the workspace it names.
+func TestTaskStore_OtherWorkspacesTask(t *testing.T) {
+	store := newTestTaskStore(t)
+	ctx := t.Context()
+	task := &Task{WorkspaceID: "ws-1", ProjectID: "proj-1", Type: TaskReview, Title: "Mine", CreatedBy: "u0"}
+	require.NoError(t, store.Create(ctx, task))
+
+	_, err := store.Get(ctx, "ws-2", task.ID)
+	require.ErrorIs(t, err, sql.ErrNoRows)
+	require.NoError(t, store.Assign(ctx, "ws-2", task.ID, "u9"))
+	require.NoError(t, store.Complete(ctx, "ws-2", task.ID, "u9"))
+	require.NoError(t, store.Cancel(ctx, "ws-2", task.ID))
+	require.NoError(t, store.Delete(ctx, "ws-2", task.ID))
+	moved := *task
+	moved.WorkspaceID, moved.Title = "ws-2", "Changed"
+	require.NoError(t, store.Update(ctx, &moved))
+
+	got, err := store.Get(ctx, "ws-1", task.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "Mine", got.Title)
+	assert.Equal(t, TaskStatusOpen, got.Status)
+	assert.Empty(t, got.AssigneeID)
 }

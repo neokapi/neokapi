@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/labstack/echo/v5"
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/event"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 )
@@ -112,7 +113,11 @@ func (s *Server) HandleAutomationRunSSE(c *echo.Context) error {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "automation runs not configured"})
 	}
 
-	runID := c.Param("runId")
+	run, err := s.runInRoute(c, platauth.PermViewContent)
+	if run == nil {
+		return err
+	}
+	runID := run.ID
 
 	// Set SSE headers.
 	c.Response().Header().Set("Content-Type", "text/event-stream")

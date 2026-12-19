@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/reconcile"
 	"github.com/neokapi/neokapi/core/ref/refcache"
 	"github.com/neokapi/neokapi/core/state"
 	"github.com/neokapi/neokapi/core/venue"
@@ -124,7 +125,7 @@ func TestPull_LedgerPagesAddUp(t *testing.T) {
 	st, err := a.OpenProjectState(t.Context(), proj.Root)
 	require.NoError(t, err)
 	for _, unit := range []string{"greeting", "farewell"} {
-		got, found := st.Get(t.Context(), state.Key{Scope: "locales/en.json", Unit: unit, Variant: model.Variant("fr")})
+		got, found := st.Get(t.Context(), state.Key{Scope: reconcile.DocumentKeyFor("locales/en.json"), Unit: unit, Variant: model.Variant("fr")})
 		require.True(t, found, unit)
 		assert.Equal(t, "approved", got.Decision.ReviewState, unit)
 	}

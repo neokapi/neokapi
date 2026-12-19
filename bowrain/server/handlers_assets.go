@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"net/http"
 
@@ -443,7 +444,11 @@ func (s *Server) HandleCreateVariant(c *echo.Context) error {
 		Properties: req.Properties,
 	}
 
-	if err := s.ContentStore.StoreAssetVariant(c.Request().Context(), pid, variant); err != nil {
+	err := s.ContentStore.StoreAssetVariant(c.Request().Context(), pid, variant)
+	if errors.Is(err, sql.ErrNoRows) {
+		return apiErr(c, http.StatusNotFound, "asset not found")
+	}
+	if err != nil {
 		return serverErr(c, err)
 	}
 
