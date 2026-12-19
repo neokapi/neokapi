@@ -5,6 +5,7 @@ import (
 
 	"github.com/labstack/echo/v5"
 
+	"github.com/neokapi/neokapi/bowrain/admission"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
 )
@@ -63,7 +64,7 @@ func onBehalfOf(c *echo.Context) string {
 // governed change-set. It is the same gate HandleApproveChangeSet applies to
 // the caller, so "eligible reviewer" means the same thing on both sides of the
 // question.
-const reviewPermission = platauth.PermManageVoice
+const reviewPermission = admission.ReviewPermission
 
 // soloReviewOverride reports whether actor may review their own change-set
 // because there is nobody else in the workspace who could.
@@ -84,13 +85,13 @@ const reviewPermission = platauth.PermManageVoice
 // Deny rules are likewise not consulted, which can only overcount eligible
 // reviewers — and overcounting withholds the override, which is the safe
 // direction to be wrong in.
-func (s *Server) soloReviewOverride(ctx context.Context, wsID, actor string, cs *knowledge.ChangeSet, ops []knowledge.ChangeSetOp) bool {
+func (s *Server) soloReviewOverride(ctx context.Context, wsID, actor string, cs *knowledge.ChangeSet, ops []knowledge.ChangeSetOp, also ...string) bool {
 	if s.AuthStore == nil || wsID == "" || actor == "" || cs == nil {
 		return false
 	}
 	// Only ever relevant to a self-review. A machine-authored change-set never
 	// reaches here: its author is "tool/<name>", which no user ID equals.
-	if !knowledge.AuthoredBy(*cs, ops, actor) {
+	if !knowledge.AuthoredBy(*cs, ops, actor, also...) {
 		return false
 	}
 	return s.soleReviewer(ctx, wsID, actor)

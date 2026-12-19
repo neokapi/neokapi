@@ -299,6 +299,9 @@ type PushOutput struct {
 	// ChangesetUnchanged: the ops matched the change-set already in review;
 	// ChangesetID names it and nothing new was created.
 	ChangesetUnchanged bool `json:"changeset_unchanged,omitempty"`
+	// TermsWaiting names the governed terms whose change waits for review in
+	// the change-set; it takes effect when the change-set merges.
+	TermsWaiting []string `json:"terms_waiting,omitempty"`
 
 	// CollectionsDeclared counts the collections the push declared, the
 	// structure the content is stored into.
@@ -656,9 +659,20 @@ func (o PushOutput) formatConcepts(w io.Writer) {
 			fmt.Fprint(w, ", unchanged since the last push, still in review")
 		}
 		fmt.Fprintln(w)
-		if o.ChangesetURL != "" {
-			fmt.Fprintf(w, "Review it at %s\n", o.ChangesetURL)
+	}
+	if len(o.TermsWaiting) > 0 {
+		if len(o.TermsWaiting) == 1 {
+			fmt.Fprint(w, "Terms: 1 term waits for review")
+		} else {
+			fmt.Fprintf(w, "Terms: %d terms wait for review", len(o.TermsWaiting))
 		}
+		if o.ChangesetID != "" {
+			fmt.Fprintf(w, " in change-set %s", o.ChangesetID)
+		}
+		fmt.Fprintf(w, ": %s\n", strings.Join(o.TermsWaiting, ", "))
+	}
+	if (o.ConceptsProposed > 0 || len(o.TermsWaiting) > 0) && o.ChangesetURL != "" {
+		fmt.Fprintf(w, "Review it at %s\n", o.ChangesetURL)
 	}
 }
 

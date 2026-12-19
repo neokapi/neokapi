@@ -409,6 +409,16 @@ type SearchFilter struct {
 	EntityTypes  []string            // filter by entity types (empty = all)
 	EntityValues []EntityValueFilter // filter by specific entity value+type pairs (OR-matched)
 	HasCodes     *bool               // nil = all, true = only with codes, false = only without
+	// AllowProjects, when set, keeps only the entries that belong to no
+	// project or to a project it lists. An empty list keeps only the entries
+	// that belong to no project. Nil keeps every project's entries.
+	AllowProjects *ProjectAllowList
+}
+
+// ProjectAllowList is the projects whose entries a filtered search keeps
+// (SearchFilter.AllowProjects).
+type ProjectAllowList struct {
+	IDs []string
 }
 
 // EntityValueFilter matches entries that have an entity mapping with the

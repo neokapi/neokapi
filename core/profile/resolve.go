@@ -39,38 +39,81 @@ func ResolveProfileFromContext(ctx context.Context, rc ResolveContext, store Sto
 }
 
 // resolveBoundProfile walks the inheritance chain and returns the profile bound
-// at the most specific tier. A tier binds either a store id, fetched here, or —
-// at the collection tier — a profile the caller has already loaded from a
+// at the most specific tier. A tier binds either a store id, fetched here, or,
+// at the collection tier, a profile the caller has already loaded from a
 // source the store cannot name, such as a profile file or a starter pack.
+//
+// The most specific tier that binds an id decides. When the store holds no
+// profile under that id, the walk stops with an *UnresolvedBindingError
+// naming the tier and the id; it never goes on to a broader tier, whose
+// profile was not the one bound here.
 func resolveBoundProfile(ctx context.Context, rc ResolveContext, store Store) (*VoiceProfile, error) {
 	if rc.ExplicitProfileID != "" {
-		return fetchProfile(ctx, store, rc.ExplicitProfileID)
+		return fetchProfile(ctx, store, TierExplicit, rc.ExplicitProfileID)
 	}
 	if rc.CollectionProfile != nil {
 		return rc.CollectionProfile, nil
 	}
-	for _, id := range []string{
-		rc.CollectionConfig[PropertyProfileID],
-		rc.StreamProperties[PropertyProfileID],
-		rc.ProjectProperties[PropertyProfileID],
-		rc.RootProfileID,
+	for _, tier := range []struct {
+		name BindingTier
+		id   string
+	}{
+		{TierCollection, rc.CollectionConfig[PropertyProfileID]},
+		{TierStream, rc.StreamProperties[PropertyProfileID]},
+		{TierProject, rc.ProjectProperties[PropertyProfileID]},
+		{TierRoot, rc.RootProfileID},
 	} {
-		if id != "" {
-			return fetchProfile(ctx, store, id)
+		if tier.id != "" {
+			return fetchProfile(ctx, store, tier.name, tier.id)
 		}
 	}
 	return nil, nil
 }
 
+// BindingTier names a tier of the resolution chain.
+type BindingTier string
+
+// The tiers of the resolution chain, most specific first.
+const (
+	TierExplicit   BindingTier = "explicit"
+	TierCollection BindingTier = "collection"
+	TierStream     BindingTier = "stream"
+	TierProject    BindingTier = "project"
+	TierRoot       BindingTier = "root"
+)
+
+// UnresolvedBindingError is a tier that binds a profile id the store does not
+// hold. Err is what the store answered; a store that answered no profile and
+// no error leaves it nil. errors.Is sees through it to Err.
+type UnresolvedBindingError struct {
+	Tier BindingTier
+	ID   string
+	Err  error
+}
+
+func (e *UnresolvedBindingError) Error() string {
+	if e.Err != nil {
+		return fmt.Sprintf("the voice profile %q bound at the %s is not held: %v", e.ID, e.Tier, e.Err)
+	}
+	return fmt.Sprintf("the voice profile %q bound at the %s is not held", e.ID, e.Tier)
+}
+
+func (e *UnresolvedBindingError) Unwrap() error { return e.Err }
+
 // fetchProfile loads a bound profile id from the store. A caller whose every
 // tier carries an already-loaded profile passes no store; an id with nowhere to
 // resolve it from is a configuration error rather than a silent miss, which
-// would leave the content ungoverned and read as if nothing were bound.
-func fetchProfile(ctx context.Context, store Store, id string) (*VoiceProfile, error) {
+// would leave the content ungoverned and read as if nothing were bound. An id
+// the store does not hold is an *UnresolvedBindingError.
+func fetchProfile(ctx context.Context, store Store, tier BindingTier, id string) (*VoiceProfile, error) {
 	if store == nil {
 		return nil, fmt.Errorf("voice profile %q is bound but no voice store was supplied to resolve it", id)
 	}
-	return store.GetProfile(ctx, id)
+	p, err := store.GetProfile(ctx, id)
+	if err != nil || p == nil {
+		return nil, &UnresolvedBindingError{Tier: tier, ID: id, Err: err}
+	}
+	return p, nil
 }
 
 // resolveChannel walks the inheritance chain to find the most specific channel

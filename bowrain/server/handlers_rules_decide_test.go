@@ -125,6 +125,8 @@ func seedDecideParityIn(t *testing.T, cs platstore.ContentStore, wsID string, re
 	ops, err := workspace.DecodeSegment(segment, "prj_decideparityaaaaaaaa")
 	require.NoError(t, err)
 	require.NoError(t, remoteOf(p.ID).Put(ctx, workspace.Object{Name: workspace.SegmentName("desktop", ops[0].ID), Data: segment}))
+	// The checkout's rules are in force: a second member approved them.
+	approveWaiting(t, &Server{ContentStore: cs}, p.ID)
 	return p.ID
 }
 

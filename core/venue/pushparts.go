@@ -31,11 +31,14 @@ type PushTermsOutcome struct {
 	// Suggested names the concepts and relations whose edit waits as a
 	// suggestion, so the venue's terms do not hold it.
 	Suggested []string `json:"suggested,omitempty"`
+	// Waiting names the governed terms whose change waits for review in
+	// ChangesetID: the change takes effect when the change-set merges.
+	Waiting []string `json:"waiting,omitempty"`
 }
 
 // Empty reports whether the terminology part did nothing.
 func (o *PushTermsOutcome) Empty() bool {
-	return o == nil || (o.ConceptsApplied == 0 && o.RelationsApplied == 0 && o.ConceptsProposed == 0)
+	return o == nil || (o.ConceptsApplied == 0 && o.RelationsApplied == 0 && o.ConceptsProposed == 0 && len(o.Waiting) == 0)
 }
 
 // PushLedgerOutcome is what the context ledger part of a push did.

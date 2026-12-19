@@ -1,6 +1,7 @@
 package jobs
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -14,6 +15,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/analytics"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/knowledge"
 	"github.com/neokapi/neokapi/bowrain/principal"
 	blockwire "github.com/neokapi/neokapi/bowrain/store/blockstore"
 	"github.com/neokapi/neokapi/bowrain/termspush"
@@ -502,9 +504,17 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		if aerr = gov.materializeGovernance(ctx, tx, projectID, workspaceID, ledger); aerr != nil {
 			return fmt.Errorf("governance: %w", aerr)
 		}
+		// What of the project's log waits for this pusher's review travels in
+		// the change-set the push proposes.
+		var release *knowledge.LogReleasePayload
+		if !ledger.empty() {
+			if release, aerr = pushRelease(ctx, tx, projectID, manifest.ActorID); aerr != nil {
+				return fmt.Errorf("context ledger: %w", aerr)
+			}
+		}
 		termsResult, aerr = applyPushTerms(ctx, st, manifest.WorkspaceSlug, workspaceID, projectID, stream, pushTerms{
-			Edits: termsEdits, Author: manifest.TermsAuthor, OnBehalfOf: manifest.TermsOnBehalfOf, Actor: manifest.ActorID,
-			Carried: carried,
+			Edits: termsEdits, Author: cmp.Or(manifest.TermsAuthor, manifest.ActorID), OnBehalfOf: manifest.TermsOnBehalfOf, Actor: manifest.ActorID,
+			Carried: carried, Release: release,
 		})
 		if aerr != nil {
 			return fmt.Errorf("terms: %w", aerr)

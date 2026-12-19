@@ -106,10 +106,11 @@ func (s *EventEmittingStore) CreateProject(ctx context.Context, p *store.Project
 		return err
 	}
 	s.publish(ctx, platev.Event{
-		Type:      platev.EventProjectCreated,
-		Source:    "store",
-		ProjectID: p.ID,
-		Data:      map[string]string{"name": p.Name},
+		Type:        platev.EventProjectCreated,
+		Source:      "store",
+		ProjectID:   p.ID,
+		WorkspaceID: p.WorkspaceID,
+		Data:        map[string]string{"name": p.Name},
 	})
 	return nil
 }
@@ -144,21 +145,29 @@ func (s *EventEmittingStore) EditProject(ctx context.Context, id string, edit st
 
 func (s *EventEmittingStore) publishProjectUpdated(ctx context.Context, p *store.Project) {
 	s.publish(ctx, platev.Event{
-		Type:      platev.EventProjectUpdated,
-		Source:    "store",
-		ProjectID: p.ID,
-		Data:      map[string]string{"name": p.Name},
+		Type:        platev.EventProjectUpdated,
+		Source:      "store",
+		ProjectID:   p.ID,
+		WorkspaceID: p.WorkspaceID,
+		Data:        map[string]string{"name": p.Name},
 	})
 }
 
 func (s *EventEmittingStore) DeleteProject(ctx context.Context, id string) error {
+	// The project's workspace is read before it goes: once it is deleted,
+	// nothing can tell whose deletion the event reports.
+	var workspaceID string
+	if p, err := s.inner.GetProject(ctx, id); err == nil && p != nil {
+		workspaceID = p.WorkspaceID
+	}
 	if err := s.inner.DeleteProject(ctx, id); err != nil {
 		return err
 	}
 	s.publish(ctx, platev.Event{
-		Type:      platev.EventProjectDeleted,
-		Source:    "store",
-		ProjectID: id,
+		Type:        platev.EventProjectDeleted,
+		Source:      "store",
+		ProjectID:   id,
+		WorkspaceID: workspaceID,
 	})
 	return nil
 }

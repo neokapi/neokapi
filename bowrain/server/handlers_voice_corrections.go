@@ -49,6 +49,11 @@ func (s *Server) HandleCreateVoiceCorrection(c *echo.Context) error {
 	if req.ProfileID == "" || req.OriginalText == "" || req.CorrectedText == "" {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "profile_id, original_text, and corrected_text are required"})
 	}
+	// The correction belongs to a voice profile of the request's workspace.
+	profile, err := s.requestVoice(c).GetProfile(c.Request().Context(), req.ProfileID)
+	if err != nil || !profileInRequestWorkspace(c, profile) {
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "voice profile not found"})
+	}
 
 	userID, _ := c.Get("user_id").(string)
 
@@ -73,10 +78,8 @@ func (s *Server) HandleCreateVoiceCorrection(c *echo.Context) error {
 	// a hiccup here never fails the correction that was already stored.
 	wsID, _ := c.Get("workspace_id").(string)
 	resp := map[string]any{"correction": correction}
-	if profile, err := s.requestVoice(c).GetProfile(c.Request().Context(), req.ProfileID); err == nil {
-		if term, promoted := s.maybeAutoPromote(c, profile, wsID, userID, correction); promoted {
-			resp["auto_promoted"] = term
-		}
+	if term, promoted := s.maybeAutoPromote(c, profile, wsID, userID, correction); promoted {
+		resp["auto_promoted"] = term
 	}
 	return c.JSON(http.StatusCreated, resp)
 }

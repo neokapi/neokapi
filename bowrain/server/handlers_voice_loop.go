@@ -135,6 +135,11 @@ func (s *Server) HandleEvaluateRulePromotion(c *echo.Context) error {
 	if err != nil || project == nil || project.WorkspaceID != profile.Scope {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
 	}
+	// The evaluation reads the project's content, so the caller needs view
+	// permission on it.
+	if err := s.requireLandingPermission(c, project.ID, platauth.PermViewContent); err != nil {
+		return err
+	}
 	rules, err := s.workspaceWordRules(ctx, c.Param("ws"), project.ID, project.DefaultSourceLanguage)
 	if err != nil {
 		return serverErr(c, err)

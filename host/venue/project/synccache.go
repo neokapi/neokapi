@@ -107,6 +107,11 @@ type SyncCache struct {
 	// is what refuses a diff computed against ground that has moved.
 	ConceptBaseline *ConceptBaseline `json:"concept_baseline,omitempty"`
 
+	// TermsProposal records the governed terms edits this checkout's pushes
+	// proposed for review, and those a reviewer declined, so a push proposes
+	// a declined edit again only once it changed.
+	TermsProposal *TermsProposal `json:"terms_proposal,omitempty"`
+
 	// ServerContext records the collections the last pull observed on the
 	// server, keyed by collection name. It is an OBSERVATION, never an
 	// instruction: nothing derived from a recipe-owned entry is applied to
@@ -265,4 +270,17 @@ func (c *SyncCache) StoreClaimToken(serverURL, projectID, token string) {
 	c.ServerURL = serverURL
 	c.ProjectID = projectID
 	c.ClaimToken = token
+}
+
+// TermsProposal is what a checkout last proposed of its governed terms edits.
+// Ops and Withdrawn hold digests of proposed operations (each operation's
+// type and payload).
+type TermsProposal struct {
+	// ChangesetID is the change-set the last push proposed Ops in.
+	ChangesetID string   `json:"changeset_id,omitempty"`
+	Ops         []string `json:"ops,omitempty"`
+	// Withdrawn holds the operations of a change-set that was abandoned, or
+	// rejected, while the checkout still holds the edits they came from. A
+	// push leaves them out of its proposal.
+	Withdrawn []string `json:"withdrawn,omitempty"`
 }
