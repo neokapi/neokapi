@@ -186,10 +186,8 @@ func clientMatches(c *relayClient, eventProjectID, eventWorkspaceID string) bool
 		return false
 	}
 	if c.projectID != "" {
-		// Project-scoped: only this project's events, and only when the
-		// project is in the client's workspace as far as it can be resolved.
-		return eventProjectID == c.projectID &&
-			(eventWorkspaceID == "" || eventWorkspaceID == c.workspaceID)
+		// Project-scoped: only this project's events.
+		return eventProjectID == c.projectID
 	}
 	return true
 }
