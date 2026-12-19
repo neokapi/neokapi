@@ -18,7 +18,8 @@ var ErrBlobNotFound = errors.New("blob not found")
 // Implementations must be safe for concurrent use.
 type BlobStore interface {
 	// Upload stores binary content and returns a storage key.
-	// The key is content-addressed (SHA-256 of data) to enable deduplication.
+	// The key is content-addressed (SHA-256 of data) to enable deduplication,
+	// unless UploadOptions.Key names another key the store accepts.
 	Upload(ctx context.Context, data []byte, opts UploadOptions) (*BlobRef, error)
 
 	// Download retrieves binary content by storage key.
@@ -43,6 +44,10 @@ type BlobStore interface {
 type UploadOptions struct {
 	ContentType string // MIME type (e.g., "image/png")
 	Filename    string // Original filename for Content-Disposition
+	// Key, when set, is the key to store the content under instead of its
+	// SHA-256. Each store decides which keys it accepts, and refuses a key
+	// whose content digest does not match the data.
+	Key string
 }
 
 // SignOptions configures pre-signed URL generation.

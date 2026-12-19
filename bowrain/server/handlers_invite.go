@@ -33,6 +33,9 @@ func (s *Server) HandleCreateInvite(c *echo.Context) error {
 	if err := s.requireRole(c, platauth.RoleAdmin, platauth.RoleOwner); err != nil {
 		return err
 	}
+	if err := s.requireWorkspacePermission(c, platauth.PermManageMembers); err != nil {
+		return err
+	}
 
 	var req InviteRequest
 	if err := c.Bind(&req); err != nil {
@@ -45,6 +48,9 @@ func (s *Server) HandleCreateInvite(c *echo.Context) error {
 	role := platauth.Role(req.Role)
 	if !platauth.ValidRoles[role] {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid role"})
+	}
+	if err := s.requireOwnerToGrantOwner(c, role); err != nil {
+		return err
 	}
 
 	maxUses := req.MaxUses
@@ -106,6 +112,9 @@ func (s *Server) sendInviteEmail(ctx context.Context, inv *platauth.Invite, base
 
 // HandleListInvites lists all invitations for the workspace.
 func (s *Server) HandleListInvites(c *echo.Context) error {
+	if err := s.requireWorkspacePermission(c, platauth.PermManageMembers); err != nil {
+		return err
+	}
 	if s.AuthStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "auth not configured"})
 	}
@@ -127,6 +136,9 @@ func (s *Server) HandleDeleteInvite(c *echo.Context) error {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "auth not configured"})
 	}
 	if err := s.requireRole(c, platauth.RoleAdmin, platauth.RoleOwner); err != nil {
+		return err
+	}
+	if err := s.requireWorkspacePermission(c, platauth.PermManageMembers); err != nil {
 		return err
 	}
 

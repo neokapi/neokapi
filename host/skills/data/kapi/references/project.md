@@ -76,8 +76,9 @@ the user's workspace, one store per project, shared by every checkout. Never
 tell the user to commit their context. To share it with their team, the user
 connects the project to a Bowrain server with
 `kapi share --via server <server-url>` (it needs the kapi-bowrain plugin),
-which writes the `server:` block, moves the context there and syncs; you sync
-with `kapi context sync`.
+which writes the `server:` block, moves the context there and syncs. After
+that, `kapi pull`, `kapi push` and `kapi up` exchange the context with the
+content, and `kapi context sync` exchanges it alone.
 
 `kapi init` also writes the project's rules where agents load them without a
 tool call: `.kapi/rules.md` for the rules that hold everywhere, loaded by the
@@ -91,7 +92,8 @@ written into the file of the folder it holds in. Each file ends with the
 folder has no rules of its own; in `AGENTS.md` and `CLAUDE.md` it adds the
 import line and changes nothing else, and a `CLAUDE.md` that imports
 `@AGENTS.md` gets no line of its own. kapi rewrites its own files when the
-context changes (`kapi context review`, `kapi context sync`, `kapi up`);
+context changes (`kapi context review`, `kapi context sync`, `kapi pull`,
+`kapi up`);
 `kapi context sync --files-only` writes them on demand, and
 `kapi init --no-rules-files` skips them. Tell the user which files changed,
 since they commit them.

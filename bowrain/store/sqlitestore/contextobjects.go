@@ -192,6 +192,7 @@ func checkContextBatch(pushedBy platstore.Pusher, batch []platstore.ContextObjec
 // the transaction back.
 func putContextObjects(ctx context.Context, q queryer, projectID string, pushedBy platstore.Pusher, batch []platstore.ContextObject) error {
 	at := time.Now().UTC().Format(time.RFC3339Nano)
+	var created []string
 	for _, obj := range batch {
 		data := obj.Data
 		if data == nil {
@@ -208,6 +209,7 @@ func putContextObjects(ctx context.Context, q queryer, projectID string, pushedB
 		if n, err := res.RowsAffected(); err != nil {
 			return fmt.Errorf("put context object %s: %w", obj.Name, err)
 		} else if n == 1 {
+			created = append(created, obj.Name)
 			continue
 		}
 		var held []byte
@@ -219,6 +221,32 @@ func putContextObjects(ctx context.Context, q queryer, projectID string, pushedB
 		if !bytes.Equal(held, data) {
 			return &platstore.ContextObjectExistsError{Name: obj.Name}
 		}
+	}
+	// A segment this put created holds its writer id for the pusher; one the
+	// project held with the same bytes changes nothing.
+	return storeutil.BindWriters(ctx, q, sqliteWriterSQL, projectID, pushedBy, created, true)
+}
+
+// sqliteWriterSQL is the writer binding (storeutil.BindWriters) in SQLite.
+var sqliteWriterSQL = storeutil.WriterSQL{
+	Claim: `INSERT INTO context_writers (project_id, writer, holder_user, holder_claim)
+		VALUES (?, ?, ?, ?) ON CONFLICT(project_id, writer) DO NOTHING`,
+	Holder:   `SELECT holder_user, holder_claim FROM context_writers WHERE project_id = ? AND writer = ?`,
+	Redeemer: `SELECT user_id FROM context_claim_redeemers WHERE project_id = ?`,
+	TakeOver: `UPDATE context_writers SET holder_user = ?, holder_claim = '' WHERE project_id = ? AND writer = ?`,
+}
+
+// CheckContextWriters implements platstore.ContextWriterStore.
+func (s *SQLiteStore) CheckContextWriters(ctx context.Context, projectID string, pushedBy platstore.Pusher, names []string) error {
+	return storeutil.BindWriters(ctx, s.db, sqliteWriterSQL, projectID, pushedBy, names, false)
+}
+
+// RecordClaimRedeemer implements platstore.ContextWriterStore.
+func (s *SQLiteStore) RecordClaimRedeemer(ctx context.Context, projectID, userID string) error {
+	if _, err := s.db.ExecContext(ctx,
+		`INSERT INTO context_claim_redeemers (project_id, user_id) VALUES (?, ?)
+		 ON CONFLICT(project_id) DO NOTHING`, projectID, userID); err != nil {
+		return fmt.Errorf("record who redeemed the claim of %s: %w", projectID, err)
 	}
 	return nil
 }
@@ -383,3 +411,5 @@ var (
 	_ platstore.ContextObjectStore = (*SQLiteStore)(nil)
 	_ platstore.ContextTxStore     = (*SQLiteStore)(nil)
 )
+
+var _ platstore.ContextWriterStore = (*SQLiteStore)(nil)

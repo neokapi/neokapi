@@ -109,3 +109,17 @@ func TestMapEventToActivity_PushSummary(t *testing.T) {
 		assert.NotContains(t, a.Summary, "web/a.md")
 	}
 }
+
+// A push that only removed files is one feed entry that counts them. One that
+// also wrote content already has its entry.
+func TestRetiredItems_AreOneFeedEntry(t *testing.T) {
+	data := map[string]string{"count": "2", "items": "a.json,b.json", "stream": "main", "push_id": "p1", platev.DataRetiredAlone: "true"}
+	a := (&ActivityRecorder{}).mapEventToActivity(platev.Event{Type: platev.EventItemsRetired, ProjectID: "proj", Data: data})
+	if assert.NotNil(t, a) {
+		assert.Equal(t, "removed 2 files", a.Summary)
+		assert.Equal(t, 2, a.Counts["files_removed"])
+		assert.Equal(t, "main", a.Stream)
+	}
+	delete(data, platev.DataRetiredAlone)
+	assert.Nil(t, (&ActivityRecorder{}).mapEventToActivity(platev.Event{Type: platev.EventItemsRetired, ProjectID: "proj", Data: data}))
+}

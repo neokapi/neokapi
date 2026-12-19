@@ -359,22 +359,10 @@ func TestAMoveKeepsWhoWroteATranslation(t *testing.T) {
 	}
 }
 
-// A moving file's records are read at the path it moves from, and the records
-// at a path another file moves from go with that file.
-func TestAfterMovesFilesEachRecordAtItsNewPath(t *testing.T) {
-	type record struct{ at, of string }
-	records := []record{{"b", "second"}, {"a", "first"}, {"c", "left behind"}, {"d", "untouched"}}
-	var got []record
-	for path, r := range afterMoves(records, func(r record) string { return r.at }, map[string]string{"b": "a", "c": "b"}) {
-		got = append(got, record{path, r.of})
-	}
-	assert.Equal(t, []record{{"c", "second"}, {"b", "first"}, {"c", "left behind"}, {"d", "untouched"}}, got)
-}
+// unreadableTx is a push's transaction whose block reads fail.
+type unreadableTx struct{ store.PushApplier }
 
-// unreadableBlocks is a content store whose block reads fail.
-type unreadableBlocks struct{ store.ContentStore }
-
-func (unreadableBlocks) GetBlocks(context.Context, store.BlockQuery) ([]*venue.StoredBlock, error) {
+func (unreadableTx) GetBlocks(context.Context, store.BlockQuery) ([]*venue.StoredBlock, error) {
 	return nil, errors.New("connection reset")
 }
 
@@ -383,13 +371,15 @@ func (unreadableBlocks) GetBlocks(context.Context, store.BlockQuery) ([]*venue.S
 func TestAReadThatFailsFailsThePush(t *testing.T) {
 	p := newMovedProject(t)
 	deps := *p.deps
-	deps.ContentStore = unreadableBlocks{deps.ContentStore}
 	lower := hello("Bonjour", model.TargetStatusTranslated)
 	for name, staged := range map[string][]stagedGroup{
 		"of a file":    {{ItemName: beforeMov, Blocks: []*model.Block{lower}}},
 		"of loose ids": {{Blocks: []*model.Block{lower}}},
 	} {
-		_, err := newPushGovernor(t.Context(), &deps, movedPID, "main", "", "en", "u-pusher", &PushReviewReach{}, staged, nil, nil, nil)
+		g := preparePushGovernor(t.Context(), &deps, movedPID, "", "en", "u-pusher", &PushReviewReach{}, staged, nil)
+		err := deps.ContentStore.(store.PushApplyStore).ApplyPush(t.Context(), func(tx store.PushApplier) error {
+			return g.judge(t.Context(), unreadableTx{tx}, movedPID, "main", staged, nil, nil)
+		})
 		require.ErrorContains(t, err, "connection reset", name)
 	}
 }
@@ -440,9 +430,9 @@ func TestARecordedAuthorAnswersOnlyForTheirOwnWording(t *testing.T) {
 	}
 }
 
-// An approval recorded after a push was judged and before it applies is
-// judged too: the push is judged again, and a record that lowers the approval
-// needs review permission.
+// An approval recorded before a push applies is judged too: the push is judged
+// in its transition, and a record that lowers the approval needs review
+// permission.
 func TestAnApprovalRecordedWhileAPushIsJudgedHolds(t *testing.T) {
 	german := venue.UnitDecision{ItemName: beforeMov, Unit: "bye", Variant: "de",
 		Status: string(model.TargetStatusEstablished), ReviewState: venue.ReviewStateApproved,
@@ -488,39 +478,12 @@ func TestAnApprovalRecordedWhileAPushIsJudgedHolds(t *testing.T) {
 					assert.Equal(t, want, p.recorded(t, path))
 					assert.Equal(t, want, p.status(t, path, "hello"))
 					if also == nil {
-						assert.Equal(t, 2, transitions, "the push is judged again once")
+						assert.Equal(t, 1, transitions, "the push is judged once, in its transition")
 					}
 				})
 			}
 		}
 	}
-}
-
-// A push whose decisions move at every judgement fails and changes nothing.
-func TestAPushStopsWhenTheDecisionsKeepMoving(t *testing.T) {
-	// A gate that never opened has no answer for a withdrawal of an approval
-	// the ledger holds by the time the transaction reads it.
-	held := helloRecord(beforeMov, "Bonjour", model.TargetStatusEstablished, approvedAt)
-	lower := helloRecord(beforeMov, "Bonjour", model.TargetStatusTranslated, laterAt)
-	g := &pushGovernor{}
-	g.clearRows()
-	g.ledger = map[unitVariantRef]venue.UnitDecision{{item: held.ItemName, unit: held.Unit, variant: held.Variant}: held}
-	require.ErrorIs(t, g.prepared(nil, []venue.UnitDecision{lower}, nil), errJudgeAgain)
-	g.ledger = map[unitVariantRef]venue.UnitDecision{}
-	require.NoError(t, g.prepared(nil, []venue.UnitDecision{lower}, nil))
-
-	p := newMovedProject(t)
-	transitions := 0
-	p.deps.PushTransition = func(context.Context, func(PushStores) error) error {
-		transitions++
-		return errJudgeAgain
-	}
-	p.deps.ReviewAuthority = pushAuthority{}
-	tree := map[string][]*pb.SyncBlock{beforeMov: {venue.BlockToProto(bye(), beforeMov)}}
-	job := uploadPush(t, p.deps, "job-moving", movedPID, nil, declaring([]string{"**"}, treeOf(tree)))
-	require.ErrorIs(t, ProcessSyncPushJobForTest(t.Context(), p.deps, job.ID), errJudgeAgain)
-	assert.Equal(t, pushJudgements, transitions)
-	assert.Equal(t, model.TargetStatusEstablished, p.status(t, beforeMov, "hello"))
 }
 
 // Three files that each take the next one's path are edits at the paths they
@@ -627,7 +590,7 @@ func TestATranslationApprovedWhileAPushIsJudgedHolds(t *testing.T) {
 				reviewedBlock("bye", "Bye", "fr", "Salut", model.TargetStatusTranslated)}}
 			report := p.push(t, treePush{actor: "u-pusher", mayReview: mayReview, files: files, send: []string{beforeMov}})
 
-			assert.Equal(t, 2, transitions, "the push is judged again once")
+			assert.Equal(t, 1, transitions, "the push is judged once, in its transition")
 			if mayReview {
 				assert.Empty(t, report.Refusals)
 				assert.Equal(t, model.TargetStatusTranslated, p.status(t, beforeMov, "hello"))

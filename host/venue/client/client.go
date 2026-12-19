@@ -252,6 +252,13 @@ type PushStatusResponse struct {
 	// VoiceLeft names the voice profiles the push carried that the venue
 	// already holds, and left as it holds them (venue.PushParts.VoiceLeft).
 	VoiceLeft []string `json:"voice_left,omitempty"`
+
+	// Retired, Returned and Outside are venue.PushParts' own: the files the
+	// push found gone, those it brought back, and what the venue holds that
+	// the recipe does not mention.
+	Retired  []string           `json:"retired,omitempty"`
+	Returned []string           `json:"returned,omitempty"`
+	Outside  *venue.PushOutside `json:"outside_recipe,omitempty"`
 }
 
 // BlockContent represents a block with its translations from the server.

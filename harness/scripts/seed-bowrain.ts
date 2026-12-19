@@ -877,9 +877,12 @@ function openCheckout(tokens: { alice: string; bob: string }): Checkout {
     GIT_CONFIG_KEY_0: "user.name",
   };
   const kapi = async (args: string[], actor: CheckoutActor = "alice"): Promise<string> => {
+    // Bob works from a data root of his own: the server ties a workspace's
+    // writer id to the account that first pushes under it.
     const signedIn = {
       KAPI_SERVER_TOKEN: actor === "bob" ? tokens.bob : tokens.alice,
       GIT_CONFIG_VALUE_0: actor === "bob" ? BOB.name : ALICE.name,
+      ...(actor === "bob" ? { KAPI_DATA_DIR: path.join(root, "data-bob") } : {}),
     };
     const env: NodeJS.ProcessEnv =
       actor === "agent"
@@ -962,8 +965,10 @@ async function settleScreensContext(co: Checkout): Promise<void> {
   if (keptBySeed(ops, SCREENS_IDENTITY, keep.id)) {
     console.log(`  · "${SCREENS_KEPT.term}" already kept by ${SCREENS_IDENTITY.person}`);
   } else {
-    // Alice's sync sends the notes; Bob's sends his keep.
+    // Alice's sync sends the notes; Bob's reads them, and his next sends his
+    // keep.
     await co.kapi(["context", "sync"]);
+    await co.kapi(["context", "sync"], "bob");
     await co.kapi(["context", "review", "--keep", keep.id], "bob");
     console.log(`  · kept "${SCREENS_KEPT.term}" as ${SCREENS_IDENTITY.person}`);
   }

@@ -10,6 +10,7 @@ import (
 	"errors"
 	"io"
 
+	"github.com/neokapi/neokapi/bowrain/storage/staging"
 	"github.com/neokapi/neokapi/core/storage"
 )
 
@@ -17,15 +18,16 @@ import (
 // the one that was read: another write replaced it.
 var ErrBlobChanged = errors.New("blob changed since it was read")
 
-// ErrNotContentKey is returned for a key that is not a lowercase SHA-256 hex
-// digest. No store is read or written for such a key.
+// ErrNotContentKey is returned for a key that is neither a lowercase SHA-256
+// hex digest nor a staging key. No store is read or written for such a key.
 var ErrNotContentKey = errors.New("key is not a sha256 digest")
 
 // ErrContentMismatch is returned when a blob's bytes do not hash to its key.
 var ErrContentMismatch = errors.New("blob content does not match its key")
 
 // ChecksumUploader signs an upload URL that the object store accepts only for
-// bytes whose SHA-256 is the key. headers must be sent with the upload.
+// bytes whose SHA-256 is the digest the key names (staging.Digest). headers
+// must be sent with the upload.
 type ChecksumUploader interface {
 	GenerateChecksumUploadURL(ctx context.Context, key string, opts storage.SignOptions) (url string, headers map[string]string, err error)
 }
@@ -50,7 +52,8 @@ func IsContentKey(key string) bool {
 	return true
 }
 
-// Verify reports whether a stored blob's bytes hash to key, reading it as a
+// Verify reports whether a stored blob's bytes hash to the digest key names
+// (staging.Digest: the key itself, or a staging key's digest), reading it as a
 // stream. A missing blob is storage.ErrBlobNotFound. A mismatch is removed as
 // Read removes it, and returns ErrContentMismatch.
 func Verify(ctx context.Context, bs storage.BlobStore, key string) error {
@@ -58,17 +61,19 @@ func Verify(ctx context.Context, bs storage.BlobStore, key string) error {
 	return err
 }
 
-// Read returns a blob's bytes when they hash to key. When they do not, it
-// removes that object, only if the store can delete it conditionally and no
-// correct copy has replaced it since, and returns ErrContentMismatch. A store
-// that cannot delete conditionally keeps the object: the caller refuses it,
-// and nothing that could be a correct copy is removed.
+// Read returns a blob's bytes when they hash to the digest key names. When
+// they do not, it removes that object, only if the store can delete it
+// conditionally and no correct copy has replaced it since, and returns
+// ErrContentMismatch. A store that cannot delete conditionally keeps the
+// object: the caller refuses it, and nothing that could be a correct copy is
+// removed.
 func Read(ctx context.Context, bs storage.BlobStore, key string) ([]byte, error) {
 	return check(ctx, bs, key, true)
 }
 
 func check(ctx context.Context, bs storage.BlobStore, key string, keep bool) ([]byte, error) {
-	if !IsContentKey(key) {
+	digest, ok := staging.Digest(key)
+	if !ok {
 		return nil, ErrNotContentKey
 	}
 	var (
@@ -96,7 +101,7 @@ func check(ctx context.Context, bs storage.BlobStore, key string, keep bool) ([]
 	if err != nil {
 		return nil, err
 	}
-	if hex.EncodeToString(h.Sum(nil)) == key {
+	if hex.EncodeToString(h.Sum(nil)) == digest {
 		return data, nil
 	}
 	if canTag {

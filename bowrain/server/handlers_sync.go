@@ -2,6 +2,8 @@ package server
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -254,6 +256,9 @@ type pushCommitHead struct {
 	// ContentModelEpoch is the generation this push wrote, recorded on the
 	// stream now that it has been accepted.
 	ContentModelEpoch int `json:"content_model_epoch"`
+	// WholeRecipe says the scope is the recipe's own rather than the paths
+	// of a scoped push.
+	WholeRecipe bool `json:"whole_recipe,omitempty"`
 
 	// Terms is the terminology part (host/venue/client.TermsEdits), checked
 	// here and applied by the worker in the push's transaction. TermsAuthor
@@ -375,7 +380,8 @@ func (s *Server) HandleSyncPushCommit(c *echo.Context) error {
 		return apiErr(c, http.StatusRequestEntityTooLarge, fmt.Sprintf("upload budget exceeded: %d bytes > %d bytes max", totalBytes, maxPushBytes))
 	}
 
-	// Every chunk the manifest names must already be a blob this server stored.
+	// Every chunk the manifest names must already be a blob this server
+	// stored, staged for the project's workspace (staging.ChunkKey).
 	//
 	// The check runs for every blob store, ChunkedBlobStore included.
 	// HandleSyncProxyChunkUpload stores every proxied chunk through
@@ -383,11 +389,15 @@ func (s *Server) HandleSyncPushCommit(c *echo.Context) error {
 	// staging methods have no caller. On the self-hosted local store this is
 	// the only check between a client-supplied hash and the worker that
 	// resolves it.
+	chunkKey, err := s.chunkKeys(c)
+	if err != nil {
+		return err
+	}
 	for _, chunk := range manifest.Chunks {
 		if !isContentHash(chunk.Hash) {
 			return apiErr(c, http.StatusBadRequest, fmt.Sprintf("chunk %d: hash is not a sha256 digest", chunk.Index))
 		}
-		exists, err := s.BlobStore.Exists(c.Request().Context(), chunk.Hash)
+		exists, err := s.BlobStore.Exists(c.Request().Context(), chunkKey(chunk.Hash))
 		if err != nil || !exists {
 			return apiErr(c, http.StatusBadRequest, fmt.Sprintf("chunk %d (hash %s) not found in storage", chunk.Index, chunk.Hash))
 		}
@@ -576,7 +586,7 @@ func (s *Server) pushGovernanceFor(ctx context.Context, pushID string) *venue.Pu
 		return nil
 	}
 	var report venue.PushGovernance
-	if json.Unmarshal([]byte(raw), &report) != nil || report.Empty() {
+	if json.Unmarshal([]byte(raw), &report) != nil || (report.Empty() && len(report.Verdicts) == 0) {
 		return nil
 	}
 	return &report
@@ -610,11 +620,18 @@ func (s *Server) HandleSyncProxyChunkUpload(c *echo.Context) error {
 		return apiErr(c, http.StatusRequestEntityTooLarge, "chunk too large")
 	}
 
-	// Store the chunk under its content hash so the worker can retrieve it with
-	// BlobStore.Download(hash). The hash matches the client's commit manifest.
-	// The route's uploadId and chunkIndex do not determine the storage key.
+	// Store the chunk under the project's staging key for its content hash,
+	// where the commit and the worker look for it. The hash matches the
+	// client's commit manifest. The route's uploadId and chunkIndex do not
+	// determine the storage key.
+	chunkKey, err := s.chunkKeys(c)
+	if err != nil {
+		return err
+	}
+	sum := sha256.Sum256(data)
 	if _, err := s.BlobStore.Upload(c.Request().Context(), data, storage.UploadOptions{
 		ContentType: "application/octet-stream",
+		Key:         chunkKey(hex.EncodeToString(sum[:])),
 	}); err != nil {
 		return serverErr(c, err)
 	}
@@ -1079,6 +1096,17 @@ func (s *Server) HandleSyncPushStatus(c *echo.Context) error {
 		}
 		if len(parts.VoiceLeft) > 0 {
 			resp["voice_left"] = parts.VoiceLeft
+		}
+		// The files the push found gone, those that came back, and the
+		// items the recipe does not mention.
+		if len(parts.Retired) > 0 {
+			resp["retired"] = parts.Retired
+		}
+		if len(parts.Returned) > 0 {
+			resp["returned"] = parts.Returned
+		}
+		if parts.Outside != nil {
+			resp["outside_recipe"] = parts.Outside
 		}
 	}
 	return c.JSON(http.StatusOK, resp)
