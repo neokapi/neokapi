@@ -265,6 +265,10 @@ type AssetStore interface {
 	StoreAssetVariant(ctx context.Context, projectID string, variant *venue.AssetVariant) error
 	GetAssetVariant(ctx context.Context, projectID, assetID, locale string) (*venue.AssetVariant, error)
 	ListAssetVariants(ctx context.Context, projectID, assetID string) ([]*venue.AssetVariant, error)
+
+	// WorkspaceHoldsBlob reports whether an asset or an asset variant of a
+	// project of the workspace, in any stream, names blobKey.
+	WorkspaceHoldsBlob(ctx context.Context, workspaceID, blobKey string) (bool, error)
 }
 
 // ContentStore is the primary persistence interface for localization content,
