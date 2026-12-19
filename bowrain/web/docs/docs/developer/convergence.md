@@ -1,21 +1,21 @@
 ---
-title: Server convergence
+title: The update loop on the server
 description: The needs-work set, the reconciler's pacing and leases, hold releases, the AI outage monitor's timings, needs-person rows and preview drafting, with the files and routes that implement them.
 ---
 
-# Server convergence
+# The update loop on the server
 
-Architecture: [Convergence](/developer/architecture/convergence).
+Architecture: [The update loop](/developer/architecture/convergence).
 
 The run and stream states
 and hold reasons a client reads are the kapi contract in
-[Convergence on the server](https://neokapi.github.io/next/contribute/architecture/server/server-convergence)
+[The update loop on the server](https://neokapi.github.io/next/contribute/architecture/server/server-convergence)
 and are not repeated here. Streams and overlays in the store are under
 [Streams](/developer/content-store#streams).
 
 ## The needs-work set {#the-needs-work-set}
 
-Server convergence is driven by marks, not by polling content. The needs-work
+The update loop on the server is driven by marks, not by polling content. The needs-work
 set (`bowrain/store/convergence_work.go`) holds one row per stream, item and
 language that needs machine work:
 
@@ -48,7 +48,7 @@ A server that stops leaves its views open and releases its leases, so another
 server adopts them. A crashed server's leases expire first. The stream state
 the Runs page shows (`convergence_stream_state.go`) is read from the
 needs-work set and the leases, in the order working, held, needs person,
-behind, converged.
+behind, up to date.
 
 ## Holds and releases {#holds-and-releases}
 

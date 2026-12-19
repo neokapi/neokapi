@@ -33,7 +33,7 @@ The verdict can be `passed`, `failed` or `did_not_run`.
 
 ### Preview the server's copy {#preview}
 
-`previewSource` selects the server when the sharing view has a venue
+`previewSource` selects the server when the sharing view has a server
 host and a matching sign-in. Otherwise the preview reads the local tab.
 Neither port exposes a fix or a rule decision.
 
@@ -97,4 +97,4 @@ Several other packages render project data. Each has its own input.
 | `context-atlas` | [Atlas data](../context/context-atlas.md) for comparing records by place, time and other dimensions. |
 | `editor` and `editor-grid` | The [visual editor](visual-editor.md) consumes editing and preview data. The desktop review page uses `VirtualList` from `editor-grid` for the queue. |
 | `flow-editor` | Flow definitions and tool descriptions. `defAdapter.ts` converts between a definition and the editor's specification. The host runs the flow. |
-| `status-views` | The host supplies convergence events to `reduceRun` and passes the resulting model to `ConvergenceRunView`. The desktop does this in `frontend/src/lib/convergeRun.ts` and its run view. |
+| `status-views` | The host supplies run events to `reduceRun` and passes the resulting model to `ConvergenceRunView`. The desktop does this in `frontend/src/lib/convergeRun.ts` and its run view. |

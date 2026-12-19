@@ -288,10 +288,10 @@ to install the missing plugin and runs the command again. In CI it prints an
 error that points to `kapi plugin install`. kapi rejects the bare-list form
 (`requires: [myplugin]`) with a hint on how to fix it.
 
-### The venue extension {#the-venue-extension}
+### The server extension {#the-venue-extension}
 
 A `schema_extensions` entry can set `"venue": true`. This marks the key as the
-recipe's binding to a remote convergence venue: a server that stores the
+recipe's binding to a remote server: a server that stores the
 content memory, runs the loop on organization keys, and has a review queue.
 `KapiProject.Venue()` uses the flag to find the binding. It reads `url:`
 and `converge:`. A server run also needs the plugin's `server-up` route.
@@ -302,9 +302,9 @@ the flag.
 {"name": "myvenue", "scope": "project", "group": "myvenue", "venue": true}
 ```
 
-An unregistered key supplies no convergence venue. The native CLI can
+An unregistered key supplies no remote server. The native CLI can
 still resolve the context backend from `server.url`. See
-[the server venue](../server/the-server-venue.md#two-contracts) for the
+[the server protocol](../server/server-protocol.md#two-contracts) for the
 requests that run inside the CLI and those that go through the plugin.
 
 A manifest that declares a top-level key the recipe no longer has, as a plugin
@@ -351,7 +351,7 @@ on a machine with the plugin installed and fails to read on a machine without
 it. Every command that works over the project's declared content must handle
 this: `kapi status` and its review queue, a bare `kapi check`,
 `kapi check --ship`, a check scoped to a diff, `kapi up` and its plan,
-`kapi merge`, and the Checks, Review and convergence views in Kapi Desktop. Any
+`kapi merge`, and the Checks, Review and run views in Kapi Desktop. Any
 of them may find that one collection out of twenty cannot be opened.
 
 These commands report that collection as unread, and check or measure the rest.
@@ -371,15 +371,15 @@ complete. So the run returns the unread files and their formats:
   shows them beside the verdict.
 - Each command prints a warning on stderr with the format, the files and the
   plugin to install. `kapi up` and `kapi up --plan` include the same warnings
-  in their result. A run emits an event on the convergence stream for each
+  in their result. A run emits an event on the run's event stream for each
   format it skipped, as the source settle does for a format it could not read.
 
-An unread file never counts as checked or converged. A check that reads part of
-the declared content gives its verdict from that content. A run converges the
-collections it can read. If all content for a check, or for a `--ship` gate,
+An unread file never counts as checked or up to date. A check that reads part of
+the declared content gives its verdict from that content. A run brings the
+collections it can read up to date. If all content for a check, or for a `--ship` gate,
 was unread, the check did not run, and the cause is `content_not_checked`. If
 all content for a `kapi up` run was unread, the run fails and reports that
-nothing was converged. kapi never reports zero coverage as a pass.
+nothing was brought up to date. kapi never reports zero coverage as a pass.
 
 kapi skips only on a missing reader. `registry.ErrUnknownFormat` is a sentinel,
 so callers match it with `errors.Is` and not on the message text. An unknown
