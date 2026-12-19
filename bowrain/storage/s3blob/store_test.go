@@ -189,7 +189,7 @@ func TestPublicEndpointRewritesSignedHost(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	url, err := s.GenerateDownloadURL(t.Context(), "deadbeef", storage.SignOptions{})
+	url, err := s.GenerateDownloadURL(t.Context(), "dededededededededededededededededededededededededededededededede", storage.SignOptions{})
 	require.NoError(t, err)
 	assert.Contains(t, url, "localhost:4566", "signed URL must use the browser-reachable host")
 	assert.NotContains(t, url, "minio-internal", "signed URL must not leak the internal endpoint")

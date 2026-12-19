@@ -2,14 +2,13 @@ package jobs
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
+	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"sort"
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/storage/blobverify"
 	"github.com/neokapi/neokapi/core/model"
 	pb "github.com/neokapi/neokapi/core/proto/sync/v1"
 	"github.com/neokapi/neokapi/core/ref"
@@ -56,28 +55,23 @@ func stagePush(
 			fmt.Sprintf("Reading chunk %d (%s, %d records)", chunkRef.Index, chunkRef.ContentType, chunkRef.RecordCount),
 			nil)
 
-		chunkReader, err := deps.BlobStore.Download(ctx, chunkRef.Hash)
+		// The manifest's hash is a promise about the bytes, not just the name of
+		// a place to find them. blobverify.Read re-derives it: whatever the
+		// store returned is accepted only if it is in fact the content that was
+		// pushed, so a manifest cannot make the worker parse bytes that were
+		// never uploaded under that digest. Bytes that do not match are removed
+		// (only that object, never a correct copy written since), so the next
+		// push uploads the chunk again instead of failing on it every time.
+		chunkData, err := blobverify.Read(ctx, deps.BlobStore, chunkRef.Hash)
+		if errors.Is(err, blobverify.ErrContentMismatch) {
+			markJobFailed(ctx, deps, job.ID,
+				fmt.Sprintf("chunk %d content does not match its hash", chunkRef.Index))
+			return nil, fmt.Errorf("chunk %d: content does not match hash %s", chunkRef.Index, chunkRef.Hash)
+		}
 		if err != nil {
 			markJobFailed(ctx, deps, job.ID,
 				fmt.Sprintf("chunk %d download failed: %s", chunkRef.Index, err.Error()))
 			return nil, fmt.Errorf("download chunk %d: %w", chunkRef.Index, err)
-		}
-		chunkData, err := io.ReadAll(chunkReader)
-		chunkReader.Close()
-		if err != nil {
-			markJobFailed(ctx, deps, job.ID, "chunk read failed")
-			return nil, fmt.Errorf("read chunk %d: %w", chunkRef.Index, err)
-		}
-
-		// The manifest's hash is a promise about the bytes, not just the name of
-		// a place to find them. Re-derive it: whatever the store returned is
-		// accepted only if it is in fact the content that was pushed, so a
-		// manifest cannot make the worker parse bytes that were never uploaded
-		// under that digest.
-		if sum := sha256.Sum256(chunkData); hex.EncodeToString(sum[:]) != chunkRef.Hash {
-			markJobFailed(ctx, deps, job.ID,
-				fmt.Sprintf("chunk %d content does not match its hash", chunkRef.Index))
-			return nil, fmt.Errorf("chunk %d: content does not match hash %s", chunkRef.Index, chunkRef.Hash)
 		}
 
 		// Attempt zstd decompression (compressed chunks start with zstd magic bytes).
