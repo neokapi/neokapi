@@ -128,6 +128,9 @@ func (g *pushGovernor) emitProposals(ctx context.Context, deps *WorkerDeps, proj
 	for _, ev := range g.governance {
 		deps.EventBus.Publish(ev)
 	}
+	for _, ev := range g.retired {
+		deps.EventBus.Publish(ev)
+	}
 	EmitSourceApprovalLapses(ctx, deps.EventBus, "sync-worker", g.actor, lapses)
 }
 

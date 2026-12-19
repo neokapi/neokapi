@@ -134,6 +134,8 @@ func TestARecordNamingTheCurrentVerdictReplacesIt(t *testing.T) {
 	held := p.heldRecord(t, beforeMov)
 	assert.Equal(t, venue.ReviewStateApproved, held.ReviewState)
 	assert.Greater(t, held.VerdictAt, rejected.VerdictAt)
+	assert.Equal(t, []venue.VerdictTime{{ItemName: beforeMov, Unit: "hello", Variant: "fr", VerdictAt: held.VerdictAt}},
+		report.Verdicts, "the report says the time the producer names next")
 	assert.Equal(t, model.TargetStatusEstablished, p.status(t, beforeMov, "hello"))
 }
 

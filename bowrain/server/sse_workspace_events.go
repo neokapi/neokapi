@@ -54,6 +54,11 @@ func (s *Server) HandleWorkspaceEventsSSE(c *echo.Context) error {
 		// cross-workspace events.
 		return c.JSON(http.StatusForbidden, ErrorResponse{Error: "workspace context unavailable"})
 	}
+	if s.AuthStore != nil { // no auth configured: the workspace stream stands as is
+		if err := s.requireWorkspacePermission(c, platauth.PermViewContent); err != nil {
+			return err
+		}
+	}
 	projectID := c.QueryParam("project")
 	if projectID != "" {
 		if err := s.mayWatchProject(c, workspaceID, projectID); err != nil {

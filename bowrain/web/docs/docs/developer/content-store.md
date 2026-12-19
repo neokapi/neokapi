@@ -122,6 +122,14 @@ that record its content (`target_added`, `target_modified`, `target_removed`).
 A `target_removed` row restores no translation, and a decision row restores
 nothing.
 
+A push to main retires the items whose source file is gone. `ApplyPush` gives
+its function a `PushApplier`, whose `RetireItems` and `ReturnItem` move an item's
+content out of main and back in the push's transaction. Other reads of the store
+leave a retired item out, and `RetiredItemStore.RetiredAmong` names the retired
+ones among a list of paths. The contributor note
+[The server venue wire](https://neokapi.github.io/contribute/implementation/server/server-wire#retired-items)
+describes the rows.
+
 ## Streams {#streams}
 
 Every project has a `main` stream. Any other stream names a parent and records

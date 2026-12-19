@@ -60,11 +60,13 @@ export function feedDecision(
 /**
  * The decision about a card: its item, the revision it showed, and the base
  * revision a decision that writes a concept acts at, so the server refuses
- * it when the concept moved since the deal. text is the reviewer's wording
- * for a term-translation card, sent only when it differs from the proposal.
+ * it when the concept moved since the deal. A card that approves a waiting
+ * change sends back what it showed of it, so the server refuses the keep
+ * when the change moved. text is the reviewer's wording for a
+ * term-translation card, sent only when it differs from the proposal.
  */
 export function contextDecision(
-  card: Pick<ContextCard, "item" | "revision" | "base_revision" | "translation">,
+  card: Pick<ContextCard, "item" | "revision" | "base_revision" | "translation" | "approval">,
   action: ContextDecision["action"],
   text?: string,
 ): ContextDecision {
@@ -73,6 +75,9 @@ export function contextDecision(
     item: card.item,
     revision: card.revision,
     base_revision: card.base_revision,
+    approval: card.approval
+      ? { waiting: card.approval.waiting, digest: card.approval.digest }
+      : undefined,
     action,
     text: wording,
   };

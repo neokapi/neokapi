@@ -289,7 +289,9 @@ support three operations (list, read, create-only write), so no lock is
 needed. A remote can also list only the names created since a position it
 returned earlier. Such a listing can repeat a name and never omits a new one,
 so a pull with nothing new stays small as the log grows. `kapi context sync`
-pulls, merges by operation id and pushes. A transfer file
+pulls, merges by operation id and pushes. For a project on a server,
+`kapi pull`, `kapi push` and `kapi up` do the same beside the content
+([Push and pull](../server/push-and-pull.md#shared-context)). A transfer file
 (`kapi store export`, `kapi store import`) uses the same layout in one `.kpz`.
 
 The authority to approve a change depends on the source of those objects.

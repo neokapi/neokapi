@@ -37,11 +37,13 @@ func holdsTerm(concepts []termtypes.Concept, text string) bool {
 }
 
 // For a project on the server, the server decides every edit. The owner has
-// shared the project, with an assistant's suggestion in it. A member keeps
-// the suggestion in their own checkout, pushes and pulls. A translator, who may
+// shared the project, with an assistant's suggestion in it. A member pulls it
+// on a machine of their own, keeps the suggestion there, pushes and pulls. A translator, who may
 // not manage terms, finds the rule a suggestion afterwards, on the server and
 // in the checkout that kept it; the server lists the terms write for review.
-// A manager's keep stays established in both places.
+// A manager's keep changes a governed term rule, so it waits for another
+// member's review: a pull leaves it out of force in the checkout too, and
+// once approved it is established in both places.
 func TestVerdict_ARefusedKeepIsASuggestionEverywhere(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
@@ -60,18 +62,32 @@ func TestVerdict_ARefusedKeepIsASuggestionEverywhere(t *testing.T) {
 			ctx := t.Context()
 			token := gateMember(t, s, "member", tc.role)
 
+			// The owner shares the project from a machine of their own.
 			p := facetest.Write(t)
-			a := &host.App{}
-			a.InitRegistries()
-			t.Cleanup(a.Shutdown)
-			rule, err := a.RecordContextObservation(ctx, host.ContextObserveRequest{
+			ownerApp := &host.App{}
+			ownerApp.InitRegistries()
+			t.Cleanup(ownerApp.Shutdown)
+			rule, err := ownerApp.RecordContextObservation(ctx, host.ContextObserveRequest{
 				Actor: optypes.Actor{Kind: optypes.ActorAgent, Name: "claude", Session: "s-verdict"}, Project: p.Recipe,
 				Term: "Reuse", InsteadOf: []string{"recycling"},
 				Evidence: []optypes.Evidence{{Path: "docs/guide.md", Quote: "Reuse comes from the content memory."}},
 			})
 			require.NoError(t, err)
-			_, err = a.SyncProjectContextWith(ctx, p.Recipe, contextRemote(t, hs.URL, "test", proj.ID, owner), true, true)
+			_, err = ownerApp.SyncProjectContextWith(ctx, p.Recipe, contextRemote(t, hs.URL, "test", proj.ID, owner), true, true)
 			require.NoError(t, err)
+			ownerApp.Shutdown()
+
+			// The member works on another machine: a workspace of their own,
+			// which reads the owner's suggestion with a pull.
+			devenvtest.AnotherDataRoot(t)
+			a := &host.App{}
+			a.InitRegistries()
+			t.Cleanup(a.Shutdown)
+			remote := contextRemote(t, hs.URL, "test", proj.ID, token)
+			_, err = a.SyncProjectContextWith(ctx, p.Recipe, remote, true, false)
+			require.NoError(t, err)
+			// The owner's shared terms are in force: another member approved them.
+			approveWaiting(t, s, proj.ID)
 
 			kept, err := a.KeepContextOperation(ctx, host.ContextKeepRequest{
 				Actor: optypes.Actor{Kind: optypes.ActorPerson, Name: "member"}, Project: p.Recipe, ID: rule.ID,
@@ -84,11 +100,27 @@ func TestVerdict_ARefusedKeepIsASuggestionEverywhere(t *testing.T) {
 			require.True(t, holdsTerm(local, "Reuse"), "the keep wrote the term in the checkout")
 
 			// Push, then pull what the server recorded beside the push.
-			remote := contextRemote(t, hs.URL, "test", proj.ID, token)
 			_, err = a.SyncProjectContextWith(ctx, p.Recipe, remote, true, true)
 			require.NoError(t, err)
 			_, err = a.SyncProjectContextWith(ctx, p.Recipe, remote, true, false)
 			require.NoError(t, err)
+
+			if tc.applies {
+				// The manager's keep waits: neither the checkout nor the server
+				// holds it in force until another member approves it.
+				local, err = w.Terms().Concepts(ctx)
+				require.NoError(t, err)
+				assert.False(t, holdsTerm(local, "Reuse"), "the waiting keep is not in force in the checkout")
+				log, key, err := s.ProjectLog(ctx, proj.ID)
+				require.NoError(t, err)
+				folded, err := projector.ConceptsAsOf(ctx, log, key, time.Time{})
+				require.NoError(t, err)
+				assert.False(t, holdsTerm(folded, "Reuse"), "nor in the server's fold")
+
+				approveWaiting(t, s, proj.ID)
+				_, err = a.SyncProjectContextWith(ctx, p.Recipe, remote, true, false)
+				require.NoError(t, err)
+			}
 
 			status := optypes.StatusSuggested
 			if tc.applies {

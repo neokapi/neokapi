@@ -133,6 +133,83 @@ the review.
 The application records the review. A status alone gives no evidence of
 who approved it. An import can supply the status directly.
 
+### Governed writes in a shared log {#governed-writes-in-a-shared-log}
+
+A project that shares its context through a server also sends its terms
+writes as log operations. The server compares the governed rules in force
+across the workspace before and after each such operation. The rules are
+forbidden, preferred and competitor terms, do-not-translate, `replaced-by`
+relations and their removal. A deprecated term is ordinary. An operation that
+changes any of them is governed, and the server judges it by the pusher:
+
+- A pusher without the permission to manage terms records it as a
+  suggestion.
+- A pusher with that permission records it as waiting for review. It takes
+  effect when another member who holds the review permission approves the
+  change. The owner of a workspace with no other member approves their own,
+  and the server records that as a self-review.
+- An operation that depends on a waiting one waits with it, and a decision
+  that drops one drops both. A store write names the rule it carries out, so
+  the terms a keep writes wait with the keep and one approval settles both.
+
+An operation the server records for a member, such as the keep of a
+suggestion, takes effect when it is admitted. When it changes one of these
+rules, admission refuses it unless the member holds the review permission.
+
+The other operations of the same push take effect when it lands. Settled
+rules a checkout pushes again wait like any other change. A log operation
+that forgets the project is refused. The server judges an operation when it
+arrives, so one it admitted under an earlier rule stays in effect.
+
+Approval is bound to what the reviewer saw. A client shows the difference a
+waiting change makes and sends back the waiting operations and a digest of
+that difference. The server puts the change in force only while both still
+match, and answers that the change is stale otherwise. A keep that sends no
+approval is refused with the instruction to update the client. A tool's token
+or a claim token never approves. A tool stays the author of what it wrote,
+and the member who issued its token is recorded as the one it acted for.
+Every self-review is audited.
+
+A push that leaves governed changes waiting proposes them in the pusher's
+one open change-set for the project, beside the governed edits of the
+proposal above, and reports the terms that wait and the change-set. A later
+push replaces that change-set or leaves it as it is. Its authors, for
+separation of duties, are whoever opened it or wrote one of its operations,
+the member who sent each change it releases, and the member a tool that
+opened it acted for. None of them approves it, and an approval by one of
+them does not admit a merge, except the self-review of a workspace's sole
+reviewer. The change-set decides the waiting changes as follows:
+
+- **Merge** puts them in force while they still change what the change-set
+  proposed. A change-set whose changes moved is refused as stale, and an
+  unrelated approval elsewhere does not move them. The merge gate (the
+  change-set's status, and an approval that separation of duties admits) is
+  checked before anything is written, so a merge it refuses leaves every
+  change waiting.
+- **Approval elsewhere.** A change approved on its own, exactly as the
+  change-set proposed it, counts as settled: a merge skips it and applies the
+  rest. A change-set that held only such changes is retired. One that held
+  others too is replaced, for its author, by a change-set that proposes what
+  still waits.
+- **Abandon or rejection** withdraws them: they stop waiting and remain
+  suggestions nobody decided. Only the change-set's author, the member a
+  tool that wrote it acted for, or a member with the review permission may
+  abandon a change-set that holds waiting changes; a rejection needs the
+  review permission. A change another open change-set also proposes
+  stays waiting there. The checkout records the operations of a
+  declined proposal and leaves them out of its next pushes until the edit
+  they came from changes.
+
+The locks are taken in one order: the stream, then the workspace context,
+then the projections. A merge is one transaction that holds the workspace
+context lock and then the terms lock. The release of the waiting changes,
+the terms rows they fold to, and the change-set's own operations all apply
+in it, so either all of it takes effect or none of it does.
+
+Archiving, restoring and deleting a project need the permission to manage
+the project. So do the settings a push carries in a governance write; a
+pusher without that permission records them as suggestions.
+
 ### Lookup and matching {#tiered-lookup-and-the-one-matcher}
 
 A single-term lookup tries three tiers in order and returns the matches from

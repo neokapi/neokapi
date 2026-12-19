@@ -88,6 +88,10 @@ type contextDeckDecideRequest struct {
 	// dropping a candidate, retiring a concept) acts at it, and is refused
 	// without it.
 	BaseRevision string `json:"base_revision,omitempty"`
+	// Approval is what the card showed of a change that waits for review. A
+	// keep of such a card is refused without it, and refused as stale when
+	// the change differs from it now.
+	Approval *reviewShown `json:"approval,omitempty"`
 	// Action is keep, reject or later.
 	Action string `json:"action"`
 	Note   string `json:"note,omitempty"`
@@ -143,6 +147,7 @@ func (s *Server) contextDeckSource(ctx context.Context, wsID, wsSlug string, pro
 	for _, e := range src.log {
 		src.pushers[e.Op.ID] = e.PushedBy
 	}
+	src.waiting = admission.WaitingIn(src.log)
 	return src, nil
 }
 
@@ -160,6 +165,7 @@ func (s *Server) requestReviewer(c *echo.Context, wsID string) deckReviewer {
 		solo:      s.soleReviewer(ctx, wsID, member.UserID),
 		languages: languages,
 		sod:       s.reviewerSoD(ctx, wsID),
+		person:    member.Tool == "" && member.Claim == "",
 	}
 }
 
@@ -410,6 +416,9 @@ func (s *Server) decideContextCard(c *echo.Context, req contextDeckDecideRequest
 		return c.JSON(http.StatusForbidden, ErrorResponse{Error: "this card's wording cannot be edited", Code: deckCodeNotOffered})
 	}
 
+	if req.Action == deckActionKeep && len(card.waiting) > 0 {
+		return s.approveCard(c, src, rv, card, req.Approval)
+	}
 	if req.Action == deckActionKeep && card.Basis == contextop.BasisSelfReview && card.decides {
 		// A self-review is a person's: a tool or a claim the member's token
 		// runs keeps as it keeps any card, as a suggestion (deckPlan).
@@ -492,13 +501,32 @@ func (s *Server) decideContextCard(c *echo.Context, req contextDeckDecideRequest
 	return c.JSON(http.StatusOK, contextDeckDecideResponse{Outcome: outcome})
 }
 
+// approveCard puts in force the operations that wait for review to settle
+// the card, as the reader approves what the card shows. judge offered the
+// keep only to a person other than their sender, or to the workspace's sole
+// reviewer, and only with the review permission.
+func (s *Server) approveCard(c *echo.Context, src deckSource, rv deckReviewer, card contextDeckCard, shown *reviewShown) error {
+	if err := s.approveShown(c, src, rv, card, shown); err != nil {
+		if refused, ok := errors.AsType[*approvalRefused](err); ok {
+			return c.JSON(refused.status, refused.body)
+		}
+		if errors.Is(err, errShownStale) {
+			return s.refuseStaleCard(c, src, rv, card)
+		}
+		return serverErr(c, err)
+	}
+	return c.JSON(http.StatusOK, contextDeckDecideResponse{Outcome: deckOutcomeKept})
+}
+
 // recordSelfReview records, under every separation-of-duties policy, a keep
 // by the member who directed the agent or tool work it keeps. The keep is
 // allowed, and the event keeps it visible: co-authorship is the pushing
 // client's declaration, so the audit log is where a self-review of it is
 // traced.
 func (s *Server) recordSelfReview(c *echo.Context, src deckSource, rv deckReviewer, card contextDeckCard) {
-	if !card.selfReview {
+	// The workspace's sole reviewer keeping their own work is a self-keep
+	// too.
+	if !card.selfReview && card.Basis != contextop.BasisSoloOwner {
 		return
 	}
 	s.emitAudit(c, auditEvent{

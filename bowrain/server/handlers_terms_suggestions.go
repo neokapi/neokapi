@@ -1,17 +1,21 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/labstack/echo/v5"
 
+	"github.com/neokapi/neokapi/bowrain/admission"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/termslog"
 	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/contextop/optypes"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
 )
@@ -40,6 +44,9 @@ type TermsSuggestion struct {
 	Tool   string                `json:"tool,omitempty"`
 	At     time.Time             `json:"at"`
 	Change projector.TermsChange `json:"change"`
+	// Approval is what the suggestion changes of the rules in force, when
+	// it waits for review.
+	Approval *contextReview `json:"approval,omitempty"`
 }
 
 // TermsSuggestionsResponse lists a project's suggestions, oldest first.
@@ -97,7 +104,63 @@ func (s *Server) HandleListTermsSuggestions(c *echo.Context) error {
 		by := log.by[sg.ID]
 		out.Suggestions = append(out.Suggestions, TermsSuggestion{ID: sg.ID, By: by.UserID, Tool: by.Tool, At: sg.At, Change: change})
 	}
+	if err := s.listApprovals(ctx, c.Param("id"), out.Suggestions); err != nil {
+		return serverErr(c, err)
+	}
 	return c.JSON(http.StatusOK, out)
+}
+
+// listApprovals shows, on each suggestion that waits for review, what it
+// changes of the rules in force.
+func (s *Server) listApprovals(ctx context.Context, projectID string, list []TermsSuggestion) error {
+	key, _, waiting, err := s.projectWaiting(ctx, projectID)
+	if err != nil || len(waiting) == 0 {
+		return err
+	}
+	var at []int
+	var groups [][]string
+	for i, sg := range list {
+		if _, ok := waiting[sg.ID]; ok {
+			at = append(at, i)
+			groups = append(groups, []string{sg.ID})
+		}
+	}
+	if len(groups) == 0 {
+		return nil
+	}
+	approvals, err := s.waitingApprovals(ctx, projectID, key, groups)
+	if admission.IsNotWaiting(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	for g, i := range at {
+		list[i].Approval = approvals[g]
+	}
+	return nil
+}
+
+// projectWaiting reads a project's log: its key, its entries, and the
+// operations that wait for review, each with the member who sent it.
+func (s *Server) projectWaiting(ctx context.Context, projectID string) (workspace.ProjectKey, []admission.Entry, map[string]string, error) {
+	cos, ok := s.contextObjects()
+	if !ok {
+		return "", nil, nil, nil
+	}
+	raw, err := cos.ContextKey(ctx, projectID)
+	if err != nil {
+		return "", nil, nil, err
+	}
+	key := workspace.ProjectKey(raw)
+	if key == "" {
+		return "", nil, nil, nil
+	}
+	entries, err := admission.ReadProjectLog(ctx, cos, projectID, key)
+	if err != nil {
+		return "", nil, nil, err
+	}
+	return key, entries, admission.WaitingIn(entries), nil
 }
 
 // projectLogView is a project's suggestions as the review gate read them:
@@ -175,6 +238,24 @@ func (s *Server) resolveTermsSuggestion(c *echo.Context, by string) error {
 	if target == nil {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "no such suggestion awaiting review"})
 	}
+	var card *suggestionCard
+	if by == projector.OriginKeep {
+		if card, err = s.judgeSuggestionKeep(c, projectID, *target, view, view.by[target.ID]); err != nil {
+			return serverErr(c, err)
+		}
+		switch {
+		case len(card.card.waiting) == 0 && !slices.Contains(card.card.Actions, deckActionKeep):
+			return c.JSON(http.StatusForbidden, ErrorResponse{Error: "this suggestion may not be kept by its reader", Code: cmp.Or(card.card.KeepRefused, deckCodeNotOffered)})
+		case len(card.card.waiting) > 0:
+			// A keep of a change that waits for review is its approval, never
+			// a write of its own.
+			return s.approveSuggestion(c, card)
+		case card.card.Basis == contextop.BasisSelfReview && card.card.decides && card.rv.person:
+			// The member who issued the tool reviews its work first, and a
+			// peer decides it.
+			return s.selfReviewCard(c, card.src, card.rv, card.card, contextDeckDecideRequest{Item: card.card.Item, Revision: card.card.Revision, Action: deckActionKeep})
+		}
+	}
 	var op workspace.Op
 	if by == projector.OriginKeep {
 		op, err = projector.KeepSuggestion(ctx, view.reader, *target, time.Now())
@@ -201,6 +282,108 @@ func (s *Server) resolveTermsSuggestion(c *echo.Context, by string) error {
 		return c.JSON(http.StatusAccepted, map[string]string{"status": "suggested", "op": op.ID})
 	}
 	if err := s.materializeProjectTerms(ctx, projectID); err != nil {
+		return serverErr(c, err)
+	}
+	if card != nil {
+		s.recordSelfReview(c, card.src, card.rv, card.card)
+	}
+	return c.NoContent(http.StatusNoContent)
+}
+
+// suggestionCard is a terms suggestion as the deck judges a keep of it.
+type suggestionCard struct {
+	src  deckSource
+	rv   deckReviewer
+	card contextDeckCard
+}
+
+// judgeSuggestionKeep judges a keep of the suggestion op by the request's
+// member with the deck's rule (contextDeckCard.judge): a change that waits
+// for review is approved by a member other than its sender who holds the
+// review permission, or by the workspace's sole reviewer; a tool's
+// suggestion is kept by the member who issued its token as their self-review.
+func (s *Server) judgeSuggestionKeep(c *echo.Context, projectID string, op workspace.Op, view *projectLogView, pusher platstore.Pusher) (*suggestionCard, error) {
+	ctx := c.Request().Context()
+	change, err := projector.TermsChangeOf(ctx, view.reader, op)
+	if err != nil {
+		return nil, err
+	}
+	wsID, _ := c.Get("workspace_id").(string)
+	project, err := s.ContentStore.GetProject(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	src := deckSource{wsID: wsID, wsSlug: c.Param("ws"), project: project}
+	if src.key, src.log, src.waiting, err = s.projectWaiting(ctx, projectID); err != nil {
+		return nil, err
+	}
+	rv := s.requestReviewer(c, wsID)
+	// A self-review attests the concept the suggestion writes, at the
+	// suggestion's own operation.
+	item := contextop.ItemRef{Kind: contextop.ItemOp, ID: op.ID}
+	if len(change.PutConcepts) > 0 {
+		item = contextop.ItemRef{Kind: contextop.ItemConcept, ID: change.PutConcepts[0].ID}
+	}
+	card := contextDeckCard{
+		Kind: deckKindConcept, Status: string(optypes.StatusSuggested),
+		Item: item, Revision: op.ID,
+		Author: s.memberAuthor(ctx, pusher.UserID, map[string]string{}),
+	}
+	if pusher.Tool != "" {
+		card.Author = contextDeckAuthor{
+			Kind: string(optypes.ActorTool), Name: pusher.Tool, AgentAuthored: true,
+			OnBehalfOf: card.Author.Name, directedBy: directors(pusher.UserID),
+		}
+	}
+	if sender, ok := src.waiting[op.ID]; ok {
+		card.waiting = []string{op.ID}
+		if sender != "" {
+			card.waitingBy = []string{sender}
+		}
+	} else if src.key != "" {
+		// A suggestion whose keep changes a governed rule is decided as a
+		// governed change-set is: with the review permission too.
+		if card.governs, err = s.suggestionGoverns(ctx, projectID, src.key, op.ID); err != nil {
+			return nil, err
+		}
+	}
+	card.judge(rv, platauth.PermManageTerms, rv.reach.Unconstrained(), src.key != "", true)
+	return &suggestionCard{src: src, rv: rv, card: card}, nil
+}
+
+// suggestionGoverns reports whether keeping the suggestion op of a project
+// changes a governed rule in force.
+func (s *Server) suggestionGoverns(ctx context.Context, projectID string, key workspace.ProjectKey, op string) (bool, error) {
+	txs, ok := platstore.ContextTxs(s.ContentStore)
+	if !ok {
+		return false, errNoContextTx
+	}
+	var diffs []admission.Difference
+	err := txs.InContextTx(ctx, func(ctx context.Context, tx platstore.ContextTx) (err error) {
+		diffs, err = admission.WouldChange(ctx, tx, admission.Project{ID: projectID, Key: key}, []string{op})
+		return err
+	})
+	return len(diffs) > 0, err
+}
+
+// approveSuggestion puts in force a suggestion that waits for review, as
+// the request says the reviewer was shown it (approveShown).
+func (s *Server) approveSuggestion(c *echo.Context, sc *suggestionCard) error {
+	var req struct {
+		Approval *reviewShown `json:"approval"`
+	}
+	if c.Request().ContentLength != 0 {
+		if err := c.Bind(&req); err != nil {
+			return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid request body"})
+		}
+	}
+	if err := s.approveShown(c, sc.src, sc.rv, sc.card, req.Approval); err != nil {
+		if refused, ok := errors.AsType[*approvalRefused](err); ok {
+			return c.JSON(refused.status, refused.body)
+		}
+		if errors.Is(err, errShownStale) {
+			return c.JSON(http.StatusConflict, ErrorResponse{Error: err.Error(), Code: deckCodeStale})
+		}
 		return serverErr(c, err)
 	}
 	return c.NoContent(http.StatusNoContent)

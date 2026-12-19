@@ -549,6 +549,7 @@ func storeItemTx(ctx context.Context, tx Runner, projectID, stream string, item 
 			block_index=EXCLUDED.block_index, preview_html=EXCLUDED.preview_html,
 			properties=EXCLUDED.properties,
 			collection_id=COALESCE(NULLIF($10::text, ''), NULLIF(items.collection_id, ''), EXCLUDED.collection_id),
+			retired_at=NULL,
 			updated_at=EXCLUDED.updated_at`,
 		item.ID, projectID, stream, item.Name, item.Format, item.ItemType,
 		item.BlockIndex, item.PreviewHTML, string(propsJSON), item.CollectionID, now, now,
@@ -563,7 +564,7 @@ func (s *PostgresStore) GetItem(ctx context.Context, projectID, stream, itemName
 	stream = storeutil.DefaultStream(stream)
 	row := s.db.QueryRowContext(ctx,
 		`SELECT id, project_id, name, format, item_type, block_index, preview_html, properties, collection_id, created_at, updated_at
-		 FROM items WHERE project_id=$1 AND stream=$2 AND name=$3`, projectID, stream, itemName)
+		 FROM items WHERE project_id=$1 AND stream=$2 AND name=$3 AND `+itemIsLive, projectID, stream, itemName)
 	return scanItemPg(row)
 }
 
@@ -571,7 +572,7 @@ func (s *PostgresStore) ListItems(ctx context.Context, projectID, stream string)
 	stream = storeutil.DefaultStream(stream)
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT id, project_id, name, format, item_type, block_index, preview_html, properties, collection_id, created_at, updated_at
-		 FROM items WHERE project_id=$1 AND stream=$2 ORDER BY name`, projectID, stream)
+		 FROM items WHERE project_id=$1 AND stream=$2 AND `+itemIsLive+` ORDER BY name`, projectID, stream)
 	if err != nil {
 		return nil, fmt.Errorf("list items: %w", err)
 	}
@@ -648,6 +649,19 @@ func deleteItemTx(ctx context.Context, tx Runner, projectID, stream, itemName st
 		`DELETE FROM blocks WHERE project_id=$1 AND stream=$2 AND item_name=$3`,
 		projectID, stream, itemName); err != nil {
 		return fmt.Errorf("delete item blocks: %w", err)
+	}
+	// An item deleted on purpose leaves nothing behind that was retired with
+	// it.
+	if stream == mainStream {
+		retired, err := stringColumn(ctx, tx,
+			`SELECT id FROM blocks WHERE project_id=$1 AND stream=$2 AND item_name=$3`,
+			projectID, platstore.StreamRetired, itemName)
+		if err != nil {
+			return fmt.Errorf("read the retired blocks of %q: %w", itemName, err)
+		}
+		if err := deleteBlocksTx(ctx, tx, projectID, platstore.StreamRetired, retired); err != nil {
+			return err
+		}
 	}
 
 	var holdsDecisions bool
@@ -962,7 +976,7 @@ func (s *PostgresStore) GetItemByID(ctx context.Context, projectID, stream, item
 	stream = storeutil.DefaultStream(stream)
 	row := s.db.QueryRowContext(ctx,
 		`SELECT id, project_id, name, format, item_type, block_index, preview_html, properties, collection_id, created_at, updated_at
-		 FROM items WHERE project_id=$1 AND stream=$2 AND id=$3`, projectID, stream, itemID)
+		 FROM items WHERE project_id=$1 AND stream=$2 AND id=$3 AND `+itemIsLive, projectID, stream, itemID)
 	return scanItemPg(row)
 }
 
@@ -1220,6 +1234,14 @@ func storeBlocksTx(ctx context.Context, tx Runner, projectID, stream, itemName s
 	// writing a parsed item back) hands back the internal ID. Treated as a new
 	// caller ID, it would mint a second row for stored content, with two rows
 	// sharing a content_hash (#1527).
+	//
+	// Content that arrives at a path whose file was retired takes the retired
+	// rows back first, so the maps below find them (returnItemTx).
+	if stream == mainStream && itemName != "" {
+		if _, err := returnItemTx(ctx, tx, projectID, itemName, blocks); err != nil {
+			return err
+		}
+	}
 	existingSourceIDs := map[string]string{} // caller/source id → internal id
 	internalSourceIDs := map[string]string{} // internal id → its source id
 	// The item's durable identity, recorded on every block so a rename moves the
@@ -1825,6 +1847,11 @@ func BlockOrderSQL(ord platstore.BlockOrdering) string {
 
 func (s *PostgresStore) GetBlocks(ctx context.Context, query platstore.BlockQuery) ([]*venue.StoredBlock, error) {
 	defer observe.StartSpan(ctx, "db.query", "store.GetBlocks "+blockScope(query))()
+	return getBlocksOn(ctx, s.db, query)
+}
+
+// getBlocksOn is GetBlocks on q, which is the pool or one transaction.
+func getBlocksOn(ctx context.Context, q Runner, query platstore.BlockQuery) ([]*venue.StoredBlock, error) {
 
 	f := pgBlockFilter(query, true)
 
@@ -1844,7 +1871,7 @@ func (s *PostgresStore) GetBlocks(ctx context.Context, query platstore.BlockQuer
 		page += fmt.Sprintf(" OFFSET %d", query.Offset)
 	}
 
-	rows, err := s.db.QueryContext(ctx, fmt.Sprintf(skeleton, f.join, f.where, order, page), f.args...)
+	rows, err := q.QueryContext(ctx, fmt.Sprintf(skeleton, f.join, f.where, order, page), f.args...)
 	if err != nil {
 		return nil, fmt.Errorf("query blocks: %w", err)
 	}
@@ -1867,7 +1894,7 @@ func (s *PostgresStore) GetBlocks(ctx context.Context, query platstore.BlockQuer
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	if err := HydrateOverlays(ctx, s.db.DB, "pg", query.ProjectID, storeutil.DefaultStream(query.Stream), result); err != nil {
+	if err := HydrateOverlays(ctx, q, "pg", query.ProjectID, storeutil.DefaultStream(query.Stream), result); err != nil {
 		return nil, err
 	}
 	return result, nil
@@ -2786,6 +2813,23 @@ func (s *PostgresStore) GetAssetVariant(ctx context.Context, projectID, assetID,
 		 FROM asset_variants v JOIN assets a ON a.id = v.asset_id
 		 WHERE v.asset_id=$1 AND v.locale=$2 AND a.project_id=$3`, assetID, locale, projectID)
 	return scanAssetVariant(row)
+}
+
+func (s *PostgresStore) WorkspaceHoldsBlob(ctx context.Context, workspaceID, blobKey string) (bool, error) {
+	var held bool
+	err := s.db.QueryRowContext(ctx,
+		`SELECT EXISTS (
+			SELECT 1 FROM assets a JOIN projects p ON p.id = a.project_id
+			 WHERE p.workspace_id = $1 AND a.blob_key = $2
+			UNION ALL
+			SELECT 1 FROM asset_variants v JOIN assets a ON a.id = v.asset_id
+			 JOIN projects p ON p.id = a.project_id
+			 WHERE p.workspace_id = $1 AND v.blob_key = $2)`,
+		workspaceID, blobKey).Scan(&held)
+	if err != nil {
+		return false, fmt.Errorf("workspace holds blob: %w", err)
+	}
+	return held, nil
 }
 
 func (s *PostgresStore) ListAssetVariants(ctx context.Context, projectID, assetID string) ([]*venue.AssetVariant, error) {
