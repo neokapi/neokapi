@@ -1,6 +1,8 @@
 package server
 
 import (
+	"database/sql"
+	"errors"
 	"net/http"
 	"strconv"
 
@@ -13,6 +15,27 @@ import (
 
 func (s *Server) govRequireAdmin(c *echo.Context) error {
 	return s.requireRole(c, platauth.RoleAdmin, platauth.RoleOwner)
+}
+
+// requireProjectInWorkspace refuses a project id that names no project of the
+// workspace, with the 404 the access middleware gives a project of another
+// workspace, so the answer does not tell whether the project exists. A failed
+// read is a 500. It returns errAnswered once it has written a response.
+func (s *Server) requireProjectInWorkspace(c *echo.Context, projectID, wsID string) error {
+	if s.ContentStore == nil {
+		_ = c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "projects are not available"})
+		return errAnswered
+	}
+	proj, err := s.ContentStore.GetProject(c.Request().Context(), projectID)
+	switch {
+	case errors.Is(err, sql.ErrNoRows), err == nil && (proj == nil || proj.WorkspaceID != wsID):
+		_ = c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
+		return errAnswered
+	case err != nil:
+		_ = serverErr(c, err)
+		return errAnswered
+	}
+	return nil
 }
 
 // groupInWorkspace verifies the :gid group belongs to the request's workspace,
@@ -306,6 +329,11 @@ func (s *Server) HandleCreateDenyRule(c *echo.Context) error {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "subject_id is required"})
 	}
 	wsID, _ := c.Get("workspace_id").(string)
+	if req.ProjectID != "" {
+		if err := s.requireProjectInWorkspace(c, req.ProjectID, wsID); err != nil {
+			return err
+		}
+	}
 	r := &platauth.DenyRule{
 		WorkspaceID: wsID,
 		SubjectType: st,
@@ -383,6 +411,9 @@ func (s *Server) HandleSetRoleOverride(c *echo.Context) error {
 	}
 	wsID, _ := c.Get("workspace_id").(string)
 	perms := platauth.ParsePermissions(req.Permissions)
+	if err := s.requireGrantWithinCaller(c, perms); err != nil {
+		return err
+	}
 	if err := s.AuthStore.SetWorkspaceRoleOverride(c.Request().Context(), wsID, role, perms); err != nil {
 		return serverErr(c, err)
 	}

@@ -63,7 +63,9 @@ type governedPush struct {
 	tool   string
 	blocks []*model.Block
 	// again is sent in a second chunk, after blocks.
-	again     []*model.Block
+	again []*model.Block
+	// loose are blocks of no item, sent in the first chunk beside blocks.
+	loose     []*model.Block
 	item      string
 	decisions []venue.UnitDecision
 	writes    []venue.EditionWrite
@@ -88,6 +90,11 @@ func (p governedPush) run(t *testing.T, deps *WorkerDeps, jobID string) error {
 		syncBlocks := make([]*pb.SyncBlock, 0, len(blocks))
 		for _, b := range blocks {
 			syncBlocks = append(syncBlocks, venue.BlockToProto(b, p.item))
+		}
+		if i == 0 {
+			for _, b := range p.loose {
+				syncBlocks = append(syncBlocks, venue.BlockToProto(b, ""))
+			}
 		}
 		chunk := &pb.SyncChunk{ContentType: "blocks", RecordCount: int32(len(syncBlocks)), Blocks: syncBlocks}
 		chunkData, err := proto.Marshal(chunk)
@@ -321,6 +328,27 @@ func TestPushReviewGovernance(t *testing.T) {
 		assert.Equal(t, model.TargetStatusEstablished, storedTarget(t, deps, pid, item, locale))
 		assert.True(t, jobGovernance(t, deps, "push-job-sod-warn").Empty(),
 			"warn allows the verdict, so there is nothing to report as refused")
+	})
+
+	t.Run("a file that returns is judged against the approvals it returns with", func(t *testing.T) {
+		authority := pushAuthority{review: map[string]bool{locale: true}}
+		deps, pid := setup(t, authority)
+		established := func(key string) []*model.Block {
+			return []*model.Block{reviewedBlock(key, "Hello", locale, "Bonjour", model.TargetStatusEstablished)}
+		}
+		require.NoError(t, governedPush{projectID: pid, actor: "u-reviewer", item: item, blocks: established("b1")}.run(t, deps, "job-approve"))
+		require.Equal(t, model.TargetStatusEstablished, storedTarget(t, deps, pid, item, locale))
+		require.NoError(t, deps.ContentStore.(store.PushApplyStore).ApplyPush(t.Context(), func(tx store.PushApplier) error {
+			_, err := tx.RetireItems(t.Context(), pid, []string{item})
+			return err
+		}))
+
+		// Someone who may not review pushes the file back, under another key.
+		authority.review[locale] = false
+		back := governedPush{projectID: pid, actor: "u-translator", item: item, blocks: established("b2")}
+		require.NoError(t, back.run(t, deps, "job-back"))
+		assert.Equal(t, model.TargetStatusEstablished, storedTarget(t, deps, pid, item, locale))
+		assert.True(t, jobGovernance(t, deps, "push-job-back").Empty())
 	})
 
 	t.Run("re-pushing a verdict the venue already holds is not a decision", func(t *testing.T) {

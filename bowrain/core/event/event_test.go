@@ -168,6 +168,7 @@ func pinnedEventTypes() []struct {
 		{event.EventCollectionDeleted, "collection.deleted"},
 		{event.EventItemCreated, "item.created"},
 		{event.EventItemDeleted, "item.deleted"},
+		{event.EventItemsRetired, "item.retired"},
 		{event.EventVoiceCheckStarted, "voice.check.started"},
 		{event.EventVoiceCheckCompleted, "voice.check.completed"},
 		{event.EventVoiceDrift, "voice.drift"},

@@ -501,6 +501,11 @@
       "identity": "f2277a64b1d0a8d8e2663531e6ddcc25",
       "names": ["when each decision's verdict was recorded"]
     },
+    "107": {
+      "description": "retired items",
+      "identity": "fa2fe53ae46277930a924498af15bd34",
+      "names": ["retired items"]
+    },
     "24": {
       "description": "content store baseline (folds 1-23) + the decision basis",
       "identity": "b078e42912d0dc4acb04f2f7b431d5eb",

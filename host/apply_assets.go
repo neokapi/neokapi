@@ -274,7 +274,7 @@ func (a *App) applyTermEntryTo(ctx context.Context, w *projector.Projector, e ch
 		return errResult(res, "term: empty term")
 	}
 
-	tb := w.With(projector.Origin{By: "apply"}).Terms()
+	tb := w.With(applyOrigin(ctx)).Terms()
 	if tb == nil {
 		return errResult(res, fmt.Sprintf("term: %v", projectdb.ErrNoStore))
 	}
@@ -417,7 +417,7 @@ func (a *App) applyMemoryEntryTo(ctx context.Context, w *projector.Projector, e 
 		return errResult(res, fmt.Sprintf("memory: status must be empty or %q", model.TargetStatusEstablished))
 	}
 
-	tm := w.With(projector.Origin{By: "apply"}).Memory()
+	tm := w.With(applyOrigin(ctx)).Memory()
 	if tm == nil {
 		return errResult(res, fmt.Sprintf("memory: %v", projectdb.ErrNoStore))
 	}

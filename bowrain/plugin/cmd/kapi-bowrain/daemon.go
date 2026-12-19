@@ -486,6 +486,11 @@ func (d *daemonService) Push(ctx context.Context, req *pb.PushRequest) (*pb.Push
 		return nil, err
 	}
 	if rep != nil {
+		report, err := json.Marshal(rep.PushOutput)
+		if err != nil {
+			return nil, fmt.Errorf("render the push report: %w", err)
+		}
+		resp.ReportJson = string(report)
 		resp.BlocksPushed = int32(rep.BlocksPushed)
 		resp.BlocksUploaded = int32(rep.BlocksUploaded)
 		resp.AssetsPushed = int32(rep.AssetsPushed)

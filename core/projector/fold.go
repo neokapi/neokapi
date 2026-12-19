@@ -63,6 +63,9 @@ type TermsFold struct {
 	// whether or not the concept stands at the end of it.
 	Touched          map[string]bool
 	TouchedRelations map[string]bool
+	// Rules holds every rule a person put in force across the workspace, by
+	// the rule's id, the widened concepts' rules among them.
+	Rules map[string]workspace.Rule
 	// RemovedConcepts and RemovedRelations hold explicit removals still in
 	// force. A relation hidden by the loss of an endpoint can return when
 	// the concept does, so it has no entry in RemovedRelations.
@@ -175,6 +178,7 @@ func FoldTerms(ctx context.Context, log LogReader, key workspace.ProjectKey, at 
 		Streams: map[string]string{}, Revisions: map[string]string{},
 		RelationStreams: map[string]string{}, Widened: map[string]bool{},
 		Touched: map[string]bool{}, TouchedRelations: map[string]bool{}, ScopeTouched: map[string]bool{},
+		Rules:           map[string]workspace.Rule{},
 		RemovedConcepts: map[string]bool{}, RemovedRelations: map[string]bool{},
 	}
 	rels := map[string]termtypes.ConceptRelation{}
@@ -198,12 +202,14 @@ func FoldTerms(ctx context.Context, log LogReader, key workspace.ProjectKey, at 
 		for _, s := range steps {
 			if op.Kind == KindRules {
 				for _, r := range s.WidenRules {
+					out.Rules[r.ID] = r
 					if id, ok := strings.CutPrefix(r.ID, RuleKindConcept+":"); ok && r.Kind == RuleKindConcept {
 						out.Widened[id] = true
 						out.ScopeTouched[id] = true
 					}
 				}
 				for _, rid := range s.NarrowRules {
+					delete(out.Rules, rid)
 					if id, ok := strings.CutPrefix(rid, RuleKindConcept+":"); ok {
 						delete(out.Widened, id)
 						out.ScopeTouched[id] = true
@@ -337,4 +343,18 @@ func mergeTermsSteps(steps []step) TermsChange {
 		out.DeleteRelations = append(out.DeleteRelations, s.DeleteRelations...)
 	}
 	return out
+}
+
+// RulesChangeOf reads what a rules.write operation widens, and the ids of the
+// rules it narrows.
+func RulesChangeOf(ctx context.Context, log LogReader, op workspace.Op) (widened []workspace.Rule, narrowed []string, err error) {
+	steps, _, err := decodeSteps(ctx, log, op)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, s := range steps {
+		widened = append(widened, s.WidenRules...)
+		narrowed = append(narrowed, s.NarrowRules...)
+	}
+	return widened, narrowed, nil
 }

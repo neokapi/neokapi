@@ -63,7 +63,7 @@ func (s *Server) startDeckSorter(db *sql.DB) *deckSorter {
 		done: make(chan struct{}),
 	}
 	if s.EventBus != nil {
-		for _, t := range []platev.EventType{platev.EventPushCompleted, platev.EventWorkDrafted} {
+		for _, t := range []platev.EventType{platev.EventPushCompleted, platev.EventItemsRetired, platev.EventWorkDrafted} {
 			d.subs = append(d.subs, s.EventBus.Subscribe(t, func(platev.Event) { d.nudge() }))
 		}
 	}

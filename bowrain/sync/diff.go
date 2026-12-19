@@ -23,6 +23,18 @@ import (
 type DiffEngine struct {
 	contentStore platstore.ContentStore
 	cache        HashCache // optional; nil = always query DB
+	voiceHeld    VoiceHeld // optional; nil = bound voice ids are not checked
+}
+
+// VoiceHeld reports whether the workspace of a project holds a voice profile
+// under id. An error is a read that failed, which says nothing either way.
+type VoiceHeld func(ctx context.Context, projectID, id string) (bool, error)
+
+// WithVoice has the context comparison check that each collection's bound
+// voice profile id still resolves (CompareContext).
+func (d *DiffEngine) WithVoice(held VoiceHeld) *DiffEngine {
+	d.voiceHeld = held
+	return d
 }
 
 // HashCache provides cached access to a project's transfer hashes.

@@ -78,6 +78,8 @@ func TestContextDeck_KeepCandidatePromotesIt(t *testing.T) {
 	caller := &decideCaller{userID: "member-a", perms: decideAll}
 	e, cs, ks, tb := deckSQLiteServerWithTerms(t, caller)
 	pid := seedDecideParity(t, e, cs)
+	// The seed push opened the change-set its waiting rules travel in.
+	seeded := len(ks.changesets)
 	cid := fileCandidate(t, tb, pid, "Flowgraph", termcandidate.Reach{Blocks: 4}, nil)
 
 	card := deckCardWhere(t, readContextDeck(t, e, pid, ""), candidateCard(cid))
@@ -85,7 +87,7 @@ func TestContextDeck_KeepCandidatePromotesIt(t *testing.T) {
 	require.Equal(t, http.StatusOK, decideRoute(t, e, http.MethodPost, pid, "/context/deck/decide",
 		contextDeckDecideRequest{Item: card.Item, Revision: card.Revision, BaseRevision: card.BaseRevision, Action: "keep"}, &out))
 	assert.Equal(t, deckOutcomeKept, out.Outcome)
-	assert.Empty(t, ks.changesets, "keeping a candidate proposes no change set")
+	assert.Len(t, ks.changesets, seeded, "keeping a candidate proposes no change set")
 
 	cp, ok, err := tb.GetConcept(t.Context(), cid)
 	require.NoError(t, err)
@@ -105,6 +107,8 @@ func TestContextDeck_RejectCandidateForgetsIt(t *testing.T) {
 	caller := &decideCaller{userID: "member-a", perms: decideAll}
 	e, cs, ks, tb := deckSQLiteServerWithTerms(t, caller)
 	pid := seedDecideParity(t, e, cs)
+	// The seed push opened the change-set its waiting rules travel in.
+	seeded := len(ks.changesets)
 	cid := fileCandidate(t, tb, pid, "Synergy", termcandidate.Reach{Blocks: 2}, nil)
 
 	card := deckCardWhere(t, readContextDeck(t, e, pid, ""), candidateCard(cid))
@@ -112,7 +116,7 @@ func TestContextDeck_RejectCandidateForgetsIt(t *testing.T) {
 	require.Equal(t, http.StatusOK, decideRoute(t, e, http.MethodPost, pid, "/context/deck/decide",
 		contextDeckDecideRequest{Item: card.Item, Revision: card.Revision, BaseRevision: card.BaseRevision, Action: "reject"}, &out))
 	assert.Equal(t, deckOutcomeDropped, out.Outcome)
-	assert.Empty(t, ks.changesets, "a candidate is deleted, not retired through a change set")
+	assert.Len(t, ks.changesets, seeded, "a candidate is deleted, not retired through a change set")
 
 	_, ok, err := tb.GetConcept(t.Context(), cid)
 	require.NoError(t, err)
