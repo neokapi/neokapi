@@ -2672,6 +2672,17 @@ func (s *PostgresStore) StoreAssetVariant(ctx context.Context, projectID string,
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	// The asset must be one of the project's: a variant is stored only
+	// beside an asset of the project it is stored for.
+	var assetProjectID, assetStream string
+	if err := tx.QueryRowContext(ctx,
+		`SELECT project_id, stream FROM assets WHERE id=$1 AND project_id=$2`, variant.AssetID, projectID).Scan(&assetProjectID, &assetStream); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("asset %s: %w", variant.AssetID, sql.ErrNoRows)
+		}
+		return fmt.Errorf("read asset %s: %w", variant.AssetID, err)
+	}
+
 	var existingKey string
 	_ = tx.QueryRowContext(ctx,
 		`SELECT blob_key FROM asset_variants WHERE asset_id=$1 AND locale=$2`,
@@ -2690,36 +2701,33 @@ func (s *PostgresStore) StoreAssetVariant(ctx context.Context, projectID string,
 		return fmt.Errorf("store asset variant: %w", err)
 	}
 
-	var assetProjectID, assetStream string
-	err = tx.QueryRowContext(ctx,
-		`SELECT project_id, stream FROM assets WHERE id=$1`, variant.AssetID).Scan(&assetProjectID, &assetStream)
-	if err == nil {
-		changeType := "variant_modified"
-		if isNew {
-			changeType = "variant_added"
-		}
-		if variant.Status == "approved" && existingKey != "" {
-			changeType = "variant_approved"
-		}
-		if err := logChange(ctx, tx, assetProjectID, assetStream, variant.AssetID, changeType, variant.Locale, variant.BlobKey); err != nil {
-			return fmt.Errorf("log change for asset variant %s/%s: %w", variant.AssetID, variant.Locale, err)
-		}
+	changeType := "variant_modified"
+	if isNew {
+		changeType = "variant_added"
+	}
+	if variant.Status == "approved" && existingKey != "" {
+		changeType = "variant_approved"
+	}
+	if err := logChange(ctx, tx, assetProjectID, assetStream, variant.AssetID, changeType, variant.Locale, variant.BlobKey); err != nil {
+		return fmt.Errorf("log change for asset variant %s/%s: %w", variant.AssetID, variant.Locale, err)
 	}
 
 	return tx.Commit()
 }
 
-func (s *PostgresStore) GetAssetVariant(ctx context.Context, _, assetID, locale string) (*venue.AssetVariant, error) {
+func (s *PostgresStore) GetAssetVariant(ctx context.Context, projectID, assetID, locale string) (*venue.AssetVariant, error) {
 	row := s.db.QueryRowContext(ctx,
-		`SELECT asset_id, locale, blob_key, status, mime_type, size_bytes, properties, created_at, updated_at
-		 FROM asset_variants WHERE asset_id=$1 AND locale=$2`, assetID, locale)
+		`SELECT v.asset_id, v.locale, v.blob_key, v.status, v.mime_type, v.size_bytes, v.properties, v.created_at, v.updated_at
+		 FROM asset_variants v JOIN assets a ON a.id = v.asset_id
+		 WHERE v.asset_id=$1 AND v.locale=$2 AND a.project_id=$3`, assetID, locale, projectID)
 	return scanAssetVariant(row)
 }
 
-func (s *PostgresStore) ListAssetVariants(ctx context.Context, _, assetID string) ([]*venue.AssetVariant, error) {
+func (s *PostgresStore) ListAssetVariants(ctx context.Context, projectID, assetID string) ([]*venue.AssetVariant, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT asset_id, locale, blob_key, status, mime_type, size_bytes, properties, created_at, updated_at
-		 FROM asset_variants WHERE asset_id=$1 ORDER BY locale`, assetID)
+		`SELECT v.asset_id, v.locale, v.blob_key, v.status, v.mime_type, v.size_bytes, v.properties, v.created_at, v.updated_at
+		 FROM asset_variants v JOIN assets a ON a.id = v.asset_id
+		 WHERE v.asset_id=$1 AND a.project_id=$2 ORDER BY v.locale`, assetID, projectID)
 	if err != nil {
 		return nil, fmt.Errorf("list asset variants: %w", err)
 	}
