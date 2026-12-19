@@ -210,7 +210,9 @@ func (s *Server) HandleAssetUploadURL(c *echo.Context) error {
 }
 
 // grantBlobUpload answers an upload-URL request for a content-addressed blob.
-// A blob already stored is reported as existing. Otherwise a client that
+// A blob that is stored and that an asset or variant of the request's
+// workspace names (WorkspaceHoldsBlob) is reported as existing. Any other
+// blob, one stored for another workspace included, gets a grant. A client that
 // sends the checksum headers gets a URL the store accepts only for the bytes
 // the key names; any other client gets an unsigned URL, and the bytes are
 // checked when the asset or variant is registered. A store with no presigned
@@ -220,12 +222,19 @@ func (s *Server) grantBlobUpload(c *echo.Context, key, checksum string) error {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "blob_key is not a sha256 digest"})
 	}
 	ctx := c.Request().Context()
-	exists, err := s.BlobStore.Exists(ctx, key)
+	wsID, _ := c.Get("workspace_id").(string)
+	held, err := s.ContentStore.WorkspaceHoldsBlob(ctx, wsID, key)
 	if err != nil {
 		return serverErr(c, err)
 	}
-	if exists {
-		return c.JSON(http.StatusOK, UploadURLResponse{Exists: true})
+	if held {
+		exists, err := s.BlobStore.Exists(ctx, key)
+		if err != nil {
+			return serverErr(c, err)
+		}
+		if exists {
+			return c.JSON(http.StatusOK, UploadURLResponse{Exists: true})
+		}
 	}
 	if signer, ok := s.BlobStore.(blobverify.ChecksumUploader); ok && checksum == checksumSHA256 {
 		url, headers, err := signer.GenerateChecksumUploadURL(ctx, key, corestorage.SignOptions{})

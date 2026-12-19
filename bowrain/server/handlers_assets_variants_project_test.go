@@ -73,9 +73,10 @@ func TestAssetVariants_BelongToTheAssetsProject(t *testing.T) {
 		require.Len(t, got, 1)
 		assert.Equal(t, "cccc000100000000000000000000000000000000000000000000000000000000", got[0].BlobKey)
 	})
-	t.Run("a blob that is stored already is not signed for upload", func(t *testing.T) {
+	t.Run("a blob the workspace stores already is not signed for upload", func(t *testing.T) {
 		ref, err := bs.Upload(ctx, []byte("stored content"), storage.UploadOptions{})
 		require.NoError(t, err)
+		require.NoError(t, srv.ContentStore.StoreAsset(ctx, pid, "main", &venue.Asset{BlobKey: ref.Key, MimeType: "image/png"}))
 		rec := call(t, http.MethodPost, own.ID+"/variants/upload-url", `{"blob_key":"`+ref.Key+`"}`)
 		require.Equal(t, http.StatusOK, rec.Code)
 		var resp UploadURLResponse
