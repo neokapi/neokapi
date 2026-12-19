@@ -17,6 +17,10 @@ import (
 // the one that was read: another write replaced it.
 var ErrBlobChanged = errors.New("blob changed since it was read")
 
+// ErrNotContentKey is returned for a key that is not a lowercase SHA-256 hex
+// digest. No store is read or written for such a key.
+var ErrNotContentKey = errors.New("key is not a sha256 digest")
+
 // ErrContentMismatch is returned when a blob's bytes do not hash to its key.
 var ErrContentMismatch = errors.New("blob content does not match its key")
 
@@ -64,6 +68,9 @@ func Read(ctx context.Context, bs storage.BlobStore, key string) ([]byte, error)
 }
 
 func check(ctx context.Context, bs storage.BlobStore, key string, keep bool) ([]byte, error) {
+	if !IsContentKey(key) {
+		return nil, ErrNotContentKey
+	}
 	var (
 		rc  io.ReadCloser
 		tag string

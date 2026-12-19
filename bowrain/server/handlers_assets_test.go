@@ -69,7 +69,7 @@ func TestAssetCRUDEndpoints(t *testing.T) {
 	pid := createTestProjectForAssets(t, e, token)
 
 	// Create asset (workspace-scoped: /api/v1/:ws/:pid/assets/:ref).
-	body := `{"blob_key":"deadbeef12345678","mime_type":"image/png","filename":"diagram.png","size_bytes":1024,"item_name":"doc.docx"}`
+	body := `{"blob_key":"1111111111111111111111111111111111111111111111111111111111111111","mime_type":"image/png","filename":"diagram.png","size_bytes":1024,"item_name":"doc.docx"}`
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/test/"+pid+"/assets/main", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", auth)
@@ -80,7 +80,7 @@ func TestAssetCRUDEndpoints(t *testing.T) {
 	var asset AssetResponse
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &asset))
 	assert.NotEmpty(t, asset.ID)
-	assert.Equal(t, "deadbeef12345678", asset.BlobKey)
+	assert.Equal(t, "1111111111111111111111111111111111111111111111111111111111111111", asset.BlobKey)
 	assert.Equal(t, "image/png", asset.MimeType)
 	assert.Equal(t, "diagram.png", asset.Filename)
 	assetID := asset.ID
@@ -129,7 +129,7 @@ func TestAssetVariantEndpoints(t *testing.T) {
 	pid := createTestProjectForAssets(t, e, token)
 
 	// Create asset first (workspace-scoped).
-	body := `{"blob_key":"varianttest1234","mime_type":"image/png","filename":"logo.png"}`
+	body := `{"blob_key":"2222222222222222222222222222222222222222222222222222222222222222","mime_type":"image/png","filename":"logo.png"}`
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/test/"+pid+"/assets/main", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", auth)
@@ -142,7 +142,7 @@ func TestAssetVariantEndpoints(t *testing.T) {
 	assetID := asset.ID
 
 	// Create variant.
-	body = `{"locale":"fr-FR","blob_key":"frvariant5678","mime_type":"image/png","status":"draft","size_bytes":512}`
+	body = `{"locale":"fr-FR","blob_key":"3333333333333333333333333333333333333333333333333333333333333333","mime_type":"image/png","status":"draft","size_bytes":512}`
 	req = httptest.NewRequest(http.MethodPost, "/api/v1/test/"+pid+"/assets/main/"+assetID+"/variants", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", auth)
@@ -235,7 +235,7 @@ func TestAssetStreamScopedRoutes(t *testing.T) {
 	pid := createTestProjectForAssets(t, e, token)
 
 	// Create asset via workspace-scoped ref route (ref=main).
-	body := `{"blob_key":"streamscoped1234","mime_type":"image/png","filename":"stream.png"}`
+	body := `{"blob_key":"4444444444444444444444444444444444444444444444444444444444444444","mime_type":"image/png","filename":"stream.png"}`
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/test/"+pid+"/assets/main", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", auth)

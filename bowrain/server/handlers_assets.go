@@ -244,11 +244,16 @@ func (s *Server) grantBlobUpload(c *echo.Context, key, checksum string) error {
 	return c.JSON(http.StatusOK, UploadURLResponse{UploadURL: url})
 }
 
-// verifyStoredBlob refuses a registration whose stored blob does not hold the
-// bytes its key names, and removes that blob so the next push uploads the
+// verifyStoredBlob refuses a registration whose blob_key is not a SHA-256
+// digest, before any store access, or whose stored blob does not hold the
+// bytes its key names. It removes such a blob so the next push uploads the
 // right ones. A blob not stored yet is left to the existing flow. It returns
 // errAnswered once it has written a response.
 func (s *Server) verifyStoredBlob(c *echo.Context, key string) error {
+	if !isContentHash(key) {
+		_ = c.JSON(http.StatusBadRequest, ErrorResponse{Error: "blob_key is not a sha256 digest"})
+		return errAnswered
+	}
 	if s.BlobStore == nil {
 		return nil
 	}
@@ -288,7 +293,7 @@ func (s *Server) HandleCreateAsset(c *echo.Context) error {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "mime_type is required"})
 	}
 	if err := s.verifyStoredBlob(c, req.BlobKey); err != nil {
-		return nil
+		return err
 	}
 
 	asset := &venue.Asset{
@@ -425,7 +430,7 @@ func (s *Server) HandleCreateVariant(c *echo.Context) error {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "blob_key is required"})
 	}
 	if err := s.verifyStoredBlob(c, req.BlobKey); err != nil {
-		return nil
+		return err
 	}
 
 	variant := &venue.AssetVariant{

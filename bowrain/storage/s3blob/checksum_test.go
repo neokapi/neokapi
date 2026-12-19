@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"io"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -28,8 +29,10 @@ func keyOf(data []byte) string {
 // upload could.
 func putRaw(t *testing.T, s *Store, key string, data []byte) {
 	t.Helper()
-	_, err := s.client.PutObject(t.Context(), &s3.PutObjectInput{
-		Bucket: aws.String(s.bucket), Key: aws.String(s.objectKey(key)), Body: bytes.NewReader(data),
+	objKey, err := s.objectKey(key)
+	require.NoError(t, err)
+	_, err = s.client.PutObject(t.Context(), &s3.PutObjectInput{
+		Bucket: aws.String(s.bucket), Key: aws.String(objKey), Body: bytes.NewReader(data),
 	})
 	require.NoError(t, err)
 }
@@ -164,4 +167,34 @@ func TestVerifyRead_LeavesACorrectCopyThatLandsDuringTheCheck(t *testing.T) {
 	_, err := blobverify.Read(ctx, racing, key)
 	require.ErrorIs(t, err, blobverify.ErrContentMismatch)
 	assert.Equal(t, good, readAll(t, s, key), "the correct copy written during the check is kept")
+}
+
+// Every store call refuses a key that is not a SHA-256 digest, so no caller
+// can name an object outside the content-addressed tree; the verified read
+// refuses one before reading or deleting anything.
+func TestStore_RefusesANonDigestKey(t *testing.T) {
+	s := newS3Store(t)
+	ctx := t.Context()
+	good := []byte("an object beside the one a bad key would reach")
+	key := keyOf(good)
+	putRaw(t, s, key, good)
+
+	for _, bad := range []string{"../" + key, "x/../" + key, strings.ToUpper(key), "manifest-1.json", ""} {
+		_, err := s.Download(ctx, bad)
+		require.ErrorIs(t, err, blobverify.ErrNotContentKey, "Download %q", bad)
+		_, _, err = s.DownloadTagged(ctx, bad)
+		require.ErrorIs(t, err, blobverify.ErrNotContentKey, "DownloadTagged %q", bad)
+		_, err = s.Exists(ctx, bad)
+		require.ErrorIs(t, err, blobverify.ErrNotContentKey, "Exists %q", bad)
+		require.ErrorIs(t, s.Delete(ctx, bad), blobverify.ErrNotContentKey, "Delete %q", bad)
+		require.ErrorIs(t, s.DeleteTagged(ctx, bad, "etag"), blobverify.ErrNotContentKey, "DeleteTagged %q", bad)
+		_, err = s.GenerateUploadURL(ctx, bad, storage.SignOptions{})
+		require.ErrorIs(t, err, blobverify.ErrNotContentKey, "GenerateUploadURL %q", bad)
+		_, err = s.GenerateDownloadURL(ctx, bad, storage.SignOptions{})
+		require.ErrorIs(t, err, blobverify.ErrNotContentKey, "GenerateDownloadURL %q", bad)
+		_, err = blobverify.Read(ctx, s, bad)
+		require.ErrorIs(t, err, blobverify.ErrNotContentKey, "blobverify.Read %q", bad)
+		require.ErrorIs(t, blobverify.Verify(ctx, s, bad), blobverify.ErrNotContentKey, "blobverify.Verify %q", bad)
+	}
+	assert.Equal(t, good, readAll(t, s, key), "nothing was deleted")
 }

@@ -384,6 +384,9 @@ func (s *Server) HandleSyncPushCommit(c *echo.Context) error {
 	// the only check between a client-supplied hash and the worker that
 	// resolves it.
 	for _, chunk := range manifest.Chunks {
+		if !isContentHash(chunk.Hash) {
+			return apiErr(c, http.StatusBadRequest, fmt.Sprintf("chunk %d: hash is not a sha256 digest", chunk.Index))
+		}
 		exists, err := s.BlobStore.Exists(c.Request().Context(), chunk.Hash)
 		if err != nil || !exists {
 			return apiErr(c, http.StatusBadRequest, fmt.Sprintf("chunk %d (hash %s) not found in storage", chunk.Index, chunk.Hash))
