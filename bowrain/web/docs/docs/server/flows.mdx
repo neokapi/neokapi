@@ -1,7 +1,7 @@
 ---
 title: Server-side flows
 sidebar_position: 12
-description: Server-side flows run the same processing pipelines as the CLI, as part of a convergence run or from an automation rule, reading content from the workspace and writing results back with no local CLI.
+description: Server-side flows run the same processing pipelines as the CLI, as part of a `kapi up` run or from an automation rule, reading content from the workspace and writing results back with no local CLI.
 ---
 
 import { PhaseFlow, SwimlaneDiagram } from "@neokapi/docs-shared";
@@ -13,7 +13,7 @@ local checkout and no CLI. It runs the same pipelines as kapi, over the blocks
 the server stores.
 
 A flow runs on the server in two ways: as the flow a
-[convergence run](/the-loop) drives, or from an automation rule's `run_flow`
+[run of the loop](/the-loop) drives, or from an automation rule's `run_flow`
 action. Either way it runs in the background, reads the project's blocks,
 streams them through its tools and writes the results back.
 

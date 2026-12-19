@@ -3,7 +3,7 @@ id: push-and-pull
 sidebar_position: 2
 title: "Push, pull and the sync tree"
 description: "Architecture decision: how a checkout and a server exchange a project. A push compares the checkout's scan with the server's tree, uploads content-addressed chunks and commits one manifest. The manifest contains content, declared context, decisions, terms and context operations. A pull reads translations and decisions back in pages and writes them through the pull gate."
-keywords: [push, pull, sync tree, record hash, scope, manifest, chunk, ingest, freshness ref, compare-and-swap, pull gate, last known, release tag, server venue, architecture decision, neokapi]
+keywords: [push, pull, sync tree, record hash, scope, manifest, chunk, ingest, freshness ref, compare-and-swap, pull gate, last known, release tag, server protocol, architecture decision, neokapi]
 ---
 
 import { SwimlaneDiagram } from "@neokapi/docs-shared";
@@ -379,7 +379,7 @@ server stores context and content together.
 
 ## Related {#related}
 
-- [The server venue](the-server-venue.md)
+- [Server protocol](server-protocol.md)
 - [Streams and previews](streams-and-previews.md)
 - [Block state and the decision record](../context/block-state-and-decisions.md)
 - [Freshness and the composite ref](../context/freshness.md)
@@ -390,4 +390,4 @@ server stores context and content together.
 
 ## Implementation notes {#implementation-notes}
 
-- [The server venue wire](../../implementation/server/server-wire.md#push): the tree, ref, push and pull routes and their bodies, context objects and assets.
+- [The server protocol wire](../../implementation/server/server-wire.md#push): the tree, ref, push and pull routes and their bodies, context objects and assets.

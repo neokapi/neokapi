@@ -606,13 +606,13 @@ entries:
       - core/format/spec/spec.go
 
   # ── Server ──────────────────────────────────────────────────────────────
-  - ad: server/the-server-venue.md
+  - ad: server/server-protocol.md
     paths:
       # the error body and its permanence rule
       - host/venue/client/statuserror.go
       # the parts a server says it applies beside content
       - host/venue/client/pushparts.go
-      # the source-connector routes a venue plugin serves
+      # the source-connector routes a server plugin serves
       - core/venue/connector/*.go
       # the server binding a recipe declares
       - host/venue/schema/server.go

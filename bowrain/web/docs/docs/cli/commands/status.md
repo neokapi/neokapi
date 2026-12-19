@@ -6,7 +6,7 @@ sidebar_position: 2
 # kapi status
 
 Show where the project stands: per-scope coverage against the ship gates and,
-on a connected project, the server delta and the venue `kapi up` would run on.
+on a connected project, the server delta and whether `kapi up` would run locally or on the server.
 The same coverage and ship states appear on the project dashboard in the
 browser. `kapi status` always exits `0`, because a locale that is behind is
 pending work.
@@ -51,10 +51,10 @@ two more lines:
   compare with the workspace's, so you see a divergence before a push reports
   it.
 
-### The venue {#the-venue}
+### Local or remote {#the-venue}
 
 Where `kapi up` would run the loop, `server` or `local`, with the recipe's
-`server.converge` policy, and a note when the venue is degraded (a server is
+`server.converge` policy, and a note when the remote run is unavailable (a server is
 declared but the bowrain plugin is missing).
 
 ## Options {#options}
@@ -77,7 +77,7 @@ from a checkout and a site reading the server agree. See
 ## Examples {#examples}
 
 ```bash
-# The coverage grid, the server delta and the venue
+# The coverage grid, the server delta and where kapi up runs
 kapi status
 
 # One locale
