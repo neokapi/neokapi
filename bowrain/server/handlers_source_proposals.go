@@ -414,7 +414,7 @@ func (s *Server) completeSourceProposalTasksOf(ctx context.Context, workspaceID,
 		if !ids[t.Data["proposal_id"]] {
 			continue
 		}
-		if err := s.TaskStore.Complete(ctx, t.ID, completedBy); err != nil {
+		if err := s.TaskStore.Complete(ctx, t.WorkspaceID, t.ID, completedBy); err != nil {
 			slog.ErrorContext(ctx, "source-proposal: failed to close the review task; it stays open",
 				"task", t.ID, "proposal", t.Data["proposal_id"], "error", err)
 		}

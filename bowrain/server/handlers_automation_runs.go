@@ -1,16 +1,39 @@
 package server
 
 import (
+	"database/sql"
 	"errors"
 	"net/http"
 
 	"github.com/labstack/echo/v5"
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/event"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 )
 
+// runInRoute checks perm, then loads the run the path names within the
+// project the path names. A run of another project answers 404, the same as
+// an id that does not exist. A nil run means the response has been written
+// and the error is the handler's result.
+func (s *Server) runInRoute(c *echo.Context, perm platauth.Permission) (*bstore.AutomationRun, error) {
+	if err := s.requirePermission(c, perm); err != nil {
+		return nil, err
+	}
+	run, err := s.AutomationRunStore.GetProjectRun(c.Request().Context(), projectParam(c), c.Param("runId"))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, c.JSON(http.StatusNotFound, ErrorResponse{Error: "automation run not found"})
+	}
+	if err != nil {
+		return nil, serverErr(c, err)
+	}
+	return run, nil
+}
+
 // HandleListAutomationRuns returns automation runs for a project.
 func (s *Server) HandleListAutomationRuns(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.AutomationRunStore == nil {
 		return c.JSON(http.StatusOK, map[string]any{"runs": []any{}})
 	}
@@ -35,14 +58,12 @@ func (s *Server) HandleGetAutomationRun(c *echo.Context) error {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "automation runs not configured"})
 	}
 
-	runID := c.Param("runId")
-
-	run, err := s.AutomationRunStore.GetRun(c.Request().Context(), runID)
-	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+	run, err := s.runInRoute(c, platauth.PermViewContent)
+	if run == nil {
+		return err
 	}
 
-	steps, err := s.AutomationRunStore.ListSteps(c.Request().Context(), runID)
+	steps, err := s.AutomationRunStore.ListSteps(c.Request().Context(), run.ID)
 	if err != nil {
 		return serverErr(c, err)
 	}
@@ -62,8 +83,11 @@ func (s *Server) HandleListAutomationRunSteps(c *echo.Context) error {
 		return c.JSON(http.StatusOK, map[string]any{"steps": []any{}})
 	}
 
-	runID := c.Param("runId")
-	steps, err := s.AutomationRunStore.ListSteps(c.Request().Context(), runID)
+	run, err := s.runInRoute(c, platauth.PermViewContent)
+	if run == nil {
+		return err
+	}
+	steps, err := s.AutomationRunStore.ListSteps(c.Request().Context(), run.ID)
 	if err != nil {
 		return serverErr(c, err)
 	}
@@ -79,10 +103,14 @@ func (s *Server) HandleListStepLogs(c *echo.Context) error {
 		return c.JSON(http.StatusOK, map[string]any{"logs": []any{}})
 	}
 
+	run, err := s.runInRoute(c, platauth.PermViewContent)
+	if run == nil {
+		return err
+	}
 	stepID := c.Param("stepId")
 	limit, _ := pageParams(c, 100, maxListPageSize)
 
-	logs, err := s.AutomationRunStore.ListLogs(c.Request().Context(), stepID, limit)
+	logs, err := s.AutomationRunStore.ListLogs(c.Request().Context(), run.ID, stepID, limit)
 	if err != nil {
 		return serverErr(c, err)
 	}
@@ -103,8 +131,11 @@ func (s *Server) HandleCancelAutomationRun(c *echo.Context) error {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "automation runs not configured"})
 	}
 
-	runID := c.Param("runId")
-	switch err := s.runManager.CancelRun(c.Request().Context(), runID, "cancelled by user"); {
+	run, err := s.runInRoute(c, platauth.PermManageAutomation)
+	if run == nil {
+		return err
+	}
+	switch err := s.runManager.CancelRun(c.Request().Context(), run.ID, "cancelled by user"); {
 	case err == nil:
 	case errors.Is(err, event.ErrRunNotCancellable):
 		return apiErr(c, http.StatusConflict, "the run has already finished")
