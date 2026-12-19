@@ -1,8 +1,10 @@
 package jobs
 
 import (
+	"encoding/json"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -194,4 +196,46 @@ func TestAMoveTakesTheLaterVerdictNotTheLaterWrite(t *testing.T) {
 		got[d.ItemName+"/"+d.Unit] = d.ReviewState
 	}
 	assert.Equal(t, venue.ReviewStateRejected, got["screens/Rule.json/h1"])
+}
+
+// A record as a pull returns it carries its verdict time in one form, UTC to
+// the microsecond, and comes back through the wire unchanged. Pushed back with
+// a new verdict, it is taken; so is the same instant written in another form.
+func TestAPulledVerdictTimeRoundTrips(t *testing.T) {
+	for name, rewrite := range map[string]func(string) string{
+		"as pulled": func(at string) string { return at },
+		"in another zone and with fewer digits": func(at string) string {
+			parsed, err := time.Parse(time.RFC3339Nano, at)
+			require.NoError(t, err)
+			return parsed.In(time.FixedZone("", 2*3600)).Format(time.RFC3339Nano)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := newMovedProject(t)
+			p.rejectHello(t, beforeMov)
+
+			pulled, _, err := p.deps.ContentStore.(store.DecisionChangesReader).ListUnitDecisionsSince(t.Context(), movedPID, "main", 0)
+			require.NoError(t, err)
+			var held venue.UnitDecision
+			for _, d := range pulled {
+				if d.ItemName == beforeMov && d.Unit == "hello" {
+					held = d
+				}
+			}
+			require.Regexp(t, `^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z$`, held.VerdictAt)
+			wire, err := json.Marshal(held)
+			require.NoError(t, err)
+			var back venue.UnitDecision
+			require.NoError(t, json.Unmarshal(wire, &back))
+			require.Equal(t, held.VerdictAt, back.VerdictAt)
+
+			approval := helloRecord(beforeMov, "Bonjour", model.TargetStatusEstablished, staleAt)
+			approval.VerdictAt = rewrite(back.VerdictAt)
+			report := p.push(t, treePush{actor: "u-reviewer", mayReview: true, send: []string{beforeMov},
+				files:     map[string][]*model.Block{beforeMov: {hello("Bonjour", model.TargetStatusEstablished), bye()}},
+				decisions: []venue.UnitDecision{approval}})
+			assert.Empty(t, report.Refusals)
+			assert.Equal(t, venue.ReviewStateApproved, p.heldRecord(t, beforeMov).ReviewState)
+		})
+	}
 }

@@ -3,6 +3,7 @@ package jobs
 import (
 	"context"
 	"fmt"
+	"time"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/convergence"
@@ -42,7 +43,7 @@ func (g *pushGovernor) keepNewerVerdicts(ctx context.Context, tx platstore.PushA
 	for _, d := range decisions {
 		ref := unitVariantRef{item: d.ItemName, unit: d.Unit, variant: d.Variant}
 		prior, inLedger := ledger[ref]
-		if inLedger && d.VerdictAt != "" && d.VerdictAt == prior.VerdictAt {
+		if inLedger && d.VerdictAt != "" && sameVerdictTime(d.VerdictAt, prior.VerdictAt) {
 			current[ref] = true
 		}
 		if !inLedger || !platstore.VerdictChanged(prior, d) || !staleVerdict(prior, d) {
@@ -112,10 +113,26 @@ func (g *pushGovernor) keepNewerVerdicts(ctx context.Context, tx platstore.PushA
 // the venue holds for its unit, prior.
 func staleVerdict(prior, d venue.UnitDecision) bool {
 	if d.VerdictAt != "" {
-		return d.VerdictAt != prior.VerdictAt
+		return !sameVerdictTime(d.VerdictAt, prior.VerdictAt)
 	}
 	return d.CarriesVerdict() && prior.ReviewState == venue.ReviewStateRejected &&
 		platstore.SameWording(prior, d)
+}
+
+// sameVerdictTime reports whether two verdict times name one instant. The
+// venue writes every time in one form (store.FormatVerdictAt), and a producer
+// sends back what it read; a producer that rewrote the time, in another zone or
+// with fewer digits, still names the same instant. An empty time names none.
+func sameVerdictTime(a, b string) bool {
+	if a == "" || b == "" {
+		return false
+	}
+	ta, errA := time.Parse(time.RFC3339Nano, a)
+	tb, errB := time.Parse(time.RFC3339Nano, b)
+	if errA != nil || errB != nil {
+		return a == b
+	}
+	return ta.Equal(tb)
 }
 
 // approvesAnyTarget reports whether a pushed block states a translation at a
