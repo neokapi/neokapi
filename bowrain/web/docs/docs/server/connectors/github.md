@@ -140,7 +140,7 @@ curl -X POST "$SERVER/api/v1/<workspace>/connectors/<connector-id>/deliveries" \
 The App commits the files on the delivery branch, on top of `base`, and opens
 or refreshes the one pull request from that branch, so the pull request merges
 them into the branch as it stands. `base` must be a commit of the tracked
-branch. The token's member needs to manage connectors.
+branch. The token's member needs to manage connectors on the project the repository belongs to.
 
 Bowrain answers `202 Accepted` with the delivery's `id` and delivers the files
 in the background, so a large delivery is not cut short by a timeout on the
