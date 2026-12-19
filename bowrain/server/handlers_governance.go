@@ -246,8 +246,14 @@ func (s *Server) HandleAddGroupBinding(c *echo.Context) error {
 			return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "project not in this workspace"})
 		}
 	}
-	if _, err := s.AuthStore.GetRoleTemplate(c.Request().Context(), wsID, req.RoleID); err != nil {
+	tmpl, err := s.AuthStore.GetRoleTemplate(c.Request().Context(), wsID, req.RoleID)
+	if err != nil {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid role_id"})
+	}
+	// Binding a role to a team grants its permissions to every member of the
+	// team, so the caller must hold them as a role grant requires.
+	if err := s.requireGrantWithinCaller(c, tmpl.Permissions); err != nil {
+		return err
 	}
 	b := &platauth.GroupRoleBinding{
 		GroupID:     c.Param("gid"),

@@ -328,33 +328,74 @@ func (s *PostgresAuthStore) AddMember(ctx context.Context, workspaceID, userID s
 	return nil
 }
 
-func (s *PostgresAuthStore) RemoveMember(ctx context.Context, workspaceID, userID string) error {
+// RemoveMember removes a membership. Only an owner (byOwner) removes an owner,
+// and the last owner is never removed. Both conditions are part of the
+// statement, so they hold against a concurrent change to the member's role.
+func (s *PostgresAuthStore) RemoveMember(ctx context.Context, workspaceID, userID string, byOwner bool) error {
 	res, err := s.audited(ctx).ExecContext(ctx,
-		`DELETE FROM workspace_members WHERE workspace_id=$1 AND user_id=$2`,
-		workspaceID, userID)
+		`WITH owners AS (`+lockOwners+`)
+		 DELETE FROM workspace_members
+		 WHERE workspace_id=$1 AND user_id=$2
+		   AND (role <> 'owner' OR $3)
+		   AND (role <> 'owner' OR (SELECT count(*) FROM owners) > 1)`,
+		workspaceID, userID, byOwner)
 	if err != nil {
 		return fmt.Errorf("remove member: %w", err)
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		return errors.New("membership not found")
+		return s.unchangedMember(ctx, workspaceID, userID, "", byOwner)
 	}
 	return nil
 }
 
-func (s *PostgresAuthStore) UpdateRole(ctx context.Context, workspaceID, userID string, role platauth.Role) error {
+// lockOwners selects the workspace's owners ($1 or the statement's workspace
+// parameter) and locks their rows. Two changes that would each leave one owner
+// run one after the other: the second re-reads the owners the first left.
+const lockOwners = `SELECT user_id FROM workspace_members WHERE workspace_id = $1 AND role = 'owner' FOR UPDATE`
+
+// unchangedMember explains a membership change that changed no row: the
+// member is not one of the workspace's, the change makes or changes an owner
+// and the caller is not one, or the change would leave the workspace with no
+// owner. newRole is the role a role change sets, empty for a removal.
+func (s *PostgresAuthStore) unchangedMember(ctx context.Context, workspaceID, userID string, newRole platauth.Role, byOwner bool) error {
+	var role string
+	err := s.db.QueryRowContext(ctx,
+		`SELECT role FROM workspace_members WHERE workspace_id=$1 AND user_id=$2`,
+		workspaceID, userID).Scan(&role)
+	if errors.Is(err, sql.ErrNoRows) {
+		return errors.New("membership not found")
+	}
+	if err != nil {
+		return fmt.Errorf("read membership: %w", err)
+	}
+	if !byOwner && (platauth.Role(role) == platauth.RoleOwner || newRole == platauth.RoleOwner) {
+		return ErrOwnerOnly
+	}
+	return ErrLastOwner
+}
+
+// UpdateRole sets a member's workspace role. Only an owner (byOwner) makes an
+// owner or changes an owner's role, and the last owner keeps the role. The
+// conditions are part of the statement, so they hold against a concurrent
+// change to the member's role.
+func (s *PostgresAuthStore) UpdateRole(ctx context.Context, workspaceID, userID string, role platauth.Role, byOwner bool) error {
 	if !platauth.ValidRoles[role] {
 		return fmt.Errorf("invalid role: %s", role)
 	}
 	res, err := s.audited(ctx).ExecContext(ctx,
-		`UPDATE workspace_members SET role=$1 WHERE workspace_id=$2 AND user_id=$3`,
-		string(role), workspaceID, userID)
+		`WITH owners AS (`+lockOwners+`)
+		 UPDATE workspace_members SET role=$3
+		 WHERE workspace_id=$1 AND user_id=$2
+		   AND ((role <> 'owner' AND $3 <> 'owner') OR $4)
+		   AND (role <> 'owner' OR $3 = 'owner' OR (SELECT count(*) FROM owners) > 1)`,
+		workspaceID, userID, string(role), byOwner)
 	if err != nil {
 		return fmt.Errorf("update role: %w", err)
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		return errors.New("membership not found")
+		return s.unchangedMember(ctx, workspaceID, userID, role, byOwner)
 	}
 	return nil
 }
