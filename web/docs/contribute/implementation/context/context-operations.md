@@ -88,7 +88,7 @@ Every write of a voice profile records an `edit` with a `VoiceEdit`. The
 `VoiceEdit` contains the profile id, the fields that changed, the previous
 profile as YAML, and a fingerprint of the profile after the write. Dropping
 the edit restores the previous profile, but only if nothing has written the
-profile since. A hosted venue records the same operation in the transaction
+profile since. A server records the same operation in the transaction
 that writes the profile.
 
 An `import` has an `ImportSource` and one evidence entry. The `ImportSource`
@@ -305,7 +305,7 @@ prefix, from an index on the kind). Contest detection compares only rules that
 share a form. With 13,000 other operations and 500 to 800 context operations,
 sixteen concurrent agents record an observation with a p99 of 32 ms.
 
-## Admission at a venue {#admission-at-a-venue}
+## Admission on the server {#admission-at-a-venue}
 
 This section gives the detail for
 [Admission](../../architecture/context/context-operations.md#admission),
@@ -314,7 +314,7 @@ This section gives the detail for
 
 ### Log transaction {#the-log-transaction}
 
-A venue runs admission on a log transaction (`contextop.LogTx`: `Select` and
+A server runs admission on a log transaction (`contextop.LogTx`: `Select` and
 `Put`). On the server, `admission.Admit` writes three things in one
 transaction: the segment, a verdict for each suggestion, and a judgement for
 each admitted governed operation. This works the same on PostgreSQL and
@@ -325,7 +325,7 @@ Every append takes the workspace's lock first, before a store's own lock and
 before any project's lock. So two appends never wait on each other in
 opposite orders.
 
-Admission is the only code at the venue that writes a project's log. A test
+Admission is the only code on the server that writes a project's log. A test
 (`TestOnlyAdmissionWritesTheContextLog`) walks the server's source. It fails
 on a store put of context objects, a verdict or a first segment outside the
 package that is allowed to make them. So a new write path that bypasses
@@ -334,7 +334,7 @@ admission fails the test.
 ### Governance write ids {#governance-write-ids}
 
 The id of a governance write must sort after its base. Its instant may be at
-most ten minutes after the venue's clock. Admission rejects a later id with
+most ten minutes after the server's clock. Admission rejects a later id with
 `contextop.RefusedOrder`.
 
 ### Co-authorship filters {#co-authorship-filters}
@@ -346,19 +346,19 @@ shows both counts.
 
 ### Opening a project's log {#opening-a-projects-log}
 
-A project has a log from the moment the venue creates it. In the transaction
-that creates the project, the venue does two things:
+A project has a log from the moment the server creates it. In the transaction
+that creates the project, the server does two things:
 
 - It creates the project's context key, or keeps the identity given by the
   checkout that creates the project.
 - It opens the log with its own segment, under the server's mark. The segment
   contains one `workspace.OpCreateProject` operation.
 
-An older project without a key and a log gets both once, when the venue
-starts. The venue then brings its workspace's rows to the logs
+An older project without a key and a log gets both once, when the server
+starts. The server then brings its workspace's rows to the logs
 (see below). Running the pass again writes nothing.
 
-The venue rejects a terms or voice write that reaches no project with a log
+The server rejects a terms or voice write that reaches no project with a log
 (`termslog.ErrNoProject`, `voicewrite.ErrNoProject`, 409). This happens in a
 workspace with no project, or when the write is limited to projects without a
 key. Such a write would have no effect, and the store writes no row of its
@@ -373,12 +373,12 @@ terms there.
 The rows contain exactly what the admitted, judged operations of the logs fold
 to. Some rows have no admitted operation behind them. Examples are rows
 written before every write was recorded, or while a project of the workspace
-had no log. The venue drops such rows when it brings the rows to the logs, for
-terms and voice alike. The venue records nothing on its own account to keep
+had no log. The server drops such rows when it brings the rows to the logs, for
+terms and voice alike. The server records nothing on its own account to keep
 such a row. A person can restore it with a write that admission judges, such
 as a manager's push.
 
-At start, the venue rebuilds the rows of each workspace whose logs contain an
+At start, the server rebuilds the rows of each workspace whose logs contain an
 object that no reader accepts under the server's writer name
 (`UntrustedServerWorkspaces`). This is either an object stored without a mark
 before the server marked its own objects, or an operation under the mark that
@@ -394,7 +394,7 @@ refers to it (`workspace.Sync`). For an operation without a marker, the
 checkout keeps its own verdict next to the segment. Every reader of the
 checkout's log applies that verdict. The verdict stays on the checkout: the
 checkout records it as already present on the remote, so no push sends it.
-Its id sorts just after the operation it refers to. So a later venue verdict
+Its id sorts just after the operation it refers to. So a later server verdict
 that reinstates the operation sorts after it and applies. kapi rejects a pull
 from a governing remote through a projector that cannot report which kinds
 the remote judges. No push may write under `judged/`.

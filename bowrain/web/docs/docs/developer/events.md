@@ -5,7 +5,7 @@ sidebar_position: 13
 
 # Event System and Automation
 
-Architecture: [Events and automation](/developer/architecture/events) and [Convergence](/developer/architecture/convergence).
+Architecture: [Events and automation](/developer/architecture/events) and [The update loop](/developer/architecture/convergence).
 
 The event system provides pub/sub for reacting to content changes, triggering
 automation rules, and delivering webhooks. In a deployment the bus runs on
@@ -13,8 +13,8 @@ Redis Streams (`BOWRAIN_EVENT_BACKEND=redis`), shared by the server and the
 worker; the in-process `ChannelEventBus` below backs single-process
 development and tests.
 
-The convergence run events and stream states a client reads follow the server
-venue contract in [Convergence on the server](https://neokapi.github.io/next/contribute/architecture/server/server-convergence).
+The run events and stream states a client reads follow the server
+protocol in [The update loop on the server](https://neokapi.github.io/next/contribute/architecture/server/server-convergence).
 
 ## EventBus {#eventbus}
 
@@ -165,7 +165,7 @@ Automation chains are tracked via `CausationID`. If a chain exceeds the maximum 
 
 The server publishes `quality.gate.fail` and `quality.gate.pass` from the ship
 gate (`bowrain/server/shipgate_events.go`). Each time it derives a project's
-ship states, on a dashboard or ship-feed read and when a convergence run ends,
+ship states, on a dashboard or ship-feed read and when a run ends,
 it compares each language's gates (`store.ShipGateResults`) with the failures
 it has already announced, which the content store keeps in `ship_gate_failures`:
 

@@ -315,7 +315,7 @@ voice that the recipe binds. It passes the voice to
 of the framework's single precedence chain
 ([Voice profiles](/contribute/architecture/context/voice-profiles)). So an
 explicit per-call profile still takes precedence over the recipe, and a project
-governed from a venue orders its bindings in the same way. The point's channel
+governed from a server orders its bindings in the same way. The point's channel
 is passed next to it as `CollectionConfig[PropertyChannel]`, and
 `ResolveProfile` applies the override.
 
@@ -324,13 +324,13 @@ are sent on the sync wire: `project.ProductAxis` (`"product"`) with the profile
 name, and `project.ChannelAxis` (`"channel"`) with the channel. The default
 point renders as nil. For a collection, a push sends the merged point
 (structural plus declared axes), its voice binding, and its preview host if the
-venue extension declares one. So both venues resolve the same voice for the
+server extension declares one. So a local run and a remote run resolve the same voice for the
 same content.
 
 A profile's `termstore:` is not sent. It refers to a store on this machine, and
-a local store has no meaning for a venue that manages terminology from a
+a local store has no meaning for a server that manages terminology from a
 shared vocabulary. If a recipe binds a terms store per profile
-(`KapiProject.BindsTermsByProfile`) and also binds a venue, kapi prints a
+(`KapiProject.BindsTermsByProfile`) and also binds a server, kapi prints a
 warning at run time (`host.WarnUnsyncedCoordinates`, called by `kapi run`,
 `kapi up` and `RunFlowAllLocales`). The warning says that the binding applies
 to local runs only, and the run continues.
@@ -405,7 +405,7 @@ two collections governed by one profile share a group. A recipe where nothing
 binds a channel produces exactly one group: the single, unsplit run.
 
 The instant is fixed once per run (`App.GovernanceInstant`, shared by every
-converge worker). So a long pass cannot cross a validity boundary midway. The
+worker in the run). So a long pass cannot cross a validity boundary midway. The
 first fallback per run is printed on stderr as
 `governance: profile "x" expired <date>; governing with …`, deduplicated by
 `App.NoteGovernance`. `kapi context search` includes the same sentence in its
@@ -447,13 +447,13 @@ settings shown above:
 
 - `flow` (string): the flow `kapi up` runs, a built-in name or a key in
   `flows:`. Empty means `kapi run` requires an explicit flow.
-- `materialize` (`manual` | `on-converge`): whether the convergence loop
+- `materialize` (`manual` | `on-converge`): whether the update loop
   delivers the target-language files. `manual`, the default, leaves delivery
   to `kapi merge` or `kapi up --materialize`. `on-converge` writes a locale's
   files only when all its gated scopes are shippable. It keeps a held-back
   locale's drafts in the workspace home (`core/workhome`) until a delivery
   writes them.
-- `jobs` (int): how many target languages one `kapi up` pass converges
+- `jobs` (int): how many target languages one `kapi up` pass brings up to date
   concurrently; `up --jobs` overrides per run.
 - `translate_after` (`written` | `established` | `none`): the source status a
   block must reach before its translations are produced. `written` is the
@@ -577,7 +577,7 @@ writer's encoding. Preset selection is resolved separately, through
 `resolver.ResolveFormatConfig`, before the reader opens. `AllowedTools()`
 filters the tool registry to built-ins and declared plugins.
 
-## Extensions and the venue {#extensions-and-the-venue}
+## Extensions and the server {#extensions-and-the-venue}
 
 The framework does not interpret a plugin's keys. Unknown YAML keys go into
 `Extras map[string]yaml.Node` (with `yaml:",inline"`) on `KapiProject`,
@@ -595,26 +595,26 @@ monolingual project. `requires:` (a map of plugin name to semver constraint)
 controls loading. A recipe with `requires: { myplugin: "^1.0" }` fails to load
 in a binary that has not registered the `myplugin` extension.
 
-One of those keys may be the project's **convergence venue**. This is a server
+One of those keys may bind the project to a **remote server**. This is a server
 that stores the content memory, runs the loop on organisation keys, and has a
 review queue. The framework reads exactly two fields of it, `url:` and
-`converge:`. To find the venue, it queries the registry for the extension that
-*is* the venue, and does not look for a key by name. An `Extension` registered
+`converge:`. To find the server binding, it queries the registry for the extension that
+*is* the server binding, and does not look for a key by name. An `Extension` registered
 with `Venue: true` takes that role. A plugin manifest declares it as
 `"venue": true` on a schema extension.
 
 - `KapiProject.Venue()` returns the `VenueBinding{Key, URL, Converge}` of the
-  first registered venue extension in the recipe.
-- `VenueKey()` returns the registered venue key without a recipe. So a message
+  first registered server extension in the recipe.
+- `VenueKey()` returns the registered server key without a recipe. So a message
   about a missing block can still give the block to add.
 - `IsVenueKey(name)` tests one key.
 
-The native CLI registers the `server:` venue from a discovered plugin
+The native CLI registers the `server:` key from a discovered plugin
 manifest. The desktop and the server plugin import `host/venue/schema`,
 which also registers the typed decoder for `preview` at collection scope.
 `pluginhost.RegisterSchemaExtensions` keeps a decoder that the same group
 already registered. Without any registration, `KapiProject.Venue()`
-reports no convergence venue for that key.
+reports no remote server for that key.
 
 Context sync uses a separate lookup. `project.RecipeVenue` reads
 `server.url` and `server.stream` directly from the recipe. The project URL
@@ -826,11 +826,11 @@ For [the project model](../../architecture/context/project-model.md):
 | The single locked save | `project.Edit`, `project.SetField` (through `core/yamledit`); a stale read returns `project.ErrRecipeChanged` |
 | Minting an id | `core/project.NewID`, from `crypto/rand` |
 | The identity everything is keyed on | `KapiProject.Identity()`, the workspace's `ProjectKey`, the scope tuple `host.ProjectScope`; a recipe with neither id nor name is keyed by `workspace.KeyForCheckout` |
-| Adopting a venue's key | `host.App.AdoptProjectID`; a rejected adoption returns `host.IdentityConflictError` |
+| Adopting a server's key | `host.App.AdoptProjectID`; a rejected adoption returns `host.IdentityConflictError` |
 | Target path expansion | `core/project.ResolveTargetPath` |
 | Unknown-key capture | the inline `Extras` map on `KapiProject`, `Defaults`, `Collection` and `ContentItem` |
 | Extension schemas | `coreproj.RegisterExtensionGroup`, called at `init()`; a near-miss key is reported by `KapiProject.KeyWarnings` |
-| The venue extension | registered with `Venue: true`; the framework reads it through `KapiProject.Venue()` |
+| The server extension | registered with `Venue: true`; the framework reads it through `KapiProject.Venue()` |
 | Sync wire and client | `core/venue`, `host/venue` |
 | Project settings on a push | `core/venue.ProjectSettings`; a rejected setting returns a `venue.SettingRefusal` |
 | The store interface | `Store`, `Session` and `Capabilities` in `core/blockstore`; one block at a time is `GetBlock` |

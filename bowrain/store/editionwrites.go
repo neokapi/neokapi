@@ -412,15 +412,21 @@ func (r *writeRecorder) writers(ctx context.Context, item string, writes []venue
 }
 
 // blocks maps each of the units the venue holds in item to its row.
+// blocksOfUnitsQuery reads the blocks n units name in one item. It states that the
+// unit is not empty, so that a generic plan can take the partial unique index
+// idx_blocks_source_id (see blockOfUnitQuery).
+func blocksOfUnitsQuery(n int) string {
+	return `SELECT source_id, id FROM blocks
+		WHERE project_id=$1 AND stream=$2 AND item_name=$3 AND source_id <> ''
+		  AND source_id IN (` + placeholderList("pg", 4, n) + `)`
+}
+
 func (r *writeRecorder) blocks(ctx context.Context, item string, units []string) (map[string]string, error) {
 	out := map[string]string{}
 	for chunk := range chunked(units, writeLookupChunk) {
 		args := []any{r.projectID, r.stream, item}
 		args = append(args, anyStrings(chunk)...)
-		rows, err := r.tx.QueryContext(ctx,
-			`SELECT source_id, id FROM blocks
-			 WHERE project_id=$1 AND stream=$2 AND item_name=$3 AND source_id IN (`+placeholderList("pg", 4, len(chunk))+`)`,
-			args...)
+		rows, err := r.tx.QueryContext(ctx, blocksOfUnitsQuery(len(chunk)), args...)
 		if err != nil {
 			return nil, fmt.Errorf("resolve the blocks of %s: %w", item, err)
 		}

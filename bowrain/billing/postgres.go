@@ -470,8 +470,7 @@ func (s *PgBillingStore) DeductCredits(ctx context.Context, workspaceID string, 
 	if refID != "" {
 		var charged bool
 		if err := tx.QueryRowContext(ctx,
-			`SELECT EXISTS(SELECT 1 FROM credit_ledger
-			 WHERE workspace_id = $1 AND operation = $2 AND reference_id = $3)`,
+			chargedQuery,
 			workspaceID, op, refID).Scan(&charged); err != nil {
 			return fmt.Errorf("check existing deduction: %w", err)
 		}
@@ -604,6 +603,18 @@ func (s *PgBillingStore) CheckCredits(ctx context.Context, workspaceID string) (
 	return planRemaining + nonExpiringRemaining, nil
 }
 
+// chargedQuery and grantedQuery look a reference up in its partial unique
+// index (credit_ledger_usage_ref, credit_ledger_purchase_ref), which covers
+// only rows with a reference. A cached statement runs as a generic plan, where
+// the reference parameter has no known value, so each query states that the
+// reference is not empty; without that the planner cannot take the index.
+const (
+	chargedQuery = `SELECT EXISTS(SELECT 1 FROM credit_ledger
+		WHERE workspace_id = $1 AND operation = $2 AND reference_id = $3 AND reference_id <> '')`
+	grantedQuery = `SELECT EXISTS(SELECT 1 FROM credit_ledger
+		WHERE workspace_id = $1 AND reference_id = $2 AND reference_id <> '' AND operation = 'purchase')`
+)
+
 // GrantPurchasedCredits grants one purchased credit pack, exactly once per Stripe
 // checkout, and records its billing event — all in a single transaction keyed on
 // referenceID (the Stripe session id).
@@ -630,8 +641,7 @@ func (s *PgBillingStore) GrantPurchasedCredits(ctx context.Context, workspaceID 
 	// Already granted for this checkout? A duplicate delivery lands here.
 	var already bool
 	if err := tx.QueryRowContext(ctx,
-		`SELECT EXISTS(SELECT 1 FROM credit_ledger
-		 WHERE workspace_id = $1 AND reference_id = $2 AND operation = 'purchase')`,
+		grantedQuery,
 		workspaceID, referenceID).Scan(&already); err != nil {
 		return false, fmt.Errorf("check existing grant: %w", err)
 	}

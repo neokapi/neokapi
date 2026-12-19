@@ -234,7 +234,7 @@ The bundler plugin still extracts, and kapi reads what it wrote:
 # 1. Extract: the bundler plugin writes one catalog per source file under i18n/src/.
 vp neokapi-i18n extract
 
-# 2. Converge: run the project's flow over every target language in the recipe,
+# 2. Update: run the project's flow over every target language in the recipe,
 #    looping until each locale clears its ship gate or waits for review.
 kapi up
 

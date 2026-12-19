@@ -150,7 +150,7 @@ func TestRunManager_LogsOnSteps(t *testing.T) {
 	require.Len(t, steps, 1)
 
 	// Should have "Starting action" + "Action completed" logs.
-	logs, err := store.ListLogs(ctx, steps[0].ID, 10)
+	logs, err := store.ListLogs(ctx, steps[0].RunID, steps[0].ID, 10)
 	require.NoError(t, err)
 	assert.GreaterOrEqual(t, len(logs), 2)
 	assert.Equal(t, "Starting action: notify", logs[0].Message)
@@ -235,7 +235,7 @@ func TestRunManager_CompleteStep_ClosesSelfReportingAction(t *testing.T) {
 	assert.Contains(t, step.Error, "flow not found")
 	assert.NotNil(t, step.EndedAt)
 	assert.Equal(t, bstore.RunStatusPartial, run.Status)
-	logs, err := store.ListLogs(ctx, step.ID, 10)
+	logs, err := store.ListLogs(ctx, step.RunID, step.ID, 10)
 	require.NoError(t, err)
 	var failedLine bool
 	for _, l := range logs {

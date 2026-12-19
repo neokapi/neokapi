@@ -3,7 +3,7 @@ id: streams-and-previews
 sidebar_position: 3
 title: "Streams and previews"
 description: "Architecture decision: a server stores a project's content per stream. Main is the default stream. Every other stream has a parent and a branch point. A preview push writes a preview stream that stores a proposed change on top of main. The server drafts nothing with AI in a preview stream unless a member turns drafting on, and removes the stream when its pull request or merge request ends."
-keywords: [stream, main, branch point, base cursor, release tag, preview stream, preview push, pull request, merge request, drafting, forge, server venue, architecture decision, neokapi]
+keywords: [stream, main, branch point, base cursor, release tag, preview stream, preview push, pull request, merge request, drafting, forge, server protocol, architecture decision, neokapi]
 ---
 
 import { StreamDiagram } from "@neokapi/docs-shared";
@@ -44,7 +44,7 @@ A checkout resolves its stream once per command, in this order:
 
 1. the `--stream` flag;
 2. the `KAPI_STREAM` environment variable;
-3. the recipe's venue `stream:` field, unless it is `$auto` or empty;
+3. the `stream:` field of the recipe's server block, unless it is `$auto` or empty;
 4. the CI environment or the git branch of the checkout;
 5. `main`.
 
@@ -126,7 +126,7 @@ The server processes a preview stream like any other stream, except that it
 drafts nothing with AI by default. Content memory recycles matching
 translations, and the checks run. Work that needs a draft is held with the
 reason `drafting_off`
-([Convergence on the server](server-convergence.md#stream-state)). This held
+([The update loop on the server](server-convergence.md#stream-state)). This held
 work uses no attempts and never becomes work for a person.
 
 A member with permission to manage the project's streams can turn drafting on
@@ -182,9 +182,9 @@ properties set when a stream is created, and are not separate kinds.
 ## Related {#related}
 
 - [Push, pull and the sync tree](push-and-pull.md)
-- [Convergence on the server](server-convergence.md)
+- [The update loop on the server](server-convergence.md)
 - [Freshness and the composite ref](../context/freshness.md)
 
 ## Implementation notes {#implementation-notes}
 
-- [The server venue wire](../../implementation/server/server-wire.md#streams): the stream and tag routes, and how long an idle preview stream lives.
+- [The server protocol wire](../../implementation/server/server-wire.md#streams): the stream and tag routes, and how long an idle preview stream lives.

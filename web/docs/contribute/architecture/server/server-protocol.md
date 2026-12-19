@@ -1,19 +1,19 @@
 ---
-id: the-server-venue
+id: server-protocol
 sidebar_position: 1
-title: "The server venue"
-description: "Architecture decision: the server contract that lets a project converge, review and deliver on a server. The contract is the Apache code in core/venue and host/venue. It covers the recipe binding, the venue plugin routes, the HTTP wire, sign-in, and how a client detects what a server supports."
-keywords: [server venue, venue, core/venue, host/venue, venue plugin, sign-in, device authorization, PKCE, refresh token, claim token, workspace, project, error envelope, architecture decision, neokapi]
+title: "Server protocol"
+description: "Architecture decision: the server contract that lets a project run the update loop, review and deliver on a server. The contract is the Apache code in core/venue and host/venue. It covers the recipe binding, the server plugin routes, the HTTP wire, sign-in, and how a client detects what a server supports."
+keywords: [server protocol, remote, core/venue, host/venue, server plugin, sign-in, device authorization, PKCE, refresh token, claim token, workspace, project, error envelope, architecture decision, neokapi]
 ---
 
 import { SwimlaneDiagram } from "@neokapi/docs-shared";
 
-# The server venue
+# Server protocol
 
 ## Summary {#summary}
 
-A **server venue** is a server that a project's recipe connects to. The
-server stores the project's content for each stream and runs the convergence
+A **remote server** is a server that a project's recipe connects to. The
+server stores the project's content for each stream and runs the update
 loop on the team's shared keys. It also stores reviewers' decisions and can
 publish the project's translations for builds to read. kapi can process the
 same project on one machine without a server. A server adds the shared state a
@@ -51,14 +51,14 @@ different results.
 
 ### Plugin and wire contracts {#two-contracts}
 
-A **venue plugin** handles project transfers and server runs. The native
+A **server plugin** handles project transfers and server runs. The native
 CLI and desktop also include an HTTP client for context sync. The same
 project URL identifies the server in both cases.
 
 <SwimlaneDiagram
   actors={[
     { label: "kapi", sub: "checkout", role: "io" },
-    { label: "Venue plugin", sub: "subprocess", role: "tool" },
+    { label: "Server plugin", sub: "subprocess", role: "tool" },
     { label: "Server", sub: "workspace project", role: "translate" },
   ]}
   messages={[
@@ -75,7 +75,7 @@ project URL identifies the server in both cases.
   without starting the plugin. See [the remote layout](../../implementation/context/workspace-storage.md#sharing-through-a-remote).
 - **Transfer content.** kapi discovers a plugin from its manifest. The
   source connector serves `push` and `pull`. The plugin contributes
-  `server-up` for [convergence on the server](server-convergence.md).
+  `server-up` for [the update loop on the server](server-convergence.md).
   It also supplies the server information shown by `status` and `ls`.
 
 The [HTTP contract](../../implementation/server/server-wire.md) lets another
@@ -92,7 +92,7 @@ unchanged.
 | Reads and writes the project's files; the writer is responsible for format fidelity | Stores each stream's blocks, translations and assets |
 | The recipe is authoritative for structure and governance | Stores the governance a push contains and resolves it the same way a checkout does ([the context store and graph](../context/context-store-and-graph.md#hosted-venue-governance)) |
 | Scans files and declares the items it read | Assigns each item its identity and keeps it across renames |
-| Gates every translation it writes ([Push, pull and the sync tree](push-and-pull.md#the-pull-gate)) | Drafts, recycles and checks on its own keys ([Convergence on the server](server-convergence.md)) |
+| Gates every translation it writes ([Push, pull and the sync tree](push-and-pull.md#the-pull-gate)) | Drafts, recycles and checks on its own keys ([The update loop on the server](server-convergence.md)) |
 | Records decisions in the workspace log | Is authoritative for the verdicts it accepts ([Block state and the decision record](../context/block-state-and-decisions.md#a-venue-is-authoritative-for-what-it-accepts)) |
 | Falls back to the last known translations, then to source | Publishes delivery bundles ([Content delivery](content-delivery.md)) |
 
@@ -108,8 +108,8 @@ Two rules follow from the split:
 
 The `server:` block in the recipe connects the checkout to a project.
 [The project model](../context/project-model.md#converging-somewhere-else)
-distinguishes the context backend from the convergence venue. The
-convergence binding has two fields.
+distinguishes the context backend from the server where runs happen. The
+server binding has two fields.
 
 - `url:` the project's compound URL. `<server>/<workspace>/<project>`
   identifies a project in a workspace. `<server>/projects/<project>` identifies
@@ -121,7 +121,7 @@ convergence binding has two fields.
 
 The extension also has a `stream:` field, the stream a checkout syncs with
 ([Streams and previews](streams-and-previews.md#choosing-a-stream)). A recipe
-without a venue block is a local project, regardless of the environment. An
+without a server block is a local project, regardless of the environment. An
 environment variable can redirect a connected recipe to another server for
 development. An environment variable never connects a local recipe.
 
@@ -237,9 +237,9 @@ unavailable. The codes kapi branches on are listed in the
 
 - [Push, pull and the sync tree](push-and-pull.md)
 - [Streams and previews](streams-and-previews.md)
-- [Convergence on the server](server-convergence.md)
+- [The update loop on the server](server-convergence.md)
 - [Content delivery](content-delivery.md)
-- [The plugin system](../engine/plugin-system.md): the venue
+- [The plugin system](../engine/plugin-system.md): the server
   extension and the source-connector routes.
 - [The project model](../context/project-model.md): project
   identity and the recipe binding.
@@ -248,4 +248,4 @@ unavailable. The codes kapi branches on are listed in the
 
 ## Implementation notes {#implementation-notes}
 
-- [The server venue wire](../../implementation/server/server-wire.md#base): prefixes, authorization, sign-in, projects and workspaces, errors and the fallbacks an older server triggers.
+- [The server protocol wire](../../implementation/server/server-wire.md#base): prefixes, authorization, sign-in, projects and workspaces, errors and the fallbacks an older server triggers.

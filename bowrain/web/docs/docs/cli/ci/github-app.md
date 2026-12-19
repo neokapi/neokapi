@@ -172,5 +172,5 @@ The server and the worker read the app id, key and webhook secret; set them on b
 
 - [The loop in CI](/cli/ci/overview): the surfaces map and when to prefer a pipeline
 - [GitHub / GitLab connector](/server/connectors/github): the full forge connector configuration reference
-- [Automation](/server/automation): the on-push convergence policy and server-side rules
+- [Automation](/server/automation): the on-push run policy and server-side rules
 - [Keeping content caught up](/the-loop): produce, promote, release

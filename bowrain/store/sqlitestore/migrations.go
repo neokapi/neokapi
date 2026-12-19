@@ -1679,6 +1679,20 @@ var storeMigrations = []storage.Migration{
 			ON CONFLICT DO NOTHING;
 		`,
 	},
+	{
+		Version:     69,
+		Description: "when each decision's verdict was recorded",
+		SQL: `
+			-- Mirrors bowrain/store/migrations.go version 106: when the
+			-- record's verdict last changed, as RFC 3339 text with
+			-- microseconds, or NULL where no time is known. SQLite has no
+			-- ADD COLUMN IF NOT EXISTS, so Apply adds it.
+		`,
+		Revision: "1",
+		Apply: func(ctx context.Context, tx *sql.Tx) error {
+			return addMissingColumns(ctx, tx, "unit_decisions", []string{"verdict_at TEXT"})
+		},
+	},
 }
 
 // addMissingColumns adds each column definition to table unless the table
