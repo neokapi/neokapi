@@ -295,3 +295,38 @@ func TestPushOutput_FormatText_RefusedVerdicts(t *testing.T) {
 		})
 	}
 }
+
+// The push report names the files that left and came back, and says what it
+// left alone. The line is bounded, and the JSON output lists every file.
+func TestPushOutput_FormatItems(t *testing.T) {
+	names := []string{"a.md", "b.md", "c.md", "d.md"}
+	for _, tc := range []struct {
+		name string
+		out  PushOutput
+		want string
+	}{
+		{"applied", PushOutput{Ingest: "applied", RetiredItems: names},
+			"Retired 4 files whose source is gone: a.md, b.md, c.md and 1 more\n"},
+		{"not yet applied", PushOutput{Ingest: "queued", RetiredItems: names[:1]},
+			"Retiring 1 file whose source is gone: a.md\n"},
+		{"dry run", PushOutput{DryRun: true, RetiredItems: names[:2]},
+			"Would retire 2 files whose source is gone: a.md, b.md\n"},
+		{"returned", PushOutput{ReturnedItems: names[:1]},
+			"Brought back 1 file with its translations: a.md\n"},
+		{"kept", PushOutput{KeptItems: names[:1]},
+			"Kept 1 file on the server that this checkout does not have: a.md\n"},
+		{"outside", PushOutput{OutsideRecipe: &venue.PushOutside{Count: 30, Items: names}},
+			"Left 30 files on the server that no pattern in kapi.yaml matches: a.md, b.md, c.md and 27 more\n"},
+	} {
+		var b bytes.Buffer
+		tc.out.FormatItems(&b)
+		if !strings.Contains(b.String(), tc.want) {
+			t.Errorf("%s: missing %q in %q", tc.name, tc.want, b.String())
+		}
+	}
+	var b bytes.Buffer
+	PushOutput{}.FormatItems(&b)
+	if b.Len() != 0 {
+		t.Errorf("nothing to say, got %q", b.String())
+	}
+}

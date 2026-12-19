@@ -23,7 +23,7 @@ func TestPushGovernor_IndexesEachVariantOfALanguage(t *testing.T) {
 		b.SetEdition(formal, model.Edition{Runs: text(formalText), Status: model.Status(model.TargetStatusTranslated)})
 		return b
 	}
-	g, err := newPushGovernor(t.Context(), nil, "p1", "main", "ws1", "en", "actor", nil, nil, nil, nil, nil)
+	g, err := newPushGovernor(t.Context(), nil, "p1", "main", "ws1", "en", "actor", nil, nil, nil, nil)
 	require.NoError(t, err)
 	g.indexRows("ui.json", []*venue.StoredBlock{{Block: withVariants("Enregistrer", "Veuillez enregistrer")}})
 	g.indexPushedTargets([]stagedGroup{{ItemName: "ui.json", Blocks: []*model.Block{withVariants("Enregistrer", "Enregistrez")}}})

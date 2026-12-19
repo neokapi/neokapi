@@ -157,6 +157,11 @@ type PushCommitRequest struct {
 	// gone; this is what says it. See core/venue.Tree.
 	Tree venue.Tree `json:"tree,omitempty"`
 
+	// WholeRecipe says the scope is the recipe's own, rather than the paths
+	// of a scoped push, so the venue can report the items it holds that no
+	// pattern of the recipe mentions (venue.PushOutside).
+	WholeRecipe bool `json:"whole_recipe,omitempty"`
+
 	// ContentModelEpoch is the generation this push wrote, recorded on the
 	// stream once the manifest commits.
 	ContentModelEpoch int `json:"content_model_epoch,omitempty"`
@@ -198,6 +203,7 @@ type pushSettings struct {
 	propertyKeys   []string
 	scope          venue.Scope
 	tree           venue.Tree
+	wholeRecipe    bool
 	allowDowngrade bool
 	writes         []venue.EditionWrite
 	source         model.LocaleID
@@ -262,6 +268,11 @@ func DeclareTree(scope venue.Scope, tree venue.Tree) PushOption {
 		s.scope = scope
 		s.tree = tree
 	}
+}
+
+// ForWholeRecipe says the declared scope is the whole recipe's.
+func ForWholeRecipe() PushOption {
+	return func(s *pushSettings) { s.wholeRecipe = true }
 }
 
 // CarryEditionWrites sends, beside the decisions, the last recorded write of
@@ -628,6 +639,7 @@ func (c *Client) Push(ctx context.Context, blocksByItem map[string][]*model.Bloc
 		BlockPropertyKeys: settings.propertyKeys,
 		Scope:             settings.scope,
 		Tree:              settings.tree,
+		WholeRecipe:       settings.wholeRecipe && len(settings.scope) > 0,
 		ContentModelEpoch: venue.ContentModelEpoch,
 		Terms:             settings.terms,
 		ContextObjects:    settings.ledger,

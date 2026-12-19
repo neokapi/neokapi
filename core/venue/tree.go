@@ -257,6 +257,38 @@ func (s Scope) Enumerated(declared Tree) Scope {
 	return out
 }
 
+// Mentions reports whether any pattern of the scope matches itemPath, an
+// exclusion included. A path no pattern mentions is one the declaration says
+// nothing about.
+func (s Scope) Mentions(itemPath string) bool {
+	for _, pat := range s {
+		if pat != "" && matchScope(strings.TrimPrefix(pat, "!"), itemPath) {
+			return true
+		}
+	}
+	return false
+}
+
+// Gone names, in path order, the items of held that the scope covers and
+// declared no longer has. A file that moved is not gone: its item is the same
+// document at another path.
+func Gone(held, declared Tree, scope Scope) []string {
+	moved := map[string]bool{}
+	for _, u := range reconcile.DocumentUnits(declared.Units(), held.Units()) {
+		if u.Kind != reconcile.New && u.Key != "" {
+			moved[u.Key] = true
+		}
+	}
+	var out []string
+	for _, p := range held.paths() {
+		if _, still := declared[p]; still || moved[held[p].ID] || !scope.Covers(p) {
+			continue
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
 // matchesAny reports whether pattern covers a path of tree.
 func matchesAny(pattern string, tree Tree) bool {
 	for p := range tree {

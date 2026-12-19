@@ -105,6 +105,12 @@ func (s *PostgresStore) ListUnitDecisionsOnUnits(ctx context.Context, projectID,
 // two arrays, so a push that names thousands is one query, and each is looked
 // up by the ledger's key.
 func (s *PostgresStore) UnitDecisionsOf(ctx context.Context, projectID, stream string, units []platstore.ItemUnit) ([]venue.UnitDecision, error) {
+	return unitDecisionsOn(ctx, s.db, projectID, stream, units)
+}
+
+// unitDecisionsOn is UnitDecisionsOf on q, which is the pool or one
+// transaction.
+func unitDecisionsOn(ctx context.Context, q Runner, projectID, stream string, units []platstore.ItemUnit) ([]venue.UnitDecision, error) {
 	if len(units) == 0 {
 		return nil, nil
 	}
@@ -113,7 +119,7 @@ func (s *PostgresStore) UnitDecisionsOf(ctx context.Context, projectID, stream s
 	for i, u := range units {
 		items[i], names[i] = u.ItemName, u.Unit
 	}
-	rows, err := s.db.QueryContext(ctx,
+	rows, err := q.QueryContext(ctx,
 		`WITH u AS MATERIALIZED (SELECT DISTINCT item, unit FROM unnest($3::text[], $4::text[]) AS u(item, unit))
 		SELECT `+decisionIndexColumns+` FROM u
 		JOIN items i ON i.project_id = $1 AND i.stream = $2 AND i.name = u.item

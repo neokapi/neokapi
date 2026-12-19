@@ -548,3 +548,28 @@ func TestPullRouteListsTheUnwrittenTranslations(t *testing.T) {
 		})
 	}
 }
+
+// TestPushRoutePrintsJSON pins `kapi push --json`: the route prints the
+// daemon's JSON report and no text. A daemon older than that report answers
+// with its counts, and the route prints those as JSON.
+func TestPushRoutePrintsJSON(t *testing.T) {
+	buildFakeDaemon(t)
+	proj := writeConnectorProject(t, filepath.Join(t.TempDir(), "proj"))
+	for _, tc := range []struct{ name, report, want string }{
+		{"the report", `{"blocks_pushed":1,"items_retired":1,"retired_items":["gone.json"]}`,
+			`{"blocks_pushed":1,"items_retired":1,"retired_items":["gone.json"]}`},
+		{"a daemon without one", "",
+			`{"blocks_pushed":0,"blocks_uploaded":0,"word_count":0,"files_scanned":0,"ingest":"","stream":"main"}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("KAPI_NO_PROJECT", "")
+			t.Setenv("KAPI_PROJECT", "")
+			t.Setenv("FAKE_DAEMON_PUSH_JSON", tc.report)
+			r := newConnectorRoute(t)
+			var err error
+			out := stdoutOf(t, func() { err = r.dispatch(t, "push", "-p", proj, "--json") })
+			require.NoError(t, err)
+			assert.JSONEq(t, tc.want, out)
+		})
+	}
+}
