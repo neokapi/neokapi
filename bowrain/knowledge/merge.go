@@ -9,6 +9,8 @@ import (
 
 	"github.com/neokapi/neokapi/terms/termtypes"
 
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/terms"
 )
@@ -83,6 +85,31 @@ type conceptSnapshot struct {
 	Concept   *termtypes.Concept          `json:"concept,omitempty"`
 	Relations []termtypes.ConceptRelation `json:"relations,omitempty"`
 	Deleted   bool                        `json:"deleted,omitempty"`
+	// Projects and Workspace record, on a deleted concept's snapshot, the
+	// project scope the concept had when it was deleted: the projects it was
+	// limited to, or Workspace for a concept of the whole workspace.
+	Projects  []string `json:"projects,omitempty"`
+	Workspace bool     `json:"workspace,omitempty"`
+}
+
+// Scope is the project scope a revision records for its concept: the
+// projects the concept is limited to, nil for a concept of the whole
+// workspace. known is false when the revision records no scope, as on the
+// snapshot of a deletion that recorded none.
+func (r *ConceptRevision) Scope() (projects []string, known bool) {
+	var snap conceptSnapshot
+	if r == nil || json.Unmarshal(r.Snapshot, &snap) != nil {
+		return nil, false
+	}
+	switch {
+	case snap.Concept != nil:
+		return platstore.ConceptProjects(*snap.Concept), true
+	case snap.Deleted && len(snap.Projects) > 0:
+		return snap.Projects, true
+	case snap.Deleted && snap.Workspace:
+		return nil, true
+	}
+	return nil, false
 }
 
 // MergeGate checks, before anything is written, that cs may merge: its
@@ -192,6 +219,13 @@ func (e *Engine) MergeChangeSet(ctx context.Context, workspaceID string, store S
 		return res, err
 	}
 
+	// The scope of each concept the change-set deletes, read before the
+	// deletion, goes into the deletion's revision.
+	deletedScope, err := deletedConceptScopes(ctx, live, ops)
+	if err != nil {
+		return res, err
+	}
+
 	// 3. Apply the checked operations in order.
 	actor := mergeActor(cs)
 	var events []MergeEvent
@@ -217,7 +251,7 @@ func (e *Engine) MergeChangeSet(ctx context.Context, workspaceID string, store S
 	touched := touchedConceptIDs(ops)
 	now := time.Now().UTC()
 	for _, cid := range touched {
-		snap, err := snapshotConcept(ctx, live, cid)
+		snap, err := snapshotConcept(ctx, live, cid, deletedScope[cid])
 		if err != nil {
 			return res, fmt.Errorf("snapshot concept %q: %w", cid, err)
 		}
@@ -449,19 +483,25 @@ func (r relationsAhead) deleteConcept(id string) {
 // snapshotConcept builds the revision snapshot for a concept after a merge: the
 // resulting concept plus its relations, or a tombstone when the change-set
 // deleted it.
-func snapshotConcept(ctx context.Context, tb terms.Terminology, conceptID string) (json.RawMessage, error) {
+func snapshotConcept(ctx context.Context, tb terms.Terminology, conceptID string, gone *termtypes.Concept) (json.RawMessage, error) {
 	snap := conceptSnapshot{ConceptID: conceptID}
-	if tb == nil {
+	tombstone := func() (json.RawMessage, error) {
 		snap.Deleted = true
+		if gone != nil {
+			snap.Projects = platstore.ConceptProjects(*gone)
+			snap.Workspace = len(snap.Projects) == 0
+		}
 		return json.Marshal(snap)
+	}
+	if tb == nil {
+		return tombstone()
 	}
 	c, ok, err := tb.GetConcept(ctx, conceptID)
 	if err != nil {
 		return nil, err
 	}
 	if !ok {
-		snap.Deleted = true
-		return json.Marshal(snap)
+		return tombstone()
 	}
 	cc := c
 	snap.Concept = &cc
@@ -471,6 +511,32 @@ func snapshotConcept(ctx context.Context, tb terms.Terminology, conceptID string
 	}
 	snap.Relations = rels
 	return json.Marshal(snap)
+}
+
+// deletedConceptScopes reads, before a merge applies anything, each concept
+// that ops delete and the store holds, keyed by concept id.
+func deletedConceptScopes(ctx context.Context, tb terms.Terminology, ops []ChangeSetOp) (map[string]*termtypes.Concept, error) {
+	out := map[string]*termtypes.Concept{}
+	if tb == nil {
+		return out, nil
+	}
+	for _, op := range ops {
+		if op.Op != OpConceptDelete {
+			continue
+		}
+		var p ConceptDeletePayload
+		if err := decodePayload(op, &p); err != nil {
+			return nil, err
+		}
+		c, ok, err := tb.GetConcept(ctx, p.ConceptID)
+		if err != nil {
+			return nil, fmt.Errorf("read concept %q before deleting it: %w", p.ConceptID, err)
+		}
+		if ok {
+			out[p.ConceptID] = &c
+		}
+	}
+	return out, nil
 }
 
 // opConceptEvent maps a concept/term/relation op to the domain event its
