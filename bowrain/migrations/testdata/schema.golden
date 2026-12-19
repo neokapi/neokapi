@@ -687,6 +687,7 @@ items.name text NOT NULL
 items.preview_html text NOT NULL DEFAULT ''::text
 items.project_id text NOT NULL
 items.properties text NOT NULL DEFAULT '{}'::text
+items.retired_at timestamp with time zone NULL
 items.stream text NOT NULL DEFAULT 'main'::text
 items.updated_at timestamp with time zone NOT NULL DEFAULT now()
 items.written_xid xid8 NOT NULL DEFAULT '0'::xid8
@@ -1865,6 +1866,7 @@ stream_members stream_members_pkey PRIMARY KEY (project_id, stream, user_id)
 stream_members stream_members_project_id_stream_fkey FOREIGN KEY (project_id, stream) REFERENCES streams(project_id, name) ON DELETE CASCADE
 stream_tags stream_tags_pkey PRIMARY KEY (id)
 stream_tags stream_tags_project_id_stream_fkey FOREIGN KEY (project_id, stream) REFERENCES streams(project_id, name) ON DELETE CASCADE
+streams streams_name_not_reserved CHECK ((name <> '~retired'::text)) NOT VALID
 streams streams_pkey PRIMARY KEY (project_id, name)
 streams streams_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 subscriptions subscriptions_pkey PRIMARY KEY (id)

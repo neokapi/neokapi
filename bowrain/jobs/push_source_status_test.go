@@ -327,16 +327,19 @@ func TestPushedApprovals_AnAPITokenCarriesNone(t *testing.T) {
 
 			assert.Equal(t, model.SourceStatusNew, storedSourceStatus(t, deps, pid))
 			assert.Equal(t, model.TargetStatusTranslated, storedTarget(t, deps, pid, item, "fr"))
+			var written []venue.VerdictTime
 			for _, variant := range []string{sourceLang, "fr"} {
 				d, held := heldDecision(t, deps, pid, "greeting", variant)
 				require.True(t, held, "the basis is kept for %s", variant)
 				assert.Empty(t, d.ReviewState)
 				assert.Empty(t, d.DecidedBy)
+				written = append(written, venue.VerdictTime{ItemName: item, Unit: "greeting", Variant: variant, VerdictAt: d.VerdictAt})
 			}
 			assert.Equal(t, venue.PushGovernance{Refusals: []venue.DecisionRefusal{
 				{Locale: sourceLang, Kind: venue.VerdictApproval, Reason: venue.RefusedTokenApproval, Count: 1},
 				{Locale: "fr", Kind: venue.VerdictApproval, Reason: venue.RefusedTokenApproval, Count: 1},
-			}}, jobGovernance(t, deps, "push-job-token"))
+			}, Verdicts: written}, jobGovernance(t, deps, "push-job-token"),
+				"the report names the time of each basis the push kept, so the checkout's next push names it")
 			assert.Empty(t, openApprovals(t, deps, pid), "a token's approval is not proposed")
 		})
 	}
@@ -411,7 +414,7 @@ func TestPushGovernor_KeepsTheSourceApprovalsItRefused(t *testing.T) {
 	staged := []stagedGroup{{ItemName: "en.json", Blocks: []*model.Block{b}}}
 	revision := venue.SourceRevision(b, sourceLang)
 
-	g, err := newPushGovernor(t.Context(), deps, pid, "main", "ws-1", sourceLang, "u-writer", nil, staged, nil, nil, nil)
+	g, err := newPushGovernor(t.Context(), deps, pid, "main", "ws-1", sourceLang, "u-writer", nil, staged, nil, nil)
 	require.NoError(t, err)
 	g.vetSources(staged)
 

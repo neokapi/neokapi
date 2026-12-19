@@ -224,6 +224,19 @@ func (r *ActivityRecorder) mapEventToActivity(ev platev.Event) *bstore.Activity 
 			"files_removed": "files_removed", "collections": "collections_count",
 			"source_proposed": "source_proposed",
 		})
+	case platev.EventItemsRetired:
+		// A push that also wrote content is one entry, which counts the files
+		// it removed.
+		if !platev.ChangesStreamContent(ev) {
+			return nil
+		}
+		a.Type = bstore.ActivityItemPushed
+		a.EntityType = "item"
+		a.EntityID = ev.Data["push_id"]
+		a.Kind = bstore.FeedKindPush
+		a.Stream = ev.Data["stream"]
+		a.Counts = countsOf(ev.Data, map[string]string{"files_removed": "count"})
+		a.Summary = "removed " + pluralCount(a.Counts["files_removed"], "file")
 	case platev.EventPushSentForReview:
 		// A push that changed no content and sent source approvals for
 		// review: a push entry carrying only the count it sent.

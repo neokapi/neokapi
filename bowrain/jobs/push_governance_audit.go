@@ -27,8 +27,8 @@ type pushCorrelation interface {
 
 // stageAudit writes, on the push's transaction, the audit intents of what the
 // push decided: one review.push_decided per language for the rungs it moved
-// (rungSummaryEvents), the source approvals it sent for review, and the
-// proposals its source writes lapsed. Once the push has committed,
+// (rungSummaryEvents), the source approvals it sent for review, the
+// proposals its source writes lapsed, and the files it found gone. Once the push has committed,
 // emitProposals publishes the same events, with the ids the outbox rows carry.
 //
 // Call it after the push's last block write and before the transaction
@@ -47,6 +47,7 @@ func (g *pushGovernor) stageAudit(ctx context.Context, tx platstore.PushApplier,
 	evs = append(evs, g.proposalEvents(projectID, stream)...)
 	evs = append(evs, LapsedSourceApprovalEvents("sync-worker", g.actor, lapses.All())...)
 	evs = append(evs, g.governance...)
+	evs = append(evs, g.retired...)
 	for i := range evs {
 		evs[i] = auditoutbox.Stamp(evs[i])
 	}

@@ -19,6 +19,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/admission"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/core/workspace"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
 )
@@ -358,7 +359,23 @@ func (s *Server) HandlePutContextObjects(c *echo.Context) error {
 		}
 	}
 	s.emitPushedContext(c, projectID, accepted)
+	// What waits for the pusher's review travels in a change-set, which the
+	// answer names.
+	waiting, err := s.proposeWaiting(c, projectID, key, p.Pusher().UserID)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	if waiting != nil && len(waiting.Waiting) > 0 {
+		return c.JSON(http.StatusOK, ContextObjectsPushResponse{Terms: waiting})
+	}
 	return c.NoContent(http.StatusNoContent)
+}
+
+// ContextObjectsPushResponse answers a push of context objects whose
+// operations wait for review: the change-set that holds them, and the
+// governed terms they change.
+type ContextObjectsPushResponse struct {
+	Terms *venue.PushTermsOutcome `json:"terms"`
 }
 
 // acceptedContext is what a push accepted by acceptContextBatch carries: the

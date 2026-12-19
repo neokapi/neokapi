@@ -138,17 +138,30 @@ func (l *contextLog) Select(ctx context.Context, q workspace.OpQuery) ([]workspa
 	// A suggestion a member who may make it pushed again was reinstated
 	// (admission): the member is who decided it, and the first pusher only
 	// recorded it.
-	decidedBy := map[string]string{}
+	// An operation that waited for review is decided by the member whose push
+	// sent it for review, once another member approves it.
+	decidedBy, sentBy := map[string]string{}, map[string]string{}
 	for _, op := range ops {
 		if op.Kind != workspace.OpGateVerdict || !verdicts[op.ID] {
 			continue
 		}
 		for _, id := range workspace.VerdictDemotes(op) {
 			delete(decidedBy, id)
+			delete(sentBy, id)
 		}
-		if by := workspace.VerdictReinstatedBy(op); by != "" {
-			for _, id := range workspace.VerdictReinstates(op) {
+		review, reviewBy := workspace.VerdictReview(op)
+		for _, id := range review {
+			if reviewBy != "" {
+				sentBy[id] = reviewBy
+			}
+		}
+		by := workspace.VerdictReinstatedBy(op)
+		for _, id := range workspace.VerdictReinstates(op) {
+			switch {
+			case by != "":
 				decidedBy[id] = by
+			case sentBy[id] != "":
+				decidedBy[id] = sentBy[id]
 			}
 		}
 	}

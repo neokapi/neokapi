@@ -556,6 +556,17 @@ record last written no later than the review. A fold of a moved file compares
 `verdict_at`; where either time is NULL, only a rejection replaces an approval
 of the same wording.
 
+The push report lists the `verdict_at` of each row the push wrote
+(`PushGovernance.Verdicts`), up to `venue.VerdictTimeLimit` with
+`verdicts_truncated` past it. A report that refuses nothing still carries the
+list. A checkout keeps the times in its own state, in the table
+`venue_verdict_time` (venue, item, unit, variant), where the venue column
+names the server URL, project and stream. The item and unit are the server's
+keys, so a time survives a rename of the checkout's own key. A pull writes the
+times it returns, a push writes the times its report lists, and a refusal
+writes the time of the record it returns. The table stays out of the committed
+shards: a time belongs to one checkout's view of one server.
+
 A server also keeps a decision after its content is removed. Removing a file
 from a checkout does not change the record, which still contains the decision.
 A project sends its record again only when that record's fold changes. A server

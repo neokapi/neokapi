@@ -768,6 +768,18 @@ func (s *EventEmittingStore) DecisionsComponent(ctx context.Context, projectID, 
 	return venue.DecisionsComponent(decisions), nil
 }
 
+var _ store.RetiredItemStore = (*EventEmittingStore)(nil)
+
+// RetiredAmong forwards the optional RetiredItemStore capability. A store
+// without it retires nothing.
+func (s *EventEmittingStore) RetiredAmong(ctx context.Context, projectID string, names []string) ([]string, error) {
+	rs, ok := s.inner.(store.RetiredItemStore)
+	if !ok {
+		return nil, nil
+	}
+	return rs.RetiredAmong(ctx, projectID, names)
+}
+
 var _ store.RejectionLedger = (*EventEmittingStore)(nil)
 
 // RecordRepeatedDrafts forwards the optional RejectionLedger capability. A

@@ -274,6 +274,10 @@ const (
 	// Item events
 	EventItemCreated EventType = "item.created"
 	EventItemDeleted EventType = "item.deleted"
+	// EventItemsRetired records the files a push to main found gone from the
+	// source. The items are hidden and keep their content, and return when
+	// the files do. One event names every file of the push.
+	EventItemsRetired EventType = "item.retired"
 
 	// Voice events
 	EventVoiceCheckStarted   EventType = "voice.check.started"
