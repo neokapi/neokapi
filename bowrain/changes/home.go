@@ -92,6 +92,10 @@ func (h *Home) write(ctx context.Context, ws store.BlockWriteStore) (*streamWrit
 		return h.w, nil
 	}
 	bw, err := ws.BeginBlockWrite(ctx, h.ProjectID, h.stream())
+	if errors.Is(err, store.ErrStreamBusy) {
+		return nil, &change.Error{Code: change.CodeBusy,
+			Message: "a push is being applied to this stream, so the change was not saved; try again in a moment"}
+	}
 	if err != nil {
 		return nil, err
 	}

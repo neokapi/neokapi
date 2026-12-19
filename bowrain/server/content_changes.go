@@ -124,10 +124,11 @@ func (sc *streamChange) recorder() changes.Recorder {
 func (sc *streamChange) apply(ctx context.Context, set change.Set, actor change.Actor) (*change.Result, error) {
 	ctx, _ = changes.WithChange(ctx, set.Note)
 	ctx = store.WithSourceApprovalLapses(ctx, &store.SourceApprovalLapses{})
-	res, err := sc.service().Apply(ctx, set, actor)
+	res, err := sc.service().Apply(sc.s.boundStreamWait(ctx), set, actor)
 	if err != nil {
 		return nil, err
 	}
+	refuseBusyDecisions(res)
 	sc.completed = sc.landed(ctx, res)
 	return res, nil
 }
@@ -140,12 +141,54 @@ func (sc *streamChange) apply(ctx context.Context, set change.Set, actor change.
 func (sc *streamChange) applyEach(ctx context.Context, set change.Set, actor change.Actor) (*change.Result, []change.Op, []changes.Refusal, error) {
 	ctx, _ = changes.WithChange(ctx, set.Note)
 	ctx = store.WithSourceApprovalLapses(ctx, &store.SourceApprovalLapses{})
-	res, ops, refused, err := changes.ApplyEach(ctx, sc.service(), set, actor)
+	res, ops, refused, err := changes.ApplyEach(sc.s.boundStreamWait(ctx), sc.service(), set, actor)
 	if err != nil {
 		return nil, nil, refused, err
 	}
+	refuseBusyDecisions(res)
 	sc.completed = sc.landed(ctx, res)
 	return res, ops, refused, nil
+}
+
+// boundStreamWait returns ctx for a write a person's request makes: it waits
+// for a push being applied to the stream no longer than the client waits for
+// an answer, and is then refused with nothing written. Work that outlives the
+// request takes the request's own context, which carries no bound.
+func (s *Server) boundStreamWait(ctx context.Context) context.Context {
+	wait := s.streamWait
+	if wait == 0 {
+		wait = store.StreamWait
+	}
+	return store.WithStreamWait(ctx, wait)
+}
+
+// streamTakesWrites waits as a request's write does for a push being applied
+// to the stream, and returns store.ErrStreamBusy when the wait runs out. It
+// writes nothing.
+func (s *Server) streamTakesWrites(ctx context.Context, projectID, stream string) error {
+	ws, ok := s.ContentStore.(store.BlockWriteStore)
+	if !ok {
+		return nil
+	}
+	w, err := ws.BeginBlockWrite(s.boundStreamWait(ctx), projectID, stream)
+	if err != nil {
+		return err
+	}
+	return w.Rollback()
+}
+
+// refuseBusyDecisions turns a result whose decisions all met a stream that was
+// busy into a refusal. The change service calls a decision refused after the
+// content landed a partial result; with no content in the change set and no
+// other decision recorded, nothing was written.
+func refuseBusyDecisions(res *change.Result) {
+	if res == nil || res.Status != change.SetPartial || changes.Busy(res) == nil {
+		return
+	}
+	if slices.ContainsFunc(res.Ops, func(op change.OpResult) bool { return op.Status == change.OpApplied }) {
+		return
+	}
+	res.Status = change.SetRefused
 }
 
 // landed does what a change set that landed asks of the rest of the server.
@@ -241,7 +284,9 @@ func requestSender(c *echo.Context) changeSender {
 // A refused change set writes nothing and is answered with the status its
 // first refusal's code maps to: 400 invalid, 404 not_found, 409 stale,
 // ambiguous or doc_changed, 422 guard, gate_failed or unsupported, 403
-// not_permitted, 413 budget_exceeded, 503 unreachable. A change set that
+// not_permitted, 413 budget_exceeded, 503 unreachable or busy. A busy answer
+// carries Retry-After: a push held the stream for longer than a request
+// waits, and the same change set can be sent again. A change set that
 // applied, previewed or partly landed is answered 200 with its status.
 //
 // POST /:ws/projects/:id/streams/:stream/changes
@@ -277,6 +322,15 @@ func (s *Server) HandleApplyChanges(c *echo.Context) error {
 	if res.Status == change.SetApplied || res.Status == change.SetPartial {
 		s.trackContentChange(sender.userID, proj.ID, set, res)
 		s.notifyNoteMentions(c, proj.ID, set, res)
+	}
+	return answerResult(c, res)
+}
+
+// answerResult answers a request with a change set's result. A refusal for a
+// busy stream says when to send the change set again.
+func answerResult(c *echo.Context, res *change.Result) error {
+	if res.Status == change.SetRefused && changes.Busy(res) != nil {
+		c.Response().Header().Set("Retry-After", streamRetryAfter)
 	}
 	return c.JSON(resultStatus(res), res)
 }
