@@ -997,11 +997,13 @@ func (s *Server) HandleGetMemoryEntries(c *echo.Context) error {
 }
 
 // requireMemoryProject answers 404 unless projectID names a project of the
-// request's workspace, and 403 unless the caller may view its content. A nil
-// return means neither was written.
+// request's workspace, and 403 unless the caller may view its content. It
+// returns nil only when it wrote nothing; after writing a response it returns
+// a non-nil error, so the handler stops.
 func (s *Server) requireMemoryProject(c *echo.Context, projectID string) error {
 	if s.ContentStore == nil {
-		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "content store not configured"})
+		_ = c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "content store not configured"})
+		return errAnswered
 	}
 	wsID, _ := c.Get("workspace_id").(string)
 	proj, err := s.ContentStore.GetProject(c.Request().Context(), projectID)
@@ -1009,7 +1011,8 @@ func (s *Server) requireMemoryProject(c *echo.Context, projectID string) error {
 		return serverErr(c, err)
 	}
 	if err != nil || proj == nil || wsID == "" || proj.WorkspaceID != wsID {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
+		_ = c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
+		return errAnswered
 	}
 	return s.requireLandingPermission(c, projectID, platauth.PermViewContent)
 }

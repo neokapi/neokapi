@@ -1,6 +1,8 @@
 package server
 
 import (
+	"bytes"
+	"encoding/json"
 	"net/http"
 	"testing"
 
@@ -16,7 +18,7 @@ const memoryList = "/api/v1/test/translation-memory?source_locale=en&target_loca
 // TestMemoryReads_ProjectOutsideTheWorkspace: a project_id that names a
 // project of another workspace is answered 404, with or without a stream.
 func TestMemoryReads_ProjectOutsideTheWorkspace(t *testing.T) {
-	s, token, _, _ := promotedEntry(t)
+	s, token, _, entry := promotedEntry(t)
 	addWorkspaceWithOwner(t, s, "ws-b", "wsb", "user-b", "b@example.com")
 	require.NoError(t, s.ContentStore.CreateProject(t.Context(), &platstore.Project{
 		ID: "p-other", Name: "Other", DefaultSourceLanguage: "en",
@@ -26,7 +28,21 @@ func TestMemoryReads_ProjectOutsideTheWorkspace(t *testing.T) {
 	for _, q := range []string{"&project_id=p-other", "&project_id=p-other&stream=feature"} {
 		rec := memoryReq(t, s, http.MethodGet, memoryList+q, token, "")
 		assert.Equal(t, http.StatusNotFound, rec.Code, q+": "+rec.Body.String())
+		assertOnlyRefusal(t, rec.Body.Bytes(), entry.ID)
 	}
+}
+
+// assertOnlyRefusal checks that body is one error object and carries no
+// memory entry: nothing was written after the refusal.
+func assertOnlyRefusal(t *testing.T, body []byte, entryID string) {
+	t.Helper()
+	assert.NotContains(t, string(body), entryID)
+	assert.NotContains(t, string(body), `"entries"`)
+	dec := json.NewDecoder(bytes.NewReader(body))
+	var refusal map[string]any
+	require.NoError(t, dec.Decode(&refusal), string(body))
+	assert.Contains(t, refusal, "error")
+	assert.False(t, dec.More(), "more than one JSON value in the response: %s", body)
 }
 
 // TestMemoryReads_SameWorkspaceStillWorks: the workspace's own project
@@ -46,7 +62,7 @@ func TestMemoryReads_SameWorkspaceStillWorks(t *testing.T) {
 // permission on the workspace, and narrowing it to a project needs view
 // permission on that project.
 func TestMemoryReads_NeedViewPermission(t *testing.T) {
-	s, ownerToken, _, _ := promotedEntry(t)
+	s, ownerToken, _, entry := promotedEntry(t)
 	ctx := t.Context()
 
 	memberToken := addWorkspaceMember(t, s, "member-mem", "member-mem@example.com", platauth.RoleMember)
@@ -54,13 +70,18 @@ func TestMemoryReads_NeedViewPermission(t *testing.T) {
 		WorkspaceID: "test-ws", SubjectType: platauth.DenySubjectUser, SubjectID: "member-mem",
 		DeniedPerms: platauth.PermViewContent,
 	}))
-	assert.Equal(t, http.StatusForbidden, do(t, s, http.MethodGet, memoryList, memberToken, ""))
-	assert.Equal(t, http.StatusForbidden, do(t, s, http.MethodGet, "/api/v1/test/translation-memory/count", memberToken, ""))
+	for _, path := range []string{memoryList, "/api/v1/test/translation-memory/count"} {
+		rec := memoryReq(t, s, http.MethodGet, path, memberToken, "")
+		assert.Equal(t, http.StatusForbidden, rec.Code, path)
+		assertOnlyRefusal(t, rec.Body.Bytes(), entry.ID)
+	}
 
 	require.NoError(t, s.AuthStore.CreateDenyRule(ctx, &platauth.DenyRule{
 		WorkspaceID: "test-ws", SubjectType: platauth.DenySubjectUser, SubjectID: "test-user",
 		ProjectID: "p-mem", DeniedPerms: platauth.PermViewContent,
 	}))
-	assert.Equal(t, http.StatusForbidden, do(t, s, http.MethodGet, memoryList+"&project_id=p-mem", ownerToken, ""))
+	rec := memoryReq(t, s, http.MethodGet, memoryList+"&project_id=p-mem", ownerToken, "")
+	assert.Equal(t, http.StatusForbidden, rec.Code)
+	assertOnlyRefusal(t, rec.Body.Bytes(), entry.ID)
 	assert.Equal(t, http.StatusOK, do(t, s, http.MethodGet, memoryList, ownerToken, ""))
 }
