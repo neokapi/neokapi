@@ -186,6 +186,87 @@ a pattern that matched no file, and each missing file git still tracks, as an
 exclusion (`!<path>`). The server applies the same rule to the patterns of a
 client that does not (`venue.Scope.Enumerated`).
 
+## Bases and merges {#bases-and-merges}
+
+This section implements
+[concurrent edits](../../architecture/server/push-and-pull.md#concurrent-edits).
+
+**What kapi keeps.** The checkout's work store (`core/state`) holds one row per
+block in a table `venue_block_base`, keyed by venue, item and unit like
+`venue_verdict_time`. A row holds digests, not text:
+
+| Column | Digest of |
+| --- | --- |
+| `record_hash` | the block, as `venue.RecordHash` computes it |
+| `source` | the source runs with their codes (`venue.SourceRevision`) |
+| `name`, `type` | the block's name and type |
+| `properties` | JSON object, one SHA-256 per declared property key |
+| `targets` | JSON object, one revision per language, as the server stamps a translation |
+
+An applied push writes the rows of the blocks it sent, from what it sent. A
+pull writes the `targets` entry of each translation it writes into a file, and
+fills the other columns from the block the page carries. A field with an open
+conflict keeps its old digest.
+
+**Init.** A server that merges lists `block_bases` in `parts`. kapi refuses to
+commit a content push to a server that does not. The request gains
+`sends_bases: true`. The server answers a request without it with 426 and the
+code `client_too_old`.
+
+**The block.** `SyncBlock` (`core/proto/sync/v1/sync.proto`) replaces
+`expected_hash` (field 17, now reserved) with `base` (field 19), a `BlockBase`
+message that carries the columns above. A block with no base row is sent
+without `base`.
+
+**Apply.** The worker reads the stored rows on the push's transaction, under
+the stream lock. For each pushed block
+that has a stored row:
+
+1. If the stored record hash equals `base.record_hash`, the pushed block lands.
+2. If it equals the pushed block's record hash, nothing changes.
+3. Otherwise each field is compared by digest: stored against base, and
+   pushed against base. The field takes the side that changed, or the shared
+   value when both sides hold the same one. When both changed to different
+   values, the stored value stays and a row in `block_conflicts` records the
+   clash. A block with no `base` treats every differing field as changed on
+   both sides.
+
+Undeclared properties are copied from the stored row before the merge, as
+they are now, so they never clash. Translations merge per language; their
+status and decision stay with the [verdict rules](../../architecture/server/push-and-pull.md#verdicts).
+A removed block whose stored row differs from its base stays and records a
+clash on the field `removed`.
+
+**The answer.** `PushStatusResponse` gains `merges`, a `venue.PushMerges`:
+
+| Field | Meaning |
+| --- | --- |
+| `merged` | `[{item, unit, fields}]`: blocks where at least one field took the server's value |
+| `conflicts` | `[{id, item, unit, field, locale, reason}]`, `reason` = `RefusedConcurrentEdit` |
+| `truncated` | the lists stop at the same limit as `governance.units` |
+
+kapi prints both lists in the push summary and records nothing for a field in
+`conflicts`. A pull page marks a block that has an open conflict with
+`conflicts: [{id, field, locale}]`, and the pull report and `kapi status` count
+them.
+
+**The store.** `block_conflicts` holds `id`, `project_id`, `stream`,
+`item_id`, `source_id`, `field`, `locale`, `base_value` (empty when the
+history lacks it), `server_value`, `pushed_value`, `pushed_by`, `push_id`,
+`created_at`, `status` (`open`, `resolved`), `resolved_by`, `resolution`
+(`server`, `pushed`, `edited`) and `resolved_at`. A unique index on the open
+rows of (`project_id`, `stream`, `source_id`, `field`, `locale`) keeps one
+open conflict per field; a later push updates `pushed_value` in place.
+
+**The review queue.** The server's review inbox
+counts open conflicts per project beside the proposed source changes, and the
+review queue lists them with the block in its container.
+`POST <P>/streams/<s>/conflicts/<id>/resolve` with
+`{"keep": "server" | "pushed" | "edited", "value": <runs, for edited>}` takes
+the stream's shared write lock, checks the permission of an edit to that
+field, writes the chosen value as an ordinary edit with its author in
+`block_history`, and closes the conflict.
+
 ## Retired items in the store {#retired-items}
 
 The PostgreSQL backend keeps a retired item's row on main with
@@ -393,6 +474,7 @@ A rejection has a JSON body `{"error": <code>, "message": <sentence>,
 
 | Code | Status | Meaning |
 | --- | --- | --- |
+| `client_too_old` | 426 | the push sends no block bases; update kapi |
 | `governance_moved` | 409 | a compare-and-swap failed; the body contains `component` |
 | `ai_unavailable` | 503 | the AI provider is down; `Retry-After` gives the time to retry |
 | `authorization_pending`, `slow_down`, `expired_token` | 4xx | device-grant polling, as defined in RFC 8628 |
@@ -409,6 +491,7 @@ mismatch, or a preview into the wrong stream kind. These rejections are 400 or
 | returns 404 or 405 to `POST …/tree` | sends the scope in the query |
 | fails the upload grant | uploads through the proxy route |
 | returns no `parts` at init | rejects a push that contains terms or context objects |
+| omits `block_bases` from `parts` | refuses to push content, and names the update the server needs |
 | omits `keeps_ids` for the terms it applied | sends the new concepts and relations again until a pull |
 | returns 404 or 405 to `…/context/objects/read` | reads objects one at a time |
 | returns no `position` for a list with `since` | compares the whole list on every pull |
