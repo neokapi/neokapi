@@ -69,6 +69,12 @@ Each writer follows from these rules:
   what the server produced. Those translations arrive as content, and the pull
   records their write in the block history. Where the source in the server's
   record is the source that the checkout has, the pull uses it as the basis.
+  The server names a record's item by path, and the pull files the record
+  under the document's key (`host.DocumentIndex.Key`), where the change
+  service files a decision made in the checkout. A pulled record replaces the
+  one under that key only when its `Updated` is later, compared as instants.
+  Each pull first moves records an earlier pull filed under a path to the key
+  (`WorkStore.RekeyAddresses`).
 - kapi writes a governing fingerprint read back from a content-memory bundle
   only to a decision.
 - If the server rejected a verdict, kapi withdraws it (a revocation entry),
@@ -154,8 +160,9 @@ extraction reads a document, the checkout's view records the document's
 content and its location (`project.DocumentAdopter`, implemented by the
 project pool). `WorkStore.AdoptDocuments` matches each read against the
 project's known documents. It moves the decisions filed under an address to
-the identity
-([document keys are recorded in the log](/contribute/architecture/context/block-state-and-decisions#document-keys-are-recorded-in-the-log)).
+the identity. Where the identity already holds a record for a unit, the record
+with the later `Updated` stays. At an equal or unknown time, the identity's
+record stays ([document keys are recorded in the log](/contribute/architecture/context/block-state-and-decisions#document-keys-are-recorded-in-the-log)).
 A run resolves the scope of every decision it records or reads through one
 `host.DocumentIndex`, read once from the store. A file that moves keeps its
 approvals. The path is the document's *address*. Where the project has no

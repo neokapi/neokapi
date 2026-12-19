@@ -14,6 +14,7 @@ import (
 	"github.com/neokapi/neokapi/core/formats"
 	"github.com/neokapi/neokapi/core/model"
 	coreproj "github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/reconcile"
 	"github.com/neokapi/neokapi/core/ref/refcache"
 	"github.com/neokapi/neokapi/core/registry"
 	"github.com/neokapi/neokapi/core/state"
@@ -129,7 +130,7 @@ func decisionsConnector(t *testing.T, a *host.App, proj *bproject.Project, srv *
 // and finds it has nothing new to record.
 func TestPull_DecisionsSurviveDeletingTheProjection(t *testing.T) {
 	const projectID = "proj-decisions"
-	key := state.Key{Scope: "locales/en.json", Unit: "greeting", Variant: model.Variant("fr")}
+	key := state.Key{Scope: reconcile.DocumentKeyFor("locales/en.json"), Unit: "greeting", Variant: model.Variant("fr")}
 
 	srv := newDecisionLedgerServer(t, projectID, []venue.UnitDecision{{
 		ItemName:    "locales/en.json",
