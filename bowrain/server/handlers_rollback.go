@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/labstack/echo/v5"
+	"github.com/neokapi/neokapi/bowrain/changes"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/core/store"
@@ -84,6 +85,9 @@ func (s *Server) applyReverts(ctx context.Context, c *echo.Context, pid, stream,
 	sender := requestSender(c)
 	sc := s.newStreamChange(ctx, c, proj, stream, wsID, c.Param("ws"), sender)
 	res, _, _, err := sc.applyEach(ctx, set, change.Actor{Kind: change.ActorPerson, Name: sender.userID})
+	if err == nil && changes.Busy(res) != nil {
+		return 0, store.ErrStreamBusy
+	}
 	if err != nil || res == nil || res.Status == change.SetRefused {
 		return 0, err
 	}
@@ -227,7 +231,7 @@ func (s *Server) HandleRollbackBlock(c *echo.Context) error {
 		return serverErr(c, err)
 	}
 	if res.Status == change.SetRefused {
-		return c.JSON(resultStatus(res), res)
+		return answerResult(c, res)
 	}
 
 	s.emitAudit(c, auditEvent{

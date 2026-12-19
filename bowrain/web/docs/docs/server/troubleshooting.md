@@ -65,7 +65,7 @@ runs without the billing pipeline and imposes no credit limit). See
 
 When three drafts of a file in one language still leave work owed, the runs
 stop drafting that file in that language. The run parks with **Needs a
-person**, and the rest of the stream keeps converging. A change to the file's
+person**, and the rest of the stream keeps catching up. A change to the file's
 source, or a translation a person writes, returns the file to the runs.
 
 The cause can also be on the platform's side, such as a drafting fault that a

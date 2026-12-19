@@ -535,7 +535,7 @@ from the source's skeleton. The file home also commits that document
 
 Every flow that the kapi host runs commits this way: `kapi translate`,
 `pseudo-translate`, `run`, `exec` and `up`, the same runs in Kapi Desktop and
-over MCP, a pull's target files, and the delivery of a convergence pass's
+over MCP, a pull's target files, and the delivery of a `kapi up` pass's
 drafts. The host's flow home takes its locks in the same place as the
 project's change service. So a flow and a change set on one file take turns.
 
@@ -570,7 +570,7 @@ revision moved is a transition. A transition includes:
   rewritten, `replace_text` for text moved around the same codes, or
   `remove_edition`
 - the tool that made it: the tool in its stamp, or the run's only tool,
-  without the counter a convergence pass adds
+  without the counter a `kapi up` pass adds
 
 The read before the run is an ordinary read. So if someone edited the file
 outside kapi since the last recorded change, that read records the edit as
@@ -866,6 +866,7 @@ once to an exit code and an HTTP status (`Code.ExitCode`, `Code.HTTPStatus`):
 | `not_permitted` | the policy does not permit the operation for its sender | 3 | 403 |
 | `budget_exceeded` | a resource bound was reached | 3 | 413 |
 | `unreachable` | a backend did not respond | 5 | 503 |
+| `busy` | another write holds the content for longer than the change waits; sending it again can succeed | 3 | 503 |
 
 A rejected operation reports no revision or position, because nothing was
 written. A change set rejected after its documents were read lists each

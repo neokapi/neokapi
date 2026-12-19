@@ -162,7 +162,7 @@ translations:
   pseudo-translate tool: accents above each letter and `▒` markers around each
   string. Text with no accents never went through the catalog, and a string
   cut off before its closing marker was truncated.
-- **`qpa`** is drafted through a convergence run by the `pseudo-ai` provider.
+- **`qpa`** is drafted in a `kapi up` run by the `pseudo-ai` provider.
   It answers each translate prompt with a copy of the source accented below
   each letter, with no markers and no padding, and simulates a hosted provider's latency, rate
   limits and failures. It exercises the whole drafting path at no cost. A
@@ -176,7 +176,7 @@ To see the apps in one of them:
 
 - **Web.** The **Language** card in your user settings offers *Pseudo (qps)*
   and *Pseudo (AI)* in a development build. *Pseudo (AI)* is also offered to
-  members of the `bowrain-hq` workspace, whose content converges into `qpa`.
+  members of the `bowrain-hq` workspace, whose content is kept up to date in `qpa`.
 - **Mobile.** **Account > Language** appears in a development build and for
   members of `bowrain-hq`. It lists English, each language the build bundles
   and the pseudo locales. A choice is kept on the device and goes ahead of the

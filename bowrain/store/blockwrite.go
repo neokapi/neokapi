@@ -72,14 +72,10 @@ func readItemBlocks(ctx context.Context, q Querier, projectID, stream, itemName 
 // BeginBlockWrite starts a write to one stream. See store.BlockWriteStore.
 func (s *PostgresStore) BeginBlockWrite(ctx context.Context, projectID, stream string) (platstore.BlockWrite, error) {
 	stream = storeutil.DefaultStream(stream)
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, fmt.Errorf("begin tx: %w", err)
-	}
 	// A block write shares the stream's lock, taken before any row (see
 	// lockStream).
-	if err := lockStream(ctx, tx, projectID, stream, false); err != nil {
-		_ = tx.Rollback()
+	tx, err := beginStreamWrite(ctx, s.db, projectID, stream, false)
+	if err != nil {
 		return nil, err
 	}
 	w := &pgBlockWrite{s: s, tx: tx, projectID: projectID, stream: stream, held: map[string]heldRow{}}

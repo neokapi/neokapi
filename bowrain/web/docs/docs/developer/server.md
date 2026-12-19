@@ -9,8 +9,8 @@ Architecture: [System architecture](/developer/architecture), [Content and strea
 
 Bowrain provides both REST and gRPC APIs for programmatic access to the platform.
 
-The routes kapi uses implement the server venue contracts in the kapi
-architecture docs, starting at [The server venue](https://neokapi.github.io/next/contribute/architecture/server/the-server-venue).
+The routes kapi uses implement the server protocol in the kapi
+architecture docs, starting at [Server protocol](https://neokapi.github.io/next/contribute/architecture/server/server-protocol).
 
 ## REST API {#rest-api}
 
@@ -76,6 +76,7 @@ its first rejection's code maps to:
 | `budget_exceeded` | 413 |
 | `guard`, `gate_failed`, `unsupported` | 422 |
 | `unreachable` | 503 |
+| `busy` | 503, with `Retry-After` |
 
 The read routes answer what a change set needs before it is sent, and each
 needs permission to view the project's content. `read` takes `{doc, blocks,
@@ -356,7 +357,7 @@ DELETE /api/v1/:ws/:id/flows/:flowId       # Delete a project flow
        /api/v1/:ws/:id/automations         # Automation rules (see Automation)
 ```
 
-Runs are started and observed through the convergence routes under a project;
+Runs are started and observed through the run routes under a project;
 the Runs view and `kapi up` are their clients. See
 [Server-side flows](/server/flows) and [Automation](/server/automation).
 

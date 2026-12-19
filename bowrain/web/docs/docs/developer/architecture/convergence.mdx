@@ -1,15 +1,15 @@
 ---
-title: Convergence
+title: The update loop
 description: How Bowrain keeps every stream caught up. Work is marked when something changes, one server works a stream at a time, and gates hold work instead of failing it.
 ---
 
 import { KapiLink } from "@neokapi/docs-shared";
 
-# Convergence
+# The update loop
 
 What a server's runs, run events, stream states and hold reasons mean to a
 client is the contract in
-<KapiLink to="/next/contribute/architecture/server/server-convergence">Convergence on the server</KapiLink>.
+<KapiLink to="/next/contribute/architecture/server/server-convergence">The update loop on the server</KapiLink>.
 This page says how Bowrain is built to keep it.
 
 ## Marks, not scans {#marks-not-scans}
@@ -65,5 +65,5 @@ person's translation returns it; a manager can also send it back.
 
 ## Implementation pages {#implementation-pages}
 
-- [Server convergence](/developer/convergence): the needs-work set, reconciler pacing, hold releases, the outage monitor's timings, the routes
-- [Event System](/developer/events): the convergence events and the activity summary
+- [The update loop on the server](/developer/convergence): the needs-work set, reconciler pacing, hold releases, the outage monitor's timings, the routes
+- [Event System](/developer/events): the run events and the activity summary

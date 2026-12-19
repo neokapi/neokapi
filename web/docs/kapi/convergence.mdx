@@ -1,8 +1,8 @@
 ---
 sidebar_position: 3
 title: The kapi loop
-description: "How kapi keeps a project caught up: kapi up produces, review promotes, the gate releases. One loop, two halves: get the source right, then get every language caught up; the same kapi up runs on your machine or on a connected server. Formally, the model is called convergence."
-keywords: [kapi, kapi loop, kapi up, convergence, ship gate, source gate, translate_after, status, check, review, lifecycle, coverage, venue, transport]
+description: "How kapi keeps a project caught up: kapi up produces, review promotes, the gate releases. One loop, two halves: get the source right, then get every language caught up; the same kapi up runs on your machine or on a connected server. Formally, the model is called the update loop."
+keywords: [kapi, kapi loop, kapi up, update loop, up to date, ship gate, source gate, translate_after, status, check, review, lifecycle, coverage, local, remote, transport]
 ---
 
 import { AxisLadderDiagram, PhaseFlow, LanesDiagram, GatedLoopDiagram } from "@neokapi/docs-shared";
@@ -38,12 +38,11 @@ Three roles, kept separate:
 
 :::note[The formal name]
 The model behind the loop (derived state, the lifecycle ladders, coverage
-gates) is called **convergence**: each `kapi up` pass converges the working
-tree on the state the recipe declares, the way `terraform apply` converges
-infrastructure on a program. The
-[architecture pages](/contribute/architecture/context/block-state-and-decisions), the
-run's event stream, and the `--json` output use that vocabulary. In these pages, the
-term is *the loop*.
+gates) is called **the update loop** in the
+[architecture pages](/contribute/architecture/context/block-state-and-decisions).
+Each `kapi up` pass brings the working tree up to date with the state the
+recipe declares, the way `terraform apply` brings infrastructure in line with
+a program. In these pages, the term is *the loop*.
 :::
 
 ## State is derived {#state-is-derived}
@@ -137,7 +136,7 @@ not ship is withheld:
 You choose what a project delivers with its ship gate: `{ translated: 100 }`
 delivers translated content, `{ established: 100 }` only approved content.
 A project with no gates has only withheld and not-gated locales, and a `kapi
-up` run that converges reports that no ship gates are declared. A language
+up` run that finishes reports that no ship gates are declared. A language
 picker offers a not-gated locale by default.
 
 ### Who approves a block {#approver-classes}
@@ -201,7 +200,7 @@ the per-language work only when the source is ready.
       sub: "ship_gate",
       hold: "wait: needs review",
     },
-    { kind: "done", label: "converged" },
+    { kind: "done", label: "up to date" },
   ]}
   caption="Settle the source, hold it until it reaches translate_after, then translate the approved source per locale; each gate holds back work that is not ready."
 />
@@ -251,7 +250,7 @@ A grid longer than 50 rows lists its first 50, and the lines below it still
 count every row. `kapi status --all` lists every row, and `kapi status --json`
 always carries every row.
 
-A project connected to a convergence venue gets two more lines, and they report
+A project connected to a server gets two more lines, and they report
 different things. **Content** is a position: what is here and what is there.
 A transfer resolves it. **Governance** is an identity: which context, terms and
 decisions apply. A difference between two identity hashes shows neither
@@ -260,7 +259,7 @@ what that means for work already written.
 
 ```bash
 kapi status
-# content     https://venue.example.com · 12 to push · 0 to pull
+# content     https://server.example.com · 12 to push · 0 to pull
 # governance  context in sync · terms moved · decisions in sync
 #             run `kapi pull` to take down the governance that moved
 ```
@@ -446,8 +445,8 @@ blocks wait for review, once for all locales together.
   caption="Within one pass, kapi up fans out per locale (--jobs); the pass barrier re-derives coverage and determines which blocks wait for review once all workers finish."
 />
 
-For agents and CI, `--json` streams the run as NDJSON, one convergence event
-per line (plan, pass, per-locale progress, checks, waiting for review or converged), with the
+For agents and CI, `--json` streams the run as NDJSON, one run event
+per line (plan, pass, per-locale progress, checks, waiting for review or up to date), with the
 structured result as the final record. The same events feed the Kapi Desktop
 passes view.
 
@@ -544,42 +543,42 @@ The loop produces translations and never approves them. The re-drafted block
 comes back at *draft*, in the review worklist, and the earlier approval is **not**
 restored. The locale does not ship until a person reviews the new pairing.
 
-## One verb, two venues {#one-verb-two-venues}
+## One verb, local or remote {#one-verb-two-venues}
 
-The loop's compute runs *somewhere*. That place is the **venue**, a property of
-the project, and `kapi up` is the same command in either venue. Three concerns
+The loop's compute runs either **locally** or **remotely**. Which one is a property of
+the project, and `kapi up` is the same command in both cases. Three concerns
 stay separate, each with its own command or setting:
 
 <LanesDiagram
   lanes={[
     { title: "Transport", sub: "kapi push / pull", role: "io", steps: ["move project state", "Merkle diff", "no translation"] },
     { title: "The loop", sub: "kapi up", role: "translate", steps: ["drift → plan", "produce → check", "loop or wait for review"] },
-    { title: "Venue", sub: "local | server", role: "qa", steps: ["your machine + keys", "or a connected server", "same events either way"] },
+    { title: "Local or remote", sub: "local | server", role: "qa", steps: ["your machine + keys", "or a connected server", "same events either way"] },
   ]}
-  caption="Transport moves state, the loop produces work, venue is where it runs: three orthogonal concerns."
+  caption="Transport moves state, the loop produces work, and local or remote says where it runs: three separate concerns."
 />
 
 - **Transport**: `kapi push` and `kapi pull` make a local checkout and a server
   replica consistent. They move data only (a diff, conflicts, terminology
   hand-off) and never produce translations, like `git push` and `git fetch`.
 - **The loop**: `kapi up`, the one verb that produces work toward the gates.
-- **Venue**: *where* `up`'s compute executes: your machine (your AI
+- **Local or remote**: *where* `up`'s compute executes: your machine (your AI
   subscription or keys) or a connected server (the org's keys, shared content
   memory and terminology, always-on).
 
 In a **file-only** project the loop runs locally. The open-source `kapi`
-binary contains no server code, so this is the only venue it has. In a
-**server-connected** project (a recipe that declares a server venue) the same
+binary contains no server code, so local is the only option it has. In a
+**server-connected** project (a recipe that declares a server) the same
 `kapi up` runs on the server by default: it pushes the drift, the server runs
 the loop on the org's keys and shared assets, progress streams back live into
 the same terminal view, results pull down, and blocks waiting for review are added
-to the *team's* review queue. The run's event stream is identical in either venue. Whenever a
-declared venue makes the choice ambiguous, `kapi up` prints the resolved venue as
+to the *team's* review queue. The run's event stream is identical in both cases. Whenever a
+declared server makes the choice ambiguous, `kapi up` prints where the run happens as
 its first line, and `kapi status` reports
-the effective venue and `server.converge` policy alongside the coverage grid.
-`kapi up --local` overrides the venue for one run, running the loop on your
+where runs happen and the `server.converge` policy alongside the coverage grid.
+`kapi up --local` overrides that choice for one run, running the loop on your
 machine and then pushing the results so the server is never left stale;
-`kapi up --server` requires the server venue and fails in a project that
+`kapi up --server` requires a declared server and fails in a project that
 declares none, for CI that must never spend local keys. When no installed plugin
 reads the recipe's server block, `kapi up` fails and names the plugin version to
 install.
@@ -589,10 +588,10 @@ project continuously caught up (`server.converge`) is an explicit per-project
 policy, in the way that CI running on `git push` is a repository policy.
 
 :::note
-The server venue (the platform's recipe block, `kapi push`/`pull`/`up --local`, the
+The server connection (the platform's recipe block, `kapi push`/`pull`/`up --local`, the
 continuous catch-up policy, and the server-side Runs surface) is provided by
 the connected platform's plugin, which you install beside the open-source `kapi` binary. See the platform
-documentation for setting up a connected project and *convergence as a service*.
+documentation for setting up a connected project and running the update loop on a server.
 :::
 
 One default flow can still vary by locale. `defaults.locales.<lang>.tools`
@@ -650,7 +649,7 @@ a declared ship gate. No coverage threshold makes a translation of a rewritten
 sentence shippable. The
 next `kapi up` re-drafts it against the current source (priced in `--plan`, and
 reported as a re-draft in the run summary) and leaves it un-approved for review.
-Restore the source *before* that run and it converges back on the decision
+Restore the source *before* that run and it returns to the decision
 already recorded; nobody re-reviews anything.
 
 A decision recorded without a basis is *unknown*. Such a block keeps its rung

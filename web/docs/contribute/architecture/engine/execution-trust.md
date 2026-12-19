@@ -156,7 +156,7 @@ pass an exec-class step's configuration through `host.recipeCommandConfig`. It
 sets the working directory of `external-command` to the project root, and reads
 a relative `script_file` from the root. kapi passes the directory it was
 started in to the command as `KAPI_INVOKE_DIR`, for commands that need it. The
-CLI, the desktop, a plugin daemon and a convergence run all build their steps
+CLI, the desktop, a plugin daemon and a `kapi up` run all build their steps
 this way. `kapi exec` builds no recipe step, so a command a person types runs
 in their own directory. A project's formatter follows the same rule: it runs in
 the directory of the configuration file that selects it, and kapi resolves its
