@@ -147,7 +147,7 @@ func markJobFailed(ctx context.Context, deps *WorkerDeps, jobID, reason string) 
 }
 
 // pushJudgements is how many times a push is judged before it fails because the
-// decisions ledger moves each time.
+// translations or decisions it is about change each time.
 const pushJudgements = 3
 
 // processSyncPushJob handles the sync protocol push (Bowrain AD-009).
@@ -434,14 +434,14 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 	//
 	// A translation somebody wrote by hand on their checkout is theirs to the
 	// gate, whichever push carried the write.
-	judge := func() (*pushGovernor, error) {
-		g, err := newPushGovernor(ctx, deps, projectID, stream, workspaceID, projectRow.DefaultSourceLanguage, manifest.ActorID, manifest.ActorReview, staged, decisions, plan.MovedFrom)
+	judge := func(needed *judgeAgainError) (*pushGovernor, error) {
+		g, err := newPushGovernor(ctx, deps, projectID, stream, workspaceID, projectRow.DefaultSourceLanguage, manifest.ActorID, manifest.ActorReview, staged, decisions, plan.MovedFrom, needed)
 		if err != nil {
 			return nil, err
 		}
 		return g, g.noteWriters(ctx, deps, projectID, stream, staged, decisions, writes, plan.MovedFrom)
 	}
-	gov, err := judge()
+	gov, err := judge(nil)
 	if err != nil {
 		markJobFailed(ctx, deps, job.ID, err.Error())
 		return err
@@ -576,8 +576,9 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		if !errors.Is(aerr, errJudgeAgain) {
 			break
 		}
-		// Nothing was written. The push is judged by what the ledger holds now.
-		if gov, aerr = judge(); aerr != nil {
+		needed, _ := errors.AsType[*judgeAgainError](aerr)
+		// Nothing was written. The push is judged by what the venue holds now.
+		if gov, aerr = judge(needed); aerr != nil {
 			break
 		}
 		aerr = transition()

@@ -25,6 +25,7 @@ type objectStore struct {
 	mu      sync.Mutex
 	objects map[string][]byte
 	auth    []string
+	sums    []string
 }
 
 func newObjectStore(t *testing.T) *objectStore {
@@ -35,6 +36,7 @@ func newObjectStore(t *testing.T) *objectStore {
 		o.mu.Lock()
 		o.objects[strings.TrimPrefix(r.URL.Path, "/")] = body
 		o.auth = append(o.auth, r.Header.Get("Authorization"))
+		o.sums = append(o.sums, r.Header.Get("X-Amz-Checksum-Sha256"))
 		o.mu.Unlock()
 		w.WriteHeader(http.StatusOK)
 	}))
@@ -58,6 +60,7 @@ func TestPushWritesChunksToObjectStorage(t *testing.T) {
 	var proxied int
 	var gotCommit PushCommitRequest
 	var grantedHashes []string
+	var askedChecksum string
 
 	venue := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
@@ -67,16 +70,20 @@ func TestPushWritesChunksToObjectStorage(t *testing.T) {
 			})
 		case strings.HasSuffix(r.URL.Path, "/push/uploads"):
 			var req struct {
-				Hashes []string `json:"hashes"`
+				Hashes   []string `json:"hashes"`
+				Checksum string   `json:"checksum"`
 			}
 			_ = json.NewDecoder(r.Body).Decode(&req)
+			askedChecksum = req.Checksum
 			urls := map[string]string{}
+			headers := map[string]map[string]string{}
 			for _, h := range req.Hashes {
 				grantedHashes = append(grantedHashes, h)
 				urls[h] = objects.URL + "/" + h
+				headers[h] = map[string]string{"X-Amz-Checksum-Sha256": "sum-of-" + h}
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{
-				"transport": TransportDirect, "urls": urls, "have": []string{},
+				"transport": TransportDirect, "urls": urls, "headers": headers, "have": []string{},
 			})
 		case strings.Contains(r.URL.Path, "/push/chunks/"):
 			proxied++
@@ -115,6 +122,9 @@ func TestPushWritesChunksToObjectStorage(t *testing.T) {
 		assert.Equal(t, int64(len(body)), gotCommit.Chunks[0].ByteSize)
 	}
 	assert.Equal(t, []string{gotCommit.Chunks[0].Hash}, grantedHashes)
+	assert.Equal(t, "sha256", askedChecksum, "the client says it sends the checksum headers")
+	assert.Equal(t, []string{"sum-of-" + gotCommit.Chunks[0].Hash}, objects.sums,
+		"each write carries the headers its URL was signed with")
 
 	// The presigned URL is the whole grant. Sending our own credential
 	// alongside it tells the object store something it has no business seeing,

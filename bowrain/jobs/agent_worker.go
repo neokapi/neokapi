@@ -67,6 +67,8 @@ func processAgentJob(ctx context.Context, deps *AgentWorkerDeps, rawMessage stri
 	}
 
 	slog.Info("agent worker: processing", "conversation_id", job.ConversationID, "user_id", job.UserID, "mode", job.Mode)
+	// The job names the conversation's owner; every store call is keyed by it.
+	owner := platagent.Owner{WorkspaceID: job.WorkspaceID, UserID: job.UserID}
 
 	// Create a proper Bowrain JWT for MCP authentication.
 	// The MCP server validates these using the same JWT secret as the REST API.
@@ -98,7 +100,7 @@ func processAgentJob(ctx context.Context, deps *AgentWorkerDeps, rawMessage stri
 		ctx:            ctx,
 	}
 
-	result, err := service.StreamFromGateway(ctx, container, deps.AgentStore, job.ConversationID, job.UserID, job.Content, job.Mode, nil, sink)
+	result, err := service.StreamFromGateway(ctx, container, deps.AgentStore, owner, job.ConversationID, job.Content, job.Mode, nil, sink)
 	containerDuration := time.Since(containerStart)
 	if err != nil {
 		return fmt.Errorf("gateway stream: %w", err)
@@ -166,7 +168,7 @@ func processAgentJob(ctx context.Context, deps *AgentWorkerDeps, rawMessage stri
 	}
 
 	// Update conversation timestamp.
-	conv, _ := deps.AgentStore.GetConversation(ctx, job.ConversationID)
+	conv, _ := deps.AgentStore.GetConversation(ctx, owner, job.ConversationID)
 	if conv != nil {
 		_ = deps.AgentStore.UpdateConversation(ctx, conv)
 	}

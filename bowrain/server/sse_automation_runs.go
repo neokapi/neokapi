@@ -114,7 +114,7 @@ func (s *Server) HandleAutomationRunSSE(c *echo.Context) error {
 	}
 
 	run, err := s.runInRoute(c, platauth.PermViewContent)
-	if run == nil {
+	if err != nil {
 		return err
 	}
 	runID := run.ID

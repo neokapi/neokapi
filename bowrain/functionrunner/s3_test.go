@@ -3,6 +3,8 @@ package functionrunner
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"net/http"
@@ -69,7 +71,10 @@ func TestBlobsThroughRealS3(t *testing.T) {
 	require.NoError(t, err)
 	getURL, err := exchange.GenerateDownloadURL(ctx, in.Key, storage.SignOptions{ExpiresIn: 5 * time.Minute})
 	require.NoError(t, err)
-	const outKey = "invocations/test/out"
+	// The exchange is the content-addressed blob store, so the output slot is
+	// named by the SHA-256 of the bytes the module is expected to write.
+	outSum := sha256.Sum256(bytes.ToUpper(data))
+	outKey := hex.EncodeToString(outSum[:])
 	putURL, err := exchange.GenerateUploadURL(ctx, outKey, storage.SignOptions{ExpiresIn: 5 * time.Minute})
 	require.NoError(t, err)
 	require.Contains(t, getURL, "X-Amz-Signature")

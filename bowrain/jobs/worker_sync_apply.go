@@ -2,14 +2,13 @@ package jobs
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
+	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"sort"
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/storage/blobverify"
 	"github.com/neokapi/neokapi/core/model"
 	pb "github.com/neokapi/neokapi/core/proto/sync/v1"
 	"github.com/neokapi/neokapi/core/ref"
@@ -56,28 +55,23 @@ func stagePush(
 			fmt.Sprintf("Reading chunk %d (%s, %d records)", chunkRef.Index, chunkRef.ContentType, chunkRef.RecordCount),
 			nil)
 
-		chunkReader, err := deps.BlobStore.Download(ctx, chunkRef.Hash)
+		// The manifest's hash is a promise about the bytes, not just the name of
+		// a place to find them. blobverify.Read re-derives it: whatever the
+		// store returned is accepted only if it is in fact the content that was
+		// pushed, so a manifest cannot make the worker parse bytes that were
+		// never uploaded under that digest. Bytes that do not match are removed
+		// (only that object, never a correct copy written since), so the next
+		// push uploads the chunk again instead of failing on it every time.
+		chunkData, err := blobverify.Read(ctx, deps.BlobStore, chunkRef.Hash)
+		if errors.Is(err, blobverify.ErrContentMismatch) {
+			markJobFailed(ctx, deps, job.ID,
+				fmt.Sprintf("chunk %d content does not match its hash", chunkRef.Index))
+			return nil, fmt.Errorf("chunk %d: content does not match hash %s", chunkRef.Index, chunkRef.Hash)
+		}
 		if err != nil {
 			markJobFailed(ctx, deps, job.ID,
 				fmt.Sprintf("chunk %d download failed: %s", chunkRef.Index, err.Error()))
 			return nil, fmt.Errorf("download chunk %d: %w", chunkRef.Index, err)
-		}
-		chunkData, err := io.ReadAll(chunkReader)
-		chunkReader.Close()
-		if err != nil {
-			markJobFailed(ctx, deps, job.ID, "chunk read failed")
-			return nil, fmt.Errorf("read chunk %d: %w", chunkRef.Index, err)
-		}
-
-		// The manifest's hash is a promise about the bytes, not just the name of
-		// a place to find them. Re-derive it: whatever the store returned is
-		// accepted only if it is in fact the content that was pushed, so a
-		// manifest cannot make the worker parse bytes that were never uploaded
-		// under that digest.
-		if sum := sha256.Sum256(chunkData); hex.EncodeToString(sum[:]) != chunkRef.Hash {
-			markJobFailed(ctx, deps, job.ID,
-				fmt.Sprintf("chunk %d content does not match its hash", chunkRef.Index))
-			return nil, fmt.Errorf("chunk %d: content does not match hash %s", chunkRef.Index, chunkRef.Hash)
 		}
 
 		// Attempt zstd decompression (compressed chunks start with zstd magic bytes).
@@ -294,9 +288,11 @@ func applyStagedPush(
 		}
 	}
 
-	// The gate was opened by what the ledger held before this transaction. A
-	// decision recorded since then can need an answer it did not prepare.
-	if err := gov.answersFor(held, decisions); err != nil {
+	// The gate judges by the rows and the ledger as they stand on this
+	// transaction, with the moved files at their new paths. A translation or a
+	// decision that changed since the gate was prepared can need an answer it
+	// does not have.
+	if err := gov.judgeBy(ctx, tx, projectID, stream, staged, decisions, held); err != nil {
 		return nil, err
 	}
 
@@ -312,6 +308,12 @@ func applyStagedPush(
 	// than stored and undone later. The content is untouched: a push moves
 	// content, and only the verdict on it is the platform's to withhold or to
 	// keep.
+	// A verdict the venue recorded after the producer read the unit stands
+	// against the pushed one, before the gate judges what remains.
+	decisions, err := gov.keepNewerVerdicts(ctx, tx, projectID, stream, staged, decisions, held)
+	if err != nil {
+		return nil, err
+	}
 	gov.vetTargets(staged)
 	// A block's own source approval goes to the same gate, whether or not the
 	// block names an item.
