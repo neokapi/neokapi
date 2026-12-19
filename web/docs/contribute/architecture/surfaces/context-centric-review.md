@@ -138,16 +138,16 @@ through the MCP tools, a flow, a pull, a merge, and an edit made outside kapi.
 kapi records an outside edit as observed on the next read, with no author. The
 author of a translation is the writer of the change that left it in its current
 state (`history.Store.Wrote`). So after a branch switch, the author is again the
-author of the branch's content. On the venue, the policy reads the venue's own
-block history. There, the venue's editor and change route record the person who
+author of the branch's content. On the server, the policy reads the server's own
+block history. There, the server's editor and change route record the person who
 sends each change, and an agent's change belongs to its person. Content written
-on a checkout reaches the venue through a push, which records the writer of
+on a checkout reaches the server through a push, which records the writer of
 each translation. A translation that a person or an agent wrote by hand on the
 checkout belongs to the pusher. This excludes translations that a pull or a
-merge brought in, and observed ones. The venue keeps that author for the
+merge brought in, and observed ones. The server keeps that author for the
 translation's revision, whether or not it stores the translation
 (`edition_writers`). It records the author in the block history row that a
-push writes for a translation the venue stores. It treats an approval of that
+push writes for a translation the server stores. It treats an approval of that
 translation, in the same push or a later one, as an approval by the author.
 The first pusher of a revision stays its author when another checkout that
 pulled the record sends the same write. A write of another revision by anyone
@@ -168,10 +168,10 @@ The type is in the framework, below the licence line, because two hosts build
 it. The platform's REST review context embeds the same struct whole. Beside it
 are the rows that only the platform stores: the block's own address there, the
 positioned term hits that its document surface marks, the block's notes, and
-the block's voice score against its profile's bar. Where both venues store the
+the block's voice score against its profile's bar. Where the checkout and the server store the
 same fact, they use one spelling and one scale for it. The memory match is an
 integer percent on both, a neighbour includes its rung on both, and the current
-decision includes its rung on both. The conversions that both venues use are
+decision includes its rung on both. The conversions that both sides use are
 functions in `core/review`: the match percent, the prior version judged against
 the fingerprint of the context under which the current target was produced, and
 the term rules with the ones relevant to the wording first. A test in the server
@@ -380,9 +380,9 @@ wording is still on disk. Only a decision moves an edition on its ladder. If a
 target has a different revision from the one the flow left, a person has taken
 it over. The next read records that change as observed, with no author and no
 basis. The block is graded as basis unknown, left alone, and reported. No host
-clears targets to force the loop to act. A venue's own worker records the basis
+clears targets to force the loop to act. A server's own worker records the basis
 of the drafts it writes. A push includes the basis that a run on a checkout
-recorded (see below), so the venue grades both the same way. The server venue
+recorded (see below), so the server grades both the same way. The server
 also grades by the revision of the source, taken under the project's source
 language. So a changed link shows as stale there, as it does in coverage on a
 checkout
@@ -401,44 +401,44 @@ counts the block as awaiting review, and not as work
 A working copy stores its own decision record, and `kapi push` sends it with
 the content it applies to. A decision refers by revision to the translation and
 the source that it approved, as the project's record does. A block whose source
-changed only in an inline code is sent as a changed block, so the venue grades
+changed only in an inline code is sent as a changed block, so the server grades
 the decision against the source on the checkout. The checkout records a basis
 under the key that its reader filed the source under. For a file that declares
-its own language, that key is that language. The venue stores every revision
+its own language, that key is that language. The server stores every revision
 under the project's source language. So the push sends each basis as the
-venue's revision of the same source (`venue.Basis`).
+server's revision of the same source (`venue.Basis`).
 
 Beside the decisions, the push sends how each translation in the documents it
 reads was created (`venue.EditionWrite`). This is the write that the block
 history records as having left the translation on the checkout. It includes the
 revision, the source it was made from (sent the same way), the writer (person,
 agent, tool, or external) and the surface. A pulled translation's write has no
-source, because the venue's own record has it. kapi sends each write until the
-venue has applied a push that included it, and again when it changes. The venue
+source, because the server's own record has it. kapi sends each write until the
+server has applied a push that included it, and again when it changes. The server
 records the writes after the decisions, and reads each item's blocks,
 translations and ledger rows once:
 
 - The basis is stored on the translation's edition (`Edition.Derived`) and on
   the block history row that the push wrote for it, in the same way as the
-  basis of one of the venue's own drafts. So a translation produced by a run on
+  basis of one of the server's own drafts. So a translation produced by a run on
   the checkout is graded stale once its source moves.
 - A write by hand, or one made outside kapi, clears the basis that the edition
   had.
 - A tool's write from a recorded source marks a block that has a ledger row as
   drafted against that source.
-- A write about a different translation from the one the venue stores leaves
+- A write about a different translation from the one the server stores leaves
   the basis and the draft mark unchanged.
 - A write by hand records its author.
 
-The venue is authoritative for what has been approved in it. So every rung
+The server is authoritative for what has been approved in it. So every rung
 above translated, and every approval in a push, must pass the same gate as the
-venue's own review surfaces: the pusher's review permission for that language
+server's own review surfaces: the pusher's review permission for that language
 in that project, and the workspace separation-of-duties policy with the pusher
 as the decider. One function serves every caller, so the review endpoint, the
 bulk routes and the ingest worker cannot drift apart.
 
-A verdict made in the venue records what governed it, as a verdict made in a
-project does. It records the voice profile that the venue's own ladder resolves
+A verdict made on the server records what governed it, as a verdict made in a
+project does. It records the voice profile that the server's own ladder resolves
 for the block's collection and locale, and the term rules in its workspace,
 combined by the same function that every producer uses
 ([Block state and the decision record](../context/block-state-and-decisions.md)).
@@ -447,7 +447,7 @@ and to the project's record on the next pull. So a decision made in either
 place is checked for staleness against one definition of the context that
 applies.
 
-When a verdict fails the gate, the venue withholds the verdict and keeps the
+When a verdict fails the gate, the server withholds the verdict and keeps the
 content. The translation is stored at translated, and the verdict is kept as
 its basis. The rejection is counted per language and reason, and reported back
 on the push status. For a verdict that passes, the pusher is recorded as the
@@ -456,19 +456,19 @@ moves the rejected verdicts to the same basis. This stops the next push from
 sending them again.
 
 Before the gate runs, a rejection is checked against the translation it refers
-to. If the venue has replaced that translation since, the rejection is dropped:
+to. If the server has replaced that translation since, the rejection is dropped:
 the block keeps its rung, its ledger record and its draft mark. The rejection
-is counted as a demotion that the venue did not apply, and the venue's record
+is counted as a demotion that the server did not apply, and the server's record
 is sent back for the project to take. A rejection of the translation that the
-venue stores is applied. It clears the platform's mark that it has drafted the
+server stores is applied. It clears the platform's mark that it has drafted the
 block, so the next run drafts it again.
 
-In the other direction, one rule applies. A push that lowers a target the venue
+In the other direction, one rule applies. A push that lowers a target the server
 stores at `established`, while keeping the translation and the source that the
 decision approved, withdraws the decision. The review surfaces allow an
 un-review or a rejection to do this only for a caller with review permission for
 the language. The ingest worker applies the same check. If the pusher lacks
-that permission, the venue keeps its rung and ledger record, counts a demotion
+that permission, the server keeps its rung and ledger record, counts a demotion
 that it did not apply, and sends back the record it kept. The project's own
 record is restored to that record. The separation-of-duties policy is not
 checked, because a withdrawal approves nothing. A pushed target that changes the

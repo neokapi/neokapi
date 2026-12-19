@@ -3,7 +3,7 @@ id: content-delivery
 sidebar_position: 5
 title: "Content delivery"
 description: "Architecture decision: a server can publish a stream's translations as an immutable, content-addressed bundle on a static host. A build reads the bundle with kapi pull --bundle. It verifies every digest, reads only files inside the bundle, and writes through the pull gate. If the bundle is unavailable, it uses the last known translations and then the source."
-keywords: [content delivery, bundle, manifest, pointer, latest.json, record set, digest, delivery bar, provenance, revocation, kapi pull --bundle, CDN, server venue, architecture decision, neokapi]
+keywords: [content delivery, bundle, manifest, pointer, latest.json, record set, digest, delivery bar, provenance, revocation, kapi pull --bundle, CDN, server protocol, architecture decision, neokapi]
 ---
 
 import { PipelineDiagram } from "@neokapi/docs-shared";
@@ -42,7 +42,7 @@ digest in its name.
 <PipelineDiagram
   channelLabel=""
   stages={[
-    { label: "stream converges", sub: "server", role: "translate" },
+    { label: "stream up to date", sub: "server", role: "translate" },
     { label: "publish", sub: "objects · manifest · pointer", note: "delivery bars applied", role: "qa" },
     { label: "static host", sub: "content/<ws>/<project>/", role: "io" },
     { label: "kapi pull --bundle", sub: "verify digests", role: "tool" },

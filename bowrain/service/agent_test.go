@@ -114,8 +114,8 @@ func TestAgentServiceDeleteConversation(t *testing.T) {
 	conv, err := svc.CreateConversation(ctx, "ws1", "user1", "", "To delete")
 	require.NoError(t, err)
 
-	require.NoError(t, svc.DeleteConversation(ctx, conv.ID))
-	_, err = svc.GetConversation(ctx, conv.ID)
+	require.NoError(t, svc.DeleteConversation(ctx, platagent.OwnerOf(conv), conv.ID))
+	_, err = svc.GetConversation(ctx, platagent.OwnerOf(conv), conv.ID)
 	assert.Error(t, err)
 }
 
@@ -127,7 +127,7 @@ func TestAgentServiceSendMessage(t *testing.T) {
 	conv, err := svc.CreateConversation(ctx, "ws1", "user1", "", "Chat")
 	require.NoError(t, err)
 
-	userMsg, assistantMsg, err := svc.SendMessage(ctx, conv.ID, "user1", "Hello bravo")
+	userMsg, assistantMsg, err := svc.SendMessage(ctx, platagent.OwnerOf(conv), conv.ID, "Hello bravo")
 	require.NoError(t, err)
 	assert.Equal(t, platagent.RoleUser, userMsg.Role)
 	assert.Equal(t, "Hello bravo", userMsg.Content)
@@ -136,7 +136,7 @@ func TestAgentServiceSendMessage(t *testing.T) {
 	assert.Contains(t, assistantMsg.Content, "SSE streaming")
 
 	// Verify messages are persisted.
-	msgs, err := svc.ListMessages(ctx, conv.ID, 10, 0)
+	msgs, err := svc.ListMessages(ctx, platagent.OwnerOf(conv), conv.ID, 10, 0)
 	require.NoError(t, err)
 	assert.Len(t, msgs, 2)
 }
@@ -149,9 +149,9 @@ func TestAgentServiceCancelConversation(t *testing.T) {
 	conv, err := svc.CreateConversation(ctx, "ws1", "user1", "", "Chat")
 	require.NoError(t, err)
 
-	require.NoError(t, svc.CancelConversation(ctx, conv.ID))
+	require.NoError(t, svc.CancelConversation(ctx, platagent.OwnerOf(conv), conv.ID))
 
-	got, err := svc.GetConversation(ctx, conv.ID)
+	got, err := svc.GetConversation(ctx, platagent.OwnerOf(conv), conv.ID)
 	require.NoError(t, err)
 	assert.Equal(t, platagent.ConversationFailed, got.Status)
 }
@@ -213,7 +213,7 @@ func TestAgentServiceApproveAndDenyToolCall(t *testing.T) {
 	require.NoError(t, err)
 
 	// Send a message so we have a message ID for tool calls.
-	_, assistantMsg, err := svc.SendMessage(ctx, conv.ID, "user1", "Do something")
+	_, assistantMsg, err := svc.SendMessage(ctx, platagent.OwnerOf(conv), conv.ID, "Do something")
 	require.NoError(t, err)
 
 	// Add a pending tool call directly via store.
@@ -226,7 +226,7 @@ func TestAgentServiceApproveAndDenyToolCall(t *testing.T) {
 	require.NoError(t, store.AddToolCall(ctx, tc))
 
 	// Approve it.
-	require.NoError(t, svc.ApproveToolCall(ctx, conv.ID, tc.ID, "user1"))
+	require.NoError(t, svc.ApproveToolCall(ctx, platagent.OwnerOf(conv), conv.ID, tc.ID))
 
 	// Add another tool call to test deny.
 	tc2 := &platagent.ToolCall{
@@ -237,7 +237,7 @@ func TestAgentServiceApproveAndDenyToolCall(t *testing.T) {
 	}
 	require.NoError(t, store.AddToolCall(ctx, tc2))
 
-	require.NoError(t, svc.DenyToolCall(ctx, conv.ID, tc2.ID, "user1"))
+	require.NoError(t, svc.DenyToolCall(ctx, platagent.OwnerOf(conv), conv.ID, tc2.ID))
 }
 
 func TestAgentServiceSetPoolAndTokenStore(t *testing.T) {
@@ -283,7 +283,7 @@ func TestAgentServiceSendMessageStream_LocalMode(t *testing.T) {
 	assert.Contains(t, output, "event: message_end")
 
 	// Verify messages are persisted (user + assistant).
-	msgs, err := svc.ListMessages(ctx, conv.ID, 10, 0)
+	msgs, err := svc.ListMessages(ctx, platagent.OwnerOf(conv), conv.ID, 10, 0)
 	require.NoError(t, err)
 	assert.Len(t, msgs, 2)
 }
@@ -357,7 +357,7 @@ func TestAgentServiceDeleteConversation_CleansUpPoolAndTokens(t *testing.T) {
 	assert.True(t, ok)
 
 	// Delete should clean up.
-	require.NoError(t, svc.DeleteConversation(ctx, conv.ID))
+	require.NoError(t, svc.DeleteConversation(ctx, platagent.OwnerOf(conv), conv.ID))
 	_, ok = pool.Get(conv.ID)
 	assert.False(t, ok)
 	assert.Equal(t, 0, pool.ActiveCount("ws1"))
@@ -378,12 +378,12 @@ func TestAgentServiceCancelConversation_CleansUpPool(t *testing.T) {
 	var buf bytes.Buffer
 	require.NoError(t, svc.SendMessageStream(ctx, conv.ID, "user1", "ws1", "member", "hi", "ask", nil, NewSSEWriter(&buf)))
 
-	require.NoError(t, svc.CancelConversation(ctx, conv.ID))
+	require.NoError(t, svc.CancelConversation(ctx, platagent.OwnerOf(conv), conv.ID))
 
 	_, ok := pool.Get(conv.ID)
 	assert.False(t, ok)
 
-	got, err := svc.GetConversation(ctx, conv.ID)
+	got, err := svc.GetConversation(ctx, platagent.OwnerOf(conv), conv.ID)
 	require.NoError(t, err)
 	assert.Equal(t, platagent.ConversationFailed, got.Status)
 }

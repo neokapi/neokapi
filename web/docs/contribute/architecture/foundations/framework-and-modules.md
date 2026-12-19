@@ -34,7 +34,7 @@ defines how to resolve terms, voice profiles and recorded decisions for a
 piece of content.
 
 The host applies those operations to a checkout and its workspace. A
-[server venue](../server/the-server-venue.md) adds shared state and runs
+[server](../server/server-protocol.md) adds shared state and runs
 work on behalf of a project. You can still run a local check without
 starting a server.
 
@@ -150,7 +150,7 @@ Layered application configuration is in `host/config`, built on
 5. **Code defaults**: zero-config behavior.
 
 A project recipe is **not** an application-config layer. `kapi.yaml` in a working
-directory is a recipe that describes what to converge. kapi finds it by walking
+directory is a recipe that describes what to keep up to date. kapi finds it by walking
 up from the current directory. It is not on the config search path. The recipe
 and the config file share a filename and nothing else. See
 [the project model](../context/project-model.md).

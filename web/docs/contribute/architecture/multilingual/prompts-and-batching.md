@@ -118,7 +118,7 @@ do. kapi never drafts it again automatically:
 - **On a server**, the project setting `redraft_on_contract_change` controls
   the outcome. `ask` (the default) waits for a person to choose Keep or
   Translate again. `never` keeps the translation. `always` drafts it again at
-  the item's next job or recheck. On the server venue, `kapi up --redraft` makes
+  the item's next job or recheck. On a server, `kapi up --redraft` makes
   the same choice for the project before its run and requires the
   manage-project permission. A connected `kapi up --local` reads the setting.
 

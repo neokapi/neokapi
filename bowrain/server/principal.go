@@ -104,6 +104,23 @@ func (s *Server) principalAt(c *echo.Context, projectID string) (principal.Princ
 	return p, nil
 }
 
+// viewableProjects reports, for a project of the request's workspace, whether
+// the caller may view its content. Each project resolves once per request; a
+// project outside the workspace, or one whose permissions cannot be read,
+// counts as not viewable.
+func (s *Server) viewableProjects(c *echo.Context) func(projectID string) bool {
+	seen := map[string]bool{}
+	return func(projectID string) bool {
+		if v, ok := seen[projectID]; ok {
+			return v
+		}
+		p, err := s.principalAt(c, projectID)
+		v := err == nil && p.Project.Has(platauth.PermViewContent)
+		seen[projectID] = v
+		return v
+	}
+}
+
 // requireLandingPermission verifies that the request's principal holds perm
 // where a write's effect lands: on projectID, a project of the request's
 // workspace, or, for an empty projectID, on the request's own resource. It

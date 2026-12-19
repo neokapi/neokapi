@@ -182,7 +182,7 @@ with code 2. A mistyped verb is left alone, keeping cobra's suggestions. See
 [The plugin system](/contribute/architecture/engine/plugin-system#missing-plugin-verbs).
 
 A `schema_extensions` entry may also set `"venue": true`, marking its key as the
-recipe's binding to a remote convergence venue. kapi reads `url:` and
+recipe's binding to a remote server. kapi reads `url:` and
 `converge:` out of that block to determine where `kapi up` runs, and finds the
 block by the flag rather than by the key's name. See
 [The plugin system](/contribute/architecture/engine/plugin-system#the-venue-extension).

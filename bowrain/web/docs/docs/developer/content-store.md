@@ -11,7 +11,7 @@ Architecture: [Content and streams](/developer/architecture/content-and-streams)
 
 The Content Store is the versioned, content-addressable persistence layer for Bowrain projects.
 
-It implements the storage side of the server venue contracts:
+It implements the storage side of the server protocol:
 [Push, pull and the sync tree](https://neokapi.github.io/next/contribute/architecture/server/push-and-pull) and
 [Streams and previews](https://neokapi.github.io/next/contribute/architecture/server/streams-and-previews).
 

@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"net/http"
 
@@ -350,6 +351,16 @@ func (s *Server) HandleVariantUploadURL(c *echo.Context) error {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "blob_key is required"})
 	}
 
+	// A blob that is stored already is never signed for upload again, as
+	// for an asset: its key names its content.
+	exists, err := s.BlobStore.Exists(c.Request().Context(), req.BlobKey)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	if exists {
+		return c.JSON(http.StatusOK, UploadURLResponse{Exists: true})
+	}
+
 	url, err := s.BlobStore.GenerateUploadURL(c.Request().Context(), req.BlobKey, corestorage.SignOptions{})
 	if err != nil {
 		if errors.Is(err, corestorage.ErrNotSupported) {
@@ -394,7 +405,11 @@ func (s *Server) HandleCreateVariant(c *echo.Context) error {
 		Properties: req.Properties,
 	}
 
-	if err := s.ContentStore.StoreAssetVariant(c.Request().Context(), pid, variant); err != nil {
+	err := s.ContentStore.StoreAssetVariant(c.Request().Context(), pid, variant)
+	if errors.Is(err, sql.ErrNoRows) {
+		return apiErr(c, http.StatusNotFound, "asset not found")
+	}
+	if err != nil {
 		return serverErr(c, err)
 	}
 

@@ -90,7 +90,7 @@ decomposed spelling of one word produce one key.
 
 ### Automatic reuse: exact or cosmetic, then the prior version {#automatic-reuse-exact-or-cosmetic-then-the-prior-version}
 
-An automatic run is the recycle step of a convergence, or the estimate that
+An automatic run is the recycle step of a `kapi up` run, or the estimate that
 predicts it. For each pending block, it uses the first of these that applies:
 
 <ReuseLadderDiagram
