@@ -397,6 +397,9 @@ func (s *Server) HandleFetch(c *echo.Context) error {
 	if refused := s.connectorRefusal(c, err); refused != nil {
 		return refused
 	}
+	if errors.Is(err, service.ErrConnectorNotFound) {
+		return apiErr(c, http.StatusNotFound, "connector not found")
+	}
 	if err != nil {
 		s.setConnectorLastError(c.Request().Context(), wsID, connID, err)
 		return serverErr(c, err)
@@ -429,6 +432,9 @@ func (s *Server) HandlePublish(c *echo.Context) error {
 	})
 	if refused := s.connectorRefusal(c, err); refused != nil {
 		return refused
+	}
+	if errors.Is(err, service.ErrConnectorNotFound) {
+		return apiErr(c, http.StatusNotFound, "connector not found")
 	}
 	if err != nil {
 		return serverErr(c, err)
