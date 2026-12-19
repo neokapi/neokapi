@@ -35,7 +35,6 @@ func TestPushStoresTheHashTheClientComputesForABlockSettlementStamped(t *testing
 		TargetLanguages: []model.LocaleID{"nb"}, WorkspaceID: "ws-1",
 	}))
 	require.NoError(t, cs.StoreItem(ctx, project, stream, &store.Item{Name: item, Format: "markdown", ItemType: "file"}))
-	deps := &WorkerDeps{ContentStore: cs}
 
 	// What a client reads from the file: a paragraph under a structural name,
 	// which stays the same when the wording changes.
@@ -52,7 +51,9 @@ func TestPushStoresTheHashTheClientComputesForABlockSettlementStamped(t *testing
 	push := func(text string) string {
 		clientHash := venue.RecordHash(read(text), "en")
 		arriving := []*model.Block{read(text)}
-		keepUndeclaredProperties(ctx, deps, project, stream, item, arriving, []string{"level"})
+		held, err := cs.GetBlocks(ctx, store.BlockQuery{ProjectID: project, Stream: stream, ItemName: item})
+		require.NoError(t, err)
+		keepUndeclaredProperties(held, arriving, []string{"level"})
 		require.NoError(t, cs.StoreBlocksForItem(ctx, project, stream, item, arriving))
 		return clientHash
 	}

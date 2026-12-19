@@ -305,9 +305,9 @@ func TestAnApprovalAtARetiredKeyIsJudged(t *testing.T) {
 	}
 }
 
-// Two paragraphs with the same words return each to a row of its own, and the
-// gate reads the rows the store then holds, whichever chunk brings them.
-func TestParagraphsWithTheSameWordsReturnToTheRowsTheGateRead(t *testing.T) {
+// Two paragraphs with the same words return each to a row of its own, with
+// the translation that row held, whichever chunk brings them.
+func TestParagraphsWithTheSameWordsReturnToRowsOfTheirOwn(t *testing.T) {
 	plain := func(key string) *model.Block {
 		b := &model.Block{ID: key, Name: key, Translatable: true}
 		b.SetSourceText("Hello")
@@ -324,22 +324,24 @@ func TestParagraphsWithTheSameWordsReturnToTheRowsTheGateRead(t *testing.T) {
 		require.NoError(t, push.ApplyPush(t.Context(), func(tx store.PushApplier) error {
 			return tx.SetBlockOrder(t.Context(), f.pid, "main", approvedItem, order)
 		}))
+		held := map[string]string{
+			f.row(t, "hello").ID: f.row(t, "hello").Block.TargetText(approvedLocale),
+			f.row(t, "again").ID: f.row(t, "again").Block.TargetText(approvedLocale),
+		}
 		f.retire(t, true)
 		blocks := []*model.Block{plain(keys[0]), plain(keys[1])}
-		held, err := heldItemOf(t.Context(), f.deps, f.pid, "main", approvedItem, "", blocks)
-		require.NoError(t, err)
-		require.Len(t, held.returned, 2)
 		require.NoError(t, push.ApplyPush(t.Context(), func(tx store.PushApplier) error {
 			_, _, err := (&identityPlan{}).applyReturns(t.Context(), tx, f.pid, "main",
 				[]stagedGroup{{ItemName: approvedItem, Blocks: blocks[:1]}, {ItemName: approvedItem, Blocks: blocks[1:]}})
 			return err
 		}))
-		for _, r := range held.rows {
-			got := f.row(t, r.SourceID)
-			require.NotNil(t, got)
-			assert.Equal(t, r.ID, got.ID)
-			assert.Equal(t, r.Block.TargetText(approvedLocale), got.Block.TargetText(approvedLocale))
+		got := map[string]string{}
+		for _, key := range keys {
+			row := f.row(t, key)
+			require.NotNil(t, row, "%s returns", key)
+			got[row.ID] = row.Block.TargetText(approvedLocale)
 		}
+		assert.Equal(t, held, got, "each paragraph returns to a retired row of its own, with its translation")
 		if keys[1] == "again" {
 			assert.Equal(t, "Salut", f.row(t, "again").Block.TargetText(approvedLocale), "a paragraph that kept its key has its own row")
 		}
