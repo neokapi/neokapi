@@ -116,7 +116,7 @@ const blockOfUnitQuery = `SELECT id, source_revision FROM blocks
 // upsertUnitDecisionsTx is the work, on whatever executor the caller brings. A
 // record whose verdict changes is stamped with the time of the write.
 func upsertUnitDecisionsTx(ctx context.Context, tx Runner, projectID, stream string, decisions []venue.UnitDecision) (int, error) {
-	return upsertDecisionsGivenAt(ctx, tx, projectID, stream, decisions, nil)
+	return upsertDecisionsGivenAt(ctx, tx, projectID, stream, decisions, nil, nil)
 }
 
 // verdictTime is a verdict time as the column holds it: UTC, to the
@@ -139,8 +139,10 @@ func verdictAtText(t sql.NullTime) string {
 
 // upsertDecisionsGivenAt is upsertUnitDecisionsTx with the time each verdict
 // was given, for a verdict given before it reaches this stream
-// (CarryDecisions). givenAt is nil, or holds one time per record.
-func upsertDecisionsGivenAt(ctx context.Context, tx Runner, projectID, stream string, decisions []venue.UnitDecision, givenAt []time.Time) (int, error) {
+// (CarryDecisions). givenAt is nil, or holds one time per record. stamped, when
+// not nil, receives each record written, keyed as it was given, with the
+// verdict time it holds after the write.
+func upsertDecisionsGivenAt(ctx context.Context, tx Runner, projectID, stream string, decisions []venue.UnitDecision, givenAt []time.Time, stamped *[]venue.VerdictTime) (int, error) {
 	if len(decisions) == 0 {
 		return 0, nil
 	}
@@ -258,6 +260,11 @@ func upsertDecisionsGivenAt(ctx context.Context, tx Runner, projectID, stream st
 			return changed, fmt.Errorf("upsert decision %s/%s: %w", d.Unit, d.Variant, err)
 		}
 		changed++
+		if stamped != nil && verdictAt.Valid {
+			*stamped = append(*stamped, venue.VerdictTime{
+				ItemName: d.ItemName, Unit: d.Unit, Variant: d.Variant, VerdictAt: FormatVerdictAt(verdictAt.Time),
+			})
+		}
 
 		// Resolve the stored block the unit names. A decision for content this
 		// store has never held stays ledger-only and heals when the content
@@ -369,7 +376,7 @@ func (s *PostgresStore) CarryDecisions(ctx context.Context, projectID, stream st
 		write = append(write, d)
 		given = append(given, c.ReviewedAt)
 	}
-	n, err := upsertDecisionsGivenAt(ctx, tx, projectID, stream, write, given)
+	n, err := upsertDecisionsGivenAt(ctx, tx, projectID, stream, write, given, nil)
 	if err != nil {
 		return 0, nil, err
 	}

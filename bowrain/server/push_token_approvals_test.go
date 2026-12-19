@@ -92,9 +92,16 @@ func TestSyncPush_AnAPITokenCarriesNoApprovals(t *testing.T) {
 	status, err := nightly.PushStatus(ctx, resp.PushID)
 	require.NoError(t, err)
 	require.NotNil(t, status.Governance, "the push reports the approvals it could not carry")
-	report, err := json.Marshal(status.Governance)
+	report, err := json.Marshal(venue.PushGovernance{Refusals: status.Governance.Refusals})
 	require.NoError(t, err)
 	assert.JSONEq(t, tokenRefusalReport, string(report))
+	var timed []string
+	for _, v := range status.Governance.Verdicts {
+		assert.NotEmpty(t, v.VerdictAt)
+		timed = append(timed, v.ItemName+" "+v.Unit+" "+v.Variant)
+	}
+	assert.ElementsMatch(t, []string{"locales/en.json greeting en", "locales/en.json greeting nb"}, timed,
+		"the report names the time of each basis the push kept")
 	assert.Empty(t, status.Governance.Units, "no unit is named, so no client retires a record")
 
 	source, target, verdicts := held()

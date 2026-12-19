@@ -266,12 +266,24 @@ The push response includes:
 
 - rejections counted by language, kind and reason;
 - the rejected units, up to a limit, with a flag when the list is truncated;
-- approvals the server recorded as proposals for a reviewer.
+- approvals the server recorded as proposals for a reviewer;
+- the verdict time the server gave each record it wrote, up to a limit, with a
+  flag when the list is truncated.
 
 Each reason is a stable string the checkout compares against. For each rejected
 verdict, the checkout resets its own record to the basis the server kept, or
 to the record the server returned with the refusal, so the next push does not
 send it again.
+
+The checkout keeps the verdict time of each record by the server's own item and
+unit keys. A pull replaces it, and so do the times a push response lists and
+the record returned with a refusal. When the server did not confirm a push, or
+truncated its list of times, the checkout drops the time of every record that
+push carried until the next pull, so its next change is judged on the
+no-time rule rather than refused as stale. A push sends one record per unit
+and language: when the project holds a pulled record and a local one for the
+same unit, it sends the one with the later record time.
+
 The full rules are in
 [The review model](../surfaces/context-centric-review.md#a-push-carries-decisions-the-venue-settles-them).
 
