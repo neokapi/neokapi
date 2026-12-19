@@ -7,10 +7,12 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 
 	"github.com/labstack/echo/v5"
 	"github.com/neokapi/neokapi/bowrain/analytics"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	"github.com/neokapi/neokapi/bowrain/principal"
 
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 )
@@ -197,10 +199,13 @@ func (s *Server) trackReviewDecision(c *echo.Context, decision string, batchSize
 	s.trackEvent(userID, event, props)
 }
 
-// HandleAssignReviewItem assigns a review item of the route's project to a user.
+// HandleAssignReviewItem assigns a review item of the route's project to a
+// user. The caller holds review or member management on the project, in the
+// item's language, and the assignee is a member who may review the project in
+// that language; any other assignee answers 422.
 func (s *Server) HandleAssignReviewItem(c *echo.Context) error {
-	if err := s.requirePermission(c, platauth.PermManageMembers); err != nil {
-		return err
+	if !hasPermission(c, platauth.PermReview) && !hasPermission(c, platauth.PermManageMembers) {
+		return s.requirePermission(c, platauth.PermReview)
 	}
 
 	if s.ReviewQueueStore == nil {
@@ -215,16 +220,53 @@ func (s *Server) HandleAssignReviewItem(c *echo.Context) error {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
 	}
 
-	if item, err := s.reviewItemInRoute(c, itemID); item == nil {
+	item, err := s.reviewItemInRoute(c, itemID)
+	if item == nil {
 		return err
 	}
+	if item.Locale != "" &&
+		!allowsLanguage(c, platauth.PermReview, item.Locale) &&
+		!allowsLanguage(c, platauth.PermManageMembers, item.Locale) {
+		return deny(c, "no access to language: "+item.Locale)
+	}
 
-	err := s.ReviewQueueStore.Assign(c.Request().Context(), projectParam(c), itemID, req.UserID)
-	if err != nil {
+	ctx := c.Request().Context()
+	projectID := projectParam(c)
+	switch ok, err := s.mayReviewItem(ctx, c, req.UserID, projectID, item.Locale); {
+	case err != nil:
+		return serverErr(c, err)
+	case !ok:
+		return c.JSON(http.StatusUnprocessableEntity, ErrorResponse{
+			Error: "the assignee cannot review this item: they need review permission on the project and its language",
+		})
+	}
+
+	if err := s.ReviewQueueStore.Assign(ctx, projectID, itemID, req.UserID); err != nil {
 		return c.JSON(http.StatusUnprocessableEntity, ErrorResponse{Error: err.Error()})
 	}
 
 	return c.JSON(http.StatusOK, map[string]any{"ok": true})
+}
+
+// mayReviewItem reports whether userID, as a member of the request's
+// workspace, holds review permission on projectID in locale. Someone who is no
+// member of the workspace may not; an empty locale needs only the permission.
+func (s *Server) mayReviewItem(ctx context.Context, c *echo.Context, userID, projectID, locale string) (bool, error) {
+	if userID == "" {
+		return false, nil
+	}
+	wsID, _ := c.Get("workspace_id").(string)
+	p, err := s.resolveCaller(ctx, caller{userID: userID, path: c.Path()}, wsID, projectID)
+	if errors.Is(err, principal.ErrNoMember) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if !p.Project.Has(platauth.PermReview) {
+		return false, nil
+	}
+	return locale == "" || len(p.Languages) == 0 || slices.Contains(p.Languages, locale), nil
 }
 
 // HandleSplitReviewItem splits occurrences from a review item of the route's

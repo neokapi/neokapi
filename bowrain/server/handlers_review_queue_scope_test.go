@@ -56,6 +56,37 @@ func (f *reviewQueueScopeFixture) item(t *testing.T, projectID, text, locale str
 	return it
 }
 
+// member adds a member of test-ws holding the named role template on proj-a,
+// scoped to languages, and returns their token.
+func (f *reviewQueueScopeFixture) member(t *testing.T, userID, role string, languages ...string) string {
+	t.Helper()
+	ctx := t.Context()
+	s := f.s
+	u := &platauth.User{ID: userID, Email: userID + "@example.com", Name: userID}
+	require.NoError(t, s.AuthStore.CreateUser(ctx, u))
+	require.NoError(t, s.AuthStore.AddMember(ctx, "test-ws", u.ID, platauth.RoleMember))
+	templates, err := s.AuthStore.ListRoleTemplates(ctx, "test-ws")
+	require.NoError(t, err)
+	if len(templates) == 0 {
+		require.NoError(t, s.AuthStore.SeedDefaultRoleTemplates(ctx, "test-ws"))
+		templates, err = s.AuthStore.ListRoleTemplates(ctx, "test-ws")
+		require.NoError(t, err)
+	}
+	var roleID string
+	for _, rt := range templates {
+		if rt.Name == role {
+			roleID = rt.ID
+		}
+	}
+	require.NotEmpty(t, roleID, "role template %s", role)
+	require.NoError(t, s.AuthStore.AddProjectMember(ctx, &platauth.ProjectMembership{
+		ProjectID: "proj-a", UserID: u.ID, RoleID: roleID, WorkspaceID: "test-ws", Languages: languages,
+	}))
+	token, err := platauth.GenerateToken(u, "test-secret", time.Hour)
+	require.NoError(t, err)
+	return token
+}
+
 func (f *reviewQueueScopeFixture) status(t *testing.T, projectID, id string) bstore.ReviewItemStatus {
 	t.Helper()
 	got, err := f.rq.GetItem(t.Context(), projectID, id)
@@ -181,26 +212,7 @@ func TestReviewQueue_SameProjectStillWorks(t *testing.T) {
 func TestReviewQueue_SyncKeepsToTheCallersLanguages(t *testing.T) {
 	f := newReviewQueueScopeFixture(t)
 	s := f.s
-	ctx := t.Context()
-
-	reviewer := &platauth.User{ID: "fr-reviewer", Email: "fr@example.com", Name: "fr"}
-	require.NoError(t, s.AuthStore.CreateUser(ctx, reviewer))
-	require.NoError(t, s.AuthStore.AddMember(ctx, "test-ws", reviewer.ID, platauth.RoleMember))
-	require.NoError(t, s.AuthStore.SeedDefaultRoleTemplates(ctx, "test-ws"))
-	templates, err := s.AuthStore.ListRoleTemplates(ctx, "test-ws")
-	require.NoError(t, err)
-	var reviewerRole string
-	for _, rt := range templates {
-		if rt.Name == "reviewer" {
-			reviewerRole = rt.ID
-		}
-	}
-	require.NotEmpty(t, reviewerRole)
-	require.NoError(t, s.AuthStore.AddProjectMember(ctx, &platauth.ProjectMembership{
-		ProjectID: "proj-a", UserID: reviewer.ID, RoleID: reviewerRole, WorkspaceID: "test-ws", Languages: []string{"fr"},
-	}))
-	token, err := platauth.GenerateToken(reviewer, "test-secret", time.Hour)
-	require.NoError(t, err)
+	token := f.member(t, "fr-reviewer", "reviewer", "fr")
 
 	fr := f.item(t, "proj-a", "Acme", "fr")
 	de := f.item(t, "proj-a", "Globex", "de")
@@ -222,4 +234,64 @@ func TestReviewQueue_SyncKeepsToTheCallersLanguages(t *testing.T) {
 	assert.Equal(t, []string{de.ID}, resp.Refused)
 	assert.Equal(t, bstore.ReviewItemApproved, f.status(t, "proj-a", fr.ID))
 	assert.Equal(t, bstore.ReviewItemPending, f.status(t, "proj-a", de.ID))
+}
+
+// TestReviewQueue_DecidingNeedsReviewPermission: an item with no locale skips
+// the language check and still needs review permission on the project, for a
+// single decision and for a batch.
+func TestReviewQueue_DecidingNeedsReviewPermission(t *testing.T) {
+	f := newReviewQueueScopeFixture(t)
+	s := f.s
+	viewer := f.member(t, "viewer", "observer")
+	it := f.item(t, "proj-a", "Acme", "")
+	base := "/api/v1/test/proj-a/review-queue/main/"
+
+	assert.Equal(t, http.StatusForbidden,
+		do(t, s, http.MethodPost, base+it.ID+"/decide", viewer, `{"decision":"approve"}`))
+	assert.Equal(t, http.StatusForbidden,
+		do(t, s, http.MethodPost, base+"batch-decide", viewer, `{"item_ids":["`+it.ID+`"],"decision":"approve"}`))
+	assert.Equal(t, http.StatusForbidden,
+		do(t, s, http.MethodPost, base+"sync", viewer, `{"decisions":[{"item_id":"`+it.ID+`","decision":"approve"}]}`))
+	assert.Equal(t, http.StatusForbidden,
+		do(t, s, http.MethodPost, base+it.ID+"/split", viewer, `{"occurrence_ids":["b1"]}`))
+	assert.Equal(t, bstore.ReviewItemPending, f.status(t, "proj-a", it.ID))
+	assert.Empty(t, f.dntTexts(t, "proj-a"))
+}
+
+// TestReviewQueue_AssignChecksBothSides: the caller needs review or member
+// management in the item's language, and the assignee must be a member who
+// may review the project in that language.
+func TestReviewQueue_AssignChecksBothSides(t *testing.T) {
+	f := newReviewQueueScopeFixture(t)
+	s := f.s
+	viewer := f.member(t, "viewer", "observer")
+	frReviewer := f.member(t, "fr-reviewer", "reviewer", "fr")
+	f.member(t, "translator", "translator")
+	fr := f.item(t, "proj-a", "Acme", "fr")
+	de := f.item(t, "proj-a", "Globex", "de")
+	base := "/api/v1/test/proj-a/review-queue/main/"
+	assign := func(token, itemID, assignee string) int {
+		return do(t, s, http.MethodPost, base+itemID+"/assign", token, `{"user_id":"`+assignee+`"}`)
+	}
+
+	assert.Equal(t, http.StatusForbidden, assign(viewer, fr.ID, "fr-reviewer"), "a viewer may not assign")
+	assert.Equal(t, http.StatusForbidden, assign(frReviewer, de.ID, "test-user"), "outside the caller's languages")
+
+	assert.Equal(t, http.StatusUnprocessableEntity, assign(f.ownerToken, fr.ID, "other-user"), "not a member of the workspace")
+	assert.Equal(t, http.StatusUnprocessableEntity, assign(f.ownerToken, fr.ID, "nobody"), "no such user")
+	assert.Equal(t, http.StatusUnprocessableEntity, assign(f.ownerToken, fr.ID, "translator"), "no review permission")
+	assert.Equal(t, http.StatusUnprocessableEntity, assign(f.ownerToken, de.ID, "fr-reviewer"), "outside the assignee's languages")
+	assert.Equal(t, http.StatusUnprocessableEntity, assign(f.ownerToken, fr.ID, ""), "no assignee")
+	for _, id := range []string{fr.ID, de.ID} {
+		got, err := f.rq.GetItem(t.Context(), "proj-a", id)
+		require.NoError(t, err)
+		assert.Empty(t, got.AssignedTo)
+	}
+
+	assert.Equal(t, http.StatusOK, assign(f.ownerToken, fr.ID, "fr-reviewer"))
+	assert.Equal(t, http.StatusOK, assign(frReviewer, fr.ID, "fr-reviewer"), "a reviewer may assign in their language")
+	got, err := f.rq.GetItem(t.Context(), "proj-a", fr.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "fr-reviewer", got.AssignedTo)
+	assert.Equal(t, bstore.ReviewItemAssigned, got.Status)
 }
