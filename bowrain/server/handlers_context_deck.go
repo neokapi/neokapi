@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/neokapi/neokapi/core/contextop/optypes"
-	"github.com/neokapi/neokapi/terms/termtypes"
 
 	"github.com/labstack/echo/v5"
 
@@ -708,7 +707,14 @@ func (s *Server) keepCandidate(c *echo.Context, src deckSource, rv deckReviewer,
 	if rev != card.BaseRevision {
 		return card, storage.ErrStale
 	}
-	kept := termcandidate.Promote(&concept, src.project.DefaultSourceLanguage)
+	// A rule the corrections loop proposed, verified when the card was dealt
+	// (verifyRule), forbids its term; any other candidate's terms become
+	// preferred.
+	avoid := ""
+	if card.rule != nil {
+		avoid = card.rule.rule.Term
+	}
+	kept := termcandidate.PromoteAvoiding(&concept, src.project.DefaultSourceLanguage, avoid)
 	if kept {
 		// A term kept in a project applies in that project. A candidate the
 		// scan filed is limited to it already; one with no limit is limited
@@ -729,7 +735,7 @@ func (s *Server) keepCandidate(c *echo.Context, src deckSource, rv deckReviewer,
 		s.publishKnowledgeEvents(c, []knowledge.MergeEvent{
 			conceptEvent(knowledge.EventConceptUpdated, src.wsID, card.Item.ID, rv.userID),
 		})
-		s.recordRuleDecision(c, src, rv, concept, coreprofile.RuleDecisionPromoted)
+		s.recordRuleDecision(c, src, rv, card.rule, concept.ID, coreprofile.RuleDecisionPromoted)
 	}
 	cards, err := s.contextItems(ctx, src, rv)
 	if err != nil {
@@ -766,7 +772,11 @@ func (s *Server) forgetCandidate(c *echo.Context, src deckSource, rv deckReviewe
 		return serverErr(c, err)
 	}
 	term := ""
-	if ok {
+	switch {
+	case card.rule != nil:
+		// A verified rule's rejection records its term to avoid.
+		term = card.rule.rule.Term
+	case ok:
 		term = termcandidate.SourceText(concept, src.project.DefaultSourceLanguage)
 	}
 	if term == "" && len(card.Terms) > 0 {
@@ -791,7 +801,7 @@ func (s *Server) forgetCandidate(c *echo.Context, src deckSource, rv deckReviewe
 		s.publishKnowledgeEvents(c, []knowledge.MergeEvent{
 			conceptEvent(knowledge.EventConceptDeleted, src.wsID, concept.ID, rv.userID),
 		})
-		s.recordRuleDecision(c, src, rv, concept, coreprofile.RuleDecisionRejected)
+		s.recordRuleDecision(c, src, rv, card.rule, concept.ID, coreprofile.RuleDecisionRejected)
 	}
 	return c.JSON(http.StatusOK, contextDeckDecideResponse{Outcome: deckOutcomeDropped})
 }
@@ -799,13 +809,14 @@ func (s *Server) forgetCandidate(c *echo.Context, src deckSource, rv deckReviewe
 // recordRuleDecision records a person's decision on a word rule that a voice
 // profile's corrections proposed (termcandidate.FileRule) with the profile,
 // so the correction loop proposes the term no more and the profile's
-// candidate list shows who decided it. Any other candidate records nothing.
-// The terms store already holds the decision, so a failure here is logged.
-func (s *Server) recordRuleDecision(c *echo.Context, src deckSource, rv deckReviewer, concept termtypes.Concept, status coreprofile.RuleDecisionStatus) {
-	rule, profileID, ok := termcandidate.RuleOf(concept, src.project.DefaultSourceLanguage)
-	if !ok || profileID == "" || s.VoiceStore == nil {
+// candidate list shows who decided it. Only a rule verifyRule believed
+// (proposed) records anything. The terms store already holds the decision,
+// so a failure here is logged.
+func (s *Server) recordRuleDecision(c *echo.Context, src deckSource, rv deckReviewer, proposed *proposedRule, conceptID string, status coreprofile.RuleDecisionStatus) {
+	if proposed == nil || s.VoiceStore == nil {
 		return
 	}
+	rule, profileID := proposed.rule, proposed.profileID
 	ctx := c.Request().Context()
 	d := &coreprofile.RuleDecision{
 		ProfileID:       profileID,
@@ -819,7 +830,7 @@ func (s *Server) recordRuleDecision(c *echo.Context, src deckSource, rv deckRevi
 	}
 	event, op := EventVoiceRuleRejected, platev.ContextOpDrop
 	if status == coreprofile.RuleDecisionPromoted {
-		d.ConceptID = concept.ID
+		d.ConceptID = conceptID
 		event, op = EventVoiceRulePromoted, platev.ContextOpKeep
 	}
 	if err := s.voiceIn(src.wsID).RecordRuleDecision(ctx, d); err != nil {

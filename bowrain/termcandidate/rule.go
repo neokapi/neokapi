@@ -2,6 +2,9 @@ package termcandidate
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -10,8 +13,8 @@ import (
 	"github.com/neokapi/neokapi/terms/termtypes"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/termscope"
-	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/terms"
@@ -53,11 +56,13 @@ type RuleResult struct {
 // both proposed, with the corrections loop named as proposer and the members
 // whose corrections produced it named as having requested it
 // (PropRequestedBy). Nothing is in force until a person keeps it, which makes
-// the term to avoid forbidden and the replacement preferred (Promote).
+// the term to avoid forbidden and the replacement preferred (PromoteAvoiding).
 //
 // A rule whose term to avoid a concept of the project already carries, in the
 // source language, is not filed again, and neither is one in rejected (lower
-// case).
+// case). Filing is idempotent: the candidate's id is derived from the
+// project, the profile and the term to avoid (RuleID), so of two filings that
+// race, the store keeps the first and the second changes nothing.
 func FileRule(ctx context.Context, tb terms.Terminology, projectID string, source model.LocaleID, profileID string, rule coreprofile.SuggestedRule, correctedBy []string, rejected map[string]bool, now time.Time) (RuleResult, error) {
 	var res RuleResult
 	avoid, use := strings.TrimSpace(rule.Term), strings.TrimSpace(rule.Replacement)
@@ -84,7 +89,7 @@ func FileRule(ctx context.Context, tb terms.Terminology, projectID string, sourc
 		}
 	}
 	cp := termtypes.Concept{
-		ID:         id.New(),
+		ID:         RuleID(projectID, profileID, avoid),
 		ProjectID:  projectID,
 		Definition: fmt.Sprintf("Use %q instead of %q.", use, avoid),
 		Terms: []termtypes.Term{
@@ -108,32 +113,53 @@ func FileRule(ctx context.Context, tb terms.Terminology, projectID string, sourc
 	}
 	requested(&cp, correctedBy)
 	if err := tb.AddConcept(ctx, cp); err != nil {
+		if errors.Is(err, sqlterms.ErrConceptExists) {
+			res.Existing = true
+			return res, nil
+		}
 		return res, fmt.Errorf("file the rule %q: %w", avoid, err)
 	}
 	res.Filed = cp.ID
 	return res, nil
 }
 
-// IsRule reports whether a candidate is a word rule (FileRule).
-func IsRule(cp termtypes.Concept) bool {
-	return cp.Properties[PropAvoid] != ""
+// RuleID is the id of the candidate FileRule files for a term to avoid in a
+// project under a voice profile: the same for every filing of the rule, so
+// the store holds one candidate however many filings race.
+func RuleID(projectID, profileID, avoid string) string {
+	sum := sha256.Sum256([]byte(projectID + "\x00" + profileID + "\x00" + strings.ToLower(strings.TrimSpace(avoid))))
+	return "voice-rule-" + hex.EncodeToString(sum[:16])
 }
 
-// RuleOf is the word rule a candidate filed by FileRule proposes: the term
-// to avoid, its replacement (the other source-language term), and the
-// corrections behind it. ok is false for any other concept.
-func RuleOf(cp termtypes.Concept, source model.LocaleID) (rule coreprofile.SuggestedRule, profileID string, ok bool) {
+// ClaimedRule is the word rule a concept's properties claim it proposes: the
+// term to avoid, its replacement (the other source-language term), the
+// corrections behind it and the voice profile. ok is false when the concept
+// names the corrections loop as proposer without a term to avoid among its
+// source-language terms, or names another proposer.
+//
+// A client can write a concept's properties, so the claim proves nothing on
+// its own. The caller believes it only for a concept the log shows the
+// server alone wrote (admission.ScanWork), under a profile of the workspace.
+func ClaimedRule(cp termtypes.Concept, source model.LocaleID) (rule coreprofile.SuggestedRule, profileID string, ok bool) {
 	avoid := strings.TrimSpace(cp.Properties[PropAvoid])
-	if avoid == "" {
+	if avoid == "" || cp.Properties[PropProposedBy] != CorrectionsIdentity {
+		return rule, "", false
+	}
+	found := false
+	for _, t := range cp.Terms {
+		if !sameLanguage(t.Locale, source) {
+			continue
+		}
+		if strings.EqualFold(strings.TrimSpace(t.Text), avoid) {
+			found = true
+		} else if rule.Replacement == "" {
+			rule.Replacement = t.Text
+		}
+	}
+	if !found || rule.Replacement == "" {
 		return rule, "", false
 	}
 	rule.Term = avoid
-	for _, t := range cp.Terms {
-		if sameLanguage(t.Locale, source) && !strings.EqualFold(strings.TrimSpace(t.Text), avoid) {
-			rule.Replacement = t.Text
-			break
-		}
-	}
 	rule.Dimension = coreprofile.Dimension(cp.Properties[PropRuleDimension])
 	rule.CorrectionCount, _ = strconv.Atoi(cp.Properties[PropCorrections])
 	return rule, cp.Properties[PropRuleProfile], true

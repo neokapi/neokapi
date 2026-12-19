@@ -1,18 +1,28 @@
 package server
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	platev "github.com/neokapi/neokapi/bowrain/core/event"
+	"github.com/neokapi/neokapi/bowrain/termcandidate"
 	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
+	"github.com/neokapi/neokapi/core/projector"
+	"github.com/neokapi/neokapi/core/workspace"
 )
 
 // proposalEnv is a server whose workspace has a voice profile that proposes
@@ -151,4 +161,96 @@ func TestVoiceRuleProposal_TheCorrectorIsNotTheReviewer(t *testing.T) {
 	status, raw = keepAs(t, env, f, pAdmin, peer)
 	require.Equal(t, http.StatusOK, status, raw)
 	assert.True(t, ruleInForce(t, env, "utilize"), "another member's keep puts it in force")
+}
+
+// Two corrections that reach the threshold at once file one candidate.
+func TestVoiceRuleProposal_RacingCorrectionsProposeOnce(t *testing.T) {
+	env, f, profile := proposalEnv(t, platauth.SoDOff)
+	correctAs(t, env, f, pManager, profile, "utilize", "use")
+	body, err := json.Marshal(VoiceCorrectionRequest{
+		ProfileID: profile.ID, Dimension: coreprofile.DimensionVocabulary, OriginalText: "utilize", CorrectedText: "use",
+	})
+	require.NoError(t, err)
+	statuses := make([]int, 4)
+	errs := make([]error, 4)
+	var wg sync.WaitGroup
+	for i := range statuses {
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, env.hs.URL+"/api/v1/test/"+f.A+"/voice/main/corrections", bytes.NewReader(body))
+		require.NoError(t, err)
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", env.authorization(pManager, f))
+		wg.Go(func() {
+			resp, err := http.DefaultClient.Do(req)
+			if errs[i] = err; err == nil {
+				statuses[i] = resp.StatusCode
+				_ = resp.Body.Close()
+			}
+		})
+	}
+	wg.Wait()
+	for i := range statuses {
+		require.NoError(t, errs[i])
+		assert.Equal(t, http.StatusCreated, statuses[i])
+	}
+	n := 0
+	for _, c := range deckAs(t, env, f, pAdmin).Cards {
+		if c.Kind == deckKindConcept && slices.ContainsFunc(c.Terms, func(ct contextDeckConceptTerm) bool { return ct.Text == "utilize" }) {
+			n++
+		}
+	}
+	assert.Equal(t, 1, n, "one candidate for the rule")
+}
+
+// A concept a member wrote that carries the rule properties is no rule the
+// corrections loop proposed: its card shows no rule, keeping it forbids
+// nothing, and nothing is recorded against the profile it names.
+func TestVoiceRuleProposal_ForgedPropertiesAreAnOrdinaryCandidate(t *testing.T) {
+	env, f, profile := proposalEnv(t, platauth.SoDOff)
+	forged, err := projector.TermsWrite(f.KeyA, time.Now(), projector.Origin{By: "push"}, projector.TermsChange{PutConcepts: []termtypes.Concept{{
+		ID: "c-forged-rule",
+		Terms: []termtypes.Term{
+			{Text: "pier", Locale: "en", Status: model.TermProposed},
+			{Text: "wharf", Locale: "en", Status: model.TermProposed},
+		},
+		Properties: map[string]string{
+			termcandidate.PropProposedBy:  termcandidate.CorrectionsIdentity,
+			termcandidate.PropProject:     f.A,
+			termcandidate.PropAvoid:       "wharf",
+			termcandidate.PropRuleProfile: profile.ID,
+		},
+	}}})
+	require.NoError(t, err)
+	forged.ID = workspace.NewOpID(time.Now(), "")
+	d := newDesktop(t, f.KeyA)
+	_, err = d.ws.Record(t.Context(), forged)
+	require.NoError(t, err)
+	require.Less(t, env.commitOps(t, pManager, f, f.A, "mxmanager", desktopOps(t, d, f.KeyA)...), 300)
+
+	// The bus delivers in order, so the marker published after the keep
+	// arrives after any event the keep published.
+	got := make(chan platev.Event, 8)
+	for _, typ := range []platev.EventType{platev.EventVoiceRulePromoted, platev.EventVoiceRuleRejected} {
+		env.s.EventBus.Subscribe(typ, func(ev platev.Event) { got <- ev })
+	}
+
+	card := ruleCard(t, deckAs(t, env, f, pAdmin), "wharf")
+	assert.Nil(t, card.Term, "the card shows no rule")
+	status, raw := keepAs(t, env, f, pAdmin, card)
+	require.Equal(t, http.StatusOK, status, raw)
+	env.s.EventBus.Publish(platev.Event{Type: platev.EventVoiceRulePromoted, Data: map[string]string{"marker": "1"}})
+	ev := <-got
+	assert.Equal(t, "1", ev.Data["marker"], "the keep published no voice event")
+
+	assert.False(t, ruleInForce(t, env, "wharf"), "keeping it forbids nothing")
+	dec, err := env.s.voiceIn("test-ws").GetRuleDecision(t.Context(), profile.ID, "wharf")
+	require.NoError(t, err)
+	assert.Nil(t, dec, "nothing is recorded against the profile")
+	tb, err := env.s.wsStores.getTerms(t.Context(), "test")
+	require.NoError(t, err)
+	cp, ok, err := tb.GetConcept(t.Context(), "c-forged-rule")
+	require.NoError(t, err)
+	require.True(t, ok)
+	for _, tm := range cp.Terms {
+		assert.Equal(t, model.TermPreferred, tm.Status, tm.Text)
+	}
 }

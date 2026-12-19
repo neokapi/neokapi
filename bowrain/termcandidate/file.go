@@ -209,11 +209,19 @@ func IsCandidate(cp termtypes.Concept, source model.LocaleID) bool {
 }
 
 // Promote sets a candidate's proposed source-language terms to preferred,
-// and reports whether it changed any. A word-rule candidate's term to avoid
-// (PropAvoid) becomes forbidden instead.
+// and reports whether it changed any.
 func Promote(cp *termtypes.Concept, source model.LocaleID) bool {
+	return PromoteAvoiding(cp, source, "")
+}
+
+// PromoteAvoiding is Promote for a word-rule candidate whose provenance the
+// caller has verified: its term to avoid becomes forbidden, and the other
+// proposed source-language terms become preferred. An empty avoid is
+// Promote. The concept's own properties decide nothing here, because a
+// client can write them.
+func PromoteAvoiding(cp *termtypes.Concept, source model.LocaleID, avoid string) bool {
 	changed := false
-	avoid := strings.TrimSpace(cp.Properties[PropAvoid])
+	avoid = strings.TrimSpace(avoid)
 	cp.Terms = slices.Clone(cp.Terms)
 	for i, t := range cp.Terms {
 		if sameLanguage(t.Locale, source) && t.Status == model.TermProposed {
@@ -227,13 +235,8 @@ func Promote(cp *termtypes.Concept, source model.LocaleID) bool {
 	return changed
 }
 
-// SourceText is a concept's term in the source language, or "". For a
-// word-rule candidate it is the term to avoid (PropAvoid), which a rejection
-// records.
+// SourceText is a concept's term in the source language, or "".
 func SourceText(cp termtypes.Concept, source model.LocaleID) string {
-	if avoid := strings.TrimSpace(cp.Properties[PropAvoid]); avoid != "" {
-		return avoid
-	}
 	for _, t := range cp.Terms {
 		if sameLanguage(t.Locale, source) {
 			return t.Text

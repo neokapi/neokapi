@@ -80,6 +80,12 @@ type contextDeckCard struct {
 	// scan's system writes alone put the concept (scanWork).
 	scanConcept    string
 	scanRequesters []string
+	// claimedRule is the word rule a candidate's properties claim the
+	// corrections loop proposed (termcandidate.ClaimedRule), and rule the
+	// same once scanWork has verified it: the log shows the server alone
+	// wrote the concept, and the profile belongs to the workspace. Only rule
+	// decides anything.
+	claimedRule, rule *proposedRule
 	// selfReview reports that the reader directed the agent or tool work
 	// the card shows, so their keep is a self-review the audit log records
 	// (recordSelfReview).
@@ -208,6 +214,13 @@ type contextDeckOrigin struct {
 	// imported is what an import read, with the agent the file's git
 	// history names (writtenAuthor).
 	imported *contextop.ImportSource
+}
+
+// proposedRule is a word rule a voice profile's corrections proposed as a
+// candidate (termcandidate.FileRule), and the profile they were made under.
+type proposedRule struct {
+	rule      coreprofile.SuggestedRule
+	profileID string
 }
 
 type contextDeckTermRule struct {
@@ -1028,12 +1041,8 @@ func (s *Server) conceptCards(ctx context.Context, src deckSource, names map[str
 			card.Where.Level = string(contextop.LevelProject)
 		}
 		card.Proposed = termcandidate.IsCandidate(cp, source)
-		// Keeping a word-rule candidate puts a governed rule in force (the
-		// term to avoid becomes forbidden), so it is decided as any other
-		// governed keep: with the review permission too.
-		card.governs = card.Proposed && termcandidate.IsRule(cp)
-		if rule, _, ok := termcandidate.RuleOf(cp, source); ok && card.Proposed {
-			card.Term = &contextDeckTermRule{Term: rule.Term, Replacement: rule.Replacement}
+		if rule, profileID, ok := termcandidate.ClaimedRule(cp, source); ok && card.Proposed {
+			card.claimedRule = &proposedRule{rule: rule, profileID: profileID}
 		}
 		if reach, ok := termcandidate.ReachOf(cp); ok {
 			card.Reach = &contextDeckReach{Blocks: reach.Blocks, Collections: []contextDeckCollectionReach{}}
