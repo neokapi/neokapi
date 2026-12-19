@@ -39,6 +39,7 @@ import (
 	s3types "github.com/aws/aws-sdk-go-v2/service/s3/types"
 	smithy "github.com/aws/smithy-go"
 	"github.com/neokapi/neokapi/bowrain/storage/blobverify"
+	"github.com/neokapi/neokapi/bowrain/storage/staging"
 	"github.com/neokapi/neokapi/core/storage"
 )
 
@@ -131,22 +132,35 @@ func New(ctx context.Context, opts Options) (*Store, error) {
 	}, nil
 }
 
-// objectKey maps a content-addressed key to its sharded S3 object key. Every
-// blob this store holds is named by the SHA-256 of its bytes, so any other key
+// objectKey maps a key to its S3 object key: a content-addressed key to
+// {prefix}/{key[0:2]}/{key[2:4]}/{key}, and a staging key (staging.Parse) to
+// {prefix}/staging/{owner}/{digest}. Every blob this store holds is named by
+// the SHA-256 of its bytes, alone or under a staging owner, so any other key
 // is refused before it can name an object.
 func (s *Store) objectKey(key string) (string, error) {
+	if owner, digest, ok := staging.Parse(key); ok {
+		return path.Join(s.prefix, "staging", owner, digest), nil
+	}
 	if !blobverify.IsContentKey(key) {
 		return "", fmt.Errorf("s3blob: %w", blobverify.ErrNotContentKey)
 	}
 	return path.Join(s.prefix, key[0:2], key[2:4], key), nil
 }
 
-// Upload stores binary content and returns a content-addressed BlobRef.
-// If a blob with the same SHA-256 already exists, the existing ref is returned
-// without re-uploading.
+// Upload stores binary content and returns a content-addressed BlobRef, or
+// one for opts.Key when it is a staging key whose digest is the content's
+// SHA-256. If a blob with the same key already exists, the existing ref is
+// returned without re-uploading.
 func (s *Store) Upload(ctx context.Context, data []byte, opts storage.UploadOptions) (*storage.BlobRef, error) {
 	hash := sha256.Sum256(data)
 	key := hex.EncodeToString(hash[:])
+	if opts.Key != "" {
+		_, digest, ok := staging.Parse(opts.Key)
+		if !ok || digest != key {
+			return nil, fmt.Errorf("s3blob: %w", blobverify.ErrNotContentKey)
+		}
+		key = opts.Key
+	}
 	objKey, err := s.objectKey(key)
 	if err != nil {
 		return nil, err
@@ -213,14 +227,16 @@ func (s *Store) GenerateUploadURL(ctx context.Context, key string, opts storage.
 }
 
 // GenerateChecksumUploadURL returns a pre-signed PUT URL that the object store
-// accepts only for bytes whose SHA-256 is key, with the headers the client
-// must send beside it. The key must be a SHA-256 hex digest.
+// accepts only for bytes whose SHA-256 is the digest the key names, with the
+// headers the client must send beside it. The key must be a SHA-256 hex
+// digest or a staging key.
 func (s *Store) GenerateChecksumUploadURL(ctx context.Context, key string, opts storage.SignOptions) (string, map[string]string, error) {
 	objKey, err := s.objectKey(key)
 	if err != nil {
 		return "", nil, err
 	}
-	sum, err := hex.DecodeString(key)
+	digest, _ := staging.Digest(key)
+	sum, err := hex.DecodeString(digest)
 	if err != nil || len(sum) != sha256.Size {
 		return "", nil, fmt.Errorf("s3blob: %q is not a sha256 digest", key)
 	}

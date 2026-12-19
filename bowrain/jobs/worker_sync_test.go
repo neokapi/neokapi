@@ -62,7 +62,7 @@ func TestProcessSyncPush_BasicBlocks(t *testing.T) {
 	// Upload chunk to blob store.
 	rawHash := sha256.Sum256(chunkData)
 	chunkHash := hex.EncodeToString(rawHash[:])
-	_, err = deps.BlobStore.Upload(ctx, chunkData, corestorage.UploadOptions{})
+	_, err = stageChunk(t, ctx, deps, projectID, chunkData)
 	require.NoError(t, err)
 
 	// Build and upload manifest.
@@ -146,7 +146,7 @@ func TestProcessSyncPush_ConflictDetection(t *testing.T) {
 	chunkData, _ := proto.Marshal(chunk)
 	rawHash := sha256.Sum256(chunkData)
 	chunkHash := hex.EncodeToString(rawHash[:])
-	_, err = deps.BlobStore.Upload(ctx, chunkData, corestorage.UploadOptions{})
+	_, err = stageChunk(t, ctx, deps, projectID, chunkData)
 	require.NoError(t, err)
 
 	itemsJSON, _ := json.Marshal([]map[string]string{{"name": "en.json", "format": "json"}})
@@ -178,7 +178,7 @@ func TestProcessSyncPush_ConflictDetection(t *testing.T) {
 	chunkData, _ = proto.Marshal(chunk)
 	rawHash = sha256.Sum256(chunkData)
 	chunkHash = hex.EncodeToString(rawHash[:])
-	_, _ = deps.BlobStore.Upload(ctx, chunkData, corestorage.UploadOptions{})
+	_, _ = stageChunk(t, ctx, deps, projectID, chunkData)
 
 	manifest["chunks"] = []map[string]any{{
 		"index": 0, "content_type": "blocks",
@@ -215,7 +215,7 @@ func TestProcessSyncPush_AutoCreateStream(t *testing.T) {
 	chunkData, _ := proto.Marshal(chunk)
 	rawHash := sha256.Sum256(chunkData)
 	chunkHash := hex.EncodeToString(rawHash[:])
-	_, _ = deps.BlobStore.Upload(ctx, chunkData, corestorage.UploadOptions{})
+	_, _ = stageChunk(t, ctx, deps, projectID, chunkData)
 
 	itemsJSON, _ := json.Marshal([]map[string]string{{"name": "fr.json", "format": "json"}})
 	manifest := map[string]any{
@@ -263,7 +263,7 @@ func TestProcessSyncPush_ItemMetadata(t *testing.T) {
 	chunkData, _ := proto.Marshal(chunk)
 	rawHash := sha256.Sum256(chunkData)
 	chunkHash := hex.EncodeToString(rawHash[:])
-	_, _ = deps.BlobStore.Upload(ctx, chunkData, corestorage.UploadOptions{})
+	_, _ = stageChunk(t, ctx, deps, projectID, chunkData)
 
 	items := []map[string]string{
 		{"name": "page.md", "format": "markdown"},
@@ -376,7 +376,7 @@ func TestProcessSyncPush_ItemMetadataWriteFailureFailsTheJob(t *testing.T) {
 	require.NoError(t, err)
 	sum := sha256.Sum256(chunkData)
 	chunkHash := hex.EncodeToString(sum[:])
-	_, err = deps.BlobStore.Upload(ctx, chunkData, corestorage.UploadOptions{})
+	_, err = stageChunk(t, ctx, deps, projectID, chunkData)
 	require.NoError(t, err)
 
 	manifestRef := uploadSyncManifest(t, ctx, deps, projectID, chunkHash, len(chunkData),
@@ -434,7 +434,7 @@ func TestProcessSyncPush_UnparseableItemMetadataFailsTheJob(t *testing.T) {
 	require.NoError(t, err)
 	sum := sha256.Sum256(chunkData)
 	chunkHash := hex.EncodeToString(sum[:])
-	_, err = deps.BlobStore.Upload(ctx, chunkData, corestorage.UploadOptions{})
+	_, err = stageChunk(t, ctx, deps, projectID, chunkData)
 	require.NoError(t, err)
 
 	// Well-formed JSON, but an object where the array of item metadata belongs.
@@ -511,7 +511,7 @@ func TestProcessSyncPush_ChunkContentMustMatchItsHash(t *testing.T) {
 	require.NoError(t, err)
 	sum := sha256.Sum256(declaredData)
 	chunkHash := hex.EncodeToString(sum[:])
-	_, err = deps.BlobStore.Upload(ctx, declaredData, corestorage.UploadOptions{})
+	_, err = stageChunk(t, ctx, deps, projectID, declaredData)
 	require.NoError(t, err)
 
 	// Different content, perfectly valid on its own terms, that the store will
@@ -548,7 +548,7 @@ func TestProcessSyncPush_ChunkContentMustMatchItsHash(t *testing.T) {
 	// Only now swap what that hash resolves to, so the manifest itself still loads.
 	deps.BlobStore = &swappedBlobStore{
 		BlobStore: deps.BlobStore,
-		key:       chunkHash,
+		key:       stagedKey(t, ctx, deps, projectID, chunkHash),
 		payload:   substitutedData,
 	}
 
