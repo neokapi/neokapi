@@ -1,10 +1,12 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
 
+	"github.com/neokapi/neokapi/bowrain/plugin/commands/output"
 	"github.com/neokapi/neokapi/host/venue/transfer"
 
 	"github.com/stretchr/testify/assert"
@@ -70,6 +72,9 @@ func TestDaemonPushDeclaresTheRecipeContext(t *testing.T) {
 	resp, err := d.Push(t.Context(), &pb.PushRequest{Project: &pb.ProjectRef{Root: root}, DryRun: true})
 	require.NoError(t, err)
 	assert.Contains(t, resp.GetReport(), "Would push", "the push report travels back to kapi")
+	var report output.PushOutput
+	require.NoError(t, json.Unmarshal([]byte(resp.GetReportJson()), &report), "and so does its JSON")
+	assert.True(t, report.DryRun)
 
 	assert.True(t, entry.connector.PushContextChanged(),
 		"the daemon must hand the connector a context to declare; a nil one sends no "+

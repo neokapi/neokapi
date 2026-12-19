@@ -73,6 +73,7 @@ func MergeSyncCache(read, held, file *SyncCache) *SyncCache {
 	takeChanged(&out.ClaimToken, read.ClaimToken, held.ClaimToken)
 	takeChanged(&out.ServerMeta, read.ServerMeta, held.ServerMeta)
 	takeChanged(&out.ConceptBaseline, read.ConceptBaseline, held.ConceptBaseline)
+	takeChanged(&out.TermsProposal, read.TermsProposal, held.TermsProposal)
 	if held.LastSync.After(out.LastSync) {
 		out.LastSync = held.LastSync
 	}

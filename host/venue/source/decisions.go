@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"maps"
 	"path/filepath"
+	"strings"
 
 	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/model"
@@ -206,6 +207,113 @@ func (c *Connector) checkoutKeyed(ctx context.Context, pulled []venue.UnitDecisi
 		out[i] = d
 	}
 	return out
+}
+
+// newestPerUnit keeps one record for each unit and variant the venue keys:
+// the one with the latest Updated, which is the record the venue's store keeps
+// when it receives several. Two records come to share a key when the project
+// holds a pulled record under the document's path and one decided here under
+// the document's key. The record hash (venue.DecisionRecordsHash) keeps one
+// record for each key, so a push that sent both could compare the older one
+// with what the venue holds, find them equal, and send neither. At an equal
+// Updated the later record in the list is kept, as the venue keeps the later
+// write.
+func newestPerUnit(decisions []venue.UnitDecision) []venue.UnitDecision {
+	type unitKey struct{ item, unit, variant string }
+	at := make(map[unitKey]int, len(decisions))
+	out := decisions[:0:0]
+	for _, d := range decisions {
+		k := unitKey{d.ItemName, d.Unit, d.Variant}
+		i, seen := at[k]
+		if !seen {
+			at[k] = len(out)
+			out = append(out, d)
+			continue
+		}
+		if !state.UpdatedBefore(d.Updated, out[i].Updated) {
+			out[i] = d
+		}
+	}
+	return out
+}
+
+// verdictVenue names the venue, project and stream whose verdict times this
+// connector keeps (state.WorkStore.VerdictTimes).
+func (c *Connector) verdictVenue() string {
+	return strings.Join([]string{c.refs.ServerURL, c.refs.ProjectID, heldStream(c.stream)}, "\x00")
+}
+
+// recordVerdictTimes keeps the verdict time of each pulled record, under the
+// venue's own item and unit keys, whether or not the record is one the project
+// records: a push names it beside the record, and the venue takes a changed
+// verdict only while the time is still its own.
+func (c *Connector) recordVerdictTimes(ctx context.Context, pulled []venue.UnitDecision) error {
+	if len(pulled) == 0 {
+		return nil
+	}
+	st, err := c.workingStore(ctx)
+	if err != nil {
+		return fmt.Errorf("open project state: %w", err)
+	}
+	times := make(map[state.VenueUnit]string, len(pulled))
+	for _, d := range pulled {
+		times[state.VenueUnit{Item: d.ItemName, Unit: d.Unit, Variant: d.Variant}] = d.VerdictAt
+	}
+	return st.RecordVerdictTimes(ctx, c.verdictVenue(), times)
+}
+
+// attachVerdictTimes names, beside each record a push sends, the verdict time
+// the venue last reported for it. decisions are keyed as the venue keys them.
+// A record the venue never reported goes without one.
+func (c *Connector) attachVerdictTimes(ctx context.Context, decisions []venue.UnitDecision) error {
+	if len(decisions) == 0 {
+		return nil
+	}
+	st, err := c.workingStore(ctx)
+	if err != nil {
+		return fmt.Errorf("open project state: %w", err)
+	}
+	times, err := st.VerdictTimes(ctx, c.verdictVenue())
+	if err != nil {
+		return err
+	}
+	for i, d := range decisions {
+		decisions[i].VerdictAt = times[state.VenueUnit{Item: d.ItemName, Unit: d.Unit, Variant: d.Variant}]
+	}
+	return nil
+}
+
+// recordPushedVerdictTimes keeps the verdict time the venue reported for each
+// record a push wrote, so the next push names the time the venue holds now and
+// not the one this checkout read before it. sent are the records the push
+// carried. A record the venue did not write keeps its time. When the venue
+// did not confirm the push, or reported only some of the times, the records it
+// may have written without saying go without a time until the next pull:
+// naming the time from before the push would have the venue refuse this
+// checkout's next change to them as stale.
+func (c *Connector) recordPushedVerdictTimes(ctx context.Context, sent []venue.UnitDecision, report *venue.PushGovernance, applied bool) error {
+	if len(sent) == 0 {
+		return nil
+	}
+	times := map[state.VenueUnit]string{}
+	if !applied || (report != nil && report.VerdictsTruncated) {
+		for _, d := range sent {
+			times[state.VenueUnit{Item: d.ItemName, Unit: d.Unit, Variant: d.Variant}] = ""
+		}
+	}
+	if applied && report != nil {
+		for _, v := range report.Verdicts {
+			times[state.VenueUnit{Item: v.ItemName, Unit: v.Unit, Variant: v.Variant}] = v.VerdictAt
+		}
+	}
+	if len(times) == 0 {
+		return nil
+	}
+	st, err := c.workingStore(ctx)
+	if err != nil {
+		return fmt.Errorf("open project state: %w", err)
+	}
+	return st.RecordVerdictTimes(ctx, c.verdictVenue(), times)
 }
 
 // recordPulledDecisions reconciles the server's decision ledger into the

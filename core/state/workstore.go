@@ -221,6 +221,23 @@ ALTER TABLE unit_view     ADD COLUMN revision TEXT NOT NULL DEFAULT '';
 DROP INDEX IF EXISTS unit_decision_pairing;
 CREATE INDEX IF NOT EXISTS unit_decision_pairing
     ON unit_decision(scope, unit, variant, content_hash, target_hash, basis, revision, recorded_at);`,
+}, {
+	Version:     9,
+	Description: "the verdict times a venue reported",
+	// When a venue recorded the verdict of each of its records, as the venue
+	// last reported it, by the venue's own item and unit keys
+	// (verdicttimes.go). A push names it beside each record, and the venue
+	// takes a changed verdict only while that time is still its own. It is
+	// venue state and never enters the committed shards.
+	SQL: `
+CREATE TABLE IF NOT EXISTS venue_verdict_time (
+    venue      TEXT NOT NULL,
+    item       TEXT NOT NULL,
+    unit       TEXT NOT NULL,
+    variant    TEXT NOT NULL,
+    verdict_at TEXT NOT NULL,
+    PRIMARY KEY (venue, item, unit, variant)
+);`,
 }}
 
 // metaCommittedDigest keys the digest of the shards a checkout's view was

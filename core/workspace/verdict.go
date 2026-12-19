@@ -38,6 +38,17 @@ type gateVerdictPayload struct {
 	// Reinstated names: who decided them, where the first pusher only
 	// recorded them.
 	ReinstatedBy string `json:"reinstated_by,omitempty"`
+	// ApprovedBy is the member who approved the operations Reinstated names
+	// after they waited for review. The operations stay their authors': the
+	// approval puts them in force and decides nothing else about them.
+	ApprovedBy string `json:"approved_by,omitempty"`
+	// Review names the operations of Demoted that wait for review: each
+	// changes a governed rule, and takes effect when another member approves
+	// it. The rest of Demoted are suggestions their principal may not make.
+	Review []string `json:"review,omitempty"`
+	// ReviewBy is the member whose push sent the operations Review names:
+	// who decided them, pending another member's approval.
+	ReviewBy string `json:"review_by,omitempty"`
 }
 
 // GateVerdict returns the verdict of project key that demotes the operations
@@ -84,6 +95,94 @@ func VerdictDemotes(op Op) []string { return verdictPayload(op).Demoted }
 // VerdictReinstates reads the operations a verdict reinstates, nil when op is
 // not a verdict or reinstates none.
 func VerdictReinstates(op Op) []string { return verdictPayload(op).Reinstated }
+
+// GateVerdictReview is GateVerdictBy naming, among demoted, the operations
+// review that wait for review, sent by the member by.
+func GateVerdictReview(key ProjectKey, at time.Time, demoted, review, reinstated []string, by string) (Op, error) {
+	op, err := GateVerdictBy(key, at, demoted, reinstated, by)
+	if err != nil || len(review) == 0 {
+		return op, err
+	}
+	body := verdictPayload(op)
+	for _, id := range review {
+		if !slices.Contains(body.Demoted, id) {
+			return Op{}, fmt.Errorf("workspace: a verdict names %s as waiting for review without demoting it", id)
+		}
+	}
+	ids := slices.Clone(review)
+	slices.Sort(ids)
+	body.Review, body.ReviewBy = slices.Compact(ids), by
+	if op.Payload, err = json.Marshal(body); err != nil {
+		return Op{}, fmt.Errorf("workspace: encode a verdict: %w", err)
+	}
+	return op, nil
+}
+
+// Waiting reports, by id, the operations the verdicts among ops leave
+// waiting for review: demoted by a verdict that names them for review, and
+// neither demoted again nor reinstated by a later one. ops need not be
+// sorted.
+func Waiting(ops []Op) map[string]bool {
+	out := map[string]bool{}
+	for id := range WaitingBy(ops) {
+		out[id] = true
+	}
+	return out
+}
+
+// WaitingBy is Waiting naming, for each operation that waits, the member
+// whose push sent it for review.
+func WaitingBy(ops []Op) map[string]string {
+	verdicts := make([]Op, 0, len(ops))
+	for _, op := range ops {
+		if op.Kind == OpGateVerdict {
+			verdicts = append(verdicts, op)
+		}
+	}
+	slices.SortFunc(verdicts, func(a, b Op) int { return strings.Compare(a.ID, b.ID) })
+	out := map[string]string{}
+	for _, op := range verdicts {
+		body := verdictPayload(op)
+		for _, id := range body.Demoted {
+			if slices.Contains(body.Review, id) {
+				out[id] = body.ReviewBy
+			} else {
+				delete(out, id)
+			}
+		}
+		for _, id := range body.Reinstated {
+			delete(out, id)
+		}
+	}
+	return out
+}
+
+// GateApproval returns the verdict of project key that puts in force the
+// operations reinstated names, which waited for review, as approvedBy
+// approved them at at. The caller assigns its id.
+func GateApproval(key ProjectKey, at time.Time, reinstated []string, approvedBy string) (Op, error) {
+	if len(reinstated) == 0 || approvedBy == "" {
+		return Op{}, errors.New("workspace: an approval names the operations it puts in force and who approved them")
+	}
+	ids := slices.Clone(reinstated)
+	slices.Sort(ids)
+	body, err := json.Marshal(gateVerdictPayload{Reinstated: slices.Compact(ids), ApprovedBy: approvedBy})
+	if err != nil {
+		return Op{}, fmt.Errorf("workspace: encode a verdict: %w", err)
+	}
+	return Op{Project: key, Kind: OpGateVerdict, Payload: body, At: at.UTC()}, nil
+}
+
+// VerdictReview reads the operations a verdict names as waiting for review,
+// and the member whose push sent them.
+func VerdictReview(op Op) (ids []string, by string) {
+	body := verdictPayload(op)
+	return body.Review, body.ReviewBy
+}
+
+// VerdictApprovedBy reads the member a verdict names as having approved the
+// operations it reinstates, empty when it names none.
+func VerdictApprovedBy(op Op) string { return verdictPayload(op).ApprovedBy }
 
 // VerdictReinstatedBy reads the member a verdict names as having reinstated
 // the operations it reinstates, empty when it names none.

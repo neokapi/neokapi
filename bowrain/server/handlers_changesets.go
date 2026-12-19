@@ -13,6 +13,7 @@ import (
 
 	"github.com/labstack/echo/v5"
 
+	"github.com/neokapi/neokapi/bowrain/admission"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
 )
@@ -287,13 +288,17 @@ func (s *Server) HandleGetChangeSet(c *echo.Context) error {
 		pilots = []*knowledge.Pilot{}
 	}
 	viewer, _ := c.Get("user_id").(string)
+	also, err := s.releaseAuthors(ctx, *cs, changeSetOpValues(opPtrs))
+	if err != nil {
+		return serverErr(c, err)
+	}
 	return c.JSON(http.StatusOK, ChangeSetDetailResponse{
 		ChangeSet:  cs,
 		Governed:   governed,
 		Ops:        opPtrs,
 		Reviews:    reviews,
 		Pilots:     pilots,
-		SoloReview: s.soloReviewOverride(ctx, wsID, viewer, cs, changeSetOpValues(opPtrs)),
+		SoloReview: s.soloReviewOverride(ctx, wsID, viewer, cs, changeSetOpValues(opPtrs), also...),
 	})
 }
 
@@ -547,9 +552,13 @@ func (s *Server) recordChangeSetReview(c *echo.Context, verdict knowledge.Review
 
 	// Self-ness is derived here and nowhere stored; the basis is what gets
 	// written down. Whoever wrote any of the ops is an author too.
+	also, err := s.releaseAuthors(ctx, *cs, ops)
+	if err != nil {
+		return serverErr(c, err)
+	}
 	basis := knowledge.BasisPeer
-	if knowledge.AuthoredBy(*cs, ops, actor) {
-		if !s.soloReviewOverride(ctx, wsID, actor, cs, ops) {
+	if knowledge.AuthoredBy(*cs, ops, actor, also...) {
+		if !s.soloReviewOverride(ctx, wsID, actor, cs, ops, also...) {
 			return c.JSON(http.StatusForbidden, ErrorResponse{Error: "separation of duties: a change-set's author cannot review their own change-set"})
 		}
 		basis = knowledge.BasisSoloOwner
@@ -588,6 +597,22 @@ func (s *Server) recordChangeSetReview(c *echo.Context, verdict knowledge.Review
 	}
 	if err := s.KnowledgeStore.SetChangeSetStatus(ctx, wsID, cs.ID, status); err != nil {
 		return c.JSON(http.StatusConflict, ErrorResponse{Error: err.Error()})
+	}
+	// A rejection declines what the change-set held of a context log: it
+	// stops waiting, so the author's next push proposes it again only once
+	// they change it.
+	if verdict == knowledge.VerdictReject {
+		ops, err := s.KnowledgeStore.ListOps(ctx, wsID, cs.ID)
+		if err != nil {
+			return serverErr(c, err)
+		}
+		releases, err := knowledge.LogReleases(changeSetOpValues(ops))
+		if err != nil {
+			return serverErr(c, err)
+		}
+		if err := s.withdrawReleases(ctx, wsID, actor, cs.ID, releases); err != nil {
+			return serverErr(c, err)
+		}
 	}
 
 	ev := changesetEvent(eventType, wsID, cs.ID, actor)
@@ -643,13 +668,32 @@ func (s *Server) HandleMergeChangeSet(c *echo.Context) error {
 		}
 	}
 
-	engine, err := s.knowledgeEngineFor(c.Request().Context(), c.Param("ws"))
+	releases, err := knowledge.LogReleases(changeSetOpValues(opPtrs))
 	if err != nil {
-		return serverErrStatus(c, http.StatusServiceUnavailable, err)
+		return serverErr(c, err)
+	}
+
+	// The merge gate (status, approval, separation of duties) is checked
+	// before anything is written: a change-set it refuses releases nothing.
+	also, err := s.releaseAuthors(ctx, *cs, changeSetOpValues(opPtrs))
+	if err != nil {
+		return serverErr(c, err)
+	}
+	if err := knowledge.MergeGate(ctx, s.KnowledgeStore, wsID, *cs, also...); err != nil {
+		if errors.Is(err, knowledge.ErrNotMergeable) {
+			return c.JSON(http.StatusConflict, ErrorResponse{Error: err.Error()})
+		}
+		return serverErr(c, err)
 	}
 
 	cs.MergedBy = actor
-	res, mergeErr := engine.MergeChangeSet(ctx, wsID, s.KnowledgeStore, *cs)
+	res, mergeErr := s.mergeInOne(ctx, c.Param("ws"), wsID, actor, *cs, releases)
+	if mergeErr != nil && (isOvertaken(mergeErr) || admission.IsNotWaiting(mergeErr)) {
+		return c.JSON(http.StatusConflict, ErrorResponse{
+			Error: "the terms this change-set puts in force changed after it was proposed; the author pushes again to propose what it changes now",
+			Code:  deckCodeStale,
+		})
+	}
 	if mergeErr != nil {
 		switch {
 		case errors.Is(mergeErr, knowledge.ErrMergeConflict):
@@ -658,6 +702,11 @@ func (s *Server) HandleMergeChangeSet(c *echo.Context) error {
 				"conflicts": res.Conflicts,
 			})
 		case res != nil && len(res.AppliedOps) > 0:
+			// Reached only on the path without a transaction (no recorded
+			// terms store, or a log on another database, with no releases):
+			// mergeInOne's one-transaction path rolls back and names no
+			// applied operation, so its failure answers below.
+			//
 			// A mid-apply failure. The ops that already landed are the caller's
 			// own, and naming them is the whole value of this branch: it is how
 			// the partial state becomes visible and the merge re-drivable. So
@@ -674,10 +723,12 @@ func (s *Server) HandleMergeChangeSet(c *echo.Context) error {
 				"error":   "change-set was partially applied; re-base the remaining ops and resubmit",
 				"applied": res.AppliedOps,
 			})
-		default:
-			// The merge gate refused it (not approved / separation of duties / not
-			// in a mergeable state).
+		case errors.Is(mergeErr, knowledge.ErrNotMergeable):
+			// The change-set moved between the gate above and the merge's
+			// own check of it.
 			return c.JSON(http.StatusConflict, ErrorResponse{Error: mergeErr.Error()})
+		default:
+			return serverErr(c, mergeErr)
 		}
 	}
 
@@ -704,6 +755,19 @@ func (s *Server) HandleAbandonChangeSet(c *echo.Context) error {
 	if cs == nil {
 		return resp
 	}
+	// What the change-set held of a context log stops waiting with it, which
+	// only its author, the person a tool acted for, or a reviewer may do.
+	ops, err := s.KnowledgeStore.ListOps(ctx, wsID, cs.ID)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	releases, err := knowledge.LogReleases(changeSetOpValues(ops))
+	if err != nil {
+		return serverErr(c, err)
+	}
+	if len(releases) > 0 && !mayWithdraw(c, *cs, changeSetOpValues(ops)) {
+		return c.JSON(http.StatusForbidden, ErrorResponse{Error: "only the change-set's author or a reviewer may withdraw what waits in it"})
+	}
 	engine, err := s.knowledgeEngineFor(c.Request().Context(), c.Param("ws"))
 	if err != nil {
 		return serverErrStatus(c, http.StatusServiceUnavailable, err)
@@ -715,11 +779,32 @@ func (s *Server) HandleAbandonChangeSet(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, err)
 	}
+	if err := s.withdrawReleases(ctx, wsID, actor, cs.ID, releases); err != nil {
+		return serverErr(c, err)
+	}
 
 	pilotEvents = append(pilotEvents, changesetEvent(knowledge.EventChangeSetAbandoned, wsID, cs.ID, actor))
 	s.publishKnowledgeEvents(c, pilotEvents)
 	s.closeChangeSetReviewTasks(ctx, wsID, cs.ID, actor)
 	return s.refreshedChangeSet(c, wsID, cs.ID)
+}
+
+// mayWithdraw reports whether the request's person may withdraw what cs
+// releases: they hold the review permission, wrote any of it, or are the
+// member a tool that wrote it acted for.
+func mayWithdraw(c *echo.Context, cs knowledge.ChangeSet, ops []knowledge.ChangeSetOp) bool {
+	if hasPermission(c, reviewPermission) {
+		return true
+	}
+	person, _ := c.Get("user_id").(string)
+	if person == "" {
+		return false
+	}
+	if knowledge.AuthoredBy(cs, ops, person) {
+		return true
+	}
+	_, _, issuer, ok := knowledge.PushOriginOf(cs.Origin)
+	return ok && issuer == person
 }
 
 // ---------------------------------------------------------------------------

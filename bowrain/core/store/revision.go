@@ -93,3 +93,13 @@ func DecisionProjects(status, basis, sourceRevision string) bool {
 	}
 	return !BasisStale(basis, sourceRevision)
 }
+
+// DecidedStatus is the status a recorded decision gives a translation, with
+// content at targetRevision of a source at sourceRevision, and false when the
+// decision is about another translation or another source and gives it none.
+func DecidedStatus(d venue.UnitDecision, sourceRevision, targetRevision string) (string, bool) {
+	if d.Status == "" || d.Revision != targetRevision || !DecisionProjects(d.Status, d.Basis, sourceRevision) {
+		return "", false
+	}
+	return d.Status, true
+}

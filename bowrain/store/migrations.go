@@ -1,6 +1,9 @@
 package store
 
-import "github.com/neokapi/neokapi/bowrain/storage"
+import (
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/storage"
+)
 
 // The ledger of every version this subsystem has issued. Versions 1 to 23
 // are folded into the consolidated baseline:
@@ -3174,6 +3177,44 @@ var Migrations = []storage.Migration{
 			-- approval never replaces a rejection of the same wording on
 			-- such a row. Adding a nullable column rewrites no rows.
 			ALTER TABLE unit_decisions ADD COLUMN IF NOT EXISTS verdict_at TIMESTAMPTZ;
+		`,
+	},
+	{
+		Version:     107,
+		Description: "retired items",
+		SQL: `
+			-- When a push from main found the item's source file gone. Set
+			-- on main only; the content of a retired item is held under the
+			-- reserved stream value the streams table refuses below
+			-- (bowrain/store/retire.go). A nullable column with no default
+			-- rewrites no row, and a server of the previous release reads and
+			-- writes the table unchanged.
+			--
+			-- Both statements need a moment alone with their table. Each
+			-- try waits one second for it and then gives way, so the queries
+			-- queued behind the lock run between tries; a busy table costs
+			-- this start some seconds rather than failing it. After thirty
+			-- tries the migration fails with nothing applied, and the next
+			-- start begins again.
+			DO $$
+			BEGIN
+				FOR attempt IN 1..30 LOOP
+					BEGIN
+						SET LOCAL lock_timeout = '1s';
+						ALTER TABLE items ADD COLUMN IF NOT EXISTS retired_at TIMESTAMPTZ;
+						ALTER TABLE streams DROP CONSTRAINT IF EXISTS streams_name_not_reserved;
+						ALTER TABLE streams ADD CONSTRAINT streams_name_not_reserved
+							CHECK (name <> '` + platstore.StreamRetired + `') NOT VALID;
+						RETURN;
+					EXCEPTION WHEN lock_not_available THEN
+						IF attempt = 30 THEN
+							RAISE;
+						END IF;
+					END;
+					PERFORM pg_sleep(0.5);
+				END LOOP;
+			END
+			$$;
 		`,
 	},
 }

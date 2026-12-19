@@ -152,6 +152,9 @@ type Sync struct {
 	rid string
 }
 
+// Remote is the remote the sync reaches.
+func (s *Sync) Remote() Remote { return s.remote }
+
 // SyncStatus says how far this workspace and the remote are apart.
 type SyncStatus struct {
 	// Remote describes the remote.

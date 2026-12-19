@@ -102,4 +102,38 @@ describe("voice rule card", () => {
     expect(screen.queryByTestId("context-pattern-toggle")).toBeNull();
     expect(mockExamples).not.toHaveBeenCalled();
   });
+
+  it("lists what keeping a card approves", async () => {
+    const waiting: Card = {
+      ...hype,
+      approval: {
+        waiting: ["op1", "op2"],
+        changes: [
+          { kind: "term", id: "c1", locale: "en", text: "waitword", after: "{}" },
+          { kind: "term", id: "c2", locale: "en", text: "oldword", before: "{}" },
+          { kind: "do_not_translate", id: "c3", before: "{}", after: "{ }" },
+        ],
+        digest: "d1",
+      },
+    };
+    await render(withTestProviders(<ContextCard card={waiting} />));
+    const approval = screen.getByTestId("context-approval");
+    expect(approval).toHaveTextContent(/Adds waitword · en/);
+    expect(approval).toHaveTextContent(/Removes oldword · en/);
+    expect(approval).toHaveTextContent(/Changes c3/);
+  });
+
+  it("shows no approval on a card that settles nothing waiting", async () => {
+    await render(withTestProviders(<ContextCard card={hype} />));
+    expect(screen.queryByTestId("context-approval")).toBeNull();
+  });
+
+  it("renders a card whose approval lists no changes", async () => {
+    const empty = {
+      ...hype,
+      approval: { waiting: ["op1"], changes: null, digest: "d1" },
+    } as unknown as Card;
+    await render(withTestProviders(<ContextCard card={empty} />));
+    expect(screen.queryByTestId("context-approval")).toBeNull();
+  });
 });

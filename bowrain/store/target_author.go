@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
-	"github.com/neokapi/neokapi/bowrain/store/internal/storeutil"
 )
 
 var _ platstore.TargetAuthorStore = (*PostgresStore)(nil)
@@ -30,24 +29,30 @@ const (
 // batch travels in one query so a bulk approval costs one round trip rather
 // than one per block.
 func (s *PostgresStore) LastTargetAuthors(ctx context.Context, projectID, stream string, blockIDs, locales []string) (map[platstore.TargetRef]string, error) {
+	return lastTargetAuthorsOn(ctx, s.db, projectID, stream, blockIDs, locales)
+}
+
+// lastTargetAuthorsOn is LastTargetAuthors on q, which is the pool or one
+// transaction.
+func lastTargetAuthorsOn(ctx context.Context, q Runner, projectID, stream string, blockIDs, locales []string) (map[platstore.TargetRef]string, error) {
 	out := map[platstore.TargetRef]string{}
 	if len(blockIDs) == 0 || len(locales) == 0 {
 		return out, nil
 	}
-	args := []any{projectID, storeutil.DefaultStream(stream)}
+	args := []any{projectID, historyStreams(stream)}
 	args = append(args, anyStrings(blockIDs)...)
 	args = append(args, anyStrings(locales)...)
 
 	query := `SELECT DISTINCT ON (block_id, locale) block_id, locale, ` + targetAuthorColumn + `
 		FROM block_history
-		WHERE project_id = $1 AND stream = $2
+		WHERE project_id = $1 AND stream = ANY($2)
 		  AND change_type IN ` + targetContentChangeTypes + `
 		  AND ` + targetAttributed + `
 		  AND block_id IN (` + placeholderList("pg", 3, len(blockIDs)) + `)
 		  AND locale IN (` + placeholderList("pg", 3+len(blockIDs), len(locales)) + `)
 		ORDER BY block_id, locale, id DESC`
 
-	rows, err := s.db.QueryContext(ctx, query, args...)
+	rows, err := q.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("query last target authors: %w", err)
 	}

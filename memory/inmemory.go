@@ -544,6 +544,9 @@ func matchesSearchFilter(entry Entry, filter SearchFilter) bool {
 	if filter.ProjectID != "" && entry.ProjectID != filter.ProjectID {
 		return false
 	}
+	if filter.AllowProjects != nil && entry.ProjectID != "" && !slices.Contains(filter.AllowProjects.IDs, entry.ProjectID) {
+		return false
+	}
 	if len(filter.SessionIDs) > 0 {
 		found := false
 		for _, sid := range filter.SessionIDs {

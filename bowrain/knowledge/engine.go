@@ -122,6 +122,11 @@ func ApplyOpsToTerms(ctx context.Context, base *terms.InMemoryStore, ops []Chang
 // merge time (MergeChangeSet).
 func applyTermsOp(ctx context.Context, tb terms.Terminology, op ChangeSetOp) error {
 	switch op.Op {
+	case OpLogRelease:
+		// The server puts the log's operations in force around the merge;
+		// the terms store has nothing to apply.
+		return nil
+
 	case OpConceptCreate:
 		var p ConceptCreatePayload
 		if err := decodePayload(op, &p); err != nil {
