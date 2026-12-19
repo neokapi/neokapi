@@ -1,8 +1,12 @@
 package store
 
 import (
+	"context"
+	"database/sql"
+
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/storage"
+	"github.com/neokapi/neokapi/bowrain/store/internal/storeutil"
 )
 
 // The ledger of every version this subsystem has issued. Versions 1 to 23
@@ -3216,5 +3220,65 @@ var Migrations = []storage.Migration{
 			END
 			$$;
 		`,
+	},
+	{
+		Version:     108,
+		Description: "the account each writer id of a project's log belongs to",
+		SQL: `
+			-- The account that holds each writer id of a project's log: the
+			-- member (holder_user) or, before anyone signed in, the claim
+			-- token of an unclaimed project (holder_claim). A put of a
+			-- segment inserts the row on the transaction that stores it, so
+			-- of two first pushes under one writer id the second finds the
+			-- first one's row. The server's own writer id has no row.
+			CREATE TABLE IF NOT EXISTS context_writers (
+				project_id   TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+				writer       TEXT NOT NULL,
+				holder_user  TEXT NOT NULL DEFAULT '',
+				holder_claim TEXT NOT NULL DEFAULT '',
+				PRIMARY KEY (project_id, writer)
+			);
+			-- The member who redeemed the claim of an unclaimed project, keyed
+			-- by the project, which is the claim's id. That member takes over
+			-- the writer ids the claim token held. A claim token is redeemed
+			-- once, and the row goes with the project, so a project created
+			-- later under the same id starts with no redeemer.
+			CREATE TABLE IF NOT EXISTS context_claim_redeemers (
+				project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+				user_id    TEXT NOT NULL
+			);
+			-- Each writer id already in a log is held by the account that
+			-- pushed its earliest stamped segment. The order rests on what the
+			-- server recorded at the push (pushed_at, then the writing
+			-- transaction), never on a segment's name, which the client
+			-- chooses.
+			INSERT INTO context_writers (project_id, writer, holder_user, holder_claim)
+			SELECT DISTINCT ON (o.project_id, w.writer)
+				o.project_id, w.writer, o.pushed_by, CASE WHEN o.pushed_by <> '' THEN '' ELSE o.pushed_claim END
+			FROM context_objects o
+			CROSS JOIN LATERAL (SELECT split_part(o.name, '/', 2) AS writer) w
+			WHERE starts_with(o.name, 'log/') AND NOT o.pushed_server
+			  AND (o.pushed_by <> '' OR o.pushed_claim <> '')
+			  AND w.writer <> 'bowrain'
+			ORDER BY o.project_id, w.writer, o.pushed_at, o.written_xid, o.name
+			ON CONFLICT DO NOTHING;
+		`,
+		// The Go step logs each writer id more than one account pushed
+		// under, which the statement above bound to the earliest.
+		Revision: "1",
+		Apply: func(ctx context.Context, tx *sql.Tx) error {
+			return storeutil.WarnContestedWriters(ctx, tx, `
+				SELECT project_id, writer FROM (
+					SELECT DISTINCT o.project_id, split_part(o.name, '/', 2) AS writer,
+						o.pushed_by, CASE WHEN o.pushed_by <> '' THEN '' ELSE o.pushed_claim END AS claim
+					FROM context_objects o
+					WHERE starts_with(o.name, 'log/') AND NOT o.pushed_server
+					  AND (o.pushed_by <> '' OR o.pushed_claim <> '')
+					  AND split_part(o.name, '/', 2) <> 'bowrain'
+				) h
+				GROUP BY project_id, writer
+				HAVING COUNT(*) > 1
+				ORDER BY project_id, writer`)
+		},
 	},
 }

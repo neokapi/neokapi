@@ -56,6 +56,30 @@ const (
 	// made over governance the project has since replaced: the head it was
 	// written over is no longer the head (contextop.RefusedStale).
 	ContextGovernanceMovedCode = "governance_moved"
+	// ContextPinnedNamespaceCode answers a push carrying a settings write to
+	// pinned collections, with status 403.
+	ContextPinnedNamespaceCode = "context_pinned_namespace"
+	// ContextVerdictCode answers a push carrying a review gate verdict,
+	// which only the server records, with status 403.
+	ContextVerdictCode = "context_verdict"
+	// ContextReservedWriterCode answers a push carrying a segment named
+	// under the server's writer name, with status 403.
+	ContextReservedWriterCode = "context_reserved_writer"
+	// ContextWriterAccountCode answers, with status 403, a push carrying a
+	// segment under a writer id whose segments another account pushed. A
+	// writer id is one workspace's, and the account that first pushes under
+	// it holds it.
+	ContextWriterAccountCode = "context_writer_account"
+	// ContextOperationOrderCode answers, with status 400, a chained write
+	// whose id does not follow the head of its kind or runs ahead of the
+	// server's clock (contextop.RefusedOrder).
+	ContextOperationOrderCode = "operation_order"
+	// ContextForeignActorCode answers, with status 403, a pushed operation
+	// recorded as another account's work (contextop.RefusedActor).
+	ContextForeignActorCode = "context_foreign_actor"
+	// ContextNoWriteCode answers a write by a principal that may not write
+	// to the project's context, or by none, with status 403.
+	ContextNoWriteCode = "context_no_write"
 )
 
 // ContextObjectList is the body of GET /:ws/:id/context/objects?dir=.

@@ -175,6 +175,9 @@ func (a *App) RunUpDispatch(ctx context.Context, projectPath, sourceLang string,
 	if len(opts.RunConfig) > 0 && !opts.Local {
 		return nil, errors.New("a run with its own provider, credential or model runs locally; this project converges on its server, so pass local to run it here")
 	}
+	if notice := pluginhost.NoContextExchangeNotice(dec.Route.Plugin); notice != "" && opts.LogWriter != nil {
+		fmt.Fprintln(opts.LogWriter, notice)
+	}
 	return runUpAtVenue(ctx, dec.Route, projectPath, opts)
 }
 
@@ -278,14 +281,12 @@ func runVenueArgs(ctx context.Context, route *pluginhost.CommandRoute, args []st
 // by its type and carries the ConvergeOutput flat, so the same line decodes
 // into the result a local run returns.
 //
-// The `changeset` record is the one other line this reader keeps. A venue that
-// governs terminology emits it separately from the result (the proposal is
-// made in the run's push phase, long before the result is known), and it is
-// folded onto the result here so an embedded caller receives one object
-// describing the whole run. Dropped, it would leave every consumer downstream
-// of the venue (the host's own summary, the `up` MCP tool, a CI job summary
-// built from either) reporting a converged run and never mentioning that a
-// governed edit is sitting on a reviewer.
+// The `context` record says what the run did with the project's context, and
+// the `changeset` record what it proposed. A venue emits both apart from the
+// result, because a proposal is made in the run's push phase, long before the
+// result is known. Both are folded onto the result, so an embedded caller
+// receives one object that describes the whole run, with a governed edit that
+// waits for a reviewer among it.
 func parseUpResultStream(raw []byte) (*ConvergeOutput, error) {
 	fold := newUpResultFold(nil)
 	for line := range strings.SplitSeq(string(raw), "\n") {
@@ -302,6 +303,7 @@ type upResultFold struct {
 	onEvent   func(convergence.Event)
 	found     *ConvergeOutput
 	decodeErr error
+	context   *connector.ContextExchange
 	proposed  struct {
 		ConceptsProposed int    `json:"concepts_proposed"`
 		ChangesetID      string `json:"changeset_id"`
@@ -332,6 +334,12 @@ func (f *upResultFold) line(raw []byte) {
 		// Best-effort: a malformed proposal record must not fail a run whose
 		// content half succeeded.
 		_ = json.Unmarshal(line, &f.proposed)
+	case "context":
+		// Best-effort too: the run's content half stands without it.
+		var exchange connector.ContextExchange
+		if json.Unmarshal(line, &exchange) == nil {
+			f.context = &exchange
+		}
 	case "result":
 		var out ConvergeOutput
 		if err := json.Unmarshal(line, &out); err != nil {
@@ -473,6 +481,10 @@ func (f *upResultFold) result() (*ConvergeOutput, error) {
 		return nil, errors.New("the run produced no result record")
 	}
 	plainVenueResult(f.found)
+	if f.context != nil {
+		plain := f.context.Plain()
+		f.found.Context = &plain
+	}
 	if f.proposed.ConceptsProposed > 0 {
 		f.found.ConceptsProposed = f.proposed.ConceptsProposed
 		f.found.ChangesetID = f.proposed.ChangesetID
