@@ -50,6 +50,9 @@ type PointChecks struct {
 	// own rules. Nil reports what the profile forbids and stays silent about
 	// every term the workspace itself retired.
 	Terms terms.Terminology
+	// TermRules are the term rules the project's recipe declares for the
+	// target locale (store.RecipeTermRulesOf), checked beside the terms.
+	TermRules []coreprofile.TermRule
 	// DNT are the terms that must survive verbatim. Empty leaves that check
 	// out of the set.
 	DNT []string
@@ -111,6 +114,7 @@ func ResolvePointChecks(ctx context.Context, b PointCheckBinding, projectID, str
 	}
 	checks.SourceLocale = proj.DefaultSourceLanguage
 	checks.DNT = ProjectDNTTerms(proj)
+	checks.TermRules = store.RecipeTermRulesOf(proj).For(string(locale))
 	checks.OlderPromptBelow = OlderPromptRedraftBelow(proj.Properties)
 	if b.Terms != nil {
 		if checks.Terms, err = b.Terms(ctx); err != nil {
@@ -363,8 +367,8 @@ func CheckAtPoint(ctx context.Context, block *model.Block, checks PointChecks) P
 	if madeWithOlderPrompt(block, checks.TargetLocale, checks.OlderPromptBelow) {
 		fail("the check for translations made with an older prompt")
 	}
-	if checks.SourceLocale != "" && (checks.Terms != nil || checks.Voice != nil) {
-		v.Terms, v.TermRule = BlockTermVerdict(ctx, block, checks.SourceLocale, checks.TargetLocale, checks.Terms, checks.Voice, nil)
+	if checks.SourceLocale != "" && (checks.Terms != nil || checks.Voice != nil || len(checks.TermRules) > 0) {
+		v.Terms, v.TermRule = BlockTermVerdict(ctx, block, checks.SourceLocale, checks.TargetLocale, checks.Terms, checks.Voice, checks.TermRules)
 		if v.Terms == store.TermComplianceViolation {
 			fail("the project's term rules")
 		}
