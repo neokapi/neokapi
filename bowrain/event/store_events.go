@@ -806,6 +806,27 @@ func (s *EventEmittingStore) ListRejectionTallies(ctx context.Context, projectID
 	return rl.ListRejectionTallies(ctx, projectID, stream)
 }
 
+var _ store.CheckRedraftLedger = (*EventEmittingStore)(nil)
+
+// RecordCheckRedrafts forwards the optional CheckRedraftLedger capability.
+func (s *EventEmittingStore) RecordCheckRedrafts(ctx context.Context, projectID, stream string, rows []store.CheckRedraft) error {
+	l, ok := s.inner.(store.CheckRedraftLedger)
+	if !ok {
+		return fmt.Errorf("content store %T keeps no check redrafts", s.inner)
+	}
+	return l.RecordCheckRedrafts(ctx, projectID, stream, rows)
+}
+
+// ListCheckRedrafts forwards the optional CheckRedraftLedger capability. A
+// store without it has recorded no redrafts.
+func (s *EventEmittingStore) ListCheckRedrafts(ctx context.Context, projectID, stream string) ([]store.CheckRedraft, error) {
+	l, ok := s.inner.(store.CheckRedraftLedger)
+	if !ok {
+		return nil, nil
+	}
+	return l.ListCheckRedrafts(ctx, projectID, stream)
+}
+
 // GetUnitDecision forwards the optional UnitDecisionReader capability. A store
 // without it holds no ledger to read, which reads as "no decision yet": the
 // same answer a unit awaiting its first decision gives.
