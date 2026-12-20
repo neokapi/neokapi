@@ -119,6 +119,11 @@
       "description": "the edition a re-draft may replace",
       "identity": "78726241b83990c29b291863bf518e81",
       "names": ["the edition a re-draft may replace"]
+    },
+    "22": {
+      "description": "when a queued job's message was last sent again",
+      "identity": "69a0f21b4408e1c3b2c86c20dee9f732",
+      "names": ["when a queued job's message was last sent again"]
     }
   },
   "knowledge_schema_migrations": {

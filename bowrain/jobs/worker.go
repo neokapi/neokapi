@@ -511,13 +511,22 @@ func processJobWithDeps(ctx context.Context, deps *WorkerDeps, jobID string) err
 	//
 	// The claim also keeps the job's workspace to its share of the workers
 	// while another workspace waits (fair_share.go); a held job is sent again.
-	claimed, held, epoch, err := deps.JobStore.ClaimJobWithinShare(ctx, jobID, deps.workspaceShare())
+	share, err := deps.JobStore.ClaimJobWithinShare(ctx, jobID, deps.workspaceShare())
 	if err != nil {
 		return fmt.Errorf("claim job: %w", err)
 	}
-	if held {
+	if share.Held {
+		if share.Resend != "" {
+			// A job of another workspace held this claim and has not been
+			// seen for a while: its message may be missing, so send it
+			// again. A duplicate finds the job taken.
+			if eqErr := deps.Queue.Enqueue(context.WithoutCancel(ctx), share.Resend); eqErr != nil {
+				slog.WarnContext(ctx, "sending a waiting job again failed", "job_id", share.Resend, "error", eqErr)
+			}
+		}
 		return errHeldByShare
 	}
+	claimed, epoch := share.Claimed, share.Epoch
 	if !claimed {
 		slog.DebugContext(ctx, "job already claimed, skipping", "job_id", jobID)
 		return nil
@@ -868,7 +877,7 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 	// go to the translator as they are.
 	redrafts := map[string]bool{}
 	for _, sb := range storedBlocks {
-		// A block with no translatable text never holds a target, so the
+		// A block with no text to translate never holds a target, so the
 		// ledger would read it as owed on every job, and the translator
 		// skips it.
 		if sb == nil || sb.Block == nil || !sb.Block.Translatable {

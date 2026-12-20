@@ -1371,6 +1371,7 @@ translation_jobs.push_id text NOT NULL DEFAULT ''::text
 translation_jobs.redraft_block text NOT NULL DEFAULT ''::text
 translation_jobs.redraft_cleared boolean NOT NULL DEFAULT false
 translation_jobs.redraft_edition text NOT NULL DEFAULT ''::text
+translation_jobs.resent_at timestamp with time zone NULL
 translation_jobs.status text NOT NULL DEFAULT 'queued'::text
 translation_jobs.step_id text NOT NULL DEFAULT ''::text
 translation_jobs.stream text NOT NULL DEFAULT ''::text
