@@ -425,6 +425,14 @@ func runWorkerLoop(ctx context.Context, deps *WorkerDeps) {
 				}
 				continue
 			}
+			if errors.Is(processErr, errSkippedInBatch) {
+				observe.JobsProcessedTotal.WithLabelValues(queueLabel, "skipped").Inc()
+				// Stopped before its AI step for another job's refusal: the
+				// row is failed with that refusal's class, and the run that
+				// queued it reports the refusal once.
+				ack()
+				continue
+			}
 			if de, ok := errors.AsType[*deferredError](processErr); ok {
 				observe.JobsProcessedTotal.WithLabelValues(queueLabel, "deferred").Inc()
 				// Parked on a known-down dependency. Re-enqueue with a delay
@@ -613,6 +621,9 @@ func processJobWithDeps(ctx context.Context, deps *WorkerDeps, jobID string) err
 		if ctx.Err() != nil {
 			return deferInterruptedJob(ctx, deps, job, epoch)
 		}
+		if skip, ok := errors.AsType[*skippedInBatch](err); ok {
+			return stopSkippedInBatch(ctx, deps, job, epoch, skip)
+		}
 		// Whose the failure is, decided here from the error's types while
 		// they are still in hand, and written before any write below can make
 		// the job failed, so whoever reads the failure reads its class too.
@@ -686,13 +697,6 @@ func processJobWithDeps(ctx context.Context, deps *WorkerDeps, jobID string) err
 		emitLog(deps, job.StepID, "error",
 			"Translation failed: "+err.Error(),
 			map[string]string{"item": job.ItemName, "locale": job.TargetLocale})
-		if resilience.IsQuotaExhausted(err) {
-			if n := skipQueuedPushSiblings(ctx, deps.JobStore, job, err, class); n > 0 {
-				emitLog(deps, job.StepID, "error",
-					fmt.Sprintf("The AI provider's quota is exhausted; skipped %d queued job(s) in this batch.", n),
-					map[string]string{"locale": job.TargetLocale, "skipped": strconv.Itoa(n)})
-			}
-		}
 		return err
 	}
 
@@ -1012,6 +1016,17 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 				map[string]string{"item": job.ItemName, "locale": job.TargetLocale, "untranslated": strconv.Itoa(totalBlocks)})
 		}
 		return nil
+	}
+
+	// Another job of the batch was refused for a reason this job would meet
+	// too: what content memory held is kept, and no provider is called.
+	if totalBlocks > 0 {
+		if skip := refusedInBatch(ctx, deps.JobStore, job); skip != nil {
+			if err := deps.JobStore.UpdateJobMemorySplit(ctx, job.ID, epoch, memoryFilled, 0); err != nil {
+				slog.WarnContext(ctx, "record content memory/AI split failed", "job_id", job.ID, "error", err)
+			}
+			return skip
+		}
 	}
 
 	// Record content-memory and AI block counts for convergence progress.
