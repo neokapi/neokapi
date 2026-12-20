@@ -12,6 +12,7 @@ import (
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/core/venue"
+	apiclient "github.com/neokapi/neokapi/host/venue/client"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -71,61 +72,64 @@ func TestSyncPushCommit_PreviewLandsOnlyInAnOverlay(t *testing.T) {
 		body   map[string]any
 		code   int
 		says   string
+		// refusal is the stable code the body carries in "code".
+		refusal string
 	}{
 		{
 			// What a kapi-bowrain from before origins sends: the number alone.
 			name: "a preview naming no origin", stream: "pr/8",
-			body: map[string]any{"preview": true, "pull_request": 8}, code: http.StatusBadRequest, says: "predates overlay origins",
+			body: map[string]any{"preview": true, "pull_request": 8}, code: http.StatusBadRequest, says: "predates overlay origins", refusal: apiclient.PushPreviewTargetCode,
 		},
 		{
 			name: "a preview whose reference lacks its repository", stream: "pr/8",
 			body: map[string]any{"preview": true, "origin": map[string]any{"kind": venue.OriginGitHubPullRequest, "ref": "#8"}},
-			code: http.StatusBadRequest, says: "owner/repo#",
+			code: http.StatusBadRequest, says: "owner/repo#", refusal: apiclient.PushPreviewTargetCode,
 		},
 		{
 			name: "a preview of an unknown origin", stream: "pr/8",
 			body: map[string]any{"preview": true, "origin": map[string]any{"kind": "bitbucket", "ref": "a/b#8"}},
-			code: http.StatusBadRequest, says: "bitbucket",
+			code: http.StatusBadRequest, says: "bitbucket", refusal: apiclient.PushPreviewTargetCode,
 		},
 		{
 			name: "a preview to main", stream: "main",
-			body: map[string]any{"preview": true, "origin": gh("8")}, code: http.StatusBadRequest, says: "never in main",
+			body: map[string]any{"preview": true, "origin": gh("8")}, code: http.StatusBadRequest, says: "never in main", refusal: apiclient.PushPreviewTargetCode,
 		},
 		{
 			name: "a preview to another origin's overlay", stream: "pr/7",
-			body: map[string]any{"preview": true, "origin": gh("8")}, code: http.StatusConflict, says: "neokapi/demo#7",
+			body: map[string]any{"preview": true, "origin": gh("8")}, code: http.StatusConflict, says: "neokapi/demo#7", refusal: apiclient.PushPreviewTargetCode,
 		},
 		{
 			name: "a pull request's preview to a named overlay", stream: "try-terms",
-			body: map[string]any{"preview": true, "origin": gh("8")}, code: http.StatusConflict, says: "overlay of preview",
+			body: map[string]any{"preview": true, "origin": gh("8")}, code: http.StatusConflict, says: "overlay of preview", refusal: apiclient.PushPreviewTargetCode,
 		},
 		{
 			name: "a preview carrying decisions", stream: "pr/8",
 			body: map[string]any{"preview": true, "origin": gh("8"), "decisions": []venue.UnitDecision{{ItemName: "a.json", Unit: "k"}}},
-			code: http.StatusBadRequest, says: "content only",
+			code: http.StatusBadRequest, says: "content only", refusal: apiclient.PushPreviewContentOnlyCode,
 		},
 		{
 			name: "a preview carrying terminology edits", stream: "pr/8",
 			body: map[string]any{"preview": true, "origin": gh("8"), "terms": map[string]any{"creates": []any{map[string]any{"domain": "ui"}}}},
-			code: http.StatusBadRequest, says: "terminology",
+			code: http.StatusBadRequest, says: "terminology", refusal: apiclient.PushPreviewContentOnlyCode,
 		},
 		{
 			name: "a preview to a branch stream", stream: "pr/6",
-			body: map[string]any{"preview": true, "origin": gh("6")}, code: http.StatusConflict, says: "branch stream",
+			body: map[string]any{"preview": true, "origin": gh("6")}, code: http.StatusConflict, says: "branch stream", refusal: apiclient.PushPreviewTargetCode,
 		},
 		{
 			name: "a push that is no preview to a pull request's overlay", stream: "pr/7",
-			body: map[string]any{"connector_id": "kapi"}, code: http.StatusConflict, says: "--preview",
+			body: map[string]any{"connector_id": "kapi"}, code: http.StatusConflict, says: "--preview", refusal: apiclient.PushOverlayNeedsPreviewCode,
 		},
 		{
 			name: "a push that is no preview to a named overlay", stream: "try-terms",
-			body: map[string]any{"connector_id": "kapi"}, code: http.StatusConflict, says: "--preview",
+			body: map[string]any{"connector_id": "kapi"}, code: http.StatusConflict, says: "--preview", refusal: apiclient.PushOverlayNeedsPreviewCode,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rec := commitOnStream(t, srv, pid, tc.stream, tc.body)
 			assert.Equal(t, tc.code, rec.Code, rec.Body.String())
 			assert.Contains(t, rec.Body.String(), tc.says)
+			assert.Equal(t, tc.refusal, pushRefusalCode(t, rec.Body.Bytes()))
 			assert.NotContains(t, rec.Body.String(), "push_id", "a refused push queues nothing")
 		})
 	}
@@ -219,11 +223,23 @@ func TestSyncPushInit_RefusesByKindAndOrigin(t *testing.T) {
 	rec := initOn(map[string]any{"item_hashes": map[string]string{}})
 	assert.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
 	assert.Contains(t, rec.Body.String(), "--preview")
+	assert.Equal(t, apiclient.PushOverlayNeedsPreviewCode, pushRefusalCode(t, rec.Body.Bytes()))
 
 	rec = initOn(map[string]any{"preview": true, "origin": gh("8")})
 	assert.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
 	assert.Contains(t, rec.Body.String(), "neokapi/demo#7")
+	assert.Equal(t, apiclient.PushPreviewTargetCode, pushRefusalCode(t, rec.Body.Bytes()))
 
 	rec = initOn(map[string]any{"preview": true, "origin": gh("7")})
 	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+}
+
+// pushRefusalCode reads the stable code a refused push carries in "code".
+func pushRefusalCode(t *testing.T, body []byte) string {
+	t.Helper()
+	var refused struct {
+		Code string `json:"code"`
+	}
+	require.NoError(t, json.Unmarshal(body, &refused), string(body))
+	return refused.Code
 }
