@@ -1,6 +1,9 @@
 package model
 
-import "strings"
+import (
+	"strconv"
+	"strings"
+)
 
 // RestoreNonTranslatable puts back, in target, the text that source marked
 // NoTranslate — the contents of a code span, a <kbd>, a <samp>.
@@ -81,6 +84,77 @@ func protectedByCode(runs []Run) map[string]string {
 			out = map[string]string{}
 		}
 		out[r.PcOpen.ID] = text.String()
+	}
+	return out
+}
+
+// keepBracketID prefixes the id of a paired code BracketNoTranslate adds. No
+// reader writes a NUL in a code id, so the brackets cannot collide with a code
+// the content holds.
+const keepBracketID = "\x00keep:"
+
+// RunsHaveProtectedText reports whether any top-level text run is marked
+// NoTranslate.
+func RunsHaveProtectedText(runs []Run) bool { return hasNoTranslate(runs) }
+
+// BracketNoTranslate returns runs with each stretch of NoTranslate text that
+// no paired code encloses by itself wrapped in a paired code of its own: the
+// text of a task checkbox, or a code span that a reader keeps in a verbatim
+// segment with its backticks. RestoreNonTranslatable restores text by the
+// code around it, so a sequence passed through BracketNoTranslate before a
+// translation round trip gets every protected byte back, whatever the
+// provider wrote. UnbracketNoTranslate removes the codes again. Runs with no
+// such stretch come back unchanged.
+func BracketNoTranslate(runs []Run) []Run {
+	if !hasNoTranslate(runs) {
+		return runs
+	}
+	out := make([]Run, 0, len(runs)+2)
+	n := 0
+	for i := 0; i < len(runs); {
+		if runs[i].Text == nil || !runs[i].Text.NoTranslate {
+			out = append(out, runs[i])
+			i++
+			continue
+		}
+		j := i
+		for j < len(runs) && runs[j].Text != nil && runs[j].Text.NoTranslate {
+			j++
+		}
+		if enclosedByOwnCode(runs, i, j) {
+			out = append(out, runs[i:j]...)
+			i = j
+			continue
+		}
+		n++
+		id := keepBracketID + strconv.Itoa(n)
+		out = append(out, Run{PcOpen: &PcOpenRun{ID: id, Type: TypeInlineCode}})
+		out = append(out, runs[i:j]...)
+		out = append(out, Run{PcClose: &PcCloseRun{ID: id, Type: TypeInlineCode}})
+		i = j
+	}
+	return out
+}
+
+// enclosedByOwnCode reports whether runs[i:j] is the whole content of one
+// paired code.
+func enclosedByOwnCode(runs []Run, i, j int) bool {
+	if i == 0 || j >= len(runs) {
+		return false
+	}
+	open, closing := runs[i-1].PcOpen, runs[j].PcClose
+	return open != nil && closing != nil && open.ID == closing.ID
+}
+
+// UnbracketNoTranslate removes the paired codes BracketNoTranslate added.
+func UnbracketNoTranslate(runs []Run) []Run {
+	out := make([]Run, 0, len(runs))
+	for _, r := range runs {
+		if r.PcOpen != nil && strings.HasPrefix(r.PcOpen.ID, keepBracketID) ||
+			r.PcClose != nil && strings.HasPrefix(r.PcClose.ID, keepBracketID) {
+			continue
+		}
+		out = append(out, r)
 	}
 	return out
 }
