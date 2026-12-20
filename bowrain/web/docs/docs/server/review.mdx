@@ -114,14 +114,25 @@ self-approval, that includes targets you wrote yourself.
 
 ### Machine authorship {#machine-authorship}
 
-A draft a run on the server produced has no human author. Separation of
-duties (see
+Separation of duties (see
 [Members and roles](/server/members-and-roles#governance-controls)) stops a
 person from approving a translation they wrote by hand, or one their push
-brought in that the workspace did not hold before. The one person in a small
-workspace can still approve what a run on the server wrote. The rule covers every way
-of approving a target: block by block, over a selection, through **Approve
-everything passing**, and decisions pushed from a working copy.
+brought in that the workspace did not hold before. A draft a run on the server
+produced belongs to the member who started the run, and they review it in two
+stages:
+
+1. They approve it. With separation of duties off, or when they are the only
+   member who can review, the approval decides it. In a team under warn or
+   block, the approval is recorded as their self-review. The translation stays
+   awaiting review and leaves their queue.
+2. Another reviewer sees **Self-reviewed by** and the name on the card. Their
+   approval decides it.
+
+Each self-review is recorded in the audit log. A translation whose latest
+change names nobody, such as one a connector brought in, can be approved by
+anyone with review permission. The rule covers every way of approving a
+target: block by block, over a selection, through **Approve everything
+passing**, and decisions pushed from a working copy.
 
 Decisions made in a working copy are sent to the workspace by
 [`kapi push`](/cli/commands/push). They need the same review permission and

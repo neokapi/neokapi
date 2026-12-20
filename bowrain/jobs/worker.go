@@ -473,6 +473,10 @@ func runWorkerLoop(ctx context.Context, deps *WorkerDeps) {
 				// every job meets it, so it is the outage's alert (one per
 				// outage, AIOutageStore.ClaimAlert), not one event per job.
 				slog.WarnContext(postCtx, "job failed: the AI service is unavailable", "job_id", jobID, "error", processErr)
+			} else if errors.Is(processErr, resilience.ErrNeedsCredits) {
+				// The workspace's credits are spent: its own state, not a
+				// fault. The run holds the rest of the work.
+				slog.InfoContext(postCtx, "job stopped: the workspace is out of credits", "job_id", jobID)
 			} else {
 				slog.ErrorContext(postCtx, "job failed", "job_id", jobID, "error", processErr)
 				// Permanent failure (or exhausted retries): report to Sentry, tagged
@@ -674,6 +678,11 @@ func processJobWithDeps(ctx context.Context, deps *WorkerDeps, jobID string) err
 			return nil
 		}
 		suspectOutage(ctx, deps, job, class, err)
+		if class == resilience.FailureNeedsCredits {
+			emitLog(deps, job.StepID, "warn", resilience.ReasonNeedsCredits,
+				map[string]string{"item": job.ItemName, "locale": job.TargetLocale})
+			return err
+		}
 		emitLog(deps, job.StepID, "error",
 			"Translation failed: "+err.Error(),
 			map[string]string{"item": job.ItemName, "locale": job.TargetLocale})
@@ -789,7 +798,14 @@ func emitLog(deps *WorkerDeps, stepID, level, message string, data map[string]st
 	}
 }
 
+// errNoItem refuses a translation job that names no item and no block. Its
+// read would be every block of the stream in one query, which no bound limits.
+var errNoItem = errors.New("the translation job names no item")
+
 func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *TranslationJob, epoch int64) error {
+	if job.ItemName == "" && job.RedraftBlock == "" {
+		return errNoItem
+	}
 	// Lease heartbeat: while we translate, periodically refresh updated_at so a
 	// slow-but-live job is never swept as stale (the primary defense against a
 	// duplicate run). Runs until the function returns; a lost lease is caught
@@ -861,7 +877,10 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 	// go to the translator as they are.
 	redrafts := map[string]bool{}
 	for _, sb := range storedBlocks {
-		if sb == nil || sb.Block == nil {
+		// A block with no translatable text never holds a target, so the
+		// ledger would read it as owed on every job, and the translator
+		// skips it.
+		if sb == nil || sb.Block == nil || !sb.Block.Translatable {
 			continue
 		}
 		// A re-draft is a person's request for a new draft of a block whose
@@ -1096,6 +1115,13 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 			job.DoneBlocks = end
 			job.TotalBlocks = totalBlocks
 			continue
+		}
+
+		// A chunk on the platform's account is drafted only while the
+		// workspace has credits. The chunks already drafted stay; the job
+		// stops here, and the run holds the rest until credits are added.
+		if err := checkChunkCredits(ctx, deps, job, resolved); err != nil {
+			return err
 		}
 
 		// Set the chunk's tokens aside against the workspace's ceiling before
@@ -1701,4 +1727,26 @@ func IsOverlayStream(ctx context.Context, cs store.ContentStore, projectID, stre
 		return false, err
 	}
 	return st.IsOverlay(), nil
+}
+
+// checkChunkCredits refuses a chunk on the platform's AI account when the
+// workspace has no credits left (resilience.ErrNeedsCredits). The server
+// checks at enqueue; this check catches credits spent while the job waited or
+// ran. A workspace's own key and a provider that costs nothing are never
+// checked, and a balance that cannot be read lets the chunk run, as the
+// enqueue check does.
+func checkChunkCredits(ctx context.Context, deps *WorkerDeps, job *TranslationJob, resolved *ResolvedProvider) error {
+	if deps.BillingHooks == nil || deps.BillingHooks.Store == nil || job.WorkspaceID == "" ||
+		resolved.Source != ProviderSourcePlatform || !resolved.Metered() {
+		return nil
+	}
+	remaining, err := deps.BillingHooks.Store.CheckCredits(ctx, job.WorkspaceID)
+	if err != nil {
+		slog.WarnContext(ctx, "credit check failed; drafting the chunk", "job_id", job.ID, "error", err)
+		return nil
+	}
+	if remaining <= 0 {
+		return resilience.ErrNeedsCredits
+	}
+	return nil
 }

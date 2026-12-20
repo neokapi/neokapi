@@ -303,6 +303,11 @@ type Request struct {
 	Tool, TokenID string
 	Scopes        string
 	ScopesRead    bool
+	// TokenWorkspace is the workspace the token was minted in, when the
+	// caller read the token. A token works only in its own workspace: in any
+	// other the request resolves to ErrNoMember. With ScopesRead false the
+	// token's own record names it.
+	TokenWorkspace string
 	// Session names an agent session; its grant narrows the principal
 	// afterwards (Narrow).
 	Session string
@@ -327,7 +332,7 @@ func (r *Resolver) Resolve(ctx context.Context, req Request) (Principal, error) 
 	if r == nil || r.Store == nil || req.UserID == "" {
 		return p, ErrNoMember
 	}
-	scopes, err := r.scopes(ctx, req)
+	scopes, tokenWS, err := r.scopes(ctx, req)
 	if err != nil {
 		return p, err
 	}
@@ -339,6 +344,9 @@ func (r *Resolver) Resolve(ctx context.Context, req Request) (Principal, error) 
 		if err == nil {
 			p.WorkspaceID = ws
 		}
+	}
+	if tokenWS != "" && p.WorkspaceID != tokenWS {
+		return p, ErrNoMember
 	}
 	role := req.Role
 	if role == "" && p.WorkspaceID != "" {
@@ -445,33 +453,33 @@ func (r *Resolver) effective(ctx context.Context, workspaceID, projectID, userID
 	return perms, false, nil
 }
 
-// scopes reads the request's token scopes as stored: empty for no token, or
-// a token whose scopes are empty. Scopes that do not parse are
-// ErrUnreadableScope.
-func (r *Resolver) scopes(ctx context.Context, req Request) (string, error) {
-	raw := req.Scopes
+// scopes reads the request's token scopes as stored, empty for no token or a
+// token whose scopes are empty, and the workspace the token was minted in,
+// empty for no token. Scopes that do not parse are ErrUnreadableScope.
+func (r *Resolver) scopes(ctx context.Context, req Request) (string, string, error) {
+	raw, ws := req.Scopes, req.TokenWorkspace
 	if !req.ScopesRead {
 		if req.TokenID == "" {
-			return "", nil
+			return "", "", nil
 		}
 		t, err := r.Store.GetAPITokenByID(ctx, req.TokenID)
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
 			// A revoked token narrows nothing it stamped; what it wrote was
 			// judged when it wrote it.
-			return "", nil
+			return "", "", nil
 		case err != nil:
-			return "", fmt.Errorf("load api token %s: %w", req.TokenID, err)
+			return "", "", fmt.Errorf("load api token %s: %w", req.TokenID, err)
 		}
-		raw = t.Scopes
+		raw, ws = t.Scopes, t.WorkspaceID
 	}
 	if raw == "" {
-		return "", nil
+		return "", ws, nil
 	}
 	if _, err := platauth.ParseScopes(raw); err != nil {
-		return "", fmt.Errorf("%w: %w", ErrUnreadableScope, err)
+		return "", ws, fmt.Errorf("%w: %w", ErrUnreadableScope, err)
 	}
-	return raw, nil
+	return raw, ws, nil
 }
 
 // narrowToScopes narrows a principal to its token's scopes. The project is

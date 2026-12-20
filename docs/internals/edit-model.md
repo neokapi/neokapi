@@ -415,6 +415,7 @@ A closed set, mapped once per transport.
 | `budget_exceeded` | a `core/safeio` bound was hit | the bound | split the change | 3 | 413 |
 | `unreachable` | the home's server or backend did not answer | | retry later | 5 | 503 |
 | `busy` | another write, such as a push, held the content for longer than the change waits | | resend in a moment | 3 | 503 |
+| `self_reviewed` | an approval of work the sender directed, recorded as their self-review; the policy leaves the decision to another person | | ask another reviewer | 3 | 403 |
 
 Exit codes keep main's meanings (`host/exitcode.go:11-21`): 2 is a malformed invocation, 3 is
 "did not land; re-read and retry or change approach", which is what `kapi apply` already means
