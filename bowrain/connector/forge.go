@@ -357,11 +357,19 @@ func (c *ForgeConnector) tokenAuthEnv(token string) []string {
 	}
 }
 
-// deliveryGit runs a git command in the clone with token auth injected.
-func (c *ForgeConnector) deliveryGit(ctx context.Context, token string, args ...string) *exec.Cmd {
-	cmd := gitCommand(ctx, append(c.git.globalArgs(), args...)...)
+// deliveryPush builds the force-push of the delivery branch, held to the
+// vetted addresses of origin's push URL, with token auth injected.
+func (c *ForgeConnector) deliveryPush(ctx context.Context, token string) (*exec.Cmd, error) {
+	remote, err := c.git.originURL(ctx, true)
+	if err != nil {
+		return nil, err
+	}
+	cmd, err := vettedGitCommand(ctx, remote, "-C", c.git.localPath, "push", "--force", "origin", "--", c.deliveryBranch)
+	if err != nil {
+		return nil, err
+	}
 	cmd.Env = append(cmd.Env, c.tokenAuthEnv(token)...)
-	return cmd
+	return cmd, nil
 }
 
 // Publish delivers content as a pull/merge request. It writes the items into
@@ -378,7 +386,7 @@ func (c *ForgeConnector) Publish(ctx context.Context, items []*platconn.ContentI
 	// Authenticate the clone/pull the same way Fetch/List/Status do: in app
 	// mode there is no static token, so the delivery clone in ensureRepo must
 	// carry a freshly minted installation token or it fails with "could not
-	// read Username". (The checkout/push below use deliveryGit's explicit
+	// read Username". (The push below uses deliveryPush's explicit
 	// token; ensureRepo relies on the connector's auth env.)
 	if err := c.authGit(ctx); err != nil {
 		return err
@@ -398,7 +406,13 @@ func (c *ForgeConnector) Publish(ctx context.Context, items []*platconn.ContentI
 
 	// Recreate the delivery branch from the tracked branch tip. -B resets it
 	// if a previous delivery left it behind.
-	checkout := c.deliveryGit(ctx, token, "-C", c.git.localPath, "checkout", "-B", c.deliveryBranch, c.git.branch)
+	// Vet the push target before the delivery branch is touched, so a refused
+	// remote leaves the checkout on the tracked branch.
+	pushCmd, err := c.deliveryPush(ctx, token)
+	if err != nil {
+		return err
+	}
+	checkout := gitCommand(ctx, "-C", c.git.localPath, "checkout", "-B", c.deliveryBranch, c.git.branch)
 	if out, err := checkout.CombinedOutput(); err != nil {
 		return fmt.Errorf("git checkout %s: %s: %w", c.deliveryBranch, string(out), err)
 	}
@@ -440,7 +454,6 @@ func (c *ForgeConnector) Publish(ctx context.Context, items []*platconn.ContentI
 
 	// Force-push: the branch was recreated from the tracked tip, so its
 	// history is deliberately rewritten on every delivery.
-	pushCmd := c.deliveryGit(ctx, token, "-C", c.git.localPath, "push", "--force", "origin", "--", c.deliveryBranch)
 	if out, err := pushCmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("git push %s: %s: %w", c.deliveryBranch, string(out), err)
 	}

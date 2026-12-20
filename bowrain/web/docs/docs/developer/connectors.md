@@ -55,11 +55,13 @@ Clone/pull repositories and discover resource files via glob patterns:
 
 ```go
 config := map[string]string{
-    "url":     "https://github.com/org/repo.git",
-    "branch":  "main",
-    "pattern": "src/locales/**/*.json",
+    "repo":     "https://github.com/org/repo.git",
+    "branch":   "main",
+    "patterns": "src/locales/**/*.json",
 }
 ```
+
+The repository URL must use https, on any port. Before each clone, pull or push, the connector resolves the host and refuses a loopback, private or link-local address. git then connects only to the addresses that passed, and it follows no redirect.
 
 ### ForgeConnector {#forgeconnector}
 
