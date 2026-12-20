@@ -908,6 +908,13 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 		unitByBlockID[sb.Block.ID] = sb
 		owed = append(owed, sb)
 	}
+	// A block whose source is inline codes alone gives the translator nothing
+	// to draft. Its source is kept as its translation, as kapi keeps it, so
+	// it is owed nothing more and counts toward no draft attempt.
+	owed, nothing := splitNothingToDraft(owed)
+	if err := writeSourceAsTarget(ctx, deps, job, proj, jobStream, nothing, tgtLocale); err != nil {
+		return err
+	}
 	storedBlocks = owed
 
 	// An overlay (#4487) whose drafting is off recycles from content memory
