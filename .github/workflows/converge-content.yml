@@ -1,9 +1,9 @@
 # Customer #1 dogfood: neokapi's own content, converged on bowrain.cloud.
 #
 # The workflow the product tells everyone else to write, run on the repository
-# that builds it: setup-kapi, `kapi context sync`, `kapi up`, the decisions
-# synced back, and the content handed to Bowrain, which opens the pull request
-# as its GitHub App. A step a customer could not copy is a step the product is
+# that builds it: setup-kapi, `kapi up`, which reads the project's context and
+# sends back the decisions the run recorded, and the content handed to Bowrain,
+# which opens the pull request as its GitHub App. A step a customer could not copy is a step the product is
 # missing.
 #
 # Inert unless the repo variable DOGFOOD_SYNC_ENABLED is 'true'. Arming it also
@@ -125,16 +125,6 @@ jobs:
           fi
           echo "The installed kapi reads all ${#catalogs[@]} extracted catalog(s)."
 
-      # The context this repository governs its content by lives in the
-      # workspace store, and a runner's store starts empty. The recipe keeps it
-      # on the Bowrain project (`context: {backend: server}`), so the run reads
-      # it from there: the terms, the voice profiles, the wording already
-      # approved and the record of who approved it. --no-push shares
-      # nothing back, so this step only reads. Every gate and every retrieval
-      # below answers from the store.
-      - name: Read the project's context
-        run: kapi context sync --no-push
-
       - name: Check the bundle monitor and record the start time
         id: before
         run: |
@@ -245,26 +235,53 @@ jobs:
           fi
           echo "note=${note}" >> "$GITHUB_OUTPUT"
 
-      # The loop's return leg. `kapi up` pulls the server's ledger into the
-      # project's decision ledger, and `kapi context sync` sends the operations
-      # the run recorded to the Bowrain project, where the next run and every
-      # checkout's `kapi context sync` read them. A sync that cannot reach the
-      # server exits 5 and changes nothing, so the next run shares what this one
-      # could not.
-      - name: Push the decisions the run brought home
+      # The loop's return leg. A runner's store starts empty, and the recipe
+      # keeps the project's context on the Bowrain project, so `kapi up` reads
+      # it when it starts and again with the results, and at the end sends the
+      # operations the run recorded, where the next run and every checkout read
+      # them. Its `context` record counts what it sent. A send that failed
+      # leaves `kapi up` at exit 0 and fails this step, and the next run sends
+      # what this one could not. A context it could not read at the end fails
+      # the step as well.
+      - name: Count the decisions the run sent back
         id: record
         if: ${{ !inputs.plan }}
+        env:
+          UP_STREAM: ${{ runner.temp }}/kapi-up.ndjson
         run: |
           set -euo pipefail
-          log="$RUNNER_TEMP/kapi-sync.log"
-          kapi context sync | tee "$log"
-          # A sync prints a "Pulled" line before its "Pushed" line; only the
-          # latter counts what this run shared.
-          pushed="$(sed -n 's/^Pushed \([0-9][0-9]*\) operation.*/\1/p' "$log")"
+          record=""
+          if [ -s "$UP_STREAM" ]; then
+            record="$(jq -c 'select(.type == "context")' "$UP_STREAM" | tail -n 1)"
+          fi
+          if [ -z "$record" ]; then
+            echo "::error title=No context record::kapi up wrote no context record, so the run cannot say what it sent back"
+            exit 1
+          fi
+          # The reasons come from the server and the checkout. Each is one
+          # bounded line with no control character and no backtick, and only
+          # the job summary carries it.
+          problem="$(jq -r 'def plain: tostring | gsub("[[:cntrl:]`]"; " ") | .[0:300];
+            [ (.skipped // "" | select(. != "") | "exchanged no context: \(plain)"),
+              (.not_read // "" | select(. != "") | "could not read the context: \(plain)"),
+              (.send_error // "" | select(. != "") | "could not send the context: \(plain)") ]
+            | join("\n")' <<<"$record")"
+          if [ -n "$problem" ]; then
+            {
+              echo "## The context exchange did not finish"
+              echo
+              echo '```'
+              printf '%s\n' "$problem"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error title=Context not exchanged::kapi up did not finish the context exchange; the job summary says why"
+            exit 1
+          fi
+          sent="$(jq -r '.sent // 0' <<<"$record")"
           # The count is also what the gate below takes as the decisions that
           # account for a removed artifact.
-          echo "pushed=${pushed:-0}" >> "$GITHUB_OUTPUT"
-          echo "note=\`kapi context sync\` shared ${pushed:-0} context operation(s) with Bowrain." >> "$GITHUB_OUTPUT"
+          echo "pushed=${sent}" >> "$GITHUB_OUTPUT"
+          echo "note=\`kapi up\` shared ${sent} context operation(s) with Bowrain." >> "$GITHUB_OUTPUT"
 
       # Stage 3: compile the catalogs into what the products load (runtime
       # dictionaries, rendered emails, gettext MO). Without it the pull request

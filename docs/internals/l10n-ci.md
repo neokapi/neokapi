@@ -15,10 +15,10 @@ The loop uses the **system-installed** released kapi. Project context is stored
 in the user's workspace: terms, voice profiles, approved wording and decisions.
 
 The recipe's `server:` block connects the project to Bowrain, so the
-project's context is kept on the Bowrain project, beside the content. A CI runner starts with an empty workspace; before
-`kapi up` the job runs `kapi context sync --no-push`, which reads the context
-and shares nothing, and after it `kapi context sync` shares the decisions the
-run recorded. Both authenticate with the `BOWRAIN_AUTH_TOKEN` secret, which
+project's context is kept on the Bowrain project, beside the content. A CI runner starts with an empty workspace.
+`kapi pull`, `kapi push` and `kapi up` read the context before they do
+anything else, and `kapi up` sends the decisions the run recorded when it
+ends, so no workflow runs a separate context step. They authenticate with the `BOWRAIN_AUTH_TOKEN` secret, which
 the workflows export as `KAPI_SERVER_TOKEN`, beside `KAPI_SERVER_URL`.
 
 `make import-dogfood-context` pulls the context into the isolated store used by
@@ -318,7 +318,6 @@ bowrain.cloud, nightly and on demand. It is deliberately unremarkable:
     plugins: bowrain@1.3.0-rc1
     auth-token: ${{ secrets.BOWRAIN_AUTH_TOKEN }}
 - run: make l10n-extract
-- run: kapi context sync --no-push
 - uses: neokapi/kapi-action@v1
   with:
     command: up
@@ -358,7 +357,8 @@ The action sorts a failure by whether the commit being built carries it:
 | Node, Go or `make l10n-extract` fails | the job fails |
 | The server cannot be reached, or refuses the token (HTTP 401 or 403) | the build carries the last known translations, or the committed ones, and warns |
 | `kapi pull` holds a translation back | the string keeps what its file held, and the job summary names it |
-| `kapi context sync` or the compile does not finish | the build carries the committed translations and warns |
+| `kapi pull` cannot read the project's context | the pull checks each translation without the voice profiles and terms, and warns |
+| The compile does not finish | the build carries the committed translations and warns |
 
 A failure of the first kind fails again on a rerun, and only a change to the
 repository fixes it: a recipe the pinned release does not accept, or a pin
@@ -408,11 +408,13 @@ server venue. Everything else must isolate itself per the contract in CLAUDE.md.
 
 Three steps sit between `kapi up` and delivery, in this order.
 
-`kapi context sync` is the loop's return leg for unit decisions. `kapi up`
-records the server's approved decisions in the project's decision ledger, and
-the sync shares those operations with the Bowrain project, where the next run
-and every checkout's sync read them. A sync that cannot reach the remote exits 5
-and changes nothing, so the next run shares what this one could not.
+The first counts what `kapi up` sent back, the loop's return leg for unit
+decisions. `kapi up` records the server's approved decisions in the project's
+decision ledger and, when it ends, sends those operations to the Bowrain
+project, where the next run and every checkout read them. The step reads the
+`context` record of the run's output: `sent` is the count, and a `send_error`
+or `not_read` fails the job. What was not sent stays recorded, and the next
+run sends it.
 
 The terminology return leg needs no step: the concept pull merges approved term
 decisions into the terms bundle itself, upsert-only and byte-stable, so a night
@@ -449,12 +451,12 @@ into main with no review and no CI.
 The gate does not require the run to have decided anything. A night that
 converged and approved nothing is the ordinary night for a repository whose
 source moves daily and whose reviewers approve in batches. What the run brought
-home to the context is reported by the `kapi context sync` step, which names the
-operations it shared with Bowrain.
+home to the context is reported by the step that counts the operations `kapi up`
+sent to Bowrain.
 
 It does require a decision behind a **removal**. A rewrite carries content to
 read; a deletion carries none. The nightly passes the number of operations
-`kapi context sync` shared as `--decisions`, and a catalog or a sidecar that
+`kapi up` sent as `--decisions`, and a catalog or a sidecar that
 disappeared in a run that shared none is an erasure. A run that brought
 decisions home may remove an owned artifact, which is how a narration sidecar
 that became identical to its source is dropped. The decisions account for the

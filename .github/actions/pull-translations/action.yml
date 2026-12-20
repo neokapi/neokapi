@@ -71,7 +71,7 @@ runs:
     # The pinned kapi reads the recipe as every later step does, from the
     # checkout alone and without contacting the server. A recipe it rejects
     # (a value it does not know, a malformed block, invalid YAML) would fail
-    # the context sync and the pull in the same way, where it would read as
+    # the pull, where it would read as
     # an unreachable server.
     - name: Check that the pinned kapi loads the recipe
       if: steps.kapi.outcome == 'success'
@@ -165,19 +165,9 @@ runs:
 
     # Writing a translation into its file runs the project's checks, which
     # read the voice profiles and terms the project keeps on Bowrain. A
-    # runner's store starts empty, so the context comes first; --no-push
-    # shares nothing back. The pull runs whether or not this step reached the
-    # server, because a pull that cannot reach it writes the last known
-    # translations.
-    - name: Read the project's context
-      if: steps.extract.outcome == 'success'
-      id: context
-      continue-on-error: true
-      shell: bash
-      env:
-        KAPI_SERVER_URL: https://app.bowrain.cloud
-      run: kapi context sync --no-push
-
+    # runner's store starts empty, so kapi pull reads the context first, and
+    # goes on without it when it cannot, saying why under context.not_read.
+    #
     # kapi pull checks each translation against its source before it writes
     # it. A translation that lost a placeholder, an inline code, a tag, link
     # or template action, or no longer parses as its source's ICU message is
@@ -232,7 +222,6 @@ runs:
       if: always() && steps.armed.outputs.armed == 'true' && steps.setup.outcome == 'success'
       shell: bash
       env:
-        CONTEXT: ${{ steps.context.outcome }}
         PULL: ${{ steps.pull.outcome }}
         COMPILE: ${{ steps.compile.outcome }}
         LEVEL: ${{ steps.pull.outputs.level }}
@@ -280,8 +269,8 @@ runs:
           if [ "$LEVEL" = "last-known" ]; then
             echo "::warning title=Last known translations::kapi pull could not reach the server, so this build carries the translations of the last pull that reached it"
           fi
-          if [ "$CONTEXT" = "failure" ]; then
-            echo "::warning title=Context not read::kapi context sync did not finish, so the pull checked each translation without the project's voice profiles and terms"
+          if [ -n "$(jq -r '.context.not_read // ""' "$out")" ]; then
+            echo "::warning title=Context not read::kapi pull could not read the project's context, so it checked each translation without the project's voice profiles and terms"
           fi
           exit 0
         fi
