@@ -122,8 +122,11 @@ func (g *reviewSoD) vetBy(blockID, locale, author string) error {
 // answer renders the gate's refusal the way the routes answer it.
 func (g *reviewSoD) answer(err error) error {
 	if refusal, ok := errors.AsType[review.Refusal](err); ok {
-		if refusal.Reason == venue.RefusedSeparationOfDuties {
+		switch refusal.Reason {
+		case venue.RefusedSeparationOfDuties:
 			return reviewFault{http.StatusForbidden, sodRefusal}
+		case venue.RefusedMovedOwnWork:
+			return reviewFault{http.StatusForbidden, movedOwnWorkRefusal}
 		}
 		return reviewFault{http.StatusForbidden, "no review permission for " + refusal.Locale}
 	}

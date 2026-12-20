@@ -1289,6 +1289,19 @@ type TargetAuthorStore interface {
 	// attributed content change is absent from the map. One query answers a
 	// whole batch, so a bulk approval does not become a round trip per block.
 	LastTargetAuthors(ctx context.Context, projectID, stream string, blockIDs, locales []string) (map[TargetRef]string, error)
+	// TargetCredits returns, for each (block, locale) target in the cross
+	// product, the people credited with writing the revision its translation
+	// holds now: people who wrote that wording by hand at another path before
+	// a push copied it here. Each of them counts as its author beside the last
+	// one. A pair with no credit for its current revision is absent.
+	TargetCredits(ctx context.Context, projectID, stream string, blockIDs, locales []string) (map[TargetRef]TargetCredit, error)
+}
+
+// TargetCredit is who else counts as the writer of one revision of a
+// translation.
+type TargetCredit struct {
+	Revision string
+	Authors  []string
 }
 
 // EditionWriter is who wrote one translation a checkout holds by hand, as the

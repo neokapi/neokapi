@@ -3281,4 +3281,28 @@ var Migrations = []storage.Migration{
 				ORDER BY project_id, writer`)
 		},
 	},
+	{
+		Version:     109,
+		Description: "people credited with writing a translation",
+		SQL: `
+			-- A row names one more person who counts as the writer of one
+			-- revision of one translation, beside edition_writers and the
+			-- block history: someone who wrote that wording by hand at
+			-- another path in the project before a push brought it here.
+			-- The review gate refuses each of them as the approver of that
+			-- revision. Rows are only added; a credit for a revision the
+			-- translation no longer holds says nothing. A new table rewrites
+			-- no row, and a server of the previous release never reads it.
+			CREATE TABLE IF NOT EXISTS translation_credits (
+				project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+				stream     TEXT NOT NULL DEFAULT 'main',
+				block_id   TEXT COLLATE "C" NOT NULL,
+				variant    TEXT NOT NULL,
+				revision   TEXT NOT NULL,
+				author     TEXT NOT NULL,
+				created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+				PRIMARY KEY (project_id, stream, block_id, variant, revision, author)
+			);
+		`,
+	},
 }
