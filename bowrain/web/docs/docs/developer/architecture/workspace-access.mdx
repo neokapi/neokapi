@@ -21,6 +21,9 @@ A tool acts under its own restrictions, including the scope of its token.
 A token scope bound to a project grants on that project only. To the
 token, the workspace and every other project hold nothing.
 The server keeps review authority with people.
+The REST API, the gRPC service and the MCP endpoint ask the same permission
+of the same operation. A flow someone runs writes only what that person may
+write, and leaves out each write they may not make.
 
 The workspace slug appears in links. The durable workspace ID identifies
 the owner of stored provider configuration and usage. Renaming a workspace

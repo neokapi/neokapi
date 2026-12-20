@@ -147,6 +147,12 @@ func (p Principal) Holds(need Need) bool {
 	return p.Project.Has(need.Permission) && (!need.Workspace || p.Workspace.Has(need.Permission))
 }
 
+// ReachesLanguage reports whether the principal's language-scoped permissions
+// reach locale. No languages means every language.
+func (p Principal) ReachesLanguage(locale string) bool {
+	return len(p.Languages) == 0 || slices.Contains(p.Languages, locale)
+}
+
 // Landing is what the principal may do with an effect that lands in every
 // one of projectIDs: the intersection over all of them. No project is the
 // project the principal was resolved for.

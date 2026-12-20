@@ -40,7 +40,7 @@ func TestMCPTermAdd_TokenScopesNarrowTheWrite(t *testing.T) {
 	// The workspace's terms are what its projects' logs fold to.
 	boundProject(t, cs, "p-grant", "prj_mcpgrantaaaaaaaaaaaaaaaaaaaa")
 
-	addAs := func(t *testing.T, scopes, text string) bool {
+	connectAs := func(t *testing.T, scopes, text string) (*mcp.ClientSession, error) {
 		t.Helper()
 		tok, _, err := s.Services.Auth.CreateAPIToken(ctx, service.APITokenSpec{
 			UserID: "test-user", WorkspaceID: "test-ws", Name: text, ScopesJSON: scopes,
@@ -51,8 +51,15 @@ func TestMCPTermAdd_TokenScopesNarrowTheWrite(t *testing.T) {
 		client := &http.Client{Transport: bearerTransport{header: "Bearer " + jwt}}
 		session, err := mcp.NewClient(&mcp.Implementation{Name: "grant", Version: "1"}, nil).
 			Connect(ctx, &mcp.StreamableClientTransport{Endpoint: hs.URL, HTTPClient: client}, nil)
+		if err == nil {
+			t.Cleanup(func() { _ = session.Close() })
+		}
+		return session, err
+	}
+	addAs := func(t *testing.T, scopes, text string) bool {
+		t.Helper()
+		session, err := connectAs(t, scopes, text)
 		require.NoError(t, err)
-		t.Cleanup(func() { _ = session.Close() })
 		return callTool(t, session, "term_add", map[string]any{
 			"workspace_id": "test-ws",
 			"terms":        []map[string]any{{"term": text, "locale": "en"}},
@@ -74,7 +81,8 @@ func TestMCPTermAdd_TokenScopesNarrowTheWrite(t *testing.T) {
 
 	assert.False(t, addAs(t, `["read"]`, "mcpread"), "a read-scoped token adds no term")
 	assert.False(t, held(t, "mcpread"))
-	assert.False(t, addAs(t, `not json`, "mcpbroken"), "a token whose scopes cannot be read adds no term")
+	_, err = connectAs(t, `not json`, "mcpbroken")
+	require.Error(t, err, "a token whose scopes cannot be read signs nothing in")
 	assert.False(t, held(t, "mcpbroken"))
 	assert.True(t, addAs(t, `["*"]`, "mcpowner"), "the owner's full-access token adds the term")
 	assert.True(t, held(t, "mcpowner"), "and it lands in the workspace's terms as the owner's")

@@ -103,7 +103,7 @@ func TestUserSender_HoldsWhatTheMiddlewareResolves(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			perms, langs := resolved(tc.user)
-			sender, err := srv.userSender(ctx, tc.user, proj)
+			sender, err := srv.userSender(ctx, tc.user, "", proj)
 			require.NoError(t, err)
 			for perm := platauth.Permission(1); perm&platauth.PermAll != 0; perm <<= 1 {
 				assert.Equal(t, perms.Has(perm), sender.allows(perm, ""), "%s", perm)
@@ -122,7 +122,7 @@ func TestUserSender_HoldsWhatTheMiddlewareResolves(t *testing.T) {
 		assert.False(t, dp.Has(platauth.PermTranslate), "the deny rule holds")
 		cp, _ := resolved(custodian)
 		assert.False(t, cp.Has(platauth.PermManageTerms), "the lapsed plan suspends the custody")
-		sender, err := srv.userSender(ctx, translator, proj)
+		sender, err := srv.userSender(ctx, translator, "", proj)
 		require.NoError(t, err)
 		assert.True(t, sender.allows(platauth.PermTranslate, "de"))
 		assert.False(t, sender.allows(platauth.PermTranslate, "fr"))
@@ -147,9 +147,9 @@ func TestUserSender_HoldsWhatTheMiddlewareResolves(t *testing.T) {
 			rctx := platev.WithActor(ctx, userID, name)
 			return platev.WithRequestMeta(rctx, platev.RequestMeta{RequestID: "req-mcp-" + name, IP: "203.0.113.7", UserAgent: "agent/1.0"})
 		}
-		_, err := srv.userSender(request(translator, "translator@example.com"), translator, proj)
+		_, err := srv.userSender(request(translator, "translator@example.com"), translator, "", proj)
 		require.NoError(t, err)
-		_, err = srv.userSender(request(custodian, "custodian@example.com"), custodian, proj)
+		_, err = srv.userSender(request(custodian, "custodian@example.com"), custodian, "", proj)
 		require.NoError(t, err)
 		require.Eventually(t, func() bool { _, ok := lapse(custodian); return ok }, 2*time.Second, 10*time.Millisecond)
 		ev, _ := lapse(custodian)
@@ -173,9 +173,9 @@ func TestUserSender_HoldsWhatTheMiddlewareResolves(t *testing.T) {
 		srv.AuthStore = unreadableWorkspace{AuthStore: real}
 		t.Cleanup(func() { srv.AuthStore = real })
 
-		_, err := srv.userSender(ctx, custodian, proj)
+		_, err := srv.userSender(ctx, custodian, "", proj)
 		require.ErrorIs(t, err, errWorkspaceUnreadable)
-		svc, landed, err := srv.mcpChangeService(ctx, custodian, pid, "main")
+		svc, landed, err := srv.mcpChangeService(ctx, custodian, "", pid, "main")
 		require.ErrorIs(t, err, errWorkspaceUnreadable)
 		assert.Nil(t, svc)
 		assert.Nil(t, landed)
