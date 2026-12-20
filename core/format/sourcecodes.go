@@ -40,6 +40,9 @@ func sourceCodeKey(r model.Run) (string, bool) {
 		return "pc-close:" + r.PcClose.ID, true
 	case model.RunKindSub:
 		return "sub:" + r.Sub.ID, true
+	case model.RunKindText, model.RunKindPlural, model.RunKindSelect:
+		// Not codes. A plural or select holds codes in its forms, which
+		// the callers walk.
 	}
 	return "", false
 }
@@ -54,6 +57,8 @@ func codeBytes(r model.Run) string {
 		return r.PcClose.Data
 	case model.RunKindSub:
 		return r.Sub.Ref
+	case model.RunKindText, model.RunKindPlural, model.RunKindSelect:
+		// Not codes: codeBytes is asked only for a run sourceCodeKey keys.
 	}
 	return ""
 }
@@ -77,6 +82,8 @@ func indexSourceCodes(held map[string]string, runs []model.Run) {
 			for _, c := range r.Select.Cases {
 				indexSourceCodes(held, c)
 			}
+		case model.RunKindText, model.RunKindPh, model.RunKindPcOpen, model.RunKindPcClose, model.RunKindSub:
+			// Text holds no code, and a code was recorded above.
 		}
 	}
 }
@@ -141,6 +148,8 @@ func withCodeBytes(r model.Run, data string) model.Run {
 		sub := *r.Sub
 		sub.Ref = data
 		return model.Run{Sub: &sub}
+	case model.RunKindText, model.RunKindPlural, model.RunKindSelect:
+		// Not codes: they carry no code bytes.
 	}
 	return r
 }
