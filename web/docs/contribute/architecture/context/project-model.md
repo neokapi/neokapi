@@ -223,6 +223,11 @@ The other recipe key families are described in other ADs:
   [Places](places.md)).
 - `source_only: true` marks a collection with no target language. A
   collection that has this key and also a target is rejected at load.
+- `defaults.frozen_languages` lists languages the project no longer drafts
+  but still publishes. The loop does not converge them, and a server keeps
+  their stored translations in its delivery bundle. A language is either a
+  target or frozen; a recipe that lists one in both fails to load
+  ([Content delivery](../server/content-delivery.md#delivery-bars)).
 - `defaults.flow`, `defaults.translate_after`, `defaults.materialize` and the
   gate keys (`ship_gate`, `ship_gates`, `established_gate`, `gates`) control
   the update loop ([The kapi loop](/kapi/convergence),
@@ -350,8 +355,9 @@ among them, fails the load with the key that replaced it. Kept as an unknown
 extension, it would leave a connected project running as a local one.
 
 The recipe's project settings are sent with its governance document: the
-server's `converge:` policy, `defaults.translate_after` and the recipe's term
-rules ([Terms](terms.md#the-terms-gate)). Each is resolved to its effective
+server's `converge:` policy, `defaults.translate_after`,
+`defaults.frozen_languages` and the recipe's term rules
+([Terms](terms.md#the-terms-gate)). Each is resolved to its effective
 value. A push sends them in one governance write
 ([Context operations](context-operations.md#governance-writes)). The write
 takes effect only if the pusher has permission to manage the project.

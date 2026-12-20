@@ -89,6 +89,42 @@ runs:
           echo "::warning title=No published translations::kapi pull wrote ${level:-nothing} rather than the published bundle; the target languages fall back to the source"
         fi
 
+    # One line per requested language: how many translations the publication
+    # holds for it and how many its delivery bar left out, how many the pull
+    # held back, and whether the language is frozen. A language the bundle
+    # does not hold is named, so a build that shows the source for it says so.
+    # It reads the manifest the pull read, named by its digest, and never
+    # fails the build.
+    - name: Report coverage per language
+      if: steps.pull.outputs.level == 'bundle'
+      continue-on-error: true
+      shell: bash
+      env:
+        KAPI_BUNDLE_BASE: ${{ inputs.cdn-url }}/${{ inputs.project-path }}
+        LOCALES: ${{ inputs.locales }}
+      run: |
+        set -euo pipefail
+        out="$RUNNER_TEMP/kapi-pull-bundle.json"
+        digest="$(jq -r '(.level_reason // "") | (capture("bundle (?<d>[0-9a-f]{64})").d // "")' "$out")"
+        if [ -z "$digest" ]; then
+          echo "The pull named no manifest digest, so no coverage is reported." >> "$GITHUB_STEP_SUMMARY"
+          exit 0
+        fi
+        manifest="$RUNNER_TEMP/kapi-bundle-manifest.json"
+        curl -fsS --retry 2 -o "$manifest" "$KAPI_BUNDLE_BASE/manifests/$digest.json"
+        jq -r --arg locales "$LOCALES" --slurpfile pull "$out" '
+          ($pull[0].held // []) as $held
+          | (.locales // []) as $published
+          | "\n### Coverage per language\n",
+            ($locales | split(",") | map(gsub("^ +| +$"; "")) | map(select(. != ""))[] as $l
+              | ($published | map(select(.locale == $l)) | first) as $s
+              | ($held | map(select(.language == $l)) | length) as $gated
+              | if $s == null then
+                  "- \($l): not in the bundle; the build shows the source language"
+                else
+                  "- \($l)\(if $s.frozen then " (frozen)" else "" end): \($s.admitted) published, \($s.held // 0) left out by the delivery bar, \($gated) held back by the pull"
+                end)' "$manifest" >> "$GITHUB_STEP_SUMMARY"
+
     - name: Warn when the pull did not finish
       if: steps.go.outcome != 'success' || steps.kapi.outcome != 'success' || steps.pull.outcome != 'success'
       shell: bash

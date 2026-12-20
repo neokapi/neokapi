@@ -240,6 +240,9 @@ func contextScanInRequestWorkspace(c *echo.Context, job *jobs.ContextScanJob) bo
 // draft result of a context scan.
 // GET /api/v1/:ws/context-scans/:id
 func (s *Server) HandleGetContextScan(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.ContextScanStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "context scan system not configured"})
 	}

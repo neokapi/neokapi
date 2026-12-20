@@ -3,6 +3,7 @@ package terms
 import (
 	"cmp"
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"iter"
@@ -208,7 +209,7 @@ func (tb *InMemoryStore) DeleteRelation(_ context.Context, id string) error {
 
 	idx, exists := tb.relByID[id]
 	if !exists {
-		return fmt.Errorf("relation not found: %s", id)
+		return fmt.Errorf("relation not found: %s: %w", id, sql.ErrNoRows)
 	}
 
 	lastIdx := len(tb.relations) - 1

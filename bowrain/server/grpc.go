@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"log/slog"
 	"runtime/debug"
+	"slices"
 	"sync"
 	"time"
 
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/core/connector"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/core/store"
@@ -51,7 +53,7 @@ func (g *GRPCServer) authorizeProject(ctx context.Context, method, projectID str
 	}
 	// Every RPC that touches a project passes through here, so it is the one
 	// place the gRPC surface can be given the same dimensions the HTTP surface
-	// gets from its auth middleware — without it a slow push is attributable to
+	// gets from its auth middleware. Without it a slow push is attributable to
 	// a method and to no customer.
 	observe.TagScope(ctx, observe.Scope{
 		WorkspaceID: p.WorkspaceID,
@@ -152,6 +154,15 @@ func (g *GRPCServer) ListProjects(ctx context.Context, _ *pb.ListProjectsRequest
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "list workspaces: %v", err)
 	}
+	// A JWT exchanged for an API token works only in the workspace the token
+	// was minted in.
+	if claims.TokenID != "" {
+		t, err := exchangedToken(ctx, claims, g.srv.AuthStore)
+		if err != nil {
+			return nil, status.Error(codes.Unauthenticated, "invalid token")
+		}
+		workspaces = slices.DeleteFunc(workspaces, func(w *platauth.Workspace) bool { return w.ID != t.WorkspaceID })
+	}
 	for _, ws := range workspaces {
 		projects, err := g.srv.Services.Project.ListWorkspaceProjects(ctx, ws.ID)
 		if err != nil {
@@ -216,8 +227,8 @@ func (g *GRPCServer) PushContent(ctx context.Context, req *pb.PushContentRequest
 	}
 
 	// Count blocks before pushing so we can report the count. CountBlocks
-	// answers from the database and hydrates nothing — reading the corpus to
-	// take its len() was a whole project held in memory to produce one integer.
+	// answers from the database and hydrates nothing, so the project's blocks
+	// are never held in memory to produce one integer.
 	counts, err := g.srv.Services.Project.CountBlocks(ctx, store.BlockQuery{ProjectID: req.ProjectId})
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "count blocks: %v", err)
@@ -331,19 +342,15 @@ func (g *GRPCServer) ExecuteFlow(req *pb.ExecuteFlowRequest, stream pb.NeokapiSe
 	}
 	close(in)
 
-	// Each tool runs in its own goroutine, so a failure cannot be returned — it
-	// has to be carried out of the group. A tool that stops early still closes
-	// its output, and the stage below reads that as "the stream ended", which
-	// is indistinguishable from success. Discarding the error meant a flow that
-	// died in the middle answered "complete", over however many blocks happened
-	// to reach the end before it died.
+	// Each tool runs in its own goroutine, so its failure is carried out of
+	// the group. A tool that stops early still closes its output, and the
+	// stage below reads that as the end of the stream. Without the error, a
+	// flow that failed midway would answer "complete".
 	//
-	// This is the shape core/flow's executor already uses for the same
-	// construction: errgroup.WithContext, so the first failure cancels the
-	// remaining stages instead of leaving them blocked on a channel nobody is
-	// draining, and a panic converted into an error rather than logged —
-	// errgroup does not recover, and an unrecovered panic on one of these
-	// goroutines would take the process with it.
+	// core/flow's executor uses the same shape. errgroup.WithContext cancels
+	// the remaining stages at the first failure, so none waits on a channel
+	// nobody drains. A panic becomes an error: errgroup does not recover, and
+	// an unrecovered panic in one of these goroutines stops the process.
 	eg, gctx := errgroup.WithContext(ctx)
 
 	out := in
@@ -454,7 +461,7 @@ func (g *GRPCServer) Subscribe(req *pb.SubscribeRequest, stream pb.NeokapiServic
 	// consumer/receiver); dropping any handle leaks those resources for the
 	// life of the process. Reconnecting clients would accumulate leaks.
 	// Fan-out Subscribe (not a group) is correct and fine-to-miss here: this
-	// is a live freshness relay to one connected client — an event during
+	// is a live freshness relay to one connected client. An event during
 	// subscriber downtime has no client to reach, and a reconnecting client
 	// re-reads current state anyway.
 	var subs []*platev.Subscription

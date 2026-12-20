@@ -9,12 +9,13 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"time"
 )
 
 // ollamaKeepAlive keeps a loaded model resident between requests. kapi
 // translates one block at a time on local providers, so without this the model
-// would unload and reload (cold start) on every block. "10m" mirrors Ollama's
-// own default but is set explicitly so the warm window doesn't depend on the
+// would unload and reload (cold start) on every block. "10m" is Ollama's own
+// default. It is set explicitly so the warm window doesn't depend on the
 // server's configuration.
 const ollamaKeepAlive = "10m"
 
@@ -27,13 +28,13 @@ const DefaultOllamaModel = "llama3.2:3b"
 // ollamaTranslateTemperature is the default sampling temperature for Ollama when
 // the caller leaves Config.Temperature unset. kapi's local-model use is
 // overwhelmingly translation and checks, where deterministic, terminology-faithful
-// output matters far more than creative variety — Ollama's own default (0.8) is
+// output matters far more than creative variety. Ollama's own default (0.8) is
 // too loose and degrades terminology obedience.
 const ollamaTranslateTemperature = 0.2
 
 // OllamaProvider implements LLMProvider (and StreamingLLMProvider) for local
-// Ollama models. Ollama runs models on the GPU (Metal on Apple Silicon — now via
-// Apple's MLX backend — CUDA/Vulkan elsewhere), so it is the fast on-device path
+// Ollama models. Ollama runs models on the GPU (Metal through Apple's MLX backend
+// on Apple Silicon, CUDA or Vulkan elsewhere), so it is the fast on-device path
 // when an Ollama server is available.
 type OllamaProvider struct {
 	config Config
@@ -103,7 +104,7 @@ func (p *OllamaProvider) chat(ctx context.Context, messages []Message, format an
 		return nil, fmt.Errorf("ollama: read response: %w", err)
 	}
 	if httpResp.StatusCode != http.StatusOK {
-		return nil, p.statusError(httpResp.StatusCode, respBody)
+		return nil, p.statusError(httpResp, respBody)
 	}
 
 	var apiResp ollamaChatResponse
@@ -130,7 +131,7 @@ func (p *OllamaProvider) stream(ctx context.Context, messages []Message, format 
 
 	if httpResp.StatusCode != http.StatusOK {
 		body, _ := readCappedBody(httpResp.Body)
-		return nil, p.statusError(httpResp.StatusCode, body)
+		return nil, p.statusError(httpResp, body)
 	}
 
 	dec := json.NewDecoder(httpResp.Body)
@@ -237,8 +238,12 @@ func (p *OllamaProvider) transportError(err error) error {
 // the requested model has not been pulled yet. The result is a typed
 // *OllamaError so a caller can offer the remedy as an action rather than
 // re-deriving it from the sentence.
-func (p *OllamaProvider) statusError(status int, body []byte) error {
-	return classifyOllamaStatus(p.config.Model, status, body)
+func (p *OllamaProvider) statusError(resp *http.Response, body []byte) error {
+	err := classifyOllamaStatus(p.config.Model, resp.StatusCode, body)
+	if oe, ok := errors.AsType[*OllamaError](err); ok {
+		oe.Wait = retryAfterFromHeader(resp.Header, time.Now())
+	}
+	return err
 }
 
 // Ollama API types

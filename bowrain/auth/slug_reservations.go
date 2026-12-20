@@ -143,7 +143,7 @@ func (s *PostgresAuthStore) ReleaseSlugReservation(ctx context.Context, slug str
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		return fmt.Errorf("no reservation for slug %q", slug)
+		return fmt.Errorf("no reservation for slug %q: %w", slug, sql.ErrNoRows)
 	}
 	return nil
 }

@@ -83,7 +83,7 @@ func (s *MCPServer) authorizeProjectAs(ctx context.Context, c call, projectID st
 		// single-user or no-auth deployment), so the id stands as given.
 		return ctx, projectID, none, nil
 	}
-	p, id, err := s.findProject(ctx, c.userID, projectID)
+	p, id, err := s.findProject(ctx, c.userID, c.tokenID, projectID)
 	if err != nil {
 		return ctx, "", none, err
 	}
@@ -122,7 +122,7 @@ func (s *MCPServer) authorizeOptionalProject(ctx context.Context, c call, projec
 
 // findProject is the project a call names by id, or by name among those the
 // caller may see, with the id to act on.
-func (s *MCPServer) findProject(ctx context.Context, userID, projectID string) (*store.Project, string, error) {
+func (s *MCPServer) findProject(ctx context.Context, userID, tokenID, projectID string) (*store.Project, string, error) {
 	if s.contentStore == nil {
 		// The project's workspace cannot be read, so the claim cannot be
 		// proved.
@@ -132,7 +132,7 @@ func (s *MCPServer) findProject(ctx context.Context, userID, projectID string) (
 	p, err := s.contentStore.GetProject(ctx, projectID)
 	switch {
 	case err == nil && p != nil:
-		if !s.mayReachProject(ctx, userID, p) {
+		if !s.mayReachProject(ctx, userID, tokenID, p) {
 			return nil, "", ErrProjectNotFound
 		}
 		return p, projectID, nil
@@ -146,7 +146,7 @@ func (s *MCPServer) findProject(ctx context.Context, userID, projectID string) (
 
 	// The id names no project. Agents pass project names here, so match one
 	// among the projects this caller may see.
-	projects, err := s.visibleProjects(ctx, userID)
+	projects, err := s.visibleProjects(ctx, userID, tokenID)
 	if err != nil {
 		slog.WarnContext(ctx, "mcp: project listing failed; denying",
 			"project_id", projectID, "error", err)
@@ -161,27 +161,28 @@ func (s *MCPServer) findProject(ctx context.Context, userID, projectID string) (
 }
 
 // mayReachProject reports whether the principal belongs to the workspace that
-// owns p. Without a membership checker every project is reachable, matching
-// authorize: a deployment with no auth has no tenant to cross.
-func (s *MCPServer) mayReachProject(ctx context.Context, userID string, p *store.Project) bool {
+// owns p, and, calling with an API token, whether it is the token's
+// workspace. Without a membership checker every project is reachable,
+// matching authorize: a deployment with no auth has no tenant to cross.
+func (s *MCPServer) mayReachProject(ctx context.Context, userID, tokenID string, p *store.Project) bool {
 	if s.membership == nil {
 		return true
 	}
-	return userID != "" && p.WorkspaceID != "" && s.membership.IsMember(ctx, p.WorkspaceID, userID)
+	return userID != "" && p.WorkspaceID != "" && s.membership.IsMember(ctx, p.WorkspaceID, userID, tokenID)
 }
 
 // visibleProjects lists the projects the caller may see: every project when no
 // membership checker is configured (a single-user or no-auth deployment has no
 // tenant to cross), otherwise the projects of each workspace the caller belongs
-// to.
-func (s *MCPServer) visibleProjects(ctx context.Context, userID string) ([]*store.Project, error) {
+// to. A caller with an API token sees only the token's workspace.
+func (s *MCPServer) visibleProjects(ctx context.Context, userID, tokenID string) ([]*store.Project, error) {
 	if s.membership == nil {
 		return s.contentStore.ListProjects(ctx)
 	}
 	if userID == "" {
 		return nil, nil
 	}
-	workspaces, err := s.membership.MemberWorkspaces(ctx, userID)
+	workspaces, err := s.membership.MemberWorkspaces(ctx, userID, tokenID)
 	if err != nil {
 		return nil, err
 	}

@@ -12,8 +12,7 @@ import (
 
 // DefaultAnthropicModel is the model a fresh provider uses when the caller names
 // none. The registry advertises this same constant, so what `kapi models` shows a
-// user and what they actually get cannot drift apart — they did, and the registry
-// went on advertising a model that had been retired.
+// user and the model they get stay the same.
 const DefaultAnthropicModel = "claude-sonnet-5-5"
 
 // AnthropicProvider implements LLMProvider for Anthropic Claude API.
@@ -62,8 +61,8 @@ func (p *AnthropicProvider) Limits() Limits {
 // assistant roles and rejects a "system" role inside messages[].
 //
 // max_tokens is the *caller's* budget for this request, clamped to the model's
-// ceiling — not a fixed constant. A batch asks for what it could need; asking
-// for a flat 4096 is how a large batch came back truncated.
+// ceiling. A batch asks for what it could need, so a large batch is not cut
+// off at a fixed limit.
 func (p *AnthropicProvider) buildRequest(ctx context.Context, messages []Message) (anthropicRequest, error) {
 	system, convo := SplitSystem(messages)
 	apiMessages, err := toAnthropicMessages(convo)
@@ -119,7 +118,7 @@ func (p *AnthropicProvider) post(ctx context.Context, body anthropicRequest) (*a
 	}
 
 	if httpResp.StatusCode != http.StatusOK {
-		return nil, &APIError{Provider: "anthropic", Status: httpResp.StatusCode, Body: string(respBody)}
+		return nil, newAPIError("anthropic", httpResp, respBody)
 	}
 
 	var apiResp anthropicResponse
@@ -194,7 +193,7 @@ func (p *AnthropicProvider) ChatStructured(ctx context.Context, messages []Messa
 	}
 
 	// A run that asked for more than the model could emit lands here with no
-	// tool_use block at all. Say which of the two happened — the caller can
+	// tool_use block at all. Say which of the two happened: the caller can
 	// shrink a batch, but it cannot fix a malformed response.
 	if apiResp.truncated() {
 		return nil, fmt.Errorf("anthropic: %w (max_tokens=%d)", ErrOutputTruncated, body.MaxTokens)
@@ -252,7 +251,7 @@ type anthropicRequest struct {
 	Model     string `json:"model"`
 	MaxTokens int    `json:"max_tokens"`
 	// Temperature is omitted when the caller did not set one, which leaves the
-	// API's own default in place. It used to be omitted always.
+	// API's own default in place.
 	Temperature *float64             `json:"temperature,omitempty"`
 	System      string               `json:"system,omitempty"`
 	Messages    []anthropicMessage   `json:"messages"`

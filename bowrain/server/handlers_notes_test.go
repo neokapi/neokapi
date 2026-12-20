@@ -32,6 +32,7 @@ func listNotes(t *testing.T, srv *Server, pid, bid string) []BlockNoteResponse {
 	rec := httptest.NewRecorder()
 	c := e.NewContext(httptest.NewRequest(http.MethodGet, "/", nil), rec)
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "acme"}, {Name: "id", Value: pid}, {Name: "ref", Value: "main"}, {Name: "bid", Value: bid}})
+	setCallerPermissions(c, platauth.PermViewContent)
 	require.NoError(t, srv.HandleListBlockNotes(c))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	var notes []BlockNoteResponse
