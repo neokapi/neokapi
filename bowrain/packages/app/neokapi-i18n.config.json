@@ -24,5 +24,9 @@
     "TooltipContent": "div",
     "TooltipTrigger": "button",
     "ViewTab": "button"
+  },
+  "renderLocations": {
+    "map": "render-locations.json",
+    "kept": "generated"
   }
 }

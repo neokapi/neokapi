@@ -1379,7 +1379,7 @@ function RouteErrorComponent({ error, reset }: { error: unknown; reset: () => vo
 }
 
 export function createBowrainRouter(context: RouterContext, opts?: { history?: RouterHistory }) {
-  return createRouter({
+  const router = createRouter({
     routeTree,
     context,
     defaultPendingMinMs: 0,
@@ -1387,6 +1387,17 @@ export function createBowrainRouter(context: RouterContext, opts?: { history?: R
     defaultErrorComponent: RouteErrorComponent,
     ...(opts?.history ? { history: opts.history } : {}),
   });
+  // The page names the route pattern it shows (`/$workspaceSlug/settings`),
+  // so the render-location collector records a string at its screen rather
+  // than at one workspace's URL.
+  if (typeof document !== "undefined") {
+    router.subscribe("onResolved", () => {
+      const { matches } = router.state;
+      const leaf = matches[matches.length - 1];
+      if (leaf) document.documentElement.setAttribute("data-kapi-route", leaf.fullPath);
+    });
+  }
+  return router;
 }
 
 declare module "@tanstack/react-router" {
