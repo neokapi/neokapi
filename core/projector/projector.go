@@ -294,7 +294,10 @@ func (p *Projector) commit(ctx context.Context, writes []pending) error {
 }
 
 // commitAs is commit, and with received set it marks the operations it
-// records as what the project's venue sent, as soon as the log holds them.
+// records as what the project's venue sent, as soon as the log holds them. A
+// write whose origin is OriginPull (what a pull copied from the venue into the
+// project) is marked received whatever received says; recordEdits does the
+// same for a content edit a pull wrote.
 func (p *Projector) commitAs(ctx context.Context, writes []pending, received bool) error {
 	var todo []pending
 	for _, w := range writes {
@@ -347,14 +350,14 @@ func (p *Projector) commitAs(ctx context.Context, writes []pending, received boo
 	if err != nil {
 		return err
 	}
-	if received {
-		ids := make([]string, len(written))
-		for i, op := range written {
-			ids[i] = op.ID
+	var ids []string
+	for _, op := range written {
+		if received || p.origin.By == OriginPull {
+			ids = append(ids, op.ID)
 		}
-		if err := p.log.NoteReceived(ctx, p.key, ids); err != nil {
-			return err
-		}
+	}
+	if err := p.log.NoteReceived(ctx, p.key, ids); err != nil {
+		return err
 	}
 	mine := make(map[string]pending, len(written))
 	for i, op := range written {

@@ -113,10 +113,11 @@ ledger is read from that checkout's files and stays out of the log.
 
 A decision that a pull reads from a venue's ledger (origin `venue`) is also a
 `decision.record` operation, so a rebuild replays it. The workspace marks
-that operation as received, and no push sends it. The venue already holds the
-decision, and a push sends only the decisions made in the checkout. A
-pusher who may not decide can push content after a pull of a project whose
-ledger holds decisions.
+that operation as received, and no push sends it. The same holds for the other
+writes a pull makes from what the venue sent: the translations it writes to
+files and the terms it copies. The venue already holds them, and a push sends
+only what was decided and written in the checkout. A pusher who may not decide
+can push content after a pull of a project whose ledger holds decisions.
 
 ### Document keys in the log {#document-keys-are-recorded-in-the-log}
 

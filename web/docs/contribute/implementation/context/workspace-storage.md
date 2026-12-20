@@ -754,9 +754,11 @@ segments.
 
 Outgoing segments also leave out the operations the workspace marked as
 received (`Workspace.NoteReceived`, the `workspace_sync_received` table in
-`workspace.db`). The projector marks a `decision.record` operation as
-received when its entry came from a venue (`state.OriginVenue`), as soon as
-the log records it. The operation stays in the log and replays like any
+`workspace.db`). The projector marks an operation as received as soon as the
+log records it, when it is a `decision.record` whose entry came from a venue
+(`state.OriginVenue`), or any write whose origin is `pull`
+(`projector.OriginPull`): a translation a pull wrote to its file, or terms it
+copied from the venue. The operation stays in the log and replays like any
 other.
 
 A rule widened to the whole workspace still [travels with the project](https://github.com/neokapi/neokapi/blob/main/core/projector/sync_rules_test.go)

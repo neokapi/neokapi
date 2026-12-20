@@ -10,8 +10,9 @@ import (
 	"github.com/neokapi/neokapi/terms/termtypes"
 )
 
-// OriginPull is the origin of a write that copied what a venue's terms store
-// held into the project's.
+// OriginPull is the origin of a write that copied what a venue held into the
+// project: its terms, or a translation a pull wrote to its file. The log keeps
+// such a write as received, and no push carries it (Workspace.NoteReceived).
 const OriginPull = "pull"
 
 // ArrivedTerms is what others last wrote to a project's terms, as its log
