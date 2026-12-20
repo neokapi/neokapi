@@ -296,7 +296,7 @@ func (s *Server) HandleDeleteToken(c *echo.Context) error {
 	}
 	revoked := tokens[idx]
 	if err := s.AuthStore.DeleteAPIToken(ctx, tokenID); err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "api token")
 	}
 	data := map[string]string{"name": revoked.Name}
 	if revoked.IsTool() {

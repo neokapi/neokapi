@@ -634,6 +634,8 @@ entries:
       - host/venue/client/push.go
       - host/venue/client/tree.go
       - host/venue/client/contextobjects.go
+      # the codes a refused push answers with
+      - host/venue/client/pushrefusal.go
   - ad: server/streams-and-previews.md
     paths:
       # overlay origins and stream names

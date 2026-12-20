@@ -34,6 +34,7 @@ var readsRetired = map[string]string{
 	"EditionHistory":    "a translation's history stays readable by its unit",
 	"EditionWriters":    "who wrote a translation is kept with its history",
 	"LastTargetAuthors": "who wrote a translation is kept with its history",
+	"DirectedTargets":   "whether that writer directed it is kept with the same history",
 
 	"ListUnitDecisions":        "the decision ledger is whole: a checkout compares its record with it",
 	"ListUnitDecisionsSince":   "the decision ledger is whole",

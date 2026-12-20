@@ -72,10 +72,12 @@ export interface DecisionResult {
   id: string;
   /**
    * applied: it landed. held: the correction landed and the approval waits for
-   * a second reviewer. stale: the text moved after the card was read. refused:
-   * the server refused it, with the message.
+   * a second reviewer. self_reviewed: the approval of work the person directed
+   * was recorded as their self-review, and another member decides. stale: the
+   * text moved after the card was read. refused: the server refused it, with
+   * the message.
    */
-  outcome: "applied" | "partial" | "held" | "stale" | "refused";
+  outcome: "applied" | "partial" | "held" | "self_reviewed" | "stale" | "refused";
   /** The revision the decision left, which an undo names. */
   revision?: string;
   /** The revision it left on each copy the card stood for, by block. */
@@ -94,7 +96,7 @@ export interface WithdrawVars {
 /** A notice the deck shows about a decision that did not land as made. */
 export interface DecisionNotice {
   id: string;
-  kind: "stale" | "partial" | "held" | "refused";
+  kind: "stale" | "partial" | "held" | "self_reviewed" | "refused";
   card: DeckCard;
   message?: string;
 }
@@ -133,6 +135,8 @@ export async function sendDecision(c: BowrainClient, v: DecisionVars): Promise<D
     }
     case "held":
       return { id: v.id, outcome: "held", message: outcome.error?.message };
+    case "self_reviewed":
+      return { id: v.id, outcome: "self_reviewed", message: outcome.error.message };
     case "stale":
       // A correction sent again after its first answer was lost is refused
       // by its own first attempt: the edition already holds its text.
@@ -193,6 +197,8 @@ async function confirmStanding(
     }
     case "held":
       return { id: v.id, outcome: "held", message: confirmed.error?.message };
+    case "self_reviewed":
+      return { id: v.id, outcome: "self_reviewed", message: confirmed.error.message };
     case "stale":
       return { id: v.id, outcome: "stale", message: confirmed.op.error?.message };
     case "refused":
@@ -469,11 +475,15 @@ export function lastDecision(
 
 /**
  * Whether a decision keeps its card out of the deck: while it is held or on
- * its way, and once it landed. A stale or refused one gives the card back.
+ * its way, and once it landed or was recorded as a self-review. A stale or
+ * refused one gives the card back.
  */
 export function hidesCard(e: LoggedDecision): boolean {
   if (e.phase === "held" || e.phase === "queued") return true;
-  if (e.phase === "done") return e.result?.outcome === "applied" || e.result?.outcome === "held";
+  if (e.phase === "done") {
+    const o = e.result?.outcome;
+    return o === "applied" || o === "held" || o === "self_reviewed";
+  }
   return false;
 }
 

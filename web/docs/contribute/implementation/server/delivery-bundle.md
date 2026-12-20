@@ -89,6 +89,9 @@ position at the time of publication. `run_id`, `server_version` and
 }
 ```
 
+A language the recipe freezes (`defaults.frozen_languages`) carries
+`"frozen": true` in its summary. The field is left out for a target language.
+
 Maps are written in key order and the manifest contains no timestamp, so the same
 publication produces the same bytes and digest (`bundle.EncodeManifest`). Entries
 are ordered by locale and then by the order the server walks its blocks. Each
