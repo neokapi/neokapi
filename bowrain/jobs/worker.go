@@ -861,7 +861,10 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 	// go to the translator as they are.
 	redrafts := map[string]bool{}
 	for _, sb := range storedBlocks {
-		if sb == nil || sb.Block == nil {
+		// A block with no translatable text never holds a target, so the
+		// ledger would read it as owed on every job, and the translator
+		// skips it.
+		if sb == nil || sb.Block == nil || !sb.Block.Translatable {
 			continue
 		}
 		// A re-draft is a person's request for a new draft of a block whose
