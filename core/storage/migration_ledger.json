@@ -443,6 +443,13 @@
       "names": [
         "operations by project and kind"
       ]
+    },
+    "6": {
+      "description": "operations a venue sent",
+      "identity": "e9aabc0c0772a4453e49ecda13b9256d",
+      "names": [
+        "operations a venue sent"
+      ]
     }
   },
   "workspace_registry_migrations": {

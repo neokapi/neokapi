@@ -61,7 +61,7 @@ other checkouts.
 | `projector_cursor` | `core/projector` | context |
 | `graph_nodes`, `graph_edges` | `host/storage/graph` | workspace |
 | `workspace_projects`, `workspace_checkouts` | `core/workspace` | workspace |
-| `workspace_ops` (arrival `seq`, operation `id`, optional content `address`, optional `subject`) | `core/workspace` | workspace |
+| `workspace_ops` (arrival `seq`, operation `id`, optional content `address`, optional `subject`, `received` flag) | `core/workspace` | workspace |
 | `workspace_blobs` (`sha256:` digest, size, gzip-compressed bytes) | `core/workspace` | workspace |
 | `workspace_rules` | `core/workspace` | workspace |
 | `workspace_agent_sessions` | `core/workspace` | workspace |
@@ -752,14 +752,13 @@ segments.
 | `context.check` | A check records a session, paths and quotations. |
 | `gate.verdict` | A checkout's admission decision applies only in that workspace. |
 
-Outgoing segments also leave out the operations the workspace marked as
-received (`Workspace.NoteReceived`, the `workspace_sync_received` table in
-`workspace.db`). The projector marks an operation as received as soon as the
-log records it, when it is a `decision.record` whose entry came from a venue
-(`state.OriginVenue`), or any write whose origin is `pull`
+Outgoing segments also leave out received operations (`Op.Received`, the
+`received` column of `workspace_ops`). The projector sets the flag in the same
+insert that records the operation, when it is a `decision.record` whose entry
+came from a venue (`state.OriginVenue`), or any write whose origin is `pull`
 (`projector.OriginPull`): a translation a pull wrote to its file, or terms it
-copied from the venue. The operation stays in the log and replays like any
-other.
+copied from the venue. The flag stays with the row in this log and is not
+written into a segment. The operation replays like any other.
 
 A rule widened to the whole workspace still [travels with the project](https://github.com/neokapi/neokapi/blob/main/core/projector/sync_rules_test.go)
 where its `rules.write` was recorded. A checkpoint includes those rules too.

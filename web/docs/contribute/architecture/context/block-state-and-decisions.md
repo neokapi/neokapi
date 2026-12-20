@@ -112,8 +112,8 @@ machine receives the decisions by merging the log. Each checkout's view of the
 ledger is read from that checkout's files and stays out of the log.
 
 A decision that a pull reads from a venue's ledger (origin `venue`) is also a
-`decision.record` operation, so a rebuild replays it. The workspace marks
-that operation as received, and no push sends it. The same holds for the other
+`decision.record` operation, so a rebuild replays it. The operation is
+recorded as received, and no push sends it. The same holds for the other
 writes a pull makes from what the venue sent: the translations it writes to
 files and the terms it copies. The venue already holds them, and a push sends
 only what was decided and written in the checkout. A pusher who may not decide
