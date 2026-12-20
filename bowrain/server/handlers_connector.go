@@ -386,6 +386,9 @@ func (s *Server) HandleFetch(c *echo.Context) error {
 	if err := c.Bind(&req); err != nil {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
 	}
+	if req.ProjectID == "" {
+		return apiErr(c, http.StatusBadRequest, "project_id is required")
+	}
 
 	wsID, _ := c.Get("workspace_id").(string)
 	if err := s.authorizeTransferProject(c, wsID, req.ProjectID); err != nil {
@@ -422,6 +425,9 @@ func (s *Server) HandlePublish(c *echo.Context) error {
 	var req PublishRequest
 	if err := c.Bind(&req); err != nil {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+	}
+	if req.ProjectID == "" {
+		return apiErr(c, http.StatusBadRequest, "project_id is required")
 	}
 
 	wsID, _ := c.Get("workspace_id").(string)
