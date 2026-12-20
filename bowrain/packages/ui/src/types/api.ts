@@ -1631,7 +1631,11 @@ export interface OlderPromptDecision {
 export interface ConvergenceRun {
   id: string;
   project_id: string;
-  /** cli | push | manual */
+  /**
+   * What started the run: cli or manual from a client; push, preview, recheck,
+   * try-again, review, drafting, source-change, hold_released or reconcile
+   * from the server.
+   */
   trigger: string;
   state: ConvergenceRunState;
   passes: number;
