@@ -349,8 +349,9 @@ type PointVerdict struct {
 	Terms    store.TermCompliance
 	TermRule store.RuleTally
 	// Failing names the first check the target fails, as a person reads it,
-	// or is "" when it passes them all.
+	// or is "" when it passes them all. Message is what that check found.
 	Failing string
+	Message string
 }
 
 // CheckAtPoint runs the checks at its point on a block's target for
@@ -359,35 +360,35 @@ type PointVerdict struct {
 // target, so a target nothing could vouch for is never read as passing.
 func CheckAtPoint(ctx context.Context, block *model.Block, checks PointChecks) PointVerdict {
 	v := PointVerdict{Terms: store.TermComplianceNotGoverned}
-	fail := func(name string) {
+	fail := func(name, message string) {
 		if v.Failing == "" {
-			v.Failing = name
+			v.Failing, v.Message = name, message
 		}
 	}
 	if madeWithOlderPrompt(block, checks.TargetLocale, checks.OlderPromptBelow) {
-		fail("the check for translations made with an older prompt")
+		fail("the check for translations made with an older prompt", "it was made with an older prompt")
 	}
 	if checks.SourceLocale != "" && (checks.Terms != nil || checks.Voice != nil || len(checks.TermRules) > 0) {
 		v.Terms, v.TermRule = BlockTermVerdict(ctx, block, checks.SourceLocale, checks.TargetLocale, checks.Terms, checks.Voice, checks.TermRules)
 		if v.Terms == store.TermComplianceViolation {
-			fail("the project's term rules")
+			fail("the project's term rules", v.TermRule.Message)
 		}
 	}
 	standard, err := StandardFindings(ctx, block, checks)
 	if err != nil {
-		fail("the standard checks, which could not run")
+		fail("the standard checks, which could not run", err.Error())
 	}
 	voice, verr := VoiceFindings(ctx, block, checks)
 	if verr != nil {
-		fail("the voice checks, which could not run")
+		fail("the voice checks, which could not run", verr.Error())
 	}
 	v.Findings = slices.Concat(standard, voice)
 	for _, f := range v.Findings {
 		if f.Fails && !f.Suggested {
 			if f.Check != "" {
-				fail("the " + f.Check + " check")
+				fail("the "+f.Check+" check", f.Message)
 			} else {
-				fail("the " + f.Category + " check")
+				fail("the "+f.Category+" check", f.Message)
 			}
 		}
 	}

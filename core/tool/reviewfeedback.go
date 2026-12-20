@@ -91,6 +91,11 @@ type ReviewRejection struct {
 	Reasons []string `json:"reasons,omitempty"`
 	// Note is what the reviewer wrote.
 	Note string `json:"note,omitempty"`
+	// Check is what a check found wrong with the draft, as a person reads
+	// it, when the host draws it again because it failed the checks rather
+	// than because a reviewer turned it down. Such a rejection judges no
+	// reviewed draft, so it stays out of FeedbackFingerprint.
+	Check string `json:"check,omitempty"`
 }
 
 // UnitReviewFeedback is what a host says about one unit's earlier drafts.
@@ -168,7 +173,13 @@ func FeedbackFingerprint(contextFP string, fb UnitReviewFeedback) string {
 	}
 	parts := []string{contextFP, "review-feedback"}
 	for _, r := range fb.Rejections {
+		if r.Check != "" {
+			continue
+		}
 		parts = append(parts, r.TargetHash)
+	}
+	if len(parts) == 2 {
+		return contextFP
 	}
 	return OverlayConfigFingerprint(parts...)
 }

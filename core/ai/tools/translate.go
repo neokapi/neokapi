@@ -1626,6 +1626,9 @@ func (t *AITranslateTool) rejectionsFor(ctx context.Context, key string) []promp
 		for _, code := range r.Reasons {
 			pr.Reasons = append(pr.Reasons, tool.RejectionReasonPhrase(code))
 		}
+		if r.Check != "" {
+			pr.Reasons = append(pr.Reasons, r.Check)
+		}
 		out = append(out, pr)
 	}
 	return out

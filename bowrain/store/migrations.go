@@ -3317,4 +3317,30 @@ var Migrations = []storage.Migration{
 			ALTER TABLE block_history ADD COLUMN IF NOT EXISTS directed BOOLEAN NOT NULL DEFAULT FALSE;
 		`,
 	},
+	{
+		Version:     111,
+		Description: "the redrafts of translations that failed the checks",
+		SQL: `
+			-- A row records that a translation a model drafted failed the
+			-- checks at its point and was drafted once more against one
+			-- source revision (basis), and whether that redraft failed
+			-- again and waits for review (state 'held'). A row of another
+			-- basis says nothing about the source the block holds now. A
+			-- new table rewrites no row, and a server of the previous
+			-- release never reads it.
+			CREATE TABLE IF NOT EXISTS check_redrafts (
+				project_id   TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+				stream       TEXT NOT NULL DEFAULT 'main',
+				item_name    TEXT COLLATE "C" NOT NULL,
+				unit         TEXT NOT NULL,
+				variant      TEXT NOT NULL,
+				basis        TEXT NOT NULL,
+				state        TEXT NOT NULL,
+				failed_check TEXT NOT NULL DEFAULT '',
+				message      TEXT NOT NULL DEFAULT '',
+				updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+				PRIMARY KEY (project_id, stream, item_name, unit, variant, basis)
+			);
+		`,
+	},
 }

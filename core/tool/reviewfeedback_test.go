@@ -24,6 +24,12 @@ func TestFeedbackFingerprint(t *testing.T) {
 
 	another := UnitReviewFeedback{Rejections: []ReviewRejection{one.Rejections[0], {TargetHash: "h2", Note: "Still too formal."}}}
 	assert.NotEqual(t, a, FeedbackFingerprint("ctx", another), "a rejection of another draft moves it")
+
+	failed := ReviewRejection{Text: "Bonjour", Check: "it fails the dnt check: Kapi is missing"}
+	assert.Equal(t, "ctx", FeedbackFingerprint("ctx", UnitReviewFeedback{Rejections: []ReviewRejection{failed}}),
+		"a failed check fed back to a redraft judges no reviewed draft")
+	assert.Equal(t, a, FeedbackFingerprint("ctx", UnitReviewFeedback{Rejections: []ReviewRejection{one.Rejections[0], failed}}),
+		"beside a reviewer's rejection it changes nothing")
 }
 
 func TestReviewFeedbackForBlockIsKeyedByFile(t *testing.T) {
