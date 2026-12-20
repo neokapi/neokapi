@@ -23,7 +23,11 @@ import (
 	"time"
 
 	"github.com/neokapi/neokapi/bowrain/resilience"
+	"github.com/neokapi/neokapi/bowrain/safehttp"
 )
+
+// forgeTimeout bounds one call to a forge API.
+const forgeTimeout = 30 * time.Second
 
 // Kind identifies a supported forge.
 type Kind string
@@ -117,12 +121,20 @@ type Client interface {
 // guarded too rather than trusted: a caller supplying a transport is
 // customising how we reach the forge, not opting out of the platform's
 // failure policy.
+//
+// With no injected client, the forge is reached through a safehttp client.
+// The forge host comes from a repository URL a workspace saved, so it is
+// tenant input: the client dials only public addresses, checked again after
+// DNS resolution and on every redirect.
 func NewClient(kind Kind, token string, httpClient *http.Client) Client {
 	name := "forge:gitlab"
 	if kind == KindGitHub {
 		name = "forge:github"
 	}
-	httpClient = resilience.Guard(httpClient, name, resilience.KindForge, 30*time.Second)
+	if httpClient == nil {
+		httpClient = safehttp.NewPolicy().Client(forgeTimeout)
+	}
+	httpClient = resilience.Guard(httpClient, name, resilience.KindForge, forgeTimeout)
 	switch kind {
 	case KindGitHub:
 		return &githubClient{token: token, http: httpClient}
