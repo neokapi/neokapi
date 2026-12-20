@@ -3,6 +3,7 @@ package jobs
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -212,6 +213,11 @@ func TestThrottleOf(t *testing.T) {
 		{"openai ms", errors.New("openai: API error 429: rate_limit_exceeded, try again in 20ms"), true, 20 * time.Millisecond},
 		{"azure", errors.New("azureopenai: API error 429: Please retry after 7 seconds."), true, 7 * time.Second},
 		{"capped", errors.New("error 429: rate limit, retry after 600 seconds"), true, maxThrottleBackoff},
+		// The wait a provider's Retry-After header names, on its typed error.
+		{"header wait", rateLimited(3 * time.Second), true, 3 * time.Second},
+		{"header wait of an hour is capped", rateLimited(time.Hour), true, maxThrottleBackoff},
+		// A date in the header arrives as the wait until it (aiprovider).
+		{"header date tomorrow is capped", rateLimited(24 * time.Hour), true, maxThrottleBackoff},
 		{"no wait named", errors.New("anthropic: API error 429: rate_limit_error"), true, 0},
 		{"quota", errors.New("openai: API error 429: insufficient_quota"), false, 0},
 		{"server error", errors.New("openai: API error 503: overloaded"), false, 0},
@@ -223,6 +229,14 @@ func TestThrottleOf(t *testing.T) {
 			assert.Equal(t, c.wait, wait)
 		})
 	}
+}
+
+// rateLimited is a provider's 429 whose Retry-After header named wait.
+func rateLimited(wait time.Duration) error {
+	return fmt.Errorf("translate chunk: %w", &aiprovider.APIError{
+		Provider: "anthropic", Status: 429,
+		Body: `{"type":"error","error":{"type":"rate_limit_error"}}`, Wait: wait,
+	})
 }
 
 func TestGCRA(t *testing.T) {

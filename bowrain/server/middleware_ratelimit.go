@@ -62,9 +62,11 @@ func RateLimitSyncPush(perMinute int, burst int) echo.MiddlewareFunc {
 				return next(c)
 			}
 			if !limiter.getLimiter(projectID).Allow() {
-				return c.JSON(http.StatusTooManyRequests, ErrorResponse{
-					Error: fmt.Sprintf("rate limit exceeded: at most %d pushes a minute for one project, after a burst of %d; try again shortly", perMinute, burst),
-				})
+				retry := max(1, (60+perMinute-1)/perMinute)
+				c.Response().Header().Set("Retry-After", strconv.Itoa(retry))
+				return apiErr(c, http.StatusTooManyRequests,
+					fmt.Sprintf("rate limit exceeded: at most %d pushes a minute for one project, after a burst of %d; try again shortly", perMinute, burst),
+					map[string]any{"per_minute": perMinute, "burst": burst, "retry_after_seconds": retry})
 			}
 			return next(c)
 		}
@@ -105,9 +107,8 @@ func (t *ipThrottle) middleware(deny echo.HandlerFunc) echo.MiddlewareFunc {
 	if deny == nil {
 		deny = func(c *echo.Context) error {
 			c.Response().Header().Set("Retry-After", "60")
-			return c.JSON(http.StatusTooManyRequests, ErrorResponse{
-				Error: "rate limit exceeded: too many requests from this client, retry later",
-			})
+			return apiErr(c, http.StatusTooManyRequests, "rate limit exceeded: too many requests from this client, retry later",
+				map[string]any{"retry_after_seconds": 60})
 		}
 	}
 	return func(next echo.HandlerFunc) echo.HandlerFunc {

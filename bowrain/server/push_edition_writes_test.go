@@ -360,21 +360,34 @@ func TestSyncPush_RefusesAnApprovalOfAHandWrittenTranslationInALaterPush(t *test
 	assert.Empty(t, nbLedger(t, srv, pid)["greeting"].ReviewState)
 }
 
-// A translation revision a member's push brings in is that member's to answer
-// for, however the push says it was written: a tool's run on their checkout,
-// or no record of its writer at all. Under a blocking policy the member may
-// not be its only approval on the server either; another member may approve
-// it.
+// addPeerReviewer makes the workspace a team: a second member who may review.
+func addPeerReviewer(t *testing.T, srv *Server) {
+	t.Helper()
+	require.NoError(t, srv.AuthStore.CreateUser(t.Context(), &platauth.User{ID: "u-peer", Email: "peer@example.com", Name: "Peer"}))
+	require.NoError(t, srv.AuthStore.AddMember(t.Context(), "test-ws", "u-peer", platauth.RoleAdmin))
+}
+
+// A translation revision a member's push brings in with no record of its
+// writer is that member's own to answer for: under a blocking policy their
+// approval of it is refused, and another member's decides it. One a run on
+// their checkout produced is work they directed: alone, their approval
+// decides it; in a team it is a self-review, and a peer's approval decides it.
 func TestSyncPush_ANewRevisionIsThePushersToAnswerFor(t *testing.T) {
+	toolWrite := []venue.EditionWrite{{
+		ItemName: "locales/en.json", Unit: "greeting", Variant: "nb", Revision: textRevision("nb", "Hei, verden"),
+		Writer: venue.WriterTool, Origin: "flow:up",
+	}}
 	tests := []struct {
-		name   string
-		writes []venue.EditionWrite
+		name     string
+		writes   []venue.EditionWrite
+		team     bool
+		code     int
+		contains string
 	}{
-		{"a tool's write", []venue.EditionWrite{{
-			ItemName: "locales/en.json", Unit: "greeting", Variant: "nb", Revision: textRevision("nb", "Hei, verden"),
-			Writer: venue.WriterTool, Origin: "flow:up",
-		}}},
-		{"no record of its writer", nil},
+		{"a tool's write, alone", toolWrite, false, http.StatusOK, ""},
+		{"a tool's write, in a team", toolWrite, true, 0, `"code":"self_reviewed"`},
+		{"no record of its writer, alone", nil, false, 0, sodRefusal},
+		{"no record of its writer, in a team", nil, true, 0, sodRefusal},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -383,6 +396,9 @@ func TestSyncPush_ANewRevisionIsThePushersToAnswerFor(t *testing.T) {
 			ts := httptest.NewServer(srv.GetEcho())
 			defer ts.Close()
 			require.NoError(t, srv.AuthStore.SetSoDMode(t.Context(), "test-ws", platauth.SoDBlock))
+			if tt.team {
+				addPeerReviewer(t, srv)
+			}
 			client := apiclient.NewProjectBearerClient(ts.URL, pid, token)
 
 			blocks := catalog(map[string]string{"greeting": "Hello world"})
@@ -407,11 +423,133 @@ func TestSyncPush_ANewRevisionIsThePushersToAnswerFor(t *testing.T) {
 
 			body := `{"target_locale":"nb","reviewed":true,"item_name":"locales/en.json"}`
 			rec := callReviewBlockGoverned(t, srv, "test-ws", pid, bid, body, testReviewer, "test-user")
-			require.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
-			assert.Contains(t, rec.Body.String(), sodRefusal)
+			if tt.contains == "" {
+				require.Equal(t, tt.code, rec.Code, rec.Body.String())
+				assert.Equal(t, model.TargetStatusEstablished, targetStatus(t, srv, pid, bid, "nb"))
+			} else {
+				assert.Contains(t, rec.Body.String(), tt.contains)
+				assert.NotEqual(t, model.TargetStatusEstablished, targetStatus(t, srv, pid, bid, "nb"))
+				rec = callReviewBlockGoverned(t, srv, "test-ws", pid, bid, body, testReviewer, "u-peer")
+				require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+			}
+		})
+	}
+}
 
-			rec = callReviewBlockGoverned(t, srv, "test-ws", pid, bid, body, testReviewer, "u-other")
-			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+// The push and the web app give the same answer for the same translation an
+// agent wrote for the pusher, under a blocking policy. Alone, the pusher's
+// approval decides it on either surface. In a team, either surface records
+// it as the pusher's self-review and decides nothing; a peer's approval
+// decides it. A translation the pusher wrote by hand is refused on both.
+func TestSyncPush_DirectedWorkGetsTheSameAnswerOnEverySurface(t *testing.T) {
+	type surface int
+	const (
+		viaPush surface = iota
+		viaWeb
+	)
+	tests := []struct {
+		name   string
+		writer string
+		team   bool
+		via    surface
+		// decided is whether the pusher's approval decides the translation,
+		// and selfReview whether it is recorded as their self-review.
+		decided, selfReview bool
+	}{
+		{"agent, alone, push", venue.WriterAgent, false, viaPush, true, false},
+		{"agent, alone, web", venue.WriterAgent, false, viaWeb, true, false},
+		{"agent, team, push", venue.WriterAgent, true, viaPush, false, true},
+		{"agent, team, web", venue.WriterAgent, true, viaWeb, false, true},
+		{"by hand, team, push", venue.WriterPerson, true, viaPush, false, false},
+		{"by hand, team, web", venue.WriterPerson, true, viaWeb, false, false},
+		{"by hand, alone, push", venue.WriterPerson, false, viaPush, false, false},
+		{"by hand, alone, web", venue.WriterPerson, false, viaWeb, false, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv, token := newTestServer(t)
+			pid := createProject(t, srv, token)
+			ts := httptest.NewServer(srv.GetEcho())
+			defer ts.Close()
+			require.NoError(t, srv.AuthStore.SetSoDMode(t.Context(), "test-ws", platauth.SoDBlock))
+			if tt.team {
+				addPeerReviewer(t, srv)
+			}
+			client := apiclient.NewProjectBearerClient(ts.URL, pid, token)
+			ctx := context.Background()
+
+			blocks := catalog(map[string]string{"greeting": "Hello world"})
+			blocks["locales/en.json"][0].SetTargetText("nb", "Hei, verden")
+			_, err := client.Push(ctx, blocks, catalogItems, nil, nil, apiclient.CarryEditionWrites([]venue.EditionWrite{{
+				ItemName: "locales/en.json", Unit: "greeting", Variant: "nb", Revision: textRevision("nb", "Hei, verden"),
+				Writer: tt.writer, Origin: "mcp",
+			}}))
+			require.NoError(t, err)
+			drainWithAuthority(t, srv)
+			stored, err := srv.ContentStore.GetBlocks(t.Context(), platstore.BlockQuery{ProjectID: pid, Stream: "main", ItemName: "locales/en.json"})
+			require.NoError(t, err)
+			require.Len(t, stored, 1)
+			bid := stored[0].ID
+
+			switch tt.via {
+			case viaPush:
+				resp, err := client.Push(ctx, map[string][]*model.Block{}, nil, nil, []venue.UnitDecision{{
+					ItemName: "locales/en.json", Unit: "greeting", Variant: "nb",
+					Status: string(model.TargetStatusEstablished), ReviewState: venue.ReviewStateApproved,
+					Revision: textRevision("nb", "Hei, verden"), Basis: enSourceRevision("Hello world"),
+					Updated: time.Now().UTC().Format(time.RFC3339),
+				}})
+				require.NoError(t, err)
+				drainWithAuthority(t, srv)
+				status, err := client.PushStatus(ctx, resp.PushID)
+				require.NoError(t, err)
+				refused := map[string]string{}
+				if status.Governance != nil {
+					for _, u := range status.Governance.Units {
+						refused[u.Unit] = u.Reason
+					}
+				}
+				switch {
+				case tt.decided:
+					assert.Empty(t, refused["greeting"])
+				case tt.selfReview:
+					assert.Equal(t, venue.RefusedSelfReview, refused["greeting"])
+				default:
+					assert.Equal(t, venue.RefusedSeparationOfDuties, refused["greeting"])
+				}
+			case viaWeb:
+				body := `{"target_locale":"nb","reviewed":true,"item_name":"locales/en.json"}`
+				rec := callReviewBlockGoverned(t, srv, "test-ws", pid, bid, body, testReviewer, "test-user")
+				switch {
+				case tt.decided:
+					assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+				case tt.selfReview:
+					assert.Contains(t, rec.Body.String(), `"code":"self_reviewed"`, rec.Body.String())
+				default:
+					assert.Contains(t, rec.Body.String(), sodRefusal, rec.Body.String())
+				}
+			}
+
+			if tt.decided {
+				assert.Equal(t, model.TargetStatusEstablished, targetStatus(t, srv, pid, bid, "nb"))
+			} else {
+				assert.NotEqual(t, model.TargetStatusEstablished, targetStatus(t, srv, pid, bid, "nb"), "the approval decides nothing")
+			}
+			reviews, err := srv.ContentStore.(platstore.TargetAuthorStore).SelfReviews(t.Context(), pid, "main", []string{bid}, []string{"nb"})
+			require.NoError(t, err)
+			if tt.selfReview {
+				require.Contains(t, reviews, platstore.TargetRef{BlockID: bid, Locale: "nb"}, "the self-review is recorded")
+				sr := reviews[platstore.TargetRef{BlockID: bid, Locale: "nb"}]
+				assert.Equal(t, "test-user", sr.By)
+				assert.Equal(t, "Hei, verden", sr.Text)
+
+				body := `{"target_locale":"nb","reviewed":true,"item_name":"locales/en.json"}`
+				rec := callReviewBlockGoverned(t, srv, "test-ws", pid, bid, body, testReviewer, "u-peer")
+				require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+				assert.Equal(t, model.TargetStatusEstablished, targetStatus(t, srv, pid, bid, "nb"), "the peer's approval decides")
+			} else {
+				assert.Empty(t, reviews)
+			}
 		})
 	}
 }
