@@ -50,9 +50,12 @@ type ConnectorResolver interface {
 // MembershipChecker resolves and judges the principal behind a call. It gates
 // the client-supplied workspace_id and project_id the tools accept.
 type MembershipChecker interface {
-	IsMember(ctx context.Context, workspaceID, userID string) bool
+	// IsMember reports whether userID belongs to workspaceID. With the API
+	// token tokenID, it is also the workspace the token was minted in.
+	IsMember(ctx context.Context, workspaceID, userID, tokenID string) bool
 	// MemberWorkspaces lists the ids of the workspaces userID belongs to.
-	MemberWorkspaces(ctx context.Context, userID string) ([]string, error)
+	// With the API token tokenID, it lists only the token's workspace.
+	MemberWorkspaces(ctx context.Context, userID, tokenID string) ([]string, error)
 	// Authorize resolves the caller as the HTTP routes resolve one: the
 	// project's grant or the workspace role, the deny rules, and the scopes
 	// of an API token. It returns principal.ErrNoMember for someone who is no

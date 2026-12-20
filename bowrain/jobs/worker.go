@@ -798,7 +798,14 @@ func emitLog(deps *WorkerDeps, stepID, level, message string, data map[string]st
 	}
 }
 
+// errNoItem refuses a translation job that names no item and no block. Its
+// read would be every block of the stream in one query, which no bound limits.
+var errNoItem = errors.New("the translation job names no item")
+
 func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *TranslationJob, epoch int64) error {
+	if job.ItemName == "" && job.RedraftBlock == "" {
+		return errNoItem
+	}
 	// Lease heartbeat: while we translate, periodically refresh updated_at so a
 	// slow-but-live job is never swept as stale (the primary defense against a
 	// duplicate run). Runs until the function returns; a lost lease is caught
@@ -870,7 +877,10 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 	// go to the translator as they are.
 	redrafts := map[string]bool{}
 	for _, sb := range storedBlocks {
-		if sb == nil || sb.Block == nil {
+		// A block with no translatable text never holds a target, so the
+		// ledger would read it as owed on every job, and the translator
+		// skips it.
+		if sb == nil || sb.Block == nil || !sb.Block.Translatable {
 			continue
 		}
 		// A re-draft is a person's request for a new draft of a block whose

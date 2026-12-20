@@ -1481,10 +1481,13 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 		}
 	}
 
-	// Resolve target locales: CLI args > config > server cache.
+	// Resolve target locales: CLI args > config > server cache. The recipe's
+	// frozen languages are pulled beside its targets: the venue publishes the
+	// translations it holds for them.
 	pullLocales := opts.Locales
 	if len(pullLocales) == 0 {
-		pullLocales = c.project.Recipe.Defaults.TargetLanguages
+		d := c.project.Recipe.Defaults
+		pullLocales = append(slices.Clone(d.TargetLanguages), d.ResolvedFrozenLanguages()...)
 	}
 	// A bundle is opened before the locales settle, so a pull from one with
 	// no locale named anywhere writes the locales it holds.

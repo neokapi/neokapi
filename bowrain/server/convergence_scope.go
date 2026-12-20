@@ -86,6 +86,12 @@ type viewWork struct {
 	// What the view did, for the stream's activity
 	// (convergence_activity.go).
 	act viewActivity
+
+	// changesFrom is the stream's change log cursor when the view opened,
+	// set when changesKnown. The store logs a target only when its text
+	// moved, so a change past it says the view's drafts wrote something.
+	changesFrom  int64
+	changesKnown bool
 }
 
 type viewWorkKey struct{}
@@ -110,6 +116,14 @@ func (o *convergenceOrchestrator) newViewWork(ctx context.Context, projectID, st
 		o: o, projectID: projectID, stream: runStream(stream),
 		rows: map[workKey]bstore.WorkRow{}, retired: map[workKey]bstore.WorkRow{},
 		settled: map[string]bool{},
+	}
+	if cs := o.server.ContentStore; cs != nil {
+		if cur, err := cs.LatestCursor(ctx, projectID, vw.stream); err == nil {
+			vw.changesFrom, vw.changesKnown = cur, true
+		} else {
+			slog.WarnContext(ctx, "convergence: reading a stream's change cursor failed; the view delivers only when it converges",
+				"project", projectID, "stream", vw.stream, "error", err)
+		}
 	}
 	runs := o.server.ConvergenceRunStore
 	if runs == nil {
