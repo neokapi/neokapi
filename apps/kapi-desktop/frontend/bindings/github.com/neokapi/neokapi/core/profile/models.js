@@ -11,9 +11,8 @@ import { Create as $Create } from "@wailsio/runtime";
 import * as model$0 from "../model/models.js";
 
 /**
- * AutonomyConfig controls progressive autonomy — how far a workspace lets the
- * loop promote correction-derived rules without human review. It starts fully
- * manual (zero value) and a team dials it up as it learns to trust the loop.
+ * AutonomyConfig controls how far the correction loop acts on its own. It
+ * starts fully manual (zero value).
  */
 export class AutonomyConfig {
     /**
@@ -23,9 +22,10 @@ export class AutonomyConfig {
     constructor($$source = {}) {
         if (/** @type {any} */(false)) {
             /**
-             * AutoPromoteAtCount auto-promotes a candidate rule once the number of
-             * corrections behind it reaches this threshold, with no human review. 0
-             * (the default) keeps every promotion manual.
+             * AutoPromoteAtCount proposes a candidate rule for review once the
+             * number of corrections behind it reaches this threshold. The proposed
+             * rule is a suggestion and fails no check until a person keeps it. 0
+             * (the default) proposes nothing.
              * @member
              * @type {number | undefined}
              */

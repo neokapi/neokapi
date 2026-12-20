@@ -427,7 +427,8 @@ func (c *Client) GetConceptStory(ctx context.Context, conceptID string) (*Concep
 
 // ListConceptRelations returns the relations touching a concept in either
 // direction (GET /api/v1/:ws/concepts/:cid/relations), optionally scoped by
-// asOf (RFC3339) and market. It returns the framework's termtypes.ConceptRelation
+// asOf (RFC3339) and market. A client bound to a project names it, so the
+// read is judged on that project. It returns the framework's termtypes.ConceptRelation
 // directly so a `terms pull` caller can feed each value straight into
 // terms.Terminology.AddRelation.
 func (c *Client) ListConceptRelations(ctx context.Context, conceptID, asOf, market string) ([]termtypes.ConceptRelation, error) {
@@ -437,6 +438,9 @@ func (c *Client) ListConceptRelations(ctx context.Context, conceptID, asOf, mark
 	}
 	if market != "" {
 		q.Set("market", market)
+	}
+	if pid := c.ProjectID(); pid != "" {
+		q.Set("project", pid)
 	}
 	var out []termtypes.ConceptRelation
 	if err := c.getWorkspaceJSON(ctx, "/concepts/"+url.PathEscape(conceptID)+"/relations", q, &out); err != nil {

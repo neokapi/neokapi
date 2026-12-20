@@ -45,12 +45,12 @@ func (e *ContextWriterHeldError) Error() string {
 func (e *ContextWriterHeldError) Is(target error) bool { return target == ErrContextWriterHeld }
 
 // Explain is the refusal a pusher reads: which writer id another account
-// holds, and how to push under one of their own. A writer id belongs to one
-// kapi data directory, and a data directory with none mints one at its next
-// push, so a fresh one recovers; no command mints a new id in place.
+// holds, and how to push under one of their own. A kapi data directory mints a
+// writer id for each project and server at its first push there, so a fresh
+// data directory recovers; no command mints a new id in place.
 func (e *ContextWriterHeldError) Explain() string {
 	return "another account pushed first under writer id " + e.Writer +
-		", the id of the kapi data directory this push came from, so this account cannot push under it. " +
+		", the id the kapi data directory this push came from writes this project under, so this account cannot push under it. " +
 		"To push the project's context as yourself, set KAPI_DATA_DIR to a new, empty directory, run kapi pull, and push again. " +
 		"Operations recorded only in the old data directory are not carried over."
 }

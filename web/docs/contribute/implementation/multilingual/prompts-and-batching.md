@@ -23,6 +23,16 @@ Every reply, batched or single, must pass these checks before kapi writes it:
   uses when it reasons aloud ("Wait,", "let me", "I need to", "re-check"),
   unless the source contains them.
 
+Text that a reader marks do-not-translate (`TextRun.NoTranslate`: the inside
+of a code span, a task checkbox, a code span kept in a verbatim JSX segment)
+is not checked: it is restored. A block that holds such text goes to the model
+as tagged text on both routes, with each stretch that no inline code encloses
+on its own wrapped in a code of its own (`model.BracketNoTranslate`). After
+the checks pass, kapi writes the source's bytes in place of whatever the reply
+holds inside each such code (`model.RestoreNonTranslatable`). A link target
+is an attribute of its code and never reaches the reply. So no provider can
+change a command, a file name or a link, whatever it writes.
+
 ## Review feedback {#review-feedback}
 
 A segment that a reviewer rejected has a **`rejected_drafts`** field. It lists

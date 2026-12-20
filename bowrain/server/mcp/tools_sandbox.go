@@ -33,6 +33,9 @@ func (s *MCPServer) handleExecuteScript(ctx context.Context, req *sdkmcp.CallToo
 	if s.sandbox == nil {
 		return nil, executeScriptOutput{}, errors.New("sandbox executor not configured")
 	}
+	if err := s.authorizeHost(toolCall(req, "execute_script")); err != nil {
+		return nil, executeScriptOutput{}, err
+	}
 	if input.Code == "" {
 		return nil, executeScriptOutput{}, errors.New("code is required")
 	}

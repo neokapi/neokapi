@@ -45,7 +45,7 @@ type flowSummary struct {
 }
 
 func (s *MCPServer) handleListFlows(ctx context.Context, req *mcp.CallToolRequest, input listFlowsInput) (*mcp.CallToolResult, listFlowsOutput, error) {
-	projectID, err := s.authorizeOptionalProject(ctx, req, input.ProjectID)
+	ctx, projectID, err := s.authorizeOptionalProject(ctx, toolCall(req, "list_flows"), input.ProjectID)
 	if err != nil {
 		return nil, listFlowsOutput{}, err
 	}
@@ -103,7 +103,13 @@ type runFlowOutput struct {
 	Status        string `json:"status"`
 	FlowName      string `json:"flow_name"`
 	BlocksUpdated int    `json:"blocks_updated"`
-	Message       string `json:"message,omitempty"`
+	// BlocksLeftOut counts the writes, one per block and pass, the flow made
+	// that the caller may not make, which were left unwritten.
+	BlocksLeftOut int `json:"blocks_left_out,omitempty"`
+	// ApprovedKept counts the approved translations the run's drafts would
+	// have replaced and did not.
+	ApprovedKept int    `json:"approved_kept,omitempty"`
+	Message      string `json:"message,omitempty"`
 }
 
 // handleRunFlow runs a flow over a project's stored content through the same
@@ -116,7 +122,7 @@ func (s *MCPServer) handleRunFlow(ctx context.Context, req *mcp.CallToolRequest,
 	if input.ProjectID == "" {
 		return nil, runFlowOutput{}, errors.New("project_id is required")
 	}
-	projectID, err := s.authorizeProject(ctx, req, input.ProjectID)
+	ctx, projectID, err := s.authorizeProject(ctx, toolCall(req, "run_flow"), input.ProjectID)
 	if err != nil {
 		return nil, runFlowOutput{}, err
 	}
@@ -150,9 +156,14 @@ func (s *MCPServer) handleRunFlow(ctx context.Context, req *mcp.CallToolRequest,
 		Status:        "completed",
 		FlowName:      input.FlowName,
 		BlocksUpdated: res.Blocks,
+		BlocksLeftOut: res.Denied,
+		ApprovedKept:  res.Kept,
 	}
-	if res.Items == 0 {
+	switch {
+	case res.Items == 0:
 		out.Message = "No blocks to process."
+	case res.Denied > 0:
+		out.Message = fmt.Sprintf("%d writes were left out: your permissions on this project do not allow them.", res.Denied)
 	}
 	return nil, out, nil
 }

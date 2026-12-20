@@ -395,6 +395,16 @@ GET  /api/v1/:ws/:id/feed/:entry/decisions    # The decisions a review entry cou
 GET  /api/v1/:ws/:id/feed/:entry/touched      # The blocks, collections and terms an entry affected, paged
 ```
 
+A re-draft needs the translate permission for the language. When the block's
+translation is approved, the re-draft withdraws the approval, so it also needs
+the review permission for that language. The job records whether the
+requester held it. A translation approved after the request is kept unless
+they did, and a re-draft replaces only the edition it names. A flow run, a
+re-draft or another tool job stores its output at `translated` at most, and
+it never replaces an approved translation except in a cleared re-draft. A
+draft that leaves out an approved translation keeps it too. Its history records no author:
+the member who started the job is recorded as its director (`directed_by`).
+
 ### Webhooks (inbound) {#webhooks-inbound}
 
 ```
@@ -411,6 +421,40 @@ bin/bowrain-server --port 8080 --host 0.0.0.0 \
 
 The server requires PostgreSQL. See [Configuration](/server/configuration) for
 the complete environment-variable and flag reference.
+
+## MCP endpoint {#mcp-endpoint}
+
+The server serves its MCP tools at `/mcp`, for a caller signed in with a JWT
+or an API token. Each tool asks for the permission its REST route asks for, on
+the project or workspace it names, narrowed by the token's scopes, the
+project's grant and its language limits, as on the route:
+
+| Tool | Permission |
+| --- | --- |
+| `list_projects` | Lists the projects of the workspaces you belong to |
+| `get_project`, `list_blocks`, `get_block`, `list_streams`, `diff_streams`, `list_flows` | Membership of the project's workspace |
+| `read_blocks`, `describe_format` | `view_content` |
+| `create_project` | `manage_files` |
+| `update_project` | `manage_project` |
+| `create_version`, `merge_stream` | `manage_streams` |
+| `apply_edits` | Each operation is judged by the stream's policy: `translate` in its language, `edit_source` for the source, `review` to approve |
+| `run_flow` | `run_flows`, and each write the flow makes is judged as `apply_edits` judges it |
+| `connector_pull`, `connector_push` | `manage_connectors`, on the workspace and the project |
+| `connector_status` | Membership of the workspace |
+| `tm_import` | `manage_memory` |
+| `tm_search`, `term_search` | `view_content` |
+| `term_add`, `promote_rule` | A workspace write; a governed change you may not make is kept as a suggestion |
+| `list_profiles`, `get_voice_guide`, `check_vocabulary`, `get_suggested_rules` | Membership of the workspace |
+| `score_voice_compliance`, `suggest_corrections`, `rewrite_in_voice` | Membership of the project's workspace |
+| `evaluate_rule` | `manage_voice` on the workspace |
+| `execute_script` | Not available on a server that checks membership |
+
+A flow run writes only what you may write. The run leaves out each write you
+may not make, and reports how many in `blocks_left_out`.
+
+A member without the permission receives an error that names it. A caller
+outside the workspace receives the answer for a project or workspace that does
+not exist.
 
 ## gRPC API {#grpc-api}
 
