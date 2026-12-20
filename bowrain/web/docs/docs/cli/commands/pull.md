@@ -89,6 +89,13 @@ committed or pulled (the protocol is described once, on
   earlier pull wrote and that is gone from the checkout, for example after a
   clean build, is written again: the pull reads every translation of its
   languages from the server and says which file it is writing again.
+  Every other existing target file of the recipe's target and frozen
+  languages is written again from its current source, with the translations
+  it holds. A value outside the translated text that changed in the source,
+  such as a key the recipe does not translate, reaches the target this way. A
+  file that already matches is left untouched. The pull keeps no translation
+  in the project store, so `kapi merge` in this checkout writes nothing and
+  says so.
 - **Decisions.** Review decisions made on the server are recorded in the
   project's decision ledger, where they take effect at once and every checkout
   of the project reads them. The pull writes no file.

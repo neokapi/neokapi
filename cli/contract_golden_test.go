@@ -233,6 +233,13 @@ func TestCLIContractText(t *testing.T) {
 	assert.Equal(t, "\nMerge complete. wrote=4 file(s) stale=2 from the project store.\n"+
 		"  src/en.json (fr): 1 block(s) hold a draft an earlier kapi wrote; a translating pass drafts them again.\n", buf.String())
 
+	// An empty merge in a checkout that pulls from a server says why.
+	nres := output.MergeStoreOutput{FromProjectStore: true, Note: output.MergeNotePulled}
+	buf.Reset()
+	require.NoError(t, nres.FormatText(&buf))
+	assert.Equal(t, "\nMerge complete. wrote=0 file(s) from the project store.\n"+
+		"  This checkout pulls its translations from a server, and the project store holds none. kapi pull writes them to their files, and writes each existing translation again from its current source.\n", buf.String())
+
 	pres := output.FlowRunOutput{FlowName: "translate", InputPath: "src/messages.json", ProcessOnly: true}
 	buf.Reset()
 	require.NoError(t, pres.FormatText(&buf))
