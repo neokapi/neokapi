@@ -111,6 +111,16 @@ func splitNumericTail(s string) (prefix string, n int) {
 	return s[:i], n
 }
 
+// ExactVersion returns the one version an exact constraint names ("1.4.0" or
+// "=1.4.0"), and false for a range, a wildcard or no constraint.
+func ExactVersion(constraint string) (string, bool) {
+	c := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(constraint), "="))
+	if c == "" || c == "*" || strings.ContainsAny(c[:1], "^~<>") {
+		return "", false
+	}
+	return c, true
+}
+
 // MatchConstraint reports whether v satisfies the constraint.
 //
 // Supported forms:

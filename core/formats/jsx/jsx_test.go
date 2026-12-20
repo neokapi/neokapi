@@ -436,3 +436,35 @@ func shoppingCart() *kbf.Block {
 		},
 	}
 }
+
+// The places a block was seen in the running product reach kapi as one
+// `render.location` property, a line each, so a recipe selector places the
+// block by any of them; a bundle written back keeps the list.
+func TestReaderCarriesRenderLocations(t *testing.T) {
+	doc := makeKBFFile()
+	doc.Documents[0].Blocks[0].Properties.RenderLocations = []string{"projects/$projectId/main", "settings/account/main"}
+	buf, err := kbf.Marshal(doc)
+	require.NoError(t, err)
+
+	r := NewReader()
+	require.NoError(t, r.Open(context.Background(), &model.RawDocument{URI: "inline.kbf.json", Reader: io.NopCloser(bytes.NewReader(buf))}))
+	blocks := collectBlocks(t, r)
+	require.Len(t, blocks, 3)
+	assert.Equal(t, "projects/$projectId/main\nsettings/account/main", blocks[0].Properties[model.RenderLocationProperty])
+	_, seen := blocks[1].Properties[model.RenderLocationProperty]
+	assert.False(t, seen, "a block nobody saw carries no location")
+
+	w := NewWriter()
+	var sink bytes.Buffer
+	require.NoError(t, w.SetOutputWriter(&sink))
+	ch := make(chan *model.Part, len(blocks))
+	for _, b := range blocks {
+		ch <- &model.Part{Type: model.PartBlock, Resource: b}
+	}
+	close(ch)
+	require.NoError(t, w.Write(context.Background(), ch))
+	require.NoError(t, w.Close())
+	back, err := kbf.Unmarshal(sink.Bytes())
+	require.NoError(t, err)
+	assert.Equal(t, []string{"projects/$projectId/main", "settings/account/main"}, back.Documents[0].Blocks[0].Properties.RenderLocations)
+}

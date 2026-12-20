@@ -116,7 +116,7 @@ func (r *convergeRenderer) OnEvent(ev convergence.Event) {
 		r.drawn = 0
 		checks := ""
 		if ev.FailingChecks > 0 {
-			checks = fmt.Sprintf(" · %d failing check(s)", ev.FailingChecks)
+			checks = fmt.Sprintf(" · %d translation(s) failing checks", ev.FailingChecks)
 		}
 		next := ""
 		if len(ev.Pending) > 0 {

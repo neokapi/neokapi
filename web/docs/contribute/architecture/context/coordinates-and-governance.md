@@ -179,7 +179,9 @@ channel. The values in the same file keep their own voice.
 
 For the values, a recipe selector can match a block's key or properties
 recorded by a reader. It can set local limits and place the block on one or
-more channels. For example, a shared strings file can supply mobile tab
+more channels. A property can hold several values, one per line, and a
+selector matches it when any line matches. The `render.location` signal is
+one: it holds each place a string was seen in the running product. For example, a shared strings file can supply mobile tab
 labels and desktop menu items. A button used on both surfaces belongs to
 both points. Each check applies at the point it reports. A conflict between
 voices is visible to a reviewer.

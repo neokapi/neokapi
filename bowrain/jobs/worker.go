@@ -425,6 +425,14 @@ func runWorkerLoop(ctx context.Context, deps *WorkerDeps) {
 				}
 				continue
 			}
+			if errors.Is(processErr, errSkippedInBatch) {
+				observe.JobsProcessedTotal.WithLabelValues(queueLabel, "skipped").Inc()
+				// Stopped before its AI step for another job's refusal: the
+				// row is failed with that refusal's class, and the run that
+				// queued it reports the refusal once.
+				ack()
+				continue
+			}
 			if de, ok := errors.AsType[*deferredError](processErr); ok {
 				observe.JobsProcessedTotal.WithLabelValues(queueLabel, "deferred").Inc()
 				// Parked on a known-down dependency. Re-enqueue with a delay
@@ -515,13 +523,22 @@ func processJobWithDeps(ctx context.Context, deps *WorkerDeps, jobID string) err
 	//
 	// The claim also keeps the job's workspace to its share of the workers
 	// while another workspace waits (fair_share.go); a held job is sent again.
-	claimed, held, epoch, err := deps.JobStore.ClaimJobWithinShare(ctx, jobID, deps.workspaceShare())
+	share, err := deps.JobStore.ClaimJobWithinShare(ctx, jobID, deps.workspaceShare())
 	if err != nil {
 		return fmt.Errorf("claim job: %w", err)
 	}
-	if held {
+	if share.Held {
+		if share.Resend != "" {
+			// A job of another workspace held this claim and has not been
+			// seen for a while: its message may be missing, so send it
+			// again. A duplicate finds the job taken.
+			if eqErr := deps.Queue.Enqueue(context.WithoutCancel(ctx), share.Resend); eqErr != nil {
+				slog.WarnContext(ctx, "sending a waiting job again failed", "job_id", share.Resend, "error", eqErr)
+			}
+		}
 		return errHeldByShare
 	}
+	claimed, epoch := share.Claimed, share.Epoch
 	if !claimed {
 		slog.DebugContext(ctx, "job already claimed, skipping", "job_id", jobID)
 		return nil
@@ -613,6 +630,9 @@ func processJobWithDeps(ctx context.Context, deps *WorkerDeps, jobID string) err
 		if ctx.Err() != nil {
 			return deferInterruptedJob(ctx, deps, job, epoch)
 		}
+		if skip, ok := errors.AsType[*skippedInBatch](err); ok {
+			return stopSkippedInBatch(ctx, deps, job, epoch, skip)
+		}
 		// Whose the failure is, decided here from the error's types while
 		// they are still in hand, and written before any write below can make
 		// the job failed, so whoever reads the failure reads its class too.
@@ -686,13 +706,6 @@ func processJobWithDeps(ctx context.Context, deps *WorkerDeps, jobID string) err
 		emitLog(deps, job.StepID, "error",
 			"Translation failed: "+err.Error(),
 			map[string]string{"item": job.ItemName, "locale": job.TargetLocale})
-		if resilience.IsQuotaExhausted(err) {
-			if n := skipQueuedPushSiblings(ctx, deps.JobStore, job, err, class); n > 0 {
-				emitLog(deps, job.StepID, "error",
-					fmt.Sprintf("The AI provider's quota is exhausted; skipped %d queued job(s) in this batch.", n),
-					map[string]string{"locale": job.TargetLocale, "skipped": strconv.Itoa(n)})
-			}
-		}
 		return err
 	}
 
@@ -877,7 +890,7 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 	// go to the translator as they are.
 	redrafts := map[string]bool{}
 	for _, sb := range storedBlocks {
-		// A block with no translatable text never holds a target, so the
+		// A block with no text to translate never holds a target, so the
 		// ledger would read it as owed on every job, and the translator
 		// skips it.
 		if sb == nil || sb.Block == nil || !sb.Block.Translatable {
@@ -1012,6 +1025,17 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 				map[string]string{"item": job.ItemName, "locale": job.TargetLocale, "untranslated": strconv.Itoa(totalBlocks)})
 		}
 		return nil
+	}
+
+	// Another job of the batch was refused for a reason this job would meet
+	// too: what content memory held is kept, and no provider is called.
+	if totalBlocks > 0 {
+		if skip := refusedInBatch(ctx, deps.JobStore, job); skip != nil {
+			if err := deps.JobStore.UpdateJobMemorySplit(ctx, job.ID, epoch, memoryFilled, 0); err != nil {
+				slog.WarnContext(ctx, "record content memory/AI split failed", "job_id", job.ID, "error", err)
+			}
+			return skip
+		}
 	}
 
 	// Record content-memory and AI block counts for convergence progress.

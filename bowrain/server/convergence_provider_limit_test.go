@@ -115,7 +115,7 @@ func TestOrchestrator_DriveHoldsOnAIOutage(t *testing.T) {
 	assert.Nil(t, active, "a held run holds no stream's one-run guard")
 }
 
-// TestHoldUnstartedJobs asserts a held run takes back its push's jobs that
+// TestHoldUnstartedJobs asserts a stopped run takes back its push's jobs that
 // never started, the queued ones and the ones a stopped batch skipped, and
 // leaves running, finished, and unrelated jobs alone. None of them is left
 // failed.
