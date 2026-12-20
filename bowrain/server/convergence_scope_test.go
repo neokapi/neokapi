@@ -276,3 +276,43 @@ func TestViewWork_Settle(t *testing.T) {
 		assert.Empty(t, answered)
 	})
 }
+
+// A push to a manual project starts no view but marks the items it changed,
+// so the next run a member starts derives those items alone and clears their
+// rows.
+func TestScope_AManualProjectsPushMarksWorkForTheNextRun(t *testing.T) {
+	h := newOutageHarness(t)
+	ctx := context.Background()
+	p := h.project("manual-marks")
+
+	require.NoError(t, h.s.startOnPushRun(pushOf(p, "a.json", "b.json"), "push"))
+	first := h.awaitView(p)
+	require.Equal(t, bstore.ConvergenceRunConverged, first.State)
+	h.awaitSettled(p)
+	proj, err := h.cs.GetProject(ctx, p)
+	require.NoError(t, err)
+	proj.ConvergePolicy = platstore.ConvergePolicyManual
+	require.NoError(t, h.cs.UpdateProject(ctx, proj))
+
+	require.NoError(t, h.cs.StoreBlocksForItem(ctx, p, "main", "b.json", []*model.Block{
+		model.NewBlock("Bravo.0", "Bravo sentence number 0"),
+		model.NewBlock("Bravo.1", "Bravo sentence rewritten"),
+		model.NewBlock("Bravo.2", "Bravo sentence number 2"),
+	}))
+	push := pushOf(p, "b.json")
+	require.NoError(t, h.s.startOnPushRun(push, "push"))
+	assert.Equal(t, []string{"b.json/"}, h.workLeft(p), "the push marks the item it changed")
+	assert.Equal(t, 1, h.runCount(p), "a manual project starts no view")
+	require.NoError(t, h.s.startOnPushRun(push, "push"))
+	assert.Equal(t, 1, h.runCount(p), "a redelivered push starts no view either")
+
+	run, opened, err := h.s.convergence.StartRun(ctx, p, "main", "cli", nil)
+	require.NoError(t, err)
+	require.True(t, opened)
+	view := h.await(run.ID)
+	require.Equal(t, bstore.ConvergenceRunConverged, view.State)
+	require.Len(t, view.Standing, 1)
+	assert.Equal(t, 3, view.Standing[0].Units, "the run derives b.json alone")
+	assert.Positive(t, theOutageFake.callsWith("Bravo sentence rewritten"))
+	h.awaitSettled(p) // the run cleared the row it answered
+}

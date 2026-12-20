@@ -70,8 +70,10 @@ On a server, `kapi up` is a push, a run, and a pull:
 
 The recipe's [`converge:` policy](server-protocol.md#the-recipe-binding)
 controls whether a push that stores content triggers a run. With `on-push`
-it does. With `manual` the push stores the content and the client can request
-a run separately. Both policies allow the server to resume held work.
+it does. With `manual` the push stores the content and records the items it
+changed as owed work, and the client can request a run separately. That run
+derives the recorded items rather than the whole stream. Both policies allow
+the server to resume held work.
 
 ### Server loop {#the-loop}
 
