@@ -320,7 +320,7 @@ func TestGateSelfReview(t *testing.T) {
 			var refusal review.Refusal
 			require.ErrorAs(t, g.Allow("b1", "fr"), &refusal)
 			assert.True(t, refusal.SelfReview, "the director's approval is a self-review")
-			assert.Equal(t, venue.RefusedSeparationOfDuties, refusal.Reason)
+			assert.Equal(t, venue.RefusedSelfReview, refusal.Reason)
 			assert.False(t, g.SelfReviewDecided("b1", "fr"))
 			assert.Zero(t, g.Violations(), "a self-review is no violation")
 		})
