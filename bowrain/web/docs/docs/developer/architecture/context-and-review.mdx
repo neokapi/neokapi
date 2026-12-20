@@ -48,7 +48,14 @@ same word different meanings.
 />
 
 A scan supplies evidence for a concept. Keeping a source candidate can
-start proposals for its translations. A translation proposal belongs to a
+start proposals for its translations. A voice profile's corrections file a
+word rule the same way: when the corrections behind a term reach the
+profile's threshold, the server files the rule as a candidate of the project,
+on its own account, and the members who made the corrections direct it.
+Nothing is in force until a reviewer keeps it, which forbids the term and
+prefers its replacement. Keeping it changes a governed rule, so it needs the
+review permission, and under separation of duties a member whose corrections
+produced it does not count as its reviewer when the workspace has another. A translation proposal belongs to a
 concept and language. Rejecting it leaves the source decision in force.
 A change to an established policy can also arrive as a change set for
 peer review. The server checks the revisions again at merge. A conflict

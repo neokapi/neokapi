@@ -19,6 +19,7 @@ package review
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
@@ -41,11 +42,13 @@ type PolicySource interface {
 	GetSoDMode(ctx context.Context, workspaceID string) (platauth.SoDMode, error)
 }
 
-// AuthorSource names who last wrote each target by hand. It is
+// AuthorSource names who last wrote each target by hand, and who else is
+// credited with writing the wording it holds. It is
 // platstore.TargetAuthorStore, declared here so this package depends on the
 // capability rather than on a store.
 type AuthorSource interface {
 	LastTargetAuthors(ctx context.Context, projectID, stream string, blockIDs, locales []string) (map[platstore.TargetRef]string, error)
+	TargetCredits(ctx context.Context, projectID, stream string, blockIDs, locales []string) (map[platstore.TargetRef]platstore.TargetCredit, error)
 }
 
 // Query names one permission question: may this user exercise this permission
@@ -112,6 +115,9 @@ type Gate struct {
 	cfg     Config
 	mode    platauth.SoDMode
 	authors map[platstore.TargetRef]string
+	// credits names, per target, the people credited with writing the
+	// revision it holds (platstore.TargetCredit).
+	credits map[platstore.TargetRef]platstore.TargetCredit
 
 	violations map[platstore.TargetRef]bool
 }
@@ -142,6 +148,11 @@ func Open(ctx context.Context, cfg Config) (*Gate, error) {
 		return nil, fmt.Errorf("read target authorship for separation of duties: %w", err)
 	}
 	g.authors = authors
+	credits, err := cfg.Authors.TargetCredits(ctx, cfg.ProjectID, cfg.Stream, cfg.BlockIDs, cfg.Locales)
+	if err != nil {
+		return nil, fmt.Errorf("read who else wrote the translations for separation of duties: %w", err)
+	}
+	g.credits = credits
 	return g, nil
 }
 
@@ -200,7 +211,8 @@ func (g *Gate) AllowVariant(blockID, variant, locale string) error {
 	if g == nil {
 		return Refusal{Reason: venue.RefusedNoReviewPermission, Locale: locale}
 	}
-	return g.AllowVariantBy(blockID, variant, locale, g.authors[platstore.TargetRef{BlockID: blockID, Locale: variant}])
+	ref := platstore.TargetRef{BlockID: blockID, Locale: variant}
+	return g.allowBy(blockID, variant, locale, g.authors[ref], g.credits[ref].Authors)
 }
 
 // AllowVariantBy is AllowVariant for a translation the caller knows the author
@@ -210,10 +222,30 @@ func (g *Gate) AllowVariant(blockID, variant, locale string) error {
 // next question about the same target may be about other wording. An empty
 // author is nobody.
 func (g *Gate) AllowVariantBy(blockID, variant, locale, author string) error {
+	return g.allowBy(blockID, variant, locale, author, nil)
+}
+
+// AllowRevisionBy is AllowVariantBy for one revision of the translation. The
+// people credited with writing that revision count as its authors beside
+// author, so none of them may approve it either.
+func (g *Gate) AllowRevisionBy(blockID, variant, locale, revision, author string) error {
+	if g == nil {
+		return g.allowBy(blockID, variant, locale, author, nil)
+	}
+	var credited []string
+	if c := g.credits[platstore.TargetRef{BlockID: blockID, Locale: variant}]; revision != "" && c.Revision == revision {
+		credited = c.Authors
+	}
+	return g.allowBy(blockID, variant, locale, author, credited)
+}
+
+// allowBy answers for a translation written by author, which credited also
+// count as having written.
+func (g *Gate) allowBy(blockID, variant, locale, author string, credited []string) error {
 	if g == nil || g.cfg.Permits == nil || !g.cfg.Permits(locale) {
 		return Refusal{Reason: venue.RefusedNoReviewPermission, Locale: locale}
 	}
-	return g.vetSoD(blockID, variant, locale, author)
+	return g.vetSoD(blockID, variant, locale, author, credited)
 }
 
 // AllowOwn is Allow for a translation the actor writes in this pass: one a
@@ -243,13 +275,18 @@ func (g *Gate) AllowWithdrawal(locale string) error {
 	return nil
 }
 
-// vetSoD applies the workspace policy to one pair, written by author.
-func (g *Gate) vetSoD(blockID, variant, locale, author string) error {
+// vetSoD applies the workspace policy to one pair, written by author and
+// credited to the people credited names.
+func (g *Gate) vetSoD(blockID, variant, locale, author string, credited []string) error {
 	if g.cfg.Actor == "" || g.mode == platauth.SoDOff {
 		return nil
 	}
+	reason := venue.RefusedSeparationOfDuties
 	if author == "" || author != g.cfg.Actor {
-		return nil // machine-authored, or somebody else's writing
+		if !slices.Contains(credited, g.cfg.Actor) {
+			return nil // machine-authored, or somebody else's writing
+		}
+		reason = venue.RefusedMovedOwnWork
 	}
 	if g.violations == nil {
 		g.violations = map[platstore.TargetRef]bool{}
@@ -259,7 +296,7 @@ func (g *Gate) vetSoD(blockID, variant, locale, author string) error {
 		g.cfg.Record("approve_block:"+blockID+":"+variant, g.mode, 1)
 	}
 	if g.mode == platauth.SoDBlock {
-		return Refusal{Reason: venue.RefusedSeparationOfDuties, Locale: locale}
+		return Refusal{Reason: reason, Locale: locale}
 	}
 	return nil // warn: recorded, but allowed
 }

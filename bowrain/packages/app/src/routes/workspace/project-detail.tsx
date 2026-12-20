@@ -26,6 +26,7 @@ import {
   PageContainer,
 } from "@neokapi/ui";
 import type {
+  NotTakenTranslation,
   SkippedFile,
   StreamVisibility,
   StreamMergeResult,
@@ -109,6 +110,9 @@ export function ProjectDetailRoute() {
 
   // Files the server declined to import on the last upload (and why).
   const [uploadSkipped, setUploadSkipped] = useState<SkippedFile[]>([]);
+  // Translations the last upload carried that the project kept its approved
+  // translation for.
+  const [uploadNotTaken, setUploadNotTaken] = useState<NotTakenTranslation[]>([]);
 
   // Why the last file/collection/stream mutation failed. Dialogs and the
   // ProjectView fire these handlers fire-and-forget, so a throw is caught here
@@ -128,6 +132,7 @@ export function ProjectDetailRoute() {
       runAction(async () => {
         const result = await adapter.uploadFiles(ws, project.id, files, activeStream);
         setUploadSkipped(result.skipped ?? []);
+        setUploadNotTaken(result.not_taken ?? []);
         invalidateProject();
       }),
     [ws, adapter, project.id, activeStream, invalidateProject, runAction],
@@ -224,6 +229,7 @@ export function ProjectDetailRoute() {
           activeStream,
         );
         setUploadSkipped(result.skipped ?? []);
+        setUploadNotTaken(result.not_taken ?? []);
         invalidateProject();
       }),
     [ws, adapter, project.id, activeStream, invalidateProject, runAction],
@@ -372,6 +378,40 @@ export function ProjectDetailRoute() {
             onClick={() => setUploadSkipped([])}
             aria-label="Dismiss"
             data-testid="upload-skipped-dismiss"
+          >
+            <X className="w-3.5 h-3.5" />
+          </Button>
+        </Alert>
+      )}
+      {/* Translations the last upload carried that the project did not take */}
+      {uploadNotTaken.length > 0 && (
+        <Alert
+          variant="warning"
+          className="mb-3 relative pr-10"
+          data-testid="upload-not-taken-alert"
+        >
+          <AlertTitle>
+            {uploadNotTaken.length === 1
+              ? "1 translation was not taken"
+              : `${uploadNotTaken.length} translations were not taken`}
+          </AlertTitle>
+          <AlertDescription>
+            <ul className="list-disc pl-4">
+              {notTakenGroups(uploadNotTaken).map((g) => (
+                <li key={`${g.locale}\u0000${g.reason}`}>
+                  <span className="font-medium">{`${g.locale} (${g.count})`}</span>
+                  {`: ${g.reason}`}
+                </li>
+              ))}
+            </ul>
+          </AlertDescription>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="absolute top-2 right-2 h-6 w-6 p-0"
+            onClick={() => setUploadNotTaken([])}
+            aria-label="Dismiss"
+            data-testid="upload-not-taken-dismiss"
           >
             <X className="w-3.5 h-3.5" />
           </Button>
@@ -586,5 +626,21 @@ export function ProjectDetailRoute() {
         onConfirm={confirmArchiveStream}
       />
     </PageContainer>
+  );
+}
+
+/** The translations an upload did not take, counted by language and reason. */
+function notTakenGroups(
+  notTaken: NotTakenTranslation[],
+): { locale: string; reason: string; count: number }[] {
+  const groups = new Map<string, { locale: string; reason: string; count: number }>();
+  for (const t of notTaken) {
+    const key = `${t.locale}\u0000${t.reason}`;
+    const g = groups.get(key) ?? { locale: t.locale, reason: t.reason, count: 0 };
+    g.count += 1;
+    groups.set(key, g);
+  }
+  return [...groups.values()].sort(
+    (a, b) => a.locale.localeCompare(b.locale) || a.reason.localeCompare(b.reason),
   );
 }

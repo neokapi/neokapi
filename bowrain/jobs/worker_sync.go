@@ -19,6 +19,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/principal"
 	blockwire "github.com/neokapi/neokapi/bowrain/store/blockstore"
 	"github.com/neokapi/neokapi/bowrain/termspush"
+	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	pb "github.com/neokapi/neokapi/core/proto/sync/v1"
@@ -75,7 +76,7 @@ type syncPushManifest struct {
 	ExpectedRef ref.Ref `json:"expected_ref"`
 	// BlockPropertyKeys is what the producer declared its readers record. It
 	// scopes deletion: a property key outside this set was written by someone
-	// this push knows nothing about, and survives it. See keepDeclaredProperties.
+	// this push knows nothing about, and survives it. See keepUndeclaredProperties.
 	BlockPropertyKeys []string `json:"block_property_keys"`
 	// Preview makes the push a preview (#4487): the content only, into an
 	// overlay stream over main. The worker creates the overlay on the first
@@ -882,18 +883,16 @@ func pruneDeclaredItems(
 // stored property; an undeclared key is preserved. With no declared keys, the
 // push only adds or updates properties.
 //
+// rows are the item's stored rows as the push's transaction reads them, once
+// every file has moved and returned (checkStoredRows), so a row the push
+// brings back keeps its properties too.
+//
 // Derived locators are excluded because preserving an old location could point
 // to content the current reader no longer identifies. The venue's own stamps
 // are excluded too: the store hashes the block's properties, and a stamp the
 // producer never had would make the stored hash differ from the producer's on
-// every later push. Failure to read prior state does not fail the push.
-func keepUndeclaredProperties(
-	ctx context.Context,
-	deps *WorkerDeps,
-	projectID, stream, itemName string,
-	arriving []*model.Block,
-	declared []string,
-) {
+// every later push.
+func keepUndeclaredProperties(rows []*venue.StoredBlock, arriving []*model.Block, declared []string) {
 	authoritative := map[string]bool{}
 	for _, key := range declared {
 		authoritative[key] = true
@@ -906,16 +905,12 @@ func keepUndeclaredProperties(
 		}
 	}
 
-	held, err := heldItemOf(ctx, deps, projectID, stream, itemName, "", arriving)
-	if err != nil || len(held.rows) == 0 {
-		return
-	}
-	// Joined both ways, like the conflict check above: a block that came out of
-	// this store names its row directly, one read from a local file carries its
-	// durable identity in the structural name the store filed as source_id.
+	// Joined both ways, like the expected-hash check (checkExpectedHashes): a
+	// block that came out of this store names its row directly, and one read
+	// from a local file carries the key the store files as source_id.
 	byRowID := map[string]*venue.StoredBlock{}
 	byKey := map[string]*venue.StoredBlock{}
-	for _, row := range held.rows {
+	for _, row := range rows {
 		byRowID[row.ID] = row
 		if row.SourceID != "" {
 			byKey[row.SourceID] = row
@@ -924,8 +919,8 @@ func keepUndeclaredProperties(
 
 	for _, b := range arriving {
 		row, found := byRowID[b.ID]
-		if !found && b.Name != "" {
-			row, found = byKey[b.Name]
+		if !found {
+			row, found = byKey[convergence.BlockKey(b)]
 		}
 		if !found || row.Block == nil {
 			continue

@@ -1,7 +1,7 @@
 ---
 title: Your first project
 description: "Set up a project, choose your writing rules, fix the text that breaks them, connect an assistant, and share the rules with your team."
-keywords: [kapi, project, first project, Kapi Desktop, kapi init, kapi explain, kapi rules, kapi check, kapi fix, kapi connect, kapi share]
+keywords: [kapi, project, first project, Kapi Desktop, kapi init, kapi explain, kapi rules, kapi check, kapi fix, kapi connect, kapi context sync]
 ---
 
 import Tabs from "@theme/Tabs";
@@ -72,7 +72,7 @@ Desktop.
 <TabItem value="cli" label="CLI">
 
 This video runs every step of this page in a terminal, from `kapi init` to
-`kapi share`.
+the commit of the rules files.
 
 <ThemedVideo
   sources={{
@@ -461,13 +461,17 @@ team](/kapi/desktop/recipes/share-context-with-your-team).
 <TabItem value="cli" label="CLI">
 
 Your rules are saved on this computer, linked to the project's `id:`, so every
-copy of the project here uses the same rules. Run `kapi share` to share them
-with your team. With no place to share through, it prints the two rungs and
-the command that connects the project to a server. That command moves the
-rules there and syncs.
+copy of the project here uses the same rules. To share them with your team,
+connect the project to a server:
+
+```bash
+kapi init --server
+```
 
 Commit the change to `kapi.yaml`, so everyone's copy connects to the same
-project on the server. After that, run `kapi share` to send your rules and get your team's. See [Sharing context](/kapi/context-portability).
+project on the server. After that, `kapi pull`, `kapi push`, `kapi up` and
+`kapi context sync` send your rules and get your team's. See
+[Sharing context](/kapi/context-portability).
 
 </TabItem>
 </Tabs>

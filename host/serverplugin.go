@@ -56,6 +56,12 @@ func recipeServerBinding(path string) (project.VenueBinding, bool) {
 	return serverBinding(proj)
 }
 
+// ServesServer reports whether an installed plugin serves a project on a
+// server, which connecting one with `kapi init --server` needs.
+func (a *App) ServesServer() bool {
+	return a.PluginHost != nil && a.PluginHost.CommandRoute(serverUpCommand) != nil
+}
+
 // serverPluginProblem says why no installed plugin serves command for a
 // recipe whose server block is key, and what to install. It is empty when one
 // does.

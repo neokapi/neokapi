@@ -155,6 +155,19 @@ else ends the claim. A translation that a flow produced, or that a pull, a
 merge or an edit outside kapi brought in, has no author, and one person can
 decide it.
 
+A push can copy a translation's wording from one file of the project to
+another. The pusher who brings it there is its author at the new path. The
+person who wrote the same wording by hand in the other file counts as its
+author too (`translation_credits`). This applies when the other file records
+the same unit, language and revision under another author, and no longer holds
+that revision once a push is stored, whether that is the push that copies the
+wording or a later one. The policy refuses each of them as the approver of
+that revision, with the reason `RefusedMovedOwnWork`: "you wrote this wording
+in another file of the project: someone else approves it here". A credit is
+only ever added, and it applies to one revision: new wording has its own
+author. Wording that reaches a file under another unit key, or that changes
+outside a push, gives no credit.
+
 ### Same object on every client {#every-client-renders-the-same-object}
 
 The model is one Go type, `core/review.Context`, which `host` exposes as

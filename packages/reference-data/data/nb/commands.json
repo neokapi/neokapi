@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-16T11:30:21Z",
+  "generatedAt": "2026-12-19T11:20:57Z",
   "commands": [
     {
       "id": "add",
@@ -8982,71 +8982,6 @@
       ],
       "offlineCapable": true,
       "runnableInBrowser": true,
-      "demoMode": false
-    },
-    {
-      "id": "share",
-      "path": [
-        "share"
-      ],
-      "use": "share [server-url]",
-      "short": "Del reglene med teamet ditt",
-      "long": "Del prosjektets regler, termer og beslutninger med dem som arbeider på\nprosjektet, og les det de har delt.\n\nReglene kan deles på ett av tre nivåer:\n\n  På denne maskinen    dine regler, dine assistenter\n  Med teamet ditt      en delt mappe eller git\n  Administrert på Bowrain  en teamkø, hvem som beholdt hva, de samme skjermbildene i en nettleser\n\nUten flagg synkroniserer share gjennom stedet som er oppgitt i kapi.yaml:\nKommandoen leser det andre har delt, fletter det inn her og deler det som er\nbeholdt på denne maskinen. Hvis prosjektet ikke har oppgitt noe sted, skriver\nkommandoen ut nivåene og kommandoen som flytter prosjektet til neste nivå.\n\n--via angir stedet, skriver det inn i kapi.yaml og synkroniserer én gang:\n\n  kapi share --via git              en ref i dette repositoriet, utenfor alle grener\n  kapi share --via folder \u003cpath\u003e    en mappe alle maskinene har tilgang til\n  kapi share --via s3 \u003curl\u003e         en S3-bøtte, s3://\u003cbucket\u003e/\u003cprefix\u003e\n  kapi share --via bowrain \u003curl\u003e    en Bowrain-server (krever programtillegget kapi-bowrain)\n\nHvis en mappe ikke har kapi.yaml, opprettes filen slik kapi init gjør. Sjekk\ninn kapi.yaml, slik at alle utsjekkinger peker på samme sted. --via bowrain\nkjører programtilleggets connect-kommando og skriver ut resultatet fra denne.\nUtdataene er derfor ikke JSON selv om du bruker --json.\n\nEt prosjekt på Bowrain lagrer konteksten sin der. --via bowrain leser alt fra\nstedet som tidligere var oppgitt i kapi.yaml, skriver context: {backend: bowrain}\nog synkroniserer. Dermed flyttes konteksten med prosjektet. Et prosjekt som\nallerede er tilkoblet, flytter konteksten med kapi share --via bowrain uten å\noppgi en server. En oppskrift som er koblet til Bowrain, men lagrer konteksten\net annet sted, avvises. Det samme gjelder --via git, folder eller s3 på et\nprosjekt på Bowrain.\n\n--status skriver ut nivået og siste synkronisering uten å synkronisere.\n--no-push, --files-only, --merged, --pr og --merger har samme betydning som\nfor kapi context sync, kommandoen en assistent eller CI-jobb bruker.\n\nKommandoen avsluttes med status 5 hvis det delte stedet ikke er tilgjengelig.\nDa endres ingenting her.",
-      "groupID": "work",
-      "flags": [
-        {
-          "name": "files-only",
-          "usage": "skriv prosjektets regelfiler (AGENTS.md, CLAUDE.md) ut fra konteksten på denne maskinen, og ikke gjør noe annet",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "merged",
-          "usage": "et intervall med innsendte endringer som nådde standardgrenen, og som telles som et signal fra en person",
-          "type": "string"
-        },
-        {
-          "name": "merger",
-          "usage": "hvem som utførte flettingen (den som utførte siste commit hvis ikke angitt)",
-          "type": "string"
-        },
-        {
-          "name": "no-push",
-          "usage": "les det andre har delt, uten å dele noe tilbake",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "pr",
-          "usage": "pull requesten som slo sammen commit-intervallet (leses fra commitens emnefelt hvis den ikke er angitt)",
-          "default": "0",
-          "type": "int"
-        },
-        {
-          "name": "project",
-          "shorthand": "p",
-          "usage": "bane til en kapi.yaml-prosjektoppskrift eller katalogen som inneholder den (finnes automatisk fra gjeldende arbeidskatalog hvis utelatt)",
-          "type": "string"
-        },
-        {
-          "name": "status",
-          "usage": "skriv ut trinnet og siste synkronisering, uten å synkronisere",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "via",
-          "usage": "stedet du deler gjennom: git, folder \u003cpath\u003e, s3 \u003curl\u003e eller bowrain \u003curl\u003e",
-          "type": "string"
-        }
-      ],
-      "examples": [
-        "kapi share",
-        "kapi share --via server https://app.bowrain.cloud",
-        "kapi share --status"
-      ],
-      "offlineCapable": true,
-      "runnableInBrowser": false,
       "demoMode": false
     },
     {

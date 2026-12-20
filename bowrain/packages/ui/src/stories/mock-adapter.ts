@@ -1207,7 +1207,7 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
 
     recordVoiceCorrection: async (_ws, _projectId, req) => {
       recordVoiceCorrectionCalls.push(req);
-      return { auto_promoted: false };
+      return {};
     },
 
     createSourceProposal: async (_ws, projectId, req) => {

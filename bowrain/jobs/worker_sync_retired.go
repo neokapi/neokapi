@@ -1,7 +1,6 @@
 package jobs
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"maps"
@@ -83,123 +82,8 @@ func (p *identityPlan) applyReturns(ctx context.Context, tx store.PushApplier, p
 	return returned, moved, nil
 }
 
-// heldItem is what the venue holds of one item as a push finds it, with the
-// retired blocks the push brings back in place.
-type heldItem struct {
-	// rows are main's rows once the arriving blocks have brought back the
-	// retired ones they match, under the keys they return with. Nothing the
-	// push carries has been written to them.
-	rows []*venue.StoredBlock
-	// returned are the rows among them that hold something retired.
-	returned []*venue.StoredBlock
-}
-
-// heldItemOf reads what the venue holds of one item, for the checks that
-// compare what arrives with what is held before the transition
-// (keepUndeclaredProperties). arriving is every block the push carries for the
-// item. store.PlanReturn decides what comes back, as it does when the push is
-// applied, so a row the push brings back keeps its properties too.
-//
-// movedFrom is the path the venue still holds the item at when the push moves
-// it here, and "" when it does not. The mover keeps its own identity, so a
-// retired item it replaces is no longer one.
-func heldItemOf(ctx context.Context, deps *WorkerDeps, projectID, stream, itemName, movedFrom string, arriving []*model.Block) (heldItem, error) {
-	read := func(stream string, q store.BlockQuery) ([]*venue.StoredBlock, error) {
-		// The order the store matches in, which decides between two blocks
-		// with the same words.
-		q.ProjectID, q.Stream, q.Order = projectID, stream, store.BlockOrderDocument
-		return deps.ContentStore.GetBlocks(ctx, q)
-	}
-	live, err := read(stream, store.BlockQuery{ItemName: cmp.Or(movedFrom, itemName)})
-	out := heldItem{rows: live}
-	rs, ok := deps.ContentStore.(store.RetiredItemStore)
-	if err != nil || !ok || !retires(stream) || itemName == "" {
-		return out, err
-	}
-	shelf, err := read(store.StreamRetired, store.BlockQuery{ItemName: itemName})
-	if err != nil || len(shelf) == 0 {
-		return out, err
-	}
-	names, err := rs.RetiredAmong(ctx, projectID, []string{itemName})
-	if err != nil {
-		return out, err
-	}
-
-	onMain := make(map[string]*venue.StoredBlock, len(live))
-	for _, r := range live {
-		onMain[r.ID] = r
-	}
-	loose := map[string]bool{}
-	ids := make([]string, len(shelf))
-	for i, r := range shelf {
-		ids[i] = r.ID
-	}
-	for chunk := range slices.Chunk(ids, heldRowLookup) {
-		rows, err := read(stream, store.BlockQuery{IDs: chunk})
-		if err != nil {
-			return out, err
-		}
-		for _, r := range rows {
-			loose[r.ID] = true
-			if onMain[r.ID] == nil {
-				onMain[r.ID] = r
-			}
-		}
-	}
-
-	retired := heldBlocksOf(shelf)
-	plan := store.PlanReturn(len(names) > 0 && movedFrom == "", arriving, heldBlocksOf(live), retired, loose)
-	isLive := make(map[string]bool, len(live))
-	for _, r := range live {
-		isLive[r.ID] = true
-	}
-	for _, r := range plan {
-		row := shelf[r.Retired]
-		if r.Into != "" {
-			into := onMain[r.Into]
-			fillFrom(into, row)
-			row = into
-		}
-		row.SourceID = r.Key
-		out.returned = append(out.returned, row)
-		if !isLive[row.ID] {
-			isLive[row.ID] = true
-			out.rows = append(out.rows, row)
-		}
-	}
-	return out, nil
-}
-
 // heldRowLookup bounds how many rows one read names by id.
 const heldRowLookup = 5000
-
-// heldBlocksOf is what the rows are matched by (store.PlanReturn).
-func heldBlocksOf(rows []*venue.StoredBlock) []store.HeldBlock {
-	out := make([]store.HeldBlock, len(rows))
-	for i, r := range rows {
-		out[i] = store.HeldBlock{
-			ID: r.ID, Key: r.SourceID, ContentHash: r.ContentHash, ContextHash: r.ContextHash,
-		}
-	}
-	return out
-}
-
-// fillFrom gives into each translation it lacks and the retired row has, as
-// the store does when it joins the two.
-func fillFrom(into, retired *venue.StoredBlock) {
-	if into == nil || into.Block == nil || retired.Block == nil {
-		return
-	}
-	auth := retired.Block.Authoritative(model.AuthorityPolicy{})
-	for key, edition := range retired.Block.EachEdition {
-		if key == auth {
-			continue
-		}
-		if _, held := into.Block.Edition(key); !held {
-			into.Block.SetEdition(key, edition)
-		}
-	}
-}
 
 // retiredEvents is the audit record of the files a push found gone: one event
 // that names them all, because a push that removes a directory is one act.

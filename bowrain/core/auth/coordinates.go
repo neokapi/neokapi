@@ -13,10 +13,9 @@ import (
 // the axes it cares about and stays silent about the rest, so silence is the
 // wildcard and there is no separate wildcard value to get wrong.
 //
-// The zero value — nil, or an empty map — reaches every point. That is what
-// every membership written before regions existed carries, so the unconstrained
-// case has to stay the permissive one or the feature would revoke access on the
-// way in.
+// The zero value, nil or an empty map, reaches every point. Every membership
+// written before regions existed carries it, so the unconstrained case stays
+// the permissive one and adding regions revoked no access.
 type CoordinateFilter map[string]string
 
 // Matches reports whether point lies inside the filter's region: every axis the
@@ -24,8 +23,8 @@ type CoordinateFilter map[string]string
 //
 // A point that omits an axis the filter names does not match. A filter for
 // brand=acme is a claim about acme content, and content that has not said which
-// brand it belongs to is not acme content — it sits at the default point, which
-// is a real place with its own custodian rather than a wildcard.
+// brand it belongs to sits at the default point, which is a real place with
+// its own custodian rather than a wildcard.
 func (f CoordinateFilter) Matches(point map[string]string) bool {
 	for axis, want := range f {
 		if point[axis] != want {
@@ -96,7 +95,7 @@ func ParseCoordinateFilter(s string) (CoordinateFilter, error) {
 	return out, nil
 }
 
-// CoordinateReach is the union of the filters a caller holds — one per project
+// CoordinateReach is the union of the filters a caller holds: one per project
 // membership, group binding or token scope that granted them anything. A point
 // is in reach when *any* filter matches it, which is what makes two narrow
 // memberships add up rather than cancel out.
@@ -106,8 +105,8 @@ func ParseCoordinateFilter(s string) (CoordinateFilter, error) {
 // them.
 type CoordinateReach []CoordinateFilter
 
-// Unconstrained reports whether the reach covers the whole space — either
-// because nothing constrains it, or because one of its filters does not.
+// Unconstrained reports whether the reach covers the whole space, either
+// because nothing constrains it or because one of its filters does not.
 func (r CoordinateReach) Unconstrained() bool {
 	if len(r) == 0 {
 		return true
@@ -134,8 +133,8 @@ func (r CoordinateReach) Reaches(point map[string]string) bool {
 }
 
 // Add appends a filter, collapsing to the unconstrained reach as soon as an
-// unconstrained filter arrives — carrying narrower filters beside it would be
-// dead weight that every later check has to walk.
+// unconstrained filter arrives. Narrower filters beside it would only add
+// work to every later check.
 func (r CoordinateReach) Add(f CoordinateFilter) CoordinateReach {
 	if r.Unconstrained() && len(r) > 0 {
 		return r
@@ -155,7 +154,7 @@ func (r CoordinateReach) Add(f CoordinateFilter) CoordinateReach {
 // membership: the caller may act only where both agree.
 //
 // Two conjunctive filters intersect to their union of axes when they agree on
-// every shared axis, and to nothing when they disagree — brand=acme narrowed by
+// every shared axis, and to nothing when they disagree: brand=acme narrowed by
 // brand=other reaches no point at all. A reach that survives as empty therefore
 // means "nowhere", which is why the caller gets an explicit second return rather
 // than an empty slice it would read as "everywhere".
@@ -222,32 +221,29 @@ func MarshalCoordinates(f CoordinateFilter) string {
 	return string(b)
 }
 
-// UnmarshalCoordinates reads the coordinates column. Unreadable or empty JSON
-// yields the unconstrained filter, which is the pre-regions behaviour: a row
-// whose scope cannot be read must not silently become a narrower grant that
-// quietly stops routing work to someone.
-func UnmarshalCoordinates(s string) CoordinateFilter {
-	s = strings.TrimSpace(s)
-	if s == "" || s == "{}" || s == "null" {
-		return nil
-	}
+// ParseStoredCoordinates reads the coordinates column. "{}" and an empty
+// object are the unconstrained filter, which is what MarshalCoordinates writes
+// for it. Any other value that does not parse as a JSON object of strings is
+// an error: the unconstrained filter reaches every point, so reading a damaged
+// row as unconstrained would widen the grant it belongs to.
+//
+// An entry whose axis or value is empty is kept rather than dropped. It
+// matches no point that names a value for the axis, so it can only narrow the
+// grant.
+func ParseStoredCoordinates(s string) (CoordinateFilter, error) {
 	var m map[string]string
-	if err := json.Unmarshal([]byte(s), &m); err != nil {
-		return nil
+	if err := json.Unmarshal([]byte(strings.TrimSpace(s)), &m); err != nil {
+		return nil, fmt.Errorf("unreadable coordinates %q: %w", s, err)
+	}
+	if m == nil {
+		return nil, fmt.Errorf("unreadable coordinates %q: not an object", s)
 	}
 	if len(m) == 0 {
-		return nil
+		return nil, nil
 	}
 	out := make(CoordinateFilter, len(m))
 	for axis, value := range m {
-		axis, value = strings.TrimSpace(axis), strings.TrimSpace(value)
-		if axis == "" || value == "" {
-			continue
-		}
-		out[axis] = value
+		out[strings.TrimSpace(axis)] = strings.TrimSpace(value)
 	}
-	if len(out) == 0 {
-		return nil
-	}
-	return out
+	return out, nil
 }

@@ -33,6 +33,22 @@ type ItemUnit struct {
 	Unit     string
 }
 
+// TranslationRef names one translation of a unit at one path: the variant is
+// the edition key as text.
+type TranslationRef struct {
+	ItemName string
+	Unit     string
+	Variant  string
+}
+
+// RecordedWriter is who the venue records writing one revision of one
+// translation by hand (edition_writers), at one path.
+type RecordedWriter struct {
+	TranslationRef
+	Revision string
+	Author   string
+}
+
 // DecisionIndex finds the DecisionIndexReader a content store offers, looking
 // through the stores that wrap another (Unwrap), as Governance does.
 func DecisionIndex(s any) (DecisionIndexReader, bool) {

@@ -16,6 +16,7 @@ import (
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
+	"github.com/neokapi/neokapi/terms/termtypes"
 )
 
 // Principals resolves the principal a stored write's stamp names, on a
@@ -300,19 +301,24 @@ func scopedIn(w sqlterms.Write, projectID string, held admission.Holdings) proje
 	}
 	for _, c := range w.PutConcepts {
 		switch {
-		case termscope.AppliesIn(c, projectID):
+		case termscope.Joins(projectID, c):
 			out.PutConcepts = append(out.PutConcepts, c)
 		case held.ConceptIn(c.ID, projectID):
 			out.DeleteConcepts = append(out.DeleteConcepts, c.ID)
 		}
 	}
-	applies := map[string]bool{}
+	endpoints := map[string]termtypes.Concept{}
 	for _, c := range w.Endpoints {
-		applies[c.ID] = termscope.AppliesIn(c, projectID)
+		endpoints[c.ID] = c
+	}
+	joins := func(rel termtypes.ConceptRelation) bool {
+		source, sok := endpoints[rel.SourceID]
+		target, tok := endpoints[rel.TargetID]
+		return sok && tok && termscope.Joins(projectID, source, target)
 	}
 	for _, rel := range w.PutRelations {
 		switch {
-		case applies[rel.SourceID] && applies[rel.TargetID]:
+		case joins(rel):
 			out.PutRelations = append(out.PutRelations, rel)
 		case held.RelationIn(rel.ID, projectID):
 			out.DeleteRelations = append(out.DeleteRelations, rel.ID)

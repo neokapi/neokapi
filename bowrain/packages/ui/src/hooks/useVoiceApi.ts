@@ -124,8 +124,9 @@ export function useVoiceTrends(projectId: string) {
 /**
  * Record a reviewer's in-place correction (original → corrected) into the
  * correction-learning loop for a project's bound voice profile. Repeated
- * corrections surface as candidate rules and auto-promote past the profile's
- * threshold, so a reviewer's fix becomes a check on every future generation.
+ * corrections surface as candidate rules and, past the profile's threshold,
+ * are proposed for review; a kept rule becomes a check on every future
+ * generation.
  */
 export function useRecordVoiceCorrection(projectId: string, stream?: string) {
   const api = useApi();

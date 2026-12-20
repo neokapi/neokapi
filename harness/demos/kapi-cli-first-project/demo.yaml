@@ -1,6 +1,6 @@
 id: kapi-cli-first-project
 title: Your first project, from the terminal
-subtitle: Set up a project, choose your rules, fix the text that breaks them, and share the rules.
+subtitle: Set up a project, choose your rules, fix the text that breaks them, and commit the rules.
 kind: use-case
 publishAs: kapi-cli-first-project
 # The CLI half of "Your first project" (web/docs/kapi/get-started/first-project.mdx),
@@ -28,18 +28,13 @@ outro:
   line: Try it in a folder of your own.
   pointer: kapi init
 
-# A repository with a remote, so `kapi share --via git` has somewhere to push.
-# The remote is a bare repository inside the sandbox, kept out of the tree.
+# A repository, so the rules files kapi writes are committed on camera.
 setup:
   - git init -q
   - git config user.email docs@acme.example
   - git config user.name Acme
-  - git init -q --bare .origin.git
-  - echo .origin.git >> .git/info/exclude
-  - git remote add origin "$PWD/.origin.git"
   - git add -A
   - git commit -qm "Acme help center"
-  - git push -q origin HEAD
 
 script:
   - comment: A folder of help-center docs, with a README and five pages.
@@ -57,9 +52,8 @@ script:
     expectExit: 3
   - comment: Fix the text that breaks a rule.
   - command: kapi fix
-  - comment: Commit, then share the rules through git.
+  - comment: Commit the project and its rules files.
   - command: git add -A && git commit -qm "Add kapi"
-  - command: kapi share --via git
   - command: kapi explain
 
 narration:
@@ -67,7 +61,7 @@ narration:
     kind: title
     text: >-
       This is a folder of help-center docs. You'll set up kapi, keep two
-      writing rules, fix the text that breaks them, and share the rules.
+      writing rules, fix the text that breaks them, and commit the rules.
 
   - id: init
     kind: terminal
@@ -118,12 +112,13 @@ narration:
 
   - id: share
     kind: terminal
-    through: 16
-    highlight: { text: ["With your team", "Check with"] }
-    caption: Share the rules through git.
+    through: 15
+    highlight: { text: ["kapi init --server"] }
+    caption: Commit the rules.
     text: >-
-      Commit the files, then type kapi share with git. Everyone who pulls the
-      repository gets the same rules.
+      Commit the files. Claude Code reads the rules from CLAUDE.md in every
+      copy of the repository. To share the rules themselves with your team,
+      connect the project to a server with kapi init --server.
 
   - id: outro
     kind: outro

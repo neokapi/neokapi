@@ -460,12 +460,26 @@ export interface SkippedFile {
 }
 
 /**
- * Response of the upload endpoints: the refreshed project plus the files that
- * were not imported (undetected format, unreadable, …). A missing/empty
- * `skipped` means every file was imported.
+ * A translation an upload carried that the project did not take: it kept the
+ * approved translation it holds, for `reason`.
+ */
+export interface NotTakenTranslation {
+  item: string;
+  unit: string;
+  locale: string;
+  reason: string;
+}
+
+/**
+ * Response of the upload endpoints: the refreshed project, the files that
+ * were not imported (undetected format, unreadable, …), and the translations
+ * the project kept its approved translation for. A missing/empty `skipped`
+ * means every file was imported; a missing/empty `not_taken` means every
+ * translation was taken.
  */
 export interface UploadFilesResult extends ProjectInfo {
   skipped?: SkippedFile[];
+  not_taken?: NotTakenTranslation[];
 }
 
 /** Item within a project */

@@ -79,6 +79,8 @@ func (g *GRPCServer) authorize(ctx context.Context, method, workspaceID, project
 		return ctx, status.Errorf(codes.PermissionDenied, "%s needs the %s permission", method, access.need.Permission)
 	case errors.Is(err, errExchangedToken), errors.Is(err, principal.ErrUnreadableScope):
 		return ctx, status.Error(codes.Unauthenticated, "invalid token")
+	case scopeUnreadable(ctx, err):
+		return ctx, status.Error(codes.PermissionDenied, scopeUnreadableMessage)
 	case err != nil:
 		return ctx, status.Error(codes.Unavailable, "your permissions could not be read; try again")
 	}
