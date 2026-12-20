@@ -536,7 +536,7 @@ func (o *convergenceOrchestrator) runSettleSource(ctx context.Context, run *bsto
 	} else {
 		// A view settles the items it derives as it reads them.
 		run.BlockedOnSource += res.BlockedOnSource
-		message = fmt.Sprintf("Settled the source of %d item(s): %d block(s) checked, %d below translate_after %q.",
+		message = fmt.Sprintf("Settled the source of %d item(s) in this run, not the whole project: %d block(s) checked, %d below translate_after %q.",
 			len(items), res.Total, res.BlockedOnSource, res.Level)
 	}
 	emit.Emit(convergence.Event{
