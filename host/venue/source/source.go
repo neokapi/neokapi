@@ -779,6 +779,21 @@ func (c *Connector) SetGovernanceAgreement(a *host.GovernanceAgreement, written 
 	c.governanceAgreement, c.governanceWritten = a, written
 }
 
+// RecordGovernanceAgreement records a as the governance this checkout agrees
+// with the venue and saves the sync state. A pull calls it when the recipe
+// holds the governance the venue's head holds, so a recipe edited after a pull
+// is judged against that head.
+func (c *Connector) RecordGovernanceAgreement(ctx context.Context, a host.GovernanceAgreement) error {
+	if a.Digest == "" {
+		return nil
+	}
+	if c.cache.GovernanceAgreed == a.Digest && c.cache.GovernanceHead == a.Head {
+		return nil
+	}
+	c.cache.GovernanceAgreed, c.cache.GovernanceHead = a.Digest, a.Head
+	return c.saveSyncState(ctx)
+}
+
 // Push sends source content from local files to Bowrain.
 func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venueconn.PushResult, error) {
 	// Scan local files and extract blocks and media grouped by item. A file
@@ -1481,10 +1496,13 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 		}
 	}
 
-	// Resolve target locales: CLI args > config > server cache.
+	// Resolve target locales: CLI args > config > server cache. The recipe's
+	// frozen languages are pulled beside its targets: the venue publishes the
+	// translations it holds for them.
 	pullLocales := opts.Locales
 	if len(pullLocales) == 0 {
-		pullLocales = c.project.Recipe.Defaults.TargetLanguages
+		d := c.project.Recipe.Defaults
+		pullLocales = append(slices.Clone(d.TargetLanguages), d.ResolvedFrozenLanguages()...)
 	}
 	// A bundle is opened before the locales settle, so a pull from one with
 	// no locale named anywhere writes the locales it holds.

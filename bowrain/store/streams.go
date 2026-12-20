@@ -298,7 +298,7 @@ func (s *PostgresStore) SetStreamProperties(ctx context.Context, projectID, stre
 		return fmt.Errorf("set stream properties: %w", err)
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		return fmt.Errorf("stream %q not found in project %s", stream, projectID)
+		return fmt.Errorf("stream %q not found in project %s: %w", stream, projectID, sql.ErrNoRows)
 	}
 	return nil
 }
@@ -344,7 +344,7 @@ func (s *PostgresStore) UpdateStream(ctx context.Context, st *platstore.Stream) 
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		return fmt.Errorf("stream %q not found in project %s", st.Name, st.ProjectID)
+		return fmt.Errorf("stream %q not found in project %s: %w", st.Name, st.ProjectID, sql.ErrNoRows)
 	}
 	return nil
 }
@@ -371,7 +371,7 @@ func (s *PostgresStore) DeleteStream(ctx context.Context, projectID, name string
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		return fmt.Errorf("stream %q not found in project %s", name, projectID)
+		return fmt.Errorf("stream %q not found in project %s: %w", name, projectID, sql.ErrNoRows)
 	}
 
 	for _, table := range storeutil.StreamScopedTables() {
@@ -589,7 +589,7 @@ func (s *PostgresStore) RemoveStreamMember(ctx context.Context, projectID, strea
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		return fmt.Errorf("member %s not found in stream %s/%s", userID, projectID, streamName)
+		return fmt.Errorf("member %s not found in stream %s/%s: %w", userID, projectID, streamName, sql.ErrNoRows)
 	}
 	return nil
 }
@@ -635,10 +635,10 @@ func (s *PostgresStore) LockStream(ctx context.Context, projectID, streamName, u
 	if n == 0 {
 		st, err := s.GetStream(ctx, projectID, streamName)
 		if err != nil {
-			return fmt.Errorf("stream %q not found in project %s", streamName, projectID)
+			return fmt.Errorf("lock stream %q: %w", streamName, err)
 		}
 		if st.Locked {
-			return fmt.Errorf("stream %q is already locked", streamName)
+			return fmt.Errorf("stream %q is already locked: %w", streamName, platstore.ErrStreamLocked)
 		}
 	}
 	return nil
@@ -654,7 +654,7 @@ func (s *PostgresStore) UnlockStream(ctx context.Context, projectID, streamName 
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		return fmt.Errorf("stream %q not found in project %s", streamName, projectID)
+		return fmt.Errorf("stream %q not found in project %s: %w", streamName, projectID, sql.ErrNoRows)
 	}
 	return nil
 }
@@ -722,7 +722,7 @@ func (s *PostgresStore) DeleteStreamTag(ctx context.Context, projectID, stream, 
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		return fmt.Errorf("tag %q not found on stream %s", tagName, stream)
+		return fmt.Errorf("tag %q on stream %s: %w", tagName, stream, platstore.ErrTagNotFound)
 	}
 	return nil
 }

@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/neokapi/neokapi/core/constraint"
+	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/profile"
 	coreproj "github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/venue"
@@ -33,12 +34,13 @@ func TestBuildPushContext_CarriesRecipeSettings(t *testing.T) {
 
 	t.Run("declared", func(t *testing.T) {
 		got := build(t,
-			coreproj.Defaults{TranslateAfter: "established"},
+			coreproj.Defaults{TranslateAfter: "established", FrozenLanguages: []model.LocaleID{"nb"}},
 			&bproject.ServerSpec{URL: "https://bowrain.example.com/team/proj", Converge: "manual"})
 		assert.Equal(t, venue.ProjectSettings{
-			venue.SettingConvergePolicy: "manual",
-			venue.SettingTranslateAfter: "established",
-			venue.SettingTermRules:      "",
+			venue.SettingConvergePolicy:  "manual",
+			venue.SettingTranslateAfter:  "established",
+			venue.SettingTermRules:       "",
+			venue.SettingFrozenLanguages: "nb",
 		}, got)
 	})
 
@@ -46,9 +48,10 @@ func TestBuildPushContext_CarriesRecipeSettings(t *testing.T) {
 		got := build(t, coreproj.Defaults{},
 			&bproject.ServerSpec{URL: "https://bowrain.example.com/team/proj"})
 		assert.Equal(t, venue.ProjectSettings{
-			venue.SettingConvergePolicy: "on-push",
-			venue.SettingTranslateAfter: "written",
-			venue.SettingTermRules:      "",
+			venue.SettingConvergePolicy:  "on-push",
+			venue.SettingTranslateAfter:  "written",
+			venue.SettingTermRules:       "",
+			venue.SettingFrozenLanguages: "",
 		}, got)
 	})
 

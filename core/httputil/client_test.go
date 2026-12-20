@@ -70,7 +70,7 @@ func TestRetryTransport_ContextCancellationAbortsBackoff(t *testing.T) {
 			require.Error(t, err)
 			require.ErrorIs(t, err, context.Canceled)
 
-			// Must return promptly after cancel — well under the full backoff
+			// Must return promptly after cancel, well under the full backoff
 			// (>= 500ms) it would otherwise have slept for.
 			assert.Less(t, elapsed, 400*time.Millisecond,
 				"RoundTrip should abort backoff promptly on context cancel")
@@ -119,7 +119,7 @@ func TestRetryTransport_RetryAfterRespectedAndCapped(t *testing.T) {
 		if n == 1 {
 			// Advertise far above the cap; the client must clamp to MaxRetryAfter,
 			// and the context below cancels well before either the advertised
-			// value or the cap would elapse — proving the retry is gated on wait.
+			// value or the cap would elapse, which shows the retry is gated on wait.
 			w.Header().Set("Retry-After", "600")
 			w.WriteHeader(http.StatusTooManyRequests)
 			return
@@ -131,7 +131,7 @@ func TestRetryTransport_RetryAfterRespectedAndCapped(t *testing.T) {
 	transport := newTestTransport(MaxRetries)
 
 	// Cancel during the (clamped) wait; the retry must not fire, and elapsed
-	// must be far below the advertised 600s — confirming the wait is bounded.
+	// must be far below the advertised 600s, which shows the wait is bounded.
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() {
 		time.Sleep(50 * time.Millisecond)
@@ -275,4 +275,31 @@ func TestClientsUseTheProxyEnvironment(t *testing.T) {
 	resilient, ok := NewResilientClient().Transport.(*retryTransport)
 	require.True(t, ok)
 	assert.NotNil(t, resilient.base.(*http.Transport).Proxy)
+}
+
+// A Retry-After given as a date is not honoured: the retry waits for the
+// backoff, never until the date, however far ahead it is.
+func TestRetryTransport_RetryAfterDateIsNotWaitedFor(t *testing.T) {
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if hits.Add(1) == 1 {
+			w.Header().Set("Retry-After", time.Now().Add(24*time.Hour).UTC().Format(http.TimeFormat))
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL, nil)
+	require.NoError(t, err)
+	start := time.Now()
+	resp, err := newTestTransport(1).RoundTrip(req)
+	elapsed := time.Since(start)
+	require.NoError(t, err)
+	resp.Body.Close()
+
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	assert.Equal(t, int32(2), hits.Load())
+	assert.Less(t, elapsed, 5*time.Second, "the retry waits for the backoff, not the date")
 }

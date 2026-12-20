@@ -337,7 +337,7 @@ type RestoreToPointRequest struct {
 // then are left alone; targets created after are blanked. Non-destructive
 // (recorded as new edits). Requires PermRollbackChanges.
 //
-// POST /:ws/:id/restore  { "to_version": "v1" }  | { "to_cursor": 42 } | { "to_time": "..." }
+// POST /:ws/:id/restore-to-point  { "to_version": "v1" }  | { "to_cursor": 42 } | { "to_time": "..." }
 func (s *Server) HandleRestoreToPoint(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermRollbackChanges); err != nil {
 		return err

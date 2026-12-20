@@ -767,7 +767,7 @@ func (tb *PostgresStore) DeleteRelation(ctx context.Context, id string) error {
 			return fmt.Errorf("rows affected: %w", err)
 		}
 		if rows == 0 {
-			return fmt.Errorf("relation not found: %s", id)
+			return fmt.Errorf("relation not found: %s: %w", id, sql.ErrNoRows)
 		}
 		return nil
 	})

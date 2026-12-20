@@ -85,7 +85,7 @@ func (s *SQLiteStore) UpdateStream(ctx context.Context, st *platstore.Stream) er
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		return fmt.Errorf("stream %q not found in project %s", st.Name, st.ProjectID)
+		return fmt.Errorf("stream %q not found in project %s: %w", st.Name, st.ProjectID, sql.ErrNoRows)
 	}
 	return nil
 }
@@ -113,7 +113,7 @@ func (s *SQLiteStore) DeleteStream(ctx context.Context, projectID, name string) 
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		return fmt.Errorf("stream %q not found in project %s", name, projectID)
+		return fmt.Errorf("stream %q not found in project %s: %w", name, projectID, sql.ErrNoRows)
 	}
 
 	for _, table := range storeutil.StreamScopedTables() {
@@ -159,7 +159,7 @@ func (s *SQLiteStore) RemoveStreamMember(ctx context.Context, projectID, streamN
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		return fmt.Errorf("member %s not found in stream %s", userID, streamName)
+		return fmt.Errorf("member %s not found in stream %s: %w", userID, streamName, sql.ErrNoRows)
 	}
 	return nil
 }
@@ -208,10 +208,10 @@ func (s *SQLiteStore) LockStream(ctx context.Context, projectID, streamName, use
 		// Either not found or already locked.
 		st, err := s.GetStream(ctx, projectID, streamName)
 		if err != nil {
-			return fmt.Errorf("stream %q not found in project %s", streamName, projectID)
+			return fmt.Errorf("lock stream %q: %w", streamName, err)
 		}
 		if st.Locked {
-			return fmt.Errorf("stream %q is already locked", streamName)
+			return fmt.Errorf("stream %q is already locked: %w", streamName, platstore.ErrStreamLocked)
 		}
 	}
 	return nil
@@ -228,7 +228,7 @@ func (s *SQLiteStore) UnlockStream(ctx context.Context, projectID, streamName st
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		return fmt.Errorf("stream %q not found in project %s", streamName, projectID)
+		return fmt.Errorf("stream %q not found in project %s: %w", streamName, projectID, sql.ErrNoRows)
 	}
 	return nil
 }
@@ -296,7 +296,7 @@ func (s *SQLiteStore) DeleteStreamTag(ctx context.Context, projectID, stream, ta
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		return fmt.Errorf("tag %q not found on stream %s", tagName, stream)
+		return fmt.Errorf("tag %q on stream %s: %w", tagName, stream, platstore.ErrTagNotFound)
 	}
 	return nil
 }

@@ -194,7 +194,7 @@ func (s *SQLiteStore) DeleteProject(ctx context.Context, id string) error {
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		return fmt.Errorf("project %s not found", id)
+		return fmt.Errorf("project %s not found: %w", id, sql.ErrNoRows)
 	}
 
 	// Most of the project's content goes with it on the projects foreign key.
@@ -220,7 +220,7 @@ func (s *SQLiteStore) ArchiveProject(ctx context.Context, id string) error {
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		return fmt.Errorf("project %s not found", id)
+		return fmt.Errorf("project %s not found: %w", id, sql.ErrNoRows)
 	}
 	return nil
 }
@@ -234,7 +234,7 @@ func (s *SQLiteStore) RestoreProject(ctx context.Context, id string) error {
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		return fmt.Errorf("project %s not found", id)
+		return fmt.Errorf("project %s not found: %w", id, sql.ErrNoRows)
 	}
 	return nil
 }
@@ -506,7 +506,7 @@ func (s *SQLiteStore) DeleteItem(ctx context.Context, projectID, stream, itemNam
 		`SELECT id FROM items WHERE project_id=? AND stream=? AND name=?`,
 		projectID, stream, itemName).Scan(&itemID)
 	if errors.Is(err, sql.ErrNoRows) {
-		return fmt.Errorf("item %q not found in project %s", itemName, projectID)
+		return fmt.Errorf("item %q not found in project %s: %w", itemName, projectID, err)
 	}
 	if err != nil {
 		return fmt.Errorf("look up item %q: %w", itemName, err)
@@ -1171,8 +1171,11 @@ func (s *SQLiteStore) GetBlock(ctx context.Context, projectID, stream, blockID s
 			source_revision, source_json, properties, overlays, stored_at, updated_at
 		 FROM blocks WHERE project_id=? AND stream=? AND id=?`, projectID, stream, blockID)
 	sb, err := scanStoredBlock(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("block %s not found in project %s: %w", blockID, projectID, err)
+	}
 	if err != nil {
-		return nil, fmt.Errorf("block %s not found in project %s", blockID, projectID)
+		return nil, fmt.Errorf("read block %s: %w", blockID, err)
 	}
 	if err := bstore.HydrateOverlays(ctx, s.db.DB, "sqlite", projectID, stream, []*venue.StoredBlock{sb}); err != nil {
 		return nil, err
@@ -1510,12 +1513,19 @@ func (s *SQLiteStore) ListPendingReview(ctx context.Context, q platstore.Pending
 		scope += ` AND COALESCE(json_extract(t.target_json, '$.origin.kind'), '') IN ('` +
 			model.OriginAgent + `', '` + model.OriginAI + `')`
 		if q.CoAuthored == platstore.CoAuthoredMine {
-			scope += ` AND (SELECT h.author FROM block_history h
+			scope += ` AND (SELECT COALESCE(NULLIF(h.author, ''), h.directed_by) FROM block_history h
 				WHERE h.project_id = b.project_id AND h.stream = b.stream AND h.block_id = b.id AND h.locale = t.locale
-				  AND h.change_type IN ('target_added', 'target_modified') AND h.author <> ''
+				  AND h.change_type IN ('target_added', 'target_modified') AND (h.author <> '' OR h.directed_by <> '')
 				ORDER BY h.id DESC LIMIT 1) = ?`
 			args = append(args, q.DirectedBy)
 		}
+	}
+	// The twin of the Postgres store's selfReviewedScope.
+	if q.SelfReviewedBy != "" {
+		scope += ` AND NOT EXISTS (SELECT 1 FROM block_history s
+			WHERE s.project_id = b.project_id AND s.stream = b.stream AND s.block_id = b.id AND s.locale = t.locale
+			  AND s.change_type = '` + platstore.HistorySelfReview + `' AND s.author = ? AND s.text = t.text)`
+		args = append(args, q.SelfReviewedBy)
 	}
 
 	var total int

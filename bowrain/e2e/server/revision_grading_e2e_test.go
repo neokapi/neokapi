@@ -69,7 +69,10 @@ func TestRevisionGradingE2E(t *testing.T) {
 			}
 			status = st.Status
 			if status == "completed" || status == "failed" {
-				require.Nil(t, st.Governance, "the push's verdicts are accepted")
+				// A landed push reports the verdict time of each record it
+				// wrote; it refuses and proposes nothing.
+				require.True(t, st.Governance == nil || st.Governance.Empty(),
+					"the push's verdicts are accepted: %+v", st.Governance)
 				break
 			}
 		}

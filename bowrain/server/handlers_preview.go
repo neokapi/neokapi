@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/labstack/echo/v5"
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/editor"
 	"github.com/neokapi/neokapi/core/model"
@@ -21,12 +22,15 @@ import (
 // The response is document-derived HTML and is served sandboxed. See sandboxCSP:
 // this route sits on the authenticated /:ws group, so it shares an origin with
 // the application, and the markup it returns is reproduced verbatim from an
-// uploaded document rather than escaped — which is the feature, not an
-// oversight.
+// uploaded document rather than escaped. Reproducing the markup is the
+// feature.
 func (s *Server) HandleRenderDocumentPreview(c *echo.Context) error {
 	// Set before any branch: every response from this route is sandboxed, so
 	// the guarantee cannot be lost by an early return added later.
 	applySandboxCSP(c)
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
@@ -38,7 +42,7 @@ func (s *Server) HandleRenderDocumentPreview(c *echo.Context) error {
 
 	proj, err := s.ContentStore.GetProject(ctx, pid)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "project")
 	}
 
 	stream := streamParamWithProject(c, proj)
@@ -54,7 +58,7 @@ func (s *Server) HandleRenderDocumentPreview(c *echo.Context) error {
 	}
 
 	// 2. Fallback: generate default preview from stored BlockIndex.
-	// Skip the empty default "{}" that StoreItem sets — it produces
+	// Skip the empty default "{}" that StoreItem sets: it produces
 	// valid HTML boilerplate with no blocks, hiding the block-list fallback.
 	if item.BlockIndex != "" && item.BlockIndex != "{}" {
 		preview := editor.BuildPreviewFromBlockIndex(item.BlockIndex)
@@ -88,6 +92,9 @@ func (s *Server) HandleRenderDocumentPreview(c *echo.Context) error {
 func (s *Server) HandleRenderBlockHTML(c *echo.Context) error {
 	// Set before any branch, as in HandleRenderDocumentPreview.
 	applySandboxCSP(c)
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
