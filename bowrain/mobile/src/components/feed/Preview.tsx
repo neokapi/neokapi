@@ -7,7 +7,7 @@ import { Text, View } from "react-native";
 import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 import { useCSSVariable } from "uniwind";
 
-import { countLabel, languageLabel, stateLabel, waitsForReview } from "../../lib/feed";
+import { countLabel, languageLabel, stateLabel, parkedOutcome } from "../../lib/feed";
 import { standingLabel, termsOpLabel } from "../../lib/labels";
 import { Chip, ChipRow, PRISM_FILLS, ProgressRow, SplitBar } from "./parts";
 
@@ -89,11 +89,9 @@ function RunPreview({ entry, onOpenLanguage }: PreviewProps) {
       {standing.map((s, i) => {
         const units = Math.max(s.units ?? 0, s.produced ?? 0);
         const fraction = units > 0 ? (s.produced ?? 0) / units : s.state === "shippable" ? 1 : 0;
-        // A parked language waits for review unless the run stopped on a
-        // problem, which the card's sentence names.
-        const state = standingLabel(
-          s.state === "parked" && !waitsForReview(entry) ? "stopped" : s.state,
-        );
+        // A parked language waits on what its run waits on: review, a
+        // person, or a problem the card's sentence names.
+        const state = standingLabel(s.state === "parked" ? parkedOutcome(entry) : s.state);
         return (
           <ProgressRow
             key={s.locale}
