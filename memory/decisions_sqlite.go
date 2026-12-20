@@ -17,8 +17,8 @@ var _ DecisionHistory = (*SQLiteStore)(nil)
 // sqliteInsertDecision records one decision; a repeat of the same decision
 // matches the primary key and changes nothing.
 const sqliteInsertDecision = `INSERT INTO memory_entry_decisions
-	(entry_id, locale, unit, action, decided_by, decided_at, note, reasons, item_path, project_id)
-	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	(entry_id, locale, unit, action, decided_by, decided_at, note, reasons, item_path, project_id, pair_hash, imported, recorded_by)
+	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	ON CONFLICT DO NOTHING`
 
 // decisionExecer is a transaction, a prepared statement's owner or the
@@ -34,7 +34,8 @@ func (s stmtExecer) ExecContext(ctx context.Context, _ string, args ...any) (sql
 	return s.st.ExecContext(ctx, args...)
 }
 
-// recordDecisions records ds against entryID.
+// recordDecisions records ds against entryID. An entry write passes
+// ImportedDecisions, never the entry's own list.
 func recordDecisions(ctx context.Context, ex decisionExecer, entryID string, ds []Decision) error {
 	for _, d := range ds {
 		if _, err := insertDecision(ctx, ex, entryID, d); err != nil {
@@ -71,6 +72,9 @@ func decisionArgs(d Decision) ([]any, error) {
 	if d.DecidedAt.IsZero() {
 		return nil, fmt.Errorf("decision without a time")
 	}
+	if d.PairHash == "" {
+		return nil, fmt.Errorf("decision without a pair hash")
+	}
 	reasons, err := EncodeReasons(d.Reasons)
 	if err != nil {
 		return nil, err
@@ -78,6 +82,7 @@ func decisionArgs(d Decision) ([]any, error) {
 	return []any{
 		string(model.NormalizeLocale(d.Locale)), d.Unit, d.Action, d.DecidedBy,
 		DecisionTime(d.DecidedAt).Format(decisionTimeLayout), d.Note, reasons, d.ItemPath, d.ProjectID,
+		d.PairHash, d.Imported, d.RecordedBy,
 	}, nil
 }
 
@@ -143,9 +148,9 @@ func (tm *SQLiteStore) loadDecisions(ctx context.Context, ids []string) (map[str
 	for i, id := range ids {
 		args[i] = id
 	}
-	rows, err := tm.db.QueryContext(ctx, `SELECT entry_id, locale, unit, action, decided_by, decided_at, note, reasons, item_path, project_id
+	rows, err := tm.db.QueryContext(ctx, `SELECT entry_id, locale, unit, action, decided_by, decided_at, note, reasons, item_path, project_id, pair_hash, imported, recorded_by
 		FROM memory_entry_decisions WHERE entry_id IN (`+strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")+`)
-		ORDER BY entry_id, decided_at, action`, args...)
+		ORDER BY entry_id, decided_at, action, imported`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("load decisions: %w", err)
 	}
@@ -156,7 +161,8 @@ func (tm *SQLiteStore) loadDecisions(ctx context.Context, ids []string) (map[str
 			reasons         []byte
 			d               Decision
 		)
-		if err := rows.Scan(&eid, &locale, &d.Unit, &d.Action, &d.DecidedBy, &at, &d.Note, &reasons, &d.ItemPath, &d.ProjectID); err != nil {
+		if err := rows.Scan(&eid, &locale, &d.Unit, &d.Action, &d.DecidedBy, &at, &d.Note, &reasons, &d.ItemPath, &d.ProjectID,
+			&d.PairHash, &d.Imported, &d.RecordedBy); err != nil {
 			return nil, fmt.Errorf("scan decision: %w", err)
 		}
 		d.Locale = model.LocaleID(locale)
@@ -171,7 +177,8 @@ func (tm *SQLiteStore) loadDecisions(ctx context.Context, ids []string) (map[str
 	return out, rows.Err()
 }
 
-// attachDecisions fills each entry's history.
+// attachDecisions fills each entry's history with the decisions that judged
+// the pair it holds now.
 func (tm *SQLiteStore) attachDecisions(ctx context.Context, entries []Entry) error {
 	ids := make([]string, len(entries))
 	for i := range entries {
@@ -182,7 +189,7 @@ func (tm *SQLiteStore) attachDecisions(ctx context.Context, entries []Entry) err
 		return err
 	}
 	for i := range entries {
-		entries[i].Decisions = by[entries[i].ID]
+		entries[i].Decisions = MatchingDecisions(&entries[i], by[entries[i].ID])
 	}
 	return nil
 }

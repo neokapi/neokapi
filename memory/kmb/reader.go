@@ -97,6 +97,9 @@ func entryToModel(e *Entry) memory.Entry {
 			Unit:      d.Unit,
 			ItemPath:  d.ItemPath,
 			ProjectID: d.ProjectID,
+
+			Imported:   d.Imported,
+			RecordedBy: d.RecordedBy,
 		})
 	}
 	return out

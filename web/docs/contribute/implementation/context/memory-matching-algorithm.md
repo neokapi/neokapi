@@ -49,12 +49,25 @@ are empty when the writer did not know them.
 the item path and the project. Both stores keep the history in
 `memory_entry_decisions`, keyed by entry id with no foreign key to the entry,
 and implement `memory.DecisionHistory`: `RecordDecision` appends, and
-`Decisions` reads it whether or not the entry still exists. The primary key
-(entry, locale, unit, action, decider, instant) makes a repeated delivery a
-no-op. The instant is kept in UTC to the microsecond (`memory.DecisionTime`), so
-a decision is the same row in SQLite and PostgreSQL. A write that carries
-`Decisions` records them and removes none. `GetEntry` and `Entries` attach the
-history; lookups do not, so the matcher pays nothing for it.
+`Decisions` reads it whether or not the entry still exists. The instant is kept
+in UTC to the microsecond (`memory.DecisionTime`), so a decision is the same
+row in SQLite and PostgreSQL.
+
+Each row carries `pair_hash`, the hash of the two locales and the source and
+target text (`memory.PairHash`, derived as the content-based entry id is).
+`GetEntry` and `Entries` attach only the rows whose hash matches the pair the
+entry holds now (`memory.MatchingDecisions`), so an entry written under
+another pair's id inherits none of that pair's decisions. Lookups attach no
+history, so the matcher pays nothing for it.
+
+`RecordDecision` is the server's review path and the only writer of unmarked
+rows. A decision that arrives with an entry write (a bundle, a push, an
+import) is recorded through `memory.ImportedDecisions`: bound to the pair the
+write holds, `imported` set, and any claimed `recorded_by` dropped. Its decider
+and time stay as the writer claimed them. The primary key (entry, pair,
+locale, unit, action, decider, instant, import mark) makes a repeated delivery
+a no-op and keeps an imported row from standing in for, or blocking, the
+server's own record.
 
 Server promotion (`PromoteDecisionsToMemory`) records an approval or a
 rejection once its revision matches the stored translation, before it promotes

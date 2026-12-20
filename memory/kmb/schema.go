@@ -69,6 +69,11 @@ type Decision struct {
 	Unit      string   `json:"unit,omitempty"`
 	ItemPath  string   `json:"itemPath,omitempty"`
 	ProjectID string   `json:"projectId,omitempty"`
+	// Imported and RecordedBy say the decision came in with a write rather
+	// than from a server review. A store that reads the bundle marks every
+	// decision imported and drops the recorder, whatever these say.
+	Imported   bool   `json:"imported,omitempty"`
+	RecordedBy string `json:"recordedBy,omitempty"`
 }
 
 // EntityMapping is the wire form of memory.EntityMapping: a named entity

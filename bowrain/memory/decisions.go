@@ -15,8 +15,8 @@ var _ fw.DecisionHistory = (*PostgresStore)(nil)
 // pgInsertDecision records one decision; a repeat of the same decision
 // matches the primary key and changes nothing.
 const pgInsertDecision = `INSERT INTO memory_entry_decisions
-	(workspace_id, entry_id, locale, unit, action, decided_by, decided_at, note, reasons, item_path, project_id)
-	VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $11)
+	(workspace_id, entry_id, locale, unit, action, decided_by, decided_at, note, reasons, item_path, project_id, pair_hash, imported, recorded_by)
+	VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $11, $12, $13, $14)
 	ON CONFLICT DO NOTHING`
 
 // RecordDecision appends d to the history of entryID.
@@ -43,13 +43,17 @@ func (tm *PostgresStore) insertDecision(ctx context.Context, r storage.Runner, e
 	if d.DecidedAt.IsZero() {
 		return false, fmt.Errorf("decision without a time")
 	}
+	if d.PairHash == "" {
+		return false, fmt.Errorf("decision without a pair hash")
+	}
 	reasons, err := fw.EncodeReasons(d.Reasons)
 	if err != nil {
 		return false, err
 	}
 	res, err := r.ExecContext(ctx, pgInsertDecision,
 		tm.workspaceID, entryID, string(model.NormalizeLocale(d.Locale)), d.Unit, d.Action, d.DecidedBy,
-		fw.DecisionTime(d.DecidedAt), d.Note, reasons, d.ItemPath, d.ProjectID)
+		fw.DecisionTime(d.DecidedAt), d.Note, reasons, d.ItemPath, d.ProjectID,
+		d.PairHash, d.Imported, d.RecordedBy)
 	if err != nil {
 		return false, fmt.Errorf("insert decision: %w", err)
 	}
@@ -69,7 +73,8 @@ func (tm *PostgresStore) Decisions(ctx context.Context, entryID string) ([]fw.De
 	return by[entryID], nil
 }
 
-// attachDecisions fills each entry's history.
+// attachDecisions fills each entry's history with the decisions that judged
+// the pair it holds now.
 func (tm *PostgresStore) attachDecisions(ctx context.Context, entries []fw.Entry) error {
 	ids := make([]string, len(entries))
 	for i := range entries {
@@ -80,7 +85,7 @@ func (tm *PostgresStore) attachDecisions(ctx context.Context, entries []fw.Entry
 		return err
 	}
 	for i := range entries {
-		entries[i].Decisions = by[entries[i].ID]
+		entries[i].Decisions = fw.MatchingDecisions(&entries[i], by[entries[i].ID])
 	}
 	return nil
 }
@@ -91,9 +96,9 @@ func (tm *PostgresStore) loadDecisions(ctx context.Context, ids []string) (map[s
 	if len(ids) == 0 {
 		return out, nil
 	}
-	rows, err := tm.db.QueryContext(ctx, `SELECT entry_id, locale, unit, action, decided_by, decided_at, note, reasons, item_path, project_id
+	rows, err := tm.db.QueryContext(ctx, `SELECT entry_id, locale, unit, action, decided_by, decided_at, note, reasons, item_path, project_id, pair_hash, imported, recorded_by
 		FROM memory_entry_decisions WHERE workspace_id = $1 AND entry_id = ANY($2)
-		ORDER BY entry_id, decided_at, action`, tm.workspaceID, ids)
+		ORDER BY entry_id, decided_at, action, imported`, tm.workspaceID, ids)
 	if err != nil {
 		return nil, fmt.Errorf("load decisions: %w", err)
 	}
@@ -104,7 +109,8 @@ func (tm *PostgresStore) loadDecisions(ctx context.Context, ids []string) (map[s
 			reasons     []byte
 			d           fw.Decision
 		)
-		if err := rows.Scan(&eid, &locale, &d.Unit, &d.Action, &d.DecidedBy, &d.DecidedAt, &d.Note, &reasons, &d.ItemPath, &d.ProjectID); err != nil {
+		if err := rows.Scan(&eid, &locale, &d.Unit, &d.Action, &d.DecidedBy, &d.DecidedAt, &d.Note, &reasons, &d.ItemPath, &d.ProjectID,
+			&d.PairHash, &d.Imported, &d.RecordedBy); err != nil {
 			return nil, fmt.Errorf("scan decision: %w", err)
 		}
 		d.Locale = model.LocaleID(locale)

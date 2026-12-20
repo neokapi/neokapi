@@ -158,7 +158,10 @@ const (
 			reasons      JSONB NOT NULL DEFAULT '[]'::jsonb,
 			item_path    TEXT NOT NULL DEFAULT '',
 			project_id   TEXT NOT NULL DEFAULT '',
-			PRIMARY KEY (workspace_id, entry_id, locale, unit, action, decided_by, decided_at)
+			pair_hash    TEXT NOT NULL,
+			imported     BOOLEAN NOT NULL DEFAULT FALSE,
+			recorded_by  TEXT NOT NULL DEFAULT '',
+			PRIMARY KEY (workspace_id, entry_id, pair_hash, locale, unit, action, decided_by, decided_at, imported)
 		);
 `
 )

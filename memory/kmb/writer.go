@@ -128,6 +128,9 @@ func entryFromModel(e *memory.Entry) Entry {
 			Unit:      d.Unit,
 			ItemPath:  d.ItemPath,
 			ProjectID: d.ProjectID,
+
+			Imported:   d.Imported,
+			RecordedBy: d.RecordedBy,
 		})
 	}
 	return out

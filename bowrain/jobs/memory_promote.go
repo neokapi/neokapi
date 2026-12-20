@@ -137,7 +137,8 @@ func PromoteDecisionsToMemory(
 			}
 
 			entryID := memoryEntryID(sourceLocale, variant.Locale, sourceRuns, targetRuns)
-			recordDecision(ctx, tm, entryID, projectID, itemName, variant.Locale, d, now)
+			recordDecision(ctx, tm, entryID, memory.PairHash(sourceLocale, variant.Locale, sourceRuns, targetRuns),
+				projectID, itemName, variant.Locale, d, now)
 			if d.ReviewState == "rejected" {
 				removed, err := tm.RemoveOrigin(ctx, entryID, promotionOrigin, d.Unit)
 				if err != nil {
@@ -200,7 +201,7 @@ func PromoteDecisionsToMemory(
 // recordDecision appends d to the review history of the pair entryID names.
 // The history is the record of the verdict, so a failure to write it is
 // logged and does not hold back the promotion or the eviction.
-func recordDecision(ctx context.Context, tm PromotionMemory, entryID, projectID, itemName string, locale model.LocaleID, d venue.UnitDecision, now time.Time) {
+func recordDecision(ctx context.Context, tm PromotionMemory, entryID, pairHash, projectID, itemName string, locale model.LocaleID, d venue.UnitDecision, now time.Time) {
 	at, err := time.Parse(time.RFC3339, d.DecidedAt)
 	if err != nil {
 		at = now
@@ -219,6 +220,7 @@ func recordDecision(ctx context.Context, tm PromotionMemory, entryID, projectID,
 		Unit:      d.Unit,
 		ItemPath:  itemName,
 		ProjectID: projectID,
+		PairHash:  pairHash,
 	}); err != nil {
 		slog.WarnContext(ctx, "memory decision history write failed",
 			"project", projectID, "unit", d.Unit, "error", err)

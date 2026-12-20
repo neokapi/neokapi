@@ -265,4 +265,8 @@ func TestPromotionKeepsEveryDecisionAfterTheEntryIsEvicted(t *testing.T) {
 	assert.Equal(t, priorUnit, history[1].Unit)
 	assert.Equal(t, model.LocaleID("fr"), history[1].Locale)
 	assert.Equal(t, time.Date(2026, 12, 20, 11, 0, 0, 0, time.UTC), history[1].DecidedAt)
+	for _, d := range history {
+		assert.False(t, d.Imported, "the review path records server decisions")
+		assert.Equal(t, memory.PairHash("en", "fr", src.Runs, localeTargetRuns(b, "fr")), d.PairHash)
+	}
 }

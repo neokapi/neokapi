@@ -207,7 +207,8 @@ var (
 	}
 
 	// memoryEntryDecisions is the review history of a pair: one row per
-	// approval or rejection, keyed by the content-derived entry id. It has no
+	// approval or rejection, filed under the entry id and bound to the pair's
+	// content. It has no
 	// foreign key to the entries table on purpose. A rejection can evict the
 	// entry, and the record of who rejected it stays.
 	//
@@ -226,8 +227,19 @@ var (
 			{Name: "reasons", SQLite: "TEXT NOT NULL DEFAULT '[]'", PG: "JSONB NOT NULL DEFAULT '[]'::jsonb"},
 			{Name: "item_path", SQLite: "TEXT NOT NULL DEFAULT ''", PG: "TEXT NOT NULL DEFAULT ''"},
 			{Name: "project_id", SQLite: "TEXT NOT NULL DEFAULT ''", PG: "TEXT NOT NULL DEFAULT ''"},
+			// pair_hash is the content of the pair the decision judged
+			// (memory.PairHash). An entry shows only the rows whose hash
+			// matches what it holds now.
+			{Name: "pair_hash", SQLite: "TEXT NOT NULL", PG: "TEXT NOT NULL"},
+			// imported marks a row that arrived with an entry write rather
+			// than from the server's review path, and recorded_by is who
+			// recorded it, kept apart from the decider it claims.
+			{Name: "imported", SQLite: "INTEGER NOT NULL DEFAULT 0", PG: "BOOLEAN NOT NULL DEFAULT FALSE"},
+			{Name: "recorded_by", SQLite: "TEXT NOT NULL DEFAULT ''", PG: "TEXT NOT NULL DEFAULT ''"},
 		},
-		PK: []string{"entry_id", "locale", "unit", "action", "decided_by", "decided_at"},
+		// The pair and the import mark are in the key, so a row an import
+		// wrote can never stand in for, or block, the server's own record.
+		PK: []string{"entry_id", "pair_hash", "locale", "unit", "action", "decided_by", "decided_at", "imported"},
 	}
 )
 

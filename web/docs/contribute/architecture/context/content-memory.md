@@ -68,9 +68,13 @@ both, so the memory keeps them after the block itself is deleted.
 
 An entry also has a review history: every approval and rejection of the pair,
 with who decided, when, the note and the reason codes, the block and its file.
-The history is keyed by the entry id and is never removed with the entry, so a
-rejection that evicts a pair leaves the record of who rejected it. A decision
-delivered twice is recorded once. Reading one entry, or every entry for an
+The history is filed under the entry id and is never removed with the entry, so a
+rejection that evicts a pair leaves the record of who rejected it. Each
+decision is bound to the content of the pair it judged, and an entry shows
+only the decisions about the pair it holds now. Only the server's review path
+records a decision as its own; a decision carried in by a bundle or a push is
+kept marked as imported, with the decider it claims. A decision delivered
+twice is recorded once. Reading one entry, or every entry for an
 export, returns its history; a lookup does not. One
 translation is one entry. Each path that learns it adds an origin to that entry instead of a
 second entry. Locales are stored in canonical BCP-47 form, so `nb_NO` and
