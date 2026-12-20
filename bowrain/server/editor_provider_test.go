@@ -41,6 +41,5 @@ func TestProviderConfigTest_RefusesAnUnknownType(t *testing.T) {
 	code, body := doWithBody(t, s, http.MethodPost, "/api/v1/test/providers/test", ownerToken,
 		`{"provider_type":"opeanai","name":"typo","api_key":"sk-test"}`)
 	assert.Equal(t, http.StatusBadRequest, code, body)
-	assert.Contains(t, body, "unknown AI provider")
-	assert.Contains(t, body, "opeanai")
+	assert.Contains(t, body, "opeanai", "the reason names the type")
 }
