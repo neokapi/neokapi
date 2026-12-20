@@ -115,6 +115,11 @@ type ContextObserveRequest struct {
 	// RFC3339 instant each, valid_from inclusive and valid_to exclusive.
 	ValidFrom string
 	ValidTo   string
+	// Import marks an observation that records context arriving from
+	// elsewhere, such as a workspace's terminology on a pull. The record is
+	// provenance (contextop.Record.Provenance): the log keeps it, and no
+	// reader offers it as a rule to keep.
+	Import *contextop.ImportSource
 }
 
 // ContextCorrectRequest records that someone changed wording at a location. A
@@ -395,6 +400,7 @@ func (a *App) RecordContextObservation(ctx context.Context, req ContextObserveRe
 		Subject:  subject,
 		Evidence: req.Evidence,
 		Note:     note,
+		Import:   req.Import,
 	}, req.Evidence)
 	if stamped.Scope, err = s.submittedScope(stamped.Scope, req.Point, req.ValidFrom, req.ValidTo); err != nil {
 		return ContextOperation{}, err
