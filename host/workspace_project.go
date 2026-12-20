@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -164,6 +165,10 @@ func collectProjectSources(pkg *kpz.Package, layout project.Layout, withSource b
 	if err != nil {
 		return err
 	}
+	// A source extracted more than once has a skeleton in each batch, and the
+	// newest describes the source as it stands. Batches are listed by their
+	// random ids, so they are taken newest first, by when each was written.
+	slices.SortStableFunc(manifests, newestManifestFirst)
 	extractions := layout.ExtractionsDir()
 	seen := make(map[string]bool) // source rel path → already added
 	for _, m := range manifests {
@@ -206,6 +211,17 @@ func collectProjectSources(pkg *kpz.Package, layout project.Layout, withSource b
 		}
 	}
 	return nil
+}
+
+// newestManifestFirst orders extraction manifests newest first by CreatedAt,
+// an RFC 3339 UTC time, which sorts as text. Batches written in the same
+// second, or with no time, are ordered by batch id so the order is the same
+// on every run.
+func newestManifestFirst(a, b *project.ExtractionManifest) int {
+	if c := strings.Compare(b.CreatedAt, a.CreatedAt); c != 0 {
+		return c
+	}
+	return strings.Compare(a.BatchID, b.BatchID)
 }
 
 // RunUnpack rehydrates a project's working state from a .kpz snapshot into
@@ -598,6 +614,7 @@ func unpackSkeletons(layout project.Layout, skels []kpz.SkeletonDoc) error {
 	return project.SaveExtractionManifest(layout, &project.ExtractionManifest{
 		BatchID:   batch,
 		Generator: project.ExtractionGenerator{ID: "kapi"},
+		CreatedAt: time.Now().UTC().Format(time.RFC3339),
 		Pairs:     []project.ExtractionPair{{Files: files}},
 	})
 }

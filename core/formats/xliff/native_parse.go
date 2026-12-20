@@ -295,6 +295,14 @@ func appendInlines(runs *[]model.Run, textBuf *strings.Builder, flushText func()
 			}})
 			appendSubTexts(runs, subs)
 
+		case in.X != nil && AttrLookup(in.X.Attrs, "xid") != "":
+			// An <x> with an xid references the unit holding a sub-flow.
+			flushText()
+			*runs = append(*runs, model.Run{Sub: &model.SubRun{
+				ID: AttrLookup(in.X.Attrs, "id"), Ref: AttrLookup(in.X.Attrs, "xid"),
+				Equiv: AttrLookup(in.X.Attrs, "equiv-text"),
+			}})
+
 		case in.X != nil:
 			flushText()
 			*runs = append(*runs, model.Run{Ph: &model.PlaceholderRun{

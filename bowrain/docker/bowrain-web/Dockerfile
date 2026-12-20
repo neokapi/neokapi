@@ -6,7 +6,7 @@
 # Run:    docker run -p 3000:80 bowrain-web
 
 # ── Stage 1: Build web UI ──────────────────────────────────────────────────
-FROM node:24-slim AS web-builder
+FROM node:24-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS web-builder
 WORKDIR /src
 ENV CI=true
 
@@ -85,7 +85,7 @@ RUN --mount=type=cache,id=bowrain-web-pnpm-store,target=/pnpm-store,sharing=lock
     && find /src -name node_modules -type d -prune -exec rm -rf {} +
 
 # ── Stage 2: Serve with nginx ──────────────────────────────────────────────
-FROM nginx:1-alpine
+FROM nginx:1-alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8
 # The base tag can lag Alpine's security fixes by weeks (libxml2 2.13.9-r3 was
 # out while nginx:1-alpine still carried r2), so each build takes them.
 RUN apk upgrade --no-cache && rm /etc/nginx/conf.d/default.conf

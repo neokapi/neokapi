@@ -83,9 +83,12 @@ A push can also mark a held row. That mark returns the row to
 
 A translation job that fails on an account-level refusal of the platform's AI
 key (`resilience.FailurePlatformAI`) holds its run's work instead of failing
-it: the run's unstarted jobs are withdrawn, the rows are held with
-`ai_unavailable`, the run parks, and the worker records a suspected outage
-(`convergence_outage.go`).
+it: the rows are held with `ai_unavailable`, the run parks, and the worker
+records a suspected outage (`convergence_outage.go`). The run's queued jobs
+still run their content-memory step. Each one then stops before its AI step,
+because another job of its batch was refused (`jobs.refusedInBatch`), and
+ends failed with that job's class. A job that a later run joins takes that
+run's batch, so the released pass drafts what content memory did not cover.
 
 The monitor ticks every 15 seconds on each server. One server per tick
 confirms a suspicion with a probe, alerts the operators once per outage after

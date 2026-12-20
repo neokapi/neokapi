@@ -17,18 +17,21 @@ import (
 // sets each entry's Dirty count.
 // Any failure degrades to a one-line stderr warning and leaves the local
 // listing intact: ls must never fail on a server hiccup. Mirrors
-// appendServerStatus under `kapi status`.
+// appendServerStatus under `kapi status`. A connected project that no
+// installed plugin serves gets the same line, naming the plugin to install,
+// so the listing does not leave the standing out without a reason.
 func (a *App) MergeServerLs(cmd Command, recipePath string, proj *project.KapiProject, out *output.LsOutput, paths []string) {
-	if _, ok := proj.Venue(); !ok {
+	binding, ok := serverBinding(proj)
+	if !ok {
 		return
 	}
-	if a.PluginHost == nil {
+	if problem := a.serverPluginProblem(serverLsCommand, binding.Key); problem != "" {
+		if !a.Quiet {
+			fmt.Fprintf(cmd.ErrOrStderr(), "warning: no per-file sync standing: %s\n", problem)
+		}
 		return
 	}
-	route := a.PluginHost.CommandRoute("server-ls")
-	if route == nil {
-		return
-	}
+	route := a.PluginHost.CommandRoute(serverLsCommand)
 	raw, err := route.CaptureStdout(cmd.Context(), append([]string{"--json", "--project=" + recipePath}, serverLsArgs(out, paths)...)...)
 	if err != nil {
 		if !a.Quiet {
@@ -59,6 +62,9 @@ func (a *App) MergeServerLs(cmd Command, recipePath string, proj *project.KapiPr
 	}
 	out.HasSync = true
 }
+
+// serverLsCommand is the plugin plumbing that reports per-file sync standing.
+const serverLsCommand = "server-ls"
 
 // serverLsArgMax bounds the bytes of file paths handed to server-ls on its
 // command line, under the smallest limit a platform puts on one (Windows takes

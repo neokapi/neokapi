@@ -100,6 +100,17 @@ func TestBlockRuleMatchesSignals(t *testing.T) {
 	assert.False(t, BlockRule{}.Matches(BlockRef{Key: "x"}), "a rule naming neither keys nor signals matches nothing")
 }
 
+// A string seen in several places holds each place on a line of its own, and
+// a signal matches it when any line matches. A glob still never spans lines.
+func TestBlockRuleMatchesAnyLineOfASignal(t *testing.T) {
+	r := BlockRule{Signals: map[string]string{"render.location": "settings/*"}}
+	seen := map[string]string{"render.location": "projects/$projectId/main\nsettings/account/main"}
+	assert.True(t, r.Matches(BlockRef{Key: "save", Props: seen}), "the second line matches")
+	assert.False(t, r.Matches(BlockRef{Key: "save", Props: map[string]string{"render.location": "projects/main\nhome/main"}}))
+	assert.False(t, BlockRule{Signals: map[string]string{"render.location": "projects/*settings/*"}}.Matches(BlockRef{Key: "save", Props: seen}),
+		"a glob matches within one line")
+}
+
 // A selector's signals are in the point's fingerprint, so changing what a
 // selector matches by moves the fingerprint.
 func TestBlockRuleSignalsFoldIntoTheFingerprint(t *testing.T) {

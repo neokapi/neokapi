@@ -30,6 +30,14 @@ func TestParseRepo(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, Repo{Host: "gitlab.example.com", Path: "group/sub/site"}, r)
 
+	r, err = ParseRepo("https://ghe.example.com:8443/acme/site.git")
+	require.NoError(t, err)
+	assert.Equal(t, Repo{Host: "ghe.example.com:8443", Path: "acme/site"}, r, "a non-standard port stays on the host")
+
+	r, err = ParseRepo("https://github.com:443/acme/site")
+	require.NoError(t, err)
+	assert.Equal(t, Repo{Host: "github.com", Path: "acme/site"}, r, "the port https implies is dropped")
+
 	_, err = ParseRepo("git@github.com:acme/site.git")
 	require.Error(t, err, "ssh URLs cannot carry token auth or API calls")
 
@@ -186,4 +194,19 @@ func TestParsePushEvent(t *testing.T) {
 
 	_, ok = ParsePushEvent(KindGitHub, []byte(`not json`))
 	assert.False(t, ok)
+}
+
+// The API of a forge on a non-standard port is called on that port.
+func TestForgeAPI_KeepsTheRepoPort(t *testing.T) {
+	r, err := ParseRepo("https://ghe.example.com:8443/acme/site")
+	require.NoError(t, err)
+	assert.Equal(t, "https://ghe.example.com:8443/api/v3", (&githubClient{}).api(r.Host))
+
+	r, err = ParseRepo("https://gitlab.example.com:8443/group/site")
+	require.NoError(t, err)
+	assert.Equal(t, "https://gitlab.example.com:8443/api/v4", (&gitlabClient{}).api(r.Host))
+
+	r, err = ParseRepo("https://github.com:443/acme/site")
+	require.NoError(t, err)
+	assert.Equal(t, "https://api.github.com", (&githubClient{}).api(r.Host))
 }

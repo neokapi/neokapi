@@ -66,3 +66,52 @@ func renamedJSONKeyError(dst any, values map[string]any) error {
 	}
 	return nil
 }
+
+// StringList reads the value of a list-of-strings config key as decoded from
+// YAML or JSON ([]any of strings), or as set from Go ([]string). A key with no
+// value (nil) is an empty list. Anything else is an error naming the key, and
+// the index of an item that is not a string.
+func StringList(key string, val any) ([]string, error) {
+	switch v := val.(type) {
+	case nil:
+		return nil, nil
+	case []string:
+		return v, nil
+	case []any:
+		out := make([]string, 0, len(v))
+		for i, item := range v {
+			s, ok := item.(string)
+			if !ok {
+				return nil, fmt.Errorf("%s[%d]: expected a string, got %T", key, i, item)
+			}
+			out = append(out, s)
+		}
+		return out, nil
+	default:
+		return nil, fmt.Errorf("%s: expected a string list, got %T", key, val)
+	}
+}
+
+// CodeFinderRules reads a code_finder_rules value: a string list (StringList),
+// or the form the Okapi bridge sends, a map of `count` and `rule0`, `rule1`
+// and so on.
+func CodeFinderRules(key string, val any) ([]string, error) {
+	m, ok := val.(map[string]any)
+	if !ok {
+		return StringList(key, val)
+	}
+	count := 0
+	switch v := m["count"].(type) {
+	case int:
+		count = v
+	case float64:
+		count = int(v)
+	}
+	var rules []string
+	for i := range count {
+		if rule, ok := m[fmt.Sprintf("rule%d", i)].(string); ok {
+			rules = append(rules, rule)
+		}
+	}
+	return rules, nil
+}

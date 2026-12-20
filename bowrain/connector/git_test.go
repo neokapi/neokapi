@@ -20,12 +20,15 @@ func TestGitValidateRepoURL(t *testing.T) {
 		// Valid forms.
 		{"https", "https://github.com/org/repo.git", false},
 		{"https no .git", "https://github.com/org/repo", false},
-		{"ssh scheme", "ssh://git@github.com/org/repo.git", false},
-		{"ssh scheme with port", "ssh://git@github.com:22/org/repo.git", false},
-		{"git scheme", "git://github.com/org/repo.git", false},
-		{"scp-like github", "git@github.com:org/repo.git", false},
-		{"scp-like custom host", "user@host.example.com:path/to/repo", false},
+		{"https with port", "https://ghe.example.com:8443/org/repo.git", false},
 		{"https uppercase scheme", "HTTPS://github.com/org/repo.git", false},
+
+		// Transports whose destination the connector cannot pin.
+		{"ssh scheme", "ssh://git@github.com/org/repo.git", true},
+		{"ssh scheme with port", "ssh://git@github.com:22/org/repo.git", true},
+		{"git scheme", "git://github.com/org/repo.git", true},
+		{"scp-like github", "git@github.com:org/repo.git", true},
+		{"scp-like custom host", "user@host.example.com:path/to/repo", true},
 
 		// Disallowed transports / RCE vectors.
 		{"ext transport", "ext::sh -c 'touch /tmp/pwned'", true},
@@ -136,34 +139,29 @@ func TestNewGitConnectorAcceptsSafeConfig(t *testing.T) {
 	assert.Equal(t, "feature/x", c.branch)
 }
 
-// TestNewGitConnectorHardeningConfig: the shallow / no-redirect knobs used by
-// one-shot harvesters (the context scan) parse into the expected clone behavior
-// and stay off by default.
+// TestNewGitConnectorHardeningConfig: the shallow knob used by one-shot
+// harvesters (the context scan) parses into the expected clone behavior and
+// stays off by default.
 func TestNewGitConnectorHardeningConfig(t *testing.T) {
 	reg := registry.NewFormatRegistry()
 
 	hardened, err := NewGitConnector(reg, map[string]string{
-		"repo":                  "https://github.com/org/repo.git",
-		"shallow":               "true",
-		"http_follow_redirects": "false",
+		"repo":    "https://github.com/org/repo.git",
+		"shallow": "true",
 	})
 	require.NoError(t, err)
 	assert.True(t, hardened.shallow)
-	assert.True(t, hardened.noRedirects)
-	assert.Equal(t, []string{"-c", "http.followRedirects=false"}, hardened.globalArgs())
 
 	plain, err := NewGitConnector(reg, map[string]string{
 		"repo": "https://github.com/org/repo.git",
 	})
 	require.NoError(t, err)
 	assert.False(t, plain.shallow)
-	assert.False(t, plain.noRedirects)
-	assert.Nil(t, plain.globalArgs())
 }
 
 // TestNewGitConnectorDefaultPatterns: the default content globs include
 // Markdown/MDX (drill finding: a README/docs repository ingested zero
-// content), and they match at any depth — including the repository root —
+// content), and they match at any depth, including the repository root,
 // under the shared doublestar semantics.
 func TestNewGitConnectorDefaultPatterns(t *testing.T) {
 	reg := registry.NewFormatRegistry()
@@ -174,8 +172,8 @@ func TestNewGitConnectorDefaultPatterns(t *testing.T) {
 	assert.Equal(t, forge.DefaultContentPatterns(), c.patterns)
 
 	for _, path := range []string{
-		"README.md",                // root file — filepath.Match missed this
-		"docs/guide/intro.mdx",     // deep file — filepath.Match missed this too
+		"README.md",                // root file: filepath.Match missed this
+		"docs/guide/intro.mdx",     // deep file: filepath.Match missed this too
 		"src/locales/en.json",      // nested catalog
 		"index.html",               // root html
 		"i18n/messages.properties", // properties bundle
@@ -190,7 +188,7 @@ func TestNewGitConnectorDefaultsBranchToMain(t *testing.T) {
 	reg := registry.NewFormatRegistry()
 
 	c, err := NewGitConnector(reg, map[string]string{
-		"repo": "git@github.com:org/repo.git",
+		"repo": "https://github.com/org/repo.git",
 	})
 	require.NoError(t, err)
 	require.NotNil(t, c)
@@ -206,8 +204,10 @@ func TestGitRemoteCommandCarriesAuthEnv(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewGitConnector: %v", err)
 	}
+	fakeGitDNS(t)
 
-	cmd := c.remoteGitCommand(context.Background(), "fetch")
+	cmd, err := c.remoteGitCommand(context.Background(), "https://"+publicGitHost+"/example/repo.git", "fetch")
+	require.NoError(t, err)
 	for _, e := range cmd.Env {
 		if strings.HasPrefix(e, "GIT_CONFIG_KEY_0=") {
 			t.Fatalf("auth env present before SetAuthEnv: %s", e)
@@ -219,7 +219,8 @@ func TestGitRemoteCommandCarriesAuthEnv(t *testing.T) {
 		"GIT_CONFIG_KEY_0=http.extraHeader",
 		"GIT_CONFIG_VALUE_0=Authorization: Basic abc",
 	})
-	cmd = c.remoteGitCommand(context.Background(), "fetch")
+	cmd, err = c.remoteGitCommand(context.Background(), "https://"+publicGitHost+"/example/repo.git", "fetch")
+	require.NoError(t, err)
 	var found bool
 	for _, e := range cmd.Env {
 		if e == "GIT_CONFIG_VALUE_0=Authorization: Basic abc" {
