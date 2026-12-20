@@ -84,17 +84,6 @@ func modelDrafted(b *model.Block, locale model.LocaleID) bool {
 	return false
 }
 
-// only returns the blocks of stored the recheck alone owes.
-func (r *recheckDrafts) only(stored []*venue.StoredBlock) []*venue.StoredBlock {
-	var out []*venue.StoredBlock
-	for _, sb := range stored {
-		if sb != nil && sb.Block != nil && r.failing[sb.Block.ID] {
-			out = append(out, sb)
-		}
-	}
-	return out
-}
-
 // redraftable is the checks a redraft is held to: every check at the point
 // except the unresolved voice binding, which no draft changes (Redraftable).
 func (r *recheckDrafts) redraftable() PointChecks {

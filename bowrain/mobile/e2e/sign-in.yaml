@@ -37,6 +37,11 @@ appId: cloud.bowrain.app
     timeout: 30000
 - tapOn: "Email"
 - inputText: ${USERNAME || 'e2e-reviewer@example.com'}
+# Close the keyboard before moving to the next field. On iOS 27.2 the
+# keyboard's toolbar takes a tap aimed at "Password", focus stays in "Email",
+# and the password lands there. Maestro's hideKeyboard does not close a web
+# page's keyboard on iOS, so the flow taps the page heading.
+- tapOn: "Sign in to your account"
 - tapOn: "Password"
 - inputText: ${PASSWORD || 'e2e-password'}
 # Return submits the form. On iOS 26.2 the keyboard's floating toolbar sits
