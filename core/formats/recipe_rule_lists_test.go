@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -59,12 +60,13 @@ func codeFinderRules(t *testing.T, cfg any) []string {
 // the decoder holds a list as []any.
 func TestRecipe_CodeFinderRulesReachEveryFormat(t *testing.T) {
 	formatsWithRules := []string{"csv", "html", "json", "markdown", "po", "properties", "tmx", "xliff", "xliff2", "xml", "yaml"}
-	recipe := "version: v1\nname: rules\ndefaults:\n  source_language: en\n  target_languages: [fr]\ncollections:\n  - name: all\n    content:\n"
+	var recipe strings.Builder
+	recipe.WriteString("version: v1\nname: rules\ndefaults:\n  source_language: en\n  target_languages: [fr]\ncollections:\n  - name: all\n    content:\n")
 	for _, name := range formatsWithRules {
-		recipe += "      - path: \"" + name + "/**\"\n        format:\n          name: " + name +
-			"\n          config:\n            use_code_finder: true\n            code_finder_rules:\n              - \"\\\\{[a-z]+\\\\}\"\n              - \"%s\"\n"
+		recipe.WriteString("      - path: \"" + name + "/**\"\n        format:\n          name: " + name +
+			"\n          config:\n            use_code_finder: true\n            code_finder_rules:\n              - \"\\\\{[a-z]+\\\\}\"\n              - \"%s\"\n")
 	}
-	configs, errs := recipeReaders(t, recipe)
+	configs, errs := recipeReaders(t, recipe.String())
 	for _, name := range formatsWithRules {
 		t.Run(name, func(t *testing.T) {
 			require.NoError(t, errs[name+"/**"], "the format reads its recipe configuration")
