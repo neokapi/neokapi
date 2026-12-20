@@ -1,6 +1,8 @@
 package project
 
 import (
+	"strings"
+
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
 )
@@ -10,7 +12,8 @@ import (
 // when unset), defaults.translate_after (written when unset) and the term rules
 // the recipe declares ("" when it declares none). Sending the default for an
 // unset key is what returns the venue to the default when a recipe drops a
-// setting it used to declare.
+// setting it used to declare. The frozen languages travel as one
+// comma-joined list, "" when the recipe declares none.
 //
 // root is the recipe's directory, which a `flows_dir:` holding flow steps with
 // term rules is relative to.
@@ -29,9 +32,14 @@ func (r *Recipe) ProjectSettings(root string) (venue.ProjectSettings, error) {
 	if err != nil {
 		return nil, err
 	}
+	frozen := make([]string, 0, len(r.Defaults.FrozenLanguages))
+	for _, l := range r.Defaults.ResolvedFrozenLanguages() {
+		frozen = append(frozen, string(l))
+	}
 	return venue.ProjectSettings{
-		venue.SettingConvergePolicy: string(r.Server.ResolvedConverge()),
-		venue.SettingTranslateAfter: string(translateAfter),
-		venue.SettingTermRules:      termRules,
+		venue.SettingConvergePolicy:  string(r.Server.ResolvedConverge()),
+		venue.SettingTranslateAfter:  string(translateAfter),
+		venue.SettingTermRules:       termRules,
+		venue.SettingFrozenLanguages: strings.Join(frozen, ","),
 	}, nil
 }
