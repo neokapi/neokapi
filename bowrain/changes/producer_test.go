@@ -9,6 +9,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/changes"
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/venue"
 )
 
 // A job's tool drafts translations; the producer commits them as the tool's
@@ -239,4 +240,223 @@ func TestProducer_RemovesTheAnnotationsAToolRemoved(t *testing.T) {
 	require.Len(t, after["two"].AltTranslations(), 1, "a block whose content moved since the read keeps what it holds")
 	assert.Equal(t, "Kandidat two", model.RunsText(after["two"].AltTranslations()[0].Target))
 	require.Len(t, after["three"].AltTranslations(), 1, "a block the pass did not run over keeps its annotation")
+}
+
+// A tool's output is never a verdict, whichever job's tool produced it: a
+// content-memory recycle that hands back French marked approved lands at
+// translated, its wording over an approved translation is kept out, and the
+// producer counts what it kept.
+func TestProducer_HoldsAToolsDraftsBelowAVerdict(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	rows, err := f.store.ItemBlocks(ctx, f.project.ID, "main", "a.json", nil)
+	require.NoError(t, err)
+	for _, sb := range rows {
+		if sb.SourceID == "one" {
+			sb.Block.SetEditionStatus(model.Variant("fr"), model.Status(model.TargetStatusEstablished))
+			require.NoError(t, f.store.StoreBlocksForItem(ctx, f.project.ID, "main", "a.json", []*model.Block{sb.Block}))
+		}
+	}
+	rows, err = f.store.ItemBlocks(ctx, f.project.ID, "main", "a.json", nil)
+	require.NoError(t, err)
+
+	p := changes.NewProducer(f.store, f.project, "main", nil, nil)
+	p.Read(rows)
+	for _, sb := range rows {
+		sb.Block.SetTargetText("fr", "Recycle "+sb.Block.SourceText())
+		sb.Block.StampTargetProvenance("fr", model.TargetStatusEstablished, model.Origin{Kind: model.OriginMemory})
+	}
+	_, err = p.Commit(ctx, "memory-translate", []*model.Block{rows[0].Block, rows[1].Block})
+	require.NoError(t, err)
+	assert.Equal(t, 1, p.Kept())
+
+	after, err := f.store.ItemBlocks(ctx, f.project.ID, "main", "a.json", nil)
+	require.NoError(t, err)
+	for _, sb := range after {
+		fr, _ := sb.Block.Edition(model.Variant("fr"))
+		switch sb.SourceID {
+		case "one":
+			assert.Equal(t, "Premier", model.RunsText(fr.Runs), "the approved translation stays")
+			assert.Equal(t, model.Status(model.TargetStatusEstablished), fr.Status)
+		case "two":
+			assert.Equal(t, "Recycle Second", model.RunsText(fr.Runs))
+			assert.Equal(t, model.Status(model.TargetStatusTranslated), fr.Status, "a draft is not a verdict")
+		}
+	}
+}
+
+// approveOne approves block one's French and German translations and returns
+// the item's rows as the store now holds them.
+func approveOne(t *testing.T, f *fixture) []*venue.StoredBlock {
+	t.Helper()
+	ctx := t.Context()
+	rows, err := f.store.ItemBlocks(ctx, f.project.ID, "main", "a.json", nil)
+	require.NoError(t, err)
+	for _, sb := range rows {
+		if sb.SourceID == "one" {
+			sb.Block.SetTargetText("de", "Erstens")
+			sb.Block.SetEditionStatus(model.Variant("fr"), model.Status(model.TargetStatusEstablished))
+			sb.Block.SetEditionStatus(model.Variant("de"), model.Status(model.TargetStatusEstablished))
+			require.NoError(t, f.store.StoreBlocksForItem(ctx, f.project.ID, "main", "a.json", []*model.Block{sb.Block}))
+		}
+	}
+	rows, err = f.store.ItemBlocks(ctx, f.project.ID, "main", "a.json", nil)
+	require.NoError(t, err)
+	return rows
+}
+
+func editionOf(t *testing.T, f *fixture, unit string, locale model.LocaleID) model.Edition {
+	t.Helper()
+	rows, err := f.store.ItemBlocks(t.Context(), f.project.ID, "main", "a.json", nil)
+	require.NoError(t, err)
+	for _, sb := range rows {
+		if sb.SourceID == unit {
+			e, ok := sb.Block.Edition(model.Variant(locale))
+			require.True(t, ok, "%s holds %s", unit, locale)
+			return e
+		}
+	}
+	t.Fatalf("no block %s", unit)
+	return model.Edition{}
+}
+
+// A draft that leaves an approved translation out has replaced it as much as
+// one that rewrites it: the approved translation is kept.
+func TestProducer_KeepsAnApprovedTranslationADraftLeavesOut(t *testing.T) {
+	f := newFixture(t)
+	rows := approveOne(t, f)
+	p := changes.NewProducer(f.store, f.project, "main", nil, nil)
+	p.Read(rows)
+	var one *model.Block
+	for _, sb := range rows {
+		if sb.SourceID == "one" {
+			one = sb.Block
+		}
+	}
+	require.True(t, one.RemoveEdition(model.Variant("fr")))
+	_, err := p.Commit(t.Context(), "memory-translate", []*model.Block{one})
+	require.NoError(t, err)
+	assert.Equal(t, 1, p.Kept())
+	fr := editionOf(t, f, "one", "fr")
+	assert.Equal(t, "Premier", model.RunsText(fr.Runs))
+	assert.Equal(t, model.Status(model.TargetStatusEstablished), fr.Status)
+}
+
+// A tool that returns an approved translation's wording at a lower status,
+// or with another origin or score, would withdraw the approval: the approved
+// translation is kept as the job read it.
+func TestProducer_KeepsAnApprovalADraftWouldLower(t *testing.T) {
+	cases := map[string]func(e *model.Edition){
+		"at draft":       func(e *model.Edition) { e.Status = model.Status(model.TargetStatusDraft) },
+		"at translated":  func(e *model.Edition) { e.Status = model.Status(model.TargetStatusTranslated) },
+		"another origin": func(e *model.Edition) { e.Origin = model.Origin{Kind: model.OriginAI, Engine: "other"} },
+		"another score":  func(e *model.Edition) { e.Score = 0.3 },
+	}
+	for name, lower := range cases {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			rows := approveOne(t, f)
+			before := editionOf(t, f, "one", "fr")
+			p := changes.NewProducer(f.store, f.project, "main", nil, nil)
+			p.Read(rows)
+			var one *model.Block
+			for _, sb := range rows {
+				if sb.SourceID == "one" {
+					one = sb.Block
+				}
+			}
+			e, ok := one.TargetEdition("fr")
+			require.True(t, ok)
+			lower(&e)
+			one.SetEdition(model.Variant("fr"), e)
+			_, err := p.Commit(t.Context(), "memory-translate", []*model.Block{one})
+			require.NoError(t, err)
+			assert.Equal(t, 1, p.Kept())
+			fr := editionOf(t, f, "one", "fr")
+			assert.Equal(t, "Premier", model.RunsText(fr.Runs))
+			assert.Equal(t, model.Status(model.TargetStatusEstablished), fr.Status, "the approval stands")
+			assert.Equal(t, before.Origin, fr.Origin)
+			assert.InDelta(t, before.Score, fr.Score, 0)
+		})
+	}
+}
+
+// A re-draft names one edition. Its draft replaces that approved translation;
+// the block's other approved translations are kept.
+func TestProducer_ARedraftReplacesOnlyTheEditionItNames(t *testing.T) {
+	f := newFixture(t)
+	rows := approveOne(t, f)
+	p := changes.NewProducer(f.store, f.project, "main", nil, nil)
+	p.Read(rows)
+	var one *model.Block
+	for _, sb := range rows {
+		if sb.SourceID == "one" {
+			one = sb.Block
+		}
+	}
+	p.Redraft(one.ID, model.Variant("fr"))
+	one.SetTargetText("fr", "Le premier")
+	one.SetTargetText("de", "Der erste")
+	_, err := p.Commit(t.Context(), "translate", []*model.Block{one})
+	require.NoError(t, err)
+	assert.Equal(t, 1, p.Kept(), "the German translation nobody asked to redraft is kept")
+	fr := editionOf(t, f, "one", "fr")
+	assert.Equal(t, "Le premier", model.RunsText(fr.Runs))
+	assert.Equal(t, model.Status(model.TargetStatusTranslated), fr.Status)
+	de := editionOf(t, f, "one", "de")
+	assert.Equal(t, "Erstens", model.RunsText(de.Runs))
+	assert.Equal(t, model.Status(model.TargetStatusEstablished), de.Status)
+}
+
+// denyGerman permits everything but a write to the German edition.
+type denyGerman struct{}
+
+func (denyGerman) Permit(_ change.Actor, _ *change.Set, op change.Op) *change.Error {
+	if op.At.Edition.Locale == "de" {
+		return &change.Error{Code: change.CodeNotPermitted, Message: "no German"}
+	}
+	return nil
+}
+
+// A producer judged on someone's behalf writes what the judge permits and
+// leaves out the rest, content and metadata alike, counting what it left out.
+func TestProducer_JudgedLeavesOutWhatTheJudgeRefuses(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	rows, err := f.store.ItemBlocks(ctx, f.project.ID, "main", "a.json", nil)
+	require.NoError(t, err)
+	require.Len(t, rows, 2)
+
+	p := changes.NewProducer(f.store, f.project, "main", nil, nil)
+	p.JudgeBy(&changes.Judge{
+		Policy: denyGerman{},
+		Meta: func(_, _ string, m changes.BlockMeta) *change.Error {
+			if len(m.Set) > 0 {
+				return &change.Error{Code: change.CodeNotPermitted, Message: "no properties"}
+			}
+			return nil
+		},
+	})
+	p.Read(rows)
+	byKey := map[string]*model.Block{}
+	for _, sb := range rows {
+		byKey[sb.SourceID] = sb.Block
+	}
+	byKey["one"].SetTargetText("de", "Erster")
+	if byKey["two"].Properties == nil {
+		byKey["two"].Properties = map[string]string{}
+	}
+	byKey["two"].Properties["terminology"] = "x"
+
+	landed, err := p.Commit(ctx, "flow:test", []*model.Block{byKey["one"], byKey["two"]})
+	require.NoError(t, err)
+	assert.Empty(t, landed)
+	assert.Equal(t, 2, p.Denied())
+
+	after, err := f.store.ItemBlocks(ctx, f.project.ID, "main", "a.json", nil)
+	require.NoError(t, err)
+	for _, sb := range after {
+		assert.Empty(t, sb.Block.TargetText("de"), sb.SourceID)
+		assert.Empty(t, sb.Block.Properties["terminology"], sb.SourceID)
+	}
 }

@@ -1023,7 +1023,9 @@ func (s *Server) HandleGetMemoryEntries(c *echo.Context) error {
 }
 
 // requireViewableProject answers 404 unless projectID names a project of the
-// request's workspace, and 403 unless the caller may view its content. It
+// request's workspace that the caller has standing on, and 403 unless the
+// caller may view its content. A token none of whose scopes reach the project
+// has no standing there, so it learns nothing of the project's existence. It
 // returns nil only when it wrote nothing; after writing a response it returns
 // a non-nil error, so the handler stops.
 func (s *Server) requireViewableProject(c *echo.Context, projectID string) error {
@@ -1040,7 +1042,33 @@ func (s *Server) requireViewableProject(c *echo.Context, projectID string) error
 		_ = c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
 		return errAnswered
 	}
+	if _, err := s.principalAt(c, projectID); errors.Is(err, principal.ErrNoMember) {
+		_ = c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
+		return errAnswered
+	}
 	return s.requireLandingPermission(c, projectID, platauth.PermViewContent)
+}
+
+// requireViewForProjectRead checks view_content for a workspace read that
+// may name a project with ?project= or ?project_id=. A named project is
+// judged on that project, so a token bound to it may read what applies to
+// it; with none named, the read is judged in the workspace. The caller still
+// filters what it returns to the projects the request may view.
+func (s *Server) requireViewForProjectRead(c *echo.Context) error {
+	named := false
+	for _, pid := range []string{c.QueryParam("project"), c.QueryParam("project_id")} {
+		if pid == "" {
+			continue
+		}
+		named = true
+		if err := s.requireViewableProject(c, pid); err != nil {
+			return err
+		}
+	}
+	if named {
+		return nil
+	}
+	return s.requirePermission(c, platauth.PermViewContent)
 }
 
 // HandleGetMemoryCount returns the content-memory entry count. It needs view

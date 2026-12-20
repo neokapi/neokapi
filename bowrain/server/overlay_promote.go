@@ -17,43 +17,33 @@ import (
 
 // When a pull request merges into the tracked branch, nothing of its overlay
 // is merged into main: the push on main after the merge brings the content,
-// and content memory recycles there the translations it recycled in the
-// overlay (#4487, stage 6). What a reviewer decided on those recycled
-// translations in the overlay is the one thing main would otherwise lose, so
-// it is carried onto main's decision ledger.
-//
+// and content memory recycles the same translations there (#4487, stage 6).
+// What a reviewer decided on those translations in the overlay is carried
+// onto main's decision ledger.
+
 // Main takes a carried decision only as it would take the same decision made
 // on main:
-//   - the record is an approval that holds a verdict
-//     (venue.UnitDecision.CarriesVerdict) or a rejection;
-//   - it blesses the translation the overlay holds, which content memory
-//     recycled; main drafts its own in place of one drafted in the overlay;
-//   - main holds the block with the source the overlay held and the same
-//     translation (its target revision is the one the decision blesses);
-//   - the server recorded it as written by a member's authenticated review
-//     action in the overlay (platstore.DecisionProvenance.ReviewedBy). The
-//     decider the record names is never read: a client names it;
-//   - that member is still a member of the project's workspace, holds main's
-//     review permission for the language now, and passes the
-//     separation-of-duties gate on main's block;
-//   - main wrote no decision on the unit after the review, by the server's
-//     clock. Main's newer decision stands.
-//
+//   - it is an approval that holds a verdict
+//     (venue.UnitDecision.CarriesVerdict), or a rejection;
+//   - it blesses the recycled translation the overlay holds;
+//   - main holds the block with the same source and translation;
+//   - the server recorded it from a member's authenticated review action
+//     (platstore.DecisionProvenance.ReviewedBy), never from a client's name;
+//   - that member still belongs to the workspace, holds main's review
+//     permission for the language, and passes separation of duties;
+//   - main wrote no later decision on the unit.
+
 // A carried record is rebuilt from the overlay's unit, variant, revision,
 // review state, rung and note, attributed to the member's account, and
 // stamped with the server's time.
-//
-// Main does not hold the content of a file the pull request added, or the
-// new source of a string it changed, until main's next push, and holds no
-// translation of it until content memory recycles one there. The overlay is
-// deleted with the pull request, so a decision on such content is held as a
-// pending carry (platstore.PendingCarry) with what the record is rebuilt
-// from and the review the server recorded. Each time main's convergence
-// goes quiet, and on an hourly sweep, the pending carries are judged again
-// by the same gate. A record main takes or refuses is deleted; one main
-// still cannot judge waits until platstore.PendingCarryExpiry, and is then
-// dropped and logged. A decision on main's block with the overlay's source
-// and another translation is refused, as at the merge.
+
+// A file the pull request added, or a string it changed, reaches main only
+// with main's next push. A decision on such content is held as a pending
+// carry (platstore.PendingCarry). When main's convergence goes quiet, and
+// hourly, each pending carry is judged again by the same gate. A record main
+// takes or refuses is deleted. One main still cannot judge is dropped and
+// logged at platstore.PendingCarryExpiry. A decision on main's block with
+// the overlay's source and another translation is refused.
 
 // heldDecision is a decision from an overlay as main judges it: the record
 // main would write, the source it was made against and the review the
@@ -419,7 +409,7 @@ func (s *Server) openPromotionGate(ctx context.Context, proj *platstore.Project,
 	if m, err := s.AuthStore.GetMembership(ctx, proj.WorkspaceID, user.ID); err != nil || m == nil {
 		return &promotionGate{refused: "the decider is not a member of the workspace"}
 	}
-	sender, err := s.userSender(ctx, user.ID, proj)
+	sender, err := s.userSender(ctx, user.ID, "", proj)
 	if err != nil {
 		return &promotionGate{refused: "the decider's permissions could not be read"}
 	}

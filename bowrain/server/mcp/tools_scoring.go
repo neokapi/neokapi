@@ -31,13 +31,13 @@ type voiceScopeInput struct {
 // the voice binding of a project outside the caller's workspaces.
 // An explicit profileID wins; otherwise the profile is resolved from the
 // organizational hierarchy (collection → stream → project → workspace default).
-// locale and channel overrides are applied to the selected profile, then the
-// scope's author persona (if any) is layered on inside the brand's guardrails;
-// an unknown persona simply leaves the base profile unchanged. Returns an error
+// locale and channel overrides are applied to the selected profile. The
+// scope's author persona, if any, is then layered on inside the brand's
+// guardrails, and an unknown persona leaves the base profile unchanged. Returns an error
 // when no profile is bound at any level, matching the prior behavior of an
 // empty/unknown profile ID.
-func (s *MCPServer) resolveProfile(ctx context.Context, req *mcp.CallToolRequest, profileID string, scope voiceScopeInput, locale, channel string) (*coreprofile.VoiceProfile, error) {
-	projectID, err := s.authorizeOptionalProject(ctx, req, scope.ProjectID)
+func (s *MCPServer) resolveProfile(ctx context.Context, c call, profileID string, scope voiceScopeInput, locale, channel string) (*coreprofile.VoiceProfile, error) {
+	ctx, projectID, err := s.authorizeOptionalProject(ctx, c, scope.ProjectID)
 	if err != nil {
 		return nil, err
 	}
@@ -63,13 +63,13 @@ func (s *MCPServer) resolveProfile(ctx context.Context, req *mcp.CallToolRequest
 
 // registerPhase2Tools registers the advanced scoring and rewriting tools.
 func (s *MCPServer) registerPhase2Tools() {
-	// score_voice_compliance — full vocabulary + AI check with scores.
+	// score_voice_compliance: full vocabulary and AI check with scores.
 	mcp.AddTool(s.server, &mcp.Tool{
 		Name:        "score_voice_compliance",
 		Description: "Run a full voice compliance check on text, returning an overall score (0-100), per-dimension scores (tone, style, vocabulary, clarity, compliance), and detailed findings with severity levels.",
 	}, s.handleScoreVoiceCompliance)
 
-	// suggest_corrections — generate rewrites for findings.
+	// suggest_corrections: rewrites for findings.
 	mcp.AddTool(s.server, &mcp.Tool{
 		Name:        "suggest_corrections",
 		Description: "Given voice compliance findings, suggest specific text corrections. Returns the original text with each finding mapped to a concrete replacement suggestion.",
@@ -100,7 +100,7 @@ type scoreVoiceComplianceOutput struct {
 }
 
 func (s *MCPServer) handleScoreVoiceCompliance(ctx context.Context, req *mcp.CallToolRequest, input scoreVoiceComplianceInput) (*mcp.CallToolResult, scoreVoiceComplianceOutput, error) {
-	profile, err := s.resolveProfile(ctx, req, input.ProfileID, input.voiceScopeInput, input.Locale, "")
+	profile, err := s.resolveProfile(ctx, toolCall(req, "score_voice_compliance"), input.ProfileID, input.voiceScopeInput, input.Locale, "")
 	if err != nil {
 		return nil, scoreVoiceComplianceOutput{}, err
 	}
@@ -137,7 +137,7 @@ type suggestCorrectionsOutput struct {
 }
 
 func (s *MCPServer) handleSuggestCorrections(ctx context.Context, req *mcp.CallToolRequest, input suggestCorrectionsInput) (*mcp.CallToolResult, suggestCorrectionsOutput, error) {
-	profile, err := s.resolveProfile(ctx, req, input.ProfileID, input.voiceScopeInput, input.Locale, "")
+	profile, err := s.resolveProfile(ctx, toolCall(req, "suggest_corrections"), input.ProfileID, input.voiceScopeInput, input.Locale, "")
 	if err != nil {
 		return nil, suggestCorrectionsOutput{}, err
 	}
@@ -199,7 +199,7 @@ type rewriteInVoiceOutput struct {
 }
 
 func (s *MCPServer) handleRewriteInVoice(ctx context.Context, req *mcp.CallToolRequest, input rewriteInVoiceInput) (*mcp.CallToolResult, rewriteInVoiceOutput, error) {
-	resolved, err := s.resolveProfile(ctx, req, input.ProfileID, input.voiceScopeInput, input.Locale, input.Channel)
+	resolved, err := s.resolveProfile(ctx, toolCall(req, "rewrite_in_voice"), input.ProfileID, input.voiceScopeInput, input.Locale, input.Channel)
 	if err != nil {
 		return nil, rewriteInVoiceOutput{}, err
 	}

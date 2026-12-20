@@ -119,7 +119,7 @@ func (s *Server) HandleGetStream(c *echo.Context) error {
 
 	st, err := s.ContentStore.GetStream(c.Request().Context(), projectID, streamName)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return streamErr(c, err)
 	}
 
 	return c.JSON(http.StatusOK, st)
@@ -142,7 +142,7 @@ func (s *Server) HandleUpdateStream(c *echo.Context) error {
 
 	st, err := s.ContentStore.GetStream(ctx, projectID, streamName)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return streamErr(c, err)
 	}
 
 	var req struct {
@@ -220,7 +220,7 @@ func (s *Server) HandleArchiveStream(c *echo.Context) error {
 	ctx := c.Request().Context()
 	stream, err := s.ContentStore.GetStream(ctx, projectID, streamName)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return streamErr(c, err)
 	}
 
 	stream.Archived = true
@@ -264,7 +264,7 @@ func (s *Server) HandleMergeStream(c *echo.Context) error {
 		DryRun: req.DryRun,
 	})
 	if err != nil {
-		return serverErr(c, err)
+		return streamErr(c, err)
 	}
 
 	return c.JSON(http.StatusOK, result)
@@ -288,11 +288,8 @@ func (s *Server) HandleDiffStream(c *echo.Context) error {
 		return c.JSON(http.StatusNotImplemented, ErrorResponse{Error: "this deployment's store does not branch"})
 	}
 	diff, err := bs.DiffStream(c.Request().Context(), projectID, streamName)
-	if errors.Is(err, sql.ErrNoRows) {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "stream not found"})
-	}
 	if err != nil {
-		return serverErr(c, err)
+		return streamErr(c, err)
 	}
 
 	return c.JSON(http.StatusOK, diff)
@@ -465,8 +462,11 @@ func (s *Server) HandleGetStreamTag(c *echo.Context) error {
 	tagName := c.Param("tag")
 
 	tag, err := s.ContentStore.GetStreamTag(c.Request().Context(), projectID, streamName, tagName)
+	if errors.Is(err, store.ErrTagNotFound) {
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "tag not found"})
+	}
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return serverErr(c, err)
 	}
 
 	return c.JSON(http.StatusOK, tag)
@@ -525,4 +525,14 @@ func serverOwnedStreamProperty(props map[string]string) error {
 		}
 	}
 	return nil
+}
+
+// streamErr answers 404 when err says the stream, or the project it is read
+// in, does not exist, and serverErr otherwise. The store's own words for a
+// missing row stay out of the answer.
+func streamErr(c *echo.Context, err error) error {
+	if errors.Is(err, sql.ErrNoRows) {
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "stream not found"})
+	}
+	return serverErr(c, err)
 }

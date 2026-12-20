@@ -369,7 +369,7 @@ func scanStreamTag(row scanner) (*platstore.StreamTag, error) {
 		&kindStr, &tag.Cursor, &metaStr, &tag.CreatedBy, &createdStr)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, errors.New("stream tag not found")
+			return nil, platstore.ErrTagNotFound
 		}
 		return nil, fmt.Errorf("scan stream tag: %w", err)
 	}

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -36,6 +37,7 @@ server:
 func TestStageGovernanceWrite(t *testing.T) {
 	app, _ := contextOpsApp(t)
 	ctx := t.Context()
+	venue := standInVenueRemote(t)
 	root := venueGovernedProject(t, "govpush-stage")
 	gov := func(policy string) projector.Governance {
 		return projector.Governance{Document: json.RawMessage(`{"version":1,"recipe":{"name":"govpush-stage"}}`),
@@ -61,6 +63,18 @@ func TestStageGovernanceWrite(t *testing.T) {
 	assert.Equal(t, GovernanceWritten, st.State, "a venue with no governance takes the recipe's")
 	assert.Empty(t, st.Base)
 	require.NotEmpty(t, st.Objects)
+	// The write goes under the writer id this workspace holds on the
+	// project's remote, the one its ledger pushes there use.
+	writer, err := ws.WriterID(ctx, p.Key(), workspace.NewFileRemote(venue).Describe())
+	require.NoError(t, err)
+	segments := 0
+	for _, obj := range st.Objects {
+		if strings.HasPrefix(obj.Name, workspace.RemoteLogDir) {
+			segments++
+			assert.Equal(t, writer, workspace.SegmentWriter(obj.Name))
+		}
+	}
+	assert.Equal(t, 1, segments)
 	require.NotNil(t, st.Agreement)
 	assert.Equal(t, manual.Digest(), st.Agreement.Digest)
 	assert.Equal(t, st.Op, st.Agreement.Head)
