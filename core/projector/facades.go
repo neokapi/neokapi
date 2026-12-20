@@ -523,6 +523,25 @@ func (p *Projector) Decisions() state.Journal { return decisionJournal{p} }
 type decisionJournal struct{ p *Projector }
 
 func (j decisionJournal) RecordEntries(ctx context.Context, entries []state.JournalEntry) error {
+	// An entry the venue sent is recorded apart and marked received: the
+	// venue's ledger holds it, so a push sends only what this checkout
+	// decided.
+	var local, venue []state.JournalEntry
+	for _, e := range entries {
+		if e.Origin == state.OriginVenue {
+			venue = append(venue, e)
+		} else {
+			local = append(local, e)
+		}
+	}
+	if err := j.p.commit(ctx, j.writes(local)); err != nil {
+		return err
+	}
+	return j.p.commitAs(ctx, j.writes(venue), true)
+}
+
+// writes renders entries as one decision.record operation each.
+func (j decisionJournal) writes(entries []state.JournalEntry) []pending {
 	writes := make([]pending, 0, len(entries))
 	for _, e := range entries {
 		w := pending{kind: KindDecision, steps: []step{{Entries: []state.JournalEntry{e}}}}
@@ -535,7 +554,7 @@ func (j decisionJournal) RecordEntries(ctx context.Context, entries []state.Jour
 		}
 		writes = append(writes, w)
 	}
-	return j.p.commit(ctx, writes)
+	return writes
 }
 
 func (j decisionJournal) RecordAdoptions(ctx context.Context, adoptions []state.Adoption) error {

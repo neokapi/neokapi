@@ -752,6 +752,13 @@ segments.
 | `context.check` | A check records a session, paths and quotations. |
 | `gate.verdict` | A checkout's admission decision applies only in that workspace. |
 
+Outgoing segments also leave out the operations the workspace marked as
+received (`Workspace.NoteReceived`, the `workspace_sync_received` table in
+`workspace.db`). The projector marks a `decision.record` operation as
+received when its entry came from a venue (`state.OriginVenue`), as soon as
+the log records it. The operation stays in the log and replays like any
+other.
+
 A rule widened to the whole workspace still [travels with the project](https://github.com/neokapi/neokapi/blob/main/core/projector/sync_rules_test.go)
 where its `rules.write` was recorded. A checkpoint includes those rules too.
 

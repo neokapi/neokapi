@@ -116,6 +116,10 @@ type Log interface {
 	WidenRule(ctx context.Context, rule workspace.Rule) error
 	NarrowRule(ctx context.Context, id string) error
 	WidenedRules(ctx context.Context, kind string) ([]workspace.Rule, error)
+
+	// NoteReceived marks operations that record what the project's venue
+	// sent, which no push carries back (workspace.Workspace.NoteReceived).
+	NoteReceived(ctx context.Context, project workspace.ProjectKey, ids []string) error
 }
 
 // Origin says where a write came from, for a reader of the log.
@@ -286,6 +290,12 @@ type pending struct {
 // the write's own steps met; an error applying another writer's operation
 // stops nothing, because that write already answered its own caller.
 func (p *Projector) commit(ctx context.Context, writes []pending) error {
+	return p.commitAs(ctx, writes, false)
+}
+
+// commitAs is commit, and with received set it marks the operations it
+// records as what the project's venue sent, as soon as the log holds them.
+func (p *Projector) commitAs(ctx context.Context, writes []pending, received bool) error {
 	var todo []pending
 	for _, w := range writes {
 		if len(w.steps) > 0 {
@@ -336,6 +346,15 @@ func (p *Projector) commit(ctx context.Context, writes []pending) error {
 	written, err := p.log.Record(ctx, ops...)
 	if err != nil {
 		return err
+	}
+	if received {
+		ids := make([]string, len(written))
+		for i, op := range written {
+			ids[i] = op.ID
+		}
+		if err := p.log.NoteReceived(ctx, p.key, ids); err != nil {
+			return err
+		}
 	}
 	mine := make(map[string]pending, len(written))
 	for i, op := range written {
