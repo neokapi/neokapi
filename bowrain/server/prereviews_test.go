@@ -32,7 +32,7 @@ func TestPreReview_AnAgentsAdviceShowsBesideTheTranslationItJudged(t *testing.T)
 	})
 	judged, other := byText["Open the app"], byText["Close the app"]
 
-	svc, _, err := s.mcpChangeService(ctx, owner, projID, "main")
+	svc, _, err := s.mcpChangeService(ctx, owner, "", projID, "main")
 	require.NoError(t, err)
 	sb, err := s.ContentStore.GetBlock(ctx, projID, "main", judged)
 	require.NoError(t, err)
@@ -90,7 +90,7 @@ func TestPreReview_IsRefusedWithoutAScoreOrATranslation(t *testing.T) {
 		pendingFrBlock("a", "Open the app", "Ouvrir l'application"),
 		untranslated,
 	})
-	svc, _, err := s.mcpChangeService(ctx, owner, projID, "main")
+	svc, _, err := s.mcpChangeService(ctx, owner, "", projID, "main")
 	require.NoError(t, err)
 	agent := change.Actor{Kind: change.ActorAgent, Name: "claude-code"}
 	person := change.Actor{Kind: change.ActorPerson, Name: owner}
@@ -140,7 +140,7 @@ func TestPreReview_JudgesATranslationWithoutWords(t *testing.T) {
 	empty.SetTargetRuns("fr", []model.Run{})
 	empty.SetEditionStatus(model.Variant("fr"), model.Status(model.TargetStatusDraft))
 	projID, _ := seedGovernedProject(t, s, wsID, []*model.Block{codes, empty})
-	svc, _, err := s.mcpChangeService(ctx, owner, projID, "main")
+	svc, _, err := s.mcpChangeService(ctx, owner, "", projID, "main")
 	require.NoError(t, err)
 	stored, err := s.ContentStore.GetBlocks(ctx, platstore.BlockQuery{ProjectID: projID, Stream: "main", ItemName: "greetings.txt"})
 	require.NoError(t, err)
