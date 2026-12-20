@@ -33,13 +33,18 @@ var draftJob = `(translation_jobs.redraft_block = '' AND translation_jobs.item_n
 // draftSiblingIn is the SQL condition that another draft job of the row's
 // scope is in status.
 func draftSiblingIn(status string) string {
-	return `EXISTS (SELECT 1 FROM translation_jobs q
-		WHERE q.project_id = translation_jobs.project_id
+	return `EXISTS (SELECT 1 FROM translation_jobs q WHERE ` + draftSiblingWhere(status) + `)`
+}
+
+// draftSiblingWhere is the SQL condition that the translation_jobs row q is
+// another draft job of the row's scope, in status.
+func draftSiblingWhere(status string) string {
+	return `q.project_id = translation_jobs.project_id
 		  AND q.item_name = translation_jobs.item_name
 		  AND q.target_locale = translation_jobs.target_locale
 		  AND COALESCE(NULLIF(q.stream, ''), 'main') = COALESCE(NULLIF(translation_jobs.stream, ''), 'main')
 		  AND q.redraft_block = ''
-		  AND q.status = '` + status + `' AND q.id <> translation_jobs.id)`
+		  AND q.status = '` + status + `' AND q.id <> translation_jobs.id`
 }
 
 // draftScopeLock is the advisory lock key of a draft job's scope, held while

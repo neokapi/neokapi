@@ -114,6 +114,36 @@ func TestClaimWithinShare_WaitingWorkspaceAtItsShareHoldsNobody(t *testing.T) {
 	assert.False(t, held)
 }
 
+// With several workspaces waiting, a claim is held by a waiting workspace its
+// share admits, whichever side of the claiming workspace its name sorts on,
+// and not by one at its share.
+func TestClaimWithinShare_SeveralWorkspacesWaiting(t *testing.T) {
+	for _, tc := range []struct{ name, atShare, admitted string }{
+		{"admitted sorts after", "alpha", "zulu"},
+		{"admitted sorts before", "zulu", "alpha"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newShareFixture(t)
+			f.run("mid", 3)
+			f.run(tc.atShare, 3)
+			f.queue(tc.atShare)
+			mine := f.queue("mid")
+
+			// mid would run 4 of 7, above 0.4; the workspace at its share would
+			// too, and holds nobody.
+			claimed, held := f.claim(mine, 0.4)
+			assert.True(t, claimed, "only a workspace at its share waits")
+			assert.False(t, held)
+
+			mine = f.queue("mid")
+			f.queue(tc.admitted)
+			claimed, held = f.claim(mine, 0.4)
+			assert.False(t, claimed)
+			assert.True(t, held, "%s runs nothing and waits", tc.admitted)
+		})
+	}
+}
+
 // A queued draft job that cannot start because a draft job of its scope is
 // running is not waiting for a loop, so it holds nobody.
 func TestClaimWithinShare_JobBehindItsScopeIsNotWaiting(t *testing.T) {

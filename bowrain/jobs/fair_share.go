@@ -149,45 +149,17 @@ func aiJobOf(alias string) string {
 		strings.Join([]string{SyncPushItemName, ForgeIngestItemName, ModelSweepItemName, ProjectCheckItemName}, "', '") + `'))`
 }
 
-// runningOf is the SQL count of the AI jobs running for workspace.
-func runningOf(workspace string) string {
-	return `(SELECT count(*) FROM translation_jobs p
-		WHERE p.status = 'processing' AND p.workspace_slug = ` + workspace + ` AND ` + aiJobOf("p") + `)`
-}
-
-// waitingWhere is the SQL condition that the translation_jobs row is a
-// queued AI job of a workspace other than me, whose name sorts on side ('<'
-// or '>'), that it could start now: not held behind a draft job of its scope
-// that is running, and admitted by its own share. The two sides are asked
-// separately so each is a range of the (status, workspace_slug) index, and
-// the backlog of the claiming workspace is never scanned.
-func waitingWhere(side string) string {
-	return `translation_jobs.status = 'queued'
-		  AND translation_jobs.workspace_slug ` + side + ` me.ws
-		  AND ` + aiJobOf("translation_jobs") + `
-		  AND NOT (` + draftJob + ` AND ` + draftSiblingIn("processing") + `)
-		  AND ` + runningOf("translation_jobs.workspace_slug") + ` + 1 <= $2::float8 * (r.total + 1)`
-}
-
-// seenWithin is the SQL condition that the translation_jobs row was queued
-// or sent again within $3 seconds.
-const seenWithin = `GREATEST(translation_jobs.updated_at, translation_jobs.resent_at) >= NOW() - make_interval(secs => $3)`
-
-// waitingBeside is the SQL condition that a job waitingWhere describes exists
-// on side, and, when seen, that it was queued or sent again within $3
-// seconds.
-func waitingBeside(side string, seen bool) string {
-	cond := waitingWhere(side)
-	if seen {
-		cond += ` AND ` + seenWithin
-	}
-	return `EXISTS (SELECT 1 FROM translation_jobs WHERE ` + cond + `)`
-}
-
-// shareCTE names the claimed job's workspace (me) and the AI jobs running
-// (r): mine, and the total.
+// shareCTE names the claimed job's workspace (me), the AI jobs running (r:
+// mine, and the total) and the other workspaces whose own share admits one
+// more AI job (admitted). A workspace's share is decided once, from the jobs
+// it runs, so the queued rows of a workspace at its share are never read.
+//
+// queued lists the workspaces with a queued job, one index probe each on the
+// (status, workspace_slug) index, so the length of a backlog adds nothing to
+// it. A workspace listed there may have no queued AI job; waitingIn decides
+// that per row.
 var shareCTE = `
-	WITH me AS (
+	WITH RECURSIVE me AS (
 		SELECT workspace_slug AS ws FROM translation_jobs
 		WHERE id = $1 AND status = 'queued' AND ` + aiJobOf("translation_jobs") + `
 	), r AS (
@@ -195,7 +167,67 @@ var shareCTE = `
 		       count(*) AS total
 		FROM translation_jobs p
 		WHERE p.status = 'processing' AND ` + aiJobOf("p") + `
+	), running AS (
+		SELECT p.workspace_slug AS ws, count(*) AS n
+		FROM translation_jobs p
+		WHERE p.status = 'processing' AND ` + aiJobOf("p") + `
+		GROUP BY p.workspace_slug
+	), queued AS (
+		(SELECT workspace_slug AS ws FROM translation_jobs
+		 WHERE status = 'queued' ORDER BY workspace_slug LIMIT 1)
+		UNION ALL
+		SELECT (SELECT t.workspace_slug FROM translation_jobs t
+		        WHERE t.status = 'queued' AND t.workspace_slug > queued.ws
+		        ORDER BY t.workspace_slug LIMIT 1)
+		FROM queued WHERE queued.ws IS NOT NULL
+	), admitted AS (
+		SELECT queued.ws FROM queued
+		CROSS JOIN me CROSS JOIN r
+		LEFT JOIN running ON running.ws = queued.ws
+		WHERE queued.ws IS NOT NULL AND queued.ws <> me.ws
+		  AND COALESCE(running.n, 0) + 1 <= $2::float8 * (r.total + 1)
 	)`
+
+// waitingIn is the SQL condition that the translation_jobs row is a queued AI
+// job of workspace that it could start now: not held behind a draft job of
+// its scope that is running. The check of the running draft job is a probe
+// per row, so an EXISTS over these rows stops at the first one.
+func waitingIn(workspace string) string {
+	return waitingOf(workspace) + `
+		  AND NOT (` + draftJob + ` AND ` + draftSiblingIn("processing") + `)`
+}
+
+// waitingAll is waitingIn for a query that reads every such row: the check of
+// the running draft job is a NOT EXISTS the planner answers with one
+// anti-join against the few running jobs.
+func waitingAll(workspace string) string {
+	return waitingOf(workspace) + `
+		  AND NOT EXISTS (SELECT 1 FROM translation_jobs q
+		      WHERE ` + draftJob + ` AND ` + draftSiblingWhere("processing") + `)`
+}
+
+// waitingOf is the SQL condition that the translation_jobs row is a queued AI
+// job of workspace.
+func waitingOf(workspace string) string {
+	return `translation_jobs.status = 'queued'
+		  AND translation_jobs.workspace_slug = ` + workspace + `
+		  AND ` + aiJobOf("translation_jobs")
+}
+
+// seenWithin is the SQL condition that the translation_jobs row was queued
+// or sent again within $3 seconds.
+const seenWithin = `GREATEST(translation_jobs.updated_at, translation_jobs.resent_at) >= NOW() - make_interval(secs => $3)`
+
+// waitingAdmitted is the SQL condition that an admitted workspace has a job
+// waitingIn describes, and, when seen, that it was queued or sent again
+// within $3 seconds.
+func waitingAdmitted(seen bool) string {
+	cond := waitingIn("admitted.ws")
+	if seen {
+		cond += ` AND ` + seenWithin
+	}
+	return `EXISTS (SELECT 1 FROM admitted WHERE EXISTS (SELECT 1 FROM translation_jobs WHERE ` + cond + `))`
+}
 
 // heldByShareSQL answers whether claiming job $1 would take its workspace
 // above share $2 of the AI jobs running while another workspace waits, as
@@ -206,8 +238,8 @@ var shareCTE = `
 var heldByShareSQL = shareCTE + `
 	SELECT CASE
 		WHEN r.mine + 1 <= $2::float8 * (r.total + 1) THEN ` + strconv.Itoa(waitingNone) + `
-		WHEN ` + waitingBeside("<", true) + ` OR ` + waitingBeside(">", true) + ` THEN ` + strconv.Itoa(waitingSeen) + `
-		WHEN ` + waitingBeside("<", false) + ` OR ` + waitingBeside(">", false) + ` THEN ` + strconv.Itoa(waitingUnseen) + `
+		WHEN ` + waitingAdmitted(true) + ` THEN ` + strconv.Itoa(waitingSeen) + `
+		WHEN ` + waitingAdmitted(false) + ` THEN ` + strconv.Itoa(waitingUnseen) + `
 		ELSE ` + strconv.Itoa(waitingNone) + ` END,
 		(SELECT resent_at IS NULL OR resent_at < NOW() - make_interval(secs => $4)
 		 FROM translation_jobs WHERE id = $1)
@@ -223,9 +255,9 @@ const markResentSQL = `UPDATE translation_jobs SET resent_at = NOW() WHERE id = 
 var resendWaiterSQL = shareCTE + `
 	UPDATE translation_jobs SET resent_at = NOW()
 	WHERE id = (
-		SELECT translation_jobs.id FROM translation_jobs, me, r
-		WHERE ((` + waitingWhere("<") + `) OR (` + waitingWhere(">") + `))
-		  AND NOT ` + seenWithin + `
+		SELECT translation_jobs.id FROM admitted
+		JOIN translation_jobs ON ` + waitingAll("admitted.ws") + `
+		WHERE NOT ` + seenWithin + `
 		ORDER BY translation_jobs.created_at, translation_jobs.id
 		LIMIT 1
 		FOR UPDATE OF translation_jobs SKIP LOCKED
