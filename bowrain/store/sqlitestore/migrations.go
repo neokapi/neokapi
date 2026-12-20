@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/neokapi/neokapi/bowrain/storage"
+	"github.com/neokapi/neokapi/bowrain/store/internal/storeutil"
 )
 
 // storeMigrations defines the SQLite content store schema. Mirrors
@@ -1677,6 +1678,101 @@ var storeMigrations = []storage.Migration{
 			SELECT 'uek630Q5', 'nb', '', 'translated', TRUE, 'seed', 'what the recipe treats as shippable', '2026-12-15T00:00:00.000000000Z'
 			WHERE EXISTS (SELECT 1 FROM projects WHERE id = 'uek630Q5')
 			ON CONFLICT DO NOTHING;
+		`,
+	},
+	{
+		Version:     69,
+		Description: "when each decision's verdict was recorded",
+		SQL: `
+			-- Mirrors bowrain/store/migrations.go version 106: when the
+			-- record's verdict last changed, as RFC 3339 text with
+			-- microseconds, or NULL where no time is known. SQLite has no
+			-- ADD COLUMN IF NOT EXISTS, so Apply adds it.
+		`,
+		Revision: "1",
+		Apply: func(ctx context.Context, tx *sql.Tx) error {
+			return addMissingColumns(ctx, tx, "unit_decisions", []string{"verdict_at TEXT"})
+		},
+	},
+	{
+		Version:     70,
+		Description: "the account each writer id of a project's log belongs to",
+		SQL: `
+			-- Mirrors bowrain/store/migrations.go version 108.
+			CREATE TABLE IF NOT EXISTS context_writers (
+				project_id   TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+				writer       TEXT NOT NULL,
+				holder_user  TEXT NOT NULL DEFAULT '',
+				holder_claim TEXT NOT NULL DEFAULT '',
+				PRIMARY KEY (project_id, writer)
+			);
+			CREATE TABLE IF NOT EXISTS context_claim_redeemers (
+				project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+				user_id    TEXT NOT NULL
+			);
+			-- The earliest stamped segment by when the server stored it
+			-- (pushed_at, then the order of the rows), never by its name.
+			INSERT INTO context_writers (project_id, writer, holder_user, holder_claim)
+			SELECT project_id, writer, pushed_by, CASE WHEN pushed_by <> '' THEN '' ELSE pushed_claim END
+			FROM (
+				SELECT project_id, substr(name, 5, instr(substr(name, 5), '/') - 1) AS writer,
+					pushed_by, pushed_claim,
+					ROW_NUMBER() OVER (
+						PARTITION BY project_id, substr(name, 5, instr(substr(name, 5), '/') - 1)
+						ORDER BY pushed_at, rowid
+					) AS n
+				FROM context_objects
+				WHERE substr(name, 1, 4) = 'log/' AND pushed_server = 0
+				  AND (pushed_by <> '' OR pushed_claim <> '')
+			)
+			WHERE n = 1 AND writer <> 'bowrain'
+			ON CONFLICT DO NOTHING;
+		`,
+		Revision: "1",
+		Apply: func(ctx context.Context, tx *sql.Tx) error {
+			return storeutil.WarnContestedWriters(ctx, tx, `
+				SELECT project_id, writer FROM (
+					SELECT DISTINCT project_id, substr(name, 5, instr(substr(name, 5), '/') - 1) AS writer,
+						pushed_by, CASE WHEN pushed_by <> '' THEN '' ELSE pushed_claim END AS claim
+					FROM context_objects
+					WHERE substr(name, 1, 4) = 'log/' AND pushed_server = 0
+					  AND (pushed_by <> '' OR pushed_claim <> '')
+				)
+				WHERE writer <> 'bowrain'
+				GROUP BY project_id, writer
+				HAVING COUNT(*) > 1
+				ORDER BY project_id, writer`)
+		},
+	},
+	{
+		Version:     71,
+		Description: "whether the member a translation names directed it",
+		// Mirrors bowrain/store/migrations.go version 110 for block_history.
+		Revision: "1",
+		Apply: func(ctx context.Context, tx *sql.Tx) error {
+			return addMissingColumns(ctx, tx, "block_history", []string{
+				"directed BOOLEAN NOT NULL DEFAULT 0",
+			})
+		},
+	},
+	{
+		Version:     72,
+		Description: "the redrafts of translations that failed the checks",
+		SQL: `
+			-- Mirrors bowrain/store/migrations.go version 111.
+			CREATE TABLE IF NOT EXISTS check_redrafts (
+				project_id   TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+				stream       TEXT NOT NULL DEFAULT 'main',
+				item_name    TEXT NOT NULL,
+				unit         TEXT NOT NULL,
+				variant      TEXT NOT NULL,
+				basis        TEXT NOT NULL,
+				state        TEXT NOT NULL,
+				failed_check TEXT NOT NULL DEFAULT '',
+				message      TEXT NOT NULL DEFAULT '',
+				updated_at   TEXT NOT NULL DEFAULT (datetime('now')),
+				PRIMARY KEY (project_id, stream, item_name, unit, variant, basis)
+			);
 		`,
 	},
 }

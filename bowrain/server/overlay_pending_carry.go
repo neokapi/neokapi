@@ -7,6 +7,7 @@ import (
 
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/observe"
 )
 
 // Pending carries are judged again when main's convergence goes quiet, which
@@ -83,7 +84,17 @@ func (s *Server) carryPending(ctx context.Context, projectID string) (carried, d
 		list = append(list, heldFromPending(r))
 		byKey[r.Key()] = r
 	}
-	out, err := s.carryOntoMain(ctx, proj, list)
+	out, err := s.carryOntoMain(ctx, proj, list, func(ctx context.Context) (map[platstore.DecisionKey]bool, error) {
+		still, err := pc.StandingPendingCarries(ctx, records)
+		if err != nil {
+			return nil, err
+		}
+		stands := make(map[platstore.DecisionKey]bool, len(still))
+		for _, r := range still {
+			stands[r.Key()] = true
+		}
+		return stands, nil
+	})
 	if err != nil {
 		slog.WarnContext(ctx, "overlay: carrying pending decisions onto main failed", "project", projectID, "error", err)
 		release()
@@ -151,8 +162,15 @@ func (s *Server) startPendingCarrySweep() {
 	}
 	done := make(chan struct{})
 	s.pendingCarryStop = done
+	sweep := func() {
+		ctx := context.Background()
+		_ = observe.Contain(ctx, "pending carry sweep", func() error {
+			s.sweepPendingCarries(ctx)
+			return nil
+		})
+	}
 	go func() {
-		s.sweepPendingCarries(context.Background())
+		sweep()
 		ticker := time.NewTicker(pendingCarryEvery)
 		defer ticker.Stop()
 		for {
@@ -160,7 +178,7 @@ func (s *Server) startPendingCarrySweep() {
 			case <-done:
 				return
 			case <-ticker.C:
-				s.sweepPendingCarries(context.Background())
+				sweep()
 			}
 		}
 	}()

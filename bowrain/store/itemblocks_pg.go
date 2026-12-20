@@ -27,15 +27,12 @@ func (s *PostgresStore) ReplaceItemBlocks(ctx context.Context, projectID, stream
 	stream = storeutil.DefaultStream(stream)
 	ctx, lapses := s.collectLapses(ctx)
 
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := beginStreamWrite(ctx, s.db, projectID, stream, false)
 	if err != nil {
-		return 0, fmt.Errorf("begin tx: %w", err)
+		return 0, err
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	if err := lockStream(ctx, tx, projectID, stream, false); err != nil {
-		return 0, err
-	}
 	n, err := replaceItemBlocksTx(ctx, tx, projectID, stream, itemName, blocks)
 	if err != nil {
 		return 0, err
@@ -63,15 +60,12 @@ func (s *PostgresStore) ReplaceItem(ctx context.Context, projectID, stream strin
 	stream = storeutil.DefaultStream(stream)
 	ctx, lapses := s.collectLapses(ctx)
 
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := beginStreamWrite(ctx, s.db, projectID, stream, false)
 	if err != nil {
-		return 0, fmt.Errorf("begin tx: %w", err)
+		return 0, err
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	if err := lockStream(ctx, tx, projectID, stream, false); err != nil {
-		return 0, err
-	}
 	if err := storeItemTx(ctx, tx, projectID, stream, item); err != nil {
 		return 0, err
 	}
@@ -96,7 +90,11 @@ func (s *PostgresStore) ReplaceItem(ctx context.Context, projectID, stream strin
 
 // replaceItemBlocksTx resolves blocks' keys against the item's rows, stores
 // them and prunes the rows none matched, on the caller's transaction.
+//
+// It stores under the import rules (platstore.ImportGate) the context
+// carries, or a fetch's when it carries none.
 func replaceItemBlocksTx(ctx context.Context, tx Runner, projectID, stream, itemName string, blocks []*model.Block) (int, error) {
+	ctx, gate := platstore.Governed(ctx)
 	if len(blocks) > 0 {
 		itemID, err := resolveItemIDPg(ctx, tx, projectID, stream, itemName)
 		if err != nil {
@@ -107,6 +105,11 @@ func replaceItemBlocksTx(ctx context.Context, tx Runner, projectID, stream, item
 			return 0, err
 		}
 		platstore.ResolveItemBlockKeys(itemID, itemName, blocks, priors)
+		rows, err := getBlocksOn(ctx, tx, platstore.BlockQuery{ProjectID: projectID, Stream: stream, ItemName: itemName})
+		if err != nil {
+			return 0, fmt.Errorf("read the translations of %q: %w", itemName, err)
+		}
+		gate.Govern(itemName, blocks, platstore.HeldByUnit(rows))
 	}
 	keep := platstore.ItemBlockKeys(itemName, blocks)
 	if len(blocks) > 0 {

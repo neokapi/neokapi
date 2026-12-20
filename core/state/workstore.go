@@ -34,9 +34,8 @@ import (
 // it. A decision recorded on one branch answers for another exactly when that
 // branch's files carry the same source and translation.
 //
-// The committed shards under `.kapi/state/` are this checkout's export of the
-// view, and an import source for the ledger. `kapi commit` writes them; opening
-// the store reads them back, as a fresh clone or a `git pull` does.
+// WorkStore.Commit writes the checkout's view to shards under .kapi/state/.
+// WorkStore.Import reads them. Opening the store leaves them alone.
 type WorkStore struct {
 	db        *storage.DB
 	committed string // this checkout's committed record directory
@@ -222,6 +221,23 @@ ALTER TABLE unit_view     ADD COLUMN revision TEXT NOT NULL DEFAULT '';
 DROP INDEX IF EXISTS unit_decision_pairing;
 CREATE INDEX IF NOT EXISTS unit_decision_pairing
     ON unit_decision(scope, unit, variant, content_hash, target_hash, basis, revision, recorded_at);`,
+}, {
+	Version:     9,
+	Description: "the verdict times a venue reported",
+	// When a venue recorded the verdict of each of its records, as the venue
+	// last reported it, by the venue's own item and unit keys
+	// (verdicttimes.go). A push names it beside each record, and the venue
+	// takes a changed verdict only while that time is still its own. It is
+	// venue state and never enters the committed shards.
+	SQL: `
+CREATE TABLE IF NOT EXISTS venue_verdict_time (
+    venue      TEXT NOT NULL,
+    item       TEXT NOT NULL,
+    unit       TEXT NOT NULL,
+    variant    TEXT NOT NULL,
+    verdict_at TEXT NOT NULL,
+    PRIMARY KEY (venue, item, unit, variant)
+);`,
 }}
 
 // metaCommittedDigest keys the digest of the shards a checkout's view was
@@ -310,10 +326,8 @@ func newStore(db *storage.DB, committedPath string) *WorkStore {
 // start brings a freshly opened handle up: it carries any pre-ledger rows
 // across and registers the checkout.
 //
-// It reads no committed record. A project's decisions live in the ledger, and
-// a directory of shards in the checkout is what `kapi store export` wrote;
-// `kapi store import` reads one back. An open that imported them would let
-// whichever branch a checkout sits on decide what the whole project holds.
+// Opening a checkout leaves the shards alone. Otherwise a branch switch
+// could change the ledger that all checkouts share.
 func (w *WorkStore) start(ctx context.Context) error {
 	if err := w.carryLegacyRows(ctx); err != nil {
 		return err
@@ -415,9 +429,8 @@ ON CONFLICT(id) DO UPDATE SET path = excluded.path`, w.checkout, filepath.Clean(
 // written out survives the rebuild. Its entry answers only where its pairing
 // appears, so it claims nothing about another branch's wording.
 //
-// It runs at every open and again before every write of the record, so a
-// process holding the store open across a branch switch exports the record this
-// checkout holds.
+// Commit and RecordDiff call Import first. A branch switch can replace
+// the shards while this handle stays open.
 func (w *WorkStore) Import(ctx context.Context) error {
 	if w.committed == "" {
 		// A handle with no checkout (OpenLedger) has no record to read.
@@ -557,9 +570,7 @@ func scanPairings(rows *sql.Rows) ([]Pairing, error) {
 // RecordEntry appends one entry to the ledger and points this checkout's view
 // at its pairing.
 //
-// The entry is durable at once. There is no tier between recording and the
-// project's record: `kapi commit` writes the shards, and what it writes is what
-// the ledger already holds.
+// The ledger makes the entry durable. Commit copies the view to disk.
 func (w *WorkStore) RecordEntry(ctx context.Context, u UnitState, actor string, origin EntryOrigin) error {
 	return w.append(ctx, u, actor, origin, false)
 }
@@ -569,11 +580,10 @@ func (w *WorkStore) Put(ctx context.Context, u UnitState) error {
 	return w.append(ctx, u, u.Decision.By, OriginLocal, false)
 }
 
-// PutAll records decisions reached in this checkout as one batch, in order:
-// each is put to the policy as Put puts it, the entries that change the ledger
-// are recorded in one journal write (one transaction without a journal), and
-// this checkout's view is pointed at every pairing in one transaction. A
-// thousand decisions cost a handful of transactions rather than a thousand.
+// PutAll records decisions from this checkout in order. It applies the
+// same policy as Put. The changed entries take one journal write, or one
+// transaction without a journal. One transaction points the checkout's
+// view at all the pairings.
 //
 // The entries share one moment, so two decisions on one pairing in a batch
 // answer in the order given. When the policy refuses one, nothing is written.
@@ -1329,8 +1339,7 @@ type RecordDiff struct {
 // Changed reports how many lines a write of the record would touch.
 func (d RecordDiff) Changed() int { return len(d.Written) + d.Removed }
 
-// RecordDiff compares what this checkout holds against its committed shards. It
-// is what `kapi commit` is about to write and what a dry run reports.
+// RecordDiff imports any changes on disk and reports what Commit would write.
 func (w *WorkStore) RecordDiff(ctx context.Context) (RecordDiff, error) {
 	if err := w.Import(ctx); err != nil {
 		return RecordDiff{}, err
@@ -1551,9 +1560,12 @@ func (w *WorkStore) AdoptDocuments(ctx context.Context, current []reconcile.DocU
 // that did not move.
 //
 // The ledger is append-only, so the move is a fresh entry per unit carrying the
-// record under its new scope, and the view row follows. Rows already under `to`
-// win: re-keying is a migration of an address into an identity, and it must
-// never displace a decision recorded against the identity itself.
+// record under its new scope, and the view row follows. Where the identity
+// already holds a record for the unit, the one with the later Updated stays
+// and the other leaves the view. A pull files the venue's verdict under the
+// address on a checkout that has not resolved the document, so the address can
+// hold a rejection given after the approval the identity holds. At an equal or
+// unknown time the identity's record stays.
 func (w *WorkStore) rekeyScope(ctx context.Context, from, to string) error {
 	if from == "" || to == "" || from == to {
 		return nil
@@ -1567,15 +1579,18 @@ func (w *WorkStore) rekeyScope(ctx context.Context, from, to string) error {
 	}
 	for _, u := range moving {
 		k := Key{Scope: to, Unit: u.Unit, Variant: u.Variant}
-		if _, taken, perr := w.pairingOf(ctx, k); perr != nil {
+		if p, taken, perr := w.pairingOf(ctx, k); perr != nil {
 			return perr
 		} else if taken {
-			// The identity already answers for this unit. The address's copy is
-			// the older one, and leaving it would make the same unit answer twice.
-			if derr := w.dropView(ctx, u.Key()); derr != nil {
-				return derr
+			held, _ := w.applies(ctx, p)
+			if !UpdatedBefore(held.Updated, u.Updated) {
+				// Leaving the address's copy would make the same unit answer
+				// twice.
+				if derr := w.dropView(ctx, u.Key()); derr != nil {
+					return derr
+				}
+				continue
 			}
-			continue
 		}
 		moved := u
 		moved.Scope = to
@@ -1587,6 +1602,56 @@ func (w *WorkStore) rekeyScope(ctx context.Context, from, to string) error {
 		}
 	}
 	return nil
+}
+
+// RekeyAddresses files every record this checkout holds under a document's
+// path under the key keyFor gives the path, as AdoptDocuments does for the
+// documents an extraction reads. A scope that is already a key, and a path
+// keyFor answers with "" or the path itself, stay where they are.
+func (w *WorkStore) RekeyAddresses(ctx context.Context, keyFor func(path string) string) error {
+	rows, err := w.db.QueryContext(ctx,
+		`SELECT DISTINCT scope FROM unit_view WHERE checkout = ? ORDER BY scope`, w.checkout)
+	if err != nil {
+		return fmt.Errorf("state: list scopes: %w", err)
+	}
+	var scopes []string
+	for rows.Next() {
+		var scope string
+		if err := rows.Scan(&scope); err != nil {
+			rows.Close()
+			return fmt.Errorf("state: scan scope: %w", err)
+		}
+		scopes = append(scopes, scope)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("state: list scopes: %w", err)
+	}
+	for _, scope := range scopes {
+		if scope == "" || reconcile.IsDocumentKey(scope) {
+			continue
+		}
+		if err := w.rekeyScope(ctx, scope, keyFor(scope)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// UpdatedBefore reports whether record time a is earlier than b. Times that
+// parse are compared as instants, since a venue writes fractional seconds and
+// a checkout whole ones. When either is empty the answer is false; other text
+// is compared as text.
+func UpdatedBefore(a, b string) bool {
+	if a == "" || b == "" {
+		return false
+	}
+	ta, errA := time.Parse(time.RFC3339Nano, a)
+	tb, errB := time.Parse(time.RFC3339Nano, b)
+	if errA == nil && errB == nil {
+		return ta.Before(tb)
+	}
+	return a < b
 }
 
 // putDocument records where a document currently lives in this checkout and

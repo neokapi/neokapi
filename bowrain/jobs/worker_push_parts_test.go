@@ -55,6 +55,8 @@ type partsEnv struct {
 	// granted is what the member who pushes holds, on the project and in the
 	// workspace: the principal the commit handler records in the manifest.
 	granted platauth.Permission
+	// project is the project the next push is of.
+	project string
 }
 
 func newPartsEnv(t *testing.T) *partsEnv {
@@ -91,7 +93,7 @@ func newPartsEnvGranting(t *testing.T, granted platauth.Permission) *partsEnv {
 	require.NoError(t, cs.CreateProject(t.Context(), &store.Project{
 		ID: partsProject, Name: "Parts", WorkspaceID: partsWorkspace,
 	}))
-	return &partsEnv{deps: deps, db: db, cs: cs, ks: ks, granted: granted}
+	return &partsEnv{deps: deps, db: db, cs: cs, ks: ks, granted: granted, project: partsProject}
 }
 
 // termsStore is the workspace's terms store, read through the pool.
@@ -131,12 +133,12 @@ func (e *partsEnv) stagePush(t *testing.T, jobID, first string, parts map[string
 	data, err := proto.Marshal(chunk)
 	require.NoError(t, err)
 	sum := sha256.Sum256(data)
-	_, err = e.deps.BlobStore.Upload(ctx, data, corestorage.UploadOptions{})
+	_, err = stageChunk(t, ctx, e.deps, e.project, data)
 	require.NoError(t, err)
 
 	manifest := map[string]any{
 		"upload_id":      "upload-" + jobID,
-		"project_id":     partsProject,
+		"project_id":     e.project,
 		"stream":         "main",
 		"actor_id":       "user-1",
 		"workspace_slug": partsSlug,
@@ -146,7 +148,7 @@ func (e *partsEnv) stagePush(t *testing.T, jobID, first string, parts map[string
 		}},
 		"items": []map[string]string{{"name": "en.json", "format": "json"}},
 		"principal": principal.Principal{
-			Kind: principal.Person, UserID: "user-1", WorkspaceID: partsWorkspace, ProjectID: partsProject,
+			Kind: principal.Person, UserID: "user-1", WorkspaceID: partsWorkspace, ProjectID: e.project,
 			Project: e.granted, Workspace: e.granted,
 		},
 	}
@@ -156,7 +158,7 @@ func (e *partsEnv) stagePush(t *testing.T, jobID, first string, parts map[string
 	ref, err := e.deps.BlobStore.Upload(ctx, raw, corestorage.UploadOptions{})
 	require.NoError(t, err)
 	require.NoError(t, e.deps.JobStore.CreateJob(ctx, &TranslationJob{
-		ID: jobID, ProjectID: partsProject, ItemName: SyncPushItemName,
+		ID: jobID, ProjectID: e.project, ItemName: SyncPushItemName,
 		Model: ref.Key, PushID: "push-" + jobID, Status: StatusQueued, CreatedBy: "user-1",
 	}))
 	return func() error { return ProcessSyncPushJobForTest(ctx, e.deps, jobID) }
@@ -291,7 +293,7 @@ func TestPushParts_AllPartsLandTogether(t *testing.T) {
 	assert.Equal(t, []string{concepts[0].ID}, recorded, "the create is recorded in the project's log")
 	assert.Equal(t, []string{projector.RuleKindConcept + ":" + concepts[0].ID}, widened, "and its widening")
 
-	open, err := e.ks.ListOpenChangeSetsByOrigin(ctx, partsWorkspace, "kapi-push/concepts")
+	open, err := e.ks.ListOpenChangeSetsByOrigin(ctx, partsWorkspace, knowledge.PushOrigin(partsProject, "user-1", ""))
 	require.NoError(t, err)
 	require.Len(t, open, 1, "the governed edit is one change-set")
 	assert.Equal(t, knowledge.ChangeSetInReview, open[0].Status)
@@ -400,7 +402,7 @@ func TestPushParts_AFailingPartRollsBackTheContent(t *testing.T) {
 			assert.Len(t, e.concepts(t), conceptsBefore, "no terminology edit survived")
 			assert.Equal(t, objectsBefore, e.contextObjects(t), "no ledger object survived")
 			assert.Equal(t, keyBefore, e.contextKey(t), "the context binding rolled back")
-			open, err := e.ks.ListOpenChangeSetsByOrigin(t.Context(), partsWorkspace, "kapi-push/concepts")
+			open, err := e.ks.ListOpenChangeSetsByOrigin(t.Context(), partsWorkspace, knowledge.PushOrigin(partsProject, "user-1", ""))
 			require.NoError(t, err)
 			assert.Empty(t, open, "no change-set survived")
 

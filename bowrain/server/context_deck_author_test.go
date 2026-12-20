@@ -135,11 +135,15 @@ func conceptCard(t *testing.T, deck contextDeckResponse, term string) contextDec
 	})
 }
 
-// keepAs sends a keep of a card as a principal and returns the status.
+// keepAs sends a keep of a card as a principal and returns the status. A
+// card that approves a waiting change sends back what it showed of it.
 func keepAs(t *testing.T, env *matrixEnv, f *matrixFixture, p principalKind, card contextDeckCard) (int, string) {
 	t.Helper()
-	status, raw := env.send(t, p, f, http.MethodPost, "/api/v1/test/"+f.A+"/context/deck/decide",
-		contextDeckDecideRequest{Item: card.Item, Revision: card.Revision, BaseRevision: card.BaseRevision, Action: deckActionKeep})
+	req := contextDeckDecideRequest{Item: card.Item, Revision: card.Revision, BaseRevision: card.BaseRevision, Action: deckActionKeep}
+	if card.Approval != nil {
+		req.Approval = &reviewShown{Waiting: card.Approval.Waiting, Digest: card.Approval.Digest}
+	}
+	status, raw := env.send(t, p, f, http.MethodPost, "/api/v1/test/"+f.A+"/context/deck/decide", req)
 	return status, string(raw)
 }
 
@@ -500,13 +504,13 @@ func TestContextDeck_ScanFilingIsTheScans(t *testing.T) {
 	assert.Equal(t, keepRefusedUnknownAuthor, touched.KeepRefused)
 }
 
-// No token may carry a tool name the server's own jobs use, so none can
-// pose as the scan.
+// No token may carry a tool name the server's own work is filed under, so
+// none can pose as the scan or the corrections loop.
 func TestMintToolToken_RefusesAReservedName(t *testing.T) {
 	for _, name := range platauth.ReservedToolNames {
 		require.ErrorIs(t, platauth.ValidateToolName(name), platauth.ErrReservedToolName, name)
 		identity := platauth.ToolIdentityPrefix + name
-		assert.Contains(t, []string{termcandidate.ScanIdentity, termcandidate.ProposerIdentity}, identity)
+		assert.Contains(t, []string{termcandidate.ScanIdentity, termcandidate.ProposerIdentity, termcandidate.CorrectionsIdentity}, identity)
 	}
 	assert.NoError(t, platauth.ValidateToolName("context-scanner"))
 }

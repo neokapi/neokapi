@@ -5,12 +5,12 @@ sidebar_position: 14
 
 # Server API
 
-Architecture: [System architecture](/developer/architecture).
+Architecture: [System architecture](/developer/architecture), [Content and streams](/developer/architecture/content-and-streams) and [Connectors](/developer/architecture/connectors).
 
 Bowrain provides both REST and gRPC APIs for programmatic access to the platform.
 
-The routes kapi uses implement the server venue contracts in the kapi
-architecture docs, starting at [The server venue](https://neokapi.github.io/next/contribute/architecture/server/the-server-venue).
+The routes kapi uses implement the server protocol in the kapi
+architecture docs, starting at [Server protocol](https://neokapi.github.io/next/contribute/architecture/server/server-protocol).
 
 ## REST API {#rest-api}
 
@@ -19,8 +19,9 @@ that touches a workspace's data is workspace-scoped: `:ws` is the workspace
 slug, `:id` a project id, and `:ref` the stream (`main` when a project has only
 one). API tokens (see [Members and roles](/server/members-and-roles#api-tokens))
 authenticate as `Authorization: Bearer <token>`, on the REST API and on the MCP
-endpoint alike. A token's scopes narrow what an MCP tool may write, and a
-tool token's governed edits are kept as suggestions.
+endpoint alike. A token works only in the workspace it was created in. A
+token's scopes narrow what an MCP tool may write, and a tool token's governed
+edits are kept as suggestions.
 
 ### Health {#health}
 
@@ -50,7 +51,7 @@ POST /api/v1/:ws/projects/:id/streams/:stream/changes/history   # A translation'
 PUT  /api/v1/:ws/:id/blocks/:ref/:bid/access            # Move a block along the access ladder
 POST /api/v1/:ws/:id/blocks/:ref/:bid/rollback          # Restore a translation to an entry of its history
 POST /api/v1/:ws/:id/revert                             # Revert the changes recorded under one correlation id
-POST /api/v1/:ws/:id/restore                            # Restore a stream to a version or a change-log cursor
+POST /api/v1/:ws/:id/restore-to-point                   # Restore a stream to a version or a change-log cursor
 GET  /api/v1/:ws/:id/blocks/:ref/:bid/notes             # A block's notes, oldest first
 ```
 
@@ -70,12 +71,13 @@ its first rejection's code maps to:
 | Code | Status |
 | --- | --- |
 | `invalid` | 400 |
-| `not_permitted` | 403 |
+| `not_permitted`, `self_reviewed` | 403 |
 | `not_found` | 404 |
 | `stale`, `ambiguous`, `doc_changed` | 409 |
 | `budget_exceeded` | 413 |
 | `guard`, `gate_failed`, `unsupported` | 422 |
 | `unreachable` | 503 |
+| `busy` | 503, with `Retry-After` |
 
 The read routes answer what a change set needs before it is sent, and each
 needs permission to view the project's content. `read` takes `{doc, blocks,
@@ -128,7 +130,10 @@ The server checks each operation against what the sender may do on the project:
 - `decide` records a review decision. `establish` takes the `review`
   permission for the language and is subject to the workspace's
   separation-of-duties policy; a change set that also writes the translation
-  it approves is approving the sender's own wording. `reject` returns the translation to draft and
+  it approves is approving the sender's own wording. An `establish` of a
+  translation the sender directed (an agent's or a run's work) in a team under
+  a warn or block policy is recorded as the sender's self-review and refused
+  with `self_reviewed`; another reviewer's `establish` decides it. `reject` returns the translation to draft and
   `withdraw` to translated; moving an approved translation takes `review`.
   Each decision is written to the decision ledger and the workspace's content
   memory, as approve-passing writes it. `prereview` records a pre-review: the
@@ -332,7 +337,7 @@ See [`kapi push`](/cli/commands/push) for the protocol as a client sees it.
 
 ### Connectors {#connectors}
 
-Connector instances are workspace-scoped and require the manage-connectors permission. See [Connectors](/server/connectors) for setup guides.
+Connector instances are workspace-scoped and require the manage-connectors permission. A connector bound to a project also needs that permission on its own project for every route that reads from it, writes through it or removes it. See [Connectors](/server/connectors) for setup guides.
 
 ```
 GET    /api/v1/:ws/connectors              # List active connectors
@@ -356,7 +361,7 @@ DELETE /api/v1/:ws/:id/flows/:flowId       # Delete a project flow
        /api/v1/:ws/:id/automations         # Automation rules (see Automation)
 ```
 
-Runs are started and observed through the convergence routes under a project;
+Runs are started and observed through the run routes under a project;
 the Runs view and `kapi up` are their clients. See
 [Server-side flows](/server/flows) and [Automation](/server/automation).
 
@@ -394,6 +399,16 @@ GET  /api/v1/:ws/:id/feed/:entry/decisions    # The decisions a review entry cou
 GET  /api/v1/:ws/:id/feed/:entry/touched      # The blocks, collections and terms an entry affected, paged
 ```
 
+A re-draft needs the translate permission for the language. When the block's
+translation is approved, the re-draft withdraws the approval, so it also needs
+the review permission for that language. The job records whether the
+requester held it. A translation approved after the request is kept unless
+they did, and a re-draft replaces only the edition it names. A flow run, a
+re-draft or another tool job stores its output at `translated` at most, and
+it never replaces an approved translation except in a cleared re-draft. A
+draft that leaves out an approved translation keeps it too. Its history records no author:
+the member who started the job is recorded as its director (`directed_by`).
+
 ### Webhooks (inbound) {#webhooks-inbound}
 
 ```
@@ -411,6 +426,40 @@ bin/bowrain-server --port 8080 --host 0.0.0.0 \
 The server requires PostgreSQL. See [Configuration](/server/configuration) for
 the complete environment-variable and flag reference.
 
+## MCP endpoint {#mcp-endpoint}
+
+The server serves its MCP tools at `/mcp`, for a caller signed in with a JWT
+or an API token. Each tool asks for the permission its REST route asks for, on
+the project or workspace it names, narrowed by the token's scopes, the
+project's grant and its language limits, as on the route:
+
+| Tool | Permission |
+| --- | --- |
+| `list_projects` | Lists the projects of the workspaces you belong to; with an API token, those of the token's workspace |
+| `get_project`, `list_streams`, `list_flows` | Membership of the project's workspace |
+| `list_blocks`, `get_block`, `diff_streams`, `read_blocks`, `describe_format` | `view_content` |
+| `create_project` | `manage_files` |
+| `update_project` | `manage_project` |
+| `create_version`, `merge_stream` | `manage_streams` |
+| `apply_edits` | Each operation is judged by the stream's policy: `translate` in its language, `edit_source` for the source, `review` to approve |
+| `run_flow` | `run_flows`, and each write the flow makes is judged as `apply_edits` judges it |
+| `connector_pull`, `connector_push` | `manage_connectors`, on the workspace and the project |
+| `connector_status` | Membership of the workspace |
+| `tm_import` | `manage_memory` |
+| `tm_search`, `term_search` | `view_content` |
+| `term_add`, `promote_rule` | A workspace write; a governed change you may not make is kept as a suggestion |
+| `list_profiles`, `get_voice_guide`, `check_vocabulary`, `get_suggested_rules` | Membership of the workspace |
+| `score_voice_compliance`, `suggest_corrections`, `rewrite_in_voice` | Membership of the project's workspace |
+| `evaluate_rule` | `manage_voice` on the workspace |
+| `execute_script` | Not available on a server that checks membership |
+
+A flow run writes only what you may write. The run leaves out each write you
+may not make, and reports how many in `blocks_left_out`.
+
+A member without the permission receives an error that names it. A caller
+outside the workspace receives the answer for a project or workspace that does
+not exist.
+
 ## gRPC API {#grpc-api}
 
 The gRPC API provides streaming access. It is **multiplexed onto the same HTTP
@@ -423,28 +472,42 @@ to the server.
 
 ### Service Definition {#service-definition}
 
-The `NeokapiService` provides these RPCs:
+[`NeokapiService`](https://github.com/neokapi/neokapi/blob/main/bowrain/proto/v1/neokapi_service.proto)
+defines the project, version, connector, flow and event operations.
+`PullContent` and `PushContent` call the server's connector service and
+return counts. The checkout sync protocol carries block content separately.
 
-```protobuf
-service NeokapiService {
-  rpc CreateProject(CreateProjectRequest) returns (ProjectResponse);
-  rpc GetProject(GetProjectRequest) returns (ProjectResponse);
-  rpc ListProjects(ListProjectsRequest) returns (ListProjectsResponse);
-  rpc CreateVersion(CreateVersionRequest) returns (VersionResponse);
-  rpc ListVersions(ListVersionsRequest) returns (ListVersionsResponse);
-  rpc PullContent(PullContentRequest) returns (PullContentResponse);
-  rpc PushContent(PushContentRequest) returns (PushContentResponse);
-  rpc ExecuteFlow(ExecuteFlowRequest) returns (stream FlowProgressResponse);
-  rpc Subscribe(SubscribeRequest) returns (stream EventResponse);
-}
-```
+### Permissions {#grpc-permissions}
+
+A caller signs in with a JWT in the `authorization` metadata. Each RPC asks for
+the permission its REST route asks for, narrowed by the scopes of the API token
+the JWT was exchanged for:
+
+| RPC | Permission |
+| --- | --- |
+| `GetProject`, `ListProjects`, `ListVersions` | Membership of the project's workspace |
+| `CreateProject` | `manage_files`, with the owner, admin or member role |
+| `CreateVersion` | `manage_streams` |
+| `PullContent`, `PushContent` | `manage_connectors`, on the workspace, the project and the project the connector is bound to |
+| `ExecuteFlow` | `run_flows` |
+| `Subscribe` | `view_content`, judged per event on the project it is about |
+
+`CreateProject` requires `workspace_id`, and answers `INVALID_ARGUMENT` without
+it. Set a project's properties after you create it. A member without the
+permission receives `PERMISSION_DENIED`. A caller outside the workspace receives
+`NOT_FOUND`, the answer for a project that does not exist.
 
 ### Streaming {#streaming}
 
 Two RPCs use server-side streaming:
 
 - **ExecuteFlow**: streams progress updates during flow execution
-- **Subscribe**: streams events matching the subscription filter
+- **Subscribe**: streams events matching the subscription filter, for the
+  projects you may view. An event carries the fields the workspace event stream
+  sends.
+
+A stream ends with `UNAUTHENTICATED` when the token it was opened with expires.
+Open it again with a new token to continue.
 
 Block content is not sent through this service. It moves over the canonical
 `neokapi.content.v1` sync wire (`core/proto/sync/v1/sync.proto`), which
@@ -452,30 +515,41 @@ transports runs, overlays, segmentation and source-locale losslessly.
 
 ### Client Example {#client-example}
 
+Pass a configured client and an authenticated context with a deadline.
+The server requires the project ID. `ExecuteFlow` takes a YAML list of
+tool names under `tools`. Handle errors from both starting and reading
+the stream. A setup message can arrive before the server finishes
+validating the project.
+
 ```go
-// Production: connect through the TLS-terminating proxy (port 443).
-conn, err := grpc.NewClient("bowrain.example.com:443",
-    grpc.WithTransportCredentials(credentials.NewClientTLSFromCert(nil, "")),
+package example
+
+import (
+    "context"
+    "fmt"
+    "io"
+
+    serverv1 "github.com/neokapi/neokapi/bowrain/proto/v1"
 )
 
-// Local dev: the server speaks cleartext h2c on its HTTP port.
-// conn, err := grpc.NewClient("localhost:8080",
-//     grpc.WithTransportCredentials(insecure.NewCredentials()),
-// )
-
-client := serverv1.NewNeokapiServiceClient(conn)
-
-// Stream flow-execution progress
-stream, _ := client.ExecuteFlow(ctx, &serverv1.ExecuteFlowRequest{
-    ProjectId:  "proj-1",
-    FlowConfig: "name: qa\ntools:\n  - case-transform",
-})
-for {
-    resp, err := stream.Recv()
-    if err == io.EOF {
-        break
+func RunChecks(ctx context.Context, client serverv1.NeokapiServiceClient, projectID string) error {
+    stream, err := client.ExecuteFlow(ctx, &serverv1.ExecuteFlowRequest{
+        ProjectId:  projectID,
+        FlowConfig: "name: checks\ntools: [qa]",
+    })
+    if err != nil {
+        return err
     }
-    fmt.Println(resp.Stage, resp.Message)
+    for {
+        progress, err := stream.Recv()
+        if err == io.EOF {
+            return nil
+        }
+        if err != nil {
+            return err
+        }
+        fmt.Println(progress.Stage, progress.Message)
+    }
 }
 ```
 
@@ -484,5 +558,5 @@ for {
 The proto definitions are at `bowrain/proto/v1/neokapi_service.proto`. Generate Go code with:
 
 ```bash
-make proto
+make -C bowrain proto
 ```

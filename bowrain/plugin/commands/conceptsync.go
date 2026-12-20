@@ -1,16 +1,20 @@
 package commands
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/contextop/optypes"
 
 	"github.com/neokapi/neokapi/terms/termtypes"
@@ -25,6 +29,7 @@ import (
 	"github.com/neokapi/neokapi/host/venue/config"
 	bproject "github.com/neokapi/neokapi/host/venue/project"
 	bconn "github.com/neokapi/neokapi/host/venue/source"
+	"github.com/neokapi/neokapi/host/venue/transfer"
 	"github.com/neokapi/neokapi/terms"
 	"golang.org/x/sync/errgroup"
 )
@@ -98,10 +103,12 @@ type termRemovePayload struct {
 	ConceptID string `json:"concept_id"`
 	Locale    string `json:"locale"`
 	Text      string `json:"text"`
+	From      string `json:"from"`
 }
 
 type relationAddPayload struct {
-	Relation termtypes.ConceptRelation `json:"relation"`
+	Relation termtypes.ConceptRelation  `json:"relation"`
+	Replaces *termtypes.ConceptRelation `json:"replaces,omitempty"`
 }
 
 // ---------------------------------------------------------------------------
@@ -141,8 +148,11 @@ type PushConceptsResult struct {
 	// already in review, so ChangesetID names that one and nothing new was
 	// created.
 	ChangesetUnchanged bool
-	DryRun             bool
-	Pending            bool
+	// Waiting names the governed terms whose change waits for review in
+	// the change-set: it takes effect when the change-set merges.
+	Waiting []string
+	DryRun  bool
+	Pending bool
 }
 
 // conceptPushOrigin is the origin every kapi-push concept change-set carries;
@@ -256,7 +266,8 @@ func fetchServerConcepts(ctx context.Context, client *apiclient.Client) ([]termt
 // writeConceptsToTerms writes every concept then every relation into the
 // project's terms store, refreshing any concept already present. Relations are
 // added after all concepts so the store's referential check (both endpoints must
-// exist) is satisfied.
+// exist) is satisfied. What the store already holds is not written again: each
+// write is recorded in the project's log and travels to every member.
 //
 // It neither opens nor closes: the store is a schema of the project's one store
 // and the App owns the pool, so closing it here would take the content memory,
@@ -270,7 +281,18 @@ func writeConceptsToTerms(ctx context.Context, tb terms.Store, concepts []termty
 			return fmt.Errorf("write concept %s: %w", c.ID, err)
 		}
 	}
+	local, err := tb.ListRelations(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("list local relations: %w", err)
+	}
+	held := make(map[string]termtypes.ConceptRelation, len(local))
+	for _, rel := range local {
+		held[rel.ID] = rel
+	}
 	for _, rel := range relations {
+		if have, ok := held[rel.ID]; ok && sameRelation(have, rel) {
+			continue
+		}
 		if err := tb.AddRelation(ctx, rel); err != nil {
 			return fmt.Errorf("write relation %s: %w", rel.ID, err)
 		}
@@ -325,19 +347,10 @@ func buildBaseline(concepts []termtypes.Concept, relations []termtypes.ConceptRe
 		Relations: make(map[string]bproject.BaselineRelation, len(relations)),
 	}
 	for _, c := range concepts {
-		bc := bproject.BaselineConcept{Domain: c.Domain, Definition: c.Definition, DoNotTranslate: c.DoNotTranslate}
-		for _, t := range c.Terms {
-			bc.Terms = append(bc.Terms, bproject.BaselineTerm{
-				Text:         t.Text,
-				Locale:       string(t.Locale),
-				Status:       string(t.Status),
-				PartOfSpeech: t.PartOfSpeech,
-				Gender:       t.Gender,
-				Note:         t.Note,
-				Forms:        t.Forms,
-			})
+		b.Concepts[c.ID] = bproject.BaselineConcept{
+			Domain: c.Domain, Definition: c.Definition, DoNotTranslate: c.DoNotTranslate,
+			Terms: baselineTerms(venue.TermInfos(c.Terms)),
 		}
-		b.Concepts[c.ID] = bc
 	}
 	for _, r := range relations {
 		b.Relations[r.ID] = bproject.BaselineRelation{
@@ -345,9 +358,89 @@ func buildBaseline(concepts []termtypes.Concept, relations []termtypes.ConceptRe
 			TargetID:     r.TargetID,
 			RelationType: r.RelationType,
 			Note:         r.Note,
+			Pulled:       &r,
 		}
 	}
 	return b
+}
+
+// baselineTerms is a concept's terms as the baseline records them.
+func baselineTerms(infos []apiclient.TermInfo) []bproject.BaselineTerm {
+	var out []bproject.BaselineTerm
+	for _, t := range infos {
+		out = append(out, bproject.BaselineTerm{
+			Text: t.Text, Locale: t.Locale, Status: t.Status,
+			PartOfSpeech: t.PartOfSpeech, Gender: t.Gender, Note: t.Note, Forms: t.Forms,
+		})
+	}
+	return out
+}
+
+// baselineAfterPush is the baseline a project diffs against once the server
+// applied edits: base with every direct edit the server holds under the id
+// the push named. An edit waiting in a change-set or as a suggestion is left
+// out, so the next push still carries it. It returns base when the server
+// does not report what it holds, and nil for a project with no baseline,
+// whose next push reads the workspace for one.
+func baselineAfterPush(base *bproject.ConceptBaseline, edits *apiclient.TermsEdits, outcome *venue.PushTermsOutcome) *bproject.ConceptBaseline {
+	if base == nil || edits.Empty() || outcome == nil || !outcome.KeepsIDs {
+		return base
+	}
+	waits := make(map[string]bool, len(outcome.Suggested))
+	for _, id := range outcome.Suggested {
+		waits[id] = true
+	}
+	out := &bproject.ConceptBaseline{
+		Concepts:  make(map[string]bproject.BaselineConcept, len(base.Concepts)+len(edits.Creates)),
+		Relations: make(map[string]bproject.BaselineRelation, len(base.Relations)+len(edits.RelationAdds)),
+	}
+	maps.Copy(out.Concepts, base.Concepts)
+	maps.Copy(out.Relations, base.Relations)
+	for _, c := range edits.Creates {
+		if !waits[c.ID] {
+			out.Concepts[c.ID] = bproject.BaselineConcept{Domain: c.Domain, Definition: c.Definition, Terms: baselineTerms(c.Terms)}
+		}
+	}
+	for _, u := range edits.Updates {
+		if !waits[u.ConceptID] {
+			// The terms an update carries keep the status a change-set has yet
+			// to change, so what it proposes stays a difference.
+			held := out.Concepts[u.ConceptID]
+			held.Domain, held.Definition, held.Terms = u.Concept.Domain, u.Concept.Definition, baselineTerms(u.Concept.Terms)
+			out.Concepts[u.ConceptID] = held
+		}
+	}
+	for _, a := range edits.RelationAdds {
+		if r := a.Relation; !waits[r.ID] {
+			out.Relations[r.ID] = bproject.BaselineRelation{
+				SourceID: a.SourceID, TargetID: r.TargetID, RelationType: r.RelationType, Note: r.Note,
+				Pulled: &termtypes.ConceptRelation{
+					ID: r.ID, SourceID: a.SourceID, TargetID: r.TargetID, RelationType: r.RelationType, Note: r.Note, Validity: r.Validity,
+				},
+			}
+		}
+	}
+	for _, r := range edits.RelationRemoves {
+		if !waits[r.RelationID] {
+			delete(out.Relations, r.RelationID)
+		}
+	}
+	return out
+}
+
+// advanceConceptBaseline records on conn, which saves it when it closes, what
+// the server confirmed of a push's terminology edits. A push the server has
+// not confirmed yet changes nothing: the next push sends the edits again
+// under the same ids, and the server holds them already.
+func advanceConceptBaseline(proj *bproject.Project, conn *bconn.Connector, edits *apiclient.TermsEdits, pr *transfer.PushResult) {
+	if edits.Empty() || pr.DryRun || pr.PartsPending || pr.Terms == nil {
+		return
+	}
+	base := bproject.LoadSyncCache(proj.Layout).ConceptBaseline
+	if base == nil {
+		return
+	}
+	conn.SetConceptBaseline(baselineAfterPush(base, edits, pr.Terms))
 }
 
 // conceptInfoToConcept maps a server concept DTO into the framework terms
@@ -384,7 +477,9 @@ func conceptInfoToConcept(ci apiclient.ConceptInfo) termtypes.Concept {
 // workspace baseline: ordinary edits that apply directly, and governed ones
 // bundled into one proposal. It returns nil when tb is nil or nothing changed.
 // When no baseline was pulled yet it reads the workspace's terminology to
-// establish one, so an empty workspace makes every local concept a create.
+// establish one (seedBaseline), so an empty workspace makes every local
+// concept a create, and a push from a project that never pulled removes
+// nothing.
 //
 // expectedTerms is the terms component of the ref this project last observed,
 // carried on the proposal. The plan is a DIFF against the baseline, so a
@@ -394,14 +489,6 @@ func PlanConcepts(ctx context.Context, client *apiclient.Client, tb terms.Store,
 	if tb == nil {
 		return nil, nil
 	}
-	if baseline == nil {
-		serverConcepts, serverRels, err := fetchServerConcepts(ctx, client)
-		if err != nil {
-			return nil, fmt.Errorf("read workspace terminology to seed against: %w", err)
-		}
-		baseline = buildBaseline(serverConcepts, serverRels)
-	}
-
 	local, err := tb.Concepts(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("read local concepts: %w", err)
@@ -409,6 +496,13 @@ func PlanConcepts(ctx context.Context, client *apiclient.Client, tb terms.Store,
 	localRels, err := tb.ListRelations(ctx, nil)
 	if err != nil {
 		return nil, fmt.Errorf("read local relations: %w", err)
+	}
+	if baseline == nil {
+		serverConcepts, serverRels, err := fetchServerConcepts(ctx, client)
+		if err != nil {
+			return nil, fmt.Errorf("read workspace terminology to seed against: %w", err)
+		}
+		local, baseline = seedBaseline(local, localRels, serverConcepts, serverRels)
 	}
 
 	plan := buildPushPlan(local, localRels, baseline)
@@ -418,6 +512,70 @@ func PlanConcepts(ctx context.Context, client *apiclient.Client, tb terms.Store,
 	name := "kapi push " + time.Now().UTC().Format("2006-01-02 15:04")
 	desc := fmt.Sprintf("Governed terminology edits proposed by kapi push: %d operation(s).", len(plan.governed))
 	return plan.edits(name, desc, expectedTerms), nil
+}
+
+// seedBaseline is what a project that never pulled diffs against: what the
+// workspace holds of the concepts and relations the project has too. Nothing
+// says the project removed what it lacks, since it never had it. So the rest
+// of the workspace is left out, and each concept both hold is returned with
+// the values only the workspace has.
+func seedBaseline(local []termtypes.Concept, localRels []termtypes.ConceptRelation, server []termtypes.Concept, serverRels []termtypes.ConceptRelation) ([]termtypes.Concept, *bproject.ConceptBaseline) {
+	held := make(map[string]termtypes.Concept, len(server))
+	for _, c := range server {
+		held[c.ID] = c
+	}
+	merged := make([]termtypes.Concept, 0, len(local))
+	var shared []termtypes.Concept
+	for _, c := range local {
+		if at, ok := held[c.ID]; ok {
+			shared = append(shared, at)
+			c = fillConcept(c, at)
+		}
+		merged = append(merged, c)
+	}
+	here := make(map[string]bool, len(localRels))
+	for _, r := range localRels {
+		here[r.ID] = true
+	}
+	var rels []termtypes.ConceptRelation
+	for _, r := range serverRels {
+		if here[r.ID] {
+			rels = append(rels, r)
+		}
+	}
+	return merged, buildBaseline(shared, rels)
+}
+
+// fillConcept is c with each value it leaves empty, and each term it lacks,
+// taken from what the workspace holds.
+func fillConcept(c, held termtypes.Concept) termtypes.Concept {
+	c.Domain = cmp.Or(c.Domain, held.Domain)
+	c.Definition = cmp.Or(c.Definition, held.Definition)
+	c.DoNotTranslate = c.DoNotTranslate || held.DoNotTranslate
+	at := make(map[termtypes.TermKey]int, len(c.Terms))
+	c.Terms = slices.Clone(c.Terms)
+	for i, t := range c.Terms {
+		at[termIdentity(t)] = i
+	}
+	for _, h := range held.Terms {
+		i, ok := at[termIdentity(h)]
+		if !ok {
+			c.Terms = append(c.Terms, h)
+			continue
+		}
+		t := &c.Terms[i]
+		t.PartOfSpeech = cmp.Or(t.PartOfSpeech, h.PartOfSpeech)
+		t.Gender = cmp.Or(t.Gender, h.Gender)
+		t.Note = cmp.Or(t.Note, h.Note)
+		t.CompetitorTerm = t.CompetitorTerm || h.CompetitorTerm
+		if len(t.Forms) == 0 {
+			t.Forms = h.Forms
+		}
+		if t.Validity == nil {
+			t.Validity = h.Validity
+		}
+	}
+	return c
 }
 
 // pushPlan is the classified diff a concept push executes: ordinary edits that
@@ -507,6 +665,7 @@ func buildPushPlan(local []termtypes.Concept, localRels []termtypes.ConceptRelat
 				plan.governed = append(plan.governed, newOp(opConceptCreate, conceptCreatePayload{Concept: c}))
 			} else {
 				plan.creates = append(plan.creates, apiclient.CreateConceptParams{
+					ID:         c.ID,
 					ProjectID:  c.ProjectID,
 					Domain:     c.Domain,
 					Definition: c.Definition,
@@ -597,19 +756,17 @@ func diffConceptTerms(conceptID string, local termtypes.Concept, base bproject.B
 		ordinary = append(ordinary, lt)
 	}
 
-	// Terms removed locally that carried a FORBIDDEN status: route the removal
-	// through the change-set and keep the term in the ordinary PUT. Only
-	// un-forbidding is governed server-side (governedConceptUpdate); removing a
-	// preferred or any other term applies directly via the PUT below.
+	// Keep the original term in the direct update until removal is approved.
 	for _, bt := range base.Terms {
 		if _, ok := localByID[bt.TermIdentity()]; ok {
 			continue
 		}
-		if model.TermStatus(bt.Status) == model.TermForbidden {
+		if terms.IsGovernedStatus(model.TermStatus(bt.Status)) {
 			govOps = append(govOps, newOp(opTermRemove, termRemovePayload{
 				ConceptID: conceptID,
 				Locale:    bt.Locale,
 				Text:      bt.Text,
+				From:      bt.Status,
 			}))
 			ordinary = append(ordinary, baselineTermToTerm(bt))
 		}
@@ -620,8 +777,10 @@ func diffConceptTerms(conceptID string, local termtypes.Concept, base bproject.B
 
 // diffRelations classifies relation changes. An added REPLACED_BY relation is
 // governed; every other add is an ordinary direct add. Removals are ordinary
-// (the server ungates relation deletes). Relations are matched by ID; in-place
-// edits to an existing edge are not diffed (edges are effectively immutable).
+// (the server ungates relation deletes). Relations are matched by ID. A change
+// to a relation the workspace holds is proposed when the relation is
+// REPLACED_BY before or after it, and names the content it replaces. A change
+// to any other relation is not sent.
 func diffRelations(local []termtypes.ConceptRelation, baseline *bproject.ConceptBaseline) ([]relationAdd, []relationRemove, []apiclient.ChangeSetOpInput) {
 	localByID := make(map[string]termtypes.ConceptRelation, len(local))
 	localIDs := make([]string, 0, len(local))
@@ -641,10 +800,14 @@ func diffRelations(local []termtypes.ConceptRelation, baseline *bproject.Concept
 	)
 
 	for _, id := range localIDs {
-		if _, ok := baseline.Relations[id]; ok {
+		r := localByID[id]
+		if held, ok := baseline.Relations[id]; ok {
+			if was := held.Pulled; was != nil && !sameRelation(*was, r) &&
+				(was.RelationType == graph.LabelReplacedBy || r.RelationType == graph.LabelReplacedBy) {
+				gov = append(gov, newOp(opRelationAdd, relationAddPayload{Relation: r, Replaces: was}))
+			}
 			continue
 		}
-		r := localByID[id]
 		if r.RelationType == graph.LabelReplacedBy {
 			gov = append(gov, newOp(opRelationAdd, relationAddPayload{Relation: r}))
 			continue
@@ -652,6 +815,7 @@ func diffRelations(local []termtypes.ConceptRelation, baseline *bproject.Concept
 		adds = append(adds, relationAdd{
 			sourceID: r.SourceID,
 			params: apiclient.AddRelationParams{
+				ID:           r.ID,
 				TargetID:     r.TargetID,
 				RelationType: r.RelationType,
 				Note:         r.Note,
@@ -674,6 +838,34 @@ func diffRelations(local []termtypes.ConceptRelation, baseline *bproject.Concept
 	}
 
 	return adds, removes, gov
+}
+
+// sameRelation reports whether two relations with one id say the same.
+func sameRelation(a, b termtypes.ConceptRelation) bool {
+	return a.SourceID == b.SourceID && a.TargetID == b.TargetID &&
+		a.RelationType == b.RelationType && a.Note == b.Note && sameValidity(a.Validity, b.Validity)
+}
+
+// sameValidity reports whether two windows hold at the same times and tags. A
+// window that limits nothing is the same as none.
+func sameValidity(a, b *graph.Validity) bool {
+	var x, y graph.Validity
+	if a != nil {
+		x = *a
+	}
+	if b != nil {
+		y = *b
+	}
+	return sameInstant(x.ValidFrom, y.ValidFrom) && sameInstant(x.ValidTo, y.ValidTo) && maps.Equal(x.Tags, y.Tags)
+}
+
+// sameInstant compares two times as the workspace stores them, to the
+// microsecond.
+func sameInstant(a, b *time.Time) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return a.Truncate(time.Microsecond).Equal(b.Truncate(time.Microsecond))
 }
 
 // ---------------------------------------------------------------------------
@@ -705,6 +897,12 @@ func conceptPull(ctx context.Context, proj *bproject.Project, dryRun bool) (*Pul
 	if err != nil {
 		return nil, nil, err
 	}
+	// Read before the server's answer, so a write the log receives while the
+	// server answers counts as newer than the snapshot.
+	position, err := logPosition(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
 	before := bproject.LoadSyncCache(proj.Layout).ConceptBaseline
 	res, baseline, err := PullConcepts(ctx, client, tb, dryRun)
 	if err != nil {
@@ -713,8 +911,19 @@ func conceptPull(ctx context.Context, proj *bproject.Project, dryRun bool) (*Pul
 	if dryRun {
 		return res, nil, nil
 	}
+	baseline.LogPosition = position
 	if err := dropWithdrawnTerms(ctx, tb, before, baseline); err != nil {
 		return nil, nil, err
+	}
+	// The project's log gains an operation for each term that changed here. A
+	// fresh checkout that read the project's context already holds the
+	// workspace's terms, so nothing arrived.
+	after, err := logPosition(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	if after == position {
+		return res, baseline, nil
 	}
 	if err := recordConceptArrival(ctx, proj, res, before, baseline); err != nil {
 		return nil, nil, err
@@ -790,6 +999,8 @@ func recordConceptArrival(ctx context.Context, proj *bproject.Project, res *Pull
 		Project: proj.Layout.RecipePath,
 		Text: fmt.Sprintf("terminology from %s: %s in the project's terms store",
 			origin, plural(res.Concepts, "concept", "concepts")),
+		// A record of what arrived, never a rule to keep.
+		Import: &contextop.ImportSource{Source: contextop.ImportTerms, Count: res.Concepts},
 	})
 	if err != nil {
 		return fmt.Errorf("record the terminology that arrived: %w", err)
@@ -838,21 +1049,50 @@ func plural(n int, one, many string) string {
 // the workspace knowledge client (skipping silently, with nil, when the project
 // is not workspace-claimed) and diffs the project's terms against the
 // sync-cache baseline, reading the workspace's terminology for one when none
-// was pulled yet. Nil when nothing changed.
-func conceptEdits(ctx context.Context, proj *bproject.Project) (*apiclient.TermsEdits, error) {
+// was pulled yet. A change that reached the terms from another member
+// (baselineWithArrivals) is not an edit of this checkout. Nil when nothing
+// changed. A governed edit a reviewer declined is left out until it changes
+// (leaveOutWithdrawn); the record it returns is what recordProposal saves once
+// the server confirms the push.
+func conceptEdits(ctx context.Context, proj *bproject.Project) (*apiclient.TermsEdits, *bproject.TermsProposal, error) {
 	client, err := knowledgeClient(proj)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if client == nil {
-		return nil, nil
+		return nil, nil, nil
 	}
 	cache := bproject.LoadSyncCache(proj.Layout)
 	tb, err := projectTermsIfAny(ctx, proj)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return PlanConcepts(ctx, client, tb, cache.ConceptBaseline, observedTermsRef(proj))
+	baseline, err := baselineWithArrivals(ctx, proj, cache.ConceptBaseline)
+	if err != nil {
+		return nil, nil, err
+	}
+	edits, err := PlanConcepts(ctx, client, tb, baseline, observedTermsRef(proj))
+	if err != nil {
+		return nil, nil, err
+	}
+	rec, err := withdrawnProposal(ctx, client, cache.TermsProposal)
+	if err != nil {
+		return nil, nil, err
+	}
+	leaveOutWithdrawn(edits, rec)
+	if edits.Empty() {
+		edits = nil
+	}
+	return edits, rec, nil
+}
+
+// recordProposal records on conn, which saves it when it closes, what a
+// push the server confirmed proposed of the project's governed terms edits.
+func recordProposal(conn *bconn.Connector, rec *bproject.TermsProposal, edits *apiclient.TermsEdits, pr *transfer.PushResult) {
+	if pr.DryRun || pr.PartsPending {
+		return
+	}
+	conn.SetTermsProposal(proposalAfterPush(rec, edits, pr.Terms))
 }
 
 // conceptResult is the report of a push's terminology part: what the server
@@ -868,6 +1108,7 @@ func conceptResult(proj *bproject.Project, outcome *venue.PushTermsOutcome, dryR
 		ConceptsProposed:   outcome.ConceptsProposed,
 		ChangesetID:        outcome.ChangesetID,
 		ChangesetUnchanged: outcome.ChangesetUnchanged,
+		Waiting:            outcome.Waiting,
 		DryRun:             dryRun,
 		Pending:            pending && !dryRun,
 	}
@@ -875,19 +1116,6 @@ func conceptResult(proj *bproject.Project, outcome *venue.PushTermsOutcome, dryR
 		res.ChangesetURL = changesetURL(proj, res.ChangesetID)
 	}
 	return res
-}
-
-// PullProjectConcepts snapshots the workspace's terminology into the project.
-//
-// It is exported for the same reason as its push counterpart: a pull arrives
-// by two routes, `kapi pull` and `kapi-bowrain pull`, and both record the
-// baseline. The offline terminology gate, `kapi status`'s terms line and the
-// push's diff all read that baseline.
-//
-// The caller must hand the returned baseline to the connector via
-// SetConceptBaseline so the connector's single Close() persists it.
-func PullProjectConcepts(ctx context.Context, proj *bproject.Project, dryRun bool) (*PullConceptsResult, *bproject.ConceptBaseline, error) {
-	return conceptPull(ctx, proj, dryRun)
 }
 
 // ---------------------------------------------------------------------------
@@ -946,7 +1174,7 @@ func projectTerms(ctx context.Context, proj *bproject.Project) (terms.Store, err
 	if err != nil {
 		return nil, fmt.Errorf("open project store: %w", err)
 	}
-	tb := w.With(projector.Origin{By: "pull"}).Terms()
+	tb := w.With(projector.Origin{By: projector.OriginPull}).Terms()
 	if tb == nil {
 		return nil, nil
 	}

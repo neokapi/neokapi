@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -25,9 +26,11 @@ import (
 // Modules are built once per test binary with the toolchain running the
 // tests: mainline Go, GOOS=wasip1, as a reactor.
 var (
-	buildOnce sync.Once
-	buildDir  string
-	buildErr  error
+	buildOnce   sync.Once
+	buildDir    string
+	buildErr    error
+	moduleCache *CompilationCache
+	compileMu   sync.Mutex
 )
 
 const (
@@ -64,6 +67,7 @@ func buildModules(t *testing.T) {
 				return
 			}
 		}
+		moduleCache, buildErr = NewCompilationCache("")
 	})
 	require.NoError(t, buildErr)
 }
@@ -77,6 +81,9 @@ func (e *buildError) Error() string { return "build " + e.pkg + ": " + e.err.Err
 
 func TestMain(m *testing.M) {
 	code := m.Run()
+	if moduleCache != nil {
+		_ = moduleCache.Close(context.Background())
+	}
 	if buildDir != "" {
 		_ = os.RemoveAll(buildDir)
 	}
@@ -87,12 +94,17 @@ func compile(t *testing.T, limits Limits, name string) *Module {
 	t.Helper()
 	buildModules(t)
 	ctx := context.Background()
-	rt, err := NewRuntime(ctx, limits)
+	// Share only the compiled code. Each test owns its runtime and limits.
+	rt, err := NewRuntime(ctx, limits, WithCompilationCache(moduleCache))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = rt.Close(ctx) })
 	wasm, err := os.ReadFile(filepath.Join(buildDir, name+".wasm"))
 	require.NoError(t, err)
+	// Concurrent misses can each compile the same Go module. Let the
+	// first compile populate the cache before the other tests look it up.
+	compileMu.Lock()
 	mod, err := rt.Compile(ctx, wasm)
+	compileMu.Unlock()
 	require.NoError(t, err)
 	return mod
 }
@@ -154,20 +166,29 @@ func TestExampleCheckFunction(t *testing.T) {
 	assert.Contains(t, inv.Log, "INFO checked 3 blocks for 1 names")
 	assert.Equal(t, 4, inv.Session.Calls, "get input, log, emit findings, set output")
 	assert.Equal(t, 1, inv.Session.Batches, "three small blocks arrive inline")
-	t.Logf("invocation took %s", inv.Duration)
+	t.Logf("invocation took %s, %s on a CPU (known: %t)", inv.Duration, inv.CPUTime, inv.CPUTimeKnown)
 }
 
+// TestModulesRunConcurrently runs without t.Parallel. Each invocation's time
+// limit is wall-clock and starts before the module is instantiated, so time
+// spent waiting for a CPU counts against it. Beside this package's other
+// tests, which run guests that spin and flood, eight start-ups under -race
+// on one CPU can use the whole default limit waiting. Run alone, they
+// compete only with each other.
 func TestModulesRunConcurrently(t *testing.T) {
-	t.Parallel()
 	mod := compile(t, Limits{}, hostileModule)
 	var wg sync.WaitGroup
 	errs := make([]error, 8)
+	took := make([]time.Duration, len(errs))
 	for i := range errs {
 		wg.Go(func() {
-			found, _, err := mod.Check(context.Background(), CheckCall{
+			found, inv, err := mod.Check(context.Background(), CheckCall{
 				Config: map[string]string{"mode": "echo"},
 				Blocks: parts(textBlock("b", "call", model.Run{Text: &model.TextRun{Text: "x"}})),
 			})
+			if inv != nil {
+				took[i] = inv.Duration
+			}
 			if err == nil && (len(found) != 1 || found[0].Finding.Message != "call") {
 				err = assert.AnError
 			}
@@ -175,9 +196,10 @@ func TestModulesRunConcurrently(t *testing.T) {
 		})
 	}
 	wg.Wait()
-	for _, err := range errs {
-		require.NoError(t, err)
+	for i, err := range errs {
+		require.NoError(t, err, "invocation %d took %s", i, took[i])
 	}
+	t.Logf("invocations took %v", took)
 }
 
 func TestLimitsAndFailures(t *testing.T) {
@@ -245,6 +267,32 @@ func (g *generated) Next(context.Context) (*contentv1.ContentBlock, error) {
 	}
 	g.next++
 	return &contentv1.ContentBlock{Id: "b" + strconv.Itoa(g.next), Name: strings.Repeat("n", g.size)}, nil
+}
+
+// A timeout reports the wall-clock time and the CPU time the run got, so an
+// author can tell a run that waited for a CPU from one that was slow.
+func TestTimeoutReportsCPUTime(t *testing.T) {
+	mod := compile(t, Limits{Timeout: 300 * time.Millisecond}, hostileModule)
+	inv, err := mod.Invoke(context.Background(), protocol.Config{
+		Request: &functionv1.InvokeRequest{
+			AbiVersion: functionv1.AbiVersion_ABI_VERSION_1,
+			Config:     map[string]string{"mode": "loop"},
+			Kind:       &functionv1.InvokeRequest_Check{Check: &functionv1.CheckRequest{}},
+		},
+		Blocks: protocol.Slice([]*contentv1.ContentBlock{{Id: "b1"}}),
+	})
+	require.ErrorIs(t, err, ErrTimeout)
+	require.NotNil(t, inv)
+	assert.Contains(t, err.Error(), "wall clock")
+	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+		assert.False(t, inv.CPUTimeKnown)
+		return
+	}
+	require.True(t, inv.CPUTimeKnown)
+	assert.Contains(t, err.Error(), "on a CPU")
+	assert.Positive(t, inv.CPUTime)
+	assert.LessOrEqual(t, inv.CPUTime, inv.Duration)
+	t.Logf("%s; wall %s, CPU %s", err, inv.Duration, inv.CPUTime)
 }
 
 func TestStreamingKeepsMemoryUnderTheCap(t *testing.T) {
@@ -452,6 +500,35 @@ func logOf(inv *Invocation) string {
 		return ""
 	}
 	return inv.Log
+}
+
+func TestConcurrentRuntimeAndDiskCache(t *testing.T) {
+	t.Parallel()
+	// Each process reads wazero's version once. Start with a fresh copy
+	// even when another test has already opened a runtime or disk cache.
+	const child = "KAPI_TEST_CONCURRENT_WAZERO_INIT"
+	if os.Getenv(child) == "" {
+		cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestConcurrentRuntimeAndDiskCache$")
+		cmd.Env = append(os.Environ(), child+"=1")
+		out, err := cmd.CombinedOutput()
+		require.NoError(t, err, "%s", out)
+		return
+	}
+
+	ctx := t.Context()
+	dir := t.TempDir()
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		rt, err := NewRuntime(ctx, Limits{})
+		if assert.NoError(t, err) {
+			assert.NoError(t, rt.Close(ctx))
+		}
+	})
+	cache, err := NewCompilationCache(dir)
+	if assert.NoError(t, err) {
+		assert.NoError(t, cache.Close(ctx))
+	}
+	wg.Wait()
 }
 
 func TestCompilationCacheInADirectory(t *testing.T) {

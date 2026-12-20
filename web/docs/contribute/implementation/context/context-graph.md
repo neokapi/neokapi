@@ -172,7 +172,7 @@ call therefore serves a project-scoped surface and a rollup across projects.
 
 `core/contextnav` handles the navigation questions
 ([Context retrieval](/contribute/architecture/context/retrieval#navigating-the-graph))
-over a `contextnav.Sources`, which each venue assembles from its own stores:
+over a `contextnav.Sources`, which each side (a checkout or a server) assembles from its own stores:
 
 | Source | Local project | Server |
 | --- | --- | --- |
@@ -188,7 +188,7 @@ over a `contextnav.Sources`, which each venue assembles from its own stores:
 | resolution trace | the recipe (`project.KapiProject.TraceGovernance`) | the governance document of the newest accepted governance write |
 | limits at a block's place | the recipe with the context store's surface profiles and allowance attached (`contextnav.RecipeConstraints`) | the governance document with the surface profiles and allowance built from the operation log (`projector.SurfacesAsOf`, `platstore.ProjectContextAssets`) |
 | blocks over a limit per file | the check cache's `over_limit` column, from the latest project check of each file (`host.checkOverLimits`) | the project-wide check's tallies (`item_check_tallies.over_limit`) |
-| context history | the workspace log, replayed up to an instant (`projector.ConceptsAsOf`, `projector.VoicesAsOf`) and the voice store's archived revisions | none: the server keeps no operation log of its voice profiles and terms |
+| context history | the workspace log, replayed up to an instant (`projector.ConceptsAsOf`, `projector.VoicesAsOf`) and the voice store's archived revisions | the server's project log when it also holds a governance document (`ProjectContext.History`). The recipe reflects the last push, even when the query asks about an earlier decision. |
 
 What each question reads:
 
@@ -201,10 +201,17 @@ What each question reads:
 | similar, point and kind | one catalog page filtered by collection and kind | one page |
 | similar, wording | the text index for the block's longest word, then the next only while fewer than 50 candidates are found; each candidate is scored on its four longest words in its own text | one text search in the ordinary case, at most four |
 | similar, terms | the block's concepts, then up to 500 blocks per concept | marked `floor` past the cap |
-| map summary | one grouped catalog count, and the venue's per-file grading | one aggregate each |
+| map summary | one grouped catalog count, and the server's per-file grading | one aggregate each |
 | impact | one grouped catalog count; the ledger tally by basis; the governing context per distinct governance, language and recipe; up to 100 translatable blocks per re-governed collection to price a re-draft | one aggregate each, and one resolution per distinct governance |
 | explain | the catalog row for a block's key, then the recipe's ladder for its file | one row and the recipe |
 | decision context | one ledger row; the project's `terms.write` and `voice.write` operations, replayed up to the decision's instant; one archived voice revision; the context operations since the decision | the project's terms and voice writes, a page of operations |
+
+[Neighbours](https://github.com/neokapi/neokapi/blob/main/core/contextnav/neighbours.go)
+returns the collection's point on the `sits_at` shelf.
+[Explain](https://github.com/neokapi/neokapi/blob/main/core/contextnav/explain.go)
+looks up the block's document and traces governance for that path. Its
+`resolves_through` field reads `file`. A caller checking a particular label
+needs the [block placements](block-placement.md) in addition to this trace.
 
 A block's page contains `content`: the source and each translation of the
 block, as plain text. Each text is cut at `contextnav.ContentRunes` (2,000
@@ -222,12 +229,12 @@ same key as `content_key`, so a card opens its block's page and its Why.
 A term's `decided_by` shelf lists the context operations on its rules, newest
 first. It includes a rule that refers to the concept, and a rule that refers to
 no concept but whose term or replacement is one of the concept's terms. A
-checkout reads the same ledger as `kapi context log`. A hosted venue reads the
+checkout reads the same ledger as `kapi context log`. A server reads the
 project's operation log, so this shelf works even for a term with no context
 graph.
 
 Term uses come from the `uses_term` edges, as of the last extraction. Every
-other surface reads its usage count from the same source. When a venue cannot
+other surface reads its usage count from the same source. When a server cannot
 grade a health measure, the response lists it in `unavailable`.
 
 A checkout grades the stale and awaiting-review counts live, with one
@@ -271,10 +278,14 @@ The limit is the same one `kapi check` applies to the block: the point's
 constraint, the slot kind read from the block's key, and the language's
 allowance for a translation.
 
-Impact keys each resolution on the inputs of the governing context: the
-governing profile, channel, voice binding and terms store, the coordinates of
-the point, the language, and whether the change's term rule applies there. A
-project's files therefore resolve once per distinct governance, and not once
+[`Impact`](https://github.com/neokapi/neokapi/blob/main/core/contextnav/impact.go)
+returns `Evaluated=false` and a reason in `Unsupported` for a proposed
+constraint change. Callers must check this flag before reading the counts.
+The [recipe resolver](https://github.com/neokapi/neokapi/blob/main/core/contextnav/recipeimpact.go)
+includes the current constraint fingerprint in the key for each resolution.
+The other inputs are the governing profile, channel, voice binding and terms
+store, the point's coordinates, the language and whether the proposed term
+rule applies there. A project's files therefore resolve once per distinct governance, and not once
 per file. A file whose item declares its own channel is graded at its own
 point. The re-draft rate is the mean `tool.EstimateTokens` over the source of
 the blocks read. When a collection contains 100 or fewer translatable blocks,

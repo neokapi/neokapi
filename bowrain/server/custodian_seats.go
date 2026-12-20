@@ -2,31 +2,31 @@ package server
 
 import (
 	"context"
+	"database/sql"
+	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 
 	"github.com/labstack/echo/v5"
+	"github.com/neokapi/neokapi/bowrain/apierror"
 	"github.com/neokapi/neokapi/bowrain/billing"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 )
 
-// Custodian seats: the one thing a plan meters about people.
+// Custodian seats are what a plan meters about people. A custodian is derived
+// from permissions: someone holding a permission that authors what governs
+// content (voice, terms) over a bounded region. The seat count therefore
+// follows what people can do.
 //
-// A custodian is derived, never declared — someone holding a permission that
-// authors what governs content (voice, terms) over a bounded region. That is
-// what makes the billable role and the authorization model the same fact, so a
-// seat count cannot drift from what people can actually do.
-//
-// Two enforcements, deliberately different in kind:
+// Two enforcements:
 //
 //   - At grant time, a membership that would exceed the plan's allowance is
-//     refused, with the count and the limit, so the answer is actionable.
-//   - When a plan carries no custodian seats — the state a lapsed trial leaves
-//     behind — existing custodial authority stops resolving. Nothing is deleted:
-//     the voice, the terms, the rules and the coordinates stay exactly as they
-//     are, and the authority returns the moment a plan does. Suspension and
-//     deletion are different code paths, and only one of them is reachable here.
+//     refused with the count and the limit.
+//   - When a plan carries no custodian seats, as after a lapsed trial,
+//     existing custodial authority stops resolving. The voice, terms, rules
+//     and coordinates stay stored, and the authority returns with a plan.
 
 // custodianAllowance returns the plan's custodian limit and whether it binds.
 // A limit of -1 is unlimited.
@@ -41,32 +41,28 @@ func custodianAllowance(plan string) (limit int, bounded bool) {
 // custodialAuthoritySuspended reports whether the workspace's plan carries no
 // custodian seats at all, which is what a lapsed trial leaves behind.
 //
-// Only bounded custody lapses. Blanket authority — the workspace owner — is
-// untouched, so an expired workspace can still approve its own work rather than
-// being bricked by its billing state.
+// Only bounded custody lapses. Blanket authority, such as the workspace
+// owner's, stays, so an expired workspace can still approve its own work.
 func custodialAuthoritySuspended(plan string) bool {
 	limit, bounded := custodianAllowance(plan)
 	return bounded && limit == 0
 }
 
 // countCustodiansExcept counts the distinct people holding bounded custody
-// anywhere in the workspace, excluding one — the person the grant is for, whose
+// anywhere in the workspace, excluding the person the grant is for, whose
 // seat the caller adds back once.
 //
 // The count is of PEOPLE, not memberships: one custodian holding three regions
 // across two projects is one seat.
 //
-// A store failure returns ok=false and the caller allows the grant: refusing to
-// add a custodian because a member list could not be read would turn a database
-// blip into a billing decision.
-func (s *Server) countCustodiansExcept(ctx context.Context, wsID, exceptUserID string) (int, bool) {
-	if s.AuthStore == nil || s.Services == nil || s.Services.Project == nil {
-		return 0, false
-	}
+// A read that fails is an error, and the caller refuses the grant: a count
+// that skipped an unreadable member would let the workspace pass its
+// allowance. A role template that no longer exists grants nothing, so its
+// members hold no custody.
+func (s *Server) countCustodiansExcept(ctx context.Context, wsID, exceptUserID string) (int, error) {
 	projects, err := s.Services.Project.ListWorkspaceProjects(ctx, wsID)
 	if err != nil {
-		slog.InfoContext(ctx, "custodian seats: cannot list projects; allowing the grant", "error", err)
-		return 0, false
+		return 0, fmt.Errorf("list projects: %w", err)
 	}
 	holders := map[string]bool{}
 	for _, p := range projects {
@@ -75,42 +71,47 @@ func (s *Server) countCustodiansExcept(ctx context.Context, wsID, exceptUserID s
 		}
 		members, err := s.AuthStore.ListProjectMembers(ctx, p.ID)
 		if err != nil {
-			slog.InfoContext(ctx, "custodian seats: cannot list members; allowing the grant",
-				"project", p.ID, "error", err)
-			return 0, false
+			return 0, fmt.Errorf("list members of project %s: %w", p.ID, err)
 		}
 		for _, m := range members {
 			if m == nil || m.UserID == "" || m.UserID == exceptUserID {
 				continue
 			}
 			rt, err := s.AuthStore.GetRoleTemplate(ctx, m.WorkspaceID, m.RoleID)
-			if err != nil || rt == nil {
+			if errors.Is(err, sql.ErrNoRows) {
 				continue
 			}
-			if platauth.IsCustodian(rt.Permissions, platauth.CoordinateReach{}.Add(m.Coordinates)) {
+			if err != nil {
+				return 0, fmt.Errorf("read role %s: %w", m.RoleID, err)
+			}
+			if rt != nil && platauth.IsCustodian(rt.Permissions, platauth.CoordinateReach{}.Add(m.Coordinates)) {
 				holders[m.UserID] = true
 			}
 		}
 	}
-	return len(holders), true
+	return len(holders), nil
 }
 
 // wouldBeCustodian reports whether a proposed membership is custody: a role that
 // authors what governs content, held over a bounded region.
-func (s *Server) wouldBeCustodian(ctx context.Context, wsID, roleID string, coords platauth.CoordinateFilter) bool {
-	if s.AuthStore == nil || coords.Unconstrained() {
-		return false
+func (s *Server) wouldBeCustodian(ctx context.Context, wsID, roleID string, coords platauth.CoordinateFilter) (bool, error) {
+	if coords.Unconstrained() {
+		return false, nil
 	}
 	rt, err := s.AuthStore.GetRoleTemplate(ctx, wsID, roleID)
-	if err != nil || rt == nil {
-		return false
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
 	}
-	return platauth.IsCustodian(rt.Permissions, platauth.CoordinateReach{}.Add(coords))
+	if err != nil {
+		return false, fmt.Errorf("read role %s: %w", roleID, err)
+	}
+	return rt != nil && platauth.IsCustodian(rt.Permissions, platauth.CoordinateReach{}.Add(coords)), nil
 }
 
 // guardCustodianSeat refuses a membership that would put the workspace over its
-// custodian allowance. Returns nil when the grant is not custody, when the plan
-// does not bound it, or when the count cannot be established.
+// custodian allowance. Returns nil when the grant is not custody or when the
+// plan does not bound it. When the count cannot be established it refuses the
+// grant with codeCustodianCountFailed.
 //
 // targetUserID is the person the membership is for, on both the add and the
 // update path. They are excluded from the count and then added back once, so the
@@ -121,28 +122,34 @@ func (s *Server) guardCustodianSeat(c *echo.Context, projectID, roleID string, c
 	ctx := c.Request().Context()
 	wsID, _ := c.Get("workspace_id").(string)
 	plan, _ := c.Get("workspace_plan").(string)
-	if wsID == "" {
+	if wsID == "" || s.AuthStore == nil {
 		return nil
 	}
 	limit, bounded := custodianAllowance(plan)
 	if !bounded {
 		return nil
 	}
-	if !s.wouldBeCustodian(ctx, wsID, roleID, coords) {
+	custody, err := s.wouldBeCustodian(ctx, wsID, roleID, coords)
+	if err != nil {
+		return custodianCountFailed(c, wsID, err)
+	}
+	if !custody {
 		return nil
 	}
-	others, ok := s.countCustodiansExcept(ctx, wsID, targetUserID)
-	if !ok {
-		return nil
+	if s.Services == nil || s.Services.Project == nil {
+		return custodianCountFailed(c, wsID, errors.New("no project service"))
+	}
+	others, err := s.countCustodiansExcept(ctx, wsID, targetUserID)
+	if err != nil {
+		return custodianCountFailed(c, wsID, err)
 	}
 	if others+1 <= limit {
 		return nil
 	}
 	// apiErr writes the response and returns c.JSON's error, which is nil on
-	// success — so returning it directly would let the caller's `err != nil`
-	// check fall through and grant the membership anyway, behind a 403 the client
-	// had already been sent. The refusal is the sentinel, exactly as deny() does
-	// it (see handlers_forge_setup.go).
+	// success. Returning it would let the caller's `err != nil` check fall
+	// through and grant the membership behind the 403, so the refusal returns
+	// the sentinel, as deny() does (see handlers_forge_setup.go).
 	_ = apiErr(c, http.StatusForbidden, "custodian_limit_reached", map[string]any{
 		"current": others + 1,
 		"limit":   limit,
@@ -150,46 +157,34 @@ func (s *Server) guardCustodianSeat(c *echo.Context, projectID, roleID string, c
 	return errAccessDenied
 }
 
+// codeCustodianCountFailed is the stable code for a custodial grant refused
+// because the workspace's custodian seats could not be counted.
+const codeCustodianCountFailed = "custodian_count_failed"
+
+// custodianCountFailed logs why the seats could not be counted, answers 503
+// and returns the refusal sentinel. A stored grant whose scope does not parse
+// is logged with its table, project and user, since only a repair clears it.
+func custodianCountFailed(c *echo.Context, wsID string, err error) error {
+	ctx := c.Request().Context()
+	if !scopeUnreadable(ctx, err, "workspace", wsID, "path", c.Path(), "reference", apierror.RequestID(c)) {
+		slog.ErrorContext(ctx, "custodian seats: cannot count; refusing the grant",
+			"workspace", wsID, "path", c.Path(), "reference", apierror.RequestID(c), "error", err)
+	}
+	_ = apiErr(c, http.StatusServiceUnavailable, codeCustodianCountFailed)
+	return errAccessDenied
+}
+
 // recordCustodyLapse notes, once per request, that a caller's bounded custody
 // did not resolve because the workspace's plan carries no custodian seats.
 //
-// It is an audit line rather than a denial: the caller is not doing anything
-// wrong, and the surface they are on will simply not offer the governing action.
-// The line is what makes a lapsed trial legible afterwards — otherwise the only
-// evidence would be a person reporting that a button disappeared.
+// It records an audit line and refuses nothing: the surface the caller is on
+// leaves out the governing action. The line records a lapsed trial for
+// later reading, beside the button that disappeared.
 func (s *Server) recordCustodyLapse(c *echo.Context, reach platauth.CoordinateReach) {
 	s.emitAudit(c, auditEvent{
 		Type:   platev.EventAuthzDenied,
 		Effect: "suspend",
 		Data:   custodyLapseData(reach, c.Path()),
-	})
-}
-
-// recordMCPCustodyLapse files the same audit line for a user an agent acts for
-// through the server MCP, whose change sets reach a project outside the request
-// middleware, so there is no echo request to read the actor and workspace from.
-// The actor's name and the request's id, address and user agent come from the
-// request context the authentication middleware filled, as the store's events
-// read them.
-func (s *Server) recordMCPCustodyLapse(ctx context.Context, userID, workspaceID string, reach platauth.CoordinateReach) {
-	if s.EventBus == nil {
-		return
-	}
-	data := custodyLapseData(reach, mcpPath)
-	if name := platev.ActorNameFromContext(ctx); name != "" && platev.ActorFromContext(ctx) == userID {
-		data["actor_name"] = name
-	}
-	meta := platev.RequestMetaFromContext(ctx)
-	s.EventBus.Publish(platev.Event{
-		Type:        platev.EventAuthzDenied,
-		Source:      "server",
-		WorkspaceID: workspaceID,
-		Actor:       userID,
-		Effect:      "suspend",
-		Data:        data,
-		RequestID:   meta.RequestID,
-		IP:          meta.IP,
-		UserAgent:   meta.UserAgent,
 	})
 }
 

@@ -410,7 +410,7 @@ func (b *atlasBuilder) operations(ctx context.Context) error {
 func (b *atlasBuilder) operationRecord(r contextop.Record, history []contextop.StatusAt) AtlasRecord {
 	family := AtlasFamilyNote
 	switch {
-	case r.Kind == contextop.KindImport:
+	case r.Provenance():
 		// A file a person read in: its rows arrive as the term and content
 		// memory records, and the import itself is the provenance.
 		family = AtlasFamilyImport

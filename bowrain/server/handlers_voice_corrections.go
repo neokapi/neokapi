@@ -49,6 +49,11 @@ func (s *Server) HandleCreateVoiceCorrection(c *echo.Context) error {
 	if req.ProfileID == "" || req.OriginalText == "" || req.CorrectedText == "" {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "profile_id, original_text, and corrected_text are required"})
 	}
+	// The correction belongs to a voice profile of the request's workspace.
+	profile, err := s.requestVoice(c).GetProfile(c.Request().Context(), req.ProfileID)
+	if err != nil || !profileInRequestWorkspace(c, profile) {
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "voice profile not found"})
+	}
 
 	userID, _ := c.Get("user_id").(string)
 
@@ -68,15 +73,12 @@ func (s *Server) HandleCreateVoiceCorrection(c *echo.Context) error {
 		return serverErr(c, err)
 	}
 
-	// Progressive autonomy: if this correction pushes its term over the profile's
-	// auto-promote threshold, promote the rule now (no human review). Best-effort,
-	// a hiccup here never fails the correction that was already stored.
+	// When this correction brings its term to the profile's threshold, the
+	// rule is proposed for review in this project (maybeProposeRule).
 	wsID, _ := c.Get("workspace_id").(string)
 	resp := map[string]any{"correction": correction}
-	if profile, err := s.requestVoice(c).GetProfile(c.Request().Context(), req.ProfileID); err == nil {
-		if term, promoted := s.maybeAutoPromote(c, profile, wsID, userID, correction); promoted {
-			resp["auto_promoted"] = term
-		}
+	if term, proposed := s.maybeProposeRule(c, profile, wsID, c.Param("id"), correction); proposed {
+		resp["proposed"] = term
 	}
 	return c.JSON(http.StatusCreated, resp)
 }

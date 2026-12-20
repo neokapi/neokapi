@@ -139,6 +139,97 @@ func TestContextObjectRoutes_PushedByAndPermissions_SQLite(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, status, "a directory is named with its slash")
 }
 
+// A writer id is held by the account that pushed its first segment: another
+// member's push under it is refused with 403 and writes nothing, while the
+// holder pushes on under it and the other member under a writer id of their
+// own.
+func TestContextObjectRoutes_AWriterIDIsHeldByOneAccount_SQLite(t *testing.T) {
+	ctx := t.Context()
+	cs := newContextObjectSQLiteStore(t)
+	pid := seedContextObjectProject(t, cs)
+	perms := platauth.PermViewContent | contextObjectWritePermission
+	aURL := contextObjectSQLiteServer(t, cs, "member-a", perms)
+	bURL := contextObjectSQLiteServer(t, cs, "member-b", perms)
+	a := contextRemote(t, aURL, "ws", pid, "unused")
+	b := contextRemote(t, bURL, "ws", pid, "unused")
+	seg := func(writer, id, text string) workspace.Object {
+		return workspace.Object{Name: workspace.SegmentName(writer, id), Data: workspacetest.Segment("prj", id, text)}
+	}
+
+	require.NoError(t, a.Put(ctx, seg("w1", "000000000000000000000001", "one")))
+
+	forged := seg("w1", "000000000000000000000002", "two")
+	body, err := json.Marshal(contextObjectBatch{Objects: []apiclient.ContextObjectWire{{Name: forged.Name, Data: forged.Data}}})
+	require.NoError(t, err)
+	status, raw := rawRequest(t, http.MethodPost, bURL+"/api/v1/ws/"+pid+"/context/objects", "", body)
+	require.Equal(t, http.StatusForbidden, status, string(raw))
+	var refused ErrorResponse
+	require.NoError(t, json.Unmarshal(raw, &refused))
+	assert.Equal(t, apiclient.ContextWriterAccountCode, refused.Code)
+	assert.Contains(t, refused.Error, "w1", "the refusal names the writer id")
+	assert.Contains(t, refused.Error, "set KAPI_DATA_DIR to a new, empty directory", "the refusal says how to recover")
+	_, err = cs.GetContextObject(ctx, pid, forged.Name)
+	require.ErrorIs(t, err, platstore.ErrNoContextObject, "a refused push writes nothing")
+
+	require.NoError(t, b.Put(ctx, seg("w2", "000000000000000000000003", "three")), "another account pushes under a writer id of its own")
+	require.NoError(t, a.Put(ctx, seg("w1", "000000000000000000000004", "four")), "the holder pushes on under its writer id")
+}
+
+// A checkout writes each project under a writer id of its own, so a member
+// who reads one project's log and pushes under the writer id found there to
+// another project holds nothing the checkout pushes to that project under.
+func TestContextObjectRoutes_AWriterIDCopiedFromOneProjectBlocksNoOther_SQLite(t *testing.T) {
+	ctx := t.Context()
+	cs := newContextObjectSQLiteStore(t)
+	pidA := seedContextObjectProject(t, cs)
+	b := &platstore.Project{
+		Name: "ctx-b", DefaultSourceLanguage: "en", TargetLanguages: []model.LocaleID{"fr"},
+		WorkspaceID: "ws", Properties: map[string]string{},
+	}
+	require.NoError(t, cs.CreateProject(ctx, b))
+	pidB := b.ID
+	perms := platauth.PermViewContent | contextObjectWritePermission
+	aURL := contextObjectSQLiteServer(t, cs, "member-a", perms)
+	bURL := contextObjectSQLiteServer(t, cs, "member-b", perms)
+
+	ws, err := workspace.OpenLocal(ctx, t.TempDir())
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = ws.Close() })
+	const keyA, keyB = workspace.ProjectKey("prj_a"), workspace.ProjectKey("prj_b")
+	push := func(key workspace.ProjectKey, pid string) {
+		t.Helper()
+		_, err := ws.Record(ctx, workspace.Op{Project: key, Kind: "context.observe", Payload: []byte(`{"subject":{"kind":"note","text":"seen"}}`)})
+		require.NoError(t, err)
+		_, err = ws.NewSync(contextRemote(t, aURL, "ws", pid, "unused"), key, nopApplier{}, workspace.SyncOptions{}).Push(ctx)
+		require.NoError(t, err)
+	}
+	push(keyA, pidA)
+
+	// Member B reads project A's log and takes the writer id from it.
+	names, err := contextRemote(t, bURL, "ws", pidA, "unused").List(ctx, workspace.RemoteLogDir)
+	require.NoError(t, err)
+	require.Len(t, names, 1)
+	copied := workspace.SegmentWriter(names[0])
+	require.NotEmpty(t, copied)
+	id := "000000000000000000000001"
+	require.NoError(t, contextRemote(t, bURL, "ws", pidB, "unused").Put(ctx,
+		workspace.Object{Name: workspace.SegmentName(copied, id), Data: workspacetest.Segment(keyB, id, "first")}),
+		"member B holds the copied writer id in project B")
+
+	push(keyB, pidB)
+	names, err = contextRemote(t, aURL, "ws", pidB, "unused").List(ctx, workspace.RemoteLogDir)
+	require.NoError(t, err)
+	writers := map[string]bool{}
+	for _, name := range names {
+		writers[workspace.SegmentWriter(name)] = true
+	}
+	assert.Len(t, writers, 2, "the checkout pushed project B under a writer id of its own")
+	writerB, err := ws.WriterID(ctx, keyB, contextRemote(t, aURL, "ws", pidB, "unused").Describe())
+	require.NoError(t, err)
+	assert.NotEqual(t, copied, writerB)
+	assert.True(t, writers[writerB])
+}
+
 // The conflict answer carries the code the client maps to ErrObjectExists.
 func TestContextObjectRoutes_ConflictBody_SQLite(t *testing.T) {
 	ctx := t.Context()
@@ -241,6 +332,51 @@ func TestContextObjectRoutes_RemoteConformance_Postgres(t *testing.T) {
 		err = reader.Put(ctx, workspace.Object{Name: workspace.SegmentName("w2", "000000000000000000000002"), Data: workspacetest.Segment("prj", "000000000000000000000002", "x")})
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "HTTP 403")
+	})
+
+	t.Run("a listing from a position", func(t *testing.T) {
+		ctx := t.Context()
+		pid := createProject(t)
+		base := hs.URL + "/api/v1/test/" + pid + "/context/objects?dir=log/"
+		list := func(query string) (map[string]any, apiclient.ContextObjectList) {
+			t.Helper()
+			status, body := rawRequest(t, http.MethodGet, base+query, token, nil)
+			require.Equal(t, http.StatusOK, status, string(body))
+			var fields map[string]any
+			var out apiclient.ContextObjectList
+			require.NoError(t, json.Unmarshal(body, &fields))
+			require.NoError(t, json.Unmarshal(body, &out))
+			return fields, out
+		}
+		owner := contextRemote(t, hs.URL, "test", pid, token)
+		first := workspace.SegmentName("w2", "000000000000000000000001")
+		require.NoError(t, owner.Put(ctx, workspace.Object{Name: first, Data: workspacetest.Segment("prj", "000000000000000000000001", "one")}))
+
+		fields, plain := list("")
+		assert.Len(t, fields, 1, "a client that sends no since is answered with the names alone")
+		assert.Contains(t, plain.Names, first)
+		_, whole := list("&since=")
+		assert.Equal(t, plain.Names, whole.Names)
+		assert.False(t, whole.Changes)
+		require.NotEmpty(t, whole.Position)
+
+		second := workspace.SegmentName("w1", "000000000000000000000002")
+		require.NoError(t, owner.Put(ctx, workspace.Object{Name: second, Data: workspacetest.Segment("prj", "000000000000000000000002", "two")}))
+		_, since := list("&since=" + whole.Position)
+		assert.True(t, since.Changes)
+		assert.Contains(t, since.Names, second)
+		_, unknown := list("&since=not-a-position")
+		assert.False(t, unknown.Changes, "a position the server cannot read lists every name")
+		assert.Subset(t, unknown.Names, []string{first, second})
+
+		outsider := &platauth.User{ID: "listing-outsider", Email: "outsider@example.com", Name: "Outsider"}
+		require.NoError(t, srv.AuthStore.CreateUser(ctx, outsider))
+		ot, err := platauth.GenerateToken(outsider, srv.Config.JWTSecret, time.Hour)
+		require.NoError(t, err)
+		status, _ := rawRequest(t, http.MethodGet, base+"&since="+whole.Position, ot, nil)
+		assert.Equal(t, http.StatusForbidden, status)
+		status, _ = rawRequest(t, http.MethodGet, base+"&since="+whole.Position, "", nil)
+		assert.Equal(t, http.StatusUnauthorized, status)
 	})
 
 	t.Run("a project in another workspace is not found", func(t *testing.T) {

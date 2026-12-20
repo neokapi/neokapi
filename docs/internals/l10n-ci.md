@@ -14,9 +14,8 @@ target-drift rule; the recipe itself (`kapi.yaml`) for what each collection is.
 The loop uses the **system-installed** released kapi. Project context is stored
 in the user's workspace: terms, voice profiles, approved wording and decisions.
 
-The recipe connects the project to Bowrain and declares
-`context: {backend: server}`, so the project's context is kept on the Bowrain
-project, beside the content. A CI runner starts with an empty workspace; before
+The recipe's `server:` block connects the project to Bowrain, so the
+project's context is kept on the Bowrain project, beside the content. A CI runner starts with an empty workspace; before
 `kapi up` the job runs `kapi context sync --no-push`, which reads the context
 and shares nothing, and after it `kapi context sync` shares the decisions the
 run recorded. Both authenticate with the `BOWRAIN_AUTH_TOKEN` secret, which
@@ -341,6 +340,36 @@ l10n-extract` comes first because the collections that declare
 from React source: build artifacts, gitignored by design, so a run from a clean
 checkout would carry nothing for them. Source catalogs only: the target side is the loop's job, and target drift must never gate a push.
 
+### Pulling translations before a build
+
+Every workflow that ships a product (the web, ctrl and pulse deploys, the
+server images and the release) runs `.github/actions/pull-translations` first.
+It installs the same pinned CLI and plugin as the convergence loop, extracts
+the source catalogs, reads the project's context, runs `kapi pull` and compiles
+what it wrote. A run without the `BOWRAIN_AUTH_TOKEN` secret skips the pull
+and builds with the committed translations.
+
+The action sorts a failure by whether the commit being built carries it:
+
+| Failure | Result |
+| --- | --- |
+| The pinned kapi or plugin does not install | the job fails |
+| The pinned kapi does not load `kapi.yaml` (`kapi config name -p kapi.yaml`, which reads the recipe without contacting the server) | the job fails |
+| Node, Go or `make l10n-extract` fails | the job fails |
+| The server cannot be reached, or refuses the token (HTTP 401 or 403) | the build carries the last known translations, or the committed ones, and warns |
+| `kapi pull` holds a translation back | the string keeps what its file held, and the job summary names it |
+| `kapi context sync` or the compile does not finish | the build carries the committed translations and warns |
+
+A failure of the first kind fails again on a rerun, and only a change to the
+repository fixes it: a recipe the pinned release does not accept, or a pin
+that names no release. Building on would ship the committed translations as if
+the server were down. Each one ends the job with an `::error` that names the
+step and the reason. A failure of the second kind depends on the server's state
+or on how far the translations have come, so it never blocks a build. An
+expired or revoked token is in this group: the secret is not part of the
+commit, and kapi reports a refused sign-in with the same exit code as other
+pull failures.
+
 ### The extract root is declared, and moving it re-keys a surface
 
 A catalog records the source file it came from, and that path is two things at
@@ -399,13 +428,13 @@ return leg and before the gate, which classifies the compiled dictionaries and
 the per-locale renders as owned output alongside the catalogs they come from.
 
 `scripts/check-loop-output.sh` then reads what the run wrote, which is why it
-runs last. It classifies the working tree into derived (the owned set) and
-foreign (every other change git reports), and then opens the derived artifacts.
-The project store under `.kapi/` is gitignored, so nothing a run leaves there
-reaches either list. The nightly runs it with `--hold-back`, which
-answers a defect per string rather than per run: the defective leaf is removed
-from the artifact and named in the step log, the job summary and the pull
-request, and everything else the night produced is delivered. Every runtime that
+runs last. It separates derived artifacts from the agent rules that kapi
+writes and treats every other change git reports as foreign. The project
+store lives outside the checkout. This repository tracks `.kapi/rules.md`
+and ignores the other files under `.kapi/`. The nightly runs the check
+with `--hold-back`. It removes each defective leaf from the artifact and
+names it in the step log, the job summary and the pull request. The run
+delivers the rest of the changes. Every runtime that
 reads this tier falls back to the source string for a key it cannot find, so a
 withheld string reads as the pending work it is.
 
@@ -482,8 +511,8 @@ reversibly.
 | Piece | One-line justification |
 | --- | --- |
 | `l10n-extract` (and the extractors under it) | The execution trust AD: a recipe may not name a subprocess |
-| `l10n-context-import` | the store answers every retrieval and every gate, and one command opens a checkout's `.kapi/` layout into it |
-| `l10n-compile` | same; no runtime loads a catalog directly: the SPAs load compiled dictionaries, the emails rendered HTML, the Go binaries embedded MO |
+| `l10n-context-import` | pulls the project context from Bowrain into the local store before the run |
+| `l10n-compile` | compiles catalogs into dictionaries for apps, HTML for emails and embedded MO files for Go |
 | `l10n-converge` | the loop itself, one `kapi up` over the whole recipe |
 | `l10n-build` | the build tier with no loop in it: what the byte gate regenerates and what a pull request may safely have committed back |
 | `l10n-pseudo` | `qps` is a correctness probe, not project content, so it is not a target language |

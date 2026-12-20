@@ -54,7 +54,7 @@ type RuleCheckConfig struct {
 	CheckPatterns bool           `json:"check_patterns,omitempty" schema:"title=Check Patterns,description=Verify that source patterns have expected corresponding content in the target,default=true,group=patterns"`
 	Patterns      []CheckPattern `json:"patterns,omitempty"      schema:"-"`
 	// CheckPlaceholders verifies interpolation placeholders the same way the
-	// placeholder-check tool does — including reading an ICU plural or select as
+	// placeholder-check tool does, including reading an ICU plural or select as
 	// the message it is, which no regex pattern can express. It is off by
 	// default and switched on by the callers that gate on integrity, the way
 	// Patterns is.
@@ -89,7 +89,7 @@ type RuleCheckConfig struct {
 
 // CheckPattern defines a source/target regex pattern pair for pattern-based checks.
 // With Forbidden set, Source is instead a pattern that must NOT match the target
-// text (Target is ignored) — the forbidden-pattern rule family.
+// text (Target is ignored). That is the forbidden-pattern rule family.
 type CheckPattern struct {
 	Enabled     bool   `json:"enabled"`
 	Source      string `json:"source"`
@@ -208,7 +208,7 @@ func NewRuleCheckConfig(targetLocale model.LocaleID) *RuleCheckConfig {
 // NewRuleCheckFromConfig creates a qa tool from a config map.
 //
 // This is the path a recipe's `qa:` step config travels, so it is the one
-// place a hand-written regex can arrive — and therefore the one place a
+// place a hand-written regex can arrive. It is therefore the one place a
 // hand-written mistake can still be reported to the person who made it.
 func NewRuleCheckFromConfig(config map[string]any, targetLang string) (tool.Tool, error) {
 	cfg := NewRuleCheckConfig(model.LocaleID(targetLang))
@@ -247,14 +247,14 @@ type compiledCheckPattern struct {
 }
 
 // compileCheckPatterns precompiles the enabled patterns, dropping any with an
-// invalid (or missing) source regex, or an invalid target regex — matching the
-// old per-block code's "continue past bad patterns" behavior. Forbidden
-// patterns only need the source regex (matched against the target text).
+// invalid (or missing) source regex or an invalid target regex, and keeps
+// going past them. Forbidden patterns only need the source regex (matched
+// against the target text).
 //
 // The skip is a backstop, not the report. Every configurable path reaches this
 // function through NewRuleCheckFromConfig, which runs validatePatterns first and
-// refuses to build the tool at all when a regex does not compile — so a typo in
-// a recipe now names itself instead of producing a rule that quietly never
+// refuses to build the tool at all when a regex does not compile. A typo in a
+// recipe therefore names itself instead of producing a rule that quietly never
 // fires. What is left here catches an in-process caller that assembled a
 // RuleCheckConfig in Go and skipped Validate; dropping the pattern keeps that
 // caller running rather than panicking on its behalf.
@@ -286,10 +286,10 @@ func compileCheckPatterns(patterns []CheckPattern) []compiledCheckPattern {
 //
 // srcShape / tgtShape are check.HygieneText flattenings, where each inline-code
 // run stands as one sentinel rune. Every predicate below asks where the content
-// begins and ends, or what sits next to what, and a plain SourceText/TargetText
-// answers those wrongly because it drops inline code: `[ph][text " each"]` reads
-// as leading whitespace, `[text "a "][ph][text " b"]` as a double space, and a
-// placeholder-only target as empty. sourceText / targetText stay available for
+// begins and ends, or what sits next to what. A plain SourceText/TargetText
+// answers those wrongly because it drops inline code. `[ph][text " each"]` reads
+// as leading whitespace and `[text "a "][ph][text " b"]` as a double space. A
+// placeholder-only target reads as empty. sourceText / targetText stay available for
 // the judgements that are genuinely about characters (see corruptionFindings,
 // which must not see a sentinel).
 func (h *checkRouteHandler) checkTextIssues(conf *RuleCheckConfig, v tool.BlockView, sourceText, targetText, srcShape, tgtShape string) []check.Finding {
@@ -358,11 +358,12 @@ func (h *checkRouteHandler) checkTextIssues(conf *RuleCheckConfig, v tool.BlockV
 	// Check: target same as source. The comparison is on the shapes, so a target
 	// that merely moved a placeholder is not "identical"; the word/number
 	// heuristics below stay on the plain text, which is what they are about.
-	// Whether the *codes* count too is TargetSameAsSourceWithCodes — see
-	// sameAsSource.
+	// Whether the *codes* count too is TargetSameAsSourceWithCodes: see
+	// sameAsSource. A source with nothing to translate (see hasTextToTranslate)
+	// keeps its target as it is, so that target is not reported.
 	if conf.CheckTargetSameAsSource && tgtShape != "" && srcShape != "" &&
 		sameAsSource(conf, srcShape, tgtShape, v.SourceRuns(), v.TargetRuns(conf.TargetLocale)) {
-		if containsWordChar(sourceText) {
+		if hasTextToTranslate(sourceText) {
 			if conf.TargetSameAsSourceWithNumbers || !isNumberOnly(sourceText) {
 				findings = append(findings, check.Finding{
 					Category: "target-same-as-source",
@@ -380,28 +381,50 @@ func (h *checkRouteHandler) checkTextIssues(conf *RuleCheckConfig, v tool.BlockV
 	return findings
 }
 
+// hasTextToTranslate reports whether text has a word outside its code and
+// its interpolation tokens. Placeholder runs are already absent from text.
+// What a format holds as plain text can still be nothing to translate: a
+// value that is one Markdown code span ("`translated`" in a YAML reference),
+// or a message of ICU or printf arguments ("{value} {label}", "%s: %d") in a
+// plain JSON catalog. Code spans are check.CodeSpans; tokens are
+// check.InterpolationToken, the narrow reading placeholder parity uses, so a
+// braced run of prose ("{draught, number}") still counts as words.
+func hasTextToTranslate(text string) bool {
+	spans := check.CodeSpans(text)
+	if len(spans) > 0 {
+		var b strings.Builder
+		at := 0
+		for _, sp := range spans {
+			if sp[0] < at {
+				continue
+			}
+			b.WriteString(text[at:sp[0]])
+			b.WriteByte(' ')
+			at = sp[1]
+		}
+		b.WriteString(text[at:])
+		text = b.String()
+	}
+	return containsWordChar(check.InterpolationToken.ReplaceAllString(text, " "))
+}
+
 // sameAsSource decides whether a target counts as identical to its source for
 // the `target-same-as-source` rule, honouring TargetSameAsSourceWithCodes.
 //
 // The shapes settle the text and where the codes sit: they are check.HygieneText
 // flattenings, so each inline code stands as one sentinel and a target that
 // merely moved a placeholder is already not identical. That is Okapi's
-// IGNORE_CODE comparison — "ignore difference in codes; markers are still
-// considered" — and it is the `withCodes = false` reading.
+// IGNORE_CODE comparison ("ignore difference in codes; markers are still
+// considered"), and it is the `withCodes = false` reading.
 //
 // With TargetSameAsSourceWithCodes set (the default, and Okapi's), *which* codes
-// they are counts too, so the target must additionally carry exactly the source's
-// inline codes — model.DiffRunCodes, the same predicate every stage that commits
-// a machine-selected target keys off. This is Okapi's CODE_DATA_ONLY: text equal
+// they are counts too: the target must also carry exactly the source's inline
+// codes, by model.DiffRunCodes, the predicate every stage that commits a
+// machine-selected target keys off. This is Okapi's CODE_DATA_ONLY: text equal
 // AND codes equal. A target with the source's words but a different placeholder
-// is then not "identical to source", which is right — swapping {name} for {count}
-// is a change, and reporting it as untranslated points a reviewer at the wrong
-// defect (the code difference is separately reported as `missing-code` /
-// `extra-code`).
-//
-// The knob was declared, documented and defaulted true but read by nothing, so
-// every comparison silently took the `false` branch (#1463). It is Okapi's
-// target_same_as_source_with_codes, and this is what it means.
+// is then not "identical to source". Swapping {name} for {count} is a change,
+// and `missing-code` / `extra-code` report it. It is Okapi's
+// target_same_as_source_with_codes.
 func sameAsSource(conf *RuleCheckConfig, srcShape, tgtShape string, sourceRuns, targetRuns []model.Run) bool {
 	if srcShape != tgtShape {
 		return false
@@ -513,15 +536,14 @@ func (h *checkRouteHandler) checkConsistencyIssues(conf *RuleCheckConfig, source
 // model.RunCodeSignature, the identity every placeholder check compares, so a
 // block that differs from another only in which code it carries is a different
 // source. A collapsed model.TypeInlineCode span keeps the text between its
-// halves: those bytes are the point of the span. The signature is fenced with
-// the sentinel rune on both sides so it cannot collide with text that happens
-// to spell a signature.
+// halves. The sentinel rune fences the signature on both sides, so no text
+// can spell one.
 //
-// With caseSensitive clear, the text is lowercased; the codes are not. A code's
-// identity is exact, and `{Name}` and `{name}` are two placeholders.
+// With caseSensitive clear, the text is lowercased and the codes are not:
+// `{Name}` and `{name}` are two placeholders.
 //
-// The readable text draws each code as its original data (`{name}`, `<b>`)
-// and falls back to the structural `{id}` forms when a reader minted none.
+// The readable text draws each code as its original data (`{name}`, `<b>`),
+// or as `{id}` when a reader minted none.
 func consistencyKey(runs []model.Run, caseSensitive bool) (key, display string) {
 	view := model.NewHygieneView(runs)
 	text := view.Text()
@@ -709,9 +731,12 @@ func (h *checkRouteHandler) checkPatternAndCodeIssues(conf *RuleCheckConfig, v t
 		findings = append(findings, h.checkPatterns(sourceText, targetText)...)
 	}
 
-	// Check: placeholder integrity.
+	// Check: placeholder integrity, and the text the source keeps as written.
 	if conf.CheckPlaceholders {
 		findings = append(findings, placeholderFindings(conf.TargetLocale, sourceText, targetText)...)
+		if v.HasTarget(conf.TargetLocale) {
+			findings = append(findings, protectedTextFindings(conf.TargetLocale, v.SourceRuns(), v.TargetRuns(conf.TargetLocale))...)
+		}
 	}
 
 	// Check: inline code differences.
@@ -734,6 +759,29 @@ func (h *checkRouteHandler) checkPatternAndCodeIssues(conf *RuleCheckConfig, v t
 
 	return findings
 }
+
+// protectedTextFindings reports each stretch of text the source marks
+// do-not-translate (the inside of a code span, a task checkbox) that the
+// target does not hold as written (model.MissingProtectedText). A command or a
+// file name a translation rewrote is wrong in every language, so the finding
+// fails, and the loop treats such a model draft as owing a new one.
+func protectedTextFindings(locale model.LocaleID, sourceRuns, targetRuns []model.Run) []check.Finding {
+	var findings []check.Finding
+	for _, s := range model.MissingProtectedText(sourceRuns, targetRuns) {
+		findings = append(findings, check.Finding{
+			Category:     ProtectedTextCategory,
+			Fails:        true,
+			Message:      fmt.Sprintf("The %s target does not keep %q as the source writes it", locale, s),
+			Suggestion:   fmt.Sprintf("Keep %q unchanged in the target", s),
+			OriginalText: s,
+		})
+	}
+	return findings
+}
+
+// ProtectedTextCategory is the category of a finding that a target changed
+// text its source keeps as written (protectedTextFindings).
+const ProtectedTextCategory = "protected-text"
 
 // NewRuleCheckTool creates the rule-based check tool.
 // It examines source and target text for common translation quality issues
@@ -985,10 +1033,8 @@ func splitFingerprint(key string) (kind, typ string) {
 	return "", key
 }
 
-// mapKindToSpanName renders a Run kind back to the human-friendly
-// SpanType name the check messages used to print ("Opening" / "Closing"
-// / "Placeholder") so migrating tests only need to care about the
-// issue Type field, not the exact wording.
+// mapKindToSpanName renders a Run kind as the human-friendly SpanType
+// name the check messages carry ("Opening" / "Closing" / "Placeholder").
 func mapKindToSpanName(kind string) string {
 	switch kind {
 	case "pcOpen":

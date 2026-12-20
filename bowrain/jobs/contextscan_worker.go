@@ -165,7 +165,9 @@ func RunContextScanWorker(ctx context.Context, deps *ContextScanWorkerDeps) erro
 		// id rides as the correlation tag, which is also what puts request_id
 		// on this job's log lines.
 		traceCtx, endTrace := observe.Transaction(observe.WithRequestID(ctx, jobID), "queue.task", "brand-scan")
-		processErr := processContextScanJob(traceCtx, deps, jobID)
+		processErr := containWork(traceCtx, "brand-scan", func(ctx context.Context) error {
+			return processContextScanJob(ctx, deps, jobID)
+		})
 		endTrace(processErr)
 		if processErr != nil {
 			if _, ok := errors.AsType[*transientError](processErr); ok {
@@ -222,7 +224,9 @@ func processContextScanJob(ctx context.Context, deps *ContextScanWorkerDeps, job
 		}
 	}
 
-	if err := executeContextScan(ctx, deps, job, epoch); err != nil {
+	if err := containWork(ctx, "brand-scan", func(ctx context.Context) error {
+		return executeContextScan(ctx, deps, job, epoch)
+	}); err != nil {
 		if errors.Is(err, errLeaseLost) {
 			slog.InfoContext(ctx, "brand-scan lease lost mid-run; abandoning to fresh owner",
 				"job_id", jobID)
@@ -661,7 +665,9 @@ func readContextScanUpload(ctx context.Context, reg *registry.FormatRegistry, bl
 		return "", "", errors.New("blob is not a brand-scan upload")
 	}
 	text, err = contextscan.ExtractFile(reg, env.Data, env.Filename, env.ContentType) //nolint:contextcheck // in-memory reader over already-downloaded bytes; no cancellation surface
-	if err != nil {
+	if err := hidePanic(ctx, "brand-scan", err); panicked(err) {
+		return env.Filename, "", errors.New("the file could not be read because of an internal error")
+	} else if err != nil {
 		return env.Filename, "", err
 	}
 	return env.Filename, text, nil
@@ -705,10 +711,10 @@ func contextScanRepoPaths(dir string, all []*platconn.ContentItem) []string {
 // The repo URL comes straight from an API request, so it gets the same
 // destination policy as the urls[] path (bowrain/safehttp): https only,
 // which also excludes the scp-like SSH form, and a host that resolves to no
-// loopback/private/link-local/CGNAT address. The git subprocess re-resolves
-// DNS itself, so the vet is a pre-check rather than a rebinding-proof pin;
-// as compensating controls the clone is shallow and redirect following is
-// disabled, so the vetted host stays the only transfer destination.
+// loopback/private/link-local/CGNAT address. The vet here fails the source
+// early; the git connector vets the host again when it clones, pins the
+// transfer to the vetted addresses and refuses redirects. The clone is
+// shallow, so the fetch stays bounded.
 func fetchContextScanRepo(ctx context.Context, formatReg *registry.FormatRegistry, repoURL string) (string, error) {
 	u, err := url.Parse(repoURL)
 	if err != nil {
@@ -733,9 +739,8 @@ func fetchContextScanRepo(ctx context.Context, formatReg *registry.FormatRegistr
 		// README/docs harvesting: root-level and nested markdown.
 		"patterns": "*.md,**/*.md,*.markdown,**/*.markdown",
 		// One-shot harvest of a user-supplied repository: keep the fetch
-		// bounded and the vetted host the only destination.
-		"shallow":               "true",
-		"http_follow_redirects": "false",
+		// bounded.
+		"shallow": "true",
 	})
 	if err != nil {
 		return "", err

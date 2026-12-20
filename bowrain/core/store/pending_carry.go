@@ -41,7 +41,8 @@ type PendingCarry struct {
 	// (DecisionProvenance).
 	ReviewedBy string
 	ReviewedAt time.Time
-	// HeldAt is when the record was held, by the database's clock.
+	// HeldAt is when the record was held, or last moved with its file, by the
+	// database's clock.
 	HeldAt time.Time
 }
 
@@ -69,6 +70,10 @@ type PendingCarryStore interface {
 	// records, oldest first, for lease, and returns them. A claim whose
 	// lease ran out, as when a pass stopped midway, counts as unclaimed.
 	ClaimPendingCarries(ctx context.Context, projectID string, limit int, lease time.Duration) ([]PendingCarry, error)
+	// StandingPendingCarries returns which of the claimed records are still
+	// the rows claimed. A record held again since, moved with its file, or
+	// dropped for a later one is not.
+	StandingPendingCarries(ctx context.Context, carries []PendingCarry) ([]PendingCarry, error)
 	// SettlePendingCarries deletes each record that is still the row
 	// claimed: the same key, held at the same time.
 	SettlePendingCarries(ctx context.Context, carries []PendingCarry) error

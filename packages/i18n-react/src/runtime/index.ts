@@ -312,6 +312,17 @@ export function setKeyMarking(on: boolean): void {
   notify();
 }
 
+/**
+ * Called with each block hash the runtime looks up, as it is rendered. The
+ * render-location reporter (`@neokapi/i18n-react/locations/report`) sets one
+ * to record where each string of a running app shows; nothing else should.
+ */
+let lookupObserver: ((hash: string) => void) | null = null;
+
+export function setLookupObserver(fn: ((hash: string) => void) | null): void {
+  lookupObserver = fn;
+}
+
 // ─── String translation ──────────────────────────────────────
 
 /**
@@ -324,6 +335,7 @@ export function __t(
   fallback: string,
   params?: Record<string, ICUParamValue>,
 ): string {
+  if (lookupObserver) lookupObserver(hash);
   const text = lookupText(hash, fallback, params);
   return keyMarking ? keyMarkOpen(hash) + text + KEY_MARK_CLOSE : text;
 }
@@ -412,6 +424,7 @@ export function __tx(
   params?: Record<string, ICUParamValue | ReactNode>,
   markers?: MarkerTranslate,
 ): ReactNode {
+  if (lookupObserver) lookupObserver(hash);
   const node = renderTx(hash, fallback, elements, params, markers);
   return keyMarking ? markNode(hash, node) : node;
 }

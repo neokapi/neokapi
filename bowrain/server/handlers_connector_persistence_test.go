@@ -16,6 +16,7 @@ import (
 	bconn "github.com/neokapi/neokapi/bowrain/connector"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platconn "github.com/neokapi/neokapi/bowrain/core/connector"
+	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/crypto"
 	"github.com/neokapi/neokapi/bowrain/service"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
@@ -107,12 +108,12 @@ func TestConnectorAddPersistsAndSurvivesRestart(t *testing.T) {
 	// Simulate a restart: rebuild the service layer (a fresh, empty
 	// ConnectorService) and rehydrate from the store.
 	s.Services = service.NewServices(cs, s.ConnectorReg, s.FormatRegistry, s.ToolRegistry)
-	_, err = s.Services.Connector.GetConnector(wsID, id)
+	_, err = s.Services.Connector.Connector(t.Context(), wsID, id)
 	require.Error(t, err, "precondition: the live instance is gone after a restart")
 
 	s.rehydrateConnectors(context.Background())
 
-	conn, err := s.Services.Connector.GetConnector(wsID, id)
+	conn, err := s.Services.Connector.Connector(t.Context(), wsID, id)
 	require.NoError(t, err, "the connector must be live again after rehydration")
 	assert.Equal(t, id, conn.ID(), "the rehydrated instance keeps its persisted id")
 }
@@ -150,7 +151,7 @@ func TestConnectorUpdatePreservesBlankSecret(t *testing.T) {
 	assert.Equal(t, "https://new.example.com", stored.Config["url"])
 
 	// The live instance was reconfigured in place (still addressable by id).
-	_, err = s.Services.Connector.GetConnector(wsID, id)
+	_, err = s.Services.Connector.Connector(t.Context(), wsID, id)
 	require.NoError(t, err)
 
 	// Updating a connector that does not exist is a 404.
@@ -182,7 +183,7 @@ func TestConnectorRemoveDeletesPersistedRow(t *testing.T) {
 	require.ErrorIs(t, err, bstore.ErrConnectorConfigNotFound)
 
 	// The live instance is gone too.
-	_, err = s.Services.Connector.GetConnector(wsID, id)
+	_, err = s.Services.Connector.Connector(t.Context(), wsID, id)
 	require.Error(t, err)
 
 	// A second remove is a 404.
@@ -251,8 +252,12 @@ func (r *recordingConnector) Status(context.Context) (*venueconn.SyncStatus, err
 }
 
 func TestFetchPrefersPathIDOverBody(t *testing.T) {
-	s, _ := newConnectorPersistenceServer(t, connectorTestCipher(t))
+	s, cs := newConnectorPersistenceServer(t, connectorTestCipher(t))
 	const wsID = "ws-1"
+	s.ContentStore = cs
+	for id, ws := range map[string]string{"p1": wsID, "p2": "ws-2"} {
+		require.NoError(t, cs.CreateProject(t.Context(), &store.Project{ID: id, Name: id, WorkspaceID: ws, DefaultSourceLanguage: "en"}))
+	}
 
 	var fetched []string
 	s.ConnectorReg.Register("stub", venueconn.CategoryCMS, func(config map[string]string) (platconn.IntegrationConnector, error) {
@@ -278,6 +283,16 @@ func TestFetchPrefersPathIDOverBody(t *testing.T) {
 	require.NoError(t, s.HandleFetch(c))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	require.Equal(t, []string{"body-id"}, fetched, "with no path id, the body connector_id is used")
+
+	// A project of another workspace is not found, and the connector is not
+	// asked.
+	fetched = nil
+	for _, handle := range []echo.HandlerFunc{s.HandleFetch, s.HandlePublish} {
+		c, rec = connCtx(t, http.MethodPost, `{"project_id":"p2"}`, wsID, "path-id")
+		require.Error(t, handle(c))
+		require.Equal(t, http.StatusNotFound, rec.Code, rec.Body.String())
+	}
+	require.Empty(t, fetched)
 }
 
 // listingConnector is a stub IntegrationConnector whose List returns a fixed set
@@ -318,6 +333,7 @@ func connContentCtx(t *testing.T, wsID, pathID, paths string) (*echo.Context, *h
 	c := echo.New().NewContext(r, rec)
 	c.Set("workspace_id", wsID)
 	c.SetPathValues(echo.PathValues{{Name: "id", Value: pathID}})
+	setCallerPermissions(c, platauth.PermViewContent)
 	return c, rec
 }
 

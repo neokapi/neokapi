@@ -80,8 +80,8 @@ protocol serves `kapi push`, `kapi up`, and the server-side connectors, and
 
 Because the push declares the whole tree, the server also handles:
 
-- **Deletions.** A path present in the last tree and absent from this one is
-  retired on the server, on this stream.
+- **Deletions.** A push to `main` retires the files that are gone from the
+  source. See [Deleted files](#deleted-files).
 - **Renames.** An item with the same content at a new path is a rename, so its
   targets, decisions and history move with it instead of starting over.
 - **Collections and points.** Each item is sent with the collection and the
@@ -93,6 +93,67 @@ Because the push declares the whole tree, the server also handles:
 ref it was committed as. It is gitignored and survives deleting the checkout's `work/`.
 Deleting it loses an anonymous project's claim token. Otherwise the next push
 declares the tree again, and the server returns the items it is missing.
+
+## Deleted files {#deleted-files}
+
+When you delete a source file and push to `main`, the server retires it. The
+file leaves the project's lists, counts, review and search, and the server keeps
+its translations and approvals:
+
+```
+Retired 2 files whose source is gone: docs/old.md, docs/setup.md
+  The server keeps their translations. Restore a file and push to bring them back
+```
+
+Restore the file at the same path and push, and its translations return with it:
+
+```
+Brought back 1 file with its translations: docs/old.md
+```
+
+`--dry-run` lists what the push would retire. A push to any other stream retires
+nothing.
+
+A missing file is not always a deleted one, so kapi keeps some files and says
+so:
+
+```
+Kept 1 file on the server that this checkout does not have: i18n/en.json
+  No file here matches their pattern, or git still tracks them
+```
+
+- **The pattern matches no file at all.** The files may be generated ones that
+  this checkout did not build. If you did delete the last file under a pattern,
+  delete the item in the web app.
+- **Git still tracks the file**, as in a sparse checkout. A deletion counts once
+  you stage or commit it.
+
+The server also leaves the files that no pattern in `kapi.yaml` matches, such as
+files someone uploaded in the web app or a collection you took out of the
+recipe. The push reports how many there are.
+
+With `--json` the full lists are in `retired_items`, `returned_items` and
+`kept_items`, with their counts in `items_retired`, `items_returned` and
+`items_kept`. `outside_recipe` has a `count` and the first paths. `kapi up` writes
+the same fields as one `items` record in its NDJSON stream.
+
+## The project's context {#project-context}
+
+In a project claimed into a workspace, a push also sends the project's
+context: the rules, suggestions and decisions recorded on your machine that
+the server does not hold yet. It reads what other members shared first. If it
+cannot read the context, it sends nothing and tells you why.
+
+When you and another member changed the same term, the later change stands.
+Push names the term, so that you can check it.
+
+The server stores the content and the context together or not at all. If your
+role may not write what the push carries, the whole push is refused. The
+message gives the number of context operations, and `kapi context log` lists
+them. Ask a project admin for a role that may write the project's context, then
+push again.
+
+`--dry-run` and `--preview` exchange no context.
 
 ## Decisions the server accepts {#decisions-the-server-accepts}
 
@@ -111,15 +172,20 @@ record of its changes: the source a run made it from, and who wrote it.
   its wording or an inline code such as a link, the dashboard shows it as
   stale, as your machine does (see
   [What an approval leaves behind](/server/review#what-an-approval-leaves-behind)).
-- A translation you wrote by hand (with `kapi apply`, in Kapi Desktop, or
-  through an agent working for you) counts as yours for separation of duties.
-  When the workspace policy blocks approving your own work, the server rejects
-  your approval of it, in the same push or a later one.
+- A translation you wrote by hand (with `kapi apply` or in Kapi Desktop)
+  counts as yours for separation of duties. When the workspace policy blocks
+  approving your own work, the server rejects your approval of it, in the same
+  push or a later one.
+- A translation an agent wrote for you, or a run on your machine produced, is
+  work you directed. With separation of duties off, or when you are the only
+  member who can review, your approval of it decides it. In a team under warn
+  or block, the server records your approval as your self-review, and another
+  reviewer's approval decides it.
 - Any other translation your push brings in that the server did not hold
-  before, such as one a run on your machine produced or one `kapi merge`
-  brought in, also counts as yours: you answer for what you push. A
-  translation the server already holds keeps the attribution it has, so
-  pushing work you pulled from a colleague does not make it yours.
+  before, such as one `kapi merge` brought in, also counts as yours: you
+  answer for what you push. A translation the server already holds keeps the
+  attribution it has, so pushing work you pulled from a colleague does not
+  make it yours.
 
 Each translation's record is sent once, and again when it changes.
 
@@ -130,6 +196,7 @@ per language, and the translation stays awaiting review:
 Pushed 47 blocks (12 uploaded), 512 words (scanned 12 files)
 2 approvals not accepted for fr-FR: no review permission
 1 approval not accepted for de-DE: separation of duties
+1 approval not accepted for de-DE: recorded as your self-review: another member approves it
 3 local record(s) now match the platform; they will not be sent again
 ```
 
@@ -200,9 +267,10 @@ in its NDJSON stream, with the field names `kapi push --json` uses:
 
 ## Terms edits {#terms-edits}
 
-When the project is claimed into a workspace and a baseline was pulled (see
-[`kapi pull`](/cli/commands/pull)), push also reconciles local terms edits in
-the bound terms store against that baseline. Ordinary edits, such as
+When the project is claimed into a workspace, push also sends the local terms
+edits in the bound terms store. It compares the store with the baseline that
+[`kapi pull`](/cli/commands/pull) recorded. A project that has never pulled has
+no baseline: its push adds and edits terms, and removes nothing. Ordinary edits, such as
 definitions, notes, proposed terms and non-governed relations, apply directly
 through the concept endpoints. Governed edits, such as a term set to
 `forbidden` or `preferred`, an un-forbidding, a `replaced_by` relation, or a

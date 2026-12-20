@@ -126,23 +126,9 @@ func renderRunsHTML(buf *strings.Builder, runs []model.Run) {
 			// Subblock references render as their equiv label.
 			buf.WriteString(r.Sub.Equiv)
 		case r.Plural != nil:
-			if form, ok := r.Plural.Forms[model.PluralOther]; ok {
-				renderRunsHTML(buf, form)
-				continue
-			}
-			for _, form := range r.Plural.Forms {
-				renderRunsHTML(buf, form)
-				break
-			}
+			renderRunsHTML(buf, r.Plural.DefaultForm())
 		case r.Select != nil:
-			if form, ok := r.Select.Cases["other"]; ok {
-				renderRunsHTML(buf, form)
-				continue
-			}
-			for _, form := range r.Select.Cases {
-				renderRunsHTML(buf, form)
-				break
-			}
+			renderRunsHTML(buf, r.Select.DefaultCase())
 		}
 	}
 }

@@ -140,3 +140,47 @@ func TestSubmitKeepsEquivalentOpenProposalAsSuccessor(t *testing.T) {
 	require.Len(t, open, 1)
 	assert.Equal(t, kept.ID, open[0].ID)
 }
+
+// Every store refuses an origin the server reserves unless the server set it,
+// however a client spells it.
+func TestCreateChangeSet_RefusesAReservedOriginFromAClient(t *testing.T) {
+	st := newMemStore()
+	for _, origin := range []string{
+		LegacyPushOrigin, PushOrigin("p", "ada", ""), " Kapi-Push/concepts/p/ada", "kapi-push", "kapi-push /x", "context-deck/retire/c-one",
+	} {
+		err := st.CreateChangeSet(t.Context(), &ChangeSet{ID: "cs", WorkspaceID: "ws", Origin: origin})
+		require.ErrorIs(t, err, ErrReservedOrigin, origin)
+	}
+	require.NoError(t, st.CreateChangeSet(t.Context(), &ChangeSet{ID: "cs", WorkspaceID: "ws", Origin: "acme-sync/terms"}))
+
+	var sent ChangeSet
+	require.NoError(t, json.Unmarshal([]byte(`{"origin":"kapi-push/concepts","serverOrigin":true}`), &sent))
+	require.ErrorIs(t, sent.CheckOrigin(), ErrReservedOrigin)
+}
+
+// Names and ids reach an origin escaped, so one author or project cannot
+// spell another's.
+func TestPushOrigin_KeepsItsPartsApart(t *testing.T) {
+	assert.NotEqual(t, PushOrigin("p", "tool/ci", ""), PushOrigin("p", "tool", "ci"))
+	assert.NotEqual(t, PushOrigin("p/a", "b", ""), PushOrigin("p", "a", "b"))
+}
+
+// Another person's open change-set of the same client-named origin stays.
+func TestSubmitLeavesAnotherAuthorsProposalOpen(t *testing.T) {
+	ctx := t.Context()
+	st := newMemStore()
+	for _, author := range []string{"ada", "ben"} {
+		cs := ChangeSet{ID: author, WorkspaceID: "ws", Origin: "acme-sync/terms", CreatedBy: author}
+		require.NoError(t, st.CreateChangeSet(ctx, &cs))
+		appendOp(t, st, "ws", author, 0, OpConceptCreate, ConceptCreatePayload{Concept: concept("c")})
+		ops, err := st.ListOps(ctx, "ws", author)
+		require.NoError(t, err)
+		for _, op := range ops {
+			op.CreatedBy = author
+		}
+		res, err := SubmitChangeSet(ctx, st, &cs, ops)
+		require.NoError(t, err)
+		assert.False(t, res.Unchanged)
+		assert.Empty(t, res.Superseded)
+	}
+}

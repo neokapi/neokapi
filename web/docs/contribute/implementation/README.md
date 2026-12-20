@@ -57,6 +57,7 @@ The notes are grouped by the same areas as the decisions, one directory each.
 | [Note: The plugin host and plugin distribution (host/pluginhost)](engine/plugin-host.md) | [The plugin system](../architecture/engine/plugin-system.md) |
 | [Note: How the execution-trust digest finds and hashes files](engine/exec-trust-record.md) | [Execution trust](../architecture/engine/execution-trust.md) |
 | [Note: The PDF reader (kapi-pdfium and the browser bridge)](engine/pdf-reader.md) | [Document structure tiers](../architecture/engine/document-structure-tiers.md) |
+| [Note: Running a check function](engine/check-functions.md) | [Check functions](../architecture/engine/check-functions.md) |
 
 ## Context {#context}
 
@@ -76,6 +77,7 @@ The notes are grouped by the same areas as the decisions, one directory each.
 | [Redaction](context/redaction.md) | [Redaction and clearance](../architecture/context/redaction.md) |
 | [Context operations](context/context-operations.md) | [Context operations](../architecture/context/context-operations.md) |
 | [Surface profiles](context/surface-profiles.md) | [Surface profiles](../architecture/context/surface-profiles.md) |
+| [Block placement](context/block-placement.md) | [Coordinates and governance](../architecture/context/coordinates-and-governance.md) |
 
 ## Surfaces {#surfaces}
 
@@ -104,6 +106,7 @@ The notes are grouped by the same areas as the decisions, one directory each.
 | [Metadata catalogs: compiler and scope](multilingual/metadata-catalogs.md) | [Metadata in other languages](../architecture/multilingual/metadata-i18n.md) |
 | [Prompts and batching: checks, feedback and the eval record](multilingual/prompts-and-batching.md) | [Prompts and batching](../architecture/multilingual/prompts-and-batching.md) |
 | [Segmentation: registry and the SaT plugin](multilingual/segmentation.md) | [Segmentation](../architecture/multilingual/segmentation.md) |
+| [Package encoding and verification](multilingual/content-packages.md) | [Content packages](../architecture/multilingual/content-packages.md) |
 
 ## Assurance {#assurance}
 
@@ -118,7 +121,7 @@ The notes are grouped by the same areas as the decisions, one directory each.
 
 | Note | Implements |
 | --- | --- |
-| [The server venue wire](server/server-wire.md) | [The server venue](../architecture/server/the-server-venue.md), [Push, pull and the sync tree](../architecture/server/push-and-pull.md), [Streams and previews](../architecture/server/streams-and-previews.md), [Convergence on the server](../architecture/server/server-convergence.md) |
+| [The server protocol wire](server/server-wire.md) | [Server protocol](../architecture/server/server-protocol.md), [Push, pull and the sync tree](../architecture/server/push-and-pull.md), [Streams and previews](../architecture/server/streams-and-previews.md), [The update loop on the server](../architecture/server/server-convergence.md) |
 | [The delivery bundle format](server/delivery-bundle.md) | [Content delivery](../architecture/server/content-delivery.md) |
 
 ## Repository infrastructure {#repo}

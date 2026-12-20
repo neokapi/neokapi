@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -49,15 +50,10 @@ const (
 
 // Reader implements DataFormatReader for ODF files (ODT, ODS, ODP).
 //
-// The package's XML streams — content.xml, styles.xml, meta.xml — are parsed
-// here, by parseODFContent, and are never handed to the generic XML reader.
-// They are ODF, not arbitrary XML: which elements hold translatable text
-// (text:p, text:h, dc:title, …), which are opaque, which carry geometry, and
-// what this reader's own Config says about notes, hidden content and
-// non-translatable content are all ODF rules that a generic XML reader knows
-// nothing about. Upstream Okapi draws the same line — OpenOfficeFilter unpacks
-// the ZIP and dispatches every inner stream to its own ODFFilter (okf_odf),
-// never to okf_xml.
+// parseODFContent reads content.xml, styles.xml and meta.xml. ODF rules
+// identify text, opaque elements and geometry. Config controls
+// the treatment of notes, hidden content and non-translatable content.
+// Okapi's OpenOfficeFilter also sends each stream to ODFFilter (okf_odf).
 type Reader struct {
 	format.BaseFormatReader
 	cfg           *Config
@@ -127,14 +123,9 @@ const (
 	odfTypePresentation            // ODP
 )
 
-// openArchive opens the document as a ZIP, ready for random-access entry
-// reads. When the caller gave us random access (a file handle) the container is
-// read in place — no copy at all. Otherwise the bytes are spilled to a temp
-// file rather than buffered: a ZIP needs random access either way, and disk is
-// the cheaper place to hold a package whose bulk is embedded media.
-//
-// The returned func releases whatever was held and is always safe to call; the
-// temp file itself is removed by Close.
+// openArchive reads a ZIP in place when the input supports random access.
+// Otherwise it uses a temporary file to keep embedded media out of memory.
+// Always call the returned release function. Close removes the file.
 func (r *Reader) openArchive() (*zip.Reader, func(), error) {
 	noop := func() {}
 
@@ -231,7 +222,7 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 	}
 
 	// Process meta.xml (carries document metadata: dc:title, dc:description,
-	// dc:subject, meta:keyword, meta:user-defined — see upstream Okapi
+	// dc:subject, meta:keyword, meta:user-defined, see upstream Okapi
 	// ODFFilter.java:127-130). Matches OpenDocument 1.2 §4.3 (document
 	// metadata).
 	metaXML := zipFileByName(zr, "meta.xml")
@@ -286,15 +277,10 @@ func (p *odfParser) skelRef(id string) {
 	}
 }
 
-// skelOriginal records the source bytes the next ref stands in for, paired
-// with what that ref renders to while nothing has edited its block. Extraction
-// resolves `<text:s text:c="4"/>` to four spaces and `<text:tab/>` to a tab —
-// upstream Okapi's own reading (ODFFilter.java:604-618), and the reading the
-// content model is worth having — and an XML processor folds a source CRLF
-// inside the text to LF (XML 1.0 §2.11). Each rewrites bytes the document
-// held, so the writer replays the original whenever the block is untouched:
-// the extraction stays what it is, and an untranslated document still comes
-// back byte for byte.
+// skelOriginal pairs the bytes behind the next reference with the text
+// extracted from them. The reader expands spaces and tabs (ODFFilter.java:
+// 604-618), and XML folds CRLF to LF (XML 1.0 §2.11). The writer restores
+// the original bytes when the text stays the same.
 func (p *odfParser) skelOriginal(rendered, original string) {
 	if p.skeletonStore == nil || rendered == original {
 		return
@@ -310,19 +296,28 @@ func (p *odfParser) skelFlush() {
 	}
 }
 
-// skelRaw buffers a token's own source bytes into the skeleton.
-//
-// The skeleton carries what the file said rather than what a re-serialization
-// of the parsed token would say, and the difference is the whole round-trip: a
-// decoder reports `<office:scripts/>` and `<office:scripts></office:scripts>`
-// identically, and hands back `'` for a source `&apos;`, so rebuilding a tag
-// rewrites every document that passes through — attribute order, quote
-// character, entity choice, empty-element form and intra-tag whitespace all
-// settle on the rebuilder's preference instead of the author's.
+// skelRaw keeps a token's source bytes in the skeleton. An XML decoder
+// reports `<office:scripts/>` and `<office:scripts></office:scripts>` alike.
+// Keeping the bytes also preserves attribute order, quotes and entities.
 func (p *odfParser) skelRaw(raw []byte) {
 	if p.skeletonStore != nil {
 		p.skelBuf.Write(raw)
 	}
+}
+
+// A text:s element represents one space by default. Keep that space if
+// text:c is malformed or its expansion would exceed the XML part limit.
+func spaceCount(attrs []xml.Attr) int {
+	for _, a := range attrs {
+		if a.Name.Local != "c" || (a.Name.Space != nsText && a.Name.Space != "") {
+			continue
+		}
+		n, err := strconv.Atoi(strings.TrimSpace(a.Value))
+		if err == nil && n > 0 && int64(n) <= safeio.DefaultMaxEntrySize {
+			return n
+		}
+	}
+	return 1
 }
 
 // parseODFContent parses an ODF XML file (content.xml or styles.xml) and emits blocks.
@@ -422,15 +417,7 @@ func (r *Reader) parseODFContent(ctx context.Context, ch chan<- model.PartResult
 					b.AddText("\t")
 					inlineIDStack = append(inlineIDStack, 0)
 				case t.Name.Space == nsText && t.Name.Local == "s":
-					// text:s = space(s); upstream extracts as literal spaces
-					// (ODFFilter.java:604-613).
-					count := 1
-					for _, a := range t.Attr {
-						if a.Name.Local == "c" {
-							_, _ = fmt.Sscanf(a.Value, "%d", &count)
-						}
-					}
-					b.AddText(strings.Repeat(" ", count))
+					b.AddText(strings.Repeat(" ", spaceCount(t.Attr)))
 					inlineIDStack = append(inlineIDStack, 0)
 				default:
 					// Generic inline element: preserve its full opening
@@ -487,7 +474,7 @@ func (r *Reader) parseODFContent(ctx context.Context, ch chan<- model.PartResult
 
 						// Skeleton: write element open, ref, element close
 						p.skelRaw(translatableStartRaw)
-						p.skelOriginal(renderSourceRunsForODF(runs, plain),
+						p.skelOriginal(renderSourceRunsForODF(runs),
 							string(data[translatableContentStart:tokStart]))
 						p.skelRef(blockID)
 						p.skelRaw(tokRaw)
@@ -504,7 +491,7 @@ func (r *Reader) parseODFContent(ctx context.Context, ch chan<- model.PartResult
 						applyFrameGeometry(block, frameStack, pageNum)
 						r.emit(ctx, ch, &model.Part{Type: model.PartBlock, Resource: block})
 					} else {
-						// Empty translatable element — pass through to skeleton
+						// Keep the empty element in the skeleton.
 						p.skelRaw(translatableStartRaw)
 						p.skelText(xmlesc.Text(plain))
 						p.skelRaw(tokRaw)
@@ -585,15 +572,14 @@ func inlineSpanTypeFor(name xml.Name) string {
 
 // emitElementWithAttrExtraction writes a start element to the skeleton,
 // extracting translatable attribute values into Blocks. This mirrors
-// upstream Okapi ODFFilter's attrbutesToExtract behaviour (see
+// upstream Okapi ODFFilter's attribute extraction (see
 // ODFFilter.java:133-136 and ODFFilter.java:454-474): the attributes
 // style:num-prefix, style:num-suffix, and (for spreadsheets) table:name
 // hold display text wrapping list-level numbering / sheet names and
 // should be pseudo-translated. Matches OpenDocument 1.2 §19.711 /
 // §19.812 / §19.731.
-// The tag's own bytes go to the skeleton and only the value of an extracted
-// attribute is replaced by a ref, so every other attribute — its order, its
-// quoting, its entities — comes back as the file wrote it.
+// A reference replaces only the extracted value. The other attributes
+// keep their order, quotes and entities.
 func (r *Reader) emitElementWithAttrExtraction(ctx context.Context, ch chan<- model.PartResult,
 	p *odfParser, t xml.StartElement, tagRaw []byte, docType odfDocType, blockCounter *int, partPath string) {
 
@@ -602,13 +588,9 @@ func (r *Reader) emitElementWithAttrExtraction(ctx context.Context, ch chan<- mo
 	pos := 0
 	for i, a := range t.Attr {
 		translatable := isTranslatableAttribute(a.Name, docType) && hasTrueText(a.Value)
-		// Form-control display strings (form:label / form:title /
-		// form:help-text) are UI text that upstream Okapi's ODFFilter does NOT
-		// extract. They are surfaced as NON-translatable content blocks
-		// (visible to ingestion, skipped by MT) — gated behind
-		// ExtractNonTranslatableContent — riding the attribute value via a
-		// skeleton ref so the round-trip stays byte-exact. Parity forces the
-		// flag off, leaving the value in the tag's own bytes.
+		// ExtractNonTranslatableContent makes form labels, titles and help
+		// text available to ingestion. The translator skips those blocks.
+		// With the option off, the values stay in the tag as in Okapi.
 		display := r.cfg.ExtractNonTranslatableContent() && isFormDisplayAttribute(a.Name) && hasTrueText(a.Value)
 		if !translatable && !display {
 			continue
@@ -643,8 +625,8 @@ func (r *Reader) emitElementWithAttrExtraction(ctx context.Context, ch chan<- mo
 // odfTagAttrValueRanges returns the byte range of every attribute value inside
 // a start tag's own bytes, in document order and excluding the delimiting
 // quotes. The decoder reports attributes in that same order, so the i-th range
-// belongs to the i-th reported attribute — which is what lets a skeleton
-// substitute one value and keep the rest of the tag verbatim.
+// belongs to the i-th reported attribute. The skeleton can replace one
+// value and keep the rest of the tag verbatim.
 func odfTagAttrValueRanges(tag []byte) [][2]int {
 	var out [][2]int
 	i := 0
@@ -745,9 +727,8 @@ func (r *Reader) emitAccessibilityContent(ctx context.Context, ch chan<- model.P
 	return r.emit(ctx, ch, &model.Part{Type: model.PartBlock, Resource: block})
 }
 
-// isAccessibilityTextParent reports whether the immediate enclosing element is
-// an <svg:title> or <svg:desc> — the SVG accessibility text (alt-text /
-// long description) carried on draw:frame and other ODF drawing shapes.
+// isAccessibilityTextParent identifies <svg:title> and <svg:desc>, which
+// carry accessibility text for drawing shapes such as draw:frame.
 func isAccessibilityTextParent(stack []xml.Name) bool {
 	if len(stack) == 0 {
 		return false
@@ -756,13 +737,9 @@ func isAccessibilityTextParent(stack []xml.Name) bool {
 	return top.Space == nsSvg && (top.Local == "title" || top.Local == "desc")
 }
 
-// isFormDisplayAttribute reports whether an attribute holds a form control's
-// human-facing display string — form:label (visible label), form:title
-// (tooltip), or form:help-text (status/help text). Upstream Okapi's ODFFilter
-// does not extract these, so the native reader surfaces them only as
-// non-translatable content when ExtractNonTranslatableContent is on. Other
-// form:* attributes (e.g. form:apply-design-mode, form:automatic-focus) are
-// non-display and excluded.
+// isFormDisplayAttribute identifies a form control's visible label,
+// tooltip or help text. Only ExtractNonTranslatableContent exposes these
+// values as blocks. Form settings such as automatic focus stay in the tag.
 func isFormDisplayAttribute(name xml.Name) bool {
 	if name.Space != nsForm {
 		return false
@@ -802,8 +779,8 @@ func (r *Reader) skelPartEnd(partPath string) {
 	}
 }
 
-// isTranslatableElement returns true if the XML element can contain
-// translatable text. Mirrors upstream Okapi ODFFilter.toExtract
+// isTranslatableElement identifies elements that hold text for
+// extraction. Mirrors upstream Okapi ODFFilter.toExtract
 // (ODFFilter.java:124-131): paragraph/heading shells in content.xml +
 // styles.xml, plus the document-metadata elements in meta.xml
 // (dc:title, dc:description, dc:subject, meta:keyword, meta:user-defined).
@@ -828,13 +805,9 @@ func isTranslatableElement(name xml.Name) bool {
 	return false
 }
 
-// isProtectedInlineElement returns true for elements whose ENTIRE
-// subtree (open tag + inner content + close tag) should be preserved
-// verbatim as opaque inline markup — the inner text is NOT extracted
-// for translation. Mirrors upstream Okapi ODFFilter.toProtect / opaque-
-// content handling (ODFFilter.java:148-156 + buildOpaqueElement
-// fallback). Without this, native walks into the inner CharData and
-// pseudo-translates it, while okapi leaves it verbatim. Examples:
+// isProtectedInlineElement identifies elements the reader keeps verbatim,
+// including their inner text. This follows Okapi's ODFFilter.toProtect
+// and buildOpaqueElement (ODFFilter.java:148-156).
 //
 //   - <office:annotation>/<dc:creator>, <dc:date>: comment author +
 //     timestamp metadata, not authored text.

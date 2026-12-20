@@ -14,11 +14,13 @@ import (
 	"time"
 
 	"github.com/labstack/echo/v5"
+
 	"github.com/neokapi/neokapi/bowrain/apierror"
 	"github.com/neokapi/neokapi/bowrain/auth"
 	"github.com/neokapi/neokapi/bowrain/billing"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
+	"github.com/neokapi/neokapi/bowrain/observe"
 	"github.com/neokapi/neokapi/bowrain/principal"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 )
@@ -288,14 +290,13 @@ func handleAPIToken(c *echo.Context, next echo.HandlerFunc, token string, authSt
 
 	// Fire-and-forget last-used update.
 	go func() {
-		defer func() {
-			if r := recover(); r != nil {
-				slog.Error("recovered panic in API token last-used update", "panic", r)
+		bg := context.WithoutCancel(ctx)
+		_ = observe.Contain(bg, "api token last-used update", func() error {
+			if err := authStore.UpdateAPITokenLastUsed(bg, apiToken.ID); err != nil {
+				slog.Debug("update API token last-used", "token_id", apiToken.ID, "error", err)
 			}
-		}()
-		if err := authStore.UpdateAPITokenLastUsed(context.WithoutCancel(ctx), apiToken.ID); err != nil {
-			slog.Debug("update API token last-used", "token_id", apiToken.ID, "error", err)
-		}
+			return nil
+		})
 	}()
 
 	return next(c)
@@ -473,6 +474,12 @@ func WorkspaceAccessMiddleware(authStore auth.AuthStore) echo.MiddlewareFunc {
 				return workspaceLookupUnavailable(c, "resolve workspace membership", wsSlug, err)
 			}
 
+			// An API token works only in the workspace it was minted in. In
+			// any other the workspace is not found, as for a non-member.
+			if tokenWS := requestTokenWorkspace(c); tokenWS != "" && tokenWS != w.ID {
+				return c.JSON(http.StatusNotFound, ErrorResponse{Error: "workspace not found"})
+			}
+
 			// Store workspace ID, plan, and user role on context for downstream handlers.
 			c.Set("workspace_id", w.ID)
 			c.Set("workspace_role", m.Role)
@@ -497,6 +504,56 @@ func workspaceLookupUnavailable(c *echo.Context, op, wsSlug string, err error) e
 		"reference", apierror.RequestID(c), "error", err)
 	return apiErr(c, http.StatusServiceUnavailable, codeWorkspaceLookupFailed)
 }
+
+// permissionsUnavailable answers a request whose caller's permissions could
+// not be read with a 503, as workspaceLookupUnavailable does, and returns
+// errAnswered.
+//
+// A stored grant whose scope does not parse is refused with
+// codePermissionsScopeUnreadable (403) until a workspace admin repairs it,
+// since asking again gives the same answer.
+func permissionsUnavailable(c *echo.Context, err error) error {
+	if scopeUnreadable(c.Request().Context(), err, "path", c.Path(), "reference", apierror.RequestID(c)) {
+		_ = apiErr(c, http.StatusForbidden, codePermissionsScopeUnreadable)
+		return errAnswered
+	}
+	level := slog.LevelError
+	if c.Request().Context().Err() != nil {
+		level = slog.LevelInfo // the client went away
+	}
+	slog.Log(c.Request().Context(), level, "permission resolution failed",
+		"path", c.Path(), "reference", apierror.RequestID(c), "error", err)
+	_ = apiErr(c, http.StatusServiceUnavailable, codePermissionsLookupFailed)
+	return errAnswered
+}
+
+// codePermissionsLookupFailed is the stable code for a permission lookup that
+// could not be completed.
+const codePermissionsLookupFailed = "permissions_lookup_failed"
+
+// scopeUnreadable reports whether err carries a stored grant whose scope does
+// not parse, and logs the grant's table, project and user when it does.
+func scopeUnreadable(ctx context.Context, err error, attrs ...any) bool {
+	unreadable, ok := errors.AsType[*platauth.ScopeUnreadableError](err)
+	if !ok {
+		return false
+	}
+	slog.ErrorContext(ctx, "stored grant scope unreadable", append(attrs,
+		"table", unreadable.Table, "column", unreadable.Column,
+		"project", unreadable.ProjectID, "user", unreadable.UserID,
+		"binding", unreadable.BindingID, "error", unreadable.Err)...)
+	return true
+}
+
+// scopeUnreadableMessage is what a gRPC or MCP caller is told when its stored
+// grant does not parse; REST answers with the same sentence under
+// codePermissionsScopeUnreadable.
+var scopeUnreadableMessage = apierror.MessageFor(codePermissionsScopeUnreadable, nil)
+
+// codePermissionsScopeUnreadable is the stable code for a request refused
+// because the caller's stored project grant has a languages or coordinates
+// value that does not parse.
+const codePermissionsScopeUnreadable = "permissions_scope_unreadable"
 
 // codeWorkspaceLookupFailed is the stable code for a workspace or membership
 // lookup that could not be completed.
@@ -574,8 +631,9 @@ func (s *Server) requireRole(c *echo.Context, allowed ...platauth.Role) error {
 //     membership of.
 //
 // Deny rules, suspended custody and an API token's scopes narrow the result,
-// and a tool never holds review. A token whose scopes cannot be read is
-// refused here (403), so no request runs with its role's full permissions.
+// and a tool never holds review. A token whose scopes cannot be read, or a
+// stored grant whose scope does not parse, is refused (403). A store that
+// cannot answer gives a 503 and records no denial.
 // Routes outside WorkspaceAccessMiddleware (the flat sync routes) are
 // resolved through the project's workspace.
 func (s *Server) ProjectAccessMiddleware() echo.MiddlewareFunc {
@@ -667,6 +725,20 @@ func (s *Server) ProjectAccessMiddleware() echo.MiddlewareFunc {
 					Error: "the api token's scopes cannot be read; issue a new token", Code: codeTokenScopesUnreadable,
 				})
 			}
+			if principal.Unresolved(err) {
+				_ = permissionsUnavailable(c, err)
+				return nil
+			}
+			// An API token works only in the workspace it was minted in; a
+			// project of another is not found.
+			if tokenWS := requestTokenWorkspace(c); tokenWS != "" && p.WorkspaceID != tokenWS {
+				return c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
+			}
+			if errors.Is(err, principal.ErrNoMember) && p.TokenID != "" && projectID != "" {
+				// No scope of the token reaches this project, so to the
+				// token the project does not exist.
+				return c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
+			}
 			if p.CustodyLapsed {
 				s.recordCustodyLapse(c, p.Coordinates)
 			}
@@ -699,7 +771,7 @@ func (s *Server) requirePermission(c *echo.Context, perm platauth.Permission) er
 		s.emitAuthzDenied(c, perm, "no_permission_context")
 		return deny(c, "permission context not resolved")
 	}
-	if !p.Project.Has(perm) {
+	if !p.Holds(principal.Need{Permission: perm}) {
 		s.emitAuthzDenied(c, perm, "insufficient_permissions")
 		return deny(c, "insufficient project permissions")
 	}
@@ -734,11 +806,7 @@ func (s *Server) requireLanguagePermission(c *echo.Context, perm platauth.Permis
 	if err := s.requirePermission(c, perm); err != nil {
 		return err
 	}
-	languages := callerLanguages(c)
-	if len(languages) == 0 {
-		return nil // all languages allowed
-	}
-	if slices.Contains(languages, locale) {
+	if p, _ := principalOf(c); p.ReachesLanguage(locale) {
 		return nil
 	}
 	return deny(c, "no access to language: "+locale)
@@ -748,7 +816,7 @@ func (s *Server) requireLanguagePermission(c *echo.Context, perm platauth.Permis
 // question without writing a 403 or recording a denial.
 func hasPermission(c *echo.Context, perm platauth.Permission) bool {
 	p, ok := principalOf(c)
-	return ok && p.Project.Has(perm)
+	return ok && p.Holds(principal.Need{Permission: perm})
 }
 
 // allowsLanguage is requireLanguagePermission as a predicate: it answers the
@@ -759,8 +827,8 @@ func allowsLanguage(c *echo.Context, perm platauth.Permission, locale string) bo
 	if !hasPermission(c, perm) {
 		return false
 	}
-	languages := callerLanguages(c)
-	return len(languages) == 0 || slices.Contains(languages, locale)
+	p, _ := principalOf(c)
+	return p.ReachesLanguage(locale)
 }
 
 // callerReach is the caller's custody on this request, for the surfaces that

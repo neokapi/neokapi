@@ -1,6 +1,6 @@
 # @neokapi/i18n-react
 
-Zero-config i18n for React. Write vanilla JSX — translations happen at build time or runtime, with no source code changes.
+Zero-config i18n for React. Write vanilla JSX. Translations happen at build time or at runtime, with no source code changes.
 
 ```jsx
 // You write this:
@@ -13,7 +13,7 @@ Zero-config i18n for React. Write vanilla JSX — translations happen at build t
 
 ## How it works
 
-The plugin applies [W3C HTML5 translatability rules](https://www.w3.org/TR/its20/) to determine what needs translation — headings, paragraphs, buttons, labels, form placeholders, and more — automatically. It extracts translatable strings, and at build time either inlines translated text directly into the JSX or emits lightweight runtime calls for dynamic (OTA) loading.
+The plugin applies [W3C HTML5 translatability rules](https://www.w3.org/TR/its20/) to determine what needs translation: headings, paragraphs, buttons, labels, form placeholders and more. It extracts translatable strings, and at build time either inlines translated text directly into the JSX or emits lightweight runtime calls for dynamic (OTA) loading.
 
 ## Install
 
@@ -199,7 +199,7 @@ updates a target locale on each block in place:
 # Pseudo-translate for a visual check.
 kapi pseudo-translate i18n/ --target-lang qps
 
-# Real translations — each call accumulates a target locale:
+# Real translations. Each call adds a target locale:
 kapi translate i18n/ --target-lang fr
 kapi translate i18n/ --target-lang de
 
@@ -237,7 +237,7 @@ Produces one `<locale>.json` file per target locale with the
 LOCALE=de npm run build
 ```
 
-Output — pure translated JSX, zero runtime:
+Output: translated JSX, with no runtime:
 
 ```jsx
 <h1>Willkommen, {user.name}!</h1>
@@ -252,7 +252,7 @@ it with the `<Plural>` / `<Select>` components from
 `@neokapi/i18n-react/runtime`. Each form is a child component
 (`<Zero>`, `<One>`, `<Two>`, `<Few>`, `<Many>`, `<Other>` for plural,
 `<Case when="…">` / `<Other>` for select) and each form's body is
-fully typed JSX — inline elements, variables, and conditional
+fully typed JSX. Inline elements, variables, and conditional
 expressions inside a form stay structured, not stringified.
 
 ```tsx
@@ -293,8 +293,8 @@ __tx(
 );
 ```
 
-The compiled `translations/<locale>.json` keeps the same ICU shape —
-translators get per-form text with inline markup preserved. The
+The compiled `translations/<locale>.json` keeps the same ICU shape.
+Translators get per-form text with inline markup preserved. The
 runtime's CLDR plural rules pick the right form at render time, and
 `<strong>` etc. splice back in via `{=mN}` tokens so the final HTML
 is identical to whatever the untranslated source would render.
@@ -311,7 +311,7 @@ When no `locale` or `mode` is set, the plugin does nothing. Source text renders 
 
 ### Inline mode (build-time translation)
 
-Set `locale` to inline translations at build time. Output is pure translated JSX — **zero runtime shipped to the browser**, with one documented exception: blocks carrying ICU (`<Plural>`, `<Select>`, or a translator-added `{n, number}`) keep a runtime call, because the pivot is only known at render. See [Inline mode and ICU](#inline-mode-and-icu).
+Set `locale` to inline translations at build time. Output is translated JSX, and no runtime ships to the browser, with one documented exception: blocks carrying ICU (`<Plural>`, `<Select>`, or a translator-added `{n, number}`) keep a runtime call, because the pivot is only known at render. See [Inline mode and ICU](#inline-mode-and-icu).
 
 ```ts
 neokapi({ locale: "de", translationsDir: "./translations" });
@@ -328,7 +328,7 @@ neokapi({ mode: "runtime" });
 ```
 
 ```tsx
-// The only code change needed — a language switcher:
+// The only code change needed: a language switcher.
 import { loadTranslations } from "@neokapi/i18n-react/runtime";
 
 function LanguageSwitcher() {
@@ -344,7 +344,7 @@ function LanguageSwitcher() {
 }
 ```
 
-All other components remain vanilla JSX — no i18n imports, no wrappers.
+All other components remain vanilla JSX, with no i18n imports and no wrappers.
 
 The runtime provides:
 
@@ -360,7 +360,7 @@ import {
 } from "@neokapi/i18n-react/runtime";
 
 t(text, context?, params?)                 // Mark a JS string for translation (see below)
-useNeokapi()                               // React hook — re-renders on translation change
+useNeokapi()                               // React hook; re-renders on translation change
 <NeokapiProvider>                          // Makes a subtree repaint on locale switches
 setTranslations(locale, dict, { merge? })  // Set/merge translations synchronously
 loadTranslations(locale, url | urls[], { merge? })
@@ -372,21 +372,21 @@ refreshTranslations()                      // Force a repaint after an in-place 
 ```
 
 The plugin rewrites JSX text and `t()` calls into internal `__t` /
-`__tx` lookups at build time — those two are implementation detail,
+`__tx` lookups at build time. Those two are implementation detail,
 not API.
 
 > **Runtime mode is browser-only.** The dictionary is a module-level
 > store with no per-request isolation, so runtime-mode components must
 > not render on a server that serves concurrent locales. For SSR/RSC,
-> use inline mode (per-locale builds) — its output is plain JSX with
+> use inline mode (per-locale builds). Its output is plain JSX with
 > no runtime at all.
 
-### Code splitting — lazy-load translations per route
+### Code splitting: lazy-load translations per route
 
-For large SPAs, you can split the runtime catalog along the same lines the bundler splits code. The plugin emits a `translations-manifest.json` listing the hashes each output chunk needs — under Vite, Rollup, webpack, Rspack, and esbuild (esbuild needs `metafile: true`); the `neokapi-i18n split` CLI turns a master `{locale}.json` into per-chunk subsets; the runtime's `loadTranslationChunk()` helper fetches them lazily and merges each subset into the active dict.
+For large SPAs, you can split the runtime catalog along the same lines the bundler splits code. The plugin emits a `translations-manifest.json` listing the hashes each output chunk needs, under Vite, Rollup, webpack, Rspack, and esbuild (esbuild needs `metafile: true`); the `neokapi-i18n split` CLI turns a master `{locale}.json` into per-chunk subsets; the runtime's `loadTranslationChunk()` helper fetches them lazily and merges each subset into the active dict.
 
 ```tsx
-// routes.tsx — React Router v6+ lazy routes
+// routes.tsx: React Router v6+ lazy routes
 import { loadTranslationChunk } from "@neokapi/i18n-react/runtime";
 
 export const routes = [
@@ -406,7 +406,7 @@ export const routes = [
 **Build pipeline:**
 
 ```bash
-# 1. Build app — plugin emits dist/translations-manifest.json alongside JS chunks.
+# 1. Build app. The plugin emits dist/translations-manifest.json alongside JS chunks.
 vite build
 
 # 2. Compile translated .kbf.json files into master {locale}.json dicts.
@@ -419,13 +419,13 @@ neokapi-i18n split \
   --out dist/translations
 ```
 
-The runtime's `loadTranslationChunk()` dedupes concurrent requests for the same `(locale, url)` pair, so three sub-routes requesting the same chunk cause one network round trip. Missing hashes fall back to the source text at each `__t`/`__tx` call site, so a late-arriving chunk is never fatal — users see English for ~100ms while the chunk streams in.
+The runtime's `loadTranslationChunk()` dedupes concurrent requests for the same `(locale, url)` pair, so three sub-routes requesting the same chunk cause one network round trip. Missing hashes fall back to the source text at each `__t`/`__tx` call site, so a late-arriving chunk is never fatal: users see English for ~100ms while the chunk streams in.
 
-For app-wide loading (no code splitting), keep using `loadTranslations(locale, url)` as before — it's unchanged.
+For app-wide loading (no code splitting), keep using `loadTranslations(locale, url)`.
 
 ### Inline elements in runtime mode
 
-Text with `<a>`, `<strong>`, or other inline elements uses the rich `__tx()` lookup instead of `__t()`. The plugin detects this automatically — no developer action needed.
+Text with `<a>`, `<strong>`, or other inline elements uses the rich `__tx()` lookup instead of `__t()`. The plugin chooses it, and the source needs no change.
 
 ```jsx
 // Developer writes:
@@ -438,7 +438,7 @@ Text with `<a>`, `<strong>`, or other inline elements uses the rich `__tx()` loo
 // German: "Klicken Sie {=m0}, um Ihr Konto zu verwalten." → <a> inserted at {=m0}
 ```
 
-The translator can reorder `{=m0}` tokens freely — the original JSX elements are spliced in at the right positions.
+The translator can reorder `{=m0}` tokens freely. The original JSX elements are spliced in at the right positions.
 
 A whitespace-only expression is a space rather than a variable: `<p>Read the
 <a>docs</a>{" "}for more.</p>` extracts as `Read the {=m0}docs{/=m0} for
@@ -457,7 +457,7 @@ reader a command that still runs.
 
 ## How `locale` Works
 
-The `locale` option in the plugin config is a **build-time target locale** — it tells the plugin which translation file to load from disk. It is **not** automatic browser locale detection.
+The `locale` option in the plugin config is a **build-time target locale**. It tells the plugin which translation file to load from disk. It is **not** automatic browser locale detection.
 
 ```ts
 locale: "de"; // → reads translations/de.json → inlines German text
@@ -529,12 +529,12 @@ LOCALE=de npm run build
 
 ### SPA with dynamic locale switching (OTA/runtime mode)
 
-In runtime mode, the plugin doesn't use `locale` at all — translations load dynamically in the browser. Your app determines the user's locale and fetches the matching translations:
+In runtime mode, the plugin doesn't use `locale` at all. Translations load dynamically in the browser. Your app determines the user's locale and fetches the matching translations:
 
 ```tsx
 import { loadTranslations } from "@neokapi/i18n-react/runtime";
 
-// On app startup — detect locale and load translations
+// On app startup: detect locale and load translations
 const userLocale = detectLocale();
 if (userLocale !== "en") {
   loadTranslations(userLocale, `/translations/${userLocale}.json`);
@@ -565,9 +565,9 @@ function detectLocale(): string {
 | Static build       | Deploy script / CI        | `LOCALE=de npm run build`                                              |
 | SSR (Next.js)      | Framework from URL/header | `process.env.LOCALE` in `next.config.js`                               |
 | SSG                | Build script              | One `npm run build` per locale                                         |
-| SPA (runtime mode) | Your app at runtime       | `loadTranslations(locale, url)` — plugin config uses `mode: 'runtime'` |
+| SPA (runtime mode) | Your app at runtime       | `loadTranslations(locale, url)`; plugin config uses `mode: 'runtime'` |
 
-The plugin intentionally doesn't detect locale automatically — locale detection varies by framework, deployment, and business logic. The plugin's job is to translate; your app's job is to decide which language.
+The plugin intentionally doesn't detect locale automatically. Locale detection varies by framework, deployment, and business logic. The plugin's job is to translate; your app's job is to decide which language.
 
 ### React Native
 
@@ -609,7 +609,7 @@ neokapi({
 });
 ```
 
-This is useful for regional variants — Austrian German (`de-AT`) inherits from standard German (`de`), which inherits from English (`en`). Only strings that differ need to be in `de-AT.json`.
+This is useful for regional variants: Austrian German (`de-AT`) inherits from standard German (`de`), which inherits from English (`en`). Only strings that differ need to be in `de-AT.json`.
 
 ```
 translations/
@@ -638,7 +638,7 @@ In `strict: 'warn'` mode (default when locale is set), the build output shows:
 [neokapi] Missing translation for "Search..." (hash: xY2, locale: de)
 ```
 
-In `strict: 'error'` mode, the build fails on the first missing translation — useful in CI to enforce complete translations before deploy.
+In `strict: 'error'` mode, the build fails on the first missing translation, which is useful in CI to enforce complete translations before deploy.
 
 ## Plurals and Gender
 
@@ -686,7 +686,7 @@ resolver.
 ## Number, Date, and Time Formatting
 
 The runtime resolves ICU formatting arguments through the built-in
-`Intl` APIs — no formatter library ships to the browser:
+`Intl` APIs, so no formatter library ships to the browser:
 
 ```json
 {
@@ -705,14 +705,14 @@ ISO strings). `#` inside plural branches is locale-number-formatted.
 
 Every string's key is a 64-bit content hash of its **flat template**
 (text with `{name}` / `{=mN}` tokens) plus a descriptor that is the
-element's **own tag only** — never its ancestors. Wrapping a
+element's **own tag only**, never its ancestors. Wrapping a
 `<p>` in a `<div>`, a `<Card>`, or three layout containers does not
 change its key, so refactors never orphan translations. Keys change
 when the text changes, the element type changes, or you add explicit
 context (`data-i18n-note`, `t(text, context)`).
 
 Mapping a component **itself** in `componentMap` (e.g. `Hint → p`)
-changes that element's descriptor — the plugin warns when an unmapped
+changes that element's descriptor. The plugin warns when an unmapped
 component holds text, so you map it before translating, not
 after.
 
@@ -780,19 +780,19 @@ and a boolean contribute nothing. A message that resolves to a string has
 nowhere to put an element, so an `aria-label`, a `title` and a `t()` result
 warn in development when handed one.
 
-**Translatable attributes.** HTML/ARIA attributes — `alt`, `title`,
+**Translatable attributes.** HTML/ARIA attributes (`alt`, `title`,
 `placeholder`, `aria-label`, `aria-description`, `aria-placeholder`,
-`aria-roledescription`, `aria-valuetext` — extract from **any**
-element. Convention props — `subtitle`, `description`, `label`,
+`aria-roledescription`, `aria-valuetext`) extract from **any**
+element. Convention props (`subtitle`, `description`, `label`,
 `heading`, `caption`, `helpText`, `helperText`, `errorMessage`,
 `hint`, `tooltip`, `emptyMessage`, `emptyStateText`,
-`filterPlaceholder` — extract from **PascalCase components only**
+`filterPlaceholder`) extract from **PascalCase components only**
 (so `<PageHeader title="Content Memories" />` works without a
 componentMap entry, while `<div label="enum-key">` is left alone).
 
 ### Auto-promotion for containers
 
-Strict W3C semantics would mean `<div>Hello</div>` is never translated — divs
+Strict W3C semantics would mean `<div>Hello</div>` is never translated, because divs
 are "containers", not text elements. In practice React codebases write a lot
 of `<div>Label</div>`, `<section>Intro copy</section>`, and so on, and dropping
 that text silently is the wrong default.
@@ -803,7 +803,7 @@ unmapped React components) to translatable when it has:
 1. At least one direct non-whitespace JSXText child, AND
 2. Only inline children (no nested block-level elements).
 
-Container promotion (e.g. `<div>Appearance</div>`) is silent — it's the
+Container promotion (e.g. `<div>Appearance</div>`) is silent. It's the
 expected default for the dominant React idiom. For **unmapped React
 components** the plugin emits a warning that suggests a `componentMap`
 entry, because adding one later changes the underlying hash of every
@@ -811,7 +811,7 @@ affected block:
 
 ```
 [neokapi] src/Settings.tsx:19: <TabsTrigger> is an unmapped component with
-  translatable text — extracted. Add a componentMap entry to stabilise hashes:
+  translatable text: extracted. Add a componentMap entry to stabilise hashes:
   { TabsTrigger: '<underlying-html-tag>' }.
   ↳ <TabsTrigger value="general">General</TabsTrigger>
 ```
@@ -820,10 +820,10 @@ To opt out of promotion for a specific element, use standard HTML
 `translate="no"` or a rule selector. Route warnings somewhere other
 than the console with the `onWarning` plugin option.
 
-### `t()` — escape hatch for JS strings outside JSX
+### `t()`: escape hatch for JS strings outside JSX
 
 Not every string lives in JSX. Buttons rendered from a data array,
-error messages in a reducer, a title stored in a ref — these need an
+error messages in a reducer, a title stored in a ref: these need an
 explicit marker. Import `t` from the runtime:
 
 ```tsx
@@ -847,13 +847,13 @@ t("State", "US state");
 t("State", "workflow status");
 ```
 
-Signature: `t(text, context?, params?)`. Context (optional, 2nd arg) disambiguates identically-worded source strings by entering the hash descriptor — equivalent to gettext's `msgctxt`. Params (optional, 2nd or 3rd arg depending on whether context is present) carry `{name}` substitutions.
+Signature: `t(text, context?, params?)`. Context (optional, 2nd arg) disambiguates identically-worded source strings by entering the hash descriptor, like gettext's `msgctxt`. Params (optional, 2nd or 3rd arg depending on whether context is present) carry `{name}` substitutions.
 
 The plugin rewrites every `t("...")` call into a hash-based lookup at
 build time; without the plugin (tests, dev-mode builds) `t` just
 returns the source text verbatim, with `{name}` substitutions
 applied. Only calls bound to `@neokapi/i18n-react/runtime` are
-rewritten — a local `t()` helper elsewhere in the file is left
+rewritten. A local `t()` helper elsewhere in the file is left
 alone.
 
 Prefer inline JSX (`<button>English</button>`) when natural; reach
@@ -970,7 +970,7 @@ type PluginOptions = {
   }>;
   communityManifestDir?: string; // Path to library i18n manifests
   warnUnmapped?: boolean; // Warn about unmapped components (default: true in dev)
-  review?: boolean; // In-context review mode (or KAPI_REVIEW=1) — dev/staging only
+  review?: boolean; // In-context review mode (or KAPI_REVIEW=1); dev/staging only
   reviewKbfDir?: string; // KBF tree review serves + writes back to (default: "i18n")
 };
 ```
@@ -983,15 +983,15 @@ Review translations *inside your running app*. With `review: true`
 middleware on the Vite dev server, and injects a small overlay:
 
 ```ts
-// vite.config.ts — dev only; never ship review builds
+// vite.config.ts: dev only; never ship review builds
 neokapi({ mode: "runtime", review: true });
 ```
 
 - **⌥/Alt+hover** outlines any translated element; **⌥/Alt+click**
   opens the review panel: source text, translator note, and an
   editable target for the active locale.
-- **Saving writes straight into the local `.kbf.json` file** — your
-  review is a git diff — and the live UI repaints in place (no
+- **Saving writes straight into the local `.kbf.json` file**, so your
+  review is a git diff, and the live UI repaints in place (no
   reload).
 - **terms/checks** in the floating toolbar marks terminology matches
   and check findings on the live page (run `kapi exec term-check` or
@@ -1003,14 +1003,14 @@ neokapi({ mode: "runtime", review: true });
 The middleware serves the KBF tree at `reviewKbfDir` (default:
 `i18n`). Review mode needs `mode: "runtime"` for live repaint;
 production builds ignore the review flag unless you set it
-explicitly — don't.
+explicitly. Do not set it in production.
 
 ### Hosted read-only review (on a deployed site)
 
 The overlay above is for local development (it needs the Vite middleware
 and writes to your `.kbf.json` files). To let someone review translations
-**in context on the deployed site** — click a unit in your TMS or review
-tool and land on the live page with that string highlighted — use the
+**in context on the deployed site** (click a unit in your TMS or review
+tool and land on the live page with that string highlighted), use the
 read-only hosted variant. It needs no server: it reads a static
 `review.json` and never writes.
 
@@ -1023,7 +1023,7 @@ neokapi({ mode: "runtime", review: true });
 ```
 
 ```bash
-# 2. Emit review.json next to the runtime dictionaries — pass the source
+# 2. Emit review.json next to the runtime dictionaries. Pass the source
 #    catalog and every i18n-<locale> tree so it carries source + all locales.
 neokapi-i18n compile i18n i18n-* --out public/translations --review
 ```
@@ -1034,11 +1034,11 @@ import { initKapiReviewHosted } from "@neokapi/i18n-react/review/hosted";
 initKapiReviewHosted(); // fetches <base>translations/review.json
 ```
 
-- **Whole-page review** — `?kapi-review` (or clicking the toolbar pill)
+- **Whole-page review:** `?kapi-review` (or clicking the toolbar pill)
   highlights every translated element and opens a browsable index of all
   strings on the page, grouped by source file, with a per-locale translated
   count and an untranslated (amber) marker. Each row scrolls to and opens its
-  block. This is the "view a whole file/collection in context" entry point —
+  block. This is the "view a whole file/collection in context" entry point;
   no specific block hash required. A filter box narrows the list.
 - **Deep link** `?kapi-focus=<hash>` scrolls to the element with that
   block's `data-kapi-id`, outlines it, and opens a read-only panel:
@@ -1048,7 +1048,7 @@ initKapiReviewHosted(); // fetches <base>translations/review.json
 - **⌥/Alt+click** opens the same panel for any translated element; its
   "copy context link" button yields the shareable deep link.
 
-Fully static and read-only — safe to ship on GitHub/GitLab Pages.
+Fully static and read-only, so it is safe to ship on GitHub/GitLab Pages.
 
 ## Storybook Integration
 
@@ -1062,6 +1062,7 @@ import type { Preview } from "@storybook/react-vite";
 import {
   neokapiDecorator,
   neokapiGlobalType,
+  neokapiInitialGlobals,
   neokapiLoader,
 } from "@neokapi/i18n-react/storybook";
 
@@ -1077,6 +1078,7 @@ const preview: Preview = {
   globalTypes: {
     locale: neokapiGlobalType(i18n),
   },
+  initialGlobals: neokapiInitialGlobals(i18n),
   loaders: [neokapiLoader(i18n)],
   decorators: [neokapiDecorator(i18n)],
 };
@@ -1084,23 +1086,25 @@ const preview: Preview = {
 export default preview;
 ```
 
-The vite plugin stays in `main.ts` as usual — nothing Storybook-specific
+The vite plugin stays in `main.ts` as usual. Nothing Storybook-specific
 there. The loader lazy-imports the runtime so Storybooks without i18n
 pay nothing for the import.
 
-- `neokapiGlobalType(opts)` — returns a `globalTypes` entry registering
+- `neokapiGlobalType(opts)` returns a `globalTypes` entry registering
   the toolbar dropdown (icon: globe, dynamic title).
-- `neokapiLoader(opts)` — fetches the active locale's catalog before the
+- `neokapiInitialGlobals(opts)`: returns the `initialGlobals` entry that
+  selects the first locale when the preview opens.
+- `neokapiLoader(opts)` fetches the active locale's catalog before the
   story renders. SSR-safe (no-ops when `fetch` is unavailable) and falls
   back to source text if the translation file can't be loaded.
-- `neokapiDecorator(opts)` — renders the story in the locale that is in
+- `neokapiDecorator(opts)` renders the story in the locale that is in
   force, re-keying it on a locale switch and on a host-posted dictionary.
   With `hostTranslations: true`, a host may post a dictionary into the
   story's frame; with `markKeys: true` in that message, every rendered
   message carries invisible key marks (`readKeyMarks` in the runtime), so
   the host finds a message's element by key rather than by text.
 
-Pass the same options object to all three. Storybook runs loaders, then
+Pass the same options object to each. Storybook runs loaders, then
 mounts the story, then runs its `play` function, so registering the loader
 is what lets a `play` that opens a sheet or selects a row keep what it did:
 without it the catalog lands after `play` has run and the story re-keys
@@ -1138,13 +1142,13 @@ npx neokapi-i18n explain <file-or-glob>... [--extracted]
 
   Prints every element's W3C ITS classification, why it was or wasn't
   extracted (promotion, translate="no", block-level children, …), and
-  the hash it received — the audit trail for the zero-config claims.
+  the hash it received.
 ```
 
 The boundary is: `neokapi-i18n` emits extracted blocks (as KBF files
 or an NDJSON stream) and compiles translated KBFs back to the
-runtime dictionary. Everything in between — pseudo-translate, AI
-translate, content memory matching, checks, review — goes through the `kapi` CLI.
+runtime dictionary. Everything in between (pseudo-translate, AI
+translate, content memory matching, checks, review) goes through the `kapi` CLI.
 
 ### Two output modes for extract
 
@@ -1163,9 +1167,9 @@ Both modes produce the same hashes and the same block content.
 
 ### Compile accepts three inputs
 
-- `npx neokapi-i18n compile i18n/` — a directory of `.kbf.json` files.
-- `npx neokapi-i18n compile i18n/src/App.kbf.json` — a single `.kbf.json` file.
-- `npx neokapi-i18n compile -` — NDJSON block records on stdin.
+- `npx neokapi-i18n compile i18n/`: a directory of `.kbf.json` files.
+- `npx neokapi-i18n compile i18n/src/App.kbf.json`: a single `.kbf.json` file.
+- `npx neokapi-i18n compile -`: NDJSON block records on stdin.
 
 Pick whichever is convenient at the hand-off point.
 
@@ -1178,7 +1182,7 @@ issues, and hardcoded strings:
 # 1. Extract to i18n/ as per-file .kbf.json
 npx neokapi-i18n extract --target-locale qps
 
-# 2. Pseudo-translate in place — every .kbf.json gains a qps target
+# 2. Pseudo-translate in place. Every .kbf.json gains a qps target
 kapi pseudo-translate i18n/ --target-lang qps
 
 # 3. Compile to public/translations/qps.json
@@ -1188,21 +1192,24 @@ npx neokapi-i18n compile i18n/
 LOCALE=qps npm run dev   # (or set the locale via your UI language picker)
 ```
 
-All text becomes `[àccéntéd ànd pàddéd]` — instantly
+All text becomes `[àccéntéd ànd pàddéd]`, which is
 visible in the UI. Placeholders like `{user.name}` and inline elements
 like `<a>here</a>` are preserved through every step.
 
 ## How It Compares
 
-|                         | @neokapi/i18n-react |  react-i18next   |      Lingui      |      fbtee       |
-| ----------------------- | :-----------------: | :--------------: | :--------------: | :--------------: |
-| Source code changes     |      **None**       |    Every line    |    Every line    |    Every line    |
-| Manual translation keys |       **No**        |       Yes        |        No        |        No        |
-| Build tool dependency   |   unplugin (any)    |       None       |    Babel/SWC     |      Babel       |
-| Runtime bundle (inline) | **0 KB** (~2 KB w/ ICU) |      ~8 KB       |      ~3 KB       |      ~5 KB       |
-| Runtime bundle (OTA)    |      **~2 KB**      |      ~8 KB       |      ~3 KB       |      ~5 KB       |
-| Plural/gender           |  Translator-driven  | Developer-driven | Developer-driven | Developer-driven |
-| React version           |         18+         |      16.8+       |      16.14+      |     19 only      |
+The table describes each library from its own documentation as of December
+2026. [Alternatives](https://neokapi.github.io/react/alternatives)
+compares them in more detail, with FormatJS and Paraglide.
+
+|                    | @neokapi/i18n-react                                          | react-i18next                                       | Lingui                                                          | fbtee                                         |
+| ------------------ | ------------------------------------------------------------ | --------------------------------------------------- | --------------------------------------------------------------- | --------------------------------------------- |
+| Marking a string   | Plain JSX; `t()` outside JSX                                 | `t("key")` or `<Trans>`                             | `<Trans>` or `` t`…` `` macro                                   | `<fbt desc="…">`, `fbt()`                     |
+| Message identifier | Source text and the element's own tag                        | A key you choose (source text with `keySeparator: false`) | Generated from the source text, unless you give an `id` | Source text and its description               |
+| Build step         | unplugin with an SWC transform                               | None                                                | Babel macro, or an experimental SWC plugin; `lingui compile`    | Oxc-based compiler with Vite and Next.js plugins |
+| Runtime            | None in inline mode (about 2 KB with ICU); one lookup in runtime mode | The i18next runtime                          | `@lingui/core` with compiled catalogs                           | The fbtee runtime                             |
+| Plurals and select | `<Plural>` / `<Select>` in JSX; translators edit ICU forms   | Plural suffixes on keys                             | ICU MessageFormat                                               | `<fbt:plural>`, `<fbt:pronoun>`, `<fbt:enum>` |
+| React version      | 18 or 19                                                     | 18 or later                                         | 16.14 or later                                                  | 19                                            |
 
 ## License
 

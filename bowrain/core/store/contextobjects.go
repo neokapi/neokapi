@@ -27,6 +27,50 @@ func (e *ContextObjectExistsError) Error() string {
 // Is reports a match with ErrContextObjectExists.
 func (e *ContextObjectExistsError) Is(target error) bool { return target == ErrContextObjectExists }
 
+// ErrContextWriterHeld reports a put of a segment under a writer id another
+// account holds.
+var ErrContextWriterHeld = errors.New("another account holds that writer id")
+
+// ContextWriterHeldError names the writer id a put was refused on. It matches
+// ErrContextWriterHeld under errors.Is.
+type ContextWriterHeldError struct {
+	Writer string
+}
+
+func (e *ContextWriterHeldError) Error() string {
+	return ErrContextWriterHeld.Error() + ": " + e.Writer
+}
+
+// Is reports a match with ErrContextWriterHeld.
+func (e *ContextWriterHeldError) Is(target error) bool { return target == ErrContextWriterHeld }
+
+// Explain is the refusal a pusher reads: which writer id another account
+// holds, and how to push under one of their own. A kapi data directory mints a
+// writer id for each project and server at its first push there, so a fresh
+// data directory recovers; no command mints a new id in place.
+func (e *ContextWriterHeldError) Explain() string {
+	return "another account pushed first under writer id " + e.Writer +
+		", the id the kapi data directory this push came from writes this project under, so this account cannot push under it. " +
+		"To push the project's context as yourself, set KAPI_DATA_DIR to a new, empty directory, run kapi pull, and push again. " +
+		"Operations recorded only in the old data directory are not carried over."
+}
+
+// ContextWriterStore is the capability of a context object store that ties
+// each writer id of a project's log to one account. A put that creates a
+// segment holds its writer id for the pusher, on the transaction that stores
+// it, and a put
+// under a writer id another account holds is refused with a
+// *ContextWriterHeldError. A writer id a claim token held passes to the
+// member who redeemed the claim.
+type ContextWriterStore interface {
+	// CheckContextWriters answers as a put of the segments named would,
+	// without writing anything.
+	CheckContextWriters(ctx context.Context, projectID string, pushedBy Pusher, names []string) error
+	// RecordClaimRedeemer records that userID redeemed the claim of the
+	// unclaimed project projectID.
+	RecordClaimRedeemer(ctx context.Context, projectID, userID string) error
+}
+
 // ErrNoContextObject reports a context object the project does not hold.
 var ErrNoContextObject = errors.New("the project holds no context object by that name")
 
@@ -160,13 +204,30 @@ type ContextObjectWriter interface {
 	// PutContextObjects creates the objects of batch in one transaction and
 	// stamps each new one with pushedBy. When one name is refused, no object
 	// of the batch is written and the error is a *ContextObjectExistsError
-	// naming it. A blob whose name is not the address of its bytes is
-	// refused before anything is written.
+	// naming it, or a *ContextWriterHeldError when the store ties writer ids
+	// to accounts (ContextWriterStore). A blob whose name is not the address
+	// of its bytes is refused before anything is written.
 	PutContextObjects(ctx context.Context, projectID string, pushedBy Pusher, batch []ContextObject) error
 	// BindContextKey binds the project's context to key when it is bound to
 	// none, and returns the key it is bound to after the call: key itself, or
 	// the key an earlier push bound.
 	BindContextKey(ctx context.Context, projectID, key string) (string, error)
+}
+
+// ContextObjectChangesReader is the optional capability of a context object
+// store that lists the names created since a position, so a client that holds
+// the earlier names is not sent them again.
+//
+// A position names a point in the store's own write order, and the store
+// lists every object created at or after it, an object committed late by a
+// slow writer included. A name may therefore be listed twice.
+type ContextObjectChangesReader interface {
+	// ListContextObjectsSince lists dir as ListContextObjects does, less the
+	// names created before since, and returns the position to ask from next
+	// time. changes is false when names holds every name under dir. That is
+	// the answer to since 0 and to a position the store has not reached, as a
+	// store restored from an earlier copy has not.
+	ListContextObjectsSince(ctx context.Context, projectID, dir string, since int64) (names []string, position int64, changes bool, err error)
 }
 
 // ErrNoContextProject reports a context key read or bound for a project the
@@ -177,6 +238,22 @@ var ErrNoContextProject = errors.New("no project by that id")
 // looking through any decorator that names what it wraps, as ShipVerdicts does.
 func ContextObjects(cs ContentStore) (ContextObjectStore, bool) {
 	return Capability[ContextObjectStore](cs)
+}
+
+// ContextWriters returns the store's writer binding (ContextWriterStore),
+// looking through any decorator that wraps the store, as ContextObjects does.
+func ContextWriters(cs ContentStore) (ContextWriterStore, bool) {
+	for cs != nil {
+		if s, ok := cs.(ContextWriterStore); ok {
+			return s, true
+		}
+		inner, ok := cs.(interface{ Unwrap() ContentStore })
+		if !ok {
+			return nil, false
+		}
+		cs = inner.Unwrap()
+	}
+	return nil, false
 }
 
 // ContextTx is one transaction on a store's context objects: what it reads

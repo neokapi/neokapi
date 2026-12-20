@@ -136,6 +136,10 @@ func (s *ConvergenceRunStore) StreamHoldReason(ctx context.Context, projectID, s
 // how many rows this call moved: of several servers releasing the same
 // stream, one moves them.
 func (s *ConvergenceRunStore) ReleaseHeld(ctx context.Context, projectID, stream string, reasons ...string) (int, error) {
+	return s.releaseHeld(ctx, s.db, projectID, stream, reasons)
+}
+
+func (s *ConvergenceRunStore) releaseHeld(ctx context.Context, db Execer, projectID, stream string, reasons []string) (int, error) {
 	if len(reasons) == 0 {
 		return 0, nil
 	}
@@ -145,13 +149,42 @@ func (s *ConvergenceRunStore) ReleaseHeld(ctx context.Context, projectID, stream
 		query = `UPDATE convergence_work SET state = $3, hold_reason = '', read_generation = 0, updated_at = $4
 		 WHERE project_id = $1 AND stream = $2 AND state = $5 AND hold_reason IN (SELECT value FROM json_each($6))`
 	}
-	res, err := s.db.ExecContext(ctx, query,
+	res, err := db.ExecContext(ctx, query,
 		projectID, RunStream(stream), WorkNeedsWork, workStamp(), WorkHeld, s.listArg(reasons))
 	if err != nil {
 		return 0, fmt.Errorf("release held work: %w", err)
 	}
-	n, _ := res.RowsAffected()
-	return int(n), nil
+	n, err := res.RowsAffected()
+	return int(n), err
+}
+
+// ReleaseHeldAndOpenRun commits the release and its run together. Otherwise
+// a reconciler can see the unread work first and start a run of its own.
+// It returns the number of released rows and whether it opened run. An
+// existing run keeps its trigger and picks up the work on its next read.
+func (s *ConvergenceRunStore) ReleaseHeldAndOpenRun(ctx context.Context, run *ConvergenceRun, reason string) (int, bool, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, false, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	n, err := s.releaseHeld(ctx, tx, run.ProjectID, run.Stream, []string{reason})
+	if err != nil || n == 0 {
+		return 0, false, err
+	}
+	view := *run
+	view.State = ConvergenceRunRunning
+	opened, err := insertConvergenceRun(ctx, tx, &view, true)
+	if err != nil {
+		return 0, false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, false, err
+	}
+	if opened {
+		*run = view
+	}
+	return n, opened, nil
 }
 
 // HeldWork returns the stream's held rows, item and language, by reason.

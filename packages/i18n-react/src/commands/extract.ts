@@ -39,8 +39,13 @@ import { createWarningCollector, extractDocument, formatWarning } from "../extra
 import type { Warning } from "../extract/index.ts";
 import type { PluginOptions } from "../types.ts";
 import { formatICU } from "../runtime/icu.ts";
+import { readRenderLocations } from "../locations/index.ts";
+import type { RenderLocationsSetting } from "../locations/index.ts";
 
-type ExtractConfig = Pick<PluginOptions, "componentMap" | "rules">;
+type ExtractConfig = Pick<PluginOptions, "componentMap" | "rules"> & {
+  /** Where the app's strings were seen in the running product (render locations). */
+  renderLocations?: RenderLocationsSetting;
+};
 
 export interface RunExtractIO {
   /** Source of NUL-separated paths for --stream mode. */
@@ -96,6 +101,7 @@ export async function runExtract(args: string[], io: RunExtractIO = {}): Promise
     sourceRoot: opts.sourceRoot,
     warningsJson: opts.warningsJson,
   });
+  applyRenderLocations(documents, config.renderLocations, opts.configPath);
 
   if (opts.stream) {
     // NDJSON block stream on stdout — consumed by kapi's exec
@@ -375,6 +381,59 @@ function parseArgs(args: string[]): ExtractArgs {
   }
 
   return parsed;
+}
+
+/**
+ * Writes the places each block was seen (`renderLocations`) onto the blocks a
+ * map names, from the map the config's `renderLocations` setting names. A
+ * block the map does not name carries none. What a missing or out-of-date map
+ * is reported as depends on `kept` (RenderLocationsSetting); neither stops the
+ * extract, since a string the collector has not seen yet is the ordinary
+ * state of a new screen.
+ */
+export function applyRenderLocations(
+  documents: readonly Document[],
+  setting: RenderLocationsSetting | undefined,
+  configPath: string | null,
+  log: Pick<Console, "warn" | "log"> = console,
+): { located: number; unknown: number } {
+  if (!setting?.map) return { located: 0, unknown: 0 };
+  if (setting.kept !== undefined && setting.kept !== "committed" && setting.kept !== "generated") {
+    throw new Error(
+      `renderLocations.kept: want "committed" or "generated", got ${JSON.stringify(setting.kept)}`,
+    );
+  }
+  const committed = setting.kept !== "generated";
+  const path = configPath ? resolve(dirname(configPath), setting.map) : resolve(setting.map);
+  const map = readRenderLocations(path);
+  if (!map) {
+    if (committed) {
+      log.warn(`Render locations: ${path} is missing. Run the collector and commit the map.`);
+    } else {
+      log.log(`Render locations: ${path} is not there yet, so no block carries a location.`);
+    }
+    return { located: 0, unknown: 0 };
+  }
+  const named = new Set(Object.keys(map.locations));
+  let located = 0;
+  for (const doc of documents) {
+    for (const block of doc.blocks) {
+      const places = block.hash ? map.locations[block.hash] : undefined;
+      named.delete(block.hash);
+      if (!places || places.length === 0) continue;
+      block.properties = { ...block.properties, renderLocations: [...new Set(places)].sort() };
+      located++;
+    }
+  }
+  if (committed && named.size > 0) {
+    log.warn(
+      formatICU(
+        "Render locations: {count, plural, one {# entry names a string} other {# entries name strings}} no longer in the source. Run the collector again and commit the map.",
+        { count: named.size },
+      ),
+    );
+  }
+  return { located, unknown: named.size };
 }
 
 function loadConfig(path: string | null): ExtractConfig {

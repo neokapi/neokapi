@@ -20,10 +20,7 @@ import (
 	"github.com/neokapi/neokapi/memory"
 )
 
-// The trio's contract is a round trip: `pack` writes exactly the parts `info`
-// lists, and `unpack` restores exactly those parts. These tests hold that —
-// pack → unpack must reproduce the state, and `info` must describe the same
-// archive from either side.
+// Pack writes the parts the dry run lists. Unpack must restore those parts.
 
 // writeArchiveProject builds a project with content, a memory store and a terms
 // store, so a snapshot has every part to carry.
@@ -84,11 +81,8 @@ func openProjectStore(t *testing.T, root string) *projectdb.DB {
 	return db
 }
 
-// seedExtraction records an extraction batch for the project's source file, the
-// way `kapi extract` leaves one: a manifest naming the source, its content hash
-// and its round-trip skeleton, plus the skeleton file itself. `pack` takes its
-// source list from these manifests, so a project that has never been extracted
-// packs no sources however many files its recipe tracks.
+// seedExtraction saves a source file's hash and skeleton in a batch, as
+// kapi extract does. Pack discovers source files through these manifests.
 func seedExtraction(t *testing.T, root string) {
 	t.Helper()
 	layout, err := project.LayoutFor(filepath.Join(root, "kapi.yaml"))
@@ -146,17 +140,9 @@ func TestPackRefusesAnEmptyProject(t *testing.T) {
 	assert.Contains(t, err.Error(), "nothing to pack")
 }
 
-// TestPackSkipsEmptyPartsOfAnOpenStore is the same contract asked of the state
-// the merged store made ambiguous.
-//
-// Pack used to gate each part on a FILE existing: no `memory.db`, no memory
-// part. Every subsystem's schema now exists from the store's first open, so
-// file presence stopped distinguishing "this project has a content memory" from
-// "this project has a state directory" — and a stat-based gate would pack an
-// empty part for every project that ever ran a command.
-//
-// So the gate is rows. A project whose store is open but empty must pack exactly
-// as one with no store at all: not at all.
+// TestPackSkipsEmptyPartsOfAnOpenStore checks that an empty project store
+// yields no package. Every table exists from the first open, so pack must
+// check the rows in each table.
 func TestPackSkipsEmptyPartsOfAnOpenStore(t *testing.T) {
 	t.Setenv("KAPI_NO_PROJECT", "")
 	root := t.TempDir()
@@ -212,9 +198,8 @@ func infoCmd(t *testing.T, jsonOut bool) *EnvCommand {
 	return cmd
 }
 
-// TestProjectInfoDescribesTheArchiveParts: `kapi pack --dry-run` in a project must name
-// every part a snapshot carries, and say what it omits — that is the whole point
-// of being able to ask before packing.
+// TestProjectInfoDescribesTheArchiveParts checks that a dry run describes
+// every part the snapshot would include or omit.
 func TestProjectInfoDescribesTheArchiveParts(t *testing.T) {
 	t.Chdir(writeArchiveProject(t))
 
@@ -243,8 +228,7 @@ func TestProjectInfoDescribesTheArchiveParts(t *testing.T) {
 	assert.True(t, byName["recipe"].Present, "the recipe is always packed")
 	assert.Equal(t, 1, byName["memory"].Count, "the seeded memory entry is counted")
 
-	// Nothing has been extracted, so no sources are packable — and the report
-	// must say so rather than counting recipe-tracked files it would not carry.
+	// Packing sources requires an extraction manifest.
 	assert.False(t, byName["sources"].Present,
 		"a project that has never been extracted packs no sources")
 	assert.Contains(t, byName["sources"].Note, "kapi extract",
@@ -390,12 +374,30 @@ func TestUnpackWithoutSourceLeavesSourcesAlone(t *testing.T) {
 	// The state it does carry still lands.
 	assert.Equal(t, tmEntries(t, src), tmEntries(t, dst),
 		"the content memory travels with or without --with-source")
+
+	// A second hand-off reads the restored batch without access to the source.
+	repacked := filepath.Join(t.TempDir(), "repacked.kpz")
+	require.NoError(t, packCmd.Flags().Set("output", repacked))
+	app := &App{SourceLang: "en"}
+	t.Cleanup(app.Shutdown)
+	_, err = captureStdout(t, func() error { return app.RunPack(packCmd) })
+	require.NoError(t, err)
+	for _, path := range []string{snapshot, repacked} {
+		pkg, err := LoadWorkspace(path)
+		require.NoError(t, err)
+		require.Len(t, pkg.Skeletons, 1, path)
+		skel := pkg.Skeletons[0]
+		assert.Equal(t, "src/en.json", skel.SourcePath)
+		assert.Equal(t, "json", skel.FormatID)
+		body, err := kpz.ReadAll(skel.Content)
+		require.NoError(t, err)
+		assert.Equal(t, []byte("SKELETON"), body)
+		assert.Empty(t, pkg.Source)
+	}
 }
 
-// TestRestoreSourcesRefusesToEscapeTheProject: an archive arrives from somewhere
-// else, so a source member must never be able to name a path outside the
-// directory it is unpacked into. Refused, not silently skipped — a snapshot that
-// asks for this is not one to half-apply.
+// TestRestoreSourcesRefusesToEscapeTheProject checks that unpack refuses a
+// source path that would write outside the receiving project.
 func TestRestoreSourcesRefusesToEscapeTheProject(t *testing.T) {
 	root := t.TempDir()
 	outside := filepath.Join(t.TempDir(), "victim.txt")
@@ -525,9 +527,7 @@ func TestProjectAndArchiveInfoAgree(t *testing.T) {
 	assert.Equal(t, proj.SourceLang, arch.SourceLang)
 	assert.Equal(t, proj.TargetLangs, arch.TargetLangs)
 
-	// Same parts, same presence, same counts, same words — for every part the
-	// project reported. (The archive adds `history`, which a project has no
-	// on-disk equivalent of.)
+	// The archive and project should agree on every part they share.
 	for _, want := range proj.Parts {
 		got := partByName(t, arch.Parts, want.Name)
 		assert.Equalf(t, want.Present, got.Present, "part %q: presence must survive the pack", want.Name)

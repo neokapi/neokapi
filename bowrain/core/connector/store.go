@@ -17,6 +17,10 @@ import (
 //
 // Each item stores in its own transaction, so a partial failure heals on the
 // next fetch.
+//
+// A fetch stores translations under a fetch's import rules (store.ImportGate),
+// as nobody's work. The caller may put a gate on ctx to read what the fetch
+// did not take; without one, ReplaceItem applies the same rules.
 func StoreFetched(ctx context.Context, s store.ItemWriter, projectID, stream string, items []*ContentItem) error {
 	for _, item := range items {
 		name := ItemName(item)

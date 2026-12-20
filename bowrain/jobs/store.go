@@ -92,9 +92,10 @@ type JobStore interface {
 	// ClaimJobWithinShare is ClaimJob under a workspace's fair share of the
 	// workers (fair_share.go). When the claim would take the job's workspace
 	// above share of the AI jobs running while another workspace has one
-	// waiting, it returns held=true and leaves the row as it was: queued, its
-	// attempts and deferrals unspent. A share of 1 or more holds nothing.
-	ClaimJobWithinShare(ctx context.Context, id string, share float64) (claimed, held bool, epoch int64, err error)
+	// waiting, it returns Held and leaves the row queued, its attempts and
+	// deferrals unspent; it records only that the job's message is sent
+	// again. A share of 1 or more holds nothing.
+	ClaimJobWithinShare(ctx context.Context, id string, share float64) (ShareClaim, error)
 	// RenewLease refreshes the job's updated_at heartbeat while the caller still
 	// holds the lease (status still 'processing' AND claim_epoch == epoch). It
 	// returns owner=false once the job has been swept back to 'queued' or
@@ -399,6 +400,32 @@ var JobMigrations = []storage.Migration{
 			ALTER TABLE IF EXISTS translation_jobs ALTER COLUMN item_name TYPE TEXT COLLATE "C";
 		`,
 	},
+	{
+		Version:     21,
+		Description: "the edition a re-draft may replace",
+		SQL: `
+			-- The edition a re-draft names (TranslationJob.RedraftEdition)
+			-- and whether the requester held review permission for its
+			-- language when they asked (RedraftCleared). Only a cleared
+			-- re-draft may replace an approved translation, and only in that
+			-- edition. Every row written before this reads as not cleared.
+			ALTER TABLE translation_jobs
+				ADD COLUMN IF NOT EXISTS redraft_edition TEXT NOT NULL DEFAULT '',
+				ADD COLUMN IF NOT EXISTS redraft_cleared BOOLEAN NOT NULL DEFAULT FALSE;
+		`,
+	},
+	{
+		Version:     22,
+		Description: "when a queued job's message was last sent again",
+		SQL: `
+			-- When a worker last sent a queued job's message again without
+			-- claiming it: a claim held at its workspace's share, or a job
+			-- whose wait held such a claim (fair_share.go). With updated_at
+			-- it tells a queued job whose message is moving from one that
+			-- may have none. NULL: never sent again.
+			ALTER TABLE translation_jobs ADD COLUMN IF NOT EXISTS resent_at TIMESTAMPTZ;
+		`,
+	},
 }
 
 // jobStore implements JobStore using PostgreSQL.
@@ -435,11 +462,11 @@ func insertJob(ctx context.Context, db execer, job *TranslationJob) error {
 	_, err := db.ExecContext(ctx,
 		`INSERT INTO translation_jobs
 			(id, workspace_slug, project_id, item_name, target_locale, provider_config_id,
-			 model, push_id, step_id, status, progress, total_blocks, done_blocks, tokens_used, error, created_at, updated_at, workspace_id, via_memory, via_ai, stream, created_by, redraft_block)
-		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)`,
+			 model, push_id, step_id, status, progress, total_blocks, done_blocks, tokens_used, error, created_at, updated_at, workspace_id, via_memory, via_ai, stream, created_by, redraft_block, redraft_edition, redraft_cleared)
+		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25)`,
 		job.ID, job.WorkspaceSlug, job.ProjectID, job.ItemName, job.TargetLocale,
 		job.ProviderConfigID, job.Model, job.PushID, job.StepID, string(job.Status), job.Progress, job.TotalBlocks,
-		job.DoneBlocks, job.TokensUsed, job.Error, now, now, job.WorkspaceID, job.ViaMemory, job.ViaAI, job.Stream, job.CreatedBy, job.RedraftBlock)
+		job.DoneBlocks, job.TokensUsed, job.Error, now, now, job.WorkspaceID, job.ViaMemory, job.ViaAI, job.Stream, job.CreatedBy, job.RedraftBlock, job.RedraftEdition, job.RedraftCleared)
 	if err != nil {
 		return fmt.Errorf("insert job: %w", err)
 	}
@@ -450,7 +477,7 @@ func (s *jobStore) GetJob(ctx context.Context, id string) (*TranslationJob, erro
 	row := s.db.QueryRowContext(ctx,
 		`SELECT id, workspace_slug, project_id, item_name, target_locale,
 				provider_config_id, model, push_id, step_id, status, progress, total_blocks, done_blocks,
-				tokens_used, error, created_at, updated_at, workspace_id, via_memory, via_ai, stream, created_by, redraft_block, error_class
+				tokens_used, error, created_at, updated_at, workspace_id, via_memory, via_ai, stream, created_by, redraft_block, redraft_edition, redraft_cleared, error_class
 		 FROM translation_jobs WHERE id = $1`, id)
 	return scanJob(row)
 }
@@ -462,7 +489,7 @@ func (s *jobStore) ListJobs(ctx context.Context, workspaceSlug string, limit int
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT id, workspace_slug, project_id, item_name, target_locale,
 				provider_config_id, model, push_id, step_id, status, progress, total_blocks, done_blocks,
-				tokens_used, error, created_at, updated_at, workspace_id, via_memory, via_ai, stream, created_by, redraft_block, error_class
+				tokens_used, error, created_at, updated_at, workspace_id, via_memory, via_ai, stream, created_by, redraft_block, redraft_edition, redraft_cleared, error_class
 		 FROM translation_jobs
 		 WHERE workspace_slug = $1
 		 ORDER BY created_at DESC
@@ -522,19 +549,33 @@ func (s *jobStore) ClaimJob(ctx context.Context, id string) (bool, int64, error)
 	return true, epoch, nil
 }
 
-func (s *jobStore) ClaimJobWithinShare(ctx context.Context, id string, share float64) (bool, bool, int64, error) {
+func (s *jobStore) ClaimJobWithinShare(ctx context.Context, id string, share float64) (ShareClaim, error) {
 	if share > 0 && share < 1 {
-		var held bool
-		err := s.db.QueryRowContext(ctx, heldByShareSQL, id, share).Scan(&held)
+		window := waitingLiveWindow.Seconds()
+		var waiting int
+		var mark bool
+		err := s.db.QueryRowContext(ctx, heldByShareSQL, id, share, window, resentMarkInterval.Seconds()).Scan(&waiting, &mark)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return false, false, 0, fmt.Errorf("claim job: read the workspace's share: %w", err)
+			return ShareClaim{}, fmt.Errorf("claim job: read the workspace's share: %w", err)
 		}
-		if held {
-			return false, true, 0, nil
+		if waiting != waitingNone {
+			held := ShareClaim{Held: true}
+			if mark {
+				if _, err := s.db.ExecContext(ctx, markResentSQL, id); err != nil {
+					return ShareClaim{}, fmt.Errorf("claim job: mark the held job: %w", err)
+				}
+			}
+			if waiting == waitingUnseen {
+				err := s.db.QueryRowContext(ctx, resendWaiterSQL, id, share, window).Scan(&held.Resend)
+				if err != nil && !errors.Is(err, sql.ErrNoRows) {
+					return ShareClaim{}, fmt.Errorf("claim job: choose a waiting job to send again: %w", err)
+				}
+			}
+			return held, nil
 		}
 	}
 	claimed, epoch, err := s.ClaimJob(ctx, id)
-	return claimed, false, epoch, err
+	return ShareClaim{Claimed: claimed, Epoch: epoch}, err
 }
 
 func (s *jobStore) RenewLease(ctx context.Context, id string, epoch int64) (bool, error) {
@@ -623,6 +664,12 @@ func (s *jobStore) SweepStaleProcessing(ctx context.Context, olderThan time.Dura
 	// row was written leaves a job nobody will deliver. Re-enqueueing one that
 	// is merely waiting is harmless, because ClaimJob admits one worker, and it
 	// spends no budget, so a long backlog drains instead of failing.
+
+	// A queued row whose message a worker sent again within olderThan
+	// (resent_at, a hold) is not stranded and is left alone, so a held
+	// backlog collects no extra messages. resent_at is written by the
+	// database clock, so it is compared with that clock.
+
 	// A stalled draft job whose item and language have another job queued is
 	// closed: the queued one reads the item's blocks when it runs.
 	if _, err := s.db.ExecContext(ctx,
@@ -638,9 +685,10 @@ func (s *jobStore) SweepStaleProcessing(ctx context.Context, olderThan time.Dura
 		 SET attempts = attempts + CASE WHEN status = 'processing' THEN 1 ELSE 0 END,
 		     status = 'queued', updated_at = NOW()
 		 WHERE updated_at < $1
-		   AND (status = 'queued' OR (status = 'processing' AND attempts + 1 < $2))
+		   AND ((status = 'queued' AND (resent_at IS NULL OR resent_at < NOW() - make_interval(secs => $3)))
+		        OR (status = 'processing' AND attempts + 1 < $2))
 		 RETURNING id`,
-		cutoff, maxAttempts)
+		cutoff, maxAttempts, olderThan.Seconds())
 	if err != nil {
 		return nil, 0, fmt.Errorf("sweep requeue stale jobs: %w", err)
 	}
@@ -715,6 +763,11 @@ func (s *jobStore) SetPushGovernance(ctx context.Context, jobID, report string) 
 	return nil
 }
 
+// pushJobsFilter selects the jobs of one push. The index on a job's push,
+// idx_jobs_push_id, covers only jobs with one, so the filter states that the
+// push id is not empty; without that a generic plan cannot take the index.
+const pushJobsFilter = `push_id = $1 AND push_id <> ''`
+
 // PushGovernance reads back what a push's review gate refused. The report is
 // written by the ingest job, the first job a push creates, so the read names
 // that row rather than whichever of the push's jobs sorts first.
@@ -722,7 +775,7 @@ func (s *jobStore) PushGovernance(ctx context.Context, pushID string) (string, e
 	var report string
 	err := s.db.QueryRowContext(ctx,
 		`SELECT governance_report FROM translation_jobs
-		 WHERE push_id = $1 AND item_name = $2 AND governance_report <> ''
+		 WHERE `+pushJobsFilter+` AND item_name = $2 AND governance_report <> ''
 		 LIMIT 1`, pushID, SyncPushItemName).Scan(&report)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
@@ -750,7 +803,7 @@ func (s *jobStore) PushParts(ctx context.Context, pushID string) (string, error)
 	var report string
 	err := s.db.QueryRowContext(ctx,
 		`SELECT parts_report FROM translation_jobs
-		 WHERE push_id = $1 AND item_name = $2 AND parts_report <> ''
+		 WHERE `+pushJobsFilter+` AND item_name = $2 AND parts_report <> ''
 		 LIMIT 1`, pushID, SyncPushItemName).Scan(&report)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
@@ -822,7 +875,7 @@ func (s *jobStore) DeleteUnstartedPushJobs(ctx context.Context, pushID string) (
 	}
 	res, err := s.db.ExecContext(ctx,
 		`DELETE FROM translation_jobs
-		 WHERE push_id = $1
+		 WHERE `+pushJobsFilter+`
 		   AND (status = 'queued'
 		        OR (status = 'failed' AND error LIKE 'skipped:%' AND done_blocks = 0))`, pushID)
 	if err != nil {
@@ -836,9 +889,9 @@ func (s *jobStore) ListJobsByPushID(ctx context.Context, pushID string) ([]*Tran
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT id, workspace_slug, project_id, item_name, target_locale,
 				provider_config_id, model, push_id, step_id, status, progress, total_blocks, done_blocks,
-				tokens_used, error, created_at, updated_at, workspace_id, via_memory, via_ai, stream, created_by, redraft_block, error_class
+				tokens_used, error, created_at, updated_at, workspace_id, via_memory, via_ai, stream, created_by, redraft_block, redraft_edition, redraft_cleared, error_class
 		 FROM translation_jobs
-		 WHERE push_id = $1
+		 WHERE `+pushJobsFilter+`
 		 ORDER BY created_at ASC`, pushID)
 	if err != nil {
 		return nil, fmt.Errorf("list jobs by push_id: %w", err)
@@ -899,7 +952,7 @@ func scanJob(row *sql.Row) (*TranslationJob, error) {
 	err := row.Scan(
 		&j.ID, &j.WorkspaceSlug, &j.ProjectID, &j.ItemName, &j.TargetLocale,
 		&j.ProviderConfigID, &j.Model, &j.PushID, &j.StepID, &status, &j.Progress, &j.TotalBlocks, &j.DoneBlocks,
-		&j.TokensUsed, &j.Error, &j.CreatedAt, &j.UpdatedAt, &j.WorkspaceID, &j.ViaMemory, &j.ViaAI, &j.Stream, &j.CreatedBy, &j.RedraftBlock, &j.ErrorClass)
+		&j.TokensUsed, &j.Error, &j.CreatedAt, &j.UpdatedAt, &j.WorkspaceID, &j.ViaMemory, &j.ViaAI, &j.Stream, &j.CreatedBy, &j.RedraftBlock, &j.RedraftEdition, &j.RedraftCleared, &j.ErrorClass)
 	if err != nil {
 		return nil, fmt.Errorf("scan job: %w", err)
 	}
@@ -916,7 +969,7 @@ func scanJobs(rows *sql.Rows) ([]*TranslationJob, error) {
 		err := rows.Scan(
 			&j.ID, &j.WorkspaceSlug, &j.ProjectID, &j.ItemName, &j.TargetLocale,
 			&j.ProviderConfigID, &j.Model, &j.PushID, &j.StepID, &status, &j.Progress, &j.TotalBlocks, &j.DoneBlocks,
-			&j.TokensUsed, &j.Error, &j.CreatedAt, &j.UpdatedAt, &j.WorkspaceID, &j.ViaMemory, &j.ViaAI, &j.Stream, &j.CreatedBy, &j.RedraftBlock, &j.ErrorClass)
+			&j.TokensUsed, &j.Error, &j.CreatedAt, &j.UpdatedAt, &j.WorkspaceID, &j.ViaMemory, &j.ViaAI, &j.Stream, &j.CreatedBy, &j.RedraftBlock, &j.RedraftEdition, &j.RedraftCleared, &j.ErrorClass)
 		if err != nil {
 			return nil, fmt.Errorf("scan job row: %w", err)
 		}

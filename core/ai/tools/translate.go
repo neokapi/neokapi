@@ -1163,7 +1163,7 @@ func (t *AITranslateTool) translate(v tool.VariantView) error {
 	sourceText := v.SourceText()
 	// A block that holds nothing but a withheld value is still translated: its
 	// placeholder goes to the model and comes back in place.
-	if sourceText == "" && visibleText(v.SourceRuns()) == "" {
+	if NothingToDraft(v.SourceRuns()) {
 		return nil
 	}
 
@@ -1182,7 +1182,7 @@ func (t *AITranslateTool) translate(v tool.VariantView) error {
 	if model.HasStructuredRuns(sourceRuns) {
 		return t.leaveRepeated(v, t.carried(v, t.translateStructured(v, sourceRuns, keep)))
 	}
-	if model.RunsHaveInlineCodes(sourceRuns) {
+	if needsCodedRoute(sourceRuns) {
 		return t.leaveRepeated(v, t.carried(v, t.translateWithInlineCodes(v, sourceRuns, keep)))
 	}
 
@@ -1248,7 +1248,7 @@ func (t *AITranslateTool) translatePlain(v tool.VariantView, sourceText string, 
 // one branch.
 func (t *AITranslateTool) translateStructured(v tool.VariantView, sourceRuns []model.Run, keep blockMask) error {
 	runs, err := tool.TranslateStructures(sourceRuns, func(seq []model.Run) ([]model.Run, error) {
-		if model.RunsHaveInlineCodes(seq) {
+		if needsCodedRoute(seq) {
 			out, _, err := t.translateCoded(v.Context(), seq, t.contextFor(v.Context(), v.ID(), v.Name(), v.UnitKey(), v.ChainKey(), t.limitOfView(v)), keep)
 			return out, err
 		}
@@ -1403,6 +1403,7 @@ func (t *AITranslateTool) translateWithInlineCodes(v tool.VariantView, sourceRun
 // (model.RunsModelText) so the LLM can preserve tag positions, then
 // reconstructs the target runs from the response.
 func (t *AITranslateTool) translateCoded(ctx context.Context, sourceRuns []model.Run, bc prompt.Context, keep blockMask) ([]model.Run, *aiprovider.TranslateResponse, error) {
+	sourceRuns = model.BracketNoTranslate(sourceRuns)
 	sourceText, codes := model.RunsModelText(sourceRuns)
 	// A value the block withholds shows in the instruction and term rules as
 	// the tag the model sees for it in the text.
@@ -1438,13 +1439,35 @@ func (t *AITranslateTool) translateCoded(ctx context.Context, sourceRuns []model
 		// over-match a command that also appears in the prose.
 		// A kept span inside such a code comes back from the source runs as
 		// its sentinel, which restoreRuns replaces with its words.
-		targetRuns = keep.restoreRuns(model.RestoreNonTranslatable(codes.ParseRuns(reply, sourceRuns), sourceRuns))
-		return validateDraft(t.targetLocale, keep.original(sourceText), reply, sourceRuns, targetRuns, codes)
+		parsed := readCodedReply(codes, reply, sourceRuns)
+		if err := validateDraft(t.targetLocale, keep.original(sourceText), reply, sourceRuns, parsed, codes); err != nil {
+			return err
+		}
+		targetRuns = keep.restoreRuns(model.UnbracketNoTranslate(parsed))
+		return nil
 	})
 	if err != nil {
 		return nil, nil, err
 	}
 	return targetRuns, resp, nil
+}
+
+// readCodedReply reads a model's reply to the tagged text of sourceRuns
+// (model.RunsModelText) back into runs, with the source's bytes in place of
+// whatever the reply holds for each code span and other text the source
+// marked NoTranslate. sourceRuns has been through model.BracketNoTranslate, so
+// every protected byte sits inside a code the restore finds it by. The
+// restore holds for every provider, including one that rewrites the inside of
+// a code.
+func readCodedReply(codes model.ModelCodes, reply string, sourceRuns []model.Run) []model.Run {
+	return model.RestoreNonTranslatable(codes.ParseRuns(reply, sourceRuns), sourceRuns)
+}
+
+// needsCodedRoute reports whether a run sequence goes to the model as tagged
+// text: it holds an inline code, or text marked NoTranslate that the tagged
+// route restores from the source.
+func needsCodedRoute(runs []model.Run) bool {
+	return model.RunsHaveInlineCodes(runs) || model.RunsHaveProtectedText(runs)
 }
 
 // decodeFirstJSON decodes the first JSON value in s into v, tolerating a leading
@@ -1603,6 +1626,9 @@ func (t *AITranslateTool) rejectionsFor(ctx context.Context, key string) []promp
 		for _, code := range r.Reasons {
 			pr.Reasons = append(pr.Reasons, tool.RejectionReasonPhrase(code))
 		}
+		if r.Check != "" {
+			pr.Reasons = append(pr.Reasons, r.Check)
+		}
 		out = append(out, pr)
 	}
 	return out
@@ -1656,14 +1682,15 @@ func (t *AITranslateTool) processBatched(ctx context.Context, in <-chan *model.P
 			continue
 		}
 		src := block.SourceText()
-		if src == "" && visibleText(block.SourceRuns()) == "" {
+		if NothingToDraft(block.SourceRuns()) {
 			continue
 		}
 		sourceRuns := block.SourceRuns()
-		inline := model.RunsHaveInlineCodes(sourceRuns)
+		inline := needsCodedRoute(sourceRuns)
 		text := src
 		var codes model.ModelCodes
 		if inline {
+			sourceRuns = model.BracketNoTranslate(sourceRuns)
 			text, codes = model.RunsModelText(sourceRuns)
 		}
 		entries = append(entries, blockEntry{
@@ -2216,7 +2243,7 @@ func (t *AITranslateTool) translateBatch(ctx context.Context, entries []blockEnt
 		var codedRuns, targetRuns []model.Run
 		if entry.hasInlineCodes {
 			codedRuns = entry.sourceRuns
-			targetRuns = entry.codes.ParseRuns(text, entry.sourceRuns)
+			targetRuns = readCodedReply(entry.codes, text, entry.sourceRuns)
 		}
 		if !ok || text == "" || t.repeatsRejected(ctx, entry.block.UnitKey(), text) ||
 			validateDraft(t.targetLocale, entry.sourceText, text, codedRuns, targetRuns, entry.codes) != nil {
@@ -2231,7 +2258,7 @@ func (t *AITranslateTool) translateBatch(ctx context.Context, entries []blockEnt
 
 		err := tool.WriteAs(ctx, entry.block, t.ToolName, func(ev tool.VariantView) error {
 			if entry.hasInlineCodes {
-				ev.SetTargetRuns(t.targetLocale, targetRuns)
+				ev.SetTargetRuns(t.targetLocale, model.UnbracketNoTranslate(targetRuns))
 			} else {
 				ev.SetTargetText(t.targetLocale, text)
 			}

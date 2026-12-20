@@ -1,7 +1,7 @@
 ---
 sidebar_position: 7
 title: "Decision ledger"
-description: How a ledger entry is addressed and projected, how document keys are adopted, how a record is looked up and graded against the content, how stale and rejected blocks become work and are counted, how the plan prices them, how the record absorber reads a contradicted pairing, how a venue responds to a pushed record, and the shards.
+description: How a ledger entry is addressed and projected, how document keys are adopted, how a record is looked up and graded against the content, how stale and rejected blocks become work and are counted, how the plan prices them, how the record absorber reads a contradicted pairing, how a server responds to a pushed record, and the shards.
 architecture: ../../architecture/context/block-state-and-decisions.md
 keywords: [decision ledger, core/state, WorkStore, document adoption, pairing, basis, revision, stale, rejected, record absorber, shards, implementation note, neokapi]
 ---
@@ -11,14 +11,14 @@ keywords: [decision ledger, core/state, WorkStore, document adoption, pairing, b
 Implements [Block state and the decision record](../../architecture/context/block-state-and-decisions.md).
 
 The architecture document describes the model. This note describes how
-`core/state`, the convergence readers and a venue implement it.
+`core/state`, the readers of the update loop and a server implement it.
 
 ## Entry addresses {#addressing-an-entry}
 
 The address is the SHA-256 of the record, the actor and the withdrawal flag.
 So two parties that reach the same decision about the same pairing write the
 same entry. Recording an entry that the ledger already contains changes
-nothing. So a project can read its shards in, pull the same venue ledger
+nothing. So a project can read its shards in, pull the same server ledger
 twice, and replay a change feed without the ledger growing. Recording the
 entry that is already current for its pairing also changes nothing. Recording
 an older entry again moves its moment forward, so it becomes current again.
@@ -65,16 +65,26 @@ after them. An import reports the decisions it recorded.
 
 Each writer follows from these rules:
 
-- A pull records the venue's decisions. It leaves out the venue's records of
-  what the venue produced. Those translations arrive as content, and the pull
-  records their write in the block history. Where the source in the venue's
+- A pull records the server's decisions. It leaves out the server's records of
+  what the server produced. Those translations arrive as content, and the pull
+  records their write in the block history. Where the source in the server's
   record is the source that the checkout has, the pull uses it as the basis.
+  The server names a record's item by path, and the pull files the record
+  under the document's key (`host.DocumentIndex.Key`), where the change
+  service files a decision made in the checkout. A pulled record replaces the
+  one under that key only when its `Updated` is later, compared as instants.
+  Each pull first moves records an earlier pull filed under a path to the key
+  (`WorkStore.RekeyAddresses`).
 - kapi writes a governing fingerprint read back from a content-memory bundle
   only to a decision.
-- If a venue rejected a verdict, kapi withdraws it (a revocation entry),
+- If the server rejected a verdict, kapi withdraws it (a revocation entry),
   unless the record still contains another decision.
-- If the venue kept an approval over a withdrawal by the project, kapi records
-  the approval again from the record that the venue sent.
+- If the server kept an approval over a withdrawal by the project, kapi records
+  the approval again from the record that the server sent.
+
+The [checkout's two positions](checkout-state.md#resuming-a-live-pull)
+let a pull collect decisions that changed without a corresponding
+translation edit. A replay can deliver the same approval more than once.
 
 ## Adopting document keys {#adopting-document-keys}
 
@@ -150,8 +160,9 @@ extraction reads a document, the checkout's view records the document's
 content and its location (`project.DocumentAdopter`, implemented by the
 project pool). `WorkStore.AdoptDocuments` matches each read against the
 project's known documents. It moves the decisions filed under an address to
-the identity
-([document keys are recorded in the log](/contribute/architecture/context/block-state-and-decisions#document-keys-are-recorded-in-the-log)).
+the identity. Where the identity already holds a record for a unit, the record
+with the later `Updated` stays. At an equal or unknown time, the identity's
+record stays ([document keys are recorded in the log](/contribute/architecture/context/block-state-and-decisions#document-keys-are-recorded-in-the-log)).
 A run resolves the scope of every decision it records or reads through one
 `host.DocumentIndex`, read once from the store. A file that moves keeps its
 approvals. The path is the document's *address*. Where the project has no
@@ -198,15 +209,15 @@ same under every key, so the match finds exactly the current source. A
 derivation's standing (`model.Block.BasisStanding`) and the record absorber's
 recovery of the source at a basis match the same keys.
 
-## Venue grading by revision {#a-venue-grades-by-revision}
+## Server grading by revision {#a-venue-grades-by-revision}
 
-A connected venue identifies the pairing by revision only. The sync protocol
-sends a decision as its two revisions, without the hashes, and the venue grades
-its ledger by them. The venue stamps every block it stores with the revision of
+A connected server identifies the pairing by revision only. The sync protocol
+sends a decision as its two revisions, without the hashes, and the server grades
+its ledger by them. The server stamps every block it stores with the revision of
 its source under the project's source language (`venue.SourceRevision`). This
 revision depends only on the source's runs and that language. So a write with
 some of a block's translations, and without others, stamps the same revision.
-A decision is current at the venue while its basis equals that revision and
+A decision is current on the server while its basis equals that revision and
 its revision equals the translation's revision. These all read the pairing
 this way: the status projection, the grouped tally, the draft mark, the review
 context's stale flag, and the governance check on a push.
@@ -214,20 +225,20 @@ context's stale flag, and the governance check on a push.
 A decision that raises a translation to *established* projects only with a
 current basis. A rejection or a withdrawal projects unless its basis is stale.
 So a rejection of a translation written outside kapi, which has no basis,
-lowers the translation on the venue in the same way as on the checkout. A push
+lowers the translation on the server in the same way as on the checkout. A push
 selects what to send by a transfer hash that folds in the same source revision
-(`venue.RecordHash`). So a change to only an inline code is sent to the venue,
+(`venue.RecordHash`). So a change to only an inline code is sent to the server,
 and it retires a decision there, as it does on the checkout.
 
-The venue files every revision under the one key. A checkout records a basis
+The server files every revision under the one key. A checkout records a basis
 under the key that its reader used for the source. So a push sends each basis,
-of a decision or of an edition write, as the venue's revision of the same
+of a decision or of an edition write, as the server's revision of the same
 source (`venue.Basis`). If the basis is one of the block's source revisions,
 the push sends it as `venue.SourceRevision` of the block it reads. The push
 sends any other basis unchanged, and that basis reads as stale on both sides.
-The venue's revision is one of the source revisions that a checkout accepts.
-So a record pulled from the venue reads as current on a checkout with the same
-source. A project's source language cannot change after its venue has
+The server's revision is one of the source revisions that a checkout accepts.
+So a record pulled from the server reads as current on a checkout with the same
+source. A project's source language cannot change after its server has
 content, because every stamped revision and every basis uses that language.
 
 ## Ship states {#ship-states}
@@ -250,7 +261,7 @@ weakest state among them.
 
 ## Stale and rejected blocks as work {#stale-and-rejected-blocks-as-work}
 
-**A stale block is work, and is also reported.** The convergence fan-out
+**A stale block is work, and is also reported.** The fan-out of the update loop
 treats a basis-stale block in the same way as a block with no translation:
 
 - It is in the pending set on any scope, gated or not. Without this, the
@@ -258,24 +269,24 @@ treats a basis-stale block in the same way as a block with no translation:
 - `kapi up --plan` prices it with the same recycle-versus-AI split.
 - The pass produces a translation of the current source.
 
-The server venue computes this from its ledger by revision. One grouped query
+The server computes this from its ledger by revision. One grouped query
 grades every recorded basis against the revision of the current source. A
 stale block is withheld from the produced count until a pass drafts it. So a
 run started by a source change has pending work and produces output.
 
 For a block with no decision, the translation's edition stores the basis of
 the latest draft (`Edition.Derived`, stored in `target_json`). The draft may
-come from the venue's own run, or from a run on a checkout. A push stores each
+come from the server's own run, or from a run on a checkout. A push stores each
 edition with its derivation. The push also sends an edition write next to the
 decisions
 ([the review model](/contribute/architecture/surfaces/context-centric-review#a-push-carries-decisions-the-venue-settles-them)),
-which sets the basis on the venue's translation. The venue's ledger gets no
+which sets the basis on the server's translation. The server's ledger gets no
 row for it. So a basis never replaces a decision, and it leaves the rung, note
 and assignee of an undecided row unchanged. The basis of an edition is cleared
 by two kinds of write: a write that leaves a translation with no recorded
 source, such as a hand edit or an edit outside kapi, and a pushed edition with
-no derivation. A translation that a checkout pulled from the venue sends no
-basis, because the venue's own record already has one. Each block history row
+no derivation. A translation that a checkout pulled from the server sends no
+basis, because the server's own record already has one. Each block history row
 records the edition's derivation at the time of the write
 (`block_history.basis` and `basis_from`). The history endpoint returns it
 with the entry.
@@ -297,16 +308,16 @@ It does not show whether the project accepts that translation. A reviewer who
 rejects a translation of the current source changes neither half. A reader
 that grades only the basis would report a settled record for a block at
 `draft` with a rejection on it. So kapi reads the verdict together with the
-basis. A rejected block needs a draft until the venue has drafted it again
+basis. A rejected block needs a draft until a pass, local or remote, drafts it again
 after the rejection.
 
-Each venue tracks "after the rejection" with data it already stores. On the
+Each side, local and remote, tracks "after the rejection" with data it already stores. On the
 server, it uses the draft mark. The rejection clears the mark, and the next
 pass sets it. So one rejection leads to exactly one draft, and a second
 rejection leads to one more. Locally, it uses the decision's target half. The
 rejection records the rejected translation. A pass that drafts different
 wording moves the block off that pairing, and the decision stops applying.
-Neither venue can loop. If a pass reproduces the rejected wording exactly, the
+Neither side can loop. If a pass reproduces the rejected wording exactly, the
 block stays where it was: withheld from shipping and never silently delivered.
 
 The rejected count is published next to the stale split, and kept separate
@@ -319,15 +330,15 @@ on. The count is:
 - `DecisionBasisTally.RejectedOwed` in the ledger's grouped tally. It counts
   the rejections that `Stale` does not count, so the two are disjoint.
 
-A convergence pass drafts `Owed + RejectedOwed` blocks. The derive step
+A pass of the update loop drafts `Owed + RejectedOwed` blocks. The derive step
 withholds this number from the produced count, and the worker's own predicate
-selects the same set. Such a block withholds its scope from shipping on both
-venues, in the same way as a stale block.
+selects the same set. Such a block withholds its scope from shipping both
+locally and on the server, in the same way as a stale block.
 
 **A decided block is redrafted once per source change.** A redraft cannot make
 a decision. So a stale decision stays stale until a person reviews it again. A
 loop that read only the decision would draft the block again on every pass. So
-each venue records what it last drafted. Locally, the content memory absorbs
+each side, local and remote, records what it last drafted. Locally, the content memory absorbs
 the redrafted pairing, and the next pass recycles it at no cost. On the
 server, the ledger row stores the source of the platform's last draft next to
 the decision (`unit_decisions.draft_basis`). The worker writes this for every
@@ -337,18 +348,18 @@ records the derivation (`Edition.Derived`) when a change set writes it. The
 worker writes no ledger row for it, and the grouped tally grades that
 derivation next to the decisions. If a stale block's mark refers to the
 current source, the loop has no work for it. The block counts as produced
-again, the run converges, and the block waits for a reviewer with its ship
+again, the run brings the project up to date, and the block waits for a reviewer with its ship
 state withheld. If the source is rewritten again, it differs from the
 mark, and the block needs a draft again.
 
 **The stale count is split by the next step for the block.** A stale block
 that the loop has not yet drafted against the current source needs a
-convergence pass. A stale block that the loop has drafted needs a person's
+pass of the update loop. A stale block that the loop has drafted needs a person's
 review. Both are stale and both withhold the scope, but the work is different.
 So the count is published as its two halves and as a total:
 `convergence.LocaleCoverage.StaleAwaitingDraft` and `StaleAwaitingReview`
 locally, and `stale_awaiting_draft_blocks` and `stale_awaiting_review_blocks`
-in the dashboard stats. Each venue computes the split from data it already
+in the dashboard stats. Each side, local and remote, computes the split from data it already
 stores. Locally, the test is whether the record still describes the
 translation on disk. On the server, the test is whether the row's draft mark
 refers to the block's current source, which is the `Owed` half of the grouped
@@ -455,19 +466,19 @@ approved block is still a defect, and the approval does not cover it.
 Two writers set the governing context:
 
 - A **decision** (`kapi apply`, the desktop's approve action, an agent's
-  pre-review, an approval in a connected venue) resolves the context that
+  pre-review, an approval on a connected server) resolves the context that
   applies where the decision is made. It records the context next to the
   verdict. Each writer resolves the context from the data it has. A project
-  reads the recipe's bindings at the block's point. A venue reads the voice
+  reads the recipe's bindings at the block's point. A server reads the voice
   profile from its own ladder and the term rules in its workspace. Both fold
   the result with the same function that every producer uses for its stamp, so
   the two values are comparable. The same verdict on the same pairing under a
   changed context is a new decision, and kapi records it again.
-- A **basis** that the convergence loop writes for its own output records the
+- A **basis** that the update loop writes for its own output records the
   producer's stamp. The run that wrote the target is the run that records it.
 
 A hand-typed translation records no context, because no process can confirm
-the context it was written under. The venue ledger has the same column for a
+the context it was written under. The server ledger has the same column for a
 decision, so a push and a pull agree on it. An undecided translation stores
 the stamp on its edition's origin.
 
@@ -493,80 +504,110 @@ producer's stamp on its `origin`.
 
 ## Responses to a pushed record {#a-venue-answers-a-pushed-record}
 
-The project stores decisions locally, and each venue enforces its own review
+The project stores decisions locally, and each server enforces its own review
 policy. A push sends the whole record, so it can include an approval that the
-venue rejects. The pusher may lack review permission for that language, or the
-workspace may reject a verdict on work by the same author. The venue keeps
+server rejects. The pusher may lack review permission for that language, or the
+workspace may reject a verdict on work by the same author. The server keeps
 such a record as its basis, with no rung above translated and no decider. It
 reports what it rejected.
 
-The project then adopts the venue's result. It records a rejected verdict
-locally as the same basis, with the venue as the entry's origin, because the
-venue made that decision. Both ends compute the same record. So the decision
+The project then adopts the server's result. It records a rejected verdict
+locally as the same basis, with the server as the entry's origin, because the
+server made that decision. Both ends compute the same record. So the decision
 component of the freshness ref matches again, and the next push has nothing to
 send. Without that step, the two folds would differ permanently, and every
 push would send the same rejected approvals again.
 
-A rejected approval of a source is the exception. The venue stores the source
+A rejected approval of a source is the exception. The server stores the source
 as unapproved. It counts the rejection under a separate reason and refers to
-no unit. The project keeps its record. A later push by a user that the venue
-accepts sends the same record, and the venue records the approval as that
+no unit. The project keeps its record. A later push by a user that the server
+accepts sends the same record, and the server records the approval as that
 user's.
 
-The venue applies the same rules in the other direction. A push whose record
-removes the established state of a venue block, for the same translation of the
-same source, is a withdrawal. The venue applies it only if the pusher has
-review permission for the language. For a rejected withdrawal, the venue keeps
+The server applies the same rules in the other direction. A push whose record
+removes the established state of a server block, for the same translation of the
+same source, is a withdrawal. The server applies it only if the pusher has
+review permission for the language. For a rejected withdrawal, the server keeps
 its record, and the report sends that record back. The project writes it into
-its own ledger with the venue as the origin. So the two sides match again
+its own ledger with the server as the origin. So the two sides match again
 without a pull.
 
 A rejection is bound to the translation it judged in the same way. Suppose a
-push contains a rejection of a translation that the venue has since replaced.
-The venue changes nothing. It keeps the block's record, reports the rejection
+push contains a rejection of a translation that the server has since replaced.
+The server changes nothing. It keeps the block's record, reports the rejection
 that it did not apply, and sends its record back. The project takes that
-record. If the venue has no record, the project keeps the basis without the
+record. If the server has no record, the project keeps the basis without the
 rejection.
 
-A venue also keeps a decision after its content is removed. Removing a file
+A server also orders verdicts by when it recorded them. The hosted server
+stores the time of each verdict in `unit_decisions.verdict_at`, which a write
+moves only when the record's status, review state, revision or basis changes;
+a note, an assignee or a draft mark leaves it. Rows written before the column
+existed hold NULL. A pull returns the time as `verdict_at` on each record. A
+pushed record that names a `verdict_at` other than the stored one, or names
+one where the stored time is NULL, is refused with `RefusedNewerVerdict`, and
+the report sends the stored record back. A record that names none is refused
+only where it states anything but a rejection for the revision and basis of a
+stored rejection; a block approved without a record, only where it approves
+them. A carry onto main compares
+`verdict_at`; where main's time is NULL, a rejection replaces an approval of
+the same wording and nothing else does, and otherwise the review replaces a
+record last written no later than the review. A fold of a moved file compares
+`verdict_at`; where either time is NULL, only a rejection replaces an approval
+of the same wording.
+
+The push report lists the `verdict_at` of each row the push wrote
+(`PushGovernance.Verdicts`), up to `venue.VerdictTimeLimit` with
+`verdicts_truncated` past it. A report that refuses nothing still carries the
+list. A checkout keeps the times in its own state, in the table
+`venue_verdict_time` (venue, item, unit, variant), where the venue column
+names the server URL, project and stream. The item and unit are the server's
+keys, so a time survives a rename of the checkout's own key. A pull writes the
+times it returns, a push writes the times its report lists, and a refusal
+writes the time of the record it returns. The table stays out of the committed
+shards: a time belongs to one checkout's view of one server.
+
+A server also keeps a decision after its content is removed. Removing a file
 from a checkout does not change the record, which still contains the decision.
-A project sends its record again only when that record's fold changes. A venue
-that dropped the decision would have no way to restore it. So the venue keeps
+A project sends its record again only when that record's fold changes. A server
+that dropped the decision would have no way to restore it. So the server keeps
 the decision and the entry it is attached to. Content that arrives at that path
 again is attached to that entry, with the decision still recorded against it.
-The venue's content report leaves that entry out, so a project never has to
+The server's content report leaves that entry out, so a project never has to
 account for a file that it does not have.
 
 ## Shards {#the-shards}
 
-`kapi store import` reads the shards into the ledger. A person runs this
-command ([Context operations](/contribute/architecture/context/context-operations)).
-A line that the ledger already contains costs nothing. kapi skips a line that
-is older than the current entry for its pairing, by the `Updated` stamp that
-both ends write. A venue pull follows the same last-writer-wins rule. A fresh
-clone gets the project's decisions this way when its store has never had them.
-kapi records the lines in an order that leaves this checkout's view unchanged:
-the lines for pairings already in the view go last. So a record with several
-branches' entries for one block cannot repoint the block.
-`state.CommittedDigest` is computed over each shard's name and bytes and
-stamped per checkout in `state_meta`. It is the fast path for an import that
-would find nothing new.
+A checkout can carry a [snapshot](/reference/serialization/project-state)
+in `project.ExportLayout.UnitStateDir`. Each document has its own file.
+A change to one block affects one line. The ledger can hold decisions for
+several source and translation pairs for that block.
 
-**One line per block, sharded by document**, in place of one JSON array. With a
-single indented document, one approval rewrites every byte of the file. The
-diff for a one-word change is the whole project. Two branches that change
-unrelated documents conflict at once. A run that approves many blocks moves
-orders of magnitude more bytes than it changes. With one line per block, an
-approval is a one-line diff. With one shard per document, a documentation edit
-leaves the shard with the interface strings unchanged.
+**Opening a checkout.** `checkoutID` uses the absolute path of the snapshot
+directory, even when that directory does not exist. `WorkStore.start`
+registers the checkout. Opening the store leaves the files
+unread. A branch switch can replace them while the store stays open.
 
-A checkout's decision shards are under `state/` in its `.kapi/` directory
-(`project.ExportLayout.UnitStateDir`). `kapi store import <dir>` reads the same
-layout under the given directory. The recipe has no separate binding for this
-directory. When an import, a pull or a content-memory bundle records decisions
-into a checkout, the store writes the checkout's view back to its shards
-(`WorkStore.Commit`), with one shard per document. It removes each shard whose
-document is not in the view.
+**Bringing in a snapshot.** `kapi store import` reads the project's
+`.kapi/` directory by default. Give it a directory containing `state/`
+to read another snapshot. In `host/contextimport.go`,
+`importDecisionRecord` reads the supplied shards, imports the checkout's
+own shards, then records the incoming decisions. It skips rows that decide
+nothing and records existing pairs last to preserve the checkout's view.
+A repeated entry has the same content address. An older entry for the same
+pair cannot displace a newer decision.
+
+**Writing the view.** The import calls `PersistRecords` to write the
+checkout's view. Both `WorkStore.Commit` and `RecordDiff` call
+`WorkStore.Import` before they write or compare shards. That call compares
+`state.CommittedDigest`, a digest of the file names and bytes, with the
+checkout's stamp in `state_meta`. A match skips the reload. A write leaves
+unchanged files alone and removes shards for documents outside the view.
+A ledger handle with no checkout reads and writes no shards.
+
+**Moving the history.** `kapi store export` writes a `.kpz` file with
+operations and a checkpoint. Importing that file merges the history.
+See [Context operations](/contribute/architecture/context/context-operations).
 
 To get the record *out* of kapi's own layout, use exchange: `kapi merge`, XLIFF
 `<target state=…>`, or the `.kpz` bilingual profile. Exchange converts the

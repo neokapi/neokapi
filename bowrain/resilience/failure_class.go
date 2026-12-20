@@ -37,7 +37,16 @@ const (
 	// FailureWorkspaceAI is the workspace's own AI provider failing, for a
 	// workspace that brought its own key. Its account is the customer's.
 	FailureWorkspaceAI FailureClass = "workspace_ai"
+	// FailureNeedsCredits is a job stopped because its workspace ran out of
+	// credits for the platform's AI account (ErrNeedsCredits). What it
+	// drafted before stays; the run holds the rest until the workspace has
+	// credits again.
+	FailureNeedsCredits FailureClass = "needs_credits"
 )
+
+// ErrNeedsCredits stops platform AI work on a workspace whose credits are
+// spent. ClassifyFailure gives it FailureNeedsCredits.
+var ErrNeedsCredits = errors.New("the workspace is out of credits")
 
 // ProviderError marks an error as one an AI provider call returned. The guard
 // every Bowrain provider sits behind (resilience/aiguard) wraps each failed
@@ -81,6 +90,9 @@ type awsStatuser interface{ HTTPStatusCode() int }
 // is FailureAIError. A failure with none of those types is the platform's
 // own.
 func ClassifyFailure(err error, platform bool) FailureClass {
+	if errors.Is(err, ErrNeedsCredits) {
+		return FailureNeedsCredits
+	}
 	if err == nil || errors.Is(err, context.Canceled) || !fromProvider(err) {
 		return FailureOwn
 	}

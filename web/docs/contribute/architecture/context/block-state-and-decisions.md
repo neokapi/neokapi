@@ -3,7 +3,7 @@ id: block-state-and-decisions
 sidebar_position: 4
 title: "Block state and the decision record"
 description: "Architecture decision: a project's authored block state (approvals, rejections, review holds, notes) is stored in an append-only, content-addressed decision ledger in core/state, a projection of the workspace's operation log. Each decision is bound to its pairing: the revisions of the translation and of its source. Staleness is derived on every read. The .kapi/state/ shards store one checkout's view as text."
-keywords: [project state, decision ledger, core/state, review, approval, convergence, append-only, content-addressed, revision, basis, staleness, decision context, architecture decision, neokapi]
+keywords: [project state, decision ledger, core/state, review, approval, update loop, append-only, content-addressed, revision, basis, staleness, decision context, architecture decision, neokapi]
 ---
 
 import { AxisLadderDiagram } from "@neokapi/docs-shared";
@@ -33,11 +33,11 @@ the pairing returns. The shards under `.kapi/state/` store one checkout's view
 of the ledger as reviewable text.
 
 The end-user view of the ladders, the gates and the review queue is in
-[Convergence](/kapi/convergence) and [the project store](/kapi/project-store).
+[The kapi loop](/kapi/convergence) and [the project store](/kapi/project-store).
 
 ## Context {#context}
 
-Convergence grades every `(block, locale)` on a target ladder and every block
+The update loop grades every `(block, locale)` on a target ladder and every block
 on a source ladder:
 
 <AxisLadderDiagram
@@ -59,7 +59,7 @@ a kept rule ([Context operations](context-operations.md)).
 The source ladder gates the loop in the same way that the target ladder gates
 shipping. Source below `defaults.translate_after` (*written* by default) is
 held and not translated
-([Convergence, source first](/kapi/convergence#source-first)).
+([The kapi loop, source first](/kapi/convergence#source-first)).
 
 The content memory ([Content memory](content-memory.md)) is keyed by content.
 It records whether a string has been translated before. Block state records
@@ -95,7 +95,7 @@ how the text in it was produced.
 
 An entry's address is the SHA-256 of the record, the actor and the withdrawal
 flag. Two parties that make the same decision about the same pairing write the
-same entry. Reading the shards in, pulling a venue's ledger twice, or
+same entry. Reading the shards in, pulling a server's ledger twice, or
 replaying a feed therefore leaves the ledger unchanged. Updates and
 withdrawals are new entries.
 
@@ -110,6 +110,14 @@ so one decision recorded on two machines whose logs merge is one operation.
 `kapi store rebuild` rebuilds the ledger with the other stores. A second
 machine receives the decisions by merging the log. Each checkout's view of the
 ledger is read from that checkout's files and stays out of the log.
+
+A decision that a pull reads from a venue's ledger (origin `venue`) is also a
+`decision.record` operation, so a rebuild replays it. The operation is
+recorded as received, and no push sends it. The same holds for the other
+writes a pull makes from what the venue sent: the translations it writes to
+files and the terms it copies. The venue already holds them, and a push sends
+only what was decided and written in the checkout. A pusher who may not decide
+can push content after a pull of a project whose ledger holds decisions.
 
 ### Document keys in the log {#document-keys-are-recorded-in-the-log}
 
@@ -153,7 +161,7 @@ rebuilds the view and leaves the ledger unchanged.
 A record is **stale** when either half differs from the project's current
 content. Staleness is **derived on every read and never stored**. A decision
 is history. A source edit changes only whether the record still matches the
-project. Coverage, the review queue, the ship gate and the convergence plan
+project. Coverage, the review queue, the ship gate and the plan of the update loop
 demote a stale record when they read it. A restored source therefore matches
 the recorded decision again, with no new review. A stale block counts as
 `draft` and keeps its scope from shipping, whether or not a ship gate applies.
@@ -170,10 +178,10 @@ A stale block is pending work on any scope. The fan-out handles it like a
 missing translation, and `kapi up --plan` includes it in the cost estimate. A
 loop can draft but cannot decide. After a re-draft, the block stays in the
 review worklist and its scope stays withheld until a person reviews the new
-pairing. Each venue records what it last drafted against. Locally, the
+pairing. Each side, local and remote, records what it last drafted against. Locally, the
 content memory absorbs the re-draft. A server stores a draft mark beside the
 decision. A decided block is therefore re-drafted once per source change, and
-the run converges.
+the run brings the project up to date.
 
 **A rejection is work regardless of the basis.** A reviewer who rejects a
 translation of the current source changes neither half of the pairing. kapi
@@ -225,7 +233,7 @@ verifies the reconstruction. It is one of the navigation queries of
 
 Every decision is a `decide` operation sent to the change service
 ([the change contract](../engine/the-change-contract.md)) from the CLI, the
-desktop, MCP or a venue. An agent never records a decision. The service
+desktop, MCP or a server. An agent never records a decision. The service
 rejects any `decide` from an agent other than `prereview`, with
 `not_permitted`. An agent's pre-review is an advisory score with findings. It
 is bound to the translation it evaluated, so an edit invalidates it. It never
@@ -238,28 +246,30 @@ decision belongs to that person. Restricting an actor class is a change to
 that one function. For this reason, every entry stores the actor and the
 origin.
 
-### Venue authority {#a-venue-is-authoritative-for-what-it-accepts}
+### Server authority {#a-venue-is-authoritative-for-what-it-accepts}
 
-A connected venue enforces its own review policy. A push sends the whole
-record. The venue keeps the entries it accepts and reports the ones it
-rejects. The project records the venue's response, with the venue as the
+A connected server enforces its own review policy. A push sends the whole
+record. The server keeps the entries it accepts and reports the ones it
+rejects. The project records the server's response, with the server as the
 entry's origin. Both ends then compute the same record, so the decisions
 component of the freshness ref ([Freshness and the composite ref](freshness.md))
-matches again, and the next push has nothing to send. A venue identifies a
+matches again, and the next push has nothing to send. A server identifies a
 pairing by revision only. The details are in
 [Note: Decision ledger](../../implementation/context/decision-ledger.md#a-venue-answers-a-pushed-record).
 
 ### Shards and the log {#the-shards-are-a-view-the-log-is-the-record}
 
-A recorded decision is durable immediately, with no publish step. The shards
-under `.kapi/state/` contain one line per block and one shard per document.
-An approval is therefore a one-line diff, and unrelated documents never
-conflict. The shards store one checkout's view. kapi writes them when an
-import, a pull or a content-memory bundle records decisions into that view.
-`kapi store import` reads them into the ledger. `kapi store export` writes the
-log, so its output contains every decision from every checkout. Exchange
-formats (`kapi merge`, XLIFF `state`, the `.kpz` bilingual profile) move the
-record out of kapi's layout.
+The project records a decision in its ledger as soon as someone makes it.
+Checkouts in the same local workspace share that ledger. Each checkout
+has its own view of the source and translation pairs in use.
+
+A team can keep a snapshot of one view under `.kapi/state/`, with one file
+per document and one line per block. Opening a checkout leaves those files
+alone. Use `kapi store import` to bring a snapshot into the ledger. To move
+the project's history between machines, use a context backend or a
+`.kpz` file from `kapi store export`. See the
+[decision ledger note](../../implementation/context/decision-ledger.md#the-shards)
+for the read and write paths.
 
 ### Reasons for a project-local record {#why-a-project-keeps-its-own-record-whatever-else-exists}
 
@@ -267,17 +277,18 @@ A hosted layer can coordinate review around the record, with concurrent
 reviewers, assignment and queues. The project's own record has properties
 that a live service cannot provide:
 
-- **kapi runs on its own.** A plain kapi project converges with no service.
-- **The state change is part of the change that caused it.** Source drift
-  happens in a pull request, and the state change belongs in that diff. There,
-  a reviewer sees that an edit invalidated twelve approvals.
-- **A checkout at a past commit converges identically**, because state is
-  versioned beside the source.
+- **kapi runs on its own.** A plain kapi project comes up to date with no service.
+- **A reviewer can see which approvals still apply.** Changing the source
+  can make an approval stale. Switching back to a matching pair lets the
+  checkout use that approval again.
+- **History survives a branch switch.** Checking out an old commit restores
+  the files at that commit. The ledger still includes later decisions, even
+  for a source and translation that appear in the old files.
 - **Redaction stays intact.** Content withheld from a destination
   ([Redaction and clearance](redaction.md)) never passes through that
   destination for block state.
 
-The ledger, a checkout's view and the convergence model (the ladder types and
+The ledger, a checkout's view and the update loop model (the ladder types and
 rung helpers) are framework packages, so every surface computes the same
 rungs. The orchestration that reads files stays with its IO code.
 
@@ -311,4 +322,4 @@ rungs. The orchestration that reads files stays with its IO code.
 
 ## Implementation notes {#implementation-notes}
 
-- [Decision ledger](../../implementation/context/decision-ledger.md): addressing, adoption, grading, counts and the venue protocol.
+- [Decision ledger](../../implementation/context/decision-ledger.md): addressing, adoption, grading, counts and the server protocol.

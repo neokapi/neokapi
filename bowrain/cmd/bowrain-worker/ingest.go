@@ -94,7 +94,7 @@ func (f *workerConnectorFetcher) Fetch(ctx context.Context, workspaceID, connect
 		if errors.Is(err, bstore.ErrConnectorConfigNotFound) {
 			// Fall back to a live instance if one exists (in-memory-only
 			// deployments); otherwise surface the lookup failure.
-			if _, lerr := f.svc.GetConnector(workspaceID, connectorID); lerr == nil {
+			if _, lerr := f.svc.Connector(ctx, workspaceID, connectorID); lerr == nil {
 				return f.svc.Fetch(ctx, workspaceID, connectorID, projectID, opts)
 			}
 		}

@@ -16,6 +16,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/review"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/model"
 	pb "github.com/neokapi/neokapi/core/proto/sync/v1"
 	corestorage "github.com/neokapi/neokapi/core/storage"
@@ -60,8 +61,12 @@ type governedPush struct {
 	projectID string
 	actor     string
 	// tool is the tool whose token made the push, empty for a person.
-	tool      string
-	blocks    []*model.Block
+	tool   string
+	blocks []*model.Block
+	// again is sent in a second chunk, after blocks.
+	again []*model.Block
+	// loose are blocks of no item, sent in the first chunk beside blocks.
+	loose     []*model.Block
 	item      string
 	decisions []venue.UnitDecision
 	writes    []venue.EditionWrite
@@ -78,17 +83,31 @@ func (p governedPush) run(t *testing.T, deps *WorkerDeps, jobID string) error {
 	t.Helper()
 	ctx := t.Context()
 
-	syncBlocks := make([]*pb.SyncBlock, 0, len(p.blocks))
-	for _, b := range p.blocks {
-		syncBlocks = append(syncBlocks, venue.BlockToProto(b, p.item))
+	var chunks []map[string]any
+	for i, blocks := range [][]*model.Block{p.blocks, p.again} {
+		if i > 0 && len(blocks) == 0 {
+			continue
+		}
+		syncBlocks := make([]*pb.SyncBlock, 0, len(blocks))
+		for _, b := range blocks {
+			syncBlocks = append(syncBlocks, venue.BlockToProto(b, p.item))
+		}
+		if i == 0 {
+			for _, b := range p.loose {
+				syncBlocks = append(syncBlocks, venue.BlockToProto(b, ""))
+			}
+		}
+		chunk := &pb.SyncChunk{ContentType: "blocks", RecordCount: int32(len(syncBlocks)), Blocks: syncBlocks}
+		chunkData, err := proto.Marshal(chunk)
+		require.NoError(t, err)
+		sum := sha256.Sum256(chunkData)
+		_, err = stageChunk(t, ctx, deps, p.projectID, chunkData)
+		require.NoError(t, err)
+		chunks = append(chunks, map[string]any{
+			"index": i, "content_type": "blocks", "hash": hex.EncodeToString(sum[:]),
+			"record_count": len(syncBlocks), "byte_size": len(chunkData),
+		})
 	}
-	chunk := &pb.SyncChunk{ContentType: "blocks", RecordCount: int32(len(syncBlocks)), Blocks: syncBlocks}
-	chunkData, err := proto.Marshal(chunk)
-	require.NoError(t, err)
-	sum := sha256.Sum256(chunkData)
-	chunkHash := hex.EncodeToString(sum[:])
-	_, err = deps.BlobStore.Upload(ctx, chunkData, corestorage.UploadOptions{})
-	require.NoError(t, err)
 
 	items, _ := json.Marshal([]map[string]string{{"name": p.item, "format": "json"}})
 	decisions, _ := json.Marshal(p.decisions)
@@ -98,13 +117,10 @@ func (p governedPush) run(t *testing.T, deps *WorkerDeps, jobID string) error {
 		"stream":     "main",
 		"actor_id":   p.actor,
 		"actor_tool": p.tool,
-		"chunks": []map[string]any{{
-			"index": 0, "content_type": "blocks", "hash": chunkHash,
-			"record_count": len(syncBlocks), "byte_size": len(chunkData),
-		}},
-		"items":     json.RawMessage(items),
-		"decisions": json.RawMessage(decisions),
-		"writes":    json.RawMessage(writes),
+		"chunks":     chunks,
+		"items":      json.RawMessage(items),
+		"decisions":  json.RawMessage(decisions),
+		"writes":     json.RawMessage(writes),
 	}
 	switch {
 	case p.noReach:
@@ -266,7 +282,7 @@ func TestPushReviewGovernance(t *testing.T) {
 		source := &model.Block{ID: "b1", Name: "b1", Translatable: true}
 		source.SetSourceText("Hello")
 		handWrite := venue.EditionWrite{ItemName: item, Unit: "b1", Variant: locale,
-			Revision: "r:1111111111111111", Writer: venue.WriterPerson, Origin: "apply"}
+			Revision: frRevision("Bonjour"), Writer: venue.WriterPerson, Origin: "apply"}
 		// Ada writes the translation by hand on her checkout and pushes. The
 		// venue holds no translation of it: the push carries her write alone.
 		require.NoError(t, governedPush{projectID: pid, actor: "u-ada", item: item,
@@ -313,6 +329,27 @@ func TestPushReviewGovernance(t *testing.T) {
 		assert.Equal(t, model.TargetStatusEstablished, storedTarget(t, deps, pid, item, locale))
 		assert.True(t, jobGovernance(t, deps, "push-job-sod-warn").Empty(),
 			"warn allows the verdict, so there is nothing to report as refused")
+	})
+
+	t.Run("a file that returns is judged against the approvals it returns with", func(t *testing.T) {
+		authority := pushAuthority{review: map[string]bool{locale: true}}
+		deps, pid := setup(t, authority)
+		established := func(key string) []*model.Block {
+			return []*model.Block{reviewedBlock(key, "Hello", locale, "Bonjour", model.TargetStatusEstablished)}
+		}
+		require.NoError(t, governedPush{projectID: pid, actor: "u-reviewer", item: item, blocks: established("b1")}.run(t, deps, "job-approve"))
+		require.Equal(t, model.TargetStatusEstablished, storedTarget(t, deps, pid, item, locale))
+		require.NoError(t, deps.ContentStore.(store.PushApplyStore).ApplyPush(t.Context(), func(tx store.PushApplier) error {
+			_, err := tx.RetireItems(t.Context(), pid, []string{item})
+			return err
+		}))
+
+		// Someone who may not review pushes the file back, under another key.
+		authority.review[locale] = false
+		back := governedPush{projectID: pid, actor: "u-translator", item: item, blocks: established("b2")}
+		require.NoError(t, back.run(t, deps, "job-back"))
+		assert.Equal(t, model.TargetStatusEstablished, storedTarget(t, deps, pid, item, locale))
+		assert.True(t, jobGovernance(t, deps, "push-job-back").Empty())
 	})
 
 	t.Run("re-pushing a verdict the venue already holds is not a decision", func(t *testing.T) {
@@ -814,6 +851,53 @@ func TestPushReviewGovernance_AuditsNoRefusedRung(t *testing.T) {
 	}
 	assert.Zero(t, reviews, "a refused rung moved nothing, so there is nothing to record as decided")
 	assert.Equal(t, 1, violations, "one record for the push, with the count")
+}
+
+// An approval of a translation an agent wrote for the pusher, in a team under
+// a blocking policy, is the pusher's self-review: it decides nothing, it is
+// recorded, and the push files one audit record of it with the count.
+func TestPushReviewGovernance_AuditsASelfReviewOfDirectedWork(t *testing.T) {
+	const item = "en.json"
+	const locale = "fr"
+
+	deps := newTestWorkerDeps(t)
+	deps.ReviewAuthority = pushAuthority{review: map[string]bool{locale: true}, mode: platauth.SoDBlock}
+	bus := &recordingBus{}
+	deps.EventBus = bus
+
+	pid := "gov-audit-self-review"
+	require.NoError(t, deps.ContentStore.CreateProject(t.Context(),
+		&store.Project{ID: pid, Name: "Audited", DefaultSourceLanguage: "en"}))
+
+	b := reviewedBlock("b1", "Hello", locale, "Bonjour", model.TargetStatusEstablished)
+	push := governedPush{
+		projectID: pid, actor: "u-director", item: item,
+		blocks: []*model.Block{b},
+		writes: []venue.EditionWrite{{
+			ItemName: item, Unit: convergence.BlockKey(b), Variant: locale,
+			Revision: model.EditionRevision(b, model.EditionKey{Locale: locale}),
+			Writer:   venue.WriterAgent, Origin: "mcp",
+		}},
+	}
+	require.NoError(t, push.run(t, deps, "job-audit-self-review"))
+
+	selfReviews, violations := 0, 0
+	for _, ev := range bus.published() {
+		switch ev.Type {
+		case platev.EventType("review.self_review"):
+			selfReviews++
+			assert.Equal(t, "u-director", ev.Data["actor"])
+			assert.Equal(t, "push", ev.Data["via"])
+			assert.Equal(t, "1", ev.Data["count"])
+			assert.Equal(t, "0", ev.Data["decided"])
+		case platev.EventType("sod.violation"):
+			violations++
+		}
+	}
+	assert.Equal(t, 1, selfReviews, "one record for the push, with the count")
+	assert.Zero(t, violations, "a self-review is not a violation")
+	_, decided := heldDecision(t, deps, pid, "b1", locale)
+	assert.False(t, decided, "a self-review decides nothing")
 }
 
 // unreadableProject is the venue's store with a project row it cannot read, as

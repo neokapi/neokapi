@@ -3,9 +3,9 @@ package format
 import (
 	"context"
 	"fmt"
-	"runtime/debug"
 
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/panics"
 )
 
 // partStreamBuffer is the send buffer every reader's Part channel uses. Sized
@@ -27,14 +27,11 @@ func StreamParts(ctx context.Context, read func(context.Context, chan<- model.Pa
 	ch := make(chan model.PartResult, partStreamBuffer)
 	go func() {
 		defer close(ch)
-		defer func() {
-			if rec := recover(); rec != nil {
-				sendResult(ctx, ch, model.PartResult{
-					Error: fmt.Errorf("reader panicked: %v\n%s", rec, debug.Stack()),
-				})
-			}
-		}()
-		if err := read(ctx, ch); err != nil {
+		var err error
+		if caught := panics.Catch(func() { err = read(ctx, ch) }); caught != nil {
+			err = fmt.Errorf("reader %w\n%s", caught, caught.Stack())
+		}
+		if err != nil {
 			sendResult(ctx, ch, model.PartResult{Error: err})
 		}
 	}()

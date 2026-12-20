@@ -214,6 +214,9 @@ type ProjectInfoResponse struct {
 	Collections  []CollectionResponse  `json:"collections,omitempty"`
 	Streams      []store.Stream        `json:"streams,omitempty"`
 	ActiveStream string                `json:"active_stream,omitempty"`
+	// NotTaken lists the translations an upload carried and the project kept
+	// its approved translation for (store.ImportGate).
+	NotTaken []store.KeptTranslation `json:"not_taken,omitempty"`
 	// Type is the project-type rollup over its collections' origins plus the
 	// project-level source-connector signal: "connected" (all connector-sourced,
 	// read-only source), "managed" (UI-native, editable), or "hybrid" (a
@@ -1009,7 +1012,9 @@ func editorAITranslate(
 		if err := pseudoAI.CheckProvider(req.Provider, workspaceID); err != nil {
 			return nil, err
 		}
-		prov = editorCreateProvider(req.Provider, req.APIKey, req.Model)
+		if prov, err = editorCreateProvider(req.Provider, req.APIKey, req.Model); err != nil {
+			return nil, err
+		}
 	} else if platform.Provider != "" {
 		// Platform path: the server chooses the AI backend (the hosted cloud's
 		// Bedrock provider via the task role, no API key), ignoring any
@@ -1021,9 +1026,12 @@ func editorAITranslate(
 		}
 	} else {
 		// No platform provider configured (self-hosted with no platform key):
-		// fall back to the client-named provider, which may be a keyless local
-		// backend (Ollama) or carry no key at all (demo/mock).
-		prov = editorCreateProvider(req.Provider, req.APIKey, req.Model)
+		// use the client-named provider, which may be a keyless local backend
+		// (Ollama) or carry no key at all (demo). A request that names none,
+		// or one the server does not have, is refused.
+		if prov, err = editorCreateProvider(req.Provider, req.APIKey, req.Model); err != nil {
+			return nil, err
+		}
 	}
 
 	translateTool := tools.NewAITranslateTool(prov,
@@ -1721,7 +1729,7 @@ func editorComputeStats(parts []*model.Part, targetLocale string) *TranslationSt
 	return stats
 }
 
-func editorCreateProvider(provType, apiKey, modelName string) aiprovider.LLMProvider {
+func editorCreateProvider(provType, apiKey, modelName string) (aiprovider.LLMProvider, error) {
 	return credentials.NewProviderFromConfig(credentials.ProviderConfig{
 		ProviderType: provType,
 		Model:        modelName,

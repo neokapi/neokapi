@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strconv"
 
 	"github.com/labstack/echo/v5"
@@ -39,21 +40,18 @@ func changeSetReviewPath(wsSlug, changesetID string) string {
 
 // changeSetReviewers lists the workspace members eligible to review a governed
 // change-set: those whose effective workspace permissions include manage_voice
-// (the gate on approve and reject), excluding the change-set's author, who
-// separation of duties bars from reviewing their own work.
+// (the gate on approve and reject), excluding the authors of the
+// change-set and its ops, whom separation of duties bars from reviewing their
+// own work.
 //
-// Permissions resolve exactly as ProjectAccessMiddleware's workspace-role
-// fallback does — a per-workspace role override when one is set, the role
-// default otherwise — so the reach can never disagree with the gate.
+// Permissions resolve as ProjectAccessMiddleware's workspace-role fallback
+// resolves them: a per-workspace role override when one is set, and the role
+// default otherwise. So the members summoned are the members the gate admits.
 //
-// This is deliberately not narrowed by region, unlike the review queue. A
-// change-set governs the terms every project in the workspace resolves against,
-// so it sits at no point: there is nothing to narrow by, and inventing a point
-// for it would summon a subset of the people its merge actually affects. When a
-// change-set gains a declared region, this is where that narrowing belongs — the
-// coordinate-scoped reach is already resolved per member, so the change here is
-// a filter, not a mechanism.
-func (s *Server) changeSetReviewers(ctx context.Context, wsID, authorID string) []string {
+// A change-set governs the terms of every project in the workspace, so the
+// list is not narrowed by region, unlike the review queue. A change-set with a
+// declared region would be narrowed here.
+func (s *Server) changeSetReviewers(ctx context.Context, wsID string, authors []string) []string {
 	if s.AuthStore == nil || wsID == "" {
 		return nil
 	}
@@ -65,7 +63,7 @@ func (s *Server) changeSetReviewers(ctx context.Context, wsID, authorID string) 
 	}
 	var out []string
 	for _, m := range members {
-		if m == nil || m.UserID == "" || m.UserID == authorID {
+		if m == nil || m.UserID == "" || slices.Contains(authors, m.UserID) {
 			continue
 		}
 		if s.workspaceRolePermissions(ctx, wsID, m.Role).Has(platauth.PermManageVoice) {
@@ -76,12 +74,20 @@ func (s *Server) changeSetReviewers(ctx context.Context, wsID, authorID string) 
 }
 
 // workspaceRolePermissions resolves one workspace role's effective permissions,
-// honouring a per-workspace override of the role's defaults.
+// honouring a per-workspace override of the role's defaults. When the override
+// cannot be read the role holds nothing, so a summons reaches no one the
+// override may have excluded.
 func (s *Server) workspaceRolePermissions(ctx context.Context, wsID string, role platauth.Role) platauth.Permission {
 	if role == "" {
 		return 0
 	}
-	if perms, ok, err := s.AuthStore.GetWorkspaceRoleOverride(ctx, wsID, role); err == nil && ok {
+	perms, ok, err := s.AuthStore.GetWorkspaceRoleOverride(ctx, wsID, role)
+	if err != nil {
+		slog.WarnContext(ctx, "summons: cannot read the workspace role override; members with this role are not told",
+			"workspace_id", wsID, "role", role, "error", err)
+		return 0
+	}
+	if ok {
 		return perms
 	}
 	return platauth.DefaultPermissionsForRole(role).Permissions
@@ -106,7 +112,16 @@ func (s *Server) summonChangeSetReviewersIn(ctx context.Context, wsSlug, baseURL
 	if cs == nil {
 		return
 	}
-	reviewers := s.changeSetReviewers(ctx, cs.WorkspaceID, cs.CreatedBy)
+	authors := []string{cs.CreatedBy}
+	if ops, err := s.KnowledgeStore.ListOps(ctx, cs.WorkspaceID, cs.ID); err != nil {
+		slog.WarnContext(ctx, "change-set summons: cannot read the operations, so only the person who opened it is left out",
+			"workspace_id", cs.WorkspaceID, "change_set_id", cs.ID, "error", err)
+	} else {
+		for _, op := range ops {
+			authors = append(authors, op.CreatedBy)
+		}
+	}
+	reviewers := s.changeSetReviewers(ctx, cs.WorkspaceID, authors)
 
 	task := s.openChangeSetReviewTask(ctx, cs, opCount, governed, reviewers)
 	link := changeSetReviewPath(wsSlug, cs.ID)
@@ -285,7 +300,7 @@ func (s *Server) closeChangeSetReviewTasks(ctx context.Context, wsID, changesetI
 		if t.Data["changeset_id"] != changesetID {
 			continue
 		}
-		if err := s.TaskStore.Complete(ctx, t.ID, completedBy); err != nil {
+		if err := s.TaskStore.Complete(ctx, t.WorkspaceID, t.ID, completedBy); err != nil {
 			slog.ErrorContext(ctx, "change-set summons: failed to close the review task; it stays open",
 				"task", t.ID, "change_set_id", changesetID, "error", err)
 		}

@@ -17,43 +17,33 @@ import (
 
 // When a pull request merges into the tracked branch, nothing of its overlay
 // is merged into main: the push on main after the merge brings the content,
-// and content memory recycles there the translations it recycled in the
-// overlay (#4487, stage 6). What a reviewer decided on those recycled
-// translations in the overlay is the one thing main would otherwise lose, so
-// it is carried onto main's decision ledger.
-//
+// and content memory recycles the same translations there (#4487, stage 6).
+// What a reviewer decided on those translations in the overlay is carried
+// onto main's decision ledger.
+
 // Main takes a carried decision only as it would take the same decision made
 // on main:
-//   - the record is an approval that holds a verdict
-//     (venue.UnitDecision.CarriesVerdict) or a rejection;
-//   - it blesses the translation the overlay holds, which content memory
-//     recycled; main drafts its own in place of one drafted in the overlay;
-//   - main holds the block with the source the overlay held and the same
-//     translation (its target revision is the one the decision blesses);
-//   - the server recorded it as written by a member's authenticated review
-//     action in the overlay (platstore.DecisionProvenance.ReviewedBy). The
-//     decider the record names is never read: a client names it;
-//   - that member is still a member of the project's workspace, holds main's
-//     review permission for the language now, and passes the
-//     separation-of-duties gate on main's block;
-//   - main wrote no decision on the unit after the review, by the server's
-//     clock. Main's newer decision stands.
-//
+//   - it is an approval that holds a verdict
+//     (venue.UnitDecision.CarriesVerdict), or a rejection;
+//   - it blesses the recycled translation the overlay holds;
+//   - main holds the block with the same source and translation;
+//   - the server recorded it from a member's authenticated review action
+//     (platstore.DecisionProvenance.ReviewedBy), never from a client's name;
+//   - that member still belongs to the workspace, holds main's review
+//     permission for the language, and passes separation of duties;
+//   - main wrote no later decision on the unit.
+
 // A carried record is rebuilt from the overlay's unit, variant, revision,
 // review state, rung and note, attributed to the member's account, and
 // stamped with the server's time.
-//
-// Main does not hold the content of a file the pull request added, or the
-// new source of a string it changed, until main's next push, and holds no
-// translation of it until content memory recycles one there. The overlay is
-// deleted with the pull request, so a decision on such content is held as a
-// pending carry (platstore.PendingCarry) with what the record is rebuilt
-// from and the review the server recorded. Each time main's convergence
-// goes quiet, and on an hourly sweep, the pending carries are judged again
-// by the same gate. A record main takes or refuses is deleted; one main
-// still cannot judge waits until platstore.PendingCarryExpiry, and is then
-// dropped and logged. A decision on main's block with the overlay's source
-// and another translation is refused, as at the merge.
+
+// A file the pull request added, or a string it changed, reaches main only
+// with main's next push. A decision on such content is held as a pending
+// carry (platstore.PendingCarry). When main's convergence goes quiet, and
+// hourly, each pending carry is judged again by the same gate. A record main
+// takes or refuses is deleted. One main still cannot judge is dropped and
+// logged at platstore.PendingCarryExpiry. A decision on main's block with
+// the overlay's source and another translation is refused.
 
 // heldDecision is a decision from an overlay as main judges it: the record
 // main would write, the source it was made against and the review the
@@ -92,6 +82,10 @@ func heldFromPending(p platstore.PendingCarry) heldDecision {
 		reviewedAt:     p.ReviewedAt,
 	}
 }
+
+// standingDecisions reports which of the decisions a pass judges are still the
+// ones held. It is nil for decisions read from the overlay itself.
+type standingDecisions func(ctx context.Context) (map[platstore.DecisionKey]bool, error)
 
 // carryOutcome is what main made of a set of held decisions.
 type carryOutcome struct {
@@ -164,7 +158,7 @@ func (s *Server) promoteOverlayDecisions(ctx context.Context, proj *platstore.Pr
 			})
 		}
 	}
-	out, err := s.carryOntoMain(ctx, proj, list)
+	out, err := s.carryOntoMain(ctx, proj, list, nil)
 	if err != nil {
 		return 0, 0, 0, err
 	}
@@ -187,17 +181,28 @@ func (s *Server) promoteOverlayDecisions(ctx context.Context, proj *platstore.Pr
 	return out.carried, out.dropped + dropped, len(out.waiting), nil
 }
 
+// decidedSince is why a decision is not carried onto a unit whose own record
+// on main stands against it.
+const decidedSince = "main's own decision on the unit stands"
+
+// mainStands reports whether main's own record of a held decision's unit
+// stands against it (platstore.Verdict.Replaces).
+func mainStands(onMain map[platstore.DecisionKey]platstore.DecisionProvenance, h heldDecision) bool {
+	p, ok := onMain[h.key()]
+	if !ok {
+		return false
+	}
+	held := platstore.Verdict{Decision: p.Verdict, At: p.VerdictAt, Written: p.UpdatedAt}
+	return !(platstore.Verdict{Decision: h.d, At: h.reviewedAt}).Replaces(held)
+}
+
 // carryOntoMain judges held decisions against main and writes those main
 // takes onto its ledger. A decision on content main does not hold yet is
 // returned as waiting; every other decision is settled, carried or dropped.
-func (s *Server) carryOntoMain(ctx context.Context, proj *platstore.Project, list []heldDecision) (carryOutcome, error) {
+func (s *Server) carryOntoMain(ctx context.Context, proj *platstore.Project, list []heldDecision, standing standingDecisions) (carryOutcome, error) {
 	var out carryOutcome
 	if len(list) == 0 {
 		return out, nil
-	}
-	ledger, ok := s.ContentStore.(platstore.DecisionStore)
-	if !ok {
-		return out, errors.New("this server keeps no decision ledger")
 	}
 	blocks, ok := s.ContentStore.(platstore.BlockWriteStore)
 	if !ok {
@@ -245,17 +250,36 @@ func (s *Server) carryOntoMain(ctx context.Context, proj *platstore.Project, lis
 			switch {
 			case platstore.TargetRevision(msb, model.LocaleID(h.d.Variant)) != h.d.Revision:
 				drop(h, "main holds another translation")
-			case onMainBy[h.key()].UpdatedAt.After(h.reviewedAt):
-				drop(h, "main decided the unit after the review")
+			case mainStands(onMainBy, h):
+				drop(h, decidedSince)
 			default:
 				byDecider[h.reviewedBy] = append(byDecider[h.reviewedBy], candidate{h: h, blockID: msb.Block.ID})
 			}
 		}
 	}
+	// A push can move the file a decision waits on, and drop the decision for
+	// a later one at the new path. Main's blocks at that path are readable only
+	// once the push has committed, so a decision judged against them is checked
+	// again here. One that no longer stands is left for the next pass.
+	if standing != nil && len(byDecider) > 0 {
+		stands, err := standing(ctx)
+		if err != nil {
+			return out, err
+		}
+		for by, cands := range byDecider {
+			byDecider[by] = slices.DeleteFunc(cands, func(c candidate) bool {
+				if stands[c.h.key()] {
+					return false
+				}
+				out.waiting = append(out.waiting, c.h)
+				return true
+			})
+		}
+	}
 	// Then main's gate, once per decider, over main's blocks.
 	now := time.Now().UTC().Format(time.RFC3339Nano)
-	var carry []venue.UnitDecision
-	var carryKeys []platstore.DecisionKey
+	var carry []platstore.CarriedDecision
+	taken := map[platstore.DecisionKey]heldDecision{}
 	for _, by := range slices.Sorted(maps.Keys(byDecider)) {
 		cands := byDecider[by]
 		blockIDs := make([]string, 0, len(cands))
@@ -273,24 +297,33 @@ func (s *Server) carryOntoMain(ctx context.Context, proj *platstore.Project, lis
 				continue
 			}
 			d := c.h.d
-			carry = append(carry, venue.UnitDecision{
-				ProjectID: proj.ID, Stream: mainStream,
-				ItemName: d.ItemName, Unit: d.Unit, Variant: d.Variant,
-				Revision: d.Revision, ReviewState: d.ReviewState, Status: d.Status, Note: d.Note,
-				DecidedBy: g.attribution, DecidedAt: now, Updated: now,
+			carry = append(carry, platstore.CarriedDecision{
+				Decision: venue.UnitDecision{
+					ProjectID: proj.ID, Stream: mainStream,
+					ItemName: d.ItemName, Unit: d.Unit, Variant: d.Variant,
+					Revision: d.Revision, ReviewState: d.ReviewState, Status: d.Status, Note: d.Note,
+					DecidedBy: g.attribution, DecidedAt: now, Updated: now,
+				},
+				ReviewedAt: c.h.reviewedAt,
 			})
-			carryKeys = append(carryKeys, c.h.key())
+			taken[c.h.key()] = c.h
 		}
 	}
 	if len(carry) == 0 {
 		return out, nil
 	}
-	n, err := ledger.UpsertUnitDecisions(ctx, proj.ID, mainStream, carry)
+	// Main can have decided a unit since it was read above. The store compares
+	// again as it writes, and main's later record stands.
+	n, later, err := provenance.CarryDecisions(ctx, proj.ID, mainStream, carry)
 	if err != nil {
 		return out, err
 	}
 	out.carried = n
-	out.settled = append(out.settled, carryKeys...)
+	for _, k := range later {
+		drop(taken[k], decidedSince)
+		delete(taken, k)
+	}
+	out.settled = append(out.settled, slices.Collect(maps.Keys(taken))...)
 	return out, nil
 }
 
@@ -376,7 +409,7 @@ func (s *Server) openPromotionGate(ctx context.Context, proj *platstore.Project,
 	if m, err := s.AuthStore.GetMembership(ctx, proj.WorkspaceID, user.ID); err != nil || m == nil {
 		return &promotionGate{refused: "the decider is not a member of the workspace"}
 	}
-	sender, err := s.userSender(ctx, user.ID, proj)
+	sender, err := s.userSender(ctx, user.ID, "", proj)
 	if err != nil {
 		return &promotionGate{refused: "the decider's permissions could not be read"}
 	}

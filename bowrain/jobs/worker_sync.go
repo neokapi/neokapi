@@ -1,6 +1,7 @@
 package jobs
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -8,14 +9,17 @@ import (
 	"io"
 	"log/slog"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/neokapi/neokapi/bowrain/analytics"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/knowledge"
 	"github.com/neokapi/neokapi/bowrain/principal"
 	blockwire "github.com/neokapi/neokapi/bowrain/store/blockstore"
 	"github.com/neokapi/neokapi/bowrain/termspush"
+	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	pb "github.com/neokapi/neokapi/core/proto/sync/v1"
@@ -72,7 +76,7 @@ type syncPushManifest struct {
 	ExpectedRef ref.Ref `json:"expected_ref"`
 	// BlockPropertyKeys is what the producer declared its readers record. It
 	// scopes deletion: a property key outside this set was written by someone
-	// this push knows nothing about, and survives it. See keepDeclaredProperties.
+	// this push knows nothing about, and survives it. See keepUndeclaredProperties.
 	BlockPropertyKeys []string `json:"block_property_keys"`
 	// Preview makes the push a preview (#4487): the content only, into an
 	// overlay stream over main. The worker creates the overlay on the first
@@ -102,6 +106,11 @@ type syncPushManifest struct {
 	// and keeps the approvals hanging off it rather than being read as one file
 	// deleted and another created.
 	Tree venue.Tree `json:"tree"`
+
+	// WholeRecipe says the scope is the recipe's own rather than the paths of
+	// a scoped push, so an item no pattern mentions is one the recipe leaves
+	// out.
+	WholeRecipe bool `json:"whole_recipe,omitempty"`
 
 	// Terms is the terminology part (host/venue/client.TermsEdits), applied
 	// after the content inside the transition. TermsAuthor and
@@ -194,6 +203,10 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 	stream := manifest.Stream
 	if stream == "" {
 		stream = "main"
+	}
+	if store.ReservedStream(stream) {
+		markJobFailed(ctx, deps, job.ID, store.ErrReservedStream.Error())
+		return store.ErrReservedStream
 	}
 
 	// A job redelivered after its transaction committed (the completion write
@@ -301,6 +314,7 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		markJobFailed(ctx, deps, job.ID, "project could not be read")
 		return fmt.Errorf("read project %s: %w", projectID, err)
 	}
+	chunkKey := projectChunkKeys(projectRow)
 
 	// The context content type reconciles inside the transition below, and
 	// before the chunks are stored within it. The collections are the
@@ -339,6 +353,11 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		sourceLocale = projectRow.DefaultSourceLanguage
 	}
 
+	// A pattern the push read no file under removes nothing. This reads the
+	// whole declared tree, so it runs before a preview narrows the tree to what
+	// differs from main.
+	manifest.Scope = manifest.Scope.Enumerated(manifest.Tree)
+
 	// 2. Stage every chunk. Nothing is written here: the chunks are
 	// downloaded, verified against the hashes the manifest promised, decoded,
 	// and checked against the state the push started from.
@@ -357,7 +376,7 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		}
 	}
 
-	staged, err := stagePush(ctx, deps, job, &manifest, projectID, stream, itemMetaMap)
+	staged, err := stagePush(ctx, deps, job, &manifest, projectID, stream, itemMetaMap, chunkKey)
 	if err != nil {
 		return err
 	}
@@ -383,6 +402,7 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 			markJobFailed(ctx, deps, job.ID, "invalid decisions payload")
 			return fmt.Errorf("parse manifest decisions: %w", err)
 		}
+		decisions = standingDecisions(decisions)
 	}
 
 	var termsEdits *apiclient.TermsEdits
@@ -415,23 +435,12 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		return fmt.Errorf("preview push to %q carries decisions or writes", stream)
 	}
 
-	// The platform is authoritative for review governance. Everything the
-	// gate needs is resolved here, before the transition opens: which rows
-	// the payload names and the rung each holds, who last wrote each target by
-	// hand, the workspace policy, and the pusher's review permission for each
-	// language a verdict or a withdrawn establishment names. A push that carries
-	// neither resolves no permission at all.
-	gov, gerr := newPushGovernor(ctx, deps, projectID, stream, workspaceID, projectRow.DefaultSourceLanguage, manifest.ActorID, manifest.ActorReview, staged, decisions)
-	if gerr != nil {
-		markJobFailed(ctx, deps, job.ID, gerr.Error())
-		return gerr
-	}
-	// A translation somebody wrote by hand on their checkout is theirs to the
-	// gate, whichever push carried the write.
-	if err := gov.noteWriters(ctx, deps, projectID, stream, staged, decisions, writes); err != nil {
-		markJobFailed(ctx, deps, job.ID, err.Error())
-		return err
-	}
+	// The platform is authoritative for review governance. The workspace
+	// policy and the pusher's review permission for each language the push
+	// names are looked up here, before the transition opens. The rest of what
+	// the gate needs is read in the transition, once the push has moved and
+	// returned its files (pushGovernor.judge).
+	gov := preparePushGovernor(ctx, deps, projectID, workspaceID, projectRow.DefaultSourceLanguage, manifest.ActorID, manifest.ActorReview, staged, decisions)
 
 	// 3. Apply the whole transition on one transaction. Blocks, items, the
 	// prune and the decisions ledger land together or not at all; a worker that
@@ -461,6 +470,12 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		if !claimed {
 			return errPushAlreadyApplied
 		}
+		// The stream's lock first: a voice profile the push carries takes the
+		// workspace's context lock below, before the content's writes would
+		// take the stream's.
+		if err := tx.HoldStream(ctx, projectID, stream); err != nil {
+			return err
+		}
 		// Collections first, and on this transaction: an item naming a
 		// collection that does not exist yet falls to the project's default
 		// collection, and a reconcile that outlived a failed push would leave
@@ -482,7 +497,8 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		}
 		// The context ledger and the terminology after the content, on the
 		// same transaction: either failing rolls the content back with it.
-		if parts.Ledger, aerr = applyPushLedger(ctx, tx, projectID, manifest.ActorID, deps.People, ledger); aerr != nil {
+		var carried termspush.Carried
+		if parts.Ledger, carried, aerr = applyPushLedger(ctx, tx, projectID, manifest.ActorID, deps.People, ledger); aerr != nil {
 			return fmt.Errorf("context ledger: %w", aerr)
 		}
 		// The project's governance document and recipe settings follow the
@@ -490,8 +506,17 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		if aerr = gov.materializeGovernance(ctx, tx, projectID, workspaceID, ledger); aerr != nil {
 			return fmt.Errorf("governance: %w", aerr)
 		}
-		termsResult, aerr = applyPushTerms(ctx, st, manifest.WorkspaceSlug, workspaceID, stream, pushTerms{
-			Edits: termsEdits, Author: manifest.TermsAuthor, OnBehalfOf: manifest.TermsOnBehalfOf, Actor: manifest.ActorID,
+		// What of the project's log waits for this pusher's review travels in
+		// the change-set the push proposes.
+		var release *knowledge.LogReleasePayload
+		if !ledger.empty() {
+			if release, aerr = pushRelease(ctx, tx, projectID, manifest.ActorID); aerr != nil {
+				return fmt.Errorf("context ledger: %w", aerr)
+			}
+		}
+		termsResult, aerr = applyPushTerms(ctx, st, manifest.WorkspaceSlug, workspaceID, projectID, stream, pushTerms{
+			Edits: termsEdits, Author: cmp.Or(manifest.TermsAuthor, manifest.ActorID), OnBehalfOf: manifest.TermsOnBehalfOf, Actor: manifest.ActorID,
+			Carried: carried, Release: release,
 		})
 		if aerr != nil {
 			return fmt.Errorf("terms: %w", aerr)
@@ -514,16 +539,22 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 			}
 		}
 		parts.VoiceLeft = contextResult.VoiceLeft
+		parts.Retired, parts.Returned = outcome.Retired, outcome.Returned
+		if manifest.WholeRecipe {
+			parts.Outside = plan.Outside
+		}
 		// The audit trail of what the push decided, on the same transaction,
 		// so it commits with the push.
-		if err := gov.stageAudit(ctx, tx, deps, projectID, stream, lapses); err != nil {
-			return err
-		}
 		if pc, ok := tx.(pushCorrelation); ok {
 			correlation = pc.CorrelationID()
 		}
 		applied := newPushApplyRecord(parts, outcome, contextResult, termsResult)
 		applied.Correlation = correlation
+		gov.retired = retiredEvents(projectID, manifest.ActorID, pushID, manifest.WorkspaceSlug, correlation,
+			outcome.Retired, !applied.changedBlocks() && applied.Collections == 0)
+		if err := gov.stageAudit(ctx, tx, deps, projectID, stream, lapses); err != nil {
+			return err
+		}
 		record, merr := json.Marshal(applied)
 		if merr != nil {
 			return fmt.Errorf("record the push apply: %w", merr)
@@ -531,11 +562,11 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		return tx.RecordPushApply(ctx, job.ID, record)
 	}
 
-	var aerr error
-	if deps.PushTransition != nil {
-		aerr = deps.PushTransition(ctx, apply)
-	} else {
-		aerr = applier.ApplyPush(ctx, func(tx store.PushApplier) error {
+	transition := func() error {
+		if deps.PushTransition != nil {
+			return deps.PushTransition(ctx, apply)
+		}
+		return applier.ApplyPush(ctx, func(tx store.PushApplier) error {
 			// No shared-pool transition: the voice store cannot join this
 			// transaction. It is read, so collections still bind the profile
 			// they name, and a voice write is refused rather than made through
@@ -549,6 +580,7 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 			return apply(PushStores{Content: tx, Voice: voice})
 		})
 	}
+	aerr := transition()
 	if errors.Is(aerr, errPushAlreadyApplied) {
 		// Another run of this job committed between the marker read above and
 		// this transaction. Finish from its record.
@@ -604,6 +636,7 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 	gov.logRefusals(ctx, projectID, stream)
 	gov.emitAudit(ctx, deps, projectID, stream)
 	gov.recordSoDViolations(deps, projectID)
+	gov.recordSelfReviews(deps, projectID)
 	gov.emitProposals(ctx, deps, projectID, stream, lapses)
 	if summary := gov.summary(); summary != "" {
 		emitLog(deps, job.StepID, "info", summary, nil)
@@ -613,9 +646,15 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		emitLog(deps, job.StepID, "info",
 			fmt.Sprintf("Followed %d file(s) to a new path, keeping their translations and approvals", outcome.Renamed), nil)
 	}
-	if outcome.Removed > 0 {
+	if len(outcome.Retired) > 0 {
 		emitLog(deps, job.StepID, "info",
-			fmt.Sprintf("Removed %d file(s) the source no longer has", outcome.Removed), nil)
+			fmt.Sprintf("Removed %d file(s) the source no longer has, keeping their translations: %s",
+				len(outcome.Retired), strings.Join(outcome.Retired, ", ")), nil)
+	}
+	if len(outcome.Returned) > 0 {
+		emitLog(deps, job.StepID, "info",
+			fmt.Sprintf("Brought back %d file(s) with their translations: %s",
+				len(outcome.Returned), strings.Join(outcome.Returned, ", ")), nil)
 	}
 
 	// The corpus follows the decisions, once they have committed: approvals
@@ -643,7 +682,7 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 	// this is not a staleness nicety: the next push inside the cache TTL is
 	// diffed against pre-apply hashes, concludes its changed blocks are already
 	// on the server, and silently uploads nothing.
-	if outcome.changedBlocks() && deps.SyncCache != nil {
+	if outcome.changedHeld() && deps.SyncCache != nil {
 		deps.SyncCache.InvalidateProject(ctx, projectID)
 	}
 
@@ -678,7 +717,7 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 	// failed delete orphans a blob rather than losing content, so it warns
 	// rather than failing the job. The bucket-lifecycle backstop (a TTL rule on
 	// the staging prefix) lives in bowrain-infra.
-	reclaimPushBlobs(ctx, deps, job.ID, manifestKey, manifest.Chunks)
+	reclaimPushBlobs(ctx, deps, job.ID, manifestKey, manifest.Chunks, chunkKey)
 
 	if overlay != nil {
 		if err := recordOverlay(ctx, deps, projectID, stream, overlay.Removed, manifest.Head, time.Now()); err != nil {
@@ -845,18 +884,16 @@ func pruneDeclaredItems(
 // stored property; an undeclared key is preserved. With no declared keys, the
 // push only adds or updates properties.
 //
+// rows are the item's stored rows as the push's transaction reads them, once
+// every file has moved and returned (checkStoredRows), so a row the push
+// brings back keeps its properties too.
+//
 // Derived locators are excluded because preserving an old location could point
 // to content the current reader no longer identifies. The venue's own stamps
 // are excluded too: the store hashes the block's properties, and a stamp the
 // producer never had would make the stored hash differ from the producer's on
-// every later push. Failure to read prior state does not fail the push.
-func keepUndeclaredProperties(
-	ctx context.Context,
-	deps *WorkerDeps,
-	projectID, stream, itemName string,
-	arriving []*model.Block,
-	declared []string,
-) {
+// every later push.
+func keepUndeclaredProperties(rows []*venue.StoredBlock, arriving []*model.Block, declared []string) {
 	authoritative := map[string]bool{}
 	for _, key := range declared {
 		authoritative[key] = true
@@ -869,18 +906,12 @@ func keepUndeclaredProperties(
 		}
 	}
 
-	storedRows, err := deps.ContentStore.GetBlocks(ctx, store.BlockQuery{
-		ProjectID: projectID, Stream: stream, ItemName: itemName,
-	})
-	if err != nil || len(storedRows) == 0 {
-		return
-	}
-	// Joined both ways, like the conflict check above: a block that came out of
-	// this store names its row directly, one read from a local file carries its
-	// durable identity in the structural name the store filed as source_id.
+	// Joined both ways, like the expected-hash check (checkExpectedHashes): a
+	// block that came out of this store names its row directly, and one read
+	// from a local file carries the key the store files as source_id.
 	byRowID := map[string]*venue.StoredBlock{}
 	byKey := map[string]*venue.StoredBlock{}
-	for _, row := range storedRows {
+	for _, row := range rows {
 		byRowID[row.ID] = row
 		if row.SourceID != "" {
 			byKey[row.SourceID] = row
@@ -889,8 +920,8 @@ func keepUndeclaredProperties(
 
 	for _, b := range arriving {
 		row, found := byRowID[b.ID]
-		if !found && b.Name != "" {
-			row, found = byKey[b.Name]
+		if !found {
+			row, found = byKey[convergence.BlockKey(b)]
 		}
 		if !found || row.Block == nil {
 			continue

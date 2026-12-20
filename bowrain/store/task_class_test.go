@@ -34,7 +34,7 @@ func TestCreateStampsTheClass(t *testing.T) {
 			Title: "Review fr-FR", CreatedBy: "system",
 		}
 		require.NoError(t, store.Create(ctx, task))
-		got, err := store.Get(ctx, task.ID)
+		got, err := store.Get(ctx, "ws-1", task.ID)
 		require.NoError(t, err)
 		assert.Equal(t, string(TaskClassVolume), got.Data[TaskDataClass])
 	})
@@ -45,7 +45,7 @@ func TestCreateStampsTheClass(t *testing.T) {
 			Title: "Review proposed terms", CreatedBy: "system",
 		}
 		require.NoError(t, store.Create(ctx, task))
-		got, err := store.Get(ctx, task.ID)
+		got, err := store.Get(ctx, "ws-1", task.ID)
 		require.NoError(t, err)
 		assert.Equal(t, string(TaskClassEscalation), got.Data[TaskDataClass])
 	})
@@ -59,7 +59,7 @@ func TestCreateStampsTheClass(t *testing.T) {
 			Data: map[string]string{TaskDataClass: string(TaskClassEscalation)},
 		}
 		require.NoError(t, store.Create(ctx, task))
-		got, err := store.Get(ctx, task.ID)
+		got, err := store.Get(ctx, "ws-1", task.ID)
 		require.NoError(t, err)
 		assert.Equal(t, string(TaskClassVolume), got.Data[TaskDataClass])
 	})

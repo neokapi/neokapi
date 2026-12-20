@@ -200,6 +200,10 @@ message PushResponse {
 
   // The stream the push went to.
   string stream = 19;
+
+  // What the push did, as the JSON object `kapi push --json` prints. Empty
+  // when nothing was pushed, and from a daemon older than the field.
+  string report_json = 20;
 }
 
 // ---------------------------------------------------------------------------
@@ -233,6 +237,16 @@ message PullRequest {
   // path of a bundle pointer or manifest. The daemon reads nothing from the
   // server for it. Empty pulls from the server.
   string bundle = 9;
+
+  // Set by a kapi that prints PullResponse.context. A daemon whose caller
+  // does not set it writes the context report to its own standard error.
+  bool lists_context = 10;
+
+  // The recipe collections to pull, as `--collection` names them. Empty pulls
+  // every collection. A pull that names collections writes only their files
+  // and moves nothing the checkout holds about the stream. A kapi sends it
+  // only to a daemon whose Health names the feature "pull.collections".
+  repeated string collections = 11;
 }
 
 message PullResponse {
@@ -295,6 +309,68 @@ message PullResponse {
   // than the field.
   string level = 15;
   string level_reason = 16;
+
+  // What the pull did with the project's context. Absent from a plugin older
+  // than the field, which reads no context, and for a pull that reads none:
+  // a dry run, a release tag and a published bundle.
+  ContextExchange context = 17;
+
+  // The items the pull skipped because their source file is not in the
+  // checkout, one entry per item and language.
+  repeated SkippedItem skipped = 18;
+}
+
+// SkippedItem is one item and language a pull skipped because the item's
+// source file is not in the checkout.
+message SkippedItem {
+  // The item's path, relative to the project root.
+  string item = 1;
+  // The language of the translation.
+  string language = 2;
+  // The recipe collection whose pattern covers the item; empty for content
+  // outside any named collection.
+  string collection = 3;
+  // pattern_matched_no_file: no file in the checkout matches the item's
+  // pattern. source_file_gone: other files under its pattern are present.
+  string reason = 4;
+}
+
+// What a pull did with the project's context: the rules, notes and decisions
+// the project's members share through the venue.
+message ContextExchange {
+  // Operations read from the venue that the checkout's machine did not hold.
+  int32 read = 1;
+  // Operations recorded on this machine that the venue took.
+  int32 sent = 2;
+  // Why no context was exchanged, such as a project in no workspace.
+  string skipped = 3;
+  // Why the venue's context could not be read. The command went on with the
+  // context this machine read last.
+  string not_read = 4;
+  // Why the context recorded here was not sent. A sent count of 0 alone
+  // means there was nothing to send.
+  string send_error = 5;
+  // The concepts this checkout and another member both changed.
+  repeated ContextConflict conflicts = 6;
+  // The rules files rewritten from the context read.
+  repeated RulesFileChange rules_files = 7;
+  // Why the rules files could not be refreshed.
+  string rules_files_error = 8;
+}
+
+// One concept two members changed, neither having seen the other's change.
+message ContextConflict {
+  // A term of the concept, or its id.
+  string concept = 1;
+  // The change that stands: "yours" or "theirs".
+  string kept = 2;
+}
+
+// One rules file a command created, rewrote or removed.
+message RulesFileChange {
+  // Relative to the project root, slash-separated.
+  string path = 1;
+  string action = 2;
 }
 
 // One translation a pull could not write into its file.

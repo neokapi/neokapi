@@ -154,7 +154,7 @@ open category, so recipes without the block load as before.
     { grade: "2", name: "governance axes", gloss: "product and channel from channel:" },
     { grade: "3", name: "collection", gloss: "its channel: and coordinates:" },
     { grade: "4", name: "content item", gloss: "its channel:, coordinates:, comments" },
-    { grade: "5", name: "block", gloss: "format signals, selectors, render location" },
+    { grade: "5", name: "block", gloss: "key globs and reader signals" },
   ]}
   caption="The layers a point resolves through, coarsest first. For each axis, the finest layer that sets a value is used."
 />
@@ -164,7 +164,8 @@ A point's coordinates are computed by combining these layers:
 1. the project's defaults;
 2. the axes derived from the governance resolved at the point;
 3. the collection that contains it;
-4. the content item whose path matches it.
+4. the content item whose path matches it;
+5. the channels of any matching block selectors.
 
 For each axis, the most specific layer is used. An empty value keeps the
 broader value. A blank value is an incomplete edit. If kapi treated it as an
@@ -172,70 +173,32 @@ erasure, a typo could move content off its point. Governance resolution uses
 the same item and collection, so coordinates and governance always place a
 file at the same point.
 
-Within a file, one block-level distinction exists: the comments in a file can
-have a point of their own. An item's `comments.channel`, and after it
-`defaults.comments.channel`, place a file's comments apart from the values
-that its reader extracts. A style written for code comments then applies to
-the comments of a YAML file. The values keep the voice of their own point.
+An item can give its comments a separate channel. An explicit
+`comments.channel` on the item takes precedence over the project's comment
+channel. The values in the same file keep their own voice.
 
-The block layer extends this. A block's point comes from three sources:
+For the values, a recipe selector can match a block's key or properties
+recorded by a reader. It can set local limits and place the block on one or
+more channels. A property can hold several values, one per line, and a
+selector matches it when any line matches. The `render.location` signal is
+one: it holds each place a string was seen in the running product. For example, a shared strings file can supply mobile tab
+labels and desktop menu items. A button used on both surfaces belongs to
+both points. Each check applies at the point it reports. A conflict between
+voices is visible to a reviewer.
 
-- **format signals**: key prefixes, JSON paths, XLIFF attributes and
-  design-tool frames that already indicate where a string ships;
-- **recipe selectors** inside a content item, which place the matching blocks
-  of a file;
-- **render locations** that a connector reports: where a string was seen in
-  the running product.
+A producer has to write one translation for a shared block. With one
+placement it uses the voice and terms of that point. With several it uses
+the file's voice, respects the strictest placement limits and keeps the
+term rules and protected spans that apply across the placements. With no
+placement it uses the file's governance. Selector order cannot choose a
+different voice.
 
-A block may be at **several points**. For example, one key in a shared
-strings file can ship on mobile and on desktop. Hard limits are then combined
-by taking the strictest one. A voice or term conflict between the points is
-reported. kapi never resolves it silently by choosing one.
-
-A **span never has a point**. Text that ships on its own (a tooltip, a button
-label, an alert) is its own block. The reader or a recipe selector splits it
-out. A span inside a block has facts about its words, described below.
-
-Recipe selectors and format signals are implemented. A content item's
-`blocks:` list matches blocks by key glob and by signal
-(`project.BlockSelector`). A signal is a block property that a reader or
-connector records, such as Android's `androidxml.product`, XLIFF's `restype`
-or a Figma text's `figma.frame`. A selector's `signals:` match it by glob.
-Key prefixes and JSON paths are part of the block's key, so `keys:` covers
-them. A selector's `channels:` place the matching blocks at their own points
-(`project.BlockPlacements`). Each is resolved as the item's point, with the
-selector's channel taking precedence over the item's
-(`GovernancePoint.Channel`). A selector's `constraints:` set the slot kind and
-hard limits of its blocks. If two selectors match a block, the strictest
-constraint of the two applies (`constraint.AtBlock`). The point's fingerprint
-includes the selectors. The check evaluates a placed block at each of its
-points and states the point on every finding. It reports
-`voice.points-conflict` when the points bind different voice profiles.
-
-The producers (translate by an AI or an MT engine, and recycle) draft and
-stamp a placed block under the governance of its point. The host passes each
-placement's voice profile, term rules, constraint and point into the step as
-`placements`. `profile.PlacedAt` chooses per block:
-
-- for a block that no selector places: the file's own governance;
-- for a block that one selector places: the placement's governance;
-- for a block at several points: the file's own voice and point, the
-  strictest of the placements' constraints, and every term rule and
-  keep_span rule in force at any of its points.
-
-The draft's origin records the voice it was drafted under. The staleness gate
-and a recorded decision recompute a block's context through the same
-function. A draft is therefore checked against the governance it was made
-under. The AI producer never puts blocks from two points in one batch.
-
-:::note[Decided, not yet built]
-Render locations as a point source are not implemented: no connector reports
-where a string was seen in the running product. A connector that does this
-will record the location as a block property, and a selector's `signals:`
-will place the block by it (#4244). A hosted venue computes one governance
-fingerprint per document or collection. It does not recompute a placed
-block's context. Tracked in #4251.
-:::
+A draft records its governing context. A checkout and a server with
+the same governance document and context must agree on the fingerprint
+for a block in a given language. Review and the staleness check resolve
+the block again, so a mobile rule can affect a shared button without
+changing a desktop-only item beside it. A span inside a block carries facts
+about the words. Text that ships independently needs its own block.
 
 ### Point, span facts and governance {#three-levels-point-span-facts-governance}
 
@@ -394,7 +357,7 @@ the recipe governance that a push sends. A channel's surface and a content
 item's kind and hard limits therefore apply in the server's check, its
 translate prompt and its review context. The surface profiles and the
 allowance reach the server in the project's operation log, in the same way
-as the voice profiles. The op-log projector folds them for a venue that has
+as the voice profiles. The op-log projector folds them for a server that has
 the log and no store. If a server attaches no profiles, it resolves a surface
 as a coordinate with no guidance and no allowance.
 
@@ -529,3 +492,4 @@ unit counts as not governed.
 ## Implementation notes {#implementation-notes}
 
 - [kapi.yaml project file](../../implementation/context/kapi-project-file.md): the schema, struct listings and validation rules.
+- [Block placement](../../implementation/context/block-placement.md) follows a shared label from its selectors to the fingerprint recorded at review.

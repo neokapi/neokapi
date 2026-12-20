@@ -55,24 +55,12 @@ func WalkInline(runs []model.Run, sink InlineSink) {
 	}
 }
 
-// pluralBranch returns the "other" plural form, or the first form present.
+// pluralBranch returns the "other" plural form, or the first form in sorted order.
 func pluralBranch(p *model.PluralRun) []model.Run {
-	if form, ok := p.Forms[model.PluralOther]; ok {
-		return form
-	}
-	for _, form := range p.Forms {
-		return form
-	}
-	return nil
+	return p.DefaultForm()
 }
 
-// selectBranch returns the "other" select case, or the first case present.
+// selectBranch returns the "other" select case, or the first case in sorted order.
 func selectBranch(s *model.SelectRun) []model.Run {
-	if c, ok := s.Cases["other"]; ok {
-		return c
-	}
-	for _, c := range s.Cases {
-		return c
-	}
-	return nil
+	return s.DefaultCase()
 }

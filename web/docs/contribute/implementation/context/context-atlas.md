@@ -157,6 +157,10 @@ the host adds a note for each shape file it did not read.
 
 ### Records {#records}
 
+The [atlas](https://github.com/neokapi/neokapi/blob/main/host/contextatlas.go)
+uses the [operation wire types](context-operations.md#the-record) for
+actors and evidence.
+
 ```go
 type AtlasRecord struct {
     ID          string               `json:"id"`
@@ -169,8 +173,8 @@ type AtlasRecord struct {
     ValidTo     *time.Time           `json:"valid_to,omitempty"`
     History     []AtlasState         `json:"history"`  // time order
     Short       string               `json:"short,omitempty"`
-    Actor       *contextop.Actor     `json:"actor,omitempty"`
-    Evidence    []contextop.Evidence `json:"evidence,omitempty"`
+    Actor       *optypes.Actor       `json:"actor,omitempty"`
+    Evidence    []optypes.Evidence   `json:"evidence,omitempty"`
     Text        string               `json:"text,omitempty"`
     Scope       string               `json:"scope,omitempty"`
     ContestedBy []string             `json:"contested_by,omitempty"`
@@ -235,7 +239,7 @@ type AtlasEvent struct {
     Effective *time.Time       `json:"effective,omitempty"` // effective clock when it differs
     Kind      string           `json:"kind"`                // an operation kind | term-added | window-opens | window-closes
     Record    string           `json:"record,omitempty"`    // the record it bears on
-    Actor     *contextop.Actor `json:"actor,omitempty"`
+    Actor     *optypes.Actor   `json:"actor,omitempty"`
     Label     string           `json:"label,omitempty"`
 }
 ```
@@ -376,19 +380,16 @@ drawing. Containment comes from the `within` and `of` declarations.
 
 ## Navigation from the atlas {#navigation-from-the-atlas}
 
-:::note[Decided, not yet built]
-Navigation from an atlas record. Tracked in #4056.
-:::
+The atlas lists records at points and includes their histories. The
+document contains no links between records. A caller can request links
+separately through [context navigation](https://github.com/neokapi/neokapi/blob/main/core/contextnav/neighbours.go).
+For example, given a concept id, ask for the concept's neighbours to find
+blocks using its terms. Ask for an explanation of a block to see how its
+file inherits governance. A decision has its own decision context.
 
-The atlas is a flat set of records. Each record is at a point and includes its
-history, and the document contains no relation between two records. The
-navigation questions of
 [Context retrieval](/contribute/architecture/context/retrieval#navigating-the-graph)
-supply the relations. A view that draws the atlas calls **neighbours** for the
-record a person selects, and draws its typed one-hop links (a term's blocks, a
-rule's concept, a content cell's decisions). **explain** and **decision
-context** return details for a block or a decision reached that way. The mapping onto the stores is in
-[Note: Context graph](context-graph.md#navigation-over-the-graph).
+defines the questions. [Context graph](context-graph.md#navigation-over-the-graph)
+maps supported nodes and queries to the stores.
 
 ## Cost {#cost}
 

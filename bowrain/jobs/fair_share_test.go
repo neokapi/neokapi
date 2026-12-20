@@ -52,9 +52,9 @@ func (f *shareFixture) run(workspace string, n int) {
 // claim claims id under share.
 func (f *shareFixture) claim(id string, share float64) (claimed, held bool) {
 	f.t.Helper()
-	claimed, held, _, err := f.store.ClaimJobWithinShare(f.t.Context(), id, share)
+	got, err := f.store.ClaimJobWithinShare(f.t.Context(), id, share)
 	require.NoError(f.t, err)
-	return claimed, held
+	return got.Claimed, got.Held
 }
 
 // A workspace with nobody else waiting is never held, however many of its
@@ -277,4 +277,159 @@ func TestWorker_SecondWorkspaceIsNotStarvedByABurst(t *testing.T) {
 	assert.Zero(t, failed, "every job completes")
 	assert.Zero(t, attempts, "a hold spends no attempt")
 	assert.Zero(t, deferrals, "a hold spends no deferral")
+}
+
+// age makes id look queued, and never sent again, ago.
+func (f *shareFixture) age(id string, ago time.Duration) {
+	f.t.Helper()
+	_, err := f.store.(*jobStore).db.ExecContext(f.t.Context(),
+		`UPDATE translation_jobs SET updated_at = NOW() - make_interval(secs => $2), resent_at = NULL WHERE id = $1`,
+		id, ago.Seconds())
+	require.NoError(f.t, err)
+}
+
+// resentAt reads id's resent_at; zero when it is NULL.
+func (f *shareFixture) resentAt(id string) time.Time {
+	f.t.Helper()
+	var at *time.Time
+	require.NoError(f.t, f.store.(*jobStore).db.QueryRowContext(f.t.Context(),
+		`SELECT resent_at FROM translation_jobs WHERE id = $1`, id).Scan(&at))
+	if at == nil {
+		return time.Time{}
+	}
+	return *at
+}
+
+// A waiting job that has not been seen for a while may have no message. The
+// claim it holds names it to be sent again, once: after that it is seen.
+func TestClaimWithinShare_UnseenWaiterIsSentAgain(t *testing.T) {
+	f := newShareFixture(t)
+	ctx := t.Context()
+	f.run("alpha", 2)
+	alphaNext := f.queue("alpha")
+	beta := f.queue("beta")
+	f.age(beta, 10*time.Minute)
+
+	got, err := f.store.ClaimJobWithinShare(ctx, alphaNext, 0.5)
+	require.NoError(t, err)
+	assert.True(t, got.Held, "beta still waits, so alpha is held")
+	assert.Equal(t, beta, got.Resend, "beta has not been seen for longer than the window")
+	assert.False(t, f.resentAt(beta).IsZero())
+
+	got, err = f.store.ClaimJobWithinShare(ctx, alphaNext, 0.5)
+	require.NoError(t, err)
+	assert.True(t, got.Held)
+	assert.Empty(t, got.Resend, "beta was just sent again")
+}
+
+// A waiting job seen within the window is not sent again.
+func TestClaimWithinShare_SeenWaiterIsNotSentAgain(t *testing.T) {
+	f := newShareFixture(t)
+	f.run("alpha", 2)
+	f.queue("beta")
+	got, err := f.store.ClaimJobWithinShare(t.Context(), f.queue("alpha"), 0.5)
+	require.NoError(t, err)
+	assert.True(t, got.Held)
+	assert.Empty(t, got.Resend)
+}
+
+// A held job records that its message is sent again, so a held backlog stays
+// seen however long ago it was queued: it holds the other workspace's claims
+// in turn, and the stale-job sweeper does not send it again.
+func TestClaimWithinShare_HeldJobStaysSeen(t *testing.T) {
+	f := newShareFixture(t)
+	ctx := t.Context()
+	f.run("alpha", 2)
+	alphaNext := f.queue("alpha")
+	f.age(alphaNext, 30*time.Minute)
+	f.queue("beta")
+
+	_, held := f.claim(alphaNext, 0.5)
+	require.True(t, held)
+	assert.False(t, f.resentAt(alphaNext).IsZero(), "the hold is recorded")
+
+	// Beta now runs three to alpha's two: alpha's held job, queued long ago,
+	// holds beta's next claim as a seen waiter, and nothing is sent again.
+	f.run("beta", 3)
+	got, err := f.store.ClaimJobWithinShare(ctx, f.queue("beta"), 0.5)
+	require.NoError(t, err)
+	assert.True(t, got.Held)
+	assert.Empty(t, got.Resend)
+
+	requeued, _, err := f.store.SweepStaleProcessing(ctx, 15*time.Minute, 5)
+	require.NoError(t, err)
+	assert.NotContains(t, requeued, alphaNext, "a held job's message is moving; the sweeper leaves it")
+}
+
+// A queued job queued and never sent again before the cutoff is swept, as a
+// job whose enqueue failed must be.
+func TestSweepStaleProcessing_SendsAnUnseenQueuedJobAgain(t *testing.T) {
+	f := newShareFixture(t)
+	stranded := f.queue("alpha")
+	f.age(stranded, 30*time.Minute)
+	fresh := f.queue("alpha")
+
+	requeued, _, err := f.store.SweepStaleProcessing(t.Context(), 15*time.Minute, 5)
+	require.NoError(t, err)
+	assert.Contains(t, requeued, stranded)
+	assert.NotContains(t, requeued, fresh)
+}
+
+// A burst runs while another workspace's job sits queued with no message at
+// all. The burst's claims send that job again, so every job completes. Without
+// that the job would wait for the stale-job sweeper, which this test does not
+// run, and hold the burst at half the loops meanwhile.
+func TestWorker_AJobWithNoMessageDoesNotHoldABurst(t *testing.T) {
+	const burst = 16
+	f := newBillingWorkerFixture(t)
+	ctx := t.Context()
+	f.deps.Platform = &PlatformProviderConfig{Provider: "pseudo-ai", BaseURL: "latency=fast&seed=11"}
+	f.deps.Concurrency = 4
+	f.deps.ShareHoldDelay = 100 * time.Millisecond
+	for _, ws := range []string{"ws-alpha", "ws-beta"} {
+		require.NoError(t, f.billing.GrantCredits(ctx, ws, 50_000_000, billing.SourcePlan))
+	}
+	q := NewChannelQueue(burst + 8)
+	f.deps.Queue = q
+	create := func(ws string, i int) string {
+		item := fmt.Sprintf("%s-%02d.json", ws, i)
+		f.seedChunkedItem(t, item, 6)
+		job := f.chunkedJob(fmt.Sprintf("job-nomsg-%s-%02d", ws, i), ws, item)
+		job.WorkspaceSlug = ws
+		require.NoError(t, f.deps.JobStore.CreateJob(ctx, job))
+		return job.ID
+	}
+	status := func(id string) JobStatus {
+		got, err := f.deps.JobStore.GetJob(ctx, id)
+		require.NoError(t, err)
+		return got.Status
+	}
+	notDone := func() int {
+		var n int
+		require.NoError(t, f.db.QueryRowContext(ctx,
+			`SELECT count(*) FROM translation_jobs WHERE id LIKE 'job-nomsg-%' AND status <> 'completed'`).Scan(&n))
+		return n
+	}
+
+	// Beta's job was written but its message never sent, long ago.
+	stranded := create("ws-beta", 0)
+	_, err := f.db.ExecContext(ctx,
+		`UPDATE translation_jobs SET updated_at = NOW() - interval '10 minutes' WHERE id = $1`, stranded)
+	require.NoError(t, err)
+	for i := range burst {
+		require.NoError(t, q.Enqueue(ctx, create("ws-alpha", i)))
+	}
+
+	runCtx, cancel := context.WithCancel(ctx)
+	done := make(chan error, 1)
+	go func() { done <- RunWorkerWithDeps(runCtx, f.deps) }()
+	deadline := time.Now().Add(90 * time.Second)
+	for notDone() > 0 {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out with %d jobs not completed; beta's job is %s", notDone(), status(stranded))
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	cancel()
+	require.ErrorIs(t, <-done, context.Canceled)
 }

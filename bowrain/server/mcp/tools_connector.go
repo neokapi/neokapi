@@ -48,10 +48,7 @@ func (s *MCPServer) handleConnectorPull(ctx context.Context, req *mcp.CallToolRe
 	if input.ProjectID == "" {
 		return nil, connectorPullOutput{}, errors.New("project_id is required")
 	}
-	if err := s.authorizeWorkspace(ctx, req, input.WorkspaceID); err != nil {
-		return nil, connectorPullOutput{}, err
-	}
-	projectID, err := s.authorizeProject(ctx, req, input.ProjectID)
+	ctx, projectID, err := s.authorizeProjectIn(ctx, toolCall(req, "connector_pull"), input.WorkspaceID, input.ProjectID)
 	if err != nil {
 		return nil, connectorPullOutput{}, err
 	}
@@ -86,10 +83,7 @@ func (s *MCPServer) handleConnectorPush(ctx context.Context, req *mcp.CallToolRe
 	if input.ProjectID == "" {
 		return nil, connectorPushOutput{}, errors.New("project_id is required")
 	}
-	if err := s.authorizeWorkspace(ctx, req, input.WorkspaceID); err != nil {
-		return nil, connectorPushOutput{}, err
-	}
-	projectID, err := s.authorizeProject(ctx, req, input.ProjectID)
+	ctx, projectID, err := s.authorizeProjectIn(ctx, toolCall(req, "connector_push"), input.WorkspaceID, input.ProjectID)
 	if err != nil {
 		return nil, connectorPushOutput{}, err
 	}
@@ -121,7 +115,8 @@ func (s *MCPServer) handleConnectorStatus(ctx context.Context, req *mcp.CallTool
 	if input.ConnectorID == "" {
 		return nil, connectorStatusOutput{}, errors.New("connector_id is required")
 	}
-	if err := s.authorizeWorkspace(ctx, req, input.WorkspaceID); err != nil {
+	ctx, err := s.authorizeWorkspace(ctx, toolCall(req, "connector_status"), input.WorkspaceID)
+	if err != nil {
 		return nil, connectorStatusOutput{}, err
 	}
 

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"slices"
 	"strings"
@@ -213,7 +214,7 @@ func (s *PostgresStore) DeleteProject(ctx context.Context, id string) error {
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		return fmt.Errorf("project %s not found", id)
+		return fmt.Errorf("project %s not found: %w", id, sql.ErrNoRows)
 	}
 
 	// Most of the project's content goes with it on the projects foreign key.
@@ -240,7 +241,7 @@ func (s *PostgresStore) ArchiveProject(ctx context.Context, id string) error {
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		return fmt.Errorf("project %s not found", id)
+		return fmt.Errorf("project %s not found: %w", id, sql.ErrNoRows)
 	}
 	return nil
 }
@@ -254,7 +255,7 @@ func (s *PostgresStore) RestoreProject(ctx context.Context, id string) error {
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		return fmt.Errorf("project %s not found", id)
+		return fmt.Errorf("project %s not found: %w", id, sql.ErrNoRows)
 	}
 	return nil
 }
@@ -548,6 +549,7 @@ func storeItemTx(ctx context.Context, tx Runner, projectID, stream string, item 
 			block_index=EXCLUDED.block_index, preview_html=EXCLUDED.preview_html,
 			properties=EXCLUDED.properties,
 			collection_id=COALESCE(NULLIF($10::text, ''), NULLIF(items.collection_id, ''), EXCLUDED.collection_id),
+			retired_at=NULL,
 			updated_at=EXCLUDED.updated_at`,
 		item.ID, projectID, stream, item.Name, item.Format, item.ItemType,
 		item.BlockIndex, item.PreviewHTML, string(propsJSON), item.CollectionID, now, now,
@@ -562,7 +564,7 @@ func (s *PostgresStore) GetItem(ctx context.Context, projectID, stream, itemName
 	stream = storeutil.DefaultStream(stream)
 	row := s.db.QueryRowContext(ctx,
 		`SELECT id, project_id, name, format, item_type, block_index, preview_html, properties, collection_id, created_at, updated_at
-		 FROM items WHERE project_id=$1 AND stream=$2 AND name=$3`, projectID, stream, itemName)
+		 FROM items WHERE project_id=$1 AND stream=$2 AND name=$3 AND `+itemIsLive, projectID, stream, itemName)
 	return scanItemPg(row)
 }
 
@@ -570,7 +572,7 @@ func (s *PostgresStore) ListItems(ctx context.Context, projectID, stream string)
 	stream = storeutil.DefaultStream(stream)
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT id, project_id, name, format, item_type, block_index, preview_html, properties, collection_id, created_at, updated_at
-		 FROM items WHERE project_id=$1 AND stream=$2 ORDER BY name`, projectID, stream)
+		 FROM items WHERE project_id=$1 AND stream=$2 AND `+itemIsLive+` ORDER BY name`, projectID, stream)
 	if err != nil {
 		return nil, fmt.Errorf("list items: %w", err)
 	}
@@ -588,17 +590,14 @@ func (s *PostgresStore) ListItems(ctx context.Context, projectID, stream string)
 }
 
 func (s *PostgresStore) DeleteItem(ctx context.Context, projectID, stream, itemName string) error {
-	tx, err := s.db.BeginTx(ctx, nil)
+	// Held exclusively, as a push holds it, so block writes on the stream
+	// finish before the removal or wait for it (see lockStream).
+	tx, err := beginStreamWrite(ctx, s.db, projectID, stream, true)
 	if err != nil {
-		return fmt.Errorf("begin tx: %w", err)
+		return err
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	// Held exclusively, as a push holds it, so block writes on the stream
-	// finish before the removal or wait for it (see lockStream).
-	if err := lockStream(ctx, tx, projectID, stream, true); err != nil {
-		return err
-	}
 	if err := deleteItemTx(ctx, tx, projectID, stream, itemName); err != nil {
 		return err
 	}
@@ -630,7 +629,7 @@ func deleteItemTx(ctx context.Context, tx Runner, projectID, stream, itemName st
 		`SELECT id FROM items WHERE project_id=$1 AND stream=$2 AND name=$3 FOR UPDATE`,
 		projectID, stream, itemName).Scan(&itemID)
 	if errors.Is(err, sql.ErrNoRows) {
-		return fmt.Errorf("item %q not found in project %s", itemName, projectID)
+		return fmt.Errorf("item %q not found in project %s: %w", itemName, projectID, err)
 	}
 	if err != nil {
 		return fmt.Errorf("look up item %q: %w", itemName, err)
@@ -650,6 +649,19 @@ func deleteItemTx(ctx context.Context, tx Runner, projectID, stream, itemName st
 		`DELETE FROM blocks WHERE project_id=$1 AND stream=$2 AND item_name=$3`,
 		projectID, stream, itemName); err != nil {
 		return fmt.Errorf("delete item blocks: %w", err)
+	}
+	// An item deleted on purpose leaves nothing behind that was retired with
+	// it.
+	if stream == mainStream {
+		retired, err := stringColumn(ctx, tx,
+			`SELECT id FROM blocks WHERE project_id=$1 AND stream=$2 AND item_name=$3`,
+			projectID, platstore.StreamRetired, itemName)
+		if err != nil {
+			return fmt.Errorf("read the retired blocks of %q: %w", itemName, err)
+		}
+		if err := deleteBlocksTx(ctx, tx, projectID, platstore.StreamRetired, retired); err != nil {
+			return err
+		}
 	}
 
 	var holdsDecisions bool
@@ -726,6 +738,88 @@ func renameItemTx(ctx context.Context, tx Runner, projectID, stream, itemID, new
 		projectID, stream, itemID, oldName, newName); err != nil {
 		return fmt.Errorf("relabel the source proposals of %q: %w", newName, err)
 	}
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE assets SET item_name=$4 WHERE project_id=$1 AND stream=$2 AND item_name=$3`,
+		projectID, stream, oldName, newName); err != nil {
+		return fmt.Errorf("move the assets of %q to %q: %w", oldName, newName, err)
+	}
+	return moveRecordsByPathTx(ctx, tx, projectID, stream, oldName, newName)
+}
+
+// moveRecordsByPathTx moves the records that name an item by its path alone:
+// who wrote each translation by hand, the decisions waiting for main to hold
+// their content, and which blocks an extraction has read. Where the new path
+// has a record of the same thing, the moving file's stands, except that of two
+// waiting decisions the later one does (movePendingCarriesTx).
+//
+// The last two name a path on main and have no stream, so they move when main
+// does. A job keeps the path it was queued for, and a tag the paths it was
+// taken at.
+func moveRecordsByPathTx(ctx context.Context, tx Runner, projectID, stream, oldName, newName string) error {
+	const onStream = ` AND r.stream=$4`
+	records := []struct{ what, table, scope, same string }{
+		{"writers", "edition_writers", onStream, "m.stream=r.stream AND m.unit=r.unit AND m.variant=r.variant"},
+		{"scanned blocks", "extraction_scanned_blocks", "", "m.settings=r.settings AND m.block_key=r.block_key"},
+	}
+	for _, rec := range records {
+		args := []any{projectID, oldName, newName}
+		if rec.scope == onStream {
+			args = append(args, stream)
+		} else if stream != storeutil.DefaultStream("") {
+			continue
+		}
+		drop := `DELETE FROM ` + rec.table + ` r USING ` + rec.table + ` m
+			 WHERE r.project_id=$1 AND r.item_name=$3` + rec.scope + `
+			   AND m.project_id=r.project_id AND m.item_name=$2 AND ` + rec.same
+		if _, err := tx.ExecContext(ctx, drop, args...); err != nil {
+			return fmt.Errorf("clear the %s at %q: %w", rec.what, newName, err)
+		}
+		move := `UPDATE ` + rec.table + ` r SET item_name=$3
+			 WHERE r.project_id=$1 AND r.item_name=$2` + rec.scope
+		if _, err := tx.ExecContext(ctx, move, args...); err != nil {
+			return fmt.Errorf("move the %s of %q to %q: %w", rec.what, oldName, newName, err)
+		}
+	}
+	if stream == storeutil.DefaultStream("") {
+		return movePendingCarriesTx(ctx, tx, projectID, oldName, newName)
+	}
+	return nil
+}
+
+// movePendingCarriesTx moves the decisions waiting on a file of main to its new
+// path. Each is a reviewer's verdict with the time they gave it, so where both
+// paths have one on the same translation the later one stands, and of two
+// given at the same time the one that does not approve. The other is logged
+// and goes. A moved record is a new row, stamped with the time it moved and
+// unclaimed, as one held again is: records held together have one held_at, and
+// a pass that claimed the record dropped here must not take this one for it
+// (StandingPendingCarries, SettlePendingCarries).
+func movePendingCarriesTx(ctx context.Context, tx Runner, projectID, oldName, newName string) error {
+	const rank = `(%[1]s.reviewed_at, (%[1]s.review_state <> '` + venue.ReviewStateApproved + `')::int, (%[1]s.item_name = $2)::int)`
+	rows, err := tx.QueryContext(ctx,
+		`DELETE FROM overlay_pending_carries d USING overlay_pending_carries k
+		 WHERE d.project_id=$1 AND k.project_id=$1 AND k.unit=d.unit AND k.variant=d.variant
+		   AND ((d.item_name=$2 AND k.item_name=$3) OR (d.item_name=$3 AND k.item_name=$2))
+		   AND `+fmt.Sprintf(rank, "k")+` > `+fmt.Sprintf(rank, "d")+`
+		 RETURNING `+qualified("d", pendingCarryColumns),
+		projectID, oldName, newName)
+	if err != nil {
+		return fmt.Errorf("settle the pending decisions at %q: %w", newName, err)
+	}
+	dropped, err := scanPendingCarries(rows)
+	if err != nil {
+		return fmt.Errorf("settle the pending decisions at %q: %w", newName, err)
+	}
+	for _, c := range dropped {
+		slog.InfoContext(ctx, "overlay: a decision was not carried onto main",
+			"project", projectID, "stream", c.Overlay, "item", c.ItemName, "unit", c.Unit, "variant", c.Variant,
+			"reason", "the file moved to "+newName+", where a later decision on the same translation stands")
+	}
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE overlay_pending_carries SET item_name=$3, held_at=now(), claimed_until=NULL WHERE project_id=$1 AND item_name=$2`,
+		projectID, oldName, newName); err != nil {
+		return fmt.Errorf("move the pending decisions of %q to %q: %w", oldName, newName, err)
+	}
 	return nil
 }
 
@@ -735,7 +829,8 @@ func renameItemTx(ctx context.Context, tx Runner, projectID, stream, itemID, new
 // decisions recorded on it, and a later move can bring a file back to that
 // path. The moving item keeps its identity, because it holds the current
 // content and approvals. The occupant's decisions move onto it for every unit
-// the mover has none for; where both hold one, the mover's stands. The
+// the mover has none for; where both hold one, the mover's stands, unless the
+// occupant's is a later verdict on the same wording (keepLaterVerdictsTx). The
 // occupant's source proposals and assets move with them, its check tallies are
 // dropped (they are recomputed), and the occupant's row goes.
 //
@@ -762,6 +857,10 @@ func foldEmptyOccupantTx(ctx context.Context, tx Runner, projectID, stream, item
 		return fmt.Errorf("rename item %s to %q: item %s still holds content there", itemID, newName, occupant)
 	}
 
+	later, err := keepLaterVerdictsTx(ctx, tx, projectID, stream, itemID, occupant, newName)
+	if err != nil {
+		return err
+	}
 	steps := []struct {
 		what string
 		sql  string
@@ -807,14 +906,77 @@ func foldEmptyOccupantTx(ctx context.Context, tx Runner, projectID, stream, item
 			return fmt.Errorf("fold the empty item %s at %q into %s: %s: %w", occupant, newName, itemID, st.what, err)
 		}
 	}
+	// The verdicts that replaced the mover's now say what status its
+	// translations have.
+	now := time.Now().UTC()
+	for _, d := range later {
+		var blockID, revision string
+		err := tx.QueryRowContext(ctx,
+			`SELECT id, source_revision FROM blocks WHERE project_id=$1 AND stream=$2 AND item_id=$3 AND source_id=$4`,
+			projectID, stream, itemID, d.Unit).Scan(&blockID, &revision)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("read the block of decision %s/%s: %w", d.Unit, d.Variant, err)
+		}
+		if err := projectDecisionTx(ctx, tx, projectID, stream, blockID, revision, d, now); err != nil {
+			return err
+		}
+	}
 	return nil
+}
+
+// keepLaterVerdictsTx takes out the mover's record of every unit on which the
+// occupant holds a verdict on the same wording that replaces it, and returns
+// those verdicts, which then move onto the mover. The wording is the same when
+// both records are about one translation of one source; a rejection that names
+// no source is about the translation alone. The order is
+// platstore.Verdict.Replaces: by verdict_at, the server's time of each verdict,
+// the later stands, and of two given at the same time the one that does not
+// approve. Where either time is unknown, the occupant's rejection replaces the
+// mover's approval and nothing else does. The mover's record goes into the
+// block history as superseded.
+func keepLaterVerdictsTx(ctx context.Context, tx Runner, projectID, stream, mover, occupant, newName string) ([]venue.UnitDecision, error) {
+	const beats = `o.project_id=$1 AND o.stream=$2 AND o.item_id=$4
+		  AND m.project_id=$1 AND m.stream=$2 AND m.item_id=$3 AND m.unit=o.unit AND m.variant=o.variant
+		  AND o.revision <> '' AND o.revision = m.revision
+		  AND (o.basis = m.basis OR (o.basis = '' AND o.review_state = '` + venue.ReviewStateRejected + `'))
+		  AND o.review_state IN ('` + venue.ReviewStateApproved + `', '` + venue.ReviewStateRejected + `')
+		  AND CASE WHEN o.verdict_at IS NOT NULL AND m.verdict_at IS NOT NULL
+		      THEN o.verdict_at > m.verdict_at
+		           OR (o.verdict_at = m.verdict_at AND o.review_state <> '` + venue.ReviewStateApproved + `'
+		               AND m.review_state = '` + venue.ReviewStateApproved + `')
+		      ELSE o.review_state = '` + venue.ReviewStateRejected + `' AND m.review_state = '` + venue.ReviewStateApproved + `'
+		      END`
+	later, err := queryUnitDecisions(ctx, tx, projectID, stream,
+		`SELECT `+qualified("o", unitDecisionColumns)+` FROM unit_decisions o, unit_decisions m WHERE `+beats,
+		projectID, stream, mover, occupant)
+	if err != nil || len(later) == 0 {
+		return nil, err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO block_history
+			(project_id, block_id, locale, change_type, text, origin, author, edit_reason, stream, created_at)
+		SELECT m.project_id, b.id, m.variant, 'decision_superseded', '', m.review_state, m.decided_by,
+			'superseded: a later decision on this translation was recorded at ' || $5 || ', where the file moved',
+			m.stream, NOW()
+		FROM unit_decisions o, unit_decisions m
+		JOIN blocks b ON b.project_id=m.project_id AND b.stream=m.stream AND b.item_id=m.item_id AND b.source_id=m.unit
+		WHERE `+beats, projectID, stream, mover, occupant, newName); err != nil {
+		return nil, fmt.Errorf("record the decisions a later one at %q replaces: %w", newName, err)
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM unit_decisions m USING unit_decisions o WHERE `+beats,
+		projectID, stream, mover, occupant); err != nil {
+		return nil, fmt.Errorf("drop the decisions a later one at %q replaces: %w", newName, err)
+	}
+	return later, nil
 }
 
 func (s *PostgresStore) GetItemByID(ctx context.Context, projectID, stream, itemID string) (*platstore.Item, error) {
 	stream = storeutil.DefaultStream(stream)
 	row := s.db.QueryRowContext(ctx,
 		`SELECT id, project_id, name, format, item_type, block_index, preview_html, properties, collection_id, created_at, updated_at
-		 FROM items WHERE project_id=$1 AND stream=$2 AND id=$3`, projectID, stream, itemID)
+		 FROM items WHERE project_id=$1 AND stream=$2 AND id=$3 AND `+itemIsLive, projectID, stream, itemID)
 	return scanItemPg(row)
 }
 
@@ -1025,17 +1187,14 @@ func setBlockOrderTx(ctx context.Context, tx Runner, projectID, stream, itemName
 
 func (s *PostgresStore) storeBlocks(ctx context.Context, projectID, stream, itemName string, blocks []*model.Block, wb *storeutil.WriteBack) error {
 	ctx, lapses := s.collectLapses(ctx)
-	tx, err := s.db.BeginTx(ctx, nil)
+	// Shared with other block writes, and taken before any row, so a push
+	// applying to the stream commits first or waits for this write to.
+	tx, err := beginStreamWrite(ctx, s.db, projectID, stream, false)
 	if err != nil {
-		return fmt.Errorf("begin tx: %w", err)
+		return err
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	// Shared with other block writes, and taken before any row, so a push
-	// applying to the stream commits first or waits for this write to.
-	if err := lockStream(ctx, tx, projectID, stream, false); err != nil {
-		return err
-	}
 	if err := storeBlocksTx(ctx, tx, projectID, stream, itemName, blocks, wb); err != nil {
 		return err
 	}
@@ -1075,6 +1234,14 @@ func storeBlocksTx(ctx context.Context, tx Runner, projectID, stream, itemName s
 	// writing a parsed item back) hands back the internal ID. Treated as a new
 	// caller ID, it would mint a second row for stored content, with two rows
 	// sharing a content_hash (#1527).
+	//
+	// Content that arrives at a path whose file was retired takes the retired
+	// rows back first, so the maps below find them (returnItemTx).
+	if stream == mainStream && itemName != "" {
+		if _, err := returnItemTx(ctx, tx, projectID, itemName, blocks); err != nil {
+			return err
+		}
+	}
 	existingSourceIDs := map[string]string{} // caller/source id → internal id
 	internalSourceIDs := map[string]string{} // internal id → its source id
 	// The item's durable identity, recorded on every block so a rename moves the
@@ -1460,8 +1627,11 @@ func (s *PostgresStore) GetBlock(ctx context.Context, projectID, stream, blockID
 			source_revision, source_json, properties, overlays, stored_at, updated_at
 		 FROM blocks WHERE project_id=$1 AND stream=$2 AND id=$3`, projectID, stream, blockID)
 	sb, err := scanStoredBlockPg(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("block %s not found in project %s stream %s: %w", blockID, projectID, stream, err)
+	}
 	if err != nil {
-		return nil, fmt.Errorf("block %s not found in project %s stream %s", blockID, projectID, stream)
+		return nil, fmt.Errorf("read block %s: %w", blockID, err)
 	}
 	if err := HydrateOverlays(ctx, s.db.DB, "pg", projectID, stream, []*venue.StoredBlock{sb}); err != nil {
 		return nil, err
@@ -1680,13 +1850,17 @@ func BlockOrderSQL(ord platstore.BlockOrdering) string {
 
 func (s *PostgresStore) GetBlocks(ctx context.Context, query platstore.BlockQuery) ([]*venue.StoredBlock, error) {
 	defer observe.StartSpan(ctx, "db.query", "store.GetBlocks "+blockScope(query))()
+	return getBlocksOn(ctx, s.db, query)
+}
+
+// getBlocksOn is GetBlocks on q, which is the pool or one transaction.
+func getBlocksOn(ctx context.Context, q Runner, query platstore.BlockQuery) ([]*venue.StoredBlock, error) {
 
 	f := pgBlockFilter(query, true)
 
 	// Constant skeleton + rendered fragments that carry $N placeholders only;
 	// every value binds through args. Limit and offset are ints, formatted.
-	const skeleton = `SELECT b.id, b.project_id, b.item_name, b.source_id, b.name, b.type, b.mime_type, b.translatable,
-			b.content_hash, b.context_hash, b.source_revision, b.source_json, b.properties, b.overlays, b.stored_at, b.updated_at
+	const skeleton = `SELECT ` + storedBlockColumns + `
 		 FROM blocks b %s WHERE %s ORDER BY %s%s`
 	// A keyset page is walked by id, so it stays ordered by id whatever the
 	// caller asked for. See BlockQuery.Order and OrderingOf.
@@ -1700,7 +1874,7 @@ func (s *PostgresStore) GetBlocks(ctx context.Context, query platstore.BlockQuer
 		page += fmt.Sprintf(" OFFSET %d", query.Offset)
 	}
 
-	rows, err := s.db.QueryContext(ctx, fmt.Sprintf(skeleton, f.join, f.where, order, page), f.args...)
+	rows, err := q.QueryContext(ctx, fmt.Sprintf(skeleton, f.join, f.where, order, page), f.args...)
 	if err != nil {
 		return nil, fmt.Errorf("query blocks: %w", err)
 	}
@@ -1723,7 +1897,7 @@ func (s *PostgresStore) GetBlocks(ctx context.Context, query platstore.BlockQuer
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	if err := HydrateOverlays(ctx, s.db.DB, "pg", query.ProjectID, storeutil.DefaultStream(query.Stream), result); err != nil {
+	if err := HydrateOverlays(ctx, q, "pg", query.ProjectID, storeutil.DefaultStream(query.Stream), result); err != nil {
 		return nil, err
 	}
 	return result, nil
@@ -1860,6 +2034,7 @@ func (s *PostgresStore) ListPendingReview(ctx context.Context, q platstore.Pendi
 		args = append(args, q.ContentKeys)
 	}
 	scope, args = coAuthoredScope(scope, args, q.CoAuthored, q.DirectedBy)
+	scope, args = selfReviewedScope(scope, args, q.SelfReviewedBy)
 	next = len(args) + 1
 
 	var total int
@@ -2034,7 +2209,7 @@ func (s *PostgresStore) ListBlockHashes(ctx context.Context, projectID, stream s
 	stream = storeutil.DefaultStream(stream)
 
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT b.item_name, b.id, b.source_id, b.content_hash, b.context_hash, b.source_revision
+		`SELECT b.item_name, b.id, b.source_id, b.content_hash, b.context_hash, b.source_revision, b.translatable
 		 FROM blocks b WHERE b.project_id = $1 AND b.stream = $2
 		 ORDER BY b.item_name, `+BlockIDOrder, projectID, stream)
 	if err != nil {
@@ -2044,7 +2219,7 @@ func (s *PostgresStore) ListBlockHashes(ctx context.Context, projectID, stream s
 	var out []platstore.BlockHashRow
 	for rows.Next() {
 		var r platstore.BlockHashRow
-		if err := rows.Scan(&r.ItemName, &r.ID, &r.SourceID, &r.ContentHash, &r.ContextHash, &r.SourceRevision); err != nil {
+		if err := rows.Scan(&r.ItemName, &r.ID, &r.SourceID, &r.ContentHash, &r.ContextHash, &r.SourceRevision, &r.Translatable); err != nil {
 			return nil, fmt.Errorf("scan block hash: %w", err)
 		}
 		out = append(out, r)
@@ -2273,6 +2448,10 @@ func scanItemPg(row scanner) (*platstore.Item, error) {
 	}
 	return &item, nil
 }
+
+// storedBlockColumns are the columns scanStoredBlockPg reads, in its order.
+const storedBlockColumns = `b.id, b.project_id, b.item_name, b.source_id, b.name, b.type, b.mime_type, b.translatable,
+			b.content_hash, b.context_hash, b.source_revision, b.source_json, b.properties, b.overlays, b.stored_at, b.updated_at`
 
 func scanStoredBlockPg(row scanner) (*venue.StoredBlock, error) {
 	var sb venue.StoredBlock
@@ -2589,6 +2768,17 @@ func (s *PostgresStore) StoreAssetVariant(ctx context.Context, projectID string,
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	// The asset must be one of the project's: a variant is stored only
+	// beside an asset of the project it is stored for.
+	var assetProjectID, assetStream string
+	if err := tx.QueryRowContext(ctx,
+		`SELECT project_id, stream FROM assets WHERE id=$1 AND project_id=$2`, variant.AssetID, projectID).Scan(&assetProjectID, &assetStream); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("asset %s: %w", variant.AssetID, sql.ErrNoRows)
+		}
+		return fmt.Errorf("read asset %s: %w", variant.AssetID, err)
+	}
+
 	var existingKey string
 	_ = tx.QueryRowContext(ctx,
 		`SELECT blob_key FROM asset_variants WHERE asset_id=$1 AND locale=$2`,
@@ -2607,36 +2797,50 @@ func (s *PostgresStore) StoreAssetVariant(ctx context.Context, projectID string,
 		return fmt.Errorf("store asset variant: %w", err)
 	}
 
-	var assetProjectID, assetStream string
-	err = tx.QueryRowContext(ctx,
-		`SELECT project_id, stream FROM assets WHERE id=$1`, variant.AssetID).Scan(&assetProjectID, &assetStream)
-	if err == nil {
-		changeType := "variant_modified"
-		if isNew {
-			changeType = "variant_added"
-		}
-		if variant.Status == "approved" && existingKey != "" {
-			changeType = "variant_approved"
-		}
-		if err := logChange(ctx, tx, assetProjectID, assetStream, variant.AssetID, changeType, variant.Locale, variant.BlobKey); err != nil {
-			return fmt.Errorf("log change for asset variant %s/%s: %w", variant.AssetID, variant.Locale, err)
-		}
+	changeType := "variant_modified"
+	if isNew {
+		changeType = "variant_added"
+	}
+	if variant.Status == "approved" && existingKey != "" {
+		changeType = "variant_approved"
+	}
+	if err := logChange(ctx, tx, assetProjectID, assetStream, variant.AssetID, changeType, variant.Locale, variant.BlobKey); err != nil {
+		return fmt.Errorf("log change for asset variant %s/%s: %w", variant.AssetID, variant.Locale, err)
 	}
 
 	return tx.Commit()
 }
 
-func (s *PostgresStore) GetAssetVariant(ctx context.Context, _, assetID, locale string) (*venue.AssetVariant, error) {
+func (s *PostgresStore) GetAssetVariant(ctx context.Context, projectID, assetID, locale string) (*venue.AssetVariant, error) {
 	row := s.db.QueryRowContext(ctx,
-		`SELECT asset_id, locale, blob_key, status, mime_type, size_bytes, properties, created_at, updated_at
-		 FROM asset_variants WHERE asset_id=$1 AND locale=$2`, assetID, locale)
+		`SELECT v.asset_id, v.locale, v.blob_key, v.status, v.mime_type, v.size_bytes, v.properties, v.created_at, v.updated_at
+		 FROM asset_variants v JOIN assets a ON a.id = v.asset_id
+		 WHERE v.asset_id=$1 AND v.locale=$2 AND a.project_id=$3`, assetID, locale, projectID)
 	return scanAssetVariant(row)
 }
 
-func (s *PostgresStore) ListAssetVariants(ctx context.Context, _, assetID string) ([]*venue.AssetVariant, error) {
+func (s *PostgresStore) WorkspaceHoldsBlob(ctx context.Context, workspaceID, blobKey string) (bool, error) {
+	var held bool
+	err := s.db.QueryRowContext(ctx,
+		`SELECT EXISTS (
+			SELECT 1 FROM assets a JOIN projects p ON p.id = a.project_id
+			 WHERE p.workspace_id = $1 AND a.blob_key = $2
+			UNION ALL
+			SELECT 1 FROM asset_variants v JOIN assets a ON a.id = v.asset_id
+			 JOIN projects p ON p.id = a.project_id
+			 WHERE p.workspace_id = $1 AND v.blob_key = $2)`,
+		workspaceID, blobKey).Scan(&held)
+	if err != nil {
+		return false, fmt.Errorf("workspace holds blob: %w", err)
+	}
+	return held, nil
+}
+
+func (s *PostgresStore) ListAssetVariants(ctx context.Context, projectID, assetID string) ([]*venue.AssetVariant, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT asset_id, locale, blob_key, status, mime_type, size_bytes, properties, created_at, updated_at
-		 FROM asset_variants WHERE asset_id=$1 ORDER BY locale`, assetID)
+		`SELECT v.asset_id, v.locale, v.blob_key, v.status, v.mime_type, v.size_bytes, v.properties, v.created_at, v.updated_at
+		 FROM asset_variants v JOIN assets a ON a.id = v.asset_id
+		 WHERE v.asset_id=$1 AND a.project_id=$2 ORDER BY v.locale`, assetID, projectID)
 	if err != nil {
 		return nil, fmt.Errorf("list asset variants: %w", err)
 	}

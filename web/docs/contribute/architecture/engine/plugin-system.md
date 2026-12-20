@@ -114,6 +114,9 @@ identity (`plugin`, `version`, `binary`, `license`, `author`, `homepage`,
 ```
 
 The required fields are `manifest_version`, `plugin`, `version` and `binary`.
+`capabilities.features` optionally names behaviour that an earlier release of
+the plugin lacks. kapi uses it to say what an older plugin leaves undone, and
+ignores a name it does not know.
 The `daemon` block is present only for plugins that declare formats,
 segmenters, comment languages or source connectors (Mode C).
 `manifest.SupportedVersions` lists the manifest-document revisions that a kapi
@@ -188,22 +191,30 @@ kapi's environment **except** the provider API-key variables, because
 installing a plugin does not give it the user's model credentials. kapi passes
 the exit code through. The plugin keeps no state between calls.
 
-Command attachment follows the **no-shadowing rule**: installing a plugin never
-changes the meaning of an existing kapi verb. Plugins extend kapi the way `gh`
-extends `git`. In detail:
+#### Extending an existing command {#command-contributions}
 
-- Every plugin command also attaches under a per-plugin group command,
-  `kapi <group> <verb>`. `group` is the plugin-level `group` field in the
-  manifest, and defaults to the plugin name.
-- A plugin command whose name matches a built-in attaches under the group
-  **only**, and the built-in keeps the top-level verb. Use this layout for verbs
-  whose plugin meaning differs from the core meaning.
-- A command marked `"hidden": true` is dispatch **plumbing** that a built-in
-  calls. Users do not type it. Hidden commands can still be routed, but kapi
-  leaves them out of `--help` and completion.
-- A plugin that needs to take part in a core verb uses a
-  `command_contribution`, or hidden plumbing that the built-in dispatches. It
-  never uses a command with the same name.
+A built-in command keeps its name and flags when a plugin is installed.
+A plugin can provide its own command under a group or contribute an
+optional step to a built-in command.
+
+- **New command.** The group name defaults to the plugin name. If the
+  group is available, the plugin's command is reachable as
+  `kapi <group> <verb>`. An available verb can also appear at the top
+  level. A built-in with the same name keeps the top-level spelling.
+  A hidden command stays callable and is omitted from help and completion.
+- **Extra step.** A contribution owns a set of flags on a built-in
+  command. It cannot extend another plugin's command. The set attaches
+  together so a conflict cannot leave a partial set or let an existing
+  option trigger the handler. A conflict produces a warning. A string flag
+  in the set can take an optional value (`optional_value`). Given with no
+  `=`, kapi forwards the command's first argument as its value, or an empty
+  value that the handler resolves to its own default.
+
+The built-in action must succeed before an engaged handler runs.
+For example, a setup command can write a local recipe before a
+contribution connects to a server. If the connection fails, the command
+reports failure and the recipe remains. The handler must tolerate another
+attempt on that project. See [activation and forwarding](../../implementation/engine/plugin-protocol-v1.md#command-contributions).
 
 #### Mode B: session subprocess {#mode-b-session-subprocess}
 
@@ -283,10 +294,10 @@ to install the missing plugin and runs the command again. In CI it prints an
 error that points to `kapi plugin install`. kapi rejects the bare-list form
 (`requires: [myplugin]`) with a hint on how to fix it.
 
-### The venue extension {#the-venue-extension}
+### The server extension {#the-venue-extension}
 
 A `schema_extensions` entry can set `"venue": true`. This marks the key as the
-recipe's binding to a remote convergence venue: a server that stores the
+recipe's binding to a remote server: a server that stores the
 content memory, runs the loop on organization keys, and has a review queue.
 `KapiProject.Venue()` uses the flag to find the binding. It reads `url:`
 and `converge:`. A server run also needs the plugin's `server-up` route.
@@ -297,9 +308,9 @@ the flag.
 {"name": "myvenue", "scope": "project", "group": "myvenue", "venue": true}
 ```
 
-An unregistered key supplies no convergence venue. The native CLI can
+An unregistered key supplies no remote server. The native CLI can
 still resolve the context backend from `server.url`. See
-[the server venue](../server/the-server-venue.md#two-contracts) for the
+[the server protocol](../server/server-protocol.md#two-contracts) for the
 requests that run inside the CLI and those that go through the plugin.
 
 A manifest that declares a top-level key the recipe no longer has, as a plugin
@@ -327,8 +338,8 @@ as `requires:`. When the typed verb belongs to a plugin, no installed plugin
 routes it, and the recipe declares that plugin's key, kapi explains the
 situation and offers to install the plugin. It prompts on a terminal, installs
 under `--yes`, and then runs the verb the user typed. In CI, behind a pipe, or
-under `--quiet`, it prints both install routes (`kapi plugin install <name>`
-and the Homebrew formula) and exits `ExitUsage`. A mistyped verb that no plugin
+under `--quiet`, it prints both install routes (`kapi plugin install`, at the
+version released with this kapi, and the Homebrew formula) and exits `ExitUsage`. A mistyped verb that no plugin
 claims keeps cobra's error and its suggestions.
 
 To do this, kapi needs one piece of data that is in the missing manifest: the
@@ -346,7 +357,7 @@ on a machine with the plugin installed and fails to read on a machine without
 it. Every command that works over the project's declared content must handle
 this: `kapi status` and its review queue, a bare `kapi check`,
 `kapi check --ship`, a check scoped to a diff, `kapi up` and its plan,
-`kapi merge`, and the Checks, Review and convergence views in Kapi Desktop. Any
+`kapi merge`, and the Checks, Review and run views in Kapi Desktop. Any
 of them may find that one collection out of twenty cannot be opened.
 
 These commands report that collection as unread, and check or measure the rest.
@@ -366,15 +377,15 @@ complete. So the run returns the unread files and their formats:
   shows them beside the verdict.
 - Each command prints a warning on stderr with the format, the files and the
   plugin to install. `kapi up` and `kapi up --plan` include the same warnings
-  in their result. A run emits an event on the convergence stream for each
+  in their result. A run emits an event on the run's event stream for each
   format it skipped, as the source settle does for a format it could not read.
 
-An unread file never counts as checked or converged. A check that reads part of
-the declared content gives its verdict from that content. A run converges the
-collections it can read. If all content for a check, or for a `--ship` gate,
+An unread file never counts as checked or up to date. A check that reads part of
+the declared content gives its verdict from that content. A run brings the
+collections it can read up to date. If all content for a check, or for a `--ship` gate,
 was unread, the check did not run, and the cause is `content_not_checked`. If
 all content for a `kapi up` run was unread, the run fails and reports that
-nothing was converged. kapi never reports zero coverage as a pass.
+nothing was brought up to date. kapi never reports zero coverage as a pass.
 
 kapi skips only on a missing reader. `registry.ErrUnknownFormat` is a sentinel,
 so callers match it with `errors.Is` and not on the message text. An unknown

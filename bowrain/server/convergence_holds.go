@@ -5,6 +5,7 @@ import (
 	"log/slog"
 
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
+	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/convergence"
 )
 
@@ -184,15 +185,12 @@ func (s *Server) overAIQuota(ctx context.Context, wsSlug string) bool {
 	return remaining <= 0
 }
 
-// releaseStream moves the stream's work held for reason back to needs_work and
-// starts the stream's run, or joins the one running, which reads the work at
-// its next derive. It reports whether this call released anything: of several
-// servers releasing the same stream, one does. A run that fails to start
-// leaves the work unread, and the stream's next run or the startup path
-// derives it.
+// releaseStream releases the rows and opens or joins a run in one commit.
+// Of several servers releasing the same hold, only the winner nudges the
+// reconciler. If the transaction fails, the work stays held.
 func (o *convergenceOrchestrator) releaseStream(ctx context.Context, projectID, stream, reason string) bool {
-	runs := o.server.ConvergenceRunStore
-	n, err := runs.ReleaseHeld(ctx, projectID, stream, reason)
+	run := &bstore.ConvergenceRun{ProjectID: projectID, Stream: stream, Trigger: triggerHoldReleased}
+	n, started, err := o.server.ConvergenceRunStore.ReleaseHeldAndOpenRun(ctx, run, reason)
 	if err != nil {
 		slog.WarnContext(ctx, "convergence: releasing held work failed",
 			"project", projectID, "stream", stream, "reason", reason, "error", err)
@@ -201,14 +199,16 @@ func (o *convergenceOrchestrator) releaseStream(ctx context.Context, projectID, 
 	if n == 0 {
 		return false
 	}
-	run, started, err := o.StartRun(context.WithoutCancel(ctx), projectID, stream, triggerHoldReleased, nil)
-	if err != nil {
-		slog.WarnContext(ctx, "convergence: starting the run for released work failed",
-			"project", projectID, "stream", stream, "error", err)
-		return true
+	log := slog.Default()
+	if started {
+		ctx = context.WithoutCancel(ctx)
+		o.trackRunStarted(ctx, run)
+		o.publishStreamChanged(ctx, run)
+		log = log.With("run", run.ID)
 	}
-	slog.InfoContext(ctx, "convergence: released held work",
-		"project", projectID, "stream", stream, "reason", reason, "rows", n, "run", run.ID, "started", started)
+	o.nudge()
+	log.InfoContext(ctx, "convergence: released held work",
+		"project", projectID, "stream", stream, "reason", reason, "rows", n, "started", started)
 	return true
 }
 

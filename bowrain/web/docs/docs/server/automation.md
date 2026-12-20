@@ -252,7 +252,7 @@ nothing, and a language whose first result meets every gate publishes no pass.
 A fail event for a gate that is unmet because a check has no result states
 that reason.
 
-Bowrain derives ship states when a convergence run finishes and when someone
+Bowrain derives ship states when a run finishes and when someone
 reads the project dashboard or the ship feed, so an event follows the change it
 reports by at most one of these.
 
@@ -285,10 +285,11 @@ hour, whatever the causes. Failures beyond that still appear in the app. To
 keep the notifications and stop the email, turn off email for the
 **Automation** category in notification preferences.
 
-A run stops starting translation jobs once the workspace reaches its monthly AI
-usage limit or runs out of credits. The remaining work is held rather than
-failed, the work done so far is kept, and the held work starts again on its own
-when the limit resets or credits are added. See [Run states](/server/runs#held-work).
+When the workspace reaches its monthly AI usage limit or runs out of credits,
+Bowrain keeps completed translations and holds the remaining work. When the
+hold clears, Bowrain opens a run or adds the work to the active run. See
+[Held work](/server/runs#held-work) for what to do if a manual run finishes
+before it picks up that work.
 
 ## Loop prevention {#loop-prevention}
 

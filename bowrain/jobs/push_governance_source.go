@@ -130,7 +130,7 @@ func (g *pushGovernor) indexPushedSources(staged []stagedGroup) {
 			if b == nil {
 				continue
 			}
-			blockID := g.rowFor(b)
+			blockID := g.rowFor(group.ItemName, b)
 			if blockID == "" || g.priorSource[blockID] != venue.SourceRevision(b, g.source) {
 				g.writesSource[sourceUnit(group.ItemName, b)] = true
 			}
@@ -143,7 +143,7 @@ func (g *pushGovernor) indexPushedSources(staged []stagedGroup) {
 func (g *pushGovernor) approvesAnySource(staged []stagedGroup) bool {
 	for _, group := range staged {
 		for _, b := range group.Blocks {
-			if b != nil && claimsSourceApproval(b) && !g.holdsSourceApproval(g.rowFor(b), b) {
+			if b != nil && claimsSourceApproval(b) && !g.holdsSourceApproval(g.rowFor(group.ItemName, b), b) {
 				return true
 			}
 		}
@@ -210,10 +210,13 @@ func (g *pushGovernor) askSourceApproval(blockID string, unit unitRef) sourceVer
 	locale := string(g.source)
 	key := gateKey(blockID, unit.item, unit.unit)
 	wrote := g.writesSource[unit]
+	var err error
 	if wrote {
-		g.gate.WrittenBy(key, locale, g.actor)
+		err = g.gate.AllowVariantBy(key, locale, locale, g.actor)
+	} else {
+		err = g.gate.Allow(key, locale)
 	}
-	if err := g.gate.Allow(key, locale); err != nil {
+	if err != nil {
 		reason := venue.RefusedSourceApproval
 		if refusal, ok := errors.AsType[review.Refusal](err); ok && refusal.Reason != venue.RefusedNoReviewPermission {
 			reason = refusal.Reason
@@ -239,7 +242,7 @@ func (g *pushGovernor) vetSources(staged []stagedGroup) {
 			if b == nil || !claimsSourceApproval(b) {
 				continue
 			}
-			blockID := g.rowFor(b)
+			blockID := g.rowFor(group.ItemName, b)
 			if g.holdsSourceApproval(blockID, b) {
 				continue
 			}
@@ -279,4 +282,11 @@ func (g *pushGovernor) vetSourceDecision(out []venue.UnitDecision, prior venue.U
 	g.noteAccepted(blockID, d.ItemName, d.Unit, string(g.source),
 		model.TargetStatus(g.priorSourceStatus[blockID]), model.TargetStatus(d.Status))
 	return append(out, d)
+}
+
+// SoleReviewer forwards review.SoloSource. The request's reach narrows what
+// the pusher may review, never who else in the workspace may.
+func (a requestBound) SoleReviewer(ctx context.Context, workspaceID, actor string) bool {
+	ss, ok := a.Authority.(review.SoloSource)
+	return ok && ss.SoleReviewer(ctx, workspaceID, actor)
 }

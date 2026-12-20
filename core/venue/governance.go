@@ -24,6 +24,17 @@ const (
 	// RefusedSeparationOfDuties: the workspace policy refuses a verdict on work
 	// the decider wrote themselves.
 	RefusedSeparationOfDuties = "separation of duties"
+	// RefusedMovedOwnWork: the workspace policy refuses an approval by a
+	// person who wrote the same wording by hand in another file of the
+	// project, before a push brought it to this one. Everyone recorded
+	// writing that revision of the translation counts as its author, the
+	// pusher who brought it included, so somebody else approves it.
+	RefusedMovedOwnWork = "you wrote this wording in another file of the project: someone else approves it here"
+	// RefusedSelfReview: the decider directed the work (an agent or a tool
+	// wrote it for them), and in a team under a warn or block policy their
+	// approval is recorded as a self-review. Another member's approval
+	// decides it.
+	RefusedSelfReview = "recorded as your self-review: another member approves it"
 	// RefusedSourceApproval: the push approves a source, and the pusher does
 	// not hold review permission for the source language. The source is stored
 	// without the approval. The venue counts the refusal and names no unit for
@@ -57,6 +68,13 @@ const (
 	// changes nothing about the one the venue holds now; the venue keeps its
 	// own record and sends it back when it holds one.
 	RefusedStaleRejection = "the rejection names a translation the platform no longer holds"
+	// RefusedNewerVerdict: the push carries a verdict that would replace one
+	// the venue recorded after the producer last read the unit's record. The
+	// record names the venue's verdict it was based on (UnitDecision.VerdictAt),
+	// and that is no longer the venue's verdict; a record that names none is
+	// refused only when it approves the wording the venue holds a rejection of.
+	// The venue keeps its verdict and sends it back on the next pull.
+	RefusedNewerVerdict = "the platform recorded a newer verdict on this translation: pull, then decide again"
 	// RefusedNoteTooLong: the decision states a note longer than
 	// MaxDecisionNote characters. The rest of the push lands; this decision
 	// does not, and the venue keeps the record it held.
@@ -128,7 +146,26 @@ type PushGovernance struct {
 	// decline. A producer keeps its approval record for each: the reviewer's
 	// answer reaches it in the report of a later push.
 	Proposed []ProposedApprovals `json:"proposed,omitempty"`
+	// Verdicts is the verdict time of each record the push wrote, as the
+	// venue holds it after the push (UnitDecision.VerdictAt). The producer
+	// keeps it and names it beside the record in its next push. Bounded by
+	// VerdictTimeLimit; when the push wrote more, VerdictsTruncated is set and
+	// the producer names no time for the records it sent until it pulls.
+	Verdicts          []VerdictTime `json:"verdicts,omitempty"`
+	VerdictsTruncated bool          `json:"verdicts_truncated,omitempty"`
 }
+
+// VerdictTime is the time a venue holds for one record's verdict.
+type VerdictTime struct {
+	ItemName  string `json:"item"`
+	Unit      string `json:"unit"`
+	Variant   string `json:"variant"`
+	VerdictAt string `json:"verdict_at"`
+}
+
+// VerdictTimeLimit bounds PushGovernance.Verdicts, so a push that writes a
+// corpus of records does not write every time into the job record.
+const VerdictTimeLimit = 20000
 
 // ProposedApprovals counts one language's approvals a push sent for review.
 type ProposedApprovals struct {
@@ -143,7 +180,7 @@ type ProposedApprovals struct {
 const RefusedUnitLimit = 5000
 
 // Empty reports whether the venue refused no verdict and sent none for
-// review.
+// review. A report can be empty and still carry verdict times.
 func (g PushGovernance) Empty() bool { return len(g.Refusals) == 0 && len(g.Proposed) == 0 }
 
 // AsBasis returns the record a venue keeps when it refuses the verdict the

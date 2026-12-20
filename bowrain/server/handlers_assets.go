@@ -2,11 +2,13 @@ package server
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"net/http"
 
 	"github.com/labstack/echo/v5"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	"github.com/neokapi/neokapi/bowrain/storage/blobverify"
 
 	corestorage "github.com/neokapi/neokapi/core/storage"
 	"github.com/neokapi/neokapi/core/venue"
@@ -50,11 +52,17 @@ type UploadURLRequest struct {
 	BlobKey     string `json:"blob_key"`
 	ContentType string `json:"content_type"`
 	Size        int64  `json:"size"`
+	// Checksum "sha256" says the client sends the headers a checksum-signed
+	// URL comes with.
+	Checksum string `json:"checksum,omitempty"`
 }
 
 type UploadURLResponse struct {
 	UploadURL string `json:"upload_url,omitempty"`
-	Exists    bool   `json:"exists"`
+	// UploadHeaders must be sent with the upload when present: the URL is
+	// signed with them and the store refuses the upload without them.
+	UploadHeaders map[string]string `json:"upload_headers,omitempty"`
+	Exists        bool              `json:"exists"`
 }
 
 type AssetVariantResponse struct {
@@ -83,6 +91,7 @@ type VariantUploadURLRequest struct {
 	Locale      string `json:"locale"`
 	BlobKey     string `json:"blob_key"`
 	ContentType string `json:"content_type"`
+	Checksum    string `json:"checksum,omitempty"`
 }
 
 // ---------------------------------------------------------------------------
@@ -197,26 +206,97 @@ func (s *Server) HandleAssetUploadURL(c *echo.Context) error {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "blob_key is required"})
 	}
 
-	// Check if blob already exists (dedup).
-	exists, err := s.BlobStore.Exists(c.Request().Context(), req.BlobKey)
+	return s.grantBlobUpload(c, req.BlobKey, req.Checksum)
+}
+
+// grantBlobUpload answers an upload-URL request for a content-addressed blob.
+// A blob that is stored and that an asset or variant of the request's
+// workspace names (WorkspaceHoldsBlob) is reported as existing. Any other
+// blob, one stored for another workspace included, gets a grant.
+//
+// A store that signs checksums grants only a URL it accepts for the bytes the
+// key names, and answers 426 to a client that does not send the checksum
+// headers. A store that presigns without checksums grants an unsigned URL for
+// a blob that is not stored, and no URL for one that is, so no other bytes
+// can replace a stored blob. A store with no presigned URLs tells the client
+// to go through the server.
+func (s *Server) grantBlobUpload(c *echo.Context, key, checksum string) error {
+	if !isContentHash(key) {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "blob_key is not a sha256 digest"})
+	}
+	signer, canSign := s.BlobStore.(blobverify.ChecksumUploader)
+	if canSign && checksum != checksumSHA256 {
+		return c.JSON(http.StatusUpgradeRequired, ErrorResponse{Error: errAssetChecksumRequired})
+	}
+	ctx := c.Request().Context()
+	wsID, _ := c.Get("workspace_id").(string)
+	held, err := s.ContentStore.WorkspaceHoldsBlob(ctx, wsID, key)
 	if err != nil {
 		return serverErr(c, err)
 	}
-	if exists {
+	stored, err := s.BlobStore.Exists(ctx, key)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	if held && stored {
 		return c.JSON(http.StatusOK, UploadURLResponse{Exists: true})
 	}
-
-	// Generate upload URL.
-	url, err := s.BlobStore.GenerateUploadURL(c.Request().Context(), req.BlobKey, corestorage.SignOptions{})
+	if canSign {
+		url, headers, err := signer.GenerateChecksumUploadURL(ctx, key, corestorage.SignOptions{})
+		if err != nil {
+			return serverErr(c, err)
+		}
+		return c.JSON(http.StatusOK, UploadURLResponse{UploadURL: url, UploadHeaders: headers})
+	}
+	if stored {
+		// A stored blob gets no URL that is not bound to its digest, so no
+		// other bytes can replace it. The client registers the asset on the
+		// stored bytes, which registration verifies.
+		return c.JSON(http.StatusOK, UploadURLResponse{})
+	}
+	url, err := s.BlobStore.GenerateUploadURL(ctx, key, corestorage.SignOptions{})
 	if err != nil {
 		if errors.Is(err, corestorage.ErrNotSupported) {
-			// Local backend: client should use direct upload through server proxy.
+			// Local backend: the client uploads through the server.
 			return c.JSON(http.StatusOK, UploadURLResponse{Exists: false})
 		}
 		return serverErr(c, err)
 	}
+	return c.JSON(http.StatusOK, UploadURLResponse{UploadURL: url})
+}
 
-	return c.JSON(http.StatusOK, UploadURLResponse{UploadURL: url, Exists: false})
+// errAssetChecksumRequired answers an asset upload-URL request without the
+// checksum headers, on a store that signs uploads with the content's
+// checksum.
+const errAssetChecksumRequired = "this server accepts asset uploads only with the content's sha256 checksum; upgrade kapi and the bowrain plugin, then push again"
+
+// verifyStoredBlob refuses a registration whose blob_key is not a SHA-256
+// digest, before any store access, or whose stored blob does not hold the
+// bytes its key names, or that names no stored blob (409). It removes a blob
+// whose bytes do not match so the next push uploads the right ones. It
+// returns errAnswered once it has written a response.
+func (s *Server) verifyStoredBlob(c *echo.Context, key string) error {
+	if !isContentHash(key) {
+		_ = c.JSON(http.StatusBadRequest, ErrorResponse{Error: "blob_key is not a sha256 digest"})
+		return errAnswered
+	}
+	if s.BlobStore == nil {
+		return nil
+	}
+	err := blobverify.Verify(c.Request().Context(), s.BlobStore, key)
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, corestorage.ErrBlobNotFound):
+		_ = c.JSON(http.StatusConflict, ErrorResponse{Error: "blob_key names no stored content; upload it, then register it"})
+		return errAnswered
+	case errors.Is(err, blobverify.ErrContentMismatch):
+		_ = c.JSON(http.StatusConflict, ErrorResponse{Error: "the stored content does not match blob_key; upload it again"})
+		return errAnswered
+	default:
+		_ = serverErr(c, err)
+		return errAnswered
+	}
 }
 
 // HandleCreateAsset registers asset metadata after the blob has been uploaded.
@@ -240,6 +320,9 @@ func (s *Server) HandleCreateAsset(c *echo.Context) error {
 	}
 	if req.MimeType == "" {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "mime_type is required"})
+	}
+	if err := s.verifyStoredBlob(c, req.BlobKey); err != nil {
+		return err
 	}
 
 	asset := &venue.Asset{
@@ -299,7 +382,7 @@ func (s *Server) HandleGetAsset(c *echo.Context) error {
 
 	asset, err := s.ContentStore.GetAsset(c.Request().Context(), pid, stream, aid)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "asset")
 	}
 
 	resp := assetToResponse(asset)
@@ -350,15 +433,7 @@ func (s *Server) HandleVariantUploadURL(c *echo.Context) error {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "blob_key is required"})
 	}
 
-	url, err := s.BlobStore.GenerateUploadURL(c.Request().Context(), req.BlobKey, corestorage.SignOptions{})
-	if err != nil {
-		if errors.Is(err, corestorage.ErrNotSupported) {
-			return c.JSON(http.StatusOK, UploadURLResponse{Exists: false})
-		}
-		return serverErr(c, err)
-	}
-
-	return c.JSON(http.StatusOK, UploadURLResponse{UploadURL: url})
+	return s.grantBlobUpload(c, req.BlobKey, req.Checksum)
 }
 
 // HandleCreateVariant registers a locale variant for an asset.
@@ -383,6 +458,9 @@ func (s *Server) HandleCreateVariant(c *echo.Context) error {
 	if req.BlobKey == "" {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "blob_key is required"})
 	}
+	if err := s.verifyStoredBlob(c, req.BlobKey); err != nil {
+		return err
+	}
 
 	variant := &venue.AssetVariant{
 		AssetID:    aid,
@@ -394,7 +472,11 @@ func (s *Server) HandleCreateVariant(c *echo.Context) error {
 		Properties: req.Properties,
 	}
 
-	if err := s.ContentStore.StoreAssetVariant(c.Request().Context(), pid, variant); err != nil {
+	err := s.ContentStore.StoreAssetVariant(c.Request().Context(), pid, variant)
+	if errors.Is(err, sql.ErrNoRows) {
+		return apiErr(c, http.StatusNotFound, "asset not found")
+	}
+	if err != nil {
 		return serverErr(c, err)
 	}
 

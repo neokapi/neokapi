@@ -501,7 +501,7 @@ export const api = {
   // Where a project's context reaches: this machine, or a Bowrain server.
   /** The Share page: the rung, the place, the counts and the last sync. */
   shareView: (tabID: string) => call<ShareView>("ShareView", tabID),
-  /** Pull and push the tab's project's context, as `kapi share` does. */
+  /** Pull and push the tab's project's context, as `kapi context sync` does. */
   syncProjectContext: (tabID: string) => call<ContextSyncResult>("SyncProjectContext", tabID),
   /** The question the tab's project's commands need answered before a run; null when none. */
   pendingExecTrust: (tabID: string) => call<ExecTrustRequest | null>("PendingExecTrust", tabID),

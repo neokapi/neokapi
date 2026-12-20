@@ -162,8 +162,8 @@ Okapi's extraction directives, such as `#_skip`, and IntelliJ's
 ## Declaring comments in a recipe {#declaring-comments-in-a-recipe}
 
 For a file that its reader parses, `comments: true` adds the comment blocks to
-the reader's blocks for checking. The file converges through its reader
-unchanged. `comments: {only: true}` makes the comment blocks the whole content
+the reader's blocks for checking. Its reader still reads
+and writes the file. `comments: {only: true}` makes the comment blocks the whole content
 of the file. The format's provider locates them, and the reader never reads
 the values. A check that requests reader validation reports it as unsupported.
 
@@ -173,7 +173,7 @@ file:
 
 - extraction and drift detection (`project.ExtractToBlockStore`,
   `project.CompareSourceStamps`);
-- convergence, flow runs, merge and `kapi extract`;
+- the update loop, flow runs, merge and `kapi extract`;
 - the source and target units behind coverage, the plan and the ship gates;
 - the implicit inputs of `kapi inspect --stats` and `kapi inspect`;
 - the scan that a push reads.

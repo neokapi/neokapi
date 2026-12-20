@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -16,11 +17,14 @@ import (
 	"github.com/neokapi/neokapi/bowrain/knowledge"
 	"github.com/neokapi/neokapi/bowrain/principal"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
+	"github.com/neokapi/neokapi/bowrain/termsinput"
 	"github.com/neokapi/neokapi/bowrain/termslog"
 	"github.com/neokapi/neokapi/bowrain/termspush"
+	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/core/workspace"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
+	"github.com/neokapi/neokapi/terms/termtypes"
 )
 
 // The terminology and context ledger parts of a push.
@@ -48,19 +52,21 @@ type pushLedger struct {
 func (l pushLedger) empty() bool { return len(l.Objects) == 0 }
 
 // applyPushLedger stores the ledger objects and binds the project's context
-// on tx.
-func applyPushLedger(ctx context.Context, tx store.PushApplier, projectID, actor string, people admission.People, l pushLedger) (*venue.PushLedgerOutcome, error) {
+// on tx. It returns what the ledger puts in the terms store beside the
+// outcome.
+func applyPushLedger(ctx context.Context, tx store.PushApplier, projectID, actor string, people admission.People, l pushLedger) (*venue.PushLedgerOutcome, termspush.Carried, error) {
+	var none termspush.Carried
 	if l.empty() {
-		return nil, nil
+		return nil, none, nil
 	}
 	out := &venue.PushLedgerOutcome{Objects: len(l.Objects), Operations: l.Operations}
 	if l.Key != "" {
 		now, err := tx.BindContextKey(ctx, projectID, l.Key)
 		if err != nil {
-			return nil, fmt.Errorf("bind the project's context: %w", err)
+			return nil, none, fmt.Errorf("bind the project's context: %w", err)
 		}
 		if now != l.Key {
-			return nil, fmt.Errorf("this project's context belongs to project key %s, and the push carries project key %s", now, l.Key)
+			return nil, none, fmt.Errorf("this project's context belongs to project key %s, and the push carries project key %s", now, l.Key)
 		}
 		out.Bound = true
 	}
@@ -68,7 +74,7 @@ func applyPushLedger(ctx context.Context, tx store.PushApplier, projectID, actor
 	if key == "" {
 		raw, err := tx.ContextTx().ContextKey(ctx, projectID)
 		if err != nil {
-			return nil, fmt.Errorf("read the project's context key: %w", err)
+			return nil, none, fmt.Errorf("read the project's context key: %w", err)
 		}
 		key = workspace.ProjectKey(raw)
 	}
@@ -80,22 +86,22 @@ func applyPushLedger(ctx context.Context, tx store.PushApplier, projectID, actor
 		// refused here too.
 		if strings.HasPrefix(obj.Name, workspace.RemoteJudgedDir) ||
 			strings.HasPrefix(obj.Name, workspace.RemoteLogDir) && workspace.SegmentWriter(obj.Name) == store.ServerWriter {
-			return nil, fmt.Errorf("%s is named under writer %s, which only the server writes under", obj.Name, store.ServerWriter)
+			return nil, none, fmt.Errorf("%s is named under writer %s, which only the server writes under", obj.Name, store.ServerWriter)
 		}
 		held, err := tx.ContextTx().GetContextObject(ctx, projectID, obj.Name)
 		switch {
 		case err == nil && !bytes.Equal(held.Data, obj.Data):
-			return nil, fmt.Errorf("the project already holds context object %s with other bytes", obj.Name)
+			return nil, none, fmt.Errorf("the project already holds context object %s with other bytes", obj.Name)
 		case err != nil && !errors.Is(err, store.ErrNoContextObject):
-			return nil, fmt.Errorf("read context object %s: %w", obj.Name, err)
+			return nil, none, fmt.Errorf("read context object %s: %w", obj.Name, err)
 		}
 		if strings.HasPrefix(obj.Name, workspace.RemoteLogDir) {
 			if key == "" {
-				return nil, fmt.Errorf("segment %s arrived for a project whose context is bound to no key", obj.Name)
+				return nil, none, fmt.Errorf("segment %s arrived for a project whose context is bound to no key", obj.Name)
 			}
 			decoded, err := workspace.DecodeSegment(obj.Data, key)
 			if err != nil {
-				return nil, fmt.Errorf("segment %s does not read as operations of project key %s: %w", obj.Name, key, err)
+				return nil, none, fmt.Errorf("segment %s does not read as operations of project key %s: %w", obj.Name, key, err)
 			}
 			ops = append(ops, decoded...)
 		}
@@ -103,7 +109,7 @@ func applyPushLedger(ctx context.Context, tx store.PushApplier, projectID, actor
 	}
 	p, err := pushPrincipal(ctx, projectID, actor)
 	if err != nil {
-		return nil, err
+		return nil, none, err
 	}
 	// Admission judges each operation by the principal the server resolved
 	// for the request that committed the push, and records the judgement on
@@ -111,11 +117,93 @@ func applyPushLedger(ctx context.Context, tx store.PushApplier, projectID, actor
 	if _, err := admission.Admit(ctx, tx.ContextTx(), p, admission.Project{ID: projectID, Key: key},
 		admission.Batch{Ops: ops, Objects: batch, Pushed: true, People: people}); err != nil {
 		if exists, ok := errors.AsType[*store.ContextObjectExistsError](err); ok {
-			return nil, fmt.Errorf("the project already holds context object %s with other bytes", exists.Name)
+			return nil, none, fmt.Errorf("the project already holds context object %s with other bytes", exists.Name)
 		}
-		return nil, fmt.Errorf("store the context ledger: %w", err)
+		if held, ok := errors.AsType[*store.ContextWriterHeldError](err); ok {
+			return nil, none, errors.New(held.Explain())
+		}
+		return nil, none, fmt.Errorf("store the context ledger: %w", err)
+	}
+	carried, err := carriedTerms(ctx, l, ops)
+	if err != nil {
+		return nil, none, fmt.Errorf("read the context ledger's terms: %w", err)
+	}
+	return out, carried, nil
+}
+
+// pushRelease is what of a project's context log waits for review and was
+// sent by the pusher actor, with what it changes of the governed rules in
+// force, read on the push's transaction. It is nil when nothing waits.
+func pushRelease(ctx context.Context, tx store.PushApplier, projectID, actor string) (*knowledge.LogReleasePayload, error) {
+	raw, err := tx.ContextTx().ContextKey(ctx, projectID)
+	if err != nil {
+		return nil, fmt.Errorf("read the project's context key: %w", err)
+	}
+	if raw == "" {
+		return nil, nil
+	}
+	p, err := pushPrincipal(ctx, projectID, actor)
+	if err != nil {
+		return nil, err
+	}
+	return termspush.WaitingRelease(ctx, tx.ContextTx(), admission.Project{ID: projectID, Key: workspace.ProjectKey(raw)}, p.Pusher().UserID)
+}
+
+// carriedTerms is what the ledger's operations leave in the terms store: the
+// last version of each concept and relation they put and do not delete.
+func carriedTerms(ctx context.Context, l pushLedger, ops []workspace.Op) (termspush.Carried, error) {
+	out := termspush.Carried{Concepts: map[string]termtypes.Concept{}, Relations: map[string]termtypes.ConceptRelation{}}
+	sorted := slices.Clone(ops)
+	workspace.SortOps(sorted)
+	for _, op := range sorted {
+		if op.Kind != projector.KindTerms {
+			continue
+		}
+		change, err := projector.TermsChangeOf(ctx, ledgerBlobs(l.Objects), op)
+		if errors.Is(err, workspace.ErrNoBlob) {
+			// The project holds the blob from an earlier push, which carried
+			// this operation's edits then.
+			continue
+		}
+		if err != nil {
+			return termspush.Carried{}, err
+		}
+		// Admission refuses a new operation that names a reserved id or a date
+		// out of range. One the project held already is not matched to.
+		if termsinput.Change(change) != nil {
+			continue
+		}
+		for _, c := range change.PutConcepts {
+			out.Concepts[c.ID] = c
+		}
+		for _, r := range change.PutRelations {
+			out.Relations[r.ID] = r
+		}
+		for _, id := range change.DeleteConcepts {
+			delete(out.Concepts, id)
+		}
+		for _, id := range change.DeleteRelations {
+			delete(out.Relations, id)
+		}
 	}
 	return out, nil
+}
+
+// ledgerBlobs reads the blobs a push's ledger carries.
+type ledgerBlobs []apiclient.ContextObjectWire
+
+func (b ledgerBlobs) Select(context.Context, workspace.OpQuery) ([]workspace.Op, error) {
+	return nil, errors.New("a push's ledger is read by segment")
+}
+
+func (b ledgerBlobs) Blob(_ context.Context, digest string) ([]byte, error) {
+	name := workspace.BlobObjectName(digest)
+	for _, obj := range b {
+		if obj.Name == name {
+			return obj.Data, nil
+		}
+	}
+	return nil, fmt.Errorf("%w: %s", workspace.ErrNoBlob, digest)
 }
 
 // errNoPushPrincipal refuses a push whose manifest recorded no principal for
@@ -158,12 +246,21 @@ type pushTerms struct {
 	// Actor is the member who committed the push, whose principal the
 	// edits are judged by.
 	Actor string
+	// Carried is what the push's context ledger carries of the same edits.
+	Carried termspush.Carried
+	// Release is what of the project's log waits for the pusher's review.
+	Release *knowledge.LogReleasePayload
 }
 
 // applyPushTerms applies the terminology edits on the transition's terms and
 // knowledge stores.
-func applyPushTerms(ctx context.Context, st PushStores, slug, workspaceID, stream string, t pushTerms) (*termspush.Result, error) {
-	if t.Edits.Empty() {
+func applyPushTerms(ctx context.Context, st PushStores, slug, workspaceID, projectID, stream string, t pushTerms) (*termspush.Result, error) {
+	if t.Release != nil && (st.Terms == nil || st.Knowledge == nil || slug == "") {
+		// No change-set can be proposed here: what waits is reviewed on the
+		// project's suggestions instead.
+		t.Release = nil
+	}
+	if t.Edits.Empty() && t.Release == nil {
 		return nil, nil
 	}
 	if st.Terms == nil {
@@ -182,9 +279,12 @@ func applyPushTerms(ctx context.Context, st PushStores, slug, workspaceID, strea
 	ctx = termslog.WithWriter(ctx, pusherOf(ctx, t.Actor))
 	return termspush.Apply(ctx, termspush.Stores{Terms: tb, Knowledge: st.Knowledge}, termspush.Params{
 		WorkspaceID: workspaceID,
+		ProjectID:   projectID,
 		Stream:      stream,
 		Actor:       t.Author,
 		OnBehalfOf:  t.OnBehalfOf,
+		Carried:     t.Carried,
+		Release:     t.Release,
 	}, t.Edits)
 }
 

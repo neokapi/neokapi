@@ -58,6 +58,9 @@ func (s *Server) HandleCreateStream(c *echo.Context) error {
 	if req.Name == "" {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "stream name is required"})
 	}
+	if store.ReservedStream(req.Name) {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: store.ErrReservedStream.Error()})
+	}
 	if err := serverOwnedStreamProperty(req.Properties); err != nil {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
 	}
@@ -116,7 +119,7 @@ func (s *Server) HandleGetStream(c *echo.Context) error {
 
 	st, err := s.ContentStore.GetStream(c.Request().Context(), projectID, streamName)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return streamErr(c, err)
 	}
 
 	return c.JSON(http.StatusOK, st)
@@ -139,7 +142,7 @@ func (s *Server) HandleUpdateStream(c *echo.Context) error {
 
 	st, err := s.ContentStore.GetStream(ctx, projectID, streamName)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return streamErr(c, err)
 	}
 
 	var req struct {
@@ -217,7 +220,7 @@ func (s *Server) HandleArchiveStream(c *echo.Context) error {
 	ctx := c.Request().Context()
 	stream, err := s.ContentStore.GetStream(ctx, projectID, streamName)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return streamErr(c, err)
 	}
 
 	stream.Archived = true
@@ -261,7 +264,7 @@ func (s *Server) HandleMergeStream(c *echo.Context) error {
 		DryRun: req.DryRun,
 	})
 	if err != nil {
-		return serverErr(c, err)
+		return streamErr(c, err)
 	}
 
 	return c.JSON(http.StatusOK, result)
@@ -270,6 +273,9 @@ func (s *Server) HandleMergeStream(c *echo.Context) error {
 // HandleDiffStream returns the diff between a stream and its parent.
 // GET /api/v1/projects/:id/streams/:stream/diff
 func (s *Server) HandleDiffStream(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "store not configured"})
 	}
@@ -282,11 +288,8 @@ func (s *Server) HandleDiffStream(c *echo.Context) error {
 		return c.JSON(http.StatusNotImplemented, ErrorResponse{Error: "this deployment's store does not branch"})
 	}
 	diff, err := bs.DiffStream(c.Request().Context(), projectID, streamName)
-	if errors.Is(err, sql.ErrNoRows) {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "stream not found"})
-	}
 	if err != nil {
-		return serverErr(c, err)
+		return streamErr(c, err)
 	}
 
 	return c.JSON(http.StatusOK, diff)
@@ -314,7 +317,10 @@ func (s *Server) HandleLockStream(c *echo.Context) error {
 	}
 
 	if err := s.ContentStore.LockStream(c.Request().Context(), projectID, streamName, userID); err != nil {
-		return c.JSON(http.StatusConflict, ErrorResponse{Error: err.Error()})
+		if errors.Is(err, store.ErrStreamLocked) {
+			return c.JSON(http.StatusConflict, ErrorResponse{Error: "stream is already locked"})
+		}
+		return notFoundOr(c, err, "stream")
 	}
 
 	st, err := s.ContentStore.GetStream(c.Request().Context(), projectID, streamName)
@@ -339,7 +345,7 @@ func (s *Server) HandleUnlockStream(c *echo.Context) error {
 	streamName := c.Param("stream")
 
 	if err := s.ContentStore.UnlockStream(c.Request().Context(), projectID, streamName); err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "stream")
 	}
 
 	st, err := s.ContentStore.GetStream(c.Request().Context(), projectID, streamName)
@@ -459,8 +465,11 @@ func (s *Server) HandleGetStreamTag(c *echo.Context) error {
 	tagName := c.Param("tag")
 
 	tag, err := s.ContentStore.GetStreamTag(c.Request().Context(), projectID, streamName, tagName)
+	if errors.Is(err, store.ErrTagNotFound) {
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "tag not found"})
+	}
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return serverErr(c, err)
 	}
 
 	return c.JSON(http.StatusOK, tag)
@@ -482,7 +491,7 @@ func (s *Server) HandleDeleteStreamTag(c *echo.Context) error {
 	tagName := c.Param("tag")
 
 	if err := s.ContentStore.DeleteStreamTag(c.Request().Context(), projectID, streamName, tagName); err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "tag", store.ErrTagNotFound)
 	}
 
 	return c.NoContent(http.StatusNoContent)
@@ -519,4 +528,14 @@ func serverOwnedStreamProperty(props map[string]string) error {
 		}
 	}
 	return nil
+}
+
+// streamErr answers 404 when err says the stream, or the project it is read
+// in, does not exist, and serverErr otherwise. The store's own words for a
+// missing row stay out of the answer.
+func streamErr(c *echo.Context, err error) error {
+	if errors.Is(err, sql.ErrNoRows) {
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "stream not found"})
+	}
+	return serverErr(c, err)
 }

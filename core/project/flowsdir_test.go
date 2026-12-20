@@ -164,8 +164,8 @@ func TestValidateFlowsDir(t *testing.T) {
 		{dir: "../shared/flows", want: "lies outside the project"},
 		{dir: "../..", want: "lies outside the project"},
 		{dir: "flows/../../x", want: "lies outside the project"},
-		{dir: ".kapi/flows", want: "disposable cache"},
-		{dir: "./.kapi", want: "disposable cache"},
+		{dir: ".kapi/flows", want: "reserved for project context"},
+		{dir: "./.kapi", want: "reserved for project context"},
 		{dir: filepath.Join(string(filepath.Separator), "abs", "flows"), want: "absolute path"},
 	}
 	for _, tt := range tests {
@@ -245,6 +245,7 @@ func TestRecipeLoad_WarnsAboutFlowFilesInTheCache(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, got, 1)
 	assert.Contains(t, got[0], ".kapi/flows/")
+	assert.Contains(t, got[0], "reserved for project context")
 	assert.Contains(t, got[0], "guard.yaml")
 	assert.NotContains(t, got[0], "notes.txt")
 	assert.Contains(t, got[0], "flows_dir:")

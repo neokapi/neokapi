@@ -277,13 +277,15 @@ type BlockIdentity struct {
 }
 ```
 
-The same content always produces the same identity. So only blocks whose
-identity changed need reprocessing, and identical blocks across documents share a
-content hash. `Key` is the durable key produced by grading the pair against the
-previous read. Decisions, translations and history entries are stored under it,
-and a venue stores it as the block's source id. A reader leaves it empty.
-Reconciliation fills it, and `Name` is used until then. [Identity](identity.md)
-describes how the pair is graded and how the store key is derived.
+Two buttons labelled “Save” share a content hash. Different names give them
+different context hashes. Changing an inline link can leave both hashes intact
+and still change the source edition's revision.
+
+A reader can supply a file-local `ID`. Reconciliation assigns `Key` by matching
+the two hashes against the previous read. `convergence.BlockKey` falls back to
+`Name` until the key is set. [Identity](identity.md) explains how to follow a
+block across edits, check a decision against a revision and locate a stored
+overlay.
 
 #### Properties {#properties}
 
@@ -294,6 +296,10 @@ only**. Analysis results that a tool produces (match scores, word counts,
 findings) are overlays or annotations, and never properties. The tool IO
 contract ([the tool system](../engine/tool-system.md)) declares which ones a tool
 reads and writes.
+
+A property can hold several values, one per line, when a block has several:
+`render.location` holds each place the block's text was seen in the running
+product.
 
 A property whose key begins with `@` is **advisory**. It is stored on the block
 but skipped when hashing. Readers use it for derived locators, such as the line
@@ -709,6 +715,11 @@ FlattenRuns():        Click here for info
 RunsStructuralText(): Click {1}here{/1} for info
 RenderRunsWithData(): Click <b class='x'>here</b> for info
 ```
+
+A text projection holds one form of a plural or select run: the `other` form,
+or, when there is none, the first form in sorted key order. Every projection
+makes the same choice, on every call, so two projections of one block agree on
+the text they show.
 
 ### Projections at boundaries {#boundaries-structural-inside-textual-at-the-edges}
 

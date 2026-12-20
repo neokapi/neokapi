@@ -10,6 +10,7 @@ import (
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/terms/termstest"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/terms"
 )
 
 // A status change is reviewed for the transition it names. A draft promotion
@@ -64,6 +65,17 @@ func TestMergeChecksTermStatus(t *testing.T) {
 		appendOp(t, store, ws, cs.ID, 0, OpTermStatus, change)
 		checkBan(t, ban(t, tb), store, cs)
 	})
+	for _, op := range []OpType{OpTermUpdate, OpTermRemove} {
+		t.Run(string(op)+" rechecks on a concurrent retry", func(t *testing.T) {
+			tb, store, cs := seed(t, model.TermProposed)
+			if op == OpTermUpdate {
+				appendOp(t, store, ws, cs.ID, 0, op, TermUpdatePayload{ConceptID: "c1", Locale: "en", Text: "widget", Term: term("widget", "en", model.TermProposed)})
+			} else {
+				appendOp(t, store, ws, cs.ID, 0, op, TermRemovePayload{ConceptID: "c1", Locale: "en", Text: "widget", From: model.TermProposed})
+			}
+			checkBan(t, ban(t, tb), store, cs)
+		})
+	}
 	t.Run("a late conflict reports earlier writes", func(t *testing.T) {
 		tb, store, cs := seed(t, model.TermProposed)
 		appendOp(t, store, ws, cs.ID, 0, OpConceptCreate, ConceptCreatePayload{Concept: concept("c2", term("hello", "en", model.TermApproved))})
@@ -89,4 +101,41 @@ func TestMergeChecksTermStatus(t *testing.T) {
 		require.True(t, ok)
 		assert.Equal(t, model.TermAdmitted, c.Terms[0].Status)
 	})
+}
+
+func TestTermUpdatePreservesStatusAndGovernedIdentity(t *testing.T) {
+	ctx := t.Context()
+	for _, tc := range []struct {
+		from, to        model.TermStatus
+		text, wantError string
+	}{
+		{model.TermApproved, model.TermPreferred, "widget", "term.status"},
+		{model.TermApproved, model.TermForbidden, "widget", "term.status"},
+		{model.TermProposed, model.TermApproved, "widget", "term.status"},
+		{model.TermForbidden, model.TermApproved, "widget", "term.status"},
+		{model.TermForbidden, "", "widget", "term.status"},
+		{model.TermForbidden, model.TermForbidden, "different", "term.remove"},
+		{model.TermPreferred, model.TermPreferred, "different", "term.remove"},
+		{model.TermForbidden, model.TermForbidden, "widget", ""},
+		{model.TermApproved, model.TermApproved, "different", ""},
+	} {
+		t.Run(string(tc.from)+" to "+string(tc.to)+" "+tc.text, func(t *testing.T) {
+			tb := terms.NewInMemoryStore()
+			require.NoError(t, tb.AddConcept(ctx, concept("c1", term("widget", "en", tc.from))))
+			update := term(tc.text, "en", tc.to)
+			update.Note = "edited"
+			op := mustOp(t, 1, OpTermUpdate, TermUpdatePayload{ConceptID: "c1", Locale: "en", Text: "widget", Term: update})
+			after, err := ApplyOpsToTerms(ctx, tb, []ChangeSetOp{op})
+			if tc.wantError != "" {
+				require.ErrorContains(t, err, tc.wantError)
+				return
+			}
+			require.NoError(t, err)
+			c, ok, err := after.GetConcept(ctx, "c1")
+			require.NoError(t, err)
+			require.True(t, ok)
+			require.Len(t, c.Terms, 1)
+			assert.Equal(t, update, c.Terms[0])
+		})
+	}
 }

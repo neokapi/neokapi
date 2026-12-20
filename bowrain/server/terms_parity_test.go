@@ -116,6 +116,8 @@ func TestTermsParity_AWebEditIsTheSameHistoryAsAKapiEdit(t *testing.T) {
 		objects = append(objects, workspace.Object{Name: d.Path, Data: d.Data})
 	}
 	require.NoError(t, contextRemote(t, hs.URL, "test", proj.ID, token).Put(ctx, objects...))
+	// The checkout's governed terms wait until another member approves them.
+	approveWaiting(t, srv, proj.ID)
 
 	// The push brought the checkout's concepts into the workspace's terms, at
 	// the same ids: the rows are what the pushed log folds to.
@@ -156,6 +158,7 @@ func TestTermsParity_AWebEditIsTheSameHistoryAsAKapiEdit(t *testing.T) {
 		kapiObjects = append(kapiObjects, workspace.Object{Name: d.Path, Data: d.Data})
 	}
 	require.NoError(t, contextRemote(t, hs.URL, "test", kapiCopy.ID, token).Put(ctx, kapiObjects...))
+	approveWaiting(t, srv, kapiCopy.ID)
 	kapiLog, kapiKey, err := srv.ProjectLog(ctx, kapiCopy.ID)
 	require.NoError(t, err)
 	require.Equal(t, w.Key(), kapiKey)

@@ -1,21 +1,21 @@
 ---
-title: Server convergence
+title: The update loop on the server
 description: The needs-work set, the reconciler's pacing and leases, hold releases, the AI outage monitor's timings, needs-person rows and preview drafting, with the files and routes that implement them.
 ---
 
-# Server convergence
+# The update loop on the server
 
-Architecture: [Convergence](/developer/architecture/convergence).
+Architecture: [The update loop](/developer/architecture/convergence).
 
 The run and stream states
 and hold reasons a client reads are the kapi contract in
-[Convergence on the server](https://neokapi.github.io/next/contribute/architecture/server/server-convergence)
+[The update loop on the server](https://neokapi.github.io/next/contribute/architecture/server/server-convergence)
 and are not repeated here. Streams and overlays in the store are under
 [Streams](/developer/content-store#streams).
 
 ## The needs-work set {#the-needs-work-set}
 
-Server convergence is driven by marks, not by polling content. The needs-work
+The update loop on the server is driven by marks, not by polling content. The needs-work
 set (`bowrain/store/convergence_work.go`) holds one row per stream, item and
 language that needs machine work:
 
@@ -48,7 +48,7 @@ A server that stops leaves its views open and releases its leases, so another
 server adopts them. A crashed server's leases expire first. The stream state
 the Runs page shows (`convergence_stream_state.go`) is read from the
 needs-work set and the leases, in the order working, held, needs person,
-behind, converged.
+behind, up to date.
 
 ## Holds and releases {#holds-and-releases}
 
@@ -64,17 +64,31 @@ drafted with a `hold_reason`, queues nothing and parks
 | `source_not_ready` | The item's source is below `translate_after` | A completed source review or accepted source approval |
 | `drafting_off` | An overlay with drafting off | Turning drafting on |
 
-A release moves the rows back to `needs_work` and starts a run with the
-trigger `hold_released`. A new mark on a held row also returns it to
+A release returns rows with the matching reason to `needs_work`. Bowrain
+commits that change and the new run together. The reconciler sees the
+released work with its `hold_released` run. If a run is already active,
+it keeps its original trigger. If opening the run fails, the rows stay
+held for the next release attempt.
+
+A release that joins a run after its last read leaves unread rows.
+`StreamsWithWork` in `bowrain/store/convergence_streams.go` selects a stream
+with an open run under either policy. Once that run closes, unread rows
+alone can trigger another run only under `on-push`. A manual project keeps
+the rows for its [next run](/server/runs#held-work).
+
+A push can also mark a held row. That mark returns the row to
 `needs_work`, and the run it starts asks the gate again.
 
 ## The AI outage monitor {#the-ai-outage-monitor}
 
 A translation job that fails on an account-level refusal of the platform's AI
 key (`resilience.FailurePlatformAI`) holds its run's work instead of failing
-it: the run's unstarted jobs are withdrawn, the rows are held with
-`ai_unavailable`, the run parks, and the worker records a suspected outage
-(`convergence_outage.go`).
+it: the rows are held with `ai_unavailable`, the run parks, and the worker
+records a suspected outage (`convergence_outage.go`). The run's queued jobs
+still run their content-memory step. Each one then stops before its AI step,
+because another job of its batch was refused (`jobs.refusedInBatch`), and
+ends failed with that job's class. A job that a later run joins takes that
+run's batch, so the released pass drafts what content memory did not cover.
 
 The monitor ticks every 15 seconds on each server. One server per tick
 confirms a suspicion with a probe, alerts the operators once per outage after

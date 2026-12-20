@@ -13,6 +13,7 @@ import (
 
 	"github.com/labstack/echo/v5"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	"github.com/neokapi/neokapi/bowrain/knowledge"
 	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/core/workspace"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
@@ -116,6 +117,15 @@ func TestSyncPushCommit_PartsPrecheck(t *testing.T) {
 			code:  http.StatusConflict,
 		},
 		{
+			name:  "a proposal under an origin the server sets is refused",
+			perms: manager,
+			body: map[string]any{"terms": &apiclient.TermsEdits{Proposal: &apiclient.TermsProposal{
+				Name: "kapi push", Origin: knowledge.PushOrigin(pid, "someone-else", ""),
+				Ops: []apiclient.ChangeSetOpInput{{Op: "concept.delete", Payload: json.RawMessage(`{"concept_id":"c-one"}`)}},
+			}}},
+			code: http.StatusBadRequest,
+		},
+		{
 			name:  "a ledger object outside the context layout is refused",
 			perms: manager | platauth.PermManageVoice,
 			body:  map[string]any{"context_objects": []apiclient.ContextObjectWire{{Name: "notes.txt", Data: []byte("x")}}},
@@ -155,4 +165,25 @@ func TestSyncPushCommit_PartsPrecheck(t *testing.T) {
 		require.NoError(t, json.Unmarshal(m.Terms, &edits))
 		require.Len(t, edits.Creates, 1)
 	})
+}
+
+// A member who may push content and may not write the project's context is
+// refused with a code that names the context, and nothing is queued.
+func TestPushCommitNamesARefusedContextPart(t *testing.T) {
+	s, token := newTestServer(t)
+	pid := createProject(t, s, token)
+	name := workspace.SegmentName("w1", "000000000000000000000001")
+	objects := []apiclient.ContextObjectWire{{Name: name, Data: []byte("{}")}}
+	for what, body := range map[string]map[string]any{
+		"context alone":       {"context_objects": objects},
+		"context and content": {"context_objects": objects, "tree": map[string]any{"items": map[string]any{"a.json": map[string]any{}}}},
+	} {
+		t.Run(what, func(t *testing.T) {
+			rec := commitWithParts(t, s, pid, platauth.PermViewContent|platauth.PermManageFiles, body)
+			require.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+			var refused ErrorResponse
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &refused))
+			assert.Equal(t, apiclient.ContextNoWriteCode, refused.Code, rec.Body.String())
+		})
+	}
 }

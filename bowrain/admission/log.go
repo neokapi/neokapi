@@ -222,19 +222,40 @@ func JudgementObject(ids []string) (platstore.ContextObject, error) {
 	return platstore.ContextObject{Name: workspace.JudgementName(Writer, workspace.NewOpID(time.Now().UTC(), "")), Data: data}, nil
 }
 
-// VerdictSegment is the server's segment holding one verdict that demotes
-// demoted and reinstates reinstated, named after latest, the newest
-// operation the log holds.
-func VerdictSegment(key workspace.ProjectKey, latest string, demoted, reinstated []string, by string) (platstore.ContextObject, error) {
+// ApprovalSegment is the segment of the verdict that puts in force the
+// operations reinstated names, as approvedBy approved them after review.
+func ApprovalSegment(key workspace.ProjectKey, latest string, reinstated []string, approvedBy string) (platstore.ContextObject, error) {
 	now := time.Now().UTC()
-	op, err := workspace.GateVerdictBy(key, now, demoted, reinstated, by)
+	op, err := workspace.GateApproval(key, now, reinstated, approvedBy)
 	if err != nil {
 		return platstore.ContextObject{}, err
 	}
+	return verdictObject(op, now, latest)
+}
+
+func verdictObject(op workspace.Op, now time.Time, latest string) (platstore.ContextObject, error) {
 	op.ID = workspace.NewOpID(now, latest)
 	data, err := workspace.EncodeSegment([]workspace.Op{op})
 	if err != nil {
 		return platstore.ContextObject{}, err
 	}
 	return platstore.ContextObject{Name: workspace.SegmentName(Writer, op.ID), Data: data}, nil
+}
+
+// VerdictSegment is the server's segment holding one verdict that demotes
+// demoted and reinstates reinstated, named after latest, the newest
+// operation the log holds.
+func VerdictSegment(key workspace.ProjectKey, latest string, demoted, reinstated []string, by string) (platstore.ContextObject, error) {
+	return ReviewVerdictSegment(key, latest, demoted, nil, reinstated, by)
+}
+
+// ReviewVerdictSegment is VerdictSegment naming, among demoted, the
+// operations review that wait for review.
+func ReviewVerdictSegment(key workspace.ProjectKey, latest string, demoted, review, reinstated []string, by string) (platstore.ContextObject, error) {
+	now := time.Now().UTC()
+	op, err := workspace.GateVerdictReview(key, now, demoted, review, reinstated, by)
+	if err != nil {
+		return platstore.ContextObject{}, err
+	}
+	return verdictObject(op, now, latest)
 }

@@ -51,10 +51,6 @@ type conceptScopeResponse struct {
 // terms makes it govern the others too. A concept of the whole workspace
 // already is answered as it stands.
 func (s *Server) HandleWidenConcept(c *echo.Context) error {
-	out, err := s.requireTermsWrite(c, "")
-	if err != nil {
-		return err
-	}
 	if s.wsStores == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
 	}
@@ -66,6 +62,19 @@ func (s *Server) HandleWidenConcept(c *echo.Context) error {
 	tb, err := s.wsStores.getTerms(ctx, c.Param("ws"))
 	if err != nil {
 		return serverErrStatus(c, http.StatusServiceUnavailable, err)
+	}
+	existing, ok, err := tb.GetConcept(ctx, cid)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	if !ok || !termscope.VisibleTo(existing, s.viewableProjects(c)) {
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: fmt.Sprintf("concept %q not found", cid)})
+	}
+	// A widened concept applies in every project, so the write lands in
+	// each of them.
+	out, err := s.requireConceptWrite(c, termtypes.Concept{})
+	if err != nil {
+		return err
 	}
 	if err := s.assertTermsRef(c, c.Param("ws")); err != nil {
 		if resp, ok := governanceConflict(c, err); ok {

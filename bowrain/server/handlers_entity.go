@@ -41,7 +41,7 @@ func (s *Server) HandlePromoteEntity(c *echo.Context) error {
 	blockID := c.Param("bid")
 
 	var tcKey string
-	updated, err := s.ContentStore.UpdateBlock(c.Request().Context(), projectID, streamParam(c), blockID, func(sb *venue.StoredBlock) error {
+	updated, err := s.ContentStore.UpdateBlock(s.boundStreamWait(c.Request().Context()), projectID, streamParam(c), blockID, func(sb *venue.StoredBlock) error {
 		block := sb.Block
 		entityKey := entitySpanID(block, c.Param("idx"))
 		entity, err := entityAt(block, entityKey)
@@ -235,6 +235,8 @@ func entityAt(block *model.Block, key string) (*model.EntityAnnotation, error) {
 // stored, an entity that is not there, or a store error.
 func entityWriteErr(c *echo.Context, updated *venue.StoredBlock, err error) error {
 	switch {
+	case errors.Is(err, store.ErrStreamBusy):
+		return serverErr(c, err)
 	case updated == nil:
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "block not found"})
 	case errors.Is(err, errEntityNotFound):

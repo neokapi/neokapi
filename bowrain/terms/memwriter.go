@@ -2,6 +2,7 @@ package terms
 
 import (
 	"context"
+	"errors"
 	"maps"
 	"slices"
 	"sync"
@@ -47,6 +48,18 @@ func (r *revisioned) GetConceptAt(ctx context.Context, id string) (termtypes.Con
 		return termtypes.Concept{}, "", false, err
 	}
 	return c, r.revLocked(id), true, nil
+}
+
+// GetRelation implements Store. An inner store that finds no relation by its
+// id is an error, since a list of relations leaves some out.
+func (r *revisioned) GetRelation(ctx context.Context, id string) (termtypes.ConceptRelation, bool, error) {
+	inner, ok := r.Store.(interface {
+		GetRelation(ctx context.Context, id string) (termtypes.ConceptRelation, bool, error)
+	})
+	if !ok {
+		return termtypes.ConceptRelation{}, false, errors.New("terms: this store finds no relation by its id")
+	}
+	return inner.GetRelation(ctx, id)
 }
 
 func (r *revisioned) ConceptRevisions(ctx context.Context, ids []string) (map[string]string, error) {

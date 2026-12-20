@@ -21,6 +21,7 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/principal"
+	"github.com/neokapi/neokapi/bowrain/termsinput"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
@@ -160,7 +161,11 @@ func AdmitAnswer(ctx context.Context, tx platstore.ContextTx, p principal.Princi
 				return nil, &KeyMismatchError{Bound: workspace.ProjectKey(now), Pushed: project.Key}
 			}
 		}
-		lt := &logTx{tx: tx, project: project, pusher: p.Pusher(), batch: batch, reach: &txReach{tx: tx, project: project.ID}}
+		lt := &logTx{
+			tx: tx, project: project, pusher: p.Pusher(), batch: batch,
+			reach:   &txReach{tx: tx, project: project.ID},
+			canRead: p.At(project.ID).Has(platauth.PermViewContent),
+		}
 		judgedAs := Principal(p, project.ID)
 		if p.Kind == principal.System {
 			if err := checkSystemBatch(ctx, p, lt, batch); err != nil {
@@ -180,6 +185,9 @@ func AdmitAnswer(ctx context.Context, tx platstore.ContextTx, p principal.Princi
 		if err != nil {
 			return nil, err
 		}
+		if j, adm, err = lt.waitForReview(ctx, j, adm); err != nil {
+			return nil, err
+		}
 		answer = answer || batch.Answer
 		suggested = suggested || len(j.IDs(contextop.Suggested)) > 0
 		out[i] = judgedPart{lt: lt, j: j, adm: adm}
@@ -188,6 +196,9 @@ func AdmitAnswer(ctx context.Context, tx platstore.ContextTx, p principal.Princi
 	for i, jp := range out {
 		if answer && suggested {
 			jp.j, jp.adm = contextop.AsSuggestions(jp.j, jp.adm)
+		}
+		if err := jp.lt.reviewedAnswer(ctx, p, jp.adm); err != nil {
+			return nil, err
 		}
 		if err := jp.lt.Put(ctx, jp.adm); err != nil {
 			return nil, err
@@ -319,6 +330,18 @@ type logTx struct {
 	pusher  platstore.Pusher
 	batch   Batch
 	reach   reach
+	// wrote is what the operations judged so far in this append put, by
+	// where each lands (landing).
+	wrote batchWrites
+
+	// A repeated removal needs evidence from this project's readable log
+	// as it stood before the push. The batch cannot supply its own proof.
+	canRead bool
+	history []Entry
+	prior   *projector.TermsFold
+	// review are the operations of the append that wait for review
+	// (waitForReview).
+	review []string
 }
 
 // Select implements contextop.LogTx.
@@ -326,6 +349,9 @@ func (l *logTx) Select(ctx context.Context) ([]workspace.Op, error) {
 	entries, err := ReadProjectLog(ctx, l.tx, l.project.ID, l.project.Key)
 	if err != nil {
 		return nil, err
+	}
+	if l.batch.Pushed && l.canRead {
+		l.history = entries
 	}
 	out := make([]workspace.Op, 0, len(entries))
 	for _, e := range entries {
@@ -356,7 +382,7 @@ func (l *logTx) Put(ctx context.Context, a contextop.Admission) error {
 	var record []platstore.ContextObject
 	if len(a.Demoted) > 0 || len(a.Reinstated) > 0 {
 		// A reinstatement names the member who decided it.
-		seg, err := VerdictSegment(l.project.Key, a.Latest, a.Demoted, a.Reinstated, l.pusher.UserID)
+		seg, err := ReviewVerdictSegment(l.project.Key, a.Latest, a.Demoted, l.review, a.Reinstated, l.pusher.UserID)
 		if err != nil {
 			return err
 		}
@@ -441,6 +467,13 @@ func (l *logTx) landing(ctx context.Context, op workspace.Op, rule contextop.Kin
 		if err != nil {
 			return contextop.Landing{}, err
 		}
+		// The server writes a pilot's copies through here under reserved ids.
+		// A client names none.
+		if l.batch.Pushed {
+			if err := errors.Join(termsinput.Change(change), termsinput.Date(op.At)); err != nil {
+				return contextop.Landing{}, err
+			}
+		}
 		add := func(projects []string) {
 			for _, p := range projects {
 				if !slices.Contains(out.Projects, p) {
@@ -449,14 +482,24 @@ func (l *logTx) landing(ctx context.Context, op workspace.Op, rule contextop.Kin
 			}
 		}
 		for _, t := range touchedBy(change) {
+			if t.removal && t.concept == "" && t.relation == "" {
+				return contextop.Landing{}, errors.New("a removal must name a concept or relation by id")
+			}
 			concepts := []string{t.concept}
 			if t.relation != "" {
 				joined, held, err := l.reach.RelationConcepts(ctx, t.relation)
 				if err != nil {
 					return contextop.Landing{}, err
 				}
+				if put, ok := l.wrote.relations[t.relation]; ok {
+					joined, held = append(slices.Clone(joined), put.joins...), true
+					add(put.lands)
+				}
 				if !held && !t.mayCreate {
-					return contextop.Landing{}, fmt.Errorf("relation %s is held by no project, so where its removal lands cannot be read", t.relation)
+					if err := l.requireRemoval(ctx, t); err != nil {
+						return contextop.Landing{}, err
+					}
+					continue
 				}
 				concepts = joined
 			}
@@ -465,12 +508,19 @@ func (l *logTx) landing(ctx context.Context, op workspace.Op, rule contextop.Kin
 				if err != nil {
 					return contextop.Landing{}, err
 				}
+				if lands, ok := l.wrote.concepts[id]; ok {
+					held = true
+					add(lands)
+				}
 				if !held && !t.mayCreate {
-					return contextop.Landing{}, fmt.Errorf("concept %s is held by no project, so where the write lands cannot be read", id)
+					if err := l.requireRemoval(ctx, touch{concept: id, removal: t.removal && t.relation == ""}); err != nil {
+						return contextop.Landing{}, err
+					}
 				}
 				add(projects)
 			}
 		}
+		l.wrote.record(change, out.Projects)
 		return out, nil
 	}
 	return contextop.Landing{}, nil

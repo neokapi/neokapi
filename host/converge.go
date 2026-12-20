@@ -193,6 +193,11 @@ type ConvergeOutput struct {
 	ConceptsProposed int    `json:"concepts_proposed,omitempty"`
 	ChangesetID      string `json:"changeset_id,omitempty"`
 	ChangesetURL     string `json:"changeset_url,omitempty"`
+
+	// Context is what a run on a server did with the project's context: what
+	// it read and sent, and why either did not happen. Nil for a run that
+	// exchanged none.
+	Context *connector.ContextExchange `json:"context,omitempty"`
 	// Warnings name what the run could not take in, such as a declared file in
 	// a format no installed reader opens (check.WarningFormatNoReader). The run
 	// set that content aside and converged the rest.
@@ -279,6 +284,24 @@ func (o ConvergeOutput) RedraftedUnits() int {
 		n += lc.Redrafted
 	}
 	return n
+}
+
+// stallNeedsPerson is the stall reason a server run parks with when the
+// items it owes are left to a person after repeated failed drafts.
+const stallNeedsPerson = "needs_person"
+
+// notUpToDateLine says why a run that did not converge stopped: work left to
+// a person, translations that fail the checks, or, for any other reason, work
+// waiting for review.
+func (o ConvergeOutput) notUpToDateLine() string {
+	switch {
+	case o.StallReason == stallNeedsPerson || (o.Stream != nil && o.Stream.State == stallNeedsPerson):
+		return "Not yet up to date: some files wait for a person to translate them, after repeated drafts failed (never a build failure)."
+	case o.StallReason == convergence.StallChecksFailing:
+		return "Not yet up to date: some translations fail the checks (never a build failure)."
+	default:
+		return "Not yet up to date: some languages wait for review (never a build failure)."
+	}
 }
 
 // FormatText renders the convergence summary.
@@ -379,7 +402,7 @@ func (o ConvergeOutput) FormatText(w io.Writer) error {
 	} else if o.StallReason == convergence.StallSourceNotReady {
 		fmt.Fprintln(w, "Held on source. Nothing translatable is settled yet. Set defaults.translate_after: none to draft freely.")
 	} else {
-		fmt.Fprintln(w, "Not yet up to date: some languages wait for review (never a build failure).")
+		fmt.Fprintln(w, o.notUpToDateLine())
 	}
 	if o.MaterializedFiles > 0 {
 		fmt.Fprintf(w, "Materialized %d target file(s) from the project store.\n", o.MaterializedFiles)

@@ -246,7 +246,7 @@ func (s *Server) HandleGetCollection(c *echo.Context) error {
 
 	coll, err := s.ContentStore.GetCollection(c.Request().Context(), pid, cid)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "collection")
 	}
 
 	return c.JSON(http.StatusOK, collectionToResponse(coll))
@@ -268,7 +268,7 @@ func (s *Server) HandleUpdateCollection(c *echo.Context) error {
 
 	coll, err := s.ContentStore.GetCollection(ctx, pid, cid)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "collection")
 	}
 	if refused, rerr := guardRecipeOwned(c, coll); refused {
 		return rerr
@@ -349,7 +349,7 @@ func (s *Server) HandleUploadToCollection(c *echo.Context) error {
 	// whole project is bound to a source connector (kapi push / GitHub App).
 	coll, err := s.ContentStore.GetCollection(ctx, pid, cid)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "collection")
 	}
 	// Ownership first: for a recipe-owned collection the recipe is the more
 	// precise authority to name, whatever the project's connector binding says.
@@ -370,10 +370,12 @@ func (s *Server) HandleUploadToCollection(c *echo.Context) error {
 		return err
 	}
 
-	info, err := editorAddFilesToCollection(ctx, s.ContentStore, s.FormatRegistry, pid, streamParam(c), cid, files)
+	gate := uploadGate(c)
+	info, err := editorAddFilesToCollection(store.WithImportGate(s.boundStreamWait(ctx), gate), s.ContentStore, s.FormatRegistry, pid, streamParam(c), cid, files)
 	if err != nil {
 		return serverErr(c, err)
 	}
+	info.NotTaken = gate.Kept()
 
 	wsID, _ := c.Get("workspace_id").(string)
 	s.annotateProjectOrigin(ctx, wsID, info)

@@ -3,6 +3,7 @@ package terms
 import (
 	"cmp"
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"iter"
@@ -208,7 +209,7 @@ func (tb *InMemoryStore) DeleteRelation(_ context.Context, id string) error {
 
 	idx, exists := tb.relByID[id]
 	if !exists {
-		return fmt.Errorf("relation not found: %s", id)
+		return fmt.Errorf("relation not found: %s: %w", id, sql.ErrNoRows)
 	}
 
 	lastIdx := len(tb.relations) - 1
@@ -241,6 +242,21 @@ func (tb *InMemoryStore) RelationsOf(_ context.Context, conceptID string, scope 
 	}
 	sortRelations(out)
 	return out, nil
+}
+
+// GetRelation returns the relation stored under id, whatever namespace the id
+// sits in.
+func (tb *InMemoryStore) GetRelation(_ context.Context, id string) (termtypes.ConceptRelation, bool, error) {
+	tb.mu.RLock()
+	defer tb.mu.RUnlock()
+
+	for _, rel := range tb.relations {
+		if rel.ID == id {
+			rel.Validity = cloneValidity(rel.Validity)
+			return rel, true, nil
+		}
+	}
+	return termtypes.ConceptRelation{}, false, nil
 }
 
 // ListRelations returns all relations, filtered by the validity scope when one

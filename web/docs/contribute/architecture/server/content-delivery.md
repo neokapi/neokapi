@@ -3,7 +3,7 @@ id: content-delivery
 sidebar_position: 5
 title: "Content delivery"
 description: "Architecture decision: a server can publish a stream's translations as an immutable, content-addressed bundle on a static host. A build reads the bundle with kapi pull --bundle. It verifies every digest, reads only files inside the bundle, and writes through the pull gate. If the bundle is unavailable, it uses the last known translations and then the source."
-keywords: [content delivery, bundle, manifest, pointer, latest.json, record set, digest, delivery bar, provenance, revocation, kapi pull --bundle, CDN, server venue, architecture decision, neokapi]
+keywords: [content delivery, bundle, manifest, pointer, latest.json, record set, digest, delivery bar, provenance, revocation, kapi pull --bundle, CDN, server protocol, architecture decision, neokapi]
 ---
 
 import { PipelineDiagram } from "@neokapi/docs-shared";
@@ -42,7 +42,7 @@ digest in its name.
 <PipelineDiagram
   channelLabel=""
   stages={[
-    { label: "stream converges", sub: "server", role: "translate" },
+    { label: "stream up to date", sub: "server", role: "translate" },
     { label: "publish", sub: "objects · manifest · pointer", note: "delivery bars applied", role: "qa" },
     { label: "static host", sub: "content/<ws>/<project>/", role: "io" },
     { label: "kapi pull --bundle", sub: "verify digests", role: "tool" },
@@ -92,6 +92,13 @@ excludes a translation. For each language, the manifest records the bar, the
 number of records included, and the number of translations excluded with the
 reasons. A build can read from the manifest exactly which standard a
 publication met.
+
+A bundle holds the project's target languages and its frozen languages
+(`defaults.frozen_languages`). A frozen language is never drafted. Its
+records are the translations the server holds, admitted by the same bar, and
+the manifest marks the language `frozen`. A record whose source has changed
+since is held back by the reader's source-hash rule, so a frozen language
+covers less of the source as the source moves.
 
 ### Publishing and revocation {#when-a-server-publishes}
 

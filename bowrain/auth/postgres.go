@@ -328,33 +328,74 @@ func (s *PostgresAuthStore) AddMember(ctx context.Context, workspaceID, userID s
 	return nil
 }
 
-func (s *PostgresAuthStore) RemoveMember(ctx context.Context, workspaceID, userID string) error {
+// RemoveMember removes a membership. Only an owner (byOwner) removes an owner,
+// and the last owner is never removed. Both conditions are part of the
+// statement, so they hold against a concurrent change to the member's role.
+func (s *PostgresAuthStore) RemoveMember(ctx context.Context, workspaceID, userID string, byOwner bool) error {
 	res, err := s.audited(ctx).ExecContext(ctx,
-		`DELETE FROM workspace_members WHERE workspace_id=$1 AND user_id=$2`,
-		workspaceID, userID)
+		`WITH owners AS (`+lockOwners+`)
+		 DELETE FROM workspace_members
+		 WHERE workspace_id=$1 AND user_id=$2
+		   AND (role <> 'owner' OR $3)
+		   AND (role <> 'owner' OR (SELECT count(*) FROM owners) > 1)`,
+		workspaceID, userID, byOwner)
 	if err != nil {
 		return fmt.Errorf("remove member: %w", err)
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		return errors.New("membership not found")
+		return s.unchangedMember(ctx, workspaceID, userID, "", byOwner)
 	}
 	return nil
 }
 
-func (s *PostgresAuthStore) UpdateRole(ctx context.Context, workspaceID, userID string, role platauth.Role) error {
+// lockOwners selects the workspace's owners ($1 or the statement's workspace
+// parameter) and locks their rows. Two changes that would each leave one owner
+// run one after the other: the second re-reads the owners the first left.
+const lockOwners = `SELECT user_id FROM workspace_members WHERE workspace_id = $1 AND role = 'owner' FOR UPDATE`
+
+// unchangedMember explains a membership change that changed no row. Either
+// the member is not one of the workspace's, or the change makes or changes an
+// owner and the caller is not one, or the change would leave the workspace
+// with no owner. newRole is the role a role change sets, empty for a removal.
+func (s *PostgresAuthStore) unchangedMember(ctx context.Context, workspaceID, userID string, newRole platauth.Role, byOwner bool) error {
+	var role string
+	err := s.db.QueryRowContext(ctx,
+		`SELECT role FROM workspace_members WHERE workspace_id=$1 AND user_id=$2`,
+		workspaceID, userID).Scan(&role)
+	if errors.Is(err, sql.ErrNoRows) {
+		return errors.New("membership not found")
+	}
+	if err != nil {
+		return fmt.Errorf("read membership: %w", err)
+	}
+	if !byOwner && (platauth.Role(role) == platauth.RoleOwner || newRole == platauth.RoleOwner) {
+		return ErrOwnerOnly
+	}
+	return ErrLastOwner
+}
+
+// UpdateRole sets a member's workspace role. Only an owner (byOwner) makes an
+// owner or changes an owner's role, and the last owner keeps the role. The
+// conditions are part of the statement, so they hold against a concurrent
+// change to the member's role.
+func (s *PostgresAuthStore) UpdateRole(ctx context.Context, workspaceID, userID string, role platauth.Role, byOwner bool) error {
 	if !platauth.ValidRoles[role] {
 		return fmt.Errorf("invalid role: %s", role)
 	}
 	res, err := s.audited(ctx).ExecContext(ctx,
-		`UPDATE workspace_members SET role=$1 WHERE workspace_id=$2 AND user_id=$3`,
-		string(role), workspaceID, userID)
+		`WITH owners AS (`+lockOwners+`)
+		 UPDATE workspace_members SET role=$3
+		 WHERE workspace_id=$1 AND user_id=$2
+		   AND ((role <> 'owner' AND $3 <> 'owner') OR $4)
+		   AND (role <> 'owner' OR $3 = 'owner' OR (SELECT count(*) FROM owners) > 1)`,
+		workspaceID, userID, string(role), byOwner)
 	if err != nil {
 		return fmt.Errorf("update role: %w", err)
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		return errors.New("membership not found")
+		return s.unchangedMember(ctx, workspaceID, userID, role, byOwner)
 	}
 	return nil
 }
@@ -504,10 +545,18 @@ func (s *PostgresAuthStore) IncrementInviteUseCount(ctx context.Context, inviteI
 	return nil
 }
 
-func (s *PostgresAuthStore) DeleteInvite(ctx context.Context, inviteID string) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM workspace_invites WHERE id = $1`, inviteID)
+// DeleteInvite removes an invitation of workspaceID. An invitation that does
+// not exist, or belongs to another workspace, is ErrInviteNotFound.
+func (s *PostgresAuthStore) DeleteInvite(ctx context.Context, workspaceID, inviteID string) error {
+	res, err := s.db.ExecContext(ctx,
+		`DELETE FROM workspace_invites WHERE id = $1 AND workspace_id = $2`, inviteID, workspaceID)
 	if err != nil {
 		return fmt.Errorf("delete invite: %w", err)
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return fmt.Errorf("delete invite: %w", err)
+	} else if n == 0 {
+		return ErrInviteNotFound
 	}
 	return nil
 }
@@ -829,7 +878,7 @@ func (s *PostgresAuthStore) DeleteAPIToken(ctx context.Context, id string) error
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		return fmt.Errorf("api token %s not found", id)
+		return fmt.Errorf("api token %s not found: %w", id, sql.ErrNoRows)
 	}
 	return nil
 }
@@ -1010,7 +1059,7 @@ func (s *PostgresAuthStore) UpdateProjectMember(ctx context.Context, pm *plataut
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		return errors.New("project membership not found")
+		return fmt.Errorf("project membership not found: %w", sql.ErrNoRows)
 	}
 	return nil
 }
@@ -1024,7 +1073,7 @@ func (s *PostgresAuthStore) RemoveProjectMember(ctx context.Context, projectID, 
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		return errors.New("project membership not found")
+		return fmt.Errorf("project membership not found: %w", sql.ErrNoRows)
 	}
 	return nil
 }
@@ -1033,12 +1082,12 @@ func (s *PostgresAuthStore) ResolveProjectPermissions(ctx context.Context, proje
 	// Union direct project membership with any group-role bindings the user has
 	// on this project. A user with only a group binding still resolves here.
 	rows, err := s.reads().QueryContext(ctx,
-		`SELECT rt.permissions, pm.languages, pm.coordinates
+		`SELECT 'project_members', '', rt.permissions, pm.languages, pm.coordinates
 		 FROM project_members pm
 		 JOIN role_templates rt ON rt.workspace_id = pm.workspace_id AND rt.id = pm.role_id
 		 WHERE pm.project_id = $1 AND pm.user_id = $2
 		 UNION ALL
-		 SELECT rt.permissions, grb.languages, grb.coordinates
+		 SELECT 'group_role_bindings', grb.id, rt.permissions, grb.languages, grb.coordinates
 		 FROM group_role_bindings grb
 		 JOIN group_members gm ON gm.group_id = grb.group_id
 		 JOIN role_templates rt ON rt.workspace_id = grb.workspace_id AND rt.id = grb.role_id
@@ -1056,8 +1105,8 @@ func (s *PostgresAuthStore) ResolveProjectPermissions(ctx context.Context, proje
 	any := false
 	for rows.Next() {
 		var p int64
-		var langsStr, coordsStr string
-		if err := rows.Scan(&p, &langsStr, &coordsStr); err != nil {
+		var table, bindingID, langsStr, coordsStr string
+		if err := rows.Scan(&table, &bindingID, &p, &langsStr, &coordsStr); err != nil {
 			return nil, fmt.Errorf("scan project permissions: %w", err)
 		}
 		any = true
@@ -1065,8 +1114,24 @@ func (s *PostgresAuthStore) ResolveProjectPermissions(ctx context.Context, proje
 		// Regions union across sources, the same way languages do below: two
 		// narrow memberships add up rather than cancelling out, and a source
 		// naming no region opens the whole space.
-		reach = reach.Add(platauth.UnmarshalCoordinates(coordsStr))
-		langs := unmarshalLanguages(langsStr)
+		unreadable := func(column string, err error) error {
+			e := &platauth.ScopeUnreadableError{Table: table, Column: column, ProjectID: projectID, Err: err}
+			if table == "project_members" {
+				e.UserID = userID
+			} else {
+				e.BindingID = bindingID
+			}
+			return fmt.Errorf("resolve project permissions: %w", e)
+		}
+		coords, err := platauth.ParseStoredCoordinates(coordsStr)
+		if err != nil {
+			return nil, unreadable("coordinates", err)
+		}
+		reach = reach.Add(coords)
+		langs, err := parseLanguages(langsStr)
+		if err != nil {
+			return nil, unreadable("languages", err)
+		}
 		if len(langs) == 0 {
 			allLanguages = true // an unconstrained source grants all languages
 			continue
@@ -1205,8 +1270,17 @@ func scanProjectMemberPg(row scanner) (*platauth.ProjectMembership, error) {
 	if err != nil {
 		return nil, fmt.Errorf("scan project member: %w", err)
 	}
-	pm.Languages = unmarshalLanguages(langsStr)
-	pm.Coordinates = platauth.UnmarshalCoordinates(coordsStr)
+	unreadable := func(column string, err error) error {
+		return &platauth.ScopeUnreadableError{
+			Table: "project_members", Column: column, ProjectID: pm.ProjectID, UserID: pm.UserID, Err: err,
+		}
+	}
+	if pm.Languages, err = parseLanguages(langsStr); err != nil {
+		return nil, unreadable("languages", err)
+	}
+	if pm.Coordinates, err = platauth.ParseStoredCoordinates(coordsStr); err != nil {
+		return nil, unreadable("coordinates", err)
+	}
 	return &pm, nil
 }
 

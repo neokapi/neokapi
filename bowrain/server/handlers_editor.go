@@ -18,8 +18,10 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/credentials"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	bmemory "github.com/neokapi/neokapi/bowrain/memory"
+	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/id"
@@ -49,7 +51,7 @@ func (s *Server) HandleGetEditorProject(c *echo.Context) error {
 
 	proj, err := s.ContentStore.GetProject(ctx, pid)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "project")
 	}
 
 	build := editorBuildProjectInfo
@@ -204,7 +206,7 @@ func (s *Server) HandleUpdateStreamName(c *echo.Context) error {
 
 	stream, err := s.ContentStore.GetStream(ctx, projectID, streamName)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "stream")
 	}
 
 	var req struct {
@@ -241,7 +243,7 @@ func (s *Server) HandleDeleteEditorProject(c *echo.Context) error {
 
 	pid := projectParam(c)
 	if err := s.ContentStore.ArchiveProject(c.Request().Context(), pid); err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "project")
 	}
 	if proj, err := s.ContentStore.GetProject(c.Request().Context(), pid); err == nil {
 		// An archived project does not publish (delivery.go).
@@ -270,7 +272,7 @@ func (s *Server) HandleRestoreProject(c *echo.Context) error {
 
 	pid := projectParam(c)
 	if err := s.ContentStore.RestoreProject(c.Request().Context(), pid); err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "project")
 	}
 
 	return c.NoContent(http.StatusNoContent)
@@ -292,7 +294,7 @@ func (s *Server) HandleRestoreStream(c *echo.Context) error {
 
 	stream, err := s.ContentStore.GetStream(ctx, projectID, streamName)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "stream")
 	}
 
 	stream.Archived = false
@@ -334,7 +336,7 @@ func (s *Server) HandlePermanentlyDeleteProject(c *echo.Context) error {
 	// Only allow permanent deletion of archived projects.
 	proj, err := s.ContentStore.GetProject(ctx, pid)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "project")
 	}
 	if !proj.Archived {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "project must be archived before permanent deletion"})
@@ -383,10 +385,12 @@ func (s *Server) HandleUploadFiles(c *echo.Context) error {
 		return err
 	}
 
-	info, err := editorAddFiles(ctx, s.ContentStore, s.FormatRegistry, pid, streamParam(c), files)
+	gate := uploadGate(c)
+	info, err := editorAddFiles(store.WithImportGate(s.boundStreamWait(ctx), gate), s.ContentStore, s.FormatRegistry, pid, streamParam(c), files)
 	if err != nil {
 		return serverErr(c, err)
 	}
+	info.NotTaken = gate.Kept()
 
 	wsID, _ := c.Get("workspace_id").(string)
 	s.shipInputsChanged(c.Request().Context(), wsID, pid, streamParam(c))
@@ -418,9 +422,12 @@ func (s *Server) HandleRemoveFile(c *echo.Context) error {
 		return rerr
 	}
 
-	info, err := editorRemoveFile(ctx, s.ContentStore, pid, stream, fname)
+	info, err := editorRemoveFile(s.boundStreamWait(ctx), s.ContentStore, pid, stream, fname)
+	if errors.Is(err, store.ErrStreamBusy) {
+		return serverErr(c, err)
+	}
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "item")
 	}
 
 	wsID, _ := c.Get("workspace_id").(string)
@@ -467,6 +474,9 @@ func blockQueryFromRequest(c *echo.Context, pid string) (store.BlockQuery, error
 // HandleGetFileBlocks returns a page of a project's blocks, narrowed by the
 // query string.
 func (s *Server) HandleGetFileBlocks(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
 	}
@@ -476,7 +486,7 @@ func (s *Server) HandleGetFileBlocks(c *echo.Context) error {
 
 	targetLocales, err := s.projectTargetLocales(ctx, pid)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "project")
 	}
 
 	query, err := blockQueryFromRequest(c, pid)
@@ -491,7 +501,7 @@ func (s *Server) HandleGetFileBlocks(c *echo.Context) error {
 
 	blocks, err := editorQueryBlocks(ctx, s.ContentStore, query, targetLocales)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "block")
 	}
 
 	return c.JSON(http.StatusOK, blocks)
@@ -522,6 +532,9 @@ func (s *Server) projectTargetLocales(ctx context.Context, pid string) ([]string
 // copy of the server's demotion rule. The second is what `ReviewSession`
 // did: correct only for as long as the two copies of the rule agree.
 func (s *Server) HandleGetBlock(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
 	}
@@ -531,12 +544,12 @@ func (s *Server) HandleGetBlock(c *echo.Context) error {
 
 	targetLocales, err := s.projectTargetLocales(ctx, pid)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "project")
 	}
 
 	sb, err := s.ContentStore.GetBlock(ctx, pid, streamParam(c), c.Param("bid"))
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "block")
 	}
 	return c.JSON(http.StatusOK, storedBlockToInfoResponse(sb, targetLocales))
 }
@@ -625,7 +638,7 @@ func (s *Server) HandleGetItem(c *echo.Context) error {
 
 	item, err := s.ContentStore.GetItem(ctx, pid, stream, fname)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "item")
 	}
 	counts, err := s.ContentStore.CountBlocks(ctx, store.BlockQuery{
 		ProjectID: pid, Stream: stream, ItemName: item.Name,
@@ -670,7 +683,7 @@ func (s *Server) HandlePseudoTranslate(c *echo.Context) error {
 
 	commit, err := s.requestCommit(c, pid)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "project")
 	}
 	stats, err := editorPseudoTranslate(c.Request().Context(), s.ContentStore, commit, pid, streamParam(c), fname, req.TargetLocale)
 	if err != nil {
@@ -728,7 +741,12 @@ func (s *Server) HandleAITranslate(c *echo.Context) error {
 
 	commit, err := s.requestCommit(c, pid)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "project")
+	}
+	// The translation is paid for before it is written, so a stream that takes
+	// no write is found out first.
+	if err := s.streamTakesWrites(c.Request().Context(), pid, streamParam(c)); err != nil {
+		return serverErr(c, err)
 	}
 	stats, err := editorAITranslate(c.Request().Context(), s.ContentStore, commit, s.ProviderStore, s.QuotaStore,
 		pid, streamParam(c), fname, req, s.BillingHooks, wsID, c.Param("ws"),
@@ -739,6 +757,9 @@ func (s *Server) HandleAITranslate(c *echo.Context) error {
 		// retry" rather than a red failure the user cannot act on.
 		if resp, ok := unavailableErr(c, err); ok {
 			return resp
+		}
+		if errors.Is(err, credentials.ErrUnknownProvider) {
+			return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
 		}
 		return serverErr(c, err)
 	}
@@ -771,7 +792,7 @@ func (s *Server) HandleMemoryTranslate(c *echo.Context) error {
 
 	commit, err := s.requestCommit(c, pid)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "project")
 	}
 	stats, err := editorMemoryTranslate(c.Request().Context(), s.ContentStore, commit, s.wsStores, ws, pid, streamParam(c), fname, req.TargetLocale)
 	if err != nil {
@@ -828,7 +849,7 @@ func (s *Server) HandleGetWordCount(c *echo.Context) error {
 
 	proj, err := s.ContentStore.GetProject(ctx, pid)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "project")
 	}
 
 	targetLocales := make([]string, len(proj.TargetLanguages))
@@ -838,7 +859,7 @@ func (s *Server) HandleGetWordCount(c *echo.Context) error {
 
 	result, err := editorGetWordCount(ctx, s.ContentStore, pid, streamParam(c), fname, targetLocales)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "item")
 	}
 
 	return c.JSON(http.StatusOK, result)
@@ -866,6 +887,9 @@ func (s *Server) HandleExportTranslatedFile(c *echo.Context) error {
 
 // HandleLookupMemoryForBlock looks up content-memory matches for a specific block.
 func (s *Server) HandleLookupMemoryForBlock(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
 	}
@@ -877,7 +901,7 @@ func (s *Server) HandleLookupMemoryForBlock(c *echo.Context) error {
 
 	matches, err := editorLookupMemoryForBlock(c.Request().Context(), s.ContentStore, s.wsStores, ws, pid, streamParam(c), bid, targetLocale)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "block")
 	}
 
 	if matches == nil {
@@ -888,6 +912,9 @@ func (s *Server) HandleLookupMemoryForBlock(c *echo.Context) error {
 
 // HandleLookupTermsForBlock looks up term matches for a specific block.
 func (s *Server) HandleLookupTermsForBlock(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
 	}
@@ -899,7 +926,7 @@ func (s *Server) HandleLookupTermsForBlock(c *echo.Context) error {
 
 	matches, err := editorLookupTermsForBlock(c.Request().Context(), s.ContentStore, s.wsStores, ws, pid, streamParam(c), bid, targetLocale)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "block")
 	}
 
 	if matches == nil {
@@ -908,10 +935,20 @@ func (s *Server) HandleLookupTermsForBlock(c *echo.Context) error {
 	return c.JSON(http.StatusOK, matches)
 }
 
-// HandleGetMemoryEntries searches content-memory entries.
+// HandleGetMemoryEntries searches content-memory entries. It needs view
+// permission on the workspace; a project_id narrows the list to one project
+// of the workspace, on which the caller needs view permission too.
 func (s *Server) HandleGetMemoryEntries(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.wsStores == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
+	}
+	if pid := c.QueryParam("project_id"); pid != "" {
+		if err := s.requireViewableProject(c, pid); err != nil {
+			return err
+		}
 	}
 
 	ws := c.Param("ws")
@@ -924,6 +961,15 @@ func (s *Server) HandleGetMemoryEntries(c *echo.Context) error {
 	tm, err := s.wsStores.getMemory(c.Request().Context(), ws)
 	if err != nil {
 		return serverErr(c, err)
+	}
+	// A list of the whole content memory keeps the entries of no project and
+	// of the projects the caller may view; a list narrowed to a project was
+	// checked above.
+	var filter memory.SearchFilter
+	if projectID == "" {
+		if filter.AllowProjects, err = s.memoryVisibleProjects(c); err != nil {
+			return err
+		}
 	}
 
 	stream := c.QueryParam("stream")
@@ -939,14 +985,16 @@ func (s *Server) HandleGetMemoryEntries(c *echo.Context) error {
 			RequireLocale: targetLocale,
 			Stream:        stream,
 			StreamChain:   chain[1:],
+			Filter:        filter,
 			Offset:        offset,
 			Limit:         limit,
 		})
 	} else {
-		entries, total, err = tm.SearchEntries(ctx, memory.SearchParams{
+		entries, total, err = tm.SearchEntriesFiltered(ctx, memory.SearchParams{
 			Query:         query,
 			AnyLocale:     sourceLocale,
 			RequireLocale: targetLocale,
+			Filter:        filter,
 			Offset:        offset,
 			Limit:         limit,
 		})
@@ -978,8 +1026,61 @@ func (s *Server) HandleGetMemoryEntries(c *echo.Context) error {
 	return c.JSON(http.StatusOK, MemorySearchResponse{Entries: infos, TotalCount: total})
 }
 
-// HandleGetMemoryCount returns the content-memory entry count.
+// requireViewableProject answers 404 unless projectID names a project of the
+// request's workspace that the caller has standing on, and 403 unless the
+// caller may view its content. A token none of whose scopes reach the project
+// has no standing there, so it learns nothing of the project's existence. It
+// returns nil only when it wrote nothing; after writing a response it returns
+// a non-nil error, so the handler stops.
+func (s *Server) requireViewableProject(c *echo.Context, projectID string) error {
+	if s.ContentStore == nil {
+		_ = c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "content store not configured"})
+		return errAnswered
+	}
+	wsID, _ := c.Get("workspace_id").(string)
+	proj, err := s.ContentStore.GetProject(c.Request().Context(), projectID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return serverErr(c, err)
+	}
+	if err != nil || proj == nil || wsID == "" || proj.WorkspaceID != wsID {
+		_ = c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
+		return errAnswered
+	}
+	if _, err := s.principalAt(c, projectID); errors.Is(err, principal.ErrNoMember) {
+		_ = c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
+		return errAnswered
+	}
+	return s.requireLandingPermission(c, projectID, platauth.PermViewContent)
+}
+
+// requireViewForProjectRead checks view_content for a workspace read that
+// may name a project with ?project= or ?project_id=. A named project is
+// judged on that project, so a token bound to it may read what applies to
+// it; with none named, the read is judged in the workspace. The caller still
+// filters what it returns to the projects the request may view.
+func (s *Server) requireViewForProjectRead(c *echo.Context) error {
+	named := false
+	for _, pid := range []string{c.QueryParam("project"), c.QueryParam("project_id")} {
+		if pid == "" {
+			continue
+		}
+		named = true
+		if err := s.requireViewableProject(c, pid); err != nil {
+			return err
+		}
+	}
+	if named {
+		return nil
+	}
+	return s.requirePermission(c, platauth.PermViewContent)
+}
+
+// HandleGetMemoryCount returns the content-memory entry count. It needs view
+// permission on the workspace.
 func (s *Server) HandleGetMemoryCount(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.wsStores == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
 	}
@@ -991,11 +1092,44 @@ func (s *Server) HandleGetMemoryCount(c *echo.Context) error {
 		return serverErr(c, err)
 	}
 
-	count, err := tm.Count(c.Request().Context())
+	visible, err := s.memoryVisibleProjects(c)
+	if err != nil {
+		return err
+	}
+	_, count, err := tm.SearchEntriesFiltered(c.Request().Context(), memory.SearchParams{
+		Filter: memory.SearchFilter{AllowProjects: visible}, Limit: 1,
+	})
 	if err != nil {
 		return serverErr(c, err)
 	}
 	return c.JSON(http.StatusOK, map[string]int{"count": count})
+}
+
+// memoryVisibleProjects is the projects whose content-memory entries the
+// caller may read: the active projects of the request's workspace on which
+// the caller holds view permission. The entries of every other project,
+// archived, deleted or not of this workspace, are left out. A failure
+// returns a non-nil error, which the handler returns.
+func (s *Server) memoryVisibleProjects(c *echo.Context) (*memory.ProjectAllowList, error) {
+	allowed := &memory.ProjectAllowList{IDs: []string{}}
+	wsID, _ := c.Get("workspace_id").(string)
+	if s.ContentStore == nil || wsID == "" {
+		return allowed, nil
+	}
+	projects, err := s.ContentStore.ListWorkspaceProjects(c.Request().Context(), wsID)
+	if err != nil {
+		return nil, serverErr(c, err)
+	}
+	for _, p := range projects {
+		at, err := s.principalAt(c, p.ID)
+		if principal.Unresolved(err) {
+			return nil, permissionsUnavailable(c, err)
+		}
+		if err == nil && at.Project.Has(platauth.PermViewContent) {
+			allowed.IDs = append(allowed.IDs, p.ID)
+		}
+	}
+	return allowed, nil
 }
 
 // HandleAddMemoryEntry adds a new content-memory entry.
@@ -1281,6 +1415,9 @@ func (s *Server) HandleSaveProviderConfig(c *echo.Context) error {
 	if req.Name == "" {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "name is required"})
 	}
+	if err := checkProviderType(req.ProviderType); err != nil {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+	}
 	if err := s.Config.PseudoAI.CheckProvider(req.ProviderType, wsID); err != nil {
 		return c.JSON(http.StatusForbidden, ErrorResponse{Error: err.Error()})
 	}
@@ -1301,6 +1438,38 @@ func (s *Server) HandleSaveProviderConfig(c *echo.Context) error {
 	return c.JSON(http.StatusCreated, providerStoreToResponse(saved))
 }
 
+// configurableProvider reports whether a workspace may save a provider config
+// of type id: a registered provider, other than "demo" (illustrative output
+// for the playground) and "claude-code" (a local CLI subscription, which
+// cannot run on a server). PseudoAI.CheckProvider further limits "pseudo-ai"
+// to the workspaces the operator lists.
+func configurableProvider(id aiprovider.ProviderID) bool {
+	if id == aiprovider.Demo || id == aiprovider.ClaudeCode {
+		return false
+	}
+	_, ok := aiprovider.ProviderInfoFor(id)
+	return ok
+}
+
+// checkProviderType refuses a provider type a workspace may not save,
+// naming the types it may.
+func checkProviderType(providerType string) error {
+	if providerType == "" {
+		return errors.New("provider_type is required")
+	}
+	if configurableProvider(aiprovider.ProviderID(providerType)) {
+		return nil
+	}
+	var known []string
+	for _, p := range aiprovider.Providers() {
+		if configurableProvider(p.Name) {
+			known = append(known, string(p.Name))
+		}
+	}
+	slices.Sort(known)
+	return fmt.Errorf("unknown provider_type %q; known types: %s", providerType, strings.Join(known, ", "))
+}
+
 // HandleDeleteProviderConfig removes a provider configuration owned by the
 // calling workspace (Epic 004). A config that belongs to another workspace is
 // indistinguishable from a missing one (404).
@@ -1317,7 +1486,7 @@ func (s *Server) HandleDeleteProviderConfig(c *echo.Context) error {
 	}
 
 	if err := s.ProviderStore.Delete(c.Request().Context(), wsID, c.Param("id")); err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "provider", bstore.ErrProviderConfigNotFound)
 	}
 	return c.NoContent(http.StatusNoContent)
 }
@@ -1334,12 +1503,18 @@ func (s *Server) HandleTestProviderConfig(c *echo.Context) error {
 	if err := c.Bind(&req); err != nil {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
 	}
+	if err := checkProviderType(req.ProviderType); err != nil {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+	}
 	wsID, _ := c.Get("workspace_id").(string)
 	if err := s.Config.PseudoAI.CheckProvider(req.ProviderType, wsID); err != nil {
 		return c.JSON(http.StatusForbidden, ErrorResponse{Error: err.Error()})
 	}
 
-	prov := editorCreateProvider(req.ProviderType, req.APIKey, req.Model)
+	prov, err := editorCreateProvider(req.ProviderType, req.APIKey, req.Model)
+	if err != nil {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+	}
 	defer prov.Close()
 
 	if _, err := prov.Chat(c.Request().Context(), []aiprovider.Message{
@@ -1358,6 +1533,9 @@ func (s *Server) HandleTestProviderConfig(c *echo.Context) error {
 
 // HandleGetBlockHistory returns the history of changes for a block.
 func (s *Server) HandleGetBlockHistory(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
 	}
@@ -1435,7 +1613,7 @@ func (s *Server) HandleGetTranslationDashboard(c *echo.Context) error {
 
 	proj, err := s.ContentStore.GetProject(ctx, pid)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "project")
 	}
 
 	stats, err := editorGetDashboardStats(ctx, s.ContentStore, proj, stream)
@@ -1514,4 +1692,12 @@ func (s *Server) addNamedMemoryEntry(c *echo.Context, tm memory.Store, entry mem
 		Error:   "a content-memory entry with this id holds other text; the stored entry is attached",
 		Current: info[0],
 	})
+}
+
+// uploadGate is the import gate of an upload by the caller: they may approve
+// new wording over an approved translation in the languages they review.
+func uploadGate(c *echo.Context) *store.ImportGate {
+	return &store.ImportGate{Reviews: func(locale string) bool {
+		return allowsLanguage(c, platauth.PermReview, locale)
+	}}
 }

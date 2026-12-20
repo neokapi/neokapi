@@ -234,7 +234,7 @@ func (s *PostgresKnowledgeStore) DeleteObservation(ctx context.Context, workspac
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		return fmt.Errorf("observation %s not found", observationID)
+		return fmt.Errorf("observation %s not found: %w", observationID, sql.ErrNoRows)
 	}
 	return nil
 }
@@ -306,7 +306,7 @@ func (s *PostgresKnowledgeStore) DeleteComment(ctx context.Context, workspaceID,
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		return fmt.Errorf("comment %s not found", commentID)
+		return fmt.Errorf("comment %s not found: %w", commentID, sql.ErrNoRows)
 	}
 	return nil
 }
@@ -320,7 +320,7 @@ func (s *PostgresKnowledgeStore) ResolveComment(ctx context.Context, workspaceID
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		return fmt.Errorf("comment %s not found", commentID)
+		return fmt.Errorf("comment %s not found: %w", commentID, sql.ErrNoRows)
 	}
 	return nil
 }
@@ -513,6 +513,9 @@ func scanRevision(row scanner) (*ConceptRevision, error) {
 // ---------------------------------------------------------------------------
 
 func (s *PostgresKnowledgeStore) CreateChangeSet(ctx context.Context, cs *ChangeSet) error {
+	if err := cs.CheckOrigin(); err != nil {
+		return err
+	}
 	if cs.ID == "" {
 		cs.ID = id.New()
 	}
@@ -848,7 +851,7 @@ func scanChangeSet(row scanner, extra ...any) (*ChangeSet, error) {
 	err := row.Scan(append(dest, extra...)...)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, errors.New("change-set not found")
+			return nil, fmt.Errorf("change-set not found: %w", err)
 		}
 		return nil, fmt.Errorf("scan change-set: %w", err)
 	}
@@ -943,7 +946,7 @@ func (s *PostgresKnowledgeStore) RemoveOp(ctx context.Context, workspaceID, chan
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		return fmt.Errorf("change-set op %s/%d not found", changesetID, seq)
+		return fmt.Errorf("change-set op %s/%d not found: %w", changesetID, seq, sql.ErrNoRows)
 	}
 	return nil
 }

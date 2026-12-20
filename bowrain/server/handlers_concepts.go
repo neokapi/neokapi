@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -179,7 +180,7 @@ const conceptSortUpdatedAt = "updated_at"
 // holds, window unapplied. That answers another question than what governs
 // here now. ?market= narrows the same resolution to one validity tag.
 func (s *Server) HandleListConcepts(c *echo.Context) error {
-	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+	if err := s.requireViewForProjectRead(c); err != nil {
 		return err
 	}
 	if s.wsStores == nil {
@@ -209,6 +210,7 @@ func (s *Server) HandleListConcepts(c *echo.Context) error {
 	if err != nil {
 		return serverErrStatus(c, http.StatusServiceUnavailable, err)
 	}
+	tb = termscope.VisibleStoreView(tb, s.viewableProjects(c))
 
 	ctx := c.Request().Context()
 	stream := c.QueryParam("stream")
@@ -476,7 +478,7 @@ func (s *Server) HandleGetConcept(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, err)
 	}
-	if !ok {
+	if !ok || !termscope.VisibleTo(concept, s.viewableProjects(c)) {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: fmt.Sprintf("concept %q not found", c.Param("cid"))})
 	}
 	return c.JSON(http.StatusOK, conceptInfoAt(concept, rev))
@@ -487,10 +489,6 @@ func (s *Server) HandleGetConcept(c *echo.Context) error {
 // A governed transition (setting a term forbidden or preferred, un-forbidding a
 // term) is refused with a change-set hint; it travels through a change-set.
 func (s *Server) HandleUpdateConcept(c *echo.Context) error {
-	out, err := s.requireTermsWrite(c, "")
-	if err != nil {
-		return err
-	}
 	if s.wsStores == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
 	}
@@ -516,6 +514,13 @@ func (s *Server) HandleUpdateConcept(c *echo.Context) error {
 	}
 	if !ok {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: fmt.Sprintf("concept %q not found", cid)})
+	}
+	if !termscope.VisibleTo(existing, s.viewableProjects(c)) {
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: fmt.Sprintf("concept %q not found", cid)})
+	}
+	out, err := s.requireConceptWrite(c, existing)
+	if err != nil {
+		return err
 	}
 	if req.BaseRevision == "" {
 		return refuseUnversioned(c, "this concept")
@@ -572,6 +577,9 @@ func (s *Server) HandleGetConceptStory(c *echo.Context) error {
 	}
 	if s.KnowledgeStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: errKnowledgeUnavailable.Error()})
+	}
+	if err := s.requireVisibleConcept(c); err != nil {
+		return err
 	}
 
 	cid := c.Param("cid")
@@ -666,7 +674,10 @@ func (s *Server) HandleGetConceptStory(c *echo.Context) error {
 // HandleListConceptRelations returns the relations touching a concept (either
 // direction), optionally scoped by as_of (RFC3339) and market.
 func (s *Server) HandleListConceptRelations(c *echo.Context) error {
-	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+	if err := s.requireViewForProjectRead(c); err != nil {
+		return err
+	}
+	if err := s.requireVisibleConcept(c); err != nil {
 		return err
 	}
 	if s.wsStores == nil {
@@ -676,7 +687,7 @@ func (s *Server) HandleListConceptRelations(c *echo.Context) error {
 	if err != nil {
 		return serverErrStatus(c, http.StatusServiceUnavailable, err)
 	}
-	rels, err := tb.RelationsOf(c.Request().Context(), c.Param("cid"), scopeFromQuery(c))
+	rels, err := termscope.VisibleStoreView(tb, s.viewableProjects(c)).RelationsOf(c.Request().Context(), c.Param("cid"), scopeFromQuery(c))
 	if err != nil {
 		return serverErr(c, err)
 	}
@@ -689,10 +700,6 @@ func (s *Server) HandleListConceptRelations(c *echo.Context) error {
 // HandleAddConceptRelation adds an ordinary relation from the path concept to a
 // target. A REPLACED_BY relation is governed and refused with a change-set hint.
 func (s *Server) HandleAddConceptRelation(c *echo.Context) error {
-	out, err := s.requireTermsWrite(c, "")
-	if err != nil {
-		return err
-	}
 	if s.wsStores == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
 	}
@@ -715,6 +722,25 @@ func (s *Server) HandleAddConceptRelation(c *echo.Context) error {
 	tb, err := s.wsStores.getTerms(c.Request().Context(), c.Param("ws"))
 	if err != nil {
 		return serverErrStatus(c, http.StatusServiceUnavailable, err)
+	}
+	visible := s.viewableProjects(c)
+	source, ok, err := tb.GetConcept(c.Request().Context(), cid)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	if !ok || !termscope.VisibleTo(source, visible) {
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: fmt.Sprintf("concept %q not found", cid)})
+	}
+	target, ok, err := tb.GetConcept(c.Request().Context(), req.TargetID)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	if !ok || !termscope.VisibleTo(target, visible) {
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: fmt.Sprintf("target concept %q not found", req.TargetID)})
+	}
+	out, err := s.requireConceptWrite(c, source, target)
+	if err != nil {
+		return err
 	}
 	rel := termtypes.ConceptRelation{
 		ID:           id.New(),
@@ -742,10 +768,6 @@ func (s *Server) HandleAddConceptRelation(c *echo.Context) error {
 
 // HandleDeleteConceptRelation removes a relation by ID (an ordinary edit).
 func (s *Server) HandleDeleteConceptRelation(c *echo.Context) error {
-	out, err := s.requireTermsWrite(c, "")
-	if err != nil {
-		return err
-	}
 	if s.wsStores == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
 	}
@@ -758,11 +780,24 @@ func (s *Server) HandleDeleteConceptRelation(c *echo.Context) error {
 	if err != nil {
 		return serverErrStatus(c, http.StatusServiceUnavailable, err)
 	}
+	// The relation is removed through a concept it joins, and changes both.
+	ends, found, err := relationEnds(c.Request().Context(), tb, cid, c.Param("rid"))
+	if err != nil {
+		return serverErr(c, err)
+	}
+	visible := s.viewableProjects(c)
+	if !found || slices.ContainsFunc(ends, func(cp termtypes.Concept) bool { return !termscope.VisibleTo(cp, visible) }) {
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: fmt.Sprintf("concept %q has no relation %q", cid, c.Param("rid"))})
+	}
+	out, err := s.requireConceptRemoval(c, ends...)
+	if err != nil {
+		return err
+	}
 	if err := tb.DeleteRelation(c.Request().Context(), c.Param("rid")); err != nil {
 		if resp, ok := termsWriteRefused(c, err); ok {
 			return resp
 		}
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "relation")
 	}
 
 	if !out.Suggested() {
@@ -771,6 +806,30 @@ func (s *Server) HandleDeleteConceptRelation(c *echo.Context) error {
 		})
 	}
 	return termsWritten(c, out, http.StatusNoContent, nil)
+}
+
+// relationEnds reads the concepts a relation of concept cid joins. found is
+// false when cid holds no relation rid.
+func relationEnds(ctx context.Context, tb terms.Store, cid, rid string) ([]termtypes.Concept, bool, error) {
+	rels, err := tb.RelationsOf(ctx, cid, nil)
+	if err != nil {
+		return nil, false, err
+	}
+	i := slices.IndexFunc(rels, func(r termtypes.ConceptRelation) bool { return r.ID == rid })
+	if i < 0 {
+		return nil, false, nil
+	}
+	var ends []termtypes.Concept
+	for _, id := range []string{rels[i].SourceID, rels[i].TargetID} {
+		cp, ok, err := tb.GetConcept(ctx, id)
+		if err != nil {
+			return nil, false, err
+		}
+		if ok {
+			ends = append(ends, cp)
+		}
+	}
+	return ends, true, nil
 }
 
 // ---------------------------------------------------------------------------
@@ -789,11 +848,14 @@ func (s *Server) HandleConceptBlastRadius(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
 		return err
 	}
+	if err := s.requireVisibleConcept(c); err != nil {
+		return err
+	}
 	engine, err := s.knowledgeEngineFor(c.Request().Context(), c.Param("ws"))
 	if err != nil {
 		return serverErrStatus(c, http.StatusServiceUnavailable, err)
 	}
-	opts := knowledge.EvalOptions{}
+	opts := knowledge.EvalOptions{Visible: s.viewableProjects(c)}
 	if raw := c.QueryParam("locales"); raw != "" {
 		for part := range strings.SplitSeq(raw, ",") {
 			if p := strings.TrimSpace(part); p != "" {
@@ -820,6 +882,9 @@ func (s *Server) HandleListObservations(c *echo.Context) error {
 	}
 	if s.KnowledgeStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: errKnowledgeUnavailable.Error()})
+	}
+	if err := s.requireVisibleConcept(c); err != nil {
+		return err
 	}
 	wsID, _ := c.Get("workspace_id").(string)
 	obs, err := s.KnowledgeStore.ListObservationsByConcept(c.Request().Context(), wsID, c.Param("cid"))
@@ -889,7 +954,7 @@ func (s *Server) HandleDeleteObservation(c *echo.Context) error {
 	}
 	wsID, _ := c.Get("workspace_id").(string)
 	if err := s.KnowledgeStore.DeleteObservation(c.Request().Context(), wsID, c.Param("oid")); err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "observation")
 	}
 	return c.NoContent(http.StatusNoContent)
 }
@@ -905,6 +970,9 @@ func (s *Server) HandleListConceptComments(c *echo.Context) error {
 	}
 	if s.KnowledgeStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: errKnowledgeUnavailable.Error()})
+	}
+	if err := s.requireVisibleConcept(c); err != nil {
+		return err
 	}
 	wsID, _ := c.Get("workspace_id").(string)
 	comments, err := s.KnowledgeStore.ListCommentsByConcept(c.Request().Context(), wsID, c.Param("cid"))
@@ -971,7 +1039,7 @@ func (s *Server) HandleResolveConceptComment(c *echo.Context) error {
 	}
 	wsID, _ := c.Get("workspace_id").(string)
 	if err := s.KnowledgeStore.ResolveComment(c.Request().Context(), wsID, c.Param("id"), resolved); err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "comment")
 	}
 	return c.NoContent(http.StatusNoContent)
 }
@@ -986,7 +1054,7 @@ func (s *Server) HandleDeleteConceptComment(c *echo.Context) error {
 	}
 	wsID, _ := c.Get("workspace_id").(string)
 	if err := s.KnowledgeStore.DeleteComment(c.Request().Context(), wsID, c.Param("id")); err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "comment")
 	}
 	return c.NoContent(http.StatusNoContent)
 }
@@ -1207,7 +1275,10 @@ func (s *Server) importConcepts(c *echo.Context, tb sqlterms.Store, rows []terms
 	}
 	if report.Imported() > 0 {
 		wsID, _ := c.Get("workspace_id").(string)
-		go s.recountWorkspaceReach(context.WithoutCancel(ctx), wsID, c.Param("ws"))
+		wsSlug := c.Param("ws")
+		s.goContained(context.WithoutCancel(ctx), "workspace reach recount", func(ctx context.Context) {
+			s.recountWorkspaceReach(ctx, wsID, wsSlug)
+		})
 	}
 	return c.JSON(http.StatusOK, importConceptsResponse{Imported: report.Imported(), ImportReport: report, Import: src.ID})
 }
@@ -1269,10 +1340,13 @@ func (s *Server) HandleExportConceptsJSON(c *echo.Context) error {
 	if s.wsStores == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
 	}
-	tb, err := s.wsStores.getTerms(c.Request().Context(), c.Param("ws"))
+	store, err := s.wsStores.getTerms(c.Request().Context(), c.Param("ws"))
 	if err != nil {
 		return serverErrStatus(c, http.StatusServiceUnavailable, err)
 	}
+	// The file holds the concepts the caller sees (VisibleStoreView), and the
+	// revisions of those alone.
+	tb := termscope.VisibleStoreView(store, s.viewableProjects(c))
 	// The file carries the revision each concept had, so importing it back
 	// applies each concept as an edit at that revision (sqlterms.ImportRows)
 	// and reports one that changed since. The revisions are read before the
@@ -1288,7 +1362,7 @@ func (s *Server) HandleExportConceptsJSON(c *echo.Context) error {
 	for i, cp := range all {
 		ids[i] = cp.ID
 	}
-	revs, err := tb.ConceptRevisions(ctx, ids)
+	revs, err := store.ConceptRevisions(ctx, ids)
 	if err != nil {
 		return serverErr(c, err)
 	}
@@ -1307,6 +1381,53 @@ func (s *Server) HandleExportConceptsJSON(c *echo.Context) error {
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+
+// requireVisibleConcept answers 404 when the concept the path names is
+// limited to projects of which the caller may view none
+// (termscope.VisibleTo), the same answer as for a concept that does not
+// exist. For a concept the store no longer holds, the scope is the one the
+// newest revision in its history records (knowledge.ConceptRevision.Scope),
+// and a concept whose history records none counts as one of the whole
+// workspace. After writing a response it returns a non-nil error, so the
+// handler stops.
+func (s *Server) requireVisibleConcept(c *echo.Context) error {
+	if s.wsStores == nil {
+		return nil
+	}
+	ctx := c.Request().Context()
+	cid := c.Param("cid")
+	tb, err := s.wsStores.getTerms(ctx, c.Param("ws"))
+	if err != nil {
+		return serverErrStatus(c, http.StatusServiceUnavailable, err)
+	}
+	concept, ok, err := tb.GetConcept(ctx, cid)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	var projects []string
+	switch {
+	case ok:
+		projects = termscope.Projects(concept)
+	case s.KnowledgeStore != nil:
+		wsID, _ := c.Get("workspace_id").(string)
+		revs, err := s.KnowledgeStore.ListRevisions(ctx, wsID, cid)
+		if err != nil {
+			return serverErr(c, err)
+		}
+		for _, rev := range slices.Backward(revs) {
+			if ps, known := rev.Scope(); known {
+				projects = ps
+				break
+			}
+		}
+	}
+	visible := s.viewableProjects(c)
+	if len(projects) > 0 && !slices.ContainsFunc(projects, visible) {
+		_ = c.JSON(http.StatusNotFound, ErrorResponse{Error: fmt.Sprintf("concept %q not found", cid)})
+		return errAnswered
+	}
+	return nil
+}
 
 // conceptGovernedConflict refuses a governed edit on the direct path with a 409
 // and a hint to route it through a change-set.

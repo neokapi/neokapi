@@ -2,7 +2,7 @@
 sidebar_position: 0
 title: Architecture Decisions Overview
 slug: index
-description: "Index of Architecture Decisions for the neokapi framework, by area: foundations, the engine, context, surfaces, multilingual content, assurance and the server venue."
+description: "Index of Architecture Decisions for the neokapi framework, by area: foundations, the engine, context, surfaces, multilingual content, assurance and the server protocol."
 keywords: [architecture decisions, neokapi, framework design, content model, context, plugin system, framework architecture]
 ---
 
@@ -45,8 +45,13 @@ section that lists its notes. Every note links its decision in the front matter
 
 ## Maintain the architecture map {#maintain-the-map}
 
-Run `make check-architecture-docs` after adding a decision or moving a
-contract. The check reads `docs/internals/architecture-map.yaml`.
+Link each new decision from this overview. Link each new note from the
+[implementation overview](/contribute/implementation/index). A decision
+with no implementation notes must say `None.` in its closing section.
+
+Run `make check-architecture-docs` after adding a page or moving a contract.
+It checks both indexes, the links between decisions and notes, and the
+paths in `docs/internals/architecture-map.yaml`.
 
 - Under `entries`, set `ad` to the file relative to
   `web/docs/contribute/architecture/`. Its `paths` are repository-relative
@@ -80,7 +85,7 @@ gives the area and the title:
 | [Surfaces](#surfaces) | the CLI, the desktop app, agent surfaces, and the runtime libraries |
 | [Multilingual](#multilingual) | the requirements for content in more than one language |
 | [Assurance](#assurance) | how the framework is tested and verified |
-| [Server](#server) | the server contract that kapi uses to push, pull, converge and deliver |
+| [Server](#server) | the server contract that kapi uses to push, pull, run the update loop and deliver |
 
 Within an area, decisions are sorted by `sidebar_position`. The sidebar is
 generated from the directories. To add a decision, add a file. To retire one,
@@ -108,6 +113,7 @@ redirect its slug in `web/docusaurus.config.ts`.
 | [Model and translation providers](engine/model-providers.md) | the model provider interface, machine-translation backends, credentials |
 | [Document structure tiers](engine/document-structure-tiers.md) | tagged structure versus geometric reconstruction, the native and browser readers |
 | [The change contract](engine/the-change-contract.md) | the change set, revisions and preconditions, the change service, homes and the file home, the commit hooks |
+| [Check functions](engine/check-functions.md) | WebAssembly modules, block batches, finding validation and partial results |
 
 ## Context {#context}
 
@@ -132,7 +138,7 @@ redirect its slug in `web/docusaurus.config.ts`.
 | Decision | Scope |
 | --- | --- |
 | [The kapi CLI](surfaces/kapi-cli.md) | the command tree, output formats, the credential store, exit codes |
-| [Kapi Desktop](surfaces/kapi-desktop.md) | the desktop app, the project home and point map, the Context hub, governance editing, runs through the up venue |
+| [Kapi Desktop](surfaces/kapi-desktop.md) | the desktop app, the project home and point map, the Context hub, governance editing, runs on this machine or on a server |
 | [Agent surfaces: MCP and skills](surfaces/agent-surfaces.md) | the embedded skill and its four habits, the curated MCP surface, the context write tools, the edit tools over the change contract and the review tools |
 | [Toolbox utilities](surfaces/toolbox.md) | the multi-call binary, block-text projection, exit codes |
 | [The i18n runtime for React](surfaces/i18n-runtime.md) | the runtime, build-time extraction, re-attach, in-context review |
@@ -150,7 +156,7 @@ redirect its slug in `web/docusaurus.config.ts`.
 | [Multimodal content](multilingual/multimodal-content.md) | image, audio and video extraction, confidence-gated escalation, provenance |
 | [Math and equations](multilingual/math-and-equations.md) | the equation converter, formula blocks, translatable prose inside math |
 | [Prompts and batching](multilingual/prompts-and-batching.md) | the prompt library, batching, the placeholder protocol |
-| [Content packages](multilingual/content-packages.md) | the block bundle and the project parcel |
+| [Content packages](multilingual/content-packages.md) | snapshots, translation tasks, context transfers and checkpoints |
 | [Metadata in other languages](multilingual/metadata-i18n.md) | tool, format and plugin metadata, compiled catalogs |
 
 ## Assurance {#assurance}
@@ -164,8 +170,8 @@ redirect its slug in `web/docusaurus.config.ts`.
 
 | Decision | Scope |
 | --- | --- |
-| [The server venue](server/the-server-venue.md) | the boundary between kapi and a server, the plugin and the wire, workspaces and projects, sign-in, capability discovery, errors |
+| [Server protocol](server/server-protocol.md) | the boundary between kapi and a server, the plugin and the wire, workspaces and projects, sign-in, capability discovery, errors |
 | [Push, pull and the sync tree](server/push-and-pull.md) | the tree, the push and its contents, scope and deletion, guards, verdicts, the pull, the pull gate and pull levels |
 | [Streams and previews](server/streams-and-previews.md) | choosing a stream, parents and branch points, release tags, overlays from preview pushes, drafting, forge integration |
-| [Convergence on the server](server/server-convergence.md) | `kapi up` on the server, runs and their events, stream state, the gates that hold work, rechecks, prompt contract changes |
+| [The update loop on the server](server/server-convergence.md) | `kapi up` on the server, runs and their events, stream state, the gates that hold work, rechecks, prompt contract changes |
 | [Content delivery](server/content-delivery.md) | the bundle layout, delivery bars, publication and revocation, the reader's rules and fallback |

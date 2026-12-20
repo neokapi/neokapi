@@ -35,9 +35,8 @@ func (s *Server) subscribeReachOnPush() {
 		return
 	}
 	s.EventBus.SubscribeGroup(reachOnPushGroup, func(ev platev.Event) error {
-		switch ev.Type {
-		case platev.EventPushCompleted, platev.EventContextRecorded, platev.EventContextScanCompleted:
-		default:
+		if !platev.ChangesStreamContent(ev) && ev.Type != platev.EventContextRecorded &&
+			ev.Type != platev.EventContextScanCompleted {
 			return nil
 		}
 		if ev.ProjectID == "" {

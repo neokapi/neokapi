@@ -265,6 +265,10 @@ type AssetStore interface {
 	StoreAssetVariant(ctx context.Context, projectID string, variant *venue.AssetVariant) error
 	GetAssetVariant(ctx context.Context, projectID, assetID, locale string) (*venue.AssetVariant, error)
 	ListAssetVariants(ctx context.Context, projectID, assetID string) ([]*venue.AssetVariant, error)
+
+	// WorkspaceHoldsBlob reports whether an asset or an asset variant of a
+	// project of the workspace, in any stream, names blobKey.
+	WorkspaceHoldsBlob(ctx context.Context, workspaceID, blobKey string) (bool, error)
 }
 
 // ContentStore is the primary persistence interface for localization content,
@@ -296,6 +300,11 @@ type ContentStore interface {
 // against the rows this same transition is about to replace. A lookup made on
 // the pool would answer from the state the push started in, and the answer
 // would be wrong in exactly the cases that matter.
+// UnitVariant names one translation of a unit of an item.
+type UnitVariant struct {
+	ItemName, Unit, Variant string
+}
+
 type PushApplier interface {
 	StoreItem(ctx context.Context, projectID, stream string, item *Item) error
 	StoreBlocks(ctx context.Context, projectID, stream string, blocks []*model.Block) error
@@ -308,7 +317,15 @@ type PushApplier interface {
 	SetBlockOrder(ctx context.Context, projectID, stream, itemName string, keys []string) error
 	PruneItemBlocks(ctx context.Context, projectID, stream, itemName string, keep []string) (int, error)
 	UpsertUnitDecisions(ctx context.Context, projectID, stream string, decisions []venue.UnitDecision) (int, error)
+	// RecordPushedDecisions is UpsertUnitDecisions for the records a push
+	// carried. It also returns, for each record it wrote, the verdict time
+	// the record holds after the write, which the push reports back.
+	RecordPushedDecisions(ctx context.Context, projectID, stream string, decisions []venue.UnitDecision) (int, []venue.VerdictTime, error)
 	ListUnitDecisions(ctx context.Context, projectID, stream string) ([]venue.UnitDecision, error)
+	// RejectedDecisions reads the stream's rejection records, on the push's
+	// transaction. A push that approves a translation without a record of
+	// its own is judged against them.
+	RejectedDecisions(ctx context.Context, projectID, stream string) ([]venue.UnitDecision, error)
 	// RecordDraftBases writes draft marks inside the push, so a rejection the
 	// push records clears its unit's mark in the same transition (see
 	// DecisionStore.RecordDraftBases).
@@ -322,6 +339,18 @@ type PushApplier interface {
 	// the block history row this push wrote for it. It returns how many writes
 	// it recorded.
 	RecordEditionWrites(ctx context.Context, projectID, stream, author string, writes []venue.EditionWrite) (int, error)
+	// WritersOf reads who the venue records writing each translation of the
+	// items by hand, before a push stores, prunes or retires any of them, so
+	// CreditMovedWriters sees the writers of wording the push removes.
+	WritersOf(ctx context.Context, projectID, stream string, items []string) ([]RecordedWriter, error)
+	// CreditMovedWriters credits the people who wrote a translation's wording
+	// by hand at another path of the project, once the push has stored its
+	// blocks and before it records its edition writes (translation_credits).
+	// touched names every translation the push stored or wrote, and before is
+	// WritersOf over every item the push stores, prunes or retires, read
+	// before it wrote any. The credits follow from what the store holds,
+	// never from what the push declared.
+	CreditMovedWriters(ctx context.Context, projectID, stream, pusher string, touched []TranslationRef, before []RecordedWriter) error
 	// RecordDirector names member as answering for every translation this
 	// push brought in that no person is recorded writing by hand: the block
 	// history rows the push wrote for a new translation revision. A revision
@@ -330,7 +359,25 @@ type PushApplier interface {
 	// (TargetAuthorStore), whatever the push declared about how it was
 	// written. It returns how many rows it named.
 	RecordDirector(ctx context.Context, projectID, stream, member string) (int, error)
+	// RecordSelfReviews records member's self-review of each translation at,
+	// at the wording the push leaves it: approvals the push carried of work
+	// member directed, which in a team under a warn or block policy another
+	// member's approval decides. A unit or a translation the venue does not
+	// hold is left out. It returns how many it recorded.
+	RecordSelfReviews(ctx context.Context, projectID, stream, member string, at []UnitVariant) (int, error)
 	GetItem(ctx context.Context, projectID, stream, itemName string) (*Item, error)
+
+	// The reads a push is judged from, on its transaction once its files
+	// have moved and returned: the rows, the decisions on the named units,
+	// who wrote each translation by hand, and the last author of each
+	// translation (TargetAuthorStore). The review gate reads nothing about
+	// the content on a connection of its own.
+	GetBlocks(ctx context.Context, query BlockQuery) ([]*venue.StoredBlock, error)
+	UnitDecisionsOf(ctx context.Context, projectID, stream string, units []ItemUnit) ([]venue.UnitDecision, error)
+	EditionWriters(ctx context.Context, projectID, stream string, items []string) ([]EditionWriter, error)
+	LastTargetAuthors(ctx context.Context, projectID, stream string, blockIDs, locales []string) (map[TargetRef]string, error)
+	TargetCredits(ctx context.Context, projectID, stream string, blockIDs, locales []string) (map[TargetRef]TargetCredit, error)
+
 	GetCollectionByName(ctx context.Context, projectID, name, stream string) (*Collection, error)
 	GetDefaultCollection(ctx context.Context, projectID string) (*Collection, error)
 
@@ -365,6 +412,11 @@ type PushApplier interface {
 	// RecordPushApply stores what the run applied, which the redelivered run
 	// finishes from (see PushApplyStore.PushApplied).
 	ClaimPushApply(ctx context.Context, jobID string) (bool, error)
+	// HoldStream takes the stream's write lock for the rest of the push.
+	// A push takes it before anything else it locks, the workspace's context
+	// lock included, so two pushes to one stream never wait on each other in
+	// opposite orders.
+	HoldStream(ctx context.Context, projectID, stream string) error
 	RecordPushApply(ctx context.Context, jobID string, record []byte) error
 
 	// The identity verbs. A push declares a tree, and the document each entry
@@ -377,6 +429,28 @@ type PushApplier interface {
 	// the declared tree does not mention.
 	RenameItem(ctx context.Context, projectID, stream, itemID, newName string) error
 	DeleteItem(ctx context.Context, projectID, stream, itemName string) error
+
+	// RetireItems hides items of main whose source file is gone, and keeps
+	// everything about them: blocks, translations, notes, history and
+	// decisions. No read of main returns them afterwards. It returns how many
+	// of the named items it retired; a name main does not hold is skipped.
+	// Only main retires, so it takes no stream.
+	//
+	// ReturnItem brings an item of main back for the blocks that arrive at
+	// its path, before they are written, and reports what returned. blocks is
+	// everything that arrives for the item, so two blocks with the same words
+	// each take their own retired one. A block that returns keeps its id, its
+	// translations and its history, under the key it arrives with.
+	RetireItems(ctx context.Context, projectID string, names []string) (int, error)
+	ReturnItem(ctx context.Context, projectID, itemName string, blocks []*model.Block) (ItemReturn, error)
+}
+
+// RetiredItemStore is the optional capability of retiring items
+// (PushApplier.RetireItems). A store without it has none.
+type RetiredItemStore interface {
+	// RetiredAmong returns which of the named items of a project's main
+	// stream are retired, sorted.
+	RetiredAmong(ctx context.Context, projectID string, names []string) ([]string, error)
 }
 
 // PushApplyStore is the optional capability of applying a whole push as one

@@ -27,6 +27,7 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"strings"
 
 	"github.com/labstack/echo/v5"
 )
@@ -77,6 +78,10 @@ const (
 	// CodeDependencyUnavailable is any other circuit-broken upstream (a CMS
 	// connector, the forge API, the mail relay). Same detail fields.
 	CodeDependencyUnavailable = "dependency_unavailable"
+	// CodePushInProgress is a write refused because a push is being applied to
+	// its stream and did not end within the time a request waits. Nothing was
+	// written. Retry-After says when to send the request again.
+	CodePushInProgress = "push_in_progress"
 
 	// CodeGovernanceMoved is a compare-and-swap failure on a stream's freshness
 	// ref: the write asserted the governance component it last observed, and
@@ -163,7 +168,12 @@ var messages = map[string]string{
 	// Workspace resolution. A lookup that could not be completed is not the
 	// same as a workspace that is not there, and the sentence says so: the
 	// client is told to retry rather than told its workspace is gone.
-	"workspace_lookup_failed": "The workspace could not be looked up just now. This is temporary, so try again.",
+	"workspace_lookup_failed":   "The workspace could not be looked up just now. This is temporary, so try again.",
+	"permissions_lookup_failed": "Your permissions could not be read just now. This is temporary, so try again.",
+	// A stored grant that does not parse stays refused until someone repairs
+	// it, so this sentence names who can, rather than suggesting a retry.
+	"custodian_count_failed":       "The workspace's custodian seats could not be counted, so this membership was not granted. Try again.",
+	"permissions_scope_unreadable": "Your stored access to this project can't be read. A workspace admin must repair your project membership before you can continue.",
 
 	// Server components not configured.
 	"auth not configured":          "Authentication is not configured on this server.",
@@ -220,11 +230,22 @@ func MessageFor(code string, details map[string]any) string {
 				v, detailOr(details, "install", "kapi plugins install --channel beta bowrain"))
 		}
 		return "This server needs a newer kapi-bowrain plugin than the one sending this request."
+	case CodePushInProgress:
+		return "A push is being applied to this stream. Nothing more was saved. Try again in a moment."
 	case CodeGovernanceMoved:
 		if component, ok := details["component"]; ok {
 			return fmt.Sprintf("The project's %v moved on the server since this client last looked. Pull first, then send this again.", component)
 		}
 		return "Governance moved on the server since this client last looked. Pull first, then send this again."
+	}
+	if strings.HasPrefix(code, "rate limit exceeded") {
+		// The throttles keep their historical "error" sentence, which clients
+		// match by prefix; the counts it names vary with the route.
+		if pm, ok := details["per_minute"]; ok {
+			return fmt.Sprintf("This project has had too many pushes: at most %v a minute, after a burst of %v. Wait %v seconds and push again.",
+				pm, detailOr(details, "burst", pm), detailOr(details, "retry_after_seconds", 60))
+		}
+		return fmt.Sprintf("Too many requests from this client. Wait %v seconds and try again.", detailOr(details, "retry_after_seconds", 60))
 	}
 	if m, ok := messages[code]; ok {
 		return m

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/labstack/echo/v5"
+	"github.com/neokapi/neokapi/bowrain/auth"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
@@ -81,6 +82,7 @@ func (s *Server) newReviewSoD(ctx context.Context, c *echo.Context, projectID, s
 	}
 	if s.AuthStore != nil {
 		cfg.Policy = s.AuthStore
+		cfg.Solo = auth.SoleReviewer(ctx, s.AuthStore, wsID, actor, platauth.PermReview)
 	}
 	if ts, ok := s.ContentStore.(platstore.TargetAuthorStore); ok {
 		cfg.Authors = ts
@@ -92,14 +94,6 @@ func (s *Server) newReviewSoD(ctx context.Context, c *echo.Context, projectID, s
 	return &reviewSoD{gate: g}, nil
 }
 
-// wrote records that the actor writes one block's target in this pass, so vet
-// judges the actor as its author.
-func (g *reviewSoD) wrote(blockID, locale string) {
-	if g != nil {
-		g.gate.Wrote(blockID, locale)
-	}
-}
-
 // vet asks the gate about one block's target and renders a refusal the way the
 // routes answer it: the single route as a 403, a batch route as a record
 // against the block, so one protected block never answers for a whole
@@ -108,20 +102,54 @@ func (g *reviewSoD) vet(blockID, locale string) error {
 	if g == nil {
 		return reviewFault{http.StatusForbidden, "review permission could not be resolved"}
 	}
-	err := g.gate.Allow(blockID, locale)
+	return g.answer(g.gate.Allow(blockID, locale))
+}
+
+// vetOwn is vet for a target whose wording the actor writes in this pass.
+func (g *reviewSoD) vetOwn(blockID, locale string) error {
+	if g == nil {
+		return g.vet(blockID, locale)
+	}
+	return g.answer(g.gate.AllowOwn(blockID, locale))
+}
+
+// vetBy is vet for a target known to be written by author.
+func (g *reviewSoD) vetBy(blockID, locale, author string) error {
+	if g == nil {
+		return g.vet(blockID, locale)
+	}
+	return g.answer(g.gate.AllowVariantBy(blockID, locale, locale, author))
+}
+
+// selfDecided reports whether the actor's approval of blockID's translation
+// in locale passed as a self-review that decides it: work they directed, as
+// the workspace's only reviewer (review.Gate.SelfReviewDecided).
+func (g *reviewSoD) selfDecided(blockID, locale string) bool {
+	return g != nil && g.gate.SelfReviewDecided(blockID, locale)
+}
+
+// answer renders the gate's refusal the way the routes answer it.
+func (g *reviewSoD) answer(err error) error {
 	if refusal, ok := errors.AsType[review.Refusal](err); ok {
-		if refusal.Reason == venue.RefusedSeparationOfDuties {
+		if refusal.SelfReview {
+			return reviewFault{http.StatusForbidden, selfReviewNotice}
+		}
+		switch refusal.Reason {
+		case venue.RefusedSeparationOfDuties:
 			return reviewFault{http.StatusForbidden, sodRefusal}
+		case venue.RefusedMovedOwnWork:
+			return reviewFault{http.StatusForbidden, movedOwnWorkRefusal}
 		}
 		return reviewFault{http.StatusForbidden, "no review permission for " + refusal.Locale}
 	}
 	return err
 }
 
-// reviewLedger writes review verdicts where they last. Two writes, in order:
-// the decision ledger, carrying the decider's identity, the time and the hash
-// of the translation each verdict blesses, and then the workspace content
-// memory through jobs.PromoteDecisionsToMemory, the same door the push-ingest
+// reviewLedger says what a review verdict is recorded with, and takes the
+// verdict on to the workspace content memory. The record itself, carrying the
+// decider's identity, the time and the hash of the translation the verdict
+// blesses, lands in the write that moves the block's status
+// (store.BlockReviewStore). The content memory follows through jobs.PromoteDecisionsToMemory, the same door the push-ingest
 // path uses, so the two entry points cannot disagree about what an approval
 // admits.
 //
@@ -130,13 +158,10 @@ func (g *reviewSoD) vet(blockID, locale string) error {
 // a corpus verdict) the project's source language and the workspace memory. A
 // pass over a corpus then pays per batch rather than per block.
 //
-// Best-effort by design: the projected status is already written, so a store
-// without the ledger capability, or a failed write, must not fail the review
-// the user just made. Every failure is logged, because a ledger that quietly
-// misses reviews is worse than none.
+// Only the content memory is best-effort: by then the review has landed, so a
+// promotion that fails is logged and does not fail it.
 type reviewLedger struct {
 	srv       *Server
-	ds        platstore.DecisionStore
 	projectID string
 	stream    string
 	decider   string
@@ -172,8 +197,7 @@ type reviewLedger struct {
 // newReviewLedger opens a ledger over the request's content store, or reports
 // nil when the store keeps no decision ledger.
 func (s *Server) newReviewLedger(ctx context.Context, c *echo.Context, projectID, stream string) *reviewLedger {
-	ds, ok := s.ContentStore.(platstore.DecisionStore)
-	if !ok {
+	if _, ok := s.ContentStore.(platstore.DecisionStore); !ok {
 		return nil
 	}
 	// The decider, as readably as the auth store can name them. Falls back to
@@ -191,7 +215,7 @@ func (s *Server) newReviewLedger(ctx context.Context, c *echo.Context, projectID
 		}
 	}
 	return &reviewLedger{
-		srv: s, ds: ds, projectID: projectID, stream: stream, decider: decider, reviewer: reviewer,
+		srv: s, projectID: projectID, stream: stream, decider: decider, reviewer: reviewer,
 		governing: map[[2]string]*coreprofile.PlacedStamps{},
 	}
 }
@@ -275,20 +299,15 @@ func (l *reviewLedger) projectContext(ctx context.Context) platgraph.ProjectCont
 // reviewed marks the decisions written with ctx as this ledger's member's
 // review action.
 func (l *reviewLedger) reviewed(ctx context.Context) context.Context {
-	if l.reviewer == "" {
+	if l == nil || l.reviewer == "" {
 		return ctx
 	}
 	return platstore.WithReviewer(ctx, l.reviewer)
 }
 
-// write files a batch of verdicts and promotes what they bless.
-func (l *reviewLedger) write(ctx context.Context, decisions []venue.UnitDecision) {
+// promote takes recorded verdicts on to the workspace content memory.
+func (l *reviewLedger) promote(ctx context.Context, decisions []venue.UnitDecision) {
 	if l == nil || len(decisions) == 0 {
-		return
-	}
-	if _, err := l.ds.UpsertUnitDecisions(l.reviewed(ctx), l.projectID, l.stream, decisions); err != nil {
-		slog.WarnContext(ctx, "review decisions not recorded in ledger",
-			"project", l.projectID, "stream", l.stream, "count", len(decisions), "error", err)
 		return
 	}
 	corpus := make([]venue.UnitDecision, 0, len(decisions))
@@ -307,30 +326,6 @@ func (l *reviewLedger) write(ctx context.Context, decisions []venue.UnitDecision
 		return
 	}
 	jobs.PromoteDecisionsToMemory(ctx, l.srv.ContentStore, pm, l.projectID, l.stream, l.sourceLang, corpus)
-}
-
-// clearDraftBasis removes the platform's mark that it has already drafted this
-// unit against the source the block holds now (store.DraftBasis).
-//
-// The mark is what stops a stale decided unit from being drafted again on every
-// pass: once it names the current source, the unit waits on a reviewer instead.
-// A rejection is that reviewer saying the draft will not do, so the unit is
-// owed a fresh one and the mark has to go. Left standing, a rejected re-draft
-// would read as stale, be owed nothing, and wait on a review that is already in.
-//
-// Best-effort, like every other ledger write here: the rung the reviewer set is
-// already stored, and a failure costs the unit a pass, never the verdict.
-func (l *reviewLedger) clearDraftBasis(ctx context.Context, sb *venue.StoredBlock, locale string) {
-	if l == nil || sb == nil || sb.SourceID == "" || sb.ItemName == "" {
-		return
-	}
-	err := l.ds.RecordDraftBases(ctx, l.projectID, l.stream, []platstore.DraftBasis{{
-		ItemName: sb.ItemName, Unit: sb.SourceID, Variant: locale,
-	}})
-	if err != nil {
-		slog.WarnContext(ctx, "rejected translation's draft mark not cleared; the next pass may leave it waiting on a review already made",
-			"project", l.projectID, "stream", l.stream, "unit", sb.SourceID, "locale", locale, "error", err)
-	}
 }
 
 // resolveScope finds the project this pass decides in and the slug of the

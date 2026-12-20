@@ -2,60 +2,105 @@ package jobs
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/neokapi/neokapi/bowrain/resilience"
 )
 
-// QuotaSkipPrefix starts the error recorded on a job skipped because another
+// QuotaSkipPrefix starts the error recorded on a job stopped because another
 // job in its batch found the AI provider's quota exhausted. The original
 // provider message follows, so the row still classifies as a quota failure.
 const QuotaSkipPrefix = "skipped: the AI provider's quota is exhausted"
 
-// skipQueuedPushSiblings fails the still-queued jobs that share job's push
-// once job has hit an exhausted provider quota. The quota is account-wide and
-// resets in hours, so each of those jobs would make one more refused call.
-// Only jobs read as queued are selected; one already processing belongs to
-// another worker and ends on its own. A job claimed between the read and the
-// write is cancelled too, which stops it at its next chunk. The skipped jobs'
-// queue messages are acked unrun, because a claim needs a queued row. Returns
-// how many were skipped.
-func skipQueuedPushSiblings(ctx context.Context, store JobStore, job *TranslationJob, cause error, class resilience.FailureClass) int {
-	if job.PushID == "" || cause == nil {
-		return 0
+// refusalSkipPrefix starts the error recorded on a job stopped because the
+// platform's AI service refused another job in its batch.
+const refusalSkipPrefix = "skipped: the AI service refused another job in this batch"
+
+// skipPrefix starts the error of every job stopped for another job's refusal.
+const skipPrefix = "skipped:"
+
+// skippedInBatch is a job's stop before its AI step because another job of
+// its push was refused for a reason every job of the push would meet: the
+// platform's AI service, or a provider quota that is exhausted. The job has
+// recycled what content memory holds; it ends failed with reason and class,
+// as the refused job's batch is, and calls no provider.
+type skippedInBatch struct {
+	reason string
+	class  resilience.FailureClass
+}
+
+func (s *skippedInBatch) Error() string { return s.reason }
+
+// errSkippedInBatch is what processJobWithDeps returns for a job it stopped
+// for another job's refusal. The row is failed and its class written; the
+// loop acknowledges the message and announces nothing.
+var errSkippedInBatch = errors.New("stopped before drafting: another job of the batch was refused")
+
+// refusedInBatch returns the stop for job when another job of its push has
+// failed on the platform's AI service or on an exhausted provider quota, and
+// nil otherwise. A push is one request's batch, and a job that joins a newer
+// request takes that request's push, so a refusal stops only the jobs queued
+// with it. A list that fails stops nothing: the job's own call meets the
+// refusal if it is still there.
+func refusedInBatch(ctx context.Context, store JobStore, job *TranslationJob) *skippedInBatch {
+	if job.PushID == "" {
+		return nil
 	}
-	ctx = context.WithoutCancel(ctx)
 	siblings, err := store.ListJobsByPushID(ctx, job.PushID)
 	if err != nil {
-		slog.WarnContext(ctx, "quota skip: list push jobs failed", "push_id", job.PushID, "error", err)
-		return 0
+		slog.WarnContext(ctx, "batch refusal check: list push jobs failed", "push_id", job.PushID, "error", err)
+		return nil
 	}
-	reason := QuotaSkipPrefix + " (" + cause.Error() + ")"
-	skipped := 0
+	var skipped *TranslationJob
 	for _, sib := range siblings {
-		if sib.ID == job.ID || sib.Status != StatusQueued {
+		if sib.ID == job.ID || sib.Status != StatusFailed {
 			continue
 		}
-		ok, err := store.CancelJob(ctx, sib.ID, reason)
-		if err != nil {
-			slog.WarnContext(ctx, "quota skip: fail queued job failed", "job_id", sib.ID, "error", err)
+		quota := resilience.IsQuotaExhausted(errors.New(sib.Error))
+		if !quota && resilience.FailureClass(sib.ErrorClass) != resilience.FailurePlatformAI {
 			continue
 		}
-		if ok {
-			skipped++
-			// The sibling carries the class of the failure that stopped it,
-			// so it is told and counted as the batch's cause.
-			if err := store.SetErrorClass(ctx, sib.ID, string(class)); err != nil {
-				slog.WarnContext(ctx, "quota skip: record failure class failed", "job_id", sib.ID, "error", err)
-			}
+		if strings.HasPrefix(sib.Error, skipPrefix) {
+			// Another stopped job: its reason names the refusal already.
+			skipped = sib
+			continue
 		}
+		prefix := refusalSkipPrefix
+		if quota {
+			prefix = QuotaSkipPrefix
+		}
+		return &skippedInBatch{reason: prefix + " (" + sib.Error + ")", class: resilience.FailureClass(sib.ErrorClass)}
 	}
-	if skipped > 0 {
-		slog.WarnContext(ctx, "AI provider quota exhausted; skipped queued jobs in the push",
-			"push_id", job.PushID, "skipped", skipped)
+	if skipped != nil {
+		return &skippedInBatch{reason: skipped.Error, class: resilience.FailureClass(skipped.ErrorClass)}
 	}
-	return skipped
+	return nil
+}
+
+// stopSkippedInBatch ends job, stopped for another job's refusal, as failed
+// with the refusal's reason and class, under the job's lease. The class is
+// written first, as for every failure, so whoever reads the failure reads its
+// class too.
+func stopSkippedInBatch(ctx context.Context, deps *WorkerDeps, job *TranslationJob, epoch int64, skip *skippedInBatch) error {
+	if err := deps.JobStore.SetErrorClass(ctx, job.ID, string(skip.class)); err != nil {
+		slog.WarnContext(ctx, "recording the failure's class failed", "job_id", job.ID, "error", err)
+	}
+	owner, err := deps.JobStore.FailJob(ctx, job.ID, epoch, skip.reason)
+	if err != nil {
+		return fmt.Errorf("stop a skipped job: %w", err)
+	}
+	if !owner {
+		slog.InfoContext(ctx, "job lease lost; leaving fresh owner's run untouched", "job_id", job.ID)
+		return nil
+	}
+	emitLog(deps, job.StepID, "warn",
+		"Stopped before drafting, because another file of this batch was refused: "+skip.reason,
+		map[string]string{"item": job.ItemName, "locale": job.TargetLocale})
+	return errSkippedInBatch
 }
 
 // defaultMaxJobAttempts bounds how many times a translation job is retried on
@@ -102,7 +147,12 @@ func (e *deferredError) Unwrap() error { return e.err }
 // It delegates to the platform's single classifier so the worker's retry
 // verdict and the circuit breaker's failure count can never disagree about
 // what "the upstream is in trouble" means.
-func isTransientError(err error) bool { return resilience.IsUpstreamFailure(err) }
+//
+// Work that panicked is tried again too, within the same attempt limit: a
+// panic can depend on what else was running.
+func isTransientError(err error) bool {
+	return panicked(err) || resilience.IsUpstreamFailure(err)
+}
 
 // deferralFor returns the deferral describing err when it is an open-circuit
 // rejection, or nil when the job should be handled by the ordinary retry path.

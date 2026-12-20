@@ -89,6 +89,9 @@ position at the time of publication. `run_id`, `server_version` and
 }
 ```
 
+A language the recipe freezes (`defaults.frozen_languages`) carries
+`"frozen": true` in its summary. The field is left out for a target language.
+
 Maps are written in key order and the manifest contains no timestamp, so the same
 publication produces the same bytes and digest (`bundle.EncodeManifest`). Entries
 are ordered by locale and then by the order the server walks its blocks. Each
@@ -106,8 +109,8 @@ same bytes. A reader accepts lines up to 16 MiB.
   "item": "docs/intro.md",
   "name": "p3",
   "unit": "u-…",
-  "source_text": "Run kapi up to converge.",
-  "source": [{ "id": "s1", "runs": [{ "text": { "text": "Run " } }, { "ph": { "id": "1", "type": "code", "data": "<code>kapi up</code>", "equiv": "kapi up" } }, { "text": { "text": " to converge." } }] }],
+  "source_text": "Run kapi up to catch up.",
+  "source": [{ "id": "s1", "runs": [{ "text": { "text": "Run " } }, { "ph": { "id": "1", "type": "code", "data": "<code>kapi up</code>", "equiv": "kapi up" } }, { "text": { "text": " to catch up." } }] }],
   "source_hash": "<content hash>",
   "target": [{ "id": "s1", "runs": [ … ] }],
   "provenance": {

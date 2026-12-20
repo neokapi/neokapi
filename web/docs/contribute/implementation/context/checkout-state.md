@@ -22,7 +22,7 @@ root ([a checkout's own state](../../architecture/context/project-model.md#a-che
 ├── checkout.json               ← the checkout's location, folder identity and project
 ├── filters.local.json          ← personal saved filters
 ├── vault/                      ← withheld originals, owner-only
-├── sync/                       ← a venue's refs and sync cache
+├── sync/                       ← a server's refs and sync cache
 └── work/                       ← free to delete, always
     ├── store.db                ← this checkout's projection
     └── cache/                  ← parse cache, extraction batches, collection overlays
@@ -155,7 +155,7 @@ the state directory, unless the person passes `--same-project`.
 
 The sync state is bound to one server project: the cache's `server_url`,
 `workspace` and `project_id`. kapi compares them after the host's server URL
-normalisation. A relink moves the sync state only when the recipe's venue
+normalisation. A relink moves the sync state only when the recipe's server
 block sets every one of those fields, and each one equals the cache's value.
 If a field differs, the sync state belongs to another server project, and it
 stays where it is whatever the person passes. If either side leaves a field
@@ -234,3 +234,37 @@ The code for each part:
 | The governance axis of `kapi status` | `StatusGovernance.Divergence()` in `host/status.go` |
 | The staleness note on a retrieval result | `host/freshness.go` |
 | The staleness gate | `host/verify_staleness.go`, comparing `state.UnitState.GoverningBasis` |
+
+### Resuming a live pull {#resuming-a-live-pull}
+
+[`refcache.Cache`](https://github.com/neokapi/neokapi/blob/main/core/ref/refcache/refcache.go)
+stores content cursors in `streams` and ledger positions in a separate
+`decision_positions` map. Both maps use the stream name. `Ref.Decisions`
+is the governance identity and never serves as a position.
+
+The [paged pull test](https://github.com/neokapi/neokapi/blob/main/host/venue/source/pull_decisions_since_test.go)
+follows two approvals on the same stream. Each request uses the previous
+page's [pair of positions](../server/server-wire.md#pull).
+
+| Read | Request (`cursor`, `decisions_since`) | Response (`cursor`, `decisions_position`) | Approval received |
+| --- | --- | --- | --- |
+| First page | (0, 0) | (10, 100) | `greeting` |
+| Second page | (10, 100) | (20, 110) | `farewell` |
+
+The [checkout](https://github.com/neokapi/neokapi/blob/main/host/venue/source/source.go)
+collects both approvals. It calls `Consume` and `ConsumeDecisions` after
+applying the pull. The next live pull starts at (20, 110). The content
+cursor only advances. The ledger position takes the value supplied by
+the server, even if it decreased. Reading a tag or bundle never advances
+the live ledger position.
+
+A page without a positive ledger position invalidates the saved ledger
+position for this pull, even when a later page supplies one. If the page
+includes a whole ledger, it replaces the decisions collected so far.
+The next pull sends `decisions_since=0`.
+
+Deleting `work/store.db` leaves `sync/refs.json` in place. When
+[`InstanceID`](https://github.com/neokapi/neokapi/blob/main/core/projectdb/meta.go)
+differs from a previously bound store id, `BindStore` zeros every
+content cursor and clears `decision_positions`. `Reset` clears both
+positions for one stream.

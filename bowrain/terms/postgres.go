@@ -767,7 +767,7 @@ func (tb *PostgresStore) DeleteRelation(ctx context.Context, id string) error {
 			return fmt.Errorf("rows affected: %w", err)
 		}
 		if rows == 0 {
-			return fmt.Errorf("relation not found: %s", id)
+			return fmt.Errorf("relation not found: %s: %w", id, sql.ErrNoRows)
 		}
 		return nil
 	})
@@ -801,6 +801,23 @@ func (tb *PostgresStore) ListRelations(ctx context.Context, scope *graph.Scope) 
 	}
 	defer rows.Close()
 	return pgScanRelations(rows, scope)
+}
+
+// GetRelation returns the relation stored under id, whatever namespace the id
+// sits in, so a writer sees what its write would replace.
+func (tb *PostgresStore) GetRelation(ctx context.Context, id string) (termtypes.ConceptRelation, bool, error) {
+	rows, err := tb.run().QueryContext(ctx, `
+		SELECT id, source_id, target_id, relation, note, valid_from, valid_to, tags, created_at
+		FROM tb_relations WHERE workspace_id = $1 AND id = $2`, tb.workspaceID, id)
+	if err != nil {
+		return termtypes.ConceptRelation{}, false, fmt.Errorf("read relation %s: %w", id, err)
+	}
+	defer rows.Close()
+	rels, err := pgScanRelations(rows, nil)
+	if err != nil || len(rels) == 0 {
+		return termtypes.ConceptRelation{}, false, err
+	}
+	return rels[0], true, nil
 }
 
 // RelationsForStream returns the relations touching the concept (either

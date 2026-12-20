@@ -13,6 +13,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/event"
 	"github.com/neokapi/neokapi/bowrain/jobs"
+	"github.com/neokapi/neokapi/bowrain/observe"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	coreblockstore "github.com/neokapi/neokapi/core/blockstore"
 	"github.com/neokapi/neokapi/core/id"
@@ -179,15 +180,15 @@ func (s *Server) recordAutomationHistory(ctx context.Context, action event.Autom
 // payload) takes the whole server down, not the automation. And they must be
 // waited on: an action that outlives Shutdown writes into stores that are
 // closing under it.
-func (s *Server) runAction(name string, cancel context.CancelFunc, fn func()) {
+func (s *Server) runAction(ctx context.Context, name string, cancel context.CancelFunc, fn func()) {
 	s.actions.Go(func() {
 		defer cancel()
-		defer func() {
-			if r := recover(); r != nil {
-				slog.Error("recovered panic in automation action", "action", name, "panic", r)
-			}
-		}()
-		fn()
+		if observe.Contain(ctx, "automation action", func() error {
+			fn()
+			return nil
+		}) != nil {
+			slog.ErrorContext(ctx, "automation action panicked", "action", name)
+		}
 	})
 }
 
@@ -226,7 +227,7 @@ func (s *Server) doExecuteAction(ctx context.Context, action event.AutomationAct
 			return nil
 		}
 		itemNames := strings.Split(items, ",")
-		s.runAction(action.Type, cancel, func() {
+		s.runAction(actionCtx, action.Type, cancel, func() {
 			s.triggerAutoTranslate(actionCtx, ev.ProjectID, itemNames, nil, pushID, wsSlug, stepID)
 		})
 
@@ -239,7 +240,7 @@ func (s *Server) doExecuteAction(ctx context.Context, action event.AutomationAct
 			return nil
 		}
 		itemNames := strings.Split(items, ",")
-		s.runAction(action.Type, cancel, func() {
+		s.runAction(actionCtx, action.Type, cancel, func() {
 			s.triggerAutoExtract(actionCtx, ev.ProjectID, itemNames, pushID, wsSlug, stepID)
 		})
 
@@ -248,22 +249,22 @@ func (s *Server) doExecuteAction(ctx context.Context, action event.AutomationAct
 		s.executeNotifyAction(ctx, action, ev)
 
 	case "create_review_tasks":
-		s.runAction(action.Type, cancel, func() {
+		s.runAction(actionCtx, action.Type, cancel, func() {
 			s.createReviewTasks(actionCtx, action, ev, stepID)
 		})
 
 	case "create_source_review":
-		s.runAction(action.Type, cancel, func() {
+		s.runAction(actionCtx, action.Type, cancel, func() {
 			s.createSourceReviewTask(actionCtx, action, ev, stepID)
 		})
 
 	case "write_overlay":
-		s.runAction(action.Type, cancel, func() {
+		s.runAction(actionCtx, action.Type, cancel, func() {
 			s.executeWriteOverlay(actionCtx, action, ev, stepID)
 		})
 
 	case "run_flow":
-		s.runAction(action.Type, cancel, func() {
+		s.runAction(actionCtx, action.Type, cancel, func() {
 			s.executeRunFlow(actionCtx, action, ev, stepID)
 		})
 
@@ -494,7 +495,8 @@ func (s *Server) createTranslationJobs(ctx context.Context, proj *store.Project,
 	}
 	var jobIDs []string
 	for _, itemName := range itemNames {
-		if skip[itemName] {
+		// A job with no item would read the whole stream (jobs.errNoItem).
+		if itemName == "" || skip[itemName] {
 			continue
 		}
 		for _, locale := range locales {

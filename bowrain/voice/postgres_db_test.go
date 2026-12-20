@@ -311,20 +311,21 @@ func TestPostgresVoiceStore_PromotionClosedLoop(t *testing.T) {
 	require.NoError(t, store.CreateProfile(ctx, p))
 
 	// Three corrections of the same utilize→use edit.
-	for range 3 {
+	for i := range 3 {
 		require.NoError(t, store.StoreCorrection(ctx, &coreprofile.Correction{
 			ProfileID:     p.ID,
 			BlockID:       "block-1",
 			Dimension:     coreprofile.DimensionVocabulary,
 			OriginalText:  "utilize",
 			CorrectedText: "use",
-			CorrectedBy:   "editor",
+			CorrectedBy:   []string{"editor", "writer", "editor"}[i],
 		}))
 	}
 
 	suggestions, err := store.GetSuggestedRules(ctx, "ws-loop", 2)
 	require.NoError(t, err)
 	require.Len(t, suggestions, 1)
+	assert.Equal(t, []string{"editor", "writer"}, suggestions[0].CorrectedBy, "each member who made the correction, once")
 	assert.Equal(t, "utilize", suggestions[0].Term)
 	assert.Equal(t, "use", suggestions[0].Replacement)
 	assert.Equal(t, 3, suggestions[0].CorrectionCount)

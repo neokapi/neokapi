@@ -133,6 +133,8 @@ func TestAuthority_ConflictsFollowTheServersAcceptedOrder(t *testing.T) {
 	second.Terms[0].Status = "preferred"
 	store(t, cs, "p-a", "kapi", platstore.Pusher{UserID: "ann"}, late)(putIn(keyA, first))
 	store(t, cs, "p-b", "kapi", platstore.Pusher{UserID: "ann"}, early)(putIn(keyB, second))
+	// A preferred term waits for review, and is accepted when approved.
+	approve(t, cs, "p-b", early)
 	require.NoError(t, rec.MaterializeStore(ctx, tb))
 	assert.Equal(t, map[string][2]string{"c-quay": {"preferred", "p-a,p-b"}}, rows(t, tb),
 		"the version the server accepted last stands, though its id sorts first")

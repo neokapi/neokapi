@@ -2,11 +2,13 @@ package server
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"time"
 
 	"github.com/labstack/echo/v5"
+	"github.com/neokapi/neokapi/bowrain/auth"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/mailer"
@@ -31,6 +33,9 @@ func (s *Server) HandleCreateInvite(c *echo.Context) error {
 	if err := s.requireRole(c, platauth.RoleAdmin, platauth.RoleOwner); err != nil {
 		return err
 	}
+	if err := s.requireWorkspacePermission(c, platauth.PermManageMembers); err != nil {
+		return err
+	}
 
 	var req InviteRequest
 	if err := c.Bind(&req); err != nil {
@@ -43,6 +48,9 @@ func (s *Server) HandleCreateInvite(c *echo.Context) error {
 	role := platauth.Role(req.Role)
 	if !platauth.ValidRoles[role] {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid role"})
+	}
+	if err := s.requireOwnerToGrantOwner(c, role); err != nil {
+		return err
 	}
 
 	maxUses := req.MaxUses
@@ -72,7 +80,9 @@ func (s *Server) HandleCreateInvite(c *echo.Context) error {
 	if inv.Email != "" && s.Mailer != nil {
 		baseURL := requestBaseURL(c)
 		wsSlug := c.Param("ws")
-		go s.sendInviteEmail(context.WithoutCancel(ctx), inv, baseURL, wsSlug)
+		s.goContained(context.WithoutCancel(ctx), "invite email", func(ctx context.Context) {
+			s.sendInviteEmail(ctx, inv, baseURL, wsSlug)
+		})
 	}
 
 	return c.JSON(http.StatusCreated, inv)
@@ -104,6 +114,9 @@ func (s *Server) sendInviteEmail(ctx context.Context, inv *platauth.Invite, base
 
 // HandleListInvites lists all invitations for the workspace.
 func (s *Server) HandleListInvites(c *echo.Context) error {
+	if err := s.requireWorkspacePermission(c, platauth.PermManageMembers); err != nil {
+		return err
+	}
 	if s.AuthStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "auth not configured"})
 	}
@@ -127,12 +140,20 @@ func (s *Server) HandleDeleteInvite(c *echo.Context) error {
 	if err := s.requireRole(c, platauth.RoleAdmin, platauth.RoleOwner); err != nil {
 		return err
 	}
+	if err := s.requireWorkspacePermission(c, platauth.PermManageMembers); err != nil {
+		return err
+	}
 
 	inviteID := c.Param("id")
+	wsID, _ := c.Get("workspace_id").(string)
 	ctx := c.Request().Context()
 
-	if err := s.AuthStore.DeleteInvite(ctx, inviteID); err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+	err := s.AuthStore.DeleteInvite(ctx, wsID, inviteID)
+	if errors.Is(err, auth.ErrInviteNotFound) {
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "invite not found"})
+	}
+	if err != nil {
+		return serverErr(c, err)
 	}
 	s.emitAudit(c, auditEvent{
 		Type:         platev.EventInviteRevoked,
@@ -161,10 +182,13 @@ func (s *Server) HandleAcceptInvite(c *echo.Context) error {
 	if err != nil {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
 	}
+	// The route names no workspace, so the event takes the invitation's. The
+	// invitation is recorded by its id: the code is what admits a member.
 	s.emitAudit(c, auditEvent{
 		Type:         platev.EventInviteAccepted,
+		WorkspaceID:  accepted.WorkspaceID,
 		ResourceType: "invite",
-		ResourceID:   code,
+		ResourceID:   accepted.InviteID,
 		Data:         map[string]string{"user_id": userID},
 	})
 

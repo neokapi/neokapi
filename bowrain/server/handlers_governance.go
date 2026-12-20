@@ -1,18 +1,44 @@
 package server
 
 import (
+	"context"
+	"database/sql"
+	"errors"
 	"net/http"
 	"strconv"
 
 	"github.com/labstack/echo/v5"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
+	"github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/core/venue"
 )
 
 // All governance endpoints are workspace-scoped and restricted to admin/owner.
 
 func (s *Server) govRequireAdmin(c *echo.Context) error {
 	return s.requireRole(c, platauth.RoleAdmin, platauth.RoleOwner)
+}
+
+// requireProjectInWorkspace refuses a project id that names no project of the
+// workspace, with the 404 the access middleware gives a project of another
+// workspace, so the answer does not tell whether the project exists. A failed
+// read is a 500. It returns errAnswered once it has written a response.
+func (s *Server) requireProjectInWorkspace(c *echo.Context, projectID, wsID string) error {
+	if s.ContentStore == nil {
+		_ = c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "projects are not available"})
+		return errAnswered
+	}
+	proj, err := s.ContentStore.GetProject(c.Request().Context(), projectID)
+	switch {
+	case errors.Is(err, sql.ErrNoRows), err == nil && (proj == nil || proj.WorkspaceID != wsID):
+		_ = c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
+		return errAnswered
+	case err != nil:
+		_ = serverErr(c, err)
+		return errAnswered
+	}
+	return nil
 }
 
 // groupInWorkspace verifies the :gid group belongs to the request's workspace,
@@ -30,6 +56,20 @@ func (s *Server) groupInWorkspace(c *echo.Context) error {
 // sodRefusal is the sentence a caller sees when the workspace's
 // separation-of-duties policy refuses their own work.
 const sodRefusal = "separation of duties: you cannot review or approve your own work"
+
+// movedOwnWorkRefusal is the sentence a caller sees when the policy refuses
+// them a translation they wrote by hand in another file of the project, before
+// a push brought the wording here.
+const movedOwnWorkRefusal = "separation of duties: " + venue.RefusedMovedOwnWork
+
+// selfReviewNotice is the sentence a caller sees when their approval of work
+// they directed is recorded as a self-review: in a team under a warn or block
+// policy, another member's approval decides it.
+const selfReviewNotice = "recorded as your self-review of work you directed; another member approves it"
+
+// eventTranslationSelfReview is the audit event of a self-review of a
+// translation: a member's approval of work they directed.
+const eventTranslationSelfReview = "review.self_review"
 
 // recordSoDViolation logs an actor acting on their own work, under the policy
 // that judged it. It is written whether the policy blocked or only warned: what
@@ -58,6 +98,9 @@ type groupRequest struct {
 }
 
 func (s *Server) HandleListGroups(c *echo.Context) error {
+	if err := s.requireWorkspacePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.AuthStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "auth not configured"})
 	}
@@ -74,6 +117,9 @@ func (s *Server) HandleListGroups(c *echo.Context) error {
 
 func (s *Server) HandleCreateGroup(c *echo.Context) error {
 	if err := s.govRequireAdmin(c); err != nil {
+		return err
+	}
+	if err := s.requireWorkspacePermission(c, platauth.PermManageMembers); err != nil {
 		return err
 	}
 	var req groupRequest
@@ -96,16 +142,22 @@ func (s *Server) HandleDeleteGroup(c *echo.Context) error {
 	if err := s.govRequireAdmin(c); err != nil {
 		return err
 	}
+	if err := s.requireWorkspacePermission(c, platauth.PermManageMembers); err != nil {
+		return err
+	}
 	wsID, _ := c.Get("workspace_id").(string)
 	gid := c.Param("gid")
 	if err := s.AuthStore.DeleteGroup(c.Request().Context(), wsID, gid); err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "group")
 	}
 	s.emitAudit(c, auditEvent{Type: platev.EventType("group.deleted"), ResourceType: "group", ResourceID: gid})
 	return c.NoContent(http.StatusNoContent)
 }
 
 func (s *Server) HandleListGroupMembers(c *echo.Context) error {
+	if err := s.requireWorkspacePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if err := s.groupInWorkspace(c); err != nil {
 		return err
 	}
@@ -121,6 +173,9 @@ func (s *Server) HandleListGroupMembers(c *echo.Context) error {
 
 func (s *Server) HandleAddGroupMember(c *echo.Context) error {
 	if err := s.govRequireAdmin(c); err != nil {
+		return err
+	}
+	if err := s.requireWorkspacePermission(c, platauth.PermManageMembers); err != nil {
 		return err
 	}
 	if err := s.groupInWorkspace(c); err != nil {
@@ -144,6 +199,9 @@ func (s *Server) HandleRemoveGroupMember(c *echo.Context) error {
 	if err := s.govRequireAdmin(c); err != nil {
 		return err
 	}
+	if err := s.requireWorkspacePermission(c, platauth.PermManageMembers); err != nil {
+		return err
+	}
 	if err := s.groupInWorkspace(c); err != nil {
 		return err
 	}
@@ -163,6 +221,9 @@ type groupBindingRequest struct {
 }
 
 func (s *Server) HandleListGroupBindings(c *echo.Context) error {
+	if err := s.requireWorkspacePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if err := s.groupInWorkspace(c); err != nil {
 		return err
 	}
@@ -178,6 +239,9 @@ func (s *Server) HandleListGroupBindings(c *echo.Context) error {
 
 func (s *Server) HandleAddGroupBinding(c *echo.Context) error {
 	if err := s.govRequireAdmin(c); err != nil {
+		return err
+	}
+	if err := s.requireWorkspacePermission(c, platauth.PermManageMembers); err != nil {
 		return err
 	}
 	if err := s.groupInWorkspace(c); err != nil {
@@ -199,8 +263,14 @@ func (s *Server) HandleAddGroupBinding(c *echo.Context) error {
 			return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "project not in this workspace"})
 		}
 	}
-	if _, err := s.AuthStore.GetRoleTemplate(c.Request().Context(), wsID, req.RoleID); err != nil {
+	tmpl, err := s.AuthStore.GetRoleTemplate(c.Request().Context(), wsID, req.RoleID)
+	if err != nil {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid role_id"})
+	}
+	// Binding a role to a team grants its permissions to every member of the
+	// team, so the caller must hold them as a role grant requires.
+	if err := s.requireGrantWithinCaller(c, tmpl.Permissions); err != nil {
+		return err
 	}
 	b := &platauth.GroupRoleBinding{
 		GroupID:     c.Param("gid"),
@@ -220,13 +290,16 @@ func (s *Server) HandleRemoveGroupBinding(c *echo.Context) error {
 	if err := s.govRequireAdmin(c); err != nil {
 		return err
 	}
+	if err := s.requireWorkspacePermission(c, platauth.PermManageMembers); err != nil {
+		return err
+	}
 	if err := s.groupInWorkspace(c); err != nil {
 		return err
 	}
 	wsID, _ := c.Get("workspace_id").(string)
 	bid := c.Param("bid")
 	if err := s.AuthStore.RemoveGroupRoleBinding(c.Request().Context(), wsID, bid); err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "role binding")
 	}
 	s.emitAudit(c, auditEvent{Type: platev.EventType("group.binding_removed"), ResourceType: "group_binding", ResourceID: bid})
 	return c.NoContent(http.StatusNoContent)
@@ -246,6 +319,9 @@ func (s *Server) HandleListDenyRules(c *echo.Context) error {
 	if err := s.govRequireAdmin(c); err != nil {
 		return err
 	}
+	if err := s.requireWorkspacePermission(c, platauth.PermManageMembers); err != nil {
+		return err
+	}
 	wsID, _ := c.Get("workspace_id").(string)
 	rules, err := s.AuthStore.ListDenyRules(c.Request().Context(), wsID)
 	if err != nil {
@@ -261,6 +337,9 @@ func (s *Server) HandleCreateDenyRule(c *echo.Context) error {
 	if err := s.govRequireAdmin(c); err != nil {
 		return err
 	}
+	if err := s.requireWorkspacePermission(c, platauth.PermManageMembers); err != nil {
+		return err
+	}
 	var req denyRuleRequest
 	if err := c.Bind(&req); err != nil {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
@@ -273,6 +352,11 @@ func (s *Server) HandleCreateDenyRule(c *echo.Context) error {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "subject_id is required"})
 	}
 	wsID, _ := c.Get("workspace_id").(string)
+	if req.ProjectID != "" {
+		if err := s.requireProjectInWorkspace(c, req.ProjectID, wsID); err != nil {
+			return err
+		}
+	}
 	r := &platauth.DenyRule{
 		WorkspaceID: wsID,
 		SubjectType: st,
@@ -296,10 +380,13 @@ func (s *Server) HandleDeleteDenyRule(c *echo.Context) error {
 	if err := s.govRequireAdmin(c); err != nil {
 		return err
 	}
+	if err := s.requireWorkspacePermission(c, platauth.PermManageMembers); err != nil {
+		return err
+	}
 	wsID, _ := c.Get("workspace_id").(string)
 	rid := c.Param("rid")
 	if err := s.AuthStore.DeleteDenyRule(c.Request().Context(), wsID, rid); err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "deny rule")
 	}
 	s.emitAudit(c, auditEvent{Type: platev.EventType("deny_rule.deleted"), ResourceType: "deny_rule", ResourceID: rid})
 	return c.NoContent(http.StatusNoContent)
@@ -309,6 +396,9 @@ func (s *Server) HandleDeleteDenyRule(c *echo.Context) error {
 
 func (s *Server) HandleListRoleOverrides(c *echo.Context) error {
 	if err := s.govRequireAdmin(c); err != nil {
+		return err
+	}
+	if err := s.requireWorkspacePermission(c, platauth.PermManageMembers); err != nil {
 		return err
 	}
 	wsID, _ := c.Get("workspace_id").(string)
@@ -331,6 +421,9 @@ func (s *Server) HandleSetRoleOverride(c *echo.Context) error {
 	if err := s.govRequireAdmin(c); err != nil {
 		return err
 	}
+	if err := s.requireWorkspacePermission(c, platauth.PermManageMembers); err != nil {
+		return err
+	}
 	role := platauth.Role(c.Param("role"))
 	if !platauth.ValidRoles[role] {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid role"})
@@ -341,6 +434,9 @@ func (s *Server) HandleSetRoleOverride(c *echo.Context) error {
 	}
 	wsID, _ := c.Get("workspace_id").(string)
 	perms := platauth.ParsePermissions(req.Permissions)
+	if err := s.requireGrantWithinCaller(c, perms); err != nil {
+		return err
+	}
 	if err := s.AuthStore.SetWorkspaceRoleOverride(c.Request().Context(), wsID, role, perms); err != nil {
 		return serverErr(c, err)
 	}
@@ -354,6 +450,9 @@ func (s *Server) HandleSetRoleOverride(c *echo.Context) error {
 // ── Separation of duties ────────────────────────────────────────────────────
 
 func (s *Server) HandleGetSoD(c *echo.Context) error {
+	if err := s.requireWorkspacePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	wsID, _ := c.Get("workspace_id").(string)
 	mode, err := s.AuthStore.GetSoDMode(c.Request().Context(), wsID)
 	if err != nil {
@@ -364,6 +463,9 @@ func (s *Server) HandleGetSoD(c *echo.Context) error {
 
 func (s *Server) HandleSetSoD(c *echo.Context) error {
 	if err := s.govRequireAdmin(c); err != nil {
+		return err
+	}
+	if err := s.requireWorkspacePermission(c, platauth.PermManageMembers); err != nil {
 		return err
 	}
 	var req struct {
@@ -382,4 +484,28 @@ func (s *Server) HandleSetSoD(c *echo.Context) error {
 	}
 	s.emitAudit(c, auditEvent{Type: platev.EventType("sod.mode_changed"), ResourceType: "sod_policy", After: map[string]string{"mode": string(mode)}})
 	return c.JSON(http.StatusOK, map[string]string{"mode": string(mode)})
+}
+
+// emitTranslationSelfReview records a member's approval of a translation they
+// directed in the audit trail: one a peer decides, or, with decides set, one
+// their approval decided as the workspace's only reviewer.
+func (s *Server) emitTranslationSelfReview(ctx context.Context, c *echo.Context, proj *store.Project, blockID, locale string, decides bool) {
+	actor, _ := c.Get("user_id").(string)
+	mode := platauth.SoDOff
+	if s.AuthStore != nil {
+		if m, err := s.AuthStore.GetSoDMode(ctx, proj.WorkspaceID); err == nil {
+			mode = m
+		}
+	}
+	s.emitAudit(c, auditEvent{
+		Type:         platev.EventType(eventTranslationSelfReview),
+		ProjectID:    proj.ID,
+		ResourceType: "translation",
+		ResourceID:   blockID + ":" + locale,
+		Effect:       "allow",
+		Data: map[string]string{
+			"actor": actor, "block": blockID, "locale": locale, "mode": string(mode),
+			"decides": strconv.FormatBool(decides),
+		},
+	})
 }

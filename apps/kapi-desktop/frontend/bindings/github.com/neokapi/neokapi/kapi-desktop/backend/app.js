@@ -1601,16 +1601,10 @@ export function GetSampleInfo(tabID) {
 }
 
 /**
- * GetSessionState returns the persisted session: the projects to restore and
- * which one was active. The frontend reads this
- * at startup to reopen the previous session; if LastOpenProjects is empty it
- * falls back to the home screen.
- * 
- * A remembered project whose recipe is gone from disk is left out, so it is
- * never restored as a tab. It keeps its place in the recent list, where
- * ListRecentFiles marks it unavailable and the user can remove it (#2560).
- * The persisted list is not rewritten here: the frontend saves the session
- * again as soon as the restore settles.
+ * GetSessionState returns the tabs to restore and the active project.
+ * It omits missing recipes. The frontend opens the home screen if no
+ * tabs remain and saves the session after restoring it. The workspace
+ * registry supplies the separate list of recent folders.
  * @returns {$CancellablePromise<$models.SessionState>}
  */
 export function GetSessionState() {
@@ -3311,11 +3305,10 @@ export function SetUnsavedTabs(tabIDs) {
 }
 
 /**
- * ShareView reads the Share page for a tab through the host's `kapi share
- * --status`: the rung, the place, the counts and the last sync, without
- * reaching the place. A tab holding the context alone stands on the first
- * rung, since sharing is named in a recipe and that tab has none. A recipe
- * whose place cannot be read stands there too, with the error beside it.
+ * ShareView reads the Share page for a tab from the recipe and the last
+ * sync, without reaching the server. A tab holding the context alone shows
+ * it on this machine, since sharing is named in a recipe and that tab has
+ * none.
  * @param {string} tabID
  * @returns {$CancellablePromise<$models.ShareView | null>}
  */
@@ -3328,7 +3321,7 @@ export function ShareView(tabID) {
 /**
  * SyncProjectContext pulls what other machines shared through the Bowrain
  * project a tab's recipe connects to, and pushes what this machine recorded:
- * the sync `kapi share` and `kapi context sync` run. A place that cannot be reached returns
+ * the sync `kapi context sync` runs. A place that cannot be reached returns
  * the host's error as it is, with nothing changed here.
  * @param {string} tabID
  * @returns {$CancellablePromise<host$0.ContextSyncResult | null>}

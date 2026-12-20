@@ -11,6 +11,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/terms"
 )
 
@@ -43,9 +44,16 @@ type derivePointChecks struct {
 // newDerivePointChecks starts the checks of one derive of the project's
 // stream.
 func (o *convergenceOrchestrator) newDerivePointChecks(ctx context.Context, proj *platstore.Project, stream string) *derivePointChecks {
+	return o.server.newPointChecks(ctx, proj, stream)
+}
+
+// newPointChecks starts a cache of the checks at the points of the project's
+// stream. A derive and a classification of the review deck each start one, so
+// both hold a translation to the same checks.
+func (s *Server) newPointChecks(ctx context.Context, proj *platstore.Project, stream string) *derivePointChecks {
 	return &derivePointChecks{
-		s: o.server, projectID: proj.ID, stream: runStream(stream),
-		workspace: proj.WorkspaceID, slug: o.workspaceSlugFor(ctx, proj.WorkspaceID),
+		s: s, projectID: proj.ID, stream: runStream(stream),
+		workspace: proj.WorkspaceID, slug: s.workspaceSlugOf(ctx, proj.WorkspaceID),
 		at: map[[2]string]jobs.PointChecks{},
 	}
 }
@@ -182,4 +190,68 @@ func (o *convergenceOrchestrator) markRecheckFailures(ctx context.Context, vw *v
 			"project", vw.projectID, "stream", vw.stream, "rows", n)
 	}
 	return n
+}
+
+// redraftsOwed counts, over one derive, the failing translations owed their
+// redraft for a failed check (jobs.CheckRedraftOwed) that have not had it
+// against the source they hold. The next pass drafts them, so a pass after
+// which some are found has not stalled. A stream that drafts nothing owes
+// none.
+type redraftsOwed struct {
+	mu   sync.Mutex
+	done map[platstore.CheckRedraftKey]bool
+	n    int
+}
+
+// newRedraftsOwed reads the stream's check redrafts. A store that keeps none,
+// or cannot be read, owes none: the derive then counts nothing for them.
+func (o *convergenceOrchestrator) newRedraftsOwed(ctx context.Context, projectID, stream string) *redraftsOwed {
+	ledger, ok := o.server.ContentStore.(platstore.CheckRedraftLedger)
+	if !ok {
+		return nil
+	}
+	if none, err := jobs.DraftsNothing(ctx, o.server.ContentStore, projectID, runStream(stream)); err != nil || none {
+		return nil
+	}
+	rows, err := ledger.ListCheckRedrafts(ctx, projectID, runStream(stream), "")
+	if err != nil {
+		slog.WarnContext(ctx, "convergence: reading the check redrafts failed", "project", projectID, "stream", stream, "error", err)
+		return nil
+	}
+	r := &redraftsOwed{done: make(map[platstore.CheckRedraftKey]bool, len(rows))}
+	for _, row := range rows {
+		r.done[row.Key()] = true
+	}
+	return r
+}
+
+// note counts the block's target in loc when it is owed its redraft. The
+// caller has found it failing the checks at its point.
+func (r *redraftsOwed) note(ctx context.Context, checks *derivePointChecks, sb *venue.StoredBlock, loc model.LocaleID) {
+	if r == nil {
+		return
+	}
+	pc := jobs.PointChecks{TargetLocale: loc}
+	if checks != nil {
+		pc = checks.checks(ctx, sb.ItemName, loc)
+	}
+	if _, owed, _ := jobs.CheckRedraftOwed(ctx, sb.Block, pc); !owed {
+		return
+	}
+	key := platstore.CheckRedraftKey{ItemName: sb.ItemName, Unit: jobs.CheckRedraftUnit(sb), Variant: jobs.CheckRedraftVariant(loc), Basis: sb.SourceRevision}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if !r.done[key] {
+		r.n++
+	}
+}
+
+// count is how many redrafts the derive found owed.
+func (r *redraftsOwed) count() int {
+	if r == nil {
+		return 0
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.n
 }

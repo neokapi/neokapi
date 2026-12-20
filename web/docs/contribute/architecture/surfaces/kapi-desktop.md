@@ -45,8 +45,8 @@ Each tab also has Project Settings. Its tabs contain:
 
 The app also has a checks panel, which the Overview's findings count opens,
 a review queue, a runner, a tool reference and an OS-keychain credential
-vault. The runner brings the project up to date through the same venue the
-CLI uses.
+vault. The runner brings the project up to date in the same place the
+CLI does, locally or on the server.
 
 The app depends only on the framework and `host`. It links neither Cobra nor
 the `cli` module, and no package from the platform layer. `make audit-modules`
@@ -106,7 +106,7 @@ service splits its concerns across files:
 - the project's coordinate points
 - the context graph and the voice profile per point
 - governance edits on the recipe
-- flow CRUD, the runner, and the catch-up loop and its venue
+- flow CRUD, the runner, and the catch-up loop, local or remote
 - checks, the review queue and inspection
 - content memory, terms, media and outputs
 - the sample project
@@ -122,7 +122,7 @@ file watcher refreshes the tab when the recipe changes, including edits made
 through the CLI or git.
 
 The desktop host owns the project database handles and closes them when the
-service shuts down. Each convergence run, plan and review queue request
+service shuts down. Each run, plan and review queue request
 borrows those handles and the desktop registries. Each operation has its own
 source locale, encoding and parse cache. So two open tabs can derive reports
 at the same time with different recipe settings.
@@ -317,7 +317,7 @@ overview in the sense of the page patterns guide. Its header, counts,
 suggestions and files come from the `OverviewView` of
 `@neokapi/project-screens`. `OverviewView` leaves a slot under the counts.
 The desktop draws the plugin and sample notices there and, on a project with
-a target language, the convergence hero. The page renders from one bound call,
+a target language, a panel that shows how far each language has caught up. The page renders from one bound call,
 `OverviewSummary`. It returns data that the app already has, and reads no
 file that the store sync has not read.
 
@@ -345,7 +345,7 @@ panel match until the person runs the panel's own checks.
 
 The **Content** tab of Project Settings shows the project's **standing**, in
 the two-axis shape that `kapi status` prints. Content is on one row and
-governance on the other. The venue and stream are on the identity line. Below
+governance on the other. The server and stream are on the identity line. Below
 it, the point map lists every coordinate point the recipe declares
 ([Coordinates and governance](../context/coordinates-and-governance.md)), the
 collections at each point, and the voice profile that governs there. A row
@@ -609,42 +609,41 @@ already established are dropped and widened from Sessions.
 ### Sharing and the ladder of reach {#sharing-and-the-ladder-of-reach}
 
 **Share** shows how widely a project's context is shared, as two rungs: on
-this machine, and a managed venue. The current rung is marked. The project
+this machine, and a managed server. The current rung is marked. The project
 rows on the home show the same value as one word.
 
-`ShareView` reads the page through the host's `kapi share --status`. It
-returns:
+`ShareView` reads the page from the recipe and the last sync. It returns:
 
-- the rung
 - the context backend the recipe resolves to
 - the rule count
-- whether the venue's plugin is installed
-- whether a sign-in on this machine refers to the venue's server
+- whether an installed plugin serves a project on a server
+- whether a sign-in on this machine refers to that server
 
 The backend comes from `host.ResolveContextBackend`. It returns the kind
-(`local`, or the venue's own kind), where it keeps the context, and whether
-the recipe declared it, the venue implied it, or neither did.
-`ContextSyncStatus` returns how far apart this machine and the venue were at
-the last sync, without contacting the venue. A tab with no readable checkout
-on this machine is on the first rung. So is a recipe whose `context:` block
-the recipe check rejects, and the rung shows that message beside it.
+(`local`, or `server` when the recipe has a `server:` block), where it keeps
+the context, and whether the server binding chose it. The page marks the
+second rung when the kind is `server`, and the first otherwise.
+`ContextSyncStatus` returns how far apart this machine and the server were at
+the last sync, without contacting the server. A tab with no readable checkout
+on this machine is on the first rung. So is a recipe the recipe check
+rejects, such as one with a `context:` block, and the rung shows that message
+beside it.
 
 The first rung is the workspace itself
 ([the context store and graph](../context/context-store-and-graph.md)). Every
 clone and worktree of the project on this machine reads the same context
 store. The second rung is the server project connected by `server.url`.
 Until the recipe declares one, the rung shows the command that connects the
-project, which needs the venue's plugin. The desktop writes no `context:`
-block itself. Once the recipe declares a venue, the rung shows where it
-points. The host rejects an explicit local backend on a connected project
+project, `kapi init --server`, which needs the server's plugin. Once the
+recipe declares a server, the rung shows where it points
 ([the project model](../context/project-model.md#converging-somewhere-else)).
 For a shared project, the rung also shows the rule count, the last sync,
 the counts to push and to pull, and **Sync now**.
 
 **Sync now** makes one `host.App.SyncProjectContext` call, the same call
 `kapi context sync` makes: pull and merge, push, and rewrite the rules files.
-Credentials stay out of the recipe. The venue reads the sign-in stored on the
-machine. When the venue cannot be reached, the app shows the host's error
+Credentials stay out of the recipe. The host reads the sign-in stored on the
+machine. When the server cannot be reached, the app shows the host's error
 unchanged, and nothing changes on this machine. A sync that merged anything
 emits `workspace:changed`, so the home fetches again.
 
@@ -736,19 +735,19 @@ work from a person's work:
 
 A manual read of every file stays under the collections' Advanced actions.
 
-### Runs through the up venue {#runs-go-through-the-up-venue}
+### Local or remote runs {#runs-go-through-the-up-venue}
 
 "Bring up to date" calls `host.App.RunUpDispatch`. It uses
-`host.App.ResolveUpVenue` to resolve where the run executes: locally, or at
-the convergence venue that the recipe binds. The CLI and the MCP `up` tool
-take the same route. So a project bound to a venue converges there from every
+`host.App.ResolveUpVenue` to resolve where the run executes: locally, or on
+the server that the recipe binds. The CLI and the MCP `up` tool
+take the same route. So a project bound to a server runs there from every
 surface, and the server keeps the state that a team reviews.
 
-Live progress still works through the dispatch. The venue route reads the
+Live progress still works through the dispatch. The remote route reads the
 plumbing's NDJSON line by line as it arrives. It folds framing records into
 the result and passes the run's own events to the run view. The same fold
 reads a buffered document and a streamed one. The shared engine discovers
-plugins once. A run resolves its venue through the same plugin host as the
+plugins once. A run resolves where it runs through the same plugin host as the
 tab. The host resolves target languages from the recipe defaults, collections
 and content items. A project with no target languages reconciles its source.
 The desktop and CLI use the same host check to determine whether a flow needs
@@ -934,10 +933,10 @@ package manager.
   cross-compilable and small.
 - The cobra-free and platform-free checks are automatic. A reintroduced `cli`
   or platform import fails `make audit-modules` without depending on review.
-- A project bound to a convergence venue converges there from the desktop, as
+- A project bound to a server runs there from the desktop, as
   it does from the CLI. The team's state therefore has one home.
-- The desktop writes the recipe's `context:` block, the agent wiring and the
-  rules files through the same host calls as the CLI. A project shared or
+- The desktop writes the agent wiring and the rules files through the same
+  host calls as the CLI. A project shared or
   connected from the desktop is therefore the same project that
   `kapi context sync` and `kapi init` see.
 - Tabs support several open projects. Each project-scoped method requires a

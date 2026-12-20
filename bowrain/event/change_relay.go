@@ -151,14 +151,13 @@ func (r *ChangeRelay) Close() {
 // dispatch is the EventBus handler. It runs on the bus's subscriber goroutine,
 // so it must never block: it only does cheap matching + a non-blocking send.
 func (r *ChangeRelay) dispatch(ev platev.Event) {
-	ce, ok := relayableEvent(ev)
+	ce, ok := Relayed(ev)
 	if !ok {
 		return
 	}
 
-	// Resolve the event's workspace once (cheap, cached) so workspace-scoped
-	// clients can be matched. Project-scoped clients match on project ID and
-	// do not need this.
+	// Resolve the event's workspace once (cheap, cached): every client is
+	// matched on it.
 	eventWS := r.eventWorkspaceID(ev)
 
 	r.mu.RLock()
@@ -178,24 +177,28 @@ func (r *ChangeRelay) dispatch(ev platev.Event) {
 
 // clientMatches reports whether the event (with project ID and resolved
 // workspace ID) should be delivered to the client.
+//
+// A client receives only its own workspace's events. An event whose workspace
+// cannot be resolved (a platform-wide event, or a project that is gone) goes
+// to no client.
 func clientMatches(c *relayClient, eventProjectID, eventWorkspaceID string) bool {
+	if eventWorkspaceID == "" || eventWorkspaceID != c.workspaceID {
+		return false
+	}
 	if c.projectID != "" {
 		// Project-scoped: only this project's events.
 		return eventProjectID == c.projectID
 	}
-	// Workspace-scoped: events for any project in the workspace. When the
-	// event's workspace can't be resolved (no project, no cached mapping),
-	// fall back to project-less events (workspace-global), delivered to all
-	// workspace clients so nothing silently goes stale.
-	if eventWorkspaceID == "" {
-		return eventProjectID == ""
-	}
-	return eventWorkspaceID == c.workspaceID
+	return true
 }
 
 // eventWorkspaceID resolves the workspace owning the event, preferring the
-// event payload, then the resolver cache, then a one-shot resolver lookup.
+// event's own workspace, then its payload, then the resolver cache, then a
+// one-shot resolver lookup.
 func (r *ChangeRelay) eventWorkspaceID(ev platev.Event) string {
+	if ev.WorkspaceID != "" {
+		return ev.WorkspaceID
+	}
 	if ev.Data != nil {
 		if ws := ev.Data["workspace_id"]; ws != "" {
 			return ws
@@ -220,10 +223,10 @@ func (r *ChangeRelay) eventWorkspaceID(ev platev.Event) string {
 	return ws
 }
 
-// relayableEvent maps a platform event to the relay wire shape. It returns
+// Relayed maps a platform event to the relay wire shape. It returns
 // ok=false for events that are not interesting to view freshness (internal
 // agent chatter).
-func relayableEvent(ev platev.Event) (ChangeEvent, bool) {
+func Relayed(ev platev.Event) (ChangeEvent, bool) {
 	t := string(ev.Type)
 
 	// Agent conversation chatter is delivered over the @bravo SSE stream.

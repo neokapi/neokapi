@@ -326,12 +326,12 @@ func TestAuditOutbox_MembershipWritesCommitTheirIntent(t *testing.T) {
 	assert.Equal(t, 1, count())
 
 	missing, in := auditoutbox.Stage(ctx, platev.Event{Type: platev.EventMemberRoleChanged, WorkspaceID: ws.ID, ResourceID: "nobody"})
-	require.Error(t, as.UpdateRole(missing, ws.ID, "nobody", platauth.RoleAdmin))
+	require.Error(t, as.UpdateRole(missing, ws.ID, "nobody", platauth.RoleAdmin, true))
 	in.Settle()
 	assert.Equal(t, 1, count(), "a role change on no membership records nothing")
 
 	removed, in := auditoutbox.Stage(ctx, platev.Event{Type: platev.EventMemberRemoved, WorkspaceID: ws.ID, ResourceID: member.ID})
-	require.NoError(t, as.RemoveMember(removed, ws.ID, member.ID))
+	require.NoError(t, as.RemoveMember(removed, ws.ID, member.ID, true))
 	in.Settle()
 	assert.Equal(t, 2, count())
 }
@@ -622,4 +622,33 @@ func TestAuditGapReport_ChangeLogReadIsCapped(t *testing.T) {
 	require.Len(t, rep.UnrecordedChangeSets, 1)
 	assert.Equal(t, maxGapChangeLogRows, rep.UnrecordedChangeSets[0].Changes, "the read stopped at the cap")
 	assert.False(t, rep.Complete)
+}
+
+// keptBus keeps what is published.
+type keptBus struct {
+	lostBus
+	events []platev.Event
+}
+
+func (b *keptBus) Publish(ev platev.Event) { b.events = append(b.events, ev) }
+
+// A project's lifecycle events name its workspace, the deletion included,
+// so a reader can tell whose project they report after it is gone.
+func TestProjectEvents_NameTheirWorkspace(t *testing.T) {
+	h := newOutboxHarness(t)
+	ctx := t.Context()
+	bus := &keptBus{}
+	es := NewEventEmittingStore(h.pdb, bus)
+
+	p := &store.Project{Name: "Named", WorkspaceID: "ws-9", DefaultSourceLanguage: model.LocaleEnglish}
+	require.NoError(t, es.CreateProject(ctx, p))
+	p.Name = "Renamed"
+	require.NoError(t, es.UpdateProject(ctx, p))
+	require.NoError(t, es.DeleteProject(ctx, p.ID))
+
+	require.Len(t, bus.events, 3)
+	for _, ev := range bus.events {
+		assert.Equal(t, "ws-9", ev.WorkspaceID, ev.Type)
+		assert.Equal(t, p.ID, ev.ProjectID, ev.Type)
+	}
 }

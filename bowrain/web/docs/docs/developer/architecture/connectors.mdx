@@ -22,15 +22,26 @@ Content reaches Bowrain from two kinds of system:
 - **Systems that push to Bowrain**, such as kapi in a checkout or CI. They
   push source and pull results, and Bowrain never calls them.
 
-Each kind has its own interface over a shared base for identity,
-configuration and status. A connector implements the one that matches where
-the initiative lies.
+The shared base and the source interface belong to the framework.
+The checkout can therefore push and pull without importing server code.
+Bowrain defines the integration interface for systems that it contacts
+itself. The server registry creates those integrations. A checkout
+initiates its own connection and never registers there.
 
 ## Where connectors run {#where-connectors-run}
 
 A connector is configured per workspace and bound to a project. Its
 credentials are encrypted at rest. The content a connector brings in is
-stored like a push, and the same runs converge it.
+stored like a push, and the same runs bring it up to date.
+
+Translations in fetched content follow the review rules of a push. A status
+in the content is never a verdict, so a translation marked as reviewed is
+stored as translated. Wording the project already holds keeps its status.
+A fetch is nobody's work and never replaces an approved translation: the
+project keeps the approved wording, and the fetch result lists the
+upstream wording as not taken. A file uploaded in the editor follows the
+same rules, except that an uploader who reviews the language replaces an
+approved translation, and the new wording waits for review.
 
 The forge connector is the repository case. A webhook, or the Bowrain GitHub
 App, tells the server about pushes and pull requests. The server delivers

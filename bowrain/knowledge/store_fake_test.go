@@ -211,6 +211,9 @@ func (s *memStore) LatestRevisions(_ context.Context, ws string) (map[string]*Co
 // --- Change-sets -----------------------------------------------------------
 
 func (s *memStore) CreateChangeSet(_ context.Context, cs *ChangeSet) error {
+	if err := cs.CheckOrigin(); err != nil {
+		return err
+	}
 	if cs.Status == "" {
 		cs.Status = ChangeSetDraft
 	}

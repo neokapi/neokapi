@@ -106,10 +106,11 @@ func (s *EventEmittingStore) CreateProject(ctx context.Context, p *store.Project
 		return err
 	}
 	s.publish(ctx, platev.Event{
-		Type:      platev.EventProjectCreated,
-		Source:    "store",
-		ProjectID: p.ID,
-		Data:      map[string]string{"name": p.Name},
+		Type:        platev.EventProjectCreated,
+		Source:      "store",
+		ProjectID:   p.ID,
+		WorkspaceID: p.WorkspaceID,
+		Data:        map[string]string{"name": p.Name},
 	})
 	return nil
 }
@@ -144,21 +145,29 @@ func (s *EventEmittingStore) EditProject(ctx context.Context, id string, edit st
 
 func (s *EventEmittingStore) publishProjectUpdated(ctx context.Context, p *store.Project) {
 	s.publish(ctx, platev.Event{
-		Type:      platev.EventProjectUpdated,
-		Source:    "store",
-		ProjectID: p.ID,
-		Data:      map[string]string{"name": p.Name},
+		Type:        platev.EventProjectUpdated,
+		Source:      "store",
+		ProjectID:   p.ID,
+		WorkspaceID: p.WorkspaceID,
+		Data:        map[string]string{"name": p.Name},
 	})
 }
 
 func (s *EventEmittingStore) DeleteProject(ctx context.Context, id string) error {
+	// The project's workspace is read before it goes: once it is deleted,
+	// nothing can tell whose deletion the event reports.
+	var workspaceID string
+	if p, err := s.inner.GetProject(ctx, id); err == nil && p != nil {
+		workspaceID = p.WorkspaceID
+	}
 	if err := s.inner.DeleteProject(ctx, id); err != nil {
 		return err
 	}
 	s.publish(ctx, platev.Event{
-		Type:      platev.EventProjectDeleted,
-		Source:    "store",
-		ProjectID: id,
+		Type:        platev.EventProjectDeleted,
+		Source:      "store",
+		ProjectID:   id,
+		WorkspaceID: workspaceID,
 	})
 	return nil
 }
@@ -693,6 +702,10 @@ func (s *EventEmittingStore) GetAssetVariant(ctx context.Context, projectID, ass
 	return s.inner.GetAssetVariant(ctx, projectID, assetID, locale)
 }
 
+func (s *EventEmittingStore) WorkspaceHoldsBlob(ctx context.Context, workspaceID, blobKey string) (bool, error) {
+	return s.inner.WorkspaceHoldsBlob(ctx, workspaceID, blobKey)
+}
+
 func (s *EventEmittingStore) ListAssetVariants(ctx context.Context, projectID, assetID string) ([]*venue.AssetVariant, error) {
 	return s.inner.ListAssetVariants(ctx, projectID, assetID)
 }
@@ -759,6 +772,18 @@ func (s *EventEmittingStore) DecisionsComponent(ctx context.Context, projectID, 
 	return venue.DecisionsComponent(decisions), nil
 }
 
+var _ store.RetiredItemStore = (*EventEmittingStore)(nil)
+
+// RetiredAmong forwards the optional RetiredItemStore capability. A store
+// without it retires nothing.
+func (s *EventEmittingStore) RetiredAmong(ctx context.Context, projectID string, names []string) ([]string, error) {
+	rs, ok := s.inner.(store.RetiredItemStore)
+	if !ok {
+		return nil, nil
+	}
+	return rs.RetiredAmong(ctx, projectID, names)
+}
+
 var _ store.RejectionLedger = (*EventEmittingStore)(nil)
 
 // RecordRepeatedDrafts forwards the optional RejectionLedger capability. A
@@ -779,6 +804,27 @@ func (s *EventEmittingStore) ListRejectionTallies(ctx context.Context, projectID
 		return nil, nil
 	}
 	return rl.ListRejectionTallies(ctx, projectID, stream)
+}
+
+var _ store.CheckRedraftLedger = (*EventEmittingStore)(nil)
+
+// RecordCheckRedrafts forwards the optional CheckRedraftLedger capability.
+func (s *EventEmittingStore) RecordCheckRedrafts(ctx context.Context, projectID, stream string, rows []store.CheckRedraft) error {
+	l, ok := s.inner.(store.CheckRedraftLedger)
+	if !ok {
+		return fmt.Errorf("content store %T keeps no check redrafts", s.inner)
+	}
+	return l.RecordCheckRedrafts(ctx, projectID, stream, rows)
+}
+
+// ListCheckRedrafts forwards the optional CheckRedraftLedger capability. A
+// store without it has recorded no redrafts.
+func (s *EventEmittingStore) ListCheckRedrafts(ctx context.Context, projectID, stream, itemName string) ([]store.CheckRedraft, error) {
+	l, ok := s.inner.(store.CheckRedraftLedger)
+	if !ok {
+		return nil, nil
+	}
+	return l.ListCheckRedrafts(ctx, projectID, stream, itemName)
 }
 
 // GetUnitDecision forwards the optional UnitDecisionReader capability. A store
@@ -863,6 +909,42 @@ func (s *EventEmittingStore) LastTargetAuthors(ctx context.Context, projectID, s
 	return as.LastTargetAuthors(ctx, projectID, stream, blockIDs, locales)
 }
 
+// TargetCredits forwards the rest of the TargetAuthorStore capability.
+func (s *EventEmittingStore) TargetCredits(ctx context.Context, projectID, stream string, blockIDs, locales []string) (map[store.TargetRef]store.TargetCredit, error) {
+	as, ok := s.inner.(store.TargetAuthorStore)
+	if !ok {
+		return nil, fmt.Errorf("content store %T keeps no target authorship", s.inner)
+	}
+	return as.TargetCredits(ctx, projectID, stream, blockIDs, locales)
+}
+
+// DirectedTargets forwards the optional TargetAuthorStore capability.
+func (s *EventEmittingStore) DirectedTargets(ctx context.Context, projectID, stream string, blockIDs, locales []string) (map[store.TargetRef]bool, error) {
+	as, ok := s.inner.(store.TargetAuthorStore)
+	if !ok {
+		return nil, fmt.Errorf("content store %T keeps no target authorship", s.inner)
+	}
+	return as.DirectedTargets(ctx, projectID, stream, blockIDs, locales)
+}
+
+// RecordSelfReview forwards the optional TargetAuthorStore capability.
+func (s *EventEmittingStore) RecordSelfReview(ctx context.Context, projectID, stream, blockID, locale, member, text string) error {
+	as, ok := s.inner.(store.TargetAuthorStore)
+	if !ok {
+		return fmt.Errorf("content store %T keeps no target authorship", s.inner)
+	}
+	return as.RecordSelfReview(ctx, projectID, stream, blockID, locale, member, text)
+}
+
+// SelfReviews forwards the optional TargetAuthorStore capability.
+func (s *EventEmittingStore) SelfReviews(ctx context.Context, projectID, stream string, blockIDs, locales []string) (map[store.TargetRef]store.SelfReview, error) {
+	as, ok := s.inner.(store.TargetAuthorStore)
+	if !ok {
+		return nil, fmt.Errorf("content store %T keeps no target authorship", s.inner)
+	}
+	return as.SelfReviews(ctx, projectID, stream, blockIDs, locales)
+}
+
 var _ store.DecisionProvenanceStore = (*EventEmittingStore)(nil)
 
 // DecisionProvenance forwards the optional DecisionProvenanceStore
@@ -874,6 +956,16 @@ func (s *EventEmittingStore) DecisionProvenance(ctx context.Context, projectID, 
 		return nil, fmt.Errorf("content store %T records no decision provenance", s.inner)
 	}
 	return ps.DecisionProvenance(ctx, projectID, stream)
+}
+
+// CarryDecisions forwards the optional DecisionProvenanceStore capability. No
+// event is emitted here, as for UpsertUnitDecisions.
+func (s *EventEmittingStore) CarryDecisions(ctx context.Context, projectID, stream string, carried []store.CarriedDecision) (int, []store.DecisionKey, error) {
+	ps, ok := s.inner.(store.DecisionProvenanceStore)
+	if !ok {
+		return 0, nil, fmt.Errorf("content store %T records no decision provenance", s.inner)
+	}
+	return ps.CarryDecisions(ctx, projectID, stream, carried)
 }
 
 var _ store.PushApplyStore = (*EventEmittingStore)(nil)

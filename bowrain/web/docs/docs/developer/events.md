@@ -5,7 +5,7 @@ sidebar_position: 13
 
 # Event System and Automation
 
-Architecture: [Events and automation](/developer/architecture/events).
+Architecture: [Events and automation](/developer/architecture/events) and [The update loop](/developer/architecture/convergence).
 
 The event system provides pub/sub for reacting to content changes, triggering
 automation rules, and delivering webhooks. In a deployment the bus runs on
@@ -13,8 +13,8 @@ Redis Streams (`BOWRAIN_EVENT_BACKEND=redis`), shared by the server and the
 worker; the in-process `ChannelEventBus` below backs single-process
 development and tests.
 
-The convergence run events and stream states a client reads follow the server
-venue contract in [Convergence on the server](https://neokapi.github.io/next/contribute/architecture/server/server-convergence).
+The run events and stream states a client reads follow the server
+protocol in [The update loop on the server](https://neokapi.github.io/next/contribute/architecture/server/server-convergence).
 
 ## EventBus {#eventbus}
 
@@ -61,6 +61,7 @@ webhook delivery live in `bowrain/event`.
 | `version.created`            | A version snapshot is created                  |
 | `collection.created` / `collection.updated` / `collection.deleted` | A collection changes |
 | `item.created` / `item.deleted` | An item is added or removed                 |
+| `item.retired`               | A push to `main` found files gone from the source and retired their items. One event per push: `items` lists them and `count` is their number |
 | `connector.pull.completed`   | A pull from a connector completes              |
 | `connector.push.completed`   | A push completes                               |
 | `connector.push.sent_for_review` | A push stores no content and sends source approvals for review |
@@ -165,7 +166,7 @@ Automation chains are tracked via `CausationID`. If a chain exceeds the maximum 
 
 The server publishes `quality.gate.fail` and `quality.gate.pass` from the ship
 gate (`bowrain/server/shipgate_events.go`). Each time it derives a project's
-ship states, on a dashboard or ship-feed read and when a convergence run ends,
+ship states, on a dashboard or ship-feed read and when a run ends,
 it compares each language's gates (`store.ShipGateResults`) with the failures
 it has already announced, which the content store keeps in `ship_gate_failures`:
 

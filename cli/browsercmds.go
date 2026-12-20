@@ -75,11 +75,6 @@ var browserGaps = map[string]browserGap{
 		group:  "work",
 		reason: "the assistants it connects run on your own machine and read their configuration from your own project folder",
 	},
-	"share": {
-		short:  "Share the rules with your team",
-		group:  "work",
-		reason: "sharing reaches a Bowrain server through the sign-in stored on your own machine, which the browser has no access to",
-	},
 	"open": {
 		short:  "Open this folder in Kapi Desktop",
 		group:  "work",
@@ -196,7 +191,6 @@ func BrowserCommandSet(a *App) []*cobra.Command {
 		NewHookCmd(a),
 		NewInitCmd(a),
 		newBrowserGapCmd("connect"),
-		newBrowserGapCmd("share"),
 		newBrowserGapCmd("open"),
 		NewAddCmd(a),
 		NewRmCmd(a),

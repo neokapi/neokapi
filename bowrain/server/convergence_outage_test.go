@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/bowrain/billing"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/event"
@@ -18,6 +19,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/storage"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
+	voicepg "github.com/neokapi/neokapi/bowrain/voice"
 	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/model"
 	aiprovider "github.com/neokapi/neokapi/providers/ai"
@@ -227,9 +229,15 @@ type outageHarness struct {
 	alerted  atomic.Int32 // held runs the last alert reported
 	// quota is the AI usage the worker records, in the harness's database.
 	quota *jobs.QuotaStoreDB
+	// voice is the voice store the server and the worker read; it holds no
+	// profile until a test creates one.
+	voice *voicepg.PostgresVoiceStore
 	// saved is the provider config every workspace has saved for its own
 	// key; nil, the default, is none, and work runs on the platform provider.
 	saved atomic.Pointer[bstore.ProviderConfig]
+	// workerBilling is the worker's billing. It has no store until a test
+	// gives it one, and a worker without a store checks no credits.
+	workerBilling *billing.UsageHooks
 }
 
 // savedProvider answers the server's lookup of a workspace's latest provider
@@ -247,6 +255,13 @@ func (h *outageHarness) Resolve(ctx context.Context, workspaceID, _ string) (bst
 }
 
 func newOutageHarness(t *testing.T) *outageHarness {
+	t.Helper()
+	return newOutageHarnessWith(t, nil)
+}
+
+// newOutageHarnessWith builds the harness with worker deps changed by tweak
+// before the worker starts.
+func newOutageHarnessWith(t *testing.T, tweak func(*jobs.WorkerDeps)) *outageHarness {
 	t.Helper()
 	registerFakeOnce.Do(func() {
 		aiprovider.RegisterProvider(aiprovider.ProviderInfo{Name: outageFakeProvider, Label: "Outage fake", Local: true},
@@ -266,10 +281,13 @@ func newOutageHarness(t *testing.T) *outageHarness {
 
 	bus := event.NewChannelEventBus()
 	t.Cleanup(bus.Close)
+	vs, err := voicepg.NewPostgresVoiceStore(db)
+	require.NoError(t, err)
 	h := &outageHarness{
-		t: t, cs: cs, jobs: js, db: db, quota: qs,
-		runs:   bstore.NewConvergenceRunStore(db.DB),
-		outage: jobs.NewAIOutageStore(db),
+		t: t, cs: cs, jobs: js, db: db, quota: qs, voice: vs,
+		runs:          bstore.NewConvergenceRunStore(db.DB),
+		outage:        jobs.NewAIOutageStore(db),
+		workerBilling: &billing.UsageHooks{},
 	}
 	bus.Subscribe(platev.EventFlowFailed, func(platev.Event) { h.failures.Add(1) })
 
@@ -279,20 +297,26 @@ func newOutageHarness(t *testing.T) *outageHarness {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
+	deps := &jobs.WorkerDeps{
+		QueueName:     "translation",
+		JobStore:      js,
+		ContentStore:  cs,
+		Queue:         queue,
+		Platform:      &jobs.PlatformProviderConfig{Provider: string(outageFakeProvider)},
+		QuotaStore:    qs,
+		ProviderStore: h,
+		Outage:        h.outage,
+		EventBus:      bus,
+		DraftWork:     h.runs,
+		VoiceStore:    vs,
+		BillingHooks:  h.workerBilling,
+	}
+	if tweak != nil {
+		tweak(deps)
+	}
 	go func() {
 		defer close(done)
-		_ = jobs.RunWorkerWithDeps(ctx, &jobs.WorkerDeps{
-			QueueName:     "translation",
-			JobStore:      js,
-			ContentStore:  cs,
-			Queue:         queue,
-			Platform:      &jobs.PlatformProviderConfig{Provider: string(outageFakeProvider)},
-			QuotaStore:    qs,
-			ProviderStore: h,
-			Outage:        h.outage,
-			EventBus:      bus,
-			DraftWork:     h.runs,
-		})
+		_ = jobs.RunWorkerWithDeps(ctx, deps)
 	}()
 	t.Cleanup(func() { cancel(); <-done })
 	// The harness's server reconciles: it takes the streams with work and
@@ -325,7 +349,7 @@ func (h *outageHarness) driveByHand(run *bstore.ConvergenceRun, funcs convergenc
 func (h *outageHarness) server(queue jobs.Queue, bus platev.EventBus) *Server {
 	s := &Server{
 		ContentStore: h.cs, JobStore: h.jobs, JobQueue: queue,
-		ConvergenceRunStore: h.runs, AIOutage: h.outage, EventBus: bus,
+		ConvergenceRunStore: h.runs, AIOutage: h.outage, EventBus: bus, VoiceStore: h.voice,
 		latestProviderConfig: h.savedProvider,
 	}
 	s.convergence = newConvergenceOrchestrator(s)

@@ -488,7 +488,7 @@ func TestCountFailingBlocks(t *testing.T) {
 	require.NoError(t, cs.StoreBlocks(t.Context(), "p1", "main",
 		[]*model.Block{dropped, clean, nonTranslatable}))
 
-	failing, err := countFailingBlocks(t.Context(), cs, "p1", "main", []model.LocaleID{fr}, nil, nil)
+	failing, err := countFailingBlocks(t.Context(), cs, "p1", "main", []model.LocaleID{fr}, nil, nil, nil, nil)
 	require.NoError(t, err)
 	assert.Equal(t, 1, failing.byLocale[fr])
 }
@@ -509,10 +509,46 @@ func TestCountFailingBlocks_AllLocalesInOneWalk(t *testing.T) {
 	require.NoError(t, cs.CreateProject(t.Context(), &platstore.Project{ID: "p1", Name: "p1"}))
 	require.NoError(t, cs.StoreBlocks(t.Context(), "p1", "main", []*model.Block{b}))
 
-	failing, err := countFailingBlocks(t.Context(), cs, "p1", "main", []model.LocaleID{fr, de}, nil, nil)
+	failing, err := countFailingBlocks(t.Context(), cs, "p1", "main", []model.LocaleID{fr, de}, nil, nil, nil, nil)
 	require.NoError(t, err)
 	assert.Equal(t, 1, failing.byLocale[fr], "French dropped the placeholder")
 	assert.Zero(t, failing.byLocale[de], "German kept it")
+}
+
+// Below full coverage the checks do not run, but a model's draft that
+// rewrote a code span still counts against its item, so the item is owed a
+// job; the locale's failing count is left to the checks.
+func TestCountFailingBlocks_ChangedProtectedTextBelowFullCoverage(t *testing.T) {
+	fr := model.LocaleFrench
+	src := []model.Run{
+		{Text: &model.TextRun{Text: "Run "}},
+		{PcOpen: &model.PcOpenRun{ID: "1", Type: model.TypeInlineCode}},
+		{Text: &model.TextRun{Text: "kapi version", NoTranslate: true}},
+		{PcClose: &model.PcCloseRun{ID: "1", Type: model.TypeInlineCode}},
+	}
+	b := model.NewRunsBlock("b1", src)
+	b.SetTargetRuns(fr, []model.Run{
+		{Text: &model.TextRun{Text: "Exécutez "}},
+		{PcOpen: &model.PcOpenRun{ID: "1", Type: model.TypeInlineCode}},
+		{Text: &model.TextRun{Text: "kapi vérsion"}},
+		{PcClose: &model.PcCloseRun{ID: "1", Type: model.TypeInlineCode}},
+	})
+	b.StampTargetProvenance(fr, model.TargetStatusDraft, model.Origin{Kind: model.OriginAI})
+
+	cs, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(t, "checks.db"))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = cs.Close() })
+	require.NoError(t, cs.CreateProject(t.Context(), &platstore.Project{ID: "p1", Name: "p1"}))
+	require.NoError(t, cs.StoreBlocksForItem(t.Context(), "p1", "main", "docs/install.md", []*model.Block{b}))
+
+	failing, err := countFailingBlocks(t.Context(), cs, "p1", "main", nil, []model.LocaleID{fr}, nil, nil, nil)
+	require.NoError(t, err)
+	assert.Equal(t, 1, failing.byItem[fr]["docs/install.md"], "the item is owed a new draft")
+	assert.Zero(t, failing.byLocale[fr], "the locale's count is the checks' alone")
+
+	checked, err := countFailingBlocks(t.Context(), cs, "p1", "main", []model.LocaleID{fr}, nil, nil, nil, nil)
+	require.NoError(t, err)
+	assert.Equal(t, 1, checked.byLocale[fr], "at full coverage the checks fail it")
 }
 
 // Coverage is derived from the blocks themselves, for every locale at once.
@@ -545,7 +581,7 @@ func TestBlockCoverage_NoLocalesReadsNothing(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, cov)
 
-	failing, err := countFailingBlocks(t.Context(), nil, "p1", "main", nil, nil, nil)
+	failing, err := countFailingBlocks(t.Context(), nil, "p1", "main", nil, nil, nil, nil, nil)
 	require.NoError(t, err)
 	assert.Empty(t, failing.byLocale)
 	assert.Empty(t, failing.byItem)

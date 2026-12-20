@@ -28,6 +28,16 @@ catalogued model. It is an ordinary unit test and runs in `make test`. The
 `make check-reference-docs`, so it cannot describe a model that is missing
 from the catalog.
 
+## Media resolution {#media-resolution}
+
+`providers/ai/content.go` defines the provider's ordered message parts.
+`resolveMediaBytes` reads inline or deferred content through `Media.Bytes`
+first. If no content is attached, the resolver can read a local URI. A
+blob key alone or a remote URI alone cannot supply bytes to this helper.
+Resolve the blob before the call or use a provider that accepts the URL.
+Materializing a part reads its bytes into memory, so select the needed
+slice first.
+
 ## The translate tool's two paths {#the-translate-tools-two-paths}
 
 The block-by-block path makes one `Translate()` call per translatable Block.

@@ -44,6 +44,9 @@ kapi pull --at v2.4.0
 KAPI_BUNDLE_BASE=https://cdn.bowrain.cloud/content/<workspace id>/<project id> \
   kapi pull --bundle latest
 
+# Write only the files of two collections
+kapi pull --collection docs --collection app
+
 # Example output:
 # Pulled 12 blocks for 2 locales
 # Updated 4 file(s)
@@ -62,6 +65,7 @@ KAPI_BUNDLE_BASE=https://cdn.bowrain.cloud/content/<workspace id>/<project id> \
 | `--last-known` | File the last known translations are kept in, for a build to cache | the checkout's sync state |
 | `--at`       | Release tag to pull the translations of, as they stood when it was made | the live translations |
 | `--bundle`   | Published bundle to pull, read without the server: `latest` (under `$KAPI_BUNDLE_BASE`), the project's delivery root URL, or the URL or path of a pointer or manifest | none |
+| `--collection` | Recipe collection whose files to write (repeatable). The checkout's position in the stream stays where it was | all |
 
 ## What pull writes {#what-pull-writes}
 
@@ -69,7 +73,13 @@ A pull reads the server's tree and the changes since the ref the client last
 committed or pulled (the protocol is described once, on
 [`kapi push`](/cli/commands/push)), and writes several things into the tree:
 
-- **Recipe changes**, first. When a person approved an axis a
+- **Project context**, first. Pull reads the rules, suggestions and decisions
+  other members shared, and stores them in your workspace. When the rules
+  changed, it rewrites the project's rules files (`.kapi/rules.md` and the
+  files in `.claude/rules/`) and lists each file it wrote. A change you made
+  to one of these files by hand is replaced. When the rules did not change,
+  pull leaves the files alone.
+- **Recipe changes.** When a person approved an axis a
   [context scan](/server/context-scan) proposed, the approval is waiting as a
   pending recipe change. Pull writes it into `kapi.yaml` as
   `defaults.coordinates.<axis>` and marks it settled on the server. A value the
@@ -95,8 +105,12 @@ committed or pulled (the protocol is described once, on
 
 Pull also reports what it did not apply:
 
-- **Retired items.** Pull skips an item the server still sends when its source
-  is gone from this checkout.
+- **Skipped items.** Pull skips an item the server still sends when its source
+  file is not in this checkout. It prints one line per collection, with the
+  number of items and languages and the reason. Either no file in the checkout
+  matches the collection's pattern, as for files a build generates and this
+  checkout did not, or other files under the pattern are here and this one is
+  gone. `--json` lists each item under `skipped`.
 - **Blocks without a file.** A block the server sends with an empty item name,
   or with one that points outside the project, has no file to write to. Pull
   skips it, prints how many it skipped with the first block ids, and moves
@@ -112,6 +126,15 @@ Pull also reports what it did not apply:
   unwritten one with its file, block, language and the reason, and exits `0`.
 - **Held translations.** A translation that is unsound against its source is
   held back and not written. See [Held translations](#held-translations).
+
+## Pulling some collections {#pulling-some-collections}
+
+`--collection` limits the pull to the files of the collections you name, and
+an unknown name fails the pull with the list of declared ones. The pull still
+reads every change the server has since your last pull, so the checkout's
+position in the stream stays where it was: a later pull without
+`--collection` writes the other collections' files. Decisions, governed terms
+and the project context are pulled as usual.
 
 ## Held translations {#held-translations}
 
@@ -178,6 +201,10 @@ bundle's, and `last-known` or `source` for a pull that fell back:
 ```text
 Wrote the last known translations: the server could not be reached (...); wrote the translations of the last pull that reached it, at 2026-12-13T22:10:04Z
 ```
+
+When the project's context cannot be read, pull says so and continues with the
+context your machine read last. `kapi pull --json` gives the reason under
+`context.not_read`.
 
 A pull that falls back moves nothing your checkout holds about the server, and
 pulls no governed terms. The next pull that reaches the server continues where

@@ -30,7 +30,7 @@ worktree uses the same database
 
 Each checkout's own **state** is stored outside the checkout, in a directory
 under the data root. The derived block store and caches are under `work/`.
-The personal reader filters, a venue's sync state and any redaction vault are
+The personal reader filters, a server's sync state and any redaction vault are
 beside it. A checkout can contain files for importing context and generated
 guidance for agents under `.kapi/`.
 
@@ -116,7 +116,7 @@ contains:
 - the checkout's location record;
 - personal saved filters;
 - the withheld originals ([Redaction and clearance](redaction.md));
-- a venue's refs and sync cache
+- a server's refs and sync cache
   ([Freshness and the composite ref](freshness.md));
 - `work/`, which contains this checkout's projection
   ([the context store and graph](context-store-and-graph.md)) and its caches.
@@ -141,7 +141,7 @@ an agent or MCP.
 Deleting `work/` only means a re-extraction. Deleting the whole directory
 also deletes the redaction vault, whose withheld originals are local-only and
 cannot be regenerated ([Redaction and clearance](redaction.md)). It also
-deletes the venue position and any anonymous claim token. The project's
+deletes the sync position with the server and any anonymous claim token. The project's
 context stays in the workspace.
 
 The key, rename handling, notices, relink rules and the parse cache that CI
@@ -223,13 +223,18 @@ The other recipe key families are described in other ADs:
   [Places](places.md)).
 - `source_only: true` marks a collection with no target language. A
   collection that has this key and also a target is rejected at load.
+- `defaults.frozen_languages` lists languages the project no longer drafts
+  but still publishes. The loop does not converge them, and a server keeps
+  their stored translations in its delivery bundle. A language is either a
+  target or frozen; a recipe that lists one in both fails to load
+  ([Content delivery](../server/content-delivery.md#delivery-bars)).
 - `defaults.flow`, `defaults.translate_after`, `defaults.materialize` and the
   gate keys (`ship_gate`, `ship_gates`, `established_gate`, `gates`) control
-  convergence ([Convergence](/kapi/convergence),
+  the update loop ([The kapi loop](/kapi/convergence),
   [The context store and graph](context-store-and-graph.md#the-workspace-home)).
-- `context.backend` takes `local` or `server`. See
-  [remote venues](#converging-somewhere-else) for the default in a connected
-  project.
+- `context:` is not a recipe key. A recipe that holds it fails to load
+  with `project.ErrContextBlock`, whose message says to remove the block. See
+  [remote servers](#converging-somewhere-else) for where the context is kept.
 - `defaults.engine` and `defaults.formats` control format detection and
   reader configuration (see below). `defaults.annotations` selects which
   stand-off annotations a writer renders inline.
@@ -276,13 +281,13 @@ checkout. `kapi init --mint-id` writes an id. The setter rejects any attempt
 to clear or replace an existing id, because that would disconnect the project
 from its recorded context.
 
-A project created on a venue has its identity before any checkout exists. The
-venue generates its context key and opens its log
+A project created on a server has its identity before any checkout exists. The
+server generates its context key and opens its log
 ([Context operations](context-operations.md#surfaces)). A checkout can connect
-to it with `kapi init` against the venue project, or by connecting an
+to it with `kapi init` against the project on the server, or by connecting an
 existing recipe. The checkout then uses that key. The key is written into the
 recipe as `id:` through the same locked save, and kapi pulls the project's
-log. The checkout therefore continues the log that the venue started. The
+log. The checkout therefore continues the log that the server started. The
 rules for the recipe's existing id are:
 
 - A recipe with no id gets the key.
@@ -293,8 +298,8 @@ rules for the recipe's existing id are:
   with an identity conflict and leaves the recipe unchanged.
 
 A checkout never generates a second identity for a project that already has
-one. When a checkout creates the venue project itself, it sends its identity,
-and the venue uses it as the key.
+one. When a checkout creates the project on the server itself, it sends its identity,
+and the server uses it as the key.
 
 ### Content paths {#content-paths}
 
@@ -324,36 +329,35 @@ hint. kapi does not silently ignore the plugin's block. The scope enum,
 decoders and a worked example are in
 [Note: Plugin model](../../implementation/engine/plugin-model.md).
 
-The venue schema registers `preview` at collection scope. It gives the location where a collection's strings can be read in
+The server plugin's schema registers `preview` at collection scope. It gives the location where a collection's strings can be read in
 place. It is stored on the collection's context entry and included in that
 entry's hash.
 
-### Remote venues {#converging-somewhere-else}
+### Remote servers {#converging-somewhere-else}
 
 The `server:` block identifies a project on a
-[server venue](../server/the-server-venue.md). It affects two decisions.
+[remote server](../server/server-protocol.md). It affects two decisions.
 
-**Where to share context.** With a `server.url` and no `context:` block,
-the host selects the server. You can declare `context: {backend: server}`
-explicitly. A server connection and `context: {backend: local}` conflict.
-The host refuses that combination because reviewers and checkouts need
-the same project context. Without a connection, context stays local by
-default.
+**Where to share context.** With a `server.url`, the host keeps the
+context on the server, because reviewers and checkouts need the same project
+context. Without a connection, context stays local. No other key chooses
+it. `kapi init --server` writes the block.
 
-**Where to run convergence.** The framework looks up a project extension
-marked as the venue. It reads `url:` and `converge:` from that block.
+**Where to run the update loop.** The framework looks up a project extension
+marked as the server binding. It reads `url:` and `converge:` from that block.
 A server run also needs an installed plugin that provides `server-up`.
-See [venue selection](../server/server-convergence.md#where-kapi-up-runs)
+See [choosing local or remote](../server/server-convergence.md#where-kapi-up-runs)
 for the local fallback and [the recipe note](../../implementation/context/kapi-project-file.md#extensions-and-the-venue)
 for the separate lookups.
 
-A top-level key the recipe no longer has, a venue key of an earlier release
+A top-level key the recipe no longer has, a server key of an earlier release
 among them, fails the load with the key that replaced it. Kept as an unknown
 extension, it would leave a connected project running as a local one.
 
 The recipe's project settings are sent with its governance document: the
-venue's `converge:` policy, `defaults.translate_after` and the recipe's term
-rules ([Terms](terms.md#the-terms-gate)). Each is resolved to its effective
+server's `converge:` policy, `defaults.translate_after`,
+`defaults.frozen_languages` and the recipe's term rules
+([Terms](terms.md#the-terms-gate)). Each is resolved to its effective
 value. A push sends them in one governance write
 ([Context operations](context-operations.md#governance-writes)). The write
 takes effect only if the pusher has permission to manage the project.

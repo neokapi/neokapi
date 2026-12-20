@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strconv"
@@ -27,6 +28,7 @@ import (
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/model"
 	coreobserve "github.com/neokapi/neokapi/core/observe"
+	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/rulesview"
 	"github.com/neokapi/neokapi/core/workspace"
 )
@@ -55,7 +57,6 @@ const (
 	deckOutcomeDropped      = "dropped"
 	deckOutcomeProposed     = "proposed"
 	deckOutcomeSuggested    = "suggested"
-	deckRetireOriginStart   = "context-deck/retire/"
 )
 
 func (s *Server) registerContextDeckRoutes(g *echo.Group) {
@@ -89,6 +90,10 @@ type contextDeckDecideRequest struct {
 	// dropping a candidate, retiring a concept) acts at it, and is refused
 	// without it.
 	BaseRevision string `json:"base_revision,omitempty"`
+	// Approval is what the card showed of a change that waits for review. A
+	// keep of such a card is refused without it, and refused as stale when
+	// the change differs from it now.
+	Approval *reviewShown `json:"approval,omitempty"`
 	// Action is keep, reject or later.
 	Action string `json:"action"`
 	Note   string `json:"note,omitempty"`
@@ -144,6 +149,7 @@ func (s *Server) contextDeckSource(ctx context.Context, wsID, wsSlug string, pro
 	for _, e := range src.log {
 		src.pushers[e.Op.ID] = e.PushedBy
 	}
+	src.waiting = admission.WaitingIn(src.log)
 	return src, nil
 }
 
@@ -161,6 +167,7 @@ func (s *Server) requestReviewer(c *echo.Context, wsID string) deckReviewer {
 		solo:      s.soleReviewer(ctx, wsID, member.UserID),
 		languages: languages,
 		sod:       s.reviewerSoD(ctx, wsID),
+		person:    member.Tool == "" && member.Claim == "",
 	}
 }
 
@@ -213,7 +220,7 @@ func (s *Server) HandleContextDeck(c *echo.Context) error {
 	}
 	src, rv, err := s.deckRequest(c)
 	if errors.Is(err, errNoProject) {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
 	}
 	if err != nil {
 		return serverErr(c, err)
@@ -272,7 +279,7 @@ func (s *Server) HandleContextDeckOrigin(c *echo.Context) error {
 	}
 	src, rv, err := s.deckRequest(c)
 	if errors.Is(err, errNoProject) {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
 	}
 	if err != nil {
 		return serverErr(c, err)
@@ -383,7 +390,7 @@ func (s *Server) decideContextCard(c *echo.Context, req contextDeckDecideRequest
 	ctx := c.Request().Context()
 	src, rv, err := s.deckRequest(c)
 	if errors.Is(err, errNoProject) {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
 	}
 	if err != nil {
 		return serverErr(c, err)
@@ -411,6 +418,9 @@ func (s *Server) decideContextCard(c *echo.Context, req contextDeckDecideRequest
 		return c.JSON(http.StatusForbidden, ErrorResponse{Error: "this card's wording cannot be edited", Code: deckCodeNotOffered})
 	}
 
+	if req.Action == deckActionKeep && len(card.waiting) > 0 {
+		return s.approveCard(c, src, rv, card, req.Approval)
+	}
 	if req.Action == deckActionKeep && card.Basis == contextop.BasisSelfReview && card.decides {
 		// A self-review is a person's: a tool or a claim the member's token
 		// runs keeps as it keeps any card, as a suggestion (deckPlan).
@@ -493,13 +503,32 @@ func (s *Server) decideContextCard(c *echo.Context, req contextDeckDecideRequest
 	return c.JSON(http.StatusOK, contextDeckDecideResponse{Outcome: outcome})
 }
 
+// approveCard puts in force the operations that wait for review to settle
+// the card, as the reader approves what the card shows. judge offered the
+// keep only to a person other than their sender, or to the workspace's sole
+// reviewer, and only with the review permission.
+func (s *Server) approveCard(c *echo.Context, src deckSource, rv deckReviewer, card contextDeckCard, shown *reviewShown) error {
+	if err := s.approveShown(c, src, rv, card, shown); err != nil {
+		if refused, ok := errors.AsType[*approvalRefused](err); ok {
+			return c.JSON(refused.status, refused.body)
+		}
+		if errors.Is(err, errShownStale) {
+			return s.refuseStaleCard(c, src, rv, card)
+		}
+		return serverErr(c, err)
+	}
+	return c.JSON(http.StatusOK, contextDeckDecideResponse{Outcome: deckOutcomeKept})
+}
+
 // recordSelfReview records, under every separation-of-duties policy, a keep
 // by the member who directed the agent or tool work it keeps. The keep is
 // allowed, and the event keeps it visible: co-authorship is the pushing
 // client's declaration, so the audit log is where a self-review of it is
 // traced.
 func (s *Server) recordSelfReview(c *echo.Context, src deckSource, rv deckReviewer, card contextDeckCard) {
-	if !card.selfReview {
+	// The workspace's sole reviewer keeping their own work is a self-keep
+	// too.
+	if !card.selfReview && card.Basis != contextop.BasisSoloOwner {
 		return
 	}
 	s.emitAudit(c, auditEvent{
@@ -678,7 +707,14 @@ func (s *Server) keepCandidate(c *echo.Context, src deckSource, rv deckReviewer,
 	if rev != card.BaseRevision {
 		return card, storage.ErrStale
 	}
-	kept := termcandidate.Promote(&concept, src.project.DefaultSourceLanguage)
+	// A rule the corrections loop proposed, verified when the card was dealt
+	// (verifyRule), forbids its term; any other candidate's terms become
+	// preferred.
+	avoid := ""
+	if card.rule != nil {
+		avoid = card.rule.rule.Term
+	}
+	kept := termcandidate.PromoteAvoiding(&concept, src.project.DefaultSourceLanguage, avoid)
 	if kept {
 		// A term kept in a project applies in that project. A candidate the
 		// scan filed is limited to it already; one with no limit is limited
@@ -699,6 +735,7 @@ func (s *Server) keepCandidate(c *echo.Context, src deckSource, rv deckReviewer,
 		s.publishKnowledgeEvents(c, []knowledge.MergeEvent{
 			conceptEvent(knowledge.EventConceptUpdated, src.wsID, card.Item.ID, rv.userID),
 		})
+		s.recordRuleDecision(c, src, rv, card.rule, concept.ID, coreprofile.RuleDecisionPromoted)
 	}
 	cards, err := s.contextItems(ctx, src, rv)
 	if err != nil {
@@ -735,7 +772,11 @@ func (s *Server) forgetCandidate(c *echo.Context, src deckSource, rv deckReviewe
 		return serverErr(c, err)
 	}
 	term := ""
-	if ok {
+	switch {
+	case card.rule != nil:
+		// A verified rule's rejection records its term to avoid.
+		term = card.rule.rule.Term
+	case ok:
 		term = termcandidate.SourceText(concept, src.project.DefaultSourceLanguage)
 	}
 	if term == "" && len(card.Terms) > 0 {
@@ -760,8 +801,44 @@ func (s *Server) forgetCandidate(c *echo.Context, src deckSource, rv deckReviewe
 		s.publishKnowledgeEvents(c, []knowledge.MergeEvent{
 			conceptEvent(knowledge.EventConceptDeleted, src.wsID, concept.ID, rv.userID),
 		})
+		s.recordRuleDecision(c, src, rv, card.rule, concept.ID, coreprofile.RuleDecisionRejected)
 	}
 	return c.JSON(http.StatusOK, contextDeckDecideResponse{Outcome: deckOutcomeDropped})
+}
+
+// recordRuleDecision records a person's decision on a word rule that a voice
+// profile's corrections proposed (termcandidate.FileRule) with the profile,
+// so the correction loop proposes the term no more and the profile's
+// candidate list shows who decided it. Only a rule verifyRule believed
+// (proposed) records anything. The terms store already holds the decision,
+// so a failure here is logged.
+func (s *Server) recordRuleDecision(c *echo.Context, src deckSource, rv deckReviewer, proposed *proposedRule, conceptID string, status coreprofile.RuleDecisionStatus) {
+	if proposed == nil || s.VoiceStore == nil {
+		return
+	}
+	rule, profileID := proposed.rule, proposed.profileID
+	ctx := c.Request().Context()
+	d := &coreprofile.RuleDecision{
+		ProfileID:       profileID,
+		Term:            rule.Term,
+		Replacement:     rule.Replacement,
+		Dimension:       rule.Dimension,
+		Status:          status,
+		CorrectionCount: rule.CorrectionCount,
+		DecidedBy:       rv.userID,
+		DecidedAt:       time.Now().UTC(),
+	}
+	event, op := EventVoiceRuleRejected, platev.ContextOpDrop
+	if status == coreprofile.RuleDecisionPromoted {
+		d.ConceptID = conceptID
+		event, op = EventVoiceRulePromoted, platev.ContextOpKeep
+	}
+	if err := s.voiceIn(src.wsID).RecordRuleDecision(ctx, d); err != nil {
+		slog.WarnContext(ctx, "context deck: record the decision on a proposed rule", "profile_id", profileID, "term", rule.Term, "error", err)
+		return
+	}
+	actor, _ := requestSession(c)
+	s.publishVoiceRuleEvent(c, event, actor, op, src.wsID, rv.userID, profileID, rule.Term, rule.Replacement)
 }
 
 // refuseStaleDrop answers a drop whose candidate was written after the card
@@ -902,9 +979,9 @@ func (s *Server) proposeConceptRetire(c *echo.Context, src deckSource, rv deckRe
 		WorkspaceID: src.wsID,
 		Name:        "Retire " + label,
 		Status:      knowledge.ChangeSetDraft,
-		Origin:      deckRetireOriginStart + concept.ID,
 		CreatedBy:   rv.userID,
 	}
+	cs.ProposeRetirement(concept.ID)
 	type retireOp struct {
 		op   knowledge.OpType
 		body any

@@ -170,7 +170,7 @@ or **Open Bowrain**. Preview reads and never writes, so it has no **Keep**,
 Until the project is connected, the rung also shows **About Bowrain**, which
 opens the Bowrain topic in **Help** (the full story is [How Bowrain and kapi fit
 together](https://bowrain.cloud/docs/getting-started/kapi-vs-bowrain)), and the
-command that connects it, `kapi share --via server <server-url>`, which needs
+command that connects it, `kapi init --server`, which needs
 the **kapi-bowrain** plugin (`brew install neokapi/tap/bowrain-cli`). A
 project whose recipe declares a `server:` block is on the second rung, which
 then shows the server and the workspace, for example
@@ -186,8 +186,8 @@ push and to pull, and **Sync now**.
 axes.
 
 **Content** is the blocks the project's files contain, and what is missing. **Governance** is the voice profile that applies, the
-terms that apply, when the project last converged, and whether it is in sync
-with the venue it declares.
+terms that apply, when the project was last brought up to date, and whether it is in sync
+with the server it declares.
 
 Beneath, **Where content sits** gives one row for each part of the project the
 recipe declares, with the collections there and the voice that applies to them.
@@ -215,7 +215,7 @@ project opens and again when they change, so no step reads them in by hand.
     dark: "/video/kapi/kapi-desktop-projects-dark.webm",
   }}
   outdated="interface"
-  outdatedNote="The clip shows an earlier layout of the project home. The app opens on the two-axis standing and where content sits, above the convergence hero."
+  outdatedNote="The clip shows an earlier layout of the project home. The app opens on the two-axis standing and where content sits, above the panel that shows how far each language has caught up."
 />
 
 ## Collections and formats {#collections-and-formats}

@@ -22,8 +22,8 @@ import (
 //	KAPI_CONFIG_DIR          kapi config root, terms stores, tm, flows,
 //	                         format-presets, plugins (shared with the CLI's
 //	                         KAPI_HOME convention). Default: <UserConfigDir>/kapi
-//	KAPI_DESKTOP_CONFIG_DIR  desktop-only config root, settings.json,
-//	                         recent.json. Default: <UserConfigDir>/kapi-desktop
+//	KAPI_DESKTOP_CONFIG_DIR  desktop config root for settings.json.
+//	                         Default: <UserConfigDir>/kapi-desktop
 //	KAPI_HOME_DIR            user home, default project location (~/KapiProjects),
 //	                         file-dialog defaults. Default: dataroot.UserHomeDir()
 //	KAPI_PLUGINS_DIR         plugin discovery root (takes precedence over
@@ -40,9 +40,8 @@ func kapiConfigDir() string {
 	return host.ConfigDir()
 }
 
-// desktopConfigDir returns the kapi-desktop config root (settings, recent
-// files): the directory of the shared per-app config chain
-// (config.GlobalConfigFilePath), which honors KAPI_DESKTOP_CONFIG_DIR.
+// desktopConfigDir returns the folder that holds settings.json.
+// config.GlobalConfigFilePath honors KAPI_DESKTOP_CONFIG_DIR.
 func desktopConfigDir() string {
 	return filepath.Dir(appconfig.GlobalConfigFilePath("kapi-desktop"))
 }

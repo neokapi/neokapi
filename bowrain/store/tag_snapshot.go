@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
@@ -87,13 +88,10 @@ func (s *PostgresStore) ReadTagSnapshot(ctx context.Context, projectID, stream, 
 		limit = MaxTagSnapshotPage
 	}
 	tag, err := s.GetStreamTag(ctx, projectID, stream, tagName)
+	if errors.Is(err, platstore.ErrTagNotFound) {
+		return nil, fmt.Errorf("%w: %s on stream %s", platstore.ErrTagNotFound, tagName, stream)
+	}
 	if err != nil {
-		var exists bool
-		if qerr := s.db.QueryRowContext(ctx,
-			`SELECT EXISTS (SELECT 1 FROM stream_tags WHERE project_id = $1 AND stream = $2 AND name = $3)`,
-			projectID, stream, tagName).Scan(&exists); qerr == nil && !exists {
-			return nil, fmt.Errorf("%w: %s on stream %s", platstore.ErrTagNotFound, tagName, stream)
-		}
 		return nil, err
 	}
 	if !tag.Snapshot {

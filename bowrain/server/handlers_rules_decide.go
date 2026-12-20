@@ -290,7 +290,7 @@ func questionIDs(d rulesview.Decision) []string {
 func (st *decideState) established() []contextop.Record {
 	var out []contextop.Record
 	for _, r := range st.records {
-		if r.Project != st.key || !r.Kind.Bears() || r.Kind == contextop.KindImport || !r.Established || !r.Status.Answers() {
+		if r.Project != st.key || !r.Kind.Bears() || r.Provenance() || !r.Established || !r.Status.Answers() {
 			continue
 		}
 		if r.Subject.Kind != optypes.SubjectTerm && r.Subject.Kind != optypes.SubjectNote {
@@ -311,7 +311,7 @@ func (st *decideState) counts() (rules, suggested, narrowed int) {
 		}
 	}
 	for _, r := range st.records {
-		if r.Project != st.key || !r.Kind.Bears() || r.Kind == contextop.KindImport || r.Established ||
+		if r.Project != st.key || !r.Kind.Bears() || r.Provenance() || r.Established ||
 			!r.Status.Advisory() || r.Subject.Kind == optypes.SubjectNone {
 			continue
 		}
@@ -449,7 +449,7 @@ func (s *Server) HandleRuleAssignees(c *echo.Context) error {
 // decideError answers an error reading a Decide call's state.
 func decideError(c *echo.Context, err error) error {
 	if errors.Is(err, errNoProject) {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
 	}
 	return serverErr(c, err)
 }
@@ -894,7 +894,12 @@ func (s *Server) HandleContextQueue(c *echo.Context) error {
 		if p == nil {
 			continue
 		}
-		if !s.canViewProject(c, p.ID) {
+		may, err := s.canViewProject(c, p.ID)
+		if err != nil {
+			_ = permissionsUnavailable(c, err)
+			return nil
+		}
+		if !may {
 			continue
 		}
 		row := contextQueueProject{ProjectID: p.ID, ProjectName: p.Name}
@@ -931,10 +936,10 @@ func (s *Server) HandleContextQueue(c *echo.Context) error {
 // canViewProject reports whether the caller may view a project's content,
 // resolved as the project access middleware resolves it for a request that
 // names the project. Without an auth store, the request's own permissions
-// answer.
-func (s *Server) canViewProject(c *echo.Context, projectID string) bool {
+// answer. An error is a read that failed.
+func (s *Server) canViewProject(c *echo.Context, projectID string) (bool, error) {
 	if s.AuthStore == nil {
-		return hasPermission(c, platauth.PermViewContent)
+		return hasPermission(c, platauth.PermViewContent), nil
 	}
 	userID, _ := c.Get("user_id").(string)
 	wsID, _ := c.Get("workspace_id").(string)
@@ -943,7 +948,10 @@ func (s *Server) canViewProject(c *echo.Context, projectID string) bool {
 	p, err := s.resolvePrincipal(c.Request().Context(), requestPrincipal(c, principal.Request{
 		UserID: userID, ProjectID: projectID, WorkspaceID: wsID, Role: role, Plan: plan,
 	}))
-	return err == nil && p.Project.Has(platauth.PermViewContent)
+	if principal.Unresolved(err) {
+		return false, err
+	}
+	return err == nil && p.Project.Has(platauth.PermViewContent), nil
 }
 
 // recordPlan records the records of one answer in one write: the ledger

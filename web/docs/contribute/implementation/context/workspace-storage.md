@@ -40,8 +40,11 @@ A recipe with neither an `id:` nor a `name:` gets the key
 first ten bytes of `SHA-256` over the slash-separated normalized checkout
 path, in lowercase unpadded base32.
 
-The projection stays in the checkout at the checkout's `work/store.db`
-(`project.Layout.StorePath()`).
+[`project.Layout.StorePath`](https://github.com/neokapi/neokapi/blob/main/core/project/layout.go)
+locates the projection at `<DataDir>/checkouts/<checkout key>/work/store.db`,
+outside the checkout. The [checkout key](checkout-state.md#the-key) identifies
+one checkout. The project key above identifies the context it shares with
+other checkouts.
 
 ## Tables in each pool {#the-tables-each-pool-holds}
 
@@ -58,7 +61,7 @@ The projection stays in the checkout at the checkout's `work/store.db`
 | `projector_cursor` | `core/projector` | context |
 | `graph_nodes`, `graph_edges` | `host/storage/graph` | workspace |
 | `workspace_projects`, `workspace_checkouts` | `core/workspace` | workspace |
-| `workspace_ops` (arrival `seq`, operation `id`, optional content `address`, optional `subject`) | `core/workspace` | workspace |
+| `workspace_ops` (arrival `seq`, operation `id`, optional content `address`, optional `subject`, `received` flag) | `core/workspace` | workspace |
 | `workspace_blobs` (`sha256:` digest, size, gzip-compressed bytes) | `core/workspace` | workspace |
 | `workspace_rules` | `core/workspace` | workspace |
 | `workspace_agent_sessions` | `core/workspace` | workspace |
@@ -103,11 +106,15 @@ returns.
 
 ## Project registration on first use {#projects-register-on-first-use}
 
-Opening a project records it in `workspace.db`. The record contains the key,
-the display name from the recipe, the checkout paths where the project was
-seen on this machine, and the last-active time. Opening it again replaces the
-display name, adds the checkout to the list, and updates the last-active time.
-An unchanged registration writes nothing, so the log's revision stays the same
+The host [binds the workspace](https://github.com/neokapi/neokapi/blob/main/host/projectstore.go)
+using the recipe's `id`, then its `name`, then the
+[checkout fallback](https://github.com/neokapi/neokapi/blob/main/core/workspace/local.go).
+Opening a project in a writable workspace registers its key, display name,
+checkout path and last-active time in `workspace.db`. A draft waits until
+its recipe is on disk. A read-only workspace skips registration.
+
+Opening another checkout adds its path to the same registration. An
+unchanged registration writes nothing, so the log's revision stays the same
 for unchanged context.
 
 Checkout paths are hints. They are local to the machine and normalized through
@@ -400,7 +407,7 @@ that the store would take from the clock is set from the operation's instant.
 A write that would leave the store unchanged records nothing. An operation
 larger than 32 KiB stores its steps in a blob that it refers to. A batch of
 entries or concepts is split, so each blob stays well below the 64 MiB limit.
-A pass that writes many rows, such as an import or a convergence run's
+A pass that writes many rows, such as an import or a run's
 absorbed record, collects them into one batch. The batch is recorded as one
 operation per store.
 
@@ -442,10 +449,20 @@ file as a blob, and records a `checkpoint.write` operation that refers to the
 blob and to the last operation it includes. If a checkpoint cannot be loaded,
 the rebuild replays the whole log and reports the failure.
 
-`App.Projector` in host provides `projector.Terms`, `projector.Memory` and
-`projector.Voice`. They read from the projection and record every write. Code
-that only reads uses a view (`projector.TermsView`, `MemoryView`, `VoiceView`)
-that rejects writes. `make check-projection-writes` type-checks the Apache
+The host's `App.Projector` provides the
+[writers](https://github.com/neokapi/neokapi/blob/main/core/projector/facades.go)
+for terms, content memory and voice profiles. Code that only reads borrows
+[`TermsView`, `MemoryView` or `VoiceView`](https://github.com/neokapi/neokapi/blob/main/core/projector/views.go).
+Keep the project open throughout the read. The project owns the underlying
+database handles.
+
+A [bulk import](https://github.com/neokapi/neokapi/blob/main/host/memory.go)
+can defer search indexing while it records entries. Call
+`RebuildMemorySearchIndexes` with the writer's `Memory()` when the batch
+is complete. This maintenance needs write access and adds no `memory.write`
+to the log.
+
+`make check-projection-writes` type-checks the Apache
 modules. It fails on a store write outside the projector, or on a store passed
 to an interface that can write it. This covers `history.Store.Put` and the
 workspace home's `workhome.Store.Apply` and `Replace`. A write method reached
@@ -471,7 +488,7 @@ Measured in process on an M-series laptop, 16 goroutine writers
 | 13 000 decisions read in as one import | 0.7 s |
 | rebuild of those 13 000 decisions from the log | 0.3 s |
 | checkpoint of them (10.6 MB) / rebuild from the checkpoint | 0.3 s / 0.4 s |
-| a convergence pass of edits: 400 `content.edit` operations, 75 200 hash-only transitions, a document at a time | 22.2 MB in the operations and their blobs; 2.0 s (0.027 ms a transition), under a machine load average of about 18 |
+| a pass of the update loop: 400 `content.edit` operations, 75 200 hash-only transitions, a document at a time | 22.2 MB in the operations and their blobs; 2.0 s (0.027 ms a transition), under a machine load average of about 18 |
 | the same pass recorded in one `RecordEdits` call, over a history that contains the first | 1.8 s |
 | after both passes | `workspace.db` 17.7 MB, the context store 85.8 MB (150 400 `block_history` rows) |
 | rebuild of the 800 edits | 2.2 s |
@@ -502,14 +519,14 @@ actor `tool:<flow>`. Each transition contains:
 - the kind of operation that the run's change to the edition amounts to, as
   `change.Diff` would send it;
 - the tool that made the change: the tool's stamp, or the run's only tool,
-  without the counter that a convergence pass adds;
+  without the counter that a pass of the update loop adds;
 - as the row's producer, the producing tool's stamp (provider, model and
   governing context fingerprint).
 
 The basis is the source that the run read before it started. So a source edited
 during the run reads as drift. A run that reproduces a person's or an agent's
-wording records nothing over their write. `kapi pull` records a venue's
-translation with a basis only where the venue's record states that it was made
+wording records nothing over their write. `kapi pull` records a server's
+translation with a basis only where the server's record states that it was made
 from the source in the checkout (`host.WithStatedBases`). It records any other
 pulled translation without a basis. Kapi Desktop, `kapi apply`, ksed, the MCP
 edit tools and the browser engine edit content through the change service. So
@@ -640,16 +657,14 @@ withheld values, in kept drafts too.
 
 | Recipe | Backend | `From` |
 | --- | --- | --- |
-| No `server.url` or `context:` block | `local` | `default` |
-| `server.url` and no `context:` block | `server` | `venue` |
-| `context: {backend: local}` without a connection | `local` | `recipe` |
-| `context: {backend: server}` with a project URL | `server` | `recipe` |
+| No `server.url` | `local` | `default` |
+| `server.url` | `server` | `venue` |
+| A `context:` block | refused with `project.ErrContextBlock` | |
 
-`project.ContextBackend.Validate` accepts only `backend` in the block.
-The host returns a `ContextSplitError` if a connected recipe declares a
-local backend. A server backend requires `server.url`. Opening its remote
-also requires a project in a workspace.
+Opening the server's remote also requires a project in a workspace.
 
+`kapi pull`, `kapi push` and `kapi up` exchange the context of a project on a
+server through one helper in the venue plugin.
 `kapi context sync` pulls, settles a merge when `--merged` gives one,
 and pushes (`host.App.SyncProjectContext`). `kapi context sync --status`
 reports the backend and the last known distance without contacting it. Every
@@ -661,9 +676,9 @@ shared backend is a `workspace.Remote` with the same layout:
 | `blobs/<sha256>` | the payloads that those operations refer to |
 | `checkpoints/<op-id>.kpz` | the projections as of one operation (`kpz.KindCheckpoint`) |
 
-A remote that governs its content (`RemoteDescriptor.Governed`, a hosted venue)
+A remote that governs its content (`RemoteDescriptor.Governed`, a hosted server)
 also lists `judged/<writer>/<op-id>.json` (`workspace.RemoteJudgedDir`). These
-are judgement objects. Each lists the governed operations that the venue
+are judgement objects. Each lists the governed operations that the server
 admitted. Only such a remote has them, and no push writes them. A pull reads
 the objects that it has not read yet (`workspace_sync_judgements`). It records
 the operations that they mark (`workspace_sync_admitted`).
@@ -675,8 +690,8 @@ already present on the remote, so no push sends it. It gives the verdict an id
 just after the newest operation that the verdict refers to. The projector
 reports which kinds are governed (`workspace.JudgedKinds`). kapi rejects a pull
 from a governing remote through an applier that cannot report the kinds. A
-venue older than the markers rejects requests for the directory. Its remote
-returns `workspace.ErrNoJudgements`, and the pull applies the venue's verdicts
+server older than the markers rejects requests for the directory. Its remote
+returns `workspace.ErrNoJudgements`, and the pull applies the server's verdicts
 without markers.
 
 `<writer>` is an id that each workspace creates once (`Workspace.WriterID`).
@@ -688,7 +703,7 @@ nothing. A second create with other bytes returns `ErrObjectExists`.
 
 | Adapter | Create-only write | Access |
 | --- | --- | --- |
-| `host/venue/contextremote` | the venue's context object routes, which create an object once and reject other bytes under an existing name | the sign-in that `kapi auth login` stores, or a token in CI |
+| `host/venue/contextremote` | the server's context object routes, which create an object once and reject other bytes under an existing name | the sign-in that `kapi auth login` stores, or a token in CI |
 | `FileRemote` | a temporary file linked into place; tests use it, and the browser engine's folder remote uses its layout | the filesystem's |
 | `MemoryRemote` | a map, packed into a transfer file | none |
 | the browser engine's folder remote (`kapiSyncContext`) | the `FileRemote` layout in a folder that the page has access to, with each file written under a dot-name and moved into place | the folder that the person granted to the page |
@@ -700,18 +715,56 @@ nothing. A second create with other bytes returns `ErrObjectExists`.
   passes them to the projector. If every merged operation sorts after the
   applied ones, the projector catches up. If one sorts before, it rebuilds in
   id order.
+- A remote that implements `workspace.RemoteChanges` lists only the names
+  created since the last pull. `workspace.Sync` keeps the position for `log/`
+  and for `judged/` in `workspace_sync_meta`, once it has recorded every name
+  that the position covers. It lists every name again after `RelistEvery`,
+  because a position cannot show that the remote was restored from a backup.
+  It also does so when the workspace has fewer records than the position
+  covers.
 - A **push** writes, as new segments, the operations that the remote may not
   have, with the blobs they refer to. It writes a checkpoint once the remote
   has `CheckpointEvery` new operations since its last checkpoint.
 
 An operation lists its blobs in its payload's top-level `blob` field and
-`blobs` list (`workspace.BlobRefs`). A first pull into a log with nothing of the
-project starts from the newest checkpoint whose segment list covers every
-operation up to it. It still merges every segment. The kinds in
-`projector.LocalKinds` never leave the machine: `project.register`,
-`project.forget` and checkpoints. A rule that a person widened to the whole
-workspace is a `rules.write` operation recorded under the project where it was
-set, and it syncs with that project.
+`blobs` list (`workspace.BlobRefs`). The
+[projector's sync adapter](https://github.com/neokapi/neokapi/blob/main/core/projector/sync.go)
+runs `RebaseWorkspace` after catching up or rebuilding. This carries forward
+divergent edits in the workspace home.
+
+On the [first pull](https://github.com/neokapi/neokapi/blob/main/core/workspace/sync.go)
+into an empty project log, a governing remote can supply a checkpoint.
+The receiver checks that the checkpoint covers the segments through its
+last operation. It still merges the segments and can replay the log if
+there is no usable checkpoint. From a peer or transfer file it always
+replays the operations. [`JudgePulled`](https://github.com/neokapi/neokapi/blob/main/core/projector/judge.go)
+applies the receiving workspace's policy to the recorded actors. An agent's governed change remains a suggestion.
+A peer
+cannot supply an authoritative verdict or checkpoint.
+
+`projector.LocalKinds` excludes the following operations from outgoing
+segments.
+
+| Kind | Why it stays local |
+| --- | --- |
+| `project.register`, `project.forget` | The registry describes this machine's checkouts. |
+| `checkpoint.write` | The sync adapter publishes remote checkpoints separately. |
+| `context.check` | A check records a session, paths and quotations. |
+| `gate.verdict` | A checkout's admission decision applies only in that workspace. |
+
+Outgoing segments also leave out received operations (`Op.Received`, the
+`received` column of `workspace_ops`). The projector sets the flag in the same
+insert that records the operation, when it is a `decision.record` whose entry
+came from a venue (`state.OriginVenue`), or any write whose origin is `pull`
+(`projector.OriginPull`): a translation a pull wrote to its file, or terms it
+copied from the venue. The flag stays with the row in this log and is not
+written into a segment. The operation replays like any other. The migration
+that adds the column marks the operations a log already holds from the origin
+in each payload. An edit stored in a blob keeps its origin in the blob and is
+not marked.
+
+A rule widened to the whole workspace still [travels with the project](https://github.com/neokapi/neokapi/blob/main/core/projector/sync_rules_test.go)
+where its `rules.write` was recorded. A checkpoint includes those rules too.
 
 The workspace stores its records about a remote in `workspace.db`, keyed by
 the project and the remote. The records contain the operation ids on the
@@ -829,7 +882,7 @@ this store, with a single writer and no other process on the file, it costs
 32 ms at the median and 47 ms at the 99th percentile. The sixteen-process run
 above measures 33 ms and 89 ms. So contention adds about a millisecond to the
 median. A 50 ms target for that write would measure FTS5, not the workspace. A
-converge worker with a batch of entries should use `BulkAddWithStream`, which
+server worker with a batch of entries should use `BulkAddWithStream`, which
 writes the batch in one transaction. At the decision rate
 (`-memory-every=1`), the store saturates, and the tail latency rises with it.
 

@@ -35,10 +35,8 @@ const (
 	// ChangeTermRule adds a term rule: a term, the wording to use instead, the
 	// profile it holds under and the language it is for.
 	ChangeTermRule ChangeKind = "term_rule"
-	// ChangeConstraint binds or edits a constraint at a point. Constraints are
-	// not built yet (#4054): the kind is reserved so a venue that learns to
-	// evaluate one adds a case rather than a new question, and today every
-	// venue answers it as not evaluable.
+	// ChangeConstraint names a proposed constraint edit. Impact accounts
+	// for the existing limit but cannot simulate changing it directly.
 	ChangeConstraint ChangeKind = "constraint"
 )
 
@@ -66,13 +64,12 @@ type Change struct {
 	Replacement string `json:"replacement,omitempty"`
 	Scope       string `json:"scope,omitempty"`
 	Locale      string `json:"locale,omitempty"`
-	// Constraint is a constraint change, reserved for #4054.
+	// Constraint describes the proposed change at one point.
 	Constraint *ConstraintChange `json:"constraint,omitempty"`
 }
 
 // ConstraintChange binds or edits a constraint at a point, such as a length
-// limit. It is the typed extension point for constraints (#4054); no venue
-// evaluates it yet.
+// limit. Impact returns the reason it cannot evaluate this proposal.
 type ConstraintChange struct {
 	Point      string `json:"point"`
 	Constraint string `json:"constraint"`
@@ -351,7 +348,7 @@ func Impact(ctx context.Context, src Sources, change Change) (*ImpactAnswer, err
 		Unavailable: []string{}, Notes: []string{},
 	}
 	if change.Kind == ChangeConstraint {
-		ans.Unsupported = "constraints are not built yet (#4054), so no venue can say what a constraint change would do"
+		ans.Unsupported = "impact cannot preview a constraint change. Existing constraints still apply when comparing governance"
 		return ans, nil
 	}
 	if src.Governance == nil {

@@ -2,7 +2,7 @@
 id: bilingual-interop
 sidebar_position: 1
 title: "Bilingual format interop"
-description: "kapi extract writes a bilingual file for a translator, and kapi merge applies the returned targets. The content memory supplies matches on extract and stores targets on merge. The native format is the lossless bilingual .kpz, and XLIFF 2.x and PO serve third-party tools."
+description: "kapi extract writes a bilingual file for a translator, and kapi merge applies the returned targets. The content memory supplies matches on extract and stores targets on merge. The native format is the bilingual .kpz, and XLIFF 2.x and PO serve third-party tools."
 keywords: [neokapi, architecture decision, bilingual, XLIFF, PO, extract, merge, content memory, interchange]
 ---
 
@@ -18,11 +18,11 @@ through the change service ([the change contract](../engine/the-change-contract.
 project's
 [content memory](../context/content-memory.md) takes part on both sides of
 that loop. It pre-fills targets on extract and stores accepted targets on
-merge, so each pass costs less than the one before.
+merge. A later pass can reuse those translations.
 
 Interchange has two tiers. The choice depends on who receives the file. The
-**bilingual `.kpz`** is the native format. It is lossless, deterministic and
-content-addressed, and a neokapi tool reads it at the other end
+**bilingual `.kpz`** is the native format. It carries task revisions and target overlays
+for a neokapi tool at the receiving end
 ([Content packages](content-packages.md)). **XLIFF 2.x and PO** are the tier for
 interoperability with other tools. Use them when the recipient works in a
 third-party translation tool.
@@ -54,37 +54,19 @@ or off between extractions without breaking a merge.
 
 ## The two verbs {#the-two-verbs}
 
-`extract` and `merge` are top-level commands, not named flows. An engineer who
-reads `kapi --help` sees them next to `run`. Their flags (a repeatable `-i`, a
-collection filter, a conflict policy) do not fit a flow step's config.
+The project commands distinguish a translation handoff from writing
+completed files. Extract selects the recipe's target languages by default.
+`--target-lang` restricts extraction to the listed locales. Merge reads the
+language of each returned file.
 
-```bash
-kapi extract                              # every target locale in the recipe
-kapi extract --target-lang fr
-kapi extract --target-lang fr,de,es
-kapi extract --only mobile                # one content collection
-kapi extract --pattern 'src/**/*.json'
-kapi extract --format kpz                 # the native bilingual carrier
-kapi extract --xliff-version 2.0
-kapi extract --no-memory
-kapi extract --redact                     # placeholders out, originals stay local
+| Handoff | Extract | Receive |
+| --- | --- | --- |
+| XLIFF or PO | `kapi extract` or `kapi extract --format po` | `kapi merge -i vendor-return/` |
+| Native bilingual package | `kapi extract --format kpz` | `kapi merge out/help-account.en-to-fr.kpz` for one returned task |
 
-kapi merge -i out/app-en-to-fr.xliff
-kapi merge -i file1.xliff -i file2.xliff -i file3.po
-kapi merge -i 'vendor-return/*.xliff'
-kapi merge -i vendor-return/
-kapi merge -i vendor-return/ --no-memory-update
-```
-
-Both verbs handle every target locale in one pass. Without `--target-lang`,
-they use the recipe's `target_languages`. A comma-separated subset limits the
-run to those locales. Extract writes one output file per source→target pair,
-and all files share one extraction batch id. On merge, `-i` is repeatable and
-takes a path, a glob, or a directory. One invocation can therefore merge a
-vendor's whole multi-language return. Merge detects the format of each input,
-and one batch can mix XLIFF and PO. A failure on one pair or input is reported
-for that item, and the rest still apply. The exit code shows whether any item
-failed.
+For XLIFF and PO, `-i` accepts a file, a glob or a directory and can be
+repeated. One batch can mix languages and formats. With no input, `merge`
+writes the project's stored targets to the files named by the recipe.
 
 Both verbs resolve the project like every project-aware command: an explicit
 `-p`, then `KAPI_PROJECT`, then the git-style upward walk to a `kapi.yaml`
@@ -133,18 +115,12 @@ span mapping would be lost.
 
 ## Carriers {#carriers}
 
-**Native: the bilingual `.kpz`.** This is a task-scoped profile of the `.kpz`
-container ([Content packages](content-packages.md)). It contains one
-source→target pair, the blocks with faithful inline codes, the segmentation
-and alignment overlays, the skeleton of each source for the round trip, and the
-relevant memory matches and term context. All of this is in one lossless,
-deterministic, content-addressed file. You select it with `--format kpz`. It
-is lossless where XLIFF loses data. It includes memory and term context inline
-instead of as separate TMX/TBX attachments. Because it can be Merkle-hashed, it
-supports review with verified integrity and diffs. It is interchange within the
-*ecosystem*: both ends need a neokapi reader. A cross-vendor standard would
-need an open specification and a second implementation. The file format alone
-does not provide that.
+**Native bilingual package.** Each task identifies one source file and
+one target language. It carries unit revisions, a source identity, a
+skeleton when available and any target overlays. It can include content
+memory matches and term concepts. Both ends read the
+[package profile](content-packages.md). Merge checks the task revisions
+against the receiving project's current content.
 
 **Interop: XLIFF 2.x and PO.** Use these for any recipient on a third-party
 tool. `extract` writes XLIFF 2.2 by default, so an unknown recipient gets a
@@ -234,14 +210,14 @@ spans and calls `LookupSegment` for sentence-level matches
 
 ## Extraction bookkeeping {#extraction-bookkeeping}
 
-Each `kapi extract` run records a manifest of the batch next to the skeletons
+An XLIFF or PO extraction records a batch manifest next to the skeletons
 of each source in the checkout's state directory. The next extract can then
 reuse a file's work when neither the file nor anything else that affects its
 output has changed. `--force` skips the reuse. The manifest's location, its
 fields and the reuse rule are described in [the bilingual interop note](/contribute/implementation/multilingual/bilingual-interop#extraction-manifest).
 
-The bilingual file stores everything a merge needs from the extraction, so
-losing the manifest does no harm. XLIFF 2.x stores file-level
+The returned file normally identifies the extraction on its own.
+XLIFF 2.x stores file-level
 `<note category="kapi">` notes with the batch id, the source path and the
 source hash at extract time. It stores the target language in `trgLang`. On
 each unit, an `<mda:metadata>` element has an
@@ -260,8 +236,8 @@ source path identifies the document the units translate.
 Merge writes each translation from the source as stored in the project, so it
 needs the same project the extraction came from. This keeps the XLIFF or PO
 file small and easy for a third-party tool to handle. It also keeps the memory
-update cheap. The project directory is already the unit you move between
-machines: `git push` sends it.
+update cheap. Version control transfers the project files. Transfer decisions and
+context history separately using a [context package](content-packages.md).
 
 ## The memory loop {#the-memory-loop}
 

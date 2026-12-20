@@ -75,16 +75,17 @@ version: v1
 # and everything kapi records about the project is keyed on it. Keep it.
 id: prj_6x7ttpbbrhisq4m63uqjrm7uki
 name: neokapi
-context:
-  backend: server
 defaults:
   source_language: en
   # qpa is drafted by the simulated pseudo-ai provider the bowrain-hq workspace
   # is configured with: the whole AI path runs, at no cost, and the accents
-  # below each letter mark a string that went through it (#4503). nb is frozen:
-  # its committed translations stay as they are and it spends nothing. Add it
-  # back here to resume it.
+  # below each letter mark a string that went through it (#4503).
   target_languages: [qpa]
+  # nb is frozen: nothing is drafted for it, and the server keeps publishing
+  # the nb translations it holds, so the docs build still pulls them. A block
+  # whose English changed since falls back to English. Move nb to
+  # target_languages to resume it.
+  frozen_languages: [nb]
   # A converged locale's target files are written by the run that converged it.
   # This repository's targets are build artifacts a later stage consumes (MO
   # compilation, the Docusaurus i18n trees, the demo sidecars), so a run that
@@ -111,7 +112,7 @@ defaults:
   # missing provider credential having recycled nothing.
   flow: memory-recycle
   # The voice is bound by name: the profile the project's context holds, which
-  # `kapi context sync` reads from Bowrain (the `context.backend` above). The terms need no binding: the project has one terms store, and it
+  # `kapi context sync` reads from Bowrain (the `server:` block below). The terms need no binding: the project has one terms store, and it
   # governs every collection.
   voice:
     profile: neokapi-documentation
@@ -371,6 +372,12 @@ collections:
         format:
           name: yaml
           config:
+            # The prose values are markdown. A backtick code span is a
+            # command, a key or a file name, so the reader holds it as an
+            # inline code that no translation can change.
+            use_code_finder: true
+            code_finder_rules:
+              - "(?s)``.+?``|`[^`]+`"
             key_path_patterns:
               - displayName
               - description
@@ -524,7 +531,7 @@ collections:
       - path: "{bench,cli,cmd,core,examples,host,kapi,kpz,memory,plugins,providers,scripts,terms,voice}/**/*.go"
         comments:
           only: true
-      - path: "bowrain/{admission,agent,ai,analytics,apierror,auditoutbox,auth,billing,changes,cmd,connector,contextscan,core,credentials,crypto,delivery,e2e,editorclient,event,forge,functionrunner,governlog,graph,jobs,knowledge,mailer,memory,migrations,observe,platformconfig,plugin,primpact,principal,proto,resilience,review,runtimedirs,safehttp,sandbox,scripts,server,service,storage,store,sync,termcandidate,terms,termscope,termslog,termspush,testutil,voice,voicelog,voicewrite}/**/*.go"
+      - path: "bowrain/{admission,agent,ai,analytics,apierror,auditoutbox,auth,billing,changes,cmd,connector,contextscan,core,credentials,crypto,delivery,e2e,editorclient,event,forge,functionrunner,governlog,graph,jobs,knowledge,mailer,memory,migrations,observe,platformconfig,plugin,primpact,principal,proto,resilience,review,runtimedirs,safehttp,sandbox,scripts,server,service,storage,store,sync,termcandidate,terms,termscope,termsinput,termslog,termspush,testutil,voice,voicelog,voicewrite}/**/*.go"
         comments:
           only: true
       - path: "{apps/kapi-desktop,bowrain/apps/bowrain}/*.go"
@@ -678,8 +685,8 @@ flows:
 # nightly + manual run is .github/workflows/converge-content.yml (gated on the
 # DOGFOOD_SYNC_ENABLED repo variable, token in the BOWRAIN_AUTH_TOKEN secret).
 #
-# To disconnect: re-comment this block, set context.backend back to local, and
-# unset DOGFOOD_SYNC_ENABLED.
+# To disconnect: re-comment this block and unset DOGFOOD_SYNC_ENABLED. The
+# context then stays on each machine.
 server:
   url: "https://app.bowrain.cloud/bowrain-hq/uek630Q5"   # <server>/<workspace>/<project-id>
   converge: manual     # push never auto-converges; start the loop deliberately

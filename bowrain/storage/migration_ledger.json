@@ -114,6 +114,16 @@
       "description": "item names sort as blocks does",
       "identity": "163039741fdcac6da63d2815e2d0cb58",
       "names": ["item names sort as blocks does"]
+    },
+    "21": {
+      "description": "the edition a re-draft may replace",
+      "identity": "78726241b83990c29b291863bf518e81",
+      "names": ["the edition a re-draft may replace"]
+    },
+    "22": {
+      "description": "when a queued job's message was last sent again",
+      "identity": "69a0f21b4408e1c3b2c86c20dee9f732",
+      "names": ["when a queued job's message was last sent again"]
     }
   },
   "knowledge_schema_migrations": {
@@ -444,10 +454,30 @@
       "identity": "390e41b72a5e2bc2f69f6441ee92653f",
       "names": ["delivery bars"]
     },
+    "69": {
+      "description": "when each decision's verdict was recorded",
+      "identity": "2e5bb496d50b39b406cbb7775d4bf68c",
+      "names": ["when each decision's verdict was recorded"]
+    },
     "7": {
       "description": "source-first convergence: blocked-on-source count on a run",
       "identity": "d591829db0dfbd06f9719a945518418e",
       "names": ["source-first convergence: blocked-on-source count on a run"]
+    },
+    "70": {
+      "description": "the account each writer id of a project's log belongs to",
+      "identity": "7dbeaeed98f9d522fd2dd924f77db5d1",
+      "names": ["the account each writer id of a project's log belongs to"]
+    },
+    "71": {
+      "description": "whether the member a translation names directed it",
+      "identity": "075cd2e35b676f11fa54daa05dc57db9",
+      "names": ["whether the member a translation names directed it"]
+    },
+    "72": {
+      "description": "the redrafts of translations that failed the checks",
+      "identity": "2393609a88b7ffe7a27edc5ef2734ebd",
+      "names": ["the redrafts of translations that failed the checks"]
     },
     "8": {
       "description": "connector last-sync timestamp (real status, not fabricated now)",
@@ -485,6 +515,41 @@
       "description": "the transaction that last wrote each row a review deck reads",
       "identity": "78e02edfab7d46d5eb27246f44bcfa61",
       "names": ["the transaction that last wrote each row a review deck reads"]
+    },
+    "105": {
+      "description": "the transaction that created each context object",
+      "identity": "c6e04fc61cd9ff639946d5fcb1dc81be",
+      "names": ["the transaction that created each context object"]
+    },
+    "106": {
+      "description": "when each decision's verdict was recorded",
+      "identity": "f2277a64b1d0a8d8e2663531e6ddcc25",
+      "names": ["when each decision's verdict was recorded"]
+    },
+    "107": {
+      "description": "retired items",
+      "identity": "fa2fe53ae46277930a924498af15bd34",
+      "names": ["retired items"]
+    },
+    "108": {
+      "description": "the account each writer id of a project's log belongs to",
+      "identity": "b67f2db89fe3d85287933b34eb6bf1e3",
+      "names": ["the account each writer id of a project's log belongs to"]
+    },
+    "109": {
+      "description": "people credited with writing a translation",
+      "identity": "c82293329b7426260354f770d6500b33",
+      "names": ["people credited with writing a translation"]
+    },
+    "110": {
+      "description": "whether the member a translation names directed it",
+      "identity": "741e4c5a0cd55802ff3074b84eeb6df9",
+      "names": ["whether the member a translation names directed it"]
+    },
+    "111": {
+      "description": "the redrafts of translations that failed the checks",
+      "identity": "57971205ef1b0d014de450ce12014335",
+      "names": ["the redrafts of translations that failed the checks"]
     },
     "24": {
       "description": "content store baseline (folds 1-23) + the decision basis",

@@ -2,13 +2,17 @@ package server
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"time"
 
 	"github.com/labstack/echo/v5"
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/principal"
 )
 
 // contentStoreWorkspaceResolver adapts the ContentStore to the relay's
@@ -50,7 +54,17 @@ func (s *Server) HandleWorkspaceEventsSSE(c *echo.Context) error {
 		// cross-workspace events.
 		return c.JSON(http.StatusForbidden, ErrorResponse{Error: "workspace context unavailable"})
 	}
+	if s.AuthStore != nil { // no auth configured: the workspace stream stands as is
+		if err := s.requireWorkspacePermission(c, platauth.PermViewContent); err != nil {
+			return err
+		}
+	}
 	projectID := c.QueryParam("project")
+	if projectID != "" {
+		if err := s.mayWatchProject(c, workspaceID, projectID); err != nil {
+			return err
+		}
+	}
 
 	c.Response().Header().Set("Content-Type", "text/event-stream")
 	c.Response().Header().Set("Cache-Control", "no-cache")
@@ -90,4 +104,37 @@ func (s *Server) HandleWorkspaceEventsSSE(c *echo.Context) error {
 			flushResponse(c)
 		}
 	}
+}
+
+// mayWatchProject decides a request for one project's events: the project
+// must be one of the workspace's, and the caller must be able to view its
+// content. The stream route has no project in its path, so the caller is
+// resolved on the project here. It answers the refusal itself.
+func (s *Server) mayWatchProject(c *echo.Context, workspaceID, projectID string) error {
+	if s.AuthStore == nil || s.ContentStore == nil {
+		return nil // no auth configured: the workspace stream stands as is
+	}
+	ctx := c.Request().Context()
+	proj, err := s.ContentStore.GetProject(ctx, projectID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return permissionsUnavailable(c, fmt.Errorf("read the project: %w", err))
+	}
+	if err != nil || proj == nil || proj.WorkspaceID != workspaceID {
+		_ = apiErr(c, http.StatusNotFound, "project not found")
+		return errAnswered
+	}
+	userID, _ := c.Get("user_id").(string)
+	role, _ := c.Get("workspace_role").(platauth.Role)
+	plan, _ := c.Get("workspace_plan").(string)
+	p, err := s.resolvePrincipal(ctx, requestPrincipal(c, principal.Request{
+		UserID: userID, ProjectID: projectID, WorkspaceID: workspaceID, Role: role, Plan: plan,
+	}))
+	if principal.Unresolved(err) {
+		return permissionsUnavailable(c, err)
+	}
+	if err != nil || !p.Project.Has(platauth.PermViewContent) {
+		s.emitAuthzDenied(c, platauth.PermViewContent, "insufficient_permissions")
+		return deny(c, "insufficient project permissions")
+	}
+	return nil
 }

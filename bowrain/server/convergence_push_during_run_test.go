@@ -13,6 +13,8 @@ import (
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
+	"github.com/neokapi/neokapi/bowrain/resilience"
+	"github.com/neokapi/neokapi/bowrain/resilience/aiguard"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/id"
@@ -102,7 +104,13 @@ func TestPushDuringRun_AfterTheLastDeriveOpensOneMoreView(t *testing.T) {
 
 	got, err := h.runs.GetRun(ctx, run.ID)
 	require.NoError(t, err)
-	assert.Equal(t, bstore.ConvergenceRunConverged, got.State)
+	// The state is the one assertion this test has failed on, once, under
+	// load. The message carries what decides the state, so a failure names
+	// its cause.
+	assert.Equal(t, bstore.ConvergenceRunConverged, got.State,
+		"stall_reason=%q error=%q passes=%d hold_reason=%q breaker=%s",
+		got.StallReason, got.Error, got.Passes, h.s.convergence.streamHoldReason(ctx, p, "main"),
+		resilience.Default().Get(aiguard.BreakerName(outageFakeProvider), resilience.KindAI).State())
 	assert.Zero(t, h.frenchTargets(p, "Charlie"), "the run ended before it saw the pushed item")
 
 	require.Eventually(t, func() bool { return h.frenchTargets(p, "Charlie") == 3 }, 30*time.Second, 50*time.Millisecond,

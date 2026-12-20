@@ -152,7 +152,9 @@ func RunExtractionWorker(ctx context.Context, deps *ExtractionWorkerDeps) error 
 		// on this job's log lines.
 		runCtx, stopDrain := drainableJobContext(ctx, deps.drainGrace())
 		traceCtx, endTrace := observe.Transaction(observe.WithRequestID(runCtx, jobID), "queue.task", "extraction")
-		processErr := processExtractionJob(traceCtx, deps, jobID)
+		processErr := containWork(traceCtx, "extraction", func(ctx context.Context) error {
+			return processExtractionJob(ctx, deps, jobID)
+		})
 		endTrace(processErr)
 		stopDrain()
 		postCtx := context.WithoutCancel(ctx)
@@ -210,7 +212,9 @@ func processExtractionJob(ctx context.Context, deps *ExtractionWorkerDeps, jobID
 		"Extracting entities from "+job.ItemName,
 		map[string]string{"item": job.ItemName, "locale": job.Locale})
 
-	if err := executeExtraction(ctx, deps, job, epoch); err != nil {
+	if err := containWork(ctx, "extraction", func(ctx context.Context) error {
+		return executeExtraction(ctx, deps, job, epoch)
+	}); err != nil {
 		// A cancellation or the sweeper's re-claim took the lease mid-run.
 		// Abandon quietly: do NOT mark failed (that would clobber the reason a
 		// person's cancel wrote, or the fresh owner's run) and do NOT retry.

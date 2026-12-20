@@ -194,7 +194,7 @@ func (s *SQLiteStore) DeleteProject(ctx context.Context, id string) error {
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		return fmt.Errorf("project %s not found", id)
+		return fmt.Errorf("project %s not found: %w", id, sql.ErrNoRows)
 	}
 
 	// Most of the project's content goes with it on the projects foreign key.
@@ -220,7 +220,7 @@ func (s *SQLiteStore) ArchiveProject(ctx context.Context, id string) error {
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		return fmt.Errorf("project %s not found", id)
+		return fmt.Errorf("project %s not found: %w", id, sql.ErrNoRows)
 	}
 	return nil
 }
@@ -234,7 +234,7 @@ func (s *SQLiteStore) RestoreProject(ctx context.Context, id string) error {
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		return fmt.Errorf("project %s not found", id)
+		return fmt.Errorf("project %s not found: %w", id, sql.ErrNoRows)
 	}
 	return nil
 }
@@ -506,7 +506,7 @@ func (s *SQLiteStore) DeleteItem(ctx context.Context, projectID, stream, itemNam
 		`SELECT id FROM items WHERE project_id=? AND stream=? AND name=?`,
 		projectID, stream, itemName).Scan(&itemID)
 	if errors.Is(err, sql.ErrNoRows) {
-		return fmt.Errorf("item %q not found in project %s", itemName, projectID)
+		return fmt.Errorf("item %q not found in project %s: %w", itemName, projectID, err)
 	}
 	if err != nil {
 		return fmt.Errorf("look up item %q: %w", itemName, err)
@@ -1171,8 +1171,11 @@ func (s *SQLiteStore) GetBlock(ctx context.Context, projectID, stream, blockID s
 			source_revision, source_json, properties, overlays, stored_at, updated_at
 		 FROM blocks WHERE project_id=? AND stream=? AND id=?`, projectID, stream, blockID)
 	sb, err := scanStoredBlock(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("block %s not found in project %s: %w", blockID, projectID, err)
+	}
 	if err != nil {
-		return nil, fmt.Errorf("block %s not found in project %s", blockID, projectID)
+		return nil, fmt.Errorf("read block %s: %w", blockID, err)
 	}
 	if err := bstore.HydrateOverlays(ctx, s.db.DB, "sqlite", projectID, stream, []*venue.StoredBlock{sb}); err != nil {
 		return nil, err
@@ -1510,12 +1513,19 @@ func (s *SQLiteStore) ListPendingReview(ctx context.Context, q platstore.Pending
 		scope += ` AND COALESCE(json_extract(t.target_json, '$.origin.kind'), '') IN ('` +
 			model.OriginAgent + `', '` + model.OriginAI + `')`
 		if q.CoAuthored == platstore.CoAuthoredMine {
-			scope += ` AND (SELECT h.author FROM block_history h
+			scope += ` AND (SELECT COALESCE(NULLIF(h.author, ''), h.directed_by) FROM block_history h
 				WHERE h.project_id = b.project_id AND h.stream = b.stream AND h.block_id = b.id AND h.locale = t.locale
-				  AND h.change_type IN ('target_added', 'target_modified') AND h.author <> ''
+				  AND h.change_type IN ('target_added', 'target_modified') AND (h.author <> '' OR h.directed_by <> '')
 				ORDER BY h.id DESC LIMIT 1) = ?`
 			args = append(args, q.DirectedBy)
 		}
+	}
+	// The twin of the Postgres store's selfReviewedScope.
+	if q.SelfReviewedBy != "" {
+		scope += ` AND NOT EXISTS (SELECT 1 FROM block_history s
+			WHERE s.project_id = b.project_id AND s.stream = b.stream AND s.block_id = b.id AND s.locale = t.locale
+			  AND s.change_type = '` + platstore.HistorySelfReview + `' AND s.author = ? AND s.text = t.text)`
+		args = append(args, q.SelfReviewedBy)
 	}
 
 	var total int
@@ -1675,7 +1685,7 @@ func (s *SQLiteStore) ListBlockHashes(ctx context.Context, projectID, stream str
 	stream = storeutil.DefaultStream(stream)
 
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT b.item_name, b.id, b.source_id, b.content_hash, b.context_hash, b.source_revision
+		`SELECT b.item_name, b.id, b.source_id, b.content_hash, b.context_hash, b.source_revision, b.translatable
 		 FROM blocks b WHERE b.project_id = ? AND b.stream = ?
 		 ORDER BY b.item_name, `+bstore.BlockIDOrder, projectID, stream)
 	if err != nil {
@@ -1685,7 +1695,7 @@ func (s *SQLiteStore) ListBlockHashes(ctx context.Context, projectID, stream str
 	var out []platstore.BlockHashRow
 	for rows.Next() {
 		var r platstore.BlockHashRow
-		if err := rows.Scan(&r.ItemName, &r.ID, &r.SourceID, &r.ContentHash, &r.ContextHash, &r.SourceRevision); err != nil {
+		if err := rows.Scan(&r.ItemName, &r.ID, &r.SourceID, &r.ContentHash, &r.ContextHash, &r.SourceRevision, &r.Translatable); err != nil {
 			return nil, fmt.Errorf("scan block hash: %w", err)
 		}
 		out = append(out, r)
@@ -2164,6 +2174,17 @@ func (s *SQLiteStore) StoreAssetVariant(ctx context.Context, projectID string, v
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	// The asset must be one of the project's: a variant is stored only
+	// beside an asset of the project it is stored for.
+	var assetProjectID, assetStream string
+	if err := tx.QueryRowContext(ctx,
+		`SELECT project_id, stream FROM assets WHERE id=? AND project_id=?`, variant.AssetID, projectID).Scan(&assetProjectID, &assetStream); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("asset %s: %w", variant.AssetID, sql.ErrNoRows)
+		}
+		return fmt.Errorf("read asset %s: %w", variant.AssetID, err)
+	}
+
 	// Check if this is a new variant or an update.
 	var existingKey string
 	_ = tx.QueryRowContext(ctx,
@@ -2184,37 +2205,51 @@ func (s *SQLiteStore) StoreAssetVariant(ctx context.Context, projectID string, v
 		return fmt.Errorf("store asset variant: %w", err)
 	}
 
-	// Log the change for incremental sync: look up the asset's project and stream.
-	var assetProjectID, assetStream string
-	err = tx.QueryRowContext(ctx,
-		`SELECT project_id, stream FROM assets WHERE id=?`, variant.AssetID).Scan(&assetProjectID, &assetStream)
-	if err == nil {
-		changeType := "variant_modified"
-		if isNew {
-			changeType = "variant_added"
-		}
-		if variant.Status == "approved" && existingKey != "" {
-			changeType = "variant_approved"
-		}
-		if err := logChange(ctx, tx, assetProjectID, assetStream, variant.AssetID, changeType, variant.Locale, variant.BlobKey); err != nil {
-			return fmt.Errorf("log change for asset variant %s/%s: %w", variant.AssetID, variant.Locale, err)
-		}
+	// Log the change for incremental sync.
+	changeType := "variant_modified"
+	if isNew {
+		changeType = "variant_added"
+	}
+	if variant.Status == "approved" && existingKey != "" {
+		changeType = "variant_approved"
+	}
+	if err := logChange(ctx, tx, assetProjectID, assetStream, variant.AssetID, changeType, variant.Locale, variant.BlobKey); err != nil {
+		return fmt.Errorf("log change for asset variant %s/%s: %w", variant.AssetID, variant.Locale, err)
 	}
 
 	return tx.Commit()
 }
 
-func (s *SQLiteStore) GetAssetVariant(ctx context.Context, _, assetID, locale string) (*venue.AssetVariant, error) {
+func (s *SQLiteStore) GetAssetVariant(ctx context.Context, projectID, assetID, locale string) (*venue.AssetVariant, error) {
 	row := s.db.QueryRowContext(ctx,
-		`SELECT asset_id, locale, blob_key, status, mime_type, size_bytes, properties, created_at, updated_at
-		 FROM asset_variants WHERE asset_id=? AND locale=?`, assetID, locale)
+		`SELECT v.asset_id, v.locale, v.blob_key, v.status, v.mime_type, v.size_bytes, v.properties, v.created_at, v.updated_at
+		 FROM asset_variants v JOIN assets a ON a.id = v.asset_id
+		 WHERE v.asset_id=? AND v.locale=? AND a.project_id=?`, assetID, locale, projectID)
 	return scanAssetVariant(row)
 }
 
-func (s *SQLiteStore) ListAssetVariants(ctx context.Context, _, assetID string) ([]*venue.AssetVariant, error) {
+func (s *SQLiteStore) WorkspaceHoldsBlob(ctx context.Context, workspaceID, blobKey string) (bool, error) {
+	var held bool
+	err := s.db.QueryRowContext(ctx,
+		`SELECT EXISTS (
+			SELECT 1 FROM assets a JOIN projects p ON p.id = a.project_id
+			 WHERE p.workspace_id = ? AND a.blob_key = ?
+			UNION ALL
+			SELECT 1 FROM asset_variants v JOIN assets a ON a.id = v.asset_id
+			 JOIN projects p ON p.id = a.project_id
+			 WHERE p.workspace_id = ? AND v.blob_key = ?)`,
+		workspaceID, blobKey, workspaceID, blobKey).Scan(&held)
+	if err != nil {
+		return false, fmt.Errorf("workspace holds blob: %w", err)
+	}
+	return held, nil
+}
+
+func (s *SQLiteStore) ListAssetVariants(ctx context.Context, projectID, assetID string) ([]*venue.AssetVariant, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT asset_id, locale, blob_key, status, mime_type, size_bytes, properties, created_at, updated_at
-		 FROM asset_variants WHERE asset_id=? ORDER BY locale`, assetID)
+		`SELECT v.asset_id, v.locale, v.blob_key, v.status, v.mime_type, v.size_bytes, v.properties, v.created_at, v.updated_at
+		 FROM asset_variants v JOIN assets a ON a.id = v.asset_id
+		 WHERE v.asset_id=? AND a.project_id=? ORDER BY v.locale`, assetID, projectID)
 	if err != nil {
 		return nil, fmt.Errorf("list asset variants: %w", err)
 	}

@@ -9,8 +9,10 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
+	"github.com/neokapi/neokapi/bowrain/storage/staging"
 	corestorage "github.com/neokapi/neokapi/core/storage"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -28,9 +30,21 @@ func (p *presigningStore) GenerateUploadURL(_ context.Context, key string, _ cor
 	return "https://objects.example/" + key + "?signature=stub", nil
 }
 
+func (p *presigningStore) GenerateChecksumUploadURL(ctx context.Context, key string, opts corestorage.SignOptions) (string, map[string]string, error) {
+	url, err := p.GenerateUploadURL(ctx, key, opts)
+	return url, map[string]string{"X-Amz-Checksum-Sha256": "stub"}, err
+}
+
+// requestUploads asks for upload URLs as a client that sends the checksum
+// headers.
 func requestUploads(t *testing.T, e http.Handler, projectID, authHeader string, hashes []string) (map[string]any, *httptest.ResponseRecorder) {
 	t.Helper()
-	body, err := json.Marshal(map[string]any{"hashes": hashes})
+	return requestUploadsWith(t, e, projectID, authHeader, map[string]any{"hashes": hashes, "checksum": "sha256"})
+}
+
+func requestUploadsWith(t *testing.T, e http.Handler, projectID, authHeader string, payload map[string]any) (map[string]any, *httptest.ResponseRecorder) {
+	t.Helper()
+	body, err := json.Marshal(payload)
 	require.NoError(t, err)
 	req := httptest.NewRequest(http.MethodPost,
 		"/api/v1/projects/"+projectID+"/sync/main/push/uploads", bytes.NewReader(body))
@@ -57,11 +71,9 @@ func TestSyncPushUploads_GrantsDirectWrites(t *testing.T) {
 	authHeader := "Bearer " + token
 	pid := createProject(t, srv, token)
 
-	// One chunk already in storage, one not.
+	// One chunk already staged for the project's workspace, one not.
 	present := []byte("already here")
-	ref, err := srv.BlobStore.Upload(t.Context(), present, corestorage.UploadOptions{})
-	require.NoError(t, err)
-	presentHash := ref.Key
+	presentHash := stageChunkFor(t, srv, pid, present)
 
 	store := &presigningStore{BlobStore: srv.BlobStore}
 	srv.BlobStore = store
@@ -78,10 +90,33 @@ func TestSyncPushUploads_GrantsDirectWrites(t *testing.T) {
 
 	assert.Len(t, urls, 1)
 	assert.Contains(t, urls, missingHash)
+	headers, _ := out["headers"].(map[string]any)
+	assert.Contains(t, headers, missingHash, "each URL comes with the headers it was signed with")
 	assert.NotContains(t, urls, presentHash,
 		"an object the venue already holds is the same bytes, by construction — re-uploading it would move the same content twice")
 	require.Len(t, have, 1)
 	assert.Equal(t, presentHash, have[0])
+}
+
+// A client that does not say it sends the checksum headers gets no direct URL:
+// it proxies, and the server stores what it receives under the hash of those
+// bytes. Clients released before checksum-signed URLs keep pushing this way.
+func TestSyncPushUploads_AClientWithoutChecksumsProxies(t *testing.T) {
+	srv, token := newTestServer(t)
+	pid := createProject(t, srv, token)
+	presentHash := stageChunkFor(t, srv, pid, []byte("already here"))
+
+	store := &presigningStore{BlobStore: srv.BlobStore}
+	srv.BlobStore = store
+	e := srv.GetEcho()
+
+	out, rec := requestUploadsWith(t, e, pid, "Bearer "+token,
+		map[string]any{"hashes": []string{presentHash, hashOf([]byte("not here yet"))}})
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.Equal(t, "proxy", out["transport"])
+	assert.Empty(t, out["urls"])
+	assert.Equal(t, []any{presentHash}, out["have"])
+	assert.Empty(t, store.granted, "no URL is signed for it")
 }
 
 // A store with no presigning — the self-hosted local backend — says so, and the
@@ -175,7 +210,8 @@ func TestSyncPushUploads_TheGrantedWriteIsWhatTheCommitFinds(t *testing.T) {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		if _, err := backing.Upload(r.Context(), body, corestorage.UploadOptions{}); err != nil {
+		key := strings.TrimPrefix(r.URL.Path, "/")
+		if _, err := backing.Upload(r.Context(), body, corestorage.UploadOptions{Key: key}); err != nil {
 			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
@@ -204,8 +240,9 @@ func TestSyncPushUploads_TheGrantedWriteIsWhatTheCommitFinds(t *testing.T) {
 	require.NoError(t, putResp.Body.Close())
 	require.Equal(t, http.StatusOK, putResp.StatusCode)
 
-	// The venue's half: the commit finds the object under the hash it names.
-	exists, err := srv.BlobStore.Exists(t.Context(), hash)
+	// The venue's half: the commit finds the object under the project's
+	// staging key for the hash it names.
+	exists, err := srv.BlobStore.Exists(t.Context(), stagedChunkKey(t, srv, pid, hash))
 	require.NoError(t, err)
 	assert.True(t, exists, "the key the grant wrote to is the key the commit looks for")
 
@@ -217,6 +254,25 @@ func TestSyncPushUploads_TheGrantedWriteIsWhatTheCommitFinds(t *testing.T) {
 	assert.Equal(t, hash, have[0])
 }
 
+// stagedChunkKey is the key a chunk with this hash is staged under for the
+// project, as the grant, the proxied upload and the commit name it.
+func stagedChunkKey(t *testing.T, srv *Server, projectID, hash string) string {
+	t.Helper()
+	p, err := srv.ContentStore.GetProject(t.Context(), projectID)
+	require.NoError(t, err)
+	return staging.ChunkKey(p.WorkspaceID, p.ID, hash)
+}
+
+// stageChunkFor stores a chunk under the project's staging key and returns
+// its hash.
+func stageChunkFor(t *testing.T, srv *Server, projectID string, data []byte) string {
+	t.Helper()
+	hash := hashOf(data)
+	_, err := srv.BlobStore.Upload(t.Context(), data, corestorage.UploadOptions{Key: stagedChunkKey(t, srv, projectID, hash)})
+	require.NoError(t, err)
+	return hash
+}
+
 // endpointPresigningStore presigns to a URL a test can actually PUT to.
 type endpointPresigningStore struct {
 	corestorage.BlobStore
@@ -225,4 +281,9 @@ type endpointPresigningStore struct {
 
 func (p *endpointPresigningStore) GenerateUploadURL(_ context.Context, key string, _ corestorage.SignOptions) (string, error) {
 	return p.endpoint + "/" + key + "?signature=stub", nil
+}
+
+func (p *endpointPresigningStore) GenerateChecksumUploadURL(ctx context.Context, key string, opts corestorage.SignOptions) (string, map[string]string, error) {
+	url, err := p.GenerateUploadURL(ctx, key, opts)
+	return url, map[string]string{}, err
 }

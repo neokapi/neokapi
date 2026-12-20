@@ -315,6 +315,13 @@
       "names": [
         "the ledger pairs revisions"
       ]
+    },
+    "9": {
+      "description": "the verdict times a venue reported",
+      "identity": "20c1829d37a282029d9843522e9dba04",
+      "names": [
+        "the verdict times a venue reported"
+      ]
     }
   },
   "termbase_migrations": {
@@ -436,6 +443,13 @@
       "names": [
         "operations by project and kind"
       ]
+    },
+    "6": {
+      "description": "operations a venue sent",
+      "identity": "38fbc83758bffd79b08fabeb64ae2611",
+      "names": [
+        "operations a venue sent"
+      ]
     }
   },
   "workspace_registry_migrations": {
@@ -478,6 +492,13 @@
       "identity": "d825efeb81b0ac097ffdd9a576cb147d",
       "names": [
         "admitted markers read from a governing remote"
+      ]
+    },
+    "3": {
+      "description": "segments this workspace pushed",
+      "identity": "023b56846f2a5c0ef49665d5dc19f462",
+      "names": [
+        "segments this workspace pushed"
       ]
     }
   }

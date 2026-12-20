@@ -39,9 +39,9 @@ See [the developer route](/cli/overview) for the full command set.
 Hosted workspaces meter AI work in credits: paid plans have a monthly
 allowance, and every workspace receives a one-time grant of trial credits at
 creation. When the spendable balance is used up, only **AI operations** are
-blocked. A run holds the work it could not draft, shows **Out of credits**, and
-starts again on its own once credits are available; see
-[Run states](/server/runs#held-work). An AI action you start yourself, such as
+blocked. The run shows **Out of credits** and keeps the remaining work
+[on hold](/server/runs#held-work) until credits are available.
+An AI action you start yourself, such as
 an AI quality check, returns an error that says the credits are used up.
 Everything that does not call an AI provider keeps working: browsing content,
 editing by hand, running content memory lookups, pushing, and pulling.
@@ -65,7 +65,7 @@ runs without the billing pipeline and imposes no credit limit). See
 
 When three drafts of a file in one language still leave work owed, the runs
 stop drafting that file in that language. The run parks with **Needs a
-person**, and the rest of the stream keeps converging. A change to the file's
+person**, and the rest of the stream keeps catching up. A change to the file's
 source, or a translation a person writes, returns the file to the runs.
 
 The cause can also be on the platform's side, such as a drafting fault that a

@@ -24,11 +24,21 @@ type PushTermsOutcome struct {
 	// the same operations, so ChangesetID names that one and nothing new was
 	// proposed.
 	ChangesetUnchanged bool `json:"changeset_unchanged,omitempty"`
+	// KeepsIDs reports that the venue holds every concept and relation the
+	// push edited directly under the id the push names, except those in
+	// Suggested. A venue that does not report it may hold them under others.
+	KeepsIDs bool `json:"keeps_ids,omitempty"`
+	// Suggested names the concepts and relations whose edit waits as a
+	// suggestion, so the venue's terms do not hold it.
+	Suggested []string `json:"suggested,omitempty"`
+	// Waiting names the governed terms whose change waits for review in
+	// ChangesetID: the change takes effect when the change-set merges.
+	Waiting []string `json:"waiting,omitempty"`
 }
 
 // Empty reports whether the terminology part did nothing.
 func (o *PushTermsOutcome) Empty() bool {
-	return o == nil || (o.ConceptsApplied == 0 && o.RelationsApplied == 0 && o.ConceptsProposed == 0)
+	return o == nil || (o.ConceptsApplied == 0 && o.RelationsApplied == 0 && o.ConceptsProposed == 0 && len(o.Waiting) == 0)
 }
 
 // PushLedgerOutcome is what the context ledger part of a push did.
@@ -53,7 +63,50 @@ type PushParts struct {
 	// they were: a project's voice lives on the venue once it is there, and
 	// people edit it there. A profile the venue does not hold is created.
 	VoiceLeft []string `json:"voice_left,omitempty"`
+	// Retired names, in path order, the files this push found gone from the
+	// source. The venue hides them and keeps their translations. Returned
+	// names the files it had retired earlier that this push brought back.
+	Retired  []string `json:"retired,omitempty"`
+	Returned []string `json:"returned,omitempty"`
+	// Outside is what the venue holds that no pattern of the recipe mentions:
+	// files of a pattern or collection that left the recipe, and items made on
+	// the venue or by a connector. The push left them as they were. Nil when
+	// there are none, and for a push of named paths.
+	Outside *PushOutside `json:"outside_recipe,omitempty"`
+}
+
+// PushOutside counts the items outside the recipe and names the first of them
+// in path order.
+type PushOutside struct {
+	Count int      `json:"count"`
+	Items []string `json:"items"`
+}
+
+// outsideNamed bounds how many items PushOutside names. Each push records it,
+// and a project filled by a connector may hold thousands.
+const outsideNamed = 20
+
+// OutsideOf returns the items of held that no pattern of scope mentions and
+// declared does not have, or nil when there are none.
+func OutsideOf(held, declared Tree, scope Scope) *PushOutside {
+	out := &PushOutside{}
+	for _, p := range held.paths() {
+		if _, ok := declared[p]; ok || scope.Mentions(p) {
+			continue
+		}
+		out.Count++
+		if len(out.Items) < outsideNamed {
+			out.Items = append(out.Items, p)
+		}
+	}
+	if out.Count == 0 {
+		return nil
+	}
+	return out
 }
 
 // Empty reports whether the push carried none of its parts.
-func (p PushParts) Empty() bool { return p.Terms == nil && p.Ledger == nil && len(p.VoiceLeft) == 0 }
+func (p PushParts) Empty() bool {
+	return p.Terms == nil && p.Ledger == nil && len(p.VoiceLeft) == 0 &&
+		len(p.Retired) == 0 && len(p.Returned) == 0 && p.Outside == nil
+}

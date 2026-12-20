@@ -24,6 +24,9 @@ func (s *PostgresStore) CreateStream(ctx context.Context, st *platstore.Stream) 
 	if st.Name == "" {
 		return errors.New("stream name cannot be empty")
 	}
+	if platstore.ReservedStream(st.Name) || platstore.ReservedStream(st.Parent) {
+		return platstore.ErrReservedStream
+	}
 	// "main" can now be created explicitly (e.g. during project setup).
 	if st.Visibility == "" {
 		st.Visibility = platstore.StreamPublic
@@ -78,11 +81,16 @@ func (s *PostgresStore) CreateStream(ctx context.Context, st *platstore.Stream) 
 //
 // mintID marks globally keyed rows that need new IDs. Items and blocks
 // preserve IDs so they can be compared with their parent stream.
+//
+// where narrows the rows copied. A retired item's row and its decisions stay
+// on main alone: its content is not there to copy, and a branch that held the
+// row would list a file nobody has.
 var branchStreamCopies = []struct {
 	table, columns, stamp string
 	mintID                bool
+	where                 string
 }{
-	{table: "items", columns: "id, project_id, name, format, item_type, block_index, preview_html, properties, collection_id, created_at", stamp: "updated_at"},
+	{table: "items", columns: "id, project_id, name, format, item_type, block_index, preview_html, properties, collection_id, created_at", stamp: "updated_at", where: itemIsLive},
 	{table: "blocks", columns: "id, project_id, item_name, item_id, source_id, name, type, mime_type, translatable, " +
 		"content_hash, context_hash, source_revision, source_json, overlays, word_count, properties, owner_id, access, stored_at", stamp: "updated_at"},
 	{table: "translations", columns: "project_id, block_id, locale, text, target_json, provider, metadata", stamp: "updated_at"},
@@ -90,7 +98,8 @@ var branchStreamCopies = []struct {
 	{table: "overlays_ext", columns: "project_id, block_id, kind, payload", stamp: "updated_at"},
 	{table: "pre_reviews", columns: "project_id, block_id, locale, score, reviewer, reasons, revision, created_at"},
 	{table: "unit_decisions", columns: "project_id, item_id, item_name, unit, variant, status, " +
-		"revision, basis, review_state, decided_by, decided_at, note, parked, assignee, governing_fingerprint, updated", stamp: "updated_at"},
+		"revision, basis, review_state, decided_by, decided_at, note, parked, assignee, governing_fingerprint, updated, verdict_at", stamp: "updated_at",
+		where: decisionOnLiveItem},
 }
 
 // branchStreamContent copies one stream's content into another, ids intact.
@@ -114,6 +123,9 @@ func branchStreamContent(ctx context.Context, ex Execer, projectID, from, to str
 		}
 		q := fmt.Sprintf(`INSERT INTO %s (%s) SELECT %s FROM %s WHERE project_id = $%d AND stream = $%d`,
 			c.table, cols, sel, c.table, next, next+1)
+		if c.where != "" {
+			q += ` AND ` + c.where
+		}
 		args = append(args, projectID, from)
 		if _, err := ex.ExecContext(ctx, q, args...); err != nil {
 			return fmt.Errorf("copy %s: %w", c.table, err)
@@ -145,7 +157,7 @@ func (s *PostgresStore) CopyItemsFromParent(ctx context.Context, projectID, over
 
 	// Only the items the overlay does not hold already.
 	rows, err := tx.QueryContext(ctx,
-		`SELECT name FROM items WHERE project_id = $1 AND stream = $2 AND name = ANY($3)
+		`SELECT name FROM items WHERE project_id = $1 AND stream = $2 AND name = ANY($3) AND `+itemIsLive+`
 		 AND name NOT IN (SELECT name FROM items WHERE project_id = $1 AND stream = $4)`,
 		projectID, parent, items, overlay)
 	if err != nil {
@@ -192,6 +204,9 @@ func (s *PostgresStore) CopyItemsFromParent(ctx context.Context, projectID, over
 		}
 		q := fmt.Sprintf(`INSERT INTO %s (%s) SELECT %s FROM %s WHERE project_id = $%d AND stream = $%d AND %s`,
 			c.table, cols, sel, c.table, next, next+1, filter)
+		if c.where != "" {
+			q += ` AND ` + c.where
+		}
 		args = append(args, projectID, parent, names)
 		if _, err := tx.ExecContext(ctx, q, args...); err != nil {
 			return fmt.Errorf("copy %s into the overlay: %w", c.table, err)
@@ -283,7 +298,7 @@ func (s *PostgresStore) SetStreamProperties(ctx context.Context, projectID, stre
 		return fmt.Errorf("set stream properties: %w", err)
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		return fmt.Errorf("stream %q not found in project %s", stream, projectID)
+		return fmt.Errorf("stream %q not found in project %s: %w", stream, projectID, sql.ErrNoRows)
 	}
 	return nil
 }
@@ -329,7 +344,7 @@ func (s *PostgresStore) UpdateStream(ctx context.Context, st *platstore.Stream) 
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		return fmt.Errorf("stream %q not found in project %s", st.Name, st.ProjectID)
+		return fmt.Errorf("stream %q not found in project %s: %w", st.Name, st.ProjectID, sql.ErrNoRows)
 	}
 	return nil
 }
@@ -356,7 +371,7 @@ func (s *PostgresStore) DeleteStream(ctx context.Context, projectID, name string
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		return fmt.Errorf("stream %q not found in project %s", name, projectID)
+		return fmt.Errorf("stream %q not found in project %s: %w", name, projectID, sql.ErrNoRows)
 	}
 
 	for _, table := range storeutil.StreamScopedTables() {
@@ -438,6 +453,18 @@ func (s *PostgresStore) MergeStream(ctx context.Context, projectID, streamName s
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	// A retired item of the parent keeps its row and its decisions, unless the
+	// branch holds a file at the same path. The branch's file then takes the
+	// path, as a push that returns the file does, and the retired content stays
+	// under the reserved stream value, where a later write to the path finds
+	// it.
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE items p SET retired_at=NULL WHERE p.project_id=$1 AND p.stream=$2 AND p.retired_at IS NOT NULL
+		 AND EXISTS (SELECT 1 FROM items b WHERE b.project_id=$1 AND b.stream=$3 AND (b.name=p.name OR b.id=p.id))`,
+		projectID, parentStream, streamName); err != nil {
+		return nil, fmt.Errorf("return the items %q brings back: %w", streamName, err)
+	}
+
 	// The parent becomes the branch. Its rows go first, because a
 	// fast-forward replaces state rather than merging into it. All of it is
 	// one transaction, so a failure leaves the parent exactly as it was.
@@ -446,8 +473,14 @@ func (s *PostgresStore) MergeStream(ctx context.Context, projectID, streamName s
 			continue // the parent's history is appended to below, not replaced
 		}
 		//nolint:gosec // table is a fixed literal from storeutil, never user input
-		if _, err := tx.ExecContext(ctx,
-			`DELETE FROM `+table+` WHERE project_id=$1 AND stream=$2`, projectID, parentStream); err != nil {
+		q := `DELETE FROM ` + table + ` WHERE project_id=$1 AND stream=$2`
+		switch table {
+		case "items":
+			q += ` AND ` + itemIsLive
+		case "unit_decisions":
+			q += ` AND ` + decisionOnLiveItem
+		}
+		if _, err := tx.ExecContext(ctx, q, projectID, parentStream); err != nil {
 			return nil, fmt.Errorf("clear %s on %q: %w", table, parentStream, err)
 		}
 	}
@@ -556,7 +589,7 @@ func (s *PostgresStore) RemoveStreamMember(ctx context.Context, projectID, strea
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		return fmt.Errorf("member %s not found in stream %s/%s", userID, projectID, streamName)
+		return fmt.Errorf("member %s not found in stream %s/%s: %w", userID, projectID, streamName, sql.ErrNoRows)
 	}
 	return nil
 }
@@ -602,10 +635,10 @@ func (s *PostgresStore) LockStream(ctx context.Context, projectID, streamName, u
 	if n == 0 {
 		st, err := s.GetStream(ctx, projectID, streamName)
 		if err != nil {
-			return fmt.Errorf("stream %q not found in project %s", streamName, projectID)
+			return fmt.Errorf("lock stream %q: %w", streamName, err)
 		}
 		if st.Locked {
-			return fmt.Errorf("stream %q is already locked", streamName)
+			return fmt.Errorf("stream %q is already locked: %w", streamName, platstore.ErrStreamLocked)
 		}
 	}
 	return nil
@@ -621,7 +654,7 @@ func (s *PostgresStore) UnlockStream(ctx context.Context, projectID, streamName 
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		return fmt.Errorf("stream %q not found in project %s", streamName, projectID)
+		return fmt.Errorf("stream %q not found in project %s: %w", streamName, projectID, sql.ErrNoRows)
 	}
 	return nil
 }
@@ -689,7 +722,7 @@ func (s *PostgresStore) DeleteStreamTag(ctx context.Context, projectID, stream, 
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		return fmt.Errorf("tag %q not found on stream %s", tagName, stream)
+		return fmt.Errorf("tag %q on stream %s: %w", tagName, stream, platstore.ErrTagNotFound)
 	}
 	return nil
 }
@@ -746,7 +779,7 @@ func scanStreamTagPg(row scanner) (*platstore.StreamTag, error) {
 		&kindStr, &tag.Cursor, &metaStr, &tag.CreatedBy, &tag.CreatedAt, &tag.Snapshot)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, errors.New("stream tag not found")
+			return nil, platstore.ErrTagNotFound
 		}
 		return nil, fmt.Errorf("scan stream tag: %w", err)
 	}

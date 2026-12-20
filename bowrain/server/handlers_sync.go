@@ -2,6 +2,8 @@ package server
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -81,11 +83,11 @@ func (s *Server) HandleSyncPushInit(c *echo.Context) error {
 		return apiErr(c, http.StatusServiceUnavailable, "content store not configured")
 	}
 
-	if status, msg := s.streamKindRefusal(c.Request().Context(), req.ProjectID, req.Stream, req.Preview, req.Origin); status != 0 {
-		return apiErr(c, status, msg)
+	if r := s.streamKindRefusal(c.Request().Context(), req.ProjectID, req.Stream, req.Preview, req.Origin); r.status != 0 {
+		return r.write(c)
 	}
 
-	diffEngine := bowsync.NewDiffEngine(s.ContentStore, s.SyncCache)
+	diffEngine := bowsync.NewDiffEngine(s.ContentStore, s.SyncCache).WithVoice(s.voiceHeld)
 
 	// The model generation is checked before anything else is computed: a push
 	// that would flatten what a richer kapi wrote is refused here, so the
@@ -94,7 +96,7 @@ func (s *Server) HandleSyncPushInit(c *echo.Context) error {
 		if err := diffEngine.CheckContentModelEpoch(c.Request().Context(),
 			req.ProjectID, req.Stream, req.ContentModelEpoch); err != nil {
 			if conflict, ok := errors.AsType[*bowsync.ContentModelConflict](err); ok {
-				return apiErr(c, http.StatusConflict, conflict.Error())
+				return pushRefusal{http.StatusConflict, apiclient.PushContentModelNewerCode, conflict.Error()}.write(c)
 			}
 			return serverErr(c, err)
 		}
@@ -112,7 +114,7 @@ func (s *Server) HandleSyncPushInit(c *echo.Context) error {
 		}
 		if proj != nil {
 			if why := venue.SourceLanguageMismatch(req.SourceLanguage, proj.DefaultSourceLanguage); why != "" {
-				return apiErr(c, http.StatusConflict, why)
+				return pushRefusal{http.StatusConflict, apiclient.PushSourceLanguageCode, why}.write(c)
 			}
 		}
 	}
@@ -254,6 +256,9 @@ type pushCommitHead struct {
 	// ContentModelEpoch is the generation this push wrote, recorded on the
 	// stream now that it has been accepted.
 	ContentModelEpoch int `json:"content_model_epoch"`
+	// WholeRecipe says the scope is the recipe's own rather than the paths
+	// of a scoped push.
+	WholeRecipe bool `json:"whole_recipe,omitempty"`
 
 	// Terms is the terminology part (host/venue/client.TermsEdits), checked
 	// here and applied by the worker in the push's transaction. TermsAuthor
@@ -341,8 +346,8 @@ func (s *Server) HandleSyncPushCommit(c *echo.Context) error {
 
 	// A stream keeps its kind: a preview lands only in an overlay, and an
 	// overlay takes nothing else.
-	if status, msg := s.pushStreamRefusal(c.Request().Context(), &manifest, parts); status != 0 {
-		return apiErr(c, status, msg)
+	if r := s.pushStreamRefusal(c.Request().Context(), &manifest, parts); r.status != 0 {
+		return r.write(c)
 	}
 
 	// The compare-and-swap, before anything is stored or queued.
@@ -375,7 +380,8 @@ func (s *Server) HandleSyncPushCommit(c *echo.Context) error {
 		return apiErr(c, http.StatusRequestEntityTooLarge, fmt.Sprintf("upload budget exceeded: %d bytes > %d bytes max", totalBytes, maxPushBytes))
 	}
 
-	// Every chunk the manifest names must already be a blob this server stored.
+	// Every chunk the manifest names must already be a blob this server
+	// stored, staged for the project's workspace (staging.ChunkKey).
 	//
 	// The check runs for every blob store, ChunkedBlobStore included.
 	// HandleSyncProxyChunkUpload stores every proxied chunk through
@@ -383,8 +389,15 @@ func (s *Server) HandleSyncPushCommit(c *echo.Context) error {
 	// staging methods have no caller. On the self-hosted local store this is
 	// the only check between a client-supplied hash and the worker that
 	// resolves it.
+	chunkKey, err := s.chunkKeys(c)
+	if err != nil {
+		return err
+	}
 	for _, chunk := range manifest.Chunks {
-		exists, err := s.BlobStore.Exists(c.Request().Context(), chunk.Hash)
+		if !isContentHash(chunk.Hash) {
+			return apiErr(c, http.StatusBadRequest, fmt.Sprintf("chunk %d: hash is not a sha256 digest", chunk.Index))
+		}
+		exists, err := s.BlobStore.Exists(c.Request().Context(), chunkKey(chunk.Hash))
 		if err != nil || !exists {
 			return apiErr(c, http.StatusBadRequest, fmt.Sprintf("chunk %d (hash %s) not found in storage", chunk.Index, chunk.Hash))
 		}
@@ -573,7 +586,7 @@ func (s *Server) pushGovernanceFor(ctx context.Context, pushID string) *venue.Pu
 		return nil
 	}
 	var report venue.PushGovernance
-	if json.Unmarshal([]byte(raw), &report) != nil || report.Empty() {
+	if json.Unmarshal([]byte(raw), &report) != nil || (report.Empty() && len(report.Verdicts) == 0) {
 		return nil
 	}
 	return &report
@@ -607,11 +620,18 @@ func (s *Server) HandleSyncProxyChunkUpload(c *echo.Context) error {
 		return apiErr(c, http.StatusRequestEntityTooLarge, "chunk too large")
 	}
 
-	// Store the chunk under its content hash so the worker can retrieve it with
-	// BlobStore.Download(hash). The hash matches the client's commit manifest.
-	// The route's uploadId and chunkIndex do not determine the storage key.
+	// Store the chunk under the project's staging key for its content hash,
+	// where the commit and the worker look for it. The hash matches the
+	// client's commit manifest. The route's uploadId and chunkIndex do not
+	// determine the storage key.
+	chunkKey, err := s.chunkKeys(c)
+	if err != nil {
+		return err
+	}
+	sum := sha256.Sum256(data)
 	if _, err := s.BlobStore.Upload(c.Request().Context(), data, storage.UploadOptions{
 		ContentType: "application/octet-stream",
+		Key:         chunkKey(hex.EncodeToString(sum[:])),
 	}); err != nil {
 		return serverErr(c, err)
 	}
@@ -1016,6 +1036,11 @@ func (s *Server) HandleSyncPushStatus(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, err)
 	}
+	// The permission above is for the project in the path, so only that
+	// project's jobs answer. Another project's push reads as an unknown one.
+	jobList = slices.DeleteFunc(jobList, func(j *jobs.TranslationJob) bool {
+		return j.ProjectID != c.Param("id")
+	})
 
 	total := len(jobList)
 	completed := 0
@@ -1050,6 +1075,10 @@ func (s *Server) HandleSyncPushStatus(c *echo.Context) error {
 	if reason != "" {
 		resp["reason"] = reason
 	}
+	// The reports below are read by push id alone, off the job row.
+	if total == 0 {
+		return c.JSON(http.StatusOK, resp)
+	}
 	// What the push's review gate did not accept. The producer polls this
 	// endpoint until the ingest lands, so it is where a refusal decided in
 	// the worker reaches the person who ran `kapi push`.
@@ -1067,6 +1096,17 @@ func (s *Server) HandleSyncPushStatus(c *echo.Context) error {
 		}
 		if len(parts.VoiceLeft) > 0 {
 			resp["voice_left"] = parts.VoiceLeft
+		}
+		// The files the push found gone, those that came back, and the
+		// items the recipe does not mention.
+		if len(parts.Retired) > 0 {
+			resp["retired"] = parts.Retired
+		}
+		if len(parts.Returned) > 0 {
+			resp["returned"] = parts.Returned
+		}
+		if parts.Outside != nil {
+			resp["outside_recipe"] = parts.Outside
 		}
 	}
 	return c.JSON(http.StatusOK, resp)

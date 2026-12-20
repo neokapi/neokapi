@@ -225,7 +225,7 @@ memory reuse, then AI translation, then the bound checks, looping until each
 locale clears its ship gate or waits for review by a person. `kapi merge` writes the
 per-locale catalogs the recipe maps. `kapi status` reports the coverage per
 locale without running anything, and `kapi run <flow>` runs one named flow for a
-single pass. See [Convergence](/kapi/convergence), [Flows](/framework/flows) and
+single pass. See [The kapi loop](/kapi/convergence), [Flows](/framework/flows) and
 the [project file reference](/reference/project-file).
 
 ## Drive it from Claude {#drive-it-from-claude}

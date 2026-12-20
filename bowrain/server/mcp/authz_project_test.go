@@ -43,10 +43,6 @@ func callAs(userID string) *mcp.CallToolRequest {
 // never reached the connector.
 type recordingConnectors struct{ projects []string }
 
-func (r *recordingConnectors) GetConnector(string, string) (connector.IntegrationConnector, error) {
-	return nil, nil
-}
-
 func (r *recordingConnectors) Fetch(_ context.Context, _, _, projectID string, _ connector.FetchOptions) ([]*connector.ContentItem, error) {
 	r.projects = append(r.projects, projectID)
 	return nil, nil
@@ -373,11 +369,11 @@ func TestAuthorizeProject_WithoutMembershipChecker(t *testing.T) {
 // checker says the deployment has tenants at all.
 func TestAuthorizeProject_NoContentStoreFailsClosed(t *testing.T) {
 	guarded := &MCPServer{membership: &fakeMembership{members: map[string]bool{tenantOwn + "/" + tenantUser: true}}}
-	_, err := guarded.authorizeProject(t.Context(), callAs(tenantUser), "p1")
+	_, _, err := guarded.authorizeProject(t.Context(), toolCall(callAs(tenantUser), "get_project"), "p1")
 	require.ErrorIs(t, err, ErrProjectNotFound)
 
 	open := &MCPServer{}
-	got, err := open.authorizeProject(t.Context(), nil, "p1")
+	_, got, err := open.authorizeProject(t.Context(), toolCall(nil, "get_project"), "p1")
 	require.NoError(t, err)
 	assert.Equal(t, "p1", got)
 }
@@ -387,11 +383,11 @@ func TestAuthorizeProject_NoContentStoreFailsClosed(t *testing.T) {
 func TestAuthorizeOptionalProject_EmptyPassesThrough(t *testing.T) {
 	f := newTenantFixture(t)
 
-	got, err := f.ms.authorizeOptionalProject(t.Context(), callAs(tenantUser), "")
+	_, got, err := f.ms.authorizeOptionalProject(t.Context(), toolCall(callAs(tenantUser), "list_flows"), "")
 	require.NoError(t, err)
 	assert.Empty(t, got)
 
-	_, err = f.ms.authorizeProject(t.Context(), callAs(tenantUser), "")
+	_, _, err = f.ms.authorizeProject(t.Context(), toolCall(callAs(tenantUser), "get_project"), "")
 	require.ErrorIs(t, err, ErrProjectNotFound, "a required project_id may not be empty")
 
 	_, out, err := f.ms.handleListFlows(t.Context(), callAs(tenantUser), listFlowsInput{})

@@ -45,9 +45,8 @@ func findCmd(t *testing.T, parent *cobra.Command, name string) *cobra.Command {
 	return nil
 }
 
-// The no-shadowing rule: a plugin command colliding with a built-in never
-// takes the top-level verb — the built-in keeps it, and the plugin's version
-// is reachable only under the plugin group.
+// The built-in keeps the top-level verb. The plugin's version stays
+// available under its group.
 func TestAttachCommands_builtinAlwaysWins(t *testing.T) {
 	host := pluginhost.NewHost([]*pluginhost.Plugin{commandPlugin("bowrain", "bowrain",
 		manifest.Command{Name: "config", Short: "bowrain config"},
@@ -179,4 +178,87 @@ func TestContributionEngaged(t *testing.T) {
 	assert.False(t, contributionEngaged(&cobra.Command{Use: "x"}, anyFlag))
 	require.NoError(t, cmd.Flags().Set("anonymous", "true"))
 	assert.True(t, contributionEngaged(cmd, anyFlag))
+}
+
+func TestContributionOwnsItsFlags(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		flag manifest.FlagSpec
+	}{
+		{"built-in", manifest.FlagSpec{Name: "name", Type: "string"}},
+		{"persistent", manifest.FlagSpec{Name: "config", Type: "string"}},
+		{"built-in shorthand", manifest.FlagSpec{Name: "new", Short: "n", Type: "string"}},
+		{"persistent shorthand", manifest.FlagSpec{Name: "new", Short: "c", Type: "string"}},
+		{"help shorthand", manifest.FlagSpec{Name: "new", Short: "h", Type: "bool"}},
+		{"invalid shorthand", manifest.FlagSpec{Name: "new", Short: "zz", Type: "bool"}},
+		{"duplicate name", manifest.FlagSpec{Name: "destination", Type: "string"}},
+		{"duplicate shorthand", manifest.FlagSpec{Name: "new", Short: "d", Type: "string"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := &cobra.Command{Use: "kapi", SilenceErrors: true, SilenceUsage: true}
+			root.PersistentFlags().StringP("config", "c", "", "")
+			var got string
+			cmd := &cobra.Command{Use: "init", RunE: func(c *cobra.Command, _ []string) error {
+				got, _ = c.Flags().GetString("name")
+				return nil
+			}}
+			cmd.Flags().StringP("name", "n", "", "")
+			root.AddCommand(cmd)
+			p := contribPlugin("example", manifest.CommandContribution{
+				Command: "init", Handler: "connect", EngageWhen: tc.flag.Name,
+				Flags: []manifest.FlagSpec{{Name: "destination", Short: "d", Type: "string"}, tc.flag},
+			})
+			var warnings []string
+			AttachContributions(root, pluginhost.NewHost([]*pluginhost.Plugin{p}, nil), func(s string) { warnings = append(warnings, s) })
+			root.SetArgs([]string{"init", "--name", "Help", "--config", "config.yaml"})
+			require.NoError(t, root.ExecuteContext(t.Context()))
+			assert.Equal(t, "Help", got)
+			require.Len(t, warnings, 1)
+			assert.Contains(t, warnings[0], "example")
+			assert.Nil(t, cmd.Flags().Lookup("destination"))
+		})
+	}
+}
+
+func TestContributionOnlyExtendsBuiltins(t *testing.T) {
+	root := &cobra.Command{Use: "kapi"}
+	owner := commandPlugin("owner", "", manifest.Command{Name: "inspect"})
+	other := contribPlugin("other", manifest.CommandContribution{
+		Command: "inspect", Handler: "connect",
+		Flags: []manifest.FlagSpec{{Name: "destination", Type: "string"}},
+	})
+	host := pluginhost.NewHost([]*pluginhost.Plugin{owner, other}, nil)
+	AttachCommands(root, host, nil)
+	var warnings []string
+	AttachContributions(root, host, func(s string) { warnings = append(warnings, s) })
+	require.Len(t, warnings, 1)
+	assert.Nil(t, findCmd(t, root, "inspect").Flags().Lookup("destination"))
+}
+
+// A string flag declared with optional_value is forwarded with the value after
+// `=`, with the command's first argument when written `--flag value`, and
+// empty when given alone, so the handler picks its default.
+func TestForwardFlag_OptionalValue(t *testing.T) {
+	spec := manifest.FlagSpec{Name: "server", Type: "string", OptionalValue: true}
+	for _, tc := range []struct {
+		args []string
+		want []string
+	}{
+		{[]string{"--server"}, []string{"--server="}},
+		{[]string{"--server", "https://bowrain.example"}, []string{"--server=https://bowrain.example"}},
+		{[]string{"--server=https://bowrain.example"}, []string{"--server=https://bowrain.example"}},
+		{[]string{"--server", "--anonymous"}, []string{"--server="}},
+	} {
+		cmd := &cobra.Command{Use: "init"}
+		registerContributedFlag(cmd.Flags(), spec)
+		cmd.Flags().Bool("anonymous", false, "")
+		require.NoError(t, cmd.ParseFlags(tc.args), tc.args)
+		assert.True(t, cmd.Flags().Changed("server"), tc.args)
+		assert.Equal(t, tc.want, forwardFlag(cmd, spec), tc.args)
+	}
+
+	plain := manifest.FlagSpec{Name: "server", Type: "string"}
+	cmd := &cobra.Command{Use: "init"}
+	registerContributedFlag(cmd.Flags(), plain)
+	require.Error(t, cmd.ParseFlags([]string{"--server"}), "a flag without optional_value needs its value")
 }

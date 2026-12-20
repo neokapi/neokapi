@@ -43,6 +43,8 @@ type loggedConnectorCall struct {
 	ListsUnwritten bool `json:"lists_unwritten,omitempty"`
 	// Stream is the stream push or pull was asked to act on.
 	Stream string `json:"stream,omitempty"`
+	// Collections are the collections a pull was limited to.
+	Collections []string `json:"collections,omitempty"`
 }
 
 // connectorRoute is a Mode-C plugin with the generic source-connector
@@ -547,4 +549,73 @@ func TestPullRouteListsTheUnwrittenTranslations(t *testing.T) {
 			assert.True(t, calls[0].ListsUnwritten, "kapi tells the daemon that it prints the list")
 		})
 	}
+}
+
+// TestPushRoutePrintsJSON pins `kapi push --json`: the route prints the
+// daemon's JSON report and no text. A daemon older than that report answers
+// with its counts, and the route prints those as JSON.
+func TestPushRoutePrintsJSON(t *testing.T) {
+	buildFakeDaemon(t)
+	proj := writeConnectorProject(t, filepath.Join(t.TempDir(), "proj"))
+	for _, tc := range []struct{ name, report, want string }{
+		{"the report", `{"blocks_pushed":1,"items_retired":1,"retired_items":["gone.json"]}`,
+			`{"blocks_pushed":1,"items_retired":1,"retired_items":["gone.json"]}`},
+		{"a daemon without one", "",
+			`{"blocks_pushed":0,"blocks_uploaded":0,"word_count":0,"files_scanned":0,"ingest":"","stream":"main"}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("KAPI_NO_PROJECT", "")
+			t.Setenv("KAPI_PROJECT", "")
+			t.Setenv("FAKE_DAEMON_PUSH_JSON", tc.report)
+			r := newConnectorRoute(t)
+			var err error
+			out := stdoutOf(t, func() { err = r.dispatch(t, "push", "-p", proj, "--json") })
+			require.NoError(t, err)
+			assert.JSONEq(t, tc.want, out)
+		})
+	}
+}
+
+// TestPullRouteLimitsThePullToCollections pins `kapi pull --collection`: the
+// route passes each named collection to the daemon, and --json lists the
+// items the pull skipped. A daemon that does not name the feature is refused
+// before it pulls, because it would pull every collection.
+func TestPullRouteLimitsThePullToCollections(t *testing.T) {
+	buildFakeDaemon(t)
+	proj := writeConnectorProject(t, filepath.Join(t.TempDir(), "proj"))
+	t.Setenv("KAPI_NO_PROJECT", "")
+	t.Setenv("KAPI_PROJECT", "")
+	t.Setenv("FAKE_DAEMON_UNWRITTEN", "")
+	t.Setenv("FAKE_DAEMON_HELD", "")
+	t.Setenv("FAKE_DAEMON_LEVEL", "")
+
+	t.Run("the collections reach the daemon and --json lists the skips", func(t *testing.T) {
+		t.Setenv("FAKE_DAEMON_SKIPPED", `[{"item":"app/i18n/home.json","language":"fr","collection":"app","reason":"pattern_matched_no_file"}]`)
+		r := newConnectorRoute(t)
+		var err error
+		out := stdoutOf(t, func() {
+			err = r.dispatch(t, "pull", "-p", proj, "--collection", "docs", "--collection", "site", "--json")
+		})
+		require.NoError(t, err)
+		var got struct {
+			Skipped []connector.SkippedItem `json:"skipped"`
+		}
+		require.NoError(t, json.Unmarshal([]byte(out), &got), out)
+		assert.Equal(t, []connector.SkippedItem{
+			{Item: "app/i18n/home.json", Language: "fr", Collection: "app", Reason: connector.SkipNoMatch},
+		}, got.Skipped)
+		calls := r.calls(t)
+		require.NotEmpty(t, calls)
+		assert.Equal(t, []string{"docs", "site"}, calls[len(calls)-1].Collections)
+	})
+
+	t.Run("an old daemon is refused before it pulls", func(t *testing.T) {
+		t.Setenv("FAKE_DAEMON_FEATURES", "push.preview")
+		r := newConnectorRoute(t)
+		err := r.dispatch(t, "pull", "-p", proj, "--collection", "docs")
+		require.ErrorContains(t, err, "the plugin serving it predates --collection")
+		for _, c := range r.calls(t) {
+			assert.NotEqual(t, "Pull", c.RPC, "the daemon was asked to pull")
+		}
+	})
 }

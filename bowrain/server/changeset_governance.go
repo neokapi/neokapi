@@ -5,7 +5,8 @@ import (
 
 	"github.com/labstack/echo/v5"
 
-	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	"github.com/neokapi/neokapi/bowrain/admission"
+	"github.com/neokapi/neokapi/bowrain/auth"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
 )
 
@@ -63,7 +64,7 @@ func onBehalfOf(c *echo.Context) string {
 // governed change-set. It is the same gate HandleApproveChangeSet applies to
 // the caller, so "eligible reviewer" means the same thing on both sides of the
 // question.
-const reviewPermission = platauth.PermManageVoice
+const reviewPermission = admission.ReviewPermission
 
 // soloReviewOverride reports whether actor may review their own change-set
 // because there is nobody else in the workspace who could.
@@ -84,13 +85,13 @@ const reviewPermission = platauth.PermManageVoice
 // Deny rules are likewise not consulted, which can only overcount eligible
 // reviewers — and overcounting withholds the override, which is the safe
 // direction to be wrong in.
-func (s *Server) soloReviewOverride(ctx context.Context, wsID, actor string, cs *knowledge.ChangeSet) bool {
+func (s *Server) soloReviewOverride(ctx context.Context, wsID, actor string, cs *knowledge.ChangeSet, ops []knowledge.ChangeSetOp, also ...string) bool {
 	if s.AuthStore == nil || wsID == "" || actor == "" || cs == nil {
 		return false
 	}
 	// Only ever relevant to a self-review. A machine-authored change-set never
 	// reaches here: its author is "tool/<name>", which no user ID equals.
-	if actor != cs.CreatedBy {
+	if !knowledge.AuthoredBy(*cs, ops, actor, also...) {
 		return false
 	}
 	return s.soleReviewer(ctx, wsID, actor)
@@ -100,37 +101,5 @@ func (s *Server) soloReviewOverride(ctx context.Context, wsID, actor string, cs 
 // holds the review permission, which is when the owner may review their own
 // work. It fails closed, as soloReviewOverride describes.
 func (s *Server) soleReviewer(ctx context.Context, wsID, actor string) bool {
-	if s.AuthStore == nil || wsID == "" || actor == "" {
-		return false
-	}
-	membership, err := s.AuthStore.GetMembership(ctx, wsID, actor)
-	if err != nil || membership == nil || membership.Role != platauth.RoleOwner {
-		return false
-	}
-
-	members, err := s.AuthStore.ListMembers(ctx, wsID)
-	if err != nil {
-		return false
-	}
-	for _, m := range members {
-		if m == nil || m.UserID == actor {
-			continue
-		}
-		if s.memberCanReview(ctx, wsID, m) {
-			return false
-		}
-	}
-	return true
-}
-
-// memberCanReview reports whether a workspace member holds the review
-// permission, honoring a per-workspace override of their role's defaults — the
-// same resolution order resolveWorkspacePermissions applies to a live request,
-// so a member who could review cannot be missed here.
-func (s *Server) memberCanReview(ctx context.Context, wsID string, m *platauth.Membership) bool {
-	if perms, ok, err := s.AuthStore.GetWorkspaceRoleOverride(ctx, wsID, m.Role); err == nil && ok {
-		return perms.Has(reviewPermission)
-	}
-	resolved := platauth.DefaultPermissionsForRole(m.Role)
-	return resolved != nil && resolved.Permissions.Has(reviewPermission)
+	return auth.SoleReviewer(ctx, s.AuthStore, wsID, actor, reviewPermission)
 }

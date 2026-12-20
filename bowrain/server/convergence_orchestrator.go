@@ -314,7 +314,15 @@ func (s *Server) startOnPushRun(ev platev.Event, trigger string) error {
 	if !s.convergesOnPush(ctx, proj, ev.Data["stream"]) {
 		slog.Info("convergence: on-push skipped",
 			"reason", "policy is manual", "project", ev.ProjectID, "policy", proj.ConvergePolicy)
-		return nil // manual: no run
+		// A manual project starts no run, but the push still marks the
+		// items it changed: the next run a member starts derives those
+		// items alone and clears their rows, rather than the whole stream.
+		// The reconciler takes only streams of projects that converge on
+		// push, so the marks start nothing.
+		return s.actOnce(convergeOnPushGroup, ev, func() error {
+			s.convergence.markWork(ctx, ev.ProjectID, ev.Data["stream"], pushWork(ev.Data)...)
+			return nil
+		})
 	}
 	// The push event names the stream its content landed on; the run it
 	// triggers derives and produces on that same stream.
@@ -536,7 +544,7 @@ func (o *convergenceOrchestrator) runSettleSource(ctx context.Context, run *bsto
 	} else {
 		// A view settles the items it derives as it reads them.
 		run.BlockedOnSource += res.BlockedOnSource
-		message = fmt.Sprintf("Settled the source of %d item(s): %d block(s) checked, %d below translate_after %q.",
+		message = fmt.Sprintf("Settled the source of %d item(s) in this run, not the whole project: %d block(s) checked, %d below translate_after %q.",
 			len(items), res.Total, res.BlockedOnSource, res.Level)
 	}
 	emit.Emit(convergence.Event{
@@ -877,7 +885,7 @@ func (o *convergenceOrchestrator) deriveFunc(projectID, stream string, localeFil
 		// Their shortfall still counts, so the language reports what it
 		// lacks, but their targets are a person's to check.
 		checks := o.newDerivePointChecks(ctx, proj, stream)
-		needsPerson := o.needsPerson(ctx, projectID, stream, stats, basis, checks)
+		needsPerson := o.needsPerson(ctx, projectID, stream, stats, basis)
 
 		// A view of some items derives those items alone. Blocks stored
 		// without an item are seen only by a whole-stream derive.
@@ -920,7 +928,14 @@ func (o *convergenceOrchestrator) deriveFunc(projectID, stream string, localeFil
 				toCheck = append(toCheck, loc)
 			}
 		}
-		failing, err := countFailingBlocks(ctx, s.ContentStore, projectID, runStream(stream), toCheck, needsPerson.skip, checks)
+		var changedOnly []model.LocaleID
+		for _, loc := range locales {
+			if !slices.Contains(toCheck, loc) {
+				changedOnly = append(changedOnly, loc)
+			}
+		}
+		redrafts := o.newRedraftsOwed(ctx, projectID, stream)
+		failing, err := countFailingBlocks(ctx, s.ContentStore, projectID, runStream(stream), toCheck, changedOnly, needsPerson.skip, checks, redrafts)
 		if err != nil {
 			return convergence.PassState{}, fmt.Errorf("load blocks for checks: %w", err)
 		}
@@ -950,9 +965,11 @@ func (o *convergenceOrchestrator) deriveFunc(projectID, stream string, localeFil
 				pending = append(pending, l)
 			}
 		}
-		newlyOwed := 0
+		// A failing model draft not yet drafted again against its source is
+		// owed that redraft, which the next pass makes.
+		newlyOwed := redrafts.count()
 		if vw != nil {
-			newlyOwed = o.markRecheckFailures(ctx, vw, failing.byLocaleName())
+			newlyOwed += o.markRecheckFailures(ctx, vw, failing.byLocaleName())
 			owed, unnamed := owedItems(pending, stats, basis, failing.byItem)
 			// A language short of full coverage was not checked, so its
 			// failing translations are not counted above. The items an
@@ -1069,6 +1086,7 @@ func (o *convergenceOrchestrator) deriveItems(
 
 	// The checks, one item's blocks at a time.
 	failing := map[string]map[string]int{} // locale → item → failing blocks
+	redrafts := o.newRedraftsOwed(ctx, projectID, stream)
 	items := make([]string, 0, len(toCheck))
 	for item := range toCheck {
 		items = append(items, item)
@@ -1085,6 +1103,7 @@ func (o *convergenceOrchestrator) deriveItems(
 					}
 					for _, loc := range toCheck[item] {
 						if checks.fails(ctx, item, sb.Block, loc) {
+							redrafts.note(ctx, checks, sb, loc)
 							l := string(loc)
 							if failing[l] == nil {
 								failing[l] = map[string]int{}
@@ -1121,7 +1140,7 @@ func (o *convergenceOrchestrator) deriveItems(
 			pending = append(pending, l)
 		}
 	}
-	newlyOwed := o.markRecheckFailures(ctx, vw, failing)
+	newlyOwed := redrafts.count() + o.markRecheckFailures(ctx, vw, failing)
 	vw.derivedAs(false, localeNames(locales), allLocales, owed, false)
 	return convergence.PassState{
 		Pending:       pending,
@@ -1197,20 +1216,33 @@ func blockCoverage(
 //
 // Batched, and every locale answered in the one walk: the counts per locale and
 // per item are all that outlives a batch.
+//
+// The locales of changedOnly are below full coverage, so the checks do not run
+// there. A model's draft there that changed text its source keeps as written
+// (jobs.ChangedProtectedText) still counts against its item, by item only, so
+// the item is owed a job that drafts it again; the locale's count is left to
+// the checks.
 func countFailingBlocks(
 	ctx context.Context,
 	cs platstore.ContentStore,
 	projectID, stream string,
-	locales []model.LocaleID,
+	locales, changedOnly []model.LocaleID,
 	excluded func(item string, loc model.LocaleID) bool,
 	checks *derivePointChecks,
+	redrafts *redraftsOwed,
 ) (failingCounts, error) {
 	out := failingCounts{
 		byLocale: make(map[model.LocaleID]int, len(locales)),
 		byItem:   map[model.LocaleID]map[string]int{},
 	}
-	if len(locales) == 0 {
+	if len(locales) == 0 && len(changedOnly) == 0 {
 		return out, nil
+	}
+	countItem := func(loc model.LocaleID, item string) {
+		if out.byItem[loc] == nil {
+			out.byItem[loc] = map[string]int{}
+		}
+		out.byItem[loc][item]++
 	}
 	for _, loc := range locales {
 		out.byLocale[loc] = 0
@@ -1232,11 +1264,17 @@ func countFailingBlocks(
 						continue
 					}
 					if checks.fails(ctx, sb.ItemName, sb.Block, loc) {
+						redrafts.note(ctx, checks, sb, loc)
 						out.byLocale[loc]++
-						if out.byItem[loc] == nil {
-							out.byItem[loc] = map[string]int{}
-						}
-						out.byItem[loc][sb.ItemName]++
+						countItem(loc, sb.ItemName)
+					}
+				}
+				for _, loc := range changedOnly {
+					if excluded != nil && excluded(sb.ItemName, loc) {
+						continue
+					}
+					if jobs.ChangedProtectedText(sb.Block, loc) {
+						countItem(loc, sb.ItemName)
 					}
 				}
 			}
@@ -1392,15 +1430,15 @@ func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) f
 		// alive" run is distinguishable from a stalled one. Each translation
 		// job records how many blocks it recycled from the project's content
 		// memory and how many it sent to the AI translator. The splits are
-		// summed across the locale's jobs, so the run reports both counts
-		// instead of attributing everything to AI.
-		translated := 0
+		// summed across the locale's jobs, and every other translated block
+		// is one the store already held (passSplit).
+		var split convergence.PassProduction
 		// A run that stops while its jobs wait (canceled, failed in a
-		// sibling locale, held on the AI outage, or left for another server)
-		// takes back the jobs that never started rather than leave them for
-		// the worker. The run that comes next derives its own work from the
-		// state then. A job that escapes this, because the server crashed
-		// first, runs and drafts what its item still owes.
+		// sibling locale, or left for another server) takes back the jobs
+		// that never started rather than leave them for the worker. The run
+		// that comes next derives its own work from the state then. A job
+		// that escapes this, because the server crashed first, runs and
+		// drafts what its item still owes.
 		defer func() {
 			if ctx.Err() != nil {
 				o.holdUnstartedJobs(ctx, pushID)
@@ -1408,70 +1446,69 @@ func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) f
 		}()
 		for {
 			if err := ctx.Err(); err != nil {
-				return convergence.PassProduction{Done: translated, ViaAI: translated}, err
+				return split, err
 			}
 			jobList, err := s.JobStore.ListJobsByPushID(ctx, pushID)
 			if err != nil {
-				return convergence.PassProduction{Done: translated, ViaAI: translated}, fmt.Errorf("poll jobs: %w", err)
+				return split, fmt.Errorf("poll jobs: %w", err)
 			}
 			inProgress := 0
-			viaMemory := 0
+			viaMemory, viaAI := 0, 0
 			tokens := 0
 			for _, j := range jobList {
 				viaMemory += j.ViaMemory
+				viaAI += j.ViaAI
 				tokens += j.TokensUsed
 				if j.Status != jobs.StatusCompleted && j.Status != jobs.StatusFailed {
 					inProgress++
 				}
 			}
 			passTokens = tokens
-			translated = o.localeTranslatedBlocks(ctx, proj, stream, locale)
-			// Split the reported Done across content memory/AI. The recorded viaMemory is
-			// authoritative; the remainder is attributed to AI so the counters
-			// stay consistent with Done even while a pass is still in flight.
-			doneMemory, doneAI := reconcileSplit(translated, viaMemory)
+			split = passSplit(o.localeTranslatedBlocks(ctx, proj, stream, locale), viaMemory, viaAI)
 			emit.Emit(convergence.Event{
 				Type: convergence.EventUnitProgress, Stage: convergence.StageAITranslate,
-				Pass: pass, Locale: locale, Done: translated, ViaMemory: doneMemory, ViaAI: doneAI,
+				Pass: pass, Locale: locale, Done: split.Done,
+				ViaMemory: split.ViaMemory, ViaAI: split.ViaAI, ViaDraft: split.ViaDraft,
 			})
 			// A job the platform's AI service refused means the rest of the
 			// run would meet the same refusal, and so would every later pass.
-			// Hold the work now, before the remaining queued jobs reach the
-			// service.
+			// Hold the work now. The push's queued jobs stay: each recycles
+			// what content memory holds and stops before its AI step, so the
+			// service is not asked again (jobs.refusedInBatch).
 			if stop := aiOutageStop(jobList); stop != nil {
-				o.holdUnstartedJobs(ctx, pushID)
 				o.holdWork(ctx, projectID, stream, locale, itemNames, stop.reason)
-				return convergence.PassProduction{Done: translated, ViaMemory: doneMemory, ViaAI: doneAI}, stop
+				return split, stop
 			}
 			if inProgress == 0 {
-				return convergence.PassProduction{Done: translated, ViaMemory: doneMemory, ViaAI: doneAI}, nil
+				return split, nil
 			}
 			select {
 			case <-ctx.Done():
-				return convergence.PassProduction{Done: translated, ViaMemory: doneMemory, ViaAI: doneAI}, ctx.Err()
+				return split, ctx.Err()
 			case <-time.After(convergePollInterval):
 			}
 		}
 	}
 }
 
-// reconcileSplit distributes a total translated-block count across content memory and AI
-// using the jobs' recorded split. The recorded viaMemory is trusted (capped at the
-// total so a lagging dashboard stat can't push it negative); the AI share is
-// whatever remains, so ViaMemory + ViaAI always equals Done. This keeps the "content memory N ·
-// AI M" report internally consistent even while a pass is still in flight and
-// some jobs have not yet recorded their split.
-func reconcileSplit(total, viaMemory int) (tm, ai int) {
-	if total <= 0 {
-		return 0, 0
+// passSplit says where the translated blocks of a locale came from, as
+// convergence.PassProduction counts them: ViaMemory the blocks the pass's jobs
+// recycled from content memory, ViaAI the blocks they sent to the translator,
+// and ViaDraft every other translated block, a target the store already held.
+// The jobs' counts are capped at the translated total, which a lagging
+// dashboard stat can trail, so ViaMemory + ViaAI + ViaDraft always equals Done.
+func passSplit(translated, viaMemory, viaAI int) convergence.PassProduction {
+	if translated <= 0 {
+		return convergence.PassProduction{}
 	}
-	if viaMemory > total {
-		viaMemory = total
+	viaMemory = min(max(viaMemory, 0), translated)
+	viaAI = min(max(viaAI, 0), translated-viaMemory)
+	return convergence.PassProduction{
+		Done:      translated,
+		ViaMemory: viaMemory,
+		ViaAI:     viaAI,
+		ViaDraft:  translated - viaMemory - viaAI,
 	}
-	if viaMemory < 0 {
-		viaMemory = 0
-	}
-	return viaMemory, total - viaMemory
 }
 
 // localeTranslatedBlocks returns the current translated-block count for a

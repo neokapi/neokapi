@@ -19,7 +19,7 @@ import (
 //
 // Pull merges the remote's unseen segments into the log by id and hands them
 // to the Applier. Push writes what the remote lacks as one new segment under
-// this workspace's writer id. What the workspace knows about a remote is kept
+// this workspace's writer id for the project and remote. What the workspace knows about a remote is kept
 // in the registry database per project and remote, so another remote starts
 // afresh.
 //
@@ -70,6 +70,16 @@ CREATE TABLE IF NOT EXISTS workspace_sync_admitted (
     id     TEXT NOT NULL,
     PRIMARY KEY (remote, id)
 ) WITHOUT ROWID;`,
+}, {
+	// Which segments this workspace wrote. A remote segment's name carries a
+	// writer id, and anyone who can write to the remote can choose it, so the
+	// origin of an operation is read from what this workspace recorded when a
+	// push was confirmed, never from a name. A row from before the column
+	// reads as pulled: nothing this workspace kept says otherwise, and its
+	// next push of new operations marks those.
+	Version:     3,
+	Description: "segments this workspace pushed",
+	SQL:         `ALTER TABLE workspace_sync_segments ADD COLUMN pushed INTEGER NOT NULL DEFAULT 0;`,
 }}
 
 // syncTables are the tables of the sync state, each keyed by Sync.rid.
@@ -82,6 +92,12 @@ const SegmentOps = 1000
 // CheckpointEvery is how many operations a remote may gain after its newest
 // checkpoint before a push adds another, for a fast first pull.
 const CheckpointEvery = 5000
+
+// RelistEvery is how long a pull lists only what a remote created since the
+// last pull (RemoteChanges) before it lists every name again. A position
+// cannot show that the remote's history was replaced, as a restore from a
+// backup replaces it, so the whole list is compared at this interval.
+const RelistEvery = 24 * time.Hour
 
 // Applier brings a project's stores up to date with its log, and reads and
 // writes the checkpoints a remote carries. core/projector implements it.
@@ -119,6 +135,9 @@ type SyncOptions struct {
 	// CheckpointEvery overrides CheckpointEvery; zero keeps it, a negative
 	// value never writes one.
 	CheckpointEvery int
+	// RelistEvery overrides RelistEvery; zero keeps it, a negative value
+	// lists every name on each pull.
+	RelistEvery time.Duration
 	// Judge decides which operations pulled from a remote that does not
 	// govern what it holds stand as suggestions. Such a remote carries no
 	// verdict anyone may trust (fromRemote), so the workspace judges what it
@@ -141,7 +160,13 @@ type Sync struct {
 	opts    SyncOptions
 	// rid keys the sync state: the project and the remote.
 	rid string
+	// pulled holds the segment names the last pull listed, for the push that
+	// follows it (Push), and is nil when no pull has run since the last push.
+	pulled []string
 }
+
+// Remote is the remote the sync reaches.
+func (s *Sync) Remote() Remote { return s.remote }
 
 // SyncStatus says how far this workspace and the remote are apart.
 type SyncStatus struct {
@@ -213,8 +238,13 @@ type PushReport struct {
 func (w *Workspace) NewSync(remote Remote, key ProjectKey, applier Applier, opts SyncOptions) *Sync {
 	return &Sync{
 		w: w, remote: remote, key: key, applier: applier, opts: opts,
-		rid: string(key) + " " + remote.Describe().ID(),
+		rid: syncRID(key, remote.Describe()),
 	}
+}
+
+// syncRID keys the sync state of a project with one remote.
+func syncRID(key ProjectKey, remote RemoteDescriptor) string {
+	return string(key) + " " + remote.ID()
 }
 
 // sync brings the sync state's schema up to date on first use.
@@ -231,20 +261,23 @@ func (w *Workspace) sync() (*storage.DB, error) {
 	return w.registry, nil
 }
 
-// WriterID returns the id this workspace writes its segments under, minting
-// one the first time it is asked for.
-func (w *Workspace) WriterID(ctx context.Context) (string, error) {
+// WriterID returns the id this workspace writes the project's segments under
+// on one remote, minting one the first time it is asked for. Each project and
+// remote gets an id of its own, so an id the readers of one remote project
+// see in its log names nothing this workspace writes anywhere else before it
+// pushes there.
+func (w *Workspace) WriterID(ctx context.Context, project ProjectKey, remote RemoteDescriptor) (string, error) {
+	if project == "" || remote.ID() == ":" {
+		return "", errors.New("workspace: a writer id needs a project and a remote")
+	}
 	db, err := w.sync()
 	if err != nil {
 		return "", err
 	}
-	var id string
-	err = db.QueryRowContext(ctx, `SELECT value FROM workspace_sync_meta WHERE key = 'writer'`).Scan(&id)
-	if err == nil {
-		return id, nil
-	}
-	if !errors.Is(err, sql.ErrNoRows) {
-		return "", fmt.Errorf("workspace: read the writer id: %w", err)
+	key := writerMetaKey(syncRID(project, remote))
+	id, err := heldWriterID(ctx, db, key)
+	if err != nil || id != "" {
+		return id, err
 	}
 	var raw [10]byte
 	if _, err := rand.Read(raw[:]); err != nil {
@@ -252,10 +285,30 @@ func (w *Workspace) WriterID(ctx context.Context) (string, error) {
 	}
 	id = encodeCrockford(raw[:])
 	if _, err := db.ExecContext(ctx,
-		`INSERT INTO workspace_sync_meta (key, value) VALUES ('writer', ?) ON CONFLICT(key) DO NOTHING`, id); err != nil {
+		`INSERT INTO workspace_sync_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO NOTHING`, key, id); err != nil {
 		return "", fmt.Errorf("workspace: record the writer id: %w", err)
 	}
-	if err := db.QueryRowContext(ctx, `SELECT value FROM workspace_sync_meta WHERE key = 'writer'`).Scan(&id); err != nil {
+	return heldWriterID(ctx, db, key)
+}
+
+// WriterID returns the id this workspace writes the project's segments under
+// on the sync's remote (Workspace.WriterID).
+func (s *Sync) WriterID(ctx context.Context) (string, error) {
+	return s.w.WriterID(ctx, s.key, s.remote.Describe())
+}
+
+// writerMetaKey names the sync meta row holding the writer id of one
+// project and remote (Sync.rid).
+func writerMetaKey(rid string) string {
+	return "writer/" + rid
+}
+
+// heldWriterID reads the writer id stored under key, empty when none is
+// minted.
+func heldWriterID(ctx context.Context, db *storage.DB, key string) (string, error) {
+	var id string
+	err := db.QueryRowContext(ctx, `SELECT value FROM workspace_sync_meta WHERE key = ?`, key).Scan(&id)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return "", fmt.Errorf("workspace: read the writer id: %w", err)
 	}
 	return id, nil
@@ -322,7 +375,8 @@ func (s *Sync) localKindsClause() (string, []any) {
 
 // The operations to push are the project's that travel, recorded since its
 // latest removal from the workspace (the ones before it built a context the
-// removal deleted), that the remote is not known to hold.
+// removal deleted), that do not record what the venue sent (Op.Received) and
+// that the remote is not known to hold.
 
 func (s *Sync) countToPush(ctx context.Context, db *storage.DB) (total, logged int, err error) {
 	removed, err := removalAt(ctx, db, s.key)
@@ -333,7 +387,7 @@ func (s *Sync) countToPush(ctx context.Context, db *storage.DB) (total, logged i
 	args := append([]any{contextKindPattern, string(s.key), removed}, kindArgs...)
 	args = append(args, s.rid)
 	if err := db.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(CASE WHEN o.kind LIKE ? THEN 1 ELSE 0 END), 0)
-FROM workspace_ops o WHERE o.project = ? AND o.seq > ?`+clause+`
+FROM workspace_ops o WHERE o.project = ? AND o.seq > ? AND o.received = 0`+clause+`
 AND NOT EXISTS (SELECT 1 FROM workspace_sync_known k WHERE k.remote = ? AND k.id = o.id)`, args...).Scan(&total, &logged); err != nil {
 		return 0, 0, fmt.Errorf("workspace: count operations to push: %w", err)
 	}
@@ -363,7 +417,7 @@ func (s *Sync) opsToPush(ctx context.Context, db *storage.DB) ([]Op, error) {
 	clause, kindArgs := s.localKindsClause()
 	args := append([]any{string(s.key), removed}, kindArgs...)
 	args = append(args, s.rid)
-	rows, err := db.QueryContext(ctx, `SELECT `+opColumns+` FROM workspace_ops o WHERE o.project = ? AND o.seq > ?`+clause+`
+	rows, err := db.QueryContext(ctx, `SELECT `+opColumns+` FROM workspace_ops o WHERE o.project = ? AND o.seq > ? AND o.received = 0`+clause+`
 AND NOT EXISTS (SELECT 1 FROM workspace_sync_known k WHERE k.remote = ? AND k.id = o.id) ORDER BY o.id`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("workspace: read operations to push: %w", err)
@@ -508,7 +562,11 @@ type fetched struct {
 // keeping their bytes as local blobs until a pull merges them. It returns the
 // names of every segment the remote lists.
 func (s *Sync) fetch(ctx context.Context, db *storage.DB) ([]string, error) {
-	names, err := s.remote.List(ctx, RemoteLogDir)
+	seen, err := s.seenNames(ctx, db, RemoteLogDir)
+	if err != nil {
+		return nil, err
+	}
+	names, listed, err := s.list(ctx, db, RemoteLogDir, seen)
 	if err != nil {
 		return nil, err
 	}
@@ -519,20 +577,6 @@ func (s *Sync) fetch(ctx context.Context, db *storage.DB) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	seen := map[string]bool{}
-	rows, err := db.QueryContext(ctx, `SELECT name FROM workspace_sync_segments WHERE remote = ?`, s.rid)
-	if err != nil {
-		return nil, fmt.Errorf("workspace: read sync state: %w", err)
-	}
-	for rows.Next() {
-		var name string
-		if err := rows.Scan(&name); err != nil {
-			_ = rows.Close()
-			return nil, err
-		}
-		seen[name] = true
-	}
-	_ = rows.Close()
 	var unseen []string
 	for _, name := range names {
 		if !seen[name] {
@@ -571,7 +615,158 @@ VALUES (?, ?, ?, ?, ?) ON CONFLICT(remote, name) DO NOTHING`, s.rid, name, pendi
 	if err != nil {
 		return nil, err
 	}
+	// The position covers the segments listed, so it is kept once each of
+	// them is recorded.
+	if err := s.keepListed(ctx, db, RemoteLogDir, listed); err != nil {
+		return nil, err
+	}
 	return names, nil
+}
+
+// listedAt is how far a pull has listed one directory of a remote.
+type listedAt struct {
+	// Position is what the remote lists from next (Listing.Position).
+	Position string `json:"position"`
+	// At is when every name was last listed.
+	At time.Time `json:"at"`
+	// Held counts the names recorded for the directory when the position was
+	// kept. Fewer recorded names mean the records were discarded since, and
+	// the position covers names this workspace no longer knows.
+	Held int `json:"held"`
+}
+
+// listedPrefix starts the workspace_sync_meta key a listedAt is kept under,
+// followed by Sync.rid and the directory. The table is keyed by name alone,
+// so it holds the position without a change to the sync state's schema, which
+// an older kapi sharing the workspace would refuse to open.
+const listedPrefix = "listed "
+
+func (s *Sync) listedKey(dir string) string { return listedPrefix + s.rid + " " + dir }
+
+// forgetListed deletes the listing positions of every remote whose Sync.rid
+// starts with prefix.
+func forgetListed(ctx context.Context, db interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}, prefix string) error {
+	prefix = listedPrefix + prefix
+	if _, err := db.ExecContext(ctx,
+		`DELETE FROM workspace_sync_meta WHERE substr(key, 1, length(?)) = ?`, prefix, prefix); err != nil {
+		return fmt.Errorf("workspace: forget the listing positions: %w", err)
+	}
+	return nil
+}
+
+// seenTable is the table that records the names seen under dir.
+func seenTable(dir string) string {
+	if dir == RemoteJudgedDir {
+		return "workspace_sync_judgements"
+	}
+	return "workspace_sync_segments"
+}
+
+// seenNames returns the names this workspace has recorded under dir, the log
+// or the admitted markers.
+func (s *Sync) seenNames(ctx context.Context, db *storage.DB, dir string) (map[string]bool, error) {
+	rows, err := db.QueryContext(ctx, `SELECT name FROM `+seenTable(dir)+` WHERE remote = ?`, s.rid)
+	if err != nil {
+		return nil, fmt.Errorf("workspace: read sync state: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	seen := map[string]bool{}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, fmt.Errorf("workspace: read sync state: %w", err)
+		}
+		seen[name] = true
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("workspace: read sync state: %w", err)
+	}
+	return seen, nil
+}
+
+// list returns every name the remote holds under dir. A remote that lists
+// from a position (RemoteChanges) is asked for what it created since the last
+// pull, which list adds to the names seen. The listedAt returned is for
+// keepListed once the names are recorded; its position is empty when there is
+// none to keep.
+func (s *Sync) list(ctx context.Context, db *storage.DB, dir string, seen map[string]bool) ([]string, listedAt, error) {
+	rc, ok := s.remote.(RemoteChanges)
+	if !ok {
+		names, err := s.remote.List(ctx, dir)
+		return names, listedAt{}, err
+	}
+	last, err := s.lastListed(ctx, db, dir, len(seen))
+	if err != nil {
+		return nil, listedAt{}, err
+	}
+	asked := time.Now().UTC()
+	listing, err := rc.ListSince(ctx, dir, last.Position)
+	if err != nil {
+		return nil, listedAt{}, err
+	}
+	if !listing.Changes {
+		return listing.Names, listedAt{Position: listing.Position, At: asked}, nil
+	}
+	names := slices.Clone(listing.Names)
+	for name := range seen {
+		// The records hold names of this workspace's own (unadmittedSuffix).
+		if ValidObjectName(name) || ValidJudgementName(name) {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+	return slices.Compact(names), listedAt{Position: listing.Position, At: last.At}, nil
+}
+
+// lastListed reads the position to list dir from, and the zero value when
+// every name is to be listed: none is kept, it has stood for RelistEvery, or
+// records it covers were discarded.
+func (s *Sync) lastListed(ctx context.Context, db *storage.DB, dir string, held int) (listedAt, error) {
+	var raw string
+	err := db.QueryRowContext(ctx, `SELECT value FROM workspace_sync_meta WHERE key = ?`, s.listedKey(dir)).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return listedAt{}, nil
+	}
+	if err != nil {
+		return listedAt{}, fmt.Errorf("workspace: read sync state: %w", err)
+	}
+	every := s.opts.RelistEvery
+	if every == 0 {
+		every = RelistEvery
+	}
+	var last listedAt
+	if json.Unmarshal([]byte(raw), &last) != nil || held < last.Held {
+		return listedAt{}, nil
+	}
+	if age := time.Since(last.At); age < 0 || age >= every {
+		return listedAt{}, nil
+	}
+	return last, nil
+}
+
+// keepListed records the position to list dir from next, or that there is
+// none.
+func (s *Sync) keepListed(ctx context.Context, db *storage.DB, dir string, at listedAt) error {
+	if at.Position == "" {
+		if _, err := db.ExecContext(ctx, `DELETE FROM workspace_sync_meta WHERE key = ?`, s.listedKey(dir)); err != nil {
+			return fmt.Errorf("workspace: record sync state: %w", err)
+		}
+		return nil
+	}
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM `+seenTable(dir)+` WHERE remote = ?`, s.rid).Scan(&at.Held); err != nil {
+		return fmt.Errorf("workspace: read sync state: %w", err)
+	}
+	raw, err := json.Marshal(at)
+	if err != nil {
+		return err
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO workspace_sync_meta (key, value) VALUES (?, ?)
+ON CONFLICT(key) DO UPDATE SET value = excluded.value`, s.listedKey(dir), string(raw)); err != nil {
+		return fmt.Errorf("workspace: record sync state: %w", err)
+	}
+	return nil
 }
 
 // fetchAdmitted reads the admitted markers of a governing remote this
@@ -585,27 +780,17 @@ func (s *Sync) fetchAdmitted(ctx context.Context, db *storage.DB) (func(id strin
 	if _, ok := s.applier.(JudgedKinds); !ok {
 		return nil, errors.New("workspace: a pull from a governing remote needs to know which operation kinds it judges")
 	}
-	names, err := s.remote.List(ctx, RemoteJudgedDir)
+	seen, err := s.seenNames(ctx, db, RemoteJudgedDir)
+	if err != nil {
+		return nil, err
+	}
+	names, listed, err := s.list(ctx, db, RemoteJudgedDir, seen)
 	if errors.Is(err, ErrNoJudgements) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	seen := map[string]bool{}
-	rows, err := db.QueryContext(ctx, `SELECT name FROM workspace_sync_judgements WHERE remote = ?`, s.rid)
-	if err != nil {
-		return nil, fmt.Errorf("workspace: read sync state: %w", err)
-	}
-	for rows.Next() {
-		var name string
-		if err := rows.Scan(&name); err != nil {
-			_ = rows.Close()
-			return nil, err
-		}
-		seen[name] = true
-	}
-	_ = rows.Close()
 	var unseen []string
 	for _, name := range names {
 		if !seen[name] && ValidJudgementName(name) {
@@ -619,6 +804,9 @@ func (s *Sync) fetchAdmitted(ctx context.Context, db *storage.DB) (func(id strin
 		}
 		return s.noteAdmitted(ctx, db, name, ids)
 	}); err != nil {
+		return nil, err
+	}
+	if err := s.keepListed(ctx, db, RemoteJudgedDir, listed); err != nil {
 		return nil, err
 	}
 	return func(id string) (bool, error) {
@@ -923,6 +1111,10 @@ func (s *Sync) Pull(ctx context.Context) (PullReport, error) {
 		return report, ferr
 	}
 	report.Empty = len(names) == 0
+	s.pulled = slices.Clone(names)
+	if s.pulled == nil {
+		s.pulled = []string{}
+	}
 	segs, err := s.unapplied(ctx, db)
 	if err != nil {
 		return report, err
@@ -1238,13 +1430,19 @@ func (s *Sync) Push(ctx context.Context) (PushReport, error) {
 	if err != nil {
 		return report, err
 	}
-	writer, err := s.w.WriterID(ctx)
+	writer, err := s.WriterID(ctx)
 	if err != nil {
 		return report, err
 	}
 	// Reading what the remote holds first means an interrupted push, whose
 	// segment landed before this workspace recorded it, is not written twice.
-	names, ferr := s.fetch(ctx, db)
+	// A pull through this Sync just read it, so a push right after one, as in
+	// `kapi context sync`, takes the names that pull listed.
+	names, ferr := s.pulled, error(nil)
+	s.pulled = nil
+	if names == nil {
+		names, ferr = s.fetch(ctx, db)
+	}
 	if ferr == nil {
 		ferr = s.push(ctx, db, writer, &report)
 	}
@@ -1304,7 +1502,7 @@ func (s *Sync) StagePush(ctx context.Context) (*StagedPush, error) {
 	if err != nil {
 		return nil, err
 	}
-	writer, err := s.w.WriterID(ctx)
+	writer, err := s.WriterID(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -1325,13 +1523,16 @@ func (s *Sync) stage(ctx context.Context, db *storage.DB, writer string) (*Stage
 	if err != nil || len(ops) == 0 {
 		return nil, err
 	}
-	held, err := s.remote.List(ctx, RemoteBlobDir)
-	if err != nil {
-		return nil, err
-	}
+	// The remote's blobs are listed only for a push whose operations name one.
 	onRemote := map[string]bool{}
-	for _, n := range held {
-		onRemote[n] = true
+	if slices.ContainsFunc(ops, func(op Op) bool { return len(BlobRefs(op)) > 0 }) {
+		held, err := s.remote.List(ctx, RemoteBlobDir)
+		if err != nil {
+			return nil, err
+		}
+		for _, n := range held {
+			onRemote[n] = true
+		}
 	}
 	st := &StagedPush{s: s, ops: ops}
 	for _, op := range ops {
@@ -1373,8 +1574,8 @@ func (p *StagedPush) confirm(ctx context.Context, db *storage.DB) error {
 		if err != nil {
 			return err
 		}
-		if _, err := db.ExecContext(ctx, `INSERT INTO workspace_sync_segments (remote, name, pending, applied, blob)
-VALUES (?, ?, 0, 1, ?) ON CONFLICT(remote, name) DO UPDATE SET applied = 1, pending = 0`, s.rid, seg.Name, address); err != nil {
+		if _, err := db.ExecContext(ctx, `INSERT INTO workspace_sync_segments (remote, name, pending, applied, blob, pushed)
+VALUES (?, ?, 0, 1, ?, 1) ON CONFLICT(remote, name) DO UPDATE SET applied = 1, pending = 0, blob = excluded.blob, pushed = 1`, s.rid, seg.Name, address); err != nil {
 			return fmt.Errorf("workspace: record %s: %w", seg.Name, err)
 		}
 	}
@@ -1400,6 +1601,18 @@ func (s *Sync) maybeCheckpoint(ctx context.Context, db *storage.DB, names []stri
 	if every < 0 || s.applier == nil {
 		return nil
 	}
+	// The remote's checkpoints only move forward, so the operations known
+	// since the newest one this workspace saw are at least as many as since
+	// the remote's newest. Fewer than every means no checkpoint is due, and
+	// the checkpoints are not listed.
+	if last, ok, err := s.lastCheckpoint(ctx, db); err != nil {
+		return err
+	} else if ok {
+		n, err := s.knownSince(ctx, db, last)
+		if err != nil || n < every {
+			return err
+		}
+	}
 	cps, err := s.remote.List(ctx, RemoteCheckpointsDir)
 	if err != nil {
 		return err
@@ -1408,10 +1621,12 @@ func (s *Sync) maybeCheckpoint(ctx context.Context, db *storage.DB, names []stri
 	if len(cps) > 0 {
 		since = CheckpointThrough(cps[len(cps)-1])
 	}
-	var n int
-	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM workspace_sync_known WHERE remote = ? AND id > ?`,
-		s.rid, since).Scan(&n); err != nil {
-		return fmt.Errorf("workspace: read sync state: %w", err)
+	if err := s.keepCheckpoint(ctx, db, since); err != nil {
+		return err
+	}
+	n, err := s.knownSince(ctx, db, since)
+	if err != nil {
+		return err
 	}
 	if n < every {
 		return nil
@@ -1457,7 +1672,71 @@ func (s *Sync) maybeCheckpoint(ctx context.Context, db *storage.DB, names []stri
 		!errors.Is(err, ErrObjectExists) {
 		return err
 	}
+	if err := s.keepCheckpoint(ctx, db, through); err != nil {
+		return err
+	}
 	report.Checkpoint = through
+	return nil
+}
+
+// knownSince counts the operations the remote is known to hold after the
+// operation id since.
+func (s *Sync) knownSince(ctx context.Context, db *storage.DB, since string) (int, error) {
+	var n int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM workspace_sync_known WHERE remote = ? AND id > ?`,
+		s.rid, since).Scan(&n); err != nil {
+		return 0, fmt.Errorf("workspace: read sync state: %w", err)
+	}
+	return n, nil
+}
+
+// checkpointSeen is the newest checkpoint this workspace saw on the remote,
+// kept under the listing key of the checkpoints directory, so forgetListed
+// forgets it with the remote's other listing state.
+type checkpointSeen struct {
+	// Through is the operation id the checkpoint runs through, empty when the
+	// remote held none.
+	Through string `json:"through"`
+	// At is when it was seen.
+	At time.Time `json:"at"`
+}
+
+// lastCheckpoint reads the newest checkpoint this workspace saw on the
+// remote. ok is false when it saw none, or saw it RelistEvery ago or longer,
+// since a remote restored from a backup can hold an older one.
+func (s *Sync) lastCheckpoint(ctx context.Context, db *storage.DB) (string, bool, error) {
+	var raw string
+	err := db.QueryRowContext(ctx, `SELECT value FROM workspace_sync_meta WHERE key = ?`, s.listedKey(RemoteCheckpointsDir)).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, fmt.Errorf("workspace: read sync state: %w", err)
+	}
+	every := s.opts.RelistEvery
+	if every == 0 {
+		every = RelistEvery
+	}
+	var seen checkpointSeen
+	if json.Unmarshal([]byte(raw), &seen) != nil {
+		return "", false, nil
+	}
+	if age := time.Since(seen.At); age < 0 || age >= every {
+		return "", false, nil
+	}
+	return seen.Through, true, nil
+}
+
+// keepCheckpoint records through as the newest checkpoint seen on the remote.
+func (s *Sync) keepCheckpoint(ctx context.Context, db *storage.DB, through string) error {
+	raw, err := json.Marshal(checkpointSeen{Through: through, At: time.Now().UTC()})
+	if err != nil {
+		return err
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO workspace_sync_meta (key, value) VALUES (?, ?)
+ON CONFLICT(key) DO UPDATE SET value = excluded.value`, s.listedKey(RemoteCheckpointsDir), string(raw)); err != nil {
+		return fmt.Errorf("workspace: record sync state: %w", err)
+	}
 	return nil
 }
 
@@ -1486,7 +1765,8 @@ func (s *Sync) appliedSegments(ctx context.Context, db *storage.DB, names []stri
 	return out, rows.Err()
 }
 
-// Forget discards what this workspace knows about the remote.
+// Forget discards what this workspace knows about the remote, its writer id
+// there included.
 func (s *Sync) Forget(ctx context.Context) error {
 	db, err := s.w.sync()
 	if err != nil {
@@ -1497,5 +1777,8 @@ func (s *Sync) Forget(ctx context.Context) error {
 			return fmt.Errorf("workspace: forget sync state: %w", err)
 		}
 	}
-	return nil
+	if _, err := db.ExecContext(ctx, `DELETE FROM workspace_sync_meta WHERE key = ?`, writerMetaKey(s.rid)); err != nil {
+		return fmt.Errorf("workspace: forget the writer id: %w", err)
+	}
+	return forgetListed(ctx, db, s.rid+" ")
 }

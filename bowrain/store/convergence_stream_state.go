@@ -120,7 +120,12 @@ func (s *ConvergenceRunStore) StreamStates(ctx context.Context, projectID string
 		}
 		st := get(stream)
 		st.Leased = owner != "" && until >= stampText(now)
-		st.LastActiveAt, _ = time.Parse(stampLayout, active)
+		if active != "" {
+			if st.LastActiveAt, err = time.Parse(stampLayout, active); err != nil {
+				rows.Close()
+				return nil, fmt.Errorf("stream states of project %s, stream %s: parse last_active_at: %w", projectID, stream, err)
+			}
+		}
 		if languages != "" {
 			if err := json.Unmarshal([]byte(languages), &st.Languages); err != nil {
 				rows.Close()

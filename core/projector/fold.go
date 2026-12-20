@@ -63,6 +63,14 @@ type TermsFold struct {
 	// whether or not the concept stands at the end of it.
 	Touched          map[string]bool
 	TouchedRelations map[string]bool
+	// Rules holds every rule a person put in force across the workspace, by
+	// the rule's id, the widened concepts' rules among them.
+	Rules map[string]workspace.Rule
+	// RemovedConcepts and RemovedRelations hold explicit removals still in
+	// force. A relation hidden by the loss of an endpoint can return when
+	// the concept does, so it has no entry in RemovedRelations.
+	RemovedConcepts  map[string]bool
+	RemovedRelations map[string]bool
 	// ScopeTouched holds every concept an admitted rules.write widened or
 	// narrowed.
 	ScopeTouched map[string]bool
@@ -170,6 +178,8 @@ func FoldTerms(ctx context.Context, log LogReader, key workspace.ProjectKey, at 
 		Streams: map[string]string{}, Revisions: map[string]string{},
 		RelationStreams: map[string]string{}, Widened: map[string]bool{},
 		Touched: map[string]bool{}, TouchedRelations: map[string]bool{}, ScopeTouched: map[string]bool{},
+		Rules:           map[string]workspace.Rule{},
+		RemovedConcepts: map[string]bool{}, RemovedRelations: map[string]bool{},
 	}
 	rels := map[string]termtypes.ConceptRelation{}
 	pending := map[string]workspace.Op{}
@@ -192,12 +202,14 @@ func FoldTerms(ctx context.Context, log LogReader, key workspace.ProjectKey, at 
 		for _, s := range steps {
 			if op.Kind == KindRules {
 				for _, r := range s.WidenRules {
+					out.Rules[r.ID] = r
 					if id, ok := strings.CutPrefix(r.ID, RuleKindConcept+":"); ok && r.Kind == RuleKindConcept {
 						out.Widened[id] = true
 						out.ScopeTouched[id] = true
 					}
 				}
 				for _, rid := range s.NarrowRules {
+					delete(out.Rules, rid)
 					if id, ok := strings.CutPrefix(rid, RuleKindConcept+":"); ok {
 						delete(out.Widened, id)
 						out.ScopeTouched[id] = true
@@ -213,11 +225,13 @@ func FoldTerms(ctx context.Context, log LogReader, key workspace.ProjectKey, at 
 				}
 				held[c.ID] = c
 				out.Touched[c.ID] = true
+				delete(out.RemovedConcepts, c.ID)
 				out.Streams[c.ID] = s.Stream
 				out.Revisions[c.ID] = op.ID
 			}
 			for _, id := range s.DeleteConcepts {
 				out.Touched[id] = true
+				out.RemovedConcepts[id] = true
 				delete(held, id)
 				delete(out.Streams, id)
 				delete(out.Revisions, id)
@@ -225,10 +239,12 @@ func FoldTerms(ctx context.Context, log LogReader, key workspace.ProjectKey, at 
 			for _, r := range s.PutRelations {
 				rels[r.ID] = r
 				out.TouchedRelations[r.ID] = true
+				delete(out.RemovedRelations, r.ID)
 				out.RelationStreams[r.ID] = s.Stream
 			}
 			for _, id := range s.DeleteRelations {
 				out.TouchedRelations[id] = true
+				out.RemovedRelations[id] = true
 				delete(rels, id)
 				delete(out.RelationStreams, id)
 			}
@@ -327,4 +343,18 @@ func mergeTermsSteps(steps []step) TermsChange {
 		out.DeleteRelations = append(out.DeleteRelations, s.DeleteRelations...)
 	}
 	return out
+}
+
+// RulesChangeOf reads what a rules.write operation widens, and the ids of the
+// rules it narrows.
+func RulesChangeOf(ctx context.Context, log LogReader, op workspace.Op) (widened []workspace.Rule, narrowed []string, err error) {
+	steps, _, err := decodeSteps(ctx, log, op)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, s := range steps {
+		widened = append(widened, s.WidenRules...)
+		narrowed = append(narrowed, s.NarrowRules...)
+	}
+	return widened, narrowed, nil
 }

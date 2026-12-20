@@ -23,6 +23,18 @@ import (
 type DiffEngine struct {
 	contentStore platstore.ContentStore
 	cache        HashCache // optional; nil = always query DB
+	voiceHeld    VoiceHeld // optional; nil = bound voice ids are not checked
+}
+
+// VoiceHeld reports whether the workspace of a project holds a voice profile
+// under id. An error is a read that failed, which says nothing either way.
+type VoiceHeld func(ctx context.Context, projectID, id string) (bool, error)
+
+// WithVoice has the context comparison check that each collection's bound
+// voice profile id still resolves (CompareContext).
+func (d *DiffEngine) WithVoice(held VoiceHeld) *DiffEngine {
+	d.voiceHeld = held
+	return d
 }
 
 // HashCache provides cached access to a project's transfer hashes.
@@ -235,7 +247,7 @@ func (d *DiffEngine) loadItemHashes(ctx context.Context, projectID, stream strin
 func recordHashes(rows []platstore.BlockHashRow) map[string]string {
 	hashes := make(map[string]string, len(rows))
 	for _, r := range rows {
-		hashes[r.Key()] = model.ComputeRecordHash(r.ContentHash, r.ContextHash, r.SourceRevision)
+		hashes[r.Key()] = model.ComputeRecordHash(r.ContentHash, r.ContextHash, r.SourceRevision, r.Translatable)
 	}
 	return hashes
 }
@@ -270,7 +282,9 @@ func (d *DiffEngine) loadBlockHashes(ctx context.Context, view HashView, project
 		// this row's source does not carry, does not match, so the push that
 		// carries it is asked for it. Every part is a column here, so the fold
 		// costs nothing (see venue.RecordHash).
-		hashes[key] = model.ComputeRecordHash(sb.ContentHash, sb.ContextHash, sb.SourceRevision)
+		// A row with no block is read as the column's default, translatable.
+		translatable := sb.Block == nil || sb.Block.Translatable
+		hashes[key] = model.ComputeRecordHash(sb.ContentHash, sb.ContextHash, sb.SourceRevision, translatable)
 	}
 
 	view.SetBlockHashes(ctx, itemName, hashes)

@@ -66,12 +66,8 @@ func IsGovernedTransition(from, to model.TermStatus) bool {
 	return from == model.TermForbidden
 }
 
-// IsGovernedStatus reports whether a term status is one a platform can only
-// reach through a reviewed change-set, forbidden (the term is banned) and
-// preferred (the term is the one to use). Every transition into either is
-// governed (IsGovernedTransition), so a term resting at one of them carries the
-// evidence that a decision was reviewed, which is what a return leg back into
-// git needs to distinguish a decision from ordinary workspace state.
+// IsGovernedStatus reports whether adding or removing a term with this
+// status requires review. The status alone cannot identify a reviewer.
 func IsGovernedStatus(s model.TermStatus) bool {
 	return s == model.TermForbidden || s == model.TermPreferred
 }
@@ -88,8 +84,7 @@ func GovernedCreate(terms []termtypes.Term) bool {
 }
 
 // GovernedUpdate reports whether replacing oldTerms with newTerms entails a
-// governed status transition: an added or changed term moving to or from
-// forbidden or preferred, or a forbidden term removed. Terms are matched by
+// governed addition, removal or change of status. Terms are matched by
 // locale and lowercased text, the identity a change-set op names a term by.
 func GovernedUpdate(oldTerms, newTerms []termtypes.Term) bool {
 	oldByKey := make(map[termtypes.TermKey]termtypes.Term, len(oldTerms))
@@ -108,7 +103,7 @@ func GovernedUpdate(oldTerms, newTerms []termtypes.Term) bool {
 		}
 	}
 	for k, prev := range oldByKey {
-		if _, ok := newByKey[k]; !ok && prev.Status == model.TermForbidden {
+		if _, ok := newByKey[k]; !ok && IsGovernedStatus(prev.Status) {
 			return true
 		}
 	}

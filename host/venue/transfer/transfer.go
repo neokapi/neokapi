@@ -22,6 +22,7 @@ import (
 	"strings"
 
 	"github.com/neokapi/neokapi/core/model"
+	coreproject "github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/core/venue/connector"
@@ -48,8 +49,8 @@ type PushOptions struct {
 	// workspace baseline. They travel in the push and apply in its
 	// transaction; nil carries none.
 	Terms *apiclient.TermsEdits
-	// Preview pushes the content only, into the overlay stream Stream names,
-	// over main, which the venue drafts nothing in (#4487). It carries no
+	// Preview pushes the content only, into the overlay stream named by
+	// Stream, over main, which the venue drafts nothing in (#4487). It carries no
 	// declared context, governance, context ledger, terms or decisions.
 	Preview bool
 	// Origin is where a preview's overlay came from (overlay.Resolve names
@@ -117,17 +118,29 @@ type PushResult struct {
 
 	// CollectionsDeclared counts the collections the push declared.
 	CollectionsDeclared int
+
+	// Retired, Returned, Kept and Outside say what became of the files the
+	// venue holds and the checkout does not have (connector.PushResult).
+	Retired  []string
+	Returned []string
+	Kept     []string
+	Outside  *venue.PushOutside
 }
 
 // PullResult holds the structured result of a pull.
 type PullResult struct {
 	BlocksPulled    int
 	DecisionsStaged int
-	LocalesCount    int
-	FilesWritten    int
-	ItemsRetired    int
-	DryRun          bool
-	UpToDate        bool
+	// DecisionsSkipped counts the decisions the pull could not read and so
+	// did not record. The server does not offer them again.
+	DecisionsSkipped int
+	LocalesCount     int
+	FilesWritten     int
+	ItemsRetired     int
+	// Skipped names the items ItemsRetired counts (connector.PullResult.Skipped).
+	Skipped  []connector.SkippedItem
+	DryRun   bool
+	UpToDate bool
 
 	// CollectionsObserved and GovernanceDiverged carry the context content
 	// type's pull half: how many collections the server reported, and which
@@ -224,7 +237,7 @@ func PushProject(ctx context.Context, app *host.App, proj *project.Project, conn
 		DryRun: opts.DryRun,
 	})
 	if err != nil {
-		return nil, err
+		return nil, explainRefusal(err, ledger)
 	}
 
 	// A profile the venue already holds lives there: people edit it on the
@@ -249,10 +262,14 @@ func PushProject(ctx context.Context, app *host.App, proj *project.Project, conn
 		Governance:            result.Governance,
 		VerdictsRetired:       result.VerdictsRetired,
 		RecipeGovernance:      gov,
+		Retired:               result.Retired,
+		Returned:              result.Returned,
+		Kept:                  result.Kept,
+		Outside:               result.Outside,
 	}
 	if opts.DryRun {
 		pr.DryRun = true
-	} else if result.BlocksPushed == 0 && opts.Terms.Empty() && ledger == nil && len(gov.Objects) == 0 {
+	} else if result.BlocksPushed == 0 && len(result.Gone) == 0 && opts.Terms.Empty() && ledger == nil && len(gov.Objects) == 0 {
 		pr.UpToDate = true
 	}
 	if pushCtx != nil {
@@ -296,8 +313,9 @@ func pushPreview(ctx context.Context, conn *source.Connector, opts PushOptions) 
 		AssetsFailed:   result.AssetsFailed,
 		AssetErrors:    result.AssetErrors,
 		Ingest:         result.Ingest,
+		Kept:           result.Kept,
 		DryRun:         opts.DryRun,
-		UpToDate:       !opts.DryRun && result.BlocksPushed == 0,
+		UpToDate:       !opts.DryRun && result.BlocksPushed == 0 && len(result.Gone) == 0,
 	}, nil
 }
 
@@ -337,6 +355,35 @@ func stageRecipeGovernance(ctx context.Context, app *host.App, proj *project.Pro
 }
 
 // ledgerObjects is a staged ledger push as the objects a push carries.
+// AgreeGovernanceAfterPull records the venue's governance head as agreed when
+// the recipe holds what that head holds. A pull reads the project's context
+// first, so the head is the venue's. Without the agreement, a checkout that
+// only ever pulled finds a recipe it then edits behind the head and sends
+// nothing. A recipe that differs from the head records nothing: the checkout
+// cannot tell an edit made here from a head it has not taken.
+func AgreeGovernanceAfterPull(ctx context.Context, app *host.App, proj *project.Project, conn *source.Connector) error {
+	if app == nil || proj == nil || proj.Recipe == nil || conn == nil {
+		return nil
+	}
+	doc, _, err := coreproject.EncodeGovernance(&proj.Recipe.KapiProject)
+	if err != nil {
+		return err
+	}
+	settings, err := proj.Recipe.ProjectSettings(proj.Root)
+	if err != nil {
+		return fmt.Errorf("resolve the recipe's project settings: %w", err)
+	}
+	g := projector.Governance{Document: doc, Settings: map[string]string(settings)}
+	stage, err := app.StageGovernanceWrite(ctx, proj.Root, g, conn.GovernanceAgreement())
+	if err != nil {
+		return fmt.Errorf("compare the recipe's governance with the server's: %w", err)
+	}
+	if stage.State != host.GovernanceAgreed || stage.Agreement == nil {
+		return nil
+	}
+	return conn.RecordGovernanceAgreement(ctx, *stage.Agreement)
+}
+
 func ledgerObjects(staged *workspace.StagedPush) []apiclient.ContextObjectWire {
 	if staged == nil {
 		return nil
@@ -404,9 +451,11 @@ func PullWith(ctx context.Context, conn *source.Connector, opts connector.PullOp
 	pr := &PullResult{
 		BlocksPulled:         result.BlocksPulled,
 		DecisionsStaged:      result.DecisionsStaged,
+		DecisionsSkipped:     result.DecisionsSkipped,
 		LocalesCount:         result.LocalesCount,
 		FilesWritten:         result.FilesWritten,
 		ItemsRetired:         result.ItemsRetired,
+		Skipped:              result.Skipped,
 		CollectionsObserved:  result.CollectionsObserved,
 		GovernanceDiverged:   result.GovernanceDiverged,
 		GovernanceDivergence: result.GovernanceDivergence,

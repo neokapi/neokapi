@@ -48,6 +48,9 @@ type ReviewDeckQuery struct {
 	// writing the translation (TargetAuthorStore).
 	CoAuthored string
 	DirectedBy string
+	// SelfReviewedBy leaves out the translations this member self-reviewed
+	// at their current wording: they wait for a peer, not for the member.
+	SelfReviewedBy string
 }
 
 // Values of ReviewDeckQuery.CoAuthored.

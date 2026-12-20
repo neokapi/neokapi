@@ -129,6 +129,30 @@ func (p Principal) At(projectID string) platauth.Permission {
 	return p.Project & p.Workspace
 }
 
+// Need is what a call asks its caller to hold. A zero Need asks for
+// membership only.
+type Need struct {
+	// Permission is judged where the call's effect lands: on the project the
+	// principal was resolved for, or on the workspace for a workspace
+	// resource.
+	Permission platauth.Permission
+	// Workspace asks for Permission on the workspace as well. A connector
+	// belongs to the workspace and acts on one project, so using it takes the
+	// permission on both.
+	Workspace bool
+}
+
+// Holds reports whether the principal has what need asks for.
+func (p Principal) Holds(need Need) bool {
+	return p.Project.Has(need.Permission) && (!need.Workspace || p.Workspace.Has(need.Permission))
+}
+
+// ReachesLanguage reports whether the principal's language-scoped permissions
+// reach locale. No languages means every language.
+func (p Principal) ReachesLanguage(locale string) bool {
+	return len(p.Languages) == 0 || slices.Contains(p.Languages, locale)
+}
+
 // Landing is what the principal may do with an effect that lands in every
 // one of projectIDs: the intersection over all of them. No project is the
 // project the principal was resolved for.
@@ -228,6 +252,19 @@ var ErrUnreadableScope = errors.New("the api token's scopes cannot be read")
 // workspace.
 var ErrNoMember = errors.New("no member of the workspace")
 
+// ErrNotPermitted reports a member who does not hold what a call needs.
+var ErrNotPermitted = errors.New("insufficient permissions")
+
+// Unresolved reports an error of Resolve that says nothing about the caller:
+// a store that could not answer. Asking again may succeed, so it is answered
+// as unavailable and not as a refusal.
+func Unresolved(err error) bool {
+	return err != nil && !errors.Is(err, ErrNoMember) && !errors.Is(err, ErrUnreadableScope)
+}
+
+// failedRead reports a read that failed, rather than one that found nothing.
+func failedRead(err error) bool { return err != nil && !errors.Is(err, sql.ErrNoRows) }
+
 // Store is what the resolver reads: memberships, role templates, overrides,
 // deny rules, the workspace's plan and API tokens.
 type Store interface {
@@ -266,6 +303,11 @@ type Request struct {
 	Tool, TokenID string
 	Scopes        string
 	ScopesRead    bool
+	// TokenWorkspace is the workspace the token was minted in, when the
+	// caller read the token. A token works only in its own workspace: in any
+	// other the request resolves to ErrNoMember. With ScopesRead false the
+	// token's own record names it.
+	TokenWorkspace string
 	// Session names an agent session; its grant narrows the principal
 	// afterwards (Narrow).
 	Session string
@@ -273,7 +315,9 @@ type Request struct {
 
 // Resolve builds the principal of req. A member with no standing in the
 // workspace resolves to a principal with no permissions and ErrNoMember. An
-// API token whose scopes do not parse is ErrUnreadableScope.
+// API token whose scopes do not parse is ErrUnreadableScope. Any other error
+// is a read that failed (Unresolved): the principal then holds nothing, and
+// nothing was learned about what the caller may do.
 func (r *Resolver) Resolve(ctx context.Context, req Request) (Principal, error) {
 	p := Principal{
 		Kind: Person, UserID: req.UserID, Tool: req.Tool, TokenID: req.TokenID,
@@ -288,49 +332,81 @@ func (r *Resolver) Resolve(ctx context.Context, req Request) (Principal, error) 
 	if r == nil || r.Store == nil || req.UserID == "" {
 		return p, ErrNoMember
 	}
-	scopes, err := r.scopes(ctx, req)
+	scopes, tokenWS, err := r.scopes(ctx, req)
 	if err != nil {
 		return p, err
 	}
 	if p.WorkspaceID == "" && req.ProjectID != "" && r.WorkspaceOf != nil {
-		if ws, err := r.WorkspaceOf(ctx, req.ProjectID); err == nil {
+		ws, err := r.WorkspaceOf(ctx, req.ProjectID)
+		if failedRead(err) {
+			return p, fmt.Errorf("read the project's workspace: %w", err)
+		}
+		if err == nil {
 			p.WorkspaceID = ws
 		}
 	}
+	if tokenWS != "" && p.WorkspaceID != tokenWS {
+		return p, ErrNoMember
+	}
 	role := req.Role
 	if role == "" && p.WorkspaceID != "" {
-		if m, err := r.Store.GetMembership(ctx, p.WorkspaceID, req.UserID); err == nil && m != nil {
+		m, err := r.Store.GetMembership(ctx, p.WorkspaceID, req.UserID)
+		if failedRead(err) {
+			return p, fmt.Errorf("read workspace membership: %w", err)
+		}
+		if err == nil && m != nil {
 			role = m.Role
 		}
 	}
 	plan := req.Plan
 	if plan == "" && p.WorkspaceID != "" {
-		if ws, err := r.Store.GetWorkspace(ctx, p.WorkspaceID); err == nil && ws != nil {
+		// The plan may suspend custody, so a failed read is not "no plan".
+		ws, err := r.Store.GetWorkspace(ctx, p.WorkspaceID)
+		if failedRead(err) {
+			return p, fmt.Errorf("read the workspace's plan: %w", err)
+		}
+		if err == nil && ws != nil {
 			plan = ws.Plan
 		}
 	}
 
 	// The workspace: the role's permissions, with the workspace's override.
-	wsGrant := r.roleGrant(ctx, p.WorkspaceID, role)
-	wsPerms, wsLapsed := r.effective(ctx, p.WorkspaceID, "", req.UserID, role, plan, wsGrant)
-	p.Workspace = wsPerms
+	wsGrant, err := r.roleGrant(ctx, p.WorkspaceID, role)
+	if err != nil {
+		return p, err
+	}
+	wsPerms, wsLapsed, err := r.effective(ctx, p.WorkspaceID, "", req.UserID, role, plan, wsGrant)
+	if err != nil {
+		return p, err
+	}
 
 	// The project: an explicit membership (or group binding) decides, and
 	// otherwise the workspace role answers.
 	grant := wsGrant
 	if req.ProjectID != "" {
-		if resolved, err := r.Store.ResolveProjectPermissions(ctx, req.ProjectID, req.UserID); err == nil && resolved != nil {
+		resolved, err := r.Store.ResolveProjectPermissions(ctx, req.ProjectID, req.UserID)
+		switch {
+		case err == nil && resolved != nil:
 			grant = *resolved
+		case failedRead(err):
+			// The grant may be narrower than the role, so a failed read
+			// leaves nothing to judge by.
+			return p, fmt.Errorf("resolve project permissions: %w", err)
 		}
 	}
-	p.Project, p.CustodyLapsed = wsPerms, wsLapsed
+	perms, lapsed := wsPerms, wsLapsed
 	if req.ProjectID != "" {
-		p.Project, p.CustodyLapsed = r.effective(ctx, p.WorkspaceID, req.ProjectID, req.UserID, role, plan, grant)
+		if perms, lapsed, err = r.effective(ctx, p.WorkspaceID, req.ProjectID, req.UserID, role, plan, grant); err != nil {
+			return p, err
+		}
 	}
+	p.Workspace, p.Project, p.CustodyLapsed = wsPerms, perms, lapsed
 	p.Languages, p.Coordinates = grant.Languages, grant.Coordinates
 
-	if scopes != nil && !scopes.IsFullAccess {
-		p = p.Narrow(scopes.Permissions, scopes.Languages, scopes.Coordinates)
+	if scopes != "" {
+		if p, err = narrowToScopes(p, scopes, req.ProjectID); err != nil {
+			return p, err
+		}
 	}
 	if p.Kind == Tool {
 		p.Project &^= ReviewDeniedToTools
@@ -344,62 +420,97 @@ func (r *Resolver) Resolve(ctx context.Context, req Request) (Principal, error) 
 
 // roleGrant is a workspace role's permissions, with the workspace's
 // override of the role. No role grants nothing.
-func (r *Resolver) roleGrant(ctx context.Context, workspaceID string, role platauth.Role) platauth.ResolvedPermission {
+func (r *Resolver) roleGrant(ctx context.Context, workspaceID string, role platauth.Role) (platauth.ResolvedPermission, error) {
 	if role == "" {
-		return platauth.ResolvedPermission{}
+		return platauth.ResolvedPermission{}, nil
 	}
 	if workspaceID != "" {
-		if perms, ok, err := r.Store.GetWorkspaceRoleOverride(ctx, workspaceID, role); err == nil && ok {
-			return platauth.ResolvedPermission{Permissions: perms}
+		perms, ok, err := r.Store.GetWorkspaceRoleOverride(ctx, workspaceID, role)
+		if err != nil {
+			return platauth.ResolvedPermission{}, fmt.Errorf("read workspace role override: %w", err)
+		}
+		if ok {
+			return platauth.ResolvedPermission{Permissions: perms}, nil
 		}
 	}
-	return *platauth.DefaultPermissionsForRole(role)
+	return *platauth.DefaultPermissionsForRole(role), nil
 }
 
 // effective subtracts the deny rules and suspended custody from a grant.
-// Deny rules that cannot be read deny everything.
-func (r *Resolver) effective(ctx context.Context, workspaceID, projectID, userID string, role platauth.Role, plan string, grant platauth.ResolvedPermission) (platauth.Permission, bool) {
+// Deny rules that cannot be read are an error.
+func (r *Resolver) effective(ctx context.Context, workspaceID, projectID, userID string, role platauth.Role, plan string, grant platauth.ResolvedPermission) (platauth.Permission, bool, error) {
 	perms := grant.Permissions
 	if workspaceID != "" {
 		denied, err := r.Store.ResolveDenies(ctx, workspaceID, projectID, userID, role)
 		if err != nil {
-			return 0, false
+			return 0, false, fmt.Errorf("read deny rules: %w", err)
 		}
 		perms &^= denied
 	}
 	if CustodySuspended(plan) && platauth.IsCustodian(perms, grant.Coordinates) {
-		return perms &^ platauth.CustodialPermissions, true
+		return perms &^ platauth.CustodialPermissions, true, nil
 	}
-	return perms, false
+	return perms, false, nil
 }
 
-// scopes reads the request's token scopes: nil for no token, or a token
-// whose scopes are empty.
-func (r *Resolver) scopes(ctx context.Context, req Request) (*platauth.ResolvedScopes, error) {
-	raw := req.Scopes
+// scopes reads the request's token scopes as stored, empty for no token or a
+// token whose scopes are empty, and the workspace the token was minted in,
+// empty for no token. Scopes that do not parse are ErrUnreadableScope.
+func (r *Resolver) scopes(ctx context.Context, req Request) (string, string, error) {
+	raw, ws := req.Scopes, req.TokenWorkspace
 	if !req.ScopesRead {
 		if req.TokenID == "" {
-			return nil, nil
+			return "", "", nil
 		}
 		t, err := r.Store.GetAPITokenByID(ctx, req.TokenID)
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
 			// A revoked token narrows nothing it stamped; what it wrote was
 			// judged when it wrote it.
-			return nil, nil
+			return "", "", nil
 		case err != nil:
-			return nil, fmt.Errorf("load api token %s: %w", req.TokenID, err)
+			return "", "", fmt.Errorf("load api token %s: %w", req.TokenID, err)
 		}
-		raw = t.Scopes
+		raw, ws = t.Scopes, t.WorkspaceID
 	}
 	if raw == "" {
-		return nil, nil
+		return "", ws, nil
 	}
-	s, err := platauth.ParseScopes(raw)
+	if _, err := platauth.ParseScopes(raw); err != nil {
+		return "", ws, fmt.Errorf("%w: %w", ErrUnreadableScope, err)
+	}
+	return raw, ws, nil
+}
+
+// narrowToScopes narrows a principal to its token's scopes. The project is
+// narrowed by the scopes that apply to projectID, and the workspace by the
+// unbound scopes alone, so a scope bound to one project grants nothing in
+// the workspace or on another project (At). A token with no scope that
+// reaches projectID is ErrNoMember there, as a caller with no membership is.
+func narrowToScopes(p Principal, raw, projectID string) (Principal, error) {
+	atWorkspace, err := platauth.ParseScopesAt(raw, "")
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrUnreadableScope, err)
+		return p, fmt.Errorf("%w: %w", ErrUnreadableScope, err)
 	}
-	return s, nil
+	atProject := atWorkspace
+	if projectID != "" {
+		if atProject, err = platauth.ParseScopesAt(raw, projectID); err != nil {
+			return p, fmt.Errorf("%w: %w", ErrUnreadableScope, err)
+		}
+	}
+	if projectID != "" && !atProject.IsFullAccess && atProject.Permissions == 0 {
+		// No scope reaches the project: the token has no standing there.
+		return p.Narrow(0, nil, nil), ErrNoMember
+	}
+	workspace := p.Workspace
+	if !atProject.IsFullAccess {
+		p = p.Narrow(atProject.Permissions, atProject.Languages, atProject.Coordinates)
+	}
+	p.Workspace = workspace
+	if !atWorkspace.IsFullAccess {
+		p.Workspace &= atWorkspace.Permissions
+	}
+	return p, nil
 }
 
 // OfPusher resolves the principal a stored write's stamp names, on a

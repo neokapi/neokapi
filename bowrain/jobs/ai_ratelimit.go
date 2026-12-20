@@ -500,15 +500,22 @@ func limitedCall[T any](ctx context.Context, p *limitedProvider, est int, call f
 			var zero T
 			return zero, err
 		}
-		resp, err := call(ctx)
-		used := est
-		if err == nil {
-			if u := usage(resp); u > 0 {
-				used = u
+		var resp T
+		var throttled bool
+		var retryAfter time.Duration
+		func() {
+			used := est
+			// Deferred, so a call that panics gives its place back too.
+			defer func() {
+				throttled, retryAfter = throttleOf(err)
+				p.l.release(ctx, p.key, p.limits, g, used, throttled, retryAfter)
+			}()
+			if resp, err = call(ctx); err == nil {
+				if u := usage(resp); u > 0 {
+					used = u
+				}
 			}
-		}
-		throttled, retryAfter := throttleOf(err)
-		p.l.release(ctx, p.key, p.limits, g, used, throttled, retryAfter)
+		}()
 		if !throttled {
 			return resp, err
 		}

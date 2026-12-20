@@ -4,9 +4,11 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/labstack/echo/v5"
@@ -16,6 +18,7 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/core/model"
 	coreproj "github.com/neokapi/neokapi/core/project"
 )
@@ -35,8 +38,8 @@ type WorkspaceRequest struct {
 	// the platform default. Honored only when the admin has enabled customer
 	// model choice and the model is in the enabled set.
 	PreferredModel *string `json:"preferred_model,omitempty"`
-	// VoiceProfileID is the workspace-level default voice profile —
-	// the base rung of the hierarchical resolver that a project/stream/collection
+	// VoiceProfileID is the workspace-level default voice profile: the base
+	// rung of the hierarchical resolver that a project, stream or collection
 	// binding overrides. A pointer so an omitted field is untouched; an explicit
 	// "" clears the default.
 	VoiceProfileID *string `json:"voice_profile_id,omitempty"`
@@ -100,7 +103,7 @@ func (s *Server) HandleCreateWorkspace(c *echo.Context) error {
 	}
 
 	// Every new workspace receives its one-time trial credit grant (idempotent,
-	// once per workspace, ever) — the AI credits it lives on until it converts
+	// once per workspace, ever): the AI credits it lives on until it converts
 	// to a paid plan with a monthly allowance.
 	billing.EnsureTrialGrant(ctx, s.BillingStore, w.ID)
 
@@ -116,7 +119,7 @@ func (s *Server) HandleCreateWorkspace(c *echo.Context) error {
 		billing.Plan(s.PlatformConfig.DefaultPlan()), s.PlatformConfig.TrialDays(), planSyncer)
 
 	// The trial is local and card-free, so it never surfaces as a Stripe
-	// webhook — this call site is where trial_started is known (epic 018).
+	// webhook. This call site is where trial_started is known (epic 018).
 	if s.BillingStore != nil {
 		props := analytics.Props(w.ID, "")
 		props["plan"] = s.PlatformConfig.DefaultPlan()
@@ -145,10 +148,18 @@ func (s *Server) HandleListWorkspaces(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, err)
 	}
+	// An API token works only in the workspace it was minted in, so a
+	// request with one lists only that workspace.
+	if tokenWS := requestTokenWorkspace(c); tokenWS != "" {
+		workspaces = slices.DeleteFunc(workspaces, func(w *platauth.Workspace) bool { return w.ID != tokenWS })
+	}
 	return c.JSON(http.StatusOK, workspaces)
 }
 
 func (s *Server) HandleGetWorkspace(c *echo.Context) error {
+	if err := s.requireWorkspacePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.AuthStore == nil {
 		return apiErr(c, http.StatusServiceUnavailable, "auth not configured")
 	}
@@ -199,6 +210,9 @@ func (s *Server) HandleUpdateWorkspace(c *echo.Context) error {
 
 	// Verify the calling user has admin or owner role.
 	if err := s.requireRole(c, platauth.RoleAdmin, platauth.RoleOwner); err != nil {
+		return err
+	}
+	if err := s.requireWorkspacePermission(c, platauth.PermManageProject); err != nil {
 		return err
 	}
 
@@ -287,8 +301,8 @@ func (s *Server) HandleUpdateWorkspace(c *echo.Context) error {
 		s.convergence.markWorkspaceStreams(context.WithoutCancel(c.Request().Context()), w.ID, "workspace default voice")
 	}
 	// Reserve the old slug for the configured grace period so it cannot be
-	// reused for impersonation. Reservation failure does not undo the rename
-	// — log and continue; PurgeExpiredSlugReservations will GC stale entries.
+	// reused for impersonation. A reservation failure leaves the rename in
+	// place and is logged; PurgeExpiredSlugReservations removes stale entries.
 	if slugChanged {
 		until := time.Now().UTC().Add(auth.SlugReservationWindow)
 		if err := s.AuthStore.ReserveSlug(c.Request().Context(), w.ID, oldSlug, until); err != nil {
@@ -313,6 +327,9 @@ func (s *Server) HandleDeleteWorkspace(c *echo.Context) error {
 	if err := s.requireRole(c, platauth.RoleOwner); err != nil {
 		return err
 	}
+	if err := s.requireWorkspacePermission(c, platauth.PermManageProject); err != nil {
+		return err
+	}
 
 	w, err := s.AuthStore.GetWorkspaceBySlug(c.Request().Context(), c.Param("ws"))
 	if err != nil {
@@ -331,6 +348,9 @@ func (s *Server) HandleDeleteWorkspace(c *echo.Context) error {
 }
 
 func (s *Server) HandleListMembers(c *echo.Context) error {
+	if err := s.requireWorkspacePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.AuthStore == nil {
 		return apiErr(c, http.StatusServiceUnavailable, "auth not configured")
 	}
@@ -349,6 +369,9 @@ func (s *Server) HandleAddMember(c *echo.Context) error {
 	if err := s.requireRole(c, platauth.RoleAdmin, platauth.RoleOwner); err != nil {
 		return err
 	}
+	if err := s.requireWorkspacePermission(c, platauth.PermManageMembers); err != nil {
+		return err
+	}
 	if s.AuthStore == nil {
 		return apiErr(c, http.StatusServiceUnavailable, "auth not configured")
 	}
@@ -365,12 +388,15 @@ func (s *Server) HandleAddMember(c *echo.Context) error {
 	}
 
 	// No seat cap. Members are free and uncapped on every plan: the people most
-	// worth having in the system are the ones who notice what no rule caught —
-	// the country manager, the brand owner, the support lead — and a seat cap is
-	// a standing reason not to invite them. What a plan meters is custody, which
+	// worth having in the system notice what no rule caught (the country
+	// manager, the brand owner, the support lead), and a seat cap is a
+	// standing reason not to invite them. What a plan meters is custody, which
 	// is checked where a membership becomes custodial (HandleAddProjectMember).
 
 	role := platauth.Role(req.Role)
+	if err := s.requireOwnerToGrantOwner(c, role); err != nil {
+		return err
+	}
 	ctx, audit := s.stageAudit(ctx, c, auditEvent{
 		Type:         platev.EventMemberAdded,
 		WorkspaceID:  w.ID,
@@ -390,6 +416,9 @@ func (s *Server) HandleUpdateMemberRole(c *echo.Context) error {
 	if err := s.requireRole(c, platauth.RoleAdmin, platauth.RoleOwner); err != nil {
 		return err
 	}
+	if err := s.requireWorkspacePermission(c, platauth.PermManageMembers); err != nil {
+		return err
+	}
 	if s.AuthStore == nil {
 		return apiErr(c, http.StatusServiceUnavailable, "auth not configured")
 	}
@@ -405,6 +434,12 @@ func (s *Server) HandleUpdateMemberRole(c *echo.Context) error {
 	}
 
 	role := platauth.Role(req.Role)
+	if err := s.requireOwnerToGrantOwner(c, role); err != nil {
+		return err
+	}
+	if err := s.requireOwnerToChangeMember(c, w.ID, c.Param("uid")); err != nil {
+		return err
+	}
 	ctx, audit := s.stageAudit(c.Request().Context(), c, auditEvent{
 		Type:         platev.EventMemberRoleChanged,
 		WorkspaceID:  w.ID,
@@ -412,8 +447,11 @@ func (s *Server) HandleUpdateMemberRole(c *echo.Context) error {
 		ResourceID:   c.Param("uid"),
 		After:        map[string]string{"role": string(role), "scope": "workspace"},
 	})
-	err = s.AuthStore.UpdateRole(ctx, w.ID, c.Param("uid"), role)
+	err = s.AuthStore.UpdateRole(ctx, w.ID, c.Param("uid"), role, callerIsOwner(c))
 	audit.done(err)
+	if memberChangeRefused(c, err) {
+		return nil
+	}
 	if err != nil {
 		return apiErr(c, http.StatusBadRequest, err.Error())
 	}
@@ -424,12 +462,18 @@ func (s *Server) HandleRemoveMember(c *echo.Context) error {
 	if err := s.requireRole(c, platauth.RoleAdmin, platauth.RoleOwner); err != nil {
 		return err
 	}
+	if err := s.requireWorkspacePermission(c, platauth.PermManageMembers); err != nil {
+		return err
+	}
 	if s.AuthStore == nil {
 		return apiErr(c, http.StatusServiceUnavailable, "auth not configured")
 	}
 	w, err := s.AuthStore.GetWorkspaceBySlug(c.Request().Context(), c.Param("ws"))
 	if err != nil {
 		return apiErr(c, http.StatusNotFound, err.Error())
+	}
+	if err := s.requireOwnerToChangeMember(c, w.ID, c.Param("uid")); err != nil {
+		return err
 	}
 	ctx, audit := s.stageAudit(c.Request().Context(), c, auditEvent{
 		Type:         platev.EventMemberRemoved,
@@ -438,8 +482,11 @@ func (s *Server) HandleRemoveMember(c *echo.Context) error {
 		ResourceID:   c.Param("uid"),
 		Data:         map[string]string{"scope": "workspace"},
 	})
-	err = s.AuthStore.RemoveMember(ctx, w.ID, c.Param("uid"))
+	err = s.AuthStore.RemoveMember(ctx, w.ID, c.Param("uid"), callerIsOwner(c))
 	audit.done(err)
+	if memberChangeRefused(c, err) {
+		return nil
+	}
 	if err != nil {
 		return apiErr(c, http.StatusNotFound, err.Error())
 	}
@@ -449,10 +496,11 @@ func (s *Server) HandleRemoveMember(c *echo.Context) error {
 // HandleListWorkspaceProjects lists projects in a workspace, filtered by
 // workspace_id. The default response is a summary view: each project carries
 // precomputed aggregates (item_count, block_count, word_count, stream_count)
-// and an empty items[] — the dashboard cards and stats bar render from the
+// and an empty items[]. The dashboard cards and stats bar render from the
 // aggregates, so the list never ships every file row of every project.
-// `?view=full` restores the legacy shape with the embedded per-item array
-// (block/word counts per file) for callers that need it.
+// `?view=full` returns the embedded per-item array (block and word counts
+// per file) for callers that need it. A request with an API token lists only
+// the projects its scopes reach.
 func (s *Server) HandleListWorkspaceProjects(c *echo.Context) error {
 	if s.Services == nil {
 		return apiErr(c, http.StatusServiceUnavailable, "store not configured")
@@ -465,7 +513,11 @@ func (s *Server) HandleListWorkspaceProjects(c *echo.Context) error {
 		return serverErr(c, err)
 	}
 	result := make([]*ProjectInfoResponse, 0)
+	scopes, _ := c.Get("api_token_scopes").(string)
 	for _, p := range projects {
+		if scopes != "" && !scopesReach(scopes, p.ID) {
+			continue
+		}
 		info := projectToInfoResponse(p)
 		if s.ContentStore != nil {
 			stream := streamParamWithProject(c, p)
@@ -489,6 +541,13 @@ func (s *Server) HandleListWorkspaceProjects(c *echo.Context) error {
 		result = append(result, info)
 	}
 	return c.JSON(http.StatusOK, result)
+}
+
+// scopesReach reports whether a token's scopes grant anything on a project.
+// Scopes that do not parse reach nothing.
+func scopesReach(scopes, projectID string) bool {
+	at, err := platauth.ParseScopesAt(scopes, projectID)
+	return err == nil && (at.IsFullAccess || at.Permissions != 0)
 }
 
 // ProjectRequest is the request body for creating a project in a workspace.
@@ -528,31 +587,25 @@ func checkCreateKey(id, key string) error {
 
 // HandleCreateWorkspaceProject creates a project in a workspace.
 //
-// Creating a project is a member-level act: any workspace member may create
-// one. Mutating or deleting an existing project keeps PermManageProject
-// (HandleUpdateEditorProject, HandleDeleteEditorProject,
-// HandlePermanentlyDeleteProject), which a member's workspace role does not
-// grant — they hold it only where addProjectCreatorMembership below gives it to
-// them, on the project they made. The asymmetry is deliberate: a new project is
-// empty, so the whole cost of an unwanted one is archiving it again, while
-// renaming or removing a project other people's work already hangs off is not
-// theirs to undo.
+// Any workspace member may create a project. Changing or deleting one needs
+// PermManageProject (HandleUpdateEditorProject, HandleDeleteEditorProject,
+// HandlePermanentlyDeleteProject), which a member holds only on a project
+// they made (addProjectCreatorMembership). A new project is empty, so an
+// unwanted one costs only an archive; a project others' work hangs off is
+// not theirs to rename or remove.
 //
-// Membership and delegated authority are separate questions, so the policy is
-// two checks. WorkspaceAccessMiddleware has already refused a non-member;
-// requireRole adds the fail-closed half, refusing a caller whose workspace role
-// never resolved rather than reading an absent role as permission. The
-// permission check answers the second question: an API token authenticates as
-// its owner, so a token minted to read or to translate must not create projects
-// on that owner's behalf. PermManageFiles is the bit that says "may put content
-// into this workspace" — every workspace role holds it, and no read, translate
-// or review scope does.
+// WorkspaceAccessMiddleware has already refused a non-member, and
+// requireRole refuses a caller whose workspace role never resolved. The
+// permission check covers API tokens, which authenticate as their owner: a
+// token minted to read or translate creates no projects. PermManageFiles
+// means "may put content into this workspace"; every workspace role holds
+// it, and no read, translate or review scope does.
 func (s *Server) HandleCreateWorkspaceProject(c *echo.Context) error {
 	if s.Services == nil {
 		return apiErr(c, http.StatusServiceUnavailable, "store not configured")
 	}
 
-	if err := s.requireRole(c, platauth.RoleOwner, platauth.RoleAdmin, platauth.RoleMember); err != nil {
+	if err := s.requireRole(c, projectCreators...); err != nil {
 		return err
 	}
 	if err := s.requirePermission(c, platauth.PermManageFiles); err != nil {
@@ -587,27 +640,13 @@ func (s *Server) HandleCreateWorkspaceProject(c *echo.Context) error {
 		}
 	}
 
-	// A project is a container, not value: customers split and merge them for
-	// tooling reasons, so metering one only made them contort their structure to
-	// fit the bill. What a plan bounds is the scope of custody — markets and
-	// brands — and how many custodians hold it.
-	//
-	// What survives is an abuse guard on Free, which is a different argument: a
-	// workspace with no payment instrument can be created by script, and each one
-	// holds storage. It is deliberately not a plan limit and appears on no
-	// pricing surface. See billing.ProjectAbuseCap.
 	plan, _ := c.Get("workspace_plan").(string)
-	if cap := billing.ProjectAbuseCap(billing.Plan(plan)); cap > 0 {
-		held, err := s.Services.Project.ListWorkspaceProjects(ctx, workspaceID)
-		if err == nil {
-			count := len(held)
-			if count >= cap {
-				return apiErr(c, http.StatusForbidden, "project_limit_reached", map[string]any{
-					"current": count,
-					"limit":   cap,
-				})
-			}
-		}
+	if err := s.projectLimit(ctx, workspaceID, plan); err != nil {
+		limit, _ := errors.AsType[*projectLimitError](err)
+		return apiErr(c, http.StatusForbidden, "project_limit_reached", map[string]any{
+			"current": limit.Current,
+			"limit":   limit.Limit,
+		})
 	}
 
 	p := &store.Project{
@@ -623,6 +662,65 @@ func (s *Server) HandleCreateWorkspaceProject(c *echo.Context) error {
 		return serverErr(c, err)
 	}
 	return c.JSON(http.StatusCreated, p)
+}
+
+// projectLimitError refuses another project in a workspace at its cap.
+type projectLimitError struct{ Current, Limit int }
+
+func (e *projectLimitError) Error() string {
+	return fmt.Sprintf("the workspace holds %d projects and its limit is %d", e.Current, e.Limit)
+}
+
+// projectLimit is a *projectLimitError when the workspace holds as many
+// projects as its plan's abuse cap allows, and nil otherwise.
+//
+// A project is a container, not value: customers split and merge them for
+// tooling reasons, so metering one only made them contort their structure to
+// fit the bill. What a plan bounds is the scope of custody (markets and
+// brands) and how many custodians hold it.
+//
+// What survives is an abuse guard on Free, which is a different argument: a
+// workspace with no payment instrument can be created by script, and each one
+// holds storage. It is deliberately not a plan limit and appears on no
+// pricing surface. See billing.ProjectAbuseCap.
+func (s *Server) projectLimit(ctx context.Context, workspaceID, plan string) error {
+	limit := billing.ProjectAbuseCap(billing.Plan(plan))
+	if limit <= 0 {
+		return nil
+	}
+	held, err := s.Services.Project.ListWorkspaceProjects(ctx, workspaceID)
+	if err != nil || len(held) < limit {
+		return nil
+	}
+	return &projectLimitError{Current: len(held), Limit: limit}
+}
+
+// projectCreators are the workspace roles that may create a project. The
+// permission is asked for beside the role.
+var projectCreators = []platauth.Role{platauth.RoleOwner, platauth.RoleAdmin, platauth.RoleMember}
+
+// createProjectAs creates p for a caller off the REST routes, whose
+// permission is already judged: it holds the caller to the roles and the cap
+// HandleCreateWorkspaceProject holds a request to. With no auth store it only
+// creates.
+func (s *Server) createProjectAs(ctx context.Context, userID string, p *store.Project) error {
+	if s.AuthStore != nil {
+		m, err := s.AuthStore.GetMembership(ctx, p.WorkspaceID, userID)
+		if err != nil || m == nil {
+			return principal.ErrNoMember
+		}
+		if !slices.Contains(projectCreators, m.Role) {
+			return principal.ErrNotPermitted
+		}
+		w, err := s.AuthStore.GetWorkspace(ctx, p.WorkspaceID)
+		if err != nil {
+			return fmt.Errorf("read the workspace: %w", err)
+		}
+		if err := s.projectLimit(ctx, p.WorkspaceID, w.Plan); err != nil {
+			return err
+		}
+	}
+	return s.createProject(ctx, userID, p)
 }
 
 // createProject creates p in its workspace with what every new project gets:

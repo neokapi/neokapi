@@ -21,6 +21,7 @@ import {
   renderedRevision,
   revisionAfter,
   getTargetText,
+  isSelfReviewed,
 } from "@neokapi/editor";
 import { translationOps } from "../../api/contentChanges";
 import { blockEdition } from "../blockAdapter";
@@ -349,6 +350,7 @@ export function ReviewSession({
           voiceScore: e.voice_score,
           voiceBar: e.voice_bar,
           preReview: e.pre_review,
+          selfReview: e.self_review,
         });
       }
       if (pageEntries.length < QUEUE_PAGE_SIZE || offset + pageEntries.length >= page.total) break;
@@ -384,6 +386,7 @@ export function ReviewSession({
         voiceScore: e.voiceScore,
         voiceBar: e.voiceBar,
         preReview: e.preReview,
+        selfReview: e.selfReview,
       });
     }
     return { entries, total: Math.max(total, entries.length), pinned, counts };
@@ -435,6 +438,15 @@ export function ReviewSession({
       if (data.entries.length > 0) sliceRefillRef.current = false;
     }
   }, [data]);
+  // Read the queue again and show what it holds. A queue that reads as it did
+  // before leaves `data` the same object, so the effect above does not bring
+  // back an entry an action took out of the local mirror.
+  const resync = useCallback(async () => {
+    const { data: fresh } = await refetch();
+    if (!fresh) return;
+    setEntries(fresh.entries);
+    setPendingTotal(fresh.total);
+  }, [refetch]);
 
   const [groupBy, setGroupBy] = useState<ReviewGroupBy>("item");
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -512,11 +524,12 @@ export function ReviewSession({
   );
 
   // Approve / reject: optimistic removal (the next pending block slides into
-  // place → "advance"); on failure, refetch to resync with server truth.
+  // place → "advance"); on failure, read the queue again to resync with server truth.
   const decide = useCallback(
     async (entry: ReviewEntry, reviewed: boolean, rung?: ReviewRung) => {
       if (busy) return;
       setBusy(true);
+      setActionError(null);
       setEditing(false);
       actedRef.current = true;
       setEntries((prev) => prev.filter((e) => e.id !== entry.id));
@@ -527,8 +540,14 @@ export function ReviewSession({
       // anything is recorded.
       const outcome = decisionOutcome(reviewed, reviewed ? rung : "draft");
       const fail = (e: unknown) => {
-        setActionError(e);
-        void refetch();
+        // The approval is recorded as the reviewer's self-review of work they
+        // directed: the entry leaves this queue and waits for another member.
+        if (isSelfReviewed(e)) {
+          setMessage("Recorded as your self-review. Another member approves it next.");
+        } else {
+          setActionError(e);
+        }
+        void resync();
       };
       try {
         await changes.sender.send(
@@ -544,7 +563,7 @@ export function ReviewSession({
           {
             context: { action: outcome, locale: entry.locale },
             // Kept: the entry comes back with the translation as it stands.
-            onKept: () => void refetch(),
+            onKept: () => void resync(),
             onRefused: fail,
           },
         );
@@ -554,7 +573,7 @@ export function ReviewSession({
         setBusy(false);
       }
     },
-    [changes, busy, refetch],
+    [changes, busy, resync],
   );
 
   const approve = useCallback(() => {
@@ -609,6 +628,7 @@ export function ReviewSession({
   const saveEdit = useCallback(
     async (entry: ReviewEntry, result: TargetSaveResult) => {
       setBusy(true);
+      setActionError(null);
       try {
         const content = savedTranslation(result);
         // A held change leaves the editor open on the reviewer's wording until

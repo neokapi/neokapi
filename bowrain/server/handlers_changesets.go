@@ -13,6 +13,7 @@ import (
 
 	"github.com/labstack/echo/v5"
 
+	"github.com/neokapi/neokapi/bowrain/admission"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
 )
@@ -20,18 +21,18 @@ import (
 // registerChangesetRoutes registers the change-set half of the brand
 // knowledge-graph REST API (AD-021) on the workspace content group: the
 // /:ws/changesets collection and its op/review/pilot lifecycle. A change-set is
-// the governed path into the graph — ordinary edits land directly through the
-// concept routes, but a governed change (banning or promoting a term, deleting a
-// concept, a REPLACED_BY relation, any voice rule) must travel through a
-// reviewed change-set, which this surface drafts, submits, reviews, merges,
-// pilots, and previews (blast radius).
+// the governed path into the graph. Ordinary edits land directly through the
+// concept routes. A governed change (banning or promoting a term, deleting a
+// concept, a REPLACED_BY relation, any voice rule) goes through a reviewed
+// change-set, which this surface drafts, submits, reviews, merges, pilots and
+// previews (blast radius).
 //
 // Permissions follow the data-model note: reads gate on workspace membership
 // (view_content); drafting and editing a change-set, its ops, and its pilots
 // gate on manage_terms; authoring a voice op additionally requires
-// manage_voice; approving, rejecting, and merging a governed change-set require
-// manage_voice and enforce separation of duties (the reviewer/approver must not
-// be the change-set's author). It reuses s.knowledgeEngineFor (blast radius,
+// manage_voice. Approving, rejecting and merging a governed change-set require
+// manage_voice and separation of duties (the reviewer must not be the
+// change-set's author). It reuses s.knowledgeEngineFor (blast radius,
 // merge, pilots), s.publishKnowledgeEvents (event-bus + audit chain), and
 // s.KnowledgeStore (the governance store) from the concept stage.
 func (s *Server) registerChangesetRoutes(g *echo.Group) {
@@ -42,7 +43,7 @@ func (s *Server) registerChangesetRoutes(g *echo.Group) {
 	g.GET("/changesets/:id", s.HandleGetChangeSet)
 	g.PATCH("/changesets/:id", s.HandleUpdateChangeSet)
 
-	// Ops — the ordered edits a change-set accumulates while a draft.
+	// Ops: the ordered edits a change-set accumulates while a draft.
 	g.POST("/changesets/:id/ops", s.HandleAddChangeSetOp)
 	g.DELETE("/changesets/:id/ops/:seq", s.HandleRemoveChangeSetOp)
 
@@ -68,8 +69,9 @@ func (s *Server) registerChangesetRoutes(g *echo.Group) {
 type CreateChangeSetRequest struct {
 	Name        string `json:"name"`
 	Description string `json:"description,omitempty"`
-	// Origin marks an automated proposal ("kapi-push/concepts"); the origin
-	// admits one open change-set at a time — see HandleSubmitChangeSet.
+	// Origin marks an automated proposal. Its author has one open change-set
+	// per origin at a time (HandleSubmitChangeSet). The origins the server
+	// sets itself are refused (knowledge.ReservedOrigin).
 	Origin string `json:"origin,omitempty"`
 }
 
@@ -113,7 +115,7 @@ type ChangeSetDetailResponse struct {
 	// SoloReview is the capability signal, not a record: true when the caller
 	// is this change-set's author and the workspace has nobody else who could
 	// review it, so a verdict from them would be admitted on the "solo_owner"
-	// basis. It is computed per request rather than stored — it is a fact about
+	// basis. It is computed per request rather than stored: it is a fact about
 	// the workspace right now, and it stops being true the moment a second
 	// reviewer joins. What was actually admitted, and under which rule, is on
 	// each review's basis.
@@ -143,8 +145,8 @@ var changeSetStatusOrder = []knowledge.ChangeSetStatus{
 }
 
 // HandleListChangeSets lists the workspace's change-sets, newest first, optionally
-// filtered to a single status. Each carries ops_count — the number of edits it
-// holds — counted in the list query, so a caller never reads a change-set's
+// filtered to a single status. Each carries ops_count, the number of edits it
+// holds, counted in the list query, so a caller never reads a change-set's
 // detail to say "N changes".
 func (s *Server) HandleListChangeSets(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
@@ -169,7 +171,7 @@ func (s *Server) HandleListChangeSets(c *echo.Context) error {
 }
 
 // HandleGetChangeSetCounts returns the workspace's change-sets bucketed by
-// status, from one grouped query — so a dashboard reads the buckets without
+// status, from one grouped query, so a dashboard reads the buckets without
 // downloading the list to count it.
 func (s *Server) HandleGetChangeSetCounts(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
@@ -206,7 +208,7 @@ func (s *Server) HandleCreateChangeSet(c *echo.Context) error {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: errKnowledgeUnavailable.Error()})
 	}
 	wsID, _ := c.Get("workspace_id").(string)
-	// The author, which is the machine when the loop pushed this — see
+	// The author, which is the machine when the loop pushed this. See
 	// authorIdentity in changeset_governance.go.
 	actor := authorIdentity(c)
 
@@ -226,7 +228,14 @@ func (s *Server) HandleCreateChangeSet(c *echo.Context) error {
 		Origin:      strings.TrimSpace(req.Origin),
 		CreatedBy:   actor,
 	}
-	if err := s.KnowledgeStore.CreateChangeSet(c.Request().Context(), cs); err != nil {
+	err := s.KnowledgeStore.CreateChangeSet(c.Request().Context(), cs)
+	if errors.Is(err, knowledge.ErrReservedOrigin) {
+		if cs.Origin == knowledge.LegacyPushOrigin {
+			return c.JSON(http.StatusBadRequest, ErrorResponse{Error: outdatedPushPlugin})
+		}
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+	}
+	if err != nil {
 		return serverErr(c, err)
 	}
 
@@ -235,6 +244,10 @@ func (s *Server) HandleCreateChangeSet(c *echo.Context) error {
 	s.publishKnowledgeEvents(c, []knowledge.MergeEvent{ev})
 	return c.JSON(http.StatusCreated, cs)
 }
+
+// outdatedPushPlugin answers a bowrain plugin that opens its proposal itself,
+// under the origin every push once shared, as 1.3.0 does.
+const outdatedPushPlugin = "this version of the bowrain plugin cannot propose terms to this server; upgrade kapi and the bowrain plugin, then push again"
 
 // HandleGetChangeSet returns a change-set with its ops, reviews, and pilots.
 func (s *Server) HandleGetChangeSet(c *echo.Context) error {
@@ -275,13 +288,17 @@ func (s *Server) HandleGetChangeSet(c *echo.Context) error {
 		pilots = []*knowledge.Pilot{}
 	}
 	viewer, _ := c.Get("user_id").(string)
+	also, err := s.releaseAuthors(ctx, *cs, changeSetOpValues(opPtrs))
+	if err != nil {
+		return serverErr(c, err)
+	}
 	return c.JSON(http.StatusOK, ChangeSetDetailResponse{
 		ChangeSet:  cs,
 		Governed:   governed,
 		Ops:        opPtrs,
 		Reviews:    reviews,
 		Pilots:     pilots,
-		SoloReview: s.soloReviewOverride(ctx, wsID, viewer, cs),
+		SoloReview: s.soloReviewOverride(ctx, wsID, viewer, cs, changeSetOpValues(opPtrs), also...),
 	})
 }
 
@@ -395,7 +412,7 @@ func (s *Server) HandleRemoveChangeSetOp(c *echo.Context) error {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "seq must be an integer"})
 	}
 	if err := s.KnowledgeStore.RemoveOp(c.Request().Context(), wsID, cs.ID, seq); err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "change-set op")
 	}
 	return c.NoContent(http.StatusNoContent)
 }
@@ -476,41 +493,41 @@ func (s *Server) HandleSubmitChangeSet(c *echo.Context) error {
 
 	// Compute the blast radius once, here, off the request: every reviewer's
 	// dashboard then reads a stored summary instead of re-walking every block.
-	go s.recordChangeSetImpact(context.WithoutCancel(ctx), c.Param("ws"), wsID, cs.ID)
+	wsSlug := c.Param("ws")
+	s.goContained(context.WithoutCancel(ctx), "change set impact", func(ctx context.Context) {
+		s.recordChangeSetImpact(ctx, wsSlug, wsID, cs.ID)
+	})
 
 	return s.refreshedChangeSet(c, wsID, cs.ID)
 }
 
 // HandleApproveChangeSet records an approval and moves an in-review change-set to
 // approved. Separation of duties: the approver must not be the change-set's
-// author, unless they are the workspace's sole eligible reviewer — see
-// recordChangeSetReview.
+// author, unless they are the workspace's sole eligible reviewer (see
+// recordChangeSetReview).
 func (s *Server) HandleApproveChangeSet(c *echo.Context) error {
 	return s.recordChangeSetReview(c, knowledge.VerdictApprove)
 }
 
 // HandleRejectChangeSet records a rejection and reopens an in-review change-set
 // as a draft. Separation of duties: the reviewer must not be the author, unless
-// they are the workspace's sole eligible reviewer — see recordChangeSetReview.
+// they are the workspace's sole eligible reviewer (see recordChangeSetReview).
 func (s *Server) HandleRejectChangeSet(c *echo.Context) error {
 	return s.recordChangeSetReview(c, knowledge.VerdictReject)
 }
 
-// recordChangeSetReview is the shared body of approve and reject. They differ in
-// exactly two ways — the verdict recorded and the status the change-set lands in
-// — and every rule around them (permission, separation of duties, the solo
-// override, lifecycle state, the audit event) has to hold identically for both.
-// Keeping one body is what stops them from drifting apart.
+// recordChangeSetReview is the shared body of approve and reject. They differ
+// in the verdict recorded and the status the change-set lands in. Every rule
+// around them (permission, separation of duties, the solo override, lifecycle
+// state, the audit event) holds identically for both.
 //
 // Every verdict records the basis it was admitted under. The ordinary one is
-// "peer": someone other than the author reviewed. The separation-of-duties
-// refusal has exactly one exception — a workspace whose
-// author is also its only member with review rights would otherwise have no way
-// to move a governed change-set at all. There, the owner may record their own
-// verdict, and it carries the basis "solo_owner" on the review row, on the
-// audit event, and in the merge gate that later reads it. The exception
-// evaporates the moment a second eligible reviewer exists; nothing is cached,
-// and the check runs on every attempt.
+// "peer": someone other than the author reviewed. The one exception to
+// separation of duties is a workspace whose author is its only member with
+// review rights. There the owner may record their own verdict, with the basis
+// "solo_owner" on the review row, the audit event and the merge gate. The
+// check runs on every attempt, so the exception ends when a second eligible
+// reviewer joins.
 func (s *Server) recordChangeSetReview(c *echo.Context, verdict knowledge.ReviewVerdict) error {
 	if err := s.requirePermission(c, platauth.PermManageVoice); err != nil {
 		return err
@@ -527,11 +544,21 @@ func (s *Server) recordChangeSetReview(c *echo.Context, verdict knowledge.Review
 		return resp
 	}
 
+	opPtrs, err := s.KnowledgeStore.ListOps(ctx, wsID, cs.ID)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	ops := changeSetOpValues(opPtrs)
+
 	// Self-ness is derived here and nowhere stored; the basis is what gets
-	// written down.
+	// written down. Whoever wrote any of the ops is an author too.
+	also, err := s.releaseAuthors(ctx, *cs, ops)
+	if err != nil {
+		return serverErr(c, err)
+	}
 	basis := knowledge.BasisPeer
-	if actor != "" && actor == cs.CreatedBy {
-		if !s.soloReviewOverride(ctx, wsID, actor, cs) {
+	if knowledge.AuthoredBy(*cs, ops, actor, also...) {
+		if !s.soloReviewOverride(ctx, wsID, actor, cs, ops, also...) {
 			return c.JSON(http.StatusForbidden, ErrorResponse{Error: "separation of duties: a change-set's author cannot review their own change-set"})
 		}
 		basis = knowledge.BasisSoloOwner
@@ -543,7 +570,7 @@ func (s *Server) recordChangeSetReview(c *echo.Context, verdict knowledge.Review
 	}
 
 	var req ReviewRequest
-	// The comment is optional, and Echo binds an empty body without error — so
+	// The comment is optional, and Echo binds an empty body without error, so
 	// checking this cannot break a caller who sent nothing. What it stops is a
 	// body that was sent and did not parse silently becoming an empty comment
 	// on a governed approval, which is a record of a review nobody wrote.
@@ -570,6 +597,22 @@ func (s *Server) recordChangeSetReview(c *echo.Context, verdict knowledge.Review
 	}
 	if err := s.KnowledgeStore.SetChangeSetStatus(ctx, wsID, cs.ID, status); err != nil {
 		return c.JSON(http.StatusConflict, ErrorResponse{Error: err.Error()})
+	}
+	// A rejection declines what the change-set held of a context log: it
+	// stops waiting, so the author's next push proposes it again only once
+	// they change it.
+	if verdict == knowledge.VerdictReject {
+		ops, err := s.KnowledgeStore.ListOps(ctx, wsID, cs.ID)
+		if err != nil {
+			return serverErr(c, err)
+		}
+		releases, err := knowledge.LogReleases(changeSetOpValues(ops))
+		if err != nil {
+			return serverErr(c, err)
+		}
+		if err := s.withdrawReleases(ctx, wsID, actor, cs.ID, releases); err != nil {
+			return serverErr(c, err)
+		}
 	}
 
 	ev := changesetEvent(eventType, wsID, cs.ID, actor)
@@ -625,13 +668,32 @@ func (s *Server) HandleMergeChangeSet(c *echo.Context) error {
 		}
 	}
 
-	engine, err := s.knowledgeEngineFor(c.Request().Context(), c.Param("ws"))
+	releases, err := knowledge.LogReleases(changeSetOpValues(opPtrs))
 	if err != nil {
-		return serverErrStatus(c, http.StatusServiceUnavailable, err)
+		return serverErr(c, err)
+	}
+
+	// The merge gate (status, approval, separation of duties) is checked
+	// before anything is written: a change-set it refuses releases nothing.
+	also, err := s.releaseAuthors(ctx, *cs, changeSetOpValues(opPtrs))
+	if err != nil {
+		return serverErr(c, err)
+	}
+	if err := knowledge.MergeGate(ctx, s.KnowledgeStore, wsID, *cs, also...); err != nil {
+		if errors.Is(err, knowledge.ErrNotMergeable) {
+			return c.JSON(http.StatusConflict, ErrorResponse{Error: err.Error()})
+		}
+		return serverErr(c, err)
 	}
 
 	cs.MergedBy = actor
-	res, mergeErr := engine.MergeChangeSet(ctx, wsID, s.KnowledgeStore, *cs)
+	res, mergeErr := s.mergeInOne(ctx, c.Param("ws"), wsID, actor, *cs, releases)
+	if mergeErr != nil && (isOvertaken(mergeErr) || admission.IsNotWaiting(mergeErr)) {
+		return c.JSON(http.StatusConflict, ErrorResponse{
+			Error: "the terms this change-set puts in force changed after it was proposed; the author pushes again to propose what it changes now",
+			Code:  deckCodeStale,
+		})
+	}
 	if mergeErr != nil {
 		switch {
 		case errors.Is(mergeErr, knowledge.ErrMergeConflict):
@@ -640,11 +702,14 @@ func (s *Server) HandleMergeChangeSet(c *echo.Context) error {
 				"conflicts": res.Conflicts,
 			})
 		case res != nil && len(res.AppliedOps) > 0:
-			// A mid-apply failure. The ops that already landed are the caller's
-			// own, and naming them is the whole value of this branch: it is how
-			// the partial state becomes visible and the merge re-drivable. So
-			// this one writes its own 5xx rather than returning — the detail is
-			// the caller's, not ours.
+			// Reached only on the path without a transaction (no recorded
+			// terms store, or a log on another database, with no releases):
+			// mergeInOne's one-transaction path rolls back and names no
+			// applied operation, so its failure answers below.
+			//
+			// A mid-apply failure. The answer names the ops that already
+			// landed, so the partial state is visible and the merge can be
+			// driven again. This branch writes its own 5xx for that reason.
 			//
 			// The cause is ours, and stays here: logged against the request's
 			// reference, never in the body.
@@ -656,10 +721,12 @@ func (s *Server) HandleMergeChangeSet(c *echo.Context) error {
 				"error":   "change-set was partially applied; re-base the remaining ops and resubmit",
 				"applied": res.AppliedOps,
 			})
-		default:
-			// The merge gate refused it (not approved / separation of duties / not
-			// in a mergeable state).
+		case errors.Is(mergeErr, knowledge.ErrNotMergeable):
+			// The change-set moved between the gate above and the merge's
+			// own check of it.
 			return c.JSON(http.StatusConflict, ErrorResponse{Error: mergeErr.Error()})
+		default:
+			return serverErr(c, mergeErr)
 		}
 	}
 
@@ -686,6 +753,19 @@ func (s *Server) HandleAbandonChangeSet(c *echo.Context) error {
 	if cs == nil {
 		return resp
 	}
+	// What the change-set held of a context log stops waiting with it, which
+	// only its author, the person a tool acted for, or a reviewer may do.
+	ops, err := s.KnowledgeStore.ListOps(ctx, wsID, cs.ID)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	releases, err := knowledge.LogReleases(changeSetOpValues(ops))
+	if err != nil {
+		return serverErr(c, err)
+	}
+	if len(releases) > 0 && !mayWithdraw(c, *cs, changeSetOpValues(ops)) {
+		return c.JSON(http.StatusForbidden, ErrorResponse{Error: "only the change-set's author or a reviewer may withdraw what waits in it"})
+	}
 	engine, err := s.knowledgeEngineFor(c.Request().Context(), c.Param("ws"))
 	if err != nil {
 		return serverErrStatus(c, http.StatusServiceUnavailable, err)
@@ -697,6 +777,9 @@ func (s *Server) HandleAbandonChangeSet(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, err)
 	}
+	if err := s.withdrawReleases(ctx, wsID, actor, cs.ID, releases); err != nil {
+		return serverErr(c, err)
+	}
 
 	pilotEvents = append(pilotEvents, changesetEvent(knowledge.EventChangeSetAbandoned, wsID, cs.ID, actor))
 	s.publishKnowledgeEvents(c, pilotEvents)
@@ -704,13 +787,31 @@ func (s *Server) HandleAbandonChangeSet(c *echo.Context) error {
 	return s.refreshedChangeSet(c, wsID, cs.ID)
 }
 
+// mayWithdraw reports whether the request's person may withdraw what cs
+// releases: they hold the review permission, wrote any of it, or are the
+// member a tool that wrote it acted for.
+func mayWithdraw(c *echo.Context, cs knowledge.ChangeSet, ops []knowledge.ChangeSetOp) bool {
+	if hasPermission(c, reviewPermission) {
+		return true
+	}
+	person, _ := c.Get("user_id").(string)
+	if person == "" {
+		return false
+	}
+	if knowledge.AuthoredBy(cs, ops, person) {
+		return true
+	}
+	_, _, issuer, ok := knowledge.PushOriginOf(cs.Origin)
+	return ok && issuer == person
+}
+
 // ---------------------------------------------------------------------------
 // Blast radius + pilots
 // ---------------------------------------------------------------------------
 
 // HandleChangeSetBlastRadius reports a change-set's blast radius over the
-// workspace's stored content — how many blocks the draft would newly flag or
-// resolve — including the content already exercising the draft through its
+// workspace's stored content (how many blocks the draft would newly flag or
+// resolve), including the content already exercising the draft through its
 // pilot streams. Nothing is persisted here.
 //
 // A submitted change-set carries the summary computed at submit, and that is
@@ -740,7 +841,7 @@ func (s *Server) HandleChangeSetBlastRadius(c *echo.Context) error {
 	if err != nil {
 		return serverErrStatus(c, http.StatusServiceUnavailable, err)
 	}
-	impact, err := s.evaluateChangeSetImpact(ctx, engine, wsID, cs)
+	impact, err := s.evaluateChangeSetImpact(ctx, engine, wsID, cs, s.viewableProjects(c))
 	if err != nil {
 		return serverErr(c, err)
 	}
@@ -752,8 +853,9 @@ func (s *Server) HandleChangeSetBlastRadius(c *echo.Context) error {
 }
 
 // evaluateChangeSetImpact runs the bounded blast-radius walk for one
-// change-set, including its pilot streams.
-func (s *Server) evaluateChangeSetImpact(ctx context.Context, engine *knowledge.Engine, wsID string, cs *knowledge.ChangeSet) (*knowledge.ChangeSetImpact, error) {
+// change-set, including its pilot streams, over the projects visible reports
+// true for (every project when visible is nil).
+func (s *Server) evaluateChangeSetImpact(ctx context.Context, engine *knowledge.Engine, wsID string, cs *knowledge.ChangeSet, visible func(string) bool) (*knowledge.ChangeSetImpact, error) {
 	opPtrs, err := s.KnowledgeStore.ListOps(ctx, wsID, cs.ID)
 	if err != nil {
 		return nil, err
@@ -765,6 +867,7 @@ func (s *Server) evaluateChangeSetImpact(ctx context.Context, engine *knowledge.
 	return engine.EvaluateChangeSet(ctx, wsID, *cs, changeSetOpValues(opPtrs), knowledge.EvalOptions{
 		PilotStreams: pilotStreams(pilots),
 		Budget:       blastRadiusBudget,
+		Visible:      visible,
 	})
 }
 
@@ -774,7 +877,7 @@ func (s *Server) evaluateChangeSetImpact(ctx context.Context, engine *knowledge.
 //
 // Best-effort and detached from the submit: a submit never waits on the walk,
 // and a walk that errors leaves no summary, which sends the blast-radius
-// endpoint back to a live scan. A walk that ran out of budget IS stored — with
+// endpoint back to a live scan. A walk that ran out of budget is stored, with
 // its Partial flag intact, so the floor still reads as a floor.
 func (s *Server) recordChangeSetImpact(ctx context.Context, wsSlug, wsID, changesetID string) {
 	engine, err := s.knowledgeEngineFor(ctx, wsSlug)
@@ -787,7 +890,7 @@ func (s *Server) recordChangeSetImpact(ctx context.Context, wsSlug, wsID, change
 	if err != nil {
 		return
 	}
-	impact, err := s.evaluateChangeSetImpact(ctx, engine, wsID, cs)
+	impact, err := s.evaluateChangeSetImpact(ctx, engine, wsID, cs, nil)
 	if err != nil {
 		slog.WarnContext(ctx, "blast-radius summary not stored: the walk failed",
 			"workspace_id", wsID, "change_set_id", changesetID, "error", err)
@@ -805,8 +908,8 @@ func (s *Server) recordChangeSetImpact(ctx context.Context, wsSlug, wsID, change
 // It is deliberately well inside the 60s an edge proxy typically allows: an
 // unbounded walk leaves the client on a loading state that never resolves while
 // the database is still being scanned for a reader who has gone. A bounded walk
-// answers — with a floor and a flag when the workspace is too large to finish —
-// and answers in time to be seen.
+// answers in time, with a floor and a flag when the workspace is too large to
+// finish.
 const blastRadiusBudget = 20 * time.Second
 
 // HandleStartPilot binds a change-set to a project's content stream as a pilot,
@@ -836,6 +939,11 @@ func (s *Server) HandleStartPilot(c *echo.Context) error {
 	}
 	if strings.TrimSpace(req.Stream) == "" {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "stream is required"})
+	}
+	// A pilot changes which concepts govern the project's stream, so it needs
+	// manage_terms on that project, a project of this workspace.
+	if err := s.requireLandingPermission(c, req.ProjectID, platauth.PermManageTerms); err != nil {
+		return err
 	}
 	pilot, err := engine.StartPilot(ctx, wsID, s.KnowledgeStore, *cs, req.ProjectID, req.Stream)
 	if errors.Is(err, knowledge.ErrInvalidPilotProject) {
@@ -874,6 +982,9 @@ func (s *Server) HandleStopPilot(c *echo.Context) error {
 	}
 	project := c.Param("project")
 	stream := c.Param("stream")
+	if err := s.requireLandingPermission(c, project, platauth.PermManageTerms); err != nil {
+		return err
+	}
 	if err := engine.StopPilot(ctx, wsID, s.KnowledgeStore, *cs, project, stream); err != nil {
 		return serverErr(c, err)
 	}
@@ -886,10 +997,8 @@ func (s *Server) HandleStopPilot(c *echo.Context) error {
 
 // HandleTrialFindings reports the findings diff for one pilot's stream: what the
 // check matchers raise under the live graph and under the graph the draft would
-// produce. It reads; nothing is persisted, and it does not require a pilot to
-// exist — a reviewer may ask what a draft would do to a stream before binding it
-// to one, and refusing that would make "bind it and find out" the only way to
-// find out.
+// produce. Nothing is persisted, and no pilot needs to exist: a reviewer may
+// ask what a draft would do to a stream before binding it to one.
 //
 // The walk is bounded like the blast radius, and for the same reason: an
 // unbounded scan leaves a reader on a loading state that never resolves.
@@ -911,13 +1020,18 @@ func (s *Server) HandleTrialFindings(c *echo.Context) error {
 	if cs == nil {
 		return resp
 	}
+	// The trial reads the stream's content, so it needs view permission on a
+	// project of this workspace.
+	if err := s.requireLandingPermission(c, c.Param("project"), platauth.PermViewContent); err != nil {
+		return err
+	}
 	opPtrs, err := s.KnowledgeStore.ListOps(ctx, wsID, cs.ID)
 	if err != nil {
 		return serverErr(c, err)
 	}
 
 	report, err := engine.TrialFindings(ctx, wsID, *cs, changeSetOpValues(opPtrs),
-		c.Param("project"), c.Param("stream"), knowledge.EvalOptions{Budget: blastRadiusBudget})
+		c.Param("project"), c.Param("stream"), knowledge.EvalOptions{Budget: blastRadiusBudget, Visible: s.viewableProjects(c)})
 	if err != nil {
 		return serverErr(c, err)
 	}
@@ -939,7 +1053,7 @@ func (s *Server) HandleTrialFindings(c *echo.Context) error {
 func (s *Server) getChangeSetOr404(c *echo.Context, wsID, id string) (*knowledge.ChangeSet, error) {
 	cs, err := s.KnowledgeStore.GetChangeSet(c.Request().Context(), wsID, id)
 	if err != nil {
-		return nil, c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return nil, notFoundOr(c, err, "change set")
 	}
 	return cs, nil
 }

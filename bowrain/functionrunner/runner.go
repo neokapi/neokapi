@@ -65,6 +65,11 @@ type Options struct {
 	// one, and outside Local and InvokeAuthorized, the runner refuses every
 	// invoke with 503 while its health check stays up.
 	Token string
+	// PreviousToken is also accepted while Token is set, so the secret can be
+	// rotated without refusing invokes: the runner takes the new token as
+	// Token and the old one here, the callers move to the new token, and
+	// PreviousToken is then cleared. It never stands in for Token.
+	PreviousToken string
 	// InvokeAuthorized says the platform authorizes every invocation before
 	// it reaches the runner, so no token is required. On AWS Lambda the
 	// caller needs lambda:InvokeFunction on the runner function.
@@ -284,7 +289,7 @@ func (r *Runner) handleInvoke(w http.ResponseWriter, req *http.Request) {
 		http.Error(w, reason, http.StatusServiceUnavailable)
 		return
 	}
-	if r.opts.Token != "" && !bearerMatches(req, r.opts.Token) {
+	if r.opts.Token != "" && !r.bearerAccepted(req) {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
@@ -334,6 +339,15 @@ func (r *Runner) handleInvoke(w http.ResponseWriter, req *http.Request) {
 	_, _ = w.Write(out)
 }
 
+// bearerAccepted reports whether the request carries Token, or PreviousToken
+// when one is set. Both are compared, so the time taken says nothing about
+// which one matched.
+func (r *Runner) bearerAccepted(req *http.Request) bool {
+	current := bearerMatches(req, r.opts.Token)
+	previous := r.opts.PreviousToken != "" && bearerMatches(req, r.opts.PreviousToken)
+	return current || previous
+}
+
 func bearerMatches(req *http.Request, want string) bool {
 	got, ok := strings.CutPrefix(req.Header.Get("Authorization"), "Bearer ")
 	return ok && subtle.ConstantTimeCompare([]byte(got), []byte(want)) == 1
@@ -358,6 +372,7 @@ func (r *Runner) Invoke(ctx context.Context, in *runnerv1.InvokeRequest) *runner
 		"module_cached", resp.GetStats().GetModuleCached(),
 		"compile_ms", resp.GetStats().GetCompileMs(),
 		"run_ms", resp.GetStats().GetRunMs(),
+		"cpu_ms", resp.GetStats().GetCpuMs(),
 		"spilled", resp.GetSpilledTo() != "")
 	return resp
 }
@@ -476,6 +491,9 @@ func (r *Runner) invoke(ctx context.Context, in *runnerv1.InvokeRequest) (*runne
 	if inv != nil {
 		resp.Log, resp.LogTruncated = inv.Log, inv.LogTruncated
 		resp.Stats.RunMs = uint32(inv.Duration.Milliseconds())
+		if inv.CPUTimeKnown {
+			resp.Stats.CpuMs = new(uint32(inv.CPUTime.Milliseconds()))
+		}
 		resp.Stats.HostCalls = uint32(inv.Session.Calls + inv.Collects)
 		resp.Stats.Batches = uint32(inv.Session.Batches)
 		// Emitted blobs are uploaded whatever the outcome: outputs emitted

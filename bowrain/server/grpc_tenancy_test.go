@@ -2,7 +2,7 @@ package server
 
 import (
 	"context"
-	"errors"
+	"database/sql"
 	"strings"
 	"testing"
 
@@ -18,9 +18,9 @@ import (
 )
 
 // tenancyAuthStore is a minimal AuthStore that answers membership reads. It
-// embeds the interface so it satisfies auth.AuthStore. The tenancy tests below
-// exercise only GetMembership and ListWorkspaces: any other method panics on
-// the nil embed, so the NeokapiService scoping path can touch nothing else.
+// embeds the interface so it satisfies auth.AuthStore. It answers what
+// resolving a member's permissions reads: any other method panics on the nil
+// embed, so the NeokapiService scoping path can touch nothing else.
 type tenancyAuthStore struct {
 	auth.AuthStore
 	members map[string]bool // "<workspaceID>/<userID>" -> member?
@@ -30,7 +30,7 @@ func (s *tenancyAuthStore) GetMembership(_ context.Context, workspaceID, userID 
 	if s.members[workspaceID+"/"+userID] {
 		return &platauth.Membership{WorkspaceID: workspaceID, UserID: userID, Role: platauth.RoleMember}, nil
 	}
-	return nil, errors.New("not a member")
+	return nil, sql.ErrNoRows
 }
 
 func (s *tenancyAuthStore) ListWorkspaces(_ context.Context, userID string) ([]*platauth.Workspace, error) {
@@ -42,6 +42,22 @@ func (s *tenancyAuthStore) ListWorkspaces(_ context.Context, userID string) ([]*
 		}
 	}
 	return out, nil
+}
+
+func (s *tenancyAuthStore) GetWorkspace(_ context.Context, id string) (*platauth.Workspace, error) {
+	return &platauth.Workspace{ID: id}, nil
+}
+
+func (s *tenancyAuthStore) ResolveProjectPermissions(context.Context, string, string) (*platauth.ResolvedPermission, error) {
+	return nil, sql.ErrNoRows
+}
+
+func (s *tenancyAuthStore) GetWorkspaceRoleOverride(context.Context, string, platauth.Role) (platauth.Permission, bool, error) {
+	return 0, false, nil
+}
+
+func (s *tenancyAuthStore) ResolveDenies(context.Context, string, string, string, platauth.Role) (platauth.Permission, error) {
+	return 0, nil
 }
 
 // Close satisfies auth.AuthStore so Server.Shutdown (invoked by

@@ -125,7 +125,7 @@ func (s *Server) HandleGetReviewContainer(c *echo.Context) error {
 	}
 	proj, err := s.ContentStore.GetProject(ctx, pid)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "project")
 	}
 
 	var before, after []*venue.StoredBlock

@@ -5,7 +5,7 @@
 // a gRPC server. By default no service methods are registered (the pool
 // only needs a successful TCP-level dial + RPC connection to consider it
 // ready). When FAKE_DAEMON_BRIDGE=1, the daemon registers a minimal
-// BridgeService implementation that handles the Process RPC — used by
+// BridgeService implementation that handles the Process RPC, used by
 // format-factory tests to drive a Mode-C reader/writer end to end
 // without a real Java daemon.
 //
@@ -47,6 +47,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -77,7 +78,7 @@ func main() {
 		}
 	}
 
-	// Optional startup delay — widens the race window for tests that
+	// Optional startup delay: widens the race window for tests that
 	// validate concurrent-spawn coordination.
 	if d := os.Getenv("FAKE_DAEMON_STARTUP_DELAY"); d != "" {
 		if dur, err := time.ParseDuration(d); err == nil {
@@ -104,6 +105,7 @@ func main() {
 	}
 	if path := os.Getenv("FAKE_DAEMON_CONNECTOR_LOG"); path != "" {
 		connectorpb.RegisterSourceConnectorServiceServer(server, &fakeConnector{log: path})
+		connectorpb.RegisterDaemonControlServiceServer(server, fakeControl{})
 	}
 	go func() {
 		if err := server.Serve(lis); err != nil {
@@ -118,7 +120,7 @@ func main() {
 	signal.Notify(sigCh, syscall.SIGTERM, syscall.SIGINT)
 
 	// Print handshake unless explicitly suppressed. When suppressed, we
-	// also do NOT emit any subsequent stdout lines — the daemon just
+	// also do NOT emit any subsequent stdout lines: the daemon just
 	// hangs, which is what the pool's startup-timeout test expects.
 	if os.Getenv("FAKE_DAEMON_NO_HANDSHAKE") == "1" {
 		// Block forever (until SIGTERM).
@@ -187,6 +189,28 @@ type connectorCall struct {
 	ListsUnwritten bool `json:"lists_unwritten,omitempty"`
 	// Stream is the stream push or pull was asked to act on.
 	Stream string `json:"stream,omitempty"`
+	// Collections are the collections a pull was limited to.
+	Collections []string `json:"collections,omitempty"`
+}
+
+// fakeControl answers Health with the features FAKE_DAEMON_FEATURES lists,
+// comma-separated, and with "pull.collections" when it is not set.
+type fakeControl struct {
+	connectorpb.UnimplementedDaemonControlServiceServer
+}
+
+func (fakeControl) Health(context.Context, *connectorpb.HealthRequest) (*connectorpb.HealthResponse, error) {
+	features, set := os.LookupEnv("FAKE_DAEMON_FEATURES")
+	if !set {
+		features = "pull.collections"
+	}
+	var list []string
+	for _, f := range strings.Split(features, ",") {
+		if f != "" {
+			list = append(list, f)
+		}
+	}
+	return &connectorpb.HealthResponse{Features: list}, nil
 }
 
 // actedOn is the stream a push or pull answers that it acted on.
@@ -226,7 +250,15 @@ func (f *fakeConnector) ListFiles(_ context.Context, req *connectorpb.ListFilesR
 }
 
 func (f *fakeConnector) Push(_ context.Context, req *connectorpb.PushRequest) (*connectorpb.PushResponse, error) {
-	return &connectorpb.PushResponse{Stream: actedOn(req.GetStream())}, f.record(connectorCall{
+	// FAKE_DAEMON_PUSH_JSON is the JSON report the push answers with. Set empty,
+	// it stands for a daemon older than that report.
+	report, set := os.LookupEnv("FAKE_DAEMON_PUSH_JSON")
+	if !set {
+		report = "{}"
+	}
+	return &connectorpb.PushResponse{
+		Stream: actedOn(req.GetStream()), Report: "Pushed 1 blocks\n", ReportJson: report,
+	}, f.record(connectorCall{
 		RPC: "Push", Root: req.GetProject().GetRoot(), Paths: req.GetPaths(), Force: req.GetForce(), DryRun: req.GetDryRun(),
 		Stream: req.GetStream(),
 	})
@@ -247,6 +279,19 @@ func (f *fakeConnector) Pull(_ context.Context, req *connectorpb.PullRequest) (*
 			return nil, err
 		}
 	}
+	// FAKE_DAEMON_SKIPPED is the list of skipped items the pull reports, as
+	// JSON.
+	if raw := os.Getenv("FAKE_DAEMON_SKIPPED"); raw != "" {
+		if err := json.Unmarshal([]byte(raw), &resp.Skipped); err != nil {
+			return nil, err
+		}
+	}
+	// FAKE_DAEMON_CONTEXT is the context report the pull carries, as JSON.
+	if raw := os.Getenv("FAKE_DAEMON_CONTEXT"); raw != "" {
+		if err := json.Unmarshal([]byte(raw), &resp.Context); err != nil {
+			return nil, err
+		}
+	}
 	// FAKE_DAEMON_LEVEL is the level the pull reports, with a reason that
 	// names the --last-known file it was asked for.
 	if lvl := os.Getenv("FAKE_DAEMON_LEVEL"); lvl != "" {
@@ -264,7 +309,7 @@ func (f *fakeConnector) Pull(_ context.Context, req *connectorpb.PullRequest) (*
 	}
 	return resp, f.record(connectorCall{
 		RPC: "Pull", Root: req.GetProject().GetRoot(), Locales: req.GetLocales(), Force: req.GetForce(), DryRun: req.GetDryRun(),
-		ListsUnwritten: req.GetListsUnwritten(), Stream: req.GetStream(),
+		ListsUnwritten: req.GetListsUnwritten(), Stream: req.GetStream(), Collections: req.GetCollections(),
 	})
 }
 
@@ -325,7 +370,7 @@ func (f *fakeBridge) Process(stream pb.BridgeService_ProcessServer) error {
 	// Mirror the Java BridgeServiceImpl write-enabled check:
 	//   writeEnabled = header.hasOutput() || !header.getOutputLocale().isEmpty()
 	// OutputRef presence alone is not enough: the Go client omits OutputRef in
-	// inline-write mode (issue #636 — sending OutputRef{path:""} caused
+	// inline-write mode (issue #636: sending OutputRef{path:""} caused
 	// FileNotFoundException on the real Java daemon), so output_locale also
 	// enables write mode.
 	hasOutput := header.Header.Output != nil || header.Header.OutputLocale != ""

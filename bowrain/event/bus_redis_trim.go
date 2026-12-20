@@ -51,7 +51,10 @@ func (b *RedisEventBus) runTrimmer(ctx context.Context, interval time.Duration) 
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			if _, err := b.trimStream(ctx); err != nil && ctx.Err() == nil {
+			if err := observe.Contain(ctx, "event stream trim", func() error {
+				_, err := b.trimStream(ctx)
+				return err
+			}); err != nil && ctx.Err() == nil {
 				b.reports.failed("trim", "redis-event-bus: trim error", err)
 				continue
 			}

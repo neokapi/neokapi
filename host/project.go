@@ -54,7 +54,7 @@ func ResolveProjectPath(cmd Command) (string, error) {
 }
 
 // ResolveNewProjectPath is ResolveProjectPath for a command that writes a new
-// recipe where -p points (kapi share, kapi connect): the path is returned
+// recipe where -p points (kapi connect): the path is returned
 // whether or not a recipe is there yet, and the command judges it.
 func ResolveNewProjectPath(cmd Command) (string, error) {
 	return resolveProjectPath(cmd, project.ResolveNewRecipePath)

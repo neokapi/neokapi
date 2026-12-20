@@ -23,6 +23,11 @@ type ConceptBaseline struct {
 
 	// Relations holds the pulled typed relations keyed by relation ID.
 	Relations map[string]BaselineRelation `json:"relations,omitempty"`
+
+	// LogPosition is the workspace log's local position when the snapshot was
+	// taken (workspace.Op.Seq). A terms write the log received after it can
+	// be newer than the snapshot.
+	LogPosition int64 `json:"log_position,omitempty"`
 }
 
 // BaselineConcept is the diff-relevant state of one pulled concept.
@@ -53,6 +58,10 @@ type BaselineRelation struct {
 	TargetID     string `json:"target_id"`
 	RelationType string `json:"relation_type"`
 	Note         string `json:"note,omitempty"`
+	// Pulled is the whole relation as the workspace held it. A proposal that
+	// changes the relation names it as the content it replaces. It is absent
+	// from a cache an earlier release wrote, until the next pull.
+	Pulled *termtypes.ConceptRelation `json:"pulled,omitempty"`
 }
 
 // TermIdentity keys a term within its concept by locale + lowered text, the

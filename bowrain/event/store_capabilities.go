@@ -183,6 +183,15 @@ func (s *EventEmittingStore) InContextTx(ctx context.Context, fn func(ctx contex
 
 var _ store.DecisionIndexReader = (*EventEmittingStore)(nil)
 
+// UnitDecisionsOf forwards the optional DecisionIndexReader capability.
+func (s *EventEmittingStore) UnitDecisionsOf(ctx context.Context, projectID string, stream string, units []store.ItemUnit) ([]venue.UnitDecision, error) {
+	c, err := capability[store.DecisionIndexReader](s)
+	if err != nil {
+		return nil, err
+	}
+	return c.UnitDecisionsOf(ctx, projectID, stream, units)
+}
+
 // ListUnitDecisionsOn forwards the optional DecisionIndexReader capability.
 func (s *EventEmittingStore) ListUnitDecisionsOn(ctx context.Context, projectID string, stream string, itemName string, unit string) ([]venue.UnitDecision, error) {
 	c, err := capability[store.DecisionIndexReader](s)
@@ -349,6 +358,15 @@ func (s *EventEmittingStore) SetStreamProperties(ctx context.Context, projectID 
 }
 
 var _ store.PendingCarryStore = (*EventEmittingStore)(nil)
+
+// StandingPendingCarries forwards the optional PendingCarryStore capability.
+func (s *EventEmittingStore) StandingPendingCarries(ctx context.Context, carries []store.PendingCarry) ([]store.PendingCarry, error) {
+	c, err := capability[store.PendingCarryStore](s)
+	if err != nil {
+		return nil, err
+	}
+	return c.StandingPendingCarries(ctx, carries)
+}
 
 // HoldPendingCarries forwards the optional PendingCarryStore capability.
 func (s *EventEmittingStore) HoldPendingCarries(ctx context.Context, carries []store.PendingCarry) error {
@@ -707,3 +725,34 @@ func (s *EventEmittingStore) ContextKey(ctx context.Context, projectID string) (
 }
 
 var _ store.SegmentReader = (*EventEmittingStore)(nil)
+
+var _ store.ContextObjectChangesReader = (*EventEmittingStore)(nil)
+
+// ListContextObjectsSince forwards the optional ContextObjectChangesReader capability.
+func (s *EventEmittingStore) ListContextObjectsSince(ctx context.Context, projectID string, dir string, since int64) ([]string, int64, bool, error) {
+	c, err := capability[store.ContextObjectChangesReader](s)
+	if err != nil {
+		return nil, 0, false, err
+	}
+	return c.ListContextObjectsSince(ctx, projectID, dir, since)
+}
+
+var _ store.ContextWriterStore = (*EventEmittingStore)(nil)
+
+// CheckContextWriters forwards the optional ContextWriterStore capability.
+func (s *EventEmittingStore) CheckContextWriters(ctx context.Context, projectID string, pushedBy store.Pusher, names []string) error {
+	c, err := capability[store.ContextWriterStore](s)
+	if err != nil {
+		return err
+	}
+	return c.CheckContextWriters(ctx, projectID, pushedBy, names)
+}
+
+// RecordClaimRedeemer forwards the optional ContextWriterStore capability.
+func (s *EventEmittingStore) RecordClaimRedeemer(ctx context.Context, projectID string, userID string) error {
+	c, err := capability[store.ContextWriterStore](s)
+	if err != nil {
+		return err
+	}
+	return c.RecordClaimRedeemer(ctx, projectID, userID)
+}

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	platagent "github.com/neokapi/neokapi/bowrain/core/agent"
 	"sync"
 	"testing"
 	"time"
@@ -249,7 +250,7 @@ func TestQueuedStream_UserMessagePersistedBeforeEnqueue(t *testing.T) {
 	err = svc.SendMessageStream(ctx, conv.ID, "user1", "ws1", "member", "My question", "ask", nil, NewSSEWriter(&buf))
 	require.NoError(t, err)
 
-	msgs, err := svc.ListMessages(ctx, conv.ID, 10, 0)
+	msgs, err := svc.ListMessages(ctx, platagent.OwnerOf(conv), conv.ID, 10, 0)
 	require.NoError(t, err)
 	require.GreaterOrEqual(t, len(msgs), 1)
 	// First message should be the user message.

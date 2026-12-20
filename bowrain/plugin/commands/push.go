@@ -9,6 +9,7 @@ import (
 
 	"github.com/neokapi/neokapi/bowrain/plugin/commands/output"
 	"github.com/neokapi/neokapi/cli"
+	"github.com/neokapi/neokapi/core/venue/connector"
 	"github.com/neokapi/neokapi/host/venue/overlay"
 	"github.com/neokapi/neokapi/host/venue/project"
 	"github.com/neokapi/neokapi/host/venue/source"
@@ -38,9 +39,10 @@ One push is one transaction on the server. Beside the content it carries:
     edits (definitions, notes, proposed terms, non-governed relations) apply
     directly. Governed edits (a term set to forbidden or preferred, a
     REPLACED_BY relation, a concept delete) become one change-set for review;
-  - the context ledger, when the recipe keeps the project's context on the
-    server (context: {backend: server}): the recorded operations the server
-    does not hold yet.
+  - the project's context, when the project is claimed into a workspace: the
+    rules, notes and decisions recorded here that the server does not hold
+    yet. Push first reads what other members shared, and sends nothing when
+    it cannot read it.
 
 The server applies all of it or none of it. A refused terminology edit or
 ledger operation leaves the content where it was, and the push report lists
@@ -124,16 +126,33 @@ func PushProject(cmd *cobra.Command, proj *project.Project, conn *source.Connect
 	// relation edits are classified against the pulled baseline here, and the
 	// server applies them in the push's transaction. Skipped silently only
 	// when the project is not claimed into a workspace.
-	terms, err := conceptEdits(cmd.Context(), proj)
-	if err != nil {
-		return nil, fmt.Errorf("terminology: %w", err)
+	//
+	// The project's context is read first: what is sent rests on what the
+	// server holds. A dry run sends nothing and reads nothing, and a preview
+	// carries the content alone.
+	var (
+		exchange *connector.ContextExchange
+		proposal *project.TermsProposal
+		err      error
+	)
+	switch {
+	case opts.Preview:
+	case opts.DryRun:
+		if opts.Terms, proposal, err = conceptEdits(cmd.Context(), proj); err != nil {
+			return nil, fmt.Errorf("terminology: %w", err)
+		}
+	default:
+		if opts.Terms, proposal, exchange, err = planPush(cmd.Context(), proj); err != nil {
+			return nil, err
+		}
 	}
-	opts.Terms = terms
 
 	pr, err := transfer.PushProject(cmd.Context(), app, proj, conn, opts)
 	if err != nil {
-		return nil, err
+		return nil, withConflicts(err, exchange)
 	}
+	advanceConceptBaseline(proj, conn, opts.Terms, pr)
+	recordProposal(conn, proposal, opts.Terms, pr)
 
 	out := output.PushOutput{
 		BlocksPushed:          pr.BlocksPushed,
@@ -150,6 +169,7 @@ func PushProject(cmd *cobra.Command, proj *project.Project, conn *source.Connect
 		Ingest:                pr.Ingest,
 		VerdictsRetired:       pr.VerdictsRetired,
 		RecipeGovernance:      recipeGovernanceOutput(pr),
+		PushItems:             pushItems(pr),
 	}
 	if pr.Governance != nil {
 		out.VerdictsRefused = pr.Governance.Refusals
@@ -169,12 +189,15 @@ func PushProject(cmd *cobra.Command, proj *project.Project, conn *source.Connect
 		out.ChangesetID = cres.ChangesetID
 		out.ChangesetURL = cres.ChangesetURL
 		out.ChangesetUnchanged = cres.ChangesetUnchanged
+		out.TermsWaiting = cres.Waiting
 	}
 	if pr.Ledger != nil {
 		out.ContextObjects = pr.Ledger.Objects
 		out.ContextOperations = pr.Ledger.Operations
 		out.ContextBound = pr.Ledger.Bound
 	}
+	countSent(exchange, pr)
+	out.Context = exchange
 	out.PartsPending = pr.PartsPending && !pr.DryRun
 	out.CollectionsDeclared = pr.CollectionsDeclared
 	applyLoopStatus(&out, proj, conn.Stream(), opts.Preview)
@@ -188,6 +211,17 @@ func PushProject(cmd *cobra.Command, proj *project.Project, conn *source.Connect
 		return report, &PushAutomationError{Trigger: project.HookPostPush, Err: err}
 	}
 	return report, nil
+}
+
+// pushItems is the push's answer about files the server holds and the checkout
+// does not have, as the output reports it.
+func pushItems(pr *transfer.PushResult) output.PushItems {
+	return output.PushItems{
+		ItemsRetired: len(pr.Retired), RetiredItems: pr.Retired,
+		ItemsReturned: len(pr.Returned), ReturnedItems: pr.Returned,
+		ItemsKept: len(pr.Kept), KeptItems: pr.Kept,
+		OutsideRecipe: pr.Outside,
+	}
 }
 
 // PushReport is what PushProject pushed: the report it printed, and the

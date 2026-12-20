@@ -27,6 +27,11 @@ On a **server-connected** project (the recipe declares a `server:` block),
 
 `kapi up --local` runs the loop on this machine and pushes the results instead.
 
+`kapi up` needs the bowrain plugin released with your `kapi`. If the plugin is
+missing, or is too old to read the `server:` block, `kapi up`, `kapi push` and
+`kapi pull` fail and name the version to install. `kapi up --local` then still
+runs the loop on this machine, and pushes nothing.
+
 The push phase reports the verdicts the server did not accept, per language, in
 the lines [`kapi push`](/cli/commands/push) prints. With `--json` they are
 written as one `governance` record in the stream.
@@ -64,26 +69,26 @@ kapi up --passes 1
 | Flag           | Description                                                                 | Default        |
 | -------------- | --------------------------------------------------------------------------- | -------------- |
 | `--plan`       | Dry run: report pending work, memory reuse, and a token estimate; no writes  | `false`        |
-| `--local`      | Catch up on this machine, then push the results (override the server venue)  | `false`        |
-| `--server`     | Require the server venue: fail rather than fall back to a local run          | `false`        |
-| `--timeout`    | Server venue: maximum time to wait for the server run before pulling available results | `15m` |
+| `--local`      | Catch up on this machine, then push the results (override the server)         | `false`        |
+| `--server`     | Require a server run: fail rather than fall back to a local run              | `false`        |
+| `--timeout`    | Server runs: maximum time to wait for the server run before pulling available results | `15m` |
 | `--passes`     | Maximum reconciliation passes (`0` = loop until up to date or waiting for review, capped at 5; `1` = single pass) | `0` |
 | `--jobs`       | How many languages to catch up concurrently per pass                        | `4`            |
 | `--materialize`| After the loop, write target files for every shippable locale               | `false`        |
 | `--no-extract` | Skip the pre-pass source-drift check and block-store re-extraction          | `false`        |
 | `--no-checks`  | Skip the bound checks in the loop                                           | `false`        |
-| `--json`       | Stream the convergence events as NDJSON, with one `result` record           | `false`        |
-| `--fail-on-incomplete-watch` | Server venue: when the event stream ends before the run does, pull nothing and fail, instead of reporting it and pulling what is ready | `false` |
-| `--fail-on-unwritten` | Server venue: exit `1` when the pull could not write a translation, instead of reporting it and writing the rest | `false` |
+| `--json`       | Stream the run events as NDJSON, with one `result` record                    | `false`        |
+| `--fail-on-incomplete-watch` | Server runs: when the event stream ends before the run does, pull nothing and fail, instead of reporting it and pulling what is ready | `false` |
+| `--fail-on-unwritten` | Server runs: exit `1` when the pull could not write a translation, instead of reporting it and writing the rest | `false` |
 
-With `--json`, read the outcome from the record whose `type` is `result`. On the
-server venue, and in a project with no server, it is the last record. After
+With `--json`, read the outcome from the record whose `type` is `result`. For a
+server run, and in a project with no server, it is the last record. After
 `kapi up --local` on a connected project, the push that follows the local run
 writes its records after it: a `changeset` record when it proposed terminology
 edits, a `voice_profile` record when the recipe binds a voice profile, and a
 `governance` record when the server did not accept a verdict.
 
-On the server venue the stream opens with a `run_started` record containing the
+For a server run the stream opens with a `run_started` record containing the
 run's `id`, and the `result` record contains `run` (`id`, `state`, `passes` and,
 while the run is going, its `stage`, as
 [`kapi status --json`](/cli/commands/status) reports them) beside `watch`, which
@@ -131,11 +136,11 @@ Locales are caught up concurrently within a pass (`--jobs`, default 4). Before
 each pass, `up` re-syncs the block store with the working tree (`--no-extract`
 opts out).
 
-## Two venues, one event stream {#two-venues-one-event-stream}
+## Local or remote, one event stream {#two-venues-one-event-stream}
 
 On a connected project the run executes on the server and streams the same
-events the CLI renders locally, so the terminal view looks the same on either
-venue.
+events the CLI renders locally, so the terminal view looks the same for a local
+or a remote run.
 
 <PipelineDiagram
   channelLabel=""
@@ -146,6 +151,23 @@ venue.
     { label: "pull", sub: "results into local files", role: "io" },
   ]}
 />
+
+## The project's context {#project-context}
+
+In a project claimed into a workspace, `kapi up` exchanges the project's
+context with the content. It reads what other members shared before the run, and
+again with the results. At the end it sends the rules, suggestions and decisions
+recorded on your machine, including those the run recorded. It rewrites the
+project's rules files when the rules changed, and lists each file it wrote.
+
+With the server venue, `kapi up` sends nothing when it cannot read the context
+first. With `--local`, the run starts from the context your machine read last.
+
+If the send at the end fails, `kapi up` reports it and keeps its exit code. The
+context stays on your machine, and the next `kapi push` or `kapi up` sends it.
+`kapi up --json` prints one record of type `context`, where `send_error` gives
+the reason. A pipeline that must not lose the context checks that field. A
+`sent` of `0` without it means that there was nothing to send.
 
 ## Exit Codes {#exit-codes}
 

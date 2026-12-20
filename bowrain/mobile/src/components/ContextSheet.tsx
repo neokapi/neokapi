@@ -259,6 +259,14 @@ function DetailsBody({
         </Section>
       ) : null}
 
+      {card.selfReview ? (
+        <Section title="Review">
+          <View testID="details-self-review">
+            <Row label="Self-reviewed by" value={card.selfReview.by} />
+          </View>
+        </Section>
+      ) : null}
+
       {ctx.isPending ? (
         <ActivityIndicator />
       ) : ctx.isError ? (

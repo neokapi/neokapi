@@ -1,0 +1,100 @@
+---
+title: Shared context and review
+description: How Bowrain admits changes to project context, shares terms and voice, and separates the review plan from decisions.
+---
+
+import { KapiLink, PhaseFlow } from "@neokapi/docs-shared";
+
+# Shared context and review
+
+A team can agree on what *dashboard* means across several projects and
+choose different words for it in each language. To make those choices
+portable, the server and a checkout record the same kinds of
+<KapiLink to="/next/contribute/architecture/context/context-operations">context operations</KapiLink>.
+Bowrain decides which operations take effect for the workspace. Clients
+present those decisions to reviewers.
+
+## A project records, a workspace shares {#scope}
+
+The project log carries the operation, its attribution and the server's
+decision about its effect. A suggestion can travel with the project
+without becoming a rule. When the server accepts a governed write it
+records its judgement in the same transaction. Rebuilding a view reads
+that record. It never decides again using the member's current role.
+
+Each workspace writes a project's log under a writer id of its own, minted
+for that project and server at its first push there. The first
+account to push under a writer id holds it, and the server records the holder
+in the transaction that stores the push. A push under a writer id that another
+account holds is refused. A writer id that a claim token held passes to the
+member who redeemed the claim.
+
+A workspace combines the terms from its bound projects. A term kept for
+one project has that scope until someone widens it. Voice profiles have
+workspace scope. Project governance stays with its project. This distinction
+allows one workspace to set a common voice while two products give the
+same word different meanings.
+
+## Decisions and their reach {#reach}
+
+<PhaseFlow
+  nodes={[
+    { label: "Help articles", sub: "project and languages", role: "io" },
+    { label: "dashboard", sub: "activity summary", edge: "keep a source term", role: "annotate" },
+    { label: "tableau de bord", sub: "French wording", edge: "review a proposal", role: "translate" },
+    { label: "Article in French", sub: "one use of the term", edge: "check the text", role: "qa" },
+  ]}
+  caption="The source decision can affect many articles. A translation applies to one language. Approving the article decides that particular use."
+/>
+
+A scan supplies evidence for a concept. Keeping a source candidate can
+start proposals for its translations. A voice profile's corrections file a
+word rule the same way: when the corrections behind a term reach the
+profile's threshold, the server files the rule as a candidate of the project,
+on its own account, and the members who made the corrections direct it.
+Nothing is in force until a reviewer keeps it, which forbids the term and
+prefers its replacement. Keeping it changes a governed rule, so it needs the
+review permission, and under separation of duties a member whose corrections
+produced it does not count as its reviewer when the workspace has another. A translation proposal belongs to a
+concept and language. Rejecting it leaves the source decision in force.
+A change to an established policy can also arrive as a change set for
+peer review. The server checks the revisions again at merge. A conflict
+leaves the proposal unapplied.
+
+A governed write in a pushed log waits for review when its author may make
+it, and the push proposes its release in the author's change set. A
+reviewer approves it on the deck, where the client shows what it changes
+and echoes that back, or by merging the change set. Either holds only while
+the change is what the reviewer saw. A merge applies the release and the
+change set's own edits together or not at all, and a change set that is not
+approved releases nothing. Its author or a reviewer may abandon it, and a
+reviewer may reject it; either withdraws the change, and the checkout does
+not propose it again until the edit changes. See <KapiLink to="/next/contribute/architecture/context/terms#governed-writes-in-a-shared-log">governed writes in a shared log</KapiLink>.
+
+A deck card carries `self_review` when the member who directed its current
+wording recorded a self-review of it. The card still waits for another
+member's approval, and `own_work` is set only for wording the caller wrote by
+hand.
+
+The workspace graph answers where a concept is already used. To estimate
+the effect of a proposed change, the knowledge service evaluates the draft
+against content. Stored relationships alone cannot predict matches for a
+new spelling.
+
+## A plan counts work {#plan}
+
+The plan starts with coordinates and context, then reports exceptions,
+whole pages and the work that policy can settle. This ordering lets a
+reviewer fix a rule once before inspecting each finding. It does not
+serialize drafting behind those decisions.
+
+The server can reuse project counts across readers. Language scope,
+permissions and involvement determine which actions a reader sees.
+A count can lag a write. Opening the deck or making a decision uses the
+server's current state. Approval under policy is a separate operation
+with a responsible person. A refresh of the plan grants no approval.
+
+## Implementation pages {#implementation-pages}
+
+- [Operation logs and workspace views](/developer/context-storage)
+- [Review plans, decks and decisions](/developer/review)

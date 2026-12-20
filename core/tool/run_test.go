@@ -91,3 +91,16 @@ func TestReadAll_CancelIdleInput(t *testing.T) {
 	require.ErrorIs(t, err, context.Canceled)
 	assert.Nil(t, got)
 }
+
+type panickingTool struct{ tool.BaseTool }
+
+func (*panickingTool) Process(context.Context, <-chan *model.Part, chan<- *model.Part) error {
+	panic("bad block")
+}
+
+// A tool that panics raises on the caller's goroutine, where it can recover.
+func TestRunOnParts_RaisesAPanicOnTheCaller(t *testing.T) {
+	assert.Panics(t, func() {
+		_, _ = tool.RunOnParts(t.Context(), &panickingTool{}, []*model.Part{{Type: model.PartBlock}})
+	})
+}

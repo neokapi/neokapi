@@ -22,9 +22,9 @@ env:
   GOFLAGS: -trimpath
   # bblanchon pdfium-binaries release to bundle (shared libs), pinned for
   # reproducible releases. workflow_dispatch dry-runs use this too.
-  # scripts/fetch-pdfium.sh holds the SHA-256 of each platform archive and
-  # refuses a release without them; it must match plugins/pdfium/go.mod's
-  # go-pdfium, which v1.21.6 builds against chromium/8193.
+  # scripts/fetch-pdfium.sh verifies each platform archive by SHA-256.
+  # Use the Chromium build named in the README of the go-pdfium version
+  # pinned in plugins/pdfium/go.mod.
   PDFIUM_RELEASE: chromium/8193
 
 jobs:

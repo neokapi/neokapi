@@ -32,7 +32,7 @@ func doWithBody(t *testing.T, s *Server, method, target, token, body string) (in
 
 // TestProviderConfigListRequiresManageConnectors proves that listing AI provider
 // configurations is gated by the same PermManageConnectors permission as
-// save/delete/test — a plain member cannot enumerate provider configs, while a
+// save/delete/test: a plain member cannot enumerate provider configs, while a
 // caller with manage rights is not blocked by the authorization check.
 func TestProviderConfigListRequiresManageConnectors(t *testing.T) {
 	s, ownerToken := newTestServer(t)
@@ -44,7 +44,7 @@ func TestProviderConfigListRequiresManageConnectors(t *testing.T) {
 		"a member must not enumerate provider configs")
 
 	// Owner (manage_connectors) passes the authz check (503 when the provider
-	// store is unconfigured in tests is fine — it means authz did not block).
+	// store is unconfigured in tests is fine; it means authz did not block).
 	assert.NotEqual(t, http.StatusForbidden,
 		do(t, s, http.MethodGet, "/api/v1/test/providers", ownerToken, ""),
 		"an owner with manage_connectors must not be forbidden from listing")
@@ -73,7 +73,7 @@ func TestProviderConfigWorkspacePartition(t *testing.T) {
 			`{"provider_type":"openai","model":"gpt-4o","name":"test-openai"}`),
 		"workspace owner must be able to save a provider config")
 
-	// The config is stamped with — and scoped to — its owning workspace.
+	// The config is stamped with, and scoped to, its owning workspace.
 	ownerConfigs, err := s.ProviderStore.List(ctx, "test-ws")
 	require.NoError(t, err)
 	require.Len(t, ownerConfigs, 1, "the owning workspace must have exactly its own config")
@@ -102,4 +102,38 @@ func TestProviderConfigWorkspacePartition(t *testing.T) {
 	assert.Equal(t, http.StatusNoContent,
 		do(t, s, http.MethodDelete, "/api/v1/test/providers/"+victimID, ownerToken, ""),
 		"the owning workspace must be able to delete its own config")
+}
+
+// Saving or testing a provider config with a type the server has no provider
+// for is refused with 400 and stores nothing; a known type saves.
+func TestProviderConfigRefusesAnUnknownType(t *testing.T) {
+	s, ownerToken := newTestServer(t)
+	pgdb := pgtest.NewTestDB(t)
+	_, err := bstore.NewPostgresStoreFromDB(pgdb)
+	require.NoError(t, err)
+	s.ProviderStore = bstore.NewProviderConfigStore(pgdb.DB, nil)
+
+	for _, body := range []string{
+		`{"provider_type":"no-such-provider","name":"bad"}`,
+		`{"provider_type":"demo","name":"demo"}`,
+		`{"provider_type":"claude-code","name":"cli"}`,
+		`{"provider_type":"","name":"empty"}`,
+		`{"name":"missing"}`,
+	} {
+		for _, path := range []string{"/api/v1/test/providers", "/api/v1/test/providers/test"} {
+			code, resp := doWithBody(t, s, http.MethodPost, path, ownerToken, body)
+			assert.Equal(t, http.StatusBadRequest, code, "%s %s: %s", path, body, resp)
+			assert.Contains(t, resp, "provider_type", "%s %s", path, body)
+		}
+	}
+	code, resp := doWithBody(t, s, http.MethodPost, "/api/v1/test/providers", ownerToken, `{"provider_type":"no-such-provider","name":"bad"}`)
+	require.Equal(t, http.StatusBadRequest, code)
+	assert.Contains(t, resp, "openai", "the answer names the known types")
+
+	saved, err := s.ProviderStore.List(t.Context(), "test-ws")
+	require.NoError(t, err)
+	assert.Empty(t, saved, "nothing is stored for a refused type")
+
+	assert.Equal(t, http.StatusCreated,
+		do(t, s, http.MethodPost, "/api/v1/test/providers", ownerToken, `{"provider_type":"openai","name":"own"}`))
 }

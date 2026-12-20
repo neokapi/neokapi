@@ -23,11 +23,13 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"path"
+	"strings"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -36,6 +38,8 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	s3types "github.com/aws/aws-sdk-go-v2/service/s3/types"
 	smithy "github.com/aws/smithy-go"
+	"github.com/neokapi/neokapi/bowrain/storage/blobverify"
+	"github.com/neokapi/neokapi/bowrain/storage/staging"
 	"github.com/neokapi/neokapi/core/storage"
 )
 
@@ -128,20 +132,39 @@ func New(ctx context.Context, opts Options) (*Store, error) {
 	}, nil
 }
 
-// objectKey maps a content-addressed key to its sharded S3 object key.
-func (s *Store) objectKey(key string) string {
-	if len(key) < 4 {
-		return path.Join(s.prefix, key)
+// objectKey maps a key to its S3 object key: a content-addressed key to
+// {prefix}/{key[0:2]}/{key[2:4]}/{key}, and a staging key (staging.Parse) to
+// {prefix}/staging/{owner}/{digest}. Every blob this store holds is named by
+// the SHA-256 of its bytes, alone or under a staging owner, so any other key
+// is refused before it can name an object.
+func (s *Store) objectKey(key string) (string, error) {
+	if owner, digest, ok := staging.Parse(key); ok {
+		return path.Join(s.prefix, "staging", owner, digest), nil
 	}
-	return path.Join(s.prefix, key[0:2], key[2:4], key)
+	if !blobverify.IsContentKey(key) {
+		return "", fmt.Errorf("s3blob: %w", blobverify.ErrNotContentKey)
+	}
+	return path.Join(s.prefix, key[0:2], key[2:4], key), nil
 }
 
-// Upload stores binary content and returns a content-addressed BlobRef.
-// If a blob with the same SHA-256 already exists, the existing ref is returned
-// without re-uploading.
+// Upload stores binary content and returns a content-addressed BlobRef, or
+// one for opts.Key when it is a staging key whose digest is the content's
+// SHA-256. If a blob with the same key already exists, the existing ref is
+// returned without re-uploading.
 func (s *Store) Upload(ctx context.Context, data []byte, opts storage.UploadOptions) (*storage.BlobRef, error) {
 	hash := sha256.Sum256(data)
 	key := hex.EncodeToString(hash[:])
+	if opts.Key != "" {
+		_, digest, ok := staging.Parse(opts.Key)
+		if !ok || digest != key {
+			return nil, fmt.Errorf("s3blob: %w", blobverify.ErrNotContentKey)
+		}
+		key = opts.Key
+	}
+	objKey, err := s.objectKey(key)
+	if err != nil {
+		return nil, err
+	}
 
 	exists, err := s.Exists(ctx, key)
 	if err != nil {
@@ -153,7 +176,7 @@ func (s *Store) Upload(ctx context.Context, data []byte, opts storage.UploadOpti
 
 	in := &s3.PutObjectInput{
 		Bucket:        aws.String(s.bucket),
-		Key:           aws.String(s.objectKey(key)),
+		Key:           aws.String(objKey),
 		Body:          bytes.NewReader(data),
 		ContentLength: aws.Int64(int64(len(data))),
 	}
@@ -170,9 +193,13 @@ func (s *Store) Upload(ctx context.Context, data []byte, opts storage.UploadOpti
 // Download retrieves binary content by storage key. The caller must close the
 // returned reader.
 func (s *Store) Download(ctx context.Context, key string) (io.ReadCloser, error) {
+	objKey, err := s.objectKey(key)
+	if err != nil {
+		return nil, err
+	}
 	out, err := s.client.GetObject(ctx, &s3.GetObjectInput{
 		Bucket: aws.String(s.bucket),
-		Key:    aws.String(s.objectKey(key)),
+		Key:    aws.String(objKey),
 	})
 	if err != nil {
 		if isNotFound(err) {
@@ -185,9 +212,13 @@ func (s *Store) Download(ctx context.Context, key string) (io.ReadCloser, error)
 
 // GenerateUploadURL returns a pre-signed PUT URL for direct client upload.
 func (s *Store) GenerateUploadURL(ctx context.Context, key string, opts storage.SignOptions) (string, error) {
+	objKey, err := s.objectKey(key)
+	if err != nil {
+		return "", err
+	}
 	req, err := s.presignClient.PresignPutObject(ctx, &s3.PutObjectInput{
 		Bucket: aws.String(s.bucket),
-		Key:    aws.String(s.objectKey(key)),
+		Key:    aws.String(objKey),
 	}, s3.WithPresignExpires(signExpiry(opts)))
 	if err != nil {
 		return "", fmt.Errorf("s3blob: presign put: %w", err)
@@ -195,11 +226,97 @@ func (s *Store) GenerateUploadURL(ctx context.Context, key string, opts storage.
 	return req.URL, nil
 }
 
+// GenerateChecksumUploadURL returns a pre-signed PUT URL that the object store
+// accepts only for bytes whose SHA-256 is the digest the key names, with the
+// headers the client must send beside it. The key must be a SHA-256 hex
+// digest or a staging key.
+func (s *Store) GenerateChecksumUploadURL(ctx context.Context, key string, opts storage.SignOptions) (string, map[string]string, error) {
+	objKey, err := s.objectKey(key)
+	if err != nil {
+		return "", nil, err
+	}
+	digest, _ := staging.Digest(key)
+	sum, err := hex.DecodeString(digest)
+	if err != nil || len(sum) != sha256.Size {
+		return "", nil, fmt.Errorf("s3blob: %q is not a sha256 digest", key)
+	}
+	req, err := s.presignClient.PresignPutObject(ctx, &s3.PutObjectInput{
+		Bucket:         aws.String(s.bucket),
+		Key:            aws.String(objKey),
+		ChecksumSHA256: aws.String(base64.StdEncoding.EncodeToString(sum)),
+	}, s3.WithPresignExpires(signExpiry(opts)))
+	if err != nil {
+		return "", nil, fmt.Errorf("s3blob: presign put: %w", err)
+	}
+	headers := map[string]string{}
+	for name, values := range req.SignedHeader {
+		if strings.EqualFold(name, "Host") || len(values) == 0 {
+			continue
+		}
+		headers[name] = values[0]
+	}
+	return req.URL, headers, nil
+}
+
+var (
+	_ blobverify.ChecksumUploader = (*Store)(nil)
+	_ blobverify.TaggedStore      = (*Store)(nil)
+)
+
+// DownloadTagged retrieves a blob with the ETag of the object read, so a
+// caller that finds the bytes wrong can delete exactly that object.
+func (s *Store) DownloadTagged(ctx context.Context, key string) (io.ReadCloser, string, error) {
+	objKey, err := s.objectKey(key)
+	if err != nil {
+		return nil, "", err
+	}
+	out, err := s.client.GetObject(ctx, &s3.GetObjectInput{
+		Bucket: aws.String(s.bucket),
+		Key:    aws.String(objKey),
+	})
+	if err != nil {
+		if isNotFound(err) {
+			return nil, "", storage.ErrBlobNotFound
+		}
+		return nil, "", fmt.Errorf("s3blob: get object: %w", err)
+	}
+	return out.Body, aws.ToString(out.ETag), nil
+}
+
+// DeleteTagged removes the blob only while it is still the object with etag.
+// When another write has replaced it since, the store refuses the delete and
+// DeleteTagged returns blobverify.ErrBlobChanged. A missing key is not an error.
+func (s *Store) DeleteTagged(ctx context.Context, key, etag string) error {
+	objKey, err := s.objectKey(key)
+	if err != nil {
+		return err
+	}
+	if etag == "" {
+		return blobverify.ErrBlobChanged
+	}
+	_, err = s.client.DeleteObject(ctx, &s3.DeleteObjectInput{
+		Bucket:  aws.String(s.bucket),
+		Key:     aws.String(objKey),
+		IfMatch: aws.String(etag),
+	})
+	if err == nil || isNotFound(err) {
+		return nil
+	}
+	if apiErr, ok := errors.AsType[smithy.APIError](err); ok && apiErr.ErrorCode() == "PreconditionFailed" {
+		return blobverify.ErrBlobChanged
+	}
+	return fmt.Errorf("s3blob: delete object: %w", err)
+}
+
 // GenerateDownloadURL returns a pre-signed GET URL for direct client download.
 func (s *Store) GenerateDownloadURL(ctx context.Context, key string, opts storage.SignOptions) (string, error) {
+	objKey, err := s.objectKey(key)
+	if err != nil {
+		return "", err
+	}
 	req, err := s.presignClient.PresignGetObject(ctx, &s3.GetObjectInput{
 		Bucket: aws.String(s.bucket),
-		Key:    aws.String(s.objectKey(key)),
+		Key:    aws.String(objKey),
 	}, s3.WithPresignExpires(signExpiry(opts)))
 	if err != nil {
 		return "", fmt.Errorf("s3blob: presign get: %w", err)
@@ -209,9 +326,13 @@ func (s *Store) GenerateDownloadURL(ctx context.Context, key string, opts storag
 
 // Delete removes a blob by storage key. Deleting a missing key is not an error.
 func (s *Store) Delete(ctx context.Context, key string) error {
-	_, err := s.client.DeleteObject(ctx, &s3.DeleteObjectInput{
+	objKey, err := s.objectKey(key)
+	if err != nil {
+		return err
+	}
+	_, err = s.client.DeleteObject(ctx, &s3.DeleteObjectInput{
 		Bucket: aws.String(s.bucket),
-		Key:    aws.String(s.objectKey(key)),
+		Key:    aws.String(objKey),
 	})
 	if err != nil && !isNotFound(err) {
 		return fmt.Errorf("s3blob: delete object: %w", err)
@@ -221,9 +342,13 @@ func (s *Store) Delete(ctx context.Context, key string) error {
 
 // Exists reports whether a blob with the given key exists.
 func (s *Store) Exists(ctx context.Context, key string) (bool, error) {
-	_, err := s.client.HeadObject(ctx, &s3.HeadObjectInput{
+	objKey, err := s.objectKey(key)
+	if err != nil {
+		return false, err
+	}
+	_, err = s.client.HeadObject(ctx, &s3.HeadObjectInput{
 		Bucket: aws.String(s.bucket),
-		Key:    aws.String(s.objectKey(key)),
+		Key:    aws.String(objKey),
 	})
 	if err != nil {
 		if isNotFound(err) {

@@ -292,8 +292,8 @@ func (a *App) LookProject(cmd Command) (*LookProject, error) {
 			Failing:   out.Failing,
 			Connected: a.AssistantConnected(ctx, recipe, root),
 		}
-		if rung, rerr := RecipeRung(recipe); rerr == nil {
-			state.Shared = rung != ShareRungMachine
+		if _, onServer, verr := project.RecipeVenue(recipe); verr == nil {
+			state.Shared = onServer
 		}
 		out.Steps = screens.OverviewSteps(state)
 	}
@@ -378,7 +378,7 @@ var lookStepCommands = map[string]string{
 	screentypes.StepCheck:   "kapi check",
 	screentypes.StepFix:     "kapi fix",
 	screentypes.StepConnect: "kapi connect",
-	screentypes.StepShare:   "kapi share",
+	screentypes.StepShare:   "kapi init --server",
 }
 
 // lookNext is the Overview's next command: adding content for a project with none
@@ -737,8 +737,8 @@ func (m *LookProject) NextLine() string {
 		step = "Fix what fails with `kapi fix`."
 	case "kapi connect":
 		step = "Connect your assistant with `kapi connect`."
-	case "kapi share":
-		step = "Share the rules with `kapi share`."
+	case "kapi init --server":
+		step = "Share the rules: connect the project to a server with `kapi init --server`."
 	default:
 		step = "Check with `kapi check`."
 	}

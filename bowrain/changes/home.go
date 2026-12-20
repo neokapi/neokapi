@@ -61,6 +61,10 @@ type Home struct {
 	// Committed, when set, is called with the row ids of each item a commit
 	// wrote, once the write is committed.
 	Committed func(doc string, ids []string)
+	// PermitMeta, when set, judges what a tool's pass writes to a block
+	// beyond its content (BlockMeta): nil permits the write, an error leaves
+	// the block out (CommitDrafts).
+	PermitMeta func(doc, block string, m BlockMeta) *change.Error
 
 	// mu guards w, the write of the change set whose rows are held.
 	mu sync.Mutex
@@ -92,6 +96,10 @@ func (h *Home) write(ctx context.Context, ws store.BlockWriteStore) (*streamWrit
 		return h.w, nil
 	}
 	bw, err := ws.BeginBlockWrite(ctx, h.ProjectID, h.stream())
+	if errors.Is(err, store.ErrStreamBusy) {
+		return nil, &change.Error{Code: change.CodeBusy,
+			Message: "a push is being applied to this stream, so the change was not saved; try again in a moment"}
+	}
 	if err != nil {
 		return nil, err
 	}

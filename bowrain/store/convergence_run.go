@@ -37,8 +37,12 @@ type ConvergenceRun struct {
 	// Stream scopes the run's derivation and produce: pending-work reads and
 	// translation jobs address this stream's targets. Empty means "main", so
 	// pre-stream rows and stream-naive starters keep today's behavior.
-	Stream        string                      `json:"stream,omitempty"`
-	Trigger       string                      `json:"trigger"` // cli | push | manual
+	Stream string `json:"stream,omitempty"`
+	// Trigger says what started the run. A client's start names its own
+	// (kapi sends cli; an empty one is manual). The server starts runs as push
+	// and preview on a pushed stream, recheck, try-again, review, drafting,
+	// source-change, hold_released and reconcile.
+	Trigger       string                      `json:"trigger"`
 	State         string                      `json:"state"`
 	Passes        int                         `json:"passes"`
 	Standing      []ConvergenceLocaleStanding `json:"standing,omitempty"`
@@ -117,6 +121,11 @@ func stampText(t time.Time) string { return t.UTC().Format(stampLayout) }
 
 // CreateRun inserts a new run, defaulting ID, CreatedAt, and State.
 func (s *ConvergenceRunStore) CreateRun(ctx context.Context, run *ConvergenceRun) error {
+	_, err := insertConvergenceRun(ctx, s.db, run, false)
+	return err
+}
+
+func insertConvergenceRun(ctx context.Context, db Execer, run *ConvergenceRun, joinActive bool) (bool, error) {
 	if run.ID == "" {
 		run.ID = id.New()
 	}
@@ -128,12 +137,17 @@ func (s *ConvergenceRunStore) CreateRun(ctx context.Context, run *ConvergenceRun
 	}
 	run.Stream = RunStream(run.Stream)
 	standing, _ := json.Marshal(run.Standing)
-	_, err := s.db.ExecContext(ctx,
-		`INSERT INTO convergence_runs
+	query := `INSERT INTO convergence_runs
 			(id, project_id, stream, trigger, state, passes, standing, failing_checks, error,
 			 stall_reason, current_stage, current_locale, last_activity, blocked_on_source, created_at, finished_at,
 			 locales)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`,
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`
+	if joinActive {
+		// Only another running view can take this work. Other conflicts
+		// must abort the transaction so that the rows stay held.
+		query += " ON CONFLICT (project_id, stream) WHERE state = 'running' DO NOTHING"
+	}
+	result, err := db.ExecContext(ctx, query,
 		run.ID, run.ProjectID, run.Stream, run.Trigger, run.State, run.Passes,
 		string(standing), run.FailingChecks, run.Error,
 		run.StallReason, run.CurrentStage, run.CurrentLocale, finishedText(run.LastActivity),
@@ -141,9 +155,10 @@ func (s *ConvergenceRunStore) CreateRun(ctx context.Context, run *ConvergenceRun
 		run.CreatedAt.UTC().Format(rfc3339Nano), finishedText(run.FinishedAt),
 		strings.Join(run.Locales, ","))
 	if err != nil {
-		return fmt.Errorf("create convergence run: %w", err)
+		return false, fmt.Errorf("create convergence run: %w", err)
 	}
-	return nil
+	n, err := result.RowsAffected()
+	return n > 0, err
 }
 
 // ErrActiveRunExists is returned by CreateRun when the one-running-run-per-

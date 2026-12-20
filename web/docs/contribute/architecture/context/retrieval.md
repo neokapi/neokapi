@@ -246,40 +246,40 @@ uses narrow read interfaces:
 - the decision ledger;
 - the location of each collection.
 
-A local project builds those sources over its own stores. A hosted venue
-builds them over its stores. Both call the same functions, so both venues
-return the same results. The parity rule of the primitives applies. The CLI
+A local project builds those sources over its own stores. A server
+builds them over its stores. Both call the same functions, so local and
+remote queries return the same results. The parity rule of the primitives applies. The CLI
 command (`kapi context neighbours`, `similar`, `map`, `impact`, `explain`,
 `decision`), the MCP tool (`context_neighbours`, `context_similar`,
 `context_map`, `context_impact`, `context_explain`, `context_decision`, in the
-`explore` tool set) and a venue's route wrap one function. The face parity
+`explore` tool set) and a server route wrap one function. The face parity
 record pins them to one result. Explain also reads the resolution trace. The
 decision context reads a history source that reconstructs the governing
 context at an instant.
 
-A hosted venue traces over the governance document in its project's newest
+A server traces over the governance document in its project's newest
 admitted governance write
 ([the context store and graph](context-store-and-graph.md#hosted-venue-governance)).
 It reconstructs from the project's operation log that it stores. It resolves
 the voice, the term rules and the fingerprint, and evaluates impact, with the
-same framework functions that a checkout uses. Both venues therefore compute
-the same fingerprint for one project. Without the governance document, a venue
+same framework functions that a checkout uses. A checkout and a server therefore compute
+the same fingerprint for one project. Without the governance document, a server
 cannot trace anything. Without the log, it cannot reconstruct a decision's
 context or evaluate a move or a voice change. Each result states what could
 not be computed.
 
 Every query is read-only, and each reads a bounded amount: a count and a page
-of a relation, never the whole relation. If a venue can only give a lower
-bound for a shelf, the result marks it (`floor`). If a venue cannot compute a
+of a relation, never the whole relation. If the local project or the server can only give a lower
+bound for a shelf, the result marks it (`floor`). If either cannot compute a
 measure, the result lists it and does not report it as zero. Similar wording
 is an approximate match. A person starts it to explore, and no run makes
 decisions from it.
 
-Explain extends `--explain`, which reports the point and the binding, into a
-trace per aspect. The trace is the same resolution that every run performs.
-`ResolveGovernanceFor` returns the trace's result, so the layers in a result
-are the layers that a run checked. Until block-level points exist (#4053), a
-block resolves through its file. The constraints aspect lists every recipe
+Explain traces each aspect of the file's governance. A block key identifies
+the file. The trace stops there and says so. A check can also apply
+[block selectors](coordinates-and-governance.md#resolution-layers-down-to-the-block),
+so a mobile tab label may have a tighter limit than the trace for its file.
+The constraints aspect lists every recipe
 key that sets a length or modality constraint at the point, coarsest first,
 and the combined constraint. No single layer wins, because each finer key
 overrides only the fields it sets. Span rules are the `keep_span` constraints
@@ -316,8 +316,8 @@ the page of that node:
 
 A lens is one function beside the map summary
 (`contextnav.LensSummaryOf`). It is available through the CLI
-(`kapi context map --lens`), the MCP tool `context_lens` and a venue's route.
-It reads grouped counts that a venue computes from its indexes:
+(`kapi context map --lens`), the MCP tool `context_lens` and a server route.
+It reads grouped counts that the local project or the server computes from its indexes:
 
 - the uses_term edges per concept;
 - the decision ledger per person or day;
@@ -326,7 +326,7 @@ It reads grouped counts that a venue computes from its indexes:
 - the project's context operations.
 
 A filter limits each count to the files in the slice. An operation is within
-the filters when its evidence refers to one of those files. If a venue cannot
+the filters when its evidence refers to one of those files. If either side cannot
 compute a measure, the result lists it in `unavailable`. An example is the
 check findings of a checkout that does not store checks per file.
 
@@ -356,17 +356,11 @@ is in
   `kapi check` remains the gate.
 - **The rules files are committed output.** A review that keeps a rule
   produces a diff for a reviewer to read.
-- **The by-location primitive resolves to the file.** A content item's own
-  `channel:` is the finest declared point, so one file can have a different
-  result from the files next to it.
+- **The by-location result covers the file.** Use the findings for a block
+  to see which of its placements triggered a check.
 - **An address is a contract.** A caller writes `context://` into its own
   prompts and configuration. URIs may be added, but none may be renamed or
   removed without an explicit decision.
-
-:::note[Decided, not yet built]
-Points resolve down to the block, so the by-location result and explain can
-return results for a block within a file. Tracked in #4053.
-:::
 
 ## See also {#see-also}
 

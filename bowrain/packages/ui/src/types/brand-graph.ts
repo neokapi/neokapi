@@ -67,7 +67,7 @@ export interface Validity {
 }
 
 /**
- * A full term within a concept (terms.Term) — the shape op payloads carry.
+ * Operation payloads carry a term within a concept (termtypes.Term).
  * The reduced list/get concept response uses `TermInfo` from ./api instead.
  */
 export interface Term {
@@ -82,8 +82,8 @@ export interface Term {
 }
 
 /**
- * A full concept (terms.Concept) — the shape an OpConceptCreate payload and a
- * revision snapshot carry. The list/get/create concept routes return
+ * An OpConceptCreate payload and a revision snapshot carry a full concept
+ * (termtypes.Concept). The list/get/create concept routes return
  * `ConceptInfo` from ./api. created_at/updated_at are server-assigned and so
  * optional when building a create payload.
  */
@@ -241,7 +241,27 @@ export type OpType =
   | "term.remove"
   | "term.status"
   | "relation.add"
-  | "relation.remove";
+  | "relation.remove"
+  | "log.release";
+
+/**
+ * The payload of "log.release": operations of a project's context log that
+ * wait for review, and what they change of the governed rules in force. Only
+ * the server writes one; merging the change-set puts them in force.
+ */
+export interface LogReleasePayload {
+  project_id: string;
+  ops: string[];
+  changes: {
+    kind: string;
+    id?: string;
+    locale?: string;
+    text?: string;
+    before?: string;
+    after?: string;
+  }[];
+  digest: string;
+}
 
 export interface ConceptCreatePayload {
   concept: GraphConcept;
@@ -276,6 +296,8 @@ export interface TermRemovePayload {
   concept_id: string;
   locale: string;
   text: string;
+  /** An absent or empty value can remove only a term with no status. */
+  from?: TermStatus | "";
 }
 
 export interface TermStatusPayload {
@@ -289,6 +311,8 @@ export interface TermStatusPayload {
 
 export interface RelationAddPayload {
   relation: ConceptRelation;
+  /** The stored relation this op changes, as its author read it. Absent on an addition. */
+  replaces?: ConceptRelation;
 }
 
 export interface RelationRemovePayload {
@@ -305,7 +329,8 @@ export type ChangeSetOpPayload =
   | TermRemovePayload
   | TermStatusPayload
   | RelationAddPayload
-  | RelationRemovePayload;
+  | RelationRemovePayload
+  | LogReleasePayload;
 
 /** One ordered op within a change-set (knowledge.ChangeSetOp). */
 export interface ChangeSetOp {
@@ -374,9 +399,7 @@ export type ReviewVerdict = "approve" | "reject";
  * The governance rule under which a verdict was admitted
  * (knowledge.ReviewBasis): `peer` when someone other than the author reviewed,
  * `solo_owner` when the author was the workspace's owner and its only eligible
- * reviewer. Server-set. The vocabulary is open — future governance variants
- * (quorum, delegated, …) join as values rather than as new fields — so treat
- * an unrecognized basis the way the server does: as no waiver at all.
+ * reviewer. The server sets the value. An unrecognized basis grants no waiver.
  */
 export type ReviewBasis = "peer" | "solo_owner";
 
@@ -387,7 +410,7 @@ export interface ChangeSet {
   name: string;
   description?: string;
   status: ChangeSetStatus;
-  /** Automated-proposal origin ("kapi-push/concepts"); one open change-set per origin. */
+  /** The automated producer of a proposal; its author has one open change-set per origin. */
   origin?: string;
   /** The successor's id, set exactly when status is "superseded". */
   superseded_by?: string;
@@ -545,8 +568,8 @@ export interface Reach {
  * The blast radius of a change-set over stored content
  * (knowledge.ChangeSetImpact). Two readings answer this shape: a live walk,
  * and the summary stored when the change-set was submitted. The stored one
- * carries the totals only — `projects` and `samples` are null — so a caller
- * that needs the breakdown asks for a fresh walk.
+ * carries the totals only. Its `projects` and `samples` are null. Ask for a
+ * fresh walk to get the breakdown.
  */
 export interface ChangeSetImpact {
   total_blocks: number;
@@ -680,7 +703,7 @@ export interface ProjectUsage {
 }
 
 /**
- * The where-used footprint of a single concept (knowledge.ConceptUsage) —
+ * The where-used footprint of a single concept (knowledge.ConceptUsage)
  * returned by GET /concepts/:cid/blast-radius.
  */
 export interface ConceptUsage {
@@ -804,9 +827,7 @@ export interface ListConceptsParams {
   /**
    * The instant the answer is resolved at (RFC 3339). A term whose own validity
    * window does not cover it drops out, and a concept left with no term in
-   * force drops with it. Absent leaves the as-declared view — every term the
-   * workspace holds — which answers "is this word discouraged" rather than "is
-   * it discouraged here".
+   * force drops with it. Omit this field to see every term the workspace holds.
    */
   at?: string;
   /**

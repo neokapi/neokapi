@@ -1,10 +1,13 @@
 package server
 
 import (
+	"database/sql"
+	"errors"
 	"net/http"
 	"time"
 
 	"github.com/labstack/echo/v5"
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/event"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
@@ -146,6 +149,11 @@ func (s *Server) HandleCreateTask(c *echo.Context) error {
 	if req.ProjectID == "" {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "project_id is required"})
 	}
+	// The project is one of the request's workspace where the caller manages
+	// who does the work.
+	if err := s.requireLandingPermission(c, req.ProjectID, platauth.PermManageMembers); err != nil {
+		return err
+	}
 
 	task := &bstore.Task{
 		WorkspaceID: ws,
@@ -183,18 +191,49 @@ func (s *Server) HandleCreateTask(c *echo.Context) error {
 	return c.JSON(http.StatusCreated, task)
 }
 
+// taskInRoute loads the task the path names within the request's workspace
+// and checks that the caller may view the task's project. A task of another
+// workspace answers 404, the same as an id that does not exist. Every refusal
+// returns a non-nil error, which the handler returns: errAnswered once this
+// helper has written the response.
+func (s *Server) taskInRoute(c *echo.Context) (*bstore.Task, error) {
+	task, err := s.TaskStore.Get(c.Request().Context(), taskWorkspaceID(c), c.Param("taskId"))
+	if errors.Is(err, sql.ErrNoRows) {
+		_ = c.JSON(http.StatusNotFound, ErrorResponse{Error: "task not found"})
+		return nil, errAnswered
+	}
+	if err != nil {
+		return nil, serverErr(c, err)
+	}
+	if err := s.requireLandingPermission(c, task.ProjectID, platauth.PermViewContent); err != nil {
+		return nil, err
+	}
+	return task, nil
+}
+
+// requireTaskManagement checks that the caller manages who does the work on
+// the task's project: the permission to create, assign, cancel or delete a
+// task, and to change one assigned to someone else.
+func (s *Server) requireTaskManagement(c *echo.Context, task *bstore.Task) error {
+	return s.requireLandingPermission(c, task.ProjectID, platauth.PermManageMembers)
+}
+
+// assignedToCaller reports whether the task is assigned to the signed-in user.
+func assignedToCaller(c *echo.Context, task *bstore.Task) bool {
+	userID, _ := c.Get("user_id").(string)
+	return userID != "" && task.AssigneeID == userID
+}
+
 // HandleGetTask returns a single task.
 func (s *Server) HandleGetTask(c *echo.Context) error {
 	if s.TaskStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "tasks not configured"})
 	}
 
-	taskID := c.Param("taskId")
-	task, err := s.TaskStore.Get(c.Request().Context(), taskID)
+	task, err := s.taskInRoute(c)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "task not found"})
+		return err
 	}
-
 	return c.JSON(http.StatusOK, task)
 }
 
@@ -204,12 +243,10 @@ func (s *Server) HandleUpdateTask(c *echo.Context) error {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "tasks not configured"})
 	}
 
-	taskID := c.Param("taskId")
 	ctx := c.Request().Context()
-
-	task, err := s.TaskStore.Get(ctx, taskID)
+	task, err := s.taskInRoute(c)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "task not found"})
+		return err
 	}
 
 	var req struct {
@@ -222,6 +259,14 @@ func (s *Server) HandleUpdateTask(c *echo.Context) error {
 	}
 	if err := c.Bind(&req); err != nil {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid request body"})
+	}
+	// The assignee may change their own task; reassigning it, or changing
+	// anyone else's, is task management.
+	reassigns := req.AssigneeID != nil && *req.AssigneeID != task.AssigneeID
+	if reassigns || !assignedToCaller(c, task) {
+		if err := s.requireTaskManagement(c, task); err != nil {
+			return err
+		}
 	}
 
 	if req.Priority != nil {
@@ -260,8 +305,14 @@ func (s *Server) HandleDeleteTask(c *echo.Context) error {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "tasks not configured"})
 	}
 
-	taskID := c.Param("taskId")
-	if err := s.TaskStore.Delete(c.Request().Context(), taskID); err != nil {
+	task, err := s.taskInRoute(c)
+	if err != nil {
+		return err
+	}
+	if err := s.requireTaskManagement(c, task); err != nil {
+		return err
+	}
+	if err := s.TaskStore.Delete(c.Request().Context(), task.WorkspaceID, task.ID); err != nil {
 		return serverErr(c, err)
 	}
 
@@ -274,7 +325,6 @@ func (s *Server) HandleAssignTask(c *echo.Context) error {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "tasks not configured"})
 	}
 
-	taskID := c.Param("taskId")
 	var req struct {
 		AssigneeID string `json:"assignee_id"`
 	}
@@ -282,7 +332,14 @@ func (s *Server) HandleAssignTask(c *echo.Context) error {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "assignee_id is required"})
 	}
 
-	if err := s.TaskStore.Assign(c.Request().Context(), taskID, req.AssigneeID); err != nil {
+	task, err := s.taskInRoute(c)
+	if err != nil {
+		return err
+	}
+	if err := s.requireTaskManagement(c, task); err != nil {
+		return err
+	}
+	if err := s.TaskStore.Assign(c.Request().Context(), task.WorkspaceID, task.ID, req.AssigneeID); err != nil {
 		return serverErr(c, err)
 	}
 
@@ -295,27 +352,33 @@ func (s *Server) HandleCompleteTask(c *echo.Context) error {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "tasks not configured"})
 	}
 
-	taskID := c.Param("taskId")
+	task, err := s.taskInRoute(c)
+	if err != nil {
+		return err
+	}
+	if !assignedToCaller(c, task) {
+		if err := s.requireTaskManagement(c, task); err != nil {
+			return err
+		}
+	}
 	userID, _ := c.Get("user_id").(string)
+	ctx := c.Request().Context()
 
-	if err := s.TaskStore.Complete(c.Request().Context(), taskID, userID); err != nil {
+	if err := s.TaskStore.Complete(ctx, task.WorkspaceID, task.ID, userID); err != nil {
 		return serverErr(c, err)
 	}
 
 	// Bowrain AD-014: Emit source.review.completed when a source review task is completed,
 	// allowing automation rules to fan out per-locale tasks.
-	if s.EventBus != nil {
-		task, err := s.TaskStore.Get(c.Request().Context(), taskID)
-		if err == nil && task.Type == bstore.TaskSourceReview {
-			s.EventBus.Publish(platev.Event{
-				Type:        platev.EventSourceReviewCompleted,
-				Source:      "task",
-				ProjectID:   task.ProjectID,
-				Actor:       userID,
-				Data:        task.Data,
-				CausationID: event.NextCausationID(platev.Event{ID: task.ID}),
-			})
-		}
+	if s.EventBus != nil && task.Type == bstore.TaskSourceReview {
+		s.EventBus.Publish(platev.Event{
+			Type:        platev.EventSourceReviewCompleted,
+			Source:      "task",
+			ProjectID:   task.ProjectID,
+			Actor:       userID,
+			Data:        task.Data,
+			CausationID: event.NextCausationID(platev.Event{ID: task.ID}),
+		})
 	}
 
 	return c.JSON(http.StatusOK, map[string]any{"ok": true})
@@ -327,8 +390,14 @@ func (s *Server) HandleCancelTask(c *echo.Context) error {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "tasks not configured"})
 	}
 
-	taskID := c.Param("taskId")
-	if err := s.TaskStore.Cancel(c.Request().Context(), taskID); err != nil {
+	task, err := s.taskInRoute(c)
+	if err != nil {
+		return err
+	}
+	if err := s.requireTaskManagement(c, task); err != nil {
+		return err
+	}
+	if err := s.TaskStore.Cancel(c.Request().Context(), task.WorkspaceID, task.ID); err != nil {
 		return serverErr(c, err)
 	}
 

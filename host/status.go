@@ -47,6 +47,9 @@ type StatusOutput struct {
 	// is shared through were apart at the last pull or push. Absent when the
 	// context stays on this machine.
 	Context *check.ContextSync `json:"context,omitempty"`
+	// ContextLocal reports a project whose recipe connects it to no server,
+	// so its context stays on this machine.
+	ContextLocal bool `json:"context_local,omitempty"`
 	// HistoryNotPulled reports a checkout of a project that shares its
 	// context through a backend, whose translations exist on disk and whose
 	// block history records nothing: the source each was made from is in the
@@ -98,14 +101,14 @@ type StatusConflict struct {
 
 // StatusVenue names the effective convergence venue for a server-connected
 // recipe: where `kapi up` would run, the recipe's server.converge policy,
-// and a note when the venue degrades (server declared but plumbing absent).
+// and a note when no installed plugin can run it there.
 type StatusVenue struct {
-	// Venue is "server" or "local".
+	// Venue is "server".
 	Venue string `json:"venue"`
 	// ConvergePolicy echoes the recipe's server.converge value, when set.
 	ConvergePolicy string `json:"converge_policy,omitempty"`
-	// Note explains a degraded venue (e.g. the bowrain plugin is missing,
-	// so a declared server cannot converge from this machine).
+	// Note is why `kapi up` cannot run at the venue from this machine, and
+	// the plugin to install.
 	Note string `json:"note,omitempty"`
 }
 
@@ -230,6 +233,9 @@ func (o StatusOutput) FormatText(w io.Writer) error {
 	}
 	if o.Context != nil {
 		fmt.Fprintln(w, o.Context.Line)
+	}
+	if o.ContextLocal {
+		fmt.Fprintln(w, ContextLocalLine)
 	}
 	if o.HistoryNotPulled {
 		fmt.Fprintln(w, HistoryNotPulledNote+".")
@@ -513,6 +519,10 @@ func statusLabel(w io.Writer, label string) {
 // longest label rather than by the shortest that fits, so adding an axis does
 // not re-flow the report.
 const statusLabelWidth = 12
+
+// ContextLocalLine is what kapi status says of a project whose context stays
+// on this machine.
+const ContextLocalLine = "Context: on this machine only. Connect the project to a server with `kapi init --server` to share it."
 
 // writeVenueLine renders the one-line convergence-venue standing for a
 // server-connected recipe: where `kapi up` would run and under which
@@ -942,6 +952,8 @@ func (a *App) RunStatus(cmd Command, _ []string) error {
 		}
 		a.appendServerStatus(cmd, projectPath, proj, &out)
 		out.Venue = a.statusVenue(proj)
+		_, connected := serverBinding(proj)
+		out.ContextLocal = !connected
 		if st := a.ContextSyncStatus(CmdContext(cmd), root); st != nil {
 			out.Context = &check.ContextSync{
 				Backend: describeRemote(st.Remote), ToPush: st.ToPush, ToPull: st.ToPull, Line: SyncLine(st),
@@ -1019,20 +1031,17 @@ func (a *App) appendServerStatus(cmd Command, recipePath string, proj *project.K
 
 // statusVenue derives the effective convergence venue for the status report.
 // nil for a recipe that binds none (no ambiguity to report). With one bound,
-// the venue is "server" when a plugin provides the server-up plumbing `kapi up`
-// dispatches to, otherwise a degraded "local" with a note.
+// the venue is the server, and a note says when no installed plugin serves it,
+// in which case `kapi up` fails.
 func (a *App) statusVenue(proj *project.KapiProject) *StatusVenue {
-	binding, ok := proj.Venue()
+	binding, ok := serverBinding(proj)
 	if !ok {
 		return nil
 	}
-	v := &StatusVenue{ConvergePolicy: binding.Converge}
-	if a.PluginHost != nil && a.PluginHost.CommandRoute("server-up") != nil {
-		v.Venue = "server"
-		return v
+	v := &StatusVenue{Venue: string(UpVenueServer), ConvergePolicy: binding.Converge}
+	if problem := a.serverPluginProblem(serverUpCommand, binding.Key); problem != "" {
+		v.Note = "kapi up cannot run there: " + problem
 	}
-	v.Venue = "local"
-	v.Note = "bowrain plugin not installed; kapi up runs on this machine and does not push"
 	return v
 }
 

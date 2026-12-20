@@ -217,9 +217,16 @@ can evaluate a draft in two ways before approval:
 ## Tiered governance {#tiered-governance}
 
 In **Concepts**, ordinary edits such as a definition or a change from
-proposed to approved apply directly. A change to preferred or forbidden,
-removing a ban, changing do-not-translate, adding a replacement relation or
-deleting a concept requires review through **Changes**.
+proposed to approved apply directly. Use **Changes** to make a term
+preferred or forbidden, lift a ban or remove a preferred or forbidden term.
+Changing do-not-translate, adding a replacement relation or deleting a
+concept also needs review.
+
+Suppose you propose removing a German translation. A reviewer bans it
+while your proposal is open. The merge stops because the status has
+changed. Check why the term was banned before proposing its removal
+again. An older proposal with no recorded status can remove only a term
+that still has no status.
 
 In a project's [context deck](/server/terminology#review-a-term), keeping a
 candidate is itself a review. A reviewer with permission to manage terms
@@ -245,7 +252,9 @@ yourself.
 
 A change-set with only ordinary operations merges directly from `draft` by its
 author. A change-set containing any governed operation must be submitted, approved
-by a second person, and only then merged. The diagram shows the reviewed path.
+by a second person, and only then merged. Everyone who added an operation counts
+as an author, so none of them can approve it. A workspace owner who is its only
+reviewer can. The diagram shows the reviewed path.
 
 <PhaseFlow
   nodes={[
@@ -313,7 +322,10 @@ against exactly the terms the hub shows, the pattern documented in
 [Gate governed terms in CI](/cli/use-cases/brand-terminology-ci). A
 [`kapi push`](/cli/commands/push) sends local term edits back: ordinary
 edits apply directly, and governed edits become a submitted change-set
-proposal. Edits from the hub and edits from a project are subject to the same
+proposal. Your next push from the same project replaces your own open proposal,
+and other people's stay open. When two proposals change the same concept, the
+one merged second is refused with the conflict if the first changed what it
+started from. Edits from the hub and edits from a project are subject to the same
 separation of duties.
 
 AI assistants retrieve the same approved context through the bowrain plugin's

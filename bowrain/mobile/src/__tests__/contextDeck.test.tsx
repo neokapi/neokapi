@@ -132,6 +132,19 @@ describe("a context decision", () => {
     });
   });
 
+  it("sends back what a card showed of the waiting change it approves", () => {
+    const waiting: Card = {
+      ...concept,
+      approval: {
+        waiting: ["op1"],
+        changes: [{ kind: "term", id: "c1", locale: "en", text: "waitword", after: "{}" }],
+        digest: "d1",
+      },
+    };
+    expect(contextDecision(waiting, "keep").approval).toEqual({ waiting: ["op1"], digest: "d1" });
+    expect(contextDecision(concept, "keep").approval).toBeUndefined();
+  });
+
   it("sends the reviewer's wording only when it differs from the proposal", () => {
     const tr: Card = {
       ...concept,

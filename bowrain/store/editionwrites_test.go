@@ -11,13 +11,16 @@ import (
 	"github.com/neokapi/neokapi/core/venue"
 )
 
-// pushWrites applies one push: blocks into en.json, then the edition writes
-// beside them, on one transaction.
+// pushWrites applies one push: blocks into en.json, with what they bring back
+// returned first, then the edition writes beside them, on one transaction.
 func pushWrites(t *testing.T, s *PostgresStore, projectID, author string, blocks []*model.Block, writes []venue.EditionWrite) int {
 	t.Helper()
 	n := 0
 	require.NoError(t, s.ApplyPush(t.Context(), func(tx platstore.PushApplier) error {
 		if len(blocks) > 0 {
+			if _, err := tx.ReturnItem(t.Context(), projectID, "en.json", blocks); err != nil {
+				return err
+			}
 			if err := tx.StoreBlocksForItem(t.Context(), projectID, "main", "en.json", blocks); err != nil {
 				return err
 			}
@@ -305,19 +308,20 @@ func TestRecordEditionWrites_LeavesWhatItDoesNotDescribe(t *testing.T) {
 
 // Separation of duties reads who last wrote a translation from the block
 // history. A translation the pusher wrote by hand on their checkout lands with
-// them as its author; one a run produced, or a pull or a merge brought in,
-// lands with none.
+// them as its author, and one an agent wrote or a run produced there with
+// them as its director; one a pull or a merge brought in lands with none.
 func TestRecordEditionWrites_NamesThePusherAsTheAuthorOfWhatTheyWrote(t *testing.T) {
 	tests := []struct {
 		writer, origin string
 		author         string
+		directed       bool
 	}{
 		{writer: venue.WriterPerson, origin: "apply", author: "u-pusher"},
 		{writer: venue.WriterPerson, origin: "desktop", author: "u-pusher"},
 		{writer: venue.WriterPerson, origin: "browser", author: "u-pusher"},
 		{writer: venue.WriterPerson, origin: "ksed", author: "u-pusher"},
-		{writer: venue.WriterAgent, origin: "mcp", author: "u-pusher"},
-		{writer: venue.WriterTool, origin: "flow:up"},
+		{writer: venue.WriterAgent, origin: "mcp", author: "u-pusher", directed: true},
+		{writer: venue.WriterTool, origin: "flow:up", author: "u-pusher", directed: true},
 		{writer: venue.WriterTool, origin: "pull"},
 		{writer: venue.WriterPerson, origin: "merge"},
 		{writer: venue.WriterExternal, origin: "observed"},
@@ -346,6 +350,9 @@ func TestRecordEditionWrites_NamesThePusherAsTheAuthorOfWhatTheyWrote(t *testing
 			authors, err := s.LastTargetAuthors(t.Context(), p.ID, "main", []string{row.ID}, []string{"nb"})
 			require.NoError(t, err)
 			assert.Equal(t, tc.author, authors[platstore.TargetRef{BlockID: row.ID, Locale: "nb"}])
+			directed, err := s.DirectedTargets(t.Context(), p.ID, "main", []string{row.ID}, []string{"nb"})
+			require.NoError(t, err)
+			assert.Equal(t, tc.directed, directed[platstore.TargetRef{BlockID: row.ID, Locale: "nb"}])
 		})
 	}
 }

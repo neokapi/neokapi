@@ -19,6 +19,7 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/core/connector"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/service"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 )
@@ -158,9 +159,9 @@ func (s *Server) HandleListActiveConnectors(c *echo.Context) error {
 	result := make([]connectorInfo, len(active))
 	for i, conn := range active {
 		result[i] = connectorInfo{
-			ID:       conn.ID(),
-			Name:     conn.Name(),
-			Category: conn.Category(),
+			ID:       conn.ID,
+			Name:     conn.Name,
+			Category: conn.Category,
 		}
 	}
 	return c.JSON(http.StatusOK, result)
@@ -254,7 +255,7 @@ func (s *Server) HandleUpdateConnector(c *echo.Context) error {
 	existing, err := s.ConnectorConfigStore.Get(c.Request().Context(), wsID, id)
 	if err != nil {
 		if errors.Is(err, bstore.ErrConnectorConfigNotFound) {
-			return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+			return c.JSON(http.StatusNotFound, ErrorResponse{Error: "connector not found"})
 		}
 		return serverErr(c, err)
 	}
@@ -336,6 +337,12 @@ func (s *Server) HandleRemoveConnector(c *echo.Context) error {
 	}
 	wsID, _ := c.Get("workspace_id").(string)
 	id := connectorIDParam(c)
+	if err := s.connectorRemoval(c.Request().Context(), wsID, id); err != nil {
+		if refused := s.connectorRefusal(c, err); refused != nil {
+			return refused
+		}
+		return serverErr(c, err)
+	}
 
 	// With persistence wired, the persisted row is the source of truth: remove
 	// the live instance best-effort (it is normally present via rehydration),
@@ -344,7 +351,7 @@ func (s *Server) HandleRemoveConnector(c *echo.Context) error {
 		_ = s.Services.Connector.RemoveConnector(wsID, id)
 		if err := s.ConnectorConfigStore.Delete(c.Request().Context(), wsID, id); err != nil {
 			if errors.Is(err, bstore.ErrConnectorConfigNotFound) {
-				return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+				return c.JSON(http.StatusNotFound, ErrorResponse{Error: "connector not found"})
 			}
 			return serverErr(c, err)
 		}
@@ -353,7 +360,7 @@ func (s *Server) HandleRemoveConnector(c *echo.Context) error {
 
 	// Live-only path (desktop/in-memory): the in-memory instance is authoritative.
 	if err := s.Services.Connector.RemoveConnector(wsID, id); err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "connector", service.ErrConnectorNotFound)
 	}
 	return c.NoContent(http.StatusNoContent)
 }
@@ -379,19 +386,32 @@ func (s *Server) HandleFetch(c *echo.Context) error {
 	if err := c.Bind(&req); err != nil {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
 	}
+	if req.ProjectID == "" {
+		return apiErr(c, http.StatusBadRequest, "project_id is required")
+	}
 
 	wsID, _ := c.Get("workspace_id").(string)
+	if err := s.authorizeTransferProject(c, wsID, req.ProjectID); err != nil {
+		return err
+	}
 	connID := connectorIDFromRequest(c, req.ConnectorID)
-	items, err := s.Services.Connector.Fetch(c.Request().Context(), wsID, connID, req.ProjectID, connector.FetchOptions{
+	gate := &platstore.ImportGate{}
+	items, err := s.Services.Connector.Fetch(platstore.WithImportGate(c.Request().Context(), gate), wsID, connID, req.ProjectID, connector.FetchOptions{
 		Paths: req.Paths,
 	})
+	if refused := s.connectorRefusal(c, err); refused != nil {
+		return refused
+	}
+	if errors.Is(err, service.ErrConnectorNotFound) {
+		return apiErr(c, http.StatusNotFound, "connector not found")
+	}
 	if err != nil {
 		s.setConnectorLastError(c.Request().Context(), wsID, connID, err)
 		return serverErr(c, err)
 	}
 	s.touchConnectorLastSync(c.Request().Context(), wsID, connID)
 
-	return c.JSON(http.StatusOK, map[string]int{"items_fetched": len(items)})
+	return c.JSON(http.StatusOK, FetchResponse{ItemsFetched: len(items), NotTaken: gate.Kept()})
 }
 
 func (s *Server) HandlePublish(c *echo.Context) error {
@@ -406,12 +426,24 @@ func (s *Server) HandlePublish(c *echo.Context) error {
 	if err := c.Bind(&req); err != nil {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
 	}
+	if req.ProjectID == "" {
+		return apiErr(c, http.StatusBadRequest, "project_id is required")
+	}
 
 	wsID, _ := c.Get("workspace_id").(string)
+	if err := s.authorizeTransferProject(c, wsID, req.ProjectID); err != nil {
+		return err
+	}
 	connID := connectorIDFromRequest(c, req.ConnectorID)
 	err := s.Services.Connector.Publish(c.Request().Context(), wsID, connID, req.ProjectID, connector.PublishOptions{
 		Message: req.Message,
 	})
+	if refused := s.connectorRefusal(c, err); refused != nil {
+		return refused
+	}
+	if errors.Is(err, service.ErrConnectorNotFound) {
+		return apiErr(c, http.StatusNotFound, "connector not found")
+	}
 	if err != nil {
 		return serverErr(c, err)
 	}
@@ -436,6 +468,9 @@ func (s *Server) HandleConnectorStatus(c *echo.Context) error {
 	probe := boolParam(c, "probe")
 
 	status, err := s.connectorStatus(c.Request().Context(), wsID, connID, probe)
+	if refused := s.connectorRefusal(c, err); refused != nil {
+		return refused
+	}
 	if err != nil {
 		// Unknown to both the live service and the config store: nothing to
 		// report a status for.
@@ -525,6 +560,11 @@ func (s *Server) connectorStatus(ctx context.Context, wsID, connID string, probe
 	}
 
 	status, statusErr := s.Services.Connector.ConnectorStatus(ctx, wsID, connID)
+	if cfg != nil && (errors.Is(statusErr, errConnectorProject) || errors.Is(statusErr, errConnectorPermissions)) {
+		// The connector was not asked, so the answer is the stored state
+		// every member sees, and the refusal is no sync error.
+		return storedConnectorStatus(connID, cfg), nil
+	}
 	if statusErr != nil {
 		if cfg == nil {
 			return nil, statusErr
@@ -595,23 +635,30 @@ type contentListResponse struct {
 
 // HandleConnectorContent lists the content items a connector exposes, mirroring
 // the desktop app's in-process ListContentItems binding (a connector-wide List
-// that does not fetch full content into the store). It is read-only, so it is
-// gated only by workspace membership (the wsSpecific group), not
-// PermManageConnectors.
+// that does not fetch full content into the store). Any member may list a
+// connector that belongs to no project. One that belongs to a project reads
+// that project's source with the project's credentials, so listing it takes
+// the permission on the project (connectorUse).
 //
 // An optional ?paths= (comma-separated paths or IDs) narrows the result. An
 // optional ?project_id= is accepted for request symmetry with fetch but does
 // not scope the listing: a connector's content set is connector-wide, not
 // per-project.
 func (s *Server) HandleConnectorContent(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.Services == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "store not configured"})
 	}
 	wsID, _ := c.Get("workspace_id").(string)
 	items, err := s.Services.Connector.ListContent(c.Request().Context(), wsID, connectorIDParam(c))
+	if refused := s.connectorRefusal(c, err); refused != nil {
+		return refused
+	}
 	if err != nil {
 		if errors.Is(err, service.ErrConnectorNotFound) {
-			return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+			return c.JSON(http.StatusNotFound, ErrorResponse{Error: "connector not found"})
 		}
 		return serverErr(c, err)
 	}
@@ -753,4 +800,24 @@ func (s *Server) authorizeConnectorProject(c *echo.Context, wsID, id string) err
 		return serverErr(c, fmt.Errorf("read the connector's project: %w", err))
 	}
 	return s.requireOnProject(c, p, platauth.PermManageConnectors)
+}
+
+// authorizeTransferProject lets a connector fetch into or publish from the
+// project a request body names, where the route's own check does not see it.
+// It answers as authorizeConnectorProject does. An empty id names no project.
+// The project the connector itself is bound to is judged where the connector
+// is used (connectorUse).
+func (s *Server) authorizeTransferProject(c *echo.Context, wsID, id string) error {
+	if id == "" {
+		return nil
+	}
+	return s.authorizeConnectorProject(c, wsID, id)
+}
+
+// FetchResponse is what a fetch stored: how many items, and the translations
+// it carried that the project kept its approved translation for
+// (store.ImportGate).
+type FetchResponse struct {
+	ItemsFetched int                         `json:"items_fetched"`
+	NotTaken     []platstore.KeptTranslation `json:"not_taken,omitempty"`
 }

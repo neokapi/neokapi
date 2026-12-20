@@ -92,7 +92,12 @@ func serverErrStatus(c *echo.Context, status int, err error) error {
 	return echo.NewHTTPError(status, http.StatusText(status)).Wrap(err)
 }
 
-// unavailableErr renders an open-circuit rejection as a typed 503 and reports
+// streamRetryAfter is the Retry-After, in seconds, of a write refused because a
+// push is being applied to its stream.
+const streamRetryAfter = "5"
+
+// unavailableErr renders an open-circuit rejection, or a write that waited as
+// long as it may for a push (store.ErrStreamBusy), as a typed 503 and reports
 // whether it applied. Once it has written the 503 it returns errAnswered, never
 // nil, so a guard that answers a failed read with serverErr stops its caller
 // rather than letting the handler carry on past the 503. It returns
@@ -111,6 +116,11 @@ func serverErrStatus(c *echo.Context, status int, err error) error {
 // client gets a distinct code, a Retry-After, and enough detail to say so
 // plainly instead of showing a failure the user cannot act on.
 func unavailableErr(c *echo.Context, err error) (error, bool) {
+	if errors.Is(err, platstore.ErrStreamBusy) {
+		c.Response().Header().Set("Retry-After", streamRetryAfter)
+		_ = apiErr(c, http.StatusServiceUnavailable, apierror.CodePushInProgress, nil)
+		return errAnswered, true
+	}
 	u, ok := resilience.AsUnavailable(err)
 	if !ok {
 		return nil, false
@@ -127,4 +137,20 @@ func unavailableErr(c *echo.Context, err error) (error, bool) {
 		"retry_after_seconds": retry,
 	})
 	return errAnswered, true
+}
+
+// notFoundOr answers 404 "<what> not found" when err says the row the request
+// names does not exist, and serverErr otherwise. The stores wrap sql.ErrNoRows
+// for a missing row; missing names any other sentinel that means the same. The
+// store's own wording, SQL text included, never reaches the body.
+func notFoundOr(c *echo.Context, err error, what string, missing ...error) error {
+	if errors.Is(err, sql.ErrNoRows) || errors.Is(err, errNoProject) || errors.Is(err, platstore.ErrNoContextProject) {
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: what + " not found"})
+	}
+	for _, m := range missing {
+		if errors.Is(err, m) {
+			return c.JSON(http.StatusNotFound, ErrorResponse{Error: what + " not found"})
+		}
+	}
+	return serverErr(c, err)
 }

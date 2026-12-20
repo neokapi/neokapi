@@ -29,7 +29,7 @@ The server asks the worker to publish or revoke with these events:
 
 | Event | Sent when | Worker action |
 | --- | --- | --- |
-| `convergence.activity.summarized` with `deliver: "true"` | An item on main converged and the stream went quiet | Publish the stream |
+| `convergence.activity.summarized` with `deliver: "true"` | Main went quiet after a run cleared work or came up to date after drafting | Publish the stream |
 | `content.publish_requested` | A member called `POST /:ws/:id/delivery/publish` | Publish the named stream |
 | `content.revoke_requested` | Opt-out, a project made non-public, archived or deleted, a workspace deleted | Take the project's bundles down, or every project's for `scope: workspace` |
 
@@ -37,9 +37,16 @@ The server asks the worker to publish or revoke with these events:
 `content-publish`, so a summary that arrives during a deploy is still handled.
 An event claim (`event.ClaimEvent`) makes each event run once across worker
 instances. A failed publication or revocation settles as an error, and the
-group retries it.
+group retries it. When Sentry is configured, the worker reports the failure
+with the event ID as its reference. A policy refusal follows the normal
+revocation path.
 
-The quiet rule comes from the convergence activity summary: no view has ended
+A manual run can cover the whole stream without clearing any work marks.
+The server asks for delivery when that run queues drafts and comes up to date.
+An unchanged rerun that queues nothing and clears nothing leaves the
+bundle alone. A branch needs an explicit publication request.
+
+The quiet rule comes from the activity summary of the stream's runs: no view has ended
 for 30 seconds, and no view, lease or unread mark is open. A stream that never
 goes quiet is summarized at a one-hour cap, but that summary carries no
 `deliver`, so a bundle is never cut from a stream in the middle of a run.

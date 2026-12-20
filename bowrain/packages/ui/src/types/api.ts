@@ -460,12 +460,26 @@ export interface SkippedFile {
 }
 
 /**
- * Response of the upload endpoints: the refreshed project plus the files that
- * were not imported (undetected format, unreadable, …). A missing/empty
- * `skipped` means every file was imported.
+ * A translation an upload carried that the project did not take: it kept the
+ * approved translation it holds, for `reason`.
+ */
+export interface NotTakenTranslation {
+  item: string;
+  unit: string;
+  locale: string;
+  reason: string;
+}
+
+/**
+ * Response of the upload endpoints: the refreshed project, the files that
+ * were not imported (undetected format, unreadable, …), and the translations
+ * the project kept its approved translation for. A missing/empty `skipped`
+ * means every file was imported; a missing/empty `not_taken` means every
+ * translation was taken.
  */
 export interface UploadFilesResult extends ProjectInfo {
   skipped?: SkippedFile[];
+  not_taken?: NotTakenTranslation[];
 }
 
 /** Item within a project */
@@ -1536,13 +1550,15 @@ export type ConvergenceRunState = "running" | "converged" | "parked" | "canceled
 
 /**
  * The stall reasons that hold a run's refused work: the platform's AI service
- * is unavailable, the workspace is out of credits, or it has used its monthly
- * AI quota. The work starts again on its own when the reason clears.
+ * is unavailable, the workspace is out of credits, it has used its monthly AI
+ * usage limit, or the stream is a preview with drafting off. The work starts
+ * again on its own when the reason clears.
  */
 export const HOLD_STALL_REASONS: readonly string[] = [
   "ai_unavailable",
   "needs_credits",
   "quota_exceeded",
+  "drafting_off",
 ];
 
 /** Whether a run is parked on a hold rather than waiting for a person. */
@@ -1615,7 +1631,11 @@ export interface OlderPromptDecision {
 export interface ConvergenceRun {
   id: string;
   project_id: string;
-  /** cli | push | manual */
+  /**
+   * What started the run: cli or manual from a client; push, preview, recheck,
+   * try-again, review, drafting, source-change, hold_released or reconcile
+   * from the server.
+   */
   trigger: string;
   state: ConvergenceRunState;
   passes: number;
@@ -1712,7 +1732,7 @@ export interface ConvergenceStream {
   project_id: string;
   stream: string;
   state: ConvergenceStreamState | (string & {});
-  /** On a held stream: ai_unavailable, needs_credits, quota_exceeded or source_not_ready. */
+  /** On a held stream: ai_unavailable, needs_credits, quota_exceeded, drafting_off or source_not_ready. */
   hold_reason?: string;
   work: {
     needs_work: number;
@@ -1891,6 +1911,17 @@ export interface PendingReviewEntry {
    * the agent judged. It decides nothing.
    */
   pre_review?: PreReviewInfo;
+  /**
+   * The self-review of the translation at its current wording: the member who
+   * directed the work checked it, and another member's approval decides it.
+   */
+  self_review?: SelfReviewInfo;
+}
+
+/** Who self-reviewed a translation they directed, and when. */
+export interface SelfReviewInfo {
+  by: string;
+  at: string;
 }
 
 /** An agent's pre-review of a translation: its score from 0 to 100, who gave it and why. */

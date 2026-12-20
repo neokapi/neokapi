@@ -53,7 +53,7 @@ func TestConnectorServiceAddRemove(t *testing.T) {
 	active := svc.ListActive("ws-a")
 	assert.Len(t, active, 1)
 
-	got, err := svc.GetConnector("ws-a", "test-1")
+	got, err := svc.Connector(t.Context(), "ws-a", "test-1")
 	require.NoError(t, err)
 	assert.Equal(t, "test-1", got.ID())
 
@@ -80,7 +80,7 @@ func TestConnectorServiceWorkspaceScoping(t *testing.T) {
 	// though connector IDs are deterministic and thus guessable.
 	assert.Empty(t, svc.ListActive("ws-b"))
 
-	_, err = svc.GetConnector("ws-b", "wp-shared-id")
+	_, err = svc.Connector(t.Context(), "ws-b", "wp-shared-id")
 	require.ErrorIs(t, err, ErrConnectorNotFound)
 
 	_, err = svc.Fetch(context.Background(), "ws-b", "wp-shared-id", "proj-1", connector.FetchOptions{})
@@ -96,7 +96,7 @@ func TestConnectorServiceWorkspaceScoping(t *testing.T) {
 
 	// Workspace A still owns it.
 	assert.Len(t, svc.ListActive("ws-a"), 1)
-	got, err := svc.GetConnector("ws-a", "wp-shared-id")
+	got, err := svc.Connector(t.Context(), "ws-a", "wp-shared-id")
 	require.NoError(t, err)
 	assert.Equal(t, "wp-shared-id", got.ID())
 }

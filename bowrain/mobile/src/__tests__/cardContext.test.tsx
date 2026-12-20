@@ -1,6 +1,6 @@
 import type { DeckCard, ReviewContext } from "@neokapi/bowrain-client";
 import { withTestProviders } from "./testProviders";
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { fireEvent, render, screen, within } from "@testing-library/react-native";
 
 import { ContextSheetBody } from "../components/ContextSheet";
 import { ReviewCard } from "../components/ReviewCard";
@@ -86,6 +86,22 @@ describe("ReviewCard", () => {
     expect(screen.getByTestId("card-copies")).toHaveTextContent(/2 other places/);
   });
 
+  it("shows a self-review as a chip on the translation's label line, without the name", async () => {
+    await render(
+      withTestProviders(
+        <ReviewCard
+          card={{ ...card, selfReview: { by: "Asgeir", at: "2026-12-20T10:00:00Z" } }}
+          sourceLanguage="en"
+        />,
+      ),
+    );
+    const label = within(screen.getByTestId("card-target-label"));
+    expect(label.getByTestId("card-target-locale")).toHaveTextContent("nb");
+    expect(label.getByTestId("card-self-review")).toHaveTextContent("Self-reviewed");
+    expect(within(screen.getByTestId("card-header")).queryByTestId("card-self-review")).toBeNull();
+    expect(screen.queryByText(/Asgeir/)).toBeNull();
+  });
+
   it("words no reason for a quick card", async () => {
     await render(
       withTestProviders(
@@ -131,6 +147,23 @@ describe("ContextSheetBody", () => {
     expect(screen.getByText("neokapi documentation")).toBeTruthy();
     expect(screen.getByText("info.comments")).toBeTruthy();
     expect(screen.queryByTestId("details-copy")).toBeNull();
+  });
+
+  it("names who self-reviewed the translation", async () => {
+    await render(
+      withTestProviders(
+        <ContextSheetBody
+          card={{ ...card, selfReview: { by: "Asgeir", at: "2026-12-20T10:00:00Z" } }}
+          scope={{ workspace: "w", project: "p" }}
+          where={[]}
+          load={async () => ({}) as unknown as ReviewContext}
+          onClose={() => {}}
+        />,
+      ),
+    );
+    expect(screen.getByTestId("details-self-review")).toHaveTextContent(
+      /Self-reviewed by\s*Asgeir/,
+    );
   });
 
   it("lists the copies a decision covers", async () => {

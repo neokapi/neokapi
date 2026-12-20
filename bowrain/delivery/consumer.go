@@ -10,6 +10,7 @@ import (
 
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/event"
+	"github.com/neokapi/neokapi/bowrain/observe"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 )
 
@@ -20,10 +21,8 @@ const Group = "content-publish"
 // publishTimeout bounds one publication.
 const publishTimeout = 15 * time.Minute
 
-// Consumer publishes a stream's bundle on two events: main going quiet after
-// an item converged (the summary the forge delivery acts on), and a member's
-// request through the API. It runs in the worker, whose task role alone may
-// write to the delivery bucket.
+// Consumer publishes a bundle when a quiet summary requests delivery or a
+// member requests it through the API. Only the worker can write the bucket.
 type Consumer struct {
 	Publisher *Publisher
 	// Claims makes each event publish once across worker instances. Nil
@@ -74,12 +73,20 @@ func (c *Consumer) Handle(ev platev.Event) error {
 		return err
 	}
 	go func() {
-		var err error
-		if Revokes(ev) {
-			_, err = c.Revoke(ctx, ev)
-		} else {
-			_, err = c.Run(ctx, ev)
-		}
+		// A publication that panics settles its claim as a failed one.
+		err := observe.Contain(ctx, "content delivery", func() (err error) {
+			if Revokes(ev) {
+				_, err = c.Revoke(ctx, ev)
+			} else {
+				_, err = c.Run(ctx, ev)
+			}
+			if err != nil {
+				observe.CaptureError(err, ev.ID, map[string]string{
+					"kind": "content_delivery", "event_type": string(ev.Type),
+				})
+			}
+			return err
+		})
 		if err != nil {
 			slog.Warn("content delivery failed", "project", ev.ProjectID, "event", ev.ID, "type", ev.Type, "error", err)
 		}

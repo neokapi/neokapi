@@ -44,8 +44,9 @@ func TestPhase4_RoleEscalationBlocked(t *testing.T) {
 	s, ownerToken := newTestServer(t)
 	adminToken := addWorkspaceMember(t, s, "esc-admin", "esc@example.com", platauth.RoleAdmin)
 
-	// Limit the admin role to view-only in this workspace.
-	require.NoError(t, s.AuthStore.SetWorkspaceRoleOverride(t.Context(), "test-ws", platauth.RoleAdmin, platauth.PermViewContent))
+	// Limit the admin role to viewing and managing members in this workspace.
+	require.NoError(t, s.AuthStore.SetWorkspaceRoleOverride(t.Context(), "test-ws", platauth.RoleAdmin,
+		platauth.PermViewContent|platauth.PermManageMembers))
 
 	// Admin cannot create a role granting manage_project (beyond their own perms).
 	assert.Equal(t, http.StatusForbidden,

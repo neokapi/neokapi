@@ -13,8 +13,10 @@ import type {
   TermUpdatePayload,
   TermRemovePayload,
   TermStatusPayload,
+  ConceptRelation,
   RelationAddPayload,
   RelationRemovePayload,
+  LogReleasePayload,
 } from "../../types/brand-graph";
 
 // ── Governed classification ──────────────────────────────────────────────────
@@ -39,13 +41,19 @@ export function isGovernedOp(op: ChangeSetOp): boolean {
       const p = op.payload as TermAddPayload;
       return isGovernedStatus(p.term.status);
     }
+    case "term.remove": {
+      const p = op.payload as TermRemovePayload;
+      return !!p.from && isGovernedStatus(p.from);
+    }
     case "term.status": {
       const p = op.payload as TermStatusPayload;
       return isGovernedTermTransition(p.from, p.to);
     }
     case "relation.add": {
       const p = op.payload as RelationAddPayload;
-      return p.relation.relation_type === "REPLACED_BY";
+      return (
+        p.relation.relation_type === "REPLACED_BY" || p.replaces?.relation_type === "REPLACED_BY"
+      );
     }
     case "concept.update": {
       // Setting or clearing do-not-translate changes what the checks hold every
@@ -61,6 +69,7 @@ export function isGovernedOp(op: ChangeSetOp): boolean {
       );
     }
     case "concept.delete":
+    case "log.release":
       return true;
     default:
       return false;
@@ -116,6 +125,23 @@ export function opCategory(op: OpType): OpCategory {
     default:
       return "concept";
   }
+}
+
+/** A relation as a phrase, with its note and validity when it has them. */
+function relationText(r: ConceptRelation): string {
+  const phrase = RELATION_PHRASE[r.relation_type] ?? r.relation_type;
+  const limits = [
+    r.validity?.valid_from && `from ${r.validity.valid_from}`,
+    r.validity?.valid_to && `to ${r.validity.valid_to}`,
+    ...Object.entries(r.validity?.tags ?? {}).map(([k, v]) => `${k}: ${v}`),
+  ].filter(Boolean);
+  return [
+    `${r.source_id} ${phrase} ${r.target_id}`,
+    r.note && `(${r.note})`,
+    limits.length > 0 && `[${limits.join(", ")}]`,
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
 
 /** Decompose an op into a legible diff row. */
@@ -186,7 +212,7 @@ export function opDiffRow(op: ChangeSetOp): OpDiffRow {
       return {
         ...base,
         verb: "Remove term",
-        summary: `Remove term ${q(p.text)} (${p.locale})`,
+        summary: `Remove term ${q(p.text)} (${p.locale}${p.from ? `, ${p.from}` : ""})`,
         tone: "destructive",
       };
     }
@@ -217,13 +243,15 @@ export function opDiffRow(op: ChangeSetOp): OpDiffRow {
     }
     case "relation.add": {
       const p = op.payload as RelationAddPayload;
-      const phrase = RELATION_PHRASE[p.relation.relation_type] ?? p.relation.relation_type;
-      return {
-        ...base,
-        verb: "Add relation",
-        summary: `${p.relation.source_id} ${phrase} ${p.relation.target_id}`,
-        tone: "default",
-      };
+      if (p.replaces) {
+        return {
+          ...base,
+          verb: "Change relation",
+          summary: `${relationText(p.replaces)} → ${relationText(p.relation)}`,
+          tone: "default",
+        };
+      }
+      return { ...base, verb: "Add relation", summary: relationText(p.relation), tone: "default" };
     }
     case "relation.remove": {
       const p = op.payload as RelationRemovePayload;
@@ -232,6 +260,19 @@ export function opDiffRow(op: ChangeSetOp): OpDiffRow {
         verb: "Remove relation",
         summary: `Remove relation ${p.relation_id}`,
         tone: "destructive",
+      };
+    }
+    case "log.release": {
+      // Pushed changes that wait for review: merging puts each in force.
+      const p = op.payload as LogReleasePayload;
+      const names = p.changes.map((c) =>
+        [c.text || c.id, c.locale && `(${c.locale})`].filter(Boolean).join(" "),
+      );
+      return {
+        ...base,
+        verb: "Put in force",
+        summary: `Put in force what was pushed: ${[...new Set(names)].join(", ")}`,
+        tone: "default",
       };
     }
     default:

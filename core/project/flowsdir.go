@@ -23,7 +23,7 @@ import (
 //
 // The directory has no default. Flow files are authored configuration, so they
 // sit wherever the project commits its configuration, and the recipe says
-// where. They never sit under `.kapi/`, which is a disposable cache.
+// where. The `.kapi/` directory is reserved for project context.
 
 // FlowsDirIn returns the absolute path of the file-per-flow directory the
 // recipe at root names with `flows_dir:`, or "" when it names none.
@@ -34,10 +34,8 @@ func (p *KapiProject) FlowsDirIn(root string) string {
 	return filepath.Join(root, filepath.FromSlash(p.FlowsDir))
 }
 
-// validateFlowsDir keeps `flows_dir:` a committed directory every checkout
-// resolves the same way: relative to the recipe, and outside the checkout's
-// cache, where a flow file is lost to the next clean checkout and never reaches
-// a teammate.
+// validateFlowsDir keeps the flow directory inside the project and outside
+// the directory for project context.
 func (p *KapiProject) validateFlowsDir() error {
 	if p.FlowsDir == "" {
 		return nil
@@ -50,7 +48,7 @@ func (p *KapiProject) validateFlowsDir() error {
 	}
 	first, _, _ := strings.Cut(filepath.ToSlash(filepath.Clean(p.FlowsDir)), "/")
 	if first == StateDirName {
-		return fmt.Errorf("flows_dir: %q sits under %s/, a disposable cache for one checkout. Keep flow files in a committed directory, such as flows/", p.FlowsDir, StateDirName)
+		return fmt.Errorf("flows_dir: %q sits under %s/, which is reserved for project context. Keep flow files in a separate directory, such as flows/", p.FlowsDir, StateDirName)
 	}
 	return nil
 }
@@ -100,7 +98,7 @@ func flowFilesInCacheWarning(recipePath string) string {
 		return ""
 	}
 	return fmt.Sprintf(
-		"kapi does not read flow files in %s/%s/ (%s), because %s/ is a disposable cache. Move them to a committed directory and name it in the recipe with flows_dir: <dir>",
+		"kapi skips flow files in %s/%s/ (%s). %s/ is reserved for project context. Move the files to a separate directory and name it in the recipe with flows_dir: <dir>",
 		StateDirName, cacheFlowsDirName, strings.Join(files, ", "), StateDirName)
 }
 

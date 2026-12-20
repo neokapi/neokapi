@@ -19,6 +19,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/lambda"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/neokapi/neokapi/bowrain/observe"
 	runnerv1 "github.com/neokapi/neokapi/bowrain/proto/functionrunner/v1"
 )
 
@@ -28,6 +29,9 @@ const (
 	EnvEnabled = "BOWRAIN_FUNCTIONS_ENABLED"
 	EnvURL     = "BOWRAIN_FUNCTIONS_RUNNER_URL"
 	EnvToken   = "BOWRAIN_FUNCTIONS_RUNNER_TOKEN"
+	// EnvPreviousToken is the token the runner still accepts while the
+	// secret is rotated. Only the runner reads it.
+	EnvPreviousToken = "BOWRAIN_FUNCTIONS_RUNNER_TOKEN_PREVIOUS"
 	// EnvFunction names the runner's AWS Lambda function. When set, the
 	// server and worker invoke it through the Lambda API, and EnvURL and
 	// EnvToken are not used.
@@ -272,7 +276,10 @@ func (p *Probe) Run(ctx context.Context) {
 	t := time.NewTicker(p.interval)
 	defer t.Stop()
 	for {
-		p.Check(ctx)
+		_ = observe.Contain(ctx, "function runner probe", func() error {
+			p.Check(ctx)
+			return nil
+		})
 		select {
 		case <-ctx.Done():
 			return

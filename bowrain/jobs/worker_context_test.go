@@ -346,3 +346,29 @@ func pushVoice(t *testing.T, deps *WorkerDeps, name string, profile *coreprofile
 	entry := contextEntry("docs", nil, "", name, raw)
 	return reconcileContext(t.Context(), deps.ContentStore, deps.VoiceStore, "p1", "main", "ws1", "user-1", nil, []*pb.SyncContextEntry{entry})
 }
+
+// TestReconcileContext_RebindsAnUnresolvedVoice: a collection whose bound
+// profile id the workspace does not hold is bound again by the next push that
+// carries its entry, though the recipe did not change.
+func TestReconcileContext_RebindsAnUnresolvedVoice(t *testing.T) {
+	deps := newContextTestDeps(t)
+	ctx := t.Context()
+	newContextProject(t, ctx, deps, "p1", "ws1")
+
+	voice, err := json.Marshal(&coreprofile.VoiceProfile{Name: "Acme Voice"})
+	require.NoError(t, err)
+	entries := []*pb.SyncContextEntry{contextEntry("docs", map[string]string{"product": "kapi"}, "", "Acme Voice", voice)}
+	_, err = reconcileContext(ctx, deps.ContentStore, deps.VoiceStore, "p1", "main", "ws1", "user-1", nil, entries)
+	require.NoError(t, err)
+
+	col, err := deps.ContentStore.GetCollectionByName(ctx, "p1", "docs", "main")
+	require.NoError(t, err)
+	col.ConnectorConfig[coreprofile.PropertyProfileID] = "0b9c4f1e-2a7d-4f61-9a55-3c1d2e8f7a10"
+	require.NoError(t, deps.ContentStore.UpdateCollection(ctx, col))
+
+	_, err = reconcileContext(ctx, deps.ContentStore, deps.VoiceStore, "p1", "main", "ws1", "user-1", nil, entries)
+	require.NoError(t, err)
+	col, err = deps.ContentStore.GetCollectionByName(ctx, "p1", "docs", "main")
+	require.NoError(t, err)
+	assert.Equal(t, "acme-voice", col.ConnectorConfig[coreprofile.PropertyProfileID], "the push binds the collection again")
+}

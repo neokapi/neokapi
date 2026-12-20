@@ -2,12 +2,14 @@ package server
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
-	"github.com/neokapi/neokapi/bowrain/changes"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
@@ -65,16 +67,19 @@ func (d *streamDecisions) prepareSource(ctx context.Context, body *change.Decide
 		return &change.Error{Code: change.CodeUnreachable, Message: "the separation-of-duties policy could not be read: " + err.Error()}
 	}
 	author := d.sourceAuthors[row.Block.ID]
+	var refused error
 	switch {
 	case edited:
-		sod.wrote(row.Block.ID, source)
+		refused = sod.vetOwn(row.Block.ID, source)
 	case author != "":
-		sod.gate.WrittenBy(row.Block.ID, source, author)
+		refused = sod.vetBy(row.Block.ID, source, author)
 	case sod.mode() == platauth.SoDBlock:
 		return &change.Error{Code: change.CodeNotPermitted, Message: sourceUnknownAuthor}
+	default:
+		refused = sod.vet(row.Block.ID, source)
 	}
-	if err := sod.vet(row.Block.ID, source); err != nil {
-		return decisionRefusal(err)
+	if refused != nil {
+		return decisionRefusal(refused)
 	}
 	return nil
 }
@@ -82,59 +87,63 @@ func (d *streamDecisions) prepareSource(ctx context.Context, body *change.Decide
 // applySource approves a block's source at the revision the decision binds to.
 func (d *streamDecisions) applySource(ctx context.Context, set *change.Set, target *change.DecisionTarget) (change.OpStatus, *change.Error) {
 	source := d.proj.DefaultSourceLanguage
+	if d.busy != nil {
+		return "", d.busy
+	}
 	row := d.rows.find(ctx, target.Doc.Doc, target.Ref.Block)
 	if row == nil {
 		return "", &change.Error{Code: change.CodeNotFound, Field: "at/block",
 			Message: fmt.Sprintf("%s holds no block keyed %q", target.Doc.Doc, target.Ref.Block)}
 	}
-	// The block as the change set left it.
-	sb, err := d.s.ContentStore.GetBlock(ctx, d.proj.ID, d.stream, row.Block.ID)
-	if err != nil || sb == nil {
-		return "", &change.Error{Code: change.CodeNotFound, Field: "at/block", Message: "the block is gone"}
+	reviews, ok := d.s.ContentStore.(platstore.BlockReviewStore)
+	if !ok {
+		return "", &change.Error{Code: change.CodeUnsupported, Capability: "decide",
+			Message: fmt.Sprintf("the content store %T records no reviews", d.s.ContentStore)}
 	}
-	if sourceEditionRevision(sb.Block, source) != target.Rev {
+	d.openLedger(ctx)
+	var from model.SourceStatus
+	sb, err := reviews.ReviewBlock(d.ledger.reviewed(ctx), d.proj.ID, d.stream, row.Block.ID, string(source),
+		// The block as the change set left it.
+		func(sb *venue.StoredBlock, _ *venue.UnitDecision) (platstore.BlockReview, error) {
+			if sourceEditionRevision(sb.Block, source) != target.Rev {
+				return platstore.BlockReview{}, &blockChangedError{current: sb}
+			}
+			from = sourceStatusOf(sb.Block)
+			revision := venue.SourceRevision(sb.Block, source)
+			review := platstore.BlockReview{KeepBlock: from == model.SourceStatusEstablished}
+			if !review.KeepBlock {
+				sb.Block.SetEditionStatus(sb.Block.Authoritative(model.AuthorityPolicy{}), model.Status(model.SourceStatusEstablished))
+				// The settle pass reads the revision a status was stamped
+				// against to tell an approved source that changed since.
+				stampSettledRevision(sb.Block, sb.SourceRevision)
+			}
+			if d.ledger != nil && sb.SourceID != "" {
+				now := time.Now().UTC().Format(time.RFC3339)
+				decision := venue.UnitDecision{
+					ItemName: sb.ItemName, Unit: sb.SourceID, Variant: string(source),
+					Status: string(model.SourceStatusEstablished), ReviewState: venue.ReviewStateApproved,
+					Basis: revision, DecidedBy: d.ledger.decider, DecidedAt: now, Updated: now,
+				}
+				if set != nil {
+					decision.Note = set.Note
+				}
+				review.Decisions = []venue.UnitDecision{decision}
+			}
+			if review.KeepBlock && len(review.Decisions) == 0 {
+				return review, errNothingToWrite
+			}
+			return review, nil
+		})
+	switch _, moved := asBlockChanged(err); {
+	case nothingToWrite(err):
+		return change.OpUnchanged, nil
+	case moved:
 		return "", &change.Error{Code: change.CodeStale, Field: "if_match",
 			Message: "the source moved since the decision was made; read it again and decide on its wording"}
-	}
-	from := sourceStatusOf(sb.Block)
-	revision := venue.SourceRevision(sb.Block, source)
-	if from != model.SourceStatusEstablished {
-		before := changes.Snapshot(sb.Block, "")
-		sb.Block.SetEditionStatus(sb.Block.Authoritative(model.AuthorityPolicy{}), model.Status(model.SourceStatusEstablished))
-		// The settle pass reads the revision a status was stamped against to
-		// tell an approved source that changed since.
-		stampSettledRevision(sb.Block, sb.SourceRevision)
-		home := &changes.Home{Store: d.s.ContentStore, ProjectID: d.proj.ID, Stream: d.stream}
-		moved, err := home.WriteMeta(ctx, []changes.Draft{{Doc: sb.ItemName, Before: before, After: sb.Block}})
-		if err != nil {
-			return "", &change.Error{Code: change.CodeUnreachable, Message: "the approval could not be stored: " + err.Error()}
-		}
-		if len(moved) > 0 {
-			return "", &change.Error{Code: change.CodeStale, Field: "if_match",
-				Message: "the source moved since the decision was made; read it again and decide on its wording"}
-		}
-	}
-	if !d.ledgerOpen {
-		d.ledger, d.ledgerOpen = d.s.newReviewLedger(ctx, d.c, d.proj.ID, d.stream), true
-	}
-	recorded := false
-	if d.ledger != nil && sb.SourceID != "" {
-		now := time.Now().UTC().Format(time.RFC3339)
-		decision := venue.UnitDecision{
-			ItemName: sb.ItemName, Unit: sb.SourceID, Variant: string(source),
-			Status: string(model.SourceStatusEstablished), ReviewState: venue.ReviewStateApproved,
-			Basis: revision, DecidedBy: d.ledger.decider, DecidedAt: now, Updated: now,
-		}
-		if set != nil {
-			decision.Note = set.Note
-		}
-		if _, err := d.ledger.ds.UpsertUnitDecisions(d.ledger.reviewed(ctx), d.proj.ID, d.stream, []venue.UnitDecision{decision}); err != nil {
-			return "", &change.Error{Code: change.CodeUnreachable, Message: "the approval could not be recorded: " + err.Error()}
-		}
-		recorded = true
-	}
-	if from == model.SourceStatusEstablished && !recorded {
-		return change.OpUnchanged, nil
+	case errors.Is(err, sql.ErrNoRows):
+		return "", &change.Error{Code: change.CodeNotFound, Field: "at/block", Message: "the block is gone"}
+	case err != nil:
+		return "", d.refusal(err)
 	}
 	d.emitSourceDecision(sb.Block.ID, string(source), from)
 	d.applied++

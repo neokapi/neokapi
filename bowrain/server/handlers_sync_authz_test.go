@@ -125,3 +125,37 @@ func TestFlatSyncCommit_IgnoresClientProjectID(t *testing.T) {
 		"commit must bind to the path-scoped project, not the client-supplied project_id")
 	assert.NotEqual(t, forgedPID, jobList[0].ProjectID)
 }
+
+// TestFlatSyncStatus_AnotherProjectsPushReadsAsUnknown verifies that a person
+// who may read their own project cannot read another project's push through it:
+// the answer is the one an unknown push id gets.
+func TestFlatSyncStatus_AnotherProjectsPushReadsAsUnknown(t *testing.T) {
+	srv, ownerToken := newTestServer(t)
+	pid := createProject(t, srv, ownerToken)
+	otherPID := createProject(t, srv, ownerToken)
+	require.NotEqual(t, pid, otherPID)
+
+	rec := syncReq(t, srv, http.MethodPost,
+		"/api/v1/projects/"+pid+"/sync/main/push/commit", ownerToken,
+		`{"upload_id":"u1","stream":"main","chunks":[],"items":{}}`)
+	require.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
+	var commit struct {
+		PushID string `json:"push_id"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &commit))
+	require.NoError(t, srv.JobStore.SetPushParts(t.Context(), commit.PushID, `{"voice_left":["Secret voice"]}`))
+
+	status := func(project, pushID string) string {
+		rec := syncReq(t, srv, http.MethodGet,
+			"/api/v1/projects/"+project+"/sync/main/status?push_id="+pushID, ownerToken, "")
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		return rec.Body.String()
+	}
+
+	own := status(pid, commit.PushID)
+	assert.Contains(t, own, "Secret voice")
+	assert.Contains(t, own, `"total":1`)
+
+	unknown := strings.ReplaceAll(status(otherPID, "unknown"), "unknown", commit.PushID)
+	assert.JSONEq(t, unknown, status(otherPID, commit.PushID))
+}

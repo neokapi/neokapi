@@ -31,11 +31,21 @@ concerns: one publishes an event for every change (see
 ## Who writes content {#who-writes}
 
 - **The worker** ingests a push: it reads the payload, extracts blocks and
-  writes the items the push changed.
+  writes the items the push changed. A push holds its stream exclusively for
+  its whole transaction, and takes that lock before any other. The
+  workspace's context lock, which a voice profile write and the admission of
+  ledger operations take, comes after it. Two pushes to one stream therefore
+  wait in the same order and never deadlock.
 - **The change service** in the server applies edits and review decisions. It
   holds the rows a change set touches and compares the revision each operation
   names with what it holds, so a stale write is refused, never merged.
 - **Runs** write drafted and checked translations through the same paths.
+
+The history row of each translation write names its author. A write an agent,
+a model or a tool made for a member names that member as its director instead
+(`directed`), and `TargetAuthorStore.DirectedTargets` reports it to the review
+gate. Self-reviews are recorded apart from the rungs
+(`RecordSelfReview`, `SelfReviews`).
 
 Every write lands in the change feed, which pulls read from and which the
 reconciler marks work from.
@@ -49,14 +59,25 @@ parent, and reads as the parent's current content with those items over it.
 Before an item is first written in an overlay, the parent's version of it is
 copied in, so untouched blocks keep the parent's translations.
 
-What separates one stream from another, such as whether AI drafts in it or
-how long it lives, is a property set when the stream is made, not a separate
-kind. That keeps one code path for every stream.
+An ordinary branch copies content from its parent. Merging a branch
+checks the parent's position. An overlay instead reads through to its
+parent and stores changed items. Preview drafting requires an opt-in.
+A preview push is limited to content so it cannot change project-wide
+context or review decisions.
+
+## What a checkout can resume {#resume}
+
+A push applies its accepted parts together. A retry must recognize a
+committed job even if the worker stopped before acknowledging delivery.
+A pull can resume changes to blocks and changes to review decisions
+independently. A decision on an unchanged block still needs to reach
+the checkout.
 
 ## Identity and versions {#identity-and-versions}
 
-A block's identity is computed from its source text and its context, so a
-change is detected by hash, not by comparing text. A version is a named
+A block ID addresses a block in a project and stream. Hashes of its
+source and context let a reader compare versions of the content.
+Two blocks with the same text can still have different IDs. A version is a named
 snapshot of a stream that two versions can be diffed against. A release tag
 is a copy of a stream's translations kept with the tag, which a build pulls
 with `kapi pull --at`.

@@ -118,7 +118,8 @@ const RUN_STATE_LABELS: Record<string, string> = {
 const STALL_REASON_LABELS: Record<string, string> = {
   needs_credits: "needs credits",
   needs_ai_key: "needs an AI key",
-  quota_exceeded: "usage limit reached",
+  quota_exceeded: "AI usage limit reached",
+  drafting_off: "drafting off",
   provider_quota_exhausted: "AI provider quota used up",
   ai_unavailable: "AI service unavailable",
   no_target_locales: "no target languages",

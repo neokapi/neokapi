@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -177,4 +178,69 @@ func TestAServerWithoutMarkersServesNoJudgements(t *testing.T) {
 	require.NotErrorIs(t, err, workspace.ErrNoJudgements)
 	_, err = answer(http.StatusBadRequest, `{"error":"dir must be one of log/, blobs/, checkpoints/","code":"invalid_name"}`).List(t.Context(), workspace.RemoteLogDir)
 	require.NotErrorIs(t, err, workspace.ErrNoJudgements)
+}
+
+// A server older than listing from a position ignores since and answers with
+// every name. The remote reports no position, so a pull lists every name the
+// next time too. A newer server's position and its part of the names pass
+// through.
+func TestListSinceAgainstOlderAndNewerServers(t *testing.T) {
+	seg := workspace.SegmentName("w1", "000000000000000000000001")
+	for _, tt := range []struct {
+		name, body string
+		want       workspace.Listing
+	}{
+		{"older", `{"names":["` + seg + `"]}`, workspace.Listing{Names: []string{seg}}},
+		{"newer", `{"names":["` + seg + `"],"position":"42","changes":true}`, workspace.Listing{Names: []string{seg}, Position: "42", Changes: true}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var asked []string
+			hs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				asked = append(asked, r.URL.RawQuery)
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(tt.body))
+			}))
+			t.Cleanup(hs.Close)
+			r, err := New(Options{URL: hs.URL + "/ws/prj", Token: "t"})
+			require.NoError(t, err)
+			got, err := r.ListSince(t.Context(), workspace.RemoteLogDir, "41")
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+			assert.Equal(t, []string{"dir=log%2F&since=41"}, asked)
+		})
+	}
+}
+
+// A push the server answers with the governed terms it left waiting for
+// review reports them, the change-set and its review page. A push the server
+// answers with no content leaves nothing waiting.
+func TestAPushReportsWhatWaitsForReview(t *testing.T) {
+	answer := atomic.Value{}
+	hs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		body, _ := answer.Load().(string)
+		if body == "" {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(body))
+	}))
+	t.Cleanup(hs.Close)
+	r, err := New(Options{URL: hs.URL + "/ws/prj", Token: "t"})
+	require.NoError(t, err)
+	obj := workspace.Object{Name: workspace.SegmentName("ada", workspace.NewOpID(time.Unix(1, 0), "")), Data: []byte("x")}
+
+	answer.Store("")
+	require.NoError(t, r.Put(t.Context(), obj))
+	terms, id, link := r.WaitingForReview()
+	assert.Empty(t, terms)
+	assert.Empty(t, id)
+	assert.Empty(t, link)
+
+	answer.Store(`{"terms":{"concepts_applied":0,"relations_applied":0,"concepts_proposed":0,"changeset_id":"cs-9","waiting":["banword"]}}`)
+	require.NoError(t, r.Put(t.Context(), obj))
+	terms, id, link = r.WaitingForReview()
+	assert.Equal(t, []string{"banword"}, terms)
+	assert.Equal(t, "cs-9", id)
+	assert.Equal(t, hs.URL+"/ws/context/changes/cs-9", link)
 }

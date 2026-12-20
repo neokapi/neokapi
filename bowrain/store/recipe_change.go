@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"time"
 
 	"github.com/neokapi/neokapi/core/id"
@@ -99,14 +100,36 @@ func (s *PostgresStore) PendingRecipeChanges(ctx context.Context, projectID stri
 	return out, rows.Err()
 }
 
-// MarkRecipeChangeApplied records that a working tree took the change, so the
-// next pull does not offer it again. Applying twice is harmless — setRecipeField
-// reports no change when the value already matches — but a row that never
-// settles would keep proposing a decision already made.
-func (s *PostgresStore) MarkRecipeChangeApplied(ctx context.Context, changeID string) error {
-	_, err := s.db.ExecContext(ctx, `
+// ErrRecipeChangeNotFound is returned when the project holds no recipe change
+// with the id.
+var ErrRecipeChangeNotFound = errors.New("recipe change not found")
+
+// MarkRecipeChangeApplied records that a working tree took the project's
+// change, so the next pull does not offer it again. Applying twice is harmless
+// (setRecipeField reports no change when the value already matches), but a row
+// that never settles would keep proposing a decision already made. A change
+// the project does not hold is ErrRecipeChangeNotFound.
+func (s *PostgresStore) MarkRecipeChangeApplied(ctx context.Context, projectID, changeID string) error {
+	res, err := s.db.ExecContext(ctx, `
 		UPDATE pending_recipe_changes
 		SET status = $1, applied_at = NOW()
-		WHERE id = $2 AND status = 'pending'`, RecipeChangeApplied, changeID)
-	return err
+		WHERE id = $2 AND project_id = $3 AND status = 'pending'`, RecipeChangeApplied, changeID, projectID)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil || n > 0 {
+		return err
+	}
+	// Nothing pending matched: an already-applied change of this project is
+	// the retried pull converging; anything else is not the project's.
+	var held bool
+	if err := s.db.QueryRowContext(ctx,
+		`SELECT EXISTS (SELECT 1 FROM pending_recipe_changes WHERE id = $1 AND project_id = $2)`,
+		changeID, projectID).Scan(&held); err != nil {
+		return err
+	}
+	if !held {
+		return ErrRecipeChangeNotFound
+	}
+	return nil
 }

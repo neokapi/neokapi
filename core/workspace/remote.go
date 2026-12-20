@@ -22,7 +22,7 @@ import (
 // its admitted markers, judged/<writer>/<op-id>.json (RemoteJudgedDir), which
 // no other remote holds and no push writes.
 //
-// <writer> is an id each workspace mints once (Workspace.WriterID), so two
+// <writer> is an id each workspace mints once per project and remote (Workspace.WriterID), so two
 // machines never write one object. Nothing is rewritten or deleted and no
 // lock is taken: a remote lists names, reads an object and creates one.
 
@@ -105,6 +105,30 @@ type RemoteReader interface {
 	// after handing over the ones it does. An error from fn stops the read
 	// and is returned.
 	GetMany(ctx context.Context, names []string, fn func(name string, data []byte) error) error
+}
+
+// Listing is the names a remote holds under one directory, or the part of
+// them created since a position.
+type Listing struct {
+	// Names are sorted.
+	Names []string
+	// Position is what to pass as since next time. It is opaque, and empty
+	// from a remote that cannot list from a position.
+	Position string
+	// Changes reports that Names holds only what was created since the
+	// position asked for, rather than every name under the directory.
+	Changes bool
+}
+
+// RemoteChanges is a Remote that lists what was created under a directory
+// since a position, so a pull with nothing new is not sent every name the
+// remote holds. A name may be listed again after the position that covers it;
+// none created later is ever left out.
+type RemoteChanges interface {
+	// ListSince lists dir as List does, with a position to list from next
+	// time. An empty since, or a position the remote does not recognise,
+	// lists every name.
+	ListSince(ctx context.Context, dir, since string) (Listing, error)
 }
 
 // getManyAt is the fewest objects a pull reads through RemoteReader rather

@@ -128,22 +128,14 @@ func (s *Server) requireInstallationOwner(c *echo.Context) (int64, error) {
 
 // requireOnProject checks a permission against the caller's rights on a
 // project named in a request body: the route's own context must hold it (which
-// covers a narrowed API token), and so must the caller's membership on that
-// project, resolved as ProjectAccessMiddleware resolves it.
+// covers a narrowed API token), and so must the caller's principal on that
+// project (requireLandingPermission), with deny rules, token scopes and a
+// session's grant applied. A grant that cannot be read refuses.
 func (s *Server) requireOnProject(c *echo.Context, proj *platstore.Project, perm platauth.Permission) error {
 	if err := s.requirePermission(c, perm); err != nil {
 		return err
 	}
-	if s.AuthStore == nil {
-		return nil
-	}
-	userID, _ := c.Get("user_id").(string)
-	role, _ := c.Get("workspace_role").(platauth.Role)
-	if !s.projectPermissionsFor(c.Request().Context(), proj, userID, role).Has(perm) {
-		s.emitAuthzDenied(c, perm, "insufficient_project_permissions")
-		return deny(c, "insufficient project permissions")
-	}
-	return nil
+	return s.requireLandingPermission(c, proj.ID, perm)
 }
 
 // githubSignInRedirect is where GitHub returns a person after the app's

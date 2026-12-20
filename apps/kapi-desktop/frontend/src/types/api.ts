@@ -888,23 +888,21 @@ export interface ProjectSharing {
   workspace: string;
 }
 
-/** The rungs of the sharing ladder, as `kapi share --status` names them. */
+/** The rungs of the Share page: this Mac, and the server the recipe connects to. */
 export type ShareRungID = "machine" | "server";
 
 /** The Share page: how far a project's rules reach, and through what. */
 export interface ShareView {
-  /** The farthest rung the project reaches. */
-  rung: ShareRungID;
   sharing: ProjectSharing;
   /** The rules in force at the project's own point; absent when not counted. */
   rules?: number;
-  /** Whether the kapi-bowrain plugin is installed. */
+  /** Whether an installed plugin serves a project on a server. */
   bowrain_plugin: boolean;
   /** Whether a sign-in on this Mac names the server the recipe connects to. */
   signed_in?: boolean;
   /** The name, or else the email, that sign-in carries. */
   signed_in_as?: string;
-  /** What reading the recipe's place reported; the page then stands on this Mac. */
+  /** What reading the recipe reported; the page then stands on this Mac. */
   error?: string;
 }
 

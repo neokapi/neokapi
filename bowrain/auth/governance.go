@@ -71,7 +71,7 @@ func (s *PostgresAuthStore) DeleteGroup(ctx context.Context, workspaceID, groupI
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		return fmt.Errorf("group %s not found", groupID)
+		return fmt.Errorf("group %s not found: %w", groupID, sql.ErrNoRows)
 	}
 	return nil
 }
@@ -145,8 +145,16 @@ func (s *PostgresAuthStore) ListGroupRoleBindings(ctx context.Context, groupID s
 		if err := rows.Scan(&b.ID, &b.GroupID, &b.WorkspaceID, &b.ProjectID, &b.RoleID, &langs, &coords, &b.CreatedAt); err != nil {
 			return nil, err
 		}
-		b.Languages = unmarshalLanguages(langs)
-		b.Coordinates = platauth.UnmarshalCoordinates(coords)
+		if b.Languages, err = parseLanguages(langs); err != nil {
+			return nil, &platauth.ScopeUnreadableError{
+				Table: "group_role_bindings", Column: "languages", ProjectID: b.ProjectID, BindingID: b.ID, Err: err,
+			}
+		}
+		if b.Coordinates, err = platauth.ParseStoredCoordinates(coords); err != nil {
+			return nil, &platauth.ScopeUnreadableError{
+				Table: "group_role_bindings", Column: "coordinates", ProjectID: b.ProjectID, BindingID: b.ID, Err: err,
+			}
+		}
 		out = append(out, &b)
 	}
 	return out, rows.Err()
@@ -161,7 +169,7 @@ func (s *PostgresAuthStore) RemoveGroupRoleBinding(ctx context.Context, workspac
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		return fmt.Errorf("binding %s not found", bindingID)
+		return fmt.Errorf("binding %s not found: %w", bindingID, sql.ErrNoRows)
 	}
 	return nil
 }
@@ -216,7 +224,7 @@ func (s *PostgresAuthStore) DeleteDenyRule(ctx context.Context, workspaceID, rul
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		return fmt.Errorf("deny rule %s not found", ruleID)
+		return fmt.Errorf("deny rule %s not found: %w", ruleID, sql.ErrNoRows)
 	}
 	return nil
 }

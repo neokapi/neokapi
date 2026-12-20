@@ -48,31 +48,28 @@ CLI, the flow editor, and plugin consumers:
 
 ### Tool interface and BaseTool dispatch {#tool-interface-and-basetool-dispatch}
 
-The core interface is minimal:
+A [`tool.Tool`](https://github.com/neokapi/neokapi/blob/main/core/tool/tool.go)
+supplies its name and description, accepts configuration and processes a
+stream of Parts. The caller owns both channels. A tool must observe
+cancellation on reads and writes and join its workers before returning.
+The caller closes the output when the tool returns.
 
-```go
-type Tool interface {
-    Process(ctx context.Context, in <-chan *Part, out chan<- *Part) error
-}
-```
+[`BaseTool`](https://github.com/neokapi/neokapi/blob/main/core/tool/base.go)
+dispatches by Part type. A tool can register handlers for data, media,
+layers and groups. A tool that handles blocks selects one capability.
 
-`BaseTool` provides a standard dispatch shell. The block handler is one of three
-capability-typed fields. The tool sets exactly one, and the parameter type
-limits what it can write:
+| Handler | View | Permitted result |
+| --- | --- | --- |
+| `Annotate` | `BlockView` | Attach annotations, overlays and properties |
+| `Produce` | `VariantView` | Write a target edition |
+| `Transform` | `BlockView` | Return an edit plan for the framework to apply to the source |
 
-```go
-type BaseTool struct {
-    Annotate  func(BlockView) error             // read-only: overlays/annotations/properties
-    Produce   func(VariantView) error           // writes target
-    Transform func(BlockView) (EditPlan, error) // read-only producer; the applier rewrites source
-
-    HandleDataFn       PartHandler
-    HandleMediaFn      PartHandler
-    HandleLayerStartFn PartHandler
-
-    SchemaFn func() *schema.ComponentSchema
-}
-```
+The [view interfaces](https://github.com/neokapi/neokapi/blob/main/core/tool/view.go)
+share `BlockReader`. A reader receives live runs and must treat them as
+read-only. `VariantView` adds `TargetWriter`. Use the view's `Context()`
+for calls made on behalf of a block. An annotation implementing
+`ContextBinder` can scope the request, for example with the redaction
+policy that applied to the source.
 
 `BaseTool.Process` reads Parts from the input channel. It dispatches Blocks to
 the capability-typed handler that is set, and other Part types to their
@@ -82,10 +79,7 @@ stream (batching, 1→N fan-out, cross-block state) overrides `Process` directly
 It writes a held block through `tool.WriteAs`. `tool.WriteAs` passes a view of
 the block to a typed handler and returns any write the view could not apply.
 
-The caller owns both channels. A tool checks `ctx` on every receive and send.
-It returns when its input is exhausted or the context is cancelled. Before it
-returns, it joins any goroutine it started. The caller closes the output. A
-block handler that calls `Drop()` on its view, or a `Handle*Fn` that returns
+A block handler that calls `Drop()` on its view, or a `Handle*Fn` that returns
 nil, removes that Part from the stream, and nothing is emitted in its place.
 
 `tool.RetryTool` retries a `BaseTool`'s capability-typed block handler, with
@@ -105,26 +99,13 @@ The channel-based `Tool.Process` is a forward-only transform. Some tools need
 random access to the project's block state. They look up blocks by content
 hash. They read earlier overlays (memory matches, check findings, targets from
 an earlier run) to skip work that is already done. They write annotations that
-later tools in the same run or a later run will read. Those tools implement the
-`SessionTool` interface in addition to `Tool`:
+later tools in the same run or a later run will read. Those tools implement
+[`SessionTool`](https://github.com/neokapi/neokapi/blob/main/core/tool/session.go)
+and retain the streaming `Tool` contract. The executor owns the session
+lifecycle.
 
-```go
-type SessionTool interface {
-    Tool
-
-    SessionProcess(
-        ctx context.Context,
-        sess blockstore.Session,
-        in <-chan *Part,
-        out chan<- *Part,
-    ) error
-}
-```
-
-The executor manages the session lifecycle. The tool does not:
-
-1. At flow start the executor opens a `blockstore.Session` against the project's
-   declared store backend ([the project model](../context/project-model.md)).
+1. The executor opens a `blockstore.Session` on the store supplied by its
+   caller. Without an explicit store it uses an in-memory store.
 2. For each tool, the executor calls `SessionProcess` when the tool implements
    `SessionTool` and the store reports that it is persistent. Otherwise it calls
    the plain streaming `Process`. Every tool gets `Process` over an ephemeral
@@ -282,23 +263,11 @@ when a segmentation overlay exists, treat the whole block as one segment when
 none exists, and map each per-segment write back into the right run range. The
 tool views (`core/tool/view.go`) implement that branch once:
 
-```go
-type BlockView interface {
-    // SourceSegments yields the source segments of the given segmentation
-    // layer (LayerPrimary = primary), or one whole-block segment when none is
-    // present.
-    SourceSegments(layer string) iter.Seq[Segment]
-}
-
-type VariantView interface {
-    BlockView
-    // TargetSegments yields writable per-segment target production over the
-    // source segmentation of the given layer, splicing each segment's runs back
-    // into the block at the segment's range and preserving ignorable spans
-    // verbatim.
-    TargetSegments(loc model.LocaleID, layer string) iter.Seq[WritableSegment]
-}
-```
+`BlockReader.SourceSegments` yields the selected source layer or a
+single whole-block segment when there is no segmentation.
+`TargetWriter.TargetSegments` adds writable segments for one target
+locale. The writer splices each segment back into its range and preserves
+ignorable spans.
 
 Reads reuse `Anchor.ExtractRuns`. Writes use the inverse splice, which respects
 half-open ranges and `Span.Ignorable()`. A segment reads a translation's text
@@ -390,7 +359,7 @@ The runner reads the cardinality declarations in the tool chain to work out
 which locales to process. This is the only place that selects locales by
 applicability. The CLI's project flow run and the desktop runner both resolve
 their locale passes through it, so the two always select the same locales.
-Convergence (`kapi up`) deliberately selects by need instead: a pass runs only
+The update loop (`kapi up`) deliberately selects by need instead: a pass runs only
 for the locales that have not yet reached their ship gate.
 
 The resolver is `ResolveFlowLocales`

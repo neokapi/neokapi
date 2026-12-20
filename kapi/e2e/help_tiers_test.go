@@ -79,7 +79,8 @@ func TestHelpTiers_FreshProjectStatus(t *testing.T) {
 
 	status, stderr := kapiAt(t, dir, "status")
 	assert.Empty(t, stderr)
-	assert.Equal(t, "source      no content yet: add files with `kapi add <pattern>`\n", status)
+	assert.Equal(t, "source      no content yet: add files with `kapi add <pattern>`\n"+
+		"Context: on this machine only. Connect the project to a server with `kapi init --server` to share it.\n", status)
 
 	bare, stderr := kapiAt(t, dir)
 	assert.Empty(t, stderr)

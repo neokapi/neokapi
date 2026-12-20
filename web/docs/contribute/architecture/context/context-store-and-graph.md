@@ -15,7 +15,7 @@ import { PipelineDiagram, RelationGraphDiagram } from "@neokapi/docs-shared";
 neokapi is the context graph for content. The **logical model** is a graph of
 things and their relations:
 
-- a block sits in a collection and at a point;
+- a block belongs to a collection and can appear at several points;
 - a governance binding applies at a point;
 - a block uses a term;
 - a decision approves a block's translation;
@@ -76,9 +76,9 @@ two lifetimes independent storage and independent write locks.
     { from: "decision", to: "block", label: "approves" },
     { from: "prior", to: "block", label: "earlier translation", dashed: true },
     { from: "memory", to: "block", label: "recycles into", dashed: true },
-    { from: "term", to: "block", label: "used in" },
+    { from: "block", to: "term", label: "uses" },
     { from: "block", to: "collection", label: "in" },
-    { from: "block", to: "point", label: "sits at", dashed: true },
+    { from: "block", to: "point", label: "placed at", dashed: true },
     { from: "collection", to: "point", label: "sits at" },
     { from: "binding", to: "point", label: "binds at", dashed: true },
   ]}
@@ -98,10 +98,11 @@ two lifetimes independent storage and independent write locks.
 | prior version | content memory's version chain | [Content memory](content-memory.md) | none |
 | operation | operation log | [Context operations](context-operations.md) | none |
 
-A block reaches its point through its collection. The graph copy's
-`governed_by` edge runs from a collection to a coordinate. A run resolves
-governance per file and groups the files by the result
-([Coordinates and governance](coordinates-and-governance.md)).
+The graph copy connects a block to a collection and the collection to a
+coordinate. A traversal can therefore report the collection's point. A
+selector can place the block at additional or different points. Drafting
+and review resolve those placements from the recipe and the block itself
+([Coordinates and governance](coordinates-and-governance.md#resolution-layers-down-to-the-block)).
 
 Each typed store has the schema its subsystem needs: the content memory's
 match indexes, the terms store's concept model, and the ledger's
@@ -109,11 +110,6 @@ content-addressed entries. Together, those stores implement the graph model.
 Every surface that returns information about context
 ([Context retrieval](retrieval.md)) expresses its result in the graph's terms:
 things, relations, and the points where they sit.
-
-:::note[Decided, not yet built]
-A block sits at its own points, one or several, resolved down to the block
-from format signals and recipe selectors. Tracked in #4053.
-:::
 
 Span facts (a quotation's language, a legal passage, a product name) are
 overlays on a block's runs ([the content model](../foundations/content-model.md)).
@@ -126,13 +122,18 @@ The **projection** stays with the checkout because a long extraction rewrites
 large parts of it. A second checkout of the same project keeps its own
 projection. Deleting it costs a re-extraction and nothing else.
 
-The **context store** is in the workspace, at
-`<DataDir>/workspaces/default/projects/<key>.db`, beside `workspace.db`. Every
-machine account has one implicit default workspace, and a recipe contains no
-binding to it. A project is keyed by `KapiProject.Identity()`: the recipe's
-`id:`, or its `name:` when it has no `id:`. Two checkouts of a project with an
-`id:` (a second clone, a git worktree) therefore open one context store. Each
-keeps its own view of the decision ledger. `kapi init` creates an `id:`.
+The **context store** belongs to the project in the user account's default
+workspace. Two checkouts with the same recipe `id` share terms, content
+memory and decisions. Each checkout keeps its own view of the decision
+ledger. This lets you review a translation on one branch without assuming
+that another branch has the same source text.
+
+The recipe's `name` serves as the project key when there is no `id`. Two
+unrelated projects with the same name would then share a store. Give each
+a distinct `id`, as `kapi init` does. When both fields are absent, the host
+uses the normalized checkout path, so the context stays specific to that
+checkout. The project's key in this workspace is independent of where you
+[share it](#sharing-through-a-backend-and-a-remote).
 
 A database per project has these effects:
 
@@ -170,7 +171,7 @@ are in [Note: Workspace storage](../../implementation/context/workspace-storage.
     { label: "operation log", sub: "workspace.db", role: "annotate" },
     { label: "projector", sub: "core/projector", role: "tool" },
     { label: "typed stores", sub: "context store", role: "translate" },
-    { label: "graph copy", sub: "on convergence", role: "qa" },
+    { label: "graph copy", sub: "on each run", role: "qa" },
   ]}
   caption="Every authored write is first an operation. The projector applies operations to the typed stores in log order. The graph copy is built from the stores and the block cache."
 />
@@ -190,18 +191,20 @@ valid checkpoint. A checkpoint becomes invalid when a merge adds an operation
 that sorts before the checkpoint's last operation. A rebuild skips retired
 operation kinds and reports how many it skipped.
 
-Callers reach the stores through the projector, which returns writable stores
-and read-only views. `make check-projection-writes` fails on a store write
-anywhere outside the projector.
+Callers borrow read views from the projector. The project owns the stores
+for the lifetime of those views. A caller that authors context needs the
+projector's writer so that replay can reproduce its change. Rebuilding a
+search index needs write access too, but changes no authored data and
+creates no operation.
 
-A hosted venue keeps its terms store as a projection of its projects' logs. A
+A server keeps its terms store as a projection of its projects' logs. A
 write is recorded as the same operation and is appended only through
 admission. The rows are the result of folding the admitted, judged
 operations. A row that no admitted operation produced is dropped and is never
-recorded on the venue's account. The venue records its voice profile writes
+recorded on the server's account. The server records its voice profile writes
 the same way and resolves governance by folding the log
 ([Context operations](context-operations.md#surfaces)). Under its own writer
-name, the venue writes only the closed set of system writes. No push may write
+name, the server writes only the closed set of system writes. No push may write
 under that name ([Context operations](context-operations.md#system-writes)).
 
 The operation format, checkpoints, the voice and forget semantics and the
@@ -275,27 +278,43 @@ ships: `workspace.LocalBackend`, the directory of SQLite files.
 implement.
 
 A local project keeps context in this machine's workspace. For a connected
-project, the host infers the server backend from `server.url` when the
-`context:` block is absent. The [project model](project-model.md#converging-somewhere-else)
-covers explicit settings and conflicts.
+project, the host takes the server backend from `server.url`. The
+[project model](project-model.md#converging-somewhere-else) covers the
+rule.
 
-A shared backend is a
-`workspace.Remote` with one layout: append-only operation segments under each
-writer's own name, the blobs they reference, and checkpoints. A remote must
-support three operations (list, read, create-only write), so no lock is
-needed. `kapi context sync` pulls, merges by operation id and pushes. A
-transfer file (`kapi store export`, `kapi store import`) uses the same layout
-in one `.kpz`.
+A shared backend is a `workspace.Remote` with one layout: append-only
+operation segments under each writer's own name, the blobs they reference,
+and checkpoints. A workspace writes each project under a writer id of its own
+on each remote (`Workspace.WriterID`). A remote must support three operations (list, read,
+create-only write), so no lock is needed. A remote can also list only the names created since a position it
+returned earlier. Such a listing can repeat a name and never omits a new one,
+so a pull with nothing new stays small as the log grows. `kapi context sync`
+pulls, merges by operation id and pushes. For a project on a server,
+`kapi pull`, `kapi push` and `kapi up` do the same beside the content
+([Push and pull](../server/push-and-pull.md#shared-context)). A transfer file
+(`kapi store export`, `kapi store import`) uses the same layout in one `.kpz`.
+
+A push leaves out a **received** operation (`workspace.Op.Received`): one that
+records what the project's venue sent, such as a decision read from its
+ledger or a translation a pull wrote. The flag is set when the operation is
+recorded and stays with it in the log that recorded it. A segment never
+carries it, and the operation replays into the stores like any other.
+
+The authority to approve a change depends on the source of those objects.
+A governing server decides which writes it admits. When you import a
+transfer file, the receiving workspace judges the operations by their
+recorded actors under its own policy. It must replay those operations
+because installing the sender's projection would bypass that judgement.
 
 The remote layout, the adapters and the sync bookkeeping are in
 [Note: Workspace storage](../../implementation/context/workspace-storage.md#sharing-through-a-remote).
 
-### Hosted venue governance {#hosted-venue-governance}
+### Server governance {#hosted-venue-governance}
 
-A hosted venue has no checkout, so it reads the recipe's governance from the
+A server has no checkout, so it reads the recipe's governance from the
 project's log. A `governance.write` operation contains the recipe's
 governance part as one versioned document (`project.EncodeGovernance`). Beside
-it are the project settings that the recipe owns: the converge policy, the
+it are the project settings that the recipe owns: the `converge:` policy, the
 `translate_after` level and the term rules. The document is the recipe without
 the parts that govern nothing: flows, plugins and their requirements, gates,
 the preset, the context backend and platform keys. It contains the profiles
@@ -307,21 +326,21 @@ The operation records the governance it was written over. Its `Base` is the
 id of the `governance.write` that was the head when its author read it, so
 successive writes form a chain. Admission appends a write only over the
 current head ([Context operations](./context-operations.md#governance-writes)).
-The venue's governance document and the project's recipe settings are
-projections of the newest admitted write. The venue writes both in the
+The server's governance document and the project's recipe settings are
+projections of the newest admitted write. The server writes both in the
 transaction that accepts it (`projector.GovernanceAsOf`). No other writer
 changes either.
 
 kapi sends a `governance.write` with a push when the recipe's governance
-changed since the checkout last matched the venue, and the venue's governance
+changed since the checkout last matched the server, and the server's governance
 did not change ([Context operations](./context-operations.md#governance-writes)).
-The operation goes in the push's ledger part, beside every operation the venue
-does not have. The venue decodes the document into a `KapiProject`
+The operation goes in the push's ledger part, beside every operation the server
+does not have. The server decodes the document into a `KapiProject`
 (`project.DecodeGovernance`). It resolves through `ResolveGovernanceFor`,
 `TraceGovernance` and `CoordinatesAt`, the same resolver a checkout runs. Its
 checks, drafts and navigation results therefore resolve a point in the same
 way as a checkout of the same recipe. For a project whose log contains no
-admitted governance write, the venue resolves each collection at the point its
+admitted governance write, the server resolves each collection at the point its
 push recorded and traces nothing.
 
 ### The graph copy {#the-graph-copy-answers-traversals}
@@ -330,7 +349,7 @@ push recorded and traces nothing.
 labelled nodes, and labelled edges with optional time bounds.
 `core/contextgraph` owns the vocabulary (the labels, the scope tuple, the id
 scheme and the constructors). `host.MaterializeContextGraphInDB` writes the
-copy on the convergence path, after extraction commits. Its inputs are the
+copy during each `kapi up` run, after extraction commits. Its inputs are the
 block cache, the terms store, the decision ledger and the recipe. It is a
 derived copy: each pass clears and rebuilds its own project's subgraph. The
 `uses_term` edges depend on both the blocks and the terms, so a change to
@@ -389,7 +408,7 @@ The parse cache, the extraction batches, the overlays and `store.db` are
 rebuilt from the content files. A held-back locale's drafts are stored in the
 workspace home, so deleting the checkout's `work/` loses none of them. Data
 that no source can reproduce is stored beside `work/`: the redaction vault and
-a venue's sync state.
+a server's sync state.
 
 Deleting `<DataDir>/workspaces/` removes the authored context of every project
 that no backend stores. First push each project, or write it to a transfer
@@ -421,13 +440,14 @@ order is in
   projects that use a concept need no store to reference another.
 - **One transaction covers a decision and the wording the content memory
   learns from it**, because both are in the context pool.
-- **Store paths are not a user surface.** The recipe binds context by name and
-  contains no database or workspace path. Standalone stores keep their own
-  selectors (`--termstore`, `--memory`).
+- **Recipes are portable.** You can move a checkout without rewriting a
+  workspace or database path. A stable project id keeps it bound to the same
+  context in that workspace.
 - **A machine's context is one directory.** Backing up
   `<DataDir>/workspaces/default/` backs up every project's authored context.
-- **The graph copy is as fresh as the last extraction.** Every surface that
-  reads a count from it states this.
+- **Freshness depends on the input.** The copy reflects the last extraction
+  of the files. A term change refreshes term links on the next graph read
+  without re-extracting the files.
 
 ## See also {#see-also}
 

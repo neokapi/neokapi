@@ -85,7 +85,7 @@ func (b *RedisEventBus) addFanout(eventType platev.EventType, handler platev.Eve
 			case <-ctx.Done():
 				return
 			case ev := <-fs.ch:
-				dispatchFanout(fs.handler, ev)
+				dispatchFanout(ctx, fs.handler, ev)
 			}
 		}
 	}()

@@ -1,15 +1,15 @@
 ---
-title: Convergence
+title: The update loop
 description: How Bowrain keeps every stream caught up. Work is marked when something changes, one server works a stream at a time, and gates hold work instead of failing it.
 ---
 
 import { KapiLink } from "@neokapi/docs-shared";
 
-# Convergence
+# The update loop
 
 What a server's runs, run events, stream states and hold reasons mean to a
 client is the contract in
-<KapiLink to="/next/contribute/architecture/server/server-convergence">Convergence on the server</KapiLink>.
+<KapiLink to="/next/contribute/architecture/server/server-convergence">The update loop on the server</KapiLink>.
 This page says how Bowrain is built to keep it.
 
 ## Marks, not scans {#marks-not-scans}
@@ -47,8 +47,12 @@ settled, and a preview has drafting on. A gate that refuses moves the rows to
 - a source review, for unsettled source;
 - turning drafting on, for a preview.
 
-A release returns the rows to the set and starts a run. The **outage
-monitor** runs in every server and coordinates through PostgreSQL: one server
+A release returns the rows to the set and opens a run in one transaction.
+If the stream already has a run, the release joins it. Work released after
+that run's last read stays in the set for the next run. A failed transaction
+leaves the rows held.
+
+The **outage monitor** runs in every server. Through PostgreSQL, one server
 confirms an outage with a probe, alerts the operators, and releases held
 streams gradually once the provider answers, so recovery does not arrive at
 the provider as one burst.
@@ -61,5 +65,5 @@ person's translation returns it; a manager can also send it back.
 
 ## Implementation pages {#implementation-pages}
 
-- [Server convergence](/developer/convergence): the needs-work set, reconciler pacing, hold releases, the outage monitor's timings, the routes
-- [Event System](/developer/events): the convergence events and the activity summary
+- [The update loop on the server](/developer/convergence): the needs-work set, reconciler pacing, hold releases, the outage monitor's timings, the routes
+- [Event System](/developer/events): the run events and the activity summary

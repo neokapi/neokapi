@@ -3,29 +3,43 @@ package server
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
+	"errors"
 	"net/http"
 
 	"github.com/labstack/echo/v5"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	"github.com/neokapi/neokapi/bowrain/storage/blobverify"
+	"github.com/neokapi/neokapi/bowrain/storage/staging"
 	corestorage "github.com/neokapi/neokapi/core/storage"
 )
 
-// Presigned PUTs upload chunks directly to object storage. The object key is the
-// SHA-256 of the uploaded bytes. Commit verifies each chunk against its declared
-// hash and rejects a mismatch before applying content.
+// Presigned PUTs upload chunks directly to object storage. The object key is
+// the project's staging key for the SHA-256 of the uploaded bytes
+// (staging.ChunkKey), so a push sees only the chunks uploaded for its own
+// workspace. Commit verifies each chunk against its declared hash and rejects
+// a mismatch before applying content.
 
 // HandleSyncPushUploads grants presigned PUTs for a set of content hashes, and
 // says which of them the venue already holds.
 //
-// POST /sync/:ref/push/uploads  {"hashes": ["<sha256>", ...]}
+// POST /sync/:ref/push/uploads  {"hashes": ["<sha256>", ...], "checksum": "sha256"}
 //
-//	→ {"urls": {"<sha256>": "<url>"}, "have": ["<sha256>"], "transport": "direct"}
+//	→ {"urls": {"<sha256>": "<url>"}, "headers": {"<sha256>": {...}},
+//	   "have": ["<sha256>"], "transport": "direct"}
 //
-// A hash already in storage gets no URL: the object is content-addressed, so
-// holding it is holding exactly those bytes, and re-uploading them would move
-// the same content twice. A push that re-sends an unchanged chunk after a
-// failed commit pays nothing for it.
+// A direct URL is signed with the chunk's SHA-256, so the object store takes
+// only the bytes the hash names, and only from a client that sends the headers
+// returned beside it. A client says it does with "checksum": "sha256"; one that
+// does not is told to proxy, and the server stores what it receives under the
+// hash of those bytes.
+//
+// A hash already staged for the project's workspace gets no URL: the object
+// is content-addressed, so re-uploading it would move the same content twice.
+// A chunk staged for another workspace is not held for this one. Bytes stored under a key
+// they do not hash to are found when the push is applied and removed then, so
+// the next push uploads them again.
 func (s *Server) HandleSyncPushUploads(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermManageFiles); err != nil {
 		return err
@@ -35,7 +49,8 @@ func (s *Server) HandleSyncPushUploads(c *echo.Context) error {
 	}
 
 	var req struct {
-		Hashes []string `json:"hashes"`
+		Hashes   []string `json:"hashes"`
+		Checksum string   `json:"checksum"`
 	}
 	if err := c.Bind(&req); err != nil {
 		return apiErr(c, http.StatusBadRequest, err.Error())
@@ -45,37 +60,79 @@ func (s *Server) HandleSyncPushUploads(c *echo.Context) error {
 	}
 
 	ctx := c.Request().Context()
+	chunkKey, err := s.chunkKeys(c)
+	if err != nil {
+		return err
+	}
+	signer, canSign := s.BlobStore.(blobverify.ChecksumUploader)
+	direct := canSign && req.Checksum == checksumSHA256
 	urls := map[string]string{}
+	headers := map[string]map[string]string{}
 	have := []string{}
 	for _, hash := range req.Hashes {
 		if !isContentHash(hash) {
 			return apiErr(c, http.StatusBadRequest, "hash is not a sha256 digest: "+hash)
 		}
-		if exists, err := s.BlobStore.Exists(ctx, hash); err == nil && exists {
+		key := chunkKey(hash)
+		if exists, err := s.BlobStore.Exists(ctx, key); err == nil && exists {
 			have = append(have, hash)
 			continue
 		}
-		url, err := s.BlobStore.GenerateUploadURL(ctx, hash, corestorage.SignOptions{})
+		if !direct {
+			continue
+		}
+		url, hdr, err := signer.GenerateChecksumUploadURL(ctx, key, corestorage.SignOptions{})
 		if err != nil {
-			// A store with no presigning — the local filesystem backend of a
-			// self-hosted deployment — is not an error. The client is told the
-			// transport it actually has and proxies, which is what Transport
-			// exists to distinguish.
-			return c.JSON(http.StatusOK, map[string]any{
-				"transport": transportProxy,
-				"urls":      map[string]string{},
-				"have":      have,
-			})
+			return serverErr(c, err)
 		}
 		urls[hash] = url
+		headers[hash] = hdr
 	}
 
+	if !direct {
+		// A store with no presigning (the local filesystem backend of a
+		// self-hosted deployment), or a client that cannot send the checksum
+		// headers: the client proxies, which is what Transport distinguishes.
+		return c.JSON(http.StatusOK, map[string]any{
+			"transport": transportProxy,
+			"urls":      map[string]string{},
+			"have":      have,
+		})
+	}
 	return c.JSON(http.StatusOK, map[string]any{
 		"transport": transportDirect,
 		"urls":      urls,
+		"headers":   headers,
 		"have":      have,
 	})
 }
+
+// chunkKeys returns the staging key of each chunk hash for the request's
+// project (staging.ChunkKey), from the project's workspace, so the grant, the
+// proxied upload, the commit and the worker all name the same object. It
+// answers 404 for a project the store does not hold, and returns errAnswered
+// once it has written a response.
+func (s *Server) chunkKeys(c *echo.Context) (func(hash string) string, error) {
+	if s.ContentStore == nil {
+		_ = apiErr(c, http.StatusServiceUnavailable, "store not configured")
+		return nil, errAnswered
+	}
+	pid := c.Param("id")
+	proj, err := s.ContentStore.GetProject(c.Request().Context(), pid)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		_ = serverErr(c, err)
+		return nil, errAnswered
+	}
+	if err != nil || proj == nil {
+		_ = apiErr(c, http.StatusNotFound, "project not found")
+		return nil, errAnswered
+	}
+	return func(hash string) string { return staging.ChunkKey(proj.WorkspaceID, proj.ID, hash) }, nil
+}
+
+// checksumSHA256 is the value a client sends to say it will send the checksum
+// headers a signed upload URL comes with.
+const checksumSHA256 = "sha256"
 
 // maxUploadURLsPerRequest bounds one grant request. The client asks in windows
 // so its own memory stays bounded; this keeps the server's answer bounded for

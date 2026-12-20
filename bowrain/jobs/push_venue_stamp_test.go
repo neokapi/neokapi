@@ -35,7 +35,6 @@ func TestPushStoresTheHashTheClientComputesForABlockSettlementStamped(t *testing
 		TargetLanguages: []model.LocaleID{"nb"}, WorkspaceID: "ws-1",
 	}))
 	require.NoError(t, cs.StoreItem(ctx, project, stream, &store.Item{Name: item, Format: "markdown", ItemType: "file"}))
-	deps := &WorkerDeps{ContentStore: cs}
 
 	// What a client reads from the file: a paragraph under a structural name,
 	// which stays the same when the wording changes.
@@ -52,7 +51,9 @@ func TestPushStoresTheHashTheClientComputesForABlockSettlementStamped(t *testing
 	push := func(text string) string {
 		clientHash := venue.RecordHash(read(text), "en")
 		arriving := []*model.Block{read(text)}
-		keepUndeclaredProperties(ctx, deps, project, stream, item, arriving, []string{"level"})
+		held, err := cs.GetBlocks(ctx, store.BlockQuery{ProjectID: project, Stream: stream, ItemName: item})
+		require.NoError(t, err)
+		keepUndeclaredProperties(held, arriving, []string{"level"})
 		require.NoError(t, cs.StoreBlocksForItem(ctx, project, stream, item, arriving))
 		return clientHash
 	}
@@ -61,7 +62,7 @@ func TestPushStoresTheHashTheClientComputesForABlockSettlementStamped(t *testing
 		require.NoError(t, db.QueryRowContext(ctx,
 			`SELECT content_hash, context_hash, source_revision FROM blocks WHERE project_id=$1 AND source_id='p1'`,
 			project).Scan(&content, &context, &revision))
-		return model.ComputeRecordHash(content, context, revision)
+		return model.ComputeRecordHash(content, context, revision, true)
 	}
 	storedProps := func() map[string]string {
 		rows, err := cs.GetBlocks(ctx, store.BlockQuery{ProjectID: project, Stream: stream, ItemName: item})
@@ -195,7 +196,7 @@ func TestPushDropsASettleStampTheClientSent(t *testing.T) {
 					assert.Equal(t, venueStamp, row.Block.Properties[store.PropSettledRevision])
 				}
 				assert.Equal(t, "2", row.Block.Properties["level"], "the properties the producer read are stored")
-				assert.Equal(t, honest, model.ComputeRecordHash(row.ContentHash, row.ContextHash, row.SourceRevision))
+				assert.Equal(t, honest, model.ComputeRecordHash(row.ContentHash, row.ContextHash, row.SourceRevision, true))
 			}
 
 			// A new row: nothing is stored to merge with.

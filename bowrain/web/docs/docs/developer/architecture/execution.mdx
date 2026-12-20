@@ -1,0 +1,66 @@
+---
+title: Background execution
+description: How Bowrain separates durable jobs, queue delivery, provider limits, hosted functions and agent execution.
+---
+
+import { SwimlaneDiagram } from "@neokapi/docs-shared";
+
+# Background execution
+
+The server decides which work is due. A worker runs jobs that can take
+longer than a request, including extraction, translation and context scans.
+A queue transports work between processes. The job record determines
+whether that work still needs to run.
+
+## Recovery across processes {#recovery}
+
+<SwimlaneDiagram
+  actors={[
+    { label: "Server", sub: "schedule work", role: "io" },
+    { label: "Queue", sub: "job ID" },
+    { label: "Worker", sub: "claim and run", role: "translate" },
+  ]}
+  messages={[
+    { from: 0, to: 1, label: "enqueue" },
+    { from: 1, to: 2, label: "deliver ID" },
+    { from: 2, to: 2, label: "claim job", detail: "save progress" },
+    { from: 2, to: 1, label: "acknowledge" },
+  ]}
+  caption="The database holds job progress. Queue delivery can repeat. Other processes learn about changes through the event bus."
+/>
+
+A worker can receive a job twice or stop while a job is in progress.
+Claims, progress records and stale-job recovery let another worker take
+over. Waiting for a provider to recover has its own budget. A dependency
+outage should leave attempts for the work itself.
+
+## Sharing capacity {#capacity}
+
+Workers share their execution slots across workspaces. Translation jobs
+can use spare capacity when no other workspace is waiting. Under contention
+a busy workspace can have a claim deferred. Rate limits apply separately
+to the provider key. Two workspaces using one key share that limit.
+[Usage accounting](/developer/architecture/workspace-access#usage)
+decides which calls count against each workspace.
+
+## Optional runtimes {#runtimes}
+
+The function runner provides a separate invocation boundary for a WebAssembly
+module. The caller supplies the inputs and limits. The function receives
+handles to blobs. The runner host performs the transfers. Each invocation
+reports its wall-clock time and the CPU time it received, and a timeout
+message states both. A worker that ran out of CPU and code that ran slowly
+are then told apart. Runner readiness and the scheduling of a particular job
+are independent.
+
+A conversational agent instead works within a conversation, with tool
+policy and a stream of responses. A conversation belongs to the person
+who started it, in the workspace where they started it. Only that person,
+in that workspace, can read it, add to it, change its mode, decide its
+tool requests or remove it. Any other request for it is answered as if it
+did not exist. A tool request on a project still depends on that project's
+grants. A conversation cannot confer a person's authority to review.
+
+## Implementation pages {#implementation-pages}
+
+- [Queues, workers and runtimes](/developer/execution)

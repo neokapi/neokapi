@@ -64,6 +64,7 @@ func TestValidateOp(t *testing.T) {
 
 		// term.remove
 		{"term.remove valid", mustOp(t, 1, OpTermRemove, TermRemovePayload{ConceptID: "c1", Locale: "en", Text: "x"}), false},
+		{"term.remove unknown status", mustOp(t, 1, OpTermRemove, TermRemovePayload{ConceptID: "c1", Locale: "en", Text: "x", From: "bogus"}), true},
 		{"term.remove missing text", mustOp(t, 1, OpTermRemove, TermRemovePayload{ConceptID: "c1", Locale: "en"}), true},
 
 		// term.status
@@ -161,7 +162,8 @@ func TestGovernanceForNewTerms(t *testing.T) {
 			create := mustOp(t, 1, OpConceptCreate, ConceptCreatePayload{
 				Concept: concept("c1", term("warning", "en", model.TermApproved), translation),
 			})
-			for _, op := range []ChangeSetOp{add, create} {
+			remove := mustOp(t, 1, OpTermRemove, TermRemovePayload{ConceptID: "c1", Locale: "de", Text: translation.Text, From: tc.status})
+			for _, op := range []ChangeSetOp{add, create, remove} {
 				got, err := IsGovernedOp(op)
 				require.NoError(t, err)
 				assert.Equal(t, tc.governed, got, op.Op)
@@ -273,10 +275,26 @@ func TestCanMerge(t *testing.T) {
 	tests := []struct {
 		name     string
 		cs       ChangeSet
+		ops      []ChangeSetOp
 		governed bool
 		reviews  []ChangeSetReview
 		wantErr  bool
 	}{
+		{
+			name:     "governed approved only by someone who wrote an op",
+			cs:       approvedCS,
+			ops:      []ChangeSetOp{{CreatedBy: author}, {CreatedBy: reviewer}},
+			governed: true,
+			reviews:  []ChangeSetReview{{Reviewer: reviewer, Verdict: VerdictApprove, Basis: BasisPeer}},
+			wantErr:  true,
+		},
+		{
+			name:     "governed approved by a third person when ops have two authors",
+			cs:       approvedCS,
+			ops:      []ChangeSetOp{{CreatedBy: author}, {CreatedBy: reviewer}},
+			governed: true,
+			reviews:  []ChangeSetReview{{Reviewer: "carol", Verdict: VerdictApprove, Basis: BasisPeer}},
+		},
 		{
 			name:     "governed approved with foreign approval",
 			cs:       approvedCS,
@@ -385,7 +403,7 @@ func TestCanMerge(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := CanMerge(tt.cs, tt.governed, tt.reviews)
+			err := CanMerge(tt.cs, tt.ops, tt.governed, tt.reviews)
 			if tt.wantErr {
 				assert.Error(t, err)
 			} else {

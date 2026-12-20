@@ -11,7 +11,7 @@ Architecture: [Content and streams](/developer/architecture/content-and-streams)
 
 The Content Store is the versioned, content-addressable persistence layer for Bowrain projects.
 
-It implements the storage side of the server venue contracts:
+It implements the storage side of the server protocol:
 [Push, pull and the sync tree](https://neokapi.github.io/next/contribute/architecture/server/push-and-pull) and
 [Streams and previews](https://neokapi.github.io/next/contribute/architecture/server/streams-and-previews).
 
@@ -41,34 +41,28 @@ The store sits between connectors, which pull and push external content, and the
 interfaces, one per concern. All content operations are **stream-scoped**: an
 empty stream name defaults to `"main"`, which every project implicitly has.
 
-```go
-// ContentStore is the primary persistence interface for content,
-// the union of the role interfaces. All content operations are stream-scoped.
-type ContentStore interface {
-    ProjectStore    // projects: create, get, list, update, delete
-    StreamStore     // streams within a project
-    CollectionStore // collections (stream-scoped)
-    ItemStore       // items (stream-scoped)
-    BlockStore      // blocks, notes, history (stream-scoped)
-    VersionStore    // named versions + diffs (stream-scoped)
-    ChangeFeed      // incremental sync change log (stream-scoped)
-    AssetStore      // assets and locale variants
+Depend on the smallest role the caller needs. For example, a reader of
+version differences can take `VersionStore`. A block query takes
+`BlockStore` and returns blocks from the framework's `core/venue` package.
+See [the role interfaces](https://github.com/neokapi/neokapi/blob/main/bowrain/core/store/store.go)
+for the signatures. Optional capabilities such as overlays have their own
+interfaces.
 
-    Close() error
-}
-```
+## Push, changes and incremental reads {#incremental-reads}
 
-Representative signatures; note the `stream` parameter throughout:
-
-```go
-// BlockStore
-StoreBlocks(ctx context.Context, projectID, stream string, blocks []*model.Block) error
-GetBlocks(ctx context.Context, query BlockQuery) ([]*StoredBlock, error)
-
-// VersionStore
-CreateVersion(ctx context.Context, projectID, stream, label, description string) (*Version, error)
-Diff(ctx context.Context, fromVersion, toVersion string) (*VersionDiff, error)
-```
+- **Push.** `bowrain/jobs/worker.go` defines the transaction boundary for
+  a push. `PushApplyStore` exposes the narrower `PushApplier` during
+  application and `PushApplied` to look up a committed job by ID.
+- **Edit.** `bowrain/changes/home.go` holds the rows of a stream item while
+  checking the operation's precondition. Block history and the change log
+  commit with the rows. The service in `bowrain/server` supplies policy.
+- **Read.** `bowrain/sync/ref.go` builds the stream's freshness reference.
+  `bowrain/server/handlers_sync.go` handles content paging and separately
+  reads decisions. A client can send `decisions_since`. A store implementing
+  `DecisionChangesReader` can return the changes and the next position.
+  The fallback reads the full ledger. If the ledger read fails, the page
+  can still carry content. An empty decision list alone cannot prove that
+  the checkout is current.
 
 ## Backends {#backends}
 
@@ -128,6 +122,14 @@ that record its content (`target_added`, `target_modified`, `target_removed`).
 A `target_removed` row restores no translation, and a decision row restores
 nothing.
 
+A push to main retires the items whose source file is gone. `ApplyPush` gives
+its function a `PushApplier`, whose `RetireItems` and `ReturnItem` move an item's
+content out of main and back in the push's transaction. Other reads of the store
+leave a retired item out, and `RetiredItemStore.RetiredAmong` names the retired
+ones among a list of paths. The contributor note
+[The server venue wire](https://neokapi.github.io/contribute/implementation/server/server-wire#retired-items)
+describes the rows.
+
 ## Streams {#streams}
 
 Every project has a `main` stream. Any other stream names a parent and records
@@ -149,29 +151,13 @@ A stream is stored in one of two forms:
   opts in, and it is deleted when its origin closes or after 14 days with no
   preview.
 
-Only a preview push creates an overlay. Stage 8 of
-[#4487](https://github.com/neokapi/neokapi/issues/4487) makes the overlay the
-form of every non-main stream, a developer's push from a feature branch
-included, and retires branch streams and `MergeStream`. In the store, "overlay" also names a block's
-target and annotation layers (`bowrain/store/blockstore`); user-facing text
-says stream.
+The word *overlay* also refers to target and annotation layers on a block
+in `bowrain/store/blockstore`. These layers are independent of stream kind.
 
 ### A frozen parent {#frozen-parent}
 
-An overlay reads its parent as the parent is now. A long-lived line that takes
-fixes while main moves on, such as a maintenance release, needs the parent as
-it stood at `base_cursor` instead. That form is not built. Three rules keep it
-possible:
-
-- Every stream keeps `base_cursor`.
-- Reads of a parent beneath a stream stay in one place, so a frozen parent
-  changes where that one place reads, not every query.
-- What separates one stream from another (how the parent shows through,
-  whether AI drafts, how long the stream lives) is a property set at creation,
-  not a new kind.
-
-A frozen parent can be read from the change feed at `base_cursor`, or from a
-copy made when the stream is created.
+An overlay reads the parent's current content. Its `base_cursor` records
+the position at creation. It does not pin later reads to that snapshot.
 
 ## Block Identity {#block-identity}
 

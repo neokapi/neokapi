@@ -45,6 +45,14 @@ const (
 	// CodeUnreachable: the server or backend holding the content did not
 	// answer. Retry later.
 	CodeUnreachable Code = "unreachable"
+	// CodeBusy: another write holds the content, and the change waited as long
+	// as it may. Nothing the refused operation asks for is written. Send the
+	// same operation again in a moment.
+	CodeBusy Code = "busy"
+	// CodeSelfReviewed: the sender's approval of work they directed was
+	// recorded as their self-review, and the policy leaves the decision to
+	// another person. Ask another reviewer.
+	CodeSelfReviewed Code = "self_reviewed"
 )
 
 // Codes returns every error code, in the order the contract lists them.
@@ -55,6 +63,7 @@ func Codes() []Code {
 var allCodes = []Code{
 	CodeInvalid, CodeNotFound, CodeAmbiguous, CodeStale, CodeDocChanged, CodeGuard,
 	CodeGateFailed, CodeUnsupported, CodeNotPermitted, CodeBudgetExceeded, CodeUnreachable,
+	CodeBusy, CodeSelfReviewed,
 }
 
 // Exit codes a CLI returns for a refusal. They keep the meanings the kapi
@@ -91,11 +100,11 @@ func (c Code) HTTPStatus() int {
 		return 409
 	case CodeGuard, CodeGateFailed, CodeUnsupported:
 		return 422
-	case CodeNotPermitted:
+	case CodeNotPermitted, CodeSelfReviewed:
 		return 403
 	case CodeBudgetExceeded:
 		return 413
-	case CodeUnreachable:
+	case CodeUnreachable, CodeBusy:
 		return 503
 	default:
 		return 500

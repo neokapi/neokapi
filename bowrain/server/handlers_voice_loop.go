@@ -12,14 +12,18 @@ import (
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/core/voicescope"
+	"github.com/neokapi/neokapi/bowrain/knowledge"
+	"github.com/neokapi/neokapi/bowrain/principal"
+	"github.com/neokapi/neokapi/bowrain/termcandidate"
 	"github.com/neokapi/neokapi/core/id"
+	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/venue"
 )
 
-// The correction-learning loop's events. rule_promoted (manual) lives with the
-// correction handlers; rejection and autonomy-driven promotion are their
-// counterparts. All carry the "voice." prefix so voice automations react.
+// The correction-learning loop's events. rule_promoted lives with the
+// correction handlers; rejection is its counterpart, and rule_auto_promoted
+// names events the audit log holds (platev.EventVoiceRuleAutoPromoted). All carry the "voice." prefix so voice automations react.
 const (
 	EventVoiceRuleRejected     = platev.EventVoiceRuleRejected
 	EventVoiceRuleAutoPromoted = platev.EventVoiceRuleAutoPromoted
@@ -134,6 +138,11 @@ func (s *Server) HandleEvaluateRulePromotion(c *echo.Context) error {
 	project, err := s.ContentStore.GetProject(ctx, req.ProjectID)
 	if err != nil || project == nil || project.WorkspaceID != profile.Scope {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
+	}
+	// The evaluation reads the project's content, so the caller needs view
+	// permission on it.
+	if err := s.requireLandingPermission(c, project.ID, platauth.PermViewContent); err != nil {
+		return err
 	}
 	rules, err := s.workspaceWordRules(ctx, c.Param("ws"), project.ID, project.DefaultSourceLanguage)
 	if err != nil {
@@ -283,14 +292,16 @@ func (s *Server) HandleRunVoiceDriftCheck(c *echo.Context) error {
 	return c.JSON(http.StatusOK, result)
 }
 
-// maybeAutoPromote applies progressive autonomy: after a correction is stored, if
-// the profile's autonomy threshold is met for that term and no decision has been
-// recorded yet, the rule is promoted automatically (recorded as an auto decision
-// and announced as voice.rule_auto_promoted). Returns the promoted rule
-// term when an auto-promotion happened. Best-effort: errors are swallowed so a
-// correction is never lost to an autonomy hiccup.
-func (s *Server) maybeAutoPromote(ctx *echo.Context, profile *coreprofile.VoiceProfile, wsID, userID string, correction *coreprofile.Correction) (string, bool) {
-	if profile == nil || profile.Autonomy.AutoPromoteAtCount <= 0 {
+// maybeProposeRule acts on the profile's autonomy threshold after a
+// correction is stored: when the corrections behind its term reach the
+// threshold and no decision on the term is recorded, the rule is filed as a
+// candidate of the project the correction was made in
+// (termcandidate.FileRule). The candidate is a suggestion. It fails no check
+// until a person keeps it on the review deck, which records the decision
+// (recordRuleKept). It returns the rule's term when it filed one. A failure
+// is logged and never fails the correction already stored.
+func (s *Server) maybeProposeRule(ctx *echo.Context, profile *coreprofile.VoiceProfile, wsID, projectID string, correction *coreprofile.Correction) (string, bool) {
+	if profile == nil || profile.Autonomy.AutoPromoteAtCount <= 0 || s.wsStores == nil || s.ContentStore == nil {
 		return "", false
 	}
 	rctx := ctx.Request().Context()
@@ -305,34 +316,47 @@ func (s *Server) maybeAutoPromote(ctx *echo.Context, profile *coreprofile.VoiceP
 		if !profile.ShouldAutoPromote(*sug) {
 			return "", false
 		}
-		// Skip if a human (or a prior auto-run) already decided this term.
+		// A term a person already decided is not proposed again.
 		if existing, _ := s.voiceIn(wsID).GetRuleDecision(rctx, profile.ID, sug.Term); existing != nil {
 			return "", false
 		}
-
-		changed, conceptID, kgEvents, err := s.promoteRuleToTerms(rctx, ctx.Param("ws"), wsID, *sug)
+		project, err := s.ContentStore.GetProject(rctx, projectID)
+		if err != nil || project == nil || project.WorkspaceID != wsID {
+			return "", false
+		}
+		tb, err := s.wsStores.getTerms(rctx, ctx.Param("ws"))
 		if err != nil {
-			slog.Warn("voice: auto-promotion into the terms store failed",
-				"profile_id", profile.ID, "term", sug.Term, "error", err)
+			slog.WarnContext(rctx, "voice: open the terms store to propose a rule", "profile_id", profile.ID, "error", err)
 			return "", false
 		}
-		if !changed {
+		rule := *sug
+		rule.Term, rule.Replacement = strings.TrimSpace(rule.Term), strings.TrimSpace(rule.Replacement)
+		// The candidate is filed on the server's own account, as the context
+		// scan files its own, and names the members whose corrections
+		// produced it.
+		sysCtx := principal.WithContext(rctx, principal.SystemOf(project.ID))
+		res, err := termcandidate.FileRule(sysCtx, tb, project.ID, projectSourceLocale(project), profile.ID, rule,
+			sug.CorrectedBy, termcandidate.Rejected(project.Properties), time.Now().UTC())
+		if err != nil {
+			slog.WarnContext(rctx, "voice: propose a rule", "profile_id", profile.ID, "term", sug.Term, "error", err)
 			return "", false
 		}
-		_ = s.voiceIn(wsID).RecordRuleDecision(rctx, &coreprofile.RuleDecision{
-			ProfileID:       profile.ID,
-			Term:            sug.Term,
-			Replacement:     sug.Replacement,
-			Dimension:       sug.Dimension,
-			Status:          coreprofile.RuleDecisionPromoted,
-			CorrectionCount: sug.CorrectionCount,
-			Auto:            true,
-			ConceptID:       conceptID,
-			DecidedAt:       time.Now().UTC(),
+		if res.Filed == "" {
+			return "", false
+		}
+		s.publishKnowledgeEvents(ctx, []knowledge.MergeEvent{
+			conceptEvent(knowledge.EventConceptCreated, wsID, res.Filed, ""),
 		})
-		s.publishVoiceRuleEvent(ctx, EventVoiceRuleAutoPromoted, platev.ContextActorTool, platev.ContextOpKeep, wsID, userID, profile.ID, sug.Term, sug.Replacement)
-		s.publishKnowledgeEvents(ctx, kgEvents)
-		return sug.Term, true
+		return rule.Term, true
 	}
 	return "", false
+}
+
+// projectSourceLocale is a project's source language, English when it names
+// none, as the context scan files its candidates in.
+func projectSourceLocale(p *store.Project) model.LocaleID {
+	if p.DefaultSourceLanguage != "" {
+		return p.DefaultSourceLanguage
+	}
+	return model.LocaleEnglish
 }

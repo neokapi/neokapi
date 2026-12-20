@@ -24,6 +24,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/core/workspace"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
 	"github.com/neokapi/neokapi/host/venue/config"
@@ -68,6 +69,26 @@ type Remote struct {
 	// oneAtATime is set once the server answers that it has no read route,
 	// so later reads go straight to one Get each.
 	oneAtATime atomic.Bool
+
+	// waiting is what the latest batch left waiting for review: the server
+	// answers each batch with every governed term of the pusher's that
+	// waits, or with no content when none does, so the latest answer holds
+	// them all.
+	mu      sync.Mutex
+	waiting *venue.PushTermsOutcome
+}
+
+// WaitingForReview names the governed terms the latest push through the
+// remote left waiting for review, the change-set they wait in, and the page
+// that reviews it. It returns nothing when nothing waits.
+func (r *Remote) WaitingForReview() (terms []string, changesetID, link string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.waiting == nil || r.waiting.ChangesetID == "" || len(r.waiting.Waiting) == 0 {
+		return nil, "", ""
+	}
+	id := r.waiting.ChangesetID
+	return slices.Clone(r.waiting.Waiting), id, fmt.Sprintf("%s/%s/context/changes/%s", strings.TrimRight(r.server, "/"), r.workspace, url.PathEscape(id))
 }
 
 // New places a remote on the project the URL names. It reaches nothing: the
@@ -166,32 +187,51 @@ func (r *Remote) Describe() workspace.RemoteDescriptor {
 
 // List reads the names under one directory of the layout.
 func (r *Remote) List(ctx context.Context, dir string) ([]string, error) {
+	listing, err := r.list(dir, func(c *apiclient.Client) (apiclient.ContextObjectList, error) {
+		names, err := c.ListContextObjects(ctx, dir)
+		return apiclient.ContextObjectList{Names: names}, err
+	})
+	return listing.Names, err
+}
+
+// ListSince implements workspace.RemoteChanges. A server older than listing
+// from a position answers with every name and no position.
+func (r *Remote) ListSince(ctx context.Context, dir, since string) (workspace.Listing, error) {
+	return r.list(dir, func(c *apiclient.Client) (apiclient.ContextObjectList, error) {
+		return c.ListContextObjectsSince(ctx, dir, since)
+	})
+}
+
+var _ workspace.RemoteChanges = (*Remote)(nil)
+
+// list checks dir, makes the request and keeps the names of the layout.
+func (r *Remote) list(dir string, request func(*apiclient.Client) (apiclient.ContextObjectList, error)) (workspace.Listing, error) {
 	switch dir {
 	case workspace.RemoteLogDir, workspace.RemoteBlobDir, workspace.RemoteCheckpointsDir, workspace.RemoteJudgedDir:
 	default:
-		return nil, fmt.Errorf("bowrain: %q is not a directory of the context layout", dir)
+		return workspace.Listing{}, fmt.Errorf("bowrain: %q is not a directory of the context layout", dir)
 	}
 	c, err := r.api()
 	if err != nil {
-		return nil, err
+		return workspace.Listing{}, err
 	}
-	names, err := c.ListContextObjects(ctx, dir)
+	answer, err := request(c)
 	var refused *apiclient.ContextObjectError
 	if dir == workspace.RemoteJudgedDir && errors.As(err, &refused) &&
 		refused.StatusCode == http.StatusBadRequest && refused.Code == apiclient.ContextObjectInvalidCode {
 		// A server older than the admitted markers refuses the directory.
-		return nil, workspace.ErrNoJudgements
+		return workspace.Listing{}, workspace.ErrNoJudgements
 	}
 	if err != nil {
-		return nil, r.refusal("list", dir, err)
+		return workspace.Listing{}, r.refusal("list", dir, err)
 	}
-	out := names[:0]
-	for _, name := range names {
+	out := answer.Names[:0]
+	for _, name := range answer.Names {
 		if (workspace.ValidObjectName(name) || workspace.ValidJudgementName(name)) && strings.HasPrefix(name, dir) {
 			out = append(out, name)
 		}
 	}
-	return out, nil
+	return workspace.Listing{Names: out, Position: answer.Position, Changes: answer.Changes}, nil
 }
 
 // Get reads one object, refusing one larger than a blob may be.
@@ -304,9 +344,16 @@ func (r *Remote) Put(ctx context.Context, objs ...workspace.Object) error {
 		if len(batch) == 0 {
 			return nil
 		}
-		if err := c.PutContextObjects(ctx, batch); err != nil {
+		pushed, err := c.PutContextObjects(ctx, batch)
+		if err != nil {
 			return r.refusal("write", batch[0].Name, err)
 		}
+		r.mu.Lock()
+		r.waiting = nil
+		if pushed != nil {
+			r.waiting = pushed.Terms
+		}
+		r.mu.Unlock()
 		batch, size = nil, 0
 		return nil
 	}

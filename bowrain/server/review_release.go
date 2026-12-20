@@ -1,0 +1,354 @@
+package server
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"slices"
+
+	"github.com/labstack/echo/v5"
+
+	"github.com/neokapi/neokapi/bowrain/admission"
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/knowledge"
+	"github.com/neokapi/neokapi/bowrain/storage"
+	bstore "github.com/neokapi/neokapi/bowrain/store"
+	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+	"github.com/neokapi/neokapi/core/workspace"
+)
+
+// waitingApprovals is what each group of waiting operations of a project
+// changes of the governed rules in force, as a reviewer is shown it before
+// approving the group.
+func (s *Server) waitingApprovals(ctx context.Context, projectID string, key workspace.ProjectKey, groups [][]string) ([]*contextReview, error) {
+	txs, ok := platstore.ContextTxs(s.ContentStore)
+	if !ok {
+		return nil, errNoContextTx
+	}
+	var diffs [][]admission.Difference
+	err := txs.InContextTx(ctx, func(ctx context.Context, tx platstore.ContextTx) (err error) {
+		diffs, err = admission.ChangesEach(ctx, tx, admission.Project{ID: projectID, Key: key}, groups)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*contextReview, len(groups))
+	for g, d := range diffs {
+		r := &contextReview{Waiting: groups[g], Changes: make([]reviewChange, 0, len(d)), Digest: admission.ChangeDigest(d)}
+		for _, x := range d {
+			r.Changes = append(r.Changes, reviewChange{
+				Kind: string(x.Key.Kind), ID: x.Key.ID, Locale: x.Key.Locale, Text: changeText(x), Before: x.Before, After: x.After,
+			})
+		}
+		out[g] = r
+	}
+	return out, nil
+}
+
+// changeText names what a difference changes for a reviewer. A ledger rule
+// carries no text in its key, so it is named by the rule it states.
+func changeText(x admission.Difference) string {
+	if x.Key.Text != "" || x.Key.Kind != admission.RuleLedger {
+		return x.Key.Text
+	}
+	var rule struct {
+		Subject optypes.Subject `json:"subject"`
+	}
+	if json.Unmarshal([]byte(cmp.Or(x.After, x.Before)), &rule) != nil || rule.Subject.Kind == optypes.SubjectNone {
+		return ""
+	}
+	return rule.Subject.Describe()
+}
+
+// errShownStale refuses an approval: the change that waits differs from
+// what the reviewer was shown.
+var errShownStale = errors.New("the change differs from what was shown for review")
+
+// approvalRefused refuses an approval for a reason the caller answers as is.
+type approvalRefused struct {
+	status int
+	body   ErrorResponse
+}
+
+func (r *approvalRefused) Error() string { return r.body.Error }
+
+// approveShown approves the operations that wait to settle card as rv, when
+// the reviewer was shown exactly what they change now: the same waiting
+// operations and the same digest of their difference. It refuses with
+// *approvalRefused, or with errShownStale when the change moved.
+func (s *Server) approveShown(c *echo.Context, src deckSource, rv deckReviewer, card contextDeckCard, shown *reviewShown) error {
+	if !card.decides || !slices.Contains(card.Actions, deckActionKeep) {
+		return &approvalRefused{http.StatusForbidden, ErrorResponse{
+			Error: "this change may not be approved by its reader", Code: cmp.Or(card.KeepRefused, deckCodeNotOffered),
+		}}
+	}
+	if shown == nil || shown.Digest == "" {
+		return &approvalRefused{http.StatusPreconditionRequired, ErrorResponse{
+			Error: "this app does not say what it showed of the change; update the app and refresh", Code: deckCodeUpdateApp,
+		}}
+	}
+	if !sameSet(shown.Waiting, card.waiting) {
+		return errShownStale
+	}
+	ctx := c.Request().Context()
+	if err := s.releaseWaiting(ctx, src.project.ID, src.key, rv.userID, card.waiting, shown.Digest); err != nil {
+		if _, ok := errors.AsType[*admission.Overtaken](err); ok {
+			return errShownStale
+		}
+		return err
+	}
+	s.recordSelfReview(c, src, rv, card)
+	return nil
+}
+
+// sameSet reports whether a and b hold the same strings, in any order.
+func sameSet(a, b []string) bool {
+	return slices.Equal(slices.Sorted(slices.Values(a)), slices.Sorted(slices.Values(b)))
+}
+
+// releaseWaiting puts in force the operations ids of a project that wait for
+// review, as the member by approved them after being shown what they change
+// (shown, a digest). It returns *admission.Overtaken, and changes nothing,
+// when they change anything else by now. The workspace's terms and voice
+// profiles are then brought to the logs, as after a push.
+func (s *Server) releaseWaiting(ctx context.Context, projectID string, key workspace.ProjectKey, by string, ids []string, shown string) error {
+	if err := s.release(ctx, projectID, key, by, ids, shown, admission.Release); err != nil {
+		return err
+	}
+	proj, err := s.ContentStore.GetProject(ctx, projectID)
+	if err != nil || proj == nil {
+		return err
+	}
+	return s.settleReleases(ctx, proj.WorkspaceID, by, projectID)
+}
+
+// releaseFunc releases waiting operations in one context transaction:
+// admission.Release, or admission.MergeRelease for a change-set's merge.
+type releaseFunc func(ctx context.Context, tx platstore.ContextTx, project admission.Project, by string, ids []string, shown string) error
+
+// release runs release in a context transaction, then brings the
+// workspace's terms and voice profiles to the logs.
+func (s *Server) release(ctx context.Context, projectID string, key workspace.ProjectKey, by string, ids []string, shown string, release releaseFunc) error {
+	txs, ok := platstore.ContextTxs(s.ContentStore)
+	if !ok {
+		return errNoContextTx
+	}
+	project := admission.Project{ID: projectID, Key: key}
+	if err := txs.InContextTx(ctx, func(ctx context.Context, tx platstore.ContextTx) error {
+		return release(ctx, tx, project, by, ids, shown)
+	}); err != nil {
+		return err
+	}
+	if err := s.materializeProjectTerms(ctx, projectID); err != nil {
+		return err
+	}
+	proj, err := s.ContentStore.GetProject(ctx, projectID)
+	if err != nil || proj == nil {
+		return err
+	}
+	return s.materializeVoice(ctx, proj.WorkspaceID)
+}
+
+// releaseKey is the context key of a project of workspace wsID whose waiting
+// operations a change-set releases.
+func (s *Server) releaseKey(ctx context.Context, wsID, projectID string) (workspace.ProjectKey, error) {
+	proj, err := s.ContentStore.GetProject(ctx, projectID)
+	if err != nil {
+		return "", err
+	}
+	if proj == nil || proj.WorkspaceID != wsID {
+		return "", fmt.Errorf("change-set releases operations of project %s, which is not in this workspace", projectID)
+	}
+	cos, ok := s.contextObjects()
+	if !ok {
+		return "", errNoContextTx
+	}
+	raw, err := cos.ContextKey(ctx, projectID)
+	return workspace.ProjectKey(raw), err
+}
+
+// mergeInOne merges cs, putting in force the waiting operations its
+// releases hold, in one transaction: either all of it takes effect or none
+// of it does. The caller has checked the merge gate (knowledge.MergeGate).
+//
+// The transaction takes the workspace's context lock and then its terms
+// lock (sqlterms.PostgresStore.Locked); the releases, the fold of the logs
+// into the terms rows, and the engine's terms and knowledge writes all run
+// on it, so none of them waits on a lock another connection of this merge
+// holds. A release that an approval of exactly its operations already
+// settled is skipped (admission.MergeRelease). On a failure nothing is
+// applied, so the result names no applied operation.
+func (s *Server) mergeInOne(ctx context.Context, wsSlug, wsID, by string, cs knowledge.ChangeSet, releases []knowledge.LogReleasePayload) (*knowledge.MergeResult, error) {
+	tb, rec, recorded, err := s.workspaceTermsLog(ctx, wsSlug)
+	if err != nil {
+		return nil, err
+	}
+	if !recorded || rec.Pool != nil {
+		if len(releases) > 0 {
+			return nil, errNoContextTx
+		}
+		engine, err := s.knowledgeEngineFor(ctx, wsSlug)
+		if err != nil {
+			return nil, err
+		}
+		return engine.MergeChangeSet(ctx, wsID, s.KnowledgeStore, cs)
+	}
+	keys := make([]workspace.ProjectKey, len(releases))
+	for i, r := range releases {
+		if keys[i], err = s.releaseKey(ctx, wsID, r.ProjectID); err != nil {
+			return nil, err
+		}
+	}
+	var res *knowledge.MergeResult
+	err = tb.Locked(ctx, func(bound *sqlterms.PostgresStore) error {
+		tx := bound.Runner()
+		ctxTx := bstore.ContextTxOn(tx)
+		for i, r := range releases {
+			project := admission.Project{ID: r.ProjectID, Key: keys[i]}
+			if err := admission.MergeRelease(ctx, ctxTx, project, by, r.Ops, r.Digest); err != nil {
+				return err
+			}
+		}
+		if len(releases) > 0 {
+			if err := rec.Materialize(ctx, tx, bound); err != nil {
+				return err
+			}
+		}
+		ks := bindKnowledge(s.KnowledgeStore, tx)
+		var merr error
+		res, merr = knowledge.NewEngine(s.ContentStore, bound, ks).MergeChangeSet(ctx, wsID, ks, cs)
+		return merr
+	})
+	if err != nil {
+		if res != nil {
+			res.AppliedOps = nil
+		}
+		return res, err
+	}
+	s.touchTermsGraph(rec.WorkspaceID)
+	if len(releases) > 0 {
+		// The voice rows are a projection of the logs the merge committed;
+		// the next write that touches them brings them up to date.
+		if err := s.materializeVoice(ctx, wsID); err != nil {
+			slog.ErrorContext(ctx, "bring the voice rows to a merged change-set", "workspace_id", wsID, "change_set_id", cs.ID, "error", err)
+		}
+	}
+	return res, nil
+}
+
+// bindKnowledge is ks with its statements on tx, when it is a store that
+// can run on a caller's transaction.
+func bindKnowledge(ks knowledge.Store, tx storage.Runner) knowledge.Store {
+	if pg, ok := ks.(*knowledge.PostgresKnowledgeStore); ok {
+		return pg.Bind(tx)
+	}
+	return ks
+}
+
+// withdrawReleases stops what the change-set's releases hold from waiting,
+// when the change-set is abandoned: the operations stay suggestions nobody
+// decided.
+//
+// An operation another undecided change-set of the workspace also releases
+// stays waiting for that one. decided names the change-set being decided.
+func (s *Server) withdrawReleases(ctx context.Context, wsID, by, decided string, releases []knowledge.LogReleasePayload) error {
+	if len(releases) == 0 {
+		return nil
+	}
+	txs, ok := platstore.ContextTxs(s.ContentStore)
+	if !ok {
+		return errNoContextTx
+	}
+	held, err := s.releasedElsewhere(ctx, wsID, decided)
+	if err != nil {
+		return err
+	}
+	for _, r := range releases {
+		ids := slices.DeleteFunc(slices.Clone(r.Ops), func(id string) bool { return held[id] })
+		if len(ids) == 0 {
+			continue
+		}
+		key, err := s.releaseKey(ctx, wsID, r.ProjectID)
+		if err != nil {
+			return err
+		}
+		project := admission.Project{ID: r.ProjectID, Key: key}
+		if err := txs.InContextTx(ctx, func(ctx context.Context, tx platstore.ContextTx) error {
+			return admission.Withdraw(ctx, tx, project, by, ids)
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// releasedElsewhere names the log operations the undecided change-sets of
+// a workspace other than except release.
+func (s *Server) releasedElsewhere(ctx context.Context, wsID, except string) (map[string]bool, error) {
+	out := map[string]bool{}
+	for _, status := range []knowledge.ChangeSetStatus{knowledge.ChangeSetDraft, knowledge.ChangeSetInReview, knowledge.ChangeSetApproved} {
+		list, err := s.KnowledgeStore.ListChangeSets(ctx, wsID, status)
+		if err != nil {
+			return nil, err
+		}
+		for _, cs := range list {
+			if cs.ID == except {
+				continue
+			}
+			ops, err := s.KnowledgeStore.ListOps(ctx, wsID, cs.ID)
+			if err != nil {
+				return nil, err
+			}
+			releases, err := knowledge.LogReleases(changeSetOpValues(ops))
+			if err != nil {
+				return nil, err
+			}
+			for _, r := range releases {
+				for _, id := range r.Ops {
+					out[id] = true
+				}
+			}
+		}
+	}
+	return out, nil
+}
+
+// contextReview is what a change that waits for review does, as a client
+// shows it to a reviewer: the waiting operations, each rule they change,
+// and a digest of those changes. A keep sends back Waiting and Digest
+// (reviewShown), and the approval holds only while both still match.
+type contextReview struct {
+	Waiting []string       `json:"waiting"`
+	Changes []reviewChange `json:"changes"`
+	Digest  string         `json:"digest"`
+}
+
+// reviewChange is one rule a waiting change changes: its value before and
+// after, either empty when the rule is added or removed.
+type reviewChange struct {
+	Kind   string `json:"kind"`
+	ID     string `json:"id,omitempty"`
+	Locale string `json:"locale,omitempty"`
+	Text   string `json:"text,omitempty"`
+	Before string `json:"before,omitempty"`
+	After  string `json:"after,omitempty"`
+}
+
+// reviewShown is what a client showed of a waiting change when the reviewer
+// approved it.
+type reviewShown struct {
+	Waiting []string `json:"waiting"`
+	Digest  string   `json:"digest"`
+}
+
+// isOvertaken reports whether err refuses a release whose change moved.
+func isOvertaken(err error) bool {
+	_, ok := errors.AsType[*admission.Overtaken](err)
+	return ok
+}

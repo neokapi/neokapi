@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/labstack/echo/v5"
@@ -18,6 +19,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/admission"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/core/workspace"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
 )
@@ -58,15 +60,18 @@ const (
 	contextOperationConflictCode = apiclient.ContextOperationConflictCode
 	// contextPinnedNamespaceCode answers a push carrying a settings write to
 	// pinned collections, with status 403.
-	contextPinnedNamespaceCode = "context_pinned_namespace"
+	contextPinnedNamespaceCode = apiclient.ContextPinnedNamespaceCode
 	// contextVerdictCode answers a push carrying a review gate verdict
 	// (workspace.OpGateVerdict), which only the server records, with status
 	// 403.
-	contextVerdictCode = "context_verdict"
+	contextVerdictCode = apiclient.ContextVerdictCode
 	// contextReservedWriterCode answers a push carrying a segment named
 	// under the server's writer name (platstore.ServerWriter), with status
 	// 403.
-	contextReservedWriterCode = "context_reserved_writer"
+	contextReservedWriterCode = apiclient.ContextReservedWriterCode
+	// contextWriterAccountCode answers a push carrying a segment under a
+	// writer id another account holds (writerHeld), with status 403.
+	contextWriterAccountCode = apiclient.ContextWriterAccountCode
 )
 
 // reservedSegment reports an object no push may write: a segment named under
@@ -96,12 +101,18 @@ const contextObjectWritePermission = governingPermissions
 const contextObjectPushPermission = platauth.PermEditSource | platauth.PermTranslate | platauth.PermReview | governingPermissions
 
 // requirePushPermission refuses a member who holds none of the permissions a
-// push of context objects needs.
+// push of context objects needs, with contextNoWriteCode, which tells a push
+// of content and context together which part was refused.
 func (s *Server) requirePushPermission(c *echo.Context) error {
 	if perms := callerPermissions(c); perms&contextObjectPushPermission != 0 {
 		return nil
 	}
-	return s.requirePermission(c, contextObjectPushPermission)
+	if _, ok := principalOf(c); !ok {
+		return s.requirePermission(c, contextObjectPushPermission)
+	}
+	s.emitAuthzDenied(c, contextObjectPushPermission, "insufficient_permissions")
+	_ = c.JSON(http.StatusForbidden, ErrorResponse{Error: "insufficient project permissions", Code: contextNoWriteCode})
+	return errAccessDenied
 }
 
 // The bodies of GET and POST /:id/context/objects, the shapes the client
@@ -135,11 +146,16 @@ func contextObjectsUnavailable(c *echo.Context) error {
 	return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "context objects not configured"})
 }
 
-// HandleListContextObjects answers GET /:ws/:id/context/objects?dir=, the
+// HandleListContextObjects answers GET /:ws/:id/context/objects?dir=&since=, the
 // names under one directory of the context layout (log/, blobs/,
 // checkpoints/, judged/), sorted. judged/ holds the server's admitted
 // markers, which a checkout reads to know which judged operations take
 // effect (workspace.RemoteJudgedDir); no push writes there.
+//
+// A request that carries since, empty or not, is also answered with the
+// position to ask from next time, and with only the names created since the
+// position it carried (apiclient.ContextObjectList). A position the store
+// cannot use is answered with every name, as a request without one is.
 func (s *Server) HandleListContextObjects(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
 		return err
@@ -155,6 +171,19 @@ func (s *Server) HandleListContextObjects(c *echo.Context) error {
 	cos, ok := s.contextObjects()
 	if !ok {
 		return contextObjectsUnavailable(c)
+	}
+	if changes, ok := cos.(platstore.ContextObjectChangesReader); ok && c.QueryParams().Has("since") {
+		since, err := strconv.ParseInt(c.QueryParam("since"), 10, 64)
+		if err != nil {
+			since = 0
+		}
+		names, position, partial, err := changes.ListContextObjectsSince(c.Request().Context(), c.Param("id"), dir, since)
+		if err != nil {
+			return serverErr(c, err)
+		}
+		return c.JSON(http.StatusOK, contextObjectList{
+			Names: names, Position: strconv.FormatInt(position, 10), Changes: partial,
+		})
 	}
 	names, err := cos.ListContextObjects(c.Request().Context(), c.Param("id"), dir)
 	if err != nil {
@@ -320,6 +349,9 @@ func (s *Server) HandlePutContextObjects(c *echo.Context) error {
 			Error: "the project already holds that context object with other bytes", Details: exists.Name, Code: contextObjectExistsCode,
 		})
 	}
+	if held, ok := errors.AsType[*platstore.ContextWriterHeldError](err); ok {
+		return writerHeld(c, held)
+	}
 	if err != nil {
 		return serverErr(c, err)
 	}
@@ -339,7 +371,23 @@ func (s *Server) HandlePutContextObjects(c *echo.Context) error {
 		}
 	}
 	s.emitPushedContext(c, projectID, accepted)
+	// What waits for the pusher's review travels in a change-set, which the
+	// answer names.
+	waiting, err := s.proposeWaiting(c, projectID, key, p.Pusher().UserID)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	if waiting != nil && len(waiting.Waiting) > 0 {
+		return c.JSON(http.StatusOK, ContextObjectsPushResponse{Terms: waiting})
+	}
 	return c.NoContent(http.StatusNoContent)
+}
+
+// ContextObjectsPushResponse answers a push of context objects whose
+// operations wait for review: the change-set that holds them, and the
+// governed terms they change.
+type ContextObjectsPushResponse struct {
+	Terms *venue.PushTermsOutcome `json:"terms"`
 }
 
 // acceptedContext is what a push accepted by acceptContextBatch carries: the
@@ -402,6 +450,19 @@ func (s *Server) acceptContextBatch(c *echo.Context, cos platstore.ContextObject
 			return accepted, true, c.JSON(http.StatusConflict, ErrorResponse{
 				Error: "the project already holds that context object with other bytes", Details: obj.Name, Code: contextObjectExistsCode,
 			})
+		}
+	}
+	if writers, ok := platstore.ContextWriters(s.ContentStore); ok {
+		names := make([]string, len(segments))
+		for i, obj := range segments {
+			names[i] = obj.Name
+		}
+		err := writers.CheckContextWriters(c.Request().Context(), c.Param("id"), requestActorOf(c).pusher(), names)
+		if held, ok := errors.AsType[*platstore.ContextWriterHeldError](err); ok {
+			return accepted, true, writerHeld(c, held)
+		}
+		if err != nil {
+			return accepted, true, serverErr(c, err)
 		}
 	}
 	var keys []workspace.ProjectKey
@@ -516,6 +577,17 @@ func (s *Server) acceptContextBatch(c *echo.Context, cos platstore.ContextObject
 	}
 	accepted.fresh, accepted.byID, accepted.key = fresh, byID, key
 	return accepted, false, nil
+}
+
+// writerHeld answers a push carrying a segment under a writer id another
+// account holds. The store decides it on the transaction that stores the
+// segments (platstore.ContextWriterStore); the check before admission only
+// answers early.
+func writerHeld(c *echo.Context, held *platstore.ContextWriterHeldError) error {
+	return c.JSON(http.StatusForbidden, ErrorResponse{
+		Error: held.Explain(),
+		Code:  contextWriterAccountCode,
+	})
 }
 
 // sameOperation reports whether two readings of one operation id say the

@@ -486,6 +486,11 @@ func (d *daemonService) Push(ctx context.Context, req *pb.PushRequest) (*pb.Push
 		return nil, err
 	}
 	if rep != nil {
+		report, err := json.Marshal(rep.PushOutput)
+		if err != nil {
+			return nil, fmt.Errorf("render the push report: %w", err)
+		}
+		resp.ReportJson = string(report)
 		resp.BlocksPushed = int32(rep.BlocksPushed)
 		resp.BlocksUploaded = int32(rep.BlocksUploaded)
 		resp.AssetsPushed = int32(rep.AssetsPushed)
@@ -531,13 +536,14 @@ func (d *daemonService) Pull(ctx context.Context, req *pb.PullRequest) (*pb.Pull
 	for _, l := range req.GetLocales() {
 		locales = append(locales, model.LocaleID(l))
 	}
-	res, err := conn.Pull(ctx, venueconn.PullOptions{
-		Locales:   locales,
-		Force:     req.GetForce(),
-		DryRun:    req.GetDryRun(),
-		LastKnown: req.GetLastKnown(),
-		At:        req.GetAt(),
-		Bundle:    req.GetBundle(),
+	res, err := commands.PullProject(ctx, entry.project, conn, venueconn.PullOptions{
+		Locales:     locales,
+		Force:       req.GetForce(),
+		DryRun:      req.GetDryRun(),
+		LastKnown:   req.GetLastKnown(),
+		At:          req.GetAt(),
+		Bundle:      req.GetBundle(),
+		Collections: req.GetCollections(),
 	})
 	if err != nil {
 		return nil, err
@@ -553,12 +559,16 @@ func (d *daemonService) Pull(ctx context.Context, req *pb.PullRequest) (*pb.Pull
 		Stream:              conn.Stream(),
 		Level:               res.Level,
 		LevelReason:         res.LevelReason,
+		Context:             contextMessage(res.Context),
 	}
 	for _, u := range res.Unwritten {
 		resp.Unwritten = append(resp.Unwritten, &pb.UnwrittenEdition{File: u.File, Block: u.Block, Language: u.Language, Reason: u.Reason})
 	}
 	for _, u := range res.Held {
 		resp.Held = append(resp.Held, &pb.UnwrittenEdition{File: u.File, Block: u.Block, Language: u.Language, Reason: u.Reason, Rule: u.Rule})
+	}
+	for _, s := range res.Skipped {
+		resp.Skipped = append(resp.Skipped, &pb.SkippedItem{Item: s.Item, Language: s.Language, Collection: s.Collection, Reason: s.Reason})
 	}
 	if !req.GetListsUnwritten() {
 		// A kapi older than the field prints nothing of it, so the list goes
@@ -567,35 +577,39 @@ func (d *daemonService) Pull(ctx context.Context, req *pb.PullRequest) (*pb.Pull
 		venueconn.WriteHeld(os.Stderr, res.Held)
 		venueconn.WriteLevel(os.Stderr, res.Level, res.LevelReason)
 	}
-
-	// A pull that could not reach the server reads nothing more from it: the
-	// terminology waits for the next pull that reaches it.
-	if res.Level != venueconn.LevelLive {
-		return resp, nil
+	if !req.GetListsContext() {
+		venueconn.WriteContext(os.Stderr, res.Context)
 	}
 
-	// Terminology travels with the pull, as it does on the cobra route and as
-	// the push folds it. Without it no concept baseline is recorded, so `kapi
-	// check --ship` gates terminology against an empty local vocabulary and
-	// `kapi status` reports "terms never synced" however often the user pulls.
-	//
-	// The baseline is handed to the connector rather than written here, so the
-	// connector's single Close() persists it with the block-sync state instead
-	// of being clobbered by it.
-	cres, baseline, cerr := commands.PullProjectConcepts(ctx, entry.project, req.GetDryRun())
-	if cerr != nil {
-		resp.TerminologyError = cerr.Error()
+	// Terminology travels with the pull, as the push folds it. The content has
+	// landed, so a terminology that could not be read rides on the response.
+	if res.ConceptsError != nil {
+		resp.TerminologyError = res.ConceptsError.Error()
 		return resp, nil
 	}
-	if baseline != nil {
-		conn.SetConceptBaseline(baseline)
-	}
-	if cres != nil {
-		conn.ObserveTermsRef(cres.TermsRef)
-		resp.ConceptsPulled = int32(cres.Concepts)
-		resp.ConceptRelationsPulled = int32(cres.Relations)
+	if res.Concepts != nil {
+		resp.ConceptsPulled = int32(res.Concepts.Concepts)
+		resp.ConceptRelationsPulled = int32(res.Concepts.Relations)
 	}
 	return resp, nil
+}
+
+// contextMessage is a pull's context report as the response carries it.
+func contextMessage(c *venueconn.ContextExchange) *pb.ContextExchange {
+	if c == nil {
+		return nil
+	}
+	out := &pb.ContextExchange{
+		Read: int32(c.Read), Sent: int32(c.Sent), Skipped: c.Skipped, NotRead: c.NotRead,
+		SendError: c.SendError, RulesFilesError: c.RulesFilesError,
+	}
+	for _, x := range c.Conflicts {
+		out.Conflicts = append(out.Conflicts, &pb.ContextConflict{Concept: x.Concept, Kept: x.Kept})
+	}
+	for _, f := range c.RulesFiles {
+		out.RulesFiles = append(out.RulesFiles, &pb.RulesFileChange{Path: f.Path, Action: f.Action})
+	}
+	return out
 }
 
 // ─────────────────────────────────────────────────────────────────────
@@ -610,8 +624,10 @@ func (d *daemonService) Health(ctx context.Context, req *pb.HealthRequest) (*pb.
 		// PushRequest.preview and its overlay origin. "push.preview" stays
 		// for a kapi that predates origins: its preview reaches the daemon,
 		// which refuses it for naming no origin, rather than being refused
-		// as a feature the plugin lacks.
-		Features: []string{"push.preview", "push.preview.origin"},
+		// as a feature the plugin lacks. "pull.collections"
+		// (host/pluginhost.FeaturePullCollections): this daemon acts on
+		// PullRequest.collections.
+		Features: []string{"push.preview", "push.preview.origin", "pull.collections"},
 	}, nil
 }
 

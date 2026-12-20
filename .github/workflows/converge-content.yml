@@ -40,6 +40,9 @@ jobs:
     if: ${{ vars.DOGFOOD_SYNC_ENABLED == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    outputs:
+      bundle-run: ${{ steps.publication.outputs.run }}
+      bundle-start: ${{ steps.before.outputs.started }}
     # The job writes nothing to the repository. Bowrain commits the delivery
     # and opens the pull request as its GitHub App.
     permissions:
@@ -132,6 +135,12 @@ jobs:
       - name: Read the project's context
         run: kapi context sync --no-push
 
+      - name: Check the bundle monitor and record the start time
+        id: before
+        run: |
+          python3 scripts/watch-bundle.py --self-test
+          echo "started=$(date +%s)" >> "$GITHUB_OUTPUT"
+
       # `kapi up` is the whole loop: the recipe declares the languages, the flow
       # and the ship gates, and the run pushes, converges on the server against
       # the workspace's shared content memory and terms, and pulls the results
@@ -141,7 +150,17 @@ jobs:
         uses: neokapi/kapi-action@v1
         with:
           command: up
+          # A run on the runner would translate from its own empty stores and
+          # exit 0. --server refuses to run anywhere but the server.
+          args: --server
           plan: ${{ inputs.plan || 'false' }}
+
+      - name: Identify the main run that should publish
+        if: ${{ !inputs.plan }}
+        id: publication
+        env:
+          UP_STREAM: ${{ runner.temp }}/kapi-up.ndjson
+        run: python3 scripts/watch-bundle.py --record
 
       # `kapi up` writes every translation it can and exits 0. The ones the
       # checkout could not take into their files are in the closing record of
@@ -351,3 +370,21 @@ jobs:
           # shellcheck disable=SC2086  # the derived set is a list of pathspecs
           ./scripts/bowrain-deliver.sh "Converged content from Bowrain" -- \
             $derived ':(literal).kapi/rules.md' ':(glob).claude/rules/kapi-*.md'
+
+  # Keep the publication wait outside the time budget for translating and
+  # delivering the files. This job reads only the public pointer.
+  publication:
+    needs: converge
+    if: ${{ !cancelled() && needs.converge.outputs.bundle-run != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check the public translations bundle
+        env:
+          UP_RUN: ${{ needs.converge.outputs.bundle-run }}
+          UP_STARTED: ${{ needs.converge.outputs.bundle-start }}
+          CDN_URL: ${{ vars.DOCS_CDN_URL }}
+        run: python3 scripts/watch-bundle.py

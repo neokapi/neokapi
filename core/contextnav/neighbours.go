@@ -141,7 +141,7 @@ func (n *nav) block(ctx context.Context, key string, ans *NeighboursAnswer) erro
 		ans.Shelves = append(ans.Shelves, Shelf{
 			Relation: "sits_at", Kind: KindPoint, Total: 1,
 			Items: []Item{pointItem(place.Point())},
-			Note:  "The block sits at its collection's point; points finer than the file are not resolved yet.",
+			Note:  "This point belongs to the collection. A block selector can place the block on other channels.",
 		})
 	}
 	if ok, off := n.wants("same_document"); ok && b.Properties.File != "" {

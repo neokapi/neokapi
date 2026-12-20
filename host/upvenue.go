@@ -43,10 +43,11 @@ const (
 type UpVenueOptions struct {
 	// Local keeps the loop on this machine in a connected project. The run
 	// still dispatches to the plumbing, which converges locally and then
-	// pushes so the server copy never goes stale.
+	// pushes so the server copy never goes stale. With no plugin that serves
+	// the project, the loop runs in this process and nothing is pushed.
 	Local bool
-	// ForceServer refuses to fall back to a local run: without a bound venue
-	// or without the plumbing, resolution fails instead.
+	// ForceServer requires the server venue: a recipe that binds none fails
+	// instead of running here, whatever the other options say.
 	ForceServer bool
 	// Plan is a dry run, which never dispatches: the server runs the same
 	// loop, so the local plan against the working tree is the honest preview.
@@ -58,8 +59,7 @@ type UpVenueDecision struct {
 	// Venue is where the loop runs.
 	Venue UpVenue
 	// HasServer reports whether the recipe binds a convergence venue at all,
-	// which is what separates "local because there is no server" from "local
-	// because the plumbing is missing", the second warrants a warning.
+	// whether or not an installed plugin reads the block.
 	HasServer bool
 	// ServerURL is the bound venue's URL, for the line a surface prints
 	// before the run.
@@ -67,36 +67,51 @@ type UpVenueDecision struct {
 	// Route is the plugin command the server venue dispatches to; nil for a
 	// local run.
 	Route *pluginhost.CommandRoute
+	// NotPushed is why the results of a Local run in a connected project stay
+	// on this machine: no installed plugin serves the project. It is empty for
+	// every other run, and a surface shows it before the run.
+	NotPushed string
 }
 
 // ResolveUpVenue decides where an `up` run executes for the recipe at
-// projectPath. The server venue engages when the recipe binds a convergence
-// venue AND an installed plugin provides the `server-up` plumbing.
+// projectPath. A recipe that binds a convergence venue runs there, through
+// the installed plugin that provides the `server-up` plumbing and reads the
+// recipe's server block.
 //
-// The errors are the --server contract: a surface that demanded the server
-// venue and cannot have it is told which half is missing.
+// With no such plugin a connected project is refused, and the error names the
+// plugin to install. Running it here instead would spend this machine's
+// provider and leave the server without the results. Local asks for that run,
+// and a plan runs nothing.
 func (a *App) ResolveUpVenue(projectPath string, opts UpVenueOptions) (UpVenueDecision, error) {
-	hasServer, serverURL := a.ServerRecipeURL(projectPath)
-	dec := UpVenueDecision{Venue: UpVenueLocal, HasServer: hasServer, ServerURL: serverURL}
-
-	var route *pluginhost.CommandRoute
-	if a.PluginHost != nil {
-		route = a.PluginHost.CommandRoute(serverUpCommand)
-	}
-
-	if opts.ForceServer {
-		switch {
-		case !hasServer:
+	binding, hasServer := recipeServerBinding(projectPath)
+	dec := UpVenueDecision{Venue: UpVenueLocal, HasServer: hasServer, ServerURL: binding.URL}
+	if !hasServer {
+		if opts.ForceServer {
 			return dec, fmt.Errorf("--server needs a recipe connected to a bowrain server%s. Run 'kapi init --server <url>' to connect this project", venueBlockHint())
-		case route == nil:
-			return dec, errors.New("--server needs the server venue plumbing, which no installed plugin provides. Install the bowrain plugin (kapi plugin install bowrain)")
 		}
+		return dec, nil
 	}
 
-	if hasServer && route != nil && !opts.Plan {
-		dec.Venue, dec.Route = UpVenueServer, route
+	problem := a.serverPluginProblem(serverUpCommand, binding.Key)
+	switch {
+	case problem != "" && opts.ForceServer:
+		return dec, unservedError("up", problem)
+	case opts.Plan:
+		return dec, nil
+	case problem != "" && opts.Local:
+		dec.NotPushed = problem
+		return dec, nil
+	case problem != "":
+		return dec, unservedError("up", problem+". To run the loop on this machine and push nothing, pass --local")
 	}
+	dec.Venue, dec.Route = UpVenueServer, a.PluginHost.CommandRoute(serverUpCommand)
 	return dec, nil
+}
+
+// notPushedWarning is the line a surface shows before a local run whose
+// results no installed plugin can push.
+func notPushedWarning(reason string) string {
+	return "warning: running the loop on this machine; its results are not pushed to the server: " + reason
 }
 
 // upLoopRunsOnServer reports whether an `up` run with opts runs its loop on
@@ -143,6 +158,9 @@ func (a *App) RunUpDispatch(ctx context.Context, projectPath, sourceLang string,
 		return nil, err
 	}
 	if dec.Venue != UpVenueServer {
+		if dec.NotPushed != "" && opts.LogWriter != nil {
+			fmt.Fprintln(opts.LogWriter, notPushedWarning(dec.NotPushed))
+		}
 		return a.RunUp(ctx, projectPath, sourceLang, opts)
 	}
 	// Local dispatches to the plumbing too, which then runs this machine's
@@ -156,6 +174,9 @@ func (a *App) RunUpDispatch(ctx context.Context, projectPath, sourceLang string,
 	}
 	if len(opts.RunConfig) > 0 && !opts.Local {
 		return nil, errors.New("a run with its own provider, credential or model runs locally; this project converges on its server, so pass local to run it here")
+	}
+	if notice := pluginhost.NoContextExchangeNotice(dec.Route.Plugin); notice != "" && opts.LogWriter != nil {
+		fmt.Fprintln(opts.LogWriter, notice)
 	}
 	return runUpAtVenue(ctx, dec.Route, projectPath, opts)
 }
@@ -260,14 +281,12 @@ func runVenueArgs(ctx context.Context, route *pluginhost.CommandRoute, args []st
 // by its type and carries the ConvergeOutput flat, so the same line decodes
 // into the result a local run returns.
 //
-// The `changeset` record is the one other line this reader keeps. A venue that
-// governs terminology emits it separately from the result (the proposal is
-// made in the run's push phase, long before the result is known), and it is
-// folded onto the result here so an embedded caller receives one object
-// describing the whole run. Dropped, it would leave every consumer downstream
-// of the venue (the host's own summary, the `up` MCP tool, a CI job summary
-// built from either) reporting a converged run and never mentioning that a
-// governed edit is sitting on a reviewer.
+// The `context` record says what the run did with the project's context, and
+// the `changeset` record what it proposed. A venue emits both apart from the
+// result, because a proposal is made in the run's push phase, long before the
+// result is known. Both are folded onto the result, so an embedded caller
+// receives one object that describes the whole run, with a governed edit that
+// waits for a reviewer among it.
 func parseUpResultStream(raw []byte) (*ConvergeOutput, error) {
 	fold := newUpResultFold(nil)
 	for line := range strings.SplitSeq(string(raw), "\n") {
@@ -284,6 +303,7 @@ type upResultFold struct {
 	onEvent   func(convergence.Event)
 	found     *ConvergeOutput
 	decodeErr error
+	context   *connector.ContextExchange
 	proposed  struct {
 		ConceptsProposed int    `json:"concepts_proposed"`
 		ChangesetID      string `json:"changeset_id"`
@@ -314,6 +334,12 @@ func (f *upResultFold) line(raw []byte) {
 		// Best-effort: a malformed proposal record must not fail a run whose
 		// content half succeeded.
 		_ = json.Unmarshal(line, &f.proposed)
+	case "context":
+		// Best-effort too: the run's content half stands without it.
+		var exchange connector.ContextExchange
+		if json.Unmarshal(line, &exchange) == nil {
+			f.context = &exchange
+		}
 	case "result":
 		var out ConvergeOutput
 		if err := json.Unmarshal(line, &out); err != nil {
@@ -455,6 +481,10 @@ func (f *upResultFold) result() (*ConvergeOutput, error) {
 		return nil, errors.New("the run produced no result record")
 	}
 	plainVenueResult(f.found)
+	if f.context != nil {
+		plain := f.context.Plain()
+		f.found.Context = &plain
+	}
 	if f.proposed.ConceptsProposed > 0 {
 		f.found.ConceptsProposed = f.proposed.ConceptsProposed
 		f.found.ChangesetID = f.proposed.ChangesetID
@@ -487,14 +517,22 @@ func outdatedVenuePluginError(p *pluginhost.Plugin) error {
 
 // pluginUpdateAdvice says how to update p, from how it was installed. A
 // plugin in a Homebrew Cellar gets the formula's upgrade, and one kapi's own
-// installer manages (kapiManagedPlugin) gets `kapi plugin update`. Any other
-// gets the directory that holds it and the advice to replace it, with no
+// installer manages (kapiManagedPlugin) gets the command that installs the
+// version released with this kapi, or `kapi plugin update` when this build
+// names no release or the plugin has its own. An update keeps the version a
+// plugin was pinned to, so it is not the advice where a version is known. Any
+// other gets the directory that holds it and the advice to replace it, with no
 // command that would not apply.
 func pluginUpdateAdvice(p *pluginhost.Plugin) string {
 	if formula := brewFormulaOf(p.Dir); formula != "" {
 		return "Update the plugin: brew upgrade " + formula
 	}
 	if kapiManagedPlugin(p) {
+		if hint, ok := PluginHintFor(p.Name()); ok {
+			if version, ok := releaseOf(KapiVersion()); ok && version != p.Version() {
+				return fmt.Sprintf("Install version %s, released with this kapi: %s", version, pluginInstallCommand(hint.Plugin, version))
+			}
+		}
 		return "Update the plugin: kapi plugin update " + p.Name()
 	}
 	return "Replace the plugin in " + p.Dir + " with a newer release; kapi's installer does not manage " + p.Source.Label

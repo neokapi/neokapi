@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -29,9 +30,8 @@ import (
 	"github.com/neokapi/neokapi/terms"
 )
 
-// These tests exercise the brand knowledge-graph REST handlers (AD-021) in-session
-// — without a PostgreSQL container — by driving the echo handlers directly with a
-// fake knowledge.Store and an in-memory workspace terms. They cover the parts
+// These tests drive the Echo handlers directly with a fake knowledge.Store
+// and an in-memory workspace terms store. They cover the parts
 // of the surface that are decidable at the handler layer: route registration,
 // permission gating, DTO bind/validate, governed-edit 409s on the direct path,
 // the separation-of-duties self-review refusal, and graceful 503s when the graph
@@ -279,6 +279,21 @@ func TestConceptGovernedConflicts(t *testing.T) {
 		require.NoError(t, h.srv.HandleUpdateConcept(c))
 		assertGoverned(t, rec)
 	})
+
+	for _, status := range []model.TermStatus{model.TermPreferred, model.TermForbidden} {
+		t.Run("removing a "+string(status)+" translation needs review", func(t *testing.T) {
+			id := "remove-" + string(status)
+			seed := termtypes.Concept{ID: id, Terms: []termtypes.Term{
+				{Text: "warning", Locale: "en", Status: model.TermApproved},
+				{Text: "Warnung", Locale: "de", Status: status},
+			}}
+			require.NoError(t, h.tb(t).AddConcept(ctx, seed))
+			body := withBase(`{"terms":[{"text":"warning","locale":"en","status":"approved"}]}`, conceptRevision(t, h.tb(t), id))
+			c, rec := h.req(http.MethodPut, "/", body, platauth.PermManageTerms, "cid", id)
+			require.NoError(t, h.srv.HandleUpdateConcept(c))
+			assertGoverned(t, rec)
+		})
+	}
 
 	t.Run("ordinary update lands directly", func(t *testing.T) {
 		seed := termtypes.Concept{
@@ -570,7 +585,7 @@ func TestKnowledgeStoreUnavailable(t *testing.T) {
 }
 
 // ===========================================================================
-// fakeKnowledgeStore — an in-memory knowledge.Store for the in-session handler
+// fakeKnowledgeStore is an in-memory knowledge.Store for the in-session handler
 // tests. It backs change-sets, reviews, markets, observations, and comments in
 // maps and validates change-set status transitions with the real pure policy
 // (knowledge.ValidateStatusTransition), so the SoD/lifecycle handler logic runs
@@ -690,7 +705,7 @@ func (f *fakeKnowledgeStore) AddObservation(_ context.Context, o *knowledge.Obse
 func (f *fakeKnowledgeStore) DeleteObservation(_ context.Context, ws, id string) error {
 	key := fakeKey(ws, id)
 	if _, ok := f.observations[key]; !ok {
-		return fmt.Errorf("observation %s not found", id)
+		return fmt.Errorf("observation %s not found: %w", id, sql.ErrNoRows)
 	}
 	delete(f.observations, key)
 	return nil
@@ -724,7 +739,7 @@ func (f *fakeKnowledgeStore) AddComment(_ context.Context, c *knowledge.Comment)
 func (f *fakeKnowledgeStore) DeleteComment(_ context.Context, ws, id string) error {
 	key := fakeKey(ws, id)
 	if _, ok := f.comments[key]; !ok {
-		return fmt.Errorf("comment %s not found", id)
+		return fmt.Errorf("comment %s not found: %w", id, sql.ErrNoRows)
 	}
 	delete(f.comments, key)
 	return nil
@@ -733,7 +748,7 @@ func (f *fakeKnowledgeStore) DeleteComment(_ context.Context, ws, id string) err
 func (f *fakeKnowledgeStore) ResolveComment(_ context.Context, ws, id string, resolved bool) error {
 	c, ok := f.comments[fakeKey(ws, id)]
 	if !ok {
-		return fmt.Errorf("comment %s not found", id)
+		return fmt.Errorf("comment %s not found: %w", id, sql.ErrNoRows)
 	}
 	c.Resolved = resolved
 	return nil
@@ -782,6 +797,9 @@ func (f *fakeKnowledgeStore) LatestRevisions(context.Context, string) (map[strin
 // --- Change-sets -----------------------------------------------------------
 
 func (f *fakeKnowledgeStore) CreateChangeSet(_ context.Context, cs *knowledge.ChangeSet) error {
+	if err := cs.CheckOrigin(); err != nil {
+		return err
+	}
 	if cs.ID == "" {
 		cs.ID = f.nextID("cs")
 	}
@@ -800,7 +818,7 @@ func (f *fakeKnowledgeStore) CreateChangeSet(_ context.Context, cs *knowledge.Ch
 func (f *fakeKnowledgeStore) GetChangeSet(_ context.Context, ws, id string) (*knowledge.ChangeSet, error) {
 	cs, ok := f.changesets[fakeKey(ws, id)]
 	if !ok {
-		return nil, fmt.Errorf("change-set %s not found", id)
+		return nil, fmt.Errorf("change-set %s not found: %w", id, sql.ErrNoRows)
 	}
 	cp := *cs
 	return &cp, nil
@@ -852,7 +870,7 @@ func (f *fakeKnowledgeStore) CountChangeSetsByStatus(_ context.Context, ws strin
 func (f *fakeKnowledgeStore) SetChangeSetImpact(_ context.Context, ws, id string, summary *knowledge.ImpactSummary) error {
 	cs, ok := f.changesets[fakeKey(ws, id)]
 	if !ok {
-		return fmt.Errorf("change-set %s not found", id)
+		return fmt.Errorf("change-set %s not found: %w", id, sql.ErrNoRows)
 	}
 	cs.Impact = summary
 	return nil
@@ -861,7 +879,7 @@ func (f *fakeKnowledgeStore) SetChangeSetImpact(_ context.Context, ws, id string
 func (f *fakeKnowledgeStore) UpdateChangeSet(_ context.Context, cs *knowledge.ChangeSet) error {
 	existing, ok := f.changesets[fakeKey(cs.WorkspaceID, cs.ID)]
 	if !ok {
-		return fmt.Errorf("change-set %s not found", cs.ID)
+		return fmt.Errorf("change-set %s not found: %w", cs.ID, sql.ErrNoRows)
 	}
 	existing.Name = cs.Name
 	existing.Description = cs.Description
@@ -875,7 +893,7 @@ func (f *fakeKnowledgeStore) SetChangeSetStatus(_ context.Context, ws, id string
 	}
 	cs, ok := f.changesets[fakeKey(ws, id)]
 	if !ok {
-		return fmt.Errorf("change-set %s not found", id)
+		return fmt.Errorf("change-set %s not found: %w", id, sql.ErrNoRows)
 	}
 	if err := knowledge.ValidateStatusTransition(cs.Status, to); err != nil {
 		return err
@@ -911,7 +929,7 @@ func (f *fakeKnowledgeStore) ListOpenChangeSetsByOrigin(_ context.Context, ws, o
 func (f *fakeKnowledgeStore) SupersedeChangeSet(_ context.Context, ws, id, successorID string) error {
 	cs, ok := f.changesets[fakeKey(ws, id)]
 	if !ok {
-		return fmt.Errorf("change-set %s not found", id)
+		return fmt.Errorf("change-set %s not found: %w", id, sql.ErrNoRows)
 	}
 	if err := knowledge.ValidateStatusTransition(cs.Status, knowledge.ChangeSetSuperseded); err != nil {
 		return err
@@ -925,7 +943,7 @@ func (f *fakeKnowledgeStore) SupersedeChangeSet(_ context.Context, ws, id, succe
 func (f *fakeKnowledgeStore) SetMergeResult(_ context.Context, ws, id, mergedBy string, mergedAt time.Time) error {
 	cs, ok := f.changesets[fakeKey(ws, id)]
 	if !ok {
-		return fmt.Errorf("change-set %s not found", id)
+		return fmt.Errorf("change-set %s not found: %w", id, sql.ErrNoRows)
 	}
 	if err := knowledge.ValidateStatusTransition(cs.Status, knowledge.ChangeSetMerged); err != nil {
 		return err
@@ -942,10 +960,9 @@ func (f *fakeKnowledgeStore) SetMergeResult(_ context.Context, ws, id, mergedBy 
 
 // --- Change-set ops --------------------------------------------------------
 
-// AppendOp stores the op against its change-set. Ops are real state here, not a
-// stub, because everything the submit path decides — whether the change-set is
-// empty, whether it is governed, how many changes the summons announces — is
-// read back out of ListOps.
+// AppendOp stores the op against its change-set. On submission, ListOps
+// supplies the changes that determine whether review is needed and how
+// many changes the summons announces.
 func (f *fakeKnowledgeStore) AppendOp(_ context.Context, op *knowledge.ChangeSetOp) error {
 	k := fakeKey(op.WorkspaceID, op.ChangesetID)
 	op.Seq = int64(len(f.ops[k]) + 1)

@@ -658,6 +658,12 @@ func (c *Connector) SetConceptBaseline(b *bproject.ConceptBaseline) {
 	c.baselineSet = true
 }
 
+// SetTermsProposal records what the push proposed of the project's governed
+// terms edits on the connector's in-memory sync cache, which Close saves.
+func (c *Connector) SetTermsProposal(p *bproject.TermsProposal) {
+	c.cache.TermsProposal = p
+}
+
 // ObserveTermsRef records the terms component a terminology pull observed on the
 // server, on the connector's in-memory refs. The same single Close() persists
 // it alongside the baseline it belongs with, for the same reason: two writers to
@@ -773,6 +779,21 @@ func (c *Connector) SetGovernanceAgreement(a *host.GovernanceAgreement, written 
 	c.governanceAgreement, c.governanceWritten = a, written
 }
 
+// RecordGovernanceAgreement records a as the governance this checkout agrees
+// with the venue and saves the sync state. A pull calls it when the recipe
+// holds the governance the venue's head holds, so a recipe edited after a pull
+// is judged against that head.
+func (c *Connector) RecordGovernanceAgreement(ctx context.Context, a host.GovernanceAgreement) error {
+	if a.Digest == "" {
+		return nil
+	}
+	if c.cache.GovernanceAgreed == a.Digest && c.cache.GovernanceHead == a.Head {
+		return nil
+	}
+	c.cache.GovernanceAgreed, c.cache.GovernanceHead = a.Digest, a.Head
+	return c.saveSyncState(ctx)
+}
+
 // Push sends source content from local files to Bowrain.
 func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venueconn.PushResult, error) {
 	// Scan local files and extract blocks and media grouped by item. A file
@@ -853,6 +874,13 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 	// deletion sends no block, so a payload of changes cannot express one.
 	localTree := venue.TreeFromBlocks(blockMap)
 
+	// What this push says about the files the venue holds and this checkout
+	// lacks. The tree fetch above asked for the whole scope, so a file moved
+	// out from under a pattern that now matches nothing is still the item it
+	// was.
+	missing := c.absences(ctx, scope, localTree, serverTree)
+	scope = missing.scope
+
 	var changed []itemBlock
 	var held map[string]struct{}
 	if serverTree != nil && !opts.Force {
@@ -864,6 +892,11 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 			key := convergence.BlockKey(b)
 			switch {
 			case opts.Force, c.preview && held == nil:
+				changed = append(changed, itemBlock{itemName: itemName, block: b})
+			case held != nil && missing.fresh[itemName]:
+				// The venue has no item for this file: it is new, or it is
+				// back after the venue retired it. Text the venue holds in
+				// another file does not bring this one in.
 				changed = append(changed, itemBlock{itemName: itemName, block: b})
 			case held != nil:
 				// Content-addressed and global: a block that moved between
@@ -910,6 +943,10 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 	// one this checkout reads as current.
 	sources := c.pushedSources(blockMap, localKeys, priors)
 	c.venueUnits = sources.keyDecisions(ctx, decisions)
+	decisions = newestPerUnit(decisions)
+	if err := c.attachVerdictTimes(ctx, decisions); err != nil {
+		return nil, err
+	}
 	decisionsHash := venue.DecisionRecordsHash(decisions)
 	recordChangedHere := decisionsHash != c.cache.DecisionsSynced
 	// A record that decides nothing has nothing to tell a venue about, so what
@@ -948,6 +985,9 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 			BlocksPushed: len(changed),
 			FilesScanned: len(hashMap),
 			WordCount:    pushWords,
+			Gone:         missing.gone,
+			Retired:      missing.gone,
+			Kept:         missing.kept,
 		}, nil
 	}
 
@@ -962,9 +1002,9 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 	// produce, inside the scope this push declares, is exactly that case, and
 	// comparing the two trees is how it is seen. A push whose tree fetch failed
 	// cannot make that comparison and does not pretend to: it stays additive.
-	if len(changed) == 0 && !venueHoldsMoreThan(serverTree, localTree, scope) &&
+	if len(changed) == 0 && len(missing.gone) == 0 && !missing.moved && !venueHoldsMoreBlocks(serverTree, localTree) &&
 		!c.PushContextChanged() && !sendRecord && !sendWrites && !c.pushPartsPending() {
-		return &venueconn.PushResult{FilesScanned: len(hashMap)}, nil
+		return &venueconn.PushResult{FilesScanned: len(hashMap), Kept: missing.kept}, nil
 	}
 
 	// Generate per-item editor metadata (BlockIndex + PreviewHTML) for changed items.
@@ -1002,6 +1042,9 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 	// between a downgrade and an accident.
 	if opts.Force {
 		pushOpts = append(pushOpts, apiclient.AllowModelDowngrade())
+	}
+	if len(opts.Paths) == 0 {
+		pushOpts = append(pushOpts, apiclient.ForWholeRecipe())
 	}
 	if c.preview {
 		pushOpts = append(pushOpts, apiclient.AsPreview(c.origin, c.head))
@@ -1069,12 +1112,19 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 			WordCount:      pushWords,
 			PushID:         pushID,
 			Ingest:         ingest,
+			Gone:           missing.gone,
+			Kept:           missing.kept,
 		}, nil
 	}
 
 	// The project's record follows the venue: a verdict it did not accept is
 	// retired here, or every push from now on would send it again, be
 	// refused again, and report it again.
+	if sendRecord {
+		if err := c.recordPushedVerdictTimes(ctx, decisions, governance, ingest == venueconn.IngestApplied); err != nil {
+			return nil, err
+		}
+	}
 	retired, rerr := c.retireRefusedVerdicts(ctx, governance)
 	if rerr != nil {
 		return nil, rerr
@@ -1141,6 +1191,13 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 		return nil, err
 	}
 
+	// The venue's own list, once it applied the push. Until then, the files
+	// the push declared gone.
+	removed := parts.Retired
+	if ingest != venueconn.IngestApplied {
+		removed = missing.gone
+	}
+
 	return &venueconn.PushResult{
 		BlocksPushed:          totalStored,
 		BlocksUploaded:        blocksUploaded,
@@ -1158,6 +1215,11 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 		Terms:                 parts.Terms,
 		Ledger:                parts.Ledger,
 		VoiceLeft:             parts.VoiceLeft,
+		Gone:                  missing.gone,
+		Retired:               removed,
+		Returned:              parts.Returned,
+		Kept:                  missing.kept,
+		Outside:               parts.Outside,
 	}, nil
 }
 
@@ -1247,7 +1309,8 @@ func (c *Connector) confirmIngest(ctx context.Context, pushID string) (string, *
 					"the local sync record was left untouched so the next push sends this content again",
 				pushID, st.Failed)
 		case st.Completed > 0:
-			return venueconn.IngestApplied, st.Governance, venue.PushParts{Terms: st.Terms, Ledger: st.Ledger, VoiceLeft: st.VoiceLeft}, nil
+			return venueconn.IngestApplied, st.Governance, venue.PushParts{Terms: st.Terms, Ledger: st.Ledger, VoiceLeft: st.VoiceLeft,
+				Retired: st.Retired, Returned: st.Returned, Outside: st.Outside}, nil
 		case st.Total == 0:
 			// No job exists for this push id. Either the deployment runs no
 			// worker or the job has not been recorded yet; keep waiting, and
@@ -1328,7 +1391,7 @@ func (c *Connector) pushAssets(
 			// indicates the blob exists (dedup).
 			if !urlResp.Exists && urlResp.UploadURL != "" {
 				// Direct upload to blob storage via SAS URL.
-				if err := uploadToSASURL(ctx, urlResp.UploadURL, m.Data, m.MimeType); err != nil {
+				if err := uploadToSASURL(ctx, urlResp.UploadURL, urlResp.UploadHeaders, m.Data, m.MimeType); err != nil {
 					note(itemName, m.ID, fmt.Errorf("upload blob: %w", err))
 					continue // best-effort, per asset
 				}
@@ -1371,14 +1434,18 @@ type assetPushResult struct {
 // three do not.
 const maxAssetErrorsReported = 3
 
-// uploadToSASURL uploads data directly to a pre-signed Azure SAS URL.
-func uploadToSASURL(ctx context.Context, sasURL string, data []byte, contentType string) error {
+// uploadToSASURL uploads data directly to a pre-signed URL, with the headers
+// the URL was signed with.
+func uploadToSASURL(ctx context.Context, sasURL string, headers map[string]string, data []byte, contentType string) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPut, sasURL, bytes.NewReader(data))
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Content-Type", contentType)
 	req.Header.Set("x-ms-blob-type", "BlockBlob")
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return err
@@ -1409,6 +1476,12 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 	pinned := opts.At != ""
 	fixed := pinned || bundled
 
+	// A pull that names collections writes only their files.
+	only, err := c.collectionFilter(opts.Collections)
+	if err != nil {
+		return nil, err
+	}
+
 	// Recipe first, content second. A coordinate is minted by the recipe, so
 	// content arriving at a point the recipe cannot yet account for is the same
 	// divergence the venue refuses on the other side.
@@ -1429,10 +1502,13 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 		}
 	}
 
-	// Resolve target locales: CLI args > config > server cache.
+	// Resolve target locales: CLI args > config > server cache. The recipe's
+	// frozen languages are pulled beside its targets: the venue publishes the
+	// translations it holds for them.
 	pullLocales := opts.Locales
 	if len(pullLocales) == 0 {
-		pullLocales = c.project.Recipe.Defaults.TargetLanguages
+		d := c.project.Recipe.Defaults
+		pullLocales = append(slices.Clone(d.TargetLanguages), d.ResolvedFrozenLanguages()...)
 	}
 	// A bundle is opened before the locales settle, so a pull from one with
 	// no locale named anywhere writes the locales it holds.
@@ -1600,6 +1676,11 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 			break
 		}
 	}
+	// A pull of some collections takes, and counts, only their blocks.
+	if only != nil {
+		allBlocks = slices.DeleteFunc(allBlocks, func(b apiclient.SyncBlock) bool { return !c.pullsItem(only, b.ItemName) })
+		totalPulled = len(allBlocks)
+	}
 
 	if opts.DryRun {
 		level := venueconn.LevelLive
@@ -1648,6 +1729,9 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 	// decision is durable where it lands, and the next write of the committed
 	// record carries it into the shards along with everything else this
 	// checkout holds.
+	if err := c.recordVerdictTimes(ctx, decisions); err != nil {
+		return nil, err
+	}
 	decisionsRecorded, decisionsSkipped, err := c.recordPulledDecisions(ctx, c.checkoutKeyed(ctx, decisions))
 	if err != nil {
 		return nil, err
@@ -1669,6 +1753,7 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 	filesWritten := 0
 	var pulled []bproject.PulledFile
 	itemsRetired := 0
+	skips := &pullSkips{c: c}
 
 	// Track the failures that stop a pull. A translation the change service
 	// refuses is held for the next pull (held.refuse) while the rest is
@@ -1700,6 +1785,10 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 					seenUnaddressed[id] = true
 					unaddressed = append(unaddressed, id)
 				}
+				continue
+			}
+			// The last known translations hold every collection's.
+			if !c.pullsItem(only, b.ItemName) {
 				continue
 			}
 			blocksByItem[b.ItemName] = append(blocksByItem[b.ItemName], b)
@@ -1760,9 +1849,9 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 					// There is nothing to reconstruct a target from, on this
 					// pull or any retry, so holding the cursor would wedge
 					// every later translation behind a file that is never
-					// coming back. Skip it loudly and move on.
+					// coming back. Skip it, report it, and move on.
 					itemsRetired++
-					fmt.Fprintf(os.Stderr, "pull: skipping %s (%s): its source file is gone from this checkout, retired locally and still on the server\n", termtext.Path(itemName), termtext.Plain(loc, 0))
+					skips.add(itemName, loc)
 					continue
 				}
 				formatName := c.detectFormat(absSource)
@@ -1843,7 +1932,7 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 	// outside the blocks that changed in the source alone reaches it. A file
 	// this cannot write keeps what it held and loses no translation, so it
 	// is reported and holds nothing back.
-	followed, followErrs := c.followSources(ctx, services, locales, done)
+	followed, followErrs := c.followSources(ctx, services, locales, done, only)
 	filesWritten += followed
 	for _, err := range followErrs {
 		slog.WarnContext(ctx, "a translation could not follow its source; the file keeps what it holds", "error", err)
@@ -1851,6 +1940,7 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 	if note := services.uncheckedNote(); note != "" {
 		fmt.Fprintf(os.Stderr, "pull: %s\n", note)
 	}
+	skipped := skips.report(os.Stderr)
 
 	// If any target file failed to write, do NOT advance or save the cursor:
 	// leaving it where it was means the next pull re-delivers these changes
@@ -1890,6 +1980,7 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 			LocalesCount: len(locales),
 			FilesWritten: filesWritten,
 			ItemsRetired: itemsRetired,
+			Skipped:      skipped,
 			Unwritten:    held.unwritten(),
 			Held:         held.gated(),
 			Level:        level,
@@ -1905,11 +1996,35 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 			LocalesCount: len(locales),
 			FilesWritten: filesWritten,
 			ItemsRetired: itemsRetired,
+			Skipped:      skipped,
 			Unwritten:    held.unwritten(),
 			Held:         held.gated(),
 			Level:        venueconn.LevelLastKnown,
 			LevelReason: withNote(fmt.Sprintf("the %s could not be reached (%v); wrote the translations of the last pull that reached it, at %s",
 				unreachedWhat(bundled), offline, lastKnownSaved.Format(time.RFC3339)), services.uncheckedNote()),
+		}, nil
+	}
+
+	// A pull that names collections wrote only their files. It moves nothing
+	// the checkout holds about the stream: a position or kept translations
+	// moved past the other collections' changes would keep a later pull of
+	// every collection from writing them.
+	if only != nil {
+		return &venueconn.PullResult{
+			BlocksPulled:         totalPulled,
+			LocalesCount:         len(locales),
+			FilesWritten:         filesWritten,
+			ItemsRetired:         itemsRetired,
+			Skipped:              skipped,
+			DecisionsStaged:      decisionsRecorded,
+			DecisionsSkipped:     decisionsSkipped,
+			CollectionsObserved:  contextResult.Observed,
+			GovernanceDiverged:   contextResult.Diverged,
+			GovernanceDivergence: contextResult.DivergedDetail,
+			Unwritten:            held.unwritten(),
+			Held:                 held.gated(),
+			Level:                venueconn.LevelLive,
+			LevelReason:          services.uncheckedNote(),
 		}, nil
 	}
 
@@ -1974,6 +2089,7 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 		LocalesCount:         len(locales),
 		FilesWritten:         filesWritten,
 		ItemsRetired:         itemsRetired,
+		Skipped:              skipped,
 		DecisionsStaged:      decisionsRecorded,
 		DecisionsSkipped:     decisionsSkipped,
 		CollectionsObserved:  contextResult.Observed,
@@ -2981,31 +3097,23 @@ func (c *Connector) commentsOnly() commentsOnlyClaims {
 }
 
 // lookupCachedHashForItem finds a block's cached hash for a specific item.
-// venueHoldsMoreThan reports whether the venue holds an item, or a block within
-// one, that this scan did not produce, inside the scope this push declares.
+// venueHoldsMoreBlocks reports whether the venue holds, in a file this scan
+// read, a block the scan did not produce. A file the scan did not read at all
+// is the absence absences answers for.
 //
-// It answers whether to push at all, never what to delete. The deletion itself
-// is decided at the far side, from the declared tree and scope, which is why a
-// fresh clone with no cache still prunes: there is nothing local to miss
-// against here, and everything to declare there.
-//
-// It reads the venue's tree rather than the local cache for the same reason the
-// diff does. The cache is what THIS machine last sent; the tree is what the
-// venue actually holds. A deletion made on another machine, or a push that
-// half-landed, is only visible in the second.
-func venueHoldsMoreThan(serverTree *apiclient.TreeResponse, localTree venue.Tree, scope venue.Scope) bool {
+// It answers whether to push, never what to delete. The deletion is decided at
+// the far side, from the declared tree, which is why a fresh clone with no
+// cache still prunes. It reads the venue's tree rather than the local cache
+// because the cache is what this machine last sent: a deletion made on another
+// machine, or a push that half landed, shows in the tree alone.
+func venueHoldsMoreBlocks(serverTree *apiclient.TreeResponse, localTree venue.Tree) bool {
 	if serverTree == nil {
 		return false
 	}
 	for _, item := range serverTree.Items {
-		if len(scope) > 0 && !scope.Covers(item.Path) {
-			continue
-		}
 		local, scanned := localTree[item.Path]
 		if !scanned {
-			// The venue holds a file this scan did not read. Inside a declared
-			// scope that is a deletion; with no scope declared it is silence.
-			return len(scope) > 0
+			continue
 		}
 		have := make(map[string]struct{}, len(local.Keys))
 		for _, k := range local.Keys {

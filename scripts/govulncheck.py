@@ -36,7 +36,7 @@ import sys
 from pathlib import Path
 
 ACCEPTED = Path(__file__).with_name("govulncheck-accepted.txt")
-TOOL = "golang.org/x/vuln/cmd/govulncheck@v1.10.0"
+TOOL = "golang.org/x/vuln/cmd/govulncheck@v1.11.0"
 PROTOCOL = "v1."
 RECORDS = {"config", "SBOM", "progress", "osv", "finding"}
 

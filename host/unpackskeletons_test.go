@@ -16,11 +16,13 @@ import (
 // so no package writes outside the batch directory.
 func TestUnpackSkeletonsRefusesAHashSpelledAsAPath(t *testing.T) {
 	root := t.TempDir()
-	batchDir := filepath.Join(root, "project", ".kapi", "work", "cache", "extractions", "unpacked")
+	layout := project.LayoutAt(filepath.Join(root, "project"))
+	layout.LocalDir = filepath.Join(root, "project", "state")
+	batchDir := project.ExtractionDir(layout, "unpacked")
 	require.NoError(t, os.MkdirAll(batchDir, 0o755))
 	escape := "x/../../../../../../../planted"
 
-	err := unpackSkeletons(batchDir, []kpz.SkeletonDoc{
+	err := unpackSkeletons(layout, []kpz.SkeletonDoc{
 		{SourcePath: "a.json", ContentHash: "sha256:abc", Content: kpz.BytesContent([]byte("ok"))},
 		{SourcePath: "b.json", ContentHash: "sha256:" + escape, Content: kpz.BytesContent([]byte("planted"))},
 	})
@@ -30,7 +32,7 @@ func TestUnpackSkeletonsRefusesAHashSpelledAsAPath(t *testing.T) {
 	planted := filepath.Join(batchDir, project.SkeletonFilename(escape))
 	assert.NoFileExists(t, planted)
 
-	require.NoError(t, unpackSkeletons(batchDir, []kpz.SkeletonDoc{
+	require.NoError(t, unpackSkeletons(layout, []kpz.SkeletonDoc{
 		{SourcePath: "a.json", ContentHash: "sha256:abc", Content: kpz.BytesContent([]byte("ok"))},
 	}))
 	assert.FileExists(t, filepath.Join(batchDir, project.SkeletonFilename("abc")))

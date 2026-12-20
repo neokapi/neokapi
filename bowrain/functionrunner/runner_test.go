@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -230,6 +231,13 @@ func TestStatuses(t *testing.T) {
 			resp, err := client.InvokeModule(t.Context(), req, wasm)
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, resp.GetStatus(), "error: %s\nlog: %s", resp.GetError(), resp.GetLog())
+			if tc.want == runnerv1.Status_STATUS_TIMEOUT && (runtime.GOOS == "linux" || runtime.GOOS == "darwin") {
+				// A timeout names the CPU time the run got beside its wall-clock
+				// time, and the stats carry both.
+				assert.Contains(t, resp.GetError(), "on a CPU")
+				require.NotNil(t, resp.GetStats().CpuMs)
+				assert.LessOrEqual(t, resp.GetStats().GetCpuMs(), resp.GetStats().GetRunMs())
+			}
 		})
 	}
 }

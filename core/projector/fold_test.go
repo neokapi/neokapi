@@ -91,3 +91,33 @@ func TestFoldTermsThroughAGate(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, asOf, all.Concepts)
 }
+
+func TestFoldTermsDistinguishesRemovalFromMissingEndpoint(t *testing.T) {
+	_, ws, _ := open(t)
+	record := recorder(t, ws)
+	at := time.Now()
+	write := func(change projector.TermsChange) workspace.Op {
+		t.Helper()
+		return record(projector.TermsWrite(key, at, projector.Origin{}, change))
+	}
+	put := projector.TermsChange{
+		PutConcepts:  []termtypes.Concept{concept("a", "berth", model.TermApproved), concept("b", "quay", model.TermApproved)},
+		PutRelations: []termtypes.ConceptRelation{{ID: "r", SourceID: "a", TargetID: "b", RelationType: graph.LabelRelated}},
+	}
+	write(put)
+	write(projector.TermsChange{DeleteConcepts: []string{"a"}})
+	del := write(projector.TermsChange{DeleteRelations: []string{"r"}})
+	fold, err := projector.FoldTerms(t.Context(), ws, key, time.Time{}, func(op workspace.Op) bool { return op.ID != del.ID })
+	require.NoError(t, err)
+	assert.True(t, fold.RemovedConcepts["a"])
+	assert.Empty(t, fold.Relations)
+	assert.Empty(t, fold.RemovedRelations)
+	fold, err = projector.FoldTerms(t.Context(), ws, key, time.Time{}, nil)
+	require.NoError(t, err)
+	assert.True(t, fold.RemovedRelations["r"])
+	write(put)
+	fold, err = projector.FoldTerms(t.Context(), ws, key, time.Time{}, nil)
+	require.NoError(t, err)
+	assert.Empty(t, fold.RemovedConcepts)
+	assert.Empty(t, fold.RemovedRelations)
+}

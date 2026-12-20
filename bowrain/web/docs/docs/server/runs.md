@@ -1,7 +1,7 @@
 ---
 title: Run states
 sidebar_label: Run states
-description: What each state on a project's Runs page means, why work is held, how held work starts again on its own, and what you can do when a stream needs a person.
+description: What each state on a project's Runs page means, why work is held, when work resumes, and what you can do when a stream needs a person.
 keywords: [runs, run states, held, needs a person, waiting for review, behind, up to date, out of credits, AI usage limit, AI outage, recheck, try again, older prompt]
 ---
 
@@ -22,7 +22,7 @@ Each stream shows one state, with the work behind it beside the badge, such as
 | State | Meaning | What happens next |
 | --- | --- | --- |
 | **Working** | A run is drafting or checking the stream now. | Nothing for you to do. |
-| **Held** | Some work waits on something outside the content: credits, the AI usage limit, the AI service, or source that is not settled. | Starts again on its own once the cause clears, except for unsettled source, which waits for source review. |
+| **Held** | Some work waits on something outside the content: credits, the AI usage limit, the AI service, or source that is not settled. | Check [what will release the hold](#held-work). |
 | **Needs a person** | Drafting failed three times for some files in a language, so they are left for a person. | A person translates them, or a manager selects **Try again**. |
 | **Behind** | Work is owed and no run has picked it up yet. | A run starts on the next trigger, or when you select **Run now**. |
 | **Up to date** | Nothing is owed. | Nothing. Translations may still wait for review. |
@@ -34,7 +34,7 @@ When more than one applies, the page shows the first in this order.
 Each run in the list ends in one state:
 
 - **Running**: the run is in progress.
-- **Converged**, shown as *Up to date*: the run took everything as far as it
+- **Up to date**: the run took everything as far as it
   can go without a person.
 - **Waiting for review**: the run finished, and the rest waits for a reviewer
   in the [review session](/server/review).
@@ -49,21 +49,27 @@ you can act on.
 Held work keeps what is done so far. Nothing is lost and nothing is charged
 twice.
 
-- **Out of credits.** The workspace has spent its AI credits. Work starts again
-  on its own when credits are added. Buying a credit pack, or a grant from
-  Bowrain, releases the work at once. See
+- **Out of credits.** The workspace has spent its AI credits. Buying a credit
+  pack or receiving a grant from Bowrain triggers a balance check. See
   [Billing and credits](/server/billing-and-credits).
 - **AI usage limit reached.** The workspace reached its monthly AI usage limit.
-  Work starts again on its own when the limit resets or is raised.
+  The hold clears when the limit resets or someone raises it enough to cover usage.
 - **Waiting for the AI service.** The AI service Bowrain uses is unavailable.
   Bowrain detects the outage, alerts its operators and holds the work instead
   of failing it. It keeps checking the service, and releases held work across
-  the platform once it answers again. You do nothing.
+  the platform once it answers again.
 - **Source not ready.** Some source has not reached the level the project
   requires before translation. **Review source** opens the source review.
 
-Bowrain checks credit and limit holds every minute, so work starts within a
-minute of the cause clearing.
+Bowrain checks credit and usage limits every minute. When a hold clears,
+Bowrain starts a run or adds the work to a run already in progress. This
+also applies to projects that run manually.
+
+For example, you add credits just as a run finishes. The run may have
+already checked which translations it needs to draft. If your project
+[uses manual runs](/server/automation#catching-up-on-every-push) and the
+stream still shows **Behind** after that run ends, go to **Runs** and
+select **Run now**. The next run picks up the outstanding work.
 
 A [pull request preview](/server/pull-request-previews) with drafting off also
 shows as **Held**. Its blocks are left for main, and they cost nothing until

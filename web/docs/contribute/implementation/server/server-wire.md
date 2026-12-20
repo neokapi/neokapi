@@ -1,21 +1,21 @@
 ---
 sidebar_position: 1
 id: server-wire
-title: "The server venue wire"
-description: "Implementation note on the HTTP wire between kapi's venue client (host/venue/client, host/venue/auth) and a server venue: route prefixes and authorization, sign-in, projects and workspaces, the push and pull routes and their bodies, streams, convergence, context objects, the read views, error bodies, and the fallbacks kapi uses with an older server."
+title: "The server protocol wire"
+description: "Implementation note on the HTTP wire between kapi's server client (host/venue/client, host/venue/auth) and a server: route prefixes and authorization, sign-in, projects and workspaces, the push and pull routes and their bodies, streams, runs of the update loop, context objects, the read views, error bodies, and the fallbacks kapi uses with an older server."
 architecture:
-  - ../../architecture/server/the-server-venue.md
+  - ../../architecture/server/server-protocol.md
   - ../../architecture/server/push-and-pull.md
   - ../../architecture/server/streams-and-previews.md
   - ../../architecture/server/server-convergence.md
-keywords: [server venue, wire, REST, host/venue/client, push init, push commit, upload grant, tree, ref, pull, streams, tags, convergence, SSE, context objects, error envelope, implementation note]
+keywords: [server protocol, wire, REST, host/venue/client, push init, push commit, upload grant, tree, ref, pull, streams, tags, update loop, runs, SSE, context objects, error envelope, implementation note]
 ---
 
-# The server venue wire
+# The server protocol wire
 
-Implements [the server venue](../../architecture/server/the-server-venue.md), [push, pull and the sync tree](../../architecture/server/push-and-pull.md), [streams and previews](../../architecture/server/streams-and-previews.md) and [convergence on the server](../../architecture/server/server-convergence.md).
+Implements [the server protocol](../../architecture/server/server-protocol.md), [push, pull and the sync tree](../../architecture/server/push-and-pull.md), [streams and previews](../../architecture/server/streams-and-previews.md) and [the update loop on the server](../../architecture/server/server-convergence.md).
 
-This note lists what the venue client in `host/venue/client` and
+This note lists what the server client in `host/venue/client` and
 `host/venue/auth` sends to a server and what it reads back, at field level. The
 Go types listed here are the source of truth. Every body is JSON unless
 stated otherwise.
@@ -149,11 +149,12 @@ SHA-256 of the bytes sent. Through the proxy a chunk stays under 2 MiB.
 | `chunks` | `[{index, content_type, hash, record_count, byte_size}]` |
 | `items` | `[{name, format, block_index_json, preview_html, collection}]`, aligned with `SyncItemMeta` |
 | `scope`, `tree` | `venue.Scope` and `venue.Tree` ([Push, pull and the sync tree](../../architecture/server/push-and-pull.md#the-scope)) |
+| `whole_recipe` | the scope is the whole recipe rather than named paths, so the server reports the items it leaves out |
 | `block_property_keys` | the property keys this producer's readers emit |
 | `contexts` | `SyncContextEntry` list, sent only when `context_changed` |
 | `decisions` | `venue.UnitDecision` list |
 | `writes` | `venue.EditionWrite` list |
-| `terms` | `client.TermsEdits`: concept and relation edits, and a governed `proposal` with `expected_terms_ref` |
+| `terms` | `client.TermsEdits`: concept and relation edits, and a governed `proposal` with `expected_terms_ref`. A new concept or relation names its `id` |
 | `context_objects` | `[{name, data}]`, data base64 |
 | `expected_ref` | the compare-and-swap ref |
 | `content_model_epoch` | recorded on the stream once committed |
@@ -169,24 +170,191 @@ determine at commit time.
 `status` (`no_jobs`, `in_progress`, `completed`, `failed`), job counts,
 `reason` for a failure, `governance` (`venue.PushGovernance`: `refusals`,
 `units`, `units_truncated`, `proposed`), and `terms` and `ledger` (the
-outcomes of the push's parts) once applied. The push id `unchanged` identifies a
+outcomes of the push's parts) once applied. In `terms`
+(`venue.PushTermsOutcome`), `keeps_ids` says the server holds the direct edits
+under the ids the push named, except those listed in `suggested`. The push id
+`unchanged` identifies a
 push that ended at negotiation. It has no status to query.
 
-## Pull {#pull}
+Three more fields report the [retired items](../../architecture/server/push-and-pull.md#retired-items).
+`retired` and `returned` list item paths in path order. `outside_recipe` is
+`{count, items}` for a `whole_recipe` push, where `items` holds the first 20
+paths.
 
-`GET <P>/sync/<ref>/pull?cursor=<n>&limit=<n>&locales=<a,b>&at=<tag>` with
-`Accept-Encoding: zstd, gzip`. The response, `client.RichPullResponse`, may be
-zstd-encoded:
+The scope carries the checkout's declaration of what it read. `kapi push` sends
+a pattern that matched no file, and each missing file git still tracks, as an
+exclusion (`!<path>`). The server applies the same rule to the patterns of a
+client that does not (`venue.Scope.Enumerated`).
+
+## Bases and merges {#bases-and-merges}
+
+This section implements
+[concurrent edits](../../architecture/server/push-and-pull.md#concurrent-edits).
+
+**What kapi keeps.** The checkout's work store (`core/state`) holds one row per
+block in a table `venue_block_base`, keyed by venue, item and unit like
+`venue_verdict_time`. A row holds digests, not text:
+
+| Column | Digest of |
+| --- | --- |
+| `record_hash` | the block, as `venue.RecordHash` computes it |
+| `source` | the source runs with their codes (`venue.SourceRevision`) |
+| `name`, `type` | the block's name and type |
+| `properties` | JSON object, one SHA-256 per declared property key |
+| `targets` | JSON object, one revision per language, as the server stamps a translation |
+
+An applied push writes the rows of the blocks it sent, from what it sent. A
+pull writes the `targets` entry of each translation it writes into a file, and
+fills the other columns from the block the page carries. A field with an open
+conflict keeps its old digest.
+
+**Init.** A server that merges lists `block_bases` in `parts`. kapi refuses to
+commit a content push to a server that does not. The request gains
+`sends_bases: true`. The server answers a request without it with 426 and the
+code `client_too_old`.
+
+**The block.** `SyncBlock` (`core/proto/sync/v1/sync.proto`) replaces
+`expected_hash` (field 17, now reserved) with `base` (field 19), a `BlockBase`
+message that carries the columns above. A block with no base row is sent
+without `base`.
+
+**Apply.** The worker reads the stored rows on the push's transaction, under
+the stream lock. For each pushed block
+that has a stored row:
+
+1. If the block has no `base`, it is refused with a message to pull first,
+   and nothing of it is applied. A removal without a base is refused the same
+   way. The push's other blocks are applied.
+2. If the stored record hash equals `base.record_hash`, the pushed block lands.
+3. If it equals the pushed block's record hash, nothing changes.
+4. Otherwise each field is compared by digest: stored against base, and
+   pushed against base. The field takes the side that changed, or the shared
+   value when both sides hold the same one. When both changed to different
+   values, the stored value stays and a row in `block_conflicts` records the
+   clash.
+
+Undeclared properties are copied from the stored row before the merge, as
+they are now, so they never clash. Translations merge per language; their
+status and decision stay with the [verdict rules](../../architecture/server/push-and-pull.md#verdicts).
+A removed block whose stored row differs from its base stays and records a
+clash on the field `removed`.
+
+**The answer.** `PushStatusResponse` gains `merges`, a `venue.PushMerges`:
 
 | Field | Meaning |
 | --- | --- |
-| `cursor`, `has_more` | the next page's cursor, and whether there is one |
-| `blocks` | `SyncBlock` list: runs, targets per locale, overlays, skeleton, properties, `unit` |
-| `terms`, `media` | terminology and asset entries |
-| `contexts` | the project's collections with their `owner`, on every page |
-| `decisions` | the decision ledger, on every page |
-| `ref` | the stream's ref; absent and empty have different meanings |
-| `at` | the tag the page was read at; a pull at a tag rejects a page without it |
+| `merged` | `[{item, unit, fields}]`: blocks where at least one field took the server's value |
+| `conflicts` | `[{id, item, unit, field, locale, reason}]`, `reason` = `RefusedConcurrentEdit` |
+| `pull_first` | `[{item, unit}]`: blocks the server holds that came without a base, refused unapplied |
+| `truncated` | the lists stop at the same limit as `governance.units` |
+
+kapi prints the lists in the push summary, records nothing for a field in
+`conflicts` or a block in `pull_first`, and asks for a pull when `pull_first`
+is not empty. A pull page marks a block that has an open conflict with
+`conflicts: [{id, field, locale}]`, and the pull report and `kapi status` count
+them.
+
+**The store.** `block_conflicts` holds `id`, `project_id`, `stream`,
+`item_id`, `source_id`, `field`, `locale`, `base_value` (empty when the
+history lacks it), `server_value`, `pushed_value`, `pushed_by`, `push_id`,
+`created_at`, `status` (`open`, `resolved`), `resolved_by`, `resolution`
+(`server`, `pushed`, `edited`) and `resolved_at`. A unique index on the open
+rows of (`project_id`, `stream`, `source_id`, `field`, `locale`) keeps one
+open conflict per field; a later push updates `pushed_value` in place.
+
+**The review queue.** The server's review inbox
+counts open conflicts per project beside the proposed source changes, and the
+review queue lists them with the block in its container.
+`POST <P>/streams/<s>/conflicts/<id>/resolve` with
+`{"keep": "server" | "pushed" | "edited", "value": <runs, for edited>}` takes
+the stream's shared write lock, checks the permission of an edit to that
+field, writes the chosen value as an ordinary edit with its author in
+`block_history`, and closes the conflict.
+
+## Retired items in the store {#retired-items}
+
+The PostgreSQL backend keeps a retired item's row on main with
+`items.retired_at` set, because decisions are keyed on the item. The rows of its
+blocks move to the reserved stream value `~retired` (`store.StreamRetired`):
+`blocks`, `translations`, `annotations`, `overlays_ext`, `block_history`,
+`proposed_source_changes` and `pre_reviews`. A read of content names its
+stream, so it never meets them. A read of `items` carries the condition
+`retired_at IS NULL`.
+`TestEveryStoreReadLeavesARetiredItemOut` calls every read method of the store
+and fails when one returns a retired item.
+
+A returning file takes its blocks back by key, then by content and context. A
+retired block that nothing matches stays under `~retired`, where a later push
+of the same words finds it. If main already holds a block at the key, its
+translation of a language stands, and the retired one fills a missing language.
+
+`store.PlanReturn` makes these decisions. The push worker returns everything a
+push brings back (`PushApplier.ReturnItem`) right after its renames, and before
+the review gate. A block written later that would still bring retired content
+back fails the push (`StoreBlocksForItem`). A retired row that fills a row main
+holds takes, for each language it fills, its history and, under a changed key,
+its decision and the record of who wrote it by hand.
+
+Before the gate, the worker reads each pushed file's rows on the same
+transaction, under the stream's lock. A block's `expected_hash` is compared with
+the hash of its row, found by the row id or by the key the store files the row
+under (`source_id`: the block's unit, then its name, then its id). A mismatch
+fails the push. Stored properties that the push does not list in
+`block_property_keys` are copied onto the block, so a row that returns keeps its
+properties. A block of no item names its row by id alone.
+
+The gate then reads, on the push's transaction (`PushApplier.GetBlocks`,
+`UnitDecisionsOf`, `EditionWriters` and `LastTargetAuthors`): the live and the
+retired rows of each file a push carries, the ledger entry of each unit a
+decision names, and who wrote each translation. A withdrawal is refused even
+when no row of the block exists. A block of no item names its row by id. On
+main, a retired row with that id is judged as the row the block writes, with the
+status the ledger gave it while it was retired, unless main holds the id or a
+file's rows include it. Permissions and the separation-of-duties mode are
+looked up before the transaction (`review.LanguagePermits.Prepare`).
+
+No stream can be named `~retired`. The API, the MCP server, the push worker and
+the store refuse it, and the `streams` table has a check constraint. Git refuses
+`~` in a branch name, so no branch produces it.
+
+## Pull {#pull}
+
+The [client](https://github.com/neokapi/neokapi/blob/main/host/venue/client/client.go)
+sends `GET <P>/sync/<ref>/pull?cursor=<n>` with `Accept-Encoding: zstd, gzip`.
+Optional `limit` caps the page size and `locales` lists requested languages,
+separated by commas. The three methods select different reads.
+
+| Method | Additional query | Result |
+| --- | --- | --- |
+| `PullSince` | `decisions_since=<n>` | A live page with decisions from the given ledger position. Zero requests the whole ledger. |
+| `Pull` | None | A live page with the whole ledger when available. |
+| `PullAt` | `at=<tag>` | A page of the tag's translations. The cursor starts at zero within the tag. |
+
+[`client.RichPullResponse`](https://github.com/neokapi/neokapi/blob/main/host/venue/client/sync_types.go)
+has the following fields.
+
+| Field | Meaning |
+| --- | --- |
+| `cursor`, `has_more` | The next content cursor and whether there is another page. |
+| `blocks` | `SyncBlock` records with runs, targets per locale, overlays, skeleton, properties and `unit`. |
+| `terms`, `media` | Terminology and asset entries. |
+| `contexts` | Available collections with their `owner`, on every live page. |
+| `decisions` | The records for this read, which can include records already seen. |
+| `decisions_position` | An opaque positive `int64` to pass as `decisions_since` on the next request. |
+| `ref` | The stream's ref on the last live page when available. An absent ref leaves prior observations alone. An empty context or decisions component of a supplied ref clears that observation. |
+| `at` | The requested tag. `PullAt` rejects a missing or different value. |
+
+The PostgreSQL reader selects rows with `written_xid >= decisions_since`
+and returns the snapshot's `xmin`. A transaction still open at the read
+can commit afterwards and appear in the next read. This inclusive bound
+can repeat rows. A malformed or negative input, zero, or a position beyond
+the snapshot's `xmax` requests the whole ledger.
+
+When a client omits `decisions_since` or a store supports only whole-ledger
+reads, the server returns the available ledger without a position. A
+failed ledger read leaves both decision fields absent. The server can
+still deliver the content. The [checkout](../context/checkout-state.md#resuming-a-live-pull)
+then asks for the whole ledger on its next pull.
 
 `GET <P>/sync/<ref>/blocks?item_name=<path>` reads one item's blocks.
 
@@ -221,7 +389,7 @@ A server removes a preview stream when its pull request closes, and after a
 period with no preview push. The reference server that kapi is developed against
 uses 14 days.
 
-## Convergence {#convergence}
+## Runs {#convergence}
 
 | Route | Method | Body and response |
 | --- | --- | --- |
@@ -260,9 +428,27 @@ stores the context layout's objects at `/api/v1/<ws>/<project>/context/objects`:
 | Route | Method | Body and response |
 | --- | --- | --- |
 | `…/context/objects?dir=<dir>` | GET | `{names: [...]}`, sorted |
+| `…/context/objects?dir=<dir>&since=<position>` | GET | `{names: [...], position, changes}` |
 | `…/context/objects/<name>` | GET | the object's bytes |
 | `…/context/objects/read?names=<a,b,…>` | GET | framed objects, `Content-Type: application/vnd.kapi.context-objects` |
-| `…/context/objects` | POST | `{objects: [{name, data}]}`, data base64; one transaction per batch |
+| `…/context/objects` | POST | `{objects: [{name, data}]}`, data base64; one transaction per batch. 204, or 200 `{terms: {changeset_id, waiting, …}}` when governed terms of the pusher's wait for review |
+
+A list with `since`, empty or not, returns the `position` to send next time.
+With `changes: true`, `names` contains only the objects created since the
+position in the request. Without it, `names` is the whole directory: `since`
+was empty, or the server does not recognise the position. A position is opaque
+to the client. The PostgreSQL store uses a transaction id
+(`context_objects.written_xid`), as it does for the decision ledger, so a write
+that commits late is still listed. An object can be listed twice.
+
+A 200 answer to a write is the push's terms outcome (`venue.PushTermsOutcome`):
+`changeset_id` names the pusher's open change-set for the project and
+`waiting` names every governed term of theirs that waits in it, not only those
+of this batch. The client keeps the latest answer of a sync
+(`contextremote.Remote.WaitingForReview`), and the review page is
+`<server>/<ws>/context/changes/<changeset_id>`. The change-set holds the
+release as one `log.release` operation, `{project_id, ops, changes, digest}`,
+which only the server writes: a client operation of that type is refused.
 
 A read requests at most 200 names and about 6 KiB of query. The response is a
 sequence of frames in name order: a 4-byte big-endian name length, the name, an
@@ -300,6 +486,7 @@ A rejection has a JSON body `{"error": <code>, "message": <sentence>,
 
 | Code | Status | Meaning |
 | --- | --- | --- |
+| `client_too_old` | 426 | the push sends no block bases; update kapi |
 | `governance_moved` | 409 | a compare-and-swap failed; the body contains `component` |
 | `ai_unavailable` | 503 | the AI provider is down; `Retry-After` gives the time to retry |
 | `authorization_pending`, `slow_down`, `expired_token` | 4xx | device-grant polling, as defined in RFC 8628 |
@@ -316,7 +503,10 @@ mismatch, or a preview into the wrong stream kind. These rejections are 400 or
 | returns 404 or 405 to `POST …/tree` | sends the scope in the query |
 | fails the upload grant | uploads through the proxy route |
 | returns no `parts` at init | rejects a push that contains terms or context objects |
+| omits `block_bases` from `parts` | refuses to push content, and names the update the server needs |
+| omits `keeps_ids` for the terms it applied | sends the new concepts and relations again until a pull |
 | returns 404 or 405 to `…/context/objects/read` | reads objects one at a time |
+| returns no `position` for a list with `since` | compares the whole list on every pull |
 | returns 404 to `…/recipe-changes` | treats it as nothing pending |
 | returns 404 to `…/convergence/streams/<s>` | reads the run list instead |
 | omits `ref` | treats the ref as not reported, and never as empty |
