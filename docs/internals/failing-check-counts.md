@@ -1,7 +1,8 @@
 # Failing-check counts: convergence derive and the review deck
 
-Status: design note for a decision. Nothing here is built. Paths were checked
-on `main` at `125587bb7`.
+Status: the founder accepted every recommendation of the proposal on
+2026-12-20. Nothing here is built yet. Paths were checked on `main` at
+`125587bb7`.
 
 Issue #4361 records that, for one stream, a convergence run reported 270
 failing checks and the review deck reported 950. The two numbers count
