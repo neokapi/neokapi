@@ -146,6 +146,18 @@ describe("ConvergenceRunContext AI outage", () => {
   });
 });
 
+describe("ConvergenceRunContext preview with drafting off", () => {
+  it("says the held work waits for main or for drafting to be turned on", () => {
+    render(
+      <ConvergenceRunContext run={makeRun({ state: "parked", stall_reason: "drafting_off" })} />,
+    );
+
+    expect(screen.getByText("Drafting is off")).toBeInTheDocument();
+    expect(screen.getByText(/once the change reaches main/)).toBeInTheDocument();
+    expect(screen.queryByText("Waiting for review")).not.toBeInTheDocument();
+  });
+});
+
 describe("ConvergenceRunContext — needs a person", () => {
   const parked = () => makeRun({ state: "parked", stall_reason: "needs_person" });
 
