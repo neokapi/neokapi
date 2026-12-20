@@ -696,9 +696,9 @@ async function ensureRunnableProject(ws: string, pid: string, token: string): Pr
 /**
  * The project the project-screens walk opens (record-desktop.ts
  * bowrainProjectScreensWalk). A checkout connects it with
- * `kapi share --via server`, sends its files with `kapi push`, and keeps its
- * context on the server through the bowrain context backend, so the Overview and
- * Rules read a ledger a checkout wrote.
+ * `kapi init --server`, sends its files with `kapi push`, and keeps its
+ * context on the server the `server:` block names, so the Overview and Rules
+ * read a ledger a checkout wrote.
  *
  * The recipe's id is fixed: the server keeps the id a connecting recipe sends
  * and answers a second connect with the project it already holds, which is
@@ -877,9 +877,12 @@ function openCheckout(tokens: { alice: string; bob: string }): Checkout {
     GIT_CONFIG_KEY_0: "user.name",
   };
   const kapi = async (args: string[], actor: CheckoutActor = "alice"): Promise<string> => {
+    // Bob works from a data root of his own: the server ties a workspace's
+    // writer id to the account that first pushes under it.
     const signedIn = {
       KAPI_SERVER_TOKEN: actor === "bob" ? tokens.bob : tokens.alice,
       GIT_CONFIG_VALUE_0: actor === "bob" ? BOB.name : ALICE.name,
+      ...(actor === "bob" ? { KAPI_DATA_DIR: path.join(root, "data-bob") } : {}),
     };
     const env: NodeJS.ProcessEnv =
       actor === "agent"
@@ -900,7 +903,7 @@ function openCheckout(tokens: { alice: string; bob: string }): Checkout {
   return { dir, kapi, dispose: () => fs.rmSync(root, { recursive: true, force: true }) };
 }
 
-/** The recipe the checkout starts from; `kapi share --via server` adds the `server:` block. */
+/** The recipe the checkout starts from; `kapi init --server` adds the `server:` block. */
 function screensRecipe(): string {
   return [
     "version: v1",
@@ -962,8 +965,10 @@ async function settleScreensContext(co: Checkout): Promise<void> {
   if (keptBySeed(ops, SCREENS_IDENTITY, keep.id)) {
     console.log(`  · "${SCREENS_KEPT.term}" already kept by ${SCREENS_IDENTITY.person}`);
   } else {
-    // Alice's sync sends the notes; Bob's sends his keep.
+    // Alice's sync sends the notes; Bob's reads them, and his next sends his
+    // keep.
     await co.kapi(["context", "sync"]);
+    await co.kapi(["context", "sync"], "bob");
     await co.kapi(["context", "review", "--keep", keep.id], "bob");
     console.log(`  · kept "${SCREENS_KEPT.term}" as ${SCREENS_IDENTITY.person}`);
   }
@@ -1003,15 +1008,11 @@ async function ensureScreensProject(
       fs.writeFileSync(path.join(co.dir, rel), body);
     }
     fs.writeFileSync(path.join(co.dir, "kapi.yaml"), screensRecipe());
-    await co.kapi(["share", "--via", "server", BASE]);
+    await co.kapi(["init", `--server=${BASE}`, `--workspace=${ws}`]);
     const recipe = fs.readFileSync(path.join(co.dir, "kapi.yaml"), "utf8");
+    // The `server:` block is what keeps the project's context on the server.
     if (!recipe.includes(`/${ws}/${pid}`)) {
-      throw new Error(`screens project: kapi share connected another place than ${ws}/${pid}:\n${recipe}`);
-    }
-    // `kapi share --via server` writes `context: {backend: server}`, so the
-    // project's context is already kept on the server.
-    if (!/^context:/m.test(recipe)) {
-      throw new Error(`screens project: kapi share left the context off the server:\n${recipe}`);
+      throw new Error(`screens project: kapi init connected another place than ${ws}/${pid}:\n${recipe}`);
     }
     console.log(`  · checkout connected to ${BASE}/${ws}/${pid}`);
     await co.kapi(["push"]);

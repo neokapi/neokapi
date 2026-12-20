@@ -1,11 +1,15 @@
 package localblob
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/neokapi/neokapi/bowrain/storage/staging"
 	"github.com/neokapi/neokapi/core/storage"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -196,3 +200,58 @@ func TestUploadSessionsStayInsideTheStore(t *testing.T) {
 
 // Verify Store implements BlobStore interface.
 var _ storage.BlobStore = (*Store)(nil)
+
+// A staging key stores its content under staging/<owner>/<digest> inside the
+// store, and only for content whose SHA-256 is the digest. A key of any other
+// shape under staging/ is refused before it reaches the filesystem.
+func TestStagingKeys(t *testing.T) {
+	dir := t.TempDir()
+	s, err := New(dir)
+	require.NoError(t, err)
+	ctx := t.Context()
+	data := []byte("staged chunk")
+	sum := sha256.Sum256(data)
+	digest := hex.EncodeToString(sum[:])
+	key := staging.ChunkKey("ws-a", "p-1", digest)
+
+	ref, err := s.Upload(ctx, data, storage.UploadOptions{Key: key})
+	require.NoError(t, err)
+	assert.Equal(t, key, ref.Key)
+	assert.FileExists(t, filepath.Join(dir, "staging", staging.Owner("ws-a", "p-1"), digest))
+	held, err := s.Exists(ctx, key)
+	require.NoError(t, err)
+	assert.True(t, held)
+	held, err = s.Exists(ctx, digest)
+	require.NoError(t, err)
+	assert.False(t, held, "the staged chunk is not stored under its bare digest")
+	rc, err := s.Download(ctx, key)
+	require.NoError(t, err)
+	got, err := io.ReadAll(rc)
+	require.NoError(t, err)
+	require.NoError(t, rc.Close())
+	assert.Equal(t, data, got)
+
+	_, err = s.Upload(ctx, []byte("other bytes"), storage.UploadOptions{Key: key})
+	require.ErrorIs(t, err, errBadKey, "content whose digest the key does not name is refused")
+
+	owner := staging.Owner("ws-a", "p-1")
+	for _, bad := range []string{
+		"staging/../" + digest,
+		"staging/" + owner + "/" + digest + "/x",
+		"staging/ws-a/" + digest,
+		"staging/" + owner + "/../" + digest,
+	} {
+		_, err := s.Upload(ctx, data, storage.UploadOptions{Key: bad})
+		require.ErrorIs(t, err, errBadKey, "upload %q", bad)
+		held, err := s.Exists(ctx, bad)
+		require.NoError(t, err, "exists %q", bad)
+		assert.False(t, held, "exists %q", bad)
+		_, err = s.Download(ctx, bad)
+		require.Error(t, err, "download %q", bad)
+	}
+
+	require.NoError(t, s.Delete(ctx, key))
+	held, err = s.Exists(ctx, key)
+	require.NoError(t, err)
+	assert.False(t, held)
+}

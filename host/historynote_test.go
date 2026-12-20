@@ -10,6 +10,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gopkg.in/yaml.v3"
 
 	"github.com/neokapi/neokapi/core/project"
 )
@@ -46,7 +47,9 @@ func historyNotPulledIn(t *testing.T, recipe string) bool {
 // say so in one line naming kapi context sync.
 func TestUpAndStatus_SayWhenTheTranslationsHaveNoRecordedHistory(t *testing.T) {
 	a, cmd, recipe := newFlowProjectWith(t, project.MaterializeManual, func(p *project.KapiProject) {
-		p.Context = &project.ContextBackend{Backend: project.ContextBackendVenue}
+		var block yaml.Node
+		require.NoError(t, yaml.Unmarshal([]byte("url: https://bowrain.example/acme/p123\n"), &block))
+		p.Extras = map[string]yaml.Node{"server": *block.Content[0]}
 	})
 	root := filepath.Dir(recipe)
 

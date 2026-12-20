@@ -13,8 +13,7 @@ import (
 )
 
 // NewUpCmd creates `kapi up`: bring the project up to date.
-// It is the porcelain home of the kapi loop (the convergence model, issue
-// #1078 C1): the recipe is the desired state, and `up` runs the project's
+// The recipe is the desired state, and `up` runs the project's
 // default flow over all content across every target language, looping until
 // every gated scope ships or waits for review. It reuses the same engine
 // as the no-argument `kapi run` (RunDefaultFlowConverge), with until-gate
@@ -25,8 +24,9 @@ import (
 // dispatched to the plugin that provides the hidden `server-up` plumbing
 // (kapi-bowrain): push, converge on the server, stream progress, pull
 // results. With no such plugin the command fails, unless --local asks for the
-// run on this machine. A recipe that binds none runs locally via ExecuteUp. The resolved venue
-// is printed up front whenever a bound venue makes the choice ambiguous.
+// run on this machine. A recipe that binds none runs locally via ExecuteUp. The
+// resolved venue is printed up front whenever a bound venue makes the choice
+// ambiguous.
 func NewUpCmd(a *App) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "up",
@@ -182,6 +182,9 @@ func runUpWithVenue(a *App, cmd *cobra.Command, projectPath string) error {
 			}
 		}
 		printUpVenue(a, cmd, local, dec.ServerURL)
+		if notice := pluginhost.NoContextExchangeNotice(dec.Route.Plugin); notice != "" {
+			fmt.Fprintln(cmd.ErrOrStderr(), notice)
+		}
 		return pluginhost.ExecPluginCommand(cmd.Context(), dec.Route, forwardedFlagArgs(cmd.Flags(), "server"))
 	}
 

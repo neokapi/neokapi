@@ -22,6 +22,14 @@ var (
 
 	// ErrInviteNotFound is an invitation that is not one of the workspace's.
 	ErrInviteNotFound = errors.New("invite not found")
+
+	// ErrLastOwner is returned by UpdateRole and RemoveMember when the change
+	// would leave the workspace with no owner.
+	ErrLastOwner = errors.New("the workspace must keep an owner")
+
+	// ErrOwnerOnly is returned by UpdateRole and RemoveMember when a caller who
+	// is not an owner would make an owner or change or remove one.
+	ErrOwnerOnly = errors.New("only an owner can make or change an owner")
 )
 
 // AuthStore persists users, workspaces, and membership data.
@@ -55,8 +63,10 @@ type AuthStore interface {
 
 	// Membership
 	AddMember(ctx context.Context, workspaceID, userID string, role platauth.Role) error
-	RemoveMember(ctx context.Context, workspaceID, userID string) error
-	UpdateRole(ctx context.Context, workspaceID, userID string, role platauth.Role) error
+	// RemoveMember and UpdateRole take byOwner, whether the caller is an owner
+	// of the workspace: only an owner makes an owner or changes or removes one.
+	RemoveMember(ctx context.Context, workspaceID, userID string, byOwner bool) error
+	UpdateRole(ctx context.Context, workspaceID, userID string, role platauth.Role, byOwner bool) error
 	ListMembers(ctx context.Context, workspaceID string) ([]*platauth.Membership, error)
 	GetMembership(ctx context.Context, workspaceID, userID string) (*platauth.Membership, error)
 

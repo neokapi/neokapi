@@ -34,7 +34,8 @@ Two kinds of data live outside the repository.
 
 - **Project context** includes terms, content memory, voice profiles and
   decisions. Checkouts that use the same project identity and local workspace
-  share it. `kapi context sync` exchanges changes with the configured backend.
+  share it. For a connected project, `kapi pull`, `kapi push` and `kapi up`
+  exchange it with the server.
 - **Checkout state** includes the working copy of extracted content and sync
   state. `kapi state path` prints the directory under the local data root.
 
@@ -166,37 +167,32 @@ When the project's context is stored on Bowrain, every checkout and every teamma
 reads the same terms, kept and dropped suggestions, and decisions. In the
 browser and in Bowrain Desktop, Rules shows that record (see
 [Overview, Reader and Rules](/server/project-overview)). From the command line,
-`kapi context sync` keeps it in step with the Bowrain project the `server:`
-block connects to.
+`kapi pull`, `kapi push` and `kapi up` keep it in step with the Bowrain project
+the `server:` block connects to. `kapi context sync` does the same without the
+content.
 
-`kapi push` sends the same record. Each push sends the operations Bowrain
+Each push sends the operations Bowrain
 doesn't have yet, beside the content, the collections and your terms edits.
 Bowrain stores all of them together or none of them, so a rejected rule never
 leaves half a push on the server. The push report has one line for each part.
 
-A connected project can move existing local context to its workspace
-with `kapi share --via server`. The connection and the choice of backend
-then look like this.
+`kapi init --server` connects a project, and the first sync after it sends
+the context the machine holds to the workspace. The recipe then looks like
+this.
 
 ```yaml
-context:
-  backend: server
 server:
   url: https://app.bowrain.cloud/my-team/abc123
 ```
 
-A recipe with a `server:` block and no `context:` block stores its context on
-Bowrain too. A recipe that connects to Bowrain and sets `backend: local`
-keeps its context on the machine: `kapi share` reports the split, and a sync
-is refused, with the command that moves the context,
-`kapi share --via server`. Content and context stay together, so reviewers read the same terms and rules the
-project's agents recorded.
+A recipe with a `server:` block stores its context on Bowrain. Content and
+context stay together, so reviewers read the same terms and rules the
+project's agents recorded. A recipe that still holds a `context:` block fails
+to load, with a message that says to remove it.
 
-The `context:` block takes no other field for this backend. The project comes
-from `server.url`, and the URL must point to a workspace project
-(`<server>/<workspace>/<project-id>`). A project has one context, so every
-stream reads the same one. A recipe that sets the `server` backend without a
-`server:` block is rejected, with the block to add.
+The project comes from `server.url`, and the URL must point to a workspace
+project (`<server>/<workspace>/<project-id>`). A project has one context, so
+every stream reads the same one.
 
 The sync signs in as the person `kapi auth login` stored, or in CI with
 `KAPI_SERVER_TOKEN` and `KAPI_SERVER_URL` together. The sign-in is sent
@@ -207,7 +203,7 @@ URL must use `https://`, except for a server on `localhost`. Reading the
 context needs view access to the
 project; sharing changes back needs permission to manage terms.
 `KAPI_SERVER_PROJECT_URL` points the context at another project, as it does for
-`kapi push`. `kapi share` calls this location *Managed on Bowrain*.
+`kapi push`. Kapi Desktop calls this location *Managed on Bowrain*.
 
 ### Settings a push carries {#settings-a-push-carries}
 

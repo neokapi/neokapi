@@ -277,3 +277,45 @@ func TestStoreViewRelationsFollowStreamAndProject(t *testing.T) {
 		})
 	}
 }
+
+// TestVisibleStoreView: a reader's view of the store holds the concepts of the
+// whole workspace and those limited to a project the reader may view, at
+// least one of them; a concept limited only to projects the reader may not
+// view is absent from every read.
+func TestVisibleStoreView(t *testing.T) {
+	for _, backend := range backends {
+		t.Run(backend.name, func(t *testing.T) {
+			ctx := t.Context()
+			tb := backend.open(t)
+			add := func(cid, text string, projects ...string) {
+				cp := termtypes.Concept{ID: cid, Terms: []termtypes.Term{{Text: text, Locale: "en", Status: model.TermPreferred}}}
+				termscope.Limit(&cp, projects...)
+				require.NoError(t, tb.AddConcept(ctx, cp))
+			}
+			add("c-all", "dashboard")
+			add("c-a", "flowgraph", "proj-a")
+			add("c-hidden", "workbench", "proj-hidden")
+			add("c-both", "pipeline", "proj-a", "proj-hidden")
+			require.NoError(t, tb.AddRelation(ctx, termtypes.ConceptRelation{ID: "r-h", SourceID: "c-a", TargetID: "c-hidden", RelationType: graph.LabelRelated}))
+
+			v := termscope.VisibleStoreView(tb, func(p string) bool { return p == "proj-a" })
+			all, err := v.Concepts(ctx)
+			require.NoError(t, err)
+			var ids []string
+			for _, cp := range all {
+				ids = append(ids, cp.ID)
+			}
+			assert.ElementsMatch(t, []string{"c-all", "c-a", "c-both"}, ids)
+			_, ok, err := v.GetConcept(ctx, "c-hidden")
+			require.NoError(t, err)
+			assert.False(t, ok)
+			found, total, err := v.Search(ctx, "", "", "", 0, 10)
+			require.NoError(t, err)
+			assert.Equal(t, 3, total)
+			assert.Len(t, found, 3)
+			rels, err := v.RelationsOf(ctx, "c-a", nil)
+			require.NoError(t, err)
+			assert.Empty(t, rels, "a relation to a hidden concept is hidden")
+		})
+	}
+}

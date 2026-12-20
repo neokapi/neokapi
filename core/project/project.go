@@ -187,12 +187,6 @@ type KapiProject struct {
 	// form (`requires: [bowrain]`) is rejected with an actionable error.
 	Requires RequiresMap `yaml:"requires,omitempty" json:"requires,omitempty"`
 
-	// Context says where the project's context is shared: on this machine
-	// only (the default), or through the Bowrain project the recipe connects
-	// to, which every checkout pulls from and pushes to. See
-	// contextbackend.go.
-	Context *ContextBackend `yaml:"context,omitempty" json:"context,omitempty"`
-
 	// Extras captures any top-level YAML keys the framework does not know
 	// about. Platform layers decode their own typed schema
 	// from here at load time and re-encode on save. Round-tripping a recipe
@@ -1566,8 +1560,8 @@ func (p *KapiProject) validate(opts LoadOptions) error {
 	if err := p.validateFlowsDir(); err != nil {
 		return err
 	}
-	if err := p.Context.Validate(); err != nil {
-		return err
+	if _, held := p.Extras["context"]; held {
+		return ErrContextBlock
 	}
 	for _, key := range sortedKeys(p.Extras) {
 		if replacement, retired := retiredProjectKeys[key]; retired {

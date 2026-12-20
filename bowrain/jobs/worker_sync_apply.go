@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sort"
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/storage/blobverify"
+	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/model"
 	pb "github.com/neokapi/neokapi/core/proto/sync/v1"
 	"github.com/neokapi/neokapi/core/ref"
@@ -35,7 +37,18 @@ type stagedGroup struct {
 	ItemName string
 	Blocks   []*model.Block
 	Meta     *pb.SyncItemMeta
+	// expected are the hashes the producer read for the rows its blocks
+	// replace (checkExpectedHashes).
+	expected []expectedHash
+	// declared are the property keys the producer's readers record
+	// (keepUndeclaredProperties).
+	declared []string
 }
+
+// expectedHash is the content hash a producer read for one row, with the two
+// ways a pushed block names its row: the row id a pull handed it, and the key
+// the store files the row under (syncBlockKey).
+type expectedHash struct{ rowID, key, hash string }
 
 // stagePush turns the manifest's chunks into groups ready to write, or fails
 // having written nothing. Every failure marks the job failed with the reason,
@@ -47,6 +60,7 @@ func stagePush(
 	manifest *syncPushManifest,
 	projectID, stream string,
 	itemMetas map[string]*pb.SyncItemMeta,
+	chunkKey func(hash string) string,
 ) ([]stagedGroup, error) {
 	var staged []stagedGroup
 
@@ -62,7 +76,7 @@ func stagePush(
 		// never uploaded under that digest. Bytes that do not match are removed
 		// (only that object, never a correct copy written since), so the next
 		// push uploads the chunk again instead of failing on it every time.
-		chunkData, err := blobverify.Read(ctx, deps.BlobStore, chunkRef.Hash)
+		chunkData, err := blobverify.Read(ctx, deps.BlobStore, chunkKey(chunkRef.Hash))
 		if errors.Is(err, blobverify.ErrContentMismatch) {
 			markJobFailed(ctx, deps, job.ID,
 				fmt.Sprintf("chunk %d content does not match its hash", chunkRef.Index))
@@ -90,7 +104,7 @@ func stagePush(
 
 		switch chunk.ContentType {
 		case "blocks":
-			groups, err := stageBlockChunk(ctx, deps, &chunk, projectID, stream, itemMetas, manifest.BlockPropertyKeys)
+			groups, err := stageBlockChunk(&chunk, itemMetas, manifest.BlockPropertyKeys)
 			if err != nil {
 				markJobFailed(ctx, deps, job.ID, err.Error())
 				return nil, err
@@ -115,60 +129,20 @@ func stagePush(
 	return staged, nil
 }
 
-// stageBlockChunk decodes one blocks chunk into per-item groups, having checked
-// every expectation the payload carries about the state it was built against.
+// stageBlockChunk decodes one blocks chunk into per-item groups. What the
+// payload expects of the stored rows is checked on the push's transaction
+// (checkExpectedHashes, keepUndeclaredProperties), under the stream's lock, so
+// a web edit made after staging is seen.
 func stageBlockChunk(
-	ctx context.Context,
-	deps *WorkerDeps,
 	chunk *pb.SyncChunk,
-	projectID, stream string,
 	itemMetas map[string]*pb.SyncItemMeta,
 	declaredProperties []string,
 ) ([]stagedGroup, error) {
-	// Check expected_hash conflict detection (optimistic concurrency). A block
-	// that came out of this store names its row directly: sb.Id is the stored
-	// row id, which a pull handed the client. A block read from a local file
-	// carries its durable identity in sb.Name (source_id, the structural name).
-	// Both joins are checked. A match on the row id alone finds nothing for a
-	// block keyed by its durable identity, and a match on the durable key alone
-	// would orphan every hash a pull-based editor holds. One stored-block load
-	// per item.
-	type expectedRef struct{ byRowID, byKey, hash string }
-	conflictItems := map[string][]expectedRef{}
+	expected := map[string][]expectedHash{}
 	for _, sb := range chunk.Blocks {
-		if sb.ExpectedHash == "" {
-			continue
-		}
-		conflictItems[sb.ItemName] = append(conflictItems[sb.ItemName],
-			expectedRef{byRowID: sb.Id, byKey: sb.Name, hash: sb.ExpectedHash})
-	}
-	for itemName, expected := range conflictItems {
-		storedRows, err := deps.ContentStore.GetBlocks(ctx, store.BlockQuery{
-			ProjectID: projectID, Stream: stream, ItemName: itemName,
-		})
-		if err != nil {
-			continue // The item does not exist yet, so there is no conflict.
-		}
-		byRowID := map[string]string{}
-		byKey := map[string]string{}
-		for _, row := range storedRows {
-			byRowID[row.ID] = row.ContentHash
-			if row.SourceID != "" {
-				byKey[row.SourceID] = row.ContentHash
-			}
-		}
-		for _, exp := range expected {
-			current, found := byRowID[exp.byRowID]
-			if !found && exp.byKey != "" {
-				current, found = byKey[exp.byKey]
-			}
-			if !found {
-				continue // The block does not exist yet, so there is no conflict.
-			}
-			if current != exp.hash {
-				return nil, fmt.Errorf("conflict on block %s in %s: expected hash %s but current is %s",
-					exp.byRowID, itemName, exp.hash, current)
-			}
+		if sb.ExpectedHash != "" {
+			expected[sb.ItemName] = append(expected[sb.ItemName],
+				expectedHash{rowID: sb.Id, key: syncBlockKey(sb), hash: sb.ExpectedHash})
 		}
 	}
 
@@ -195,14 +169,12 @@ func stageBlockChunk(
 
 	groups := make([]stagedGroup, 0, len(names))
 	for _, itemName := range names {
-		blocks := itemGroups[itemName]
-		if itemName != "" {
-			keepUndeclaredProperties(ctx, deps, projectID, stream, itemName, blocks, declaredProperties)
-		}
 		groups = append(groups, stagedGroup{
 			ItemName: itemName,
-			Blocks:   blocks,
+			Blocks:   itemGroups[itemName],
 			Meta:     itemMetas[itemName],
+			expected: expected[itemName],
+			declared: declaredProperties,
 		})
 	}
 	return groups, nil
@@ -254,6 +226,7 @@ func applyStagedPush(
 	// of it, and an assertion made after them compares the client's ref with a
 	// ledger the push itself changed.
 	var held []venue.UnitDecision
+	var verdicts []venue.VerdictTime
 	if len(decisions) > 0 {
 		var herr error
 		if held, herr = tx.ListUnitDecisions(ctx, projectID, stream); herr != nil {
@@ -276,23 +249,36 @@ func applyStagedPush(
 		return nil, err
 	}
 	out.Renamed = len(plan.Renames)
+	decisions, writes = plan.followMoves(declared, decisions, writes)
 
-	// A file that moved takes its decisions with it, under the path this push
-	// names them by. The governance below and the upsert ask which verdicts the
-	// platform holds for what the push carries, so they ask the ledger as it
-	// stands now.
-	if held != nil && out.Renamed > 0 {
-		var err error
+	// Then the files that came back, for the same reason: their blocks belong
+	// to the rows that hold their translations.
+	returned, moved, err := plan.applyReturns(ctx, tx, projectID, stream, staged)
+	if err != nil {
+		return nil, err
+	}
+	out.Returned = returned
+
+	// A file that moved or came back takes its decisions with it, under the
+	// path and the keys this push names them by. The governance below and the
+	// upsert ask which verdicts the platform holds for what the push carries,
+	// so they ask the ledger as it stands now.
+	if held != nil && (moved || out.Renamed > 0) {
 		if held, err = tx.ListUnitDecisions(ctx, projectID, stream); err != nil {
 			return nil, fmt.Errorf("read the decision ledger: %w", err)
 		}
 	}
 
-	// The gate judges by the rows and the ledger as they stand on this
-	// transaction, with the moved files at their new paths. A translation or a
-	// decision that changed since the gate was prepared can need an answer it
-	// does not have.
-	if err := gov.judgeBy(ctx, tx, projectID, stream, staged, decisions, held); err != nil {
+	// What the producer read of the rows its blocks replace is compared with
+	// what the venue holds now, on this transaction, under the stream's lock:
+	// a web edit made since the push was staged is seen here.
+	if err := checkStoredRows(ctx, tx, projectID, stream, staged); err != nil {
+		return nil, err
+	}
+
+	// The gate judges the push from what the venue holds now, on this
+	// transaction: every file has moved and returned, under the stream's lock.
+	if err := gov.judge(ctx, tx, projectID, stream, staged, decisions, writes); err != nil {
 		return nil, err
 	}
 
@@ -310,7 +296,7 @@ func applyStagedPush(
 	// keep.
 	// A verdict the venue recorded after the producer read the unit stands
 	// against the pushed one, before the gate judges what remains.
-	decisions, err := gov.keepNewerVerdicts(ctx, tx, projectID, stream, staged, decisions, held)
+	decisions, err = gov.keepNewerVerdicts(ctx, tx, projectID, stream, staged, decisions, held)
 	if err != nil {
 		return nil, err
 	}
@@ -358,6 +344,12 @@ func applyStagedPush(
 		// carried is never offered back as approved.
 	}
 
+	for _, name := range out.Returned {
+		if !slices.Contains(out.ItemNames, name) {
+			out.ItemNames = append(out.ItemNames, name)
+		}
+	}
+
 	// Removals land after every chunk's blocks, and inside the same
 	// transaction. A push is chunked, so no single chunk knows an item's whole
 	// content: pruning against one would delete everything the others carried.
@@ -381,11 +373,9 @@ func applyStagedPush(
 	// And then the items the declaration does not mention at all. Last, so an
 	// item this push emptied is removed for what the declaration says rather
 	// than for the order two statements ran in.
-	removed, err := plan.applyRemovals(ctx, tx, projectID, stream)
-	if err != nil {
+	if out.Retired, err = plan.applyRemovals(ctx, tx, projectID); err != nil {
 		return nil, err
 	}
-	out.Removed = removed
 
 	// The decisions ledger settles last, so decisions that arrived with the
 	// content they judge can resolve their rows and project their status. The
@@ -397,11 +387,12 @@ func applyStagedPush(
 		// and nothing more, so the venue records that the translation exists
 		// without recording an approval nobody was entitled to give.
 		decisions = gov.vetDecisions(held, decisions)
-		applied, derr := tx.UpsertUnitDecisions(ctx, projectID, stream, decisions)
+		applied, stamped, derr := tx.RecordPushedDecisions(ctx, projectID, stream, decisions)
 		if derr != nil {
 			return nil, derr
 		}
 		out.Decisions = applied
+		verdicts = stamped
 		// A rejection the push recorded owes its unit a new draft, as one made
 		// in the editor does, so it clears the platform's draft mark in this
 		// same transition.
@@ -446,6 +437,12 @@ func applyStagedPush(
 		return nil, err
 	}
 	out.Governance = gov.report()
+	// The time each written record's verdict holds now goes back with the
+	// report, so the producer names it in its next push.
+	if len(verdicts) > venue.VerdictTimeLimit {
+		verdicts, out.Governance.VerdictsTruncated = verdicts[:venue.VerdictTimeLimit], true
+	}
+	out.Governance.Verdicts = verdicts
 	return out, nil
 }
 
@@ -460,7 +457,10 @@ type pushOutcome struct {
 	// lists them.
 	Pruned    int
 	ItemNames []string
-	Removed   int
+	// Retired names the items whose file the source no longer has, and
+	// Returned the retired items whose file is back.
+	Retired   []string
+	Returned  []string
 	Renamed   int
 	Decisions int
 	// Writes is how many edition writes described a translation the venue
@@ -523,8 +523,15 @@ func recordDeclaredOrder(
 	return nil
 }
 
-// changedBlocks reports whether the transition wrote or pruned a block.
-func (o *pushOutcome) changedBlocks() bool { return o.Stored > 0 || o.Pruned > 0 }
+// changedBlocks reports whether the transition wrote or pruned a block, or
+// brought an item's blocks back.
+func (o *pushOutcome) changedBlocks() bool {
+	return o.Stored > 0 || o.Pruned > 0 || len(o.Returned) > 0
+}
+
+// changedHeld reports whether the transition changed which blocks the stream
+// holds, which is what the cached diff of the stream is taken from.
+func (o *pushOutcome) changedHeld() bool { return o.changedBlocks() || len(o.Retired) > 0 }
 
 // stagedItemRow is the item row a group writes, with its collection binding
 // resolved against this transition's own writes.
@@ -591,4 +598,81 @@ func stagedItemRow(ctx context.Context, tx store.PushApplier, projectID, stream 
 		"item", g.ItemName, "collection", g.Meta.Collection,
 		"error", err, "default_collection_error", fbErr)
 	return item
+}
+
+// syncBlockKey is the key the store files a pushed block's row under
+// (source_id): the block's resolved unit, else its structural name, else its
+// id, as convergence.BlockKey reads them from the decoded block.
+func syncBlockKey(sb *pb.SyncBlock) string {
+	return convergence.BlockKey(&model.Block{ID: sb.Id, Name: sb.Name, Key: sb.Unit})
+}
+
+// checkStoredRows reads, once per item, the rows the push's blocks replace,
+// once every file has moved and returned. It refuses the push when a block's
+// expected hash is not the row's (checkExpectedHashes), and gives each block
+// the stored properties the push does not declare (keepUndeclaredProperties).
+// A block of no item names its row by id alone.
+func checkStoredRows(ctx context.Context, tx store.PushApplier, projectID, stream string, staged []stagedGroup) error {
+	held := map[string][]*venue.StoredBlock{}
+	for _, g := range staged {
+		if g.ItemName == "" && len(g.expected) == 0 {
+			continue
+		}
+		rows, read := held[g.ItemName]
+		if !read || g.ItemName == "" {
+			q := store.BlockQuery{ProjectID: projectID, Stream: stream, ItemName: g.ItemName}
+			if g.ItemName == "" {
+				q.IDs = make([]string, len(g.expected))
+				for i, exp := range g.expected {
+					q.IDs[i] = exp.rowID
+				}
+				q.Limit = len(q.IDs)
+			}
+			var err error
+			if rows, err = tx.GetBlocks(ctx, q); err != nil {
+				return fmt.Errorf("read the stored rows of %q: %w", g.ItemName, err)
+			}
+			held[g.ItemName] = rows
+		}
+		if err := checkExpectedHashes(g, rows); err != nil {
+			return err
+		}
+		if g.ItemName != "" {
+			keepUndeclaredProperties(rows, g.Blocks, g.declared)
+		}
+	}
+	return nil
+}
+
+// checkExpectedHashes refuses the push when a block names a hash the venue no
+// longer holds for its row (optimistic concurrency). A block that came out of
+// this store names its row directly: its id is the stored row id, which a pull
+// handed the client. A block read from a local file carries the key the store
+// files as source_id. Both joins are checked. A match on the row id alone
+// finds nothing for a block read from a file, and a match on the key alone
+// would orphan every hash a pull-based editor holds. A row the venue does not
+// hold yet is no conflict.
+func checkExpectedHashes(g stagedGroup, rows []*venue.StoredBlock) error {
+	if len(g.expected) == 0 {
+		return nil
+	}
+	byRowID := map[string]string{}
+	byKey := map[string]string{}
+	for _, row := range rows {
+		byRowID[row.ID] = row.ContentHash
+		if row.SourceID != "" && g.ItemName != "" {
+			byKey[row.SourceID] = row.ContentHash
+		}
+	}
+	for _, exp := range g.expected {
+		current, found := byRowID[exp.rowID]
+		if !found && exp.key != "" {
+			current, found = byKey[exp.key]
+		}
+		if found && current != exp.hash {
+			return fmt.Errorf("conflict on block %s in %s: expected hash %s but current is %s",
+				exp.rowID, g.ItemName, exp.hash, current)
+		}
+	}
+	return nil
 }

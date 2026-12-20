@@ -10,6 +10,7 @@ import (
 
 	"github.com/labstack/echo/v5"
 	"github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
 )
 
@@ -66,12 +67,15 @@ func (s *Server) HandleCreateAnonymousProject(c *echo.Context) error {
 				"a project with this id already exists on this server; sign in and connect to it with --project")
 		}
 	}
-	projectID, claimToken, err := s.Services.Auth.CreateAnonymousProject(ctx, req.ID, req.Name, req.DefaultSourceLanguage, req.TargetLanguages)
-	if err != nil {
-		return serverErr(c, err)
+	// The content project is created first: its id is the project's primary
+	// key, so a project created under the same id since the check above
+	// refuses this one, and no claim token is minted for a project someone
+	// else holds. A claim token exists only for a project this request
+	// created, and a failed token insert removes that project again.
+	projectID := req.ID
+	if projectID == "" {
+		projectID = id.New()
 	}
-
-	// Also create the project in the content store so blocks can reference it.
 	contextKey := req.ContextKey
 	if s.Services.Project != nil {
 		targetLocales := make([]model.LocaleID, len(req.TargetLanguages))
@@ -86,9 +90,23 @@ func (s *Server) HandleCreateAnonymousProject(c *echo.Context) error {
 			TargetLanguages:       targetLocales,
 		}
 		if err := s.Services.Project.CreateProject(ctx, p); err != nil {
+			if _, gerr := s.Services.Project.GetProject(ctx, projectID); gerr == nil {
+				return apiErr(c, http.StatusConflict,
+					"a project with this id already exists on this server; sign in and connect to it with --project")
+			}
 			return serverErr(c, fmt.Errorf("create content project: %w", err))
 		}
 		contextKey = p.ContextKey
+	}
+
+	_, claimToken, err := s.Services.Auth.CreateAnonymousProject(ctx, projectID, req.Name, req.DefaultSourceLanguage, req.TargetLanguages)
+	if err != nil {
+		if s.Services.Project != nil {
+			if derr := s.Services.Project.DeleteProject(context.WithoutCancel(ctx), projectID); derr != nil {
+				slog.ErrorContext(ctx, "could not remove the project of a failed anonymous create", "project", projectID, "error", derr)
+			}
+		}
+		return serverErr(c, err)
 	}
 
 	// Send claim email if email is provided and SMTP is configured. The send is
@@ -150,6 +168,14 @@ func (s *Server) HandleClaimProject(c *echo.Context) error {
 	projectID, wsSlug, err := s.Services.Auth.ClaimProject(ctx, userID, req.ClaimToken)
 	if err != nil {
 		return apiErr(c, http.StatusBadRequest, err.Error())
+	}
+
+	// The member who redeemed the claim takes over the writer ids its claim
+	// token pushed under.
+	if writers, ok := store.ContextWriters(s.ContentStore); ok {
+		if err := writers.RecordClaimRedeemer(ctx, projectID, userID); err != nil {
+			return serverErr(c, err)
+		}
 	}
 
 	// Associate the project with the workspace in the content store.

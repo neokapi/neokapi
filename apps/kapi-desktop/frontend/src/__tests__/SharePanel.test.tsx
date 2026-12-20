@@ -16,8 +16,6 @@ import { api } from "../hooks/useApi";
 import {
   VENUE_NEVER_SYNCED_VIEW,
   VENUE_PUSHES_WAITING_VIEW,
-  VENUE_SPLIT_ERROR,
-  VENUE_SPLIT_VIEW,
   VENUE_UNREACHABLE,
   VENUE_UNREACHABLE_VIEW,
   VENUE_VIEW,
@@ -81,7 +79,6 @@ describe("the rungs a project has reached", () => {
   it("are this Mac always, and Bowrain's once connected", () => {
     expect(reachedRungs(LOCAL_VIEW)).toEqual({ machine: true, server: false });
     expect(reachedRungs(VENUE_VIEW)).toEqual({ machine: true, server: true });
-    expect(reachedRungs(VENUE_SPLIT_VIEW)).toEqual({ machine: true, server: true });
   });
 
   it("names a Bowrain project by its URL's path", () => {
@@ -150,12 +147,10 @@ describe("the Share page", () => {
     expect(primaries()).toEqual([]);
   });
 
-  it("with a place kapi.yaml names and kapi cannot read: the first rung and the error", () => {
+  it("with a kapi.yaml kapi cannot read: the first rung and the error", () => {
     render(<SharePanel tabID="t1" view={BROKEN_PLACE_VIEW} />);
     expect(marked()).toEqual(["machine"]);
-    expect(
-      within(rung("machine")).getByText("The place kapi.yaml names could not be read."),
-    ).toBeInTheDocument();
+    expect(within(rung("machine")).getByText("kapi.yaml could not be read.")).toBeInTheDocument();
     expect(slot("share-view-error", rung("machine"))?.textContent).toBe(BROKEN_PLACE_ERROR);
   });
 
@@ -236,14 +231,6 @@ describe("the Share page", () => {
     ).toBeInTheDocument();
     expect(slot("share-status-error")?.textContent).toBe(VENUE_UNREACHABLE.status?.error);
     expect(primaries()).toEqual(["Sync now"]);
-  });
-
-  it("connected to Bowrain with the context kept on this Mac: the error and its fix, and no sync", () => {
-    render(<SharePanel tabID="t1" view={VENUE_SPLIT_VIEW} />);
-    expect(marked()).toEqual(["server"]);
-    expect(slot("share-view-error", rung("server"))?.textContent).toBe(VENUE_SPLIT_ERROR);
-    expect(slot("share-sync")).toBeNull();
-    expect(primaries()).toEqual([]);
   });
 
   it("managed on Bowrain through a URL with another scheme: offers no link to open", () => {

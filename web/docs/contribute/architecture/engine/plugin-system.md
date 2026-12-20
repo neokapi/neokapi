@@ -114,6 +114,9 @@ identity (`plugin`, `version`, `binary`, `license`, `author`, `homepage`,
 ```
 
 The required fields are `manifest_version`, `plugin`, `version` and `binary`.
+`capabilities.features` optionally names behaviour that an earlier release of
+the plugin lacks. kapi uses it to say what an older plugin leaves undone, and
+ignores a name it does not know.
 The `daemon` block is present only for plugins that declare formats,
 segmenters, comment languages or source connectors (Mode C).
 `manifest.SupportedVersions` lists the manifest-document revisions that a kapi
@@ -202,7 +205,10 @@ optional step to a built-in command.
 - **Extra step.** A contribution owns a set of flags on a built-in
   command. It cannot extend another plugin's command. The set attaches
   together so a conflict cannot leave a partial set or let an existing
-  option trigger the handler. A conflict produces a warning.
+  option trigger the handler. A conflict produces a warning. A string flag
+  in the set can take an optional value (`optional_value`). Given with no
+  `=`, kapi forwards the command's first argument as its value, or an empty
+  value that the handler resolves to its own default.
 
 The built-in action must succeed before an engaged handler runs.
 For example, a setup command can write a local recipe before a

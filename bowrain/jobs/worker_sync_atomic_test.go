@@ -26,7 +26,7 @@ func uploadPush(t *testing.T, deps *WorkerDeps, jobID, projectID string, blocks 
 	chunkData, err := proto.Marshal(chunk)
 	require.NoError(t, err)
 	rawHash := sha256.Sum256(chunkData)
-	_, err = deps.BlobStore.Upload(ctx, chunkData, corestorage.UploadOptions{})
+	_, err = stageChunk(t, ctx, deps, projectID, chunkData)
 	require.NoError(t, err)
 
 	items := []map[string]string{{"name": "en.json", "format": "json"}}

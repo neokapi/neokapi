@@ -18,13 +18,10 @@ assistants suggested and what people decided.
 
 The Overview and Rules read the project's context: the suggestions assistants
 recorded and the decisions people made about them. When that context is stored
-on the server, every checkout of the project reads the same decisions. A workspace
-connection uses the `server` backend by default when the recipe omits
-`context`. You can also name it explicitly.
+on the server, every checkout of the project reads the same decisions. A
+recipe with a `server:` block keeps the context there.
 
 ```yaml
-context:
-  backend: server
 server:
   url: https://app.bowrain.cloud/my-team/abc123
 ```
@@ -36,20 +33,20 @@ server:
     { label: "A teammate", sub: "browser or desktop", role: "annotate" },
   ]}
   messages={[
-    { from: 0, to: 1, label: "send what this machine recorded", detail: "kapi context sync" },
+    { from: 0, to: 1, label: "send what this machine recorded", detail: "kapi push or kapi up" },
     { from: 2, to: 1, label: "decide in Rules", detail: "Keep · Not a rule · Later" },
-    { from: 1, to: 0, label: "read what the team decided", detail: "the next sync" },
+    { from: 1, to: 0, label: "read what the team decided", detail: "the next kapi pull or kapi up" },
   ]}
   caption="Every checkout of the project sends its suggestions to Bowrain and reads back the decisions people made in Rules."
 />
 
 To connect a checkout:
 
-1. `kapi share --via server <server-url>` connects the project, moves its
-   context to Bowrain from wherever it was kept, and syncs. `kapi share` then
-   reports the place as *Managed on Bowrain*.
-2. `kapi context sync` reads what the team decided and sends what this machine
-   recorded.
+1. `kapi init --server` connects the project. Kapi Desktop then reports the
+   place as *Managed on Bowrain*.
+2. `kapi pull` reads what the team decided, `kapi push` sends what this machine
+   recorded, and `kapi up` does both. `kapi context sync` exchanges the context
+   without the content.
 
 The fields and the sign-in rules are in
 [The project model](/cli/project-model#sharing-the-projects-context-on-bowrain).
@@ -119,6 +116,6 @@ filtered to **Assigned to me** when you hold assignments there.
 
 ## Related {#related}
 
-- [The project model](/cli/project-model): the recipe and the `context:` block
+- [The project model](/cli/project-model): the recipe and the `server:` block
 - [Members and roles](/server/members-and-roles): the permissions named above
 - [Review](/server/review): the session and the inbox

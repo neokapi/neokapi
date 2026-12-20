@@ -384,10 +384,12 @@ func (s *Server) HandleUploadFiles(c *echo.Context) error {
 		return err
 	}
 
-	info, err := editorAddFiles(s.boundStreamWait(ctx), s.ContentStore, s.FormatRegistry, pid, streamParam(c), files)
+	gate := uploadGate(c)
+	info, err := editorAddFiles(store.WithImportGate(s.boundStreamWait(ctx), gate), s.ContentStore, s.FormatRegistry, pid, streamParam(c), files)
 	if err != nil {
 		return serverErr(c, err)
 	}
+	info.NotTaken = gate.Kept()
 
 	wsID, _ := c.Get("workspace_id").(string)
 	s.shipInputsChanged(c.Request().Context(), wsID, pid, streamParam(c))
@@ -928,7 +930,7 @@ func (s *Server) HandleGetMemoryEntries(c *echo.Context) error {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
 	}
 	if pid := c.QueryParam("project_id"); pid != "" {
-		if err := s.requireMemoryProject(c, pid); err != nil {
+		if err := s.requireViewableProject(c, pid); err != nil {
 			return err
 		}
 	}
@@ -1008,11 +1010,11 @@ func (s *Server) HandleGetMemoryEntries(c *echo.Context) error {
 	return c.JSON(http.StatusOK, MemorySearchResponse{Entries: infos, TotalCount: total})
 }
 
-// requireMemoryProject answers 404 unless projectID names a project of the
+// requireViewableProject answers 404 unless projectID names a project of the
 // request's workspace, and 403 unless the caller may view its content. It
 // returns nil only when it wrote nothing; after writing a response it returns
 // a non-nil error, so the handler stops.
-func (s *Server) requireMemoryProject(c *echo.Context, projectID string) error {
+func (s *Server) requireViewableProject(c *echo.Context, projectID string) error {
 	if s.ContentStore == nil {
 		_ = c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "content store not configured"})
 		return errAnswered
@@ -1602,4 +1604,12 @@ func (s *Server) addNamedMemoryEntry(c *echo.Context, tm memory.Store, entry mem
 		Error:   "a content-memory entry with this id holds other text; the stored entry is attached",
 		Current: info[0],
 	})
+}
+
+// uploadGate is the import gate of an upload by the caller: they may approve
+// new wording over an approved translation in the languages they review.
+func uploadGate(c *echo.Context) *store.ImportGate {
+	return &store.ImportGate{Reviews: func(locale string) bool {
+		return allowsLanguage(c, platauth.PermReview, locale)
+	}}
 }

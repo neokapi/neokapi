@@ -3305,11 +3305,10 @@ export function SetUnsavedTabs(tabIDs) {
 }
 
 /**
- * ShareView reads the Share page for a tab through the host's `kapi share
- * --status`: the rung, the place, the counts and the last sync, without
- * reaching the place. A tab holding the context alone stands on the first
- * rung, since sharing is named in a recipe and that tab has none. A recipe
- * whose place cannot be read stands there too, with the error beside it.
+ * ShareView reads the Share page for a tab from the recipe and the last
+ * sync, without reaching the server. A tab holding the context alone shows
+ * it on this machine, since sharing is named in a recipe and that tab has
+ * none.
  * @param {string} tabID
  * @returns {$CancellablePromise<$models.ShareView | null>}
  */
@@ -3322,7 +3321,7 @@ export function ShareView(tabID) {
 /**
  * SyncProjectContext pulls what other machines shared through the Bowrain
  * project a tab's recipe connects to, and pushes what this machine recorded:
- * the sync `kapi share` and `kapi context sync` run. A place that cannot be reached returns
+ * the sync `kapi context sync` runs. A place that cannot be reached returns
  * the host's error as it is, with nothing changed here.
  * @param {string} tabID
  * @returns {$CancellablePromise<host$0.ContextSyncResult | null>}

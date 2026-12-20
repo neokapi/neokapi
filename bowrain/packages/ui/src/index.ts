@@ -629,6 +629,7 @@ export type {
   ProjectInfo,
   ProjectReadOptions,
   ProjectItem,
+  NotTakenTranslation,
   SkippedFile,
   UploadFilesResult,
   ConfigResponse,

@@ -22,6 +22,12 @@ without becoming a rule. When the server accepts a governed write it
 records its judgement in the same transaction. Rebuilding a view reads
 that record. It never decides again using the member's current role.
 
+Each workspace writes to the log under a writer id of its own. The first
+account to push under a writer id holds it, and the server records the holder
+in the transaction that stores the push. A push under a writer id that another
+account holds is refused. A writer id that a claim token held passes to the
+member who redeemed the claim.
+
 A workspace combines the terms from its bound projects. A term kept for
 one project has that scope until someone widens it. Voice profiles have
 workspace scope. Project governance stays with its project. This distinction

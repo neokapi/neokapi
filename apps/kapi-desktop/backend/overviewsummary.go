@@ -286,8 +286,8 @@ func (a *App) overviewSteps(ctx context.Context, op *openProject, out *screentyp
 			}
 		}
 	}
-	if rung, err := host.RecipeRung(recipe); err == nil {
-		state.Shared = rung != host.ShareRungMachine
+	if _, onServer, err := project.RecipeVenue(recipe); err == nil {
+		state.Shared = onServer
 	}
 	return screens.OverviewSteps(state)
 }

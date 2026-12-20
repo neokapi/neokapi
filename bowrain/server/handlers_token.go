@@ -68,8 +68,12 @@ func (s *Server) HandleCreateToken(c *echo.Context) error {
 	userID, _ := c.Get("user_id").(string)
 	workspaceID, _ := c.Get("workspace_id").(string)
 
-	// Build scopes JSON. Default to ["*"] if no scopes provided.
+	// Build scopes JSON. A member signed in mints ["*"] when no scopes are
+	// named; a token mints its own scopes.
 	scopesJSON := `["*"]`
+	if own, _ := c.Get("api_token_scopes").(string); own != "" {
+		scopesJSON = own
+	}
 	if len(req.Scopes) > 0 {
 		b, err := json.Marshal(req.Scopes)
 		if err != nil {
@@ -79,6 +83,9 @@ func (s *Server) HandleCreateToken(c *echo.Context) error {
 		if err := platauth.ValidateScopes(scopesJSON); err != nil {
 			return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid scopes: " + err.Error()})
 		}
+	}
+	if err := s.requireMintableScopes(c, scopesJSON); err != nil {
+		return err
 	}
 
 	var expiresAt *time.Time
@@ -162,7 +169,8 @@ func scopeActions(scopesJSON string) string {
 	return strings.Join(actions, ",")
 }
 
-// HandleListTokens lists all API tokens for the workspace.
+// HandleListTokens lists the API tokens the caller issued, or every token of
+// the workspace for an owner or admin who holds manage_members.
 func (s *Server) HandleListTokens(c *echo.Context) error {
 	if s.AuthStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "auth not configured"})
@@ -175,9 +183,86 @@ func (s *Server) HandleListTokens(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, err)
 	}
-
+	all, err := s.managesAllTokens(c)
+	if err != nil {
+		return err
+	}
+	if !all {
+		userID, _ := c.Get("user_id").(string)
+		tokens = slices.DeleteFunc(tokens, func(t *platauth.APIToken) bool { return t.UserID != userID })
+	}
 	return c.JSON(http.StatusOK, tokens)
 }
+
+// managesAllTokens reports whether the caller may list and revoke every API
+// token of the workspace: an owner or admin who holds manage_members. Anyone
+// else reaches only the tokens they issued. It returns errAnswered when it
+// has written a response.
+func (s *Server) managesAllTokens(c *echo.Context) (bool, error) {
+	role, _ := c.Get("workspace_role").(platauth.Role)
+	if role != platauth.RoleOwner && role != platauth.RoleAdmin {
+		return false, nil
+	}
+	p, err := s.callerWorkspace(c)
+	if err != nil {
+		return false, err
+	}
+	return p.Workspace.Has(platauth.PermManageMembers), nil
+}
+
+// requireMintableScopes refuses a token whose scopes reach beyond the
+// credential minting it. A member signed in may mint any scope: a token acts
+// with no more than its issuer's membership allows when it is used. A token
+// may mint only scopes it carries itself, and "*" only when it carries "*".
+// An agent session may mint only scopes whose permissions its grant leaves
+// it, and never "*". It returns errAnswered once it has written a response.
+func (s *Server) requireMintableScopes(c *echo.Context, scopesJSON string) error {
+	var requested []string
+	if err := json.Unmarshal([]byte(scopesJSON), &requested); err != nil {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid scopes"})
+	}
+	refuse := func() error {
+		_ = c.JSON(http.StatusForbidden, ErrorResponse{
+			Error: "a token can carry only scopes the credential minting it holds", Code: codeScopeBeyondMinter,
+		})
+		return errAnswered
+	}
+	if own, _ := c.Get("api_token_scopes").(string); own != "" {
+		held, err := platauth.ParseScopes(own)
+		if err != nil {
+			_ = c.JSON(http.StatusForbidden, ErrorResponse{
+				Error: "the api token's scopes cannot be read; issue a new token", Code: codeTokenScopesUnreadable,
+			})
+			return errAnswered
+		}
+		if !held.IsFullAccess {
+			var ownList []string
+			_ = json.Unmarshal([]byte(own), &ownList)
+			for _, r := range requested {
+				if !slices.Contains(ownList, r) {
+					return refuse()
+				}
+			}
+		}
+	}
+	if sessionID, _ := c.Get("bravo_session_id").(string); sessionID != "" {
+		p, err := s.callerWorkspace(c)
+		if err != nil {
+			return err
+		}
+		for _, r := range requested {
+			scope, err := platauth.ParseScope(r)
+			if err != nil || scope.Action == platauth.ScopeAll || !p.Workspace.Has(scope.Permissions) {
+				return refuse()
+			}
+		}
+	}
+	return nil
+}
+
+// codeScopeBeyondMinter is the code of a token request whose scopes reach
+// beyond the credential minting it.
+const codeScopeBeyondMinter = "scope_beyond_minter"
 
 // HandleDeleteToken revokes an API token.
 func (s *Server) HandleDeleteToken(c *echo.Context) error {
@@ -196,7 +281,16 @@ func (s *Server) HandleDeleteToken(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, err)
 	}
-	idx := slices.IndexFunc(tokens, func(t *platauth.APIToken) bool { return t.ID == tokenID })
+	all, err := s.managesAllTokens(c)
+	if err != nil {
+		return err
+	}
+	userID, _ := c.Get("user_id").(string)
+	// A token another member issued is not found for a caller who may revoke
+	// only their own.
+	idx := slices.IndexFunc(tokens, func(t *platauth.APIToken) bool {
+		return t.ID == tokenID && (all || t.UserID == userID)
+	})
 	if idx < 0 {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "api token " + tokenID + " not found"})
 	}
