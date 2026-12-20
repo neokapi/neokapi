@@ -64,7 +64,7 @@ func TestStoreBlocksDropsASourceStatusNamedAsAProperty(t *testing.T) {
 				assert.Equal(t, map[string]string{"level": "2"}, row.Block.Properties)
 				src, _ := row.Block.Edition(row.Block.Authoritative(model.AuthorityPolicy{}))
 				assert.Empty(t, src.Status, "naming the status property sets no source status")
-				assert.Equal(t, plainHash, model.ComputeRecordHash(row.ContentHash, row.ContextHash, row.SourceRevision))
+				assert.Equal(t, plainHash, model.ComputeRecordHash(row.ContentHash, row.ContextHash, row.SourceRevision, true))
 			}
 
 			// A new row, and then the same block over the stored row.

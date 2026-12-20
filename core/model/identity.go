@@ -29,13 +29,26 @@ type BlockIdentity struct {
 // Derived locators use AdvisoryPropertyPrefix and are excluded from ContextHash.
 // Moving a line number therefore does not re-upload every subsequent block.
 //
-// It takes the parts, so a store that holds all three as columns folds them
+// A block that is not translatable folds one more part, so a reader that
+// changes only whether a block is translatable changes its transfer hash and
+// the block is transferred again. A translatable block, the default, folds
+// nothing more and keeps the hash it had before the flag was folded in.
+//
+// It takes the parts, so a store that holds them as columns folds them
 // without rehashing. Both sides of a transfer take the revision under the
 // same key (core/venue.RecordHash).
-func ComputeRecordHash(contentHash, contextHash, sourceRevision string) string {
-	sum := sha256.Sum256([]byte(partjoin.NUL(contentHash, contextHash, sourceRevision)))
+func ComputeRecordHash(contentHash, contextHash, sourceRevision string, translatable bool) string {
+	parts := []string{contentHash, contextHash, sourceRevision}
+	if !translatable {
+		parts = append(parts, nonTranslatablePart)
+	}
+	sum := sha256.Sum256([]byte(partjoin.NUL(parts...)))
 	return hex.EncodeToString(sum[:])
 }
+
+// nonTranslatablePart is the part ComputeRecordHash folds for a block that is
+// not translatable.
+const nonTranslatablePart = "translatable=false"
 
 // ComputeContentHash computes a SHA-256 hash of the normalized source text.
 //

@@ -17,7 +17,7 @@ func TestComputeContextHashKeepsItsBytes(t *testing.T) {
 	assert.Equal(t, hex.EncodeToString(sum[:]), ComputeContextHash("para1", "text", props))
 
 	record := sha256.Sum256([]byte("c1\x00x1\x00r1"))
-	assert.Equal(t, hex.EncodeToString(record[:]), ComputeRecordHash("c1", "x1", "r1"))
+	assert.Equal(t, hex.EncodeToString(record[:]), ComputeRecordHash("c1", "x1", "r1", true))
 }
 
 // TestComputeContextHashKeepsNULPartsApart pins that two contexts whose parts

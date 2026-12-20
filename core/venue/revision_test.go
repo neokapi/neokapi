@@ -115,3 +115,25 @@ func TestSourceRevision_SurvivesThePushWire(t *testing.T) {
 	assert.Equal(t, venue.SourceRevision(b, "en"), venue.SourceRevision(back, "en"))
 	assert.Equal(t, venue.RecordHash(b, "en"), venue.RecordHash(back, "en"))
 }
+
+// A reader that changes only whether a block is translatable changes the
+// block's transfer hash, so an ordinary push sends it. A translatable block
+// keeps the hash it had before the flag was folded in, and the proto a push
+// carries keeps the flag, so the venue folds the same hash.
+func TestRecordHash_FoldsTranslatable(t *testing.T) {
+	translatable := linkBlock("/v1/guide", "en")
+	code := linkBlock("/v1/guide", "en")
+	code.Translatable = false
+
+	assert.NotEqual(t, venue.RecordHash(translatable, "en"), venue.RecordHash(code, "en"),
+		"a push transfers a change to the translatable flag alone")
+	id := model.ComputeIdentity(translatable)
+	assert.Equal(t,
+		model.ComputeRecordHash(id.ContentHash, id.ContextHash, venue.SourceRevision(translatable, "en"), true),
+		venue.RecordHash(translatable, "en"))
+
+	back, err := venue.ProtoToBlock(venue.BlockToProto(code, "guide.md"))
+	require.NoError(t, err)
+	assert.False(t, back.Translatable)
+	assert.Equal(t, venue.RecordHash(code, "en"), venue.RecordHash(back, "en"))
+}
