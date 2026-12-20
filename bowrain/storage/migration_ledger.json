@@ -474,6 +474,11 @@
       "identity": "075cd2e35b676f11fa54daa05dc57db9",
       "names": ["whether the member a translation names directed it"]
     },
+    "72": {
+      "description": "the redrafts of translations that failed the checks",
+      "identity": "2393609a88b7ffe7a27edc5ef2734ebd",
+      "names": ["the redrafts of translations that failed the checks"]
+    },
     "8": {
       "description": "connector last-sync timestamp (real status, not fabricated now)",
       "identity": "10e51319e4c4842177fccb952d24b685",
@@ -540,6 +545,11 @@
       "description": "whether the member a translation names directed it",
       "identity": "741e4c5a0cd55802ff3074b84eeb6df9",
       "names": ["whether the member a translation names directed it"]
+    },
+    "111": {
+      "description": "the redrafts of translations that failed the checks",
+      "identity": "57971205ef1b0d014de450ce12014335",
+      "names": ["the redrafts of translations that failed the checks"]
     },
     "24": {
       "description": "content store baseline (folds 1-23) + the decision basis",

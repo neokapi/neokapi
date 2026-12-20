@@ -885,7 +885,7 @@ func (o *convergenceOrchestrator) deriveFunc(projectID, stream string, localeFil
 		// Their shortfall still counts, so the language reports what it
 		// lacks, but their targets are a person's to check.
 		checks := o.newDerivePointChecks(ctx, proj, stream)
-		needsPerson := o.needsPerson(ctx, projectID, stream, stats, basis, checks)
+		needsPerson := o.needsPerson(ctx, projectID, stream, stats, basis)
 
 		// A view of some items derives those items alone. Blocks stored
 		// without an item are seen only by a whole-stream derive.
@@ -934,7 +934,8 @@ func (o *convergenceOrchestrator) deriveFunc(projectID, stream string, localeFil
 				changedOnly = append(changedOnly, loc)
 			}
 		}
-		failing, err := countFailingBlocks(ctx, s.ContentStore, projectID, runStream(stream), toCheck, changedOnly, needsPerson.skip, checks)
+		redrafts := o.newRedraftsOwed(ctx, projectID, stream)
+		failing, err := countFailingBlocks(ctx, s.ContentStore, projectID, runStream(stream), toCheck, changedOnly, needsPerson.skip, checks, redrafts)
 		if err != nil {
 			return convergence.PassState{}, fmt.Errorf("load blocks for checks: %w", err)
 		}
@@ -964,9 +965,11 @@ func (o *convergenceOrchestrator) deriveFunc(projectID, stream string, localeFil
 				pending = append(pending, l)
 			}
 		}
-		newlyOwed := 0
+		// A failing model draft not yet drafted again against its source is
+		// owed that redraft, which the next pass makes.
+		newlyOwed := redrafts.count()
 		if vw != nil {
-			newlyOwed = o.markRecheckFailures(ctx, vw, failing.byLocaleName())
+			newlyOwed += o.markRecheckFailures(ctx, vw, failing.byLocaleName())
 			owed, unnamed := owedItems(pending, stats, basis, failing.byItem)
 			// A language short of full coverage was not checked, so its
 			// failing translations are not counted above. The items an
@@ -1083,6 +1086,7 @@ func (o *convergenceOrchestrator) deriveItems(
 
 	// The checks, one item's blocks at a time.
 	failing := map[string]map[string]int{} // locale → item → failing blocks
+	redrafts := o.newRedraftsOwed(ctx, projectID, stream)
 	items := make([]string, 0, len(toCheck))
 	for item := range toCheck {
 		items = append(items, item)
@@ -1099,6 +1103,7 @@ func (o *convergenceOrchestrator) deriveItems(
 					}
 					for _, loc := range toCheck[item] {
 						if checks.fails(ctx, item, sb.Block, loc) {
+							redrafts.note(ctx, checks, sb, loc)
 							l := string(loc)
 							if failing[l] == nil {
 								failing[l] = map[string]int{}
@@ -1135,7 +1140,7 @@ func (o *convergenceOrchestrator) deriveItems(
 			pending = append(pending, l)
 		}
 	}
-	newlyOwed := o.markRecheckFailures(ctx, vw, failing)
+	newlyOwed := redrafts.count() + o.markRecheckFailures(ctx, vw, failing)
 	vw.derivedAs(false, localeNames(locales), allLocales, owed, false)
 	return convergence.PassState{
 		Pending:       pending,
@@ -1224,6 +1229,7 @@ func countFailingBlocks(
 	locales, changedOnly []model.LocaleID,
 	excluded func(item string, loc model.LocaleID) bool,
 	checks *derivePointChecks,
+	redrafts *redraftsOwed,
 ) (failingCounts, error) {
 	out := failingCounts{
 		byLocale: make(map[model.LocaleID]int, len(locales)),
@@ -1258,6 +1264,7 @@ func countFailingBlocks(
 						continue
 					}
 					if checks.fails(ctx, sb.ItemName, sb.Block, loc) {
+						redrafts.note(ctx, checks, sb, loc)
 						out.byLocale[loc]++
 						countItem(loc, sb.ItemName)
 					}

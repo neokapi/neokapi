@@ -874,18 +874,17 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 	// whether or not the project has a content memory: a job with no corpus to
 	// recycle from still pays only for the units that are genuinely owed work.
 	ledger := loadDecisionLedger(ctx, deps.ContentStore, job.ProjectID, jobStream)
-	// A recheck that failed on the item and language (a change to the
-	// terms, the voice or the decisions) owes a draft of each target that
-	// fails the checks at its point, beside what the ledger owes.
+	// A model's draft that fails the checks at its point is owed one
+	// redraft per source revision, beside what the ledger owes.
 	scope, scoped := readDraftScope(ctx, deps, job, jobStream)
-	recheck := newRecheckDrafts(ctx, deps, job, jobStream, tgtLocale, scope)
+	checkRedraft := newCheckRedrafts(ctx, deps, job, jobStream, tgtLocale)
 	// An AI translation made with an older prompt is owed a new draft when
 	// the project translates those again (OlderPromptRedraftBelow).
 	olderPromptBelow := OlderPromptRedraftBelow(proj.Properties)
 	unitByBlockID := make(map[string]*venue.StoredBlock, len(storedBlocks))
 	owed := make([]*venue.StoredBlock, 0, len(storedBlocks))
 	// The blocks owed a draft for a reason other than their source: a failed
-	// recheck, an older prompt, a draft that changed protected text. They are
+	// check, an older prompt, a draft that changed protected text. They are
 	// no content-memory candidates, which would hand back what they hold, and
 	// go to the translator as they are.
 	redrafts := map[string]bool{}
@@ -899,7 +898,7 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 		// A re-draft is a person's request for a new draft of a block whose
 		// decision may say it owes none.
 		if job.RedraftBlock == "" && !ledger.needsDraft(sb, tgtLocale) {
-			if !recheck.owes(ctx, sb) && !madeWithOlderPrompt(sb.Block, tgtLocale, olderPromptBelow) &&
+			if !checkRedraft.owes(ctx, sb) && !madeWithOlderPrompt(sb.Block, tgtLocale, olderPromptBelow) &&
 				!ChangedProtectedText(sb.Block, tgtLocale) {
 				continue
 			}
@@ -935,15 +934,15 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 			map[string]string{"item": job.ItemName, "locale": job.TargetLocale})
 		return nil
 	}
-	if n := len(recheck.failing); n > 0 {
+	if n := len(checkRedraft.failing); n > 0 {
 		emitLog(deps, job.StepID, "info",
-			fmt.Sprintf("%d translations fail the checks after a change to the terms, the voice or the decisions, so they are drafted again.", n),
+			fmt.Sprintf("%d translations fail the checks, so each is drafted once more with what failed.", n),
 			map[string]string{"rechecked": strconv.Itoa(n)})
 	}
-	if recheck.blocked > 0 {
+	if checkRedraft.blocked > 0 {
 		emitLog(deps, job.StepID, "warn",
-			fmt.Sprintf("%d translations fail the checks only because %s. A new draft cannot change that, so they are not drafted again.", recheck.blocked, recheck.checks.VoiceUnresolved),
-			map[string]string{"item": job.ItemName, "locale": job.TargetLocale, "blocked": strconv.Itoa(recheck.blocked)})
+			fmt.Sprintf("%d translations fail the checks only because %s. A new draft cannot change that, so they are not drafted again.", checkRedraft.blocked, checkRedraft.checks.VoiceUnresolved),
+			map[string]string{"item": job.ItemName, "locale": job.TargetLocale, "blocked": strconv.Itoa(checkRedraft.blocked)})
 	}
 
 	// The drafts this job writes go through the stream's change service, as
@@ -1045,6 +1044,10 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 		}
 	}
 
+	// Each redraft for a failed check is recorded before it is drafted, so a
+	// translation gets one per source revision however the job ends.
+	checkRedraft.record(ctx)
+
 	// Record content-memory and AI block counts for convergence progress.
 	// aiFilled is the remainder processed by the AI loop below.
 	if err := deps.JobStore.UpdateJobMemorySplit(ctx, job.ID, epoch, memoryFilled, totalBlocks); err != nil {
@@ -1053,7 +1056,7 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 
 	// Nothing left for AI (everything recycled or already translated): done.
 	if totalBlocks == 0 {
-		attempt.finish(ctx, false, recheck)
+		attempt.finish(ctx, false)
 		return nil
 	}
 
@@ -1098,6 +1101,7 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 
 	cfg := jobTranslateConfig(ctx, deps, job, proj, storedBlocks)
 	repeats := watchRepeats(&cfg.ReviewFeedback)
+	checkRedraft.feedback(&cfg.ReviewFeedback, unitByBlockID)
 	if n := len(cfg.ReviewFeedback.Units); n > 0 {
 		emitLog(deps, job.StepID, "info",
 			fmt.Sprintf("Drafting %d rejected units with the reviewers' reasons and notes", n),
@@ -1118,8 +1122,6 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 	// internal batching + concurrency; we chunk for progress updates.
 	const progressChunk = translationProgressChunk
 	totalTokensUsed := 0
-	// Drafts of rechecked targets that fail the checks again.
-	failingAgain := 0
 	prevUsage := translateTool.TotalUsage()
 
 	// What the chunk in hand has set aside of the workspace's quota. The
@@ -1263,7 +1265,7 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 			// not drafted, and stays owed.
 			recordDraftMarks(ctx, deps.ContentStore, job.ProjectID, jobStream, ledger, unitByBlockID,
 				withoutFailedDrafts(repeats.without(blocks, unitByBlockID, tgtLocale), translateTool.FailedDrafts()), tgtLocale)
-			failingAgain += recheck.stillFailing(ctx, blocks)
+			checkRedraft.stillFailing(ctx, blocks)
 			// Score the AI drafts against the standing voice profile (deterministic
 			// vocabulary check, zero AI) so the dashboard's compliance rate is
 			// voice-informed for every drafted block.
@@ -1308,7 +1310,13 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 	// Update total token usage on the job.
 	job.TokensUsed = totalTokensUsed
 
-	attempt.finish(ctx, len(translateTool.FailedDrafts())+repeats.count()+failingAgain > 0, recheck)
+	if checkRedraft.failedAgain > 0 {
+		emitLog(deps, job.StepID, "warn",
+			fmt.Sprintf("%d translations were drafted once more and still fail %s, so they wait for review. A change to their source returns them to the loop.", checkRedraft.failedAgain, checkRedraft.failedCheck),
+			map[string]string{"item": job.ItemName, "locale": job.TargetLocale, "check": checkRedraft.failedCheck, "held": strconv.Itoa(checkRedraft.failedAgain)})
+	}
+
+	attempt.finish(ctx, len(translateTool.FailedDrafts())+repeats.count() > 0)
 	return nil
 }
 
