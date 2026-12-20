@@ -48,6 +48,10 @@ type FlowRun struct {
 	Actor string
 	// Source names the surface the run came from ("automation", "mcp").
 	Source string
+	// Judge holds what the run writes to the permissions of whoever asked
+	// for it on their own behalf. Nil is the server's own run, which the
+	// rule or request that started it authorized.
+	Judge *changes.Judge
 }
 
 // FlowRunResult reports what a run touched.
@@ -58,25 +62,25 @@ type FlowRunResult struct {
 	Passes int
 	// Blocks is the number of blocks written back to the store.
 	Blocks int
+	// Denied is the number of block writes, one per block and pass, left out
+	// because the run's Judge did not permit them.
+	Denied int
 }
 
 // RunFlow runs a flow definition over a project's stored blocks and writes the
 // results back, one item at a time.
 //
-// Each item's blocks are loaded once and streamed through the flow's tools
-// with the executor's channel pipeline, one pass per target locale; the tools
-// mutate the blocks in place and the pass's output is persisted under the
-// item before the next locale starts. Reading per item keeps memory bounded
-// by one item rather than by the project (a whole-project read is what took
-// the server down once), and each item's batch draws from the same in-flight
-// admission budget every other flow execution on the process shares.
+// Each item's blocks are loaded once and streamed through the flow's tools,
+// one pass per target locale, and each pass's output is stored before the
+// next starts. Reading per item bounds memory by one item, and each item's
+// batch draws from the admission budget every flow execution shares.
 //
-// The flow is gated the way a CLI run gates it before any block is read: the
-// definition must validate, every tool's consumed port must be produced
-// upstream or carried by the content store, and transformer placement must
-// hold. A flow that fails a gate, names a tool the registry lacks, or whose
-// tool errors mid-pass fails the run with that error; nothing is written for
-// the item that failed.
+// The flow is gated as a CLI run gates it before any block is read: the
+// definition validates, every consumed port is produced upstream or carried
+// by the content store, and transformer placement holds. A failed gate, an
+// unknown tool, or a tool error fails the run, and nothing is written for
+// the item that failed. A run with a Judge writes only what the judge
+// permits.
 func (s *FlowService) RunFlow(ctx context.Context, run FlowRun) (FlowRunResult, error) {
 	var res FlowRunResult
 	if run.Definition == nil {
@@ -160,7 +164,7 @@ func (s *FlowService) RunFlow(ctx context.Context, run FlowRun) (FlowRunResult, 
 			s.trackDefinitionRun(run, res.Blocks, time.Since(start), "failed")
 			return res, err
 		}
-		written, err := s.runItemPasses(ctx, def, nodes, aiRun, proj, stream, blocks, current, locales)
+		written, denied, err := s.runItemPasses(ctx, def, nodes, aiRun, proj, stream, blocks, current, locales, run.Judge)
 		release()
 		if err != nil {
 			s.trackDefinitionRun(run, res.Blocks, time.Since(start), "failed")
@@ -169,6 +173,7 @@ func (s *FlowService) RunFlow(ctx context.Context, run FlowRun) (FlowRunResult, 
 		res.Items++
 		res.Passes += len(locales)
 		res.Blocks += written
+		res.Denied += denied
 	}
 
 	s.trackDefinitionRun(run, res.Blocks, time.Since(start), "completed")
@@ -232,27 +237,29 @@ func (s *FlowService) storeFlowToolNodes(def *flow.FlowDefinition) ([]flow.FlowN
 // flow (changes.Producer). The tools mutate the blocks in place and pass the
 // same pointers on, so one set of blocks carries every pass; each pass builds
 // a fresh tool chain because a tool holds its target locale in its config. It
-// returns the number of blocks the last pass that wrote anything committed.
-func (s *FlowService) runItemPasses(ctx context.Context, def *flow.FlowDefinition, nodes []flow.FlowNode, aiRun *AIRun, proj *store.Project, stream string, reads []*venue.StoredBlock, blocks []*model.Block, locales []string) (int, error) {
+// returns the number of blocks the last pass that wrote anything committed,
+// and the number the judge left unwritten.
+func (s *FlowService) runItemPasses(ctx context.Context, def *flow.FlowDefinition, nodes []flow.FlowNode, aiRun *AIRun, proj *store.Project, stream string, reads []*venue.StoredBlock, blocks []*model.Block, locales []string, judge *changes.Judge) (int, int, error) {
 	producer := changes.NewProducer(s.store, proj, stream, s.formatReg, nil)
+	producer.JudgeBy(judge)
 	producer.Read(reads)
 	current := blocks
 	written := 0
 	for _, locale := range locales {
 		tools, err := s.buildFlowTools(ctx, aiRun, nodes, locale)
 		if err != nil {
-			return 0, err
+			return 0, 0, err
 		}
 		out, err := runBlocksThroughTools(ctx, def.ID, tools, current)
 		if err != nil {
-			return 0, err
+			return 0, 0, err
 		}
 		if len(out) == 0 {
 			continue
 		}
 		landed, err := producer.Commit(ctx, "flow:"+def.ID, out)
 		if err != nil {
-			return 0, fmt.Errorf("persist flow output: %w", err)
+			return 0, 0, fmt.Errorf("persist flow output: %w", err)
 		}
 		if len(landed) > 0 {
 			written = len(landed)
@@ -260,7 +267,7 @@ func (s *FlowService) runItemPasses(ctx context.Context, def *flow.FlowDefinitio
 		producer.Track(out)
 		current = out
 	}
-	return written, nil
+	return written, producer.Denied(), nil
 }
 
 // buildFlowTools constructs the tool chain for one pass. Each node's own
@@ -281,11 +288,10 @@ func (s *FlowService) buildFlowTools(ctx context.Context, aiRun *AIRun, nodes []
 // NewToolForRun builds one tool by name inside a run's metering scope, with
 // the AI provider that run's workspace calls already granted.
 //
-// It is the construction path every surface that runs a tool over stored
-// content shares, so a tool named on the gRPC flow route reaches the same model
-// a run_flow automation does rather than the placeholder provider a registry
-// entry carries as its zero-argument default, and spends against the same
-// ledger. The caller opens the scope with BeginAIRun and settles it when the
+// Every surface that runs a tool over stored content builds it here. A tool
+// named on the gRPC flow route therefore reaches the same model a run_flow
+// automation does, not the placeholder provider of its registry entry, and
+// spends against the same ledger. The caller opens the scope with BeginAIRun and settles it when the
 // work ends.
 func (s *FlowService) NewToolForRun(ctx context.Context, aiRun *AIRun, name registry.ToolID, config map[string]any, targetLocale string) (tool.Tool, error) {
 	if s.toolReg == nil {
@@ -312,20 +318,18 @@ func (s *FlowService) newTool(ctx context.Context, aiRun *AIRun, name registry.T
 // metered against the run.
 //
 // The platform holds the credential, so a stored flow definition names no
-// provider and carries no key: without this a translate step would be built
-// against the placeholder provider its registry entry defaults to and would
-// answer with mock text. A step whose resolved contract needs no credentials
-// (a `qa` in rules mode, an entity-extract on the local model) is left alone.
+// provider and carries no key. Without this a translate step would answer
+// with the mock text of its registry entry's placeholder provider. A step
+// whose resolved contract needs no credentials (a `qa` in rules mode, an
+// entity-extract on the local model) is left alone.
 //
-// A step that names its own provider, or carries an inline key, keeps it and
-// builds it inside the tool factory. Its calls are on the workspace's own key,
-// so they burn no credits, and they are observed rather than granted: the
-// abuse cap's contract is that it sees every call in a run, whoever's key paid.
+// A step that names its own provider, or carries an inline key, keeps it.
+// Its calls are on the workspace's own key, so they spend no credits, and the
+// abuse cap still observes them.
 //
-// This is the point the workspace's balance is checked, because it is the point
-// a step is about to spend: a step that needs no credentials never reaches
-// billing, and a workspace with nothing to spend fails here with
-// ErrOutOfCredits before a single token is burned.
+// The workspace's balance is checked here, where a step is about to spend: a
+// workspace with nothing to spend fails with ErrOutOfCredits before any
+// token is used.
 func (s *FlowService) grantAIProvider(ctx context.Context, aiRun *AIRun, name registry.ToolID, cfg map[string]any) error {
 	if !toolNeedsCredentials(s.toolReg, name, cfg) {
 		return nil

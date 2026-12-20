@@ -110,7 +110,7 @@ type getProjectInput struct {
 }
 
 func (s *MCPServer) handleGetProject(ctx context.Context, req *mcp.CallToolRequest, input getProjectInput) (*mcp.CallToolResult, projectSummaryContent, error) {
-	projectID, err := s.authorizeProject(ctx, req, input.ProjectID)
+	ctx, projectID, err := s.authorizeProject(ctx, toolCall(req, "get_project"), input.ProjectID)
 	if err != nil {
 		return nil, projectSummaryContent{}, err
 	}
@@ -149,7 +149,7 @@ type blockSummary struct {
 }
 
 func (s *MCPServer) handleListBlocks(ctx context.Context, req *mcp.CallToolRequest, input listBlocksInput) (*mcp.CallToolResult, listBlocksOutput, error) {
-	projectID, err := s.authorizeProject(ctx, req, input.ProjectID)
+	ctx, projectID, err := s.authorizeProject(ctx, toolCall(req, "list_blocks"), input.ProjectID)
 	if err != nil {
 		return nil, listBlocksOutput{}, err
 	}
@@ -204,7 +204,7 @@ type getBlockOutput struct {
 }
 
 func (s *MCPServer) handleGetBlock(ctx context.Context, req *mcp.CallToolRequest, input getBlockInput) (*mcp.CallToolResult, getBlockOutput, error) {
-	projectID, err := s.authorizeProject(ctx, req, input.ProjectID)
+	ctx, projectID, err := s.authorizeProject(ctx, toolCall(req, "get_block"), input.ProjectID)
 	if err != nil {
 		return nil, getBlockOutput{}, err
 	}
@@ -256,7 +256,7 @@ type createVersionOutput struct {
 }
 
 func (s *MCPServer) handleCreateVersion(ctx context.Context, req *mcp.CallToolRequest, input createVersionInput) (*mcp.CallToolResult, createVersionOutput, error) {
-	projectID, err := s.authorizeProject(ctx, req, input.ProjectID)
+	ctx, projectID, err := s.authorizeProject(ctx, toolCall(req, "create_version"), input.ProjectID)
 	if err != nil {
 		return nil, createVersionOutput{}, err
 	}
@@ -284,7 +284,7 @@ type streamSummary struct {
 }
 
 func (s *MCPServer) handleListStreams(ctx context.Context, req *mcp.CallToolRequest, input listStreamsInput) (*mcp.CallToolResult, listStreamsOutput, error) {
-	projectID, err := s.authorizeProject(ctx, req, input.ProjectID)
+	ctx, projectID, err := s.authorizeProject(ctx, toolCall(req, "list_streams"), input.ProjectID)
 	if err != nil {
 		return nil, listStreamsOutput{}, err
 	}
@@ -309,7 +309,7 @@ type diffStreamsInput struct {
 }
 
 func (s *MCPServer) handleDiffStreams(ctx context.Context, req *mcp.CallToolRequest, input diffStreamsInput) (*mcp.CallToolResult, store.StreamDiff, error) {
-	projectID, err := s.authorizeProject(ctx, req, input.ProjectID)
+	ctx, projectID, err := s.authorizeProject(ctx, toolCall(req, "diff_streams"), input.ProjectID)
 	if err != nil {
 		return nil, store.StreamDiff{}, err
 	}
@@ -331,7 +331,7 @@ type mergeStreamInput struct {
 }
 
 func (s *MCPServer) handleMergeStream(ctx context.Context, req *mcp.CallToolRequest, input mergeStreamInput) (*mcp.CallToolResult, store.MergeResult, error) {
-	projectID, err := s.authorizeProject(ctx, req, input.ProjectID)
+	ctx, projectID, err := s.authorizeProject(ctx, toolCall(req, "merge_stream"), input.ProjectID)
 	if err != nil {
 		return nil, store.MergeResult{}, err
 	}
@@ -368,7 +368,8 @@ func (s *MCPServer) handleCreateProject(ctx context.Context, req *mcp.CallToolRe
 	if input.SourceLanguage == "" {
 		return nil, createProjectOutput{}, errors.New("source_language is required")
 	}
-	if err := s.authorizeWorkspace(ctx, req, input.WorkspaceID); err != nil {
+	ctx, err := s.authorizeWorkspace(ctx, toolCall(req, "create_project"), input.WorkspaceID)
+	if err != nil {
 		return nil, createProjectOutput{}, err
 	}
 	targets := make([]model.LocaleID, len(input.TargetLanguages))
@@ -382,7 +383,11 @@ func (s *MCPServer) handleCreateProject(ctx context.Context, req *mcp.CallToolRe
 		TargetLanguages:       targets,
 	}
 	store.MintContextKey(p)
-	if err := s.contentStore.CreateProject(ctx, p); err != nil {
+	create := s.contentStore.CreateProject
+	if s.createProject != nil {
+		create = s.createProject
+	}
+	if err := create(ctx, p); err != nil {
 		return nil, createProjectOutput{}, fmt.Errorf("create project: %w", err)
 	}
 	return nil, createProjectOutput{ID: p.ID, Name: p.Name}, nil
@@ -400,7 +405,7 @@ func (s *MCPServer) handleUpdateProject(ctx context.Context, req *mcp.CallToolRe
 	if input.ProjectID == "" {
 		return nil, projectSummaryContent{}, errors.New("project_id is required")
 	}
-	projectID, err := s.authorizeProject(ctx, req, input.ProjectID)
+	ctx, projectID, err := s.authorizeProject(ctx, toolCall(req, "update_project"), input.ProjectID)
 	if err != nil {
 		return nil, projectSummaryContent{}, err
 	}

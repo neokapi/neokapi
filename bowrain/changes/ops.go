@@ -195,16 +195,14 @@ func (s BlockState) ID() string { return s.id }
 // Each is guarded by the revision the state recorded, so a change made to the
 // block since the read refuses the job's operations on it.
 //
-//   - A derived edition after adds, or whose content it changed, is a
-//     set_content of after's runs, with the authoritative edition's revision
-//     the job read as its basis; one after drops is a remove_edition.
-//   - The status, origin and score after gives a derived edition the job
-//     wrote are a provenance operation, which records how the tool produced
-//     it.
-//   - The source, when a tool changed it, is a set_content of after's runs.
-//   - An overlay after adds, changes or drops is an annotate of its spans
-//     that takes the overlay's place, guarded by the revision of the edition
-//     it lies on.
+//   - A derived edition after adds or changes is a set_content of after's
+//     runs, based on the authoritative revision the job read; one after
+//     drops is a remove_edition.
+//   - The status, origin and score of a derived edition the job wrote are a
+//     provenance operation.
+//   - A changed source is a set_content of after's runs.
+//   - An overlay after adds, changes or drops is an annotate of its spans,
+//     guarded by the revision of the edition it lies on.
 //
 // Block annotations and properties are not operations: Meta returns them, and
 // the stream home writes them (Home.WriteMeta).
@@ -326,13 +324,14 @@ type Draft struct {
 
 // CommitDrafts writes what a tool produced through the change service of
 // home, as the tool: the operations that turn each draft's block from the
-// state the job read into what the tool made of it (BlockState.Ops), under
-// gate report, so the drafts land with their findings and meet the ship gates
-// later, and with require_basis, so a translation drafted from a source that
-// moved since the job read it does not land. A block a person changed since
-// the read keeps the person's change (ApplyEach). The block annotations and
-// properties the tool wrote then land on the rows that hold what the tool
-// produced (Home.WriteMeta). It returns the result, the blocks left out, and
+// state the job read into what the tool made of it (BlockState.Ops). It
+// sends them under gate report, so the drafts land with their findings and
+// meet the ship gates later. It sends them with require_basis, so a
+// translation drafted from a source that moved since the read does not land.
+// A block a person changed since the read keeps the person's change
+// (ApplyEach). The block annotations and properties the tool wrote then land
+// on the rows that hold what the tool produced (Home.WriteMeta), where
+// home.PermitMeta permits them. It returns the result, the blocks left out, and
 // the row ids of the drafts the stream now holds: those that landed, and those
 // that changed nothing because the stream already held what the tool
 // produced.
@@ -352,9 +351,19 @@ func CommitDrafts(ctx context.Context, home *Home, svc *change.Service, tool str
 	}
 	var meta []Draft
 	for _, d := range drafts {
-		if byBlock[[2]string{d.Doc, d.Before.ID()}] && !d.Before.Meta(d.After).Empty() {
-			meta = append(meta, d)
+		k := [2]string{d.Doc, d.Before.ID()}
+		m := d.Before.Meta(d.After)
+		if !byBlock[k] || m.Empty() {
+			continue
 		}
+		if home.PermitMeta != nil {
+			if perr := home.PermitMeta(d.Doc, d.Before.ID(), m); perr != nil {
+				refused = append(refused, Refusal{Doc: d.Doc, Block: d.Before.ID(), Error: perr})
+				delete(byBlock, k)
+				continue
+			}
+		}
+		meta = append(meta, d)
 	}
 	moved, err := home.WriteMeta(ctx, meta)
 	if err != nil {
