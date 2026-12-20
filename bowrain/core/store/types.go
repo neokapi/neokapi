@@ -745,6 +745,7 @@ type BlockHashRow struct {
 	ContentHash    string
 	ContextHash    string
 	SourceRevision string
+	Translatable   bool
 }
 
 // Key is the block's durable key: its source id, or its row id for a block

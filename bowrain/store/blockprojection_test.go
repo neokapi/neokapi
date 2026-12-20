@@ -47,6 +47,7 @@ func TestBlockProjectionsMatchBlockReads(t *testing.T) {
 			fromReads = append(fromReads, platstore.BlockHashRow{
 				ItemName: item, ID: sb.Block.ID, SourceID: sb.SourceID,
 				ContentHash: sb.ContentHash, ContextHash: sb.ContextHash, SourceRevision: sb.SourceRevision,
+				Translatable: sb.Block.Translatable,
 			})
 		}
 		assert.Equal(t, platstore.ItemBlockTotals{Blocks: len(blocks), Words: words}, totals[item], item)
@@ -54,4 +55,11 @@ func TestBlockProjectionsMatchBlockReads(t *testing.T) {
 	assert.Equal(t, 6, totals["a.json"].Words)
 	assert.Equal(t, 4, totals["b.json"].Words)
 	assert.Equal(t, fromReads, hashes)
+	var untranslatable []string
+	for _, r := range hashes {
+		if !r.Translatable {
+			untranslatable = append(untranslatable, r.Key())
+		}
+	}
+	assert.Equal(t, []string{"a3"}, untranslatable, "the hash rows carry the translatable flag the record hash folds")
 }
