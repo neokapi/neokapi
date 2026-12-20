@@ -50,7 +50,7 @@ func (s *Server) HandleGetEditorProject(c *echo.Context) error {
 
 	proj, err := s.ContentStore.GetProject(ctx, pid)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "project")
 	}
 
 	build := editorBuildProjectInfo
@@ -205,7 +205,7 @@ func (s *Server) HandleUpdateStreamName(c *echo.Context) error {
 
 	stream, err := s.ContentStore.GetStream(ctx, projectID, streamName)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "stream")
 	}
 
 	var req struct {
@@ -242,7 +242,7 @@ func (s *Server) HandleDeleteEditorProject(c *echo.Context) error {
 
 	pid := projectParam(c)
 	if err := s.ContentStore.ArchiveProject(c.Request().Context(), pid); err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "project")
 	}
 	if proj, err := s.ContentStore.GetProject(c.Request().Context(), pid); err == nil {
 		// An archived project does not publish (delivery.go).
@@ -271,7 +271,7 @@ func (s *Server) HandleRestoreProject(c *echo.Context) error {
 
 	pid := projectParam(c)
 	if err := s.ContentStore.RestoreProject(c.Request().Context(), pid); err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "project")
 	}
 
 	return c.NoContent(http.StatusNoContent)
@@ -293,7 +293,7 @@ func (s *Server) HandleRestoreStream(c *echo.Context) error {
 
 	stream, err := s.ContentStore.GetStream(ctx, projectID, streamName)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "stream")
 	}
 
 	stream.Archived = false
@@ -335,7 +335,7 @@ func (s *Server) HandlePermanentlyDeleteProject(c *echo.Context) error {
 	// Only allow permanent deletion of archived projects.
 	proj, err := s.ContentStore.GetProject(ctx, pid)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "project")
 	}
 	if !proj.Archived {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "project must be archived before permanent deletion"})
@@ -426,7 +426,7 @@ func (s *Server) HandleRemoveFile(c *echo.Context) error {
 		return serverErr(c, err)
 	}
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "item")
 	}
 
 	wsID, _ := c.Get("workspace_id").(string)
@@ -485,7 +485,7 @@ func (s *Server) HandleGetFileBlocks(c *echo.Context) error {
 
 	targetLocales, err := s.projectTargetLocales(ctx, pid)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "project")
 	}
 
 	query, err := blockQueryFromRequest(c, pid)
@@ -500,7 +500,7 @@ func (s *Server) HandleGetFileBlocks(c *echo.Context) error {
 
 	blocks, err := editorQueryBlocks(ctx, s.ContentStore, query, targetLocales)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "block")
 	}
 
 	return c.JSON(http.StatusOK, blocks)
@@ -543,12 +543,12 @@ func (s *Server) HandleGetBlock(c *echo.Context) error {
 
 	targetLocales, err := s.projectTargetLocales(ctx, pid)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "project")
 	}
 
 	sb, err := s.ContentStore.GetBlock(ctx, pid, streamParam(c), c.Param("bid"))
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "block")
 	}
 	return c.JSON(http.StatusOK, storedBlockToInfoResponse(sb, targetLocales))
 }
@@ -637,7 +637,7 @@ func (s *Server) HandleGetItem(c *echo.Context) error {
 
 	item, err := s.ContentStore.GetItem(ctx, pid, stream, fname)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "item")
 	}
 	counts, err := s.ContentStore.CountBlocks(ctx, store.BlockQuery{
 		ProjectID: pid, Stream: stream, ItemName: item.Name,
@@ -682,7 +682,7 @@ func (s *Server) HandlePseudoTranslate(c *echo.Context) error {
 
 	commit, err := s.requestCommit(c, pid)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "project")
 	}
 	stats, err := editorPseudoTranslate(c.Request().Context(), s.ContentStore, commit, pid, streamParam(c), fname, req.TargetLocale)
 	if err != nil {
@@ -740,7 +740,7 @@ func (s *Server) HandleAITranslate(c *echo.Context) error {
 
 	commit, err := s.requestCommit(c, pid)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "project")
 	}
 	// The translation is paid for before it is written, so a stream that takes
 	// no write is found out first.
@@ -788,7 +788,7 @@ func (s *Server) HandleMemoryTranslate(c *echo.Context) error {
 
 	commit, err := s.requestCommit(c, pid)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "project")
 	}
 	stats, err := editorMemoryTranslate(c.Request().Context(), s.ContentStore, commit, s.wsStores, ws, pid, streamParam(c), fname, req.TargetLocale)
 	if err != nil {
@@ -845,7 +845,7 @@ func (s *Server) HandleGetWordCount(c *echo.Context) error {
 
 	proj, err := s.ContentStore.GetProject(ctx, pid)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "project")
 	}
 
 	targetLocales := make([]string, len(proj.TargetLanguages))
@@ -855,7 +855,7 @@ func (s *Server) HandleGetWordCount(c *echo.Context) error {
 
 	result, err := editorGetWordCount(ctx, s.ContentStore, pid, streamParam(c), fname, targetLocales)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "item")
 	}
 
 	return c.JSON(http.StatusOK, result)
@@ -897,7 +897,7 @@ func (s *Server) HandleLookupMemoryForBlock(c *echo.Context) error {
 
 	matches, err := editorLookupMemoryForBlock(c.Request().Context(), s.ContentStore, s.wsStores, ws, pid, streamParam(c), bid, targetLocale)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "block")
 	}
 
 	if matches == nil {
@@ -922,7 +922,7 @@ func (s *Server) HandleLookupTermsForBlock(c *echo.Context) error {
 
 	matches, err := editorLookupTermsForBlock(c.Request().Context(), s.ContentStore, s.wsStores, ws, pid, streamParam(c), bid, targetLocale)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "block")
 	}
 
 	if matches == nil {
@@ -1447,7 +1447,7 @@ func (s *Server) HandleDeleteProviderConfig(c *echo.Context) error {
 	}
 
 	if err := s.ProviderStore.Delete(c.Request().Context(), wsID, c.Param("id")); err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "provider", bstore.ErrProviderConfigNotFound)
 	}
 	return c.NoContent(http.StatusNoContent)
 }
@@ -1568,7 +1568,7 @@ func (s *Server) HandleGetTranslationDashboard(c *echo.Context) error {
 
 	proj, err := s.ContentStore.GetProject(ctx, pid)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "project")
 	}
 
 	stats, err := editorGetDashboardStats(ctx, s.ContentStore, proj, stream)

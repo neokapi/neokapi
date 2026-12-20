@@ -90,7 +90,7 @@ func (s *Server) HandleGetFixCandidates(c *echo.Context) error {
 	}
 	proj, err := s.ContentStore.GetProject(ctx, pid)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "project")
 	}
 	b := sb.Block
 	target := model.LocaleID(loc)

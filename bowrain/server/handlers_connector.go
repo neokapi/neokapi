@@ -255,7 +255,7 @@ func (s *Server) HandleUpdateConnector(c *echo.Context) error {
 	existing, err := s.ConnectorConfigStore.Get(c.Request().Context(), wsID, id)
 	if err != nil {
 		if errors.Is(err, bstore.ErrConnectorConfigNotFound) {
-			return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+			return c.JSON(http.StatusNotFound, ErrorResponse{Error: "connector not found"})
 		}
 		return serverErr(c, err)
 	}
@@ -351,7 +351,7 @@ func (s *Server) HandleRemoveConnector(c *echo.Context) error {
 		_ = s.Services.Connector.RemoveConnector(wsID, id)
 		if err := s.ConnectorConfigStore.Delete(c.Request().Context(), wsID, id); err != nil {
 			if errors.Is(err, bstore.ErrConnectorConfigNotFound) {
-				return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+				return c.JSON(http.StatusNotFound, ErrorResponse{Error: "connector not found"})
 			}
 			return serverErr(c, err)
 		}
@@ -360,7 +360,7 @@ func (s *Server) HandleRemoveConnector(c *echo.Context) error {
 
 	// Live-only path (desktop/in-memory): the in-memory instance is authoritative.
 	if err := s.Services.Connector.RemoveConnector(wsID, id); err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "connector", service.ErrConnectorNotFound)
 	}
 	return c.NoContent(http.StatusNoContent)
 }
@@ -658,7 +658,7 @@ func (s *Server) HandleConnectorContent(c *echo.Context) error {
 	}
 	if err != nil {
 		if errors.Is(err, service.ErrConnectorNotFound) {
-			return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+			return c.JSON(http.StatusNotFound, ErrorResponse{Error: "connector not found"})
 		}
 		return serverErr(c, err)
 	}

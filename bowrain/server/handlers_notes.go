@@ -38,7 +38,7 @@ func (s *Server) HandleListBlockNotes(c *echo.Context) error {
 	}
 	sb, err := s.ContentStore.GetBlock(c.Request().Context(), projectParam(c), streamParam(c), c.Param("bid"))
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "block")
 	}
 	return c.JSON(http.StatusOK, blockNotes(sb.Block))
 }
