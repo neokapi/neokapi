@@ -102,6 +102,19 @@ func TestRuleCheck_RunAwareShapeRules(t *testing.T) {
 			wantNot: []string{"target-same-as-source"},
 		},
 		{
+			// A YAML reference example whose value is one code span.
+			name:    "a text source of one code span is not same-as-source",
+			source:  []model.Run{checkTx("`translated`")},
+			target:  []model.Run{checkTx("`translated`")},
+			wantNot: []string{"target-same-as-source"},
+		},
+		{
+			name:    "a text source of code spans and tokens only is not same-as-source",
+			source:  []model.Run{checkTx("`--dnt` {value}")},
+			target:  []model.Run{checkTx("`--dnt` {value}")},
+			wantNot: []string{"target-same-as-source"},
+		},
+		{
 			name:    "a text source of printf tokens only is not same-as-source",
 			source:  []model.Run{checkTx("%s: %d")},
 			target:  []model.Run{checkTx("%s: %d")},
@@ -173,6 +186,12 @@ func TestRuleCheck_RunAwareShapeRules(t *testing.T) {
 			name:   "an identical text target with words inside a braced run of prose still reads as same-as-source",
 			source: []model.Run{checkTx("{draught, number}")},
 			target: []model.Run{checkTx("{draught, number}")},
+			want:   []string{"target-same-as-source"},
+		},
+		{
+			name:   "an identical text target with words beside a code span still reads as same-as-source",
+			source: []model.Run{checkTx("Run `kapi check` first")},
+			target: []model.Run{checkTx("Run `kapi check` first")},
 			want:   []string{"target-same-as-source"},
 		},
 		{

@@ -359,13 +359,11 @@ func (h *checkRouteHandler) checkTextIssues(conf *RuleCheckConfig, v tool.BlockV
 	// that merely moved a placeholder is not "identical"; the word/number
 	// heuristics below stay on the plain text, which is what they are about.
 	// Whether the *codes* count too is TargetSameAsSourceWithCodes: see
-	// sameAsSource. A source whose only words are inside interpolation tokens
-	// held as text ("{value} {label}" in a plain JSON catalog) has nothing to
-	// translate, the same as one made of placeholder runs, so a target that
-	// keeps it is not reported.
+	// sameAsSource. A source with nothing to translate (see hasTextToTranslate)
+	// keeps its target as it is, so that target is not reported.
 	if conf.CheckTargetSameAsSource && tgtShape != "" && srcShape != "" &&
 		sameAsSource(conf, srcShape, tgtShape, v.SourceRuns(), v.TargetRuns(conf.TargetLocale)) {
-		if containsWordChar(check.InterpolationToken.ReplaceAllString(sourceText, "")) {
+		if hasTextToTranslate(sourceText) {
 			if conf.TargetSameAsSourceWithNumbers || !isNumberOnly(sourceText) {
 				findings = append(findings, check.Finding{
 					Category: "target-same-as-source",
@@ -381,6 +379,33 @@ func (h *checkRouteHandler) checkTextIssues(conf *RuleCheckConfig, v tool.BlockV
 	}
 
 	return findings
+}
+
+// hasTextToTranslate reports whether text has a word outside its code and
+// its interpolation tokens. Placeholder runs are already absent from text.
+// What a format holds as plain text can still be nothing to translate: a
+// value that is one Markdown code span ("`translated`" in a YAML reference),
+// or a message of ICU or printf arguments ("{value} {label}", "%s: %d") in a
+// plain JSON catalog. Code spans are check.CodeSpans; tokens are
+// check.InterpolationToken, the narrow reading placeholder parity uses, so a
+// braced run of prose ("{draught, number}") still counts as words.
+func hasTextToTranslate(text string) bool {
+	spans := check.CodeSpans(text)
+	if len(spans) > 0 {
+		var b strings.Builder
+		at := 0
+		for _, sp := range spans {
+			if sp[0] < at {
+				continue
+			}
+			b.WriteString(text[at:sp[0]])
+			b.WriteByte(' ')
+			at = sp[1]
+		}
+		b.WriteString(text[at:])
+		text = b.String()
+	}
+	return containsWordChar(check.InterpolationToken.ReplaceAllString(text, " "))
 }
 
 // sameAsSource decides whether a target counts as identical to its source for
