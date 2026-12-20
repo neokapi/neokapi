@@ -4,17 +4,18 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 )
 
 // ---------------------------------------------------------------------------
 // Ollama error mapping
 // ---------------------------------------------------------------------------
 //
-// The two Ollama failures a user actually hits — the server isn't running, and
-// the model isn't pulled — are both recoverable by one concrete command. Making
-// them typed (rather than only well-worded) lets a GUI turn each into a button
-// instead of re-deriving the situation by matching on prose, which breaks the
-// moment the wording is edited or translated.
+// The two Ollama failures a user hits, the server not running and the model
+// not pulled, are each recoverable by one concrete command. Making them typed
+// (rather than only well-worded) lets a GUI turn each into a button instead of
+// re-deriving the situation by matching on prose, which breaks the moment the
+// wording is edited or translated.
 //
 // Modelled on ClaudeCodeError: the kind carries the classification, Error()
 // carries the same actionable sentence the CLI has always printed.
@@ -23,13 +24,13 @@ import (
 type OllamaErrorKind int
 
 const (
-	// OllamaErrUnreachable — nothing is listening at the configured base URL.
+	// OllamaErrUnreachable: nothing is listening at the configured base URL.
 	// Remedy: start the server (`ollama serve`) or install Ollama.
 	OllamaErrUnreachable OllamaErrorKind = iota
-	// OllamaErrModelNotInstalled — the server is up but the model has not been
+	// OllamaErrModelNotInstalled: the server is up but the model has not been
 	// pulled. Remedy: `ollama pull <model>`.
 	OllamaErrModelNotInstalled
-	// OllamaErrOther — an API-level failure that is neither of the above.
+	// OllamaErrOther: an API-level failure that is neither of the above.
 	OllamaErrOther
 )
 
@@ -44,6 +45,9 @@ type OllamaError struct {
 	Status int
 	// Detail is the server's own message, when it sent one.
 	Detail string
+	// Wait is the wait the server asked for in its Retry-After header, or
+	// zero.
+	Wait time.Duration
 	// Err is the underlying transport error, for Unreachable.
 	Err error
 }
@@ -103,8 +107,8 @@ func ollamaModelNotInstalledError(model, detail string) error {
 	return &OllamaError{Kind: OllamaErrModelNotInstalled, Model: model, Detail: detail}
 }
 
-// classifyOllamaStatus maps a non-200 response onto a typed error. A 404 — or a
-// body that says "not found" under any status — almost always means the
+// classifyOllamaStatus maps a non-200 response onto a typed error. A 404, or a
+// body that says "not found" under any status, almost always means the
 // requested model has not been pulled yet.
 func classifyOllamaStatus(model string, status int, body []byte) error {
 	msg := strings.TrimSpace(string(body))
