@@ -317,7 +317,10 @@ func (s *Server) HandleLockStream(c *echo.Context) error {
 	}
 
 	if err := s.ContentStore.LockStream(c.Request().Context(), projectID, streamName, userID); err != nil {
-		return c.JSON(http.StatusConflict, ErrorResponse{Error: err.Error()})
+		if errors.Is(err, store.ErrStreamLocked) {
+			return c.JSON(http.StatusConflict, ErrorResponse{Error: "stream is already locked"})
+		}
+		return notFoundOr(c, err, "stream")
 	}
 
 	st, err := s.ContentStore.GetStream(c.Request().Context(), projectID, streamName)
@@ -342,7 +345,7 @@ func (s *Server) HandleUnlockStream(c *echo.Context) error {
 	streamName := c.Param("stream")
 
 	if err := s.ContentStore.UnlockStream(c.Request().Context(), projectID, streamName); err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "stream")
 	}
 
 	st, err := s.ContentStore.GetStream(c.Request().Context(), projectID, streamName)
@@ -485,7 +488,7 @@ func (s *Server) HandleDeleteStreamTag(c *echo.Context) error {
 	tagName := c.Param("tag")
 
 	if err := s.ContentStore.DeleteStreamTag(c.Request().Context(), projectID, streamName, tagName); err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "tag", store.ErrTagNotFound)
 	}
 
 	return c.NoContent(http.StatusNoContent)

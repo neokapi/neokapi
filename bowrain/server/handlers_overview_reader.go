@@ -469,8 +469,10 @@ func (s *Server) readerRules(ctx context.Context, st *decideState, checks jobs.P
 // readerError answers an error reading an item for the Reader.
 func readerError(c *echo.Context, err error) error {
 	switch {
-	case errors.Is(err, errNoProject), errors.Is(err, errNoItem):
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+	case errors.Is(err, errNoProject):
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: errNoProject.Error()})
+	case errors.Is(err, errNoItem):
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "item not found"})
 	}
 	return serverErr(c, err)
 }

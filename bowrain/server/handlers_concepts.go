@@ -797,7 +797,7 @@ func (s *Server) HandleDeleteConceptRelation(c *echo.Context) error {
 		if resp, ok := termsWriteRefused(c, err); ok {
 			return resp
 		}
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "relation")
 	}
 
 	if !out.Suggested() {
@@ -954,7 +954,7 @@ func (s *Server) HandleDeleteObservation(c *echo.Context) error {
 	}
 	wsID, _ := c.Get("workspace_id").(string)
 	if err := s.KnowledgeStore.DeleteObservation(c.Request().Context(), wsID, c.Param("oid")); err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "observation")
 	}
 	return c.NoContent(http.StatusNoContent)
 }
@@ -1039,7 +1039,7 @@ func (s *Server) HandleResolveConceptComment(c *echo.Context) error {
 	}
 	wsID, _ := c.Get("workspace_id").(string)
 	if err := s.KnowledgeStore.ResolveComment(c.Request().Context(), wsID, c.Param("id"), resolved); err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "comment")
 	}
 	return c.NoContent(http.StatusNoContent)
 }
@@ -1054,7 +1054,7 @@ func (s *Server) HandleDeleteConceptComment(c *echo.Context) error {
 	}
 	wsID, _ := c.Get("workspace_id").(string)
 	if err := s.KnowledgeStore.DeleteComment(c.Request().Context(), wsID, c.Param("id")); err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "comment")
 	}
 	return c.NoContent(http.StatusNoContent)
 }
