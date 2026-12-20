@@ -252,13 +252,20 @@ not emit.
 ### Guards {#guards}
 
 The push is rejected in the following cases. Where possible, the rejection
-happens before any upload.
+happens before any upload. A rejection at init carries a stable code in its
+`code` field, beside the sentence in `error`. The codes are declared in
+`host/venue/client` (`Push*Code`), and a client branches on the code rather
+than on the sentence.
 
-- **The content model is older.** A stream records the highest content-model
-  epoch it has received and rejects a producer with a lower epoch. An older
-  kapi therefore cannot flatten content a newer one wrote. `kapi push --force`
-  sends an explicit downgrade.
-- **The source language differs** from the project's.
+- **The content model is older** (`content_model_newer`, 409). A stream
+  records the highest content-model epoch it has received and rejects a
+  producer with a lower epoch. An older kapi therefore cannot flatten content
+  a newer one wrote. `kapi push --force` sends an explicit downgrade.
+- **The source language differs** from the project's
+  (`source_language_mismatch`, 409).
+- **The stream does not take this kind of push** (`preview_target`,
+  `overlay_needs_preview`, `preview_content_only`). See
+  [Streams and previews](streams-and-previews.md#preview-streams).
 - **Governance changed.** The manifest lists the governance components it was
   computed against. These come from the ref the checkout last observed, never
   from one fetched during the push. The server compares only the components
