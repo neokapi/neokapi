@@ -336,7 +336,7 @@ func (st *rulesState) applies(scope contextop.Scope) (string, bool) {
 func (st *rulesState) established() []contextop.Record {
 	var out []contextop.Record
 	for _, r := range st.records {
-		if r.Project != st.key || !r.Kind.Bears() || r.Kind == contextop.KindImport || !r.Established || !r.Status.Answers() {
+		if r.Project != st.key || !r.Kind.Bears() || r.Provenance() || !r.Established || !r.Status.Answers() {
 			continue
 		}
 		if r.Subject.Kind != optypes.SubjectTerm && r.Subject.Kind != optypes.SubjectNote {
@@ -514,7 +514,7 @@ func (st *rulesState) opLine(r contextop.Record) RuleLine {
 func (st *rulesState) suggestionLines() []RuleLine {
 	var out []RuleLine
 	for _, r := range st.records {
-		if r.Project != st.key || !r.Kind.Bears() || r.Kind == contextop.KindImport || r.Established ||
+		if r.Project != st.key || !r.Kind.Bears() || r.Provenance() || r.Established ||
 			!r.Status.Advisory() || r.Subject.Kind == optypes.SubjectNone {
 			continue
 		}
