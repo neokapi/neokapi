@@ -738,25 +738,31 @@ func (w *Writer) sourceText(block *model.Block) (string, error) {
 	return concatSegments(segs)
 }
 
-// renderXliffRuns serializes a Run sequence into xliff 1.2 inline
-// markup. TextRun bytes are XML-escaped; PcOpen/PcClose/Ph runs are
-// re-wrapped in <bpt>/<ept>/<ph> elements so the round-trip preserves
-// the source's inline placeholders.
-func renderXliffRuns(runs []model.Run) string {
+// errNoPluralInUnit refuses a block holding a plural or a select: XLIFF 1.2
+// writes one translation per <source> and <target>, and has no element for a
+// choice among forms. Writing one form would lose the others without a word.
+var errNoPluralInUnit = errors.New("it holds a plural or select, and an XLIFF 1.2 unit holds one form of its text; write it to XLIFF 2 or keep it in its own format")
+
+// renderXliffRuns serializes a Run sequence into XLIFF 1.2 inline markup,
+// answering for every run kind:
+//
+//   - text is XML-escaped;
+//   - a placeholder is a <ph>, and a paired code a <bpt> and an <ept>, each
+//     holding its data;
+//   - a sub-block reference is an <x> whose xid names the unit holding the
+//     sub-flow, the element XLIFF 1.2 defines for that reference;
+//   - a plural or a select refuses the block (errNoPluralInUnit).
+func renderXliffRuns(runs []model.Run) (string, error) {
 	var b strings.Builder
 	for _, r := range runs {
-		switch {
-		case r.Text != nil:
+		switch r.Kind() {
+		case model.RunKindText:
 			b.WriteString(xmlEscapeText(r.Text.Text))
-		case r.Ph != nil:
+		case model.RunKindPh:
 			b.WriteString(`<ph id="`)
 			b.WriteString(xmlesc.Attr(r.Ph.ID))
 			b.WriteString(`"`)
-			if r.Ph.Equiv != "" {
-				b.WriteString(` equiv-text="`)
-				b.WriteString(xmlesc.Attr(r.Ph.Equiv))
-				b.WriteString(`"`)
-			}
+			writeEquiv(&b, r.Ph.Equiv)
 			if r.Ph.Data != "" {
 				b.WriteString(`>`)
 				b.WriteString(xmlEscapeText(r.Ph.Data))
@@ -764,27 +770,43 @@ func renderXliffRuns(runs []model.Run) string {
 			} else {
 				b.WriteString(`/>`)
 			}
-		case r.PcOpen != nil:
+		case model.RunKindPcOpen:
 			b.WriteString(`<bpt id="`)
 			b.WriteString(xmlesc.Attr(r.PcOpen.ID))
 			b.WriteString(`"`)
-			if r.PcOpen.Equiv != "" {
-				b.WriteString(` equiv-text="`)
-				b.WriteString(xmlesc.Attr(r.PcOpen.Equiv))
-				b.WriteString(`"`)
-			}
+			writeEquiv(&b, r.PcOpen.Equiv)
 			b.WriteString(`>`)
 			b.WriteString(xmlEscapeText(r.PcOpen.Data))
 			b.WriteString(`</bpt>`)
-		case r.PcClose != nil:
+		case model.RunKindPcClose:
 			b.WriteString(`<ept id="`)
 			b.WriteString(xmlesc.Attr(r.PcClose.ID))
 			b.WriteString(`">`)
 			b.WriteString(xmlEscapeText(r.PcClose.Data))
 			b.WriteString(`</ept>`)
+		case model.RunKindSub:
+			b.WriteString(`<x id="`)
+			b.WriteString(xmlesc.Attr(r.Sub.ID))
+			b.WriteString(`" xid="`)
+			b.WriteString(xmlesc.Attr(r.Sub.Ref))
+			b.WriteString(`"`)
+			writeEquiv(&b, r.Sub.Equiv)
+			b.WriteString(`/>`)
+		case model.RunKindPlural, model.RunKindSelect:
+			return "", errNoPluralInUnit
 		}
 	}
-	return b.String()
+	return b.String(), nil
+}
+
+// writeEquiv writes an equiv-text attribute when equiv is set.
+func writeEquiv(b *strings.Builder, equiv string) {
+	if equiv == "" {
+		return
+	}
+	b.WriteString(` equiv-text="`)
+	b.WriteString(xmlesc.Attr(equiv))
+	b.WriteString(`"`)
 }
 
 // fullTargetElement renders the complete <target ...>...</target>
@@ -1106,7 +1128,7 @@ func renderSegmentWithBase(seg, base segView) (string, error) {
 		return renderNativeWithRuns(base.Native, seg.Runs)
 	}
 	if len(seg.Runs) > 0 {
-		return renderXliffRuns(seg.Runs), nil
+		return renderXliffRuns(seg.Runs)
 	}
 	return seg.Text(), nil
 }
@@ -1176,12 +1198,18 @@ func (w *Writer) flush() (retErr error) {
 		fmt.Fprintf(ew, ">\n")
 
 		// Source
-		sourceText := fragmentToXLIFF(format.AuthoritativeRuns(block))
+		sourceText, err := renderXliffRuns(format.AuthoritativeRuns(block))
+		if err != nil {
+			return format.RefuseBlock("xliff", "", block, err)
+		}
 		fmt.Fprintf(ew, "        <source>%s</source>\n", sourceText)
 
 		// Target
 		if block.HasTarget(targetLang) {
-			targetText := fragmentToXLIFF(block.TargetRuns(targetLang))
+			targetText, err := renderXliffRuns(block.TargetRuns(targetLang))
+			if err != nil {
+				return format.RefuseBlock("xliff", targetLang, block, err)
+			}
 			fmt.Fprintf(ew, "        <target>%s</target>\n", targetText)
 		}
 
@@ -1248,11 +1276,4 @@ func (e *errWriter) Write(p []byte) (int, error) {
 		e.err = err
 	}
 	return n, err
-}
-
-// fragmentToXLIFF converts a Run sequence to XLIFF inline content for the
-// non-skeleton flush path: text escaped, and each inline code written as the
-// <ph>, <bpt> or <ept> element renderXliffRuns writes for it.
-func fragmentToXLIFF(runs []model.Run) string {
-	return renderXliffRuns(runs)
 }

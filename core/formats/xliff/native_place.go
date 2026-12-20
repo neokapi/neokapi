@@ -183,7 +183,10 @@ func writeFromRuns(b *strings.Builder, inls []Inline, runs []model.Run, opts ren
 		return errCodesDiffer
 	}
 	held := heldCodes(nil, inls)
-	gaps, codes := splitAtCodes(runs)
+	gaps, codes, err := splitAtCodes(runs)
+	if err != nil {
+		return err
+	}
 	// open holds the <g> and <mrk> elements begun and not ended, innermost
 	// last. taken counts the text runs after a code that its sub-flows took.
 	var open []*Inline
