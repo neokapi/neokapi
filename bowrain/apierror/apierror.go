@@ -27,6 +27,7 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"strings"
 
 	"github.com/labstack/echo/v5"
 )
@@ -236,6 +237,15 @@ func MessageFor(code string, details map[string]any) string {
 			return fmt.Sprintf("The project's %v moved on the server since this client last looked. Pull first, then send this again.", component)
 		}
 		return "Governance moved on the server since this client last looked. Pull first, then send this again."
+	}
+	if strings.HasPrefix(code, "rate limit exceeded") {
+		// The throttles keep their historical "error" sentence, which clients
+		// match by prefix; the counts it names vary with the route.
+		if pm, ok := details["per_minute"]; ok {
+			return fmt.Sprintf("This project has had too many pushes: at most %v a minute, after a burst of %v. Wait %v seconds and push again.",
+				pm, detailOr(details, "burst", pm), detailOr(details, "retry_after_seconds", 60))
+		}
+		return fmt.Sprintf("Too many requests from this client. Wait %v seconds and try again.", detailOr(details, "retry_after_seconds", 60))
 	}
 	if m, ok := messages[code]; ok {
 		return m
