@@ -2,12 +2,11 @@ package server
 
 import (
 	"context"
-	"log/slog"
 
 	"github.com/labstack/echo/v5"
 
 	"github.com/neokapi/neokapi/bowrain/admission"
-	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	"github.com/neokapi/neokapi/bowrain/auth"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
 )
 
@@ -102,45 +101,5 @@ func (s *Server) soloReviewOverride(ctx context.Context, wsID, actor string, cs 
 // holds the review permission, which is when the owner may review their own
 // work. It fails closed, as soloReviewOverride describes.
 func (s *Server) soleReviewer(ctx context.Context, wsID, actor string) bool {
-	if s.AuthStore == nil || wsID == "" || actor == "" {
-		return false
-	}
-	membership, err := s.AuthStore.GetMembership(ctx, wsID, actor)
-	if err != nil || membership == nil || membership.Role != platauth.RoleOwner {
-		return false
-	}
-
-	members, err := s.AuthStore.ListMembers(ctx, wsID)
-	if err != nil {
-		return false
-	}
-	for _, m := range members {
-		if m == nil || m.UserID == actor {
-			continue
-		}
-		if s.memberCanReview(ctx, wsID, m) {
-			return false
-		}
-	}
-	return true
-}
-
-// memberCanReview reports whether a workspace member holds the review
-// permission, honoring a per-workspace override of their role's defaults — the
-// same resolution order resolveWorkspacePermissions applies to a live request,
-// so a member who could review cannot be missed here. When the override
-// cannot be read the member counts as one who could review, which withholds
-// the owner's self-review as soleReviewer requires.
-func (s *Server) memberCanReview(ctx context.Context, wsID string, m *platauth.Membership) bool {
-	perms, ok, err := s.AuthStore.GetWorkspaceRoleOverride(ctx, wsID, m.Role)
-	if err != nil {
-		slog.WarnContext(ctx, "sole reviewer: cannot read the workspace role override; the owner may not review their own work",
-			"workspace_id", wsID, "role", m.Role, "error", err)
-		return true
-	}
-	if ok {
-		return perms.Has(reviewPermission)
-	}
-	resolved := platauth.DefaultPermissionsForRole(m.Role)
-	return resolved != nil && resolved.Permissions.Has(reviewPermission)
+	return auth.SoleReviewer(ctx, s.AuthStore, wsID, actor, reviewPermission)
 }

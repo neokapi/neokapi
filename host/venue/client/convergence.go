@@ -31,11 +31,14 @@ import (
 // per-locale standing rolls up the same convergence.Event stream the run
 // emitted.
 type ConvergenceRun struct {
-	ID            string                      `json:"id"`
-	ProjectID     string                      `json:"project_id"`
-	Stream        string                      `json:"stream,omitempty"` // the stream the run converges
-	Trigger       string                      `json:"trigger"`          // cli | push | manual
-	State         string                      `json:"state"`            // running | converged | parked | canceled | failed
+	ID        string `json:"id"`
+	ProjectID string `json:"project_id"`
+	Stream    string `json:"stream,omitempty"` // the stream the run converges
+	// Trigger says what started the run: cli or manual from a client; push,
+	// preview, recheck, try-again, review, drafting, source-change,
+	// hold_released or reconcile from the server.
+	Trigger       string                      `json:"trigger"`
+	State         string                      `json:"state"` // running | converged | parked | canceled | failed
 	Passes        int                         `json:"passes"`
 	Locales       []ConvergenceLocaleStanding `json:"locales,omitempty"`
 	FailingChecks int                         `json:"failing_checks,omitempty"`
@@ -75,7 +78,7 @@ type ConvergenceLocaleStanding = convergence.LocaleStanding
 
 // StartConvergenceRunRequest is the POST body to start a run.
 type StartConvergenceRunRequest struct {
-	Trigger string   `json:"trigger"`           // cli | push | manual (defaults to manual server-side)
+	Trigger string   `json:"trigger"`           // kapi sends cli; empty means manual
 	Locales []string `json:"locales,omitempty"` // limit to these locales; empty = all pending
 	// Stream is the stream the run converges. Empty means the client's own
 	// stream, the one its pushes land on.

@@ -1693,7 +1693,7 @@ BOWRAIN_APP_EXTRACT_FLAGS   := $(BOWRAIN_APP_EXTRACT_CONFIG) --out i18n/ --sourc
 BOWRAIN_SHELL_EXTRACT_FLAGS := $(BOWRAIN_SHELL_EXTRACT_CONFIG) --out i18n/ --target-locale qps $(BOWRAIN_SHELL_EXTRACT_SRC)
 EMAILS_EXTRACT_FLAGS        := $(EMAILS_EXTRACT_CONFIG) --out i18n/ --target-locale qps $(EMAILS_EXTRACT_SRC)
 LANDING_EXTRACT_FLAGS       := $(LANDING_EXTRACT_CONFIG) --out i18n/ --target-locale qps $(LANDING_EXTRACT_SRC)
-BOWRAIN_MOBILE_EXTRACT_FLAGS := --out i18n/ --target-locale qps $(BOWRAIN_MOBILE_EXTRACT_SRC)
+BOWRAIN_MOBILE_EXTRACT_FLAGS := --config neokapi-i18n.config.json --out i18n/ --target-locale qps $(BOWRAIN_MOBILE_EXTRACT_SRC)
 
 # Every surface whose source catalogs are per-file .kbf.json under <dir>/i18n
 # and whose targets land in <dir>/i18n-<lang>. The pseudo-translation pass and
@@ -1813,6 +1813,9 @@ kapi-desktop-extract: kapi-desktop-frontend-deps i18n-react-build ## Extract Kap
 
 bowrain-app-extract: i18n-react-build ## Extract bowrain app+ui+shell strings → bowrain/packages/app/i18n/
 	cd $(BOWRAIN_APP_DIR) && $(NEOKAPI_I18N_CLI) extract $(BOWRAIN_APP_EXTRACT_FLAGS) --warnings-json $(L10N_WARNINGS_DIR)/bowrain-app.json
+
+bowrain-web-render-locations: i18n-react-build ## Record where the bowrain web app's strings render (needs the local stack) → the map renderLocations names
+	cd bowrain/apps/web && vpx playwright test --config playwright.locations.config.ts
 
 bowrain-ctrl-extract: i18n-react-build ## Extract ctrl admin-app strings → bowrain/apps/ctrl/i18n/
 	cd bowrain/apps/ctrl && $(NEOKAPI_I18N_CLI) extract $(BOWRAIN_SHELL_EXTRACT_FLAGS) --warnings-json $(L10N_WARNINGS_DIR)/bowrain-ctrl.json

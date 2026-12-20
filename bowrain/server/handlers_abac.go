@@ -114,7 +114,7 @@ func (s *Server) HandleSetBlockAccess(c *echo.Context) error {
 	}
 
 	if err := as.SetBlockAccess(ctx, pid, stream, bid, req.Access, req.OwnerID); err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "block")
 	}
 
 	data := map[string]string{}
@@ -173,12 +173,24 @@ func (s *Server) enforcePublishSoD(c *echo.Context, projectID, stream, blockID, 
 		return serverErr(c, err)
 	}
 	for _, l := range locales {
+		before := gate.Violations()
 		err := gate.Allow(blockID, l)
-		if gate.Violations() == 0 {
+		refusal, refused := errors.AsType[review.Refusal](err)
+		if refused && refusal.SelfReview {
+			// Work the publisher directed waits for a peer's approval. Under
+			// the block policy it is not theirs to publish; under warn the
+			// publish goes ahead and is recorded as a violation.
+			if gate.Mode() == platauth.SoDBlock {
+				return deny(c, sodRefusal)
+			}
+			s.recordSoDViolation(c, actor, "publish_block:"+blockID+":"+l, gate.Mode(), 1)
+			continue
+		}
+		if gate.Violations() == before {
 			continue
 		}
 		s.recordSoDViolation(c, actor, "publish_block:"+blockID+":"+l, gate.Mode(), 1)
-		if refusal, ok := errors.AsType[review.Refusal](err); ok {
+		if refused {
 			switch refusal.Reason {
 			case venue.RefusedSeparationOfDuties:
 				return deny(c, sodRefusal)
@@ -186,7 +198,7 @@ func (s *Server) enforcePublishSoD(c *echo.Context, projectID, stream, blockID, 
 				return deny(c, movedOwnWorkRefusal)
 			}
 		}
-		return nil // warn: recorded, and allowed
+		// warn: recorded, and allowed
 	}
 	return nil
 }

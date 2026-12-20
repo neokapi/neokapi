@@ -17,7 +17,7 @@ parameters:
     description: Ṭḥẹ ḶḶṂ p̣ṛọṿịḍẹṛ ḅạçḳẹṇḍ ṭọ ụṣẹ.
     help: |-
       Ṣẹḷẹçṭṣ ẉḥịçḥ ṃọḍẹḷ ḅạçḳẹṇḍ p̣ẹṛf̣ọṛṃṣ ṭḥẹ ṛẹṿịẹẉ.
-    values: "`ạṇṭḥṛọp̣ịç` (ḍẹf̣ạụḷṭ), `ọp̣ẹṇạị`, `g̣ẹṃịṇị`, `ạẓụṛẹọp̣ẹṇạị`, `ọḷḷạṃạ` (ḷọçạḷ, ṇọ ḳẹỵ)"
+    values: "`anthropic` (ḍẹf̣ạụḷṭ), `openai`, `gemini`, `azureopenai`, `ollama` (ḷọçạḷ, ṇọ ḳẹỵ)"
   api_key:
     description: ẠP̣Ị ḳẹỵ f̣ọṛ ṭḥẹ ẠỊ p̣ṛọṿịḍẹṛ.
     help: |-

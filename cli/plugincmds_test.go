@@ -317,3 +317,29 @@ func TestPluginPrune_NothingToPrune(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, stdout.String(), "Nothing to prune")
 }
+
+// A plugin installed at an exact version resolves to that version on every
+// update, newer releases or not, so update names the pin and how to move it
+// instead of calling the plugin up to date.
+func TestPluginUpdate_NamesAnExactPin(t *testing.T) {
+	withIsolatedXDG(t)
+
+	server, _ := servePluginRegistry(t, "demo", map[string]string{
+		"1.0.0": "stable",
+		"1.1.0": "stable",
+	})
+	_, err := pluginhost.InstallFromRegistry(context.Background(), pluginhost.InstallOptions{
+		IndexURL:   server.URL + "/plugins.json",
+		PluginName: "demo",
+		Constraint: "1.0.0",
+		Channel:    "stable",
+		Unsafe:     true, // local httptest registry has no signatures
+	})
+	require.NoError(t, err)
+
+	stdout, stderr, err := runUpdate(t, &App{}, "demo", "--index", server.URL+"/plugins.json", "--unsafe")
+	require.NoErrorf(t, err, "update failed; stderr=%s", stderr.String())
+	assert.Contains(t, stdout.String(), "demo is pinned to 1.0.0")
+	assert.Contains(t, stdout.String(), "kapi plugin install demo")
+	assert.NotContains(t, stdout.String(), "up to date")
+}

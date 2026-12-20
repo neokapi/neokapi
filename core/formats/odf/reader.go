@@ -474,7 +474,7 @@ func (r *Reader) parseODFContent(ctx context.Context, ch chan<- model.PartResult
 
 						// Skeleton: write element open, ref, element close
 						p.skelRaw(translatableStartRaw)
-						p.skelOriginal(renderSourceRunsForODF(runs, plain),
+						p.skelOriginal(renderSourceRunsForODF(runs),
 							string(data[translatableContentStart:tokStart]))
 						p.skelRef(blockID)
 						p.skelRaw(tokRaw)

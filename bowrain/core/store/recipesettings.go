@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 
+	"github.com/neokapi/neokapi/core/locale"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/project"
@@ -30,19 +32,74 @@ func RecipeTermRulesOf(p *Project) profile.RecipeTermRules {
 	return d
 }
 
+// FrozenLanguagesProperty is the project Properties key that holds the
+// languages the recipe freezes (defaults.frozen_languages), comma-joined as
+// venue.SettingFrozenLanguages carries them. The venue publishes them beside
+// the target languages and drafts none of them.
+const FrozenLanguagesProperty = "frozen_languages"
+
+// FrozenLanguagesOf returns the languages the project's recipe freezes, as
+// the last push that applied them left them, less any that are also target
+// languages: a target language is drafted, whatever the property says.
+func FrozenLanguagesOf(p *Project) []model.LocaleID {
+	if p == nil || p.Properties[FrozenLanguagesProperty] == "" {
+		return nil
+	}
+	var out []model.LocaleID
+	for part := range strings.SplitSeq(p.Properties[FrozenLanguagesProperty], ",") {
+		l := model.LocaleID(strings.TrimSpace(part))
+		if l == "" || slices.Contains(p.TargetLanguages, l) || slices.Contains(out, l) {
+			continue
+		}
+		out = append(out, l)
+	}
+	return out
+}
+
+// PublishedLanguages returns the languages a delivery bundle holds for the
+// project: its target languages, then its frozen languages.
+func PublishedLanguages(p *Project) []model.LocaleID {
+	if p == nil {
+		return nil
+	}
+	return append(slices.Clone(p.TargetLanguages), FrozenLanguagesOf(p)...)
+}
+
+// validFrozenLanguages reports whether v is a comma-joined list of language
+// tags, or empty.
+func validFrozenLanguages(v string) bool {
+	if v == "" {
+		return true
+	}
+	for part := range strings.SplitSeq(v, ",") {
+		if _, err := locale.Parse(part); err != nil || part == "" {
+			return false
+		}
+	}
+	return true
+}
+
 // RecipeSettingsOf returns the recipe-owned settings a project holds, each at
 // its effective value: the converge policy (on-push when unset), the
-// translate_after level (written when unset) and the recipe's term rules (""
-// when none are held). It is what the push negotiation reports, so a producer
+// translate_after level (written when unset), the recipe's term rules (""
+// when none are held) and its frozen languages ("" when none are held). It is what the push negotiation reports, so a producer
 // compares its recipe with the values the server runs by rather than with
 // whatever raw text happens to be stored.
 func RecipeSettingsOf(p *Project) venue.ProjectSettings {
 	termRules, _ := RecipeTermRulesOf(p).Encode()
 	return venue.ProjectSettings{
-		venue.SettingConvergePolicy: NormalizeConvergePolicy(projectConvergePolicy(p)),
-		venue.SettingTranslateAfter: string(TranslateAfterFor(p)),
-		venue.SettingTermRules:      termRules,
+		venue.SettingConvergePolicy:  NormalizeConvergePolicy(projectConvergePolicy(p)),
+		venue.SettingTranslateAfter:  string(TranslateAfterFor(p)),
+		venue.SettingTermRules:       termRules,
+		venue.SettingFrozenLanguages: frozenLanguagesSetting(p),
 	}
+}
+
+func frozenLanguagesSetting(p *Project) string {
+	if p == nil {
+		return ""
+	}
+	return p.Properties[FrozenLanguagesProperty]
 }
 
 func projectConvergePolicy(p *Project) string {
@@ -67,6 +124,8 @@ func settingKnown(key, value string) bool {
 		}
 	case venue.SettingConvergePolicy:
 		return value == ConvergePolicyOnPush || value == ConvergePolicyManual
+	case venue.SettingFrozenLanguages:
+		return validFrozenLanguages(value)
 	}
 	return false
 }
@@ -92,7 +151,7 @@ func ApplyRecipeSettings(p *Project, s venue.ProjectSettings) []SettingChange {
 	}
 	held := RecipeSettingsOf(p)
 	var changes []SettingChange
-	for _, key := range []string{venue.SettingConvergePolicy, venue.SettingTermRules, venue.SettingTranslateAfter} {
+	for _, key := range []string{venue.SettingConvergePolicy, venue.SettingFrozenLanguages, venue.SettingTermRules, venue.SettingTranslateAfter} {
 		want, ok := s[key]
 		if !ok {
 			continue
@@ -114,6 +173,18 @@ func ApplyRecipeSettings(p *Project, s venue.ProjectSettings) []SettingChange {
 				p.Properties = map[string]string{}
 			}
 			p.Properties[TranslateAfterProperty] = want
+		case venue.SettingFrozenLanguages:
+			if p.Properties[FrozenLanguagesProperty] == want {
+				continue
+			}
+			if want == "" {
+				delete(p.Properties, FrozenLanguagesProperty)
+				break
+			}
+			if p.Properties == nil {
+				p.Properties = map[string]string{}
+			}
+			p.Properties[FrozenLanguagesProperty] = want
 		case venue.SettingTermRules:
 			if p.Properties[TermRulesProperty] == want {
 				continue
@@ -147,7 +218,7 @@ func CheckGovernanceWrite(document []byte, settings map[string]string) error {
 	}
 	for _, key := range slices.Sorted(maps.Keys(settings)) {
 		switch key {
-		case venue.SettingConvergePolicy, venue.SettingTranslateAfter, venue.SettingTermRules:
+		case venue.SettingConvergePolicy, venue.SettingTranslateAfter, venue.SettingTermRules, venue.SettingFrozenLanguages:
 			if !settingKnown(key, settings[key]) {
 				return fmt.Errorf("the recipe setting %s holds %q, which the recipe schema does not allow", key, settings[key])
 			}

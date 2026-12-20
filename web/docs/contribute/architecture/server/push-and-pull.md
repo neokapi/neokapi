@@ -151,7 +151,7 @@ push's **status** until the ingest is applied or a short time limit passes:
 | Decisions | The project's decision record | [Verdicts](#verdicts), [Block state and the decision record](../context/block-state-and-decisions.md) |
 | Edition writes | The origin of each translation: its source basis and its writer | [The review model](../surfaces/context-centric-review.md#a-push-carries-decisions-the-venue-settles-them) |
 | Terms | Ordinary concept edits, applied directly, and governed ones as one proposal for review | [Terms](../context/terms.md) |
-| Context operations | The log segments the server lacks, including any governance write | [Context operations](../context/context-operations.md#governance-writes), [the context store and graph](../context/context-store-and-graph.md#hosted-venue-governance) |
+| Context operations | The log segments the server lacks, including any governance write, which carries the recipe's project settings (converge policy, `translate_after`, frozen languages, term rules) | [Context operations](../context/context-operations.md#governance-writes), [the context store and graph](../context/context-store-and-graph.md#hosted-venue-governance) |
 | Expected ref | The governance components the checkout last observed | [Guards](#guards) |
 
 The server applies all parts in the push's transaction, or none of them. A
@@ -252,13 +252,20 @@ not emit.
 ### Guards {#guards}
 
 The push is rejected in the following cases. Where possible, the rejection
-happens before any upload.
+happens before any upload. A rejection at init carries a stable code in its
+`code` field, beside the sentence in `error`. The codes are declared in
+`host/venue/client` (`Push*Code`), and a client branches on the code rather
+than on the sentence.
 
-- **The content model is older.** A stream records the highest content-model
-  epoch it has received and rejects a producer with a lower epoch. An older
-  kapi therefore cannot flatten content a newer one wrote. `kapi push --force`
-  sends an explicit downgrade.
-- **The source language differs** from the project's.
+- **The content model is older** (`content_model_newer`, 409). A stream
+  records the highest content-model epoch it has received and rejects a
+  producer with a lower epoch. An older kapi therefore cannot flatten content
+  a newer one wrote. `kapi push --force` sends an explicit downgrade.
+- **The source language differs** from the project's
+  (`source_language_mismatch`, 409).
+- **The stream does not take this kind of push** (`preview_target`,
+  `overlay_needs_preview`, `preview_content_only`). See
+  [Streams and previews](streams-and-previews.md#preview-streams).
 - **Governance changed.** The manifest lists the governance components it was
   computed against. These come from the ref the checkout last observed, never
   from one fetched during the push. The server compares only the components
@@ -371,7 +378,13 @@ language and applies the workspace's separation-of-duties policy, under which
 the writer of a translation's wording cannot approve it. Everyone credited with
 writing that wording in another file of the project counts as its writer too,
 and an approval by one of them is refused with `RefusedMovedOwnWork`
-([the review model](../surfaces/context-centric-review.md#the-decision-set-is-the-same-on-every-client)). It rejects
+([the review model](../surfaces/context-centric-review.md#the-decision-set-is-the-same-on-every-client)).
+A translation an agent, a model or a tool wrote for a member is work the
+member directed. The gate judges a credited writer before it counts
+direction. The director's approval decides directed work when the policy is
+off or they are the workspace's only reviewer. Otherwise the approval is
+refused with `Refusal.SelfReview` set, recorded as their self-review, and
+another member's approval decides the translation. It rejects
 approvals from an API token. If a verdict fails the gate, the server discards
 the verdict and still stores the content, at translated.
 
@@ -433,7 +446,8 @@ without changing its text. The checkout must therefore ask for new
 decisions even when no block has changed.
 
 - The **content cursor** pages through changed blocks. A page carries their
-  current translations as full runs for the requested languages. If an
+  current translations as full runs for the requested languages: those the
+  pull names, or else the recipe's target and frozen languages. If an
   item no longer exists in the checkout, the pull skips that translation
   and moves on. A rename or deletion cannot block the stream.
 - The **ledger position** asks for decisions written since the previous
@@ -586,9 +600,10 @@ surface. A plugin that exchanges context declares the manifest feature
   stand unless they change the same field. A person decides only the fields
   both sides changed differently.
 - A server must hash, scope and grade exactly as `core/venue` does, and must
-  store a block without loss. The shared fixture in `core/venue/venuetest`
-  contains every field, run kind and overlay kind a block can have. A server's
-  own round-trip test can use it ([Note: Content-model parity](../../implementation/foundations/content-parity.md)).
+  store a block without loss, on both wires. The shared fixture in
+  `core/venue/venuetest` contains every field, run kind and overlay kind a
+  block can have, and every field of each run, such as the mark on text kept
+  as written. A server's own round-trip test can use it ([Note: Content-model parity](../../implementation/foundations/content-parity.md)).
 
 ## Related {#related}
 

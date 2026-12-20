@@ -60,8 +60,8 @@ var toolAccess = map[string]access{
 	"create_project":  {on: onWorkspace, need: needs(platauth.PermManageFiles), route: "POST /:ws/projects"},
 	"get_project":     {on: onProject, route: "GET /:ws/:id"},
 	"update_project":  {on: onProject, need: needs(platauth.PermManageProject), route: "PUT /:ws/:id"},
-	"list_blocks":     {on: onProject, route: "GET /:ws/:id/blocks/:ref"},
-	"get_block":       {on: onProject, route: "GET /:ws/:id/blocks/:ref/:bid"},
+	"list_blocks":     {on: onProject, need: needs(platauth.PermViewContent), route: "GET /:ws/:id/blocks/:ref"},
+	"get_block":       {on: onProject, need: needs(platauth.PermViewContent), route: "GET /:ws/:id/blocks/:ref/:bid"},
 	"read_blocks":     {on: onProject, need: needs(platauth.PermViewContent), route: "POST /:ws/projects/:id/streams/:stream/changes/read"},
 	"describe_format": {on: onProject, need: needs(platauth.PermViewContent), route: "POST /:ws/projects/:id/streams/:stream/changes/describe"},
 	// Each operation of a change set is judged on its own by the stream's
@@ -69,7 +69,7 @@ var toolAccess = map[string]access{
 	"apply_edits":    {on: onProject, route: "POST /:ws/projects/:id/streams/:stream/changes"},
 	"create_version": {on: onProject, need: needs(platauth.PermManageStreams), route: "POST /:ws/:id/tags"},
 	"list_streams":   {on: onProject, route: "GET /:ws/:id/streams"},
-	"diff_streams":   {on: onProject, route: "GET /:ws/:id/streams/:stream/diff"},
+	"diff_streams":   {on: onProject, need: needs(platauth.PermViewContent), route: "GET /:ws/:id/streams/:stream/diff"},
 	"merge_stream":   {on: onProject, need: needs(platauth.PermManageStreams), route: "POST /:ws/:id/streams/:stream/merge"},
 
 	// Flows. Each write a run_flow run makes is judged where it lands, by the
