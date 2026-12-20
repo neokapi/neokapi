@@ -29,6 +29,9 @@ const (
 	EnvEnabled = "BOWRAIN_FUNCTIONS_ENABLED"
 	EnvURL     = "BOWRAIN_FUNCTIONS_RUNNER_URL"
 	EnvToken   = "BOWRAIN_FUNCTIONS_RUNNER_TOKEN"
+	// EnvPreviousToken is the token the runner still accepts while the
+	// secret is rotated. Only the runner reads it.
+	EnvPreviousToken = "BOWRAIN_FUNCTIONS_RUNNER_TOKEN_PREVIOUS"
 	// EnvFunction names the runner's AWS Lambda function. When set, the
 	// server and worker invoke it through the Lambda API, and EnvURL and
 	// EnvToken are not used.
