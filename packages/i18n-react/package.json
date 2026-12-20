@@ -82,6 +82,18 @@
       "types": "./dist/review/hosted.d.ts",
       "default": "./dist/review/hosted.js"
     },
+    "./locations": {
+      "types": "./dist/locations/index.d.ts",
+      "default": "./dist/locations/index.js"
+    },
+    "./locations/report": {
+      "types": "./dist/locations/report.d.ts",
+      "default": "./dist/locations/report.js"
+    },
+    "./locations/metro": {
+      "types": "./dist/locations/metro.d.ts",
+      "default": "./dist/locations/metro.js"
+    },
     "./review/manifest": {
       "types": "./dist/review/manifest.d.ts",
       "default": "./dist/review/manifest.js"

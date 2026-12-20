@@ -3,6 +3,7 @@ import type {
   BlockInfo,
   CheckIssue,
   PreReviewInfo,
+  SelfReviewInfo,
   TermCompliance,
 } from "../../types/api";
 import { getBlockStatus, getTargetText } from "@neokapi/editor";
@@ -130,6 +131,8 @@ export interface ReviewEntry {
    * and its reasons, which decide nothing.
    */
   preReview?: PreReviewInfo;
+  /** The self-review of the translation as it stands, which a peer decides. */
+  selfReview?: SelfReviewInfo;
 }
 
 /** One grouped section of the queue list. */

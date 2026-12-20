@@ -2,7 +2,6 @@ package jobs
 
 import (
 	"context"
-	"errors"
 	"testing"
 
 	"github.com/neokapi/neokapi/bowrain/resilience"
@@ -17,7 +16,7 @@ func newPushJob(t *testing.T, store JobStore, pushID string) *TranslationJob {
 		ID:            id.New(),
 		WorkspaceSlug: "ws",
 		ProjectID:     "proj",
-		ItemName:      "en.json",
+		ItemName:      id.New() + ".json",
 		TargetLocale:  "fr",
 		PushID:        pushID,
 		Status:        StatusQueued,
@@ -26,63 +25,128 @@ func newPushJob(t *testing.T, store JobStore, pushID string) *TranslationJob {
 	return job
 }
 
-// TestSkipQueuedPushSiblings covers the worker's response to an exhausted
-// provider quota: the push's queued jobs are failed without a provider call,
-// and jobs outside the push or already running are left alone.
-func TestSkipQueuedPushSiblings(t *testing.T) {
-	quota := errors.New("bedrock: converse: StatusCode: 429, ThrottlingException: Too many tokens per day, please wait before trying again.")
+// failPushJob ends a job of the push as failed with message and class, as the
+// worker does.
+func failPushJob(t *testing.T, store JobStore, pushID, message string, class resilience.FailureClass) {
+	t.Helper()
+	ctx := context.Background()
+	j := newPushJob(t, store, pushID)
+	ok, epoch, err := store.ClaimJob(ctx, j.ID)
+	require.NoError(t, err)
+	require.True(t, ok)
+	require.NoError(t, store.SetErrorClass(ctx, j.ID, string(class)))
+	owner, err := store.FailJob(ctx, j.ID, epoch, message)
+	require.NoError(t, err)
+	require.True(t, owner)
+}
+
+// A job stops before its AI step when another job of its push was refused on
+// the platform's AI service or an exhausted quota, and carries that refusal's
+// class. Other failures, running jobs and other pushes stop nothing.
+func TestRefusedInBatch(t *testing.T) {
+	const quota = "bedrock: converse: StatusCode: 429, ThrottlingException: Too many tokens per day, please wait before trying again."
+	const outage = "openai: 401 invalid api key"
 
 	tests := []struct {
-		name        string
-		pushID      string
-		cause       error
-		wantSkipped int
+		name       string
+		seed       func(t *testing.T, store JobStore)
+		noPush     bool
+		wantReason string
+		wantClass  resilience.FailureClass
 	}{
-		{name: "quota error skips queued siblings", pushID: "push-a", cause: quota, wantSkipped: 2},
-		{name: "job without a push skips nothing", pushID: "", cause: quota, wantSkipped: 0},
-		{name: "nil cause skips nothing", pushID: "push-a", cause: nil, wantSkipped: 0},
+		{
+			name:       "a quota refusal on the platform's account",
+			seed:       func(t *testing.T, s JobStore) { failPushJob(t, s, "push-a", quota, resilience.FailurePlatformAI) },
+			wantReason: QuotaSkipPrefix + " (" + quota + ")",
+			wantClass:  resilience.FailurePlatformAI,
+		},
+		{
+			name:       "a quota refusal on the workspace's own key",
+			seed:       func(t *testing.T, s JobStore) { failPushJob(t, s, "push-a", quota, resilience.FailureWorkspaceAI) },
+			wantReason: QuotaSkipPrefix + " (" + quota + ")",
+			wantClass:  resilience.FailureWorkspaceAI,
+		},
+		{
+			name:       "the platform's AI service refused",
+			seed:       func(t *testing.T, s JobStore) { failPushJob(t, s, "push-a", outage, resilience.FailurePlatformAI) },
+			wantReason: refusalSkipPrefix + " (" + outage + ")",
+			wantClass:  resilience.FailurePlatformAI,
+		},
+		{
+			name: "only another skipped job",
+			seed: func(t *testing.T, s JobStore) {
+				failPushJob(t, s, "push-a", QuotaSkipPrefix+" ("+quota+")", resilience.FailurePlatformAI)
+			},
+			wantReason: QuotaSkipPrefix + " (" + quota + ")",
+			wantClass:  resilience.FailurePlatformAI,
+		},
+		{
+			name: "an item's own failure",
+			seed: func(t *testing.T, s JobStore) { failPushJob(t, s, "push-a", "parse the source", resilience.FailureOwn) },
+		},
+		{
+			name: "a refusal in another push",
+			seed: func(t *testing.T, s JobStore) { failPushJob(t, s, "push-b", quota, resilience.FailurePlatformAI) },
+		},
+		{
+			name: "a running job",
+			seed: func(t *testing.T, s JobStore) {
+				j := newPushJob(t, s, "push-a")
+				ok, _, err := s.ClaimJob(context.Background(), j.ID)
+				require.NoError(t, err)
+				require.True(t, ok)
+			},
+		},
+		{
+			name:   "a job of no push",
+			seed:   func(t *testing.T, s JobStore) { failPushJob(t, s, "push-a", quota, resilience.FailurePlatformAI) },
+			noPush: true,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			store, _ := newPgJobStore(t)
-			ctx := context.Background()
-
-			failing := newPushJob(t, store, "push-a")
-			queued1 := newPushJob(t, store, "push-a")
-			queued2 := newPushJob(t, store, "push-a")
-			running := newPushJob(t, store, "push-a")
-			other := newPushJob(t, store, "push-b")
-			ok, _, err := store.ClaimJob(ctx, running.ID)
-			require.NoError(t, err)
-			require.True(t, ok)
-
-			self := *failing
-			self.PushID = tt.pushID
-			got := skipQueuedPushSiblings(ctx, store, &self, tt.cause, resilience.FailurePlatformAI)
-			assert.Equal(t, tt.wantSkipped, got)
-
-			for _, j := range []*TranslationJob{queued1, queued2} {
-				row, err := store.GetJob(ctx, j.ID)
-				require.NoError(t, err)
-				if tt.wantSkipped == 0 {
-					assert.Equal(t, StatusQueued, row.Status)
-					continue
-				}
-				assert.Equal(t, StatusFailed, row.Status)
-				assert.Contains(t, row.Error, QuotaSkipPrefix)
-				assert.Contains(t, row.Error, "Too many tokens per day",
-					"the provider's message is kept so the row still reads as a quota failure")
+			job := newPushJob(t, store, "push-a")
+			tt.seed(t, store)
+			if tt.noPush {
+				job.PushID = ""
 			}
-
-			row, err := store.GetJob(ctx, running.ID)
-			require.NoError(t, err)
-			assert.Equal(t, StatusProcessing, row.Status, "a running job is left to its worker")
-			row, err = store.GetJob(ctx, other.ID)
-			require.NoError(t, err)
-			assert.Equal(t, StatusQueued, row.Status, "another push is untouched")
-			row, err = store.GetJob(ctx, failing.ID)
-			require.NoError(t, err)
-			assert.Equal(t, StatusQueued, row.Status, "the failing job's own row is the caller's to write")
+			got := refusedInBatch(context.Background(), store, job)
+			if tt.wantReason == "" {
+				assert.Nil(t, got)
+				return
+			}
+			require.NotNil(t, got)
+			assert.Equal(t, tt.wantReason, got.reason)
+			assert.Equal(t, tt.wantClass, got.class)
 		})
 	}
+}
+
+// A queued job that a newer request joins takes that request's push, so a
+// refusal in the push it was queued with no longer stops it.
+func TestRefusedInBatch_AJoinedJobFollowsItsNewPush(t *testing.T) {
+	store, _ := newPgJobStore(t)
+	ctx := context.Background()
+	job := &TranslationJob{
+		ID: id.New(), WorkspaceSlug: "ws", ProjectID: "proj", ItemName: "b.json",
+		TargetLocale: "fr", PushID: "push-a", Status: StatusQueued,
+	}
+	joined, err := store.QueueDraftJob(ctx, job)
+	require.NoError(t, err)
+	require.False(t, joined)
+	failPushJob(t, store, "push-a", "insufficient_quota", resilience.FailurePlatformAI)
+	require.NotNil(t, refusedInBatch(ctx, store, job), "queued with the refused batch")
+
+	again := &TranslationJob{
+		ID: id.New(), WorkspaceSlug: "ws", ProjectID: "proj", ItemName: "b.json",
+		TargetLocale: "fr", PushID: "push-b", Status: StatusQueued,
+	}
+	joined, err = store.QueueDraftJob(ctx, again)
+	require.NoError(t, err)
+	require.True(t, joined)
+	require.Equal(t, job.ID, again.ID, "the newer request joins the queued job")
+	row, err := store.GetJob(ctx, job.ID)
+	require.NoError(t, err)
+	assert.Nil(t, refusedInBatch(ctx, store, row), "the job now belongs to the newer push")
 }

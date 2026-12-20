@@ -177,20 +177,22 @@ func (w *Writer) quoteIfStructural(text string) string {
 // write locale at all, so the captured pre-edit cell always won.
 func (w *Writer) targetCellText(block *model.Block) string {
 	if !w.Locale.IsEmpty() && block.HasTarget(w.Locale) {
-		return block.TargetText(w.Locale)
+		return model.RenderRunsWithData(block.TargetRuns(w.Locale))
 	}
 	if loc, ok := format.VerbatimSlotLocale(block, propExistingTarget); ok && block.HasTarget(loc) {
-		return block.TargetText(loc)
+		return model.RenderRunsWithData(block.TargetRuns(loc))
 	}
 	return block.Properties[propExistingTarget]
 }
 
-// blockText returns the appropriate text for a block (target if available, else source).
+// blockText returns the appropriate text for a block (target if available,
+// else source), with each inline code's data written back: a cell the code
+// finder split into text and placeholders is written whole.
 func (w *Writer) blockText(block *model.Block) string {
 	if !w.Locale.IsEmpty() && block.HasTarget(w.Locale) {
-		return block.TargetText(w.Locale)
+		return model.RenderRunsWithData(block.TargetRuns(w.Locale))
 	}
-	return block.SourceText()
+	return model.RenderRunsWithData(format.AuthoritativeRuns(block))
 }
 
 // gridCoord reads a cell's row or column index off the properties the reader
@@ -346,11 +348,7 @@ func (w *Writer) flush() error {
 			key := cellRef{row: rowNum, col: colIdx}
 
 			if block, ok := w.blocks[key]; ok {
-				text := block.SourceText()
-				if !w.Locale.IsEmpty() && block.HasTarget(w.Locale) {
-					text = block.TargetText(w.Locale)
-				}
-				record[colIdx] = text
+				record[colIdx] = w.blockText(block)
 			} else if content, ok := w.dataCells[key]; ok {
 				record[colIdx] = content
 			}

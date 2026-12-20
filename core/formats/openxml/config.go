@@ -234,56 +234,56 @@ func (c *Config) ApplyMap(values map[string]any) error {
 
 		// String list options
 		case "excluded_sheets":
-			list, err := toStringSlice(key, val)
+			list, err := format.StringList(key, val)
 			if err != nil {
 				return err
 			}
 			c.ExcludedSheets = list
 		case "excluded_columns":
-			list, err := toStringSlice(key, val)
+			list, err := format.StringList(key, val)
 			if err != nil {
 				return err
 			}
 			c.ExcludedColumns = list
 		case "exclude_colors":
-			list, err := toStringSlice(key, val)
+			list, err := format.StringList(key, val)
 			if err != nil {
 				return err
 			}
 			c.ExcludeColors = list
 		case "exclude_highlight_colors":
-			list, err := toStringSlice(key, val)
+			list, err := format.StringList(key, val)
 			if err != nil {
 				return err
 			}
 			c.ExcludeHighlightColors = list
 		case "include_highlight_colors":
-			list, err := toStringSlice(key, val)
+			list, err := format.StringList(key, val)
 			if err != nil {
 				return err
 			}
 			c.IncludeHighlightColors = list
 		case "exclude_styles":
-			list, err := toStringSlice(key, val)
+			list, err := format.StringList(key, val)
 			if err != nil {
 				return err
 			}
 			c.ExcludeStyles = list
 		case "include_styles":
-			list, err := toStringSlice(key, val)
+			list, err := format.StringList(key, val)
 			if err != nil {
 				return err
 			}
 			c.IncludeStyles = list
 
 		case "code_finder_rules":
-			list, err := toStringSlice(key, val)
+			list, err := format.StringList(key, val)
 			if err != nil {
 				return err
 			}
 			c.CodeFinderRules = list
 		case "complex_field_definitions_to_extract":
-			list, err := toStringSlice(key, val)
+			list, err := format.StringList(key, val)
 			if err != nil {
 				return err
 			}
@@ -319,28 +319,6 @@ func toBool(val any) bool {
 		return v == "true" || v == "1" || v == "yes"
 	default:
 		return false
-	}
-}
-
-// toStringSlice converts a value to []string.
-func toStringSlice(key string, val any) ([]string, error) {
-	switch v := val.(type) {
-	case []string:
-		return v, nil
-	case []any:
-		result := make([]string, 0, len(v))
-		for _, item := range v {
-			s, ok := item.(string)
-			if !ok {
-				return nil, fmt.Errorf("openxml: config key %q: list item expects string, got %T", key, item)
-			}
-			result = append(result, s)
-		}
-		return result, nil
-	case nil:
-		return nil, nil
-	default:
-		return nil, fmt.Errorf("openxml: config key %q expects string list, got %T", key, val)
 	}
 }
 

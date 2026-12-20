@@ -34,6 +34,7 @@ import {
   getBlockStatus,
   getTargetText,
   rollbackTargetStatus,
+  isSelfReviewed,
   statusRuleClass,
   withTargetStatus,
   type BlockStatus,
@@ -342,6 +343,12 @@ export function ReviewSurface({
             b.id === block.id ? rollbackTargetStatus(b, targetLocale, snapshot) : b,
           ),
         );
+        // The approval is recorded as the reviewer's self-review of work they
+        // directed: the translation stays where it was, for another member.
+        if (isSelfReviewed(e)) {
+          setMessage("Recorded as your self-review. Another member approves it next.");
+          return;
+        }
         setError({
           title: reviewed
             ? "Couldn't mark the block as approved"

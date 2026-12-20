@@ -47,13 +47,25 @@ function triggerLabel(trigger: string): string {
     manual: "Manual",
     cli: "kapi up",
     push: "On push",
+    preview: "Preview push",
+    recheck: "Recheck",
+    "try-again": "Try again",
+    review: "After review",
+    drafting: "Drafting turned on",
+    "source-change": "Source change",
     hold_released: "Hold released",
+    reconcile: "Marked work",
   };
   return labels[trigger] || trigger;
 }
 
 // Display labels for a locale's ship verdict; the wire value `parked` reads as
 // "waiting for review".
+// What a run's failing count covers: translations that fail their checks, in
+// the languages the run found fully translated.
+const FAILING_SCOPE =
+  "Translations that fail their checks, in languages where every text has a translation";
+
 const localeStateLabel: Record<string, string> = {
   shippable: "shippable",
   pending: "pending",
@@ -92,7 +104,8 @@ const streamStateColor: Record<string, string> = {
 const holdReasonLabel: Record<string, string> = {
   ai_unavailable: "AI service unavailable",
   needs_credits: "needs credits",
-  quota_exceeded: "monthly AI quota used",
+  quota_exceeded: "AI usage limit reached",
+  drafting_off: "drafting off",
   source_not_ready: "source not settled",
 };
 
@@ -229,7 +242,10 @@ export function ConvergenceRunsList({
                   <TableCell className="text-xs text-muted-foreground">
                     {localeSummary(run)}
                     {run.failing_checks ? (
-                      <span className="text-destructive"> · {run.failing_checks} failing</span>
+                      <span className="text-destructive" title={FAILING_SCOPE}>
+                        {" · "}
+                        {run.failing_checks} failing checks
+                      </span>
                     ) : null}
                   </TableCell>
                   <TableCell className="text-[11px] text-muted-foreground">

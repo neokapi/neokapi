@@ -10,7 +10,14 @@ const { getDefaultConfig } = require("expo/metro-config");
 const { withNeokapi } = require("@neokapi/i18n-react/metro");
 const { withUniwindConfig } = require("uniwind/metro");
 
-const config = withNeokapi(getDefaultConfig(__dirname));
+let config = withNeokapi(getDefaultConfig(__dirname));
+
+// A render-location run (src/lib/renderLocations.ts) posts the strings the app
+// draws here, and Metro writes them to the map the extract config names.
+if (process.env.KAPI_RENDER_LOCATIONS) {
+  const { withRenderLocations } = require("@neokapi/i18n-react/locations/metro");
+  config = withRenderLocations(config, { out: process.env.KAPI_RENDER_LOCATIONS });
+}
 
 module.exports = withUniwindConfig(config, {
   cssEntryFile: "./src/global.css",

@@ -127,10 +127,19 @@ reasons. The queue shows them, and they never count as a decision.
 
 Every verdict applies to a language. A reviewer decides the languages they have
 review permission for. Promotion must also pass the workspace
-separation-of-duties policy, which checks one thing: the author of the wording
-under review. The person who last wrote a translation by hand cannot approve
-it, unless the policy is off or set to warn. A target that a run produced has
-no human author, so one person can decide it.
+separation-of-duties policy, which checks the writer of the wording under
+review. The person who last wrote a translation by hand is its author and
+cannot approve it, unless the policy is off or set to warn. The member who
+directed an agent or a tool that wrote it is its director. With the policy
+off, or when that member is the workspace's only reviewer, the director's
+approval decides. In a team under warn or block, the director's approval is a
+self-review. It records who checked which wording, moves no rung, and takes the
+translation out of that member's queue. Another member with review permission
+sees who self-reviewed it, and that member's approval decides. A self-review
+never counts as the peer step, as for context items under
+[system writes](../context/context-operations.md#system-writes). A translation
+whose latest write names nobody, such as one a connector fetch brought in, has
+neither author nor director, and anyone with review permission decides it.
 
 The author comes from the block history, which records every writer: a person
 through `kapi apply`, ksed, Kapi Desktop or the browser engine, an agent
@@ -142,18 +151,22 @@ author of the branch's content. On the server, the policy reads the server's own
 block history. There, the server's editor and change route record the person who
 sends each change, and an agent's change belongs to its person. Content written
 on a checkout reaches the server through a push, which records the writer of
-each translation. A translation that a person or an agent wrote by hand on the
-checkout belongs to the pusher. This excludes translations that a pull or a
-merge brought in, and observed ones. The server keeps that author for the
-translation's revision, whether or not it stores the translation
-(`edition_writers`). It records the author in the block history row that a
-push writes for a translation the server stores. It treats an approval of that
-translation, in the same push or a later one, as an approval by the author.
-The first pusher of a revision stays its author when another checkout that
-pulled the record sends the same write. A write of another revision by anyone
-else ends the claim. A translation that a flow produced, or that a pull, a
-merge or an edit outside kapi brought in, has no author, and one person can
-decide it.
+each translation. A translation that a person wrote by hand on the checkout
+belongs to the pusher as its author. One that an agent wrote or a run produced
+there belongs to the pusher as its director. This excludes translations that a
+pull or a merge brought in, and observed ones. The server keeps that writer,
+and whether they directed it, for the translation's revision, whether or not
+it stores the translation (`edition_writers`). It records the writer in the
+block history row that a push writes for a translation the server stores. It
+treats an approval of that translation, in the same push or a later one, as an
+approval by that writer. The first pusher of a revision stays its writer when
+another checkout that pulled the record sends the same write. A write of
+another revision by anyone else ends the claim. Any other revision a push
+brings in, with no record of its writer, is the pusher's own work. A record
+made before the server kept whether its writer directed it reads as work by
+hand. A translation that a server flow produced is directed by the member who
+started the run. One that a pull, a merge or an edit outside kapi brought in
+names no writer, and anyone with review permission decides it.
 
 A push can copy a translation's wording from one file of the project to
 another. The pusher who brings it there is its author at the new path. The

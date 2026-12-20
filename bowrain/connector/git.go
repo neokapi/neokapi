@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net/netip"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,26 +18,20 @@ import (
 
 	platconn "github.com/neokapi/neokapi/bowrain/core/connector"
 	"github.com/neokapi/neokapi/bowrain/forge"
+	"github.com/neokapi/neokapi/bowrain/safehttp"
 	"github.com/neokapi/neokapi/core/registry"
 )
 
 // gitAllowProtocol is the value forced into GIT_ALLOW_PROTOCOL for every git
-// invocation, restricting git's transport helpers to the safe set. This is
-// defense-in-depth on top of validateRepoURL: even if a crafted URL slipped
-// through, git itself would refuse dangerous transports such as ext::, fd::,
-// or local file paths.
-const gitAllowProtocol = "https:ssh:git"
+// invocation. It backs validateRepoURL inside git itself: even if a crafted
+// URL slipped through, git would refuse any transport but https, including
+// ext::, fd::, ssh, git:// and local file paths.
+const gitAllowProtocol = "https"
 
 // allowedGitProtocols is what gitCommand actually pins. It exists as a var
 // only so connector tests can widen it to reach a local (file-transport)
 // fixture remote; production code never changes it.
 var allowedGitProtocols = gitAllowProtocol
-
-// scpLikeURLRe matches the scp-like SSH syntax git accepts, e.g.
-// "git@github.com:org/repo.git" or "user@host.example.com:path/to/repo".
-// The host part may not contain a slash (which would make it a path) and the
-// whole expression must not begin with '-' (option injection).
-var scpLikeURLRe = regexp.MustCompile(`^[A-Za-z0-9_.+~-]+@[A-Za-z0-9._-]+:[^\x00-\x1f]+$`)
 
 // refNameRe is a conservative allowlist for git branch / ref names. It permits
 // alphanumerics plus a handful of separators commonly seen in branch names
@@ -43,11 +39,14 @@ var scpLikeURLRe = regexp.MustCompile(`^[A-Za-z0-9_.+~-]+@[A-Za-z0-9._-]+:[^\x00
 // characters, and shell/option metacharacters.
 var refNameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]*$`)
 
-// validateRepoURL rejects repository URLs that could be abused for remote code
-// execution or option injection when passed to git. Only the https, ssh and
-// git transports are permitted, plus the scp-like "user@host:path" SSH form.
-// Dangerous transports (ext::, fd::, file://, transport helpers) and any value
-// beginning with '-' are rejected.
+// validateRepoURL rejects repository URLs the server will not contact. A
+// repository URL is tenant input, and the server clones, pulls and pushes it
+// from inside its own network. Only https is accepted. It is the one
+// transport whose destination the connector can pin to a vetted address
+// (see remoteArgs). ssh, git://, the scp-like "user@host:path" form, local
+// paths, transport helpers (ext::, fd::) and any value beginning with '-' are
+// rejected. The address itself is vetted when a command runs, because DNS
+// answers then may differ from DNS answers now.
 func validateRepoURL(repoURL string) error {
 	if repoURL == "" {
 		return errors.New("git connector requires a non-empty 'repo' URL")
@@ -55,47 +54,16 @@ func validateRepoURL(repoURL string) error {
 	if strings.HasPrefix(repoURL, "-") {
 		return fmt.Errorf("git repo URL %q may not begin with '-'", repoURL)
 	}
-	if strings.ContainsAny(repoURL, "\x00") {
-		return fmt.Errorf("git repo URL %q contains a NUL byte", repoURL)
-	}
 	for _, r := range repoURL {
 		if r < 0x20 || r == 0x7f {
 			return fmt.Errorf("git repo URL %q contains a control character", repoURL)
 		}
 	}
-
-	// Explicit URL schemes (scheme://...). Reject anything not allowlisted,
-	// including ext::, fd::, file://, and helper transports such as
-	// "ext::sh -c ...". Note that ext:: / fd:: use a single colon and are
-	// caught by the scheme-prefix checks below.
-	lower := strings.ToLower(repoURL)
-	switch {
-	case strings.HasPrefix(lower, "https://"),
-		strings.HasPrefix(lower, "ssh://"),
-		strings.HasPrefix(lower, "git://"):
-		return nil
-	case strings.HasPrefix(lower, "ext::"),
-		strings.HasPrefix(lower, "fd::"),
-		strings.HasPrefix(lower, "file://"),
-		strings.HasPrefix(lower, "http://"):
-		return fmt.Errorf("git repo URL %q uses a disallowed transport", repoURL)
+	u, err := url.Parse(repoURL)
+	if err != nil || !strings.EqualFold(u.Scheme, "https") || u.Hostname() == "" {
+		return fmt.Errorf("git repo URL %q is not an https URL; the git connector reaches repositories over https only", repoURL)
 	}
-
-	// Reject any remaining "scheme://" or "transport::" form that wasn't
-	// explicitly allowlisted above.
-	if found := strings.Contains(repoURL, "://"); found {
-		return fmt.Errorf("git repo URL %q uses a disallowed transport", repoURL)
-	}
-	if strings.Contains(repoURL, "::") {
-		return fmt.Errorf("git repo URL %q uses a disallowed transport helper", repoURL)
-	}
-
-	// scp-like SSH syntax: user@host:path.
-	if scpLikeURLRe.MatchString(repoURL) {
-		return nil
-	}
-
-	return fmt.Errorf("git repo URL %q is not an allowed https/ssh/git URL", repoURL)
+	return nil
 }
 
 // validateBranch rejects branch / ref names that could be parsed as options or
@@ -122,11 +90,97 @@ func (c *GitConnector) validate() error {
 }
 
 // gitCommand builds an exec.Cmd for git with GIT_ALLOW_PROTOCOL pinned to the
-// safe transport set as defense-in-depth.
+// safe transport set as defense-in-depth. git reads no system or global
+// configuration and no GIT_CONFIG_* variable the process inherited, whose
+// url.<base>.insteadOf or http.proxy entries could send a command somewhere
+// other than the URL vetted. Proxy variables are left out
+// of its environment for the same reason: a proxy does the connecting, so the
+// address a remote command is pinned to would not be the address dialed.
 func gitCommand(ctx context.Context, args ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, "git", args...)
-	cmd.Env = append(os.Environ(), "GIT_ALLOW_PROTOCOL="+allowedGitProtocols)
+	env := make([]string, 0, len(os.Environ())+1)
+	for _, kv := range os.Environ() {
+		name, _, _ := strings.Cut(kv, "=")
+		if !isProxyVar(name) && !strings.HasPrefix(name, "GIT_CONFIG") {
+			env = append(env, kv)
+		}
+	}
+	env = append(env,
+		"GIT_ALLOW_PROTOCOL="+allowedGitProtocols,
+		"GIT_CONFIG_NOSYSTEM=1",
+		"GIT_CONFIG_GLOBAL="+os.DevNull,
+	)
+	cmd.Env = env
 	return cmd
+}
+
+// isProxyVar reports whether name is an environment variable curl reads a
+// proxy from.
+func isProxyVar(name string) bool {
+	switch strings.ToLower(name) {
+	case "http_proxy", "https_proxy", "all_proxy", "no_proxy":
+		return true
+	}
+	return false
+}
+
+// remoteArgs vets the remote a git command will contact and returns the
+// global flags that hold the command to the vetted addresses:
+//
+//   - http.curloptResolve pins host:port to the addresses that passed the
+//     policy, so a DNS answer that changes between the vet and the connect
+//     cannot move the transfer.
+//   - http.followRedirects=false refuses every redirect, so the server
+//     cannot hand the transfer to another host.
+//   - submodule recursion is off, so no URL from the repository's own
+//     content is ever contacted.
+//
+// The policy is safehttp's: loopback, private, link-local, CGNAT, multicast
+// and unspecified addresses are refused, on any port.
+func remoteArgs(ctx context.Context, remoteURL string) ([]string, error) {
+	if localRemoteAllowed(remoteURL) {
+		return nil, nil
+	}
+	if err := validateRepoURL(remoteURL); err != nil {
+		return nil, err
+	}
+	u, err := url.Parse(remoteURL)
+	if err != nil {
+		return nil, fmt.Errorf("git repo URL %q: %w", remoteURL, err)
+	}
+	host := u.Hostname()
+	addrs, err := safehttp.NewPolicy().VetHost(ctx, host)
+	if err != nil {
+		return nil, err
+	}
+	args := []string{
+		"-c", "http.followRedirects=false",
+		"-c", "submodule.recurse=false",
+		"-c", "fetch.recurseSubmodules=false",
+	}
+	if _, err := netip.ParseAddr(host); err == nil {
+		return args, nil // an IP literal: there is no name to resolve
+	}
+	port := u.Port()
+	if port == "" {
+		port = "443"
+	}
+	pinned := make([]string, len(addrs))
+	for i, a := range addrs {
+		if a.Is6() && !a.Is4In6() {
+			pinned[i] = "[" + a.String() + "]"
+		} else {
+			pinned[i] = a.Unmap().String()
+		}
+	}
+	return append(args, "-c", "http.curloptResolve="+host+":"+port+":"+strings.Join(pinned, ",")), nil
+}
+
+// localRemoteAllowed reports whether remote is a local path a test fixture
+// may use. Only a test that widens allowedGitProtocols to the file transport
+// reaches it; production pins https.
+func localRemoteAllowed(remote string) bool {
+	return strings.Contains(":"+allowedGitProtocols+":", ":file:") && filepath.IsAbs(remote)
 }
 
 // GitConnector fetches and publishes localization content from Git repositories.
@@ -140,7 +194,6 @@ type GitConnector struct {
 	localPath      string
 	patterns       []string // glob patterns to discover resource files
 	shallow        bool     // clone with --depth 1 --no-tags
-	noRedirects    bool     // pin http.followRedirects=false on remote commands
 	authEnv        []string // extra env for remote commands (forge token auth)
 	formatRegistry *registry.FormatRegistry
 	fileConnector  *FileConnector
@@ -149,13 +202,10 @@ type GitConnector struct {
 
 // NewGitConnector creates a new GitConnector.
 //
-// Optional hardening config keys (used by one-shot harvesters of
-// user-supplied repositories such as the context scan):
-//   - "shallow": "true" clones with --depth 1 --no-tags, bounding the fetch
-//     to the tip of the single requested branch.
-//   - "http_follow_redirects": "false" pins http.followRedirects=false on
-//     every remote git command, so a vetted host cannot redirect the smart
-//     HTTP transfer to another (possibly internal) destination.
+// The optional "shallow": "true" config key (used by one-shot harvesters of
+// user-supplied repositories such as the context scan) clones with --depth 1
+// --no-tags, bounding the fetch to the tip of the single requested branch.
+// Every remote command refuses redirects; see remoteArgs.
 func NewGitConnector(formatReg *registry.FormatRegistry, config map[string]string) (*GitConnector, error) {
 	repoURL := config["repo"]
 	if repoURL == "" {
@@ -195,19 +245,9 @@ func NewGitConnector(formatReg *registry.FormatRegistry, config map[string]strin
 		localPath:      localPath,
 		patterns:       patterns,
 		shallow:        config["shallow"] == "true",
-		noRedirects:    config["http_follow_redirects"] == "false",
 		formatRegistry: formatReg,
 		config:         config,
 	}, nil
-}
-
-// globalArgs returns the git global flags (placed before the subcommand) the
-// connector's hardening config asks for.
-func (c *GitConnector) globalArgs() []string {
-	if !c.noRedirects {
-		return nil
-	}
-	return []string{"-c", "http.followRedirects=false"}
 }
 
 func (c *GitConnector) ID() string                   { return c.id }
@@ -222,17 +262,45 @@ func (c *GitConnector) Configure(config map[string]string) error {
 func (c *GitConnector) Close() error { return nil }
 
 // SetAuthEnv sets extra environment variables injected into remote git
-// commands (clone/pull/push) — the forge connector uses it to carry a
+// commands (clone/pull/push). The forge connector uses it to carry a
 // per-fetch credential as an http.extraHeader, keeping the token out of the
 // repo URL and argv.
 func (c *GitConnector) SetAuthEnv(env []string) { c.authEnv = env }
 
-// remoteGitCommand builds a git command for an operation that contacts the
-// remote, with the connector's auth env (if any) appended.
-func (c *GitConnector) remoteGitCommand(ctx context.Context, args ...string) *exec.Cmd {
-	cmd := gitCommand(ctx, args...)
+// remoteGitCommand builds a git command for an operation that contacts
+// remoteURL, held to its vetted addresses, with the connector's auth env (if
+// any) appended. It fails when the remote is refused.
+func (c *GitConnector) remoteGitCommand(ctx context.Context, remoteURL string, args ...string) (*exec.Cmd, error) {
+	cmd, err := vettedGitCommand(ctx, remoteURL, args...)
+	if err != nil {
+		return nil, err
+	}
 	cmd.Env = append(cmd.Env, c.authEnv...)
-	return cmd
+	return cmd, nil
+}
+
+// vettedGitCommand builds a git command whose global flags hold it to the
+// vetted addresses of remoteURL.
+func vettedGitCommand(ctx context.Context, remoteURL string, args ...string) (*exec.Cmd, error) {
+	global, err := remoteArgs(ctx, remoteURL)
+	if err != nil {
+		return nil, err
+	}
+	return gitCommand(ctx, append(global, args...)...), nil
+}
+
+// originURL returns the URL a pull (push false) or a push (push true) to
+// origin contacts, as git resolves it, so that is the URL vetted.
+func (c *GitConnector) originURL(ctx context.Context, push bool) (string, error) {
+	args := []string{"-C", c.localPath, "remote", "get-url"}
+	if push {
+		args = append(args, "--push")
+	}
+	out, err := gitCommand(ctx, append(args, "origin")...).Output()
+	if err != nil {
+		return "", fmt.Errorf("git remote get-url origin: %w", err)
+	}
+	return strings.TrimSpace(string(out)), nil
 }
 
 // ensureRepo clones or pulls the repository.
@@ -244,8 +312,14 @@ func (c *GitConnector) ensureRepo(ctx context.Context) error {
 	if _, err := os.Stat(filepath.Join(c.localPath, ".git")); err == nil {
 		// Repo exists, pull latest. The "--" separator ensures the remote and
 		// branch are treated as positional arguments, never options.
-		args := append(c.globalArgs(), "-C", c.localPath, "pull", "origin", "--", c.branch)
-		cmd := c.remoteGitCommand(ctx, args...)
+		remote, err := c.originURL(ctx, false)
+		if err != nil {
+			return err
+		}
+		cmd, err := c.remoteGitCommand(ctx, remote, "-C", c.localPath, "pull", "origin", "--", c.branch)
+		if err != nil {
+			return err
+		}
 		if out, err := cmd.CombinedOutput(); err != nil {
 			return fmt.Errorf("git pull: %s: %w", string(out), err)
 		}
@@ -254,12 +328,15 @@ func (c *GitConnector) ensureRepo(ctx context.Context) error {
 
 	// Clone. The "--" separator ensures the repo URL and local path are treated
 	// as positional arguments, never options.
-	args := append(c.globalArgs(), "clone")
+	args := []string{"clone"}
 	if c.shallow {
 		args = append(args, "--depth", "1", "--no-tags")
 	}
 	args = append(args, "--branch", c.branch, "--single-branch", "--", c.repoURL, c.localPath)
-	cmd := c.remoteGitCommand(ctx, args...)
+	cmd, err := c.remoteGitCommand(ctx, c.repoURL, args...)
+	if err != nil {
+		return err
+	}
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("git clone: %s: %w", string(out), err)
 	}
@@ -311,6 +388,16 @@ func (c *GitConnector) Publish(ctx context.Context, items []*platconn.ContentIte
 	if err := c.ensureFileConnector(); err != nil {
 		return err
 	}
+	// Vet the push target before anything is committed, so a refused remote
+	// leaves the checkout untouched.
+	remote, err := c.originURL(ctx, true)
+	if err != nil {
+		return err
+	}
+	pushCmd, err := c.remoteGitCommand(ctx, remote, "-C", c.localPath, "push", "origin", "--", c.branch)
+	if err != nil {
+		return err
+	}
 
 	if err := c.fileConnector.Publish(ctx, items, opts); err != nil {
 		return err
@@ -339,11 +426,9 @@ func (c *GitConnector) Publish(ctx context.Context, items []*platconn.ContentIte
 		return fmt.Errorf("git commit: %s: %w", string(out), err)
 	}
 
-	// Push — if this fails, roll back the commit to avoid leaving the repo
+	// Push. If this fails, roll back the commit to avoid leaving the repo
 	// in a dirty state with unpushed changes. The "--" separator ensures the
 	// branch is treated as a positional refspec, never an option.
-	pushArgs := append(c.globalArgs(), "-C", c.localPath, "push", "origin", "--", c.branch)
-	pushCmd := c.remoteGitCommand(ctx, pushArgs...)
 	if out, err := pushCmd.CombinedOutput(); err != nil {
 		// Attempt to undo the commit while keeping the working tree intact.
 		resetCmd := gitCommand(ctx, "-C", c.localPath, "reset", "--soft", "HEAD~1")
@@ -370,7 +455,7 @@ func (c *GitConnector) List(ctx context.Context) ([]*platconn.ContentItem, error
 
 	// Filter by glob patterns. Doublestar semantics: `**` spans directories
 	// (including none), so `**/*.md` matches both a root README.md and a
-	// deeply nested docs page — filepath.Match's single-segment `*` matched
+	// deeply nested docs page. filepath.Match's single-segment `*` matched
 	// neither, which made the default patterns miss all root-level and
 	// deeply nested files.
 	var filtered []*platconn.ContentItem

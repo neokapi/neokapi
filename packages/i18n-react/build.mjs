@@ -25,6 +25,11 @@ const entryPoints = [
   "src/extract/messages.ts",
   "src/extract/head.ts",
   "src/extract/warnings.ts",
+  // The render-location collector: the page half and the map it writes.
+  "src/locations/index.ts",
+  "src/locations/browser.ts",
+  "src/locations/report.ts",
+  "src/locations/metro.ts",
   "src/types.ts",
   // The one answer to "how is this file parsed", shared by the extractor and
   // the transform so the two halves cannot disagree about what TypeScript is.

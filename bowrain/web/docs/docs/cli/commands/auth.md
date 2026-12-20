@@ -93,7 +93,8 @@ kapi auth claim <claim-token> # or the token from the claim link
 
 Mint, list and revoke API tokens for machines: CI runners, scripts,
 integrations. A token acts on the server with the scope it was created with,
-and API access is available on every plan.
+only in the workspace it was created in, and API access is available on every
+plan.
 
 ```bash
 kapi auth token create --name "ci" --expire-days 90

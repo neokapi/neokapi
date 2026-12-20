@@ -71,6 +71,11 @@ approved releases nothing. Its author or a reviewer may abandon it, and a
 reviewer may reject it; either withdraws the change, and the checkout does
 not propose it again until the edit changes. See <KapiLink to="/next/contribute/architecture/context/terms#governed-writes-in-a-shared-log">governed writes in a shared log</KapiLink>.
 
+A deck card carries `self_review` when the member who directed its current
+wording recorded a self-review of it. The card still waits for another
+member's approval, and `own_work` is set only for wording the caller wrote by
+hand.
+
 The workspace graph answers where a concept is already used. To estimate
 the effect of a proposed change, the knowledge service evaluates the draft
 against content. Stored relationships alone cannot predict matches for a

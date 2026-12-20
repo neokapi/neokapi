@@ -202,6 +202,9 @@ updates:
         update-types: [minor, patch]
 
   # ── Docker base images ─────────────────────────────────────────────────────
+  # Every FROM names its tag and the digest it resolved to. Upstream rebuilds a
+  # tag to ship package fixes; the digest changes and Dependabot proposes the
+  # new one, so a fix reaches the images without a tag change.
   - package-ecosystem: docker
     directories:
       - /bowrain/docker/bowrain-ctrl
@@ -212,6 +215,7 @@ updates:
       - /bowrain/docker/bravo-agent
       - /bowrain/docker/bravo-sandbox-node
       - /bowrain/docker/bravo-sandbox-python
+      - /bowrain/docker/function-runner
       - /bowrain/docker/keycloak
       - /docker/kapi
     schedule:
