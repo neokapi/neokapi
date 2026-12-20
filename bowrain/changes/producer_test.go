@@ -407,3 +407,56 @@ func TestProducer_ARedraftReplacesOnlyTheEditionItNames(t *testing.T) {
 	assert.Equal(t, "Erstens", model.RunsText(de.Runs))
 	assert.Equal(t, model.Status(model.TargetStatusEstablished), de.Status)
 }
+
+// denyGerman permits everything but a write to the German edition.
+type denyGerman struct{}
+
+func (denyGerman) Permit(_ change.Actor, _ *change.Set, op change.Op) *change.Error {
+	if op.At.Edition.Locale == "de" {
+		return &change.Error{Code: change.CodeNotPermitted, Message: "no German"}
+	}
+	return nil
+}
+
+// A producer judged on someone's behalf writes what the judge permits and
+// leaves out the rest, content and metadata alike, counting what it left out.
+func TestProducer_JudgedLeavesOutWhatTheJudgeRefuses(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	rows, err := f.store.ItemBlocks(ctx, f.project.ID, "main", "a.json", nil)
+	require.NoError(t, err)
+	require.Len(t, rows, 2)
+
+	p := changes.NewProducer(f.store, f.project, "main", nil, nil)
+	p.JudgeBy(&changes.Judge{
+		Policy: denyGerman{},
+		Meta: func(_, _ string, m changes.BlockMeta) *change.Error {
+			if len(m.Set) > 0 {
+				return &change.Error{Code: change.CodeNotPermitted, Message: "no properties"}
+			}
+			return nil
+		},
+	})
+	p.Read(rows)
+	byKey := map[string]*model.Block{}
+	for _, sb := range rows {
+		byKey[sb.SourceID] = sb.Block
+	}
+	byKey["one"].SetTargetText("de", "Erster")
+	if byKey["two"].Properties == nil {
+		byKey["two"].Properties = map[string]string{}
+	}
+	byKey["two"].Properties["terminology"] = "x"
+
+	landed, err := p.Commit(ctx, "flow:test", []*model.Block{byKey["one"], byKey["two"]})
+	require.NoError(t, err)
+	assert.Empty(t, landed)
+	assert.Equal(t, 2, p.Denied())
+
+	after, err := f.store.ItemBlocks(ctx, f.project.ID, "main", "a.json", nil)
+	require.NoError(t, err)
+	for _, sb := range after {
+		assert.Empty(t, sb.Block.TargetText("de"), sb.SourceID)
+		assert.Empty(t, sb.Block.Properties["terminology"], sb.SourceID)
+	}
+}
