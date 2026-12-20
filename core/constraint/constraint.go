@@ -104,7 +104,9 @@ type BlockRule struct {
 	// Signals are globs over block properties a reader or connector records
 	// to say where a string ships, keyed by property name: Android's
 	// `androidxml.product`, XLIFF's `restype`, a Figma text's `figma.frame`.
-	// A block without the property does not match.
+	// A block without the property does not match. A property that holds
+	// several values, one per line, as `render.location` does for a string
+	// seen in several places, matches when any of its lines matches.
 	Signals map[string]string `yaml:"signals,omitempty" json:"signals,omitempty"`
 	// Constraints are the slot kind and hard limits of the matching blocks,
 	// layered over the content item's (Over).
@@ -174,7 +176,7 @@ func (r BlockRule) Matches(b BlockRef) bool {
 	}
 	for name, g := range r.Signals {
 		v, ok := b.Props[name]
-		if !ok || !globMatch(g, v) {
+		if !ok || !anyLineMatches(g, v) {
 			return false
 		}
 	}
@@ -190,6 +192,17 @@ func (r BlockRule) Describe() string {
 		fmt.Fprintf(&b, ";%s=%s", name, r.Signals[name])
 	}
 	return b.String()
+}
+
+// anyLineMatches reports whether the glob matches any line of v. A value of
+// one line is matched whole, as a glob matches any other property.
+func anyLineMatches(glob, v string) bool {
+	for line := range strings.SplitSeq(v, "\n") {
+		if globMatch(glob, line) {
+			return true
+		}
+	}
+	return false
 }
 
 // globMatch matches s against a glob whose `*` matches any run of

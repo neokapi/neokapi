@@ -82,6 +82,10 @@
       "types": "./dist/review/hosted.d.ts",
       "default": "./dist/review/hosted.js"
     },
+    "./locations": {
+      "types": "./dist/locations/index.d.ts",
+      "default": "./dist/locations/index.js"
+    },
     "./review/manifest": {
       "types": "./dist/review/manifest.d.ts",
       "default": "./dist/review/manifest.js"
