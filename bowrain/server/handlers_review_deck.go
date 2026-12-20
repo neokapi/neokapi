@@ -90,7 +90,9 @@ type deckCard struct {
 	VoiceScore           *int                 `json:"voice_score,omitempty"`
 	VoiceBar             *int                 `json:"voice_bar,omitempty"`
 	Notes                []deckNote           `json:"notes"`
-	// OwnWork is a translation the caller wrote.
+	// OwnWork is a translation the caller wrote: its last writer, or a
+	// person credited with writing its wording in another file
+	// (store.TargetCredit).
 	OwnWork bool `json:"own_work"`
 	// WrittenBy names the member the block history last records writing the
 	// translation. CoAuthored says an agent or an AI model co-authored it,
@@ -519,11 +521,15 @@ func (s *Server) deckPage(ctx context.Context, c *echo.Context, proj *store.Proj
 		slog.WarnContext(ctx, "review deck: read pre-reviews failed", "project", proj.ID, "error", err)
 	}
 	var wrote map[store.TargetRef]string
+	var credits map[store.TargetRef]store.TargetCredit
 	actor, _ := c.Get("user_id").(string)
 	names := map[string]string{}
 	if authors, ok := s.ContentStore.(store.TargetAuthorStore); ok {
 		if wrote, err = authors.LastTargetAuthors(ctx, proj.ID, stream, ids, []string{loc}); err != nil {
 			slog.WarnContext(ctx, "review deck: read target authors failed", "project", proj.ID, "error", err)
+		}
+		if credits, err = authors.TargetCredits(ctx, proj.ID, stream, ids, []string{loc}); err != nil {
+			slog.WarnContext(ctx, "review deck: read credited writers failed", "project", proj.ID, "error", err)
 		}
 	}
 	tb := s.deckTerms(ctx, c.Param("ws"), proj.ID)
@@ -557,7 +563,7 @@ func (s *Server) deckPage(ctx context.Context, c *echo.Context, proj *store.Proj
 			VoiceScore:           r.Facts.VoiceScore,
 			VoiceBar:             r.Facts.VoiceBar,
 			Notes:                []deckNote{},
-			OwnWork:              actor != "" && wrote[store.TargetRef{BlockID: r.BlockID, Locale: r.Locale}] == actor,
+			OwnWork:              wroteBy(wrote, credits, store.TargetRef{BlockID: r.BlockID, Locale: r.Locale}, actor),
 			Group:                reviewdeck.DeckGroup(r.Facts.Group),
 			Reason:               r.Facts.Reason,
 			ReasonCode:           reviewdeck.DeckReasonOf(r.Facts.Reason),
@@ -567,7 +573,7 @@ func (s *Server) deckPage(ctx context.Context, c *echo.Context, proj *store.Proj
 			card.WrittenBy = s.memberAuthor(ctx, writer, names).Name
 		}
 		card.CoAuthor, card.CoAuthored = coAuthorOf(target.Origin)
-		card.Mine = card.CoAuthored && actor != "" && writer == actor
+		card.Mine = card.CoAuthored && card.OwnWork
 		card.Notes = s.deckNotes(ctx, b, targetLoc, r.Facts, proj, tb)
 		if pr := freshPreReview(preReviews, sb, targetLoc); pr != nil {
 			card.PreReview = preReviewViewOf(pr)

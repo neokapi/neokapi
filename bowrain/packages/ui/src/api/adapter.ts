@@ -1173,8 +1173,8 @@ export interface ApiAdapter {
   /**
    * Record a reviewer's in-place correction (original → corrected) against the
    * bound voice profile. Feeds the correction-learning loop: repeated
-   * corrections surface as candidate rules and auto-promote past the profile's
-   * threshold. `ref` is the stream (defaults server-side).
+   * corrections surface as candidate rules and, past the profile's threshold,
+   * are proposed for review. `ref` is the stream (defaults server-side).
    */
   recordVoiceCorrection(
     workspaceSlug: string,

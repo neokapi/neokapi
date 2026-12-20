@@ -3,7 +3,6 @@ package server
 import (
 	"context"
 	"errors"
-	"fmt"
 
 	"github.com/neokapi/neokapi/bowrain/analytics"
 	"github.com/neokapi/neokapi/bowrain/auth"
@@ -28,47 +27,25 @@ func (a *eventTrackerAdapter) TrackEvent(userID, event string, properties map[st
 // client-supplied workspace_id rather than trusting it.
 type mcpMembershipAdapter struct {
 	auth auth.AuthStore
-	// s resolves a member's permissions as the HTTP routes do
-	// (WorkspaceGrant). Without it no write tool is admitted.
+	// s resolves and judges a member as the HTTP routes do (Authorize).
+	// Without it no call is admitted.
 	s *Server
 }
 
-// WorkspaceGrant resolves what userID may do in workspaceID: the principal's
-// workspace permissions, as a workspace route resolves them (principal.Resolver:
-// the role, the workspace's override, deny rules, custody), narrowed by the
-// scopes of the API token tokenID when the caller's JWT was exchanged for one.
-// A token that no longer stands, or whose scopes cannot be read, refuses the
-// call.
-func (a *mcpMembershipAdapter) WorkspaceGrant(ctx context.Context, workspaceID, userID, tokenID string) (mcpserver.WorkspaceGrant, error) {
-	if a.auth == nil || a.s == nil || workspaceID == "" || userID == "" {
-		return mcpserver.WorkspaceGrant{}, errors.New("no permissions to resolve")
+// Authorize resolves the caller with the resolver the HTTP routes use and
+// judges what the call needs (authorizeCaller).
+func (a *mcpMembershipAdapter) Authorize(ctx context.Context, c mcpserver.Call) (principal.Principal, error) {
+	if a.s == nil {
+		return principal.Principal{}, errors.New("no permissions to resolve")
 	}
-	m, err := a.auth.GetMembership(ctx, workspaceID, userID)
-	if err != nil || m == nil {
-		return mcpserver.WorkspaceGrant{}, fmt.Errorf("not a member of workspace %s", workspaceID)
-	}
-	req := principal.Request{UserID: userID, WorkspaceID: workspaceID, Role: m.Role}
-	if tokenID != "" {
-		claims := &platauth.Claims{TokenID: tokenID}
-		claims.Subject = userID
-		t, err := exchangedToken(ctx, claims, a.auth)
-		if err != nil {
-			return mcpserver.WorkspaceGrant{}, err
-		}
-		req.TokenID, req.Scopes, req.ScopesRead = t.ID, t.Scopes, true
-		if t.IsTool() {
-			req.Tool = t.ToolName
-		}
-	}
-	p, err := a.s.resolvePrincipal(ctx, req)
-	if err != nil {
-		return mcpserver.WorkspaceGrant{}, err
-	}
-	grant := mcpserver.WorkspaceGrant{Permissions: p.Workspace, Principal: &p}
-	if p.IsTool() {
-		grant.Tool, grant.TokenID = p.Tool, p.TokenID
-	}
-	return grant, nil
+	who := caller{userID: c.UserID, tokenID: c.TokenID, path: mcpPath}
+	return a.s.authorizeCaller(ctx, who, c.WorkspaceID, c.ProjectID, c.Need)
+}
+
+// VerifyExchangedToken checks the API token a JWT was exchanged for, as
+// AuthMiddleware checks it for a REST route.
+func (a *mcpMembershipAdapter) VerifyExchangedToken(ctx context.Context, claims *platauth.Claims) error {
+	return verifyExchangedToken(ctx, claims, a.auth)
 }
 
 // VerifyAPIToken authenticates an API token for the MCP endpoint, as

@@ -341,6 +341,7 @@ type pushReads interface {
 	UnitDecisionsOf(ctx context.Context, projectID, stream string, units []platstore.ItemUnit) ([]venue.UnitDecision, error)
 	EditionWriters(ctx context.Context, projectID, stream string, items []string) ([]platstore.EditionWriter, error)
 	LastTargetAuthors(ctx context.Context, projectID, stream string, blockIDs, locales []string) (map[platstore.TargetRef]string, error)
+	TargetCredits(ctx context.Context, projectID, stream string, blockIDs, locales []string) (map[platstore.TargetRef]platstore.TargetCredit, error)
 }
 
 // preparePushGovernor resolves, before the transition opens, what the gate
@@ -864,7 +865,9 @@ func (g *pushGovernor) rowFor(itemName string, b *model.Block) string {
 //
 // revision is the revision of the translation the verdict judges, and
 // newRevision says the venue did not hold it before this push. Unless somebody is recorded writing that
-// revision by hand, it is the pusher's to answer for (RecordDirector).
+// revision by hand, it is the pusher's to answer for (RecordDirector). The
+// people credited with writing that revision at another path answer for it
+// too (platstore.TargetCredit).
 func (g *pushGovernor) allow(blockID string, at unitVariantRef, locale, kind, revision string, newRevision bool) (bool, string) {
 	if g.viaToken {
 		// A token reviews nothing: a person reviews with their own sign-in.
@@ -875,10 +878,10 @@ func (g *pushGovernor) allow(blockID string, at unitVariantRef, locale, kind, re
 	var err error
 	switch w := g.writers[at]; {
 	case w.wrote(revision):
-		err = g.gate.AllowVariantBy(key, at.variant, locale, w.author)
+		err = g.gate.AllowRevisionBy(key, at.variant, locale, revision, w.author)
 	case newRevision:
 		// Whatever the push declared about how it was written.
-		err = g.gate.AllowVariantBy(key, at.variant, locale, g.actor)
+		err = g.gate.AllowRevisionBy(key, at.variant, locale, revision, g.actor)
 	default:
 		err = g.gate.AllowVariant(key, at.variant, locale)
 	}

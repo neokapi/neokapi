@@ -90,9 +90,9 @@ export function SuggestVoiceRuleDialog({
       {
         onSuccess: (result) => {
           onDone?.(
-            result.auto_promoted
-              ? "Recorded — this correction crossed the threshold and became a rule."
-              : "Recorded — it surfaces as a candidate rule after enough corrections.",
+            result.proposed
+              ? "Recorded. This correction reached the threshold, so the rule waits for review."
+              : "Recorded. It surfaces as a candidate rule after enough corrections.",
           );
           onOpenChange(false);
         },

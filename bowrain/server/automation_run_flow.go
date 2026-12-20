@@ -178,6 +178,11 @@ func (s *Server) runFlowAction(ctx context.Context, action event.AutomationActio
 	s.appendAutomationLog(ctx, stepID, "info",
 		fmt.Sprintf("run_flow: %q wrote %d blocks across %d items in %d passes",
 			run.Definition.ID, res.Blocks, res.Items, res.Passes), logData)
+	if res.Kept > 0 {
+		s.appendAutomationLog(ctx, stepID, "info",
+			fmt.Sprintf("run_flow: %q kept %d approved translations its drafts would have replaced",
+				run.Definition.ID, res.Kept), logData)
+	}
 	return nil
 }
 
