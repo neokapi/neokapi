@@ -24,6 +24,12 @@ translation that would break its file.
 Every step is idempotent. A push retried after any failure sends nothing the
 server already has. A pull retried from the same cursor writes the same files.
 
+A push names, for each block it changes, the version it last synced: its
+**base**. A block that only the checkout changed lands. A block changed on both
+sides is merged field by field against the base, and only a field changed on
+both sides to different values becomes a conflict, which waits in the review
+queue. The rest of the push lands.
+
 ## Context {#context}
 
 A checkout and a server store the same project in different forms. The
@@ -138,7 +144,7 @@ push's **status** until the ingest is applied or a short time limit passes:
 
 | Part | Contents | Specified in |
 | --- | --- | --- |
-| Content | The changed blocks, with runs, overlays and skeleton | This AD |
+| Content | The changed blocks, with runs, overlays and skeleton, and the base of each | This AD, [Concurrent edits](#concurrent-edits) |
 | Scope and tree | The paths the push covers, and every item read within them with its block keys | [The scope](#the-scope) |
 | Block property keys | The property keys this checkout's readers emit | [The scope](#the-scope) |
 | Declared context | The recipe's collections, their coordinates and resolved governance, when the context hash differs | [Coordinates and governance](../context/coordinates-and-governance.md) |
@@ -260,6 +266,9 @@ happens before any upload.
   name of the changed component. The checkout pulls and pushes again ([Freshness and the composite ref](../context/freshness.md#compare-and-swap-per-component)).
 - **A part is unsupported.** If the server did not list a part at init, the
   checkout itself rejects a push that contains it.
+- **The checkout sends no bases.** A checkout older than
+  [concurrent edits](#concurrent-edits) cannot say what it changed, so the
+  server refuses its content push at init and asks for a newer kapi.
 
 ### Other writes during a push {#writes-during-a-push}
 
@@ -274,6 +283,83 @@ their work again.
 
 The status a review decision sets and the record of the decision are stored
 together or not at all.
+
+### Concurrent edits {#concurrent-edits}
+
+A block can change in two places between two syncs. A person edits a
+translation or a property in the web editor, a reviewer's source fix is
+applied on the server, and meanwhile a checkout edits the same file. The push
+must neither replace the server's change nor drop the checkout's.
+
+**The base.** For each block, kapi keeps the version of it that the checkout
+and the server last agreed on: the block as the last applied push stored it,
+with the translations the last pull or push brought. It keeps the fields the
+merge compares, not a copy of the file. The base belongs to one server,
+project and stream, and lives in the checkout's work store. It is never
+committed. A pull records the base of every block it reads, and an applied
+push records the base of every block it sent. A block the server does not
+hold needs no base, because the push overwrites nothing. The server refuses a
+pushed block that it holds and that comes without a base, as in a checkout
+that never pulled, and asks for a pull first. The pull records the bases, and
+the next push goes through as usual, so a block without a base never reaches
+the merge.
+
+**What the server does.** A push carries, with each block it changes, that
+block's base. Inside the push's transaction, under the stream's lock, the
+server compares the base with what it holds:
+
+| The server holds | Outcome |
+| --- | --- |
+| the block, and the push sends no base for it | The block is refused, with a request to pull first. The push's other blocks land. |
+| the base | Only the checkout changed the block. The pushed version lands. |
+| the pushed version | Both sides made the same change. Nothing changes. |
+| something else | Both sides changed the block. The server merges the two changes. |
+
+A merge compares each field of the block with the base on both sides. A field
+that changed on one side takes that side's value. A field that changed on
+both sides to the same value takes it. A field that changed on both sides to
+different values is a **clash**: the server keeps its own value for that
+field, records a conflict, and lands every other field of the block.
+
+| Field | Merged as |
+| --- | --- |
+| The source text with its inline codes | one value, compared by source revision |
+| The block's name, and its type | one value each |
+| Each property | one value per key; derived locators and the server's own stamps are not merged |
+| Each translation | one value per language, compared by revision |
+| Removal | a block the push removes and the server changed since the base is kept, as a clash |
+
+A translation's status and the decision on it are not merged here. The
+[verdict rules](#verdicts) judge them.
+
+**What the push reports.** The push response names, for each block it merged,
+the fields that took the server's value, and, for each clash, the block, the
+field and the conflict, refused with `RefusedConcurrentEdit`. A clash does not fail the push, and `kapi push` exits
+zero. The next pull brings the server's values of the merged fields. A
+translation goes through the [pull gate](#the-pull-gate) as any translation
+does. A source field goes through
+[the change contract](../engine/the-change-contract.md), as a local edit of the
+file would. kapi then moves the block's base to the version the file now
+holds. A field with an open conflict keeps the checkout's value in its file,
+and its base stays where it was. The pull and `kapi status` list the block as
+in conflict, with a link to the review queue.
+
+**Conflicts in the review queue.** A conflict holds the server's value and
+the pushed value of one field of one block, the base where the server's
+history has it, and who pushed it and when. It appears in the project's review queue
+([the review model](../surfaces/context-centric-review.md)). A person who may
+change that field (a source editor for the source text, name, type and
+properties; a reviewer of the language for a translation) resolves it by
+keeping one value or writing a third. The resolution is an ordinary edit, with
+its author in the block's history, and the next pull brings it to every
+checkout. A later push that changes the field again updates the open
+conflict's pushed value rather than opening another.
+
+**Older clients.** A kapi older than this rule sends no bases. The server
+refuses its content push at init with a message to update kapi, rather than
+apply it without the check. Its pull is unchanged. A kapi that knows the rule
+refuses to push to a server that does not list it at init, with a message
+that the server needs an update. Neither side keeps the previous behaviour.
 
 ### Verdicts {#verdicts}
 
@@ -496,6 +582,9 @@ surface. A plugin that exchanges context declares the manifest feature
   not confirm an ingest, the next push sends the content again.
 - During a server outage, a build uses the last known translations and does
   not fail.
+- An edit made on the server and one made in a checkout to the same block both
+  stand unless they change the same field. A person decides only the fields
+  both sides changed differently.
 - A server must hash, scope and grade exactly as `core/venue` does, and must
   store a block without loss. The shared fixture in `core/venue/venuetest`
   contains every field, run kind and overlay kind a block can have. A server's
