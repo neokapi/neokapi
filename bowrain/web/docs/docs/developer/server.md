@@ -50,7 +50,7 @@ POST /api/v1/:ws/projects/:id/streams/:stream/changes/history   # A translation'
 PUT  /api/v1/:ws/:id/blocks/:ref/:bid/access            # Move a block along the access ladder
 POST /api/v1/:ws/:id/blocks/:ref/:bid/rollback          # Restore a translation to an entry of its history
 POST /api/v1/:ws/:id/revert                             # Revert the changes recorded under one correlation id
-POST /api/v1/:ws/:id/restore                            # Restore a stream to a version or a change-log cursor
+POST /api/v1/:ws/:id/restore-to-point                   # Restore a stream to a version or a change-log cursor
 GET  /api/v1/:ws/:id/blocks/:ref/:bid/notes             # A block's notes, oldest first
 ```
 
