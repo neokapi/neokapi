@@ -3,19 +3,19 @@
 # Build: docker build -t ghcr.io/neokapi/bravo-agent:latest -f bowrain/docker/bravo-agent/Dockerfile .
 
 # Prep stage: busybox + config template.
-FROM busybox:musl AS prep
+FROM busybox:musl@sha256:d08c8fa1bd2ff48a2e28bab531d5076edf66eed42730a526557206210ebe529c AS prep
 COPY bowrain/docker/bravo-agent/config.toml.template /bravo/config.toml.template
 COPY bowrain/docker/bravo-agent/entrypoint.sh /bravo/entrypoint.sh
 RUN chmod +x /bravo/entrypoint.sh
 
 # The upstream image: ZeroClaw's binaries and data on a distroless base that
 # is only as current as its last release.
-FROM ghcr.io/zeroclaw-labs/zeroclaw:latest AS upstream
+FROM ghcr.io/zeroclaw-labs/zeroclaw:latest@sha256:9df537506fc82bea83c5c1a69caa85d465d08f1d90a0469ba759c4df169c0ce1 AS upstream
 
 # Final: ZeroClaw + busybox + config template, on a current distroless base,
 # so the C library and the other base packages carry their security fixes.
 # The paths, environment and user are those of the upstream image.
-FROM gcr.io/distroless/cc-debian13
+FROM gcr.io/distroless/cc-debian13@sha256:d3060f1f46d2e4b2e11b5dfc1244df4402ec9f3e3cc2ecca5eae6bd1ee76890a
 COPY --from=upstream /usr/local/bin/zeroclaw /usr/local/bin/zeroclaw
 COPY --from=upstream /usr/local/bin/zerocode /usr/local/bin/zerocode
 COPY --from=upstream /usr/share/zeroclawlabs/ /usr/share/zeroclawlabs/

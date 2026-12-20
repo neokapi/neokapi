@@ -201,8 +201,12 @@ func (s *Server) deckPolicy() reviewdeck.DeckPolicy {
 }
 
 // deckPolicyKey names a policy in the facts computed under it.
+//
+// checks names the checks a translation is held to. Facts computed under
+// other checks are not fresh, so a change to them changes the key, and every
+// deck classifies its translations again.
 func deckPolicyKey(p reviewdeck.DeckPolicy) string {
-	return fmt.Sprintf("long=%d;fast=%d", p.LongSourceChars, p.FastMinScore)
+	return fmt.Sprintf("long=%d;fast=%d;checks=point", p.LongSourceChars, p.FastMinScore)
 }
 
 // deckRank is a group's place in deck order. A card set aside
@@ -371,6 +375,7 @@ func (s *Server) classifyDeck(ctx context.Context, wsID string, decks store.Revi
 		gate   *termGate
 		scored map[string]scoredBlock
 	)
+	points := s.newPointChecks(ctx, proj, q.Stream)
 	done := 0
 	for done < budget {
 		entries, err := decks.UnclassifiedReview(ctx, q, min(deckClassifyBatch, budget-done))
@@ -404,7 +409,7 @@ func (s *Server) classifyDeck(ctx context.Context, wsID string, decks store.Revi
 			if sb == nil {
 				continue
 			}
-			facts = append(facts, deckFactsFor(ctx, sb, e, targetLoc, gate, scored, preReviews, policy, q.Policy))
+			facts = append(facts, deckFactsFor(ctx, sb, e, targetLoc, points.checks(ctx, e.ItemName, targetLoc), gate, scored, preReviews, policy, q.Policy))
 		}
 		if err := decks.RecordReviewDeckFacts(ctx, proj.ID, q.Stream, facts); err != nil {
 			return done, err
@@ -439,14 +444,14 @@ func (s *Server) deckBlocks(ctx context.Context, pid, stream string, ids []strin
 }
 
 // deckFactsFor computes one translation's facts and places it in its group:
-// the rule-based checks approve-passing applies, the terminology and voice
-// bars, the pre-review score, and what the ledger says about the source and
+// the checks at the item's point, the voice bar, the pre-review score, and what the ledger says about the source and
 // an earlier rejection.
 func deckFactsFor(
 	ctx context.Context,
 	sb *venue.StoredBlock,
 	e store.ReviewDeckEntry,
 	loc model.LocaleID,
+	checks jobs.PointChecks,
 	gate *termGate,
 	scored map[string]scoredBlock,
 	preReviews []store.PreReview,
@@ -457,26 +462,32 @@ func deckFactsFor(
 	facts := reviewdeck.DeckFacts{SourceChars: utf8.RuneCountInString(model.RunsText(b.SourceRuns()))}
 	out := store.ReviewDeckFacts{BlockID: e.BlockID, Locale: e.Locale, Basis: e.Basis, Policy: policyKey}
 
+	// The checks at the item's point, as a derive holds the translation to
+	// them (jobs.CheckAtPoint): a translation fails here when it fails there.
 	var rules store.RuleTallies
-	if found, err := standardFindings(ctx, b, pointChecks{TargetLocale: loc}); err == nil {
-		for _, f := range found {
-			facts.Findings++
-			if f.Fails && !f.Suggested {
-				facts.FailingFindings++
-			}
-			family := f.Check
-			if family == "" {
-				family = f.Category
-			}
-			rules.Add(jobs.FindingRuleTally(family, f))
+	verdict := jobs.CheckAtPoint(ctx, b, checks)
+	for _, f := range verdict.Findings {
+		facts.Findings++
+		if f.Fails && !f.Suggested {
+			facts.FailingFindings++
 		}
+		family := f.Check
+		if family == "" {
+			family = f.Category
+		}
+		rules.Add(jobs.FindingRuleTally(family, f))
 	}
-	var broken store.RuleTally
-	out.TermCompliance, broken = gate.verdict(ctx, b, loc)
-	if out.TermCompliance == store.TermComplianceViolation {
+	out.TermCompliance = verdict.Terms
+	if verdict.Terms == store.TermComplianceViolation {
 		facts.Findings++
 		facts.FailingFindings++
-		rules.Add(broken)
+		rules.Add(verdict.TermRule)
+	}
+	if verdict.Failing != "" && facts.FailingFindings == 0 {
+		// A check that fails the translation without a finding of its own:
+		// one that could not run, or the older-prompt check.
+		facts.Findings++
+		facts.FailingFindings++
 	}
 	switch gate.voiceCompliance(ctx, b.ID, loc, scored) {
 	case store.VoiceCompliancePassing, store.VoiceComplianceBelowBar:

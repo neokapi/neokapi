@@ -10,6 +10,7 @@ import (
 
 	"github.com/neokapi/neokapi/host"
 	"github.com/neokapi/neokapi/host/output"
+	"github.com/neokapi/neokapi/host/progresstest"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -297,6 +298,9 @@ func TestContextPath_RelativePathBoundByFlagResolvesAgainstTheProject(t *testing
 // project answers the same point, so -p is a way to stand somewhere rather than
 // a second resolution.
 func TestContextPath_FlagAndCwdAgree(t *testing.T) {
+	// The runs are compared, and a run that passes host.ProgressDelay draws a
+	// progress line into the output.
+	progresstest.Hide(t)
 	root := writeTwoVoiceProject(t)
 	foreignCwd(t)
 	byFlag := runContext(t, &App{}, "docs/guide.md", "-p", root)

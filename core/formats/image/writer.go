@@ -65,10 +65,10 @@ func (w *Writer) Write(ctx context.Context, parts <-chan *model.Part) error {
 				}
 			case *model.Block:
 				if altText == "" && res.SemanticRole() == model.RoleCaption {
-					if t := res.TargetText(w.Locale); t != "" {
+					if t := model.RenderRunsWithData(res.TargetRuns(w.Locale)); t != "" {
 						altText = t
 					} else {
-						altText = res.SourceText()
+						altText = model.RenderRunsWithData(format.AuthoritativeRuns(res))
 					}
 				}
 			}
