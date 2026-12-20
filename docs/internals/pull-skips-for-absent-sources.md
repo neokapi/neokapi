@@ -1,6 +1,7 @@
 # Pull skips for sources absent from the checkout
 
-Status: design note for a decision. Nothing here is built. Paths were checked
+Status: decided 2026-12-20. The founder accepted every recommendation in
+this note. Nothing here is built yet. Paths were checked
 on `main` at `125587bb7`.
 
 Issue #4361 records that the docs build's pull logs many lines of the form
