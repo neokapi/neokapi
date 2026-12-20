@@ -55,6 +55,9 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
 FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 # The base tag can lag Alpine's security fixes by weeks (busybox 1.37.0-r32
 # was out while alpine:3.24 still carried r31), so each build takes them.
+# BUILD_DATE is the commit time, so the upgrade runs again for each commit
+# rather than coming from the layer cache the nightly build writes.
+ARG BUILD_DATE=unknown
 # git: brand-scan repo sources shell out to the git binary (bowrain/connector).
 RUN apk upgrade --no-cache && apk add --no-cache ca-certificates tzdata git
 # The process runs as an unprivileged user with a fixed id, so a deployment
