@@ -243,8 +243,15 @@ type Invocation struct {
 	// Collects counts the import calls that collected a reply too large for
 	// the guest's buffer. They count against the host call limit.
 	Collects int
-	// Duration is the wall-clock time of the run.
+	// Duration is the wall-clock time of the run. The time limit is measured
+	// against it, so it includes time spent waiting for a CPU.
 	Duration time.Duration
+	// CPUTime is the CPU time the run got: instantiation, `_initialize` and
+	// the export. Far below Duration, it means the run waited for a CPU
+	// rather than ran slowly. Zero when CPUTimeKnown is false.
+	CPUTime time.Duration
+	// CPUTimeKnown says the platform measured CPUTime (Linux and macOS).
+	CPUTimeKnown bool
 }
 
 // Invoke runs one invocation: a fresh instance driving a session built from
@@ -277,10 +284,15 @@ func (m *Module) InvokeWithin(ctx context.Context, cfg protocol.Config, within L
 	ctx = context.WithValue(ctx, stateKey{}, st)
 
 	inv := &Invocation{Session: sess}
+	cpu := startCPUClock()
 	finish := func(err error) (*Invocation, error) {
 		inv.Duration = time.Since(start)
+		inv.CPUTime, inv.CPUTimeKnown = cpu.stop()
 		inv.Log, inv.LogTruncated = st.log.String(), st.log.truncated
 		inv.Collects = st.collects
+		if errors.Is(err, ErrTimeout) {
+			err = timeoutDetail(err, inv)
+		}
 		return inv, err
 	}
 
@@ -311,6 +323,17 @@ func (m *Module) InvokeWithin(ctx context.Context, cfg protocol.Config, within L
 		return finish(fmt.Errorf("%w: %s", ErrFunction, sess.Output.GetError()))
 	}
 	return finish(nil)
+}
+
+// timeoutDetail adds to a timeout the wall-clock time the run took and the
+// CPU time it got, so a reader can tell a run that waited for a CPU from one
+// that was slow.
+func timeoutDetail(err error, inv *Invocation) error {
+	wall := inv.Duration.Round(time.Millisecond)
+	if !inv.CPUTimeKnown {
+		return fmt.Errorf("%w (%s wall clock)", err, wall)
+	}
+	return fmt.Errorf("%w (%s wall clock, %s of it on a CPU)", err, wall, inv.CPUTime.Round(time.Millisecond))
 }
 
 // lowerLimits returns ceiling with each field that want sets below it

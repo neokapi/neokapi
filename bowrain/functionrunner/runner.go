@@ -372,6 +372,7 @@ func (r *Runner) Invoke(ctx context.Context, in *runnerv1.InvokeRequest) *runner
 		"module_cached", resp.GetStats().GetModuleCached(),
 		"compile_ms", resp.GetStats().GetCompileMs(),
 		"run_ms", resp.GetStats().GetRunMs(),
+		"cpu_ms", resp.GetStats().GetCpuMs(),
 		"spilled", resp.GetSpilledTo() != "")
 	return resp
 }
@@ -490,6 +491,9 @@ func (r *Runner) invoke(ctx context.Context, in *runnerv1.InvokeRequest) (*runne
 	if inv != nil {
 		resp.Log, resp.LogTruncated = inv.Log, inv.LogTruncated
 		resp.Stats.RunMs = uint32(inv.Duration.Milliseconds())
+		if inv.CPUTimeKnown {
+			resp.Stats.CpuMs = new(uint32(inv.CPUTime.Milliseconds()))
+		}
 		resp.Stats.HostCalls = uint32(inv.Session.Calls + inv.Collects)
 		resp.Stats.Batches = uint32(inv.Session.Batches)
 		// Emitted blobs are uploaded whatever the outcome: outputs emitted
