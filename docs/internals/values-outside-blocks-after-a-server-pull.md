@@ -1,6 +1,7 @@
 # Values outside blocks after a server pull
 
-Status: design note for a decision. Nothing here is built. Paths and lines
+Status: decided 2026-12-20. The founder accepted every recommendation in
+this note. Nothing here is built yet. Paths and lines
 were checked on `main` at `878f9a8de`.
 
 Issue #4361 holds this item, written against release 1.5.0-rc4:
