@@ -46,7 +46,7 @@ func NewGeminiProvider(cfg Config) *GeminiProvider {
 	}
 	// Gemini 3 models use thinking by default, which can take well over 30s.
 	// Use a longer timeout than the default resilient client.
-	client := httputil.NewResilientClient()
+	client := newChatClient(cfg)
 	client.Timeout = geminiStreamTimeout
 
 	// Streaming uses a separate, non-retrying client built on the plain base

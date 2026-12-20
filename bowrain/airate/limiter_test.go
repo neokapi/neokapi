@@ -1,9 +1,11 @@
-package jobs
+package airate
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -56,12 +58,12 @@ func chatMsg() []aiprovider.Message {
 
 // Two limiters over one database stand for two worker tasks: the cap on
 // calls in flight holds across both.
-func TestAIRateLimiter_ConcurrencyHoldsAcrossTasks(t *testing.T) {
+func TestLimiter_ConcurrencyHoldsAcrossTasks(t *testing.T) {
 	db := pgtest.NewTestDB(t)
 	prov := &slowProvider{pause: 100 * time.Millisecond}
-	limits := RateLimits{Concurrency: 3}
-	taskA := NewAIRateLimiter(db, RateLimits{})
-	taskB := NewAIRateLimiter(db, RateLimits{})
+	limits := Limits{Concurrency: 3}
+	taskA := NewLimiter(db, Limits{})
+	taskB := NewLimiter(db, Limits{})
 
 	var wg sync.WaitGroup
 	for i := range 12 {
@@ -87,11 +89,11 @@ func TestAIRateLimiter_ConcurrencyHoldsAcrossTasks(t *testing.T) {
 
 // The request pace holds across tasks: past the burst, calls are spaced at
 // the key's interval, whichever task sends them.
-func TestAIRateLimiter_RequestsArePaced(t *testing.T) {
+func TestLimiter_RequestsArePaced(t *testing.T) {
 	db := pgtest.NewTestDB(t)
 	prov := &slowProvider{}
-	limits := RateLimits{RPM: 600} // one call per 111 ms with the headroom
-	tasks := []*AIRateLimiter{NewAIRateLimiter(db, RateLimits{}), NewAIRateLimiter(db, RateLimits{})}
+	limits := Limits{RPM: 600} // one call per 111 ms with the headroom
+	tasks := []*Limiter{NewLimiter(db, Limits{}), NewLimiter(db, Limits{})}
 
 	start := time.Now()
 	var wg sync.WaitGroup
@@ -110,13 +112,13 @@ func TestAIRateLimiter_RequestsArePaced(t *testing.T) {
 
 // A key's own row overrides its defaults, which is how an operator gives one
 // provider config the limits of its account.
-func TestAIRateLimiter_RowOverridesTheDefault(t *testing.T) {
+func TestLimiter_RowOverridesTheDefault(t *testing.T) {
 	db := pgtest.NewTestDB(t)
 	_, err := db.ExecContext(t.Context(), `INSERT INTO ai_rate_limits (key, concurrency) VALUES ('byo:override', 1)`)
 	require.NoError(t, err)
 	prov := &slowProvider{pause: 50 * time.Millisecond}
-	lp := &limitedProvider{LLMProvider: prov, l: NewAIRateLimiter(db, RateLimits{}), key: "byo:override",
-		providerType: "slow", source: "byo", limits: RateLimits{Concurrency: 10}}
+	lp := &limitedProvider{LLMProvider: prov, l: NewLimiter(db, Limits{}), key: "byo:override",
+		providerType: "slow", source: "byo", limits: Limits{Concurrency: 10}}
 
 	var wg sync.WaitGroup
 	for range 4 {
@@ -131,13 +133,13 @@ func TestAIRateLimiter_RowOverridesTheDefault(t *testing.T) {
 
 // A rate-limit refusal is waited out and sent again, and the pause it opens
 // holds the key for every caller.
-func TestAIRateLimiter_ThrottleIsWaitedOut(t *testing.T) {
+func TestLimiter_ThrottleIsWaitedOut(t *testing.T) {
 	db := pgtest.NewTestDB(t)
 	prov := &slowProvider{refusal: &aiprovider.APIError{Provider: "openai", Status: 429,
 		Body: `{"error":{"message":"Rate limit reached for requests. Please try again in 150ms.","code":"rate_limit_exceeded"}}`}}
 	prov.throttle.Store(2)
-	lp := &limitedProvider{LLMProvider: prov, l: NewAIRateLimiter(db, RateLimits{}), key: "byo:throttle",
-		providerType: "slow", source: "byo", limits: RateLimits{RPM: 6000}}
+	lp := &limitedProvider{LLMProvider: prov, l: NewLimiter(db, Limits{}), key: "byo:throttle",
+		providerType: "slow", source: "byo", limits: Limits{RPM: 6000}}
 
 	start := time.Now()
 	resp, err := lp.Chat(t.Context(), chatMsg())
@@ -153,16 +155,16 @@ func TestAIRateLimiter_ThrottleIsWaitedOut(t *testing.T) {
 }
 
 // With no wait named, the pause doubles with each refusal in a row.
-func TestAIRateLimiter_ThrottleWithoutRetryAfterBacksOff(t *testing.T) {
+func TestLimiter_ThrottleWithoutRetryAfterBacksOff(t *testing.T) {
 	db := pgtest.NewTestDB(t)
-	l := NewAIRateLimiter(db, RateLimits{})
+	l := NewLimiter(db, Limits{})
 	key := "byo:backoff"
-	g, _, err := l.acquire(t.Context(), key, RateLimits{}, 10)
+	g, _, err := l.acquire(t.Context(), key, Limits{}, 10)
 	require.NoError(t, err)
-	l.release(t.Context(), key, RateLimits{}, g, 10, true, 0)
-	g, _, err = l.acquire(t.Context(), key, RateLimits{}, 10)
+	l.release(t.Context(), key, Limits{}, g, 10, true, 0)
+	g, _, err = l.acquire(t.Context(), key, Limits{}, 10)
 	require.NoError(t, err)
-	l.release(t.Context(), key, RateLimits{}, g, 10, true, 0)
+	l.release(t.Context(), key, Limits{}, g, 10, true, 0)
 
 	var pause time.Duration
 	var secs float64
@@ -174,12 +176,12 @@ func TestAIRateLimiter_ThrottleWithoutRetryAfterBacksOff(t *testing.T) {
 }
 
 // An exhausted quota is not a rate limit: it goes back to the job at once.
-func TestAIRateLimiter_QuotaExhaustedIsNotRetried(t *testing.T) {
+func TestLimiter_QuotaExhaustedIsNotRetried(t *testing.T) {
 	db := pgtest.NewTestDB(t)
 	prov := &slowProvider{refusal: &aiprovider.APIError{Provider: "openai", Status: 429,
 		Body: `{"error":{"type":"insufficient_quota"}}`}}
 	prov.throttle.Store(5)
-	lp := &limitedProvider{LLMProvider: prov, l: NewAIRateLimiter(db, RateLimits{}), key: "byo:quota",
+	lp := &limitedProvider{LLMProvider: prov, l: NewLimiter(db, Limits{}), key: "byo:quota",
 		providerType: "slow", source: "byo"}
 
 	_, err := lp.Chat(t.Context(), chatMsg())
@@ -189,15 +191,15 @@ func TestAIRateLimiter_QuotaExhaustedIsNotRetried(t *testing.T) {
 }
 
 // A wait ends with the caller's context, so a draining job is not held.
-func TestAIRateLimiter_WaitEndsWithTheContext(t *testing.T) {
+func TestLimiter_WaitEndsWithTheContext(t *testing.T) {
 	db := pgtest.NewTestDB(t)
 	_, err := db.ExecContext(t.Context(),
 		`INSERT INTO ai_rate_limits (key, backoff_until) VALUES ('byo:paused', clock_timestamp() + interval '1 hour')`)
 	require.NoError(t, err)
-	l := NewAIRateLimiter(db, RateLimits{})
+	l := NewLimiter(db, Limits{})
 	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
 	defer cancel()
-	_, _, err = l.acquire(ctx, "byo:paused", RateLimits{}, 1)
+	_, _, err = l.acquire(ctx, "byo:paused", Limits{}, 1)
 	require.ErrorIs(t, err, context.DeadlineExceeded)
 }
 
@@ -253,21 +255,61 @@ func TestGCRA(t *testing.T) {
 	assert.Equal(t, now, tat, "no bound charges nothing")
 }
 
-func TestPlatformRateLimitsFromEnv(t *testing.T) {
+func TestPlatformLimitsFromEnv(t *testing.T) {
 	t.Setenv(PlatformAIRPMEnv, "5000")
 	t.Setenv(PlatformAITPMEnv, "")
 	t.Setenv(PlatformAIConcurrencyEnv, "80")
-	l, err := PlatformRateLimitsFromEnv()
+	l, err := PlatformLimitsFromEnv()
 	require.NoError(t, err)
-	assert.Equal(t, RateLimits{RPM: 5000, Concurrency: 80}, l)
+	assert.Equal(t, Limits{RPM: 5000, Concurrency: 80}, l)
 
-	lim := NewAIRateLimiter(nil, l)
-	got := lim.limitsFor("openai", PlatformRateKey("openai", "gpt-4.1-mini"))
-	assert.Equal(t, RateLimits{RPM: 5000, TPM: 200_000, Concurrency: 80}, got, "unset bounds keep the default")
-	assert.Equal(t, DefaultRateLimits("openai"), lim.limitsFor("openai", BYORateKey("cfg")),
+	lim := NewLimiter(nil, l)
+	got := lim.limitsFor("openai", PlatformKey("openai", "gpt-4.1-mini"))
+	assert.Equal(t, Limits{RPM: 5000, TPM: 200_000, Concurrency: 80}, got, "unset bounds keep the default")
+	assert.Equal(t, DefaultLimits("openai"), lim.limitsFor("openai", BYOKey("cfg")),
 		"a workspace's own key never takes the platform's limits")
 
 	t.Setenv(PlatformAIRPMEnv, "fast")
-	_, err = PlatformRateLimitsFromEnv()
+	_, err = PlatformLimitsFromEnv()
 	require.Error(t, err)
+}
+
+// A call the provider refuses with a 429 every time is sent
+// maxThrottleRetries times, once each: the provider's HTTP client leaves the
+// 429 to the limiter. The Retry-After of an hour is cut to the limiter's cap,
+// so the call ends within (maxThrottleRetries-1) pauses of that cap.
+func TestLimiter_ACallRefusedEveryTimeEndsWithinTheBound(t *testing.T) {
+	db := pgtest.NewTestDB(t)
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		w.Header().Set("Retry-After", "3600")
+		w.WriteHeader(http.StatusTooManyRequests)
+		_, _ = w.Write([]byte(`{"type":"error","error":{"type":"rate_limit_error","message":"slow down"}}`))
+	}))
+	defer srv.Close()
+
+	// Pace limits far above what the test sends, so only the 429s wait.
+	l := NewLimiter(db, Limits{RPM: 1_000_000, TPM: 1_000_000_000, Concurrency: 10})
+	l.maxBackoff = 50 * time.Millisecond
+	Use(l)
+	t.Cleanup(func() { Use(nil) })
+	prov, err := NewProvider(aiprovider.Anthropic, aiprovider.Config{BaseURL: srv.URL, APIKey: "k", Model: "m"},
+		PlatformKey("anthropic", "m"))
+	require.NoError(t, err)
+
+	// Far above the bound, so a client that waited out the 429s itself
+	// fails the assertions below rather than the test binary's timeout.
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	start := time.Now()
+	_, err = prov.Chat(ctx, chatMsg())
+	elapsed := time.Since(start)
+
+	require.Error(t, err)
+
+	assert.Equal(t, int32(maxThrottleRetries), hits.Load(), "each send reaches the provider once")
+	pauses := time.Duration(maxThrottleRetries-1) * l.maxBackoff
+	assert.GreaterOrEqual(t, elapsed, pauses*9/10, "the limiter paused between the sends")
+	assert.Less(t, elapsed, pauses+3*time.Second, "the call ends within the limiter's bound")
 }

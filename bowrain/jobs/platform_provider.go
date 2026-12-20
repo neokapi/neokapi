@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/neokapi/neokapi/bowrain/airate"
+	"github.com/neokapi/neokapi/bowrain/resilience/aiguard"
 	aiprovider "github.com/neokapi/neokapi/providers/ai"
 )
 
@@ -67,13 +69,13 @@ func (c PlatformProviderConfig) Build(jobModel string) (aiprovider.LLMProvider, 
 		if model == "" {
 			model = jobModel
 		}
-		// In the worker the call is paced under the platform-wide limits of
-		// the provider and model (AIRateLimiter).
-		prov, err := newLimitedProvider(aiprovider.ProviderID(c.Provider), aiprovider.Config{
+		// The call is paced under the platform-wide limits of the provider
+		// and model (airate.Limiter), in the server and the worker alike.
+		prov, err := airate.NewProvider(aiprovider.ProviderID(c.Provider), aiprovider.Config{
 			APIKey:  c.APIKey,
 			Model:   model,
 			BaseURL: c.BaseURL,
-		}, PlatformRateKey(c.Provider, model))
+		}, airate.PlatformKey(c.Provider, model))
 		if err != nil {
 			return nil, "", fmt.Errorf("build platform provider %q: %w", c.Provider, err)
 		}
@@ -81,4 +83,25 @@ func (c PlatformProviderConfig) Build(jobModel string) (aiprovider.LLMProvider, 
 	}
 
 	return nil, "", errors.New("platform provider not configured")
+}
+
+// BuildProbe builds the platform provider without the rate limiter, for a
+// probe whose answer, a 429 included, has to come back at once.
+func (c PlatformProviderConfig) BuildProbe(jobModel string) (aiprovider.LLMProvider, error) {
+	if c.Provider == "" {
+		return nil, errors.New("platform provider not configured")
+	}
+	model := c.Model
+	if model == "" {
+		model = jobModel
+	}
+	prov, err := aiguard.NewProvider(aiprovider.ProviderID(c.Provider), aiprovider.Config{
+		APIKey:  c.APIKey,
+		Model:   model,
+		BaseURL: c.BaseURL,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("build platform provider %q: %w", c.Provider, err)
+	}
+	return prov, nil
 }

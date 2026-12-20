@@ -277,8 +277,9 @@ func (o *convergenceOrchestrator) probeAI(ctx context.Context) error {
 	if o.outage.probe != nil {
 		return o.outage.probe(ctx)
 	}
+	// The probe is not paced: an account's 429 is the answer it asks for.
 	cfg := o.server.platformProviderConfig()
-	prov, _, err := cfg.Build("")
+	prov, err := cfg.BuildProbe("")
 	if err != nil {
 		return fmt.Errorf("build the platform provider: %w", err)
 	}

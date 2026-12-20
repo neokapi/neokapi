@@ -27,7 +27,7 @@ const (
 
 // ResolvedProvider is the outcome of resolving a job's translation provider: the
 // LLM to translate with and the source that decides billing. The LLM is paced
-// by the process's shared rate limiter (AIRateLimiter), not per job.
+// by the process's shared rate limiter (airate.Limiter), not per job.
 type ResolvedProvider struct {
 	LLM    aiprovider.LLMProvider
 	Source ProviderSource

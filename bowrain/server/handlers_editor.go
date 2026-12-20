@@ -1511,7 +1511,12 @@ func (s *Server) HandleTestProviderConfig(c *echo.Context) error {
 		return c.JSON(http.StatusForbidden, ErrorResponse{Error: err.Error()})
 	}
 
-	prov, err := editorCreateProvider(req.ProviderType, req.APIKey, req.Model)
+	// A check of the key sends one call and reports its answer at once, so it
+	// is not paced under the key's limits.
+	prov, err := credentials.NewProbeFromConfig(credentials.ProviderConfig{
+		ProviderType: req.ProviderType,
+		Model:        req.Model,
+	}, req.APIKey)
 	if err != nil {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
 	}

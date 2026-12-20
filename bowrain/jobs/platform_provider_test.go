@@ -3,6 +3,7 @@ package jobs
 import (
 	"testing"
 
+	"github.com/neokapi/neokapi/bowrain/airate"
 	aiprovider "github.com/neokapi/neokapi/providers/ai"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -16,8 +17,9 @@ func TestPlatformProviderConfig_build(t *testing.T) {
 		require.NotNil(t, prov)
 		assert.Equal(t, "demo", ptype)
 		assert.Equal(t, aiprovider.Demo, prov.Name())
-		// The rate limits must name the returned provider type.
-		assert.Contains(t, defaultRateLimits, ptype)
+		// The rate limits must name the returned provider type, rather
+		// than leave it to the fallback for unknown types.
+		assert.NotEqual(t, airate.DefaultLimits("no-such-type"), airate.DefaultLimits(ptype))
 	})
 
 	t.Run("generic provider (gemini) with key", func(t *testing.T) {

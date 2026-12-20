@@ -34,7 +34,7 @@ func NewAnthropicProvider(cfg Config) *AnthropicProvider {
 	}
 	return &AnthropicProvider{
 		config: cfg,
-		client: newChatClient(),
+		client: newChatClient(cfg),
 	}
 }
 

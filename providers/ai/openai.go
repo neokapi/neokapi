@@ -43,7 +43,7 @@ func NewOpenAIProvider(cfg Config) *OpenAIProvider {
 	}
 	return &OpenAIProvider{
 		config: cfg,
-		client: newChatClient(),
+		client: newChatClient(cfg),
 	}
 }
 

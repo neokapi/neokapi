@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/neokapi/neokapi/bowrain/airate"
 	"github.com/neokapi/neokapi/bowrain/resilience/aiguard"
 	aiprovider "github.com/neokapi/neokapi/providers/ai"
 )
@@ -39,12 +40,25 @@ const MockProvider = "mock"
 // NewProviderFromConfig creates an LLMProvider from an explicit config and API key.
 // Uses the global provider registry, so plugin-provided providers are supported.
 // The provider comes back guarded by its circuit breaker (see aiguard), so no
-// caller can end up holding an unprotected upstream.
+// caller can end up holding an unprotected upstream, and paced under the key's
+// rate limits (airate.CredentialKey), which every call with the same key
+// shares, in a job or a request.
 //
 // A type that names no registered provider, an empty one included, is
 // ErrUnknownProvider. The canned mock provider answers only to its own name,
 // MockProvider.
 func NewProviderFromConfig(cfg ProviderConfig, apiKey string) (aiprovider.LLMProvider, error) {
+	return newProvider(cfg, apiKey, true)
+}
+
+// NewProbeFromConfig is NewProviderFromConfig without the pacing, for one call
+// that checks a key: its answer, a 429 included, comes back at once rather
+// than after the waits a job's call would take.
+func NewProbeFromConfig(cfg ProviderConfig, apiKey string) (aiprovider.LLMProvider, error) {
+	return newProvider(cfg, apiKey, false)
+}
+
+func newProvider(cfg ProviderConfig, apiKey string, paced bool) (aiprovider.LLMProvider, error) {
 	if cfg.ProviderType == MockProvider {
 		return aiprovider.NewMockProvider(), nil
 	}
@@ -57,11 +71,18 @@ func NewProviderFromConfig(cfg ProviderConfig, apiKey string) (aiprovider.LLMPro
 		}
 		return nil, fmt.Errorf("%w %q; known providers: %s", ErrUnknownProvider, cfg.ProviderType, strings.Join(known, ", "))
 	}
-	provider, err := aiguard.NewProvider(id, aiprovider.Config{
+	pcfg := aiprovider.Config{
 		APIKey:  apiKey,
 		Model:   cfg.Model,
 		BaseURL: cfg.BaseURL,
-	})
+	}
+	var provider aiprovider.LLMProvider
+	var err error
+	if paced {
+		provider, err = airate.NewProvider(id, pcfg, airate.CredentialKey(cfg.ProviderType, apiKey, cfg.BaseURL))
+	} else {
+		provider, err = aiguard.NewProvider(id, pcfg)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("build %s provider: %w", cfg.ProviderType, err)
 	}

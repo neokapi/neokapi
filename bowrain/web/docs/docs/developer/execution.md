@@ -28,7 +28,12 @@ diagnosing a stalled run.
 - `jobs/fair_share.go` compares running AI jobs across workspaces. A held
   claim leaves attempts and deferrals unchanged. The worker sends a new
   message for later delivery. Concurrent claims make this a soft limit.
-- `jobs/ai_ratelimit.go` controls the pace per key. Check
+- `airate/limiter.go` paces every model call per provider key, in the
+  worker and the server alike, so a person's request and a job's chunk on
+  one key share its limits. The limiter alone waits out a 429: the
+  providers it builds return one at once. A call refused every time ends
+  after `maxThrottleRetries` sends, with at most `maxThrottleBackoff`
+  between two of them. Check
   [accounting](/developer/workspace-access#accounting) separately.
 
 ## Function runner {#functions}

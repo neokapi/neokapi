@@ -40,7 +40,7 @@ import (
 // its jobs ends.
 //
 // The share is per workspace and not per provider key, because the loops are
-// what every workspace shares. A key's rate limits (AIRateLimiter) are drawn
+// what every workspace shares. A key's rate limits (airate.Limiter) are drawn
 // only by the jobs on that key, so two workspaces on different keys never
 // wait on each other's limits. Two workspaces on the platform key draw its
 // budget in proportion to the jobs they run, which the share keeps even.

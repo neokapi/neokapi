@@ -303,3 +303,38 @@ func TestRetryTransport_RetryAfterDateIsNotWaitedFor(t *testing.T) {
 	assert.Equal(t, int32(2), hits.Load())
 	assert.Less(t, elapsed, 5*time.Second, "the retry waits for the backoff, not the date")
 }
+
+// A client that leaves rate limits to its caller returns a 429 at once and
+// still retries a 5xx.
+func TestResilientClientLeavingRateLimits(t *testing.T) {
+	for _, tt := range []struct {
+		name     string
+		status   int
+		wantHits int32
+		want     int
+	}{
+		{"429 is returned at once", http.StatusTooManyRequests, 1, http.StatusTooManyRequests},
+		{"503 is retried", http.StatusServiceUnavailable, 2, http.StatusOK},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var hits atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if hits.Add(1) == 1 {
+					w.Header().Set("Retry-After", "0")
+					w.WriteHeader(tt.status)
+					return
+				}
+				w.WriteHeader(http.StatusOK)
+			}))
+			defer srv.Close()
+
+			req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL, nil)
+			require.NoError(t, err)
+			resp, err := NewResilientClientLeavingRateLimits().Do(req)
+			require.NoError(t, err)
+			resp.Body.Close()
+			assert.Equal(t, tt.want, resp.StatusCode)
+			assert.Equal(t, tt.wantHits, hits.Load())
+		})
+	}
+}

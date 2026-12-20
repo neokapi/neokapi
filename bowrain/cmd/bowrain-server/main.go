@@ -19,6 +19,7 @@ import (
 	// Register the AWS Bedrock AI provider ("bedrock") in the aiprovider registry,
 	// so BOWRAIN_PLATFORM_PROVIDER=bedrock resolves for platform-path translation.
 	_ "github.com/neokapi/neokapi/bowrain/ai/bedrock"
+	"github.com/neokapi/neokapi/bowrain/airate"
 	"github.com/neokapi/neokapi/bowrain/analytics"
 	"github.com/neokapi/neokapi/bowrain/billing"
 	"github.com/neokapi/neokapi/bowrain/cmd/internal/boot"
@@ -507,6 +508,15 @@ func run() error {
 	// Graceful shutdown: start server in a goroutine, wait for signal.
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
+
+	// Every model call this server makes, for a person's request or a step
+	// of a flow, is held to its provider key's limits, which the server and
+	// the worker share.
+	platformLimits, err := airate.PlatformLimitsFromEnv()
+	if err != nil {
+		return err
+	}
+	srv.PaceAICalls(platformLimits)
 
 	// Hosted functions: probe the runner when BOWRAIN_FUNCTIONS_ENABLED is
 	// set, so turning them on is visible in the logs and on /api/v1/ready

@@ -51,7 +51,7 @@ func NewOllamaProvider(cfg Config) *OllamaProvider {
 	}
 	return &OllamaProvider{
 		config: cfg,
-		client: newChatClient(),
+		client: newChatClient(cfg),
 	}
 }
 

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 
+	"github.com/neokapi/neokapi/bowrain/airate"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	aiprovider "github.com/neokapi/neokapi/providers/ai"
 )
@@ -56,11 +57,11 @@ func workspaceExtractionProvider(ctx context.Context, deps *ExtractionWorkerDeps
 	if err := deps.PseudoAI.CheckProvider(cfg.Type, job.WorkspaceID); err != nil {
 		return ResolvedProvider{}, false, err
 	}
-	prov, err := newLimitedProvider(aiprovider.ProviderID(cfg.Type), aiprovider.Config{
+	prov, err := airate.NewProvider(aiprovider.ProviderID(cfg.Type), aiprovider.Config{
 		APIKey:  cfg.APIKey,
 		Model:   BYOModel(cfg),
 		BaseURL: cfg.BaseURL,
-	}, BYORateKey(cfg.ID))
+	}, airate.BYOKey(cfg.ID))
 	if err != nil {
 		return ResolvedProvider{}, false, fmt.Errorf("build provider %q: %w", cfg.Type, err)
 	}

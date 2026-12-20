@@ -20,13 +20,13 @@ import (
 
 	"github.com/labstack/echo/v5"
 
+	"github.com/neokapi/neokapi/bowrain/airate"
 	"github.com/neokapi/neokapi/bowrain/billing"
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/core/voicescope"
 	"github.com/neokapi/neokapi/bowrain/credentials"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	sqlmemory "github.com/neokapi/neokapi/bowrain/memory"
-	"github.com/neokapi/neokapi/bowrain/resilience/aiguard"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
@@ -999,11 +999,11 @@ func editorAITranslate(
 		if m == "" {
 			m = req.Model
 		}
-		prov, err = aiguard.NewProvider(aiprovider.ProviderID(cfg.Type), aiprovider.Config{
+		prov, err = airate.NewProvider(aiprovider.ProviderID(cfg.Type), aiprovider.Config{
 			APIKey:  cfg.APIKey,
 			Model:   m,
 			BaseURL: cfg.BaseURL,
-		})
+		}, airate.BYOKey(cfg.ID))
 		if err != nil {
 			return nil, fmt.Errorf("build provider %q: %w", cfg.Type, err)
 		}

@@ -14,9 +14,13 @@ import (
 const chatRequestTimeout = 5 * time.Minute
 
 // newChatClient returns the retrying HTTP client a provider sends model
-// requests through.
-func newChatClient() *http.Client {
+// requests through. A caller that paces the calls (Config.PacedByCaller) gets
+// a client that leaves 429 responses to it.
+func newChatClient(cfg Config) *http.Client {
 	client := httputil.NewResilientClient()
+	if cfg.PacedByCaller {
+		client = httputil.NewResilientClientLeavingRateLimits()
+	}
 	client.Timeout = chatRequestTimeout
 	return client
 }

@@ -17,6 +17,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/neokapi/neokapi/bowrain/airate"
 	"github.com/neokapi/neokapi/bowrain/migrations"
 	"github.com/neokapi/neokapi/bowrain/principal"
 	bowsync "github.com/neokapi/neokapi/bowrain/sync"
@@ -245,11 +246,11 @@ func runWorker(dbURL string) error {
 	// Every model call this worker makes, in any job, is held to its
 	// provider's limits, which every worker task shares through PostgreSQL.
 	// The quota store's migrations created the limiter's tables.
-	platformLimits, err := jobs.PlatformRateLimitsFromEnv()
+	platformLimits, err := airate.PlatformLimitsFromEnv()
 	if err != nil {
 		return err
 	}
-	jobs.UseAIRateLimiter(jobs.NewAIRateLimiter(pgdb, platformLimits))
+	airate.Use(airate.NewLimiter(pgdb, platformLimits))
 
 	// One workspace runs at most this share of the AI jobs while another
 	// workspace has AI jobs waiting.

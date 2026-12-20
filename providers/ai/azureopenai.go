@@ -46,7 +46,7 @@ func NewAzureOpenAIProvider(cfg Config) *AzureOpenAIProvider {
 		config:     cfg,
 		deployment: cfg.Model,
 		apiVersion: defaultAzureAPIVersion,
-		client:     newChatClient(),
+		client:     newChatClient(cfg),
 	}
 }
 
@@ -62,7 +62,7 @@ func NewAzureOpenAITokenProvider(endpoint, deployment string, tp TokenProvider) 
 		},
 		deployment:    deployment,
 		apiVersion:    defaultAzureAPIVersion,
-		client:        newChatClient(),
+		client:        newChatClient(Config{}),
 		tokenProvider: tp,
 	}
 }

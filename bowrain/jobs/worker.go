@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/neokapi/neokapi/bowrain/admission"
+	"github.com/neokapi/neokapi/bowrain/airate"
 	"github.com/neokapi/neokapi/bowrain/billing"
 	"github.com/neokapi/neokapi/bowrain/changes"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
@@ -150,7 +151,7 @@ type WorkerDeps struct {
 	DrainGrace time.Duration
 	// Concurrency is how many jobs this worker runs at once. Zero uses
 	// defaultWorkerConcurrency. The calls the jobs make are held to the
-	// providers' limits by the shared AIRateLimiter, whatever the number.
+	// providers' limits by the shared airate.Limiter, whatever the number.
 	Concurrency int
 	// WorkspaceShare is the fraction of the AI jobs running across every task
 	// that one workspace may hold while another workspace has AI jobs waiting
@@ -1437,11 +1438,11 @@ func resolveProvider(ctx context.Context, deps *WorkerDeps, job *TranslationJob)
 	}
 	// The workspace's own key is paced under limits of its own, never the
 	// platform's.
-	prov, err := newLimitedProvider(aiprovider.ProviderID(cfg.Type), aiprovider.Config{
+	prov, err := airate.NewProvider(aiprovider.ProviderID(cfg.Type), aiprovider.Config{
 		APIKey:  cfg.APIKey,
 		Model:   model,
 		BaseURL: cfg.BaseURL,
-	}, BYORateKey(cfg.ID))
+	}, airate.BYOKey(cfg.ID))
 	if err != nil {
 		return nil, fmt.Errorf("build provider %q: %w", cfg.Type, err)
 	}

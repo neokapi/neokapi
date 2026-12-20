@@ -86,7 +86,7 @@ const DefaultMonthlyQuota int64 = 10_000_000 // 10M tokens/month (abuse ceiling)
 // in a time range (UsageReport).
 //
 // Version 6 adds the state the worker tasks share to stay under a provider's
-// rate limits (AIRateLimiter) and the token reservations that keep jobs
+// rate limits (airate.Limiter) and the token reservations that keep jobs
 // running at once from spending past a workspace's ceiling (ReserveQuota).
 var QuotaMigrations = []storage.Migration{
 	{

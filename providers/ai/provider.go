@@ -573,6 +573,12 @@ type Config struct {
 	// TestEveryProviderSendsTemperature verifies that providers send configured values.
 	// Use new(0.0) for zero or new(0.7) for a nonzero temperature.
 	Temperature *float64 `json:"temperature,omitempty"`
+
+	// PacedByCaller says the caller paces the provider's calls and waits out
+	// its rate limits itself. The provider's HTTP client then returns a 429
+	// at once instead of retrying it, so one layer owns the wait. It still
+	// retries transport errors and 5xx responses.
+	PacedByCaller bool `json:"-"`
 }
 
 // Validate checks that the config has required fields.

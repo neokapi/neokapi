@@ -47,6 +47,16 @@ func NewResilientClient() *http.Client {
 	}
 }
 
+// NewResilientClientLeavingRateLimits is NewResilientClient for a caller that
+// paces its own calls: it retries transport errors and 5xx responses, and
+// returns a 429 at once, for the caller to wait out under its own limits.
+func NewResilientClientLeavingRateLimits() *http.Client {
+	return &http.Client{
+		Timeout:   DefaultTimeout,
+		Transport: &retryTransport{base: defaultTransport(), maxRetries: MaxRetries, leaveRateLimits: true},
+	}
+}
+
 // NewResilientTransport layers the same retry and rate-limit awareness
 // [NewResilientClient] applies over base, for a caller that has to own its own
 // dialing (a vetted dialer, a unix socket) and would otherwise have to
@@ -63,6 +73,8 @@ func NewResilientTransport(base http.RoundTripper) http.RoundTripper {
 type retryTransport struct {
 	base       http.RoundTripper
 	maxRetries int
+	// leaveRateLimits returns a 429 without a retry.
+	leaveRateLimits bool
 }
 
 func (t *retryTransport) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -89,7 +101,8 @@ func (t *retryTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		}
 
 		// Retry on 429 (rate limited) or 5xx (server error).
-		if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500 {
+		rateLimited := resp.StatusCode == http.StatusTooManyRequests
+		if (rateLimited && !t.leaveRateLimits) || resp.StatusCode >= 500 {
 			// Only retry if the request body can be replayed; otherwise the
 			// retry would send an exhausted (empty) body.
 			if req.GetBody == nil && req.Body != nil {
