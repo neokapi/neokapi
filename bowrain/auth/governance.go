@@ -71,7 +71,7 @@ func (s *PostgresAuthStore) DeleteGroup(ctx context.Context, workspaceID, groupI
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		return fmt.Errorf("group %s not found", groupID)
+		return fmt.Errorf("group %s not found: %w", groupID, sql.ErrNoRows)
 	}
 	return nil
 }
@@ -169,7 +169,7 @@ func (s *PostgresAuthStore) RemoveGroupRoleBinding(ctx context.Context, workspac
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		return fmt.Errorf("binding %s not found", bindingID)
+		return fmt.Errorf("binding %s not found: %w", bindingID, sql.ErrNoRows)
 	}
 	return nil
 }
@@ -224,7 +224,7 @@ func (s *PostgresAuthStore) DeleteDenyRule(ctx context.Context, workspaceID, rul
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		return fmt.Errorf("deny rule %s not found", ruleID)
+		return fmt.Errorf("deny rule %s not found: %w", ruleID, sql.ErrNoRows)
 	}
 	return nil
 }

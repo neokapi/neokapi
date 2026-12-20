@@ -238,3 +238,53 @@ func countSetFields(o model.Origin) int {
 	}
 	return n
 }
+
+// TestRunFixtureIsComplete is the drift guard on the run kinds: every exported
+// field of each run struct is set on at least one kitchen-sink source run, so a
+// field added to a run (as TextRun.NoTranslate was) must be populated in the
+// fixture and so carried by both sync converters, rather than dropped by a
+// converter that predates it.
+func TestRunFixtureIsComplete(t *testing.T) {
+	b := venuetest.KitchenSinkBlock()
+	set := map[string]bool{}
+	var walk func(runs []model.Run)
+	walk = func(runs []model.Run) {
+		for _, r := range runs {
+			for _, kind := range []any{r.Text, r.Ph, r.PcOpen, r.PcClose, r.Sub} {
+				v := reflect.ValueOf(kind)
+				if v.IsNil() {
+					continue
+				}
+				e := v.Elem()
+				for i := range e.NumField() {
+					if f := e.Type().Field(i); f.IsExported() && !e.Field(i).IsZero() {
+						set[e.Type().Name()+"."+f.Name] = true
+					}
+				}
+			}
+			if r.Plural != nil {
+				for _, form := range r.Plural.Forms {
+					walk(form)
+				}
+			}
+			if r.Select != nil {
+				for _, c := range r.Select.Cases {
+					walk(c)
+				}
+			}
+		}
+	}
+	walk(b.SourceRuns())
+
+	for _, kind := range []any{model.TextRun{}, model.PlaceholderRun{}, model.PcOpenRun{}, model.PcCloseRun{}, model.SubRun{}} {
+		typ := reflect.TypeOf(kind)
+		for f := range typ.Fields() {
+			if !f.IsExported() {
+				continue
+			}
+			assert.Truef(t, set[typ.Name()+"."+f.Name],
+				"model.%s.%s is zero on every kitchen-sink run — a new run field must be populated in venuetest.KitchenSinkBlock() AND carried by both sync converters (core/venue and host/venue/client). See content-parity.md.",
+				typ.Name(), f.Name)
+		}
+	}
+}

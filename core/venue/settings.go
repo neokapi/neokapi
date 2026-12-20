@@ -26,6 +26,11 @@ const (
 	// the venue holds tightens the setting; one that drops or changes a rule
 	// loosens it.
 	SettingTermRules = "term_rules"
+
+	// SettingFrozenLanguages is the recipe's defaults.frozen_languages: the
+	// languages the venue still publishes but never drafts, normalized,
+	// sorted and joined with commas, "" when the recipe declares none.
+	SettingFrozenLanguages = "frozen_languages"
 )
 
 // ProjectSettings maps a recipe-owned setting key to its resolved value.

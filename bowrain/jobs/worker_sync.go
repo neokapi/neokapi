@@ -636,6 +636,7 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 	gov.logRefusals(ctx, projectID, stream)
 	gov.emitAudit(ctx, deps, projectID, stream)
 	gov.recordSoDViolations(deps, projectID)
+	gov.recordSelfReviews(deps, projectID)
 	gov.emitProposals(ctx, deps, projectID, stream, lapses)
 	if summary := gov.summary(); summary != "" {
 		emitLog(deps, job.StepID, "info", summary, nil)

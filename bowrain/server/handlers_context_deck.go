@@ -220,7 +220,7 @@ func (s *Server) HandleContextDeck(c *echo.Context) error {
 	}
 	src, rv, err := s.deckRequest(c)
 	if errors.Is(err, errNoProject) {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
 	}
 	if err != nil {
 		return serverErr(c, err)
@@ -279,7 +279,7 @@ func (s *Server) HandleContextDeckOrigin(c *echo.Context) error {
 	}
 	src, rv, err := s.deckRequest(c)
 	if errors.Is(err, errNoProject) {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
 	}
 	if err != nil {
 		return serverErr(c, err)
@@ -390,7 +390,7 @@ func (s *Server) decideContextCard(c *echo.Context, req contextDeckDecideRequest
 	ctx := c.Request().Context()
 	src, rv, err := s.deckRequest(c)
 	if errors.Is(err, errNoProject) {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
 	}
 	if err != nil {
 		return serverErr(c, err)

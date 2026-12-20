@@ -85,11 +85,11 @@ func (s *Server) HandleGetReviewContext(c *echo.Context) error {
 
 	sb, err := s.ContentStore.GetBlock(ctx, pid, stream, bid)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "block")
 	}
 	proj, err := s.ContentStore.GetProject(ctx, pid)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "project")
 	}
 
 	loc := model.LocaleID(targetLocale)

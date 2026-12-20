@@ -5,9 +5,12 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/labstack/echo/v5"
+
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/venue"
+	apiclient "github.com/neokapi/neokapi/host/venue/client"
 )
 
 // A preview push (#4487) carries a proposed change's content, and nothing
@@ -27,16 +30,32 @@ import (
 // context ledger, each of which writes the project rather than the stream.
 var previewPushParts = []string{"contexts", "decisions", "writes", "context_objects"}
 
-// pushStreamRefusal says why a push may not land on its stream, as an HTTP
-// status and a message, or 0 when it may.
-func (s *Server) pushStreamRefusal(ctx context.Context, m *pushCommitManifest, parts pushParts) (int, string) {
+// pushRefusal is why a push may not land: an HTTP status, a stable code from
+// host/venue/client (Push*Code) and a sentence. A zero status lets it land.
+type pushRefusal struct {
+	status int
+	code   string
+	msg    string
+}
+
+// write answers the request with the refusal: the sentence in "error" and the
+// code in "code".
+func (r pushRefusal) write(c *echo.Context) error {
+	return apiErr(c, r.status, r.msg, map[string]any{"code": r.code})
+}
+
+// pushStreamRefusal says why a push may not land on its stream, or a zero
+// refusal when it may.
+func (s *Server) pushStreamRefusal(ctx context.Context, m *pushCommitManifest, parts pushParts) pushRefusal {
 	if m.Preview {
 		if !emptyJSON(m.Terms) {
-			return http.StatusBadRequest, "a preview push carries content only, and this one carries terminology edits"
+			return pushRefusal{http.StatusBadRequest, apiclient.PushPreviewContentOnlyCode,
+				"a preview push carries content only, and this one carries terminology edits"}
 		}
 		for _, key := range previewPushParts {
 			if !emptyJSON(parts[key]) {
-				return http.StatusBadRequest, "a preview push carries content only, and this one carries " + key
+				return pushRefusal{http.StatusBadRequest, apiclient.PushPreviewContentOnlyCode,
+					"a preview push carries content only, and this one carries " + key}
 			}
 		}
 	}
@@ -46,37 +65,42 @@ func (s *Server) pushStreamRefusal(ctx context.Context, m *pushCommitManifest, p
 // streamKindRefusal says why a push, a preview of the given origin or an
 // ordinary one, may not land on its stream. The push's init and its commit
 // both ask, so a refused push uploads nothing.
-func (s *Server) streamKindRefusal(ctx context.Context, projectID, stream string, preview bool, origin *venue.OverlayOrigin) (int, string) {
+func (s *Server) streamKindRefusal(ctx context.Context, projectID, stream string, preview bool, origin *venue.OverlayOrigin) pushRefusal {
 	stream = bstore.RunStream(stream)
 	if preview {
 		if stream == mainStream {
-			return http.StatusBadRequest, "a preview push lands in an overlay over main, never in main"
+			return pushRefusal{http.StatusBadRequest, apiclient.PushPreviewTargetCode,
+				"a preview push lands in an overlay over main, never in main"}
 		}
 		var o venue.OverlayOrigin
 		if origin != nil {
 			o = *origin
 		}
 		if err := o.Validate(); err != nil {
-			return http.StatusBadRequest, err.Error()
+			return pushRefusal{http.StatusBadRequest, apiclient.PushPreviewTargetCode, err.Error()}
 		}
 		if _, ok := s.ContentStore.(platstore.StreamBranchStore); !ok {
-			return http.StatusBadRequest, "this server keeps no overlay streams, so it takes no preview push"
+			return pushRefusal{http.StatusBadRequest, apiclient.PushPreviewTargetCode,
+				"this server keeps no overlay streams, so it takes no preview push"}
 		}
 	}
 	if s.ContentStore == nil || stream == mainStream {
-		return 0, ""
+		return pushRefusal{}
 	}
 	st, err := s.ContentStore.GetStream(ctx, projectID, stream)
 	if err != nil || st == nil {
-		return 0, "" // a new stream: the worker creates it with the push's kind
+		return pushRefusal{} // a new stream: the worker creates it with the push's kind
 	}
 	switch {
 	case preview && !st.IsOverlay():
-		return http.StatusConflict, fmt.Sprintf("stream %q is a branch stream, and a preview push lands only in an overlay", stream)
+		return pushRefusal{http.StatusConflict, apiclient.PushPreviewTargetCode,
+			fmt.Sprintf("stream %q is a branch stream, and a preview push lands only in an overlay", stream)}
 	case !preview && st.IsOverlay():
-		return http.StatusConflict, fmt.Sprintf("stream %q is an overlay, which takes only a preview push: push to it with --preview", stream)
+		return pushRefusal{http.StatusConflict, apiclient.PushOverlayNeedsPreviewCode,
+			fmt.Sprintf("stream %q is an overlay, which takes only a preview push: push to it with --preview", stream)}
 	case preview && st.Origin() != *origin:
-		return http.StatusConflict, fmt.Sprintf("stream %q is the overlay of %s, and this preview is for %s", stream, st.Origin(), *origin)
+		return pushRefusal{http.StatusConflict, apiclient.PushPreviewTargetCode,
+			fmt.Sprintf("stream %q is the overlay of %s, and this preview is for %s", stream, st.Origin(), *origin)}
 	}
-	return 0, ""
+	return pushRefusal{}
 }

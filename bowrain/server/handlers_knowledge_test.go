@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -704,7 +705,7 @@ func (f *fakeKnowledgeStore) AddObservation(_ context.Context, o *knowledge.Obse
 func (f *fakeKnowledgeStore) DeleteObservation(_ context.Context, ws, id string) error {
 	key := fakeKey(ws, id)
 	if _, ok := f.observations[key]; !ok {
-		return fmt.Errorf("observation %s not found", id)
+		return fmt.Errorf("observation %s not found: %w", id, sql.ErrNoRows)
 	}
 	delete(f.observations, key)
 	return nil
@@ -738,7 +739,7 @@ func (f *fakeKnowledgeStore) AddComment(_ context.Context, c *knowledge.Comment)
 func (f *fakeKnowledgeStore) DeleteComment(_ context.Context, ws, id string) error {
 	key := fakeKey(ws, id)
 	if _, ok := f.comments[key]; !ok {
-		return fmt.Errorf("comment %s not found", id)
+		return fmt.Errorf("comment %s not found: %w", id, sql.ErrNoRows)
 	}
 	delete(f.comments, key)
 	return nil
@@ -747,7 +748,7 @@ func (f *fakeKnowledgeStore) DeleteComment(_ context.Context, ws, id string) err
 func (f *fakeKnowledgeStore) ResolveComment(_ context.Context, ws, id string, resolved bool) error {
 	c, ok := f.comments[fakeKey(ws, id)]
 	if !ok {
-		return fmt.Errorf("comment %s not found", id)
+		return fmt.Errorf("comment %s not found: %w", id, sql.ErrNoRows)
 	}
 	c.Resolved = resolved
 	return nil
@@ -817,7 +818,7 @@ func (f *fakeKnowledgeStore) CreateChangeSet(_ context.Context, cs *knowledge.Ch
 func (f *fakeKnowledgeStore) GetChangeSet(_ context.Context, ws, id string) (*knowledge.ChangeSet, error) {
 	cs, ok := f.changesets[fakeKey(ws, id)]
 	if !ok {
-		return nil, fmt.Errorf("change-set %s not found", id)
+		return nil, fmt.Errorf("change-set %s not found: %w", id, sql.ErrNoRows)
 	}
 	cp := *cs
 	return &cp, nil
@@ -869,7 +870,7 @@ func (f *fakeKnowledgeStore) CountChangeSetsByStatus(_ context.Context, ws strin
 func (f *fakeKnowledgeStore) SetChangeSetImpact(_ context.Context, ws, id string, summary *knowledge.ImpactSummary) error {
 	cs, ok := f.changesets[fakeKey(ws, id)]
 	if !ok {
-		return fmt.Errorf("change-set %s not found", id)
+		return fmt.Errorf("change-set %s not found: %w", id, sql.ErrNoRows)
 	}
 	cs.Impact = summary
 	return nil
@@ -878,7 +879,7 @@ func (f *fakeKnowledgeStore) SetChangeSetImpact(_ context.Context, ws, id string
 func (f *fakeKnowledgeStore) UpdateChangeSet(_ context.Context, cs *knowledge.ChangeSet) error {
 	existing, ok := f.changesets[fakeKey(cs.WorkspaceID, cs.ID)]
 	if !ok {
-		return fmt.Errorf("change-set %s not found", cs.ID)
+		return fmt.Errorf("change-set %s not found: %w", cs.ID, sql.ErrNoRows)
 	}
 	existing.Name = cs.Name
 	existing.Description = cs.Description
@@ -892,7 +893,7 @@ func (f *fakeKnowledgeStore) SetChangeSetStatus(_ context.Context, ws, id string
 	}
 	cs, ok := f.changesets[fakeKey(ws, id)]
 	if !ok {
-		return fmt.Errorf("change-set %s not found", id)
+		return fmt.Errorf("change-set %s not found: %w", id, sql.ErrNoRows)
 	}
 	if err := knowledge.ValidateStatusTransition(cs.Status, to); err != nil {
 		return err
@@ -928,7 +929,7 @@ func (f *fakeKnowledgeStore) ListOpenChangeSetsByOrigin(_ context.Context, ws, o
 func (f *fakeKnowledgeStore) SupersedeChangeSet(_ context.Context, ws, id, successorID string) error {
 	cs, ok := f.changesets[fakeKey(ws, id)]
 	if !ok {
-		return fmt.Errorf("change-set %s not found", id)
+		return fmt.Errorf("change-set %s not found: %w", id, sql.ErrNoRows)
 	}
 	if err := knowledge.ValidateStatusTransition(cs.Status, knowledge.ChangeSetSuperseded); err != nil {
 		return err
@@ -942,7 +943,7 @@ func (f *fakeKnowledgeStore) SupersedeChangeSet(_ context.Context, ws, id, succe
 func (f *fakeKnowledgeStore) SetMergeResult(_ context.Context, ws, id, mergedBy string, mergedAt time.Time) error {
 	cs, ok := f.changesets[fakeKey(ws, id)]
 	if !ok {
-		return fmt.Errorf("change-set %s not found", id)
+		return fmt.Errorf("change-set %s not found: %w", id, sql.ErrNoRows)
 	}
 	if err := knowledge.ValidateStatusTransition(cs.Status, knowledge.ChangeSetMerged); err != nil {
 		return err
