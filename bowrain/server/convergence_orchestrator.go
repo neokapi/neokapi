@@ -314,7 +314,15 @@ func (s *Server) startOnPushRun(ev platev.Event, trigger string) error {
 	if !s.convergesOnPush(ctx, proj, ev.Data["stream"]) {
 		slog.Info("convergence: on-push skipped",
 			"reason", "policy is manual", "project", ev.ProjectID, "policy", proj.ConvergePolicy)
-		return nil // manual: no run
+		// A manual project starts no run, but the push still marks the
+		// items it changed: the next run a member starts derives those
+		// items alone and clears their rows, rather than the whole stream.
+		// The reconciler takes only streams of projects that converge on
+		// push, so the marks start nothing.
+		return s.actOnce(convergeOnPushGroup, ev, func() error {
+			s.convergence.markWork(ctx, ev.ProjectID, ev.Data["stream"], pushWork(ev.Data)...)
+			return nil
+		})
 	}
 	// The push event names the stream its content landed on; the run it
 	// triggers derives and produces on that same stream.
