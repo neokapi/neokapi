@@ -474,6 +474,12 @@ func WorkspaceAccessMiddleware(authStore auth.AuthStore) echo.MiddlewareFunc {
 				return workspaceLookupUnavailable(c, "resolve workspace membership", wsSlug, err)
 			}
 
+			// An API token works only in the workspace it was minted in. In
+			// any other the workspace is not found, as for a non-member.
+			if tokenWS := requestTokenWorkspace(c); tokenWS != "" && tokenWS != w.ID {
+				return c.JSON(http.StatusNotFound, ErrorResponse{Error: "workspace not found"})
+			}
+
 			// Store workspace ID, plan, and user role on context for downstream handlers.
 			c.Set("workspace_id", w.ID)
 			c.Set("workspace_role", m.Role)
@@ -722,6 +728,11 @@ func (s *Server) ProjectAccessMiddleware() echo.MiddlewareFunc {
 			if principal.Unresolved(err) {
 				_ = permissionsUnavailable(c, err)
 				return nil
+			}
+			// An API token works only in the workspace it was minted in; a
+			// project of another is not found.
+			if tokenWS := requestTokenWorkspace(c); tokenWS != "" && p.WorkspaceID != tokenWS {
+				return c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
 			}
 			if errors.Is(err, principal.ErrNoMember) && p.TokenID != "" && projectID != "" {
 				// No scope of the token reaches this project, so to the

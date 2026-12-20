@@ -148,6 +148,11 @@ whatever the token's scope. A person approves with their own sign-in, in the
 web app or by a push from their machine (see
 [Decisions the server accepts](/cli/commands/push#decisions-the-server-accepts)).
 
+A token works only in the workspace it was created in. In any other
+workspace, including one you belong to, requests made with it are answered as
+not found, and the workspace list it sees holds only its own workspace. To
+reach several workspaces from one machine, create a token in each.
+
 The token value is shown once, at creation, so copy it then. Deleting a token
 revokes access at once for anything using it. From the command line,
 `kapi auth token create`, `list` and `delete` do the same (see
@@ -163,15 +168,20 @@ under **Workspace Settings > Governance**:
   of content the approver wrote). It covers approving a translation block by
   block, over a selection, and through **Approve everything passing**, where a
   refused target is left pending and counted. A translation written by hand on
-  a laptop, with `kapi apply`, in Kapi Desktop or through an agent working for
-  that person, counts as the work of the person who first pushes it. So does
-  any other translation a push brings in that the workspace did not hold
-  before, such as one a run on a laptop produced. The rule applies to an
-  approval of it in that push or any later one, as in the web app. A draft a
-  run on the server produced has no human author, so the one person in a
-  workspace can always approve it. In context review, a term or rule an
-  agent or a tool wrote can be kept by the member who directed it, under every
-  setting. A term or rule you wrote yourself needs another person.
+  a laptop, with `kapi apply` or in Kapi Desktop, counts as the work of the
+  person who first pushes it. So does any other translation a push brings in
+  that the workspace did not hold before, unless the push records that an
+  agent wrote it or a run produced it. The rule applies to an approval of it
+  in that push or any later one, as in the web app. A translation an agent
+  wrote or a run produced, on a laptop or on the server, was directed by the
+  member who pushed it or started the run. That member may review it. With the setting off, or when they are the only
+  member who can review, their approval decides it. In a team under warn or
+  block, their approval is recorded as a self-review, and another reviewer's
+  approval decides it. A translation whose latest change names nobody, such as
+  one a connector brought in, can be approved by anyone with review
+  permission. In context review, a term or rule an agent or a tool wrote
+  follows the same rule. A term or rule you wrote yourself needs another
+  person.
 - **Teams**: group members so they can be granted project roles in bulk.
 - **Deny rules**: negative permissions that always override grants. A rule
   targets a user, a workspace role, or a team, and removes specific permissions

@@ -5,9 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/core/connector"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/core/store"
@@ -151,6 +153,15 @@ func (g *GRPCServer) ListProjects(ctx context.Context, _ *pb.ListProjectsRequest
 	workspaces, err := g.srv.AuthStore.ListWorkspaces(ctx, claims.Subject)
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "list workspaces: %v", err)
+	}
+	// A JWT exchanged for an API token works only in the workspace the token
+	// was minted in.
+	if claims.TokenID != "" {
+		t, err := exchangedToken(ctx, claims, g.srv.AuthStore)
+		if err != nil {
+			return nil, status.Error(codes.Unauthenticated, "invalid token")
+		}
+		workspaces = slices.DeleteFunc(workspaces, func(w *platauth.Workspace) bool { return w.ID != t.WorkspaceID })
 	}
 	for _, ws := range workspaces {
 		projects, err := g.srv.Services.Project.ListWorkspaceProjects(ctx, ws.ID)
@@ -332,13 +343,14 @@ func (g *GRPCServer) ExecuteFlow(req *pb.ExecuteFlowRequest, stream pb.NeokapiSe
 	close(in)
 
 	// Each tool runs in its own goroutine, so its failure is carried out of
-	// the group. A tool that stops early still closes its output, which the
-	// stage below reads as the end of the stream, so without the error a flow
-	// that failed midway would answer "complete".
+	// the group. A tool that stops early still closes its output, and the
+	// stage below reads that as the end of the stream. Without the error, a
+	// flow that failed midway would answer "complete".
 	//
-	// errgroup.WithContext lets the first failure cancel the remaining stages
-	// rather than leave them blocked on a channel. errgroup does not recover,
-	// so each stage catches its tool's panic and returns it as an error.
+	// core/flow's executor uses the same shape. errgroup.WithContext cancels
+	// the remaining stages at the first failure, so none waits on a channel
+	// nobody drains. A panic becomes an error: errgroup does not recover, and
+	// an unrecovered panic in one of these goroutines stops the process.
 	eg, gctx := errgroup.WithContext(ctx)
 
 	out := in
