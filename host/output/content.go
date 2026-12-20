@@ -79,6 +79,9 @@ type LsEntry struct {
 	Format string `json:"format"`
 	Blocks int    `json:"blocks,omitempty"` // only with --stats
 	Words  int    `json:"words,omitempty"`  // only with --stats
+	// Error says why --stats could not read the file. Its counts are then
+	// absent, and the command exits non-zero.
+	Error string `json:"error,omitempty"`
 	// Dirty is the count of blocks changed locally since the last sync,
 	// merged from the connected server's plumbing. nil when the project
 	// binds no convergence venue (or the plumbing is unavailable).
@@ -138,7 +141,11 @@ func (o LsOutput) FormatText(w io.Writer) error {
 	for _, f := range o.Files {
 		cells := []string{termtext.Path(f.Path), s.Muted.Render(f.Format)}
 		if o.HasStats {
-			cells = append(cells, strconv.Itoa(f.Blocks), strconv.Itoa(f.Words))
+			if f.Error != "" {
+				cells = append(cells, s.Error.Render("unreadable"), s.Dim("-"))
+			} else {
+				cells = append(cells, strconv.Itoa(f.Blocks), strconv.Itoa(f.Words))
+			}
 		}
 		if o.HasSync {
 			cells = append(cells, syncCell(s, f.Dirty))
