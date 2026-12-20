@@ -5,13 +5,14 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"log/slog"
 	"net/http"
 	"slices"
 
 	"github.com/labstack/echo/v5"
+
 	"github.com/neokapi/neokapi/bowrain/analytics"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	"github.com/neokapi/neokapi/bowrain/observe"
 	"github.com/neokapi/neokapi/bowrain/principal"
 
 	bstore "github.com/neokapi/neokapi/bowrain/store"
@@ -164,23 +165,21 @@ func (s *Server) runDecisionSideEffects(ctx context.Context, projectID string, i
 		return
 	}
 	go func() {
-		defer func() {
-			if r := recover(); r != nil {
-				slog.Error("recovered panic in review decision side effects", "panic", r)
-			}
-		}()
 		bgCtx := context.WithoutCancel(ctx)
-		for _, id := range itemIDs {
-			if item, err := s.ReviewQueueStore.GetItem(bgCtx, projectID, id); err == nil {
-				s.processDecisionSideEffects(bgCtx, item, wsSlug)
+		_ = observe.Contain(bgCtx, "review decision side effects", func() error {
+			for _, id := range itemIDs {
+				if item, err := s.ReviewQueueStore.GetItem(bgCtx, projectID, id); err == nil {
+					s.processDecisionSideEffects(bgCtx, item, wsSlug)
+				}
 			}
-		}
+			return nil
+		})
 	}()
 }
 
 // trackReviewDecision captures a review_approved / review_rejected analytics
 // event after a decision persists (fire-and-forget; batch size and locale
-// only — never review content).
+// only, never review content).
 func (s *Server) trackReviewDecision(c *echo.Context, decision string, batchSize int, locale string) {
 	if s.PostHogClient == nil {
 		return

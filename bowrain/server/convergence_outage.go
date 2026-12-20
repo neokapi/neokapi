@@ -171,11 +171,14 @@ func (o *convergenceOrchestrator) StartHoldMonitor() {
 			case <-ctx.Done():
 				return
 			case now := <-ticker.C:
-				o.outageTick(ctx)
-				if now.Sub(budgetAt) >= o.outage.budgetEvery {
-					budgetAt = now
-					o.releaseBudgetHolds(ctx, "")
-				}
+				_ = observe.Contain(ctx, "convergence outage watch", func() error {
+					o.outageTick(ctx)
+					if now.Sub(budgetAt) >= o.outage.budgetEvery {
+						budgetAt = now
+						o.releaseBudgetHolds(ctx, "")
+					}
+					return nil
+				})
 			}
 		}
 	}()

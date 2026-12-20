@@ -6,6 +6,8 @@ import (
 	"errors"
 	"sync"
 	"time"
+
+	"github.com/neokapi/neokapi/bowrain/observe"
 )
 
 // ErrSessionNotFound is returned when a session state key does not exist or has expired.
@@ -121,7 +123,10 @@ func (s *MemorySessionStore) cleanupLoop() {
 	for {
 		select {
 		case <-ticker.C:
-			s.cleanup()
+			_ = observe.Contain(context.Background(), "session cleanup", func() error {
+				s.cleanup()
+				return nil
+			})
 		case <-s.done:
 			return
 		}

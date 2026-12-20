@@ -16,6 +16,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/connector"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/forge"
+	"github.com/neokapi/neokapi/bowrain/observe"
 	"github.com/neokapi/neokapi/bowrain/service"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/id"
@@ -113,7 +114,10 @@ func (p *deliveryPool) release(workspaceID string) {
 func (p *deliveryPool) run(workspaceID string, fn func(ctx context.Context)) {
 	p.wg.Go(func() {
 		defer p.release(workspaceID)
-		fn(p.ctx)
+		_ = observe.Contain(p.ctx, "connector delivery", func() error {
+			fn(p.ctx)
+			return nil
+		})
 	})
 }
 
@@ -176,15 +180,13 @@ func deliveryStatus(d bstore.ConnectorDelivery, now time.Time) DeliveryStatus {
 }
 
 // HandleDeliverFiles accepts files a client produced for delivery through a
-// forge connector: POST /:ws/connectors/:id/deliveries. A delivery refused
-// for what it asks is answered 400 at once. Otherwise the answer is 202 with
-// the delivery's id, and the files are delivered in the background: the
-// connector commits them on its delivery branch, based on the commit they
-// were made against, and keeps one pull request from that branch open
-// against the tracked branch. The client polls
-// GET /:ws/connectors/:id/deliveries/:delivery for the result. With
-// `auth: app`, the commit and the pull request are the GitHub App's, so the
-// repository's workflows run on it as they would for a person's.
+// forge connector: POST /:ws/connectors/:id/deliveries. An invalid request
+// is answered 400. Otherwise the answer is 202 with the delivery's id, and
+// the connector commits the files on its delivery branch, based on the commit
+// they were made against, and keeps one pull request open against the
+// tracked branch. The client polls GET /:ws/connectors/:id/deliveries/:delivery.
+// With `auth: app`, the commit and pull request are the GitHub App's, so the
+// repository's workflows run on it.
 //
 // A connector runs one delivery at a time: while one is running, the answer
 // is 409 with its id, for the client to poll. An instance runs

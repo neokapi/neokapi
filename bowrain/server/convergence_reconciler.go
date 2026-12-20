@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/neokapi/neokapi/bowrain/jobs"
+	"github.com/neokapi/neokapi/bowrain/observe"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/convergence"
 )
@@ -63,8 +64,11 @@ func (o *convergenceOrchestrator) StartReconciler() {
 		ticker := time.NewTicker(o.reconcileEvery)
 		defer ticker.Stop()
 		for {
-			o.reconcile(ctx)
-			o.summarizeActivity(ctx)
+			_ = observe.Contain(ctx, "convergence reconcile", func() error {
+				o.reconcile(ctx)
+				o.summarizeActivity(ctx)
+				return nil
+			})
 			select {
 			case <-ctx.Done():
 				return
@@ -126,13 +130,20 @@ func (o *convergenceOrchestrator) reconcile(ctx context.Context) {
 		o.setWorking(key, true)
 		o.workers.Go(func() {
 			defer o.setWorking(key, false)
-			o.workStream(ctx, view)
+			panicked := observe.Contain(ctx, "convergence stream", func() error {
+				o.workStream(ctx, view)
+				return nil
+			}) != nil
 			// The stream may have been marked again meanwhile.
 			o.giveUpStream(ctx, key)
 			// Announced once the lease is given up, so a reader of the
 			// stream's state finds it no longer worked.
 			o.publishStreamChanged(context.WithoutCancel(ctx), view)
-			o.nudge()
+			// A drive that panicked is taken again on the next round, not at
+			// once, so a stream that panics every time does not spin.
+			if !panicked {
+				o.nudge()
+			}
 		})
 	}
 }
@@ -160,7 +171,14 @@ func (o *convergenceOrchestrator) workStream(ctx context.Context, view *bstore.C
 	renewed := make(chan struct{})
 	go func() {
 		defer close(renewed)
-		o.renewWhileWorking(runCtx, key, view.ID, cancel)
+		// A renewal that panics stops the run, so no run goes on without
+		// its lease.
+		if err := observe.Contain(runCtx, "convergence lease renewal", func() error {
+			o.renewWhileWorking(runCtx, key, view.ID, cancel)
+			return nil
+		}); err != nil {
+			cancel(err)
+		}
 	}()
 	o.driveWith(runCtx, view, o.loopFuncs(view))
 	cancel(nil)
