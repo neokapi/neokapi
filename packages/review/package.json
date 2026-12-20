@@ -24,7 +24,7 @@
     "@neokapi/i18n-react": "*",
     "@neokapi/kapi-format": "*",
     "@neokapi/ui-primitives": "*",
-    "lucide-react": "^1.90.0"
+    "lucide-react": "^1.94.0"
   },
   "devDependencies": {
     "@storybook/react-vite": "^11.0.3",
