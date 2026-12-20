@@ -260,3 +260,34 @@ func TestConvergenceWork_TryNeedsPersonAgain(t *testing.T) {
 		})
 	}
 }
+
+func TestConvergenceWork_ReturnWorkUnread(t *testing.T) {
+	for _, mk := range []func(*testing.T) convergeBackend{sqliteConvergeBackend, pgConvergeBackend} {
+		be := mk(t)
+		t.Run(be.name, func(t *testing.T) {
+			ctx := context.Background()
+			be.newProject(t, "proj-1")
+			rs := store.NewConvergenceRunStore(be.db)
+			require.NoError(t, rs.MarkWork(ctx, "proj-1", "main", []store.WorkMark{
+				{Item: "a.json", Kind: store.WorkDraft}, {Item: "b.json", Kind: store.WorkDraft},
+			}))
+			read, _, err := rs.ReadWork(ctx, "proj-1", "main", 100)
+			require.NoError(t, err)
+			require.Len(t, read, 2)
+			unread, err := rs.HasUnreadWork(ctx, "proj-1", "main")
+			require.NoError(t, err)
+			require.False(t, unread)
+
+			// b.json is marked again after the read: it is unread already, and
+			// the return leaves its newer mark as it is.
+			require.NoError(t, rs.MarkWork(ctx, "proj-1", "main", []store.WorkMark{{Item: "b.json", Kind: store.WorkDraft}}))
+			n, err := rs.ReturnWorkUnread(ctx, "proj-1", "main", read)
+			require.NoError(t, err)
+			assert.Equal(t, 1, n, "a.json returns; b.json's newer mark is not the one read")
+
+			again, _, err := rs.ReadWork(ctx, "proj-1", "main", 100)
+			require.NoError(t, err)
+			assert.Len(t, again, 2, "both rows stay owed")
+		})
+	}
+}
