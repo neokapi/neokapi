@@ -16,8 +16,8 @@ import (
 // of the content being judged. These tests hold the shape rules to run-aware
 // boundaries on both sides of the pair.
 //
-// The rules that are genuinely about *characters* — charset encodability,
-// forbidden/required characters, corruption, length ratios — deliberately keep
+// The rules that are genuinely about *characters* (charset encodability,
+// forbidden/required characters, corruption, length ratios) deliberately keep
 // reading the plain text. A sentinel is not a character the content contains, so
 // feeding it to them would invent violations (U+FFFC is not ISO-8859-1
 // encodable, for one).
@@ -87,6 +87,27 @@ func TestRuleCheck_RunAwareShapeRules(t *testing.T) {
 			wantNot: []string{"doubled-word"},
 		},
 		{
+			// "{relation} {concept}": nothing in the block is text to
+			// translate, so a target that keeps it as it is the right one.
+			name:    "a source of placeholders and spaces only is not same-as-source",
+			source:  []model.Run{checkPh("1", "relation"), checkTx(" "), checkPh("2", "concept")},
+			target:  []model.Run{checkPh("1", "relation"), checkTx(" "), checkPh("2", "concept")},
+			wantNot: []string{"target-same-as-source"},
+		},
+		{
+			// The same message in a format that keeps ICU arguments as text.
+			name:    "a text source of interpolation tokens only is not same-as-source",
+			source:  []model.Run{checkTx("{value} {label}")},
+			target:  []model.Run{checkTx("{value} {label}")},
+			wantNot: []string{"target-same-as-source"},
+		},
+		{
+			name:    "a text source of printf tokens only is not same-as-source",
+			source:  []model.Run{checkTx("%s: %d")},
+			target:  []model.Run{checkTx("%s: %d")},
+			wantNot: []string{"target-same-as-source"},
+		},
+		{
 			// Under the old flattening both sides read "Bonjour", so the target
 			// looked identical to a source it does not resemble.
 			name:    "text equal but placeholders moved is not same-as-source",
@@ -143,6 +164,18 @@ func TestRuleCheck_RunAwareShapeRules(t *testing.T) {
 			want:   []string{"doubled-word"},
 		},
 		{
+			name:   "an identical text target with words beside its tokens still reads as same-as-source",
+			source: []model.Run{checkTx("{count} items")},
+			target: []model.Run{checkTx("{count} items")},
+			want:   []string{"target-same-as-source"},
+		},
+		{
+			name:   "an identical text target with words inside a braced run of prose still reads as same-as-source",
+			source: []model.Run{checkTx("{draught, number}")},
+			target: []model.Run{checkTx("{draught, number}")},
+			want:   []string{"target-same-as-source"},
+		},
+		{
 			name:   "an identical target still reads as same-as-source",
 			source: []model.Run{checkPh("1", "x"), checkTx(" Hello")},
 			target: []model.Run{checkPh("1", "x"), checkTx(" Hello")},
@@ -163,11 +196,9 @@ func TestRuleCheck_RunAwareShapeRules(t *testing.T) {
 	}
 }
 
-// TestRuleCheck_TargetSameAsSourceWithCodes pins the knob that was declared,
-// documented and defaulted true but read by nothing, so every comparison silently
-// took the `false` branch (#1463). It is Okapi's targetSameAsSourceWithCodes:
+// TestRuleCheck_TargetSameAsSourceWithCodes pins Okapi's targetSameAsSourceWithCodes:
 // CODE_DATA_ONLY when set (text AND codes must match), IGNORE_CODE when clear
-// (text and code positions only) — see GeneralChecker.java and its
+// (text and code positions only). See GeneralChecker.java and its
 // testTARGET_SAME_AS_SOURCE_WithDiffCodes / _WithDiffCodesTurnedOff pair.
 func TestRuleCheck_TargetSameAsSourceWithCodes(t *testing.T) {
 	// Same words, different placeholder: the shapes are equal (one code, same
@@ -175,20 +206,20 @@ func TestRuleCheck_TargetSameAsSourceWithCodes(t *testing.T) {
 	source := []model.Run{checkTx("src text "), checkPh("1", "code")}
 	target := []model.Run{checkTx("src text "), checkPh("1", "etc")}
 
-	t.Run("set (the default) — a different code means not identical", func(t *testing.T) {
+	t.Run("set (the default): a different code means not identical", func(t *testing.T) {
 		cfg := tools.NewRuleCheckConfig(model.LocaleFrench)
 		require.True(t, cfg.TargetSameAsSourceWithCodes, "Reset must default the knob on")
 		assert.NotContains(t, checkCategoriesWith(t, cfg, source, target), "target-same-as-source",
 			"swapping {code} for {etc} is a change; reporting it as untranslated points a reviewer at the wrong defect")
 	})
 
-	t.Run("clear — codes ignored, so the text alone makes it identical", func(t *testing.T) {
+	t.Run("clear: codes ignored, so the text alone makes it identical", func(t *testing.T) {
 		cfg := tools.NewRuleCheckConfig(model.LocaleFrench)
 		cfg.TargetSameAsSourceWithCodes = false
 		assert.Contains(t, checkCategoriesWith(t, cfg, source, target), "target-same-as-source")
 	})
 
-	t.Run("set — matching codes still report identical", func(t *testing.T) {
+	t.Run("set: matching codes still report identical", func(t *testing.T) {
 		cfg := tools.NewRuleCheckConfig(model.LocaleFrench)
 		same := []model.Run{checkTx("src text "), checkPh("1", "code")}
 		assert.Contains(t, checkCategoriesWith(t, cfg, source, same), "target-same-as-source")
