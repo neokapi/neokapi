@@ -590,7 +590,9 @@ func CreateAuthenticatedProject(ctx context.Context, serverURL, token string, p 
 	// collection (POST /api/v1/:ws/projects). There is no flat /api/v1/projects
 	// create route, so resolve the caller's workspace when one isn't supplied
 	// (single workspace → use it; otherwise the first; callers may pass an
-	// explicit slug to target a specific one).
+	// explicit slug to target a specific one). With an API token the server
+	// lists only the workspace the token was minted in, so the project is
+	// created there.
 	if workspace == "" {
 		wss, werr := ListWorkspaces(ctx, serverURL, token)
 		if werr != nil {
