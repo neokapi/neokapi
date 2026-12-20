@@ -316,6 +316,23 @@ export const test = base.extend<{ located: void }, { map: RenderLocationMap }>({
 });
 ```
 
+A React Native app has no page to walk. Its development build reports each string as it is looked up, with the route being drawn, to the Metro server that serves it:
+
+```js title="metro.config.js"
+const { withRenderLocations } = require("@neokapi/i18n-react/locations/metro");
+if (process.env.KAPI_RENDER_LOCATIONS) {
+  config = withRenderLocations(config, { out: process.env.KAPI_RENDER_LOCATIONS });
+}
+```
+
+```ts title="App start-up, development builds only"
+import { reportRenderLocations, RENDER_LOCATIONS_PATH } from "@neokapi/i18n-react/locations/report";
+
+reportRenderLocations({ endpoint: metroOrigin + RENDER_LOCATIONS_PATH, route: () => currentRoutePattern });
+```
+
+Run your Maestro or Detox flows against that Metro server, and the map holds what they showed. Strings from `t()` are reported too.
+
 The route is the URL path, or the route pattern when the app sets it on the page as `<html data-kapi-route="/$workspaceSlug/settings">`. A pattern keeps the map the same whatever data the tests create. Strings the tests never show, and strings rendered through `t()` rather than JSX, carry no location.
 
 `extract` writes each string's places onto its block, and kapi reads them as the `render.location` signal, one place per line:
