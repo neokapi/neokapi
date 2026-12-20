@@ -10,7 +10,8 @@ AGENTS.md and CLAUDE.md load, as it starts, asks `kapi context <path>` before it
 writes a file those rules do not cover, and runs `kapi check` on each file it
 changed. A person
 sees the project with `kapi explain`, decides with `kapi rules` which suggestions
-become rules, and shares them with `kapi share`.
+become rules, and shares them by connecting the project to a server with
+`kapi init --server`.
 
 ## Before a command: what do you need on this machine
 
@@ -74,11 +75,11 @@ The recipe is the configuration, and it is committed. The project's **context**
 (its terms, its voice profiles, its content memory and its decisions) lives in
 the user's workspace, one store per project, shared by every checkout. Never
 tell the user to commit their context. To share it with their team, the user
-connects the project to a Bowrain server with
-`kapi share --via server <server-url>` (it needs the kapi-bowrain plugin),
-which writes the `server:` block, moves the context there and syncs. After
-that, `kapi pull`, `kapi push` and `kapi up` exchange the context with the
-content, and `kapi context sync` exchanges it alone.
+connects the project to a Bowrain server with `kapi init --server` (it needs
+the kapi-bowrain plugin), which writes the `server:` block. After that,
+`kapi pull`, `kapi push` and `kapi up` exchange the context with the content,
+and `kapi context sync` exchanges it alone. The recipe takes no `context:`
+block: one fails to load, and the fix is to remove it.
 
 `kapi init` also writes the project's rules where agents load them without a
 tool call: `.kapi/rules.md` for the rules that hold everywhere, loaded by the

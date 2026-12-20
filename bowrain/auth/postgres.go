@@ -354,10 +354,10 @@ func (s *PostgresAuthStore) RemoveMember(ctx context.Context, workspaceID, userI
 // run one after the other: the second re-reads the owners the first left.
 const lockOwners = `SELECT user_id FROM workspace_members WHERE workspace_id = $1 AND role = 'owner' FOR UPDATE`
 
-// unchangedMember explains a membership change that changed no row: the
-// member is not one of the workspace's, the change makes or changes an owner
-// and the caller is not one, or the change would leave the workspace with no
-// owner. newRole is the role a role change sets, empty for a removal.
+// unchangedMember explains a membership change that changed no row. Either
+// the member is not one of the workspace's, or the change makes or changes an
+// owner and the caller is not one, or the change would leave the workspace
+// with no owner. newRole is the role a role change sets, empty for a removal.
 func (s *PostgresAuthStore) unchangedMember(ctx context.Context, workspaceID, userID string, newRole platauth.Role, byOwner bool) error {
 	var role string
 	err := s.db.QueryRowContext(ctx,
@@ -1082,12 +1082,12 @@ func (s *PostgresAuthStore) ResolveProjectPermissions(ctx context.Context, proje
 	// Union direct project membership with any group-role bindings the user has
 	// on this project. A user with only a group binding still resolves here.
 	rows, err := s.reads().QueryContext(ctx,
-		`SELECT rt.permissions, pm.languages, pm.coordinates
+		`SELECT 'project_members', '', rt.permissions, pm.languages, pm.coordinates
 		 FROM project_members pm
 		 JOIN role_templates rt ON rt.workspace_id = pm.workspace_id AND rt.id = pm.role_id
 		 WHERE pm.project_id = $1 AND pm.user_id = $2
 		 UNION ALL
-		 SELECT rt.permissions, grb.languages, grb.coordinates
+		 SELECT 'group_role_bindings', grb.id, rt.permissions, grb.languages, grb.coordinates
 		 FROM group_role_bindings grb
 		 JOIN group_members gm ON gm.group_id = grb.group_id
 		 JOIN role_templates rt ON rt.workspace_id = grb.workspace_id AND rt.id = grb.role_id
@@ -1105,8 +1105,8 @@ func (s *PostgresAuthStore) ResolveProjectPermissions(ctx context.Context, proje
 	any := false
 	for rows.Next() {
 		var p int64
-		var langsStr, coordsStr string
-		if err := rows.Scan(&p, &langsStr, &coordsStr); err != nil {
+		var table, bindingID, langsStr, coordsStr string
+		if err := rows.Scan(&table, &bindingID, &p, &langsStr, &coordsStr); err != nil {
 			return nil, fmt.Errorf("scan project permissions: %w", err)
 		}
 		any = true
@@ -1114,8 +1114,24 @@ func (s *PostgresAuthStore) ResolveProjectPermissions(ctx context.Context, proje
 		// Regions union across sources, the same way languages do below: two
 		// narrow memberships add up rather than cancelling out, and a source
 		// naming no region opens the whole space.
-		reach = reach.Add(platauth.UnmarshalCoordinates(coordsStr))
-		langs := unmarshalLanguages(langsStr)
+		unreadable := func(column string, err error) error {
+			e := &platauth.ScopeUnreadableError{Table: table, Column: column, ProjectID: projectID, Err: err}
+			if table == "project_members" {
+				e.UserID = userID
+			} else {
+				e.BindingID = bindingID
+			}
+			return fmt.Errorf("resolve project permissions: %w", e)
+		}
+		coords, err := platauth.ParseStoredCoordinates(coordsStr)
+		if err != nil {
+			return nil, unreadable("coordinates", err)
+		}
+		reach = reach.Add(coords)
+		langs, err := parseLanguages(langsStr)
+		if err != nil {
+			return nil, unreadable("languages", err)
+		}
 		if len(langs) == 0 {
 			allLanguages = true // an unconstrained source grants all languages
 			continue
@@ -1254,8 +1270,17 @@ func scanProjectMemberPg(row scanner) (*platauth.ProjectMembership, error) {
 	if err != nil {
 		return nil, fmt.Errorf("scan project member: %w", err)
 	}
-	pm.Languages = unmarshalLanguages(langsStr)
-	pm.Coordinates = platauth.UnmarshalCoordinates(coordsStr)
+	unreadable := func(column string, err error) error {
+		return &platauth.ScopeUnreadableError{
+			Table: "project_members", Column: column, ProjectID: pm.ProjectID, UserID: pm.UserID, Err: err,
+		}
+	}
+	if pm.Languages, err = parseLanguages(langsStr); err != nil {
+		return nil, unreadable("languages", err)
+	}
+	if pm.Coordinates, err = platauth.ParseStoredCoordinates(coordsStr); err != nil {
+		return nil, unreadable("coordinates", err)
+	}
 	return &pm, nil
 }
 

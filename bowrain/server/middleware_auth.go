@@ -501,7 +501,15 @@ func workspaceLookupUnavailable(c *echo.Context, op, wsSlug string, err error) e
 // permissionsUnavailable answers a request whose caller's permissions could
 // not be read with a 503, as workspaceLookupUnavailable does, and returns
 // errAnswered.
+//
+// A stored grant whose scope does not parse is refused with
+// codePermissionsScopeUnreadable (403) until a workspace admin repairs it,
+// since asking again gives the same answer.
 func permissionsUnavailable(c *echo.Context, err error) error {
+	if scopeUnreadable(c.Request().Context(), err, "path", c.Path(), "reference", apierror.RequestID(c)) {
+		_ = apiErr(c, http.StatusForbidden, codePermissionsScopeUnreadable)
+		return errAnswered
+	}
 	level := slog.LevelError
 	if c.Request().Context().Err() != nil {
 		level = slog.LevelInfo // the client went away
@@ -515,6 +523,30 @@ func permissionsUnavailable(c *echo.Context, err error) error {
 // codePermissionsLookupFailed is the stable code for a permission lookup that
 // could not be completed.
 const codePermissionsLookupFailed = "permissions_lookup_failed"
+
+// scopeUnreadable reports whether err carries a stored grant whose scope does
+// not parse, and logs the grant's table, project and user when it does.
+func scopeUnreadable(ctx context.Context, err error, attrs ...any) bool {
+	unreadable, ok := errors.AsType[*platauth.ScopeUnreadableError](err)
+	if !ok {
+		return false
+	}
+	slog.ErrorContext(ctx, "stored grant scope unreadable", append(attrs,
+		"table", unreadable.Table, "column", unreadable.Column,
+		"project", unreadable.ProjectID, "user", unreadable.UserID,
+		"binding", unreadable.BindingID, "error", unreadable.Err)...)
+	return true
+}
+
+// scopeUnreadableMessage is what a gRPC or MCP caller is told when its stored
+// grant does not parse; REST answers with the same sentence under
+// codePermissionsScopeUnreadable.
+var scopeUnreadableMessage = apierror.MessageFor(codePermissionsScopeUnreadable, nil)
+
+// codePermissionsScopeUnreadable is the stable code for a request refused
+// because the caller's stored project grant has a languages or coordinates
+// value that does not parse.
+const codePermissionsScopeUnreadable = "permissions_scope_unreadable"
 
 // codeWorkspaceLookupFailed is the stable code for a workspace or membership
 // lookup that could not be completed.

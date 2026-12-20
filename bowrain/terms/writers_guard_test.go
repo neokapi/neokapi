@@ -82,6 +82,7 @@ var conceptWriters = map[string]conceptWriter{
 	"jobs.fileTermForms":                          {writerDerives, "TestFileTermForms_KeepsAnEditMadeWhileItRan"},
 	"jobs.fileTermProposals":                      {writerDerives, "TestFileTermProposals_KeepsAnEditMadeWhileItRan"},
 	"termcandidate.File":                          {writerDerives, "TestConceptWriters_RefreshingACandidateKeepsAnEditMadeMeanwhile"},
+	"termcandidate.FileRule":                      {writerCreates, "TestEveryConceptWriterIsListed"},
 	"termspush.(*applier).edit":                   {writerPerson, "TestTermsPush_AnEditLandsOnlyOnTheConceptItRead"},
 	"termspush.(*applier).create":                 {writerPerson, "TestTermsPush_ACreateLandsOnlyOnTheConceptItRead"},
 	"termscope.(*storeView).AddConceptWithStream": {writerCreates, "TestEveryConceptWriterIsListed"},

@@ -74,12 +74,20 @@ func (s *Server) changeSetReviewers(ctx context.Context, wsID string, authors []
 }
 
 // workspaceRolePermissions resolves one workspace role's effective permissions,
-// honouring a per-workspace override of the role's defaults.
+// honouring a per-workspace override of the role's defaults. When the override
+// cannot be read the role holds nothing, so a summons reaches no one the
+// override may have excluded.
 func (s *Server) workspaceRolePermissions(ctx context.Context, wsID string, role platauth.Role) platauth.Permission {
 	if role == "" {
 		return 0
 	}
-	if perms, ok, err := s.AuthStore.GetWorkspaceRoleOverride(ctx, wsID, role); err == nil && ok {
+	perms, ok, err := s.AuthStore.GetWorkspaceRoleOverride(ctx, wsID, role)
+	if err != nil {
+		slog.WarnContext(ctx, "summons: cannot read the workspace role override; members with this role are not told",
+			"workspace_id", wsID, "role", role, "error", err)
+		return 0
+	}
+	if ok {
 		return perms
 	}
 	return platauth.DefaultPermissionsForRole(role).Permissions

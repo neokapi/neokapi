@@ -615,7 +615,8 @@ func (s *PostgresVoiceStore) StoreCorrection(ctx context.Context, correction *co
 
 func (s *PostgresVoiceStore) GetSuggestedRules(ctx context.Context, workspaceID string, minCount int) ([]*coreprofile.SuggestedRule, error) {
 	rows, err := s.run().QueryContext(ctx,
-		`SELECT c.original_text, c.corrected_text, COUNT(*) AS cnt, c.dimension
+		`SELECT c.original_text, c.corrected_text, COUNT(*) AS cnt, c.dimension,
+		        string_agg(DISTINCT c.corrected_by, ',' ORDER BY c.corrected_by)
 		 FROM voice_corrections c
 		 JOIN voice_profiles p ON p.workspace_id = c.workspace_id AND p.id = c.profile_id
 		 WHERE c.workspace_id = $1
@@ -630,11 +631,12 @@ func (s *PostgresVoiceStore) GetSuggestedRules(ctx context.Context, workspaceID 
 	var result []*coreprofile.SuggestedRule
 	for rows.Next() {
 		var r coreprofile.SuggestedRule
-		var dim string
-		if err := rows.Scan(&r.Term, &r.Replacement, &r.CorrectionCount, &dim); err != nil {
+		var dim, by string
+		if err := rows.Scan(&r.Term, &r.Replacement, &r.CorrectionCount, &dim, &by); err != nil {
 			return nil, fmt.Errorf("scan suggested rule: %w", err)
 		}
 		r.Dimension = coreprofile.Dimension(dim)
+		r.CorrectedBy = coreprofile.SplitMembers(by)
 		result = append(result, &r)
 	}
 	if err := rows.Err(); err != nil {

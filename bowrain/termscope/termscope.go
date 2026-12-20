@@ -48,6 +48,20 @@ func AppliesIn(cp termtypes.Concept, projectID string) bool {
 	return projectID == "" || len(ps) == 0 || slices.Contains(ps, projectID)
 }
 
+// Joins reports whether a write over concepts lands in a project: whether
+// every one of them applies there. A concept's own write lands where it
+// applies, and a relation's where both of its concepts do. The terms log
+// records a write in each project it lands in, and a store with no log
+// judges the write on the same projects.
+func Joins(projectID string, concepts ...termtypes.Concept) bool {
+	for _, cp := range concepts {
+		if !AppliesIn(cp, projectID) {
+			return false
+		}
+	}
+	return true
+}
+
 // Limit limits a concept to projects, replacing the limit it carried. No
 // project ids widen it to the whole workspace. A concept limited to one
 // project names it in termtypes.Concept.ProjectID too, which a SQLite store

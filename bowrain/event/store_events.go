@@ -888,6 +888,15 @@ func (s *EventEmittingStore) LastTargetAuthors(ctx context.Context, projectID, s
 	return as.LastTargetAuthors(ctx, projectID, stream, blockIDs, locales)
 }
 
+// TargetCredits forwards the rest of the TargetAuthorStore capability.
+func (s *EventEmittingStore) TargetCredits(ctx context.Context, projectID, stream string, blockIDs, locales []string) (map[store.TargetRef]store.TargetCredit, error) {
+	as, ok := s.inner.(store.TargetAuthorStore)
+	if !ok {
+		return nil, fmt.Errorf("content store %T keeps no target authorship", s.inner)
+	}
+	return as.TargetCredits(ctx, projectID, stream, blockIDs, locales)
+}
+
 var _ store.DecisionProvenanceStore = (*EventEmittingStore)(nil)
 
 // DecisionProvenance forwards the optional DecisionProvenanceStore

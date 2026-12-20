@@ -287,16 +287,18 @@ func ValidateToolName(name string) error {
 	return nil
 }
 
-// The tool names the server's own jobs file their work under: the context
-// scan's term candidates and the target terms it proposes. The review deck
-// reads that work as directed by no member, so no token may carry one.
+// The tool names the server's own work is filed under: the context scan's
+// term candidates, the target terms it proposes, and the word rules a voice
+// profile's repeated corrections propose. The review deck reads that work as
+// directed by no member unless the log names one, so no token may carry one.
 const (
-	ScanToolName     = "context-scan"
-	ProposalToolName = "term-proposal"
+	ScanToolName        = "context-scan"
+	ProposalToolName    = "term-proposal"
+	CorrectionsToolName = "voice-corrections"
 )
 
 // ReservedToolNames are the tool names no token may carry.
-var ReservedToolNames = []string{ScanToolName, ProposalToolName}
+var ReservedToolNames = []string{ScanToolName, ProposalToolName, CorrectionsToolName}
 
 // ErrReservedToolName rejects a tool name the server's own jobs use.
 var ErrReservedToolName = errors.New("tool name is reserved for the server's own jobs")

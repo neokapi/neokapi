@@ -489,10 +489,6 @@ func (s *Server) HandleGetConcept(c *echo.Context) error {
 // A governed transition (setting a term forbidden or preferred, un-forbidding a
 // term) is refused with a change-set hint; it travels through a change-set.
 func (s *Server) HandleUpdateConcept(c *echo.Context) error {
-	out, err := s.requireTermsWrite(c, "")
-	if err != nil {
-		return err
-	}
 	if s.wsStores == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
 	}
@@ -518,6 +514,13 @@ func (s *Server) HandleUpdateConcept(c *echo.Context) error {
 	}
 	if !ok {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: fmt.Sprintf("concept %q not found", cid)})
+	}
+	if !termscope.VisibleTo(existing, s.viewableProjects(c)) {
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: fmt.Sprintf("concept %q not found", cid)})
+	}
+	out, err := s.requireConceptWrite(c, existing)
+	if err != nil {
+		return err
 	}
 	if req.BaseRevision == "" {
 		return refuseUnversioned(c, "this concept")
@@ -697,10 +700,6 @@ func (s *Server) HandleListConceptRelations(c *echo.Context) error {
 // HandleAddConceptRelation adds an ordinary relation from the path concept to a
 // target. A REPLACED_BY relation is governed and refused with a change-set hint.
 func (s *Server) HandleAddConceptRelation(c *echo.Context) error {
-	out, err := s.requireTermsWrite(c, "")
-	if err != nil {
-		return err
-	}
 	if s.wsStores == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
 	}
@@ -723,6 +722,25 @@ func (s *Server) HandleAddConceptRelation(c *echo.Context) error {
 	tb, err := s.wsStores.getTerms(c.Request().Context(), c.Param("ws"))
 	if err != nil {
 		return serverErrStatus(c, http.StatusServiceUnavailable, err)
+	}
+	visible := s.viewableProjects(c)
+	source, ok, err := tb.GetConcept(c.Request().Context(), cid)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	if !ok || !termscope.VisibleTo(source, visible) {
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: fmt.Sprintf("concept %q not found", cid)})
+	}
+	target, ok, err := tb.GetConcept(c.Request().Context(), req.TargetID)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	if !ok || !termscope.VisibleTo(target, visible) {
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: fmt.Sprintf("target concept %q not found", req.TargetID)})
+	}
+	out, err := s.requireConceptWrite(c, source, target)
+	if err != nil {
+		return err
 	}
 	rel := termtypes.ConceptRelation{
 		ID:           id.New(),
@@ -750,10 +768,6 @@ func (s *Server) HandleAddConceptRelation(c *echo.Context) error {
 
 // HandleDeleteConceptRelation removes a relation by ID (an ordinary edit).
 func (s *Server) HandleDeleteConceptRelation(c *echo.Context) error {
-	out, err := s.requireTermsWrite(c, "")
-	if err != nil {
-		return err
-	}
 	if s.wsStores == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
 	}
@@ -765,6 +779,19 @@ func (s *Server) HandleDeleteConceptRelation(c *echo.Context) error {
 	tb, err := s.wsStores.getTerms(c.Request().Context(), c.Param("ws"))
 	if err != nil {
 		return serverErrStatus(c, http.StatusServiceUnavailable, err)
+	}
+	// The relation is removed through a concept it joins, and changes both.
+	ends, found, err := relationEnds(c.Request().Context(), tb, cid, c.Param("rid"))
+	if err != nil {
+		return serverErr(c, err)
+	}
+	visible := s.viewableProjects(c)
+	if !found || slices.ContainsFunc(ends, func(cp termtypes.Concept) bool { return !termscope.VisibleTo(cp, visible) }) {
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: fmt.Sprintf("concept %q has no relation %q", cid, c.Param("rid"))})
+	}
+	out, err := s.requireConceptRemoval(c, ends...)
+	if err != nil {
+		return err
 	}
 	if err := tb.DeleteRelation(c.Request().Context(), c.Param("rid")); err != nil {
 		if resp, ok := termsWriteRefused(c, err); ok {
@@ -779,6 +806,30 @@ func (s *Server) HandleDeleteConceptRelation(c *echo.Context) error {
 		})
 	}
 	return termsWritten(c, out, http.StatusNoContent, nil)
+}
+
+// relationEnds reads the concepts a relation of concept cid joins. found is
+// false when cid holds no relation rid.
+func relationEnds(ctx context.Context, tb terms.Store, cid, rid string) ([]termtypes.Concept, bool, error) {
+	rels, err := tb.RelationsOf(ctx, cid, nil)
+	if err != nil {
+		return nil, false, err
+	}
+	i := slices.IndexFunc(rels, func(r termtypes.ConceptRelation) bool { return r.ID == rid })
+	if i < 0 {
+		return nil, false, nil
+	}
+	var ends []termtypes.Concept
+	for _, id := range []string{rels[i].SourceID, rels[i].TargetID} {
+		cp, ok, err := tb.GetConcept(ctx, id)
+		if err != nil {
+			return nil, false, err
+		}
+		if ok {
+			ends = append(ends, cp)
+		}
+	}
+	return ends, true, nil
 }
 
 // ---------------------------------------------------------------------------
