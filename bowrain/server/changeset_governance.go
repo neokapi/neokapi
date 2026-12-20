@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"log/slog"
 
 	"github.com/labstack/echo/v5"
 
@@ -127,9 +128,17 @@ func (s *Server) soleReviewer(ctx context.Context, wsID, actor string) bool {
 // memberCanReview reports whether a workspace member holds the review
 // permission, honoring a per-workspace override of their role's defaults — the
 // same resolution order resolveWorkspacePermissions applies to a live request,
-// so a member who could review cannot be missed here.
+// so a member who could review cannot be missed here. When the override
+// cannot be read the member counts as one who could review, which withholds
+// the owner's self-review as soleReviewer requires.
 func (s *Server) memberCanReview(ctx context.Context, wsID string, m *platauth.Membership) bool {
-	if perms, ok, err := s.AuthStore.GetWorkspaceRoleOverride(ctx, wsID, m.Role); err == nil && ok {
+	perms, ok, err := s.AuthStore.GetWorkspaceRoleOverride(ctx, wsID, m.Role)
+	if err != nil {
+		slog.WarnContext(ctx, "sole reviewer: cannot read the workspace role override; the owner may not review their own work",
+			"workspace_id", wsID, "role", m.Role, "error", err)
+		return true
+	}
+	if ok {
 		return perms.Has(reviewPermission)
 	}
 	resolved := platauth.DefaultPermissionsForRole(m.Role)

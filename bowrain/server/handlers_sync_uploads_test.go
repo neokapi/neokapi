@@ -9,8 +9,10 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
+	"github.com/neokapi/neokapi/bowrain/storage/staging"
 	corestorage "github.com/neokapi/neokapi/core/storage"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -69,11 +71,9 @@ func TestSyncPushUploads_GrantsDirectWrites(t *testing.T) {
 	authHeader := "Bearer " + token
 	pid := createProject(t, srv, token)
 
-	// One chunk already in storage, one not.
+	// One chunk already staged for the project's workspace, one not.
 	present := []byte("already here")
-	ref, err := srv.BlobStore.Upload(t.Context(), present, corestorage.UploadOptions{})
-	require.NoError(t, err)
-	presentHash := ref.Key
+	presentHash := stageChunkFor(t, srv, pid, present)
 
 	store := &presigningStore{BlobStore: srv.BlobStore}
 	srv.BlobStore = store
@@ -104,20 +104,18 @@ func TestSyncPushUploads_GrantsDirectWrites(t *testing.T) {
 func TestSyncPushUploads_AClientWithoutChecksumsProxies(t *testing.T) {
 	srv, token := newTestServer(t)
 	pid := createProject(t, srv, token)
-	present := []byte("already here")
-	ref, err := srv.BlobStore.Upload(t.Context(), present, corestorage.UploadOptions{})
-	require.NoError(t, err)
+	presentHash := stageChunkFor(t, srv, pid, []byte("already here"))
 
 	store := &presigningStore{BlobStore: srv.BlobStore}
 	srv.BlobStore = store
 	e := srv.GetEcho()
 
 	out, rec := requestUploadsWith(t, e, pid, "Bearer "+token,
-		map[string]any{"hashes": []string{ref.Key, hashOf([]byte("not here yet"))}})
+		map[string]any{"hashes": []string{presentHash, hashOf([]byte("not here yet"))}})
 	require.Equal(t, http.StatusOK, rec.Code)
 	assert.Equal(t, "proxy", out["transport"])
 	assert.Empty(t, out["urls"])
-	assert.Equal(t, []any{ref.Key}, out["have"])
+	assert.Equal(t, []any{presentHash}, out["have"])
 	assert.Empty(t, store.granted, "no URL is signed for it")
 }
 
@@ -212,7 +210,8 @@ func TestSyncPushUploads_TheGrantedWriteIsWhatTheCommitFinds(t *testing.T) {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		if _, err := backing.Upload(r.Context(), body, corestorage.UploadOptions{}); err != nil {
+		key := strings.TrimPrefix(r.URL.Path, "/")
+		if _, err := backing.Upload(r.Context(), body, corestorage.UploadOptions{Key: key}); err != nil {
 			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
@@ -241,8 +240,9 @@ func TestSyncPushUploads_TheGrantedWriteIsWhatTheCommitFinds(t *testing.T) {
 	require.NoError(t, putResp.Body.Close())
 	require.Equal(t, http.StatusOK, putResp.StatusCode)
 
-	// The venue's half: the commit finds the object under the hash it names.
-	exists, err := srv.BlobStore.Exists(t.Context(), hash)
+	// The venue's half: the commit finds the object under the project's
+	// staging key for the hash it names.
+	exists, err := srv.BlobStore.Exists(t.Context(), stagedChunkKey(t, srv, pid, hash))
 	require.NoError(t, err)
 	assert.True(t, exists, "the key the grant wrote to is the key the commit looks for")
 
@@ -252,6 +252,25 @@ func TestSyncPushUploads_TheGrantedWriteIsWhatTheCommitFinds(t *testing.T) {
 	have, _ := out["have"].([]any)
 	require.Len(t, have, 1)
 	assert.Equal(t, hash, have[0])
+}
+
+// stagedChunkKey is the key a chunk with this hash is staged under for the
+// project, as the grant, the proxied upload and the commit name it.
+func stagedChunkKey(t *testing.T, srv *Server, projectID, hash string) string {
+	t.Helper()
+	p, err := srv.ContentStore.GetProject(t.Context(), projectID)
+	require.NoError(t, err)
+	return staging.ChunkKey(p.WorkspaceID, p.ID, hash)
+}
+
+// stageChunkFor stores a chunk under the project's staging key and returns
+// its hash.
+func stageChunkFor(t *testing.T, srv *Server, projectID string, data []byte) string {
+	t.Helper()
+	hash := hashOf(data)
+	_, err := srv.BlobStore.Upload(t.Context(), data, corestorage.UploadOptions{Key: stagedChunkKey(t, srv, projectID, hash)})
+	require.NoError(t, err)
+	return hash
 }
 
 // endpointPresigningStore presigns to a URL a test can actually PUT to.

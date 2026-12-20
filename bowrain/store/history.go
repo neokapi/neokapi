@@ -59,6 +59,9 @@ func sqlListTranslationTextByBlocks(dialect string, nblocks int) string {
 // required reverts or revert content older than the selected version.
 func recordTargetHistoryPg(ctx context.Context, tx Runner, projectID, stream, blockID string, oldText map[string]string, b *model.Block, now time.Time) error {
 	cc := ChangeContextFromContext(ctx)
+	if platstore.AnonymousImport(ctx) {
+		cc.Actor, cc.ActorRole = "", "" // a fetch's translations are nobody's
+	}
 	src := b.EditionKeyOf(model.EditionKey{})
 	for key, nt := range b.EachEdition {
 		if key == src {

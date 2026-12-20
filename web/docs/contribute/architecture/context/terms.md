@@ -152,6 +152,17 @@ changes any of them is governed, and the server judges it by the pusher:
   that drops one drops both. A store write names the rule it carries out, so
   the terms a keep writes wait with the keep and one approval settles both.
 
+A write lands in each project where every concept it changes applies: a
+concept's own write where the concept applies, a relation's where both of
+its concepts do, and a widening in every project, since the widened concept
+applies in all of them. The server judges the write with the writer's
+permission in each of those projects, and it takes effect only when the
+writer may manage terms in all of them. Otherwise all of it stands as a
+suggestion. A workspace whose terms keep no log judges the same projects and
+refuses the write instead. A write that lands in no project is refused,
+since no project would record it. A workspace with no project judges it in
+the workspace.
+
 An operation the server records for a member, such as the keep of a
 suggestion, takes effect when it is admitted. When it changes one of these
 rules, admission refuses it unless the member holds the review permission.

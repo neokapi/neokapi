@@ -370,10 +370,12 @@ func (s *Server) HandleUploadToCollection(c *echo.Context) error {
 		return err
 	}
 
-	info, err := editorAddFilesToCollection(s.boundStreamWait(ctx), s.ContentStore, s.FormatRegistry, pid, streamParam(c), cid, files)
+	gate := uploadGate(c)
+	info, err := editorAddFilesToCollection(store.WithImportGate(s.boundStreamWait(ctx), gate), s.ContentStore, s.FormatRegistry, pid, streamParam(c), cid, files)
 	if err != nil {
 		return serverErr(c, err)
 	}
+	info.NotTaken = gate.Kept()
 
 	wsID, _ := c.Get("workspace_id").(string)
 	s.annotateProjectOrigin(ctx, wsID, info)

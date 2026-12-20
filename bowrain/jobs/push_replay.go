@@ -10,7 +10,9 @@ import (
 	"strings"
 
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
+	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
+	"github.com/neokapi/neokapi/bowrain/storage/staging"
 	"github.com/neokapi/neokapi/bowrain/termspush"
 	"github.com/neokapi/neokapi/core/venue"
 )
@@ -110,25 +112,35 @@ func finishReplayedPush(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 	if err := deps.JobStore.UpdateJobStatus(ctx, job.ID, StatusCompleted, ""); err != nil {
 		return fmt.Errorf("mark sync push job completed: %w", err)
 	}
-	reclaimPushBlobs(ctx, deps, job.ID, manifestKey, manifest.Chunks)
 	workspaceID := ""
 	if p, err := deps.ContentStore.GetProject(ctx, job.ProjectID); err == nil && p != nil {
 		workspaceID = p.WorkspaceID
+		reclaimPushBlobs(ctx, deps, job.ID, manifestKey, manifest.Chunks, projectChunkKeys(p))
+	} else {
+		slog.Warn("could not read the project of a replayed push; its chunk blobs are left to expire",
+			"job_id", job.ID, "project_id", job.ProjectID, "error", err)
 	}
 	publishPushCompleted(deps, job.ProjectID, stream, job.PushID, manifest, rec)
 	publishPushParts(deps, job.ProjectID, workspaceID, manifest.WorkspaceSlug, manifest.ActorID, rec.termsResult(), manifest.ContextEvent)
 	return nil
 }
 
-// reclaimPushBlobs deletes the manifest and every chunk blob it referenced.
-// A failed delete orphans a blob rather than losing content, so it warns.
-func reclaimPushBlobs(ctx context.Context, deps *WorkerDeps, jobID, manifestKey string, chunks []syncChunkRef) {
+// projectChunkKeys returns the staging key of each chunk hash for a project
+// (staging.ChunkKey), the key the push's grant and upload wrote the chunk to.
+func projectChunkKeys(p *store.Project) func(hash string) string {
+	return func(hash string) string { return staging.ChunkKey(p.WorkspaceID, p.ID, hash) }
+}
+
+// reclaimPushBlobs deletes the manifest and every chunk blob it referenced,
+// at the chunk's staging key. A failed delete orphans a blob rather than
+// losing content, so it warns.
+func reclaimPushBlobs(ctx context.Context, deps *WorkerDeps, jobID, manifestKey string, chunks []syncChunkRef, chunkKey func(hash string) string) {
 	if err := deps.BlobStore.Delete(ctx, manifestKey); err != nil {
 		slog.Warn("could not delete sync push manifest blob",
 			"job_id", jobID, "manifest_key", manifestKey, "error", err)
 	}
 	for _, chunkRef := range chunks {
-		if err := deps.BlobStore.Delete(ctx, chunkRef.Hash); err != nil {
+		if err := deps.BlobStore.Delete(ctx, chunkKey(chunkRef.Hash)); err != nil {
 			slog.Warn("could not delete sync push chunk blob",
 				"job_id", jobID, "chunk_hash", chunkRef.Hash, "error", err)
 		}
