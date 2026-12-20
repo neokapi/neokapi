@@ -148,7 +148,7 @@ func (l decisionLedger) needsDraft(sb *venue.StoredBlock, locale model.LocaleID)
 		if key.Locale != locale || key == auth {
 			continue
 		}
-		if len(t.Runs) == 0 || model.RunsText(t.Runs) == "" {
+		if !model.RunsHaveContent(t.Runs) {
 			continue
 		}
 		d, ok := l.record(sb, key)
