@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	platform "github.com/neokapi/neokapi/bowrain/core/connector"
 	venueconn "github.com/neokapi/neokapi/core/venue/connector"
@@ -30,8 +31,8 @@ func hubSpotFixture(t *testing.T, update *map[string]string) http.RoundTripper {
 			return
 		}
 		_, _ = w.Write([]byte(`{"results":[` +
-			`{"id":"123","name":"Home","slug":"home","htmlTitle":"Hello","metaDescription":"Welcome"},` +
-			`{"id":"456","name":"About","slug":"about","htmlTitle":"About us"}]}`))
+			`{"id":"123","name":"Home","slug":"home","htmlTitle":"Hello","metaDescription":"Welcome","updated":"2024-03-01T09:00:00.123Z"},` +
+			`{"id":"456","name":"About","slug":"about","htmlTitle":"About us","updated":"yesterday"}]}`))
 	})
 	mux.HandleFunc("/cms/v3/pages/site-pages/123", func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, http.MethodPatch, r.Method)
@@ -58,6 +59,10 @@ func TestHubSpotExchange(t *testing.T) {
 	require.Equal(t, "pages/about", items[1].Path)
 	require.Len(t, items[1].Blocks, 1)
 	require.Equal(t, "About us", items[1].Blocks[0].SourceText())
+	// The page's update time is its last change; one that does not parse is
+	// unknown, the zero time.
+	require.Equal(t, time.Date(2024, 3, 1, 9, 0, 0, 123_000_000, time.UTC), items[0].LastChanged)
+	require.True(t, items[1].LastChanged.IsZero())
 	items[0].Blocks[0] = deliveryCopy(items[0].Blocks[0], "Bonjour")
 	require.NoError(t, c.Publish(t.Context(), items[:1], platform.PublishOptions{}))
 	require.Equal(t, map[string]string{"htmlTitle": "Bonjour", "metaDescription": "Welcome"}, update)

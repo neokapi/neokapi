@@ -93,6 +93,21 @@ CREATE INDEX idx_workspace_ops_subject ON workspace_ops(project, subject, seq) W
 	Description: "operations by project and kind",
 	SQL: `
 CREATE INDEX IF NOT EXISTS idx_workspace_ops_project_kind ON workspace_ops(project, kind, seq);`,
+}, {
+	// The operations that record what a project's venue sent (Op.Received),
+	// which no push carries. The operations a log already holds are marked
+	// from the origin their payload records: a write whose origin is a pull,
+	// and a decision whose entry came from the venue. An edit large enough to
+	// sit in a blob keeps its origin there, and stays unmarked.
+	Version:     6,
+	Description: "operations a venue sent",
+	SQL: `
+ALTER TABLE workspace_ops ADD COLUMN received INTEGER NOT NULL DEFAULT 0;
+UPDATE workspace_ops SET received = 1
+WHERE json_valid(CAST(payload AS TEXT))
+  AND (json_extract(CAST(payload AS TEXT), '$.origin.by') = 'pull'
+    OR (kind = 'decision.record'
+      AND json_extract(CAST(payload AS TEXT), '$.steps[0].entries[0].origin') = 'venue'));`,
 }}
 
 // LocalBackend keeps a workspace as a directory of SQLite files on this
@@ -375,8 +390,8 @@ func (b *LocalBackend) record(ctx context.Context, expect []Expect, ops []Op) ([
 			subject = op.Subject
 		}
 		res, err := tx.ExecContext(ctx,
-			`INSERT INTO workspace_ops (id, address, project, kind, payload, subject, at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			op.ID, address, string(op.Project), op.Kind, op.Payload, subject, at.Format(time.RFC3339Nano))
+			`INSERT INTO workspace_ops (id, address, project, kind, payload, subject, at, received) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+			op.ID, address, string(op.Project), op.Kind, op.Payload, subject, at.Format(time.RFC3339Nano), op.Received)
 		if err != nil {
 			return nil, fmt.Errorf("workspace: record %s: %w", op.Kind, err)
 		}
@@ -491,7 +506,7 @@ func removalAt(ctx context.Context, q rowQuerier, project ProjectKey) (int64, er
 }
 
 // opColumns is what a read of the log selects, in the order scanOps reads.
-const opColumns = `seq, id, COALESCE(address, ''), project, kind, payload, COALESCE(subject, ''), at`
+const opColumns = `seq, id, COALESCE(address, ''), project, kind, payload, COALESCE(subject, ''), at, received`
 
 // scanOps reads rows selected with opColumns and closes them.
 func scanOps(rows *sql.Rows) ([]Op, error) {
@@ -503,7 +518,7 @@ func scanOps(rows *sql.Rows) ([]Op, error) {
 			project string
 			at      string
 		)
-		if err := rows.Scan(&op.Seq, &op.ID, &op.Address, &project, &op.Kind, &op.Payload, &op.Subject, &at); err != nil {
+		if err := rows.Scan(&op.Seq, &op.ID, &op.Address, &project, &op.Kind, &op.Payload, &op.Subject, &at, &op.Received); err != nil {
 			return nil, fmt.Errorf("workspace: read operations: %w", err)
 		}
 		op.Project = ProjectKey(project)
