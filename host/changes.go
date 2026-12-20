@@ -687,11 +687,22 @@ func claimedSource(reg *registry.FormatRegistry, pctx *project.ProjectContext, r
 }
 
 // editionUnits is the file of each translation of rf the recipe declares,
-// by language. A target in another format than its source is a conversion,
-// and no edition of the source can be written through it.
+// by language: its target languages, and its frozen languages, whose files a
+// pull writes from the translations the server holds. A target in another
+// format than its source is a conversion, and no edition of the source can be
+// written through it.
 func (l *projectChangeLayout) editionUnits(rf project.ResolvedFile) map[model.LocaleID]VerifyUnit {
 	out := map[model.LocaleID]VerifyUnit{}
-	for _, u := range l.app.unitsOfFile(l.proj, l.root, rf, "") {
+	if rf.Item == nil {
+		return out
+	}
+	locales := rf.Item.ResolvedTargetLanguages(nil, l.proj.Defaults)
+	for _, loc := range l.proj.Defaults.ResolvedFrozenLanguages() {
+		if !slices.Contains(locales, loc) {
+			locales = append(locales, loc)
+		}
+	}
+	for _, u := range l.app.unitsOfFileIn(l.proj, l.root, rf, locales, "") {
 		if u.TargetFormat == "" {
 			continue
 		}

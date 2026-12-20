@@ -51,7 +51,7 @@ POST /api/v1/:ws/projects/:id/streams/:stream/changes/history   # A translation'
 PUT  /api/v1/:ws/:id/blocks/:ref/:bid/access            # Move a block along the access ladder
 POST /api/v1/:ws/:id/blocks/:ref/:bid/rollback          # Restore a translation to an entry of its history
 POST /api/v1/:ws/:id/revert                             # Revert the changes recorded under one correlation id
-POST /api/v1/:ws/:id/restore                            # Restore a stream to a version or a change-log cursor
+POST /api/v1/:ws/:id/restore-to-point                   # Restore a stream to a version or a change-log cursor
 GET  /api/v1/:ws/:id/blocks/:ref/:bid/notes             # A block's notes, oldest first
 ```
 
@@ -71,7 +71,7 @@ its first rejection's code maps to:
 | Code | Status |
 | --- | --- |
 | `invalid` | 400 |
-| `not_permitted` | 403 |
+| `not_permitted`, `self_reviewed` | 403 |
 | `not_found` | 404 |
 | `stale`, `ambiguous`, `doc_changed` | 409 |
 | `budget_exceeded` | 413 |
@@ -130,7 +130,10 @@ The server checks each operation against what the sender may do on the project:
 - `decide` records a review decision. `establish` takes the `review`
   permission for the language and is subject to the workspace's
   separation-of-duties policy; a change set that also writes the translation
-  it approves is approving the sender's own wording. `reject` returns the translation to draft and
+  it approves is approving the sender's own wording. An `establish` of a
+  translation the sender directed (an agent's or a run's work) in a team under
+  a warn or block policy is recorded as the sender's self-review and refused
+  with `self_reviewed`; another reviewer's `establish` decides it. `reject` returns the translation to draft and
   `withdraw` to translated; moving an approved translation takes `review`.
   Each decision is written to the decision ledger and the workspace's content
   memory, as approve-passing writes it. `prereview` records a pre-review: the

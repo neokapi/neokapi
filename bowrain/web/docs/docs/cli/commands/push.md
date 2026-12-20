@@ -172,15 +172,20 @@ record of its changes: the source a run made it from, and who wrote it.
   its wording or an inline code such as a link, the dashboard shows it as
   stale, as your machine does (see
   [What an approval leaves behind](/server/review#what-an-approval-leaves-behind)).
-- A translation you wrote by hand (with `kapi apply`, in Kapi Desktop, or
-  through an agent working for you) counts as yours for separation of duties.
-  When the workspace policy blocks approving your own work, the server rejects
-  your approval of it, in the same push or a later one.
+- A translation you wrote by hand (with `kapi apply` or in Kapi Desktop)
+  counts as yours for separation of duties. When the workspace policy blocks
+  approving your own work, the server rejects your approval of it, in the same
+  push or a later one.
+- A translation an agent wrote for you, or a run on your machine produced, is
+  work you directed. With separation of duties off, or when you are the only
+  member who can review, your approval of it decides it. In a team under warn
+  or block, the server records your approval as your self-review, and another
+  reviewer's approval decides it.
 - Any other translation your push brings in that the server did not hold
-  before, such as one a run on your machine produced or one `kapi merge`
-  brought in, also counts as yours: you answer for what you push. A
-  translation the server already holds keeps the attribution it has, so
-  pushing work you pulled from a colleague does not make it yours.
+  before, such as one `kapi merge` brought in, also counts as yours: you
+  answer for what you push. A translation the server already holds keeps the
+  attribution it has, so pushing work you pulled from a colleague does not
+  make it yours.
 
 Each translation's record is sent once, and again when it changes.
 
@@ -191,6 +196,7 @@ per language, and the translation stays awaiting review:
 Pushed 47 blocks (12 uploaded), 512 words (scanned 12 files)
 2 approvals not accepted for fr-FR: no review permission
 1 approval not accepted for de-DE: separation of duties
+1 approval not accepted for de-DE: recorded as your self-review: another member approves it
 3 local record(s) now match the platform; they will not be sent again
 ```
 

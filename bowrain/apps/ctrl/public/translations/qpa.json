@@ -218,7 +218,7 @@
   "apYjMmOjJVb": "{=m0} Ọp̣ẹṇ ịṇ Ṣṭṛịp̣ẹ {=m1} {/=m0}",
   "isSbAse0Bcf": "Çṛẹạṭịṇg̣ ṭọḳẹṇ...",
   "l29vJDNcAqZ": "Ṿịẹẉ ạṣ çụṣṭọṃẹṛ",
-  "9jht1DDIDor": "Ṭọḳẹṇ çọp̣ịẹḍ ṭọ çḷịp̣ḅọạṛḍ. Ẹx̣p̣ịṛẹṣ {value}. Ụṣẹ ạṣ {=m1} Ạụṭḥọṛịẓạṭịọṇ: Ḅẹạṛẹṛ {impersonate.data.token.slice}... {/=m1}",
+  "9jht1DDIDor": "Ṭọḳẹṇ çọp̣ịẹḍ ṭọ çḷịp̣ḅọạṛḍ. Ẹx̣p̣ịṛẹṣ {value}. Ụṣẹ ạṣ {=m1} Authorization: Bearer {impersonate.data.token.slice}... {/=m1}",
   "fruvDiJBdoM": "P̣ḷạṇ",
   "fxoC2dRVJ6D": "Çṛẹḍịṭ Ụṣạg̣ẹ",
   "inCurfpRgoi": "Ṃẹṃḅẹṛṣ",
