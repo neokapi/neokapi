@@ -208,7 +208,7 @@ func (s *Server) HandleStartContextSession(c *echo.Context) error {
 	}
 	src, rv, err := s.deckRequest(c)
 	if errors.Is(err, errNoProject) {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
 	}
 	if err != nil {
 		return serverErr(c, err)

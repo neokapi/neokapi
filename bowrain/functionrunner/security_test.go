@@ -188,3 +188,32 @@ func TestAdmissionComesBeforeTheBody(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, invokeRecorder(h, "", bytes.NewReader(body)).Code)
 }
+
+// While the secret is rotated the runner accepts the new token and the old
+// one; once the old one is cleared, only the new. A previous token alone
+// configures nothing.
+func TestAcceptsThePreviousTokenDuringRotation(t *testing.T) {
+	t.Parallel()
+	body, err := proto.Marshal(checkRequest("x", nil))
+	require.NoError(t, err)
+	hosts := URLPolicy{Hosts: []string{"bucket.example"}}
+
+	for _, tc := range []struct {
+		name  string
+		opts  Options
+		token string
+		want  int
+	}{
+		{name: "new token", opts: Options{Token: "new", PreviousToken: "old", URLs: hosts}, token: "new", want: http.StatusOK},
+		{name: "old token while rotating", opts: Options{Token: "new", PreviousToken: "old", URLs: hosts}, token: "old", want: http.StatusOK},
+		{name: "another token while rotating", opts: Options{Token: "new", PreviousToken: "old", URLs: hosts}, token: "other", want: http.StatusUnauthorized},
+		{name: "no token while rotating", opts: Options{Token: "new", PreviousToken: "old", URLs: hosts}, want: http.StatusUnauthorized},
+		{name: "old token after rotation", opts: Options{Token: "new", URLs: hosts}, token: "old", want: http.StatusUnauthorized},
+		{name: "previous token alone", opts: Options{PreviousToken: "old", URLs: hosts}, token: "old", want: http.StatusServiceUnavailable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := invokeRecorder(New(tc.opts).Handler(), tc.token, bytes.NewReader(body))
+			assert.Equal(t, tc.want, rec.Code, rec.Body.String())
+		})
+	}
+}

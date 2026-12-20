@@ -523,6 +523,13 @@ in the checkout's log. A rejected write therefore leaves nothing behind. The
 checkout records the new agreement after the server reports that it applied
 the push.
 
+A pull that read the project's context also records an agreement, when the
+recipe's governance equals the head (`transfer.AgreeGovernanceAfterPull`). A
+checkout that has only pulled then sends a recipe edited after the pull as a
+governance write over that head. A recipe that differs from the head at the
+pull records nothing, because the checkout cannot tell an edit made in it
+from a head it has not taken.
+
 ### System writes {#system-writes}
 
 The server writes only a closed set of operations on its own account. Each has

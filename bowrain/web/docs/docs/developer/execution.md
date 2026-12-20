@@ -40,6 +40,12 @@ miss. `functionrunner/lambda.go` carries the invocation through AWS Lambda.
 The runner uses the framework's `core/function` runtime. Blob transfers
 belong to the host in `functionrunner/blobs.go`.
 
+Over HTTP every invoke carries the bearer token
+`BOWRAIN_FUNCTIONS_RUNNER_TOKEN`. To rotate it without refused invokes, start
+the runner with the new token there and the old one in
+`BOWRAIN_FUNCTIONS_RUNNER_TOKEN_PREVIOUS`, move the server and worker to the
+new token, then clear the previous one.
+
 Trace the executable wiring before assuming a job ran a function. Both
 `cmd/bowrain-server/main.go` and `cmd/bowrain-worker/main.go` start the
 probe from `ProbeFromEnv`. A healthy probe reports availability. The

@@ -1415,9 +1415,9 @@ func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) f
 		// alive" run is distinguishable from a stalled one. Each translation
 		// job records how many blocks it recycled from the project's content
 		// memory and how many it sent to the AI translator. The splits are
-		// summed across the locale's jobs, so the run reports both counts
-		// instead of attributing everything to AI.
-		translated := 0
+		// summed across the locale's jobs, and every other translated block
+		// is one the store already held (passSplit).
+		var split convergence.PassProduction
 		// A run that stops while its jobs wait (canceled, failed in a
 		// sibling locale, held on the AI outage, or left for another server)
 		// takes back the jobs that never started rather than leave them for
@@ -1431,31 +1431,29 @@ func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) f
 		}()
 		for {
 			if err := ctx.Err(); err != nil {
-				return convergence.PassProduction{Done: translated, ViaAI: translated}, err
+				return split, err
 			}
 			jobList, err := s.JobStore.ListJobsByPushID(ctx, pushID)
 			if err != nil {
-				return convergence.PassProduction{Done: translated, ViaAI: translated}, fmt.Errorf("poll jobs: %w", err)
+				return split, fmt.Errorf("poll jobs: %w", err)
 			}
 			inProgress := 0
-			viaMemory := 0
+			viaMemory, viaAI := 0, 0
 			tokens := 0
 			for _, j := range jobList {
 				viaMemory += j.ViaMemory
+				viaAI += j.ViaAI
 				tokens += j.TokensUsed
 				if j.Status != jobs.StatusCompleted && j.Status != jobs.StatusFailed {
 					inProgress++
 				}
 			}
 			passTokens = tokens
-			translated = o.localeTranslatedBlocks(ctx, proj, stream, locale)
-			// Split the reported Done across content memory/AI. The recorded viaMemory is
-			// authoritative; the remainder is attributed to AI so the counters
-			// stay consistent with Done even while a pass is still in flight.
-			doneMemory, doneAI := reconcileSplit(translated, viaMemory)
+			split = passSplit(o.localeTranslatedBlocks(ctx, proj, stream, locale), viaMemory, viaAI)
 			emit.Emit(convergence.Event{
 				Type: convergence.EventUnitProgress, Stage: convergence.StageAITranslate,
-				Pass: pass, Locale: locale, Done: translated, ViaMemory: doneMemory, ViaAI: doneAI,
+				Pass: pass, Locale: locale, Done: split.Done,
+				ViaMemory: split.ViaMemory, ViaAI: split.ViaAI, ViaDraft: split.ViaDraft,
 			})
 			// A job the platform's AI service refused means the rest of the
 			// run would meet the same refusal, and so would every later pass.
@@ -1464,37 +1462,38 @@ func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) f
 			if stop := aiOutageStop(jobList); stop != nil {
 				o.holdUnstartedJobs(ctx, pushID)
 				o.holdWork(ctx, projectID, stream, locale, itemNames, stop.reason)
-				return convergence.PassProduction{Done: translated, ViaMemory: doneMemory, ViaAI: doneAI}, stop
+				return split, stop
 			}
 			if inProgress == 0 {
-				return convergence.PassProduction{Done: translated, ViaMemory: doneMemory, ViaAI: doneAI}, nil
+				return split, nil
 			}
 			select {
 			case <-ctx.Done():
-				return convergence.PassProduction{Done: translated, ViaMemory: doneMemory, ViaAI: doneAI}, ctx.Err()
+				return split, ctx.Err()
 			case <-time.After(convergePollInterval):
 			}
 		}
 	}
 }
 
-// reconcileSplit distributes a total translated-block count across content memory and AI
-// using the jobs' recorded split. The recorded viaMemory is trusted (capped at the
-// total so a lagging dashboard stat can't push it negative); the AI share is
-// whatever remains, so ViaMemory + ViaAI always equals Done. This keeps the "content memory N ·
-// AI M" report internally consistent even while a pass is still in flight and
-// some jobs have not yet recorded their split.
-func reconcileSplit(total, viaMemory int) (tm, ai int) {
-	if total <= 0 {
-		return 0, 0
+// passSplit says where the translated blocks of a locale came from, as
+// convergence.PassProduction counts them: ViaMemory the blocks the pass's jobs
+// recycled from content memory, ViaAI the blocks they sent to the translator,
+// and ViaDraft every other translated block, a target the store already held.
+// The jobs' counts are capped at the translated total, which a lagging
+// dashboard stat can trail, so ViaMemory + ViaAI + ViaDraft always equals Done.
+func passSplit(translated, viaMemory, viaAI int) convergence.PassProduction {
+	if translated <= 0 {
+		return convergence.PassProduction{}
 	}
-	if viaMemory > total {
-		viaMemory = total
+	viaMemory = min(max(viaMemory, 0), translated)
+	viaAI = min(max(viaAI, 0), translated-viaMemory)
+	return convergence.PassProduction{
+		Done:      translated,
+		ViaMemory: viaMemory,
+		ViaAI:     viaAI,
+		ViaDraft:  translated - viaMemory - viaAI,
 	}
-	if viaMemory < 0 {
-		viaMemory = 0
-	}
-	return viaMemory, total - viaMemory
 }
 
 // localeTranslatedBlocks returns the current translated-block count for a
