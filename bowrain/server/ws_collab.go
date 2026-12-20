@@ -10,6 +10,8 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/labstack/echo/v5"
+
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 )
 
 // collabRoom represents a single collaborative editing room.
@@ -117,6 +119,10 @@ func (s *Server) HandleCollabWebSocket(c *echo.Context) error {
 	userName := getUserName(c)
 	if userID == "" {
 		return echo.NewHTTPError(http.StatusUnauthorized, "authentication required")
+	}
+	// The room relays the translation being edited.
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
 	}
 
 	roomKey := fmt.Sprintf("%s:%s:%s:%s", ws, pid, fname, locale)

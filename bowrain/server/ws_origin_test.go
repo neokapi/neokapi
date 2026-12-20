@@ -11,10 +11,12 @@ import (
 	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 )
 
-// TestWSOriginPatterns covers the allowlist itself: what it contains, and — the
-// part that matters — what it deliberately leaves out.
+// TestWSOriginPatterns covers the allowlist itself: what it contains, and
+// what it deliberately leaves out.
 func TestWSOriginPatterns(t *testing.T) {
 	tests := []struct {
 		name          string
@@ -64,9 +66,9 @@ func TestWSOriginPatterns(t *testing.T) {
 			want: nil,
 		},
 		{
-			// The reported bug: a production deployment that configured only
-			// the issuer URL used to fall into the development branch and
-			// accept join-and-write sockets from any localhost page.
+			// A production deployment that configures only the issuer URL
+			// stays out of the development branch, which accepts
+			// join-and-write sockets from any localhost page.
 			name: "an issuer URL alone does not open the development branch",
 			cfg:  Config{OIDCIssuerURL: "https://auth.bowrain.cloud/realms/bowrain"},
 			want: nil,
@@ -100,7 +102,7 @@ type wsOriginTestCase struct {
 
 var wsOriginCases = []wsOriginTestCase{
 	{
-		name:      "no Origin — a non-browser client such as the CLI",
+		name:      "no Origin: a non-browser client such as the CLI",
 		origin:    "",
 		wantAllow: true,
 	},
@@ -154,6 +156,7 @@ func dialWS(t *testing.T, s *Server, handler echo.HandlerFunc, path, origin stri
 			// the identity and varies only the origin.
 			c.Set("user_id", "user1")
 			c.Set("user_name", "Alice")
+			setCallerPermissions(c, platauth.PermViewContent)
 			c.SetPathValues(echo.PathValues{{Name: "ws", Value: "acme"}, {Name: "pid", Value: "proj1"}})
 			return next(c)
 		}
@@ -184,8 +187,8 @@ func dialWS(t *testing.T, s *Server, handler echo.HandlerFunc, path, origin stri
 	return true
 }
 
-// TestCollabWebSocket_OriginPolicy pins that a collaboration room — join, read,
-// and write access to a document other people are editing — is reachable only
+// TestCollabWebSocket_OriginPolicy pins that a collaboration room (join, read,
+// and write access to a document other people are editing) is reachable only
 // from the app's own origin.
 func TestCollabWebSocket_OriginPolicy(t *testing.T) {
 	for _, tt := range wsOriginCases {

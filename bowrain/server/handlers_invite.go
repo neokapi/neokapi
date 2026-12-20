@@ -180,10 +180,13 @@ func (s *Server) HandleAcceptInvite(c *echo.Context) error {
 	if err != nil {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
 	}
+	// The route names no workspace, so the event takes the invitation's. The
+	// invitation is recorded by its id: the code is what admits a member.
 	s.emitAudit(c, auditEvent{
 		Type:         platev.EventInviteAccepted,
+		WorkspaceID:  accepted.WorkspaceID,
 		ResourceType: "invite",
-		ResourceID:   code,
+		ResourceID:   accepted.InviteID,
 		Data:         map[string]string{"user_id": userID},
 	})
 
