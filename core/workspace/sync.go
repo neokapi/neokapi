@@ -19,7 +19,7 @@ import (
 //
 // Pull merges the remote's unseen segments into the log by id and hands them
 // to the Applier. Push writes what the remote lacks as one new segment under
-// this workspace's writer id. What the workspace knows about a remote is kept
+// this workspace's writer id for the project and remote. What the workspace knows about a remote is kept
 // in the registry database per project and remote, so another remote starts
 // afresh.
 //
@@ -235,8 +235,13 @@ type PushReport struct {
 func (w *Workspace) NewSync(remote Remote, key ProjectKey, applier Applier, opts SyncOptions) *Sync {
 	return &Sync{
 		w: w, remote: remote, key: key, applier: applier, opts: opts,
-		rid: string(key) + " " + remote.Describe().ID(),
+		rid: syncRID(key, remote.Describe()),
 	}
+}
+
+// syncRID keys the sync state of a project with one remote.
+func syncRID(key ProjectKey, remote RemoteDescriptor) string {
+	return string(key) + " " + remote.ID()
 }
 
 // sync brings the sync state's schema up to date on first use.
@@ -253,14 +258,21 @@ func (w *Workspace) sync() (*storage.DB, error) {
 	return w.registry, nil
 }
 
-// WriterID returns the id this workspace writes its segments under, minting
-// one the first time it is asked for.
-func (w *Workspace) WriterID(ctx context.Context) (string, error) {
+// WriterID returns the id this workspace writes the project's segments under
+// on one remote, minting one the first time it is asked for. Each project and
+// remote gets an id of its own, so an id the readers of one remote project
+// see in its log names nothing this workspace writes anywhere else before it
+// pushes there.
+func (w *Workspace) WriterID(ctx context.Context, project ProjectKey, remote RemoteDescriptor) (string, error) {
+	if project == "" || remote.ID() == ":" {
+		return "", errors.New("workspace: a writer id needs a project and a remote")
+	}
 	db, err := w.sync()
 	if err != nil {
 		return "", err
 	}
-	id, err := heldWriterID(ctx, db)
+	key := writerMetaKey(syncRID(project, remote))
+	id, err := heldWriterID(ctx, db, key)
 	if err != nil || id != "" {
 		return id, err
 	}
@@ -270,16 +282,29 @@ func (w *Workspace) WriterID(ctx context.Context) (string, error) {
 	}
 	id = encodeCrockford(raw[:])
 	if _, err := db.ExecContext(ctx,
-		`INSERT INTO workspace_sync_meta (key, value) VALUES ('writer', ?) ON CONFLICT(key) DO NOTHING`, id); err != nil {
+		`INSERT INTO workspace_sync_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO NOTHING`, key, id); err != nil {
 		return "", fmt.Errorf("workspace: record the writer id: %w", err)
 	}
-	return heldWriterID(ctx, db)
+	return heldWriterID(ctx, db, key)
 }
 
-// heldWriterID reads the workspace's writer id, empty when none is minted.
-func heldWriterID(ctx context.Context, db *storage.DB) (string, error) {
+// WriterID returns the id this workspace writes the project's segments under
+// on the sync's remote (Workspace.WriterID).
+func (s *Sync) WriterID(ctx context.Context) (string, error) {
+	return s.w.WriterID(ctx, s.key, s.remote.Describe())
+}
+
+// writerMetaKey names the sync meta row holding the writer id of one
+// project and remote (Sync.rid).
+func writerMetaKey(rid string) string {
+	return "writer/" + rid
+}
+
+// heldWriterID reads the writer id stored under key, empty when none is
+// minted.
+func heldWriterID(ctx context.Context, db *storage.DB, key string) (string, error) {
 	var id string
-	err := db.QueryRowContext(ctx, `SELECT value FROM workspace_sync_meta WHERE key = 'writer'`).Scan(&id)
+	err := db.QueryRowContext(ctx, `SELECT value FROM workspace_sync_meta WHERE key = ?`, key).Scan(&id)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return "", fmt.Errorf("workspace: read the writer id: %w", err)
 	}
@@ -1397,7 +1422,7 @@ func (s *Sync) Push(ctx context.Context) (PushReport, error) {
 	if err != nil {
 		return report, err
 	}
-	writer, err := s.w.WriterID(ctx)
+	writer, err := s.WriterID(ctx)
 	if err != nil {
 		return report, err
 	}
@@ -1463,7 +1488,7 @@ func (s *Sync) StagePush(ctx context.Context) (*StagedPush, error) {
 	if err != nil {
 		return nil, err
 	}
-	writer, err := s.w.WriterID(ctx)
+	writer, err := s.WriterID(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -1645,7 +1670,8 @@ func (s *Sync) appliedSegments(ctx context.Context, db *storage.DB, names []stri
 	return out, rows.Err()
 }
 
-// Forget discards what this workspace knows about the remote.
+// Forget discards what this workspace knows about the remote, its writer id
+// there included.
 func (s *Sync) Forget(ctx context.Context) error {
 	db, err := s.w.sync()
 	if err != nil {
@@ -1655,6 +1681,9 @@ func (s *Sync) Forget(ctx context.Context) error {
 		if _, err := db.ExecContext(ctx, `DELETE FROM `+table+` WHERE remote = ?`, s.rid); err != nil {
 			return fmt.Errorf("workspace: forget sync state: %w", err)
 		}
+	}
+	if _, err := db.ExecContext(ctx, `DELETE FROM workspace_sync_meta WHERE key = ?`, writerMetaKey(s.rid)); err != nil {
+		return fmt.Errorf("workspace: forget the writer id: %w", err)
 	}
 	return forgetListed(ctx, db, s.rid+" ")
 }
