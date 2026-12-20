@@ -18,6 +18,7 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/credentials"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	bmemory "github.com/neokapi/neokapi/bowrain/memory"
 	"github.com/neokapi/neokapi/bowrain/principal"
@@ -751,6 +752,9 @@ func (s *Server) HandleAITranslate(c *echo.Context) error {
 		if resp, ok := unavailableErr(c, err); ok {
 			return resp
 		}
+		if errors.Is(err, credentials.ErrUnknownProvider) {
+			return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+		}
 		return serverErr(c, err)
 	}
 	return c.JSON(http.StatusOK, stats)
@@ -1457,7 +1461,10 @@ func (s *Server) HandleTestProviderConfig(c *echo.Context) error {
 		return c.JSON(http.StatusForbidden, ErrorResponse{Error: err.Error()})
 	}
 
-	prov := editorCreateProvider(req.ProviderType, req.APIKey, req.Model)
+	prov, err := editorCreateProvider(req.ProviderType, req.APIKey, req.Model)
+	if err != nil {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+	}
 	defer prov.Close()
 
 	if _, err := prov.Chat(c.Request().Context(), []aiprovider.Message{
