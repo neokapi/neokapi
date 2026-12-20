@@ -10331,10 +10331,10 @@ export class SetTermStatusRequest {
 }
 
 /**
- * ShareView is the Share page: the rung a project's rules reach, the place
- * they are shared through and how far apart this machine and that place were
- * at the last sync. Rung is host.ShareRungMachine or ShareRungVenue, read
- * the way `kapi share --status` reads it.
+ * ShareView is the Share page: the place a project's rules are shared
+ * through and how far apart this machine and that place were at the last
+ * sync. Sharing.Kind is local while the rules stay on this machine, and
+ * server once the recipe connects the project to a server.
  */
 export class ShareView {
     /**
@@ -10342,13 +10342,6 @@ export class ShareView {
      * @param {Partial<ShareView>} [$$source = {}] - The source object to create the ShareView.
      */
     constructor($$source = {}) {
-        if (!("rung" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["rung"] = "";
-        }
         if (!("sharing" in $$source)) {
             /**
              * @member
@@ -10367,8 +10360,8 @@ export class ShareView {
         }
         if (!("bowrain_plugin" in $$source)) {
             /**
-             * VenuePlugin reports whether the kapi-bowrain plugin is installed,
-             * which connecting a project to a Bowrain server needs.
+             * VenuePlugin reports whether an installed plugin serves a project on a
+             * server, which connecting a project to one needs.
              * @member
              * @type {boolean}
              */
@@ -10393,9 +10386,9 @@ export class ShareView {
         }
         if (/** @type {any} */(false)) {
             /**
-             * Error is what reading the recipe's place reported, such as a
-             * `context:` block the recipe check refuses. The page then stands on the
-             * first rung, where the context stays until the block is fixed.
+             * Error is what reading the recipe reported, such as a `context:` block
+             * the recipe no longer takes. The page then shows the rules on this
+             * machine, where the context stays until the recipe is fixed.
              * @member
              * @type {string | undefined}
              */
@@ -10411,10 +10404,10 @@ export class ShareView {
      * @returns {ShareView}
      */
     static createFrom($$source = {}) {
-        const $$createField1_0 = $$createType172;
+        const $$createField0_0 = $$createType172;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("sharing" in $$parsedSource) {
-            $$parsedSource["sharing"] = $$createField1_0($$parsedSource["sharing"]);
+            $$parsedSource["sharing"] = $$createField0_0($$parsedSource["sharing"]);
         }
         return new ShareView(/** @type {Partial<ShareView>} */($$parsedSource));
     }

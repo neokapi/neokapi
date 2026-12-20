@@ -278,9 +278,9 @@ ships: `workspace.LocalBackend`, the directory of SQLite files.
 implement.
 
 A local project keeps context in this machine's workspace. For a connected
-project, the host infers the server backend from `server.url` when the
-`context:` block is absent. The [project model](project-model.md#converging-somewhere-else)
-covers explicit settings and conflicts.
+project, the host takes the server backend from `server.url`. The
+[project model](project-model.md#converging-somewhere-else) covers the
+rule.
 
 A shared backend is a
 `workspace.Remote` with one layout: append-only operation segments under each

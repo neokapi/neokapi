@@ -234,3 +234,31 @@ func TestContributionOnlyExtendsBuiltins(t *testing.T) {
 	require.Len(t, warnings, 1)
 	assert.Nil(t, findCmd(t, root, "inspect").Flags().Lookup("destination"))
 }
+
+// A string flag declared with optional_value is forwarded with the value after
+// `=`, with the command's first argument when written `--flag value`, and
+// empty when given alone, so the handler picks its default.
+func TestForwardFlag_OptionalValue(t *testing.T) {
+	spec := manifest.FlagSpec{Name: "server", Type: "string", OptionalValue: true}
+	for _, tc := range []struct {
+		args []string
+		want []string
+	}{
+		{[]string{"--server"}, []string{"--server="}},
+		{[]string{"--server", "https://bowrain.example"}, []string{"--server=https://bowrain.example"}},
+		{[]string{"--server=https://bowrain.example"}, []string{"--server=https://bowrain.example"}},
+		{[]string{"--server", "--anonymous"}, []string{"--server="}},
+	} {
+		cmd := &cobra.Command{Use: "init"}
+		registerContributedFlag(cmd.Flags(), spec)
+		cmd.Flags().Bool("anonymous", false, "")
+		require.NoError(t, cmd.ParseFlags(tc.args), tc.args)
+		assert.True(t, cmd.Flags().Changed("server"), tc.args)
+		assert.Equal(t, tc.want, forwardFlag(cmd, spec), tc.args)
+	}
+
+	plain := manifest.FlagSpec{Name: "server", Type: "string"}
+	cmd := &cobra.Command{Use: "init"}
+	registerContributedFlag(cmd.Flags(), plain)
+	require.Error(t, cmd.ParseFlags([]string{"--server"}), "a flag without optional_value needs its value")
+}

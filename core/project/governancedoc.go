@@ -31,7 +31,7 @@ type GovernanceDocument struct {
 
 // GovernancePart returns a copy of the recipe holding its governance part:
 // everything but the flows, the plugins and their requirements, the gates,
-// the preset, the context backend and the platform keys (Extras). The copy
+// the preset and the platform keys (Extras). The copy
 // shares the maps and slices of p, so a caller must not change it.
 func (p *KapiProject) GovernancePart() *KapiProject {
 	if p == nil {
@@ -49,7 +49,6 @@ func (p *KapiProject) GovernancePart() *KapiProject {
 	g.EstablishedGates = nil
 	g.SourceGate = nil
 	g.Requires = nil
-	g.Context = nil
 	g.Extras = nil
 	g.basis = nil
 	g.claims = nil

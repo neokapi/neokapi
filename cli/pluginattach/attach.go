@@ -373,6 +373,9 @@ func registerContributedFlag(fs *pflag.FlagSet, fl manifest.FlagSpec) {
 	default: // "string"
 		def, _ := fl.Default.(string)
 		fs.StringP(fl.Name, fl.Short, def, fl.Description)
+		if fl.OptionalValue {
+			fs.Lookup(fl.Name).NoOptDefVal = manifest.FlagNoValue
+		}
 	}
 }
 
@@ -424,7 +427,16 @@ func forwardFlag(cmd *cobra.Command, fl manifest.FlagSpec) []string {
 		return []string{name, strings.Join(v, ",")}
 	default: // "string"
 		v, _ := cmd.Flags().GetString(fl.Name)
-		return []string{name, v}
+		if !fl.OptionalValue {
+			return []string{name, v}
+		}
+		if v == manifest.FlagNoValue {
+			// Given with no `=`: pflag left `--flag value` as the flag and an
+			// argument, so the first argument is the value, and none means
+			// the handler's default.
+			v = cmd.Flags().Arg(0)
+		}
+		return []string{name + "=" + v}
 	}
 }
 
