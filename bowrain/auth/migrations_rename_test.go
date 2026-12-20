@@ -13,11 +13,11 @@ import (
 )
 
 // A rename that reaches only the CREATE moves the column for a database built
-// after it and leaves it alone in every database built before — while the
-// queries move for both. That is not a hypothetical: it took every workspace
-// query in production down with `column w.voice_profile_id does not exist`,
-// because CREATE TABLE IF NOT EXISTS is a no-op on a table that already exists
-// and the baseline was not re-applied besides.
+// after it and leaves it alone in every database built before it, while the
+// queries move for both. It took every workspace query in production down
+// with `column w.voice_profile_id does not exist`, because CREATE TABLE IF NOT
+// EXISTS is a no-op on a table that already exists and the baseline was not
+// re-applied besides.
 //
 // So the baseline is asserted against a database that predates the rename, not
 // only against an empty one.
@@ -62,12 +62,12 @@ func TestBaselineOnAnEmptyDatabaseNamesTheColumnDirectly(t *testing.T) {
 	var n int
 	require.NoError(t, db.QueryRowContext(t.Context(), `
 		SELECT count(*) FROM information_schema.columns
-		WHERE table_name = 'workspaces' AND column_name = 'voice_profile_id'`).Scan(&n))
+		WHERE table_schema = current_schema() AND table_name = 'workspaces' AND column_name = 'voice_profile_id'`).Scan(&n))
 	assert.Equal(t, 1, n)
 
 	require.NoError(t, db.QueryRowContext(t.Context(), `
 		SELECT count(*) FROM information_schema.columns
-		WHERE table_name = 'workspaces' AND column_name = 'brand_voice_profile_id'`).Scan(&n))
+		WHERE table_schema = current_schema() AND table_name = 'workspaces' AND column_name = 'brand_voice_profile_id'`).Scan(&n))
 	assert.Zero(t, n, "the former name must not survive on a fresh database")
 }
 

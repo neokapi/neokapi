@@ -208,6 +208,7 @@ Provenance metadata describing where the block was extracted from.
 | `jsxPath`   | string | Path to the element within the component tree.         |
 | `element`   | string | The element tag the content was extracted from.        |
 | `locNote`   | string | Translator note (ITS `locNote`). Omitted when empty.   |
+| `renderLocations` | string[] | Places the text was seen in the running product, each a `/`-separated path, sorted. kapi reads them as the `render.location` property, one per line. Omitted when empty. |
 
 ### BlockPreviewHints {#blockpreviewhints}
 

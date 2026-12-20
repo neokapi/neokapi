@@ -147,9 +147,9 @@ func (c *Config) ApplyMap(values map[string]any) error {
 			c.UseCodeFinder = b
 			c.compiledCodeFinder = nil
 		case "code_finder_rules":
-			rules, err := parseCodeFinderRules(val)
+			rules, err := format.CodeFinderRules(key, val)
 			if err != nil {
-				return fmt.Errorf("code_finder_rules: %w", err)
+				return err
 			}
 			c.CodeFinderRules = rules
 			c.compiledCodeFinder = nil
@@ -200,42 +200,4 @@ func (c *Config) CodeFinderPatterns() []*regexp.Regexp {
 		}
 	}
 	return c.compiledCodeFinder
-}
-
-// parseCodeFinderRules parses code finder rules from bridge-style map or string slice.
-func parseCodeFinderRules(val any) ([]string, error) {
-	if rules, ok := val.([]string); ok {
-		return rules, nil
-	}
-	if arr, ok := val.([]any); ok {
-		rules := make([]string, 0, len(arr))
-		for _, item := range arr {
-			s, ok := item.(string)
-			if !ok {
-				return nil, fmt.Errorf("expected string, got %T", item)
-			}
-			rules = append(rules, s)
-		}
-		return rules, nil
-	}
-	if m, ok := val.(map[string]any); ok {
-		count := 0
-		if c, ok := m["count"]; ok {
-			switch v := c.(type) {
-			case int:
-				count = v
-			case float64:
-				count = int(v)
-			}
-		}
-		var rules []string
-		for i := range count {
-			key := fmt.Sprintf("rule%d", i)
-			if rule, ok := m[key].(string); ok {
-				rules = append(rules, rule)
-			}
-		}
-		return rules, nil
-	}
-	return nil, fmt.Errorf("expected []string or map, got %T", val)
 }

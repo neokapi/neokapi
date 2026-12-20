@@ -711,10 +711,10 @@ func contextScanRepoPaths(dir string, all []*platconn.ContentItem) []string {
 // The repo URL comes straight from an API request, so it gets the same
 // destination policy as the urls[] path (bowrain/safehttp): https only,
 // which also excludes the scp-like SSH form, and a host that resolves to no
-// loopback/private/link-local/CGNAT address. The git subprocess re-resolves
-// DNS itself, so the vet is a pre-check rather than a rebinding-proof pin;
-// as compensating controls the clone is shallow and redirect following is
-// disabled, so the vetted host stays the only transfer destination.
+// loopback/private/link-local/CGNAT address. The vet here fails the source
+// early; the git connector vets the host again when it clones, pins the
+// transfer to the vetted addresses and refuses redirects. The clone is
+// shallow, so the fetch stays bounded.
 func fetchContextScanRepo(ctx context.Context, formatReg *registry.FormatRegistry, repoURL string) (string, error) {
 	u, err := url.Parse(repoURL)
 	if err != nil {
@@ -739,9 +739,8 @@ func fetchContextScanRepo(ctx context.Context, formatReg *registry.FormatRegistr
 		// README/docs harvesting: root-level and nested markdown.
 		"patterns": "*.md,**/*.md,*.markdown,**/*.markdown",
 		// One-shot harvest of a user-supplied repository: keep the fetch
-		// bounded and the vetted host the only destination.
-		"shallow":               "true",
-		"http_follow_redirects": "false",
+		// bounded.
+		"shallow": "true",
 	})
 	if err != nil {
 		return "", err

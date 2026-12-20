@@ -256,6 +256,13 @@ func (h *outageHarness) Resolve(ctx context.Context, workspaceID, _ string) (bst
 
 func newOutageHarness(t *testing.T) *outageHarness {
 	t.Helper()
+	return newOutageHarnessWith(t, nil)
+}
+
+// newOutageHarnessWith builds the harness with worker deps changed by tweak
+// before the worker starts.
+func newOutageHarnessWith(t *testing.T, tweak func(*jobs.WorkerDeps)) *outageHarness {
+	t.Helper()
 	registerFakeOnce.Do(func() {
 		aiprovider.RegisterProvider(aiprovider.ProviderInfo{Name: outageFakeProvider, Label: "Outage fake", Local: true},
 			func(cfg aiprovider.Config) aiprovider.LLMProvider {
@@ -290,22 +297,26 @@ func newOutageHarness(t *testing.T) *outageHarness {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
+	deps := &jobs.WorkerDeps{
+		QueueName:     "translation",
+		JobStore:      js,
+		ContentStore:  cs,
+		Queue:         queue,
+		Platform:      &jobs.PlatformProviderConfig{Provider: string(outageFakeProvider)},
+		QuotaStore:    qs,
+		ProviderStore: h,
+		Outage:        h.outage,
+		EventBus:      bus,
+		DraftWork:     h.runs,
+		VoiceStore:    vs,
+		BillingHooks:  h.workerBilling,
+	}
+	if tweak != nil {
+		tweak(deps)
+	}
 	go func() {
 		defer close(done)
-		_ = jobs.RunWorkerWithDeps(ctx, &jobs.WorkerDeps{
-			QueueName:     "translation",
-			JobStore:      js,
-			ContentStore:  cs,
-			Queue:         queue,
-			Platform:      &jobs.PlatformProviderConfig{Provider: string(outageFakeProvider)},
-			QuotaStore:    qs,
-			ProviderStore: h,
-			Outage:        h.outage,
-			EventBus:      bus,
-			DraftWork:     h.runs,
-			VoiceStore:    vs,
-			BillingHooks:  h.workerBilling,
-		})
+		_ = jobs.RunWorkerWithDeps(ctx, deps)
 	}()
 	t.Cleanup(func() { cancel(); <-done })
 	// The harness's server reconciles: it takes the streams with work and

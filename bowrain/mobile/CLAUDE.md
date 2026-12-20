@@ -141,3 +141,22 @@ flow starts from a clean install through `e2e/subflows/launch.yaml`, which
 opens the app on Metro. The decision flows open the deck through
 `e2e/subflows/open-deck.yaml`. No CI job runs the flows: the mobile verify
 recipe (`.claude/skills/verify/mobile.md`) runs them for every change here.
+
+### Where the strings render
+
+The same flows record where each string of the app renders, the map
+`neokapi-i18n.config.json` names (`renderLocations`). Start Metro with the
+recording on, run the flows, then extract:
+
+```bash
+KAPI_RENDER_LOCATIONS=$PWD/render-locations.json EXPO_PUBLIC_KAPI_RENDER_LOCATIONS=1 \
+  EXPO_PUBLIC_BOWRAIN_SERVER_URL=http://localhost:8080 vpr start --clear
+maestro test $(node e2e/seed.mjs) e2e/
+make -C ../.. bowrain-mobile-extract
+```
+
+The app reports each string it looks up with the route being drawn
+(`src/lib/renderLocations.ts`), and Metro writes the map (`metro.config.js`).
+A tab kept mounted behind another can draw a string while the other tab is
+showing, so a string can carry a route it was not seen on. A release build
+records nothing.

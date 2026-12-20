@@ -1,4 +1,6 @@
-// One block's translation as a card in the deck: the group as a chip, the
+// One block's translation as a card in the deck: the group and the
+// pre-review score as chips, a self-review as a chip beside the translation's
+// language (the details sheet names who), the
 // product and surface the text ships on, the source above the translation
 // (or either side alone, as the person reads), each with its language and
 // with codes as chips, why the card needs a closer look, and what
@@ -37,11 +39,25 @@ export function reasonText(card: DeckCard): string | null {
 export const CARD_SHADOW =
   "0px 14px 32px rgba(15, 23, 42, 0.14), 0px 2px 6px rgba(15, 23, 42, 0.08)";
 
-function Tag({ label, testID, accent }: { label: string; testID?: string; accent?: boolean }) {
+function Tag({
+  label,
+  testID,
+  accent,
+  compact,
+}: {
+  label: string;
+  testID?: string;
+  accent?: boolean;
+  /** Sized to sit on a label line beside a language chip. */
+  compact?: boolean;
+}) {
   return (
-    <View testID={testID} className={`rounded-full px-3 py-1 ${accent ? "bg-chip" : "bg-muted"}`}>
+    <View
+      testID={testID}
+      className={`rounded-full ${compact ? "px-2 py-0.5" : "px-3 py-1"} ${accent ? "bg-chip" : "bg-muted"}`}
+    >
       <Text
-        className={`text-xs font-semibold ${accent ? "text-chip-foreground" : "text-muted-foreground"}`}
+        className={`${compact ? "text-[11px]" : "text-xs"} font-semibold ${accent ? "text-chip-foreground" : "text-muted-foreground"}`}
       >
         {label}
       </Text>
@@ -116,7 +132,10 @@ export function ReviewCard({
       {/* The group, the score, where the text ships and "Why this?" share one
           row, so the text below keeps the room a short screen has. The body
           scrolls under the hairline, never into the row. */}
-      <View className="border-border flex-row items-center gap-2 border-b px-5 pt-4 pb-2.5">
+      <View
+        testID="card-header"
+        className="border-border flex-row items-center gap-2 border-b px-5 pt-4 pb-2.5"
+      >
         <View className="min-w-0 flex-1 flex-row flex-wrap items-center gap-2">
           {group ? (
             <Tag label={group === "fast" ? t("Quick") : t("Look closer")} testID="card-group" />
@@ -172,6 +191,11 @@ export function ReviewCard({
             locale={card.locale}
             size="xl"
             testID="card-target"
+            badge={
+              card.selfReview ? (
+                <Tag label={t("Self-reviewed")} testID="card-self-review" compact />
+              ) : null
+            }
           />
         ) : null}
 
@@ -184,11 +208,6 @@ export function ReviewCard({
           {byline ? (
             <Text testID="card-author" className="text-muted-foreground text-sm">
               {byline}
-            </Text>
-          ) : null}
-          {card.selfReview ? (
-            <Text testID="card-self-review" className="text-foreground text-sm">
-              {t("Self-reviewed by {name}", { name: card.selfReview.by })}
             </Text>
           ) : null}
           {card.copies && card.copies.length > 0 ? (
