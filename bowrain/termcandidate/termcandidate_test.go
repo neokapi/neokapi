@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/bowrain/terms/termstest"
+	"github.com/neokapi/neokapi/core/clip"
 	"github.com/neokapi/neokapi/core/model"
 )
 
@@ -37,7 +38,7 @@ func TestSpreadOrder(t *testing.T) {
 func itemText(runes int, read *[]string) FetchFunc {
 	return func(_ context.Context, item string, maxRunes int) (string, error) {
 		*read = append(*read, item)
-		return truncateRunes(strings.Repeat("x", runes), maxRunes), nil
+		return clip.Prefix(strings.Repeat("x", runes), maxRunes), nil
 	}
 }
 

@@ -5,6 +5,8 @@ import (
 	"sort"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/neokapi/neokapi/core/clip"
 )
 
 // SourceKind identifies where a piece of brand material came from.
@@ -129,7 +131,7 @@ func AssembleCorpus(sources []Source, maxRunes int) Corpus {
 				break
 			}
 			if budget := remaining - overhead; textRunes > budget {
-				text = truncateRunes(text, budget)
+				text = clip.Prefix(text, budget)
 				textRunes = budget
 				truncated = true
 			}
@@ -149,20 +151,4 @@ func AssembleCorpus(sources []Source, maxRunes int) Corpus {
 		Truncated: truncated,
 		Sources:   included,
 	}
-}
-
-// truncateRunes returns the longest prefix of s holding at most max runes,
-// cutting only on rune boundaries.
-func truncateRunes(s string, max int) string {
-	if max <= 0 {
-		return ""
-	}
-	count := 0
-	for i := range s {
-		if count == max {
-			return s[:i]
-		}
-		count++
-	}
-	return s
 }

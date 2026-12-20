@@ -2,8 +2,8 @@ package applestrings
 
 import (
 	"regexp"
-	"strconv"
 
+	"github.com/neokapi/neokapi/core/format"
 	"github.com/neokapi/neokapi/core/model"
 )
 
@@ -35,35 +35,5 @@ func runsFromValue(value string, protect bool) []model.Run {
 	if !protect {
 		return []model.Run{{Text: &model.TextRun{Text: value}}}
 	}
-	locs := placeholderRe.FindAllStringIndex(value, -1)
-	if len(locs) == 0 {
-		return []model.Run{{Text: &model.TextRun{Text: value}}}
-	}
-	var runs []model.Run
-	last := 0
-	id := 0
-	for _, loc := range locs {
-		if loc[0] > last {
-			runs = append(runs, model.Run{Text: &model.TextRun{Text: value[last:loc[0]]}})
-		}
-		spec := value[loc[0]:loc[1]]
-		id++
-		runs = append(runs, model.Run{Ph: &model.PlaceholderRun{
-			ID:    "p" + strconv.Itoa(id),
-			Type:  "placeholder",
-			Data:  spec,
-			Equiv: spec,
-		}})
-		last = loc[1]
-	}
-	if last < len(value) {
-		runs = append(runs, model.Run{Text: &model.TextRun{Text: value[last:]}})
-	}
-	return runs
-}
-
-// valueFromRuns renders a Run sequence back to a flat value string, emitting
-// each placeholder's Data (the original format specifier) verbatim.
-func valueFromRuns(runs []model.Run) string {
-	return model.RenderRunsWithData(runs)
+	return format.PlaceholderRuns(value, placeholderRe)
 }
