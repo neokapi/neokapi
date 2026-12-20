@@ -44,30 +44,37 @@ func (s *PostgresStore) ClaimReviewPlanSnapshot(ctx context.Context, projectID, 
 	claim := platstore.ReviewPlanSnapshotClaim{
 		ProjectID: projectID, Stream: storeutil.DefaultStream(stream), WorkspaceID: workspaceID, Token: claimToken(),
 	}
-	// A new row starts changed, so a compute that fails leaves it due.
-	if _, err := s.db.ExecContext(ctx, `
-		INSERT INTO review_plan_snapshots (project_id, stream, workspace_id, workspace_slug, dirty_seq, dirty_at, first_dirty_at)
-		VALUES ($1, $2, $3, $4, 1, NOW(), NOW())
-		ON CONFLICT (project_id, stream) DO UPDATE
-		   SET workspace_id = EXCLUDED.workspace_id, workspace_slug = EXCLUDED.workspace_slug
-		 WHERE review_plan_snapshots.workspace_id <> EXCLUDED.workspace_id
-		    OR review_plan_snapshots.workspace_slug <> EXCLUDED.workspace_slug`,
-		claim.ProjectID, claim.Stream, workspaceID, workspaceSlug); err != nil {
-		return claim, false, fmt.Errorf("create the review plan snapshot of %s: %w", projectID, err)
-	}
+	var claimed bool
+	// A new row starts changed, so a compute that fails leaves it due. It is
+	// created already claimed: a row written unclaimed is due to every
+	// instance's refresh until the claim lands, and a refresh that took it in
+	// between counted the same change as this read. An existing row is claimed
+	// when no lease holds it; its workspace is brought up to date either way.
 	err := s.db.QueryRowContext(ctx, `
-		UPDATE review_plan_snapshots
-		   SET lease_until = NOW() + make_interval(secs => $3), lease_token = $4, claimed_at = NOW()
-		 WHERE project_id = $1 AND stream = $2 AND (lease_until IS NULL OR lease_until < NOW())
-		RETURNING dirty_seq`,
-		claim.ProjectID, claim.Stream, lease.Seconds(), claim.Token).Scan(&claim.Seq)
+		INSERT INTO review_plan_snapshots AS r
+		       (project_id, stream, workspace_id, workspace_slug, dirty_seq, dirty_at, first_dirty_at,
+		        lease_until, lease_token, claimed_at)
+		VALUES ($1, $2, $3, $4, 1, NOW(), NOW(), NOW() + make_interval(secs => $5), $6, NOW())
+		ON CONFLICT (project_id, stream) DO UPDATE
+		   SET workspace_id = EXCLUDED.workspace_id, workspace_slug = EXCLUDED.workspace_slug,
+		       lease_until = CASE WHEN r.lease_until IS NULL OR r.lease_until < NOW()
+		                          THEN EXCLUDED.lease_until ELSE r.lease_until END,
+		       lease_token = CASE WHEN r.lease_until IS NULL OR r.lease_until < NOW()
+		                          THEN EXCLUDED.lease_token ELSE r.lease_token END,
+		       claimed_at = CASE WHEN r.lease_until IS NULL OR r.lease_until < NOW()
+		                         THEN EXCLUDED.claimed_at ELSE r.claimed_at END
+		 WHERE r.lease_until IS NULL OR r.lease_until < NOW()
+		    OR r.workspace_id <> EXCLUDED.workspace_id OR r.workspace_slug <> EXCLUDED.workspace_slug
+		RETURNING dirty_seq, lease_token = $6`,
+		claim.ProjectID, claim.Stream, workspaceID, workspaceSlug, lease.Seconds(), claim.Token).
+		Scan(&claim.Seq, &claimed)
 	if errors.Is(err, sql.ErrNoRows) {
 		return claim, false, nil
 	}
 	if err != nil {
 		return claim, false, fmt.Errorf("claim the review plan snapshot of %s: %w", projectID, err)
 	}
-	return claim, true, nil
+	return claim, claimed, nil
 }
 
 // ClaimDueReviewPlanSnapshots implements platstore.ReviewPlanSnapshotStore.

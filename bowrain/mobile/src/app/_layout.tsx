@@ -36,6 +36,7 @@ import {
   wireAppSignals,
 } from "../lib/queryClient";
 import { loadRecentProject, setRecentProject } from "../lib/recentProject";
+import { useRenderRoute } from "../lib/renderLocations";
 
 void SplashScreen.preventAutoHideAsync();
 wireAppSignals();
@@ -145,6 +146,7 @@ function Screens() {
   // to its anchor, (tabs), and the projects screen opens with "(tabs)" as its
   // workspace (#3652).
   const signedIn = !!useAuth().session;
+  useRenderRoute();
   return (
     <Stack
       screenOptions={{
