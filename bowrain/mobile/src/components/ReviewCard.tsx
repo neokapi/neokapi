@@ -80,18 +80,20 @@ export function ReviewCard({
           name: card.coAuthor,
         })
       : card.writtenBy
-        ? t("Written by {member} · Co-authored by an agent", { member: card.writtenBy })
+        ? t("Written by {member} · Co-authored by an agent", {
+            member: card.writtenBy,
+          })
         : card.coAuthor
           ? t("Co-authored by {name}", { name: card.coAuthor })
           : t("Co-authored by an agent");
   const footer = (
     <>
-      <View className="min-w-0 flex-1 gap-0.5">
-        <Text className="text-muted-foreground text-xs" numberOfLines={1}>
+      <View className="min-w-0 flex-1 flex-row items-baseline gap-2">
+        <Text className="text-muted-foreground shrink-0 text-xs" numberOfLines={1}>
           {file}
         </Text>
         {card.name ? (
-          <Text className="text-muted-foreground font-mono text-xs" numberOfLines={1}>
+          <Text className="text-muted-foreground shrink font-mono text-xs" numberOfLines={1}>
             {card.name}
           </Text>
         ) : null}
@@ -111,25 +113,46 @@ export function ReviewCard({
       className="bg-card border-border flex-1 rounded-[28px] border"
       style={{ boxShadow: CARD_SHADOW }}
     >
-      <View className="flex-row flex-wrap items-center gap-2 px-5 pt-5">
-        {group ? (
-          <Tag label={group === "fast" ? t("Quick") : t("Look closer")} testID="card-group" />
-        ) : null}
-        {card.preReview ? (
-          <Tag label={t("Pre-review score {score}", { score: card.preReview.score })} />
+      {/* The group, the score, where the text ships and "Why this?" share one
+          row, so the text below keeps the room a short screen has. The body
+          scrolls under the hairline, never into the row. */}
+      <View className="border-border flex-row items-center gap-2 border-b px-5 pt-4 pb-2.5">
+        <View className="min-w-0 flex-1 flex-row flex-wrap items-center gap-2">
+          {group ? (
+            <Tag label={group === "fast" ? t("Quick") : t("Look closer")} testID="card-group" />
+          ) : null}
+          {card.preReview ? (
+            <Tag
+              label={t("Pre-review score {score}", {
+                score: card.preReview.score,
+              })}
+            />
+          ) : null}
+          {where && where.length > 0 ? (
+            <Text
+              testID="card-where"
+              className="text-muted-foreground shrink text-sm font-medium"
+              numberOfLines={1}
+            >
+              {where.join(" · ")}
+            </Text>
+          ) : null}
+        </View>
+        {onWhy ? (
+          <Pressable
+            testID="card-why-this"
+            accessibilityRole="button"
+            onPress={onWhy}
+            // The slop keeps a 44-point target without making the row taller.
+            hitSlop={12}
+            className="flex-row items-center active:opacity-60"
+          >
+            <Text className="text-primary text-sm font-semibold">Why this?</Text>
+          </Pressable>
         ) : null}
       </View>
-      {where && where.length > 0 ? (
-        <Text
-          testID="card-where"
-          className="text-muted-foreground px-5 pt-2 text-sm font-medium"
-          numberOfLines={1}
-        >
-          {where.join(" · ")}
-        </Text>
-      ) : null}
 
-      <ScrollView contentContainerClassName="gap-5 p-5">
+      <ScrollView contentContainerClassName="gap-5 px-5 py-4">
         {reading !== "translation" ? (
           <ReviewRuns
             runs={card.source}
@@ -183,16 +206,6 @@ export function ReviewCard({
               <Text className="text-foreground text-sm">{n.text}</Text>
             </View>
           ))}
-          {onWhy ? (
-            <Pressable
-              testID="card-why-this"
-              accessibilityRole="button"
-              onPress={onWhy}
-              className="min-h-11 flex-row items-center self-start active:opacity-60"
-            >
-              <Text className="text-primary text-sm font-semibold">Why this?</Text>
-            </Pressable>
-          ) : null}
           {card.ownWork ? (
             <View className="bg-warning rounded-xl px-3 py-2">
               <Text className="text-warning-foreground text-sm">

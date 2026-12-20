@@ -66,18 +66,36 @@ func (a *mcpMembershipAdapter) VerifyAPIToken(ctx context.Context, token string)
 	return id, nil
 }
 
-func (a *mcpMembershipAdapter) IsMember(ctx context.Context, workspaceID, userID string) bool {
+// IsMember reports whether userID belongs to workspaceID, and, with the API
+// token tokenID, whether the token was minted there. A token that no longer
+// stands reaches no workspace.
+func (a *mcpMembershipAdapter) IsMember(ctx context.Context, workspaceID, userID, tokenID string) bool {
 	if a.auth == nil || workspaceID == "" || userID == "" {
 		return false
+	}
+	if tokenID != "" {
+		ws, err := a.tokenWorkspace(ctx, userID, tokenID)
+		if err != nil || ws != workspaceID {
+			return false
+		}
 	}
 	m, err := a.auth.GetMembership(ctx, workspaceID, userID)
 	return err == nil && m != nil
 }
 
-// MemberWorkspaces lists the ids of the workspaces userID belongs to.
-func (a *mcpMembershipAdapter) MemberWorkspaces(ctx context.Context, userID string) ([]string, error) {
+// MemberWorkspaces lists the ids of the workspaces userID belongs to. With
+// the API token tokenID it lists only the token's workspace.
+func (a *mcpMembershipAdapter) MemberWorkspaces(ctx context.Context, userID, tokenID string) ([]string, error) {
 	if a.auth == nil || userID == "" {
 		return nil, nil
+	}
+	tokenWS := ""
+	if tokenID != "" {
+		ws, err := a.tokenWorkspace(ctx, userID, tokenID)
+		if err != nil {
+			return nil, err
+		}
+		tokenWS = ws
 	}
 	workspaces, err := a.auth.ListWorkspaces(ctx, userID)
 	if err != nil {
@@ -85,9 +103,24 @@ func (a *mcpMembershipAdapter) MemberWorkspaces(ctx context.Context, userID stri
 	}
 	ids := make([]string, 0, len(workspaces))
 	for _, ws := range workspaces {
+		if tokenWS != "" && ws.ID != tokenWS {
+			continue
+		}
 		ids = append(ids, ws.ID)
 	}
 	return ids, nil
+}
+
+// tokenWorkspace is the workspace userID's API token tokenID was minted in,
+// checked as AuthMiddleware checks a token a JWT was exchanged for.
+func (a *mcpMembershipAdapter) tokenWorkspace(ctx context.Context, userID, tokenID string) (string, error) {
+	claims := &platauth.Claims{TokenID: tokenID}
+	claims.Subject = userID
+	t, err := exchangedToken(ctx, claims, a.auth)
+	if err != nil {
+		return "", err
+	}
+	return t.WorkspaceID, nil
 }
 
 // mcpWorkspaceDefaultAdapter bridges auth.AuthStore → voicescope.WorkspaceDefault

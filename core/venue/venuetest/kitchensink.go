@@ -94,10 +94,12 @@ func KitchenSinkBlock() *model.Block {
 	// Source: one run of every kind (Text, Ph, PcOpen, PcClose, Sub, Plural, Select).
 	b.SetSourceRuns([]model.Run{
 		{Text: &model.TextRun{Text: "Hello "}},
-		{Ph: &model.PlaceholderRun{ID: "v1", Type: "var", Data: "{name}", Equiv: "name", Attrs: map[string]string{"k": "v"}}},
-		{PcOpen: &model.PcOpenRun{ID: "b1", Type: "element", Data: "<b>", Equiv: "b"}},
-		{Text: &model.TextRun{Text: "world"}},
-		{PcClose: &model.PcCloseRun{ID: "b1", Type: "element", Data: "</b>", Equiv: "b"}},
+		{Ph: &model.PlaceholderRun{ID: "v1", Type: "var", SubType: "icu", Data: "{name}", Equiv: "name", Disp: "name", Attrs: map[string]string{"k": "v"},
+			Constraints: &model.RunConstraints{Deletable: true}}},
+		{PcOpen: &model.PcOpenRun{ID: "b1", Type: "element", SubType: "html:b", Data: "<b>", Equiv: "b", Disp: "b", Attrs: map[string]string{"class": "x"},
+			Constraints: &model.RunConstraints{Cloneable: true, Reorderable: true}}},
+		{Text: &model.TextRun{Text: "world", NoTranslate: true}},
+		{PcClose: &model.PcCloseRun{ID: "b1", Type: "element", SubType: "html:b", Data: "</b>", Equiv: "b"}},
 		{Sub: &model.SubRun{ID: "s1", Ref: "ref-1", Equiv: "sub"}},
 		{Plural: &model.PluralRun{Pivot: "count", Forms: map[model.PluralForm][]model.Run{
 			model.PluralOne:   {{Text: &model.TextRun{Text: "one"}}},

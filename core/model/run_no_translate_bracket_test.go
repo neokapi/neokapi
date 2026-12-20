@@ -42,3 +42,24 @@ func TestBracketNoTranslate(t *testing.T) {
 	plain := []Run{TextR("nothing protected")}
 	assert.Equal(t, plain, BracketNoTranslate(plain))
 }
+
+// A target keeps protected text when it holds each stretch as often as the
+// source does, wherever it puts it; a rewritten or dropped stretch is named.
+func TestMissingProtectedText(t *testing.T) {
+	dnt := func(s string) Run { return Run{Text: &TextRun{Text: s, NoTranslate: true}} }
+	open := Run{PcOpen: &PcOpenRun{ID: "1", Type: TypeInlineCode}}
+	closing := Run{PcClose: &PcCloseRun{ID: "1", Type: TypeInlineCode}}
+	source := []Run{dnt("[ ] "), TextR("Run "), open, dnt("kapi"), dnt(" doctor"), closing, TextR(" and "), dnt("\n  ")}
+
+	assert.Nil(t, MissingProtectedText(source, []Run{TextR("[ ] Kjør "), open, TextR("kapi doctor"), closing}),
+		"plain text runs holding the bytes keep them; white space alone is not asked for")
+	assert.Nil(t, MissingProtectedText(source, []Run{open, TextR("kapi doctor"), closing, TextR(" kjøres først [ ] ")}),
+		"a stretch may move")
+	assert.Equal(t, []string{"kapi doctor"},
+		MissingProtectedText(source, []Run{TextR("[ ] Kjør "), open, TextR("ḳạp̣ị ḍọçṭọṛ"), closing}))
+	assert.Equal(t, []string{"[ ] ", "kapi doctor"}, MissingProtectedText(source, []Run{TextR("Kjør")}))
+	assert.Nil(t, MissingProtectedText([]Run{TextR("nothing protected")}, []Run{TextR("ingenting")}))
+
+	twice := []Run{dnt("x"), TextR(" or "), dnt("x")}
+	assert.Equal(t, []string{"x"}, MissingProtectedText(twice, []Run{TextR("x eller y")}), "a stretch the source holds twice is asked for twice")
+}
