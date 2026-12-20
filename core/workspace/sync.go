@@ -375,7 +375,8 @@ func (s *Sync) localKindsClause() (string, []any) {
 
 // The operations to push are the project's that travel, recorded since its
 // latest removal from the workspace (the ones before it built a context the
-// removal deleted), that the remote is not known to hold.
+// removal deleted), that do not record what the venue sent (Op.Received) and
+// that the remote is not known to hold.
 
 func (s *Sync) countToPush(ctx context.Context, db *storage.DB) (total, logged int, err error) {
 	removed, err := removalAt(ctx, db, s.key)
@@ -386,7 +387,7 @@ func (s *Sync) countToPush(ctx context.Context, db *storage.DB) (total, logged i
 	args := append([]any{contextKindPattern, string(s.key), removed}, kindArgs...)
 	args = append(args, s.rid)
 	if err := db.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(CASE WHEN o.kind LIKE ? THEN 1 ELSE 0 END), 0)
-FROM workspace_ops o WHERE o.project = ? AND o.seq > ?`+clause+`
+FROM workspace_ops o WHERE o.project = ? AND o.seq > ? AND o.received = 0`+clause+`
 AND NOT EXISTS (SELECT 1 FROM workspace_sync_known k WHERE k.remote = ? AND k.id = o.id)`, args...).Scan(&total, &logged); err != nil {
 		return 0, 0, fmt.Errorf("workspace: count operations to push: %w", err)
 	}
@@ -416,7 +417,7 @@ func (s *Sync) opsToPush(ctx context.Context, db *storage.DB) ([]Op, error) {
 	clause, kindArgs := s.localKindsClause()
 	args := append([]any{string(s.key), removed}, kindArgs...)
 	args = append(args, s.rid)
-	rows, err := db.QueryContext(ctx, `SELECT `+opColumns+` FROM workspace_ops o WHERE o.project = ? AND o.seq > ?`+clause+`
+	rows, err := db.QueryContext(ctx, `SELECT `+opColumns+` FROM workspace_ops o WHERE o.project = ? AND o.seq > ? AND o.received = 0`+clause+`
 AND NOT EXISTS (SELECT 1 FROM workspace_sync_known k WHERE k.remote = ? AND k.id = o.id) ORDER BY o.id`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("workspace: read operations to push: %w", err)

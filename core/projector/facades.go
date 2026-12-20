@@ -525,7 +525,9 @@ type decisionJournal struct{ p *Projector }
 func (j decisionJournal) RecordEntries(ctx context.Context, entries []state.JournalEntry) error {
 	writes := make([]pending, 0, len(entries))
 	for _, e := range entries {
-		w := pending{kind: KindDecision, steps: []step{{Entries: []state.JournalEntry{e}}}}
+		// An entry the venue sent is marked received: the venue's ledger
+		// holds it, so a push sends only what this checkout decided.
+		w := pending{kind: KindDecision, steps: []step{{Entries: []state.JournalEntry{e}}}, received: e.Origin == state.OriginVenue}
 		if !e.Held {
 			// A re-assertion of an old entry is a new event; a first recording
 			// is the entry itself. The project is in the address because two
