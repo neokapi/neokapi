@@ -137,8 +137,10 @@ type PullResult struct {
 	LocalesCount     int
 	FilesWritten     int
 	ItemsRetired     int
-	DryRun           bool
-	UpToDate         bool
+	// Skipped names the items ItemsRetired counts (connector.PullResult.Skipped).
+	Skipped  []connector.SkippedItem
+	DryRun   bool
+	UpToDate bool
 
 	// CollectionsObserved and GovernanceDiverged carry the context content
 	// type's pull half: how many collections the server reported, and which
@@ -453,6 +455,7 @@ func PullWith(ctx context.Context, conn *source.Connector, opts connector.PullOp
 		LocalesCount:         result.LocalesCount,
 		FilesWritten:         result.FilesWritten,
 		ItemsRetired:         result.ItemsRetired,
+		Skipped:              result.Skipped,
 		CollectionsObserved:  result.CollectionsObserved,
 		GovernanceDiverged:   result.GovernanceDiverged,
 		GovernanceDivergence: result.GovernanceDivergence,
