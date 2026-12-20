@@ -62,3 +62,31 @@ func TestFindCodesCarriesTheTextRunsFields(t *testing.T) {
 		{Text: &model.TextRun{Text: " now", NoTranslate: true}},
 	}, got)
 }
+
+// Two adjacent text runs share no code between them. A match that starts in
+// one and ends in the next is not taken, and the runs stay as they were.
+func TestFindCodesTakesNoMatchAcrossTwoTextRuns(t *testing.T) {
+	in := []model.Run{text("a {na"), text("me} b {x}")}
+	assert.Equal(t, []model.Run{text("a {na"), text("me} b "), code("c1", "{x}")}, format.FindCodes(in, braces))
+
+	split := []model.Run{text("ab"), text("cd"), text("ef")}
+	across := []*regexp.Regexp{regexp.MustCompile(`bcde`), regexp.MustCompile(`b`)}
+	assert.Equal(t, []model.Run{text("a"), code("c1", "b"), text("cd"), text("ef")}, format.FindCodes(split, across))
+}
+
+// FindCodes never panics, and it keeps every byte of text: the text of its
+// result, with each new code's data in place, is the text it was given.
+func FuzzFindCodes(f *testing.F) {
+	f.Add("a {na", "me} b {x}", `\{[^}]*\}`)
+	f.Add("ab", "cd", `bc|b`)
+	f.Add("", "{x}", `(?m)^\{`)
+	f.Fuzz(func(t *testing.T, a, b, pattern string) {
+		re, err := regexp.Compile(pattern)
+		if err != nil {
+			return
+		}
+		in := []model.Run{text(a), {Ph: &model.PlaceholderRun{ID: "1", Type: "x"}}, text(a), text(b)}
+		out := format.FindCodes(in, []*regexp.Regexp{re})
+		assert.Equal(t, model.RenderRunsWithData(in), model.RenderRunsWithData(out))
+	})
+}

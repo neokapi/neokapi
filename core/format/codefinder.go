@@ -5,6 +5,7 @@ import (
 	"maps"
 	"regexp"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -98,7 +99,7 @@ func (f *codeFinder) find(runs []model.Run) []model.Run {
 		}
 		offsets[i] = codeSpan{start, flat.Len()}
 	}
-	matches := f.matches(flat.String())
+	matches := f.matches(flat.String(), runs, offsets)
 
 	out := make([]model.Run, 0, len(runs))
 	m := 0
@@ -139,17 +140,18 @@ func (f *codeFinder) find(runs []model.Run) []model.Run {
 	return out
 }
 
-// matches returns the spans the patterns match in flat that lie inside one
-// text run, earliest first, keeping the longer of two that start together and
+// matches returns the spans the patterns match in flat that lie wholly inside
+// one text run, earliest first, keeping the longer of two that start together and
 // dropping any that overlaps one already kept.
-func (f *codeFinder) matches(flat string) []codeSpan {
+func (f *codeFinder) matches(flat string, runs []model.Run, offsets []codeSpan) []codeSpan {
 	var all []codeSpan
 	for _, re := range f.patterns {
 		for _, loc := range re.FindAllStringIndex(flat, -1) {
-			if loc[0] == loc[1] || strings.Contains(flat[loc[0]:loc[1]], codeBoundary) {
+			m := codeSpan{loc[0], loc[1]}
+			if m.start == m.end || !insideOneTextRun(m, runs, offsets) {
 				continue
 			}
-			all = append(all, codeSpan{loc[0], loc[1]})
+			all = append(all, m)
 		}
 	}
 	slices.SortFunc(all, func(a, b codeSpan) int {
@@ -174,4 +176,13 @@ func appendText(out []model.Run, from *model.TextRun, text string) []model.Run {
 	t := *from
 	t.Text = text
 	return append(out, model.Run{Text: &t})
+}
+
+// insideOneTextRun reports whether m lies wholly inside one text run. A
+// match across a code is refused this way, and so is one that starts in a
+// text run and ends in the next, since two adjacent text runs share no
+// boundary in the matched string.
+func insideOneTextRun(m codeSpan, runs []model.Run, offsets []codeSpan) bool {
+	i := sort.Search(len(offsets), func(i int) bool { return offsets[i].end > m.start })
+	return i < len(runs) && runs[i].Kind() == model.RunKindText && m.end <= offsets[i].end
 }
