@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/labstack/echo/v5"
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/core/model"
 )
 
@@ -29,12 +30,15 @@ type BlockNoteResponse struct {
 //
 // GET /:ws/:id/blocks/:ref/:bid/notes
 func (s *Server) HandleListBlockNotes(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
 	}
 	sb, err := s.ContentStore.GetBlock(c.Request().Context(), projectParam(c), streamParam(c), c.Param("bid"))
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "block")
 	}
 	return c.JSON(http.StatusOK, blockNotes(sb.Block))
 }

@@ -152,7 +152,7 @@ func (s *Server) HandleListPendingReview(c *echo.Context) error {
 	// Hydrate the page's distinct blocks in one fetch.
 	proj, err := s.ContentStore.GetProject(ctx, pid)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "project")
 	}
 	targetLocales := make([]string, len(proj.TargetLanguages))
 	for i, l := range proj.TargetLanguages {

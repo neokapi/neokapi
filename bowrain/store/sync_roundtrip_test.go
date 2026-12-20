@@ -109,7 +109,11 @@ func TestSyncOverlayFullChainRoundTrip(t *testing.T) {
 	// The pull the client runs reads the JSON wire: the derivation a
 	// translation records survives that leg too, so a pulled translation keeps
 	// the basis its staleness is graded against.
-	fr, ok := apiclient.SyncBlockToBlock(apiclient.StoredBlockToSyncBlock(stored)).Edition(model.EditionKey{Locale: model.LocaleFrench})
+	jsonPulled := apiclient.SyncBlockToBlock(apiclient.StoredBlockToSyncBlock(stored))
+	jsonSrc, _ := jsonPulled.Edition(model.EditionKey{})
+	assert.Equal(t, origSrc.Runs, jsonSrc.Runs,
+		"source runs survive store and the JSON pull, text kept as written still marked")
+	fr, ok := jsonPulled.Edition(model.EditionKey{Locale: model.LocaleFrench})
 	require.True(t, ok)
 	origFr, _ := orig.Edition(model.EditionKey{Locale: model.LocaleFrench})
 	require.NotNil(t, origFr.Derived)

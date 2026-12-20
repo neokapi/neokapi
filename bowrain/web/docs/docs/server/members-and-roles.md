@@ -76,6 +76,9 @@ A template is assembled from individual permissions grouped by area:
 - **Content**: view content, edit source, translate, review. `translate` writes
   and rejects a translation. Approving one needs `review`, so a template without
   it can contribute and send work back, and only a reviewer signs it off.
+  Reading a block's text, its translations, its notes and history, a preview, a
+  stream's diff, a connector's content, a job's results or a context scan's draft
+  needs `view_content`, whatever else the template holds. A deny rule on `view_content` hides all of it.
 - **Knowledge**: manage terms (`manage_terms`), content memory
   (`manage_memory`), voice profiles (`manage_voice`), and assets.
 - **Operations**: run flows, manage files, manage streams, manage connectors,
