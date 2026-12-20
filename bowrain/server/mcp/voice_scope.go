@@ -15,19 +15,21 @@ import (
 // every tool, prompt and resource that names a profile names its workspace
 // too, and the caller must be a member of it.
 
-// workspaceProfile reads a profile of a workspace the caller belongs to.
-func (s *MCPServer) workspaceProfile(ctx context.Context, workspaceID, userID, profileID string) (*coreprofile.VoiceProfile, error) {
+// workspaceProfile judges the call on the workspace it names and reads one of
+// that workspace's profiles.
+func (s *MCPServer) workspaceProfile(ctx context.Context, c call, workspaceID, profileID string) (context.Context, *coreprofile.VoiceProfile, error) {
 	if workspaceID == "" {
-		return nil, fmt.Errorf("voice profile %q: name its workspace (workspace_id)", profileID)
+		return ctx, nil, fmt.Errorf("voice profile %q: name its workspace (workspace_id)", profileID)
 	}
-	if err := s.authorizeWorkspaceForUser(ctx, workspaceID, userID); err != nil {
-		return nil, err
+	ctx, err := s.authorizeWorkspace(ctx, c, workspaceID)
+	if err != nil {
+		return ctx, nil, err
 	}
 	profile, err := voicescope.InWorkspace(s.voiceStore, workspaceID).GetProfile(ctx, profileID)
 	if err != nil || profile == nil {
-		return nil, fmt.Errorf("voice profile %q not found", profileID)
+		return ctx, nil, fmt.Errorf("voice profile %q not found", profileID)
 	}
-	return profile, nil
+	return ctx, profile, nil
 }
 
 // extraCaller is the authenticated user a request carries.

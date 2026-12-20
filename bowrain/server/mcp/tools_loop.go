@@ -55,7 +55,8 @@ type getSuggestedRulesOutput struct {
 }
 
 func (s *MCPServer) handleGetSuggestedRules(ctx context.Context, req *mcp.CallToolRequest, input getSuggestedRulesInput) (*mcp.CallToolResult, getSuggestedRulesOutput, error) {
-	if err := s.authorizeWorkspace(ctx, req, input.WorkspaceID); err != nil {
+	ctx, err := s.authorizeWorkspace(ctx, toolCall(req, "get_suggested_rules"), input.WorkspaceID)
+	if err != nil {
 		return nil, getSuggestedRulesOutput{}, err
 	}
 	minCount := input.MinCount
@@ -94,17 +95,10 @@ func (s *MCPServer) handlePromoteRule(ctx context.Context, req *mcp.CallToolRequ
 	if input.Term == "" {
 		return nil, promoteRuleOutput{}, errors.New("term is required")
 	}
-	profile, err := s.workspaceProfile(ctx, input.WorkspaceID, callerID(req), input.ProfileID)
-	if err != nil {
-		return nil, promoteRuleOutput{}, err
-	}
-	if profile == nil {
-		return nil, promoteRuleOutput{}, fmt.Errorf("voice profile %q not found", input.ProfileID)
-	}
 	// Promoting writes a forbidden term into the workspace's terms: admission
 	// judges it, and the caller is who writes. A caller who may not manage
 	// terms promotes it as a suggestion.
-	ctx, err = s.authorizeContextWrite(ctx, req, profile.Scope)
+	ctx, profile, err := s.workspaceProfile(ctx, toolCall(req, "promote_rule"), input.WorkspaceID, input.ProfileID)
 	if err != nil {
 		return nil, promoteRuleOutput{}, err
 	}
@@ -166,7 +160,7 @@ func (s *MCPServer) ruleLocale(ctx context.Context, req *mcp.CallToolRequest, lo
 	if projectID == "" || s.contentStore == nil {
 		return "", errors.New("locale or project_id is required: the language the term is written in")
 	}
-	id, err := s.authorizeProject(ctx, req, projectID)
+	ctx, id, err := s.authorizeProject(ctx, toolCall(req, "get_project"), projectID)
 	if err != nil {
 		return "", err
 	}
@@ -192,7 +186,7 @@ func (s *MCPServer) handleEvaluateRule(ctx context.Context, req *mcp.CallToolReq
 	if input.Term == "" || input.ProjectID == "" {
 		return nil, coreprofile.BlastRadius{}, errors.New("term and project_id are required")
 	}
-	projectID, err := s.authorizeProject(ctx, req, input.ProjectID)
+	ctx, projectID, err := s.authorizeProject(ctx, toolCall(req, "evaluate_rule"), input.ProjectID)
 	if err != nil {
 		return nil, coreprofile.BlastRadius{}, err
 	}

@@ -920,7 +920,13 @@ func (o *convergenceOrchestrator) deriveFunc(projectID, stream string, localeFil
 				toCheck = append(toCheck, loc)
 			}
 		}
-		failing, err := countFailingBlocks(ctx, s.ContentStore, projectID, runStream(stream), toCheck, needsPerson.skip, checks)
+		var changedOnly []model.LocaleID
+		for _, loc := range locales {
+			if !slices.Contains(toCheck, loc) {
+				changedOnly = append(changedOnly, loc)
+			}
+		}
+		failing, err := countFailingBlocks(ctx, s.ContentStore, projectID, runStream(stream), toCheck, changedOnly, needsPerson.skip, checks)
 		if err != nil {
 			return convergence.PassState{}, fmt.Errorf("load blocks for checks: %w", err)
 		}
@@ -1197,11 +1203,17 @@ func blockCoverage(
 //
 // Batched, and every locale answered in the one walk: the counts per locale and
 // per item are all that outlives a batch.
+//
+// The locales of changedOnly are below full coverage, so the checks do not run
+// there. A model's draft there that changed text its source keeps as written
+// (jobs.ChangedProtectedText) still counts against its item, by item only, so
+// the item is owed a job that drafts it again; the locale's count is left to
+// the checks.
 func countFailingBlocks(
 	ctx context.Context,
 	cs platstore.ContentStore,
 	projectID, stream string,
-	locales []model.LocaleID,
+	locales, changedOnly []model.LocaleID,
 	excluded func(item string, loc model.LocaleID) bool,
 	checks *derivePointChecks,
 ) (failingCounts, error) {
@@ -1209,8 +1221,14 @@ func countFailingBlocks(
 		byLocale: make(map[model.LocaleID]int, len(locales)),
 		byItem:   map[model.LocaleID]map[string]int{},
 	}
-	if len(locales) == 0 {
+	if len(locales) == 0 && len(changedOnly) == 0 {
 		return out, nil
+	}
+	countItem := func(loc model.LocaleID, item string) {
+		if out.byItem[loc] == nil {
+			out.byItem[loc] = map[string]int{}
+		}
+		out.byItem[loc][item]++
 	}
 	for _, loc := range locales {
 		out.byLocale[loc] = 0
@@ -1233,10 +1251,15 @@ func countFailingBlocks(
 					}
 					if checks.fails(ctx, sb.ItemName, sb.Block, loc) {
 						out.byLocale[loc]++
-						if out.byItem[loc] == nil {
-							out.byItem[loc] = map[string]int{}
-						}
-						out.byItem[loc][sb.ItemName]++
+						countItem(loc, sb.ItemName)
+					}
+				}
+				for _, loc := range changedOnly {
+					if excluded != nil && excluded(sb.ItemName, loc) {
+						continue
+					}
+					if jobs.ChangedProtectedText(sb.Block, loc) {
+						countItem(loc, sb.ItemName)
 					}
 				}
 			}

@@ -11,6 +11,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/principal"
 )
 
 // ErrProjectNotFound is the one answer a project-scoped tool gives for a
@@ -43,63 +44,104 @@ func callerTokenID(req *mcp.CallToolRequest) string {
 	if req == nil {
 		return ""
 	}
-	if extra := req.GetExtra(); extra != nil && extra.TokenInfo != nil {
+	return extraTokenID(req.GetExtra())
+}
+
+// extraTokenID is the API token behind the request extra belongs to.
+func extraTokenID(extra *mcp.RequestExtra) string {
+	if extra != nil && extra.TokenInfo != nil {
 		id, _ := extra.TokenInfo.Extra[tokenIDKey].(string)
 		return id
 	}
 	return ""
 }
 
-// authorizeProject resolves a client-supplied project_id and proves the
-// authenticated principal belongs to the workspace that owns the project.
-// Every tool taking a project_id goes through it before it touches the
-// project, so the membership rule and its failure answer have one
+// authorizeProject resolves a client-supplied project_id, proves the
+// authenticated principal belongs to the workspace that owns the project, and
+// judges the call on it. Every tool taking a project_id goes through it before
+// it touches the project, so the rule and its failure answer have one
 // implementation.
 //
 // The returned string is the project id to act on: a client may name the
 // project instead of identifying it, and the name is matched only among the
-// projects the caller may see, so a name cannot cross a workspace either.
-func (s *MCPServer) authorizeProject(ctx context.Context, req *mcp.CallToolRequest, projectID string) (string, error) {
+// projects the caller may see, so a name cannot cross a workspace either. The
+// returned context names the caller as who writes.
+func (s *MCPServer) authorizeProject(ctx context.Context, c call, projectID string) (context.Context, string, error) {
+	ctx, id, _, err := s.authorizeProjectAs(ctx, c, projectID)
+	return ctx, id, err
+}
+
+// authorizeProjectAs is authorizeProject that also returns the principal it
+// resolved, for a call that judges more than its declared permission.
+func (s *MCPServer) authorizeProjectAs(ctx context.Context, c call, projectID string) (context.Context, string, principal.Principal, error) {
+	none := principal.Principal{}
 	if projectID == "" {
-		return "", ErrProjectNotFound
+		return ctx, "", none, ErrProjectNotFound
 	}
-	return s.authorizeProjectForUser(ctx, callerID(req), projectID)
+	if s.contentStore == nil && s.membership == nil {
+		// There is nothing to read the project from and no rule to apply (a
+		// single-user or no-auth deployment), so the id stands as given.
+		return ctx, projectID, none, nil
+	}
+	p, id, err := s.findProject(ctx, c.userID, projectID)
+	if err != nil {
+		return ctx, "", none, err
+	}
+	ctx, who, err := s.authorize(ctx, c, p.WorkspaceID, id)
+	if errors.Is(err, principal.ErrNoMember) {
+		err = ErrProjectNotFound
+	}
+	if err != nil {
+		return ctx, "", none, err
+	}
+	return ctx, id, who, nil
+}
+
+// authorizeProjectIn is authorizeProject for a call that names the workspace
+// too. A project of another workspace is not found, even when the caller
+// belongs to both.
+func (s *MCPServer) authorizeProjectIn(ctx context.Context, c call, workspaceID, projectID string) (context.Context, string, error) {
+	ctx, id, who, err := s.authorizeProjectAs(ctx, c, projectID)
+	if err != nil {
+		return ctx, "", err
+	}
+	if s.membership != nil && who.WorkspaceID != workspaceID {
+		return ctx, "", ErrProjectNotFound
+	}
+	return ctx, id, nil
 }
 
 // authorizeOptionalProject is authorizeProject for a tool whose project_id is
 // optional. An empty id passes through and the tool runs without a project.
-func (s *MCPServer) authorizeOptionalProject(ctx context.Context, req *mcp.CallToolRequest, projectID string) (string, error) {
+func (s *MCPServer) authorizeOptionalProject(ctx context.Context, c call, projectID string) (context.Context, string, error) {
 	if projectID == "" {
-		return "", nil
+		return ctx, "", nil
 	}
-	return s.authorizeProjectForUser(ctx, callerID(req), projectID)
+	return s.authorizeProject(ctx, c, projectID)
 }
 
-func (s *MCPServer) authorizeProjectForUser(ctx context.Context, userID, projectID string) (string, error) {
+// findProject is the project a call names by id, or by name among those the
+// caller may see, with the id to act on.
+func (s *MCPServer) findProject(ctx context.Context, userID, projectID string) (*store.Project, string, error) {
 	if s.contentStore == nil {
-		// There is nothing to read the project's workspace from. Without a
-		// membership checker there is no rule to apply either (a single-user or
-		// no-auth deployment); with one, the claim cannot be proved and the
-		// call is refused.
-		if s.membership == nil {
-			return projectID, nil
-		}
-		return "", ErrProjectNotFound
+		// The project's workspace cannot be read, so the claim cannot be
+		// proved.
+		return nil, "", ErrProjectNotFound
 	}
 
 	p, err := s.contentStore.GetProject(ctx, projectID)
 	switch {
 	case err == nil && p != nil:
 		if !s.mayReachProject(ctx, userID, p) {
-			return "", ErrProjectNotFound
+			return nil, "", ErrProjectNotFound
 		}
-		return projectID, nil
+		return p, projectID, nil
 	case err != nil && !errors.Is(err, sql.ErrNoRows):
 		// A genuine store failure, not "no such project". Fail closed: a
 		// transient error must not open the workspace boundary.
 		slog.WarnContext(ctx, "mcp: project lookup failed; denying",
 			"project_id", projectID, "error", err)
-		return "", ErrProjectNotFound
+		return nil, "", ErrProjectNotFound
 	}
 
 	// The id names no project. Agents pass project names here, so match one
@@ -108,19 +150,19 @@ func (s *MCPServer) authorizeProjectForUser(ctx context.Context, userID, project
 	if err != nil {
 		slog.WarnContext(ctx, "mcp: project listing failed; denying",
 			"project_id", projectID, "error", err)
-		return "", ErrProjectNotFound
+		return nil, "", ErrProjectNotFound
 	}
 	for _, p := range projects {
 		if strings.EqualFold(p.Name, projectID) {
-			return p.ID, nil
+			return p, p.ID, nil
 		}
 	}
-	return "", ErrProjectNotFound
+	return nil, "", ErrProjectNotFound
 }
 
 // mayReachProject reports whether the principal belongs to the workspace that
 // owns p. Without a membership checker every project is reachable, matching
-// authorizeWorkspaceForUser: a deployment with no auth has no tenant to cross.
+// authorize: a deployment with no auth has no tenant to cross.
 func (s *MCPServer) mayReachProject(ctx context.Context, userID string, p *store.Project) bool {
 	if s.membership == nil {
 		return true

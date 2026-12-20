@@ -94,6 +94,7 @@ func TestAcceptInviteEmailBinding(t *testing.T) {
 				// The acceptance names what was joined: the client confirms the
 				// join and switches workspace from this alone.
 				require.NotNil(t, accepted)
+				assert.Equal(t, inv.ID, accepted.InviteID)
 				assert.Equal(t, ws.ID, accepted.WorkspaceID)
 				assert.Equal(t, "acme", accepted.WorkspaceSlug)
 				assert.Equal(t, "Acme", accepted.WorkspaceName)
@@ -103,8 +104,8 @@ func TestAcceptInviteEmailBinding(t *testing.T) {
 
 			require.Error(t, err)
 			require.Error(t, memErr, "accepter must not have joined the workspace")
-			// The refusal must not disclose who the invite was addressed to —
-			// the caller has only proved they hold the code.
+			// The refusal keeps the invited address private: the caller has
+			// only proved they hold the code.
 			assert.NotContains(t, err.Error(), tt.inviteEmail)
 
 			// A refused acceptance must not burn a use, or a bound invite could
@@ -204,8 +205,8 @@ func TestAcceptInviteRejectsUnknownUser(t *testing.T) {
 
 // TestCompleteOnboardingReportsTheFirstTime pins the signal a once-per-account
 // side effect hangs off: true exactly when this call turned an account into a
-// workspace. Everything else — a repeat, an account that already had one — is
-// false, and the marker is stamped either way.
+// workspace. A repeat, or an account that already had one, is false, and the
+// marker is stamped either way.
 func TestCompleteOnboardingReportsTheFirstTime(t *testing.T) {
 	t.Run("first onboarding wins", func(t *testing.T) {
 		store := newTestAuthStore(t)
