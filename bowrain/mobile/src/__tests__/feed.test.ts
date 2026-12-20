@@ -122,6 +122,7 @@ describe("feed card sentences", () => {
       "Ada stopped because the project has no target languages",
     );
     expect(parked("needs_person")).toBe("Ada left some files for a person to translate");
+    expect(parked("ai_unavailable")).toBe("Ada stopped because the AI service is unavailable");
     expect(parked("something_new")).toBe("Ada stopped before finishing");
   });
 
@@ -267,6 +268,12 @@ describe("feed rows", () => {
         "en",
       ),
     ).toBe("Run · stopped");
+    expect(
+      entryTitle(
+        entry({ kind: "convergence_activity", state: "parked", stall_reason: "needs_person" }),
+        "en",
+      ),
+    ).toBe("Run · needs a person");
     expect(entryTitle(entry({ kind: "convergence_activity", state: "parked" }), "en")).toBe(
       "Run · waiting for review",
     );

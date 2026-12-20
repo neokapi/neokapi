@@ -149,6 +149,52 @@ func TestRateLimitSyncPush_SaysTheLimit(t *testing.T) {
 	assert.Equal(t, "rate limit exceeded: at most 10 pushes a minute for one project, after a burst of 1; try again shortly", body.Error)
 }
 
+// Both throttles answer in the standard error envelope: the historical "error"
+// clients match, a message a person can act on, and the request's reference.
+func TestRateLimits_AnswerWithAMessageAndAReference(t *testing.T) {
+	ok := func(c *echo.Context) error { return c.NoContent(http.StatusOK) }
+	stampRef := func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c *echo.Context) error {
+			c.Set("request_id", "req-429")
+			return next(c)
+		}
+	}
+	e := echo.New()
+	e.Use(stampRef)
+	e.POST("/projects/:id/push", ok, RateLimitSyncPush(10, 1))
+	e.GET("/a", ok, RateLimitByIP(1, 1))
+	call := func(method, path string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, nil)
+		req.RemoteAddr = "198.51.100.9:50000"
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, req)
+		return rec
+	}
+	type envelope struct {
+		Error     string `json:"error"`
+		Message   string `json:"message"`
+		Reference string `json:"reference"`
+	}
+	for _, tc := range []struct {
+		method, path, retry, message string
+	}{
+		{http.MethodPost, "/projects/p1/push", "6", "This project has had too many pushes: at most 10 a minute, after a burst of 1. Wait 6 seconds and push again."},
+		{http.MethodGet, "/a", "60", "Too many requests from this client. Wait 60 seconds and try again."},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			require.Equal(t, http.StatusOK, call(tc.method, tc.path).Code)
+			rec := call(tc.method, tc.path)
+			require.Equal(t, http.StatusTooManyRequests, rec.Code)
+			assert.Equal(t, tc.retry, rec.Header().Get("Retry-After"))
+			var body envelope
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+			assert.True(t, strings.HasPrefix(body.Error, "rate limit exceeded"), body.Error)
+			assert.Equal(t, tc.message, body.Message)
+			assert.Equal(t, "req-429", body.Reference)
+		})
+	}
+}
+
 // TestDeviceFlowRateLimit proves every leg of the device flow draws on the
 // shared pre-auth per-IP bucket. Start alone was throttled once; verify and
 // poll are the two calls that turn a user code into a session, so leaving
