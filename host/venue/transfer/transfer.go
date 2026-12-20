@@ -330,7 +330,8 @@ func stageRecipeGovernance(ctx context.Context, app *host.App, proj *project.Pro
 	}
 	g := projector.Governance{Document: pushCtx.Governance, Settings: map[string]string(pushCtx.Settings)}
 	agreed := conn.GovernanceAgreement()
-	stage, err := app.StageGovernanceWrite(ctx, proj.Root, g, agreed)
+	at := governanceAt(proj.Root)
+	stage, err := app.StageGovernanceWrite(ctx, proj.Root, g, agreed, at)
 	if err != nil {
 		return stage, fmt.Errorf("stage the recipe's governance: %w", err)
 	}
@@ -342,7 +343,7 @@ func stageRecipeGovernance(ctx context.Context, app *host.App, proj *project.Pro
 		if _, err := app.PullProjectContext(ctx, proj.Root); err != nil {
 			return stage, fmt.Errorf("read the server's governance: %w", err)
 		}
-		if stage, err = app.StageGovernanceWrite(ctx, proj.Root, g, agreed); err != nil {
+		if stage, err = app.StageGovernanceWrite(ctx, proj.Root, g, agreed, at); err != nil {
 			return stage, fmt.Errorf("stage the recipe's governance: %w", err)
 		}
 	}
@@ -352,7 +353,27 @@ func stageRecipeGovernance(ctx context.Context, app *host.App, proj *project.Pro
 	return stage, nil
 }
 
-// ledgerObjects is a staged ledger push as the objects a push carries.
+// governanceAt reads the governance of a recipe's bytes as a push from root
+// computes it: the governance document and the project settings, with root
+// as the directory a flows_dir is relative to (host.GovernanceAt).
+func governanceAt(root string) host.GovernanceAt {
+	return func(_ context.Context, data []byte) (string, error) {
+		r, err := project.ParseRecipe(data)
+		if err != nil {
+			return "", err
+		}
+		doc, _, err := coreproject.EncodeGovernance(&r.KapiProject)
+		if err != nil {
+			return "", err
+		}
+		settings, err := r.ProjectSettings(root)
+		if err != nil {
+			return "", err
+		}
+		return projector.GovernanceDigest(doc, map[string]string(settings)), nil
+	}
+}
+
 // AgreeGovernanceAfterPull records the venue's governance head as agreed when
 // the recipe holds what that head holds. A pull reads the project's context
 // first, so the head is the venue's. Without the agreement, a checkout that
@@ -372,7 +393,7 @@ func AgreeGovernanceAfterPull(ctx context.Context, app *host.App, proj *project.
 		return fmt.Errorf("resolve the recipe's project settings: %w", err)
 	}
 	g := projector.Governance{Document: doc, Settings: map[string]string(settings)}
-	stage, err := app.StageGovernanceWrite(ctx, proj.Root, g, conn.GovernanceAgreement())
+	stage, err := app.StageGovernanceWrite(ctx, proj.Root, g, conn.GovernanceAgreement(), nil)
 	if err != nil {
 		return fmt.Errorf("compare the recipe's governance with the server's: %w", err)
 	}
@@ -382,6 +403,7 @@ func AgreeGovernanceAfterPull(ctx context.Context, app *host.App, proj *project.
 	return conn.RecordGovernanceAgreement(ctx, *stage.Agreement)
 }
 
+// ledgerObjects is a staged ledger push as the objects a push carries.
 func ledgerObjects(staged *workspace.StagedPush) []apiclient.ContextObjectWire {
 	if staged == nil {
 		return nil

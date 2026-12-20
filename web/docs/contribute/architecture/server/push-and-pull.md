@@ -151,7 +151,7 @@ push's **status** until the ingest is applied or a short time limit passes:
 | Decisions | The project's decision record | [Verdicts](#verdicts), [Block state and the decision record](../context/block-state-and-decisions.md) |
 | Edition writes | The origin of each translation: its source basis and its writer | [The review model](../surfaces/context-centric-review.md#a-push-carries-decisions-the-venue-settles-them) |
 | Terms | Ordinary concept edits, applied directly, and governed ones as one proposal for review | [Terms](../context/terms.md) |
-| Context operations | The log segments the server lacks, including any governance write, which carries the recipe's project settings (converge policy, `translate_after`, frozen languages, term rules) | [Context operations](../context/context-operations.md#governance-writes), [the context store and graph](../context/context-store-and-graph.md#hosted-venue-governance) |
+| Context operations | The log segments the server lacks, including any governance write, which carries the recipe's project settings (converge policy, `translate_after`, target and frozen languages, term rules) and the commit the recipe was read from | [Context operations](../context/context-operations.md#governance-writes), [the context store and graph](../context/context-store-and-graph.md#hosted-venue-governance) |
 | Expected ref | The governance components the checkout last observed | [Guards](#guards) |
 
 The server applies all parts in the push's transaction, or none of them. A
