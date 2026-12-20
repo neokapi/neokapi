@@ -64,7 +64,14 @@ context in force when the translation was produced
 ([Freshness and the composite ref](freshness.md)). An origin also stores how
 the target was made (the target's origin kind: `human`, `agent`, `memory`,
 `mt` or `ai`) and the path of the file the block sat in. An approval records
-both, so the memory keeps them after the block itself is deleted. One
+both, so the memory keeps them after the block itself is deleted.
+
+An entry also has a review history: every approval and rejection of the pair,
+with who decided, when, the note and the reason codes, the block and its file.
+The history is keyed by the entry id and is never removed with the entry, so a
+rejection that evicts a pair leaves the record of who rejected it. A decision
+delivered twice is recorded once. Reading one entry, or every entry for an
+export, returns its history; a lookup does not. One
 translation is one entry. Each path that learns it adds an origin to that entry instead of a
 second entry. Locales are stored in canonical BCP-47 form, so `nb_NO` and
 `nb-NO` find the same row.
@@ -200,8 +207,9 @@ reads the fingerprint from the target's own stamp or from the decision record.
 A server approval that promotes a translation into the memory writes the same
 two fields, and on its origin the target's origin kind and the item path. The
 `.kmb` bundle contains `point`, `unit` and each origin's fingerprint, target
-kind and item path, so a seed keeps its chain and its provenance on a round
-trip. Entries approved
+kind and item path, and the entry's review history, so a seed keeps its chain
+and its provenance on a round trip. A server approval or rejection whose
+revision matches the stored translation appends to the history. Entries approved
 before chains existed belong to no chain.
 
 ### One interface for producers {#one-interface-for-producers}

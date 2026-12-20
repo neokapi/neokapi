@@ -86,6 +86,19 @@ func entryToModel(e *Entry) memory.Entry {
 	for i := range e.Origins {
 		out.Origins = append(out.Origins, originToModel(&e.Origins[i]))
 	}
+	for _, d := range e.Decisions {
+		out.Decisions = append(out.Decisions, memory.Decision{
+			Locale:    model.LocaleID(d.Locale),
+			Action:    d.Action,
+			DecidedBy: d.DecidedBy,
+			DecidedAt: parseTime(d.DecidedAt),
+			Note:      d.Note,
+			Reasons:   d.Reasons,
+			Unit:      d.Unit,
+			ItemPath:  d.ItemPath,
+			ProjectID: d.ProjectID,
+		})
+	}
 	return out
 }
 

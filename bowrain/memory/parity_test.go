@@ -518,3 +518,61 @@ func TestOriginProvenanceParity(t *testing.T) {
 		})
 	}
 }
+
+// Both stores keep a pair's review history the same way: once per decision,
+// oldest first, attached by GetEntry and Entries, carried in on a write, and
+// kept after the entry is deleted.
+func TestDecisionHistoryParity(t *testing.T) {
+	stores := map[string]memory.Store{"sqlite": openParitySQLiteMemory(t)}
+	if pg, ok := maybePostgresMemory(t); ok {
+		stores["postgres"] = pg
+	}
+	at := time.Date(2026, 12, 20, 12, 0, 0, 123456789, time.UTC)
+	approved := memory.Decision{
+		Locale: "nb", Action: memory.DecisionApproved, DecidedBy: "ana",
+		DecidedAt: at, Unit: "u-1", ItemPath: "locales/en.json", ProjectID: "p1",
+	}
+	rejected := memory.Decision{
+		Locale: "nb", Action: memory.DecisionRejected, DecidedBy: "ben",
+		DecidedAt: at.Add(time.Hour), Note: "too formal", Reasons: []string{"style", "terms"},
+		Unit: "u-1", ItemPath: "locales/en.json", ProjectID: "p1",
+	}
+	want := func(d memory.Decision) memory.Decision {
+		d.DecidedAt = memory.DecisionTime(d.DecidedAt)
+		return d
+	}
+	for name, tm := range stores {
+		t.Run(name, func(t *testing.T) {
+			ctx := t.Context()
+			h, ok := tm.(memory.DecisionHistory)
+			require.True(t, ok, "the store keeps a decision history")
+
+			entry := versionAnswer("hist-1", "u-1", "", "Sign in", "Logg inn", "fp", at)
+			entry.Decisions = []memory.Decision{approved}
+			require.NoError(t, tm.Add(ctx, entry))
+
+			added, err := h.RecordDecision(ctx, "hist-1", rejected)
+			require.NoError(t, err)
+			assert.True(t, added)
+			added, err = h.RecordDecision(ctx, "hist-1", rejected)
+			require.NoError(t, err)
+			assert.False(t, added, "the same decision is recorded once")
+
+			got, ok, err := tm.GetEntry(ctx, "hist-1")
+			require.NoError(t, err)
+			require.True(t, ok)
+			assert.Equal(t, []memory.Decision{want(approved), want(rejected)}, got.Decisions)
+
+			all, err := tm.Entries(ctx)
+			require.NoError(t, err)
+			require.Len(t, all, 1)
+			assert.Len(t, all[0].Decisions, 2)
+
+			require.NoError(t, tm.Delete(ctx, "hist-1"))
+			history, err := h.Decisions(ctx, "hist-1")
+			require.NoError(t, err)
+			assert.Equal(t, []memory.Decision{want(approved), want(rejected)}, history,
+				"the history outlives the entry")
+		})
+	}
+}

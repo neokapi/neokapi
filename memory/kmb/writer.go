@@ -65,7 +65,19 @@ func canonicalize(f *File) {
 		e := &f.Entries[i]
 		sort.Slice(e.Entities, func(a, b int) bool { return e.Entities[a].PlaceholderID < e.Entities[b].PlaceholderID })
 		slices.SortStableFunc(e.Origins, compareOrigins)
+		slices.SortStableFunc(e.Decisions, compareDecisions)
 	}
+}
+
+// compareDecisions orders a history by time, then by the rest of its key.
+func compareDecisions(a, b Decision) int {
+	return cmp.Or(
+		strings.Compare(a.DecidedAt, b.DecidedAt),
+		strings.Compare(a.Locale, b.Locale),
+		strings.Compare(a.Unit, b.Unit),
+		strings.Compare(a.Action, b.Action),
+		strings.Compare(a.DecidedBy, b.DecidedBy),
+	)
 }
 
 // compareOrigins orders origins by session, source, key, reference, time added
@@ -104,6 +116,19 @@ func entryFromModel(e *memory.Entry) Entry {
 	}
 	for i := range e.Origins {
 		out.Origins = append(out.Origins, originFromModel(&e.Origins[i]))
+	}
+	for _, d := range e.Decisions {
+		out.Decisions = append(out.Decisions, Decision{
+			Locale:    string(d.Locale),
+			Action:    d.Action,
+			DecidedBy: d.DecidedBy,
+			DecidedAt: formatTime(d.DecidedAt),
+			Note:      d.Note,
+			Reasons:   d.Reasons,
+			Unit:      d.Unit,
+			ItemPath:  d.ItemPath,
+			ProjectID: d.ProjectID,
+		})
 	}
 	return out
 }

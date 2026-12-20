@@ -49,10 +49,26 @@ type Entry struct {
 	// as approved nowhere, for no block, which reads to the matcher as a corpus
 	// of ad-hoc additions and quietly disables the disambiguation both exist to
 	// provide.
-	Point   string `json:"point,omitempty"`
-	Unit    string `json:"unit,omitempty"`
-	Created string `json:"created,omitempty"`
-	Updated string `json:"updated,omitempty"`
+	Point string `json:"point,omitempty"`
+	Unit  string `json:"unit,omitempty"`
+	// Decisions is the pair's review history, oldest first.
+	Decisions []Decision `json:"decisions,omitempty"`
+	Created   string     `json:"created,omitempty"`
+	Updated   string     `json:"updated,omitempty"`
+}
+
+// Decision is the wire form of memory.Decision: one approval or rejection of
+// the pair.
+type Decision struct {
+	Locale    string   `json:"locale"`
+	Action    string   `json:"action"`
+	DecidedBy string   `json:"decidedBy,omitempty"`
+	DecidedAt string   `json:"decidedAt"`
+	Note      string   `json:"note,omitempty"`
+	Reasons   []string `json:"reasons,omitempty"`
+	Unit      string   `json:"unit,omitempty"`
+	ItemPath  string   `json:"itemPath,omitempty"`
+	ProjectID string   `json:"projectId,omitempty"`
 }
 
 // EntityMapping is the wire form of memory.EntityMapping: a named entity

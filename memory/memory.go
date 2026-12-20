@@ -160,9 +160,54 @@ type Entry struct {
 	// Empty for an entry bound to no block — a seed, an import, an ad-hoc
 	// addition — and for everything approved before the chain existed. Nothing
 	// backfills it; see the v5 migration.
-	Unit      string
+	Unit string
+	// Decisions is the review history of the pair: every approval and
+	// rejection recorded against this entry's id, oldest first. GetEntry and
+	// Entries fill it; a lookup leaves it empty. A write records the decisions
+	// it carries and removes none, so the history outlives both the block it
+	// was decided on and the entry itself (see DecisionHistory).
+	Decisions []Decision
 	CreatedAt time.Time
 	UpdatedAt time.Time
+}
+
+// Decision actions.
+const (
+	DecisionApproved = "approved"
+	DecisionRejected = "rejected"
+)
+
+// Decision is one review verdict on a content-memory pair: who approved or
+// rejected the translation, when, and what they wrote with it.
+type Decision struct {
+	// Locale is the target locale the verdict is about.
+	Locale model.LocaleID
+	// Action is DecisionApproved or DecisionRejected.
+	Action    string
+	DecidedBy string
+	DecidedAt time.Time
+	// Note is what the person wrote with the decision.
+	Note string
+	// Reasons are the reason codes chosen for a rejection, sorted.
+	Reasons []string
+	// Unit is the block the decision was made on, as the decision names it.
+	Unit string
+	// ItemPath is the file that block sat in.
+	ItemPath  string
+	ProjectID string
+}
+
+// DecisionHistory is a store that keeps the review history of its pairs.
+// The history is keyed by entry id and is never removed with the entry, so a
+// rejection that evicts a pair still leaves the record of who rejected it.
+type DecisionHistory interface {
+	// RecordDecision appends d to the history of entryID. A decision with the
+	// same locale, unit, action, decider and instant is recorded once; the
+	// result reports whether this call recorded it.
+	RecordDecision(ctx context.Context, entryID string, d Decision) (bool, error)
+	// Decisions returns the history of entryID, oldest first, whether or not
+	// the store still holds the entry.
+	Decisions(ctx context.Context, entryID string) ([]Decision, error)
 }
 
 // Variant returns the Run sequence for a given locale, or nil if not

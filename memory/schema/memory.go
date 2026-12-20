@@ -205,6 +205,30 @@ var (
 			{Name: "idx_origins_session", PGName: "idx_tm_origin_session", Cols: []string{"session_id"}},
 		},
 	}
+
+	// memoryEntryDecisions is the review history of a pair: one row per
+	// approval or rejection, keyed by the content-derived entry id. It has no
+	// foreign key to the entries table on purpose. A rejection can evict the
+	// entry, and the record of who rejected it stays.
+	//
+	// The primary key makes a repeated delivery of the same decision a no-op.
+	memoryEntryDecisions = sq.Table{
+		Name:        "memory_entry_decisions",
+		Partitioned: true,
+		Columns: []sq.Column{
+			{Name: "entry_id", SQLite: "TEXT NOT NULL", PG: "TEXT NOT NULL"},
+			{Name: "locale", SQLite: "TEXT NOT NULL", PG: "TEXT NOT NULL"},
+			{Name: "unit", SQLite: "TEXT NOT NULL DEFAULT ''", PG: "TEXT NOT NULL DEFAULT ''"},
+			{Name: "action", SQLite: "TEXT NOT NULL", PG: "TEXT NOT NULL"},
+			{Name: "decided_by", SQLite: "TEXT NOT NULL DEFAULT ''", PG: "TEXT NOT NULL DEFAULT ''"},
+			{Name: "decided_at", SQLite: "TEXT NOT NULL", PG: "TIMESTAMPTZ NOT NULL"},
+			{Name: "note", SQLite: "TEXT NOT NULL DEFAULT ''", PG: "TEXT NOT NULL DEFAULT ''"},
+			{Name: "reasons", SQLite: "TEXT NOT NULL DEFAULT '[]'", PG: "JSONB NOT NULL DEFAULT '[]'::jsonb"},
+			{Name: "item_path", SQLite: "TEXT NOT NULL DEFAULT ''", PG: "TEXT NOT NULL DEFAULT ''"},
+			{Name: "project_id", SQLite: "TEXT NOT NULL DEFAULT ''", PG: "TEXT NOT NULL DEFAULT ''"},
+		},
+		PK: []string{"entry_id", "locale", "unit", "action", "decided_by", "decided_at"},
+	}
 )
 
 // ftsSearchBlock is the SQLite word-search virtual table. The tokenizer is
@@ -336,6 +360,12 @@ func RenderMemorySQLiteV9() string {
 		memoryEntryOrigins.AddColumn(sq.SQLite, o, "item_path") + "\t\t"
 }
 
+// RenderMemorySQLiteV10 renders the v10 SQLite migration: the review
+// history of each pair.
+func RenderMemorySQLiteV10() string {
+	return "\n" + memoryEntryDecisions.Create(sq.SQLite, sq.Opt{IfNotExists: true}) + "\t\t"
+}
+
 // RenderMemorySQLiteV6 renders the v6 SQLite migration: a stable integer key
 // on every variant, shared as the rowid of its two FTS5 index rows.
 //
@@ -465,6 +495,12 @@ func RenderMemoryPostgresOriginProvenance(tenantColumn string) string {
 	o := sq.Opt{TenantColumn: tenantColumn, IfNotExists: true}
 	return memoryEntryOrigins.AddColumn(sq.Postgres, o, "target_kind") +
 		memoryEntryOrigins.AddColumn(sq.Postgres, o, "item_path")
+}
+
+// RenderMemoryPostgresDecisions renders the Postgres migration that keeps the
+// review history of each pair.
+func RenderMemoryPostgresDecisions(tenantColumn string) string {
+	return memoryEntryDecisions.Create(sq.Postgres, sq.Opt{TenantColumn: tenantColumn, IfNotExists: true})
 }
 
 // RenderMemoryPostgresVersionChain renders the Postgres migration that lets the

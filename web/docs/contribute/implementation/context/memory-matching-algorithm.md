@@ -27,6 +27,7 @@ type Entry struct {
     Note        string
     Point       string                         // where this answer was approved
     Unit        string                         // the block this answer was approved for
+    Decisions   []Decision                     // the review history, oldest first
     CreatedAt   time.Time
     UpdatedAt   time.Time
 }
@@ -42,6 +43,23 @@ the file the block sat in. A server approval takes the kind from the stored
 translation's origin; the local absorber takes it from the target's origin or,
 when the file carries none, from the flow's write in the block history. Both
 are empty when the writer did not know them.
+
+**Review history.** Each `Decision` holds the locale, the action (`approved` or
+`rejected`), who decided and when, the note, the sorted reason codes, the unit,
+the item path and the project. Both stores keep the history in
+`memory_entry_decisions`, keyed by entry id with no foreign key to the entry,
+and implement `memory.DecisionHistory`: `RecordDecision` appends, and
+`Decisions` reads it whether or not the entry still exists. The primary key
+(entry, locale, unit, action, decider, instant) makes a repeated delivery a
+no-op. The instant is kept in UTC to the microsecond (`memory.DecisionTime`), so
+a decision is the same row in SQLite and PostgreSQL. A write that carries
+`Decisions` records them and removes none. `GetEntry` and `Entries` attach the
+history; lookups do not, so the matcher pays nothing for it.
+
+Server promotion (`PromoteDecisionsToMemory`) records an approval or a
+rejection once its revision matches the stored translation, before it promotes
+or evicts the pair. The local absorber records no history: a local project's
+decisions are already in its own decision record.
 
 **Copies.** The in-memory store takes ownership of an entry when you write it,
 and each read returns an independent copy of the entry and its metadata. The
@@ -249,7 +267,7 @@ caches one result per unit for a run, because a run has one point and one
 governing fingerprint.
 
 The `.kmb` bundle contains `point`, `unit` and each origin's `contextFp`,
-`targetKind` and `itemPath`.
+`targetKind` and `itemPath`, and each entry's `decisions`.
 Compiling a bundle into the store also writes each entry's fingerprint onto the
 record row for the entry's unit, when that row has no fingerprint and is about
 that translation. The absorber that runs after the compile then finds the
@@ -358,6 +376,7 @@ are in the code. The store is the `memory/` package.
 | --- | --- |
 | The entry's point, unit and fingerprint | `Point`, `Entry.Unit` and each origin's `ContextFingerprint` |
 | How an approved target was made, and its file | each origin's `TargetKind` and `ItemPath`; columns `target_kind` and `item_path` on `tm_entry_origins` |
+| A pair's review history | `Entry.Decisions`, `memory.DecisionHistory`; table `memory_entry_decisions` |
 | The cosmetic key | `edit.WordsKey` in the edit classifier, `core/edit` |
 | A block's history key | `model.Block.ChainKey` |
 | A version chain | `memory.VersionReader.Versions` |

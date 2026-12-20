@@ -208,6 +208,13 @@
         "multilingual content memory schema with per-variant match keys and import sessions"
       ]
     },
+    "10": {
+      "description": "the review history of each content memory pair",
+      "identity": "7715580c3f706c06af238d8b300cb7b3",
+      "names": [
+        "the review history of each content memory pair"
+      ]
+    },
     "2": {
       "description": "add concept_id to entity mappings for terms cross-reference",
       "identity": "32e7c43d165c2a7ac47e4f5c87620fea",
