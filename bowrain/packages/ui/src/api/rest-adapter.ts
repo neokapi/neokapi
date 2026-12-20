@@ -1868,7 +1868,7 @@ export class RestApiAdapter implements ApiAdapter {
     projectId: string,
     opts: RestorePointOptions,
   ): Promise<{ restored: number }> {
-    return this.fetchJSON(`${this.projectEp(workspaceSlug, projectId)}/restore`, {
+    return this.fetchJSON(`${this.projectEp(workspaceSlug, projectId)}/restore-to-point`, {
       method: "POST",
       body: JSON.stringify(opts),
     });

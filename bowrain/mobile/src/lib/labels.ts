@@ -228,6 +228,7 @@ const STANDINGS: Phrases = {
   shippable: () => t("Ready"),
   pending: () => t("In progress"),
   parked: () => t("Ready for review"),
+  needs_person: () => t("Needs a person"),
   stopped: () => t("Stopped"),
 };
 
@@ -473,6 +474,7 @@ export function feedKindLabel(kind: string): string {
 const FEED_STATES: Phrases = {
   converged: () => t("converged"),
   parked: () => t("waiting for review"),
+  needs_person: () => t("needs a person"),
   stopped: () => t("stopped"),
   failed: () => t("failed"),
   canceled: () => t("canceled"),

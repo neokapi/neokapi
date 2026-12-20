@@ -255,7 +255,7 @@ func (s *Server) HandleUpdateConnector(c *echo.Context) error {
 	existing, err := s.ConnectorConfigStore.Get(c.Request().Context(), wsID, id)
 	if err != nil {
 		if errors.Is(err, bstore.ErrConnectorConfigNotFound) {
-			return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+			return c.JSON(http.StatusNotFound, ErrorResponse{Error: "connector not found"})
 		}
 		return serverErr(c, err)
 	}
@@ -351,7 +351,7 @@ func (s *Server) HandleRemoveConnector(c *echo.Context) error {
 		_ = s.Services.Connector.RemoveConnector(wsID, id)
 		if err := s.ConnectorConfigStore.Delete(c.Request().Context(), wsID, id); err != nil {
 			if errors.Is(err, bstore.ErrConnectorConfigNotFound) {
-				return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+				return c.JSON(http.StatusNotFound, ErrorResponse{Error: "connector not found"})
 			}
 			return serverErr(c, err)
 		}
@@ -360,7 +360,7 @@ func (s *Server) HandleRemoveConnector(c *echo.Context) error {
 
 	// Live-only path (desktop/in-memory): the in-memory instance is authoritative.
 	if err := s.Services.Connector.RemoveConnector(wsID, id); err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "connector", service.ErrConnectorNotFound)
 	}
 	return c.NoContent(http.StatusNoContent)
 }
@@ -385,6 +385,9 @@ func (s *Server) HandleFetch(c *echo.Context) error {
 	var req FetchRequest
 	if err := c.Bind(&req); err != nil {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+	}
+	if req.ProjectID == "" {
+		return apiErr(c, http.StatusBadRequest, "project_id is required")
 	}
 
 	wsID, _ := c.Get("workspace_id").(string)
@@ -422,6 +425,9 @@ func (s *Server) HandlePublish(c *echo.Context) error {
 	var req PublishRequest
 	if err := c.Bind(&req); err != nil {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+	}
+	if req.ProjectID == "" {
+		return apiErr(c, http.StatusBadRequest, "project_id is required")
 	}
 
 	wsID, _ := c.Get("workspace_id").(string)
@@ -639,6 +645,9 @@ type contentListResponse struct {
 // not scope the listing: a connector's content set is connector-wide, not
 // per-project.
 func (s *Server) HandleConnectorContent(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.Services == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "store not configured"})
 	}
@@ -649,7 +658,7 @@ func (s *Server) HandleConnectorContent(c *echo.Context) error {
 	}
 	if err != nil {
 		if errors.Is(err, service.ErrConnectorNotFound) {
-			return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+			return c.JSON(http.StatusNotFound, ErrorResponse{Error: "connector not found"})
 		}
 		return serverErr(c, err)
 	}

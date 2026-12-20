@@ -15,6 +15,7 @@ on:
     paths:
       - "bowrain/apps/pulse/**"
       - "bowrain/packages/ui/**"
+      - "bowrain/docker/bowrain-pulse/**"
 
 permissions:
   contents: read

@@ -54,6 +54,11 @@ function triggerLabel(trigger: string): string {
 
 // Display labels for a locale's ship verdict; the wire value `parked` reads as
 // "waiting for review".
+// What a run's failing count covers: translations that fail their checks, in
+// the languages the run found fully translated.
+const FAILING_SCOPE =
+  "Translations that fail their checks, in languages where every text has a translation";
+
 const localeStateLabel: Record<string, string> = {
   shippable: "shippable",
   pending: "pending",
@@ -229,7 +234,10 @@ export function ConvergenceRunsList({
                   <TableCell className="text-xs text-muted-foreground">
                     {localeSummary(run)}
                     {run.failing_checks ? (
-                      <span className="text-destructive"> · {run.failing_checks} failing</span>
+                      <span className="text-destructive" title={FAILING_SCOPE}>
+                        {" · "}
+                        {run.failing_checks} failing checks
+                      </span>
                     ) : null}
                   </TableCell>
                   <TableCell className="text-[11px] text-muted-foreground">

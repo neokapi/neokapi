@@ -37,11 +37,11 @@ func (f *fakeMembership) Authorize(_ context.Context, c Call) (principal.Princip
 	return p, nil
 }
 
-func (f *fakeMembership) IsMember(_ context.Context, ws, uid string) bool {
+func (f *fakeMembership) IsMember(_ context.Context, ws, uid, _ string) bool {
 	return f.members[ws+"/"+uid]
 }
 
-func (f *fakeMembership) MemberWorkspaces(_ context.Context, uid string) ([]string, error) {
+func (f *fakeMembership) MemberWorkspaces(_ context.Context, uid, _ string) ([]string, error) {
 	var out []string
 	for key, member := range f.members {
 		ws, u, _ := strings.Cut(key, "/")

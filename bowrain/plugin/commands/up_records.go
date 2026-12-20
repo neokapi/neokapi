@@ -78,6 +78,11 @@ func emitContext(cmd *cobra.Command, stream *output.NDJSONStream, exchange *conn
 // embedded caller reads the result out of this record, so a field kept beside
 // the type would never reach it.
 func writeServerUpResult(cmd *cobra.Command, stream *output.NDJSONStream, out cli.ConvergeOutput, run *apiclient.ConvergenceRun, watch watchOutcome, unwritten []connector.UnwrittenEdition) error {
+	// The server's reason a run stopped short, so the result says why rather
+	// than reading every stop as work waiting for review.
+	if run != nil && out.StallReason == "" {
+		out.StallReason = run.StallReason
+	}
 	if !flagBool(cmd, "json") {
 		if err := out.FormatText(cmd.OutOrStdout()); err != nil {
 			return err

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/neokapi/neokapi/core/venue"
+	apiclient "github.com/neokapi/neokapi/host/venue/client"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -62,6 +63,7 @@ func TestSyncPushInit_ContentModelEpoch(t *testing.T) {
 		rec := epochInit(t, srv, authHeader, pid, "main", venue.ContentModelEpoch-1, false)
 		assert.Equal(t, http.StatusConflict, rec.Code)
 		assert.Contains(t, rec.Body.String(), "newer kapi")
+		assert.Equal(t, apiclient.PushContentModelNewerCode, pushRefusalCode(t, rec.Body.Bytes()))
 		assert.Contains(t, rec.Body.String(), "push --force",
 			"a refusal has to say how to proceed deliberately")
 	})

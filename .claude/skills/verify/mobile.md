@@ -112,7 +112,7 @@ here and nowhere else: no CI job runs them. With the stack and Metro up, from
 `bowrain/mobile`:
 
 ```bash
-maestro --device "$SIM" test $(node e2e/seed.mjs) e2e/   # 6 flows, 7 min
+maestro --device "$SIM" test $(node e2e/seed.mjs) e2e/   # 7 flows, 9 min
 ```
 
 `e2e/seed.mjs` makes a project in the test user's workspace whose strings a
@@ -122,6 +122,16 @@ own translation, which is why a second account writes them. It signs both in
 through the local stack's device flow and refuses any server but a local one.
 Each flow starts from a clean install (`e2e/subflows/launch.yaml`) and signs
 in through the real Keycloak. Record each flow's result line.
+
+Both `e2e/seed.mjs` and the flows sign in to `http://localhost:8080` unless
+`SERVER_URL` names another server. For a stack on other ports, pass that
+server to both. Otherwise the seed fills one stack while the app signs in to
+another, which has no seeded project, and the deck flows fail:
+
+```bash
+URL=http://localhost:18080
+maestro --device "$SIM" test $(SERVER_URL=$URL node e2e/seed.mjs) -e SERVER_URL=$URL e2e/
+```
 
 Leave the source alone while the flows run. An edit, or a `vp check --fix`
 that reformats a file in the bundle, makes Metro push a Fast Refresh, and a
