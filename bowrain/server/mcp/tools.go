@@ -48,7 +48,7 @@ type checkVocabularyOutput struct {
 }
 
 func (s *MCPServer) handleCheckVocabulary(ctx context.Context, req *mcp.CallToolRequest, input checkVocabularyInput) (*mcp.CallToolResult, checkVocabularyOutput, error) {
-	profile, err := s.workspaceProfile(ctx, input.WorkspaceID, callerID(req), input.ProfileID)
+	ctx, profile, err := s.workspaceProfile(ctx, toolCall(req, "check_vocabulary"), input.WorkspaceID, input.ProfileID)
 	if err != nil {
 		return nil, checkVocabularyOutput{}, err
 	}
@@ -89,6 +89,10 @@ type profileSummary struct {
 }
 
 func (s *MCPServer) handleListProfiles(ctx context.Context, req *mcp.CallToolRequest, input listProfilesInput) (*mcp.CallToolResult, listProfilesOutput, error) {
+	ctx, err := s.authorizeWorkspace(ctx, toolCall(req, "list_profiles"), input.WorkspaceID)
+	if err != nil {
+		return nil, listProfilesOutput{}, err
+	}
 	profiles, err := s.voiceStore.ListProfiles(ctx, input.WorkspaceID)
 	if err != nil {
 		return nil, listProfilesOutput{}, fmt.Errorf("list profiles: %w", err)
@@ -122,7 +126,7 @@ type getVoiceGuideOutput struct {
 }
 
 func (s *MCPServer) handleGetVoiceGuide(ctx context.Context, req *mcp.CallToolRequest, input getVoiceGuideInput) (*mcp.CallToolResult, getVoiceGuideOutput, error) {
-	profile, err := s.workspaceProfile(ctx, input.WorkspaceID, callerID(req), input.ProfileID)
+	_, profile, err := s.workspaceProfile(ctx, toolCall(req, "get_voice_guide"), input.WorkspaceID, input.ProfileID)
 	if err != nil {
 		return nil, getVoiceGuideOutput{}, err
 	}

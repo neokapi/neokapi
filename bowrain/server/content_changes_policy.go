@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/neokapi/neokapi/bowrain/changes"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
@@ -22,26 +23,22 @@ type changeSender struct {
 	allows func(perm platauth.Permission, locale string) bool
 }
 
-// streamPolicy is the server's change.Policy: the role permissions the sender
-// holds (RBAC, with the language scope), the access state of each block
-// (ABAC), and the rules every surface holds an agent to. The kapi host holds a
-// change set to the same rules for an agent; the permissions are the server's.
+// streamPolicy is the server's change.Policy: the sender's role permissions
+// with their language scope, each block's access state, and the rules every
+// surface holds an agent to.
 //
 //   - A translation needs translate for its language, the source needs edit
-//     source, and a source a connector syncs is edited at the connector.
-//   - A block held as restricted takes an edit from its owner or a reviewer of
-//     the language; a published block from a project manager.
-//   - decide establish needs review for the language; reject and withdraw
-//     need translate, and moving an established translation needs review
-//     (checked when the decision is prepared, where the status is known).
-//   - A note sits on a block's own edition. Anyone who may read the content
-//     adds one; its author or a project manager rewrites or removes it. An
-//     entity is marked with edit source.
-//   - An agent sends neither gate report, if_match "*", nor a decision other
-//     than prereview, which records a pre-review and takes translate for the
-//     language. A pre-review is an agent's: the review queue shows it as AI
-//     advice, so a person sends establish, reject or withdraw instead. Only a
-//     tool records provenance, and a tool records no decision.
+//     source, and a synced source is edited at its connector.
+//   - A restricted block takes an edit from its owner or a reviewer of the
+//     language; a published block from a project manager.
+//   - decide establish needs review; reject and withdraw need translate.
+//   - Anyone who may read the content adds a note; its author or a project
+//     manager rewrites or removes it. An entity is marked with edit source.
+//   - An agent sends no gate report, no if_match "*", and no decision but
+//     prereview, which takes translate. Only a tool records provenance, and a
+//     tool records no decision.
+//   - A tool running a flow on someone's behalf (onBehalf) writes only what
+//     that person may write.
 type streamPolicy struct {
 	ctx    context.Context //nolint:containedctx // the policy answers within one request
 	s      *Server
@@ -51,6 +48,9 @@ type streamPolicy struct {
 	sender changeSender
 	rows   *rowLookup
 	synced map[string]*change.Error
+	// onBehalf holds a tool's writes to the sender's permissions: the tool
+	// runs a flow someone asked for, so it may write only what they may.
+	onBehalf bool
 }
 
 var _ change.Policy = (*streamPolicy)(nil)
@@ -87,8 +87,24 @@ func (p *streamPolicy) Permit(actor change.Actor, set *change.Set, op change.Op)
 		if decide != nil {
 			return notPermittedTo("a tool", "decide", "a review decision is a person's")
 		}
-		// The server's own job: the request that started it was authorized.
-		return nil
+		if !p.onBehalf {
+			// The server's own job: the request that started it was
+			// authorized.
+			return nil
+		}
+		if op.Kind == change.KindProvenance {
+			locale, source := p.editionLocale(op.At.Edition)
+			var err *change.Error
+			if source {
+				err = p.need(platauth.PermEditSource, "", "edit the source")
+			} else {
+				err = p.need(platauth.PermTranslate, locale, "translate into "+string(locale))
+			}
+			if err != nil {
+				return err
+			}
+			return p.access(op, locale)
+		}
 	}
 	switch op.Kind {
 	case change.KindTerm, change.KindMemory, change.KindRecipe:
@@ -137,6 +153,36 @@ func (p *streamPolicy) editionLocale(k model.EditionKey) (model.LocaleID, bool) 
 		return src, true
 	}
 	return k.Locale, false
+}
+
+// permitMeta judges what a tool's pass writes to a block beyond its content,
+// as Permit judges the operations that write the same: an edition's status
+// as a write to that edition, and the block's annotations and properties as
+// a write to its source.
+func (p *streamPolicy) permitMeta(doc, block string, m changes.BlockMeta) *change.Error {
+	at := change.Op{At: change.Ref{Doc: doc, Block: block}}
+	for k := range m.Statuses {
+		locale, source := p.editionLocale(k)
+		var err *change.Error
+		if source {
+			err = p.need(platauth.PermEditSource, "", "edit the source")
+		} else {
+			err = p.need(platauth.PermTranslate, locale, "translate into "+string(locale))
+		}
+		if err == nil {
+			err = p.access(at, locale)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	if len(m.Annotations) > 0 || len(m.Unannotated) > 0 || len(m.Set) > 0 || len(m.Removed) > 0 {
+		if err := p.need(platauth.PermEditSource, "", "edit the source"); err != nil {
+			return err
+		}
+		return p.access(at, p.proj.DefaultSourceLanguage)
+	}
+	return nil
 }
 
 // need refuses the operation unless the sender holds perm, for locale when it

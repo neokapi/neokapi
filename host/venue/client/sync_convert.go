@@ -349,7 +349,7 @@ func syncRunsToModel(runs []SyncRun) []model.Run {
 type syncRunBuilder struct{}
 
 func (syncRunBuilder) Text(t *model.TextRun) SyncRun {
-	return SyncRun{Text: &SyncTextRun{Text: t.Text}}
+	return SyncRun{Text: &SyncTextRun{Text: t.Text, NoTranslate: t.NoTranslate}}
 }
 
 func (syncRunBuilder) Ph(p *model.PlaceholderRun) SyncRun {
@@ -397,7 +397,7 @@ type syncRunParser struct{}
 
 func (syncRunParser) Text(r SyncRun) (*model.TextRun, bool) {
 	if r.Text != nil {
-		return &model.TextRun{Text: r.Text.Text}, true
+		return &model.TextRun{Text: r.Text.Text, NoTranslate: r.Text.NoTranslate}, true
 	}
 	return nil, false
 }

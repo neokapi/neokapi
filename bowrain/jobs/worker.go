@@ -789,7 +789,14 @@ func emitLog(deps *WorkerDeps, stepID, level, message string, data map[string]st
 	}
 }
 
+// errNoItem refuses a translation job that names no item and no block. Its
+// read would be every block of the stream in one query, which no bound limits.
+var errNoItem = errors.New("the translation job names no item")
+
 func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *TranslationJob, epoch int64) error {
+	if job.ItemName == "" && job.RedraftBlock == "" {
+		return errNoItem
+	}
 	// Lease heartbeat: while we translate, periodically refresh updated_at so a
 	// slow-but-live job is never swept as stale (the primary defense against a
 	// duplicate run). Runs until the function returns; a lost lease is caught
@@ -855,15 +862,26 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 	olderPromptBelow := OlderPromptRedraftBelow(proj.Properties)
 	unitByBlockID := make(map[string]*venue.StoredBlock, len(storedBlocks))
 	owed := make([]*venue.StoredBlock, 0, len(storedBlocks))
+	// The blocks owed a draft for a reason other than their source: a failed
+	// recheck, an older prompt, a draft that changed protected text. They are
+	// no content-memory candidates, which would hand back what they hold, and
+	// go to the translator as they are.
+	redrafts := map[string]bool{}
 	for _, sb := range storedBlocks {
-		if sb == nil || sb.Block == nil {
+		// A block with no translatable text never holds a target, so the
+		// ledger would read it as owed on every job, and the translator
+		// skips it.
+		if sb == nil || sb.Block == nil || !sb.Block.Translatable {
 			continue
 		}
 		// A re-draft is a person's request for a new draft of a block whose
 		// decision may say it owes none.
-		if job.RedraftBlock == "" && !ledger.needsDraft(sb, tgtLocale) && !recheck.owes(ctx, sb) &&
-			!madeWithOlderPrompt(sb.Block, tgtLocale, olderPromptBelow) {
-			continue
+		if job.RedraftBlock == "" && !ledger.needsDraft(sb, tgtLocale) {
+			if !recheck.owes(ctx, sb) && !madeWithOlderPrompt(sb.Block, tgtLocale, olderPromptBelow) &&
+				!ChangedProtectedText(sb.Block, tgtLocale) {
+				continue
+			}
+			redrafts[sb.Block.ID] = true
 		}
 		unitByBlockID[sb.Block.ID] = sb
 		owed = append(owed, sb)
@@ -904,6 +922,14 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 	// recorded before the recycle pass and the translate tool change it.
 	producer := changes.NewProducer(deps.ContentStore, proj, jobStream, nil, deps.publishChange)
 	producer.Read(storedBlocks)
+	// A re-draft cleared for review permission may replace the approved
+	// wording of the one edition it names, at translated at most. Any other
+	// re-draft keeps an approved translation, as every tool draft does.
+	if job.RedraftBlock != "" && job.RedraftCleared {
+		if k, err := model.ParseEditionKey(job.RedraftEdition); err == nil && k.Locale != "" {
+			producer.Redraft(job.RedraftBlock, k)
+		}
+	}
 
 	totalBlocks := len(storedBlocks)
 	if err := deps.JobStore.UpdateJobProgress(ctx, job.ID, epoch, 0, totalBlocks); err != nil {
@@ -958,9 +984,9 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 			// only genuinely-new segments cost credits. StoredBlock carries more
 			// than the Block, so re-query the remainder by ID to keep the slice
 			// shape (StoredBlock) the chunk loop expects.
-			// The targets a failed recheck owes are no recycle candidates:
-			// they go to the translator as they are.
-			storedBlocks = append(filterStoredByRemainder(storedBlocks, res.remainder), recheck.only(storedBlocks)...)
+			// The redrafts are no recycle candidates: they go to the
+			// translator as they are.
+			storedBlocks = append(filterStoredByRemainder(storedBlocks, res.remainder), onlyRedrafts(storedBlocks, redrafts)...)
 			totalBlocks = len(storedBlocks)
 		}
 	}
