@@ -95,10 +95,19 @@ CREATE INDEX idx_workspace_ops_subject ON workspace_ops(project, subject, seq) W
 CREATE INDEX IF NOT EXISTS idx_workspace_ops_project_kind ON workspace_ops(project, kind, seq);`,
 }, {
 	// The operations that record what a project's venue sent (Op.Received),
-	// which no push carries.
+	// which no push carries. The operations a log already holds are marked
+	// from the origin their payload records: a write whose origin is a pull,
+	// and a decision whose entry came from the venue. An edit large enough to
+	// sit in a blob keeps its origin there, and stays unmarked.
 	Version:     6,
 	Description: "operations a venue sent",
-	SQL:         `ALTER TABLE workspace_ops ADD COLUMN received INTEGER NOT NULL DEFAULT 0;`,
+	SQL: `
+ALTER TABLE workspace_ops ADD COLUMN received INTEGER NOT NULL DEFAULT 0;
+UPDATE workspace_ops SET received = 1
+WHERE json_valid(CAST(payload AS TEXT))
+  AND (json_extract(CAST(payload AS TEXT), '$.origin.by') = 'pull'
+    OR (kind = 'decision.record'
+      AND json_extract(CAST(payload AS TEXT), '$.steps[0].entries[0].origin') = 'venue'));`,
 }}
 
 // LocalBackend keeps a workspace as a directory of SQLite files on this

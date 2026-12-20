@@ -758,7 +758,10 @@ insert that records the operation, when it is a `decision.record` whose entry
 came from a venue (`state.OriginVenue`), or any write whose origin is `pull`
 (`projector.OriginPull`): a translation a pull wrote to its file, or terms it
 copied from the venue. The flag stays with the row in this log and is not
-written into a segment. The operation replays like any other.
+written into a segment. The operation replays like any other. The migration
+that adds the column marks the operations a log already holds from the origin
+in each payload. An edit stored in a blob keeps its origin in the blob and is
+not marked.
 
 A rule widened to the whole workspace still [travels with the project](https://github.com/neokapi/neokapi/blob/main/core/projector/sync_rules_test.go)
 where its `rules.write` was recorded. A checkpoint includes those rules too.
