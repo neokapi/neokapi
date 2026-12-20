@@ -138,3 +138,19 @@ func unavailableErr(c *echo.Context, err error) (error, bool) {
 	})
 	return errAnswered, true
 }
+
+// notFoundOr answers 404 "<what> not found" when err says the row the request
+// names does not exist, and serverErr otherwise. The stores wrap sql.ErrNoRows
+// for a missing row; missing names any other sentinel that means the same. The
+// store's own wording, SQL text included, never reaches the body.
+func notFoundOr(c *echo.Context, err error, what string, missing ...error) error {
+	if errors.Is(err, sql.ErrNoRows) || errors.Is(err, errNoProject) || errors.Is(err, platstore.ErrNoContextProject) {
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: what + " not found"})
+	}
+	for _, m := range missing {
+		if errors.Is(err, m) {
+			return c.JSON(http.StatusNotFound, ErrorResponse{Error: what + " not found"})
+		}
+	}
+	return serverErr(c, err)
+}

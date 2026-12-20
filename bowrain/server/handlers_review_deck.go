@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/labstack/echo/v5"
@@ -90,9 +91,10 @@ type deckCard struct {
 	VoiceScore           *int                 `json:"voice_score,omitempty"`
 	VoiceBar             *int                 `json:"voice_bar,omitempty"`
 	Notes                []deckNote           `json:"notes"`
-	// OwnWork is a translation the caller wrote: its last writer, or a
-	// person credited with writing its wording in another file
-	// (store.TargetCredit).
+	// OwnWork is a translation the caller wrote by hand: its last writer,
+	// or a person credited with writing its wording in another file
+	// (store.TargetCredit). Work they directed is not: they may review it
+	// (a self-review in a team).
 	OwnWork bool `json:"own_work"`
 	// WrittenBy names the member the block history last records writing the
 	// translation. CoAuthored says an agent or an AI model co-authored it,
@@ -103,6 +105,10 @@ type deckCard struct {
 	CoAuthored bool   `json:"co_authored,omitempty"`
 	CoAuthor   string `json:"co_author,omitempty"`
 	Mine       bool   `json:"mine,omitempty"`
+	// SelfReview is the self-review of the translation at its current
+	// wording: the member who directed the work checked it, and a peer's
+	// approval decides it.
+	SelfReview *deckSelfReview `json:"self_review,omitempty"`
 
 	Group  reviewdeck.DeckGroup `json:"group"`
 	Reason string               `json:"reason"`
@@ -195,8 +201,12 @@ func (s *Server) deckPolicy() reviewdeck.DeckPolicy {
 }
 
 // deckPolicyKey names a policy in the facts computed under it.
+//
+// checks names the checks a translation is held to. Facts computed under
+// other checks are not fresh, so a change to them changes the key, and every
+// deck classifies its translations again.
 func deckPolicyKey(p reviewdeck.DeckPolicy) string {
-	return fmt.Sprintf("long=%d;fast=%d", p.LongSourceChars, p.FastMinScore)
+	return fmt.Sprintf("long=%d;fast=%d;checks=point", p.LongSourceChars, p.FastMinScore)
 }
 
 // deckRank is a group's place in deck order. A card set aside
@@ -247,7 +257,7 @@ func (s *Server) HandleGetReviewDeck(c *echo.Context) error {
 	stream := streamParam(c)
 	proj, err := s.ContentStore.GetProject(ctx, pid)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "project")
 	}
 	policy := s.deckPolicy()
 	scope, pi, err := s.involvementScopeOf(ctx, proj, stream)
@@ -256,6 +266,8 @@ func (s *Server) HandleGetReviewDeck(c *echo.Context) error {
 	}
 	q := store.ReviewDeckQuery{ProjectID: pid, Stream: stream, Locale: loc, Policy: deckPolicyKey(policy)}
 	scope.apply(&q)
+	// What the caller self-reviewed waits for a peer, not for them.
+	q.SelfReviewedBy, _ = c.Get("user_id").(string)
 	if c.QueryParams().Has("collection") {
 		scope := strings.TrimSpace(c.QueryParam("collection"))
 		q.CollectionID = &scope
@@ -363,6 +375,7 @@ func (s *Server) classifyDeck(ctx context.Context, wsID string, decks store.Revi
 		gate   *termGate
 		scored map[string]scoredBlock
 	)
+	points := s.newPointChecks(ctx, proj, q.Stream)
 	done := 0
 	for done < budget {
 		entries, err := decks.UnclassifiedReview(ctx, q, min(deckClassifyBatch, budget-done))
@@ -396,7 +409,7 @@ func (s *Server) classifyDeck(ctx context.Context, wsID string, decks store.Revi
 			if sb == nil {
 				continue
 			}
-			facts = append(facts, deckFactsFor(ctx, sb, e, targetLoc, gate, scored, preReviews, policy, q.Policy))
+			facts = append(facts, deckFactsFor(ctx, sb, e, targetLoc, points.checks(ctx, e.ItemName, targetLoc), gate, scored, preReviews, policy, q.Policy))
 		}
 		if err := decks.RecordReviewDeckFacts(ctx, proj.ID, q.Stream, facts); err != nil {
 			return done, err
@@ -431,14 +444,14 @@ func (s *Server) deckBlocks(ctx context.Context, pid, stream string, ids []strin
 }
 
 // deckFactsFor computes one translation's facts and places it in its group:
-// the rule-based checks approve-passing applies, the terminology and voice
-// bars, the pre-review score, and what the ledger says about the source and
+// the checks at the item's point, the voice bar, the pre-review score, and what the ledger says about the source and
 // an earlier rejection.
 func deckFactsFor(
 	ctx context.Context,
 	sb *venue.StoredBlock,
 	e store.ReviewDeckEntry,
 	loc model.LocaleID,
+	checks jobs.PointChecks,
 	gate *termGate,
 	scored map[string]scoredBlock,
 	preReviews []store.PreReview,
@@ -449,26 +462,32 @@ func deckFactsFor(
 	facts := reviewdeck.DeckFacts{SourceChars: utf8.RuneCountInString(model.RunsText(b.SourceRuns()))}
 	out := store.ReviewDeckFacts{BlockID: e.BlockID, Locale: e.Locale, Basis: e.Basis, Policy: policyKey}
 
+	// The checks at the item's point, as a derive holds the translation to
+	// them (jobs.CheckAtPoint): a translation fails here when it fails there.
 	var rules store.RuleTallies
-	if found, err := standardFindings(ctx, b, pointChecks{TargetLocale: loc}); err == nil {
-		for _, f := range found {
-			facts.Findings++
-			if f.Fails && !f.Suggested {
-				facts.FailingFindings++
-			}
-			family := f.Check
-			if family == "" {
-				family = f.Category
-			}
-			rules.Add(jobs.FindingRuleTally(family, f))
+	verdict := jobs.CheckAtPoint(ctx, b, checks)
+	for _, f := range verdict.Findings {
+		facts.Findings++
+		if f.Fails && !f.Suggested {
+			facts.FailingFindings++
 		}
+		family := f.Check
+		if family == "" {
+			family = f.Category
+		}
+		rules.Add(jobs.FindingRuleTally(family, f))
 	}
-	var broken store.RuleTally
-	out.TermCompliance, broken = gate.verdict(ctx, b, loc)
-	if out.TermCompliance == store.TermComplianceViolation {
+	out.TermCompliance = verdict.Terms
+	if verdict.Terms == store.TermComplianceViolation {
 		facts.Findings++
 		facts.FailingFindings++
-		rules.Add(broken)
+		rules.Add(verdict.TermRule)
+	}
+	if verdict.Failing != "" && facts.FailingFindings == 0 {
+		// A check that fails the translation without a finding of its own:
+		// one that could not run, or the older-prompt check.
+		facts.Findings++
+		facts.FailingFindings++
 	}
 	switch gate.voiceCompliance(ctx, b.ID, loc, scored) {
 	case store.VoiceCompliancePassing, store.VoiceComplianceBelowBar:
@@ -532,6 +551,18 @@ func (s *Server) deckPage(ctx context.Context, c *echo.Context, proj *store.Proj
 			slog.WarnContext(ctx, "review deck: read credited writers failed", "project", proj.ID, "error", err)
 		}
 	}
+	var selfReviews map[store.TargetRef]store.SelfReview
+	var directed map[store.TargetRef]bool
+	if authors, ok := s.ContentStore.(store.TargetAuthorStore); ok {
+		if selfReviews, err = authors.SelfReviews(ctx, proj.ID, stream, ids, []string{loc}); err != nil {
+			slog.WarnContext(ctx, "review deck: read self-reviews failed", "project", proj.ID, "error", err)
+		}
+		// Work the caller directed is theirs to review: alone, their
+		// approval decides it; in a team it records their self-review.
+		if directed, err = authors.DirectedTargets(ctx, proj.ID, stream, ids, []string{loc}); err != nil {
+			slog.WarnContext(ctx, "review deck: read directed targets failed", "project", proj.ID, "error", err)
+		}
+	}
 	tb := s.deckTerms(ctx, c.Param("ws"), proj.ID)
 
 	cards := make([]deckCard, 0, len(rows))
@@ -563,7 +594,7 @@ func (s *Server) deckPage(ctx context.Context, c *echo.Context, proj *store.Proj
 			VoiceScore:           r.Facts.VoiceScore,
 			VoiceBar:             r.Facts.VoiceBar,
 			Notes:                []deckNote{},
-			OwnWork:              wroteBy(wrote, credits, store.TargetRef{BlockID: r.BlockID, Locale: r.Locale}, actor),
+			OwnWork:              ownWork(wrote, credits, directed, store.TargetRef{BlockID: r.BlockID, Locale: r.Locale}, actor),
 			Group:                reviewdeck.DeckGroup(r.Facts.Group),
 			Reason:               r.Facts.Reason,
 			ReasonCode:           reviewdeck.DeckReasonOf(r.Facts.Reason),
@@ -573,7 +604,10 @@ func (s *Server) deckPage(ctx context.Context, c *echo.Context, proj *store.Proj
 			card.WrittenBy = s.memberAuthor(ctx, writer, names).Name
 		}
 		card.CoAuthor, card.CoAuthored = coAuthorOf(target.Origin)
-		card.Mine = card.CoAuthored && card.OwnWork
+		card.Mine = card.CoAuthored && (card.OwnWork || (actor != "" && writer == actor))
+		if sr, ok := selfReviews[store.TargetRef{BlockID: r.BlockID, Locale: r.Locale}]; ok && sr.Text == model.RunsText(target.Runs) {
+			card.SelfReview = &deckSelfReview{By: s.memberAuthor(ctx, sr.By, names).Name, At: sr.At}
+		}
 		card.Notes = s.deckNotes(ctx, b, targetLoc, r.Facts, proj, tb)
 		if pr := freshPreReview(preReviews, sb, targetLoc); pr != nil {
 			card.PreReview = preReviewViewOf(pr)
@@ -697,6 +731,12 @@ func (s *Server) deckTerms(ctx context.Context, ws, projectID string) terms.Term
 		return nil
 	}
 	return tb
+}
+
+// deckSelfReview is who self-reviewed a translation, and when.
+type deckSelfReview struct {
+	By string    `json:"by"`
+	At time.Time `json:"at"`
 }
 
 // coAuthorOf reports whether an agent or an AI model wrote a translation, as

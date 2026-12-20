@@ -43,9 +43,16 @@ type derivePointChecks struct {
 // newDerivePointChecks starts the checks of one derive of the project's
 // stream.
 func (o *convergenceOrchestrator) newDerivePointChecks(ctx context.Context, proj *platstore.Project, stream string) *derivePointChecks {
+	return o.server.newPointChecks(ctx, proj, stream)
+}
+
+// newPointChecks starts a cache of the checks at the points of the project's
+// stream. A derive and a classification of the review deck each start one, so
+// both hold a translation to the same checks.
+func (s *Server) newPointChecks(ctx context.Context, proj *platstore.Project, stream string) *derivePointChecks {
 	return &derivePointChecks{
-		s: o.server, projectID: proj.ID, stream: runStream(stream),
-		workspace: proj.WorkspaceID, slug: o.workspaceSlugFor(ctx, proj.WorkspaceID),
+		s: s, projectID: proj.ID, stream: runStream(stream),
+		workspace: proj.WorkspaceID, slug: s.workspaceSlugOf(ctx, proj.WorkspaceID),
 		at: map[[2]string]jobs.PointChecks{},
 	}
 }

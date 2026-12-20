@@ -127,3 +127,20 @@ func TestKBFWriterKeepsTheUnlabelledEditionOfABlockFromAnotherFormat(t *testing.
 	assert.Equal(t, model.OriginHuman, out.Unlabelled.Origin.Kind)
 	assert.Empty(t, out.TargetKeys())
 }
+
+// A block from another format keeps its inline codes in the source it is
+// written with, each name it references declared, so the bundle validates and
+// its translations' codes have a source to match.
+func TestKBFWriterKeepsTheCodesOfABlockFromAnotherFormat(t *testing.T) {
+	ph := model.PhR(model.PlaceholderRun{ID: "1", Type: "code", Equiv: "name", Data: "{name}"})
+	b := model.NewRunsBlock("s1", []model.Run{model.TextR("Hello "), ph, model.TextR("!")})
+	b.SetTargetRuns("fr", []model.Run{model.TextR("Bonjour "), ph, model.TextR(" !")})
+
+	var file kbf.File
+	require.NoError(t, json.Unmarshal([]byte(writeBundle(t, b)), &file))
+	out := file.Documents[0].Blocks[0]
+	assert.Equal(t, "Hello {name}!", model.RenderRunsWithData(out.SourceRuns()))
+	assert.Equal(t, []kbf.Placeholder{{Name: "name", Kind: model.PlaceholderVariable, SourceExpr: "{name}"}}, out.Placeholders)
+	assert.Empty(t, kbf.ValidateBlock(&out))
+	assert.Empty(t, kbf.ValidateTargetAgainstSource(&out, out.Editions["fr"].Runs))
+}

@@ -42,7 +42,7 @@ func TestMigratePostgres_RefusesAVersionRecordedUnderAnotherName(t *testing.T) {
 	assert.Equal(t, "context session holds keyed by the item's parts", desc, "the recorded name is kept")
 	assert.Empty(t, identity, "nothing is adopted")
 	var n int
-	require.NoError(t, db.QueryRowContext(ctx, `SELECT COUNT(*) FROM information_schema.columns WHERE table_name = 'identity_test_b' AND column_name = 'y'`).Scan(&n))
+	require.NoError(t, db.QueryRowContext(ctx, `SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'identity_test_b' AND column_name = 'y'`).Scan(&n))
 	assert.Zero(t, n, "nothing is applied")
 
 	// The code that matches the ledger starts, adopting both rows under

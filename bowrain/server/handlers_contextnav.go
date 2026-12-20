@@ -116,7 +116,7 @@ func (s *Server) navProjectContext(ctx context.Context, projectID, stream string
 // like any other id the caller cannot see.
 func navError(c *echo.Context, err error) error {
 	if errors.Is(err, contextnav.ErrNotFound) {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "not found"})
 	}
 	if _, ok := errors.AsType[*contextnav.RequestError](err); ok {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})

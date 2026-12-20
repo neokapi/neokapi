@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	venueconn "github.com/neokapi/neokapi/core/venue/connector"
 
@@ -19,19 +20,19 @@ func setupWordPressServer(t *testing.T) *httptest.Server {
 
 	posts := []wpPost{
 		{
-			ID:       1,
-			Slug:     "hello-world",
-			Title:    wpContent{Rendered: "Hello World"},
-			Content:  wpContent{Rendered: "<p>Welcome to WordPress.</p>"},
-			Excerpt:  wpContent{Rendered: "A welcome post"},
-			Modified: "2024-01-15T10:30:00",
+			ID:          1,
+			Slug:        "hello-world",
+			Title:       wpContent{Rendered: "Hello World"},
+			Content:     wpContent{Rendered: "<p>Welcome to WordPress.</p>"},
+			Excerpt:     wpContent{Rendered: "A welcome post"},
+			ModifiedGMT: "2024-01-15T10:30:00",
 		},
 		{
-			ID:       2,
-			Slug:     "sample-page",
-			Title:    wpContent{Rendered: "Sample Page"},
-			Content:  wpContent{Rendered: "<p>This is a sample page.</p>"},
-			Modified: "2024-01-16T08:00:00",
+			ID:          2,
+			Slug:        "sample-page",
+			Title:       wpContent{Rendered: "Sample Page"},
+			Content:     wpContent{Rendered: "<p>This is a sample page.</p>"},
+			ModifiedGMT: "16 January 2024",
 		},
 	}
 
@@ -70,6 +71,10 @@ func TestWordPressFetch(t *testing.T) {
 	assert.Equal(t, "Hello World", items[0].Name)
 	assert.GreaterOrEqual(t, len(items[0].Blocks), 2) // title + content
 	assert.Equal(t, "posts/hello-world", items[0].Path)
+	// The post's GMT time is its last change; one that does not parse is
+	// unknown, the zero time.
+	assert.Equal(t, time.Date(2024, 1, 15, 10, 30, 0, 0, time.UTC), items[0].LastChanged)
+	assert.True(t, items[1].LastChanged.IsZero())
 }
 
 func TestWordPressPublish(t *testing.T) {

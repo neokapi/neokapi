@@ -4,6 +4,7 @@
 // so the two never read alike. Every review card draws its runs through this
 // one component, so the run renderer behind it changes in one place.
 import type { Run } from "@neokapi/kapi-format";
+import type { ReactNode } from "react";
 import { Text, View } from "react-native";
 import { t } from "@neokapi/i18n-react/runtime";
 
@@ -45,6 +46,7 @@ export function ReviewRuns({
   locale,
   size,
   testID,
+  badge,
 }: {
   runs: readonly Run[];
   side: ReviewSide;
@@ -52,17 +54,20 @@ export function ReviewRuns({
   locale?: string;
   size: "base" | "lg" | "xl";
   testID?: string;
+  /** Drawn after the language chip, on the side's label line. */
+  badge?: ReactNode;
 }) {
   const translation = side === "translation";
   return (
     <View className="gap-1.5">
-      <View className="flex-row items-center gap-2">
+      <View testID={testID ? `${testID}-label` : undefined} className="flex-row items-center gap-2">
         <Text
           className={`text-xs font-semibold tracking-wide uppercase ${translation ? "text-translation" : "text-muted-foreground"}`}
         >
           {translation ? t("Translation") : t("Source")}
         </Text>
         {locale ? <LanguageChip locale={locale} side={side} testID={`${testID}-locale`} /> : null}
+        {badge}
       </View>
       {runs.length > 0 ? (
         <RunText

@@ -676,7 +676,7 @@ func (s *Server) HandleSetPRComment(c *echo.Context) error {
 	existing, err := s.ConnectorConfigStore.Get(ctx, wsID, connectorIDParam(c))
 	if err != nil {
 		if errors.Is(err, bstore.ErrConnectorConfigNotFound) {
-			return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+			return c.JSON(http.StatusNotFound, ErrorResponse{Error: "connector not found"})
 		}
 		return serverErr(c, err)
 	}

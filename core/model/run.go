@@ -510,7 +510,17 @@ type BlockProperties struct {
 	JSXPath   string `json:"jsxPath"`
 	Element   string `json:"element"`
 	LocNote   string `json:"locNote,omitempty"`
+	// RenderLocations are the places the block's text was seen in the running
+	// product, each a `/`-separated path from the outermost container inward,
+	// sorted and without repeats. A reader carries them as the block's
+	// `render.location` property, one per line (RenderLocationProperty).
+	RenderLocations []string `json:"renderLocations,omitempty"`
 }
+
+// RenderLocationProperty is the block property that holds where a string
+// renders in the running product, one location per line. A recipe selector
+// places blocks by it as by any other signal.
+const RenderLocationProperty = "render.location"
 
 // BlockPreviewHints mirrors kbf.BlockPreviewHints.
 type BlockPreviewHints struct {

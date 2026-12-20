@@ -279,6 +279,9 @@ type pending struct {
 	steps   []step
 	edit    *Edit
 	address string
+	// received marks a write that records what the project's venue sent
+	// (workspace.Op.Received).
+	received bool
 }
 
 // commit records a write's operations and applies everything the store has not
@@ -383,10 +386,10 @@ func split(w pending) []pending {
 	}
 	var out []pending
 	for len(steps) > maxStepsPerOp {
-		out = append(out, pending{kind: w.kind, steps: steps[:maxStepsPerOp]})
+		out = append(out, pending{kind: w.kind, steps: steps[:maxStepsPerOp], received: w.received})
 		steps = steps[maxStepsPerOp:]
 	}
-	return append(out, pending{kind: w.kind, steps: steps})
+	return append(out, pending{kind: w.kind, steps: steps, received: w.received})
 }
 
 // encode renders a pending write as the operation that records it, moving the
@@ -409,7 +412,10 @@ func (p *Projector) encode(ctx context.Context, w pending, at time.Time) (worksp
 			return workspace.Op{}, fmt.Errorf("projector: encode %s: %w", w.kind, err)
 		}
 	}
-	return workspace.Op{Project: p.key, Kind: w.kind, Payload: body, At: at, Address: w.address}, nil
+	// What a pull copied from the venue into the project (OriginPull) is
+	// received whichever write recorded it.
+	received := w.received || p.origin.By == OriginPull
+	return workspace.Op{Project: p.key, Kind: w.kind, Payload: body, At: at, Address: w.address, Received: received}, nil
 }
 
 // decode reads the steps an operation carries, from its payload or its blob.

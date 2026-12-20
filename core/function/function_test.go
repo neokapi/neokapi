@@ -168,17 +168,26 @@ func TestExampleCheckFunction(t *testing.T) {
 	t.Logf("invocation took %s", inv.Duration)
 }
 
+// TestModulesRunConcurrently runs without t.Parallel. Each invocation's time
+// limit is wall-clock and starts before the module is instantiated, so time
+// spent waiting for a CPU counts against it. Beside this package's other
+// tests, which run guests that spin and flood, eight start-ups under -race
+// on one CPU can use the whole default limit waiting. Run alone, they
+// compete only with each other.
 func TestModulesRunConcurrently(t *testing.T) {
-	t.Parallel()
 	mod := compile(t, Limits{}, hostileModule)
 	var wg sync.WaitGroup
 	errs := make([]error, 8)
+	took := make([]time.Duration, len(errs))
 	for i := range errs {
 		wg.Go(func() {
-			found, _, err := mod.Check(context.Background(), CheckCall{
+			found, inv, err := mod.Check(context.Background(), CheckCall{
 				Config: map[string]string{"mode": "echo"},
 				Blocks: parts(textBlock("b", "call", model.Run{Text: &model.TextRun{Text: "x"}})),
 			})
+			if inv != nil {
+				took[i] = inv.Duration
+			}
 			if err == nil && (len(found) != 1 || found[0].Finding.Message != "call") {
 				err = assert.AnError
 			}
@@ -186,9 +195,10 @@ func TestModulesRunConcurrently(t *testing.T) {
 		})
 	}
 	wg.Wait()
-	for _, err := range errs {
-		require.NoError(t, err)
+	for i, err := range errs {
+		require.NoError(t, err, "invocation %d took %s", i, took[i])
 	}
+	t.Logf("invocations took %v", took)
 }
 
 func TestLimitsAndFailures(t *testing.T) {
