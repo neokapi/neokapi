@@ -196,9 +196,9 @@ func (w *Writer) encodeValue(value string, block *model.Block, kind string) stri
 // markup-preserving rendering so protected placeholders re-emit verbatim.
 func (w *Writer) resolveValue(block *model.Block, _ leafRef) string {
 	if !w.Locale.IsEmpty() && block.HasTarget(w.Locale) {
-		return valueFromRuns(block.TargetRuns(w.Locale))
+		return model.RenderRunsWithData(block.TargetRuns(w.Locale))
 	}
-	return valueFromRuns(block.SourceRuns())
+	return model.RenderRunsWithData(block.SourceRuns())
 }
 
 // refFromBlock reconstructs a leafRef from a Block's properties.

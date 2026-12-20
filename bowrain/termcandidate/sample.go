@@ -4,6 +4,8 @@ import (
 	"context"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/neokapi/neokapi/core/clip"
 )
 
 // Collection is one place a project's content sits: a collection the recipe
@@ -128,7 +130,7 @@ func Chunks(segments []Segment, size, maxChunks int) []string {
 		text := seg.Text
 		n := utf8.RuneCountInString(text)
 		if size > 0 && n > size {
-			text, n = truncateRunes(text, size), size
+			text, n = clip.Prefix(text, size), size
 		}
 		sep := 0
 		if sb.Len() > 0 {
@@ -161,16 +163,4 @@ func Text(segments []Segment) string {
 		parts[i] = s.Text
 	}
 	return strings.Join(parts, "\n\n")
-}
-
-// truncateRunes is the longest prefix of s holding at most n runes.
-func truncateRunes(s string, n int) string {
-	count := 0
-	for i := range s {
-		if count == n {
-			return s[:i]
-		}
-		count++
-	}
-	return s
 }

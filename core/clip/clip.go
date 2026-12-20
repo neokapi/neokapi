@@ -26,3 +26,21 @@ func Runes(s string, n int) string {
 	}
 	return string(runes[:n]) + "…"
 }
+
+// Prefix returns the first n runes of s, without a mark, and s unchanged when
+// it already fits. n at or below zero returns "". It cuts on a rune boundary
+// and walks s without converting it, so a long text costs no copy of its
+// runes.
+func Prefix(s string, n int) string {
+	if n <= 0 {
+		return ""
+	}
+	count := 0
+	for i := range s {
+		if count == n {
+			return s[:i]
+		}
+		count++
+	}
+	return s
+}
