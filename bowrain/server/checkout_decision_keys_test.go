@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -201,6 +202,9 @@ func TestPushIsRefusedWhenTheRecipesSourceLanguageIsNotTheProjects(t *testing.T)
 	assert.Contains(t, err.Error(), "the recipe's source language is en-US")
 	assert.Contains(t, err.Error(), "written in en-GB")
 	assert.Contains(t, err.Error(), "set defaults.source_language to en-GB in kapi.yaml")
+	refused, ok := errors.AsType[*apiclient.StatusError](err)
+	require.True(t, ok, "the refusal reaches the client as the server's answer")
+	assert.Equal(t, apiclient.PushSourceLanguageCode, pushRefusalCode(t, []byte(refused.Body)))
 	drainWithAuthority(t, srv)
 	rows, err := srv.ContentStore.GetBlocks(t.Context(), platstore.BlockQuery{ProjectID: pid, Stream: "main", ItemName: keyedItem})
 	require.NoError(t, err)
