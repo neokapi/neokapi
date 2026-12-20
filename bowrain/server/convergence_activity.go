@@ -163,10 +163,13 @@ const (
 
 // noteTargetsChanged records whether a target of the stream changed since the
 // view opened, from the change log: the store logs a target only when its
-// text moved. A log that cannot be read, or that holds more entries than the
-// reads cover, answers yes, so a view that may have written still delivers;
-// a publication of content the bundle already holds leaves its pointer as it
-// is. A view that read no cursor answers as one that converged would.
+// text moved, whether a draft or a content memory recycle wrote it. A change
+// another writer made while the view ran (a push, an editor save) counts too,
+// and publishing a real change is never wrong. A log that cannot be read, or
+// that holds more entries than the reads cover, answers yes, so a view that
+// may have written still delivers; a publication of content the bundle
+// already holds leaves its pointer as it is. A view that read no cursor
+// answers no, and delivers only as a cleared or converged view does.
 func (vw *viewWork) noteTargetsChanged(ctx context.Context) {
 	if vw == nil {
 		return
