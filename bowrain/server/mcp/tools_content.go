@@ -85,7 +85,7 @@ func (s *MCPServer) handleListProjects(ctx context.Context, req *mcp.CallToolReq
 	// The listing is scoped by the caller's workspace membership, not by the
 	// client-supplied workspace_id: the store holds every workspace's
 	// projects, and agents were passing slugs and project names in that field.
-	projects, err := s.visibleProjects(ctx, callerID(req))
+	projects, err := s.visibleProjects(ctx, callerID(req), callerTokenID(req))
 	if err != nil {
 		return nil, listProjectsOutput{}, fmt.Errorf("list projects: %w", err)
 	}
