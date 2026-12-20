@@ -1,6 +1,9 @@
 package model
 
-import "strings"
+import (
+	"strconv"
+	"strings"
+)
 
 // RestoreNonTranslatable puts back, in target, the text that source marked
 // NoTranslate — the contents of a code span, a <kbd>, a <samp>.
@@ -83,4 +86,125 @@ func protectedByCode(runs []Run) map[string]string {
 		out[r.PcOpen.ID] = text.String()
 	}
 	return out
+}
+
+// keepBracketID prefixes the id of a paired code BracketNoTranslate adds. No
+// reader writes a NUL in a code id, so the brackets cannot collide with a code
+// the content holds.
+const keepBracketID = "\x00keep:"
+
+// RunsHaveProtectedText reports whether any top-level text run is marked
+// NoTranslate.
+func RunsHaveProtectedText(runs []Run) bool { return hasNoTranslate(runs) }
+
+// BracketNoTranslate returns runs with each stretch of NoTranslate text that
+// no paired code encloses by itself wrapped in a paired code of its own: the
+// text of a task checkbox, or a code span that a reader keeps in a verbatim
+// segment with its backticks. RestoreNonTranslatable restores text by the
+// code around it, so a sequence passed through BracketNoTranslate before a
+// translation round trip gets every protected byte back, whatever the
+// provider wrote. UnbracketNoTranslate removes the codes again. Runs with no
+// such stretch come back unchanged.
+func BracketNoTranslate(runs []Run) []Run {
+	if !hasNoTranslate(runs) {
+		return runs
+	}
+	out := make([]Run, 0, len(runs)+2)
+	n := 0
+	for i := 0; i < len(runs); {
+		if runs[i].Text == nil || !runs[i].Text.NoTranslate {
+			out = append(out, runs[i])
+			i++
+			continue
+		}
+		j := i
+		for j < len(runs) && runs[j].Text != nil && runs[j].Text.NoTranslate {
+			j++
+		}
+		if enclosedByOwnCode(runs, i, j) {
+			out = append(out, runs[i:j]...)
+			i = j
+			continue
+		}
+		n++
+		id := keepBracketID + strconv.Itoa(n)
+		out = append(out, Run{PcOpen: &PcOpenRun{ID: id, Type: TypeInlineCode}})
+		out = append(out, runs[i:j]...)
+		out = append(out, Run{PcClose: &PcCloseRun{ID: id, Type: TypeInlineCode}})
+		i = j
+	}
+	return out
+}
+
+// enclosedByOwnCode reports whether runs[i:j] is the whole content of one
+// paired code.
+func enclosedByOwnCode(runs []Run, i, j int) bool {
+	if i == 0 || j >= len(runs) {
+		return false
+	}
+	open, closing := runs[i-1].PcOpen, runs[j].PcClose
+	return open != nil && closing != nil && open.ID == closing.ID
+}
+
+// UnbracketNoTranslate removes the paired codes BracketNoTranslate added.
+func UnbracketNoTranslate(runs []Run) []Run {
+	out := make([]Run, 0, len(runs))
+	for _, r := range runs {
+		if r.PcOpen != nil && strings.HasPrefix(r.PcOpen.ID, keepBracketID) ||
+			r.PcClose != nil && strings.HasPrefix(r.PcClose.ID, keepBracketID) {
+			continue
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
+// MissingProtectedText returns the text that source marks NoTranslate and
+// target does not hold as written, each stretch once, in source order. A
+// stretch is a run of consecutive NoTranslate text runs: the inside of a code
+// span, a task checkbox. Every stretch must appear in the target's text as
+// often as the source holds it; where it appears is the translation's
+// business, since another language may put a command elsewhere in the
+// sentence. A stretch of white space alone is not asked for. Nil means the
+// target keeps all of it.
+func MissingProtectedText(source, target []Run) []string {
+	var stretches []string
+	var cur strings.Builder
+	open := false
+	flush := func() {
+		if open && strings.TrimSpace(cur.String()) != "" {
+			stretches = append(stretches, cur.String())
+		}
+		cur.Reset()
+		open = false
+	}
+	for _, r := range source {
+		if r.Text != nil && r.Text.NoTranslate {
+			cur.WriteString(r.Text.Text)
+			open = true
+			continue
+		}
+		flush()
+	}
+	flush()
+	if len(stretches) == 0 {
+		return nil
+	}
+	want := make(map[string]int, len(stretches))
+	for _, s := range stretches {
+		want[s]++
+	}
+	text := RunsText(target)
+	var missing []string
+	for _, s := range stretches {
+		n, ok := want[s]
+		if !ok {
+			continue
+		}
+		delete(want, s)
+		if strings.Count(text, s) < n {
+			missing = append(missing, s)
+		}
+	}
+	return missing
 }

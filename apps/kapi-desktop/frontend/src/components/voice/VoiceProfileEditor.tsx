@@ -318,10 +318,10 @@ export function VoiceProfileEditor({
           {t("Suggested rules")}
         </h3>
         <NumberField
-          label={t("Promote after this many corrections")}
+          label={t("Propose a rule after this many corrections")}
           value={draft.autonomy?.auto_promote_at_count}
           min={0}
-          hint={t("Leave empty to have a person decide every promotion.")}
+          hint={t("A person keeps or drops each proposed rule. Leave empty to propose none.")}
           onChange={(auto_promote_at_count) => update({ autonomy: { auto_promote_at_count } })}
         />
         <Badge variant="outline" className="font-normal text-muted-foreground">

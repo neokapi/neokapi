@@ -11,7 +11,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/core/connector"
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/service"
@@ -58,17 +57,6 @@ func (r *recordingConnectors) ConnectorStatus(context.Context, string, string) (
 	return &venueconn.SyncStatus{}, nil
 }
 
-// connectorManagers is a membership whose members may manage connectors in
-// their workspaces, resolved as the platform's checker resolves a grant.
-type connectorManagers struct{ fakeMembership }
-
-func (m *connectorManagers) WorkspaceGrant(ctx context.Context, workspaceID, userID, _ string) (WorkspaceGrant, error) {
-	if !m.IsMember(ctx, workspaceID, userID) {
-		return WorkspaceGrant{}, fmt.Errorf("not a member of workspace %s", workspaceID)
-	}
-	return WorkspaceGrant{Permissions: platauth.PermManageConnectors}, nil
-}
-
 // tenantFixture is an MCP server wired the way the platform wires it, with a
 // membership checker, one project in the caller's workspace and one in a
 // workspace the caller has nothing to do with.
@@ -93,7 +81,7 @@ func newTenantFixture(t *testing.T) *tenantFixture {
 	conns := &recordingConnectors{}
 	voice := &memVoiceStore{profiles: []*coreprofile.VoiceProfile{{ID: "vp1", Name: "Voice", Scope: tenantOwn}}}
 	ms, err := NewMCPServerWithStore(voice, cs, Config{},
-		WithMembershipChecker(&connectorManagers{fakeMembership{members: map[string]bool{tenantOwn + "/" + tenantUser: true}}}),
+		WithMembershipChecker(&fakeMembership{members: map[string]bool{tenantOwn + "/" + tenantUser: true}}),
 		WithToolRegistry(reg),
 		WithFlowCatalog(service.NewFlowCatalog(defs)),
 		WithFlowRunner(service.NewFlowService(cs, nil, reg)),
@@ -381,11 +369,11 @@ func TestAuthorizeProject_WithoutMembershipChecker(t *testing.T) {
 // checker says the deployment has tenants at all.
 func TestAuthorizeProject_NoContentStoreFailsClosed(t *testing.T) {
 	guarded := &MCPServer{membership: &fakeMembership{members: map[string]bool{tenantOwn + "/" + tenantUser: true}}}
-	_, err := guarded.authorizeProject(t.Context(), callAs(tenantUser), "p1")
+	_, _, err := guarded.authorizeProject(t.Context(), toolCall(callAs(tenantUser), "get_project"), "p1")
 	require.ErrorIs(t, err, ErrProjectNotFound)
 
 	open := &MCPServer{}
-	got, err := open.authorizeProject(t.Context(), nil, "p1")
+	_, got, err := open.authorizeProject(t.Context(), toolCall(nil, "get_project"), "p1")
 	require.NoError(t, err)
 	assert.Equal(t, "p1", got)
 }
@@ -395,11 +383,11 @@ func TestAuthorizeProject_NoContentStoreFailsClosed(t *testing.T) {
 func TestAuthorizeOptionalProject_EmptyPassesThrough(t *testing.T) {
 	f := newTenantFixture(t)
 
-	got, err := f.ms.authorizeOptionalProject(t.Context(), callAs(tenantUser), "")
+	_, got, err := f.ms.authorizeOptionalProject(t.Context(), toolCall(callAs(tenantUser), "list_flows"), "")
 	require.NoError(t, err)
 	assert.Empty(t, got)
 
-	_, err = f.ms.authorizeProject(t.Context(), callAs(tenantUser), "")
+	_, _, err = f.ms.authorizeProject(t.Context(), toolCall(callAs(tenantUser), "get_project"), "")
 	require.ErrorIs(t, err, ErrProjectNotFound, "a required project_id may not be empty")
 
 	_, out, err := f.ms.handleListFlows(t.Context(), callAs(tenantUser), listFlowsInput{})

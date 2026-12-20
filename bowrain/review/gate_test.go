@@ -27,12 +27,17 @@ func (p policy) GetSoDMode(context.Context, string) (platauth.SoDMode, error) {
 }
 
 type authors struct {
-	by  map[platstore.TargetRef]string
-	err error
+	by      map[platstore.TargetRef]string
+	credits map[platstore.TargetRef]platstore.TargetCredit
+	err     error
 }
 
 func (a authors) LastTargetAuthors(_ context.Context, _, _ string, _, _ []string) (map[platstore.TargetRef]string, error) {
 	return a.by, a.err
+}
+
+func (a authors) TargetCredits(_ context.Context, _, _ string, _, _ []string) (map[platstore.TargetRef]platstore.TargetCredit, error) {
+	return a.credits, a.err
 }
 
 func permits(allowed ...string) func(string) bool {
@@ -272,4 +277,36 @@ func TestGate_AnAuthorNamedForOneQuestionIsNotKept(t *testing.T) {
 	require.Error(t, g.Allow("b1", "fr"), "the record still names the actor")
 	require.Error(t, g.AllowOwn("b2", "fr"))
 	require.NoError(t, g.Allow("b2", "fr"), "nobody is on record for this one")
+}
+
+// A person credited with writing the revision a translation holds counts as
+// its author beside the last writer, for that revision only.
+func TestGateRefusesACreditedWriter(t *testing.T) {
+	ref := platstore.TargetRef{BlockID: "b1", Locale: "fr"}
+	open := func(t *testing.T, actor string) *review.Gate {
+		t.Helper()
+		g, err := review.Open(t.Context(), review.Config{
+			Actor: actor, Permits: permits("fr"), Policy: policy{mode: platauth.SoDBlock},
+			Authors: authors{
+				by:      map[platstore.TargetRef]string{ref: "u-mover"},
+				credits: map[platstore.TargetRef]platstore.TargetCredit{ref: {Revision: "r1", Authors: []string{"u-writer"}}},
+			},
+			BlockIDs: []string{"b1"}, Locales: []string{"fr"},
+		})
+		require.NoError(t, err)
+		return g
+	}
+	reason := func(err error) string {
+		refusal, ok := errors.AsType[review.Refusal](err)
+		if !ok {
+			return ""
+		}
+		return refusal.Reason
+	}
+
+	assert.Equal(t, venue.RefusedMovedOwnWork, reason(open(t, "u-writer").Allow("b1", "fr")))
+	assert.Equal(t, venue.RefusedMovedOwnWork, reason(open(t, "u-writer").AllowRevisionBy("b1", "fr", "fr", "r1", "u-mover")))
+	require.NoError(t, open(t, "u-writer").AllowRevisionBy("b1", "fr", "fr", "r2", "u-mover"), "the credit is for another revision")
+	assert.Equal(t, venue.RefusedSeparationOfDuties, reason(open(t, "u-mover").Allow("b1", "fr")))
+	require.NoError(t, open(t, "u-other").Allow("b1", "fr"))
 }

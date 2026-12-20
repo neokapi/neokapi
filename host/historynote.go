@@ -46,19 +46,15 @@ func (a *App) historyNotPulled(ctx context.Context, root string, units []VerifyU
 	return false
 }
 
-// sharesContext reports whether the project at root shares its context
-// through the backend its recipe declares: whether kapi context sync has
-// somewhere to read it from.
+// sharesContext reports whether the recipe at root connects the project to a
+// server: whether a pull has somewhere to read the context from.
 func (a *App) sharesContext(_ context.Context, root string) bool {
 	layout, err := project.LayoutFor(root)
 	if err != nil {
 		return false
 	}
-	declared, err := recipeContextBackend(layout.RecipePath)
-	if err != nil {
-		return false
-	}
-	return declared.Shared()
+	info, err := resolveBackend(layout)
+	return err == nil && info.Kind != project.ContextBackendLocal
 }
 
 // noteHistoryNotPulled prints HistoryNotPulledNote on the command's error

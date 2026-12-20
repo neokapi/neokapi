@@ -9,7 +9,6 @@ import {
 import {
   VENUE_NEVER_SYNCED_VIEW,
   VENUE_PUSHES_WAITING_VIEW,
-  VENUE_SPLIT_VIEW,
   VENUE_UNREACHABLE_VIEW,
   VENUE_VIEW,
   BROKEN_PLACE_VIEW,
@@ -55,7 +54,7 @@ type Story = StoryObj<typeof SharePanel>;
 /** On this Mac: the first rung is current, with the workspace. */
 export const OnThisMac: Story = {};
 
-/** On this Mac because kapi.yaml names a retired backend: the error, word for word. */
+/** On this Mac because kapi.yaml holds a `context:` block: the error, word for word. */
 export const BrokenPlace: Story = { args: { view: BROKEN_PLACE_VIEW } };
 
 /** On this Mac, with the kapi-bowrain plugin installed: Bowrain's rung names the command alone. */
@@ -72,9 +71,6 @@ export const NeverSynced: Story = { args: { view: VENUE_NEVER_SYNCED_VIEW } };
 
 /** On Bowrain, whose server could not be reached at the last attempt. */
 export const Unreachable: Story = { args: { view: VENUE_UNREACHABLE_VIEW } };
-
-/** Connected to Bowrain while kapi.yaml keeps the context on this Mac: the error and its fix. */
-export const ContextKeptHere: Story = { args: { view: VENUE_SPLIT_VIEW } };
 
 /** A tab over the context alone: the rungs, and why sharing needs a checkout. */
 export const ContextOnly: Story = { args: { contextOnly: true } };

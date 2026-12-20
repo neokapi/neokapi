@@ -211,11 +211,24 @@ func IsCandidate(cp termtypes.Concept, source model.LocaleID) bool {
 // Promote sets a candidate's proposed source-language terms to preferred,
 // and reports whether it changed any.
 func Promote(cp *termtypes.Concept, source model.LocaleID) bool {
+	return PromoteAvoiding(cp, source, "")
+}
+
+// PromoteAvoiding is Promote for a word-rule candidate whose provenance the
+// caller has verified: its term to avoid becomes forbidden, and the other
+// proposed source-language terms become preferred. An empty avoid is
+// Promote. The concept's own properties decide nothing here, because a
+// client can write them.
+func PromoteAvoiding(cp *termtypes.Concept, source model.LocaleID, avoid string) bool {
 	changed := false
+	avoid = strings.TrimSpace(avoid)
 	cp.Terms = slices.Clone(cp.Terms)
 	for i, t := range cp.Terms {
 		if sameLanguage(t.Locale, source) && t.Status == model.TermProposed {
 			cp.Terms[i].Status = model.TermPreferred
+			if avoid != "" && strings.EqualFold(strings.TrimSpace(t.Text), avoid) {
+				cp.Terms[i].Status = model.TermForbidden
+			}
 			changed = true
 		}
 	}
