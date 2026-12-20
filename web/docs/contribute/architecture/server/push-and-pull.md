@@ -480,6 +480,19 @@ recipe already has a different value, the pull reports a conflict. The pull
 then marks the change as applied on the server. Marking a change twice is
 harmless.
 
+The pull reports each translation it skipped because its item's source file
+is not in the checkout, with the item's collection and one of two reasons. No
+file matches the collection's pattern, as when a build generates the files
+and this checkout did not. Or other files under the pattern are present and
+this one is gone. The text output groups them into one line per collection
+and reason.
+
+A pull **limited to some collections** writes only the files of the
+collections it names, and an unknown name fails it. It reads the same pages
+and records decisions and context as a full pull does. It moves neither
+position and keeps no translations for a later pull, so a later full pull
+still writes the other collections' changes.
+
 A pull **at a release tag** reads the translations stored with the tag, from
 the tag's start. It does not read or change the checkout's position in the
 stream. The server repeats the tag in each page, and the pull rejects a page

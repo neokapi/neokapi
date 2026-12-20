@@ -47,6 +47,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -104,6 +105,7 @@ func main() {
 	}
 	if path := os.Getenv("FAKE_DAEMON_CONNECTOR_LOG"); path != "" {
 		connectorpb.RegisterSourceConnectorServiceServer(server, &fakeConnector{log: path})
+		connectorpb.RegisterDaemonControlServiceServer(server, fakeControl{})
 	}
 	go func() {
 		if err := server.Serve(lis); err != nil {
@@ -187,6 +189,28 @@ type connectorCall struct {
 	ListsUnwritten bool `json:"lists_unwritten,omitempty"`
 	// Stream is the stream push or pull was asked to act on.
 	Stream string `json:"stream,omitempty"`
+	// Collections are the collections a pull was limited to.
+	Collections []string `json:"collections,omitempty"`
+}
+
+// fakeControl answers Health with the features FAKE_DAEMON_FEATURES lists,
+// comma-separated, and with "pull.collections" when it is not set.
+type fakeControl struct {
+	connectorpb.UnimplementedDaemonControlServiceServer
+}
+
+func (fakeControl) Health(context.Context, *connectorpb.HealthRequest) (*connectorpb.HealthResponse, error) {
+	features, set := os.LookupEnv("FAKE_DAEMON_FEATURES")
+	if !set {
+		features = "pull.collections"
+	}
+	var list []string
+	for _, f := range strings.Split(features, ",") {
+		if f != "" {
+			list = append(list, f)
+		}
+	}
+	return &connectorpb.HealthResponse{Features: list}, nil
 }
 
 // actedOn is the stream a push or pull answers that it acted on.
@@ -255,6 +279,13 @@ func (f *fakeConnector) Pull(_ context.Context, req *connectorpb.PullRequest) (*
 			return nil, err
 		}
 	}
+	// FAKE_DAEMON_SKIPPED is the list of skipped items the pull reports, as
+	// JSON.
+	if raw := os.Getenv("FAKE_DAEMON_SKIPPED"); raw != "" {
+		if err := json.Unmarshal([]byte(raw), &resp.Skipped); err != nil {
+			return nil, err
+		}
+	}
 	// FAKE_DAEMON_CONTEXT is the context report the pull carries, as JSON.
 	if raw := os.Getenv("FAKE_DAEMON_CONTEXT"); raw != "" {
 		if err := json.Unmarshal([]byte(raw), &resp.Context); err != nil {
@@ -278,7 +309,7 @@ func (f *fakeConnector) Pull(_ context.Context, req *connectorpb.PullRequest) (*
 	}
 	return resp, f.record(connectorCall{
 		RPC: "Pull", Root: req.GetProject().GetRoot(), Locales: req.GetLocales(), Force: req.GetForce(), DryRun: req.GetDryRun(),
-		ListsUnwritten: req.GetListsUnwritten(), Stream: req.GetStream(),
+		ListsUnwritten: req.GetListsUnwritten(), Stream: req.GetStream(), Collections: req.GetCollections(),
 	})
 }
 
