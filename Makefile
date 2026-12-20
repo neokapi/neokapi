@@ -1796,7 +1796,6 @@ L10N_LOOP_LOCALE = core/i18n/catalogs/$(1).json host/i18n/catalogs/$(1).json \
 	bowrain/apps/ctrl/public/translations/$(1).json \
 	bowrain/apps/pulse/public/translations/$(1).json \
 	$(LANDING_DIR)/translations/$(1).json \
-	bowrain/mobile/i18n/$(1).json \
 	bowrain/mobile/translations/$(1).json \
 	bowrain/mailer/templates/$(1) \
 	scripts/gen-refs/nativedocs/$(1) \
@@ -2150,7 +2149,6 @@ L10N_REPORT_PAIRS = \
 	bowrain/apps/ctrl/public/translations/$(1).json:bowrain/apps/ctrl/public/translations/qps.json \
 	bowrain/apps/pulse/public/translations/$(1).json:bowrain/apps/pulse/public/translations/qps.json \
 	$(LANDING_DIR)/translations/$(1).json:$(LANDING_DIR)/translations/qps.json \
-	bowrain/mobile/i18n/$(1).json:bowrain/mobile/i18n/en.json \
 	bowrain/mobile/translations/$(1).json:bowrain/mobile/translations/qps.json
 
 l10n-report: app-qps ## Report per-locale coverage and placeholder parity over the loop-owned tier (never gates)
