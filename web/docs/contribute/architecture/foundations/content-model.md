@@ -297,6 +297,10 @@ findings) are overlays or annotations, and never properties. The tool IO
 contract ([the tool system](../engine/tool-system.md)) declares which ones a tool
 reads and writes.
 
+A property can hold several values, one per line, when a block has several:
+`render.location` holds each place the block's text was seen in the running
+product.
+
 A property whose key begins with `@` is **advisory**. It is stored on the block
 but skipped when hashing. Readers use it for derived locators, such as the line
 a block starts on or a byte offset. These record *where to find this*, not *what
