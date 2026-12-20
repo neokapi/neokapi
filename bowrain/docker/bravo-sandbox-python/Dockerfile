@@ -1,7 +1,7 @@
 # Bravo runs Python as sandbox with a read-only root filesystem and a
 # writable tmpfs at /workspace. Cache the libraries separately so every
 # image build can refresh the Alpine packages.
-FROM python:3.13-alpine AS libraries
+FROM python:3.13-alpine@sha256:2dafa4c95926379dcc636436837cce19e084c7c42cf65f141e011529febca06e AS libraries
 
 # The sandbox imports these libraries without a package installer.
 RUN pip install --no-cache-dir \

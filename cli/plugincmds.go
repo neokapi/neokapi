@@ -223,6 +223,16 @@ Examples:
 			}
 
 			if currentVersion != "" && currentVersion == result.Version {
+				// An exact pin resolves to itself whatever the registry
+				// holds, so "up to date" would say nothing true about it.
+				if meta, err := pluginhost.ReadInstalledMetadata(pluginDir); err == nil && constraintOverride == "" {
+					if pin, ok := pluginreg.ExactVersion(meta.Constraint); ok {
+						fmt.Fprintf(cmd.OutOrStdout(),
+							"%s is pinned to %s, which an update keeps. `kapi plugin install %s` installs the newest release and drops the pin; --constraint sets another one\n",
+							name, pin, name)
+						return nil
+					}
+				}
 				fmt.Fprintf(cmd.OutOrStdout(), "%s is already up to date (%s)\n", name, currentVersion)
 				return nil
 			}

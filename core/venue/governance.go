@@ -30,6 +30,11 @@ const (
 	// writing that revision of the translation counts as its author, the
 	// pusher who brought it included, so somebody else approves it.
 	RefusedMovedOwnWork = "you wrote this wording in another file of the project: someone else approves it here"
+	// RefusedSelfReview: the decider directed the work (an agent or a tool
+	// wrote it for them), and in a team under a warn or block policy their
+	// approval is recorded as a self-review. Another member's approval
+	// decides it.
+	RefusedSelfReview = "recorded as your self-review: another member approves it"
 	// RefusedSourceApproval: the push approves a source, and the pusher does
 	// not hold review permission for the source language. The source is stored
 	// without the approval. The venue counts the refusal and names no unit for

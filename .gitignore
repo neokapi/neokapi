@@ -63,6 +63,9 @@ bowrain/packages/app/i18n/
 bowrain/packages/app/i18n-qps/
 bowrain/packages/app/i18n-nb/
 bowrain/packages/app/i18n-qpa/
+# Where the bowrain app's strings render (make bowrain-web-render-locations). Its
+# extract config keeps the map as `generated`, produced before each extract.
+bowrain/packages/app/render-locations.json
 bowrain/apps/ctrl/i18n/
 bowrain/apps/ctrl/i18n-qps/
 bowrain/apps/ctrl/i18n-nb/

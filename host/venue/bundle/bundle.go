@@ -148,6 +148,10 @@ type LocaleSummary struct {
 	// Provenance counts the admitted records by origin, review state and
 	// check outcome.
 	Provenance Counts `json:"provenance"`
+	// Frozen marks a language the project no longer drafts: its records are
+	// the translations held when it was frozen, and a block whose source
+	// changed since has none.
+	Frozen bool `json:"frozen,omitempty"`
 }
 
 // Bar is the delivery bar a language was published under: which origins it

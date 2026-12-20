@@ -172,7 +172,10 @@ func (s e2eSession) push(t *testing.T, c *Connector) {
 	res, err := c.Push(context.Background(), venueconn.PushOptions{})
 	require.NoError(t, err)
 	s.settle(t, c, res.PushID)
-	require.Nil(t, res.Governance, "the server accepted every verdict the push carried")
+	// A landed push reports the verdict time of each record it wrote; it
+	// refuses and proposes nothing.
+	require.True(t, res.Governance == nil || res.Governance.Empty(),
+		"the server accepted every verdict the push carried: %+v", res.Governance)
 }
 
 // platformUnit is how the server grades the French translation of key: the

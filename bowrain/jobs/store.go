@@ -92,9 +92,10 @@ type JobStore interface {
 	// ClaimJobWithinShare is ClaimJob under a workspace's fair share of the
 	// workers (fair_share.go). When the claim would take the job's workspace
 	// above share of the AI jobs running while another workspace has one
-	// waiting, it returns held=true and leaves the row as it was: queued, its
-	// attempts and deferrals unspent. A share of 1 or more holds nothing.
-	ClaimJobWithinShare(ctx context.Context, id string, share float64) (claimed, held bool, epoch int64, err error)
+	// waiting, it returns Held and leaves the row queued, its attempts and
+	// deferrals unspent; it records only that the job's message is sent
+	// again. A share of 1 or more holds nothing.
+	ClaimJobWithinShare(ctx context.Context, id string, share float64) (ShareClaim, error)
 	// RenewLease refreshes the job's updated_at heartbeat while the caller still
 	// holds the lease (status still 'processing' AND claim_epoch == epoch). It
 	// returns owner=false once the job has been swept back to 'queued' or
@@ -413,6 +414,18 @@ var JobMigrations = []storage.Migration{
 				ADD COLUMN IF NOT EXISTS redraft_cleared BOOLEAN NOT NULL DEFAULT FALSE;
 		`,
 	},
+	{
+		Version:     22,
+		Description: "when a queued job's message was last sent again",
+		SQL: `
+			-- When a worker last sent a queued job's message again without
+			-- claiming it: a claim held at its workspace's share, or a job
+			-- whose wait held such a claim (fair_share.go). With updated_at
+			-- it tells a queued job whose message is moving from one that
+			-- may have none. NULL: never sent again.
+			ALTER TABLE translation_jobs ADD COLUMN IF NOT EXISTS resent_at TIMESTAMPTZ;
+		`,
+	},
 }
 
 // jobStore implements JobStore using PostgreSQL.
@@ -536,19 +549,33 @@ func (s *jobStore) ClaimJob(ctx context.Context, id string) (bool, int64, error)
 	return true, epoch, nil
 }
 
-func (s *jobStore) ClaimJobWithinShare(ctx context.Context, id string, share float64) (bool, bool, int64, error) {
+func (s *jobStore) ClaimJobWithinShare(ctx context.Context, id string, share float64) (ShareClaim, error) {
 	if share > 0 && share < 1 {
-		var held bool
-		err := s.db.QueryRowContext(ctx, heldByShareSQL, id, share).Scan(&held)
+		window := waitingLiveWindow.Seconds()
+		var waiting int
+		var mark bool
+		err := s.db.QueryRowContext(ctx, heldByShareSQL, id, share, window, resentMarkInterval.Seconds()).Scan(&waiting, &mark)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return false, false, 0, fmt.Errorf("claim job: read the workspace's share: %w", err)
+			return ShareClaim{}, fmt.Errorf("claim job: read the workspace's share: %w", err)
 		}
-		if held {
-			return false, true, 0, nil
+		if waiting != waitingNone {
+			held := ShareClaim{Held: true}
+			if mark {
+				if _, err := s.db.ExecContext(ctx, markResentSQL, id); err != nil {
+					return ShareClaim{}, fmt.Errorf("claim job: mark the held job: %w", err)
+				}
+			}
+			if waiting == waitingUnseen {
+				err := s.db.QueryRowContext(ctx, resendWaiterSQL, id, share, window).Scan(&held.Resend)
+				if err != nil && !errors.Is(err, sql.ErrNoRows) {
+					return ShareClaim{}, fmt.Errorf("claim job: choose a waiting job to send again: %w", err)
+				}
+			}
+			return held, nil
 		}
 	}
 	claimed, epoch, err := s.ClaimJob(ctx, id)
-	return claimed, false, epoch, err
+	return ShareClaim{Claimed: claimed, Epoch: epoch}, err
 }
 
 func (s *jobStore) RenewLease(ctx context.Context, id string, epoch int64) (bool, error) {
@@ -637,6 +664,12 @@ func (s *jobStore) SweepStaleProcessing(ctx context.Context, olderThan time.Dura
 	// row was written leaves a job nobody will deliver. Re-enqueueing one that
 	// is merely waiting is harmless, because ClaimJob admits one worker, and it
 	// spends no budget, so a long backlog drains instead of failing.
+
+	// A queued row whose message a worker sent again within olderThan
+	// (resent_at, a hold) is not stranded and is left alone, so a held
+	// backlog collects no extra messages. resent_at is written by the
+	// database clock, so it is compared with that clock.
+
 	// A stalled draft job whose item and language have another job queued is
 	// closed: the queued one reads the item's blocks when it runs.
 	if _, err := s.db.ExecContext(ctx,
@@ -652,9 +685,10 @@ func (s *jobStore) SweepStaleProcessing(ctx context.Context, olderThan time.Dura
 		 SET attempts = attempts + CASE WHEN status = 'processing' THEN 1 ELSE 0 END,
 		     status = 'queued', updated_at = NOW()
 		 WHERE updated_at < $1
-		   AND (status = 'queued' OR (status = 'processing' AND attempts + 1 < $2))
+		   AND ((status = 'queued' AND (resent_at IS NULL OR resent_at < NOW() - make_interval(secs => $3)))
+		        OR (status = 'processing' AND attempts + 1 < $2))
 		 RETURNING id`,
-		cutoff, maxAttempts)
+		cutoff, maxAttempts, olderThan.Seconds())
 	if err != nil {
 		return nil, 0, fmt.Errorf("sweep requeue stale jobs: %w", err)
 	}

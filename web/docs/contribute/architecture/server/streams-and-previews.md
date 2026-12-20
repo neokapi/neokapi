@@ -103,12 +103,16 @@ In a CI job for a pull request or a merge request, kapi reads the origin and
 the head from the job's environment. The server records the origin when it
 creates the preview stream and never changes it.
 
-The server rejects the following before any upload:
+The server rejects the following before any upload. Each rejection carries a
+stable code in its `code` field, beside the sentence in `error`:
 
-- a preview push to main, or to a stream that is not a preview stream;
-- an ordinary push to a preview stream;
-- a preview push whose origin is invalid or differs from the stream's;
-- a preview push that contains anything other than content.
+- a preview push to main, or to a stream that is not a preview stream
+  (`preview_target`);
+- an ordinary push to a preview stream (`overlay_needs_preview`);
+- a preview push whose origin is invalid or differs from the stream's
+  (`preview_target`);
+- a preview push that contains anything other than content
+  (`preview_content_only`).
 
 A preview stream stores only the items that differ from main. A preview push
 compares against the **preview tree**. The preview tree is main's tree with the

@@ -530,6 +530,8 @@ function stoppedSentence(reason: string, s: Subject): ReactNode | undefined {
       return tx("{actor} stopped because the project has no target languages", { ...s });
     case "needs_person":
       return tx("{actor} left some files for a person to translate", { ...s });
+    case "ai_unavailable":
+      return tx("{actor} stopped because the AI service is unavailable", { ...s });
     case "source_not_ready":
       return tx(
         "{who, select, you {{actor} are waiting for the source text to be reviewed} other {{actor} is waiting for the source text to be reviewed}}",
@@ -582,9 +584,15 @@ function parkedSentence(
       );
 }
 
-/** Whether a parked run waits for review rather than on a problem. */
-export function waitsForReview(e: FeedEntry): boolean {
-  return !e.stall_reason || e.stall_reason === "no_progress";
+/**
+ * What a parked run waits on: review (no reason, or no_progress), a person
+ * for the items drafting gave up on (needs_person), or a problem the card's
+ * sentence names (stopped).
+ */
+export function parkedOutcome(e: FeedEntry): "parked" | "needs_person" | "stopped" {
+  if (!e.stall_reason || e.stall_reason === "no_progress") return "parked";
+  if (e.stall_reason === "needs_person") return "needs_person";
+  return "stopped";
 }
 
 function subjectOf(e: FeedEntry, actor: ReactNode | undefined): Subject {
@@ -659,7 +667,7 @@ function objectOf(e: FeedEntry, uiLanguage: string): string | undefined {
     case "push":
       return e.stream;
     case "convergence_activity":
-      if (e.state === "parked" && !waitsForReview(e)) return t("stopped");
+      if (e.state === "parked") return stateLabel(parkedOutcome(e));
       return e.state ? stateLabel(e.state) : undefined;
     case "change_set":
       return e.state ? stateLabel(e.state) : undefined;

@@ -43,7 +43,9 @@ after a revocation.
 
 A publication walks the stream's translations in bounded batches, admits each
 through its language's delivery bar, and writes record sets keyed by their
-digest. A set the bucket already holds is not written again, and a manifest
+digest. The languages are the project's target languages and the frozen
+languages its recipe declares, which are published from the translations the
+store holds and never drafted. A set the bucket already holds is not written again, and a manifest
 identical to the current one moves nothing. Only the pointer changes, and only
 the pointer is invalidated on the CDN.
 

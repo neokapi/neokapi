@@ -449,21 +449,21 @@ func (w *Writer) replaceContent(data []byte, blocks map[string]*model.Block) ([]
 // round-trip without breaking the surrounding XML.
 func (w *Writer) getBlockText(block *model.Block) string {
 	if !w.Locale.IsEmpty() && block.HasTarget(w.Locale) {
-		return renderSourceRunsForODF(block.TargetRuns(w.Locale), block.TargetText(w.Locale))
+		return renderSourceRunsForODF(block.TargetRuns(w.Locale))
 	}
-	return renderSourceRunsForODF(block.SourceRuns(), block.SourceText())
+	return renderSourceRunsForODF(block.SourceRuns())
 }
 
-// renderSourceRunsForODF renders one side of a block (runs plus the plain
-// text they flatten to) into the XML a `<text:p>` holds. The reader calls it
+// renderSourceRunsForODF renders one side of a block into the XML a
+// `<text:p>` holds. The reader calls it
 // too, on the runs it is about to make a block from, so the expectation it
 // pairs with a SkeletonOriginal is the very rendering this writer will compare
 // against rather than a second reading of the same rule.
-func renderSourceRunsForODF(runs []model.Run, plain string) string {
+func renderSourceRunsForODF(runs []model.Run) string {
 	if hasInlineCodeRuns(runs) {
 		return renderRunsForODF(runs)
 	}
-	return odfEscapeText(plain)
+	return odfEscapeText(model.RenderRunsWithData(runs))
 }
 
 // odfEscapeText XML-escapes the five XML special characters in CharData
