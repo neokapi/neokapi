@@ -33,6 +33,11 @@ import (
 type Refusal struct {
 	Reason string
 	Locale string
+	// SelfReview says the actor directed the translation, in a team under a
+	// warn or block policy: their approval is a self-review, and a peer's
+	// approval decides it. Reason is separation of duties, which is what a
+	// surface that records no self-review, a push among them, reports.
+	SelfReview bool
 }
 
 func (r Refusal) Error() string { return r.Reason + " for " + r.Locale }
@@ -74,6 +79,19 @@ type Authority interface {
 	AllowsLanguage(ctx context.Context, q Query) (bool, error)
 }
 
+// DirectedSource reports which targets the member AuthorSource names directed
+// rather than wrote by hand (platstore.TargetAuthorStore). An AuthorSource
+// without it reads every author as a hand author.
+type DirectedSource interface {
+	DirectedTargets(ctx context.Context, projectID, stream string, blockIDs, locales []string) (map[platstore.TargetRef]bool, error)
+}
+
+// SoloSource answers whether the actor is the workspace's only member who may
+// review. Open asks the Policy for it when the caller has not set Config.Solo.
+type SoloSource interface {
+	SoleReviewer(ctx context.Context, workspaceID, actor string) bool
+}
+
 // Config is what one pass needs to open a gate over it.
 type Config struct {
 	// Actor is the user whose decision is being judged: the reviewer on the
@@ -107,19 +125,25 @@ type Config struct {
 	// Silent holds back the per-target violation record, for a pass that files
 	// one for the whole run.
 	Silent bool
+	// Solo says the actor is the workspace's only member who may review. Their
+	// approval of work they directed then decides it: no peer exists to
+	// decide after a self-review.
+	Solo bool
 }
 
 // Gate is one pass's answer to the question, with everything the answer needs
 // already resolved.
 type Gate struct {
-	cfg     Config
-	mode    platauth.SoDMode
-	authors map[platstore.TargetRef]string
+	cfg      Config
+	mode     platauth.SoDMode
+	authors  map[platstore.TargetRef]string
+	directed map[platstore.TargetRef]bool
 	// credits names, per target, the people credited with writing the
 	// revision it holds (platstore.TargetCredit).
 	credits map[platstore.TargetRef]platstore.TargetCredit
 
-	violations map[platstore.TargetRef]bool
+	violations   map[platstore.TargetRef]bool
+	selfReviewed map[platstore.TargetRef]bool
 }
 
 // Open reads the workspace policy and, when it is on, the authorship for the
@@ -140,6 +164,9 @@ func Open(ctx context.Context, cfg Config) (*Gate, error) {
 		return g, nil // an unreadable policy is not a reason to refuse a review
 	}
 	g.mode = mode
+	if ss, ok := cfg.Policy.(SoloSource); ok && !cfg.Solo && mode != platauth.SoDOff {
+		g.cfg.Solo = ss.SoleReviewer(ctx, cfg.WorkspaceID, cfg.Actor)
+	}
 	if mode == platauth.SoDOff || cfg.Authors == nil || len(cfg.BlockIDs) == 0 || len(cfg.Locales) == 0 {
 		return g, nil
 	}
@@ -153,6 +180,13 @@ func Open(ctx context.Context, cfg Config) (*Gate, error) {
 		return nil, fmt.Errorf("read who else wrote the translations for separation of duties: %w", err)
 	}
 	g.credits = credits
+	if ds, ok := cfg.Authors.(DirectedSource); ok {
+		directed, err := ds.DirectedTargets(ctx, cfg.ProjectID, cfg.Stream, cfg.BlockIDs, cfg.Locales)
+		if err != nil {
+			return nil, fmt.Errorf("read who directed the targets for separation of duties: %w", err)
+		}
+		g.directed = directed
+	}
 	return g, nil
 }
 
@@ -212,7 +246,7 @@ func (g *Gate) AllowVariant(blockID, variant, locale string) error {
 		return Refusal{Reason: venue.RefusedNoReviewPermission, Locale: locale}
 	}
 	ref := platstore.TargetRef{BlockID: blockID, Locale: variant}
-	return g.allowBy(blockID, variant, locale, g.authors[ref], g.credits[ref].Authors)
+	return g.allowBy(blockID, variant, locale, g.authors[ref], g.credits[ref].Authors, g.directed[ref])
 }
 
 // AllowVariantBy is AllowVariant for a translation the caller knows the author
@@ -222,30 +256,60 @@ func (g *Gate) AllowVariant(blockID, variant, locale string) error {
 // next question about the same target may be about other wording. An empty
 // author is nobody.
 func (g *Gate) AllowVariantBy(blockID, variant, locale, author string) error {
-	return g.allowBy(blockID, variant, locale, author, nil)
+	return g.allowBy(blockID, variant, locale, author, nil, false)
 }
 
 // AllowRevisionBy is AllowVariantBy for one revision of the translation. The
 // people credited with writing that revision count as its authors beside
 // author, so none of them may approve it either.
 func (g *Gate) AllowRevisionBy(blockID, variant, locale, revision, author string) error {
-	if g == nil {
-		return g.allowBy(blockID, variant, locale, author, nil)
-	}
-	var credited []string
-	if c := g.credits[platstore.TargetRef{BlockID: blockID, Locale: variant}]; revision != "" && c.Revision == revision {
-		credited = c.Authors
-	}
-	return g.allowBy(blockID, variant, locale, author, credited)
+	return g.allowBy(blockID, variant, locale, author, g.creditedFor(blockID, variant, revision), false)
 }
 
-// allowBy answers for a translation written by author, which credited also
-// count as having written.
-func (g *Gate) allowBy(blockID, variant, locale, author string, credited []string) error {
+// creditedFor names the people credited with writing revision of the variant
+// of blockID, or nobody when the target now holds another revision.
+func (g *Gate) creditedFor(blockID, variant, revision string) []string {
+	if g == nil || revision == "" {
+		return nil
+	}
+	if c := g.credits[platstore.TargetRef{BlockID: blockID, Locale: variant}]; c.Revision == revision {
+		return c.Authors
+	}
+	return nil
+}
+
+// allowBy answers for a translation written, or when directed is set
+// directed, by author, which credited also count as having written.
+func (g *Gate) allowBy(blockID, variant, locale, author string, credited []string, directed bool) error {
 	if g == nil || g.cfg.Permits == nil || !g.cfg.Permits(locale) {
 		return Refusal{Reason: venue.RefusedNoReviewPermission, Locale: locale}
 	}
-	return g.vetSoD(blockID, variant, locale, author, credited)
+	return g.vetSoD(blockID, variant, locale, author, credited, directed)
+}
+
+// AllowVariantDirected is AllowVariant for a translation the caller knows
+// director directed rather than wrote by hand. A director may review the work
+// they directed. With the policy off, or when they are the workspace's only
+// reviewer, their approval decides it (SelfReviewDecided). In a team under a
+// warn or block policy it is a self-review, refused with SelfReview set, and
+// a peer's approval decides it.
+func (g *Gate) AllowVariantDirected(blockID, variant, locale, director string) error {
+	return g.allowBy(blockID, variant, locale, director, nil, true)
+}
+
+// AllowRevisionDirected is AllowVariantDirected for one revision of the
+// translation, which AllowRevisionBy credits: a revision a push brought in
+// that the pusher directed. A credited writer of that revision is judged as
+// its author, before the direction counts.
+func (g *Gate) AllowRevisionDirected(blockID, variant, locale, revision, director string) error {
+	return g.allowBy(blockID, variant, locale, director, g.creditedFor(blockID, variant, revision), true)
+}
+
+// SelfReviewDecided reports whether the actor's approval of the variant of
+// blockID passed as a self-review that decides it: work they directed, as the
+// workspace's only reviewer. The caller records it as a self-review.
+func (g *Gate) SelfReviewDecided(blockID, variant string) bool {
+	return g != nil && g.selfReviewed[platstore.TargetRef{BlockID: blockID, Locale: variant}]
 }
 
 // AllowOwn is Allow for a translation the actor writes in this pass: one a
@@ -275,18 +339,34 @@ func (g *Gate) AllowWithdrawal(locale string) error {
 	return nil
 }
 
-// vetSoD applies the workspace policy to one pair, written by author and
-// credited to the people credited names.
-func (g *Gate) vetSoD(blockID, variant, locale, author string, credited []string) error {
+// vetSoD applies the workspace policy to one pair, written or, when directed
+// is set, directed by author, and credited to the people credited names. A
+// credited writer is judged first: moving one's own hand-written wording to
+// another path does not make it directed work.
+func (g *Gate) vetSoD(blockID, variant, locale, author string, credited []string, directed bool) error {
 	if g.cfg.Actor == "" || g.mode == platauth.SoDOff {
 		return nil
 	}
 	reason := venue.RefusedSeparationOfDuties
-	if author == "" || author != g.cfg.Actor {
-		if !slices.Contains(credited, g.cfg.Actor) {
-			return nil // machine-authored, or somebody else's writing
-		}
+	switch {
+	case author != "" && author == g.cfg.Actor && !directed:
+		// The actor wrote this wording by hand.
+	case slices.Contains(credited, g.cfg.Actor):
+		// The actor wrote this wording by hand at another path.
 		reason = venue.RefusedMovedOwnWork
+	case author == "" || author != g.cfg.Actor:
+		return nil // machine-authored, or somebody else's writing
+	case directed:
+		ref := platstore.TargetRef{BlockID: blockID, Locale: variant}
+		if !g.cfg.Solo {
+			// In a team, a peer's approval decides work the actor directed.
+			return Refusal{Reason: venue.RefusedSelfReview, Locale: locale, SelfReview: true}
+		}
+		if g.selfReviewed == nil {
+			g.selfReviewed = map[platstore.TargetRef]bool{}
+		}
+		g.selfReviewed[ref] = true
+		return nil
 	}
 	if g.violations == nil {
 		g.violations = map[platstore.TargetRef]bool{}

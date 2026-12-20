@@ -209,10 +209,11 @@ func (p *Publisher) Publish(ctx context.Context, req Request) (*Result, error) {
 	root := bundle.ProjectPrefix(proj.WorkspaceID, req.Project)
 	locales := slices.Clone(req.Locales)
 	if len(locales) == 0 {
-		for _, l := range proj.TargetLanguages {
+		for _, l := range platstore.PublishedLanguages(proj) {
 			locales = append(locales, string(l))
 		}
 	}
+	frozen := platstore.FrozenLanguagesOf(proj)
 	slices.Sort(locales)
 	locales = slices.Compact(locales)
 
@@ -232,6 +233,7 @@ func (p *Publisher) Publish(ctx context.Context, req Request) (*Result, error) {
 		if err != nil {
 			return nil, fmt.Errorf("publish %s: %w", locale, err)
 		}
+		sum.Frozen = slices.Contains(frozen, model.LocaleID(locale))
 		m.Locales = append(m.Locales, sum)
 		m.Entries = append(m.Entries, entries...)
 		res.ObjectsWritten += written

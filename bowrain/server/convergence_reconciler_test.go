@@ -113,6 +113,10 @@ func TestReconciler_AStoppingServerLeavesItsViewForTheNext(t *testing.T) {
 // left alone; afterwards the next server adopts the view and converges it.
 func TestReconciler_ACrashedServersStreamWaitsForItsLease(t *testing.T) {
 	h := newOutageHarness(t)
+	// This test brings its own servers: the harness's reconciler would take
+	// the stream as soon as its view is open, before the crashed server's
+	// lease is in place.
+	h.s.convergence.Close(context.Background())
 	ctx := context.Background()
 	p := h.project("crashed")
 
@@ -123,14 +127,15 @@ func TestReconciler_ACrashedServersStreamWaitsForItsLease(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, took)
 
-	o := h.s.convergence
+	o := h.server(h.s.JobQueue, nil).convergence
 	o.reconcile(ctx)
 	assert.False(t, o.isWorking(streamKey{p, "main"}), "a live lease keeps other servers off the stream")
 	assert.Equal(t, "task-that-crashed", h.leaseOf(p, "main"))
 
-	// The lease runs out.
+	// The lease runs out, and the next server adopts the view.
 	_, err = h.db.ExecContext(ctx, `UPDATE convergence_streams SET lease_until = '' WHERE project_id = $1`, p)
 	require.NoError(t, err)
+	h.reconciling(nil)
 	assert.Equal(t, bstore.ConvergenceRunConverged, h.await(view.ID).State)
 	assert.Equal(t, 6, h.frenchTargets(p, "sentence"))
 	assert.Equal(t, 1, h.runCount(p))

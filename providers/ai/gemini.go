@@ -199,7 +199,7 @@ func (p *GeminiProvider) Limits() Limits {
 // Callers size their budget for the *answer* ("this batch of segments should cost
 // about N tokens to translate"), but Gemini draws thoughts from the same
 // maxOutputTokens allowance. A model that thinks for 800 tokens under a 900-token
-// budget emits a truncated answer — measured against gemini-3.1-pro-preview, that
+// budget emits a truncated answer. Measured against gemini-3.1-pro-preview, that
 // meant translations cut off mid-tag (`<ph id="2`), which is unusable. Tokens are
 // billed on what is emitted, not on what is permitted, so raising the cap costs
 // nothing and only removes a way to silently corrupt output.
@@ -262,7 +262,7 @@ func (p *GeminiProvider) doStreamRequest(ctx context.Context, body geminiRequest
 
 	if httpResp.StatusCode != http.StatusOK {
 		respBody, _ := readCappedBody(httpResp.Body)
-		return nil, &APIError{Provider: "gemini", Status: httpResp.StatusCode, Body: string(respBody)}
+		return nil, newAPIError("gemini", httpResp, respBody)
 	}
 
 	// Parse SSE stream. Gemini sends "data: {json}\n\n" chunks.
@@ -272,7 +272,7 @@ func (p *GeminiProvider) doStreamRequest(ctx context.Context, body geminiRequest
 		usage      TokenUsage
 		// finishReason is the last non-empty one seen. A stream reports it on the
 		// final chunk, and MAX_TOKENS there means the accumulated content is a
-		// fragment — the same fact the blocking path reads off the response, and
+		// fragment. The blocking path reads the same fact off the response, and it is
 		// the only thing that distinguishes a cut-off reply from a complete one.
 		finishReason string
 	)
@@ -375,7 +375,7 @@ func (p *GeminiProvider) doRequest(ctx context.Context, body geminiRequest) (*ge
 	}
 
 	if httpResp.StatusCode != http.StatusOK {
-		return nil, &APIError{Provider: "gemini", Status: httpResp.StatusCode, Body: string(respBody)}
+		return nil, newAPIError("gemini", httpResp, respBody)
 	}
 
 	var apiResp geminiResponse
@@ -446,7 +446,7 @@ func extractGeminiText(resp *geminiResponse) (string, error) {
 		return "", errors.New("gemini: no candidates in response")
 	}
 
-	// Skip thinking parts (thought: true) — only collect actual output.
+	// Skip thinking parts (thought: true) and collect only the output.
 	var text strings.Builder
 	for _, part := range resp.Candidates[0].Content.Parts {
 		if part.Thought {
@@ -507,7 +507,7 @@ type geminiThinkingConfig struct {
 }
 
 // noThinking returns the thinking config for a non-streaming call: thinking off,
-// which is what translation and the structured tool calls want — they are
+// which is what translation and the structured tool calls want. They are
 // transformations, not reasoning problems, and thinking only buys latency.
 //
 // Except that the *pro* models cannot do that. They reject a zero budget outright
@@ -534,7 +534,7 @@ func requiresThinking(model string) bool {
 
 type geminiGenerationConfig struct {
 	MaxOutputTokens int `json:"maxOutputTokens,omitempty"`
-	// Omitted when the caller did not set one. It used to be omitted always.
+	// Omitted when the caller did not set one.
 	Temperature      *float64              `json:"temperature,omitempty"`
 	ResponseMIMEType string                `json:"responseMimeType,omitempty"`
 	ResponseSchema   map[string]any        `json:"responseSchema,omitempty"`

@@ -46,6 +46,9 @@ type viewActivity struct {
 	drafted     map[string]map[string]bool // locale → items
 	held        map[string]int             // hold reason → rows
 	checkFailed int
+	// wrote says a target of the stream changed while the view ran
+	// (viewWork.targetsChanged), read once when the view ends.
+	wrote bool
 }
 
 // recordDrafted records the items the view queued drafts for in the language.
@@ -131,11 +134,76 @@ func viewActivityRecord(run *bstore.ConvergenceRun, vw *viewWork, cleared []bsto
 		items[r.Item] = true
 	}
 	a.Converged = slices.Sorted(maps.Keys(items))
-	// A manual run can draft the whole stream without a single work mark.
-	// Drafted counts queued items, so wait for convergence on that path.
-	drafted := a.DraftedCount > 0 && run.State == bstore.ConvergenceRunConverged
+	// A manual run can draft the whole stream without a single work mark, so
+	// a view whose drafts changed a target delivers once its jobs have ended:
+	// when it converged, and when it parked, which it does only after its
+	// last pass. A park on checks that a few translations fail still delivers
+	// the rest; the delivery bar holds the failing ones back. A view that
+	// queued drafts which changed no target (a redraft of the same text, or
+	// a job over blocks it does not translate) delivers nothing, nor does a
+	// failed or canceled view, which may have left jobs running.
+	wrote := false
+	if vw != nil {
+		vw.mu.Lock()
+		wrote = vw.act.wrote
+		vw.mu.Unlock()
+	}
+	drafted := a.DraftedCount > 0 && wrote &&
+		(run.State == bstore.ConvergenceRunConverged || run.State == bstore.ConvergenceRunParked)
 	a.Deliver = runStream(run.Stream) == mainStream && (len(cleared) > 0 || drafted)
 	return a
+}
+
+// changePage is how many change log entries one read of targetsChanged asks
+// for, and changePages how many reads it makes before it answers yes.
+const (
+	changePage  = 500
+	changePages = 20
+)
+
+// noteTargetsChanged records whether a target of the stream changed since the
+// view opened, from the change log: the store logs a target only when its
+// text moved, whether a draft or a content memory recycle wrote it. A change
+// another writer made while the view ran (a push, an editor save) counts too,
+// and publishing a real change is never wrong. A log that cannot be read, or
+// that holds more entries than the reads cover, answers yes, so a view that
+// may have written still delivers; a publication of content the bundle
+// already holds leaves its pointer as it is. A view that read no cursor
+// answers no, and delivers only as a cleared or converged view does.
+func (vw *viewWork) noteTargetsChanged(ctx context.Context) {
+	if vw == nil {
+		return
+	}
+	wrote := vw.targetsChanged(ctx)
+	vw.mu.Lock()
+	vw.act.wrote = wrote
+	vw.mu.Unlock()
+}
+
+func (vw *viewWork) targetsChanged(ctx context.Context) bool {
+	cs := vw.o.server.ContentStore
+	if !vw.changesKnown || cs == nil {
+		return false
+	}
+	from := vw.changesFrom
+	for range changePages {
+		page, err := cs.GetChanges(ctx, vw.projectID, vw.stream, from, nil, changePage)
+		if err != nil {
+			slog.WarnContext(ctx, "convergence: reading the stream's changes failed; the view delivers",
+				"project", vw.projectID, "stream", vw.stream, "error", err)
+			return true
+		}
+		for _, c := range page.Changes {
+			if strings.HasPrefix(c.ChangeType, "target_") {
+				return true
+			}
+		}
+		if !page.HasMore {
+			return false
+		}
+		from = page.NewCursor
+	}
+	return true
 }
 
 // recordViewActivity records what an ended view did in its stream's
@@ -151,6 +219,7 @@ func (o *convergenceOrchestrator) recordViewActivity(ctx context.Context, run *b
 			needsPerson += len(items)
 		}
 	}
+	vw.noteTargetsChanged(ctx)
 	a := viewActivityRecord(run, vw, cleared, standing, tokens, needsPerson)
 	if err := runs.RecordActivity(ctx, run.ProjectID, run.Stream, a); err != nil {
 		slog.WarnContext(ctx, "convergence: recording a view's activity failed",
