@@ -1163,7 +1163,7 @@ func (t *AITranslateTool) translate(v tool.VariantView) error {
 	sourceText := v.SourceText()
 	// A block that holds nothing but a withheld value is still translated: its
 	// placeholder goes to the model and comes back in place.
-	if sourceText == "" && visibleText(v.SourceRuns()) == "" {
+	if NothingToDraft(v.SourceRuns()) {
 		return nil
 	}
 
@@ -1679,7 +1679,7 @@ func (t *AITranslateTool) processBatched(ctx context.Context, in <-chan *model.P
 			continue
 		}
 		src := block.SourceText()
-		if src == "" && visibleText(block.SourceRuns()) == "" {
+		if NothingToDraft(block.SourceRuns()) {
 			continue
 		}
 		sourceRuns := block.SourceRuns()
