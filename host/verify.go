@@ -1333,8 +1333,17 @@ func (a *App) unitsOfFile(proj *project.KapiProject, root string, rf project.Res
 	if rf.Item == nil || rf.Item.Target == "" || rf.CommentsOnly() {
 		return nil
 	}
+	return a.unitsOfFileIn(proj, root, rf, rf.Item.ResolvedTargetLanguages(nil, proj.Defaults), localeFilter)
+}
+
+// unitsOfFileIn is unitsOfFile over the given languages, each paired with the
+// file the item's target names for it.
+func (a *App) unitsOfFileIn(proj *project.KapiProject, root string, rf project.ResolvedFile, locales []model.LocaleID, localeFilter string) []VerifyUnit {
+	if rf.Item == nil || rf.Item.Target == "" || rf.CommentsOnly() {
+		return nil
+	}
 	var units []VerifyUnit
-	for _, loc := range rf.Item.ResolvedTargetLanguages(nil, proj.Defaults) {
+	for _, loc := range locales {
 		if localeFilter != "" && string(loc) != localeFilter {
 			continue
 		}

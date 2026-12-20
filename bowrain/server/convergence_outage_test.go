@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/bowrain/billing"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/event"
@@ -234,6 +235,9 @@ type outageHarness struct {
 	// saved is the provider config every workspace has saved for its own
 	// key; nil, the default, is none, and work runs on the platform provider.
 	saved atomic.Pointer[bstore.ProviderConfig]
+	// workerBilling is the worker's billing. It has no store until a test
+	// gives it one, and a worker without a store checks no credits.
+	workerBilling *billing.UsageHooks
 }
 
 // savedProvider answers the server's lookup of a workspace's latest provider
@@ -274,8 +278,9 @@ func newOutageHarness(t *testing.T) *outageHarness {
 	require.NoError(t, err)
 	h := &outageHarness{
 		t: t, cs: cs, jobs: js, db: db, quota: qs, voice: vs,
-		runs:   bstore.NewConvergenceRunStore(db.DB),
-		outage: jobs.NewAIOutageStore(db),
+		runs:          bstore.NewConvergenceRunStore(db.DB),
+		outage:        jobs.NewAIOutageStore(db),
+		workerBilling: &billing.UsageHooks{},
 	}
 	bus.Subscribe(platev.EventFlowFailed, func(platev.Event) { h.failures.Add(1) })
 
@@ -299,6 +304,7 @@ func newOutageHarness(t *testing.T) *outageHarness {
 			EventBus:      bus,
 			DraftWork:     h.runs,
 			VoiceStore:    vs,
+			BillingHooks:  h.workerBilling,
 		})
 	}()
 	t.Cleanup(func() { cancel(); <-done })

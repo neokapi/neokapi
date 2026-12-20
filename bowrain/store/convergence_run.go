@@ -37,8 +37,12 @@ type ConvergenceRun struct {
 	// Stream scopes the run's derivation and produce: pending-work reads and
 	// translation jobs address this stream's targets. Empty means "main", so
 	// pre-stream rows and stream-naive starters keep today's behavior.
-	Stream        string                      `json:"stream,omitempty"`
-	Trigger       string                      `json:"trigger"` // cli | push | manual
+	Stream string `json:"stream,omitempty"`
+	// Trigger says what started the run. A client's start names its own
+	// (kapi sends cli; an empty one is manual). The server starts runs as push
+	// and preview on a pushed stream, recheck, try-again, review, drafting,
+	// source-change, hold_released and reconcile.
+	Trigger       string                      `json:"trigger"`
 	State         string                      `json:"state"`
 	Passes        int                         `json:"passes"`
 	Standing      []ConvergenceLocaleStanding `json:"standing,omitempty"`
