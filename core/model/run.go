@@ -595,23 +595,9 @@ func RenderRunsWith(b *strings.Builder, runs []Run, with *RunRenderer) {
 		case RunKindSub:
 			b.WriteString(r.Sub.Ref)
 		case RunKindPlural:
-			if form, ok := r.Plural.Forms[PluralOther]; ok {
-				RenderRunsWith(b, form, with)
-				continue
-			}
-			for _, form := range r.Plural.Forms {
-				RenderRunsWith(b, form, with)
-				break
-			}
+			RenderRunsWith(b, r.Plural.DefaultForm(), with)
 		case RunKindSelect:
-			if form, ok := r.Select.Cases["other"]; ok {
-				RenderRunsWith(b, form, with)
-				continue
-			}
-			for _, form := range r.Select.Cases {
-				RenderRunsWith(b, form, with)
-				break
-			}
+			RenderRunsWith(b, r.Select.DefaultCase(), with)
 		}
 	}
 }
@@ -630,23 +616,9 @@ func flattenRunsTo(buf *strings.Builder, runs []Run) {
 			buf.WriteString(r.Sub.Equiv)
 			buf.WriteByte(']')
 		case RunKindPlural:
-			if form, ok := r.Plural.Forms[PluralOther]; ok {
-				flattenRunsTo(buf, form)
-				continue
-			}
-			for _, form := range r.Plural.Forms {
-				flattenRunsTo(buf, form)
-				break
-			}
+			flattenRunsTo(buf, r.Plural.DefaultForm())
 		case RunKindSelect:
-			if form, ok := r.Select.Cases["other"]; ok {
-				flattenRunsTo(buf, form)
-				continue
-			}
-			for _, form := range r.Select.Cases {
-				flattenRunsTo(buf, form)
-				break
-			}
+			flattenRunsTo(buf, r.Select.DefaultCase())
 		}
 	}
 }
@@ -683,23 +655,9 @@ func runsDisplayTextTo(buf *strings.Builder, runs []Run) {
 				buf.WriteString(CodeKindWords[CodeKindContent])
 			}
 		case RunKindPlural:
-			if form, ok := r.Plural.Forms[PluralOther]; ok {
-				runsDisplayTextTo(buf, form)
-				continue
-			}
-			for _, form := range r.Plural.Forms {
-				runsDisplayTextTo(buf, form)
-				break
-			}
+			runsDisplayTextTo(buf, r.Plural.DefaultForm())
 		case RunKindSelect:
-			if form, ok := r.Select.Cases["other"]; ok {
-				runsDisplayTextTo(buf, form)
-				continue
-			}
-			for _, form := range r.Select.Cases {
-				runsDisplayTextTo(buf, form)
-				break
-			}
+			runsDisplayTextTo(buf, r.Select.DefaultCase())
 		}
 	}
 }
@@ -747,23 +705,9 @@ func runsTextOf(buf *strings.Builder, runs []Run, refs bool) {
 				buf.WriteString(chars)
 			}
 		case RunKindPlural:
-			if form, ok := r.Plural.Forms[PluralOther]; ok {
-				runsTextOf(buf, form, refs)
-				continue
-			}
-			for _, form := range r.Plural.Forms {
-				runsTextOf(buf, form, refs)
-				break
-			}
+			runsTextOf(buf, r.Plural.DefaultForm(), refs)
 		case RunKindSelect:
-			if form, ok := r.Select.Cases["other"]; ok {
-				runsTextOf(buf, form, refs)
-				continue
-			}
-			for _, form := range r.Select.Cases {
-				runsTextOf(buf, form, refs)
-				break
-			}
+			runsTextOf(buf, r.Select.DefaultCase(), refs)
 		}
 	}
 }

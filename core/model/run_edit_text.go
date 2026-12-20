@@ -96,27 +96,15 @@ func appendEditText(buf *strings.Builder, runs []Run, spans *[]charRefSpan) {
 }
 
 // pluralBranch is the form RunsPlaceholderText writes for a plural: other, or
-// the first form present.
+// the first form in sorted order.
 func pluralBranch(p *PluralRun) []Run {
-	if form, ok := p.Forms[PluralOther]; ok {
-		return form
-	}
-	for _, form := range p.Forms {
-		return form
-	}
-	return nil
+	return p.DefaultForm()
 }
 
 // selectBranch is the case RunsPlaceholderText writes for a select: other, or
-// the first case present.
+// the first case in sorted order.
 func selectBranch(s *SelectRun) []Run {
-	if c, ok := s.Cases["other"]; ok {
-		return c
-	}
-	for _, c := range s.Cases {
-		return c
-	}
-	return nil
+	return s.DefaultCase()
 }
 
 // ParseRunsEditText is the inverse of RunsEditText: it rebuilds a block's runs

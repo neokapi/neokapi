@@ -144,23 +144,9 @@ func (v *HygieneView) flatten(buf *strings.Builder, runs []Run) {
 		case RunKindPh, RunKindPcClose, RunKindSub:
 			v.writeSentinel(buf, 0, r)
 		case RunKindPlural:
-			if form, ok := r.Plural.Forms[PluralOther]; ok {
-				v.flatten(buf, form)
-				continue
-			}
-			for _, form := range r.Plural.Forms {
-				v.flatten(buf, form)
-				break
-			}
+			v.flatten(buf, r.Plural.DefaultForm())
 		case RunKindSelect:
-			if form, ok := r.Select.Cases["other"]; ok {
-				v.flatten(buf, form)
-				continue
-			}
-			for _, form := range r.Select.Cases {
-				v.flatten(buf, form)
-				break
-			}
+			v.flatten(buf, r.Select.DefaultCase())
 		}
 	}
 }
