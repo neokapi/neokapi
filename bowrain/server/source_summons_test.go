@@ -24,8 +24,8 @@ import (
 )
 
 // These tests pin the source-review summons: a source change that needs a
-// decision must reach everyone entitled to make it, and nobody who is not —
-// not the FIRST project member whose role carries PermEditSource.
+// decision reaches everyone entitled to make it and nobody else, rather than
+// the first project member whose role carries PermEditSource.
 
 const (
 	srcWSID    = "ws-source"
@@ -35,7 +35,8 @@ const (
 
 // srcAuthStore is a scripted auth store: a workspace roster with roles, an
 // optional explicit project membership per user, and per-workspace role
-// overrides — exactly the three inputs project permission resolution reads.
+// overrides, plus the deny rules: the inputs project permission resolution
+// reads.
 type srcAuthStore struct {
 	auth.AuthStore
 	workspace      *platauth.Workspace
@@ -48,6 +49,10 @@ type srcAuthStore struct {
 	overrides    map[platauth.Role]platauth.Permission
 	users        map[string]*platauth.User
 	byEmail      map[string]*platauth.User
+	// denies holds the permissions a deny rule takes from a user on the
+	// project; deniesErr makes every deny-rule read fail.
+	denies    map[string]platauth.Permission
+	deniesErr error
 }
 
 var errNoProjectMembership = fmt.Errorf("no project membership: %w", sql.ErrNoRows)
@@ -95,11 +100,11 @@ func (a *srcAuthStore) Close() error { return nil }
 
 // newSrcAuthStore builds the roster the fan-out tests reason about:
 //
-//   - owner, admin   — workspace roles that carry PermEditSource by default
-//   - translator     — a member role that does not
-//   - editor         — a member whose PROJECT membership grants it anyway
-//   - stripped       — an owner whose PROJECT membership takes it away
-//   - guest          — a project member absent from the workspace roster
+//   - owner, admin: workspace roles that carry PermEditSource by default
+//   - translator: a member role that does not
+//   - editor: a member whose PROJECT membership grants it anyway
+//   - stripped: an owner whose PROJECT membership takes it away
+//   - guest: a project member absent from the workspace roster
 func newSrcAuthStore() *srcAuthStore {
 	member := func(id string, role platauth.Role) *platauth.Membership {
 		return &platauth.Membership{UserID: id, WorkspaceID: srcWSID, Role: role}
@@ -173,8 +178,8 @@ func (r *recordingNotifier) titleFor(userID string) string {
 }
 
 // srcSummonsHarness wires a Server with a real SQLite content/task/notification
-// store, the scripted auth store, and a recording notifier — the whole summons
-// path with no Postgres and no network.
+// store, the scripted auth store, and a recording notifier. It runs the whole
+// summons path with no Postgres and no network.
 type srcSummonsHarness struct {
 	srv    *Server
 	cs     *sqlitestore.SQLiteStore
@@ -210,8 +215,8 @@ func (h *srcSummonsHarness) project() *platstore.Project {
 
 // The reach: every member whose EFFECTIVE project permissions carry
 // PermEditSource, and nobody else. Explicit project membership decides where it
-// exists — in both directions — and the workspace role stands in where it does
-// not, which is exactly how ProjectAccessMiddleware answers the same question.
+// exists, in both directions, and the workspace role stands in where it does
+// not, as ProjectAccessMiddleware answers the same question.
 func TestSourceOwners_ReachesEveryEligibleMemberAndNoOther(t *testing.T) {
 	h := newSrcSummonsHarness(t)
 
@@ -240,6 +245,29 @@ func TestSourceOwners_HonoursWorkspaceRoleOverride(t *testing.T) {
 
 	assert.Contains(t, owners, "translator", "the override grants the right, so it must grant the summons")
 	assert.NotContains(t, owners, "stripped", "an explicit project membership still wins over the role default")
+}
+
+// A deny rule is part of the rights, so it bounds the reach: a member denied
+// source editing, or denied the content itself, is not told about the source.
+func TestSourceOwners_HonoursDenyRules(t *testing.T) {
+	h := newSrcSummonsHarness(t)
+	h.authSt.denies = map[string]platauth.Permission{
+		"admin": platauth.PermEditSource,
+		"guest": platauth.PermViewContent,
+	}
+
+	owners := h.srv.sourceOwners(t.Context(), h.project())
+
+	assert.ElementsMatch(t, []string{"owner", "editor"}, owners)
+}
+
+// When the deny rules cannot be read, nobody is told: the rule that could not
+// be read might be the one that keeps a member out.
+func TestSourceOwners_ReachesNobodyWhenDenyRulesAreUnreadable(t *testing.T) {
+	h := newSrcSummonsHarness(t)
+	h.authSt.deniesErr = errors.New("deny rules unavailable")
+
+	assert.Empty(t, h.srv.sourceOwners(t.Context(), h.project()))
 }
 
 // The summons itself: one task with a name on it, and a notification for every
@@ -285,8 +313,8 @@ func TestCreateSourceProposalTask_TellsTheDemotedApprovalsReviewer(t *testing.T)
 	blk.SetSourceText("Hello")
 	require.NoError(t, h.cs.StoreBlocksForItem(ctx, srcProject, "main", "a.json", []*model.Block{blk}))
 
-	// The store owns both ids a block carries — the row id it is addressed by
-	// and the durable unit identity the ledger keys decisions on — so read them
+	// The store owns both ids a block carries: the row id it is addressed by
+	// and the durable unit identity the ledger keys decisions on. Read them
 	// back rather than assuming the reader id survived the write.
 	sb := storedBlock(t, h.cs, srcProject)
 	require.NotEmpty(t, sb.SourceID)
@@ -322,8 +350,8 @@ func TestCreateSourceProposalTask_TellsTheDemotedApprovalsReviewer(t *testing.T)
 		"the owners still get the owner's wording")
 }
 
-// priorApprovers reads the ledger, so a block nobody has approved names nobody
-// — the common case, and the one that must not invent a recipient.
+// priorApprovers reads the ledger, so a block nobody has approved names nobody.
+// That is the common case, and it must not invent a recipient.
 func TestPriorApprovers_EmptyWithoutAnApproval(t *testing.T) {
 	h := newSrcSummonsHarness(t)
 	ctx := t.Context()
