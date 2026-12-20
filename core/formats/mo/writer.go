@@ -88,14 +88,16 @@ func (w *Writer) Write(ctx context.Context, parts <-chan *model.Part) error {
 			if !ok {
 				continue
 			}
-			src := block.SourceText()
+			// The msgid and msgstr carry each inline code's data: a program
+			// looks up "Hello %s", never "Hello ".
+			src := model.RenderRunsWithData(format.AuthoritativeRuns(block))
 			if src == "" {
 				continue
 			}
 			if w.Locale.IsEmpty() || !block.HasTarget(w.Locale) {
 				continue
 			}
-			tgt := block.TargetText(w.Locale)
+			tgt := model.RenderRunsWithData(block.TargetRuns(w.Locale))
 			if tgt == "" {
 				continue
 			}
