@@ -148,6 +148,11 @@ func (s *Server) HandleListWorkspaces(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, err)
 	}
+	// An API token works only in the workspace it was minted in, so a
+	// request with one lists only that workspace.
+	if tokenWS := requestTokenWorkspace(c); tokenWS != "" {
+		workspaces = slices.DeleteFunc(workspaces, func(w *platauth.Workspace) bool { return w.ID != tokenWS })
+	}
 	return c.JSON(http.StatusOK, workspaces)
 }
 

@@ -382,7 +382,7 @@ func (s *Server) HandleGetAsset(c *echo.Context) error {
 
 	asset, err := s.ContentStore.GetAsset(c.Request().Context(), pid, stream, aid)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "asset")
 	}
 
 	resp := assetToResponse(asset)

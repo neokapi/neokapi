@@ -24,6 +24,8 @@
 //	BOWRAIN_FUNCTION_RUNNER_QUEUE         requests admitted beyond those running (default 2)
 //	BOWRAIN_FUNCTION_RUNNER_BLOB_HOSTS    comma-separated hosts blob URLs may name (required)
 //	BOWRAIN_FUNCTIONS_RUNNER_TOKEN        bearer token every invoke must carry (required; a secret)
+//	BOWRAIN_FUNCTIONS_RUNNER_TOKEN_PREVIOUS  a token also accepted while the secret is rotated
+//	                                      (optional; a secret; ignored without the token)
 //	BOWRAIN_FUNCTION_RUNNER_LOCAL         "true" on a developer's machine only: no token, http
 //	                                      and private blob addresses allowed (default false)
 //	BOWRAIN_LOG_FORMAT                    "json" for JSON logs
@@ -100,7 +102,7 @@ func run() error {
 		"version", version.Version, "commit", version.Commit,
 		"concurrency", opts.Concurrency, "module_cache", opts.ModuleCache,
 		"queue", opts.Queue, "blob_hosts", strings.Join(opts.URLs.Hosts, ","),
-		"local", opts.Local, "token", opts.Token != "")
+		"local", opts.Local, "token", opts.Token != "", "previous_token", opts.PreviousToken != "")
 	if reason := runner.Refusal(); reason != "" {
 		slog.Error("function runner refuses every invoke", "reason", reason)
 	}
@@ -186,6 +188,7 @@ func optionsFromEnv() (functionrunner.Options, int, error) {
 		}
 	}
 	opts.Token = os.Getenv(functionrunner.EnvToken)
+	opts.PreviousToken = os.Getenv(functionrunner.EnvPreviousToken)
 	return opts, port, nil
 }
 

@@ -171,8 +171,18 @@ func requestPrincipal(c *echo.Context, req principal.Request) principal.Request 
 		req.TokenID = id
 		req.Scopes, _ = c.Get("api_token_scopes").(string)
 		req.ScopesRead = true
+		req.TokenWorkspace = requestTokenWorkspace(c)
 	}
 	return req
+}
+
+// requestTokenWorkspace is the workspace the request's API token was minted
+// in, empty for a request without one. A token works only there.
+func requestTokenWorkspace(c *echo.Context) string {
+	if t, _ := c.Get(apiTokenKey).(*platauth.APIToken); t != nil {
+		return t.WorkspaceID
+	}
+	return ""
 }
 
 // principals is the server's principal resolver.
