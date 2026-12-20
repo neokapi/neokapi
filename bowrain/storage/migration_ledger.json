@@ -114,6 +114,11 @@
       "description": "item names sort as blocks does",
       "identity": "163039741fdcac6da63d2815e2d0cb58",
       "names": ["item names sort as blocks does"]
+    },
+    "21": {
+      "description": "the edition a re-draft may replace",
+      "identity": "78726241b83990c29b291863bf518e81",
+      "names": ["the edition a re-draft may replace"]
     }
   },
   "knowledge_schema_migrations": {
@@ -515,6 +520,11 @@
       "description": "the account each writer id of a project's log belongs to",
       "identity": "b67f2db89fe3d85287933b34eb6bf1e3",
       "names": ["the account each writer id of a project's log belongs to"]
+    },
+    "109": {
+      "description": "people credited with writing a translation",
+      "identity": "c82293329b7426260354f770d6500b33",
+      "names": ["people credited with writing a translation"]
     },
     "24": {
       "description": "content store baseline (folds 1-23) + the decision basis",

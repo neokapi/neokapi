@@ -178,8 +178,13 @@ func (s *Server) enforcePublishSoD(c *echo.Context, projectID, stream, blockID, 
 			continue
 		}
 		s.recordSoDViolation(c, actor, "publish_block:"+blockID+":"+l, gate.Mode(), 1)
-		if refusal, ok := errors.AsType[review.Refusal](err); ok && refusal.Reason == venue.RefusedSeparationOfDuties {
-			return deny(c, sodRefusal)
+		if refusal, ok := errors.AsType[review.Refusal](err); ok {
+			switch refusal.Reason {
+			case venue.RefusedSeparationOfDuties:
+				return deny(c, sodRefusal)
+			case venue.RefusedMovedOwnWork:
+				return deny(c, movedOwnWorkRefusal)
+			}
 		}
 		return nil // warn: recorded, and allowed
 	}

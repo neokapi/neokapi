@@ -46,8 +46,8 @@ func TestLookNext(t *testing.T) {
 		{
 			name: "rules kept on this machine",
 			m:    LookProject{Steps: steps(screens.OverviewStepState{Connected: true})},
-			next: "kapi share",
-			line: "Share the rules with `kapi share`. See a file with `" + CmdExplain + " <path>`.",
+			next: "kapi init --server",
+			line: "Share the rules: connect the project to a server with `kapi init --server`. See a file with `" + CmdExplain + " <path>`.",
 		},
 		{
 			name: "steps taken, findings fail",

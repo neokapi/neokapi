@@ -91,11 +91,11 @@ func TestContextFilesRefuseLinksOut(t *testing.T) {
 
 	// A recipe that is a link out of its folder is not read.
 	recipe := filepath.Join(outside, "kapi.yaml")
-	require.NoError(t, os.WriteFile(recipe, []byte("context:\n  backend: server\n"), 0o644))
+	require.NoError(t, os.WriteFile(recipe, []byte("version: v1\n"), 0o644))
 	inner := filepath.Join(root, "p")
 	require.NoError(t, os.MkdirAll(inner, 0o755))
 	require.NoError(t, os.Symlink(recipe, filepath.Join(inner, project.RecipeFileName)))
-	_, err = recipeContextBackend(filepath.Join(inner, project.RecipeFileName))
+	err = refuseContextBlock(filepath.Join(inner, project.RecipeFileName))
 	require.Error(t, err)
 }
 

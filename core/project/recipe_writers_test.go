@@ -7,6 +7,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gopkg.in/yaml.v3"
 )
 
 // BindVoice writes the bound recipe beside the file and renames it into
@@ -43,7 +44,7 @@ func TestSaveNew_RefusesARecipeNoLoadAccepts(t *testing.T) {
 	require.Error(t, err)
 	assert.NoFileExists(t, path)
 
-	err = SaveNew(t.Context(), path, []byte("# A tutorial.\nname: draft\n"), &KapiProject{Name: "app", Context: &ContextBackend{Backend: "dropbox"}})
+	err = SaveNew(t.Context(), path, []byte("# A tutorial.\nname: draft\n"), &KapiProject{Name: "app", Extras: map[string]yaml.Node{"context": contextBlock(t)}})
 	require.Error(t, err)
 	assert.NoFileExists(t, path)
 

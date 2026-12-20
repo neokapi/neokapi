@@ -175,6 +175,61 @@ func TestContextObjectRoutes_AWriterIDIsHeldByOneAccount_SQLite(t *testing.T) {
 	require.NoError(t, a.Put(ctx, seg("w1", "000000000000000000000004", "four")), "the holder pushes on under its writer id")
 }
 
+// A checkout writes each project under a writer id of its own, so a member
+// who reads one project's log and pushes under the writer id found there to
+// another project holds nothing the checkout pushes to that project under.
+func TestContextObjectRoutes_AWriterIDCopiedFromOneProjectBlocksNoOther_SQLite(t *testing.T) {
+	ctx := t.Context()
+	cs := newContextObjectSQLiteStore(t)
+	pidA := seedContextObjectProject(t, cs)
+	b := &platstore.Project{
+		Name: "ctx-b", DefaultSourceLanguage: "en", TargetLanguages: []model.LocaleID{"fr"},
+		WorkspaceID: "ws", Properties: map[string]string{},
+	}
+	require.NoError(t, cs.CreateProject(ctx, b))
+	pidB := b.ID
+	perms := platauth.PermViewContent | contextObjectWritePermission
+	aURL := contextObjectSQLiteServer(t, cs, "member-a", perms)
+	bURL := contextObjectSQLiteServer(t, cs, "member-b", perms)
+
+	ws, err := workspace.OpenLocal(ctx, t.TempDir())
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = ws.Close() })
+	const keyA, keyB = workspace.ProjectKey("prj_a"), workspace.ProjectKey("prj_b")
+	push := func(key workspace.ProjectKey, pid string) {
+		t.Helper()
+		_, err := ws.Record(ctx, workspace.Op{Project: key, Kind: "context.observe", Payload: []byte(`{"subject":{"kind":"note","text":"seen"}}`)})
+		require.NoError(t, err)
+		_, err = ws.NewSync(contextRemote(t, aURL, "ws", pid, "unused"), key, nopApplier{}, workspace.SyncOptions{}).Push(ctx)
+		require.NoError(t, err)
+	}
+	push(keyA, pidA)
+
+	// Member B reads project A's log and takes the writer id from it.
+	names, err := contextRemote(t, bURL, "ws", pidA, "unused").List(ctx, workspace.RemoteLogDir)
+	require.NoError(t, err)
+	require.Len(t, names, 1)
+	copied := workspace.SegmentWriter(names[0])
+	require.NotEmpty(t, copied)
+	id := "000000000000000000000001"
+	require.NoError(t, contextRemote(t, bURL, "ws", pidB, "unused").Put(ctx,
+		workspace.Object{Name: workspace.SegmentName(copied, id), Data: workspacetest.Segment(keyB, id, "first")}),
+		"member B holds the copied writer id in project B")
+
+	push(keyB, pidB)
+	names, err = contextRemote(t, aURL, "ws", pidB, "unused").List(ctx, workspace.RemoteLogDir)
+	require.NoError(t, err)
+	writers := map[string]bool{}
+	for _, name := range names {
+		writers[workspace.SegmentWriter(name)] = true
+	}
+	assert.Len(t, writers, 2, "the checkout pushed project B under a writer id of its own")
+	writerB, err := ws.WriterID(ctx, keyB, contextRemote(t, aURL, "ws", pidB, "unused").Describe())
+	require.NoError(t, err)
+	assert.NotEqual(t, copied, writerB)
+	assert.True(t, writers[writerB])
+}
+
 // The conflict answer carries the code the client maps to ErrObjectExists.
 func TestContextObjectRoutes_ConflictBody_SQLite(t *testing.T) {
 	ctx := t.Context()

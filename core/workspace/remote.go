@@ -22,7 +22,7 @@ import (
 // its admitted markers, judged/<writer>/<op-id>.json (RemoteJudgedDir), which
 // no other remote holds and no push writes.
 //
-// <writer> is an id each workspace mints once (Workspace.WriterID), so two
+// <writer> is an id each workspace mints once per project and remote (Workspace.WriterID), so two
 // machines never write one object. Nothing is rewritten or deleted and no
 // lock is taken: a remote lists names, reads an object and creates one.
 

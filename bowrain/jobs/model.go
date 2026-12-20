@@ -39,11 +39,20 @@ type TranslationJob struct {
 	// answer it holds: the draft is made with its prior version and the
 	// governance in force now, and lands in review like any draft. Empty for
 	// every other translation job.
-	RedraftBlock string    `json:"redraft_block,omitempty"`
-	Status       JobStatus `json:"status"`
-	Progress     int       `json:"progress"` // 0-100
-	TotalBlocks  int       `json:"total_blocks"`
-	DoneBlocks   int       `json:"done_blocks"`
+	RedraftBlock string `json:"redraft_block,omitempty"`
+	// RedraftEdition is the edition of RedraftBlock the re-draft names, in
+	// its text form ("fr", "fr;tone=formal").
+	RedraftEdition string `json:"redraft_edition,omitempty"`
+	// RedraftCleared records that the requester held review permission for
+	// RedraftEdition's language when they asked. Only a cleared re-draft
+	// may replace an approved translation, and only in RedraftEdition: an
+	// uncleared one keeps an approved translation, including one approved
+	// after the request.
+	RedraftCleared bool      `json:"redraft_cleared,omitempty"`
+	Status         JobStatus `json:"status"`
+	Progress       int       `json:"progress"` // 0-100
+	TotalBlocks    int       `json:"total_blocks"`
+	DoneBlocks     int       `json:"done_blocks"`
 	// ViaMemory and ViaAI count blocks reused from content memory and sent to AI.
 	// Convergence sums them across jobs for each locale.
 	ViaMemory   int    `json:"via_memory"`

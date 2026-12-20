@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"sort"
 
@@ -305,6 +306,14 @@ func applyStagedPush(
 	// block names an item.
 	gov.vetSources(staged)
 
+	// Who wrote each translation of every item this push may change, before
+	// it stores, prunes or retires any, so a writer whose wording leaves its
+	// path with this push is still known where the wording arrives.
+	writersBefore, err := tx.WritersOf(ctx, projectID, stream, changedItems(staged, declared, plan.Removals, writes))
+	if err != nil {
+		return nil, err
+	}
+
 	for _, g := range staged {
 		// Governance has judged every staged block above, and the declared
 		// tree below orders and prunes the item whatever is written here. The
@@ -401,6 +410,14 @@ func applyStagedPush(
 				return nil, fmt.Errorf("clear the draft marks the push's rejections owe: %w", err)
 			}
 		}
+	}
+
+	// Who else wrote each translation the push stored, from what the store
+	// holds once the blocks are in and before the writes below record the
+	// pusher: a writer at another path whose wording this push brought here
+	// is credited with it, whatever the push declared.
+	if err := tx.CreditMovedWriters(ctx, projectID, stream, gov.actor, touchedTranslations(staged, writes), writersBefore); err != nil {
+		return nil, fmt.Errorf("credit the writers of the translations the push moved: %w", err)
 	}
 
 	// How each translation came to be, after the decisions. The basis a
@@ -675,4 +692,52 @@ func checkExpectedHashes(g stagedGroup, rows []*venue.StoredBlock) error {
 		}
 	}
 	return nil
+}
+
+// changedItems names every item a push may store into, prune or retire: the
+// items its blocks and writes name, every item it declares and every item it
+// retires.
+func changedItems(staged []stagedGroup, declared venue.Tree, removals []string, writes []venue.EditionWrite) []string {
+	seen := map[string]bool{}
+	for _, g := range staged {
+		if g.ItemName != "" {
+			seen[g.ItemName] = true
+		}
+	}
+	for name := range declared {
+		seen[name] = true
+	}
+	for _, name := range removals {
+		seen[name] = true
+	}
+	for _, w := range writes {
+		seen[w.ItemName] = true
+	}
+	return slices.Sorted(maps.Keys(seen))
+}
+
+// touchedTranslations names every translation a push stores or writes: each
+// edition of each block it stores under an item, by the unit key the store
+// files the block under, and each edition write.
+func touchedTranslations(staged []stagedGroup, writes []venue.EditionWrite) []store.TranslationRef {
+	var out []store.TranslationRef
+	for _, g := range staged {
+		if g.ItemName == "" {
+			continue
+		}
+		for _, b := range g.Blocks {
+			unit := convergence.BlockKey(b)
+			for _, k := range b.EditionKeys() {
+				variant, err := k.MarshalText()
+				if err != nil {
+					continue
+				}
+				out = append(out, store.TranslationRef{ItemName: g.ItemName, Unit: unit, Variant: string(variant)})
+			}
+		}
+	}
+	for _, w := range writes {
+		out = append(out, store.TranslationRef{ItemName: w.ItemName, Unit: w.Unit, Variant: w.Variant})
+	}
+	return out
 }

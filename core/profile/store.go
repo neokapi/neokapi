@@ -152,6 +152,11 @@ type SuggestedRule struct {
 	// The platform sets it from a concept-backed correction; it is empty for
 	// suggestions derived outside a knowledge graph.
 	ConceptID string `json:"concept_id,omitempty"`
+	// CorrectedBy are the members whose corrections the rule is derived
+	// from, each once, in order. A rule the platform proposes from them
+	// counts them as directing it, so under separation of duties none of
+	// them reviews it when the workspace has another reviewer.
+	CorrectedBy []string `json:"-"`
 }
 
 // ScoreTrend represents an aggregated score data point for trend analysis.
