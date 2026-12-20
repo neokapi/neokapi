@@ -1419,11 +1419,11 @@ func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) f
 		// is one the store already held (passSplit).
 		var split convergence.PassProduction
 		// A run that stops while its jobs wait (canceled, failed in a
-		// sibling locale, held on the AI outage, or left for another server)
-		// takes back the jobs that never started rather than leave them for
-		// the worker. The run that comes next derives its own work from the
-		// state then. A job that escapes this, because the server crashed
-		// first, runs and drafts what its item still owes.
+		// sibling locale, or left for another server) takes back the jobs
+		// that never started rather than leave them for the worker. The run
+		// that comes next derives its own work from the state then. A job
+		// that escapes this, because the server crashed first, runs and
+		// drafts what its item still owes.
 		defer func() {
 			if ctx.Err() != nil {
 				o.holdUnstartedJobs(ctx, pushID)
@@ -1457,10 +1457,10 @@ func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) f
 			})
 			// A job the platform's AI service refused means the rest of the
 			// run would meet the same refusal, and so would every later pass.
-			// Hold the work now, before the remaining queued jobs reach the
-			// service.
+			// Hold the work now. The push's queued jobs stay: each recycles
+			// what content memory holds and stops before its AI step, so the
+			// service is not asked again (jobs.refusedInBatch).
 			if stop := aiOutageStop(jobList); stop != nil {
-				o.holdUnstartedJobs(ctx, pushID)
 				o.holdWork(ctx, projectID, stream, locale, itemNames, stop.reason)
 				return split, stop
 			}
