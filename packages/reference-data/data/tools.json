@@ -1794,7 +1794,7 @@
         }
       },
       "doc": {
-        "overview": "The **Placeholder Check** tool verifies that every interpolation placeholder\nin the source survives, by count, into the target. A dropped `{count}` or an\nunbalanced `\u003c0\u003e` is the kind of break that crashes a translated application at\nruntime, so a placeholder present fewer times in the target than in the source\nfails the check. It is read-only: it annotates findings and never\nrewrites content.\n\nPlaceholders are detected with a built-in pattern covering the common\ninterpolation styles: `{{name}}`, `${name}`, `%(name)s` (Python),\n`%1$s` (positional), `%s` / `%d` / `%@` (printf / Objective-C),\n`{name}` / `{0}` (ICU / .NET), and numbered tags such as `\u003c0\u003e…\u003c/0\u003e`. A target\nlocale is required; blocks without a target for that locale are skipped.\n",
+        "overview": "The **Placeholder Check** tool verifies that every interpolation placeholder\nin the source survives, by count, into the target. A dropped `{count}` or an\nunbalanced `\u003c0\u003e` is the kind of break that crashes a translated application at\nruntime, so a placeholder present fewer times in the target than in the source\nfails the check. It is read-only: it annotates findings and never\nrewrites content.\n\nPlaceholders are detected with a built-in pattern covering the common\ninterpolation styles: `{{name}}`, `${name}`, `%(name)s` (Python),\n`%1$s` (positional), `%s` / `%d` / `%@` (printf / Objective-C),\n`{name}` / `{0}` (ICU / .NET), and numbered tags such as `\u003c0\u003e…\u003c/0\u003e`. A target\nlocale is required; blocks without a target for that locale are skipped.\n\nText that the format reader marks as kept as written, such as the inside of a\ncode span or a task checkbox, must appear in the target unchanged and as\noften as in the source. It may move within the sentence. A target that\nchanges it, for example by translating a command, fails the check with the\nrule `placeholder.protected-text`.\n",
         "parameters": {
           "flag_extra": {
             "description": "Report placeholders present in the target but absent from the source.",
@@ -1809,7 +1809,8 @@
         ],
         "processingNotes": [
           "Operates on translatable blocks that have a target for the configured locale; other parts pass through unchanged.",
-          "Dropped placeholders fail the check, and so do extra placeholders when flag_extra is enabled."
+          "Dropped placeholders fail the check, and so do extra placeholders when flag_extra is enabled.",
+          "Text kept as written that the target changed or dropped fails the check, whatever flag_extra says."
         ],
         "examples": [
           {

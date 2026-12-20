@@ -855,15 +855,23 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 	olderPromptBelow := OlderPromptRedraftBelow(proj.Properties)
 	unitByBlockID := make(map[string]*venue.StoredBlock, len(storedBlocks))
 	owed := make([]*venue.StoredBlock, 0, len(storedBlocks))
+	// The blocks owed a draft for a reason other than their source: a failed
+	// recheck, an older prompt, a draft that changed protected text. They are
+	// no content-memory candidates, which would hand back what they hold, and
+	// go to the translator as they are.
+	redrafts := map[string]bool{}
 	for _, sb := range storedBlocks {
 		if sb == nil || sb.Block == nil {
 			continue
 		}
 		// A re-draft is a person's request for a new draft of a block whose
 		// decision may say it owes none.
-		if job.RedraftBlock == "" && !ledger.needsDraft(sb, tgtLocale) && !recheck.owes(ctx, sb) &&
-			!madeWithOlderPrompt(sb.Block, tgtLocale, olderPromptBelow) {
-			continue
+		if job.RedraftBlock == "" && !ledger.needsDraft(sb, tgtLocale) {
+			if !recheck.owes(ctx, sb) && !madeWithOlderPrompt(sb.Block, tgtLocale, olderPromptBelow) &&
+				!ChangedProtectedText(sb.Block, tgtLocale) {
+				continue
+			}
+			redrafts[sb.Block.ID] = true
 		}
 		unitByBlockID[sb.Block.ID] = sb
 		owed = append(owed, sb)
@@ -966,9 +974,9 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 			// only genuinely-new segments cost credits. StoredBlock carries more
 			// than the Block, so re-query the remainder by ID to keep the slice
 			// shape (StoredBlock) the chunk loop expects.
-			// The targets a failed recheck owes are no recycle candidates:
-			// they go to the translator as they are.
-			storedBlocks = append(filterStoredByRemainder(storedBlocks, res.remainder), recheck.only(storedBlocks)...)
+			// The redrafts are no recycle candidates: they go to the
+			// translator as they are.
+			storedBlocks = append(filterStoredByRemainder(storedBlocks, res.remainder), onlyRedrafts(storedBlocks, redrafts)...)
 			totalBlocks = len(storedBlocks)
 		}
 	}

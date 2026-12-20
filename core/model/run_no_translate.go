@@ -158,3 +158,53 @@ func UnbracketNoTranslate(runs []Run) []Run {
 	}
 	return out
 }
+
+// MissingProtectedText returns the text that source marks NoTranslate and
+// target does not hold as written, each stretch once, in source order. A
+// stretch is a run of consecutive NoTranslate text runs: the inside of a code
+// span, a task checkbox. Every stretch must appear in the target's text as
+// often as the source holds it; where it appears is the translation's
+// business, since another language may put a command elsewhere in the
+// sentence. A stretch of white space alone is not asked for. Nil means the
+// target keeps all of it.
+func MissingProtectedText(source, target []Run) []string {
+	var stretches []string
+	var cur strings.Builder
+	open := false
+	flush := func() {
+		if open && strings.TrimSpace(cur.String()) != "" {
+			stretches = append(stretches, cur.String())
+		}
+		cur.Reset()
+		open = false
+	}
+	for _, r := range source {
+		if r.Text != nil && r.Text.NoTranslate {
+			cur.WriteString(r.Text.Text)
+			open = true
+			continue
+		}
+		flush()
+	}
+	flush()
+	if len(stretches) == 0 {
+		return nil
+	}
+	want := make(map[string]int, len(stretches))
+	for _, s := range stretches {
+		want[s]++
+	}
+	text := RunsText(target)
+	var missing []string
+	for _, s := range stretches {
+		n, ok := want[s]
+		if !ok {
+			continue
+		}
+		delete(want, s)
+		if strings.Count(text, s) < n {
+			missing = append(missing, s)
+		}
+	}
+	return missing
+}
