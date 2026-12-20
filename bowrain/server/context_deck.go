@@ -80,6 +80,12 @@ type contextDeckCard struct {
 	// scan's system writes alone put the concept (scanWork).
 	scanConcept    string
 	scanRequesters []string
+	// claimedRule is the word rule a candidate's properties claim the
+	// corrections loop proposed (termcandidate.ClaimedRule), and rule the
+	// same once scanWork has verified it: the log shows the server alone
+	// wrote the concept, and the profile belongs to the workspace. Only rule
+	// decides anything.
+	claimedRule, rule *proposedRule
 	// selfReview reports that the reader directed the agent or tool work
 	// the card shows, so their keep is a self-review the audit log records
 	// (recordSelfReview).
@@ -208,6 +214,13 @@ type contextDeckOrigin struct {
 	// imported is what an import read, with the agent the file's git
 	// history names (writtenAuthor).
 	imported *contextop.ImportSource
+}
+
+// proposedRule is a word rule a voice profile's corrections proposed as a
+// candidate (termcandidate.FileRule), and the profile they were made under.
+type proposedRule struct {
+	rule      coreprofile.SuggestedRule
+	profileID string
 }
 
 type contextDeckTermRule struct {
@@ -1028,6 +1041,9 @@ func (s *Server) conceptCards(ctx context.Context, src deckSource, names map[str
 			card.Where.Level = string(contextop.LevelProject)
 		}
 		card.Proposed = termcandidate.IsCandidate(cp, source)
+		if rule, profileID, ok := termcandidate.ClaimedRule(cp, source); ok && card.Proposed {
+			card.claimedRule = &proposedRule{rule: rule, profileID: profileID}
+		}
 		if reach, ok := termcandidate.ReachOf(cp); ok {
 			card.Reach = &contextDeckReach{Blocks: reach.Blocks, Collections: []contextDeckCollectionReach{}}
 			for _, cc := range reach.Collections {
@@ -1057,7 +1073,11 @@ func (s *Server) conceptCards(ctx context.Context, src deckSource, names map[str
 			// the person who keeps it reviews a tool's work.
 			if by := cp.Properties[termcandidate.PropProposedBy]; by != "" {
 				card.Author = s.memberAuthor(ctx, by, names)
-				if by == termcandidate.ScanIdentity {
+				// The scan and the corrections loop file on the server's
+				// account; the members who requested the scan, or whose
+				// corrections produced the rule, direct the work when the log
+				// shows the filer alone wrote it (scanWork).
+				if platstore.Filer(by) {
 					card.scanConcept = cp.ID
 					card.scanRequesters = termcandidate.RequestedBy(cp)
 				}
