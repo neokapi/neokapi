@@ -12,6 +12,7 @@ import (
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platgraph "github.com/neokapi/neokapi/bowrain/graph"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
+	"github.com/neokapi/neokapi/bowrain/observe"
 	"github.com/neokapi/neokapi/core/id"
 )
 
@@ -178,7 +179,10 @@ func (r *termsGraphRefresher) run(ctx context.Context) {
 			return
 		case <-time.After(r.quiet):
 		}
-		r.flush(ctx)
+		_ = observe.Contain(ctx, "terms graph refresh", func() error {
+			r.flush(ctx)
+			return nil
+		})
 	}
 }
 

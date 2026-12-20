@@ -118,7 +118,9 @@ func (s *Server) HandleCreateAnonymousProject(c *echo.Context) error {
 	if req.Email != "" && s.EmailSender != nil {
 		if s.claimEmailLimiter == nil || s.claimEmailLimiter.Allow(c.RealIP()) {
 			baseURL := requestBaseURL(c)
-			go s.sendClaimEmail(context.WithoutCancel(ctx), req.Email, projectID, claimToken, baseURL)
+			s.goContained(context.WithoutCancel(ctx), "claim email", func(ctx context.Context) {
+				s.sendClaimEmail(ctx, req.Email, projectID, claimToken, baseURL)
+			})
 		} else {
 			slog.Warn("claim-email rate limit hit; project created but email suppressed",
 				"ip", c.RealIP(), "project_id", projectID)
@@ -201,7 +203,7 @@ func (s *Server) HandleClaimProject(c *echo.Context) error {
 // claimURL builds the web claim link for a claim token. The web app serves the
 // claim page at the path-form route /claim/<token> (bowrain/packages/app,
 // route "claim/$token"), and the CLI prints the same path form on `kapi init`
-// — the emailed link must match or the button lands on an unmatched route.
+// The emailed link must match, or the button lands on an unmatched route.
 func claimURL(baseURL, claimToken string) string {
 	return strings.TrimRight(baseURL, "/") + "/claim/" + url.PathEscape(claimToken)
 }

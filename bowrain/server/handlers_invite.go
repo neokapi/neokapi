@@ -80,7 +80,9 @@ func (s *Server) HandleCreateInvite(c *echo.Context) error {
 	if inv.Email != "" && s.Mailer != nil {
 		baseURL := requestBaseURL(c)
 		wsSlug := c.Param("ws")
-		go s.sendInviteEmail(context.WithoutCancel(ctx), inv, baseURL, wsSlug)
+		s.goContained(context.WithoutCancel(ctx), "invite email", func(ctx context.Context) {
+			s.sendInviteEmail(ctx, inv, baseURL, wsSlug)
+		})
 	}
 
 	return c.JSON(http.StatusCreated, inv)

@@ -12,12 +12,14 @@ import (
 	"time"
 
 	"github.com/labstack/echo/v5"
+
 	platconn "github.com/neokapi/neokapi/bowrain/core/connector"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/event"
 	"github.com/neokapi/neokapi/bowrain/forge"
 	"github.com/neokapi/neokapi/bowrain/jobs"
+	"github.com/neokapi/neokapi/bowrain/observe"
 	"github.com/neokapi/neokapi/bowrain/principal"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/model"
@@ -149,13 +151,15 @@ func (s *Server) forgeIngest(ctx context.Context, cfg bstore.ConnectorConfig, ev
 		gctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Minute)
 		defer cancel()
 		gctx = principal.WithContext(gctx, principal.SystemOf(projectID)) // the server's own fetch
-		_ = jobs.ForgeIngest(gctx, deps, jobs.ForgeIngestParams{
-			WorkspaceID: workspaceID,
-			ConnectorID: connectorID,
-			ProjectID:   projectID,
-			Repo:        ev.RepoPath,
-			Branch:      ev.Branch,
-			Source:      source,
+		_ = observe.Contain(gctx, "forge ingest", func() error {
+			return jobs.ForgeIngest(gctx, deps, jobs.ForgeIngestParams{
+				WorkspaceID: workspaceID,
+				ConnectorID: connectorID,
+				ProjectID:   projectID,
+				Repo:        ev.RepoPath,
+				Branch:      ev.Branch,
+				Source:      source,
+			})
 		})
 	}()
 }
@@ -378,7 +382,9 @@ func (s *Server) handleForgeDelivery(ev platev.Event) error {
 		return err
 	}
 	go func() {
-		err := event.ClassError("forge_delivery", s.deliverToForges(ctx, ev))
+		err := event.ClassError("forge_delivery", observe.Contain(ctx, "forge delivery", func() error {
+			return s.deliverToForges(ctx, ev)
+		}))
 		event.SettleEvent(ctx, s.eventClaims(), forgeDeliveryGroup, ev, err)
 	}()
 	return nil

@@ -14,11 +14,13 @@ import (
 	"time"
 
 	"github.com/labstack/echo/v5"
+
 	"github.com/neokapi/neokapi/bowrain/apierror"
 	"github.com/neokapi/neokapi/bowrain/auth"
 	"github.com/neokapi/neokapi/bowrain/billing"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
+	"github.com/neokapi/neokapi/bowrain/observe"
 	"github.com/neokapi/neokapi/bowrain/principal"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 )
@@ -288,14 +290,13 @@ func handleAPIToken(c *echo.Context, next echo.HandlerFunc, token string, authSt
 
 	// Fire-and-forget last-used update.
 	go func() {
-		defer func() {
-			if r := recover(); r != nil {
-				slog.Error("recovered panic in API token last-used update", "panic", r)
+		bg := context.WithoutCancel(ctx)
+		_ = observe.Contain(bg, "api token last-used update", func() error {
+			if err := authStore.UpdateAPITokenLastUsed(bg, apiToken.ID); err != nil {
+				slog.Debug("update API token last-used", "token_id", apiToken.ID, "error", err)
 			}
-		}()
-		if err := authStore.UpdateAPITokenLastUsed(context.WithoutCancel(ctx), apiToken.ID); err != nil {
-			slog.Debug("update API token last-used", "token_id", apiToken.ID, "error", err)
-		}
+			return nil
+		})
 	}()
 
 	return next(c)

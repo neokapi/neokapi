@@ -29,7 +29,7 @@ func setupGRPC(t *testing.T) pb.NeokapiServiceClient {
 }
 
 // setupGRPCWithServer is setupGRPC for tests that need to reach the server
-// itself — registering a tool, say — rather than only its client.
+// itself, to register a tool for instance, rather than only its client.
 func setupGRPCWithServer(t *testing.T) (pb.NeokapiServiceClient, *Server) {
 	t.Helper()
 
@@ -61,9 +61,9 @@ func setupGRPCWithServer(t *testing.T) (pb.NeokapiServiceClient, *Server) {
 	return pb.NewNeokapiServiceClient(conn), srv
 }
 
-// seedBlocks stores blocks straight through the content store — the path the
-// deleted StoreBlocks RPC used to wrap. Content reaches the store over the
-// canonical neokapi.content.v1 sync wire now, not this service.
+// seedBlocks stores blocks straight through the content store. Content
+// reaches the store over the canonical neokapi.content.v1 sync wire, not this
+// service.
 func seedBlocks(t *testing.T, srv *Server, projectID string, blocks ...*model.Block) {
 	t.Helper()
 	require.NoError(t, srv.Services.Project.StoreBlocks(t.Context(), projectID, blocks))
@@ -199,11 +199,10 @@ func (f *failingTool) Process(_ context.Context, in <-chan *model.Part, _ chan<-
 func (f *failingTool) Config() tool.ToolConfig         { return nil }
 func (f *failingTool) SetConfig(tool.ToolConfig) error { return nil }
 
-// A tool that fails mid-flow must fail the RPC. Before this was fixed the tool
-// error was discarded, the stage below read the closed channel as a clean end
-// of stream, and the handler sent Stage "complete" with Done true — so a flow
-// that processed nothing reported success, and no field in FlowProgressResponse
-// could tell a client otherwise.
+// A tool that fails mid-flow fails the RPC. The stage below reads the closed
+// channel as the end of the stream, so without the tool's error the handler
+// would send Stage "complete" with Done true for a flow that processed
+// nothing.
 func TestGRPCFlowExecutionReportsToolFailure(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -224,6 +223,7 @@ func TestGRPCFlowExecutionReportsToolFailure(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			client, srv := setupGRPCWithServer(t)
 			ctx := t.Context()
+			panicked := contained("grpc flow tool")
 
 			srv.ToolRegistry.Register(registry.ToolID(tc.tool.name), func() tool.Tool { return tc.tool })
 
@@ -260,6 +260,9 @@ func TestGRPCFlowExecutionReportsToolFailure(t *testing.T) {
 			if last != nil {
 				assert.False(t, last.Done, "a failed flow must never report Done")
 				assert.NotEqual(t, "complete", last.Stage)
+			}
+			if tc.tool.panicWith != nil {
+				assert.Equal(t, panicked+1, contained("grpc flow tool"), "the panic is reported with its stack")
 			}
 		})
 	}

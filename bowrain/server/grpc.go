@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"runtime/debug"
 	"sync"
 	"time"
 
@@ -17,6 +16,7 @@ import (
 	pb "github.com/neokapi/neokapi/bowrain/proto/v1"
 	"github.com/neokapi/neokapi/bowrain/service"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/panics"
 	"github.com/neokapi/neokapi/core/registry"
 	"github.com/neokapi/neokapi/core/tool"
 	"golang.org/x/sync/errgroup"
@@ -51,7 +51,7 @@ func (g *GRPCServer) authorizeProject(ctx context.Context, method, projectID str
 	}
 	// Every RPC that touches a project passes through here, so it is the one
 	// place the gRPC surface can be given the same dimensions the HTTP surface
-	// gets from its auth middleware — without it a slow push is attributable to
+	// gets from its auth middleware. Without it a slow push is attributable to
 	// a method and to no customer.
 	observe.TagScope(ctx, observe.Scope{
 		WorkspaceID: p.WorkspaceID,
@@ -216,8 +216,8 @@ func (g *GRPCServer) PushContent(ctx context.Context, req *pb.PushContentRequest
 	}
 
 	// Count blocks before pushing so we can report the count. CountBlocks
-	// answers from the database and hydrates nothing — reading the corpus to
-	// take its len() was a whole project held in memory to produce one integer.
+	// answers from the database and hydrates nothing, so the project's blocks
+	// are never held in memory to produce one integer.
 	counts, err := g.srv.Services.Project.CountBlocks(ctx, store.BlockQuery{ProjectID: req.ProjectId})
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "count blocks: %v", err)
@@ -331,19 +331,14 @@ func (g *GRPCServer) ExecuteFlow(req *pb.ExecuteFlowRequest, stream pb.NeokapiSe
 	}
 	close(in)
 
-	// Each tool runs in its own goroutine, so a failure cannot be returned — it
-	// has to be carried out of the group. A tool that stops early still closes
-	// its output, and the stage below reads that as "the stream ended", which
-	// is indistinguishable from success. Discarding the error meant a flow that
-	// died in the middle answered "complete", over however many blocks happened
-	// to reach the end before it died.
+	// Each tool runs in its own goroutine, so its failure is carried out of
+	// the group. A tool that stops early still closes its output, which the
+	// stage below reads as the end of the stream, so without the error a flow
+	// that failed midway would answer "complete".
 	//
-	// This is the shape core/flow's executor already uses for the same
-	// construction: errgroup.WithContext, so the first failure cancels the
-	// remaining stages instead of leaving them blocked on a channel nobody is
-	// draining, and a panic converted into an error rather than logged —
-	// errgroup does not recover, and an unrecovered panic on one of these
-	// goroutines would take the process with it.
+	// errgroup.WithContext lets the first failure cancel the remaining stages
+	// rather than leave them blocked on a channel. errgroup does not recover,
+	// so each stage catches its tool's panic and returns it as an error.
 	eg, gctx := errgroup.WithContext(ctx)
 
 	out := in
@@ -352,21 +347,17 @@ func (g *GRPCServer) ExecuteFlow(req *pb.ExecuteFlowRequest, stream pb.NeokapiSe
 		currentIn := out
 		currentTool := t
 		toolName := cfg.Tools[i]
-		eg.Go(func() (err error) {
+		eg.Go(func() error {
+			// The error is returned before the output closes, so the stage
+			// below sees it while it still waits on the channel.
 			defer close(nextOut)
-			// Registered after the close, so it runs before it: the named
-			// return is set while the stage below is still waiting on the
-			// channel, never after.
-			defer func() {
-				if r := recover(); r != nil {
-					slog.ErrorContext(gctx, "tool panicked during flow execution",
-						"flow", cfg.Name, "tool", toolName,
-						"panic", r, "stack", string(debug.Stack()))
-					// The stack stays in the log. The caller gets the tool.
-					err = fmt.Errorf("tool %s panicked", toolName)
-				}
-			}()
-			if perr := currentTool.Process(gctx, currentIn, nextOut); perr != nil {
+			var perr error
+			if caught := panics.Catch(func() { perr = currentTool.Process(gctx, currentIn, nextOut) }); caught != nil {
+				// The stack stays in the log. The caller gets the tool.
+				observe.ReportPanic(gctx, "grpc flow tool", caught)
+				return fmt.Errorf("tool %s panicked", toolName)
+			}
+			if perr != nil {
 				return fmt.Errorf("tool %s: %w", toolName, perr)
 			}
 			return nil
@@ -454,7 +445,7 @@ func (g *GRPCServer) Subscribe(req *pb.SubscribeRequest, stream pb.NeokapiServic
 	// consumer/receiver); dropping any handle leaks those resources for the
 	// life of the process. Reconnecting clients would accumulate leaks.
 	// Fan-out Subscribe (not a group) is correct and fine-to-miss here: this
-	// is a live freshness relay to one connected client — an event during
+	// is a live freshness relay to one connected client. An event during
 	// subscriber downtime has no client to reach, and a reconnecting client
 	// re-reads current state anyway.
 	var subs []*platev.Subscription

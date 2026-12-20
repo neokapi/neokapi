@@ -10,6 +10,7 @@ import (
 
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/observe"
 )
 
 const (
@@ -94,9 +95,9 @@ func (d *deckSorter) loop() {
 			return
 		case <-first:
 			first = nil
-			d.sweep(time.Time{})
+			d.sweepContained(time.Time{})
 		case <-ticker.C:
-			d.sweep(time.Time{})
+			d.sweepContained(time.Time{})
 		case <-d.kick:
 			if settle == nil {
 				kicked = time.Now()
@@ -104,9 +105,18 @@ func (d *deckSorter) loop() {
 			}
 		case <-settle:
 			settle = nil
-			d.sweep(kicked)
+			d.sweepContained(kicked)
 		}
 	}
+}
+
+// sweepContained is one sweep, whose panic is reported and ends only that
+// sweep.
+func (d *deckSorter) sweepContained(kicked time.Time) {
+	_ = observe.Contain(context.Background(), "deck sort sweep", func() error {
+		d.sweep(kicked)
+		return nil
+	})
 }
 
 // Close stops the sorter and waits for a running sweep to stop.
