@@ -171,14 +171,14 @@ func (s *FlowService) AcquireCapacity(ctx context.Context, weight int64) (releas
 	return release, nil
 }
 
-// ExecuteFlow runs a flow definition with optional store-backed persistence.
-// When projectID is non-empty and a content store is configured, output blocks
-// are persisted to the store after successful execution.
+// ExecuteFlow runs a flow over the items it is given and leaves the output on
+// the items. It writes nothing to a project: a run over a project's content is
+// RunFlow, which commits a tool's output as the run's drafts.
 //
 // Before executing, it reserves the estimated in-flight size of the batch from
 // the server-level admission budget so that concurrent flow runs cannot exhaust
 // memory; on saturation it returns ErrCapacityExhausted.
-func (s *FlowService) ExecuteFlow(ctx context.Context, f *flow.Flow, items []*flow.Item, projectID string) error {
+func (s *FlowService) ExecuteFlow(ctx context.Context, f *flow.Flow, items []*flow.Item) error {
 	if f == nil {
 		return errors.New("flow definition is required")
 	}
@@ -199,38 +199,26 @@ func (s *FlowService) ExecuteFlow(ctx context.Context, f *flow.Flow, items []*fl
 	start := time.Now()
 	executor := flow.NewExecutor(opts...)
 	if err := executor.Execute(ctx, f, items); err != nil {
-		s.trackFlowRun(f.Name, projectID, len(items), time.Since(start), "failed")
+		s.trackFlowRun(f.Name, len(items), time.Since(start), "failed")
 		return fmt.Errorf("execute flow: %w", err)
 	}
-
-	// Persist output blocks to the content store if project-scoped.
-	if projectID != "" && s.store != nil {
-		for _, item := range items {
-			if len(item.OutputBlocks) > 0 {
-				if err := s.store.StoreBlocks(ctx, projectID, "main", item.OutputBlocks); err != nil {
-					s.trackFlowRun(f.Name, projectID, len(items), time.Since(start), "persist_failed")
-					return fmt.Errorf("persist flow output blocks: %w", err)
-				}
-			}
-		}
-	}
-
-	s.trackFlowRun(f.Name, projectID, len(items), time.Since(start), "completed")
+	s.trackFlowRun(f.Name, len(items), time.Since(start), "completed")
 	return nil
 }
 
 // trackFlowRun captures a flow_run_completed analytics event after a flow
-// execution finishes (fire-and-forget, nil-safe; never carries content).
-func (s *FlowService) trackFlowRun(flowName, projectID string, parts int, d time.Duration, outcome string) {
+// execution over items outside any project finishes (fire-and-forget,
+// nil-safe; never carries content).
+func (s *FlowService) trackFlowRun(flowName string, parts int, d time.Duration, outcome string) {
 	if s.tracker == nil {
 		return
 	}
-	props := analytics.Props("", projectID)
+	props := analytics.Props("", "")
 	props["flow"] = flowName
 	props["duration_bucket"] = analytics.DurationBucket(d)
 	props["outcome"] = outcome
 	props["part_count"] = parts
-	track(s.tracker, projectID, analytics.EventFlowRunCompleted, props)
+	track(s.tracker, "", analytics.EventFlowRunCompleted, props)
 }
 
 // flowItemsWeight estimates the in-flight byte weight of a batch: the sum of

@@ -61,6 +61,10 @@ type Home struct {
 	// Committed, when set, is called with the row ids of each item a commit
 	// wrote, once the write is committed.
 	Committed func(doc string, ids []string)
+	// PermitMeta, when set, judges what a tool's pass writes to a block
+	// beyond its content (BlockMeta): nil permits the write, an error leaves
+	// the block out (CommitDrafts).
+	PermitMeta func(doc, block string, m BlockMeta) *change.Error
 
 	// mu guards w, the write of the change set whose rows are held.
 	mu sync.Mutex

@@ -50,7 +50,8 @@ func (s *MCPServer) handleMemorySearch(ctx context.Context, req *mcp.CallToolReq
 	if input.Text == "" {
 		return nil, memorySearchOutput{}, errors.New("text is required")
 	}
-	if err := s.authorizeWorkspace(ctx, req, input.WorkspaceID); err != nil {
+	ctx, err := s.authorizeWorkspace(ctx, toolCall(req, "tm_search"), input.WorkspaceID)
+	if err != nil {
 		return nil, memorySearchOutput{}, err
 	}
 
@@ -118,7 +119,8 @@ func (s *MCPServer) handleMemoryImport(ctx context.Context, req *mcp.CallToolReq
 	if len(input.Entries) == 0 {
 		return nil, memoryImportOutput{Imported: 0}, nil
 	}
-	if err := s.authorizeWorkspace(ctx, req, input.WorkspaceID); err != nil {
+	ctx, err := s.authorizeWorkspace(ctx, toolCall(req, "tm_import"), input.WorkspaceID)
+	if err != nil {
 		return nil, memoryImportOutput{}, err
 	}
 

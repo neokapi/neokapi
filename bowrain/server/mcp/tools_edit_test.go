@@ -21,7 +21,7 @@ import (
 func newEditMCPServer(t *testing.T) (*MCPServer, store.ContentStore) {
 	t.Helper()
 	cs := newTestContentStore(t)
-	factory := func(ctx context.Context, _, projectID, stream string) (*change.Service, func(context.Context, *change.Result), error) {
+	factory := func(ctx context.Context, _, _, projectID, stream string) (*change.Service, func(context.Context, *change.Result), error) {
 		proj, err := cs.GetProject(ctx, projectID)
 		if err != nil {
 			return nil, nil, err

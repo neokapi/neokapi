@@ -237,3 +237,16 @@ vocabulary:
 `
 
 func iToA(i int) string { return strconv.Itoa(i) }
+
+// runRootErr executes args on a fresh tiered root and returns what it printed
+// and the error it returned.
+func runRootErr(t *testing.T, args ...string) (string, error) {
+	t.Helper()
+	root := newTieredRoot(t)
+	var buf bytes.Buffer
+	root.SetOut(&buf)
+	root.SetErr(&buf)
+	root.SetArgs(args)
+	stdout, err := captureStdout(t, root.Execute)
+	return stdout + buf.String(), err
+}

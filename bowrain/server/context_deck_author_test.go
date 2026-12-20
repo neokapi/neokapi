@@ -504,13 +504,13 @@ func TestContextDeck_ScanFilingIsTheScans(t *testing.T) {
 	assert.Equal(t, keepRefusedUnknownAuthor, touched.KeepRefused)
 }
 
-// No token may carry a tool name the server's own jobs use, so none can
-// pose as the scan.
+// No token may carry a tool name the server's own work is filed under, so
+// none can pose as the scan or the corrections loop.
 func TestMintToolToken_RefusesAReservedName(t *testing.T) {
 	for _, name := range platauth.ReservedToolNames {
 		require.ErrorIs(t, platauth.ValidateToolName(name), platauth.ErrReservedToolName, name)
 		identity := platauth.ToolIdentityPrefix + name
-		assert.Contains(t, []string{termcandidate.ScanIdentity, termcandidate.ProposerIdentity}, identity)
+		assert.Contains(t, []string{termcandidate.ScanIdentity, termcandidate.ProposerIdentity, termcandidate.CorrectionsIdentity}, identity)
 	}
 	assert.NoError(t, platauth.ValidateToolName("context-scanner"))
 }

@@ -17,10 +17,11 @@ import (
 )
 
 // ChangeServiceFactory builds the change service of one stream of a project for
-// an agent's change sets: the stream home over its rows, the server's policy
-// for the user the agent acts for, its commit check and its recorder. landed
-// does what a change set that landed asks of the rest of the server.
-type ChangeServiceFactory func(ctx context.Context, userID, projectID, stream string) (svc *change.Service, landed func(context.Context, *change.Result), err error)
+// an agent's change sets. It holds the stream home, the server's policy for
+// the user the agent acts for and the token it signed in with, the commit
+// check and the recorder. landed does what a landed change set asks of the
+// rest of the server.
+type ChangeServiceFactory func(ctx context.Context, userID, tokenID, projectID, stream string) (svc *change.Service, landed func(context.Context, *change.Result), err error)
 
 // WithChangeService enables the edit tools (read_blocks, apply_edits,
 // describe_format), which read and change a stream's content through the
@@ -125,22 +126,23 @@ func (s *MCPServer) registerEditTools() {
 
 // changeService is the change service of the stream a call names, after the
 // caller's access to the project is proved.
-func (s *MCPServer) changeService(ctx context.Context, req *mcp.CallToolRequest, project, stream string) (*change.Service, func(context.Context, *change.Result), error) {
-	projectID, err := s.authorizeProject(ctx, req, project)
+func (s *MCPServer) changeService(ctx context.Context, c call, project, stream string) (context.Context, *change.Service, func(context.Context, *change.Result), error) {
+	ctx, projectID, err := s.authorizeProject(ctx, c, project)
 	if err != nil {
-		return nil, nil, err
+		return ctx, nil, nil, err
 	}
 	if s.changes == nil {
-		return nil, nil, errors.New("this server reads and changes no content through the change service")
+		return ctx, nil, nil, errors.New("this server reads and changes no content through the change service")
 	}
 	if stream == "" {
 		stream = "main"
 	}
-	return s.changes(ctx, callerID(req), projectID, stream)
+	svc, landed, err := s.changes(ctx, c.userID, c.tokenID, projectID, stream)
+	return ctx, svc, landed, err
 }
 
 func (s *MCPServer) readBlocks(ctx context.Context, req *mcp.CallToolRequest, in readBlocksInput) (*mcp.CallToolResult, error) {
-	svc, _, err := s.changeService(ctx, req, in.ProjectID, in.Stream)
+	ctx, svc, _, err := s.changeService(ctx, toolCall(req, "read_blocks"), in.ProjectID, in.Stream)
 	if err != nil {
 		return nil, err
 	}
@@ -152,7 +154,7 @@ func (s *MCPServer) readBlocks(ctx context.Context, req *mcp.CallToolRequest, in
 }
 
 func (s *MCPServer) describeFormat(ctx context.Context, req *mcp.CallToolRequest, in describeFormatInput) (*mcp.CallToolResult, error) {
-	svc, _, err := s.changeService(ctx, req, in.ProjectID, in.Stream)
+	ctx, svc, _, err := s.changeService(ctx, toolCall(req, "describe_format"), in.ProjectID, in.Stream)
 	if err != nil {
 		return nil, err
 	}
@@ -172,7 +174,7 @@ func (s *MCPServer) applyEdits(ctx context.Context, req *mcp.CallToolRequest) (*
 	if cerr != nil {
 		return changeRefusal(cerr)
 	}
-	svc, landed, err := s.changeService(ctx, req, project, stream)
+	ctx, svc, landed, err := s.changeService(ctx, toolCall(req, "apply_edits"), project, stream)
 	if err != nil {
 		return nil, err
 	}

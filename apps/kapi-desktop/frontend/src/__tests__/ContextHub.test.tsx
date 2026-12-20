@@ -291,7 +291,7 @@ describe("ContextHub", () => {
     expect(command()).toBe("kapi context log");
     unmount();
     render(<ContextHub tabID="t1" projectName="Northsea" section="share" group="connect" />);
-    expect(command()).toBe("kapi share");
+    expect(command()).toBe("kapi context sync");
     vi.restoreAllMocks();
   });
 

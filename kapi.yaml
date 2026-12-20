@@ -75,8 +75,6 @@ version: v1
 # and everything kapi records about the project is keyed on it. Keep it.
 id: prj_6x7ttpbbrhisq4m63uqjrm7uki
 name: neokapi
-context:
-  backend: server
 defaults:
   source_language: en
   # qpa is drafted by the simulated pseudo-ai provider the bowrain-hq workspace
@@ -111,7 +109,7 @@ defaults:
   # missing provider credential having recycled nothing.
   flow: memory-recycle
   # The voice is bound by name: the profile the project's context holds, which
-  # `kapi context sync` reads from Bowrain (the `context.backend` above). The terms need no binding: the project has one terms store, and it
+  # `kapi context sync` reads from Bowrain (the `server:` block below). The terms need no binding: the project has one terms store, and it
   # governs every collection.
   voice:
     profile: neokapi-documentation
@@ -684,8 +682,8 @@ flows:
 # nightly + manual run is .github/workflows/converge-content.yml (gated on the
 # DOGFOOD_SYNC_ENABLED repo variable, token in the BOWRAIN_AUTH_TOKEN secret).
 #
-# To disconnect: re-comment this block, set context.backend back to local, and
-# unset DOGFOOD_SYNC_ENABLED.
+# To disconnect: re-comment this block and unset DOGFOOD_SYNC_ENABLED. The
+# context then stays on each machine.
 server:
   url: "https://app.bowrain.cloud/bowrain-hq/uek630Q5"   # <server>/<workspace>/<project-id>
   converge: manual     # push never auto-converges; start the loop deliberately

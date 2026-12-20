@@ -51,9 +51,9 @@ func workspaceWordRulesFor(t *testing.T, srv *Server, wsSlug string) []coreprofi
 // TestVoiceLoop_EndToEnd exercises the correction-learning loop over the real
 // HTTP handlers and Postgres store: corrections aggregate into candidates, a
 // candidate is promoted (and leaves the list, recorded, and lands in the
-// workspace terms store), another is
-// rejected (and is suppressed), and progressive autonomy auto-promotes once a
-// term crosses the threshold.
+// workspace terms store), and another is
+// rejected (and is suppressed). A profile's threshold proposes a rule for
+// review instead (voice_rule_proposal_test.go).
 func TestVoiceLoop_EndToEnd(t *testing.T) {
 	srv := setupVoiceLoopServer(t)
 	e := srv.GetEcho()
@@ -159,22 +159,6 @@ func TestVoiceLoop_EndToEnd(t *testing.T) {
 	hist := find(candidates(true), "leverage")
 	require.NotNil(t, hist, "rejected candidate should remain in history")
 	assert.Equal(t, coreprofile.RuleDecisionRejected, hist.Status)
-
-	// ── progressive autonomy → auto-promote at threshold ───────────────
-	got, err := srv.voiceIn(wsID).GetProfile(ctx, profile.ID)
-	require.NoError(t, err)
-	got.Autonomy = coreprofile.AutonomyConfig{AutoPromoteAtCount: 2}
-	require.NoError(t, updateVoiceProfileAt(ctx, t, srv, got))
-	first := correct("synergy", "teamwork")
-	assert.Nil(t, first["auto_promoted"], "one correction is below the threshold")
-	second := correct("synergy", "teamwork")
-	assert.Equal(t, "synergy", second["auto_promoted"], "second correction crosses the threshold and auto-promotes")
-	d, err = srv.voiceIn(wsID).GetRuleDecision(ctx, profile.ID, "synergy")
-	require.NoError(t, err)
-	require.NotNil(t, d)
-	assert.Equal(t, coreprofile.RuleDecisionPromoted, d.Status)
-	assert.True(t, d.Auto, "autonomy-promoted decision should be marked auto")
-	assert.Len(t, workspaceWordRulesFor(t, srv, wsSlug), 2, "the auto-promoted term lands in the terms store too")
 }
 
 // TestPhase4_VoiceRuleDemote proves a promoted term can be demoted: removed

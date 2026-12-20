@@ -1,19 +1,22 @@
 package profile
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
-// AutonomyConfig controls progressive autonomy — how far a workspace lets the
-// loop promote correction-derived rules without human review. It starts fully
-// manual (zero value) and a team dials it up as it learns to trust the loop.
+// AutonomyConfig controls how far the correction loop acts on its own. It
+// starts fully manual (zero value).
 type AutonomyConfig struct {
-	// AutoPromoteAtCount auto-promotes a candidate rule once the number of
-	// corrections behind it reaches this threshold, with no human review. 0
-	// (the default) keeps every promotion manual.
+	// AutoPromoteAtCount proposes a candidate rule for review once the
+	// number of corrections behind it reaches this threshold. The proposed
+	// rule is a suggestion and fails no check until a person keeps it. 0
+	// (the default) proposes nothing.
 	AutoPromoteAtCount int `json:"auto_promote_at_count,omitempty" yaml:"auto_promote_at_count,omitempty"`
 }
 
 // ShouldAutoPromote reports whether a candidate rule has enough corrections
-// behind it to be promoted automatically under the profile's autonomy settings.
+// behind it to be proposed for review under the profile's autonomy settings.
 func (p *VoiceProfile) ShouldAutoPromote(r SuggestedRule) bool {
 	if p == nil || p.Autonomy.AutoPromoteAtCount <= 0 {
 		return false
@@ -53,4 +56,17 @@ func MergeCandidates(suggestions []*SuggestedRule, decisions []*RuleDecision, in
 		out = append(out, c)
 	}
 	return out
+}
+
+// SplitMembers splits a comma-joined list of member ids into its ids, sorted
+// and each once, leaving out empty ones.
+func SplitMembers(joined string) []string {
+	var out []string
+	for m := range strings.SplitSeq(joined, ",") {
+		if m = strings.TrimSpace(m); m != "" {
+			out = append(out, m)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
 }

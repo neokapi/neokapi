@@ -30,6 +30,23 @@ const RequestedByProperty = "scan_requested_by"
 // a tool identity whose name no token may carry (platauth.ScanToolName).
 const ScanIdentity = platauth.ToolIdentityPrefix + platauth.ScanToolName
 
+// CorrectionsIdentity is the identity the server files a word rule under when
+// a voice profile's repeated corrections pass its threshold
+// (platauth.CorrectionsToolName). The rule is a candidate like the scan's:
+// every term proposed, in force only when a person keeps it.
+const CorrectionsIdentity = platauth.ToolIdentityPrefix + platauth.CorrectionsToolName
+
+// AvoidTermProperty is the concept property of a word-rule candidate naming
+// its term to avoid: the term a keep makes forbidden, beside the replacement
+// it makes preferred.
+const AvoidTermProperty = "rule_avoid"
+
+// Filer reports whether an identity is one the server files candidates under
+// on its own account (ScanIdentity, CorrectionsIdentity).
+func Filer(identity string) bool {
+	return identity == ScanIdentity || identity == CorrectionsIdentity
+}
+
 // SystemOp reports whether an operation is a system write: of a system kind
 // (SystemOpKind), and for a terms write, a scan filing (IsScanFiling).
 func SystemOp(op workspace.Op) bool {
@@ -39,9 +56,10 @@ func SystemOp(op workspace.Op) bool {
 	return op.Kind != projector.KindTerms || IsScanFiling(op)
 }
 
-// IsScanFiling reports whether a terms write is one the context scan makes
-// on the server's own account: it puts only candidates the scan files, each
-// term of them proposed and the scan named as proposer, and removes nothing.
+// IsScanFiling reports whether a terms write is a filing the server makes on
+// its own account: it puts only candidates, each term of them proposed and a
+// filer (Filer: the context scan or the corrections loop) named as proposer,
+// and removes nothing.
 // The write carries its change in its payload; one that names a blob is not
 // a filing.
 func IsScanFiling(op workspace.Op) bool {
@@ -55,7 +73,7 @@ func IsScanFiling(op workspace.Op) bool {
 	}
 	project := ""
 	for _, cp := range change.PutConcepts {
-		if cp.Properties[ProposedByProperty] != ScanIdentity || !AllProposed(cp) {
+		if !Filer(cp.Properties[ProposedByProperty]) || !AllProposed(cp) {
 			return false
 		}
 		// A candidate is limited to the one project it was found in.
