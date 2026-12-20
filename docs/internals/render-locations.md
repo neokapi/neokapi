@@ -1,6 +1,7 @@
 # Render locations as a block signal
 
-A design note for #4244. Nothing here is built.
+A design note for #4244. Nothing here is built. The founder accepted
+decisions 1 and 2 on 2026-12-20 and deferred decision 3.
 
 ## What exists
 
@@ -67,15 +68,16 @@ A Bowrain connector for a CMS can record locations later, for example a page
 path and a field. It adds nothing a key does not already say for WordPress and
 HubSpot today, so it is not the first step.
 
-## Decisions for the founder
+## Decisions
 
-1. Accept one property with one location per line, matched by any line, with
-   the strictest-wins rule for blocks several selectors match.
-2. Accept the app collectors as the first source, web first, mobile second.
-3. Decide whether the location map is committed beside the catalogs (reviewed
-   in pull requests) or produced in CI on each run (always current, never
-   reviewed). This note leans toward committing it, as other extracted
-   catalogs are.
+1. Accepted: one property with one location per line, matched by any line,
+   with the strictest-wins rule for blocks several selectors match.
+2. Accepted: the app collectors are the first source, web first, mobile
+   second.
+3. Deferred: whether the location map is committed beside the catalogs
+   (reviewed in pull requests) or produced in CI on each run (always current,
+   never reviewed). The collector takes the choice from a recipe setting, so
+   either answer needs no change to the collector.
 
 ## Done when
 
