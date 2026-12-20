@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef } from "react";
+import { t } from "@neokapi/i18n-react/runtime";
 import { cn, DirectionalText, LocaleLabel } from "@neokapi/ui-primitives";
 import { getTargetText } from "@neokapi/editor";
 import { AlertTriangle, CircleCheck, Info } from "../icons";
@@ -199,8 +200,9 @@ export function ReviewQueueList({
                       <span
                         className="mt-0.5 shrink-0 rounded bg-muted px-1 py-px text-xs text-muted-foreground"
                         data-testid={`queue-row-self-review-${entry.id}`}
+                        title={t("Self-reviewed by {name}", { name: entry.selfReview.by })}
                       >
-                        Self-reviewed by {entry.selfReview.by}
+                        Self-reviewed
                       </span>
                     )}
                   </button>
