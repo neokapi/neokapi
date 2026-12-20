@@ -50,7 +50,7 @@ func (s *Server) HandleAdminReleaseSlugReservation(c *echo.Context) error {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "slug is required"})
 	}
 	if err := s.AuthStore.ReleaseSlugReservation(c.Request().Context(), slug); err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "slug reservation")
 	}
 	return c.JSON(http.StatusOK, map[string]string{"status": "released", "slug": slug})
 }

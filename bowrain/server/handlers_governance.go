@@ -148,7 +148,7 @@ func (s *Server) HandleDeleteGroup(c *echo.Context) error {
 	wsID, _ := c.Get("workspace_id").(string)
 	gid := c.Param("gid")
 	if err := s.AuthStore.DeleteGroup(c.Request().Context(), wsID, gid); err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "group")
 	}
 	s.emitAudit(c, auditEvent{Type: platev.EventType("group.deleted"), ResourceType: "group", ResourceID: gid})
 	return c.NoContent(http.StatusNoContent)
@@ -299,7 +299,7 @@ func (s *Server) HandleRemoveGroupBinding(c *echo.Context) error {
 	wsID, _ := c.Get("workspace_id").(string)
 	bid := c.Param("bid")
 	if err := s.AuthStore.RemoveGroupRoleBinding(c.Request().Context(), wsID, bid); err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "role binding")
 	}
 	s.emitAudit(c, auditEvent{Type: platev.EventType("group.binding_removed"), ResourceType: "group_binding", ResourceID: bid})
 	return c.NoContent(http.StatusNoContent)
@@ -386,7 +386,7 @@ func (s *Server) HandleDeleteDenyRule(c *echo.Context) error {
 	wsID, _ := c.Get("workspace_id").(string)
 	rid := c.Param("rid")
 	if err := s.AuthStore.DeleteDenyRule(c.Request().Context(), wsID, rid); err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "deny rule")
 	}
 	s.emitAudit(c, auditEvent{Type: platev.EventType("deny_rule.deleted"), ResourceType: "deny_rule", ResourceID: rid})
 	return c.NoContent(http.StatusNoContent)

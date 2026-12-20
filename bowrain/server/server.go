@@ -1080,53 +1080,7 @@ func NewServer(cfg Config) *Server {
 
 	// Initialize MCP server for voice + agent tools when stores are available.
 	if s.VoiceStore != nil {
-		mcpCfg := mcpserver.Config{
-			JWTSecret:     cfg.JWTSecret,
-			OIDCIssuerURL: cfg.OIDCIssuerURL,
-			// RFC 9728 resource metadata uses the server's public address. The identity
-			// provider is listed separately through OIDCIssuerURL.
-			PublicURL: cfg.AppPublicURL,
-		}
-		var mcpOpts []mcpserver.Option
-		if s.wsStores != nil {
-			mcpOpts = append(mcpOpts,
-				mcpserver.WithMemoryResolver(&memoryResolverAdapter{ws: s.wsStores}),
-				mcpserver.WithTermsResolver(&tbResolverAdapter{s: s}),
-				mcpserver.WithChangeSetProposer(&changeSetProposerAdapter{s: s}),
-			)
-		}
-		if s.Services != nil && s.Services.Connector != nil {
-			mcpOpts = append(mcpOpts, mcpserver.WithConnectorResolver(s.Services.Connector))
-		}
-		// Enforce workspace membership on the workspace-scoped MCP tools so a
-		// client-supplied workspace_id can't be used to reach another tenant.
-		if s.AuthStore != nil && cfg.JWTSecret != "" {
-			mcpOpts = append(mcpOpts, mcpserver.WithMembershipChecker(&mcpMembershipAdapter{auth: s.AuthStore, s: s}))
-		}
-		// Base rung of the voice resolution ladder: the workspace default
-		// profile, resolved from the workspace record when no more-specific
-		// (project/stream/collection) binding is bound on a scoring call.
-		if s.AuthStore != nil {
-			mcpOpts = append(mcpOpts, mcpserver.WithWorkspaceDefault(&mcpWorkspaceDefaultAdapter{auth: s.AuthStore}))
-		}
-		if s.ToolRegistry != nil {
-			mcpOpts = append(mcpOpts, mcpserver.WithToolRegistry(s.ToolRegistry))
-		}
-		// The flow tools resolve and run flows the way the automation
-		// executor does: the same catalog and the same store-backed runner.
-		mcpOpts = append(mcpOpts, mcpserver.WithFlowCatalog(s.flowCatalog()))
-		if s.Services != nil && s.Services.Flow != nil {
-			mcpOpts = append(mcpOpts, mcpserver.WithFlowRunner(s.Services.Flow))
-		}
-		if s.PostHogClient != nil {
-			mcpOpts = append(mcpOpts, mcpserver.WithEventTracker(&eventTrackerAdapter{client: s.PostHogClient}))
-		}
-		// The edit tools read and change a stream through the change service,
-		// held to what the signed-in user may do on the project.
-		if s.ContentStore != nil {
-			mcpOpts = append(mcpOpts, mcpserver.WithChangeService(s.mcpChangeService))
-		}
-		ms, err := mcpserver.NewMCPServerWithStore(s.VoiceStore, s.ContentStore, mcpCfg, mcpOpts...)
+		ms, err := s.newMCPServer()
 		if err != nil {
 			slog.Warn("failed to initialize MCP server", "error", err)
 		} else {
@@ -2184,7 +2138,7 @@ func (s *Server) registerWorkspaceContentRoutes(g *echo.Group, aiLimit echo.Midd
 	g.GET("/:id/blocks/:ref/:bid/history", s.HandleGetBlockHistory)
 	g.POST("/:id/blocks/:ref/:bid/rollback", s.HandleRollbackBlock)
 	g.POST("/:id/revert", s.HandleRevertBatch)
-	g.POST("/:id/restore", s.HandleRestoreToPoint)
+	g.POST("/:id/restore-to-point", s.HandleRestoreToPoint)
 	g.GET("/:id/blocks/:ref/:bid/notes", s.HandleListBlockNotes)
 	g.GET("/:id/blocks/:ref/:bid/tm-matches", s.HandleLookupMemoryForBlock)
 	g.GET("/:id/blocks/:ref/:bid/term-matches", s.HandleLookupTermsForBlock)

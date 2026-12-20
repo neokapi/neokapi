@@ -13,7 +13,8 @@ import (
 	"github.com/neokapi/neokapi/bowrain/principal"
 )
 
-// The gRPC service answers outside the REST middleware. A caller there is resolved and judged here, with the principal resolver and
+// The MCP endpoint and the gRPC service answer outside the REST middleware.
+// A caller there is resolved and judged here, with the principal resolver and
 // the judgement the REST routes use.
 
 // caller is who signed in to a call: the member, and the API token the JWT
@@ -64,7 +65,7 @@ func (s *Server) resolveCaller(ctx context.Context, who caller, workspaceID, pro
 		if err != nil {
 			return principal.Principal{}, err
 		}
-		req.TokenID, req.Scopes, req.ScopesRead = t.ID, t.Scopes, true
+		req.TokenID, req.Scopes, req.ScopesRead, req.TokenWorkspace = t.ID, t.Scopes, true, t.WorkspaceID
 		if t.IsTool() {
 			req.Tool = t.ToolName
 		}

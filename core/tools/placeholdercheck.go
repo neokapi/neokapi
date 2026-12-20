@@ -84,11 +84,12 @@ func NewPlaceholderCheckTool(cfg *PlaceholderCheckConfig) *tool.BaseTool {
 		target := v.TargetText(conf.TargetLocale)
 		missing, extra := comparePlaceholders(source, target, conf.FlagExtra)
 		codeDiff := model.DiffRunCodesIn(string(conf.TargetLocale), v.SourceRuns(), v.TargetRuns(conf.TargetLocale))
-		if len(missing) == 0 && len(extra) == 0 && codeDiff.Balanced() {
+		protected := protectedTextFindings(conf.TargetLocale, v.SourceRuns(), v.TargetRuns(conf.TargetLocale))
+		if len(missing) == 0 && len(extra) == 0 && codeDiff.Balanced() && len(protected) == 0 {
 			return nil
 		}
 
-		var findings []check.Finding
+		findings := protected
 		for _, code := range codeDiff.MissingCodes() {
 			findings = append(findings, check.Finding{
 				Category:     "placeholder",

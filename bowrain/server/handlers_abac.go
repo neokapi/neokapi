@@ -114,7 +114,7 @@ func (s *Server) HandleSetBlockAccess(c *echo.Context) error {
 	}
 
 	if err := as.SetBlockAccess(ctx, pid, stream, bid, req.Access, req.OwnerID); err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "block")
 	}
 
 	data := map[string]string{}

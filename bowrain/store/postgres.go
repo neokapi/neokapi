@@ -214,7 +214,7 @@ func (s *PostgresStore) DeleteProject(ctx context.Context, id string) error {
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		return fmt.Errorf("project %s not found", id)
+		return fmt.Errorf("project %s not found: %w", id, sql.ErrNoRows)
 	}
 
 	// Most of the project's content goes with it on the projects foreign key.
@@ -241,7 +241,7 @@ func (s *PostgresStore) ArchiveProject(ctx context.Context, id string) error {
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		return fmt.Errorf("project %s not found", id)
+		return fmt.Errorf("project %s not found: %w", id, sql.ErrNoRows)
 	}
 	return nil
 }
@@ -255,7 +255,7 @@ func (s *PostgresStore) RestoreProject(ctx context.Context, id string) error {
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		return fmt.Errorf("project %s not found", id)
+		return fmt.Errorf("project %s not found: %w", id, sql.ErrNoRows)
 	}
 	return nil
 }
@@ -629,7 +629,7 @@ func deleteItemTx(ctx context.Context, tx Runner, projectID, stream, itemName st
 		`SELECT id FROM items WHERE project_id=$1 AND stream=$2 AND name=$3 FOR UPDATE`,
 		projectID, stream, itemName).Scan(&itemID)
 	if errors.Is(err, sql.ErrNoRows) {
-		return fmt.Errorf("item %q not found in project %s", itemName, projectID)
+		return fmt.Errorf("item %q not found in project %s: %w", itemName, projectID, err)
 	}
 	if err != nil {
 		return fmt.Errorf("look up item %q: %w", itemName, err)
@@ -1627,8 +1627,11 @@ func (s *PostgresStore) GetBlock(ctx context.Context, projectID, stream, blockID
 			source_revision, source_json, properties, overlays, stored_at, updated_at
 		 FROM blocks WHERE project_id=$1 AND stream=$2 AND id=$3`, projectID, stream, blockID)
 	sb, err := scanStoredBlockPg(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("block %s not found in project %s stream %s: %w", blockID, projectID, stream, err)
+	}
 	if err != nil {
-		return nil, fmt.Errorf("block %s not found in project %s stream %s", blockID, projectID, stream)
+		return nil, fmt.Errorf("read block %s: %w", blockID, err)
 	}
 	if err := HydrateOverlays(ctx, s.db.DB, "pg", projectID, stream, []*venue.StoredBlock{sb}); err != nil {
 		return nil, err

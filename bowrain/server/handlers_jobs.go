@@ -27,16 +27,16 @@ func isPlatformProviderConfig(providerConfigID string) bool {
 // credits (Epic 004). Deduction is post-hoc, so without this guard a zero-credit
 // workspace could start a large platform job and drive the ledger deeply
 // negative. It never blocks:
-//   - BYO jobs (a real provider_config_id) — they burn no credits;
+//   - BYO jobs (a real provider_config_id): they burn no credits;
 //   - self-hosted / unbilled deployments (nil billing store, empty workspace);
 //   - workspaces with no allocation yet or an unreadable balance (CheckCredits
-//     error) — the pre-check degrades to allowing, like QuotaGuard.
+//     error): the pre-check degrades to allowing, like QuotaGuard.
 func (s *Server) insufficientPlatformCredits(ctx context.Context, workspaceID, providerConfigID string) bool {
 	if s.BillingStore == nil || workspaceID == "" {
 		return false
 	}
 	if !isPlatformProviderConfig(providerConfigID) {
-		return false // BYO — never metered in credits
+		return false // BYO: never metered in credits
 	}
 	remaining, err := s.BillingStore.CheckCredits(ctx, workspaceID)
 	if err != nil {
@@ -138,7 +138,7 @@ func (s *Server) HandleCreateTranslationJob(c *echo.Context) error {
 	if err := s.JobQueue.Enqueue(ctx, job.ID); err != nil {
 		// Roll back the job record. A rollback that itself fails leaves a
 		// 'queued' row with no message behind it, so it is logged loudly rather
-		// than discarded — the stale-job sweeper covers such a row, but the
+		// than discarded. The stale-job sweeper covers such a row, but the
 		// operator should know the broker refused a write.
 		if delErr := s.JobStore.DeleteJob(ctx, job.ID); delErr != nil {
 			slog.ErrorContext(ctx, "enqueue failed and its rollback failed; job row left for the sweeper",
@@ -190,7 +190,7 @@ func (s *Server) HandleCreateProjectTranslationJob(c *echo.Context) error {
 	// Resolve the owning workspace from the path-scoped project. The slug
 	// routes the job's content memory (recycle reads, AI-draft seeding): as a
 	// literal "_anon" it pointed every claimed project's job at the shared
-	// anonymous memory — leverage lost, and wording leaked across tenants. A
+	// anonymous memory, losing leverage and leaking wording across tenants. A
 	// genuinely unclaimed project still resolves to no workspace and keeps the
 	// anonymous slug.
 	workspaceSlug := "_anon"
@@ -233,6 +233,9 @@ func (s *Server) HandleCreateProjectTranslationJob(c *echo.Context) error {
 // HandleGetJob returns the current status and progress of a job.
 // GET /api/v1/:ws/jobs/:id
 func (s *Server) HandleGetJob(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.JobStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "job system not configured"})
 	}
@@ -265,6 +268,9 @@ func jobInRequestWorkspace(c *echo.Context, job *jobs.TranslationJob) bool {
 // HandleListJobs lists recent jobs for a workspace.
 // GET /api/v1/:ws/jobs
 func (s *Server) HandleListJobs(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.JobStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "job system not configured"})
 	}

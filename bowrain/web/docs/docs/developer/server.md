@@ -19,8 +19,9 @@ that touches a workspace's data is workspace-scoped: `:ws` is the workspace
 slug, `:id` a project id, and `:ref` the stream (`main` when a project has only
 one). API tokens (see [Members and roles](/server/members-and-roles#api-tokens))
 authenticate as `Authorization: Bearer <token>`, on the REST API and on the MCP
-endpoint alike. A token's scopes narrow what an MCP tool may write, and a
-tool token's governed edits are kept as suggestions.
+endpoint alike. A token works only in the workspace it was created in. A
+token's scopes narrow what an MCP tool may write, and a tool token's governed
+edits are kept as suggestions.
 
 ### Health {#health}
 
@@ -50,7 +51,7 @@ POST /api/v1/:ws/projects/:id/streams/:stream/changes/history   # A translation'
 PUT  /api/v1/:ws/:id/blocks/:ref/:bid/access            # Move a block along the access ladder
 POST /api/v1/:ws/:id/blocks/:ref/:bid/rollback          # Restore a translation to an entry of its history
 POST /api/v1/:ws/:id/revert                             # Revert the changes recorded under one correlation id
-POST /api/v1/:ws/:id/restore                            # Restore a stream to a version or a change-log cursor
+POST /api/v1/:ws/:id/restore-to-point                   # Restore a stream to a version or a change-log cursor
 GET  /api/v1/:ws/:id/blocks/:ref/:bid/notes             # A block's notes, oldest first
 ```
 
@@ -424,6 +425,40 @@ bin/bowrain-server --port 8080 --host 0.0.0.0 \
 
 The server requires PostgreSQL. See [Configuration](/server/configuration) for
 the complete environment-variable and flag reference.
+
+## MCP endpoint {#mcp-endpoint}
+
+The server serves its MCP tools at `/mcp`, for a caller signed in with a JWT
+or an API token. Each tool asks for the permission its REST route asks for, on
+the project or workspace it names, narrowed by the token's scopes, the
+project's grant and its language limits, as on the route:
+
+| Tool | Permission |
+| --- | --- |
+| `list_projects` | Lists the projects of the workspaces you belong to; with an API token, those of the token's workspace |
+| `get_project`, `list_streams`, `list_flows` | Membership of the project's workspace |
+| `list_blocks`, `get_block`, `diff_streams`, `read_blocks`, `describe_format` | `view_content` |
+| `create_project` | `manage_files` |
+| `update_project` | `manage_project` |
+| `create_version`, `merge_stream` | `manage_streams` |
+| `apply_edits` | Each operation is judged by the stream's policy: `translate` in its language, `edit_source` for the source, `review` to approve |
+| `run_flow` | `run_flows`, and each write the flow makes is judged as `apply_edits` judges it |
+| `connector_pull`, `connector_push` | `manage_connectors`, on the workspace and the project |
+| `connector_status` | Membership of the workspace |
+| `tm_import` | `manage_memory` |
+| `tm_search`, `term_search` | `view_content` |
+| `term_add`, `promote_rule` | A workspace write; a governed change you may not make is kept as a suggestion |
+| `list_profiles`, `get_voice_guide`, `check_vocabulary`, `get_suggested_rules` | Membership of the workspace |
+| `score_voice_compliance`, `suggest_corrections`, `rewrite_in_voice` | Membership of the project's workspace |
+| `evaluate_rule` | `manage_voice` on the workspace |
+| `execute_script` | Not available on a server that checks membership |
+
+A flow run writes only what you may write. The run leaves out each write you
+may not make, and reports how many in `blocks_left_out`.
+
+A member without the permission receives an error that names it. A caller
+outside the workspace receives the answer for a project or workspace that does
+not exist.
 
 ## gRPC API {#grpc-api}
 

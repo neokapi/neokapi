@@ -473,6 +473,12 @@ func WorkspaceAccessMiddleware(authStore auth.AuthStore) echo.MiddlewareFunc {
 				return workspaceLookupUnavailable(c, "resolve workspace membership", wsSlug, err)
 			}
 
+			// An API token works only in the workspace it was minted in. In
+			// any other the workspace is not found, as for a non-member.
+			if tokenWS := requestTokenWorkspace(c); tokenWS != "" && tokenWS != w.ID {
+				return c.JSON(http.StatusNotFound, ErrorResponse{Error: "workspace not found"})
+			}
+
 			// Store workspace ID, plan, and user role on context for downstream handlers.
 			c.Set("workspace_id", w.ID)
 			c.Set("workspace_role", m.Role)
@@ -722,6 +728,11 @@ func (s *Server) ProjectAccessMiddleware() echo.MiddlewareFunc {
 				_ = permissionsUnavailable(c, err)
 				return nil
 			}
+			// An API token works only in the workspace it was minted in; a
+			// project of another is not found.
+			if tokenWS := requestTokenWorkspace(c); tokenWS != "" && p.WorkspaceID != tokenWS {
+				return c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
+			}
 			if errors.Is(err, principal.ErrNoMember) && p.TokenID != "" && projectID != "" {
 				// No scope of the token reaches this project, so to the
 				// token the project does not exist.
@@ -759,7 +770,7 @@ func (s *Server) requirePermission(c *echo.Context, perm platauth.Permission) er
 		s.emitAuthzDenied(c, perm, "no_permission_context")
 		return deny(c, "permission context not resolved")
 	}
-	if !p.Project.Has(perm) {
+	if !p.Holds(principal.Need{Permission: perm}) {
 		s.emitAuthzDenied(c, perm, "insufficient_permissions")
 		return deny(c, "insufficient project permissions")
 	}
@@ -794,11 +805,7 @@ func (s *Server) requireLanguagePermission(c *echo.Context, perm platauth.Permis
 	if err := s.requirePermission(c, perm); err != nil {
 		return err
 	}
-	languages := callerLanguages(c)
-	if len(languages) == 0 {
-		return nil // all languages allowed
-	}
-	if slices.Contains(languages, locale) {
+	if p, _ := principalOf(c); p.ReachesLanguage(locale) {
 		return nil
 	}
 	return deny(c, "no access to language: "+locale)
@@ -808,7 +815,7 @@ func (s *Server) requireLanguagePermission(c *echo.Context, perm platauth.Permis
 // question without writing a 403 or recording a denial.
 func hasPermission(c *echo.Context, perm platauth.Permission) bool {
 	p, ok := principalOf(c)
-	return ok && p.Project.Has(perm)
+	return ok && p.Holds(principal.Need{Permission: perm})
 }
 
 // allowsLanguage is requireLanguagePermission as a predicate: it answers the
@@ -819,8 +826,8 @@ func allowsLanguage(c *echo.Context, perm platauth.Permission, locale string) bo
 	if !hasPermission(c, perm) {
 		return false
 	}
-	languages := callerLanguages(c)
-	return len(languages) == 0 || slices.Contains(languages, locale)
+	p, _ := principalOf(c)
+	return p.ReachesLanguage(locale)
 }
 
 // callerReach is the caller's custody on this request, for the surfaces that

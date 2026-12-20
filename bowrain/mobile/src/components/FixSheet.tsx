@@ -131,10 +131,12 @@ export function FixSheetBody({
           <Text className="text-primary text-base">Cancel</Text>
         </Pressable>
       </View>
-      {/* Inset for the keyboard, so the editor and its buttons stay reachable. */}
+      {/* Inset for the keyboard, so the editor and its buttons stay reachable;
+          a drag down the sheet closes the keyboard. */}
       <ScrollView
         contentContainerClassName="gap-6 p-4"
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         automaticallyAdjustKeyboardInsets
       >
         <View className="gap-1">

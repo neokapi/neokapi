@@ -106,7 +106,7 @@ func (s *Server) HandleCheckBlock(c *echo.Context) error {
 
 	sb, err := s.ContentStore.GetBlock(ctx, pid, stream, req.BlockID)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "block")
 	}
 
 	wsID, _ := c.Get("workspace_id").(string)
@@ -157,7 +157,7 @@ func (s *Server) HandleCheckFile(c *echo.Context) error {
 		ItemName:  req.Item,
 	})
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return serverErr(c, err)
 	}
 
 	// Resolved once for the item: every block in it sits at the same point, and

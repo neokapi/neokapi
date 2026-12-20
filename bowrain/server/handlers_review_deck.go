@@ -253,7 +253,7 @@ func (s *Server) HandleGetReviewDeck(c *echo.Context) error {
 	stream := streamParam(c)
 	proj, err := s.ContentStore.GetProject(ctx, pid)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "project")
 	}
 	policy := s.deckPolicy()
 	scope, pi, err := s.involvementScopeOf(ctx, proj, stream)

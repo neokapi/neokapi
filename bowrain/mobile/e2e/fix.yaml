@@ -9,10 +9,13 @@ appId: cloud.bowrain.app
 ---
 - runFlow: sign-in.yaml
 - runFlow: subflows/open-deck.yaml
+# Swipe from the card's right side: release commits at a share of the window
+# width, and on a screen whose card sits left of centre a swipe from the
+# card's middle travels too short a way.
 - swipe:
-    from:
-      id: review-card
-    direction: LEFT
+    start: 70%, 62%
+    end: 5%, 62%
+    duration: 400
 - assertVisible:
     id: fix-draft
 - tapOn:

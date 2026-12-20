@@ -878,7 +878,7 @@ func (s *PostgresAuthStore) DeleteAPIToken(ctx context.Context, id string) error
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		return fmt.Errorf("api token %s not found", id)
+		return fmt.Errorf("api token %s not found: %w", id, sql.ErrNoRows)
 	}
 	return nil
 }
@@ -1059,7 +1059,7 @@ func (s *PostgresAuthStore) UpdateProjectMember(ctx context.Context, pm *plataut
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		return errors.New("project membership not found")
+		return fmt.Errorf("project membership not found: %w", sql.ErrNoRows)
 	}
 	return nil
 }
@@ -1073,7 +1073,7 @@ func (s *PostgresAuthStore) RemoveProjectMember(ctx context.Context, projectID, 
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		return errors.New("project membership not found")
+		return fmt.Errorf("project membership not found: %w", sql.ErrNoRows)
 	}
 	return nil
 }

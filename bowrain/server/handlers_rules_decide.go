@@ -449,7 +449,7 @@ func (s *Server) HandleRuleAssignees(c *echo.Context) error {
 // decideError answers an error reading a Decide call's state.
 func decideError(c *echo.Context, err error) error {
 	if errors.Is(err, errNoProject) {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
 	}
 	return serverErr(c, err)
 }
