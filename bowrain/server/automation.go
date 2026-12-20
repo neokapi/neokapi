@@ -494,7 +494,8 @@ func (s *Server) createTranslationJobs(ctx context.Context, proj *store.Project,
 	}
 	var jobIDs []string
 	for _, itemName := range itemNames {
-		if skip[itemName] {
+		// A job with no item would read the whole stream (jobs.errNoItem).
+		if itemName == "" || skip[itemName] {
 			continue
 		}
 		for _, locale := range locales {
