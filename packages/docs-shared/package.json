@@ -20,7 +20,7 @@
     "test": "vp test"
   },
   "dependencies": {
-    "posthog-js": "^1.457.10"
+    "posthog-js": "^1.466.2"
   },
   "devDependencies": {
     "@testing-library/react": "^16.3.3",

@@ -305,8 +305,8 @@ importers:
         specifier: ^2.0.0
         version: 2.0.2
       posthog-js:
-        specifier: ^1.457.10
-        version: 1.457.12(@types/react@19.3.3)(react@19.3.1)
+        specifier: ^1.466.2
+        version: 1.466.2(@types/react@19.3.3)(react@19.3.1)
       radix-ui:
         specifier: ^1.8.4
         version: 1.8.4(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -399,8 +399,8 @@ importers:
         specifier: ^1.90.0
         version: 1.92.0(@types/react@19.3.3)(react@19.3.1)
       posthog-js:
-        specifier: ^1.457.10
-        version: 1.457.12(@types/react@19.3.3)(react@19.3.1)
+        specifier: ^1.466.2
+        version: 1.466.2(@types/react@19.3.3)(react@19.3.1)
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -463,8 +463,8 @@ importers:
         specifier: ^1.90.0
         version: 1.92.0(@types/react@19.3.3)(react@19.3.1)
       posthog-js:
-        specifier: ^1.457.10
-        version: 1.457.12(@types/react@19.3.3)(react@19.3.1)
+        specifier: ^1.466.2
+        version: 1.466.2(@types/react@19.3.3)(react@19.3.1)
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -561,8 +561,8 @@ importers:
         specifier: ^1.90.0
         version: 1.92.0(@types/react@19.3.3)(react@19.3.1)
       posthog-js:
-        specifier: ^1.457.10
-        version: 1.457.12(@types/react@19.3.3)(react@19.3.1)
+        specifier: ^1.466.2
+        version: 1.466.2(@types/react@19.3.3)(react@19.3.1)
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -622,8 +622,8 @@ importers:
         specifier: ^4.3.5
         version: 4.3.5(@voidzero-dev/vite-plus-core@8.4.4000(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.23.15)(typescript@7.0.2))
       posthog-js:
-        specifier: ^1.457.10
-        version: 1.457.12(@types/react@19.3.3)(react@19.3.1)
+        specifier: ^1.466.2
+        version: 1.466.2(@types/react@19.3.3)(react@19.3.1)
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -1364,8 +1364,8 @@ importers:
   packages/docs-shared:
     dependencies:
       posthog-js:
-        specifier: ^1.457.10
-        version: 1.457.12(@types/react@19.3.3)(react@19.3.1)
+        specifier: ^1.466.2
+        version: 1.466.2(@types/react@19.3.3)(react@19.3.1)
     devDependencies:
       '@testing-library/react':
         specifier: ^16.3.3
@@ -5653,14 +5653,14 @@ packages:
   '@polka/url@1.0.0-next.29':
     resolution: {integrity: sha512-wwQAWhWSuHaag8c4q/KN/vCoeOJYshAIvMQwD4GpSb3OiZklFfvAgmj0VCBBImRpuF/aFgIRzllXlVX93Jevww==}
 
-  '@posthog/browser-common@0.15.6':
-    resolution: {integrity: sha512-3tynbr4dyrslMEt8mML8DKYuNEDRD97Z0wzXIH91k0rhx22ltZHbvBEbQJwYaPxd8ODuu8b3giWo1ZZq2Qahfg==}
+  '@posthog/browser-common@0.16.12':
+    resolution: {integrity: sha512-y2+WLhKRdUQqh/F/zyi77duz/JnUzot5wdyDWhFaoCfPplBDTqCRhm/V0OLQzStwy8qDHqNXpjNmjowfvHQEmA==}
 
-  '@posthog/core@1.71.5':
-    resolution: {integrity: sha512-Pb4naVWUO6EwdlB1PkBp0sQxQVCTFPCYD1uHIktlIOWbsiwxz85KyHjrGMaj80evf6H4dC7IJXXMQMXi0jInSQ==}
+  '@posthog/core@1.73.8':
+    resolution: {integrity: sha512-1SBNLY71Mu8wRltxMxCzt5Lx6FyR5OSmAVWDyo7zHQhXsxGK+ty7N2bZwls2nSdw7wTakxS907UdWEe2iAvD9Q==}
 
-  '@posthog/types@1.428.1':
-    resolution: {integrity: sha512-Aq35UVDX/fUIlsfIYtau18Rn10ZCcNy9fEwkED6GfsvCjYn+VGE1EtXj/qZN+3RmBkltBxRAzNw2XTXgxuXD7Q==}
+  '@posthog/types@1.430.1':
+    resolution: {integrity: sha512-hTps6AqUQPC1ojGCfbPcniCUn3B+mXAx5a7rSMC3VTeyvrTqJe1wz3zmN4rEari6KjhYDvYKgW5D92hqvdqNdQ==}
 
   '@preact/signals-core@1.14.4':
     resolution: {integrity: sha512-HNB6HYeYKhQbJ1aKl+YRjrS4+QWHLKX6qKoUsfS/m0vqzsVaEBiZiaKbG/e+NKk2ch5ALQr/ihWaMHxiCuuWHA==}
@@ -13220,8 +13220,8 @@ packages:
     resolution: {integrity: sha512-BcO2AITrmcLMT9E6ePMePF2b8zIO3bDQrwcojnCZFncJ0V5cdITS09TOST7mj1wm/lCCMPmwkYUX3kY5zdLifA==}
     engines: {node: ^10 || ^12 || >=14}
 
-  posthog-js@1.457.12:
-    resolution: {integrity: sha512-irH29XBUVvNXrj0YTI8dpfsawFjzHlchEZUEioUYjI8nxTiNgIsV7BJAy81RUhh70zSEw4FjsW5Awd30uRSOOQ==}
+  posthog-js@1.466.2:
+    resolution: {integrity: sha512-1nh+Pk4cJVIaiggi9w782mEpblolO80BqWJD3jjgiyluCi4kLJLS+yPrv1hHuoee+sIFWTHhSKz65c2q74fvpg==}
     peerDependencies:
       '@types/react': '>=16.8.0'
       react: '>=16.8.0'
@@ -13361,9 +13361,6 @@ packages:
   qs@6.15.3:
     resolution: {integrity: sha512-O9gl3zCl5h5blw1KGUzQKhA5oUXSl8rwUIM5o0S3nCXMliSvy5Dzx7/DJcI+SwgICv+IneSZwhBh1oSyEHA71A==}
     engines: {node: '>=0.6'}
-
-  query-selector-shadow-dom@1.0.1:
-    resolution: {integrity: sha512-lT5yCqEBgfoMYpf3F2xQRK7zEr1rhIIZuceDK6+xRkJQ4NMbHTwXqk4NkwDwQMNqXgG9r9fyHnzwNVs6zV5KRw==}
 
   queue-microtask@1.2.3:
     resolution: {integrity: sha512-NuaNSa6flKT5JaSYQzJok04JzTL1CA6aGhv5rfLW3PgqA+M2ChpZQnAC8h8i4ZFkBS8X5RqkDBHA7r4hej3K9A==}
@@ -19911,21 +19908,21 @@ snapshots:
 
   '@polka/url@1.0.0-next.29': {}
 
-  '@posthog/browser-common@0.15.6':
+  '@posthog/browser-common@0.16.12':
     dependencies:
-      '@posthog/core': 1.71.5
-      '@posthog/types': 1.428.1
+      '@posthog/core': 1.73.8
+      '@posthog/types': 1.430.1
       dompurify: 3.5.0
       fflate: 0.4.9
       preact: 10.29.8
     transitivePeerDependencies:
       - preact-render-to-string
 
-  '@posthog/core@1.71.5':
+  '@posthog/core@1.73.8':
     dependencies:
-      '@posthog/types': 1.428.1
+      '@posthog/types': 1.430.1
 
-  '@posthog/types@1.428.1': {}
+  '@posthog/types@1.430.1': {}
 
   '@preact/signals-core@1.14.4': {}
 
@@ -28591,16 +28588,15 @@ snapshots:
       picocolors: 1.1.1
       source-map-js: 1.3.0
 
-  posthog-js@1.457.12(@types/react@19.3.3)(react@19.3.1):
+  posthog-js@1.466.2(@types/react@19.3.3)(react@19.3.1):
     dependencies:
-      '@posthog/browser-common': 0.15.6
-      '@posthog/core': 1.71.5
-      '@posthog/types': 1.428.1
+      '@posthog/browser-common': 0.16.12
+      '@posthog/core': 1.73.8
+      '@posthog/types': 1.430.1
       core-js: 3.50.0
       dompurify: 3.5.0
       fflate: 0.4.9
       preact: 10.29.8
-      query-selector-shadow-dom: 1.0.1
       web-vitals: 6.2.3
       web-vitals-soft-navs: web-vitals@6.2.1
     optionalDependencies:
@@ -28759,8 +28755,6 @@ snapshots:
     dependencies:
       es-define-property: 1.0.1
       side-channel: 1.1.1
-
-  query-selector-shadow-dom@1.0.1: {}
 
   queue-microtask@1.2.3: {}
 

@@ -46,7 +46,7 @@
     "lexical": "^0.54.0",
     "lucide-react": "^1.90.0",
     "mutative": "^2.0.0",
-    "posthog-js": "^1.457.10",
+    "posthog-js": "^1.466.2",
     "radix-ui": "^1.8.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
