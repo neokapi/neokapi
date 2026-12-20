@@ -1324,3 +1324,22 @@ func mustReadMarkdown(t *testing.T, input string) []*model.Part {
 	defer reader.Close()
 	return testutil.CollectParts(t, reader.Read(t.Context()))
 }
+
+// The code finder turns a matched span into a code and keeps the codes the
+// block already holds.
+func TestCodeFinderKeepsTheBlocksOwnCodes(t *testing.T) {
+	blocks := readBlocksWithConfig(t, "Run **this** with {name} now.\n", func(c *markdown.Config) {
+		c.UseCodeFinder = true
+		c.CodeFinderRules = []string{`\{\w+\}`}
+	})
+	require.Len(t, blocks, 1)
+	kinds := []model.RunKind{}
+	for _, r := range blocks[0].SourceRuns() {
+		kinds = append(kinds, r.Kind())
+	}
+	assert.Equal(t, []model.RunKind{
+		model.RunKindText, model.RunKindPcOpen, model.RunKindText, model.RunKindPcClose,
+		model.RunKindText, model.RunKindPh, model.RunKindText,
+	}, kinds)
+	assert.Equal(t, "Run **this** with {name} now.", model.RenderRunsWithData(blocks[0].SourceRuns()))
+}

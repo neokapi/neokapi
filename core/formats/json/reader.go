@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"maps"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -737,62 +736,10 @@ func (r *Reader) consumePendingState(state *readState, block *model.Block) {
 	state.pendingMaxwidth = -1
 }
 
-// applyCodeFinder applies code finder patterns to a block's segments,
-// rewriting their Run sequences with placeholder runs at matched
-// positions.
+// applyCodeFinder replaces each span the configured code finder patterns
+// match in a block's text with a code.
 func (r *Reader) applyCodeFinder(block *model.Block) {
-	patterns := r.cfg.CodeFinderPatterns()
-	if len(patterns) == 0 {
-		return
-	}
-
-	src := block.SourceRuns()
-	if len(src) == 0 {
-		return
-	}
-	text := model.RunsText(src)
-
-	// Collect all match ranges
-	type matchRange struct {
-		start, end int
-	}
-	var matches []matchRange
-	for _, re := range patterns {
-		for _, loc := range re.FindAllStringIndex(text, -1) {
-			matches = append(matches, matchRange{loc[0], loc[1]})
-		}
-	}
-	if len(matches) == 0 {
-		return
-	}
-
-	// Sort matches by start position
-	slices.SortFunc(matches, func(a, b matchRange) int {
-		return a.start - b.start
-	})
-
-	// Rebuild block content as Runs: text between matches
-	// becomes TextRuns; each matched inline code becomes a Ph
-	// run.
-	var runs []model.Run
-	lastEnd := 0
-	spanID := 1
-	for _, m := range matches {
-		if m.start > lastEnd {
-			runs = append(runs, model.Run{Text: &model.TextRun{Text: text[lastEnd:m.start]}})
-		}
-		runs = append(runs, model.Run{Ph: &model.PlaceholderRun{
-			ID:   "c" + strconv.Itoa(spanID),
-			Type: "code",
-			Data: text[m.start:m.end],
-		}})
-		lastEnd = m.end
-		spanID++
-	}
-	if lastEnd < len(text) {
-		runs = append(runs, model.Run{Text: &model.TextRun{Text: text[lastEnd:]}})
-	}
-	block.SetSourceRuns(runs)
+	format.FindCodesInBlock(block, r.cfg.CodeFinderPatterns())
 }
 
 // matchSubfilter checks if the given key path matches any configured subfilter mapping.
