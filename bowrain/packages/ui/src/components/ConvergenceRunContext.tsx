@@ -14,6 +14,7 @@ import type { ConvergenceRun } from "../types/api";
  *  - needs_credits    → "Out of credits, N translations left for the AI" + Buy credits
  *  - quota_exceeded   → "AI usage limit reached" (held until the limit resets)
  *  - ai_unavailable   → "Waiting for the AI service" (held; starts again on its own)
+ *  - drafting_off     → "Drafting is off" (a preview: held until main or drafting on)
  *  - needs_person     → "Needs a person" (files whose drafts kept failing)
  *  - no_target_locales → "No target languages configured" (add one in settings)
  *  - parked (checks)  → "Waiting for review" + Open review
@@ -237,6 +238,18 @@ function stallBanner(
         title={t("Waiting for the AI service")}
         body={t(
           "The AI service is unavailable on our side, and we have been alerted. The rest of the work is held and starts again on its own when the service is back. Work so far is saved.",
+        )}
+      />
+    );
+  }
+
+  if (reason === "drafting_off") {
+    return (
+      <BannerAlert
+        variant="info"
+        title={t("Drafting is off")}
+        body={t(
+          "This preview drafts nothing with AI. Content memory filled in what it holds. The rest is held, and is translated once the change reaches main or once a member turns drafting on.",
         )}
       />
     );

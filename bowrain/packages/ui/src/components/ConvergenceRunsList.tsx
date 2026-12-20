@@ -97,7 +97,8 @@ const streamStateColor: Record<string, string> = {
 const holdReasonLabel: Record<string, string> = {
   ai_unavailable: "AI service unavailable",
   needs_credits: "needs credits",
-  quota_exceeded: "monthly AI quota used",
+  quota_exceeded: "AI usage limit reached",
+  drafting_off: "drafting off",
   source_not_ready: "source not settled",
 };
 
