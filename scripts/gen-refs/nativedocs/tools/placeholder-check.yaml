@@ -14,6 +14,12 @@ overview: |
   `%1$s` (positional), `%s` / `%d` / `%@` (printf / Objective-C),
   `{name}` / `{0}` (ICU / .NET), and numbered tags such as `<0>…</0>`. A target
   locale is required; blocks without a target for that locale are skipped.
+
+  Text that the format reader marks as kept as written, such as the inside of a
+  code span or a task checkbox, must appear in the target unchanged and as
+  often as in the source. It may move within the sentence. A target that
+  changes it, for example by translating a command, fails the check with the
+  rule `placeholder.protected-text`.
 parameters:
   flag_extra:
     description: Report placeholders present in the target but absent from the source.
@@ -29,6 +35,7 @@ limitations:
 processingNotes:
   - Operates on translatable blocks that have a target for the configured locale; other parts pass through unchanged.
   - Dropped placeholders fail the check, and so do extra placeholders when flag_extra is enabled.
+  - Text kept as written that the target changed or dropped fails the check, whatever flag_extra says.
 examples:
   - title: Only report dropped placeholders
     description: Disable extra-placeholder reporting and flag only placeholders missing from the target.

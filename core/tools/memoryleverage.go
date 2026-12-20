@@ -386,8 +386,13 @@ func matchKind(m corememory.Match) (model.MatchType, string) {
 // content: the string renders with a hole where a number or a filename
 // belongs, and nothing downstream signals it. Every leverage fill is gated on
 // this, leaving such a block untranslated so the locale falls back to source.
+//
+// The same holds for text the source keeps as written, the inside of a code
+// span: an entry whose target changed it (model.MissingProtectedText) would
+// put a rewritten command in the block.
 func fillWouldDropCodes(v tool.VariantView, candidate []model.Run) bool {
-	return model.DiffRunCodes(v.SourceRuns(), candidate).Lossy()
+	return model.DiffRunCodes(v.SourceRuns(), candidate).Lossy() ||
+		len(model.MissingProtectedText(v.SourceRuns(), candidate)) > 0
 }
 
 // fillBreaksTermRules reports whether committing candidate as v's target would
@@ -465,6 +470,11 @@ func leverageBlock(conf *MemoryLeverageConfig, v tool.VariantView) bool {
 		// score). The candidate stays recorded above so a reviewer can repair
 		// it; the block itself falls through to the text path, which keys
 		// differently and may recover a legacy entry, under the same guard.
+		return false
+	}
+	if len(model.MissingProtectedText(v.SourceRuns(), targetRuns)) > 0 {
+		// The entry rewrote a code span or other text the source keeps as
+		// written. Recorded above for a reviewer, never filled.
 		return false
 	}
 	if m.Ambiguous {
