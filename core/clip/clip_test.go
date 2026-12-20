@@ -69,3 +69,29 @@ func TestRunesKeepsThePrefixIntact(t *testing.T) {
 			"clip.Runes(%q, %d) kept the wrong number of runes", in, n)
 	}
 }
+
+func TestPrefix(t *testing.T) {
+	tests := []struct {
+		name string
+		in   string
+		n    int
+		want string
+	}{
+		{"empty stays empty", "", 4, ""},
+		{"shorter than n is returned whole", "abc", 10, "abc"},
+		{"exactly n is returned whole", "abcde", 5, "abcde"},
+		{"longer than n is cut without a mark", "abcdef", 5, "abcde"},
+		{"zero gives nothing", "abc", 0, ""},
+		{"a negative n gives nothing", "abc", -1, ""},
+		{"n counts runes, not bytes", "ååååå", 3, "ååå"},
+		{"astral runes count once each", "🙂🙂🙂", 2, "🙂🙂"},
+		{"a CJK text cuts after n characters", "日本語テキスト", 3, "日本語"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := clip.Prefix(tt.in, tt.n)
+			assert.Equal(t, tt.want, got)
+			assert.True(t, utf8.ValidString(got))
+		})
+	}
+}

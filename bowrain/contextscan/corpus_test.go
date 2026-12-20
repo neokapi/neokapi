@@ -117,27 +117,3 @@ func TestAssembleCorpusEmptyInput(t *testing.T) {
 	assert.False(t, corpus.Truncated)
 	assert.Empty(t, corpus.Sources)
 }
-
-func TestTruncateRunes(t *testing.T) {
-	tests := []struct {
-		s    string
-		max  int
-		want string
-	}{
-		{"hello", 10, "hello"},
-		{"hello", 5, "hello"},
-		{"hello", 3, "hel"},
-		{"hello", 0, ""},
-		{"hello", -1, ""},
-		{"æøå", 2, "æø"},
-		{"日本語テキスト", 3, "日本語"},
-		{"", 5, ""},
-	}
-	for _, tt := range tests {
-		t.Run(tt.s+"/"+string(rune('0'+max(tt.max, 0))), func(t *testing.T) {
-			got := truncateRunes(tt.s, tt.max)
-			assert.Equal(t, tt.want, got)
-			assert.True(t, utf8.ValidString(got))
-		})
-	}
-}
