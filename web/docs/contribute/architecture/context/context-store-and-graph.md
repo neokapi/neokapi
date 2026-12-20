@@ -294,6 +294,12 @@ pulls, merges by operation id and pushes. For a project on a server,
 ([Push and pull](../server/push-and-pull.md#shared-context)). A transfer file
 (`kapi store export`, `kapi store import`) uses the same layout in one `.kpz`.
 
+A push leaves out a **received** operation (`workspace.Op.Received`): one that
+records what the project's venue sent, such as a decision read from its
+ledger or a translation a pull wrote. The flag is set when the operation is
+recorded and stays with it in the log that recorded it. A segment never
+carries it, and the operation replays into the stores like any other.
+
 The authority to approve a change depends on the source of those objects.
 A governing server decides which writes it admits. When you import a
 transfer file, the receiving workspace judges the operations by their

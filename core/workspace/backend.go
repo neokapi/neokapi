@@ -112,6 +112,12 @@ type Op struct {
 	Subject string
 	// At is when the operation was accepted, in UTC.
 	At time.Time
+	// Received marks an operation that records what the project's venue
+	// sent: a decision read from its ledger, or what a pull copied into the
+	// project. The venue holds what it says, so no push carries it, and it
+	// replays into the project's stores like any other. It is kept by the log
+	// that recorded it and never travels in a segment.
+	Received bool
 }
 
 // Expect is what a conditional record checks before it appends: that the
