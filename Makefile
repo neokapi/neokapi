@@ -2037,10 +2037,14 @@ l10n-compile: i18n-react-build ## Stage 3: catalogs → runtime dictionaries, em
 		dir=$${spec%%:*}; out=$${spec#*:}; \
 		if [ -d "$$dir/i18n-qps" ]; then \
 			(cd $$dir && $(NEOKAPI_I18N_CLI) compile i18n-qps/ --out $$out) || exit 1; \
+		else \
+			echo "l10n-compile: $$dir has no i18n-qps/, so its qps dictionary was not compiled" >&2; \
 		fi; \
 		for lang in $(L10N_COMPILE_LANGS); do \
 			if [ -d "$$dir/i18n-$$lang" ]; then \
 				(cd $$dir && $(NEOKAPI_I18N_CLI) compile i18n-$$lang/ --out $$out --locale $$lang) || exit 1; \
+			else \
+				echo "l10n-compile: $$dir has no i18n-$$lang/, so its $$lang dictionary was not compiled" >&2; \
 			fi; \
 		done; \
 	done
