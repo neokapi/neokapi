@@ -904,6 +904,14 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 	// recorded before the recycle pass and the translate tool change it.
 	producer := changes.NewProducer(deps.ContentStore, proj, jobStream, nil, deps.publishChange)
 	producer.Read(storedBlocks)
+	// A re-draft cleared for review permission may replace the approved
+	// wording of the one edition it names, at translated at most. Any other
+	// re-draft keeps an approved translation, as every tool draft does.
+	if job.RedraftBlock != "" && job.RedraftCleared {
+		if k, err := model.ParseEditionKey(job.RedraftEdition); err == nil && k.Locale != "" {
+			producer.Redraft(job.RedraftBlock, k)
+		}
+	}
 
 	totalBlocks := len(storedBlocks)
 	if err := deps.JobStore.UpdateJobProgress(ctx, job.ID, epoch, 0, totalBlocks); err != nil {

@@ -617,14 +617,20 @@ Every governed operation, including the settling, takes effect only through
 its judgement. No push may write under the server's writer name. A store
 rejects a context object with no actor.
 
-A writer id belongs to one workspace, and the account that pushes its first
-segment holds it. The store records the holder on the transaction that stores
-the segment, so of two first pushes under one writer id only one is stored.
-The server refuses a push under a writer id that another account holds
-(`context_writer_account`). A writer id a claim token holds passes to the
-member who redeemed the claim, and to no one else. A checkout never reads
-the origin of an operation from a segment's name: an operation is its own when
-a push of a segment holding it was confirmed in this workspace
+A writer id belongs to one workspace, one project and one remote, and the
+account that pushes its first segment holds it. The workspace mints it from 80
+random bits the first time it pushes the project to that remote, so the server
+first learns it from that push, and an id read from one remote project's log
+names nothing the workspace writes anywhere else. The store records the holder
+on the transaction that stores the segment, so of two first pushes under one
+writer id only one is stored. The server refuses a push under a writer id that
+another account holds (`context_writer_account`). A writer id a claim token
+holds passes to the member who redeemed the claim, and to no one else. A
+refused checkout pushes again from a new, empty data directory
+(`KAPI_DATA_DIR`), which mints a new writer id; operations recorded only in
+the old directory stay there. The refusal names these steps. A checkout never
+reads the origin of an operation from a segment's name: an operation is its
+own when a push of a segment holding it was confirmed in this workspace
 (`workspace_sync_segments.pushed`), and pulled otherwise.
 
 A claim token acts as the claim principal (`principal.ClaimOf`). It is not a

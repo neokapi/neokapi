@@ -2,7 +2,7 @@
 sidebar_position: 0
 title: kapi
 description: "kapi reads your project's files, stores the rules the project follows, shows a person or an agent what applies before they write, and fails kapi check on a failing finding. It works in a project with one language."
-keywords: [kapi, writing rules, terms, voice profile, kapi explain, kapi rules, kapi check, kapi fix, kapi connect, kapi share, agent, AGENTS.md, CLAUDE.md, Kapi Desktop, overview]
+keywords: [kapi, writing rules, terms, voice profile, kapi explain, kapi rules, kapi check, kapi fix, kapi connect, kapi context sync, agent, AGENTS.md, CLAUDE.md, Kapi Desktop, overview]
 ---
 
 import { CycleDiagram } from "@neokapi/docs-shared";
@@ -107,8 +107,9 @@ The CLI, your agent and Kapi Desktop work on the same
   [Kapi Desktop overview](/kapi/desktop/overview) and
   [CLI or Desktop?](/kapi/get-started/cli-vs-desktop)
 
-`kapi share` shares the rules and decisions with the people who work on the
-project, through a server the project connects to, as the desktop's
+`kapi init --server` connects the project to a server, and from then on
+`kapi pull`, `kapi push`, `kapi up` and `kapi context sync` share the rules
+and decisions with the people who work on the project, as the desktop's
 **Share** tab does. See
 [Sharing context](/kapi/context-portability).
 

@@ -18,8 +18,8 @@ import (
 //
 // The context lives in this machine account's workspace, which every clone and
 // worktree of the project on this machine reads. A `server:` block connects
-// the project to a Bowrain server, which then keeps the context, and `kapi
-// share` pulls and pushes through it. The Share page reads both here.
+// the project to a server, which then keeps the context, and `kapi pull`,
+// `push` and `up` exchange it. The Share page reads both here.
 
 // sharingTimeout caps one read of a project's sharing, and syncTimeout one
 // sync, which reaches a remote and may wait on the network.
@@ -33,8 +33,8 @@ const (
 var errNoCheckout = errors.New("this tab holds the project's context and no checkout of it; open the project's folder to name where its context is shared")
 
 // projectSharingAt reads where the project at recipe shares its context. A
-// recipe whose `context:` block cannot be read reports the workspace alone,
-// which is where its context stays until the block is fixed.
+// recipe that cannot be read reports the workspace alone, which is where its
+// context stays until the recipe is fixed.
 func (a *App) projectSharingAt(ctx context.Context, recipe string, proj *project.KapiProject, workspaceDir string) *ProjectSharing {
 	out := &ProjectSharing{Kind: project.ContextBackendLocal, From: "default", Workspace: workspaceDir}
 	if recipe != "" {
@@ -85,35 +85,33 @@ func (a *App) workspaceLocation(ctx context.Context) (string, error) {
 	return ws.Describe().Location, nil
 }
 
-// ShareView is the Share page: the rung a project's rules reach, the place
-// they are shared through and how far apart this machine and that place were
-// at the last sync. Rung is host.ShareRungMachine or ShareRungVenue, read
-// the way `kapi share --status` reads it.
+// ShareView is the Share page: the place a project's rules are shared
+// through and how far apart this machine and that place were at the last
+// sync. Sharing.Kind is local while the rules stay on this machine, and
+// server once the recipe connects the project to a server.
 type ShareView struct {
-	Rung    string          `json:"rung"`
 	Sharing *ProjectSharing `json:"sharing"`
 	// Rules counts the rules in force at the project's own point, the count
 	// the Overview shows. Nil when they could not be counted.
 	Rules *int `json:"rules,omitempty"`
-	// VenuePlugin reports whether the kapi-bowrain plugin is installed,
-	// which connecting a project to a Bowrain server needs.
+	// VenuePlugin reports whether an installed plugin serves a project on a
+	// server, which connecting a project to one needs.
 	VenuePlugin bool `json:"bowrain_plugin"`
 	// SignedIn reports whether a sign-in on this Mac names the server the
 	// recipe connects to, read without the keychain. SignedInAs is the name,
 	// or else the email, that sign-in carries.
 	SignedIn   bool   `json:"signed_in,omitempty"`
 	SignedInAs string `json:"signed_in_as,omitempty"`
-	// Error is what reading the recipe's place reported, such as a
-	// `context:` block the recipe check refuses. The page then stands on the
-	// first rung, where the context stays until the block is fixed.
+	// Error is what reading the recipe reported, such as a `context:` block
+	// the recipe no longer takes. The page then shows the rules on this
+	// machine, where the context stays until the recipe is fixed.
 	Error string `json:"error,omitempty"`
 }
 
-// ShareView reads the Share page for a tab through the host's `kapi share
-// --status`: the rung, the place, the counts and the last sync, without
-// reaching the place. A tab holding the context alone stands on the first
-// rung, since sharing is named in a recipe and that tab has none. A recipe
-// whose place cannot be read stands there too, with the error beside it.
+// ShareView reads the Share page for a tab from the recipe and the last
+// sync, without reaching the server. A tab holding the context alone shows
+// it on this machine, since sharing is named in a recipe and that tab has
+// none.
 func (a *App) ShareView(tabID string) (*ShareView, error) {
 	op := a.getOpenProject(tabID)
 	if op == nil {
@@ -129,31 +127,24 @@ func (a *App) ShareView(tabID string) (*ShareView, error) {
 	path := op.Path
 	a.mu.RUnlock()
 	out := &ShareView{
-		Rung:    host.ShareRungMachine,
 		Sharing: &ProjectSharing{Kind: project.ContextBackendLocal, From: "default", Workspace: location},
 	}
 	if op.contextOnly || path == "" {
 		return out, nil
 	}
-	res, err := a.hostEngine().Share(ctx, host.ShareRequest{Project: path, Status: true})
+	out.VenuePlugin = a.hostEngine().ServesServer()
+	recipe := path
+	info, err := host.ResolveContextBackend(recipe)
 	if err != nil {
 		out.Error = err.Error()
 		return out, nil
 	}
-	out.Rung, out.VenuePlugin = res.Rung, res.VenuePlugin
-	if res.Problem != "" {
-		out.Error = res.Problem
-	}
-	if b := res.Backend; b != nil {
-		out.Sharing.Kind, out.Sharing.Location, out.Sharing.From = b.Kind, b.Location, b.From
-	}
-	out.Sharing.Status = res.Status
-	// A `server:` block without a URL still connects the project, and the
-	// host then names the server in words, which are no URL to open.
-	if strings.Contains(res.Server, "://") {
-		out.Sharing.VenueURL = res.Server
-		out.Sharing.VenueHost = venueHost(res.Server)
-		out.SignedIn, out.SignedInAs = signedInTo(res.Server)
+	out.Sharing.Kind, out.Sharing.Location, out.Sharing.From = info.Kind, info.Location, info.From
+	if info.Kind != project.ContextBackendLocal {
+		out.Sharing.Status = a.hostEngine().ContextSyncStatus(ctx, filepath.Dir(recipe))
+		out.Sharing.VenueURL = info.Location
+		out.Sharing.VenueHost = venueHost(info.Location)
+		out.SignedIn, out.SignedInAs = signedInTo(info.Location)
 	}
 	if n, err := a.mapRuleCount(ctx, op); err == nil {
 		out.Rules = &n
@@ -165,7 +156,7 @@ func (a *App) ShareView(tabID string) (*ShareView, error) {
 
 // SyncProjectContext pulls what other machines shared through the Bowrain
 // project a tab's recipe connects to, and pushes what this machine recorded:
-// the sync `kapi share` and `kapi context sync` run. A place that cannot be reached returns
+// the sync `kapi context sync` runs. A place that cannot be reached returns
 // the host's error as it is, with nothing changed here.
 func (a *App) SyncProjectContext(tabID string) (*host.ContextSyncResult, error) {
 	op := a.getOpenProject(tabID)

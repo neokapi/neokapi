@@ -309,8 +309,29 @@ func (s *Server) scanWork(ctx context.Context, src deckSource, cards []contextDe
 	for i := range cards {
 		if id := cards[i].scanConcept; id != "" && scan[id] {
 			cards[i].Author.directedBy = directors(append(cards[i].Author.directedBy, cards[i].scanRequesters...)...)
+			s.verifyRule(ctx, src, &cards[i])
 		}
 	}
+}
+
+// verifyRule believes the word rule a candidate claims the corrections loop
+// proposed (claimedRule) when its profile belongs to the workspace; scanWork
+// calls it only for a concept the log shows the server alone wrote. A
+// verified rule shows on the card, and keeping it puts a governed rule in
+// force, so it is decided as any other governed keep: with the review
+// permission too. An unverified claim leaves an ordinary candidate.
+func (s *Server) verifyRule(ctx context.Context, src deckSource, card *contextDeckCard) {
+	claim := card.claimedRule
+	if claim == nil || claim.profileID == "" || s.VoiceStore == nil || src.wsID == "" {
+		return
+	}
+	profile, err := s.voiceIn(src.wsID).GetProfile(ctx, claim.profileID)
+	if err != nil || profile == nil || profile.Scope != src.wsID {
+		return
+	}
+	card.rule = claim
+	card.governs = true
+	card.Term = &contextDeckTermRule{Term: claim.rule.Term, Replacement: claim.rule.Replacement}
 }
 
 // directors are the member ids the records link to a piece of work, each

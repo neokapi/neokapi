@@ -526,7 +526,8 @@ func (s *SQLiteStore) StoreCorrection(ctx context.Context, correction *coreprofi
 
 func (s *SQLiteStore) GetSuggestedRules(ctx context.Context, scope string, minCount int) ([]*coreprofile.SuggestedRule, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT c.original_text, c.corrected_text, COUNT(*) as cnt, c.dimension
+		`SELECT c.original_text, c.corrected_text, COUNT(*) as cnt, c.dimension,
+		        group_concat(DISTINCT c.corrected_by)
 		 FROM voice_corrections c
 		 JOIN voice_profiles p ON c.profile_id = p.id
 		 WHERE p.workspace_id = ?
@@ -541,11 +542,12 @@ func (s *SQLiteStore) GetSuggestedRules(ctx context.Context, scope string, minCo
 	var rules []*coreprofile.SuggestedRule
 	for rows.Next() {
 		var r coreprofile.SuggestedRule
-		var dim string
-		if err := rows.Scan(&r.Term, &r.Replacement, &r.CorrectionCount, &dim); err != nil {
+		var dim, by string
+		if err := rows.Scan(&r.Term, &r.Replacement, &r.CorrectionCount, &dim, &by); err != nil {
 			continue
 		}
 		r.Dimension = coreprofile.Dimension(dim)
+		r.CorrectedBy = coreprofile.SplitMembers(by)
 		rules = append(rules, &r)
 	}
 	if err := rows.Err(); err != nil {

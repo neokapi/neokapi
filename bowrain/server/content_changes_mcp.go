@@ -14,7 +14,7 @@ import (
 )
 
 // mcpChangeService builds the change service an agent's change sets on one
-// stream go through, for the server MCP: the policy holds the agent to what
+// stream go through, for the server MCP. The policy holds the agent to what
 // the user it acts for may do on the project, and to the rules every surface
 // holds an agent to. landed does what a change set that landed asks of the
 // rest of the server.
@@ -67,6 +67,9 @@ func (s *Server) userSender(ctx context.Context, userID string, proj *store.Proj
 	}
 	req.Plan = w.Plan
 	p, err := s.resolvePrincipal(ctx, req)
+	if scopeUnreadable(ctx, err) {
+		return changeSender{}, errors.New(scopeUnreadableMessage)
+	}
 	if principal.Unresolved(err) {
 		return changeSender{}, fmt.Errorf("your permissions could not be read; try again: %w", err)
 	}

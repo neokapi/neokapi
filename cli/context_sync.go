@@ -7,9 +7,9 @@ import (
 	"github.com/neokapi/neokapi/host/output"
 )
 
-// The sharing half of the context surface (the context operations AD). A recipe declares where
-// the project's context is shared (`context.backend`); sync merges what other
-// machines shared and then shares what this one recorded.
+// The sharing half of the context surface (the context operations AD). A
+// recipe's `server:` block names where the project's context is shared; sync
+// merges what other machines shared and then shares what this one recorded.
 
 func newContextSyncCmd(a *App) *cobra.Command {
 	cmd := &cobra.Command{
@@ -22,13 +22,10 @@ term and approved wording, and the rules you applied to every project, which
 hold on every machine that syncs the project. Withheld originals stay on this
 machine. Running it twice changes nothing.
 
-The place is declared in kapi.yaml, where every checkout reads it. A project
-connected to a Bowrain server keeps its context there:
-
-  context:
-    backend: server  # local (the default) or server
-
-kapi share --via server <server-url> connects a project and writes the block.
+A project whose kapi.yaml has a server: block keeps its context on that
+server, where every checkout reads it. kapi init --server connects a project.
+kapi pull, push and up read and send the context too; this command does it
+on its own, for an agent or a CI step that changes nothing else.
 
 With --merged it also reads the change a range of commits made on the default
 branch and counts it as a person's signal: a suggestion whose preferred wording

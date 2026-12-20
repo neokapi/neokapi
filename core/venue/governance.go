@@ -24,6 +24,12 @@ const (
 	// RefusedSeparationOfDuties: the workspace policy refuses a verdict on work
 	// the decider wrote themselves.
 	RefusedSeparationOfDuties = "separation of duties"
+	// RefusedMovedOwnWork: the workspace policy refuses an approval by a
+	// person who wrote the same wording by hand in another file of the
+	// project, before a push brought it to this one. Everyone recorded
+	// writing that revision of the translation counts as its author, the
+	// pusher who brought it included, so somebody else approves it.
+	RefusedMovedOwnWork = "you wrote this wording in another file of the project: someone else approves it here"
 	// RefusedSourceApproval: the push approves a source, and the pusher does
 	// not hold review permission for the source language. The source is stored
 	// without the approval. The venue counts the refusal and names no unit for

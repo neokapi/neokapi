@@ -209,3 +209,41 @@ func TestScopeManageExcludesProjectAndMembers(t *testing.T) {
 	assert.False(t, got.Permissions.Has(PermManageProject))
 	assert.False(t, got.Permissions.Has(PermManageMembers))
 }
+
+func TestParseScopesAt(t *testing.T) {
+	scopes := `["project:p1:manage:fr","read","project:p2:*"]`
+
+	atP1, err := ParseScopesAt(scopes, "p1")
+	require.NoError(t, err)
+	assert.Equal(t, actionPermissions(ScopeManage), atP1.Permissions)
+	assert.Equal(t, []string{"fr"}, atP1.Languages)
+	assert.False(t, atP1.IsFullAccess)
+
+	atP3, err := ParseScopesAt(scopes, "p3")
+	require.NoError(t, err)
+	assert.Equal(t, PermViewContent, atP3.Permissions, "only the unbound scope applies")
+	assert.False(t, atP3.IsFullAccess)
+
+	atWorkspace, err := ParseScopesAt(scopes, "")
+	require.NoError(t, err)
+	assert.Equal(t, PermViewContent, atWorkspace.Permissions)
+
+	atP2, err := ParseScopesAt(scopes, "p2")
+	require.NoError(t, err)
+	assert.True(t, atP2.IsFullAccess, "project:p2:* is full access on p2")
+
+	none, err := ParseScopesAt(`["project:p1:admin"]`, "p2")
+	require.NoError(t, err)
+	assert.Zero(t, none.Permissions, "a token with no scope for the project grants nothing there")
+	assert.False(t, none.IsFullAccess)
+
+	_, err = ParseScopesAt(`["project:p1:admin","bogus"]`, "p1")
+	require.Error(t, err, "one unreadable scope fails the token everywhere")
+}
+
+func TestParseScopes_ProjectWildcardIsNotFullAccess(t *testing.T) {
+	rs, err := ParseScopes(`["project:p1:*"]`)
+	require.NoError(t, err)
+	assert.False(t, rs.IsFullAccess, "a wildcard bound to one project is not full access")
+	assert.Equal(t, []string{"p1"}, rs.ProjectIDs)
+}

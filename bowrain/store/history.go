@@ -62,6 +62,12 @@ func recordTargetHistoryPg(ctx context.Context, tx Runner, projectID, stream, bl
 	if platstore.AnonymousImport(ctx) {
 		cc.Actor, cc.ActorRole = "", "" // a fetch's translations are nobody's
 	}
+	// A tool's write is nobody's by hand: the member who started the tool
+	// directed it.
+	author, directedBy := cc.Actor, ""
+	if platstore.ToolWrite(ctx) {
+		author, directedBy = "", cc.Actor
+	}
 	src := b.EditionKeyOf(model.EditionKey{})
 	for key, nt := range b.EachEdition {
 		if key == src {
@@ -91,10 +97,10 @@ func recordTargetHistoryPg(ctx context.Context, tx Runner, projectID, stream, bl
 		}
 		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO block_history
-				(project_id, stream, block_id, locale, change_type, text, coded_text, origin, author, actor_role, edit_reason, correlation_id, basis, basis_from, created_at)
-			 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
+				(project_id, stream, block_id, locale, change_type, text, coded_text, origin, author, directed_by, actor_role, edit_reason, correlation_id, basis, basis_from, created_at)
+			 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
 			projectID, stream, blockID, variant, changeType, newText, coded, originText(nt.Origin),
-			cc.Actor, cc.ActorRole, cc.Reason, cc.CorrelationID, basis, basisFrom, now); err != nil {
+			author, directedBy, cc.ActorRole, cc.Reason, cc.CorrelationID, basis, basisFrom, now); err != nil {
 			return fmt.Errorf("record block history for %s/%s: %w", blockID, variant, err)
 		}
 	}

@@ -1344,6 +1344,13 @@ tm_variants.plain text NOT NULL
 tm_variants.search_tsv tsvector NULL
 tm_variants.struct_key text NOT NULL
 tm_variants.workspace_id text NOT NULL
+translation_credits.author text NOT NULL
+translation_credits.block_id text NOT NULL
+translation_credits.created_at timestamp with time zone NOT NULL DEFAULT now()
+translation_credits.project_id text NOT NULL
+translation_credits.revision text NOT NULL
+translation_credits.stream text NOT NULL DEFAULT 'main'::text
+translation_credits.variant text NOT NULL
 translation_jobs.attempts integer NOT NULL DEFAULT 0
 translation_jobs.claim_epoch bigint NOT NULL DEFAULT 0
 translation_jobs.created_at timestamp with time zone NOT NULL DEFAULT now()
@@ -1362,6 +1369,8 @@ translation_jobs.project_id text NOT NULL
 translation_jobs.provider_config_id text NOT NULL DEFAULT ''::text
 translation_jobs.push_id text NOT NULL DEFAULT ''::text
 translation_jobs.redraft_block text NOT NULL DEFAULT ''::text
+translation_jobs.redraft_cleared boolean NOT NULL DEFAULT false
+translation_jobs.redraft_edition text NOT NULL DEFAULT ''::text
 translation_jobs.status text NOT NULL DEFAULT 'queued'::text
 translation_jobs.step_id text NOT NULL DEFAULT ''::text
 translation_jobs.stream text NOT NULL DEFAULT ''::text
@@ -1907,6 +1916,8 @@ tm_import_sessions tm_import_sessions_pkey PRIMARY KEY (workspace_id, id)
 tm_schema_migrations tm_schema_migrations_pkey PRIMARY KEY (version)
 tm_variants tm_variants_pkey PRIMARY KEY (workspace_id, entry_id, locale)
 tm_variants tm_variants_workspace_id_entry_id_fkey FOREIGN KEY (workspace_id, entry_id) REFERENCES tm_entries(workspace_id, id) ON DELETE CASCADE
+translation_credits translation_credits_pkey PRIMARY KEY (project_id, stream, block_id, variant, revision, author)
+translation_credits translation_credits_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 translation_jobs translation_jobs_pkey PRIMARY KEY (id)
 translations translations_pkey PRIMARY KEY (project_id, stream, block_id, locale)
 translations translations_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
@@ -2400,6 +2411,7 @@ CREATE UNIQUE INDEX tm_entry_origins_pkey ON public.tm_entry_origins USING btree
 CREATE UNIQUE INDEX tm_import_sessions_pkey ON public.tm_import_sessions USING btree (workspace_id, id)
 CREATE UNIQUE INDEX tm_schema_migrations_pkey ON public.tm_schema_migrations USING btree (version)
 CREATE UNIQUE INDEX tm_variants_pkey ON public.tm_variants USING btree (workspace_id, entry_id, locale)
+CREATE UNIQUE INDEX translation_credits_pkey ON public.translation_credits USING btree (project_id, stream, block_id, variant, revision, author)
 CREATE UNIQUE INDEX translation_jobs_pkey ON public.translation_jobs USING btree (id)
 CREATE UNIQUE INDEX translations_p0_pkey ON public.translations_p0 USING btree (project_id, stream, block_id, locale)
 CREATE UNIQUE INDEX translations_p1_pkey ON public.translations_p1 USING btree (project_id, stream, block_id, locale)
