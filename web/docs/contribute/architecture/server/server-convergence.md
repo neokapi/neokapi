@@ -115,6 +115,10 @@ its current loop phase. It ends in one of four states:
 | `failed` | the loop broke |
 | `canceled` | a person or a server restart stopped it |
 
+A cancel stops the run and changes nothing else. The work the run read stays
+owed, so the stream's next run derives the same items. With `on-push`, the
+server takes the stream again as it would for any owed work.
+
 The stall reason is an open vocabulary. The framework defines `needs_ai_key`,
 `rate_limited`, `no_progress`, `checks_failing`, `source_not_ready` and
 `no_target_locales`. A server adds its own, such as the hold reasons below. A

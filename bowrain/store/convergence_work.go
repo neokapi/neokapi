@@ -204,6 +204,41 @@ func (s *ConvergenceRunStore) ClearWork(ctx context.Context, projectID, stream s
 	return cleared, nil
 }
 
+// ReturnWorkUnread returns each of the stream's rows a canceled view read to
+// unread, when no mark has changed it since the view read it. The work stays
+// owed as the view found it, and the stream's next view derives it; on a
+// project that converges on push the reconciler takes the stream again. It
+// returns how many rows it returned.
+func (s *ConvergenceRunStore) ReturnWorkUnread(ctx context.Context, projectID, stream string, rows []WorkRow) (int, error) {
+	if len(rows) == 0 {
+		return 0, nil
+	}
+	stream = RunStream(stream)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, fmt.Errorf("return work unread: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	n := 0
+	for _, r := range rows {
+		res, err := tx.ExecContext(ctx,
+			`UPDATE convergence_work SET read_generation = 0, updated_at = $6
+			 WHERE project_id = $1 AND stream = $2 AND item = $3 AND locale = $4
+			   AND generation = $5 AND read_generation = generation`,
+			projectID, stream, r.Item, r.Locale, r.Generation, stampText(time.Now()))
+		if err != nil {
+			return 0, fmt.Errorf("return work unread: %w", err)
+		}
+		if k, _ := res.RowsAffected(); k > 0 {
+			n++
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, fmt.Errorf("return work unread: %w", err)
+	}
+	return n, nil
+}
+
 // RecordOwedWork writes a read needs_work row for each item and language a
 // view found owing work that has no row of its own, so the next view of the
 // stream derives it. The rows are written as read: they start no view.
