@@ -290,7 +290,7 @@ func questionIDs(d rulesview.Decision) []string {
 func (st *decideState) established() []contextop.Record {
 	var out []contextop.Record
 	for _, r := range st.records {
-		if r.Project != st.key || !r.Kind.Bears() || r.Kind == contextop.KindImport || !r.Established || !r.Status.Answers() {
+		if r.Project != st.key || !r.Kind.Bears() || r.Provenance() || !r.Established || !r.Status.Answers() {
 			continue
 		}
 		if r.Subject.Kind != optypes.SubjectTerm && r.Subject.Kind != optypes.SubjectNote {
@@ -311,7 +311,7 @@ func (st *decideState) counts() (rules, suggested, narrowed int) {
 		}
 	}
 	for _, r := range st.records {
-		if r.Project != st.key || !r.Kind.Bears() || r.Kind == contextop.KindImport || r.Established ||
+		if r.Project != st.key || !r.Kind.Bears() || r.Provenance() || r.Established ||
 			!r.Status.Advisory() || r.Subject.Kind == optypes.SubjectNone {
 			continue
 		}

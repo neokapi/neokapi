@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/contextop/optypes"
 
 	"github.com/neokapi/neokapi/terms/termtypes"
@@ -998,6 +999,8 @@ func recordConceptArrival(ctx context.Context, proj *bproject.Project, res *Pull
 		Project: proj.Layout.RecipePath,
 		Text: fmt.Sprintf("terminology from %s: %s in the project's terms store",
 			origin, plural(res.Concepts, "concept", "concepts")),
+		// A record of what arrived, never a rule to keep.
+		Import: &contextop.ImportSource{Source: contextop.ImportTerms, Count: res.Concepts},
 	})
 	if err != nil {
 		return fmt.Errorf("record the terminology that arrived: %w", err)
