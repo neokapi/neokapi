@@ -41,7 +41,7 @@
     "storybook": "^11.0.3",
     "topojson-server": "3.0.1",
     "topojson-simplify": "3.0.3",
-    "typescript": "^7.0.2",
+    "typescript": "^7.1.2",
     "vite-plus": "catalog:"
   },
   "peerDependencies": {
