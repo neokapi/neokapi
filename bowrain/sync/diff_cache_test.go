@@ -57,13 +57,14 @@ func (s *countingStore) ListBlockHashes(_ context.Context, _, _ string) ([]plats
 	var read []platstore.BlockHashRow
 	for _, item := range s.items {
 		for _, sb := range s.blocks[item.Name] {
-			id := ""
+			id, translatable := "", true
 			if sb.Block != nil {
-				id = sb.Block.ID
+				id, translatable = sb.Block.ID, sb.Block.Translatable
 			}
 			read = append(read, platstore.BlockHashRow{
 				ItemName: item.Name, ID: id, SourceID: sb.SourceID,
 				ContentHash: sb.ContentHash, ContextHash: sb.ContextHash, SourceRevision: sb.SourceRevision,
+				Translatable: translatable,
 			})
 		}
 	}
@@ -152,8 +153,8 @@ func TestDiffEngine_CacheMiss_LoadsFromStoreAndPopulatesCache(t *testing.T) {
 	// Cached as the transfer hash, every stored part folded, because that is
 	// what a push's block hashes are compared against.
 	assert.Equal(t, map[string]string{
-		"b1": model.ComputeRecordHash("hash-b1", "", ""),
-		"b2": model.ComputeRecordHash("hash-b2", "", ""),
+		"b1": model.ComputeRecordHash("hash-b1", "", "", true),
+		"b2": model.ComputeRecordHash("hash-b2", "", "", true),
 	}, cachedBlocks)
 
 	// Second call: now served from the item-hash cache → no further store reads.
@@ -221,12 +222,12 @@ func TestDiffEngine_InvalidateDuringRead_DoesNotCacheStaleHashes(t *testing.T) {
 
 	raced, err := engine.ExportItemHashes(ctx, "proj-1", "main")
 	require.NoError(t, err)
-	assert.Equal(t, venue.ComputeItemHash(map[string]string{"b1": model.ComputeRecordHash("before", "", "")}),
+	assert.Equal(t, venue.ComputeItemHash(map[string]string{"b1": model.ComputeRecordHash("before", "", "", true)}),
 		raced["en.json"], "the racing read answers with what it read")
 
 	after, err := engine.ExportItemHashes(ctx, "proj-1", "main")
 	require.NoError(t, err)
-	assert.Equal(t, venue.ComputeItemHash(map[string]string{"b1": model.ComputeRecordHash("after", "", "")}),
+	assert.Equal(t, venue.ComputeItemHash(map[string]string{"b1": model.ComputeRecordHash("after", "", "", true)}),
 		after["en.json"], "the next read answers for the content the write left")
 	assert.Equal(t, 2, store.getBlocksCalls, "the raced read's hashes were never served")
 }

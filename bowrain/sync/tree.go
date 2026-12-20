@@ -85,7 +85,7 @@ func treeItem(itemName string, rows []platstore.BlockHashRow) venue.TreeItem {
 		ti.Keys = append(ti.Keys, r.Key())
 		ti.Content = append(ti.Content, r.ContentHash)
 		ti.Context = append(ti.Context, r.ContextHash)
-		ti.Record = append(ti.Record, model.ComputeRecordHash(r.ContentHash, r.ContextHash, r.SourceRevision))
+		ti.Record = append(ti.Record, model.ComputeRecordHash(r.ContentHash, r.ContextHash, r.SourceRevision, r.Translatable))
 	}
 	return ti
 }
