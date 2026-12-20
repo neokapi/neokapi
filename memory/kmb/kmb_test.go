@@ -169,6 +169,8 @@ func TestBundleCarriesPointUnitAndGovernance(t *testing.T) {
 			Source:             "tool",
 			AddedAt:            at,
 			ContextFingerprint: "fp-now",
+			TargetKind:         "ai",
+			ItemPath:           "locales/en.json",
 		}},
 		CreatedAt: at,
 		UpdatedAt: at,
@@ -185,4 +187,6 @@ func TestBundleCarriesPointUnitAndGovernance(t *testing.T) {
 	assert.Equal(t, in.Unit, out[0].Unit, "the block it was approved for")
 	require.Len(t, out[0].Origins, 1)
 	assert.Equal(t, "fp-now", out[0].Origins[0].ContextFingerprint, "what governed it")
+	assert.Equal(t, "ai", out[0].Origins[0].TargetKind, "how the target was made")
+	assert.Equal(t, "locales/en.json", out[0].Origins[0].ItemPath, "the file the block sat in")
 }

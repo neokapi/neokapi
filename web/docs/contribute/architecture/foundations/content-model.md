@@ -483,6 +483,12 @@ refinement step reads it to choose what to re-examine
 the same `Origin` record. The source's is stored in the block's source-origin
 annotation (`SourceOrigin`), which every wire and store includes.
 
+A target's `Origin.Kind` is read through `Block.TargetOriginKind`, which is
+empty when the locale holds no target or the target has no origin. Content
+memory copies that kind onto the entry when an approval promotes the pair, so
+how the approved translation was made stays recorded after the block is gone
+([Content memory](../context/content-memory.md)).
+
 **Governing context.** `Origin` records *how* a target was produced and *which
 context governed it*. The second part is the `Profile` and `ProfileVersion` that
 applied, and a `ContextFingerprint`. The fingerprint is a hash of the rendered
