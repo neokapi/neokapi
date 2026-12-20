@@ -537,6 +537,9 @@ func (s *Server) readerFix(c *echo.Context, whole bool) error {
 	if err := s.requirePermission(c, platauth.PermReview); err != nil {
 		return err
 	}
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.SourceProposalStore == nil || s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "source proposals not configured"})
 	}

@@ -639,6 +639,9 @@ type contentListResponse struct {
 // not scope the listing: a connector's content set is connector-wide, not
 // per-project.
 func (s *Server) HandleConnectorContent(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.Services == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "store not configured"})
 	}
