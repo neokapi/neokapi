@@ -328,7 +328,11 @@ func (vw *viewWork) derivedAs(full bool, locales []string, allLocales bool, owed
 // derive found current, writes a read row for each item and language
 // a whole-stream derive found owed, and records a whole-stream derive's time.
 // It returns the rows it deleted.
-func (vw *viewWork) finish(ctx context.Context) []bstore.WorkRow {
+//
+// A canceled view settles nothing. A cancel stops the run and nothing else:
+// the rows it read return to unread, as the view found them, and the
+// stream's next view derives them.
+func (vw *viewWork) finish(ctx context.Context, canceled bool) []bstore.WorkRow {
 	runs := vw.o.server.ConvergenceRunStore
 	if runs == nil {
 		return nil
@@ -342,6 +346,15 @@ func (vw *viewWork) finish(ctx context.Context) []bstore.WorkRow {
 	}
 
 	vw.mu.Lock()
+	if canceled {
+		read := slices.Collect(maps.Values(vw.rows))
+		vw.mu.Unlock()
+		if _, err := runs.ReturnWorkUnread(ctx, vw.projectID, vw.stream, read); err != nil {
+			slog.WarnContext(ctx, "convergence: returning a canceled view's work to unread failed",
+				"project", vw.projectID, "stream", vw.stream, "error", err)
+		}
+		return nil
+	}
 	if !vw.derived {
 		vw.mu.Unlock()
 		return nil

@@ -777,8 +777,9 @@ func (o *convergenceOrchestrator) driveWith(ctx context.Context, run *bstore.Con
 	// The view answered the work its last derive found current. Work still
 	// owed stays for the stream's next view, and a mark made after the last
 	// derive stays unread, so the reconciler takes the stream again for it.
-	// Held work stays for its release.
-	cleared := vw.finish(context.WithoutCancel(ctx))
+	// Held work stays for its release. A canceled view answered nothing: the
+	// work it read stays owed and unread.
+	cleared := vw.finish(context.WithoutCancel(ctx), run.State == bstore.ConvergenceRunCanceled)
 	tokens := o.takeRunTokens(run.ID) // read once, terminal state: also frees the entry
 
 	// A run whose work the platform's AI outage held announces nothing:
