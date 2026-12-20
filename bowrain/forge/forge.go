@@ -49,11 +49,13 @@ func KindForRepo(repoURL string) Kind {
 // the clone URL. Path holds "owner/name" (GitHub) or the full namespaced path
 // (GitLab, which nests groups).
 type Repo struct {
-	Host string // e.g. github.com, gitlab.example.com
+	Host string // e.g. github.com, gitlab.example.com, or ghe.example.com:8443 on a non-standard port
 	Path string // e.g. acme/website or group/subgroup/website
 }
 
-// ParseRepo extracts the forge coordinate from an https clone URL.
+// ParseRepo extracts the forge coordinate from an https clone URL. A port in
+// the URL stays on the host, so a forge on a non-standard port is reached
+// there.
 func ParseRepo(repoURL string) (Repo, error) {
 	u, err := url.Parse(repoURL)
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") {
@@ -65,7 +67,18 @@ func ParseRepo(repoURL string) (Repo, error) {
 	if path == "" || !strings.Contains(path, "/") {
 		return Repo{}, fmt.Errorf("repo url %q has no owner/name path", repoURL)
 	}
-	return Repo{Host: u.Hostname(), Path: path}, nil
+	return Repo{Host: repoHost(u), Path: path}, nil
+}
+
+// repoHost is the host the forge's API is reached at: the URL's host with its
+// port, except a port the scheme implies, so https://github.com:443 names
+// github.com.
+func repoHost(u *url.URL) string {
+	port := u.Port()
+	if port == "" || (u.Scheme == "https" && port == "443") || (u.Scheme == "http" && port == "80") {
+		return strings.TrimSuffix(u.Host, ":"+port)
+	}
+	return u.Host
 }
 
 // PR is the delivery pull/merge request as the forge reports it.
