@@ -231,6 +231,10 @@ type outageHarness struct {
 	// voice is the voice store the server and the worker read; it holds no
 	// profile until a test creates one.
 	voice *voicepg.PostgresVoiceStore
+	// claims is the event claim store every server of the harness shares, as
+	// production's servers share one, so a push event delivered again to any
+	// of them is acted on once.
+	claims *bstore.EventClaimStore
 	// saved is the provider config every workspace has saved for its own
 	// key; nil, the default, is none, and work runs on the platform provider.
 	saved atomic.Pointer[bstore.ProviderConfig]
@@ -276,6 +280,7 @@ func newOutageHarness(t *testing.T) *outageHarness {
 		t: t, cs: cs, jobs: js, db: db, quota: qs, voice: vs,
 		runs:   bstore.NewConvergenceRunStore(db.DB),
 		outage: jobs.NewAIOutageStore(db),
+		claims: bstore.NewEventClaimStore(db.DB),
 	}
 	bus.Subscribe(platev.EventFlowFailed, func(platev.Event) { h.failures.Add(1) })
 
@@ -333,7 +338,7 @@ func (h *outageHarness) server(queue jobs.Queue, bus platev.EventBus) *Server {
 	s := &Server{
 		ContentStore: h.cs, JobStore: h.jobs, JobQueue: queue,
 		ConvergenceRunStore: h.runs, AIOutage: h.outage, EventBus: bus, VoiceStore: h.voice,
-		latestProviderConfig: h.savedProvider,
+		latestProviderConfig: h.savedProvider, EventClaims: h.claims,
 	}
 	s.convergence = newConvergenceOrchestrator(s)
 	s.convergence.reconcileEvery = 25 * time.Millisecond
