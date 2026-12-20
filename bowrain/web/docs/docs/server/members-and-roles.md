@@ -76,6 +76,9 @@ A template is assembled from individual permissions grouped by area:
 - **Content**: view content, edit source, translate, review. `translate` writes
   and rejects a translation. Approving one needs `review`, so a template without
   it can contribute and send work back, and only a reviewer signs it off.
+  Reading a block's text, its translations, its notes and history, a preview, a
+  stream's diff, a connector's content, a job's results or a context scan's draft
+  needs `view_content`, whatever else the template holds. A deny rule on `view_content` hides all of it.
 - **Knowledge**: manage terms (`manage_terms`), content memory
   (`manage_memory`), voice profiles (`manage_voice`), and assets.
 - **Operations**: run flows, manage files, manage streams, manage connectors,
@@ -144,6 +147,11 @@ API token stores its content and records no approval, of a source or of a transl
 whatever the token's scope. A person approves with their own sign-in, in the
 web app or by a push from their machine (see
 [Decisions the server accepts](/cli/commands/push#decisions-the-server-accepts)).
+
+A token works only in the workspace it was created in. In any other
+workspace, including one you belong to, requests made with it are answered as
+not found, and the workspace list it sees holds only its own workspace. To
+reach several workspaces from one machine, create a token in each.
 
 The token value is shown once, at creation, so copy it then. Deleting a token
 revokes access at once for anything using it. From the command line,

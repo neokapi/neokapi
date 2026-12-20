@@ -19,8 +19,9 @@ that touches a workspace's data is workspace-scoped: `:ws` is the workspace
 slug, `:id` a project id, and `:ref` the stream (`main` when a project has only
 one). API tokens (see [Members and roles](/server/members-and-roles#api-tokens))
 authenticate as `Authorization: Bearer <token>`, on the REST API and on the MCP
-endpoint alike. A token's scopes narrow what an MCP tool may write, and a
-tool token's governed edits are kept as suggestions.
+endpoint alike. A token works only in the workspace it was created in. A
+token's scopes narrow what an MCP tool may write, and a tool token's governed
+edits are kept as suggestions.
 
 ### Health {#health}
 
@@ -50,7 +51,7 @@ POST /api/v1/:ws/projects/:id/streams/:stream/changes/history   # A translation'
 PUT  /api/v1/:ws/:id/blocks/:ref/:bid/access            # Move a block along the access ladder
 POST /api/v1/:ws/:id/blocks/:ref/:bid/rollback          # Restore a translation to an entry of its history
 POST /api/v1/:ws/:id/revert                             # Revert the changes recorded under one correlation id
-POST /api/v1/:ws/:id/restore                            # Restore a stream to a version or a change-log cursor
+POST /api/v1/:ws/:id/restore-to-point                   # Restore a stream to a version or a change-log cursor
 GET  /api/v1/:ws/:id/blocks/:ref/:bid/notes             # A block's notes, oldest first
 ```
 
@@ -431,9 +432,9 @@ project's grant and its language limits, as on the route:
 
 | Tool | Permission |
 | --- | --- |
-| `list_projects` | Lists the projects of the workspaces you belong to |
-| `get_project`, `list_blocks`, `get_block`, `list_streams`, `diff_streams`, `list_flows` | Membership of the project's workspace |
-| `read_blocks`, `describe_format` | `view_content` |
+| `list_projects` | Lists the projects of the workspaces you belong to; with an API token, those of the token's workspace |
+| `get_project`, `list_streams`, `list_flows` | Membership of the project's workspace |
+| `list_blocks`, `get_block`, `diff_streams`, `read_blocks`, `describe_format` | `view_content` |
 | `create_project` | `manage_files` |
 | `update_project` | `manage_project` |
 | `create_version`, `merge_stream` | `manage_streams` |

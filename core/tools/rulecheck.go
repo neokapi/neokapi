@@ -709,9 +709,12 @@ func (h *checkRouteHandler) checkPatternAndCodeIssues(conf *RuleCheckConfig, v t
 		findings = append(findings, h.checkPatterns(sourceText, targetText)...)
 	}
 
-	// Check: placeholder integrity.
+	// Check: placeholder integrity, and the text the source keeps as written.
 	if conf.CheckPlaceholders {
 		findings = append(findings, placeholderFindings(conf.TargetLocale, sourceText, targetText)...)
+		if v.HasTarget(conf.TargetLocale) {
+			findings = append(findings, protectedTextFindings(conf.TargetLocale, v.SourceRuns(), v.TargetRuns(conf.TargetLocale))...)
+		}
 	}
 
 	// Check: inline code differences.
@@ -734,6 +737,29 @@ func (h *checkRouteHandler) checkPatternAndCodeIssues(conf *RuleCheckConfig, v t
 
 	return findings
 }
+
+// protectedTextFindings reports each stretch of text the source marks
+// do-not-translate (the inside of a code span, a task checkbox) that the
+// target does not hold as written (model.MissingProtectedText). A command or a
+// file name a translation rewrote is wrong in every language, so the finding
+// fails, and the loop treats such a model draft as owing a new one.
+func protectedTextFindings(locale model.LocaleID, sourceRuns, targetRuns []model.Run) []check.Finding {
+	var findings []check.Finding
+	for _, s := range model.MissingProtectedText(sourceRuns, targetRuns) {
+		findings = append(findings, check.Finding{
+			Category:     ProtectedTextCategory,
+			Fails:        true,
+			Message:      fmt.Sprintf("The %s target does not keep %q as the source writes it", locale, s),
+			Suggestion:   fmt.Sprintf("Keep %q unchanged in the target", s),
+			OriginalText: s,
+		})
+	}
+	return findings
+}
+
+// ProtectedTextCategory is the category of a finding that a target changed
+// text its source keeps as written (protectedTextFindings).
+const ProtectedTextCategory = "protected-text"
 
 // NewRuleCheckTool creates the rule-based check tool.
 // It examines source and target text for common translation quality issues
