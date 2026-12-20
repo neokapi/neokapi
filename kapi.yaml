@@ -79,10 +79,13 @@ defaults:
   source_language: en
   # qpa is drafted by the simulated pseudo-ai provider the bowrain-hq workspace
   # is configured with: the whole AI path runs, at no cost, and the accents
-  # below each letter mark a string that went through it (#4503). nb is frozen:
-  # its committed translations stay as they are and it spends nothing. Add it
-  # back here to resume it.
+  # below each letter mark a string that went through it (#4503).
   target_languages: [qpa]
+  # nb is frozen: nothing is drafted for it, and the server keeps publishing
+  # the nb translations it holds, so the docs build still pulls them. A block
+  # whose English changed since falls back to English. Move nb to
+  # target_languages to resume it.
+  frozen_languages: [nb]
   # A converged locale's target files are written by the run that converged it.
   # This repository's targets are build artifacts a later stage consumes (MO
   # compilation, the Docusaurus i18n trees, the demo sidecars), so a run that
