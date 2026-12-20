@@ -42,7 +42,6 @@ Code comments follow a voice of their own: run `kapi context <path> --comments` 
 
 Some folders have rules of their own, each in a file of its own. Read that file before you edit a file in one of them. Claude Code loads it for you when it reads a file in the folder:
 - bowrain/apps/ctrl/i18n/: a voice of its own. See .claude/rules/kapi-bowrain-apps-ctrl-i18n.md.
-- bowrain/apps/pulse/i18n/: a voice of its own. See .claude/rules/kapi-bowrain-apps-pulse-i18n.md.
 - bowrain/emails/i18n/: a voice of its own. See .claude/rules/kapi-bowrain-emails-i18n.md.
 - bowrain/mailer/subjects/: a voice of its own. See .claude/rules/kapi-bowrain-mailer-subjects.md.
 - bowrain/mobile/i18n/: a voice of its own. See .claude/rules/kapi-bowrain-mobile-i18n.md.

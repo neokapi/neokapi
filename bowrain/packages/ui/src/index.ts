@@ -1324,23 +1324,6 @@ export {
 export { FilterConfigEditor, SchemaConfigEditor } from "./components/filter";
 export type { FilterSchema, FilterParamsValue } from "./components/filter";
 
-// Pulse public dashboard components (Bowrain AD-017)
-export {
-  CompletionRing,
-  RisingStarBadge,
-  PulseHeader,
-  LanguageProgressGrid,
-  ContributorBoard,
-  PulseProjectCard,
-  TrendAreaChart,
-  TermExplorerPublic,
-  PulseFilterBar,
-  PulseOverview,
-  PulseSettings,
-  ActivityHeatmap,
-} from "./components/pulse";
-export type { PulseSettingsProps } from "./components/pulse";
-
 // The project feed (GET /:ws/:id/feed): a column of cards of how a project changes.
 export { ProjectFeedView, projectFeedKey } from "./project-feed/ProjectFeedView";
 export { FeedCard, FeedAvatar, FeedPreview } from "./project-feed/FeedCard";

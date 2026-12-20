@@ -144,10 +144,10 @@ it is committed, so nothing of it is byte-gated.
 
 The app surfaces' `qps` dictionaries are build output too, and git carries none
 of them: `public/translations/qps.json` under Kapi Desktop, the bowrain web and
-desktop shells, ctrl and pulse. Each is a function of its app's source, so the
+desktop shells and ctrl. Each is a function of its app's source, so the
 app regenerates it where it is built. One make target per surface does the
 work: `kapi-desktop-qps`, `bowrain-app-qps` (both bowrain shells), `bowrain-ctrl-qps`
-and `bowrain-pulse-qps`, with `app-qps` running all four. Each extracts the
+and `bowrain-mobile-qps`, with `app-qps` running all four. Each extracts the
 surface's source catalogs, pseudo-translates them into a scratch directory with
 `QPS_KAPI` (`bin/kapi` when it exists, else the `kapi` on `PATH`) and compiles
 the result into each shell's dictionary.
@@ -342,7 +342,7 @@ checkout would carry nothing for them. Source catalogs only: the target side is 
 
 ### Pulling translations before a build
 
-Every workflow that ships a product (the web, ctrl and pulse deploys, the
+Every workflow that ships a product (the web and ctrl deploys, the
 server images and the release) runs `.github/actions/pull-translations` first.
 It installs the same pinned CLI and plugin as the convergence loop, extracts
 the source catalogs, reads the project's context, runs `kapi pull` and compiles
@@ -385,7 +385,7 @@ the checkout, showed a reviewer a row reading
 path and is not one. So the two surfaces whose roots cross packages declare
 `--source-root` at the repository root (`KAPI_DESKTOP_SOURCE_ROOT`,
 `BOWRAIN_APP_SOURCE_ROOT`), and every path they record means the same thing read
-from anywhere. `ctrl`, `pulse`, `emails` and `landing` scan only their own
+from anywhere. `ctrl`, `emails` and `landing` scan only their own
 `src/`, where the working directory already is the root, so they declare nothing.
 
 **Declared, never derived.** A root inferred from the common ancestor of

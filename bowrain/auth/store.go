@@ -52,9 +52,7 @@ type AuthStore interface {
 	CreateWorkspace(ctx context.Context, w *platauth.Workspace) error
 	GetWorkspace(ctx context.Context, id string) (*platauth.Workspace, error)
 	GetWorkspaceBySlug(ctx context.Context, slug string) (*platauth.Workspace, error)
-	GetWorkspaceByAccessKey(ctx context.Context, key string) (*platauth.Workspace, error)
 	ListWorkspaces(ctx context.Context, userID string) ([]*platauth.Workspace, error)
-	ListPublicWorkspaces(ctx context.Context) ([]*platauth.Workspace, error)
 	// ListAllWorkspaces returns every workspace of the instance, newest first,
 	// for the control plane.
 	ListAllWorkspaces(ctx context.Context, limit, offset int) ([]*platauth.Workspace, error)

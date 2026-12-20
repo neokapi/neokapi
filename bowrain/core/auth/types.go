@@ -98,7 +98,8 @@ const (
 	WorkspaceTypeTeam     WorkspaceType = "team"
 )
 
-// DashboardVisibility controls public access to the Pulse dashboard.
+// DashboardVisibility is a project's public visibility. Content delivery
+// publishes only a public project.
 type DashboardVisibility string
 
 const (
@@ -114,43 +115,22 @@ var ValidDashboardVisibility = map[DashboardVisibility]bool{
 	DashboardPublic:   true,
 }
 
-// WorkspaceVisibility is the visibility a workspace's dashboard has in
-// force: its own setting for a team workspace, and private for a personal
-// one or a workspace with none set. The Pulse dashboard and content delivery
-// both read it, so a workspace is public to one exactly when it is to the
-// other.
-func WorkspaceVisibility(ws *Workspace) DashboardVisibility {
-	if ws == nil || ws.Type != WorkspaceTypeTeam || ws.DashboardVisibility == "" {
-		return DashboardPrivate
-	}
-	return ws.DashboardVisibility
-}
-
-// PulseTermSources controls which terminology sources are exposed on the Pulse dashboard.
-type PulseTermSources struct {
-	Terminology     bool `json:"terminology"`      // standard terminology
-	VoiceVocabulary bool `json:"brand_vocabulary"` // product names, taglines, do/don't
-}
-
 // Workspace is the top-level organizational unit containing projects, members, and resources.
 type Workspace struct {
-	ID                  string              `json:"id"`
-	Name                string              `json:"name"`
-	Slug                string              `json:"slug"`
-	Description         string              `json:"description"`
-	LogoURL             string              `json:"logo_url"`
-	Type                WorkspaceType       `json:"type"`
-	Languages           []string            `json:"languages,omitempty"`
-	Plan                string              `json:"plan"`
-	StripeCustomerID    string              `json:"stripe_customer_id,omitempty"`
-	DashboardVisibility DashboardVisibility `json:"dashboard_visibility"`
-	PulseAccessKey      string              `json:"pulse_access_key,omitempty"` // opaque key for unlisted dashboard access
-	PulseTermSources    PulseTermSources    `json:"pulse_term_sources"`
-	VoiceProfileID      string              `json:"voice_profile_id,omitempty"` // default voice profile for workspace
-	PreferredModel      string              `json:"preferred_model,omitempty"`  // per-workspace platform AI model (customer model choice; empty = platform default)
-	Role                Role                `json:"role,omitempty"`             // current user's role (populated by list/get with user context)
-	CreatedAt           time.Time           `json:"created_at"`
-	UpdatedAt           time.Time           `json:"updated_at"`
+	ID               string        `json:"id"`
+	Name             string        `json:"name"`
+	Slug             string        `json:"slug"`
+	Description      string        `json:"description"`
+	LogoURL          string        `json:"logo_url"`
+	Type             WorkspaceType `json:"type"`
+	Languages        []string      `json:"languages,omitempty"`
+	Plan             string        `json:"plan"`
+	StripeCustomerID string        `json:"stripe_customer_id,omitempty"`
+	VoiceProfileID   string        `json:"voice_profile_id,omitempty"` // default voice profile for workspace
+	PreferredModel   string        `json:"preferred_model,omitempty"`  // per-workspace platform AI model (customer model choice; empty = platform default)
+	Role             Role          `json:"role,omitempty"`             // current user's role (populated by list/get with user context)
+	CreatedAt        time.Time     `json:"created_at"`
+	UpdatedAt        time.Time     `json:"updated_at"`
 }
 
 // Role defines a member's permission level within a workspace.

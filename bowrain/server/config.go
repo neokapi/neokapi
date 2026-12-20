@@ -178,18 +178,6 @@ type Config struct {
 	// be an absolute http(s) URL; otherwise the app is disabled at boot.
 	GitHubAPIURL string
 
-	// PulseEnabled mounts the public Pulse activity dashboard surface (the
-	// /api/v1/pulse routes with their access middleware and response cache,
-	// plus PulseUIDir SPA serving). Off by default. The platform's public
-	// surface is on-brand authoring, not l10n gamification. Set
-	// BOWRAIN_PULSE_ENABLED=true to re-mount it.
-	PulseEnabled bool
-
-	// PulseUIDir is the path to built Pulse dashboard static files (development only).
-	// When set (and PulseEnabled is true), requests to the pulse subdomain are
-	// served from this directory.
-	PulseUIDir string
-
 	// Blob storage (Bowrain AD-007)
 	BlobBackend         string // "s3", "local" (default: "local")
 	BlobStorageLocalDir string // Local blob storage root directory

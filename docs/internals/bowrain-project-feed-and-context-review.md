@@ -68,7 +68,6 @@ by item, and nothing on the platform can show which items a person has read.
 | Route (under `/api/v1`) | Handler | Holds | Paging | Use for the feed |
 | --- | --- | --- | --- | --- |
 | `GET /:ws/activities` | `HandleListActivities` | `activities` rows written by `ActivityRecorder` (consumer group `activity-recorder`), filters `project_id`, `stream`, `actor_id`, `type`, `types` | cursor on `created_at` | the base table |
-| `GET /pulse/:workspace/activity`, `/activity/heatmap` | `HandlePulseActivity`, `HandlePulseActivityHeatmap` | the same table, for the public Pulse surface (`BOWRAIN_PULSE_ENABLED`) | cursor, limit 100 | none; see gap 9 |
 | `GET /:ws/audit-log`, `GET /:ws/:id/audit-log` | `HandleListWorkspaceAuditLog`, `HandleListAuditLog` | every bus event, as `event.AuditEntry` | offset | evidence behind an entry, never the feed itself |
 | `GET /:ws/audit-log/verify` | `HandleVerifyWorkspaceAuditChain` | the hash chain check (`ChainVerification`) | none | none |
 | `GET /:ws/projects/:id/recipe-changes` | `HandleListPendingRecipeChanges` | approved axes waiting for a pull to write them into `kapi.yaml` (`PendingRecipeChange`) | none | a pending state, not history |
@@ -115,9 +114,6 @@ unrelated.
 8. **Types are reused.** A deleted project files as `project.created`, a
    deleted stream as `stream.created`, a new collection as
    `project.updated`. A typed list cannot rest on these rows as they stand.
-9. **Pulse queries by the wrong workspace key** (*unverified* in a running
-   stack). `HandlePulseActivity` filters on the workspace's `ID`, while the
-   recorder files rows under the workspace slug.
 
 ### Assembly: the feed table, extended
 
@@ -535,7 +531,7 @@ Defaults, each open to change:
 ## Sources
 
 - Routes: `bowrain/server/server.go`, `handlers_changesets.go`,
-  `handlers_pulse.go`, `handlers_rules_decide.go`,
+  `handlers_rules_decide.go`,
   `handlers_context_objects.go`, `handlers_concepts.go`, `recipe_changes.go`
 - Feed table: `bowrain/store/activity.go`, `bowrain/store/migrations.go`,
   `bowrain/event/activity_recorder.go`

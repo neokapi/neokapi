@@ -1,9 +1,9 @@
-// Shared PostHog surface initializer for the Bowrain SPAs (web, ctrl, pulse).
+// Shared PostHog surface initializer for the Bowrain SPAs (web, ctrl).
 //
 // Every event in the shared PostHog project must carry two taxonomy
 // super-properties — `surface` (which app) and `environment` — so metrics can
 // be split by app and by prod/preview/dev. Registering them lived in each app's
-// own init, and drifted: the ctrl and pulse copies dropped `environment`
+// own init, and drifted: the ctrl copy dropped `environment`
 // entirely. This helper owns the key-gating and the mandatory register() so no
 // app re-remembers them.
 //
@@ -18,7 +18,7 @@ interface PostHogClient {
 }
 
 export interface PostHogSurfaceOptions {
-  /** Taxonomy: which app the event came from ("web-app", "ctrl", "pulse", …). */
+  /** Taxonomy: which app the event came from ("web-app", "ctrl", …). */
   surface: string;
   /** Taxonomy: deployment environment, typically `import.meta.env.MODE`. */
   environment: string;

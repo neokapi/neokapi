@@ -53,7 +53,6 @@ All Bowrain variables use the `BOWRAIN_` prefix; a few external integrations
 | `BOWRAIN_REDIS_PASSWORD` | _(empty)_ | Redis password (overrides any password in `BOWRAIN_REDIS_URL`) |
 | `BOWRAIN_MAX_PUSH_BYTES` | `256MB` | Max total upload size per push |
 | `BOWRAIN_WEB_UI_DIR` | _(empty)_ | Path to built web UI static files (dev only; production serves the UI from a separate container) |
-| `BOWRAIN_PULSE_ENABLED` | `false` | Mounts the public Pulse activity dashboard (`/api/v1/pulse` routes + the pulse subdomain SPA). Unmounted by default |
 | `BOWRAIN_LOG_FORMAT` | _(empty)_ | `text` or `json` |
 | `BOWRAIN_LOG_LEVEL` | _(empty)_ | `debug`, `info`, `warn`, `error` |
 

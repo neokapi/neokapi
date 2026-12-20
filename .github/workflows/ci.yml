@@ -151,7 +151,7 @@ jobs:
           check_paths kapi '^kapi/'
           check_paths bowrain_plugin '^bowrain/plugin/'
           # bowrain: anything under bowrain/ except frontend app dirs, packages/, bowrain/core/, bowrain/plugin/, docker/, and deploy/
-          if grep -E '^bowrain/' <<< "$CHANGED" | grep -vE '^bowrain/(apps/(web|bowrain/frontend|keycloak-theme|ctrl|pulse)|packages/|emails/|core/|plugin/|docker/|deploy/)' >/dev/null; then
+          if grep -E '^bowrain/' <<< "$CHANGED" | grep -vE '^bowrain/(apps/(web|bowrain/frontend|keycloak-theme|ctrl)|packages/|emails/|core/|plugin/|docker/|deploy/)' >/dev/null; then
             echo "bowrain=true" >> "$GITHUB_OUTPUT"
           else
             echo "bowrain=false" >> "$GITHUB_OUTPUT"
@@ -166,7 +166,7 @@ jobs:
           # main is already red (jsdom 30 → i18n-react CSS.escape, #1646).
           js_deps=( '^pnpm-lock\.yaml$' '^package\.json$' '^pnpm-workspace\.yaml$' )
 
-          check_paths frontend  '^bowrain/apps/(web|bowrain/frontend|ctrl|pulse|keycloak-theme)/' '^bowrain/packages/(ui|app)/' '^bowrain/emails/' "${js_deps[@]}"
+          check_paths frontend  '^bowrain/apps/(web|bowrain/frontend|ctrl|keycloak-theme)/' '^bowrain/packages/(ui|app)/' '^bowrain/emails/' "${js_deps[@]}"
           # ci.yml is in this filter for the reason the framework filter carries
           # it: a pull request that edits the kapi-desktop job's own steps
           # otherwise matches nothing here, skips the job, and merges the edit

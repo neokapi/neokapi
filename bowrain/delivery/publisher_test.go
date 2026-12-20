@@ -84,7 +84,7 @@ func TestPublisher_PublishesUnderEachBar(t *testing.T) {
 	bars := bstore.NewDeliveryBarStore(db.DB)
 	require.NoError(t, bars.SetOptIn(ctx, proj.ID, true, "u1", "the docs build reads it"))
 	sink := &MemorySink{}
-	p := &Publisher{Content: cs, Bars: bars, Sink: sink, Workspaces: publicWorkspace(), RecordsPerObject: 1, now: func() time.Time { return time.Unix(100, 0) }}
+	p := &Publisher{Content: cs, Bars: bars, Sink: sink, Workspaces: acmeWorkspace(), RecordsPerObject: 1, now: func() time.Time { return time.Unix(100, 0) }}
 	req := Request{Project: proj.ID, Stream: "main"}
 
 	res, err := p.Publish(ctx, req)
@@ -158,15 +158,11 @@ func TestPublisher_PublishesOnlyAnOptedInPublicProject(t *testing.T) {
 		name       string
 		visibility string
 		optIn      []bool // each opt-in a member set, oldest first
-		// workspace is the visibility of the project's team workspace;
-		// empty is public, and "deleted" is a workspace that is gone.
-		workspace platauth.DashboardVisibility
-		publishes bool
+		// workspaceDeleted removes the project's workspace.
+		workspaceDeleted bool
+		publishes        bool
 	}{
-		{name: "a public project of an unlisted workspace", visibility: "public", optIn: []bool{true}, workspace: platauth.DashboardUnlisted, publishes: true},
-		{name: "a public project of a private workspace", visibility: "public", optIn: []bool{true}, workspace: platauth.DashboardPrivate, publishes: true},
-		{name: "a public project of a deleted workspace", visibility: "public", optIn: []bool{true}, workspace: "deleted"},
-		{name: "a private project of a private workspace that opted in", visibility: "private", optIn: []bool{true}, workspace: platauth.DashboardPrivate},
+		{name: "a public project of a deleted workspace", visibility: "public", optIn: []bool{true}, workspaceDeleted: true},
 		{name: "a private project that opted in", visibility: "private", optIn: []bool{true}},
 		{name: "an unlisted project that opted in", visibility: "unlisted", optIn: []bool{true}},
 		{name: "a public project that never opted in", visibility: "public"},
@@ -175,13 +171,9 @@ func TestPublisher_PublishesOnlyAnOptedInPublicProject(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			workspaces := publicWorkspace()
-			switch tt.workspace {
-			case "":
-			case "deleted":
+			workspaces := acmeWorkspace()
+			if tt.workspaceDeleted {
 				delete(workspaces, "acme")
-			default:
-				workspaces["acme"] = tt.workspace
 			}
 			proj := &platstore.Project{WorkspaceID: "acme", Name: tt.name, DefaultSourceLanguage: "en", TargetLanguages: []model.LocaleID{"qpa"}, DashboardVisibility: tt.visibility}
 			require.NoError(t, cs.CreateProject(ctx, proj))
@@ -262,7 +254,7 @@ func TestPublisher_PublishesNoIdentity(t *testing.T) {
 	require.NoError(t, bars.SetOptIn(ctx, proj.ID, true, memberID, "opted in by "+email))
 
 	sink := &MemorySink{}
-	p := &Publisher{Content: cs, Bars: bars, Sink: sink, Workspaces: publicWorkspace()}
+	p := &Publisher{Content: cs, Bars: bars, Sink: sink, Workspaces: acmeWorkspace()}
 	res, err := p.Publish(ctx, Request{Project: proj.ID, Stream: "main"})
 	require.NoError(t, err)
 	require.Equal(t, 1, res.Locales[0].Admitted)
@@ -308,7 +300,7 @@ func TestPublisher_RevokesWhenAProjectStopsPublishing(t *testing.T) {
 	cs, err := bstore.NewPostgresStoreFromDB(db)
 	require.NoError(t, err)
 	bars := bstore.NewDeliveryBarStore(db.DB)
-	workspaces := publicWorkspace()
+	workspaces := acmeWorkspace()
 	publisher := func(sink *MemorySink) *Publisher {
 		return &Publisher{Content: cs, Bars: bars, Sink: sink, Workspaces: workspaces}
 	}
@@ -369,26 +361,8 @@ func TestPublisher_RevokesWhenAProjectStopsPublishing(t *testing.T) {
 			assert.Zero(t, rowsOf(t, "delivery_bars", proj.ID), "the bars go with the project")
 		}},
 	}
-	// Each way of stopping revokes alike in a public and a private
-	// workspace, since the workspace's visibility does not decide.
-	var cases []struct {
-		name string
-		vis  platauth.DashboardVisibility
-		stop func(t *testing.T, proj *platstore.Project)
-	}
-	for _, vis := range []platauth.DashboardVisibility{platauth.DashboardPublic, platauth.DashboardPrivate} {
-		for _, st := range stops {
-			cases = append(cases, struct {
-				name string
-				vis  platauth.DashboardVisibility
-				stop func(t *testing.T, proj *platstore.Project)
-			}{name: st.name + " in a " + string(vis) + " workspace", vis: vis, stop: st.stop})
-		}
-	}
-	for _, tt := range cases {
+	for _, tt := range stops {
 		t.Run(tt.name, func(t *testing.T) {
-			workspaces["acme"] = tt.vis
-			t.Cleanup(func() { workspaces["acme"] = platauth.DashboardPublic })
 			sink := &MemorySink{}
 			proj := newPublished(t, sink, "acme")
 			other := newPublished(t, sink, "acme")
@@ -425,7 +399,7 @@ func TestPublisher_RevokesWhenAProjectStopsPublishing(t *testing.T) {
 	}
 
 	t.Run("a deleted workspace takes every project's bundles", func(t *testing.T) {
-		workspaces["w"] = platauth.DashboardPrivate
+		workspaces["w"] = true
 		sink := &MemorySink{}
 		archived := newPublished(t, sink, "w")
 		active := newPublished(t, sink, "w")
@@ -499,21 +473,20 @@ func TestPublisher_RevokesWhenAProjectStopsPublishing(t *testing.T) {
 	})
 }
 
-// fakeWorkspaces holds team workspaces by id, with each one's visibility. A
-// workspace not in it was deleted.
-type fakeWorkspaces map[string]platauth.DashboardVisibility
+// fakeWorkspaces holds the team workspaces that exist, by id. A workspace
+// not in it was deleted.
+type fakeWorkspaces map[string]bool
 
 func (f fakeWorkspaces) GetWorkspace(_ context.Context, id string) (*platauth.Workspace, error) {
-	v, ok := f[id]
-	if !ok {
+	if !f[id] {
 		return nil, fmt.Errorf("scan workspace: %w", sql.ErrNoRows)
 	}
-	return &platauth.Workspace{ID: id, Type: platauth.WorkspaceTypeTeam, DashboardVisibility: v}, nil
+	return &platauth.Workspace{ID: id, Type: platauth.WorkspaceTypeTeam}, nil
 }
 
-// publicWorkspace is the public team workspace "acme".
-func publicWorkspace() fakeWorkspaces {
-	return fakeWorkspaces{"acme": platauth.DashboardPublic}
+// acmeWorkspace is the team workspace "acme".
+func acmeWorkspace() fakeWorkspaces {
+	return fakeWorkspaces{"acme": true}
 }
 
 // hookedSink calls a hook before each write and each delete reaches the
@@ -583,7 +556,7 @@ func TestPublisher_SerializesWithRevocation(t *testing.T) {
 			proj := newProject(t)
 			root := bundle.ProjectPrefix("acme", proj.ID)
 			sink := &hookedSink{MemorySink: &MemorySink{}}
-			p := &Publisher{Content: cs, Bars: bars, Sink: sink, Workspaces: publicWorkspace(), Locks: locks}
+			p := &Publisher{Content: cs, Bars: bars, Sink: sink, Workspaces: acmeWorkspace(), Locks: locks}
 			revoked := make(chan error, 1)
 			sink.beforePut = func(key string) {
 				if !isManifest(key) {

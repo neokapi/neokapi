@@ -125,7 +125,7 @@ export interface SlugReservation {
   created_at: string;
 }
 
-/** Controls public access to the Pulse activity dashboard */
+/** A project's public visibility; content delivery publishes only a public project. */
 export type DashboardVisibility = "private" | "unlisted" | "public";
 
 /** Workspace — top-level organizational unit */
@@ -137,8 +137,6 @@ export interface Workspace {
   logo_url: string;
   type: "personal" | "team";
   languages?: string[];
-  dashboard_visibility?: DashboardVisibility;
-  pulse_access_key?: string;
   /**
    * Per-workspace platform AI model. Empty/absent means the platform default is
    * used. Honored only when the platform admin has enabled customer model choice
@@ -956,7 +954,7 @@ export interface LocaleTranslationStats {
    * block still carries moves neither hash.
    */
   rejected_awaiting_draft_blocks?: number;
-  /** Derived ship state; absent from producers that do not derive it (e.g. pulse). */
+  /** Derived ship state; absent from producers that do not derive it. */
   ship_state?: ShipState;
   /**
    * Translated blocks counting as compliant: a passing result for every

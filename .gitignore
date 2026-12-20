@@ -57,7 +57,7 @@ apps/kapi-desktop/frontend/i18n-qps/
 apps/kapi-desktop/frontend/i18n-nb/
 apps/kapi-desktop/frontend/i18n-qpa/
 
-# Same policy for the bowrain UI surfaces (make bowrain-{app,ctrl,pulse}-translations):
+# Same policy for the bowrain UI surfaces (make bowrain-{app,ctrl}-translations):
 # compiled target-locale dictionaries are committed, .kbf.json intermediates are not.
 bowrain/packages/app/i18n/
 bowrain/packages/app/i18n-qps/
@@ -67,10 +67,6 @@ bowrain/apps/ctrl/i18n/
 bowrain/apps/ctrl/i18n-qps/
 bowrain/apps/ctrl/i18n-nb/
 bowrain/apps/ctrl/i18n-qpa/
-bowrain/apps/pulse/i18n/
-bowrain/apps/pulse/i18n-qps/
-bowrain/apps/pulse/i18n-nb/
-bowrain/apps/pulse/i18n-qpa/
 
 # The app surfaces' qps (pseudo-locale) dictionaries are build output. Each
 # app's vite build and dev server regenerates its own (`make app-qps`, wired in
@@ -80,7 +76,6 @@ apps/kapi-desktop/frontend/public/translations/qps.json
 bowrain/apps/web/public/translations/qps.json
 bowrain/apps/bowrain/frontend/public/translations/qps.json
 bowrain/apps/ctrl/public/translations/qps.json
-bowrain/apps/pulse/public/translations/qps.json
 
 # Same policy for the transactional emails (make l10n): the committed
 # artifacts are the rendered per-locale templates under
