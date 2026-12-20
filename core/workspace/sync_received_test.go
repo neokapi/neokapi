@@ -20,11 +20,10 @@ func TestAReceivedOperationIsNotPushed(t *testing.T) {
 	remote := workspace.NewFileRemote(t.TempDir())
 
 	recorded, err := w.Record(ctx,
-		workspace.Op{Project: "prj", Kind: "decision.record", Payload: []byte(`{"from":"venue"}`)},
+		workspace.Op{Project: "prj", Kind: "decision.record", Payload: []byte(`{"from":"venue"}`), Received: true},
 		workspace.Op{Project: "prj", Kind: "decision.record", Payload: []byte(`{"from":"here"}`)},
 	)
 	require.NoError(t, err)
-	require.NoError(t, w.NoteReceived(ctx, "prj", []string{recorded[0].ID}))
 
 	sync := w.NewSync(remote, "prj", nopApplier{}, workspace.SyncOptions{})
 	st, err := sync.Status(ctx)
@@ -49,5 +48,7 @@ func TestAReceivedOperationIsNotPushed(t *testing.T) {
 
 	held, err := w.Select(ctx, workspace.OpQuery{Project: "prj"})
 	require.NoError(t, err)
-	assert.Len(t, held, 2, "the received operation stays in the log, so a rebuild replays it")
+	require.Len(t, held, 2, "the received operation stays in the log, so a rebuild replays it")
+	assert.True(t, held[0].Received, "the log keeps the mark with the operation")
+	assert.False(t, held[1].Received)
 }

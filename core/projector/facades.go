@@ -523,28 +523,11 @@ func (p *Projector) Decisions() state.Journal { return decisionJournal{p} }
 type decisionJournal struct{ p *Projector }
 
 func (j decisionJournal) RecordEntries(ctx context.Context, entries []state.JournalEntry) error {
-	// An entry the venue sent is recorded apart and marked received: the
-	// venue's ledger holds it, so a push sends only what this checkout
-	// decided.
-	var local, venue []state.JournalEntry
-	for _, e := range entries {
-		if e.Origin == state.OriginVenue {
-			venue = append(venue, e)
-		} else {
-			local = append(local, e)
-		}
-	}
-	if err := j.p.commit(ctx, j.writes(local)); err != nil {
-		return err
-	}
-	return j.p.commitAs(ctx, j.writes(venue), true)
-}
-
-// writes renders entries as one decision.record operation each.
-func (j decisionJournal) writes(entries []state.JournalEntry) []pending {
 	writes := make([]pending, 0, len(entries))
 	for _, e := range entries {
-		w := pending{kind: KindDecision, steps: []step{{Entries: []state.JournalEntry{e}}}}
+		// An entry the venue sent is marked received: the venue's ledger
+		// holds it, so a push sends only what this checkout decided.
+		w := pending{kind: KindDecision, steps: []step{{Entries: []state.JournalEntry{e}}}, received: e.Origin == state.OriginVenue}
 		if !e.Held {
 			// A re-assertion of an old entry is a new event; a first recording
 			// is the entry itself. The project is in the address because two
@@ -554,7 +537,7 @@ func (j decisionJournal) writes(entries []state.JournalEntry) []pending {
 		}
 		writes = append(writes, w)
 	}
-	return writes
+	return j.p.commit(ctx, writes)
 }
 
 func (j decisionJournal) RecordAdoptions(ctx context.Context, adoptions []state.Adoption) error {

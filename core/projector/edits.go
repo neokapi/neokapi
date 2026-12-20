@@ -287,18 +287,9 @@ func (p *Projector) recordEdits(ctx context.Context, edits []Edit, expect []work
 	}
 	ids := make([]string, len(written))
 	mine := make(map[string]pending, len(written))
-	var received []string
 	for i, op := range written {
 		ids[i] = op.ID
 		mine[op.ID] = pending{kind: KindEdit, edit: &edits[i]}
-		if edits[i].Origin.By == OriginPull {
-			// A translation a pull wrote is the venue's, and no push carries
-			// it back.
-			received = append(received, op.ID)
-		}
-	}
-	if err := p.log.NoteReceived(ctx, p.key, received); err != nil {
-		return nil, err
 	}
 	return ids, p.catchUpLocked(ctx, mine)
 }
@@ -366,7 +357,8 @@ func (p *Projector) encodeEdit(ctx context.Context, e Edit, at time.Time) (works
 			return workspace.Op{}, fmt.Errorf("projector: encode %s: %w", KindEdit, err)
 		}
 	}
-	op := workspace.Op{Project: p.key, Kind: KindEdit, Payload: body, At: at}
+	// A translation a pull wrote is the venue's, and no push carries it back.
+	op := workspace.Op{Project: p.key, Kind: KindEdit, Payload: body, At: at, Received: e.Origin.By == OriginPull}
 	switch {
 	case e.kept():
 		op.Subject = workhome.Subject(e.Doc.Key, e.Edition)

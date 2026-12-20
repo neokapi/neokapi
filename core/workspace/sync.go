@@ -80,17 +80,6 @@ CREATE TABLE IF NOT EXISTS workspace_sync_admitted (
 	Version:     3,
 	Description: "segments this workspace pushed",
 	SQL:         `ALTER TABLE workspace_sync_segments ADD COLUMN pushed INTEGER NOT NULL DEFAULT 0;`,
-}, {
-	// The operations that record what a project's venue sent (NoteReceived).
-	// The venue holds what they say, so no push carries them.
-	Version:     4,
-	Description: "operations that record what a venue sent",
-	SQL: `
-CREATE TABLE IF NOT EXISTS workspace_sync_received (
-    project TEXT NOT NULL,
-    id      TEXT NOT NULL,
-    PRIMARY KEY (project, id)
-) WITHOUT ROWID;`,
 }}
 
 // syncTables are the tables of the sync state, each keyed by Sync.rid.
@@ -383,12 +372,8 @@ func (s *Sync) localKindsClause() (string, []any) {
 
 // The operations to push are the project's that travel, recorded since its
 // latest removal from the workspace (the ones before it built a context the
-// removal deleted), that the remote is not known to hold and that do not
-// record what the venue sent (NoteReceived).
-
-// notReceived excludes the operations NoteReceived marked.
-const notReceived = `
-AND NOT EXISTS (SELECT 1 FROM workspace_sync_received r WHERE r.project = o.project AND r.id = o.id)`
+// removal deleted), that do not record what the venue sent (Op.Received) and
+// that the remote is not known to hold.
 
 func (s *Sync) countToPush(ctx context.Context, db *storage.DB) (total, logged int, err error) {
 	removed, err := removalAt(ctx, db, s.key)
@@ -399,7 +384,7 @@ func (s *Sync) countToPush(ctx context.Context, db *storage.DB) (total, logged i
 	args := append([]any{contextKindPattern, string(s.key), removed}, kindArgs...)
 	args = append(args, s.rid)
 	if err := db.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(CASE WHEN o.kind LIKE ? THEN 1 ELSE 0 END), 0)
-FROM workspace_ops o WHERE o.project = ? AND o.seq > ?`+clause+notReceived+`
+FROM workspace_ops o WHERE o.project = ? AND o.seq > ? AND o.received = 0`+clause+`
 AND NOT EXISTS (SELECT 1 FROM workspace_sync_known k WHERE k.remote = ? AND k.id = o.id)`, args...).Scan(&total, &logged); err != nil {
 		return 0, 0, fmt.Errorf("workspace: count operations to push: %w", err)
 	}
@@ -429,7 +414,7 @@ func (s *Sync) opsToPush(ctx context.Context, db *storage.DB) ([]Op, error) {
 	clause, kindArgs := s.localKindsClause()
 	args := append([]any{string(s.key), removed}, kindArgs...)
 	args = append(args, s.rid)
-	rows, err := db.QueryContext(ctx, `SELECT `+opColumns+` FROM workspace_ops o WHERE o.project = ? AND o.seq > ?`+clause+notReceived+`
+	rows, err := db.QueryContext(ctx, `SELECT `+opColumns+` FROM workspace_ops o WHERE o.project = ? AND o.seq > ? AND o.received = 0`+clause+`
 AND NOT EXISTS (SELECT 1 FROM workspace_sync_known k WHERE k.remote = ? AND k.id = o.id) ORDER BY o.id`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("workspace: read operations to push: %w", err)
@@ -1043,32 +1028,6 @@ func (s *Sync) holdsID(ctx context.Context, db *storage.DB, id string) (bool, er
 		return false, fmt.Errorf("workspace: look up %s: %w", id, err)
 	}
 	return true, nil
-}
-
-// NoteReceived marks operations of project that record what its venue sent,
-// such as the decisions a pull read from the venue's ledger. The venue holds
-// what they say, so no push carries them, whichever remote it goes to. The
-// operations still replay into the project's stores.
-func (w *Workspace) NoteReceived(ctx context.Context, project ProjectKey, ids []string) error {
-	if len(ids) == 0 {
-		return nil
-	}
-	db, err := w.sync()
-	if err != nil {
-		return err
-	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-	for _, id := range ids {
-		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO workspace_sync_received (project, id) VALUES (?, ?) ON CONFLICT DO NOTHING`, string(project), id); err != nil {
-			return fmt.Errorf("workspace: record a received operation: %w", err)
-		}
-	}
-	return tx.Commit()
 }
 
 // noteKnown records that the remote holds these operations.

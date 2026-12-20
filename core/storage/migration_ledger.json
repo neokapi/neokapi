@@ -493,13 +493,6 @@
       "names": [
         "segments this workspace pushed"
       ]
-    },
-    "4": {
-      "description": "operations that record what a venue sent",
-      "identity": "fc8157886529c9e1cbe570b519715e16",
-      "names": [
-        "operations that record what a venue sent"
-      ]
     }
   }
 }
