@@ -77,6 +77,9 @@ type SourceConnectorCall struct {
 	// delivery root URL, under which the stream's latest pointer sits.
 	// Prepare resolves "latest" to the root KAPI_BUNDLE_BASE names.
 	Bundle string
+	// Collections names the recipe collections pull writes (--collection,
+	// repeatable). Empty writes every collection.
+	Collections []string
 }
 
 // exchangesContext reports a call that reads or sends the project's context:
@@ -199,6 +202,7 @@ func sourceConnectorFlags(call *SourceConnectorCall) (flags *pflag.FlagSet, take
 		flags.StringVar(&call.LastKnown, "last-known", "", "file the last known translations are kept in, for a build to cache (default: the checkout's sync state)")
 		flags.StringVar(&call.At, "at", "", "release tag to pull the translations of, as they stood when it was made (default: the live translations)")
 		flags.StringVar(&call.Bundle, "bundle", "", "published bundle to pull the translations of, read without the server: latest (under $"+BundleBaseEnvVar+"), the project's delivery root URL, or the URL or path of a bundle pointer or manifest")
+		flags.StringArrayVar(&call.Collections, "collection", nil, "write only the files of this recipe collection (repeatable); the checkout's position in the stream stays where it was")
 	default:
 		return nil, false, fmt.Errorf("unknown source-connector op %q", call.Op)
 	}
@@ -323,6 +327,11 @@ func (g *genericSourceConnectorDispatcher) Dispatch(ctx context.Context, client 
 		return nil
 
 	case "pull":
+		if len(call.Collections) > 0 {
+			if err := collectionsTaken(ctx, pb.NewDaemonControlServiceClient(client.Conn)); err != nil {
+				return err
+			}
+		}
 		resp, err := sc.Pull(ctx, &pb.PullRequest{
 			Project: ref,
 			Locales: call.Locales,
@@ -335,6 +344,7 @@ func (g *genericSourceConnectorDispatcher) Dispatch(ctx context.Context, client 
 			At:             call.At,
 			Bundle:         call.Bundle,
 			ListsContext:   true,
+			Collections:    call.Collections,
 		})
 		if err != nil {
 			return fmt.Errorf("daemon Pull: %w", err)
@@ -426,6 +436,26 @@ func previewTaken(ctx context.Context, dc pb.DaemonControlServiceClient) error {
 	return errors.New("kapi push --preview did not run: the plugin serving it predates overlay origins. Update the plugin with kapi plugin update")
 }
 
+// FeaturePullCollections is the HealthResponse feature of a daemon that acts
+// on PullRequest.collections.
+const FeaturePullCollections = "pull.collections"
+
+// collectionsTaken refuses a pull that names collections before anything is
+// read when the daemon does not say it acts on them. A daemon older than the
+// field would pull every collection and move the checkout's position.
+func collectionsTaken(ctx context.Context, dc pb.DaemonControlServiceClient) error {
+	callCtx, cancel := context.WithTimeout(ctx, connectorRPCTimeout)
+	defer cancel()
+	h, err := dc.Health(callCtx, &pb.HealthRequest{})
+	if err != nil {
+		return fmt.Errorf("daemon Health: %w", err)
+	}
+	if slices.Contains(h.GetFeatures(), FeaturePullCollections) {
+		return nil
+	}
+	return errors.New("kapi pull --collection did not run: the plugin serving it predates --collection. Update the plugin with kapi plugin update")
+}
+
 // previewStream names the overlay a preview push writes, from --stream, --pr
 // or the CI job, and its origin. The push's stream is the overlay, so the
 // daemon resolves it rather than the checkout's branch.
@@ -504,6 +534,7 @@ type pullJSON struct {
 	Unwritten              []connector.UnwrittenEdition `json:"unwritten"`
 	Held                   []connector.UnwrittenEdition `json:"held"`
 	Context                *connector.ContextExchange   `json:"context,omitempty"`
+	Skipped                []connector.SkippedItem      `json:"skipped,omitempty"`
 }
 
 // printPullJSON writes a pull's result to w as one JSON object. Both lists
@@ -525,10 +556,21 @@ func printPullJSON(w io.Writer, resp *pb.PullResponse, unwritten, held []connect
 		Unwritten:              nonNil(unwritten),
 		Held:                   nonNil(held),
 		Context:                contextExchange(resp.GetContext()),
+		Skipped:                skippedItems(resp.GetSkipped()),
 	}
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
 	return enc.Encode(out)
+}
+
+// skippedItems reads the items a pull skipped because their source file is
+// not in the checkout.
+func skippedItems(list []*pb.SkippedItem) []connector.SkippedItem {
+	var out []connector.SkippedItem
+	for _, s := range list {
+		out = append(out, connector.SkippedItem{Item: s.GetItem(), Language: s.GetLanguage(), Collection: s.GetCollection(), Reason: s.GetReason()})
+	}
+	return out
 }
 
 // contextExchange reads a pull response's context report, nil when the

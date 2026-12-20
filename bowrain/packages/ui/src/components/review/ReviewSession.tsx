@@ -21,6 +21,7 @@ import {
   renderedRevision,
   revisionAfter,
   getTargetText,
+  isSelfReviewed,
 } from "@neokapi/editor";
 import { translationOps } from "../../api/contentChanges";
 import { blockEdition } from "../blockAdapter";
@@ -349,6 +350,7 @@ export function ReviewSession({
           voiceScore: e.voice_score,
           voiceBar: e.voice_bar,
           preReview: e.pre_review,
+          selfReview: e.self_review,
         });
       }
       if (pageEntries.length < QUEUE_PAGE_SIZE || offset + pageEntries.length >= page.total) break;
@@ -384,6 +386,7 @@ export function ReviewSession({
         voiceScore: e.voiceScore,
         voiceBar: e.voiceBar,
         preReview: e.preReview,
+        selfReview: e.selfReview,
       });
     }
     return { entries, total: Math.max(total, entries.length), pinned, counts };
@@ -537,7 +540,13 @@ export function ReviewSession({
       // anything is recorded.
       const outcome = decisionOutcome(reviewed, reviewed ? rung : "draft");
       const fail = (e: unknown) => {
-        setActionError(e);
+        // The approval is recorded as the reviewer's self-review of work they
+        // directed: the entry leaves this queue and waits for another member.
+        if (isSelfReviewed(e)) {
+          setMessage("Recorded as your self-review. Another member approves it next.");
+        } else {
+          setActionError(e);
+        }
         void resync();
       };
       try {

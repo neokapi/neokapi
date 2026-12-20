@@ -119,6 +119,11 @@
       "description": "the edition a re-draft may replace",
       "identity": "78726241b83990c29b291863bf518e81",
       "names": ["the edition a re-draft may replace"]
+    },
+    "22": {
+      "description": "when a queued job's message was last sent again",
+      "identity": "69a0f21b4408e1c3b2c86c20dee9f732",
+      "names": ["when a queued job's message was last sent again"]
     }
   },
   "knowledge_schema_migrations": {
@@ -464,6 +469,16 @@
       "identity": "7dbeaeed98f9d522fd2dd924f77db5d1",
       "names": ["the account each writer id of a project's log belongs to"]
     },
+    "71": {
+      "description": "whether the member a translation names directed it",
+      "identity": "075cd2e35b676f11fa54daa05dc57db9",
+      "names": ["whether the member a translation names directed it"]
+    },
+    "72": {
+      "description": "the redrafts of translations that failed the checks",
+      "identity": "2393609a88b7ffe7a27edc5ef2734ebd",
+      "names": ["the redrafts of translations that failed the checks"]
+    },
     "8": {
       "description": "connector last-sync timestamp (real status, not fabricated now)",
       "identity": "10e51319e4c4842177fccb952d24b685",
@@ -525,6 +540,16 @@
       "description": "people credited with writing a translation",
       "identity": "c82293329b7426260354f770d6500b33",
       "names": ["people credited with writing a translation"]
+    },
+    "110": {
+      "description": "whether the member a translation names directed it",
+      "identity": "741e4c5a0cd55802ff3074b84eeb6df9",
+      "names": ["whether the member a translation names directed it"]
+    },
+    "111": {
+      "description": "the redrafts of translations that failed the checks",
+      "identity": "57971205ef1b0d014de450ce12014335",
+      "names": ["the redrafts of translations that failed the checks"]
     },
     "24": {
       "description": "content store baseline (folds 1-23) + the decision basis",

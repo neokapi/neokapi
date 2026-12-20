@@ -1513,12 +1513,19 @@ func (s *SQLiteStore) ListPendingReview(ctx context.Context, q platstore.Pending
 		scope += ` AND COALESCE(json_extract(t.target_json, '$.origin.kind'), '') IN ('` +
 			model.OriginAgent + `', '` + model.OriginAI + `')`
 		if q.CoAuthored == platstore.CoAuthoredMine {
-			scope += ` AND (SELECT h.author FROM block_history h
+			scope += ` AND (SELECT COALESCE(NULLIF(h.author, ''), h.directed_by) FROM block_history h
 				WHERE h.project_id = b.project_id AND h.stream = b.stream AND h.block_id = b.id AND h.locale = t.locale
-				  AND h.change_type IN ('target_added', 'target_modified') AND h.author <> ''
+				  AND h.change_type IN ('target_added', 'target_modified') AND (h.author <> '' OR h.directed_by <> '')
 				ORDER BY h.id DESC LIMIT 1) = ?`
 			args = append(args, q.DirectedBy)
 		}
+	}
+	// The twin of the Postgres store's selfReviewedScope.
+	if q.SelfReviewedBy != "" {
+		scope += ` AND NOT EXISTS (SELECT 1 FROM block_history s
+			WHERE s.project_id = b.project_id AND s.stream = b.stream AND s.block_id = b.id AND s.locale = t.locale
+			  AND s.change_type = '` + platstore.HistorySelfReview + `' AND s.author = ? AND s.text = t.text)`
+		args = append(args, q.SelfReviewedBy)
 	}
 
 	var total int
@@ -1678,7 +1685,7 @@ func (s *SQLiteStore) ListBlockHashes(ctx context.Context, projectID, stream str
 	stream = storeutil.DefaultStream(stream)
 
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT b.item_name, b.id, b.source_id, b.content_hash, b.context_hash, b.source_revision
+		`SELECT b.item_name, b.id, b.source_id, b.content_hash, b.context_hash, b.source_revision, b.translatable
 		 FROM blocks b WHERE b.project_id = ? AND b.stream = ?
 		 ORDER BY b.item_name, `+bstore.BlockIDOrder, projectID, stream)
 	if err != nil {
@@ -1688,7 +1695,7 @@ func (s *SQLiteStore) ListBlockHashes(ctx context.Context, projectID, stream str
 	var out []platstore.BlockHashRow
 	for rows.Next() {
 		var r platstore.BlockHashRow
-		if err := rows.Scan(&r.ItemName, &r.ID, &r.SourceID, &r.ContentHash, &r.ContextHash, &r.SourceRevision); err != nil {
+		if err := rows.Scan(&r.ItemName, &r.ID, &r.SourceID, &r.ContentHash, &r.ContextHash, &r.SourceRevision, &r.Translatable); err != nil {
 			return nil, fmt.Errorf("scan block hash: %w", err)
 		}
 		out = append(out, r)

@@ -14,3 +14,12 @@ func visibleText(runs []model.Run) string {
 	text, _ := redaction.VisibleText(runs)
 	return text
 }
+
+// NothingToDraft reports whether runs give a translator nothing to draft: no
+// text, and no withheld value whose token a model would carry. A source made
+// of inline codes alone is one. The translate tool skips such a block, and a
+// server that owes drafts reads the same predicate, so neither side owes a
+// draft the other never makes.
+func NothingToDraft(runs []model.Run) bool {
+	return model.RunsText(runs) == "" && visibleText(runs) == ""
+}

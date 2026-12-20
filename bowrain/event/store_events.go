@@ -806,6 +806,27 @@ func (s *EventEmittingStore) ListRejectionTallies(ctx context.Context, projectID
 	return rl.ListRejectionTallies(ctx, projectID, stream)
 }
 
+var _ store.CheckRedraftLedger = (*EventEmittingStore)(nil)
+
+// RecordCheckRedrafts forwards the optional CheckRedraftLedger capability.
+func (s *EventEmittingStore) RecordCheckRedrafts(ctx context.Context, projectID, stream string, rows []store.CheckRedraft) error {
+	l, ok := s.inner.(store.CheckRedraftLedger)
+	if !ok {
+		return fmt.Errorf("content store %T keeps no check redrafts", s.inner)
+	}
+	return l.RecordCheckRedrafts(ctx, projectID, stream, rows)
+}
+
+// ListCheckRedrafts forwards the optional CheckRedraftLedger capability. A
+// store without it has recorded no redrafts.
+func (s *EventEmittingStore) ListCheckRedrafts(ctx context.Context, projectID, stream, itemName string) ([]store.CheckRedraft, error) {
+	l, ok := s.inner.(store.CheckRedraftLedger)
+	if !ok {
+		return nil, nil
+	}
+	return l.ListCheckRedrafts(ctx, projectID, stream, itemName)
+}
+
 // GetUnitDecision forwards the optional UnitDecisionReader capability. A store
 // without it holds no ledger to read, which reads as "no decision yet": the
 // same answer a unit awaiting its first decision gives.
@@ -895,6 +916,33 @@ func (s *EventEmittingStore) TargetCredits(ctx context.Context, projectID, strea
 		return nil, fmt.Errorf("content store %T keeps no target authorship", s.inner)
 	}
 	return as.TargetCredits(ctx, projectID, stream, blockIDs, locales)
+}
+
+// DirectedTargets forwards the optional TargetAuthorStore capability.
+func (s *EventEmittingStore) DirectedTargets(ctx context.Context, projectID, stream string, blockIDs, locales []string) (map[store.TargetRef]bool, error) {
+	as, ok := s.inner.(store.TargetAuthorStore)
+	if !ok {
+		return nil, fmt.Errorf("content store %T keeps no target authorship", s.inner)
+	}
+	return as.DirectedTargets(ctx, projectID, stream, blockIDs, locales)
+}
+
+// RecordSelfReview forwards the optional TargetAuthorStore capability.
+func (s *EventEmittingStore) RecordSelfReview(ctx context.Context, projectID, stream, blockID, locale, member, text string) error {
+	as, ok := s.inner.(store.TargetAuthorStore)
+	if !ok {
+		return fmt.Errorf("content store %T keeps no target authorship", s.inner)
+	}
+	return as.RecordSelfReview(ctx, projectID, stream, blockID, locale, member, text)
+}
+
+// SelfReviews forwards the optional TargetAuthorStore capability.
+func (s *EventEmittingStore) SelfReviews(ctx context.Context, projectID, stream string, blockIDs, locales []string) (map[store.TargetRef]store.SelfReview, error) {
+	as, ok := s.inner.(store.TargetAuthorStore)
+	if !ok {
+		return nil, fmt.Errorf("content store %T keeps no target authorship", s.inner)
+	}
+	return as.SelfReviews(ctx, projectID, stream, blockIDs, locales)
 }
 
 var _ store.DecisionProvenanceStore = (*EventEmittingStore)(nil)

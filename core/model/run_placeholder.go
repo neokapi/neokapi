@@ -60,23 +60,9 @@ func appendRunsPlaceholder(buf *strings.Builder, runs []Run) {
 			buf.WriteString(r.Sub.ID)
 			buf.WriteString(`"/>`)
 		case r.Plural != nil:
-			if form, ok := r.Plural.Forms[PluralOther]; ok {
-				appendRunsPlaceholder(buf, form)
-				continue
-			}
-			for _, form := range r.Plural.Forms {
-				appendRunsPlaceholder(buf, form)
-				break
-			}
+			appendRunsPlaceholder(buf, r.Plural.DefaultForm())
 		case r.Select != nil:
-			if form, ok := r.Select.Cases["other"]; ok {
-				appendRunsPlaceholder(buf, form)
-				continue
-			}
-			for _, form := range r.Select.Cases {
-				appendRunsPlaceholder(buf, form)
-				break
-			}
+			appendRunsPlaceholder(buf, r.Select.DefaultCase())
 		}
 	}
 }

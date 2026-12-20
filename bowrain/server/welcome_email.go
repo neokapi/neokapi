@@ -12,19 +12,14 @@ import (
 
 // The greeting: the one message an account gets for coming into existence.
 //
-// It hangs off onboarding rather than off sign-in. A signup is only an identity
-// — no workspace, nothing to open, nothing the mail could point at — and the
-// login path cannot tell a first sign-in from a second except by a ten-second
-// window on created_at, which a slow OIDC round trip or a retried callback
-// widens into a duplicate. Onboarding is the moment the account becomes a
-// workspace: the email, the display name and the locale are on the user row,
-// and the destination exists to be linked.
+// It is sent at onboarding, not at sign-in. A signup has no workspace for the
+// mail to point at, and sign-in cannot reliably tell a first visit from a
+// second. At onboarding the account becomes a workspace.
 //
-// Once per account is a property of the write, not of this code: the marker is
-// users.onboarded_at, and CompleteOnboarding reports the caller that won the
-// conditional flip from NULL. An account that already had a personal workspace
-// — an invited member who onboards later, an account predating the marker, a
-// double-submitted form — never wins it, and so is never greeted twice.
+// The marker users.onboarded_at keeps it to once per account:
+// CompleteOnboarding reports the caller that flipped it from NULL. An account
+// that already had a personal workspace never flips it, and so is never
+// greeted twice.
 
 // greetNewAccount mails the welcome email when this onboarding call is the one
 // that provisioned the account's first workspace.
@@ -39,7 +34,10 @@ func (s *Server) greetNewAccount(c *echo.Context, userID string, w *platauth.Wor
 	if s.Mailer == nil || s.AuthStore == nil {
 		return
 	}
-	go s.sendWelcomeEmail(context.WithoutCancel(c.Request().Context()), userID, w.Name, requestBaseURL(c)+"/"+w.Slug)
+	link := requestBaseURL(c) + "/" + w.Slug
+	s.goContained(context.WithoutCancel(c.Request().Context()), "welcome email", func(ctx context.Context) {
+		s.sendWelcomeEmail(ctx, userID, w.Name, link)
+	})
 }
 
 // sendWelcomeEmail renders and sends the greeting in the new member's own

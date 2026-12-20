@@ -1275,7 +1275,10 @@ func (s *Server) importConcepts(c *echo.Context, tb sqlterms.Store, rows []terms
 	}
 	if report.Imported() > 0 {
 		wsID, _ := c.Get("workspace_id").(string)
-		go s.recountWorkspaceReach(context.WithoutCancel(ctx), wsID, c.Param("ws"))
+		wsSlug := c.Param("ws")
+		s.goContained(context.WithoutCancel(ctx), "workspace reach recount", func(ctx context.Context) {
+			s.recountWorkspaceReach(ctx, wsID, wsSlug)
+		})
 	}
 	return c.JSON(http.StatusOK, importConceptsResponse{Imported: report.Imported(), ImportReport: report, Import: src.ID})
 }

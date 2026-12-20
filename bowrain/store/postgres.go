@@ -2034,6 +2034,7 @@ func (s *PostgresStore) ListPendingReview(ctx context.Context, q platstore.Pendi
 		args = append(args, q.ContentKeys)
 	}
 	scope, args = coAuthoredScope(scope, args, q.CoAuthored, q.DirectedBy)
+	scope, args = selfReviewedScope(scope, args, q.SelfReviewedBy)
 	next = len(args) + 1
 
 	var total int
@@ -2208,7 +2209,7 @@ func (s *PostgresStore) ListBlockHashes(ctx context.Context, projectID, stream s
 	stream = storeutil.DefaultStream(stream)
 
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT b.item_name, b.id, b.source_id, b.content_hash, b.context_hash, b.source_revision
+		`SELECT b.item_name, b.id, b.source_id, b.content_hash, b.context_hash, b.source_revision, b.translatable
 		 FROM blocks b WHERE b.project_id = $1 AND b.stream = $2
 		 ORDER BY b.item_name, `+BlockIDOrder, projectID, stream)
 	if err != nil {
@@ -2218,7 +2219,7 @@ func (s *PostgresStore) ListBlockHashes(ctx context.Context, projectID, stream s
 	var out []platstore.BlockHashRow
 	for rows.Next() {
 		var r platstore.BlockHashRow
-		if err := rows.Scan(&r.ItemName, &r.ID, &r.SourceID, &r.ContentHash, &r.ContextHash, &r.SourceRevision); err != nil {
+		if err := rows.Scan(&r.ItemName, &r.ID, &r.SourceID, &r.ContentHash, &r.ContextHash, &r.SourceRevision, &r.Translatable); err != nil {
 			return nil, fmt.Errorf("scan block hash: %w", err)
 		}
 		out = append(out, r)

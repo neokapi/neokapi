@@ -314,7 +314,15 @@ func (s *Server) startOnPushRun(ev platev.Event, trigger string) error {
 	if !s.convergesOnPush(ctx, proj, ev.Data["stream"]) {
 		slog.Info("convergence: on-push skipped",
 			"reason", "policy is manual", "project", ev.ProjectID, "policy", proj.ConvergePolicy)
-		return nil // manual: no run
+		// A manual project starts no run, but the push still marks the
+		// items it changed: the next run a member starts derives those
+		// items alone and clears their rows, rather than the whole stream.
+		// The reconciler takes only streams of projects that converge on
+		// push, so the marks start nothing.
+		return s.actOnce(convergeOnPushGroup, ev, func() error {
+			s.convergence.markWork(ctx, ev.ProjectID, ev.Data["stream"], pushWork(ev.Data)...)
+			return nil
+		})
 	}
 	// The push event names the stream its content landed on; the run it
 	// triggers derives and produces on that same stream.
@@ -536,7 +544,7 @@ func (o *convergenceOrchestrator) runSettleSource(ctx context.Context, run *bsto
 	} else {
 		// A view settles the items it derives as it reads them.
 		run.BlockedOnSource += res.BlockedOnSource
-		message = fmt.Sprintf("Settled the source of %d item(s): %d block(s) checked, %d below translate_after %q.",
+		message = fmt.Sprintf("Settled the source of %d item(s) in this run, not the whole project: %d block(s) checked, %d below translate_after %q.",
 			len(items), res.Total, res.BlockedOnSource, res.Level)
 	}
 	emit.Emit(convergence.Event{
@@ -877,7 +885,7 @@ func (o *convergenceOrchestrator) deriveFunc(projectID, stream string, localeFil
 		// Their shortfall still counts, so the language reports what it
 		// lacks, but their targets are a person's to check.
 		checks := o.newDerivePointChecks(ctx, proj, stream)
-		needsPerson := o.needsPerson(ctx, projectID, stream, stats, basis, checks)
+		needsPerson := o.needsPerson(ctx, projectID, stream, stats, basis)
 
 		// A view of some items derives those items alone. Blocks stored
 		// without an item are seen only by a whole-stream derive.
@@ -926,7 +934,8 @@ func (o *convergenceOrchestrator) deriveFunc(projectID, stream string, localeFil
 				changedOnly = append(changedOnly, loc)
 			}
 		}
-		failing, err := countFailingBlocks(ctx, s.ContentStore, projectID, runStream(stream), toCheck, changedOnly, needsPerson.skip, checks)
+		redrafts := o.newRedraftsOwed(ctx, projectID, stream)
+		failing, err := countFailingBlocks(ctx, s.ContentStore, projectID, runStream(stream), toCheck, changedOnly, needsPerson.skip, checks, redrafts)
 		if err != nil {
 			return convergence.PassState{}, fmt.Errorf("load blocks for checks: %w", err)
 		}
@@ -956,9 +965,11 @@ func (o *convergenceOrchestrator) deriveFunc(projectID, stream string, localeFil
 				pending = append(pending, l)
 			}
 		}
-		newlyOwed := 0
+		// A failing model draft not yet drafted again against its source is
+		// owed that redraft, which the next pass makes.
+		newlyOwed := redrafts.count()
 		if vw != nil {
-			newlyOwed = o.markRecheckFailures(ctx, vw, failing.byLocaleName())
+			newlyOwed += o.markRecheckFailures(ctx, vw, failing.byLocaleName())
 			owed, unnamed := owedItems(pending, stats, basis, failing.byItem)
 			// A language short of full coverage was not checked, so its
 			// failing translations are not counted above. The items an
@@ -1075,6 +1086,7 @@ func (o *convergenceOrchestrator) deriveItems(
 
 	// The checks, one item's blocks at a time.
 	failing := map[string]map[string]int{} // locale → item → failing blocks
+	redrafts := o.newRedraftsOwed(ctx, projectID, stream)
 	items := make([]string, 0, len(toCheck))
 	for item := range toCheck {
 		items = append(items, item)
@@ -1091,6 +1103,7 @@ func (o *convergenceOrchestrator) deriveItems(
 					}
 					for _, loc := range toCheck[item] {
 						if checks.fails(ctx, item, sb.Block, loc) {
+							redrafts.note(ctx, checks, sb, loc)
 							l := string(loc)
 							if failing[l] == nil {
 								failing[l] = map[string]int{}
@@ -1127,7 +1140,7 @@ func (o *convergenceOrchestrator) deriveItems(
 			pending = append(pending, l)
 		}
 	}
-	newlyOwed := o.markRecheckFailures(ctx, vw, failing)
+	newlyOwed := redrafts.count() + o.markRecheckFailures(ctx, vw, failing)
 	vw.derivedAs(false, localeNames(locales), allLocales, owed, false)
 	return convergence.PassState{
 		Pending:       pending,
@@ -1216,6 +1229,7 @@ func countFailingBlocks(
 	locales, changedOnly []model.LocaleID,
 	excluded func(item string, loc model.LocaleID) bool,
 	checks *derivePointChecks,
+	redrafts *redraftsOwed,
 ) (failingCounts, error) {
 	out := failingCounts{
 		byLocale: make(map[model.LocaleID]int, len(locales)),
@@ -1250,6 +1264,7 @@ func countFailingBlocks(
 						continue
 					}
 					if checks.fails(ctx, sb.ItemName, sb.Block, loc) {
+						redrafts.note(ctx, checks, sb, loc)
 						out.byLocale[loc]++
 						countItem(loc, sb.ItemName)
 					}
@@ -1419,11 +1434,11 @@ func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) f
 		// is one the store already held (passSplit).
 		var split convergence.PassProduction
 		// A run that stops while its jobs wait (canceled, failed in a
-		// sibling locale, held on the AI outage, or left for another server)
-		// takes back the jobs that never started rather than leave them for
-		// the worker. The run that comes next derives its own work from the
-		// state then. A job that escapes this, because the server crashed
-		// first, runs and drafts what its item still owes.
+		// sibling locale, or left for another server) takes back the jobs
+		// that never started rather than leave them for the worker. The run
+		// that comes next derives its own work from the state then. A job
+		// that escapes this, because the server crashed first, runs and
+		// drafts what its item still owes.
 		defer func() {
 			if ctx.Err() != nil {
 				o.holdUnstartedJobs(ctx, pushID)
@@ -1457,10 +1472,10 @@ func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) f
 			})
 			// A job the platform's AI service refused means the rest of the
 			// run would meet the same refusal, and so would every later pass.
-			// Hold the work now, before the remaining queued jobs reach the
-			// service.
+			// Hold the work now. The push's queued jobs stay: each recycles
+			// what content memory holds and stops before its AI step, so the
+			// service is not asked again (jobs.refusedInBatch).
 			if stop := aiOutageStop(jobList); stop != nil {
-				o.holdUnstartedJobs(ctx, pushID)
 				o.holdWork(ctx, projectID, stream, locale, itemNames, stop.reason)
 				return split, stop
 			}

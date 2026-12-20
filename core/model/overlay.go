@@ -157,19 +157,9 @@ func runFlatLen(r Run) int {
 	case RunKindText:
 		return len([]rune(r.Text.Text))
 	case RunKindPlural:
-		if form, ok := r.Plural.Forms[PluralOther]; ok {
-			return runsFlatLen(form)
-		}
-		for _, form := range r.Plural.Forms {
-			return runsFlatLen(form)
-		}
+		return runsFlatLen(r.Plural.DefaultForm())
 	case RunKindSelect:
-		if form, ok := r.Select.Cases["other"]; ok {
-			return runsFlatLen(form)
-		}
-		for _, form := range r.Select.Cases {
-			return runsFlatLen(form)
-		}
+		return runsFlatLen(r.Select.DefaultCase())
 	}
 	return 0
 }

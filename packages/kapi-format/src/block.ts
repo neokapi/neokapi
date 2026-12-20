@@ -366,6 +366,13 @@ export interface BlockProperties {
   jsxPath: string;
   element: string;
   locNote?: string;
+  /**
+   * Places the block's text was seen in the running product, each a
+   * `/`-separated path from the outermost container inward, sorted and
+   * without repeats. kapi reads them as the `render.location` property,
+   * one per line.
+   */
+  renderLocations?: string[];
 }
 
 export interface BlockPreviewHints {

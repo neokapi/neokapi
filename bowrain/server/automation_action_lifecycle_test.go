@@ -12,12 +12,13 @@ import (
 
 // TestRunAction_ContainsAPanic: automation actions run in goroutines started
 // from an event-bus callback, so nothing above them can recover. A panicking
-// action used to take the whole server down with it.
+// action is reported with its stack and ends alone.
 func TestRunAction_ContainsAPanic(t *testing.T) {
 	s := &Server{}
 	_, cancel := context.WithCancel(t.Context())
 
-	s.runAction("write_overlay", cancel, func() { panic("nil map write") })
+	before := contained("automation action")
+	s.runAction(t.Context(), "write_overlay", cancel, func() { panic("nil map write") })
 
 	done := make(chan struct{})
 	go func() {
@@ -29,6 +30,7 @@ func TestRunAction_ContainsAPanic(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the panicking action never released the wait group")
 	}
+	assert.Equal(t, before+1, contained("automation action"), "the panic is reported with its stack")
 }
 
 // TestAwaitActions_WaitsForRunningActions: an action that outlives Shutdown
@@ -39,7 +41,7 @@ func TestAwaitActions_WaitsForRunningActions(t *testing.T) {
 
 	var finished atomic.Bool
 	release := make(chan struct{})
-	s.runAction("auto_extract", cancel, func() {
+	s.runAction(t.Context(), "auto_extract", cancel, func() {
 		<-release
 		finished.Store(true)
 	})
@@ -73,7 +75,7 @@ func TestAwaitActions_GivesUpWhenTheBudgetRunsOut(t *testing.T) {
 
 	release := make(chan struct{})
 	defer close(release)
-	s.runAction("auto_translate", cancel, func() { <-release })
+	s.runAction(t.Context(), "auto_translate", cancel, func() { <-release })
 
 	ctx, stop := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer stop()

@@ -277,6 +277,76 @@ neokapi-i18n extract --config neokapi-i18n.config.json
 
 You choose the file name. The CLI reads it through `--config`, and the plugin takes the parsed object.
 
+### Record where strings render {#render-locations}
+
+A recipe can place strings by where they appear in the app, for example to give every string on a settings screen the limits of that screen. The places come from a run of your end-to-end tests against a build with [`review`](#review--reviewkbfdir) on. Each string the tests show is recorded with the route and the nearest landmark around it, as `$workspaceSlug/settings/dialog:Invite member`.
+
+Name the map in the shared config:
+
+```json title="neokapi-i18n.config.json"
+{
+  "renderLocations": { "map": "render-locations.json", "kept": "generated" }
+}
+```
+
+`map` is relative to the config file. `kept` says how the map is kept:
+
+- `committed`: the map is reviewed in pull requests beside your source. `extract` warns when the map is missing, or when it names strings no longer in the source.
+- `generated`: CI writes the map on each run, before `extract`. A missing map is reported once, and nothing is warned about.
+
+Record the map from a Playwright suite:
+
+```ts title="e2e/test.ts"
+import { test as base } from "@playwright/test";
+import { RenderLocationMap, watchRenderLocations } from "@neokapi/i18n-react/locations";
+
+export const test = base.extend<{ located: void }, { map: RenderLocationMap }>({
+  map: [
+    async ({}, use) => {
+      const map = new RenderLocationMap();
+      await use(map);
+      map.write("render-locations.json");
+    },
+    { scope: "worker" },
+  ],
+  located: [async ({ context, map }, use) => {
+    await watchRenderLocations(context, map);
+    await use();
+  }, { auto: true }],
+});
+```
+
+A React Native app has no page to walk. Its development build reports each string as it is looked up, with the route being drawn, to the Metro server that serves it:
+
+```js title="metro.config.js"
+const { withRenderLocations } = require("@neokapi/i18n-react/locations/metro");
+if (process.env.KAPI_RENDER_LOCATIONS) {
+  config = withRenderLocations(config, { out: process.env.KAPI_RENDER_LOCATIONS });
+}
+```
+
+```ts title="App start-up, development builds only"
+import { reportRenderLocations, RENDER_LOCATIONS_PATH } from "@neokapi/i18n-react/locations/report";
+
+reportRenderLocations({ endpoint: metroOrigin + RENDER_LOCATIONS_PATH, route: () => currentRoutePattern });
+```
+
+Run your Maestro or Detox flows against that Metro server, and the map holds what they showed. Strings from `t()` are reported too.
+
+The route is the URL path, or the route pattern when the app sets it on the page as `<html data-kapi-route="/$workspaceSlug/settings">`. A pattern keeps the map the same whatever data the tests create. Strings the tests never show, and strings rendered through `t()` rather than JSX, carry no location.
+
+`extract` writes each string's places onto its block, and kapi reads them as the `render.location` signal, one place per line:
+
+```yaml title="kapi.yaml"
+content:
+  - path: i18n/**/*.kbf.json
+    blocks:
+      - signals: { render.location: "*/settings/*" }
+        constraints: { max_chars: 40 }
+```
+
+A string seen in several places matches when any of them matches, and a string several selectors match is held to the smallest limit.
+
 ## Storybook integration {#storybook-integration}
 
 `@neokapi/i18n-react/storybook` exports a toolbar entry, its starting value, a loader and a decorator for switching locales inside Storybook:

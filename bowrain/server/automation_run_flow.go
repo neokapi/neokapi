@@ -10,7 +10,9 @@ import (
 
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/event"
+	"github.com/neokapi/neokapi/bowrain/observe"
 	"github.com/neokapi/neokapi/bowrain/service"
+	"github.com/neokapi/neokapi/core/panics"
 )
 
 // knownAutomationActions is the set of action types doExecuteAction runs. A
@@ -124,11 +126,10 @@ func splitConfigList(v string) []string {
 // project, then closes the automation step and writes the history entry with
 // the outcome.
 //
-// Every failure is loud. The step is marked failed with the error, the error
-// is logged against the step, the history entry records it, and the server
-// log carries it, so a rule that names an unknown flow, a flow another
-// project authored, or a flow whose tool fails shows up in the run history
-// with the reason rather than doing nothing.
+// Every failure is recorded: on the step, in the step's log, in the history
+// entry and in the server log. A rule that names an unknown flow, a flow
+// another project authored, or a flow whose tool fails shows up in the run
+// history with the reason.
 func (s *Server) executeRunFlow(ctx context.Context, action event.AutomationAction, ev platev.Event, stepID string) {
 	startedAt := time.Now().UTC()
 	err := s.runFlowAction(ctx, action, ev, stepID)
@@ -149,11 +150,15 @@ func (s *Server) executeRunFlow(ctx context.Context, action event.AutomationActi
 // runFlowAction resolves and runs the flow. A panic inside the flow is turned
 // into an error here so the step still closes with a reason.
 func (s *Server) runFlowAction(ctx context.Context, action event.AutomationAction, ev platev.Event, stepID string) (err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			err = fmt.Errorf("run_flow: panic: %v", r)
-		}
-	}()
+	if caught := panics.Catch(func() { err = s.runFlowActionUnguarded(ctx, action, ev, stepID) }); caught != nil {
+		observe.ReportPanic(ctx, "automation flow", caught)
+		return fmt.Errorf("run_flow: panic: %v", caught.Value)
+	}
+	return err
+}
+
+// runFlowActionUnguarded is runFlowAction without its panic guard.
+func (s *Server) runFlowActionUnguarded(ctx context.Context, action event.AutomationAction, ev platev.Event, stepID string) error {
 	if s.Services == nil || s.Services.Flow == nil {
 		return errors.New("run_flow: flow service not configured")
 	}

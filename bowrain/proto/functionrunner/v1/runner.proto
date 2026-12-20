@@ -200,7 +200,13 @@ message Stats {
   // Module_cached says the runner used a module it already held.
   bool module_cached = 1;
   uint32 compile_ms = 2;
+  // Run_ms is the wall-clock time of the run, which the time limit is
+  // measured against. It includes time spent waiting for a CPU.
   uint32 run_ms = 3;
   uint32 host_calls = 4;
   uint32 batches = 5;
+  // Cpu_ms is the CPU time the run got. Far below run_ms, it means the run
+  // waited for a CPU rather than ran slowly. Unset where the runner's
+  // platform cannot measure it.
+  optional uint32 cpu_ms = 6;
 }

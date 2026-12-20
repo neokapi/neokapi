@@ -70,8 +70,10 @@ On a server, `kapi up` is a push, a run, and a pull:
 
 The recipe's [`converge:` policy](server-protocol.md#the-recipe-binding)
 controls whether a push that stores content triggers a run. With `on-push`
-it does. With `manual` the push stores the content and the client can request
-a run separately. Both policies allow the server to resume held work.
+it does. With `manual` the push stores the content and records the items it
+changed as owed work, and the client can request a run separately. That run
+derives the recorded items rather than the whole stream. Both policies allow
+the server to resume held work.
 
 ### Server loop {#the-loop}
 
@@ -197,8 +199,24 @@ a pull writes the translations the server has.
 A change to terms, a voice profile or a decision can change the check results
 for existing translations. The server marks those translations for a
 **recheck**. A person who manages the project can also request one. A recheck
-run checks every marked translation without AI. It drafts again only the
-failing translations a model wrote.
+run checks every marked translation without AI.
+
+### Redrafts of failing translations {#check-redrafts}
+
+A run checks the translations of each fully translated language at their
+point. A translation that fails and that a model wrote is drafted once more,
+and the draft is told which check failed and what it found. A translation a
+person, an agent or the content memory wrote is never drafted again: it stays
+failing until a person reviews it. A check that only binding the voice again
+can fix is no reason to draft.
+
+Each translation gets one redraft per revision of its source. The server
+records the redraft, by item, unit, language and source revision, before it
+drafts. A redraft that fails again waits for review, and the loop drafts that
+translation no more until its source changes. The rest of the item stays with
+the runs. A run whose remaining work is such translations parks with
+`checks_failing`. The pass that drafts the redrafts counts as progress, so a
+run that finds them after a pass goes on to draft them.
 
 ### Prompt contract changes {#prompt-contract}
 

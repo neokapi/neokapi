@@ -537,12 +537,13 @@ func (d *daemonService) Pull(ctx context.Context, req *pb.PullRequest) (*pb.Pull
 		locales = append(locales, model.LocaleID(l))
 	}
 	res, err := commands.PullProject(ctx, entry.project, conn, venueconn.PullOptions{
-		Locales:   locales,
-		Force:     req.GetForce(),
-		DryRun:    req.GetDryRun(),
-		LastKnown: req.GetLastKnown(),
-		At:        req.GetAt(),
-		Bundle:    req.GetBundle(),
+		Locales:     locales,
+		Force:       req.GetForce(),
+		DryRun:      req.GetDryRun(),
+		LastKnown:   req.GetLastKnown(),
+		At:          req.GetAt(),
+		Bundle:      req.GetBundle(),
+		Collections: req.GetCollections(),
 	})
 	if err != nil {
 		return nil, err
@@ -565,6 +566,9 @@ func (d *daemonService) Pull(ctx context.Context, req *pb.PullRequest) (*pb.Pull
 	}
 	for _, u := range res.Held {
 		resp.Held = append(resp.Held, &pb.UnwrittenEdition{File: u.File, Block: u.Block, Language: u.Language, Reason: u.Reason, Rule: u.Rule})
+	}
+	for _, s := range res.Skipped {
+		resp.Skipped = append(resp.Skipped, &pb.SkippedItem{Item: s.Item, Language: s.Language, Collection: s.Collection, Reason: s.Reason})
 	}
 	if !req.GetListsUnwritten() {
 		// A kapi older than the field prints nothing of it, so the list goes
@@ -620,8 +624,10 @@ func (d *daemonService) Health(ctx context.Context, req *pb.HealthRequest) (*pb.
 		// PushRequest.preview and its overlay origin. "push.preview" stays
 		// for a kapi that predates origins: its preview reaches the daemon,
 		// which refuses it for naming no origin, rather than being refused
-		// as a feature the plugin lacks.
-		Features: []string{"push.preview", "push.preview.origin"},
+		// as a feature the plugin lacks. "pull.collections"
+		// (host/pluginhost.FeaturePullCollections): this daemon acts on
+		// PullRequest.collections.
+		Features: []string{"push.preview", "push.preview.origin", "pull.collections"},
 	}, nil
 }
 

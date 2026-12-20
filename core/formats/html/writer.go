@@ -883,23 +883,9 @@ func renderRunsEscapingText(b *strings.Builder, runs []model.Run) {
 		case model.RunKindSub:
 			b.WriteString(r.Sub.Ref)
 		case model.RunKindPlural:
-			if form, ok := r.Plural.Forms[model.PluralOther]; ok {
-				renderRunsEscapingText(b, form)
-				continue
-			}
-			for _, form := range r.Plural.Forms {
-				renderRunsEscapingText(b, form)
-				break
-			}
+			renderRunsEscapingText(b, r.Plural.DefaultForm())
 		case model.RunKindSelect:
-			if form, ok := r.Select.Cases["other"]; ok {
-				renderRunsEscapingText(b, form)
-				continue
-			}
-			for _, form := range r.Select.Cases {
-				renderRunsEscapingText(b, form)
-				break
-			}
+			renderRunsEscapingText(b, r.Select.DefaultCase())
 		}
 	}
 }

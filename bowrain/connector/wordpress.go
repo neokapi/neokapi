@@ -32,13 +32,18 @@ type WordPressConnector struct {
 
 // wpPost represents a WordPress post from the REST API.
 type wpPost struct {
-	ID       int       `json:"id"`
-	Slug     string    `json:"slug"`
-	Title    wpContent `json:"title"`
-	Content  wpContent `json:"content"`
-	Excerpt  wpContent `json:"excerpt"`
-	Modified string    `json:"modified"`
+	ID      int       `json:"id"`
+	Slug    string    `json:"slug"`
+	Title   wpContent `json:"title"`
+	Content wpContent `json:"content"`
+	Excerpt wpContent `json:"excerpt"`
+	// ModifiedGMT is the post's last change in UTC. The API's `modified`
+	// field is in the site's own time zone, which the API does not name.
+	ModifiedGMT string `json:"modified_gmt"`
 }
+
+// wpTimeLayout is the layout of the REST API's dates, which carry no zone.
+const wpTimeLayout = "2006-01-02T15:04:05"
 
 type wpContent struct {
 	Rendered string `json:"rendered"`
@@ -105,14 +110,13 @@ func (c *WordPressConnector) Fetch(ctx context.Context, opts platconn.FetchOptio
 				makeBlock(fmt.Sprintf("post-%d-excerpt", post.ID), post.Excerpt.Rendered, "excerpt"))
 		}
 
-		modified, _ := time.Parse("2006-01-02T15:04:05", post.Modified)
 		items = append(items, &platconn.ContentItem{
 			ID:          fmt.Sprintf("post-%d", post.ID),
 			Name:        post.Title.Rendered,
 			Path:        "posts/" + post.Slug,
 			Format:      "html",
 			Blocks:      blocks,
-			LastChanged: modified,
+			LastChanged: itemTime("wordpress", fmt.Sprintf("post-%d", post.ID), wpTimeLayout, post.ModifiedGMT),
 			Metadata:    map[string]string{"wp_id": strconv.Itoa(post.ID)},
 		})
 	}

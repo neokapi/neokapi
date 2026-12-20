@@ -50,8 +50,9 @@ type reviewLanguagesResponse struct {
 	Allowed []string `json:"allowed"`
 	// Source is the project's source language.
 	Source string `json:"source"`
-	// Project is the project's target languages as the last push declared
-	// them.
+	// Project is the project's target languages: set when the project is
+	// created, and changed through the project settings or the update_project
+	// tool.
 	Project []string `json:"project"`
 	// PendingProject is the target languages a recipe change waiting for the
 	// next pull sets, when one waits.

@@ -24,14 +24,18 @@ type pulledItem struct{ item, locale string }
 
 // followSources writes each existing translation of the recipe's items into
 // locales from its source's skeleton, except those in done, which this pull
-// wrote already. It returns the files it wrote.
-func (c *Connector) followSources(ctx context.Context, services *pullServices, locales []string, done map[pulledItem]bool) (int, []error) {
+// wrote already, and those of collections a pull limited to only leaves out.
+// It returns the files it wrote.
+func (c *Connector) followSources(ctx context.Context, services *pullServices, locales []string, done map[pulledItem]bool, only map[string]bool) (int, []error) {
 	if c.app == nil {
 		return 0, nil
 	}
 	written := 0
 	var errs []error
 	for _, item := range c.contentPaths() {
+		if !c.pullsItem(only, item) {
+			continue
+		}
 		for _, loc := range locales {
 			if done[pulledItem{item, loc}] {
 				continue

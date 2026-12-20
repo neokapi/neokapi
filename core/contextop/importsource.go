@@ -129,6 +129,14 @@ func (r Record) VoiceWrite() bool {
 		strings.HasPrefix(r.Subject.Text, "voice profile ")
 }
 
+// Provenance reports a record of where context came from: an import of a
+// context file, or an observation that carries an ImportSource, such as the
+// note a pull records when a workspace's terminology arrives. It states no
+// rule of its own, so no reader offers it as a suggestion to keep.
+func (r Record) Provenance() bool {
+	return r.Kind == KindImport || r.Import != nil
+}
+
 // Bulk reports an operation that records a whole source at once: an import
 // of a context file, or a whole voice-profile write. Such an operation states
 // no rule of its own to keep or reject; a person reviews the items it brought

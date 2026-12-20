@@ -98,6 +98,8 @@ function noticeText(kind: DecisionNotice["kind"]): string {
       );
     case "held":
       return t("Your correction is saved and waits for another reviewer.");
+    case "self_reviewed":
+      return t("Recorded as your self-review. Another member approves it next.");
     case "refused":
       return t("The server did not accept a decision.");
   }

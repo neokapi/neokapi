@@ -306,6 +306,7 @@ block_history.change_type text NOT NULL
 block_history.coded_text text NOT NULL DEFAULT ''::text
 block_history.correlation_id text NOT NULL DEFAULT ''::text
 block_history.created_at timestamp with time zone NOT NULL DEFAULT now()
+block_history.directed boolean NOT NULL DEFAULT false
 block_history.directed_by text NOT NULL DEFAULT ''::text
 block_history.edit_reason text NOT NULL DEFAULT ''::text
 block_history.id bigint NOT NULL DEFAULT nextval('block_history_id_seq'::regclass)
@@ -374,6 +375,16 @@ channel_alias_proposals.proposed_channel text NOT NULL
 channel_alias_proposals.status text NOT NULL DEFAULT 'proposed'::text
 channel_alias_proposals.updated_at timestamp with time zone NOT NULL DEFAULT now()
 channel_alias_proposals.workspace_id text NOT NULL
+check_redrafts.basis text NOT NULL
+check_redrafts.failed_check text NOT NULL DEFAULT ''::text
+check_redrafts.item_name text NOT NULL
+check_redrafts.message text NOT NULL DEFAULT ''::text
+check_redrafts.project_id text NOT NULL
+check_redrafts.state text NOT NULL
+check_redrafts.stream text NOT NULL DEFAULT 'main'::text
+check_redrafts.unit text NOT NULL
+check_redrafts.updated_at timestamp with time zone NOT NULL DEFAULT now()
+check_redrafts.variant text NOT NULL
 collections.connector_config text NOT NULL DEFAULT '{}'::text
 collections.context text NOT NULL DEFAULT '{}'::text
 collections.context_hash text NOT NULL DEFAULT ''::text
@@ -576,6 +587,7 @@ dnt_entries.project_id text NOT NULL
 dnt_entries.source text NOT NULL DEFAULT ''::text
 dnt_entries.text text NOT NULL
 edition_writers.author text NOT NULL
+edition_writers.directed boolean NOT NULL DEFAULT false
 edition_writers.item_name text NOT NULL
 edition_writers.origin text NOT NULL DEFAULT ''::text
 edition_writers.project_id text NOT NULL
@@ -1371,6 +1383,7 @@ translation_jobs.push_id text NOT NULL DEFAULT ''::text
 translation_jobs.redraft_block text NOT NULL DEFAULT ''::text
 translation_jobs.redraft_cleared boolean NOT NULL DEFAULT false
 translation_jobs.redraft_edition text NOT NULL DEFAULT ''::text
+translation_jobs.resent_at timestamp with time zone NULL
 translation_jobs.status text NOT NULL DEFAULT 'queued'::text
 translation_jobs.step_id text NOT NULL DEFAULT ''::text
 translation_jobs.stream text NOT NULL DEFAULT ''::text
@@ -1729,6 +1742,8 @@ blocks blocks_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) O
 change_log change_log_pkey PRIMARY KEY (seq)
 change_log_archive change_log_archive_pkey PRIMARY KEY (seq)
 channel_alias_proposals channel_alias_proposals_pkey PRIMARY KEY (workspace_id, profile, proposed_channel, existing_channel)
+check_redrafts check_redrafts_pkey PRIMARY KEY (project_id, stream, item_name, unit, variant, basis)
+check_redrafts check_redrafts_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 collections collections_pkey PRIMARY KEY (project_id, id)
 collections collections_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 connector_configs connector_configs_pkey PRIMARY KEY (workspace_id, id)
@@ -2272,6 +2287,7 @@ CREATE UNIQUE INDEX blocks_pkey ON public.blocks USING btree (project_id, stream
 CREATE UNIQUE INDEX change_log_archive_pkey ON public.change_log_archive USING btree (seq)
 CREATE UNIQUE INDEX change_log_pkey ON public.change_log USING btree (seq)
 CREATE UNIQUE INDEX channel_alias_proposals_pkey ON public.channel_alias_proposals USING btree (workspace_id, profile, proposed_channel, existing_channel)
+CREATE UNIQUE INDEX check_redrafts_pkey ON public.check_redrafts USING btree (project_id, stream, item_name, unit, variant, basis)
 CREATE UNIQUE INDEX collections_pkey ON public.collections USING btree (project_id, id)
 CREATE UNIQUE INDEX connector_configs_pkey ON public.connector_configs USING btree (workspace_id, id)
 CREATE UNIQUE INDEX connector_deliveries_pkey ON public.connector_deliveries USING btree (id)

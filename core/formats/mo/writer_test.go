@@ -141,3 +141,16 @@ func TestWriter_DeterministicOutput(t *testing.T) {
 	second := write(t, "fr-FR", blocks...)
 	assert.Equal(t, first, second)
 }
+
+// A block whose text holds an inline code, as a PO entry read with the code
+// finder does, writes the code's data in both the msgid and the msgstr: a
+// program looks up "Hello %s", never "Hello ".
+func TestWriter_WritesInlineCodes(t *testing.T) {
+	ph := model.PhR(model.PlaceholderRun{ID: "1", Type: "printf", Data: "%s"})
+	b := model.NewRunsBlock("tu1", []model.Run{model.TextR("Hello "), ph, model.TextR("!")})
+	b.Name = "greet"
+	b.SetTargetRuns("fr-FR", []model.Run{model.TextR("Bonjour "), ph, model.TextR(" !")})
+
+	mo := parse(t, write(t, "fr-FR", b))
+	assert.Equal(t, "Bonjour %s !", mo.GetC("Hello %s!", "greet"))
+}

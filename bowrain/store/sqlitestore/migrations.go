@@ -1744,6 +1744,37 @@ var storeMigrations = []storage.Migration{
 				ORDER BY project_id, writer`)
 		},
 	},
+	{
+		Version:     71,
+		Description: "whether the member a translation names directed it",
+		// Mirrors bowrain/store/migrations.go version 110 for block_history.
+		Revision: "1",
+		Apply: func(ctx context.Context, tx *sql.Tx) error {
+			return addMissingColumns(ctx, tx, "block_history", []string{
+				"directed BOOLEAN NOT NULL DEFAULT 0",
+			})
+		},
+	},
+	{
+		Version:     72,
+		Description: "the redrafts of translations that failed the checks",
+		SQL: `
+			-- Mirrors bowrain/store/migrations.go version 111.
+			CREATE TABLE IF NOT EXISTS check_redrafts (
+				project_id   TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+				stream       TEXT NOT NULL DEFAULT 'main',
+				item_name    TEXT NOT NULL,
+				unit         TEXT NOT NULL,
+				variant      TEXT NOT NULL,
+				basis        TEXT NOT NULL,
+				state        TEXT NOT NULL,
+				failed_check TEXT NOT NULL DEFAULT '',
+				message      TEXT NOT NULL DEFAULT '',
+				updated_at   TEXT NOT NULL DEFAULT (datetime('now')),
+				PRIMARY KEY (project_id, stream, item_name, unit, variant, basis)
+			);
+		`,
+	},
 }
 
 // addMissingColumns adds each column definition to table unless the table

@@ -37,6 +37,8 @@ export function statusText(e: LoggedDecision, online: boolean): string {
       switch (e.result?.outcome) {
         case "held":
           return t("Waits for a second reviewer");
+        case "self_reviewed":
+          return t("Self-reviewed. Waits for another member");
         case "stale":
           return t("The text changed first");
         case "partial":

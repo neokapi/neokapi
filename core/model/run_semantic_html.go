@@ -165,23 +165,9 @@ func appendRunsSemanticHTML(buf *strings.Builder, runs []Run, reg *VocabularyReg
 		case r.Sub != nil:
 			buf.WriteString(r.Sub.Equiv)
 		case r.Plural != nil:
-			if form, ok := r.Plural.Forms[PluralOther]; ok {
-				appendRunsSemanticHTML(buf, form, reg)
-				continue
-			}
-			for _, form := range r.Plural.Forms {
-				appendRunsSemanticHTML(buf, form, reg)
-				break
-			}
+			appendRunsSemanticHTML(buf, r.Plural.DefaultForm(), reg)
 		case r.Select != nil:
-			if form, ok := r.Select.Cases["other"]; ok {
-				appendRunsSemanticHTML(buf, form, reg)
-				continue
-			}
-			for _, form := range r.Select.Cases {
-				appendRunsSemanticHTML(buf, form, reg)
-				break
-			}
+			appendRunsSemanticHTML(buf, r.Select.DefaultCase(), reg)
 		}
 	}
 }
