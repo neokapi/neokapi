@@ -30,6 +30,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -233,6 +234,12 @@ func (b *recipeBasis) guards(path string) bool {
 type Defaults struct {
 	SourceLanguage  model.LocaleID   `yaml:"source_language,omitempty" json:"source_language,omitempty"`
 	TargetLanguages []model.LocaleID `yaml:"target_languages,omitempty" json:"target_languages,omitempty"`
+
+	// FrozenLanguages are languages the project no longer drafts but still
+	// publishes. Nothing is converged or drafted for them, and the translations
+	// a venue already holds stay in its delivery bundle, under that language's
+	// delivery bar. A language is either a target or frozen, never both.
+	FrozenLanguages []model.LocaleID `yaml:"frozen_languages,omitempty" json:"frozen_languages,omitempty"`
 
 	// Flow names the project's default flow: the one `kapi run` (with no flow
 	// argument) executes to bring the project's content up to date across every
@@ -1079,6 +1086,39 @@ func (item *ContentItem) ResolvedTargetLanguages(coll *Collection, defaults Defa
 // alone. A locale that will not parse is left as written: validateLocales has
 // already refused a recipe holding one, and a lookup that misses is a better
 // answer here than a panic.
+// validateFrozenLanguages refuses a frozen language that is also a target
+// language or the source language, or that is listed twice.
+func (d Defaults) validateFrozenLanguages() error {
+	seen := map[model.LocaleID]bool{}
+	for _, l := range normalizeLocales(d.TargetLanguages) {
+		seen[l] = true
+	}
+	src := locale.Normalize(d.SourceLanguage)
+	for _, l := range normalizeLocales(d.FrozenLanguages) {
+		switch {
+		case l == "":
+			return errors.New("defaults.frozen_languages: an entry is empty")
+		case l == src:
+			return fmt.Errorf("defaults.frozen_languages: %s is the source language", l)
+		case seen[l]:
+			return fmt.Errorf("defaults.frozen_languages: %s is also a target language or listed twice. A language is either drafted (target_languages) or frozen, not both", l)
+		}
+		seen[l] = true
+	}
+	return nil
+}
+
+// ResolvedFrozenLanguages returns defaults.frozen_languages normalized and
+// sorted, nil when the recipe declares none.
+func (d Defaults) ResolvedFrozenLanguages() []model.LocaleID {
+	if len(d.FrozenLanguages) == 0 {
+		return nil
+	}
+	out := normalizeLocales(d.FrozenLanguages)
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
 func normalizeLocales(in []model.LocaleID) []model.LocaleID {
 	if len(in) == 0 {
 		return in
@@ -1595,6 +1635,9 @@ func (p *KapiProject) validate(opts LoadOptions) error {
 		return err
 	}
 	if err := p.validateSurfaces(); err != nil {
+		return err
+	}
+	if err := p.Defaults.validateFrozenLanguages(); err != nil {
 		return err
 	}
 	if _, known := model.ResolveTranslateAfter(p.Defaults.TranslateAfter); !known {

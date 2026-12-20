@@ -65,7 +65,7 @@ func (s *Server) resolveCaller(ctx context.Context, who caller, workspaceID, pro
 		if err != nil {
 			return principal.Principal{}, err
 		}
-		req.TokenID, req.Scopes, req.ScopesRead = t.ID, t.Scopes, true
+		req.TokenID, req.Scopes, req.ScopesRead, req.TokenWorkspace = t.ID, t.Scopes, true, t.WorkspaceID
 		if t.IsTool() {
 			req.Tool = t.ToolName
 		}

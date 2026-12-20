@@ -246,7 +246,7 @@ func (s *Server) HandleGetCollection(c *echo.Context) error {
 
 	coll, err := s.ContentStore.GetCollection(c.Request().Context(), pid, cid)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "collection")
 	}
 
 	return c.JSON(http.StatusOK, collectionToResponse(coll))
@@ -268,7 +268,7 @@ func (s *Server) HandleUpdateCollection(c *echo.Context) error {
 
 	coll, err := s.ContentStore.GetCollection(ctx, pid, cid)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "collection")
 	}
 	if refused, rerr := guardRecipeOwned(c, coll); refused {
 		return rerr
@@ -349,7 +349,7 @@ func (s *Server) HandleUploadToCollection(c *echo.Context) error {
 	// whole project is bound to a source connector (kapi push / GitHub App).
 	coll, err := s.ContentStore.GetCollection(ctx, pid, cid)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "collection")
 	}
 	// Ownership first: for a recipe-owned collection the recipe is the more
 	// precise authority to name, whatever the project's connector binding says.

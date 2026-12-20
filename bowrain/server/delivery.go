@@ -11,6 +11,7 @@ import (
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/delivery"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/host/venue/bundle"
@@ -155,7 +156,7 @@ func (s *Server) HandleListDeliveryBars(c *echo.Context) error {
 		return serverErr(c, err)
 	}
 	var locales []string
-	for _, l := range proj.TargetLanguages {
+	for _, l := range platstore.PublishedLanguages(proj) {
 		locales = append(locales, string(l))
 	}
 	bars, err := s.DeliveryBars.Current(ctx, proj.ID, locales)

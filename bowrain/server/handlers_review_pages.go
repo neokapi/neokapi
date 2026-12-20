@@ -49,6 +49,9 @@ type reviewDeckPagesResponse struct {
 // it answers the pages the involvement asks a reviewer to read: the sample
 // in a collection under context (see interfaceSample), every page elsewhere.
 func (s *Server) HandleGetReviewDeckPages(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
 	}

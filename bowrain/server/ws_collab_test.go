@@ -11,6 +11,8 @@ import (
 	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 )
 
 func TestCollabHub_GetOrCreateRoom(t *testing.T) {
@@ -100,6 +102,7 @@ func TestCollabWebSocket_RelayMessages(t *testing.T) {
 			// Inject auth context for test.
 			c.Set("user_id", c.Request().Header.Get("X-Test-User-ID"))
 			c.Set("user_name", c.Request().Header.Get("X-Test-User-Name"))
+			setCallerPermissions(c, platauth.PermViewContent)
 			return next(c)
 		}
 	})
@@ -141,7 +144,7 @@ func TestCollabWebSocket_RelayMessages(t *testing.T) {
 
 	// Wait until the server has actually registered both clients in the room.
 	// websocket.Dial returns as soon as the handshake completes (server-side,
-	// when websocket.Accept returns) — but the handler adds the client to the
+	// when websocket.Accept returns), but the handler adds the client to the
 	// room only afterwards. A fixed sleep races that registration: if conn1
 	// writes before conn2 is in the room, the broadcast fan-out skips conn2 and
 	// its Read blocks until the read deadline, failing the test intermittently.
