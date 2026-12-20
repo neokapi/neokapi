@@ -62,6 +62,9 @@ type SyncRunConstraints struct {
 // SyncTextRun carries a plain-text span on the sync wire.
 type SyncTextRun struct {
 	Text string `json:"text"`
+	// NoTranslate marks text kept as written, such as a code span's contents
+	// (model.TextRun.NoTranslate).
+	NoTranslate bool `json:"noTranslate,omitempty"`
 }
 
 // SyncPlaceholderRun is a non-paired inline code (model.PlaceholderRun) on the sync wire.

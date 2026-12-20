@@ -412,7 +412,7 @@ func (s *Server) HandleRemoveChangeSetOp(c *echo.Context) error {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "seq must be an integer"})
 	}
 	if err := s.KnowledgeStore.RemoveOp(c.Request().Context(), wsID, cs.ID, seq); err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "change-set op")
 	}
 	return c.NoContent(http.StatusNoContent)
 }
@@ -1057,7 +1057,7 @@ func (s *Server) HandleTrialFindings(c *echo.Context) error {
 func (s *Server) getChangeSetOr404(c *echo.Context, wsID, id string) (*knowledge.ChangeSet, error) {
 	cs, err := s.KnowledgeStore.GetChangeSet(c.Request().Context(), wsID, id)
 	if err != nil {
-		return nil, c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return nil, notFoundOr(c, err, "change set")
 	}
 	return cs, nil
 }
