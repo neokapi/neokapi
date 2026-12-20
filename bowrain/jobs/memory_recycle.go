@@ -219,7 +219,8 @@ func narrow(matches []memory.Match, text, placeholderText string, sourceLocale, 
 }
 
 // hasLocaleTarget reports whether the block carries a non-empty target for the
-// locale (any variant tone/channel under that locale counts).
+// locale (any variant tone/channel under that locale counts). A target whose
+// only run is an inline code is one, as convergence.TargetState reads it.
 func hasLocaleTarget(b *model.Block, locale model.LocaleID) bool {
 	if b == nil {
 		return false
@@ -229,7 +230,7 @@ func hasLocaleTarget(b *model.Block, locale model.LocaleID) bool {
 		if key.Locale != locale || key == auth {
 			continue
 		}
-		if len(t.Runs) > 0 && model.RunsText(t.Runs) != "" {
+		if model.RunsHaveContent(t.Runs) {
 			return true
 		}
 	}
