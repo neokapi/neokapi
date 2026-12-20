@@ -20,6 +20,9 @@ const (
 	// ReasonWorkspaceAI is told when the AI provider the workspace configured
 	// refused the work (FailureWorkspaceAI).
 	ReasonWorkspaceAI = "The AI provider configured for this workspace refused the request. Check its key, quota and model in the workspace's AI settings."
+	// ReasonNeedsCredits is told when the workspace ran out of credits during
+	// the work (FailureNeedsCredits).
+	ReasonNeedsCredits = "This workspace is out of credits. What was drafted is kept, and the rest continues when credits are added."
 )
 
 // PublicReason is the reason a failure is given to the people waiting on the
@@ -40,6 +43,8 @@ func PublicReason(class FailureClass, msg string) string {
 		return ReasonAIError
 	case FailureWorkspaceAI:
 		return ReasonWorkspaceAI
+	case FailureNeedsCredits:
+		return ReasonNeedsCredits
 	}
 	return msg
 }
