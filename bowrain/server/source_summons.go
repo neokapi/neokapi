@@ -2,6 +2,8 @@ package server
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"log/slog"
 	"strings"
 
@@ -85,13 +87,21 @@ func (s *Server) sourceOwners(ctx context.Context, proj *platstore.Project) []st
 // projectPermissionsFor resolves one user's effective permissions on a project
 // the way ProjectAccessMiddleware does: an explicit project membership (or
 // group role binding) decides, and only when the user has neither does the
-// workspace role — with its per-workspace override — stand in.
+// workspace role — with its per-workspace override — stand in. When the
+// project membership cannot be read the user holds nothing, so the summons
+// reaches no one a project role may have narrowed.
 func (s *Server) projectPermissionsFor(ctx context.Context, proj *platstore.Project, userID string, wsRole platauth.Role) platauth.Permission {
 	if userID == "" {
 		return 0
 	}
-	if resolved, err := s.AuthStore.ResolveProjectPermissions(ctx, proj.ID, userID); err == nil && resolved != nil {
+	resolved, err := s.AuthStore.ResolveProjectPermissions(ctx, proj.ID, userID)
+	switch {
+	case err == nil && resolved != nil:
 		return resolved.Permissions
+	case err != nil && !errors.Is(err, sql.ErrNoRows):
+		slog.WarnContext(ctx, "source summons: cannot read the project membership; the member is not told",
+			"project", proj.ID, "user_id", userID, "error", err)
+		return 0
 	}
 	return s.workspaceRolePermissions(ctx, proj.WorkspaceID, wsRole)
 }

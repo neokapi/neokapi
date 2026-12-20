@@ -265,6 +265,10 @@ type AssetStore interface {
 	StoreAssetVariant(ctx context.Context, projectID string, variant *venue.AssetVariant) error
 	GetAssetVariant(ctx context.Context, projectID, assetID, locale string) (*venue.AssetVariant, error)
 	ListAssetVariants(ctx context.Context, projectID, assetID string) ([]*venue.AssetVariant, error)
+
+	// WorkspaceHoldsBlob reports whether an asset or an asset variant of a
+	// project of the workspace, in any stream, names blobKey.
+	WorkspaceHoldsBlob(ctx context.Context, workspaceID, blobKey string) (bool, error)
 }
 
 // ContentStore is the primary persistence interface for localization content,
@@ -308,6 +312,10 @@ type PushApplier interface {
 	SetBlockOrder(ctx context.Context, projectID, stream, itemName string, keys []string) error
 	PruneItemBlocks(ctx context.Context, projectID, stream, itemName string, keep []string) (int, error)
 	UpsertUnitDecisions(ctx context.Context, projectID, stream string, decisions []venue.UnitDecision) (int, error)
+	// RecordPushedDecisions is UpsertUnitDecisions for the records a push
+	// carried. It also returns, for each record it wrote, the verdict time
+	// the record holds after the write, which the push reports back.
+	RecordPushedDecisions(ctx context.Context, projectID, stream string, decisions []venue.UnitDecision) (int, []venue.VerdictTime, error)
 	ListUnitDecisions(ctx context.Context, projectID, stream string) ([]venue.UnitDecision, error)
 	// RejectedDecisions reads the stream's rejection records, on the push's
 	// transaction. A push that approves a translation without a record of
@@ -326,6 +334,18 @@ type PushApplier interface {
 	// the block history row this push wrote for it. It returns how many writes
 	// it recorded.
 	RecordEditionWrites(ctx context.Context, projectID, stream, author string, writes []venue.EditionWrite) (int, error)
+	// WritersOf reads who the venue records writing each translation of the
+	// items by hand, before a push stores, prunes or retires any of them, so
+	// CreditMovedWriters sees the writers of wording the push removes.
+	WritersOf(ctx context.Context, projectID, stream string, items []string) ([]RecordedWriter, error)
+	// CreditMovedWriters credits the people who wrote a translation's wording
+	// by hand at another path of the project, once the push has stored its
+	// blocks and before it records its edition writes (translation_credits).
+	// touched names every translation the push stored or wrote, and before is
+	// WritersOf over every item the push stores, prunes or retires, read
+	// before it wrote any. The credits follow from what the store holds,
+	// never from what the push declared.
+	CreditMovedWriters(ctx context.Context, projectID, stream, pusher string, touched []TranslationRef, before []RecordedWriter) error
 	// RecordDirector names member as answering for every translation this
 	// push brought in that no person is recorded writing by hand: the block
 	// history rows the push wrote for a new translation revision. A revision
@@ -345,6 +365,7 @@ type PushApplier interface {
 	UnitDecisionsOf(ctx context.Context, projectID, stream string, units []ItemUnit) ([]venue.UnitDecision, error)
 	EditionWriters(ctx context.Context, projectID, stream string, items []string) ([]EditionWriter, error)
 	LastTargetAuthors(ctx context.Context, projectID, stream string, blockIDs, locales []string) (map[TargetRef]string, error)
+	TargetCredits(ctx context.Context, projectID, stream string, blockIDs, locales []string) (map[TargetRef]TargetCredit, error)
 
 	GetCollectionByName(ctx context.Context, projectID, name, stream string) (*Collection, error)
 	GetDefaultCollection(ctx context.Context, projectID string) (*Collection, error)

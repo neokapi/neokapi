@@ -417,6 +417,8 @@ context_assignments.assigned_by text NOT NULL DEFAULT ''::text
 context_assignments.assignee text NOT NULL
 context_assignments.project_id text NOT NULL
 context_assignments.suggestion_id text NOT NULL
+context_claim_redeemers.project_id text NOT NULL
+context_claim_redeemers.user_id text NOT NULL
 context_objects.data bytea NOT NULL
 context_objects.name text NOT NULL
 context_objects.project_id text NOT NULL
@@ -469,6 +471,10 @@ context_sessions.project_id text NOT NULL
 context_sessions.reach jsonb NOT NULL DEFAULT '{}'::jsonb
 context_sessions.started_at timestamp with time zone NOT NULL DEFAULT now()
 context_sessions.user_id text NOT NULL
+context_writers.holder_claim text NOT NULL DEFAULT ''::text
+context_writers.holder_user text NOT NULL DEFAULT ''::text
+context_writers.project_id text NOT NULL
+context_writers.writer text NOT NULL
 convergence_activity.at text NOT NULL
 convergence_activity.data text NOT NULL DEFAULT ''::text
 convergence_activity.id text NOT NULL
@@ -1338,6 +1344,13 @@ tm_variants.plain text NOT NULL
 tm_variants.search_tsv tsvector NULL
 tm_variants.struct_key text NOT NULL
 tm_variants.workspace_id text NOT NULL
+translation_credits.author text NOT NULL
+translation_credits.block_id text NOT NULL
+translation_credits.created_at timestamp with time zone NOT NULL DEFAULT now()
+translation_credits.project_id text NOT NULL
+translation_credits.revision text NOT NULL
+translation_credits.stream text NOT NULL DEFAULT 'main'::text
+translation_credits.variant text NOT NULL
 translation_jobs.attempts integer NOT NULL DEFAULT 0
 translation_jobs.claim_epoch bigint NOT NULL DEFAULT 0
 translation_jobs.created_at timestamp with time zone NOT NULL DEFAULT now()
@@ -1720,6 +1733,8 @@ connector_configs connector_configs_pkey PRIMARY KEY (workspace_id, id)
 connector_deliveries connector_deliveries_pkey PRIMARY KEY (id)
 context_assignments context_assignments_pkey PRIMARY KEY (project_id, suggestion_id)
 context_assignments context_assignments_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+context_claim_redeemers context_claim_redeemers_pkey PRIMARY KEY (project_id)
+context_claim_redeemers context_claim_redeemers_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 context_objects context_objects_pkey PRIMARY KEY (project_id, name)
 context_objects context_objects_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 context_reach context_reach_pkey PRIMARY KEY (project_id, stream, item_kind, item_profile, item_id)
@@ -1731,6 +1746,8 @@ context_session_holds context_session_holds_project_id_fkey FOREIGN KEY (project
 context_session_holds context_session_holds_session_id_fkey FOREIGN KEY (session_id) REFERENCES context_sessions(id) ON DELETE CASCADE
 context_sessions context_sessions_pkey PRIMARY KEY (id)
 context_sessions context_sessions_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+context_writers context_writers_pkey PRIMARY KEY (project_id, writer)
+context_writers context_writers_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 convergence_activity convergence_activity_pkey PRIMARY KEY (id)
 convergence_activity convergence_activity_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 convergence_run_events convergence_run_events_pkey PRIMARY KEY (run_id, seq)
@@ -1897,6 +1914,8 @@ tm_import_sessions tm_import_sessions_pkey PRIMARY KEY (workspace_id, id)
 tm_schema_migrations tm_schema_migrations_pkey PRIMARY KEY (version)
 tm_variants tm_variants_pkey PRIMARY KEY (workspace_id, entry_id, locale)
 tm_variants tm_variants_workspace_id_entry_id_fkey FOREIGN KEY (workspace_id, entry_id) REFERENCES tm_entries(workspace_id, id) ON DELETE CASCADE
+translation_credits translation_credits_pkey PRIMARY KEY (project_id, stream, block_id, variant, revision, author)
+translation_credits translation_credits_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 translation_jobs translation_jobs_pkey PRIMARY KEY (id)
 translations translations_pkey PRIMARY KEY (project_id, stream, block_id, locale)
 translations translations_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
@@ -2255,12 +2274,14 @@ CREATE UNIQUE INDEX collections_pkey ON public.collections USING btree (project_
 CREATE UNIQUE INDEX connector_configs_pkey ON public.connector_configs USING btree (workspace_id, id)
 CREATE UNIQUE INDEX connector_deliveries_pkey ON public.connector_deliveries USING btree (id)
 CREATE UNIQUE INDEX context_assignments_pkey ON public.context_assignments USING btree (project_id, suggestion_id)
+CREATE UNIQUE INDEX context_claim_redeemers_pkey ON public.context_claim_redeemers USING btree (project_id)
 CREATE UNIQUE INDEX context_objects_pkey ON public.context_objects USING btree (project_id, name)
 CREATE UNIQUE INDEX context_reach_pkey ON public.context_reach USING btree (project_id, stream, item_kind, item_profile, item_id)
 CREATE UNIQUE INDEX context_scan_jobs_pkey ON public.context_scan_jobs USING btree (id)
 CREATE UNIQUE INDEX context_scan_schema_migrations_pkey ON public.context_scan_schema_migrations USING btree (version)
 CREATE UNIQUE INDEX context_session_holds_pkey ON public.context_session_holds USING btree (project_id, item_kind, item_profile, item_id)
 CREATE UNIQUE INDEX context_sessions_pkey ON public.context_sessions USING btree (id)
+CREATE UNIQUE INDEX context_writers_pkey ON public.context_writers USING btree (project_id, writer)
 CREATE UNIQUE INDEX convergence_activity_pkey ON public.convergence_activity USING btree (id)
 CREATE UNIQUE INDEX convergence_run_events_pkey ON public.convergence_run_events USING btree (run_id, seq)
 CREATE UNIQUE INDEX convergence_runs_pkey ON public.convergence_runs USING btree (id)
@@ -2388,6 +2409,7 @@ CREATE UNIQUE INDEX tm_entry_origins_pkey ON public.tm_entry_origins USING btree
 CREATE UNIQUE INDEX tm_import_sessions_pkey ON public.tm_import_sessions USING btree (workspace_id, id)
 CREATE UNIQUE INDEX tm_schema_migrations_pkey ON public.tm_schema_migrations USING btree (version)
 CREATE UNIQUE INDEX tm_variants_pkey ON public.tm_variants USING btree (workspace_id, entry_id, locale)
+CREATE UNIQUE INDEX translation_credits_pkey ON public.translation_credits USING btree (project_id, stream, block_id, variant, revision, author)
 CREATE UNIQUE INDEX translation_jobs_pkey ON public.translation_jobs USING btree (id)
 CREATE UNIQUE INDEX translations_p0_pkey ON public.translations_p0 USING btree (project_id, stream, block_id, locale)
 CREATE UNIQUE INDEX translations_p1_pkey ON public.translations_p1 USING btree (project_id, stream, block_id, locale)

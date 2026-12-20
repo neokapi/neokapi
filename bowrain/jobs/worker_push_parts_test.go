@@ -133,7 +133,7 @@ func (e *partsEnv) stagePush(t *testing.T, jobID, first string, parts map[string
 	data, err := proto.Marshal(chunk)
 	require.NoError(t, err)
 	sum := sha256.Sum256(data)
-	_, err = e.deps.BlobStore.Upload(ctx, data, corestorage.UploadOptions{})
+	_, err = stageChunk(t, ctx, e.deps, e.project, data)
 	require.NoError(t, err)
 
 	manifest := map[string]any{

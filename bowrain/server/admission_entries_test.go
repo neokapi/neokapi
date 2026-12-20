@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -28,7 +29,7 @@ func matrixEntries() []matrixEntry {
 	pushPerm := contextObjectPushPermission
 	both := []matrixBackend{backendPostgres, backendSQLite}
 	pg := []matrixBackend{backendPostgres}
-	return slices.Concat(serverEntries(both, pg, pushPerm), pushCommitEntries(), routeEntries(), systemEntries(), localEntries())
+	return slices.Concat(serverEntries(both, pg, pushPerm), conceptEntries(), pushCommitEntries(), routeEntries(), systemEntries(), localEntries())
 }
 
 // serverEntries are the context object push and the terms, voice and pinned
@@ -100,12 +101,14 @@ func (env *matrixEnv) cellSuffix() string {
 	return strconv.Itoa(env.seq)
 }
 
-// pushedWriter is the writer a principal names its segment under.
+// pushedWriter is the writer a principal names its segment under: one of
+// its own, as each person pushes from a workspace of their own and the server
+// refuses a writer id another account holds.
 func pushedWriter(p principalKind) string {
 	if p == pForgedSegment {
 		return termslog.Writer
 	}
-	return "mxkapi"
+	return "mx" + strings.ReplaceAll(string(p), "-", "")
 }
 
 // pushCell pushes a cell's operation as its principal into a project, or for

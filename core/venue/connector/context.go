@@ -1,0 +1,135 @@
+package connector
+
+import (
+	"fmt"
+	"io"
+
+	"github.com/neokapi/neokapi/core/termtext"
+)
+
+// ContextExchange is what a pull, a push or an up did with the project's
+// context: the rules, notes and decisions its members share through the
+// venue. Each field is set only when it applies, so a reader tells "nothing
+// to send" (Sent is 0) from "the send failed" (SendError).
+type ContextExchange struct {
+	// Read counts the operations read from the venue that this machine did
+	// not hold.
+	Read int `json:"read"`
+	// Sent counts the operations this machine recorded that the venue took.
+	Sent int `json:"sent"`
+	// Skipped says why the command exchanged no context, such as a project
+	// that is in no workspace.
+	Skipped string `json:"skipped,omitempty"`
+	// NotRead says why the venue's context could not be read. The command
+	// went on with the context this machine read last.
+	NotRead string `json:"not_read,omitempty"`
+	// SendError says why the context recorded here was not sent. It stays on
+	// this machine, and the next push or up sends it.
+	SendError string `json:"send_error,omitempty"`
+	// Conflicts lists the concepts this checkout and another member both
+	// changed, neither having seen the other's change.
+	Conflicts []ContextConflict `json:"conflicts,omitempty"`
+	// RulesFiles lists the project's rules files the command rewrote from
+	// the context it read. A change made to one by hand is replaced.
+	RulesFiles []RulesFileChange `json:"rules_files,omitempty"`
+	// RulesFilesError says why the rules files could not be refreshed.
+	RulesFilesError string `json:"rules_files_error,omitempty"`
+}
+
+// ContextConflict is a concept two members changed at the same time.
+type ContextConflict struct {
+	// Concept names the concept: a term of it, or its id.
+	Concept string `json:"concept"`
+	// Kept is the change that stands, the later one: "yours" or "theirs".
+	Kept string `json:"kept"`
+}
+
+// The values of ContextConflict.Kept.
+const (
+	KeptYours  = "yours"
+	KeptTheirs = "theirs"
+)
+
+// RulesFileChange is a rules file the command created, rewrote or removed.
+type RulesFileChange struct {
+	// Path is project-relative and slash-separated.
+	Path   string `json:"path"`
+	Action string `json:"action"`
+}
+
+// The longest a field of a context report is printed, in characters. A
+// reason can quote the venue's answer and a conflict names a term another
+// member wrote.
+const (
+	contextReasonLimit  = 400
+	contextConceptLimit = 120
+	contextPathLimit    = 200
+)
+
+// Plain returns the report with every text in it made plain
+// (termtext.Plain), for a caller that shows it to a person.
+func (c ContextExchange) Plain() ContextExchange {
+	c.Skipped = termtext.Plain(c.Skipped, contextReasonLimit)
+	c.NotRead = termtext.Plain(c.NotRead, contextReasonLimit)
+	c.SendError = termtext.Plain(c.SendError, contextReasonLimit)
+	c.RulesFilesError = termtext.Plain(c.RulesFilesError, contextReasonLimit)
+	conflicts := make([]ContextConflict, 0, len(c.Conflicts))
+	for _, x := range c.Conflicts {
+		conflicts = append(conflicts, ContextConflict{Concept: termtext.Plain(x.Concept, contextConceptLimit), Kept: termtext.Plain(x.Kept, contextConceptLimit)})
+	}
+	files := make([]RulesFileChange, 0, len(c.RulesFiles))
+	for _, f := range c.RulesFiles {
+		files = append(files, RulesFileChange{Path: termtext.Plain(f.Path, contextPathLimit), Action: termtext.Plain(f.Action, contextPathLimit)})
+	}
+	c.Conflicts, c.RulesFiles = conflicts, files
+	return c
+}
+
+// WriteContext reports an exchange, one line for each thing that happened.
+// It writes nothing for nil, and nothing when the venue had nothing new and
+// this machine had nothing to send.
+func WriteContext(w io.Writer, exchange *ContextExchange) {
+	if exchange == nil {
+		return
+	}
+	c := exchange.Plain()
+	if c.Skipped != "" {
+		fmt.Fprintf(w, "Project context not exchanged: %s\n", c.Skipped)
+	}
+	if c.NotRead != "" {
+		fmt.Fprintf(w, "Project context not read: %s\nkapi uses the context this machine read last.\n", c.NotRead)
+	}
+	if c.Read > 0 {
+		fmt.Fprintf(w, "Read %s of the project's context\n", operations(c.Read))
+	}
+	for _, x := range c.Conflicts {
+		if x.Kept == KeptYours {
+			fmt.Fprintf(w, "You and another member both changed the term %q. Your change is later, so it stands.\n", x.Concept)
+			continue
+		}
+		fmt.Fprintf(w, "You and another member both changed the term %q. Their change is later, so it stands. Check the term and change it again if yours is right.\n", x.Concept)
+	}
+	if c.Sent > 0 {
+		fmt.Fprintf(w, "Sent %s of the project's context\n", operations(c.Sent))
+	}
+	if c.SendError != "" {
+		fmt.Fprintf(w, "Project context not sent: %s\nIt stays on this machine, and the next kapi push or kapi up sends it.\n", c.SendError)
+	}
+	if len(c.RulesFiles) > 0 {
+		fmt.Fprintln(w, "Rules files rewritten from the project's context (a change made to one by hand is replaced):")
+		for _, f := range c.RulesFiles {
+			fmt.Fprintf(w, "  %s (%s)\n", f.Path, f.Action)
+		}
+	}
+	if c.RulesFilesError != "" {
+		fmt.Fprintf(w, "The rules files could not be refreshed: %s\n", c.RulesFilesError)
+	}
+}
+
+// operations is a count of context operations with its noun.
+func operations(n int) string {
+	if n == 1 {
+		return "1 operation"
+	}
+	return fmt.Sprintf("%d operations", n)
+}

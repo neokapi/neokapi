@@ -3,18 +3,23 @@ package server
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
+	"errors"
 	"net/http"
 
 	"github.com/labstack/echo/v5"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/storage/blobverify"
+	"github.com/neokapi/neokapi/bowrain/storage/staging"
 	corestorage "github.com/neokapi/neokapi/core/storage"
 )
 
-// Presigned PUTs upload chunks directly to object storage. The object key is the
-// SHA-256 of the uploaded bytes. Commit verifies each chunk against its declared
-// hash and rejects a mismatch before applying content.
+// Presigned PUTs upload chunks directly to object storage. The object key is
+// the project's staging key for the SHA-256 of the uploaded bytes
+// (staging.ChunkKey), so a push sees only the chunks uploaded for its own
+// workspace. Commit verifies each chunk against its declared hash and rejects
+// a mismatch before applying content.
 
 // HandleSyncPushUploads grants presigned PUTs for a set of content hashes, and
 // says which of them the venue already holds.
@@ -30,8 +35,9 @@ import (
 // does not is told to proxy, and the server stores what it receives under the
 // hash of those bytes.
 //
-// A hash already in storage gets no URL: the object is content-addressed, so
-// re-uploading it would move the same content twice. Bytes stored under a key
+// A hash already staged for the project's workspace gets no URL: the object
+// is content-addressed, so re-uploading it would move the same content twice.
+// A chunk staged for another workspace is not held for this one. Bytes stored under a key
 // they do not hash to are found when the push is applied and removed then, so
 // the next push uploads them again.
 func (s *Server) HandleSyncPushUploads(c *echo.Context) error {
@@ -54,6 +60,10 @@ func (s *Server) HandleSyncPushUploads(c *echo.Context) error {
 	}
 
 	ctx := c.Request().Context()
+	chunkKey, err := s.chunkKeys(c)
+	if err != nil {
+		return err
+	}
 	signer, canSign := s.BlobStore.(blobverify.ChecksumUploader)
 	direct := canSign && req.Checksum == checksumSHA256
 	urls := map[string]string{}
@@ -63,14 +73,15 @@ func (s *Server) HandleSyncPushUploads(c *echo.Context) error {
 		if !isContentHash(hash) {
 			return apiErr(c, http.StatusBadRequest, "hash is not a sha256 digest: "+hash)
 		}
-		if exists, err := s.BlobStore.Exists(ctx, hash); err == nil && exists {
+		key := chunkKey(hash)
+		if exists, err := s.BlobStore.Exists(ctx, key); err == nil && exists {
 			have = append(have, hash)
 			continue
 		}
 		if !direct {
 			continue
 		}
-		url, hdr, err := signer.GenerateChecksumUploadURL(ctx, hash, corestorage.SignOptions{})
+		url, hdr, err := signer.GenerateChecksumUploadURL(ctx, key, corestorage.SignOptions{})
 		if err != nil {
 			return serverErr(c, err)
 		}
@@ -94,6 +105,29 @@ func (s *Server) HandleSyncPushUploads(c *echo.Context) error {
 		"headers":   headers,
 		"have":      have,
 	})
+}
+
+// chunkKeys returns the staging key of each chunk hash for the request's
+// project (staging.ChunkKey), from the project's workspace, so the grant, the
+// proxied upload, the commit and the worker all name the same object. It
+// answers 404 for a project the store does not hold, and returns errAnswered
+// once it has written a response.
+func (s *Server) chunkKeys(c *echo.Context) (func(hash string) string, error) {
+	if s.ContentStore == nil {
+		_ = apiErr(c, http.StatusServiceUnavailable, "store not configured")
+		return nil, errAnswered
+	}
+	pid := c.Param("id")
+	proj, err := s.ContentStore.GetProject(c.Request().Context(), pid)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		_ = serverErr(c, err)
+		return nil, errAnswered
+	}
+	if err != nil || proj == nil {
+		_ = apiErr(c, http.StatusNotFound, "project not found")
+		return nil, errAnswered
+	}
+	return func(hash string) string { return staging.ChunkKey(proj.WorkspaceID, proj.ID, hash) }, nil
 }
 
 // checksumSHA256 is the value a client sends to say it will send the checksum

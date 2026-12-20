@@ -48,8 +48,8 @@ type PushOptions struct {
 	// workspace baseline. They travel in the push and apply in its
 	// transaction; nil carries none.
 	Terms *apiclient.TermsEdits
-	// Preview pushes the content only, into the overlay stream Stream names,
-	// over main, which the venue drafts nothing in (#4487). It carries no
+	// Preview pushes the content only, into the overlay stream named by
+	// Stream, over main, which the venue drafts nothing in (#4487). It carries no
 	// declared context, governance, context ledger, terms or decisions.
 	Preview bool
 	// Origin is where a preview's overlay came from (overlay.Resolve names
@@ -130,11 +130,14 @@ type PushResult struct {
 type PullResult struct {
 	BlocksPulled    int
 	DecisionsStaged int
-	LocalesCount    int
-	FilesWritten    int
-	ItemsRetired    int
-	DryRun          bool
-	UpToDate        bool
+	// DecisionsSkipped counts the decisions the pull could not read and so
+	// did not record. The server does not offer them again.
+	DecisionsSkipped int
+	LocalesCount     int
+	FilesWritten     int
+	ItemsRetired     int
+	DryRun           bool
+	UpToDate         bool
 
 	// CollectionsObserved and GovernanceDiverged carry the context content
 	// type's pull half: how many collections the server reported, and which
@@ -231,7 +234,7 @@ func PushProject(ctx context.Context, app *host.App, proj *project.Project, conn
 		DryRun: opts.DryRun,
 	})
 	if err != nil {
-		return nil, err
+		return nil, explainRefusal(err, ledger)
 	}
 
 	// A profile the venue already holds lives there: people edit it on the
@@ -416,6 +419,7 @@ func PullWith(ctx context.Context, conn *source.Connector, opts connector.PullOp
 	pr := &PullResult{
 		BlocksPulled:         result.BlocksPulled,
 		DecisionsStaged:      result.DecisionsStaged,
+		DecisionsSkipped:     result.DecisionsSkipped,
 		LocalesCount:         result.LocalesCount,
 		FilesWritten:         result.FilesWritten,
 		ItemsRetired:         result.ItemsRetired,

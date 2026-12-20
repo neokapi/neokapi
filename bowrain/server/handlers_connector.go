@@ -19,6 +19,7 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/core/connector"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/service"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 )
@@ -391,7 +392,8 @@ func (s *Server) HandleFetch(c *echo.Context) error {
 		return err
 	}
 	connID := connectorIDFromRequest(c, req.ConnectorID)
-	items, err := s.Services.Connector.Fetch(c.Request().Context(), wsID, connID, req.ProjectID, connector.FetchOptions{
+	gate := &platstore.ImportGate{}
+	items, err := s.Services.Connector.Fetch(platstore.WithImportGate(c.Request().Context(), gate), wsID, connID, req.ProjectID, connector.FetchOptions{
 		Paths: req.Paths,
 	})
 	if refused := s.connectorRefusal(c, err); refused != nil {
@@ -406,7 +408,7 @@ func (s *Server) HandleFetch(c *echo.Context) error {
 	}
 	s.touchConnectorLastSync(c.Request().Context(), wsID, connID)
 
-	return c.JSON(http.StatusOK, map[string]int{"items_fetched": len(items)})
+	return c.JSON(http.StatusOK, FetchResponse{ItemsFetched: len(items), NotTaken: gate.Kept()})
 }
 
 func (s *Server) HandlePublish(c *echo.Context) error {
@@ -801,4 +803,12 @@ func (s *Server) authorizeTransferProject(c *echo.Context, wsID, id string) erro
 		return nil
 	}
 	return s.authorizeConnectorProject(c, wsID, id)
+}
+
+// FetchResponse is what a fetch stored: how many items, and the translations
+// it carried that the project kept its approved translation for
+// (store.ImportGate).
+type FetchResponse struct {
+	ItemsFetched int                         `json:"items_fetched"`
+	NotTaken     []platstore.KeptTranslation `json:"not_taken,omitempty"`
 }

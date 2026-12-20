@@ -72,9 +72,11 @@ func TestBlobKeys_RefuseANonDigestKeyBeforeTheStore(t *testing.T) {
 		return rec
 	}
 
-	// An asset to hang variants on, registered under a digest not stored yet.
+	// An asset to hang variants on, registered on a stored blob.
 	assets := "/api/v1/test/" + pid + "/assets/main"
-	rec := call(http.MethodPost, assets, `{"blob_key":"`+strings.Repeat("a", 64)+`","mime_type":"image/png","filename":"a.png"}`)
+	stored, err := srv.BlobStore.Upload(t.Context(), []byte("an image"), corestorage.UploadOptions{})
+	require.NoError(t, err)
+	rec := call(http.MethodPost, assets, `{"blob_key":"`+stored.Key+`","mime_type":"image/png","filename":"a.png"}`)
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 	var asset AssetResponse
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &asset))

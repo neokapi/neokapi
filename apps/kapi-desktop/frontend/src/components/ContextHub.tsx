@@ -383,7 +383,7 @@ const SECTION_COMMANDS: Partial<Record<ContextSection, string>> = {
   agent: "kapi connect",
   voice: "kapi voice show",
   history: "kapi context log",
-  share: "kapi share",
+  share: "kapi context sync",
 };
 
 /**

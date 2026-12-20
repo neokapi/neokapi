@@ -657,16 +657,14 @@ withheld values, in kept drafts too.
 
 | Recipe | Backend | `From` |
 | --- | --- | --- |
-| No `server.url` or `context:` block | `local` | `default` |
-| `server.url` and no `context:` block | `server` | `venue` |
-| `context: {backend: local}` without a connection | `local` | `recipe` |
-| `context: {backend: server}` with a project URL | `server` | `recipe` |
+| No `server.url` | `local` | `default` |
+| `server.url` | `server` | `venue` |
+| A `context:` block | refused with `project.ErrContextBlock` | |
 
-`project.ContextBackend.Validate` accepts only `backend` in the block.
-The host returns a `ContextSplitError` if a connected recipe declares a
-local backend. A server backend requires `server.url`. Opening its remote
-also requires a project in a workspace.
+Opening the server's remote also requires a project in a workspace.
 
+`kapi pull`, `kapi push` and `kapi up` exchange the context of a project on a
+server through one helper in the venue plugin.
 `kapi context sync` pulls, settles a merge when `--merged` gives one,
 and pushes (`host.App.SyncProjectContext`). `kapi context sync --status`
 reports the backend and the last known distance without contacting it. Every

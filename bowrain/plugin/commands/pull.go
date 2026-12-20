@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/neokapi/neokapi/host/venue/transfer"
-
 	"github.com/neokapi/neokapi/bowrain/plugin/commands/output"
 	"github.com/neokapi/neokapi/cli"
 	"github.com/neokapi/neokapi/core/model"
@@ -40,6 +38,13 @@ workspace's governed concepts and their relations into the project's own
 terms and records a baseline, so a later 'kapi push'
 can diff local terminology edits against it and 'kapi check --ship' gates its
 terminology offline against the same governed vocabulary.
+
+Pull first reads the project's context: the rules, notes and decisions other
+members shared through the server. It then rewrites the project's rules files
+(.kapi/rules.md and the files beside it) when the context changed them, and
+names each file it wrote. When the context cannot be read, pull says why and
+goes on with the context this machine read last. --dry-run, --at and --bundle
+read no context.
 
 Pull also reports the collections the server holds and how it governs them. It
 does not apply them: for a collection this recipe declares, kapi.yaml is the
@@ -121,16 +126,12 @@ func runPull(cmd *cobra.Command, args []string) error {
 	// explicit re-sync for stale local term checks (see `kapi status`'s
 	// terms line). The deferred conn.Close() persists the baseline.
 	if pullConceptsOnly {
-		cres, baseline, cerr := conceptPull(cmd.Context(), proj, pullDryRun)
-		if cerr != nil {
-			return cerr
-		}
-		if baseline != nil {
-			conn.SetConceptBaseline(baseline)
+		cres, err := pullConceptsInto(cmd.Context(), proj, conn, pullDryRun)
+		if err != nil {
+			return err
 		}
 		out := output.PullOutput{Stream: conn.Stream(), DryRun: pullDryRun}
 		if cres != nil {
-			conn.ObserveTermsRef(cres.TermsRef)
 			out.ConceptsPulled = cres.Concepts
 			out.ConceptRelationsPulled = cres.Relations
 		}
@@ -141,16 +142,20 @@ func runPull(cmd *cobra.Command, args []string) error {
 	for i, l := range pullLocales {
 		locales[i] = model.LocaleID(l)
 	}
-	result, err := transfer.PullWith(cmd.Context(), conn, connector.PullOptions{
+	result, err := PullProject(cmd.Context(), proj, conn, connector.PullOptions{
 		Locales: locales, Force: pullForce, DryRun: pullDryRun, LastKnown: pullLastKnown, At: pullAt, Bundle: pullBundle,
 	})
 	if err != nil {
 		return err
 	}
+	if result.ConceptsError != nil {
+		return withConflicts(result.ConceptsError, result.Context)
+	}
 
 	out := output.PullOutput{
 		BlocksPulled:         result.BlocksPulled,
 		DecisionsStaged:      result.DecisionsStaged,
+		DecisionsSkipped:     result.DecisionsSkipped,
 		LocalesCount:         result.LocalesCount,
 		FilesWritten:         result.FilesWritten,
 		ItemsRetired:         result.ItemsRetired,
@@ -164,41 +169,22 @@ func runPull(cmd *cobra.Command, args []string) error {
 		Held:                 result.Held,
 		Level:                result.Level,
 		LevelReason:          result.LevelReason,
+		Context:              result.Context,
 	}
-	// A pull that could not reach the server reports what it wrote, and
-	// nothing more is read from it: the terminology waits for the next pull
-	// that reaches it.
+	if result.Concepts != nil {
+		out.ConceptsPulled = result.Concepts.Concepts
+		out.ConceptRelationsPulled = result.Concepts.Relations
+	}
+	if err := output.Print(cmd, out); err != nil {
+		return err
+	}
+	// A pull that could not reach the server changed nothing to run the
+	// post-pull automations over.
 	if result.Level != connector.LevelLive {
-		if err := output.Print(cmd, out); err != nil {
-			return err
-		}
 		if err := connector.LevelError(result.Level, result.LevelReason, pullFailUnwritten); err != nil {
 			return err
 		}
 		return connector.UnwrittenError(result.Unwritten, pullFailUnwritten)
-	}
-
-	// Fold the workspace's governed terminology into the pull: fetch the
-	// concepts + relations into the project's bound terms (skipped silently
-	// when the project is not workspace-claimed). The baseline is recorded on the
-	// connector's in-memory cache so the single deferred conn.Close() below
-	// persists it together with the block-sync state. Writing it to disk here
-	// would be overwritten by that Close().
-	cres, baseline, cerr := conceptPull(cmd.Context(), proj, pullDryRun)
-	if cerr != nil {
-		return cerr
-	}
-	if baseline != nil {
-		conn.SetConceptBaseline(baseline)
-	}
-	if cres != nil {
-		conn.ObserveTermsRef(cres.TermsRef)
-		out.ConceptsPulled = cres.Concepts
-		out.ConceptRelationsPulled = cres.Relations
-	}
-
-	if err := output.Print(cmd, out); err != nil {
-		return err
 	}
 
 	if err := runLocalAutomations(cmd, proj, "post-pull"); err != nil {

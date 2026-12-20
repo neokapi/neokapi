@@ -145,8 +145,16 @@ func (s *PostgresAuthStore) ListGroupRoleBindings(ctx context.Context, groupID s
 		if err := rows.Scan(&b.ID, &b.GroupID, &b.WorkspaceID, &b.ProjectID, &b.RoleID, &langs, &coords, &b.CreatedAt); err != nil {
 			return nil, err
 		}
-		b.Languages = unmarshalLanguages(langs)
-		b.Coordinates = platauth.UnmarshalCoordinates(coords)
+		if b.Languages, err = parseLanguages(langs); err != nil {
+			return nil, &platauth.ScopeUnreadableError{
+				Table: "group_role_bindings", Column: "languages", ProjectID: b.ProjectID, BindingID: b.ID, Err: err,
+			}
+		}
+		if b.Coordinates, err = platauth.ParseStoredCoordinates(coords); err != nil {
+			return nil, &platauth.ScopeUnreadableError{
+				Table: "group_role_bindings", Column: "coordinates", ProjectID: b.ProjectID, BindingID: b.ID, Err: err,
+			}
+		}
 		out = append(out, &b)
 	}
 	return out, rows.Err()

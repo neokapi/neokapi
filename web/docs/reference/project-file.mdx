@@ -92,7 +92,6 @@ defaults:
 | `flows`    | map            | Named flow definitions (see [Flow Steps](#flow-steps))                                                       |
 | `flows_dir` | string        | A directory, relative to the recipe, holding one YAML file per flow (see [Flow files](#flow-files)). No default |
 | `defaults` | Defaults       | Processing defaults (see [Defaults](#defaults); source/target languages live here)                          |
-| `context`  | ContextBackend | Where the project's context is kept: `local` (the default) or a server's value (see [Context backend](#context-backend)) |
 | `ship_gate` | Gate          | A single catch-all ship gate (see [Ship gates](#ship-gates))                                                |
 | `ship_gates` | ShipGateRule[] | Scoped ship-gate rules; the most specific matching rule wins (see [Ship gates](#ship-gates))               |
 | `gates`    | map            | Named gate registry a `ship_gates` rule can reference by name (see [Ship gates](#ship-gates))               |
@@ -1072,24 +1071,17 @@ flows:
 
 The fields are in the [voice profile reference](/reference/serialization/voice-profile#term-rules).
 
-### Context backend {#context-backend}
+### Where the context is kept {#context-backend}
 
-`context:` sets where the project's context is kept, so every checkout of the
-project, on every machine, reads the same place through
-[`kapi context sync`](/kapi/context-portability#sharing-context-through-a-backend):
+The `server:` block sets where the project's context is kept. With no
+`server:` block, the context stays in the workspace on each machine. With one,
+it is kept in the project that the block connects to, and every checkout of
+the project, on every machine, reads the same place through
+[`kapi context sync`](/kapi/context-portability#sharing-context-through-a-backend),
+`kapi pull`, `kapi push` and `kapi up`.
 
-```yaml
-context:
-  backend: local                # the default
-```
-
-| Field | Description |
-| --- | --- |
-| `backend` | `local` keeps the context in the workspace on each machine. `server` keeps it in the project that the recipe's `server:` block connects to |
-
-`backend` is the only field. Any other key under `context:`, or a `backend`
-value kapi does not have, fails to load the recipe with a message that names
-the values the block takes. Credentials never go here: each person signs in to
+A recipe with a `context:` block fails to load, with a message that says to
+remove the block. Credentials never go in the recipe: each person signs in to
 the server with their own account.
 
 ## Ship gates {#ship-gates}

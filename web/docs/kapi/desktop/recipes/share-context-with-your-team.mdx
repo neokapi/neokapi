@@ -3,7 +3,7 @@ id: share-context-with-your-team
 title: "Share context with your team"
 sidebar_label: "Share context with your team"
 description: "Use Kapi Desktop's Share page to move a project's context from this Mac to a managed workspace on a server that every machine syncs."
-keywords: [Kapi Desktop, share, sync, context, server, workspace, kapi share, kapi context sync, team]
+keywords: [Kapi Desktop, share, sync, context, server, workspace, kapi init, kapi context sync, team]
 ---
 
 import { ThemedImage } from "@neokapi/docs-shared";
@@ -56,10 +56,10 @@ from the project's checkout. It needs the server's plugin, and the rung says
 so when the plugin is missing. The note in the
 [tour](/kapi/desktop/tour#share) gives the command and the plugin.
 
-The command writes the server's block into `kapi.yaml`, sets the `context:`
-block so the server keeps the context, moves the context this Mac holds to
-the server, and syncs once. In a folder without a `kapi.yaml`, it writes the
-recipe first, the same draft `kapi init` writes. Commit the recipe, so every
+The command, `kapi init --server`, writes the server's block into
+`kapi.yaml`, and from then on the server keeps the project's context. The
+first sync sends the context this Mac holds to the server. In a folder
+without a `kapi.yaml`, it writes the recipe first. Commit the recipe, so every
 checkout of the project connects to the same project on the server.
 Credentials never go in the recipe: each person signs in with their own
 account.
@@ -92,25 +92,23 @@ When kapi cannot connect to the server, the rung shows "The server could not
 be reached." and the error the server returned. Nothing changes here: what
 this Mac recorded stays local, and the next sync shares it.
 
-When the `context:` block in `kapi.yaml` cannot be read, for example after a
-hand edit names a backend kapi does not have, the current rung shows "The
-place kapi.yaml names could not be read." and the recipe check's message.
+When `kapi.yaml` cannot be read, for example when it still holds a `context:`
+block, the current rung shows "kapi.yaml could not be read." and the recipe
+check's message. Remove the `context:` block: the `server:` block decides
+where the context is kept.
 
 ## The same on the command line {#the-same-on-the-command-line}
 
-`kapi share` does the same from a terminal:
+These commands do the same from a terminal:
 
 | Command | What it does |
 | --- | --- |
-| `kapi share` | prints the rungs with the current one marked, with the command that connects the project, or syncs through the server `kapi.yaml` connects to |
-| `kapi share --via server <server-url>` | connects the project to a server, moves the context there, then syncs |
-| `kapi share --status` | prints the rung and the last sync, without syncing |
+| `kapi init --server` | connects the project to a server, which then keeps its context |
+| `kapi context sync` | syncs the context with the server `kapi.yaml` connects to |
+| `kapi context sync --status` | prints where the context is kept and the last sync, without syncing |
+| `kapi pull`, `kapi push`, `kapi up` | exchange the context with the content |
 
-A recipe that connects to a server and sets `context: {backend: local}` keeps
-the context on this machine. `kapi share` reports the split and prints the
-command that moves the context. An assistant or a CI job runs
-`kapi context sync`, which syncs the same way; see
-[Sharing context](/kapi/context-portability) for its flags.
+See [Sharing context](/kapi/context-portability) for the flags.
 
 ## Next {#next}
 

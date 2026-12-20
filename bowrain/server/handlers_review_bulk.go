@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -258,12 +259,16 @@ func (s *Server) approvePassing(c *echo.Context, proj *platstore.Project, stream
 			// Under "mine", the member each translation's last attributed
 			// write names, as the review queue reads it.
 			var wrote map[platstore.TargetRef]string
+			var credits map[platstore.TargetRef]platstore.TargetCredit
 			if coAuthored == platstore.CoAuthoredMine {
 				authors, ok := s.ContentStore.(platstore.TargetAuthorStore)
 				if !ok {
 					return errors.New("approve passing: this store cannot say who wrote a translation")
 				}
 				if wrote, err = authors.LastTargetAuthors(ctx, pid, stream, blockIDs, localeStrings); err != nil {
+					return err
+				}
+				if credits, err = authors.TargetCredits(ctx, pid, stream, blockIDs, localeStrings); err != nil {
 					return err
 				}
 			}
@@ -281,7 +286,7 @@ func (s *Server) approvePassing(c *echo.Context, proj *platstore.Project, stream
 					if !targetPendingReview(sb.Block, loc) {
 						continue // untranslated, or already approved: not a candidate
 					}
-					if !inScope || !inCoAuthoredScope(sb.Block, loc, coAuthored, wrote, sodActor) {
+					if !inScope || !inCoAuthoredScope(sb.Block, loc, coAuthored, wrote, credits, sodActor) {
 						pending++ // outside what the person reviewed: left for later
 						continue
 					}
@@ -408,7 +413,7 @@ func (s *Server) approvePassing(c *echo.Context, proj *platstore.Project, stream
 // queue's ?coauthored= value selects: any translation for an empty value; for
 // "agent", one an agent or an AI model wrote (coAuthorOf); for "mine", one of
 // those whose last attributed write names the caller.
-func inCoAuthoredScope(b *model.Block, loc model.LocaleID, coAuthored string, wrote map[platstore.TargetRef]string, caller string) bool {
+func inCoAuthoredScope(b *model.Block, loc model.LocaleID, coAuthored string, wrote map[platstore.TargetRef]string, credits map[platstore.TargetRef]platstore.TargetCredit, caller string) bool {
 	if coAuthored == "" {
 		return true
 	}
@@ -417,7 +422,15 @@ func inCoAuthoredScope(b *model.Block, loc model.LocaleID, coAuthored string, wr
 		return false
 	}
 	if coAuthored == platstore.CoAuthoredMine {
-		return caller != "" && wrote[platstore.TargetRef{BlockID: b.ID, Locale: string(loc)}] == caller
+		return wroteBy(wrote, credits, platstore.TargetRef{BlockID: b.ID, Locale: string(loc)}, caller)
 	}
 	return true
+}
+
+// wroteBy reports whether caller wrote the translation ref names: as its last
+// writer, or as a person credited with writing its wording in another file of
+// the project. The review gate refuses either as its approver under a blocking
+// policy.
+func wroteBy(wrote map[platstore.TargetRef]string, credits map[platstore.TargetRef]platstore.TargetCredit, ref platstore.TargetRef, caller string) bool {
+	return caller != "" && (wrote[ref] == caller || slices.Contains(credits[ref].Authors, caller))
 }

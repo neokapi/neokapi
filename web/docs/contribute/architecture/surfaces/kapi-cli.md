@@ -68,6 +68,14 @@ name as a built-in, it attaches under its plugin group instead. The browser
 build registers `cli.BrowserCommandSet`. That set matches the native set verb
 for verb and records the verbs a browser cannot run ([WASM Engine ABI](/contribute/implementation/surfaces/wasm-engine-abi)).
 
+A contribution adds flags to a built-in verb and runs the plugin's handler
+after it. A string flag the manifest marks `optional_value` may be given
+alone. kapi forwards it as `--flag=<value>`, with the value after `=`, else
+the verb's first argument, else empty, and the handler chooses its own
+default for an empty value. `kapi init --server` is the case in point: the
+server plugin connects the project to the URL given, or to the server this
+machine is configured for or signed in to.
+
 ### Browser hosts {#browser-hosts}
 
 A browser host can offer a terminal or call the engine from a form. For
@@ -308,7 +316,10 @@ collections from existing files and records the matches in recipe comments
   project does and what a person changed, and checks, with CLI and MCP equivalents and guidance on reporting a session.
 
 Running initialization again keeps existing collections and reports content
-that no collection covers. It updates generated MCP entries to match the recipe
+that no collection covers. It is also how an existing project is connected to
+a server, through the `--server` contribution above; the recipe's `server:`
+block then decides where the project's context is kept, and no other recipe
+key does. It updates generated MCP entries to match the recipe
 and keeps custom entries. It identifies obsolete generated skill files by
 their content and removes them. Files a user wrote stay as they are.
 

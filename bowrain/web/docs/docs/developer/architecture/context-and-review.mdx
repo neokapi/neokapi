@@ -22,6 +22,12 @@ without becoming a rule. When the server accepts a governed write it
 records its judgement in the same transaction. Rebuilding a view reads
 that record. It never decides again using the member's current role.
 
+Each workspace writes to the log under a writer id of its own. The first
+account to push under a writer id holds it, and the server records the holder
+in the transaction that stores the push. A push under a writer id that another
+account holds is refused. A writer id that a claim token held passes to the
+member who redeemed the claim.
+
 A workspace combines the terms from its bound projects. A term kept for
 one project has that scope until someone widens it. Voice profiles have
 workspace scope. Project governance stays with its project. This distinction
@@ -41,7 +47,14 @@ same word different meanings.
 />
 
 A scan supplies evidence for a concept. Keeping a source candidate can
-start proposals for its translations. A translation proposal belongs to a
+start proposals for its translations. A voice profile's corrections file a
+word rule the same way: when the corrections behind a term reach the
+profile's threshold, the server files the rule as a candidate of the project,
+on its own account, and the members who made the corrections direct it.
+Nothing is in force until a reviewer keeps it, which forbids the term and
+prefers its replacement. Keeping it changes a governed rule, so it needs the
+review permission, and under separation of duties a member whose corrections
+produced it does not count as its reviewer when the workspace has another. A translation proposal belongs to a
 concept and language. Rejecting it leaves the source decision in force.
 A change to an established policy can also arrive as a change set for
 peer review. The server checks the revisions again at merge. A conflict

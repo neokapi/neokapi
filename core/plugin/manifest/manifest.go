@@ -252,7 +252,20 @@ type Capabilities struct {
 	// omit it (doctor still verifies their binary presence and version). It
 	// keeps per-plugin self-check verbs off the top-level command surface.
 	SelfCheck bool `json:"selfcheck,omitempty"`
+
+	// Features names behaviour of the plugin's commands that an earlier
+	// release of it lacks (the Feature* constants). kapi reads it to say
+	// what an older plugin leaves undone. A name kapi does not know is
+	// ignored.
+	Features []string `json:"features,omitempty"`
 }
+
+// FeatureContextExchange names a source-connector plugin whose pull, push and
+// server-up read and send the project's context.
+const FeatureContextExchange = "context.exchange"
+
+// HasFeature reports whether the plugin declares the feature.
+func (c Capabilities) HasFeature(name string) bool { return slices.Contains(c.Features, name) }
 
 // ConfigNamespace declares a dotted key prefix a plugin owns in `kapi config`,
 // so a user configures every part of kapi through one verb:
@@ -426,7 +439,16 @@ type FlagSpec struct {
 	Type        string `json:"type"` // "bool" | "string" | "int" | "stringSlice"
 	Description string `json:"description,omitempty"`
 	Default     any    `json:"default,omitempty"`
+	// OptionalValue lets a string flag of a command contribution be given
+	// with no value. kapi forwards such a flag with the value written after
+	// `=`, or else with the command's first argument, or else empty, and the
+	// handler resolves an empty value to its own default.
+	OptionalValue bool `json:"optional_value,omitempty"`
 }
+
+// FlagNoValue is the value pflag holds for an OptionalValue flag given with
+// no value. kapi forwards it as an empty value, never as this word.
+const FlagNoValue = "default"
 
 // MCPTool describes one MCP tool the plugin exposes.
 type MCPTool struct {
@@ -909,6 +931,9 @@ func (m *Manifest) Validate() error {
 			case "bool", "string", "int", "stringSlice":
 			default:
 				return fmt.Errorf("capabilities.command_contributions[%d].flags[%d]: invalid type %q (want bool|string|int|stringSlice)", i, j, fl.Type)
+			}
+			if fl.OptionalValue && fl.Type != "string" {
+				return fmt.Errorf("capabilities.command_contributions[%d].flags[%d]: optional_value applies to a string flag, not %q", i, j, fl.Type)
 			}
 		}
 		if cc.EngageWhen != "" {

@@ -47,6 +47,9 @@ type StatusOutput struct {
 	// is shared through were apart at the last pull or push. Absent when the
 	// context stays on this machine.
 	Context *check.ContextSync `json:"context,omitempty"`
+	// ContextLocal reports a project whose recipe connects it to no server,
+	// so its context stays on this machine.
+	ContextLocal bool `json:"context_local,omitempty"`
 	// HistoryNotPulled reports a checkout of a project that shares its
 	// context through a backend, whose translations exist on disk and whose
 	// block history records nothing: the source each was made from is in the
@@ -230,6 +233,9 @@ func (o StatusOutput) FormatText(w io.Writer) error {
 	}
 	if o.Context != nil {
 		fmt.Fprintln(w, o.Context.Line)
+	}
+	if o.ContextLocal {
+		fmt.Fprintln(w, ContextLocalLine)
 	}
 	if o.HistoryNotPulled {
 		fmt.Fprintln(w, HistoryNotPulledNote+".")
@@ -513,6 +519,10 @@ func statusLabel(w io.Writer, label string) {
 // longest label rather than by the shortest that fits, so adding an axis does
 // not re-flow the report.
 const statusLabelWidth = 12
+
+// ContextLocalLine is what kapi status says of a project whose context stays
+// on this machine.
+const ContextLocalLine = "Context: on this machine only. Connect the project to a server with `kapi init --server` to share it."
 
 // writeVenueLine renders the one-line convergence-venue standing for a
 // server-connected recipe: where `kapi up` would run and under which
@@ -942,6 +952,8 @@ func (a *App) RunStatus(cmd Command, _ []string) error {
 		}
 		a.appendServerStatus(cmd, projectPath, proj, &out)
 		out.Venue = a.statusVenue(proj)
+		_, connected := serverBinding(proj)
+		out.ContextLocal = !connected
 		if st := a.ContextSyncStatus(CmdContext(cmd), root); st != nil {
 			out.Context = &check.ContextSync{
 				Backend: describeRemote(st.Remote), ToPush: st.ToPush, ToPull: st.ToPull, Line: SyncLine(st),

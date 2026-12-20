@@ -454,6 +454,11 @@
       "identity": "d591829db0dfbd06f9719a945518418e",
       "names": ["source-first convergence: blocked-on-source count on a run"]
     },
+    "70": {
+      "description": "the account each writer id of a project's log belongs to",
+      "identity": "7dbeaeed98f9d522fd2dd924f77db5d1",
+      "names": ["the account each writer id of a project's log belongs to"]
+    },
     "8": {
       "description": "connector last-sync timestamp (real status, not fabricated now)",
       "identity": "10e51319e4c4842177fccb952d24b685",
@@ -505,6 +510,16 @@
       "description": "retired items",
       "identity": "fa2fe53ae46277930a924498af15bd34",
       "names": ["retired items"]
+    },
+    "108": {
+      "description": "the account each writer id of a project's log belongs to",
+      "identity": "b67f2db89fe3d85287933b34eb6bf1e3",
+      "names": ["the account each writer id of a project's log belongs to"]
+    },
+    "109": {
+      "description": "people credited with writing a translation",
+      "identity": "c82293329b7426260354f770d6500b33",
+      "names": ["people credited with writing a translation"]
     },
     "24": {
       "description": "content store baseline (folds 1-23) + the decision basis",

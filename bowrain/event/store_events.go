@@ -702,6 +702,10 @@ func (s *EventEmittingStore) GetAssetVariant(ctx context.Context, projectID, ass
 	return s.inner.GetAssetVariant(ctx, projectID, assetID, locale)
 }
 
+func (s *EventEmittingStore) WorkspaceHoldsBlob(ctx context.Context, workspaceID, blobKey string) (bool, error) {
+	return s.inner.WorkspaceHoldsBlob(ctx, workspaceID, blobKey)
+}
+
 func (s *EventEmittingStore) ListAssetVariants(ctx context.Context, projectID, assetID string) ([]*venue.AssetVariant, error) {
 	return s.inner.ListAssetVariants(ctx, projectID, assetID)
 }
@@ -882,6 +886,15 @@ func (s *EventEmittingStore) LastTargetAuthors(ctx context.Context, projectID, s
 		return nil, fmt.Errorf("content store %T keeps no target authorship", s.inner)
 	}
 	return as.LastTargetAuthors(ctx, projectID, stream, blockIDs, locales)
+}
+
+// TargetCredits forwards the rest of the TargetAuthorStore capability.
+func (s *EventEmittingStore) TargetCredits(ctx context.Context, projectID, stream string, blockIDs, locales []string) (map[store.TargetRef]store.TargetCredit, error) {
+	as, ok := s.inner.(store.TargetAuthorStore)
+	if !ok {
+		return nil, fmt.Errorf("content store %T keeps no target authorship", s.inner)
+	}
+	return as.TargetCredits(ctx, projectID, stream, blockIDs, locales)
 }
 
 var _ store.DecisionProvenanceStore = (*EventEmittingStore)(nil)

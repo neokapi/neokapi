@@ -14,9 +14,8 @@ target-drift rule; the recipe itself (`kapi.yaml`) for what each collection is.
 The loop uses the **system-installed** released kapi. Project context is stored
 in the user's workspace: terms, voice profiles, approved wording and decisions.
 
-The recipe connects the project to Bowrain and declares
-`context: {backend: server}`, so the project's context is kept on the Bowrain
-project, beside the content. A CI runner starts with an empty workspace; before
+The recipe's `server:` block connects the project to Bowrain, so the
+project's context is kept on the Bowrain project, beside the content. A CI runner starts with an empty workspace; before
 `kapi up` the job runs `kapi context sync --no-push`, which reads the context
 and shares nothing, and after it `kapi context sync` shares the decisions the
 run recorded. Both authenticate with the `BOWRAIN_AUTH_TOKEN` secret, which

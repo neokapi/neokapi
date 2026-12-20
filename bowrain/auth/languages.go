@@ -1,6 +1,10 @@
 package auth
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+)
 
 // marshalLanguages converts a slice of language tags to a JSON array string.
 func marshalLanguages(langs []string) string {
@@ -11,18 +15,21 @@ func marshalLanguages(langs []string) string {
 	return string(b)
 }
 
-// unmarshalLanguages converts a JSON array string to a slice of language tags.
-// Returns nil for empty arrays or invalid JSON.
-func unmarshalLanguages(s string) []string {
-	if s == "" || s == "[]" {
-		return nil
-	}
+// parseLanguages reads a languages column. An empty array is the unconstrained
+// scope, which is what marshalLanguages writes for it. Any other value that
+// does not parse as a JSON array of strings is an error: the unconstrained
+// scope reaches every language, so reading a damaged row as unconstrained
+// would widen the grant it belongs to.
+func parseLanguages(s string) ([]string, error) {
 	var langs []string
-	if err := json.Unmarshal([]byte(s), &langs); err != nil {
-		return nil
+	if err := json.Unmarshal([]byte(strings.TrimSpace(s)), &langs); err != nil {
+		return nil, fmt.Errorf("unreadable languages %q: %w", s, err)
+	}
+	if langs == nil {
+		return nil, fmt.Errorf("unreadable languages %q: not an array", s)
 	}
 	if len(langs) == 0 {
-		return nil
+		return nil, nil
 	}
-	return langs
+	return langs, nil
 }

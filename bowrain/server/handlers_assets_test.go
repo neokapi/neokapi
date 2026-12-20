@@ -26,6 +26,15 @@ func newTestServerWithBlob(t *testing.T) (*Server, string) {
 	return srv, token
 }
 
+// storeTestBlob stores content in the server's blob store and returns its key,
+// so an asset or variant can be registered on it.
+func storeTestBlob(t *testing.T, srv *Server, content string) string {
+	t.Helper()
+	ref, err := srv.BlobStore.Upload(t.Context(), []byte(content), corestorage.UploadOptions{})
+	require.NoError(t, err)
+	return ref.Key
+}
+
 func createTestProjectForAssets(t *testing.T, e http.Handler, token string) string {
 	t.Helper()
 	body := `{"name":"Asset Test","default_source_language":"en","target_languages":["fr"]}`
@@ -67,9 +76,10 @@ func TestAssetCRUDEndpoints(t *testing.T) {
 	e := srv.GetEcho()
 	auth := "Bearer " + token
 	pid := createTestProjectForAssets(t, e, token)
+	blob1 := storeTestBlob(t, srv, "diagram")
 
 	// Create asset (workspace-scoped: /api/v1/:ws/:pid/assets/:ref).
-	body := `{"blob_key":"1111111111111111111111111111111111111111111111111111111111111111","mime_type":"image/png","filename":"diagram.png","size_bytes":1024,"item_name":"doc.docx"}`
+	body := `{"blob_key":"` + blob1 + `","mime_type":"image/png","filename":"diagram.png","size_bytes":1024,"item_name":"doc.docx"}`
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/test/"+pid+"/assets/main", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", auth)
@@ -80,7 +90,7 @@ func TestAssetCRUDEndpoints(t *testing.T) {
 	var asset AssetResponse
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &asset))
 	assert.NotEmpty(t, asset.ID)
-	assert.Equal(t, "1111111111111111111111111111111111111111111111111111111111111111", asset.BlobKey)
+	assert.Equal(t, blob1, asset.BlobKey)
 	assert.Equal(t, "image/png", asset.MimeType)
 	assert.Equal(t, "diagram.png", asset.Filename)
 	assetID := asset.ID
@@ -127,9 +137,10 @@ func TestAssetVariantEndpoints(t *testing.T) {
 	e := srv.GetEcho()
 	auth := "Bearer " + token
 	pid := createTestProjectForAssets(t, e, token)
+	blob2, blob3 := storeTestBlob(t, srv, "logo"), storeTestBlob(t, srv, "logo fr")
 
 	// Create asset first (workspace-scoped).
-	body := `{"blob_key":"2222222222222222222222222222222222222222222222222222222222222222","mime_type":"image/png","filename":"logo.png"}`
+	body := `{"blob_key":"` + blob2 + `","mime_type":"image/png","filename":"logo.png"}`
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/test/"+pid+"/assets/main", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", auth)
@@ -142,7 +153,7 @@ func TestAssetVariantEndpoints(t *testing.T) {
 	assetID := asset.ID
 
 	// Create variant.
-	body = `{"locale":"fr-FR","blob_key":"3333333333333333333333333333333333333333333333333333333333333333","mime_type":"image/png","status":"draft","size_bytes":512}`
+	body = `{"locale":"fr-FR","blob_key":"` + blob3 + `","mime_type":"image/png","status":"draft","size_bytes":512}`
 	req = httptest.NewRequest(http.MethodPost, "/api/v1/test/"+pid+"/assets/main/"+assetID+"/variants", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", auth)
@@ -233,9 +244,10 @@ func TestAssetStreamScopedRoutes(t *testing.T) {
 	e := srv.GetEcho()
 	auth := "Bearer " + token
 	pid := createTestProjectForAssets(t, e, token)
+	blob4 := storeTestBlob(t, srv, "stream")
 
 	// Create asset via workspace-scoped ref route (ref=main).
-	body := `{"blob_key":"4444444444444444444444444444444444444444444444444444444444444444","mime_type":"image/png","filename":"stream.png"}`
+	body := `{"blob_key":"` + blob4 + `","mime_type":"image/png","filename":"stream.png"}`
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/test/"+pid+"/assets/main", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", auth)

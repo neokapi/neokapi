@@ -22,6 +22,7 @@ import (
 
 	"github.com/neokapi/neokapi/bowrain/storage/s3blob"
 	"github.com/neokapi/neokapi/bowrain/testutil/testimage"
+	"github.com/neokapi/neokapi/core/storage"
 )
 
 // newRealS3BlobStore starts an S3-compatible store and returns the blob store
@@ -63,10 +64,10 @@ func newRealS3BlobStore(t *testing.T) *s3blob.Store {
 	return bs
 }
 
-// An asset's blob holds the bytes its key names. Bytes written under the key
-// through an unsigned URL are refused when the asset is registered and removed,
-// so the owner's next upload stores the right ones; a checksum-signed URL takes
-// only those.
+// An asset's blob holds the bytes its key names. A client without checksum
+// support is told to upgrade. Bytes stored under the key that it does not name
+// are refused when the asset is registered and removed, so the owner's next
+// upload stores the right ones; a checksum-signed URL takes only those.
 func TestAssetBlob_HoldsTheBytesItsKeyNames(t *testing.T) {
 	srv, token := newTestServer(t)
 	bs := newRealS3BlobStore(t)
@@ -86,11 +87,8 @@ func TestAssetBlob_HoldsTheBytesItsKeyNames(t *testing.T) {
 		e.ServeHTTP(rec, req)
 		return rec
 	}
-	grant := func(checksum bool) UploadURLResponse {
-		body := map[string]any{"blob_key": key, "content_type": "image/png"}
-		if checksum {
-			body["checksum"] = "sha256"
-		}
+	grant := func() UploadURLResponse {
+		body := map[string]any{"blob_key": key, "content_type": "image/png", "checksum": "sha256"}
 		b, err := json.Marshal(body)
 		require.NoError(t, err)
 		rec := call("/upload-url", string(b))
@@ -116,26 +114,29 @@ func TestAssetBlob_HoldsTheBytesItsKeyNames(t *testing.T) {
 		return call("", `{"blob_key":"`+key+`","mime_type":"image/png","filename":"a.png","item_name":"doc.docx"}`).Code
 	}
 
-	// An unsigned URL, as a client without checksum support gets, takes any
-	// bytes; registration finds them wrong and removes them.
-	unsigned := grant(false)
-	require.NotEmpty(t, unsigned.UploadURL)
-	assert.Empty(t, unsigned.UploadHeaders)
-	require.Equal(t, http.StatusOK, put(unsigned, []byte("other bytes")))
+	// A client without checksum support gets no URL.
+	rec := call("/upload-url", `{"blob_key":"`+key+`","content_type":"image/png"}`)
+	assert.Equal(t, http.StatusUpgradeRequired, rec.Code, rec.Body.String())
+
+	// Bytes stored under the key that it does not name, as an unsigned URL
+	// can write them, are found wrong at registration and removed.
+	unsignedURL, err := bs.GenerateUploadURL(ctx, key, storage.SignOptions{})
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, put(UploadURLResponse{UploadURL: unsignedURL}, []byte("other bytes")))
 	assert.Equal(t, http.StatusConflict, register())
 	exists, err := bs.Exists(ctx, key)
 	require.NoError(t, err)
 	assert.False(t, exists, "the mismatched object was removed")
 
 	// A checksum-signed URL refuses other bytes and takes the named ones.
-	signed := grant(true)
+	signed := grant()
 	require.NotEmpty(t, signed.UploadHeaders)
 	assert.NotEqual(t, http.StatusOK, put(signed, []byte("other bytes")))
 	require.Equal(t, http.StatusOK, put(signed, good))
 	assert.Equal(t, http.StatusCreated, register())
-	assert.True(t, grant(true).Exists)
+	assert.True(t, grant().Exists)
 
 	// A key that is not a content digest gets no URL.
-	rec := call("/upload-url", `{"blob_key":"../other","content_type":"image/png","checksum":"sha256"}`)
+	rec = call("/upload-url", `{"blob_key":"../other","content_type":"image/png","checksum":"sha256"}`)
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
 }

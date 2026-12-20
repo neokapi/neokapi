@@ -928,6 +928,10 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 	// one this checkout reads as current.
 	sources := c.pushedSources(blockMap, localKeys, priors)
 	c.venueUnits = sources.keyDecisions(ctx, decisions)
+	decisions = newestPerUnit(decisions)
+	if err := c.attachVerdictTimes(ctx, decisions); err != nil {
+		return nil, err
+	}
 	decisionsHash := venue.DecisionRecordsHash(decisions)
 	recordChangedHere := decisionsHash != c.cache.DecisionsSynced
 	// A record that decides nothing has nothing to tell a venue about, so what
@@ -1101,6 +1105,11 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 	// The project's record follows the venue: a verdict it did not accept is
 	// retired here, or every push from now on would send it again, be
 	// refused again, and report it again.
+	if sendRecord {
+		if err := c.recordPushedVerdictTimes(ctx, decisions, governance, ingest == venueconn.IngestApplied); err != nil {
+			return nil, err
+		}
+	}
 	retired, rerr := c.retireRefusedVerdicts(ctx, governance)
 	if rerr != nil {
 		return nil, rerr
@@ -1691,6 +1700,9 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 	// decision is durable where it lands, and the next write of the committed
 	// record carries it into the shards along with everything else this
 	// checkout holds.
+	if err := c.recordVerdictTimes(ctx, decisions); err != nil {
+		return nil, err
+	}
 	decisionsRecorded, decisionsSkipped, err := c.recordPulledDecisions(ctx, c.checkoutKeyed(ctx, decisions))
 	if err != nil {
 		return nil, err

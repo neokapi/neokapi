@@ -9,7 +9,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/core/project"
-	"github.com/neokapi/neokapi/host"
 	"github.com/neokapi/neokapi/host/venue/schema"
 	"github.com/neokapi/neokapi/kapi-desktop/backend/sample"
 	"gopkg.in/yaml.v3"
@@ -46,12 +45,11 @@ func TestSyncProjectContext_RefusesAProjectWithNoPlace(t *testing.T) {
 	tab, _ := openSharingProject(t, app, "Syncing")
 
 	_, err := app.SyncProjectContext(tab)
-	require.EqualError(t, err, "there is nowhere to sync with: the context stays on this machine. Connect the project to a Bowrain server to share it: `kapi share --via server <server-url>`")
+	require.EqualError(t, err, "there is nowhere to sync with: the context stays on this machine. Connect the project to a server to share it: `kapi init --server`")
 }
 
-// TestShareView_NoPlaceStandsOnThisMac: a recipe that names no place, and a
-// tab over the context alone, stand on the first rung with the workspace as
-// the only place the context is kept.
+// TestShareView_NoPlaceStandsOnThisMac: a recipe with no server, and a tab
+// over the context alone, keep the context in the workspace on this Mac.
 func TestShareView_NoPlaceStandsOnThisMac(t *testing.T) {
 	app := newWorkspaceApp(t)
 	tab, _ := openSharingProject(t, app, "Local")
@@ -59,7 +57,6 @@ func TestShareView_NoPlaceStandsOnThisMac(t *testing.T) {
 
 	view, err := app.ShareView(tab)
 	require.NoError(t, err)
-	assert.Equal(t, host.ShareRungMachine, view.Rung)
 	assert.Equal(t, &ProjectSharing{Kind: project.ContextBackendLocal, From: "default", Workspace: location}, view.Sharing)
 	assert.Empty(t, view.Error)
 	require.NotNil(t, view.Rules)
@@ -73,7 +70,6 @@ func TestShareView_NoPlaceStandsOnThisMac(t *testing.T) {
 	t.Cleanup(func() { app.CloseProject(ctxTab.ID) })
 	view, err = app.ShareView(ctxTab.ID)
 	require.NoError(t, err)
-	assert.Equal(t, host.ShareRungMachine, view.Rung)
 	assert.Equal(t, &ProjectSharing{Kind: project.ContextBackendLocal, From: "default", Workspace: location}, view.Sharing)
 	assert.Nil(t, view.Rules, "a tab with no checkout counts no rules")
 	assert.False(t, view.VenuePlugin, "nothing connects a project from a tab with no checkout")
@@ -82,27 +78,20 @@ func TestShareView_NoPlaceStandsOnThisMac(t *testing.T) {
 	require.EqualError(t, err, `project tab "no-such-tab" not found`)
 }
 
-// TestShareView_ABrokenPlaceStandsOnThisMac: a `context:` block broken after
-// the project opened leaves the page on the first rung with the recipe
-// check's words, and so does a block that names a retired backend.
-func TestShareView_ABrokenPlaceStandsOnThisMac(t *testing.T) {
+// TestShareView_AContextBlockKeepsTheRulesOnThisMac: a `context:` block added
+// after the project opened leaves the page on this Mac, with the recipe
+// check's words and the fix.
+func TestShareView_AContextBlockKeepsTheRulesOnThisMac(t *testing.T) {
 	app := newWorkspaceApp(t)
 	tab, recipe := openSharingProject(t, app, "Broken")
 	data, err := os.ReadFile(recipe)
 	require.NoError(t, err)
-	require.NoError(t, os.WriteFile(recipe, append(data, []byte("context:\n  backend: dropbox\n")...), 0o644))
+	require.NoError(t, os.WriteFile(recipe, append(data, []byte("context:\n  backend: server\n")...), 0o644))
 
 	view, err := app.ShareView(tab)
 	require.NoError(t, err)
-	assert.Equal(t, host.ShareRungMachine, view.Rung)
 	assert.Equal(t, project.ContextBackendLocal, view.Sharing.Kind)
-	assert.Contains(t, view.Error, `"dropbox" is not a backend`)
-
-	require.NoError(t, os.WriteFile(recipe, append(data, []byte("context:\n  backend: git\n")...), 0o644))
-	view, err = app.ShareView(tab)
-	require.NoError(t, err)
-	assert.Equal(t, host.ShareRungMachine, view.Rung)
-	assert.Contains(t, view.Error, "the git backend is retired")
+	assert.Contains(t, view.Error, "Remove the context: block")
 }
 
 // TestShareView_KapiMartCountsTheMapsRules: the Share page's rule count is the
@@ -129,8 +118,8 @@ func TestShareView_KapiMartCountsTheMapsRules(t *testing.T) {
 	assert.Equal(t, summary.Rules, *view.Rules)
 }
 
-// TestShareView_ConnectedToVenue: a recipe with a `server:` block stands on
-// the second rung and names the server it connects to.
+// TestShareView_ConnectedToVenue: a recipe with a `server:` block shares the
+// rules through the server it connects to, and names it.
 func TestShareView_ConnectedToVenue(t *testing.T) {
 	app := newWorkspaceApp(t)
 	tab, recipe := openSharingProject(t, app, "Bowrain")
@@ -140,7 +129,7 @@ func TestShareView_ConnectedToVenue(t *testing.T) {
 
 	view, err := app.ShareView(tab)
 	require.NoError(t, err)
-	assert.Equal(t, host.ShareRungVenue, view.Rung)
+	assert.Equal(t, project.ContextBackendVenue, view.Sharing.Kind)
 	assert.Equal(t, "https://app.bowrain.cloud/acme/help", view.Sharing.VenueURL)
 	assert.Equal(t, "app.bowrain.cloud", view.Sharing.VenueHost)
 }
