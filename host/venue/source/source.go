@@ -779,6 +779,21 @@ func (c *Connector) SetGovernanceAgreement(a *host.GovernanceAgreement, written 
 	c.governanceAgreement, c.governanceWritten = a, written
 }
 
+// RecordGovernanceAgreement records a as the governance this checkout agrees
+// with the venue and saves the sync state. A pull calls it when the recipe
+// holds the governance the venue's head holds, so a recipe edited after a pull
+// is judged against that head.
+func (c *Connector) RecordGovernanceAgreement(ctx context.Context, a host.GovernanceAgreement) error {
+	if a.Digest == "" {
+		return nil
+	}
+	if c.cache.GovernanceAgreed == a.Digest && c.cache.GovernanceHead == a.Head {
+		return nil
+	}
+	c.cache.GovernanceAgreed, c.cache.GovernanceHead = a.Digest, a.Head
+	return c.saveSyncState(ctx)
+}
+
 // Push sends source content from local files to Bowrain.
 func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venueconn.PushResult, error) {
 	// Scan local files and extract blocks and media grouped by item. A file
