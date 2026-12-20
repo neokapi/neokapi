@@ -11,22 +11,16 @@ import (
 	"github.com/neokapi/neokapi/core/id"
 )
 
-// The publisher of flow.failed (AD-013), without which a failed job ends at the
-// row that recorded it: the notification dispatcher and the activity recorder
-// both have a case for the event, and both are unreachable until something
-// emits it. A translation that exhausts its retries, a push whose manifest will
-// not parse, or an extraction that dies on the first block otherwise leaves a
-// row with status='failed' and an error string, visible only to whoever thinks
-// to look.
+// The publisher of flow.failed (AD-013). The notification dispatcher and the
+// activity recorder both handle the event; without it a failed job is a row
+// with status='failed' that only a reader of the row sees.
 //
-// It publishes once per TERMINAL failure: the worker loop calls it from the
-// branch that has already ruled out both retry and deferral, so a job that will
-// be tried again says nothing and only the last word travels.
+// It publishes once per terminal failure: the worker loop calls it after
+// ruling out retry and deferral, so a job that will be tried again says
+// nothing.
 //
-// The event carries workspace_slug as well as the workspace id, because the
-// consumers key on the slug — the activity recorder writes it as the activity's
-// workspace, and notification preferences are stored against it. An event that
-// carried only the id would file the failure in a workspace nobody reads.
+// The event carries workspace_slug as well as the workspace id. The activity
+// recorder and the notification preferences key on the slug.
 
 // jobFailureSummaryLimit bounds the error text that travels on the bus. Provider
 // errors can carry an entire response body; the summons puts this line in a
@@ -41,8 +35,8 @@ func failureSummary(msg string) string {
 	if len(s) <= jobFailureSummaryLimit {
 		return s
 	}
-	// Cut on a rune boundary — a truncated multi-byte error message must not
-	// arrive as replacement characters.
+	// Cut on a rune boundary, so a truncated multi-byte error message does
+	// not arrive as replacement characters.
 	cut := jobFailureSummaryLimit
 	for cut > 0 && !isRuneStart(s[cut]) {
 		cut--
@@ -55,8 +49,8 @@ func isRuneStart(b byte) bool { return b&0xC0 != 0x80 }
 // publishJobFailed announces one terminally failed translation-queue job.
 //
 // It is a no-op without a bus, which is the normal state of a worker deployed
-// without Redis: the failure is still recorded on the row and logged, it simply
-// summons nobody. Publishing is synchronous but cheap, and the caller is on its
+// without Redis: the failure is still recorded on the row and logged, and
+// nobody is summoned. Publishing is synchronous but cheap, and the caller is on its
 // way to ACKing a dead message either way.
 func publishJobFailed(bus platev.EventBus, job *TranslationJob, cause string) {
 	if bus == nil || job == nil {
@@ -89,9 +83,9 @@ func publishJobFailed(bus platev.EventBus, job *TranslationJob, cause string) {
 		// A job is workspace-scoped as well as project-scoped: the summons
 		// resolves recipients from the workspace, not the project.
 		WorkspaceID: job.WorkspaceID,
-		// The initiator is the actor in the sense the bus means it — the person
-		// whose request this work serves. Empty for platform-started jobs, which
-		// the summons reads as "tell the workspace's owners".
+		// The actor is the person whose request this work serves. It is empty
+		// for platform-started jobs, which the summons reads as "tell the
+		// workspace's owners".
 		Actor:     job.CreatedBy,
 		Timestamp: time.Now().UTC(),
 		Data:      data,
@@ -104,9 +98,8 @@ func publishJobFailed(bus platev.EventBus, job *TranslationJob, cause string) {
 // the first failure is the only failure, so the emitter sits directly at the
 // point that writes the status.
 //
-// The extraction row carries the workspace slug and no workspace id — the table
-// never needed one — so the event carries the slug alone and the summons
-// resolves the id from it. The consumers key on the slug regardless.
+// The extraction row carries the workspace slug and no workspace id, so the
+// event carries the slug alone and the summons resolves the id from it.
 func publishExtractionJobFailed(bus platev.EventBus, job *ExtractionJob, cause string) {
 	if bus == nil || job == nil {
 		return
@@ -133,14 +126,13 @@ func publishExtractionJobFailed(bus platev.EventBus, job *ExtractionJob, cause s
 }
 
 // announceJobFailure publishes flow.failed for a job the worker loop has just
-// given up on — but only if the row agrees that it is failed.
+// given up on, when the row agrees that it is failed.
 //
 // The loop's failure branch is reached by more than terminal failure: a claim
 // that errored, a job row that would not load, a stale worker whose write was
 // refused all arrive here with an error and a row that is still 'processing' or
-// already owned by somebody else. Re-reading the row is what tells those apart,
-// and it is also how the event gets the job's fields at all — the loop holds an
-// id and an error and nothing else.
+// already owned by somebody else. Re-reading the row tells those apart, and it
+// gives the event the job's fields: the loop holds only an id and an error.
 func announceJobFailure(ctx context.Context, deps *WorkerDeps, jobID string, cause error) {
 	if deps == nil || deps.EventBus == nil || deps.JobStore == nil {
 		return
@@ -163,6 +155,14 @@ func announceJobFailure(ctx context.Context, deps *WorkerDeps, jobID string, cau
 		// pauses and resumes on its own; an operator is alerted once for the
 		// outage. Announcing it would tell the customer about our account.
 		slog.InfoContext(ctx, "job failed on the platform's AI outage; not announced",
+			"job_id", jobID)
+		return
+	}
+	if resilience.FailureClass(job.ErrorClass) == resilience.FailureNeedsCredits {
+		// The workspace ran out of credits. Its run holds the rest of the
+		// work and resumes when credits are added, and the workspace's owner
+		// is told once that the credits are spent (billing's notifier).
+		slog.InfoContext(ctx, "job stopped: the workspace is out of credits; not announced",
 			"job_id", jobID)
 		return
 	}

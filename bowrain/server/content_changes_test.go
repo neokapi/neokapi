@@ -26,6 +26,7 @@ func readTargetRevision(t *testing.T, srv *Server, pid, bid, locale string) stri
 	w := httptest.NewRecorder()
 	c := e.NewContext(r, w)
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "acme"}, {Name: "id", Value: pid}, {Name: "ref", Value: "main"}})
+	setCallerPermissions(c, platauth.PermViewContent)
 	require.NoError(t, srv.HandleGetFileBlocks(c))
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	var payload []struct {

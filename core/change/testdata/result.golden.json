@@ -445,7 +445,8 @@
                   "not_permitted",
                   "budget_exceeded",
                   "unreachable",
-                  "busy"
+                  "busy",
+                  "self_reviewed"
                 ]
               },
               "subcode": {
@@ -657,7 +658,8 @@
             "not_permitted",
             "budget_exceeded",
             "unreachable",
-            "busy"
+            "busy",
+            "self_reviewed"
           ]
         },
         "subcode": {

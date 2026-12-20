@@ -872,6 +872,7 @@ once to an exit code and an HTTP status (`Code.ExitCode`, `Code.HTTPStatus`):
 | `budget_exceeded` | a resource bound was reached | 3 | 413 |
 | `unreachable` | a backend did not respond | 5 | 503 |
 | `busy` | another write holds the content for longer than the change waits; sending it again can succeed | 3 | 503 |
+| `self_reviewed` | the approval was recorded as the sender's self-review of work they directed, and another person decides | 3 | 403 |
 
 A rejected operation reports no revision or position, because nothing was
 written. A change set rejected after its documents were read lists each
