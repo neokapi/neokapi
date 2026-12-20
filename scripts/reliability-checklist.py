@@ -652,9 +652,9 @@ FIXTURES = [
         "expect": ["extension-schema-pinned"],
     },
     {
-        "name": "a new Pulse route",
-        "files": {"bowrain/server/handlers_pulse.go": [
-            '\tg.GET("/pulse/:ws/heatmap", s.handlePulseHeatmap)',
+        "name": "a new public route",
+        "files": {"bowrain/server/handlers_ship.go": [
+            '\tv1.GET("/projects/:id/ship/history.json", s.HandlePublicShipHistory)',
         ]},
         "expect": ["new-route-applies-sibling-access-rules"],
     },
