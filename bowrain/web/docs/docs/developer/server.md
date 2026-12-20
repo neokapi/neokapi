@@ -395,6 +395,16 @@ GET  /api/v1/:ws/:id/feed/:entry/decisions    # The decisions a review entry cou
 GET  /api/v1/:ws/:id/feed/:entry/touched      # The blocks, collections and terms an entry affected, paged
 ```
 
+A re-draft needs the translate permission for the language. When the block's
+translation is approved, the re-draft withdraws the approval, so it also needs
+the review permission for that language. The job records whether the
+requester held it. A translation approved after the request is kept unless
+they did, and a re-draft replaces only the edition it names. A flow run, a
+re-draft or another tool job stores its output at `translated` at most, and
+it never replaces an approved translation except in a cleared re-draft. A
+draft that leaves out an approved translation keeps it too. Its history records no author:
+the member who started the job is recorded as its director (`directed_by`).
+
 ### Webhooks (inbound) {#webhooks-inbound}
 
 ```

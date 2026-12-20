@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strconv"
@@ -27,6 +28,7 @@ import (
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/model"
 	coreobserve "github.com/neokapi/neokapi/core/observe"
+	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/rulesview"
 	"github.com/neokapi/neokapi/core/workspace"
 )
@@ -705,7 +707,14 @@ func (s *Server) keepCandidate(c *echo.Context, src deckSource, rv deckReviewer,
 	if rev != card.BaseRevision {
 		return card, storage.ErrStale
 	}
-	kept := termcandidate.Promote(&concept, src.project.DefaultSourceLanguage)
+	// A rule the corrections loop proposed, verified when the card was dealt
+	// (verifyRule), forbids its term; any other candidate's terms become
+	// preferred.
+	avoid := ""
+	if card.rule != nil {
+		avoid = card.rule.rule.Term
+	}
+	kept := termcandidate.PromoteAvoiding(&concept, src.project.DefaultSourceLanguage, avoid)
 	if kept {
 		// A term kept in a project applies in that project. A candidate the
 		// scan filed is limited to it already; one with no limit is limited
@@ -726,6 +735,7 @@ func (s *Server) keepCandidate(c *echo.Context, src deckSource, rv deckReviewer,
 		s.publishKnowledgeEvents(c, []knowledge.MergeEvent{
 			conceptEvent(knowledge.EventConceptUpdated, src.wsID, card.Item.ID, rv.userID),
 		})
+		s.recordRuleDecision(c, src, rv, card.rule, concept.ID, coreprofile.RuleDecisionPromoted)
 	}
 	cards, err := s.contextItems(ctx, src, rv)
 	if err != nil {
@@ -762,7 +772,11 @@ func (s *Server) forgetCandidate(c *echo.Context, src deckSource, rv deckReviewe
 		return serverErr(c, err)
 	}
 	term := ""
-	if ok {
+	switch {
+	case card.rule != nil:
+		// A verified rule's rejection records its term to avoid.
+		term = card.rule.rule.Term
+	case ok:
 		term = termcandidate.SourceText(concept, src.project.DefaultSourceLanguage)
 	}
 	if term == "" && len(card.Terms) > 0 {
@@ -787,8 +801,44 @@ func (s *Server) forgetCandidate(c *echo.Context, src deckSource, rv deckReviewe
 		s.publishKnowledgeEvents(c, []knowledge.MergeEvent{
 			conceptEvent(knowledge.EventConceptDeleted, src.wsID, concept.ID, rv.userID),
 		})
+		s.recordRuleDecision(c, src, rv, card.rule, concept.ID, coreprofile.RuleDecisionRejected)
 	}
 	return c.JSON(http.StatusOK, contextDeckDecideResponse{Outcome: deckOutcomeDropped})
+}
+
+// recordRuleDecision records a person's decision on a word rule that a voice
+// profile's corrections proposed (termcandidate.FileRule) with the profile,
+// so the correction loop proposes the term no more and the profile's
+// candidate list shows who decided it. Only a rule verifyRule believed
+// (proposed) records anything. The terms store already holds the decision,
+// so a failure here is logged.
+func (s *Server) recordRuleDecision(c *echo.Context, src deckSource, rv deckReviewer, proposed *proposedRule, conceptID string, status coreprofile.RuleDecisionStatus) {
+	if proposed == nil || s.VoiceStore == nil {
+		return
+	}
+	rule, profileID := proposed.rule, proposed.profileID
+	ctx := c.Request().Context()
+	d := &coreprofile.RuleDecision{
+		ProfileID:       profileID,
+		Term:            rule.Term,
+		Replacement:     rule.Replacement,
+		Dimension:       rule.Dimension,
+		Status:          status,
+		CorrectionCount: rule.CorrectionCount,
+		DecidedBy:       rv.userID,
+		DecidedAt:       time.Now().UTC(),
+	}
+	event, op := EventVoiceRuleRejected, platev.ContextOpDrop
+	if status == coreprofile.RuleDecisionPromoted {
+		d.ConceptID = conceptID
+		event, op = EventVoiceRulePromoted, platev.ContextOpKeep
+	}
+	if err := s.voiceIn(src.wsID).RecordRuleDecision(ctx, d); err != nil {
+		slog.WarnContext(ctx, "context deck: record the decision on a proposed rule", "profile_id", profileID, "term", rule.Term, "error", err)
+		return
+	}
+	actor, _ := requestSession(c)
+	s.publishVoiceRuleEvent(c, event, actor, op, src.wsID, rv.userID, profileID, rule.Term, rule.Replacement)
 }
 
 // refuseStaleDrop answers a drop whose candidate was written after the card

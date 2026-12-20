@@ -24,6 +24,8 @@ type Producer struct {
 	states   map[string]BlockState
 	items    map[string]string
 	denied   int
+	redraft  map[string]model.EditionKey
+	kept     int
 }
 
 // Judge holds what a tool writes on someone's behalf to that person's
@@ -105,7 +107,7 @@ func (p *Producer) Commit(ctx context.Context, tool string, blocks []*model.Bloc
 		if !ok {
 			continue
 		}
-		drafts = append(drafts, Draft{Doc: p.items[b.ID], Before: state, After: b})
+		drafts = append(drafts, Draft{Doc: p.items[b.ID], Before: state, After: b, Redraft: p.redraftOf(b.ID)})
 		byID[b.ID] = b
 	}
 	if len(drafts) == 0 {
@@ -125,6 +127,9 @@ func (p *Producer) Commit(ctx context.Context, tool string, blocks []*model.Bloc
 		if r.Error != nil && r.Error.Code == change.CodeNotPermitted {
 			p.denied++
 		}
+		if r.Kept {
+			p.kept++
+		}
 	}
 	out := make([]*model.Block, 0, len(landed))
 	for _, id := range landed {
@@ -133,4 +138,25 @@ func (p *Producer) Commit(ctx context.Context, tool string, blocks []*model.Bloc
 		}
 	}
 	return out, nil
+}
+
+// Kept is how many approved translations the producer's commits kept over a
+// tool's draft (KeptApproved).
+func (p *Producer) Kept() int { return p.kept }
+
+// Redraft marks the one edition of block id a person asked to have drafted
+// again and was cleared to replace: its draft may replace an approved
+// translation (Draft.Redraft).
+func (p *Producer) Redraft(id string, edition model.EditionKey) {
+	if p.redraft == nil {
+		p.redraft = map[string]model.EditionKey{}
+	}
+	p.redraft[id] = edition
+}
+
+func (p *Producer) redraftOf(id string) *model.EditionKey {
+	if k, ok := p.redraft[id]; ok {
+		return &k
+	}
+	return nil
 }

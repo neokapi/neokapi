@@ -45,13 +45,15 @@ type RedraftResponse struct {
 // any translation job (jobs.TranslationJob.RedraftBlock): the draft is made
 // with the block's prior version and the governance in force now, and lands
 // in review like any draft. It needs the permission a translation run needs,
-// for that language, and the request is audited.
+// for that language, and the review permission besides when the translation
+// is approved. The request is audited.
 func (s *Server) HandleRedraft(c *echo.Context) error {
 	var req redraftRequest
 	if err := c.Bind(&req); err != nil {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
 	}
 	document, unit, locale := req.Document, "", req.Locale
+	var edition model.EditionKey
 	if req.Decision != "" {
 		raw := req.Decision
 		if ref, err := contextnav.ParseRef(raw); err == nil && ref.Kind == contextnav.KindDecision {
@@ -65,7 +67,7 @@ func (s *Server) HandleRedraft(c *echo.Context) error {
 		if err != nil {
 			return c.JSON(http.StatusBadRequest, ErrorResponse{Error: fmt.Sprintf("read the decision's variant %q: %v", variant, err)})
 		}
-		document, unit, locale = d, u, string(key.Locale)
+		document, unit, locale, edition = d, u, string(key.Locale), key
 	} else if req.Block == "" {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "name a decision, or a block with its locale"})
 	}
@@ -74,6 +76,9 @@ func (s *Server) HandleRedraft(c *echo.Context) error {
 	}
 	if err := s.requireLanguagePermission(c, platauth.PermTranslate, locale); err != nil {
 		return err
+	}
+	if edition.Locale == "" {
+		edition = model.Variant(model.LocaleID(locale))
 	}
 	if s.JobStore == nil || s.JobQueue == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "job system not configured"})
@@ -119,15 +124,30 @@ func (s *Server) HandleRedraft(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, err)
 	}
-	blockID := ""
+	var block *model.Block
 	for _, sb := range stored {
 		if sb != nil && sb.Block != nil && sb.SourceID == unit {
-			blockID = sb.Block.ID
+			block = sb.Block
 			break
 		}
 	}
-	if blockID == "" {
+	if block == nil {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "no block " + unit + " in " + document})
+	}
+	blockID := block.ID
+	// A re-draft's draft replaces the translation, so re-drafting an
+	// approved one withdraws the approval: that takes the review permission
+	// for the language, as a push withdrawing one does. The job records
+	// whether the requester held it, and the worker lets the draft replace
+	// an approved translation only when they did: the translation can be
+	// approved after this check and before the job runs.
+	cleared := allowsLanguage(c, platauth.PermReview, locale)
+	if e, ok := block.Edition(edition); ok && e.Status == model.Status(model.TargetStatusEstablished) && !cleared {
+		return deny(c, "re-drafting an approved translation takes the review permission for "+locale)
+	}
+	editionText, err := edition.MarshalText()
+	if err != nil {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
 	}
 
 	workspaceSlug := c.Param("ws")
@@ -144,6 +164,8 @@ func (s *Server) HandleRedraft(c *echo.Context) error {
 		Status:           jobs.StatusQueued,
 		CreatedBy:        requester,
 		RedraftBlock:     blockID,
+		RedraftEdition:   string(editionText),
+		RedraftCleared:   cleared,
 	}
 	if err := s.JobStore.CreateJob(ctx, job); err != nil {
 		return serverErr(c, err)

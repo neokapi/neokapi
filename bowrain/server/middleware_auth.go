@@ -722,6 +722,11 @@ func (s *Server) ProjectAccessMiddleware() echo.MiddlewareFunc {
 				_ = permissionsUnavailable(c, err)
 				return nil
 			}
+			if errors.Is(err, principal.ErrNoMember) && p.TokenID != "" && projectID != "" {
+				// No scope of the token reaches this project, so to the
+				// token the project does not exist.
+				return c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
+			}
 			if p.CustodyLapsed {
 				s.recordCustodyLapse(c, p.Coordinates)
 			}

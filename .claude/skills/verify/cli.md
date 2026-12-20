@@ -92,9 +92,9 @@ $S run <cmd> -p "$(mktemp -d)" # "... is not a kapi project", exit 1
 ```
 
 Both errors come from the project resolution (`project.NotAProjectError`),
-before the command reads or writes anything. `kapi share` and `kapi connect`
-write a new recipe where `-p` points, so they resolve it with
-`ResolveNewProjectPath` and judge the path themselves.
+before the command reads or writes anything. `kapi connect` writes a new
+recipe where `-p` points, so it resolves the path with
+`ResolveNewProjectPath` and judges it itself.
 
 Add the failure your change introduces or guards, with its exit code. Where the
 command takes `--json` (or `--jq`, which implies it), check that a new field

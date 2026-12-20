@@ -1,6 +1,7 @@
 package project
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -8,49 +9,27 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// Context backends a recipe can declare under `context.backend`.
+// Where a project's context is shared. A recipe with a `server:` block shares
+// it through the server project that block connects to; a recipe without one
+// keeps it on this machine. The recipe declares nothing else about it.
 const (
 	// ContextBackendLocal keeps the project's context on this machine only.
-	// It is the default.
 	ContextBackendLocal = "local"
 	// ContextBackendVenue shares it with the server project that the
-	// recipe's top-level block of the same name connects to. The `context:`
-	// block names no location of its own. The value is the recipe key that
-	// block is written under.
+	// recipe's top-level block of the same name connects to. The value is
+	// the recipe key that block is written under.
 	ContextBackendVenue = "server"
 )
 
-// ContextBackendKinds lists every backend a recipe can declare.
-var ContextBackendKinds = []string{ContextBackendLocal, ContextBackendVenue}
-
-// retiredContextBackends are the backend names a recipe can no longer
-// declare. A recipe that names one fails to load, with the replacement.
-var retiredContextBackends = []string{"file", "git", "s3", "bowrain"}
-
-// ContextBackend is where a project's context is shared: the `context:`
-// block of a recipe.
-//
-//	context:
-//	  backend: server   # local (default) or server
-//
-// A server backend names no location here: the project is the one the
-// recipe's `server: {url: ...}` block connects to, and the sign-in is the
-// one `kapi auth login` stores. `kapi context sync` shares the context
-// through it.
+// ContextBackend is where a project's context is shared, as the host derives
+// it from the recipe's `server:` block.
 type ContextBackend struct {
 	// Backend names the kind: local or server. Empty means local.
-	Backend string `yaml:"backend,omitempty" json:"backend,omitempty"`
+	Backend string `json:"backend,omitempty"`
 
-	// Venue is the project a server backend shares the context with. The
-	// `context:` block never carries it: the host fills it from the recipe's
-	// `server:` block (ReadContextVenue) when it resolves the backend, and
-	// the backend's opener reads it from here.
-	Venue *ContextVenue `yaml:"-" json:"-"`
-
-	// unknown names the first key the block holds other than backend, which
-	// Validate refuses. UnmarshalYAML keeps it rather than failing, so an
-	// edit can still read the recipe and replace the block.
-	unknown string
+	// Venue is the project a server backend shares the context with, read
+	// from the recipe's `server:` block (ReadContextVenue).
+	Venue *ContextVenue `json:"-"`
 }
 
 // Kind returns the backend kind, local when none is named.
@@ -64,49 +43,8 @@ func (c *ContextBackend) Kind() string {
 // Shared reports whether the backend shares the context beyond this machine.
 func (c *ContextBackend) Shared() bool { return c.Kind() != ContextBackendLocal }
 
-// UnmarshalYAML reads the block, and notes a key other than backend, such as
-// a location a retired backend read, for Validate to refuse.
-func (c *ContextBackend) UnmarshalYAML(node *yaml.Node) error {
-	var raw map[string]yaml.Node
-	if err := node.Decode(&raw); err != nil {
-		return err
-	}
-	type plain ContextBackend
-	var p plain
-	if err := node.Decode(&p); err != nil {
-		return err
-	}
-	*c = ContextBackend(p)
-	for _, key := range sortedKeys(raw) {
-		if key != "backend" {
-			c.unknown = key
-			break
-		}
-	}
-	return nil
-}
-
-// Validate checks that the block names a known backend. A retired backend
-// is refused with the two that replace it.
-func (c *ContextBackend) Validate() error {
-	if c == nil {
-		return nil
-	}
-	switch c.Kind() {
-	case ContextBackendLocal, ContextBackendVenue:
-		if c.unknown != "" {
-			return fmt.Errorf("context.%s: is not a key of the context block, which takes backend (local or server) alone", c.unknown)
-		}
-		return nil
-	}
-	for _, retired := range retiredContextBackends {
-		if c.Backend == retired {
-			return fmt.Errorf("context.backend: the %s backend is retired. Use local to keep the context on this machine, "+
-				"or server to share it through a server (kapi share --via server <server-url>)", retired)
-		}
-	}
-	return fmt.Errorf("context.backend: %q is not a backend; use local or server", c.Backend)
-}
+// ErrContextBlock refuses a recipe that still carries a `context:` block.
+var ErrContextBlock = errors.New("context: is no longer a recipe key. Remove the context: block; the server: block decides where the project's context is shared")
 
 // ContextVenue is the Bowrain project a server backend shares a project's
 // context with, as the recipe's `server:` block names it.
@@ -159,7 +97,7 @@ func ReadContextVenue(recipePath string) (ContextVenue, error) {
 	node, ok := head[ContextBackendVenue]
 	if !ok {
 		return ContextVenue{}, fmt.Errorf(
-			"context.backend: a server backend shares the context with the project the recipe's `%s:` block connects to, and %s has no `%s:` block; connect the project with `kapi share --via server <server-url>`",
+			"the context is shared with the project the recipe's `%s:` block connects to, and %s has no `%s:` block; connect the project with `kapi init --server`",
 			ContextBackendVenue, recipePath, ContextBackendVenue)
 	}
 	var v ContextVenue
@@ -168,7 +106,7 @@ func ReadContextVenue(recipePath string) (ContextVenue, error) {
 	}
 	if strings.TrimSpace(v.URL) == "" {
 		return ContextVenue{}, fmt.Errorf(
-			"context.backend: a server backend shares the context with the project `%s.url` names, and the `%s:` block in %s has no url",
+			"the context is shared with the project `%s.url` names, and the `%s:` block in %s has no url",
 			ContextBackendVenue, ContextBackendVenue, recipePath)
 	}
 	return v, nil

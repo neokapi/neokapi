@@ -319,8 +319,8 @@ stays in the project's store, where every checkout reads it; `kapi context
 log` is where the user reads what was decided, and `kapi store export -o
 backup.kpz` is the backup. If the user works on more than
 one machine, or with other people, tell them about sharing the context
-through a Bowrain server (`kapi share --via server <server-url>`, then
-`kapi context sync`; see section 6) and let them decide.
+through a Bowrain server (`kapi init --server`, then `kapi context sync`;
+see section 6) and let them decide.
 
 ## 5. Document the workflow
 

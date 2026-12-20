@@ -18,6 +18,8 @@ and coordinate restrictions limit the part of a project a grant covers.
 An empty restriction covers the whole project. When the server can't read
 a stored restriction, it refuses the request.
 A tool acts under its own restrictions, including the scope of its token.
+A token scope bound to a project grants on that project only. To the
+token, the workspace and every other project hold nothing.
 The server keeps review authority with people.
 The REST API, the gRPC service and the MCP endpoint ask the same permission
 of the same operation. A flow someone runs writes only what that person may

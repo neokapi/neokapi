@@ -105,8 +105,11 @@ type runFlowOutput struct {
 	BlocksUpdated int    `json:"blocks_updated"`
 	// BlocksLeftOut counts the writes, one per block and pass, the flow made
 	// that the caller may not make, which were left unwritten.
-	BlocksLeftOut int    `json:"blocks_left_out,omitempty"`
-	Message       string `json:"message,omitempty"`
+	BlocksLeftOut int `json:"blocks_left_out,omitempty"`
+	// ApprovedKept counts the approved translations the run's drafts would
+	// have replaced and did not.
+	ApprovedKept int    `json:"approved_kept,omitempty"`
+	Message      string `json:"message,omitempty"`
 }
 
 // handleRunFlow runs a flow over a project's stored content through the same
@@ -154,6 +157,7 @@ func (s *MCPServer) handleRunFlow(ctx context.Context, req *mcp.CallToolRequest,
 		FlowName:      input.FlowName,
 		BlocksUpdated: res.Blocks,
 		BlocksLeftOut: res.Denied,
+		ApprovedKept:  res.Kept,
 	}
 	switch {
 	case res.Items == 0:

@@ -65,6 +65,9 @@ type FlowRunResult struct {
 	// Denied is the number of block writes, one per block and pass, left out
 	// because the run's Judge did not permit them.
 	Denied int
+	// Kept is the number of approved translations the run's drafts would
+	// have replaced and did not: a tool's output is never a verdict.
+	Kept int
 }
 
 // RunFlow runs a flow definition over a project's stored blocks and writes the
@@ -164,7 +167,7 @@ func (s *FlowService) RunFlow(ctx context.Context, run FlowRun) (FlowRunResult, 
 			s.trackDefinitionRun(run, res.Blocks, time.Since(start), "failed")
 			return res, err
 		}
-		written, denied, err := s.runItemPasses(ctx, def, nodes, aiRun, proj, stream, blocks, current, locales, run.Judge)
+		written, denied, kept, err := s.runItemPasses(ctx, def, nodes, aiRun, proj, stream, blocks, current, locales, run.Judge)
 		release()
 		if err != nil {
 			s.trackDefinitionRun(run, res.Blocks, time.Since(start), "failed")
@@ -174,6 +177,7 @@ func (s *FlowService) RunFlow(ctx context.Context, run FlowRun) (FlowRunResult, 
 		res.Passes += len(locales)
 		res.Blocks += written
 		res.Denied += denied
+		res.Kept += kept
 	}
 
 	s.trackDefinitionRun(run, res.Blocks, time.Since(start), "completed")
@@ -238,8 +242,9 @@ func (s *FlowService) storeFlowToolNodes(def *flow.FlowDefinition) ([]flow.FlowN
 // same pointers on, so one set of blocks carries every pass; each pass builds
 // a fresh tool chain because a tool holds its target locale in its config. It
 // returns the number of blocks the last pass that wrote anything committed,
-// and the number the judge left unwritten.
-func (s *FlowService) runItemPasses(ctx context.Context, def *flow.FlowDefinition, nodes []flow.FlowNode, aiRun *AIRun, proj *store.Project, stream string, reads []*venue.StoredBlock, blocks []*model.Block, locales []string, judge *changes.Judge) (int, int, error) {
+// the number the judge left unwritten, and the number of approved
+// translations the passes kept over their drafts.
+func (s *FlowService) runItemPasses(ctx context.Context, def *flow.FlowDefinition, nodes []flow.FlowNode, aiRun *AIRun, proj *store.Project, stream string, reads []*venue.StoredBlock, blocks []*model.Block, locales []string, judge *changes.Judge) (int, int, int, error) {
 	producer := changes.NewProducer(s.store, proj, stream, s.formatReg, nil)
 	producer.JudgeBy(judge)
 	producer.Read(reads)
@@ -248,18 +253,18 @@ func (s *FlowService) runItemPasses(ctx context.Context, def *flow.FlowDefinitio
 	for _, locale := range locales {
 		tools, err := s.buildFlowTools(ctx, aiRun, nodes, locale)
 		if err != nil {
-			return 0, 0, err
+			return 0, 0, 0, err
 		}
 		out, err := runBlocksThroughTools(ctx, def.ID, tools, current)
 		if err != nil {
-			return 0, 0, err
+			return 0, 0, 0, err
 		}
 		if len(out) == 0 {
 			continue
 		}
 		landed, err := producer.Commit(ctx, "flow:"+def.ID, out)
 		if err != nil {
-			return 0, 0, fmt.Errorf("persist flow output: %w", err)
+			return 0, 0, 0, fmt.Errorf("persist flow output: %w", err)
 		}
 		if len(landed) > 0 {
 			written = len(landed)
@@ -267,7 +272,7 @@ func (s *FlowService) runItemPasses(ctx context.Context, def *flow.FlowDefinitio
 		producer.Track(out)
 		current = out
 	}
-	return written, producer.Denied(), nil
+	return written, producer.Denied(), producer.Kept(), nil
 }
 
 // buildFlowTools constructs the tool chain for one pass. Each node's own
