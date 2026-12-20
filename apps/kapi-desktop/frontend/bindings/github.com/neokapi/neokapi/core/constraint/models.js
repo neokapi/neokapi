@@ -39,7 +39,9 @@ export class BlockRule {
              * Signals are globs over block properties a reader or connector records
              * to say where a string ships, keyed by property name: Android's
              * `androidxml.product`, XLIFF's `restype`, a Figma text's `figma.frame`.
-             * A block without the property does not match.
+             * A block without the property does not match. A property that holds
+             * several values, one per line, as `render.location` does for a string
+             * seen in several places, matches when any of its lines matches.
              * @member
              * @type {{ [_ in string]?: string } | undefined}
              */

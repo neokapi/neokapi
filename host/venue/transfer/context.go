@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 
+	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/host"
@@ -71,13 +72,15 @@ func BuildPushContext(ctx context.Context, app *host.App, proj *bproject.Project
 	carried := map[string]bool{}
 	var entries []*pb.SyncContextEntry
 	var voiceResult *PushVoiceResult
+	bare := false
 
 	for i := range kapiProject.Collections {
 		coll := &kapiProject.Collections[i]
 		if coll.Name == "" {
 			// A bare entry declares no collection, so there is nothing to
 			// reconcile: its files sync ungrouped, governed by the project's
-			// default point.
+			// default point (defaultPointVoice).
+			bare = true
 			continue
 		}
 
@@ -146,6 +149,13 @@ func BuildPushContext(ctx context.Context, app *host.App, proj *bproject.Project
 		}
 		entries = append(entries, entry)
 	}
+	if bare && voiceResult == nil {
+		res, err := defaultPointVoice(ctx, app, proj, store)
+		if err != nil {
+			return nil, nil, err
+		}
+		voiceResult = res
+	}
 
 	// A recipe that declares no collections still makes a claim, the empty one,
 	// which is what lets a recipe that just dropped its last collection be
@@ -170,6 +180,31 @@ func BuildPushContext(ctx context.Context, app *host.App, proj *bproject.Project
 		return nil, nil, err
 	}
 	return pushCtx, voiceResult, nil
+}
+
+// defaultPointVoice resolves the voice the project's default point binds, which
+// governs the files of the recipe's bare entries. A push carries a voice
+// profile only on a named collection's entry, so this one does not travel.
+// The push reports it as skipped, with the reason, and fails the way a named
+// collection does when this machine's store does not hold it. Without this, a
+// recipe of bare entries would name a voice in its governance and send no
+// profile, and say nothing about it.
+func defaultPointVoice(ctx context.Context, app *host.App, proj *bproject.Project, store coreprofile.Store) (*PushVoiceResult, error) {
+	profile, _, _, found, err := app.LoadCollectionVoice(ctx, &proj.Recipe.KapiProject, proj.Root, host.VoiceResolveOptions{
+		Point: app.GovernancePointFor("", ""),
+		Store: store,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("resolve governance for the project's default point: %w", err)
+	}
+	if !found {
+		return nil, nil
+	}
+	return &PushVoiceResult{
+		Name:   profile.Name,
+		Action: "skipped",
+		Reason: "no named collection carries it; give a collection in kapi.yaml a name: to push the voice that governs it",
+	}, nil
 }
 
 // voiceAction names what a push does to the governance it carries. There is no

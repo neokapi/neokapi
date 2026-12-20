@@ -3,6 +3,7 @@ package store
 import (
 	"testing"
 
+	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/stretchr/testify/assert"
@@ -11,15 +12,17 @@ import (
 
 func TestRecipeSettingsOfResolvesDefaults(t *testing.T) {
 	assert.Equal(t, venue.ProjectSettings{
-		venue.SettingConvergePolicy: ConvergePolicyOnPush,
-		venue.SettingTranslateAfter: "written",
-		venue.SettingTermRules:      "",
+		venue.SettingConvergePolicy:  ConvergePolicyOnPush,
+		venue.SettingTranslateAfter:  "written",
+		venue.SettingTermRules:       "",
+		venue.SettingFrozenLanguages: "",
 	}, RecipeSettingsOf(&Project{}), "an unset project holds the defaults")
 
 	assert.Equal(t, venue.ProjectSettings{
-		venue.SettingConvergePolicy: ConvergePolicyManual,
-		venue.SettingTranslateAfter: "none",
-		venue.SettingTermRules:      "",
+		venue.SettingConvergePolicy:  ConvergePolicyManual,
+		venue.SettingTranslateAfter:  "none",
+		venue.SettingTermRules:       "",
+		venue.SettingFrozenLanguages: "",
 	}, RecipeSettingsOf(&Project{
 		ConvergePolicy: ConvergePolicyManual,
 		Properties:     map[string]string{TranslateAfterProperty: "none"},
@@ -73,4 +76,28 @@ func TestRecipeTermRulesSetting(t *testing.T) {
 		ApplyRecipeSettings(p, venue.ProjectSettings{venue.SettingTermRules: ""}))
 	assert.NotContains(t, p.Properties, TermRulesProperty)
 	assert.True(t, RecipeTermRulesOf(p).Empty())
+}
+
+// A push sets the frozen languages and a push without them clears them. A
+// value that is not a list of language tags changes nothing, and a frozen
+// language that is also a target is not frozen.
+func TestFrozenLanguagesSetting(t *testing.T) {
+	p := &Project{
+		TargetLanguages: []model.LocaleID{"qpa"}, ConvergePolicy: ConvergePolicyManual,
+		Properties: map[string]string{TranslateAfterProperty: "written"},
+	}
+
+	changes := ApplyRecipeSettings(p, venue.ProjectSettings{venue.SettingFrozenLanguages: "nb,qpa"})
+	assert.Equal(t, []SettingChange{{Setting: venue.SettingFrozenLanguages, From: "", To: "nb,qpa"}}, changes)
+	assert.Equal(t, []model.LocaleID{"nb"}, FrozenLanguagesOf(p))
+	assert.Equal(t, []model.LocaleID{"qpa", "nb"}, PublishedLanguages(p))
+	assert.Empty(t, ApplyRecipeSettings(p, RecipeSettingsOf(p)), "settings already held change nothing")
+
+	assert.Empty(t, ApplyRecipeSettings(p, venue.ProjectSettings{venue.SettingFrozenLanguages: "nb,,"}))
+	assert.Empty(t, ApplyRecipeSettings(p, venue.ProjectSettings{venue.SettingFrozenLanguages: "not a tag!"}))
+	require.Error(t, CheckGovernanceWrite([]byte("{}"), map[string]string{venue.SettingFrozenLanguages: "not a tag!"}))
+
+	ApplyRecipeSettings(p, venue.ProjectSettings{venue.SettingFrozenLanguages: ""})
+	assert.Empty(t, FrozenLanguagesOf(p))
+	assert.NotContains(t, p.Properties, FrozenLanguagesProperty)
 }

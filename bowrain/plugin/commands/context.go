@@ -211,6 +211,14 @@ func PullProject(ctx context.Context, proj *bproject.Project, conn *source.Conne
 	if out.PullResult, err = transfer.PullWith(ctx, conn, opts); err != nil {
 		return nil, withConflicts(err, out.Context)
 	}
+	// With the venue's context read, a recipe that holds the venue's
+	// governance agrees with it, so an edit made after this pull is sent as
+	// a governance write over that head.
+	if c := out.Context; c != nil && c.NotRead == "" && c.Skipped == "" {
+		if err := transfer.AgreeGovernanceAfterPull(ctx, app, proj, conn); err != nil {
+			return nil, err
+		}
+	}
 	// A pull that could not reach the server reads nothing more from it: the
 	// terminology waits for the next pull that reaches it.
 	if out.Level == connector.LevelLive {
