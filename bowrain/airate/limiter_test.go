@@ -159,10 +159,10 @@ func TestLimiter_ThrottleWithoutRetryAfterBacksOff(t *testing.T) {
 	db := pgtest.NewTestDB(t)
 	l := NewLimiter(db, Limits{})
 	key := "byo:backoff"
-	g, _, err := l.acquire(t.Context(), key, Limits{}, 10)
+	g, _, err := l.acquire(t.Context(), key, Limits{}, 10, time.Time{})
 	require.NoError(t, err)
 	l.release(t.Context(), key, Limits{}, g, 10, true, 0)
-	g, _, err = l.acquire(t.Context(), key, Limits{}, 10)
+	g, _, err = l.acquire(t.Context(), key, Limits{}, 10, time.Time{})
 	require.NoError(t, err)
 	l.release(t.Context(), key, Limits{}, g, 10, true, 0)
 
@@ -199,7 +199,7 @@ func TestLimiter_WaitEndsWithTheContext(t *testing.T) {
 	l := NewLimiter(db, Limits{})
 	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
 	defer cancel()
-	_, _, err = l.acquire(ctx, "byo:paused", Limits{}, 1)
+	_, _, err = l.acquire(ctx, "byo:paused", Limits{}, 1, time.Time{})
 	require.ErrorIs(t, err, context.DeadlineExceeded)
 }
 
@@ -312,4 +312,65 @@ func TestLimiter_ACallRefusedEveryTimeEndsWithinTheBound(t *testing.T) {
 	pauses := time.Duration(maxThrottleRetries-1) * l.maxBackoff
 	assert.GreaterOrEqual(t, elapsed, pauses*9/10, "the limiter paused between the sends")
 	assert.Less(t, elapsed, pauses+3*time.Second, "the call ends within the limiter's bound")
+}
+
+// A person's call on a key paused past its budget ends at once, sends
+// nothing, and says how long the pause has left.
+func TestLimiter_APersonsCallOnAPausedKeyEndsWithItsWait(t *testing.T) {
+	db := pgtest.NewTestDB(t)
+	_, err := db.ExecContext(t.Context(),
+		`INSERT INTO ai_rate_limits (key, backoff_until) VALUES ('byo:paused', clock_timestamp() + interval '1 hour')`)
+	require.NoError(t, err)
+	l := NewLimiter(db, Limits{})
+	// Far above the budget, so a limiter that ignored it fails the assertions
+	// below rather than the test binary's timeout.
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	start := time.Now()
+	_, _, err = l.acquire(ctx, "byo:paused", Limits{}, 1, time.Now().Add(2*time.Second))
+	busy, ok := AsBusy(err)
+	require.True(t, ok, "got %v", err)
+	assert.Less(t, time.Since(start), time.Second, "the call did not wait for a pause it cannot outlast")
+	assert.InDelta(t, time.Hour.Seconds(), busy.Wait.Seconds(), 60)
+	assert.Equal(t, 3600, busy.RetryAfterSeconds())
+}
+
+// A person's call that the provider refuses ends with the key's pause as its
+// wait once the pause would pass its budget, after one send. A call with no
+// budget, a job's, keeps sending until the limiter's bound
+// (TestLimiter_ACallRefusedEveryTimeEndsWithinTheBound).
+func TestLimiter_APersonsRefusedCallEndsWithinItsBudget(t *testing.T) {
+	db := pgtest.NewTestDB(t)
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		w.Header().Set("Retry-After", "20")
+		w.WriteHeader(http.StatusTooManyRequests)
+		_, _ = w.Write([]byte(`{"type":"error","error":{"type":"rate_limit_error","message":"slow down"}}`))
+	}))
+	defer srv.Close()
+
+	l := NewLimiter(db, Limits{RPM: 1_000_000, TPM: 1_000_000_000, Concurrency: 10})
+	Use(l)
+	t.Cleanup(func() { Use(nil) })
+	prov, err := NewProvider(aiprovider.Anthropic, aiprovider.Config{BaseURL: srv.URL, APIKey: "k", Model: "m"},
+		PlatformKey("anthropic", "m"))
+	require.NoError(t, err)
+
+	ctx := WithWaitBudget(t.Context(), 2*time.Second)
+	start := time.Now()
+	_, err = prov.Chat(ctx, chatMsg())
+	busy, ok := AsBusy(err)
+	require.True(t, ok, "got %v", err)
+	assert.Less(t, time.Since(start), 2*time.Second, "the call ended within its budget")
+	assert.Equal(t, int32(1), hits.Load(), "one send, then the key's pause outlasts the budget")
+	assert.InDelta(t, 20, busy.RetryAfterSeconds(), 1, "the wait is the key's pause")
+
+	// A context that cannot be cancelled is not a person's request: the
+	// budget it carries does not apply.
+	detached := context.WithoutCancel(ctx)
+	_, ok = waitBudget(detached)
+	assert.False(t, ok)
+	_, ok = waitBudget(t.Context())
+	assert.False(t, ok, "no budget unless one is set")
 }

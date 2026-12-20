@@ -258,13 +258,25 @@ type rateGrant struct {
 
 // acquire waits until key admits a call of the estimated size, then charges
 // it and takes a slot. It returns when ctx ends.
-func (l *Limiter) acquire(ctx context.Context, key string, limits Limits, tokens int) (rateGrant, time.Duration, error) {
+//
+// A non-zero deadline is a person's wait budget (WithWaitBudget): when the key
+// would hold the call past it, acquire returns a BusyError with the wait.
+func (l *Limiter) acquire(ctx context.Context, key string, limits Limits, tokens int, deadline time.Time) (rateGrant, time.Duration, error) {
 	start := time.Now()
 	g := l.gate(key)
+	var budget <-chan time.Time
+	if !deadline.IsZero() {
+		t := time.NewTimer(time.Until(deadline))
+		defer t.Stop()
+		budget = t.C
+	}
 	select {
 	case g <- struct{}{}:
 	case <-ctx.Done():
 		return rateGrant{}, time.Since(start), ctx.Err()
+	case <-budget:
+		// Other calls in this process hold the key's turn.
+		return rateGrant{}, time.Since(start), &BusyError{Key: key, Wait: time.Second}
 	}
 	defer func() { <-g }()
 
@@ -275,6 +287,9 @@ func (l *Limiter) acquire(ctx context.Context, key string, limits Limits, tokens
 		}
 		if wait <= 0 {
 			return grant, time.Since(start), nil
+		}
+		if !deadline.IsZero() && time.Now().Add(wait).After(deadline) {
+			return rateGrant{}, time.Since(start), &BusyError{Key: key, Wait: wait}
 		}
 		// A little jitter, so the tasks waiting on one key do not all ask
 		// again in the same millisecond.
@@ -520,13 +535,22 @@ func chatUsage(r *aiprovider.ChatResponse) int { return r.Usage.TotalTokens() }
 
 // limitedCall sends one call under the key's limits. A rate-limit refusal
 // pauses the key for every task and sends the call again once the pause is
-// over, up to maxThrottleRetries times.
+// over, up to maxThrottleRetries times. A call with a wait budget
+// (WithWaitBudget) ends with a BusyError instead once a wait would pass it.
 func limitedCall[T any](ctx context.Context, p *limitedProvider, est int, call func(context.Context) (T, error), usage func(T) int) (T, error) {
+	var deadline time.Time
+	if budget, ok := waitBudget(ctx); ok {
+		deadline = time.Now().Add(budget)
+	}
 	for attempt := 0; ; attempt++ {
-		g, waited, err := p.l.acquire(ctx, p.key, p.limits, est)
+		g, waited, err := p.l.acquire(ctx, p.key, p.limits, est, deadline)
 		observe.AIRateWaitSeconds.WithLabelValues(p.providerType, p.source).Observe(waited.Seconds())
 		if err != nil {
 			var zero T
+			if _, busy := AsBusy(err); busy {
+				// A busy key says nothing about the provider's health.
+				err = resilience.CallerFault(err)
+			}
 			return zero, err
 		}
 		var resp T

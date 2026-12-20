@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"github.com/labstack/echo/v5"
+	"github.com/neokapi/neokapi/bowrain/airate"
 	"github.com/neokapi/neokapi/bowrain/apierror"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/resilience"
@@ -119,6 +120,14 @@ func unavailableErr(c *echo.Context, err error) (error, bool) {
 	if errors.Is(err, platstore.ErrStreamBusy) {
 		c.Response().Header().Set("Retry-After", streamRetryAfter)
 		_ = apiErr(c, http.StatusServiceUnavailable, apierror.CodePushInProgress, nil)
+		return errAnswered, true
+	}
+	if b, ok := airate.AsBusy(err); ok {
+		retry := b.RetryAfterSeconds()
+		c.Response().Header().Set("Retry-After", strconv.Itoa(retry))
+		_ = apiErr(c, http.StatusTooManyRequests, apierror.CodeAIBusy, map[string]any{
+			"retry_after_seconds": retry,
+		})
 		return errAnswered, true
 	}
 	u, ok := resilience.AsUnavailable(err)

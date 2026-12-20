@@ -1,8 +1,12 @@
 package server
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
+
+	"github.com/labstack/echo/v5"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -90,4 +94,44 @@ func TestCredentialProviders_ArePacedUnderTheirKey(t *testing.T) {
 	for _, k := range keys() {
 		assert.NotContains(t, k, "sk-", "the key itself is not stored")
 	}
+}
+
+// A person's translation in the editor on a key paused past the request's
+// wait budget is answered 429 with the pause as Retry-After, at once, and
+// nothing is translated. The same translation run as a job waits the pause
+// out (TestEditorAITranslate_IsPacedUnderTheKeysLimits waits without a budget).
+func TestEditorAITranslate_OnABusyKeyIsAnswered429(t *testing.T) {
+	ctx := t.Context()
+	cs, voiceCtx, _ := editorVoiceContextFixture(t)
+	t.Setenv("KAPI_PSEUDO_AI", "latency=none")
+	db := pgtest.NewTestDB(t)
+	s := &Server{wsStores: &workspaceStores{pgDB: db}}
+	s.PaceAICalls(airate.Limits{})
+	t.Cleanup(func() { airate.Use(nil) })
+	platform := jobs.PlatformProviderConfig{Provider: "pseudo-ai", Model: "pseudo"}
+	_, err := db.ExecContext(ctx,
+		`INSERT INTO ai_rate_limits (key, backoff_until) VALUES ($1, clock_timestamp() + interval '40 seconds')`,
+		airate.PlatformKey("pseudo-ai", "pseudo"))
+	require.NoError(t, err)
+
+	e := echo.New()
+	e.Use(aiWaitBudget())
+	e.POST("/translate", func(c *echo.Context) error {
+		stats, err := editorAITranslate(c.Request().Context(), cs, commitFor(t, cs, "p1"), nil, nil, "p1", "main",
+			"hello.txt", TranslateRequest{TargetLocale: "fr"}, nil, "ws-1", "acme", platform, voiceCtx, jobs.PseudoAIAccess{})
+		if err != nil {
+			return serverErr(c, err)
+		}
+		return c.JSON(http.StatusOK, stats)
+	})
+
+	start := time.Now()
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, httptest.NewRequestWithContext(ctx, http.MethodPost, "/translate", nil))
+	elapsed := time.Since(start)
+
+	require.Equal(t, http.StatusTooManyRequests, rec.Code, rec.Body.String())
+	assert.Contains(t, []string{"39", "40"}, rec.Header().Get("Retry-After"), "the wait is the key's pause")
+	assert.Contains(t, rec.Body.String(), `"error":"rate_limited"`)
+	assert.Less(t, elapsed, interactiveAIWait, "the request did not wait for a pause it cannot outlast")
 }

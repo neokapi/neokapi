@@ -81,6 +81,11 @@ const (
 	// its stream and did not end within the time a request waits. Nothing was
 	// written. Retry-After says when to send the request again.
 	CodePushInProgress = "push_in_progress"
+	// CodeAIBusy is a model call a person's request made that would have
+	// waited longer than a request waits for its provider key's limits.
+	// Nothing was sent. Detail field: "retry_after_seconds", which the
+	// Retry-After header repeats.
+	CodeAIBusy = "rate_limited"
 
 	// CodeGovernanceMoved is a compare-and-swap failure on a stream's freshness
 	// ref: the write asserted the governance component it last observed, and
@@ -231,6 +236,11 @@ func MessageFor(code string, details map[string]any) string {
 		return "This server needs a newer kapi-bowrain plugin than the one sending this request."
 	case CodePushInProgress:
 		return "A push is being applied to this stream. Nothing more was saved. Try again in a moment."
+	case CodeAIBusy:
+		if s, ok := details["retry_after_seconds"]; ok {
+			return fmt.Sprintf("The AI service is busy with other work on this key. Nothing was sent. Try again in about %v seconds.", s)
+		}
+		return "The AI service is busy with other work on this key. Nothing was sent. Try again in a moment."
 	case CodeGovernanceMoved:
 		if component, ok := details["component"]; ok {
 			return fmt.Sprintf("The project's %v moved on the server since this client last looked. Pull first, then send this again.", component)

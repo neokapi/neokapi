@@ -1322,6 +1322,7 @@ func (s *Server) SetupRoutes(e *echo.Echo) {
 	// see observe/tracing.go. No-op when Sentry is unconfigured.
 	e.Use(observe.TracingMiddleware())
 	e.Use(recoverPanics())
+	e.Use(aiWaitBudget())
 	e.Use(middleware.BodyLimit(requestBodyLimit))
 	e.Use(corsMiddleware(s.corsConfig()))
 	// Baseline response headers (nosniff, frame policy, referrer policy, HSTS
