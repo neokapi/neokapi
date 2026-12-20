@@ -63,11 +63,11 @@ func TestFlowServiceExecuteFlow_TracksFlowRunCompleted(t *testing.T) {
 
 	// Nil tracker: must not panic.
 	fs := NewFlowService(nil, nil, nil)
-	require.NoError(t, fs.ExecuteFlow(context.Background(), f, items, ""))
+	require.NoError(t, fs.ExecuteFlow(context.Background(), f, items))
 
 	rec := &recordingTracker{}
 	fs.tracker = rec
-	require.NoError(t, fs.ExecuteFlow(context.Background(), f, items, ""))
+	require.NoError(t, fs.ExecuteFlow(context.Background(), f, items))
 
 	ev := rec.find(analytics.EventFlowRunCompleted)
 	require.NotNil(t, ev, "flow_run_completed not captured")

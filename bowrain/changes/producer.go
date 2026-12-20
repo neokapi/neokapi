@@ -23,6 +23,8 @@ type Producer struct {
 	rec      Recorder
 	states   map[string]BlockState
 	items    map[string]string
+	redraft  map[string]model.EditionKey
+	kept     int
 }
 
 // NewProducer returns a producer for one stream of proj. publish announces each
@@ -82,7 +84,7 @@ func (p *Producer) Commit(ctx context.Context, tool string, blocks []*model.Bloc
 		if !ok {
 			continue
 		}
-		drafts = append(drafts, Draft{Doc: p.items[b.ID], Before: state, After: b})
+		drafts = append(drafts, Draft{Doc: p.items[b.ID], Before: state, After: b, Redraft: p.redraftOf(b.ID)})
 		byID[b.ID] = b
 	}
 	if len(drafts) == 0 {
@@ -90,9 +92,14 @@ func (p *Producer) Commit(ctx context.Context, tool string, blocks []*model.Bloc
 	}
 	svc := NewService(p.home, p.registry, change.WithRecorder(p.rec))
 	ctx, _ = WithChange(ctx, "")
-	_, _, landed, err := CommitDrafts(ctx, p.home, svc, tool, drafts)
+	_, refused, landed, err := CommitDrafts(ctx, p.home, svc, tool, drafts)
 	if err != nil {
 		return nil, err
+	}
+	for _, r := range refused {
+		if r.Kept {
+			p.kept++
+		}
 	}
 	out := make([]*model.Block, 0, len(landed))
 	for _, id := range landed {
@@ -101,4 +108,25 @@ func (p *Producer) Commit(ctx context.Context, tool string, blocks []*model.Bloc
 		}
 	}
 	return out, nil
+}
+
+// Kept is how many approved translations the producer's commits kept over a
+// tool's draft (KeptApproved).
+func (p *Producer) Kept() int { return p.kept }
+
+// Redraft marks the one edition of block id a person asked to have drafted
+// again and was cleared to replace: its draft may replace an approved
+// translation (Draft.Redraft).
+func (p *Producer) Redraft(id string, edition model.EditionKey) {
+	if p.redraft == nil {
+		p.redraft = map[string]model.EditionKey{}
+	}
+	p.redraft[id] = edition
+}
+
+func (p *Producer) redraftOf(id string) *model.EditionKey {
+	if k, ok := p.redraft[id]; ok {
+		return &k
+	}
+	return nil
 }

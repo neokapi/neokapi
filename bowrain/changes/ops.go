@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/model"
 )
@@ -318,10 +319,22 @@ func keyText(k model.EditionKey) string {
 
 // Draft is one block a tool in a server job produced: the item it belongs to,
 // the state the job read it in, and the block the tool handed back.
+//
+// Redraft names the one edition of the block a person asked to have drafted
+// again, and was cleared to replace when it is approved: the draft of that
+// edition may replace an approved translation, still at translated at most.
+// Nil for every other draft.
 type Draft struct {
-	Doc    string
-	Before BlockState
-	After  *model.Block
+	Doc     string
+	Before  BlockState
+	After   *model.Block
+	Redraft *model.EditionKey
+}
+
+// redraws reports whether the draft may replace the approved translation in
+// edition k.
+func (d Draft) redraws(k model.EditionKey) bool {
+	return d.Redraft != nil && *d.Redraft == k
 }
 
 // CommitDrafts writes what a tool produced through the change service of
@@ -336,7 +349,97 @@ type Draft struct {
 // the row ids of the drafts the stream now holds: those that landed, and those
 // that changed nothing because the stream already held what the tool
 // produced.
+//
+// A tool's output is never a verdict (governDrafts): a draft above translated
+// lands at translated, and a draft never replaces an approved translation.
+// Each approved translation a draft would have replaced is kept, and returned
+// among the refusals with Kept set; its block's other drafts still land.
 func CommitDrafts(ctx context.Context, home *Home, svc *change.Service, tool string, drafts []Draft) (*change.Result, []Refusal, []string, error) {
+	drafts, kept := governDrafts(drafts)
+	res, refused, landed, err := commitDrafts(store.WithToolWrite(ctx), home, svc, tool, drafts)
+	return res, append(refused, kept...), landed, err
+}
+
+// KeptApproved is why a tool's draft of an edition did not land.
+const KeptApproved = "an approved translation is kept: a tool's draft does not replace one"
+
+// governDrafts holds each draft's translations to what a tool may write. A
+// translation that differs from an approved one the job read, in its wording,
+// status, origin or score, takes the approved one back, and is reported as
+// kept. Any other translation above
+// translated is brought to translated, unless it is the wording and status
+// the job read. An approved translation the draft leaves out is put back the
+// same way, and when its wording cannot be read back none of the block's draft
+// lands. The one edition a person asked to have drafted again
+// (Draft.Redraft) takes its draft over an approved translation. The source edition is the
+// tool's to edit and is left alone.
+func governDrafts(drafts []Draft) ([]Draft, []Refusal) {
+	var kept []Refusal
+	out := drafts[:0:0]
+	translated := model.TargetStatusTranslated.Rank()
+	for _, d := range drafts {
+		if d.After == nil {
+			out = append(out, d)
+			continue
+		}
+		keep := func(k model.EditionKey) {
+			kept = append(kept, Refusal{Doc: d.Doc, Block: d.Before.ID(), Edition: keyText(k), Kept: true,
+				Error: &change.Error{Code: change.CodeNotPermitted, Message: KeptApproved}})
+		}
+		now := maps.Collect(d.After.EachEdition)
+		governed := map[model.EditionKey]model.Edition{}
+		var unreadable []model.EditionKey
+		// Every edition the job read or the tool returned: an approved one the
+		// draft leaves out is as replaced as one it rewrites.
+		keys := slices.Collect(maps.Keys(now))
+		for k := range d.Before.editions {
+			if _, ok := now[k]; !ok {
+				keys = append(keys, k)
+			}
+		}
+		for _, k := range keys {
+			if k == d.Before.source {
+				continue
+			}
+			was, held := d.Before.editions[k]
+			e, inAfter := now[k]
+			same := held && inAfter && bytes.Equal(was.runs, model.CanonicalRunsJSON(e.Runs))
+			// An approved translation stands only as the job read it: the same
+			// wording at a lower status, or with another origin or score,
+			// would withdraw the approval as surely as new wording would.
+			unchanged := same && was.status == e.Status && was.origin == e.Origin && was.score == e.Score
+			switch {
+			case held && !unchanged && !d.redraws(k) && model.TargetStatus(was.status) == model.TargetStatusEstablished:
+				var runs []model.Run
+				if err := json.Unmarshal(was.runs, &runs); err != nil {
+					unreadable = append(unreadable, k)
+					continue
+				}
+				e.Runs, e.Status, e.Origin, e.Score = runs, was.status, was.origin, was.score
+				governed[k] = e
+				keep(k)
+			case inAfter && model.TargetStatus(e.Status).Rank() > translated && !(same && was.status == e.Status):
+				e.Status = model.Status(model.TargetStatusTranslated)
+				governed[k] = e
+			}
+		}
+		if len(unreadable) > 0 {
+			// The approved wording cannot be put back, so none of the draft
+			// lands: the block keeps what the job read.
+			for _, k := range unreadable {
+				keep(k)
+			}
+			continue
+		}
+		for k, e := range governed {
+			d.After.SetEdition(k, e)
+		}
+		out = append(out, d)
+	}
+	return out, kept
+}
+
+func commitDrafts(ctx context.Context, home *Home, svc *change.Service, tool string, drafts []Draft) (*change.Result, []Refusal, []string, error) {
 	set := change.Set{Gate: change.GateReport, RequireBasis: true}
 	byBlock := map[[2]string]bool{}
 	for _, d := range drafts {
@@ -400,10 +503,15 @@ func logLeftOut(ctx context.Context, home *Home, tool string, refused []Refusal)
 }
 
 // Refusal is a block whose operations a change set could not apply, and why.
+// A refusal with Kept set names one edition of a block whose approved
+// translation a tool's draft would have replaced (KeptApproved); the block's
+// other drafts may have landed.
 type Refusal struct {
-	Doc   string
-	Block string
-	Error *change.Error
+	Doc     string
+	Block   string
+	Edition string
+	Kept    bool
+	Error   *change.Error
 }
 
 // ApplyEach applies set as actor and, when it is refused, leaves out every
