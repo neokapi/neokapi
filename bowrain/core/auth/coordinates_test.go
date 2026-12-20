@@ -246,19 +246,35 @@ func TestCoordinateFilterStringIsStable(t *testing.T) {
 
 func TestCoordinatesRoundTripThroughStorage(t *testing.T) {
 	f := CoordinateFilter{"brand": "acme", "channel": "support"}
-	assert.Equal(t, f, UnmarshalCoordinates(MarshalCoordinates(f)))
+	got, err := ParseStoredCoordinates(MarshalCoordinates(f))
+	require.NoError(t, err)
+	assert.Equal(t, f, got)
 
 	// The unconstrained filter is stored as "{}" so every row reads back the
 	// same way.
 	assert.Equal(t, "{}", MarshalCoordinates(nil))
-	assert.Nil(t, UnmarshalCoordinates("{}"))
+	got, err = ParseStoredCoordinates("{}")
+	require.NoError(t, err)
+	assert.Nil(t, got)
 }
 
-func TestUnmarshalCoordinatesFailsOpen(t *testing.T) {
-	// An unreadable row must not silently become a narrower grant that quietly
-	// stops routing work to someone. Unconstrained is the pre-regions behaviour.
-	for _, in := range []string{"", "null", "not json", "[1,2]", `{"":"x"}`, `{"brand":""}`} {
-		assert.Nil(t, UnmarshalCoordinates(in), "input %q", in)
+// A value that is not a JSON object of strings is an error, never the
+// unconstrained filter, because the unconstrained filter reaches every point.
+func TestParseStoredCoordinates_DamagedValueIsAnError(t *testing.T) {
+	for _, in := range []string{"", "null", "not json", "[1,2]", `{"brand":1}`, `{"brand":"acme"`} {
+		got, err := ParseStoredCoordinates(in)
+		require.Error(t, err, "input %q", in)
+		assert.Nil(t, got, "input %q", in)
+	}
+}
+
+// An entry with an empty axis or value is kept, so the filter stays narrow.
+func TestParseStoredCoordinates_EmptyEntryStaysNarrow(t *testing.T) {
+	for _, in := range []string{`{"":"x"}`, `{"brand":""}`} {
+		got, err := ParseStoredCoordinates(in)
+		require.NoError(t, err, "input %q", in)
+		assert.False(t, got.Unconstrained(), "input %q", in)
+		assert.False(t, got.Matches(map[string]string{"brand": "acme"}), "input %q", in)
 	}
 }
 

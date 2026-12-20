@@ -501,7 +501,15 @@ func workspaceLookupUnavailable(c *echo.Context, op, wsSlug string, err error) e
 // permissionsUnavailable answers a request whose caller's permissions could
 // not be read with a 503, as workspaceLookupUnavailable does, and returns
 // errAnswered.
+//
+// A stored grant whose scope does not parse is refused with
+// codePermissionsScopeUnreadable (403) until a workspace admin repairs it,
+// since asking again gives the same answer.
 func permissionsUnavailable(c *echo.Context, err error) error {
+	if scopeUnreadable(c.Request().Context(), err, "path", c.Path(), "reference", apierror.RequestID(c)) {
+		_ = apiErr(c, http.StatusForbidden, codePermissionsScopeUnreadable)
+		return errAnswered
+	}
 	level := slog.LevelError
 	if c.Request().Context().Err() != nil {
 		level = slog.LevelInfo // the client went away
@@ -515,6 +523,30 @@ func permissionsUnavailable(c *echo.Context, err error) error {
 // codePermissionsLookupFailed is the stable code for a permission lookup that
 // could not be completed.
 const codePermissionsLookupFailed = "permissions_lookup_failed"
+
+// scopeUnreadable reports whether err carries a stored grant whose scope does
+// not parse, and logs the grant's table, project and user when it does.
+func scopeUnreadable(ctx context.Context, err error, attrs ...any) bool {
+	unreadable, ok := errors.AsType[*platauth.ScopeUnreadableError](err)
+	if !ok {
+		return false
+	}
+	slog.ErrorContext(ctx, "stored grant scope unreadable", append(attrs,
+		"table", unreadable.Table, "column", unreadable.Column,
+		"project", unreadable.ProjectID, "user", unreadable.UserID,
+		"binding", unreadable.BindingID, "error", unreadable.Err)...)
+	return true
+}
+
+// scopeUnreadableMessage is what a gRPC or MCP caller is told when its stored
+// grant does not parse; REST answers with the same sentence under
+// codePermissionsScopeUnreadable.
+var scopeUnreadableMessage = apierror.MessageFor(codePermissionsScopeUnreadable, nil)
+
+// codePermissionsScopeUnreadable is the stable code for a request refused
+// because the caller's stored project grant has a languages or coordinates
+// value that does not parse.
+const codePermissionsScopeUnreadable = "permissions_scope_unreadable"
 
 // codeWorkspaceLookupFailed is the stable code for a workspace or membership
 // lookup that could not be completed.
@@ -592,10 +624,9 @@ func (s *Server) requireRole(c *echo.Context, allowed ...platauth.Role) error {
 //     membership of.
 //
 // Deny rules, suspended custody and an API token's scopes narrow the result,
-// and a tool never holds review. A token whose scopes cannot be read is
-// refused here (403), so no request runs with its role's full permissions. A
-// store that cannot answer is a 503: nothing was learned about the caller, so
-// the request is not refused and no denial is recorded.
+// and a tool never holds review. A token whose scopes cannot be read, or a
+// stored grant whose scope does not parse, is refused (403). A store that
+// cannot answer gives a 503 and records no denial.
 // Routes outside WorkspaceAccessMiddleware (the flat sync routes) are
 // resolved through the project's workspace.
 func (s *Server) ProjectAccessMiddleware() echo.MiddlewareFunc {
@@ -690,6 +721,11 @@ func (s *Server) ProjectAccessMiddleware() echo.MiddlewareFunc {
 			if principal.Unresolved(err) {
 				_ = permissionsUnavailable(c, err)
 				return nil
+			}
+			if errors.Is(err, principal.ErrNoMember) && p.TokenID != "" && projectID != "" {
+				// No scope of the token reaches this project, so to the
+				// token the project does not exist.
+				return c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
 			}
 			if p.CustodyLapsed {
 				s.recordCustodyLapse(c, p.Coordinates)

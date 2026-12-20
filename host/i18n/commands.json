@@ -903,7 +903,7 @@
                 "usage": "say where the context is shared and how far apart this machine is, without syncing"
               }
             },
-            "long": "Share this project's context through the Bowrain server kapi.yaml names: first\nread what others shared and merge it here, then share what was recorded on\nthis machine. Everything travels with its history: every suggestion, decision,\nterm and approved wording, and the rules you applied to every project, which\nhold on every machine that syncs the project. Withheld originals stay on this\nmachine. Running it twice changes nothing.\n\nThe place is declared in kapi.yaml, where every checkout reads it. A project\nconnected to a Bowrain server keeps its context there:\n\n  context:\n    backend: server  # local (the default) or server\n\nkapi share --via server \u003cserver-url\u003e connects a project and writes the block.\n\nWith --merged it also reads the change a range of commits made on the default\nbranch and counts it as a person's signal: a suggestion whose preferred wording\nthe change added, or whose avoided wording it removed, becomes a rule when\nnothing contradicts it. Run it in CI after a merge. The same range records the\nsame evidence, so a second run changes nothing. A project that shares its\ncontext nowhere settles the merge on this machine.\n\n--no-push reads what others shared and shares nothing back, for a check or\na fresh checkout that only needs the context to answer from.\n\n--status says where the context is shared and how far this machine and the\nshared copy were apart at the last sync, without contacting it.\n\nOnce the context is merged, sync rewrites the project's rules files:\n.kapi/rules.md for the whole project, and a file in .claude/rules/ for each\nfolder whose rules differ from the root's. Sync writes only those files.\n\n--files-only writes them from the context this machine holds and does nothing\nelse, which also writes them for a project that has none yet. It also adds the\nline @.kapi/rules.md to the AGENTS.md and CLAUDE.md at the project root, so\nagents load the rules, and takes out the rules section earlier versions of kapi\nwrote inside AGENTS.md and CLAUDE.md files.\n\nIt exits with status 5 when the shared copy cannot be reached, and nothing\nchanges here.",
+            "long": "Share this project's context through the Bowrain server kapi.yaml names: first\nread what others shared and merge it here, then share what was recorded on\nthis machine. Everything travels with its history: every suggestion, decision,\nterm and approved wording, and the rules you applied to every project, which\nhold on every machine that syncs the project. Withheld originals stay on this\nmachine. Running it twice changes nothing.\n\nA project whose kapi.yaml has a server: block keeps its context on that\nserver, where every checkout reads it. kapi init --server connects a project.\nkapi pull, push and up read and send the context too; this command does it\non its own, for an agent or a CI step that changes nothing else.\n\nWith --merged it also reads the change a range of commits made on the default\nbranch and counts it as a person's signal: a suggestion whose preferred wording\nthe change added, or whose avoided wording it removed, becomes a rule when\nnothing contradicts it. Run it in CI after a merge. The same range records the\nsame evidence, so a second run changes nothing. A project that shares its\ncontext nowhere settles the merge on this machine.\n\n--no-push reads what others shared and shares nothing back, for a check or\na fresh checkout that only needs the context to answer from.\n\n--status says where the context is shared and how far this machine and the\nshared copy were apart at the last sync, without contacting it.\n\nOnce the context is merged, sync rewrites the project's rules files:\n.kapi/rules.md for the whole project, and a file in .claude/rules/ for each\nfolder whose rules differ from the root's. Sync writes only those files.\n\n--files-only writes them from the context this machine holds and does nothing\nelse, which also writes them for a project that has none yet. It also adds the\nline @.kapi/rules.md to the AGENTS.md and CLAUDE.md at the project root, so\nagents load the rules, and takes out the rules section earlier versions of kapi\nwrote inside AGENTS.md and CLAUDE.md files.\n\nIt exits with status 5 when the shared copy cannot be reached, and nothing\nchanges here.",
             "short": "Share the context with the rest of the team"
           }
         },
@@ -4253,37 +4253,6 @@
           },
           "long": "Run a composed flow that chains multiple tools together.\n\nFlows are multi-tool pipelines. For single-tool operations, use the\ntool directly (e.g. \"kapi translate\" instead of \"kapi run translate\").\nTo bring the whole project up to date, use 'kapi up': the kapi loop\nlives there; run is the escape hatch for one named pipeline, one pass.\n\nBuilt-in flows:\n  translate-qa    Translate + quality check using AI/LLM\n\nCustom flows are defined inline in the kapi.yaml recipe under flows:, or one\nYAML file per flow in the directory the recipe names with flows_dir:. A\nproject's flow runs in place of a built-in flow of the same name.\n\nUse -p to run a flow from a kapi.yaml recipe:\n  kapi run translate -p kapi.yaml",
           "short": "Run a composed flow (a named multi-tool pipeline)"
-        },
-        "share": {
-          "example": "  kapi share\n  kapi share --via server https://app.bowrain.cloud\n  kapi share --status",
-          "flags": {
-            "files-only": {
-              "usage": "write the project's rules files (.kapi/rules.md, .claude/rules/) from this machine's context, load them from AGENTS.md and CLAUDE.md, and do nothing else"
-            },
-            "merged": {
-              "usage": "a range of commits that reached the default branch, counted as a person's signal"
-            },
-            "merger": {
-              "usage": "who merged it (the last commit's committer when unset)"
-            },
-            "no-push": {
-              "usage": "read what others shared and share nothing back"
-            },
-            "pr": {
-              "usage": "the pull request that merged the range (read from the commit subject when unset)"
-            },
-            "project": {
-              "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)"
-            },
-            "status": {
-              "usage": "print the rung and the last sync, without syncing"
-            },
-            "via": {
-              "usage": "the place to share through: server \u003cserver-url\u003e"
-            }
-          },
-          "long": "Share this project's rules, terms and decisions with the people who work on\nit, and read what they shared.\n\nThe rules reach as far as one of two rungs:\n\n  On this machine      your rules, your assistants\n  Managed on Bowrain   a team queue, who kept what, the same screens in a browser\n\nWith no flags, share syncs through the Bowrain server kapi.yaml connects the\nproject to: it reads what the others shared, merges it here, and shares what\nwas kept on this machine. A project that is not connected prints the rungs,\nwith the command that connects it.\n\n--via server connects the project to a Bowrain server and syncs once. It\nneeds the kapi-bowrain plugin, and runs the plugin's connect, which prints\nwhat it prints, so its output is not JSON under --json:\n\n  kapi share --via server \u003cserver-url\u003e\n\nA folder with no kapi.yaml gets the one kapi init writes. Commit kapi.yaml so\nevery checkout connects to the same project.\n\nA project on Bowrain keeps its context there. --via server writes\ncontext: {backend: server} and syncs, so the context this machine holds moves\nwith the project. A project already connected moves its context with\nkapi share --via server and no server. A recipe connected to Bowrain that\nkeeps its context on this machine is refused with that command.\n\n--status prints the rung and the last sync without syncing. --no-push,\n--files-only, --merged, --pr and --merger mean what they mean for\nkapi context sync, the spelling an assistant or a CI job uses.\n\nIt exits with status 5 when the server cannot be reached, and nothing\nchanges here.",
-          "short": "Share the rules with your team"
         },
         "short": "A format-aware content engine that knows your project's context",
         "state": {

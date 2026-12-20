@@ -180,7 +180,7 @@ const conceptSortUpdatedAt = "updated_at"
 // holds, window unapplied. That answers another question than what governs
 // here now. ?market= narrows the same resolution to one validity tag.
 func (s *Server) HandleListConcepts(c *echo.Context) error {
-	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+	if err := s.requireViewForProjectRead(c); err != nil {
 		return err
 	}
 	if s.wsStores == nil {
@@ -206,14 +206,6 @@ func (s *Server) HandleListConcepts(c *echo.Context) error {
 		})
 	}
 
-	for _, pid := range []string{c.QueryParam("project"), c.QueryParam("project_id")} {
-		if pid == "" {
-			continue
-		}
-		if err := s.requireViewableProject(c, pid); err != nil {
-			return err
-		}
-	}
 	tb, err := s.wsStores.getProjectTerms(c.Request().Context(), ws, c.QueryParam("project"))
 	if err != nil {
 		return serverErrStatus(c, http.StatusServiceUnavailable, err)
@@ -682,7 +674,7 @@ func (s *Server) HandleGetConceptStory(c *echo.Context) error {
 // HandleListConceptRelations returns the relations touching a concept (either
 // direction), optionally scoped by as_of (RFC3339) and market.
 func (s *Server) HandleListConceptRelations(c *echo.Context) error {
-	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+	if err := s.requireViewForProjectRead(c); err != nil {
 		return err
 	}
 	if err := s.requireVisibleConcept(c); err != nil {

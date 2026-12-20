@@ -146,7 +146,7 @@ func TestRootHelpBudget(t *testing.T) {
 		defaultPageBudget = 14
 		allPageBudget     = 35
 	)
-	require.Len(t, workLeads, 7, "the lead verbs are capped by their list")
+	require.Len(t, workLeads, 6, "the lead verbs are capped by their list")
 
 	for _, tt := range []struct {
 		name  string

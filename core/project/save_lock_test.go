@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gopkg.in/yaml.v3"
 
 	"github.com/neokapi/neokapi/core/model"
 )
@@ -100,20 +101,20 @@ func TestSave_TwoConcurrentSavesBothLandOrOneIsRefused(t *testing.T) {
 
 // TestEdit_RepairsABrokenContextBlockAndKeepsTheRest pins that an edit can
 // repair the part of a recipe that fails the checks, here a context: block
-// naming no backend, and keeps everything else the file holds, including an
-// edit another writer made.
+// the recipe no longer takes, and keeps everything else the file holds,
+// including an edit another writer made.
 func TestEdit_RepairsABrokenContextBlockAndKeepsTheRest(t *testing.T) {
 	path := saveLockRecipe(t)
 	data, err := os.ReadFile(path)
 	require.NoError(t, err)
-	broken := append(append([]byte{}, data...), []byte("context:\n  backend: dropbox\n")...)
+	broken := append(append([]byte{}, data...), []byte("context:\n  backend: server\n")...)
 	broken = []byte(strings.Replace(string(broken), "name: app", "name: edited elsewhere", 1))
 	require.NoError(t, os.WriteFile(path, broken, 0o644))
 	_, err = Load(path)
 	require.Error(t, err, "the recipe no longer loads")
 
 	proj, err := Edit(t.Context(), path, LoadOptions{SkipRequiresCheck: true}, func(p *KapiProject) error {
-		p.Context = &ContextBackend{Backend: ContextBackendVenue}
+		delete(p.Extras, "context")
 		return nil
 	})
 	require.NoError(t, err)
@@ -121,8 +122,7 @@ func TestEdit_RepairsABrokenContextBlockAndKeepsTheRest(t *testing.T) {
 	now, err := Load(path)
 	require.NoError(t, err, "the repaired recipe loads")
 	assert.Equal(t, "edited elsewhere", now.Name, "the other writer's edit is kept")
-	require.NotNil(t, now.Context)
-	assert.Equal(t, ContextBackendVenue, now.Context.Backend)
+	assert.NotContains(t, now.Extras, "context")
 }
 
 // TestEdit_WritesNothingItCannotRead pins that a recipe that cannot be read,
@@ -155,7 +155,7 @@ func TestEdit_WritesNothingItCannotRead(t *testing.T) {
 		before, err := os.ReadFile(path)
 		require.NoError(t, err)
 		_, err = Edit(t.Context(), path, LoadOptions{}, func(p *KapiProject) error {
-			p.Context = &ContextBackend{Backend: "dropbox"}
+			p.Extras = map[string]yaml.Node{"context": contextBlock(t)}
 			return nil
 		})
 		require.Error(t, err)

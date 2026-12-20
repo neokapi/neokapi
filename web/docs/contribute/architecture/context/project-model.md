@@ -227,9 +227,9 @@ The other recipe key families are described in other ADs:
   gate keys (`ship_gate`, `ship_gates`, `established_gate`, `gates`) control
   the update loop ([The kapi loop](/kapi/convergence),
   [The context store and graph](context-store-and-graph.md#the-workspace-home)).
-- `context.backend` takes `local` or `server`. See
-  [remote servers](#converging-somewhere-else) for the default in a connected
-  project.
+- `context:` is not a recipe key. A recipe that holds it fails to load
+  with `project.ErrContextBlock`, whose message says to remove the block. See
+  [remote servers](#converging-somewhere-else) for where the context is kept.
 - `defaults.engine` and `defaults.formats` control format detection and
   reader configuration (see below). `defaults.annotations` selects which
   stand-off annotations a writer renders inline.
@@ -333,12 +333,10 @@ entry's hash.
 The `server:` block identifies a project on a
 [remote server](../server/server-protocol.md). It affects two decisions.
 
-**Where to share context.** With a `server.url` and no `context:` block,
-the host selects the server. You can declare `context: {backend: server}`
-explicitly. A server connection and `context: {backend: local}` conflict.
-The host refuses that combination because reviewers and checkouts need
-the same project context. Without a connection, context stays local by
-default.
+**Where to share context.** With a `server.url`, the host keeps the
+context on the server, because reviewers and checkouts need the same project
+context. Without a connection, context stays local. No other key chooses
+it. `kapi init --server` writes the block.
 
 **Where to run the update loop.** The framework looks up a project extension
 marked as the server binding. It reads `url:` and `converge:` from that block.

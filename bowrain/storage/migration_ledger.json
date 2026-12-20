@@ -521,6 +521,11 @@
       "identity": "b67f2db89fe3d85287933b34eb6bf1e3",
       "names": ["the account each writer id of a project's log belongs to"]
     },
+    "109": {
+      "description": "people credited with writing a translation",
+      "identity": "c82293329b7426260354f770d6500b33",
+      "names": ["people credited with writing a translation"]
+    },
     "24": {
       "description": "content store baseline (folds 1-23) + the decision basis",
       "identity": "b078e42912d0dc4acb04f2f7b431d5eb",

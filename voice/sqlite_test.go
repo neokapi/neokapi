@@ -401,7 +401,7 @@ func TestCorrectionStorage(t *testing.T) {
 			Dimension:     coreprofile.DimensionVocabulary,
 			OriginalText:  "utilize",
 			CorrectedText: "use",
-			CorrectedBy:   "editor",
+			CorrectedBy:   []string{"editor", "writer", "editor"}[i],
 			CorrectedAt:   time.Now(),
 		}))
 	}
@@ -409,6 +409,7 @@ func TestCorrectionStorage(t *testing.T) {
 	rules, err := store.GetSuggestedRules(ctx, "ws1", 2)
 	require.NoError(t, err)
 	require.Len(t, rules, 1)
+	assert.Equal(t, []string{"editor", "writer"}, rules[0].CorrectedBy, "each member who made the correction, once")
 	assert.Equal(t, "utilize", rules[0].Term)
 	assert.Equal(t, "use", rules[0].Replacement)
 	assert.Equal(t, 3, rules[0].CorrectionCount)

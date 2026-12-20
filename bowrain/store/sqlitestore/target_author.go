@@ -64,3 +64,9 @@ func (s *SQLiteStore) LastTargetAuthors(ctx context.Context, projectID, stream s
 func qmarks(n int) string {
 	return strings.TrimSuffix(strings.Repeat("?, ", n), ", ")
 }
+
+// TargetCredits implements platstore.TargetAuthorStore. This store records no
+// edition writers, so no push credits anybody here, and every target has none.
+func (s *SQLiteStore) TargetCredits(_ context.Context, _, _ string, _, _ []string) (map[platstore.TargetRef]platstore.TargetCredit, error) {
+	return map[platstore.TargetRef]platstore.TargetCredit{}, nil
+}
