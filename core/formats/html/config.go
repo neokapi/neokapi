@@ -151,9 +151,9 @@ func (c *Config) ApplyMap(values map[string]any) error {
 			}
 			c.UseCodeFinder = b
 		case "code_finder_rules":
-			rules, ok := val.([]string)
-			if !ok {
-				return fmt.Errorf("code_finder_rules: expected []string, got %T", val)
+			rules, err := format.CodeFinderRules(val)
+			if err != nil {
+				return fmt.Errorf("code_finder_rules: %w", err)
 			}
 			c.CodeFinderRules = rules
 		case "elements":
@@ -209,16 +209,19 @@ func (c *Config) applyElementRules(m map[string]any) error {
 			continue
 		}
 		rule := &ElementRule{}
-		if rt, ok := ruleMap["rule_types"].([]string); ok {
+		if rt, ok := format.StringList(ruleMap["rule_types"]); ok {
 			rule.RuleTypes = rt
 		}
-		if cond, ok := ruleMap["conditions"].([]string); ok {
+		if cond, ok := format.StringList(ruleMap["conditions"]); ok {
 			rule.Conditions = cond
 		}
-		if ids, ok := ruleMap["id_attributes"].([]string); ok {
+		if ids, ok := format.StringList(ruleMap["id_attributes"]); ok {
 			rule.IDAttributes = ids
 		}
 		if ta, ok := ruleMap["translatable_attributes"]; ok {
+			if names, ok := format.StringList(ta); ok {
+				ta = names
+			}
 			switch v := ta.(type) {
 			case []string:
 				rule.TranslatableAttributes = make(map[string]any)
@@ -229,10 +232,10 @@ func (c *Config) applyElementRules(m map[string]any) error {
 				rule.TranslatableAttributes = v
 			}
 		}
-		if wa, ok := ruleMap["writable_localizable_attributes"].([]string); ok {
+		if wa, ok := format.StringList(ruleMap["writable_localizable_attributes"]); ok {
 			rule.WritableAttributes = wa
 		}
-		if ra, ok := ruleMap["read_only_localizable_attributes"].([]string); ok {
+		if ra, ok := format.StringList(ruleMap["read_only_localizable_attributes"]); ok {
 			rule.ReadOnlyAttributes = ra
 		}
 		c.Elements[name] = rule
@@ -250,16 +253,16 @@ func (c *Config) applyAttributeRules(m map[string]any) error {
 			continue
 		}
 		rule := &AttributeRule{}
-		if rt, ok := ruleMap["rule_types"].([]string); ok {
+		if rt, ok := format.StringList(ruleMap["rule_types"]); ok {
 			rule.RuleTypes = rt
 		}
-		if exc, ok := ruleMap["all_elements_except"].([]string); ok {
+		if exc, ok := format.StringList(ruleMap["all_elements_except"]); ok {
 			rule.AllElementsExcept = exc
 		}
-		if only, ok := ruleMap["only_these_elements"].([]string); ok {
+		if only, ok := format.StringList(ruleMap["only_these_elements"]); ok {
 			rule.OnlyTheseElements = only
 		}
-		if cond, ok := ruleMap["conditions"].([]string); ok {
+		if cond, ok := format.StringList(ruleMap["conditions"]); ok {
 			rule.Conditions = cond
 		}
 		c.Attributes[name] = rule

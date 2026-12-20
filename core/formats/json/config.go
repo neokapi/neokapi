@@ -276,7 +276,7 @@ func (c *Config) ApplyMap(values map[string]any) error {
 			}
 			c.UseCodeFinder = b
 		case "code_finder_rules":
-			rules, err := parseCodeFinderRules(val)
+			rules, err := format.CodeFinderRules(val)
 			if err != nil {
 				return fmt.Errorf("code_finder_rules: %w", err)
 			}
@@ -476,33 +476,4 @@ func parseSubfilterMappings(val any) ([]format.SubfilterMapping, error) {
 		result = append(result, format.SubfilterMapping{Pattern: pattern, Format: formatName})
 	}
 	return result, nil
-}
-
-// parseCodeFinderRules parses code finder rules from bridge-style map or string slice.
-func parseCodeFinderRules(val any) ([]string, error) {
-	// Handle direct string slice
-	if rules, ok := val.([]string); ok {
-		return rules, nil
-	}
-	// Handle bridge-style map with count + rule0, rule1, etc.
-	if m, ok := val.(map[string]any); ok {
-		count := 0
-		if c, ok := m["count"]; ok {
-			switch v := c.(type) {
-			case int:
-				count = v
-			case float64:
-				count = int(v)
-			}
-		}
-		var rules []string
-		for i := range count {
-			key := fmt.Sprintf("rule%d", i)
-			if rule, ok := m[key].(string); ok {
-				rules = append(rules, rule)
-			}
-		}
-		return rules, nil
-	}
-	return nil, fmt.Errorf("expected []string or map, got %T", val)
 }
