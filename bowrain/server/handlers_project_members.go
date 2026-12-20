@@ -252,7 +252,7 @@ func (s *Server) HandleUpdateProjectMember(c *echo.Context) error {
 	err = s.AuthStore.UpdateProjectMember(ctx, pm)
 	audit.done(err)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "project member")
 	}
 	return c.JSON(http.StatusOK, pm)
 }
@@ -276,7 +276,7 @@ func (s *Server) HandleRemoveProjectMember(c *echo.Context) error {
 	err := s.AuthStore.RemoveProjectMember(ctx, projectID, userID)
 	audit.done(err)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "project member")
 	}
 	return c.NoContent(http.StatusNoContent)
 }

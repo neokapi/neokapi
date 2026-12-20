@@ -301,3 +301,34 @@ func TestUnresolved_LeavesAnswersAlone(t *testing.T) {
 	assert.False(t, principal.Unresolved(principal.ErrUnreadableScope))
 	assert.False(t, principal.Unresolved(nil))
 }
+
+// A token works only in the workspace it was minted in: given by the caller
+// or read from the token's record, another workspace is ErrNoMember. A
+// deleted token narrows nothing, as before.
+func TestResolve_TokenWorksOnlyInItsWorkspace(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	other := &platauth.Workspace{Name: "Quay", Slug: "quay"}
+	require.NoError(t, f.store.CreateWorkspace(ctx, other))
+	require.NoError(t, f.store.AddMember(ctx, other.ID, f.users["admin"], platauth.RoleAdmin))
+
+	read := principal.Request{UserID: f.users["admin"], TokenID: "t1", Scopes: `["*"]`, ScopesRead: true, TokenWorkspace: f.ws}
+	read.WorkspaceID = f.ws
+	_, err := f.r.Resolve(ctx, read)
+	require.NoError(t, err)
+	read.WorkspaceID = other.ID
+	p, err := f.r.Resolve(ctx, read)
+	require.ErrorIs(t, err, principal.ErrNoMember)
+	assert.Zero(t, p.Workspace)
+
+	tok := &platauth.APIToken{UserID: f.users["admin"], WorkspaceID: f.ws, Name: "home", Scopes: `["*"]`}
+	require.NoError(t, f.store.CreateAPIToken(ctx, tok, "hash-home"))
+	_, err = f.r.Resolve(ctx, principal.Request{UserID: f.users["admin"], WorkspaceID: f.ws, TokenID: tok.ID})
+	require.NoError(t, err)
+	_, err = f.r.Resolve(ctx, principal.Request{UserID: f.users["admin"], WorkspaceID: other.ID, TokenID: tok.ID})
+	require.ErrorIs(t, err, principal.ErrNoMember, "the token's record names its workspace")
+
+	require.NoError(t, f.store.DeleteAPIToken(ctx, tok.ID))
+	_, err = f.r.Resolve(ctx, principal.Request{UserID: f.users["admin"], WorkspaceID: other.ID, TokenID: tok.ID})
+	require.NoError(t, err, "a deleted token narrows nothing it stamped")
+}

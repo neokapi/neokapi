@@ -93,6 +93,13 @@ number of records included, and the number of translations excluded with the
 reasons. A build can read from the manifest exactly which standard a
 publication met.
 
+A bundle holds the project's target languages and its frozen languages
+(`defaults.frozen_languages`). A frozen language is never drafted. Its
+records are the translations the server holds, admitted by the same bar, and
+the manifest marks the language `frozen`. A record whose source has changed
+since is held back by the reader's source-hash rule, so a frozen language
+covers less of the source as the source moves.
+
 ### Publishing and revocation {#when-a-server-publishes}
 
 The server publishes main after its translations change and activity has
