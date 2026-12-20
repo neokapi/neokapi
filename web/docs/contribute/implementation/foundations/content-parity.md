@@ -113,12 +113,14 @@ Check the path that actually handles the field.
 | `TestCanonicalJSONGolden` in `core/proto/content/v1/json_test.go` | Encoding and decoding the checked-in protobuf JSON examples |
 | `TestKitchenSinkRoundTrip` in `core/venue/conformance_test.go` | Model to sync protobuf and back, comparing the populated fixture with `Identity` cleared |
 | `TestSyncBlockJSONKitchenSinkRoundTrip` in `host/venue/client/sync_conformance_test.go` | The equivalent check for the JSON sync converters |
-| `TestSyncOverlayFullChainRoundTrip` in the server store | A database round trip for selected fields, including overlays, source runs, properties, edition text, status and derivation. The test also checks the French derivation through the JSON pull converter. |
+| `TestSyncOverlayFullChainRoundTrip` in the server store | A database round trip for selected fields, including overlays, source runs, properties, edition text, status and derivation. The test also checks the source runs and the French derivation through the JSON pull converter. |
 
 `core/venue/conformance_test.go` uses reflection to check fixture coverage.
 `TestBlockFixtureIsComplete` checks exported block fields with the exclusions
 above. `TestOriginFixtureIsComplete` and `TestEditionFixtureIsComplete` check
-nested fields that a nonempty editions map can hide.
+nested fields that a nonempty editions map can hide. `TestRunFixtureIsComplete`
+checks that every exported field of each run struct, such as
+`TextRun.NoTranslate`, is set on at least one source run in the fixture.
 
 `TestKitchenSinkCoversEveryRunKind` and `TestKitchenSinkCoversEveryOverlayKind`
 check the fixture against `venuetest.AllRunKinds` and `venuetest.AllOverlayKinds`.

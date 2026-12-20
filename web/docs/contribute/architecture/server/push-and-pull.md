@@ -497,9 +497,10 @@ surface. A plugin that exchanges context declares the manifest feature
 - During a server outage, a build uses the last known translations and does
   not fail.
 - A server must hash, scope and grade exactly as `core/venue` does, and must
-  store a block without loss. The shared fixture in `core/venue/venuetest`
-  contains every field, run kind and overlay kind a block can have. A server's
-  own round-trip test can use it ([Note: Content-model parity](../../implementation/foundations/content-parity.md)).
+  store a block without loss, on both wires. The shared fixture in
+  `core/venue/venuetest` contains every field, run kind and overlay kind a
+  block can have, and every field of each run, such as the mark on text kept
+  as written. A server's own round-trip test can use it ([Note: Content-model parity](../../implementation/foundations/content-parity.md)).
 
 ## Related {#related}
 
