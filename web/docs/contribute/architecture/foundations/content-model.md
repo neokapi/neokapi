@@ -716,6 +716,11 @@ RunsStructuralText(): Click {1}here{/1} for info
 RenderRunsWithData(): Click <b class='x'>here</b> for info
 ```
 
+A text projection holds one form of a plural or select run: the `other` form,
+or, when there is none, the first form in sorted key order. Every projection
+makes the same choice, on every call, so two projections of one block agree on
+the text they show.
+
 ### Projections at boundaries {#boundaries-structural-inside-textual-at-the-edges}
 
 The inline-code model is **structural-canonical**. `[]Run` is the single source

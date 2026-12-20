@@ -39,23 +39,9 @@ func appendRunsStructural(buf *strings.Builder, runs []Run) {
 			buf.WriteString(r.Sub.ID)
 			buf.WriteByte(']')
 		case r.Plural != nil:
-			if form, ok := r.Plural.Forms[PluralOther]; ok {
-				appendRunsStructural(buf, form)
-				continue
-			}
-			for _, form := range r.Plural.Forms {
-				appendRunsStructural(buf, form)
-				break
-			}
+			appendRunsStructural(buf, r.Plural.DefaultForm())
 		case r.Select != nil:
-			if form, ok := r.Select.Cases["other"]; ok {
-				appendRunsStructural(buf, form)
-				continue
-			}
-			for _, form := range r.Select.Cases {
-				appendRunsStructural(buf, form)
-				break
-			}
+			appendRunsStructural(buf, r.Select.DefaultCase())
 		}
 	}
 }
@@ -103,23 +89,9 @@ func appendRunsGeneralized(buf *strings.Builder, runs []Run) {
 			buf.WriteString(r.Sub.ID)
 			buf.WriteByte(']')
 		case r.Plural != nil:
-			if form, ok := r.Plural.Forms[PluralOther]; ok {
-				appendRunsGeneralized(buf, form)
-				continue
-			}
-			for _, form := range r.Plural.Forms {
-				appendRunsGeneralized(buf, form)
-				break
-			}
+			appendRunsGeneralized(buf, r.Plural.DefaultForm())
 		case r.Select != nil:
-			if form, ok := r.Select.Cases["other"]; ok {
-				appendRunsGeneralized(buf, form)
-				continue
-			}
-			for _, form := range r.Select.Cases {
-				appendRunsGeneralized(buf, form)
-				break
-			}
+			appendRunsGeneralized(buf, r.Select.DefaultCase())
 		}
 	}
 }

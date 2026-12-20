@@ -526,23 +526,9 @@ func renderRunsForODFTo(buf *strings.Builder, runs []model.Run) {
 		case r.Sub != nil:
 			buf.WriteString(r.Sub.Ref)
 		case r.Plural != nil:
-			if form, ok := r.Plural.Forms[model.PluralOther]; ok {
-				renderRunsForODFTo(buf, form)
-				continue
-			}
-			for _, form := range r.Plural.Forms {
-				renderRunsForODFTo(buf, form)
-				break
-			}
+			renderRunsForODFTo(buf, r.Plural.DefaultForm())
 		case r.Select != nil:
-			if form, ok := r.Select.Cases["other"]; ok {
-				renderRunsForODFTo(buf, form)
-				continue
-			}
-			for _, form := range r.Select.Cases {
-				renderRunsForODFTo(buf, form)
-				break
-			}
+			renderRunsForODFTo(buf, r.Select.DefaultCase())
 		}
 	}
 }
