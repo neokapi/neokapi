@@ -131,6 +131,22 @@ banner at the tap. `e2e/seed.mjs` deletes the projects of earlier runs, so
 run one seeded suite at a time against one stack, never two simulators at
 once.
 
+A flow that fails on a tap that left the screen unchanged may have lost the
+touch to a window that appeared over the app (#4361). Run it again through
+`e2e/touch-windows.sh`, which lists the windows that took the run's touches:
+
+```bash
+e2e/touch-windows.sh "$SIM" maestro --device "$SIM" test $(node e2e/seed.mjs) e2e/reject.yaml
+```
+
+A passing run sends every touch to one window. Two windows confirm the lost
+touch; keep that run's `--debug-output` for the issue.
+
+Check `uptime` before a suite. At a load average near 60 the XCUITest driver
+Maestro runs on the simulator times out evaluating a UI query, restarts, and
+every later flow fails with "Device unreachable". That failure is the
+machine's, not the change's: run the suite again when the load has dropped.
+
 ## A change to a response shape
 
 The app persists its query cache. A release build drops a cache written by
