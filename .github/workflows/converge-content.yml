@@ -125,6 +125,16 @@ jobs:
           fi
           echo "The installed kapi reads all ${#catalogs[@]} extracted catalog(s)."
 
+      # A run reads the project's context itself, but `kapi up --plan` reads
+      # none: a dry run writes nothing, and reading the context writes the
+      # project store. Without that store the plan reads no decisions, no
+      # checks and no settled targets, so a plan on an empty runner would
+      # price every language from scratch. A plan dispatch reads the context
+      # first. --no-push shares nothing back.
+      - name: Read the project's context for the plan
+        if: ${{ inputs.plan }}
+        run: kapi context sync --no-push
+
       - name: Check the bundle monitor and record the start time
         id: before
         run: |

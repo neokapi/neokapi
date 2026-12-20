@@ -18,7 +18,9 @@ The recipe's `server:` block connects the project to Bowrain, so the
 project's context is kept on the Bowrain project, beside the content. A CI runner starts with an empty workspace.
 `kapi pull`, `kapi push` and `kapi up` read the context before they do
 anything else, and `kapi up` sends the decisions the run recorded when it
-ends, so no workflow runs a separate context step. They authenticate with the `BOWRAIN_AUTH_TOKEN` secret, which
+ends. The one separate context step left is in a plan dispatch of the nightly:
+`kapi up --plan` writes nothing, so it reads no context, and the workflow reads
+it first with `kapi context sync --no-push`. They authenticate with the `BOWRAIN_AUTH_TOKEN` secret, which
 the workflows export as `KAPI_SERVER_TOKEN`, beside `KAPI_SERVER_URL`.
 
 `make import-dogfood-context` pulls the context into the isolated store used by
