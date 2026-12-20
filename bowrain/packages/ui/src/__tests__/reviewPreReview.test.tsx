@@ -61,6 +61,23 @@ describe("an agent's pre-review", () => {
     expect(screen.queryByTestId("queue-row-prereview-itm-1::b2::fr")).toBeNull();
   });
 
+  it("marks a self-reviewed row and names the member in its title", () => {
+    render(
+      <ReviewQueueList
+        entries={[entry({ selfReview: { by: "Asgeir", at: "2026-12-20T10:00:00Z" } })]}
+        sourceLocale="en"
+        groupBy="item"
+        onGroupByChange={() => {}}
+        currentId={null}
+        onSelect={() => {}}
+      />,
+    );
+
+    const chip = screen.getByTestId("queue-row-self-review-itm-1::b1::fr");
+    expect(chip.textContent).toBe("Self-reviewed");
+    expect(chip.getAttribute("title")).toBe("Self-reviewed by Asgeir");
+  });
+
   it("shows the score, the reviewer and the reasons in the unit's checks", () => {
     const context: ReviewContext = {
       block_id: "b1",
