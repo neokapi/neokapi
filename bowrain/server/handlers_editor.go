@@ -18,6 +18,7 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/credentials"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	bmemory "github.com/neokapi/neokapi/bowrain/memory"
 	"github.com/neokapi/neokapi/bowrain/principal"
@@ -757,6 +758,9 @@ func (s *Server) HandleAITranslate(c *echo.Context) error {
 		if resp, ok := unavailableErr(c, err); ok {
 			return resp
 		}
+		if errors.Is(err, credentials.ErrUnknownProvider) {
+			return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+		}
 		return serverErr(c, err)
 	}
 	return c.JSON(http.StatusOK, stats)
@@ -1411,6 +1415,9 @@ func (s *Server) HandleSaveProviderConfig(c *echo.Context) error {
 	if req.Name == "" {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "name is required"})
 	}
+	if err := checkProviderType(req.ProviderType); err != nil {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+	}
 	if err := s.Config.PseudoAI.CheckProvider(req.ProviderType, wsID); err != nil {
 		return c.JSON(http.StatusForbidden, ErrorResponse{Error: err.Error()})
 	}
@@ -1429,6 +1436,38 @@ func (s *Server) HandleSaveProviderConfig(c *echo.Context) error {
 		return serverErr(c, fmt.Errorf("save provider config: %w", err))
 	}
 	return c.JSON(http.StatusCreated, providerStoreToResponse(saved))
+}
+
+// configurableProvider reports whether a workspace may save a provider config
+// of type id: a registered provider, other than "demo" (illustrative output
+// for the playground) and "claude-code" (a local CLI subscription, which
+// cannot run on a server). PseudoAI.CheckProvider further limits "pseudo-ai"
+// to the workspaces the operator lists.
+func configurableProvider(id aiprovider.ProviderID) bool {
+	if id == aiprovider.Demo || id == aiprovider.ClaudeCode {
+		return false
+	}
+	_, ok := aiprovider.ProviderInfoFor(id)
+	return ok
+}
+
+// checkProviderType refuses a provider type a workspace may not save,
+// naming the types it may.
+func checkProviderType(providerType string) error {
+	if providerType == "" {
+		return errors.New("provider_type is required")
+	}
+	if configurableProvider(aiprovider.ProviderID(providerType)) {
+		return nil
+	}
+	var known []string
+	for _, p := range aiprovider.Providers() {
+		if configurableProvider(p.Name) {
+			known = append(known, string(p.Name))
+		}
+	}
+	slices.Sort(known)
+	return fmt.Errorf("unknown provider_type %q; known types: %s", providerType, strings.Join(known, ", "))
 }
 
 // HandleDeleteProviderConfig removes a provider configuration owned by the
@@ -1464,12 +1503,18 @@ func (s *Server) HandleTestProviderConfig(c *echo.Context) error {
 	if err := c.Bind(&req); err != nil {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
 	}
+	if err := checkProviderType(req.ProviderType); err != nil {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+	}
 	wsID, _ := c.Get("workspace_id").(string)
 	if err := s.Config.PseudoAI.CheckProvider(req.ProviderType, wsID); err != nil {
 		return c.JSON(http.StatusForbidden, ErrorResponse{Error: err.Error()})
 	}
 
-	prov := editorCreateProvider(req.ProviderType, req.APIKey, req.Model)
+	prov, err := editorCreateProvider(req.ProviderType, req.APIKey, req.Model)
+	if err != nil {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+	}
 	defer prov.Close()
 
 	if _, err := prov.Chat(c.Request().Context(), []aiprovider.Message{

@@ -66,6 +66,15 @@ type streamDecisions struct {
 	// block id and locale. The correction lands, and Apply refuses the
 	// decision.
 	heldForSecondReviewer map[[2]string]error
+	// selfReviews are the approvals of work the sender directed, in a team
+	// under a warn or block policy, keyed by block id and locale, each with
+	// the wording it checked. Apply records each as a self-review and moves
+	// no rung.
+	selfReviews map[[2]string]string
+	// selfDecided are the approvals of work the sender directed that decide
+	// it, the sender being the workspace's only reviewer. Apply records the
+	// self-review in the audit trail beside the approval.
+	selfDecided map[[2]string]bool
 
 	// sourceAuthors names, by block id, whom separation of duties judges an
 	// approval of the block's source against: the proposer of the approval
@@ -137,6 +146,13 @@ func (d *streamDecisions) Prepare(ctx context.Context, _ change.Actor, op change
 			vet = sod.vetOwn
 		}
 		if err := vet(row.Block.ID, locale); err != nil {
+			if fault, ok := errors.AsType[reviewFault](err); ok && !edited && fault.msg == selfReviewNotice {
+				if d.selfReviews == nil {
+					d.selfReviews = map[[2]string]string{}
+				}
+				d.selfReviews[heldKey(row.Block.ID, locale)] = model.RunsText(current.Runs)
+				return nil
+			}
 			if fault, ok := errors.AsType[reviewFault](err); ok && edited && fault.msg == sodRefusal {
 				if d.heldForSecondReviewer == nil {
 					d.heldForSecondReviewer = map[[2]string]error{}
@@ -145,6 +161,12 @@ func (d *streamDecisions) Prepare(ctx context.Context, _ change.Actor, op change
 				return nil
 			}
 			return decisionRefusal(err)
+		}
+		if !edited && sod.selfDecided(row.Block.ID, locale) {
+			if d.selfDecided == nil {
+				d.selfDecided = map[[2]string]bool{}
+			}
+			d.selfDecided[heldKey(row.Block.ID, locale)] = true
 		}
 	default:
 		if held && currentStatus == model.TargetStatusEstablished && !allowsLanguage(d.c, platauth.PermReview, locale) {
@@ -169,6 +191,9 @@ func (d *streamDecisions) Apply(ctx context.Context, actor change.Actor, set *ch
 			Message: fmt.Sprintf("%s holds no block keyed %q", target.Doc.Doc, target.Ref.Block)}
 	}
 	locale := string(target.Ref.Edition.Locale)
+	if text, self := d.selfReviews[heldKey(row.Block.ID, locale)]; self && body.Outcome == change.OutcomeEstablish {
+		return "", d.recordSelfReview(ctx, row.Block.ID, locale, text)
+	}
 	if err, held := d.heldForSecondReviewer[heldKey(row.Block.ID, locale)]; held && body.Outcome == change.OutcomeEstablish {
 		e := decisionRefusal(err)
 		e.Message = sodRefusal + "; your correction is saved and waits for another reviewer to approve it"
@@ -233,6 +258,9 @@ func (d *streamDecisions) Apply(ctx context.Context, actor change.Actor, set *ch
 		d.s.convergence.markWork(context.WithoutCancel(ctx), d.proj.ID, d.stream,
 			bstore.WorkMark{Item: target.Doc.Doc, Locale: locale, Kind: bstore.WorkCheck, Read: true})
 	}
+	if out.Approval && !d.quiet && d.selfDecided[heldKey(row.Block.ID, locale)] {
+		d.s.emitTranslationSelfReview(ctx, d.c, d.proj, row.Block.ID, locale, true)
+	}
 	if out.Approval {
 		if d.approved == nil {
 			d.approved = map[model.LocaleID]bool{}
@@ -256,6 +284,22 @@ func (d *streamDecisions) refusal(err error) *change.Error {
 		d.busy = refused
 	}
 	return refused
+}
+
+// recordSelfReview records the sender's approval of work they directed as a
+// self-review, with an audit event, and answers it as an approval refused
+// with CodeSelfReviewed: the rung stays, and a peer's approval decides.
+func (d *streamDecisions) recordSelfReview(ctx context.Context, blockID, locale, text string) *change.Error {
+	actor, _ := d.c.Get("user_id").(string)
+	ts, ok := d.s.ContentStore.(store.TargetAuthorStore)
+	if !ok {
+		return &change.Error{Code: change.CodeUnreachable, Message: "this store keeps no self-reviews"}
+	}
+	if err := ts.RecordSelfReview(ctx, d.proj.ID, d.stream, blockID, locale, actor, text); err != nil {
+		return &change.Error{Code: change.CodeUnreachable, Message: "the self-review could not be recorded: " + err.Error()}
+	}
+	d.s.emitTranslationSelfReview(ctx, d.c, d.proj, blockID, locale, false)
+	return &change.Error{Code: change.CodeSelfReviewed, Message: selfReviewNotice}
 }
 
 // decisionRefusal is a review refusal as the change contract reports it.

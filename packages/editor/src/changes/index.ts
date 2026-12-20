@@ -28,6 +28,7 @@ export {
   decideTranslation,
   decisionOutcome,
   ENTITY_ANNOTATION,
+  isSelfReviewed,
   markEntity,
   NOTE_ANNOTATION,
   placeholderText,

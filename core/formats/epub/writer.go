@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"hash/crc32"
 	"io"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/neokapi/neokapi/core/format"
@@ -584,11 +586,11 @@ func replaceXHTMLText(content []byte, blocks []*model.Block, locale model.Locale
 	for _, block := range blocks {
 		asRead, ok := format.VerbatimText(block, propXHTMLText)
 		if !ok {
-			asRead = block.SourceText()
+			asRead = spliceText(format.AuthoritativeRuns(block))
 		}
-		targetText := block.SourceText()
+		targetText := spliceText(format.AuthoritativeRuns(block))
 		if !locale.IsEmpty() && block.HasTarget(locale) {
-			targetText = block.TargetText(locale)
+			targetText = spliceText(block.TargetRuns(locale))
 		}
 		// A block that still says what it said keeps its bytes: a splice
 		// writes the block's flattened text into its element's first text
@@ -689,6 +691,45 @@ func replaceXHTMLText(content []byte, blocks []*model.Block, locale model.Locale
 	flushBlock()
 
 	return applySplices(content, edits)
+}
+
+// spliceText is the text replaceXHTMLText writes for runs. A text run is
+// written. An inline code writes nothing, because the splice leaves the
+// entry's markup in its own bytes, and the escaping the splice applies would
+// turn a code's markup into visible text. A plural or select writes its other
+// form, or its first.
+func spliceText(runs []model.Run) string {
+	var b strings.Builder
+	var write func([]model.Run)
+	write = func(rs []model.Run) {
+		for _, r := range rs {
+			switch r.Kind() {
+			case model.RunKindText:
+				b.WriteString(r.Text.Text)
+			case model.RunKindPh, model.RunKindPcOpen, model.RunKindPcClose, model.RunKindSub:
+				// Kept in place by the splice.
+			case model.RunKindPlural:
+				write(oneForm(r.Plural.Forms, model.PluralOther))
+			case model.RunKindSelect:
+				write(oneForm(r.Select.Cases, "other"))
+			}
+		}
+	}
+	write(runs)
+	return b.String()
+}
+
+// oneForm is the form under other, or else the form under the first key in
+// order.
+func oneForm[K ~string](forms map[K][]model.Run, other K) []model.Run {
+	if f, ok := forms[other]; ok {
+		return f
+	}
+	keys := slices.Sorted(maps.Keys(forms))
+	if len(keys) == 0 {
+		return nil
+	}
+	return forms[keys[0]]
 }
 
 // byteSpan is a half-open byte range of the original entry.

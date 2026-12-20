@@ -120,7 +120,7 @@ func TestScope_AChangeToOneItemConvergesThatItemAlone(t *testing.T) {
 	assert.Equal(t, bstore.ConvergenceRunConverged, second.State)
 	require.Len(t, second.Standing, 1)
 	assert.Equal(t, 3, second.Standing[0].Units, "the view derives b.json alone")
-	assert.Contains(t, h.viewMessages(second.ID), `Settled the source of 1 item(s): 3 block(s) checked, 0 below translate_after "written".`)
+	assert.Contains(t, h.viewMessages(second.ID), `Settled the source of 1 item(s) in this run, not the whole project: 3 block(s) checked, 0 below translate_after "written".`)
 	assert.Positive(t, theOutageFake.callsWith("Bravo sentence rewritten"))
 	assert.Equal(t, theOutageFake.callsWith("Bravo sentence rewritten"), theOutageFake.total()-before,
 		"nothing but the changed block is sent to the AI service")

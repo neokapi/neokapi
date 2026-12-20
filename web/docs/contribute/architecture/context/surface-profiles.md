@@ -140,7 +140,10 @@ in order:
 3. The block's key, when its first segment is a kind the surface declares
    (`button.save`, `buttons/save`).
 
-A connector that reports where a string renders can be added as a later source.
+A recipe selector sets the kind for the blocks it matches, over the item's
+hint. It can match them by where they render: the `render.location` signal
+holds each place a string was seen in the running product, recorded from a
+run of an app's end-to-end tests.
 
 ### Consumers {#where-it-is-read}
 

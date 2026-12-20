@@ -3305,4 +3305,16 @@ var Migrations = []storage.Migration{
 			);
 		`,
 	},
+	{
+		Version:     110,
+		Description: "whether the member a translation names directed it",
+		SQL: `
+			-- A translation an agent or a tool wrote for a member is that
+			-- member's directed work, not their hand-written work: they may
+			-- self-review it. A row recorded before these columns reads as
+			-- written by hand, which refuses what it refused before.
+			ALTER TABLE edition_writers ADD COLUMN IF NOT EXISTS directed BOOLEAN NOT NULL DEFAULT FALSE;
+			ALTER TABLE block_history ADD COLUMN IF NOT EXISTS directed BOOLEAN NOT NULL DEFAULT FALSE;
+		`,
+	},
 }

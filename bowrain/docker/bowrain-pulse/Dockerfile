@@ -1,4 +1,4 @@
-FROM node:24-slim AS build
+FROM node:24-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS build
 WORKDIR /src
 ENV CI=true
 
@@ -80,7 +80,7 @@ RUN corepack pnpm --filter @neokapi/i18n-react run build
 # Build. Type safety is enforced by `vp check` in CI, not the build.
 RUN corepack pnpm --filter bowrain-pulse run build
 
-FROM nginx:1-alpine
+FROM nginx:1-alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8
 # The base tag can lag Alpine's security fixes by weeks, so each build takes
 # them, as the web image's does.
 RUN apk upgrade --no-cache && rm /etc/nginx/conf.d/default.conf

@@ -1012,7 +1012,9 @@ func editorAITranslate(
 		if err := pseudoAI.CheckProvider(req.Provider, workspaceID); err != nil {
 			return nil, err
 		}
-		prov = editorCreateProvider(req.Provider, req.APIKey, req.Model)
+		if prov, err = editorCreateProvider(req.Provider, req.APIKey, req.Model); err != nil {
+			return nil, err
+		}
 	} else if platform.Provider != "" {
 		// Platform path: the server chooses the AI backend (the hosted cloud's
 		// Bedrock provider via the task role, no API key), ignoring any
@@ -1024,9 +1026,12 @@ func editorAITranslate(
 		}
 	} else {
 		// No platform provider configured (self-hosted with no platform key):
-		// fall back to the client-named provider, which may be a keyless local
-		// backend (Ollama) or carry no key at all (demo/mock).
-		prov = editorCreateProvider(req.Provider, req.APIKey, req.Model)
+		// use the client-named provider, which may be a keyless local backend
+		// (Ollama) or carry no key at all (demo). A request that names none,
+		// or one the server does not have, is refused.
+		if prov, err = editorCreateProvider(req.Provider, req.APIKey, req.Model); err != nil {
+			return nil, err
+		}
 	}
 
 	translateTool := tools.NewAITranslateTool(prov,
@@ -1724,7 +1729,7 @@ func editorComputeStats(parts []*model.Part, targetLocale string) *TranslationSt
 	return stats
 }
 
-func editorCreateProvider(provType, apiKey, modelName string) aiprovider.LLMProvider {
+func editorCreateProvider(provType, apiKey, modelName string) (aiprovider.LLMProvider, error) {
 	return credentials.NewProviderFromConfig(credentials.ProviderConfig{
 		ProviderType: provType,
 		Model:        modelName,

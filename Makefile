@@ -1814,6 +1814,9 @@ kapi-desktop-extract: kapi-desktop-frontend-deps i18n-react-build ## Extract Kap
 bowrain-app-extract: i18n-react-build ## Extract bowrain app+ui+shell strings → bowrain/packages/app/i18n/
 	cd $(BOWRAIN_APP_DIR) && $(NEOKAPI_I18N_CLI) extract $(BOWRAIN_APP_EXTRACT_FLAGS) --warnings-json $(L10N_WARNINGS_DIR)/bowrain-app.json
 
+bowrain-web-render-locations: i18n-react-build ## Record where the bowrain web app's strings render (needs the local stack) → the map renderLocations names
+	cd bowrain/apps/web && vpx playwright test --config playwright.locations.config.ts
+
 bowrain-ctrl-extract: i18n-react-build ## Extract ctrl admin-app strings → bowrain/apps/ctrl/i18n/
 	cd bowrain/apps/ctrl && $(NEOKAPI_I18N_CLI) extract $(BOWRAIN_SHELL_EXTRACT_FLAGS) --warnings-json $(L10N_WARNINGS_DIR)/bowrain-ctrl.json
 
