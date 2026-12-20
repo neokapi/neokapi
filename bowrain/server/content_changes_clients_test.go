@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/memory"
@@ -25,6 +26,7 @@ func servedEntities(t *testing.T, srv *Server, pid, bid string) []EntityInfoResp
 	w := httptest.NewRecorder()
 	c := e.NewContext(r, w)
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "acme"}, {Name: "id", Value: pid}, {Name: "ref", Value: "main"}})
+	setCallerPermissions(c, platauth.PermViewContent)
 	require.NoError(t, srv.HandleGetFileBlocks(c))
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	var payload []BlockInfoResponse
@@ -82,6 +84,7 @@ func servedBlock(t *testing.T, srv *Server, pid, bid string) BlockInfoResponse {
 	w := httptest.NewRecorder()
 	c := e.NewContext(r, w)
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "acme"}, {Name: "id", Value: pid}, {Name: "ref", Value: "main"}})
+	setCallerPermissions(c, platauth.PermViewContent)
 	require.NoError(t, srv.HandleGetFileBlocks(c))
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	var payload []BlockInfoResponse
@@ -196,6 +199,7 @@ func TestLookupMemoryForBlock_ServesTheRunsAMatchSaves(t *testing.T) {
 	w := httptest.NewRecorder()
 	c := e.NewContext(r, w)
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "acme"}, {Name: "id", Value: pid}, {Name: "ref", Value: "main"}, {Name: "bid", Value: bid}})
+	setCallerPermissions(c, platauth.PermViewContent)
 	require.NoError(t, srv.HandleLookupMemoryForBlock(c))
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	var matches []MemoryMatchInfoResponse

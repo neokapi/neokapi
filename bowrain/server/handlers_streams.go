@@ -273,6 +273,9 @@ func (s *Server) HandleMergeStream(c *echo.Context) error {
 // HandleDiffStream returns the diff between a stream and its parent.
 // GET /api/v1/projects/:id/streams/:stream/diff
 func (s *Server) HandleDiffStream(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "store not configured"})
 	}
