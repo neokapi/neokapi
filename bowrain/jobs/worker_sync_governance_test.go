@@ -16,6 +16,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/review"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/model"
 	pb "github.com/neokapi/neokapi/core/proto/sync/v1"
 	corestorage "github.com/neokapi/neokapi/core/storage"
@@ -850,6 +851,53 @@ func TestPushReviewGovernance_AuditsNoRefusedRung(t *testing.T) {
 	}
 	assert.Zero(t, reviews, "a refused rung moved nothing, so there is nothing to record as decided")
 	assert.Equal(t, 1, violations, "one record for the push, with the count")
+}
+
+// An approval of a translation an agent wrote for the pusher, in a team under
+// a blocking policy, is the pusher's self-review: it decides nothing, it is
+// recorded, and the push files one audit record of it with the count.
+func TestPushReviewGovernance_AuditsASelfReviewOfDirectedWork(t *testing.T) {
+	const item = "en.json"
+	const locale = "fr"
+
+	deps := newTestWorkerDeps(t)
+	deps.ReviewAuthority = pushAuthority{review: map[string]bool{locale: true}, mode: platauth.SoDBlock}
+	bus := &recordingBus{}
+	deps.EventBus = bus
+
+	pid := "gov-audit-self-review"
+	require.NoError(t, deps.ContentStore.CreateProject(t.Context(),
+		&store.Project{ID: pid, Name: "Audited", DefaultSourceLanguage: "en"}))
+
+	b := reviewedBlock("b1", "Hello", locale, "Bonjour", model.TargetStatusEstablished)
+	push := governedPush{
+		projectID: pid, actor: "u-director", item: item,
+		blocks: []*model.Block{b},
+		writes: []venue.EditionWrite{{
+			ItemName: item, Unit: convergence.BlockKey(b), Variant: locale,
+			Revision: model.EditionRevision(b, model.EditionKey{Locale: locale}),
+			Writer:   venue.WriterAgent, Origin: "mcp",
+		}},
+	}
+	require.NoError(t, push.run(t, deps, "job-audit-self-review"))
+
+	selfReviews, violations := 0, 0
+	for _, ev := range bus.published() {
+		switch ev.Type {
+		case platev.EventType("review.self_review"):
+			selfReviews++
+			assert.Equal(t, "u-director", ev.Data["actor"])
+			assert.Equal(t, "push", ev.Data["via"])
+			assert.Equal(t, "1", ev.Data["count"])
+			assert.Equal(t, "0", ev.Data["decided"])
+		case platev.EventType("sod.violation"):
+			violations++
+		}
+	}
+	assert.Equal(t, 1, selfReviews, "one record for the push, with the count")
+	assert.Zero(t, violations, "a self-review is not a violation")
+	_, decided := heldDecision(t, deps, pid, "b1", locale)
+	assert.False(t, decided, "a self-review decides nothing")
 }
 
 // unreadableProject is the venue's store with a project row it cannot read, as

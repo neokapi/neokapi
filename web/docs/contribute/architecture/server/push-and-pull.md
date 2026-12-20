@@ -371,7 +371,13 @@ language and applies the workspace's separation-of-duties policy, under which
 the writer of a translation's wording cannot approve it. Everyone credited with
 writing that wording in another file of the project counts as its writer too,
 and an approval by one of them is refused with `RefusedMovedOwnWork`
-([the review model](../surfaces/context-centric-review.md#the-decision-set-is-the-same-on-every-client)). It rejects
+([the review model](../surfaces/context-centric-review.md#the-decision-set-is-the-same-on-every-client)).
+A translation an agent, a model or a tool wrote for a member is work the
+member directed. The gate judges a credited writer before it counts
+direction. The director's approval decides directed work when the policy is
+off or they are the workspace's only reviewer. Otherwise the approval is
+refused with `Refusal.SelfReview` set, recorded as their self-review, and
+another member's approval decides the translation. It rejects
 approvals from an API token. If a verdict fails the gate, the server discards
 the verdict and still stores the content, at translated.
 

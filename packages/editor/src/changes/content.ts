@@ -337,3 +337,12 @@ export class ChangeRefusedError extends Error {
     this.status = CHANGE_ERROR_HTTP_STATUS[error.code];
   }
 }
+
+/**
+ * Whether a refusal is the server recording an approval of work the sender
+ * directed as their self-review: in a team under a warn or block
+ * separation-of-duties policy, another member's approval decides it.
+ */
+export function isSelfReviewed(e: unknown): boolean {
+  return e instanceof ChangeRefusedError && e.error.code === "self_reviewed";
+}

@@ -193,6 +193,16 @@ export function ReviewQueueList({
                         AI {entry.preReview.score}
                       </span>
                     )}
+                    {entry.selfReview && (
+                      // The member who directed the work checked it; this
+                      // reviewer's approval decides it.
+                      <span
+                        className="mt-0.5 shrink-0 rounded bg-muted px-1 py-px text-xs text-muted-foreground"
+                        data-testid={`queue-row-self-review-${entry.id}`}
+                      >
+                        Self-reviewed by {entry.selfReview.by}
+                      </span>
+                    )}
                   </button>
                 );
               })}
