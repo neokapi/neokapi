@@ -1,0 +1,28 @@
+{
+  "componentMap": {
+    "AlertDescription": "div",
+    "AlertTitle": "div",
+    "AvatarGroupCount": "div",
+    "Badge": "span",
+    "Button": "button",
+    "Card": "div",
+    "CardDescription": "div",
+    "CardTitle": "div",
+    "CollapsibleTrigger": "button",
+    "ComboboxEmpty": "div",
+    "CommandEmpty": "div",
+    "DialogDescription": "p",
+    "DialogTitle": "h2",
+    "DirectionalText": "span",
+    "InputGroupText": "span",
+    "Label": "label",
+    "Link": "a",
+    "SectionHeading": "h2",
+    "SelectItem": "div",
+    "SidebarFooter": "div",
+    "SidebarHeader": "div",
+    "TooltipContent": "div",
+    "TooltipTrigger": "button",
+    "ViewTab": "button"
+  }
+}
