@@ -108,15 +108,15 @@ func (p *OpenAIProvider) complete(ctx context.Context, body openaiRequest) (*Cha
 		if p.omitTemperature.Load() {
 			req.Temperature = nil
 		}
-		resp, status, respBody, err := p.post(ctx, req)
+		resp, apiErr, err := p.post(ctx, req)
 		if err != nil {
 			return nil, err
 		}
-		if status == http.StatusBadRequest && attempt == 0 && p.adapt(respBody, req) {
-			continue
-		}
-		if status != http.StatusOK {
-			return nil, &APIError{Provider: "openai", Status: status, Body: string(respBody)}
+		if apiErr != nil {
+			if apiErr.Status == http.StatusBadRequest && attempt == 0 && p.adapt([]byte(apiErr.Body), req) {
+				continue
+			}
+			return nil, apiErr
 		}
 		return resp, nil
 	}
@@ -183,47 +183,47 @@ func (p *OpenAIProvider) adapt(respBody []byte, sent openaiRequest) bool {
 }
 
 // post sends the request and decodes a 200 response. A non-200 status comes
-// back with its body and no error, so the caller can decide whether to adapt.
-func (p *OpenAIProvider) post(ctx context.Context, body openaiRequest) (*ChatResponse, int, []byte, error) {
+// back as an *APIError and no error, so the caller can decide whether to adapt.
+func (p *OpenAIProvider) post(ctx context.Context, body openaiRequest) (*ChatResponse, *APIError, error) {
 	jsonBody, err := json.Marshal(body)
 	if err != nil {
-		return nil, 0, nil, fmt.Errorf("openai: marshal request: %w", err)
+		return nil, nil, fmt.Errorf("openai: marshal request: %w", err)
 	}
 
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, p.config.BaseURL+"/v1/chat/completions", bytes.NewReader(jsonBody))
 	if err != nil {
-		return nil, 0, nil, fmt.Errorf("openai: create request: %w", err)
+		return nil, nil, fmt.Errorf("openai: create request: %w", err)
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("Authorization", "Bearer "+p.config.APIKey)
 
 	httpResp, err := p.client.Do(httpReq)
 	if err != nil {
-		return nil, 0, nil, fmt.Errorf("openai: request: %w", err)
+		return nil, nil, fmt.Errorf("openai: request: %w", err)
 	}
 	defer httpResp.Body.Close()
 
 	respBody, err := readCappedBody(httpResp.Body)
 	if err != nil {
-		return nil, 0, nil, fmt.Errorf("openai: read response: %w", err)
+		return nil, nil, fmt.Errorf("openai: read response: %w", err)
 	}
 	if httpResp.StatusCode != http.StatusOK {
-		return nil, httpResp.StatusCode, respBody, nil
+		return nil, newAPIError("openai", httpResp, respBody), nil
 	}
 
 	var apiResp openaiResponse
 	if err := json.Unmarshal(respBody, &apiResp); err != nil {
-		return nil, 0, nil, fmt.Errorf("openai: unmarshal response: %w", err)
+		return nil, nil, fmt.Errorf("openai: unmarshal response: %w", err)
 	}
 	if len(apiResp.Choices) == 0 {
-		return nil, 0, nil, errors.New("openai: no choices in response")
+		return nil, nil, errors.New("openai: no choices in response")
 	}
 	return &ChatResponse{
 		Content:   apiResp.Choices[0].Message.Content,
 		Model:     apiResp.Model,
 		Usage:     apiResp.Usage.toTokenUsage(),
 		Truncated: apiResp.truncated(),
-	}, http.StatusOK, nil, nil
+	}, nil, nil
 }
 
 // Limits reports what the configured model can emit.

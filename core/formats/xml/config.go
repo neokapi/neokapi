@@ -401,13 +401,13 @@ func (c *Config) ApplyMap(values map[string]any) error {
 	for key, val := range values {
 		switch key {
 		case "translatable_elements":
-			arr, err := toStringSlice(val, key)
+			arr, err := format.StringList(key, val)
 			if err != nil {
 				return err
 			}
 			c.TranslatableElements = arr
 		case "translatable_attributes":
-			arr, err := toStringSlice(val, key)
+			arr, err := format.StringList(key, val)
 			if err != nil {
 				return err
 			}
@@ -431,25 +431,25 @@ func (c *Config) ApplyMap(values map[string]any) error {
 			}
 			c.ExcludeByDefault = b
 		case "inline_elements":
-			arr, err := toStringSlice(val, key)
+			arr, err := format.StringList(key, val)
 			if err != nil {
 				return err
 			}
 			c.InlineElements = arr
 		case "excluded_elements":
-			arr, err := toStringSlice(val, key)
+			arr, err := format.StringList(key, val)
 			if err != nil {
 				return err
 			}
 			c.ExcludedElements = arr
 		case "preserve_whitespace_elements":
-			arr, err := toStringSlice(val, key)
+			arr, err := format.StringList(key, val)
 			if err != nil {
 				return err
 			}
 			c.PreserveWhitespaceElements = arr
 		case "group_elements":
-			arr, err := toStringSlice(val, key)
+			arr, err := format.StringList(key, val)
 			if err != nil {
 				return err
 			}
@@ -468,7 +468,7 @@ func (c *Config) ApplyMap(values map[string]any) error {
 				c.BlockTypeMap[k] = s
 			}
 		case "id_attributes":
-			arr, err := toStringSlice(val, key)
+			arr, err := format.StringList(key, val)
 			if err != nil {
 				return err
 			}
@@ -493,9 +493,9 @@ func (c *Config) ApplyMap(values map[string]any) error {
 			c.UseCodeFinder = b
 			c.compiledCodeFinder = nil
 		case "code_finder_rules":
-			rules, err := parseCodeFinderRules(val)
+			rules, err := format.CodeFinderRules(key, val)
 			if err != nil {
-				return fmt.Errorf("code_finder_rules: %w", err)
+				return err
 			}
 			c.CodeFinderRules = rules
 			c.compiledCodeFinder = nil
@@ -531,22 +531,6 @@ func (c *Config) ApplyMap(values map[string]any) error {
 		}
 	}
 	return nil
-}
-
-func toStringSlice(val any, key string) ([]string, error) {
-	arr, ok := val.([]any)
-	if !ok {
-		return nil, fmt.Errorf("%s: expected []any, got %T", key, val)
-	}
-	strs := make([]string, 0, len(arr))
-	for i, elem := range arr {
-		s, ok := elem.(string)
-		if !ok {
-			return nil, fmt.Errorf("%s[%d]: expected string, got %T", key, i, elem)
-		}
-		strs = append(strs, s)
-	}
-	return strs, nil
 }
 
 // parseSubfilterMappings parses subfilter config from a generic map value.
@@ -1042,33 +1026,6 @@ func (c *Config) CodeFinderPatterns() []*regexp.Regexp {
 		}
 	}
 	return c.compiledCodeFinder
-}
-
-// parseCodeFinderRules parses code finder rules from bridge-style map or string slice.
-func parseCodeFinderRules(val any) ([]string, error) {
-	if rules, ok := val.([]string); ok {
-		return rules, nil
-	}
-	if m, ok := val.(map[string]any); ok {
-		count := 0
-		if c, ok := m["count"]; ok {
-			switch v := c.(type) {
-			case int:
-				count = v
-			case float64:
-				count = int(v)
-			}
-		}
-		var rules []string
-		for i := range count {
-			key := fmt.Sprintf("rule%d", i)
-			if rule, ok := m[key].(string); ok {
-				rules = append(rules, rule)
-			}
-		}
-		return rules, nil
-	}
-	return nil, fmt.Errorf("expected []string or map, got %T", val)
 }
 
 // CollapseWhitespace replaces sequences of whitespace with a single space
