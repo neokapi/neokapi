@@ -1,6 +1,6 @@
 id: kapi-cli-first-project
 title: "Ỵọụṛ f̣ịṛṣṭ p̣ṛọj̣ẹçṭ, f̣ṛọṃ ṭḥẹ ṭẹṛṃịṇạḷ"
-subtitle: "Ṣẹṭ ụp̣ ạ p̣ṛọj̣ẹçṭ, çḥọọṣẹ ỵọụṛ ṛụḷẹṣ, f̣ịx̣ ṭḥẹ ṭẹx̣ṭ ṭḥạṭ ḅṛẹạḳṣ ṭḥẹṃ, ạṇḍ ṣḥạṛẹ ṭḥẹ ṛụḷẹṣ."
+subtitle: "Ṣẹṭ ụp̣ ạ p̣ṛọj̣ẹçṭ, çḥọọṣẹ ỵọụṛ ṛụḷẹṣ, f̣ịx̣ ṭḥẹ ṭẹx̣ṭ ṭḥạṭ ḅṛẹạḳṣ ṭḥẹṃ, ạṇḍ çọṃṃịṭ ṭḥẹ ṛụḷẹṣ."
 kind: use-case
 publishAs: kapi-cli-first-project
 # The CLI half of "Your first project" (web/docs/kapi/get-started/first-project.mdx),
@@ -28,18 +28,13 @@ outro:
   line: Ṭṛỵ ịṭ ịṇ ạ f̣ọḷḍẹṛ ọf̣ ỵọụṛ ọẉṇ.
   pointer: kapi init
 
-# A repository with a remote, so `kapi share --via git` has somewhere to push.
-# The remote is a bare repository inside the sandbox, kept out of the tree.
+# A repository, so the rules files kapi writes are committed on camera.
 setup:
   - git init -q
   - git config user.email docs@acme.example
   - git config user.name Acme
-  - git init -q --bare .origin.git
-  - echo .origin.git >> .git/info/exclude
-  - git remote add origin "$PWD/.origin.git"
   - git add -A
   - git commit -qm "Acme help center"
-  - git push -q origin HEAD
 
 script:
   - comment: A folder of help-center docs, with a README and five pages.
@@ -57,16 +52,15 @@ script:
     expectExit: 3
   - comment: Fix the text that breaks a rule.
   - command: kapi fix
-  - comment: Commit, then share the rules through git.
+  - comment: Commit the project and its rules files.
   - command: git add -A && git commit -qm "Add kapi"
-  - command: kapi share --via git
   - command: kapi explain
 
 narration:
   - id: title
     kind: title
     text: >-
-      Ṭḥịṣ ịṣ ạ f̣ọḷḍẹṛ ọf̣ ḥẹḷp̣-çẹṇṭẹṛ ḍọçṣ. Ỵọụ'ḷḷ ṣẹṭ ụp̣ kapi, ḳẹẹp̣ ṭẉọ ẉṛịṭịṇg̣ ṛụḷẹṣ, f̣ịx̣ ṭḥẹ ṭẹx̣ṭ ṭḥạṭ ḅṛẹạḳṣ ṭḥẹṃ, ạṇḍ ṣḥạṛẹ ṭḥẹ ṛụḷẹṣ.
+      Ṭḥịṣ ịṣ ạ f̣ọḷḍẹṛ ọf̣ ḥẹḷp̣-çẹṇṭẹṛ ḍọçṣ. Ỵọụ'ḷḷ ṣẹṭ ụp̣ kapi, ḳẹẹp̣ ṭẉọ ẉṛịṭịṇg̣ ṛụḷẹṣ, f̣ịx̣ ṭḥẹ ṭẹx̣ṭ ṭḥạṭ ḅṛẹạḳṣ ṭḥẹṃ, ạṇḍ çọṃṃịṭ ṭḥẹ ṛụḷẹṣ.
   - id: init
     kind: terminal
     through: 4
@@ -104,11 +98,11 @@ narration:
       Ṭỵp̣ẹ kapi f̣ịx̣. Ịṭ ṛẹp̣ḷạçẹṣ ẹ-ṃạịḷ ẉịṭḥ ẹṃạịḷ ạṇḍ ḷẹạṿẹṣ ṭḥẹ ṛẹṣṭ ọf̣ ṭḥẹ f̣ịḷẹ ụṇçḥạṇg̣ẹḍ.
   - id: share
     kind: terminal
-    through: 16
-    highlight: { text: ["With your team", "Check with"] }
-    caption: Ṣḥạṛẹ ṭḥẹ ṛụḷẹṣ ṭḥṛọụg̣ḥ g̣ịṭ.
+    through: 15
+    highlight: { text: ["kapi init --server"] }
+    caption: Çọṃṃịṭ ṭḥẹ ṛụḷẹṣ.
     text: >-
-      Çọṃṃịṭ ṭḥẹ f̣ịḷẹṣ, ṭḥẹṇ ṭỵp̣ẹ kapi ṣḥạṛẹ ẉịṭḥ g̣ịṭ. Ẹṿẹṛỵọṇẹ ẉḥọ p̣ụḷḷṣ ṭḥẹ ṛẹp̣ọṣịṭọṛỵ g̣ẹṭṣ ṭḥẹ ṣạṃẹ ṛụḷẹṣ.
+      Çọṃṃịṭ ṭḥẹ f̣ịḷẹṣ. Çḷạụḍẹ Çọḍẹ ṛẹạḍṣ ṭḥẹ ṛụḷẹṣ f̣ṛọṃ ÇḶẠỤḌẸ.ṃḍ ịṇ ẹṿẹṛỵ çọp̣ỵ ọf̣ ṭḥẹ ṛẹp̣ọṣịṭọṛỵ. Ṭọ ṣḥạṛẹ ṭḥẹ ṛụḷẹṣ ṭḥẹṃṣẹḷṿẹṣ ẉịṭḥ ỵọụṛ ṭẹạṃ, çọṇṇẹçṭ ṭḥẹ p̣ṛọj̣ẹçṭ ṭọ ạ ṣẹṛṿẹṛ ẉịṭḥ kapi ịṇịṭ --ṣẹṛṿẹṛ.
   - id: outro
     kind: outro
     text: >-

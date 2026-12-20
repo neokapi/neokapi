@@ -79,7 +79,7 @@ func (s *PostgresStore) SetBlockAccess(ctx context.Context, projectID, stream, b
 		return fmt.Errorf("set block access: %w", err)
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		return fmt.Errorf("block %s not found", blockID)
+		return fmt.Errorf("block %s not found: %w", blockID, sql.ErrNoRows)
 	}
 	return nil
 }

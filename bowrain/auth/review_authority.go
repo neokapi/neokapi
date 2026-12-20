@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
@@ -135,4 +136,57 @@ func (a *ReviewAuthority) workspaceRolePermissions(ctx context.Context, workspac
 		}
 	}
 	return platauth.DefaultPermissionsForRole(role).Permissions, nil
+}
+
+// SoleReviewer reports whether actor owns the workspace and no other member
+// holds perm, the permission that reviews what is at stake. It fails closed:
+// an unreadable membership is not a sole reviewer.
+func SoleReviewer(ctx context.Context, store AuthStore, wsID, actor string, perm platauth.Permission) bool {
+	if store == nil || wsID == "" || actor == "" {
+		return false
+	}
+	membership, err := store.GetMembership(ctx, wsID, actor)
+	if err != nil || membership == nil || membership.Role != platauth.RoleOwner {
+		return false
+	}
+	members, err := store.ListMembers(ctx, wsID)
+	if err != nil {
+		return false
+	}
+	for _, m := range members {
+		if m == nil || m.UserID == actor {
+			continue
+		}
+		if memberHolds(ctx, store, wsID, m, perm) {
+			return false
+		}
+	}
+	return true
+}
+
+// memberHolds reports whether a workspace member holds perm, honouring a
+// per-workspace override of their role's defaults, the order a live request
+// resolves them in. An override that cannot be read counts the member as
+// holding perm: a workspace whose permissions are unknown is not taken for
+// one with a single reviewer.
+func memberHolds(ctx context.Context, store AuthStore, wsID string, m *platauth.Membership, perm platauth.Permission) bool {
+	perms, ok, err := store.GetWorkspaceRoleOverride(ctx, wsID, m.Role)
+	if err != nil {
+		slog.WarnContext(ctx, "read a workspace role override", "workspace", wsID, "role", m.Role, "error", err)
+		return true
+	}
+	if ok {
+		return perms.Has(perm)
+	}
+	resolved := platauth.DefaultPermissionsForRole(m.Role)
+	return resolved != nil && resolved.Permissions.Has(perm)
+}
+
+// SoleReviewer reports whether actor is the workspace's only member who may
+// review translations (review.SoloSource).
+func (a *ReviewAuthority) SoleReviewer(ctx context.Context, workspaceID, actor string) bool {
+	if a == nil {
+		return false
+	}
+	return SoleReviewer(ctx, a.Store, workspaceID, actor, platauth.PermReview)
 }
