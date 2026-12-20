@@ -47,7 +47,14 @@ function triggerLabel(trigger: string): string {
     manual: "Manual",
     cli: "kapi up",
     push: "On push",
+    preview: "Preview push",
+    recheck: "Recheck",
+    "try-again": "Try again",
+    review: "After review",
+    drafting: "Drafting turned on",
+    "source-change": "Source change",
     hold_released: "Hold released",
+    reconcile: "Marked work",
   };
   return labels[trigger] || trigger;
 }
