@@ -114,8 +114,17 @@ func pulseAuthCheck(c *echo.Context, jwtSecret string, authStore auth.AuthStore,
 		return false
 	}
 
-	// Check workspace membership.
+	// A JWT exchanged for an API token stands while the token does, and only
+	// in the workspace the token was minted in.
 	ctx := c.Request().Context()
+	if claims.TokenID != "" {
+		t, err := exchangedToken(ctx, claims, authStore)
+		if err != nil || t.WorkspaceID != workspaceID {
+			return false
+		}
+	}
+
+	// Check workspace membership.
 	membership, err := authStore.GetMembership(ctx, workspaceID, claims.Subject)
 	return err == nil && membership != nil
 }
