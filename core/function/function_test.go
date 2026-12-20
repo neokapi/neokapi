@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -165,7 +166,7 @@ func TestExampleCheckFunction(t *testing.T) {
 	assert.Contains(t, inv.Log, "INFO checked 3 blocks for 1 names")
 	assert.Equal(t, 4, inv.Session.Calls, "get input, log, emit findings, set output")
 	assert.Equal(t, 1, inv.Session.Batches, "three small blocks arrive inline")
-	t.Logf("invocation took %s", inv.Duration)
+	t.Logf("invocation took %s, %s on a CPU (known: %t)", inv.Duration, inv.CPUTime, inv.CPUTimeKnown)
 }
 
 func TestModulesRunConcurrently(t *testing.T) {
@@ -256,6 +257,32 @@ func (g *generated) Next(context.Context) (*contentv1.ContentBlock, error) {
 	}
 	g.next++
 	return &contentv1.ContentBlock{Id: "b" + strconv.Itoa(g.next), Name: strings.Repeat("n", g.size)}, nil
+}
+
+// A timeout reports the wall-clock time and the CPU time the run got, so an
+// author can tell a run that waited for a CPU from one that was slow.
+func TestTimeoutReportsCPUTime(t *testing.T) {
+	mod := compile(t, Limits{Timeout: 300 * time.Millisecond}, hostileModule)
+	inv, err := mod.Invoke(context.Background(), protocol.Config{
+		Request: &functionv1.InvokeRequest{
+			AbiVersion: functionv1.AbiVersion_ABI_VERSION_1,
+			Config:     map[string]string{"mode": "loop"},
+			Kind:       &functionv1.InvokeRequest_Check{Check: &functionv1.CheckRequest{}},
+		},
+		Blocks: protocol.Slice([]*contentv1.ContentBlock{{Id: "b1"}}),
+	})
+	require.ErrorIs(t, err, ErrTimeout)
+	require.NotNil(t, inv)
+	assert.Contains(t, err.Error(), "wall clock")
+	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+		assert.False(t, inv.CPUTimeKnown)
+		return
+	}
+	require.True(t, inv.CPUTimeKnown)
+	assert.Contains(t, err.Error(), "on a CPU")
+	assert.Positive(t, inv.CPUTime)
+	assert.LessOrEqual(t, inv.CPUTime, inv.Duration)
+	t.Logf("%s; wall %s, CPU %s", err, inv.Duration, inv.CPUTime)
 }
 
 func TestStreamingKeepsMemoryUnderTheCap(t *testing.T) {
