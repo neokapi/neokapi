@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -259,6 +260,7 @@ standing ("2 to push" / "synced"), derived from the sync cache.
 
 			out := output.LsOutput{HasStats: stats}
 			seen := map[string]bool{}
+			var unreadable []error
 			// A file two items match takes its format from the item that claims
 			// its values, so the items declared for comments alone come last.
 			var items, commentItems []coreproj.IteratedItem
@@ -304,8 +306,12 @@ standing ("2 to push" / "synced"), derived from the sync cache.
 					seen[rp] = true
 					entry := output.LsEntry{Path: rp, Format: fmtName}
 					if stats {
-						blocks, words, _ := a.CountFileBlocksIn(ctx, root, filepath.Join(root, rp), registry.FormatID(fmtName), proj.Defaults.SourceLanguage,
+						blocks, words, cerr := a.CountFileBlocksIn(ctx, root, filepath.Join(root, rp), registry.FormatID(fmtName), proj.Defaults.SourceLanguage,
 							coreproj.MergeFormatConfig(proj.Defaults.Formats, fmtName, &it.Item))
+						if cerr != nil {
+							entry.Error = cerr.Error()
+							unreadable = append(unreadable, fmt.Errorf("%s: %w", rp, cerr))
+						}
 						entry.Blocks, entry.Words = blocks, words
 						out.Blocks += blocks
 						out.Words += words
@@ -319,7 +325,13 @@ standing ("2 to push" / "synced"), derived from the sync cache.
 			// plugin's server-ls plumbing (a SYNC column, like status's
 			// server section), the built-in owns the verb in every install.
 			a.MergeServerLs(cmd, recipePath, proj, &out, args)
-			return output.Print(cmd, out)
+			if err := output.Print(cmd, out); err != nil {
+				return err
+			}
+			if len(unreadable) > 0 {
+				return fmt.Errorf("%d file(s) could not be read for --stats:\n%w", len(unreadable), errors.Join(unreadable...))
+			}
+			return nil
 		},
 	}
 	AddProjectFlag(cmd)
