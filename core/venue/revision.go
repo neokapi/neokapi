@@ -44,15 +44,15 @@ func Basis(b *model.Block, source model.LocaleID, basis string) string {
 	return basis
 }
 
-// RecordHash is the transfer hash of b: its content and context hashes and
-// the revision of its source under the project's source language, folded by
-// model.ComputeRecordHash. A push sends a block whose record hash the venue
+// RecordHash is the transfer hash of b: its content and context hashes, the
+// revision of its source under the project's source language and whether it is
+// translatable, folded by model.ComputeRecordHash. A push sends a block whose record hash the venue
 // does not hold, so a change to an inline code alone is transferred as a
 // change to the wording is. A venue folds the same three from the columns it
 // stores.
 func RecordHash(b *model.Block, source model.LocaleID) string {
 	id := model.ComputeIdentity(b)
-	return model.ComputeRecordHash(id.ContentHash, id.ContextHash, SourceRevision(b, source))
+	return model.ComputeRecordHash(id.ContentHash, id.ContextHash, SourceRevision(b, source), b.Translatable)
 }
 
 // SourceLanguageMismatch reports why a push that takes source revisions under

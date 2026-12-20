@@ -21,7 +21,7 @@ func blockWith(text string, props map[string]string) *Block {
 // identity's two hashes and the source's revision under one key.
 func recordHashOf(b *Block) string {
 	id := ComputeIdentity(b)
-	return ComputeRecordHash(id.ContentHash, id.ContextHash, RunsRevision(Variant("en"), b.SourceRuns()))
+	return ComputeRecordHash(id.ContentHash, id.ContextHash, RunsRevision(Variant("en"), b.SourceRuns()), true)
 }
 
 // The reason this hash exists: a reader that starts recording something new
@@ -108,5 +108,16 @@ func TestRecordHash_GoldenPin(t *testing.T) {
 		ComputeRecordHash(
 			"64ec88ca00b268e5ba1a35678a1b5316d212f4f366b2477232534a8aeca37f3c",
 			"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-			"r:0123456789abcdef"))
+			"r:0123456789abcdef", true))
+}
+
+// A block that is not translatable folds one more part. Pinned so the hash a
+// client and a venue fold for it stays one value.
+func TestRecordHash_GoldenPinNotTranslatable(t *testing.T) {
+	assert.Equal(t,
+		"493fc8134e3ce010ebc0d5cc2f4cb4839e8a43f4005f680c271f5635dc871d0c",
+		ComputeRecordHash(
+			"64ec88ca00b268e5ba1a35678a1b5316d212f4f366b2477232534a8aeca37f3c",
+			"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+			"r:0123456789abcdef", false))
 }

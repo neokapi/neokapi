@@ -36,6 +36,7 @@ belongs to and whether its text or inline codes have changed.
 | Rename the button, keeping “Save” | Context hash | Content hash and source revision |
 | Change “Save” to “Save draft” in place | Content hash and source revision | Context hash and reconciled key |
 | Change only a link destination in an inline code | Source revision and record hash | Both block hashes and reconciled key |
+| A reader marks the block not translatable | Record hash | Both block hashes, source revision and reconciled key |
 | Move the file without changing its contents | File namespace in the store | Document and block keys after a rename match |
 
 This separates the question of which block to follow from the question of
@@ -84,7 +85,9 @@ block as changed.
 A third value is derived and not stored beside the pair.
 `model.ComputeRecordHash` combines both hashes with the revision of the block's
 source (`model.RunsRevision`, which covers the inline codes with their data and
-attributes). It controls **transfer**: it shows whether the other side already
+attributes). For a block that is not translatable it folds one more part; a
+translatable block folds none, so its record hash is the same with or without
+the flag. It controls **transfer**: it shows whether the other side already
 has the current state of a block. A revision covers the key it is computed
 under, so both sides of a transfer compute it under the project's source
 language (`venue.RecordHash`).
@@ -92,8 +95,9 @@ language (`venue.RecordHash`).
 For example, if a reader starts recording a new identifying property, the
 context hash changes even when the text stays the same. If the destination
 of an inline link changes, the source revision captures that change even
-when both block hashes stay the same. Either change makes the record eligible
-for transfer. A shift in a derived locator alone leaves the record hash intact.
+when both block hashes stay the same. If a reader starts marking a value as not
+translatable, only the record hash changes. Each of these changes makes the
+record eligible for transfer. A shift in a derived locator alone leaves the record hash intact.
 
 A field outside all three inputs cannot trigger a transfer on its own.
 Readers should reserve the advisory prefix for metadata that can tolerate
