@@ -20,13 +20,15 @@ import (
 
 // ContentItem represents a piece of content discovered by a connector.
 type ContentItem struct {
-	ID          string
-	Name        string
-	Path        string
-	Format      string
-	Locale      model.LocaleID
-	Blocks      []*model.Block
-	Metadata    map[string]string
+	ID       string
+	Name     string
+	Path     string
+	Format   string
+	Locale   model.LocaleID
+	Blocks   []*model.Block
+	Metadata map[string]string
+	// LastChanged is when the source last changed the item, zero when the
+	// source does not say or says it in a form that does not parse.
 	LastChanged time.Time
 }
 
