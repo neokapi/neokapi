@@ -83,8 +83,8 @@ func (s *Server) HandleSyncPushInit(c *echo.Context) error {
 		return apiErr(c, http.StatusServiceUnavailable, "content store not configured")
 	}
 
-	if status, msg := s.streamKindRefusal(c.Request().Context(), req.ProjectID, req.Stream, req.Preview, req.Origin); status != 0 {
-		return apiErr(c, status, msg)
+	if r := s.streamKindRefusal(c.Request().Context(), req.ProjectID, req.Stream, req.Preview, req.Origin); r.status != 0 {
+		return r.write(c)
 	}
 
 	diffEngine := bowsync.NewDiffEngine(s.ContentStore, s.SyncCache).WithVoice(s.voiceHeld)
@@ -96,7 +96,7 @@ func (s *Server) HandleSyncPushInit(c *echo.Context) error {
 		if err := diffEngine.CheckContentModelEpoch(c.Request().Context(),
 			req.ProjectID, req.Stream, req.ContentModelEpoch); err != nil {
 			if conflict, ok := errors.AsType[*bowsync.ContentModelConflict](err); ok {
-				return apiErr(c, http.StatusConflict, conflict.Error())
+				return pushRefusal{http.StatusConflict, apiclient.PushContentModelNewerCode, conflict.Error()}.write(c)
 			}
 			return serverErr(c, err)
 		}
@@ -114,7 +114,7 @@ func (s *Server) HandleSyncPushInit(c *echo.Context) error {
 		}
 		if proj != nil {
 			if why := venue.SourceLanguageMismatch(req.SourceLanguage, proj.DefaultSourceLanguage); why != "" {
-				return apiErr(c, http.StatusConflict, why)
+				return pushRefusal{http.StatusConflict, apiclient.PushSourceLanguageCode, why}.write(c)
 			}
 		}
 	}
@@ -346,8 +346,8 @@ func (s *Server) HandleSyncPushCommit(c *echo.Context) error {
 
 	// A stream keeps its kind: a preview lands only in an overlay, and an
 	// overlay takes nothing else.
-	if status, msg := s.pushStreamRefusal(c.Request().Context(), &manifest, parts); status != 0 {
-		return apiErr(c, status, msg)
+	if r := s.pushStreamRefusal(c.Request().Context(), &manifest, parts); r.status != 0 {
+		return r.write(c)
 	}
 
 	// The compare-and-swap, before anything is stored or queued.

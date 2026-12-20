@@ -145,3 +145,30 @@ func TestPull_FromABundle(t *testing.T) {
 		require.ErrorContains(t, err, "project someone-else")
 	})
 }
+
+// A pull that names no language writes the recipe's frozen languages beside
+// its targets: the bundle still holds their translations.
+func TestPull_FromABundleWritesAFrozenLanguage(t *testing.T) {
+	ctx := context.Background()
+	p := newGateProject(t)
+	p.serve(t, "msgs/en.json", "json", "nb", map[string][]model.Run{
+		"done": {model.TextR("Ferdig")},
+	})
+	dir := t.TempDir()
+	publishServed(t, p, dir, "nb")
+
+	conn := &Connector{
+		app: p.conn.app, project: p.conn.project, formatReg: p.conn.formatReg,
+		cache: p.conn.cache, refs: p.conn.refs, stream: "main", maxBatch: 1000,
+	}
+	// The recipe on disk names nb only as frozen, so no target language
+	// gives its file a place to be written.
+	conn.project.Recipe.Defaults.TargetLanguages = []model.LocaleID{"ja"}
+	conn.project.Recipe.Defaults.FrozenLanguages = []model.LocaleID{"nb"}
+	require.NoError(t, conn.project.Save())
+
+	res, err := conn.Pull(ctx, venueconn.PullOptions{Bundle: filepath.Join(dir, filepath.FromSlash(bundle.LatestKey("main")))})
+	require.NoError(t, err)
+	assert.Equal(t, venueconn.LevelBundle, res.Level)
+	assert.JSONEq(t, `{"saved": "Saved to {path}", "done": "Ferdig"}`, p.read(t, "msgs/nb.json"))
+}
