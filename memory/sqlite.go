@@ -745,7 +745,7 @@ func (s *bulkStmts) addEntry(ctx context.Context, entry Entry, stream string) er
 			return fmt.Errorf("insert origin: %w", err)
 		}
 	}
-	return recordDecisions(ctx, stmtExecer{s.insDecision}, entry.ID, ImportedDecisions(&entry))
+	return recordDecisions(ctx, stmtExecer{s.insDecision}, entry.ID, ImportedDecisions(&entry, RecorderFrom(ctx)))
 }
 
 // variantLocaleDeletes clears one locale of one entry across the variant table
@@ -926,7 +926,7 @@ func (tm *SQLiteStore) addInTx(ctx context.Context, tx *sql.Tx, entry Entry, str
 		}
 	}
 
-	return recordDecisions(ctx, tx, entry.ID, ImportedDecisions(&entry))
+	return recordDecisions(ctx, tx, entry.ID, ImportedDecisions(&entry, RecorderFrom(ctx)))
 }
 
 // Delete removes an entry by ID together with every child row it owns, in a

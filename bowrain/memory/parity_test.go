@@ -613,8 +613,9 @@ func TestDecisionHistoryIsBoundToThePair(t *testing.T) {
 }
 
 // A decision carried by an entry write is recorded as imported, bound to the
-// written pair, with its claimed recorder dropped. It never blocks or stands
-// in for the server's own record of the same decision.
+// written pair, with the request's recorder in place of the one the payload
+// claims. It never blocks or stands in for the server's own record of the
+// same decision.
 func TestImportedDecisionsAreMarked(t *testing.T) {
 	stores := map[string]memory.Store{"sqlite": openParitySQLiteMemory(t)}
 	if pg, ok := maybePostgresMemory(t); ok {
@@ -633,13 +634,23 @@ func TestImportedDecisionsAreMarked(t *testing.T) {
 			h := tm.(memory.DecisionHistory)
 			entry := versionAnswer("imp-1", "u-1", "", "Sign in", "Logg inn", "fp", at)
 			entry.Decisions = []memory.Decision{claimed}
-			require.NoError(t, tm.Add(ctx, entry))
+			require.NoError(t, tm.Add(memory.WithRecorder(ctx, "user-importing"), entry))
+
+			// A write with no recorder on its request names nobody, whatever
+			// the payload says.
+			other := versionAnswer("imp-2", "u-2", "", "Sign out", "Logg ut", "fp", at)
+			other.Decisions = []memory.Decision{claimed}
+			require.NoError(t, tm.Add(ctx, other))
+			unnamed, _, err := tm.GetEntry(ctx, "imp-2")
+			require.NoError(t, err)
+			require.Len(t, unnamed.Decisions, 1)
+			assert.Empty(t, unnamed.Decisions[0].RecordedBy, "a payload never names the recorder")
 
 			got, _, err := tm.GetEntry(ctx, "imp-1")
 			require.NoError(t, err)
 			require.Len(t, got.Decisions, 1)
 			assert.True(t, got.Decisions[0].Imported, "a written decision is marked imported")
-			assert.Empty(t, got.Decisions[0].RecordedBy, "the claimed recorder is dropped")
+			assert.Equal(t, "user-importing", got.Decisions[0].RecordedBy, "the request's user records it, not the payload's")
 			assert.Equal(t, pair, got.Decisions[0].PairHash, "bound to the pair written, not the hash claimed")
 			assert.Equal(t, "admin@example.com", got.Decisions[0].DecidedBy, "the claim is kept as a claim")
 

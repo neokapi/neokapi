@@ -233,7 +233,7 @@ func TestPromotionKeepsEveryDecisionAfterTheEntryIsEvicted(t *testing.T) {
 	ctx := t.Context()
 	decide := func(state, by, at, note string, reasons []string) {
 		t.Helper()
-		PromoteDecisionsToMemory(ctx, f.cs, f.tm, f.projectID, "main", "en", []venue.UnitDecision{{
+		PromoteDecisionsToMemory(memory.WithRecorder(ctx, "user-pushing"), f.cs, f.tm, f.projectID, "main", "en", []venue.UnitDecision{{
 			ItemName: priorItem, Unit: priorUnit, Variant: "fr",
 			ReviewState: state, Status: "established",
 			Revision:  frRevision(priorOldTarget),
@@ -267,6 +267,7 @@ func TestPromotionKeepsEveryDecisionAfterTheEntryIsEvicted(t *testing.T) {
 	assert.Equal(t, time.Date(2026, 12, 20, 11, 0, 0, 0, time.UTC), history[1].DecidedAt)
 	for _, d := range history {
 		assert.False(t, d.Imported, "the review path records server decisions")
+		assert.Equal(t, "user-pushing", d.RecordedBy, "the authenticated submitter, apart from the decider")
 		assert.Equal(t, memory.PairHash("en", "fr", src.Runs, localeTargetRuns(b, "fr")), d.PairHash)
 	}
 }

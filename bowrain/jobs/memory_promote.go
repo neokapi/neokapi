@@ -221,6 +221,9 @@ func recordDecision(ctx context.Context, tm PromotionMemory, entryID, pairHash, 
 		ItemPath:  itemName,
 		ProjectID: projectID,
 		PairHash:  pairHash,
+		// Who submitted the verdict, as the request authenticated them;
+		// DecidedBy is what the decision says.
+		RecordedBy: memory.RecorderFrom(ctx),
 	}); err != nil {
 		slog.WarnContext(ctx, "memory decision history write failed",
 			"project", projectID, "unit", d.Unit, "error", err)

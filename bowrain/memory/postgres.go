@@ -286,7 +286,7 @@ func (tm *PostgresStore) writeEntitiesAndOrigins(ctx context.Context, r storage.
 
 	// The history only grows: a write records the decisions it carries,
 	// marked imported, and removes none.
-	if err := tm.recordDecisions(ctx, r, entry.ID, fw.ImportedDecisions(&entry)); err != nil {
+	if err := tm.recordDecisions(ctx, r, entry.ID, fw.ImportedDecisions(&entry, fw.RecorderFrom(ctx))); err != nil {
 		return err
 	}
 	if !replaceOrigins {

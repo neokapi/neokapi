@@ -199,6 +199,9 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 	if p := manifest.Principal; p != nil && p.UserID != "" && p.UserID == manifest.ActorID {
 		ctx = principal.WithContext(ctx, *p)
 	}
+	// The decisions this push records in the content memory's history name
+	// the pushing user as their recorder.
+	ctx = memory.WithRecorder(ctx, manifest.ActorID)
 
 	stream := manifest.Stream
 	if stream == "" {

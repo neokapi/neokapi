@@ -63,8 +63,14 @@ history, so the matcher pays nothing for it.
 `RecordDecision` is the server's review path and the only writer of unmarked
 rows. A decision that arrives with an entry write (a bundle, a push, an
 import) is recorded through `memory.ImportedDecisions`: bound to the pair the
-write holds, `imported` set, and any claimed `recorded_by` dropped. Its decider
-and time stay as the writer claimed them. The primary key (entry, pair,
+write holds, with `imported` set. Its decider and time stay as the writer
+claimed them.
+
+`recorded_by` is the authenticated user whose request wrote the row, kept
+apart from the decider the decision names. It comes from the request context
+(`memory.WithRecorder`), never from a payload: the push sets the pushing user,
+and the review endpoint sets the member reviewing. A write whose context names
+nobody records it empty. The primary key (entry, pair,
 locale, unit, action, decider, instant, import mark) makes a repeated delivery
 a no-op and keeps an imported row from standing in for, or blocking, the
 server's own record.

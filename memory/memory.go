@@ -206,8 +206,11 @@ type Decision struct {
 	// push, an import) rather than from the server's review path. Its decider
 	// and time are what the writer claimed, and nothing vouches for them.
 	Imported bool
-	// RecordedBy is who recorded an imported decision, kept apart from the
-	// decider it claims. Empty when the write named nobody.
+	// RecordedBy is the authenticated user whose request recorded the
+	// decision, kept apart from the decider it claims: the member reviewing,
+	// the user whose push carried it, the user who imported it. It comes from
+	// the request (WithRecorder), never from a payload. Empty when the writer
+	// named nobody.
 	RecordedBy string
 }
 
@@ -244,11 +247,28 @@ func MatchingDecisions(e *Entry, history []Decision) []Decision {
 	return out
 }
 
+// recorderKey carries the authenticated recorder of the decisions written
+// under a context.
+type recorderKey struct{}
+
+// WithRecorder names the authenticated user whose request writes decisions
+// under ctx. The caller that authenticated the request sets it; a store
+// records it as Decision.RecordedBy.
+func WithRecorder(ctx context.Context, userID string) context.Context {
+	return context.WithValue(ctx, recorderKey{}, userID)
+}
+
+// RecorderFrom is the recorder WithRecorder named, or "".
+func RecorderFrom(ctx context.Context) string {
+	id, _ := ctx.Value(recorderKey{}).(string)
+	return id
+}
+
 // ImportedDecisions is what a store records for the decisions an entry write
 // carries: each bound to the pair the entry holds and marked imported, with
-// any claimed recorder dropped, because a write cannot vouch for who recorded
-// it. A decision about a locale the entry holds no pair in is dropped.
-func ImportedDecisions(e *Entry) []Decision {
+// recorder (RecorderFrom) in place of any recorder the payload claims. A
+// decision about a locale the entry holds no pair in is dropped.
+func ImportedDecisions(e *Entry, recorder string) []Decision {
 	var out []Decision
 	for _, d := range e.Decisions {
 		h := e.pairHashFor(d.Locale)
@@ -257,7 +277,7 @@ func ImportedDecisions(e *Entry) []Decision {
 		}
 		d.PairHash = h
 		d.Imported = true
-		d.RecordedBy = ""
+		d.RecordedBy = recorder
 		out = append(out, d)
 	}
 	return out
