@@ -473,6 +473,9 @@ func blockQueryFromRequest(c *echo.Context, pid string) (store.BlockQuery, error
 // HandleGetFileBlocks returns a page of a project's blocks, narrowed by the
 // query string.
 func (s *Server) HandleGetFileBlocks(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
 	}
@@ -528,6 +531,9 @@ func (s *Server) projectTargetLocales(ctx context.Context, pid string) ([]string
 // copy of the server's demotion rule. The second is what `ReviewSession`
 // did: correct only for as long as the two copies of the rule agree.
 func (s *Server) HandleGetBlock(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
 	}
@@ -877,6 +883,9 @@ func (s *Server) HandleExportTranslatedFile(c *echo.Context) error {
 
 // HandleLookupMemoryForBlock looks up content-memory matches for a specific block.
 func (s *Server) HandleLookupMemoryForBlock(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
 	}
@@ -899,6 +908,9 @@ func (s *Server) HandleLookupMemoryForBlock(c *echo.Context) error {
 
 // HandleLookupTermsForBlock looks up term matches for a specific block.
 func (s *Server) HandleLookupTermsForBlock(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
 	}
@@ -1476,6 +1488,9 @@ func (s *Server) HandleTestProviderConfig(c *echo.Context) error {
 
 // HandleGetBlockHistory returns the history of changes for a block.
 func (s *Server) HandleGetBlockHistory(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
 	}

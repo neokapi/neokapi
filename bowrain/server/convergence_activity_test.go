@@ -16,6 +16,8 @@ import (
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/core/convergence"
+	"github.com/neokapi/neokapi/core/model"
 )
 
 // activityEvents keeps the convergence state events the bus delivers.
@@ -273,13 +275,88 @@ func TestActivity_ManualDraftsDeliverWithoutWorkMarks(t *testing.T) {
 	assert.Empty(t, got.of(platev.EventItemConverged))
 }
 
-func TestActivity_QueuedWorkAloneDoesNotDeliver(t *testing.T) {
-	vw := &viewWork{}
-	vw.recordDrafted("fr", []string{"a.json"})
-	for _, state := range []string{bstore.ConvergenceRunFailed, bstore.ConvergenceRunCanceled, bstore.ConvergenceRunParked} {
+// A run that drafts and then parks because a few translations fail the
+// checks still delivers what it drafted: twelve failing blocks must not hold
+// back the rest of the stream (target-language drift never blocks a build).
+// The next run queues the failing translations again, changes no target,
+// parks on the same failures, and delivers nothing.
+func TestActivity_ADraftingRunThatParksOnChecksDelivers(t *testing.T) {
+	h := newOutageHarness(t)
+	h.s.convergence.Close(context.Background())
+	s := h.server(h.s.JobQueue, h.s.EventBus)
+	s.convergence.activityQuiet = 100 * time.Millisecond
+	s.convergence.StartReconciler()
+	t.Cleanup(func() { s.convergence.Close(context.Background()) })
+	got := collectActivity(t, h.s.EventBus)
+	p := h.project("park-delivers")
+	ctx := t.Context()
+
+	// b.json is translated by a person, dropping a term the project keeps,
+	// so it fails the checks and no model drafts it again. a.json is not
+	// translated, so the run drafts it.
+	blocks, err := h.cs.GetBlocks(ctx, platstore.BlockQuery{ProjectID: p, Stream: "main", ItemName: "b.json"})
+	require.NoError(t, err)
+	for i, sb := range blocks {
+		writeTarget(t, h.s, p, sb.Block.ID, "u-grace", fmt.Sprintf("Phrase numéro %d", i), model.Origin{Kind: model.OriginHuman})
+	}
+	proj, err := h.cs.GetProject(ctx, p)
+	require.NoError(t, err)
+	proj.Properties = map[string]string{"dnt_terms": "Bravo"}
+	require.NoError(t, h.cs.UpdateProject(ctx, proj))
+
+	for n, deliver := range []string{"true", "false"} {
+		run, started, err := s.convergence.StartRun(ctx, p, "main", "cli", nil)
+		require.NoError(t, err)
+		require.True(t, started)
+		done := h.await(run.ID)
+		require.Equal(t, bstore.ConvergenceRunParked, done.State)
+		require.Equal(t, convergence.StallChecksFailing, done.StallReason)
+		sum := got.awaitSummary(t, n+1)
+		assert.Equal(t, run.ID, sum.Data["run_id"])
+		assert.Equal(t, endedQuiet, sum.Data["ended"])
+		assert.Equal(t, deliver, sum.Data["deliver"], "run %d", n+1)
+	}
+	// The second run queued b.json's failing translations again, and its jobs
+	// left a person's text as it was: drafts that change no target deliver
+	// nothing.
+	drafted := got.of(platev.EventWorkDrafted)
+	require.Len(t, drafted, 2)
+	assert.Equal(t, "a.json", drafted[0].Data["items"])
+	assert.Equal(t, "b.json", drafted[1].Data["items"])
+	after, err := h.cs.GetBlocks(ctx, platstore.BlockQuery{ProjectID: p, Stream: "main", ItemName: "b.json"})
+	require.NoError(t, err)
+	for i, sb := range after {
+		assert.Equal(t, fmt.Sprintf("Phrase numéro %d", i), sb.Block.TargetText(model.LocaleFrench))
+	}
+}
+
+// A view whose drafts changed a target delivers main once its jobs have
+// ended: when it converged or parked. A failed or canceled one delivers
+// nothing, nor does a branch's, nor a view whose drafts changed no target,
+// whatever the stream's coverage says.
+func TestActivity_DraftsDeliverWhenTheViewEndedHavingWritten(t *testing.T) {
+	wrote := &viewWork{}
+	wrote.recordDrafted("fr", []string{"a.json"})
+	wrote.act.wrote = true
+	for state, deliver := range map[string]bool{
+		bstore.ConvergenceRunConverged: true,
+		bstore.ConvergenceRunParked:    true,
+		bstore.ConvergenceRunFailed:    false,
+		bstore.ConvergenceRunCanceled:  false,
+	} {
 		run := &bstore.ConvergenceRun{State: state, Stream: "main"}
-		assert.False(t, viewActivityRecord(run, vw, nil, nil, 0, 0).Deliver, state)
+		assert.Equal(t, deliver, viewActivityRecord(run, wrote, nil, nil, 0, 0).Deliver, state)
 	}
 	branch := &bstore.ConvergenceRun{State: bstore.ConvergenceRunConverged, Stream: "other"}
-	assert.False(t, viewActivityRecord(branch, vw, nil, nil, 0, 0).Deliver)
+	assert.False(t, viewActivityRecord(branch, wrote, nil, nil, 0, 0).Deliver)
+
+	unchanged := &viewWork{}
+	unchanged.recordDrafted("fr", []string{"a.json"})
+	covered := convergence.NewStanding()
+	covered.Observe(convergence.Event{Type: convergence.EventLocaleDone, Locale: "fr", Units: 237, Done: 237, ViaAI: 237})
+	for _, state := range []string{bstore.ConvergenceRunConverged, bstore.ConvergenceRunParked} {
+		run := &bstore.ConvergenceRun{State: state, Stream: "main"}
+		assert.False(t, viewActivityRecord(run, unchanged, nil, covered, 0, 0).Deliver,
+			"a %s view whose drafts changed no target delivers nothing, whatever its coverage counts", state)
+	}
 }

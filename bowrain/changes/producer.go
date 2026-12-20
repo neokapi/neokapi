@@ -14,18 +14,41 @@ import (
 // Producer commits what a server job's tool produced from the blocks of one
 // stream it read: the job records the state of each block before the tool
 // changes it in place (Read), and commits the blocks the tool hands back
-// (Commit) through the stream's change service, as the tool. Nothing holds
-// the job to a request's permissions; the request that started it was
-// authorized.
+// (Commit) through the stream's change service, as the tool. A job started
+// on someone's behalf is held to their permissions (JudgeBy).
 type Producer struct {
 	home     *Home
 	registry *registry.FormatRegistry
 	rec      Recorder
+	policy   change.Policy
 	states   map[string]BlockState
 	items    map[string]string
+	denied   int
 	redraft  map[string]model.EditionKey
 	kept     int
 }
+
+// Judge holds what a tool writes on someone's behalf to that person's
+// permissions: Policy judges each operation, and Meta what a pass writes to
+// a block beyond its content. A write either refuses is left out.
+type Judge struct {
+	Policy change.Policy
+	Meta   func(doc, block string, m BlockMeta) *change.Error
+}
+
+// JudgeBy holds the producer's commits to j. Without it a commit is the
+// server's own, judged by nobody's permissions.
+func (p *Producer) JudgeBy(j *Judge) {
+	if j == nil {
+		return
+	}
+	p.policy = j.Policy
+	p.home.PermitMeta = j.Meta
+}
+
+// Denied is the number of blocks the producer's commits left out because the
+// judge did not permit what the tool wrote to them.
+func (p *Producer) Denied() int { return p.denied }
 
 // NewProducer returns a producer for one stream of proj. publish announces each
 // change set that lands; nil announces nothing.
@@ -90,13 +113,20 @@ func (p *Producer) Commit(ctx context.Context, tool string, blocks []*model.Bloc
 	if len(drafts) == 0 {
 		return nil, nil
 	}
-	svc := NewService(p.home, p.registry, change.WithRecorder(p.rec))
+	opts := []change.Option{change.WithRecorder(p.rec)}
+	if p.policy != nil {
+		opts = append(opts, change.WithPolicy(p.policy))
+	}
+	svc := NewService(p.home, p.registry, opts...)
 	ctx, _ = WithChange(ctx, "")
 	_, refused, landed, err := CommitDrafts(ctx, p.home, svc, tool, drafts)
 	if err != nil {
 		return nil, err
 	}
 	for _, r := range refused {
+		if r.Error != nil && r.Error.Code == change.CodeNotPermitted {
+			p.denied++
+		}
 		if r.Kept {
 			p.kept++
 		}

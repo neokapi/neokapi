@@ -333,6 +333,7 @@ func connContentCtx(t *testing.T, wsID, pathID, paths string) (*echo.Context, *h
 	c := echo.New().NewContext(r, rec)
 	c.Set("workspace_id", wsID)
 	c.SetPathValues(echo.PathValues{{Name: "id", Value: pathID}})
+	setCallerPermissions(c, platauth.PermViewContent)
 	return c, rec
 }
 

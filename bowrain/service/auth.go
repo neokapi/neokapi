@@ -33,10 +33,12 @@ func NewAuthService(store auth.AuthStore, jwtSecret string) *AuthService {
 }
 
 // AcceptedInvite is what a redeemed invite joined: the workspace, and the role
-// the accepting user now holds in it. Slug and name are best-effort — a
+// the accepting user now holds in it. Slug and name are best-effort: a
 // workspace read that fails after the membership is written leaves them empty
 // rather than undoing a completed join.
 type AcceptedInvite struct {
+	// InviteID is the invitation's own id, which names it in the audit log.
+	InviteID      string
 	WorkspaceID   string
 	WorkspaceSlug string
 	WorkspaceName string
@@ -47,7 +49,7 @@ type AcceptedInvite struct {
 // Used during OIDC login to upsert the user record.
 //
 // On first creation, the user record is created but no personal workspace
-// is provisioned — the web app routes new users through /welcome where
+// is provisioned. The web app routes new users through /welcome, where
 // they pick a handle, after which CompleteOnboarding creates the workspace.
 // If oidcSub is provided and the existing user lacks one, it is backfilled.
 // locale is the sign-in request's preferred locale (BCP-47 primary subtag,
@@ -307,7 +309,7 @@ func (s *AuthService) CreateWorkspaceWithOwner(ctx context.Context, w *platauth.
 	track(s.tracker, ownerID, analytics.EventWorkspaceCreated, props)
 
 	if seedErr != nil {
-		// Log but don't fail — workspace and owner were created successfully.
+		// Log but don't fail: workspace and owner were created successfully.
 		return nil
 	}
 	return nil
@@ -530,26 +532,19 @@ func (s *AuthService) ValidateAPIToken(ctx context.Context, plaintext string) (*
 
 // AcceptInvite adds a user to the workspace if the invite is valid.
 //
-// An invite carries a role, so possession of the code determines what the accepting
-// user becomes — up to owner. Two invite shapes are supported, and the
-// difference is exactly whether Email is set:
+// An invite carries a role, up to owner, that the accepting user receives.
+// Whether Email is set decides between two shapes:
 //
-//   - An address-bound invite (Email set) is an invitation to one person. The
-//     accepting user's account email must match it; the code alone is not
-//     sufficient, so a link that leaks — forwarded, in a mailbox someone else
-//     reads, in a link preview — cannot be redeemed by whoever holds it.
-//   - A link invite (Email empty) is deliberately bearer-style: it is how a
-//     workspace shares one join URL with several people, which is why MaxUses
-//     is a first-class field. Its only gates are expiry and the use count.
+//   - An address-bound invite (Email set) is for one person. The accepting
+//     user's account email must match it, so a forwarded or previewed link
+//     admits nobody else.
+//   - A link invite (Email empty) is a shared join URL. Its only gates are
+//     expiry and MaxUses.
 //
-// Creating either is already restricted to admins and owners
-// (HandleCreateInvite), so the bearer shape stays an explicit choice by someone
-// who could have added the member directly.
+// Only admins and owners create invites (HandleCreateInvite).
 //
-// The returned AcceptedInvite is what the caller confirms the join with: the
-// alternative is a second round trip to learn which workspace was joined, and
-// the accepting user cannot address a workspace they have only just gained
-// access to.
+// The returned AcceptedInvite names the invitation and the workspace joined,
+// so the caller can confirm the join without a second request.
 func (s *AuthService) AcceptInvite(ctx context.Context, code, userID string) (*AcceptedInvite, error) {
 	inv, err := s.store.GetInviteByCode(ctx, code)
 	if err != nil {
@@ -582,7 +577,7 @@ func (s *AuthService) AcceptInvite(ctx context.Context, code, userID string) (*A
 	// reported is the one they actually hold, which an earlier join or a later
 	// change may have moved away from the invite's.
 	if existing, err := s.store.GetMembership(ctx, inv.WorkspaceID, userID); err == nil {
-		return s.acceptedInvite(ctx, inv.WorkspaceID, existing.Role)
+		return s.acceptedInvite(ctx, inv, existing.Role)
 	}
 
 	if err := s.store.AddMember(ctx, inv.WorkspaceID, userID, inv.Role); err != nil {
@@ -597,7 +592,7 @@ func (s *AuthService) AcceptInvite(ctx context.Context, code, userID string) (*A
 	props["role"] = string(inv.Role)
 	track(s.tracker, userID, analytics.EventMemberJoined, props)
 
-	return s.acceptedInvite(ctx, inv.WorkspaceID, inv.Role)
+	return s.acceptedInvite(ctx, inv, inv.Role)
 }
 
 // acceptedInvite names the workspace behind a completed join. The membership
@@ -605,11 +600,11 @@ func (s *AuthService) AcceptInvite(ctx context.Context, code, userID string) (*A
 // join standing and reports the ids it does have.
 func (s *AuthService) acceptedInvite(
 	ctx context.Context,
-	workspaceID string,
+	inv *platauth.Invite,
 	role platauth.Role,
 ) (*AcceptedInvite, error) {
-	accepted := &AcceptedInvite{WorkspaceID: workspaceID, Role: role}
-	if ws, err := s.store.GetWorkspace(ctx, workspaceID); err == nil && ws != nil {
+	accepted := &AcceptedInvite{InviteID: inv.ID, WorkspaceID: inv.WorkspaceID, Role: role}
+	if ws, err := s.store.GetWorkspace(ctx, inv.WorkspaceID); err == nil && ws != nil {
 		accepted.WorkspaceSlug = ws.Slug
 		accepted.WorkspaceName = ws.Name
 	}

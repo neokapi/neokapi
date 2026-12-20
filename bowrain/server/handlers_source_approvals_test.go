@@ -2,7 +2,7 @@ package server
 
 import (
 	"context"
-	"errors"
+	"database/sql"
 	"net/http"
 	"strconv"
 	"sync"
@@ -385,11 +385,17 @@ func (a *srcAuthStore) GetMembership(_ context.Context, _, userID string) (*plat
 			return m, nil
 		}
 	}
-	return nil, errors.New("not a member")
+	return nil, sql.ErrNoRows
 }
 
-func (a *srcAuthStore) ResolveDenies(context.Context, string, string, string, platauth.Role) (platauth.Permission, error) {
-	return 0, nil
+func (a *srcAuthStore) ResolveDenies(_ context.Context, _, projectID, userID string, _ platauth.Role) (platauth.Permission, error) {
+	if a.deniesErr != nil {
+		return 0, a.deniesErr
+	}
+	if projectID == "" {
+		return 0, nil
+	}
+	return a.denies[userID], nil
 }
 
 // The review inbox counts the open proposed approvals of a project's source

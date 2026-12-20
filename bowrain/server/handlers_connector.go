@@ -386,6 +386,9 @@ func (s *Server) HandleFetch(c *echo.Context) error {
 	if err := c.Bind(&req); err != nil {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
 	}
+	if req.ProjectID == "" {
+		return apiErr(c, http.StatusBadRequest, "project_id is required")
+	}
 
 	wsID, _ := c.Get("workspace_id").(string)
 	if err := s.authorizeTransferProject(c, wsID, req.ProjectID); err != nil {
@@ -422,6 +425,9 @@ func (s *Server) HandlePublish(c *echo.Context) error {
 	var req PublishRequest
 	if err := c.Bind(&req); err != nil {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+	}
+	if req.ProjectID == "" {
+		return apiErr(c, http.StatusBadRequest, "project_id is required")
 	}
 
 	wsID, _ := c.Get("workspace_id").(string)
@@ -639,6 +645,9 @@ type contentListResponse struct {
 // not scope the listing: a connector's content set is connector-wide, not
 // per-project.
 func (s *Server) HandleConnectorContent(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.Services == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "store not configured"})
 	}

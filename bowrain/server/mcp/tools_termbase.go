@@ -51,7 +51,8 @@ func (s *MCPServer) handleTermSearch(ctx context.Context, req *mcp.CallToolReque
 	if input.Query == "" {
 		return nil, termSearchOutput{}, errors.New("query is required")
 	}
-	if err := s.authorizeWorkspace(ctx, req, input.WorkspaceID); err != nil {
+	ctx, err := s.authorizeWorkspace(ctx, toolCall(req, "term_search"), input.WorkspaceID)
+	if err != nil {
 		return nil, termSearchOutput{}, err
 	}
 
@@ -133,7 +134,7 @@ func (s *MCPServer) handleTermAdd(ctx context.Context, req *mcp.CallToolRequest,
 	// Adding a concept writes the workspace's terms, as the concept route
 	// does: admission judges it, and the caller is who writes. A caller who
 	// may not manage terms adds each as a suggestion.
-	ctx, err := s.authorizeContextWrite(ctx, req, input.WorkspaceID)
+	ctx, err := s.authorizeWorkspace(ctx, toolCall(req, "term_add"), input.WorkspaceID)
 	if err != nil {
 		return nil, termAddOutput{}, err
 	}
