@@ -24,7 +24,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/neokapi/neokapi/core/format"
@@ -545,11 +547,9 @@ func (w *Writer) materializeBlock(mb *model.Block) (kbf.Block, string, string) {
 			return b, ann.DocumentID, ann.DocumentPath
 		}
 	}
-	// Synthesized fallback: a minimal text-only source from whatever
-	// content the model.Block carries, so the source declares no
-	// placeholder the block has no record of.
-	source.Runs = []kbf.Run{{Text: &kbf.TextRun{Text: mb.SourceText()}}}
-	editions[kbf.SourceEdition] = source
+	// Synthesized fallback: the block came from another format. Its source
+	// runs are written as they are, codes included, and each name they
+	// reference is declared, so the bundle validates.
 	b := kbf.Block{
 		ID:           model.DocumentID(mb),
 		Hash:         mb.Properties["hash"],
@@ -557,9 +557,52 @@ func (w *Writer) materializeBlock(mb *model.Block) (kbf.Block, string, string) {
 		Type:         kbf.BlockTypeJSXElement,
 		Editions:     editions,
 		Unlabelled:   unlabelled,
+		Placeholders: declaredPlaceholders(source.Runs),
 		Properties:   kbf.BlockProperties{File: mb.Properties["file"], Component: mb.Properties["component"], Element: mb.Properties["element"]},
 	}
 	return b, "synthesized", "synthesized"
+}
+
+// declaredPlaceholders declares each name runs reference, in the order of
+// first reference: a placeholder as a variable holding its data, a paired code
+// as an element, a sub-block as a node, and a plural or select pivot as an ICU
+// pivot.
+func declaredPlaceholders(runs []model.Run) []kbf.Placeholder {
+	var out []kbf.Placeholder
+	seen := map[string]bool{}
+	declare := func(name string, kind model.PlaceholderKind, expr string) {
+		if name == "" || seen[name] {
+			return
+		}
+		seen[name] = true
+		out = append(out, kbf.Placeholder{Name: name, Kind: kind, SourceExpr: expr})
+	}
+	var visit func([]model.Run)
+	visit = func(rs []model.Run) {
+		for _, r := range rs {
+			switch r.Kind() {
+			case model.RunKindPh:
+				declare(r.Ph.Equiv, model.PlaceholderVariable, r.Ph.Data)
+			case model.RunKindPcOpen:
+				declare(r.PcOpen.Equiv, model.PlaceholderElement, r.PcOpen.Data)
+			case model.RunKindSub:
+				declare(r.Sub.Equiv, model.PlaceholderNode, r.Sub.Ref)
+			case model.RunKindPlural:
+				declare(r.Plural.Pivot, model.PlaceholderICUPivot, "")
+				for _, k := range slices.Sorted(maps.Keys(r.Plural.Forms)) {
+					visit(r.Plural.Forms[k])
+				}
+			case model.RunKindSelect:
+				declare(r.Select.Pivot, model.PlaceholderICUPivot, "")
+				for _, k := range slices.Sorted(maps.Keys(r.Select.Cases)) {
+					visit(r.Select.Cases[k])
+				}
+			case model.RunKindText, model.RunKindPcClose:
+			}
+		}
+	}
+	visit(runs)
+	return out
 }
 
 // Close flushes the accumulated blocks to the configured output.

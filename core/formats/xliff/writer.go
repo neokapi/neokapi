@@ -1250,13 +1250,9 @@ func (e *errWriter) Write(p []byte) (int, error) {
 	return n, err
 }
 
-// fragmentToXLIFF converts a Run sequence to XLIFF inline content. This
-// is the legacy non-skeleton flush path; it emits only plain text
-// (TextRun content), which is sufficient for the synthetic blocks that
-// reach it.
+// fragmentToXLIFF converts a Run sequence to XLIFF inline content for the
+// non-skeleton flush path: text escaped, and each inline code written as the
+// <ph>, <bpt> or <ept> element renderXliffRuns writes for it.
 func fragmentToXLIFF(runs []model.Run) string {
-	if len(runs) == 0 {
-		return ""
-	}
-	return xmlEscapeText(model.RunsText(runs))
+	return renderXliffRuns(runs)
 }
