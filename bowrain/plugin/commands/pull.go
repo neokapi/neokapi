@@ -24,6 +24,7 @@ var (
 	pullLastKnown     string
 	pullAt            string
 	pullBundle        string
+	pullCollections   []string
 )
 
 var pullCmd = &cobra.Command{
@@ -144,6 +145,7 @@ func runPull(cmd *cobra.Command, args []string) error {
 	}
 	result, err := PullProject(cmd.Context(), proj, conn, connector.PullOptions{
 		Locales: locales, Force: pullForce, DryRun: pullDryRun, LastKnown: pullLastKnown, At: pullAt, Bundle: pullBundle,
+		Collections: pullCollections,
 	})
 	if err != nil {
 		return err
@@ -159,6 +161,7 @@ func runPull(cmd *cobra.Command, args []string) error {
 		LocalesCount:         result.LocalesCount,
 		FilesWritten:         result.FilesWritten,
 		ItemsRetired:         result.ItemsRetired,
+		Skipped:              result.Skipped,
 		Stream:               conn.Stream(),
 		DryRun:               result.DryRun,
 		UpToDate:             result.UpToDate,
@@ -204,6 +207,7 @@ func init() {
 	pullCmd.Flags().StringVar(&pullLastKnown, "last-known", "", "file the last known translations are kept in, for a build to cache (default: the checkout's sync state)")
 	pullCmd.Flags().StringVar(&pullAt, "at", "", "release tag to pull the translations of, as they stood when it was made (default: the live translations)")
 	pullCmd.Flags().StringVar(&pullBundle, "bundle", "", "published bundle to pull the translations of, read without the server: latest (under $KAPI_BUNDLE_BASE), the project's delivery root URL, or the URL or path of a bundle pointer or manifest")
+	pullCmd.Flags().StringArrayVar(&pullCollections, "collection", nil, "write only the files of this recipe collection (repeatable); the checkout's position in the stream stays where it was")
 	pullCmd.Flags().BoolVar(&pullConceptsOnly, "concepts", false, "Sync only the workspace terminology (concepts + relations) into the local terms; no content transport, no automations")
 	cli.RegisterCommandFactory(func(parent *cobra.Command, _ *cli.App) { parent.AddCommand(pullCmd) })
 }

@@ -80,6 +80,11 @@ project URL identifies the server in both cases.
   as one `connector.ContextExchange`
   ([Push and pull](push-and-pull.md#shared-context)).
   It also supplies the server information shown by `status` and `ls`.
+- **Plugin features.** A request field an older plugin would ignore, and
+  whose omission would change what the route writes, is sent only to a
+  plugin whose health answer names the feature. kapi refuses the command
+  otherwise, before the route runs. A preview push (`push.preview.origin`)
+  and a pull limited to some collections (`pull.collections`) work this way.
 
 The [HTTP contract](../../implementation/server/server-wire.md) lets another
 server work with these clients. A custom plugin can adapt the

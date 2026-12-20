@@ -241,6 +241,12 @@ message PullRequest {
   // Set by a kapi that prints PullResponse.context. A daemon whose caller
   // does not set it writes the context report to its own standard error.
   bool lists_context = 10;
+
+  // The recipe collections to pull, as `--collection` names them. Empty pulls
+  // every collection. A pull that names collections writes only their files
+  // and moves nothing the checkout holds about the stream. A kapi sends it
+  // only to a daemon whose Health names the feature "pull.collections".
+  repeated string collections = 11;
 }
 
 message PullResponse {
@@ -308,6 +314,25 @@ message PullResponse {
   // than the field, which reads no context, and for a pull that reads none:
   // a dry run, a release tag and a published bundle.
   ContextExchange context = 17;
+
+  // The items the pull skipped because their source file is not in the
+  // checkout, one entry per item and language.
+  repeated SkippedItem skipped = 18;
+}
+
+// SkippedItem is one item and language a pull skipped because the item's
+// source file is not in the checkout.
+message SkippedItem {
+  // The item's path, relative to the project root.
+  string item = 1;
+  // The language of the translation.
+  string language = 2;
+  // The recipe collection whose pattern covers the item; empty for content
+  // outside any named collection.
+  string collection = 3;
+  // pattern_matched_no_file: no file in the checkout matches the item's
+  // pattern. source_file_gone: other files under its pattern are present.
+  string reason = 4;
 }
 
 // What a pull did with the project's context: the rules, notes and decisions

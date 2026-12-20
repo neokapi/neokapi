@@ -171,6 +171,11 @@ type PullOutput struct {
 	// ItemsRetired: the server still streams these items but their source is
 	// gone from this checkout; skipped rather than wedging the cursor.
 	ItemsRetired int `json:"items_retired,omitempty"`
+	// Skipped names each of those items and languages, with its collection
+	// and why its source file is not here. The pull reports them on standard
+	// error once per collection and reason, so the text output leaves them
+	// out.
+	Skipped []connector.SkippedItem `json:"skipped,omitempty"`
 	// DecisionsStaged is how many server-ledger decisions the pull recorded
 	// into the project's decision ledger. The field name is a rename
 	// boundary: the wire keeps it. A recorded decision is durable the moment
@@ -241,9 +246,6 @@ func (o PullOutput) FormatText(w io.Writer) error {
 		}
 		if o.DecisionsStaged > 0 {
 			fmt.Fprintf(w, "Recorded %d decision(s) from the server ledger\n", o.DecisionsStaged)
-		}
-		if o.ItemsRetired > 0 {
-			fmt.Fprintf(w, "Skipped %d retired item(s): the server still holds them, this checkout no longer does\n", o.ItemsRetired)
 		}
 	}
 	if o.DecisionsSkipped > 0 {
