@@ -41,6 +41,12 @@ concerns: one publishes an event for every change (see
   names with what it holds, so a stale write is refused, never merged.
 - **Runs** write drafted and checked translations through the same paths.
 
+The history row of each translation write names its author. A write an agent,
+a model or a tool made for a member names that member as its director instead
+(`directed`), and `TargetAuthorStore.DirectedTargets` reports it to the review
+gate. Self-reviews are recorded apart from the rungs
+(`RecordSelfReview`, `SelfReviews`).
+
 Every write lands in the change feed, which pulls read from and which the
 reconciler marks work from.
 
