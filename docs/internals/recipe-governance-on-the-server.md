@@ -1,6 +1,7 @@
 # Recipe governance on the server: what is left after #4794 and #4805
 
-Status: design note for a decision. Nothing here is built. Paths were checked
+Status: decided 2026-12-20. The founder accepted every recommendation in
+this note. Nothing here is built yet. Paths were checked
 on `main` at `125587bb7`, with the two open pull requests below read from
 their branches.
 
