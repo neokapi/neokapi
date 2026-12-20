@@ -1,0 +1,58 @@
+package server
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/core/model"
+	coreprofile "github.com/neokapi/neokapi/core/profile"
+	"github.com/neokapi/neokapi/host/reviewdeck"
+	"github.com/neokapi/neokapi/terms"
+)
+
+// TestReviewDeck_FailsATranslationWhereADeriveFailsIt: the review deck and a
+// convergence derive hold a translation to the same checks, the ones at its
+// item's point. The same French target sits in two collections: the voice
+// bound on one forbids a word in it, and the voice on the other forbids
+// nothing. Each path fails the first and passes the second.
+func TestReviewDeck_FailsATranslationWhereADeriveFailsIt(t *testing.T) {
+	ctx := t.Context()
+	srv, cs, _ := newOriginTestServer(t)
+	srv.wsStores.termsFactory = func() terms.Store {
+		return &testTermStore{terms.NewInMemoryStore()}
+	}
+	proj := seedOriginProject(t, cs, "one-verdict")
+	seedCheckStream(t, cs, proj.ID, "main")
+	srv.VoiceStore = &editorFakeVoiceStore{profiles: map[string]*coreprofile.VoiceProfile{
+		"bp-strict": (&coreprofile.VoiceProfile{ID: "bp-strict", Name: "Strict"}).Carry("voice file",
+			[]coreprofile.TermRule{{Term: "cheap", Replacement: "affordable"}}),
+		"bp-open": {ID: "bp-open", Name: "Open"},
+	}}
+	const source = "the cheap software is ready"
+	seedCheckPoint(t, cs, proj.ID, "strict-docs", "bp-strict", "strict.txt", source)
+	seedCheckPoint(t, cs, proj.ID, "open-docs", "bp-open", "open.txt", source)
+
+	const loc = model.LocaleID("fr")
+	derive := srv.newPointChecks(ctx, proj, "main")
+	deck := srv.newPointChecks(ctx, proj, "main")
+	gate := srv.resolveTermGate(ctx, proj, "main", proj.WorkspaceID)
+	policy := reviewdeck.DeckPolicy{}.WithDefaults()
+
+	for item, wantFail := range map[string]bool{"strict.txt": true, "open.txt": false} {
+		stored, err := cs.GetBlocks(ctx, platstore.BlockQuery{ProjectID: proj.ID, Stream: "main", ItemName: item})
+		require.NoError(t, err)
+		require.Len(t, stored, 1)
+		b := stored[0].Block
+
+		derived := derive.fails(ctx, item, b, loc)
+		entry := platstore.ReviewDeckEntry{BlockID: b.ID, ItemName: item, Locale: string(loc)}
+		facts := deckFactsFor(ctx, stored[0], entry, loc, deck.checks(ctx, item, loc), gate, nil, nil, policy, deckPolicyKey(policy))
+
+		assert.Equal(t, wantFail, derived, "the derive's verdict on %s", item)
+		assert.Equal(t, derived, facts.Failing > 0,
+			"the deck's verdict on %s matches the derive's (%d failing findings, rules %+v)", item, facts.Failing, facts.Rules)
+	}
+}
