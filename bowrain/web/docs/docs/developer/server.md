@@ -431,9 +431,8 @@ project's grant and its language limits, as on the route:
 | `run_flow` | `run_flows`, and each write the flow makes is judged as `apply_edits` judges it |
 | `connector_pull`, `connector_push` | `manage_connectors`, on the workspace and the project |
 | `connector_status` | Membership of the workspace |
-| `tm_search` | Membership of the workspace |
 | `tm_import` | `manage_memory` |
-| `term_search` | `view_content` |
+| `tm_search`, `term_search` | `view_content` |
 | `term_add`, `promote_rule` | A workspace write; a governed change you may not make is kept as a suggestion |
 | `list_profiles`, `get_voice_guide`, `check_vocabulary`, `get_suggested_rules` | Membership of the workspace |
 | `score_voice_compliance`, `suggest_corrections`, `rewrite_in_voice` | Membership of the project's workspace |

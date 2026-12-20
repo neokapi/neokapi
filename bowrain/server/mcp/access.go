@@ -85,7 +85,7 @@ var toolAccess = map[string]access{
 	"connector_status": {on: onWorkspace, route: "GET /:ws/connectors/:id/status"},
 
 	// Content memory and terms.
-	"tm_search":   {on: onWorkspace, route: "GET /:ws/translation-memory"},
+	"tm_search":   {on: onWorkspace, need: needs(platauth.PermViewContent), route: "GET /:ws/translation-memory"},
 	"tm_import":   {on: onWorkspace, need: needs(platauth.PermManageMemory), route: "POST /:ws/translation-memory"},
 	"term_search": {on: onWorkspace, need: needs(platauth.PermViewContent), route: "GET /:ws/concepts"},
 	"term_add":    {on: onWorkspace, suggests: true, route: "POST /:ws/concepts"},

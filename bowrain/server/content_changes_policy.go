@@ -94,10 +94,16 @@ func (p *streamPolicy) Permit(actor change.Actor, set *change.Set, op change.Op)
 		}
 		if op.Kind == change.KindProvenance {
 			locale, source := p.editionLocale(op.At.Edition)
+			var err *change.Error
 			if source {
-				return p.need(platauth.PermEditSource, "", "edit the source")
+				err = p.need(platauth.PermEditSource, "", "edit the source")
+			} else {
+				err = p.need(platauth.PermTranslate, locale, "translate into "+string(locale))
 			}
-			return p.need(platauth.PermTranslate, locale, "translate into "+string(locale))
+			if err != nil {
+				return err
+			}
+			return p.access(op, locale)
 		}
 	}
 	switch op.Kind {

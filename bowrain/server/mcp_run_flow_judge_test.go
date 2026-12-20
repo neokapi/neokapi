@@ -11,8 +11,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/flow"
 	"github.com/neokapi/neokapi/core/model"
 )
@@ -108,4 +110,52 @@ func TestMCPRunFlow_JudgesEachWriteByTheCaller(t *testing.T) {
 type runFlowResult struct {
 	failed           bool
 	updated, leftOut int
+}
+
+// A tool recording provenance for a flow run on someone's behalf is held to
+// what that person may write: translate in the edition's language, and the
+// block's access state, as every other write is.
+func TestStreamPolicy_ProvenanceOnBehalfTakesTheBlocksAccess(t *testing.T) {
+	env := newCallerEnv(t)
+	srv := env.srv
+	ctx := t.Context()
+
+	blk := model.NewBlock("t1", "Hello")
+	blk.Translatable = true
+	require.NoError(t, srv.ContentStore.StoreBlocksForItem(ctx, env.pid, "main", "en.json", []*model.Block{blk}))
+	proj, err := srv.ContentStore.GetProject(ctx, env.pid)
+	require.NoError(t, err)
+
+	// A translator into German who holds nothing else.
+	german := func(perm platauth.Permission, locale string) bool {
+		return perm == platauth.PermTranslate && locale == "de"
+	}
+	policy := func() *streamPolicy {
+		return &streamPolicy{
+			ctx: ctx, s: srv, proj: proj, stream: "main", wsID: proj.WorkspaceID,
+			sender:   changeSender{userID: "translator", name: "translator", allows: german},
+			rows:     newRowLookup(srv, proj.ID, "main"),
+			onBehalf: true,
+		}
+	}
+	provenance := func(locale string) change.Op {
+		return change.Op{
+			Kind: change.KindProvenance,
+			At:   change.Ref{Doc: "en.json", Block: "t1", Edition: model.EditionKey{Locale: model.LocaleID(locale)}},
+			Body: &change.Provenance{},
+		}
+	}
+	tool := change.Actor{Kind: change.ActorTool, Name: "pseudo-translate"}
+
+	assert.Nil(t, policy().Permit(tool, nil, provenance("de")), "an open block in the translator's language")
+	assert.NotNil(t, policy().Permit(tool, nil, provenance("fr")), "another language")
+
+	stored, err := srv.ContentStore.(store.BlockWriteStore).ItemBlocks(ctx, env.pid, "main", "en.json", []string{"t1"})
+	require.NoError(t, err)
+	require.Len(t, stored, 1)
+	as := srv.ContentStore.(store.BlockAccessStore)
+	require.NoError(t, as.SetBlockAccess(ctx, env.pid, "main", stored[0].Block.ID, bstore.BlockAccessRestricted, ""))
+	refused := policy().Permit(tool, nil, provenance("de"))
+	require.NotNil(t, refused, "a restricted block the translator does not own")
+	assert.Equal(t, change.CodeNotPermitted, refused.Code)
 }

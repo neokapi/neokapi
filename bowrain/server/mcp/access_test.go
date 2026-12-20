@@ -11,7 +11,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/core/change"
+	"github.com/neokapi/neokapi/memory"
 )
 
 // Every tool, resource template and prompt the server offers declares what it
@@ -92,3 +94,45 @@ func TestExecuteScript_RefusedWhereMembershipIsEnforced(t *testing.T) {
 	_, _, err = open.handleExecuteScript(context.Background(), nil, in)
 	require.NoError(t, err)
 }
+
+// Each call that declares a permission is refused to a member who holds every
+// permission but that one, as its REST route refuses them.
+func TestAuthorize_RefusesAMemberWithoutTheDeclaredPermission(t *testing.T) {
+	for name, a := range toolAccess {
+		if a.need.Permission == 0 || a.on == onHost {
+			continue
+		}
+		t.Run(name, func(t *testing.T) {
+			held := platauth.PermAll &^ a.need.Permission
+			s := &MCPServer{membership: &fakeMembership{members: map[string]bool{"ws-a/user-a": true}, permissions: &held}}
+			project := ""
+			if a.on == onProject {
+				project = "p1"
+			}
+			_, _, err := s.authorize(t.Context(), toolCall(callAs("user-a"), name), "ws-a", project)
+			require.ErrorIs(t, err, ErrNotPermitted)
+
+			all := platauth.PermAll
+			s.membership = &fakeMembership{members: map[string]bool{"ws-a/user-a": true}, permissions: &all}
+			_, _, err = s.authorize(t.Context(), toolCall(callAs("user-a"), name), "ws-a", project)
+			require.NoError(t, err)
+		})
+	}
+}
+
+// tm_search reads the workspace's content memory, which its REST route
+// GET /:ws/translation-memory gives only to a member who may view content.
+func TestMemorySearch_TakesViewContent(t *testing.T) {
+	held := platauth.PermAll &^ platauth.PermViewContent
+	s := &MCPServer{
+		membership:     &fakeMembership{members: map[string]bool{"ws-a/user-a": true}, permissions: &held},
+		memoryResolver: noMemory{},
+	}
+	_, _, err := s.handleMemorySearch(t.Context(), callAs("user-a"), memorySearchInput{WorkspaceID: "ws-a", Text: "Hello"})
+	require.ErrorIs(t, err, ErrNotPermitted)
+}
+
+// noMemory is a resolver no permitted call reaches.
+type noMemory struct{}
+
+func (noMemory) GetMemory(string) (memory.Store, error) { return nil, errors.New("reached the store") }
