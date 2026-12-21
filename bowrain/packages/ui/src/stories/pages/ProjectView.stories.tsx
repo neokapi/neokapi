@@ -45,7 +45,7 @@ export const Default: Story = {
   },
 };
 
-export const PublicOnPulse: Story = {
+export const PublicProject: Story = {
   args: {
     ...Default.args,
     project: { ...sampleProject, dashboard_visibility: "public" },

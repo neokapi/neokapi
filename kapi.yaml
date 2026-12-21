@@ -202,7 +202,7 @@ profiles:
     voice:
       profile: neokapi-documentation
   bowrain:
-    channels: [app, ctrl, pulse, docs, email, landing, mobile]
+    channels: [app, ctrl, docs, email, landing, mobile]
     voice:
       profile: bowrain-platform
   # The code comments of both products. The comment voice holds them to its
@@ -305,16 +305,6 @@ collections:
     channel: bowrain/ctrl
     priority: low
     base: bowrain/apps/ctrl
-    preview:
-      kind: storybook
-      url: https://neokapi.github.io/storybook/bowrain/
-    content:
-      - path: i18n/**/*.kbf.json
-        target: i18n-{lang}/{relpath}
-  - name: bowrain-pulse
-    channel: bowrain/pulse
-    priority: low
-    base: bowrain/apps/pulse
     preview:
       kind: storybook
       url: https://neokapi.github.io/storybook/bowrain/

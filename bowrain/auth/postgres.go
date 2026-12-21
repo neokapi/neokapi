@@ -3,7 +3,6 @@ package auth
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -178,15 +177,11 @@ func (s *PostgresAuthStore) CreateWorkspace(ctx context.Context, w *platauth.Wor
 	if w.Plan == "" {
 		w.Plan = "free"
 	}
-	if w.DashboardVisibility == "" {
-		w.DashboardVisibility = platauth.DashboardPrivate
-	}
-	termSrcJSON, _ := json.Marshal(w.PulseTermSources)
 	_, err := s.db.ExecContext(ctx,
-		`INSERT INTO workspaces (id, name, slug, description, logo_url, type, plan, stripe_customer_id, dashboard_visibility, pulse_access_key, pulse_term_sources, preferred_model, voice_profile_id, created_at, updated_at)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
+		`INSERT INTO workspaces (id, name, slug, description, logo_url, type, plan, stripe_customer_id, preferred_model, voice_profile_id, created_at, updated_at)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
 		w.ID, w.Name, w.Slug, w.Description, w.LogoURL, string(w.Type),
-		w.Plan, w.StripeCustomerID, string(w.DashboardVisibility), w.PulseAccessKey, string(termSrcJSON),
+		w.Plan, w.StripeCustomerID,
 		w.PreferredModel, w.VoiceProfileID, w.CreatedAt, w.UpdatedAt)
 	if err != nil {
 		return fmt.Errorf("insert workspace: %w", err)
@@ -196,28 +191,21 @@ func (s *PostgresAuthStore) CreateWorkspace(ctx context.Context, w *platauth.Wor
 
 func (s *PostgresAuthStore) GetWorkspace(ctx context.Context, id string) (*platauth.Workspace, error) {
 	row := s.reads().QueryRowContext(ctx,
-		`SELECT id, name, slug, description, logo_url, type, plan, stripe_customer_id, dashboard_visibility, pulse_access_key, pulse_term_sources, preferred_model, voice_profile_id, created_at, updated_at
+		`SELECT id, name, slug, description, logo_url, type, plan, stripe_customer_id, preferred_model, voice_profile_id, created_at, updated_at
 		 FROM workspaces WHERE id = $1`, id)
 	return scanWorkspacePg(row)
 }
 
 func (s *PostgresAuthStore) GetWorkspaceBySlug(ctx context.Context, slug string) (*platauth.Workspace, error) {
 	row := s.db.QueryRowContext(ctx,
-		`SELECT id, name, slug, description, logo_url, type, plan, stripe_customer_id, dashboard_visibility, pulse_access_key, pulse_term_sources, preferred_model, voice_profile_id, created_at, updated_at
+		`SELECT id, name, slug, description, logo_url, type, plan, stripe_customer_id, preferred_model, voice_profile_id, created_at, updated_at
 		 FROM workspaces WHERE slug = $1`, slug)
-	return scanWorkspacePg(row)
-}
-
-func (s *PostgresAuthStore) GetWorkspaceByAccessKey(ctx context.Context, key string) (*platauth.Workspace, error) {
-	row := s.db.QueryRowContext(ctx,
-		`SELECT id, name, slug, description, logo_url, type, plan, stripe_customer_id, dashboard_visibility, pulse_access_key, pulse_term_sources, preferred_model, voice_profile_id, created_at, updated_at
-		 FROM workspaces WHERE pulse_access_key = $1 AND pulse_access_key != ''`, key)
 	return scanWorkspacePg(row)
 }
 
 func (s *PostgresAuthStore) ListWorkspaces(ctx context.Context, userID string) ([]*platauth.Workspace, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT w.id, w.name, w.slug, w.description, w.logo_url, w.type, w.plan, w.stripe_customer_id, w.dashboard_visibility, w.pulse_access_key, w.pulse_term_sources, w.preferred_model, w.voice_profile_id, w.created_at, w.updated_at, wm.role
+		`SELECT w.id, w.name, w.slug, w.description, w.logo_url, w.type, w.plan, w.stripe_customer_id, w.preferred_model, w.voice_profile_id, w.created_at, w.updated_at, wm.role
 		 FROM workspaces w
 		 JOIN workspace_members wm ON w.id = wm.workspace_id
 		 WHERE wm.user_id = $1
@@ -238,31 +226,9 @@ func (s *PostgresAuthStore) ListWorkspaces(ctx context.Context, userID string) (
 	return result, rows.Err()
 }
 
-func (s *PostgresAuthStore) ListPublicWorkspaces(ctx context.Context) ([]*platauth.Workspace, error) {
-	rows, err := s.db.QueryContext(ctx,
-		`SELECT id, name, slug, description, logo_url, type, plan, stripe_customer_id, dashboard_visibility, pulse_access_key, pulse_term_sources, preferred_model, voice_profile_id, created_at, updated_at
-		 FROM workspaces
-		 WHERE dashboard_visibility = 'public'
-		 ORDER BY name`)
-	if err != nil {
-		return nil, fmt.Errorf("list public workspaces: %w", err)
-	}
-	defer rows.Close()
-
-	result := make([]*platauth.Workspace, 0)
-	for rows.Next() {
-		w, err := scanWorkspacePg(rows)
-		if err != nil {
-			return nil, err
-		}
-		result = append(result, w)
-	}
-	return result, rows.Err()
-}
-
 func (s *PostgresAuthStore) ListAllWorkspaces(ctx context.Context, limit, offset int) ([]*platauth.Workspace, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT id, name, slug, description, logo_url, type, plan, stripe_customer_id, dashboard_visibility, pulse_access_key, pulse_term_sources, preferred_model, voice_profile_id, created_at, updated_at
+		`SELECT id, name, slug, description, logo_url, type, plan, stripe_customer_id, preferred_model, voice_profile_id, created_at, updated_at
 		 FROM workspaces
 		 ORDER BY created_at DESC, id
 		 LIMIT $1 OFFSET $2`, limit, offset)
@@ -284,11 +250,10 @@ func (s *PostgresAuthStore) ListAllWorkspaces(ctx context.Context, limit, offset
 
 func (s *PostgresAuthStore) UpdateWorkspace(ctx context.Context, w *platauth.Workspace) error {
 	w.UpdatedAt = time.Now().UTC()
-	termSrcJSON, _ := json.Marshal(w.PulseTermSources)
 	res, err := s.db.ExecContext(ctx,
-		`UPDATE workspaces SET name=$1, slug=$2, description=$3, logo_url=$4, plan=$5, stripe_customer_id=$6, dashboard_visibility=$7, pulse_access_key=$8, pulse_term_sources=$9, preferred_model=$10, voice_profile_id=$11, updated_at=$12 WHERE id=$13`,
+		`UPDATE workspaces SET name=$1, slug=$2, description=$3, logo_url=$4, plan=$5, stripe_customer_id=$6, preferred_model=$7, voice_profile_id=$8, updated_at=$9 WHERE id=$10`,
 		w.Name, w.Slug, w.Description, w.LogoURL, w.Plan, w.StripeCustomerID,
-		string(w.DashboardVisibility), w.PulseAccessKey, string(termSrcJSON), w.PreferredModel, w.VoiceProfileID, w.UpdatedAt, w.ID)
+		w.PreferredModel, w.VoiceProfileID, w.UpdatedAt, w.ID)
 	if err != nil {
 		return fmt.Errorf("update workspace: %w", err)
 	}
@@ -1165,24 +1130,6 @@ func (s *PostgresAuthStore) ResolveProjectPermissions(ctx context.Context, proje
 // scanner is an alias for storage.Scanner, satisfied by *sql.Row and *sql.Rows.
 type scanner = storage.Scanner
 
-// parsePulseTermSources unmarshals JSON into PulseTermSources with defaults.
-//
-// Deliberately best-effort. The defaults are written before the overlay, so a
-// malformed column yields the documented default rather than an absent or
-// zero-valued setting. This is a preference about which term sources feed
-// Pulse, not a policy whose empty value grants anything. Both callers are
-// workspace row scanners, so propagating would make a whole workspace
-// unreadable over one unparseable preference, which is a worse outcome than
-// applying its default. The mandatory columns in those scanners are propagated
-// with %w as usual.
-func parsePulseTermSources(raw string, dst *platauth.PulseTermSources) {
-	dst.Terminology = true
-	dst.VoiceVocabulary = false
-	if raw != "" {
-		_ = json.Unmarshal([]byte(raw), dst)
-	}
-}
-
 // ---------------------------------------------------------------------------
 // Scan helpers (PostgreSQL, which uses time.Time directly for TIMESTAMPTZ)
 // ---------------------------------------------------------------------------
@@ -1200,17 +1147,11 @@ func scanWorkspacePg(row scanner) (*platauth.Workspace, error) {
 	var w platauth.Workspace
 	var wsType string
 	var stripeCustomerID *string
-	var dashVis, termSrc string
-	err := row.Scan(&w.ID, &w.Name, &w.Slug, &w.Description, &w.LogoURL, &wsType, &w.Plan, &stripeCustomerID, &dashVis, &w.PulseAccessKey, &termSrc, &w.PreferredModel, &w.VoiceProfileID, &w.CreatedAt, &w.UpdatedAt)
+	err := row.Scan(&w.ID, &w.Name, &w.Slug, &w.Description, &w.LogoURL, &wsType, &w.Plan, &stripeCustomerID, &w.PreferredModel, &w.VoiceProfileID, &w.CreatedAt, &w.UpdatedAt)
 	if err != nil {
 		return nil, fmt.Errorf("scan workspace: %w", err)
 	}
 	w.Type = platauth.WorkspaceType(wsType)
-	w.DashboardVisibility = platauth.DashboardVisibility(dashVis)
-	if w.DashboardVisibility == "" {
-		w.DashboardVisibility = platauth.DashboardPrivate
-	}
-	parsePulseTermSources(termSrc, &w.PulseTermSources)
 	if stripeCustomerID != nil {
 		w.StripeCustomerID = *stripeCustomerID
 	}
@@ -1221,17 +1162,11 @@ func scanWorkspaceWithRolePg(row scanner) (*platauth.Workspace, error) {
 	var w platauth.Workspace
 	var wsType, role string
 	var stripeCustomerID *string
-	var dashVis, termSrc string
-	err := row.Scan(&w.ID, &w.Name, &w.Slug, &w.Description, &w.LogoURL, &wsType, &w.Plan, &stripeCustomerID, &dashVis, &w.PulseAccessKey, &termSrc, &w.PreferredModel, &w.VoiceProfileID, &w.CreatedAt, &w.UpdatedAt, &role)
+	err := row.Scan(&w.ID, &w.Name, &w.Slug, &w.Description, &w.LogoURL, &wsType, &w.Plan, &stripeCustomerID, &w.PreferredModel, &w.VoiceProfileID, &w.CreatedAt, &w.UpdatedAt, &role)
 	if err != nil {
 		return nil, fmt.Errorf("scan workspace with role: %w", err)
 	}
 	w.Type = platauth.WorkspaceType(wsType)
-	w.DashboardVisibility = platauth.DashboardVisibility(dashVis)
-	if w.DashboardVisibility == "" {
-		w.DashboardVisibility = platauth.DashboardPrivate
-	}
-	parsePulseTermSources(termSrc, &w.PulseTermSources)
 	w.Role = platauth.Role(role)
 	if stripeCustomerID != nil {
 		w.StripeCustomerID = *stripeCustomerID

@@ -211,7 +211,7 @@ function selfTest() {
 
     rmSync(join(dir, "ctrl.json"));
     rmSync(join(dir, "app.json"));
-    plant("pulse", []);
+    plant("landing", []);
     expect("a surface the baseline names and the run did not write is an error", run(), 2);
   } finally {
     rmSync(root, { recursive: true, force: true });

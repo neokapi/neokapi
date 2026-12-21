@@ -46,13 +46,12 @@ func deliveryRouteCall(t *testing.T, s *Server, perms platauth.Permission, metho
 // puts a request on the bus that the worker's consumer turns into the
 // project's bundle under the workspace in the route. A member who may only
 // read cannot set a bar, opt in or publish, and a project publishes only
-// when it opted in and is public. Its workspace is private, which does not
-// stop it.
+// when it opted in and is public.
 func TestDeliveryRoutes(t *testing.T) {
 	s, _ := newForgeTestServer(t, "conn1", "proj1", "s3cret")
 	db := s.ContentStore.(interface{ DB() *sql.DB }).DB()
 	s.DeliveryBars = bstore.NewDeliveryBarStore(db)
-	s.AuthStore = deliveryWorkspaces{ws: map[string]*platauth.Workspace{"ws1": {ID: "ws1", Type: platauth.WorkspaceTypeTeam, DashboardVisibility: platauth.DashboardPrivate}}}
+	s.AuthStore = deliveryWorkspaces{ws: map[string]*platauth.Workspace{"ws1": {ID: "ws1", Type: platauth.WorkspaceTypeTeam}}}
 
 	b := &model.Block{ID: "hello", Name: "hello", Translatable: true}
 	b.SetSourceText("Hello")

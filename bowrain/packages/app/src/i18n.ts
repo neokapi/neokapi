@@ -5,7 +5,7 @@ import { loadTranslations, setTranslations } from "@neokapi/i18n-react/runtime";
  *
  * The compiled per-locale dictionaries ship as static assets at
  * `public/translations/<locale>.json` in every shell (web, desktop webview,
- * ctrl, pulse) — the same layout kapi-desktop uses. The active locale is a
+ * ctrl) — the same layout kapi-desktop uses. The active locale is a
  * per-host preference stored in localStorage; both shells read it at startup
  * and the user-settings language picker writes it. A missing or partial
  * catalog is never an error: untranslated strings render the English source

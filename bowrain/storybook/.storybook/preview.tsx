@@ -28,7 +28,6 @@ const preview = createPreview({
     "Brand",
     "Bravo",
     "Billing",
-    "Pulse",
     "Ctrl",
     "Emails",
   ],

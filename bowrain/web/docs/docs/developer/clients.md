@@ -48,7 +48,6 @@ files.
 
 ## Other clients {#other-clients}
 
-`bowrain/apps/ctrl/src/api.ts` serves the operator console.
-`bowrain/apps/pulse/src/api.ts` reads the public activity API.
-Neither is a workspace route in the shared application. For remote tools
+`bowrain/apps/ctrl/src/api.ts` serves the operator console. It is not a
+workspace route in the shared application. For remote tools
 and conversational requests, see [Agent and tool requests](/developer/execution#agents).
