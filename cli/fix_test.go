@@ -87,7 +87,7 @@ func TestFixCmd_DryRunJSON(t *testing.T) {
 	guide := filepath.Join(dir, "docs", "guide.md")
 	before := readText(t, guide)
 
-	out := runRoot(t, "fix", "-p", dir, "--dry-run", "--json", filepath.Join(dir, "docs", "guide.md"))
+	out := runRootStdout(t, "fix", "-p", dir, "--dry-run", "--json", filepath.Join(dir, "docs", "guide.md"))
 	var res struct {
 		Schema string `json:"schema"`
 		DryRun bool   `json:"dry_run"`

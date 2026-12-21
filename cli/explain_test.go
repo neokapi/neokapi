@@ -145,7 +145,7 @@ func TestLookMap(t *testing.T) {
 			}
 			if len(tt.files) > 0 {
 				var m host.LookProject
-				require.NoError(t, json.Unmarshal([]byte(runRoot(t, ExplainVerb, "--json")), &m))
+				require.NoError(t, json.Unmarshal([]byte(runRootStdout(t, ExplainVerb, "--json")), &m))
 				assert.Equal(t, checkFindings(t), m.Findings, "the Overview counts the findings kapi check reports")
 			}
 		})
@@ -163,7 +163,7 @@ func TestLookMap_TargetLanguage(t *testing.T) {
 	out := runRoot(t, ExplainVerb)
 	assert.Contains(t, out, "\n  1 file · 3 blocks · 0 rules · 0 findings\n  3 languages · 2 blocks waiting for review · kapi status for coverage\n")
 
-	review := runRoot(t, "status", "--review", "--json")
+	review := runRootStdout(t, "status", "--review", "--json")
 	var queue struct {
 		Pending []json.RawMessage `json:"pending"`
 	}
@@ -177,7 +177,7 @@ func TestLookMap_JSON(t *testing.T) {
 	noteAsAgent(t, "login", "sign in", "docs/guide.md")
 
 	var m host.LookProject
-	out := runRoot(t, ExplainVerb, "--json")
+	out := runRootStdout(t, ExplainVerb, "--json")
 	require.NoError(t, json.Unmarshal([]byte(out), &m), out)
 	assert.Equal(t, 2, m.Blocks)
 	assert.Equal(t, 2, m.Findings, "the doubled space and the suggested rule")
@@ -201,11 +201,11 @@ func TestLookMap_FirstLookFilesWhatKapiSees(t *testing.T) {
 			var m host.LookProject
 			var out string
 			if first == "json" {
-				require.NoError(t, json.Unmarshal([]byte(runRoot(t, ExplainVerb, "--json")), &m))
+				require.NoError(t, json.Unmarshal([]byte(runRootStdout(t, ExplainVerb, "--json")), &m))
 				out = runRoot(t, ExplainVerb)
 			} else {
 				out = runRoot(t, ExplainVerb)
-				require.NoError(t, json.Unmarshal([]byte(runRoot(t, ExplainVerb, "--json")), &m))
+				require.NoError(t, json.Unmarshal([]byte(runRootStdout(t, ExplainVerb, "--json")), &m))
 			}
 			assert.Contains(t, out, "1 file · 4 blocks · 0 rules · 1 finding · kapi suggests 1\n")
 			assert.Contains(t, out, "\nSuggestions\n  Name  email, not e-mail, e mail  2 of 3 uses\n\nFiles\n")
@@ -281,7 +281,7 @@ func TestLookReader_JSON(t *testing.T) {
 	noteAsAgent(t, "login", "sign in", "docs/guide.md")
 
 	var r host.LookReader
-	out := runRoot(t, ExplainVerb, "docs/guide.md", "--json")
+	out := runRootStdout(t, ExplainVerb, "docs/guide.md", "--json")
 	require.NoError(t, json.Unmarshal([]byte(out), &r), out)
 	assert.Equal(t, "docs/guide.md", r.Path)
 	assert.True(t, r.Declared)
