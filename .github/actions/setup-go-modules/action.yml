@@ -134,8 +134,11 @@ runs:
     # The saving step restores its exact key only. A copy restored from an
     # older go.sum and saved under the new one keeps every module version the
     # older one held, so the family grew with each dependency bump (1.17 GiB
-    # against 0.45 GiB for the current set, 2026-12-21). On a miss the cache
-    # starts empty and the next step fills it with what the go.sum files list.
+    # on 2026-12-21). On a miss the cache starts empty and the next step fills
+    # it with what the go.sum files list. The copy main saved after that holds
+    # 0.79 GiB: the "Download modules" step below runs in workspace mode in
+    # every job, which adds the modules of the scripts/ tools go.work lists,
+    # and every job that restores the cache downloads that same set.
     - name: Restore and save module download cache (flavor-independent)
       id: modcache
       if: github.ref == 'refs/heads/main' && inputs.save-cache != 'false'
