@@ -2034,19 +2034,35 @@ L10N_COMPILE_LANGS ?= $(L10N_LANGS)
 
 # Each locale is compiled where its catalogs are on disk, and skipped where they
 # are not: a fresh checkout has no target-locale catalogs at all, and the probe
-# exists only after l10n-pseudo has run.
+# exists only after l10n-pseudo has run. A target locale skipped on a surface is
+# named at the end, so a surface whose catalogs never arrived does not pass
+# unnoticed. The skip still succeeds: target-language drift never fails a build.
+# A catalog that fails to compile fails the target, after every surface has run,
+# so one failure does not hide another.
 l10n-compile: i18n-react-build ## Stage 3: catalogs → runtime dictionaries, embedded MO, rendered email templates
-	@for spec in $(L10N_COMPILE_TARGETS); do \
+	@missing=""; failed=""; \
+	for spec in $(L10N_COMPILE_TARGETS); do \
 		dir=$${spec%%:*}; out=$${spec#*:}; \
 		if [ -d "$$dir/i18n-qps" ]; then \
-			(cd $$dir && $(NEOKAPI_I18N_CLI) compile i18n-qps/ --out $$out) || exit 1; \
+			(cd $$dir && $(NEOKAPI_I18N_CLI) compile i18n-qps/ --out $$out) || failed="$$failed $$dir/i18n-qps"; \
 		fi; \
 		for lang in $(L10N_COMPILE_LANGS); do \
 			if [ -d "$$dir/i18n-$$lang" ]; then \
-				(cd $$dir && $(NEOKAPI_I18N_CLI) compile i18n-$$lang/ --out $$out --locale $$lang) || exit 1; \
+				(cd $$dir && $(NEOKAPI_I18N_CLI) compile i18n-$$lang/ --out $$out --locale $$lang) || failed="$$failed $$dir/i18n-$$lang"; \
+			else \
+				case " $$missing " in *" $$dir/i18n-$$lang "*) ;; *) missing="$$missing $$dir/i18n-$$lang";; esac; \
 			fi; \
 		done; \
-	done
+	done; \
+	if [ -n "$$missing" ]; then \
+		echo "l10n-compile: no catalogs, nothing compiled for:" >&2; \
+		for m in $$missing; do echo "  $$m" >&2; done; \
+	fi; \
+	if [ -n "$$failed" ]; then \
+		echo "l10n-compile: compiling failed for:" >&2; \
+		for f in $$failed; do echo "  $$f" >&2; done; \
+		exit 1; \
+	fi
 	cd $(EMAILS_DIR) && vp run build
 	@# The reference dataset in each locale: the docs site's reference pages
 	@# read packages/reference-data/data/<lang>/, derived here from the
