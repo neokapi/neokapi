@@ -36,7 +36,6 @@
 #                            pipeline → each shell's
 #                            public/translations/<locale>.json
 #   bowrain-ctrl           — the ctrl admin app (bowrain/apps/ctrl)
-#   bowrain-pulse          — the pulse dashboard (bowrain/apps/pulse)
 #   neokapi-docs           — the kapi Docusaurus site → web/i18n/<locale>/ tree
 #   neokapi-docs-reference — the authored dossiers the Format/Tool Reference is
 #                            generated from (scripts/gen-refs/nativedocs/) —

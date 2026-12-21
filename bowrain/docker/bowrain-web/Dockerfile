@@ -65,7 +65,7 @@ COPY bowrain/packages/app/ bowrain/packages/app/
 COPY bowrain/apps/web/ bowrain/apps/web/
 # The vite config imports the qps plugin from scripts/. It is skipped here
 # (CI=true): an image carries a qps dictionary only when the build context
-# already holds one (make bowrain-app-qps, bowrain-ctrl-qps, bowrain-pulse-qps).
+# already holds one (make bowrain-app-qps, bowrain-ctrl-qps).
 COPY scripts/vite-qps-catalog.mjs scripts/
 
 # One step fetches the dependencies, installs every present workspace
