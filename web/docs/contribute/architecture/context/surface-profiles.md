@@ -37,8 +37,8 @@ A character limit on a whole channel does not match any real slot. A mobile
 app has buttons, headings and body text, and each has a different amount of
 space. The typical space depends on the pair of a surface and a slot kind. A
 design system defines it once for every project that renders on that surface.
-The exact space, where one exists, belongs to the slot itself, and the format
-is where it is recorded.
+The exact space, where one exists, belongs to the slot itself. The format
+records it where it can, and a context file beside the content otherwise.
 
 <TypeDiagram
   caption="A channel refers to a surface. The context store holds the surface profile, with guidance for each slot kind, and the allowance. The block's kind selects the guidance. Hard limits come from the slot."
@@ -66,8 +66,8 @@ is where it is recorded.
       col: 2,
       role: "translate",
       fields: [
-        { name: "kind", type: "format, item hint or key" },
-        { name: "hard limit", type: "format, or item fallback" },
+        { name: "kind", type: "format, context file or key" },
+        { name: "hard limit", type: "format or context file" },
       ],
     },
   ]}
@@ -124,9 +124,10 @@ it, and no guidance applies. Storage details are in
   precedence. This is the same strength rule as for a tone rule
   ([Voice profiles](voice-profiles.md)).
 - **Hard limits** fail. They come from the slot: from a format's facts
-  (`maxwidth` in characters, `DisplayHint.MaxLength`), and, for a format that
-  cannot store a limit, from an exact `max_chars` or `max_lines` on a content
-  item. The strictest limit applies. Guidance never becomes a hard limit.
+  (`maxwidth` in characters, `DisplayHint.MaxLength`), and, where the format
+  cannot store one, from a context file for the file, its folder or its
+  blocks ([Coordinates and governance](coordinates-and-governance.md#context-files)).
+  The strictest limit applies. Guidance never becomes a hard limit.
 - The **allowance** widens every character limit for its language, both hard
   limits and guidance.
 
@@ -135,15 +136,13 @@ it, and no guidance applies. Storage details are in
 The block's kind selects the guidance. kapi takes the kind from these sources,
 in order:
 
-1. The content item's hint (`constraints: {kind: button}`).
-2. The format's fact (`DisplayHint.ContentType`).
+1. The element: the format's fact (`DisplayHint.ContentType`), from the
+   element's own semantics (a `<button>`, `role="tab"`, an XLIFF `restype`)
+   or an annotation on it.
+2. The context files, narrowest first: the file's block entry, the file,
+   then the nearest folder.
 3. The block's key, when its first segment is a kind the surface declares
    (`button.save`, `buttons/save`).
-
-A recipe selector sets the kind for the blocks it matches, over the item's
-hint. It can match them by where they render: the `render.location` signal
-holds each place a string was seen in the running product, recorded from a
-run of an app's end-to-end tests.
 
 ### Consumers {#where-it-is-read}
 
@@ -163,7 +162,7 @@ with no second lookup. The consumers are:
 
 - A project records each number once, in the place where it applies: the
   design's typical lengths in the context store, and a slot's exact limit in
-  the format.
+  the format or in a context file beside it.
 - A guidance overrun is a report for a person to assess. A slot overrun is a
   failure. Marking a slot `fails: true` is a recorded change to the context
   store.

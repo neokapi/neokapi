@@ -297,9 +297,10 @@ findings) are overlays or annotations, and never properties. The tool IO
 contract ([the tool system](../engine/tool-system.md)) declares which ones a tool
 reads and writes.
 
-A property can hold several values, one per line, when a block has several:
-`render.location` holds each place the block's text was seen in the running
-product.
+A property holds one value. Where a person can see a block's text in the
+product (a story, a snapshot, the screens a run of the product showed it
+on) is recorded with the block's preview hints. It is review context, and no
+governance depends on it.
 
 A property whose key begins with `@` is **advisory**. It is stored on the block
 but skipped when hashing. Readers use it for derived locators, such as the line
