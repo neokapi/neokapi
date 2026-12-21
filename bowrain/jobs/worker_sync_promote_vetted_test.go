@@ -2,6 +2,7 @@ package jobs
 
 import (
 	"fmt"
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -186,4 +187,78 @@ func TestPushPromotesWhatTheLedgerHoldsAfterTheWrite(t *testing.T) {
 	require.True(t, ok)
 	require.Equal(t, venue.ReviewStateApproved, d.ReviewState, "the newer approval stands")
 	assert.Equal(t, 1, f.entries(t), "the older rejection evicts nothing")
+}
+
+// An approval that names no revision judges the translation the push lands,
+// a unit's first one included, so the writer of that translation answers for
+// it under separation of duties.
+func TestPushApprovalNamingNoRevisionOfAFirstTranslationIsTheWritersOwn(t *testing.T) {
+	f := newVettedFixture(t, "first-write")
+	f.deps.ReviewAuthority = pushAuthority{review: map[string]bool{"fr": true}, mode: platauth.SoDBlock}
+	require.NoError(t, governedPush{
+		projectID: f.pid, actor: "u-ada", item: "en.json",
+		blocks: []*model.Block{reviewedBlock("b1", "Hello", "fr", "Bonjour", model.TargetStatusTranslated)},
+		writes: []venue.EditionWrite{{ItemName: "en.json", Unit: "b1", Variant: "fr",
+			Revision: frRevision("Bonjour"), Writer: venue.WriterPerson, Origin: "apply"}},
+		decisions: []venue.UnitDecision{{
+			ItemName: "en.json", Unit: "b1", Variant: "fr",
+			Status: string(model.TargetStatusEstablished), ReviewState: venue.ReviewStateApproved,
+			Updated: "2026-12-21T10:00:00Z",
+		}},
+	}.run(t, f.deps, "job-own"))
+
+	report := jobGovernance(t, f.deps, "push-job-own")
+	require.Len(t, report.Refusals, 1)
+	assert.Equal(t, venue.RefusedSeparationOfDuties, report.Refusals[0].Reason)
+	d, _ := heldDecision(t, f.deps, f.pid, "b1", "fr")
+	assert.NotEqual(t, venue.ReviewStateApproved, d.ReviewState, "her approval of her own write is not recorded")
+	assert.Equal(t, 0, f.entries(t), "and promotes nothing")
+}
+
+// A decision names its edition in one spelling whatever the client sent, and
+// judges that edition alone. A rejection spelled "FR" is a withdrawal of the
+// approved "fr" translation; one about another edition of the language
+// leaves the approved one, and its content memory pair, as they are.
+func TestPushRejectionVariantIsReadAsTheEditionItNames(t *testing.T) {
+	bonjour := []model.Run{{Text: &model.TextRun{Text: "Bonjour"}}}
+	for i, tc := range []struct{ variant, revision string }{
+		{"FR", frRevision("Bonjour")},
+		// The revision of the approved wording, as the named edition's own.
+		{"fr;tone=x", store.VariantRevision("fr;tone=x", bonjour)},
+	} {
+		t.Run(tc.variant, func(t *testing.T) {
+			f := newVettedFixture(t, fmt.Sprintf("variant-%d", i))
+			f.approve(t, "job-approve", "Hello", "", "2026-12-21T10:00:00Z")
+			require.Equal(t, 1, f.entries(t))
+
+			f.deps.ReviewAuthority = pushAuthority{review: map[string]bool{}}
+			require.NoError(t, governedPush{
+				projectID: f.pid, actor: "u-translator", item: "en.json",
+				decisions: []venue.UnitDecision{{
+					ItemName: "en.json", Unit: "b1", Variant: tc.variant, Revision: tc.revision,
+					Status: string(model.TargetStatusDraft), ReviewState: venue.ReviewStateRejected,
+					Updated: "2026-12-21T11:00:00Z",
+				}},
+			}.run(t, f.deps, "job-reject"))
+
+			d, ok := heldDecision(t, f.deps, f.pid, "b1", "fr")
+			require.True(t, ok)
+			assert.Equal(t, venue.ReviewStateApproved, d.ReviewState, "the approval of fr stands")
+			assert.Equal(t, 1, f.entries(t), "its pair stays in the content memory")
+		})
+	}
+}
+
+// A decision whose variant names no edition fails the push's decisions
+// rather than being judged against a language nobody can read.
+func TestPushDecisionVariantThatNamesNoEditionFailsThePayload(t *testing.T) {
+	ds := []venue.UnitDecision{{ItemName: "en.json", Unit: "b1", Variant: ";tone=x"}}
+	require.Error(t, canonicalDecisionVariants(ds))
+	ds = []venue.UnitDecision{{ItemName: "en.json", Unit: "b1", Variant: "FR"}, {Unit: "b2", Variant: "nb_NO;tone=formal"}}
+	require.NoError(t, canonicalDecisionVariants(ds))
+	assert.Equal(t, "fr", ds[0].Variant)
+	assert.Equal(t, "nb-NO;tone=formal", ds[1].Variant)
+	ws := []venue.EditionWrite{{ItemName: "en.json", Unit: "b1", Variant: "FR"}}
+	canonicalWriteVariants(ws)
+	assert.Equal(t, "fr", ws[0].Variant, "a write is found under the spelling its decisions use")
 }

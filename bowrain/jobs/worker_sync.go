@@ -402,6 +402,10 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 			markJobFailed(ctx, deps, job.ID, "invalid decisions payload")
 			return fmt.Errorf("parse manifest decisions: %w", err)
 		}
+		if err := canonicalDecisionVariants(decisions); err != nil {
+			markJobFailed(ctx, deps, job.ID, "invalid decisions payload")
+			return fmt.Errorf("parse manifest decisions: %w", err)
+		}
 		decisions = standingDecisions(decisions)
 	}
 
@@ -426,6 +430,7 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 			markJobFailed(ctx, deps, job.ID, "invalid edition writes payload")
 			return fmt.Errorf("parse manifest edition writes: %w", err)
 		}
+		canonicalWriteVariants(writes)
 	}
 	// A preview carries content only. The commit refuses one that carries
 	// decisions or writes; the worker refuses it again, so no decision record

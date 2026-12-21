@@ -111,8 +111,15 @@ func PromoteDecisionsToMemory(
 			if err := variant.UnmarshalText([]byte(d.Variant)); err != nil || variant.Locale == "" {
 				continue
 			}
-			targetRuns := localeTargetRuns(sb.Block, variant.Locale)
-			if len(targetRuns) == 0 {
+			// The decision judges the edition it names and no other: a
+			// verdict on one edition of a language says nothing about
+			// another.
+			if variant == sb.Block.Authoritative(model.AuthorityPolicy{}) {
+				continue
+			}
+			edition, held := sb.Block.Edition(variant)
+			targetRuns := edition.Runs
+			if !held || len(targetRuns) == 0 {
 				continue
 			}
 			targetText := model.RunsText(targetRuns)

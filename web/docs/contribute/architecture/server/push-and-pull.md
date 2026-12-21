@@ -238,7 +238,10 @@ decisions.
   withdraw an approval needs review permission, whether the translation is on
   main, is returning with its file, or has only its decision left in the ledger.
   A rejection of an approved translation is such a withdrawal, whatever source
-  revision it names.
+  revision it names. The server reads each decision's edition in its canonical
+  spelling, so `FR` and `fr` name one edition, and fails a push whose decision
+  names no edition. A decision that names no revision is judged, and recorded,
+  as the translation the push lands, a unit's first translation included.
 - **Retiring and restoring are part of the push's transaction.** If any part of
   the push fails, no item changes.
 - **The push reports both.** Its status names the retired and the returned

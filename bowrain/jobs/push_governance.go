@@ -207,6 +207,36 @@ func (g *pushGovernor) noteWriters(ctx context.Context, reads pushReads, project
 	return nil
 }
 
+// canonicalDecisionVariants rewrites each decision's variant in the one
+// spelling the ledger, the stored rows and the content memory key it by, so
+// "FR" and "fr" name one edition. A variant that names no edition fails the
+// payload: a record about an edition nobody can read cannot be judged.
+func canonicalDecisionVariants(decisions []venue.UnitDecision) error {
+	for i, d := range decisions {
+		if d.Variant == "" {
+			continue
+		}
+		key, err := model.ParseEditionKey(d.Variant)
+		if err != nil || key.Locale == "" {
+			return fmt.Errorf("decision %s/%s: variant %q names no edition", d.ItemName, d.Unit, d.Variant)
+		}
+		decisions[i].Variant = variantText(key)
+	}
+	return nil
+}
+
+// canonicalWriteVariants rewrites each edition write's variant in the
+// spelling decisions use, so who wrote a translation is found under the
+// edition a decision names. A write whose variant names no edition is left as
+// it is: the store records no such write, and no decision can name it.
+func canonicalWriteVariants(writes []venue.EditionWrite) {
+	for i, w := range writes {
+		if key, err := model.ParseEditionKey(w.Variant); err == nil && key.Locale != "" {
+			writes[i].Variant = variantText(key)
+		}
+	}
+}
+
 // standingDecisions leaves one record for each unit and variant: the one the
 // ledger would hold after taking them in order. The later by record time
 // stands, and of two with one time, or with none, the later in the list, as
@@ -1270,10 +1300,11 @@ func (g *pushGovernor) vetDecisions(held []venue.UnitDecision, decisions []venue
 		locale := decisionLocale(d)
 		blockID := g.unitID[unitRef{item: d.ItemName, unit: d.Unit}]
 		target := targetRef{blockID: blockID, variant: d.Variant}
-		revision := d.Revision
+		// The gate judges the pairing the ledger records (named): a record
+		// that names no revision judges the translation the venue holds
+		// once this push lands, a unit's first one included.
+		revision := named.Revision
 		if revision == "" {
-			// A record that names no revision judges the translation the
-			// venue holds once this push lands.
 			revision, _ = g.currentTargetRevision(target)
 		}
 		kind := venue.VerdictApproval
@@ -1308,7 +1339,7 @@ func (g *pushGovernor) vetDecisions(held []venue.UnitDecision, decisions []venue
 			refuse(venue.RefusedNoReviewPermission)
 			continue
 		}
-		allowed, reason := g.allow(blockID, ref, locale, kind, revision, g.judgesNewRevision(target, d.Revision))
+		allowed, reason := g.allow(blockID, ref, locale, kind, revision, g.judgesNewRevision(target, named.Revision))
 		if !allowed {
 			refuse(reason)
 			continue
