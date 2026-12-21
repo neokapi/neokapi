@@ -139,9 +139,13 @@ request build cache (`go-build-…-pr-trimpath-<sha>`) is 2.09 GiB, vite-plus
 0.56 GiB. The lint-leg flavors of #3729 add about 1.05 GiB.
 
 The go-mod copy that main saves restores its exact key only, so it holds the
-modules of the current go.sum files and nothing older: 0.45 GiB on
-2026-12-21. Restoring it by prefix would carry every earlier module version
-into each new copy.
+modules of the current module set and nothing older: 0.79 GiB on
+2026-12-21. That is the workspace-mode set, because every Go job's "Download
+modules" step runs in workspace mode, and `go.work` adds the `scripts/`
+modules. The eight `go.sum` files alone, downloaded with `GOWORK=off`, are
+0.45 GiB, and a cache of only those would leave each job to fetch the rest.
+Restoring by prefix would carry every earlier module version into each new
+copy.
 
 The last known translations of `.github/actions/pull-translations`
 (`kapi-last-known-v1-<server>-<project>-main-<sha>`) are a gzipped file of
