@@ -195,6 +195,10 @@ type projectEntry struct {
 	// the server returns connErr (serverConnector) and Status lists it.
 	connErr error
 
+	// adopted is what AdoptServerIdentity reported when the project loaded:
+	// the id: it wrote to the recipe. The first push or pull prints it.
+	adopted string
+
 	// mu gives the connector to one request at a time. Each request sets the
 	// stream it acts on before it reads or writes anything kept per stream.
 	mu sync.Mutex
@@ -280,7 +284,13 @@ func (d *daemonService) projectFor(ctx context.Context, root string) (*projectEn
 	}
 	d.mu.Unlock()
 
-	// Load outside the mutex.
+	// Load outside the mutex. A recipe with no id: takes the identity of the
+	// server project it names first, because the checkout is bound to its
+	// key when the connector opens it.
+	var adopted bytes.Buffer
+	if err := commands.AdoptServerIdentity(ctx, &adopted, abs); err != nil {
+		return nil, err
+	}
 	proj, err := bproject.Load(abs)
 	if err != nil {
 		return nil, fmt.Errorf("load project: %w", err)
@@ -303,6 +313,7 @@ func (d *daemonService) projectFor(ctx context.Context, root string) (*projectEn
 		connector: conn,
 		formatReg: formatReg,
 		connErr:   connErr,
+		adopted:   adopted.String(),
 	}
 
 	d.mu.Lock()
@@ -338,6 +349,14 @@ func (d *daemonService) acquire(ctx context.Context, root, stream string) (req *
 		entry.connector.SetStream(resolved)
 	}
 	return req, entry.mu.Unlock, nil
+}
+
+// takeAdopted returns what the project's load reported about its identity,
+// once. The caller holds the request.
+func (r *projectRequest) takeAdopted() string {
+	out := r.adopted
+	r.adopted = ""
+	return out
 }
 
 // serverConnector is the request's connector for a route that needs the
@@ -454,6 +473,7 @@ func (d *daemonService) Push(ctx context.Context, req *pb.PushRequest) (*pb.Push
 	// has no terminal, so what it prints, the automations and the flows they
 	// run included, travels back as the report for `kapi push` to print.
 	var printed bytes.Buffer
+	printed.WriteString(entry.takeAdopted())
 	cmd := &cobra.Command{Use: "push"}
 	cmd.SetContext(ctx)
 	cmd.SetOut(&printed)

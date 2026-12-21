@@ -29,6 +29,20 @@ func requireProject(cmd *cobra.Command) (*project.Project, error) {
 	return proj, nil
 }
 
+// requireServerProject is requireProject for a command that exchanges content
+// or context with the server: a recipe with no id: first takes the identity of
+// the server project it names (AdoptServerIdentity).
+func requireServerProject(cmd *cobra.Command) (*project.Project, error) {
+	path, err := cli.RequireProjectPath(cmd)
+	if err != nil {
+		return nil, err
+	}
+	if err := AdoptServerIdentity(cmd.Context(), cmd.OutOrStdout(), path); err != nil {
+		return nil, err
+	}
+	return requireProject(cmd)
+}
+
 // addProjectFlag registers -p/--project on cmd and, as a persistent flag, on
 // every subcommand under it.
 func addProjectFlag(cmd *cobra.Command) {

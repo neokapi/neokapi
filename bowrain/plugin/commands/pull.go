@@ -89,7 +89,7 @@ delivery host cannot be reached, pull writes the last bundle's translations.`,
 }
 
 func runPull(cmd *cobra.Command, args []string) error {
-	proj, err := requireProject(cmd)
+	proj, err := requireServerProject(cmd)
 	if err != nil {
 		return err
 	}
