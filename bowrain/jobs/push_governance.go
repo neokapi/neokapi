@@ -1232,6 +1232,7 @@ func refusedRung(runs []model.Run, prior model.TargetStatus) model.TargetStatus 
 // Every accepted verdict is attributed to the authenticated pusher, never to
 // a decider the client names.
 func (g *pushGovernor) vetDecisions(held []venue.UnitDecision, decisions []venue.UnitDecision) []venue.UnitDecision {
+	decisions = g.keepParking(held, decisions)
 	decisions = g.dropStaleRejections(held, decisions)
 	decisions = g.dropUnboundedInput(held, decisions)
 	ledger := make(map[unitVariantRef]venue.UnitDecision, len(held))
@@ -1379,16 +1380,32 @@ func (g *pushGovernor) attributeRejections(ledger map[unitVariantRef]venue.UnitD
 // same verdict (prior): who decided, when, the note, the reasons, the agent
 // host and the governing context it was judged under. A producer re-sending a
 // verdict carries whatever it holds for these, and none of it is a new
-// decision. The parking and the assignee are the ledger's too, unless the
-// pusher may review the language: those are a reviewer's to change.
+// decision. The parking and the assignee follow keepParking.
 func (g *pushGovernor) withLedgerAttribution(d, prior venue.UnitDecision) venue.UnitDecision {
 	d.DecidedBy, d.DecidedAt = prior.DecidedBy, prior.DecidedAt
 	d.Note, d.Reasons, d.AgentHost = prior.Note, slices.Clone(prior.Reasons), prior.AgentHost
 	d.GoverningFingerprint = prior.GoverningFingerprint
-	if !g.reviews(decisionLocale(d)) {
-		d.Parked, d.Assignee = prior.Parked, prior.Assignee
-	}
 	return d
+}
+
+// keepParking gives every decision the parking and the assignee the ledger
+// holds for its unit, or none where it holds no record, unless the pusher may
+// review the decision's language. Parking a unit and assigning it are a
+// reviewer's to change, whatever else the record states: a basis, a
+// rejection, a verdict, or a record from a token, which reviews nothing.
+func (g *pushGovernor) keepParking(held, decisions []venue.UnitDecision) []venue.UnitDecision {
+	ledger := make(map[unitVariantRef]venue.UnitDecision, len(held))
+	for _, d := range held {
+		ledger[unitVariantRef{item: d.ItemName, unit: d.Unit, variant: d.Variant}] = d
+	}
+	for i, d := range decisions {
+		if g.reviews(decisionLocale(d)) {
+			continue
+		}
+		prior := ledger[unitVariantRef{item: d.ItemName, unit: d.Unit, variant: d.Variant}]
+		decisions[i].Parked, decisions[i].Assignee = prior.Parked, prior.Assignee
+	}
+	return decisions
 }
 
 // reviews reports whether the pusher holds review permission for locale. A
