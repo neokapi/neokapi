@@ -2,6 +2,7 @@ package jobs
 
 import (
 	"context"
+	"github.com/neokapi/neokapi/core/partjoin"
 	"log/slog"
 	"strings"
 	"time"
@@ -149,11 +150,15 @@ func PromoteDecisionsToMemory(
 
 			entryID := memoryEntryID(sourceLocale, variant.Locale, sourceRuns, targetRuns)
 			if d.ReviewState == "rejected" {
-				removed, err := tm.RemoveOrigin(ctx, entryID, promotionOrigin, d.Unit)
-				if err != nil {
-					slog.WarnContext(ctx, "memory eviction failed",
-						"project", projectID, "unit", d.Unit, "error", err)
-					continue
+				removed := false
+				for _, key := range approvalOriginKeys(d.Unit, variant) {
+					gone, err := tm.RemoveOrigin(ctx, entryID, promotionOrigin, key)
+					if err != nil {
+						slog.WarnContext(ctx, "memory eviction failed",
+							"project", projectID, "unit", d.Unit, "error", err)
+						break
+					}
+					removed = removed || gone
 				}
 				if removed {
 					evicted++
@@ -177,7 +182,7 @@ func PromoteDecisionsToMemory(
 				Point: point,
 				Origins: []memory.Origin{{
 					Source:    promotionOrigin,
-					Key:       d.Unit,
+					Key:       approvalOriginKeys(d.Unit, variant)[0],
 					Reference: d.DecidedAt,
 					AddedAt:   now,
 					AddedBy:   d.DecidedBy,
@@ -217,6 +222,20 @@ func approvesCurrentSource(sb *venue.StoredBlock, sourceLocale model.LocaleID, b
 		return true
 	}
 	return venue.Basis(sb.Block, sourceLocale, basis) == venue.SourceRevision(sb.Block, sourceLocale)
+}
+
+// approvalOriginKeys are the keys of the approval origin a decision on unit's
+// edition records, the one a promotion writes first. Two editions of one
+// language with the same wording share a memory entry, and each holds its own
+// origin on it, so rejecting one edition leaves the other's approval in
+// place. An origin keyed by the unit alone was written for the language's own
+// edition, and a rejection of that edition removes it too.
+func approvalOriginKeys(unit string, edition model.EditionKey) []string {
+	keys := []string{partjoin.Join('|', '\\', unit, variantText(edition))}
+	if isLanguageEdition(edition) {
+		keys = append(keys, unit)
+	}
+	return keys
 }
 
 // promote stores entry, or adds its origin to the entry the memory already
