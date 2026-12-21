@@ -20,15 +20,15 @@
     "test": "vp test"
   },
   "dependencies": {
-    "posthog-js": "^1.457.10"
+    "posthog-js": "^1.466.2"
   },
   "devDependencies": {
     "@testing-library/react": "^16.3.3",
     "@types/react": "^19.3.3",
-    "jsdom": "^31.0.1",
+    "jsdom": "^31.3.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "typescript": "^7.0.2"
+    "typescript": "^7.1.2"
   },
   "peerDependencies": {
     "react": "^19.3.1"
