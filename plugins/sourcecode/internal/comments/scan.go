@@ -61,6 +61,15 @@ type syntax struct {
 	// unit classifies a node the grammar reports, and reports false for a node
 	// that is not a comment.
 	unit func(n *ts.Node, src []byte) (unit, bool)
+	// lines, when set, splits a comment node the grammar reports for several
+	// comment lines at once into one unit per line. It returns nothing for a
+	// node that holds one comment.
+	lines func(n *ts.Node, src []byte) []unit
+	// conditional, when set, reports that n sits in a branch of a conditional
+	// directive, for a grammar that writes the directives as markers among
+	// their siblings rather than as nodes holding the branch. What a branch
+	// holds has no structural subject.
+	conditional func(n *ts.Node) bool
 	// directives are the forms a tool reads, tested in order.
 	directives []directiveForm
 	// decl names the declaration n is, below a container of kind parent. The
@@ -117,9 +126,17 @@ walk:
 	for {
 		n := c.Node()
 		if u, ok := lang.syntax.unit(n, src); ok {
-			u.node = n
-			u.fullLine = s.startsLine(u.start)
-			s.units = append(s.units, u)
+			us := []unit{u}
+			if lang.syntax.lines != nil {
+				if split := lang.syntax.lines(n, src); len(split) > 0 {
+					us = split
+				}
+			}
+			for _, u := range us {
+				u.node = n
+				u.fullLine = s.startsLine(u.start)
+				s.units = append(s.units, u)
+			}
 		} else if c.GotoFirstChild() {
 			continue
 		}
@@ -356,6 +373,13 @@ func (s *scanner) subject(u unit) (string, bool) {
 // at that declaration and at what it encloses.
 func (s *scanner) pathTo(n *ts.Node) (path string, structural, guessed bool) {
 	syn := s.lang.syntax
+	if syn.conditional != nil {
+		for x := n; x != nil; x = x.Parent() {
+			if syn.conditional(x) {
+				return "", false, false
+			}
+		}
+	}
 	var chain []*ts.Node
 	for p := n.Parent(); p != nil; p = p.Parent() {
 		chain = append(chain, p)
