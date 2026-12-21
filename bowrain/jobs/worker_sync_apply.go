@@ -401,6 +401,7 @@ func applyStagedPush(
 			return nil, derr
 		}
 		out.Decisions = applied
+		out.vetted = decisions
 		verdicts = stamped
 		// A rejection the push recorded owes its unit a new draft, as one made
 		// in the editor does, so it clears the platform's draft mark in this
@@ -485,6 +486,10 @@ type pushOutcome struct {
 	Returned  []string
 	Renamed   int
 	Decisions int
+	// vetted are the decision records the ledger took: a verdict the gate
+	// refused is a basis here, and every accepted verdict names the
+	// authenticated pusher. The content memory follows these and no others.
+	vetted []venue.UnitDecision
 	// Writes is how many edition writes described a translation the venue
 	// holds a block for.
 	Writes int
