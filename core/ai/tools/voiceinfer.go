@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	"github.com/neokapi/neokapi/core/ai/prompt"
+	"github.com/neokapi/neokapi/core/clip"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/redaction"
@@ -100,7 +101,7 @@ func inferVoiceProfile(ctx context.Context, provider aiprovider.LLMProvider, cor
 		return nil, nil, usage, ErrEmptyCorpus
 	}
 	opts = opts.withDefaults()
-	corpus = truncateRunes(corpus, opts.MaxCorpusChars)
+	corpus = clip.Prefix(corpus, opts.MaxCorpusChars)
 
 	turns := prompt.VoiceInfer{Domain: opts.Domain, MaxExamples: opts.MaxExamples}.Turns(corpus)
 	ctx = prompt.WithID(ctx, prompt.IDVoiceInfer)
@@ -368,21 +369,6 @@ func clamp01(v float64) float64 {
 		return 1
 	}
 	return v
-}
-
-// truncateRunes cuts s to at most n runes (on a rune boundary).
-func truncateRunes(s string, n int) string {
-	if n <= 0 {
-		return s
-	}
-	count := 0
-	for i := range s {
-		if count == n {
-			return s[:i]
-		}
-		count++
-	}
-	return s
 }
 
 // ---------------------------------------------------------------------------
