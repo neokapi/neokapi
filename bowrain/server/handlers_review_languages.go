@@ -230,9 +230,13 @@ func (s *Server) HandlePutReviewLanguages(c *echo.Context) error {
 
 // HandleSetProjectLanguage answers POST /:ws/:id/review/languages/project
 // {"locale": "nb", "enabled": true}: it turns one of the project's target
-// languages on or off. The change is filed as a pending recipe change, which
-// the next pull writes into the recipe, and the feed records it. It needs the
-// permission to edit the project's settings, and asks no second person.
+// languages on or off. The recipe owns the list, so for a project whose
+// governance a push has written the change is a governance write over its
+// head (writeTargetLanguages), which the server drafts by at once. It is also
+// filed as a pending recipe change, which the next pull writes into the
+// recipe, and the feed records it. It needs the permission to edit the
+// project's settings, and asks no second person. The last target language
+// stays on: a recipe that names none leaves the server's list in force.
 func (s *Server) HandleSetProjectLanguage(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermManageProject); err != nil {
 		return err
@@ -275,6 +279,18 @@ func (s *Server) HandleSetProjectLanguage(c *echo.Context) error {
 	}
 
 	if !slices.Equal(next, current) {
+		if len(next) == 0 {
+			return apiErr(c, http.StatusBadRequest, "a project keeps at least one target language: turn another one on first")
+		}
+		written, err := s.writeTargetLanguages(c, proj, next)
+		if err != nil {
+			return serverErr(c, fmt.Errorf("write the project's target languages: %w", err))
+		}
+		if written {
+			if proj, err = s.ContentStore.GetProject(ctx, proj.ID); err != nil || proj == nil {
+				return serverErr(c, fmt.Errorf("read the project back: %w", err))
+			}
+		}
 		raw, err := json.Marshal(next)
 		if err != nil {
 			return serverErr(c, fmt.Errorf("encode target languages: %w", err))

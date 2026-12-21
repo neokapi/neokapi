@@ -217,6 +217,11 @@ func TestAbsorbCommittedRecord_ReadsTheGoverningContextFromTheRecord(t *testing.
 			assert.Equal(t, "fp-decision", fingerprint("Hello world"), "the decision's own fingerprint")
 			assert.Equal(t, "fp-produced", fingerprint("Goodbye"), "the producer's stamp on a record without the field")
 			assert.Empty(t, fingerprint("All set"), "a record about a different translation vouches for nothing")
+			assert.Equal(t, model.OriginAI, entries["Goodbye"].Origins[0].TargetKind,
+				"the producer's origin says how the translation was made")
+			assert.Equal(t, model.OriginAI, entries["Hello world"].Origins[0].TargetKind,
+				"an approved translation keeps how the flow made it")
+			assert.Equal(t, "src/en"+tc.ext, entries["Goodbye"].Origins[0].ItemPath, "the file the block sat in")
 		})
 	}
 }

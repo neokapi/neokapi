@@ -156,6 +156,8 @@ func runFlatLen(r Run) int {
 	switch r.Kind() {
 	case RunKindText:
 		return len([]rune(r.Text.Text))
+	case RunKindPh, RunKindPcOpen, RunKindPcClose, RunKindSub:
+		return 0 // a code contributes nothing to RunsText, which locators index
 	case RunKindPlural:
 		return runsFlatLen(r.Plural.DefaultForm())
 	case RunKindSelect:

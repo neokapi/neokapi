@@ -75,6 +75,15 @@ Work waiting for review exits `0`. Add the gate to merge-request pipelines and
 a quality regression cannot merge. Day-to-day drift goes to review, and builds
 keep passing.
 
+### Recipe changes from CI {#recipe-changes-from-ci}
+
+A change to `kapi.yaml`, such as a new target language, reaches Bowrain with
+the next push from CI. Bowrain records the commit each push of the recipe
+came from. kapi sends your change when that commit is in the history the
+runner checked out, so check out with the full history (`fetch-depth: 0` for
+`actions/checkout`, `GIT_DEPTH: 0` on GitLab). With a shallow clone, the push
+reports the recipe as behind the server and sends nothing.
+
 ## The surfaces {#the-surfaces}
 
 | Surface | How it runs | Guide |

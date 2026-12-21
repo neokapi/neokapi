@@ -111,7 +111,8 @@ func spell(runs []model.Run) []string {
 		switch r.Kind() {
 		case model.RunKindPh:
 			out = append(out, fmt.Sprintf("ph %q", r.Ph.Data))
-		default:
+		case model.RunKindText, model.RunKindPcOpen, model.RunKindPcClose, model.RunKindSub, model.RunKindPlural, model.RunKindSelect:
+			// Text was joined above; every other kind as its kind and bytes.
 			out = append(out, fmt.Sprintf("%s %q", r.Kind(), model.RenderRunsWithData([]model.Run{r})))
 		}
 	}

@@ -3112,8 +3112,9 @@ func rendersOnlyDelimiters(runs []model.Run) bool {
 			}
 			codes++
 		case model.RunKindPcClose:
-		default:
-			return false
+			// Counted at its opening.
+		case model.RunKindSub, model.RunKindPlural, model.RunKindSelect:
+			return false // content, not a delimiter
 		}
 	}
 	return codes > 0

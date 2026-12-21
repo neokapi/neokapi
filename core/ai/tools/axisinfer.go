@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/neokapi/neokapi/core/ai/prompt"
+	"github.com/neokapi/neokapi/core/clip"
 	aiprovider "github.com/neokapi/neokapi/providers/ai"
 )
 
@@ -73,7 +74,7 @@ func InferAxes(ctx context.Context, provider aiprovider.LLMProvider, corpus stri
 		return nil, usage, ErrEmptyCorpus
 	}
 	opts = opts.withDefaults()
-	corpus = truncateRunes(corpus, opts.MaxCorpusChars)
+	corpus = clip.Prefix(corpus, opts.MaxCorpusChars)
 
 	turns := prompt.AxisDiscover{
 		Known:   opts.Known,

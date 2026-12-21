@@ -532,7 +532,14 @@ type MergeStoreOutput struct {
 	// Warnings name the declared files the merge did not write because no
 	// installed reader opens their format (check.WarningFormatNoReader).
 	Warnings []check.Warning `json:"warnings,omitempty"`
+	// Note says why a merge wrote nothing, when the reason is known
+	// (MergeNotePulled).
+	Note string `json:"note,omitempty"`
 }
+
+// MergeNotePulled is the note of a merge that wrote nothing in a checkout
+// that pulls its translations from a server.
+const MergeNotePulled = "This checkout pulls its translations from a server, and the project store holds none. kapi pull writes them to their files, and writes each existing translation again from its current source."
 
 // UnstampedDrafts names a file whose stored drafts for one locale an earlier
 // kapi wrote. They name no source they translate, so a merge counts them as
@@ -553,6 +560,9 @@ func (o MergeStoreOutput) FormatText(w io.Writer) error {
 		fmt.Fprintf(w, "\nMerge complete. wrote=%d file(s) stale=%d from the project store.\n", o.Written, o.Stale)
 	} else {
 		fmt.Fprintf(w, "\nMerge complete. wrote=%d file(s) from the project store.\n", o.Written)
+	}
+	if o.Note != "" {
+		fmt.Fprintf(w, "  %s\n", o.Note)
 	}
 	for _, u := range o.Unstamped {
 		fmt.Fprintf(w, "  %s\n", u.Line())

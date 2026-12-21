@@ -1654,8 +1654,11 @@ BOWRAIN_MOBILE_EXTRACT_SRC := \
 # then silently unresolvable. Surfaces with no such config pass no flag.
 KAPI_DESKTOP_EXTRACT_CONFIG  := --config neokapi-i18n.config.json
 BOWRAIN_APP_EXTRACT_CONFIG   := --config neokapi-i18n.config.json
-# ctrl and pulse render the same shared app components, so they read the app's map.
+# pulse renders the shared app components, so it reads the app's map. ctrl has
+# its own config, which holds the same componentMap (ctrl's config test checks
+# that) and none of the app's render-location settings.
 BOWRAIN_SHELL_EXTRACT_CONFIG := --config ../../packages/app/neokapi-i18n.config.json
+BOWRAIN_CTRL_EXTRACT_CONFIG  := --config neokapi-i18n.config.json
 EMAILS_EXTRACT_CONFIG        := --config neokapi-i18n.config.json
 LANDING_EXTRACT_CONFIG       :=
 
@@ -1691,6 +1694,7 @@ L10N_WARNINGS_DIR := $(CURDIR)/.extract-warnings
 KAPI_DESKTOP_EXTRACT_FLAGS  := $(KAPI_DESKTOP_EXTRACT_CONFIG) --out i18n/ --source-root $(KAPI_DESKTOP_SOURCE_ROOT) --target-locale qps $(KAPI_DESKTOP_EXTRACT_SRC)
 BOWRAIN_APP_EXTRACT_FLAGS   := $(BOWRAIN_APP_EXTRACT_CONFIG) --out i18n/ --source-root $(BOWRAIN_APP_SOURCE_ROOT) --target-locale qps $(BOWRAIN_APP_EXTRACT_SRC)
 BOWRAIN_SHELL_EXTRACT_FLAGS := $(BOWRAIN_SHELL_EXTRACT_CONFIG) --out i18n/ --target-locale qps $(BOWRAIN_SHELL_EXTRACT_SRC)
+BOWRAIN_CTRL_EXTRACT_FLAGS  := $(BOWRAIN_CTRL_EXTRACT_CONFIG) --out i18n/ --target-locale qps $(BOWRAIN_SHELL_EXTRACT_SRC)
 EMAILS_EXTRACT_FLAGS        := $(EMAILS_EXTRACT_CONFIG) --out i18n/ --target-locale qps $(EMAILS_EXTRACT_SRC)
 LANDING_EXTRACT_FLAGS       := $(LANDING_EXTRACT_CONFIG) --out i18n/ --target-locale qps $(LANDING_EXTRACT_SRC)
 BOWRAIN_MOBILE_EXTRACT_FLAGS := --config neokapi-i18n.config.json --out i18n/ --target-locale qps $(BOWRAIN_MOBILE_EXTRACT_SRC)
@@ -1796,7 +1800,6 @@ L10N_LOOP_LOCALE = core/i18n/catalogs/$(1).json host/i18n/catalogs/$(1).json \
 	bowrain/apps/ctrl/public/translations/$(1).json \
 	bowrain/apps/pulse/public/translations/$(1).json \
 	$(LANDING_DIR)/translations/$(1).json \
-	bowrain/mobile/i18n/$(1).json \
 	bowrain/mobile/translations/$(1).json \
 	bowrain/mailer/templates/$(1) \
 	scripts/gen-refs/nativedocs/$(1) \
@@ -1818,7 +1821,7 @@ bowrain-web-render-locations: i18n-react-build ## Record where the bowrain web a
 	cd bowrain/apps/web && vpx playwright test --config playwright.locations.config.ts
 
 bowrain-ctrl-extract: i18n-react-build ## Extract ctrl admin-app strings → bowrain/apps/ctrl/i18n/
-	cd bowrain/apps/ctrl && $(NEOKAPI_I18N_CLI) extract $(BOWRAIN_SHELL_EXTRACT_FLAGS) --warnings-json $(L10N_WARNINGS_DIR)/bowrain-ctrl.json
+	cd bowrain/apps/ctrl && $(NEOKAPI_I18N_CLI) extract $(BOWRAIN_CTRL_EXTRACT_FLAGS) --warnings-json $(L10N_WARNINGS_DIR)/bowrain-ctrl.json
 
 bowrain-pulse-extract: i18n-react-build ## Extract pulse dashboard strings → bowrain/apps/pulse/i18n/
 	cd bowrain/apps/pulse && $(NEOKAPI_I18N_CLI) extract $(BOWRAIN_SHELL_EXTRACT_FLAGS) --warnings-json $(L10N_WARNINGS_DIR)/bowrain-pulse.json
@@ -1861,7 +1864,7 @@ l10n-extract-warnings-baseline: l10n-extract ## Rewrite the extractor warning ba
 l10n-extract-globs: ## Print each extract surface as "<dir><TAB><extract flags>"
 	@printf '%s\t%s\n' '$(KAPI_DESKTOP_FRONTEND)' '$(KAPI_DESKTOP_EXTRACT_FLAGS)'
 	@printf '%s\t%s\n' '$(BOWRAIN_APP_DIR)' '$(BOWRAIN_APP_EXTRACT_FLAGS)'
-	@printf '%s\t%s\n' 'bowrain/apps/ctrl' '$(BOWRAIN_SHELL_EXTRACT_FLAGS)'
+	@printf '%s\t%s\n' 'bowrain/apps/ctrl' '$(BOWRAIN_CTRL_EXTRACT_FLAGS)'
 	@printf '%s\t%s\n' 'bowrain/apps/pulse' '$(BOWRAIN_SHELL_EXTRACT_FLAGS)'
 	@printf '%s\t%s\n' '$(EMAILS_DIR)' '$(EMAILS_EXTRACT_FLAGS)'
 	@printf '%s\t%s\n' '$(LANDING_DIR)' '$(LANDING_EXTRACT_FLAGS)'
@@ -1906,7 +1909,7 @@ bowrain-app-qps: ## Regenerate the qps dictionary of both shells of the bowrain 
 	$(call app-qps-recipe,$(BOWRAIN_APP_DIR),$(BOWRAIN_APP_EXTRACT_FLAGS),../../apps/web/public/translations ../../apps/bowrain/frontend/public/translations)
 
 bowrain-ctrl-qps: ## Regenerate the ctrl qps dictionary
-	$(call app-qps-recipe,bowrain/apps/ctrl,$(BOWRAIN_SHELL_EXTRACT_FLAGS),public/translations)
+	$(call app-qps-recipe,bowrain/apps/ctrl,$(BOWRAIN_CTRL_EXTRACT_FLAGS),public/translations)
 
 bowrain-pulse-qps: ## Regenerate the pulse qps dictionary
 	$(call app-qps-recipe,bowrain/apps/pulse,$(BOWRAIN_SHELL_EXTRACT_FLAGS),public/translations)
@@ -2034,19 +2037,35 @@ L10N_COMPILE_LANGS ?= $(L10N_LANGS)
 
 # Each locale is compiled where its catalogs are on disk, and skipped where they
 # are not: a fresh checkout has no target-locale catalogs at all, and the probe
-# exists only after l10n-pseudo has run.
+# exists only after l10n-pseudo has run. A target locale skipped on a surface is
+# named at the end, so a surface whose catalogs never arrived does not pass
+# unnoticed. The skip still succeeds: target-language drift never fails a build.
+# A catalog that fails to compile fails the target, after every surface has run,
+# so one failure does not hide another.
 l10n-compile: i18n-react-build ## Stage 3: catalogs → runtime dictionaries, embedded MO, rendered email templates
-	@for spec in $(L10N_COMPILE_TARGETS); do \
+	@missing=""; failed=""; \
+	for spec in $(L10N_COMPILE_TARGETS); do \
 		dir=$${spec%%:*}; out=$${spec#*:}; \
 		if [ -d "$$dir/i18n-qps" ]; then \
-			(cd $$dir && $(NEOKAPI_I18N_CLI) compile i18n-qps/ --out $$out) || exit 1; \
+			(cd $$dir && $(NEOKAPI_I18N_CLI) compile i18n-qps/ --out $$out) || failed="$$failed $$dir/i18n-qps"; \
 		fi; \
 		for lang in $(L10N_COMPILE_LANGS); do \
 			if [ -d "$$dir/i18n-$$lang" ]; then \
-				(cd $$dir && $(NEOKAPI_I18N_CLI) compile i18n-$$lang/ --out $$out --locale $$lang) || exit 1; \
+				(cd $$dir && $(NEOKAPI_I18N_CLI) compile i18n-$$lang/ --out $$out --locale $$lang) || failed="$$failed $$dir/i18n-$$lang"; \
+			else \
+				case " $$missing " in *" $$dir/i18n-$$lang "*) ;; *) missing="$$missing $$dir/i18n-$$lang";; esac; \
 			fi; \
 		done; \
-	done
+	done; \
+	if [ -n "$$missing" ]; then \
+		echo "l10n-compile: no catalogs, nothing compiled for:" >&2; \
+		for m in $$missing; do echo "  $$m" >&2; done; \
+	fi; \
+	if [ -n "$$failed" ]; then \
+		echo "l10n-compile: compiling failed for:" >&2; \
+		for f in $$failed; do echo "  $$f" >&2; done; \
+		exit 1; \
+	fi
 	cd $(EMAILS_DIR) && vp run build
 	@# The reference dataset in each locale: the docs site's reference pages
 	@# read packages/reference-data/data/<lang>/, derived here from the
@@ -2153,7 +2172,6 @@ L10N_REPORT_PAIRS = \
 	bowrain/apps/ctrl/public/translations/$(1).json:bowrain/apps/ctrl/public/translations/qps.json \
 	bowrain/apps/pulse/public/translations/$(1).json:bowrain/apps/pulse/public/translations/qps.json \
 	$(LANDING_DIR)/translations/$(1).json:$(LANDING_DIR)/translations/qps.json \
-	bowrain/mobile/i18n/$(1).json:bowrain/mobile/i18n/en.json \
 	bowrain/mobile/translations/$(1).json:bowrain/mobile/translations/qps.json
 
 l10n-report: app-qps ## Report per-locale coverage and placeholder parity over the loop-owned tier (never gates)

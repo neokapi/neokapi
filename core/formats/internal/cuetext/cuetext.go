@@ -320,6 +320,8 @@ func markupInText(runs []model.Run, d Dialect) (string, bool) {
 					return s, true
 				}
 			}
+		case model.RunKindPh, model.RunKindPcOpen, model.RunKindPcClose, model.RunKindSub:
+			// A code is markup by design: its bytes are written as read.
 		}
 	}
 	return "", false

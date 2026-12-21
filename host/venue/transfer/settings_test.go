@@ -34,13 +34,14 @@ func TestBuildPushContext_CarriesRecipeSettings(t *testing.T) {
 
 	t.Run("declared", func(t *testing.T) {
 		got := build(t,
-			coreproj.Defaults{TranslateAfter: "established", FrozenLanguages: []model.LocaleID{"nb"}},
+			coreproj.Defaults{TranslateAfter: "established", FrozenLanguages: []model.LocaleID{"nb"}, TargetLanguages: []model.LocaleID{"qpa", "de-de"}},
 			&bproject.ServerSpec{URL: "https://bowrain.example.com/team/proj", Converge: "manual"})
 		assert.Equal(t, venue.ProjectSettings{
 			venue.SettingConvergePolicy:  "manual",
 			venue.SettingTranslateAfter:  "established",
 			venue.SettingTermRules:       "",
 			venue.SettingFrozenLanguages: "nb",
+			venue.SettingTargetLanguages: "qpa,de-DE",
 		}, got)
 	})
 
@@ -52,6 +53,7 @@ func TestBuildPushContext_CarriesRecipeSettings(t *testing.T) {
 			venue.SettingTranslateAfter:  "written",
 			venue.SettingTermRules:       "",
 			venue.SettingFrozenLanguages: "",
+			venue.SettingTargetLanguages: "",
 		}, got)
 	})
 

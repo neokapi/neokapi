@@ -519,6 +519,8 @@ func (a *App) absorbCommittedRecord(ctx context.Context, db *projectdb.DB, proj 
 						// because reuse is only safe under the rules the answer
 						// was approved under.
 						ContextFingerprint: governingFingerprintOf(b, u.locale, reviewed, u.scope),
+						TargetKind:         targetKindOf(b, u.locale, reviewed, u.scope),
+						ItemPath:           u.sourceRel,
 					},
 				}
 				pairs[key] = p
@@ -1429,6 +1431,20 @@ func recordChainKey(b *model.Block) string { return b.ChainKey() }
 // Empty when neither carries a statement: the answer was produced under no
 // governing context, or before anything recorded one. Both are true statements
 // about the answer rather than a missing value to paper over.
+// targetKindOf is how the translation a block holds for locale was made: its
+// own origin when it carries one, else the origin the flow's write that left
+// it recorded in the block history. Empty when neither says, as for wording a
+// person wrote in a file.
+func targetKindOf(b *model.Block, locale model.LocaleID, reviewed reviewedIndex, scope string) string {
+	if kind := b.TargetOriginKind(locale); kind != "" {
+		return kind
+	}
+	if b == nil {
+		return ""
+	}
+	return reviewed.producerKind(scope, b, string(locale))
+}
+
 func governingFingerprintOf(b *model.Block, locale model.LocaleID, reviewed reviewedIndex, scope string) string {
 	if b == nil {
 		return ""

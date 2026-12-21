@@ -135,7 +135,9 @@ func (m *modelNamer) name(r Run, kind RunKind, id string) string {
 			n = m.next
 			m.pairs[id] = n
 		}
-	default:
+	case RunKindPh, RunKindSub, RunKindText, RunKindPlural, RunKindSelect:
+		// A placeholder or sub-block is numbered alone. Text, plural and
+		// select are not codes and are never named.
 		m.next++
 		n = m.next
 	}

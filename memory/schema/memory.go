@@ -188,6 +188,14 @@ var (
 			// rejected. Per origin rather than per entry, so re-absorbing under
 			// moved governance appends rather than overwrites.
 			{Name: "context_fp", SQLite: "TEXT NOT NULL DEFAULT ''", PG: "TEXT NOT NULL DEFAULT ''"},
+			// target_kind and item_path are added by a later migration (v9
+			// SQLite, v14 Postgres). target_kind is how the target this origin
+			// stands for was made, as model.Origin.Kind records it (human,
+			// agent, memory, mt, ai); item_path is the file the approved block
+			// sat in. An approval records both, so the corpus keeps them after
+			// the block they were read from is gone.
+			{Name: "target_kind", SQLite: "TEXT NOT NULL DEFAULT ''", PG: "TEXT NOT NULL DEFAULT ''"},
+			{Name: "item_path", SQLite: "TEXT NOT NULL DEFAULT ''", PG: "TEXT NOT NULL DEFAULT ''"},
 		},
 		PK:  []string{"entry_id", "ordinal"},
 		FKs: []sq.FK{{Cols: []string{"entry_id"}, RefTable: "tm_entries", RefCols: []string{"id"}, SQLiteInline: true}},
@@ -256,7 +264,7 @@ var pgFuzzyBaselineBlock = strings.NewReplacer(
 // sqliteV1Opt renders the historical v1 SQLite layout: two-tab indentation,
 // IF NOT EXISTS, aligned index names, has_codes/concept_id excluded (added by
 // later migrations).
-var sqliteV1Opt = sq.Opt{IfNotExists: true, AlignIndexes: true, Exclude: []string{"has_codes", "concept_id", "point", "unit", "context_fp", "cosmetic_key"}}
+var sqliteV1Opt = sq.Opt{IfNotExists: true, AlignIndexes: true, Exclude: []string{"has_codes", "concept_id", "point", "unit", "context_fp", "cosmetic_key", "target_kind", "item_path"}}
 
 // RenderMemorySQLiteV1 renders the v1 SQLite content memory migration body, byte-identical to
 // the historical hand-written migration.
@@ -320,6 +328,14 @@ func RenderMemorySQLiteV7() string {
 		memoryVariants.CreateIndexes(sq.SQLite, sq.Opt{IfNotExists: true}, "idx_tm_var_cosmetic_loc") + "\t\t"
 }
 
+// RenderMemorySQLiteV9 renders the v9 SQLite migration: how the target an
+// origin stands for was made, and the file the approved block sat in.
+func RenderMemorySQLiteV9() string {
+	o := sq.Opt{}
+	return "\n" + memoryEntryOrigins.AddColumn(sq.SQLite, o, "target_kind") +
+		memoryEntryOrigins.AddColumn(sq.SQLite, o, "item_path") + "\t\t"
+}
+
 // RenderMemorySQLiteV6 renders the v6 SQLite migration: a stable integer key
 // on every variant, shared as the rowid of its two FTS5 index rows.
 //
@@ -368,7 +384,7 @@ func RenderMemorySQLiteV6(tokenizer string) string {
 // partitioned by the given tenant column plus the pg_trgm/tsvector fuzzy
 // infrastructure.
 func RenderMemoryPostgresCreate(tenantColumn string) string {
-	o := sq.Opt{TenantColumn: tenantColumn, AlignIndexes: true, Exclude: []string{"has_codes", "concept_id", "point", "unit", "context_fp", "cosmetic_key"}}
+	o := sq.Opt{TenantColumn: tenantColumn, AlignIndexes: true, Exclude: []string{"has_codes", "concept_id", "point", "unit", "context_fp", "cosmetic_key", "target_kind", "item_path"}}
 	var b strings.Builder
 	b.WriteString(memoryEntries.Create(sq.Postgres, o))
 	b.WriteString(memoryEntries.CreateIndexes(sq.Postgres, o, "idx_tm_project", "idx_tm_updated", "idx_tm_stream"))
@@ -410,7 +426,7 @@ func RenderMemoryPostgresCreate(tenantColumn string) string {
 // and a baseline is re-applied by design — carrying them would mean every
 // migrate pass silently destroyed the content memory it was meant to preserve.
 func RenderMemoryPostgresBaseline(tenantColumn string) string {
-	o := sq.Opt{TenantColumn: tenantColumn, AlignIndexes: true, IfNotExists: true, Exclude: []string{"has_codes", "point", "unit", "context_fp", "cosmetic_key"}}
+	o := sq.Opt{TenantColumn: tenantColumn, AlignIndexes: true, IfNotExists: true, Exclude: []string{"has_codes", "point", "unit", "context_fp", "cosmetic_key", "target_kind", "item_path"}}
 	var b strings.Builder
 	b.WriteString(memoryEntries.Create(sq.Postgres, o))
 	b.WriteString(memoryEntries.CreateIndexes(sq.Postgres, o, "idx_tm_project", "idx_tm_updated", "idx_tm_stream"))
@@ -440,6 +456,15 @@ func RenderMemoryPostgresConceptID(tenantColumn string) string {
 	o := sq.Opt{TenantColumn: tenantColumn, IfNotExists: true}
 	return memoryEntryEntities.AddColumn(sq.Postgres, o, "concept_id") +
 		memoryEntryEntities.CreateIndexes(sq.Postgres, o, "idx_entities_concept")
+}
+
+// RenderMemoryPostgresOriginProvenance renders the Postgres migration that
+// records on each origin how its target was made and the file the approved
+// block sat in.
+func RenderMemoryPostgresOriginProvenance(tenantColumn string) string {
+	o := sq.Opt{TenantColumn: tenantColumn, IfNotExists: true}
+	return memoryEntryOrigins.AddColumn(sq.Postgres, o, "target_kind") +
+		memoryEntryOrigins.AddColumn(sq.Postgres, o, "item_path")
 }
 
 // RenderMemoryPostgresVersionChain renders the Postgres migration that lets the

@@ -23,8 +23,8 @@ func shape(runs []model.Run) string {
 			b.WriteString("[/" + r.PcClose.ID + " " + r.PcClose.Data + "]")
 		case model.RunKindPh:
 			b.WriteString("{" + r.Ph.ID + ":" + r.Ph.Data + "}")
-		default:
-			b.WriteString("?" + string(r.Kind()))
+		case model.RunKindSub, model.RunKindPlural, model.RunKindSelect:
+			b.WriteString("?" + string(r.Kind())) // no cue makes one; shown so a test sees it
 		}
 	}
 	return b.String()

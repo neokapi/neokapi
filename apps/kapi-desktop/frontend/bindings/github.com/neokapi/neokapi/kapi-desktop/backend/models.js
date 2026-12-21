@@ -7237,6 +7237,29 @@ export class OriginDTO {
              */
             this["session_id"] = undefined;
         }
+        if (/** @type {any} */(false)) {
+            /**
+             * ContextFingerprint, TargetKind and ItemPath travel both ways so that an
+             * edit which sends the origins back keeps what the store recorded.
+             * @member
+             * @type {string | undefined}
+             */
+            this["context_fingerprint"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string | undefined}
+             */
+            this["target_kind"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string | undefined}
+             */
+            this["item_path"] = undefined;
+        }
 
         Object.assign(this, $$source);
     }

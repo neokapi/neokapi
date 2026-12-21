@@ -89,10 +89,8 @@ reads. Read that note before changing a screen.
   root Makefile (`BOWRAIN_MOBILE_EXTRACT_SRC`); add a new screen there. Text
   that comes from the server (a term, a block, a collection's name) sits in
   `<Text translate="no">`, so the extractor leaves it out. The dogfood
-  recipe's `bowrain-mobile` collection writes the other languages. The app
-  reads no key catalog: `i18n/en.json` and `i18n/nb.json` stay only as a
-  collection item of that recipe until its last loop output has merged.
-  Never write a target catalog or dictionary by hand.
+  recipe's `bowrain-mobile` collection writes the other languages. Never
+  write a target catalog or dictionary by hand.
 - `e2e/`: Maestro flows, run against a development build and the local stack.
 
 ## Commands

@@ -95,6 +95,17 @@ func Materialize(ctx context.Context, r termslog.ObjectReader, w platstore.Gover
 	return out, nil
 }
 
+// Head returns the head of a project's governance writes as Materialize
+// reads it, nil when the log holds none.
+func Head(ctx context.Context, r termslog.ObjectReader, projectID string, key workspace.ProjectKey) (*projector.GovernanceHead, error) {
+	rd, err := termslog.ReadGated(ctx, r, &termslog.Gate{}, projectID, key)
+	if err != nil {
+		return nil, fmt.Errorf("read the governance of project %s: %w", projectID, err)
+	}
+	head, _, err := headOf(ctx, termslog.GatedReader(r, projectID, rd.Admitted), rd.Admitted)
+	return head, err
+}
+
 // headOf returns the head of a project's governance from the entries the
 // gate admitted, and the member who pushed it: the last governance write in
 // the order the server accepted the entries (admission.Entry.Accepted). The
