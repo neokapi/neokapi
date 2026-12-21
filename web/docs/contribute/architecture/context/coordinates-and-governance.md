@@ -208,23 +208,24 @@ for the translator, text to leave untranslated) is stated beside the content,
 at the narrowest scope that covers it:
 
 1. **On the element**, in the format's own syntax, where the format has room
-   for it: `maxwidth` and `restype` in XLIFF, `translate` and `data-i18n-note`
-   on a React element. Most kinds need no annotation: a `<button>`, an `<h2>`
+   for it: `maxwidth` and `restype` in XLIFF; `translate`, `data-i18n-note`,
+   `data-i18n-kind` and `data-i18n-max-chars` on a React element, which the
+   extractor records and the build removes. Most kinds need no annotation: a `<button>`, an `<h2>`
    or `role="tab"` states what the slot is, and the reader records it as the
    format's fact.
-2. **In the file's context file**, `<file>.kapicxt.yaml` beside the file
-   (`en.json.kapicxt.yaml`). It sets facts for the whole file, and for blocks
+2. **In the file's context file**, `<file>.kapictx.yaml` beside the file
+   (`en.json.kapictx.yaml`). It sets facts for the whole file, and for blocks
    of that file by key glob under `blocks:`.
-3. **In a folder's context file**, `.kapicxt.yaml`. It applies to every file
+3. **In a folder's context file**, `.kapictx.yaml`. It applies to every file
    in the folder and below it.
 
 ```yaml
-# src/routes/settings/.kapicxt.yaml: every file below this folder
+# src/routes/settings/.kapictx.yaml: every file below this folder
 coordinates: {product: settings}
 ```
 
 ```yaml
-# i18n/en.json.kapicxt.yaml: en.json only
+# i18n/en.json.kapictx.yaml: en.json only
 kind: body
 blocks:
   "nav.*": {kind: label, max_chars: 24}

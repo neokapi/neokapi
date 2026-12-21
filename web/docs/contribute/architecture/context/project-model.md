@@ -234,8 +234,8 @@ The other recipe key families are described in other ADs:
   [The context store and graph](context-store-and-graph.md#the-workspace-home)).
 - The recipe addresses folders and files, never blocks inside a file. A
   slot's kind, exact limits and notes are stated on the element or in a
-  context file beside the content (`.kapicxt.yaml` for a folder,
-  `<file>.kapicxt.yaml` for a file), and a recipe with a content item's
+  context file beside the content (`.kapictx.yaml` for a folder,
+  `<file>.kapictx.yaml` for a file), and a recipe with a content item's
   `blocks:` or `constraints:` fails to load
   ([Coordinates and governance](coordinates-and-governance.md#context-files)).
 - `context:` is not a recipe key. A recipe that holds it fails to load
