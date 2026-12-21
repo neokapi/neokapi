@@ -194,6 +194,8 @@ bowrain-ci.db*
 
 # Storybook
 storybook-static/
+# The lock a Storybook build (11.0.7 and later) leaves in its config directory.
+**/.storybook/storybook.lock
 
 # Playwright
 test-results/
