@@ -29,7 +29,15 @@ prune deletes the caches nobody will read:
   * the buildkit layer blobs past BUILDKIT_BUDGET_BYTES (1.5 GiB), least
     recently read first. Every image build on main writes the layers it
     changed, and a day of merges wrote more than the blobs the next builds
-    read, so the read age alone leaves the family unbounded.
+    read, so the read age alone leaves the family unbounded;
+  * every setup-kapi binary or plugin cache (`kapi-<version>-<os>-<arch>`,
+    `kapi-plugins-v2-<hash>-<os>-<arch>`) that no run has read for
+    STALE_DAYS days. Workflows pin different kapi versions and plugin sets,
+    so several of each are read at once and none supersedes another; one
+    nothing pins any more stops being read;
+  * every setup-kapi parse cache (`kapi-parse-<os>-<version>_<ref>-<job>-
+    <run id>-<attempt>`) but the newest of its ref and job. A run restores the
+    newest by prefix.
 
 The listing is read until two reads in a row agree: the same total_count and
 the same caches (id, key and size). A save or a delete that lands while the
@@ -79,6 +87,9 @@ STALE_DAYS = 3
 BUILDKIT_BUDGET_BYTES = 3 * 1024**3 // 2
 BUILDKIT_BLOB = "buildkit-blob-"
 BUILDKIT_INDEX = re.compile(r"^index-(?P<scope>.+)#(?P<n>[0-9]+)$")
+# setup-kapi's caches (neokapi/setup-kapi action.yml).
+SETUP_KAPI = re.compile(r"^kapi-(?:plugins-v2-[0-9a-f]{64}|[0-9][0-9A-Za-z.+]*(?:-[0-9A-Za-z.+]+)*?)-(?:Linux|macOS|Windows)-(?:X64|X86|ARM64|ARM)$")
+KAPI_PARSE = re.compile(r"^kapi-parse-(?P<family>.+)-(?P<run>[0-9]+)-(?P<attempt>[0-9]+)$")
 # Reads of the listing before it counts as unreadable (see stable_listing).
 LISTING_READS = 6
 
@@ -118,6 +129,29 @@ def stale_buildkit(caches: list[dict], now: datetime.datetime) -> list[dict]:
             continue
         m = BUILDKIT_INDEX.match(c["key"])
         if c["key"].startswith(BUILDKIT_BLOB) or (m and int(m.group("n")) < newest[m.group("scope")]):
+            out.append(c)
+    return out
+
+
+def stale_setup_kapi(caches: list[dict], now: datetime.datetime) -> list[dict]:
+    """The setup-kapi binary and plugin caches on main no run has read for
+    STALE_DAYS days, and every parse cache but the newest of its ref and job."""
+    cutoff = now - datetime.timedelta(days=STALE_DAYS)
+    newest: dict[str, tuple] = {}
+    for c in caches:
+        m = KAPI_PARSE.match(c["key"]) if c["ref"] == MAIN else None
+        if m:
+            order = (int(m.group("run")), int(m.group("attempt")))
+            newest[m.group("family")] = max(newest.get(m.group("family"), order), order)
+    out = []
+    for c in caches:
+        if c["ref"] != MAIN:
+            continue
+        m = KAPI_PARSE.match(c["key"])
+        if m:
+            if (int(m.group("run")), int(m.group("attempt"))) < newest[m.group("family")]:
+                out.append(c)
+        elif SETUP_KAPI.match(c["key"]) and when(c["last_accessed_at"]) < cutoff:
             out.append(c)
     return out
 
@@ -220,6 +254,8 @@ def off_main(caches: list[dict]) -> list[dict]:
 
 def family_of(key: str) -> str:
     key = re.sub(r"sha256:[0-9a-f]+", "sha256:*", key)
+    key = re.sub(r"^kapi-plugins-v2-[0-9a-f]{64}-", "kapi-plugins-v2-<hash>-", key)
+    key = re.sub(r"^(kapi-parse-.+)-[0-9]+-[0-9]+$", r"\1-<run>", key)
     key = re.sub(r"-[0-9a-f]{40}$", "-<sha>", key)
     key = re.sub(r"-[0-9a-f]{64}$", "-<hash>", key)
     return key
@@ -244,7 +280,8 @@ def doomed_by_prune(caches: list[dict], now: datetime.datetime) -> list[dict]:
     nothing is deleted."""
     readable(caches)
     seen, out = set(), []
-    for c in superseded(caches) + off_main(caches) + stale_buildkit(caches, now) + buildkit_over_budget(caches):
+    for c in (superseded(caches) + off_main(caches) + stale_buildkit(caches, now) + buildkit_over_budget(caches)
+              + stale_setup_kapi(caches, now)):
         if c["id"] not in seen:
             seen.add(c["id"])
             out.append(c)
@@ -294,7 +331,7 @@ def after_prune(caches: list[dict], now: datetime.datetime | None = None) -> lis
     judges the state prune converges on."""
     now = now or datetime.datetime.now(datetime.timezone.utc)
     doomed = {c["id"] for c in superseded(caches) + off_main(caches) + stale_buildkit(caches, now)
-              + buildkit_over_budget(caches)}
+              + buildkit_over_budget(caches) + stale_setup_kapi(caches, now)}
     return [c for c in caches if c["id"] not in doomed]
 
 
@@ -455,6 +492,32 @@ def self_test() -> int:
             failures.append(f"{name} must be unreadable, so prune deletes nothing")
         except Unreadable:
             pass
+    # setup-kapi: binaries and plugins go when unread, parse caches when a
+    # newer one of their ref and job exists.
+    plug = lambda n: "kapi-plugins-v2-" + f"{n:064x}" + "-Linux-X64"
+    kapi = [
+        c(80, "kapi-1.5.0-rc10-Linux-X64", accessed="2026-11-28T10:00:00Z"),
+        c(81, "kapi-1.5.0-rc9-Linux-X64", accessed="2026-11-20T10:00:00Z"),
+        c(82, "kapi-1.4.2-Linux-X64", accessed="2026-11-27T10:00:00Z"),
+        c(83, plug(1), accessed="2026-11-28T09:00:00Z"),
+        c(84, plug(2), accessed="2026-11-10T09:00:00Z"),
+        c(85, "kapi-parse-Linux-1.5.0-rc10_main-docs-111-1"),
+        c(86, "kapi-parse-Linux-1.5.0-rc10_main-docs-112-1"),
+        c(87, "kapi-parse-Linux-1.5.0-rc10_main-docs-112-2"),
+        c(88, "kapi-parse-Linux-1.5.0-rc10_main-site-110-1"),
+        c(89, "kapi-1.5.0-rc10-Linux-X64", ref="refs/pull/9/merge", accessed="2026-11-28T10:00:00Z"),
+        c(90, "kapi-dogfood-context-v1-" + sha(90), accessed="2026-11-01T10:00:00Z"),
+    ]
+    got = sorted(x["id"] for x in stale_setup_kapi(kapi, now))
+    if got != [81, 84, 85, 86]:
+        failures.append(f"setup-kapi prune: unread binaries and plugins and older parse caches go, want [81, 84, 85, 86], got {got}")
+    got = sorted(x["id"] for x in doomed_by_prune(kapi, now))
+    if not {81, 84, 85, 86, 89} <= set(got) or {80, 82, 83, 87, 88} & set(got):
+        failures.append(f"prune keeps the setup-kapi caches runs read and removes the rest: got {got}")
+    if family_of(plug(1)) != family_of(plug(2)) or family_of("kapi-parse-Linux-1_main-docs-111-1") != family_of(
+            "kapi-parse-Linux-1_main-docs-112-2"):
+        failures.append("report folds the setup-kapi plugin hash and parse run into one family")
+
     # The listing is read until two reads in a row agree.
     def reader(*listings):
         it = iter(listings)

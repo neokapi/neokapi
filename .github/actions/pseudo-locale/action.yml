@@ -34,6 +34,8 @@ runs:
     - name: Install kapi
       uses: neokapi/setup-kapi@v1
       with:
+        # Only main saves a cache (scripts/check-ci-caches.py).
+        save-cache: ${{ github.ref == 'refs/heads/main' }}
         version: ${{ inputs.kapi-version }}
 
     # --with-theme regenerates code.json and the theme JSON as well as the

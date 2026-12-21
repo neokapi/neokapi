@@ -40,7 +40,10 @@ saves when it is:
   * docker/build-push-action whose `cache-to` names the gha cache;
   * msys2/setup-msys2 whose `cache` is not false (it defaults to true);
   * aquasecurity/trivy-action whose `cache` is not false (it defaults to true
-    and saves the vulnerability database through actions/cache).
+    and saves the vulnerability database through actions/cache);
+  * neokapi/setup-kapi whose `save-cache` is not false or `default-branch`
+    (it defaults to true and saves the kapi binary, plugin and parse caches;
+    `default-branch` saves only on the default branch, which is main).
 
 An input or condition the guard cannot decide is an error naming the step,
 and so is a workflow on an event it does not model (merge_group,
@@ -285,6 +288,11 @@ def saves(uses: str, with_: dict, inputs: dict[str, str], where: str) -> object:
         return True if "type=gha" in outside else cts.UNKNOWN
     if name == "msys2/setup-msys2":
         return truthy_input(with_, "cache", True, inputs, where)
+    if name == "neokapi/setup-kapi":
+        value = with_.get("save-cache", True)
+        if isinstance(value, str) and value.strip() == "default-branch":
+            return False
+        return truthy_input(with_, "save-cache", True, inputs, where)
     return False
 
 
@@ -540,6 +548,20 @@ jobs:
       - name: saves when a dispatch input asks
         if: inputs.save == 'yes'
         uses: actions/cache@v6
+      - name: setup-kapi by default
+        uses: neokapi/setup-kapi@v1
+      - name: setup-kapi on main
+        uses: neokapi/setup-kapi@v1
+        with:
+          save-cache: ${{ github.ref == 'refs/heads/main' }}
+      - name: setup-kapi default-branch
+        uses: neokapi/setup-kapi@v1
+        with:
+          save-cache: default-branch
+      - name: setup-kapi restore only
+        uses: neokapi/setup-kapi@v1
+        with:
+          save-cache: "false"
   only-on-push:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
@@ -771,7 +793,10 @@ def self_test() -> int:
         problems = check(root)
         if not any("saves on any branch" in p and "by hand on a branch" in p for p in problems):
             failures.append(f"a save on a dispatched branch run must be reported; got {problems}")
-        for quiet in ("saves on main only", "push-only job", "restore only", "callee saves when its input asks"):
+        if not any("setup-kapi by default" in p and "by hand on a branch" in p for p in problems):
+            failures.append(f"setup-kapi saves by default, so it must be reported off main; got {problems}")
+        for quiet in ("saves on main only", "push-only job", "restore only", "callee saves when its input asks",
+                      "setup-kapi on main", "setup-kapi default-branch", "setup-kapi restore only"):
             if any(quiet in p for p in problems):
                 failures.append(f"{quiet!r} saves nothing off main; got {problems}")
         if not any("cache-to on any branch" in p for p in problems):
