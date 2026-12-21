@@ -31,9 +31,13 @@ prune deletes the caches nobody will read:
     changed, and a day of merges wrote more than the blobs the next builds
     read, so the read age alone leaves the family unbounded.
 
-A listing prune cannot read deletes nothing: one whose pages hold a
-different number of caches than its total_count, or a cache without an id,
-a key, a ref or a time prune can parse. It needs a token with `actions: write` and
+The listing is read until two reads in a row agree: the same total_count and
+the same caches (id, key and size). A save or a delete that lands while the
+pages are read changes total_count between pages, so a single read is often
+inconsistent while CI runs. After LISTING_READS reads without two that agree,
+the listing is unreadable. A listing prune cannot read deletes nothing: one
+that never settles, or a cache without an id, a key, a ref or a time prune
+can parse. It needs a token with `actions: write` and
 runs from main.
 
 check applies two rules and fails when either breaks.
@@ -75,6 +79,8 @@ STALE_DAYS = 3
 BUILDKIT_BUDGET_BYTES = 3 * 1024**3 // 2
 BUILDKIT_BLOB = "buildkit-blob-"
 BUILDKIT_INDEX = re.compile(r"^index-(?P<scope>.+)#(?P<n>[0-9]+)$")
+# Reads of the listing before it counts as unreadable (see stable_listing).
+LISTING_READS = 6
 
 
 class Unreadable(Exception):
@@ -155,9 +161,35 @@ def caches_from_pages(pages: list[dict]) -> list[dict]:
     return caches
 
 
+def entries(caches: list[dict]) -> list[tuple]:
+    """What two reads of the listing must agree on, besides total_count. The
+    read time is left out: every restore changes it."""
+    return sorted((c.get("id"), c.get("key"), c.get("size_in_bytes")) for c in caches)
+
+
+def stable_listing(read, reads: int = LISTING_READS) -> list[dict]:
+    """The caches of the first two reads in a row that are each consistent
+    and agree with each other. read returns the pages of one listing. Raises
+    Unreadable when no two reads in a row agree within reads reads."""
+    previous = None
+    reason = "no read"
+    for _ in range(reads):
+        try:
+            caches = caches_from_pages(read())
+        except Unreadable as err:
+            previous, reason = None, str(err)
+            continue
+        if previous is not None and entries(previous) == entries(caches):
+            return caches
+        if previous is not None:
+            reason = f"two reads in a row disagree ({len(previous)} and {len(caches)} caches)"
+        previous = caches
+    raise Unreadable(f"no two reads in a row agreed in {reads} reads; the last: {reason}")
+
+
 def list_caches(repo: str) -> list[dict]:
-    out = gh("api", "--paginate", "--slurp", f"repos/{repo}/actions/caches?per_page=100")
-    return caches_from_pages(json.loads(out))
+    return stable_listing(
+        lambda: json.loads(gh("api", "--paginate", "--slurp", f"repos/{repo}/actions/caches?per_page=100")))
 
 
 def superseded(caches: list[dict]) -> list[dict]:
@@ -291,9 +323,9 @@ def check_problems(caches: list[dict]) -> list[str]:
     return over_budget(steady) + in_flight(steady)
 
 
-def main_check(repo: str) -> int:
+def main_check(repo: str, lister=list_caches) -> int:
     try:
-        caches = list_caches(repo)
+        caches = lister(repo)
     except Unreadable as err:
         print(f"::error::ci-cache-budget: cannot read the cache listing: {err}")
         return 1
@@ -423,6 +455,43 @@ def self_test() -> int:
             failures.append(f"{name} must be unreadable, so prune deletes nothing")
         except Unreadable:
             pass
+    # The listing is read until two reads in a row agree.
+    def reader(*listings):
+        it = iter(listings)
+        return lambda: next(it)
+    moving = [page(3, 1, 2), page(4, 3, 4)]
+    if [x["id"] for x in stable_listing(reader(moving, [page(4, 1, 2), page(4, 3, 4)],
+                                               [page(4, 1, 2), page(4, 3, 4)]))] != [1, 2, 3, 4]:
+        failures.append("a read whose pages disagree, then two reads that agree, gives the agreed listing")
+    if [x["id"] for x in stable_listing(reader([page(2, 1, 2)], [page(3, 1, 2), page(3, 3)],
+                                               [page(3, 1, 2), page(3, 3)]))] != [1, 2, 3]:
+        failures.append("a listing that changed between two consistent reads is read again")
+    for name, listings in (("reads that never settle", [[page(3, 1, 2)]] * 6),
+                           ("same total_count, different caches", [[page(2, 1, 2)], [page(2, 1, 3)]] * 3),
+                           ("consistent reads that each differ", [[page(n, *range(1, n + 1))] for n in range(1, 7)]),
+                           ("one consistent read between unsettled ones",
+                            [[page(3, 1, 2)], [page(1, 1)], [page(3, 1, 2)], [page(3, 1, 2)], [page(3, 1, 2)], [page(3, 1, 2)]])):
+        try:
+            stable_listing(reader(*listings))
+            failures.append(f"{name} must be unreadable")
+        except Unreadable:
+            pass
+    over = [c(31, "go-build-x-" + sha(31), size=int(8.0 * gib)), c(32, "go-mod-Linux-" + "3" * 64, size=int(1.5 * gib))]
+    under = [c(33, "go-build-x-" + sha(33), size=int(2.0 * gib))]
+    settled = lambda caches: lambda repo: stable_listing(reader(*[[{"total_count": len(caches), "actions_caches": caches}]] * 2))
+    with open(os.devnull, "w") as quiet:
+        out, sys.stdout = sys.stdout, quiet
+        try:
+            over_rc, under_rc = main_check("r", settled(over)), main_check("r", settled(under))
+            unsettled_rc = main_check("r", lambda repo: stable_listing(reader(*[[page(3, 1, 2)]] * 6)))
+        finally:
+            sys.stdout = out
+    if over_rc != 1:
+        failures.append("check must fail a settled listing past the budget")
+    if under_rc != 0:
+        failures.append("check must pass a settled listing within the budget")
+    if unsettled_rc != 1:
+        failures.append("check must fail a listing that never settles")
     if [x["id"] for x in after_prune(blobs[:2], now)] != [50]:
         failures.append("check judges the listing after prune drops the unread blob")
     within = [c(21, "go-build-x-" + sha(21), size=int(7.0 * gib)),
