@@ -40,6 +40,13 @@ type Governance struct {
 	// Base is the id of the governance write that was the head when the
 	// author read it, "" for the first.
 	Base string `json:"base,omitempty"`
+	// Commit is the git commit the recipe was read from, "" when the write
+	// came from no commit: a recipe with changes not yet committed, a
+	// checkout outside git, or a write made on the venue. A later checkout
+	// whose history holds the commit, with the same governance in the recipe
+	// there, takes this write as one it agreed with. It is not part of the
+	// digest.
+	Commit string `json:"commit,omitempty"`
 }
 
 // Digest identifies what a governance write holds, whatever it was written

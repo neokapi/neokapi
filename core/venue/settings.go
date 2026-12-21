@@ -31,6 +31,12 @@ const (
 	// languages the venue still publishes but never drafts, normalized,
 	// sorted and joined with commas, "" when the recipe declares none.
 	SettingFrozenLanguages = "frozen_languages"
+
+	// SettingTargetLanguages is the recipe's defaults.target_languages: the
+	// languages the venue drafts, normalized and joined with commas in the
+	// recipe's order. "" when the recipe declares none, which leaves the
+	// venue's own list in force.
+	SettingTargetLanguages = "target_languages"
 )
 
 // ProjectSettings maps a recipe-owned setting key to its resolved value.
