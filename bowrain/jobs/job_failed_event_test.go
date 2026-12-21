@@ -99,6 +99,7 @@ func TestPublishJobFailedCarriesWhatTheSummonsNeeds(t *testing.T) {
 	assert.Equal(t, "nb", ev.Data["target_locale"])
 	assert.Equal(t, "user-1", ev.Data["initiator"])
 	assert.Contains(t, ev.Data["error"], "invalid api key")
+	assert.Equal(t, "false", ev.Data["error_quota"], "always present, false for no provider quota")
 }
 
 func TestPublishJobFailedOmitsUnsetFields(t *testing.T) {

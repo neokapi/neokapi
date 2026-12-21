@@ -45,9 +45,10 @@ type JobStore interface {
 	CompleteJob(ctx context.Context, id string, epoch int64) (owner bool, err error)
 	DeleteJob(ctx context.Context, id string) error
 	// SetErrorClass records whose a job's failure is (resilience.FailureClass)
-	// beside its error. The worker writes it before the write that makes the
-	// job failed, so a reader that sees the failure sees its class too.
-	SetErrorClass(ctx context.Context, id, class string) error
+	// beside its error, and whether it was a provider's used-up quota. The
+	// worker writes it before the write that makes the job failed, so a
+	// reader that sees the failure sees its class too.
+	SetErrorClass(ctx context.Context, id, class string, quota bool) error
 	// DeleteUnstartedPushJobs removes the push's jobs that never started: the
 	// queued ones, and the ones a stopped batch skipped before they ran
 	// (error 'skipped: …' with no block done). A run whose work is held calls it, so
@@ -426,6 +427,18 @@ var JobMigrations = []storage.Migration{
 			ALTER TABLE translation_jobs ADD COLUMN IF NOT EXISTS resent_at TIMESTAMPTZ;
 		`,
 	},
+	{
+		Version:     23,
+		Description: "whether a job's failure was a provider's used-up quota",
+		SQL: `
+			-- Beside error_class, which says whose account refused: TRUE when
+			-- the AI provider refused for a used-up quota, read from its typed
+			-- error (resilience.IsProviderQuota). Every row written before
+			-- this reads as no quota.
+			ALTER TABLE translation_jobs
+				ADD COLUMN IF NOT EXISTS error_quota BOOLEAN NOT NULL DEFAULT FALSE;
+		`,
+	},
 }
 
 // jobStore implements JobStore using PostgreSQL.
@@ -477,7 +490,7 @@ func (s *jobStore) GetJob(ctx context.Context, id string) (*TranslationJob, erro
 	row := s.db.QueryRowContext(ctx,
 		`SELECT id, workspace_slug, project_id, item_name, target_locale,
 				provider_config_id, model, push_id, step_id, status, progress, total_blocks, done_blocks,
-				tokens_used, error, created_at, updated_at, workspace_id, via_memory, via_ai, stream, created_by, redraft_block, redraft_edition, redraft_cleared, error_class
+				tokens_used, error, created_at, updated_at, workspace_id, via_memory, via_ai, stream, created_by, redraft_block, redraft_edition, redraft_cleared, error_class, error_quota
 		 FROM translation_jobs WHERE id = $1`, id)
 	return scanJob(row)
 }
@@ -489,7 +502,7 @@ func (s *jobStore) ListJobs(ctx context.Context, workspaceSlug string, limit int
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT id, workspace_slug, project_id, item_name, target_locale,
 				provider_config_id, model, push_id, step_id, status, progress, total_blocks, done_blocks,
-				tokens_used, error, created_at, updated_at, workspace_id, via_memory, via_ai, stream, created_by, redraft_block, redraft_edition, redraft_cleared, error_class
+				tokens_used, error, created_at, updated_at, workspace_id, via_memory, via_ai, stream, created_by, redraft_block, redraft_edition, redraft_cleared, error_class, error_quota
 		 FROM translation_jobs
 		 WHERE workspace_slug = $1
 		 ORDER BY created_at DESC
@@ -817,7 +830,7 @@ func (s *jobStore) PushParts(ctx context.Context, pushID string) (string, error)
 func (s *jobStore) CompleteJob(ctx context.Context, id string, epoch int64) (bool, error) {
 	res, err := s.db.ExecContext(ctx,
 		`UPDATE translation_jobs
-		 SET status = 'completed', error = '', error_class = '', updated_at = NOW()
+		 SET status = 'completed', error = '', error_class = '', error_quota = FALSE, updated_at = NOW()
 		 WHERE id = $1 AND status = 'processing' AND claim_epoch = $2`, id, epoch)
 	if err != nil {
 		return false, fmt.Errorf("complete job: %w", err)
@@ -861,9 +874,9 @@ func (s *jobStore) DeleteJob(ctx context.Context, id string) error {
 	return nil
 }
 
-func (s *jobStore) SetErrorClass(ctx context.Context, id, class string) error {
+func (s *jobStore) SetErrorClass(ctx context.Context, id, class string, quota bool) error {
 	if _, err := s.db.ExecContext(ctx,
-		`UPDATE translation_jobs SET error_class = $1 WHERE id = $2`, class, id); err != nil {
+		`UPDATE translation_jobs SET error_class = $1, error_quota = $2 WHERE id = $3`, class, quota, id); err != nil {
 		return fmt.Errorf("set error class: %w", err)
 	}
 	return nil
@@ -889,7 +902,7 @@ func (s *jobStore) ListJobsByPushID(ctx context.Context, pushID string) ([]*Tran
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT id, workspace_slug, project_id, item_name, target_locale,
 				provider_config_id, model, push_id, step_id, status, progress, total_blocks, done_blocks,
-				tokens_used, error, created_at, updated_at, workspace_id, via_memory, via_ai, stream, created_by, redraft_block, redraft_edition, redraft_cleared, error_class
+				tokens_used, error, created_at, updated_at, workspace_id, via_memory, via_ai, stream, created_by, redraft_block, redraft_edition, redraft_cleared, error_class, error_quota
 		 FROM translation_jobs
 		 WHERE `+pushJobsFilter+`
 		 ORDER BY created_at ASC`, pushID)
@@ -952,7 +965,7 @@ func scanJob(row *sql.Row) (*TranslationJob, error) {
 	err := row.Scan(
 		&j.ID, &j.WorkspaceSlug, &j.ProjectID, &j.ItemName, &j.TargetLocale,
 		&j.ProviderConfigID, &j.Model, &j.PushID, &j.StepID, &status, &j.Progress, &j.TotalBlocks, &j.DoneBlocks,
-		&j.TokensUsed, &j.Error, &j.CreatedAt, &j.UpdatedAt, &j.WorkspaceID, &j.ViaMemory, &j.ViaAI, &j.Stream, &j.CreatedBy, &j.RedraftBlock, &j.RedraftEdition, &j.RedraftCleared, &j.ErrorClass)
+		&j.TokensUsed, &j.Error, &j.CreatedAt, &j.UpdatedAt, &j.WorkspaceID, &j.ViaMemory, &j.ViaAI, &j.Stream, &j.CreatedBy, &j.RedraftBlock, &j.RedraftEdition, &j.RedraftCleared, &j.ErrorClass, &j.ErrorQuota)
 	if err != nil {
 		return nil, fmt.Errorf("scan job: %w", err)
 	}
@@ -969,7 +982,7 @@ func scanJobs(rows *sql.Rows) ([]*TranslationJob, error) {
 		err := rows.Scan(
 			&j.ID, &j.WorkspaceSlug, &j.ProjectID, &j.ItemName, &j.TargetLocale,
 			&j.ProviderConfigID, &j.Model, &j.PushID, &j.StepID, &status, &j.Progress, &j.TotalBlocks, &j.DoneBlocks,
-			&j.TokensUsed, &j.Error, &j.CreatedAt, &j.UpdatedAt, &j.WorkspaceID, &j.ViaMemory, &j.ViaAI, &j.Stream, &j.CreatedBy, &j.RedraftBlock, &j.RedraftEdition, &j.RedraftCleared, &j.ErrorClass)
+			&j.TokensUsed, &j.Error, &j.CreatedAt, &j.UpdatedAt, &j.WorkspaceID, &j.ViaMemory, &j.ViaAI, &j.Stream, &j.CreatedBy, &j.RedraftBlock, &j.RedraftEdition, &j.RedraftCleared, &j.ErrorClass, &j.ErrorQuota)
 		if err != nil {
 			return nil, fmt.Errorf("scan job row: %w", err)
 		}
