@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -70,10 +71,10 @@ func decisionArgs(d Decision) ([]any, error) {
 		return nil, fmt.Errorf("decision action %q: want %q or %q", d.Action, DecisionApproved, DecisionRejected)
 	}
 	if d.DecidedAt.IsZero() {
-		return nil, fmt.Errorf("decision without a time")
+		return nil, errors.New("decision without a time")
 	}
 	if d.PairHash == "" {
-		return nil, fmt.Errorf("decision without a pair hash")
+		return nil, errors.New("decision without a pair hash")
 	}
 	reasons, err := EncodeReasons(d.Reasons)
 	if err != nil {

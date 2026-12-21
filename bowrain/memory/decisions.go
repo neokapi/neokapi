@@ -2,6 +2,7 @@ package memory
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/neokapi/neokapi/bowrain/storage"
@@ -41,10 +42,10 @@ func (tm *PostgresStore) insertDecision(ctx context.Context, r storage.Runner, e
 		return false, fmt.Errorf("decision action %q: want %q or %q", d.Action, fw.DecisionApproved, fw.DecisionRejected)
 	}
 	if d.DecidedAt.IsZero() {
-		return false, fmt.Errorf("decision without a time")
+		return false, errors.New("decision without a time")
 	}
 	if d.PairHash == "" {
-		return false, fmt.Errorf("decision without a pair hash")
+		return false, errors.New("decision without a pair hash")
 	}
 	reasons, err := fw.EncodeReasons(d.Reasons)
 	if err != nil {
