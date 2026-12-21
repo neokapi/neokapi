@@ -184,7 +184,7 @@ Requires authentication (run 'kapi auth login' first).`,
 		req.Header.Set("Authorization", "Bearer "+stored.AccessToken)
 		req.Header.Set("Content-Type", "application/json")
 
-		resp, err := http.DefaultClient.Do(req)
+		resp, err := apiclient.PinnedHTTPClient(30 * time.Second).Do(req)
 		if err != nil {
 			return fmt.Errorf("claim request: %w", err)
 		}

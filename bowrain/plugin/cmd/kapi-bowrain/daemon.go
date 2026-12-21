@@ -195,6 +195,10 @@ type projectEntry struct {
 	// the server returns connErr (serverConnector) and Status lists it.
 	connErr error
 
+	// closed is set, under mu, when the entry is dropped for a reload
+	// (adoptIdentity). A request that finds it set loads the project again.
+	closed bool
+
 	// mu gives the connector to one request at a time. Each request sets the
 	// stream it acts on before it reads or writes anything kept per stream.
 	mu sync.Mutex
@@ -325,11 +329,17 @@ func (d *daemonService) projectFor(ctx context.Context, root string) (*projectEn
 // switch in the checkout, so the stream is resolved on every request rather
 // than once when the project loads. release returns the connector.
 func (d *daemonService) acquire(ctx context.Context, root, stream string) (req *projectRequest, release func(), err error) {
-	entry, err := d.projectFor(ctx, root)
-	if err != nil {
-		return nil, nil, err
+	var entry *projectEntry
+	for {
+		if entry, err = d.projectFor(ctx, root); err != nil {
+			return nil, nil, err
+		}
+		entry.mu.Lock()
+		if !entry.closed {
+			break
+		}
+		entry.mu.Unlock()
 	}
-	entry.mu.Lock()
 	req = &projectRequest{projectEntry: entry}
 	resolved, err := source.ResolveStream(entry.project.Root, stream, source.StreamOf(entry.project.Recipe))
 	if err != nil {
@@ -338,6 +348,40 @@ func (d *daemonService) acquire(ctx context.Context, root, stream string) (req *
 		entry.connector.SetStream(resolved)
 	}
 	return req, entry.mu.Unlock, nil
+}
+
+// adoptIdentity gives a recipe with no id: the identity of the server project
+// it names (commands.AdoptServerIdentity), for a push or pull that exchanges
+// context with the server, and returns what it reported. The checkout is bound
+// to its key when it opens, so a project loaded before the recipe took the id
+// is dropped and loads again on its next request. Routes that only read
+// (Status, ListFiles, a pull from a bundle, a dry run) never call it.
+func (d *daemonService) adoptIdentity(ctx context.Context, root string) (string, error) {
+	abs, err := filepath.Abs(root)
+	if err != nil {
+		return "", fmt.Errorf("absolute path: %w", err)
+	}
+	var out bytes.Buffer
+	wrote, err := commands.AdoptServerIdentity(ctx, &out, abs)
+	if err != nil || !wrote {
+		return out.String(), err
+	}
+	d.mu.Lock()
+	entry, ok := d.projects[abs]
+	delete(d.projects, abs)
+	d.mu.Unlock()
+	if ok {
+		entry.mu.Lock()
+		entry.closed = true
+		if entry.connector != nil {
+			_ = entry.connector.Close()
+		}
+		entry.mu.Unlock()
+		if err := app.CloseProjectDB(abs); err != nil {
+			return out.String(), err
+		}
+	}
+	return out.String(), nil
 }
 
 // serverConnector is the request's connector for a route that needs the
@@ -434,6 +478,13 @@ func (d *daemonService) Push(ctx context.Context, req *pb.PushRequest) (*pb.Push
 	if req.GetProject() == nil {
 		return nil, errors.New("project ref required")
 	}
+	var adopted string
+	if !req.GetDryRun() && !req.GetPreview() {
+		var err error
+		if adopted, err = d.adoptIdentity(ctx, req.GetProject().GetRoot()); err != nil {
+			return nil, err
+		}
+	}
 	entry, release, err := d.acquire(ctx, req.GetProject().GetRoot(), req.GetStream())
 	if err != nil {
 		return nil, err
@@ -454,6 +505,7 @@ func (d *daemonService) Push(ctx context.Context, req *pb.PushRequest) (*pb.Push
 	// has no terminal, so what it prints, the automations and the flows they
 	// run included, travels back as the report for `kapi push` to print.
 	var printed bytes.Buffer
+	printed.WriteString(adopted)
 	cmd := &cobra.Command{Use: "push"}
 	cmd.SetContext(ctx)
 	cmd.SetOut(&printed)
@@ -514,6 +566,11 @@ func (d *daemonService) Pull(ctx context.Context, req *pb.PullRequest) (*pb.Pull
 	d.touch()
 	if req.GetProject() == nil {
 		return nil, errors.New("project ref required")
+	}
+	if req.GetBundle() == "" && !req.GetDryRun() {
+		if _, err := d.adoptIdentity(ctx, req.GetProject().GetRoot()); err != nil {
+			return nil, err
+		}
 	}
 	entry, release, err := d.acquire(ctx, req.GetProject().GetRoot(), req.GetStream())
 	if err != nil {

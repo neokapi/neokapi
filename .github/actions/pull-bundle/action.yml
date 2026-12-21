@@ -14,6 +14,13 @@ inputs:
   cdn-url:
     description: Public base URL the bundles are published under (the repository's DOCS_CDN_URL).
     required: true
+  collections:
+    description: >-
+      Recipe collections to write, comma-separated. Empty writes every
+      collection. A site names the collections it builds, so the pull reads
+      none of the others, such as app catalogs the build does not generate.
+    required: false
+    default: ""
   project-path:
     description: >-
       Where the project's bundles sit under cdn-url: content/<workspace id>/<project id>.
@@ -76,10 +83,19 @@ runs:
         KAPI_PLUGINS_DIR_ONLY: "1"
         KAPI_TELEMETRY: "0"
         LOCALES: ${{ inputs.locales }}
+        COLLECTIONS: ${{ inputs.collections }}
       run: |
         set -euo pipefail
         out="$RUNNER_TEMP/kapi-pull-bundle.json"
-        bin/kapi pull --bundle latest --stream main --locale "$LOCALES" --json > "$out"
+        args=()
+        IFS=',' read -ra names <<< "$COLLECTIONS"
+        for name in "${names[@]}"; do
+          name="${name//[[:space:]]/}"
+          if [ -n "$name" ]; then
+            args+=(--collection "$name")
+          fi
+        done
+        bin/kapi pull --bundle latest --stream main --locale "$LOCALES" "${args[@]}" --json > "$out"
         level="$(jq -r '.level // ""' "$out")"
         echo "level=${level}" >> "$GITHUB_OUTPUT"
         jq -r 'def plain: tostring | gsub("[[:cntrl:]`]"; " ") | .[0:200];

@@ -493,7 +493,7 @@ func (c *Client) streamOnce(ctx context.Context, runID, lastID string, onEvent f
 	}
 	c.ApplyAuth(req)
 
-	streamClient := &http.Client{} // no timeout: SSE is long-lived, ctx cancels it
+	streamClient := PinnedHTTPClient(0) // no timeout: SSE is long-lived, ctx cancels it
 	resp, err := streamClient.Do(req)
 	if err != nil {
 		// A transport error mid-run is a droppable connection, not a hard

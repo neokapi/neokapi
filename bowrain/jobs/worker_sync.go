@@ -659,19 +659,21 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 
 	// The corpus follows the decisions, once they have committed: approvals
 	// promote their wording into the content memory, rejections evict it. The
-	// content memory is a different store, so it cannot join the transition.
-	// It runs after it for that reason, and takes the full decision set for
-	// the same reason. Promotion is
-	// idempotent, and a replay must be able to heal a memory that was reset
-	// independently of the ledger.
+	// content memory is a different store, so it cannot join the transition,
+	// and it runs after it. It takes the decisions the ledger took
+	// (vetDecisions): a verdict the review gate refused is a basis there and
+	// moves no wording, and an accepted one names the pusher, never a decider
+	// the payload claims. A decision the ledger already held passes the gate,
+	// so a push that re-sends it heals a memory reset apart from the ledger.
+	vetted := outcome.vetted
 	pm, promotable := seedMemory.(PromotionMemory)
-	if len(decisions) > 0 && seedMemory != nil && !promotable {
+	if len(vetted) > 0 && seedMemory != nil && !promotable {
 		slog.WarnContext(ctx, "memory promotion skipped: the workspace memory cannot record an approval as one writer among others",
 			"project", projectID)
 	}
-	if len(decisions) > 0 && promotable {
+	if len(vetted) > 0 && promotable {
 		if promotedN, evictedN := PromoteDecisionsToMemory(ctx, deps.ContentStore, pm,
-			projectID, stream, sourceLocale, decisions); promotedN+evictedN > 0 {
+			projectID, stream, sourceLocale, vetted); promotedN+evictedN > 0 {
 			emitLog(deps, job.StepID, "info",
 				fmt.Sprintf("Content memory followed the decisions: %d promoted, %d evicted", promotedN, evictedN), nil)
 		}

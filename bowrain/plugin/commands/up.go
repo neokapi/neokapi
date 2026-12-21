@@ -81,6 +81,11 @@ func runUp(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
+	if !flagBool(cmd, "plan") {
+		if _, err := AdoptServerIdentity(cmd.Context(), cmd.OutOrStdout(), projectPath); err != nil {
+			return err
+		}
+	}
 	proj, err := project.Load(projectPath)
 	if err != nil {
 		return fmt.Errorf("load project: %w", err)
