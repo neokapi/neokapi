@@ -45,6 +45,8 @@ jobs:
       - name: Install kapi and the bowrain plugin
         uses: neokapi/setup-kapi@v1
         with:
+          # Only main saves a cache (scripts/check-ci-caches.py).
+          save-cache: ${{ github.ref == 'refs/heads/main' }}
           version: 1.5.0-rc10
           plugins: bowrain@1.5.0-rc10
           auth-token: ${{ secrets.BOWRAIN_AUTH_TOKEN }}
