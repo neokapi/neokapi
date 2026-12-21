@@ -90,17 +90,29 @@ func newRecorderFixture(t *testing.T) *recorderFixture {
 // decider, time, note and agent host the payload claims.
 func (f *recorderFixture) push(t *testing.T, pusher, by, at, note, reason, host string) {
 	t.Helper()
-	f.pushVerdict(t, "approved", "established", pusher, by, at, note, reason, host)
+	f.send(t, sentVerdict{state: "approved", status: "established", pusher: pusher,
+		by: by, at: at, note: note, reason: reason, host: host})
 }
 
-// pushVerdict sends one verdict of the French translation as pusher.
-func (f *recorderFixture) pushVerdict(t *testing.T, state, status, pusher, by, at, note, reason, host string) {
+// sentVerdict is one verdict of the French translation as a push carries it,
+// and the pusher who sends it.
+type sentVerdict struct {
+	state, status, pusher      string
+	by, at, note, reason, host string
+	fingerprint, assignee      string
+	parked                     bool
+	// noReview pushes without review permission.
+	noReview bool
+}
+
+func (f *recorderFixture) send(t *testing.T, v sentVerdict) {
 	t.Helper()
 	approval, err := json.Marshal([]map[string]any{{
 		"item": "en.json", "unit": "u1", "variant": "fr",
-		"status": status, "revision": frRevision("Bonjour"),
-		"reviewState": state, "by": by, "at": at,
-		"note": note, "reasons": []string{reason}, "agent_host": host,
+		"status": v.status, "revision": frRevision("Bonjour"),
+		"reviewState": v.state, "by": v.by, "at": v.at,
+		"note": v.note, "reasons": []string{v.reason}, "agent_host": v.host,
+		"governingFingerprint": v.fingerprint, "parked": v.parked, "assignee": v.assignee,
 	}})
 	require.NoError(t, err)
 	f.pushes++
@@ -108,7 +120,7 @@ func (f *recorderFixture) pushVerdict(t *testing.T, state, status, pusher, by, a
 	job := uploadPush(t, f.deps, "job-recorder-"+string(rune('a'+f.pushes)), f.projectID, nil, with(
 		declaring([]string{"**"}, treeOf(map[string][]*pb.SyncBlock{"en.json": declared})),
 		map[string]any{
-			"actor_id": pusher, "actor_review": PushReviewReach{Review: true},
+			"actor_id": v.pusher, "actor_review": PushReviewReach{Review: !v.noReview},
 			"decisions": json.RawMessage(approval),
 		}))
 	require.NoError(t, ProcessSyncPushJobForTest(t.Context(), f.deps, job.ID))
@@ -145,51 +157,82 @@ func TestAPushRecordsTheVenuesTimeOnTheDecisionHistory(t *testing.T) {
 	require.Len(t, got, 1)
 	assert.True(t, got[0].DecidedAt.Equal(fwmemory.DecisionTime(stamped)),
 		"the history's time is the venue's stamp %s, not the payload's; got %s", held.VerdictAt, got[0].DecidedAt)
+	entries, err := f.tm.Entries(t.Context())
+	require.NoError(t, err)
+	require.Len(t, entries[0].Origins, 1)
+	ref, err := time.Parse(time.RFC3339Nano, entries[0].Origins[0].Reference)
+	require.NoError(t, err, "the origin's reference is a time")
+	assert.True(t, ref.Equal(stamped), "the origin's reference is the venue's stamp %s, not the payload's; got %s", held.VerdictAt, entries[0].Origins[0].Reference)
 }
 
 // A verdict the ledger already holds, pushed again by someone else with
-// another decider, time, note, reasons and agent host, is not a second
-// decision: the ledger keeps every field of its record, and the history keeps
-// the one row the first push gave it, attributed as the ledger attributes it.
+// another decider, time, note, reasons, agent host and governing context, is
+// not a second decision: the ledger keeps every field of its record, and the
+// history keeps the one row the first push gave it. The parking and the
+// assignee stay the ledger's against a pusher who may not review the language,
+// and follow one who may.
 func TestARepushedVerdictKeepsTheLedgersAttribution(t *testing.T) {
 	f := newRecorderFixture(t)
-	f.push(t, "u-pusher", "ana", "2026-12-20T10:00:00Z", "looks right", "tone", "claude-code")
-	first := f.ledger(t)
-
-	f.push(t, "u-other", "mallory", "2030-01-01T00:00:00Z", "rewritten note", "meaning", "other-host")
-
-	again := f.ledger(t)
-	assert.Equal(t, first.DecidedBy, again.DecidedBy)
-	assert.Equal(t, first.DecidedAt, again.DecidedAt)
-	assert.Equal(t, first.Note, again.Note, "the note stays the one the decider wrote")
-	assert.Equal(t, first.Reasons, again.Reasons)
-	assert.Equal(t, first.AgentHost, again.AgentHost)
-	assert.Equal(t, first.VerdictAt, again.VerdictAt)
+	first := checkRepushKeepsTheLedger(t, f, "approved", "established")
 
 	got := f.history(t)
 	require.Len(t, got, 1, "a re-sent verdict adds no history")
 	assert.Equal(t, "u-pusher", got[0].DecidedBy)
 	assert.Equal(t, "u-pusher", got[0].RecordedBy)
-	assert.Equal(t, "looks right", got[0].Note)
+	assert.Equal(t, first.Note, got[0].Note)
 	assert.Equal(t, []string{"tone"}, got[0].Reasons)
 }
 
-// A rejection the ledger already holds, pushed again with another note,
-// reasons and agent host, keeps the ledger's record as it stood.
+// A rejection the ledger already holds, pushed again, keeps the ledger's
+// record the same way.
 func TestARepushedRejectionKeepsTheLedgersAttribution(t *testing.T) {
 	f := newRecorderFixture(t)
-	f.pushVerdict(t, "rejected", "translated", "u-pusher", "ana", "2026-12-20T10:00:00Z", "too formal", "tone", "claude-code")
-	first := f.ledger(t)
+	first := checkRepushKeepsTheLedger(t, f, "rejected", "translated")
 	require.Equal(t, venue.ReviewStateRejected, first.ReviewState)
+}
 
-	f.pushVerdict(t, "rejected", "translated", "u-other", "mallory", "2030-01-01T00:00:00Z", "rewritten note", "meaning", "other-host")
+// checkRepushKeepsTheLedger records a verdict, sends it again three ways and
+// checks what the ledger keeps each time. It returns the first record.
+func checkRepushKeepsTheLedger(t *testing.T, f *recorderFixture, state, status string) venue.UnitDecision {
+	t.Helper()
+	f.send(t, sentVerdict{state: state, status: status, pusher: "u-pusher",
+		by: "ana", at: "2026-12-20T10:00:00Z", note: "looks right", reason: "tone", host: "claude-code",
+		fingerprint: "fp-first", assignee: "ana"})
+	first := f.ledger(t)
+	require.Equal(t, "fp-first", first.GoverningFingerprint)
+	require.Equal(t, "ana", first.Assignee)
+	require.False(t, first.Parked)
 
+	kept := func(again venue.UnitDecision) {
+		t.Helper()
+		assert.Equal(t, first.DecidedBy, again.DecidedBy)
+		assert.Equal(t, first.DecidedAt, again.DecidedAt)
+		assert.Equal(t, first.Note, again.Note, "the note stays the one the decider wrote")
+		assert.Equal(t, first.Reasons, again.Reasons)
+		assert.Equal(t, first.AgentHost, again.AgentHost)
+		assert.Equal(t, first.GoverningFingerprint, again.GoverningFingerprint, "the context it was judged under stays")
+		assert.Equal(t, first.VerdictAt, again.VerdictAt)
+	}
+	changed := sentVerdict{state: state, status: status,
+		by: "mallory", at: "2030-01-01T00:00:00Z", note: "rewritten note", reason: "meaning", host: "other-host",
+		fingerprint: "fp-other", assignee: "mallory", parked: true}
+
+	// Someone who may not review French.
+	changed.pusher, changed.noReview = "u-other", true
+	f.send(t, changed)
 	again := f.ledger(t)
-	assert.Equal(t, first.DecidedBy, again.DecidedBy)
-	assert.Equal(t, first.DecidedAt, again.DecidedAt)
-	assert.Equal(t, first.Note, again.Note, "the note stays the one the decider wrote")
-	assert.Equal(t, first.Reasons, again.Reasons)
-	assert.Equal(t, first.AgentHost, again.AgentHost)
+	kept(again)
+	assert.False(t, again.Parked, "the parking is a reviewer's to change")
+	assert.Equal(t, "ana", again.Assignee, "the assignee is a reviewer's to change")
+
+	// A reviewer of French.
+	changed.pusher, changed.noReview = "u-reviewer", false
+	f.send(t, changed)
+	again = f.ledger(t)
+	kept(again)
+	assert.True(t, again.Parked, "a reviewer parks it")
+	assert.Equal(t, "mallory", again.Assignee, "a reviewer assigns it")
+	return first
 }
 
 // A re-sent verdict on a ledger record the venue holds no verdict time for

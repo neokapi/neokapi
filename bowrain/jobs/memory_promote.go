@@ -193,9 +193,11 @@ func PromoteDecisionsToMemory(
 				Unit:  sb.Block.ChainKey(),
 				Point: point,
 				Origins: []memory.Origin{{
-					Source:    promotionOrigin,
-					Key:       approvalOriginKeys(d.Unit, variant)[0],
-					Reference: d.DecidedAt,
+					Source: promotionOrigin,
+					Key:    approvalOriginKeys(d.Unit, variant)[0],
+					// When the venue recorded the verdict: the time a
+					// decider claims never reaches the memory.
+					Reference: verdictTime(d, now).Format(time.RFC3339Nano),
 					AddedAt:   now,
 					AddedBy:   d.DecidedBy,
 					// The context the approval was made under, so the corpus
@@ -271,17 +273,21 @@ func RecordHistoryFor(keep func(venue.UnitDecision) bool) PromoteOption {
 	return func(c *promoteConfig) { c.history = keep }
 }
 
+// verdictTime is when the venue recorded d's verdict (VerdictAt), or now for
+// a record it holds no time for. A decider's own claim of the time
+// (DecidedAt) is never stored in the memory.
+func verdictTime(d venue.UnitDecision, now time.Time) time.Time {
+	if at, err := time.Parse(time.RFC3339Nano, d.VerdictAt); err == nil && d.VerdictAt != "" {
+		return at.UTC()
+	}
+	return now.UTC()
+}
+
 // recordDecision appends d to the review history of the pair entryID names.
 // The history is the record of the verdict, so a failure to write it is
 // logged and does not hold back the promotion or the eviction.
 func recordDecision(ctx context.Context, tm PromotionMemory, entryID, pairHash, projectID, itemName string, locale model.LocaleID, d venue.UnitDecision, now time.Time) {
-	// The time is the venue's: when the ledger recorded the verdict, or now
-	// for a record it holds no time for. A decider's own claim of the time
-	// is never stored.
-	at, err := time.Parse(time.RFC3339Nano, d.VerdictAt)
-	if err != nil || d.VerdictAt == "" {
-		at = now
-	}
+	at := verdictTime(d, now)
 	action := memory.DecisionApproved
 	if d.ReviewState == venue.ReviewStateRejected {
 		action = memory.DecisionRejected
