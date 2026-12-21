@@ -1285,7 +1285,7 @@ func (g *pushGovernor) vetDecisions(held []venue.UnitDecision, decisions []venue
 			// Already held. Keep the ledger's attribution: the platform
 			// recorded who decided, when and why, and a re-push is not a
 			// second decision.
-			named = withLedgerAttribution(named, prior)
+			named = g.withLedgerAttribution(named, prior)
 			out = append(out, named)
 			continue
 		}
@@ -1367,7 +1367,7 @@ func (g *pushGovernor) attributeRejections(ledger map[unitVariantRef]venue.UnitD
 			continue
 		}
 		if prior, ok := ledger[unitVariantRef{item: d.ItemName, unit: d.Unit, variant: d.Variant}]; ok && sameVerdict(prior, d) {
-			decisions[i] = withLedgerAttribution(d, prior)
+			decisions[i] = g.withLedgerAttribution(d, prior)
 			continue
 		}
 		decisions[i].DecidedBy = g.actor
@@ -1376,13 +1376,25 @@ func (g *pushGovernor) attributeRejections(ledger map[unitVariantRef]venue.UnitD
 }
 
 // withLedgerAttribution is d with the attribution the ledger holds for the
-// same verdict (prior): who decided, when, the note, the reasons and the agent
-// host. A producer re-sending a verdict carries whatever it holds for these,
-// and none of it is a new decision.
-func withLedgerAttribution(d, prior venue.UnitDecision) venue.UnitDecision {
+// same verdict (prior): who decided, when, the note, the reasons, the agent
+// host and the governing context it was judged under. A producer re-sending a
+// verdict carries whatever it holds for these, and none of it is a new
+// decision. The parking and the assignee are the ledger's too, unless the
+// pusher may review the language: those are a reviewer's to change.
+func (g *pushGovernor) withLedgerAttribution(d, prior venue.UnitDecision) venue.UnitDecision {
 	d.DecidedBy, d.DecidedAt = prior.DecidedBy, prior.DecidedAt
 	d.Note, d.Reasons, d.AgentHost = prior.Note, slices.Clone(prior.Reasons), prior.AgentHost
+	d.GoverningFingerprint = prior.GoverningFingerprint
+	if !g.reviews(decisionLocale(d)) {
+		d.Parked, d.Assignee = prior.Parked, prior.Assignee
+	}
 	return d
+}
+
+// reviews reports whether the pusher holds review permission for locale. A
+// token reviews nothing.
+func (g *pushGovernor) reviews(locale string) bool {
+	return g != nil && locale != "" && !g.viaToken && g.permits.Allows(locale)
 }
 
 // namePairing fills what a verdict leaves out of its pairing with what it
