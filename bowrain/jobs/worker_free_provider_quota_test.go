@@ -11,10 +11,12 @@ import (
 
 	"github.com/neokapi/neokapi/bowrain/billing"
 	"github.com/neokapi/neokapi/bowrain/core/store"
+	sqlmemory "github.com/neokapi/neokapi/bowrain/memory"
 	"github.com/neokapi/neokapi/bowrain/resilience"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/testutil/meteredai"
 	"github.com/neokapi/neokapi/core/model"
+	fwmemory "github.com/neokapi/neokapi/memory"
 	aiprovider "github.com/neokapi/neokapi/providers/ai"
 )
 
@@ -131,6 +133,58 @@ func TestWorkerQuota_MeteredProviderIsRefusedWhenTheQuotaIsSpent(t *testing.T) {
 	assert.False(t, got.ErrorQuota, "the server's own limit is no provider quota")
 	assert.Equal(t, resilience.ReasonUsageLimit, resilience.PublicReason(resilience.FailureClass(got.ErrorClass), got.Error))
 	assert.Zero(t, translatedBlocks(t, f, "fr"), "a refused job drafts nothing")
+}
+
+// Over a spent quota, a job on a billed provider still delivers what content
+// memory holds: the block memory covers is translated and counted as
+// recycled, and the job stops before its AI step with the usage limit, so the
+// block memory does not cover stays owed.
+func TestWorkerQuota_SpentQuotaStillRecyclesFromMemory(t *testing.T) {
+	f := newBillingWorkerFixture(t)
+	ctx := t.Context()
+	const (
+		wsID   = "ws-recycle"
+		wsSlug = "recycle"
+		limit  = 1_000
+	)
+	spendQuota(t, f, wsSlug, limit)
+	f.deps.ProviderStore = &fakeProviderResolver{cfg: bstore.ProviderConfig{
+		ID: "cfg-metered", Type: string(meteredai.Provider),
+	}}
+	tm, err := sqlmemory.NewPostgresStoreFromDB(f.db, wsSlug)
+	require.NoError(t, err)
+	require.NoError(t, tm.Add(ctx, fwmemory.Entry{
+		ID: "e-hello",
+		Variants: map[model.LocaleID][]model.Run{
+			"en": {{Text: &model.TextRun{Text: "Hello world"}}},
+			"fr": {{Text: &model.TextRun{Text: "Bonjour le monde"}}},
+		},
+		HintSrcLang: "en",
+	}))
+	f.deps.MemoryResolver = MemoryResolverFunc(func(slug string) (fwmemory.Store, error) {
+		return sqlmemory.NewPostgresStoreFromDB(f.db, slug)
+	})
+
+	job := &TranslationJob{
+		ID:               "job-recycle",
+		WorkspaceSlug:    wsSlug,
+		WorkspaceID:      wsID,
+		ProjectID:        f.projectID,
+		ItemName:         "en.json",
+		TargetLocale:     "fr",
+		ProviderConfigID: "cfg-metered",
+		Status:           StatusQueued,
+	}
+	require.NoError(t, f.deps.JobStore.CreateJob(ctx, job))
+	require.ErrorIs(t, processJobWithDeps(ctx, f.deps, job.ID), resilience.ErrUsageLimit)
+
+	got, err := f.deps.JobStore.GetJob(ctx, job.ID)
+	require.NoError(t, err)
+	assert.Equal(t, StatusFailed, got.Status)
+	assert.Equal(t, string(resilience.FailureUsageLimit), got.ErrorClass)
+	assert.Equal(t, 1, got.ViaMemory, "the block content memory covers is recycled")
+	assert.Zero(t, got.ViaAI, "nothing is sent to the AI service")
+	assert.Equal(t, 1, translatedBlocks(t, f, "fr"), "only the recycled block is translated")
 }
 
 // With quota to spare, the same split holds for what is counted: a metered

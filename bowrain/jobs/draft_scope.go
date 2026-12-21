@@ -16,7 +16,7 @@ import (
 //
 //   - A scope (project, stream, item, language) has at most one queued draft
 //     job. A new request joins it, and the newest request's push, step,
-//     provider and model win (QueueDraftJob).
+//     provider, model and recycle_only win (QueueDraftJob).
 //   - Two jobs of one scope never translate at once: a claim waits while
 //     another of the scope is processing (ClaimJob).
 //   - A job sent back to the queue while a newer job of its scope is queued
@@ -68,7 +68,7 @@ func (s *jobStore) QueueDraftJob(ctx context.Context, job *TranslationJob) (bool
 	err = tx.QueryRowContext(ctx,
 		`UPDATE translation_jobs
 		 SET push_id = $5, step_id = $6, provider_config_id = $7, model = $8,
-		     workspace_slug = $9, workspace_id = $10, created_by = $11, updated_at = NOW()
+		     workspace_slug = $9, workspace_id = $10, created_by = $11, recycle_only = $12, updated_at = NOW()
 		 WHERE id = (SELECT id FROM translation_jobs
 		             WHERE project_id = $1 AND item_name = $3 AND target_locale = $4
 		               AND COALESCE(NULLIF(stream, ''), 'main') = $2
@@ -77,7 +77,7 @@ func (s *jobStore) QueueDraftJob(ctx context.Context, job *TranslationJob) (bool
 		 RETURNING id`,
 		job.ProjectID, streamOrMain(job.Stream), job.ItemName, job.TargetLocale,
 		job.PushID, job.StepID, job.ProviderConfigID, job.Model,
-		job.WorkspaceSlug, job.WorkspaceID, job.CreatedBy).Scan(&joinedID)
+		job.WorkspaceSlug, job.WorkspaceID, job.CreatedBy, job.RecycleOnly).Scan(&joinedID)
 	switch {
 	case err == nil:
 		if err := tx.Commit(); err != nil {

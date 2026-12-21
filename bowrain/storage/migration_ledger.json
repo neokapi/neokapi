@@ -129,6 +129,11 @@
       "description": "whether a job's failure was a provider's used-up quota",
       "identity": "4c399dd6b727809d3b24870b0ccd5f85",
       "names": ["whether a job's failure was a provider's used-up quota"]
+    },
+    "24": {
+      "description": "whether a job only recycles from content memory",
+      "identity": "d5032386fed49a90de17c4201a1f4d31",
+      "names": ["whether a job only recycles from content memory"]
     }
   },
   "knowledge_schema_migrations": {

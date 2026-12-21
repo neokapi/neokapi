@@ -44,14 +44,16 @@ func (q *switchQuota) GetUsageSummary(context.Context, string) (*jobs.UsageSumma
 	return &jobs.UsageSummary{}, nil
 }
 
-// jobsOf counts the translation jobs queued for the project.
+// jobsOf counts the drafting jobs queued for the project. A recycle-only
+// job, which a gate that holds the work queues for content memory and which
+// calls no provider, is not one.
 func (h *outageHarness) jobsOf(projectID string) int {
 	h.t.Helper()
 	all, err := h.jobs.ListJobs(h.t.Context(), "_anon", 200)
 	require.NoError(h.t, err)
 	n := 0
 	for _, j := range all {
-		if j.ProjectID == projectID {
+		if j.ProjectID == projectID && !j.RecycleOnly {
 			n++
 		}
 	}
@@ -75,7 +77,7 @@ func TestHold_CreditsHoldWorkUntilTheWorkspaceHasCredits(t *testing.T) {
 	assert.Equal(t, bstore.ConvergenceRunParked, r.State)
 	assert.Equal(t, StallNeedsCredits, r.StallReason)
 	assert.ElementsMatch(t, []string{"a.json/fr", "b.json/fr"}, h.held(p, StallNeedsCredits))
-	assert.Zero(t, h.jobsOf(p), "no job is queued while the work is held")
+	assert.Zero(t, h.jobsOf(p), "no drafting job is queued while the work is held")
 	assert.Equal(t, calls, theOutageFake.total(), "nothing reaches the AI service")
 	streams, err := unreadStreams(ctx, h.runs, p)
 	require.NoError(t, err)

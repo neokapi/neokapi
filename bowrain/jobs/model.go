@@ -68,9 +68,14 @@ type TranslationJob struct {
 	// ErrorQuota says the failure was an AI provider refusing for a used-up
 	// quota (resilience.IsProviderQuota), recorded beside ErrorClass, which
 	// says whose account it was.
-	ErrorQuota bool      `json:"error_quota,omitempty"`
-	CreatedAt  time.Time `json:"created_at"`
-	UpdatedAt  time.Time `json:"updated_at"`
+	ErrorQuota bool `json:"error_quota,omitempty"`
+	// RecycleOnly makes the job recycle what content memory holds and call no
+	// provider, as an overlay's job does. The server queues one when an AI
+	// budget gate refuses drafting, so the work it holds is only what memory
+	// could not answer.
+	RecycleOnly bool      `json:"recycle_only,omitempty"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
 }
 
 // IsPlatformProvider returns true if the job should use the platform-provided

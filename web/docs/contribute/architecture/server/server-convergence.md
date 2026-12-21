@@ -212,6 +212,17 @@ workspace's usage limit and credits give `quota_exceeded` and
 the work is held until its release. The server returns
 503 with `Retry-After` to any request that needs the provider.
 
+Before work is held on an AI budget (`ai_unavailable`, `needs_credits`,
+`quota_exceeded` or `provider_quota`), content memory answers what it can.
+Only exact and cosmetic matches are used, as in every recycle. Recycling calls
+no provider, records no AI usage and is charged no credits. When a gate
+refuses drafting before any job is queued, the server queues recycle-only
+jobs for the refused items and waits for them. When a job is refused during
+a run, each job of the push has already recycled before its AI step. In both
+cases the server holds only the items content memory did not finish, so the
+held count is what still needs a draft. When content memory finishes every
+item, nothing is held and the run continues.
+
 A held stream never fails a build. Its languages with outstanding work lag, and
 a pull writes the translations the server has.
 

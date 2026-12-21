@@ -484,8 +484,21 @@ func (s *Server) createTranslationJobs(ctx context.Context, proj *store.Project,
 			"workspace", wsSlug, "project", proj.ID)
 		return nil, errStallQuotaExceeded
 	}
+	return s.queueTranslationJobs(ctx, proj, stream, itemNames, locales, pushID, wsSlug, stepID, providerConfigID, model, false)
+}
+
+// queueTranslationJobs queues one translation job per (item, locale) past the
+// gates createTranslationJobs applies, and returns the queued job IDs. A
+// recycleOnly job recycles what content memory holds and calls no provider
+// (jobs.TranslationJob.RecycleOnly): the orchestrator queues those when a
+// budget gate refused drafting (recycleBeforeHold), so they pass no gate.
+func (s *Server) queueTranslationJobs(ctx context.Context, proj *store.Project, stream string, itemNames, locales []string, pushID, wsSlug, stepID, providerConfigID, model string, recycleOnly bool) ([]string, error) {
+	if wsSlug == "" {
+		wsSlug = "_anon"
+	}
 	// A source-only collection's items have no target language to draft.
 	var skip map[string]bool
+	var err error
 	if s.ContentStore != nil {
 		skip, err = sourceOnlyItems(ctx, s.ContentStore, proj.ID, stream)
 	}
@@ -513,6 +526,7 @@ func (s *Server) createTranslationJobs(ctx context.Context, proj *store.Project,
 				PushID:           pushID,
 				StepID:           stepID,
 				Status:           jobs.StatusQueued,
+				RecycleOnly:      recycleOnly,
 			}
 			// A job already queued for the item and language reads the
 			// item's blocks when it runs, so it covers this request too: the
