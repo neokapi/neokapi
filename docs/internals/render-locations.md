@@ -3,6 +3,9 @@
 A design note for #4244. Nothing here is built. The founder accepted
 decisions 1 and 2 on 2026-12-20 and deferred decision 3.
 
+[UI appearances and slot facts](ui-appearances.md) proposes replacing
+decision 1 and answering decision 3.
+
 ## What exists
 
 A recipe selector places blocks inside a content item by key globs and by
