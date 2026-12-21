@@ -74,3 +74,38 @@ func TestPull_AValueOutsideTheBlocksFollowsTheSource(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, info.ModTime().Equal(old), "the second pull left the file untouched")
 }
+
+// TestPull_AFrozenLanguageFollowsTheSource pins that the follow pass covers
+// the recipe's frozen languages. A frozen language keeps its translations and
+// gets no new ones, so the server sends nothing for it. A value outside the
+// blocks that changed in the master still reaches its file, which keeps its
+// translation.
+func TestPull_AFrozenLanguageFollowsTheSource(t *testing.T) {
+	ctx := context.Background()
+	const (
+		master  = "demos/a/demo.yaml"
+		sidecar = "demos/a/demo.nb.yaml"
+	)
+	p := newPulling(t, "qpa", coreproj.Collection{Name: "demos", Base: "demos",
+		Content: []coreproj.ContentItem{{
+			Path: "*/demo.yaml", Target: "{dir}/demo.{lang}.yaml",
+			Format: &coreproj.FormatSpec{Name: "yaml", Config: map[string]any{"key_path_patterns": []any{"title"}}},
+		}}},
+		map[string]string{
+			master:  "title: Hello world\nsetup: kapi store import --yes ./context\n",
+			sidecar: "title: Hei verden\nsetup: kapi store import ./context\n",
+		})
+	// nb is frozen in the recipe on disk, which the change service reads, and
+	// in the connector's copy, which picks the languages to pull.
+	recipe, err := coreproj.Load(p.conn.project.RecipePath())
+	require.NoError(t, err)
+	recipe.Defaults.FrozenLanguages = []model.LocaleID{"nb"}
+	require.NoError(t, coreproj.Save(p.conn.project.RecipePath(), recipe))
+	p.conn.project.Recipe.Defaults.FrozenLanguages = recipe.Defaults.FrozenLanguages
+
+	res, err := p.conn.Pull(ctx, venueconn.PullOptions{})
+	require.NoError(t, err)
+	assert.Equal(t, "title: Hei verden\nsetup: kapi store import --yes ./context\n", p.read(t, sidecar),
+		"the frozen sidecar takes the master's command and keeps its translation")
+	assert.Equal(t, 1, res.FilesWritten)
+}

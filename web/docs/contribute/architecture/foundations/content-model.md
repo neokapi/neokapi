@@ -297,6 +297,10 @@ findings) are overlays or annotations, and never properties. The tool IO
 contract ([the tool system](../engine/tool-system.md)) declares which ones a tool
 reads and writes.
 
+A property can hold several values, one per line, when a block has several:
+`render.location` holds each place the block's text was seen in the running
+product.
+
 A property whose key begins with `@` is **advisory**. It is stored on the block
 but skipped when hashing. Readers use it for derived locators, such as the line
 a block starts on or a byte offset. These record *where to find this*, not *what
@@ -478,6 +482,12 @@ refinement step reads it to choose what to re-examine
 ([Multimodal content](../multilingual/multimodal-content.md)). Every edition has
 the same `Origin` record. The source's is stored in the block's source-origin
 annotation (`SourceOrigin`), which every wire and store includes.
+
+A target's `Origin.Kind` is read through `Block.TargetOriginKind`, which is
+empty when the locale holds no target or the target has no origin. Content
+memory copies that kind onto the entry when an approval promotes the pair, so
+how the approved translation was made stays recorded after the block is gone
+([Content memory](../context/content-memory.md)).
 
 **Governing context.** `Origin` records *how* a target was produced and *which
 context governed it*. The second part is the `Profile` and `ProfileVersion` that
@@ -711,6 +721,11 @@ FlattenRuns():        Click here for info
 RunsStructuralText(): Click {1}here{/1} for info
 RenderRunsWithData(): Click <b class='x'>here</b> for info
 ```
+
+A text projection holds one form of a plural or select run: the `other` form,
+or, when there is none, the first form in sorted key order. Every projection
+makes the same choice, on every call, so two projections of one block agree on
+the text they show.
 
 ### Projections at boundaries {#boundaries-structural-inside-textual-at-the-edges}
 

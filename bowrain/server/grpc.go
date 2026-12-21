@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"runtime/debug"
 	"slices"
 	"sync"
 	"time"
@@ -19,6 +18,7 @@ import (
 	pb "github.com/neokapi/neokapi/bowrain/proto/v1"
 	"github.com/neokapi/neokapi/bowrain/service"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/panics"
 	"github.com/neokapi/neokapi/core/registry"
 	"github.com/neokapi/neokapi/core/tool"
 	"golang.org/x/sync/errgroup"
@@ -359,21 +359,17 @@ func (g *GRPCServer) ExecuteFlow(req *pb.ExecuteFlowRequest, stream pb.NeokapiSe
 		currentIn := out
 		currentTool := t
 		toolName := cfg.Tools[i]
-		eg.Go(func() (err error) {
+		eg.Go(func() error {
+			// The error is returned before the output closes, so the stage
+			// below sees it while it still waits on the channel.
 			defer close(nextOut)
-			// Registered after the close, so it runs before it: the named
-			// return is set while the stage below is still waiting on the
-			// channel, never after.
-			defer func() {
-				if r := recover(); r != nil {
-					slog.ErrorContext(gctx, "tool panicked during flow execution",
-						"flow", cfg.Name, "tool", toolName,
-						"panic", r, "stack", string(debug.Stack()))
-					// The stack stays in the log. The caller gets the tool.
-					err = fmt.Errorf("tool %s panicked", toolName)
-				}
-			}()
-			if perr := currentTool.Process(gctx, currentIn, nextOut); perr != nil {
+			var perr error
+			if caught := panics.Catch(func() { perr = currentTool.Process(gctx, currentIn, nextOut) }); caught != nil {
+				// The stack stays in the log. The caller gets the tool.
+				observe.ReportPanic(gctx, "grpc flow tool", caught)
+				return fmt.Errorf("tool %s panicked", toolName)
+			}
+			if perr != nil {
 				return fmt.Errorf("tool %s: %w", toolName, perr)
 			}
 			return nil

@@ -463,3 +463,43 @@ func TestLs_StatsCountsTheBlocksACheckReads(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, len(checked), listed.Files[0].Blocks)
 }
+
+// TestLs_StatsFailsNamingAFileItCannotRead: a file `kapi ls --stats` cannot
+// read is listed with the reason, the others keep their counts, and the
+// command exits non-zero naming the file and the error. It printed 0 blocks
+// and exited 0, which read as an empty file.
+func TestLs_StatsFailsNamingAFileItCannotRead(t *testing.T) {
+	a := processOnlyApp(t)
+	real, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	recipe := filepath.Join(real, "app.kapi")
+	require.NoError(t, os.WriteFile(recipe, []byte("version: v1\nname: LsStatsBroken\ndefaults:\n  source_language: en\ncollections:\n  - path: locales/*.json\n"), 0o644))
+	require.NoError(t, os.MkdirAll(filepath.Join(real, "locales"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(real, "locales", "en.json"), []byte(`{"a": "Hello world"}`), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(real, "locales", "bad.json"), []byte(`{"a": "broken`), 0o644))
+
+	cmd := NewLsCmd(a)
+	cmd.SetArgs([]string{"--stats", "--json", "--project", recipe})
+	cmd.SilenceUsage, cmd.SilenceErrors = true, true // as the kapi root sets them
+	var out, errOut bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetErr(&errOut)
+	err = cmd.Execute()
+	require.Error(t, err, "a file --stats cannot read fails the command")
+	assert.Contains(t, err.Error(), "locales/bad.json")
+	assert.Contains(t, err.Error(), "unterminated string")
+
+	var listed struct {
+		Files []struct {
+			Path   string `json:"path"`
+			Blocks int    `json:"blocks"`
+			Error  string `json:"error"`
+		} `json:"files"`
+	}
+	require.NoError(t, json.Unmarshal(out.Bytes(), &listed), out.String())
+	require.Len(t, listed.Files, 2)
+	assert.Equal(t, "locales/bad.json", listed.Files[0].Path)
+	assert.Contains(t, listed.Files[0].Error, "unterminated string")
+	assert.Equal(t, 1, listed.Files[1].Blocks)
+	assert.Empty(t, listed.Files[1].Error)
+}

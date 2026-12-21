@@ -4,7 +4,7 @@
 # Build: docker build -f bowrain/docker/bowrain-worker/Dockerfile .
 
 # ── Stage 1: Build worker binary ─────────────────────────────────────────
-FROM golang:1.27-alpine AS builder
+FROM golang:1.27-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS builder
 RUN apk add --no-cache git
 WORKDIR /src
 
@@ -52,9 +52,12 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
     -o /out/bowrain-worker ./cmd/bowrain-worker
 
 # ── Stage 2: Minimal runtime ─────────────────────────────────────────────
-FROM alpine:3.25
+FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 # The base tag can lag Alpine's security fixes by weeks (busybox 1.37.0-r32
 # was out while alpine:3.24 still carried r31), so each build takes them.
+# BUILD_DATE is the commit time, so the upgrade runs again for each commit
+# rather than coming from the layer cache the nightly build writes.
+ARG BUILD_DATE=unknown
 # git: brand-scan repo sources shell out to the git binary (bowrain/connector).
 RUN apk upgrade --no-cache && apk add --no-cache ca-certificates tzdata git
 # The process runs as an unprivileged user with a fixed id, so a deployment

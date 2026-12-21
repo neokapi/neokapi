@@ -44,6 +44,9 @@ kapi pull --at v2.4.0
 KAPI_BUNDLE_BASE=https://cdn.bowrain.cloud/content/<workspace id>/<project id> \
   kapi pull --bundle latest
 
+# Write only the files of two collections
+kapi pull --collection docs --collection app
+
 # Example output:
 # Pulled 12 blocks for 2 locales
 # Updated 4 file(s)
@@ -62,6 +65,7 @@ KAPI_BUNDLE_BASE=https://cdn.bowrain.cloud/content/<workspace id>/<project id> \
 | `--last-known` | File the last known translations are kept in, for a build to cache | the checkout's sync state |
 | `--at`       | Release tag to pull the translations of, as they stood when it was made | the live translations |
 | `--bundle`   | Published bundle to pull, read without the server: `latest` (under `$KAPI_BUNDLE_BASE`), the project's delivery root URL, or the URL or path of a pointer or manifest | none |
+| `--collection` | Recipe collection whose files to write (repeatable). The checkout's position in the stream stays where it was | all |
 
 ## What pull writes {#what-pull-writes}
 
@@ -89,6 +93,13 @@ committed or pulled (the protocol is described once, on
   earlier pull wrote and that is gone from the checkout, for example after a
   clean build, is written again: the pull reads every translation of its
   languages from the server and says which file it is writing again.
+  Every other existing target file of the recipe's target and frozen
+  languages is written again from its current source, with the translations
+  it holds. A value outside the translated text that changed in the source,
+  such as a key the recipe does not translate, reaches the target this way. A
+  file that already matches is left untouched. The pull keeps no translation
+  in the project store, so `kapi merge` in this checkout writes nothing and
+  says so.
 - **Decisions.** Review decisions made on the server are recorded in the
   project's decision ledger, where they take effect at once and every checkout
   of the project reads them. The pull writes no file.
@@ -101,8 +112,12 @@ committed or pulled (the protocol is described once, on
 
 Pull also reports what it did not apply:
 
-- **Retired items.** Pull skips an item the server still sends when its source
-  is gone from this checkout.
+- **Skipped items.** Pull skips an item the server still sends when its source
+  file is not in this checkout. It prints one line per collection, with the
+  number of items and languages and the reason. Either no file in the checkout
+  matches the collection's pattern, as for files a build generates and this
+  checkout did not, or other files under the pattern are here and this one is
+  gone. `--json` lists each item under `skipped`.
 - **Blocks without a file.** A block the server sends with an empty item name,
   or with one that points outside the project, has no file to write to. Pull
   skips it, prints how many it skipped with the first block ids, and moves
@@ -118,6 +133,15 @@ Pull also reports what it did not apply:
   unwritten one with its file, block, language and the reason, and exits `0`.
 - **Held translations.** A translation that is unsound against its source is
   held back and not written. See [Held translations](#held-translations).
+
+## Pulling some collections {#pulling-some-collections}
+
+`--collection` limits the pull to the files of the collections you name, and
+an unknown name fails the pull with the list of declared ones. The pull still
+reads every change the server has since your last pull, so the checkout's
+position in the stream stays where it was: a later pull without
+`--collection` writes the other collections' files. Decisions, governed terms
+and the project context are pulled as usual.
 
 ## Held translations {#held-translations}
 

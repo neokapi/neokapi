@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/neokapi/neokapi/core/format"
@@ -1142,14 +1143,24 @@ func (r *Reader) emit(ctx context.Context, ch chan<- model.PartResult, part *mod
 
 // classifyBlock applies the configured inline-code rules to a freshly
 // built block and marks a value that is only an absolute URL
-// non-translatable unless translate_urls is on.
+// non-translatable unless translate_urls is on. A value the inline-code
+// rules read as codes alone, with no letter or digit between them, is
+// non-translatable too: a translation of it is the value itself.
 func (r *Reader) classifyBlock(block *model.Block) {
 	if r.cfg.UseCodeFinder {
 		r.applyCodeFinder(block)
+		if model.RunsHaveInlineCodes(block.SourceRuns()) && !hasLetterOrDigit(block.SourceText()) {
+			block.Translatable = false
+		}
 	}
 	if !r.cfg.TranslateURLs && isBareURL(block.SourceText()) {
 		block.Translatable = false
 	}
+}
+
+// hasLetterOrDigit reports whether text holds a letter or a digit.
+func hasLetterOrDigit(text string) bool {
+	return strings.ContainsFunc(text, func(c rune) bool { return unicode.IsLetter(c) || unicode.IsDigit(c) })
 }
 
 // bareURLRe matches a value that is one absolute URL and nothing else:
@@ -1189,62 +1200,10 @@ func isStringScalar(node *yamlv3.Node) bool {
 	return true
 }
 
-// applyCodeFinder applies code finder patterns to a block's segments,
-// rewriting their Run sequences with placeholder runs at matched
-// positions.
+// applyCodeFinder replaces each span the configured code finder patterns
+// match in a block's text with a code.
 func (r *Reader) applyCodeFinder(block *model.Block) {
-	patterns := r.cfg.CodeFinderPatterns()
-	if len(patterns) == 0 {
-		return
-	}
-
-	source := block.SourceRuns()
-	if len(source) == 0 {
-		return
-	}
-	text := model.RunsText(source)
-
-	// Collect all match ranges
-	type matchRange struct {
-		start, end int
-	}
-	var matches []matchRange
-	for _, re := range patterns {
-		for _, loc := range re.FindAllStringIndex(text, -1) {
-			matches = append(matches, matchRange{loc[0], loc[1]})
-		}
-	}
-	if len(matches) == 0 {
-		return
-	}
-
-	// Sort matches by start position
-	for i := 1; i < len(matches); i++ {
-		for j := i; j > 0 && matches[j].start < matches[j-1].start; j-- {
-			matches[j], matches[j-1] = matches[j-1], matches[j]
-		}
-	}
-
-	// Rebuild fragment with coded text markers
-	var runs []model.Run
-	lastEnd := 0
-	spanID := 1
-	for _, m := range matches {
-		if m.start > lastEnd {
-			runs = append(runs, model.Run{Text: &model.TextRun{Text: text[lastEnd:m.start]}})
-		}
-		runs = append(runs, model.Run{Ph: &model.PlaceholderRun{
-			ID:   fmt.Sprintf("c%d", spanID),
-			Type: "code",
-			Data: text[m.start:m.end],
-		}})
-		lastEnd = m.end
-		spanID++
-	}
-	if lastEnd < len(text) {
-		runs = append(runs, model.Run{Text: &model.TextRun{Text: text[lastEnd:]}})
-	}
-	block.SetSourceRuns(runs)
+	format.FindCodesInBlock(block, r.cfg.CodeFinderPatterns())
 }
 
 // foldMoreIndentedRuns mirrors snakeyaml's (Okapi reference parser)

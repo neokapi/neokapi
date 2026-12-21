@@ -54,10 +54,10 @@ func runShapes(runs []model.Run) []string {
 			out = append(out, "pcOpen:"+r.PcOpen.ID)
 		case model.RunKindPcClose:
 			out = append(out, "pcClose:"+r.PcClose.ID)
-		case model.RunKindPlural:
-			out = append(out, "plural:"+model.RunsText([]model.Run{r}))
-		default:
-			out = append(out, string(r.Kind()))
+		case model.RunKindPlural, model.RunKindSelect:
+			out = append(out, string(r.Kind())+":"+model.RunsText([]model.Run{r}))
+		case model.RunKindSub:
+			out = append(out, "sub:"+r.Sub.Ref)
 		}
 	}
 	return out
@@ -316,4 +316,18 @@ func TestWhitespaceCorrect_TrimEdgesIsRunAware(t *testing.T) {
 			assert.Equal(t, tt.want, runShapes(got))
 		})
 	}
+}
+
+// A corrected text run keeps what the run says about its text: text marked
+// not to translate, a command inside a code span, stays marked. The
+// correction rebuilt each text run from its text alone, so the command became
+// text to translate.
+func TestWhitespaceCorrect_KeepsNoTranslate(t *testing.T) {
+	t.Parallel()
+	cfg := &tools.WhitespaceCorrectConfig{TargetLocale: model.LocaleFrench, NormalizeSpaces: true}
+	cmd := model.Run{Text: &model.TextRun{Text: "kapi  up", NoTranslate: true}}
+	got := wsCorrect(t, cfg, []model.Run{wsTx("Run "), cmd}, []model.Run{wsTx("Lancez  "), cmd})
+	require.Len(t, got, 2)
+	assert.Equal(t, "kapi up", got[1].Text.Text)
+	assert.True(t, got[1].Text.NoTranslate, "the command stays marked")
 }

@@ -281,6 +281,19 @@ func (b *Block) TargetEdition(locale LocaleID) (Edition, bool) {
 	return *t, true
 }
 
+// TargetOriginKind is how the block's target in locale was made, as its origin
+// records it (Origin.Kind: human, agent, memory, mt, ai). Empty when the block
+// holds no target there, or the target carries no origin.
+func (b *Block) TargetOriginKind(locale LocaleID) string {
+	if b == nil {
+		return ""
+	}
+	if t, ok := b.TargetEdition(locale); ok {
+		return t.Origin.Kind
+	}
+	return ""
+}
+
 // SetTargetEdition files e as the target under k (its runs, status, origin,
 // score and derivation), creating the target when the block holds none there.
 // The edition the block was read in stays as it is: a key in the source

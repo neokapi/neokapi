@@ -266,15 +266,6 @@ func termsLanding(e apiclient.TermsEdits) []string {
 // appliesPushes reports whether the content store, through any wrappers,
 // applies a push on one transaction.
 func appliesPushes(cs platstore.ContentStore) bool {
-	for cs != nil {
-		if _, ok := cs.(platstore.PushApplyStore); ok {
-			return true
-		}
-		inner, ok := cs.(interface{ Unwrap() platstore.ContentStore })
-		if !ok {
-			return false
-		}
-		cs = inner.Unwrap()
-	}
-	return false
+	_, ok := platstore.Capability[platstore.PushApplyStore](cs)
+	return ok
 }

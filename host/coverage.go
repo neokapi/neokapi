@@ -229,6 +229,10 @@ type reviewedEntry struct {
 	// block history). A record that carries it is graded by it rather than by
 	// targetHash.
 	revision string
+	// producerKind is how a flow's write made the translation, as the
+	// producer's origin in the block history records it (model.Origin.Kind).
+	// Empty for a decision, which records who judged it, not how it was made.
+	producerKind string
 }
 
 // governingFingerprint reports what the record says governed the translation a
@@ -299,7 +303,19 @@ func (r reviewedIndex) loopWrite(scope string, b *model.Block, locale string) (r
 	return reviewedEntry{
 		status: model.TargetStatusTranslated, contentHash: row.ContentHash, basis: row.Basis,
 		revision: row.After, governing: row.Producer.ContextFingerprint,
+		producerKind: row.Producer.Kind,
 	}, true
+}
+
+// producerKind reports how the flow's write that left the block's translation
+// in locale made it (model.Origin.Kind), or "" when no flow write describes the
+// translation on disk.
+func (r reviewedIndex) producerKind(scope string, b *model.Block, locale string) string {
+	w, ok := r.loopWrite(scope, b, locale)
+	if !ok || !w.blessesTarget(b, model.LocaleID(locale)) {
+		return ""
+	}
+	return w.producerKind
 }
 
 // basisVerdict grades a recorded basis against the source in front of the

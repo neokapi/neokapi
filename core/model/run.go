@@ -510,7 +510,17 @@ type BlockProperties struct {
 	JSXPath   string `json:"jsxPath"`
 	Element   string `json:"element"`
 	LocNote   string `json:"locNote,omitempty"`
+	// RenderLocations are the places the block's text was seen in the running
+	// product, each a `/`-separated path from the outermost container inward,
+	// sorted and without repeats. A reader carries them as the block's
+	// `render.location` property, one per line (RenderLocationProperty).
+	RenderLocations []string `json:"renderLocations,omitempty"`
 }
+
+// RenderLocationProperty is the block property that holds where a string
+// renders in the running product, one location per line. A recipe selector
+// places blocks by it as by any other signal.
+const RenderLocationProperty = "render.location"
 
 // BlockPreviewHints mirrors kbf.BlockPreviewHints.
 type BlockPreviewHints struct {
@@ -568,6 +578,9 @@ func RenderRunsWith(b *strings.Builder, runs []Run, with *RunRenderer) {
 			if with != nil && with.Code != nil {
 				with.Code(r)
 			}
+		case RunKindText, RunKindPlural, RunKindSelect:
+			// Not a code. The codes inside a plural or select reach Code
+			// from the walk into the form written.
 		}
 		switch kind {
 		case RunKindText:
@@ -585,23 +598,9 @@ func RenderRunsWith(b *strings.Builder, runs []Run, with *RunRenderer) {
 		case RunKindSub:
 			b.WriteString(r.Sub.Ref)
 		case RunKindPlural:
-			if form, ok := r.Plural.Forms[PluralOther]; ok {
-				RenderRunsWith(b, form, with)
-				continue
-			}
-			for _, form := range r.Plural.Forms {
-				RenderRunsWith(b, form, with)
-				break
-			}
+			RenderRunsWith(b, r.Plural.DefaultForm(), with)
 		case RunKindSelect:
-			if form, ok := r.Select.Cases["other"]; ok {
-				RenderRunsWith(b, form, with)
-				continue
-			}
-			for _, form := range r.Select.Cases {
-				RenderRunsWith(b, form, with)
-				break
-			}
+			RenderRunsWith(b, r.Select.DefaultCase(), with)
 		}
 	}
 }
@@ -619,24 +618,13 @@ func flattenRunsTo(buf *strings.Builder, runs []Run) {
 			buf.WriteByte('[')
 			buf.WriteString(r.Sub.Equiv)
 			buf.WriteByte(']')
+		case RunKindPcOpen, RunKindPcClose:
+			// A paired code contributes the text between its ends, which
+			// the walk writes as text runs.
 		case RunKindPlural:
-			if form, ok := r.Plural.Forms[PluralOther]; ok {
-				flattenRunsTo(buf, form)
-				continue
-			}
-			for _, form := range r.Plural.Forms {
-				flattenRunsTo(buf, form)
-				break
-			}
+			flattenRunsTo(buf, r.Plural.DefaultForm())
 		case RunKindSelect:
-			if form, ok := r.Select.Cases["other"]; ok {
-				flattenRunsTo(buf, form)
-				continue
-			}
-			for _, form := range r.Select.Cases {
-				flattenRunsTo(buf, form)
-				break
-			}
+			flattenRunsTo(buf, r.Select.DefaultCase())
 		}
 	}
 }
@@ -673,23 +661,9 @@ func runsDisplayTextTo(buf *strings.Builder, runs []Run) {
 				buf.WriteString(CodeKindWords[CodeKindContent])
 			}
 		case RunKindPlural:
-			if form, ok := r.Plural.Forms[PluralOther]; ok {
-				runsDisplayTextTo(buf, form)
-				continue
-			}
-			for _, form := range r.Plural.Forms {
-				runsDisplayTextTo(buf, form)
-				break
-			}
+			runsDisplayTextTo(buf, r.Plural.DefaultForm())
 		case RunKindSelect:
-			if form, ok := r.Select.Cases["other"]; ok {
-				runsDisplayTextTo(buf, form)
-				continue
-			}
-			for _, form := range r.Select.Cases {
-				runsDisplayTextTo(buf, form)
-				break
-			}
+			runsDisplayTextTo(buf, r.Select.DefaultCase())
 		}
 	}
 }
@@ -736,24 +710,13 @@ func runsTextOf(buf *strings.Builder, runs []Run, refs bool) {
 			if chars, ok := CharacterReference(r.Ph); ok {
 				buf.WriteString(chars)
 			}
+		case RunKindPcOpen, RunKindPcClose, RunKindSub:
+			// RunsText is the text runs alone: a code contributes nothing.
+			// RenderRunsWithData writes the codes.
 		case RunKindPlural:
-			if form, ok := r.Plural.Forms[PluralOther]; ok {
-				runsTextOf(buf, form, refs)
-				continue
-			}
-			for _, form := range r.Plural.Forms {
-				runsTextOf(buf, form, refs)
-				break
-			}
+			runsTextOf(buf, r.Plural.DefaultForm(), refs)
 		case RunKindSelect:
-			if form, ok := r.Select.Cases["other"]; ok {
-				runsTextOf(buf, form, refs)
-				continue
-			}
-			for _, form := range r.Select.Cases {
-				runsTextOf(buf, form, refs)
-				break
-			}
+			runsTextOf(buf, r.Select.DefaultCase(), refs)
 		}
 	}
 }

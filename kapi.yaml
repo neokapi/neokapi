@@ -57,11 +57,10 @@
 #                            SPA (bowrain/web/landing/src) → committed runtime
 #                            catalogs
 #                            bowrain/web/landing/translations/<lang>.json
-#   bowrain-mobile         — the mobile app's react-i18next catalog
-#                            (bowrain/mobile/i18n/en.json) →
-#                            i18n/<lang>.json, bundled at build time; and the
-#                            screens moved onto @neokapi/i18n-react, KBF
-#                            catalogs → translations/<locale>.json
+#   bowrain-mobile         — KBF catalogs extracted from the mobile app's
+#                            screens (bowrain/mobile/src) by
+#                            @neokapi/i18n-react → translations/<locale>.json,
+#                            bundled at build time
 #
 # Drive it with `make l10n`: one kapi pass over this whole recipe, wrapped in the
 # extraction and catalog-compilation stages a recipe may not name itself
@@ -425,12 +424,8 @@ collections:
     priority: high
     base: bowrain/mobile
     content:
-      - path: i18n/en.json
-        format:
-          name: json
-        target: "i18n/{lang}.json"
-      # The screens moved onto @neokapi/i18n-react (#4364): KBF catalogs the
-      # extractor writes from the JSX, compiled into translations/<lang>.json.
+      # KBF catalogs the extractor writes from the JSX, compiled into
+      # translations/<lang>.json.
       - path: i18n/**/*.kbf.json
         target: i18n-{lang}/{relpath}
   # Distribution metadata: the description a user reads in a package manager

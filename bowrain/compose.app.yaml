@@ -22,7 +22,7 @@
 
 services:
   bowrain-server:
-    image: ${BOWRAIN_SERVER_IMAGE:-bowrain-local/server:dev}
+    image: ${BOWRAIN_SERVER_IMAGE:-${COMPOSE_PROJECT_NAME}/server:dev}
     build:
       context: ..
       dockerfile: bowrain/docker/bowrain-server/Dockerfile
@@ -87,7 +87,7 @@ services:
       - "traefik.http.services.bowrain-server.loadbalancer.server.scheme=h2c"
 
   bowrain-worker:
-    image: ${BOWRAIN_WORKER_IMAGE:-bowrain-local/worker:dev}
+    image: ${BOWRAIN_WORKER_IMAGE:-${COMPOSE_PROJECT_NAME}/worker:dev}
     build:
       context: ..
       dockerfile: bowrain/docker/bowrain-worker/Dockerfile
@@ -128,7 +128,7 @@ services:
 
   # One-shot: stage the built SPA into the shared volume the server serves at /.
   web-init:
-    image: ${BOWRAIN_WEB_IMAGE:-bowrain-local/web:dev}
+    image: ${BOWRAIN_WEB_IMAGE:-${COMPOSE_PROJECT_NAME}/web:dev}
     build:
       context: ..
       dockerfile: bowrain/docker/bowrain-web/Dockerfile

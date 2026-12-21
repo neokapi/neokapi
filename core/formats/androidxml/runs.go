@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/neokapi/neokapi/core/format"
 	"github.com/neokapi/neokapi/core/model"
 )
 
@@ -180,31 +181,7 @@ func pairedType(name string) string {
 // lifting every printf specifier (%s, %1$d, %%) into an opaque Ph code so it
 // survives translation untouched.
 func appendTextRuns(runs *[]model.Run, text string, nextPh func() string) {
-	if text == "" {
-		return
-	}
-	locs := printfSpecifierRe.FindAllStringIndex(text, -1)
-	if len(locs) == 0 {
-		*runs = append(*runs, model.Run{Text: &model.TextRun{Text: text}})
-		return
-	}
-	last := 0
-	for _, loc := range locs {
-		if loc[0] > last {
-			*runs = append(*runs, model.Run{Text: &model.TextRun{Text: text[last:loc[0]]}})
-		}
-		spec := text[loc[0]:loc[1]]
-		*runs = append(*runs, model.Run{Ph: &model.PlaceholderRun{
-			ID:    nextPh(),
-			Type:  "placeholder",
-			Data:  spec,
-			Equiv: spec,
-		}})
-		last = loc[1]
-	}
-	if last < len(text) {
-		*runs = append(*runs, model.Run{Text: &model.TextRun{Text: text[last:]}})
-	}
+	*runs = format.AppendPlaceholderRuns(*runs, text, printfSpecifierRe, nextPh)
 }
 
 // matchEndInner finds the matching end tag for the start tag at innerToks[start]

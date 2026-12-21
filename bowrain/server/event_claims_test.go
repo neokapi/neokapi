@@ -100,6 +100,27 @@ func TestConvergeOnPush_RedeliveryStartsOneRun(t *testing.T) {
 	assert.Len(t, runs, 1, "the redelivery starts no second run")
 }
 
+// A push event delivered again to another server of the platform, after the
+// view it started has ended, starts no second view and marks no work: the
+// servers share one claim store.
+func TestConvergeOnPush_RedeliveryToAnotherServerStartsNoView(t *testing.T) {
+	h := newOutageHarness(t)
+	p := h.project("redelivered")
+	ev := pushOf(p, "a.json", "b.json")
+
+	require.NoError(t, h.s.startOnPushRun(ev, "push"))
+	require.Equal(t, bstore.ConvergenceRunConverged, h.awaitView(p).State)
+	h.awaitSettled(p)
+	claimSettled(t, h.claims, convergeOnPushGroup, ev.ID)
+	require.Equal(t, 1, h.runCount(p))
+
+	other := h.server(h.s.JobQueue, h.s.EventBus)
+	t.Cleanup(func() { other.convergence.Close(context.Background()) })
+	require.NoError(t, other.startOnPushRun(ev, "push"))
+	assert.Empty(t, h.workLeft(p), "the redelivery marks nothing")
+	assert.Equal(t, 1, h.runCount(p), "the redelivery starts no view")
+}
+
 // A redelivered review.completed starts one completing run.
 func TestReviewCompletion_RedeliveryStartsOneRun(t *testing.T) {
 	s, runStore := newOnPushHarness(t)

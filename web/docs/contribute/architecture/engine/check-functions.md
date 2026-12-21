@@ -50,6 +50,9 @@ handles extensions that run as separate programs.
 - **Host.** Expose the blocks in batches. Pass large inputs by opaque
   handles scoped to this invocation. Keep storage credentials inside the
   host. Bound the guest's memory, execution time, calls and output.
+  Measure the time limit on the wall clock, and report beside it the CPU
+  time the invocation got, so that a run that waited for a CPU reads
+  differently from a slow function.
 - **Function.** Read the source or the requested target. Emit findings
   for blocks already supplied. An empty locale points to the source.
   A nonempty locale must match the requested target. Finish with a

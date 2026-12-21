@@ -95,6 +95,11 @@ type Origin struct {
 	// context, or before anything recorded one: such an answer can be used and
 	// cannot be judged against the context in force.
 	ContextFP string `json:"contextFp,omitempty"`
+	// TargetKind is how the target this origin stands for was made
+	// (memory.Origin.TargetKind).
+	TargetKind string `json:"targetKind,omitempty"`
+	// ItemPath is the file the block sat in (memory.Origin.ItemPath).
+	ItemPath string `json:"itemPath,omitempty"`
 }
 
 // ImportSession is the wire form of memory.ImportSession — per-file metadata

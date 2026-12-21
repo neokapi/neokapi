@@ -63,6 +63,10 @@ bowrain/packages/app/i18n/
 bowrain/packages/app/i18n-qps/
 bowrain/packages/app/i18n-nb/
 bowrain/packages/app/i18n-qpa/
+# Where the bowrain web and mobile apps' strings render (make bowrain-web-render-locations;
+# the mobile run in bowrain/mobile/CLAUDE.md). Each extract config keeps its map as `generated`.
+bowrain/packages/app/render-locations.json
+bowrain/mobile/render-locations.json
 bowrain/apps/ctrl/i18n/
 bowrain/apps/ctrl/i18n-qps/
 bowrain/apps/ctrl/i18n-nb/
@@ -96,9 +100,8 @@ bowrain/web/landing/i18n/
 bowrain/web/landing/i18n-qps/
 bowrain/web/landing/i18n-nb/
 bowrain/web/landing/i18n-qpa/
-# The mobile app's extracted catalogs sit beside the react-i18next catalog
-# (i18n/en.json) while the screens move (#4364); its qps dictionary is build
-# output, as for the other apps.
+# The mobile app's extracted catalogs and its qps dictionary are build output,
+# as for the other apps.
 bowrain/mobile/i18n/src/
 bowrain/mobile/i18n-qps/
 bowrain/mobile/i18n-nb/

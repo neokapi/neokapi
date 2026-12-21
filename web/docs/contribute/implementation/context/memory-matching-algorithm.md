@@ -36,7 +36,12 @@ type Entry struct {
 records a typed entity across every variant with its per-locale value and
 position. Each `Origin` has a `ContextFingerprint`: the governing context at the
 time the translation was produced. It is empty for an import, a seed, or a
-producer that ran without governance.
+producer that ran without governance. `TargetKind` is the target's
+`model.Origin.Kind` (`human`, `agent`, `memory`, `mt` or `ai`) and `ItemPath`
+the file the block sat in. A server approval takes the kind from the stored
+translation's origin; the local absorber takes it from the target's origin or,
+when the file carries none, from the flow's write in the block history. Both
+are empty when the writer did not know them.
 
 **Copies.** The in-memory store takes ownership of an entry when you write it,
 and each read returns an independent copy of the entry and its metadata. The
@@ -243,7 +248,8 @@ implement `VersionReader` returns false from `PriorVersion`. The translate tool
 caches one result per unit for a run, because a run has one point and one
 governing fingerprint.
 
-The `.kmb` bundle contains `point`, `unit` and each origin's `contextFp`.
+The `.kmb` bundle contains `point`, `unit` and each origin's `contextFp`,
+`targetKind` and `itemPath`.
 Compiling a bundle into the store also writes each entry's fingerprint onto the
 record row for the entry's unit, when that row has no fingerprint and is about
 that translation. The absorber that runs after the compile then finds the
@@ -351,6 +357,7 @@ are in the code. The store is the `memory/` package.
 | Concept | Code |
 | --- | --- |
 | The entry's point, unit and fingerprint | `Point`, `Entry.Unit` and each origin's `ContextFingerprint` |
+| How an approved target was made, and its file | each origin's `TargetKind` and `ItemPath`; columns `target_kind` and `item_path` on `tm_entry_origins` |
 | The cosmetic key | `edit.WordsKey` in the edit classifier, `core/edit` |
 | A block's history key | `model.Block.ChainKey` |
 | A version chain | `memory.VersionReader.Versions` |

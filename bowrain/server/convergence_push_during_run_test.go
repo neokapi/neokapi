@@ -13,6 +13,8 @@ import (
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
+	"github.com/neokapi/neokapi/bowrain/resilience"
+	"github.com/neokapi/neokapi/bowrain/resilience/aiguard"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/id"
@@ -102,7 +104,13 @@ func TestPushDuringRun_AfterTheLastDeriveOpensOneMoreView(t *testing.T) {
 
 	got, err := h.runs.GetRun(ctx, run.ID)
 	require.NoError(t, err)
-	assert.Equal(t, bstore.ConvergenceRunConverged, got.State)
+	// The state is the one assertion this test has failed on, once, under
+	// load. The message carries what decides the state, so a failure names
+	// its cause.
+	assert.Equal(t, bstore.ConvergenceRunConverged, got.State,
+		"stall_reason=%q error=%q passes=%d hold_reason=%q breaker=%s",
+		got.StallReason, got.Error, got.Passes, h.s.convergence.streamHoldReason(ctx, p, "main"),
+		resilience.Default().Get(aiguard.BreakerName(outageFakeProvider), resilience.KindAI).State())
 	assert.Zero(t, h.frenchTargets(p, "Charlie"), "the run ended before it saw the pushed item")
 
 	require.Eventually(t, func() bool { return h.frenchTargets(p, "Charlie") == 3 }, 30*time.Second, 50*time.Millisecond,
@@ -338,4 +346,79 @@ func TestCanceledRun_QueuedJobsNeverRun(t *testing.T) {
 	time.Sleep(2 * time.Second)
 	assert.Equal(t, before, theOutageFake.total(), "no job of the canceled run reaches the AI service")
 	assert.Zero(t, h.frenchTargets(p, "sentence"))
+}
+
+// A cancel stops the run and nothing else: the work the view read stays owed
+// and returns to unread, and the next run derives the same items.
+func TestCanceledRun_LeavesTheWorkItReadOwed(t *testing.T) {
+	h := newOutageHarness(t)
+	ctx := context.Background()
+	p := h.project("cancel-owed")
+
+	require.NoError(t, h.s.startOnPushRun(pushOf(p, "a.json", "b.json"), "push"))
+	require.Equal(t, bstore.ConvergenceRunConverged, h.awaitView(p).State)
+	h.awaitSettled(p)
+
+	// From here one server drives the runs, on a queue no worker reads yet.
+	// The project is manual, so the reconciler drives open views and starts
+	// none, and the test starts each run.
+	proj, err := h.cs.GetProject(ctx, p)
+	require.NoError(t, err)
+	proj.ConvergePolicy = platstore.ConvergePolicyManual
+	require.NoError(t, h.cs.UpdateProject(ctx, proj))
+	h.s.convergence.Close(ctx)
+	queue := jobs.NewChannelQueue(64)
+	s := h.server(queue, nil)
+	s.convergence.StartReconciler()
+	t.Cleanup(func() { s.convergence.Close(context.Background()) })
+
+	for _, it := range []struct{ name, word string }{{"a.json", "Alpha"}, {"b.json", "Bravo"}} {
+		require.NoError(t, h.cs.StoreBlocksForItem(ctx, p, "main", it.name, []*model.Block{
+			model.NewBlock(it.word+".0", it.word+" sentence number 0"),
+			model.NewBlock(it.word+".1", it.word+" sentence rewritten"),
+			model.NewBlock(it.word+".2", it.word+" sentence number 2"),
+		}))
+	}
+	require.NoError(t, h.runs.MarkWork(ctx, p, "main", []bstore.WorkMark{
+		{Item: "a.json", Kind: bstore.WorkDraft, Source: true},
+		{Item: "b.json", Kind: bstore.WorkDraft, Source: true},
+	}))
+	jobsBefore := h.jobsOf(p)
+	run, started, err := s.convergence.StartRun(ctx, p, "main", "cli", nil)
+	require.NoError(t, err)
+	require.True(t, started)
+	require.Eventually(t, func() bool { return h.jobsOf(p) > jobsBefore },
+		30*time.Second, 25*time.Millisecond, "the run queued its jobs")
+	cur, err := h.runs.GetRun(ctx, run.ID)
+	require.NoError(t, err)
+	_, err = s.convergence.Cancel(ctx, cur)
+	require.NoError(t, err)
+	require.Equal(t, bstore.ConvergenceRunCanceled, h.await(run.ID).State)
+
+	assert.Equal(t, []string{"a.json/", "b.json/"}, h.workLeft(p), "the work the view read stays owed")
+	unread, err := h.runs.HasUnreadWork(ctx, p, "main")
+	require.NoError(t, err)
+	assert.True(t, unread, "and unread, as the view found it")
+
+	// A worker reads the queue, and the next run derives the same two items.
+	wctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_ = jobs.RunWorkerWithDeps(wctx, &jobs.WorkerDeps{
+			QueueName: "translation", JobStore: h.jobs, ContentStore: h.cs, Queue: queue,
+			Platform: &jobs.PlatformProviderConfig{Provider: string(outageFakeProvider)},
+		})
+	}()
+	t.Cleanup(func() { cancel(); <-done })
+	next, started, err := s.convergence.StartRun(ctx, p, "main", "cli", nil)
+	require.NoError(t, err)
+	require.True(t, started)
+	ended := h.await(next.ID)
+	require.Equal(t, bstore.ConvergenceRunConverged, ended.State)
+	require.Len(t, ended.Standing, 1)
+	assert.Equal(t, 6, ended.Standing[0].Units, "the next run derives a.json and b.json")
+	assert.Positive(t, theOutageFake.callsWith("Alpha sentence rewritten"))
+	assert.Positive(t, theOutageFake.callsWith("Bravo sentence rewritten"))
+	h.awaitSettled(p)
 }

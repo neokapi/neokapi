@@ -1,4 +1,4 @@
-FROM node:24-slim AS build
+FROM node:24-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS build
 WORKDIR /src
 ENV CI=true
 
@@ -66,10 +66,6 @@ COPY packages/status-views/ packages/status-views/
 COPY packages/ui/ packages/ui/
 COPY bowrain/packages/ui/ bowrain/packages/ui/
 COPY bowrain/apps/ctrl/ bowrain/apps/ctrl/
-# ctrl's vite.config imports ../../packages/app/neokapi-i18n.config.json, the
-# extract config shared with the web and desktop apps, so its hashes match the
-# catalog.
-COPY bowrain/packages/app/neokapi-i18n.config.json bowrain/packages/app/
 # The vite config imports the qps plugin from scripts/. It is skipped here
 # (CI=true): an image carries a qps dictionary only when the build context
 # already holds one (make bowrain-app-qps, bowrain-ctrl-qps, bowrain-pulse-qps).
@@ -83,7 +79,7 @@ RUN corepack pnpm --filter @neokapi/i18n-react run build
 # Build. Type safety is enforced by `vp check` in CI, not the build.
 RUN corepack pnpm --filter bowrain-ctrl run build
 
-FROM nginx:1-alpine
+FROM nginx:1-alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8
 RUN rm /etc/nginx/conf.d/default.conf
 COPY bowrain/docker/bowrain-ctrl/nginx.conf /etc/nginx/conf.d/default.conf
 # Security response headers, included from every location in nginx.conf. Outside

@@ -118,10 +118,13 @@ type runCursor struct {
 }
 
 // newRunCursor returns the cursor that fills the text nodes of inls from
-// runs, or errCodesDiffer when runs hold other codes than inls, or the same
-// in another order.
+// runs, errCodesDiffer when runs hold other codes than inls, or the same in
+// another order, and errNoPluralInUnit when runs hold a plural or a select.
 func newRunCursor(runs []model.Run, inls []Inline) (*runCursor, error) {
-	gaps, codes := splitAtCodes(runs)
+	gaps, codes, err := splitAtCodes(runs)
+	if err != nil {
+		return nil, err
+	}
 	if !slices.Equal(codes, inlineCodes(nil, inls)) {
 		return nil, errCodesDiffer
 	}
@@ -181,39 +184,32 @@ type inlineCode struct {
 }
 
 // splitAtCodes returns the codes of runs in order, and the text runs before
-// each code and after the last, so gaps holds one more entry than codes. It
-// takes the "other" branch of a plural or select for its text and codes.
-func splitAtCodes(runs []model.Run) (gaps [][]string, codes []inlineCode) {
+// each code and after the last, so gaps holds one more entry than codes. A
+// plural or a select refuses the block (errNoPluralInUnit): a unit holds one
+// form of its text.
+func splitAtCodes(runs []model.Run) (gaps [][]string, codes []inlineCode, err error) {
 	gaps = [][]string{nil}
 	code := func(kind model.RunKind, id string) {
 		codes = append(codes, inlineCode{kind, id})
 		gaps = append(gaps, nil)
 	}
-	var walk func([]model.Run)
-	walk = func(runs []model.Run) {
-		for _, r := range runs {
-			switch {
-			case r.Text != nil:
-				gaps[len(gaps)-1] = append(gaps[len(gaps)-1], r.Text.Text)
-			case r.Ph != nil:
-				code(model.RunKindPh, r.Ph.ID)
-			case r.PcOpen != nil:
-				code(model.RunKindPcOpen, r.PcOpen.ID)
-			case r.PcClose != nil:
-				code(model.RunKindPcClose, r.PcClose.ID)
-			case r.Plural != nil:
-				if form, ok := r.Plural.Forms[model.PluralOther]; ok {
-					walk(form)
-				}
-			case r.Select != nil:
-				if form, ok := r.Select.Cases["other"]; ok {
-					walk(form)
-				}
-			}
+	for _, r := range runs {
+		switch r.Kind() {
+		case model.RunKindText:
+			gaps[len(gaps)-1] = append(gaps[len(gaps)-1], r.Text.Text)
+		case model.RunKindPh:
+			code(model.RunKindPh, r.Ph.ID)
+		case model.RunKindPcOpen:
+			code(model.RunKindPcOpen, r.PcOpen.ID)
+		case model.RunKindPcClose:
+			code(model.RunKindPcClose, r.PcClose.ID)
+		case model.RunKindSub:
+			code(model.RunKindSub, r.Sub.ID)
+		case model.RunKindPlural, model.RunKindSelect:
+			return nil, nil, errNoPluralInUnit
 		}
 	}
-	walk(runs)
-	return gaps, codes
+	return gaps, codes, nil
 }
 
 // inlineCodes appends the codes the reader gives for inls (nativeToRuns), in
@@ -235,7 +231,7 @@ func inlineCodes(codes []inlineCode, inls []Inline) []inlineCode {
 			codes = inlineCodes(codes, in.Mrk.Children)
 			codes = append(codes, inlineCode{model.RunKindPcClose, mid})
 		case in.X != nil:
-			codes = append(codes, inlineCode{model.RunKindPh, AttrLookup(in.X.Attrs, "id")})
+			codes = append(codes, inlineCode{xKind(in.X), AttrLookup(in.X.Attrs, "id")})
 		case in.Bx != nil:
 			codes = append(codes, inlineCode{model.RunKindPcOpen, AttrLookup(in.Bx.Attrs, "id")})
 		case in.Ex != nil:
@@ -506,4 +502,13 @@ func renderBodyWithSegmentsOpts(nc *NativeContent, segs []segView, opts renderOp
 // mtype="x-…" used for check notes etc.).
 func mrkAttrIsSeg(m *Mrk) bool {
 	return AttrLookup(m.Attrs, "mtype") == "seg"
+}
+
+// xKind is the run kind an <x> reads as: a sub-block reference when its xid
+// names the unit holding a sub-flow, else a placeholder.
+func xKind(x *X) model.RunKind {
+	if AttrLookup(x.Attrs, "xid") != "" {
+		return model.RunKindSub
+	}
+	return model.RunKindPh
 }

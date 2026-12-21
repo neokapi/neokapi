@@ -67,6 +67,10 @@ make -C bowrain stack-up-e2e        # about 2 min with a warm Docker build cache
 curl -s http://localhost:8080/api/v1/health
 ```
 
+The server, worker and web images are tagged with the project name
+(`bowrain-verify/server:dev`), so a rebuild in one stack leaves every other
+stack's images as they were.
+
 Healthy is `{"status":"ok",...}`. `/api/v1/ready` says `"unhealthy"` locally
 because no AI provider is set; read its `components.database.status`, which
 must be `"up"`. `stack-up-e2e` gives the `bowrain` realm password sign-in and

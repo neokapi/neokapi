@@ -1685,7 +1685,7 @@ func (s *SQLiteStore) ListBlockHashes(ctx context.Context, projectID, stream str
 	stream = storeutil.DefaultStream(stream)
 
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT b.item_name, b.id, b.source_id, b.content_hash, b.context_hash, b.source_revision
+		`SELECT b.item_name, b.id, b.source_id, b.content_hash, b.context_hash, b.source_revision, b.translatable
 		 FROM blocks b WHERE b.project_id = ? AND b.stream = ?
 		 ORDER BY b.item_name, `+bstore.BlockIDOrder, projectID, stream)
 	if err != nil {
@@ -1695,7 +1695,7 @@ func (s *SQLiteStore) ListBlockHashes(ctx context.Context, projectID, stream str
 	var out []platstore.BlockHashRow
 	for rows.Next() {
 		var r platstore.BlockHashRow
-		if err := rows.Scan(&r.ItemName, &r.ID, &r.SourceID, &r.ContentHash, &r.ContextHash, &r.SourceRevision); err != nil {
+		if err := rows.Scan(&r.ItemName, &r.ID, &r.SourceID, &r.ContentHash, &r.ContextHash, &r.SourceRevision, &r.Translatable); err != nil {
 			return nil, fmt.Errorf("scan block hash: %w", err)
 		}
 		out = append(out, r)

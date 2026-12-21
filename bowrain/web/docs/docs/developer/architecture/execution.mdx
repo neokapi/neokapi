@@ -47,8 +47,11 @@ decides which calls count against each workspace.
 
 The function runner provides a separate invocation boundary for a WebAssembly
 module. The caller supplies the inputs and limits. The function receives
-handles to blobs. The runner host performs the transfers. Runner readiness
-and the scheduling of a particular job are independent.
+handles to blobs. The runner host performs the transfers. Each invocation
+reports its wall-clock time and the CPU time it received, and a timeout
+message states both. A worker that ran out of CPU and code that ran slowly
+are then told apart. Runner readiness and the scheduling of a particular job
+are independent.
 
 A conversational agent instead works within a conversation, with tool
 policy and a stream of responses. A conversation belongs to the person

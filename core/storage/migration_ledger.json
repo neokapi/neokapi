@@ -257,6 +257,13 @@
       "names": [
         "cosmetic keys for variants written before the column"
       ]
+    },
+    "9": {
+      "description": "how an origin's target was made and the file its block sat in",
+      "identity": "3af630e5cb679d1e44ec411901055ea9",
+      "names": [
+        "how an origin's target was made and the file its block sat in"
+      ]
     }
   },
   "state": {
@@ -442,6 +449,13 @@
       "identity": "6a34f240835e0c24ad9cd7a16fc9ec39",
       "names": [
         "operations by project and kind"
+      ]
+    },
+    "6": {
+      "description": "operations a venue sent",
+      "identity": "38fbc83758bffd79b08fabeb64ae2611",
+      "names": [
+        "operations a venue sent"
       ]
     }
   },

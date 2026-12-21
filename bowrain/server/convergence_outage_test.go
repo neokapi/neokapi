@@ -232,6 +232,10 @@ type outageHarness struct {
 	// voice is the voice store the server and the worker read; it holds no
 	// profile until a test creates one.
 	voice *voicepg.PostgresVoiceStore
+	// claims is the event claim store every server of the harness shares, as
+	// production's servers share one, so a push event delivered again to any
+	// of them is acted on once.
+	claims *bstore.EventClaimStore
 	// saved is the provider config every workspace has saved for its own
 	// key; nil, the default, is none, and work runs on the platform provider.
 	saved atomic.Pointer[bstore.ProviderConfig]
@@ -255,6 +259,13 @@ func (h *outageHarness) Resolve(ctx context.Context, workspaceID, _ string) (bst
 }
 
 func newOutageHarness(t *testing.T) *outageHarness {
+	t.Helper()
+	return newOutageHarnessWith(t, nil)
+}
+
+// newOutageHarnessWith builds the harness with worker deps changed by tweak
+// before the worker starts.
+func newOutageHarnessWith(t *testing.T, tweak func(*jobs.WorkerDeps)) *outageHarness {
 	t.Helper()
 	registerFakeOnce.Do(func() {
 		aiprovider.RegisterProvider(aiprovider.ProviderInfo{Name: outageFakeProvider, Label: "Outage fake", Local: true},
@@ -280,6 +291,7 @@ func newOutageHarness(t *testing.T) *outageHarness {
 		t: t, cs: cs, jobs: js, db: db, quota: qs, voice: vs,
 		runs:          bstore.NewConvergenceRunStore(db.DB),
 		outage:        jobs.NewAIOutageStore(db),
+		claims:        bstore.NewEventClaimStore(db.DB),
 		workerBilling: &billing.UsageHooks{},
 	}
 	bus.Subscribe(platev.EventFlowFailed, func(platev.Event) { h.failures.Add(1) })
@@ -290,22 +302,26 @@ func newOutageHarness(t *testing.T) *outageHarness {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
+	deps := &jobs.WorkerDeps{
+		QueueName:     "translation",
+		JobStore:      js,
+		ContentStore:  cs,
+		Queue:         queue,
+		Platform:      &jobs.PlatformProviderConfig{Provider: string(outageFakeProvider)},
+		QuotaStore:    qs,
+		ProviderStore: h,
+		Outage:        h.outage,
+		EventBus:      bus,
+		DraftWork:     h.runs,
+		VoiceStore:    vs,
+		BillingHooks:  h.workerBilling,
+	}
+	if tweak != nil {
+		tweak(deps)
+	}
 	go func() {
 		defer close(done)
-		_ = jobs.RunWorkerWithDeps(ctx, &jobs.WorkerDeps{
-			QueueName:     "translation",
-			JobStore:      js,
-			ContentStore:  cs,
-			Queue:         queue,
-			Platform:      &jobs.PlatformProviderConfig{Provider: string(outageFakeProvider)},
-			QuotaStore:    qs,
-			ProviderStore: h,
-			Outage:        h.outage,
-			EventBus:      bus,
-			DraftWork:     h.runs,
-			VoiceStore:    vs,
-			BillingHooks:  h.workerBilling,
-		})
+		_ = jobs.RunWorkerWithDeps(ctx, deps)
 	}()
 	t.Cleanup(func() { cancel(); <-done })
 	// The harness's server reconciles: it takes the streams with work and
@@ -339,7 +355,7 @@ func (h *outageHarness) server(queue jobs.Queue, bus platev.EventBus) *Server {
 	s := &Server{
 		ContentStore: h.cs, JobStore: h.jobs, JobQueue: queue,
 		ConvergenceRunStore: h.runs, AIOutage: h.outage, EventBus: bus, VoiceStore: h.voice,
-		latestProviderConfig: h.savedProvider,
+		latestProviderConfig: h.savedProvider, EventClaims: h.claims,
 	}
 	s.convergence = newConvergenceOrchestrator(s)
 	s.convergence.reconcileEvery = 25 * time.Millisecond

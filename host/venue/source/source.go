@@ -1476,6 +1476,12 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 	pinned := opts.At != ""
 	fixed := pinned || bundled
 
+	// A pull that names collections writes only their files.
+	only, err := c.collectionFilter(opts.Collections)
+	if err != nil {
+		return nil, err
+	}
+
 	// Recipe first, content second. A coordinate is minted by the recipe, so
 	// content arriving at a point the recipe cannot yet account for is the same
 	// divergence the venue refuses on the other side.
@@ -1670,6 +1676,11 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 			break
 		}
 	}
+	// A pull of some collections takes, and counts, only their blocks.
+	if only != nil {
+		allBlocks = slices.DeleteFunc(allBlocks, func(b apiclient.SyncBlock) bool { return !c.pullsItem(only, b.ItemName) })
+		totalPulled = len(allBlocks)
+	}
 
 	if opts.DryRun {
 		level := venueconn.LevelLive
@@ -1742,6 +1753,7 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 	filesWritten := 0
 	var pulled []bproject.PulledFile
 	itemsRetired := 0
+	skips := &pullSkips{c: c}
 
 	// Track the failures that stop a pull. A translation the change service
 	// refuses is held for the next pull (held.refuse) while the rest is
@@ -1773,6 +1785,10 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 					seenUnaddressed[id] = true
 					unaddressed = append(unaddressed, id)
 				}
+				continue
+			}
+			// The last known translations hold every collection's.
+			if !c.pullsItem(only, b.ItemName) {
 				continue
 			}
 			blocksByItem[b.ItemName] = append(blocksByItem[b.ItemName], b)
@@ -1833,9 +1849,9 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 					// There is nothing to reconstruct a target from, on this
 					// pull or any retry, so holding the cursor would wedge
 					// every later translation behind a file that is never
-					// coming back. Skip it loudly and move on.
+					// coming back. Skip it, report it, and move on.
 					itemsRetired++
-					fmt.Fprintf(os.Stderr, "pull: skipping %s (%s): its source file is not in this checkout, and the server still holds the item\n", termtext.Path(itemName), termtext.Plain(loc, 0))
+					skips.add(itemName, loc)
 					continue
 				}
 				formatName := c.detectFormat(absSource)
@@ -1916,7 +1932,7 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 	// outside the blocks that changed in the source alone reaches it. A file
 	// this cannot write keeps what it held and loses no translation, so it
 	// is reported and holds nothing back.
-	followed, followErrs := c.followSources(ctx, services, locales, done)
+	followed, followErrs := c.followSources(ctx, services, locales, done, only)
 	filesWritten += followed
 	for _, err := range followErrs {
 		slog.WarnContext(ctx, "a translation could not follow its source; the file keeps what it holds", "error", err)
@@ -1924,6 +1940,7 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 	if note := services.uncheckedNote(); note != "" {
 		fmt.Fprintf(os.Stderr, "pull: %s\n", note)
 	}
+	skipped := skips.report(os.Stderr)
 
 	// If any target file failed to write, do NOT advance or save the cursor:
 	// leaving it where it was means the next pull re-delivers these changes
@@ -1963,6 +1980,7 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 			LocalesCount: len(locales),
 			FilesWritten: filesWritten,
 			ItemsRetired: itemsRetired,
+			Skipped:      skipped,
 			Unwritten:    held.unwritten(),
 			Held:         held.gated(),
 			Level:        level,
@@ -1978,11 +1996,35 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 			LocalesCount: len(locales),
 			FilesWritten: filesWritten,
 			ItemsRetired: itemsRetired,
+			Skipped:      skipped,
 			Unwritten:    held.unwritten(),
 			Held:         held.gated(),
 			Level:        venueconn.LevelLastKnown,
 			LevelReason: withNote(fmt.Sprintf("the %s could not be reached (%v); wrote the translations of the last pull that reached it, at %s",
 				unreachedWhat(bundled), offline, lastKnownSaved.Format(time.RFC3339)), services.uncheckedNote()),
+		}, nil
+	}
+
+	// A pull that names collections wrote only their files. It moves nothing
+	// the checkout holds about the stream: a position or kept translations
+	// moved past the other collections' changes would keep a later pull of
+	// every collection from writing them.
+	if only != nil {
+		return &venueconn.PullResult{
+			BlocksPulled:         totalPulled,
+			LocalesCount:         len(locales),
+			FilesWritten:         filesWritten,
+			ItemsRetired:         itemsRetired,
+			Skipped:              skipped,
+			DecisionsStaged:      decisionsRecorded,
+			DecisionsSkipped:     decisionsSkipped,
+			CollectionsObserved:  contextResult.Observed,
+			GovernanceDiverged:   contextResult.Diverged,
+			GovernanceDivergence: contextResult.DivergedDetail,
+			Unwritten:            held.unwritten(),
+			Held:                 held.gated(),
+			Level:                venueconn.LevelLive,
+			LevelReason:          services.uncheckedNote(),
 		}, nil
 	}
 
@@ -2047,6 +2089,7 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 		LocalesCount:         len(locales),
 		FilesWritten:         filesWritten,
 		ItemsRetired:         itemsRetired,
+		Skipped:              skipped,
 		DecisionsStaged:      decisionsRecorded,
 		DecisionsSkipped:     decisionsSkipped,
 		CollectionsObserved:  contextResult.Observed,

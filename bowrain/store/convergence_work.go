@@ -204,6 +204,41 @@ func (s *ConvergenceRunStore) ClearWork(ctx context.Context, projectID, stream s
 	return cleared, nil
 }
 
+// ReturnWorkUnread returns each of the stream's rows a canceled view read to
+// unread, when no mark has changed it since the view read it. The work stays
+// owed as the view found it, and the stream's next view derives it; on a
+// project that converges on push the reconciler takes the stream again. It
+// returns how many rows it returned.
+func (s *ConvergenceRunStore) ReturnWorkUnread(ctx context.Context, projectID, stream string, rows []WorkRow) (int, error) {
+	if len(rows) == 0 {
+		return 0, nil
+	}
+	stream = RunStream(stream)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, fmt.Errorf("return work unread: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	n := 0
+	for _, r := range rows {
+		res, err := tx.ExecContext(ctx,
+			`UPDATE convergence_work SET read_generation = 0, updated_at = $6
+			 WHERE project_id = $1 AND stream = $2 AND item = $3 AND locale = $4
+			   AND generation = $5 AND read_generation = generation`,
+			projectID, stream, r.Item, r.Locale, r.Generation, stampText(time.Now()))
+		if err != nil {
+			return 0, fmt.Errorf("return work unread: %w", err)
+		}
+		if k, _ := res.RowsAffected(); k > 0 {
+			n++
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, fmt.Errorf("return work unread: %w", err)
+	}
+	return n, nil
+}
+
 // RecordOwedWork writes a read needs_work row for each item and language a
 // view found owing work that has no row of its own, so the next view of the
 // stream derives it. The rows are written as read: they start no view.
@@ -354,25 +389,6 @@ func (s *ConvergenceRunStore) RecordDraftAttempt(ctx context.Context, projectID,
 	return state, nil
 }
 
-// LeaveForPerson moves a row a recheck marked to needs_person: its redraft
-// against the source generation the job read failed the same checks again,
-// and a model drafting it again would repeat the attempt. A source change
-// since the job read the row, or a row that no longer owes work, is left as
-// it is. It reports whether the row moved. The row is written as read: the
-// move is no mark, and starts no run.
-func (s *ConvergenceRunStore) LeaveForPerson(ctx context.Context, projectID, stream, item, locale string, sourceGeneration int64) (bool, error) {
-	res, err := s.db.ExecContext(ctx,
-		`UPDATE convergence_work SET state = $6, updated_at = $7
-		 WHERE project_id = $1 AND stream = $2 AND item = $3 AND locale = $4
-		   AND source_generation = $5 AND state = $8 AND check_failed`,
-		projectID, RunStream(stream), item, locale, sourceGeneration, WorkNeedsPerson, workStamp(), WorkNeedsWork)
-	if err != nil {
-		return false, fmt.Errorf("leave for person: %w", err)
-	}
-	n, _ := res.RowsAffected()
-	return n > 0, nil
-}
-
 // NeedsPerson returns the items of the project's stream that need a person,
 // by language.
 func (s *ConvergenceRunStore) NeedsPerson(ctx context.Context, projectID, stream string) (map[string]map[string]bool, error) {
@@ -383,33 +399,6 @@ func (s *ConvergenceRunStore) NeedsPerson(ctx context.Context, projectID, stream
 		projectID, RunStream(stream), WorkNeedsPerson)
 	if err != nil {
 		return nil, fmt.Errorf("work that needs a person: %w", err)
-	}
-	defer rows.Close()
-	out := map[string]map[string]bool{}
-	for rows.Next() {
-		var item, locale string
-		if err := rows.Scan(&item, &locale); err != nil {
-			return nil, err
-		}
-		if out[locale] == nil {
-			out[locale] = map[string]bool{}
-		}
-		out[locale][item] = true
-	}
-	return out, rows.Err()
-}
-
-// NeedsPersonAfterRecheck returns the items of the project's stream that need
-// a person because a redraft after a recheck failed the checks again
-// (LeaveForPerson), by language.
-func (s *ConvergenceRunStore) NeedsPersonAfterRecheck(ctx context.Context, projectID, stream string) (map[string]map[string]bool, error) {
-	rows, err := s.db.QueryContext(ctx,
-		`SELECT item, locale FROM convergence_work
-		 WHERE project_id = $1 AND stream = $2 AND state = $3 AND check_failed AND item <> '' AND locale <> ''
-		 ORDER BY locale, item LIMIT 10000`,
-		projectID, RunStream(stream), WorkNeedsPerson)
-	if err != nil {
-		return nil, fmt.Errorf("rechecked work that needs a person: %w", err)
 	}
 	defer rows.Close()
 	out := map[string]map[string]bool{}

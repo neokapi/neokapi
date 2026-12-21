@@ -20,6 +20,7 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/observe"
 	"github.com/neokapi/neokapi/host/reviewdeck"
 )
 
@@ -194,7 +195,7 @@ func (s *Server) countPlanLanguages(ctx context.Context, proj *platstore.Project
 		top     map[string][]platstore.RuleTally
 		pagesOf map[string][]platstore.ReviewDeckPage
 	)
-	if counter, ok := decks.(platstore.ReviewPlanCounter); ok && q.CollectionID == nil {
+	if counter, ok := platstore.Capability[platstore.ReviewPlanCounter](s.ContentStore); ok && q.CollectionID == nil {
 		// One read of the deck answers all three.
 		rest, open := pi.split(q)
 		split := platstore.ReviewPlanSplit{Rest: rest != nil, Open: open != nil}
@@ -490,7 +491,10 @@ func (r *planSnapshotRefresher) run(ctx context.Context) {
 			return
 		case <-t.C:
 		}
-		r.poll(ctx)
+		_ = observe.Contain(ctx, "review plan snapshot refresh", func() error {
+			r.poll(ctx)
+			return nil
+		})
 	}
 }
 
@@ -566,8 +570,8 @@ func (r *planSnapshotRefresher) computeClaimed(ctx context.Context, c platstore.
 	return r.s.computePlanSnapshot(ctx, r.now, ws, proj, c.Stream, scope, pi, fp)
 }
 
-// pauseAfter is how long a snapshot whose compute took took waits before the
-// next compute: spacing times took, at most maxAge.
+// pauseAfter is how long a snapshot waits before its next compute, given the
+// time the last one took: spacing times that duration, at most maxAge.
 func (r *planSnapshotRefresher) pauseAfter(took time.Duration) time.Duration {
 	if r.cfg.spacing <= 0 || took <= 0 {
 		return 0

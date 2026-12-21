@@ -71,7 +71,6 @@ func TestAddedLanguage_IsDraftedOnAConvergedStream(t *testing.T) {
 // other view.
 func TestAddedLanguage_IsDraftedOnce(t *testing.T) {
 	h := newOutageHarness(t)
-	h.s.EventClaims = newTestEventClaims(t)
 	p := h.project("added-once")
 
 	require.NoError(t, h.s.startOnPushRun(pushOf(p, "a.json", "b.json"), "push"))

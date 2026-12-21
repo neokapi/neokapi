@@ -747,11 +747,14 @@ func (w *Writer) writeIndent(buf *strings.Builder, level int) {
 // group-by splits on and an overlay matches its master by, rewritten into
 // something that matches nothing. The extraction rule was already right and the
 // blocks were already marked correctly; nothing asked them on the way out.
+//
+// The text is the block's runs with each inline code's data written back: a
+// value the code finder split into text and placeholders is written whole.
 func (w *Writer) blockText(block *model.Block) string {
 	if w.writesTarget(block) {
-		return block.TargetText(w.Locale)
+		return model.RenderRunsWithData(block.TargetRuns(w.Locale))
 	}
-	return block.SourceText()
+	return model.RenderRunsWithData(format.AuthoritativeRuns(block))
 }
 
 // writesTarget reports whether the writer writes block's translation rather

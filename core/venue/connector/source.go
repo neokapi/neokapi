@@ -33,6 +33,13 @@ type PullOptions struct {
 	// pull from a bundle reads nothing from the server, and neither reads
 	// nor moves the checkout's position in the stream.
 	Bundle string
+	// Collections limits the pull to the files of the collections the recipe
+	// declares under these names. Empty pulls every collection. A pull that
+	// names collections writes only their files, and it does not move the
+	// checkout's position in the stream or change the translations it keeps
+	// for the next pull, so a later pull of every collection still writes the
+	// others.
+	Collections []string
 }
 
 // Levels a pull reports in PullResult.Level, in the order a build uses them.
@@ -164,6 +171,11 @@ type PullResult struct {
 	// pull skips them and moves the cursor on rather than wedging the stream.
 	ItemsRetired int
 
+	// Skipped names each item and language the pull skipped because the
+	// item's source file is not in this checkout, with its collection and the
+	// reason (SkipNoMatch or SkipGone). ItemsRetired counts them.
+	Skipped []SkippedItem
+
 	// DecisionsSkipped is how many arriving decisions could not be staged
 	// because their variant did not parse. Reported because the stream cursor
 	// is forward-only: a decision skipped on a pull is never offered again, so
@@ -206,6 +218,31 @@ type PullResult struct {
 	// pull wrote), and each names its rule. A held translation never fails a
 	// pull, --fail-on-unwritten included: its language lags for that string.
 	Held []UnwrittenEdition
+}
+
+// Reasons a pull skips an item, in SkippedItem.Reason.
+const (
+	// SkipNoMatch is an item whose recipe pattern matches no file in this
+	// checkout, as for a generated file that was not generated here. The
+	// server keeps such an item.
+	SkipNoMatch = "pattern_matched_no_file"
+	// SkipGone is an item whose source file is not in this checkout while
+	// other files under its pattern are.
+	SkipGone = "source_file_gone"
+)
+
+// SkippedItem is one item and language a pull skipped because the item's
+// source file is not in this checkout.
+type SkippedItem struct {
+	// Item is the item's path, relative to the project root.
+	Item string `json:"item"`
+	// Language is the translation's language.
+	Language string `json:"language"`
+	// Collection is the recipe collection whose pattern covers the item, ""
+	// for a bare entry or no pattern.
+	Collection string `json:"collection,omitempty"`
+	// Reason is SkipNoMatch or SkipGone.
+	Reason string `json:"reason"`
 }
 
 // UnwrittenEdition is one translation a pull could not write into its file.

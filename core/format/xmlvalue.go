@@ -111,6 +111,8 @@ func checkXMLRuns(formatName string, locale model.LocaleID, block *model.Block, 
 					return err
 				}
 			}
+		case model.RunKindPh, model.RunKindPcOpen, model.RunKindPcClose, model.RunKindSub:
+			// A code's bytes are the format's own markup, written as read.
 		}
 	}
 	return nil

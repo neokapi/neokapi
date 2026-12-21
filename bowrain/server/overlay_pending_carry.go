@@ -7,6 +7,7 @@ import (
 
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/observe"
 )
 
 // Pending carries are judged again when main's convergence goes quiet, which
@@ -161,8 +162,15 @@ func (s *Server) startPendingCarrySweep() {
 	}
 	done := make(chan struct{})
 	s.pendingCarryStop = done
+	sweep := func() {
+		ctx := context.Background()
+		_ = observe.Contain(ctx, "pending carry sweep", func() error {
+			s.sweepPendingCarries(ctx)
+			return nil
+		})
+	}
 	go func() {
-		s.sweepPendingCarries(context.Background())
+		sweep()
 		ticker := time.NewTicker(pendingCarryEvery)
 		defer ticker.Stop()
 		for {
@@ -170,7 +178,7 @@ func (s *Server) startPendingCarrySweep() {
 			case <-done:
 				return
 			case <-ticker.C:
-				s.sweepPendingCarries(context.Background())
+				sweep()
 			}
 		}
 	}()

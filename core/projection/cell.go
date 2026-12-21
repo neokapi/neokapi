@@ -53,8 +53,8 @@ func displayPlaceholders(runs []model.Run) []model.Run {
 			sel := *r.Select
 			sel.Cases = cases
 			out = append(out, model.Run{Select: &sel})
-		default:
-			out = append(out, r)
+		case model.RunKindText, model.RunKindPcOpen, model.RunKindPcClose, model.RunKindSub:
+			out = append(out, r) // only a placeholder has a display form
 		}
 	}
 	return out

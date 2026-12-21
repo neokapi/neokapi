@@ -101,14 +101,13 @@ func (c *HubSpotConnector) Fetch(ctx context.Context, opts platconn.FetchOptions
 				makeBlock(fmt.Sprintf("page-%s-meta", page.ID), page.MetaDesc, "meta_description"))
 		}
 
-		updated, _ := time.Parse(time.RFC3339, page.Updated)
 		items = append(items, &platconn.ContentItem{
 			ID:          page.ID,
 			Name:        page.Name,
 			Path:        "pages/" + page.Slug,
 			Format:      "html",
 			Blocks:      blocks,
-			LastChanged: updated,
+			LastChanged: itemTime("hubspot", page.ID, time.RFC3339, page.Updated),
 			Metadata:    map[string]string{"hs_id": page.ID},
 		})
 	}

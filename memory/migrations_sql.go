@@ -172,4 +172,9 @@ const (
 		ALTER TABLE tm_variants ADD COLUMN cosmetic_key TEXT NOT NULL DEFAULT '';
 		CREATE INDEX IF NOT EXISTS idx_tm_var_cosmetic_loc ON tm_variants(cosmetic_key, locale);
 		`
+
+	memorySQLiteV9 = `
+		ALTER TABLE tm_entry_origins ADD COLUMN target_kind TEXT NOT NULL DEFAULT '';
+		ALTER TABLE tm_entry_origins ADD COLUMN item_path TEXT NOT NULL DEFAULT '';
+		`
 )

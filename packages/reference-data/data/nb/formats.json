@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-09T09:39:09Z",
+  "generatedAt": "2026-12-21T00:16:46Z",
   "kind": "format",
   "entries": [
     {
@@ -1144,9 +1144,7 @@
             "id": "extraction",
             "label": "Uttrekksregler",
             "fields": [
-              "extract_non_translatable_content",
-              "elements",
-              "attributes"
+              "extract_non_translatable_content"
             ]
           },
           {
@@ -1159,12 +1157,6 @@
           }
         ],
         "properties": {
-          "attributes": {
-            "type": "object",
-            "title": "Attributtregler",
-            "description": "Globale regler for uthenting av attributter -- tilordner attributtnavn til regelkonfigurasjonen deres (rule_types, all_elements_except, only_these_elements, conditions)",
-            "x-okapi-flatten-path": "attributes"
-          },
           "code_finder_rules": {
             "type": "array",
             "title": "Regler for kodesøk",
@@ -1175,12 +1167,6 @@
               "eq": true
             },
             "x-okapi-flatten-path": "code_finder_rules"
-          },
-          "elements": {
-            "type": "object",
-            "title": "Elementregler",
-            "description": "Regler for uttrekk av elementer – knytter elementnavn til regelkonfigurasjonen deres (rule_types, conditions, id_attributes, translatable_attributes)",
-            "x-okapi-flatten-path": "elements"
           },
           "extract_non_translatable_content": {
             "type": "boolean",

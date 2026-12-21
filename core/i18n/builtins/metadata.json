@@ -1601,17 +1601,9 @@
         "application/xhtml+xml"
       ],
       "properties": {
-        "attributes": {
-          "title": "Attribute Rules",
-          "description": "Global attribute extraction rules -- maps attribute names to their rule configuration (rule_types, all_elements_except, only_these_elements, conditions)"
-        },
         "code_finder_rules": {
           "title": "Code finder rules",
           "description": "Regex patterns that match inline codes within translatable text"
-        },
-        "elements": {
-          "title": "Element Rules",
-          "description": "Element extraction rules -- maps element names to their rule configuration (rule_types, conditions, id_attributes, translatable_attributes)"
         },
         "extract_non_translatable_content": {
           "title": "Extract non-translatable content",
