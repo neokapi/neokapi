@@ -1654,8 +1654,11 @@ BOWRAIN_MOBILE_EXTRACT_SRC := \
 # then silently unresolvable. Surfaces with no such config pass no flag.
 KAPI_DESKTOP_EXTRACT_CONFIG  := --config neokapi-i18n.config.json
 BOWRAIN_APP_EXTRACT_CONFIG   := --config neokapi-i18n.config.json
-# ctrl and pulse render the same shared app components, so they read the app's map.
+# pulse renders the shared app components, so it reads the app's map. ctrl has
+# its own config, which holds the same componentMap (ctrl's config test checks
+# that) and none of the app's render-location settings.
 BOWRAIN_SHELL_EXTRACT_CONFIG := --config ../../packages/app/neokapi-i18n.config.json
+BOWRAIN_CTRL_EXTRACT_CONFIG  := --config neokapi-i18n.config.json
 EMAILS_EXTRACT_CONFIG        := --config neokapi-i18n.config.json
 LANDING_EXTRACT_CONFIG       :=
 
@@ -1691,6 +1694,7 @@ L10N_WARNINGS_DIR := $(CURDIR)/.extract-warnings
 KAPI_DESKTOP_EXTRACT_FLAGS  := $(KAPI_DESKTOP_EXTRACT_CONFIG) --out i18n/ --source-root $(KAPI_DESKTOP_SOURCE_ROOT) --target-locale qps $(KAPI_DESKTOP_EXTRACT_SRC)
 BOWRAIN_APP_EXTRACT_FLAGS   := $(BOWRAIN_APP_EXTRACT_CONFIG) --out i18n/ --source-root $(BOWRAIN_APP_SOURCE_ROOT) --target-locale qps $(BOWRAIN_APP_EXTRACT_SRC)
 BOWRAIN_SHELL_EXTRACT_FLAGS := $(BOWRAIN_SHELL_EXTRACT_CONFIG) --out i18n/ --target-locale qps $(BOWRAIN_SHELL_EXTRACT_SRC)
+BOWRAIN_CTRL_EXTRACT_FLAGS  := $(BOWRAIN_CTRL_EXTRACT_CONFIG) --out i18n/ --target-locale qps $(BOWRAIN_SHELL_EXTRACT_SRC)
 EMAILS_EXTRACT_FLAGS        := $(EMAILS_EXTRACT_CONFIG) --out i18n/ --target-locale qps $(EMAILS_EXTRACT_SRC)
 LANDING_EXTRACT_FLAGS       := $(LANDING_EXTRACT_CONFIG) --out i18n/ --target-locale qps $(LANDING_EXTRACT_SRC)
 BOWRAIN_MOBILE_EXTRACT_FLAGS := --config neokapi-i18n.config.json --out i18n/ --target-locale qps $(BOWRAIN_MOBILE_EXTRACT_SRC)
@@ -1818,7 +1822,7 @@ bowrain-web-render-locations: i18n-react-build ## Record where the bowrain web a
 	cd bowrain/apps/web && vpx playwright test --config playwright.locations.config.ts
 
 bowrain-ctrl-extract: i18n-react-build ## Extract ctrl admin-app strings → bowrain/apps/ctrl/i18n/
-	cd bowrain/apps/ctrl && $(NEOKAPI_I18N_CLI) extract $(BOWRAIN_SHELL_EXTRACT_FLAGS) --warnings-json $(L10N_WARNINGS_DIR)/bowrain-ctrl.json
+	cd bowrain/apps/ctrl && $(NEOKAPI_I18N_CLI) extract $(BOWRAIN_CTRL_EXTRACT_FLAGS) --warnings-json $(L10N_WARNINGS_DIR)/bowrain-ctrl.json
 
 bowrain-pulse-extract: i18n-react-build ## Extract pulse dashboard strings → bowrain/apps/pulse/i18n/
 	cd bowrain/apps/pulse && $(NEOKAPI_I18N_CLI) extract $(BOWRAIN_SHELL_EXTRACT_FLAGS) --warnings-json $(L10N_WARNINGS_DIR)/bowrain-pulse.json
@@ -1861,7 +1865,7 @@ l10n-extract-warnings-baseline: l10n-extract ## Rewrite the extractor warning ba
 l10n-extract-globs: ## Print each extract surface as "<dir><TAB><extract flags>"
 	@printf '%s\t%s\n' '$(KAPI_DESKTOP_FRONTEND)' '$(KAPI_DESKTOP_EXTRACT_FLAGS)'
 	@printf '%s\t%s\n' '$(BOWRAIN_APP_DIR)' '$(BOWRAIN_APP_EXTRACT_FLAGS)'
-	@printf '%s\t%s\n' 'bowrain/apps/ctrl' '$(BOWRAIN_SHELL_EXTRACT_FLAGS)'
+	@printf '%s\t%s\n' 'bowrain/apps/ctrl' '$(BOWRAIN_CTRL_EXTRACT_FLAGS)'
 	@printf '%s\t%s\n' 'bowrain/apps/pulse' '$(BOWRAIN_SHELL_EXTRACT_FLAGS)'
 	@printf '%s\t%s\n' '$(EMAILS_DIR)' '$(EMAILS_EXTRACT_FLAGS)'
 	@printf '%s\t%s\n' '$(LANDING_DIR)' '$(LANDING_EXTRACT_FLAGS)'
@@ -1906,7 +1910,7 @@ bowrain-app-qps: ## Regenerate the qps dictionary of both shells of the bowrain 
 	$(call app-qps-recipe,$(BOWRAIN_APP_DIR),$(BOWRAIN_APP_EXTRACT_FLAGS),../../apps/web/public/translations ../../apps/bowrain/frontend/public/translations)
 
 bowrain-ctrl-qps: ## Regenerate the ctrl qps dictionary
-	$(call app-qps-recipe,bowrain/apps/ctrl,$(BOWRAIN_SHELL_EXTRACT_FLAGS),public/translations)
+	$(call app-qps-recipe,bowrain/apps/ctrl,$(BOWRAIN_CTRL_EXTRACT_FLAGS),public/translations)
 
 bowrain-pulse-qps: ## Regenerate the pulse qps dictionary
 	$(call app-qps-recipe,bowrain/apps/pulse,$(BOWRAIN_SHELL_EXTRACT_FLAGS),public/translations)
