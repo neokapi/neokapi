@@ -13,3 +13,13 @@ func Hide(t interface{ Cleanup(func()) }) {
 	was := progressswitch.SetHidden(true)
 	t.Cleanup(func() { progressswitch.SetHidden(was) })
 }
+
+// Show lets commands draw progress lines until the test ends, whatever
+// KAPI_NO_PROGRESS says in the environment the tests run in. A test about
+// progress lines calls it, so it neither fails nor passes without looking
+// because a developer or a CI job hides them. The same rule on parallel
+// tests applies as for Hide.
+func Show(t interface{ Cleanup(func()) }) {
+	was := progressswitch.SetHidden(false)
+	t.Cleanup(func() { progressswitch.SetHidden(was) })
+}
