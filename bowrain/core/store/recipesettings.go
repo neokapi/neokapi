@@ -65,9 +65,9 @@ func PublishedLanguages(p *Project) []model.LocaleID {
 	return append(slices.Clone(p.TargetLanguages), FrozenLanguagesOf(p)...)
 }
 
-// validFrozenLanguages reports whether v is a comma-joined list of language
+// validLanguageList reports whether v is a comma-joined list of language
 // tags, or empty.
-func validFrozenLanguages(v string) bool {
+func validLanguageList(v string) bool {
 	if v == "" {
 		return true
 	}
@@ -82,7 +82,8 @@ func validFrozenLanguages(v string) bool {
 // RecipeSettingsOf returns the recipe-owned settings a project holds, each at
 // its effective value: the converge policy (on-push when unset), the
 // translate_after level (written when unset), the recipe's term rules (""
-// when none are held) and its frozen languages ("" when none are held). It is what the push negotiation reports, so a producer
+// when none are held), its frozen languages ("" when none are held) and its
+// target languages. It is what the push negotiation reports, so a producer
 // compares its recipe with the values the server runs by rather than with
 // whatever raw text happens to be stored.
 func RecipeSettingsOf(p *Project) venue.ProjectSettings {
@@ -92,7 +93,19 @@ func RecipeSettingsOf(p *Project) venue.ProjectSettings {
 		venue.SettingTranslateAfter:  string(TranslateAfterFor(p)),
 		venue.SettingTermRules:       termRules,
 		venue.SettingFrozenLanguages: frozenLanguagesSetting(p),
+		venue.SettingTargetLanguages: targetLanguagesSetting(p),
 	}
+}
+
+func targetLanguagesSetting(p *Project) string {
+	if p == nil {
+		return ""
+	}
+	out := make([]string, len(p.TargetLanguages))
+	for i, l := range p.TargetLanguages {
+		out[i] = string(l)
+	}
+	return strings.Join(out, ",")
 }
 
 func frozenLanguagesSetting(p *Project) string {
@@ -125,7 +138,9 @@ func settingKnown(key, value string) bool {
 	case venue.SettingConvergePolicy:
 		return value == ConvergePolicyOnPush || value == ConvergePolicyManual
 	case venue.SettingFrozenLanguages:
-		return validFrozenLanguages(value)
+		return validLanguageList(value)
+	case venue.SettingTargetLanguages:
+		return validLanguageList(value)
 	}
 	return false
 }
@@ -144,14 +159,15 @@ type SettingChange struct {
 //
 // It writes what it is given: the head of the project's governance writes,
 // which admission judged (bowrain/governlog). Keys and values the server does
-// not know are ignored.
+// not know are ignored. An empty target language list is a recipe that
+// declares none, which leaves the project's own list in force.
 func ApplyRecipeSettings(p *Project, s venue.ProjectSettings) []SettingChange {
 	if p == nil {
 		return nil
 	}
 	held := RecipeSettingsOf(p)
 	var changes []SettingChange
-	for _, key := range []string{venue.SettingConvergePolicy, venue.SettingFrozenLanguages, venue.SettingTermRules, venue.SettingTranslateAfter} {
+	for _, key := range []string{venue.SettingConvergePolicy, venue.SettingFrozenLanguages, venue.SettingTargetLanguages, venue.SettingTermRules, venue.SettingTranslateAfter} {
 		want, ok := s[key]
 		if !ok {
 			continue
@@ -185,6 +201,14 @@ func ApplyRecipeSettings(p *Project, s venue.ProjectSettings) []SettingChange {
 				p.Properties = map[string]string{}
 			}
 			p.Properties[FrozenLanguagesProperty] = want
+		case venue.SettingTargetLanguages:
+			if want == "" || held[key] == want {
+				continue
+			}
+			p.TargetLanguages = nil
+			for part := range strings.SplitSeq(want, ",") {
+				p.TargetLanguages = append(p.TargetLanguages, model.LocaleID(part))
+			}
 		case venue.SettingTermRules:
 			if p.Properties[TermRulesProperty] == want {
 				continue
@@ -218,7 +242,7 @@ func CheckGovernanceWrite(document []byte, settings map[string]string) error {
 	}
 	for _, key := range slices.Sorted(maps.Keys(settings)) {
 		switch key {
-		case venue.SettingConvergePolicy, venue.SettingTranslateAfter, venue.SettingTermRules, venue.SettingFrozenLanguages:
+		case venue.SettingConvergePolicy, venue.SettingTranslateAfter, venue.SettingTermRules, venue.SettingFrozenLanguages, venue.SettingTargetLanguages:
 			if !settingKnown(key, settings[key]) {
 				return fmt.Errorf("the recipe setting %s holds %q, which the recipe schema does not allow", key, settings[key])
 			}

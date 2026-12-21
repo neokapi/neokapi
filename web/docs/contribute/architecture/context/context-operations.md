@@ -500,8 +500,9 @@ who manages the project keeps it. If such a person sends the suggestion again,
 it is reinstated only while its base is still the head. A suggestion written
 over governance that has since been replaced stays a suggestion. The server's
 governance document and the project's `converge:` policy, `translate_after`
-level and term rules are written from the head only, in the transaction that
-accepts it. No setting value is ranked as stricter than another: every change
+level, term rules, frozen languages and target languages are written from the
+head only, in the transaction that accepts it. A head whose recipe declares no
+target languages leaves the project's own list in force. No setting value is ranked as stricter than another: every change
 of governance needs the same permission.
 
 A checkout stores the governance it last matched with the server: the digest
@@ -527,8 +528,27 @@ A pull that read the project's context also records an agreement, when the
 recipe's governance equals the head (`transfer.AgreeGovernanceAfterPull`). A
 checkout that has only pulled then sends a recipe edited after the pull as a
 governance write over that head. A recipe that differs from the head at the
-pull records nothing, because the checkout cannot tell an edit made in it
-from a head it has not taken.
+pull records nothing, because the sync state cannot tell an edit made in the
+checkout from a head it has not taken.
+
+The repository can tell them apart. A governance write names the git commit
+its recipe was read from (`projector.Governance.Commit`), when the recipe at
+that commit holds the governance the write holds. A recipe with changes not
+yet committed, a checkout outside git and a write made on the server name
+none. The commit is not part of the digest. At a push, a head that names a
+commit counts as matched when the commit is an ancestor of the checkout's
+`HEAD` and the recipe there holds the head's governance: the recipe changed
+since in the repository, so the push writes over the head. This is how a
+fresh clone in CI, which holds no sync state, sends a recipe change. A head
+that names no commit, or a commit outside the history, such as one a
+shallow clone lacks, leaves the recipe behind.
+
+The recipe owns the target languages. A person who manages the project can
+turn a language on or off on the server. The server records that as a
+governance write over the head, as that person, with the language list
+changed in the document and the settings, and files the same list as a
+pending recipe change. The server drafts the new list at once. The next pull
+writes the list into the recipe, which then holds the head's governance.
 
 ### System writes {#system-writes}
 
