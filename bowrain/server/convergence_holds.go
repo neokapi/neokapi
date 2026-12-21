@@ -75,6 +75,18 @@ func (o *convergenceOrchestrator) streamHoldReason(ctx context.Context, projectI
 	return reason
 }
 
+// holdMessage is the plain sentence a run parked on a stream's held work
+// carries for the hold's reason, the one the run that held the work carried.
+// A reason with no sentence of its own gives none.
+func holdMessage(reason string) string {
+	for _, stop := range []*stallError{errStallNeedsCredits, errStallQuotaExceeded, errStallDraftingOff, outageHold("")} {
+		if stop.reason == reason {
+			return stop.message
+		}
+	}
+	return ""
+}
+
 // releaseHeldItems returns the items in the locale to needs_work once their
 // drafts are queued after all.
 func (o *convergenceOrchestrator) releaseHeldItems(ctx context.Context, projectID, stream, locale string, items []string) {

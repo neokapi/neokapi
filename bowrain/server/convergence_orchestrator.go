@@ -729,6 +729,7 @@ func (o *convergenceOrchestrator) driveWith(ctx context.Context, run *bstore.Con
 			if reason := o.streamHoldReason(context.WithoutCancel(ctx), run.ProjectID, run.Stream); reason != "" {
 				run.State = bstore.ConvergenceRunParked
 				run.StallReason = reason
+				run.Error = holdMessage(reason)
 			}
 		}
 	}
