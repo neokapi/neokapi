@@ -56,6 +56,45 @@ func TestTheServerACITokenSignsInTo(t *testing.T) {
 	}
 }
 
+// A per-machine configuration that exists and cannot be read or parsed
+// leaves the CI token's server unknown, so the token signs in nowhere. A
+// file that does not exist is not one of these.
+func TestACITokenBesideAnUnreadableConfigSignsInNowhere(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		write func(t *testing.T, path string)
+	}{
+		{name: "malformed", write: func(t *testing.T, path string) {
+			require.NoError(t, os.WriteFile(path, []byte("server:\n  url: [unclosed\n"), 0o600))
+		}},
+		{name: "unreadable", write: func(t *testing.T, path string) {
+			require.NoError(t, os.WriteFile(path, []byte("server:\n  url: https://self.example.com\n"), 0o600))
+			require.NoError(t, os.Chmod(path, 0))
+			if _, err := os.ReadFile(path); err == nil {
+				t.Skip("the file stays readable to this user")
+			}
+		}},
+	} {
+		for _, env := range []string{"", "https://self.example.com"} {
+			t.Run(tc.name+"/KAPI_SERVER_URL="+env, func(t *testing.T) {
+				configureServer(t, "")
+				path := filepath.Join(os.Getenv(ConfigDirEnvVar), ConfigApp+".yaml")
+				tc.write(t, path)
+				t.Setenv(TokenEnvVar, "ci-token")
+				t.Setenv(ServerURLEnvVar, env)
+
+				_, err := LoadAuth()
+				require.ErrorIs(t, err, ErrServerURLConflict)
+				assert.Contains(t, err.Error(), path)
+				for _, server := range []string{DefaultServerURL, "https://self.example.com"} {
+					_, _, serr := SignInFor(server)
+					require.ErrorIs(t, serr, ErrServerURLConflict, server)
+				}
+			})
+		}
+	}
+}
+
 // A token beside a configured self-hosted server is not the hosted server's
 // sign-in.
 func TestACITokenBesideASelfHostedServerIsNotTheHostedOnes(t *testing.T) {

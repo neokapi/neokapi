@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"time"
@@ -194,7 +195,9 @@ func StoredSignIn() (serverURL string, user StoredUser, ok bool) {
 }
 
 // ErrServerURLConflict is LoadAuth's answer for a CI token when
-// KAPI_SERVER_URL and the per-machine server.url name different servers.
+// KAPI_SERVER_URL and the per-machine server.url name different servers, or
+// when a per-machine configuration file exists and cannot be read, so its
+// server.url is unknown.
 var ErrServerURLConflict = errors.New("the CI token's server is in doubt")
 
 // envTokenServer is the server KAPI_SERVER_TOKEN signs in to: the one
@@ -204,7 +207,10 @@ var ErrServerURLConflict = errors.New("the CI token's server is in doubt")
 // the one the token was minted for.
 func envTokenServer() (string, error) {
 	env := NormalizeServerURL(os.Getenv(ServerURLEnvVar))
-	configured := configuredServerURL()
+	configured, err := configuredServerURL()
+	if err != nil {
+		return "", err
+	}
 	switch {
 	case env != "" && configured != "" && env != configured:
 		return "", fmt.Errorf("%w: %s names %s but the per-machine server.url is %s: set one server, so the token goes only to the server it was made for",
@@ -221,17 +227,30 @@ func envTokenServer() (string, error) {
 // files, the server client's own (ConfigApp) before the shared kapi file, as
 // the CLI reads them, reduced to the server's origin. The environment is not
 // read: KAPI_SERVER_URL is compared with it, not merged into it.
-func configuredServerURL() string {
+//
+// A file that does not exist is skipped. A file that exists and cannot be
+// read or parsed is an error naming it (ErrServerURLConflict): its server.url
+// could name a self-hosted server, so the token goes to no server until the
+// file is fixed.
+func configuredServerURL() (string, error) {
 	for _, path := range []string{hostconfig.GlobalConfigFilePath(ConfigApp), hostconfig.GlobalConfigFilePath()} {
+		if path == "" {
+			continue
+		}
 		v := viper.New()
 		v.SetConfigFile(path)
 		v.SetConfigType("yaml")
-		if v.ReadInConfig() != nil {
-			continue
+		if err := v.ReadInConfig(); err != nil {
+			var notFound viper.ConfigFileNotFoundError
+			if errors.Is(err, fs.ErrNotExist) || errors.As(err, &notFound) {
+				continue
+			}
+			return "", fmt.Errorf("%w: the per-machine configuration %s cannot be read (%w): fix or remove it, so the token goes only to the server it was made for",
+				ErrServerURLConflict, path, err)
 		}
 		if u := v.GetString("server.url"); u != "" {
-			return NormalizeServerURL(coreproj.ParseVenueURL(u).Server)
+			return NormalizeServerURL(coreproj.ParseVenueURL(u).Server), nil
 		}
 	}
-	return ""
+	return "", nil
 }

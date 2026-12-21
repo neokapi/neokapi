@@ -49,6 +49,31 @@ func TestAuthStatusAsksTheConfiguredServerForACIToken(t *testing.T) {
 	assert.NotZero(t, hits.Load(), "the configured server is asked")
 }
 
+// A CI token beside a per-machine configuration that exists and cannot be
+// parsed goes to no server: the file could name a self-hosted one.
+func TestAuthStatusRefusesACITokenBesideAnUnreadableConfig(t *testing.T) {
+	for _, env := range []string{"named", ""} {
+		t.Run("KAPI_SERVER_URL="+env, func(t *testing.T) {
+			isolateKapi(t)
+			srv, hits := selfHostedServer(t)
+			dir := t.TempDir()
+			t.Setenv(config.ConfigDirEnvVar, dir)
+			cfg := filepath.Join(dir, config.ConfigApp+".yaml")
+			require.NoError(t, os.WriteFile(cfg, []byte("server:\n  url: [unclosed\n"), 0o600))
+			t.Setenv(config.TokenEnvVar, "ci-token")
+			if env != "" {
+				env = srv.URL
+			}
+			t.Setenv(config.ServerURLEnvVar, env)
+
+			out, err := runPluginCommand(t, "auth", "status")
+			require.Error(t, err, out)
+			assert.Contains(t, err.Error(), cfg, "the refusal names the file")
+			assert.Zero(t, hits.Load(), "no request reached any server")
+		})
+	}
+}
+
 // kapi init against a server the sign-in was not made for is refused before
 // any request, on both the --project path and the create path.
 func TestInitRefusesASignInForAnotherServer(t *testing.T) {

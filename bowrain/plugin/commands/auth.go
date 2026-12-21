@@ -101,6 +101,11 @@ var authStatusCmd = &cobra.Command{
 	Short: "Show login status",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		stored, err := config.LoadAuth()
+		if errors.Is(err, config.ErrServerURLConflict) {
+			// A CI token whose server is in doubt: say why, rather than
+			// reading it as no sign-in.
+			return err
+		}
 		if err != nil {
 			out := output.AuthStatusOutput{LoggedIn: false}
 			return output.Print(cmd, out)
