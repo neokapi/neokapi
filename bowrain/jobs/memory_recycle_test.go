@@ -129,7 +129,7 @@ func TestPromoteDecisionsToMemory(t *testing.T) {
 	approval := venue.UnitDecision{
 		ItemName: "en.json", Unit: "greeting", Variant: "fr",
 		ReviewState: "approved", Status: "established",
-		Revision:  frRevision("Bonjour"),
+		Revision: frRevision("Bonjour"), Basis: srcRevision("Hello"),
 		DecidedBy: "reviewer@example.com",
 	}
 	promoted, evicted := PromoteDecisionsToMemory(ctx, deps.ContentStore, tm, projectID, "main", "en", []venue.UnitDecision{approval})
@@ -241,7 +241,7 @@ func TestPromotionKeepsAPersonsEdit(t *testing.T) {
 	approval := venue.UnitDecision{
 		ItemName: "en.json", Unit: "greeting", Variant: "fr",
 		ReviewState: "approved", Status: "established",
-		Revision:  frRevision("Bonjour"),
+		Revision: frRevision("Bonjour"), Basis: srcRevision("Hello"),
 		DecidedBy: "reviewer@example.com",
 	}
 	promoted, _ := PromoteDecisionsToMemory(ctx, deps.ContentStore, tm, projectID, "main", "en", []venue.UnitDecision{approval})
@@ -292,7 +292,7 @@ func TestPromotionDoesNotClaimAnEntryWhoseTextChanged(t *testing.T) {
 	approval := venue.UnitDecision{
 		ItemName: "en.json", Unit: "greeting", Variant: "fr",
 		ReviewState: "approved", Status: "established",
-		Revision:  frRevision("Bonjour"),
+		Revision: frRevision("Bonjour"), Basis: srcRevision("Hello"),
 		DecidedBy: "reviewer@example.com",
 	}
 	promoted, _ := PromoteDecisionsToMemory(ctx, deps.ContentStore, tm, projectID, "main", "en", []venue.UnitDecision{approval})

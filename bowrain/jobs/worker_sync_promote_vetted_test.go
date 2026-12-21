@@ -68,3 +68,122 @@ func TestPushPromotesOnlyTheApprovalsTheGateAccepted(t *testing.T) {
 		})
 	}
 }
+
+// vettedFixture is a governed project whose pushes promote into a content
+// memory of its own.
+type vettedFixture struct {
+	deps *WorkerDeps
+	pid  string
+	tm   *bmemory.PostgresStore
+}
+
+func newVettedFixture(t *testing.T, name string) vettedFixture {
+	t.Helper()
+	deps := newTestWorkerDeps(t)
+	deps.ReviewAuthority = pushAuthority{review: map[string]bool{"fr": true}}
+	tm, err := bmemory.NewPostgresStoreFromDB(pgtest.NewTestDB(t), "ws-"+name)
+	require.NoError(t, err)
+	deps.MemoryResolver = MemoryResolverFunc(func(string) (fwmemory.Store, error) { return tm, nil })
+	pid := "gov-" + name
+	require.NoError(t, deps.ContentStore.CreateProject(t.Context(),
+		&store.Project{ID: pid, Name: "Governed", DefaultSourceLanguage: "en"}))
+	return vettedFixture{deps: deps, pid: pid, tm: tm}
+}
+
+// entries is how many pairs the content memory holds.
+func (f vettedFixture) entries(t *testing.T) int {
+	t.Helper()
+	entries, err := f.tm.Entries(t.Context())
+	require.NoError(t, err)
+	return len(entries)
+}
+
+// approve pushes a reviewer's approval of "Bonjour" for the source, as
+// established, at the time given.
+func (f vettedFixture) approve(t *testing.T, jobID, source, basis, at string) {
+	t.Helper()
+	require.NoError(t, governedPush{
+		projectID: f.pid, actor: "u-reviewer", item: "en.json",
+		blocks: []*model.Block{reviewedBlock("b1", source, "fr", "Bonjour", model.TargetStatusEstablished)},
+		decisions: []venue.UnitDecision{{
+			ItemName: "en.json", Unit: "b1", Variant: "fr", Revision: frRevision("Bonjour"), Basis: basis,
+			Status: string(model.TargetStatusEstablished), ReviewState: venue.ReviewStateApproved,
+			DecidedBy: "u-reviewer", Updated: at,
+		}},
+	}.run(t, f.deps, jobID))
+}
+
+// A rejection of an established translation withdraws its approval, whatever
+// basis it names, so it needs the permission to withdraw one. Sent by a
+// member without review permission, or with a tool's token, it leaves the
+// approved pair in the content memory.
+func TestPushRejectionOfAnEstablishedUnitNeedsWithdrawalPermission(t *testing.T) {
+	tests := []struct {
+		name  string
+		actor string
+		tool  string
+		auth  review.Authority
+	}{
+		{"a member without review permission", "u-translator", "", pushAuthority{review: map[string]bool{}}},
+		{"a tool's token", "u-reviewer", "dogfood-sync", pushAuthority{review: map[string]bool{"fr": true}}},
+	}
+	for i, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newVettedFixture(t, fmt.Sprintf("reject-%d", i))
+			f.approve(t, "job-approve", "Hello", "", "2026-12-21T10:00:00Z")
+			require.Equal(t, 1, f.entries(t), "the reviewer's approval promoted the pair")
+
+			f.deps.ReviewAuthority = tt.auth
+			require.NoError(t, governedPush{
+				projectID: f.pid, actor: tt.actor, tool: tt.tool, item: "en.json",
+				blocks: []*model.Block{reviewedBlock("b1", "Hello", "fr", "Bonjour", model.TargetStatusEstablished)},
+				decisions: []venue.UnitDecision{{
+					ItemName: "en.json", Unit: "b1", Variant: "fr", Revision: frRevision("Bonjour"),
+					Status: string(model.TargetStatusDraft), ReviewState: venue.ReviewStateRejected,
+					DecidedBy: "u-reviewer", Updated: "2026-12-21T11:00:00Z",
+				}},
+			}.run(t, f.deps, "job-reject"))
+
+			assert.Equal(t, 1, f.entries(t), "the approved pair stays in the content memory")
+			d, ok := heldDecision(t, f.deps, f.pid, "b1", "fr")
+			require.True(t, ok)
+			assert.Equal(t, venue.ReviewStateApproved, d.ReviewState, "the approval stands in the ledger")
+		})
+	}
+}
+
+// An approval is about the source it was given for. Re-sent after the source
+// changed, with the translation unchanged, it moves no wording into the
+// content memory.
+func TestPushReSentApprovalOfAnEarlierSourceIsNotPromoted(t *testing.T) {
+	f := newVettedFixture(t, "stale-approval")
+	f.approve(t, "job-approve", "Hello", "", "2026-12-21T10:00:00Z")
+	require.Equal(t, 1, f.entries(t))
+
+	f.approve(t, "job-resend", "Hello there", srcRevision("Hello"), "2026-12-21T10:00:00Z")
+	assert.Equal(t, 1, f.entries(t), "no pair is promoted for the changed source")
+}
+
+// The content memory follows what the ledger holds after the push. A
+// rejection older than the ledger's approval of the same translation is kept
+// out of the ledger, and evicts nothing from the content memory either.
+func TestPushPromotesWhatTheLedgerHoldsAfterTheWrite(t *testing.T) {
+	f := newVettedFixture(t, "older-rejection")
+	f.approve(t, "job-approve", "Hello", "", "2026-12-21T12:00:00Z")
+	require.Equal(t, 1, f.entries(t))
+
+	require.NoError(t, governedPush{
+		projectID: f.pid, actor: "u-reviewer", item: "en.json",
+		blocks: []*model.Block{reviewedBlock("b1", "Hello", "fr", "Bonjour", model.TargetStatusEstablished)},
+		decisions: []venue.UnitDecision{{
+			ItemName: "en.json", Unit: "b1", Variant: "fr", Revision: frRevision("Bonjour"),
+			Status: string(model.TargetStatusDraft), ReviewState: venue.ReviewStateRejected,
+			DecidedBy: "u-reviewer", Updated: "2026-12-21T09:00:00Z",
+		}},
+	}.run(t, f.deps, "job-older"))
+
+	d, ok := heldDecision(t, f.deps, f.pid, "b1", "fr")
+	require.True(t, ok)
+	require.Equal(t, venue.ReviewStateApproved, d.ReviewState, "the newer approval stands")
+	assert.Equal(t, 1, f.entries(t), "the older rejection evicts nothing")
+}

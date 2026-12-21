@@ -201,7 +201,9 @@ A server approval that promotes a translation into the memory writes the same
 two fields, and on its origin the target's origin kind and the item path. A
 pushed approval promotes only when the platform's review gate accepted it,
 and its origin names the authenticated pusher. An approval the gate refused
-moves no wording into the memory. The
+moves no wording into the memory. The memory follows the decisions record as
+it stands after the write, and an approval promotes only for the source it
+was given for: one re-sent after the source changed promotes nothing. The
 `.kmb` bundle contains `point`, `unit` and each origin's fingerprint, target
 kind and item path, so a seed keeps its chain and its provenance on a round
 trip. Entries approved

@@ -237,6 +237,8 @@ decisions.
 - **Review permission covers retired approvals.** A push that would lower or
   withdraw an approval needs review permission, whether the translation is on
   main, is returning with its file, or has only its decision left in the ledger.
+  A rejection of an approved translation is such a withdrawal, whatever source
+  revision it names.
 - **Retiring and restoring are part of the push's transaction.** If any part of
   the push fails, no item changes.
 - **The push reports both.** Its status names the retired and the returned
