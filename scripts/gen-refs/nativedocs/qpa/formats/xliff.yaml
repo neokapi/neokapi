@@ -86,8 +86,8 @@ parameters:
       ẉọṛḳf̣ḷọẉ.
     values: "Ṣṭṛịṇg̣ (ḍẹf̣ạụḷṭ `needs-translation`)"
     examples:
-      - "`ṭṛạṇṣḷạṭẹḍ`"
-      - "`f̣ịṇạḷ`"
+      - "`translated`"
+      - "`final`"
     dependsOn:
       - property: use_translation_target_state
         condition: ạp̣p̣ḷịẹḍ ọṇḷỵ ẉḥẹṇ ṭạṛg̣ẹṭ ṣṭạṭẹ ụp̣ḍạṭịṇg̣ ịṣ ẹṇạḅḷẹḍ

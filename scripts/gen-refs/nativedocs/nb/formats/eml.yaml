@@ -1,0 +1,17 @@
+description: "Les emnefeltet og meldingsteksten i ren tekst i en e-postmelding, og skriv endringene inn i den opprinnelige meldingen."
+overview: |
+  En EML-fil inneholder én Internett-melding. Leseren trekker ut emnefeltet
+  og aktuelle innebygde MIME-deler med ren tekst. Emnefeltet har rollen overskrift.
+  Hver meldingstekst som trekkes ut, har rollen avsnitt. Du kan konvertere disse blokkene til
+  Markdown eller DocLang med kconv.
+processingNotes:
+  - Leseren dekoder MIME-kodede ord i emnefeltet og overføringskoding i meldingstekst med ren tekst.
+  - "Skriveren bruker kildeskjelettet til å bevare headere, MIME-grenser og vedleggsbyte rundt endringene."
+limitations:
+  - "Leseren lar HTML, vedlegg, tekst med flyt og signerte eller krypterte MIME-deler bli igjen i kildeskjelettet."
+  - "Når en melding tilbyr ren tekst og HTML som alternativer, redigerer kapi bare delen med ren tekst. En e-postklient som foretrekker HTML, viser den opprinnelige meldingsteksten."
+  - Et endret emnefelt eller en endret meldingstekst samsvarer ikke lenger med meldingens DKIM-signatur.
+  - "Leseren støtter meldingstekst i ren tekst med UTF-8, US-ASCII og ISO-8859-1. Meldingstekst med et annet tegnsett, eller 8-biters tekst uten angitt tegnsett, blir igjen i kildeskjelettet."
+  - Leseren lar emnefeltet bli igjen i kildeskjelettet når det er 8-biters tekst uten angitt tegnsett eller bruker et tegnsett som kapi ikke kan dekode.
+  - For å skrive en EML-fil kreves den opprinnelige meldingen.
+  - With `kapi check --validate report`, the reader reports each part it leaves unchanged, an HTML alternative beside an extracted plain-text part and a DKIM signature.

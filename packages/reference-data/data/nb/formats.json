@@ -889,8 +889,8 @@
       "id": "eml",
       "source": "built-in",
       "kind": "format",
-      "displayName": "Email message (EML)",
-      "description": "Extract the subject and plain-text MIME bodies from an email message.",
+      "displayName": "E-postmelding (EML)",
+      "description": "Les emnefeltet og meldingsteksten i ren tekst i en e-postmelding, og skriv endringene inn i den opprinnelige meldingen.",
       "extensions": [
         ".eml"
       ],
@@ -903,8 +903,8 @@
       "schema": {
         "$id": "",
         "$version": "",
-        "title": "Email message (EML)",
-        "description": "Extract the subject and plain-text MIME bodies from an email message.",
+        "title": "E-postmelding (EML)",
+        "description": "Trekk ut emnet og MIME-meldingskroppene i ren tekst fra en e-postmelding.",
         "type": "object",
         "formatMeta": {
           "id": "eml",
@@ -918,19 +918,19 @@
         "properties": null
       },
       "doc": {
-        "overview": "An EML file contains one Internet message. The reader extracts the subject\nand eligible inline plain-text MIME parts. The subject has a heading role.\nEach extracted body has a paragraph role. You can convert these blocks to\nMarkdown or DocLang with kconv.\n",
+        "overview": "En EML-fil inneholder én Internett-melding. Leseren trekker ut emnefeltet\nog aktuelle innebygde MIME-deler med ren tekst. Emnefeltet har rollen overskrift.\nHver meldingstekst som trekkes ut, har rollen avsnitt. Du kan konvertere disse blokkene til\nMarkdown eller DocLang med kconv.\n",
         "limitations": [
-          "The reader leaves HTML, attachments, flowed text and signed or encrypted MIME bodies in the source skeleton.",
-          "When a message offers plain text and HTML as alternatives, kapi edits the plain-text part only. A mail client that prefers HTML shows the original body.",
-          "An edited subject or body no longer matches the message's DKIM signature.",
-          "The reader supports plain-text bodies in UTF-8, US-ASCII and ISO-8859-1. It leaves a body in another charset, or 8-bit text with no declared charset, in the source skeleton.",
-          "The reader leaves a subject in the source skeleton when it is 8-bit text with no declared charset or uses a charset that kapi cannot decode.",
-          "Writing an EML file requires its source message.",
+          "Leseren lar HTML, vedlegg, tekst med flyt og signerte eller krypterte MIME-deler bli igjen i kildeskjelettet.",
+          "Når en melding tilbyr ren tekst og HTML som alternativer, redigerer kapi bare delen med ren tekst. En e-postklient som foretrekker HTML, viser den opprinnelige meldingsteksten.",
+          "Et endret emnefelt eller en endret meldingstekst samsvarer ikke lenger med meldingens DKIM-signatur.",
+          "Leseren støtter meldingstekst i ren tekst med UTF-8, US-ASCII og ISO-8859-1. Meldingstekst med et annet tegnsett, eller 8-biters tekst uten angitt tegnsett, blir igjen i kildeskjelettet.",
+          "Leseren lar emnefeltet bli igjen i kildeskjelettet når det er 8-biters tekst uten angitt tegnsett eller bruker et tegnsett som kapi ikke kan dekode.",
+          "For å skrive en EML-fil kreves den opprinnelige meldingen.",
           "With `kapi check --validate report`, the reader reports each part it leaves unchanged, an HTML alternative beside an extracted plain-text part and a DKIM signature."
         ],
         "processingNotes": [
-          "The reader decodes MIME encoded words in the subject and transfer encodings in plain-text bodies.",
-          "The writer uses the source skeleton to preserve headers, MIME boundaries and attachment bytes around edits."
+          "Leseren dekoder MIME-kodede ord i emnefeltet og overføringskoding i meldingstekst med ren tekst.",
+          "Skriveren bruker kildeskjelettet til å bevare headere, MIME-grenser og vedleggsbyte rundt endringene."
         ]
       }
     },
@@ -1389,14 +1389,14 @@
         "overview": "ICU MessageFormat er mønstersyntaksen som brukes av ICU og mange i18n-\nbiblioteker for å uttrykke meldinger med plassholdere og grammatisk\nvariasjon. Dette formatet behandler hver inndatalinje som ett selvstendig\nMessageFormat-mønster.\n\nEt rent tekstmønster trekkes ut som én oversettbar blokk. Et\nmønster med enkle plassholdere (`{0}`, `{name}`, `{name, type}`,\n`{name, type, style}`) trekkes også ut som én blokk, der\nplassholderne bæres som innebygde kjøringer rundt den bokstavelige teksten\nslik at de ikke kan oversettes eller omorganiseres ved et uhell. Et mønster med en\nplural-, select- eller selectordinal-velger deles inn i én blokk per\ngrenkropp, slik at hver grammatisk form kan oversettes uavhengig;\nvelgerstillaset (`{count, plural, …}`, `{gender, select, …}`)\nog eventuell tekst utenfor velgeren bevares gjennom skjelettet\nfremfor å trekkes ut. ICU-sitering dekodes før uttrekk: `''`\nbli et bokstavelig apostrof og `'{…}'` beskytter et avsnitt med bokstavelige klammeparenteser.\nJavas utdaterte `choice`-format avvises med en feil.\n",
         "limitations": [
           "Hver linje tolkes som et selvstendig mønster; et enkelt mønster som strekker seg over flere linjer støttes ikke.",
-          "Det utdaterte ICU-formatet `choice` støttes ikke og rapporteres som en feil.",
+          "Et linjeskift kan ikke skrives inn i et mønster. Et linjeskift i begynnelsen eller slutten av en redigert blokk utelates, mens et linjeskift inne i en blokk fører til at skrivefunksjonen avviser dokumentet.",
           "Det utdaterte ICU-formatet `choice` støttes ikke og rapporteres som en feil.",
           "Det finnes ingen konfigurerbare parametere; oppstrøms utdataalternativer som utvidelse av flertallsformer eller pen utskrift er ikke eksponert."
         ],
         "processingNotes": [
           "Rene mønstre og mønstre med enkle plassholdere trekkes ut som én blokk per linje; plural-, select- og selectordinal-mønstre trekker ut én blokk per grenkropp.",
           "Plassholdere representeres som innebygde kjøringer (`icu:argument`, `icu:number` for `#`), slik at de overlever oversettelsen intakt.",
-          "Tomme linjer og avsluttende linjeskift bevares i skjelettet under rundtur; med et aktivt skjelettlager er utdataene byte-eksakte.",
+          "Blanktegn i begynnelsen eller slutten av et mønster eller innholdet i en gren er en del av den tilhørende blokken, fordi ICU tar dem med når en melding formateres.",
           "Tomme linjer og avsluttende linjeskift bevares i skjelettet under rundtur; med et aktivt skjelettlager er utdataene byte-eksakte."
         ],
         "examples": [

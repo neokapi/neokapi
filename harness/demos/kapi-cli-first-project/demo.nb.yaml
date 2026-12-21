@@ -5,7 +5,7 @@ kind: use-case
 publishAs: kapi-cli-first-project
 # The CLI half of "Your first project" (web/docs/kapi/get-started/first-project.mdx),
 # step for step. Every command is deterministic and offline, and nothing calls
-# a model. The last line of each `kapi look` names the next step, so the looks
+# a model. The last line of each `kapi explain` names the next step, so the runs
 # walk the guide's order.
 #
 # `kapi rules` runs in a pseudo-terminal (`keys:`), so it asks as it does for a
@@ -22,24 +22,19 @@ project: true
 captureTimeoutSec: 240
 aspects:
   - one project, start to finish
-  - the next step on every look
+  - the next step on every run of kapi explain
   - rules Claude Code follows
 outro:
   line: Prøv det i en egen mappe.
   pointer: kapi init
 
-# A repository with a remote, so `kapi share --via git` has somewhere to push.
-# The remote is a bare repository inside the sandbox, kept out of the tree.
+# A repository, so the rules files kapi writes are committed on camera.
 setup:
   - git init -q
   - git config user.email docs@acme.example
   - git config user.name Acme
-  - git init -q --bare .origin.git
-  - echo .origin.git >> .git/info/exclude
-  - git remote add origin "$PWD/.origin.git"
   - git add -A
   - git commit -qm "Acme help center"
-  - git push -q origin HEAD
 
 script:
   - comment: A folder of help-center docs, with a README and five pages.
@@ -47,7 +42,7 @@ script:
   - comment: Set up the project and Claude Code.
   - command: kapi init
   - comment: See a summary of the project.
-  - command: kapi look
+  - command: kapi explain
   - comment: Press k to keep each suggestion.
   - command: kapi rules
     keys: [k, k]
@@ -57,10 +52,9 @@ script:
     expectExit: 3
   - comment: Fix the text that breaks a rule.
   - command: kapi fix
-  - comment: Commit, then share the rules through git.
+  - comment: Commit the project and its rules files.
   - command: git add -A && git commit -qm "Add kapi"
-  - command: kapi share --via git
-  - command: kapi look
+  - command: kapi explain
 
 narration:
   - id: title
@@ -104,8 +98,8 @@ narration:
       Skriv kapi fix. Det erstatter e-mail med email og lar resten av filen være uendret.
   - id: share
     kind: terminal
-    through: 16
-    highlight: { text: ["With your team", "Check with"] }
+    through: 15
+    highlight: { text: ["kapi init --server"] }
     caption: Del reglene via git.
     text: >-
       Commit filene, skriv deretter kapi share with git. Alle som henter repoet får de samme reglene.

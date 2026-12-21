@@ -162,6 +162,9 @@
             },
             "openai": {
               "label": "OpenAI"
+            },
+            "pseudo-ai": {
+              "label": "Pseudo AI (simulated)"
             }
           }
         }
@@ -279,6 +282,9 @@
             },
             "openai": {
               "label": "OpenAI"
+            },
+            "pseudo-ai": {
+              "label": "Pseudo AI (simulated)"
             }
           }
         },
@@ -516,6 +522,9 @@
             },
             "openai": {
               "label": "OpenAI"
+            },
+            "pseudo-ai": {
+              "label": "Pseudo AI (simulated)"
             }
           }
         },
@@ -580,7 +589,7 @@
         },
         "fill_target": {
           "title": "Fyll målteksten med oversettelsen",
-          "description": "Kopier den beste oversettelseskandidaten til målinnholdet"
+          "description": "Kopier et eksakt treff eller en kosmetisk endret versjon av en godkjent kilde til målinnholdet."
         },
         "make_tmx": {
           "title": "Generer TMX-dokument",
@@ -678,6 +687,9 @@
             },
             "openai": {
               "label": "OpenAI"
+            },
+            "pseudo-ai": {
+              "label": "Pseudo AI (simulated)"
             }
           }
         }
@@ -914,6 +926,9 @@
             },
             "openai": {
               "label": "OpenAI"
+            },
+            "pseudo-ai": {
+              "label": "Pseudo AI (simulated)"
             }
           }
         }
@@ -1016,6 +1031,9 @@
             },
             "openai": {
               "label": "OpenAI"
+            },
+            "pseudo-ai": {
+              "label": "Pseudo AI (simulated)"
             }
           }
         },
@@ -1112,6 +1130,9 @@
             },
             "openai": {
               "label": "OpenAI"
+            },
+            "pseudo-ai": {
+              "label": "Pseudo AI (simulated)"
             }
           }
         }
@@ -1171,6 +1192,9 @@
             },
             "openai": {
               "label": "OpenAI"
+            },
+            "pseudo-ai": {
+              "label": "Pseudo AI (simulated)"
             }
           }
         }
@@ -1527,8 +1551,8 @@
       ]
     },
     "eml": {
-      "displayName": "Email message (EML)",
-      "description": "Extract the subject and plain-text MIME bodies from an email message.",
+      "displayName": "E-postmelding (EML)",
+      "description": "Trekk ut emnet og MIME-meldingskroppene i ren tekst fra en e-postmelding.",
       "family": "plain-text",
       "extensions": [
         ".eml"
@@ -1577,17 +1601,9 @@
         "application/xhtml+xml"
       ],
       "properties": {
-        "attributes": {
-          "title": "Attributtregler",
-          "description": "Globale regler for uthenting av attributter -- tilordner attributtnavn til regelkonfigurasjonen deres (rule_types, all_elements_except, only_these_elements, conditions)"
-        },
         "code_finder_rules": {
           "title": "Regler for kodesøk",
           "description": "Regex-mønstre som samsvarer med innebygde koder i oversettbar tekst"
-        },
-        "elements": {
-          "title": "Elementregler",
-          "description": "Regler for uttrekk av elementer – knytter elementnavn til regelkonfigurasjonen deres (rule_types, conditions, id_attributes, translatable_attributes)"
         },
         "extract_non_translatable_content": {
           "title": "Trekk ut innhold som ikke skal oversettes",

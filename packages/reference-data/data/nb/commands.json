@@ -170,7 +170,7 @@
       "flags": [
         {
           "name": "all",
-          "usage": "print every row in text output; by default text output is a summary, and --json is always complete",
+          "usage": "skriv ut alle rader i tekstutdataene; som standard er tekstutdataene et sammendrag, og --json er alltid fullstendig",
           "default": "false",
           "type": "bool"
         },
@@ -722,20 +722,20 @@
         "decision"
       ],
       "use": "decision \u003cdecision:document|unit|variant\u003e",
-      "short": "Show the context a decision was made in, and what changed since",
-      "long": "Show the context a recorded decision was made in: the point, the voice profile\nand the term rules that governed its block when the decision was recorded,\nreconstructed from the project's operation log, beside the context now.\n\nThe reconstruction is checked against the fingerprint the decision recorded,\nand reported as matches, differs or unrecorded. Then come the changes since,\nand the context operations recorded after the decision.\n\nName a decision as kapi context neighbours lists it. The text output is a\nsummary; --json lists every change.",
+      "short": "Vis konteksten en beslutning ble tatt i, og hva som har endret seg siden",
+      "long": "Vis konteksten en registrert beslutning ble tatt i: punktet, målgruppeprofilen\nog termreglene som gjaldt for blokken da beslutningen ble registrert,\nrekonstruert fra prosjektets operasjonslogg og vist ved siden av dagens kontekst.\n\nRekonstruksjonen kontrolleres mot fingeravtrykket som ble registrert med beslutningen,\nog resultatet rapporteres som samsvarer, avviker eller ikke registrert. Deretter vises endringene siden da\nog kontekstoperasjonene som ble registrert etter beslutningen.\n\nOppgi en beslutning slik den vises i kapi context neighbours. Tekstutdataene er et\nsammendrag; --json viser alle endringer.",
       "groupID": "context-person",
       "flags": [
         {
           "name": "limit",
-          "usage": "changes and operations listed",
+          "usage": "antall endringer og operasjoner som vises",
           "default": "10",
           "type": "int"
         },
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "sti til en prosjektoppskrift i kapi.yaml eller til mappen den ligger i (finnes automatisk fra gjeldende arbeidsmappe hvis utelatt)",
           "type": "string"
         }
       ],
@@ -754,14 +754,14 @@
         "explain"
       ],
       "use": "explain \u003cblock:key | path\u003e",
-      "short": "Show how governance resolved for a block or a file",
-      "long": "Show how the project's governance resolved for one block or one file, aspect\nby aspect: the layers checked from the finest to the project default, the\nbinding that won and its validity window.\n\n  voice        the voice profile bound at the point\n  terms        the terms store that applies there\n  constraints  the length and modality constraint, layered from every key\n               that sets one\n  span rules   not built yet\n\nA block resolves through its file. kapi context \u003cpath\u003e --explain reports the\npoint and the binding; this verb lists every layer behind them. The text\noutput is a summary; --json gives every layer.",
+      "short": "Vis hvordan styringsreglene ble fastsatt for en blokk eller en fil",
+      "long": "Vis hvordan prosjektets styringsregler ble fastsatt for én blokk eller én fil,\naspekt for aspekt: lagene som ble kontrollert, fra det mest detaljerte til\nprosjektets standard, bindingen som fikk forrang, og dens gyldighetsperiode.\n\n  voice        målgruppeprofilen som er bundet til punktet\n  terms        ordbanken som gjelder der\n  constraints  lengde- og modalitetsbegrensninger, satt sammen fra alle nøkler\n               som angir slike begrensninger\n  span rules   ikke implementert ennå\n\nEn blokk arver innstillinger via filen den tilhører. kapi context \u003cpath\u003e --explain\nviser punktet og bindingen; denne kommandoen viser alle lagene bak dem.\nTekstutdataene er et sammendrag; --json viser alle lagene.",
       "groupID": "context-person",
       "flags": [
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
           "type": "string"
         }
       ],
@@ -780,39 +780,39 @@
         "impact"
       ],
       "use": "impact",
-      "short": "Show what a governance change would do before you make it",
-      "long": "Show what one proposed change would do to the project, without making it:\nwhich collections it moves or re-governs, how many approvals would go stale\nbecause the context they were approved under would no longer be in force, and\nroughly how many tokens re-drafting them would take.\n\nName one change:\n\n  --move \u003ccollection\u003e=\u003cprofile/channel\u003e   move a collection to another point\n  --voice \u003cprofile\u003e=\u003cvoice\u003e               bind another voice to a profile\n                                          (defaults=\u003cvoice\u003e for defaults.voice,\n                                          pack:\u003cname\u003e for a starter pack)\n  --term-rule \u003cterm\u003e=\u003creplacement\u003e        add a term rule, held under --scope\n                                          (a profile, default everywhere) for\n                                          --locale (default every target language)\n\nAn approval goes stale when its governing context no longer matches the one in\nforce, which is what the staleness gate in kapi verify checks. The token\nestimate prices each block as kapi up --plan does, before content-memory reuse.\nThe recipe, the voice and the terms are changed in memory only.\n\nThe text output is a summary. --json lists every collection and language.",
+      "short": "Vis hvilken effekt en endring i styringen vil ha, før du gjennomfører den",
+      "long": "Vis hvilken virkning én foreslått endring ville ha på prosjektet, uten å gjennomføre den:\nhvilke samlinger den flytter eller endrer styringsgrunnlaget for, hvor mange godkjenninger som blir utdaterte fordi konteksten de ble godkjent under, ikke lenger vil gjelde, og omtrent hvor mange tokener det vil kreve å utarbeide dem på nytt.\n\nAngi én endring:\n\n  --move \u003ccollection\u003e=\u003cprofile/channel\u003e   flytt en samling til et annet sted\n  --voice \u003cprofile\u003e=\u003cvoice\u003e              knytt en annen stemme til en profil\n                                         (defaults=\u003cvoice\u003e for defaults.voice,\n                                         pack:\u003cname\u003e for en startpakke)\n  --term-rule \u003cterm\u003e=\u003creplacement\u003e        legg til en termregel, avgrenset med\n                                         --scope (en profil, som standard overalt)\n                                         og --locale (som standard alle målspråk)\n\nEn godkjenning blir utdatert når styringskonteksten ikke lenger samsvarer med den gjeldende konteksten. Dette kontrolleres av kontrollen for utdaterte godkjenninger i kapi verify. Tokenestimatet beregner kostnaden for hver blokk på samme måte som kapi up --plan, før gjenbruk fra innholds-memory. Oppskriften, stemmen og termene endres bare i memory.\n\nTekstutdataene er et sammendrag. --json viser alle samlinger og språk.",
       "groupID": "context-person",
       "flags": [
         {
           "name": "locale",
-          "usage": "with --term-rule: the target language of the replacement",
+          "usage": "med --term-rule: målspråket for erstatningen",
           "type": "string"
         },
         {
           "name": "move",
-          "usage": "move a collection: \u003ccollection\u003e=\u003cprofile/channel\u003e",
+          "usage": "flytt en samling: \u003ccollection\u003e=\u003cprofile/channel\u003e",
           "type": "string"
         },
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
           "type": "string"
         },
         {
           "name": "scope",
-          "usage": "with --term-rule: the profile the rule holds under",
+          "usage": "med --term-rule: profilen som regelen gjelder for",
           "type": "string"
         },
         {
           "name": "term-rule",
-          "usage": "add a term rule: \u003cterm\u003e=\u003creplacement\u003e",
+          "usage": "legg til en termregel: \u003cterm\u003e=\u003creplacement\u003e",
           "type": "string"
         },
         {
           "name": "voice",
-          "usage": "bind a voice: \u003cprofile\u003e=\u003cvoice\u003e, or defaults=\u003cvoice\u003e",
+          "usage": "bind en stemme: \u003cprofile\u003e=\u003cvoice\u003e, eller defaults=\u003cvoice\u003e",
           "type": "string"
         }
       ],
@@ -843,7 +843,7 @@
         },
         {
           "name": "all",
-          "usage": "print every row in text output; by default text output is a summary, and --json is always complete",
+          "usage": "skriv ut alle rader i tekstutdataene; som standard er tekstutdataene et sammendrag, og --json er alltid fullstendig",
           "default": "false",
           "type": "bool"
         },
@@ -899,46 +899,46 @@
         "map"
       ],
       "use": "map [point]",
-      "short": "Show how the project's content sits on its points",
-      "long": "Show the project's content laid out on its points (product and channel): how\nmany blocks sit at each, and how their decisions stand. Name a point to lay\nthat point out by file, or by kind with --by kind. The project default point\nis written as an empty string (\"\").\n\nWithout a point, --by groups the project's files by any axis they sit on:\nproduct, channel, a declared axis such as brand, mode or market, or collection\nor file. --where keeps the files within a value, written axis=value and\nrepeatable. On a geo or range axis a value keeps the values inside it, so\n--where market=nordics keeps content at no. --where market= with no value\nkeeps the files that sit on no market. The answer lists every axis the slice\ncan be grouped by next.\n\n--lens summarises one kind of node instead, within the same --where filters:\n\n  terms    concepts, sized by the blocks that use them, with the blocks that\n           break the term and the open suggestions; --by status groups them\n  voices   voice profiles, sized by the blocks each governs, with the check\n           findings, failing tone rules and suggestions in that content\n  people   people, agents and tools, sized by the decisions each recorded,\n           with the reviews waiting on them and their open suggestions;\n           --by kind groups them\n  time     a strip of days, or weeks with --period week, sized by the\n           operations on each and counted by kind\n\nA health measure the project cannot answer is listed as not shown, never as\nzero. The text output shows the largest tiles; --json lists every tile.",
+      "short": "Vis hvordan prosjektets innhold fordeler seg på punktene",
+      "long": "Vis prosjektets innhold fordelt på punktene (produkt og kanal): hvor\nmange blokker som ligger på hvert punkt, og hvilken status beslutningene har.\nOppgi et punkt for å fordele det på filer, eller på type med --by kind.\nProsjektets standardpunkt angis som en tom streng (\"\").\n\nUten et punkt grupperer --by prosjektets filer etter en hvilken som helst akse\nde ligger på: product, channel, en deklarert akse som brand, mode eller market,\neller collection eller file. --where avgrenser filene til en verdi, angitt som\nakse=verdi, og kan gjentas. På en geo- eller intervallakse inkluderes verdiene\nsom ligger innenfor den angitte verdien, så --where market=nordics inkluderer\ninnhold på no. --where market= uten verdi inkluderer filer som ikke ligger på\nnoe marked. Svaret viser alle aksene utvalget kan grupperes videre etter.\n\n--lens oppsummerer i stedet én type node, med de samme --where-filtrene:\n\n  terms    begreper, med størrelse etter antall blokker som bruker dem, med\n           blokker som bryter med termen og åpne forslag; --by status grupperer dem\n  voices   målgruppeprofiler, med størrelse etter antall blokker de gjelder for,\n           med kontrollfunn, toneregler som ikke er oppfylt, og forslag i innholdet\n  people   personer, agenter og verktøy, med størrelse etter antall beslutninger\n           de har registrert, med gjennomganger som venter på dem og åpne forslag;\n           --by kind grupperer dem\n  time     en rekke dager, eller uker med --period week, med størrelse etter\n           antall operasjoner i hver periode, fordelt på type\n\nEt helsemål prosjektet ikke kan besvare, oppføres som ikke vist, aldri som\nnull. Tekstutdataene viser de største rutene; --json viser alle rutene.",
       "groupID": "context-person",
       "flags": [
         {
           "name": "by",
-          "usage": "the axis to group by (brand, market, collection, file, ...), or with a named point: document (default) or kind; with --lens, status (terms) or kind (people)",
+          "usage": "aksen det skal grupperes etter (brand, market, collection, file, ...), eller med et angitt punkt: document (standard) eller kind; med --lens: status (terms) eller kind (people)",
           "type": "string"
         },
         {
           "name": "lens",
-          "usage": "summarise one kind of node instead of places: terms, voices, people or time",
+          "usage": "oppsummer én type node i stedet for steder: termer, målgruppeprofiler, personer eller tid",
           "type": "string"
         },
         {
           "name": "limit",
-          "usage": "with --lens: the most tiles listed (default 60)",
+          "usage": "med --lens: maksimalt antall ruter som vises (standard 60)",
           "default": "0",
           "type": "int"
         },
         {
           "name": "period",
-          "usage": "with --lens time: day (default) or week",
+          "usage": "med --lens time: dag (standard) eller uke",
           "type": "string"
         },
         {
           "name": "periods",
-          "usage": "with --lens time: how many periods the strip holds (default 14 days or 12 weeks)",
+          "usage": "med --lens time: hvor mange perioder tidslinjen inneholder (standard er 14 dager eller 12 uker)",
           "default": "0",
           "type": "int"
         },
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "sti til prosjektoppskriften kapi.yaml eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
           "type": "string"
         },
         {
           "name": "where",
-          "usage": "keep the files within axis=value, or on no value of it with axis= (repeatable)",
+          "usage": "behold filene innenfor axis=value, eller uten noen verdi for aksen med axis= (kan gjentas)",
           "default": "[]",
           "type": "stringArray"
         }
@@ -964,31 +964,31 @@
         "neighbours"
       ],
       "use": "neighbours \u003ckind:id\u003e",
-      "short": "List what one node of the context graph links to",
-      "long": "List the one-step links of one node of the project's context graph, one shelf\nper kind of connection, each with its count and the first few items.\n\nA node is named kind:id:\n\n  block:\u003ccontent key\u003e      a block, as the other answers name it\n  concept:\u003cid\u003e             a concept in the terms store (term:\u003cid\u003e works too)\n  point:\u003cprofile/channel\u003e  a point; point: alone is the project default\n  collection:\u003cname\u003e        a collection the recipe declares\n  document:\u003cpath\u003e          a file\n  voice:\u003cname\u003e             a voice profile\n  decision:\u003cdoc|unit|loc\u003e  a recorded decision\n  person:\u003cactor\u003e           a person who recorded decisions\n\nThe text output is a summary. --json gives every shelf with its page of items,\nand each item's ref is a node you can ask about next.",
+      "short": "List opp hva én node i kontekstgrafen er koblet til",
+      "long": "Vis direkte koblinger fra én node i prosjektets kontekstgraf, én hylle\nper tilkoblingstype, hver med antall og de første elementene.\n\nEn node angis som type:id:\n\n  block:\u003ccontent key\u003e      en blokk, slik de andre svarene angir den\n  concept:\u003cid\u003e             et begrep i ordbanken (term:\u003cid\u003e fungerer også)\n  point:\u003cprofile/channel\u003e  et punkt; point: alene er prosjektets standard\n  collection:\u003cname\u003e        en samling som oppskriften angir\n  document:\u003cpath\u003e          en fil\n  voice:\u003cname\u003e             en målgruppeprofil\n  decision:\u003cdoc|unit|loc\u003e  en registrert beslutning\n  person:\u003cactor\u003e           en person som har registrert beslutninger\n\nTekstutdataene er et sammendrag. --json gir hver hylle med tilhørende side\nmed elementer, og hvert elements ref er en node du kan spørre om videre.",
       "groupID": "context-person",
       "flags": [
         {
           "name": "limit",
-          "usage": "items per shelf",
+          "usage": "elementer per hylle",
           "default": "10",
           "type": "int"
         },
         {
           "name": "offset",
-          "usage": "where the page of --relation starts",
+          "usage": "hvor siden for --relation begynner",
           "default": "0",
           "type": "int"
         },
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
           "type": "string"
         },
         {
           "name": "relation",
-          "usage": "show one shelf only, e.g. used_in",
+          "usage": "vis bare én hylle, f.eks. used_in",
           "type": "string"
         }
       ],
@@ -1142,66 +1142,66 @@
         "redraft"
       ],
       "use": "redraft \u003cdecision:document|unit|variant | block:key\u003e",
-      "short": "Draft one block again into one language",
-      "long": "Draft one block again into one language, with what governs it now and\nits prior version in the prompt. Reviewers' notes on earlier drafts go in\ntoo.\n\nThe draft is made by the project's own flow, in one pass over the block's\nfile: the content memory and the drafts kapi keeps do not answer it, and no\nother block of the file is sent to a provider. It lands where kapi up puts a\ndraft, waiting for review, and the edit is recorded with the origin\nflow:redraft.\n\nName the block by a decision, as kapi context neighbours lists it, which\nnames the language too, or by its content key with --locale. --file picks\nthe file when two files hold the same content key.",
+      "short": "Lag et nytt utkast til én blokk på ett språk",
+      "long": "Lag et nytt utkast til én blokk på ett språk, med det som gjelder for blokken nå og\ndens forrige versjon i prompten. Gjennomgangsnotater fra tidligere utkast tas også med.\n\nUtkastet lages av prosjektets egen flyt, i én gjennomgang av blokkens\nfil: innholdsbasen og utkastene kapi lagrer, brukes ikke som svar, og ingen\nandre blokker i filen sendes til en leverandør. Det legges der kapi up legger et\nutkast, klart til gjennomgang, og endringen registreres med opprinnelsen\nflow:redraft.\n\nAngi blokken med en beslutning, slik kapi context neighbours viser den; denne\nangir også språket. Du kan også angi blokkens innholdsnøkkel med --locale. --file velger\nfilen når to filer har samme innholdsnøkkel.",
       "groupID": "context-person",
       "flags": [
         {
           "name": "api-key",
-          "usage": "API key for the AI provider",
+          "usage": "API-nøkkel for KI-leverandøren",
           "type": "string"
         },
         {
           "name": "batching",
-          "usage": "how many blocks share one LLM call: auto (default), single",
+          "usage": "hvor mange blokker som deler ett LLM-kall: auto (standard), single",
           "type": "string"
         },
         {
           "name": "context",
-          "usage": "what the model is told about a block besides the block: none, key (default), neighbours",
+          "usage": "hva modellen får vite om en blokk i tillegg til selve blokken: none, key (standard), neighbours",
           "type": "string"
         },
         {
           "name": "credential",
-          "usage": "saved credential name to use (see 'kapi credentials list')",
+          "usage": "navnet på den lagrede legitimasjonen som skal brukes (se 'kapi credentials list')",
           "type": "string"
         },
         {
           "name": "file",
-          "usage": "the project-relative file that holds the block, when two files hold its content key",
+          "usage": "den prosjektrelative filen som inneholder blokken, når to filer har samme innholdsnøkkel",
           "type": "string"
         },
         {
           "name": "instruction",
-          "usage": "extra guidance for the model while translating (e.g. \"informal register; keep product names in English\")",
+          "usage": "ekstra veiledning til modellen under oversettelsen (f.eks. «uformelt språk; behold produktnavn på engelsk»)",
           "type": "string"
         },
         {
           "name": "local",
-          "usage": "draft on this machine even when the recipe declares a server",
+          "usage": "lag utkast på denne maskinen selv om oppskriften angir en server",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "locale",
           "shorthand": "l",
-          "usage": "the language to draft the block into (a decision names its own)",
+          "usage": "språket blokken skal utarbeides på (en beslutning angir sitt eget språk)",
           "type": "string"
         },
         {
           "name": "model",
-          "usage": "AI model name",
+          "usage": "navn på KI-modell",
           "type": "string"
         },
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "sti til en kapi.yaml-prosjektsoppskrift eller mappen den ligger i (finnes automatisk fra gjeldende arbeidsmappe hvis utelatt)",
           "type": "string"
         },
         {
           "name": "provider",
-          "usage": "AI provider: anthropic, openai, gemini, azureopenai, claude-code, ollama, demo. demo works offline with no credentials and writes illustrative output, for trying kapi",
+          "usage": "KI-leverandør: anthropic, openai, gemini, azureopenai, claude-code, ollama, demo. demo fungerer uten nett og legitimasjon og skriver illustrerende utdata, slik at du kan prøve kapi",
           "default": "anthropic",
           "type": "string"
         }
@@ -1417,26 +1417,26 @@
         "similar"
       ],
       "use": "similar \u003cblock:key\u003e",
-      "short": "List the blocks like one block",
-      "long": "List the blocks like one block, in one of three ways:\n\n  point    the blocks of the same kind at the same point\n  terms    the blocks that use the same terms, most shared first\n  wording  the blocks that share its distinctive words\n\nA wording match is approximate. It is for a person to read; kapi never acts on\nit in a run.",
+      "short": "List opp blokkene som ligner på en gitt blokk",
+      "long": "List opp blokker som ligner en blokk, på én av tre måter:\n\n  point    blokker av samme type på samme punkt\n  terms    blokker som bruker de samme termene, flest felles først\n  wording  blokker som deler blokkens særpregede ord\n\nSamsvar i ordlyd er omtrentlig. Resultatet er ment for en person å lese;\nkapi handler aldri på grunnlag av det under en kjøring.",
       "groupID": "context-person",
       "flags": [
         {
           "name": "limit",
-          "usage": "max blocks",
+          "usage": "maksimalt antall blokker",
           "default": "10",
           "type": "int"
         },
         {
           "name": "mode",
-          "usage": "point, terms or wording",
+          "usage": "point, terms eller wording",
           "default": "point",
           "type": "string"
         },
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
           "type": "string"
         }
       ],
@@ -1495,8 +1495,8 @@
         "surface"
       ],
       "use": "surface",
-      "short": "Keep the surface profiles and the allowance per language a project writes for",
-      "long": "Keep the surface profiles and the allowance per language in this\nproject's context store.\n\nA surface profile describes one rendering environment: its form factor, its\nmodality (screen, notification or speech), and for each slot kind (button,\ntab, label, heading, title, toast, notification-title, body) how much text\nsuch a slot typically holds. A channel in the recipe names a profile with\n'surface: \u003cid\u003e'. A text over a profile's guidance is reported, and fails only\nwhere the slot is marked 'fails: true'.\n\nThe allowance says how much longer a translation into a language may run. It\nwidens every character limit for that language, the surface's guidance and a\nslot's hard limit alike.\n\nEvery change is recorded in the project's operation log, which 'kapi context\nlog' shows. No surface profile ships with kapi.",
+      "short": "Administrer overflateprofilene og slingringsmonnet for hvert språk et prosjekt skriver på",
+      "long": "Lagre overflateprofilene og lengdetillegget per språk i dette\nprosjektets kontekstlager.\n\nEn overflateprofil beskriver ett visningsmiljø: formfaktoren, modaliteten\n(skjerm, varsel eller tale) og hvor mye tekst hver type tekstfelt (button,\ntab, label, heading, title, toast, notification-title, body) vanligvis har\nplass til. En kanal i oppskriften angir en profil med «surface: \u003cid\u003e».\nTekst som overskrider profilens veiledende grense, rapporteres, men gir bare\nfeil der tekstfeltet er merket «fails: true».\n\nLengdetillegget angir hvor mye lengre en oversettelse til et språk kan være.\nDet øker alle tegngrenser for språket, både overflatens veiledende grenser og\ntekstfeltenes absolutte grenser.\n\nAlle endringer registreres i prosjektets operasjonslogg, som vises med «kapi context\nlog». Ingen overflateprofiler følger med kapi.",
       "groupID": "context-person",
       "examples": [
         "kapi context surface new -o phone.yaml",
@@ -1518,46 +1518,46 @@
         "allowance"
       ],
       "use": "allowance \u003clang\u003e [percent]",
-      "short": "Set how much longer a translation into a language may run",
-      "long": "Set the allowance for a language, as a percentage: 15%, +15% or 15. A\nregional tag (nb-NO) falls back to its language, then to \"*\". A negative\nallowance tightens the limit. --remove clears the language's entry.",
+      "short": "Angi hvor mye lengre en oversettelse til et språk kan være",
+      "long": "Angi slingringsmonnet for et språk i prosent: 15%, +15% eller 15. En\nregional språkkode (nb-NO) faller tilbake på språket, deretter på «*». Et negativt\nslingringsmonn strammer inn grensen. --remove fjerner oppføringen for språket.",
       "flags": [
         {
           "name": "color",
-          "usage": "colorize output: auto, always, never",
+          "usage": "fargelegg utdata: auto, always, never",
           "default": "auto",
           "type": "string"
         },
         {
           "name": "jq",
-          "usage": "filter JSON output through a jq expression (implies --json)",
+          "usage": "filtrer JSON-utdata med et jq-uttrykk (innebærer --json)",
           "type": "string"
         },
         {
           "name": "json",
-          "usage": "Output in JSON format",
+          "usage": "Skriv ut i JSON-format",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "output-format",
-          "usage": "Output format: text (alias: table), json, yaml",
+          "usage": "Utdataformat: text (alias: table), json, yaml",
           "type": "string"
         },
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
           "type": "string"
         },
         {
           "name": "remove",
-          "usage": "clear the language's allowance",
+          "usage": "fjern språkets tillatte avvik",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "text",
-          "usage": "Output in text format (default)",
+          "usage": "Utdata i tekstformat (standard)",
           "default": "false",
           "type": "bool"
         }
@@ -1579,40 +1579,40 @@
         "edit"
       ],
       "use": "edit \u003cid\u003e",
-      "short": "Edit a surface profile in your editor",
-      "long": "Open a surface profile as YAML in your editor and store what you save.\nA document you save unchanged, or an editor that exits with an error, leaves\nthe store as it was. Your editor is $VISUAL, or $EDITOR when $VISUAL is unset.",
+      "short": "Rediger en overflateprofil i redigeringsprogrammet ditt",
+      "long": "Åpne en overflateprofil som YAML i redigeringsprogrammet og lagre innholdet du lagrer.\nHvis du lagrer dokumentet uten endringer, eller redigeringsprogrammet avsluttes med en feil,\nforblir lageret uendret. Redigeringsprogrammet er $VISUAL, eller $EDITOR hvis $VISUAL ikke er satt.",
       "flags": [
         {
           "name": "color",
-          "usage": "colorize output: auto, always, never",
+          "usage": "fargelegg utdata: auto, always, never",
           "default": "auto",
           "type": "string"
         },
         {
           "name": "jq",
-          "usage": "filter JSON output through a jq expression (implies --json)",
+          "usage": "filtrer JSON-utdata gjennom et jq-uttrykk (innebærer --json)",
           "type": "string"
         },
         {
           "name": "json",
-          "usage": "Output in JSON format",
+          "usage": "Utdata i JSON-format",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "output-format",
-          "usage": "Output format: text (alias: table), json, yaml",
+          "usage": "Utdataformat: text (alias: table), json, yaml",
           "type": "string"
         },
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
           "type": "string"
         },
         {
           "name": "text",
-          "usage": "Output in text format (default)",
+          "usage": "Utdata i tekstformat (standard)",
           "default": "false",
           "type": "bool"
         }
@@ -1629,40 +1629,40 @@
         "import"
       ],
       "use": "import \u003cfile.yaml\u003e",
-      "short": "Store a surface profile YAML in the project's context store",
-      "long": "Read a surface profile YAML and store it in this project's context store,\nreplacing a profile held under the same id. A document with no 'id' takes the\nfile's base name.",
+      "short": "Lagre en YAML-fil for en overflateprofil i prosjektets kontekstlager",
+      "long": "Les en YAML-fil med en overflateprofil og lagre den i prosjektets kontekstlager,\nog erstatt en profil med samme id. Et dokument uten «id» får filens\nbasisnavn.",
       "flags": [
         {
           "name": "color",
-          "usage": "colorize output: auto, always, never",
+          "usage": "fargelegg utdata: auto, always, never",
           "default": "auto",
           "type": "string"
         },
         {
           "name": "jq",
-          "usage": "filter JSON output through a jq expression (implies --json)",
+          "usage": "filtrer JSON-utdata med et jq-uttrykk (medfører --json)",
           "type": "string"
         },
         {
           "name": "json",
-          "usage": "Output in JSON format",
+          "usage": "Utdata i JSON-format",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "output-format",
-          "usage": "Output format: text (alias: table), json, yaml",
+          "usage": "Utdataformat: text (alias: table), json, yaml",
           "type": "string"
         },
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
           "type": "string"
         },
         {
           "name": "text",
-          "usage": "Output in text format (default)",
+          "usage": "Utdata i tekstformat (standard)",
           "default": "false",
           "type": "bool"
         }
@@ -1679,39 +1679,39 @@
         "list"
       ],
       "use": "list",
-      "short": "List the surface profiles and the allowance per language",
+      "short": "Vis overflateprofilene og tillatt avvik per språk",
       "flags": [
         {
           "name": "color",
-          "usage": "colorize output: auto, always, never",
+          "usage": "fargelegg utdata: auto, always, never",
           "default": "auto",
           "type": "string"
         },
         {
           "name": "jq",
-          "usage": "filter JSON output through a jq expression (implies --json)",
+          "usage": "filtrer JSON-utdata med et jq-uttrykk (medfører --json)",
           "type": "string"
         },
         {
           "name": "json",
-          "usage": "Output in JSON format",
+          "usage": "Utdata i JSON-format",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "output-format",
-          "usage": "Output format: text (alias: table), json, yaml",
+          "usage": "Utdataformat: text (alias: table), json, yaml",
           "type": "string"
         },
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "sti til en kapi.yaml-prosjektsoppskrift eller mappen den ligger i (finnes automatisk fra gjeldende arbeidsmappe hvis utelatt)",
           "type": "string"
         },
         {
           "name": "text",
-          "usage": "Output in text format (default)",
+          "usage": "Utdata i tekstformat (standard)",
           "default": "false",
           "type": "bool"
         }
@@ -1728,13 +1728,13 @@
         "new"
       ],
       "use": "new",
-      "short": "Write a surface profile YAML to fill in",
-      "long": "Write a commented surface profile YAML. It holds no numbers: fill in the\nlengths your design holds, then 'kapi context surface import' it.",
+      "short": "Skriv ut en YAML-fil for en overflateprofil som kan fylles ut",
+      "long": "Skriv ut en kommentert YAML-fil for en overflateprofil. Den inneholder ingen tall: fyll inn\nlengdene designet ditt har plass til, og importer den deretter med «kapi context surface import».",
       "flags": [
         {
           "name": "out",
           "shorthand": "o",
-          "usage": "write to a file instead of stdout",
+          "usage": "skriv til en fil i stedet for stdout",
           "type": "string"
         }
       ],
@@ -1750,39 +1750,39 @@
         "remove"
       ],
       "use": "remove \u003cid\u003e",
-      "short": "Remove a surface profile from the project's context store",
+      "short": "Fjern en overflateprofil fra prosjektets kontekstlager",
       "flags": [
         {
           "name": "color",
-          "usage": "colorize output: auto, always, never",
+          "usage": "fargelegg utdata: auto, always, never",
           "default": "auto",
           "type": "string"
         },
         {
           "name": "jq",
-          "usage": "filter JSON output through a jq expression (implies --json)",
+          "usage": "filtrer JSON-utdata med et jq-uttrykk (medfører --json)",
           "type": "string"
         },
         {
           "name": "json",
-          "usage": "Output in JSON format",
+          "usage": "Utdata i JSON-format",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "output-format",
-          "usage": "Output format: text (alias: table), json, yaml",
+          "usage": "Utdataformat: text (alias: table), json, yaml",
           "type": "string"
         },
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "sti til en kapi.yaml-prosjektsoppskrift eller mappen den ligger i (finnes automatisk fra gjeldende arbeidsmappe hvis utelatt)",
           "type": "string"
         },
         {
           "name": "text",
-          "usage": "Output in text format (default)",
+          "usage": "Utdata i tekstformat (standard)",
           "default": "false",
           "type": "bool"
         }
@@ -1799,39 +1799,39 @@
         "show"
       ],
       "use": "show \u003cid\u003e",
-      "short": "Print a surface profile as the YAML import reads",
+      "short": "Skriv ut en overflateprofil i YAML-formatet som import leser",
       "flags": [
         {
           "name": "color",
-          "usage": "colorize output: auto, always, never",
+          "usage": "fargelegg utdata: auto, always, never",
           "default": "auto",
           "type": "string"
         },
         {
           "name": "jq",
-          "usage": "filter JSON output through a jq expression (implies --json)",
+          "usage": "filtrer JSON-utdata med et jq-uttrykk (medfører --json)",
           "type": "string"
         },
         {
           "name": "json",
-          "usage": "Output in JSON format",
+          "usage": "Utdata i JSON-format",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "output-format",
-          "usage": "Output format: text (alias: table), json, yaml",
+          "usage": "Utdataformat: text (alias: table), json, yaml",
           "type": "string"
         },
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
           "type": "string"
         },
         {
           "name": "text",
-          "usage": "Output in text format (default)",
+          "usage": "Utdata i tekstformat (standard)",
           "default": "false",
           "type": "bool"
         }
@@ -1848,55 +1848,55 @@
         "tokens"
       ],
       "use": "tokens \u003cfile.tokens.json\u003e",
-      "short": "Propose a surface profile from a W3C design tokens file",
-      "long": "Read a W3C Design Tokens (DTCG) file and write a surface profile YAML\nproposed from it, for you to review before 'kapi context surface import'.\n\nThe measure comes from the body text: a typography token's font family and\nfont size, else fontFamily and font-size tokens, and a dimension named as a\nline width (measure, line-width, line-length, content-width, max-width).\n\nSlot guidance comes from component tokens named max-chars, max-length,\nmax-lines or line-clamp. The slot kind is the outermost group above the token\nthat names a component (button, tab, heading), so button.label.max-chars is\nthe button's.\n\nA rem or an em is read at 16px. The file lists the token behind each number.\nNothing is stored until you import it.",
+      "short": "Foreslå en overflateprofil fra en W3C-design token-fil",
+      "long": "Les en W3C Design Tokens-fil (DTCG) og skriv ut et forslag til en YAML-fil\nfor en overflateprofil, slik at du kan gjennomgå den før «kapi context surface import».\n\nTekstbredden beregnes ut fra brødteksten: skriftfamilien og skriftstørrelsen i et\ntypografitoken, ellers tokenene fontFamily og font-size, og en dimensjon med et\nnavn som angir linjebredde (measure, line-width, line-length, content-width, max-width).\n\nVeiledning for innholdsplasser hentes fra komponenttoken med navnene max-chars, max-length,\nmax-lines eller line-clamp. Plasstypen er den ytterste gruppen over tokenet\nsom angir en komponent (button, tab, heading), så button.label.max-chars tilhører\nbutton.\n\nEn rem eller em regnes som 16px. Filen oppgir tokenet bak hvert tall.\nIngenting lagres før du importerer filen.",
       "flags": [
         {
           "name": "color",
-          "usage": "colorize output: auto, always, never",
+          "usage": "fargelegg utdata: auto, always, never",
           "default": "auto",
           "type": "string"
         },
         {
           "name": "form-factor",
-          "usage": "the device class: phone, tablet, desktop, watch, tv, or another slug",
+          "usage": "enhetsklassen: phone, tablet, desktop, watch, tv eller en annen identifikator",
           "type": "string"
         },
         {
           "name": "id",
-          "usage": "the profile's id (default: the file's base name)",
+          "usage": "profilens ID (standard: filens basisnavn)",
           "type": "string"
         },
         {
           "name": "jq",
-          "usage": "filter JSON output through a jq expression (implies --json)",
+          "usage": "filtrer JSON-utdata med et jq-uttrykk (innebærer --json)",
           "type": "string"
         },
         {
           "name": "json",
-          "usage": "Output in JSON format",
+          "usage": "Utdata i JSON-format",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "name",
-          "usage": "the profile's display name",
+          "usage": "profilens visningsnavn",
           "type": "string"
         },
         {
           "name": "out",
           "shorthand": "o",
-          "usage": "write to a file instead of stdout",
+          "usage": "skriv til en fil i stedet for stdout",
           "type": "string"
         },
         {
           "name": "output-format",
-          "usage": "Output format: text (alias: table), json, yaml",
+          "usage": "Utdataformat: text (alias: table), json, yaml",
           "type": "string"
         },
         {
           "name": "text",
-          "usage": "Output in text format (default)",
+          "usage": "Utdata i tekstformat (standard)",
           "default": "false",
           "type": "bool"
         }
@@ -4035,7 +4035,7 @@
         },
         {
           "name": "fill-target",
-          "usage": "Kopier den beste oversettelseskandidaten til målinnholdet",
+          "usage": "Kopier et eksakt treff eller en kosmetisk redigering av en godkjent kildetekst til målteksten",
           "default": "true",
           "type": "bool"
         },
@@ -6415,8 +6415,8 @@
         "explain"
       ],
       "use": "explain [path]",
-      "short": "Show the project's files, rules and findings, or one file with the rules that apply and each finding in place",
-      "long": "Show where the project stands, or one file with what applies to it.\n\nWith no path, kapi explain prints the project: the files kapi reads, the blocks in\nthem, the rules in force, the findings kapi check reports, and the\nsuggestions waiting for you in kapi rules. The first run on a project with\nno rules files the patterns in its files as suggestions. Inside a project,\nkapi with no command prints the same. The last line names the next step: the\nfirst of deciding the suggestions, fixing what fails, connecting an assistant\nand sharing the rules that is left, or kapi check once all are done.\n\nWith a path, kapi explain prints the file's blocks in order, each one named the way\nkapi check and kapi inspect name it. A finding is marked with carets under the\nwords it is about, and the rules that hold in the file follow the blocks. A\nfile the project does not read as content is shown too, without rules.\n\n--json gives the same as data.",
+      "short": "Vis prosjektets filer, regler og funn, eller én fil med gjeldende regler og hvert funn på riktig sted",
+      "long": "Vis prosjektets status, eller én fil med det som gjelder for den.\n\nUten en sti skriver kapi explain ut prosjektet: filene kapi leser, blokkene i\ndem, reglene som gjelder, funnene kapi check rapporterer, og\nforslagene som venter på deg i kapi rules. Første gang kommandoen kjøres på et prosjekt uten\nregler, registreres mønstrene i filene som forslag. Inne i et prosjekt skriver\nkapi uten kommando ut det samme. Siste linje angir neste trinn: det første av å ta stilling til forslagene,\nrette det som feiler, koble til en assistent og dele reglene som gjenstår,\neller kapi check når alt er gjort.\n\nMed en sti skriver kapi explain ut filens blokker i rekkefølge, hver med samme navn som\nkapi check og kapi inspect bruker. Et funn markeres med innsettingstegn under\nordene det gjelder, og reglene som gjelder i filen følger etter blokkene. En\nfil som prosjektet ikke leser som innhold, vises også, uten regler.\n\n--json gir det samme som data.",
       "groupID": "work",
       "flags": [
         {
@@ -6948,7 +6948,7 @@
         },
         {
           "name": "stats",
-          "usage": "print blocks, words, characters and segments per file and in total, with a by-role breakdown, instead of the records",
+          "usage": "skriv ut antall blokker, ord, tegn og segmenter per fil og totalt, med fordeling på roller, i stedet for oppføringene",
           "default": "false",
           "type": "bool"
         },
@@ -7999,7 +7999,7 @@
         },
         {
           "name": "dry-run",
-          "usage": "write nothing; report what a snapshot would capture and what it leaves out",
+          "usage": "ikke skriv noe; rapporter hva et øyeblikksbilde ville tatt med og hva det ville utelatt",
           "default": "false",
           "type": "bool"
         },
@@ -8765,7 +8765,7 @@
       "flags": [
         {
           "name": "all",
-          "usage": "print every row in text output; by default text output is a summary, and --json is always complete",
+          "usage": "skriv ut alle rader i tekstutdata; som standard er tekstutdata et sammendrag, mens --json alltid er fullstendig",
           "default": "false",
           "type": "bool"
         },
@@ -8990,7 +8990,7 @@
         "state"
       ],
       "use": "state",
-      "short": "Show where a checkout's state is stored, and import state into it",
+      "short": "Vis hvor tilstanden til en arbeidskopi er lagret, og importer tilstand til den",
       "long": "Show where a checkout's state is stored, and import state into it.\n\nkapi stores each checkout's state outside the checkout, in a directory under\nthe data root. The directory holds the project store and caches, which kapi\ncan rebuild, and the redaction vault, the sync state and the saved filters,\nwhich it cannot rebuild. kapi locates the directory from the checkout's path\nand the identity of its folder, never from files inside the checkout. A\nrepository therefore cannot point kapi at another project's state, and kapi\nnever reads state from inside a checkout.\n\nA checkout that is moved or renamed on the same volume keeps its state. Any\nother move, a restored backup or a fresh clone starts without it. kapi\nrebuilds what it can, and you import the rest:\n\n  kapi state import   copies the state an earlier kapi left inside the\n                      checkout's .kapi/ folder\n  kapi state relink   copies the state kapi recorded for another location\n  kapi state path     prints the checkout's state directory and its parse cache\n\nBoth import and relink list every file they would copy, with its size and the\nserver that issued any sync state. They prompt for confirmation at the\nterminal (or accept --yes) and copy only the files they listed. An agent or\nan MCP call cannot run them.",
       "groupID": "advanced",
       "examples": [
@@ -9009,8 +9009,8 @@
         "import"
       ],
       "use": "import",
-      "short": "Take the state an earlier kapi left inside the checkout",
-      "long": "Take the state an earlier kapi left inside the checkout's .kapi/ folder (the\nredaction vault, the sync state and the saved filters) into the checkout's\nstate directory. The files are shown first and confirmed at the terminal.\nWith no terminal attached nothing is taken unless --yes is given.\n\nThe copies inside the checkout stay where they are unless --remove is given;\nkapi no longer reads them either way.",
+      "short": "Hent tilstanden som en tidligere versjon av kapi etterlot i utsjekkingen",
+      "long": "Importer tilstanden som en tidligere versjon av kapi la igjen i utsjekkingens .kapi/-mappe\n(sladdingshvelvet, synkroniseringstilstanden og de lagrede filtrene), til utsjekkingens\ntilstandskatalog. Filene vises først og bekreftes i terminalen.\nHvis ingen terminal er tilkoblet, importeres ingenting med mindre --yes er angitt.\n\nKopiene i utsjekkingen blir liggende med mindre --remove er angitt;\nkapi leser dem ikke lenger uansett.",
       "flags": [
         {
           "name": "project",
@@ -9020,7 +9020,7 @@
         },
         {
           "name": "remove",
-          "usage": "remove the copies inside the checkout once they are taken",
+          "usage": "fjern kopiene i arbeidskopien når de er hentet",
           "default": "false",
           "type": "bool"
         }
@@ -9040,13 +9040,13 @@
         "path"
       ],
       "use": "path",
-      "short": "Print the directory that holds the checkout's state",
-      "long": "Print the directory that holds the checkout's own state. With --json the\nanswer also names the parse cache directory, parse_cache: work/cache/docs in\nthe state directory, or the directory KAPI_PARSE_CACHE_DIR names.\n\nA CI workflow caches the parse cache only. It sets KAPI_PARSE_CACHE_DIR to a\nfixed directory and caches that, because the state directory changes with\nevery fresh checkout and also holds the sync state and the redaction vault.",
+      "short": "Skriv ut katalogen som inneholder utsjekkingens tilstand",
+      "long": "Skriv ut katalogen som inneholder utsjekkingens egen tilstand. Med --json oppgis\nogså katalogen for parsemellomlageret, parse_cache: work/cache/docs i\ntilstandskatalogen, eller katalogen som KAPI_PARSE_CACHE_DIR angir.\n\nEn CI-arbeidsflyt mellomlagrer bare parsemellomlageret. Den setter KAPI_PARSE_CACHE_DIR til en\nfast katalog og mellomlagrer denne, fordi tilstandskatalogen endres ved\nhver nye utsjekking og også inneholder synkroniseringstilstanden og sladdingshvelvet.",
       "flags": [
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "sti til en kapi.yaml-prosjektsoppskrift eller mappen den ligger i (finnes automatisk fra gjeldende arbeidsmappe hvis utelatt)",
           "type": "string"
         }
       ],
@@ -9065,23 +9065,23 @@
         "relink"
       ],
       "use": "relink",
-      "short": "Take the state kapi recorded for the checkout's earlier location",
-      "long": "Take the state kapi recorded for a checkout at another location into this\ncheckout's state directory: for a checkout moved to another volume, restored\nfrom a backup, or cloned again. The files are shown first and confirmed at the\nterminal. With no terminal attached nothing is taken unless --yes is given.\nThe work directory is rebuilt here rather than taken, and the state directory\nthe files came from is removed once they are in place and read back.\n\nkapi takes only this project's state. State recorded for another project is\nrefused, so one project's vault and server sign-in stay out of another\nproject's checkout. When kapi's record cannot say which project the state\nbelongs to (an earlier kapi recorded it, or a recipe has no id), the vault and\nthe sync state stay where they are unless --same-project is given. The sync\nstate is bound to one server project, and comes across only to a recipe that\nconnects to that project; to a recipe that connects to none, only with\n--same-project.",
+      "short": "Bruk tilstanden kapi registrerte for utsjekkingens tidligere plassering",
+      "long": "Hent tilstanden som kapi registrerte for en utsjekking på et annet sted, inn i\ntilstandskatalogen for denne utsjekkingen. Dette gjelder utsjekkinger som er flyttet\ntil et annet volum, gjenopprettet fra en sikkerhetskopi eller klonet på nytt. Filene\nvises først for bekreftelse i terminalen. Hvis ingen terminal er tilkoblet, hentes ingenting\nmed mindre --yes er angitt. Arbeidskatalogen bygges opp på nytt her i stedet for å hentes,\nog tilstandskatalogen filene kom fra, fjernes når de er på plass og lest tilbake.\n\nkapi henter bare tilstanden for dette prosjektet. Tilstand registrert for et annet prosjekt\navvises, slik at ett prosjekts hvelv og serverpålogging ikke havner i et annet\nprosjekts utsjekking. Når kapis registrering ikke viser hvilket prosjekt tilstanden\ntilhører (fordi en eldre versjon av kapi registrerte den, eller en oppskrift mangler ID), blir hvelvet og\nsynkroniseringstilstanden værende der de er, med mindre --same-project er angitt. Synkroniserings-\ntilstanden er knyttet til ett serverprosjekt og overføres bare til en oppskrift som\nkobler seg til dette prosjektet. Til en oppskrift som ikke kobler seg til noe prosjekt, overføres den bare med\n--same-project.",
       "flags": [
         {
           "name": "from",
-          "usage": "the location the checkout's state was recorded for",
+          "usage": "plasseringen utsjekkingens tilstand ble registrert for",
           "type": "string"
         },
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
           "type": "string"
         },
         {
           "name": "same-project",
-          "usage": "state that the recorded state is this project's, so the vault and the sync state come across too",
+          "usage": "angi at den registrerte tilstanden tilhører dette prosjektet, slik at hvelvet og synkroniseringstilstanden også blir med",
           "default": "false",
           "type": "bool"
         }
@@ -9106,7 +9106,7 @@
       "flags": [
         {
           "name": "all",
-          "usage": "print every row in text output; by default text output is a summary, and --json is always complete",
+          "usage": "skriv ut alle rader i tekstutdataene; som standard er tekstutdataene et sammendrag, mens --json alltid er fullstendig",
           "default": "false",
           "type": "bool"
         },
@@ -10161,7 +10161,7 @@
       ],
       "use": "trust",
       "short": "List opp, undersøk og endre hvilke prosjekter som kan kjøre kommandoer",
-      "long": "List, inspect and change which projects may run commands or keep their\ncontext in a folder.\n\nA recipe that names an exec-class step (external-command, script, or the exec\nformat) runs code the recipe chooses, with your privileges and your\nenvironment. kapi asks once per project before running it and remembers the\nanswer, allow or deny, against a fingerprint of the commands shown, the\nproject's id, and the content of every file in the project the commands name:\na script_file, a program given by a path, a script handed to an interpreter\n(node tools/x.js). A recipe edit that changes what would run, an edit to one\nof those files, or another project at the same path asks again, and the\nquestion says which file changed. A named file that is a link out of the\nproject is refused. The question and kapi trust list show the files checked\nby content, what the commands name and kapi does not check (a directory),\nand the commands that run code given inline (sh -c, node -e, python -c),\nwhose files kapi cannot see. kapi checks the files listed, not what they run\nor read: to have a script checked, name it in the recipe (command:\n./tools/run.sh) rather than inside inline code or behind npm run or make. Flow files in flows_dir are\ncovered as the recipe is, and the check runs at every command run. A recipe's commands run in the project root, wherever kapi is\nstarted, and relative paths are read from there; the directory kapi was\nstarted in reaches the command as KAPI_INVOKE_DIR. A comment edit's project\nformatter is decided the same way and kept in the same record, keyed by the\nconfiguration file that selects it.\n\nA recipe whose context block names a folder (backend: file) makes kapi write\nthe project's decisions, terms and voice there and merge in what the folder\nholds. The first sync through it shows the folder, with links resolved, and\nasks. The answer is kept in the same record, bound to the project and that\nfolder, and a path that leads to another folder asks again. kapi share --via\nfolder records the allow for the folder it names. With no terminal attached,\nkapi trust allow --context-store --yes records it. A tool call through kapi\nmcp cannot record one, and an assistant that identifies itself is refused.\n\nThese commands read and change that record, which is kept in the kapi config\ndirectory, not in the project. Plugin installs and package adoption are\nconfirmed at the time and keep no record.\n\nKAPI_TRUST_EXEC=1 grants trust to one process without consulting or writing\nthe record; it is for automation and is not shown here as a decision.",
+      "long": "List opp, undersøk og endre hvilke prosjekter som kan kjøre kommandoer eller lagre konteksten sin i en mappe.\n\nEn oppskrift som angir et steg i exec-klassen (external-command, script eller exec-formatet), kjører kode som oppskriften velger, med dine rettigheter og ditt miljø. kapi spør én gang per prosjekt før koden kjøres, og lagrer svaret, tillat eller avslå, knyttet til et fingeravtrykk av kommandoene som vises, prosjektets id og innholdet i hver prosjektfil som kommandoene angir: en script_file, et program angitt med en sti eller et skript som sendes til en tolk (node tools/x.js). Hvis oppskriften endres slik at noe annet ville bli kjørt, hvis en av disse filene endres, eller hvis et annet prosjekt ligger på samme sti, spør kapi på nytt. Spørsmålet oppgir hvilken fil som er endret. En angitt fil som er en lenke ut av prosjektet, avvises. Spørsmålet og kapi trust list viser filene der innholdet kontrolleres, det kommandoene angir som kapi ikke kontrollerer (en katalog), og kommandoene som kjører kode angitt direkte (sh -c, node -e, python -c), og som kapi ikke kan se filene til. kapi kontrollerer de oppførte filene, ikke hva de kjører eller leser: For at et skript skal kontrolleres, må du angi det i oppskriften (command: ./tools/run.sh), ikke i inline-kode eller via npm run eller make. Flytfiler i flows_dir dekkes på samme måte som oppskriften, og kontrollen utføres hver gang en kommando kjøres. Kommandoene i en oppskrift kjøres i prosjektroten, uansett hvor kapi startes, og relative stier leses derfra. Katalogen kapi ble startet i, sendes til kommandoen som KAPI_INVOKE_DIR. Prosjektets formateringsverktøy for en kommentarredigering bestemmes på samme måte og lagres i samme oppføring, med konfigurasjonsfilen som velger verktøyet som nøkkel.\n\nEn oppskrift der context-blokken angir en mappe (backend: file), får kapi til å skrive prosjektets beslutninger, termer og stemme dit og flette inn det mappen inneholder. Første gang det synkroniseres via mappen, vises mappen med lenker løst opp, og kapi spør om tillatelse. Svaret lagres i samme oppføring, knyttet til prosjektet og den aktuelle mappen. Hvis en sti fører til en annen mappe, spør kapi på nytt. kapi share --via folder registrerer tillatelse for mappen som angis. Når ingen terminal er tilkoblet, registrerer kapi trust allow --context-store --yes tillatelsen. Et verktøykall via kapi mcp kan ikke registrere en slik tillatelse, og en assistent som identifiserer seg, avvises.\n\nDisse kommandoene leser og endrer oppføringen, som lagres i kapis konfigurasjonskatalog, ikke i prosjektet. Installasjon av tillegg og bruk av pakker bekreftes der og da og lagres ikke i oppføringen.\n\nKAPI_TRUST_EXEC=1 gir tillit til én prosess uten å lese eller skrive oppføringen. Variabelen er beregnet på automatisering og vises ikke her som en beslutning.",
       "groupID": "advanced",
       "examples": [
         "kapi trust list",
@@ -10264,7 +10264,7 @@
       ],
       "use": "unpack \u003csnapshot.kpz\u003e",
       "short": "Gjenopprett arbeidstilstanden til et prosjekt fra et .kpz-øyeblikksbilde",
-      "long": "Rehydrate a project's working state from a .kpz snapshot into the local\nstate directory.\n\n--list writes nothing and reports what the archive holds. A project snapshot\nis reported as the parts \"kapi pack --dry-run\" names, in the same words, so\ncomparing the two is the round-trip check. A workspace .kpz (the ad-hoc parcel\nwith a working cache) instead reports its documents, locales, and whether the\ncache holds work not yet packed back.",
+      "long": "Gjenopprett arbeidstilstanden til et prosjekt fra et .kpz-øyeblikksbilde i den lokale tilstandskatalogen.\n\n--list skriver ingenting, men viser hva arkivet inneholder. For et prosjektøyeblikksbilde vises delene som «kapi pack --dry-run» oppgir, med de samme betegnelsene. Sammenligning av de to er dermed kontrollen av rundturen. For en .kpz-fil for et arbeidsområde (ad hoc-pakken med en arbeidsbuffer) vises i stedet dokumentene, språkkodene og om bufferen inneholder arbeid som ennå ikke er pakket tilbake.",
       "groupID": "advanced",
       "flags": [
         {
@@ -10286,7 +10286,7 @@
         },
         {
           "name": "list",
-          "usage": "write nothing; report what the archive holds",
+          "usage": "ikke skriv noe; rapporter hva arkivet inneholder",
           "default": "false",
           "type": "bool"
         },
@@ -10339,7 +10339,7 @@
         {
           "name": "concurrency",
           "shorthand": "j",
-          "usage": "antall filer som behandles samtidig (0 = automatisk)",
+          "usage": "antall filer som skal behandles samtidig (0 = automatisk)",
           "default": "0",
           "type": "int"
         },
@@ -10373,7 +10373,7 @@
         },
         {
           "name": "fail-on-unwritten",
-          "usage": "server venue: exit 1 when the pull could not write a translation, instead of reporting it and writing the rest",
+          "usage": "servermiljø: avslutt med kode 1 når en henting ikke kunne skrive en oversettelse, i stedet for å rapportere det og skrive resten",
           "default": "false",
           "type": "bool"
         },
@@ -10455,7 +10455,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller mappen den ligger i (søkes automatisk fra cwd hvis utelatt)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
           "type": "string"
         },
         {
