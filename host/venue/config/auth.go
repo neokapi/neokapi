@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/url"
 	"os"
 	"path/filepath"
 	"time"
@@ -228,10 +229,11 @@ func envTokenServer() (string, error) {
 // the CLI reads them, reduced to the server's origin. The environment is not
 // read: KAPI_SERVER_URL is compared with it, not merged into it.
 //
-// A file that does not exist is skipped. A file that exists and cannot be
-// read or parsed is an error naming it (ErrServerURLConflict): its server.url
-// could name a self-hosted server, so the token goes to no server until the
-// file is fixed.
+// A file that does not exist, or sets no server.url, is skipped. A file that
+// exists and cannot be read or parsed, or whose server.url is not an http://
+// or https:// address with a host, is an error naming it
+// (ErrServerURLConflict): it could mean a self-hosted server, so the token
+// goes to no server until the file is fixed.
 func configuredServerURL() (string, error) {
 	for _, path := range []string{hostconfig.GlobalConfigFilePath(ConfigApp), hostconfig.GlobalConfigFilePath()} {
 		if path == "" {
@@ -248,9 +250,30 @@ func configuredServerURL() (string, error) {
 			return "", fmt.Errorf("%w: the per-machine configuration %s cannot be read (%w): fix or remove it, so the token goes only to the server it was made for",
 				ErrServerURLConflict, path, err)
 		}
-		if u := v.GetString("server.url"); u != "" {
-			return NormalizeServerURL(coreproj.ParseVenueURL(u).Server), nil
+		if !v.IsSet("server.url") {
+			continue
 		}
+		server, ok := configuredServer(v.Get("server.url"))
+		if !ok {
+			return "", fmt.Errorf("%w: server.url in the per-machine configuration %s is not an http:// or https:// address with a host: fix or remove it, so the token goes only to the server it was made for",
+				ErrServerURLConflict, path)
+		}
+		return server, nil
 	}
 	return "", nil
+}
+
+// configuredServer reduces a configured server.url to its server's origin.
+// ok is false unless the value is a non-empty string that parses as an
+// http:// or https:// URL with a host.
+func configuredServer(value any) (server string, ok bool) {
+	raw, isString := value.(string)
+	if !isString || raw == "" {
+		return "", false
+	}
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
+		return "", false
+	}
+	return NormalizeServerURL(coreproj.ParseVenueURL(raw).Server), true
 }

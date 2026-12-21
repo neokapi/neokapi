@@ -95,6 +95,33 @@ func TestACITokenBesideAnUnreadableConfigSignsInNowhere(t *testing.T) {
 	}
 }
 
+// A server.url that is set but is not an http:// or https:// address with a
+// host names no server, so the token signs in nowhere rather than to the
+// hosted server.
+func TestACITokenBesideAMalformedServerURLSignsInNowhere(t *testing.T) {
+	for _, tc := range []struct{ name, yaml string }{
+		{name: "no scheme", yaml: "server:\n  url: 192.168.1.10:8080\n"},
+		{name: "a port that is not a number", yaml: "server:\n  url: https://host:port\n"},
+		{name: "not a string", yaml: "server:\n  url:\n    host: self.example.com\n"},
+		{name: "another scheme", yaml: "server:\n  url: ftp://self.example.com\n"},
+		{name: "empty", yaml: "server:\n  url: \"\"\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			configureServer(t, "")
+			path := filepath.Join(os.Getenv(ConfigDirEnvVar), ConfigApp+".yaml")
+			require.NoError(t, os.WriteFile(path, []byte(tc.yaml), 0o600))
+			t.Setenv(TokenEnvVar, "ci-token")
+			t.Setenv(ServerURLEnvVar, "")
+
+			_, err := LoadAuth()
+			require.ErrorIs(t, err, ErrServerURLConflict)
+			assert.Contains(t, err.Error(), path)
+			_, _, serr := SignInFor(DefaultServerURL)
+			require.ErrorIs(t, serr, ErrServerURLConflict, "the token does not go to the hosted server")
+		})
+	}
+}
+
 // A token beside a configured self-hosted server is not the hosted server's
 // sign-in.
 func TestACITokenBesideASelfHostedServerIsNotTheHostedOnes(t *testing.T) {
