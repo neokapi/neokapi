@@ -66,7 +66,8 @@ func TestProviderConfigCRUD(t *testing.T) {
 		Name:          "OpenAI (prod)",
 		Type:          "openai",
 		Model:         "gpt-4o-mini",
-		APIKey:        "", // unchanged
+		BaseURL:       "https://api.openai.com/v1", // the address the key was entered for
+		APIKey:        "",                          // unchanged
 	})
 	require.NoError(t, err)
 	got, err = s.Get(ctx, wsID, id)
@@ -278,4 +279,89 @@ func TestProviderConfigLatest(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, first.ID, got.ID)
 	assert.Equal(t, "gpt-5.6", got.Model)
+}
+
+// Upsert with a config's own id renames it in place; a rename onto another
+// config's name is ErrProviderConfigNameTaken; an id another workspace holds
+// is ErrProviderConfigNotFound.
+func TestProviderConfigUpsertByID(t *testing.T) {
+	s := newTestProviderStore(t, testCipher(t))
+	ctx := t.Context()
+	a, err := s.Upsert(ctx, &ProviderConfig{WorkspaceID: "ws-a", Name: "first", Type: "openai", APIKey: "sk-a"})
+	require.NoError(t, err)
+	_, err = s.Upsert(ctx, &ProviderConfig{WorkspaceID: "ws-a", Name: "second", Type: "openai"})
+	require.NoError(t, err)
+
+	renamed, err := s.Upsert(ctx, &ProviderConfig{ID: a.ID, WorkspaceID: "ws-a", Name: "renamed", Type: "openai"})
+	require.NoError(t, err)
+	assert.Equal(t, a.ID, renamed.ID)
+	got, err := s.Get(ctx, "ws-a", a.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "renamed", got.Name)
+	assert.Equal(t, "sk-a", got.APIKey)
+
+	_, err = s.Upsert(ctx, &ProviderConfig{ID: a.ID, WorkspaceID: "ws-a", Name: "second", Type: "openai"})
+	require.ErrorIs(t, err, ErrProviderConfigNameTaken)
+
+	_, err = s.Upsert(ctx, &ProviderConfig{ID: a.ID, WorkspaceID: "ws-b", Name: "mine now", Type: "openai"})
+	require.ErrorIs(t, err, ErrProviderConfigNotFound)
+	got, err = s.Get(ctx, "ws-a", a.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "renamed", got.Name)
+}
+
+// A stored key goes only to the type and base URL it was entered for: a save
+// that changes either without a new key is refused and changes nothing,
+// whether it names the config by id or by name. A rename keeps the key, a new
+// address with a new key is accepted, and a config with no stored key may
+// change its address freely.
+func TestProviderConfigKeyStaysWithItsAddress(t *testing.T) {
+	s := newTestProviderStore(t, testCipher(t))
+	ctx := t.Context()
+	a, err := s.Upsert(ctx, &ProviderConfig{WorkspaceID: "ws-a", Name: "prod", Type: "openai", BaseURL: "https://api.example.com", APIKey: "sk-a"})
+	require.NoError(t, err)
+
+	unchanged := func() {
+		t.Helper()
+		got, err := s.Get(ctx, "ws-a", a.ID)
+		require.NoError(t, err)
+		assert.Equal(t, "https://api.example.com", got.BaseURL)
+		assert.Equal(t, "openai", got.Type)
+		assert.Equal(t, "sk-a", got.APIKey)
+	}
+	for _, tc := range []struct {
+		name string
+		cfg  ProviderConfig
+	}{
+		{name: "new address by id", cfg: ProviderConfig{ID: a.ID, Name: "prod", Type: "openai", BaseURL: "https://elsewhere.example.com"}},
+		{name: "new type by id", cfg: ProviderConfig{ID: a.ID, Name: "prod", Type: "anthropic", BaseURL: "https://api.example.com"}},
+		{name: "new address by name", cfg: ProviderConfig{Name: "prod", Type: "openai", BaseURL: "https://elsewhere.example.com"}},
+		{name: "new address and name by id", cfg: ProviderConfig{ID: a.ID, Name: "moved", Type: "openai", BaseURL: "https://elsewhere.example.com"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := tc.cfg
+			cfg.WorkspaceID = "ws-a"
+			_, err := s.Upsert(ctx, &cfg)
+			require.ErrorIs(t, err, ErrProviderConfigKeyRequired)
+			unchanged()
+		})
+	}
+
+	_, err = s.Upsert(ctx, &ProviderConfig{ID: a.ID, WorkspaceID: "ws-a", Name: "renamed", Type: "openai", BaseURL: "https://api.example.com"})
+	require.NoError(t, err, "a rename keeps the key")
+	got, err := s.Get(ctx, "ws-a", a.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "sk-a", got.APIKey)
+
+	_, err = s.Upsert(ctx, &ProviderConfig{ID: a.ID, WorkspaceID: "ws-a", Name: "renamed", Type: "openai", BaseURL: "https://elsewhere.example.com", APIKey: "sk-new"})
+	require.NoError(t, err, "a new address with a new key is accepted")
+	got, err = s.Get(ctx, "ws-a", a.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "https://elsewhere.example.com", got.BaseURL)
+	assert.Equal(t, "sk-new", got.APIKey)
+
+	local, err := s.Upsert(ctx, &ProviderConfig{WorkspaceID: "ws-a", Name: "local", Type: "ollama", BaseURL: "http://localhost:11434"})
+	require.NoError(t, err)
+	_, err = s.Upsert(ctx, &ProviderConfig{ID: local.ID, WorkspaceID: "ws-a", Name: "local", Type: "ollama", BaseURL: "http://gpu.example.com:11434"})
+	require.NoError(t, err, "a config with no stored key may move")
 }

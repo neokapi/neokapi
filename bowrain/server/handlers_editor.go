@@ -1443,8 +1443,14 @@ func (s *Server) HandleSaveProviderConfig(c *echo.Context) error {
 		BaseURL:       req.BaseURL,
 		APIKey:        req.APIKey, // sealed on write; empty preserves the stored key
 	})
+	if errors.Is(err, bstore.ErrProviderConfigNameTaken) {
+		return c.JSON(http.StatusConflict, ErrorResponse{Error: err.Error()})
+	}
+	if errors.Is(err, bstore.ErrProviderConfigKeyRequired) {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+	}
 	if err != nil {
-		return serverErr(c, fmt.Errorf("save provider config: %w", err))
+		return notFoundOr(c, fmt.Errorf("save provider config: %w", err), "provider", bstore.ErrProviderConfigNotFound)
 	}
 	return c.JSON(http.StatusCreated, providerStoreToResponse(saved))
 }

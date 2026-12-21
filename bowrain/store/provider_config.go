@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
+
 	"github.com/neokapi/neokapi/bowrain/crypto"
 	"github.com/neokapi/neokapi/core/id"
 )
@@ -15,6 +17,16 @@ import (
 // requested workspace scope. Handlers map it to HTTP 404 and the worker to a
 // resolve error; either way one tenant never learns another tenant's ids.
 var ErrProviderConfigNotFound = errors.New("provider config not found")
+
+// ErrProviderConfigNameTaken is returned when a config is renamed to the name
+// of another config of the same workspace. Handlers map it to HTTP 409.
+var ErrProviderConfigNameTaken = errors.New("another provider config of this workspace has that name")
+
+// ErrProviderConfigKeyRequired is returned when a save changes a stored
+// config's provider type or base URL without supplying its API key. The
+// stored key is only ever sent to the provider it was entered for, so a new
+// destination needs the key again. Handlers map it to HTTP 400.
+var ErrProviderConfigKeyRequired = errors.New("enter the API key again: the provider type or address changed")
 
 // ProviderConfig is a workspace-scoped AI provider configuration persisted in
 // Postgres (Epic 004 hybrid AI). Unlike the machine-global, keychain-backed
@@ -55,9 +67,17 @@ func NewProviderConfigStore(db *sql.DB, cipher *crypto.Cipher) *ProviderConfigSt
 	return &ProviderConfigStore{db: db, cipher: cipher}
 }
 
-// Upsert creates or updates a provider config, keyed by (workspace_id, name).
-// The returned config never carries the API key. When cfg.APIKey is non-empty
-// it is sealed and stored; when empty, any existing sealed key is preserved.
+// Upsert creates or updates a provider config. A config with the ID of one of
+// the workspace's configs updates that config, its name included; a rename to
+// the name of another of its configs is ErrProviderConfigNameTaken. An ID
+// another workspace holds is ErrProviderConfigNotFound. Otherwise the config
+// is keyed by (workspace_id, name): a new name creates it, and the name of
+// an existing config updates that one. The returned config never carries the
+// API key. When cfg.APIKey is non-empty it is sealed and stored. When empty,
+// an existing sealed key is kept if the type and base URL are unchanged, and
+// the save is refused with ErrProviderConfigKeyRequired if either changed
+// while a key is stored: the key goes only to the address it was entered for.
+// A refused save changes nothing.
 func (s *ProviderConfigStore) Upsert(ctx context.Context, cfg *ProviderConfig) (ProviderConfig, error) {
 	if cfg.WorkspaceID == "" {
 		return ProviderConfig{}, errors.New("provider config: workspace_id required")
@@ -70,7 +90,8 @@ func (s *ProviderConfigStore) Upsert(ctx context.Context, cfg *ProviderConfig) (
 	}
 
 	// Seal the key only when a new one is supplied. A typed nil []byte encodes as
-	// SQL NULL, so COALESCE below keeps the previously stored key on update.
+	// SQL NULL, so COALESCE below keeps the previously stored key on update,
+	// which the newKey guard allows only for an unchanged type and base URL.
 	var sealedArg []byte
 	if cfg.APIKey != "" {
 		sealed, err := s.cipher.Seal(cfg.APIKey)
@@ -79,10 +100,45 @@ func (s *ProviderConfigStore) Upsert(ctx context.Context, cfg *ProviderConfig) (
 		}
 		sealedArg = []byte(sealed)
 	}
+	newKey := sealedArg != nil
 
 	now := time.Now().UTC()
 	var out ProviderConfig
 	err := s.db.QueryRowContext(ctx,
+		`UPDATE provider_configs SET
+			workspace_slug = $3,
+			name           = $4,
+			type           = $5,
+			model          = $6,
+			base_url       = $7,
+			api_key_sealed = COALESCE($8, api_key_sealed),
+			updated_at     = $9
+		 WHERE id = $1 AND workspace_id = $2
+		   AND ($10 OR api_key_sealed IS NULL OR (type = $5 AND base_url = $7))
+		 RETURNING id, workspace_id, workspace_slug, name, type, model, base_url, created_at, updated_at`,
+		cfg.ID, cfg.WorkspaceID, cfg.WorkspaceSlug, cfg.Name, cfg.Type, cfg.Model, cfg.BaseURL, sealedArg, now, newKey,
+	).Scan(&out.ID, &out.WorkspaceID, &out.WorkspaceSlug, &out.Name, &out.Type, &out.Model, &out.BaseURL, &out.CreatedAt, &out.UpdatedAt)
+	switch {
+	case err == nil:
+		return out, nil
+	case isUniqueViolation(err):
+		return ProviderConfig{}, ErrProviderConfigNameTaken
+	case !errors.Is(err, sql.ErrNoRows):
+		return ProviderConfig{}, fmt.Errorf("update provider config: %w", err)
+	}
+	// No row updated: either the workspace holds no config with this ID, or
+	// the guard refused a new destination for the stored key.
+	var held bool
+	if err := s.db.QueryRowContext(ctx,
+		`SELECT EXISTS (SELECT 1 FROM provider_configs WHERE id = $1 AND workspace_id = $2)`,
+		cfg.ID, cfg.WorkspaceID).Scan(&held); err != nil {
+		return ProviderConfig{}, fmt.Errorf("update provider config: %w", err)
+	}
+	if held {
+		return ProviderConfig{}, ErrProviderConfigKeyRequired
+	}
+
+	err = s.db.QueryRowContext(ctx,
 		`INSERT INTO provider_configs
 			(id, workspace_id, workspace_slug, name, type, model, base_url, api_key_sealed, created_at, updated_at)
 		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9)
@@ -93,9 +149,20 @@ func (s *ProviderConfigStore) Upsert(ctx context.Context, cfg *ProviderConfig) (
 			base_url       = EXCLUDED.base_url,
 			api_key_sealed = COALESCE(EXCLUDED.api_key_sealed, provider_configs.api_key_sealed),
 			updated_at     = EXCLUDED.updated_at
+		 WHERE $10 OR provider_configs.api_key_sealed IS NULL
+		    OR (provider_configs.type = EXCLUDED.type AND provider_configs.base_url = EXCLUDED.base_url)
 		 RETURNING id, workspace_id, workspace_slug, name, type, model, base_url, created_at, updated_at`,
-		cfg.ID, cfg.WorkspaceID, cfg.WorkspaceSlug, cfg.Name, cfg.Type, cfg.Model, cfg.BaseURL, sealedArg, now,
+		cfg.ID, cfg.WorkspaceID, cfg.WorkspaceSlug, cfg.Name, cfg.Type, cfg.Model, cfg.BaseURL, sealedArg, now, newKey,
 	).Scan(&out.ID, &out.WorkspaceID, &out.WorkspaceSlug, &out.Name, &out.Type, &out.Model, &out.BaseURL, &out.CreatedAt, &out.UpdatedAt)
+	if isUniqueViolation(err) {
+		// The ID is held, and not by this workspace: the update above would
+		// have matched it.
+		return ProviderConfig{}, ErrProviderConfigNotFound
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		// The name matched a stored config and the guard refused the update.
+		return ProviderConfig{}, ErrProviderConfigKeyRequired
+	}
 	if err != nil {
 		return ProviderConfig{}, fmt.Errorf("upsert provider config: %w", err)
 	}
@@ -213,4 +280,11 @@ func (s *ProviderConfigStore) scanWithKey(row *sql.Row) (ProviderConfig, error) 
 		c.APIKey = key
 	}
 	return c, nil
+}
+
+// isUniqueViolation reports whether err is a unique key violation (SQLSTATE
+// 23505).
+func isUniqueViolation(err error) bool {
+	pgErr, ok := errors.AsType[*pgconn.PgError](err)
+	return ok && pgErr.Code == "23505"
 }
