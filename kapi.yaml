@@ -257,9 +257,19 @@ collections:
       # holds command help (short/long) alongside output chrome, so a narrower
       # extraction rule would govern some of the text a user reads and not the
       # rest, and the collection would disagree with the target it produces.
+      #
+      # A command example is an indented line that starts with a shell prompt
+      # or with one of the commands. The command, up to the first run of two
+      # spaces, is read as code, so it stays the same in every language. A
+      # comment or a description after it, indented prose and flag tables
+      # remain text.
       - path: commands.json
         format:
           name: json
+          config:
+            use_code_finder: true
+            code_finder_rules:
+              - '(?m)^[ \t]+(?:(?:\$|PS>)(?: \S+)+|(?:kapi|kcat|ksed|kconv|echo)(?:(?: \S+)+|$))'
         target: catalogs/{lang}.json
   - name: neokapi-desktop
     channel: neokapi/desktop
