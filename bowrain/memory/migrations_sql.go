@@ -145,4 +145,23 @@ const (
 	memoryPostgresOriginProvenance = `		ALTER TABLE tm_entry_origins ADD COLUMN IF NOT EXISTS target_kind TEXT NOT NULL DEFAULT '';
 		ALTER TABLE tm_entry_origins ADD COLUMN IF NOT EXISTS item_path TEXT NOT NULL DEFAULT '';
 `
+
+	memoryPostgresDecisions = `		CREATE TABLE IF NOT EXISTS memory_entry_decisions (
+			workspace_id TEXT NOT NULL,
+			entry_id     TEXT NOT NULL,
+			locale       TEXT NOT NULL,
+			unit         TEXT NOT NULL DEFAULT '',
+			action       TEXT NOT NULL,
+			decided_by   TEXT NOT NULL DEFAULT '',
+			decided_at   TIMESTAMPTZ NOT NULL,
+			note         TEXT NOT NULL DEFAULT '',
+			reasons      JSONB NOT NULL DEFAULT '[]'::jsonb,
+			item_path    TEXT NOT NULL DEFAULT '',
+			project_id   TEXT NOT NULL DEFAULT '',
+			pair_hash    TEXT NOT NULL,
+			imported     BOOLEAN NOT NULL DEFAULT FALSE,
+			recorded_by  TEXT NOT NULL DEFAULT '',
+			PRIMARY KEY (workspace_id, entry_id, pair_hash, locale, unit, action, decided_by, decided_at, imported)
+		);
+`
 )

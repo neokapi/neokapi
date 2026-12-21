@@ -49,10 +49,35 @@ type Entry struct {
 	// as approved nowhere, for no block, which reads to the matcher as a corpus
 	// of ad-hoc additions and quietly disables the disambiguation both exist to
 	// provide.
-	Point   string `json:"point,omitempty"`
-	Unit    string `json:"unit,omitempty"`
-	Created string `json:"created,omitempty"`
-	Updated string `json:"updated,omitempty"`
+	Point string `json:"point,omitempty"`
+	Unit  string `json:"unit,omitempty"`
+	// Decisions is the pair's review history, oldest first.
+	Decisions []Decision `json:"decisions,omitempty"`
+	Created   string     `json:"created,omitempty"`
+	Updated   string     `json:"updated,omitempty"`
+}
+
+// Decision is the wire form of memory.Decision: one approval or rejection of
+// the pair.
+type Decision struct {
+	Locale    string   `json:"locale"`
+	Action    string   `json:"action"`
+	DecidedBy string   `json:"decidedBy,omitempty"`
+	DecidedAt string   `json:"decidedAt"`
+	Note      string   `json:"note,omitempty"`
+	Reasons   []string `json:"reasons,omitempty"`
+	Unit      string   `json:"unit,omitempty"`
+	ItemPath  string   `json:"itemPath,omitempty"`
+	ProjectID string   `json:"projectId,omitempty"`
+	// PairHash names the pair the decision judged (memory.PairHash). A store
+	// that reads the bundle drops a decision whose pair is not the one the
+	// entry holds.
+	PairHash string `json:"pairHash,omitempty"`
+	// Imported and RecordedBy say the decision came in with a write rather
+	// than from a server review. A store that reads the bundle marks every
+	// decision imported and drops the recorder, whatever these say.
+	Imported   bool   `json:"imported,omitempty"`
+	RecordedBy string `json:"recordedBy,omitempty"`
 }
 
 // EntityMapping is the wire form of memory.EntityMapping: a named entity
