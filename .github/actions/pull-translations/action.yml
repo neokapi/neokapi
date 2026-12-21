@@ -292,8 +292,11 @@ runs:
         # Put every owned artifact back as git has it, and drop what the pull
         # added, so the build carries one consistent set.
         owned="$(make -s l10n-owned-paths)"
+        # Restore only the tracked ones: git refuses the whole checkout when one
+        # pathspec names nothing tracked (an owned file a language has not
+        # written yet), and a failed restore must fail the step.
         # shellcheck disable=SC2086 # the pathspecs are one per word
-        git checkout -- $owned 2>/dev/null || true
+        git ls-files -z -- $owned | xargs -0 -r git checkout --
         # shellcheck disable=SC2086
         git clean -fdq -- $owned 2>/dev/null || true
         echo "::warning title=Committed translations::the ${failed} step did not finish, so this build carries the committed translations"
