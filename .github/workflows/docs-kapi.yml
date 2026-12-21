@@ -358,6 +358,9 @@ jobs:
         uses: ./.github/actions/pull-bundle
         with:
           locales: nb,qpa
+          # The docs pages, the reference dossiers, and the engine and CLI
+          # catalogs the reference pages print names and help from.
+          collections: neokapi-docs,neokapi-docs-reference,neokapi-engine,neokapi-cli
           cdn-url: ${{ vars.DOCS_CDN_URL }}
 
       - name: Build kapi Docusaurus site
