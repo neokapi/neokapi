@@ -4651,6 +4651,17 @@ export class ConvergeOutput {
         }
         if (/** @type {any} */(false)) {
             /**
+             * StallMessage is the plain sentence the venue gave with StallReason:
+             * what stopped the run and what lets it continue. A server run carries
+             * it for a stop a person acts on, such as a spent usage limit, an AI
+             * outage or drafting that is off. Empty when the venue gave none.
+             * @member
+             * @type {string | undefined}
+             */
+            this["stall_message"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
              * Monolingual reports a run over a project that resolves no target locale at
              * all: the source half of convergence ran and the per-locale fan-out was not
              * applicable. Locales is empty for such a run, and a reader needs to tell
@@ -4835,16 +4846,16 @@ export class ConvergeOutput {
     static createFrom($$source = {}) {
         const $$createField3_0 = $$createType105;
         const $$createField6_0 = $$createType107;
-        const $$createField19_0 = $$createType109;
-        const $$createField20_0 = $$createType111;
-        const $$createField21_0 = $$createType113;
-        const $$createField22_0 = $$createType115;
-        const $$createField23_0 = $$createType117;
-        const $$createField24_0 = $$createType119;
-        const $$createField25_0 = $$createType121;
-        const $$createField26_0 = $$createType123;
-        const $$createField27_0 = $$createType125;
-        const $$createField28_0 = $$createType127;
+        const $$createField20_0 = $$createType109;
+        const $$createField21_0 = $$createType111;
+        const $$createField22_0 = $$createType113;
+        const $$createField23_0 = $$createType115;
+        const $$createField24_0 = $$createType117;
+        const $$createField25_0 = $$createType119;
+        const $$createField26_0 = $$createType121;
+        const $$createField27_0 = $$createType123;
+        const $$createField28_0 = $$createType125;
+        const $$createField29_0 = $$createType127;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("locales" in $$parsedSource) {
             $$parsedSource["locales"] = $$createField3_0($$parsedSource["locales"]);
@@ -4853,34 +4864,34 @@ export class ConvergeOutput {
             $$parsedSource["parked_scopes"] = $$createField6_0($$parsedSource["parked_scopes"]);
         }
         if ("context" in $$parsedSource) {
-            $$parsedSource["context"] = $$createField19_0($$parsedSource["context"]);
+            $$parsedSource["context"] = $$createField20_0($$parsedSource["context"]);
         }
         if ("warnings" in $$parsedSource) {
-            $$parsedSource["warnings"] = $$createField20_0($$parsedSource["warnings"]);
+            $$parsedSource["warnings"] = $$createField21_0($$parsedSource["warnings"]);
         }
         if ("unread_media" in $$parsedSource) {
-            $$parsedSource["unread_media"] = $$createField21_0($$parsedSource["unread_media"]);
+            $$parsedSource["unread_media"] = $$createField22_0($$parsedSource["unread_media"]);
         }
         if ("findings" in $$parsedSource) {
-            $$parsedSource["findings"] = $$createField22_0($$parsedSource["findings"]);
+            $$parsedSource["findings"] = $$createField23_0($$parsedSource["findings"]);
         }
         if ("pre_review" in $$parsedSource) {
-            $$parsedSource["pre_review"] = $$createField23_0($$parsedSource["pre_review"]);
+            $$parsedSource["pre_review"] = $$createField24_0($$parsedSource["pre_review"]);
         }
         if ("older_prompt" in $$parsedSource) {
-            $$parsedSource["older_prompt"] = $$createField24_0($$parsedSource["older_prompt"]);
+            $$parsedSource["older_prompt"] = $$createField25_0($$parsedSource["older_prompt"]);
         }
         if ("run" in $$parsedSource) {
-            $$parsedSource["run"] = $$createField25_0($$parsedSource["run"]);
+            $$parsedSource["run"] = $$createField26_0($$parsedSource["run"]);
         }
         if ("stream" in $$parsedSource) {
-            $$parsedSource["stream"] = $$createField26_0($$parsedSource["stream"]);
+            $$parsedSource["stream"] = $$createField27_0($$parsedSource["stream"]);
         }
         if ("watch" in $$parsedSource) {
-            $$parsedSource["watch"] = $$createField27_0($$parsedSource["watch"]);
+            $$parsedSource["watch"] = $$createField28_0($$parsedSource["watch"]);
         }
         if ("unwritten" in $$parsedSource) {
-            $$parsedSource["unwritten"] = $$createField28_0($$parsedSource["unwritten"]);
+            $$parsedSource["unwritten"] = $$createField29_0($$parsedSource["unwritten"]);
         }
         return new ConvergeOutput(/** @type {Partial<ConvergeOutput>} */($$parsedSource));
     }

@@ -82,6 +82,12 @@ func writeServerUpResult(cmd *cobra.Command, stream *output.NDJSONStream, out cl
 	// than reading every stop as work waiting for review.
 	if run != nil && out.StallReason == "" {
 		out.StallReason = run.StallReason
+		// A parked run's error is the plain sentence of the stop that parked
+		// it (a usage limit, an outage, drafting that is off), never a
+		// provider's text, so the closing line and the CI log can name it.
+		if run.State == convergence.RunParked && run.StallReason != "" {
+			out.StallMessage = run.Error
+		}
 	}
 	if !flagBool(cmd, "json") {
 		if err := out.FormatText(cmd.OutOrStdout()); err != nil {
