@@ -50,7 +50,9 @@ func TestAdoptServerIdentity_TakesTheServerProjectsKey(t *testing.T) {
 	root := serverRecipe(t, srv.URL, "harbour", "rest01", "")
 
 	var out bytes.Buffer
-	require.NoError(t, AdoptServerIdentity(t.Context(), &out, root))
+	wrote, err := AdoptServerIdentity(t.Context(), &out, root)
+	require.NoError(t, err)
+	assert.True(t, wrote)
 
 	adopted, err := project.Load(root)
 	require.NoError(t, err)
@@ -59,8 +61,54 @@ func TestAdoptServerIdentity_TakesTheServerProjectsKey(t *testing.T) {
 
 	// The recipe now answers to the key, so a second call changes nothing.
 	out.Reset()
-	require.NoError(t, AdoptServerIdentity(t.Context(), &out, root))
+	wrote, err = AdoptServerIdentity(t.Context(), &out, root)
+	require.NoError(t, err)
+	assert.False(t, wrote)
 	assert.Empty(t, out.String())
+}
+
+// countingVenue answers every request with 404 and counts them.
+func countingVenue(t *testing.T) (*httptest.Server, *atomic.Int32) {
+	t.Helper()
+	var asked atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		asked.Add(1)
+		http.NotFound(w, nil)
+	}))
+	t.Cleanup(srv.Close)
+	return srv, &asked
+}
+
+// The sign-in is sent only to the server it names. A recipe that names
+// another server, or a sign-in that names none, sends that server nothing and
+// leaves the recipe as it was.
+func TestAdoptServerIdentity_AsksOnlyTheSignInsServer(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		signedIn func(recipeServer string) string
+	}{
+		{name: "a sign-in for another server", signedIn: func(string) string { return "https://app.example.com" }},
+		{name: "a sign-in that names no server", signedIn: func(string) string { return "" }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			isolateKapi(t)
+			t.Setenv("KAPI_DATA_DIR", t.TempDir())
+			t.Setenv("KAPI_SERVER_TOKEN", "test-token")
+			srv, asked := countingVenue(t)
+			t.Setenv("KAPI_SERVER_URL", tc.signedIn(srv.URL))
+			root := serverRecipe(t, srv.URL, "harbour", "rest01", "")
+
+			var out bytes.Buffer
+			wrote, err := AdoptServerIdentity(t.Context(), &out, root)
+			require.NoError(t, err)
+			assert.False(t, wrote)
+			assert.Zero(t, asked.Load(), "the recipe's server receives no request")
+
+			kept, err := project.Load(root)
+			require.NoError(t, err)
+			assert.Empty(t, kept.Recipe.ID)
+		})
+	}
 }
 
 // A recipe that carries an id: keeps it, and the server is not asked: a
@@ -69,18 +117,15 @@ func TestAdoptServerIdentity_LeavesARecipeWithAnID(t *testing.T) {
 	isolateKapi(t)
 	t.Setenv("KAPI_DATA_DIR", t.TempDir())
 	t.Setenv("KAPI_SERVER_TOKEN", "test-token")
-	var asked atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		asked.Add(1)
-		http.NotFound(w, nil)
-	}))
-	t.Cleanup(srv.Close)
+	srv, asked := countingVenue(t)
 	t.Setenv("KAPI_SERVER_URL", srv.URL)
 	own := coreproj.NewID()
 	root := serverRecipe(t, srv.URL, "harbour", "rest01", own)
 
 	var out bytes.Buffer
-	require.NoError(t, AdoptServerIdentity(t.Context(), &out, root))
+	wrote, err := AdoptServerIdentity(t.Context(), &out, root)
+	require.NoError(t, err)
+	assert.False(t, wrote)
 
 	kept, err := project.Load(root)
 	require.NoError(t, err)

@@ -64,7 +64,7 @@ merge request's CI job the overlay is named after the request.`,
 }
 
 func runPush(cmd *cobra.Command, args []string) error {
-	proj, err := requireServerProject(cmd)
+	proj, err := requireServerProject(cmd, !pushDryRun && !pushPreview)
 	if err != nil {
 		return err
 	}

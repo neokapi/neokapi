@@ -30,15 +30,18 @@ func requireProject(cmd *cobra.Command) (*project.Project, error) {
 }
 
 // requireServerProject is requireProject for a command that exchanges content
-// or context with the server: a recipe with no id: first takes the identity of
-// the server project it names (AdoptServerIdentity).
-func requireServerProject(cmd *cobra.Command) (*project.Project, error) {
+// or context with the server. With adopt set, a recipe with no id: first takes
+// the identity of the server project it names (AdoptServerIdentity); a command
+// that only reads leaves it unset, so it never writes the recipe.
+func requireServerProject(cmd *cobra.Command, adopt bool) (*project.Project, error) {
 	path, err := cli.RequireProjectPath(cmd)
 	if err != nil {
 		return nil, err
 	}
-	if err := AdoptServerIdentity(cmd.Context(), cmd.OutOrStdout(), path); err != nil {
-		return nil, err
+	if adopt {
+		if _, err := AdoptServerIdentity(cmd.Context(), cmd.OutOrStdout(), path); err != nil {
+			return nil, err
+		}
 	}
 	return requireProject(cmd)
 }
