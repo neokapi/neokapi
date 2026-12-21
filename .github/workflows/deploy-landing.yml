@@ -133,6 +133,7 @@ jobs:
         uses: ./.github/actions/pull-bundle
         with:
           locales: qpa
+          collections: bowrain-landing,bowrain-docs
           cdn-url: ${{ vars.DOCS_CDN_URL }}
 
       # The landing belongs to main, so a stable docs run leaves it alone.
