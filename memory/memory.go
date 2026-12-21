@@ -2,11 +2,14 @@ package memory
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"maps"
 	"slices"
 	"time"
 
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/partjoin"
 )
 
 // MatchType indicates how a content-memory match was found, ordered by reuse potential.
@@ -160,9 +163,144 @@ type Entry struct {
 	// Empty for an entry bound to no block — a seed, an import, an ad-hoc
 	// addition — and for everything approved before the chain existed. Nothing
 	// backfills it; see the v5 migration.
-	Unit      string
+	Unit string
+	// Decisions is the review history of the pair the entry holds now: every
+	// approval and rejection recorded against this entry's id whose pair hash
+	// matches the entry's current source and target, oldest first. GetEntry
+	// and Entries fill it; a lookup leaves it empty. A write records the
+	// decisions it carries as imported and removes none (see DecisionHistory).
+	Decisions []Decision
 	CreatedAt time.Time
 	UpdatedAt time.Time
+}
+
+// Decision actions.
+const (
+	DecisionApproved = "approved"
+	DecisionRejected = "rejected"
+)
+
+// Decision is one review verdict on a content-memory pair: who approved or
+// rejected the translation, when, and what they wrote with it.
+type Decision struct {
+	// Locale is the target locale the verdict is about.
+	Locale model.LocaleID
+	// Action is DecisionApproved or DecisionRejected.
+	Action    string
+	DecidedBy string
+	DecidedAt time.Time
+	// Note is what the person wrote with the decision.
+	Note string
+	// Reasons are the reason codes chosen for a rejection, sorted.
+	Reasons []string
+	// Unit is the block the decision was made on, as the decision names it.
+	Unit string
+	// ItemPath is the file that block sat in.
+	ItemPath  string
+	ProjectID string
+	// PairHash binds the decision to the pair it judged (PairHash). An entry
+	// shows only the decisions whose hash matches its current content, so an
+	// entry written under another pair's id inherits none of them.
+	PairHash string
+	// Imported marks a decision that arrived with an entry write (a bundle, a
+	// push, an import) rather than from the server's review path. Its decider
+	// and time are what the writer claimed, and nothing vouches for them.
+	Imported bool
+	// RecordedBy is the authenticated user whose request recorded the
+	// decision, kept apart from the decider it claims: the member reviewing,
+	// the user whose push carried it, the user who imported it. It comes from
+	// the request (WithRecorder), never from a payload. Empty when the writer
+	// named nobody.
+	RecordedBy string
+}
+
+// PairHash identifies a translation pair by its content: the two locales and
+// the full run content of the source and the target, in the canonical form a
+// revision is taken over (model.CanonicalRunsJSON). An inline code's data and
+// every plural or select branch count, so a decision carries a hash that only
+// ever describes the pair it judged.
+func PairHash(sourceLocale, targetLocale model.LocaleID, source, target []model.Run) string {
+	sum := sha256.Sum256([]byte(partjoin.NUL(
+		string(model.NormalizeLocale(sourceLocale)), string(model.NormalizeLocale(targetLocale)),
+		string(model.CanonicalRunsJSON(source)), string(model.CanonicalRunsJSON(target)))))
+	return hex.EncodeToString(sum[:])
+}
+
+// pairHashFor is the hash of the pair e holds in locale, or "" when it holds
+// no source or no target there.
+func (e *Entry) pairHashFor(locale model.LocaleID) string {
+	src, tgt := e.Variant(e.HintSrcLang), e.Variant(locale)
+	if len(src) == 0 || len(tgt) == 0 {
+		return ""
+	}
+	return PairHash(e.HintSrcLang, locale, src, tgt)
+}
+
+// MatchingDecisions keeps the decisions of history that judged the pair e
+// holds now. A store attaches history through it.
+func MatchingDecisions(e *Entry, history []Decision) []Decision {
+	var out []Decision
+	for _, d := range history {
+		if h := e.pairHashFor(d.Locale); h != "" && d.PairHash == h {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
+// recorderKey carries the authenticated recorder of the decisions written
+// under a context.
+type recorderKey struct{}
+
+// WithRecorder names the authenticated user whose request writes decisions
+// under ctx. The caller that authenticated the request sets it; a store
+// records it as Decision.RecordedBy.
+func WithRecorder(ctx context.Context, userID string) context.Context {
+	return context.WithValue(ctx, recorderKey{}, userID)
+}
+
+// RecorderFrom is the recorder WithRecorder named, or "".
+func RecorderFrom(ctx context.Context) string {
+	id, _ := ctx.Value(recorderKey{}).(string)
+	return id
+}
+
+// ImportedDecisions is what a store records for the decisions an entry write
+// carries: each bound to the pair the entry holds and marked imported, with
+// recorder (RecorderFrom) in place of any recorder the payload claims. A
+// decision about a locale the entry holds no pair in is dropped, and so is one
+// that names the pair it judged (PairHash) when that is not the pair the entry
+// holds: a verdict on one wording never attaches to another. A decision that
+// names no pair is bound to the pair the entry holds.
+func ImportedDecisions(e *Entry, recorder string) []Decision {
+	var out []Decision
+	for _, d := range e.Decisions {
+		h := e.pairHashFor(d.Locale)
+		if h == "" || (d.PairHash != "" && d.PairHash != h) {
+			continue
+		}
+		d.PairHash = h
+		d.Imported = true
+		d.RecordedBy = recorder
+		out = append(out, d)
+	}
+	return out
+}
+
+// DecisionHistory is a store that keeps the review history of its pairs.
+// The history is keyed by entry id and is never removed with the entry, so a
+// rejection that evicts a pair still leaves the record of who rejected it.
+type DecisionHistory interface {
+	// RecordDecision appends d to the history of entryID as it is given: it
+	// is the server's review path, the one writer of decisions not marked
+	// imported. d.PairHash is required. A decision with the same pair,
+	// locale, unit, action, decider, instant and import mark is recorded
+	// once; the result reports whether this call recorded it.
+	RecordDecision(ctx context.Context, entryID string, d Decision) (bool, error)
+	// Decisions returns every decision recorded under entryID, oldest first,
+	// whether or not the store still holds the entry and whatever pair each
+	// judged. Compare PairHash before reading one as a verdict on a pair.
+	Decisions(ctx context.Context, entryID string) ([]Decision, error)
 }
 
 // Variant returns the Run sequence for a given locale, or nil if not

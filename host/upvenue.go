@@ -378,7 +378,8 @@ type ServerStream struct {
 	// State is working, held, needs_person, behind or converged.
 	State string `json:"state"`
 	// HoldReason is why a held stream holds work: ai_unavailable,
-	// needs_credits, quota_exceeded or source_not_ready.
+	// needs_credits, quota_exceeded, provider_quota, needs_ai_key or
+	// source_not_ready.
 	HoldReason string `json:"hold_reason,omitempty"`
 	// Owed counts the item and language pairs owed and not held; Held those
 	// held; NeedsPerson those left to a person.

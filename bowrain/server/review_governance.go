@@ -325,7 +325,13 @@ func (l *reviewLedger) promote(ctx context.Context, decisions []venue.UnitDecisi
 			"project", l.projectID)
 		return
 	}
-	jobs.PromoteDecisionsToMemory(ctx, l.srv.ContentStore, pm, l.projectID, l.stream, l.sourceLang, corpus)
+	// The member reviewing records the verdicts in the memory's history; a
+	// tool's pass records under the decider it acts as.
+	recorder := l.reviewer
+	if recorder == "" {
+		recorder = l.decider
+	}
+	jobs.PromoteDecisionsToMemory(memory.WithRecorder(ctx, recorder), l.srv.ContentStore, pm, l.projectID, l.stream, l.sourceLang, corpus)
 }
 
 // resolveScope finds the project this pass decides in and the slug of the

@@ -32,7 +32,8 @@ reported as HELD, with its condition, and does not fail. On the review date it
 fails again, in the offline run (make lint) as well. A hold on a pin that is current fails too, so it is removed. The
 review date may be at most 90 days ahead, and every run lists the holds. Holds
 were approved by the founder on 2026-11-24; each new hold is named to the
-founder when it is added.
+founder when it is added. The libpdfium and whisper.cpp holds were approved
+on 2026-12-21.
 """
 
 import argparse
@@ -174,6 +175,11 @@ PINS = [
         ],
         "latest": ("github-release", "bblanchon/pdfium-binaries"),
         "note": "Coupled: the release must be the one the go-pdfium version in plugins/pdfium/go.mod builds against, and scripts/fetch-pdfium.sh needs the SHA-256 of every platform archive. Dry-run release-pdfium.yml and the nightly PDF job.",
+        "held": {
+            "until": "a klippa-app/go-pdfium release builds against a PDFium release past chromium/8193 (its CI matrix and PDFIUM_EXPERIMENTAL_VERSION name 8193)",
+            "issue": "#3838",
+            "review": "2027-01-15",
+        },
     },
     {
         "name": "ICU (static build)",
@@ -186,6 +192,11 @@ PINS = [
         "where": [(".github/workflows/release-asr.yml", r'WHISPER_CPP_VERSION: "v(\d+\.\d+\.\d+)"')],
         "latest": ("github-tag", "ggml-org/whisper.cpp"),
         "note": "Coupled: upstream publishes prebuilt binaries under a build tag (b<number>), not under the version tag. Raise WHISPER_CPP_BUILD to the build tag cut from the same commit, WHISPER_CPP_COMMIT to that commit, and every sha256 in the matrix; the workflow's pin check fails when the two tags name different commits. Dry-run release-asr.yml.",
+        "held": {
+            "until": "a whisper.cpp build tag (b<number>) with prebuilt binaries names the commit of a release newer than v1.9.5 (v1.9.6 is build tag b5907 plus one commit, with no build tag of its own)",
+            "issue": "#3838",
+            "review": "2027-01-15",
+        },
     },
     {
         "name": "Trivy (container scan)",

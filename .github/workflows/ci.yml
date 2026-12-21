@@ -146,8 +146,12 @@ jobs:
           check_paths cli       '^(cli|host)/' '^plugins/sourcecode/' '^pnpm-lock\.yaml$' '^package\.json$' '^pnpm-workspace\.yaml$'
           check_paths platform  '^bowrain/core/'
           # A baseline edit is the one change that can take production down
-          # while every PR check passes, so it gets its own filter.
-          check_paths migrations '^bowrain/[a-z_]+/migrations\.go$' '^bowrain/migrations/'
+          # while every PR check passes, so it gets its own filter. Not every
+          # store declares its migrations in a migrations.go (the jobs store
+          # declares them in store.go), but every migration change records
+          # itself in the migration ledger, which the collision guard holds to
+          # the code, so the ledger is in the filter too.
+          check_paths migrations '^bowrain/[a-z_]+/migrations(_sql)?\.go$' '^bowrain/migrations/' '^bowrain/storage/migration_ledger\.json$' '^bowrain/.*\.sql$'
           check_paths kapi '^kapi/'
           check_paths bowrain_plugin '^bowrain/plugin/'
           # bowrain: anything under bowrain/ except frontend app dirs, packages/, bowrain/core/, bowrain/plugin/, docker/, and deploy/
@@ -651,7 +655,7 @@ jobs:
   # is the longest shard. A push to main runs the lot in one job, with race and
   # coverage, as before.
   test-cli:
-    name: Test (cli${{ matrix.shard != 'all' && format(', {0}', matrix.shard) || '' }})
+    name: Test (cli, ${{ matrix.shard }})
     runs-on: ubuntu-latest
     timeout-minutes: 45
     needs: changes
@@ -659,7 +663,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(github.event_name == 'pull_request' && '["1/3","2/3","3/3","rest"]' || '["all"]') }}
+        shard: ["1/3", "2/3", "3/3", "rest"]
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-go-modules
@@ -692,7 +696,7 @@ jobs:
         if: always()
         continue-on-error: true
         with:
-          name: CLI Tests${{ matrix.shard != 'all' && format(' ({0})', matrix.shard) || '' }}
+          name: CLI Tests (${{ matrix.shard }})
           path: junit-cli.xml
           reporter: java-junit
 
@@ -704,10 +708,8 @@ jobs:
         uses: actions/upload-artifact@v7
         if: always() && github.event_name == 'push'
         with:
-          name: coverage-cli
-          path: |
-            coverage/cli.out
-            coverage/host.out
+          name: coverage-cli-${{ strategy.job-index }}
+          path: coverage/*.out
           retention-days: 1
 
   face-parity:
@@ -858,12 +860,12 @@ jobs:
             coverage/bowrain-plugin.out
           retention-days: 1
 
-  # A pull request runs the server package, the largest in the module, as two
-  # shards beside a third job for every other package (see SHARD in
-  # bowrain/Makefile). A push to main runs the lot in one job, with race and
-  # coverage.
+  # The server package, the largest in the module, runs as two shards beside a
+  # third job for every other package (see SHARD in bowrain/Makefile), on a pull
+  # request and on a push to main. A push adds race and coverage, one profile
+  # per shard.
   test-bowrain:
-    name: Test (bowrain${{ matrix.shard != 'all' && format(', {0}', matrix.shard == 'rest' && 'rest' || format('server {0}', matrix.shard)) || '' }})
+    name: Test (bowrain, ${{ matrix.shard == 'rest' && 'rest' || format('server {0}', matrix.shard) }})
     runs-on: ubuntu-latest
     timeout-minutes: 70
     needs: changes
@@ -871,7 +873,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(github.event_name == 'pull_request' && '["1/2","2/2","rest"]' || '["all"]') }}
+        shard: ["1/2", "2/2", "rest"]
     services:
       # A stable GitHub-managed Postgres for the bowrain suite, on a pull request
       # and on a push.
@@ -937,7 +939,7 @@ jobs:
         if: steps.run-tests.outcome == 'failure'
         uses: actions/upload-artifact@v7
         with:
-          name: test-results-bowrain${{ matrix.shard != 'all' && format('-{0}', strategy.job-index) || '' }}
+          name: test-results-bowrain-${{ strategy.job-index }}
           path: test-results-bowrain.json
           retention-days: 3
 
@@ -953,7 +955,7 @@ jobs:
         if: always()
         continue-on-error: true
         with:
-          name: Bowrain Tests${{ matrix.shard != 'all' && format(' ({0})', matrix.shard) || '' }}
+          name: Bowrain Tests (${{ matrix.shard }})
           path: junit-bowrain.xml
           reporter: java-junit
 
@@ -965,8 +967,8 @@ jobs:
         uses: actions/upload-artifact@v7
         if: always() && github.event_name == 'push'
         with:
-          name: coverage-bowrain
-          path: coverage/bowrain.out
+          name: coverage-bowrain-${{ strategy.job-index }}
+          path: coverage/bowrain-*.out
           retention-days: 1
 
   # ── Plugin modules ────────────────────────────────────────────────────────
@@ -1206,11 +1208,11 @@ jobs:
           else
             echo "mode: atomic" > coverage.out
           fi
-          # Append remaining files (skip header line)
-          for f in cli.out host.out platform.out kapi.out bowrain-plugin.out bowrain.out; do
-            if [ -f "$f" ]; then
-              tail -n +2 "$f" >> coverage.out
-            fi
+          # Every other profile, including one per test shard: the CLI and
+          # bowrain jobs write host-<shard>.out and bowrain-<shard>.out.
+          for f in *.out; do
+            case "$f" in framework.out|coverage.out) continue ;; esac
+            tail -n +2 "$f" >> coverage.out
           done
 
       - name: Upload coverage to Codecov

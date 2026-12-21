@@ -29,12 +29,18 @@ func newPushJob(t *testing.T, store JobStore, pushID string) *TranslationJob {
 // worker does.
 func failPushJob(t *testing.T, store JobStore, pushID, message string, class resilience.FailureClass) {
 	t.Helper()
+	failPushJobQuota(t, store, pushID, message, class, false)
+}
+
+// failPushJobQuota is failPushJob with the quota flag the worker records.
+func failPushJobQuota(t *testing.T, store JobStore, pushID, message string, class resilience.FailureClass, quota bool) {
+	t.Helper()
 	ctx := context.Background()
 	j := newPushJob(t, store, pushID)
 	ok, epoch, err := store.ClaimJob(ctx, j.ID)
 	require.NoError(t, err)
 	require.True(t, ok)
-	require.NoError(t, store.SetErrorClass(ctx, j.ID, string(class)))
+	require.NoError(t, store.SetErrorClass(ctx, j.ID, string(class), quota))
 	owner, err := store.FailJob(ctx, j.ID, epoch, message)
 	require.NoError(t, err)
 	require.True(t, owner)
@@ -53,7 +59,19 @@ func TestRefusedInBatch(t *testing.T) {
 		noPush     bool
 		wantReason string
 		wantClass  resilience.FailureClass
+		wantQuota  bool
 	}{
+		{
+			// The class and the flag decide: the provider's message here
+			// names no quota, and the workspace's key is no platform refusal.
+			name: "a typed quota on the workspace's own key",
+			seed: func(t *testing.T, s JobStore) {
+				failPushJobQuota(t, s, "push-a", "bedrock: converse: refused", resilience.FailureWorkspaceAI, true)
+			},
+			wantReason: QuotaSkipPrefix + " (bedrock: converse: refused)",
+			wantClass:  resilience.FailureWorkspaceAI,
+			wantQuota:  true,
+		},
 		{
 			name:       "a quota refusal on the platform's account",
 			seed:       func(t *testing.T, s JobStore) { failPushJob(t, s, "push-a", quota, resilience.FailurePlatformAI) },
@@ -79,6 +97,12 @@ func TestRefusedInBatch(t *testing.T) {
 			},
 			wantReason: QuotaSkipPrefix + " (" + quota + ")",
 			wantClass:  resilience.FailurePlatformAI,
+		},
+		{
+			name:       "the workspace's own key refused",
+			seed:       func(t *testing.T, s JobStore) { failPushJob(t, s, "push-a", outage, resilience.FailureWorkspaceAI) },
+			wantReason: refusalSkipPrefix + " (" + outage + ")",
+			wantClass:  resilience.FailureWorkspaceAI,
 		},
 		{
 			name: "an item's own failure",
@@ -119,6 +143,7 @@ func TestRefusedInBatch(t *testing.T) {
 			require.NotNil(t, got)
 			assert.Equal(t, tt.wantReason, got.reason)
 			assert.Equal(t, tt.wantClass, got.class)
+			assert.Equal(t, tt.wantQuota, got.quota)
 		})
 	}
 }

@@ -177,4 +177,23 @@ const (
 		ALTER TABLE tm_entry_origins ADD COLUMN target_kind TEXT NOT NULL DEFAULT '';
 		ALTER TABLE tm_entry_origins ADD COLUMN item_path TEXT NOT NULL DEFAULT '';
 		`
+
+	memorySQLiteV10 = `
+		CREATE TABLE IF NOT EXISTS memory_entry_decisions (
+			entry_id    TEXT NOT NULL,
+			locale      TEXT NOT NULL,
+			unit        TEXT NOT NULL DEFAULT '',
+			action      TEXT NOT NULL,
+			decided_by  TEXT NOT NULL DEFAULT '',
+			decided_at  TEXT NOT NULL,
+			note        TEXT NOT NULL DEFAULT '',
+			reasons     TEXT NOT NULL DEFAULT '[]',
+			item_path   TEXT NOT NULL DEFAULT '',
+			project_id  TEXT NOT NULL DEFAULT '',
+			pair_hash   TEXT NOT NULL,
+			imported    INTEGER NOT NULL DEFAULT 0,
+			recorded_by TEXT NOT NULL DEFAULT '',
+			PRIMARY KEY (entry_id, pair_hash, locale, unit, action, decided_by, decided_at, imported)
+		);
+		`
 )

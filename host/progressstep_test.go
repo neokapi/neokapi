@@ -9,6 +9,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/neokapi/neokapi/host/progresstest"
 )
 
 // lockedBuffer is a bytes.Buffer safe for the reporter's timer goroutine and
@@ -93,6 +95,7 @@ func TestProgressPipeWritesOneLinePerPhase(t *testing.T) {
 // command that shows a progress line becomes a phase of that line, and the
 // loop finishing leaves the line to the command.
 func TestProgressNestedLoopIsAPhase(t *testing.T) {
+	progresstest.Show(t)
 	var out lockedBuffer
 	outer := newStepProgress(&out, "reading the project", 0, false)
 	outer.start = time.Now().Add(-2 * ProgressDelay)

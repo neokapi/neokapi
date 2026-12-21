@@ -113,6 +113,80 @@ func (s *ConvergenceRunStore) HeldStreams(ctx context.Context, reasons []string,
 	return out, rows.Err()
 }
 
+// HeldStreamsAfter returns up to limit streams with work held for one of the
+// reasons, ordered by project, stream and reason, starting after the stream
+// after (the zero value starts at the beginning). Passing the last stream of
+// one page as after gives the next page, so a caller visits every held
+// stream once even while it releases some of them. limit <= 0 means 200.
+func (s *ConvergenceRunStore) HeldStreamsAfter(ctx context.Context, reasons []string, after HeldStream, limit int) ([]HeldStream, error) {
+	if len(reasons) == 0 {
+		return nil, nil
+	}
+	if limit <= 0 {
+		limit = 200
+	}
+	match := "hold_reason = ANY($3)"
+	if !s.pg {
+		match = "hold_reason IN (SELECT value FROM json_each($3))"
+	}
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT project_id, stream, hold_reason FROM convergence_work
+		 WHERE state = $1 AND `+match+`
+		   AND (project_id, stream, hold_reason) > ($4, $5, $6)
+		 GROUP BY project_id, stream, hold_reason
+		 ORDER BY project_id, stream, hold_reason
+		 LIMIT $2`,
+		WorkHeld, limit, s.listArg(reasons), after.ProjectID, after.Stream, after.Reason)
+	if err != nil {
+		return nil, fmt.Errorf("held streams after: %w", err)
+	}
+	defer rows.Close()
+	var out []HeldStream
+	for rows.Next() {
+		var h HeldStream
+		if err := rows.Scan(&h.ProjectID, &h.Stream, &h.Reason); err != nil {
+			return nil, err
+		}
+		out = append(out, h)
+	}
+	return out, rows.Err()
+}
+
+// WorkspaceHeldStreams returns every stream of the workspace's projects with
+// work held for one of the reasons, in the order HeldStreams uses. The
+// workspace is filtered in the query and nothing is cut off, so a release
+// for one workspace reaches all of its streams however many other
+// workspaces hold.
+func (s *ConvergenceRunStore) WorkspaceHeldStreams(ctx context.Context, workspaceID string, reasons []string) ([]HeldStream, error) {
+	if workspaceID == "" || len(reasons) == 0 {
+		return nil, nil
+	}
+	match := "w.hold_reason = ANY($3)"
+	if !s.pg {
+		match = "w.hold_reason IN (SELECT value FROM json_each($3))"
+	}
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT w.project_id, w.stream, w.hold_reason
+		 FROM convergence_work w JOIN projects p ON p.id = w.project_id
+		 WHERE w.state = $1 AND p.workspace_id = $2 AND `+match+`
+		 GROUP BY w.project_id, w.stream, w.hold_reason
+		 ORDER BY CASE WHEN w.stream = 'main' THEN 0 ELSE 1 END, MAX(w.marked_at) DESC, w.project_id, w.stream`,
+		WorkHeld, workspaceID, s.listArg(reasons))
+	if err != nil {
+		return nil, fmt.Errorf("workspace held streams: %w", err)
+	}
+	defer rows.Close()
+	var out []HeldStream
+	for rows.Next() {
+		var h HeldStream
+		if err := rows.Scan(&h.ProjectID, &h.Stream, &h.Reason); err != nil {
+			return nil, err
+		}
+		out = append(out, h)
+	}
+	return out, rows.Err()
+}
+
 // StreamHoldReason returns the reason the project's stream holds work for,
 // or "" when it holds none. Of several reasons it returns the one held
 // longest.

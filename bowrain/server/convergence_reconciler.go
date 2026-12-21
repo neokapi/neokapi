@@ -2,7 +2,9 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"time"
 
@@ -41,7 +43,15 @@ const (
 	markSettleAge       = time.Second
 	maxStreamsPerServer = 4
 	streamCandidates    = 50
+	// maxDrivePanics is how many drives of one view in a row may panic on
+	// this server before it stops the view (stopPanickingView).
+	maxDrivePanics = 3
 )
+
+// StallDrivePanicked is the stall reason of a view stopped because its
+// drive panicked maxDrivePanics times in a row. The wire value is fixed: it
+// is carried on run events and persisted on run rows.
+const StallDrivePanicked convergence.StallReason = "drive_panicked"
 
 // errServerStopping is the cause of the cancel that ends the views this
 // server drives as it stops. A view ended for this cause stays open, for
@@ -134,6 +144,9 @@ func (o *convergenceOrchestrator) reconcile(ctx context.Context) {
 				o.workStream(ctx, view)
 				return nil
 			}) != nil
+			if o.countDrivePanic(view.ID, panicked) >= maxDrivePanics {
+				o.stopPanickingView(ctx, view)
+			}
 			// The stream may have been marked again meanwhile.
 			o.giveUpStream(ctx, key)
 			// Announced once the lease is given up, so a reader of the
@@ -146,6 +159,62 @@ func (o *convergenceOrchestrator) reconcile(ctx context.Context) {
 			}
 		})
 	}
+}
+
+// countDrivePanic records how a drive of the view ended and returns how many
+// drives of it in a row have panicked on this server. A drive that returns
+// ends the count.
+func (o *convergenceOrchestrator) countDrivePanic(viewID string, panicked bool) int {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if !panicked {
+		delete(o.drivePanics, viewID)
+		return 0
+	}
+	o.drivePanics[viewID]++
+	return o.drivePanics[viewID]
+}
+
+// stopPanickingView ends a view whose drive panicked maxDrivePanics times in
+// a row. A panic leaves the view open, and every round would adopt it and
+// panic again. The view fails with StallDrivePanicked, and the stream's
+// marked work is recorded as read, so the stream opens no view of its own
+// until a new mark (a push, a review) or a converge-now starts one.
+func (o *convergenceOrchestrator) stopPanickingView(ctx context.Context, view *bstore.ConvergenceRun) {
+	ctx = context.WithoutCancel(ctx)
+	store := o.server.ConvergenceRunStore
+	o.mu.Lock()
+	delete(o.drivePanics, view.ID)
+	o.mu.Unlock()
+	if _, _, err := store.ReadWork(ctx, view.ProjectID, runStream(view.Stream), 0); err != nil {
+		slog.WarnContext(ctx, "convergence: recording a stopped view's work as read failed",
+			"run", view.ID, "error", err)
+	}
+
+	finished := time.Now().UTC()
+	view.FinishedAt = &finished
+	view.State = bstore.ConvergenceRunFailed
+	view.StallReason = StallDrivePanicked
+	view.Error = fmt.Sprintf("stopped after %d drives in a row ended in an internal error", maxDrivePanics)
+	view.CurrentStage, view.CurrentLocale = "", ""
+	payload, _ := json.Marshal(convergence.Event{
+		Type: convergence.EventDone, State: view.State, StallReason: view.StallReason,
+	})
+	if seq, err := store.AppendEvent(ctx, view.ID, payload); err != nil {
+		slog.WarnContext(ctx, "convergence: persisting a stopped view's done event failed", "run", view.ID, "error", err)
+	} else {
+		o.hub.broadcast(view.ID, convergenceFrame{seq: seq, data: payload})
+	}
+	o.forgetRecycled(view.ID)
+	o.takeRunTokens(view.ID)
+	if err := store.UpdateRun(ctx, view); err != nil {
+		slog.ErrorContext(ctx, "convergence: failed to write a stopped view's run row; it stays open",
+			"run", view.ID, "project", view.ProjectID, "error", err)
+		return
+	}
+	observe.ConvergenceRunsTotal.WithLabelValues(view.State).Inc()
+	slog.ErrorContext(ctx, "convergence: stopped a view whose drive kept panicking",
+		"run", view.ID, "project", view.ProjectID, "stream", view.Stream, "panics", maxDrivePanics)
 }
 
 // giveUpStream gives up this server's lease of the stream. The lease is given

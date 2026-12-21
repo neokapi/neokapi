@@ -207,8 +207,8 @@ regeneration alone will reproduce the defect.
   has one, its source document otherwise, and for a narration sidecar the
   `demo.yaml` master it overlays. `make l10n-content-check` reads the whole
   committed tier; `scripts/check-loop-output.sh` reads what a run wrote, and
-  with `--hold-back` removes the defective leaves rather than refusing the run
-  that produced them.
+  with `--hold-back` removes the defective leaves, or holds back one language,
+  rather than refusing the run that produced them.
 - `make l10n-report`: per-locale coverage and placeholder parity, posted to the
   `l10n` workflow's job summary. It reports and cannot fail: an English change
   that leaves nb behind is pending work, not a build break. Coverage and
@@ -442,11 +442,19 @@ delivers the rest of the changes. Every runtime that
 reads this tier falls back to the source string for a key it cannot find, so a
 withheld string reads as the pending work it is.
 
-A defect with no leaf to remove refuses the run by name and the nightly goes
-red: an artifact that does not parse, a narration sidecar that stopped
-overlaying its master scene for scene, and a leaf whose removal would empty its
-artifact, which is the erasure `make l10n-collapse-check` reads. A bare run
-holds nothing back, because a reading is not a run. The gate also refuses
+Some defects have no leaf to remove: an artifact that does not parse, a
+narration sidecar that stopped overlaying its master scene for scene, and a
+leaf whose removal would empty its artifact, which is the erasure `make
+l10n-collapse-check` reads. With `--hold-back`, the check holds back each target
+language that has such a defect or an undecided removal. Each of its files goes
+back to what HEAD has, a file HEAD lacks is removed, and the check reads what is
+left again. The other languages are delivered, with the strings withheld from
+them in every pass. The step log, the job summary and the pull request name each
+held language and the reason. `make l10n-loop-locale-paths` says which files
+belong to which language. A defect in every target language, in a build-tier
+artifact, or beside a foreign file refuses the run by name, and the nightly goes
+red. A bare run holds nothing back, because a
+reading is not a run. The gate also refuses
 anything foreign: an indiscriminate delivery would otherwise carry a source edit
 into main with no review and no CI.
 

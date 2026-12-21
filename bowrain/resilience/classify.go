@@ -38,7 +38,7 @@ func IsUpstreamFailure(err error) bool {
 	// An exhausted account quota refuses every call until it resets, hours
 	// away. Retrying spends the job's budget on calls that cannot succeed, and
 	// the condition says nothing about the provider's health.
-	if IsQuotaExhausted(err) {
+	if IsQuotaExhausted(err) || IsProviderQuota(err) {
 		return false
 	}
 	// A caller that walked away is not evidence about the dependency.

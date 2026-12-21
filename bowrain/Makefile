@@ -548,12 +548,14 @@ pull-test-images: ## Fetch those images so no test pulls one mid-run
 	done
 
 # SHARD splits the CI run. The server package holds the largest share of this
-# target's time and Go runs one package's tests one after another, so a pull
-# request runs it as shards side by side: SHARD=i/n runs one share of the
-# server package's tests (scripts/go-test-shard.sh), SHARD=rest runs every
-# other package, and the default runs everything in one go, with coverage, as a
-# push to main does.
+# target's time and Go runs one package's tests one after another, so CI runs
+# it as shards side by side: SHARD=i/n runs one share of the server package's
+# tests (scripts/go-test-shard.sh), and SHARD=rest runs every other package. A
+# push to main shards as a pull request does, so its slowest job is one shard
+# and not the whole module; each shard then writes its own coverage file. The
+# default runs everything in one go, as a local run does.
 SHARD ?= all
+SHARD_NAME = $(subst /,-of-,$(SHARD))
 SERVER_PACKAGE := github.com/neokapi/neokapi/bowrain/server
 
 test-bowrain: i18n-catalogs ## Run bowrain module tests only
@@ -566,10 +568,10 @@ ifeq ($(SHARD),all)
 else ifeq ($(SHARD),rest)
 	packages="$$($(GO) list ./...)" && \
 		packages="$$(printf '%s\n' "$$packages" | grep -v '/apps/bowrain' | grep -vx '$(SERVER_PACKAGE)')" && \
-		$(GOTEST_BASE) $(_SHORT) -json $$packages > ../test-results-bowrain.json
+		$(GOTEST_BASE) $(call cov,$(COVER_DIR)/bowrain-rest.out) $(_SHORT) -json $$packages > ../test-results-bowrain.json
 else
 	flags="$$(../scripts/go-test-shard.sh server $(SHARD))" && \
-		$(GOTEST_BASE) $(_SHORT) -json $$flags ./server > ../test-results-bowrain.json
+		$(GOTEST_BASE) $(call cov,$(COVER_DIR)/bowrain-$(SHARD_NAME).out) $(_SHORT) -json $$flags ./server > ../test-results-bowrain.json
 endif
 else
 	$(GOTEST_BASE) ./... -count=1

@@ -124,6 +124,11 @@
       "description": "when a queued job's message was last sent again",
       "identity": "69a0f21b4408e1c3b2c86c20dee9f732",
       "names": ["when a queued job's message was last sent again"]
+    },
+    "23": {
+      "description": "whether a job's failure was a provider's used-up quota",
+      "identity": "4c399dd6b727809d3b24870b0ccd5f85",
+      "names": ["whether a job's failure was a provider's used-up quota"]
     }
   },
   "knowledge_schema_migrations": {
@@ -1026,6 +1031,11 @@
       "description": "how an origin's target was made and the file its block sat in",
       "identity": "959fdea4d26d3f50c8cd767f1f35475d",
       "names": ["how an origin's target was made and the file its block sat in"]
+    },
+    "15": {
+      "description": "the review history of each content memory pair",
+      "identity": "cbbca348c6e675663553dd93e82e274d",
+      "names": ["the review history of each content memory pair"]
     },
     "6": {
       "description": "content memory baseline (folds 4-5; 1-3 retired earlier)",

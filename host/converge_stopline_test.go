@@ -23,6 +23,8 @@ func TestConvergeOutput_SaysWhyItStopped(t *testing.T) {
 			ConvergeOutput{Stream: &ServerStream{Name: "main", State: "needs_person", NeedsPerson: 2}}, "some files wait for a person to translate them"},
 		{"a run parked on failing checks",
 			ConvergeOutput{StallReason: convergence.StallChecksFailing}, "some translations fail the checks"},
+		{"a server run stopped by repeated internal errors",
+			ConvergeOutput{StallReason: "drive_panicked"}, "the server stopped the run after repeated internal errors"},
 		{"any other stop",
 			ConvergeOutput{}, "some languages wait for review"},
 	} {

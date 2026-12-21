@@ -99,8 +99,8 @@ func TestTheSignInReachesOnlyItsOwnServer(t *testing.T) {
 	assert.Zero(t, hits.Load(), "no request reached the host the recipe names")
 }
 
-// A sign-in that names no server is refused rather than sent wherever the
-// recipe points.
+// A CI token with no KAPI_SERVER_URL names the hosted server only, so it is
+// refused rather than sent wherever the recipe points.
 func TestASignInWithoutAServerIsRefused(t *testing.T) {
 	host, hits := countingHost(t)
 	signInFor(t, "")

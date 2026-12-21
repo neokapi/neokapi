@@ -517,14 +517,16 @@ function stoppedSentence(reason: string, s: Subject): ReactNode | undefined {
     case "needs_credits":
       return tx("{actor} stopped because the workspace is out of AI credits", { ...s });
     case "needs_ai_key":
-      return tx("{actor} stopped because no AI provider is set up", { ...s });
+      return tx("{actor} stopped because the workspace's AI provider refused the request", {
+        ...s,
+      });
     case "rate_limited":
       return tx("{actor} stopped because the AI provider is limiting requests", { ...s });
     case "quota_exceeded":
       return tx("{actor} stopped because the workspace reached its monthly AI usage limit", {
         ...s,
       });
-    case "provider_quota_exhausted":
+    case "provider_quota":
       return tx("{actor} stopped because the AI provider's quota ran out", { ...s });
     case "no_target_locales":
       return tx("{actor} stopped because the project has no target languages", { ...s });
@@ -532,6 +534,8 @@ function stoppedSentence(reason: string, s: Subject): ReactNode | undefined {
       return tx("{actor} left some files for a person to translate", { ...s });
     case "ai_unavailable":
       return tx("{actor} stopped because the AI service is unavailable", { ...s });
+    case "drive_panicked":
+      return tx("{actor} stopped after repeated internal errors", { ...s });
     case "source_not_ready":
       return tx(
         "{who, select, you {{actor} are waiting for the source text to be reviewed} other {{actor} is waiting for the source text to be reviewed}}",

@@ -3,6 +3,7 @@ package jobs
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -224,4 +225,52 @@ func TestPromotionRecordsHowTheTargetWasMadeAndItsFile(t *testing.T) {
 	require.Len(t, entries[0].Origins, 1)
 	assert.Equal(t, model.OriginAI, entries[0].Origins[0].TargetKind, "how the approved target was made")
 	assert.Equal(t, priorItem, entries[0].Origins[0].ItemPath, "the file the block sat in")
+}
+
+// Every verdict on a pair is kept, and the history stays when a rejection
+// evicts the entry.
+func TestPromotionKeepsEveryDecisionAfterTheEntryIsEvicted(t *testing.T) {
+	f := newPriorFixture(t)
+	ctx := t.Context()
+	// verdictAt is the time the ledger stamped on the verdict; the decider's
+	// own claim (DecidedAt) is a day off and is never recorded.
+	decide := func(state, by, verdictAt, note string, reasons []string) {
+		t.Helper()
+		PromoteDecisionsToMemory(memory.WithRecorder(ctx, "user-pushing"), f.cs, f.tm, f.projectID, "main", "en", []venue.UnitDecision{{
+			ItemName: priorItem, Unit: priorUnit, Variant: "fr",
+			ReviewState: state, Status: "established",
+			Revision: frRevision(priorOldTarget), Basis: srcRevision(priorOldSource),
+			DecidedBy: by, DecidedAt: "2026-12-19T00:00:00Z", VerdictAt: verdictAt, Note: note, Reasons: reasons,
+		}})
+	}
+	decide(venue.ReviewStateApproved, "ana@example.com", "2026-12-20T10:00:00.000000Z", "", nil)
+	decide(venue.ReviewStateRejected, "ben@example.com", "2026-12-20T11:00:00.000000Z", "too formal", []string{"style"})
+	// The same rejection delivered again is recorded once.
+	decide(venue.ReviewStateRejected, "ben@example.com", "2026-12-20T11:00:00.000000Z", "too formal", []string{"style"})
+
+	entries, err := f.tm.Entries(ctx)
+	require.NoError(t, err)
+	require.Empty(t, entries, "the rejection evicted the pair")
+
+	b := derivedBlock(priorUnit, priorOldSource, priorOldTarget, srcRevision(priorOldSource))
+	src, _ := b.Edition(b.Authoritative(model.AuthorityPolicy{}))
+	id := memoryEntryID("en", "fr", src.Runs, localeTargetRuns(b, "fr"))
+	history, err := f.tm.Decisions(ctx, id)
+	require.NoError(t, err)
+	require.Len(t, history, 2)
+	assert.Equal(t, memory.DecisionApproved, history[0].Action)
+	assert.Equal(t, "ana@example.com", history[0].DecidedBy)
+	assert.Equal(t, memory.DecisionRejected, history[1].Action)
+	assert.Equal(t, "ben@example.com", history[1].DecidedBy)
+	assert.Equal(t, "too formal", history[1].Note)
+	assert.Equal(t, []string{"style"}, history[1].Reasons)
+	assert.Equal(t, priorItem, history[1].ItemPath)
+	assert.Equal(t, priorUnit, history[1].Unit)
+	assert.Equal(t, model.LocaleID("fr"), history[1].Locale)
+	assert.Equal(t, time.Date(2026, 12, 20, 11, 0, 0, 0, time.UTC), history[1].DecidedAt)
+	for _, d := range history {
+		assert.False(t, d.Imported, "the review path records server decisions")
+		assert.Equal(t, "user-pushing", d.RecordedBy, "the authenticated submitter, apart from the decider")
+		assert.Equal(t, memory.PairHash("en", "fr", src.Runs, localeTargetRuns(b, "fr")), d.PairHash)
+	}
 }

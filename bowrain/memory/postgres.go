@@ -68,7 +68,7 @@ func NewPostgresStoreFromDBContext(ctx context.Context, db *storage.PgDB, worksp
 // the baseline, which is re-applied and must not destroy what it preserves.
 //
 // Baseline is version 6, above every number issued. Retired numbers are never
-// reused; the next migration is version 15.
+// reused; the next migration is version 16.
 //
 //	7      the version chain: unit, point, and the governing context per origin
 //	8..12  tm_entries.revision, the token a person's edit names to say which
@@ -78,6 +78,7 @@ func NewPostgresStoreFromDBContext(ctx context.Context, db *storage.PgDB, worksp
 //	       punctuation and spacing folded, for the recycle pass
 //	14     tm_entry_origins.target_kind and item_path: how an approved
 //	       target was made and the file its block sat in
+//	15     memory_entry_decisions: the review history of each pair
 //
 // Version 7 is an ALTER rather than an edit to the baseline. A live database
 // has already recorded 6, so the runner skips it forever; folding a column into
@@ -128,6 +129,11 @@ var Migrations = []storage.Migration{
 		Version:     14,
 		Description: "how an origin's target was made and the file its block sat in",
 		SQL:         memoryPostgresOriginProvenance,
+	},
+	{
+		Version:     15,
+		Description: "the review history of each content memory pair",
+		SQL:         memoryPostgresDecisions,
 	},
 }
 
@@ -278,6 +284,11 @@ func (tm *PostgresStore) writeEntitiesAndOrigins(ctx context.Context, r storage.
 		}
 	}
 
+	// The history only grows: a write records the decisions it carries,
+	// marked imported, and removes none.
+	if err := tm.recordDecisions(ctx, r, entry.ID, fw.ImportedDecisions(&entry, fw.RecorderFrom(ctx))); err != nil {
+		return err
+	}
 	if !replaceOrigins {
 		return nil
 	}
@@ -519,6 +530,9 @@ func (tm *PostgresStore) GetEntry(ctx context.Context, id string) (fw.Entry, boo
 	if len(entries) == 0 {
 		return fw.Entry{}, false, nil
 	}
+	if err := tm.attachDecisions(ctx, entries); err != nil {
+		return fw.Entry{}, false, err
+	}
 	return entries[0], true, nil
 }
 
@@ -535,7 +549,11 @@ func (tm *PostgresStore) Entries(ctx context.Context) ([]fw.Entry, error) {
 	if err != nil {
 		return nil, err
 	}
-	return tm.loadEntriesByIDs(ctx, ids)
+	entries, err := tm.loadEntriesByIDs(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	return entries, tm.attachDecisions(ctx, entries)
 }
 
 func (tm *PostgresStore) loadEntriesByIDs(ctx context.Context, ids []string) ([]fw.Entry, error) {

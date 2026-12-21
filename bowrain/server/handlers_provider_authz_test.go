@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
@@ -136,4 +137,96 @@ func TestProviderConfigRefusesAnUnknownType(t *testing.T) {
 
 	assert.Equal(t, http.StatusCreated,
 		do(t, s, http.MethodPost, "/api/v1/test/providers", ownerToken, `{"provider_type":"openai","name":"own"}`))
+}
+
+// A config saved again with its own id and a new name is renamed in place,
+// keeping its id and key. A rename onto the name of another of the
+// workspace's configs is 409, and an id another workspace holds is 404; both
+// leave every config as it was.
+func TestProviderConfigRenameByID(t *testing.T) {
+	s, ownerToken := newTestServer(t)
+	otherToken := addWorkspaceWithOwner(t, s, "other-ws", "other", "other-user", "other@example.com")
+	pgdb := pgtest.NewTestDB(t)
+	_, err := bstore.NewPostgresStoreFromDB(pgdb)
+	require.NoError(t, err)
+	s.ProviderStore = bstore.NewProviderConfigStore(pgdb.DB, nil)
+	ctx := t.Context()
+
+	code, resp := doWithBody(t, s, http.MethodPost, "/api/v1/test/providers", ownerToken,
+		`{"id":"cfg-a","provider_type":"openai","model":"gpt-4o","name":"first","api_key":"sk-a"}`)
+	require.Equal(t, http.StatusCreated, code, resp)
+	code, resp = doWithBody(t, s, http.MethodPost, "/api/v1/test/providers", ownerToken,
+		`{"id":"cfg-b","provider_type":"openai","name":"second"}`)
+	require.Equal(t, http.StatusCreated, code, resp)
+
+	code, resp = doWithBody(t, s, http.MethodPost, "/api/v1/test/providers", ownerToken,
+		`{"id":"cfg-a","provider_type":"openai","model":"gpt-4o","name":"renamed"}`)
+	require.Equal(t, http.StatusCreated, code, resp)
+	got, err := s.ProviderStore.Get(ctx, "test-ws", "cfg-a")
+	require.NoError(t, err)
+	assert.Equal(t, "renamed", got.Name)
+	assert.Equal(t, "sk-a", got.APIKey, "a rename keeps the key")
+	list, err := s.ProviderStore.List(ctx, "test-ws")
+	require.NoError(t, err)
+	assert.Len(t, list, 2, "a rename creates no config")
+
+	code, resp = doWithBody(t, s, http.MethodPost, "/api/v1/test/providers", ownerToken,
+		`{"id":"cfg-a","provider_type":"openai","name":"second"}`)
+	assert.Equal(t, http.StatusConflict, code, resp)
+
+	code, resp = doWithBody(t, s, http.MethodPost, "/api/v1/other/providers", otherToken,
+		`{"id":"cfg-a","provider_type":"anthropic","name":"taken over"}`)
+	assert.Equal(t, http.StatusNotFound, code, resp)
+
+	got, err = s.ProviderStore.Get(ctx, "test-ws", "cfg-a")
+	require.NoError(t, err)
+	assert.Equal(t, "renamed", got.Name)
+	assert.Equal(t, "openai", got.Type)
+	others, err := s.ProviderStore.List(ctx, "other-ws")
+	require.NoError(t, err)
+	assert.Empty(t, others)
+}
+
+// Saving a config with a new base URL and no key is 400 and changes nothing,
+// and the new address is never contacted; the same save with the key is
+// accepted, and a rename alone keeps the key.
+func TestProviderConfigNewAddressNeedsTheKeyAgain(t *testing.T) {
+	s, ownerToken := newTestServer(t)
+	pgdb := pgtest.NewTestDB(t)
+	_, err := bstore.NewPostgresStoreFromDB(pgdb)
+	require.NoError(t, err)
+	s.ProviderStore = bstore.NewProviderConfigStore(pgdb.DB, nil)
+	ctx := t.Context()
+	var hits atomic.Int32
+	elsewhere := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { hits.Add(1) }))
+	t.Cleanup(elsewhere.Close)
+
+	code, resp := doWithBody(t, s, http.MethodPost, "/api/v1/test/providers", ownerToken,
+		`{"id":"cfg-k","provider_type":"openai","name":"prod","base_url":"https://api.example.com","api_key":"sk-a"}`)
+	require.Equal(t, http.StatusCreated, code, resp)
+
+	code, resp = doWithBody(t, s, http.MethodPost, "/api/v1/test/providers", ownerToken,
+		`{"id":"cfg-k","provider_type":"openai","name":"prod","base_url":"`+elsewhere.URL+`"}`)
+	assert.Equal(t, http.StatusBadRequest, code, resp)
+	assert.Contains(t, resp, "API key")
+	got, err := s.ProviderStore.Get(ctx, "test-ws", "cfg-k")
+	require.NoError(t, err)
+	assert.Equal(t, "https://api.example.com", got.BaseURL)
+	assert.Equal(t, "sk-a", got.APIKey)
+	assert.Zero(t, hits.Load(), "the new address is never contacted")
+
+	code, resp = doWithBody(t, s, http.MethodPost, "/api/v1/test/providers", ownerToken,
+		`{"id":"cfg-k","provider_type":"openai","name":"renamed","base_url":"https://api.example.com"}`)
+	require.Equal(t, http.StatusCreated, code, resp)
+	got, err = s.ProviderStore.Get(ctx, "test-ws", "cfg-k")
+	require.NoError(t, err)
+	assert.Equal(t, "sk-a", got.APIKey, "a rename keeps the key")
+
+	code, resp = doWithBody(t, s, http.MethodPost, "/api/v1/test/providers", ownerToken,
+		`{"id":"cfg-k","provider_type":"openai","name":"renamed","base_url":"`+elsewhere.URL+`","api_key":"sk-new"}`)
+	require.Equal(t, http.StatusCreated, code, resp)
+	got, err = s.ProviderStore.Get(ctx, "test-ws", "cfg-k")
+	require.NoError(t, err)
+	assert.Equal(t, elsewhere.URL, got.BaseURL)
+	assert.Equal(t, "sk-new", got.APIKey)
 }

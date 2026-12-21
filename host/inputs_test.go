@@ -9,6 +9,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/neokapi/neokapi/host/progresstest"
 )
 
 // withTerminalStdin makes the resolver treat stdin as an interactive
@@ -253,6 +255,7 @@ func TestProgressBar(t *testing.T) {
 // TestProgressStaysSilentWhenFast: a run that finishes inside ProgressDelay
 // must print nothing at all, so short commands keep their exact output.
 func TestProgressStaysSilentWhenFast(t *testing.T) {
+	progresstest.Show(t)
 	cmd, stderr := envCmd(t)
 	p := (&App{}).NewProgress(cmd, "reading", 3)
 	p.Step("a")
@@ -264,6 +267,7 @@ func TestProgressStaysSilentWhenFast(t *testing.T) {
 // TestProgressQuietIsNoOp: --quiet suppresses progress entirely, and the nil
 // reporter it yields must stay safe to call.
 func TestProgressQuietIsNoOp(t *testing.T) {
+	progresstest.Show(t)
 	cmd, stderr := envCmd(t)
 	p := (&App{Quiet: true}).NewProgress(cmd, "reading", 3)
 	assert.Nil(t, p)

@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/core/locale"
 	"github.com/neokapi/neokapi/core/model"
 )
 
@@ -409,15 +412,35 @@ func (s *MCPServer) handleUpdateProject(ctx context.Context, req *mcp.CallToolRe
 	if err != nil {
 		return nil, projectSummaryContent{}, err
 	}
+	var targets []model.LocaleID
+	for _, l := range input.TargetLanguages {
+		c, err := locale.Canonical(strings.TrimSpace(l))
+		if err != nil || c == "" {
+			return nil, projectSummaryContent{}, fmt.Errorf("%q is not a language code", l)
+		}
+		if !slices.Contains(targets, c) {
+			targets = append(targets, c)
+		}
+	}
+	governed := false
+	if len(targets) > 0 && s.setTargets != nil {
+		current, err := s.contentStore.GetProject(ctx, projectID)
+		if err != nil {
+			return nil, projectSummaryContent{}, fmt.Errorf("update project: %w", err)
+		}
+		names := make([]string, len(targets))
+		for i, l := range targets {
+			names[i] = string(l)
+		}
+		if governed, err = s.setTargets(ctx, current, names); err != nil {
+			return nil, projectSummaryContent{}, fmt.Errorf("update project: %w", err)
+		}
+	}
 	p, _, err := s.contentStore.EditProject(ctx, projectID, func(p *store.Project) (bool, error) {
 		if input.Name != "" {
 			p.Name = input.Name
 		}
-		if len(input.TargetLanguages) > 0 {
-			targets := make([]model.LocaleID, len(input.TargetLanguages))
-			for i, l := range input.TargetLanguages {
-				targets[i] = model.LocaleID(l)
-			}
+		if len(targets) > 0 && !governed {
 			p.TargetLanguages = targets
 		}
 		return true, nil

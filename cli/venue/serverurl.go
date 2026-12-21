@@ -15,6 +15,7 @@ import (
 	cliconfig "github.com/neokapi/neokapi/host/config"
 	"github.com/neokapi/neokapi/host/venue/config"
 	"github.com/neokapi/neokapi/host/venue/schema"
+	"os"
 )
 
 // AppConfig reads the venue's per-machine settings, layered over the shared
@@ -51,6 +52,12 @@ func ResolveServerURLFrom(explicit string) string {
 		// /api/* behaviour, which rejects the method before it reaches the
 		// server. That is how device login failed with a CloudFront 403.
 		return config.NormalizeServerURL(schema.ParseProjectURL(u).ServerURL)
+	}
+	// A CI token names a server only through KAPI_SERVER_URL, read above;
+	// without it the token stands for the hosted default, which is no
+	// configured server.
+	if os.Getenv(config.TokenEnvVar) != "" {
+		return ""
 	}
 	if stored, err := config.LoadAuth(); err == nil && stored.ServerURL != "" {
 		return config.NormalizeServerURL(stored.ServerURL)

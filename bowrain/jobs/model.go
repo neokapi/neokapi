@@ -64,7 +64,11 @@ type TranslationJob struct {
 	// ErrorClass says whose the failure in Error is (resilience.FailureClass),
 	// decided from the error's types where the failure happened. What the
 	// workspace is told, and whether a run pauses, read it rather than Error.
-	ErrorClass string    `json:"error_class,omitempty"`
+	ErrorClass string `json:"error_class,omitempty"`
+	// ErrorQuota says the failure was an AI provider refusing for a used-up
+	// quota (resilience.IsProviderQuota), recorded beside ErrorClass, which
+	// says whose account it was.
+	ErrorQuota bool      `json:"error_quota,omitempty"`
 	CreatedAt  time.Time `json:"created_at"`
 	UpdatedAt  time.Time `json:"updated_at"`
 }

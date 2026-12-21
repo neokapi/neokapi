@@ -792,6 +792,20 @@ knowledge_schema_migrations.version integer NOT NULL
 leader_leases.expires_at timestamp with time zone NOT NULL
 leader_leases.holder_id text NOT NULL
 leader_leases.name text NOT NULL
+memory_entry_decisions.action text NOT NULL
+memory_entry_decisions.decided_at timestamp with time zone NOT NULL
+memory_entry_decisions.decided_by text NOT NULL DEFAULT ''::text
+memory_entry_decisions.entry_id text NOT NULL
+memory_entry_decisions.imported boolean NOT NULL DEFAULT false
+memory_entry_decisions.item_path text NOT NULL DEFAULT ''::text
+memory_entry_decisions.locale text NOT NULL
+memory_entry_decisions.note text NOT NULL DEFAULT ''::text
+memory_entry_decisions.pair_hash text NOT NULL
+memory_entry_decisions.project_id text NOT NULL DEFAULT ''::text
+memory_entry_decisions.reasons jsonb NOT NULL DEFAULT '[]'::jsonb
+memory_entry_decisions.recorded_by text NOT NULL DEFAULT ''::text
+memory_entry_decisions.unit text NOT NULL DEFAULT ''::text
+memory_entry_decisions.workspace_id text NOT NULL
 model_sweep_results.adherence double precision NOT NULL DEFAULT 0
 model_sweep_results.adherence_bare double precision NOT NULL DEFAULT 0
 model_sweep_results.fixture_count integer NOT NULL DEFAULT 0
@@ -1373,6 +1387,7 @@ translation_jobs.deferrals integer NOT NULL DEFAULT 0
 translation_jobs.done_blocks integer NOT NULL DEFAULT 0
 translation_jobs.error text NOT NULL DEFAULT ''::text
 translation_jobs.error_class text NOT NULL DEFAULT ''::text
+translation_jobs.error_quota boolean NOT NULL DEFAULT false
 translation_jobs.governance_report text NOT NULL DEFAULT ''::text
 translation_jobs.id text NOT NULL
 translation_jobs.item_name text NOT NULL
@@ -1833,6 +1848,7 @@ kg_observations kg_observations_pkey PRIMARY KEY (workspace_id, id)
 kg_pilots kg_pilots_pkey PRIMARY KEY (workspace_id, changeset_id, project_id, stream)
 knowledge_schema_migrations knowledge_schema_migrations_pkey PRIMARY KEY (version)
 leader_leases leader_leases_pkey PRIMARY KEY (name)
+memory_entry_decisions memory_entry_decisions_pkey PRIMARY KEY (workspace_id, entry_id, pair_hash, locale, unit, action, decided_by, decided_at, imported)
 model_sweep_results model_sweep_results_pkey PRIMARY KEY (project_id, locale, model, fixture_digest)
 model_sweep_schema_migrations model_sweep_schema_migrations_pkey PRIMARY KEY (version)
 notification_group_members notification_group_members_pkey PRIMARY KEY (group_key, member_id)
@@ -2362,6 +2378,7 @@ CREATE UNIQUE INDEX kg_observations_pkey ON public.kg_observations USING btree (
 CREATE UNIQUE INDEX kg_pilots_pkey ON public.kg_pilots USING btree (workspace_id, changeset_id, project_id, stream)
 CREATE UNIQUE INDEX knowledge_schema_migrations_pkey ON public.knowledge_schema_migrations USING btree (version)
 CREATE UNIQUE INDEX leader_leases_pkey ON public.leader_leases USING btree (name)
+CREATE UNIQUE INDEX memory_entry_decisions_pkey ON public.memory_entry_decisions USING btree (workspace_id, entry_id, pair_hash, locale, unit, action, decided_by, decided_at, imported)
 CREATE UNIQUE INDEX model_sweep_results_pkey ON public.model_sweep_results USING btree (project_id, locale, model, fixture_digest)
 CREATE UNIQUE INDEX model_sweep_schema_migrations_pkey ON public.model_sweep_schema_migrations USING btree (version)
 CREATE UNIQUE INDEX notification_group_members_pkey ON public.notification_group_members USING btree (group_key, member_id)

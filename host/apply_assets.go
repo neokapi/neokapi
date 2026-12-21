@@ -463,6 +463,10 @@ func upsertMemoryPair(held memory.Entry, ok bool, source, target string, srcLoca
 		held.Variants[srcLocale] = []model.Run{{Text: &model.TextRun{Text: source}}}
 		held.Variants[tgtLocale] = []model.Run{{Text: &model.TextRun{Text: target}}}
 		held.UpdatedAt = now
+		// The review history judged the wording this correction replaces.
+		// The store keeps it under the entry and shows it only beside that
+		// pair, so the write carries none of it to the new one.
+		held.Decisions = nil
 		return held, true
 	}
 

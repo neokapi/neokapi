@@ -16,8 +16,8 @@
     "@neokapi/i18n-react": "*",
     "@types/react": "^19.3.3",
     "esbuild": "^0.28.2",
-    "react-email": "6.11.20",
-    "tsx": "^4.23.15",
-    "typescript": "^7.0.2"
+    "react-email": "6.11.21",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2"
   }
 }

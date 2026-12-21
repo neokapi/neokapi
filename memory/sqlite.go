@@ -186,6 +186,13 @@ var memoryMigrations = []storage.Migration{
 		Description: "how an origin's target was made and the file its block sat in",
 		SQL:         memorySQLiteV9,
 	},
+	{
+		Version: 10,
+		// Every approval and rejection of a pair, kept apart from the entry
+		// so that evicting the entry leaves its history.
+		Description: "the review history of each content memory pair",
+		SQL:         memorySQLiteV10,
+	},
 }
 
 // backfillCosmeticKeys fills the cosmetic key of every variant stored before
@@ -531,6 +538,7 @@ type bulkStmts struct {
 	insEntityValue  *sql.Stmt
 	delOrigins      *sql.Stmt
 	insOrigin       *sql.Stmt
+	insDecision     *sql.Stmt
 }
 
 func prepareBulkStmts(ctx context.Context, tx *sql.Tx) (*bulkStmts, error) {
@@ -584,6 +592,9 @@ func prepareBulkStmts(ctx context.Context, tx *sql.Tx) (*bulkStmts, error) {
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`); err != nil {
 		return nil, err
 	}
+	if s.insDecision, err = tx.PrepareContext(ctx, sqliteInsertDecision); err != nil {
+		return nil, err
+	}
 	return s, nil
 }
 
@@ -595,6 +606,7 @@ func (s *bulkStmts) Close() {
 		s.delEntities, s.delEntityValues,
 		s.insEntity, s.insEntityValue,
 		s.delOrigins, s.insOrigin,
+		s.insDecision,
 	} {
 		if st != nil {
 			_ = st.Close()
@@ -733,7 +745,7 @@ func (s *bulkStmts) addEntry(ctx context.Context, entry Entry, stream string) er
 			return fmt.Errorf("insert origin: %w", err)
 		}
 	}
-	return nil
+	return recordDecisions(ctx, stmtExecer{s.insDecision}, entry.ID, ImportedDecisions(&entry, RecorderFrom(ctx)))
 }
 
 // variantLocaleDeletes clears one locale of one entry across the variant table
@@ -914,7 +926,7 @@ func (tm *SQLiteStore) addInTx(ctx context.Context, tx *sql.Tx, entry Entry, str
 		}
 	}
 
-	return nil
+	return recordDecisions(ctx, tx, entry.ID, ImportedDecisions(&entry, RecorderFrom(ctx)))
 }
 
 // Delete removes an entry by ID together with every child row it owns, in a
@@ -1592,6 +1604,9 @@ func (tm *SQLiteStore) GetEntry(ctx context.Context, id string) (Entry, bool, er
 	if len(entries) == 0 {
 		return Entry{}, false, nil
 	}
+	if err := tm.attachDecisions(ctx, entries); err != nil {
+		return Entry{}, false, err
+	}
 	return entries[0], true, nil
 }
 
@@ -1606,7 +1621,11 @@ func (tm *SQLiteStore) Entries(ctx context.Context) ([]Entry, error) {
 	if err != nil {
 		return nil, err
 	}
-	return tm.loadEntriesByIDs(ctx, ids)
+	entries, err := tm.loadEntriesByIDs(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	return entries, tm.attachDecisions(ctx, entries)
 }
 
 // --- Search ---

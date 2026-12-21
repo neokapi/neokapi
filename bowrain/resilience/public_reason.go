@@ -23,6 +23,9 @@ const (
 	// ReasonNeedsCredits is told when the workspace ran out of credits during
 	// the work (FailureNeedsCredits).
 	ReasonNeedsCredits = "This workspace is out of credits. What was drafted is kept, and the rest continues when credits are added."
+	// ReasonUsageLimit is told when the workspace has used its monthly AI
+	// usage limit (FailureUsageLimit).
+	ReasonUsageLimit = "AI usage limit reached. This workspace has used its monthly AI usage, so this work was not drafted."
 )
 
 // PublicReason is the reason a failure is given to the people waiting on the
@@ -45,6 +48,8 @@ func PublicReason(class FailureClass, msg string) string {
 		return ReasonWorkspaceAI
 	case FailureNeedsCredits:
 		return ReasonNeedsCredits
+	case FailureUsageLimit:
+		return ReasonUsageLimit
 	}
 	return msg
 }

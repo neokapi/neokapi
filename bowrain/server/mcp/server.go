@@ -137,6 +137,7 @@ type MCPServer struct {
 	tracker        EventTracker
 	changes        ChangeServiceFactory
 	createProject  ProjectCreator
+	setTargets     TargetLanguagesEditor
 	server         *mcp.Server
 	handler        http.Handler
 	metadata       *oauthex.ProtectedResourceMetadata
@@ -201,6 +202,19 @@ type ProjectCreator func(ctx context.Context, p *store.Project) error
 // straight to the content store.
 func WithProjectCreator(f ProjectCreator) Option {
 	return func(s *MCPServer) { s.createProject = f }
+}
+
+// TargetLanguagesEditor changes a project's target languages as the
+// principal the context carries. targets is canonical. It reports governed
+// when the project's recipe owns the list: the change is then made, and the
+// tool leaves the project's own list alone. Otherwise the tool writes the
+// list to the project.
+type TargetLanguagesEditor func(ctx context.Context, p *store.Project, targets []string) (governed bool, err error)
+
+// WithTargetLanguagesEditor routes update_project's target languages through
+// f. Without it they are written straight to the content store.
+func WithTargetLanguagesEditor(f TargetLanguagesEditor) Option {
+	return func(s *MCPServer) { s.setTargets = f }
 }
 
 // WithSandbox adds sandbox code execution.

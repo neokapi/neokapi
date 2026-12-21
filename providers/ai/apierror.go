@@ -1,6 +1,7 @@
 package aiprovider
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -41,6 +42,32 @@ func (e *APIError) Error() string {
 
 // HTTPStatus is the status the provider answered with.
 func (e *APIError) HTTPStatus() int { return e.Status }
+
+// QuotaExhausted reports whether the provider refused the call because the
+// account's quota is used up: a 429 whose JSON error object has the type or
+// code insufficient_quota, as OpenAI and the providers that copy its error
+// shape send for an account with no remaining balance or spend limit. It reads
+// the provider's structured fields, never the message text.
+func (e *APIError) QuotaExhausted() bool {
+	if e.Status != http.StatusTooManyRequests {
+		return false
+	}
+	var body struct {
+		Error struct {
+			Type string `json:"type"`
+			Code any    `json:"code"`
+		} `json:"error"`
+	}
+	if json.Unmarshal([]byte(e.Body), &body) != nil {
+		return false
+	}
+	code, _ := body.Error.Code.(string)
+	return body.Error.Type == insufficientQuota || code == insufficientQuota
+}
+
+// insufficientQuota is the error type OpenAI gives a call refused for a used-up
+// quota.
+const insufficientQuota = "insufficient_quota"
 
 // HTTPStatus is the upstream HTTP status, or 0 when the failure carries none.
 func (e *OllamaError) HTTPStatus() int { return e.Status }

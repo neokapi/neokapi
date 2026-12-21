@@ -30,6 +30,8 @@ import (
 //     monthly reset or a raised quota.
 //   - A completed source review or an accepted source approval releases
 //     the project's source_not_ready work (releaseSourceHolds).
+//   - A change to a workspace's AI provider configuration releases its
+//     provider_quota and needs_ai_key work (releaseProviderHolds).
 
 // Marks. A mark on a held row (a push, a new language) returns it to needs_work
 // too: the run it starts asks the gate again.
@@ -79,7 +81,7 @@ func (o *convergenceOrchestrator) streamHoldReason(ctx context.Context, projectI
 // carries for the hold's reason, the one the run that held the work carried.
 // A reason with no sentence of its own gives none.
 func holdMessage(reason string) string {
-	for _, stop := range []*stallError{errStallNeedsCredits, errStallQuotaExceeded, errStallDraftingOff, outageHold("")} {
+	for _, stop := range []*stallError{errStallNeedsCredits, errStallQuotaExceeded, errStallDraftingOff, errStallProviderQuota, errStallNeedsAIKey, outageHold("")} {
 		if stop.reason == reason {
 			return stop.message
 		}
@@ -129,31 +131,57 @@ func (o *convergenceOrchestrator) releaseOutageHolds(ctx context.Context) {
 }
 
 // releaseBudgetHolds releases the work held on credits or quota whose gate is
-// open again. An empty workspaceID rechecks every workspace with such work.
+// open again. A workspaceID rechecks that workspace's streams, all of them,
+// selected by workspace in the query. An empty workspaceID rechecks every
+// workspace with such work, a page at a time, until every held stream has
+// been visited.
 func (o *convergenceOrchestrator) releaseBudgetHolds(ctx context.Context, workspaceID string) {
 	runs := o.server.ConvergenceRunStore
 	if runs == nil {
 		return
 	}
-	held, err := runs.HeldStreams(ctx, budgetHoldReasons, 0)
-	if err != nil {
-		slog.WarnContext(ctx, "convergence: listing work held on credits or quota failed", "error", err)
-		return
-	}
 	type gate struct{ projectID, reason string }
 	open := map[gate]bool{} // the gate is open for the project's work held for the reason
-	for _, h := range held {
-		key := gate{h.ProjectID, h.Reason}
-		gateOpen, seen := open[key]
-		if !seen {
-			gateOpen = o.budgetGateOpen(ctx, h.ProjectID, workspaceID, h.Reason)
-			open[key] = gateOpen
-		}
-		if gateOpen {
-			o.releaseStream(ctx, h.ProjectID, h.Stream, h.Reason)
+	release := func(held []bstore.HeldStream) {
+		for _, h := range held {
+			key := gate{h.ProjectID, h.Reason}
+			gateOpen, seen := open[key]
+			if !seen {
+				gateOpen = o.budgetGateOpen(ctx, h.ProjectID, workspaceID, h.Reason)
+				open[key] = gateOpen
+			}
+			if gateOpen {
+				o.releaseStream(ctx, h.ProjectID, h.Stream, h.Reason)
+			}
 		}
 	}
+	if workspaceID != "" {
+		held, err := runs.WorkspaceHeldStreams(ctx, workspaceID, budgetHoldReasons)
+		if err != nil {
+			slog.WarnContext(ctx, "convergence: listing work held on credits or quota failed", "error", err)
+			return
+		}
+		release(held)
+		return
+	}
+	var after bstore.HeldStream
+	for {
+		held, err := runs.HeldStreamsAfter(ctx, budgetHoldReasons, after, heldStreamsPage)
+		if err != nil {
+			slog.WarnContext(ctx, "convergence: listing work held on credits or quota failed", "error", err)
+			return
+		}
+		release(held)
+		if len(held) < heldStreamsPage {
+			return
+		}
+		after = held[len(held)-1]
+	}
 }
+
+// heldStreamsPage is how many held streams the all-workspace budget recheck
+// reads at a time.
+const heldStreamsPage = 200
 
 // budgetGateOpen reports whether the gate that held the project's work for
 // reason would now queue a draft. With a workspaceID it answers only for that
@@ -245,6 +273,26 @@ func (s *Server) releaseSourceHolds(ev platev.Event) error {
 		s.convergence.releaseStream(ctx, ev.ProjectID, runStream(st.Name), convergence.StallSourceNotReady)
 	}
 	return nil
+}
+
+// releaseProviderHolds releases a workspace's work held on its own AI
+// provider (provider_quota, needs_ai_key), after the workspace saved or
+// removed a provider configuration, and starts the run of each stream it
+// released. A run that meets the same refusal holds the work again. A server
+// without convergence does nothing.
+func (s *Server) releaseProviderHolds(ctx context.Context, workspaceID string) {
+	if s.convergence == nil || s.ConvergenceRunStore == nil || workspaceID == "" {
+		return
+	}
+	ctx = context.WithoutCancel(ctx)
+	held, err := s.ConvergenceRunStore.WorkspaceHeldStreams(ctx, workspaceID, providerHoldReasons)
+	if err != nil {
+		slog.WarnContext(ctx, "convergence: listing work held on a workspace's AI provider failed", "error", err)
+		return
+	}
+	for _, h := range held {
+		s.convergence.releaseStream(ctx, h.ProjectID, h.Stream, h.Reason)
+	}
 }
 
 // releaseWorkspaceBudgetHolds releases a workspace's work held on credits or

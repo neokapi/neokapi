@@ -67,7 +67,12 @@ Progress for anything that can exceed a second goes to **stderr**
 (`host/progressstep.go`), so stdout stays exactly the machine-readable result:
 `kapi inspect --stats --output-format json 'src/**' > out.json` writes only JSON. Progress
 output stays silent below `ProgressDelay` and is suppressed by `--quiet`. On a
-pipe it falls back to plain append-only lines.
+pipe it falls back to plain append-only lines. `KAPI_NO_PROGRESS` set to any
+non-empty value hides progress lines for the whole process and keeps every
+other stderr message, which `--quiet` does not
+(`host/internal/progressswitch`). The end-to-end suite and the Makefile's
+`$(KAPI_ISO_ENV)` set it, so a test that compares stderr does not depend on
+the runner's speed. In-process tests use `progresstest.Hide`.
 
 ## 3. Exit codes {#3-exit-codes}
 

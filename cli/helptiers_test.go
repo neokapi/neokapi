@@ -206,6 +206,16 @@ func runRootSplit(t *testing.T, args ...string) (stdout, stderr string) {
 	return out.String() + procOut.String(), errs.String() + procErr.String()
 }
 
+// runRootStdout runs the root command and returns its standard output alone.
+// A machine-readable result is read from standard output; progress lines go to
+// standard error, and only on a run slow enough to draw them, so a test that
+// parses output mixed with standard error fails on a slow machine.
+func runRootStdout(t *testing.T, args ...string) string {
+	t.Helper()
+	stdout, _ := runRootSplit(t, args...)
+	return stdout
+}
+
 // TestRootHelp_PrintsNoRecipeWarning: help reads the project's recipe to choose
 // its tiers and must never warn about it. project.Load reports near-miss keys
 // through project.OnKeyWarnings, which host.App.Init points at standard error,

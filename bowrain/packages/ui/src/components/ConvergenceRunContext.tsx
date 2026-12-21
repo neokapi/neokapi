@@ -13,9 +13,12 @@ import type { ConvergenceRun } from "../types/api";
  *  - source_not_ready → "Source not ready — settle N blocks" + Review source
  *  - needs_credits    → "Out of credits, N translations left for the AI" + Buy credits
  *  - quota_exceeded   → "AI usage limit reached" (held until the limit resets)
+ *  - provider_quota   → "AI provider quota used up" (held until the workspace's AI settings change)
+ *  - needs_ai_key     → "AI provider refused" (held until the workspace's AI settings change)
  *  - ai_unavailable   → "Waiting for the AI service" (held; starts again on its own)
  *  - drafting_off     → "Drafting is off" (a preview: held until main or drafting on)
  *  - needs_person     → "Needs a person" (files whose drafts kept failing)
+ *  - drive_panicked   → "Stopped by an internal error" (failed; the next push starts it)
  *  - no_target_locales → "No target languages configured" (add one in settings)
  *  - parked (checks)  → "Waiting for review" + Open review
  *  - running w/ frozen last_activity → "waiting…"
@@ -332,12 +335,26 @@ function stallBanner(
     );
   }
 
+  if (reason === "provider_quota") {
+    return (
+      <BannerAlert
+        variant="destructive"
+        title={t("AI provider quota used up")}
+        body={t(
+          "The AI provider configured for this workspace has no quota left. The work is held, and starts again on its own when the workspace's AI provider settings change. Work so far is saved.",
+        )}
+      />
+    );
+  }
+
   if (reason === "needs_ai_key") {
     return (
       <BannerAlert
         variant="destructive"
-        title={t("AI provider unavailable")}
-        body={t("The run could not reach an AI provider. This is a workspace configuration issue.")}
+        title={t("AI provider refused")}
+        body={t(
+          "The AI provider configured for this workspace refused the request. Check its key and model in the workspace's AI settings. The work is held, and starts again on its own when they change. Work so far is saved.",
+        )}
       />
     );
   }
@@ -380,6 +397,18 @@ function stallBanner(
           actions.onOpenReview && { label: t("Open review"), onClick: actions.onOpenReview },
           recheck,
         ]}
+      />
+    );
+  }
+
+  if (reason === "drive_panicked") {
+    return (
+      <BannerAlert
+        variant="destructive"
+        title={t("Stopped by an internal error")}
+        body={t(
+          "The run stopped after repeated internal errors on our side, and we have been alerted. Work so far is saved. The next push starts the run again.",
+        )}
       />
     );
   }

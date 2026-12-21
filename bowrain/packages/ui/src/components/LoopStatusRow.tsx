@@ -120,7 +120,7 @@ const STALL_REASON_LABELS: Record<string, string> = {
   needs_ai_key: "needs an AI key",
   quota_exceeded: "AI usage limit reached",
   drafting_off: "drafting off",
-  provider_quota_exhausted: "AI provider quota used up",
+  provider_quota: "AI provider quota used up",
   ai_unavailable: "AI service unavailable",
   no_target_locales: "no target languages",
   rate_limited: "rate limited",
@@ -128,6 +128,7 @@ const STALL_REASON_LABELS: Record<string, string> = {
   checks_failing: "checks failing",
   source_not_ready: "source not ready",
   needs_person: "needs a person",
+  drive_panicked: "stopped by an internal error",
 };
 
 // ---------------------------------------------------------------------------
