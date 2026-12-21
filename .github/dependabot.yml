@@ -208,7 +208,6 @@ updates:
   - package-ecosystem: docker
     directories:
       - /bowrain/docker/bowrain-ctrl
-      - /bowrain/docker/bowrain-pulse
       - /bowrain/docker/bowrain-server
       - /bowrain/docker/bowrain-web
       - /bowrain/docker/bowrain-worker

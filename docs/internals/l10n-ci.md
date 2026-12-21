@@ -15,10 +15,12 @@ The loop uses the **system-installed** released kapi. Project context is stored
 in the user's workspace: terms, voice profiles, approved wording and decisions.
 
 The recipe's `server:` block connects the project to Bowrain, so the
-project's context is kept on the Bowrain project, beside the content. A CI runner starts with an empty workspace; before
-`kapi up` the job runs `kapi context sync --no-push`, which reads the context
-and shares nothing, and after it `kapi context sync` shares the decisions the
-run recorded. Both authenticate with the `BOWRAIN_AUTH_TOKEN` secret, which
+project's context is kept on the Bowrain project, beside the content. A CI runner starts with an empty workspace.
+`kapi pull`, `kapi push` and `kapi up` read the context before they do
+anything else, and `kapi up` sends the decisions the run recorded when it
+ends. The one separate context step left is in a plan dispatch of the nightly:
+`kapi up --plan` writes nothing, so it reads no context, and the workflow reads
+it first with `kapi context sync --no-push`. They authenticate with the `BOWRAIN_AUTH_TOKEN` secret, which
 the workflows export as `KAPI_SERVER_TOKEN`, beside `KAPI_SERVER_URL`.
 
 `make import-dogfood-context` pulls the context into the isolated store used by
@@ -144,10 +146,10 @@ it is committed, so nothing of it is byte-gated.
 
 The app surfaces' `qps` dictionaries are build output too, and git carries none
 of them: `public/translations/qps.json` under Kapi Desktop, the bowrain web and
-desktop shells, ctrl and pulse. Each is a function of its app's source, so the
+desktop shells and ctrl. Each is a function of its app's source, so the
 app regenerates it where it is built. One make target per surface does the
 work: `kapi-desktop-qps`, `bowrain-app-qps` (both bowrain shells), `bowrain-ctrl-qps`
-and `bowrain-pulse-qps`, with `app-qps` running all four. Each extracts the
+and `bowrain-mobile-qps`, with `app-qps` running all four. Each extracts the
 surface's source catalogs, pseudo-translates them into a scratch directory with
 `QPS_KAPI` (`bin/kapi` when it exists, else the `kapi` on `PATH`) and compiles
 the result into each shell's dictionary.
@@ -318,7 +320,6 @@ bowrain.cloud, nightly and on demand. It is deliberately unremarkable:
     plugins: bowrain@1.3.0-rc1
     auth-token: ${{ secrets.BOWRAIN_AUTH_TOKEN }}
 - run: make l10n-extract
-- run: kapi context sync --no-push
 - uses: neokapi/kapi-action@v1
   with:
     command: up
@@ -342,7 +343,7 @@ checkout would carry nothing for them. Source catalogs only: the target side is 
 
 ### Pulling translations before a build
 
-Every workflow that ships a product (the web, ctrl and pulse deploys, the
+Every workflow that ships a product (the web and ctrl deploys, the
 server images and the release) runs `.github/actions/pull-translations` first.
 It installs the same pinned CLI and plugin as the convergence loop, extracts
 the source catalogs, reads the project's context, runs `kapi pull` and compiles
@@ -358,7 +359,8 @@ The action sorts a failure by whether the commit being built carries it:
 | Node, Go or `make l10n-extract` fails | the job fails |
 | The server cannot be reached, or refuses the token (HTTP 401 or 403) | the build carries the last known translations, or the committed ones, and warns |
 | `kapi pull` holds a translation back | the string keeps what its file held, and the job summary names it |
-| `kapi context sync` or the compile does not finish | the build carries the committed translations and warns |
+| `kapi pull` cannot read the project's context | the pull checks each translation without the voice profiles and terms, and warns |
+| The compile does not finish | the build carries the committed translations and warns |
 
 A failure of the first kind fails again on a rerun, and only a change to the
 repository fixes it: a recipe the pinned release does not accept, or a pin
@@ -385,7 +387,7 @@ the checkout, showed a reviewer a row reading
 path and is not one. So the two surfaces whose roots cross packages declare
 `--source-root` at the repository root (`KAPI_DESKTOP_SOURCE_ROOT`,
 `BOWRAIN_APP_SOURCE_ROOT`), and every path they record means the same thing read
-from anywhere. `ctrl`, `pulse`, `emails` and `landing` scan only their own
+from anywhere. `ctrl`, `emails` and `landing` scan only their own
 `src/`, where the working directory already is the root, so they declare nothing.
 
 **Declared, never derived.** A root inferred from the common ancestor of
@@ -408,11 +410,13 @@ server venue. Everything else must isolate itself per the contract in CLAUDE.md.
 
 Three steps sit between `kapi up` and delivery, in this order.
 
-`kapi context sync` is the loop's return leg for unit decisions. `kapi up`
-records the server's approved decisions in the project's decision ledger, and
-the sync shares those operations with the Bowrain project, where the next run
-and every checkout's sync read them. A sync that cannot reach the remote exits 5
-and changes nothing, so the next run shares what this one could not.
+The first counts what `kapi up` sent back, the loop's return leg for unit
+decisions. `kapi up` records the server's approved decisions in the project's
+decision ledger and, when it ends, sends those operations to the Bowrain
+project, where the next run and every checkout read them. The step reads the
+`context` record of the run's output: `sent` is the count, and a `send_error`
+or `not_read` fails the job. What was not sent stays recorded, and the next
+run sends it.
 
 The terminology return leg needs no step: the concept pull merges approved term
 decisions into the terms bundle itself, upsert-only and byte-stable, so a night
@@ -449,12 +453,12 @@ into main with no review and no CI.
 The gate does not require the run to have decided anything. A night that
 converged and approved nothing is the ordinary night for a repository whose
 source moves daily and whose reviewers approve in batches. What the run brought
-home to the context is reported by the `kapi context sync` step, which names the
-operations it shared with Bowrain.
+home to the context is reported by the step that counts the operations `kapi up`
+sent to Bowrain.
 
 It does require a decision behind a **removal**. A rewrite carries content to
 read; a deletion carries none. The nightly passes the number of operations
-`kapi context sync` shared as `--decisions`, and a catalog or a sidecar that
+`kapi up` sent as `--decisions`, and a catalog or a sidecar that
 disappeared in a run that shared none is an erasure. A run that brought
 decisions home may remove an owned artifact, which is how a narration sidecar
 that became identical to its source is dropped. The decisions account for the

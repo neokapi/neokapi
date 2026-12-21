@@ -30,8 +30,8 @@ import (
 
 // registerConceptRoutes registers the concept half of the brand knowledge-graph
 // REST API (AD-021) on the workspace content group. /:ws/concepts is the
-// workspace terminology surface, which every consumer (web, desktop, Pulse,
-// MCP) uses. Reads gate on workspace membership (view_content). A write to the
+// workspace terminology surface, which every consumer (web, desktop, MCP)
+// uses. Reads gate on workspace membership (view_content). A write to the
 // terms (create, ordinary edits, relations other than REPLACED_BY) is judged
 // by admission, so a member who may not manage terms writes a suggestion.
 // Observations, comments and markets gate on manage_terms. Governed

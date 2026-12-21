@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/core/model"
 	pb "github.com/neokapi/neokapi/core/proto/sync/v1"
 	"github.com/neokapi/neokapi/core/venue"
 )
@@ -94,7 +95,10 @@ func TestARemovedFileKeepsItsDecisionsWhenItsContentReturns(t *testing.T) {
 	require.NoError(t, deps.ContentStore.CreateProject(ctx, &store.Project{ID: projectID, Name: "Decision returns"}))
 
 	kept := []*pb.SyncBlock{{Id: "b1", ItemName: "en.json", SourceText: "Hello", Translatable: true}}
-	removed := []*pb.SyncBlock{{Id: "u1", ItemName: "doomed.json", SourceText: "Goodbye", Translatable: true}}
+	// The file holds the nb translation its approval is about.
+	doomed := model.NewBlock("u1", "Goodbye")
+	doomed.SetTargetText("nb", "Ha det")
+	removed := []*pb.SyncBlock{venue.BlockToProto(doomed, "doomed.json")}
 	both := treeOf(map[string][]*pb.SyncBlock{"en.json": kept, "doomed.json": removed})
 
 	first := uploadPush(t, deps, "job-returns-1", projectID, append(append([]*pb.SyncBlock{}, kept...), removed...),

@@ -15,8 +15,7 @@ inputs:
   targets:
     description: >
       Space-separated make targets, one per surface: kapi-desktop-qps,
-      bowrain-app-qps (the web and desktop shells), bowrain-ctrl-qps,
-      bowrain-pulse-qps.
+      bowrain-app-qps (the web and desktop shells), bowrain-ctrl-qps.
     required: true
   kapi-version:
     description: >

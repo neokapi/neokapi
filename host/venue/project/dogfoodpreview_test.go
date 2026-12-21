@@ -39,7 +39,6 @@ func TestDogfoodRecipePreviewHosts(t *testing.T) {
 		{"neokapi-desktop", "https://neokapi.github.io/storybook/kapi/"},
 		{"bowrain-app", "https://neokapi.github.io/storybook/bowrain/"},
 		{"bowrain-ctrl", "https://neokapi.github.io/storybook/bowrain/"},
-		{"bowrain-pulse", "https://neokapi.github.io/storybook/bowrain/"},
 	} {
 		t.Run(tt.collection, func(t *testing.T) {
 			coll := byName[tt.collection]

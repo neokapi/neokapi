@@ -10,9 +10,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
-	"github.com/neokapi/neokapi/bowrain/core/store"
-	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
 )
 
@@ -22,7 +19,7 @@ import (
 // diff as changed.
 
 func TestInfoResponseIsStable(t *testing.T) {
-	e := newPulseTestServer(t).GetEcho()
+	e := newListOrderTestServer(t).GetEcho()
 
 	var first string
 	for i := range 20 {
@@ -41,94 +38,6 @@ func TestInfoResponseIsStable(t *testing.T) {
 		}
 		assert.Equal(t, first, rec.Body.String())
 	}
-}
-
-// The Pulse pages rank languages by translated percentage, then by locale. A
-// project with no content yet gives every target language 0%, so the locale
-// decides the whole order.
-func TestPulseLanguageListsAreStable(t *testing.T) {
-	srv := newPulseTestServer(t)
-	ws := &platauth.Workspace{ID: "ws-1", Name: "Test", Slug: "test"}
-	require.NoError(t, srv.ContentStore.CreateProject(t.Context(), &store.Project{
-		ID:                    "p-pub",
-		Name:                  "Public",
-		WorkspaceID:           ws.ID,
-		DashboardVisibility:   "public",
-		DefaultSourceLanguage: "en",
-		TargetLanguages:       []model.LocaleID{"sv", "de", "nb", "fr", "ja", "es"},
-	}))
-	want := []string{"de", "es", "fr", "ja", "nb", "sv"}
-
-	for _, tc := range []struct {
-		name    string
-		handle  func(srv *Server) func() (*httptest.ResponseRecorder, error)
-		locales func(body []byte) []string
-	}{
-		{
-			name: "overview top languages",
-			locales: func(body []byte) []string {
-				var o store.PulseOverview
-				require.NoError(t, json.Unmarshal(body, &o))
-				return pulseLocales(o.TopLanguages)
-			},
-			handle: func(srv *Server) func() (*httptest.ResponseRecorder, error) {
-				return func() (*httptest.ResponseRecorder, error) {
-					c, rec := pulseContext(srv.GetEcho(), http.MethodGet, "/api/v1/pulse/test", ws)
-					return rec, srv.HandlePulseOverview(c)
-				}
-			},
-		},
-		{
-			name: "leaderboard languages",
-			locales: func(body []byte) []string {
-				var lb store.PulseLeaderboard
-				require.NoError(t, json.Unmarshal(body, &lb))
-				return pulseLocales(lb.Languages)
-			},
-			handle: func(srv *Server) func() (*httptest.ResponseRecorder, error) {
-				return func() (*httptest.ResponseRecorder, error) {
-					c, rec := pulseContext(srv.GetEcho(), http.MethodGet, "/api/v1/pulse/test/leaderboard", ws)
-					return rec, srv.HandlePulseLeaderboard(c)
-				}
-			},
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			serve := tc.handle(srv)
-			var first string
-			for i := range 20 {
-				// The responses are cached per workspace; each call computes anew.
-				srv.pulseCache.InvalidateWorkspace(ws.ID)
-				rec, err := serve()
-				require.NoError(t, err)
-				require.Equal(t, http.StatusOK, rec.Code)
-				if i == 0 {
-					first = rec.Body.String()
-					assert.Equal(t, want, tc.locales(rec.Body.Bytes()))
-					continue
-				}
-				assert.Equal(t, first, rec.Body.String())
-			}
-		})
-	}
-}
-
-func pulseLocales(ranks []store.PulseLanguageRank) []string {
-	out := make([]string, 0, len(ranks))
-	for _, r := range ranks {
-		out = append(out, r.Locale)
-	}
-	return out
-}
-
-// A higher percentage ranks first; equal percentages go by locale.
-func TestRankPulseLanguages(t *testing.T) {
-	langs := []store.PulseLanguageRank{
-		{Locale: "sv", Percentage: 10}, {Locale: "de", Percentage: 50},
-		{Locale: "nb", Percentage: 10}, {Locale: "fr", Percentage: 90},
-	}
-	rankPulseLanguages(langs)
-	assert.Equal(t, []string{"fr", "de", "nb", "sv"}, pulseLocales(langs))
 }
 
 // A pull lists the media of the items it returns by item name, the same on
@@ -181,4 +90,13 @@ func TestJoinKeysIsSorted(t *testing.T) {
 	for range 20 {
 		assert.Equal(t, "alpha,beta,mu,omega,zeta", joinKeys(m))
 	}
+}
+
+func newListOrderTestServer(t *testing.T) *Server {
+	t.Helper()
+	cfg := DefaultConfig()
+	cfg.JWTSecret = "secret"
+	srv := shutdownOnCleanup(t, NewServer(cfg))
+	initTestStores(t, srv)
+	return srv
 }

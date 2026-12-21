@@ -64,8 +64,7 @@ type Workspaces interface {
 // whose translations may not go to the delivery bucket. The bucket is public,
 // so a project publishes only when a member opted it in, its visibility is
 // public, it is not archived, and neither it nor its workspace was deleted.
-// The workspace's own visibility plays no part: a private workspace publishes
-// the public projects that opted in. All of it is read when the publication is
+// All of it is read when the publication is
 // built, since any of it can change between the request and the work.
 var ErrNotPublishable = errors.New("delivery: the project does not publish")
 

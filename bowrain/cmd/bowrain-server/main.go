@@ -308,10 +308,6 @@ func run() error {
 	if envWebUI := os.Getenv("BOWRAIN_WEB_UI_DIR"); envWebUI != "" {
 		cfg.WebUIDir = envWebUI
 	}
-	// Public Pulse dashboard surface (default: unmounted). See Config docs.
-	if v := os.Getenv("BOWRAIN_PULSE_ENABLED"); v != "" {
-		cfg.PulseEnabled, _ = strconv.ParseBool(v)
-	}
 	if v := os.Getenv("BOWRAIN_MAX_PUSH_BYTES"); v != "" {
 		if n, err := strconv.ParseInt(v, 10, 64); err == nil && n > 0 {
 			cfg.MaxPushBytes = n

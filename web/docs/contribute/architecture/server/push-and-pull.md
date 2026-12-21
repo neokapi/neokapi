@@ -407,6 +407,14 @@ are looked up before the transaction, for every language the push names. A
 language that was not looked up is refused. If the server cannot read what it
 holds, the push fails.
 
+A verdict on an edition of a block that neither the server nor the push has,
+as content or as a recorded write, and that the decision record holds nothing
+for, is refused with `RefusedUnheldEdition` and not recorded, or with
+`RefusedTokenApproval` when a token carried it. A record that states no
+review state and claims no rung above translated asserts nothing and is
+stored as sent. A checkout keeps its own record of a verdict refused this way
+and sends it again with the translation.
+
 The server records when each verdict was given, by its own clock
 (`UnitDecision.VerdictAt`), and sends that time with each record a pull
 returns. A pushed record names the verdict time the checkout last read. The

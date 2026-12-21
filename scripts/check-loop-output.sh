@@ -299,7 +299,7 @@ EOF
 
 The run removed artifacts the loop owns and brought no decisions home. A
 removal carries no content to read, so with nothing decided behind it, it is an
-erasure. The nightly passes the count of operations `kapi context sync` shared
+erasure. The nightly passes the count of context operations `kapi up` sent
 as --decisions; a run that shared none has nothing to account for a removal.
 
 Refused, removed with no decision behind it:

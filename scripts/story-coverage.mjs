@@ -34,7 +34,6 @@ const TREES = [
   "bowrain/apps/web/src",
   "bowrain/apps/bowrain/frontend/src",
   "bowrain/apps/ctrl/src",
-  "bowrain/apps/pulse/src",
 ];
 
 // Files that are not "components" for coverage purposes.

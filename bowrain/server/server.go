@@ -424,9 +424,6 @@ type Server struct {
 	// proposals into one job per quiet period.
 	proposeLater projectDebouncer
 
-	// pulseCache caches Pulse public dashboard responses with TTL-based expiry.
-	pulseCache *pulseCache
-
 	// AgentStore persists @bravo agent conversations, messages, and config (Bowrain AD-016).
 	// Nil when agent system is not configured.
 	AgentStore platagent.AgentStore
@@ -558,7 +555,6 @@ func NewServer(cfg Config) *Server {
 		wsStores:        newWorkspaceStores(),
 		collabHub:       newCollabHub(),
 		notificationHub: newNotificationHub(),
-		pulseCache:      newPulseCache(),
 		posthogDemand:   newPostHogDemandCache(),
 	}
 	installOwner = s
@@ -1366,12 +1362,6 @@ func (s *Server) SetupRoutes(e *echo.Echo) {
 	// selects a stream; the project's default otherwise.
 	v1.GET("/projects/:id/ship.json", s.HandlePublicShipManifest)
 
-	// Pulse public activity dashboard (Bowrain AD-017). BOWRAIN_PULSE_ENABLED
-	// controls whether these routes and their access middleware are mounted.
-	// When enabled, workspace/project dashboard_visibility controls public access.
-	if s.Config.PulseEnabled {
-		s.registerPulseRoutes(v1)
-	}
 	// Authenticated mode: auth routes, protected endpoints, workspace management.
 	if s.Config.JWTSecret != "" {
 		// Anonymous project creation (no auth required), IP-throttled: it
@@ -1729,23 +1719,9 @@ func (s *Server) SetupRoutes(e *echo.Echo) {
 	// A single handler serves static files first and falls back to index.html
 	// for SPA client-side routing. Using two separate handlers (e.Static + e.GET)
 	// would conflict because Echo overwrites the first GET /* with the second.
-	pulseUIDir := ""
-	if s.Config.PulseEnabled {
-		pulseUIDir = s.Config.PulseUIDir
-	}
-	if s.Config.WebUIDir != "" || pulseUIDir != "" {
+	if s.Config.WebUIDir != "" {
 		e.GET("/*", func(c *echo.Context) error {
-			// Host-based routing: serve Pulse SPA for pulse.* subdomain
-			// (only when the Pulse surface is enabled).
-			host := c.Request().Host
-			if pulseUIDir != "" && strings.HasPrefix(host, "pulse.") {
-				return serveSPAFile(c, pulseUIDir)
-			}
-			// Default: serve main web UI.
-			if s.Config.WebUIDir != "" {
-				return serveSPAFile(c, s.Config.WebUIDir)
-			}
-			return c.String(http.StatusNotFound, "not found")
+			return serveSPAFile(c, s.Config.WebUIDir)
 		})
 	}
 }
@@ -1826,7 +1802,7 @@ func (s *Server) registerWorkspaceContentRoutes(g *echo.Group, aiLimit echo.Midd
 
 	// Brand knowledge graph, Bowrain AD-021. The concept API (/:ws/concepts)
 	// is the workspace terminology surface; it replaces the former /:ws/terms
-	// routes, and every consumer (web, desktop, Pulse, MCP) uses it. Change-sets
+	// routes, and every consumer (web, desktop, MCP) uses it. Change-sets
 	// (/:ws/changesets) carry the governed-edit lifecycle.
 	s.registerConceptRoutes(g)
 	s.registerChangesetRoutes(g)

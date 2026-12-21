@@ -25,7 +25,6 @@ jobs:
           # Production runs no Keycloak. Its `main` is the nightly E2E build
           # of the main branch, the image the next release ships.
           - ghcr.io/neokapi/bowrain-keycloak:main
-          - ghcr.io/neokapi/bowrain-pulse:main
           - ghcr.io/neokapi/bravo-agent:main
           - ghcr.io/neokapi/bravo-sandbox-node:main
           - ghcr.io/neokapi/bravo-sandbox-python:main

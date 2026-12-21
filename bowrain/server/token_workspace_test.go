@@ -166,26 +166,6 @@ func TestAPIToken_ImpersonationWorksOnlyInItsWorkspace(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, tw.rest(t, minted.Token, http.MethodGet, "/api/v1/"+tw.otherSlug+"/"+env.other, "").Code)
 }
 
-// A private dashboard admits a JWT exchanged for an API token only in the
-// workspace the token was minted in.
-func TestAPIToken_PrivateDashboardOnlyInItsWorkspace(t *testing.T) {
-	tw := newTokenWorkspaces(t)
-	env := tw.env
-	admits := func(bearer, workspaceID string) bool {
-		req := httptest.NewRequest(http.MethodGet, "/api/v1/pulse/x", nil)
-		req.Header.Set("Authorization", "Bearer "+bearer)
-		c := echo.New().NewContext(req, httptest.NewRecorder())
-		return pulseAuthCheck(c, env.srv.Config.JWTSecret, env.srv.AuthStore, workspaceID)
-	}
-	for _, name := range []string{"personal jwt", "tool jwt"} {
-		assert.True(t, admits(tw.bearers[name], env.wsID), name)
-		assert.False(t, admits(tw.bearers[name], env.otherWS), name)
-	}
-	jwt, err := platauth.GenerateToken(tw.user, env.srv.Config.JWTSecret, time.Hour)
-	require.NoError(t, err)
-	assert.True(t, admits(jwt, env.otherWS), "signed in without a token")
-}
-
 // mcpAs connects to the server's MCP endpoint with bearer.
 func (tw *tokenWorkspaces) mcpAs(t *testing.T, bearer string) *mcp.ClientSession {
 	t.Helper()

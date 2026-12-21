@@ -41,7 +41,6 @@ bowrain/
 │   ├── bowrain/     Desktop app (Wails v3 + React/TS)
 │   ├── web/         SaaS web UI
 │   ├── ctrl/        Admin control panel
-│   ├── pulse/       Real-time dashboard
 │   └── keycloak-theme/   Custom Keycloak theme
 ├── mobile/          iOS and Android review client
 ├── packages/ui/     @neokapi/ui, shared platform components (AGPL)

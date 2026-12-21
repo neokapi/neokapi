@@ -669,8 +669,7 @@ func (s *Server) ProjectAccessMiddleware() echo.MiddlewareFunc {
 			// B through /api/v1/<A>/<B-project-id>, on their role in A. The
 			// flat sync and convergence groups carry no workspace and derive it
 			// from the project (workspaceRoleFallback). The answer is 404, so
-			// it does not reveal that the project exists, matching
-			// PulseProjectAccessMiddleware.
+			// it does not reveal that the project exists.
 
 			// :id names a project only on some routes: the /:ws group also
 			// holds /:ws/jobs/:id, /:ws/voice-profiles/:id, /:ws/providers/:id

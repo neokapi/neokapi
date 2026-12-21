@@ -88,9 +88,7 @@ jobs:
 
       # A push resolves each collection's governance, which reads the voice
       # profiles and terms the recipe binds. A fresh runner holds none of
-      # them until it reads the project's context from Bowrain.
-      - name: Read the project's context
-        run: kapi context sync --no-push
-
+      # them, so `kapi push` reads the project's context from Bowrain first,
+      # and sends nothing when it cannot read it.
       - name: Push the source to Bowrain
         run: kapi push

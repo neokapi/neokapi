@@ -82,6 +82,11 @@ const (
 	// RefusedUnknownReason: the decision states a reason that is not a
 	// reason code. The rest of the push lands; this decision does not.
 	RefusedUnknownReason = "a reason is not one of wrong_term, meaning, tone, placeholder, grammar: choose from those and record the decision again"
+	// RefusedUnheldEdition: the decision judges an edition of a unit that
+	// neither the venue nor the push holds, and that the venue holds no
+	// record for. It judges nothing, so the venue records nothing; the rest of
+	// the push lands.
+	RefusedUnheldEdition = "the decision names an edition this translation does not have: pull, then decide again"
 )
 
 // ReasonLabel is the wording a person reads for a refusal reason. The reasons

@@ -365,7 +365,7 @@ items:
     owner_surface: server
     trigger:
       paths:
-        - 'bowrain/server/handlers_pulse*.go'
+        - 'bowrain/server/handlers_ship*.go'
         - 'bowrain/server/handlers_activity*.go'
         - 'bowrain/store/activity*.go'
       added:
@@ -376,9 +376,9 @@ items:
         - '**/*_test.go'
     check: >-
       Find the routes on the same resource (list, detail) and apply the same
-      middleware and the same project visibility or permission filter. Pulse
-      routes answer anonymous requests, so every query behind them filters to
-      visible projects. Add a
+      middleware and the same project visibility or permission filter. A
+      public route (such as the ship.json manifest) answers anonymous
+      requests, so every query behind it filters to visible projects. Add a
       test that an anonymous request, and a member without access, read
       nothing from a private project through the new route.
     incident: >-

@@ -502,7 +502,7 @@ In order, with the counts from 2026-11-19:
 
 1. **Coordinates (about ten decisions).** The products `neokapi`, `bowrain` and
    `source`; their channels (`cli`, `engine`, `desktop`, `docs`, `demos`;
-   `app`, `ctrl`, `pulse`, `docs`, `email`, `landing`, `mobile`; `comments`);
+   `app`, `ctrl`, `docs`, `email`, `landing`, `mobile`; `comments`);
    the voice bound to each (`neokapi-documentation`, `bowrain-platform`,
    `source-comments`); the target language `nb` (with `qps` as a demo locale,
    not a translation); and that `source/comments` is source only.

@@ -2,8 +2,6 @@ package server
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -29,10 +27,8 @@ type WorkspaceRequest struct {
 	Slug string `json:"slug"`
 	// Description is a pointer so an omitted field leaves the value untouched,
 	// while an explicit "" clears the description (rename form can blank it).
-	Description         *string                    `json:"description,omitempty"`
-	LogoURL             string                     `json:"logo_url,omitempty"`
-	DashboardVisibility string                     `json:"dashboard_visibility,omitempty"`
-	PulseTermSources    *platauth.PulseTermSources `json:"pulse_term_sources,omitempty"`
+	Description *string `json:"description,omitempty"`
+	LogoURL     string  `json:"logo_url,omitempty"`
 	// PreferredModel selects a platform AI model for this workspace. A pointer
 	// so an omitted field leaves the value untouched; an explicit "" resets to
 	// the platform default. Honored only when the admin has enabled customer
@@ -252,26 +248,6 @@ func (s *Server) HandleUpdateWorkspace(c *echo.Context) error {
 	}
 	if req.LogoURL != "" {
 		w.LogoURL = req.LogoURL
-	}
-	if req.DashboardVisibility != "" {
-		if platauth.ValidDashboardVisibility[platauth.DashboardVisibility(req.DashboardVisibility)] {
-			newVis := platauth.DashboardVisibility(req.DashboardVisibility)
-			if w.Type == platauth.WorkspaceTypePersonal && newVis != platauth.DashboardPrivate {
-				return apiErr(c, http.StatusForbidden, "personal workspaces cannot be exposed publicly")
-			}
-			w.DashboardVisibility = newVis
-			// Auto-generate an access key when switching to unlisted (if none exists).
-			if newVis == platauth.DashboardUnlisted && w.PulseAccessKey == "" {
-				b := make([]byte, 16)
-				if _, err := rand.Read(b); err != nil {
-					return serverErr(c, fmt.Errorf("generate access key: %w", err))
-				}
-				w.PulseAccessKey = hex.EncodeToString(b)
-			}
-		}
-	}
-	if req.PulseTermSources != nil {
-		w.PulseTermSources = *req.PulseTermSources
 	}
 	if req.PreferredModel != nil {
 		pref := *req.PreferredModel

@@ -100,6 +100,15 @@ type pushGovernor struct {
 	// pushedUnitRevision is the revision of each translation the push
 	// carries, by unit, for a block the venue holds no row of yet too.
 	pushedUnitRevision map[unitVariantRef]string
+	// pushedUnits are the units the push carries a block for. knownEditions
+	// are the editions of a unit the push carries as content or as a write,
+	// or, for a push the gate judges, the venue records somebody writing, by
+	// the names a decision uses.
+	pushedUnits   map[unitRef]bool
+	knownEditions map[unitVariantRef]bool
+	// recordedWriters are the writes the venue records for the items the
+	// push's decisions name, read once for knownEditions and the writers.
+	recordedWriters []platstore.EditionWriter
 	// pushedRevision is the revision of each translation this push writes over
 	// a stored target. A decision in the same push is judged against it rather
 	// than against held, because it is the translation the venue holds once
@@ -181,9 +190,13 @@ func (g *pushGovernor) noteWriters(ctx context.Context, reads pushReads, project
 		return nil
 	}
 	known := map[unitVariantRef]handWriter{}
-	rows, err := reads.EditionWriters(ctx, projectID, stream, judgedItems(staged, decisions))
-	if err != nil {
-		return fmt.Errorf("read who wrote the translations the push judges: %w", err)
+	rows := g.recordedWriters
+	if len(decisions) == 0 {
+		// judge read them only for a push that carries decisions.
+		var err error
+		if rows, err = reads.EditionWriters(ctx, projectID, stream, judgedItems(staged, decisions)); err != nil {
+			return fmt.Errorf("read who wrote the translations the push judges: %w", err)
+		}
 	}
 	for _, r := range rows {
 		known[unitVariantRef{item: r.ItemName, unit: r.Unit, variant: r.Variant}] = handWriter{author: r.Author, revision: r.Revision, directed: r.Directed}
@@ -429,6 +442,9 @@ func preparePushGovernor(
 		held:         map[targetRef]heldTranslation{},
 		priorSource:  map[string]string{},
 		pushedSource: map[unitRef]string{},
+		pushedUnits:  map[unitRef]bool{},
+
+		knownEditions: map[unitVariantRef]bool{},
 
 		pushedUnitRevision: map[unitVariantRef]string{},
 		pushedRevision:     map[targetRef]string{},
@@ -535,6 +551,24 @@ func (g *pushGovernor) judge(
 		return err
 	}
 	g.indexPushedTargets(staged)
+	for _, w := range writes {
+		// A translation the push records writing is an edition the unit has.
+		g.knownEditions[unitVariantRef{item: w.ItemName, unit: w.Unit, variant: w.Variant}] = true
+	}
+	if len(decisions) > 0 {
+		// Which editions a decision may name is a question for every push
+		// that carries one, judged or not, a token's included.
+		rows, err := reads.EditionWriters(ctx, projectID, stream, judgedItems(staged, decisions))
+		if err != nil {
+			return fmt.Errorf("read who wrote the translations the push judges: %w", err)
+		}
+		g.recordedWriters = rows
+		for _, r := range rows {
+			// A translation the venue records somebody writing is an
+			// edition the unit has.
+			g.knownEditions[unitVariantRef{item: r.ItemName, unit: r.Unit, variant: r.Variant}] = true
+		}
+	}
 	g.indexPushedSources(staged)
 	approvesSource := g.approvesAnySource(staged)
 	if !carriesVerdict(staged, decisions) && !g.withdrawsAny(staged, decisions) && !approvesSource {
@@ -1234,6 +1268,7 @@ func refusedRung(runs []model.Run, prior model.TargetStatus) model.TargetStatus 
 func (g *pushGovernor) vetDecisions(held []venue.UnitDecision, decisions []venue.UnitDecision) []venue.UnitDecision {
 	decisions = g.dropStaleRejections(held, decisions)
 	decisions = g.dropUnboundedInput(held, decisions)
+	decisions = g.dropUnheldEditions(held, decisions)
 	ledger := make(map[unitVariantRef]venue.UnitDecision, len(held))
 	for _, d := range held {
 		ledger[unitVariantRef{item: d.ItemName, unit: d.Unit, variant: d.Variant}] = d
@@ -1462,12 +1497,14 @@ func (g *pushGovernor) indexPushedTargets(staged []stagedGroup) {
 			}
 			blockID := g.rowFor(group.ItemName, b)
 			unit := convergence.BlockKey(b)
+			g.pushedUnits[unitRef{item: group.ItemName, unit: unit}] = true
 			auth := b.Authoritative(model.AuthorityPolicy{})
 			for key, target := range b.EachEdition {
 				if key == auth {
 					continue
 				}
 				revision := model.RunsRevision(key, target.Runs)
+				g.knownEditions[unitVariantRef{item: group.ItemName, unit: unit, variant: variantText(key)}] = true
 				g.pushedUnitRevision[unitVariantRef{item: group.ItemName, unit: unit, variant: variantText(key)}] = revision
 				if blockID != "" {
 					g.pushedRevision[targetRef{blockID: blockID, variant: variantText(key)}] = revision
@@ -1475,6 +1512,54 @@ func (g *pushGovernor) indexPushedTargets(staged []stagedGroup) {
 			}
 		}
 	}
+}
+
+// dropUnheldEditions refuses a verdict about an edition of a known unit that
+// neither the venue nor the push holds, as content or as a recorded write,
+// and that the ledger holds no record for. It is reported
+// (RefusedUnheldEdition) and not recorded; a token carries no verdicts, so
+// one it carried is refused as the token's (refuseForToken). A record that
+// states no review state and claims no rung above translated asserts nothing
+// and passes. A decision about the source, or about a unit neither side
+// holds, is left to the checks that judge those.
+func (g *pushGovernor) dropUnheldEditions(held, decisions []venue.UnitDecision) []venue.UnitDecision {
+	if len(decisions) == 0 {
+		return decisions
+	}
+	ledger := make(map[unitVariantRef]bool, len(held))
+	for _, d := range held {
+		ledger[unitVariantRef{item: d.ItemName, unit: d.Unit, variant: d.Variant}] = true
+	}
+	out := make([]venue.UnitDecision, 0, len(decisions))
+	for _, d := range decisions {
+		ref := unitVariantRef{item: d.ItemName, unit: d.Unit, variant: d.Variant}
+		unit := unitRef{item: d.ItemName, unit: d.Unit}
+		blockID := g.unitID[unit]
+		known := blockID != "" || g.pushedUnits[unit]
+		holds := ledger[ref] || g.knownEditions[ref]
+		if blockID != "" {
+			_, stored := g.held[targetRef{blockID: blockID, variant: d.Variant}]
+			holds = holds || stored
+		}
+		verdictFree := d.ReviewState == "" && !d.CarriesVerdict()
+		if !known || holds || verdictFree || g.isSourceDecision(d) {
+			out = append(out, d)
+			continue
+		}
+		kind := venue.VerdictApproval
+		if d.ReviewState == venue.ReviewStateRejected {
+			kind = venue.VerdictDemotion
+		}
+		locale := refusalLocale(decisionLocale(d), d.Variant)
+		if g.viaToken {
+			g.refuseForToken(ref, locale, kind)
+			continue
+		}
+		reason := venue.RefusedUnheldEdition
+		g.counts[refusalRef{locale: locale, kind: kind, reason: reason}]++
+		g.noteUnit(d.ItemName, d.Unit, d.Variant, reason)
+	}
+	return out
 }
 
 // bringsNewRevision reports whether the push writes a revision of the target
