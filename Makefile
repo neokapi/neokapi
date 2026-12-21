@@ -2033,8 +2033,10 @@ l10n-pseudo: bin/kapi ## Pseudo-translate every surface into the qps probe local
 # regenerates the build tier must not rewrite an artifact the loop owns — a
 # developer's tree still carries the previous run's `i18n-<lang>/`, and
 # compiling from it would put loop output in the diff of a gate that has nothing
-# to say about it.
-L10N_COMPILE_LANGS ?= $(L10N_LANGS)
+# to say about it. A frozen language is compiled too: the pull rewrites its
+# catalogs to follow the source, and its reference dataset and dictionaries
+# follow its catalogs.
+L10N_COMPILE_LANGS ?= $(L10N_OWNED_LANGS)
 
 # Each locale is compiled where its catalogs are on disk, and skipped where they
 # are not: a fresh checkout has no target-locale catalogs at all, and the probe
