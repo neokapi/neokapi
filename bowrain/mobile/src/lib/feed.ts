@@ -532,6 +532,8 @@ function stoppedSentence(reason: string, s: Subject): ReactNode | undefined {
       return tx("{actor} left some files for a person to translate", { ...s });
     case "ai_unavailable":
       return tx("{actor} stopped because the AI service is unavailable", { ...s });
+    case "drive_panicked":
+      return tx("{actor} stopped after repeated internal errors", { ...s });
     case "source_not_ready":
       return tx(
         "{who, select, you {{actor} are waiting for the source text to be reviewed} other {{actor} is waiting for the source text to be reviewed}}",

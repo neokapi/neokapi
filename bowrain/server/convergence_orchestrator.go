@@ -134,6 +134,9 @@ type convergenceOrchestrator struct {
 	nudges         chan struct{}
 	working        map[streamKey]bool
 	workers        sync.WaitGroup
+	// drivePanics counts, by view, the drives in a row this server ended in
+	// a panic (convergence_reconciler.go). Guarded by mu.
+	drivePanics map[string]int
 	// funcsFor, when set, gives the IO the reconciler drives a view with in
 	// place of the block store and job queue (loopFuncs). Tests set it.
 	funcsFor func(*bstore.ConvergenceRun) convergence.LoopFuncs
@@ -179,6 +182,7 @@ func newConvergenceOrchestrator(s *Server) *convergenceOrchestrator {
 		reconcileEvery:  reconcileInterval,
 		nudges:          make(chan struct{}, 1),
 		working:         map[streamKey]bool{},
+		drivePanics:     map[string]int{},
 		outage:          defaultOutageSettings(),
 	}
 }

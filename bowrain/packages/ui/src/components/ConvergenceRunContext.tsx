@@ -16,6 +16,7 @@ import type { ConvergenceRun } from "../types/api";
  *  - ai_unavailable   → "Waiting for the AI service" (held; starts again on its own)
  *  - drafting_off     → "Drafting is off" (a preview: held until main or drafting on)
  *  - needs_person     → "Needs a person" (files whose drafts kept failing)
+ *  - drive_panicked   → "Stopped by an internal error" (failed; the next push starts it)
  *  - no_target_locales → "No target languages configured" (add one in settings)
  *  - parked (checks)  → "Waiting for review" + Open review
  *  - running w/ frozen last_activity → "waiting…"
@@ -380,6 +381,18 @@ function stallBanner(
           actions.onOpenReview && { label: t("Open review"), onClick: actions.onOpenReview },
           recheck,
         ]}
+      />
+    );
+  }
+
+  if (reason === "drive_panicked") {
+    return (
+      <BannerAlert
+        variant="destructive"
+        title={t("Stopped by an internal error")}
+        body={t(
+          "The run stopped after repeated internal errors on our side, and we have been alerted. Work so far is saved. The next push starts the run again.",
+        )}
       />
     );
   }
