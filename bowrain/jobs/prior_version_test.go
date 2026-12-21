@@ -232,19 +232,21 @@ func TestPromotionRecordsHowTheTargetWasMadeAndItsFile(t *testing.T) {
 func TestPromotionKeepsEveryDecisionAfterTheEntryIsEvicted(t *testing.T) {
 	f := newPriorFixture(t)
 	ctx := t.Context()
-	decide := func(state, by, at, note string, reasons []string) {
+	// verdictAt is the time the ledger stamped on the verdict; the decider's
+	// own claim (DecidedAt) is a day off and is never recorded.
+	decide := func(state, by, verdictAt, note string, reasons []string) {
 		t.Helper()
 		PromoteDecisionsToMemory(memory.WithRecorder(ctx, "user-pushing"), f.cs, f.tm, f.projectID, "main", "en", []venue.UnitDecision{{
 			ItemName: priorItem, Unit: priorUnit, Variant: "fr",
 			ReviewState: state, Status: "established",
 			Revision: frRevision(priorOldTarget), Basis: srcRevision(priorOldSource),
-			DecidedBy: by, DecidedAt: at, Note: note, Reasons: reasons,
+			DecidedBy: by, DecidedAt: "2026-12-19T00:00:00Z", VerdictAt: verdictAt, Note: note, Reasons: reasons,
 		}})
 	}
-	decide(venue.ReviewStateApproved, "ana@example.com", "2026-12-20T10:00:00Z", "", nil)
-	decide(venue.ReviewStateRejected, "ben@example.com", "2026-12-20T11:00:00Z", "too formal", []string{"style"})
+	decide(venue.ReviewStateApproved, "ana@example.com", "2026-12-20T10:00:00.000000Z", "", nil)
+	decide(venue.ReviewStateRejected, "ben@example.com", "2026-12-20T11:00:00.000000Z", "too formal", []string{"style"})
 	// The same rejection delivered again is recorded once.
-	decide(venue.ReviewStateRejected, "ben@example.com", "2026-12-20T11:00:00Z", "too formal", []string{"style"})
+	decide(venue.ReviewStateRejected, "ben@example.com", "2026-12-20T11:00:00.000000Z", "too formal", []string{"style"})
 
 	entries, err := f.tm.Entries(ctx)
 	require.NoError(t, err)

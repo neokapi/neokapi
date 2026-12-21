@@ -1317,10 +1317,10 @@ func (g *pushGovernor) vetDecisions(held []venue.UnitDecision, decisions []venue
 			named = g.namePairing(d)
 		}
 		if inLedger && sameVerdict(prior, named) {
-			// Already held. Keep the ledger's decider: the platform recorded
-			// who decided, and a re-push is not a second decision.
-			named.DecidedBy = prior.DecidedBy
-			named.DecidedAt = prior.DecidedAt
+			// Already held. Keep the ledger's attribution: the platform
+			// recorded who decided, when and why, and a re-push is not a
+			// second decision.
+			named = withLedgerAttribution(named, prior)
 			out = append(out, named)
 			continue
 		}
@@ -1395,19 +1395,29 @@ func (g *pushGovernor) vetDecisions(held []venue.UnitDecision, decisions []venue
 
 // attributeRejections attributes each rejection to the authenticated pusher,
 // never to a decider the client names. A rejection the ledger already holds
-// keeps the ledger's decider: re-sending it is not a second decision.
+// keeps the ledger's attribution: re-sending it is not a second decision.
 func (g *pushGovernor) attributeRejections(ledger map[unitVariantRef]venue.UnitDecision, decisions []venue.UnitDecision) []venue.UnitDecision {
 	for i, d := range decisions {
 		if d.ReviewState != venue.ReviewStateRejected {
 			continue
 		}
 		if prior, ok := ledger[unitVariantRef{item: d.ItemName, unit: d.Unit, variant: d.Variant}]; ok && sameVerdict(prior, d) {
-			decisions[i].DecidedBy, decisions[i].DecidedAt = prior.DecidedBy, prior.DecidedAt
+			decisions[i] = withLedgerAttribution(d, prior)
 			continue
 		}
 		decisions[i].DecidedBy = g.actor
 	}
 	return decisions
+}
+
+// withLedgerAttribution is d with the attribution the ledger holds for the
+// same verdict (prior): who decided, when, the note, the reasons and the agent
+// host. A producer re-sending a verdict carries whatever it holds for these,
+// and none of it is a new decision.
+func withLedgerAttribution(d, prior venue.UnitDecision) venue.UnitDecision {
+	d.DecidedBy, d.DecidedAt = prior.DecidedBy, prior.DecidedAt
+	d.Note, d.Reasons, d.AgentHost = prior.Note, slices.Clone(prior.Reasons), prior.AgentHost
+	return d
 }
 
 // namePairing fills what a verdict leaves out of its pairing with what it

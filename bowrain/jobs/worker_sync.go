@@ -681,7 +681,9 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 	}
 	if len(vetted) > 0 && promotable {
 		if promotedN, evictedN := PromoteDecisionsToMemory(ctx, deps.ContentStore, pm,
-			projectID, stream, sourceLocale, vetted); promotedN+evictedN > 0 {
+			projectID, stream, sourceLocale, vetted, RecordHistoryFor(func(d venue.UnitDecision) bool {
+				return outcome.newVerdicts[unitVariantRef{item: d.ItemName, unit: d.Unit, variant: d.Variant}]
+			})); promotedN+evictedN > 0 {
 			emitLog(deps, job.StepID, "info",
 				fmt.Sprintf("Content memory followed the decisions: %d promoted, %d evicted", promotedN, evictedN), nil)
 		}
