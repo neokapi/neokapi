@@ -218,8 +218,11 @@ services:
         echo 'sqs queues ready'
 
   # ── Bowrain platform ─────────────────────────────────────────────────────────
+  # The server, worker and web images are named after the project
+  # (bowrain-local by default), so a stack under another COMPOSE_PROJECT_NAME
+  # builds and runs images of its own.
   bowrain-server:
-    image: ${BOWRAIN_SERVER_IMAGE:-bowrain-local/server:dev}
+    image: ${BOWRAIN_SERVER_IMAGE:-${COMPOSE_PROJECT_NAME}/server:dev}
     build:
       context: ..
       dockerfile: bowrain/docker/bowrain-server/Dockerfile
@@ -302,7 +305,7 @@ services:
       retries: 30
 
   bowrain-worker:
-    image: ${BOWRAIN_WORKER_IMAGE:-bowrain-local/worker:dev}
+    image: ${BOWRAIN_WORKER_IMAGE:-${COMPOSE_PROJECT_NAME}/worker:dev}
     build:
       context: ..
       dockerfile: bowrain/docker/bowrain-worker/Dockerfile
@@ -366,7 +369,7 @@ services:
   # app is heavy (Node), so it is opt-in.
   web-init:
     profiles: ["web"]
-    image: ${BOWRAIN_WEB_IMAGE:-bowrain-local/web:dev}
+    image: ${BOWRAIN_WEB_IMAGE:-${COMPOSE_PROJECT_NAME}/web:dev}
     build:
       context: ..
       dockerfile: bowrain/docker/bowrain-web/Dockerfile
