@@ -377,6 +377,31 @@ func TestBulkReviewApproveGates(t *testing.T) {
 	assert.Equal(t, model.TargetStatusEstablished, targetStatus(t, s, projID, theirs, "fr"))
 }
 
+// TestBulkReviewReadsTheLocaleInItsCanonicalSpelling: a target locale sent
+// as "FR" names the fr translation, so separation of duties judges the
+// caller's own fr wording as theirs, and a tag that names no language is
+// refused before anything is judged.
+func TestBulkReviewReadsTheLocaleInItsCanonicalSpelling(t *testing.T) {
+	s, wsID, _ := newRecheckHarness(t)
+	require.NoError(t, s.AuthStore.SetSoDMode(context.Background(), wsID, platauth.SoDBlock))
+	projID, ids := seedGovernedProject(t, s, wsID, []*model.Block{pendingFrBlock("b1", "Hello", "Bonjour")})
+	mine := ids["Hello"]
+	attributeTarget(t, s, projID, mine, "fr", "u-reviewer", "Bonjour à tous")
+
+	rec := callBulkReviewGoverned(t, s, wsID, projID,
+		fmt.Sprintf(`{"block_ids":[%q],"target_locale":"FR","approve":true}`, mine), testReviewer, "u-reviewer")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	res := decodeJSON[BulkReviewResponse](t, rec)
+	require.Len(t, res.Results, 1)
+	assert.False(t, res.Results[0].OK)
+	assert.Contains(t, res.Results[0].Error, sodRefusal)
+	assert.Equal(t, model.TargetStatusDraft, targetStatus(t, s, projID, mine, "fr"), "her own wording stays unapproved")
+
+	rec = callBulkReviewGoverned(t, s, wsID, projID,
+		fmt.Sprintf(`{"block_ids":[%q],"target_locale":"not a tag!","approve":true}`, mine), testReviewer, "u-reviewer")
+	assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+}
+
 // TestApprovePassingRecordsDecisionsAndAudits: a bulk pass files every approval
 // in the decision ledger with the decider and the time, and records the pass in
 // the audit log.

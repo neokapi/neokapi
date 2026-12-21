@@ -80,6 +80,9 @@ func (s *Server) HandleBulkReviewBlocks(c *echo.Context) error {
 	if req.TargetLocale == "" {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "target_locale is required"})
 	}
+	if err := canonicalTargetLocale(&req.TargetLocale); err != nil {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+	}
 	if len(req.BlockIDs) == 0 {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "block_ids is required"})
 	}
@@ -264,6 +267,9 @@ func (s *Server) HandleBulkApplyMemory(c *echo.Context) error {
 	if req.TargetLocale == "" {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "target_locale is required"})
 	}
+	if err := canonicalTargetLocale(&req.TargetLocale); err != nil {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+	}
 	if len(req.BlockIDs) == 0 {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "block_ids is required"})
 	}
@@ -387,4 +393,17 @@ func memoryTarget(b *model.Block, loc model.LocaleID, text string) {
 		t.Status = model.Status(model.TargetStatusTranslated)
 	}
 	b.SetTargetEdition(model.Variant(loc), t)
+}
+
+// canonicalTargetLocale rewrites a request's target locale in the one
+// spelling the stored editions, the decisions record and the
+// separation-of-duties gate key it by, so "FR" and "fr" name one language.
+// A locale that does not parse is refused.
+func canonicalTargetLocale(locale *string) error {
+	canonical, err := model.CanonicalLocale(*locale)
+	if err != nil {
+		return fmt.Errorf("target_locale %q is not a language tag", *locale)
+	}
+	*locale = string(canonical)
+	return nil
 }

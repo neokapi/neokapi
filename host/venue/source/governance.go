@@ -24,7 +24,7 @@ import (
 // retireRefusedVerdicts brings the project's committed record into line with
 // what the venue accepted, and reports how many records it changed.
 //
-// The venue reports refusals in six ways:
+// The venue reports refusals in seven ways:
 //
 //   - No review permission is about the language. Every verdict this push
 //     carried for it was refused, whether or not the bounded unit list names it.
@@ -36,6 +36,9 @@ import (
 //     verdict time.
 //   - A declined source approval drops the project's approval record, so the
 //     source is unapproved here too and the approval is not sent again.
+//   - A verdict on an edition the venue does not have keeps the project's
+//     record: the checkout has the translation, and the push that carries it
+//     sends the verdict again.
 //   - Every other refusal applies to the units the venue named.
 func (c *Connector) retireRefusedVerdicts(ctx context.Context, report *venue.PushGovernance) (int, error) {
 	if report == nil || report.Empty() {
@@ -72,6 +75,12 @@ func (c *Connector) retireRefusedVerdicts(ctx context.Context, report *venue.Pus
 			if u.Held != nil {
 				held[key] = *u.Held
 			}
+			continue
+		}
+		if u.Reason == venue.RefusedUnheldEdition {
+			// The venue has no such translation, so the verdict judged
+			// nothing there. The project's record stays as the person made
+			// it, and lands once a push carries the translation.
 			continue
 		}
 		if u.Reason == venue.RefusedNoteTooLong || u.Reason == venue.RefusedUnknownReason {
