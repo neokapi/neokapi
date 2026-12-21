@@ -267,7 +267,7 @@ import { flowDefinitionFromWire, flowDefinitionsFromWire } from "./flowDefinitio
 
 /**
  * Encode a value for use as a single URL path segment, preserving the colon.
- * Concept IDs may be `term:<hash>` — `:` is path-legal (RFC 3986 pchar) and the
+ * Concept IDs may be `term:<hash>`; `:` is path-legal (RFC 3986 pchar) and the
  * server stores/matches IDs verbatim, so encodeURIComponent's `%3A` would 404.
  * Everything else (notably `/`) is still encoded.
  */
@@ -420,7 +420,7 @@ export class RestApiAdapter implements ApiAdapter {
     } else {
       // Cookie (BFF) mode: send the CSRF header the server requires on
       // cookie-authenticated, state-changing requests. Any non-empty value
-      // works — the guard is header *presence*, which a cross-origin page
+      // works: the guard is header *presence*, which a cross-origin page
       // cannot forge without a CORS preflight the server rejects. Omitted in
       // Bearer mode (native apps), where token auth is CSRF-exempt server-side
       // and a cross-origin custom header would force an unwanted preflight.
@@ -442,8 +442,8 @@ export class RestApiAdapter implements ApiAdapter {
   /**
    * Attempt a session refresh through the same deduplicated path the 401
    * handling in fetchJSON uses, without carrying a request. Exposed for
-   * consumers that cannot observe HTTP status codes — the workspace SSE
-   * EventSource reconnect path — so they can restore the cookie/token session
+   * consumers that cannot observe HTTP status codes (the workspace SSE
+   * EventSource reconnect path), so they can restore the cookie/token session
    * before reconnecting instead of 401-looping forever.
    */
   async refreshSession(): Promise<boolean> {
@@ -516,7 +516,7 @@ export class RestApiAdapter implements ApiAdapter {
         return retry.json();
       }
       this.onSessionExpired?.();
-      // Block forever — the page is redirecting to login. Throwing would cause
+      // Block forever: the page is redirecting to login. Throwing would cause
       // React Query to flash error UI before the navigation completes.
       return new Promise<T>(() => {});
     }
@@ -611,7 +611,7 @@ export class RestApiAdapter implements ApiAdapter {
     // Bypass the standard fetchJSON 401-handling path. fetchJSON treats 401
     // as "session expired" and redirects via onSessionExpired, returning a
     // never-resolving promise to suppress error flicker during navigation.
-    // That's wrong for getCurrentUser — this method IS the check for
+    // That's wrong for getCurrentUser: this method IS the check for
     // "do we have a session?", and an unauthenticated 401 is the expected
     // negative answer, not a session-expiry. Returning null lets callers
     // (ClaimPage, JoinPage) render their unauthenticated UI instead of
@@ -1306,7 +1306,7 @@ export class RestApiAdapter implements ApiAdapter {
   }
 
   // ── Integration connectors (Bowrain AD-011) ─────────────────────────────
-  // /:ws/connectors — workspace-scoped CMS/design/marketing integrations.
+  // /:ws/connectors: workspace-scoped CMS/design/marketing integrations.
   // A connector is added once per workspace; fetch/publish carry the project
   // in the body so one connector can serve any project in the workspace.
 
@@ -1467,7 +1467,7 @@ export class RestApiAdapter implements ApiAdapter {
     projectId?: string,
   ): Promise<ConnectorContentItem[]> {
     // The server marshals connector.ContentItem verbatim (PascalCase), so the
-    // items already match ConnectorContentItem — no field mapping needed.
+    // items already match ConnectorContentItem, so no field mapping is needed.
     const query = projectId ? `?project_id=${encodeURIComponent(projectId)}` : "";
     const res = await this.fetchJSON<{ items?: ConnectorContentItem[] | null }>(
       `/api/v1/${workspaceSlug}/connectors/${encodeURIComponent(connectorId)}/content${query}`,
@@ -1476,7 +1476,7 @@ export class RestApiAdapter implements ApiAdapter {
   }
 
   // ── PostHog locale-demand connector ─────────────────────────────────────
-  // /:ws/:id/connectors/posthog — the personal API key is write-only; the
+  // /:ws/:id/connectors/posthog: the personal API key is write-only; the
   // server stores it sealed and config reads return only a masked tail.
 
   async getPostHogConnector(
@@ -1638,8 +1638,8 @@ export class RestApiAdapter implements ApiAdapter {
     if (opts?.locales?.length) q.set("locales", opts.locales.join(","));
     if (opts?.limit) q.set("limit", String(opts.limit));
     if (opts?.offset) q.set("offset", String(opts.offset));
-    // Presence of the key is the filter, so the ungrouped scope — the empty
-    // collection id — sets an empty value rather than dropping the parameter.
+    // Presence of the key is the filter, so the ungrouped scope (the empty
+    // collection id) sets an empty value rather than dropping the parameter.
     if (opts?.collectionId !== undefined) q.set("collection", opts.collectionId);
     if (opts?.pinned) q.set("pinned", opts.pinned);
     if (opts?.coauthored) q.set("coauthored", opts.coauthored);
@@ -2959,7 +2959,7 @@ export class RestApiAdapter implements ApiAdapter {
     });
   }
 
-  // ── Context scan (AI brand onboarding — epic 016) ─────────────────────────────
+  // ── Context scan (AI brand onboarding, epic 016) ─────────────────────────────
 
   private contextScanEp(ws: string) {
     return `/api/v1/${ws}/context-scans`;
@@ -3082,7 +3082,7 @@ export class RestApiAdapter implements ApiAdapter {
     };
   }
 
-  // ── Convergence runs (server-side `kapi up`) — Bowrain AD-022 ────────────
+  // ── Convergence runs (server-side `kapi up`) ──────────────────────────
 
   private convergenceRunsEp(ws: string, projectId: string) {
     return `${this.projectEp(ws, projectId)}/convergence/runs`;
@@ -3138,7 +3138,7 @@ export class RestApiAdapter implements ApiAdapter {
     },
   ): Promise<ConvergenceRun | null> {
     // Scope "none" is transport-only: the server answers 204 and starts no run,
-    // so fetchJSON resolves undefined — normalize to null for the caller.
+    // so fetchJSON resolves undefined; normalize to null for the caller.
     const run = await this.fetchJSON<ConvergenceRun | undefined>(
       this.convergenceRunsEp(workspaceSlug, projectId),
       {
@@ -3599,7 +3599,7 @@ export class RestApiAdapter implements ApiAdapter {
           }
         }
 
-        // Stream closed without a terminal event — clean up.
+        // Stream closed without a terminal event: clean up.
         if (!receivedEnd) {
           handler.onError?.({ error: "stream ended unexpectedly" });
         }
@@ -3672,7 +3672,7 @@ export class RestApiAdapter implements ApiAdapter {
       aiQualityCheck: byOp.ai_quality_check ?? 0,
       bravoMessages: byOp.bravo_message ?? 0,
       bravoContainer: byOp.bravo_container ?? 0,
-      // The total is the sum of everything charged, not of the four named rows —
+      // The total is the sum of everything charged, not of the four named rows:
       // a new operation type (context_scan, say) must land in the total rather than
       // vanish from it.
       total,
@@ -3743,7 +3743,7 @@ export class RestApiAdapter implements ApiAdapter {
     return { url: portal_url };
   }
 
-  // The ledger is the `entries` of the usage response — there is no /ledger route
+  // The ledger is the `entries` of the usage response; there is no /ledger route
   // (the old call to one 404'd, which is why Credit Transactions was always
   // empty).
   async billingGetLedger(
@@ -3796,14 +3796,14 @@ export class RestApiAdapter implements ApiAdapter {
     };
   }
 
-  // ── Brand knowledge graph — Concepts (AD-021) ─────────────────────────────
+  // ── Brand knowledge graph: concepts ───────────────────────────────────
   // The concept routes share the /concepts base (termsEp) with the Terminology
   // block above; these add the graph/governance surface.
 
   private conceptEp(ws: string, conceptId: string) {
     // Concept IDs are path segments that may carry a colon (e.g. the
     // terms's `term:<hash>` IDs). `:` is path-legal (RFC 3986 pchar) and the
-    // server stores/matches IDs raw, so we must NOT percent-encode it —
+    // server stores/matches IDs raw, so we must NOT percent-encode it:
     // encodeURIComponent's `%3A` would 404. Encode everything else (notably `/`).
     return `${this.termsEp(ws)}/${encodeConceptSegment(conceptId)}`;
   }
@@ -4237,7 +4237,7 @@ export class RestApiAdapter implements ApiAdapter {
     );
   }
 
-  // ── Brand knowledge graph — Markets (AD-021) ──────────────────────────────
+  // ── Brand knowledge graph: markets ─────────────────────────────────────
 
   async listMarkets(workspaceSlug: string): Promise<Market[]> {
     return this.fetchJSON(this.marketsEp(workspaceSlug));
@@ -4264,7 +4264,7 @@ export class RestApiAdapter implements ApiAdapter {
     );
   }
 
-  // ── Brand knowledge graph — Change-sets / experiments (AD-021) ────────────
+  // ── Brand knowledge graph: change-sets and experiments ───────────────────
 
   async listChangesets(workspaceSlug: string, status?: ChangeSetStatus): Promise<ChangeSet[]> {
     const qs = status ? `?status=${encodeURIComponent(status)}` : "";
