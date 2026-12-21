@@ -141,12 +141,20 @@ export function planInvalidations(ws: string, ev: WorkspaceChangeEvent): Invalid
     return plan;
   }
 
-  // Convergence: a view of a stream opening or ending
-  // (convergence.stream.changed), and the state events of a stream that went
-  // quiet (work.*, item.converged, language.*, convergence.activity.summarized)
-  // → the stream's state and runs, the workspace loop rollup, and the
-  // dashboard aggregates the drafts moved. All debounced: a burst must not
-  // refetch once per event.
+  // A view of a stream opening or ending (convergence.stream.changed) is one
+  // event per view, so the stream's state, its runs and the loop rollup are
+  // read at once. Debounced, a view shorter than the debounce would never be
+  // seen running: the read would come after it ended.
+  if (t === "convergence.stream.changed") {
+    immediate(id ? ["convergenceRuns", ws, id] : ["convergenceRuns", ws], ["loopRollup", ws]);
+    debounced(dashboardKey);
+    return plan;
+  }
+
+  // The state events of a stream (work.*, item.converged, language.*,
+  // convergence.activity.summarized) → the stream's state and runs, the
+  // workspace loop rollup, and the dashboard aggregates the drafts moved. All
+  // debounced: a burst must not refetch once per event.
   if (
     t.startsWith("convergence.") ||
     t.startsWith("work.") ||

@@ -89,17 +89,22 @@ describe("planInvalidations → query-key mapping", () => {
     expect(plan.debounced).toContainEqual(["translationDashboard", "acme", "p1"]);
   });
 
-  it.each([
-    "convergence.stream.changed",
-    "work.drafted",
-    "work.held",
-    "item.converged",
-    "language.passed_check",
-  ])("routes the stream state event %s to the run + rollup keys", (type) => {
-    const plan = planInvalidations("acme", { type, projectId: "p1" });
-    expect(plan.debounced).toContainEqual(["convergenceRuns", "acme", "p1"]);
-    expect(plan.debounced).toContainEqual(["loopRollup", "acme"]);
+  it("reads the runs and rollup at once when a view opens or ends", () => {
+    const plan = planInvalidations("acme", { type: "convergence.stream.changed", projectId: "p1" });
+    expect(plan.immediate).toContainEqual(["convergenceRuns", "acme", "p1"]);
+    expect(plan.immediate).toContainEqual(["loopRollup", "acme"]);
+    expect(plan.debounced).not.toContainEqual(["convergenceRuns", "acme", "p1"]);
+    expect(plan.debounced).toContainEqual(["translationDashboard", "acme", "p1"]);
   });
+
+  it.each(["work.drafted", "work.held", "item.converged", "language.passed_check"])(
+    "routes the stream state event %s to the run + rollup keys",
+    (type) => {
+      const plan = planInvalidations("acme", { type, projectId: "p1" });
+      expect(plan.debounced).toContainEqual(["convergenceRuns", "acme", "p1"]);
+      expect(plan.debounced).toContainEqual(["loopRollup", "acme"]);
+    },
+  );
 
   it("routes the projects list through the debounced bucket", () => {
     for (const type of ["project.updated", "item.created", "connector.sync.completed"]) {
