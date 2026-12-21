@@ -131,31 +131,57 @@ func (o *convergenceOrchestrator) releaseOutageHolds(ctx context.Context) {
 }
 
 // releaseBudgetHolds releases the work held on credits or quota whose gate is
-// open again. An empty workspaceID rechecks every workspace with such work.
+// open again. A workspaceID rechecks that workspace's streams, all of them,
+// selected by workspace in the query. An empty workspaceID rechecks every
+// workspace with such work, a page at a time, until every held stream has
+// been visited.
 func (o *convergenceOrchestrator) releaseBudgetHolds(ctx context.Context, workspaceID string) {
 	runs := o.server.ConvergenceRunStore
 	if runs == nil {
 		return
 	}
-	held, err := runs.HeldStreams(ctx, budgetHoldReasons, 0)
-	if err != nil {
-		slog.WarnContext(ctx, "convergence: listing work held on credits or quota failed", "error", err)
-		return
-	}
 	type gate struct{ projectID, reason string }
 	open := map[gate]bool{} // the gate is open for the project's work held for the reason
-	for _, h := range held {
-		key := gate{h.ProjectID, h.Reason}
-		gateOpen, seen := open[key]
-		if !seen {
-			gateOpen = o.budgetGateOpen(ctx, h.ProjectID, workspaceID, h.Reason)
-			open[key] = gateOpen
-		}
-		if gateOpen {
-			o.releaseStream(ctx, h.ProjectID, h.Stream, h.Reason)
+	release := func(held []bstore.HeldStream) {
+		for _, h := range held {
+			key := gate{h.ProjectID, h.Reason}
+			gateOpen, seen := open[key]
+			if !seen {
+				gateOpen = o.budgetGateOpen(ctx, h.ProjectID, workspaceID, h.Reason)
+				open[key] = gateOpen
+			}
+			if gateOpen {
+				o.releaseStream(ctx, h.ProjectID, h.Stream, h.Reason)
+			}
 		}
 	}
+	if workspaceID != "" {
+		held, err := runs.WorkspaceHeldStreams(ctx, workspaceID, budgetHoldReasons)
+		if err != nil {
+			slog.WarnContext(ctx, "convergence: listing work held on credits or quota failed", "error", err)
+			return
+		}
+		release(held)
+		return
+	}
+	var after bstore.HeldStream
+	for {
+		held, err := runs.HeldStreamsAfter(ctx, budgetHoldReasons, after, heldStreamsPage)
+		if err != nil {
+			slog.WarnContext(ctx, "convergence: listing work held on credits or quota failed", "error", err)
+			return
+		}
+		release(held)
+		if len(held) < heldStreamsPage {
+			return
+		}
+		after = held[len(held)-1]
+	}
 }
+
+// heldStreamsPage is how many held streams the all-workspace budget recheck
+// reads at a time.
+const heldStreamsPage = 200
 
 // budgetGateOpen reports whether the gate that held the project's work for
 // reason would now queue a draft. With a workspaceID it answers only for that
