@@ -11,6 +11,7 @@ import (
 
 	"github.com/neokapi/neokapi/bowrain/billing"
 	"github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/resilience"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/testutil/meteredai"
 	"github.com/neokapi/neokapi/core/model"
@@ -120,12 +121,15 @@ func TestWorkerQuota_MeteredProviderIsRefusedWhenTheQuotaIsSpent(t *testing.T) {
 		Status:           StatusQueued,
 	}
 	require.NoError(t, f.deps.JobStore.CreateJob(ctx, job))
-	require.ErrorContains(t, processJobWithDeps(ctx, f.deps, job.ID), "quota exceeded")
+	require.ErrorIs(t, processJobWithDeps(ctx, f.deps, job.ID), resilience.ErrUsageLimit)
 
 	got, err := f.deps.JobStore.GetJob(ctx, job.ID)
 	require.NoError(t, err)
 	assert.Equal(t, StatusFailed, got.Status)
 	assert.Contains(t, got.Error, "quota exceeded")
+	assert.Equal(t, string(resilience.FailureUsageLimit), got.ErrorClass, "the usage limit is the workspace's budget, not the work's failure")
+	assert.False(t, got.ErrorQuota, "the server's own limit is no provider quota")
+	assert.Equal(t, resilience.ReasonUsageLimit, resilience.PublicReason(resilience.FailureClass(got.ErrorClass), got.Error))
 	assert.Zero(t, translatedBlocks(t, f, "fr"), "a refused job drafts nothing")
 }
 

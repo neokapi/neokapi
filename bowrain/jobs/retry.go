@@ -13,7 +13,8 @@ import (
 
 // QuotaSkipPrefix starts the error recorded on a job stopped because another
 // job in its batch found the AI provider's quota exhausted. The original
-// provider message follows, so the row still classifies as a quota failure.
+// provider message follows, and the row carries the refused job's class and
+// quota flag.
 const QuotaSkipPrefix = "skipped: the AI provider's quota is exhausted"
 
 // refusalSkipPrefix starts the error recorded on a job stopped because the
@@ -31,6 +32,7 @@ const skipPrefix = "skipped:"
 type skippedInBatch struct {
 	reason string
 	class  resilience.FailureClass
+	quota  bool
 }
 
 func (s *skippedInBatch) Error() string { return s.reason }
@@ -60,7 +62,11 @@ func refusedInBatch(ctx context.Context, store JobStore, job *TranslationJob) *s
 		if sib.ID == job.ID || sib.Status != StatusFailed {
 			continue
 		}
-		quota := resilience.IsQuotaExhausted(errors.New(sib.Error))
+		// The recorded flag is the provider's typed quota. The text still
+		// stops the batch for a quota only its message names, such as
+		// Bedrock's tokens-per-day limit, which it sends as a throttle; it
+		// decides no class and no flag.
+		quota := sib.ErrorQuota || resilience.IsQuotaExhausted(errors.New(sib.Error))
 		if !quota && resilience.FailureClass(sib.ErrorClass) != resilience.FailurePlatformAI {
 			continue
 		}
@@ -73,10 +79,10 @@ func refusedInBatch(ctx context.Context, store JobStore, job *TranslationJob) *s
 		if quota {
 			prefix = QuotaSkipPrefix
 		}
-		return &skippedInBatch{reason: prefix + " (" + sib.Error + ")", class: resilience.FailureClass(sib.ErrorClass)}
+		return &skippedInBatch{reason: prefix + " (" + sib.Error + ")", class: resilience.FailureClass(sib.ErrorClass), quota: sib.ErrorQuota}
 	}
 	if skipped != nil {
-		return &skippedInBatch{reason: skipped.Error, class: resilience.FailureClass(skipped.ErrorClass)}
+		return &skippedInBatch{reason: skipped.Error, class: resilience.FailureClass(skipped.ErrorClass), quota: skipped.ErrorQuota}
 	}
 	return nil
 }
@@ -86,7 +92,7 @@ func refusedInBatch(ctx context.Context, store JobStore, job *TranslationJob) *s
 // written first, as for every failure, so whoever reads the failure reads its
 // class too.
 func stopSkippedInBatch(ctx context.Context, deps *WorkerDeps, job *TranslationJob, epoch int64, skip *skippedInBatch) error {
-	if err := deps.JobStore.SetErrorClass(ctx, job.ID, string(skip.class)); err != nil {
+	if err := deps.JobStore.SetErrorClass(ctx, job.ID, string(skip.class), skip.quota); err != nil {
 		slog.WarnContext(ctx, "recording the failure's class failed", "job_id", job.ID, "error", err)
 	}
 	owner, err := deps.JobStore.FailJob(ctx, job.ID, epoch, skip.reason)

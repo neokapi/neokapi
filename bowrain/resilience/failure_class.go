@@ -42,11 +42,20 @@ const (
 	// drafted before stays; the run holds the rest until the workspace has
 	// credits again.
 	FailureNeedsCredits FailureClass = "needs_credits"
+	// FailureUsageLimit is a job refused before it started because its
+	// workspace has used its monthly AI usage limit (ErrUsageLimit). The
+	// limit is the server's own, so the failure is the workspace's budget,
+	// not the work's.
+	FailureUsageLimit FailureClass = "usage_limit"
 )
 
 // ErrNeedsCredits stops platform AI work on a workspace whose credits are
 // spent. ClassifyFailure gives it FailureNeedsCredits.
 var ErrNeedsCredits = errors.New("the workspace is out of credits")
+
+// ErrUsageLimit refuses AI work on a workspace that has used its monthly AI
+// usage limit. ClassifyFailure gives it FailureUsageLimit.
+var ErrUsageLimit = errors.New("the workspace has used its AI usage limit")
 
 // ProviderError marks an error as one an AI provider call returned. The guard
 // every Bowrain provider sits behind (resilience/aiguard) wraps each failed
@@ -80,6 +89,9 @@ type awsStatuser interface{ HTTPStatusCode() int }
 // ClassifyFailure decides whose a failure is. platform says the work ran on
 // the platform's AI account rather than a key the workspace brought.
 //
+// A provider's refusal for a used-up quota (IsProviderQuota) is the account's
+// whatever status carried it: Bedrock answers its quota with a 400.
+//
 // It reads the error's types and never its text: the text can carry the
 // tenant's content (a source string, a file name, a model's echo), and a
 // tenant must not be able to word its way into the class that pauses the
@@ -93,14 +105,18 @@ func ClassifyFailure(err error, platform bool) FailureClass {
 	if errors.Is(err, ErrNeedsCredits) {
 		return FailureNeedsCredits
 	}
+	if errors.Is(err, ErrUsageLimit) {
+		return FailureUsageLimit
+	}
 	if err == nil || errors.Is(err, context.Canceled) || !fromProvider(err) {
 		return FailureOwn
 	}
 	status := statusOf(err)
+	account := accountStatus(status) || IsProviderQuota(err)
 	switch {
-	case accountStatus(status) && platform:
+	case account && platform:
 		return FailurePlatformAI
-	case accountStatus(status):
+	case account:
 		return FailureWorkspaceAI
 	case requestRefused(status):
 		return FailureAIRejected
@@ -108,6 +124,35 @@ func ClassifyFailure(err error, platform bool) FailureClass {
 		return FailureAIError
 	}
 }
+
+// IsProviderQuota reports whether err is an AI provider refusing the call
+// because the account's quota is used up, read from the provider's typed
+// error and never from its text: a provider error whose structured body says
+// insufficient_quota (aiprovider.APIError.QuotaExhausted), or the AWS error
+// code ServiceQuotaExceededException that Bedrock answers a quota with. A
+// rate limit is no quota: it clears in seconds.
+func IsProviderQuota(err error) bool {
+	if err == nil || errors.Is(err, context.Canceled) || !fromProvider(err) {
+		return false
+	}
+	var q quotaReporter
+	if errors.As(err, &q) && q.QuotaExhausted() {
+		return true
+	}
+	var coded awsCoded
+	return errors.As(err, &coded) && coded.ErrorCode() == bedrockQuotaCode
+}
+
+// quotaReporter is a provider error that says whether it refused for a
+// used-up quota: aiprovider.APIError.
+type quotaReporter interface{ QuotaExhausted() bool }
+
+// awsCoded is the AWS SDK's API error, which names the service's error code.
+type awsCoded interface{ ErrorCode() string }
+
+// bedrockQuotaCode is the error code Bedrock answers a call over a service
+// quota with.
+const bedrockQuotaCode = "ServiceQuotaExceededException"
 
 // accountStatus reports whether a provider's status speaks for the account
 // rather than for one request or one moment: refused credentials (401, 403),

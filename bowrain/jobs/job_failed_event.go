@@ -3,6 +3,7 @@ package jobs
 import (
 	"context"
 	"log/slog"
+	"strconv"
 	"strings"
 	"time"
 
@@ -74,6 +75,8 @@ func publishJobFailed(bus platev.EventBus, job *TranslationJob, cause string) {
 	// Always present, empty for the work's own failure: the class was
 	// recorded, and a consumer must not re-derive it from the text.
 	data["error_class"] = job.ErrorClass
+	// Always present too: whether the refusal was a provider's used-up quota.
+	data["error_quota"] = strconv.FormatBool(job.ErrorQuota)
 
 	bus.Publish(platev.Event{
 		ID:        id.New(),

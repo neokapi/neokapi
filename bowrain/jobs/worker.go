@@ -597,8 +597,13 @@ func processJobWithDeps(ctx context.Context, deps *WorkerDeps, jobID string) err
 		if err != nil {
 			slog.WarnContext(ctx, "quota check failed", "workspace", job.WorkspaceSlug, "error", err)
 		} else if remaining <= 0 {
+			// The limit is the workspace's budget, so the failure carries its
+			// class: nothing downstream reads it as the work's own.
+			if cerr := deps.JobStore.SetErrorClass(ctx, jobID, string(resilience.FailureUsageLimit), false); cerr != nil {
+				slog.WarnContext(ctx, "recording the failure's class failed", "job_id", jobID, "error", cerr)
+			}
 			_, _ = deps.JobStore.FailJob(ctx, jobID, epoch, "workspace AI quota exceeded")
-			return fmt.Errorf("workspace %s quota exceeded", job.WorkspaceSlug)
+			return fmt.Errorf("workspace %s quota exceeded: %w", job.WorkspaceSlug, resilience.ErrUsageLimit)
 		}
 	}
 
@@ -637,7 +642,7 @@ func processJobWithDeps(ctx context.Context, deps *WorkerDeps, jobID string) err
 		// they are still in hand, and written before any write below can make
 		// the job failed, so whoever reads the failure reads its class too.
 		class := resilience.ClassifyFailure(err, job.IsPlatformProvider())
-		if cerr := deps.JobStore.SetErrorClass(ctx, jobID, string(class)); cerr != nil {
+		if cerr := deps.JobStore.SetErrorClass(ctx, jobID, string(class), resilience.IsProviderQuota(err)); cerr != nil {
 			slog.WarnContext(ctx, "recording the failure's class failed", "job_id", jobID, "error", cerr)
 		}
 		// A circuit breaker rejected the call before it reached the provider.

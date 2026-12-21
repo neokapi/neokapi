@@ -124,6 +124,11 @@
       "description": "when a queued job's message was last sent again",
       "identity": "69a0f21b4408e1c3b2c86c20dee9f732",
       "names": ["when a queued job's message was last sent again"]
+    },
+    "23": {
+      "description": "whether a job's failure was a provider's used-up quota",
+      "identity": "4c399dd6b727809d3b24870b0ccd5f85",
+      "names": ["whether a job's failure was a provider's used-up quota"]
     }
   },
   "knowledge_schema_migrations": {
