@@ -3,15 +3,18 @@ package jobs
 import (
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	bmemory "github.com/neokapi/neokapi/bowrain/memory"
+	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/core/model"
 	pb "github.com/neokapi/neokapi/core/proto/sync/v1"
+	"github.com/neokapi/neokapi/core/venue"
 	fwmemory "github.com/neokapi/neokapi/memory"
 )
 
@@ -56,4 +59,151 @@ func TestAPushRecordsThePusherOnTheDecisionHistory(t *testing.T) {
 	assert.Equal(t, "u-pusher", d.DecidedBy, "the gate names the authenticated pusher, not the payload's decider")
 	assert.Equal(t, "u-pusher", d.RecordedBy, "the user whose push recorded it")
 	assert.False(t, d.Imported)
+}
+
+// recorderFixture is a project holding one French translation, with a
+// workspace content memory, for pushes of verdicts on it.
+type recorderFixture struct {
+	deps      *WorkerDeps
+	tm        *bmemory.PostgresStore
+	projectID string
+	pushes    int
+}
+
+func newRecorderFixture(t *testing.T) *recorderFixture {
+	t.Helper()
+	deps := newTestWorkerDeps(t)
+	deps.ReviewAuthority = pushAuthority{review: map[string]bool{"fr": true}}
+	tm, err := bmemory.NewPostgresStoreFromDB(pgtest.NewTestDB(t), "ws-recorder")
+	require.NoError(t, err)
+	deps.MemoryResolver = MemoryResolverFunc(func(string) (fwmemory.Store, error) { return tm, nil })
+	f := &recorderFixture{deps: deps, tm: tm, projectID: "recorder-project"}
+	require.NoError(t, deps.ContentStore.CreateProject(t.Context(), &store.Project{
+		ID: f.projectID, Name: "Recorder", DefaultSourceLanguage: "en",
+	}))
+	require.NoError(t, deps.ContentStore.StoreBlocksForItem(t.Context(), f.projectID, "main", "en.json",
+		[]*model.Block{basisBlock("u1", "Hello", "Bonjour")}))
+	return f
+}
+
+// push sends one approval of the French translation as pusher, with the
+// decider, time, note and agent host the payload claims.
+func (f *recorderFixture) push(t *testing.T, pusher, by, at, note, reason, host string) {
+	t.Helper()
+	f.pushVerdict(t, "approved", "established", pusher, by, at, note, reason, host)
+}
+
+// pushVerdict sends one verdict of the French translation as pusher.
+func (f *recorderFixture) pushVerdict(t *testing.T, state, status, pusher, by, at, note, reason, host string) {
+	t.Helper()
+	approval, err := json.Marshal([]map[string]any{{
+		"item": "en.json", "unit": "u1", "variant": "fr",
+		"status": status, "revision": frRevision("Bonjour"),
+		"reviewState": state, "by": by, "at": at,
+		"note": note, "reasons": []string{reason}, "agent_host": host,
+	}})
+	require.NoError(t, err)
+	f.pushes++
+	declared := []*pb.SyncBlock{{Id: "u1", ItemName: "en.json", SourceText: "Hello", Translatable: true}}
+	job := uploadPush(t, f.deps, "job-recorder-"+string(rune('a'+f.pushes)), f.projectID, nil, with(
+		declaring([]string{"**"}, treeOf(map[string][]*pb.SyncBlock{"en.json": declared})),
+		map[string]any{
+			"actor_id": pusher, "actor_review": PushReviewReach{Review: true},
+			"decisions": json.RawMessage(approval),
+		}))
+	require.NoError(t, ProcessSyncPushJobForTest(t.Context(), f.deps, job.ID))
+}
+
+func (f *recorderFixture) ledger(t *testing.T) venue.UnitDecision {
+	t.Helper()
+	all, err := f.deps.ContentStore.(*bstore.PostgresStore).ListUnitDecisions(t.Context(), f.projectID, "main")
+	require.NoError(t, err)
+	require.Len(t, all, 1)
+	return all[0]
+}
+
+func (f *recorderFixture) history(t *testing.T) []fwmemory.Decision {
+	t.Helper()
+	entries, err := f.tm.Entries(t.Context())
+	require.NoError(t, err)
+	require.Len(t, entries, 1, "the approval promoted the pair")
+	return entries[0].Decisions
+}
+
+// The history takes a decision's time from the venue, which stamped the
+// verdict when the ledger recorded it, never from the time the payload
+// claims.
+func TestAPushRecordsTheVenuesTimeOnTheDecisionHistory(t *testing.T) {
+	f := newRecorderFixture(t)
+	f.push(t, "u-pusher", "ana", "2001-01-01T00:00:00Z", "looks right", "tone", "")
+
+	held := f.ledger(t)
+	require.NotEmpty(t, held.VerdictAt, "the venue stamped the verdict")
+	stamped, err := time.Parse(time.RFC3339Nano, held.VerdictAt)
+	require.NoError(t, err)
+	got := f.history(t)
+	require.Len(t, got, 1)
+	assert.True(t, got[0].DecidedAt.Equal(fwmemory.DecisionTime(stamped)),
+		"the history's time is the venue's stamp %s, not the payload's; got %s", held.VerdictAt, got[0].DecidedAt)
+}
+
+// A verdict the ledger already holds, pushed again by someone else with
+// another decider, time, note, reasons and agent host, is not a second
+// decision: the ledger keeps every field of its record, and the history keeps
+// the one row the first push gave it, attributed as the ledger attributes it.
+func TestARepushedVerdictKeepsTheLedgersAttribution(t *testing.T) {
+	f := newRecorderFixture(t)
+	f.push(t, "u-pusher", "ana", "2026-12-20T10:00:00Z", "looks right", "tone", "claude-code")
+	first := f.ledger(t)
+
+	f.push(t, "u-other", "mallory", "2030-01-01T00:00:00Z", "rewritten note", "meaning", "other-host")
+
+	again := f.ledger(t)
+	assert.Equal(t, first.DecidedBy, again.DecidedBy)
+	assert.Equal(t, first.DecidedAt, again.DecidedAt)
+	assert.Equal(t, first.Note, again.Note, "the note stays the one the decider wrote")
+	assert.Equal(t, first.Reasons, again.Reasons)
+	assert.Equal(t, first.AgentHost, again.AgentHost)
+	assert.Equal(t, first.VerdictAt, again.VerdictAt)
+
+	got := f.history(t)
+	require.Len(t, got, 1, "a re-sent verdict adds no history")
+	assert.Equal(t, "u-pusher", got[0].DecidedBy)
+	assert.Equal(t, "u-pusher", got[0].RecordedBy)
+	assert.Equal(t, "looks right", got[0].Note)
+	assert.Equal(t, []string{"tone"}, got[0].Reasons)
+}
+
+// A rejection the ledger already holds, pushed again with another note,
+// reasons and agent host, keeps the ledger's record as it stood.
+func TestARepushedRejectionKeepsTheLedgersAttribution(t *testing.T) {
+	f := newRecorderFixture(t)
+	f.pushVerdict(t, "rejected", "translated", "u-pusher", "ana", "2026-12-20T10:00:00Z", "too formal", "tone", "claude-code")
+	first := f.ledger(t)
+	require.Equal(t, venue.ReviewStateRejected, first.ReviewState)
+
+	f.pushVerdict(t, "rejected", "translated", "u-other", "mallory", "2030-01-01T00:00:00Z", "rewritten note", "meaning", "other-host")
+
+	again := f.ledger(t)
+	assert.Equal(t, first.DecidedBy, again.DecidedBy)
+	assert.Equal(t, first.DecidedAt, again.DecidedAt)
+	assert.Equal(t, first.Note, again.Note, "the note stays the one the decider wrote")
+	assert.Equal(t, first.Reasons, again.Reasons)
+	assert.Equal(t, first.AgentHost, again.AgentHost)
+}
+
+// A re-sent verdict on a ledger record the venue holds no verdict time for
+// records no history either: with no stamp to name the decision by, a row for
+// it would be a new decision at the time of the re-push.
+func TestARepushedVerdictWithoutAVerdictTimeAddsNoHistory(t *testing.T) {
+	f := newRecorderFixture(t)
+	f.push(t, "u-pusher", "ana", "2026-12-20T10:00:00Z", "looks right", "tone", "")
+	_, err := f.deps.ContentStore.(*bstore.PostgresStore).DB().ExecContext(t.Context(),
+		`UPDATE unit_decisions SET verdict_at = NULL WHERE project_id = $1`, f.projectID)
+	require.NoError(t, err)
+	require.Empty(t, f.ledger(t).VerdictAt)
+
+	f.push(t, "u-other", "ana", "2026-12-20T10:00:00Z", "looks right", "tone", "")
+
+	assert.Len(t, f.history(t), 1, "a re-sent verdict adds no history")
 }

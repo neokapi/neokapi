@@ -54,7 +54,10 @@ in UTC to the microsecond (`memory.DecisionTime`), so a decision is the same
 row in SQLite and PostgreSQL.
 
 Each row carries `pair_hash`, the hash of the two locales and the source and
-target text (`memory.PairHash`, derived as the content-based entry id is).
+target runs in their canonical form (`memory.PairHash` over
+`model.CanonicalRunsJSON`, the form a revision is taken over). An inline
+code's data and every plural or select branch count, so a pair that differs
+only there has a hash of its own.
 `GetEntry` and `Entries` attach only the rows whose hash matches the pair the
 entry holds now (`memory.MatchingDecisions`), so an entry written under
 another pair's id inherits none of that pair's decisions. Lookups attach no
@@ -80,7 +83,12 @@ server's own record.
 
 Server promotion (`PromoteDecisionsToMemory`) records an approval or a
 rejection once its revision matches the stored translation, before it promotes
-or evicts the pair. The local absorber records no history: a local project's
+or evicts the pair. It takes the ledger's record after the write, and the
+row's time is the record's `VerdictAt`, or the server's clock when the ledger
+holds none; the time a payload claims is never stored. The push's review gate
+gives a re-sent verdict the ledger's decider, time, note, reasons and agent
+host (`withLedgerAttribution`), and the push passes `RecordHistoryFor` with
+the verdicts it gave, so a re-sent one promotes without a history row. The local absorber records no history: a local project's
 decisions are already in its own decision record.
 
 **Copies.** The in-memory store takes ownership of an entry when you write it,

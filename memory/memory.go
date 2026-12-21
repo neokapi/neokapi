@@ -215,13 +215,14 @@ type Decision struct {
 }
 
 // PairHash identifies a translation pair by its content: the two locales and
-// the text of the source and the target, as the content-derived entry id is
-// derived. A decision carries it so that it can only ever describe the pair it
-// judged.
+// the full run content of the source and the target, in the canonical form a
+// revision is taken over (model.CanonicalRunsJSON). An inline code's data and
+// every plural or select branch count, so a decision carries a hash that only
+// ever describes the pair it judged.
 func PairHash(sourceLocale, targetLocale model.LocaleID, source, target []model.Run) string {
 	sum := sha256.Sum256([]byte(partjoin.NUL(
 		string(model.NormalizeLocale(sourceLocale)), string(model.NormalizeLocale(targetLocale)),
-		model.RunsText(source), model.RunsText(target))))
+		string(model.CanonicalRunsJSON(source)), string(model.CanonicalRunsJSON(target)))))
 	return hex.EncodeToString(sum[:])
 }
 

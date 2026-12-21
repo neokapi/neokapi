@@ -64,7 +64,12 @@ func PromoteDecisionsToMemory(
 	projectID, stream string,
 	sourceLocale model.LocaleID,
 	decisions []venue.UnitDecision,
+	opts ...PromoteOption,
 ) (promoted, evicted int) {
+	var cfg promoteConfig
+	for _, o := range opts {
+		o(&cfg)
+	}
 	if tm == nil || cs == nil || sourceLocale.IsEmpty() || len(decisions) == 0 {
 		return 0, 0
 	}
@@ -152,8 +157,10 @@ func PromoteDecisionsToMemory(
 			}
 
 			entryID := memoryEntryID(sourceLocale, variant.Locale, sourceRuns, targetRuns)
-			recordDecision(ctx, tm, entryID, memory.PairHash(sourceLocale, variant.Locale, sourceRuns, targetRuns),
-				projectID, itemName, variant.Locale, d, now)
+			if cfg.recordsHistory(d) {
+				recordDecision(ctx, tm, entryID, memory.PairHash(sourceLocale, variant.Locale, sourceRuns, targetRuns),
+					projectID, itemName, variant.Locale, d, now)
+			}
 			if d.ReviewState == "rejected" {
 				removed := false
 				for _, key := range approvalOriginKeys(d.Unit, variant) {
@@ -243,12 +250,36 @@ func approvalOriginKeys(unit string, edition model.EditionKey) []string {
 	return keys
 }
 
+// PromoteOption adjusts PromoteDecisionsToMemory.
+type PromoteOption func(*promoteConfig)
+
+type promoteConfig struct {
+	history func(venue.UnitDecision) bool
+}
+
+// recordsHistory reports whether d goes into the review history of the pair
+// it judged. Every decision does unless RecordHistoryFor says otherwise.
+func (c promoteConfig) recordsHistory(d venue.UnitDecision) bool {
+	return c.history == nil || c.history(d)
+}
+
+// RecordHistoryFor records in the review history only the decisions keep
+// reports. A push passes the verdicts it gave: one it re-sent is the ledger's
+// record of an earlier decision, already in the history when it was given.
+// The verdicts still promote and evict.
+func RecordHistoryFor(keep func(venue.UnitDecision) bool) PromoteOption {
+	return func(c *promoteConfig) { c.history = keep }
+}
+
 // recordDecision appends d to the review history of the pair entryID names.
 // The history is the record of the verdict, so a failure to write it is
 // logged and does not hold back the promotion or the eviction.
 func recordDecision(ctx context.Context, tm PromotionMemory, entryID, pairHash, projectID, itemName string, locale model.LocaleID, d venue.UnitDecision, now time.Time) {
-	at, err := time.Parse(time.RFC3339, d.DecidedAt)
-	if err != nil {
+	// The time is the venue's: when the ledger recorded the verdict, or now
+	// for a record it holds no time for. A decider's own claim of the time
+	// is never stored.
+	at, err := time.Parse(time.RFC3339Nano, d.VerdictAt)
+	if err != nil || d.VerdictAt == "" {
 		at = now
 	}
 	action := memory.DecisionApproved

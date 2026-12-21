@@ -75,7 +75,11 @@ only the decisions about the pair it holds now. Only the server's review path
 records a decision as its own; a decision carried in by a bundle or a push is
 kept marked as imported, with the decider it claims, and one that names
 another pair than the one written is dropped. A decision delivered
-twice is recorded once. Reading one entry, or every entry for an
+twice is recorded once. The server records a verdict as its decision ledger
+holds it: the time is the one the venue stamped on the verdict, and a push
+that sends again a verdict the ledger already holds changes none of the
+ledger's attribution (decider, time, note, reasons, agent host) and adds no
+history. Reading one entry, or every entry for an
 export, returns its history; a lookup does not. One
 translation is one entry. Each path that learns it adds an origin to that entry instead of a
 second entry. Locales are stored in canonical BCP-47 form, so `nb_NO` and
