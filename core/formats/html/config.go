@@ -8,24 +8,6 @@ import (
 	"github.com/neokapi/neokapi/core/format"
 )
 
-// ElementRule defines how an element should be treated during extraction.
-type ElementRule struct {
-	RuleTypes              []string       // TEXTUNIT, INLINE, EXCLUDE, INCLUDE, ATTRIBUTES_ONLY, PRESERVE_WHITESPACE, GROUP
-	Conditions             []string       // [attr, operator, value] triplet
-	IDAttributes           []string       // attributes used as block name/ID
-	TranslatableAttributes map[string]any // attr name → condition or []condition
-	WritableAttributes     []string       // writable localizable attributes
-	ReadOnlyAttributes     []string       // read-only localizable attributes
-}
-
-// AttributeRule defines how an attribute should be treated during extraction.
-type AttributeRule struct {
-	RuleTypes         []string // ATTRIBUTE_TRANS, ATTRIBUTE_ID, ATTRIBUTE_WRITABLE, ATTRIBUTE_READONLY
-	AllElementsExcept []string // apply to all elements except these
-	OnlyTheseElements []string // apply only to these elements
-	Conditions        []string // [attr, operator, value] triplet
-}
-
 // Config holds configuration for the HTML format.
 type Config struct {
 	// ValidationConfigField carries the reader validation mode (RVM). Zero value
@@ -49,12 +31,6 @@ type Config struct {
 	// IndentString is the per-level indent for pretty-printed semantic output.
 	// Empty → two spaces.
 	IndentString string
-
-	// Elements maps element names to their extraction rules.
-	Elements map[string]*ElementRule
-
-	// Attributes maps attribute names to their extraction rules.
-	Attributes map[string]*AttributeRule
 
 	// UseCodeFinder enables regex-based inline code detection.
 	UseCodeFinder bool
@@ -86,8 +62,6 @@ func (c *Config) Reset() {
 	c.PreserveWhitespace = false
 	c.CompactOutput = false
 	c.IndentString = ""
-	c.Elements = nil
-	c.Attributes = nil
 	c.UseCodeFinder = false
 	c.CodeFinderRules = nil
 	c.disableNonTranslatableContent = false
@@ -151,27 +125,14 @@ func (c *Config) ApplyMap(values map[string]any) error {
 			}
 			c.UseCodeFinder = b
 		case "code_finder_rules":
-			rules, ok := val.([]string)
-			if !ok {
-				return fmt.Errorf("code_finder_rules: expected []string, got %T", val)
+			rules, err := format.CodeFinderRules(key, val)
+			if err != nil {
+				return err
 			}
 			c.CodeFinderRules = rules
-		case "elements":
-			m, ok := val.(map[string]any)
-			if !ok {
-				return fmt.Errorf("elements: expected map[string]any, got %T", val)
-			}
-			if err := c.applyElementRules(m); err != nil {
-				return err
-			}
-		case "attributes":
-			m, ok := val.(map[string]any)
-			if !ok {
-				return fmt.Errorf("attributes: expected map[string]any, got %T", val)
-			}
-			if err := c.applyAttributeRules(m); err != nil {
-				return err
-			}
+		case "elements", "attributes":
+			return fmt.Errorf("%s: the HTML reader does not apply element or attribute rules yet "+
+				"(https://github.com/neokapi/neokapi/issues/4915); remove the key", key)
 		default:
 			// A camelCase spelling of a renamed key fails; any other
 			// unknown key is ignored for forward compatibility.
@@ -195,74 +156,6 @@ func (c *Config) applyParserSettings(m map[string]any) error {
 		default:
 			// Ignore unknown parser settings for forward compatibility
 		}
-	}
-	return nil
-}
-
-func (c *Config) applyElementRules(m map[string]any) error {
-	if c.Elements == nil {
-		c.Elements = make(map[string]*ElementRule)
-	}
-	for name, ruleVal := range m {
-		ruleMap, ok := ruleVal.(map[string]any)
-		if !ok {
-			continue
-		}
-		rule := &ElementRule{}
-		if rt, ok := ruleMap["rule_types"].([]string); ok {
-			rule.RuleTypes = rt
-		}
-		if cond, ok := ruleMap["conditions"].([]string); ok {
-			rule.Conditions = cond
-		}
-		if ids, ok := ruleMap["id_attributes"].([]string); ok {
-			rule.IDAttributes = ids
-		}
-		if ta, ok := ruleMap["translatable_attributes"]; ok {
-			switch v := ta.(type) {
-			case []string:
-				rule.TranslatableAttributes = make(map[string]any)
-				for _, a := range v {
-					rule.TranslatableAttributes[a] = nil
-				}
-			case map[string]any:
-				rule.TranslatableAttributes = v
-			}
-		}
-		if wa, ok := ruleMap["writable_localizable_attributes"].([]string); ok {
-			rule.WritableAttributes = wa
-		}
-		if ra, ok := ruleMap["read_only_localizable_attributes"].([]string); ok {
-			rule.ReadOnlyAttributes = ra
-		}
-		c.Elements[name] = rule
-	}
-	return nil
-}
-
-func (c *Config) applyAttributeRules(m map[string]any) error {
-	if c.Attributes == nil {
-		c.Attributes = make(map[string]*AttributeRule)
-	}
-	for name, ruleVal := range m {
-		ruleMap, ok := ruleVal.(map[string]any)
-		if !ok {
-			continue
-		}
-		rule := &AttributeRule{}
-		if rt, ok := ruleMap["rule_types"].([]string); ok {
-			rule.RuleTypes = rt
-		}
-		if exc, ok := ruleMap["all_elements_except"].([]string); ok {
-			rule.AllElementsExcept = exc
-		}
-		if only, ok := ruleMap["only_these_elements"].([]string); ok {
-			rule.OnlyTheseElements = only
-		}
-		if cond, ok := ruleMap["conditions"].([]string); ok {
-			rule.Conditions = cond
-		}
-		c.Attributes[name] = rule
 	}
 	return nil
 }

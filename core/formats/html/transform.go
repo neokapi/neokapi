@@ -7,8 +7,9 @@ import (
 )
 
 // okapiHTMLTransformer converts OkfHtmlFilterConfig specs to HtmlFormatConfig.
-// It keeps shared parameters (parser, elements, attributes, codeFinder) and
-// drops okapi-only parameters that have no native equivalent.
+// It keeps shared parameters (parser, codeFinder) and drops parameters the
+// native reader does not apply: the okapi-only ones, and the element and
+// attribute rules (https://github.com/neokapi/neokapi/issues/4915).
 type okapiHTMLTransformer struct{}
 
 func (okapiHTMLTransformer) Transform(spec map[string]any) (map[string]any, error) {
@@ -40,10 +41,10 @@ func (okapiHTMLTransformer) Transform(spec map[string]any) (map[string]any, erro
 				result[coreschema.SnakeCase(key)] = cleaned
 			}
 
-		// Element and attribute rules: one rule map per name, whose
-		// keys (ruleTypes, idAttributes, ...) are spelled in snake_case.
+		// Element and attribute rules: the native reader does not apply
+		// them yet, and its config refuses them.
 		case "elements", "attributes":
-			result[key] = snakeCaseRules(val)
+			continue
 
 		// Shared params — keep as-is
 		default:
@@ -52,25 +53,6 @@ func (okapiHTMLTransformer) Transform(spec map[string]any) (map[string]any, erro
 	}
 
 	return result, nil
-}
-
-// snakeCaseRules spells the keys of each rule map in an Okapi elements or
-// attributes section in snake_case, leaving the element and attribute names
-// that key the section as they are.
-func snakeCaseRules(val any) any {
-	rules, ok := val.(map[string]any)
-	if !ok {
-		return val
-	}
-	out := make(map[string]any, len(rules))
-	for name, rule := range rules {
-		if m, ok := rule.(map[string]any); ok {
-			out[name] = coreschema.SnakeCaseKeys(m)
-			continue
-		}
-		out[name] = rule
-	}
-	return out
 }
 
 func init() {

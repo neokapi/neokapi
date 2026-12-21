@@ -25,8 +25,6 @@ func TestSchemaMatchesApplyMap(t *testing.T) {
 		"extract_non_translatable_content": true,
 		"use_code_finder":                  true,
 		"code_finder_rules":                true,
-		"elements":                         true,
-		"attributes":                       true,
 	}
 
 	// Build flat properties the same way SchemaRegistry.RegisterSchema does.

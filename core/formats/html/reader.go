@@ -964,6 +964,7 @@ func hasDescendantTranslateYes(n *html.Node) bool {
 
 func (r *Reader) emit(ctx context.Context, ch chan<- model.PartResult, part *model.Part) bool {
 	if b, ok := part.Resource.(*model.Block); ok && part.Type == model.PartBlock {
+		r.findCodes(b)
 		markSpanFacts(b)
 	}
 	select {
