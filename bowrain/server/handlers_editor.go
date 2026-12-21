@@ -1435,6 +1435,8 @@ func (s *Server) HandleSaveProviderConfig(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, fmt.Errorf("save provider config: %w", err))
 	}
+	// Work held on the workspace's provider waits for exactly this.
+	s.releaseProviderHolds(c.Request().Context(), wsID)
 	return c.JSON(http.StatusCreated, providerStoreToResponse(saved))
 }
 
@@ -1488,6 +1490,8 @@ func (s *Server) HandleDeleteProviderConfig(c *echo.Context) error {
 	if err := s.ProviderStore.Delete(c.Request().Context(), wsID, c.Param("id")); err != nil {
 		return notFoundOr(c, err, "provider", bstore.ErrProviderConfigNotFound)
 	}
+	// Without the config the work drafts on the platform's provider.
+	s.releaseProviderHolds(c.Request().Context(), wsID)
 	return c.NoContent(http.StatusNoContent)
 }
 

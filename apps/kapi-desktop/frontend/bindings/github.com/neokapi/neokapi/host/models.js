@@ -5835,7 +5835,8 @@ export class ServerStream {
         if (/** @type {any} */(false)) {
             /**
              * HoldReason is why a held stream holds work: ai_unavailable,
-             * needs_credits, quota_exceeded or source_not_ready.
+             * needs_credits, quota_exceeded, provider_quota, needs_ai_key or
+             * source_not_ready.
              * @member
              * @type {string | undefined}
              */
