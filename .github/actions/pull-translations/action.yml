@@ -61,8 +61,8 @@ runs:
       continue-on-error: true
       uses: neokapi/setup-kapi@v1
       with:
-        version: 1.5.0-rc9
-        plugins: bowrain@1.5.0-rc9
+        version: 1.5.0-rc10
+        plugins: bowrain@1.5.0-rc10
         auth-token: ${{ env.KAPI_SERVER_TOKEN }}
         # setup-kapi saves the parse cache on whatever ref runs it, and only
         # main may save a cache, so the pull parses without one.
