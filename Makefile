@@ -539,12 +539,15 @@ else
 endif
 
 # SHARD splits the CI run. The host package holds most of this target's time
-# and Go runs one package's tests one after another, so a pull request runs it
-# as shards side by side: SHARD=i/n runs one share of the host package's tests
-# (scripts/go-test-shard.sh), SHARD=rest runs every other host package and the
-# cli module, and the default runs everything in one go, with coverage, as a
-# push to main does.
+# and Go runs one package's tests one after another, so CI runs it as shards
+# side by side: SHARD=i/n runs one share of the host package's tests
+# (scripts/go-test-shard.sh), and SHARD=rest runs every other host package and
+# the cli module. A package's tests share Go's 10-minute limit, and a push to
+# main runs them under -race, so a push shards as a pull request does; each
+# shard then writes its own coverage file. The default runs everything in one
+# go, as a local run does.
 SHARD ?= all
+SHARD_NAME = $(subst /,-of-,$(SHARD))
 HOST_PACKAGE := github.com/neokapi/neokapi/host
 
 test-cli: i18n-catalogs ## Run host + cli module tests only
@@ -556,11 +559,11 @@ ifeq ($(SHARD),all)
 else ifeq ($(SHARD),rest)
 	cd host && packages="$$($(GO) list ./...)" && \
 		packages="$$(printf '%s\n' "$$packages" | grep -vx '$(HOST_PACKAGE)')" && \
-		$(GOTEST_BASE) -json $$packages > ../test-results-cli.json
-	cd cli && $(GOTEST_BASE) -json ./... >> ../test-results-cli.json
+		$(GOTEST_BASE) $(call cov,../$(COVER_DIR)/host-rest.out) -json $$packages > ../test-results-cli.json
+	cd cli && $(GOTEST_BASE) $(call cov,../$(COVER_DIR)/cli.out) -json ./... >> ../test-results-cli.json
 else
 	cd host && flags="$$(../scripts/go-test-shard.sh . $(SHARD))" && \
-		$(GOTEST_BASE) -json $$flags . > ../test-results-cli.json
+		$(GOTEST_BASE) $(call cov,../$(COVER_DIR)/host-$(SHARD_NAME).out) -json $$flags . > ../test-results-cli.json
 endif
 else
 	cd host && $(GOTEST_BASE) ./... -count=1
