@@ -18,7 +18,7 @@
 # .github/workflows/release.yml):
 #   bins/<arch>/kapi                                  amd64 + arm64
 #   plugins/<arch>/bowrain/{kapi-bowrain,manifest.json}
-FROM ubuntu:24.04@sha256:b70dd3c4c01054b2d52f59986b17a9b070612a0a8eee1bc8a8dde885bd120e18 AS kapi
+FROM ubuntu:24.10@sha256:cdf755952ed117f6126ff4e65810bf93767d4c38f5c7185b50ec1f1078b464cc AS kapi
 # git: CI jobs commit produced translations back to the repo.
 # ca-certificates: TLS to AI/MT providers and the Bowrain server.
 # jq + curl: CI components parse `kapi --json` output and call the forge API
