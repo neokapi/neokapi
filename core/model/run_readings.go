@@ -129,6 +129,8 @@ func readWith(runs []Run, choose map[int]string) FormReading {
 			start := buf.Len()
 			buf.WriteString(RunsText(branchRuns(r, key)))
 			reading.segs = append(reading.segs, readingSeg{start: start, end: buf.Len(), run: i, choice: &c})
+		case RunKindPh, RunKindPcOpen, RunKindPcClose, RunKindSub:
+			// A code is no text in a reading.
 		}
 	}
 	reading.Text = buf.String()
@@ -150,8 +152,8 @@ func branchKeys(r Run) (def string, keys []string, sel bool, pivot string) {
 			keys = append(keys, k)
 		}
 		sel, pivot = true, r.Select.Pivot
-	default:
-		return "", nil, false, ""
+	case RunKindText, RunKindPh, RunKindPcOpen, RunKindPcClose, RunKindSub:
+		return "", nil, false, "" // no forms
 	}
 	slices.Sort(keys)
 	if slices.Contains(keys, string(PluralOther)) {

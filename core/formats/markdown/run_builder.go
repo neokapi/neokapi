@@ -154,8 +154,8 @@ func markupOnly(runs []model.Run) bool {
 				return false
 			}
 			sawPlaceholder = true
-		default:
-			return false
+		case model.RunKindPcOpen, model.RunKindPcClose, model.RunKindSub, model.RunKindPlural, model.RunKindSelect:
+			return false // a paired code, a sub-block or a form is content a target can fill
 		}
 	}
 	return sawPlaceholder

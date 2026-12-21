@@ -578,6 +578,9 @@ func RenderRunsWith(b *strings.Builder, runs []Run, with *RunRenderer) {
 			if with != nil && with.Code != nil {
 				with.Code(r)
 			}
+		case RunKindText, RunKindPlural, RunKindSelect:
+			// Not a code. The codes inside a plural or select reach Code
+			// from the walk into the form written.
 		}
 		switch kind {
 		case RunKindText:
@@ -615,6 +618,9 @@ func flattenRunsTo(buf *strings.Builder, runs []Run) {
 			buf.WriteByte('[')
 			buf.WriteString(r.Sub.Equiv)
 			buf.WriteByte(']')
+		case RunKindPcOpen, RunKindPcClose:
+			// A paired code contributes the text between its ends, which
+			// the walk writes as text runs.
 		case RunKindPlural:
 			flattenRunsTo(buf, r.Plural.DefaultForm())
 		case RunKindSelect:
@@ -704,6 +710,9 @@ func runsTextOf(buf *strings.Builder, runs []Run, refs bool) {
 			if chars, ok := CharacterReference(r.Ph); ok {
 				buf.WriteString(chars)
 			}
+		case RunKindPcOpen, RunKindPcClose, RunKindSub:
+			// RunsText is the text runs alone: a code contributes nothing.
+			// RenderRunsWithData writes the codes.
 		case RunKindPlural:
 			runsTextOf(buf, r.Plural.DefaultForm(), refs)
 		case RunKindSelect:

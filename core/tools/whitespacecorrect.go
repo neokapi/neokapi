@@ -166,7 +166,7 @@ func mapTextRuns(runs []model.Run, fn func(string) string) []model.Run {
 	for i, r := range runs {
 		switch r.Kind() {
 		case model.RunKindText:
-			out[i] = model.TextR(fn(r.Text.Text))
+			out[i] = withText(r, fn(r.Text.Text))
 		case model.RunKindPlural:
 			forms := make(map[model.PluralForm][]model.Run, len(r.Plural.Forms))
 			for f, form := range r.Plural.Forms {
@@ -183,8 +183,8 @@ func mapTextRuns(runs []model.Run, fn func(string) string) []model.Run {
 			s := *r.Select
 			s.Cases = cases
 			out[i] = model.Run{Select: &s}
-		default:
-			out[i] = r
+		case model.RunKindPh, model.RunKindPcOpen, model.RunKindPcClose, model.RunKindSub:
+			out[i] = r // a code is copied through untouched
 		}
 	}
 	return out
@@ -207,7 +207,7 @@ func textRunScan(runs []model.Run, newState func() func(string) string) []model.
 	for i, r := range runs {
 		switch r.Kind() {
 		case model.RunKindText:
-			out[i] = model.TextR(fn(r.Text.Text))
+			out[i] = withText(r, fn(r.Text.Text))
 		case model.RunKindPlural:
 			forms := make(map[model.PluralForm][]model.Run, len(r.Plural.Forms))
 			for f, form := range r.Plural.Forms {
@@ -226,12 +226,20 @@ func textRunScan(runs []model.Run, newState func() func(string) string) []model.
 			s.Cases = cases
 			out[i] = model.Run{Select: &s}
 			fn = newState()
-		default:
+		case model.RunKindPh, model.RunKindPcOpen, model.RunKindPcClose, model.RunKindSub:
 			out[i] = r
 			fn = newState() // an inline code is a boundary: start a fresh stretch
 		}
 	}
 	return out
+}
+
+// withText is the text run r with its text replaced, keeping what else the
+// run says about the text, such as NoTranslate.
+func withText(r model.Run, text string) model.Run {
+	t := *r.Text
+	t.Text = text
+	return model.Run{Text: &t}
 }
 
 // remove_zero_width_chars strips zero-width Unicode characters from text.
