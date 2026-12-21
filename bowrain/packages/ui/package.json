@@ -20,8 +20,8 @@
     "fmt": "vp fmt"
   },
   "dependencies": {
-    "@assistant-ui/react": "^0.15.40",
-    "@assistant-ui/react-markdown": "^0.14.27",
+    "@assistant-ui/react": "^0.15.41",
+    "@assistant-ui/react-markdown": "^0.14.28",
     "@fontsource-variable/geist": "^5.3.1",
     "@neokapi/bowrain-client": "*",
     "@neokapi/concept-ui": "*",
