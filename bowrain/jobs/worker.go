@@ -587,26 +587,6 @@ func processJobWithDeps(ctx context.Context, deps *WorkerDeps, jobID string) err
 	// this one ran waited; it starts once this one has ended.
 	defer enqueueQueuedDraftSiblings(context.WithoutCancel(ctx), deps, job)
 
-	// Check the monthly token quota before starting. This is the internal abuse
-	// cap (see jobs.QuotaStore), a hard ceiling to bound runaway usage, not the
-	// user-facing credit ledger (bowrain/billing). It applies to platform and BYO
-	// jobs alike; credit deduction (below, per chunk) is platform-only. A job on
-	// a provider that costs nothing is not refused.
-	if deps.QuotaStore != nil && jobProviderMetered(ctx, deps, job) {
-		remaining, err := deps.QuotaStore.CheckQuota(ctx, job.WorkspaceSlug)
-		if err != nil {
-			slog.WarnContext(ctx, "quota check failed", "workspace", job.WorkspaceSlug, "error", err)
-		} else if remaining <= 0 {
-			// The limit is the workspace's budget, so the failure carries its
-			// class: nothing downstream reads it as the work's own.
-			if cerr := deps.JobStore.SetErrorClass(ctx, jobID, string(resilience.FailureUsageLimit), false); cerr != nil {
-				slog.WarnContext(ctx, "recording the failure's class failed", "job_id", jobID, "error", cerr)
-			}
-			_, _ = deps.JobStore.FailJob(ctx, jobID, epoch, "workspace AI quota exceeded")
-			return fmt.Errorf("workspace %s quota exceeded: %w", job.WorkspaceSlug, resilience.ErrUsageLimit)
-		}
-	}
-
 	emitLog(deps, job.StepID, "info",
 		fmt.Sprintf("Translating %s for %s", job.ItemName, job.TargetLocale),
 		map[string]string{"item": job.ItemName, "locale": job.TargetLocale, "model": job.Model})
@@ -637,6 +617,15 @@ func processJobWithDeps(ctx context.Context, deps *WorkerDeps, jobID string) err
 		}
 		if skip, ok := errors.AsType[*skippedInBatch](err); ok {
 			return stopSkippedInBatch(ctx, deps, job, epoch, skip)
+		}
+		if errors.Is(err, errOverUsageLimit) {
+			// The limit is the workspace's budget, so the failure carries its
+			// class: nothing downstream reads it as the work's own.
+			if cerr := deps.JobStore.SetErrorClass(ctx, jobID, string(resilience.FailureUsageLimit), false); cerr != nil {
+				slog.WarnContext(ctx, "recording the failure's class failed", "job_id", jobID, "error", cerr)
+			}
+			_, _ = deps.JobStore.FailJob(ctx, jobID, epoch, "workspace AI quota exceeded")
+			return fmt.Errorf("workspace %s quota exceeded: %w", job.WorkspaceSlug, resilience.ErrUsageLimit)
 		}
 		// Whose the failure is, decided here from the error's types while
 		// they are still in hand, and written before any write below can make
@@ -923,16 +912,18 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 
 	// An overlay (#4487) whose drafting is off recycles from content memory
 	// and drafts nothing: no AI provider is called for it, whatever queued
-	// the job. Its recycling is no draft attempt.
+	// the job. Its recycling is no draft attempt. A recycle-only job, queued
+	// while an AI budget gate refused drafting, is handled the same way.
 	overlay, err := DraftsNothing(ctx, deps.ContentStore, job.ProjectID, jobStream)
 	if err != nil {
 		return fmt.Errorf("read the job's stream: %w", err)
 	}
+	recycleOnly := overlay || job.RecycleOnly
 
 	// An item and language whose drafts kept leaving it owing work is left to
 	// a person: this job drafts nothing. Otherwise the job is one attempt,
 	// recorded when it has drafted (attempt.finish).
-	attempt := beginDraftAttempt(deps, job, jobStream, scope, scoped && !overlay, len(owed))
+	attempt := beginDraftAttempt(deps, job, jobStream, scope, scoped && !recycleOnly, len(owed))
 	if attempt.needsPerson {
 		emitLog(deps, job.StepID, "info",
 			"This file is left for a person to translate in this language, so no draft was made.",
@@ -1024,18 +1015,38 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 		}
 	}
 
-	// An overlay's job ends with its recycling: what content memory did not
-	// cover stays untranslated, and no provider is called.
-	if overlay {
+	// An overlay's job, and a recycle-only one, ends with its recycling: what
+	// content memory did not cover stays untranslated, and no provider is
+	// called. The job's total_blocks, recorded before recycling, less its
+	// via_memory is what memory could not answer.
+	if recycleOnly {
 		if err := deps.JobStore.UpdateJobMemorySplit(ctx, job.ID, epoch, memoryFilled, 0); err != nil {
 			slog.WarnContext(ctx, "record content memory/AI split failed", "job_id", job.ID, "error", err)
 		}
 		if totalBlocks > 0 {
+			why := "this stream is an overlay whose drafting is off"
+			if !overlay {
+				why = "drafting waits for the workspace's AI budget"
+			}
 			emitLog(deps, job.StepID, "info",
-				fmt.Sprintf("%d block(s) are left untranslated: this stream is an overlay whose drafting is off.", totalBlocks),
+				fmt.Sprintf("%d block(s) are left untranslated: %s.", totalBlocks, why),
 				map[string]string{"item": job.ItemName, "locale": job.TargetLocale, "untranslated": strconv.Itoa(totalBlocks)})
 		}
 		return nil
+	}
+
+	// The monthly token quota is checked once content memory has recycled
+	// what it holds, so a workspace over its limit still receives that. This
+	// is the internal abuse cap (see jobs.QuotaStore), a hard ceiling to bound
+	// runaway usage, not the user-facing credit ledger (bowrain/billing). It
+	// applies to platform and BYO jobs alike; credit deduction (below, per
+	// chunk) is platform-only. A job on a provider that costs nothing is not
+	// refused.
+	if totalBlocks > 0 && overUsageLimit(ctx, deps, job) {
+		if err := deps.JobStore.UpdateJobMemorySplit(ctx, job.ID, epoch, memoryFilled, 0); err != nil {
+			slog.WarnContext(ctx, "record content memory/AI split failed", "job_id", job.ID, "error", err)
+		}
+		return errOverUsageLimit
 	}
 
 	// Another job of the batch was refused for a reason this job would meet
@@ -1793,4 +1804,24 @@ func checkChunkCredits(ctx context.Context, deps *WorkerDeps, job *TranslationJo
 		return resilience.ErrNeedsCredits
 	}
 	return nil
+}
+
+// errOverUsageLimit is what executeTranslationWithDeps returns for a job that
+// recycled what content memory holds and stopped before its AI step because
+// the workspace is over its monthly AI usage limit.
+var errOverUsageLimit = errors.New("over the workspace's AI usage limit")
+
+// overUsageLimit reports whether the job's workspace has used its monthly AI
+// token quota, for a job on a provider that costs something. A check that
+// fails lets the job through.
+func overUsageLimit(ctx context.Context, deps *WorkerDeps, job *TranslationJob) bool {
+	if deps.QuotaStore == nil || !jobProviderMetered(ctx, deps, job) {
+		return false
+	}
+	remaining, err := deps.QuotaStore.CheckQuota(ctx, job.WorkspaceSlug)
+	if err != nil {
+		slog.WarnContext(ctx, "quota check failed", "workspace", job.WorkspaceSlug, "error", err)
+		return false
+	}
+	return remaining <= 0
 }

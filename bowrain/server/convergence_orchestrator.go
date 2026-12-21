@@ -1400,13 +1400,28 @@ func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) f
 
 		pushID := id.New()
 		// A gate that refuses (credits, the monthly AI quota, the platform's
-		// AI outage) returns a hold: the items are held in the needs-work set
-		// with its reason, nothing is queued, and driveWith parks the run with
-		// the reason as its stall_reason (theme C). Work so far is untouched.
+		// AI outage) returns a hold. Content memory first answers what it can,
+		// with no AI spend (recycleBeforeHold); the items it did not finish
+		// are held in the needs-work set with the gate's reason, and driveWith
+		// parks the run with the reason as its stall_reason (theme C). When
+		// memory finished every item there is nothing to hold, and the loop
+		// derives again. Work so far is untouched.
 		jobIDs, err := s.createTranslationJobs(ctx, proj, runStream(stream), itemNames, []string{locale}, pushID, o.workspaceSlug(ctx, proj), "")
 		var hold *stallError
 		if errors.As(err, &hold) && hold.hold {
+			var recycled convergence.PassProduction
+			if recyclesBeforeHold(hold.reason) {
+				var rerr error
+				recycled, itemNames, rerr = o.recycleBeforeHold(ctx, proj, stream, locale, itemNames, pass, emit)
+				if rerr != nil {
+					return recycled, rerr
+				}
+				if len(itemNames) == 0 {
+					return recycled, nil
+				}
+			}
 			o.holdWork(ctx, projectID, stream, locale, itemNames, hold.reason)
+			return recycled, err
 		}
 		if err != nil {
 			return convergence.PassProduction{}, err
@@ -1482,7 +1497,7 @@ func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) f
 			// what content memory holds and stops before its AI step, so the
 			// service is not asked again (jobs.refusedInBatch).
 			if stop := aiOutageStop(jobList); stop != nil {
-				o.holdWork(ctx, projectID, stream, locale, itemNames, stop.reason)
+				o.holdWork(ctx, projectID, stream, locale, stillOwing(jobList, itemNames), stop.reason)
 				return split, stop
 			}
 			if inProgress == 0 {

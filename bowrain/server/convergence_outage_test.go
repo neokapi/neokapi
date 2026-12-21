@@ -549,8 +549,8 @@ func TestAIOutage_HoldThenReleaseWithoutDoubleWork(t *testing.T) {
 	assert.Equal(t, resilience.ReasonAIUnavailable, r1.Error)
 	assert.Equal(t, 3, h.frenchTargets(p1, "Alpha"), "work done before the outage is kept")
 	assert.Zero(t, h.frenchTargets(p1, "Bravo"))
-	assert.ElementsMatch(t, []string{"a.json/fr", "b.json/fr"}, h.held(p1, StallAIUnavailable),
-		"the items the run was drafting are held")
+	assert.Equal(t, []string{"b.json/fr"}, h.held(p1, StallAIUnavailable),
+		"the item the run did not finish is held, and the finished one is not")
 
 	open, err := h.outage.Open(ctx)
 	require.NoError(t, err)
@@ -577,7 +577,9 @@ func TestAIOutage_HoldThenReleaseWithoutDoubleWork(t *testing.T) {
 	pushJobs, err := h.jobs.ListJobs(ctx, "_anon", 100)
 	require.NoError(t, err)
 	for _, j := range pushJobs {
-		assert.NotEqual(t, p2, j.ProjectID, "the held run queued no job")
+		if j.ProjectID == p2 {
+			assert.True(t, j.RecycleOnly, "the held run queued only jobs that recycle from content memory")
+		}
 		if j.Status == jobs.StatusFailed {
 			assert.Equal(t, string(resilience.FailurePlatformAI), j.ErrorClass, "a job that met the outage carries its class")
 			assert.Equal(t, "b.json", j.ItemName, "only the job that reached the service failed")

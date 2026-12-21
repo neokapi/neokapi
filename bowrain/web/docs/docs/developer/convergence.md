@@ -53,11 +53,20 @@ behind, up to date.
 ## Holds and releases {#holds-and-releases}
 
 When a gate refuses to queue a draft, the run holds the rows it would have
-drafted with a `hold_reason`, queues nothing and parks
-(`convergence_holds.go`). A held row starts no run. A job that fails on an
-account during the run holds the run's work the same way (`aiOutageStop`):
-its class and quota flag pick the reason, and the push's queued jobs stop
-before their AI step.
+drafted with a `hold_reason` and parks (`convergence_holds.go`). A held row
+starts no run. A job that fails on an account during the run holds the run's
+work the same way (`aiOutageStop`): its class and quota flag pick the reason,
+and the push's queued jobs stop before their AI step.
+
+For the budget reasons (`ai_unavailable`, `needs_credits`, `quota_exceeded`,
+`provider_quota`), content memory answers first. A refused gate queues
+recycle-only jobs (`translation_jobs.recycle_only`,
+`convergence_recycle_hold.go`), which recycle exact and cosmetic matches,
+call no provider and count no draft attempt. The run holds only the items
+those jobs, or the run's own jobs, did not finish (`stillOwing`). A job read
+as finished either completed with nothing left, or has `via_memory` equal to
+the `total_blocks` it owed. The worker checks the monthly usage limit after
+recycling, so a job over the limit still delivers what content memory holds.
 
 | Hold reason | Gate | Released by |
 | --- | --- | --- |
