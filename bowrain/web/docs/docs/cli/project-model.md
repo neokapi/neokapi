@@ -195,13 +195,15 @@ project (`<server>/<workspace>/<project-id>`). A project has one context, so
 every stream reads the same one.
 
 The sync signs in as the person `kapi auth login` stored, or in CI with
-`KAPI_SERVER_TOKEN` and `KAPI_SERVER_URL` together. The sign-in is sent
-only to the server it was made for: a recipe whose `server.url` points to
-another server is rejected before any request, and so is a CI token with no
-server URL. The
-URL must use `https://`, except for a server on `localhost`. Reading the
-context needs view access to the
-project; sharing changes back needs permission to manage terms.
+`KAPI_SERVER_TOKEN`. The sign-in is sent only to the server it was made
+for: a recipe whose `server.url` points to another server is rejected
+before any request. A CI token is for the server `KAPI_SERVER_URL` names,
+else the machine's configured `server.url`, else
+`https://app.bowrain.cloud`. When `KAPI_SERVER_URL` and `server.url` name
+different servers, kapi refuses to send the token. The URL
+must use `https://`, except for a server on `localhost`. Reading the
+context needs view access to the project; sharing changes back needs
+permission to manage terms.
 `KAPI_SERVER_PROJECT_URL` points the context at another project, as it does for
 `kapi push`. Kapi Desktop calls this location *Managed on Bowrain*.
 

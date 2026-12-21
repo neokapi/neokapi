@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -41,13 +42,20 @@ func countingServer(t *testing.T) (*httptest.Server, *atomic.Int64) {
 // connectedProject writes a project connected to srv and returns its root.
 func connectedProject(t *testing.T, srv *httptest.Server) string {
 	t.Helper()
+	return connectedProjectAt(t, srv.URL+"/acme/proj-1")
+}
+
+// connectedProjectAt writes a project connected to the project URL url and
+// returns its root.
+func connectedProjectAt(t *testing.T, url string) string {
+	t.Helper()
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	require.NoError(t, err)
 	_, err = project.InitProject(t.Context(), root, &project.Recipe{
 		Version:  coreproj.CurrentVersion,
 		Name:     "Connected",
 		Defaults: coreproj.Defaults{SourceLanguage: "en"},
-		Server:   &project.ServerSpec{URL: srv.URL + "/acme/proj-1", Stream: "main"},
+		Server:   &project.ServerSpec{URL: url, Stream: "main"},
 	})
 	require.NoError(t, err)
 	return root
@@ -134,14 +142,25 @@ func TestPluginRoutes_ExplicitProjectWinsOverTheWorkingDirectory(t *testing.T) {
 	isolateKapi(t)
 	automationApp(t)
 	t.Setenv(coreproj.NoProjectEnvVar, "")
-	t.Setenv("KAPI_SERVER_TOKEN", "test-token")
-	t.Setenv("KAPI_SERVER_URL", "")
 	t.Setenv("KAPI_SERVER_CONFIG_DIR", t.TempDir())
 
-	here, hereHits := countingServer(t)
-	there, thereHits := countingServer(t)
-	t.Chdir(connectedProject(t, here))
-	named := connectedProject(t, there)
+	// Both projects sit on the one server the sign-in names, in workspaces
+	// of their own, so the requests say which project a route acted on.
+	var hereHits, thereHits atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.Contains(r.URL.Path, "alpha"):
+			hereHits.Add(1)
+		case strings.Contains(r.URL.Path, "beta"):
+			thereHits.Add(1)
+		}
+		http.Error(w, "unexpected request", http.StatusInternalServerError)
+	}))
+	t.Cleanup(srv.Close)
+	t.Setenv("KAPI_SERVER_TOKEN", "test-token")
+	t.Setenv("KAPI_SERVER_URL", srv.URL)
+	t.Chdir(connectedProjectAt(t, srv.URL+"/alpha/proj-alpha"))
+	named := connectedProjectAt(t, srv.URL+"/beta/proj-beta")
 
 	for _, args := range pluginRoutes {
 		t.Run(args[0]+" "+args[len(args)-1], func(t *testing.T) {

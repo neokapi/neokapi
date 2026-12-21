@@ -8,9 +8,12 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/neokapi/neokapi/core/keychain"
+	"github.com/spf13/viper"
 
 	"github.com/neokapi/neokapi/core/dataroot"
+	"github.com/neokapi/neokapi/core/keychain"
+	coreproj "github.com/neokapi/neokapi/core/project"
+	hostconfig "github.com/neokapi/neokapi/host/config"
 )
 
 // keyringService is the OS keychain service identifier shared with the
@@ -61,8 +64,9 @@ const (
 	ConfigDirEnvVar = "KAPI_SERVER_CONFIG_DIR"
 	// TokenEnvVar carries an API token. It is read before any stored login.
 	TokenEnvVar = "KAPI_SERVER_TOKEN"
-	// ServerURLEnvVar names the server: the one TokenEnvVar signs in to, and
-	// the per-machine default a command that contacts a server falls back to.
+	// ServerURLEnvVar names the server: the one TokenEnvVar signs in to
+	// (DefaultServerURL when unset), and the per-machine default a command
+	// that contacts a server falls back to.
 	ServerURLEnvVar = "KAPI_SERVER_URL"
 )
 
@@ -109,14 +113,20 @@ func SaveAuth(a StoredAuth) error {
 
 // LoadAuth returns auth credentials. Resolution order:
 //
-//  1. KAPI_SERVER_TOKEN env var (CI/CD bypass, pairs with KAPI_SERVER_URL).
+//  1. KAPI_SERVER_TOKEN env var (CI/CD bypass). The token signs in to the
+//     server KAPI_SERVER_URL names, else the per-machine server.url, else
+//     DefaultServerURL (envTokenServer). Requests carry it to that server
+//     only (SignInFor).
 //  2. Metadata file + tokens from the OS keychain.
 func LoadAuth() (*StoredAuth, error) {
 	if token := os.Getenv(TokenEnvVar); token != "" {
+		server, err := envTokenServer()
+		if err != nil {
+			return nil, err
+		}
 		return &StoredAuth{
-			// Empty when unset: project commands then trust the recipe's
-			// server. Normalized so the landing host resolves to the app host.
-			ServerURL:   NormalizeServerURL(os.Getenv(ServerURLEnvVar)),
+			// Normalized so the landing host resolves to the app host.
+			ServerURL:   NormalizeServerURL(server),
 			AccessToken: token,
 		}, nil
 	}
@@ -181,4 +191,47 @@ func StoredSignIn() (serverURL string, user StoredUser, ok bool) {
 		return "", StoredUser{}, false
 	}
 	return NormalizeServerURL(a.ServerURL), a.User, true
+}
+
+// ErrServerURLConflict is LoadAuth's answer for a CI token when
+// KAPI_SERVER_URL and the per-machine server.url name different servers.
+var ErrServerURLConflict = errors.New("the CI token's server is in doubt")
+
+// envTokenServer is the server KAPI_SERVER_TOKEN signs in to: the one
+// KAPI_SERVER_URL names, else the per-machine server.url, else
+// DefaultServerURL. A KAPI_SERVER_URL that names another server than the
+// per-machine server.url is refused, naming both, because either could be
+// the one the token was minted for.
+func envTokenServer() (string, error) {
+	env := NormalizeServerURL(os.Getenv(ServerURLEnvVar))
+	configured := configuredServerURL()
+	switch {
+	case env != "" && configured != "" && env != configured:
+		return "", fmt.Errorf("%w: %s names %s but the per-machine server.url is %s: set one server, so the token goes only to the server it was made for",
+			ErrServerURLConflict, ServerURLEnvVar, env, configured)
+	case env != "":
+		return env, nil
+	case configured != "":
+		return configured, nil
+	}
+	return DefaultServerURL, nil
+}
+
+// configuredServerURL is the server.url of the per-machine configuration
+// files, the server client's own (ConfigApp) before the shared kapi file, as
+// the CLI reads them, reduced to the server's origin. The environment is not
+// read: KAPI_SERVER_URL is compared with it, not merged into it.
+func configuredServerURL() string {
+	for _, path := range []string{hostconfig.GlobalConfigFilePath(ConfigApp), hostconfig.GlobalConfigFilePath()} {
+		v := viper.New()
+		v.SetConfigFile(path)
+		v.SetConfigType("yaml")
+		if v.ReadInConfig() != nil {
+			continue
+		}
+		if u := v.GetString("server.url"); u != "" {
+			return NormalizeServerURL(coreproj.ParseVenueURL(u).Server)
+		}
+	}
+	return ""
 }

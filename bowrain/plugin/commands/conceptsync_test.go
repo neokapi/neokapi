@@ -448,6 +448,7 @@ func TestConceptPull_BaselineSurvivesConnectorCloseThenPushReadsIt(t *testing.T)
 	})
 
 	srv, _ := conceptSyncServer(t)
+	t.Setenv("KAPI_SERVER_URL", srv.URL)
 
 	root := t.TempDir()
 	reg := registry.NewFormatRegistry()

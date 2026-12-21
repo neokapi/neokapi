@@ -224,12 +224,12 @@ func NewSourceConnectorOnStream(ctx context.Context, app *host.App, project *Pro
 	case cache.ClaimToken != "":
 		client = apiclient.NewClaimTokenClient(serverURL, projectID, cache.ClaimToken)
 	case workspace != "":
-		authInfo, err := config.LoadAuth()
-		if err != nil {
+		authInfo, err := signInFor(serverURL)
+		if errors.Is(err, config.ErrNotSignedIn) {
 			return nil, errors.New("workspace sync requires authentication: run 'kapi auth login'")
 		}
-		if authServer := config.NormalizeServerURL(authInfo.ServerURL); authServer != "" && authServer != serverURL {
-			return nil, fmt.Errorf("auth token is for %s but project points to %s", authServer, serverURL)
+		if err != nil {
+			return nil, err
 		}
 		client = apiclient.NewWorkspaceClient(serverURL, workspace, projectID, authInfo.AccessToken)
 		if authInfo.RefreshToken != "" {
@@ -242,9 +242,12 @@ func NewSourceConnectorOnStream(ctx context.Context, app *host.App, project *Pro
 	default:
 		// No workspace or claim token in config, so try env-based auth (KAPI_SERVER_TOKEN).
 		// This supports CI scenarios where auth is provided via environment variable.
-		authInfo, err := config.LoadAuth()
-		if err != nil {
+		authInfo, err := signInFor(serverURL)
+		if errors.Is(err, config.ErrNotSignedIn) {
 			return nil, errors.New("server config requires either workspace or claim_token, or set KAPI_SERVER_TOKEN")
+		}
+		if err != nil {
+			return nil, err
 		}
 		// Detect claim tokens (clm_ prefix) and route them correctly.
 		if strings.HasPrefix(authInfo.AccessToken, "clm_") {
@@ -277,6 +280,23 @@ func NewSourceConnectorOnStream(ctx context.Context, app *host.App, project *Pro
 		maxBatch:  1000,
 		refsRead:  refs.Clone(),
 	}, nil
+}
+
+// signInFor is the stored sign-in for serverURL (config.SignInFor): the
+// recipe names the server, and anyone can write a recipe, so a token goes
+// only to the server its sign-in names. A sign-in for another server is
+// refused with what to set.
+func signInFor(serverURL string) (*config.StoredAuth, error) {
+	auth, _, err := config.SignInFor(serverURL)
+	if !errors.Is(err, config.ErrNoSignInForServer) {
+		return auth, err
+	}
+	authServer := "another server"
+	if stored, lerr := config.LoadAuth(); lerr == nil && stored != nil {
+		authServer = config.NormalizeServerURL(stored.ServerURL)
+	}
+	return nil, fmt.Errorf("auth token is for %s but project points to %s: run `kapi auth login --server %s` (in CI, set %s beside %s)",
+		authServer, serverURL, serverURL, config.ServerURLEnvVar, config.TokenEnvVar)
 }
 
 // NewBundleConnectorOnStream creates a Connector that pulls from published
