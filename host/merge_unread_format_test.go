@@ -132,3 +132,12 @@ func TestEmptyMergeNoteNamesASourceOnlyProject(t *testing.T) {
 	assert.Equal(t, "The project store holds translations for nb, but none of the 3 file(s) the recipe declares.",
 		emptyMergeNote(materializeScope{Files: 3, Held: []model.LocaleID{"nb"}}, false))
 }
+
+// A locale held in the project store or read from a file reaches the note
+// as plain text on one line.
+func TestEmptyMergeNotePrintsLocalesAsPlainText(t *testing.T) {
+	note := emptyMergeNote(materializeScope{Files: 1, Asked: []model.LocaleID{"nb\x1b[2J", "de\nx"}}, false)
+	assert.NotContains(t, note, "\x1b")
+	assert.NotContains(t, note, "\n")
+	assert.Contains(t, note, "for nb [2J, de x.")
+}

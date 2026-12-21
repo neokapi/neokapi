@@ -324,10 +324,17 @@ func emptyMergeNote(sc materializeScope, pulls bool) string {
 	}
 }
 
+// localeNameLimit bounds a locale printed in a merge note. A real tag is far
+// shorter; the bound keeps a malformed one to one line.
+const localeNameLimit = 64
+
+// joinLocales lists locales for a terminal message. A locale can come from a
+// file or the project store as well as the recipe, so each is printed as plain
+// text on one line.
 func joinLocales(locales []model.LocaleID) string {
 	names := make([]string, len(locales))
 	for i, l := range locales {
-		names[i] = string(l)
+		names[i] = termtext.Plain(string(l), localeNameLimit)
 	}
 	return strings.Join(names, ", ")
 }

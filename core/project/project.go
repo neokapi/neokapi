@@ -33,6 +33,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"unicode"
 
 	"github.com/neokapi/neokapi/core/axis"
 	"github.com/neokapi/neokapi/core/change/filehome"
@@ -1082,10 +1083,6 @@ func (item *ContentItem) ResolvedTargetLanguages(coll *Collection, defaults Defa
 	return normalizeLocales(defaults.TargetLanguages)
 }
 
-// normalizeLocales canonicalizes a declared list, leaving the caller's slice
-// alone. A locale that will not parse is left as written: validateLocales has
-// already refused a recipe holding one, and a lookup that misses is a better
-// answer here than a panic.
 // validateFrozenLanguages refuses a frozen language that is also a target
 // language or the source language, or that is listed twice.
 func (d Defaults) validateFrozenLanguages() error {
@@ -1119,6 +1116,10 @@ func (d Defaults) ResolvedFrozenLanguages() []model.LocaleID {
 	return slices.Compact(out)
 }
 
+// normalizeLocales canonicalizes a declared list, leaving the caller's slice
+// alone. A locale that will not parse is left as written. validateLocales has
+// already refused a recipe holding one. A lookup that misses is a better
+// answer here than a panic.
 func normalizeLocales(in []model.LocaleID) []model.LocaleID {
 	if len(in) == 0 {
 		return in
@@ -1780,16 +1781,6 @@ func (p *KapiProject) validateToolConfigs() error {
 	return nil
 }
 
-// validateLocales rejects a recipe that names something which is not a locale.
-//
-// The recipe is where a locale is written by hand, so it is where a typo is
-// caught. Downstream nothing can tell one apart from a language nobody has
-// translated yet: a target of "engish" produces no files, no memory hits and no
-// findings, and reports as 0% translated exactly as a real locale would.
-//
-// It validates and does not rewrite. What the recipe holds stays what the user
-// wrote, so a later save round-trips their file rather than restyling it;
-// canonicalization happens where a locale becomes internal state instead.
 // validateEngines checks that every engine the recipe names is the built-in
 // one or a plugin the recipe declares. A plugin the recipe leaves out never
 // serves its content, so naming it as the engine would select nothing.
@@ -1814,10 +1805,28 @@ func (p *KapiProject) validateEngines() error {
 	return nil
 }
 
+// validateLocales rejects a recipe that names something which is not a locale.
+//
+// The recipe is where a locale is written by hand, so it is where a typo is
+// caught. Downstream nothing can tell one apart from a language nobody has
+// translated yet: a target of "engish" produces no files, no memory hits and no
+// findings, and reports as 0% translated exactly as a real locale would.
+//
+// It validates and does not rewrite. What the recipe holds stays what the user
+// wrote, so a later save round-trips their file rather than restyling it;
+// canonicalization happens where a locale becomes internal state instead.
+//
+// A locale holds printable characters only. A recipe locale reaches terminal
+// output, and canonicalization strips a codeset or modifier suffix
+// ("en_US.UTF-8", "nb@bokmal") without reading it, so a control character
+// there would otherwise pass.
 func (p *KapiProject) validateLocales() error {
 	check := func(field string, id model.LocaleID) error {
 		if id == "" {
 			return nil
+		}
+		if strings.IndexFunc(string(id), func(r rune) bool { return !unicode.IsPrint(r) }) >= 0 {
+			return fmt.Errorf("%s: invalid locale %q: it holds a control or non-printing character", field, string(id))
 		}
 		if _, err := locale.Canonical(string(id)); err != nil {
 			return fmt.Errorf("%s: %w", field, err)

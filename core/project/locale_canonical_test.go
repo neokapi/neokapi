@@ -132,6 +132,34 @@ defaults:
       tools: {}
 `,
 		},
+		{
+			name:  "escape in a target language",
+			field: "defaults.target_languages[0]",
+			body: `version: v1
+defaults:
+  source_language: en
+  target_languages: ["nb\e[31m"]
+`,
+		},
+		{
+			name:  "control character in a codeset suffix",
+			field: "defaults.target_languages[0]",
+			body: `version: v1
+defaults:
+  source_language: en
+  target_languages: ["en_US.UTF-8\a"]
+`,
+		},
+		{
+			name:  "escape in a modifier suffix",
+			field: "collections[0].source_language",
+			body: `version: v1
+collections:
+  - name: App
+    source_language: "nb@bok\emal"
+    path: app/en.json
+`,
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
