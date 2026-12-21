@@ -115,8 +115,9 @@ describe("feed card sentences", () => {
     expect(parked("quota_exceeded")).toBe(
       "Ada stopped because the workspace reached its monthly AI usage limit",
     );
-    expect(parked("provider_quota_exhausted")).toBe(
-      "Ada stopped because the AI provider's quota ran out",
+    expect(parked("provider_quota")).toBe("Ada stopped because the AI provider's quota ran out");
+    expect(parked("needs_ai_key")).toBe(
+      "Ada stopped because the workspace's AI provider refused the request",
     );
     expect(parked("no_target_locales")).toBe(
       "Ada stopped because the project has no target languages",

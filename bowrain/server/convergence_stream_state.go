@@ -108,7 +108,8 @@ type convergenceStreamView struct {
 	// State is working, held, needs_person, behind or converged.
 	State string `json:"state"`
 	// HoldReason is the reason held longest, on a held stream: one of
-	// ai_unavailable, needs_credits, quota_exceeded, source_not_ready.
+	// ai_unavailable, needs_credits, quota_exceeded, provider_quota,
+	// needs_ai_key, source_not_ready.
 	HoldReason string         `json:"hold_reason,omitempty"`
 	Work       streamWorkView `json:"work"`
 	// Languages is each target language's state when the stream last went

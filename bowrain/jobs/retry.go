@@ -18,7 +18,8 @@ import (
 const QuotaSkipPrefix = "skipped: the AI provider's quota is exhausted"
 
 // refusalSkipPrefix starts the error recorded on a job stopped because the
-// platform's AI service refused another job in its batch.
+// platform's AI service, or the workspace's own provider, refused another job
+// in its batch.
 const refusalSkipPrefix = "skipped: the AI service refused another job in this batch"
 
 // skipPrefix starts the error of every job stopped for another job's refusal.
@@ -43,8 +44,9 @@ func (s *skippedInBatch) Error() string { return s.reason }
 var errSkippedInBatch = errors.New("stopped before drafting: another job of the batch was refused")
 
 // refusedInBatch returns the stop for job when another job of its push has
-// failed on the platform's AI service or on an exhausted provider quota, and
-// nil otherwise. A push is one request's batch, and a job that joins a newer
+// failed on an AI account: the platform's AI service, the workspace's own
+// provider (whose run holds its work on the refusal), or an exhausted
+// provider quota. It returns nil otherwise. A push is one request's batch, and a job that joins a newer
 // request takes that request's push, so a refusal stops only the jobs queued
 // with it. A list that fails stops nothing: the job's own call meets the
 // refusal if it is still there.
@@ -67,8 +69,12 @@ func refusedInBatch(ctx context.Context, store JobStore, job *TranslationJob) *s
 		// Bedrock's tokens-per-day limit, which it sends as a throttle; it
 		// decides no class and no flag.
 		quota := sib.ErrorQuota || resilience.IsQuotaExhausted(errors.New(sib.Error))
-		if !quota && resilience.FailureClass(sib.ErrorClass) != resilience.FailurePlatformAI {
-			continue
+		switch resilience.FailureClass(sib.ErrorClass) {
+		case resilience.FailurePlatformAI, resilience.FailureWorkspaceAI:
+		default:
+			if !quota {
+				continue
+			}
 		}
 		if strings.HasPrefix(sib.Error, skipPrefix) {
 			// Another stopped job: its reason names the refusal already.

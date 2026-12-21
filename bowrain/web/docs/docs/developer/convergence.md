@@ -54,13 +54,18 @@ behind, up to date.
 
 When a gate refuses to queue a draft, the run holds the rows it would have
 drafted with a `hold_reason`, queues nothing and parks
-(`convergence_holds.go`). A held row starts no run.
+(`convergence_holds.go`). A held row starts no run. A job that fails on an
+account during the run holds the run's work the same way (`aiOutageStop`):
+its class and quota flag pick the reason, and the push's queued jobs stop
+before their AI step.
 
 | Hold reason | Gate | Released by |
 | --- | --- | --- |
 | `needs_credits` | The workspace has no spendable credits | A credit change (pack, grant) at once; otherwise a one-minute recheck |
 | `quota_exceeded` | The workspace is over its monthly AI quota | The one-minute recheck, which catches a reset or a raised quota |
 | `ai_unavailable` | The platform's AI key is refused at account level | The outage monitor, when the outage ends |
+| `provider_quota` | The workspace's own provider refused for a used-up quota (a job's `error_quota`) | A saved or removed provider config of the workspace |
+| `needs_ai_key` | The workspace's own provider refused at account level for another reason | A saved or removed provider config of the workspace |
 | `source_not_ready` | The item's source is below `translate_after` | A completed source review or accepted source approval |
 | `drafting_off` | An overlay with drafting off | Turning drafting on |
 
