@@ -132,7 +132,7 @@
   "devDependencies": {
     "@storybook/react-vite": "^11.0.3",
     "@types/node": "^26.6.12",
-    "@types/react": "^19.3.3",
+    "@types/react": "^19.3.4",
     "esbuild": "^0.28.2",
     "react": "^19.3.1",
     "storybook": "^11.0.3",
