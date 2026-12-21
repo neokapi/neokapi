@@ -1644,7 +1644,7 @@ export interface ConvergenceRun {
   /**
    * Machine-readable cause a run did not converge — needs_credits |
    * quota_exceeded | source_not_ready | needs_ai_key | rate_limited | no_progress |
-   * checks_failing | ai_unavailable (epic 019). Empty on a converged run; drives the labeled
+   * checks_failing | ai_unavailable | drive_panicked (epic 019). Empty on a converged run; drives the labeled
    * stall/hold banner and next action.
    */
   stall_reason?: string;

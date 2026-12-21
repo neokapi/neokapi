@@ -121,6 +121,12 @@ A cancel stops the run and changes nothing else. The work the run read stays
 owed, so the stream's next run derives the same items. With `on-push`, the
 server takes the stream again as it would for any owed work.
 
+A run whose loop ends in an internal error stays open, and the server takes
+it again on its next round. After three such attempts in a row on one server,
+the server ends the run as `failed` with the stall reason `drive_panicked`.
+The work marked so far counts as read, so the stream starts no run until new
+work is marked (a push, a review) or a client starts one.
+
 The stall reason is an open vocabulary. The framework defines `needs_ai_key`,
 `rate_limited`, `no_progress`, `checks_failing`, `source_not_ready` and
 `no_target_locales`. A server adds its own, such as the hold reasons below. A

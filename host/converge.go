@@ -295,15 +295,22 @@ func (o ConvergeOutput) RedraftedUnits() int {
 // items it owes are left to a person after repeated failed drafts.
 const stallNeedsPerson = "needs_person"
 
+// stallDrivePanicked is the stall reason a server run fails with when its
+// drives keep ending in an internal error.
+const stallDrivePanicked = "drive_panicked"
+
 // notUpToDateLine says why a run that did not converge stopped: work left to
-// a person, translations that fail the checks, the venue's own sentence for a
-// stop it named, or, for any other reason, work waiting for review.
+// a person, translations that fail the checks, a server run stopped by
+// internal errors, the venue's own sentence for a stop it named, or, for any
+// other reason, work waiting for review.
 func (o ConvergeOutput) notUpToDateLine() string {
 	switch {
 	case o.StallReason == stallNeedsPerson || (o.Stream != nil && o.Stream.State == stallNeedsPerson):
 		return "Not yet up to date: some files wait for a person to translate them, after repeated drafts failed (never a build failure)."
 	case o.StallReason == convergence.StallChecksFailing:
 		return "Not yet up to date: some translations fail the checks (never a build failure)."
+	case o.StallReason == stallDrivePanicked:
+		return "Not yet up to date: the server stopped the run after repeated internal errors. The next push or kapi up starts it again."
 	case o.StallMessage != "":
 		return "Not yet up to date: " + sentence(o.StallMessage) + " (never a build failure)."
 	default:

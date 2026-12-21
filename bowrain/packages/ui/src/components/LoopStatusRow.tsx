@@ -128,6 +128,7 @@ const STALL_REASON_LABELS: Record<string, string> = {
   checks_failing: "checks failing",
   source_not_ready: "source not ready",
   needs_person: "needs a person",
+  drive_panicked: "stopped by an internal error",
 };
 
 // ---------------------------------------------------------------------------
