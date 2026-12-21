@@ -121,6 +121,7 @@ func (f priorFixture) approve(t *testing.T, fingerprint string) {
 		ItemName: priorItem, Unit: priorUnit, Variant: "fr",
 		ReviewState: venue.ReviewStateApproved, Status: "established",
 		Revision:             frRevision(priorOldTarget),
+		Basis:                srcRevision(priorOldSource),
 		DecidedBy:            "reviewer@example.com",
 		GoverningFingerprint: fingerprint,
 	}})

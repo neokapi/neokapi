@@ -401,7 +401,12 @@ func applyStagedPush(
 			return nil, derr
 		}
 		out.Decisions = applied
-		out.vetted = decisions
+		// What the ledger holds for these units once the write is in. The
+		// store keeps a newer record over an older one, so a record it kept
+		// out moves nothing in the content memory either.
+		if out.vetted, err = ledgerFor(ctx, tx, projectID, stream, decisions); err != nil {
+			return nil, err
+		}
 		verdicts = stamped
 		// A rejection the push recorded owes its unit a new draft, as one made
 		// in the editor does, so it clears the platform's draft mark in this
@@ -486,9 +491,10 @@ type pushOutcome struct {
 	Returned  []string
 	Renamed   int
 	Decisions int
-	// vetted are the decision records the ledger took: a verdict the gate
-	// refused is a basis here, and every accepted verdict names the
-	// authenticated pusher. The content memory follows these and no others.
+	// vetted are the ledger's records, after the write, for the units whose
+	// vetted decision states a review state: a verdict the gate refused is a
+	// basis and names none, and an accepted one names the authenticated
+	// pusher. The content memory follows these and no others.
 	vetted []venue.UnitDecision
 	// Writes is how many edition writes described a translation the venue
 	// holds a block for.
@@ -499,6 +505,32 @@ type pushOutcome struct {
 	// It travels back to the producer, which is the only way `kapi push` can
 	// say what landed and what did not.
 	Governance venue.PushGovernance
+}
+
+// ledgerFor returns the ledger's records, read on the push's transaction, for
+// the units the decisions name. It reads nothing when no decision carries a
+// review state, which is all the content memory follows.
+func ledgerFor(ctx context.Context, tx store.PushApplier, projectID, stream string, decisions []venue.UnitDecision) ([]venue.UnitDecision, error) {
+	named := map[unitVariantRef]bool{}
+	for _, d := range decisions {
+		if d.ReviewState != "" {
+			named[unitVariantRef{item: d.ItemName, unit: d.Unit, variant: d.Variant}] = true
+		}
+	}
+	if len(named) == 0 {
+		return nil, nil
+	}
+	all, err := tx.ListUnitDecisions(ctx, projectID, stream)
+	if err != nil {
+		return nil, fmt.Errorf("read the decisions the push recorded: %w", err)
+	}
+	out := make([]venue.UnitDecision, 0, len(named))
+	for _, d := range all {
+		if named[unitVariantRef{item: d.ItemName, unit: d.Unit, variant: d.Variant}] {
+			out = append(out, d)
+		}
+	}
+	return out, nil
 }
 
 // blocksToWrite is the part of a staged group the store does not already hold
