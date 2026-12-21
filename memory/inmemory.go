@@ -145,6 +145,10 @@ func mergedVariants(stored, incoming map[model.LocaleID][]model.Run) map[model.L
 func cloneEntry(entry Entry) Entry {
 	entry.Properties = maps.Clone(entry.Properties)
 	entry.Origins = slices.Clone(entry.Origins)
+	entry.Decisions = slices.Clone(entry.Decisions)
+	for i := range entry.Decisions {
+		entry.Decisions[i].Reasons = slices.Clone(entry.Decisions[i].Reasons)
+	}
 	entry.Variants = maps.Clone(entry.Variants)
 	for loc, runs := range entry.Variants {
 		entry.Variants[loc] = model.CloneRuns(runs)

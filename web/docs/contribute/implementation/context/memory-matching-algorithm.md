@@ -27,6 +27,7 @@ type Entry struct {
     Note        string
     Point       string                         // where this answer was approved
     Unit        string                         // the block this answer was approved for
+    Decisions   []Decision                     // the review history, oldest first
     CreatedAt   time.Time
     UpdatedAt   time.Time
 }
@@ -42,6 +43,55 @@ the file the block sat in. A server approval takes the kind from the stored
 translation's origin; the local absorber takes it from the target's origin or,
 when the file carries none, from the flow's write in the block history. Both
 are empty when the writer did not know them.
+
+**Review history.** Each `Decision` holds the locale, the action (`approved` or
+`rejected`), who decided and when, the note, the sorted reason codes, the unit,
+the item path and the project. Both stores keep the history in
+`memory_entry_decisions`, keyed by entry id with no foreign key to the entry,
+and implement `memory.DecisionHistory`: `RecordDecision` appends, and
+`Decisions` reads it whether or not the entry still exists. The instant is kept
+in UTC to the microsecond (`memory.DecisionTime`), so a decision is the same
+row in SQLite and PostgreSQL.
+
+Each row carries `pair_hash`, the hash of the two locales and the source and
+target runs in their canonical form (`memory.PairHash` over
+`model.CanonicalRunsJSON`, the form a revision is taken over). An inline
+code's data and every plural or select branch count, so a pair that differs
+only there has a hash of its own.
+`GetEntry` and `Entries` attach only the rows whose hash matches the pair the
+entry holds now (`memory.MatchingDecisions`), so an entry written under
+another pair's id inherits none of that pair's decisions. Lookups attach no
+history, so the matcher pays nothing for it.
+
+`RecordDecision` is the server's review path and the only writer of unmarked
+rows. A decision that arrives with an entry write (a bundle, a push, an
+import) is recorded through `memory.ImportedDecisions`: bound to the pair the
+write holds, with `imported` set. Its decider and time stay as the writer
+claimed them. A decision whose `pairHash` names another pair is dropped, and
+one that names none is bound to the pair written. A KMB bundle carries each
+decision's `pairHash`, and `kapi apply` writes a corrected pair without the
+history of the wording it replaces.
+
+`recorded_by` is the authenticated user whose request wrote the row, kept
+apart from the decider the decision names. It comes from the request context
+(`memory.WithRecorder`), never from a payload: the push sets the pushing user,
+and the review endpoint sets the member reviewing. A write whose context names
+nobody records it empty. The primary key (entry, pair,
+locale, unit, action, decider, instant, import mark) makes a repeated delivery
+a no-op and keeps an imported row from standing in for, or blocking, the
+server's own record.
+
+Server promotion (`PromoteDecisionsToMemory`) records an approval or a
+rejection once its revision matches the stored translation, before it promotes
+or evicts the pair. It takes the ledger's record after the write, and the
+row's time is the record's `VerdictAt`, or the server's clock when the ledger
+holds none, and the approval origin's `Reference` is the same time; the
+time a payload claims is never stored. The push's review gate
+gives a re-sent verdict the ledger's decider, time, note, reasons, agent host
+and governing fingerprint, and its parking and assignee unless the pusher may
+review the language (`withLedgerAttribution`), and the push passes `RecordHistoryFor` with
+the verdicts it gave, so a re-sent one promotes without a history row. The local absorber records no history: a local project's
+decisions are already in its own decision record.
 
 **Copies.** The in-memory store takes ownership of an entry when you write it,
 and each read returns an independent copy of the entry and its metadata. The
@@ -249,7 +299,7 @@ caches one result per unit for a run, because a run has one point and one
 governing fingerprint.
 
 The `.kmb` bundle contains `point`, `unit` and each origin's `contextFp`,
-`targetKind` and `itemPath`.
+`targetKind` and `itemPath`, and each entry's `decisions`.
 Compiling a bundle into the store also writes each entry's fingerprint onto the
 record row for the entry's unit, when that row has no fingerprint and is about
 that translation. The absorber that runs after the compile then finds the
@@ -358,6 +408,7 @@ are in the code. The store is the `memory/` package.
 | --- | --- |
 | The entry's point, unit and fingerprint | `Point`, `Entry.Unit` and each origin's `ContextFingerprint` |
 | How an approved target was made, and its file | each origin's `TargetKind` and `ItemPath`; columns `target_kind` and `item_path` on `tm_entry_origins` |
+| A pair's review history | `Entry.Decisions`, `memory.DecisionHistory`; table `memory_entry_decisions` |
 | The cosmetic key | `edit.WordsKey` in the edit classifier, `core/edit` |
 | A block's history key | `model.Block.ChainKey` |
 | A version chain | `memory.VersionReader.Versions` |

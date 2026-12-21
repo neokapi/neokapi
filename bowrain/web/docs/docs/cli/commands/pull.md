@@ -79,13 +79,20 @@ committed or pulled (the protocol is described once, on
   files in `.claude/rules/`) and lists each file it wrote. A change you made
   to one of these files by hand is replaced. When the rules did not change,
   pull leaves the files alone.
-- **Recipe changes.** When a person approved an axis a
-  [context scan](/server/context-scan) proposed, the approval is waiting as a
-  pending recipe change. Pull writes it into `kapi.yaml` as
-  `defaults.coordinates.<axis>` and marks it settled on the server. A value the
-  recipe already contains counts as applied. A value that conflicts with the
-  recipe is reported as a conflict for you to resolve. You review recipe
-  changes in git, so a failure here never fails the pull.
+- **Recipe changes.** A change made on the server to a value the recipe owns
+  waits as a pending recipe change. Pull writes it into `kapi.yaml` and marks
+  it settled on the server:
+  - an axis a [context scan](/server/context-scan) proposed and a person
+    approved, as `defaults.coordinates.<axis>`;
+  - the project's target languages, changed in the web or through the MCP
+    `update_project` tool, as `defaults.target_languages`;
+  - the converge policy, changed in the project settings, as
+    `server.converge`.
+
+  A value the recipe already contains counts as applied. An axis or a
+  collection channel that differs from what the recipe already says is
+  reported as a conflict for you to resolve. You review recipe changes in git,
+  so a failure here never fails the pull.
 - **Content.** Targets produced by runs and promoted by review are written to
   the target files that the recipe's `collections:` list, with the format's own
   writer.

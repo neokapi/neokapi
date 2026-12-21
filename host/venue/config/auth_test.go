@@ -22,14 +22,16 @@ func TestLoadAuthFromEnvVar(t *testing.T) {
 	assert.True(t, auth.Expiry.IsZero())
 }
 
+// A CI token with no KAPI_SERVER_URL signs in to the hosted server.
 func TestLoadAuthFromEnvVarWithoutServerURL(t *testing.T) {
 	keychain.Reset()
 	t.Setenv("KAPI_SERVER_TOKEN", "test-token-123")
+	t.Setenv("KAPI_SERVER_URL", "")
 
 	auth, err := LoadAuth()
 	require.NoError(t, err)
 	assert.Equal(t, "test-token-123", auth.AccessToken)
-	assert.Empty(t, auth.ServerURL)
+	assert.Equal(t, DefaultServerURL, auth.ServerURL)
 }
 
 func TestLoadAuthEnvVarTakesPrecedence(t *testing.T) {

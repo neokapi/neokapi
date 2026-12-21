@@ -93,7 +93,7 @@ func setupKnowledgeProject(t *testing.T, srv *httptest.Server) {
 	t.Chdir(root)
 	t.Setenv("KAPI_NO_PROJECT", "")
 	t.Setenv("KAPI_SERVER_TOKEN", "test-token")
-	t.Setenv("KAPI_SERVER_URL", "")
+	t.Setenv("KAPI_SERVER_URL", srv.URL)
 	t.Setenv("KAPI_SERVER_CONFIG_DIR", t.TempDir())
 }
 

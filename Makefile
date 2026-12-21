@@ -1500,6 +1500,16 @@ i18n-react-build: ## Build @neokapi/i18n-react (runtime + vite plugin + CLI) int
 
 L10N_LANGS := qpa
 
+# Languages the recipe lists under frozen_languages (kapi.yaml). Nothing is
+# drafted for them, but a pull still rewrites their committed files so they
+# follow the source, so their loop output is owned like a drafted language's.
+# Keep this in step with kapi.yaml.
+L10N_FROZEN_LANGS := nb
+
+# Every language whose committed files the loop writes: the gate's owned set,
+# its content checks and the collapse check read this list.
+L10N_OWNED_LANGS := $(L10N_LANGS) $(L10N_FROZEN_LANGS)
+
 # The convergence stage binds the dogfood project deliberately — it is the one
 # workflow the isolation contract in CLAUDE.md carves out — so it does NOT set
 # KAPI_NO_PROJECT. It does pin the venue: in an install that carries
@@ -1800,7 +1810,7 @@ L10N_LOOP_LOCALE = core/i18n/catalogs/$(1).json host/i18n/catalogs/$(1).json \
 	scripts/gen-refs/nativedocs/$(1) \
 	packages/reference-data/data/$(1)
 
-L10N_LOOP_CATALOGS := $(foreach lang,$(L10N_LANGS),$(call L10N_LOOP_LOCALE,$(lang)))
+L10N_LOOP_CATALOGS := $(foreach lang,$(L10N_OWNED_LANGS),$(call L10N_LOOP_LOCALE,$(lang)))
 
 # Stage 1: extract.
 # The source side only. Deliberately never the target side: a push and a build
@@ -2098,7 +2108,7 @@ l10n-build: l10n-extract ## Regenerate the build-derived tier only (no convergen
 # while the committed content memory still holds pairs for its locale. It reads
 # the loop-owned set, because that is where a target-locale catalog is.
 l10n-collapse-check: ## Guard: no committed target-locale catalog regenerated to empty
-	@node scripts/check-catalog-collapse.mjs $(L10N_LANGS) -- $(L10N_LOOP_CATALOGS)
+	@node scripts/check-catalog-collapse.mjs $(L10N_OWNED_LANGS) -- $(L10N_LOOP_CATALOGS)
 
 # Three path sets, one definition each, so no consumer re-derives a list.
 #
@@ -2169,7 +2179,7 @@ l10n-report: app-qps ## Report per-locale coverage and placeholder parity over t
 # report is measured against: a coverage number and a soundness verdict are two
 # readings of one relation.
 l10n-content-pairs: ## Print <artifact>:<reference> for every derived artifact whose content can be read
-	@$(foreach lang,$(L10N_LANGS),echo "$(lang) $(call L10N_REPORT_PAIRS,$(lang))";)
+	@$(foreach lang,$(L10N_OWNED_LANGS),echo "$(lang) $(call L10N_REPORT_PAIRS,$(lang))";)
 
 # The content question over the whole committed tier — the standing burndown of
 # what is already in git. `scripts/check-loop-output.sh` asks it of what a run
@@ -2177,7 +2187,7 @@ l10n-content-pairs: ## Print <artifact>:<reference> for every derived artifact w
 # the list. Not in `make l10n`: content soundness gates the return leg, never an
 # ordinary build.
 l10n-content-check: app-qps ## Read every committed derived artifact for parse, placeholder parity and machine identifiers
-	@$(foreach lang,$(L10N_LANGS),node scripts/check-derived-content.mjs $(lang) $(call L10N_REPORT_PAIRS,$(lang));)
+	@$(foreach lang,$(L10N_OWNED_LANGS),node scripts/check-derived-content.mjs $(lang) $(call L10N_REPORT_PAIRS,$(lang));)
 
 # Everything the loop materializes for one locale — the corpus the orphan report
 # asks "did this seed entry produce anything?" against. Not the same set as

@@ -138,6 +138,11 @@ request build cache (`go-build-…-pr-trimpath-<sha>`) is 2.09 GiB, vite-plus
 0.94 GiB, BuildKit blobs 0.93 GiB, go-mod 0.78 GiB, the race build cache
 0.56 GiB. The lint-leg flavors of #3729 add about 1.05 GiB.
 
+The go-mod copy that main saves restores its exact key only, so it holds the
+modules of the current go.sum files and nothing older: 0.45 GiB on
+2026-12-21. Restoring it by prefix would carry every earlier module version
+into each new copy.
+
 The last known translations of `.github/actions/pull-translations`
 (`kapi-last-known-v1-<server>-<project>-main-<sha>`) are a gzipped file of
 about 210 bytes a block: 106 KiB for 508 blocks of one language, measured

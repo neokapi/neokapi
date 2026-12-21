@@ -30,6 +30,8 @@ import (
 //     monthly reset or a raised quota.
 //   - A completed source review or an accepted source approval releases
 //     the project's source_not_ready work (releaseSourceHolds).
+//   - A change to a workspace's AI provider configuration releases its
+//     provider_quota and needs_ai_key work (releaseProviderHolds).
 
 // Marks. A mark on a held row (a push, a new language) returns it to needs_work
 // too: the run it starts asks the gate again.
@@ -79,7 +81,7 @@ func (o *convergenceOrchestrator) streamHoldReason(ctx context.Context, projectI
 // carries for the hold's reason, the one the run that held the work carried.
 // A reason with no sentence of its own gives none.
 func holdMessage(reason string) string {
-	for _, stop := range []*stallError{errStallNeedsCredits, errStallQuotaExceeded, errStallDraftingOff, outageHold("")} {
+	for _, stop := range []*stallError{errStallNeedsCredits, errStallQuotaExceeded, errStallDraftingOff, errStallProviderQuota, errStallNeedsAIKey, outageHold("")} {
 		if stop.reason == reason {
 			return stop.message
 		}
@@ -245,6 +247,26 @@ func (s *Server) releaseSourceHolds(ev platev.Event) error {
 		s.convergence.releaseStream(ctx, ev.ProjectID, runStream(st.Name), convergence.StallSourceNotReady)
 	}
 	return nil
+}
+
+// releaseProviderHolds releases a workspace's work held on its own AI
+// provider (provider_quota, needs_ai_key), after the workspace saved or
+// removed a provider configuration, and starts the run of each stream it
+// released. A run that meets the same refusal holds the work again. A server
+// without convergence does nothing.
+func (s *Server) releaseProviderHolds(ctx context.Context, workspaceID string) {
+	if s.convergence == nil || s.ConvergenceRunStore == nil || workspaceID == "" {
+		return
+	}
+	ctx = context.WithoutCancel(ctx)
+	held, err := s.ConvergenceRunStore.WorkspaceHeldStreams(ctx, workspaceID, providerHoldReasons)
+	if err != nil {
+		slog.WarnContext(ctx, "convergence: listing work held on a workspace's AI provider failed", "error", err)
+		return
+	}
+	for _, h := range held {
+		s.convergence.releaseStream(ctx, h.ProjectID, h.Stream, h.Reason)
+	}
 }
 
 // releaseWorkspaceBudgetHolds releases a workspace's work held on credits or

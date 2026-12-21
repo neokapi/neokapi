@@ -13,7 +13,6 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
-	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/locale"
 )
 
@@ -280,30 +279,20 @@ func (s *Server) HandleSetProjectLanguage(c *echo.Context) error {
 
 	if !slices.Equal(next, current) {
 		if len(next) == 0 {
-			return apiErr(c, http.StatusBadRequest, "a project keeps at least one target language: turn another one on first")
+			return apiErr(c, http.StatusBadRequest, errLastTarget.msg)
 		}
 		written, err := s.writeTargetLanguages(c, proj, next)
 		if err != nil {
-			return serverErr(c, fmt.Errorf("write the project's target languages: %w", err))
+			return s.recipeOwnedError(c, err)
 		}
 		if written {
 			if proj, err = s.ContentStore.GetProject(ctx, proj.ID); err != nil || proj == nil {
 				return serverErr(c, fmt.Errorf("read the project back: %w", err))
 			}
 		}
-		raw, err := json.Marshal(next)
-		if err != nil {
-			return serverErr(c, fmt.Errorf("encode target languages: %w", err))
-		}
 		wsID, _ := c.Get("workspace_id").(string)
-		if err := s.RecipeChangeStore.ProposeRecipeChange(ctx, &bstore.PendingRecipeChange{
-			WorkspaceID: wsID,
-			ProjectID:   proj.ID,
-			Path:        recipePathTargetLanguages,
-			Value:       raw,
-			CreatedBy:   recipeChangeActor(c),
-		}); err != nil {
-			return serverErr(c, fmt.Errorf("propose recipe change %s: %w", recipePathTargetLanguages, err))
+		if err := s.proposeRecipeOwned(ctx, wsID, proj.ID, recipeChangeActor(c), recipeOwnedChange{Targets: next}); err != nil {
+			return serverErr(c, err)
 		}
 		recipe := platev.RecipeChange{
 			WorkspaceSlug: c.Param("ws"),

@@ -23,24 +23,58 @@ func TestAIOutageStop(t *testing.T) {
 	failed := func(msg string, class resilience.FailureClass) *jobs.TranslationJob {
 		return &jobs.TranslationJob{Status: jobs.StatusFailed, Error: msg, ErrorClass: string(class)}
 	}
+	quota := func(class resilience.FailureClass) *jobs.TranslationJob {
+		j := failed("openai: API error 429: insufficient_quota", class)
+		j.ErrorQuota = true
+		return j
+	}
 	done := &jobs.TranslationJob{Status: jobs.StatusCompleted}
 	queued := &jobs.TranslationJob{Status: jobs.StatusQueued}
 
 	tests := []struct {
-		name  string
-		jobs  []*jobs.TranslationJob
-		hold  bool
-		cause string
+		name   string
+		jobs   []*jobs.TranslationJob
+		reason convergence.StallReason // "" keeps going
+		cause  string
 	}{
 		{name: "no jobs", jobs: nil},
 		{name: "all completed", jobs: []*jobs.TranslationJob{done, done}},
 		{name: "an item's own failure keeps going", jobs: []*jobs.TranslationJob{done, failed("store blocks: constraint violation", "")}},
 		{name: "a request the service refused keeps going", jobs: []*jobs.TranslationJob{failed("upstream refused", resilience.FailureAIRejected)}},
-		{name: "a workspace's own provider keeps going", jobs: []*jobs.TranslationJob{failed("insufficient_quota", resilience.FailureWorkspaceAI)}},
 		{
-			name: "the platform's AI service refusing holds",
-			jobs: []*jobs.TranslationJob{done, failed("translate chunk 0-2: upstream said no", resilience.FailurePlatformAI), queued},
-			hold: true, cause: "translate chunk 0-2: upstream said no",
+			name:   "the workspace's own provider refusing its key holds",
+			jobs:   []*jobs.TranslationJob{done, failed("openai: API error 401: invalid api key", resilience.FailureWorkspaceAI)},
+			reason: convergence.StallNeedsAIKey,
+		},
+		{
+			name:   "the workspace's own provider's quota holds",
+			jobs:   []*jobs.TranslationJob{quota(resilience.FailureWorkspaceAI), queued},
+			reason: StallProviderQuota,
+		},
+		{
+			name:   "the workspace's usage limit holds",
+			jobs:   []*jobs.TranslationJob{failed("workspace AI quota exceeded", resilience.FailureUsageLimit)},
+			reason: StallQuotaExceeded,
+		},
+		{
+			name:   "the workspace's credits hold",
+			jobs:   []*jobs.TranslationJob{failed("the workspace is out of credits", resilience.FailureNeedsCredits)},
+			reason: StallNeedsCredits,
+		},
+		{
+			name:   "the platform's AI service refusing holds",
+			jobs:   []*jobs.TranslationJob{done, failed("translate chunk 0-2: upstream said no", resilience.FailurePlatformAI), queued},
+			reason: StallAIUnavailable, cause: "translate chunk 0-2: upstream said no",
+		},
+		{
+			name:   "the platform's quota is the outage",
+			jobs:   []*jobs.TranslationJob{quota(resilience.FailurePlatformAI)},
+			reason: StallAIUnavailable, cause: "openai: API error 429: insufficient_quota",
+		},
+		{
+			name:   "the outage wins over the workspace's provider",
+			jobs:   []*jobs.TranslationJob{quota(resilience.FailureWorkspaceAI), failed("upstream said no", resilience.FailurePlatformAI)},
+			reason: StallAIUnavailable, cause: "upstream said no",
 		},
 		{
 			name: "a server error keeps going",
@@ -62,15 +96,18 @@ func TestAIOutageStop(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			stop := aiOutageStop(tt.jobs)
-			if !tt.hold {
+			if tt.reason == "" {
 				assert.Nil(t, stop)
 				return
 			}
 			require.NotNil(t, stop)
 			assert.True(t, stop.hold)
-			assert.Equal(t, StallAIUnavailable, stop.reason)
-			assert.Equal(t, resilience.ReasonAIUnavailable, stop.message, "the run says it in plain terms")
+			assert.Equal(t, tt.reason, stop.reason)
+			assert.NotContains(t, stop.message, "API error", "the run says it in plain terms")
 			assert.Equal(t, tt.cause, stop.cause, "the raw failure is kept for the operator")
+			if tt.reason == StallAIUnavailable {
+				assert.Equal(t, resilience.ReasonAIUnavailable, stop.message)
+			}
 		})
 	}
 }

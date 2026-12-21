@@ -105,6 +105,8 @@ const holdReasonLabel: Record<string, string> = {
   ai_unavailable: "AI service unavailable",
   needs_credits: "needs credits",
   quota_exceeded: "AI usage limit reached",
+  provider_quota: "AI provider quota used up",
+  needs_ai_key: "needs an AI key",
   drafting_off: "drafting off",
   source_not_ready: "source not settled",
 };

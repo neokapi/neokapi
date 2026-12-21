@@ -117,6 +117,14 @@ func (s *Server) HandleUpdateEditorProject(c *echo.Context) error {
 			return c.JSON(http.StatusForbidden, ErrorResponse{Error: "personal workspaces cannot expose projects publicly"})
 		}
 	}
+	if err := s.refuseRecipeOwnedProperties(ctx, pid, wsID, req.Properties); err != nil {
+		return s.recipeOwnedError(c, err)
+	}
+	owned, governed, err := s.applyRecipeOwnedEdit(c, pid, wsID, req.TargetLanguages, req.ConvergePolicy)
+	if err != nil {
+		return s.recipeOwnedError(c, err)
+	}
+
 	var targets *platev.TargetsChange
 	var settings []platev.SettingChange
 	wasPublic := false
@@ -133,13 +141,16 @@ func (s *Server) HandleUpdateEditorProject(c *echo.Context) error {
 		if req.Name != "" {
 			proj.Name = req.Name
 		}
-		if req.TargetLanguages != nil {
-			before := make([]string, len(proj.TargetLanguages))
-			for i, l := range proj.TargetLanguages {
-				before[i] = string(l)
+		if owned.Targets != nil {
+			before := slices.Clone(owned.before)
+			if !governed {
+				before = make([]string, len(proj.TargetLanguages))
+				for i, l := range proj.TargetLanguages {
+					before[i] = string(l)
+				}
+				proj.TargetLanguages = localeIDs(owned.Targets)
 			}
-			proj.TargetLanguages = localeIDs(req.TargetLanguages)
-			targets = &platev.TargetsChange{Before: before, After: slices.Clone(req.TargetLanguages)}
+			targets = &platev.TargetsChange{Before: before, After: slices.Clone(owned.Targets)}
 		}
 		if req.DefaultStream != nil {
 			proj.DefaultStream = *req.DefaultStream
@@ -147,8 +158,8 @@ func (s *Server) HandleUpdateEditorProject(c *echo.Context) error {
 		if visibility != "" {
 			proj.DashboardVisibility = string(visibility)
 		}
-		if req.ConvergePolicy != nil {
-			proj.ConvergePolicy = *req.ConvergePolicy
+		if owned.Converge != nil && !governed {
+			proj.ConvergePolicy = *owned.Converge
 		}
 		before := maps.Clone(proj.Properties)
 		if proj.Properties == nil {
@@ -1435,6 +1446,8 @@ func (s *Server) HandleSaveProviderConfig(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, fmt.Errorf("save provider config: %w", err))
 	}
+	// Work held on the workspace's provider waits for exactly this.
+	s.releaseProviderHolds(c.Request().Context(), wsID)
 	return c.JSON(http.StatusCreated, providerStoreToResponse(saved))
 }
 
@@ -1488,6 +1501,8 @@ func (s *Server) HandleDeleteProviderConfig(c *echo.Context) error {
 	if err := s.ProviderStore.Delete(c.Request().Context(), wsID, c.Param("id")); err != nil {
 		return notFoundOr(c, err, "provider", bstore.ErrProviderConfigNotFound)
 	}
+	// Without the config the work drafts on the platform's provider.
+	s.releaseProviderHolds(c.Request().Context(), wsID)
 	return c.NoContent(http.StatusNoContent)
 }
 

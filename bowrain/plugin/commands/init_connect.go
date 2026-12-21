@@ -91,11 +91,13 @@ func runInitConnect(cmd *cobra.Command, _ []string) error {
 		if recipe.Server.Workspace() == "" {
 			return nil
 		}
-		auth, err := config.LoadAuth()
-		if err != nil || auth == nil || auth.AccessToken == "" || recipe.Server.ProjectID() == "" {
+		// The recipe names the server, so the sign-in goes there only when
+		// it names that server too (config.SignInFor).
+		auth, server, err := config.SignInFor(recipe.Server.ServerURL())
+		if err != nil || recipe.Server.ProjectID() == "" {
 			return nil
 		}
-		id, err := client.ProjectContextKey(ctx, recipe.Server.ServerURL(), auth.AccessToken, recipe.Server.Workspace(), recipe.Server.ProjectID())
+		id, err := client.ProjectContextKey(ctx, server, auth.AccessToken, recipe.Server.Workspace(), recipe.Server.ProjectID())
 		if err != nil {
 			return fmt.Errorf("read the identity of project %s: %w", recipe.Server.ProjectID(), err)
 		}

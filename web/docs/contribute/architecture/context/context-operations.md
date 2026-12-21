@@ -543,12 +543,29 @@ fresh clone in CI, which holds no sync state, sends a recipe change. A head
 that names no commit, or a commit outside the history, such as one a
 shallow clone lacks, leaves the recipe behind.
 
-The recipe owns the target languages. A person who manages the project can
-turn a language on or off on the server. The server records that as a
-governance write over the head, as that person, with the language list
-changed in the document and the settings, and files the same list as a
-pending recipe change. The server drafts the new list at once. The next pull
-writes the list into the recipe, which then holds the head's governance.
+The recipe owns the target languages and the converge policy. A person who
+manages the project can change either on the server: the language toggle and
+the project settings change the target languages and the converge policy, and
+the MCP `update_project` tool changes the target languages. Each surface
+takes the same path. The server records the change as a governance write over
+the head, as that person. A target-language change alters the list in the
+document and in the settings. A converge-policy change alters the settings
+only, because the policy sits in the recipe's server block, outside the
+governance document. The server files each changed field as a pending recipe
+change (`defaults.target_languages`, `server.converge`) and runs by the new
+value at once. The next pull writes the fields into the recipe, which then
+holds the head's governance. Language codes are canonicalized, the source
+language is refused as a target, and the list keeps at least one language.
+A tool token is refused (`tool_token_refused`) before anything is written. A
+write that admission keeps only as a suggestion changes nothing in force: the
+surface answers 403 and files no recipe change. The other recipe-owned
+settings (`translate_after`, the term rules and the frozen languages) have no
+server surface that writes over the head: the project settings route answers
+409 for each of them on a project with a governance head, and the change is
+made in `kapi.yaml`.
+
+A project with no governance head has no recipe in force. A change made on
+the server writes the project's own values, and files no recipe change.
 
 ### System writes {#system-writes}
 
