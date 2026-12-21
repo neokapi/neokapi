@@ -255,26 +255,17 @@ func (s *Server) releaseSourceHolds(ev platev.Event) error {
 // released. A run that meets the same refusal holds the work again. A server
 // without convergence does nothing.
 func (s *Server) releaseProviderHolds(ctx context.Context, workspaceID string) {
-	if s.convergence == nil || s.ConvergenceRunStore == nil || s.ContentStore == nil || workspaceID == "" {
+	if s.convergence == nil || s.ConvergenceRunStore == nil || workspaceID == "" {
 		return
 	}
 	ctx = context.WithoutCancel(ctx)
-	held, err := s.ConvergenceRunStore.HeldStreams(ctx, providerHoldReasons, 0)
+	held, err := s.ConvergenceRunStore.WorkspaceHeldStreams(ctx, workspaceID, providerHoldReasons)
 	if err != nil {
 		slog.WarnContext(ctx, "convergence: listing work held on a workspace's AI provider failed", "error", err)
 		return
 	}
-	inWorkspace := map[string]bool{}
 	for _, h := range held {
-		in, seen := inWorkspace[h.ProjectID]
-		if !seen {
-			proj, err := s.ContentStore.GetProject(ctx, h.ProjectID)
-			in = err == nil && proj.WorkspaceID == workspaceID
-			inWorkspace[h.ProjectID] = in
-		}
-		if in {
-			s.convergence.releaseStream(ctx, h.ProjectID, h.Stream, h.Reason)
-		}
+		s.convergence.releaseStream(ctx, h.ProjectID, h.Stream, h.Reason)
 	}
 }
 
