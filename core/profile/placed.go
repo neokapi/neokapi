@@ -191,6 +191,17 @@ func NewPlacedStamps(own Governance, placements []Placement, targetLocale string
 		cache: map[string]Stamp{"": StampOf(own, targetLocale)}}
 }
 
+// Translates reports whether the block is translated: false when a context
+// file keeps it as written (`translate: false`), for the file, its folder or
+// the block's entry, at the point the block is placed at.
+func (s *PlacedStamps) Translates(b constraint.BlockRef) bool {
+	g := s.own
+	if len(s.placements) > 0 {
+		g, _ = PlacedAt(s.own, s.placements, b)
+	}
+	return g.Constraints.AtBlock(b).Translates()
+}
+
 // Own is the stamp at the file's own point.
 func (s *PlacedStamps) Own() Stamp { return s.For(constraint.BlockRef{}) }
 

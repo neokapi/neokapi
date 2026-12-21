@@ -367,12 +367,15 @@ export interface BlockProperties {
   element: string;
   locNote?: string;
   /**
-   * Places the block's text was seen in the running product, each a
-   * `/`-separated path from the outermost container inward, sorted and
-   * without repeats. kapi reads them as the `render.location` property,
-   * one per line.
+   * The slot kind the element states for its text (`data-i18n-kind`), such
+   * as `button` or `label`. kapi reads it as the format's kind for the block.
    */
-  renderLocations?: string[];
+  kind?: string;
+  /**
+   * The exact character limit the element states for its text
+   * (`data-i18n-max-chars`). kapi reads it as the block's hard limit.
+   */
+  maxChars?: number;
 }
 
 export interface BlockPreviewHints {
@@ -386,6 +389,13 @@ export interface BlockPreviewHints {
   snapshotPath?: string;
   /** Sample values for placeholders, used by skeleton previews. */
   sampleValues?: Record<string, unknown>;
+  /**
+   * The screens the block's text was seen on in the running product, each a
+   * `/`-separated path from the outermost container inward, sorted and
+   * without repeats. Review context: a reviewer sees where the string
+   * appears, and no limit, kind or point depends on it.
+   */
+  screens?: string[];
 }
 
 // ─── Placeholders ─────────────────────────────────────────────────

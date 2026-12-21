@@ -6,10 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/neokapi/neokapi/core/constraint"
 	"sync/atomic"
 
 	"github.com/neokapi/neokapi/core/blockstore"
+	"github.com/neokapi/neokapi/core/constraint"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/state"
@@ -165,7 +165,8 @@ func NewMTTranslateTool(p mtprovider.MTProvider, cfg MTTranslateConfig) *MTTrans
 // source holding plurals or selects is translated a sequence at a time
 // (tool.TranslateStructures), so every branch is translated and none is lost.
 func (t *MTTranslateTool) translate(v tool.VariantView) error {
-	if !v.Translatable() {
+	// A context file's `translate: false` keeps the text as written.
+	if !v.Translatable() || !t.stamps.Translates(constraint.BlockRef{Key: v.Name(), Props: v.Properties()}) {
 		return nil
 	}
 

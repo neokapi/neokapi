@@ -509,12 +509,17 @@ type GovernancePoint struct {
 	// claiming item's `comments.channel`, then `defaults.comments.channel`, come
 	// before the channels the file's other content resolves through.
 	Comments bool
-	// Channel places the point at a channel a selector of the claiming item
-	// names for some of the file's blocks (BlockPlacements). It comes before
-	// the item's own `channel:`, and ChannelField is the recipe key that
-	// declared it. A point for a file's comments ignores it.
+	// Channel places the point at a channel a block entry of the file's
+	// context file names for some of the file's blocks (BlockPlacements). It
+	// comes before the context files' and the item's `channel:`, and
+	// ChannelField is where the entry is written. A point for a file's
+	// comments ignores it.
 	Channel      string
 	ChannelField string
+	// BlockCoordinates are the coordinates such an entry names, written as
+	// one string (BlockPlacement.At) so a point stays comparable. They go
+	// over the file's coordinates (CoordinatesAt).
+	BlockCoordinates string
 	// NoReader reports that no installed format reader parses the file at Path,
 	// so an item that declares its comments and names no format claims only
 	// those comments. A caller holding the format registry sets it; the zero
@@ -647,6 +652,13 @@ func (p *KapiProject) declaredChannelsFor(pt GovernancePoint) ([]declaredChannel
 		declared = append([]declaredChannel{{item.Comments.Channel, itemField + ".comments.channel"}}, declared...)
 	} else if pt.Channel != "" {
 		declared = append(declared, declaredChannel{pt.Channel, pt.ChannelField})
+	}
+	// The context files come before the item, the file's own first, then
+	// the nearest folder's.
+	for _, l := range slices.Backward(p.contextChainAt(pt)) {
+		if l.file.Channel != "" {
+			declared = append(declared, declaredChannel{l.file.Channel, l.name + ": channel"})
+		}
 	}
 	return append(declared, declaredChannel{item.Channel, itemField + ".channel"}, declaredChannel{coll.Channel, collField}),
 		collectionSubject(i, coll.Name), nil

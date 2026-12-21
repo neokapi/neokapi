@@ -182,7 +182,7 @@ type reviewLedger struct {
 	memory         memory.Store
 
 	// The governing context per (item, locale), resolved on first need: the
-	// stamp of each block, which is the item's point unless a recipe selector
+	// stamp of each block, which is the item's point unless a context file's block entry
 	// places the block at a point of its own. A bulk approve walks thousands
 	// of blocks across a handful of items, so each item's points are resolved
 	// once.
@@ -222,7 +222,7 @@ func (s *Server) newReviewLedger(ctx context.Context, c *echo.Context, projectID
 
 // governingFingerprint is the context in force where a unit sits, for the
 // locale being decided: the voice guidance, term rules and constraint that
-// govern the block, at the item's point or, for a block a recipe selector
+// govern the block, at the item's point or, for a block a context file's block entry
 // places at a point of its own, at that point (coreprofile.PlacedAt).
 //
 // Where a push has given the stream a governance document and bound the

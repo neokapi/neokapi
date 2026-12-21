@@ -954,7 +954,7 @@ func (t *AITranslateTool) sessionHandleBlock(
 	if !ok || block == nil {
 		return nil
 	}
-	if !block.Translatable {
+	if !block.Translatable || t.limitOf(block).Untranslated {
 		return nil
 	}
 	if p := t.forBlock(constraint.BlockOf(block)); p != t {
@@ -1052,7 +1052,7 @@ func (t *AITranslateTool) processBatchedWithSession(
 					return
 				}
 				block, ok := part.Resource.(*model.Block)
-				if !ok || block == nil || !block.Translatable || block.ID == "" {
+				if !ok || block == nil || !block.Translatable || block.ID == "" || t.limitOf(block).Untranslated {
 					if !forward(part) {
 						return
 					}
@@ -1129,7 +1129,8 @@ func (t *AITranslateTool) translate(v tool.VariantView) error {
 	if p := t.forView(v); p != t {
 		return p.translate(v)
 	}
-	if !v.Translatable() {
+	// A context file's `translate: false` keeps the text as written.
+	if !v.Translatable() || t.limitOfView(v).Untranslated {
 		return nil
 	}
 
@@ -1666,7 +1667,7 @@ func (t *AITranslateTool) processBatched(ctx context.Context, in <-chan *model.P
 			continue
 		}
 		block, ok := part.Resource.(*model.Block)
-		if !ok || !block.Translatable {
+		if !ok || !block.Translatable || t.limitOf(block).Untranslated {
 			continue
 		}
 		// Translate-after hold: a block held on its un-settled source is

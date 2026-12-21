@@ -33,10 +33,14 @@ collections:
     content:
       - path: src/en.json
         target: "src/{lang}.json"
-        blocks:
-          - keys: ["tabs.*"]
-            channels: [mobile/app]
-            constraints: {max_chars: 12}
+`
+
+// placedGovernanceContext is the context file beside src/en.json: it places
+// the tabs.* blocks at the mobile point, each held to 12 characters.
+const placedGovernanceContext = `blocks:
+  - keys: ["tabs.*"]
+    channel: mobile/app
+    max_chars: 12
 `
 
 // placedGovernanceFixture is the governing ledger fixture with a stream whose
@@ -52,6 +56,8 @@ func placedGovernanceFixture(t *testing.T) (*Server, platstore.ContentStore, *pl
 
 	path := filepath.Join(t.TempDir(), project.RecipeFileName)
 	require.NoError(t, os.WriteFile(path, []byte(placedGovernanceRecipe), 0o644))
+	require.NoError(t, os.MkdirAll(filepath.Join(filepath.Dir(path), "src"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(filepath.Dir(path), "src", "en.json"+project.ContextFileSuffix), []byte(placedGovernanceContext), 0o644))
 	recipe, err := project.Load(path)
 	require.NoError(t, err)
 	doc, digest, err := project.EncodeGovernance(recipe)
@@ -80,7 +86,7 @@ func placedGovernanceFixture(t *testing.T) (*Server, platstore.ContentStore, *pl
 	return srv, cs, proj, byName
 }
 
-// An approval of a block a recipe selector places at a point of its own
+// An approval of a block a context file's block entry places at a point of its own
 // records that point's governance, the stamp a draft of the block carries,
 // while a block placed nowhere records the item's own.
 func TestPlatformApprovalRecordsThePlacedBlocksPoint(t *testing.T) {

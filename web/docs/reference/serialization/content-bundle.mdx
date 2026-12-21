@@ -208,7 +208,8 @@ Provenance metadata describing where the block was extracted from.
 | `jsxPath`   | string | Path to the element within the component tree.         |
 | `element`   | string | The element tag the content was extracted from.        |
 | `locNote`   | string | Translator note (ITS `locNote`). Omitted when empty.   |
-| `renderLocations` | string[] | Places the text was seen in the running product, each a `/`-separated path, sorted. kapi reads them as the `render.location` property, one per line. Omitted when empty. |
+| `kind`      | string | Slot kind the element states (`data-i18n-kind`), such as `button`. kapi reads it as the block's kind. Omitted when empty. |
+| `maxChars`  | int    | Exact character limit the element states (`data-i18n-max-chars`). kapi reads it as the block's hard limit. Omitted when zero. |
 
 ### BlockPreviewHints {#blockpreviewhints}
 
@@ -219,6 +220,7 @@ Hints for rendering a representative preview of a block.
 | `storyId`      | string                 | Storybook story identifier. Omitted when empty.                                 |
 | `snapshotPath` | string                 | Path to a rendered snapshot. Omitted when empty.                                |
 | `sampleValues` | map&lt;string, any&gt; | Sample values for placeholders, keyed by placeholder name. Omitted when absent. |
+| `screens`      | string[]               | Screens the text was seen on in the running product, each a `/`-separated path, sorted. Review context only. Omitted when empty. |
 
 ### Placeholder {#placeholder}
 

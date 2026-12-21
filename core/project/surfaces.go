@@ -3,6 +3,7 @@ package project
 import (
 	"fmt"
 	"maps"
+	"path"
 	"slices"
 	"strings"
 
@@ -14,10 +15,10 @@ import (
 // Surfaces.
 //
 // A recipe holds only coordinates here: a channel's `surface:` and
-// `modality:`. A content item may add a slot `kind:` and an exact
-// `max_chars`/`max_lines` for a format that cannot carry a limit itself.
-// Surface profiles and the allowance per language live in the context store,
-// and a host attaches them with UseContextAssets before resolving.
+// `modality:`. A slot's kind and exact limits are stated on the element or
+// in a context file beside the content (contextfile.go). Surface profiles and
+// the allowance per language live in the context store, and a host attaches
+// them with UseContextAssets before resolving.
 
 // ContextAssets are the context-store assets constraint resolution reads: the
 // surface profiles by id and the allowance per language.
@@ -121,11 +122,13 @@ func (p *KapiProject) validateSurfaces() error {
 	}
 	for i := range p.Collections {
 		for j := range p.Collections[i].Content {
-			if err := p.Collections[i].Content[j].Constraints.ValidateSlot(fmt.Sprintf("collections[%d].content[%d].constraints", i, j)); err != nil {
-				return err
+			item := &p.Collections[i].Content[j]
+			at := fmt.Sprintf("collections[%d].content[%d]", i, j)
+			if item.RetiredConstraints.Kind != 0 {
+				return retiredSlotKey(at+".constraints", &item.RetiredConstraints, JoinBase(p.Collections[i].Base, item.Path))
 			}
-			if err := p.validateBlocks(fmt.Sprintf("collections[%d].content[%d].blocks", i, j), p.Collections[i].Content[j].Blocks); err != nil {
-				return err
+			if item.RetiredBlocks.Kind != 0 {
+				return retiredSlotKey(at+".blocks", &item.RetiredBlocks, JoinBase(p.Collections[i].Base, item.Path))
 			}
 		}
 	}
@@ -134,11 +137,12 @@ func (p *KapiProject) validateSurfaces() error {
 
 // constrain resolves what the point's text is held to onto rc: the allowance
 // from the context store, the surface and modality the governing channel
-// names with the surface profile the store holds for it, then the slot kind
-// and hard limits of the content item the point sits in, and the item's
-// selectors, which each block applies by its key (constraint.AtBlock). The channel is the
-// one that governed, so a profile outside its window lends its channel's
-// surface no more than its voice.
+// names with the surface profile the store holds for it, then the slot facts
+// of the context files that apply to the point's file, outermost first, and
+// the block entries of the file's own context file, which each block applies
+// by its key (constraint.AtBlock). The channel is the one that governed, so a
+// profile outside its window lends its channel's surface no more than its
+// voice.
 func (p *KapiProject) constrain(rc *ResolvedGovernance, pt GovernancePoint) {
 	if pt.Comments {
 		return
@@ -167,26 +171,20 @@ func (p *KapiProject) constrain(rc *ResolvedGovernance, pt GovernancePoint) {
 			}
 		}
 	}
-	item, i := p.pointAt(pt)
-	if i < 0 || item == nil {
-		return
-	}
-	coll := &p.Collections[i]
-	if coll.IsBareEntry() {
-		return
-	}
-	if j := contentIndex(coll, item); j >= 0 {
-		layer(fmt.Sprintf("collections[%d].content[%d].constraints", i, j), item.Constraints)
-		layer(fmt.Sprintf("collections[%d].content[%d].blocks", i, j), constraint.Constraint{Blocks: slotRules(item.Blocks)})
-	}
-}
-
-// contentIndex finds item's position among coll's content items, by path.
-func contentIndex(coll *Collection, item *ContentItem) int {
-	for j := range coll.Content {
-		if coll.effectivePath(j) == item.Path {
-			return j
+	for _, l := range p.contextChainAt(pt) {
+		if !l.file.Slot.IsZero() {
+			rc.Constraints = l.file.Slot.Over(rc.Constraints)
+			rc.ConstraintFields = append(rc.ConstraintFields, l.name)
 		}
+		if path.Base(l.name) == ContextFileName {
+			continue
+		}
+		var rules []constraint.BlockRule
+		for _, e := range l.file.Blocks {
+			if !e.Slot.IsZero() {
+				rules = append(rules, e.rule())
+			}
+		}
+		layer(l.name+": blocks", constraint.Constraint{Blocks: rules})
 	}
-	return -1
 }

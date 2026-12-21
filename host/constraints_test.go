@@ -20,7 +20,8 @@ import (
 )
 
 // stalenessSurfaceRecipe is the staleness fixture's recipe with its catalog
-// on a channel that renders on a phone surface, as button text.
+// on a channel that renders on a phone surface. The catalog folder's context
+// file makes it button text (writeButtonContext).
 const stalenessSurfaceRecipe = `version: v1
 name: staleness
 defaults:
@@ -37,8 +38,14 @@ collections:
     content:
       - path: "locales/en/*.json"
         target: "locales/{lang}/*.json"
-        constraints: {kind: button}
 `
+
+// writeButtonContext states, beside the staleness fixture's source catalog,
+// that its text fills a button.
+func writeButtonContext(t *testing.T, root string) {
+	t.Helper()
+	require.NoError(t, os.WriteFile(filepath.Join(root, "locales", "en", project.ContextFileName), []byte("kind: button\n"), 0o644))
+}
 
 // putSurface stores a phone surface profile with button guidance of chars in
 // the project's context store, as `kapi context surface import` does.
@@ -72,6 +79,7 @@ func TestConstraintsMoveTheGoverningContext(t *testing.T) {
 	ref := ReviewUnitRef{File: "locales/fr/app.json", Key: "greeting", Locale: "fr"}
 
 	require.NoError(t, os.WriteFile(recipe, []byte(stalenessSurfaceRecipe), 0o644))
+	writeButtonContext(t, root)
 	putSurface(t, a, root, 20)
 	setAllowance(t, a, root, "fr", 10)
 	first := governingNow(t, a, recipe, root)
@@ -139,10 +147,10 @@ collections:
     content:
       - path: locales/en/*.json
         target: "locales/{lang}"
-        constraints: {kind: button, max_chars: 30}
 `,
-		"locales/en/app.json": "{\n  \"save\": \"Save changes\",\n  \"long\": \"Save all of your changes now please\"\n}\n",
-		"locales/nb/app.json": "{\n  \"save\": \"Lagre alle endringene dine\",\n  \"long\": \"Lagre\"\n}\n",
+		"locales/en/.kapictx.yaml": "kind: button\nmax_chars: 30\n",
+		"locales/en/app.json":      "{\n  \"save\": \"Save changes\",\n  \"long\": \"Save all of your changes now please\"\n}\n",
+		"locales/nb/app.json":      "{\n  \"save\": \"Lagre alle endringene dine\",\n  \"long\": \"Lagre\"\n}\n",
 	} {
 		full := filepath.Join(root, filepath.FromSlash(rel))
 		require.NoError(t, os.MkdirAll(filepath.Dir(full), 0o755))
@@ -212,7 +220,7 @@ func TestContextAnswerAndRulesFilesStateTheLimits(t *testing.T) {
 	assert.Equal(t, 30, answer.Limits.Declared.MaxChars)
 	require.NotNil(t, answer.Limits.Limit)
 	assert.Equal(t, 34, answer.Limits.Limit.MaxChars)
-	assert.Equal(t, []string{project.AllowanceField, "profiles.app.channels[0].surface", "collections[0].content[0].constraints"}, answer.Limits.From)
+	assert.Equal(t, []string{project.AllowanceField, "profiles.app.channels[0].surface", "locales/en/.kapictx.yaml"}, answer.Limits.From)
 	var text strings.Builder
 	require.NoError(t, answer.FormatText(&text))
 	assert.Contains(t, text.String(), "Limits: At most 34 characters (30 + 15% for nb); element: button, surface: phone, modality: screen; "+

@@ -12,8 +12,8 @@ import (
 	"github.com/neokapi/neokapi/core/check"
 )
 
-// blockPointsProject ships one strings file on desktop. A selector places
-// its tab labels on mobile and its shared strings on both. The mobile voice
+// blockPointsProject ships one strings file on desktop. The file's context
+// file places its tab labels on mobile and its shared strings on both. The mobile voice
 // prohibits "utilize", and the desktop voice prohibits "click", so each block
 // reports what the voice of each point it sits at forbids.
 func blockPointsProject(t *testing.T) string {
@@ -41,12 +41,15 @@ collections:
     source_only: true
     content:
       - path: "ui/strings.json"
-        blocks:
-          - keys: ["tabs.*"]
-            channels: [mobile/app]
-            constraints: {max_chars: 10}
-          - keys: ["shared.*"]
-            channels: [mobile/app, desktop/app]
+`)
+	write("ui/strings.json.kapictx.yaml", `blocks:
+  - keys: ["tabs.*"]
+    channel: mobile/app
+    max_chars: 10
+  - keys: ["shared.*"]
+    channel: mobile/app
+  - keys: ["shared.*"]
+    channel: desktop/app
 `)
 	write(".kapi/profiles/mobile/voice.yaml", `id: mobile
 name: Mobile
@@ -72,7 +75,7 @@ style:
 	return root
 }
 
-// A selector places blocks of one file at points of their own: each block is
+// A context file places blocks of one file at points of their own: each block is
 // held to the voice of every point it sits at, and its findings name that
 // point.
 func TestCheckHoldsPlacedBlocksToTheirOwnPoints(t *testing.T) {
@@ -99,7 +102,7 @@ func TestCheckHoldsPlacedBlocksToTheirOwnPoints(t *testing.T) {
 		got = append(got, found{d.Location.Block, rule, point})
 	}
 	assert.ElementsMatch(t, []found{
-		// At mobile only: the mobile voice and the selector's limit of 10.
+		// At mobile only: the mobile voice and the entry's limit of 10.
 		{"tabs.home", "utilize", "mobile/app"},
 		{"tabs.home", "length.max-chars-exceeded", "mobile/app"},
 		{"tabs.settings", "length.max-chars-exceeded", "mobile/app"},
@@ -122,9 +125,9 @@ func TestCheckHoldsPlacedBlocksToTheirOwnPoints(t *testing.T) {
 	}
 }
 
-// A selector places blocks by a signal their reader records: the Android
+// A block entry places blocks by a signal their reader records: the Android
 // reader marks a string's tablet variant with `androidxml.product`, and the
-// selector puts those variants on the tablet channel. The two variants share
+// entry puts those variants on the tablet channel. The two variants share
 // a key, so only the signal tells them apart.
 func TestCheckPlacesBlocksByFormatSignal(t *testing.T) {
 	isolateCheckExecution(t)
@@ -150,10 +153,11 @@ collections:
     source_only: true
     content:
       - path: "res/values/strings.xml"
-        blocks:
-          - signals: {androidxml.product: tablet}
-            channels: [tablet/app]
-            constraints: {max_chars: 12}
+`)
+	write("res/values/strings.xml.kapictx.yaml", `blocks:
+  - signals: {androidxml.product: tablet}
+    channel: tablet/app
+    max_chars: 12
 `)
 	write(".kapi/profiles/phone/voice.yaml", `id: phone
 name: Phone
@@ -201,28 +205,41 @@ style:
 		// The default variant sits at the file's point.
 		{"tap", "phone/app"},
 		// The tablet variant sits at the tablet point, under its voice and
-		// the selector's limit.
+		// the entry's limit.
 		{"swipe", "tablet/app"},
 		{"length.max-chars-exceeded", "tablet/app"},
 	}, got)
 	for _, d := range report.Findings {
-		assert.NotEqual(t, RuleSignalUnseen, d.Rule, "the file carries the signal")
+		assert.NotEqual(t, RuleBlockEntryUnmatched, d.Rule, "the file carries the signal")
 	}
 
 	// A misspelt signal name matches no block, and the check says so rather
 	// than leaving every variant at the file's point without a word.
-	recipe, err := os.ReadFile(filepath.Join(root, "kapi.yaml"))
+	entries, err := os.ReadFile(filepath.Join(root, "res/values/strings.xml.kapictx.yaml"))
 	require.NoError(t, err)
-	write("kapi.yaml", strings.Replace(string(recipe), "androidxml.product:", "androidxml.prodcut:", 1))
+	write("res/values/strings.xml.kapictx.yaml", strings.Replace(string(entries), "androidxml.product:", "androidxml.prodcut:", 1))
 	report = checkProject(t, root)
-	var unseen []check.Diagnostic
+	var unmatched []check.Diagnostic
 	for _, d := range report.Findings {
-		if d.Rule == RuleSignalUnseen {
-			unseen = append(unseen, d)
+		if d.Rule == RuleBlockEntryUnmatched {
+			unmatched = append(unmatched, d)
 		}
 	}
-	require.Len(t, unseen, 1)
-	assert.Contains(t, unseen[0].Message, `"androidxml.prodcut"`)
-	assert.Contains(t, unseen[0].Message, "collections[0].content[0].blocks[0].signals.androidxml.prodcut")
-	assert.False(t, unseen[0].Fails, "an unseen signal reports and never fails")
+	require.Len(t, unmatched, 1)
+	assert.Contains(t, unmatched[0].Message, "androidxml.prodcut=tablet")
+	assert.Contains(t, unmatched[0].Message, "res/values/strings.xml.kapictx.yaml: blocks[0]")
+	assert.False(t, unmatched[0].Fails, "an unmatched entry reports and never fails")
+
+	// A context file away from the content describes nothing, and the check
+	// of the whole project says so.
+	write("docs/.kapictx.yaml", "kind: body\n")
+	report = checkProject(t, root)
+	var unused []string
+	for _, d := range report.Findings {
+		if d.Rule == RuleContextFileUnused {
+			unused = append(unused, d.Location.File)
+			assert.False(t, d.Fails)
+		}
+	}
+	assert.Equal(t, []string{"docs/.kapictx.yaml"}, unused)
 }

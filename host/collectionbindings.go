@@ -1,10 +1,12 @@
 package host
 
 import (
+	"fmt"
 	"path/filepath"
 	"strings"
 	"sync"
 
+	"github.com/neokapi/neokapi/core/constraint"
 	"github.com/neokapi/neokapi/core/project"
 )
 
@@ -120,10 +122,11 @@ func (a *App) groupInputsByGovernance(cmd Command, proj *project.KapiProject, pr
 		if rerr != nil {
 			return nil, rerr
 		}
-		// Files whose content items place blocks differently are drafted
-		// under different governance, so they never share a group.
-		key := groupKey(bindingKey(rc), proj.BlockPlacements(point))
-		if key == groupKey(defaults, nil) {
+		// Files whose context files state different slot facts, or place
+		// blocks differently, are drafted under different governance, so they
+		// never share a group.
+		key := groupKey(bindingKey(rc), rc.Constraints, proj.BlockPlacements(point))
+		if key == groupKey(defaults, defaultRC.Constraints, nil) {
 			// This file is governed exactly as the project is: carry the empty
 			// point, so the group resolves through the identical project-wide
 			// path.
@@ -140,11 +143,14 @@ func (a *App) groupInputsByGovernance(cmd Command, proj *project.KapiProject, pr
 	return groups, nil
 }
 
-// hasCollectionContext reports whether anything in the recipe places content
-// somewhere in the context space: a collection's channel, a content item's
-// own, or a content item's selector's. When nothing does, there is nothing to
-// split on, and an ordinary recipe keeps its single, ungrouped run.
+// hasCollectionContext reports whether anything places content somewhere in
+// the context space or states its slot: a collection's channel, a content
+// item's own, or a context file. When nothing does, there is nothing to split
+// on, and an ordinary recipe keeps its single, ungrouped run.
 func hasCollectionContext(proj *project.KapiProject) bool {
+	if len(proj.ContextFiles) > 0 {
+		return true
+	}
 	for i := range proj.Collections {
 		if proj.Collections[i].Channel != "" {
 			return true
@@ -152,12 +158,6 @@ func hasCollectionContext(proj *project.KapiProject) bool {
 		for _, item := range proj.Collections[i].EffectiveItems() {
 			if item.Channel != "" {
 				return true
-			}
-			// A selector that places blocks at a channel places content too.
-			for _, sel := range item.Blocks {
-				if len(sel.Channels) > 0 {
-					return true
-				}
 			}
 		}
 	}
@@ -182,12 +182,14 @@ func bindingKey(rc *project.ResolvedGovernance) [5]string {
 	return k
 }
 
-// groupKey is a group's identity: the governance its files resolve to, and
-// the points their content items' selectors place blocks at.
-func groupKey(k [5]string, places []project.BlockPlacement) [6]string {
+// groupKey is a group's identity: the governance its files resolve to, the
+// slot facts their context files state, and the points their block entries
+// place blocks at.
+func groupKey(k [5]string, c constraint.Constraint, places []project.BlockPlacement) [6]string {
 	var b strings.Builder
+	b.WriteString(c.For("").Fingerprint() + "\x02")
 	for _, p := range places {
-		b.WriteString(p.Channel)
+		b.WriteString(p.Channel + "\x03" + fmt.Sprint(p.Coordinates))
 		for _, r := range p.Rules {
 			b.WriteString("\x00" + r.Describe())
 		}

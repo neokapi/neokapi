@@ -284,7 +284,7 @@ func (a *App) checkCacheRunKey(c *checkCache, run checkCacheRun) (string, bool) 
 	if err != nil {
 		return "", false
 	}
-	recipeSum := sha256.Sum256(recipe)
+	recipeSum := recipeInputsSum(run.recipe, recipe)
 	cwd, err := os.Getwd()
 	if err != nil {
 		return "", false
@@ -793,4 +793,18 @@ func (c *checkCache) replay(opts checkRunOptions, e checkCacheRecord) checkedFil
 	}
 	opts.usage.absorb(e.Usage)
 	return checkedFile{opts: opts, diags: e.Diags, execution: x, read: e.Read, counted: true, blockCount: e.Blocks, hasContent: e.Content, hasComments: e.Comments}
+}
+
+// recipeInputsSum digests a recipe's bytes and the context files beside its
+// content, which together decide every result a project cache keeps. A
+// recipe that does not load digests its bytes alone.
+func recipeInputsSum(recipePath string, recipe []byte) [sha256.Size]byte {
+	h := sha256.New()
+	h.Write(recipe)
+	if proj, err := project.LoadWithOptions(recipePath, project.LoadOptions{SkipRequiresCheck: true}); err == nil {
+		h.Write([]byte("\x00" + proj.ContextFilesDigest()))
+	}
+	var out [sha256.Size]byte
+	copy(out[:], h.Sum(nil))
+	return out
 }

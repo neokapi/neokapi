@@ -32,6 +32,12 @@ instruction, voice, terminology from the terms store, context, and the content
 itself) and an origin that records what produced it. Every call also has a
 **prompt id**, so kapi cannot use someone's content without a label.
 
+The slot a block fills reaches the prompt as constraint sections: the
+surface, the slot kind, the hard limits and the guidance. A note that a
+context file states for the block is a section of its own, attributed to the
+context file, and the prompt asks the model to follow it
+([Coordinates and governance](../context/coordinates-and-governance.md#context-files)).
+
 <PipelineDiagram
   stages={[
     { label: "typed builder", sub: "core/ai/prompt", role: "tool", note: "attributed sections + origin" },

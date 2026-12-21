@@ -18,6 +18,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"slices"
 	"strings"
 
@@ -356,12 +357,16 @@ func stageRecipeGovernance(ctx context.Context, app *host.App, proj *project.Pro
 }
 
 // governanceAt reads the governance of a recipe's bytes as a push from root
-// computes it: the governance document and the project settings, with root
-// as the directory a flows_dir is relative to (host.GovernanceAt).
+// computes it: the governance document, with the context files files holds,
+// and the project settings, with root as the directory a flows_dir is
+// relative to (host.GovernanceAt).
 func governanceAt(root string) host.GovernanceAt {
-	return func(_ context.Context, data []byte) (string, error) {
+	return func(_ context.Context, data []byte, files fs.FS) (string, error) {
 		r, err := project.ParseRecipe(data)
 		if err != nil {
+			return "", err
+		}
+		if err := r.LoadContextFiles(files); err != nil {
 			return "", err
 		}
 		doc, _, err := coreproject.EncodeGovernance(&r.KapiProject)

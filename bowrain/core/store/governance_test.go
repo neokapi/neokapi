@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"testing"
+	"testing/fstest"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -25,9 +26,12 @@ collections:
     channel: app/buttons
     content:
       - path: ui/toolbar.json
-        constraints: {max_chars: 12}
       - path: ui/*.json
 `
+
+// constrainedContext is constrainedRecipe's context file: the toolbar's own
+// hard limit, stated beside the file.
+var constrainedContext = fstest.MapFS{"ui/toolbar.json.kapictx.yaml": {Data: []byte("max_chars: 12\n")}}
 
 // heldGovernance is a stream holding one governance document.
 type heldGovernance struct {
@@ -47,20 +51,21 @@ func holding(t *testing.T, src string) heldGovernance {
 	var p project.KapiProject
 	require.NoError(t, yaml.Unmarshal([]byte(src), &p))
 	require.NoError(t, p.Validate())
+	require.NoError(t, p.LoadContextFiles(constrainedContext))
 	doc, digest, err := project.EncodeGovernance(&p)
 	require.NoError(t, err)
 	return heldGovernance{stream: "main", doc: &ProjectGovernance{ProjectID: "p1", Stream: "main", Digest: digest, Document: doc}}
 }
 
 // The constraint at an item is resolved from the stream's governance document
-// at the item's own point: the channel's surface, with a content item's own
-// hard limit.
+// at the item's own point: the channel's surface, with the hard limit the
+// file's context file states, which the document carries.
 func TestItemConstraints_ResolvesTheItemsPoint(t *testing.T) {
 	held := holding(t, constrainedRecipe)
 	ui := &Collection{Name: "ui"}
 
 	toolbar := ItemConstraints(t.Context(), held, "p1", "main", ui, "ui/toolbar.json")
-	assert.Equal(t, 12, toolbar.MaxChars, "the content item's own limit")
+	assert.Equal(t, 12, toolbar.MaxChars, "the file's context file's limit")
 	assert.Equal(t, "phone", toolbar.Surface, "at its channel's surface")
 
 	menu := ItemConstraints(t.Context(), held, "p1", "main", ui, "ui/menu.json")

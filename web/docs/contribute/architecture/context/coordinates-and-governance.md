@@ -190,8 +190,8 @@ A producer has to write one translation for a shared block. With one
 placement it uses the voice and terms of that point. With several it uses
 the file's voice, respects the strictest placement limits and keeps the
 term rules and protected spans that apply across the placements. With no
-placement it uses the file's governance. Selector order cannot choose a
-different voice.
+placement it uses the file's governance. The order of the entries cannot
+choose a different voice.
 
 A draft records its governing context. A checkout and a server with
 the same governance document and context must agree on the fingerprint
@@ -215,29 +215,47 @@ at the narrowest scope that covers it:
    format's fact.
 2. **In the file's context file**, `<file>.kapictx.yaml` beside the file
    (`en.json.kapictx.yaml`). It sets facts for the whole file, and for blocks
-   of that file by key glob under `blocks:`.
+   of that file under `blocks:`, each entry naming its blocks by key glob or
+   by a signal the reader records.
 3. **In a folder's context file**, `.kapictx.yaml`. It applies to every file
    in the folder and below it.
 
 ```yaml
 # src/routes/settings/.kapictx.yaml: every file below this folder
-coordinates: {product: settings}
+coordinates: {feature: settings}
 ```
 
 ```yaml
 # i18n/en.json.kapictx.yaml: en.json only
 kind: body
 blocks:
-  "nav.*": {kind: label, max_chars: 24}
-  "billing.usage_title":
+  - keys: ["nav.*"]
+    kind: label
+    max_chars: 24
+  - keys: ["billing.usage_title"]
     max_chars: 40
     note: Card title. The card is 320 pixels wide.
+  - keys: ["tabs.*"]
+    channel: app/mobile
 ```
 
-A context file may set `coordinates:` and `channel:`, which name points the
-recipe declares, and the slot facts `kind`, `max_chars`, `max_lines`, `note`
-and `translate`. It binds no governance: a voice or a terms store is bound at
-a point in the recipe, and a context file places content at that point.
+An entry can match by signal where keys do not tell blocks apart. Android
+gives a string's tablet variant the key of its default, and the reader
+records the variant as `androidxml.product`:
+
+```yaml
+# res/values/strings.xml.kapictx.yaml
+blocks:
+  - signals: {androidxml.product: tablet}
+    channel: app/tablet
+```
+
+A context file may set `coordinates:` and `channel:`, which name axes and
+channels the recipe declares, and the slot facts `kind`, `max_chars`,
+`max_lines`, `note` and `translate`. A block entry sets the same keys for
+the blocks it matches. It binds no governance: a voice or a terms store is
+bound at a point in the recipe, and a context file places content at that
+point.
 
 For a fact with one value (a kind, a coordinate, a note), the narrowest scope
 that sets it is used: the element, then the file's block entry, then the
@@ -248,7 +266,9 @@ limit a wider one sets.
 
 A context file is source, committed with the content it describes, and
 changed by the people who own that content. Its facts are part of the block's
-governing context, so a change to one marks the drafts it affects as stale. A
+governing context, so a change to one marks the drafts it affects as stale.
+The context files travel with the recipe in the governance document a push
+carries, so a server resolves the facts a checkout resolves. A
 file is never named `kapi.yaml`, because project discovery stops at the first
 `kapi.yaml` it finds. `kapi check` reports a context file whose folder
 contains no content of any collection, and a block entry whose glob matches
@@ -374,21 +394,21 @@ profiles. It widens every character limit for its language, both hard limits
 and guidance. The recipe contains coordinates and no slot fact. A recipe
 with a `surfaces:` block, `defaults.surface`, `defaults.constraints`, a
 profile's `surface:` or `constraints:`, or a content item's `blocks:` or
-`constraints:` fails to load. The error names the context file the value
-belongs in. The error states where the value
-belongs.
+`constraints:` fails to load. The error states where the value belongs,
+and for a content item names the context file.
 
 The slot kind selects the guidance. kapi takes the kind from these sources,
 in order:
 
-1. the kind that a content item sets as a hint (`constraints: {kind: button}`);
-2. the kind that a format records in its display hint;
+1. the kind that a format records in its display hint, from the element;
+2. the kind a context file states, narrowest first: the block entry, the
+   file, then the nearest folder;
 3. a kind in the block's key that the surface declares (`button.save`).
 
 The host attaches the store's surface profiles and allowance to the recipe
 before it resolves. Resolution combines the allowance, the channel's surface
-and modality, and the content item's slot. The block's facts are added at the
-block. A point for a file's comments has no constraint, because a comment
+and modality, and the facts the context files state for the file. The block
+entries and the block's own facts are added at the block. A point for a file's comments has no constraint, because a comment
 fills no slot. The resolved governance contains the constraint and the keys
 it came from. A block at several points gets the strictest combination.
 
@@ -552,4 +572,5 @@ unit counts as not governed.
 ## Implementation notes {#implementation-notes}
 
 - [kapi.yaml project file](../../implementation/context/kapi-project-file.md): the schema, struct listings and validation rules.
-- [Block placement](../../implementation/context/block-placement.md) follows a shared label from its selectors to the fingerprint recorded at review.
+- [Context files](../../implementation/context/context-files.md): the file schema, discovery, the precedence algorithm and how a server receives the facts.
+- [Block placement](../../implementation/context/block-placement.md) follows a shared label from its block entries to the fingerprint recorded at review.

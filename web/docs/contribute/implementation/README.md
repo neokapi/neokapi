@@ -78,6 +78,7 @@ The notes are grouped by the same areas as the decisions, one directory each.
 | [Context operations](context/context-operations.md) | [Context operations](../architecture/context/context-operations.md) |
 | [Surface profiles](context/surface-profiles.md) | [Surface profiles](../architecture/context/surface-profiles.md) |
 | [Block placement](context/block-placement.md) | [Coordinates and governance](../architecture/context/coordinates-and-governance.md) |
+| [Context files](context/context-files.md) | [Coordinates and governance](../architecture/context/coordinates-and-governance.md) |
 
 ## Surfaces {#surfaces}
 

@@ -190,6 +190,7 @@ function canonicalPreview(p: BlockPreviewHints): unknown {
     sampleValues: p.sampleValues
       ? (sortKeysDeep(p.sampleValues) as Record<string, unknown>)
       : undefined,
+    screens: p.screens && p.screens.length > 0 ? p.screens : undefined,
   });
 }
 

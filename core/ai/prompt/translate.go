@@ -371,7 +371,7 @@ func (t Translate) Batch(segments []BatchSegment) []Turn {
 // Per-segment keys ride inside the payload (they differ per segment); the
 // neighbourhood is one shared section (it does not).
 func (t Translate) BatchWithContext(segments []BatchSegment, batchCtx Context) []Turn {
-	var keyRule, priorRule, limitRule string
+	var keyRule, priorRule, limitRule, noteRule string
 	rejected := false
 	segments = slices.Clone(segments)
 	for i, seg := range segments {
@@ -394,6 +394,9 @@ func (t Translate) BatchWithContext(segments []BatchSegment, batchCtx Context) [
 				"gives the surface's typical lengths for that element: aim to stay within it, and treat it as a limit when it says " +
 				"`binding`. Never return the limit."
 		}
+		if noteRule == "" && seg.Limit != nil && seg.Limit.Note != "" {
+			noteRule = " A `note` inside the limit is the content author's note for the translator: follow it."
+		}
 		if len(seg.RejectedDrafts) > 0 {
 			rejected = true
 			drafts := slices.Clone(seg.RejectedDrafts)
@@ -412,7 +415,7 @@ func (t Translate) BatchWithContext(segments []BatchSegment, batchCtx Context) [
 				"rendering each as a specialist writing natively in that domain and language would. "+
 				"Return one translation per segment, echoing each segment's id exactly. "+
 				"Return every id you were given, and no others.%s",
-			LanguageName(t.SourceLocale), LanguageName(t.TargetLocale), keyRule+priorRule+limitRule,
+			LanguageName(t.SourceLocale), LanguageName(t.TargetLocale), keyRule+priorRule+limitRule+noteRule,
 		),
 	}}
 	system = append(system, t.constraints(true)...)

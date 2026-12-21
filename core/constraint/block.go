@@ -80,7 +80,7 @@ func ForBlock(point Constraint, b *model.Block) Constraint {
 	return Resolve(point, FromBlock(b), BlockOf(b))
 }
 
-// BlockOf returns the reference a selector matches b by.
+// BlockOf returns the reference a block entry matches b by.
 func BlockOf(b *model.Block) BlockRef {
 	if b == nil {
 		return BlockRef{}

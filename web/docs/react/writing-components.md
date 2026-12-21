@@ -603,6 +603,8 @@ Or via a rule:
 rules: [{ selector: ".legal-copy", locNote: "Legal team must review" }];
 ```
 
+Beside the note, `data-i18n-kind` and `data-i18n-max-chars` state the slot's kind and an exact character limit ([state a slot's kind and limit](configuration.md#slot-facts)).
+
 ## Summary: what goes where {#summary-what-goes-where}
 
 | Source pattern                            | Extracted? | Notes                                                                    |

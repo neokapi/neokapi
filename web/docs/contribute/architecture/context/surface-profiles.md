@@ -139,7 +139,7 @@ in order:
 1. The element: the format's fact (`DisplayHint.ContentType`), from the
    element's own semantics (a `<button>`, `role="tab"`, an XLIFF `restype`)
    or an annotation on it.
-2. The context files, narrowest first: the file's block entry, the file,
+2. The `.kapictx.yaml` files, narrowest first: the file's block entry, the file,
    then the nearest folder.
 3. The block's key, when its first segment is a kind the surface declares
    (`button.save`, `buttons/save`).

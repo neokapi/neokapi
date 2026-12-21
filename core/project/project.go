@@ -37,7 +37,6 @@ import (
 
 	"github.com/neokapi/neokapi/core/axis"
 	"github.com/neokapi/neokapi/core/change/filehome"
-	"github.com/neokapi/neokapi/core/constraint"
 	"github.com/neokapi/neokapi/core/flow"
 	"github.com/neokapi/neokapi/core/gate"
 	"github.com/neokapi/neokapi/core/locale"
@@ -144,6 +143,12 @@ type KapiProject struct {
 	// gazetteer is the built-in places plus Places, built when the recipe is
 	// validated (Gazetteer).
 	gazetteer *place.Gazetteer
+
+	// ContextFiles are the context files beside the content, keyed by their
+	// project-relative path (contextfile.go). They are read from the project
+	// directory, never from the recipe, and travel in the governance document
+	// so a venue resolves the facts they state.
+	ContextFiles map[string]*ContextFile `yaml:"-" json:"context_files,omitempty"`
 
 	// Ship gates decide when localized content is shippable, as coverage
 	// thresholds over the lifecycle ladder (see core/gate). Three optional,
@@ -1038,16 +1043,12 @@ type ContentItem struct {
 	// validated like a collection's coordinates (CoordinatesAt).
 	Coordinates map[string]string `yaml:"coordinates,omitempty" json:"coordinates,omitempty"`
 
-	// Constraints describe the slot the files this item matches fill, for a
-	// format that cannot say so itself: its kind (`kind: button`), which
-	// selects the surface guidance, and exact hard limits (`max_chars`,
-	// `max_lines`), which fail a text over them.
-	Constraints constraint.Constraint `yaml:"constraints,omitempty" json:"constraints,omitzero"`
-
-	// Blocks are recipe selectors that place individual blocks of the files
-	// this item matches by key: at channels of their own, and in slots with
-	// their own kind and hard limits (BlockSelector).
-	Blocks []BlockSelector `yaml:"blocks,omitempty" json:"blocks,omitempty"`
+	// RetiredConstraints and RetiredBlocks hold an item's `constraints:` and
+	// `blocks:`, which a recipe no longer writes: slot facts and block entries
+	// are stated in a context file beside the content (contextfile.go). A
+	// recipe that holds either fails to load and names the file.
+	RetiredConstraints yaml.Node `yaml:"constraints,omitempty" json:"-"`
+	RetiredBlocks      yaml.Node `yaml:"blocks,omitempty" json:"-"`
 
 	// Extras captures unknown keys at the per-item level. Platform layers
 	// decode their per-item fields from here.
@@ -1247,6 +1248,9 @@ func LoadWithOptions(path string, opts LoadOptions) (*KapiProject, error) {
 	if err := proj.checkPlaceShapes(filepath.Dir(path)); err != nil {
 		return nil, fmt.Errorf("invalid project file %s: %w", path, err)
 	}
+	if err := proj.LoadContextFilesAt(filepath.Dir(path)); err != nil {
+		return nil, fmt.Errorf("invalid context file in %s: %w", filepath.Dir(path), err)
+	}
 	// A key that is nearly a field is preserved like any other unknown one, so
 	// nothing above this line catches it. See keywarnings.go and #2223.
 	reportKeyWarnings(path, &proj)
@@ -1290,6 +1294,9 @@ func Edit(ctx context.Context, path string, opts LoadOptions, edit func(*KapiPro
 		}
 		if err := writeRecipeLocked(ctx, path, &proj, &proj); err != nil {
 			return err
+		}
+		if err := proj.LoadContextFilesAt(filepath.Dir(path)); err != nil {
+			return fmt.Errorf("invalid context file in %s: %w", filepath.Dir(path), err)
 		}
 		out = &proj
 		return nil
@@ -1402,7 +1409,13 @@ func EditDocument(ctx context.Context, path string, opts LoadOptions, doc Docume
 		if err := proj.checkPlaceShapes(filepath.Dir(path)); err != nil {
 			return fmt.Errorf("invalid project file %s: %w", path, err)
 		}
-		return writeRecipeLocked(ctx, path, proj, doc)
+		if err := writeRecipeLocked(ctx, path, proj, doc); err != nil {
+			return err
+		}
+		if err := proj.LoadContextFilesAt(filepath.Dir(path)); err != nil {
+			return fmt.Errorf("invalid context file in %s: %w", filepath.Dir(path), err)
+		}
+		return nil
 	})
 }
 

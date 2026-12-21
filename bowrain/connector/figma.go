@@ -165,7 +165,7 @@ func (c *FigmaConnector) fetchFile(ctx context.Context) (*figmaFile, error) {
 
 // FigmaFrameProperty is the block property a Figma text records the frames it
 // sits in under, outermost first and joined by `/` (`Settings/Account`). It is
-// a format signal: a recipe selector places the text by it, such as
+// a format signal: a block entry of a context file places the text by it, such as
 // `signals: {figma.frame: "Settings/*"}`.
 const FigmaFrameProperty = "figma.frame"
 
