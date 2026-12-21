@@ -43,8 +43,13 @@ func TestOkapiHTMLTransform_DropsOkapiOnlyParams(t *testing.T) {
 	assert.Equal(t, true, parser["preserve_whitespace"])
 	assert.Nil(t, parser["assume_wellformed"])
 
+	// Element rules dropped: the native config refuses them, so the
+	// transformed config must apply.
+	assert.NotContains(t, result, "elements")
+	var cfg Config
+	require.NoError(t, cfg.ApplyMap(result))
+
 	// Shared params kept
-	assert.NotNil(t, result["elements"])
 	assert.Equal(t, true, result["use_code_finder"])
 	assert.NotNil(t, result["code_finder_rules"])
 }

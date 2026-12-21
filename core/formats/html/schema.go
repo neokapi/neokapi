@@ -27,7 +27,7 @@ func (c *Config) Schema() *schema.FormatSchema {
 			{
 				ID:     "extraction",
 				Label:  "Extraction Rules",
-				Fields: []string{"extract_non_translatable_content", "elements", "attributes"},
+				Fields: []string{"extract_non_translatable_content"},
 			},
 			{
 				ID:     "inlineCodes",
@@ -62,22 +62,6 @@ func (c *Config) Schema() *schema.FormatSchema {
 					Description: "If true (default), renderable non-translatable contextual content -- the <noscript> fallback subtree and JSON data islands (<script type=\"application/ld+json\"|\"application/json\">) -- is surfaced as content blocks (visible to ingestion/LLM consumers, skipped by machine translation) instead of being hidden in skeleton. Generic executable <script> and <style> always stay opaque.",
 				},
 				FlattenPath: "extract_non_translatable_content",
-			},
-			"elements": {
-				PropertySchema: coreschema.PropertySchema{
-					Type:        "object",
-					Title:       "Element Rules",
-					Description: "Element extraction rules -- maps element names to their rule configuration (rule_types, conditions, id_attributes, translatable_attributes)",
-				},
-				FlattenPath: "elements",
-			},
-			"attributes": {
-				PropertySchema: coreschema.PropertySchema{
-					Type:        "object",
-					Title:       "Attribute Rules",
-					Description: "Global attribute extraction rules -- maps attribute names to their rule configuration (rule_types, all_elements_except, only_these_elements, conditions)",
-				},
-				FlattenPath: "attributes",
 			},
 			"use_code_finder": {
 				PropertySchema: coreschema.PropertySchema{
