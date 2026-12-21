@@ -172,6 +172,13 @@ func TestBundleCarriesPointUnitAndGovernance(t *testing.T) {
 			TargetKind:         "ai",
 			ItemPath:           "locales/en.json",
 		}},
+		Decisions: []memory.Decision{
+			{Locale: "nb", Action: memory.DecisionApproved, DecidedBy: "ana", DecidedAt: at, Unit: "u-1", PairHash: "pair-1"},
+			{
+				Locale: "nb", Action: memory.DecisionRejected, DecidedBy: "ben", DecidedAt: at.Add(time.Hour),
+				Note: "too formal", Reasons: []string{"style"}, Unit: "u-1", ItemPath: "locales/en.json", ProjectID: "p1",
+			},
+		},
 		CreatedAt: at,
 		UpdatedAt: at,
 	}
@@ -189,4 +196,5 @@ func TestBundleCarriesPointUnitAndGovernance(t *testing.T) {
 	assert.Equal(t, "fp-now", out[0].Origins[0].ContextFingerprint, "what governed it")
 	assert.Equal(t, "ai", out[0].Origins[0].TargetKind, "how the target was made")
 	assert.Equal(t, "locales/en.json", out[0].Origins[0].ItemPath, "the file the block sat in")
+	assert.Equal(t, in.Decisions, out[0].Decisions, "the review history")
 }

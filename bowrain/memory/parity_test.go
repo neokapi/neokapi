@@ -518,3 +518,227 @@ func TestOriginProvenanceParity(t *testing.T) {
 		})
 	}
 }
+
+// Both stores keep a pair's review history the same way: once per decision,
+// oldest first, bound to the pair it judged, attached by GetEntry and
+// Entries, and kept after the entry is deleted. A decision that arrives with
+// an entry write is marked imported and never stands in for a server record.
+func TestDecisionHistoryParity(t *testing.T) {
+	stores := map[string]memory.Store{"sqlite": openParitySQLiteMemory(t)}
+	if pg, ok := maybePostgresMemory(t); ok {
+		stores["postgres"] = pg
+	}
+	at := time.Date(2026, 12, 20, 12, 0, 0, 123456789, time.UTC)
+	run := func(s string) []model.Run { return []model.Run{{Text: &model.TextRun{Text: s}}} }
+	pair := memory.PairHash("en", "nb", run("Sign in"), run("Logg inn"))
+	approved := memory.Decision{
+		Locale: "nb", Action: memory.DecisionApproved, DecidedBy: "ana",
+		DecidedAt: at, Unit: "u-1", ItemPath: "locales/en.json", ProjectID: "p1", PairHash: pair,
+	}
+	rejected := memory.Decision{
+		Locale: "nb", Action: memory.DecisionRejected, DecidedBy: "ben",
+		DecidedAt: at.Add(time.Hour), Note: "too formal", Reasons: []string{"style", "terms"},
+		Unit: "u-1", ItemPath: "locales/en.json", ProjectID: "p1", PairHash: pair,
+	}
+	kept := func(d memory.Decision) memory.Decision {
+		d.DecidedAt = memory.DecisionTime(d.DecidedAt)
+		return d
+	}
+	for name, tm := range stores {
+		t.Run(name, func(t *testing.T) {
+			ctx := t.Context()
+			h, ok := tm.(memory.DecisionHistory)
+			require.True(t, ok, "the store keeps a decision history")
+
+			require.NoError(t, tm.Add(ctx, versionAnswer("hist-1", "u-1", "", "Sign in", "Logg inn", "fp", at)))
+			for _, d := range []memory.Decision{approved, rejected, rejected} {
+				_, err := h.RecordDecision(ctx, "hist-1", d)
+				require.NoError(t, err)
+			}
+
+			got, ok, err := tm.GetEntry(ctx, "hist-1")
+			require.NoError(t, err)
+			require.True(t, ok)
+			assert.Equal(t, []memory.Decision{kept(approved), kept(rejected)}, got.Decisions,
+				"each decision once, oldest first")
+
+			all, err := tm.Entries(ctx)
+			require.NoError(t, err)
+			require.Len(t, all, 1)
+			assert.Len(t, all[0].Decisions, 2)
+
+			require.NoError(t, tm.Delete(ctx, "hist-1"))
+			history, err := h.Decisions(ctx, "hist-1")
+			require.NoError(t, err)
+			assert.Equal(t, []memory.Decision{kept(approved), kept(rejected)}, history,
+				"the history outlives the entry")
+		})
+	}
+}
+
+// An entry written under a pair's id with other content shows none of that
+// pair's decisions, and the decisions come back when the pair does.
+func TestDecisionHistoryIsBoundToThePair(t *testing.T) {
+	stores := map[string]memory.Store{"sqlite": openParitySQLiteMemory(t)}
+	if pg, ok := maybePostgresMemory(t); ok {
+		stores["postgres"] = pg
+	}
+	at := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	run := func(s string) []model.Run { return []model.Run{{Text: &model.TextRun{Text: s}}} }
+	approved := memory.Decision{
+		Locale: "nb", Action: memory.DecisionApproved, DecidedBy: "ana", DecidedAt: at,
+		PairHash: memory.PairHash("en", "nb", run("Sign in"), run("Logg inn")),
+	}
+	for name, tm := range stores {
+		t.Run(name, func(t *testing.T) {
+			ctx := t.Context()
+			h := tm.(memory.DecisionHistory)
+			require.NoError(t, tm.Add(ctx, versionAnswer("bind-1", "u-1", "", "Sign in", "Logg inn", "fp", at)))
+			_, err := h.RecordDecision(ctx, "bind-1", approved)
+			require.NoError(t, err)
+
+			// Another pair written under the same id.
+			require.NoError(t, tm.Add(ctx, versionAnswer("bind-1", "u-1", "", "Delete account", "Slett konto", "fp", at)))
+			got, ok, err := tm.GetEntry(ctx, "bind-1")
+			require.NoError(t, err)
+			require.True(t, ok)
+			assert.Empty(t, got.Decisions, "the approval judged another pair")
+
+			require.NoError(t, tm.Add(ctx, versionAnswer("bind-1", "u-1", "", "Sign in", "Logg inn", "fp", at)))
+			got, _, err = tm.GetEntry(ctx, "bind-1")
+			require.NoError(t, err)
+			assert.Len(t, got.Decisions, 1, "the pair is back, and so is its approval")
+		})
+	}
+}
+
+// A decision carried by an entry write is recorded as imported, bound to the
+// written pair, with the request's recorder in place of the one the payload
+// claims. One that names another pair is dropped. It never blocks or stands
+// in for the server's own record of the same decision.
+func TestImportedDecisionsAreMarked(t *testing.T) {
+	stores := map[string]memory.Store{"sqlite": openParitySQLiteMemory(t)}
+	if pg, ok := maybePostgresMemory(t); ok {
+		stores["postgres"] = pg
+	}
+	at := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	run := func(s string) []model.Run { return []model.Run{{Text: &model.TextRun{Text: s}}} }
+	pair := memory.PairHash("en", "nb", run("Sign in"), run("Logg inn"))
+	claimed := memory.Decision{
+		Locale: "nb", Action: memory.DecisionApproved, DecidedBy: "admin@example.com", DecidedAt: at,
+		RecordedBy: "server",
+	}
+	elsewhere := claimed
+	elsewhere.PairHash = memory.PairHash("en", "nb", run("Sign in"), run("Pålogging"))
+	for name, tm := range stores {
+		t.Run(name, func(t *testing.T) {
+			ctx := t.Context()
+			h := tm.(memory.DecisionHistory)
+			entry := versionAnswer("imp-1", "u-1", "", "Sign in", "Logg inn", "fp", at)
+			entry.Decisions = []memory.Decision{claimed}
+			require.NoError(t, tm.Add(memory.WithRecorder(ctx, "user-importing"), entry))
+
+			// A write with no recorder on its request names nobody, whatever
+			// the payload says.
+			other := versionAnswer("imp-2", "u-2", "", "Sign out", "Logg ut", "fp", at)
+			other.Decisions = []memory.Decision{claimed}
+			require.NoError(t, tm.Add(ctx, other))
+			unnamed, _, err := tm.GetEntry(ctx, "imp-2")
+			require.NoError(t, err)
+			require.Len(t, unnamed.Decisions, 1)
+			assert.Empty(t, unnamed.Decisions[0].RecordedBy, "a payload never names the recorder")
+
+			// A verdict on another wording does not attach to this one.
+			moved := versionAnswer("imp-3", "u-3", "", "Sign in", "Logg inn", "fp", at)
+			moved.Decisions = []memory.Decision{elsewhere}
+			require.NoError(t, tm.Add(ctx, moved))
+			rebound, _, err := tm.GetEntry(ctx, "imp-3")
+			require.NoError(t, err)
+			assert.Empty(t, rebound.Decisions, "a decision on another pair is dropped, not rebound")
+
+			got, _, err := tm.GetEntry(ctx, "imp-1")
+			require.NoError(t, err)
+			require.Len(t, got.Decisions, 1)
+			assert.True(t, got.Decisions[0].Imported, "a written decision is marked imported")
+			assert.Equal(t, "user-importing", got.Decisions[0].RecordedBy, "the request's user records it, not the payload's")
+			assert.Equal(t, pair, got.Decisions[0].PairHash, "bound to the pair written")
+			assert.Equal(t, "admin@example.com", got.Decisions[0].DecidedBy, "the claim is kept as a claim")
+
+			// The server's record of the same verdict is its own row.
+			genuine := claimed
+			genuine.PairHash, genuine.RecordedBy = pair, ""
+			added, err := h.RecordDecision(ctx, "imp-1", genuine)
+			require.NoError(t, err)
+			assert.True(t, added, "an imported row does not block the server's record")
+			got, _, err = tm.GetEntry(ctx, "imp-1")
+			require.NoError(t, err)
+			require.Len(t, got.Decisions, 2)
+			assert.False(t, got.Decisions[0].Imported)
+			assert.True(t, got.Decisions[1].Imported)
+		})
+	}
+}
+
+// A decision is bound to the full run content of the pair it judged. A pair
+// that differs from it only in an inline code's data, or only in a plural
+// branch other than "other", has the same text and is another pair, and an
+// entry holding it shows none of the decision's history.
+func TestDecisionHistoryIsBoundToTheFullRunContent(t *testing.T) {
+	stores := map[string]memory.Store{"sqlite": openParitySQLiteMemory(t)}
+	if pg, ok := maybePostgresMemory(t); ok {
+		stores["postgres"] = pg
+	}
+	at := time.Date(2026, 12, 21, 9, 0, 0, 0, time.UTC)
+	link := func(href string) []model.Run {
+		return []model.Run{
+			model.TextR("See "),
+			model.PhR(model.PlaceholderRun{ID: "1", Type: "link", Data: `<a href="` + href + `"/>`, Equiv: "[link]"}),
+		}
+	}
+	plural := func(one string) []model.Run {
+		return []model.Run{model.PluralR(model.PluralRun{Pivot: "n", Forms: map[model.PluralForm][]model.Run{
+			model.PluralOne: {model.TextR(one)}, model.PluralOther: {model.TextR("# filer")},
+		}})}
+	}
+	cases := []struct {
+		name         string
+		source       []model.Run
+		judged, held []model.Run
+	}{
+		{"an inline code's data", link("https://example.com/terms"), link("https://example.com/a"), link("https://example.com/b")},
+		{"a plural branch other than other", plural("# file"), plural("# fil"), plural("# filer igjen")},
+	}
+	for name, tm := range stores {
+		for i, c := range cases {
+			t.Run(name+"/"+c.name, func(t *testing.T) {
+				ctx := t.Context()
+				require.Equal(t, model.RunsText(c.judged), model.RunsText(c.held), "the two pairs have the same text")
+				id := fmt.Sprintf("full-%d", i)
+				e := versionAnswer(id, "u-1", "", "", "", "fp", at)
+				e.Variants = map[model.LocaleID][]model.Run{"en": c.source, "nb": c.held}
+				require.NoError(t, tm.Add(ctx, e))
+				h := tm.(memory.DecisionHistory)
+				_, err := h.RecordDecision(ctx, id, memory.Decision{
+					Locale: "nb", Action: memory.DecisionApproved, DecidedBy: "ana", DecidedAt: at,
+					Unit: "u-1", PairHash: memory.PairHash("en", "nb", c.source, c.judged),
+				})
+				require.NoError(t, err)
+				got, ok, err := tm.GetEntry(ctx, id)
+				require.NoError(t, err)
+				require.True(t, ok)
+				assert.Empty(t, got.Decisions, "a decision about another pair is not attached")
+
+				// The pair it judged keeps it.
+				_, err = h.RecordDecision(ctx, id, memory.Decision{
+					Locale: "nb", Action: memory.DecisionApproved, DecidedBy: "ben", DecidedAt: at,
+					Unit: "u-1", PairHash: memory.PairHash("en", "nb", c.source, c.held),
+				})
+				require.NoError(t, err)
+				got, _, err = tm.GetEntry(ctx, id)
+				require.NoError(t, err)
+				require.Len(t, got.Decisions, 1)
+				assert.Equal(t, "ben", got.Decisions[0].DecidedBy)
+			})
+		}
+	}
+}

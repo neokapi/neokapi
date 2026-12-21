@@ -407,6 +407,7 @@ func applyStagedPush(
 		if out.vetted, err = ledgerFor(ctx, tx, projectID, stream, decisions); err != nil {
 			return nil, err
 		}
+		out.newVerdicts = newVerdicts(held, out.vetted)
 		verdicts = stamped
 		// A rejection the push recorded owes its unit a new draft, as one made
 		// in the editor does, so it clears the platform's draft mark in this
@@ -496,6 +497,11 @@ type pushOutcome struct {
 	// basis and names none, and an accepted one names the authenticated
 	// pusher. The content memory follows these and no others.
 	vetted []venue.UnitDecision
+	// newVerdicts are the records of vetted whose verdict this push gave: the
+	// ledger held none for the unit before, or held another verdict, or the
+	// write moved its verdict time. A verdict the push re-sent is not among
+	// them, and the content memory's history records only these.
+	newVerdicts map[unitVariantRef]bool
 	// Writes is how many edition writes described a translation the venue
 	// holds a block for.
 	Writes int
@@ -531,6 +537,25 @@ func ledgerFor(ctx context.Context, tx store.PushApplier, projectID, stream stri
 		}
 	}
 	return out, nil
+}
+
+// newVerdicts names the records of after whose verdict differs from the one
+// the ledger held before the push (before), or whose verdict time the write
+// moved.
+func newVerdicts(before, after []venue.UnitDecision) map[unitVariantRef]bool {
+	prior := make(map[unitVariantRef]venue.UnitDecision, len(before))
+	for _, d := range before {
+		prior[unitVariantRef{item: d.ItemName, unit: d.Unit, variant: d.Variant}] = d
+	}
+	out := map[unitVariantRef]bool{}
+	for _, d := range after {
+		ref := unitVariantRef{item: d.ItemName, unit: d.Unit, variant: d.Variant}
+		p, held := prior[ref]
+		if !held || store.VerdictChanged(p, d) || p.VerdictAt != d.VerdictAt {
+			out[ref] = true
+		}
+	}
+	return out
 }
 
 // blocksToWrite is the part of a staged group the store does not already hold
