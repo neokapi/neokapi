@@ -102,6 +102,7 @@ Each route below judges the caller on the project or workspace it acts on. A rec
 ## Runs
 
 - A push to a project that converges manually records the items it changed, and the next run derives those items alone. ([#4860](https://github.com/neokapi/neokapi/pull/4860))
+- A run drafts a model's translation that fails the checks once more, with the failing check and its finding, once per source revision. A redraft that fails again waits for review on its own, and the run parks on `checks_failing`. A translation a person, an agent or the content memory wrote is not redrafted. ([#4909](https://github.com/neokapi/neokapi/pull/4909))
 - A canceled run stops and leaves the work it read owed, so the next run derives the same items. ([#4862](https://github.com/neokapi/neokapi/pull/4862))
 - A run that parks after its drafts changed a target delivers the stream. The delivery bar keeps failing translations out of the bundle. ([#4814](https://github.com/neokapi/neokapi/pull/4814))
 - A run reports the blocks it drafted with AI, the blocks it recycled and the targets the store already held, apart. ([#4813](https://github.com/neokapi/neokapi/pull/4813))
