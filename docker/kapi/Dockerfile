@@ -1,9 +1,10 @@
 # syntax=docker/dockerfile:1
 # Runtime image for the kapi CLI, assembled from the release's prebuilt
-# binaries — the same cgo + static-ICU builds the archives ship. ICU is linked
-# statically but glibc is not, and the binaries are built on ubuntu-24.04
-# runners, so the base must carry glibc >= 24.04's; anything older (e.g.
-# debian:bookworm) fails at dynamic link time.
+# binaries, the same cgo + static-ICU builds the archives ship. ICU is linked
+# statically and glibc dynamically. The binaries are built on ubuntu-24.04
+# runners, so they need glibc 2.39 or later. Ubuntu 26.04 carries a newer
+# glibc, so they run on it; an older one (such as debian:bookworm) fails at
+# dynamic link time.
 #
 # The kapi-bowrain plugin is baked into the default image (there is no separate
 # -bowrain variant): a single image serves both standalone kapi runs and
@@ -18,7 +19,7 @@
 # .github/workflows/release.yml):
 #   bins/<arch>/kapi                                  amd64 + arm64
 #   plugins/<arch>/bowrain/{kapi-bowrain,manifest.json}
-FROM ubuntu:24.04@sha256:b70dd3c4c01054b2d52f59986b17a9b070612a0a8eee1bc8a8dde885bd120e18 AS kapi
+FROM ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd AS kapi
 # git: CI jobs commit produced translations back to the repo.
 # ca-certificates: TLS to AI/MT providers and the Bowrain server.
 # jq + curl: CI components parse `kapi --json` output and call the forge API
