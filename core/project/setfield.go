@@ -9,6 +9,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/locale"
 	"github.com/neokapi/neokapi/core/model"
+	"gopkg.in/yaml.v3"
 )
 
 // Setting one allowlisted recipe field from a JSON value.
@@ -35,11 +36,15 @@ func SetField(proj *KapiProject, path string, raw json.RawMessage) (bool, error)
 
 	// collections.<name>.channel is the structural half. product and channel
 	// are derived from a collection's `channel:`, so this is where a decision
-	// about them is written — a collection is addressed by NAME rather than by
-	// position, because a name is what the decision was about and an index
-	// moves when an unrelated entry is added above it.
+	// about them is written. A collection is addressed by name rather than by
+	// position: the decision was about the name, and an index moves when an
+	// unrelated entry is added above it.
 	if rest, ok := strings.CutPrefix(path, "collections."); ok {
 		return setCollectionField(proj, path, rest, raw)
+	}
+
+	if key, ok := VenueKey(); ok && path == key+".converge" {
+		return setVenueConverge(proj, path, key, raw)
 	}
 
 	switch path {
@@ -105,6 +110,52 @@ func SetField(proj *KapiProject, path string, raw json.RawMessage) (bool, error)
 	default:
 		return false, fmt.Errorf("recipe: unknown or unsettable path %q", path)
 	}
+}
+
+// setVenueConverge sets converge: in the venue's block, the one field of that
+// block a venue may ask a pull to write. The venue extension's decoder checks
+// the value when the edited recipe is checked. A recipe with no venue block
+// gets one holding only converge:.
+func setVenueConverge(proj *KapiProject, path, key string, raw json.RawMessage) (bool, error) {
+	var v string
+	if err := decodeRecipeValue(path, raw, &v); err != nil {
+		return false, err
+	}
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return false, fmt.Errorf("recipe: %q cannot be empty", path)
+	}
+	block, ok := proj.Extras[key]
+	if !ok {
+		block = yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+	}
+	if block.Kind != yaml.MappingNode {
+		return false, fmt.Errorf("recipe: %q is not a mapping, so %q cannot be set", key, path)
+	}
+	for i := 0; i+1 < len(block.Content); i += 2 {
+		if block.Content[i].Value != "converge" {
+			continue
+		}
+		if block.Content[i+1].Kind == yaml.ScalarNode && block.Content[i+1].Value == v {
+			return false, nil
+		}
+		block.Content[i+1] = &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: v}
+		proj.setExtra(key, block)
+		return true, nil
+	}
+	block.Content = append(block.Content,
+		&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "converge"},
+		&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: v})
+	proj.setExtra(key, block)
+	return true, nil
+}
+
+// setExtra stores node as the recipe's top-level extension block key.
+func (p *KapiProject) setExtra(key string, node yaml.Node) {
+	if p.Extras == nil {
+		p.Extras = map[string]yaml.Node{}
+	}
+	p.Extras[key] = node
 }
 
 // setProjectID gives a recipe the stable id it has none of.
@@ -198,7 +249,7 @@ func setDefaultCoordinate(proj *KapiProject, path, axis string, raw json.RawMess
 
 // setCollectionField sets one field of one named collection. Only `channel` is
 // settable: it is the recipe key the structural axes are derived from, and the
-// rest of a collection — its content globs, its target template — describes
+// rest of a collection (its content globs, its target template) describes
 // what files it covers rather than where its content sits.
 func setCollectionField(proj *KapiProject, path, rest string, raw json.RawMessage) (bool, error) {
 	// Split at the LAST dot: the field name has none, and a collection name
@@ -252,7 +303,7 @@ func setCollectionField(proj *KapiProject, path, rest string, raw json.RawMessag
 	// The point the collection is moving to has to EXIST, and saying it does is
 	// the same decision. A `channel:` naming a profile that `profiles:` does not
 	// declare will not load, so writing one and leaving the declaration to a
-	// second change means an ordering contract between two rows — and a working
+	// second change means an ordering contract between two rows, and a working
 	// tree that does not load if they arrive out of order.
 	proj.declareChannel(profile, channel)
 	col.Channel = v

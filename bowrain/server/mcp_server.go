@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/neokapi/neokapi/bowrain/changes"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
@@ -63,6 +64,7 @@ func (s *Server) newMCPServer() (*mcpserver.MCPServer, error) {
 			mcpOpts = append(mcpOpts, mcpserver.WithProjectCreator(func(ctx context.Context, p *store.Project) error {
 				return s.createProjectAs(ctx, platev.ActorFromContext(ctx), p)
 			}))
+			mcpOpts = append(mcpOpts, mcpserver.WithTargetLanguagesEditor(s.mcpSetTargetLanguages))
 		}
 	}
 	return mcpserver.NewMCPServerWithStore(s.VoiceStore, s.ContentStore, mcpCfg, mcpOpts...)
@@ -96,4 +98,24 @@ func (r *mcpFlowRunner) RunFlow(ctx context.Context, run service.FlowRun) (servi
 		run.Judge = &changes.Judge{Policy: policy, Meta: policy.permitMeta}
 	}
 	return r.s.Services.Flow.RunFlow(ctx, run)
+}
+
+// mcpSetTargetLanguages changes a project's target languages for the MCP
+// update_project tool, as the principal the call carries. A project whose
+// recipe owns the list gets a governance write over its head and a pending
+// recipe change, as a change made in the web does.
+func (s *Server) mcpSetTargetLanguages(ctx context.Context, proj *store.Project, targets []string) (bool, error) {
+	p, ok := principal.FromContext(ctx)
+	if !ok && s.AuthStore == nil {
+		p, ok = unguardedPrincipal(requestActor{Kind: actorKindPerson, UserID: platev.ActorFromContext(ctx)}, proj.ID), true
+	}
+	if !ok {
+		return false, errors.New("the caller's permissions are unknown, so the project is left as it is")
+	}
+	member := LedgerMember{UserID: p.UserID, Permissions: p.Project, Reach: p.Coordinates, Tool: p.Tool, TokenID: p.TokenID, Principal: &p}
+	_, governed, err := s.editRecipeOwned(ctx, proj, member, p.UserID, "mcp", p.UserID, targets, nil)
+	if r, ok := errors.AsType[*recipeOwnedRefusal](err); ok && r.code != "" {
+		return governed, fmt.Errorf("%s: %s", r.code, r.msg)
+	}
+	return governed, err
 }
