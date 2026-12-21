@@ -54,12 +54,12 @@ func NewKnowledgeClient(project *Project) (*apiclient.Client, error) {
 	// belongs to a workspace; being unable to prove who we are is a failure to
 	// reach that workspace, and reporting it as "nothing to sync" is how a
 	// fortnight of terminology edits stayed on one laptop.
-	authInfo, err := config.LoadAuth()
-	if err != nil {
+	authInfo, err := signInFor(serverURL)
+	if errors.Is(err, config.ErrNotSignedIn) {
 		return nil, errors.New("reading the workspace knowledge graph requires authentication: run 'kapi auth login' (or set KAPI_SERVER_TOKEN in CI)")
 	}
-	if authServer := config.NormalizeServerURL(authInfo.ServerURL); authServer != "" && authServer != serverURL {
-		return nil, fmt.Errorf("auth token is for %s but project points to %s", authInfo.ServerURL, serverURL)
+	if err != nil {
+		return nil, err
 	}
 
 	client := apiclient.NewWorkspaceClient(serverURL, workspace, projectID, authInfo.AccessToken)

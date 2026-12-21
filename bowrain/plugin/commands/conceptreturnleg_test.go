@@ -70,6 +70,8 @@ func returnLegServer(t *testing.T) *httptest.Server {
 // leave it alone.
 func newReturnLegProject(t *testing.T, srvURL string) (*bproject.Project, string) {
 	t.Helper()
+	// A CI token is sent only to the server KAPI_SERVER_URL names.
+	t.Setenv("KAPI_SERVER_URL", srvURL)
 	root := t.TempDir()
 	proj, err := bproject.InitProject(t.Context(), root, &bproject.Recipe{
 		KapiProject: coreproj.KapiProject{ //nolint:modernize // the embedded type is named, so the recipe's two halves read as two things

@@ -142,6 +142,9 @@ func (r *Remote) api() (*apiclient.Client, error) {
 		// than trusted.
 		auth, _, err := config.SignInFor(r.server)
 		switch {
+		case errors.Is(err, config.ErrServerURLConflict):
+			r.clientErr = fmt.Errorf("bowrain: %w", err)
+			return
 		case errors.Is(err, config.ErrNoSignInForServer):
 			r.clientErr = fmt.Errorf("bowrain: the stored sign-in does not name %s: run `kapi auth login` against it (in CI, set KAPI_SERVER_URL beside KAPI_SERVER_TOKEN)", r.server)
 			return
