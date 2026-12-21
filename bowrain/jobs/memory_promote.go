@@ -35,6 +35,9 @@ type PromotionMemory interface {
 	AddIfAbsent(ctx context.Context, entry memory.Entry) (bool, error)
 	AddOrigin(ctx context.Context, id string, origin memory.Origin, properties map[string]string) (bool, error)
 	RemoveOrigin(ctx context.Context, id, source, key string) (bool, error)
+	// RecordDecision appends a verdict to the pair's review history, which
+	// stays when a rejection evicts the entry.
+	RecordDecision(ctx context.Context, id string, d memory.Decision) (bool, error)
 }
 
 // promotionOrigin is the origin source an approval records on the entry that
@@ -149,6 +152,8 @@ func PromoteDecisionsToMemory(
 			}
 
 			entryID := memoryEntryID(sourceLocale, variant.Locale, sourceRuns, targetRuns)
+			recordDecision(ctx, tm, entryID, memory.PairHash(sourceLocale, variant.Locale, sourceRuns, targetRuns),
+				projectID, itemName, variant.Locale, d, now)
 			if d.ReviewState == "rejected" {
 				removed := false
 				for _, key := range approvalOriginKeys(d.Unit, variant) {
@@ -236,6 +241,38 @@ func approvalOriginKeys(unit string, edition model.EditionKey) []string {
 		keys = append(keys, unit)
 	}
 	return keys
+}
+
+// recordDecision appends d to the review history of the pair entryID names.
+// The history is the record of the verdict, so a failure to write it is
+// logged and does not hold back the promotion or the eviction.
+func recordDecision(ctx context.Context, tm PromotionMemory, entryID, pairHash, projectID, itemName string, locale model.LocaleID, d venue.UnitDecision, now time.Time) {
+	at, err := time.Parse(time.RFC3339, d.DecidedAt)
+	if err != nil {
+		at = now
+	}
+	action := memory.DecisionApproved
+	if d.ReviewState == venue.ReviewStateRejected {
+		action = memory.DecisionRejected
+	}
+	if _, err := tm.RecordDecision(ctx, entryID, memory.Decision{
+		Locale:    locale,
+		Action:    action,
+		DecidedBy: d.DecidedBy,
+		DecidedAt: at,
+		Note:      d.Note,
+		Reasons:   d.Reasons,
+		Unit:      d.Unit,
+		ItemPath:  itemName,
+		ProjectID: projectID,
+		PairHash:  pairHash,
+		// Who submitted the verdict, as the request authenticated them;
+		// DecidedBy is what the decision says.
+		RecordedBy: memory.RecorderFrom(ctx),
+	}); err != nil {
+		slog.WarnContext(ctx, "memory decision history write failed",
+			"project", projectID, "unit", d.Unit, "error", err)
+	}
 }
 
 // promote stores entry, or adds its origin to the entry the memory already

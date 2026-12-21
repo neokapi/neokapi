@@ -45,11 +45,14 @@ func TestUpsertMemoryPair_WritesCanonicalLocales(t *testing.T) {
 	assert.False(t, changed)
 	assert.Equal(t, e.ID, held.ID)
 
-	// A corrected target lands on the existing entry under canonical keys.
+	// A corrected target lands on the existing entry under canonical keys,
+	// and carries none of the review history of the wording it replaces.
+	e.Decisions = []memory.Decision{{Locale: "nb-NO", Action: memory.DecisionApproved, DecidedBy: "ana"}}
 	held, changed = upsertMemoryPair(e, true, "Berth", "Kaiplass", "EN-us", "NB-no")
 	assert.True(t, changed)
 	assert.Equal(t, "Kaiplass", held.VariantText("nb-NO"))
 	assert.Equal(t, []model.LocaleID{"en-US", "nb-NO"}, held.Locales())
+	assert.Empty(t, held.Decisions, "a verdict on the old wording does not travel to the new one")
 }
 
 func TestUpsertTerm_CanonicalLocaleJoinsTheConcept(t *testing.T) {

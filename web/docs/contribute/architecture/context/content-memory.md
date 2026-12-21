@@ -64,7 +64,19 @@ context in force when the translation was produced
 ([Freshness and the composite ref](freshness.md)). An origin also stores how
 the target was made (the target's origin kind: `human`, `agent`, `memory`,
 `mt` or `ai`) and the path of the file the block sat in. An approval records
-both, so the memory keeps them after the block itself is deleted. One
+both, so the memory keeps them after the block itself is deleted.
+
+An entry also has a review history: every approval and rejection of the pair,
+with who decided, when, the note and the reason codes, the block and its file.
+The history is filed under the entry id and is never removed with the entry, so a
+rejection that evicts a pair leaves the record of who rejected it. Each
+decision is bound to the content of the pair it judged, and an entry shows
+only the decisions about the pair it holds now. Only the server's review path
+records a decision as its own; a decision carried in by a bundle or a push is
+kept marked as imported, with the decider it claims, and one that names
+another pair than the one written is dropped. A decision delivered
+twice is recorded once. Reading one entry, or every entry for an
+export, returns its history; a lookup does not. One
 translation is one entry. Each path that learns it adds an origin to that entry instead of a
 second entry. Locales are stored in canonical BCP-47 form, so `nb_NO` and
 `nb-NO` find the same row.
@@ -207,8 +219,9 @@ was given for: one re-sent after the source changed promotes nothing. Each
 edition's approval holds its own origin on the pair, so rejecting one edition
 of a language leaves another edition's approval of the same wording in place. The
 `.kmb` bundle contains `point`, `unit` and each origin's fingerprint, target
-kind and item path, so a seed keeps its chain and its provenance on a round
-trip. Entries approved
+kind and item path, and the entry's review history, so a seed keeps its chain
+and its provenance on a round trip. A server approval or rejection whose
+revision matches the stored translation appends to the history. Entries approved
 before chains existed belong to no chain.
 
 ### One interface for producers {#one-interface-for-producers}
