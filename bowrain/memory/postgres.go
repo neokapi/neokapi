@@ -68,7 +68,7 @@ func NewPostgresStoreFromDBContext(ctx context.Context, db *storage.PgDB, worksp
 // the baseline, which is re-applied and must not destroy what it preserves.
 //
 // Baseline is version 6, above every number issued. Retired numbers are never
-// reused; the next migration is version 14.
+// reused; the next migration is version 15.
 //
 //	7      the version chain: unit, point, and the governing context per origin
 //	8..12  tm_entries.revision, the token a person's edit names to say which
@@ -76,6 +76,8 @@ func NewPostgresStoreFromDBContext(ctx context.Context, db *storage.PgDB, worksp
 //	       storage.RevisionColumn, frozen; they never rewrite the table)
 //	13     tm_variants.cosmetic_key, the words of the source with case,
 //	       punctuation and spacing folded, for the recycle pass
+//	14     tm_entry_origins.target_kind and item_path: how an approved
+//	       target was made and the file its block sat in
 //
 // Version 7 is an ALTER rather than an edit to the baseline. A live database
 // has already recorded 6, so the runner skips it forever; folding a column into
@@ -121,6 +123,11 @@ var Migrations = []storage.Migration{
 		Version:     13,
 		Description: "a cosmetic key on tm_variants",
 		SQL:         memoryPostgresCosmeticKey,
+	},
+	{
+		Version:     14,
+		Description: "how an origin's target was made and the file its block sat in",
+		SQL:         memoryPostgresOriginProvenance,
 	},
 }
 
@@ -286,10 +293,10 @@ func (tm *PostgresStore) writeEntitiesAndOrigins(ctx context.Context, r storage.
 			addedAt = now
 		}
 		if _, err := r.ExecContext(ctx, `INSERT INTO tm_entry_origins
-			(workspace_id, entry_id, ordinal, source, key, reference, added_at, added_by, session_id, context_fp)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+			(workspace_id, entry_id, ordinal, source, key, reference, added_at, added_by, session_id, context_fp, target_kind, item_path)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
 			tm.workspaceID, entry.ID, i, o.Source, o.Key, o.Reference,
-			addedAt, o.AddedBy, o.SessionID, o.ContextFingerprint); err != nil {
+			addedAt, o.AddedBy, o.SessionID, o.ContextFingerprint, o.TargetKind, o.ItemPath); err != nil {
 			return fmt.Errorf("insert origin: %w", err)
 		}
 	}
@@ -679,7 +686,7 @@ func (tm *PostgresStore) loadEntriesByIDs(ctx context.Context, ids []string) ([]
 
 	// Origins.
 	originRows, err := tm.db.QueryContext(ctx, `
-		SELECT entry_id, source, key, reference, added_at, added_by, session_id, context_fp
+		SELECT entry_id, source, key, reference, added_at, added_by, session_id, context_fp, target_kind, item_path
 		FROM tm_entry_origins WHERE workspace_id = $1 AND entry_id IN (`+inClause+`)
 		ORDER BY entry_id, ordinal
 	`, args...)
@@ -689,7 +696,7 @@ func (tm *PostgresStore) loadEntriesByIDs(ctx context.Context, ids []string) ([]
 	for originRows.Next() {
 		var eid string
 		var o fw.Origin
-		if err := originRows.Scan(&eid, &o.Source, &o.Key, &o.Reference, &o.AddedAt, &o.AddedBy, &o.SessionID, &o.ContextFingerprint); err != nil {
+		if err := originRows.Scan(&eid, &o.Source, &o.Key, &o.Reference, &o.AddedAt, &o.AddedBy, &o.SessionID, &o.ContextFingerprint, &o.TargetKind, &o.ItemPath); err != nil {
 			originRows.Close()
 			return nil, fmt.Errorf("scan origin: %w", err)
 		}

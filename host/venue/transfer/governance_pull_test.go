@@ -69,10 +69,10 @@ func TestAPullAgreesWithTheVenuesGovernance(t *testing.T) {
 	assert.Equal(t, agreed, reopened.GovernanceAgreement(), "the agreement is saved with the sync state")
 
 	proj.Recipe.Server.Converge = "on-push"
-	stage, err := app.StageGovernanceWrite(ctx, proj.Root, governance(), host.GovernanceAgreement{})
+	stage, err := app.StageGovernanceWrite(ctx, proj.Root, governance(), host.GovernanceAgreement{}, nil)
 	require.NoError(t, err)
 	require.Equal(t, host.GovernanceBehind, stage.State, "without the agreement the edit reads as behind the head")
-	stage, err = app.StageGovernanceWrite(ctx, proj.Root, governance(), reopened.GovernanceAgreement())
+	stage, err = app.StageGovernanceWrite(ctx, proj.Root, governance(), reopened.GovernanceAgreement(), nil)
 	require.NoError(t, err)
 	assert.Equal(t, host.GovernanceWritten, stage.State, "the edited recipe is written over the head")
 	assert.Equal(t, head, stage.Base)

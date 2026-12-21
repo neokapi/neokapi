@@ -149,11 +149,11 @@ func (w *Writer) blockValue(block *model.Block) string {
 	vr, _ := valueRefFromBlock(block)
 	switch {
 	case !w.Locale.IsEmpty() && block.HasTarget(w.Locale):
-		return valueFromRuns(block.TargetRuns(w.Locale))
+		return model.RenderRunsWithData(block.TargetRuns(w.Locale))
 	case w.Locale.IsEmpty() && model.LocaleID(vr.Lang) == block.SourceLocale:
-		return valueFromRuns(block.SourceRuns())
+		return model.RenderRunsWithData(block.SourceRuns())
 	case !w.Locale.IsEmpty() && w.Locale == block.SourceLocale:
-		return valueFromRuns(block.SourceRuns())
+		return model.RenderRunsWithData(block.SourceRuns())
 	default:
 		return w.untranslatedLeafValue(block, vr)
 	}
@@ -166,9 +166,9 @@ func (w *Writer) blockValue(block *model.Block) string {
 // leaf's own runs win, so the edit reaches the file instead of being replaced by
 // the pre-edit value (#1473).
 func (w *Writer) untranslatedLeafValue(block *model.Block, vr valueRef) string {
-	current := valueFromRuns(block.TargetRuns(model.LocaleID(vr.Lang)))
+	current := model.RenderRunsWithData(block.TargetRuns(model.LocaleID(vr.Lang)))
 	if model.LocaleID(vr.Lang) == block.SourceLocale {
-		current = valueFromRuns(block.SourceRuns())
+		current = model.RenderRunsWithData(block.SourceRuns())
 	}
 	if v, ok := format.VerbatimFor(block, propLeafValue, current); ok {
 		return v
@@ -189,11 +189,11 @@ func (w *Writer) collectBlock(block *model.Block, repl *replacements) {
 	var value string
 	switch {
 	case !w.Locale.IsEmpty() && block.HasTarget(w.Locale):
-		value = valueFromRuns(block.TargetRuns(w.Locale))
+		value = model.RenderRunsWithData(block.TargetRuns(w.Locale))
 	case w.Locale.IsEmpty() && model.LocaleID(vr.Lang) == block.SourceLocale:
-		value = valueFromRuns(block.SourceRuns())
+		value = model.RenderRunsWithData(block.SourceRuns())
 	case !w.Locale.IsEmpty() && w.Locale == block.SourceLocale:
-		value = valueFromRuns(block.SourceRuns())
+		value = model.RenderRunsWithData(block.SourceRuns())
 	default:
 		value = w.untranslatedLeafValue(block, vr)
 	}

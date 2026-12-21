@@ -171,6 +171,10 @@ func PromoteDecisionsToMemory(
 					// carries for a promoted answer what the local absorber
 					// carries for an absorbed one.
 					ContextFingerprint: d.GoverningFingerprint,
+					// How the approved target was made and the file its block
+					// sat in, so both outlive the block.
+					TargetKind: sb.Block.TargetOriginKind(variant.Locale),
+					ItemPath:   itemName,
 				}},
 				CreatedAt: now,
 				UpdatedAt: now,

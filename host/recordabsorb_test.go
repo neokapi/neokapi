@@ -191,6 +191,7 @@ func TestAbsorbCommittedRecord(t *testing.T) {
 				assert.Equal(t, recordOriginSource, e.Origins[0].Source,
 					"a record-derived entry says so, so a reader can tell it from a seed")
 				assert.Equal(t, "src/nb"+tc.ext, e.Origins[0].Key)
+				assert.Equal(t, "src/en"+tc.ext, e.Origins[0].ItemPath, "the file the block sat in")
 			}
 		})
 	}

@@ -270,10 +270,10 @@ func (tm *PostgresStore) putOrigin(ctx context.Context, r storage.Runner, id str
 		addedAt = now
 	}
 	if _, err := r.ExecContext(ctx, `INSERT INTO tm_entry_origins
-		(workspace_id, entry_id, ordinal, source, key, reference, added_at, added_by, session_id, context_fp)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+		(workspace_id, entry_id, ordinal, source, key, reference, added_at, added_by, session_id, context_fp, target_kind, item_path)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
 		tm.workspaceID, id, next, o.Source, o.Key, o.Reference,
-		addedAt, o.AddedBy, o.SessionID, o.ContextFingerprint); err != nil {
+		addedAt, o.AddedBy, o.SessionID, o.ContextFingerprint, o.TargetKind, o.ItemPath); err != nil {
 		return fmt.Errorf("insert origin: %w", err)
 	}
 	return nil

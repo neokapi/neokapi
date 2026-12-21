@@ -290,7 +290,15 @@ func (a *App) MergeFromProjectStore(cmd Command) error {
 	}
 	unread.warn(a, cmd)
 	warnings := append(unread.warnings(), stale.Unnamed...)
-	if perr := output.Print(cmd, output.MergeStoreOutput{Written: written, Stale: stale.Blocks, Unstamped: stale.Unstamped, FromProjectStore: true, Warnings: warnings}); perr != nil {
+	out := output.MergeStoreOutput{Written: written, Stale: stale.Blocks, Unstamped: stale.Unstamped, FromProjectStore: true, Warnings: warnings}
+	// A checkout that pulls from a server keeps no translation in its store:
+	// the pull writes each one to its file. An empty merge there says why.
+	if written == 0 && stale.Blocks == 0 {
+		if _, ok := serverBinding(proj); ok {
+			out.Note = output.MergeNotePulled
+		}
+	}
+	if perr := output.Print(cmd, out); perr != nil {
 		return perr
 	}
 	// A target merge cannot write fails the merge, as a blocked destination

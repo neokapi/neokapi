@@ -34,6 +34,8 @@ func (k codeKey) String() string {
 		return fmt.Sprintf(`<x id="%s/"/>`, k.id)
 	case model.RunKindSub:
 		return fmt.Sprintf(`<x id="sub:%s"/>`, k.id)
+	case model.RunKindText, model.RunKindPlural, model.RunKindSelect:
+		// Not codes: keyOf gives none of them a key.
 	}
 	return string(k.kind) + ":" + k.id
 }

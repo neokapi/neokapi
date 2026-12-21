@@ -66,10 +66,6 @@ COPY packages/status-views/ packages/status-views/
 COPY packages/ui/ packages/ui/
 COPY bowrain/packages/ui/ bowrain/packages/ui/
 COPY bowrain/apps/ctrl/ bowrain/apps/ctrl/
-# ctrl's vite.config imports ../../packages/app/neokapi-i18n.config.json, the
-# extract config shared with the web and desktop apps, so its hashes match the
-# catalog.
-COPY bowrain/packages/app/neokapi-i18n.config.json bowrain/packages/app/
 # The vite config imports the qps plugin from scripts/. It is skipped here
 # (CI=true): an image carries a qps dictionary only when the build context
 # already holds one (make bowrain-app-qps, bowrain-ctrl-qps, bowrain-pulse-qps).

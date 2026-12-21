@@ -113,6 +113,8 @@ func originToModel(o *Origin) memory.Origin {
 		AddedBy:            o.AddedBy,
 		SessionID:          o.SessionID,
 		ContextFingerprint: o.ContextFP,
+		TargetKind:         o.TargetKind,
+		ItemPath:           o.ItemPath,
 	}
 }
 

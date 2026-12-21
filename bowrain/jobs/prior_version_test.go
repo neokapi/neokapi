@@ -203,3 +203,24 @@ func TestWorker_APriorFromAnotherContextIsNotOffered(t *testing.T) {
 	assert.Contains(t, sent, priorNewSource)
 	assert.NotContains(t, sent, priorOldTarget, "an answer approved under other rules stays out of the prompt")
 }
+
+// The promotion records how the approved target was made and the file its
+// block sat in, so the corpus keeps both after the block is gone.
+func TestPromotionRecordsHowTheTargetWasMadeAndItsFile(t *testing.T) {
+	f := newPriorFixture(t)
+	b := derivedBlock(priorUnit, priorOldSource, priorOldTarget, srcRevision(priorOldSource))
+	e, ok := b.TargetEdition("fr")
+	require.True(t, ok)
+	e.Origin = model.Origin{Kind: model.OriginAI, Engine: "demo"}
+	b.SetTargetEdition(model.EditionKey{Locale: "fr"}, e)
+	require.NoError(t, f.cs.StoreBlocksForItem(t.Context(), f.projectID, "main", priorItem, []*model.Block{b}))
+
+	f.approve(t, f.fingerprint(t))
+
+	entries, err := f.tm.Entries(t.Context())
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+	require.Len(t, entries[0].Origins, 1)
+	assert.Equal(t, model.OriginAI, entries[0].Origins[0].TargetKind, "how the approved target was made")
+	assert.Equal(t, priorItem, entries[0].Origins[0].ItemPath, "the file the block sat in")
+}

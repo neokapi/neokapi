@@ -463,3 +463,21 @@ func TestMemory_DeleteEntry(t *testing.T) {
 	require.NoError(t, app.DeleteMemoryEntry(handle, r.Entries[0].ID))
 	assert.Equal(t, 0, app.GetMemoryStats(handle).Count)
 }
+
+// An edit sends an entry's origins back through the DTO and the store
+// replaces them with what arrives, so the DTO carries every recorded field.
+func TestOriginDTORoundTripKeepsProvenance(t *testing.T) {
+	at := time.Date(2026, 12, 20, 10, 0, 0, 0, time.UTC)
+	in := []memory.Origin{{
+		Source:             "approval",
+		Key:                "u-1",
+		Reference:          "2026-12-20T10:00:00Z",
+		AddedAt:            at,
+		AddedBy:            "ana",
+		SessionID:          "s-1",
+		ContextFingerprint: "fp-1",
+		TargetKind:         "ai",
+		ItemPath:           "src/en.json",
+	}}
+	assert.Equal(t, in, originsFromDTO(originsToDTO(in)))
+}

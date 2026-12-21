@@ -141,4 +141,8 @@ const (
 		ALTER TABLE tm_variants ADD COLUMN IF NOT EXISTS cosmetic_key TEXT;
 		CREATE INDEX IF NOT EXISTS idx_tm_var_cosmetic_loc ON tm_variants(workspace_id, cosmetic_key, locale);
 	`
+
+	memoryPostgresOriginProvenance = `		ALTER TABLE tm_entry_origins ADD COLUMN IF NOT EXISTS target_kind TEXT NOT NULL DEFAULT '';
+		ALTER TABLE tm_entry_origins ADD COLUMN IF NOT EXISTS item_path TEXT NOT NULL DEFAULT '';
+`
 )

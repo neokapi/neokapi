@@ -473,3 +473,48 @@ func TestMemoryParity_VersionChainIsWorkspaceScoped(t *testing.T) {
 	require.Len(t, got, 1)
 	assert.Equal(t, "mine", got[0].Entry.ID)
 }
+
+// originAdder is the part of both stores an approval writes through.
+type originAdder interface {
+	AddOrigin(ctx context.Context, id string, origin memory.Origin, properties map[string]string) (bool, error)
+}
+
+// An origin keeps how its target was made and the file its block sat in, on
+// both backends, whether it arrives with the entry or is added to it later.
+func TestOriginProvenanceParity(t *testing.T) {
+	stores := map[string]memory.Store{"sqlite": openParitySQLiteMemory(t)}
+	if pg, ok := maybePostgresMemory(t); ok {
+		stores["postgres"] = pg
+	}
+	at := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	for name, tm := range stores {
+		t.Run(name, func(t *testing.T) {
+			ctx := t.Context()
+			entry := versionAnswer("prov-1", "u-1", "", "Sign in", "Logg inn", "fp", at)
+			entry.Origins[0].Source = "approval"
+			entry.Origins[0].Key = "u-1"
+			entry.Origins[0].TargetKind = "ai"
+			entry.Origins[0].ItemPath = "locales/en.json"
+			require.NoError(t, tm.Add(ctx, entry))
+
+			added, err := tm.(originAdder).AddOrigin(ctx, "prov-1", memory.Origin{
+				Source:     "approval",
+				Key:        "u-2",
+				AddedAt:    at.Add(time.Hour),
+				TargetKind: "human",
+				ItemPath:   "docs/intro.md",
+			}, nil)
+			require.NoError(t, err)
+			require.True(t, added)
+
+			got, ok, err := tm.GetEntry(ctx, "prov-1")
+			require.NoError(t, err)
+			require.True(t, ok)
+			require.Len(t, got.Origins, 2)
+			assert.Equal(t, "ai", got.Origins[0].TargetKind)
+			assert.Equal(t, "locales/en.json", got.Origins[0].ItemPath)
+			assert.Equal(t, "human", got.Origins[1].TargetKind)
+			assert.Equal(t, "docs/intro.md", got.Origins[1].ItemPath)
+		})
+	}
+}

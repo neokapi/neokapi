@@ -51,6 +51,15 @@ type Origin struct {
 	// nothing else here records them. Empty for an import, a seed, or a
 	// producer that ran ungoverned.
 	ContextFingerprint string
+	// TargetKind is how the target this origin stands for was made, as
+	// model.Origin.Kind records it on the target: human, agent, memory
+	// (recycled), mt or ai. An approval records it, so the corpus can tell an
+	// approved machine draft from wording a person wrote after the block it
+	// was read from is gone. Empty when the writer did not know it.
+	TargetKind string
+	// ItemPath is the file the block this origin was read from sat in, as the
+	// project names it. Empty for an import, a seed or an ad-hoc addition.
+	ItemPath string
 }
 
 // EntityValue is a per-locale entity value with its position within the

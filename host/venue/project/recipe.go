@@ -111,6 +111,20 @@ func LoadRecipe(path string) (*Recipe, error) {
 	return &r, nil
 }
 
+// ParseRecipe decodes a recipe from data, such as the recipe at an earlier
+// git commit, and checks it as LoadRecipe does. It is read from no file, so a
+// save of it is refused.
+func ParseRecipe(data []byte) (*Recipe, error) {
+	var r Recipe
+	if err := yaml.Unmarshal(data, &r); err != nil {
+		return nil, fmt.Errorf("parse recipe: %w", coreproj.RecipeYAMLError(err))
+	}
+	if err := checkRecipe(data, &r); err != nil {
+		return nil, fmt.Errorf("invalid recipe: %w", err)
+	}
+	return &r, nil
+}
+
 // EditRecipe reads the recipe at path, applies edit to it, checks the result
 // as LoadRecipe checks a recipe, and writes it back, all under the lock every
 // write of the file takes, so nothing changes the file between the read and

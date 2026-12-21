@@ -449,8 +449,8 @@ func halvesPassedOver(ix *seqIndex, s *findSpan, repl []model.Run) *Error {
 			partner.kind = model.RunKindPcClose
 		case model.RunKindPcClose:
 			partner.kind = model.RunKindPcOpen
-		default:
-			continue
+		case model.RunKindPh, model.RunKindSub, model.RunKindText, model.RunKindPlural, model.RunKindSelect:
+			continue // only a paired code has a half to leave unbalanced
 		}
 		if inSpan[partner] && !kept[partner] {
 			continue

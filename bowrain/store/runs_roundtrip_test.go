@@ -1,6 +1,8 @@
 package store
 
 import (
+	"maps"
+	"slices"
 	"testing"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
@@ -120,6 +122,20 @@ func assertRunsEqual(t *testing.T, expected, actual []model.Run) {
 			assert.Equal(t, er.PcClose.Type, ar.PcClose.Type, "run[%d] pcClose type", i)
 			assert.Equal(t, er.PcClose.SubType, ar.PcClose.SubType, "run[%d] pcClose subType", i)
 			assert.Equal(t, er.PcClose.Data, ar.PcClose.Data, "run[%d] pcClose data", i)
+		case model.RunKindSub:
+			assert.Equal(t, *er.Sub, *ar.Sub, "run[%d] sub", i)
+		case model.RunKindPlural:
+			assert.Equal(t, er.Plural.Pivot, ar.Plural.Pivot, "run[%d] plural pivot", i)
+			require.Equal(t, slices.Sorted(maps.Keys(er.Plural.Forms)), slices.Sorted(maps.Keys(ar.Plural.Forms)), "run[%d] plural forms", i)
+			for form, runs := range er.Plural.Forms {
+				assertRunsEqual(t, runs, ar.Plural.Forms[form])
+			}
+		case model.RunKindSelect:
+			assert.Equal(t, er.Select.Pivot, ar.Select.Pivot, "run[%d] select pivot", i)
+			require.Equal(t, slices.Sorted(maps.Keys(er.Select.Cases)), slices.Sorted(maps.Keys(ar.Select.Cases)), "run[%d] select cases", i)
+			for c, runs := range er.Select.Cases {
+				assertRunsEqual(t, runs, ar.Select.Cases[c])
+			}
 		}
 	}
 }

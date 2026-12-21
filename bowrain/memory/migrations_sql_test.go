@@ -17,6 +17,7 @@ import (
 func TestFrozenMigrationsMatchTheDescriptors(t *testing.T) {
 	assert.Equal(t, memoryPostgresBaseline, schema.RenderMemoryPostgresBaseline("workspace_id"))
 	assert.Equal(t, memoryPostgresVersionChain, schema.RenderMemoryPostgresVersionChain("workspace_id"))
+	assert.Equal(t, memoryPostgresOriginProvenance, schema.RenderMemoryPostgresOriginProvenance("workspace_id"))
 	revision := storage.RevisionColumn("tm_entries", 8)
 	require.Len(t, revision, 5)
 	for i, frozen := range []string{memoryPostgresRevision1, memoryPostgresRevision2, memoryPostgresRevision3, memoryPostgresRevision4, memoryPostgresRevision5} {

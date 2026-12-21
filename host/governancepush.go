@@ -3,6 +3,8 @@ package host
 import (
 	"context"
 	"fmt"
+	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/neokapi/neokapi/core/project"
@@ -45,6 +47,12 @@ type GovernanceAgreement struct {
 	Head   string
 }
 
+// GovernanceAt returns the governance digest of the recipe data holds, read
+// as the push reads the recipe in the working tree
+// (projector.GovernanceDigest of its document and settings). StageGovernanceWrite
+// calls it with the recipe at a git commit.
+type GovernanceAt func(ctx context.Context, recipe []byte) (digest string, err error)
+
 // GovernanceStage is what StageGovernanceWrite decided, and the write the
 // push carries when it decided to write.
 type GovernanceStage struct {
@@ -81,11 +89,23 @@ type GovernanceStage struct {
 //     only over its own head, so a head that moves in between refuses the
 //     push there.
 //
+// The repository can stand for the agreement, when at reads the recipe's
+// governance from bytes (nil turns this off):
+//
+//   - A head that names a git commit counts as agreed when the commit is an
+//     ancestor of HEAD and the recipe there holds the head's governance. The
+//     recipe changed since in this repository, so the push writes over the
+//     head, as from a checkout that agreed with it. A fresh clone in CI holds
+//     no sync cache and agrees with nothing otherwise.
+//   - A write names HEAD as its commit when the recipe at HEAD holds the
+//     governance it writes: a recipe with changes not yet committed names
+//     none.
+//
 // The write is staged as remote objects and is not recorded in the
 // checkout's log: a refused write leaves nothing behind, and a pull brings an
 // appended one back. GovernanceNone when the project's context does not live
 // on a venue.
-func (a *App) StageGovernanceWrite(ctx context.Context, projectPath string, g projector.Governance, agreed GovernanceAgreement) (GovernanceStage, error) {
+func (a *App) StageGovernanceWrite(ctx context.Context, projectPath string, g projector.Governance, agreed GovernanceAgreement, at GovernanceAt) (GovernanceStage, error) {
 	var out GovernanceStage
 	layout, err := project.LayoutFor(projectPath)
 	if err != nil {
@@ -106,8 +126,12 @@ func (a *App) StageGovernanceWrite(ctx context.Context, projectPath string, g pr
 	if err != nil {
 		return out, err
 	}
-	g.Base = ""
+	g.Base, g.Commit = "", ""
 	out.Digest = g.Digest()
+	if head != nil && head.Digest() != out.Digest && head.Digest() != agreed.Digest && at != nil &&
+		recipeAgreesAt(ctx, layout, head.Commit, head.Digest(), at) {
+		agreed = GovernanceAgreement{Digest: head.Digest(), Head: head.ID}
+	}
 	newer := false
 	if head != nil {
 		out.Head = head.ID
@@ -148,6 +172,14 @@ func (a *App) StageGovernanceWrite(ctx context.Context, projectPath string, g pr
 	if err != nil {
 		return out, err
 	}
+	if at != nil {
+		if sha, err := gitOutput(ctx, filepath.Dir(layout.RecipePath), "rev-parse", "--verify", "HEAD^{commit}"); err == nil {
+			commit := strings.TrimSpace(string(sha))
+			if recipeAgreesAt(ctx, layout, commit, out.Digest, at) {
+				g.Commit = commit
+			}
+		}
+	}
 	now := time.Now()
 	id := workspace.NewOpID(now, g.Base)
 	op, objs, err := projector.GovernanceObjects(w.Key(), writer, id, now,
@@ -158,6 +190,26 @@ func (a *App) StageGovernanceWrite(ctx context.Context, projectPath string, g pr
 	out.State, out.Op, out.Base, out.Objects = GovernanceWritten, op.ID, g.Base, objs
 	out.Agreement = &GovernanceAgreement{Digest: out.Digest, Head: op.ID}
 	return out, nil
+}
+
+// recipeAgreesAt reports whether the recipe at git commit holds governance
+// with digest: the commit is in the history of the checkout's HEAD, and the
+// recipe file there reads as that governance. Anything git cannot answer,
+// such as a commit a shallow clone lacks, reads as no.
+func recipeAgreesAt(ctx context.Context, layout project.Layout, commit, digest string, at GovernanceAt) bool {
+	if commit == "" || layout.RecipePath == "" {
+		return false
+	}
+	dir := filepath.Dir(layout.RecipePath)
+	if _, err := gitOutput(ctx, dir, "merge-base", "--is-ancestor", commit, "HEAD"); err != nil {
+		return false
+	}
+	data, err := gitOutput(ctx, dir, "show", commit+":./"+filepath.Base(layout.RecipePath))
+	if err != nil {
+		return false
+	}
+	d, err := at(ctx, data)
+	return err == nil && d == digest
 }
 
 // GovernanceConflictError refuses a push whose recipe changed its governance

@@ -81,3 +81,35 @@ func TestMergeFromProjectStoreOverOnlyUnreadableContentFails(t *testing.T) {
 	assert.Contains(t, err.Error(), "nothing was materialized")
 	assert.Contains(t, err.Error(), "kapi plugins install okapi-bridge")
 }
+
+// A merge that writes nothing in a checkout that pulls from a server says
+// why: the pull writes the translations, and the store holds none. Without a
+// server binding the empty merge carries no note.
+func TestMergeFromProjectStoreExplainsAnEmptyMergeInAPullingCheckout(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		server bool
+		want   string
+	}{
+		{name: "a checkout that pulls", server: true, want: output.MergeNotePulled},
+		{name: "a local checkout"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, recipe, _ := newMultiLocaleProject(t)
+			if tc.server {
+				f, err := os.OpenFile(recipe, os.O_APPEND|os.O_WRONLY, 0)
+				require.NoError(t, err)
+				_, err = f.WriteString("server:\n  url: https://server.invalid/ws/proj\n")
+				require.NoError(t, err)
+				require.NoError(t, f.Close())
+			}
+
+			cmd, stdout, stderr := mergeCommand(t, recipe)
+			require.NoError(t, a.MergeFromProjectStore(cmd), stderr.String())
+			var out output.MergeStoreOutput
+			require.NoError(t, json.Unmarshal(stdout.Bytes(), &out), stdout.String())
+			assert.Zero(t, out.Written)
+			assert.Equal(t, tc.want, out.Note)
+		})
+	}
+}

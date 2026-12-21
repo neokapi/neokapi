@@ -113,6 +113,8 @@ func (s *SearchText) write(b *strings.Builder, runs []model.Run) {
 				if form, ok := r.Select.Cases["other"]; ok {
 					walk(form)
 				}
+			case model.RunKindPcOpen, model.RunKindPcClose, model.RunKindSub:
+				// No text to search: only a character reference spells some.
 			}
 		}
 	}
@@ -139,6 +141,8 @@ func hasEntityCode(runs []model.Run) bool {
 					return true
 				}
 			}
+		case model.RunKindText, model.RunKindPcOpen, model.RunKindPcClose, model.RunKindSub:
+			// Not a character reference.
 		}
 	}
 	return false
