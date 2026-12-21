@@ -22,8 +22,9 @@ contains the user's declarative configuration:
 The recipe is committed together with the agent configuration and any flow
 files.
 
-The project's **context** (its terms, voice profiles, content memory and
-decisions) is part of the context graph. It is stored in a per-user workspace
+The project's **context** (its terms, voice profiles, content memory,
+decisions and the appearances runs of the product observed) is part of the
+context graph. It is stored in a per-user workspace
 outside every checkout, with one database per project. Every clone and
 worktree uses the same database
 ([the context store and graph](context-store-and-graph.md)).

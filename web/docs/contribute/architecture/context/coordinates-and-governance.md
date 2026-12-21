@@ -154,7 +154,7 @@ open category, so recipes without the block load as before.
     { grade: "2", name: "governance axes", gloss: "product and channel from channel:" },
     { grade: "3", name: "collection", gloss: "its channel: and coordinates:" },
     { grade: "4", name: "content item", gloss: "its channel:, coordinates:, comments" },
-    { grade: "5", name: "block", gloss: "key globs and reader signals" },
+    { grade: "5", name: "block", gloss: "key globs, appearances and reader signals" },
   ]}
   caption="The layers a point resolves through, coarsest first. For each axis, the finest layer that sets a value is used."
 />
@@ -165,7 +165,7 @@ A point's coordinates are computed by combining these layers:
 2. the axes derived from the governance resolved at the point;
 3. the collection that contains it;
 4. the content item whose path matches it;
-5. the channels of any matching block selectors.
+5. the channels and coordinates of any matching block selectors.
 
 For each axis, the most specific layer is used. An empty value keeps the
 broader value. A blank value is an incomplete edit. If kapi treated it as an
@@ -177,12 +177,11 @@ An item can give its comments a separate channel. An explicit
 `comments.channel` on the item takes precedence over the project's comment
 channel. The values in the same file keep their own voice.
 
-For the values, a recipe selector can match a block's key or properties
-recorded by a reader. It can set local limits and place the block on one or
-more channels. A property can hold several values, one per line, and a
-selector matches it when any line matches. The `render.location` signal is
-one: it holds each place a string was seen in the running product. For example, a shared strings file can supply mobile tab
-labels and desktop menu items. A button used on both surfaces belongs to
+For the values, a recipe selector matches a block by its key, by its
+appearances (`where:`) or by a property a reader recorded (`signals:`). It
+states what the match means: the slot kind, and the channels and
+coordinates the block sits at. A selector never sets a number. For example,
+a shared strings file can supply mobile tab labels and desktop menu items. A button used on both surfaces belongs to
 both points. Each check applies at the point it reports. A conflict between
 voices is visible to a reviewer.
 
@@ -199,6 +198,47 @@ for a block in a given language. Review and the staleness check resolve
 the block again, so a mobile rule can affect a shared button without
 changing a desktop-only item beside it. A span inside a block carries facts
 about the words. Text that ships independently needs its own block.
+
+### Appearances {#appearances}
+
+An appearance is a place a block's text is shown in a product's interface:
+a screen, the region of it around the text when known, and the source that
+reported it ([the content model](../foundations/content-model.md#appearances)).
+A selector matches one field by name, and a block matches when any of its
+appearances matches:
+
+```yaml
+blocks:
+  - where: {region: {role: navigation}}
+    kind: label
+  - where: {screen: "settings/billing*"}
+    coordinates: {product: billing}
+```
+
+A block with no appearance matches no selector that names one, and keeps
+the governance of its content item.
+
+Appearances come from three sources:
+
+- **design**: a design file, such as the frames around a text;
+- **runtime**: a run of the product, such as an end-to-end suite against a
+  build that marks each text with its block;
+- **declared**: the source code, when a developer states it.
+
+Design and declared appearances are read from source files on every
+extraction, as other format facts are. Runtime appearances are
+observations, and they are part of the project's context. Each run adds the
+appearances it saw and records when it last saw each one. A run never
+removes an appearance, so a run that misses a screen changes nothing. An
+observation expires when the block's source text changes, or when no run
+has reported it for 30 days. Extraction writes the current set onto the
+blocks. A block that gains or loses an appearance is a change of context,
+recorded and shown like other changes
+([context operations](context-operations.md)).
+
+The governing fingerprint includes the kind and coordinates that a block's
+appearances imply, and not the appearances themselves. A new appearance
+that implies nothing new leaves the block's drafts current.
 
 ### Point, span facts and governance {#three-levels-point-span-facts-governance}
 
@@ -304,18 +344,20 @@ The numbers come from two sources, with two strengths:
   `fails: true` without `advisory: true`. This is the same strength rule as
   for a tone rule ([Voice profiles](voice-profiles.md)).
 - **Hard limits** come from the slot, and a text that exceeds one fails. The
-  format stores them: a block's display maximum length, and `maxwidth` with a
-  character `size-unit`. For a format that cannot store a limit, a content
-  item may set an exact `max_chars` or `max_lines`. A selector in its
-  `blocks:` list may set one for the blocks it matches. A limit in pixels,
-  points or bytes is not measured. The strictest hard limit applies.
+  slot's own source states them: a format's display maximum length or
+  `maxwidth` with a character `size-unit`, a fixed-width text box in a
+  design file, or a limit declared in the source code beside the text. A
+  slot whose source cannot carry a limit gets one as a decision in the
+  context store, recorded on the block by a person
+  ([Block state and decisions](block-state-and-decisions.md)). A limit in
+  pixels, points or bytes is not measured. The strictest hard limit applies.
 
 The allowance per language is stored in the context store beside the surface
 profiles. It widens every character limit for its language, both hard limits
-and guidance. The recipe contains only the coordinates and the content item's
-fallback limit. A recipe with a `surfaces:` block, `defaults.surface`,
-`defaults.constraints`, a profile's `surface:` or `constraints:`, or a limit
-on a channel or a collection fails to load. The error states where the value
+and guidance. The recipe contains coordinates and slot kinds, and no number.
+A recipe with a `surfaces:` block, `defaults.surface`,
+`defaults.constraints`, a profile's `surface:` or `constraints:`, or a
+`max_chars` or `max_lines` anywhere fails to load. The error states where the value
 belongs.
 
 The slot kind selects the guidance. kapi takes the kind from these sources,

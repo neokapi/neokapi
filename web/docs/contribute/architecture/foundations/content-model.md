@@ -171,6 +171,7 @@ type Block struct {
     Annotations  map[string]Payload      // block-scoped typed metadata, keyed by type
     Identity     *BlockIdentity          // content-addressable hashes
     Properties   map[string]string       // opaque pass-through metadata only
+    Appearances  []Appearance            // where the text is shown in a product's interface
     // …skeleton link, content ref, display hint, whitespace flag
 }
 ```
@@ -297,9 +298,35 @@ findings) are overlays or annotations, and never properties. The tool IO
 contract ([the tool system](../engine/tool-system.md)) declares which ones a tool
 reads and writes.
 
-A property can hold several values, one per line, when a block has several:
-`render.location` holds each place the block's text was seen in the running
-product.
+A property holds one value. A fact with several values, or with parts a
+selector matches separately, is a typed field on the block, such as its
+appearances.
+
+#### Appearances {#appearances}
+
+An **appearance** is one place a block's text is shown in a product's
+interface:
+
+```go
+type Appearance struct {
+    Screen  string           // route pattern or design frame path, outermost first
+    Region  *Region          // the landmark around the text, when known
+    Source  AppearanceSource // design, runtime or declared
+    Surface string           // the surface profile it was observed on, when known
+}
+
+type Region struct {
+    Role string // an accessibility landmark role: navigation, main, dialog
+    Name string // the landmark's accessible name, when it has one
+}
+```
+
+A design file, a run of the product and the source code can each report
+where a text is shown, and all three report it as an appearance with its
+source. One text can appear in many places. `Appearances` is sorted and
+holds no repeats. An appearance is a fact about the block, as a property is.
+What it implies (a slot kind, a point in the context space) is decided by
+the recipe ([Coordinates and governance](../context/coordinates-and-governance.md#appearances)).
 
 A property whose key begins with `@` is **advisory**. It is stored on the block
 but skipped when hashing. Readers use it for derived locators, such as the line

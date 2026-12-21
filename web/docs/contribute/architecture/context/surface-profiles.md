@@ -26,8 +26,9 @@ Every change is a `surface.write` operation in the project's log, and the
 projector (`core/projector`) applies it. `kapi context surface` creates, edits,
 lists and shows them.
 
-The recipe contains coordinates only. A channel refers to a surface with
-`surface:` beside `modality:`, and neither key contains a number
+The recipe contains coordinates and slot kinds, and no number. A channel
+refers to a surface with `surface:` beside `modality:`, and neither key
+contains a number
 ([Coordinates and governance](coordinates-and-governance.md#what-governance-binds)).
 kapi ships no surface profile, and no slot has a default number.
 
@@ -37,8 +38,8 @@ A character limit on a whole channel does not match any real slot. A mobile
 app has buttons, headings and body text, and each has a different amount of
 space. The typical space depends on the pair of a surface and a slot kind. A
 design system defines it once for every project that renders on that surface.
-The exact space, where one exists, belongs to the slot itself, and the format
-is where it is recorded.
+The exact space, where one exists, belongs to the slot itself, and the slot's
+own source is where it is recorded.
 
 <TypeDiagram
   caption="A channel refers to a surface. The context store holds the surface profile, with guidance for each slot kind, and the allowance. The block's kind selects the guidance. Hard limits come from the slot."
@@ -66,8 +67,8 @@ is where it is recorded.
       col: 2,
       role: "translate",
       fields: [
-        { name: "kind", type: "format, item hint or key" },
-        { name: "hard limit", type: "format, or item fallback" },
+        { name: "kind", type: "format, selector, item or key" },
+        { name: "hard limit", type: "slot source, or a decision" },
       ],
     },
   ]}
@@ -124,9 +125,10 @@ it, and no guidance applies. Storage details are in
   precedence. This is the same strength rule as for a tone rule
   ([Voice profiles](voice-profiles.md)).
 - **Hard limits** fail. They come from the slot: from a format's facts
-  (`maxwidth` in characters, `DisplayHint.MaxLength`), and, for a format that
-  cannot store a limit, from an exact `max_chars` or `max_lines` on a content
-  item. The strictest limit applies. Guidance never becomes a hard limit.
+  (`maxwidth` in characters, `DisplayHint.MaxLength`), a fixed-width text box
+  in a design file, or a limit declared in the source code beside the text.
+  A slot whose source cannot carry one gets it as a decision in the context
+  store. The strictest limit applies. Guidance never becomes a hard limit.
 - The **allowance** widens every character limit for its language, both hard
   limits and guidance.
 
@@ -135,15 +137,18 @@ it, and no guidance applies. Storage details are in
 The block's kind selects the guidance. kapi takes the kind from these sources,
 in order:
 
-1. The content item's hint (`constraints: {kind: button}`).
-2. The format's fact (`DisplayHint.ContentType`).
-3. The block's key, when its first segment is a kind the surface declares
+1. The format's fact (`DisplayHint.ContentType`). For source code, the
+   extractor maps each component of a design system to a kind once: a
+   `Button` is a button on every screen.
+2. A recipe selector, for the blocks it matches by key, by appearance or by
+   a reader's property.
+3. The content item's hint (`constraints: {kind: button}`).
+4. The block's key, when its first segment is a kind the surface declares
    (`button.save`, `buttons/save`).
 
-A recipe selector sets the kind for the blocks it matches, over the item's
-hint. It can match them by where they render: the `render.location` signal
-holds each place a string was seen in the running product, recorded from a
-run of an app's end-to-end tests.
+The format's fact comes first because it describes the slot itself. When a
+selector names a different kind for a block, `kapi check` reports it, since
+one of the two is wrong.
 
 ### Consumers {#where-it-is-read}
 
@@ -163,7 +168,7 @@ with no second lookup. The consumers are:
 
 - A project records each number once, in the place where it applies: the
   design's typical lengths in the context store, and a slot's exact limit in
-  the format.
+  the slot's own source or as a decision on the block.
 - A guidance overrun is a report for a person to assess. A slot overrun is a
   failure. Marking a slot `fails: true` is a recorded change to the context
   store.
