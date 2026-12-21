@@ -90,15 +90,5 @@ type PendingCarryStore interface {
 // PendingCarries returns the store's PendingCarryStore, looking through the
 // decorators that wrap it.
 func PendingCarries(cs ContentStore) (PendingCarryStore, bool) {
-	for cs != nil {
-		if s, ok := cs.(PendingCarryStore); ok {
-			return s, true
-		}
-		inner, ok := cs.(interface{ Unwrap() ContentStore })
-		if !ok {
-			return nil, false
-		}
-		cs = inner.Unwrap()
-	}
-	return nil, false
+	return Capability[PendingCarryStore](cs)
 }

@@ -63,15 +63,5 @@ type ShipGateFailureStore interface {
 // ShipGateFailures finds the failure record behind a content store, looking
 // through any decorator that names what it wraps, as ShipVerdicts does.
 func ShipGateFailures(cs ContentStore) (ShipGateFailureStore, bool) {
-	for cs != nil {
-		if fs, ok := cs.(ShipGateFailureStore); ok {
-			return fs, true
-		}
-		inner, ok := cs.(interface{ Unwrap() ContentStore })
-		if !ok {
-			return nil, false
-		}
-		cs = inner.Unwrap()
-	}
-	return nil, false
+	return Capability[ShipGateFailureStore](cs)
 }

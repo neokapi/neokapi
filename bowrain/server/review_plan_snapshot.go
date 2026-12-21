@@ -195,7 +195,7 @@ func (s *Server) countPlanLanguages(ctx context.Context, proj *platstore.Project
 		top     map[string][]platstore.RuleTally
 		pagesOf map[string][]platstore.ReviewDeckPage
 	)
-	if counter, ok := decks.(platstore.ReviewPlanCounter); ok && q.CollectionID == nil {
+	if counter, ok := platstore.Capability[platstore.ReviewPlanCounter](s.ContentStore); ok && q.CollectionID == nil {
 		// One read of the deck answers all three.
 		rest, open := pi.split(q)
 		split := platstore.ReviewPlanSplit{Rest: rest != nil, Open: open != nil}

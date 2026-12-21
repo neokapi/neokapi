@@ -40,15 +40,5 @@ type DecisionTallier interface {
 // DecisionTallies finds the DecisionTallier a content store offers, looking
 // through the stores that wrap another (Unwrap), as DecisionIndex does.
 func DecisionTallies(s any) (DecisionTallier, bool) {
-	for s != nil {
-		if r, ok := s.(DecisionTallier); ok {
-			return r, true
-		}
-		inner, ok := s.(interface{ Unwrap() ContentStore })
-		if !ok {
-			return nil, false
-		}
-		s = inner.Unwrap()
-	}
-	return nil, false
+	return Capability[DecisionTallier](s)
 }

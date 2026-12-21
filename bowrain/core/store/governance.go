@@ -126,17 +126,7 @@ func (c *governanceCache) len() int {
 // Governance returns the governance reader of a content store, looking
 // through the stores that wrap another (Unwrap), as ContextObjects does.
 func Governance(s any) (GovernanceReader, bool) {
-	for s != nil {
-		if r, ok := s.(GovernanceReader); ok {
-			return r, true
-		}
-		inner, ok := s.(interface{ Unwrap() ContentStore })
-		if !ok {
-			return nil, false
-		}
-		s = inner.Unwrap()
-	}
-	return nil, false
+	return Capability[GovernanceReader](s)
 }
 
 // GovernanceProject returns the project a stream's governance document

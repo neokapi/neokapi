@@ -23,15 +23,5 @@ type ItemCoordinateStore interface {
 // ItemCoordinates finds the coordinate store behind a content store, looking
 // through any decorator that names what it wraps.
 func ItemCoordinates(cs ContentStore) (ItemCoordinateStore, bool) {
-	for cs != nil {
-		if s, ok := cs.(ItemCoordinateStore); ok {
-			return s, true
-		}
-		inner, ok := cs.(interface{ Unwrap() ContentStore })
-		if !ok {
-			return nil, false
-		}
-		cs = inner.Unwrap()
-	}
-	return nil, false
+	return Capability[ItemCoordinateStore](cs)
 }

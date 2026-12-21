@@ -174,19 +174,9 @@ type ShipVerdictStore interface {
 }
 
 // ShipVerdicts finds a verdict store through decorators that expose their wrapped
-// store. Wrappers must not implement ShipVerdictStore unconditionally: an empty
-// rollup from an unsupported inner store would incorrectly report no failures
-// and no stale verdicts.
+// store. A decorator implements ShipVerdictStore over any store, so the store at
+// the bottom decides (Capability): an empty rollup from a store that keeps no
+// verdicts would report no failures and no stale verdicts.
 func ShipVerdicts(cs ContentStore) (ShipVerdictStore, bool) {
-	for cs != nil {
-		if vs, ok := cs.(ShipVerdictStore); ok {
-			return vs, true
-		}
-		inner, ok := cs.(interface{ Unwrap() ContentStore })
-		if !ok {
-			return nil, false
-		}
-		cs = inner.Unwrap()
-	}
-	return nil, false
+	return Capability[ShipVerdictStore](cs)
 }

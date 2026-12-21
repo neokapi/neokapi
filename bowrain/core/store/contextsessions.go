@@ -112,17 +112,7 @@ type ContextSessionStore interface {
 // ContextSessions finds the session store behind a content store, looking
 // through any decorator that names what it wraps, as ItemCheckTallies does.
 func ContextSessions(cs ContentStore) (ContextSessionStore, bool) {
-	for cs != nil {
-		if s, ok := cs.(ContextSessionStore); ok {
-			return s, true
-		}
-		inner, ok := cs.(interface{ Unwrap() ContentStore })
-		if !ok {
-			return nil, false
-		}
-		cs = inner.Unwrap()
-	}
-	return nil, false
+	return Capability[ContextSessionStore](cs)
 }
 
 // StorableText reports whether a store can hold s, as text and inside JSON:
