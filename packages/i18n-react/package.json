@@ -130,12 +130,12 @@
     "unplugin": "^3.8.0"
   },
   "devDependencies": {
-    "@storybook/react-vite": "^11.0.3",
+    "@storybook/react-vite": "^11.0.7",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.3",
     "esbuild": "^0.28.2",
     "react": "^19.3.1",
-    "storybook": "^11.0.3",
+    "storybook": "^11.0.7",
     "typescript": "^7.1.2"
   },
   "peerDependencies": {
