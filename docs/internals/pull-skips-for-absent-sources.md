@@ -50,6 +50,9 @@ lines, all for qpa:
 | `bowrain/apps/pulse/i18n/` | 7 |
 | docs pages | 2 |
 
+The Pulse app was retired in #4926, so a later run has no lines for
+`bowrain/apps/pulse/i18n/`.
+
 **860 lines are generated catalogs.** Each is a `.kbf.json` catalog under an
 `i18n/` directory that `.gitignore` excludes. `make l10n-extract` writes them,
 the content convergence workflow runs it and pushes them, and the docs build
