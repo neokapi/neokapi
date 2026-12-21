@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus/testutil"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/bowrain/observe"
@@ -28,7 +27,9 @@ func TestGoContained_ReportsAPanic(t *testing.T) {
 }
 
 // A stream whose drive panics is reported, and the reconciler gives up its
-// lease, so another round or another server takes it.
+// lease, so another round or another server takes it. The view stays open, so
+// every round takes the stream again; this server's rounds come only from
+// nudges, which keeps the lease free between them for the test to see.
 func TestReconciler_APanickingDriveGivesUpTheStream(t *testing.T) {
 	h := newOutageHarness(t)
 	h.s.convergence.Close(context.Background())
@@ -36,14 +37,26 @@ func TestReconciler_APanickingDriveGivesUpTheStream(t *testing.T) {
 	p := h.project("panicking")
 	before := contained("convergence stream")
 
-	s := h.reconciling(func(*bstore.ConvergenceRun) convergence.LoopFuncs {
+	s := h.server(h.s.JobQueue, nil)
+	s.convergence.reconcileEvery = time.Hour
+	s.convergence.funcsFor = func(*bstore.ConvergenceRun) convergence.LoopFuncs {
 		return convergence.LoopFuncs{
 			Derive: func(context.Context) (convergence.PassState, error) { panic("nil map write") },
 		}
-	})
+	}
+	s.convergence.StartReconciler()
+	t.Cleanup(func() { s.convergence.Close(context.Background()) })
+
 	_, _, err := s.convergence.StartRun(ctx, p, "main", "cli", nil)
 	require.NoError(t, err)
 	require.Eventually(t, func() bool { return contained("convergence stream") > before }, 30*time.Second, 25*time.Millisecond)
 	require.Eventually(t, func() bool { return h.leaseOf(p, "main") == "" }, 10*time.Second, 25*time.Millisecond)
-	assert.NotPanics(t, func() { s.convergence.nudge() })
+	// The work ends just after the lease is given up; a round before then
+	// would pass the stream by.
+	require.Eventually(t, func() bool { return !s.convergence.isWorking(streamKey{p, "main"}) }, 10*time.Second, 25*time.Millisecond)
+
+	// The next round takes the stream again.
+	once := contained("convergence stream")
+	s.convergence.nudge()
+	require.Eventually(t, func() bool { return contained("convergence stream") > once }, 30*time.Second, 25*time.Millisecond)
 }
