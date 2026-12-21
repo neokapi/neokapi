@@ -1500,6 +1500,12 @@ i18n-react-build: ## Build @neokapi/i18n-react (runtime + vite plugin + CLI) int
 
 L10N_LANGS := qpa
 
+# Languages the recipe lists under frozen_languages (kapi.yaml). Nothing is
+# drafted for them, but a pull still rewrites their committed files so they
+# follow the source, so their loop output is owned like a drafted language's.
+# Keep this in step with kapi.yaml.
+L10N_FROZEN_LANGS := nb
+
 # The convergence stage binds the dogfood project deliberately — it is the one
 # workflow the isolation contract in CLAUDE.md carves out — so it does NOT set
 # KAPI_NO_PROJECT. It does pin the venue: in an install that carries
@@ -1805,7 +1811,7 @@ L10N_LOOP_LOCALE = core/i18n/catalogs/$(1).json host/i18n/catalogs/$(1).json \
 	scripts/gen-refs/nativedocs/$(1) \
 	packages/reference-data/data/$(1)
 
-L10N_LOOP_CATALOGS := $(foreach lang,$(L10N_LANGS),$(call L10N_LOOP_LOCALE,$(lang)))
+L10N_LOOP_CATALOGS := $(foreach lang,$(L10N_LANGS) $(L10N_FROZEN_LANGS),$(call L10N_LOOP_LOCALE,$(lang)))
 
 # Stage 1: extract.
 # The source side only. Deliberately never the target side: a push and a build
@@ -2110,7 +2116,7 @@ l10n-build: l10n-extract ## Regenerate the build-derived tier only (no convergen
 # while the committed content memory still holds pairs for its locale. It reads
 # the loop-owned set, because that is where a target-locale catalog is.
 l10n-collapse-check: ## Guard: no committed target-locale catalog regenerated to empty
-	@node scripts/check-catalog-collapse.mjs $(L10N_LANGS) -- $(L10N_LOOP_CATALOGS)
+	@node scripts/check-catalog-collapse.mjs $(L10N_LANGS) $(L10N_FROZEN_LANGS) -- $(L10N_LOOP_CATALOGS)
 
 # Three path sets, one definition each, so no consumer re-derives a list.
 #
