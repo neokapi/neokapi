@@ -8,7 +8,8 @@
 #     ./scripts/check-loop-output.sh --repo DIR      # gate another checkout
 #     ./scripts/check-loop-output.sh --derived 'a b' # override the derived set
 #     ./scripts/check-loop-output.sh --pairs 'L a:b' # override the content pairs
-#     ./scripts/check-loop-output.sh --hold-back     # withhold defective leaves
+#     ./scripts/check-loop-output.sh --locales 'L a'  # override each language's paths
+#     ./scripts/check-loop-output.sh --hold-back     # withhold leaves, or a language
 #     ./scripts/check-loop-output.sh --decisions N   # decisions the run brought home
 #     ./scripts/check-loop-output.sh --self-test     # prove the gate both ways
 #
@@ -108,6 +109,8 @@ content_defects() {
     printf '%s\n' "$out"
     if [ "$rc" -ne 0 ]; then
       status="$rc"
+      # The language the failure belongs to, for the gate to hold back.
+      [ "$rc" -eq 1 ] && printf 'defective\t%s\n' "${args[0]}"
     fi
   done <<<"$pairs"
   return "$status"
@@ -138,20 +141,62 @@ withheld_output() {
   [ -n "${GITHUB_OUTPUT:-}" ] || return 0
   {
     echo 'withheld_detail<<CHECK_LOOP_OUTPUT_WITHHELD'
+    if [ -n "${2:-}" ]; then held_language_line "$2"; fi
     if [ -n "$1" ]; then render_withheld "$1"; fi
     echo 'CHECK_LOOP_OUTPUT_WITHHELD'
   } >>"$GITHUB_OUTPUT"
+}
+
+# held_language_line names each held-back language and the reason, from the
+# "<lang>\t<reason>" records the gate passes to its next pass.
+held_language_line() {
+  local lang reason
+  while IFS=$'\t' read -r lang reason; do
+    [ -n "$lang" ] || continue
+    printf '  %s: every file of this language kept as it was before the run (%s)\n' \
+      "$lang" "$reason"
+  done <<<"$1"
+}
+
+# locale_changes prints the porcelain records of one language's paths. $1 is a
+# line of the per-language list: the language, then its pathspecs.
+locale_changes() {
+  local specs=()
+  set -f
+  # shellcheck disable=SC2206  # deliberate word splitting, globbing disabled
+  specs=($1)
+  set +f
+  [ "${#specs[@]}" -gt 1 ] || return 0
+  porcelain "${specs[@]:1}"
+}
+
+# restore_locale puts one language's paths back as they were at HEAD: a
+# tracked file is checked out again, and a file HEAD does not have is removed.
+restore_locale() {
+  local rec path
+  while IFS= read -r -d '' rec; do
+    path="${rec:3}"
+    if git cat-file -e "HEAD:${path}" 2>/dev/null; then
+      git checkout -q HEAD -- "$path"
+    else
+      git rm -q --cached --ignore-unmatch -- "$path" >/dev/null
+      rm -rf -- "$path"
+    fi
+  done < <(locale_changes "$1")
 }
 
 # ── the gate ─────────────────────────────────────────────────────────────────
 #
 # $1 is the repository to inspect; $2 the whitespace-separated derived pathspecs;
 # $3 the content pairs, one locale per line; $4 non-empty to hold defective
-# leaves back; $5 the number of decisions the run brought home. Returns 0 when
-# the tree is committable, 1 when it refuses.
+# leaves back; $5 the number of decisions the run brought home; $6 each target
+# language's paths, one language per line. $7 and $8 carry one pass to the
+# next and are empty on the first: the languages held back so far, one
+# "<lang>\t<reason>" record per line, and the withheld records of the earlier
+# passes. Returns 0 when the tree is committable, 1 when it refuses.
 gate() {
   local repo="$1" derived_spec="$2" content_pairs="${3:-}" hold="${4:-}"
-  local decisions="${5:-0}"
+  local decisions="${5:-0}" locale_lines="${6:-}" held="${7:-}" carried="${8:-}"
   local rec path
   local all_entries=() all_paths=() derived_paths=() rules_paths=()
   local refused_foreign=() derived_entries=() rules_entries=()
@@ -218,7 +263,7 @@ gate() {
   fi
 
   local content_status=0
-  local content_out="" withheld_out="" defect_out="" withheld_count=0
+  local content_out="" withheld_out="" defect_out="" withheld_count=0 defective_langs=""
   if [ "${#derived_entries[@]}" -gt 0 ]; then
     local derived_only=()
     for path in "${all_paths[@]}"; do
@@ -233,16 +278,130 @@ gate() {
     # The reader answers on one stream: a tab-separated record for every leaf it
     # withheld, and the report a human reads for everything else.
     withheld_out="$(printf '%s\n' "$content_out" | grep $'^withheld\t' || true)"
-    defect_out="$(printf '%s\n' "$content_out" | grep -v $'^withheld\t' || true)"
-    if [ -n "$withheld_out" ]; then
-      withheld_count="$(printf '%s\n' "$withheld_out" | wc -l | tr -d ' ')"
+    defective_langs="$(printf '%s\n' "$content_out" | grep $'^defective\t' | cut -f2 | sort -u || true)"
+    defect_out="$(printf '%s\n' "$content_out" | grep -v $'^withheld\t' | grep -v $'^defective\t' || true)"
+  fi
+
+  # A leaf an earlier pass withheld is gone from its artifact, so this pass
+  # cannot report it again. The earlier passes' records are merged in, and the
+  # count is taken from the merged list.
+  if [ -n "$carried" ]; then
+    withheld_out="$(printf '%s\n%s\n' "$carried" "$withheld_out" | grep $'^withheld\t' | sort -u || true)"
+  fi
+  if [ -n "$withheld_out" ]; then
+    withheld_count="$(printf '%s\n' "$withheld_out" | wc -l | tr -d ' ')"
+  fi
+
+  # A language whose output is unsound is held back rather than refusing the
+  # run: its files go back to what HEAD has, and the other languages are
+  # delivered. Each failing language is held back on its own, and the gate then
+  # reads what is left again, which holds back at most every language once.
+  # Only with --hold-back. A refusal outside the per-language lists (a foreign
+  # file, a build-tier artifact), one the gate cannot tie to a single language,
+  # or every target language failing still refuses the run, since each says
+  # something about the run rather than about one language's translation.
+  if [ -n "$hold" ] && [ -n "${locale_lines//[[:space:]]/}" ] &&
+    [ "${#refused_foreign[@]}" -eq 0 ] &&
+    { [ "$content_status" -ne 0 ] || [ "${#refused_deleted[@]}" -gt 0 ]; }; then
+    local lang_line attributable=1 owners line_lang failing=""
+    local all_langs held_langs
+    all_langs="$(printf '%s\n' "$locale_lines" | awk 'NF {print $1}' | sort -u)"
+    held_langs="$(printf '%s\n' "$held" | cut -f1 | awk 'NF' | sort -u)"
+    if [ "$content_status" -ne 0 ]; then
+      if [ -z "$defective_langs" ]; then
+        attributable=0
+      else
+        failing="$defective_langs"
+      fi
+    fi
+    local deleted_langs=""
+    for rec in ${refused_deleted[@]+"${refused_deleted[@]}"}; do
+      [ "$attributable" -eq 1 ] || break
+      owners=""
+      while IFS= read -r lang_line; do
+        [ -n "${lang_line//[[:space:]]/}" ] || continue
+        line_lang="${lang_line%% *}"
+        while IFS= read -r -d '' path; do
+          if [ "${path:3}" = "${rec:3}" ]; then
+            owners="${owners}${line_lang} "
+            break
+          fi
+        done < <(locale_changes "$lang_line")
+      done <<<"$locale_lines"
+      owners="${owners% }"
+      if [ -z "$owners" ] || [ "$owners" != "${owners%% *}" ]; then
+        attributable=0
+      else
+        deleted_langs="$(printf '%s\n%s\n' "$deleted_langs" "$owners" | awk 'NF' | sort -u)"
+      fi
+    done
+    failing="$(printf '%s\n%s\n' "$failing" "$deleted_langs" | awk 'NF' | sort -u)"
+    # A language already held back has nothing left to fail, so seeing it again
+    # means the failure is not in its files.
+    if [ -n "$failing" ] && [ -n "$held_langs" ] &&
+      [ -n "$(comm -12 <(printf '%s\n' "$failing") <(printf '%s\n' "$held_langs"))" ]; then
+      attributable=0
+    fi
+    local unknown
+    unknown="$(comm -23 <(printf '%s\n' "$failing" | awk 'NF') <(printf '%s\n' "$all_langs"))"
+    [ -z "$unknown" ] || attributable=0
+    if [ "$attributable" -eq 1 ] && [ -n "$failing" ]; then
+      local would_hold
+      would_hold="$(printf '%s\n%s\n' "$held_langs" "$failing" | awk 'NF' | sort -u)"
+      if [ "$would_hold" = "$all_langs" ]; then
+        echo "check-loop-output: every target language failed, so no language is held back" >&2
+      else
+        local lang reason next_held="$held" lang_paths=""
+        while IFS= read -r lang; do
+          [ -n "$lang" ] || continue
+          reason=""
+          if grep -qxF -- "$lang" <<<"$defective_langs"; then
+            reason="unsound output with no single string to withhold"
+          fi
+          if grep -qxF -- "$lang" <<<"$deleted_langs"; then
+            reason="${reason:+${reason}; }files removed with no decision behind them"
+          fi
+          echo "check-loop-output: holding back ${lang}: ${reason}" >&2
+          lang_line="$(printf '%s\n' "$locale_lines" | awk -v l="$lang" '$1 == l' | head -1)"
+          while IFS= read -r -d '' path; do
+            lang_paths="${lang_paths}${path:3}"$'\n'
+          done < <(locale_changes "$lang_line")
+          restore_locale "$lang_line"
+          next_held="${next_held:+${next_held}$'\n'}${lang}"$'\t'"${reason}"
+        done <<<"$failing"
+        if [ "$content_status" -ne 0 ]; then
+          printf '%s\n' "$defect_out" >&2
+        fi
+        if [ "${#refused_deleted[@]}" -gt 0 ]; then
+          echo "removed with no decision behind it:" >&2
+          report "${refused_deleted[@]}" >&2
+        fi
+        # The withheld records of a restored language went with its files.
+        local keep="" target
+        while IFS= read -r rec; do
+          [ -n "$rec" ] || continue
+          target="$(printf '%s\n' "$rec" | cut -f2)"
+          grep -qxF -- "$target" <<<"$lang_paths" || keep="${keep}${rec}"$'\n'
+        done <<<"$withheld_out"
+        gate "$repo" "$derived_spec" "$content_pairs" "$hold" "$decisions" \
+          "$locale_lines" "$next_held" "${keep%$'\n'}"
+        return
+      fi
     fi
   fi
 
   if [ "$content_status" -eq 0 ] && [ "${#refused_foreign[@]}" -eq 0 ] &&
     [ "${#refused_deleted[@]}" -eq 0 ]; then
-    outputs "derived=${#derived_entries[@]}" "withheld=${withheld_count}" "rules=${#rules_entries[@]}"
-    withheld_output "$withheld_out"
+    local held_list
+    held_list="$(printf '%s\n' "$held" | cut -f1 | awk 'NF' | paste -sd, -)"
+    outputs "derived=${#derived_entries[@]}" "withheld=${withheld_count}" "rules=${#rules_entries[@]}" \
+      "held_locales=${held_list}"
+    withheld_output "$withheld_out" "$held"
+    if [ -n "$held" ]; then
+      echo "check-loop-output: held back ${held_list}, so those languages keep what they had before the run:"
+      held_language_line "$held"
+      summary "### Loop output gate: ${held_list} held back" "" '```' "$(held_language_line "$held")" '```'
+    fi
     if [ "${#derived_entries[@]}" -eq 0 ] && [ "${#rules_entries[@]}" -eq 0 ]; then
       echo "check-loop-output: the run left nothing to commit"
       summary "### Loop output gate" "" "The run left nothing to commit."
@@ -271,6 +430,10 @@ gate() {
   fi
 
   echo "check-loop-output: REFUSED — this run must not be committed" >&2
+  if [ -n "$held" ]; then
+    echo "check-loop-output: after holding back these languages, the rest still fails:" >&2
+    held_language_line "$held" >&2
+  fi
 
   if [ "$content_status" -ne 0 ]; then
     cat >&2 <<'EOF'
@@ -361,6 +524,19 @@ resolve_pairs() {
   printf '%s\n' "$pairs"
 }
 
+# resolve_locales prints each target language and the loop-owned paths that
+# belong to it, one language per line, from the Makefile for the same reason:
+# a language's share of the owned tier is recipe knowledge.
+resolve_locales() {
+  local repo="$1" lines
+  if ! lines="$(make -C "$repo" -s l10n-loop-locale-paths 2>/dev/null)" || [ -z "${lines//[[:space:]]/}" ]; then
+    echo "check-loop-output: cannot read each language's paths from 'make l10n-loop-locale-paths' in ${repo}" >&2
+    echo "check-loop-output: pass --locales '<lang> <pathspec>...' for a checkout without the Makefile" >&2
+    return 1
+  fi
+  printf '%s\n' "$lines"
+}
+
 # ── self-test ────────────────────────────────────────────────────────────────
 #
 # Every case runs the real gate against a real git repository, because what is
@@ -376,6 +552,8 @@ SELFTEST_STATUS=0
 # narration scenes.
 readonly SELFTEST_SOURCE='{"tools":{"qa":{"displayName":"Quality","category":"quality","description":"Checked {count} block(s)"}}}'
 readonly SELFTEST_TARGET='{"tools":{"qa":{"displayName":"Kvalitet","category":"quality","description":"Kontrollerte {count} blokk(er)"}}}'
+readonly SELFTEST_SV='{"tools":{"qa":{"displayName":"Kvalitet","category":"quality","description":"Kontrollerade {count} block"}}}'
+readonly SELFTEST_QPA='{"tools":{"qa":{"displayName":"[Qualiti]","category":"quality","description":"[Chekked {count} blok(s)]"}}}'
 readonly SELFTEST_MASTER='id: demo-a
 kind: use-case
 narration:
@@ -408,6 +586,9 @@ planted_repo() {
   printf -- '---\npaths:\n  - "docs/**"\n---\nold rules\n' >"$dir/.claude/rules/kapi-docs.md"
   printf '%s\n' "$SELFTEST_SOURCE" >"$dir/core/i18n/builtins/metadata.json"
   printf '%s\n' "$SELFTEST_TARGET" >"$dir/core/i18n/catalogs/nb.json"
+  printf '%s\n' "$SELFTEST_QPA" >"$dir/core/i18n/catalogs/qpa.json"
+  printf '%s\n' "$SELFTEST_SV" >"$dir/core/i18n/catalogs/sv.json"
+  printf '%s\n' "$SELFTEST_SOURCE" >"$dir/core/i18n/catalogs/qps.json"
   printf '%s' "$SELFTEST_MASTER" >"$dir/harness/demos/demo-a/demo.yaml"
   printf 'package flow\n' >"$dir/core/flow/executor.go"
   cat >"$dir/kapi.yaml" <<'EOF'
@@ -415,7 +596,7 @@ version: v1
 name: planted
 defaults:
   source_language: en
-  target_languages: [nb]
+  target_languages: [nb, qpa, sv]
   formats:
     yaml:
       config:
@@ -450,7 +631,8 @@ expect() {
   local label="$1" repo="$2" want="$3"
   shift 3
   local out rc=0 path
-  out="$(gate "$repo" "$SELFTEST_DERIVED" "$SELFTEST_PAIRS" "${HOLD:-}" "${DECISIONS:-0}" 2>&1)" || rc=$?
+  out="$(gate "$repo" "$SELFTEST_DERIVED" "$SELFTEST_PAIRS" "${HOLD:-}" "${DECISIONS:-0}" \
+    "$SELFTEST_LOCALES" 2>&1)" || rc=$?
   if [ "$rc" -ne "$want" ]; then
     echo "✖ self-test: ${label} — expected exit ${want}, got ${rc}:"
     printf '%s\n' "$out" | sed 's/^/    /'
@@ -468,8 +650,26 @@ expect() {
   echo "✓ self-test: ${label}"
 }
 
+# expect_unchanged checks that a path is as HEAD has it.
+expect_unchanged() {
+  local label="$1" repo="$2" path="$3"
+  if [ -z "$(git -C "$repo" status --porcelain -- "$path")" ]; then
+    echo "✓ self-test: ${label}"
+  else
+    echo "✖ self-test: ${label}: $(git -C "$repo" status --porcelain -- "$path")"
+    SELFTEST_STATUS=1
+  fi
+}
+
 readonly SELFTEST_DERIVED='core/i18n/catalogs :(glob)harness/demos/*/demo.*.yaml'
-readonly SELFTEST_PAIRS='nb core/i18n/catalogs/nb.json:core/i18n/builtins/metadata.json'
+readonly SELFTEST_PAIRS='nb core/i18n/catalogs/nb.json:core/i18n/builtins/metadata.json
+qpa core/i18n/catalogs/qpa.json:core/i18n/builtins/metadata.json
+sv core/i18n/catalogs/sv.json:core/i18n/builtins/metadata.json'
+# Each language's share of the derived set. core/i18n/catalogs/qps.json is in
+# the derived set and in no language's share: it stands for the build tier.
+readonly SELFTEST_LOCALES='nb core/i18n/catalogs/nb.json :(glob)harness/demos/*/demo.nb.yaml
+qpa core/i18n/catalogs/qpa.json :(glob)harness/demos/*/demo.qpa.yaml
+sv core/i18n/catalogs/sv.json :(glob)harness/demos/*/demo.sv.yaml'
 
 self_test() {
   local tmp start
@@ -698,33 +898,140 @@ self_test() {
 
   # The artifact may not be emptied to hold a leaf back: a catalog that came
   # back with nothing in it is an erasure, which is what l10n-collapse-check
-  # refuses. A target carrying only the defective leaf is refused instead.
-  # The defective leaf has a sibling that is not a string, so the excision
-  # itself would succeed and leave a document with no translations in it. A
-  # target whose only leaf sits alone in its object is refused by the shape of
-  # the edit rather than by the rule, which is not the rule being tested here.
+  # refuses. A target carrying only the defective leaf holds its language back
+  # instead, which leaves the catalog as HEAD has it. The defective leaf has a
+  # sibling that is not a string, so the excision itself would succeed and
+  # leave a document with no translations in it.
   git -C "$repo" checkout -q -- .
   printf '{"tools":{"qa":{"description":"Kontrollerte blokk(er)","weight":3}}}\n' \
     >"$repo/core/i18n/catalogs/nb.json"
-  expect "the artifact's only leaf is refused rather than emptied" "$repo" 1 \
-    "tools.qa.description" "placeholder"
+  expect "an artifact whose only leaf is defective holds its language back" "$repo" 0 \
+    "holding back nb" "tools.qa.description" "placeholder"
+  expect_unchanged "the language held back is as HEAD has it" "$repo" core/i18n/catalogs/nb.json
 
-  # A defect with no leaf to remove is refused with --hold-back exactly as
-  # without it. Zero coverage is never a pass.
+  # A defect with no leaf to remove holds its language back. The other
+  # language's changes are delivered.
   git -C "$repo" checkout -q -- .
+  : >"$outfile"
   printf 'not json\n' >"$repo/core/i18n/catalogs/nb.json"
-  expect "an artifact that does not parse is refused even with hold-back on" "$repo" 1 \
-    "core/i18n/catalogs/nb.json" "unparseable"
+  printf '%s\n' "${SELFTEST_QPA/Chekked/Chekt}" >"$repo/core/i18n/catalogs/qpa.json"
+  expect "an nb catalog that does not parse holds nb back and delivers qpa" "$repo" 0 \
+    "holding back nb" "unparseable" "core/i18n/catalogs/qpa.json"
+  expect_unchanged "the unparseable nb catalog is back to HEAD" "$repo" core/i18n/catalogs/nb.json
+  if grep -qF 'Chekt' "$repo/core/i18n/catalogs/qpa.json"; then
+    echo "✓ self-test: the qpa change stays in the tree for delivery"
+  else
+    echo "✖ self-test: the qpa change was not delivered"
+    SELFTEST_STATUS=1
+  fi
+  if grep -qx 'held_locales=nb' "$outfile" && grep -qF '  nb: every file of this language' "$outfile"; then
+    echo "✓ self-test: the held-back language is published as step outputs"
+  else
+    echo "✖ self-test: the step outputs do not name the held-back language:"
+    sed 's/^/    /' "$outfile"
+    SELFTEST_STATUS=1
+  fi
+
+  # A removal with no decision behind it holds back the language it belongs to.
+  git -C "$repo" checkout -q -- .
+  rm -f "$repo/core/i18n/catalogs/qpa.json"
+  printf '%s\n' "${SELFTEST_TARGET/Kontrollerte/Sjekket}" >"$repo/core/i18n/catalogs/nb.json"
+  expect "an erased qpa catalog holds qpa back and delivers nb" "$repo" 0 \
+    "holding back qpa" "core/i18n/catalogs/qpa.json" "core/i18n/catalogs/nb.json"
+  expect_unchanged "the erased qpa catalog is restored" "$repo" core/i18n/catalogs/qpa.json
 
   # A narration sidecar overlays its master scene for scene, so there is no leaf
-  # to take out of one: removing a scalar breaks the structure check by
-  # construction. A sidecar's defect refuses the run.
+  # to take out of one. A sidecar's defect holds its language back, and a
+  # sidecar HEAD does not have is removed.
   git -C "$repo" checkout -q -- .
   printf '%s' "${SELFTEST_SIDECAR//id: discover/id: oppdag}" \
     >"$repo/harness/demos/demo-a/demo.nb.yaml"
-  expect "a narration sidecar's defect is not held back" "$repo" 1 \
-    "harness/demos/demo-a/demo.nb.yaml" "oppdag" "identifier"
-  rm -f "$repo/harness/demos/demo-a/demo.nb.yaml"
+  expect "a narration sidecar's defect holds its language back" "$repo" 0 \
+    "holding back nb" "harness/demos/demo-a/demo.nb.yaml" "oppdag"
+  if [ ! -e "$repo/harness/demos/demo-a/demo.nb.yaml" ]; then
+    echo "✓ self-test: a new sidecar of the held-back language is removed"
+  else
+    echo "✖ self-test: the held-back language's new sidecar is still in the tree"
+    SELFTEST_STATUS=1
+  fi
+
+  # A leaf withheld from one language survives another language being held
+  # back: the rerun cannot see it, because the leaf is already gone.
+  git -C "$repo" checkout -q -- .
+  : >"$outfile"
+  printf 'not json\n' >"$repo/core/i18n/catalogs/nb.json"
+  printf '{"tools":{"qa":{"displayName":"[Qualiti]","category":"quality","description":"[Chekked blok(s)]"}}}\n' \
+    >"$repo/core/i18n/catalogs/qpa.json"
+  expect "nb held back beside a qpa string withheld" "$repo" 0 \
+    "holding back nb" "tools.qa.description" "held back (1)"
+  if grep -qx 'held_locales=nb' "$outfile" && grep -qx 'withheld=1' "$outfile" &&
+    grep -qF 'core/i18n/catalogs/qpa.json tools.qa.description' "$outfile" &&
+    grep -qF '  nb: every file of this language' "$outfile"; then
+    echo "✓ self-test: the outputs carry the held language and the withheld string"
+  else
+    echo "✖ self-test: the outputs lost the held language or the withheld string:"
+    sed 's/^/    /' "$outfile"
+    SELFTEST_STATUS=1
+  fi
+
+  # Each failing language is held back on its own, and the rest is delivered.
+  git -C "$repo" checkout -q -- .
+  : >"$outfile"
+  printf 'not json\n' >"$repo/core/i18n/catalogs/nb.json"
+  printf 'not json\n' >"$repo/core/i18n/catalogs/qpa.json"
+  printf '%s\n' "${SELFTEST_SV/Kontrollerade/Granskade}" >"$repo/core/i18n/catalogs/sv.json"
+  expect "two failing languages are held back and the third is delivered" "$repo" 0 \
+    "holding back nb" "holding back qpa" "core/i18n/catalogs/sv.json"
+  expect_unchanged "nb is back to HEAD" "$repo" core/i18n/catalogs/nb.json
+  expect_unchanged "qpa is back to HEAD" "$repo" core/i18n/catalogs/qpa.json
+  if grep -qF 'Granskade' "$repo/core/i18n/catalogs/sv.json" && grep -qx 'held_locales=nb,qpa' "$outfile"; then
+    echo "✓ self-test: sv is delivered and both held languages are named"
+  else
+    echo "✖ self-test: sv was not delivered, or the held languages are not named:"
+    sed 's/^/    /' "$outfile"
+    SELFTEST_STATUS=1
+  fi
+
+  # A defect in one language and a removal in another hold back both.
+  git -C "$repo" checkout -q -- .
+  printf 'not json\n' >"$repo/core/i18n/catalogs/nb.json"
+  rm -f "$repo/core/i18n/catalogs/qpa.json"
+  expect "a defect in one language and a removal in another hold back both" "$repo" 0 \
+    "holding back nb" "holding back qpa"
+  expect_unchanged "the removed qpa catalog is restored" "$repo" core/i18n/catalogs/qpa.json
+
+  # Every language failing says something about the run.
+  git -C "$repo" checkout -q -- .
+  printf 'not json\n' >"$repo/core/i18n/catalogs/nb.json"
+  printf 'not json\n' >"$repo/core/i18n/catalogs/qpa.json"
+  printf 'not json\n' >"$repo/core/i18n/catalogs/sv.json"
+  expect "every target language failing refuses the run" "$repo" 1 \
+    "every target language failed" "core/i18n/catalogs/sv.json" "unparseable"
+  if grep -qx 'not json' "$repo/core/i18n/catalogs/nb.json"; then
+    echo "✓ self-test: a run refused for every language holds nothing back"
+  else
+    echo "✖ self-test: a run refused for every language changed the tree"
+    SELFTEST_STATUS=1
+  fi
+
+  # A file outside the scope refuses everything, and no language is held back.
+  git -C "$repo" checkout -q -- .
+  printf 'not json\n' >"$repo/core/i18n/catalogs/nb.json"
+  printf 'package flow // edited\n' >"$repo/core/flow/executor.go"
+  expect "a file outside the scope refuses the run beside one failing language" "$repo" 1 \
+    "core/flow/executor.go" "outside the loop's scope"
+  if grep -qx 'not json' "$repo/core/i18n/catalogs/nb.json"; then
+    echo "✓ self-test: a refused run holds nothing back"
+  else
+    echo "✖ self-test: a refused run changed the tree"
+    SELFTEST_STATUS=1
+  fi
+
+  # A build-tier artifact belongs to no language, so its removal refuses.
+  git -C "$repo" checkout -q -- .
+  rm -f "$repo/core/i18n/catalogs/qps.json"
+  expect "a removed build-tier artifact refuses the run" "$repo" 1 \
+    "core/i18n/catalogs/qps.json" "erasure"
 
   HOLD=""
   git -C "$repo" checkout -q -- .
@@ -745,6 +1052,13 @@ self_test() {
     echo "✓ self-test: the content pairs resolve from the Makefile"
   else
     echo "✖ self-test: the content pairs do not resolve in ${root}"
+    SELFTEST_STATUS=1
+  fi
+
+  if spec="$(resolve_locales "$root")" && grep -qE '^nb .*core/i18n/catalogs/nb\.json' <<<"$spec"; then
+    echo "✓ self-test: each language's paths resolve from the Makefile"
+  else
+    echo "✖ self-test: each language's paths do not resolve in ${root}"
     SELFTEST_STATUS=1
   fi
 
@@ -781,7 +1095,7 @@ self_test() {
 # ── entry point ──────────────────────────────────────────────────────────────
 
 main() {
-  local repo="" derived="" pairs="" mode="gate" hold="" decisions=0
+  local repo="" derived="" pairs="" locales="" mode="gate" hold="" decisions=0
 
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -807,6 +1121,10 @@ main() {
         ;;
       --pairs)
         pairs="${2:-}"
+        shift 2
+        ;;
+      --locales)
+        locales="${2:-}"
         shift 2
         ;;
       --hold-back)
@@ -847,7 +1165,11 @@ main() {
     pairs="$(resolve_pairs "$repo")" || return 2
   fi
 
-  gate "$repo" "$derived" "$pairs" "$hold" "$decisions"
+  if [ -z "$locales" ]; then
+    locales="$(resolve_locales "$repo")" || return 2
+  fi
+
+  gate "$repo" "$derived" "$pairs" "$hold" "$decisions" "$locales"
 }
 
 main "$@"

@@ -2130,6 +2130,14 @@ l10n-loop-owned-paths: ## Print the git pathspecs the loop owns (target tier, ga
 l10n-owned-paths: ## Print every committed artifact this pipeline owns (both tiers)
 	@echo "$(L10N_DERIVED) $(L10N_MAIL_RENDER_SPEC) $(L10N_LOOP_CATALOGS) $(L10N_SIDECAR_SPEC)"
 
+# One target language's share of the loop-owned tier, one line per language:
+# the language, then its committed artifacts and the glob for its narration
+# sidecars. scripts/check-loop-output.sh reads it to hold back one language's
+# output when only that language's output is unsound, so the other languages
+# are still delivered.
+l10n-loop-locale-paths: ## Print each target language and the loop-owned paths that belong to it
+	@$(foreach lang,$(L10N_OWNED_LANGS),echo "$(lang) $(call L10N_LOOP_LOCALE,$(lang)) :(glob)harness/demos/*/demo.$(lang).yaml";)
+
 # The byte gate. It asserts generated-vs-source consistency over the tier that is
 # a function of committed source alone: the generated inventories, the English
 # email renders, and the qps probe. It says nothing about translation coverage,
@@ -3496,7 +3504,7 @@ help: ## Show this help
         bowrain-app-extract bowrain-ctrl-extract bowrain-mobile-extract \
         kapi-i18n-generate kapi-cli-i18n-generate i18n-react-build i18n-catalogs \
         l10n l10n-build l10n-extract l10n-converge l10n-pseudo l10n-compile \
-        l10n-verify l10n-derived-paths l10n-loop-owned-paths l10n-owned-paths \
+        l10n-verify l10n-derived-paths l10n-loop-owned-paths l10n-owned-paths l10n-loop-locale-paths \
         l10n-extract-globs l10n-extract-warnings-check l10n-extract-warnings-baseline l10n-review-export \
         l10n-context-import \
         l10n-collapse-check l10n-report l10n-content-pairs l10n-content-check \
