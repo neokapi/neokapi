@@ -291,12 +291,10 @@ func (a *App) MergeFromProjectStore(cmd Command) error {
 	unread.warn(a, cmd)
 	warnings := append(unread.warnings(), stale.Unnamed...)
 	out := output.MergeStoreOutput{Written: written, Stale: stale.Blocks, Unstamped: stale.Unstamped, FromProjectStore: true, Warnings: warnings}
-	// A checkout that pulls from a server keeps no translation in its store:
-	// the pull writes each one to its file. An empty merge there says why.
+	// A merge that wrote nothing says what it compared and why.
 	if written == 0 && stale.Blocks == 0 {
-		if _, ok := serverBinding(proj); ok {
-			out.Note = output.MergeNotePulled
-		}
+		_, pulls := serverBinding(proj)
+		out.Note = emptyMergeNote(stale.Scope, pulls)
 	}
 	if perr := output.Print(cmd, out); perr != nil {
 		return perr
@@ -304,6 +302,41 @@ func (a *App) MergeFromProjectStore(cmd Command) error {
 	// A target merge cannot write fails the merge, as a blocked destination
 	// does (checkMaterializeTargetsWritable), once every other file is written.
 	return unsafeTargetsError(stale.Unnamed)
+}
+
+// emptyMergeNote says why a merge from the project store wrote nothing: what
+// it compared, and what held nothing to write. pulls is whether the checkout
+// pulls its translations from a server.
+func emptyMergeNote(sc materializeScope, pulls bool) string {
+	switch {
+	case sc.Files == 0 && sc.WithoutEngine > 0:
+		return fmt.Sprintf("%d file(s) with a target were last read without the engine their content needs, so none has a translation yet. Install the engine and run kapi up.", sc.WithoutEngine)
+	case sc.Files == 0:
+		return "Every collection is source-only (it names no target:), so there is no target file to write."
+	case len(sc.Held) == 0 && pulls:
+		return output.MergeNotePulled
+	case len(sc.Held) == 0:
+		return fmt.Sprintf("The project store holds no translation for %s. kapi up drafts them into the store, and kapi merge -i merges a file a translator returned.", joinLocales(sc.Asked))
+	case sc.Compared == 0:
+		return fmt.Sprintf("The project store holds translations for %s, but none of the %d file(s) the recipe declares.", joinLocales(sc.Held), sc.Files)
+	default:
+		return fmt.Sprintf("Compared %d target file(s) for %s with the project store. Each already holds the stored translation.", sc.Compared, joinLocales(sc.Held))
+	}
+}
+
+// localeNameLimit bounds a locale printed in a merge note. A real tag is far
+// shorter; the bound keeps a malformed one to one line.
+const localeNameLimit = 64
+
+// joinLocales lists locales for a terminal message. A locale can come from a
+// file or the project store as well as the recipe, so each is printed as plain
+// text on one line.
+func joinLocales(locales []model.LocaleID) string {
+	names := make([]string, len(locales))
+	for i, l := range locales {
+		names[i] = termtext.Plain(string(l), localeNameLimit)
+	}
+	return strings.Join(names, ", ")
 }
 
 // materializeFromProjectStore is the shared materialize path (#1078 C2/C3):
@@ -326,31 +359,31 @@ func (a *App) materializeFromProjectStore(ctx context.Context, out io.Writer, pr
 // aside: the files unread names were never read, so the run produced nothing
 // for them and writes nothing for them. It also returns the stale drafts it
 // wrote none of (materializeEdition).
-func (a *App) materializeProject(ctx context.Context, out io.Writer, proj *project.KapiProject, projectPath string, locales []model.LocaleID, noMemoryUpdate bool, unread *UnreadSet) (written int, stale staleDrafts, err error) {
+func (a *App) materializeProject(ctx context.Context, out io.Writer, proj *project.KapiProject, projectPath string, locales []model.LocaleID, noMemoryUpdate bool, unread *UnreadSet) (written int, stale materializeReport, err error) {
 	pctx := project.NewProjectContext(proj, projectPath)
 	layout, err := project.LayoutFor(projectPath)
 	if err != nil {
-		return 0, staleDrafts{}, fmt.Errorf("resolve project layout: %w", err)
+		return 0, materializeReport{}, fmt.Errorf("resolve project layout: %w", err)
 	}
 	if len(locales) == 0 {
-		return 0, staleDrafts{}, errors.New("merge: no target locales to materialize")
+		return 0, materializeReport{}, errors.New("merge: no target locales to materialize")
 	}
 
 	if err := project.EnsureLayout(layout); err != nil {
-		return 0, staleDrafts{}, fmt.Errorf("merge: ensure project layout: %w", err)
+		return 0, materializeReport{}, fmt.Errorf("merge: ensure project layout: %w", err)
 	}
 	db, err := a.ProjectDB(ctx, layout.Root)
 	if err != nil {
-		return 0, staleDrafts{}, fmt.Errorf("merge: open project store: %w", err)
+		return 0, materializeReport{}, fmt.Errorf("merge: open project store: %w", err)
 	}
 	store := a.projectBlocksAutocommit(db)
 	if store == nil {
-		return 0, staleDrafts{}, fmt.Errorf("merge: read the block cache: %w", projectdb.ErrNoStore)
+		return 0, materializeReport{}, fmt.Errorf("merge: read the block cache: %w", projectdb.ErrNoStore)
 	}
 
 	files, err := pctx.ResolveContent(a.FormatReg)
 	if err != nil {
-		return 0, staleDrafts{}, fmt.Errorf("merge: resolve project content: %w", err)
+		return 0, materializeReport{}, fmt.Errorf("merge: resolve project content: %w", err)
 	}
 	// A file declared for its comments alone has no target to materialize, and
 	// neither has a file in a format no installed reader opens, nor one whose
@@ -375,32 +408,33 @@ func (a *App) materializeProject(ctx context.Context, out io.Writer, proj *proje
 		}
 	}
 	files = kept
+	stale.Scope = materializeScope{SourceOnly: sourceOnly, WithoutEngine: readWithoutEngine, Files: len(files), Asked: locales}
 	if len(files) == 0 {
 		switch {
 		case readWithoutEngine > 0:
 			// Every file with a target waits for an engine; the run says which.
-			return 0, staleDrafts{}, nil
+			return 0, stale, nil
 		case !unread.empty():
-			return 0, staleDrafts{}, fmt.Errorf("merge: nothing was materialized: %s", unread.summary())
+			return 0, materializeReport{}, fmt.Errorf("merge: nothing was materialized: %s", unread.summary())
 		case sourceOnly > 0:
 			// Every file is source-only: there is no translation to write.
-			return 0, staleDrafts{}, nil
+			return 0, stale, nil
 		}
-		return 0, staleDrafts{}, errors.New("merge: project has no source files to materialize (check content patterns)")
+		return 0, materializeReport{}, errors.New("merge: project has no source files to materialize (check content patterns)")
 	}
 
 	// Admission: refuse the whole materialize pass when any destination is
 	// blocked (#1449), rather than writing some locales and then failing,
 	// nothing is written yet, and every blocked path is named at once.
 	if berr := checkMaterializeTargetsWritable(proj, layout.Root, files, locales); berr != nil {
-		return 0, staleDrafts{}, fmt.Errorf("merge: %w", berr)
+		return 0, materializeReport{}, fmt.Errorf("merge: %w", berr)
 	}
 
 	var tm *projector.Memory
 	if !noMemoryUpdate {
 		w, werr := a.Projector(ctx, db.Layout().Root)
 		if werr != nil {
-			return 0, staleDrafts{}, fmt.Errorf("merge: %w", werr)
+			return 0, materializeReport{}, fmt.Errorf("merge: %w", werr)
 		}
 		tm = w.With(projector.Origin{By: "merge"}).Memory()
 	}
@@ -414,14 +448,15 @@ func (a *App) materializeProject(ctx context.Context, out io.Writer, proj *proje
 	// store is empty. Such a locale is skipped; coverage reports its standing.
 	keptLocales, err := a.keptLocales(ctx, layout.Root)
 	if err != nil {
-		return 0, staleDrafts{}, fmt.Errorf("merge: read the workspace home: %w", err)
+		return 0, materializeReport{}, fmt.Errorf("merge: read the workspace home: %w", err)
 	}
 	locales, err = localesWithStoredTargets(ctx, store, keptLocales, locales)
 	if err != nil {
-		return 0, staleDrafts{}, fmt.Errorf("merge: read the stored targets: %w", err)
+		return 0, materializeReport{}, fmt.Errorf("merge: read the stored targets: %w", err)
 	}
+	stale.Scope.Held = locales
 	if len(locales) == 0 {
-		return 0, staleDrafts{}, nil
+		return 0, stale, nil
 	}
 
 	// The change service writes each translation from its source's skeleton,
@@ -476,8 +511,11 @@ func (a *App) materializeProject(ctx context.Context, out io.Writer, proj *proje
 				// translation for this file: there is nothing to write.
 				continue
 			}
+			stale.Scope.Compared++
 			if wrote {
 				written++
+			} else {
+				stale.Scope.Current++
 			}
 
 			// Absorb the materialized targets into the project content memory with merge
@@ -507,11 +545,15 @@ func (a *App) materializeProject(ctx context.Context, out io.Writer, proj *proje
 	return written, stale, nil
 }
 
-// staleDrafts is what a materialize pass wrote none of: Blocks counts every
-// stored draft that is stale, and Unstamped names each file and locale whose
-// drafts an earlier kapi wrote (blockstore.TargetOverlay.Unstamped), which
-// Blocks counts too.
-type staleDrafts struct {
+// materializeReport is what a materialize pass looked at and what it wrote
+// none of. Blocks counts every stored draft that is stale, and Unstamped
+// names each file and locale whose drafts an earlier kapi wrote
+// (blockstore.TargetOverlay.Unstamped), which Blocks counts too.
+type materializeReport struct {
+	// Scope is what the pass compared, so a pass that wrote nothing can say
+	// why.
+	Scope materializeScope
+
 	Blocks    int
 	Unstamped []output.UnstampedDrafts
 	// Unnamed names each source whose name cannot fill its collection's
@@ -520,7 +562,24 @@ type staleDrafts struct {
 	Unnamed []check.Warning
 }
 
-func (s *staleDrafts) add(file string, locale model.LocaleID, e editionStale) {
+// materializeScope is what a materialize pass compared.
+type materializeScope struct {
+	// SourceOnly counts the files whose collection names no target, and
+	// WithoutEngine the files last read without the engine their content
+	// needs. Neither gets a target.
+	SourceOnly, WithoutEngine int
+	// Files counts the files with a target the pass compared.
+	Files int
+	// Asked are the languages the pass was asked for, and Held those the
+	// workspace home or the store holds a translation of.
+	Asked, Held []model.LocaleID
+	// Compared counts the (file, language) pairs the store or the workspace
+	// home holds a translation for, and Current those whose target file
+	// already held it, so the pass wrote nothing there.
+	Compared, Current int
+}
+
+func (s *materializeReport) add(file string, locale model.LocaleID, e editionStale) {
 	s.Blocks += e.blocks
 	if e.unstamped > 0 {
 		s.Unstamped = append(s.Unstamped, output.UnstampedDrafts{File: file, Locale: string(locale), Blocks: e.unstamped})

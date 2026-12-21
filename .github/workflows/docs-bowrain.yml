@@ -92,6 +92,7 @@ jobs:
         uses: ./.github/actions/pull-bundle
         with:
           locales: qpa
+          collections: bowrain-docs
           cdn-url: ${{ vars.DOCS_CDN_URL }}
 
       - name: Build bowrain Docusaurus site

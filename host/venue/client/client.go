@@ -19,8 +19,29 @@ import (
 )
 
 // defaultHTTPClient is the http.Client used by package-level helper functions.
-// Override in tests to avoid real network calls.
-var defaultHTTPClient = &http.Client{Timeout: 30 * time.Second}
+// Each of them carries a bearer token, so it follows no redirect off the
+// server it was sent to (PinnedHTTPClient).
+var defaultHTTPClient = PinnedHTTPClient(30 * time.Second)
+
+// PinnedHTTPClient returns an http.Client for requests that carry a token. It
+// refuses a redirect to another scheme or host than the request was first sent
+// to, so the token never follows a redirect off that server. A zero timeout
+// means none, for a long-lived stream that its context ends.
+func PinnedHTTPClient(timeout time.Duration) *http.Client {
+	return &http.Client{Timeout: timeout, CheckRedirect: refuseRedirectsOffFirstHost}
+}
+
+// refuseRedirectsOffFirstHost is the CheckRedirect of PinnedHTTPClient.
+func refuseRedirectsOffFirstHost(req *http.Request, via []*http.Request) error {
+	if len(via) >= 10 {
+		return errors.New("stopped after 10 redirects")
+	}
+	first := via[0].URL
+	if req.URL.Scheme != first.Scheme || req.URL.Host != first.Host {
+		return fmt.Errorf("refused a redirect to %s://%s: requests go only to %s://%s", req.URL.Scheme, req.URL.Host, first.Scheme, first.Host)
+	}
+	return nil
+}
 
 // StreamHeader is an HTTP header name for the active stream. No request in
 // this package sends or reads it: every sync and asset route carries the

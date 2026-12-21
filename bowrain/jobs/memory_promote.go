@@ -2,6 +2,7 @@ package jobs
 
 import (
 	"context"
+	"github.com/neokapi/neokapi/core/partjoin"
 	"log/slog"
 	"strings"
 	"time"
@@ -44,7 +45,8 @@ const promotionOrigin = "approval"
 // content memory: approved pairs are promoted, rejected pairs are
 // evicted. A decision is applied only when its unit resolves to a stored block
 // whose current translation the decision still blesses (Revision) — a stale
-// decision moves no wording, in either direction. Returns how many entries
+// decision moves no wording, in either direction. An approval also needs the
+// block's current source as its basis. Returns how many entries
 // were promoted and evicted.
 //
 // An approval of a pair the memory already holds adds its origin and leaves
@@ -110,8 +112,15 @@ func PromoteDecisionsToMemory(
 			if err := variant.UnmarshalText([]byte(d.Variant)); err != nil || variant.Locale == "" {
 				continue
 			}
-			targetRuns := localeTargetRuns(sb.Block, variant.Locale)
-			if len(targetRuns) == 0 {
+			// The decision judges the edition it names and no other: a
+			// verdict on one edition of a language says nothing about
+			// another.
+			if variant == sb.Block.Authoritative(model.AuthorityPolicy{}) {
+				continue
+			}
+			edition, held := sb.Block.Edition(variant)
+			targetRuns := edition.Runs
+			if !held || len(targetRuns) == 0 {
 				continue
 			}
 			targetText := model.RunsText(targetRuns)
@@ -125,6 +134,12 @@ func PromoteDecisionsToMemory(
 			if d.Revision != store.VariantRevision(d.Variant, targetRuns) {
 				continue
 			}
+			// An approval is about the source it was given for. One given
+			// for an earlier source, or naming none, admits nothing: the
+			// translation may no longer say what the source says.
+			if d.ReviewState == venue.ReviewStateApproved && !approvesCurrentSource(sb, sourceLocale, d.Basis) {
+				continue
+			}
 			// A memory pair runs from the edition every translation is made
 			// from to the translation.
 			src, _ := sb.Block.Edition(sb.Block.Authoritative(model.AuthorityPolicy{}))
@@ -135,11 +150,15 @@ func PromoteDecisionsToMemory(
 
 			entryID := memoryEntryID(sourceLocale, variant.Locale, sourceRuns, targetRuns)
 			if d.ReviewState == "rejected" {
-				removed, err := tm.RemoveOrigin(ctx, entryID, promotionOrigin, d.Unit)
-				if err != nil {
-					slog.WarnContext(ctx, "memory eviction failed",
-						"project", projectID, "unit", d.Unit, "error", err)
-					continue
+				removed := false
+				for _, key := range approvalOriginKeys(d.Unit, variant) {
+					gone, err := tm.RemoveOrigin(ctx, entryID, promotionOrigin, key)
+					if err != nil {
+						slog.WarnContext(ctx, "memory eviction failed",
+							"project", projectID, "unit", d.Unit, "error", err)
+						break
+					}
+					removed = removed || gone
 				}
 				if removed {
 					evicted++
@@ -163,7 +182,7 @@ func PromoteDecisionsToMemory(
 				Point: point,
 				Origins: []memory.Origin{{
 					Source:    promotionOrigin,
-					Key:       d.Unit,
+					Key:       approvalOriginKeys(d.Unit, variant)[0],
 					Reference: d.DecidedAt,
 					AddedAt:   now,
 					AddedBy:   d.DecidedBy,
@@ -191,6 +210,32 @@ func PromoteDecisionsToMemory(
 		}
 	}
 	return promoted, evicted
+}
+
+// approvesCurrentSource reports whether an approval's basis is the source the
+// stored block holds now, under any key a reader takes it under.
+func approvesCurrentSource(sb *venue.StoredBlock, sourceLocale model.LocaleID, basis string) bool {
+	if basis == "" {
+		return false
+	}
+	if basis == sb.SourceRevision {
+		return true
+	}
+	return venue.Basis(sb.Block, sourceLocale, basis) == venue.SourceRevision(sb.Block, sourceLocale)
+}
+
+// approvalOriginKeys are the keys of the approval origin a decision on unit's
+// edition records, the one a promotion writes first. Two editions of one
+// language with the same wording share a memory entry, and each holds its own
+// origin on it, so rejecting one edition leaves the other's approval in
+// place. An origin keyed by the unit alone was written for the language's own
+// edition, and a rejection of that edition removes it too.
+func approvalOriginKeys(unit string, edition model.EditionKey) []string {
+	keys := []string{partjoin.Join('|', '\\', unit, variantText(edition))}
+	if isLanguageEdition(edition) {
+		keys = append(keys, unit)
+	}
+	return keys
 }
 
 // promote stores entry, or adds its origin to the entry the memory already

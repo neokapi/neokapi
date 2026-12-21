@@ -129,7 +129,7 @@ func TestPromoteDecisionsToMemory(t *testing.T) {
 	approval := venue.UnitDecision{
 		ItemName: "en.json", Unit: "greeting", Variant: "fr",
 		ReviewState: "approved", Status: "established",
-		Revision:  frRevision("Bonjour"),
+		Revision: frRevision("Bonjour"), Basis: srcRevision("Hello"),
 		DecidedBy: "reviewer@example.com",
 	}
 	promoted, evicted := PromoteDecisionsToMemory(ctx, deps.ContentStore, tm, projectID, "main", "en", []venue.UnitDecision{approval})
@@ -241,7 +241,7 @@ func TestPromotionKeepsAPersonsEdit(t *testing.T) {
 	approval := venue.UnitDecision{
 		ItemName: "en.json", Unit: "greeting", Variant: "fr",
 		ReviewState: "approved", Status: "established",
-		Revision:  frRevision("Bonjour"),
+		Revision: frRevision("Bonjour"), Basis: srcRevision("Hello"),
 		DecidedBy: "reviewer@example.com",
 	}
 	promoted, _ := PromoteDecisionsToMemory(ctx, deps.ContentStore, tm, projectID, "main", "en", []venue.UnitDecision{approval})
@@ -292,7 +292,7 @@ func TestPromotionDoesNotClaimAnEntryWhoseTextChanged(t *testing.T) {
 	approval := venue.UnitDecision{
 		ItemName: "en.json", Unit: "greeting", Variant: "fr",
 		ReviewState: "approved", Status: "established",
-		Revision:  frRevision("Bonjour"),
+		Revision: frRevision("Bonjour"), Basis: srcRevision("Hello"),
 		DecidedBy: "reviewer@example.com",
 	}
 	promoted, _ := PromoteDecisionsToMemory(ctx, deps.ContentStore, tm, projectID, "main", "en", []venue.UnitDecision{approval})
@@ -305,4 +305,60 @@ func TestPromotionDoesNotClaimAnEntryWhoseTextChanged(t *testing.T) {
 	for _, o := range got.Origins {
 		assert.NotEqual(t, promotionOrigin, o.Source, "the approval is not recorded on text it did not approve")
 	}
+}
+
+// Two editions of one language with the same wording share a memory pair,
+// and each approval holds its own origin on it: rejecting one edition leaves
+// the other's approval in the corpus. An origin written before origins named
+// their edition is the language's own edition's.
+func TestPromotionKeepsEachEditionsApproval(t *testing.T) {
+	deps := newTestWorkerDeps(t)
+	ctx := t.Context()
+	tm := promotionMemory(t)
+	projectID := "promote-editions"
+	require.NoError(t, deps.ContentStore.CreateProject(ctx, &store.Project{ID: projectID, Name: "Editions"}))
+
+	bonjour := []model.Run{{Text: &model.TextRun{Text: "Bonjour"}}}
+	toned := model.EditionKey{Locale: "fr", Tone: "x"}
+	b := model.NewBlock("greeting", "Hello")
+	b.SetEdition(model.Variant("fr"), model.Edition{Runs: bonjour})
+	b.SetEdition(toned, model.Edition{Runs: bonjour})
+	require.NoError(t, deps.ContentStore.StoreBlocksForItem(ctx, projectID, "main", "en.json", []*model.Block{b}))
+
+	decide := func(variant, state string) venue.UnitDecision {
+		return venue.UnitDecision{
+			ItemName: "en.json", Unit: "greeting", Variant: variant, ReviewState: state,
+			Revision: store.VariantRevision(variant, bonjour), Basis: srcRevision("Hello"),
+			DecidedBy: "reviewer@example.com",
+		}
+	}
+	apply := func(ds ...venue.UnitDecision) {
+		PromoteDecisionsToMemory(ctx, deps.ContentStore, tm, projectID, "main", "en", ds)
+	}
+	count := func() int {
+		n, err := tm.Count(ctx)
+		require.NoError(t, err)
+		return n
+	}
+
+	apply(decide("fr", "approved"), decide("fr;tone=x", "approved"))
+	require.Equal(t, 1, count(), "one pair, approved under both editions")
+	apply(decide("fr;tone=x", "rejected"))
+	assert.Equal(t, 1, count(), "rejecting the toned edition leaves the fr approval")
+	apply(decide("fr", "rejected"))
+	assert.Zero(t, count(), "and rejecting fr too leaves no approval")
+
+	// An origin keyed by the unit alone belongs to the language's own edition.
+	apply(decide("fr;tone=x", "approved"))
+	_, err := promote(ctx, tm, memory.Entry{
+		ID:          memoryEntryID("en", "fr", []model.Run{model.TextR("Hello")}, bonjour),
+		Variants:    map[model.LocaleID][]model.Run{"en": {model.TextR("Hello")}, "fr": bonjour},
+		HintSrcLang: "en",
+		Origins:     []memory.Origin{{Source: promotionOrigin, Key: "greeting", AddedBy: "reviewer@example.com"}},
+	})
+	require.NoError(t, err)
+	apply(decide("fr;tone=x", "rejected"))
+	assert.Equal(t, 1, count(), "the unit-only origin is the fr edition's, and stays")
+	apply(decide("fr", "rejected"))
+	assert.Zero(t, count(), "rejecting fr removes it")
 }

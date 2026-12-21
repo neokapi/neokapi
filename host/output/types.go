@@ -532,8 +532,8 @@ type MergeStoreOutput struct {
 	// Warnings name the declared files the merge did not write because no
 	// installed reader opens their format (check.WarningFormatNoReader).
 	Warnings []check.Warning `json:"warnings,omitempty"`
-	// Note says why a merge wrote nothing, when the reason is known
-	// (MergeNotePulled).
+	// Note says why a merge wrote nothing: what it compared, and what held
+	// nothing to write.
 	Note string `json:"note,omitempty"`
 }
 

@@ -166,6 +166,11 @@ type ConvergeOutput struct {
 	// its source is held below the translate_after level. Empty on a
 	// clean/parked-on-target run.
 	StallReason string `json:"stall_reason,omitempty"`
+	// StallMessage is the plain sentence the venue gave with StallReason:
+	// what stopped the run and what lets it continue. A server run carries
+	// it for a stop a person acts on, such as a spent usage limit, an AI
+	// outage or drafting that is off. Empty when the venue gave none.
+	StallMessage string `json:"stall_message,omitempty"`
 	// Monolingual reports a run over a project that resolves no target locale at
 	// all: the source half of convergence ran and the per-locale fan-out was not
 	// applicable. Locales is empty for such a run, and a reader needs to tell
@@ -291,17 +296,24 @@ func (o ConvergeOutput) RedraftedUnits() int {
 const stallNeedsPerson = "needs_person"
 
 // notUpToDateLine says why a run that did not converge stopped: work left to
-// a person, translations that fail the checks, or, for any other reason, work
-// waiting for review.
+// a person, translations that fail the checks, the venue's own sentence for a
+// stop it named, or, for any other reason, work waiting for review.
 func (o ConvergeOutput) notUpToDateLine() string {
 	switch {
 	case o.StallReason == stallNeedsPerson || (o.Stream != nil && o.Stream.State == stallNeedsPerson):
 		return "Not yet up to date: some files wait for a person to translate them, after repeated drafts failed (never a build failure)."
 	case o.StallReason == convergence.StallChecksFailing:
 		return "Not yet up to date: some translations fail the checks (never a build failure)."
+	case o.StallMessage != "":
+		return "Not yet up to date: " + sentence(o.StallMessage) + " (never a build failure)."
 	default:
 		return "Not yet up to date: some languages wait for review (never a build failure)."
 	}
+}
+
+// sentence trims the full stop off msg, so it reads inside a longer line.
+func sentence(msg string) string {
+	return strings.TrimRight(strings.TrimSpace(msg), ".")
 }
 
 // FormatText renders the convergence summary.

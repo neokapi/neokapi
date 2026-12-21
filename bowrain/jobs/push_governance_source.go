@@ -131,7 +131,9 @@ func (g *pushGovernor) indexPushedSources(staged []stagedGroup) {
 				continue
 			}
 			blockID := g.rowFor(group.ItemName, b)
-			if blockID == "" || g.priorSource[blockID] != venue.SourceRevision(b, g.source) {
+			revision := venue.SourceRevision(b, g.source)
+			g.pushedSource[unitRef{item: group.ItemName, unit: convergence.BlockKey(b)}] = revision
+			if blockID == "" || g.priorSource[blockID] != revision {
 				g.writesSource[sourceUnit(group.ItemName, b)] = true
 			}
 		}

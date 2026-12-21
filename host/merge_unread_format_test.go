@@ -82,26 +82,35 @@ func TestMergeFromProjectStoreOverOnlyUnreadableContentFails(t *testing.T) {
 	assert.Contains(t, err.Error(), "kapi plugins install okapi-bridge")
 }
 
-// A merge that writes nothing in a checkout that pulls from a server says
-// why: the pull writes the translations, and the store holds none. Without a
-// server binding the empty merge carries no note.
-func TestMergeFromProjectStoreExplainsAnEmptyMergeInAPullingCheckout(t *testing.T) {
+// A merge that writes nothing says what it compared and why: in a checkout
+// that pulls from a server, the pull writes the translations; in a local
+// checkout, the store holds none, or every target already holds them.
+func TestMergeFromProjectStoreExplainsAnEmptyMerge(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		server bool
+		stored bool
 		want   string
 	}{
 		{name: "a checkout that pulls", server: true, want: output.MergeNotePulled},
-		{name: "a local checkout"},
+		{name: "a local checkout with an empty store",
+			want: "The project store holds no translation for nb, de. kapi up drafts them into the store, and kapi merge -i merges a file a translator returned."},
+		{name: "a local checkout whose targets are current", stored: true,
+			want: "Compared 1 target file(s) for nb with the project store. Each already holds the stored translation."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			a, recipe, _ := newMultiLocaleProject(t)
+			a, recipe, dir := newMultiLocaleProject(t)
 			if tc.server {
 				f, err := os.OpenFile(recipe, os.O_APPEND|os.O_WRONLY, 0)
 				require.NoError(t, err)
 				_, err = f.WriteString("server:\n  url: https://server.invalid/ws/proj\n")
 				require.NoError(t, err)
 				require.NoError(t, f.Close())
+			}
+			if tc.stored {
+				translateIntoStore(t, a, recipe, dir, "nb")
+				cmd, _, stderr := mergeCommand(t, recipe)
+				require.NoError(t, a.MergeFromProjectStore(cmd), stderr.String())
 			}
 
 			cmd, stdout, stderr := mergeCommand(t, recipe)
@@ -112,4 +121,23 @@ func TestMergeFromProjectStoreExplainsAnEmptyMergeInAPullingCheckout(t *testing.
 			assert.Equal(t, tc.want, out.Note)
 		})
 	}
+}
+
+// Every collection that names no target leaves nothing to write, and the
+// merge says so.
+func TestEmptyMergeNoteNamesASourceOnlyProject(t *testing.T) {
+	assert.Equal(t, "Every collection is source-only (it names no target:), so there is no target file to write.",
+		emptyMergeNote(materializeScope{SourceOnly: 2}, false))
+	assert.Contains(t, emptyMergeNote(materializeScope{WithoutEngine: 1}, false), "without the engine")
+	assert.Equal(t, "The project store holds translations for nb, but none of the 3 file(s) the recipe declares.",
+		emptyMergeNote(materializeScope{Files: 3, Held: []model.LocaleID{"nb"}}, false))
+}
+
+// A locale held in the project store or read from a file reaches the note
+// as plain text on one line.
+func TestEmptyMergeNotePrintsLocalesAsPlainText(t *testing.T) {
+	note := emptyMergeNote(materializeScope{Files: 1, Asked: []model.LocaleID{"nb\x1b[2J", "de\nx"}}, false)
+	assert.NotContains(t, note, "\x1b")
+	assert.NotContains(t, note, "\n")
+	assert.Contains(t, note, "for nb [2J, de x.")
 }
