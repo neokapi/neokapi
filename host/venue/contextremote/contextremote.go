@@ -115,7 +115,7 @@ func parseProjectURL(raw string) (server, ws, pid string, err error) {
 	}
 	// Every request carries a bearer token, so it travels over TLS unless it
 	// never leaves this machine.
-	if u.Scheme == "http" && !loopback(u.Hostname()) {
+	if u.Scheme == "http" && !config.IsLoopbackHost(u.Hostname()) {
 		return "", "", "", fmt.Errorf("bowrain: %s sends the sign-in unencrypted: give server.url an https:// address (http:// is taken for localhost only)", raw)
 	}
 	segments := strings.Split(strings.Trim(u.Path, "/"), "/")
@@ -128,15 +128,6 @@ func parseProjectURL(raw string) (server, ws, pid string, err error) {
 	return config.NormalizeServerURL(u.Scheme + "://" + u.Host), segments[0], segments[1], nil
 }
 
-// loopback reports whether host names this machine.
-func loopback(host string) bool {
-	switch host {
-	case "localhost", "127.0.0.1", "::1":
-		return true
-	}
-	return false
-}
-
 // api builds the client on first use, with the stored sign-in.
 func (r *Remote) api() (*apiclient.Client, error) {
 	r.once.Do(func() {
@@ -145,16 +136,17 @@ func (r *Remote) api() (*apiclient.Client, error) {
 			r.client.RefuseRedirectsOffServer()
 			return
 		}
-		auth, err := config.LoadAuth()
-		if err != nil {
-			r.clientErr = fmt.Errorf("%w: bowrain: no sign-in for %s: run `kapi auth login` (or set KAPI_SERVER_TOKEN in CI)", workspace.ErrRemoteUnreachable, r.server)
-			return
-		}
 		// The recipe names the server, and anyone can write a recipe. The
-		// stored tokens go only to the server the sign-in itself names; a
-		// sign-in that names none is refused rather than trusted.
-		if authServer := config.NormalizeServerURL(auth.ServerURL); authServer == "" || authServer != r.server {
+		// stored tokens go only to the server the sign-in itself names
+		// (config.SignInFor); a sign-in that names none is refused rather
+		// than trusted.
+		auth, _, err := config.SignInFor(r.server)
+		switch {
+		case errors.Is(err, config.ErrNoSignInForServer):
 			r.clientErr = fmt.Errorf("bowrain: the stored sign-in does not name %s: run `kapi auth login` against it (in CI, set KAPI_SERVER_URL beside KAPI_SERVER_TOKEN)", r.server)
+			return
+		case err != nil:
+			r.clientErr = fmt.Errorf("%w: bowrain: no sign-in for %s: run `kapi auth login` (or set KAPI_SERVER_TOKEN in CI)", workspace.ErrRemoteUnreachable, r.server)
 			return
 		}
 		c := apiclient.NewWorkspaceClient(r.server, r.workspace, r.project, auth.AccessToken)

@@ -136,9 +136,14 @@ func (e *ContextReadError) Unwrap() error { return e.Err }
 
 // contextReason is why the context could not be read or sent, as a report
 // beside the content states it. The advice a context sync adds after the first
-// line is left out: the next pull, push or up exchanges the context again.
+// line is left out, because the next pull, push or up exchanges the context
+// again, except for a log kept under another project's key: no later exchange
+// reads it, so the id: to set is kept.
 func contextReason(err error) string {
-	line, _, _ := strings.Cut(err.Error(), "\n")
+	line, advice, _ := strings.Cut(err.Error(), "\n")
+	if _, foreign := errors.AsType[*workspace.ForeignProjectError](err); foreign && advice != "" {
+		return line + ". " + strings.TrimSpace(advice)
+	}
 	// The same sentinel covers a server that is down and a sign-in it did not
 	// accept, so the cause after it is what is reported.
 	return strings.TrimPrefix(line, workspace.ErrRemoteUnreachable.Error()+": ")
