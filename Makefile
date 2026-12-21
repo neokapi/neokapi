@@ -147,9 +147,11 @@ export OKAPI_REPO
 # would act on the developer's own context whenever they have it exported.
 # KAPI_PARSE_CACHE_DIR is set empty, so the parse cache stays in each checkout's
 # own state rather than in a directory a developer exported.
+# KAPI_NO_PROGRESS hides progress lines, so a target that compares or keeps
+# kapi's stderr does not depend on how long the command took.
 # Prefix in-repo kapi calls with $(KAPI_ISO_ENV). See CLAUDE.md "Dogfooding".
 KAPI_ISO_DIR := $(CURDIR)/.kapi-iso
-KAPI_ISO_ENV := KAPI_NO_PROJECT=1 KAPI_TELEMETRY=0 KAPI_PLUGINS_DIR_ONLY=1 KAPI_PARSE_CACHE_DIR= KAPI_CONFIG_DIR=$(KAPI_ISO_DIR)/config KAPI_DATA_DIR=$(KAPI_ISO_DIR)/data/kapi XDG_DATA_HOME=$(KAPI_ISO_DIR)/data XDG_CACHE_HOME=$(KAPI_ISO_DIR)/cache KAPI_PLUGINS_DIR=$(KAPI_ISO_DIR)/plugins
+KAPI_ISO_ENV := KAPI_NO_PROJECT=1 KAPI_NO_PROGRESS=1 KAPI_TELEMETRY=0 KAPI_PLUGINS_DIR_ONLY=1 KAPI_PARSE_CACHE_DIR= KAPI_CONFIG_DIR=$(KAPI_ISO_DIR)/config KAPI_DATA_DIR=$(KAPI_ISO_DIR)/data/kapi XDG_DATA_HOME=$(KAPI_ISO_DIR)/data XDG_CACHE_HOME=$(KAPI_ISO_DIR)/cache KAPI_PLUGINS_DIR=$(KAPI_ISO_DIR)/plugins
 
 GOLANGCI_LINT := $(shell which golangci-lint 2>/dev/null || { test -x "$$(go env GOPATH)/bin/golangci-lint" && echo "$$(go env GOPATH)/bin/golangci-lint"; })
 PROTOC        := $(shell which protoc 2>/dev/null)

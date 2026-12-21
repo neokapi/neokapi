@@ -5,7 +5,7 @@
 // against real files, verifying input/output of every command.
 //
 // Run with: make test-e2e-kapi. The suite links go-sqlite3, so it needs
-// -tags "fts5,e2e" — one comma-joined flag, since repeated -tags do not union.
+// -tags "fts5,e2e" as one comma-joined flag, since repeated -tags do not union.
 package e2e
 
 import (
@@ -35,7 +35,7 @@ func TestMain(m *testing.M) {
 	// Build kapi binary.
 	root := findRoot()
 	kapiBin = filepath.Join(root, "bin", "kapi-e2e-test")
-	// Build with the same tags as `make build` — fts5 is required for the
+	// Build with the same tags as `make build`: fts5 is required for the
 	// SQLite content memory/terms to open (otherwise: "no such function: fts5").
 	cmd := exec.Command("go", "build", "-tags", "fts5", "-o", kapiBin, "./cmd/kapi")
 	cmd.Dir = filepath.Join(root, "kapi")
@@ -53,6 +53,10 @@ func TestMain(m *testing.M) {
 	isoEnv = []string{
 		"NO_COLOR=1",
 		"KAPI_NO_PROJECT=1",
+		// No progress lines: the binary draws one on a pipe once a command has
+		// run for host.ProgressDelay, so a test comparing stderr would
+		// otherwise depend on how fast the runner is.
+		"KAPI_NO_PROGRESS=1",
 		// Zero telemetry in e2e runs: even a keyed release-like build must
 		// not notice or emit (the isolation contract, epic 018 workstream G).
 		"KAPI_TELEMETRY=0",
@@ -115,7 +119,7 @@ func kapi(t *testing.T, args ...string) string {
 }
 
 // kapiIn runs a kapi command from a given working directory. Use it when the
-// behaviour under test is relative to where the user is standing — a workspace
+// behaviour under test is relative to where the user is standing: a workspace
 // records its merge layout relative to wherever it is merged, so exercising
 // that needs a cwd rather than an absolute path baked into the package.
 //
@@ -133,7 +137,7 @@ func kapiIn(t *testing.T, dir string, args ...string) string {
 
 // kapiAllowFail runs kapi and returns combined output + error WITHOUT failing
 // the test. Use for check gates (qa, term-check) that exit non-zero when
-// they find issues — a non-zero exit is a result to assert on, not a harness
+// they find issues. A non-zero exit is a result to assert on, not a harness
 // failure. Same isolation env as kapi().
 func kapiAllowFail(t *testing.T, args ...string) (string, error) {
 	t.Helper()
@@ -327,13 +331,13 @@ func TestMemoryExport(t *testing.T) {
 	assert.Contains(t, content, "Paramètres")
 }
 
-// TestMemoryLeverage exercises content-memory leverage via `kapi exec recycle` (the raw
-// registry layer — the porcelain surface folded content memory reuse into `kapi translate`
-// and retired the standalone top-level verb) against an external content memory via --memory. It accepts --memory (and, inside a project, the content memory in
-// `.kapi/work/store.db`), and — since the
-// #700 fix wired SourceLocale from --source-lang — it fills targets from
-// exact content-memory matches: "Settings" and "File upload" (both in project.tmx) are
-// leveraged into their French equivalents in the output.
+// TestMemoryLeverage exercises content-memory leverage through `kapi exec
+// recycle`, the raw registry layer behind the content memory reuse in `kapi
+// translate`, against an external content memory given with --memory. Inside
+// a project it also reads the content memory in `.kapi/work/store.db`. With
+// the source language taken from --source-lang, it fills targets from exact
+// content-memory matches: "Settings" and "File upload" (both in project.tmx)
+// are leveraged into their French equivalents in the output.
 func TestMemoryLeverage(t *testing.T) {
 	memoryFile := importedMemory(t)
 	tmp := t.TempDir()
@@ -368,7 +372,7 @@ func TestFullPipeline(t *testing.T) {
 		"--target-lang", "fr")
 	assert.FileExists(t, pseudoOut)
 
-	// Step 2: The rule-based checks — write annotated output.
+	// Step 2: The rule-based checks write annotated output.
 	checkOutput := filepath.Join(tmp, "step2_check.json")
 	_, _ = kapiAllowFail(t, "exec", "qa", pseudoOut,
 		"-o", checkOutput,

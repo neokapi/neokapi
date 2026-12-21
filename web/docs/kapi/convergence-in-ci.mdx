@@ -304,6 +304,11 @@ stage.
   stores the keys instead, and the job authenticates with a server token.
 - **A gate-only job needs no keys at all**: `check --ship` and `up --plan`
   read the working tree.
+- **Progress lines can be left out of the log.** On a pipe, kapi writes a
+  progress line to stderr once a command has run for about a second, and
+  another every few seconds after that. Set `KAPI_NO_PROGRESS` to any
+  non-empty value to leave them out; warnings and errors still reach stderr.
+  `--quiet` leaves out the warnings as well.
 - **A runner starts with an empty context store**, because a project's terms,
   voice profiles, content memory and approvals are stored in a workspace on
   one machine. Sync the project's context before the job and again
