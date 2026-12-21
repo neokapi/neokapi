@@ -121,13 +121,15 @@ func entityFromModel(m *memory.EntityMapping) EntityMapping {
 
 func originFromModel(o *memory.Origin) Origin {
 	return Origin{
-		Source:    o.Source,
-		Key:       o.Key,
-		Reference: o.Reference,
-		AddedAt:   formatTime(o.AddedAt),
-		AddedBy:   o.AddedBy,
-		SessionID: o.SessionID,
-		ContextFP: o.ContextFingerprint,
+		Source:     o.Source,
+		Key:        o.Key,
+		Reference:  o.Reference,
+		AddedAt:    formatTime(o.AddedAt),
+		AddedBy:    o.AddedBy,
+		SessionID:  o.SessionID,
+		ContextFP:  o.ContextFingerprint,
+		TargetKind: o.TargetKind,
+		ItemPath:   o.ItemPath,
 	}
 }
 
