@@ -124,9 +124,13 @@ KAPI_SERVER_URL=https://bowrain.example.com   # self-hosted only
 ```
 
 You need `KAPI_SERVER_URL` only for a **self-hosted** server. The hosted
-service (`https://app.bowrain.cloud`) is the built-in default, and project
+service (`https://app.bowrain.cloud`) is the built-in default. Project
 commands (`kapi up`, `push`, `pull`, `check`) read the server from the
-checked-out recipe's `server:` block. On GitHub Actions,
+checked-out recipe's `server:` block and send the token only when that
+server is the one the token is for: `KAPI_SERVER_URL`, else the machine's
+configured `server.url`, else the hosted service. A recipe that points to
+another server stops with a message naming what to set, and so does a
+`KAPI_SERVER_URL` that differs from `server.url`. On GitHub Actions,
 `setup-kapi`'s `auth-token` and `server` inputs export exactly these two
 variables. On GitLab, set them as masked CI/CD variables. List and revoke
 tokens with `kapi auth token list` and `kapi auth token delete`.

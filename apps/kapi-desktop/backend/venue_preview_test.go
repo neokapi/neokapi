@@ -336,7 +336,7 @@ func TestBowrainPreviewChecksTheServerOfTheTokenItSends(t *testing.T) {
 	srv := previewServer(t)
 	keychain.Reset()
 	t.Setenv("KAPI_SERVER_CONFIG_DIR", t.TempDir())
-	// KAPI_SERVER_TOKEN with no server names none, which matches no recipe.
+	// KAPI_SERVER_TOKEN with no server names the hosted one, not this recipe's.
 	t.Setenv("KAPI_SERVER_TOKEN", "tok")
 	t.Setenv("KAPI_SERVER_URL", "")
 	got, err := previewApp(t, srv.URL+"/acme/p1").VenuePreview("t", PreviewOverview, "")
