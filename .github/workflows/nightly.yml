@@ -117,11 +117,20 @@ jobs:
         id: mark
         uses: ./.github/actions/mark-go-build-cache
 
+      # The host and server packages run in the shards ci.yml uses, one after
+      # another: Go holds each package's tests to a 10-minute limit, and under
+      # -race the host package alone comes close to it. A failing shard stops
+      # the step, so its results file is the one left for the step below.
       - name: Framework + CLI + kapi (race, stable)
-        run: make test-framework test-cli test-kapi
+        run: |
+          make test-framework
+          for shard in 1/3 2/3 3/3 rest; do make test-cli SHARD="$shard"; done
+          make test-kapi
 
       - name: Platform + bowrain (race, containers, stable)
-        run: make test-platform test-bowrain
+        run: |
+          make test-platform
+          for shard in 1/2 2/2 rest; do make test-bowrain SHARD="$shard"; done
 
       # The test targets redirect `go test -json` to these files, so a failure
       # is otherwise invisible: the job log shows only which make target exited
