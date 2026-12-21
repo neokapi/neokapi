@@ -218,3 +218,23 @@ func TestKeyDecisions_NotesARecordWhoseKeyIsUnchanged(t *testing.T) {
 	})
 	assert.ElementsMatch(t, []string{"greeting", "welcome"}, local[[2]string{"locales/en.json", "greeting"}])
 }
+
+// A verdict the venue refused because it has no such edition stays in the
+// project's record: the checkout has the translation, and a later push that
+// carries it sends the verdict again.
+func TestRetireRefusedVerdicts_KeepsAVerdictOnAnEditionTheVenueLacks(t *testing.T) {
+	a := &host.App{}
+	defer a.Shutdown()
+	c, _ := committedProject(t, a, approvedUnit("greeting", "fr"))
+
+	retired, err := c.retireRefusedVerdicts(t.Context(), &venue.PushGovernance{
+		Refusals: []venue.DecisionRefusal{{Locale: "fr", Kind: venue.VerdictApproval, Reason: venue.RefusedUnheldEdition, Count: 1}},
+		Units:    []venue.RefusedUnit{{ItemName: "locales/en.json", Unit: "greeting", Variant: "fr", Reason: venue.RefusedUnheldEdition}},
+	})
+	require.NoError(t, err)
+	assert.Zero(t, retired)
+	after, err := c.projectDecisions(t.Context())
+	require.NoError(t, err)
+	require.Len(t, after, 1)
+	assert.True(t, after[0].CarriesVerdict(), "the approval is still the project's to send")
+}
