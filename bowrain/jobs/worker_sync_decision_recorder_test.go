@@ -103,24 +103,40 @@ type sentVerdict struct {
 	parked                     bool
 	// noReview pushes without review permission.
 	noReview bool
+	// basis is the source revision the record names, if any.
+	basis string
+	// token pushes with an API token.
+	token bool
 }
 
 func (f *recorderFixture) send(t *testing.T, v sentVerdict) {
 	t.Helper()
-	approval, err := json.Marshal([]map[string]any{{
+	record := map[string]any{
 		"item": "en.json", "unit": "u1", "variant": "fr",
 		"status": v.status, "revision": frRevision("Bonjour"),
-		"reviewState": v.state, "by": v.by, "at": v.at,
-		"note": v.note, "reasons": []string{v.reason}, "agent_host": v.host,
+		"by": v.by, "at": v.at, "agent_host": v.host,
 		"governingFingerprint": v.fingerprint, "parked": v.parked, "assignee": v.assignee,
-	}})
+	}
+	if v.state != "" {
+		record["reviewState"] = v.state
+	}
+	if v.note != "" {
+		record["note"] = v.note
+	}
+	if v.reason != "" {
+		record["reasons"] = []string{v.reason}
+	}
+	if v.basis != "" {
+		record["basis"] = v.basis
+	}
+	approval, err := json.Marshal([]map[string]any{record})
 	require.NoError(t, err)
 	f.pushes++
 	declared := []*pb.SyncBlock{{Id: "u1", ItemName: "en.json", SourceText: "Hello", Translatable: true}}
 	job := uploadPush(t, f.deps, "job-recorder-"+string(rune('a'+f.pushes)), f.projectID, nil, with(
 		declaring([]string{"**"}, treeOf(map[string][]*pb.SyncBlock{"en.json": declared})),
 		map[string]any{
-			"actor_id": v.pusher, "actor_review": PushReviewReach{Review: !v.noReview},
+			"actor_id": v.pusher, "actor_review": PushReviewReach{Review: !v.noReview && !v.token, APIToken: v.token},
 			"decisions": json.RawMessage(approval),
 		}))
 	require.NoError(t, ProcessSyncPushJobForTest(t.Context(), f.deps, job.ID))
