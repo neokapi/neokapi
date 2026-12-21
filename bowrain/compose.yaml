@@ -18,7 +18,7 @@
 
 services:
   keycloak:
-    image: quay.io/keycloak/keycloak:26.8.3-0@sha256:d4b6ba7b426d96b94d4b47d631d6eaa435c86a4857785491522aec92c51bc222
+    image: quay.io/keycloak/keycloak:26.8.4-0@sha256:787cf57bff6f1b363a17e15bb87e08b9807159c67c22dc643cf794b740157504
     # The custom "bowrain" login theme is OPTIONAL. When its provider jar has
     # been built (`make keycloak-theme`) it is installed and used; otherwise the
     # realm's loginTheme is stripped at import so login still renders with
