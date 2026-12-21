@@ -29,6 +29,7 @@ limitations:
 processingNotes:
   - Opererer på oversettbare blokker som har et mål for det konfigurerte språket; andre deler sendes gjennom uendret.
   - "Manglende plassholdere feiler sjekken, det gjør også ekstra plassholdere når flag_extra er aktivert."
+  - Text kept as written that the target changed or dropped fails the check, whatever flag_extra says.
 examples:
   - title: Rapporter bare manglende plassholdere
     description: Deaktiver rapportering av ekstra plassholdere og flagg bare plassholdere som mangler i målet.

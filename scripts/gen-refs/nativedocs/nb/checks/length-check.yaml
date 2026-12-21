@@ -59,7 +59,7 @@ limitations:
   - Måler bare kilden; den sammenligner ikke en oversettelse med kilden.
   - "En absolutt grense, ikke et forholdstall – det finnes ingen prosentmodell basert på kilden her."
   - Grensen er ett tall for hele kjøringen; en grense per samling eller per nøkkel er et oppskriftsnivå-anliggende.
-  - A placeholder counts for nothing, so the rendered text can run longer than the count.
+  - "En plassholder teller som null, så den gjengitte teksten kan bli lengre enn antallet tilsier."
 processingNotes:
   - "Av med mindre en grense er angitt, så et vanlig sjekk-kjør rapporterer ingenting fra den."
   - Kjører over oversettbare blokker; innhold en leser ser som struktur eller kode måles aldri.

@@ -28,7 +28,7 @@ script:
   # with a src/locales/{lang}.json target), so no `kapi add` follows it: a
   # second glob over src/locales/*.json would read the pulled targets as source.
   - comment: Connect this project to your Bowrain server. init finds the catalog and declares it.
-  - command: kapi init --name help-center --source-locale en --target-locale fr --target-locale de --server $BOWRAIN_SERVER_URL -y
+  - command: kapi init --name help-center --source-locale en --target-locale fr --target-locale de --server $KAPI_SERVER_URL -y
   - comment: Push the source up. Pure transport, like git push.
   - command: kapi push
   - comment: Check standing, the coverage and what's pending, like git status.

@@ -22,13 +22,13 @@ overview: |
   Javas utdaterte `choice`-format avvises med en feil.
 limitations:
   - Hver linje tolkes som et selvstendig mønster; et enkelt mønster som strekker seg over flere linjer støttes ikke.
-  - Det utdaterte ICU-formatet `choice` støttes ikke og rapporteres som en feil.
+  - "Et linjeskift kan ikke skrives inn i et mønster. Et linjeskift i begynnelsen eller slutten av en redigert blokk utelates, mens et linjeskift inne i en blokk fører til at skrivefunksjonen avviser dokumentet."
   - Det utdaterte ICU-formatet `choice` støttes ikke og rapporteres som en feil.
   - Det finnes ingen konfigurerbare parametere; oppstrøms utdataalternativer som utvidelse av flertallsformer eller pen utskrift er ikke eksponert.
 processingNotes:
   - "Rene mønstre og mønstre med enkle plassholdere trekkes ut som én blokk per linje; plural-, select- og selectordinal-mønstre trekker ut én blokk per grenkropp."
   - "Plassholdere representeres som innebygde kjøringer (`icu:argument`, `icu:number` for `#`), slik at de overlever oversettelsen intakt."
-  - Tomme linjer og avsluttende linjeskift bevares i skjelettet under rundtur; med et aktivt skjelettlager er utdataene byte-eksakte.
+  - "Blanktegn i begynnelsen eller slutten av et mønster eller innholdet i en gren er en del av den tilhørende blokken, fordi ICU tar dem med når en melding formateres."
   - Tomme linjer og avsluttende linjeskift bevares i skjelettet under rundtur; med et aktivt skjelettlager er utdataene byte-eksakte.
 examples:
   - title: Oversett ICU-mønstre

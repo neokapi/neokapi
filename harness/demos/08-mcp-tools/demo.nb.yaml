@@ -19,7 +19,7 @@ project: true
 # The fixture's voice profile is a file until a person reads it into this
 # machine's store, which is where the tools answer from.
 setup:
-  - kapi store import
+  - kapi store import --yes
 outro:
   line: Legg kapi til i assistentens MCP-konfigurasjon.
   pointer: /reference/mcp
@@ -32,9 +32,9 @@ prompt: >
 
 artifacts:
   - id: wordcount
-    caption: "kapi stats on content.json: the real figure"
+    caption: "kapi inspect --stats on content.json: the real figure"
     source: command
-    command: kapi stats content.json --json
+    command: kapi inspect --stats content.json --json
     report: stats
     width: 1000
     height: 640

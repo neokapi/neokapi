@@ -1,6 +1,6 @@
 # Native reference doc for the built-in `recycle` tool (content-memory leverage).
 # Schema source: core/tools/memoryleverage.go (MemoryLeverageConfig).
-description: Forhåndsutfyll oversettelser fra et innholdsminne ved hjelp av eksakt og fuzzy-matching.
+description: Forhåndsutfyll oversettelser fra en innholdsbase når kildeteksten er et eksakt treff eller en kosmetisk endring av en godkjent kildetekst.
 overview: |
   **Recycle**-verktøyet spør en innholdsminne (Memory) om kildeteksten for hver blokk og forhåndsutfyller målet med det beste treffet. Det prøver først et eksakt treff, deretter et fuzzy-treff over en konfigurerbar terskel, og registrerer treffscoren og typen (`exact` eller `fuzzy`) på blokken. Det krever et målspråk og en innholdsminne-leverandør; uten et innholdsminne har verktøyet ingenting å hente fra.
 
@@ -8,11 +8,9 @@ overview: |
   Valgfritt kan alle brukte treff skrives til en TMX-fil.
 parameters:
   fill_target:
-    description: Kopier det beste treffet inn i målet.
+    description: Kopier et eksakt treff eller et treff med en kosmetisk endring til målteksten.
     help: |
-      Når aktivert, skrives det best kvalifiserte treffet inn i blokken sin
-      målinnhold. Når deaktivert, scores og registreres treff, men
-      målet fylles ikke.
+      Når dette er aktivert, fylles blokkens målinnhold med et eksakt treff eller et treff der kildeteksten er en kosmetisk endring av en godkjent kildetekst. Når det er deaktivert, gis treffene en score og registreres, men målteksten fylles ikke inn.
     values: "`true` / `false` (standard `true`)"
   fill_if_target_is_empty:
     description: Fyll bare målet når det ikke har noe eksisterende innhold.
@@ -49,17 +47,17 @@ limitations:
   - Krever et målspråk og en innholdsminne-leverandør; uten et minne er det ingenting å utnytte.
 processingNotes:
   - Opererer på oversettbare blokker med ikke-tom kilde; andre deler passerer uendret gjennom.
-  - Eksakte treff forsøkes før fuzzy-treff; treffscoren og typen registreres som blokkegenskaper.
+  - Eksakte treff rangeres foran kosmetiske endringer. Treffscore og -type registreres som blokkeegenskaper. Treff med kosmetiske endringer fylles inn uansett score.
   - "Med en strukturbevisst innholdsminne-leverandør kjøres treffing mot blokkens innebygde kodestruktur, og fyll bruker den matchede oppføringens runs, slik at markeringsplassholdere overlever fyllet; et 100 %-treff betyr at tekst og struktur stemmer overens."
   - "Tvetydige treff (flere oppføringer med full score og ulike mål) registreres, men fyller aldri målet; valget presenteres for gjennomgang i stedet for å avgjøres etter lagringsrekkefølge."
 examples:
-  - title: Bruk bare treff med høy sikkerhet
-    description: Fyll målet fra treff med score 95 eller høyere.
+  - title: Fyll bare inn tomme måltekster
+    description: Fyll inn fra innholdsbasen uten å overskrive en eksisterende oversettelse.
     config: |
       fill_target: true
       fill_if_target_is_empty: true
   - title: Utnytt og eksporter til TMX
-    description: Senk fuzzy-terskelen og skriv treff til en TMX-fil.
+    description: "Registrer treff uten å fylle dem inn, og skriv dem til en TMX-fil."
     config: |
       fill_target: false
       make_tmx: true

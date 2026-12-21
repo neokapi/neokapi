@@ -1809,7 +1809,8 @@
         ],
         "processingNotes": [
           "Opererer på oversettbare blokker som har et mål for det konfigurerte språket; andre deler sendes gjennom uendret.",
-          "Manglende plassholdere feiler sjekken, det gjør også ekstra plassholdere når flag_extra er aktivert."
+          "Manglende plassholdere feiler sjekken, det gjør også ekstra plassholdere når flag_extra er aktivert.",
+          "Text kept as written that the target changed or dropped fails the check, whatever flag_extra says."
         ],
         "examples": [
           {
@@ -2793,7 +2794,7 @@
       "source": "built-in",
       "kind": "tool",
       "displayName": "Gjenbruk",
-      "description": "Forhåndsutfyll oversettelser fra et innholdsminne ved hjelp av eksakt og fuzzy-matching.",
+      "description": "Forhåndsutfyll oversettelser fra en innholdsbase når kildeteksten er et eksakt treff eller en kosmetisk endring av en godkjent kildetekst.",
       "category": "translation",
       "tags": [
         "translation",
@@ -2871,7 +2872,7 @@
           "fill_target": {
             "type": "boolean",
             "title": "Fyll målteksten med oversettelsen",
-            "description": "Kopier den beste oversettelseskandidaten til målinnholdet",
+            "description": "Kopier et eksakt treff eller en kosmetisk endret versjon av en godkjent kilde til målinnholdet.",
             "default": true
           },
           "make_tmx": {
@@ -2912,8 +2913,8 @@
             "values": "`true` / `false` (standard `false`)"
           },
           "fill_target": {
-            "description": "Kopier det beste treffet inn i målet.",
-            "help": "Når aktivert, skrives det best kvalifiserte treffet inn i blokken sin\nmålinnhold. Når deaktivert, scores og registreres treff, men\nmålet fylles ikke.\n",
+            "description": "Kopier et eksakt treff eller et treff med en kosmetisk endring til målteksten.",
+            "help": "Når dette er aktivert, fylles blokkens målinnhold med et eksakt treff eller et treff der kildeteksten er en kosmetisk endring av en godkjent kildetekst. Når det er deaktivert, gis treffene en score og registreres, men målteksten fylles ikke inn.\n",
             "values": "`true` / `false` (standard `true`)"
           },
           "make_tmx": {
@@ -2949,19 +2950,19 @@
         ],
         "processingNotes": [
           "Opererer på oversettbare blokker med ikke-tom kilde; andre deler passerer uendret gjennom.",
-          "Eksakte treff forsøkes før fuzzy-treff; treffscoren og typen registreres som blokkegenskaper.",
+          "Eksakte treff rangeres foran kosmetiske endringer. Treffscore og -type registreres som blokkeegenskaper. Treff med kosmetiske endringer fylles inn uansett score.",
           "Med en strukturbevisst innholdsminne-leverandør kjøres treffing mot blokkens innebygde kodestruktur, og fyll bruker den matchede oppføringens runs, slik at markeringsplassholdere overlever fyllet; et 100 %-treff betyr at tekst og struktur stemmer overens.",
           "Tvetydige treff (flere oppføringer med full score og ulike mål) registreres, men fyller aldri målet; valget presenteres for gjennomgang i stedet for å avgjøres etter lagringsrekkefølge."
         ],
         "examples": [
           {
-            "title": "Bruk bare treff med høy sikkerhet",
-            "description": "Fyll målet fra treff med score 95 eller høyere.",
+            "title": "Fyll bare inn tomme måltekster",
+            "description": "Fyll inn fra innholdsbasen uten å overskrive en eksisterende oversettelse.",
             "config": "fill_target: true\nfill_if_target_is_empty: true\n"
           },
           {
             "title": "Utnytt og eksporter til TMX",
-            "description": "Senk fuzzy-terskelen og skriv treff til en TMX-fil.",
+            "description": "Registrer treff uten å fylle dem inn, og skriv dem til en TMX-fil.",
             "config": "fill_target: false\nmake_tmx: true\ntmx_path: ./leverage.tmx\n"
           }
         ]
