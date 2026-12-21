@@ -1549,13 +1549,16 @@ export type ConvergenceRunState = "running" | "converged" | "parked" | "canceled
 /**
  * The stall reasons that hold a run's refused work: the platform's AI service
  * is unavailable, the workspace is out of credits, it has used its monthly AI
- * usage limit, or the stream is a preview with drafting off. The work starts
- * again on its own when the reason clears.
+ * usage limit, the AI provider the workspace configured refused (its quota is
+ * used up, or it refused the key), or the stream is a preview with drafting
+ * off. The work starts again on its own when the reason clears.
  */
 export const HOLD_STALL_REASONS: readonly string[] = [
   "ai_unavailable",
   "needs_credits",
   "quota_exceeded",
+  "provider_quota",
+  "needs_ai_key",
   "drafting_off",
 ];
 
@@ -1730,7 +1733,7 @@ export interface ConvergenceStream {
   project_id: string;
   stream: string;
   state: ConvergenceStreamState | (string & {});
-  /** On a held stream: ai_unavailable, needs_credits, quota_exceeded, drafting_off or source_not_ready. */
+  /** On a held stream: ai_unavailable, needs_credits, quota_exceeded, provider_quota, needs_ai_key, drafting_off or source_not_ready. */
   hold_reason?: string;
   work: {
     needs_work: number;

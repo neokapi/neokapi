@@ -3,7 +3,7 @@ id: server-convergence
 sidebar_position: 4
 title: "The update loop on the server"
 description: "Architecture decision: how kapi observes the update loop a server runs. kapi up dispatches to the server. The server starts or reuses one run per stream. A run emits one event protocol and ends up to date, parked, failed or canceled. The server reports each stream's outstanding work and the reasons work is held, including AI gates that pause and release work automatically."
-keywords: [update loop, kapi up, server run, run events, SSE, stall reason, needs work, held, needs person, ai_unavailable, needs_credits, quota_exceeded, drafting_off, recheck, prompt contract, redraft, remote server, architecture decision, neokapi]
+keywords: [update loop, kapi up, server run, run events, SSE, stall reason, needs work, held, needs person, ai_unavailable, needs_credits, quota_exceeded, provider_quota, needs_ai_key, drafting_off, recheck, prompt contract, redraft, remote server, architecture decision, neokapi]
 ---
 
 import { GatedLoopDiagram } from "@neokapi/docs-shared";
@@ -82,7 +82,7 @@ the server to resume held work.
     { kind: "phase", role: "source", label: "settle source", steps: ["source checks", "source review"] },
     { kind: "gate", label: "source gate", sub: "translate_after", hold: "held: source_not_ready" },
     { kind: "phase", role: "translate", label: "produce", steps: ["recycle from content memory", "draft with AI", "target checks"] },
-    { kind: "gate", label: "AI gate", sub: "provider · budget · drafting", hold: "held: ai_unavailable, needs_credits, quota_exceeded, drafting_off" },
+    { kind: "gate", label: "AI gate", sub: "provider · budget · drafting", hold: "held: ai_unavailable, needs_credits, quota_exceeded, provider_quota, drafting_off" },
     { kind: "gate", label: "ship gate", sub: "bars per language", hold: "needs a person" },
     { kind: "done", label: "up to date" },
   ]}
@@ -187,6 +187,8 @@ outstanding work.
 | `ai_unavailable` | the AI provider fails | the provider responds again |
 | `needs_credits` | the workspace has no credits for the shared key | its balance changes |
 | `quota_exceeded` | the workspace is over its AI limit | the limit resets or rises |
+| `provider_quota` | the workspace's own AI provider refuses because its quota is used up | the workspace changes its AI provider settings |
+| `needs_ai_key` | the workspace's own AI provider refuses its key, model or account | the workspace changes its AI provider settings |
 | `drafting_off` | a preview stream's work needs a draft ([Streams and previews](streams-and-previews.md#drafting-in-a-preview-stream)) | a member turns drafting on |
 
 When the AI provider fails during a run, the server holds the run's remaining
@@ -198,7 +200,16 @@ unread. With `on-push` the server can pick it up automatically. With `manual`
 the client can request another run if the stream is behind.
 
 During the outage the client sees a parked run with stall reason
-`ai_unavailable` and a stream held for the same reason. The server returns
+`ai_unavailable` and a stream held for the same reason.
+
+A job that fails on an account rather than on its item stops the run the same
+way. The worker records whose account refused and whether the refusal was a
+used-up quota, read from the provider's typed error and never from its text.
+The platform's own key gives `ai_unavailable`. The workspace's own provider
+gives `provider_quota` for a quota and `needs_ai_key` otherwise. The
+workspace's usage limit and credits give `quota_exceeded` and
+`needs_credits`. The other jobs of the push stop before their AI step, and
+the work is held until its release. The server returns
 503 with `Retry-After` to any request that needs the provider.
 
 A held stream never fails a build. Its languages with outstanding work lag, and

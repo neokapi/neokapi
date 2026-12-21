@@ -99,6 +99,12 @@ func TestRefusedInBatch(t *testing.T) {
 			wantClass:  resilience.FailurePlatformAI,
 		},
 		{
+			name:       "the workspace's own key refused",
+			seed:       func(t *testing.T, s JobStore) { failPushJob(t, s, "push-a", outage, resilience.FailureWorkspaceAI) },
+			wantReason: refusalSkipPrefix + " (" + outage + ")",
+			wantClass:  resilience.FailureWorkspaceAI,
+		},
+		{
 			name: "an item's own failure",
 			seed: func(t *testing.T, s JobStore) { failPushJob(t, s, "push-a", "parse the source", resilience.FailureOwn) },
 		},

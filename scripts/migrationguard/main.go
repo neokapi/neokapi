@@ -13,6 +13,13 @@
 // working tree and at origin/main (fetched shallowly when the checkout lacks
 // it), parses each list with go/parser and compares the lists by name.
 //
+// It reports only what this change did. A version is compared at three
+// points: here, on origin/main, and where the change left main (the merge
+// base, or in a pull request's CI checkout the merge commit's first parent).
+// A version that is the same here as where the change left main was not
+// touched by it, so a branch behind main does not fail for a migration main
+// added since. Without that point it compares here with origin/main alone.
+//
 // It cannot see a collision that reaches main after it ran: a change checked
 // against an older main can still merge into one that took the same number
 // since. The migration runner is what protects a database. It records each
@@ -77,6 +84,10 @@ func check() ([]string, error) {
 	if err := ensureMain(); err != nil {
 		return nil, err
 	}
+	base := forkPoint()
+	if base == "" {
+		fmt.Println("migrationguard: no point where this change left " + mainRef + "; comparing with " + mainRef + " alone")
+	}
 	files, err := migrationFiles()
 	if err != nil {
 		return nil, err
@@ -99,7 +110,16 @@ func check() ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		problems = append(problems, compare(f, hereLists, thereLists)...)
+		var baseLists map[string]map[int]entry
+		if base != "" {
+			baseLists = map[string]map[int]entry{} // absent at the fork point: every version is this change's
+			if src, err := git("show", base+":"+f); err == nil {
+				if baseLists, err = parseLists(f, []byte(src)); err != nil {
+					return nil, err
+				}
+			}
+		}
+		problems = append(problems, compare(f, hereLists, thereLists, baseLists)...)
 	}
 	for _, f := range ledgerFiles {
 		here, err := os.ReadFile(f)
@@ -110,13 +130,53 @@ func check() ([]string, error) {
 		if err != nil {
 			continue // not on main yet
 		}
-		p, err := compareLedgers(f, here, []byte(there))
+		var atBase []byte
+		if base != "" {
+			atBase = []byte("{}")
+			if src, err := git("show", base+":"+f); err == nil {
+				atBase = []byte(src)
+			}
+		}
+		p, err := compareLedgers(f, here, []byte(there), atBase)
 		if err != nil {
 			return nil, err
 		}
 		problems = append(problems, p...)
 	}
 	return problems, nil
+}
+
+// forkPoint is the commit where this change left origin/main, or "" when it
+// cannot be found. In a pull request's CI checkout HEAD is the merge commit
+// and its first parent is main as the merge saw it; the commit object names
+// that parent even in a depth-1 checkout, which lacks the parent itself.
+// Elsewhere it is the merge base of HEAD and origin/main.
+func forkPoint() string {
+	if os.Getenv("GITHUB_ACTIONS") == "true" && os.Getenv("GITHUB_EVENT_NAME") == "pull_request" {
+		raw, err := git("cat-file", "-p", "HEAD")
+		if err != nil {
+			return ""
+		}
+		for line := range strings.SplitSeq(raw, "\n") {
+			if line == "" {
+				break
+			}
+			if parent, ok := strings.CutPrefix(line, "parent "); ok {
+				if _, err := git("cat-file", "-e", parent+"^{commit}"); err != nil {
+					if _, err := git("fetch", "--quiet", "--no-tags", "--depth=1", "origin", parent); err != nil {
+						return ""
+					}
+				}
+				return parent
+			}
+		}
+		return ""
+	}
+	out, err := git("merge-base", "HEAD", mainRef)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(out)
 }
 
 // ledgerFiles are the committed migration ledger files.
@@ -128,14 +188,21 @@ type shipped struct {
 }
 
 // compareLedgers reports each version origin/main's ledger file lists that
-// this change drops, renames or gives another identity.
-func compareLedgers(file string, here, there []byte) ([]string, error) {
-	var h, m map[string]map[string]shipped
+// this change drops, renames or gives another identity. atBase is the ledger
+// file where the change left main; a version the same here as there was not
+// touched by the change. A nil atBase compares here with main alone.
+func compareLedgers(file string, here, there, atBase []byte) ([]string, error) {
+	var h, m, b map[string]map[string]shipped
 	if err := json.Unmarshal(here, &h); err != nil {
 		return nil, fmt.Errorf("read %s: %w", file, err)
 	}
 	if err := json.Unmarshal(there, &m); err != nil {
 		return nil, fmt.Errorf("read %s on %s: %w", file, mainRef, err)
+	}
+	if atBase != nil {
+		if err := json.Unmarshal(atBase, &b); err != nil {
+			return nil, fmt.Errorf("read %s where the change left %s: %w", file, mainRef, err)
+		}
 	}
 	var problems []string
 	ledgers := make([]string, 0, len(m))
@@ -156,6 +223,11 @@ func compareLedgers(file string, here, there []byte) ([]string, error) {
 		for _, v := range versions {
 			want := m[l][v]
 			got, ok := h[l][v]
+			if atBase != nil {
+				if before, was := b[l][v]; was == ok && before == got {
+					continue // untouched by this change: main moved since
+				}
+			}
 			switch {
 			case !ok:
 				problems = append(problems, fmt.Sprintf("%s: %s version %s (%q) is on %s and not here", file, l, v, want.Description, mainRef))
@@ -336,8 +408,10 @@ func stringValue(e ast.Expr) string {
 
 // compare reports each version a list carries here and on main under two
 // names. A version main retired and this change still applies (or the other
-// way round) is a collision too.
-func compare(file string, here, there map[string]map[int]entry) []string {
+// way round) is a collision too. base holds the lists where the change left
+// main; a version the same here as there was not touched by the change. A nil
+// base compares here with main alone.
+func compare(file string, here, there, base map[string]map[int]entry) []string {
 	var problems []string
 	keys := make([]string, 0, len(here))
 	for k := range here {
@@ -359,6 +433,11 @@ func compare(file string, here, there map[string]map[int]entry) []string {
 			m, ok := mainList[v]
 			if !ok || h == m {
 				continue
+			}
+			if base != nil {
+				if before, was := base[k][v]; was && before == h {
+					continue // untouched by this change: main changed it since
+				}
 			}
 			problems = append(problems, fmt.Sprintf("%s (%s): version %d is %s here and %s on %s", file, k, v, describe(h), describe(m), mainRef))
 		}
@@ -402,10 +481,10 @@ var Migrations = []storage.Migration{
 	if err != nil {
 		return err
 	}
-	if got := compare("f.go", collided, there); len(got) != 1 || !strings.Contains(got[0], "version 2 is \"the agent host a review decision was recorded from\" here and \"context session holds keyed by the item's parts\"") {
+	if got := compare("f.go", collided, there, nil); len(got) != 1 || !strings.Contains(got[0], "version 2 is \"the agent host a review decision was recorded from\" here and \"context session holds keyed by the item's parts\"") {
 		return fmt.Errorf("a reused version was not reported: %q", got)
 	}
-	if got := compare("f.go", appended, there); len(got) != 0 {
+	if got := compare("f.go", appended, there, nil); len(got) != 0 {
 		return fmt.Errorf("a migration appended after main's was reported: %q", got)
 	}
 	if appended["var Migrations#0"][3].description != "the agent host a review decision was recorded from" {
@@ -421,7 +500,7 @@ var Migrations = []storage.Migration{
 		"a reused version":    {`{"store_schema_migrations": {"63": {"description": "the reasons", "identity": "aaa"}, "64": {"description": "the agent host", "identity": "ccc"}}}`, "version 64 is \"the agent host\" here and \"holds\""},
 		"a dropped version":   {`{"store_schema_migrations": {"63": {"description": "the reasons", "identity": "aaa"}}}`, "version 64 (\"holds\") is on origin/main and not here"},
 	} {
-		got, err := compareLedgers("l.json", []byte(tc.here), mainLedger)
+		got, err := compareLedgers("l.json", []byte(tc.here), mainLedger, nil)
 		if err != nil {
 			return err
 		}
@@ -430,8 +509,55 @@ var Migrations = []storage.Migration{
 		}
 	}
 	appendedLedger := `{"store_schema_migrations": {"63": {"description": "the reasons", "identity": "aaa"}, "64": {"description": "holds", "identity": "bbb"}, "65": {"description": "new", "identity": "ddd"}}}`
-	if got, err := compareLedgers("l.json", []byte(appendedLedger), mainLedger); err != nil || len(got) != 0 {
+	if got, err := compareLedgers("l.json", []byte(appendedLedger), mainLedger, nil); err != nil || len(got) != 0 {
 		return fmt.Errorf("an appended version was reported: %q: %w", got, err)
+	}
+	return selfTestForkPoint(there, collided)
+}
+
+// selfTestForkPoint proves the three-way comparison: a branch behind main
+// passes when main added or changed a version since it left, and a change
+// that touched a version still fails.
+func selfTestForkPoint(mainLists, collided map[string]map[int]entry) error {
+	const oldSrc = `package p
+var Migrations = []storage.Migration{
+	{Version: 1, Description: "create a", SQL: "x"},
+}`
+	old, err := parseLists("old.go", []byte(oldSrc))
+	if err != nil {
+		return err
+	}
+	// The branch left main at old and took version 2 for itself; main took it too.
+	if got := compare("f.go", collided, mainLists, old); len(got) != 1 {
+		return fmt.Errorf("a version both sides added since the fork was not reported: %q", got)
+	}
+	// main renamed version 1 after the branch left; the branch never touched it.
+	renamed := map[string]map[int]entry{"var Migrations#0": {1: {description: "create the a table"}}}
+	if got := compare("f.go", old, renamed, old); len(got) != 0 {
+		return fmt.Errorf("a version main changed after the fork was reported: %q", got)
+	}
+	if got := compare("f.go", old, renamed, map[string]map[int]entry{}); len(got) != 1 {
+		return fmt.Errorf("a version absent at the fork point was not reported: %q", got)
+	}
+
+	baseLedger := []byte(`{"store_schema_migrations": {"63": {"description": "the reasons", "identity": "aaa"}}}`)
+	mainLedger := []byte(`{"store_schema_migrations": {"63": {"description": "the reasons", "identity": "aaa"}, "64": {"description": "holds", "identity": "bbb"}}}`)
+	for name, tc := range map[string]struct {
+		here string
+		want int
+	}{
+		"a branch behind main":                {string(baseLedger), 0},
+		"a branch that took main's version":   {`{"store_schema_migrations": {"63": {"description": "the reasons", "identity": "aaa"}, "64": {"description": "the agent host", "identity": "ccc"}}}`, 1},
+		"a branch that edited a shipped one":  {`{"store_schema_migrations": {"63": {"description": "the reasons", "identity": "zzz"}}}`, 1},
+		"a branch that dropped a shipped one": {`{}`, 1},
+	} {
+		got, err := compareLedgers("l.json", []byte(tc.here), mainLedger, baseLedger)
+		if err != nil {
+			return err
+		}
+		if len(got) != tc.want {
+			return fmt.Errorf("%s: want %d problems, got %q", name, tc.want, got)
+		}
 	}
 	return nil
 }

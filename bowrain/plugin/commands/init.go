@@ -186,13 +186,9 @@ func runInitNonInteractive(ctx context.Context, cwd string) (*output.InitOutput,
 
 	// If --project is specified, use it directly (requires auth).
 	if initProjectID != "" {
-		serverURL := clivenue.ResolveServerURLOrDefault(initServerURL)
-		auth, err := config.LoadAuth()
+		auth, serverURL, err := initSignIn(clivenue.ResolveServerURLOrDefault(initServerURL))
 		if err != nil {
-			return nil, errors.New("not authenticated with server (run: kapi auth login)")
-		}
-		if authServer := config.NormalizeServerURL(auth.ServerURL); authServer != "" && authServer != serverURL {
-			return nil, fmt.Errorf("authenticated with different server (%s), please login to %s first", authServer, serverURL)
+			return nil, err
 		}
 		// The project exists, so it has its identity already: the recipe
 		// takes it rather than the id a new recipe is minted with.
@@ -233,9 +229,19 @@ func runInitNonInteractive(ctx context.Context, cwd string) (*output.InitOutput,
 	}
 
 	// Default non-interactive: use auth if available, otherwise set server URL if provided.
+	// A named server takes the sign-in made for it, and refuses another
+	// server's; with none named, the sign-in's own server is the one.
 	serverURL := resolveServerURL()
-	auth, err := config.LoadAuth()
-	if err != nil {
+	var auth *config.StoredAuth
+	var err error
+	if serverURL != "" {
+		auth, serverURL, err = initSignIn(serverURL)
+	} else if auth, err = config.LoadAuth(); err == nil {
+		serverURL = auth.ServerURL
+	} else {
+		err = errInitNotSignedIn
+	}
+	if errors.Is(err, errInitNotSignedIn) {
 		// No auth available: set server URL in the recipe if provided, so
 		// the project is pre-configured for later auth + push.
 		if serverURL != "" {
@@ -243,13 +249,39 @@ func runInitNonInteractive(ctx context.Context, cwd string) (*output.InitOutput,
 		}
 		return finishInit(ctx, cwd, recipe)
 	}
+	if err != nil {
+		return nil, err
+	}
 
 	// Authenticated: create project on server (defaults to personal workspace).
 	projectName := initProjectName
 	if projectName == "" {
 		projectName = filepath.Base(cwd)
 	}
-	return runInitCreateAuthenticated(ctx, cwd, recipe, auth, "", projectName)
+	return runInitCreateAuthenticated(ctx, cwd, recipe, auth, serverURL, "", projectName)
+}
+
+// errInitNotSignedIn is initSignIn's answer when no sign-in is stored.
+var errInitNotSignedIn = errors.New("not authenticated with server (run: kapi auth login)")
+
+// initSignIn is the sign-in for server (config.SignInFor) and the server's
+// normalised URL. A sign-in made for another server is refused, naming
+// both, before any request.
+func initSignIn(server string) (*config.StoredAuth, string, error) {
+	auth, normalized, err := config.SignInFor(server)
+	switch {
+	case errors.Is(err, config.ErrNotSignedIn):
+		return nil, "", errInitNotSignedIn
+	case errors.Is(err, config.ErrNoSignInForServer):
+		other := "another server"
+		if stored, lerr := config.LoadAuth(); lerr == nil {
+			other = config.NormalizeServerURL(stored.ServerURL)
+		}
+		return nil, "", fmt.Errorf("authenticated with different server (%s), please login to %s first", other, config.NormalizeServerURL(server))
+	case err != nil:
+		return nil, "", err
+	}
+	return auth, normalized, nil
 }
 
 func runInitInteractive(cmd *cobra.Command, cwd string) (*output.InitOutput, error) {
@@ -292,7 +324,7 @@ func runInitInteractive(cmd *cobra.Command, cwd string) (*output.InitOutput, err
 		}
 
 		recipe := newRecipeFromFlags(sourceLocale)
-		return runInitCreateAuthenticated(ctx, cwd, recipe, stored, wsSlug, projectName)
+		return runInitCreateAuthenticated(ctx, cwd, recipe, stored, stored.ServerURL, wsSlug, projectName)
 	}
 
 	// Not logged in: show menu.
@@ -366,7 +398,7 @@ func runInitSignIn(cmd *cobra.Command, cwd, serverURL string) (*output.InitOutpu
 	}
 
 	recipe := newRecipeFromFlags(sourceLocale)
-	return runInitCreateAuthenticated(cmd.Context(), cwd, recipe, stored, wsSlug, projectName)
+	return runInitCreateAuthenticated(cmd.Context(), cwd, recipe, stored, stored.ServerURL, wsSlug, projectName)
 }
 
 // runInitEmailClaim creates an anonymous project and sends the claim email.
@@ -505,20 +537,20 @@ func runInitAnonymous(ctx context.Context, cwd string, recipe *project.Recipe, s
 }
 
 // runInitCreateAuthenticated creates a project on the server using existing auth.
-func runInitCreateAuthenticated(ctx context.Context, cwd string, recipe *project.Recipe, auth *config.StoredAuth, workspace, projectName string) (*output.InitOutput, error) {
+func runInitCreateAuthenticated(ctx context.Context, cwd string, recipe *project.Recipe, auth *config.StoredAuth, serverURL, workspace, projectName string) (*output.InitOutput, error) {
 	if recipe.Defaults.SourceLanguage == "" {
 		recipe.Defaults.SourceLanguage = "en"
 	}
 
-	fmt.Printf("Creating project on %s...\n", auth.ServerURL)
+	fmt.Printf("Creating project on %s...\n", serverURL)
 
 	created, err := client.CreateAuthenticatedProject(
-		ctx, auth.ServerURL, auth.AccessToken, venueProject(recipe, projectName), workspace)
+		ctx, serverURL, auth.AccessToken, venueProject(recipe, projectName), workspace)
 	if err != nil {
 		return nil, fmt.Errorf("create project: %w", err)
 	}
 
-	setServerURL(recipe, project.FormatProjectURL(auth.ServerURL, created.WorkspaceSlug, created.ID))
+	setServerURL(recipe, project.FormatProjectURL(serverURL, created.WorkspaceSlug, created.ID))
 
 	return finishInit(ctx, cwd, recipe)
 }

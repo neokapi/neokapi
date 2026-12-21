@@ -394,6 +394,12 @@ another member's approval decides the translation. It rejects
 approvals from an API token. If a verdict fails the gate, the server discards
 the verdict and still stores the content, at translated.
 
+Parking a unit and assigning it are a reviewer's to change. Every record a
+push carries keeps the parking and the assignee the server holds for its unit,
+or none where it holds no record, unless the pusher may review the record's
+language. This holds for a basis, a rejection and a verdict alike, and for every
+record a token pushes.
+
 The server judges a push inside its transaction, while it holds the stream.
 It first moves the files the push renames and restores the retired content the
 push brings back. It then reads what it holds under the paths and keys the push

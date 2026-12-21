@@ -47,6 +47,13 @@ describe("ConvergenceRunsList holds", () => {
 
     expect(screen.getByText("4 held: AI usage limit reached")).toBeInTheDocument();
   });
+
+  it("names a hold on the workspace's own AI provider", () => {
+    renderList([run({ stall_reason: "provider_quota" })], stream("provider_quota"));
+
+    expect(screen.getByText("4 held: AI provider quota used up")).toBeInTheDocument();
+    expect(within(screen.getByTestId("run-row")).getByText("Held")).toBeInTheDocument();
+  });
 });
 
 function triggerRun(id: string, trigger: string): ConvergenceRun {

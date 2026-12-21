@@ -147,9 +147,11 @@ export OKAPI_REPO
 # would act on the developer's own context whenever they have it exported.
 # KAPI_PARSE_CACHE_DIR is set empty, so the parse cache stays in each checkout's
 # own state rather than in a directory a developer exported.
+# KAPI_NO_PROGRESS hides progress lines, so a target that compares or keeps
+# kapi's stderr does not depend on how long the command took.
 # Prefix in-repo kapi calls with $(KAPI_ISO_ENV). See CLAUDE.md "Dogfooding".
 KAPI_ISO_DIR := $(CURDIR)/.kapi-iso
-KAPI_ISO_ENV := KAPI_NO_PROJECT=1 KAPI_TELEMETRY=0 KAPI_PLUGINS_DIR_ONLY=1 KAPI_PARSE_CACHE_DIR= KAPI_CONFIG_DIR=$(KAPI_ISO_DIR)/config KAPI_DATA_DIR=$(KAPI_ISO_DIR)/data/kapi XDG_DATA_HOME=$(KAPI_ISO_DIR)/data XDG_CACHE_HOME=$(KAPI_ISO_DIR)/cache KAPI_PLUGINS_DIR=$(KAPI_ISO_DIR)/plugins
+KAPI_ISO_ENV := KAPI_NO_PROJECT=1 KAPI_NO_PROGRESS=1 KAPI_TELEMETRY=0 KAPI_PLUGINS_DIR_ONLY=1 KAPI_PARSE_CACHE_DIR= KAPI_CONFIG_DIR=$(KAPI_ISO_DIR)/config KAPI_DATA_DIR=$(KAPI_ISO_DIR)/data/kapi XDG_DATA_HOME=$(KAPI_ISO_DIR)/data XDG_CACHE_HOME=$(KAPI_ISO_DIR)/cache KAPI_PLUGINS_DIR=$(KAPI_ISO_DIR)/plugins
 
 GOLANGCI_LINT := $(shell which golangci-lint 2>/dev/null || { test -x "$$(go env GOPATH)/bin/golangci-lint" && echo "$$(go env GOPATH)/bin/golangci-lint"; })
 PROTOC        := $(shell which protoc 2>/dev/null)
@@ -539,12 +541,15 @@ else
 endif
 
 # SHARD splits the CI run. The host package holds most of this target's time
-# and Go runs one package's tests one after another, so a pull request runs it
-# as shards side by side: SHARD=i/n runs one share of the host package's tests
-# (scripts/go-test-shard.sh), SHARD=rest runs every other host package and the
-# cli module, and the default runs everything in one go, with coverage, as a
-# push to main does.
+# and Go runs one package's tests one after another, so CI runs it as shards
+# side by side: SHARD=i/n runs one share of the host package's tests
+# (scripts/go-test-shard.sh), and SHARD=rest runs every other host package and
+# the cli module. A package's tests share Go's 10-minute limit, and a push to
+# main runs them under -race, so a push shards as a pull request does; each
+# shard then writes its own coverage file. The default runs everything in one
+# go, as a local run does.
 SHARD ?= all
+SHARD_NAME = $(subst /,-of-,$(SHARD))
 HOST_PACKAGE := github.com/neokapi/neokapi/host
 
 test-cli: i18n-catalogs ## Run host + cli module tests only
@@ -556,11 +561,11 @@ ifeq ($(SHARD),all)
 else ifeq ($(SHARD),rest)
 	cd host && packages="$$($(GO) list ./...)" && \
 		packages="$$(printf '%s\n' "$$packages" | grep -vx '$(HOST_PACKAGE)')" && \
-		$(GOTEST_BASE) -json $$packages > ../test-results-cli.json
-	cd cli && $(GOTEST_BASE) -json ./... >> ../test-results-cli.json
+		$(GOTEST_BASE) $(call cov,../$(COVER_DIR)/host-rest.out) -json $$packages > ../test-results-cli.json
+	cd cli && $(GOTEST_BASE) $(call cov,../$(COVER_DIR)/cli.out) -json ./... >> ../test-results-cli.json
 else
 	cd host && flags="$$(../scripts/go-test-shard.sh . $(SHARD))" && \
-		$(GOTEST_BASE) -json $$flags . > ../test-results-cli.json
+		$(GOTEST_BASE) $(call cov,../$(COVER_DIR)/host-$(SHARD_NAME).out) -json $$flags . > ../test-results-cli.json
 endif
 else
 	cd host && $(GOTEST_BASE) ./... -count=1
@@ -1498,6 +1503,16 @@ i18n-react-build: ## Build @neokapi/i18n-react (runtime + vite plugin + CLI) int
 
 L10N_LANGS := qpa
 
+# Languages the recipe lists under frozen_languages (kapi.yaml). Nothing is
+# drafted for them, but a pull still rewrites their committed files so they
+# follow the source, so their loop output is owned like a drafted language's.
+# Keep this in step with kapi.yaml.
+L10N_FROZEN_LANGS := nb
+
+# Every language whose committed files the loop writes: the gate's owned set,
+# its content checks and the collapse check read this list.
+L10N_OWNED_LANGS := $(L10N_LANGS) $(L10N_FROZEN_LANGS)
+
 # The convergence stage binds the dogfood project deliberately — it is the one
 # workflow the isolation contract in CLAUDE.md carves out — so it does NOT set
 # KAPI_NO_PROJECT. It does pin the venue: in an install that carries
@@ -1798,7 +1813,7 @@ L10N_LOOP_LOCALE = core/i18n/catalogs/$(1).json host/i18n/catalogs/$(1).json \
 	scripts/gen-refs/nativedocs/$(1) \
 	packages/reference-data/data/$(1)
 
-L10N_LOOP_CATALOGS := $(foreach lang,$(L10N_LANGS),$(call L10N_LOOP_LOCALE,$(lang)))
+L10N_LOOP_CATALOGS := $(foreach lang,$(L10N_OWNED_LANGS),$(call L10N_LOOP_LOCALE,$(lang)))
 
 # Stage 1: extract.
 # The source side only. Deliberately never the target side: a push and a build
@@ -2096,7 +2111,7 @@ l10n-build: l10n-extract ## Regenerate the build-derived tier only (no convergen
 # while the committed content memory still holds pairs for its locale. It reads
 # the loop-owned set, because that is where a target-locale catalog is.
 l10n-collapse-check: ## Guard: no committed target-locale catalog regenerated to empty
-	@node scripts/check-catalog-collapse.mjs $(L10N_LANGS) -- $(L10N_LOOP_CATALOGS)
+	@node scripts/check-catalog-collapse.mjs $(L10N_OWNED_LANGS) -- $(L10N_LOOP_CATALOGS)
 
 # Three path sets, one definition each, so no consumer re-derives a list.
 #
@@ -2119,6 +2134,14 @@ l10n-loop-owned-paths: ## Print the git pathspecs the loop owns (target tier, ga
 
 l10n-owned-paths: ## Print every committed artifact this pipeline owns (both tiers)
 	@echo "$(L10N_DERIVED) $(L10N_MAIL_RENDER_SPEC) $(L10N_LOOP_CATALOGS) $(L10N_SIDECAR_SPEC)"
+
+# One target language's share of the loop-owned tier, one line per language:
+# the language, then its committed artifacts and the glob for its narration
+# sidecars. scripts/check-loop-output.sh reads it to hold back one language's
+# output when only that language's output is unsound, so the other languages
+# are still delivered.
+l10n-loop-locale-paths: ## Print each target language and the loop-owned paths that belong to it
+	@$(foreach lang,$(L10N_OWNED_LANGS),echo "$(lang) $(call L10N_LOOP_LOCALE,$(lang)) :(glob)harness/demos/*/demo.$(lang).yaml";)
 
 # The byte gate. It asserts generated-vs-source consistency over the tier that is
 # a function of committed source alone: the generated inventories, the English
@@ -2167,7 +2190,7 @@ l10n-report: app-qps ## Report per-locale coverage and placeholder parity over t
 # report is measured against: a coverage number and a soundness verdict are two
 # readings of one relation.
 l10n-content-pairs: ## Print <artifact>:<reference> for every derived artifact whose content can be read
-	@$(foreach lang,$(L10N_LANGS),echo "$(lang) $(call L10N_REPORT_PAIRS,$(lang))";)
+	@$(foreach lang,$(L10N_OWNED_LANGS),echo "$(lang) $(call L10N_REPORT_PAIRS,$(lang))";)
 
 # The content question over the whole committed tier — the standing burndown of
 # what is already in git. `scripts/check-loop-output.sh` asks it of what a run
@@ -2175,7 +2198,7 @@ l10n-content-pairs: ## Print <artifact>:<reference> for every derived artifact w
 # the list. Not in `make l10n`: content soundness gates the return leg, never an
 # ordinary build.
 l10n-content-check: app-qps ## Read every committed derived artifact for parse, placeholder parity and machine identifiers
-	@$(foreach lang,$(L10N_LANGS),node scripts/check-derived-content.mjs $(lang) $(call L10N_REPORT_PAIRS,$(lang));)
+	@$(foreach lang,$(L10N_OWNED_LANGS),node scripts/check-derived-content.mjs $(lang) $(call L10N_REPORT_PAIRS,$(lang));)
 
 # Everything the loop materializes for one locale — the corpus the orphan report
 # asks "did this seed entry produce anything?" against. Not the same set as
@@ -3486,7 +3509,7 @@ help: ## Show this help
         bowrain-app-extract bowrain-ctrl-extract bowrain-mobile-extract \
         kapi-i18n-generate kapi-cli-i18n-generate i18n-react-build i18n-catalogs \
         l10n l10n-build l10n-extract l10n-converge l10n-pseudo l10n-compile \
-        l10n-verify l10n-derived-paths l10n-loop-owned-paths l10n-owned-paths \
+        l10n-verify l10n-derived-paths l10n-loop-owned-paths l10n-owned-paths l10n-loop-locale-paths \
         l10n-extract-globs l10n-extract-warnings-check l10n-extract-warnings-baseline l10n-review-export \
         l10n-context-import \
         l10n-collapse-check l10n-report l10n-content-pairs l10n-content-check \

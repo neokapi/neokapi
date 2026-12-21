@@ -131,14 +131,35 @@ runs:
           echo "build=$value" >> "$GITHUB_OUTPUT"
         fi
 
+    # The saving step restores its exact key only. A copy restored from an
+    # older go.sum and saved under the new one keeps every module version the
+    # older one held, so the family grew with each dependency bump (1.17 GiB
+    # against 0.45 GiB for the current set, 2026-12-21). On a miss the cache
+    # starts empty and the next step fills it with what the go.sum files list.
     - name: Restore and save module download cache (flavor-independent)
+      id: modcache
       if: github.ref == 'refs/heads/main' && inputs.save-cache != 'false'
       uses: actions/cache@v6
       with:
         path: ${{ steps.gocache.outputs.mod }}
         key: go-mod-${{ runner.os }}-${{ hashFiles('go.sum', 'host/go.sum', 'cli/go.sum', 'kapi/go.sum', 'apps/kapi-desktop/go.sum', 'bowrain/go.sum', 'bowrain/core/go.sum', 'bowrain/plugin/go.sum') }}
-        restore-keys: |
-          go-mod-${{ runner.os }}-
+
+    # The copy a miss saves holds every module of the eight go.sum files above,
+    # whatever this job builds, so a later job that hits the key finds what it
+    # needs.
+    - name: Download the modules the cache saves
+      if: steps.modcache.outcome == 'success' && steps.modcache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        set -uo pipefail
+        failed=()
+        for dir in . host cli kapi apps/kapi-desktop bowrain bowrain/core bowrain/plugin; do
+          if ! (cd "$dir" && GOWORK=off go mod download); then
+            echo "::error::go mod download failed in $dir"
+            failed+=("$dir")
+          fi
+        done
+        [ "${#failed[@]}" -eq 0 ]
 
     - name: Restore module download cache
       if: github.ref != 'refs/heads/main' || inputs.save-cache == 'false'

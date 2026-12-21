@@ -50,16 +50,67 @@ func jobFailureClass(j *jobs.TranslationJob) resilience.FailureClass {
 	return resilience.FailureClass(j.ErrorClass)
 }
 
+// StallProviderQuota is the stall reason of a run whose work is held because
+// the AI provider the workspace configured refused for a used-up quota
+// (jobs.TranslationJob.ErrorQuota), and the hold reason of that work. A
+// change to the workspace's provider configuration releases it. The wire
+// value is fixed: it is carried on run events and persisted on run rows and
+// on the needs-work set.
+const StallProviderQuota convergence.StallReason = "provider_quota"
+
+// errStallProviderQuota holds a run's work on the workspace's provider quota.
+var errStallProviderQuota = &stallError{
+	reason:  StallProviderQuota,
+	message: "AI provider quota used up. The AI provider configured for this workspace has no quota left. Work so far is saved; it continues when the workspace's AI provider settings change",
+	hold:    true,
+}
+
+// errStallNeedsAIKey holds a run's work when the AI provider the workspace
+// configured refused it for any other account reason: a key it does not
+// accept, a model it does not offer, a rate limit past the retries.
+var errStallNeedsAIKey = &stallError{
+	reason:  convergence.StallNeedsAIKey,
+	message: "the AI provider configured for this workspace refused the request. Check its key and model in the workspace's AI settings; the work continues when they change",
+	hold:    true,
+}
+
+// providerHoldReasons are the hold reasons a change to a workspace's AI
+// provider configuration releases.
+var providerHoldReasons = []string{convergence.StallNeedsAIKey, StallProviderQuota}
+
 // aiOutageStop returns the stop that holds a run's work when one of a pass's
-// jobs failed on the platform's AI outage, or nil when every failure is the
-// item's own or the workspace's own provider's.
+// jobs failed on an account rather than on its item: the platform's AI
+// outage (ai_unavailable), the workspace's own provider refusing for a quota
+// (provider_quota) or for another account reason (needs_ai_key), the
+// workspace's usage limit (quota_exceeded) or its credits (needs_credits).
+// The rest of the run would meet the same refusal. The outage wins over the
+// others, because it alerts the operators. nil when every failure is the
+// item's own.
 func aiOutageStop(jobList []*jobs.TranslationJob) *stallError {
+	var stop *stallError
 	for _, j := range jobList {
-		if j.Status == jobs.StatusFailed && jobFailureClass(j) == resilience.FailurePlatformAI {
+		if j.Status != jobs.StatusFailed {
+			continue
+		}
+		var this *stallError
+		switch jobFailureClass(j) {
+		case resilience.FailurePlatformAI:
 			return outageHold(j.Error)
+		case resilience.FailureWorkspaceAI:
+			this = errStallNeedsAIKey
+			if j.ErrorQuota {
+				this = errStallProviderQuota
+			}
+		case resilience.FailureUsageLimit:
+			this = errStallQuotaExceeded
+		case resilience.FailureNeedsCredits:
+			this = errStallNeedsCredits
+		}
+		if stop == nil {
+			stop = this
 		}
 	}
-	return nil
+	return stop
 }
 
 // holdUnstartedJobs takes back a push's jobs that never started once its run

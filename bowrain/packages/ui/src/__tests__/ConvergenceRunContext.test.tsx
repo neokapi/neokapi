@@ -146,6 +146,27 @@ describe("ConvergenceRunContext AI outage", () => {
   });
 });
 
+describe("ConvergenceRunContext held on the workspace's own AI provider", () => {
+  it("says the provider's quota is used up and what releases the work", () => {
+    render(
+      <ConvergenceRunContext run={makeRun({ state: "parked", stall_reason: "provider_quota" })} />,
+    );
+
+    expect(screen.getByText("AI provider quota used up")).toBeInTheDocument();
+    expect(screen.getByText(/AI provider settings change/)).toBeInTheDocument();
+    expect(screen.queryByText("Waiting for review")).not.toBeInTheDocument();
+  });
+
+  it("says a refused key is checked in the workspace's AI settings", () => {
+    render(
+      <ConvergenceRunContext run={makeRun({ state: "parked", stall_reason: "needs_ai_key" })} />,
+    );
+
+    expect(screen.getByText("AI provider refused")).toBeInTheDocument();
+    expect(screen.getByText(/Check its key and model/)).toBeInTheDocument();
+  });
+});
+
 describe("ConvergenceRunContext preview with drafting off", () => {
   it("says the held work waits for main or for drafting to be turned on", () => {
     render(
