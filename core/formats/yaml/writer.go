@@ -445,6 +445,13 @@ func (w *Writer) flush() error {
 		if strings.HasPrefix(value.Value, "\n") {
 			value.Style = yamlv3.DoubleQuotedStyle
 		}
+		// A YAML 1.1 boolean spelling (`on`, `yes`, …) is a string to
+		// yaml.v3, which therefore emits it plain, but the reader reads a
+		// plain one as a boolean (isStringScalar). Quote it so the text
+		// is read back as text.
+		if yaml11Bools[value.Value] {
+			value.Style = yamlv3.DoubleQuotedStyle
+		}
 		root.Content = append(root.Content,
 			&yamlv3.Node{Kind: yamlv3.ScalarNode, Tag: "!!str", Value: block.Name},
 			value,
