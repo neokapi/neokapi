@@ -3,7 +3,6 @@ package blockstore_test
 import (
 	"context"
 	"errors"
-	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -11,6 +10,7 @@ import (
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	bwblockstore "github.com/neokapi/neokapi/bowrain/store/blockstore"
 	"github.com/neokapi/neokapi/bowrain/store/sqlitestore"
+	"github.com/neokapi/neokapi/bowrain/testutil/sqlitetest"
 	"github.com/neokapi/neokapi/core/blockstore"
 	"github.com/neokapi/neokapi/core/kbf"
 	"github.com/neokapi/neokapi/core/model"
@@ -24,7 +24,7 @@ import (
 func newTestStore(t *testing.T) (blockstore.Store, platstore.ContentStore, string) {
 	t.Helper()
 	ctx := context.Background()
-	dbPath := filepath.Join(t.TempDir(), "bs.db")
+	dbPath := sqlitetest.Path(t, "bs.db")
 	cs, err := sqlitestore.NewSQLiteStore(dbPath)
 	if err != nil {
 		t.Fatalf("new sqlite store: %v", err)

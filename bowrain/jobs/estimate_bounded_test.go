@@ -3,7 +3,6 @@ package jobs
 import (
 	"context"
 	"fmt"
-	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
@@ -13,6 +12,7 @@ import (
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/store/sqlitestore"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
+	"github.com/neokapi/neokapi/bowrain/testutil/sqlitetest"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/venue"
@@ -49,7 +49,7 @@ func estimateStores(t *testing.T, fn func(t *testing.T, cs store.ContentStore)) 
 		fn(t, cs)
 	})
 	t.Run("sqlite", func(t *testing.T) {
-		cs, err := sqlitestore.NewSQLiteStore(filepath.Join(t.TempDir(), "store.db"))
+		cs, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(t, "store.db"))
 		require.NoError(t, err)
 		t.Cleanup(func() { _ = cs.Close() })
 		fn(t, cs)

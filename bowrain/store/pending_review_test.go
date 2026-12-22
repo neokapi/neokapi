@@ -11,6 +11,7 @@ import (
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/store/sqlitestore"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
+	"github.com/neokapi/neokapi/bowrain/testutil/sqlitetest"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
 )
@@ -19,7 +20,7 @@ import (
 // item. These cases pin the predicate: translatable + non-empty target text +
 // status below reviewed, in stable item-then-block order.
 func TestListPendingReview_SQLite(t *testing.T) {
-	s, err := sqlitestore.NewSQLiteStore(t.TempDir() + "/store.db")
+	s, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(t, "store.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = s.Close() })
 	ctx := context.Background()
@@ -202,7 +203,7 @@ func runCollectionScopeCases(t *testing.T, s pendingReviewStore) {
 }
 
 func TestListPendingReview_CollectionScope_SQLite(t *testing.T) {
-	s, err := sqlitestore.NewSQLiteStore(t.TempDir() + "/store.db")
+	s, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(t, "store.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = s.Close() })
 	runCollectionScopeCases(t, s)
@@ -271,7 +272,7 @@ func runCoAuthoredCases(t *testing.T, s pendingReviewStore, recordsAuthors bool)
 }
 
 func TestListPendingReview_CoAuthored_SQLite(t *testing.T) {
-	s, err := sqlitestore.NewSQLiteStore(t.TempDir() + "/store.db")
+	s, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(t, "store.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = s.Close() })
 	runCoAuthoredCases(t, s, false)

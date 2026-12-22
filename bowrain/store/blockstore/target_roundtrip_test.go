@@ -3,7 +3,6 @@ package blockstore_test
 import (
 	"context"
 	"encoding/json"
-	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -13,6 +12,7 @@ import (
 	bwblockstore "github.com/neokapi/neokapi/bowrain/store/blockstore"
 	"github.com/neokapi/neokapi/bowrain/store/sqlitestore"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
+	"github.com/neokapi/neokapi/bowrain/testutil/sqlitetest"
 	"github.com/neokapi/neokapi/core/blockstore"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
@@ -62,7 +62,7 @@ func (b backend) dialectName() string {
 // newSQLiteBackend stands up a throwaway SQLite content store with one project.
 func newSQLiteBackend(t *testing.T) backend {
 	t.Helper()
-	cs, err := sqlitestore.NewSQLiteStore(filepath.Join(t.TempDir(), "roundtrip.db"))
+	cs, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(t, "roundtrip.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = cs.DB().Close() })
 	projectID := "proj-roundtrip"

@@ -2,12 +2,12 @@ package store_test
 
 import (
 	"context"
-	"path/filepath"
 	"testing"
 
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/store/sqlitestore"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
+	"github.com/neokapi/neokapi/bowrain/testutil/sqlitetest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -26,7 +26,7 @@ func forgeInstallationBackends(t *testing.T) map[string]func(t *testing.T) *bsto
 		},
 		"sqlite": func(t *testing.T) *bstore.ForgeInstallationStore {
 			t.Helper()
-			cs, err := sqlitestore.NewSQLiteStore(filepath.Join(t.TempDir(), "installations.db"))
+			cs, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(t, "installations.db"))
 			require.NoError(t, err)
 			t.Cleanup(func() { _ = cs.Close() })
 			return bstore.NewForgeInstallationStore(cs.DB())

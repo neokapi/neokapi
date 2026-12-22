@@ -11,6 +11,7 @@ import (
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/store/sqlitestore"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
+	"github.com/neokapi/neokapi/bowrain/testutil/sqlitetest"
 	"github.com/neokapi/neokapi/core/model"
 )
 
@@ -64,7 +65,7 @@ func runCollectionCoverageCases(t *testing.T, s coverageStore) {
 }
 
 func TestCountCollectionCoverage_SQLite(t *testing.T) {
-	s, err := sqlitestore.NewSQLiteStore(t.TempDir() + "/store.db")
+	s, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(t, "store.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = s.Close() })
 	runCollectionCoverageCases(t, s)
