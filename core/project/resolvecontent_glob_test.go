@@ -3,7 +3,9 @@ package project
 import (
 	"path"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/neokapi/neokapi/core/registry"
 	"github.com/stretchr/testify/assert"
@@ -123,4 +125,64 @@ func TestResolveContent_ExcludedToEmptyIsNotAnError(t *testing.T) {
 	files, err := ctx.ResolveContent(reg)
 	require.NoError(t, err)
 	assert.Empty(t, files)
+}
+
+// hugeBracePattern stands for 10^20 patterns: twenty sets of ten.
+var hugeBracePattern = "store/" + strings.Repeat("{0,1,2,3,4,5,6,7,8,9}", 20) + ".json"
+
+// A pattern whose braces stand for more than MaxBraceAlternatives patterns is
+// refused as malformed, naming the collection, the pattern and why, without
+// building its alternatives first.
+func TestResolveContent_BracesPastTheCapFailNamingTheCollection(t *testing.T) {
+	dir := t.TempDir()
+	createFile(t, dir, "docs/guide.md", "# Guide")
+	reg := registry.NewFormatRegistry()
+	registerBuiltIn(reg, "json", ".json")
+	registerBuiltIn(reg, "markdown", ".md")
+	proj := &KapiProject{
+		Version: CurrentVersion,
+		Collections: []Collection{
+			{Name: "Docs", Content: []ContentItem{{Path: "docs/*.md"}}},
+			{Name: "Store", Content: []ContentItem{{Path: hugeBracePattern}}},
+		},
+	}
+	ctx := NewProjectContext(proj, filepath.Join(dir, "kapi.yaml"))
+
+	start := time.Now()
+	files, err := ctx.ResolveContent(reg)
+	require.Error(t, err)
+	assert.Less(t, time.Since(start), 2*time.Second)
+	assert.Nil(t, files)
+	assert.Contains(t, err.Error(), `"Store"`)
+	assert.Contains(t, err.Error(), hugeBracePattern)
+	assert.Contains(t, err.Error(), "its braces stand for more than 4096 patterns")
+	require.ErrorIs(t, err, path.ErrBadPattern)
+
+	items := []IteratedItem{{Collection: &proj.Collections[1], Item: proj.Collections[1].Content[0]}}
+	_, err = ExpandItems(proj, dir, items, GlobOptions{})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `"Store"`)
+	assert.Contains(t, err.Error(), "its braces stand for more than 4096 patterns")
+}
+
+// ExpandGlobs refuses a pattern past the cap as malformed.
+func TestExpandGlobs_BracesPastTheCapAreMalformed(t *testing.T) {
+	_, err := ExpandGlobs(t.TempDir(), []string{"ok/*.md", hugeBracePattern}, GlobOptions{})
+	require.ErrorIs(t, err, path.ErrBadPattern)
+}
+
+// The resolver's walk shortcut does not take a pattern past the cap.
+func TestWalkMatchesAsGlob_BracesPastTheCap(t *testing.T) {
+	assert.False(t, walkMatchesAsGlob(hugeBracePattern))
+	assert.True(t, walkMatchesAsGlob("{a,b}/*.json"))
+}
+
+// ExpandBraces stops at the limit and reports it.
+func TestExpandBraces_StopsAtTheLimit(t *testing.T) {
+	got, ok := ExpandBraces("{a,b,c}{d,e}", 6)
+	assert.True(t, ok)
+	assert.Len(t, got, 6)
+	got, ok = ExpandBraces("{a,b,c}{d,e}", 5)
+	assert.False(t, ok)
+	assert.Nil(t, got)
 }

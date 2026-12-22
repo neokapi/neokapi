@@ -122,7 +122,9 @@ func TestExpandBraces(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.in, func(t *testing.T) {
-			assert.Equal(t, tt.want, expandBraces(tt.in))
+			got, ok := ExpandBraces(tt.in, MaxBraceAlternatives)
+			assert.True(t, ok)
+			assert.Equal(t, tt.want, got)
 		})
 	}
 }

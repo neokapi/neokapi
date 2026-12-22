@@ -91,7 +91,13 @@ func (a *App) rulePlaces(proj *project.KapiProject, root string) []rulePlace {
 	for i := range proj.Collections {
 		coll := &proj.Collections[i]
 		for _, item := range coll.EffectiveItems() {
-			for _, pattern := range expandBraces(item.Path) {
+			// A pattern whose braces stand for more than the cap lists no
+			// place: content resolution refuses it, naming the collection.
+			patterns, ok := project.ExpandBraces(item.Path, project.MaxBraceAlternatives)
+			if !ok {
+				continue
+			}
+			for _, pattern := range patterns {
 				sample, ok := globSample(pattern)
 				if !ok || !project.MatchGlob(item.Path, sample) || seen[[2]string{item.Path, sample}] {
 					continue
@@ -108,51 +114,6 @@ func (a *App) rulePlaces(proj *project.KapiProject, root string) []rulePlace {
 				out = append(out, rulePlace{Dir: globDir(pattern), Collection: coll.Name, Pattern: pattern, Sample: sample})
 			}
 		}
-	}
-	return out
-}
-
-// expandBraces expands the brace alternations in a pattern, so
-// `{docs,web}/**/*.md` is two places with a folder each.
-func expandBraces(pattern string) []string {
-	open := strings.IndexByte(pattern, '{')
-	if open < 0 {
-		return []string{pattern}
-	}
-	depth, end := 0, -1
-	for i := open; i < len(pattern) && end < 0; i++ {
-		switch pattern[i] {
-		case '{':
-			depth++
-		case '}':
-			depth--
-			if depth == 0 {
-				end = i
-			}
-		}
-	}
-	if end < 0 {
-		return []string{pattern}
-	}
-	var alts []string
-	depth, from := 0, open+1
-	for i := open + 1; i < end; i++ {
-		switch pattern[i] {
-		case '{':
-			depth++
-		case '}':
-			depth--
-		case ',':
-			if depth == 0 {
-				alts = append(alts, pattern[from:i])
-				from = i + 1
-			}
-		}
-	}
-	alts = append(alts, pattern[from:end])
-	var out []string
-	for _, alt := range alts {
-		out = append(out, expandBraces(pattern[:open]+alt+pattern[end+1:])...)
 	}
 	return out
 }

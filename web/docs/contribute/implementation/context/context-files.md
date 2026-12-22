@@ -66,7 +66,7 @@ project directory. For each content item it reads:
 - for a literal path, the file's own `<file>.kapictx.yaml`;
 - for a glob, every context file in the folders a matching file can sit in.
 
-`contentDirs` expands a pattern's braces (`expandBracesUpTo`, which stops at
+`contentDirs` expands a pattern's braces (`ExpandBraces`, which stops at
 `maxBraceExpansions` and leaves such a pattern to a walk from its fixed
 prefix) and gives each alternative its fixed folder and a depth: the
 number of folders below it a match can sit, or any number when the folders

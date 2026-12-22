@@ -106,16 +106,18 @@ type GlobOptions struct {
 // large dependency directory under an exclude costs one directory entry.
 // A brace set is resolved in the same walk rather than once per alternative.
 //
-// A malformed pattern fails the whole call with doublestar.ErrBadPattern
+// A malformed pattern, or one whose braces stand for more than
+// MaxBraceAlternatives patterns, fails the whole call with doublestar.ErrBadPattern
 // (which is path.ErrBadPattern). Filesystem errors on individual entries are
 // skipped, as doublestar.Glob skips them.
 func ExpandGlobs(root string, patterns []string, opts GlobOptions) ([][]string, error) {
 	w := &globWalker{root: root, opts: opts, results: make([][]string, len(patterns))}
 	for i, p := range patterns {
-		if !doublestar.ValidatePattern(p) {
+		alts, ok := ExpandBraces(p, MaxBraceAlternatives)
+		if !ok || !doublestar.ValidatePattern(p) {
 			return nil, doublestar.ErrBadPattern
 		}
-		for _, alt := range expandBraces(p) {
+		for _, alt := range alts {
 			w.addAlt(i, alt)
 		}
 	}
@@ -438,22 +440,60 @@ func unescape(s string) string {
 	return b.String()
 }
 
-// expandBraces rewrites a pattern into the brace-free alternatives it
+// MaxBraceAlternatives is the most brace-free alternatives a content pattern
+// may stand for. Each set multiplies the count, so twenty sets of ten would
+// be 10^20; a pattern past the cap is refused as malformed (ValidPattern).
+const MaxBraceAlternatives = 4096
+
+// ValidPattern reports whether a content pattern is well formed and its
+// braces expand to no more than MaxBraceAlternatives patterns.
+func ValidPattern(p string) bool {
+	return patternFault(p) == ""
+}
+
+// patternFault says why a content pattern cannot be expanded, or "" when it
+// can.
+func patternFault(p string) string {
+	if !doublestar.ValidatePattern(p) {
+		return "it is malformed (an unclosed [ or {)"
+	}
+	if _, ok := ExpandBraces(p, MaxBraceAlternatives); !ok {
+		return fmt.Sprintf("its braces stand for more than %d patterns", MaxBraceAlternatives)
+	}
+	return ""
+}
+
+// ExpandBraces rewrites a pattern into the brace-free alternatives it
 // matches: `a/{b,c/d}/*.{x,y}` becomes four patterns. Nested sets expand from
 // the inside out; an escaped brace and a brace inside a character class are
 // literal, and a `}` with no opening brace is literal, as doublestar.Match
-// treats them.
-func expandBraces(p string) []string {
-	open, end := findBraceSet(p)
-	if open < 0 {
-		return []string{p}
-	}
-	prefix, body, suffix := p[:open], p[open+1:end], p[end+1:]
+// treats them. It stops once the alternatives exceed limit and reports
+// false, so a pattern that multiplies out to millions costs no more than
+// limit patterns to refuse.
+func ExpandBraces(p string, limit int) ([]string, bool) {
 	var out []string
-	for _, alt := range splitTopLevel(body) {
-		out = append(out, expandBraces(prefix+alt+suffix)...)
+	var expand func(p string) bool
+	expand = func(p string) bool {
+		open, end := findBraceSet(p)
+		if open < 0 {
+			if len(out) == limit {
+				return false
+			}
+			out = append(out, p)
+			return true
+		}
+		prefix, suffix := p[:open], p[end+1:]
+		for _, alt := range splitTopLevel(p[open+1 : end]) {
+			if !expand(prefix + alt + suffix) {
+				return false
+			}
+		}
+		return true
 	}
-	return out
+	if !expand(p) {
+		return nil, false
+	}
+	return out, true
 }
 
 // findBraceSet returns the indexes of the first top-level `{` and its matching
@@ -549,15 +589,15 @@ func ExpandItems(p *KapiProject, root string, items []IteratedItem, opts GlobOpt
 	for i, it := range items {
 		lang := string(it.Item.ResolvedSourceLanguage(it.Collection, p.Defaults))
 		pattern := ResolvePathPattern(it.Item.Path, lang)
-		if !doublestar.ValidatePattern(pattern) {
+		if !ValidPattern(pattern) {
 			index[i] = -1
 			if badErr == nil {
 				where := "content"
 				if it.Collection != nil && it.Collection.Name != "" {
 					where = fmt.Sprintf("content collection %q", it.Collection.Name)
 				}
-				badErr = fmt.Errorf("%s: pattern %q cannot be expanded, so its content would resolve to nothing. Fix the pattern in the recipe: %w",
-					where, it.Item.Path, doublestar.ErrBadPattern)
+				badErr = fmt.Errorf("%s: pattern %q cannot be expanded: %s, so its content would resolve to nothing. Fix the pattern in the recipe: %w",
+					where, it.Item.Path, patternFault(pattern), doublestar.ErrBadPattern)
 			}
 			continue
 		}
