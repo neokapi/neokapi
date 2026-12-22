@@ -116,7 +116,11 @@ func (r *FileResolver) Resolve(rel string) (rf ResolvedFile, found, exact bool) 
 // every brace-free alternative of it has only named segments, none empty, "."
 // or "..", which the walk drops.
 func walkMatchesAsGlob(pattern string) bool {
-	for _, alt := range expandBraces(pattern) {
+	alts, ok := ExpandBraces(pattern, MaxBraceAlternatives)
+	if !ok {
+		return false
+	}
+	for _, alt := range alts {
 		for seg := range strings.SplitSeq(alt, "/") {
 			if seg == "" || seg == "." || seg == ".." {
 				return false

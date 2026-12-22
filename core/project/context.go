@@ -321,13 +321,13 @@ func (ctx *ProjectContext) ResolveContentReport(reg *registry.FormatRegistry) (C
 			// unclosed `[`/`{`). Dropping its item would shrink the universe
 			// every count downstream is taken over, so resolution fails and
 			// names the collection and the pattern.
-			if !doublestar.ValidatePattern(item.Path) {
+			if !ValidPattern(item.Path) {
 				where := "content"
 				if coll.Name != "" {
 					where = fmt.Sprintf("content collection %q", coll.Name)
 				}
-				return ContentResolution{}, fmt.Errorf("%s: pattern %q cannot be expanded, so its content would resolve to nothing. Fix the pattern in the recipe: %w",
-					where, item.Path, doublestar.ErrBadPattern)
+				return ContentResolution{}, fmt.Errorf("%s: pattern %q cannot be expanded: %s, so its content would resolve to nothing. Fix the pattern in the recipe: %w",
+					where, item.Path, patternFault(item.Path), doublestar.ErrBadPattern)
 			}
 			items = append(items, resolvingItem{item: item, ci: ci, ii: ii})
 			patterns = append(patterns, item.Path)

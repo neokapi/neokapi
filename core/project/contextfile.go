@@ -662,35 +662,6 @@ func contextWalks(dirs []contentDir) []contentDir {
 // depth.
 const maxBraceExpansions = 256
 
-// expandBracesUpTo is expandBraces that stops once the alternatives exceed
-// limit, reporting false, so a pattern whose braces multiply out to millions
-// costs no more than limit patterns to refuse.
-func expandBracesUpTo(p string, limit int) ([]string, bool) {
-	var out []string
-	var expand func(p string) bool
-	expand = func(p string) bool {
-		open, end := findBraceSet(p)
-		if open < 0 {
-			if len(out) == limit {
-				return false
-			}
-			out = append(out, p)
-			return true
-		}
-		prefix, suffix := p[:open], p[end+1:]
-		for _, alt := range splitTopLevel(p[open+1 : end]) {
-			if !expand(prefix + alt + suffix) {
-				return false
-			}
-		}
-		return true
-	}
-	if !expand(p) {
-		return nil, false
-	}
-	return out, true
-}
-
 // patternDir returns where the files one brace-free pattern matches sit: the
 // folder of its fixed prefix, and how many folders below it (-1 for any).
 func patternDir(pattern string) contentDir {
@@ -732,7 +703,7 @@ func (p *KapiProject) contentDirs() []contentDir {
 				out = append(out, contentDir{prefix: path.Dir(pattern), literal: pattern})
 				continue
 			}
-			expanded, ok := expandBracesUpTo(pattern, maxBraceExpansions)
+			expanded, ok := ExpandBraces(pattern, maxBraceExpansions)
 			if !ok {
 				d := patternDir(pattern)
 				d.depth = -1
