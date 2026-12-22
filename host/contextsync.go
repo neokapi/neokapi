@@ -551,6 +551,10 @@ type ContextSyncRequest struct {
 	// machine holds and does nothing else: no pull, no settling, no push. It
 	// writes them in a project that has none yet (host/rulesfiles.go).
 	FilesOnly bool
+	// NoFiles merges the context and leaves the rules files as they are: a
+	// gate that reads the context from a store of its own, in a checkout
+	// whose committed rules files it must not rewrite.
+	NoFiles bool
 }
 
 // ContextSyncResult reports what one sync did: the pull, the settling a merge
@@ -615,8 +619,8 @@ func (a *App) SyncProjectContext(ctx context.Context, req ContextSyncRequest) (C
 		return res, errors.New("a pull request number and a merger describe a merge: name it with --merged")
 	}
 	if req.FilesOnly {
-		if req.Merged != "" || req.NoPush {
-			return res, errors.New("--files-only writes the rules files and nothing else: it takes no --merged or --no-push")
+		if req.Merged != "" || req.NoPush || req.NoFiles {
+			return res, errors.New("--files-only writes the rules files and nothing else: it takes no --merged, --no-push or --no-files")
 		}
 		files, err := a.WriteRulesFiles(ctx, req.Project)
 		if err != nil {
@@ -653,6 +657,9 @@ func (a *App) SyncProjectContext(ctx context.Context, req ContextSyncRequest) (C
 		if perr != nil {
 			return res, syncError(perr, "push", res.Push.ToPush)
 		}
+	}
+	if req.NoFiles {
+		return res, nil
 	}
 	// What was merged and settled is what the rules files state.
 	files, ferr := a.RefreshRulesFiles(ctx, req.Project)

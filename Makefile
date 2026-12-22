@@ -153,6 +153,13 @@ export OKAPI_REPO
 KAPI_ISO_DIR := $(CURDIR)/.kapi-iso
 KAPI_ISO_ENV := KAPI_NO_PROJECT=1 KAPI_NO_PROGRESS=1 KAPI_TELEMETRY=0 KAPI_PLUGINS_DIR_ONLY=1 KAPI_PARSE_CACHE_DIR= KAPI_CONFIG_DIR=$(KAPI_ISO_DIR)/config KAPI_DATA_DIR=$(KAPI_ISO_DIR)/data/kapi XDG_DATA_HOME=$(KAPI_ISO_DIR)/data XDG_CACHE_HOME=$(KAPI_ISO_DIR)/cache KAPI_PLUGINS_DIR=$(KAPI_ISO_DIR)/plugins
 
+# The build-derived tier (l10n-pseudo) runs in a data root of its own, which
+# import-dogfood-context never fills. With the imported context, the terms it
+# marks do-not-translate would stay unpseudo'd in the recipe-bound passes, and
+# a local `make l10n-build` would write other bytes than CI's, whose data root
+# holds no context. The later assignments win over $(KAPI_ISO_ENV)'s.
+KAPI_BUILD_ISO_ENV := $(KAPI_ISO_ENV) KAPI_DATA_DIR=$(KAPI_ISO_DIR)/build-data/kapi XDG_DATA_HOME=$(KAPI_ISO_DIR)/build-data
+
 GOLANGCI_LINT := $(shell which golangci-lint 2>/dev/null || { test -x "$$(go env GOPATH)/bin/golangci-lint" && echo "$$(go env GOPATH)/bin/golangci-lint"; })
 PROTOC        := $(shell which protoc 2>/dev/null)
 # The protoc release every committed *.pb.go header records. The proto targets
@@ -1981,26 +1988,26 @@ l10n-converge: l10n-extract l10n-context-import bin/kapi ## Stage 2: the whole r
 l10n-pseudo: bin/kapi ## Pseudo-translate every surface into the qps probe locale
 	@for dir in $(L10N_KBF_PROBE_DIRS); do \
 		rm -rf $$dir/i18n-qps; \
-		$(KAPI_ISO_ENV) ./bin/kapi pseudo-translate $$dir/i18n --target-lang qps -o $$dir/i18n-qps -q || exit 1; \
+		$(KAPI_BUILD_ISO_ENV) ./bin/kapi pseudo-translate $$dir/i18n --target-lang qps -o $$dir/i18n-qps -q || exit 1; \
 	done
 	@# -p binds the recipe, where `defaults.locales.qps` turns the markers off
 	@# for the published pseudo builds. An explicit -p outranks the
 	@# KAPI_NO_PROJECT in $(KAPI_ISO_ENV), so config, plugins and caches stay
 	@# isolated while the recipe still supplies the tool settings.
 	rm -rf $(LANDING_DIR)/i18n-qps
-	$(KAPI_ISO_ENV) ./bin/kapi pseudo-translate $(LANDING_DIR)/i18n --target-lang qps -p $(CURDIR)/kapi.yaml -o $(LANDING_DIR)/i18n-qps -q
+	$(KAPI_BUILD_ISO_ENV) ./bin/kapi pseudo-translate $(LANDING_DIR)/i18n --target-lang qps -p $(CURDIR)/kapi.yaml -o $(LANDING_DIR)/i18n-qps -q
 	rm -rf $(BOWRAIN_MOBILE_DIR)/i18n-qps
-	$(KAPI_ISO_ENV) ./bin/kapi pseudo-translate $(BOWRAIN_MOBILE_KBF) --target-lang qps -o $(BOWRAIN_MOBILE_DIR)/i18n-qps -q
+	$(KAPI_BUILD_ISO_ENV) ./bin/kapi pseudo-translate $(BOWRAIN_MOBILE_KBF) --target-lang qps -o $(BOWRAIN_MOBILE_DIR)/i18n-qps -q
 	@# The shell's <head> is prose too: the browser tab and the social card.
 	@# It stayed English in every locale because locale-meta.json only carried
 	@# head strings if a person typed them, and typing a translation by hand is
 	@# what this loop exists to avoid. kapi reads index.html like any other
 	@# content, so the head comes from the same pass as the body.
-	$(KAPI_ISO_ENV) ./bin/kapi pseudo-translate $(LANDING_DIR)/index.html --target-lang qps -p $(CURDIR)/kapi.yaml -o $(LANDING_DIR)/.head-qps.html -q
+	$(KAPI_BUILD_ISO_ENV) ./bin/kapi pseudo-translate $(LANDING_DIR)/index.html --target-lang qps -p $(CURDIR)/kapi.yaml -o $(LANDING_DIR)/.head-qps.html -q
 	@node scripts/landing-head.mjs $(LANDING_DIR)/.head-qps.html $(LANDING_DIR)/head/qps.json
 	@rm -f $(LANDING_DIR)/.head-qps.html
-	$(KAPI_ISO_ENV) ./bin/kapi pseudo-translate core/i18n/builtins/metadata.json --target-lang qps -f json -o core/i18n/catalogs/qps.json -q
-	$(KAPI_ISO_ENV) ./bin/kapi pseudo-translate host/i18n/commands.json --target-lang qps -f json -o host/i18n/catalogs/qps.json -q
+	$(KAPI_BUILD_ISO_ENV) ./bin/kapi pseudo-translate core/i18n/builtins/metadata.json --target-lang qps -f json -o core/i18n/catalogs/qps.json -q
+	$(KAPI_BUILD_ISO_ENV) ./bin/kapi pseudo-translate host/i18n/commands.json --target-lang qps -f json -o host/i18n/catalogs/qps.json -q
 	@# The reference dossiers: the prose behind each tool's and format's card
 	@# and page. Probed file by file under the recipe's yaml reader config,
 	@# into the <lang>/<kind>/<id>.yaml layout the loop writes its targets to,
@@ -2009,9 +2016,9 @@ l10n-pseudo: bin/kapi ## Pseudo-translate every surface into the qps probe local
 	@for f in scripts/gen-refs/nativedocs/*/*.yaml; do \
 		rel=$${f#scripts/gen-refs/nativedocs/}; \
 		mkdir -p scripts/gen-refs/nativedocs/qps/$$(dirname $$rel); \
-		$(KAPI_ISO_ENV) ./bin/kapi pseudo-translate $$f --target-lang qps -p $(CURDIR)/kapi.yaml -f yaml -o scripts/gen-refs/nativedocs/qps/$$rel -q || exit 1; \
+		$(KAPI_BUILD_ISO_ENV) ./bin/kapi pseudo-translate $$f --target-lang qps -p $(CURDIR)/kapi.yaml -f yaml -o scripts/gen-refs/nativedocs/qps/$$rel -q || exit 1; \
 	done
-	$(KAPI_ISO_ENV) ./bin/kapi pseudo-translate bowrain/mailer/subjects/en.json --target-lang qps -f json -o bowrain/mailer/subjects/qps.json -q
+	$(KAPI_BUILD_ISO_ENV) ./bin/kapi pseudo-translate bowrain/mailer/subjects/en.json --target-lang qps -f json -o bowrain/mailer/subjects/qps.json -q
 	@# The Docusaurus sites, for a LOCAL preview only. Their qps trees are
 	@# gitignored and regenerated by .github/actions/pseudo-locale immediately
 	@# before each site build, so nothing here is committed and there is no byte
@@ -3040,9 +3047,12 @@ check-reference-docs: i18n-catalogs ## Drift gate: fail if the committed referen
 # Bowrain project before checking. Without it, checks have no voice profile or
 # term rules. A pull writes nothing there. The isolated config holds no
 # sign-in, so the pull authenticates with KAPI_SERVER_TOKEN and
-# KAPI_SERVER_URL, which CI sets from its secret.
+# KAPI_SERVER_URL, which CI sets from its secret. --no-files keeps the sync
+# from rewriting the checkout's committed rules files (.kapi/rules.md,
+# .claude/rules/) from the isolated store: the gates read the context from the
+# store, not from those files.
 import-dogfood-context: build ## Pull the repository's context from Bowrain into the isolated store the gates use
-	$(KAPI_ISO_ENV) $(BIN_DIR)/kapi context sync --no-push -p $(CURDIR)/kapi.yaml
+	$(KAPI_ISO_ENV) $(BIN_DIR)/kapi context sync --no-push --no-files -p $(CURDIR)/kapi.yaml
 
 # Latency budgets: time kapi's everyday commands on this repository, cold and
 # warm, against scripts/perf-budgets.json (docs/internals/performance.md). It

@@ -878,3 +878,44 @@ func TestRulesFiles_AFolderFileGoesOnlyWhenTheContextIsComplete(t *testing.T) {
 	assert.Empty(t, res.MaybeStale)
 	assert.Contains(t, res.Files, RulesFile{Path: gone, Action: RulesFileDeleted})
 }
+
+// TestSyncWithNoFilesLeavesTheRulesFiles: a sync asked for no files merges the
+// context and changes no rules file, where the same sync without it refreshes
+// them, as `make import-dogfood-context` needs in a checkout of this
+// repository.
+func TestSyncWithNoFilesLeavesTheRulesFiles(t *testing.T) {
+	app, root := spacesProject(t)
+	_, err := app.WriteRulesFiles(t.Context(), recipeOf(root))
+	require.NoError(t, err)
+	var folder string
+	for rel := range rulesFilesIn(t, root) {
+		if rel != agentrules.RootFile {
+			folder = rel
+			break
+		}
+	}
+	require.NotEmpty(t, folder, "the project has a folder rules file")
+	body, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(folder)))
+	require.NoError(t, err)
+	gone := agentrules.FolderDir + "/" + agentrules.FolderPrefix + "gone.md"
+	require.NoError(t, os.WriteFile(filepath.Join(root, filepath.FromSlash(gone)), body, 0o644))
+	recipe, err := os.ReadFile(recipeOf(root))
+	require.NoError(t, err)
+	standInVenueRemote(t)
+	require.NoError(t, os.WriteFile(recipeOf(root), append(recipe, []byte("server:\n  url: https://bowrain.example/acme/rules\n")...), 0o644))
+	before := rulesFilesIn(t, root)
+
+	res, err := app.SyncProjectContext(t.Context(), ContextSyncRequest{Project: recipeOf(root), NoPush: true, NoFiles: true})
+	require.NoError(t, err)
+	assert.NotNil(t, res.Pull, "the context was pulled")
+	assert.Nil(t, res.RulesFiles)
+	assert.Equal(t, before, rulesFilesIn(t, root), "no rules file changed")
+
+	res, err = app.SyncProjectContext(t.Context(), ContextSyncRequest{Project: recipeOf(root), NoPush: true})
+	require.NoError(t, err)
+	require.NotNil(t, res.RulesFiles)
+	assert.Contains(t, res.RulesFiles.Files, RulesFile{Path: gone, Action: RulesFileDeleted}, "without it, the sync refreshes the files")
+
+	_, err = app.SyncProjectContext(t.Context(), ContextSyncRequest{Project: recipeOf(root), FilesOnly: true, NoFiles: true})
+	require.ErrorContains(t, err, "--files-only")
+}

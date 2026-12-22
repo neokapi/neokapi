@@ -409,7 +409,7 @@ the remote judges. No push may write under `judged/`.
 | `kapi rules` | `--keep`, `--drop`, `--later`, `--choose`, `--use`; `list`, `keep`, `drop`, `narrow`, `find` | `keep`, `drop` |
 | `kapi context suggest` | `--ai`, `--dry-run` | `observe` as tool |
 | `kapi context reset` | `--before`, `--dry-run` | `reset` |
-| `kapi context sync` | `--merged`, `--pr`, `--merger`, `--no-push`, `--files-only` | `signal`, `establish` |
+| `kapi context sync` | `--merged`, `--pr`, `--merger`, `--no-push`, `--no-files`, `--files-only` | `signal`, `establish` |
 | `kapi store import` | `--force` | `import` |
 
 A log line prints the kind once. It marks a contested entry with
