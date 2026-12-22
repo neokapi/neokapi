@@ -172,6 +172,40 @@ func TestCallLimits(t *testing.T) {
 	require.ErrorIs(t, err, ErrHostCallLimit)
 }
 
+// boundedLog keeps up to max bytes, as the runtime's capped log does.
+type boundedLog struct {
+	buf  strings.Builder
+	max  int
+	full bool
+}
+
+func (l *boundedLog) Write(p []byte) (int, error) {
+	if room := l.max - l.buf.Len(); len(p) > room {
+		l.buf.Write(p[:max(room, 0)])
+		l.full = true
+		return len(p), nil
+	}
+	l.buf.Write(p)
+	return len(p), nil
+}
+
+func (l *boundedLog) Full() bool { return l.full }
+
+func TestLogLineIsRefusedOnceTheLogIsFull(t *testing.T) {
+	log := &boundedLog{max: 20}
+	s, err := New(context.Background(), Config{Request: checkRequest(nil), Log: log})
+	require.NoError(t, err)
+	line := func(msg string) *functionv1.HostReply {
+		r, err := do(t, s, &functionv1.HostCall{Call: &functionv1.HostCall_Log{Log: &functionv1.Log{Level: functionv1.Log_LEVEL_INFO, Message: msg}}})
+		require.NoError(t, err)
+		return r
+	}
+	assert.Empty(t, line("first").GetError(), "a line the log keeps")
+	assert.Equal(t, ErrLogFull, line("second line").GetError(), "the line the log had no whole room for")
+	assert.Equal(t, ErrLogFull, line("third").GetError())
+	assert.Equal(t, "INFO first\nINFO seco", log.buf.String())
+}
+
 func TestFindingLimitsCountTheWholeInvocation(t *testing.T) {
 	ctx := context.Background()
 	emit := func(s *Session, n int, msg string) error {

@@ -402,7 +402,8 @@ func TestLogIsCappedAndCapturesStdio(t *testing.T) {
 	t.Run("capped", func(t *testing.T) {
 		t.Parallel()
 		// The flood writes about 60 times the cap. Lines past the cap are
-		// dropped without ending the run: every line still reaches the host.
+		// dropped without ending the run, and the host's refusal of the first
+		// dropped line stops the SDK sending more.
 		mod := compile(t, Limits{MaxLogBytes: 1024, Timeout: 30 * time.Second}, hostileModule)
 		_, inv, err := mod.Check(context.Background(), CheckCall{Config: map[string]string{"mode": "logflood"}})
 		require.NoError(t, err, "%d calls in %s", inv.Session.Calls, inv.Duration)
@@ -410,7 +411,7 @@ func TestLogIsCappedAndCapturesStdio(t *testing.T) {
 		assert.True(t, inv.LogTruncated)
 		assert.Len(t, inv.Log, 1024)
 		assert.True(t, strings.HasPrefix(inv.Log, "INFO line 0\nINFO line 1\n"), "the log keeps the first lines")
-		assert.Equal(t, 5_000+2, inv.Session.Calls, "every line, then the request and the response")
+		assert.Less(t, inv.Session.Calls, 200, "the lines up to the first one the log dropped, then the request and the response")
 	})
 	t.Run("stdio", func(t *testing.T) {
 		t.Parallel()

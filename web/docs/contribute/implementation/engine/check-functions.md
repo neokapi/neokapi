@@ -88,6 +88,13 @@ avoids repeating an operation that already consumed a batch.
    before using the results. When an `Invocation` is available, inspect
    its `Log` and `LogTruncated` fields for diagnostics.
 
+`Context.Logf` and `Context.Warnf` send one `Log` call per line. The
+runtime keeps up to `Limits.MaxLogBytes` of log. When a line does not
+fit, the session answers it with the reply error `log full`
+(`protocol.ErrLogFull`), and the SDK drops later lines without a host
+call. A guest that keeps logging therefore does not spend its host
+call budget on lines the log would drop.
+
 ## Move binary data {#move-binary-data}
 
 `core/function/protocol/blobs.go` keeps the bytes behind a `BlobStore`
