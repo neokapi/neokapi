@@ -25,24 +25,46 @@ parameters:
   elements:
     description: Ṕéŕ-éĺéḿéñť éẋťŕàćťîöñ ŕüĺéš.
     help: |
-      À ḿàṕ ḟŕöḿ éĺéḿéñť ñàḿé ťö à ŕüĺé öḃĵéćť ťĥàť ćöñťŕöĺš ĥöŵ ťĥé éĺéḿéñť
-      îš ťŕéàťéḋ. À ŕüĺé ḿàý ćàŕŕý `rule_types` (`TEXTUNIT`, `INLINE`,
-      `EXCLUDE`, `INCLUDE`, `ATTRIBUTES_ONLY`, `PRESERVE_WHITESPACE`, `GROUP`),
-      à `conditions` ťŕîṕĺéť, `id_attributes`, àñḋ à `translatable_attributes`
-      ḿàṕṕîñĝ. Ťĥéšé öṽéŕŕîḋé öŕ éẋťéñḋ ťĥé ḃüîĺť-îñ éĺéḿéñť ĥàñḋĺîñĝ.
+      À ḿàṕ ḟŕöḿ éĺéḿéñť ñàḿé ťö à ŕüĺé. À ñàḿé îñ šîñĝĺé q̇üöťéš îš à ŕéĝüĺàŕ
+      éẋṕŕéššîöñ ḿàťćĥéḋ àĝàîñšť ťĥé ŵĥöĺé éĺéḿéñť ñàḿé. À ŕüĺé ŕéṕĺàćéš ťĥé
+      ŕéàḋéŕ'š öŵñ ŕüĺé ḟöŕ ťĥàť ñàḿé, àñḋ àñ éḿṕťý ŕüĺé ŕéḿöṽéš îť; éĺéḿéñťš
+      ýöü ḋö ñöť ñàḿé ḱééṕ ťĥé ḃüîĺť-îñ ŕüĺéš. Ťĥé ḃüîĺť-îñ ŕüĺéš ḟöŕ ťĥé ĤŤḾĹ
+      `translate` àťťŕîḃüťé àŕé ñàḿéḋ `'.*'` àñḋ `'.+'`, šö à ŕüĺé öḟ éîťĥéŕ
+      ñàḿé ŕéṕĺàćéš ťĥéḿ.
+
+      `rule_types` ťàḱéš `INLINE` (àñ îñĺîñé ćöḋé îñšîḋé ťĥé ťéẋť àŕöüñḋ îť),
+      `TEXTUNIT` (à ḃĺöćḱ öḟ îťš öŵñ), `GROUP` (à ćöñťàîñéŕ ŵĥöšé ćĥîĺḋŕéñ
+      àŕé ŕéàḋ), `EXCLUDE` àñḋ `INCLUDE` (ĺéàṽé öüť, öŕ ťàḱé ḃàćḱ îñ, ťĥé
+      éĺéḿéñť'š ťéẋť àñḋ àťťŕîḃüťéš), `PRESERVE_WHITESPACE`, àñḋ
+      `ATTRIBUTES_ONLY`. `conditions` îš àñ `[attribute, operator, value]`
+      ťéšť, öŕ à ĺîšť öḟ ťéšťš ťĥàť ḿüšť àĺĺ ĥöĺḋ, àñḋ ĺîḿîťš éṽéŕý ťýṕé ḃüť
+      `INLINE`. Ťĥé öṕéŕàťöŕ îš `EQUALS` öŕ `NOT_EQUALS`, ŵĥîćĥ îĝñöŕé ćàšé,
+      öŕ `MATCHES`, à ŕéĝüĺàŕ éẋṕŕéššîöñ; ťĥé ṽàĺüé ḿàý ḃé à ĺîšť.
+
+      `id_attributes` ñàḿéš ťĥé àťťŕîḃüťéš ŵĥöšé ṽàĺüé îḋéñťîḟîéš ťĥé
+      éĺéḿéñť'š ḃĺöćḱ. `translatable_attributes` ĺîšťš ťĥé àťťŕîḃüťéš ŵĥöšé
+      ṽàĺüéš àŕé éẋťŕàćťéḋ, öŕ ḿàṕš éàćĥ ťö ťĥé ťéšťš üñḋéŕ ŵĥîćĥ îť îš;
+      öñé ṕàššîñĝ ťéšť îš éñöüĝĥ. `writable_localizable_attributes` àñḋ
+      `read_only_localizable_attributes` ťàḱé ťĥé šàḿé šĥàṕé àñḋ ŕéćöŕḋ ťĥé
+      ṽàĺüéš àš ṕŕöṕéŕťîéš öḟ ťĥé éĺéḿéñť'š ḃĺöćḱ.
     values: "Ḿàṕ öḟ éĺéḿéñť ñàḿé → ŕüĺé öḃĵéćť (ḋéḟàüĺť: ḃüîĺť-îñ ŕüĺéš)"
     examples:
-      - "`{ summary: { rule_types: [TEXTUNIT] } }` éẋťŕàćťš `summary` éĺéḿéñť ťéẋť"
+      - "`{ div: { rule_types: [EXCLUDE], conditions: [class, EQUALS, notranslate] } }` ĺéàṽéš öüť éṽéŕý `div` ŵîťĥ ťĥàť ćĺàšš"
+      - "`{ my-icon: { rule_types: [INLINE] } }` ḱééṕš à ćüšťöḿ éĺéḿéñť îñšîḋé ťĥé ťéẋť àŕöüñḋ îť"
   attributes:
     description: Ṕéŕ-àťťŕîḃüťé éẋťŕàćťîöñ ŕüĺéš.
     help: |
-      À ḿàṕ ḟŕöḿ àťťŕîḃüťé ñàḿé ťö à ŕüĺé öḃĵéćť. À ŕüĺé ḿàý ćàŕŕý `rule_types`
-      (`ATTRIBUTE_TRANS`, `ATTRIBUTE_ID`, `ATTRIBUTE_WRITABLE`,
-      `ATTRIBUTE_READONLY`), àñ éĺéḿéñť šćöṕé ṽîà `only_these_elements` öŕ
-      `all_elements_except`, àñḋ à `conditions` ťŕîṕĺéť.
+      À ḿàṕ ḟŕöḿ àťťŕîḃüťé ñàḿé ťö à ŕüĺé ťĥàť àṕṕĺîéš öñ éṽéŕý éĺéḿéñť. À
+      ŕüĺé ŕéṕĺàćéš ťĥé ŕéàḋéŕ'š öŵñ ŕüĺé ḟöŕ ťĥàť ñàḿé. `rule_types` ťàḱéš
+      `ATTRIBUTE_TRANS` (ťĥé ṽàĺüé îš éẋťŕàćťéḋ), `ATTRIBUTE_ID` (ťĥé ṽàĺüé
+      îḋéñťîḟîéš ťĥé éĺéḿéñť'š ḃĺöćḱ), àñḋ `ATTRIBUTE_WRITABLE` àñḋ
+      `ATTRIBUTE_READONLY` (ťĥé ṽàĺüé îš ŕéćöŕḋéḋ àš à ḃĺöćḱ ṕŕöṕéŕťý).
+      `only_these_elements` öŕ `all_elements_except` ĺîḿîťš ťĥé éĺéḿéñťš, àñḋ
+      `conditions` ĺîḿîťš ťĥéḿ ḃý ťĥéîŕ àťťŕîḃüťéš.
     values: "Ḿàṕ öḟ àťťŕîḃüťé ñàḿé → ŕüĺé öḃĵéćť (ḋéḟàüĺť: ḃüîĺť-îñ ŕüĺéš)"
     examples:
-      - "`{ alt: { rule_types: [ATTRIBUTE_TRANS] } }` éẋťŕàćťš àĺĺ `alt` ṽàĺüéš"
+      - "`{ aria-label: { rule_types: [ATTRIBUTE_TRANS] } }` éẋťŕàćťš éṽéŕý `aria-label` ṽàĺüé"
+      - "`{ title: { rule_types: [ATTRIBUTE_TRANS], only_these_elements: [abbr] } }` éẋťŕàćťš `title` ḟŕöḿ `abbr` öñĺý"
   use_code_finder:
     description: Éñàḃĺé ŕéĝéẋ-ḃàšéḋ îñĺîñé-ćöḋé ḋéťéćťîöñ.
     help: |
@@ -61,7 +83,9 @@ parameters:
       - property: use_code_finder
         condition: ḿüšť ḃé éñàḃĺéḋ ḟöŕ ťĥéšé ṕàťťéŕñš ťö àṕṕĺý
 limitations:
-  - Ťĥé ŕéàḋéŕ àṕṕĺîéš ḃüîĺť-îñ éĺéḿéñť/àťťŕîḃüťé ḋéḟàüĺťš; ťĥé `elements` àñḋ `attributes` ḿàṕš àḋĵüšť ťĥéḿ ŕàťĥéŕ ťĥàñ ŕéṕĺàćîñĝ ťĥé éñťîŕé ŕüĺé šéť.
+  - Ťĥé `elements` àñḋ `attributes` ḿàṕš ŕéṕĺàćé ḃüîĺť-îñ ŕüĺéš öñé ñàḿé àť à ťîḿé; ťĥéý ḋö ñöť ŕéṕĺàćé ťĥé ŵĥöĺé ŕüĺé šéť.
+  - "Ťĥé ḃöḋîéš öḟ `script`, `style` àñḋ `noscript` àŕé ŕàŵ ťéẋť, àñḋ ñö ŕüĺé éẋťŕàćťš ťĥéḿ."
+  - "Îñšîḋé àñ éĺéḿéñť ťĥàť ćàññöť ĥöĺḋ ḃĺöćḱš, šüćĥ àš `p` öŕ `h1`, àñ éĺéḿéñť ĤŤḾĹ ŕéàḋš àš îñĺîñé šťàýš àñ îñĺîñé ćöḋé éṽéñ ŵĥéñ à ŕüĺé ḿàḱéš îť à `TEXTUNIT`."
 processingNotes:
   - Îñĺîñé éĺéḿéñťš ḃéćöḿé îñĺîñé ćöḋéš ŵîťĥîñ ḃĺöćḱš; ḃĺöćḱ-ĺéṽéĺ éĺéḿéñťš ḟöŕḿ ťĥé šüŕŕöüñḋîñĝ šťŕüćťüŕé.
   - Ťŕàñšĺàťàḃĺé àťťŕîḃüťéš (šüćĥ àš `alt` àñḋ `title`) àŕé éẋťŕàćťéḋ àš ťĥéîŕ öŵñ ḃĺöćḱš.
@@ -71,10 +95,13 @@ examples:
     config: |
       parser:
         preserve_whitespace: true
-  - title: Ḿàḱé à ćüšťöḿ éĺéḿéñť ťŕàñšĺàťàḃĺé
-    description: Éẋťŕàćť ťĥé ťéẋť öḟ à ćüšťöḿ <summary> éĺéḿéñť.
+  - title: Ĺéàṽé öüť ćöñťéñť ḃý ćĺàšš
+    description: "Šḱîṕ éṽéŕý ḋîṽ ŵîťĥ ťĥé ñöťŕàñšĺàťé ćĺàšš, àñḋ éẋťŕàćť ťĥé àŕîà-ĺàḃéĺ àťťŕîḃüťé."
     config: |
       elements:
-        summary:
-          rule_types:
-            - TEXTUNIT
+        div:
+          rule_types: [EXCLUDE]
+          conditions: [class, EQUALS, notranslate]
+      attributes:
+        aria-label:
+          rule_types: [ATTRIBUTE_TRANS]

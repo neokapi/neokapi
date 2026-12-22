@@ -1,0 +1,96 @@
+# The HTML reader's element and attribute rules (see rules.go). A recipe's
+# `elements` and `attributes` replace these name by name; a name given no rule
+# removes the one here.
+
+elements:
+  # Phrasing elements: inline codes inside the text around them.
+  a: {rule_types: [INLINE], translatable_attributes: [accesskey]}
+  abbr: {rule_types: [INLINE]}
+  acronym: {rule_types: [INLINE]}
+  b: {rule_types: [INLINE]}
+  bdo: {rule_types: [INLINE]}
+  big: {rule_types: [INLINE]}
+  br: {rule_types: [INLINE]}
+  button: {rule_types: [INLINE], translatable_attributes: [accesskey]}
+  cite: {rule_types: [INLINE]}
+  code: {rule_types: [INLINE]}
+  del: {rule_types: [INLINE]}
+  dfn: {rule_types: [INLINE]}
+  em: {rule_types: [INLINE]}
+  font: {rule_types: [INLINE]}
+  i: {rule_types: [INLINE]}
+  img: {rule_types: [INLINE], translatable_attributes: [alt]}
+  input:
+    rule_types: [INLINE]
+    translatable_attributes:
+      alt: [type, NOT_EQUALS, [file, hidden, image, password]]
+      value: [type, NOT_EQUALS, [file, hidden, image, password]]
+      accesskey: [type, NOT_EQUALS, [file, hidden, image, password]]
+      placeholder: [type, NOT_EQUALS, dummy]
+  ins: {rule_types: [INLINE]}
+  kbd: {rule_types: [INLINE]}
+  label: {rule_types: [INLINE], translatable_attributes: [accesskey]}
+  q: {rule_types: [INLINE]}
+  s: {rule_types: [INLINE]}
+  samp: {rule_types: [INLINE]}
+  small: {rule_types: [INLINE]}
+  span: {rule_types: [INLINE]}
+  strike: {rule_types: [INLINE]}
+  strong: {rule_types: [INLINE]}
+  sub: {rule_types: [INLINE]}
+  sup: {rule_types: [INLINE]}
+  tt: {rule_types: [INLINE]}
+  u: {rule_types: [INLINE]}
+  var: {rule_types: [INLINE]}
+  wbr: {rule_types: [INLINE]}
+  # Obsolete presentational elements. HTML reads them as block level, but
+  # Okapi's HTML filter keeps them in the text around them.
+  center: {rule_types: [INLINE]}
+  dir: {rule_types: [INLINE]}
+
+  # Containers of blocks.
+  head: {rule_types: [GROUP]}
+  table: {rule_types: [GROUP]}
+  tbody: {rule_types: [GROUP]}
+  thead: {rule_types: [GROUP]}
+  tfoot: {rule_types: [GROUP]}
+  tr: {rule_types: [GROUP]}
+  colgroup: {rule_types: [GROUP]}
+  ul: {rule_types: [GROUP]}
+  ol: {rule_types: [GROUP]}
+  dl: {rule_types: [GROUP]}
+  select: {rule_types: [GROUP]}
+  optgroup: {rule_types: [GROUP]}
+  menu: {rule_types: [GROUP]}
+  details: {rule_types: [GROUP]}
+  fieldset: {rule_types: [GROUP]}
+
+  # Elements whose white space is kept.
+  pre: {rule_types: [TEXTUNIT, PRESERVE_WHITESPACE]}
+  textarea:
+    rule_types: [TEXTUNIT, PRESERVE_WHITESPACE]
+    translatable_attributes:
+      accesskey:
+      placeholder: [type, NOT_EQUALS, dummy]
+
+  # Elements with translatable attributes.
+  area: {rule_types: [ATTRIBUTES_ONLY], translatable_attributes: [alt, accesskey]}
+  legend: {rule_types: [TEXTUNIT], translatable_attributes: [accesskey]}
+  option: {rule_types: [ATTRIBUTES_ONLY], translatable_attributes: [label]}
+  meta:
+    rule_types: [ATTRIBUTES_ONLY]
+    translatable_attributes:
+      content:
+        - [http-equiv, EQUALS, keywords]
+        - [name, EQUALS, &metaNames [keywords, description, twitter:title, twitter:description, og:title, og:description, og:site_name]]
+        - [property, EQUALS, *metaNames]
+
+  # The HTML translate attribute. MATCHES compares case, so only the
+  # lowercase values count.
+  "'.*'": {rule_types: [EXCLUDE], conditions: [translate, MATCHES, "no"]}
+  "'.+'": {rule_types: [INCLUDE], conditions: [translate, MATCHES, "yes"]}
+
+attributes:
+  title: {rule_types: [ATTRIBUTE_TRANS]}
+  id: {rule_types: [ATTRIBUTE_ID]}
+  dir: {rule_types: [ATTRIBUTE_WRITABLE]}

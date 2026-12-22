@@ -1601,9 +1601,17 @@
         "application/xhtml+xml"
       ],
       "properties": {
+        "attributes": {
+          "title": "Attribute rules",
+          "description": "Rules for attributes on every element, by attribute name or by a regular expression in single quotes. Each rule replaces the reader's own rule for that name. rule_types takes ATTRIBUTE_TRANS, ATTRIBUTE_ID, ATTRIBUTE_WRITABLE and ATTRIBUTE_READONLY. all_elements_except or only_these_elements limits the elements, and conditions limits them by their attributes."
+        },
         "code_finder_rules": {
           "title": "Code finder rules",
           "description": "Regex patterns that match inline codes within translatable text"
+        },
+        "elements": {
+          "title": "Element rules",
+          "description": "Rules for elements, by element name or by a regular expression in single quotes. Each rule replaces the reader's own rule for that name, and an empty rule removes it. rule_types takes INLINE, TEXTUNIT, GROUP, EXCLUDE, INCLUDE, PRESERVE_WHITESPACE and ATTRIBUTES_ONLY. conditions is an [attribute, operator, value] test, or a list of them that must all hold; the operator is EQUALS, NOT_EQUALS or MATCHES, and the value may be a list. id_attributes names the attributes that identify the element. translatable_attributes, writable_localizable_attributes and read_only_localizable_attributes list attributes, or map each to the conditions under which it applies."
         },
         "extract_non_translatable_content": {
           "title": "Extract non-translatable content",

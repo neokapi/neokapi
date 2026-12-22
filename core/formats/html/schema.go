@@ -27,7 +27,7 @@ func (c *Config) Schema() *schema.FormatSchema {
 			{
 				ID:     "extraction",
 				Label:  "Extraction Rules",
-				Fields: []string{"extract_non_translatable_content"},
+				Fields: []string{"extract_non_translatable_content", "elements", "attributes"},
 			},
 			{
 				ID:     "inlineCodes",
@@ -62,6 +62,32 @@ func (c *Config) Schema() *schema.FormatSchema {
 					Description: "If true (default), renderable non-translatable contextual content -- the <noscript> fallback subtree and JSON data islands (<script type=\"application/ld+json\"|\"application/json\">) -- is surfaced as content blocks (visible to ingestion/LLM consumers, skipped by machine translation) instead of being hidden in skeleton. Generic executable <script> and <style> always stay opaque.",
 				},
 				FlattenPath: "extract_non_translatable_content",
+			},
+			"elements": {
+				PropertySchema: coreschema.PropertySchema{
+					Type:  "object",
+					Title: "Element rules",
+					Description: "Rules for elements, by element name or by a regular expression in single quotes. " +
+						"Each rule replaces the reader's own rule for that name, and an empty rule removes it. " +
+						"rule_types takes INLINE, TEXTUNIT, GROUP, EXCLUDE, INCLUDE, PRESERVE_WHITESPACE and ATTRIBUTES_ONLY. " +
+						"conditions is an [attribute, operator, value] test, or a list of them that must all hold; " +
+						"the operator is EQUALS, NOT_EQUALS or MATCHES, and the value may be a list. " +
+						"id_attributes names the attributes that identify the element. " +
+						"translatable_attributes, writable_localizable_attributes and read_only_localizable_attributes " +
+						"list attributes, or map each to the conditions under which it applies.",
+				},
+				FlattenPath: "elements",
+			},
+			"attributes": {
+				PropertySchema: coreschema.PropertySchema{
+					Type:  "object",
+					Title: "Attribute rules",
+					Description: "Rules for attributes on every element, by attribute name or by a regular expression in single quotes. " +
+						"Each rule replaces the reader's own rule for that name. " +
+						"rule_types takes ATTRIBUTE_TRANS, ATTRIBUTE_ID, ATTRIBUTE_WRITABLE and ATTRIBUTE_READONLY. " +
+						"all_elements_except or only_these_elements limits the elements, and conditions limits them by their attributes.",
+				},
+				FlattenPath: "attributes",
 			},
 			"use_code_finder": {
 				PropertySchema: coreschema.PropertySchema{

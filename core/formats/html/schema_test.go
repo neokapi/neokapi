@@ -23,6 +23,8 @@ func TestSchemaMatchesApplyMap(t *testing.T) {
 	applyMapKeys := map[string]bool{
 		"preserve_whitespace":              true,
 		"extract_non_translatable_content": true,
+		"elements":                         true,
+		"attributes":                       true,
 		"use_code_finder":                  true,
 		"code_finder_rules":                true,
 	}

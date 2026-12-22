@@ -9,32 +9,20 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 )
 
-// A block's Name is its structural address in the DOM — the element path from
-// the document root — not the order the reader reached it in. reconcile.Identify
-// folds the name into the block's context hash and grades content and context as
-// independent signals, so a name that counts blocks as they go past makes the
-// context signal worthless: delete one paragraph and every name below it moves.
-// See core/model/structural.go.
-//
-// Three rules shape an HTML path:
-//
-//   - An `id` is a natural key the author controls, so it IS the step, and the
-//     path stops climbing there. `nav-id/a#2` survives the whole subtree being
-//     moved somewhere else in the document.
-//   - Otherwise the step is the tag name, plus an occurrence ordinal counted
-//     among the SAME-TAGGED children of that element's own parent. The first
-//     such child stays unsuffixed, so appending a sibling never renames the one
-//     already there, and an edit in another subtree cannot shift it. The ordinal
-//     is spelled with model.NameOrdinalSeparator because that is the marker
-//     anything aligning on names reads as "this side encodes position" — kdiff
-//     switches from name alignment to content alignment on it.
-//   - `html`, `head` and `body` are dropped. Every document has exactly one of
-//     each, so they discriminate nothing — and dropping them is what lets the
-//     DOM path (which sees the parser's synthesized html/body) and the tokenizer
-//     path (which sees only what the source wrote) agree on a name.
-//
-// Text nodes have no tag, so they take the XPath-flavoured `text()` step,
-// ordinaled among their parent's text children.
+// A block's Name is its structural address in the DOM: the element path from
+// the document root, not the order the reader reached it in. The reconciler
+// (reconcile.Identify) folds the name into the block's context hash. A name
+// that counted blocks as they went past would move every name below a deleted
+// paragraph. See core/model/structural.go.
+
+// The steps of an HTML path. An element's identifier (its `id`, under the
+// default rules) is the step, and the path stops climbing there: the name
+// nav-id/a#2 survives its subtree moving. Otherwise the step is the tag name
+// with an ordinal among the parent's children of that tag. The first such
+// child has none. The ordinal is spelled with model.NameOrdinalSeparator, the
+// marker kdiff reads as "this side encodes position". `html`, `head` and `body` are
+// dropped, so the DOM path, which sees the parser's synthesized wrappers, and
+// the tokenizer path agree. A text node's step is `text()`.
 
 // implicitStructureTags are the elements dropped from a path. The HTML parser
 // synthesizes them when the source omits them, so including them would make a
@@ -45,7 +33,7 @@ var implicitStructureTags = map[atom.Atom]bool{
 	atom.Body: true,
 }
 
-// textStepName is the step for a text node — XPath's spelling, since a text node
+// textStepName is the step for a text node, in XPath's spelling, since a text node
 // is exactly what it means.
 const textStepName = "text()"
 
@@ -78,6 +66,17 @@ type domNamer struct {
 	// scans counts the sibling-list passes made, so a test can assert that each
 	// parent is scanned once.
 	scans int
+	// rules gives an element's identifier; nil is the default rules.
+	rules *ruleSet
+}
+
+// id returns an element's identifier under the rules (see ruleSet.elementID).
+func (d *domNamer) id(n *html.Node) string {
+	rs := d.rules
+	if rs == nil {
+		rs = defaultRules()
+	}
+	return rs.elementID(n.Data, nodeAttr(n))
 }
 
 // ordinalKey is the name a node is counted under among its siblings: its tag
@@ -131,7 +130,7 @@ func (d *domNamer) step(n *html.Node) string {
 	if n.Type == html.TextNode {
 		return ordinalStep(textStepName, d.ordinal(n))
 	}
-	if id := getAttr(n, "id"); id != "" {
+	if id := d.id(n); id != "" {
 		return idStep(id)
 	}
 	return ordinalStep(n.Data, d.ordinal(n))
@@ -149,7 +148,7 @@ func (d *domNamer) path(n *html.Node) string {
 			continue
 		}
 		steps = append(steps, d.step(cur))
-		if cur.Type == html.ElementNode && getAttr(cur, "id") != "" {
+		if cur.Type == html.ElementNode && d.id(cur) != "" {
 			break
 		}
 	}
@@ -183,7 +182,7 @@ func (f *pathFrame) reserveOrdinal(name string) int {
 	return f.childOrdinals[name]
 }
 
-// pushPath records an element that stays open — a container whose end tag the
+// pushPath records an element that stays open: a container whose end tag the
 // main loop will see. An element consumed whole (a leaf block, a script body) is
 // never an ancestor of anything and must not be pushed.
 func (s *tokenReaderState) pushPath(tag string, a atom.Atom, id, step string) {
@@ -200,7 +199,7 @@ func (s *tokenReaderState) popPath(tag string) {
 }
 
 // ancestorPath renders the open elements as path steps, dropping the implicit
-// html/head/body wrappers and stopping at the nearest id anchor — the same
+// html/head/body wrappers and stopping at the nearest id anchor, the same
 // composition domNamer.path performs on the DOM side.
 func (s *tokenReaderState) ancestorPath() []string {
 	var steps []string
@@ -253,13 +252,13 @@ func (s *tokenReaderState) textStep() string {
 	return ordinalStep(textStepName, s.reserveOrdinal(textStepName))
 }
 
-// inlineChildName names an inline element consumed INSIDE a leaf block — an
+// inlineChildName names an inline element consumed INSIDE a leaf block: an
 // `<img alt>` within a `<p>`. Such an element never becomes an open ancestor,
 // so the enclosing leaf block is the tightest structure available to scope it
 // to, and its ordinal is counted there and reset with each leaf block.
 func (s *tokenReaderState) inlineChildName(tag string, attrs []html.Attribute) string {
 	step := ""
-	if id := getTokenAttr(attrs, "id"); id != "" {
+	if id := s.cfg.rules().elementID(tag, tokenAttr(attrs)); id != "" {
 		step = idStep(id)
 	} else {
 		if s.leafOrdinals == nil {

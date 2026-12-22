@@ -16,32 +16,6 @@ import (
 	"golang.org/x/net/html/atom"
 )
 
-// inline_elements are HTML elements treated as inline (Spans, not block boundaries).
-var inlineElements = map[atom.Atom]bool{
-	atom.A: true, atom.Abbr: true, atom.Acronym: true, atom.B: true,
-	atom.Bdo: true, atom.Big: true, atom.Br: true, atom.Button: true,
-	atom.Cite: true, atom.Code: true, atom.Del: true, atom.Dfn: true,
-	atom.Em: true, atom.Font: true, atom.I: true, atom.Img: true,
-	atom.Input: true, atom.Ins: true, atom.Kbd: true, atom.Label: true,
-	atom.Q: true, atom.S: true, atom.Samp: true, atom.Small: true,
-	atom.Span: true, atom.Strike: true, atom.Strong: true,
-	atom.Sub: true, atom.Sup: true, atom.Tt: true,
-	atom.U: true, atom.Var: true, atom.Wbr: true,
-	// Obsolete presentational elements that HTML5 §13.2.6.4.7 still
-	// classifies as block (so they implicitly close an open <p>) but
-	// that Okapi's HtmlFilter treats as raw skeleton bytes — neither
-	// wellformedConfiguration.yml nor nonwellformedConfiguration.yml
-	// declare them as TEXTUNIT or GROUP, so they fall through as
-	// RULE_NOT_FOUND and pass through verbatim. Treating them as
-	// inline here mirrors that behaviour: their text content stays
-	// inside the surrounding TEXTUNIT instead of being misclassified
-	// as a separate bare-text block (which would lose trailing
-	// whitespace via trimTrailingWSOfLastTextBlock when the next
-	// inline tag follows). The implicit-P-close rule is preserved
-	// via pImplicitClosers in tokenreader.go.
-	atom.Center: true, atom.Dir: true,
-}
-
 // selfClosingElements are void HTML elements.
 var selfClosingElements = map[atom.Atom]bool{
 	atom.Area: true, atom.Base: true, atom.Br: true, atom.Col: true,
@@ -56,11 +30,11 @@ var selfClosingElements = map[atom.Atom]bool{
 // content as a single raw-text TextToken (per the HTML5 "scripting
 // enabled" mode default), so the inner markup arrives as bytes rather
 // than parsed tokens. Without this flag, pseudo-translation would
-// substitute the tag-name and attribute-name letters character-by-
-// character (e.g. `<img src="…">` → `<ĩmĝ śŕć="…">`), wrecking the
-// noscript fallback. okapi's NekoHTML parses noscript as HTML in
+// substitute the letters of tag and attribute names one by one.
+// `<img src="…">` would become `<ĩmĝ śŕć="…">`, wrecking the noscript
+// fallback. okapi's NekoHTML parses noscript as HTML in
 // scripting-disabled mode, which would let us extract the inner `alt`
-// as a translatable block — a richer behaviour but one that requires
+// as a translatable block. That is a richer behaviour, but one that requires
 // sub-parsing the raw text. Treating noscript as opaque mirrors the
 // safer default; the trade-off is intentional (parity contract:
 // "same semantic config → same results", #557).
@@ -71,7 +45,7 @@ var nonTranslatableElements = map[atom.Atom]bool{
 // nonTranslatableContentRole reports the semantic role under which a
 // non-translatable element's body should be surfaced as a content block, and
 // whether the element qualifies at all. Only renderable contextual content
-// qualifies — the <noscript> fallback subtree and JSON data islands
+// qualifies: the <noscript> fallback subtree and JSON data islands
 // (<script type="application/ld+json"|"application/json">). Generic executable
 // <script> and <style> never qualify; they stay opaque skeleton/Data. Surfaced
 // content rides as a single verbatim run (Translatable=false), visible to
@@ -88,11 +62,6 @@ func nonTranslatableContentRole(a atom.Atom, scriptType string) (role string, ok
 		}
 	}
 	return "", false
-}
-
-// preserve_whitespace_elements preserve whitespace by default.
-var preserveWhitespaceElements = map[atom.Atom]bool{
-	atom.Pre: true, atom.Textarea: true,
 }
 
 // blockTypeMap maps HTML element names to block types.
@@ -117,13 +86,6 @@ func metaKey(name, property string) string {
 		return strings.ToLower(name)
 	}
 	return strings.ToLower(property)
-}
-
-// translatableMetaNames are META name values whose content is translatable.
-var translatableMetaNames = map[string]bool{
-	"keywords": true, "description": true,
-	"twitter:title": true, "twitter:description": true,
-	"og:title": true, "og:description": true, "og:site_name": true,
 }
 
 // htmlSemanticTypes maps HTML element names to vocabulary semantic types.
@@ -166,6 +128,18 @@ func NewReader() *Reader {
 		cfg:               cfg,
 		vocab:             model.DefaultVocabulary(),
 	}
+}
+
+// SetConfig replaces the reader's config. The reader applies a *Config's
+// rules; any other config is only kept.
+func (r *Reader) SetConfig(cfg format.DataFormatConfig) error {
+	if err := r.BaseFormatReader.SetConfig(cfg); err != nil {
+		return err
+	}
+	if c, ok := cfg.(*Config); ok && c != nil {
+		r.cfg = c
+	}
+	return nil
 }
 
 // Signature returns detection metadata for this format.
@@ -214,7 +188,7 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 
 	// Bound the whole-input read with the shared safeio byte budget so an
 	// unbounded/oversized stream fails with a typed error (identical limit
-	// across CLI/server/WASM — see core/safeio).
+	// across CLI/server/WASM, see core/safeio).
 	content, err := io.ReadAll(safeio.DefaultBudget().Reader(r.Doc.Reader))
 	if err != nil {
 		ch <- model.PartResult{Error: fmt.Errorf("html: reading: %w", err)}
@@ -235,7 +209,7 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 		if err != nil {
 			// RVM: the HTML parser is lenient and recovers from almost anything,
 			// so a hard parse error is rare. When it does surface, note it as a
-			// document-level diagnostic (no positions — the deliberately shallow
+			// document-level diagnostic (no positions: the deliberately shallow
 			// leg). The lenient path is unchanged: the error still surfaces below.
 			if r.ValidationMode() != format.ValidationOff {
 				r.AddDiagnostic(format.Diagnostic{
@@ -248,7 +222,7 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 			return
 		}
 
-		visitor := &readerVisitor{reader: r, ctx: ctx, ch: ch, names: &domNamer{}}
+		visitor := &readerVisitor{reader: r, ctx: ctx, ch: ch, names: &domNamer{rules: r.cfg.rules()}}
 		walker := newDOMWalker(r.cfg, visitor)
 		walker.walk(doc)
 	}
@@ -291,7 +265,7 @@ func (v *readerVisitor) onData(dataID string, n *html.Node, dataName string, pro
 
 // onContentBlock surfaces a renderable non-translatable element's body (a
 // <noscript> fallback subtree, a JSON data island) as a Block{Translatable:false}
-// carrying a single verbatim run with the given semantic role — visible to
+// carrying a single verbatim run with the given semantic role, visible to
 // ingestion/LLM consumers, skipped by MT. The body is NOT inline-parsed.
 func (v *readerVisitor) onContentBlock(blockID string, n *html.Node, role, body string) {
 	block := model.NewBlock(blockID, body) // single verbatim run
@@ -341,10 +315,10 @@ func (v *readerVisitor) onMetaBlock(blockID string, n *html.Node) {
 
 func (v *readerVisitor) onBlockElement(blockID string, n *html.Node, preserveWS bool) {
 	// Collect inline content into a Runs builder. This is a second pass
-	// over the inline children — the walker already advanced all counters.
+	// over the inline children; the walker already advanced all counters.
 	runs := v.collectInlineContent(n, preserveWS)
 
-	hasID := getAttr(n, "id") != ""
+	hasID := v.reader.cfg.rules().elementID(n.Data, nodeAttr(n)) != ""
 	if runs == nil && !hasID {
 		return
 	}
@@ -395,7 +369,7 @@ func (v *readerVisitor) onMixedContentBlock(blockID string, parent *html.Node, r
 }
 
 // collectInlineContent builds a Runs slice from a block element's inline
-// children. This is a pure content-building pass — no counter advancement.
+// children. This is a pure content-building pass, with no counter advancement.
 // Returns nil when the collected content is empty.
 func (v *readerVisitor) collectInlineContent(n *html.Node, preserveWS bool) []model.Run {
 	b := newRunBuilder()
@@ -433,7 +407,7 @@ func (v *readerVisitor) collectMixedRunContent(parent *html.Node, runStart, runE
 				"", "", model.RunConstraints{},
 			)
 		case html.ElementNode:
-			// Skip extractTranslatableAttributes — walker already handled it.
+			// Skip extractTranslatableAttributes: the walker already handled it.
 			v.collectFromNode(child, b, &spanCounter, preserveWS, false)
 		}
 	}
@@ -498,17 +472,14 @@ func (v *readerVisitor) collectFromNode(n *html.Node, b *runBuilder, spanCounter
 				continue
 			}
 
+			rules := v.reader.cfg.rules()
 			childTranslateNo := translateNo
-			if tv := getAttr(child, "translate"); tv != "" {
-				if tv == "no" {
-					childTranslateNo = true
-				} else if tv == "yes" {
-					childTranslateNo = false
-				}
+			if excluded, set := rules.exclusion(child.Data, nodeAttr(child)); set {
+				childTranslateNo = excluded
 			}
 
-			if isInlineElement(child) {
-				if childTranslateNo && !translateNo && !hasDescendantTranslateYes(child) {
+			if rules.inlineNode(child) {
+				if childTranslateNo && !translateNo && !rules.hasIncludedDescendant(child) {
 					*spanCounter++
 					id := strconv.Itoa(*spanCounter)
 					b.AddPh(
@@ -601,7 +572,7 @@ func (r *Reader) applyStructuralRole(block *model.Block, n *html.Node) {
 	}
 	if block.SemanticRole() == model.RoleCode {
 		// A code block's language rides on a child <code class="language-xxx">
-		// (the de-facto convention) — capture it for the structure layer so
+		// (the de-facto convention). Capture it for the structure layer so
 		// cross-format export emits the recommended language label.
 		if lang := codeLanguageFromPre(n); lang != "" {
 			block.SetCodeLanguage(lang)
@@ -695,7 +666,7 @@ func codeLanguageFromPre(pre *html.Node) string {
 }
 
 // applyStructureFacets derives a block's plane (layout layer) and visibility
-// (presence condition) from the element and its ancestors — entirely from
+// (presence condition) from the element and its ancestors, entirely from
 // markup, no layout engine (structure-geometry-landscape.md §8). These are
 // additive structural facets the editor and the checks consume; writers ignore them.
 func (r *Reader) applyStructureFacets(block *model.Block, n *html.Node) {
@@ -764,7 +735,7 @@ func htmlVisibility(n *html.Node) string {
 }
 
 // hasAttr reports whether the element carries the named attribute (presence,
-// regardless of value) — for boolean attributes like hidden/open.
+// regardless of value), for boolean attributes like hidden/open.
 func hasAttr(n *html.Node, key string) bool {
 	for _, attr := range n.Attr {
 		if attr.Key == key {
@@ -774,16 +745,11 @@ func hasAttr(n *html.Node, key string) bool {
 	return false
 }
 
-// extractBlockProperties returns properties from the element's attributes.
+// extractBlockProperties returns the block properties the rules take from the
+// element's attributes: its identifier, and its writable and read-only
+// attributes.
 func (r *Reader) extractBlockProperties(n *html.Node) map[string]string {
-	props := make(map[string]string)
-	if id := getAttr(n, "id"); id != "" {
-		props["id"] = id
-	}
-	if dir := getAttr(n, "dir"); dir != "" {
-		props["dir"] = dir
-	}
-	return props
+	return r.cfg.rules().properties(n.Data, nodeAttrNames(n), nodeAttr(n))
 }
 
 // collapseWhitespace collapses runs of HTML whitespace into single spaces.
@@ -859,14 +825,10 @@ func renderNodeHTML(n *html.Node) string {
 	return buf.String()
 }
 
-func isInlineElement(n *html.Node) bool {
-	return n.Type == html.ElementNode && inlineElements[n.DataAtom]
-}
-
 // rawTextContent concatenates the raw text of an element's text-node children.
 // For raw-text elements (noscript, script, style) golang.org/x/net/html stores
 // the entire body as a single un-decoded text node, so this returns the verbatim
-// inner body — what onContentBlock surfaces and what the writer re-emits.
+// inner body: what onContentBlock surfaces and what the writer re-emits.
 func rawTextContent(n *html.Node) string {
 	var buf strings.Builder
 	for child := n.FirstChild; child != nil; child = child.NextSibling {
@@ -918,48 +880,6 @@ func htmlSemanticType(element string) string {
 		return t
 	}
 	return "code:markup"
-}
-
-// isTranslatableInputValue returns true if the input type has a translatable value attribute.
-//
-// Mirrors the okapi okf_html `nonwellformedConfiguration.yml` rule for the
-// `input` element:
-//
-//	value: [type, NOT_EQUALS, [file, hidden, image, Password]]
-//
-// (HtmlFilter.java extends AbstractMarkupFilter; the YAML rule above is the
-// authoritative source. See
-// okapi/filters/html/src/main/resources/net/sf/okapi/filters/html/nonwellformedConfiguration.yml:260-267
-// for the full input-element rule block.)
-//
-// `radio` and `checkbox` were previously excluded here, but okapi extracts
-// their `value` attributes as translatable — typically used for user-visible
-// labels. The exclusion list matches okapi byte-for-byte: file, hidden,
-// image, password. The okapi YAML uses the literal "Password" but
-// okf_html lowercases the type before matching, so the comparison is
-// effectively case-insensitive (callers already lowercase inputType).
-func isTranslatableInputValue(inputType string) bool {
-	switch inputType {
-	case "file", "hidden", "image", "password":
-		return false
-	default:
-		return true
-	}
-}
-
-// hasDescendantTranslateYes checks if any descendant element has translate="yes".
-func hasDescendantTranslateYes(n *html.Node) bool {
-	for child := n.FirstChild; child != nil; child = child.NextSibling {
-		if child.Type == html.ElementNode {
-			if getAttr(child, "translate") == "yes" {
-				return true
-			}
-			if hasDescendantTranslateYes(child) {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 func (r *Reader) emit(ctx context.Context, ch chan<- model.PartResult, part *model.Part) bool {

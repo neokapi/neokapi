@@ -7,9 +7,8 @@ import (
 )
 
 // okapiHTMLTransformer converts OkfHtmlFilterConfig specs to HtmlFormatConfig.
-// It keeps shared parameters (parser, codeFinder) and drops parameters the
-// native reader does not apply: the okapi-only ones, and the element and
-// attribute rules (https://github.com/neokapi/neokapi/issues/4915).
+// It keeps shared parameters (parser, element and attribute rules, codeFinder)
+// and drops the okapi-only ones.
 type okapiHTMLTransformer struct{}
 
 func (okapiHTMLTransformer) Transform(spec map[string]any) (map[string]any, error) {
@@ -17,7 +16,7 @@ func (okapiHTMLTransformer) Transform(spec map[string]any) (map[string]any, erro
 
 	for key, val := range spec {
 		switch key {
-		// Okapi-only params — drop silently
+		// Okapi-only params: drop silently
 		case "quoteMode", "quoteModeDefined":
 			continue
 
@@ -32,7 +31,7 @@ func (okapiHTMLTransformer) Transform(spec map[string]any) (map[string]any, erro
 			for pk, pv := range m {
 				switch pk {
 				case "assumeWellformed":
-					// Go parser always handles malformed HTML — drop
+					// Go parser always handles malformed HTML: drop
 				default:
 					cleaned[coreschema.SnakeCase(pk)] = pv
 				}
@@ -41,18 +40,42 @@ func (okapiHTMLTransformer) Transform(spec map[string]any) (map[string]any, erro
 				result[coreschema.SnakeCase(key)] = cleaned
 			}
 
-		// Element and attribute rules: the native reader does not apply
-		// them yet, and its config refuses them.
+		// Element and attribute rules: one rule map per name, whose
+		// keys (ruleTypes, idAttributes, ...) are spelled in snake_case.
 		case "elements", "attributes":
-			continue
+			result[key] = snakeCaseRules(val)
 
-		// Shared params — keep as-is
+		// Shared params: keep as-is
 		default:
 			result[coreschema.SnakeCase(key)] = val
 		}
 	}
 
 	return result, nil
+}
+
+// snakeCaseRules spells the keys of each rule map in an Okapi elements or
+// attributes section in snake_case, leaving the element and attribute names
+// that key the section as they are. It drops elementType, Okapi's name for
+// the kind of code an inline element becomes: the reader types codes from
+// its vocabulary instead.
+func snakeCaseRules(val any) any {
+	rules, ok := val.(map[string]any)
+	if !ok {
+		return val
+	}
+	out := make(map[string]any, len(rules))
+	for name, rule := range rules {
+		m, ok := rule.(map[string]any)
+		if !ok {
+			out[name] = rule
+			continue
+		}
+		snake := coreschema.SnakeCaseKeys(m)
+		delete(snake, "element_type")
+		out[name] = snake
+	}
+	return out
 }
 
 func init() {

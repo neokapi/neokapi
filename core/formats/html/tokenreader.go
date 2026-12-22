@@ -20,6 +20,7 @@ type tokenReaderState struct {
 	reader       *Reader
 	store        *format.SkeletonStore
 	cfg          *Config
+	rules        *ruleSet
 	vocab        *model.VocabularyRegistry
 	blockCounter int
 	dataCounter  int
@@ -142,6 +143,7 @@ func newTokenReaderState(r *Reader, store *format.SkeletonStore) *tokenReaderSta
 		reader: r,
 		store:  store,
 		cfg:    r.cfg,
+		rules:  r.cfg.rules(),
 		vocab:  r.vocab,
 	}
 }
@@ -352,25 +354,6 @@ func scanNeedsCharsetMeta(content []byte) bool {
 		}
 	}
 	return hasHead
-}
-
-// knownContainerElements are block-level elements that structurally always
-// contain other block-level children (Okapi GROUP elements). These are
-// classified as containers unconditionally, without forward scanning, to
-// avoid misclassification when the tokenizer buffer has been exhausted by
-// a preceding large element (#151).
-//
-// `head` is included so empty `<head></head>` doesn't get classified as
-// a leaf block, leaf-block processing trims leading-newline whitespace
-// from the runs, which would drop the source's `<head>\n</head>` newline
-// and emit `<head><meta>...</head>` instead of okapi's `<head><meta>...\n</head>`.
-var knownContainerElements = map[atom.Atom]bool{
-	atom.Head:  true,
-	atom.Table: true, atom.Tbody: true, atom.Thead: true,
-	atom.Tfoot: true, atom.Tr: true, atom.Colgroup: true,
-	atom.Ul: true, atom.Ol: true, atom.Dl: true,
-	atom.Select: true, atom.Optgroup: true, atom.Menu: true,
-	atom.Details: true, atom.Fieldset: true,
 }
 
 // knownLeafElements are block-level elements that structurally cannot contain
@@ -630,7 +613,6 @@ func (s *tokenReaderState) processTokenStream(tokenizer *html.Tokenizer, ctx con
 		case html.EndTagToken:
 			tagName, _ := tokenizer.TagName()
 			tag := string(tagName)
-			endAtom := atom.Lookup(tagName)
 
 			// Pop stack.
 			if len(stack) > 0 {
@@ -643,7 +625,7 @@ func (s *tokenReaderState) processTokenStream(tokenizer *html.Tokenizer, ctx con
 
 			// Inline end tag is part of the text-unit; structural end tag
 			// (container close) ends it.
-			if inlineElements[endAtom] {
+			if s.rules.inline(tag) {
 				s.onInlineEvent()
 			} else {
 				s.onStructuralEvent(ctx, ch)
@@ -674,7 +656,7 @@ func (s *tokenReaderState) processTokenStream(tokenizer *html.Tokenizer, ctx con
 				continue
 			}
 
-			if inlineElements[a] {
+			if s.rules.inline(tag) {
 				s.onInlineEvent()
 			} else {
 				s.onStructuralEvent(ctx, ch)
@@ -684,7 +666,7 @@ func (s *tokenReaderState) processTokenStream(tokenizer *html.Tokenizer, ctx con
 			if !translateNo {
 				// A void element reached at container level never goes
 				// through processStartTag, so it reserves its own step here.
-				step := s.reserveStep(tag, getTokenAttr(attrs, "id"))
+				step := s.reserveStep(tag, s.rules.elementID(tag, tokenAttr(attrs)))
 				s.extractTokenAttrs(raw, tag, s.structuralName(step), a, attrs, ctx, ch)
 			} else {
 				// translate="no": no translatable attributes are extracted,
@@ -710,18 +692,15 @@ func (s *tokenReaderState) processStartTag(tokenizer *html.Tokenizer, raw []byte
 	// before any branch below can emit or descend. The step is stashed on the
 	// state because processLeafBlock runs while the element is not yet an open
 	// ancestor of anything, and still needs to name itself.
-	elemID := getTokenAttr(attrs, "id")
+	attr := tokenAttr(attrs)
+	elemID := s.rules.elementID(tag, attr)
 	step := s.reserveStep(tag, elemID)
 	prevStep := s.currentStep
 	s.currentStep = step
 	defer func() { s.currentStep = prevStep }()
 
-	if tv := getTokenAttr(attrs, "translate"); tv != "" {
-		if tv == "no" {
-			info.translateNo = true
-		} else if tv == "yes" {
-			info.translateNo = false
-		}
+	if excluded, set := s.rules.exclusion(tag, attr); set {
+		info.translateNo = excluded
 	}
 
 	if nonTranslatableElements[a] {
@@ -755,7 +734,7 @@ func (s *tokenReaderState) processStartTag(tokenizer *html.Tokenizer, raw []byte
 			s.handleMetaToken(raw, attrs, ctx, ch)
 			return
 		}
-		if inlineElements[a] {
+		if s.rules.inline(tag) {
 			s.onInlineEvent()
 		} else {
 			s.onStructuralEvent(ctx, ch)
@@ -769,11 +748,11 @@ func (s *tokenReaderState) processStartTag(tokenizer *html.Tokenizer, raw []byte
 		return
 	}
 
-	isInline := inlineElements[a]
+	isInline := s.rules.inline(tag)
 
 	if !isInline {
 		info.isBlock = true
-		info.preserveWS = s.cfg.PreserveWhitespace || preserveWhitespaceElements[a]
+		info.preserveWS = s.cfg.PreserveWhitespace || s.rules.preserveWhitespace(tag, attr)
 
 		s.onStructuralEvent(ctx, ch)
 		s.extractLangFromToken(nil, tag, attrs, ctx, ch)
@@ -807,7 +786,11 @@ func (s *tokenReaderState) processStartTag(tokenizer *html.Tokenizer, raw []byte
 		}
 
 		var hasBlockKids bool
-		if knownContainerElements[a] {
+		// A GROUP element is a container without a forward scan, so a
+		// preceding large element cannot exhaust the scan and misread it
+		// (#151). `head` is one, so an empty `<head></head>` keeps its
+		// newline rather than losing it to leaf-block trimming.
+		if s.rules.group(tag, attr) {
 			hasBlockKids = true
 		} else if !knownLeafElements[a] {
 			// Scan the whole remaining content, not just
@@ -934,12 +917,9 @@ func (s *tokenReaderState) processLeafBlock(tokenizer *html.Tokenizer, tag strin
 				continue
 			}
 
-			childTranslateNo := false
-			if tv := getTokenAttr(childAttrs, "translate"); tv == "no" {
-				childTranslateNo = true
-			}
+			childTranslateNo, _ := s.rules.exclusion(childTag, tokenAttr(childAttrs))
 
-			if isInlineAtom(childAtom) || childAtom == 0 {
+			if s.inlineInLeaf(childTag, childAtom) {
 				// Unknown elements (atom == 0, e.g. `<exclude>`) are
 				// treated as inline placeholders so their tags
 				// survive verbatim. Mirrors okapi's HtmlFilter, which
@@ -1129,13 +1109,13 @@ leafClosed:
 	s.store.WriteRef(blockID)
 
 	// Emit block if it has content.
-	hasID := getTokenAttr(attrs, "id") != ""
+	hasID := s.rules.elementID(tag, tokenAttr(attrs)) != ""
 	if !b.IsEmpty() || hasID {
 		block := model.NewRunsBlock(blockID, b.Runs())
 		block.Name = s.structuralName(s.currentStep)
 		block.Type = blockTypeFromTag(tag)
 		block.PreserveWhitespace = preserveWS
-		block.Properties = extractBlockPropsFromToken(attrs)
+		block.Properties = s.rules.properties(tag, tokenAttrNames(attrs), tokenAttr(attrs))
 		setStructuralRole(block, tag, func(key string) string { return getTokenAttr(attrs, key) })
 		markInteractiveAncestor(block, s.interactiveAncestor())
 		s.emit(ctx, ch, &model.Part{Type: model.PartBlock, Resource: block})
@@ -1193,8 +1173,7 @@ func (s *tokenReaderState) collectInlineTokens(tokenizer *html.Tokenizer, parent
 				continue
 			}
 
-			childTranslateNo := getTokenAttr(childAttrs, "translate") == "no"
-			if childTranslateNo {
+			if childTranslateNo, _ := s.rules.exclusion(childTag, tokenAttr(childAttrs)); childTranslateNo {
 				*idCounter++
 				innerRaw := s.consumeRawUntilClose(tokenizer, childTag)
 				b.AddPh(
@@ -1212,7 +1191,7 @@ func (s *tokenReaderState) collectInlineTokens(tokenizer *html.Tokenizer, parent
 			// data via the BLOCK sentinel.
 			childTransAttrs := s.extractTokenAttrsNoSkeleton(childTag, s.inlineChildName(childTag, childAttrs), childAtom, childAttrs, ctx, ch)
 
-			if isInlineAtom(childAtom) || childAtom == 0 {
+			if s.inlineInLeaf(childTag, childAtom) {
 				// Unknown elements (atom == 0, e.g. `<exclude>`) are
 				// treated as inline placeholders so their start/end
 				// tags survive the round-trip verbatim. Mirrors okapi's
@@ -1430,10 +1409,11 @@ func (s *tokenReaderState) forwardScanForBlockChildren(remaining []byte, parentT
 
 			if depth == 0 {
 				// Direct child: block-level if not inline and not script/style.
-				if !inlineElements[a] && !nonTranslatableElements[a] {
+				inline := s.rules.inline(string(tagName))
+				if !inline && !nonTranslatableElements[a] {
 					return true
 				}
-				if inlineElements[a] && !selfClosingElements[a] {
+				if inline && !selfClosingElements[a] {
 					depth++
 				}
 			} else if !selfClosingElements[a] {
@@ -1653,8 +1633,7 @@ func (s *tokenReaderState) handleMetaToken(raw []byte, attrs []html.Attribute, c
 	}
 
 	if content != "" {
-		isTranslatable := httpEquiv == "keywords" || translatableMetaNames[metaName]
-		if isTranslatable {
+		if s.rules.translatable("meta", "content", tokenAttr(attrs)) {
 			// Translatable meta: write skeleton with ref for content attribute.
 			blockID := s.nextBlockID()
 			s.writeAttrRefSkeleton(raw, "content", content, blockID)
@@ -1728,79 +1707,11 @@ func langAttrKeys(attrs []html.Attribute) []string {
 	return keys
 }
 
-// extractTokenAttrs extracts translatable attributes (title, alt, etc.) from a token.
-// If raw is not nil, it writes the tag raw bytes to skeleton (with attr refs as needed).
+// extractTokenAttrs extracts the translatable attributes of a start tag (see
+// rules.yaml). If raw is not nil, it writes the tag raw bytes to skeleton
+// (with attr refs as needed).
 func (s *tokenReaderState) extractTokenAttrs(raw []byte, tag, elemName string, a atom.Atom, attrs []html.Attribute, ctx context.Context, ch chan<- model.PartResult) {
-	// Collect which attributes are translatable.
-	var transAttrs []transAttrEntry
-
-	if title := getTokenAttrLastNonEmpty(attrs, "title"); title != "" {
-		id := s.nextBlockID()
-		transAttrs = append(transAttrs, transAttrEntry{"title", title, id})
-		s.emitAttrBlock(id, elemName, "title", title, ctx, ch)
-	}
-
-	if alt := getTokenAttrLastNonEmpty(attrs, "alt"); alt != "" {
-		// okapi okf_html: alt is per-element only, img, area (no
-		// condition) and input (NOT_EQUALS [file, hidden, image,
-		// Password]). See nonwellformedConfiguration.yml lines 41
-		// (img), 81 (area), 263 (input).
-		switch a {
-		case atom.Img, atom.Area:
-			id := s.nextBlockID()
-			transAttrs = append(transAttrs, transAttrEntry{"alt", alt, id})
-			s.emitAttrBlock(id, elemName, "alt", alt, ctx, ch)
-		case atom.Input:
-			if isTranslatableInputValue(strings.ToLower(getTokenAttr(attrs, "type"))) {
-				id := s.nextBlockID()
-				transAttrs = append(transAttrs, transAttrEntry{"alt", alt, id})
-				s.emitAttrBlock(id, elemName, "alt", alt, ctx, ch)
-			}
-		}
-	}
-
-	if label := getTokenAttrLastNonEmpty(attrs, "label"); label != "" {
-		if a == atom.Option {
-			id := s.nextBlockID()
-			transAttrs = append(transAttrs, transAttrEntry{"label", label, id})
-			s.emitAttrBlock(id, elemName, "label", label, ctx, ch)
-		}
-	}
-
-	if ph := getTokenAttrLastNonEmpty(attrs, "placeholder"); ph != "" {
-		if a == atom.Input || a == atom.Textarea {
-			id := s.nextBlockID()
-			transAttrs = append(transAttrs, transAttrEntry{"placeholder", ph, id})
-			s.emitAttrBlock(id, elemName, "placeholder", ph, ctx, ch)
-		}
-	}
-
-	if val := getTokenAttrLastNonEmpty(attrs, "value"); val != "" && a == atom.Input {
-		inputType := strings.ToLower(getTokenAttr(attrs, "type"))
-		if isTranslatableInputValue(inputType) {
-			id := s.nextBlockID()
-			transAttrs = append(transAttrs, transAttrEntry{"value", val, id})
-			s.emitAttrBlock(id, elemName, "value", val, ctx, ch)
-		}
-	}
-
-	// `accesskey`: per-element on a, area, button, label, legend, textarea
-	// (no condition) and input (NOT_EQUALS [file, hidden, image, Password]).
-	// See nonwellformedConfiguration.yml lines 81, 135, 180, 222, 265, 277, 339.
-	if ak := getTokenAttrLastNonEmpty(attrs, "accesskey"); ak != "" {
-		emit := false
-		switch a {
-		case atom.A, atom.Area, atom.Button, atom.Label, atom.Legend, atom.Textarea:
-			emit = true
-		case atom.Input:
-			emit = isTranslatableInputValue(strings.ToLower(getTokenAttr(attrs, "type")))
-		}
-		if emit {
-			id := s.nextBlockID()
-			transAttrs = append(transAttrs, transAttrEntry{"accesskey", ak, id})
-			s.emitAttrBlock(id, elemName, "accesskey", ak, ctx, ch)
-		}
-	}
+	transAttrs := s.extractTokenAttrsNoSkeleton(tag, elemName, a, attrs, ctx, ch)
 
 	// Write skeleton data. The language attribute (if any) is spliced out as
 	// a typed SkeletonLang entry alongside the translatable-attribute refs in
@@ -1817,62 +1728,13 @@ func (s *tokenReaderState) extractTokenAttrs(raw []byte, tag, elemName string, a
 // block-id markers in place of the attribute values; the writer then substitutes
 // those markers with translated text. Without this rewrite the inline tag would
 // emit its source attribute values verbatim.
-func (s *tokenReaderState) extractTokenAttrsNoSkeleton(tag, elemName string, a atom.Atom, attrs []html.Attribute, ctx context.Context, ch chan<- model.PartResult) []transAttrEntry {
+func (s *tokenReaderState) extractTokenAttrsNoSkeleton(tag, elemName string, _ atom.Atom, attrs []html.Attribute, ctx context.Context, ch chan<- model.PartResult) []transAttrEntry {
 	var out []transAttrEntry
-	if title := getTokenAttrLastNonEmpty(attrs, "title"); title != "" {
-		id := s.nextBlockID()
-		s.emitAttrBlock(id, elemName, "title", title, ctx, ch)
-		out = append(out, transAttrEntry{"title", title, id})
-	}
-	if alt := getTokenAttrLastNonEmpty(attrs, "alt"); alt != "" {
-		// Same okapi okf_html rule as extractTokenAttrs.
-		switch a {
-		case atom.Img, atom.Area:
+	for _, key := range s.rules.translatableAttributes(tag, tokenAttrNames(attrs), tokenAttr(attrs)) {
+		if value := getTokenAttrLastNonEmpty(attrs, key); value != "" {
 			id := s.nextBlockID()
-			s.emitAttrBlock(id, elemName, "alt", alt, ctx, ch)
-			out = append(out, transAttrEntry{"alt", alt, id})
-		case atom.Input:
-			if isTranslatableInputValue(strings.ToLower(getTokenAttr(attrs, "type"))) {
-				id := s.nextBlockID()
-				s.emitAttrBlock(id, elemName, "alt", alt, ctx, ch)
-				out = append(out, transAttrEntry{"alt", alt, id})
-			}
-		}
-	}
-	if label := getTokenAttrLastNonEmpty(attrs, "label"); label != "" && a == atom.Option {
-		id := s.nextBlockID()
-		s.emitAttrBlock(id, elemName, "label", label, ctx, ch)
-		out = append(out, transAttrEntry{"label", label, id})
-	}
-	if ph := getTokenAttrLastNonEmpty(attrs, "placeholder"); ph != "" {
-		if a == atom.Input || a == atom.Textarea {
-			id := s.nextBlockID()
-			s.emitAttrBlock(id, elemName, "placeholder", ph, ctx, ch)
-			out = append(out, transAttrEntry{"placeholder", ph, id})
-		}
-	}
-	if val := getTokenAttrLastNonEmpty(attrs, "value"); val != "" && a == atom.Input {
-		inputType := strings.ToLower(getTokenAttr(attrs, "type"))
-		if isTranslatableInputValue(inputType) {
-			id := s.nextBlockID()
-			s.emitAttrBlock(id, elemName, "value", val, ctx, ch)
-			out = append(out, transAttrEntry{"value", val, id})
-		}
-	}
-
-	// Same accesskey rule as extractTokenAttrs.
-	if ak := getTokenAttrLastNonEmpty(attrs, "accesskey"); ak != "" {
-		emit := false
-		switch a {
-		case atom.A, atom.Area, atom.Button, atom.Label, atom.Legend, atom.Textarea:
-			emit = true
-		case atom.Input:
-			emit = isTranslatableInputValue(strings.ToLower(getTokenAttr(attrs, "type")))
-		}
-		if emit {
-			id := s.nextBlockID()
-			s.emitAttrBlock(id, elemName, "accesskey", ak, ctx, ch)
-			out = append(out, transAttrEntry{"accesskey", ak, id})
+			s.emitAttrBlock(id, elemName, key, value, ctx, ch)
+			out = append(out, transAttrEntry{key, value, id})
 		}
 	}
 	return out
@@ -2252,8 +2114,14 @@ func getTokenAttrNS(attrs []html.Attribute, ns, key string) string {
 	return ""
 }
 
-func isInlineAtom(a atom.Atom) bool {
-	return inlineElements[a]
+// inlineInLeaf reports whether a start tag inside a leaf block is an inline
+// code. A leaf cannot hold blocks, so an element that is not an implicit
+// close of the leaf stays a code there: an element the rules make inline,
+// one with no name HTML knows (`<exclude>`), and one HTML reads as phrasing
+// even when a recipe makes it a text unit. Okapi's HTML filter keeps
+// unrecognised markup inside text as inline codes the same way.
+func (s *tokenReaderState) inlineInLeaf(tag string, a atom.Atom) bool {
+	return s.rules.inline(tag) || a == 0 || defaultRules().inline(tag)
 }
 
 func hasNonWhitespace(s string) bool {
@@ -2469,15 +2337,4 @@ func blockTypeFromTag(tag string) string {
 		return t
 	}
 	return ""
-}
-
-func extractBlockPropsFromToken(attrs []html.Attribute) map[string]string {
-	props := make(map[string]string)
-	if id := getTokenAttr(attrs, "id"); id != "" {
-		props["id"] = id
-	}
-	if dir := getTokenAttr(attrs, "dir"); dir != "" {
-		props["dir"] = dir
-	}
-	return props
 }

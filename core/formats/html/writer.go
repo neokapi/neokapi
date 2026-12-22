@@ -52,6 +52,12 @@ func (w *Writer) SetConfig(cfg *Config) {
 	}
 }
 
+// WriterConfig exposes the writer's config, so a recipe's format config
+// reaches it as it reaches the reader: the re-parse path walks the source
+// document under the same element and attribute rules the reader applied, and
+// the semantic export path reads CompactOutput and IndentString.
+func (w *Writer) WriterConfig() format.DataFormatConfig { return w.cfg }
+
 // SetSourcePath sets the path to the original document for re-parse mode.
 func (w *Writer) SetSourcePath(path string) {
 	w.sourcePath = path
@@ -953,9 +959,9 @@ func setAttr(n *html.Node, key, val string) {
 
 // collectPlainText collects plain text from a node's children (for the walker's
 // block-emission check), without building spans.
-func collectPlainText(n *html.Node, preserveWS bool) string {
+func collectPlainText(rules *ruleSet, n *html.Node, preserveWS bool) string {
 	var buf strings.Builder
-	collectPlainTextRecur(n, &buf)
+	collectPlainTextRecur(rules, n, &buf)
 	text := buf.String()
 	if !preserveWS {
 		text = collapseWhitespace(text)
@@ -964,12 +970,12 @@ func collectPlainText(n *html.Node, preserveWS bool) string {
 	return text
 }
 
-func collectPlainTextRecur(n *html.Node, buf *strings.Builder) {
+func collectPlainTextRecur(rules *ruleSet, n *html.Node, buf *strings.Builder) {
 	for child := n.FirstChild; child != nil; child = child.NextSibling {
 		if child.Type == html.TextNode {
 			buf.WriteString(child.Data)
-		} else if child.Type == html.ElementNode && isInlineElement(child) {
-			collectPlainTextRecur(child, buf)
+		} else if rules.inlineNode(child) {
+			collectPlainTextRecur(rules, child, buf)
 		}
 	}
 }
