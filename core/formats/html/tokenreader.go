@@ -1001,9 +1001,30 @@ func (s *tokenReaderState) processLeafBlock(tokenizer *html.Tokenizer, tag strin
 				}
 				goto leafClosed
 			} else {
-				// Nested block element inside a "leaf", shouldn't happen
-				// if forward scan is correct, but handle gracefully.
-				depth++
+				// A block element that does not close the leaf, such as a
+				// div inside h1. Its start tag stays in the block as a
+				// code, like a stray end tag, so its bytes round-trip. A
+				// nested element of the leaf's own tag counts toward the
+				// close that ends the leaf.
+				if childTag == tag {
+					depth++
+				}
+				idCounter++
+				semType := htmlSemanticType(childTag)
+				info := s.vocab.LookupOrFallback(semType)
+				b.AddPh(
+					strconv.Itoa(idCounter),
+					semType,
+					"html:"+childTag,
+					string(rewriteInlineTagWithRefs(tokenRaw, childTransAttrs)),
+					info.Display.Placeholder,
+					info.Equiv,
+					model.RunConstraints{
+						Deletable:   info.Constraints.Deletable,
+						Cloneable:   info.Constraints.Cloneable,
+						Reorderable: info.Constraints.Reorderable,
+					},
+				)
 			}
 
 		case html.EndTagToken:
@@ -1013,8 +1034,10 @@ func (s *tokenReaderState) processLeafBlock(tokenizer *html.Tokenizer, tag strin
 				depth--
 				if depth == 0 {
 					closeTagRaw = tokenRaw
+					continue
 				}
-				continue
+				// The close of a nested element of the leaf's own tag
+				// stays in the block as a code, as its start tag did.
 			}
 			// Stray end-tag inside a leaf block, preserve the original
 			// bytes as an inline-code placeholder so they round-trip
