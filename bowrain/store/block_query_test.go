@@ -12,6 +12,7 @@ import (
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/store/sqlitestore"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
+	"github.com/neokapi/neokapi/bowrain/testutil/sqlitetest"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
 )
@@ -207,7 +208,7 @@ func runBlockQueryCases(t *testing.T, s blockQueryStore) {
 // Verify that server-side filtering and counts supply editor progress without
 // requiring clients to download every block.
 func TestBlockQueryFilters_SQLite(t *testing.T) {
-	s, err := sqlitestore.NewSQLiteStore(t.TempDir() + "/store.db")
+	s, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(t, "store.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = s.Close() })
 	runBlockQueryCases(t, s)

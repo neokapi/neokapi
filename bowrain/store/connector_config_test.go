@@ -4,13 +4,13 @@ import (
 	"context"
 	"database/sql"
 	"encoding/base64"
-	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/neokapi/neokapi/bowrain/crypto"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/store/sqlitestore"
+	"github.com/neokapi/neokapi/bowrain/testutil/sqlitetest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -22,7 +22,7 @@ import (
 // secret is sealed at rest.
 func newTestConnectorStore(t *testing.T, cipher *crypto.Cipher) (*bstore.ConnectorConfigStore, *sql.DB) {
 	t.Helper()
-	cs, err := sqlitestore.NewSQLiteStore(filepath.Join(t.TempDir(), "connectors.db"))
+	cs, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(t, "connectors.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = cs.Close() })
 	return bstore.NewConnectorConfigStore(cs.DB(), cipher), cs.DB()

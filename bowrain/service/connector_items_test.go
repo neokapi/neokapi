@@ -9,7 +9,6 @@ package service
 
 import (
 	"context"
-	"path/filepath"
 	"testing"
 
 	venueconn "github.com/neokapi/neokapi/core/venue/connector"
@@ -17,6 +16,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/core/connector"
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/store/sqlitestore"
+	"github.com/neokapi/neokapi/bowrain/testutil/sqlitetest"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -50,7 +50,7 @@ func (c *freshItemsConnector) Configure(_ map[string]string) error { return nil 
 func (c *freshItemsConnector) Close() error                        { return nil }
 
 func TestConnectorServiceFetch_CreatesItemBookkeeping(t *testing.T) {
-	cs, err := sqlitestore.NewSQLiteStore(filepath.Join(t.TempDir(), "content.db"))
+	cs, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(t, "content.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = cs.Close() })
 	ctx := t.Context()
@@ -135,7 +135,7 @@ func TestConnectorServiceFetch_CreatesItemBookkeeping(t *testing.T) {
 // the file no longer has is removed, the blocks it still has keep their rows,
 // and a file that reads to no blocks leaves its item with none.
 func TestConnectorServiceFetch_RemovesTheBlocksAFileNoLongerHas(t *testing.T) {
-	cs, err := sqlitestore.NewSQLiteStore(filepath.Join(t.TempDir(), "content.db"))
+	cs, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(t, "content.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = cs.Close() })
 	ctx := t.Context()

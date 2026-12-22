@@ -3,7 +3,6 @@ package store_test
 import (
 	"context"
 	"database/sql"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -11,6 +10,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/store/sqlitestore"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
+	"github.com/neokapi/neokapi/bowrain/testutil/sqlitetest"
 	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -28,7 +28,7 @@ type convergeBackend struct {
 // always exercised (no container needed).
 func sqliteConvergeBackend(t *testing.T) convergeBackend {
 	t.Helper()
-	s, err := sqlitestore.NewSQLiteStore(filepath.Join(t.TempDir(), "runs.db"))
+	s, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(t, "runs.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = s.Close() })
 	return convergeBackend{

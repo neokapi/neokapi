@@ -2,7 +2,6 @@ package store_test
 
 import (
 	"fmt"
-	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -12,6 +11,7 @@ import (
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/store/sqlitestore"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
+	"github.com/neokapi/neokapi/bowrain/testutil/sqlitetest"
 )
 
 // An empty collection id on the way in means "unspecified", and what it
@@ -120,7 +120,7 @@ func runStoreItemCollectionBindingCases(t *testing.T, s platstore.ContentStore) 
 }
 
 func TestStoreItemCollectionBinding_SQLite(t *testing.T) {
-	s, err := sqlitestore.NewSQLiteStore(filepath.Join(t.TempDir(), "store.db"))
+	s, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(t, "store.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = s.Close() })
 	runStoreItemCollectionBindingCases(t, s)
