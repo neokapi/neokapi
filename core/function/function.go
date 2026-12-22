@@ -492,6 +492,13 @@ func (l *cappedLog) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+// Full reports that the log dropped output for want of room.
+func (l *cappedLog) Full() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.truncated
+}
+
 func (l *cappedLog) String() string {
 	l.mu.Lock()
 	defer l.mu.Unlock()

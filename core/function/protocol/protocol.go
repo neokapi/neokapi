@@ -135,9 +135,21 @@ type Config struct {
 	// OnFindings receives each emitted batch of findings, already checked
 	// against the blocks delivered. An error ends the invocation.
 	OnFindings func([]*functionv1.Finding) error
-	// Log receives the guest's log lines. Nil discards them.
+	// Log receives the guest's log lines. Nil discards them. A writer that is
+	// also a FullLog ends the guest's logging once it is full.
 	Log io.Writer
 }
+
+// FullLog is a log that keeps a bounded amount. Once Full reports true, the
+// session answers each log line with ErrLogFull, and the SDK sends no more
+// lines, so a guest that keeps logging spends no host call on a line the log
+// would drop.
+type FullLog interface {
+	Full() bool
+}
+
+// ErrLogFull is the reply error to a log line the log had no room for.
+const ErrLogFull = "log full"
 
 // Session answers the host calls of one invocation. It is not safe for
 // concurrent use; one guest drives it.
@@ -243,6 +255,9 @@ func (s *Session) answer(ctx context.Context, call *functionv1.HostCall) (*funct
 		if s.cfg.Log != nil {
 			level := strings.TrimPrefix(k.Log.GetLevel().String(), "LEVEL_")
 			_, _ = fmt.Fprintf(s.cfg.Log, "%s %s\n", level, k.Log.GetMessage())
+			if f, ok := s.cfg.Log.(FullLog); ok && f.Full() {
+				return refuse(ErrLogFull), nil
+			}
 		}
 		return &functionv1.HostReply{}, nil
 	case *functionv1.HostCall_NextBatch:

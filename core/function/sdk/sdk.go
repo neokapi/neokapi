@@ -66,24 +66,35 @@ type Context struct {
 	inputs   map[string]*functionv1.Blob
 	buffered []*functionv1.Finding
 	bufBytes int
+	// logDone is set once the host refused a log line: its log is full, and
+	// later lines would cost a host call each and be dropped.
+	logDone bool
 }
 
-// Logf writes one line to the invocation's log at info level.
+// Logf writes one line to the invocation's log at info level. Once the
+// host's log is full, lines are dropped here without a host call.
 func (c *Context) Logf(format string, args ...any) {
-	c.log(functionv1.Log_LEVEL_INFO, fmt.Sprintf(format, args...))
+	c.log(functionv1.Log_LEVEL_INFO, format, args)
 }
 
-// Warnf writes one line to the invocation's log at warning level.
+// Warnf writes one line to the invocation's log at warning level, as Logf
+// does.
 func (c *Context) Warnf(format string, args ...any) {
-	c.log(functionv1.Log_LEVEL_WARN, fmt.Sprintf(format, args...))
+	c.log(functionv1.Log_LEVEL_WARN, format, args)
 }
 
-func (c *Context) log(level functionv1.Log_Level, msg string) {
+func (c *Context) log(level functionv1.Log_Level, format string, args []any) {
+	if c.logDone {
+		return
+	}
 	// A refused log line changes nothing the function returns, so the error
-	// is not surfaced to the handler.
-	_, _ = c.h.call(&functionv1.HostCall{Call: &functionv1.HostCall_Log{
-		Log: &functionv1.Log{Level: level, Message: msg},
-	}})
+	// is not surfaced to the handler. The host refuses a line when its log is
+	// full, and no later line would be kept.
+	if _, err := c.h.call(&functionv1.HostCall{Call: &functionv1.HostCall_Log{
+		Log: &functionv1.Log{Level: level, Message: fmt.Sprintf(format, args...)},
+	}}); err != nil {
+		c.logDone = true
+	}
 }
 
 // Report adds findings to the invocation's output. Findings are buffered and
