@@ -10,32 +10,33 @@ import (
 	"github.com/neokapi/neokapi/core/format"
 )
 
-// RuleType defines an element or attribute processing rule.
-type RuleType string
+// RuleType defines an element or attribute processing rule. It is the markup
+// rule vocabulary the HTML reader shares (format.MarkupRuleType).
+type RuleType = format.MarkupRuleType
 
 const (
-	RuleTextUnit           RuleType = "TEXTUNIT"
-	RuleInline             RuleType = "INLINE"
-	RuleExclude            RuleType = "EXCLUDE"
-	RuleInclude            RuleType = "INCLUDE"
-	RulePreserveWhitespace RuleType = "PRESERVE_WHITESPACE"
-	RuleAttributeTrans     RuleType = "ATTRIBUTE_TRANS"
-	RuleAttributeID        RuleType = "ATTRIBUTE_ID"
-	RuleAttributeWritable  RuleType = "ATTRIBUTE_WRITABLE"
+	RuleTextUnit           = format.MarkupTextUnit
+	RuleInline             = format.MarkupInline
+	RuleExclude            = format.MarkupExclude
+	RuleInclude            = format.MarkupInclude
+	RulePreserveWhitespace = format.MarkupPreserveWhitespace
+	RuleAttributeTrans     = format.MarkupAttributeTrans
+	RuleAttributeID        = format.MarkupAttributeID
+	RuleAttributeWritable  = format.MarkupAttributeWritable
 )
 
 // ConditionOp defines the operator for attribute-based conditions.
-type ConditionOp string
+type ConditionOp = format.MarkupConditionOp
 
 const (
-	ConditionEquals        ConditionOp = "EQUALS"
-	ConditionMatches       ConditionOp = "MATCHES"
-	ConditionNotEquals     ConditionOp = "NOT_EQUALS"
-	ConditionExists        ConditionOp = "EXISTS"
-	ConditionNotExists     ConditionOp = "NOT_EXISTS"
-	ConditionStartsWith    ConditionOp = "STARTS_WITH"
-	ConditionNotStartsWith ConditionOp = "NOT_STARTS_WITH"
-	ConditionEndsWith      ConditionOp = "ENDS_WITH"
+	ConditionEquals        = format.MarkupEquals
+	ConditionMatches       = format.MarkupMatches
+	ConditionNotEquals     = format.MarkupNotEquals
+	ConditionExists        = format.MarkupExists
+	ConditionNotExists     = format.MarkupNotExists
+	ConditionStartsWith    = format.MarkupStartsWith
+	ConditionNotStartsWith = format.MarkupNotStartsWith
+	ConditionEndsWith      = format.MarkupEndsWith
 )
 
 // Condition represents an attribute-based condition for element rules.
@@ -121,7 +122,7 @@ type ElementRule struct {
 
 	// Namespace optionally scopes this rule to elements in a specific XML
 	// namespace URI. Empty matches any namespace (the default). Non-empty
-	// matches only elements whose namespace URI equals it — this mirrors
+	// matches only elements whose namespace URI equals it. This mirrors
 	// the upstream DocBook ITS rules, whose selectors are scoped to the
 	// DocBook namespace (db:, http://docbook.org/ns/docbook), so an
 	// unprefixed (no-namespace) element of the same local name does NOT
@@ -321,7 +322,7 @@ type Config struct {
 	// BlockTypeMap maps element names to block type strings.
 	BlockTypeMap map[string]string
 
-	// IDAttributeNames lists attribute names used to extract block IDs.
+	// IDAttributeNames lists the attributes whose values are block IDs.
 	IDAttributeNames []string
 
 	// UseCodeFinder enables regex-based inline code detection.
@@ -517,7 +518,7 @@ func (c *Config) ApplyMap(values map[string]any) error {
 					}
 					c.PreserveWhitespace = b
 				case "assume_wellformed":
-					// Ignored — Go XML parser always handles this
+					// Ignored: the Go XML parser always handles this
 				default:
 					// Silently ignore unknown parser params
 				}
@@ -925,10 +926,9 @@ func (c *Config) parentIDAttr(local, nsURI, parentName string) string {
 	return ""
 }
 
-// isTranslatableAttribute checks whether the attribute is translatable for the given element.
 // namesAttribute reports whether a rule of the configuration reads an
 // attribute: a condition tests it, a rule makes it translatable, writable or
-// an id, or the id of an element or its child is taken from it. key is the
+// an id, or the id of an element or its child is taken from it. The key is the
 // attribute as the reader keys it ("xml:lang", "<namespace URI>:<local>", or
 // the local name), local its local name; a rule naming either reads it.
 func (c *Config) namesAttribute(key, local string) bool {
@@ -961,6 +961,7 @@ func (c *Config) namesAttribute(key, local string) bool {
 	return false
 }
 
+// isTranslatableAttribute checks whether the attribute is translatable for the given element.
 func (c *Config) isTranslatableAttribute(elemName, attrName string, allAttrs map[string]string) bool {
 	// Check element-level translatable attributes
 	for _, r := range c.ElementRules {

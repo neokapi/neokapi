@@ -25,24 +25,46 @@ parameters:
   elements:
     description: Per-element extraction rules.
     help: |
-      A map from element name to a rule object that controls how the element
-      is treated. A rule may carry `rule_types` (`TEXTUNIT`, `INLINE`,
-      `EXCLUDE`, `INCLUDE`, `ATTRIBUTES_ONLY`, `PRESERVE_WHITESPACE`, `GROUP`),
-      a `conditions` triplet, `id_attributes`, and a `translatable_attributes`
-      mapping. These override or extend the built-in element handling.
+      A map from element name to a rule. A name in single quotes is a regular
+      expression matched against the whole element name. A rule replaces the
+      reader's own rule for that name, and an empty rule removes it; elements
+      you do not name keep the built-in rules. The built-in rules for the HTML
+      `translate` attribute are named `'.*'` and `'.+'`, so a rule of either
+      name replaces them.
+
+      `rule_types` takes `INLINE` (an inline code inside the text around it),
+      `TEXTUNIT` (a block of its own), `GROUP` (a container whose children
+      are read), `EXCLUDE` and `INCLUDE` (leave out, or take back in, the
+      element's text and attributes), `PRESERVE_WHITESPACE`, and
+      `ATTRIBUTES_ONLY`. `conditions` is an `[attribute, operator, value]`
+      test, or a list of tests that must all hold, and limits every type but
+      `INLINE`. The operator is `EQUALS` or `NOT_EQUALS`, which ignore case,
+      or `MATCHES`, a regular expression; the value may be a list.
+
+      `id_attributes` names the attributes whose value identifies the
+      element's block. `translatable_attributes` lists the attributes whose
+      values are extracted, or maps each to the tests under which it is;
+      one passing test is enough. `writable_localizable_attributes` and
+      `read_only_localizable_attributes` take the same shape and record the
+      values as properties of the element's block.
     values: "Map of element name → rule object (default: built-in rules)"
     examples:
-      - "`{ summary: { rule_types: [TEXTUNIT] } }` extracts `summary` element text"
+      - "`{ div: { rule_types: [EXCLUDE], conditions: [class, EQUALS, notranslate] } }` leaves out every `div` with that class"
+      - "`{ my-icon: { rule_types: [INLINE] } }` keeps a custom element inside the text around it"
   attributes:
     description: Per-attribute extraction rules.
     help: |
-      A map from attribute name to a rule object. A rule may carry `rule_types`
-      (`ATTRIBUTE_TRANS`, `ATTRIBUTE_ID`, `ATTRIBUTE_WRITABLE`,
-      `ATTRIBUTE_READONLY`), an element scope via `only_these_elements` or
-      `all_elements_except`, and a `conditions` triplet.
+      A map from attribute name to a rule that applies on every element. A
+      rule replaces the reader's own rule for that name. `rule_types` takes
+      `ATTRIBUTE_TRANS` (the value is extracted), `ATTRIBUTE_ID` (the value
+      identifies the element's block), and `ATTRIBUTE_WRITABLE` and
+      `ATTRIBUTE_READONLY` (the value is recorded as a block property).
+      `only_these_elements` or `all_elements_except` limits the elements, and
+      `conditions` limits them by their attributes.
     values: "Map of attribute name → rule object (default: built-in rules)"
     examples:
-      - "`{ alt: { rule_types: [ATTRIBUTE_TRANS] } }` extracts all `alt` values"
+      - "`{ aria-label: { rule_types: [ATTRIBUTE_TRANS] } }` extracts every `aria-label` value"
+      - "`{ title: { rule_types: [ATTRIBUTE_TRANS], only_these_elements: [abbr] } }` extracts `title` from `abbr` only"
   use_code_finder:
     description: Enable regex-based inline-code detection.
     help: |
@@ -61,7 +83,9 @@ parameters:
       - property: use_code_finder
         condition: must be enabled for these patterns to apply
 limitations:
-  - The reader applies built-in element/attribute defaults; the `elements` and `attributes` maps adjust them rather than replacing the entire rule set.
+  - The `elements` and `attributes` maps replace built-in rules one name at a time; they do not replace the whole rule set.
+  - The bodies of `script`, `style` and `noscript` are raw text, and no rule extracts them.
+  - Inside an element that cannot hold blocks, such as `p` or `h1`, an element HTML reads as inline stays an inline code even when a rule makes it a `TEXTUNIT`.
 processingNotes:
   - Inline elements become inline codes within blocks; block-level elements form the surrounding structure.
   - Translatable attributes (such as `alt` and `title`) are extracted as their own blocks.
@@ -71,10 +95,13 @@ examples:
     config: |
       parser:
         preserve_whitespace: true
-  - title: Make a custom element translatable
-    description: Extract the text of a custom <summary> element.
+  - title: Leave out content by class
+    description: Skip every div with the notranslate class, and extract the aria-label attribute.
     config: |
       elements:
-        summary:
-          rule_types:
-            - TEXTUNIT
+        div:
+          rule_types: [EXCLUDE]
+          conditions: [class, EQUALS, notranslate]
+      attributes:
+        aria-label:
+          rule_types: [ATTRIBUTE_TRANS]

@@ -46,10 +46,10 @@ type walkVisitor interface {
 	// onContainerStart / onContainerEnd bracket a structural container (a
 	// table, a table row, a list, a block quote) as a Group in the Part stream,
 	// so cross-format writers and core/projection can rebuild the shape from
-	// the canonical grouping rather than from a flat run of blocks. groupType
-	// is one of "table", "table-row", "ordered-list", "list", "blockquote".
-	// props carries container attributes the shape depends on — today an
-	// ordered list's "start" — and is nil when there are none.
+	// the canonical grouping rather than from a flat run of blocks. The group
+	// types are table, table-row, ordered-list, list and blockquote.
+	// props carries container attributes the shape depends on (today an
+	// ordered list's "start"), and is nil when there are none.
 	onContainerStart(groupID, groupType string, props map[string]string)
 	onContainerEnd(groupID string)
 }
@@ -82,7 +82,7 @@ func containerGroup(a atom.Atom) (string, bool) {
 
 // containerProps returns the container attributes a cross-format writer needs
 // to reproduce the shape. An <ol start="N"> numbers from N, and losing that
-// renumbers the list from 1 — a different document when the list continues one
+// renumbers the list from 1, a different document when the list continues one
 // interrupted by other content.
 func containerProps(n *html.Node, groupType string) map[string]string {
 	if groupType != "ordered-list" {
@@ -98,6 +98,7 @@ func containerProps(n *html.Node, groupType string) map[string]string {
 // and calling visitor methods at each translatable point.
 type domWalker struct {
 	cfg          *Config
+	rules        *ruleSet
 	blockCounter int
 	dataCounter  int
 	groupCounter int
@@ -111,7 +112,7 @@ type domWalker struct {
 }
 
 func newDOMWalker(cfg *Config, v walkVisitor) *domWalker {
-	return &domWalker{cfg: cfg, visitor: v, depth: safeio.DefaultBudget().DepthGuard()}
+	return &domWalker{cfg: cfg, rules: cfg.rules(), visitor: v, depth: safeio.DefaultBudget().DepthGuard()}
 }
 
 func (w *domWalker) nextBlockID() string {
@@ -177,13 +178,10 @@ func (w *domWalker) walkNode(n *html.Node, translateNo bool) {
 }
 
 func (w *domWalker) walkElement(n *html.Node, translateNo bool) {
+	attr := nodeAttr(n)
 	elemTranslateNo := translateNo
-	if tv := getAttr(n, "translate"); tv != "" {
-		if tv == "no" {
-			elemTranslateNo = true
-		} else if tv == "yes" {
-			elemTranslateNo = false
-		}
+	if excluded, set := w.rules.exclusion(n.Data, attr); set {
+		elemTranslateNo = excluded
 	}
 
 	// Bracket table / table-row containers in canonical groups so cross-format
@@ -228,7 +226,7 @@ func (w *domWalker) walkElement(n *html.Node, translateNo bool) {
 	w.extractTranslatableAttributes(n, elemTranslateNo)
 
 	// Block-level element handling.
-	if !isInlineElement(n) {
+	if !w.rules.inlineNode(n) {
 		if elemTranslateNo {
 			for child := n.FirstChild; child != nil; child = child.NextSibling {
 				w.walkNode(child, elemTranslateNo)
@@ -236,20 +234,24 @@ func (w *domWalker) walkElement(n *html.Node, translateNo bool) {
 			return
 		}
 
-		if w.hasBlockLevelChildren(n) {
+		// The parsed tree says which elements hold blocks. The default GROUP
+		// rules restate that for the tokenizer reader, which has no tree; a
+		// recipe's GROUP rule on another element makes it a container here
+		// too, even when it holds no blocks.
+		if w.hasBlockLevelChildren(n) || (w.rules.group(n.Data, attr) && !defaultRules().group(n.Data, attr)) {
 			w.processBlockWithMixedContent(n, elemTranslateNo)
 			return
 		}
 
-		if w.hasAnyContent(n) || getAttr(n, "id") != "" {
-			preserveWS := w.cfg.PreserveWhitespace || preserveWhitespaceElements[n.DataAtom]
+		hasID := w.rules.elementID(n.Data, attr) != ""
+		if w.hasAnyContent(n) || hasID {
+			preserveWS := w.cfg.PreserveWhitespace || w.rules.preserveWhitespace(n.Data, attr)
 
 			// Walk inline content to count spans and advance attribute counters.
 			idCounter := 0
 			w.walkInlineChildren(n, &idCounter, elemTranslateNo)
 
-			hasID := getAttr(n, "id") != ""
-			text := collectPlainText(n, preserveWS)
+			text := collectPlainText(w.rules, n, preserveWS)
 			if text != "" || idCounter > 0 || hasID {
 				w.visitor.onBlockElement(w.nextBlockID(), n, preserveWS)
 				return
@@ -265,7 +267,6 @@ func (w *domWalker) walkElement(n *html.Node, translateNo bool) {
 
 func (w *domWalker) handleMetaTag(n *html.Node) {
 	httpEquiv := strings.ToLower(getAttr(n, "http-equiv"))
-	metaName := metaKey(getAttr(n, "name"), getAttr(n, "property"))
 	content := getAttr(n, "content")
 	charset := getAttr(n, "charset")
 
@@ -287,8 +288,7 @@ func (w *domWalker) handleMetaTag(n *html.Node) {
 	}
 
 	if content != "" {
-		isTranslatable := httpEquiv == "keywords" || translatableMetaNames[metaName]
-		if isTranslatable {
+		if w.rules.translatable("meta", "content", nodeAttr(n)) {
 			w.visitor.onMetaBlock(w.nextBlockID(), n)
 		}
 	}
@@ -310,71 +310,19 @@ func (w *domWalker) extractTranslatableAttributes(n *html.Node, translateNo bool
 	if translateNo {
 		return
 	}
-
-	if title := getAttr(n, "title"); title != "" {
-		w.visitor.onAttributeBlock(w.nextBlockID(), n, "title")
-	}
-
-	if alt := getAttr(n, "alt"); alt != "" {
-		// okapi okf_html: per-element rules only — there is no global
-		// rule for `alt` (see nonwellformedConfiguration.yml). The
-		// element rules cover img, area (no condition), and input
-		// (NOT_EQUALS [file, hidden, image, Password]).
-		switch n.DataAtom {
-		case atom.Img, atom.Area:
-			w.visitor.onAttributeBlock(w.nextBlockID(), n, "alt")
-		case atom.Input:
-			// alt and value share the same NOT_EQUALS exclusion list in
-			// okapi okf_html — reuse the helper.
-			if isTranslatableInputValue(strings.ToLower(getAttr(n, "type"))) {
-				w.visitor.onAttributeBlock(w.nextBlockID(), n, "alt")
-			}
-		}
-	}
-
-	if label := getAttr(n, "label"); label != "" {
-		if n.DataAtom == atom.Option {
-			w.visitor.onAttributeBlock(w.nextBlockID(), n, "label")
-		}
-	}
-
-	if ph := getAttr(n, "placeholder"); ph != "" {
-		if n.DataAtom == atom.Input || n.DataAtom == atom.Textarea {
-			// okapi rule: placeholder NOT_EQUALS 'dummy' — the literal
-			// string "dummy" is treated as a placeholder-of-a-placeholder.
-			if strings.ToLower(getAttr(n, "type")) != "dummy" {
-				w.visitor.onAttributeBlock(w.nextBlockID(), n, "placeholder")
-			}
-		}
-	}
-
-	if val := getAttr(n, "value"); val != "" && n.DataAtom == atom.Input {
-		inputType := strings.ToLower(getAttr(n, "type"))
-		if isTranslatableInputValue(inputType) {
-			w.visitor.onAttributeBlock(w.nextBlockID(), n, "value")
-		}
-	}
-
-	// `accesskey` extracted on a, area, button, label, legend, textarea
-	// (no condition) and input (NOT_EQUALS [file, hidden, image, Password]).
-	// See nonwellformedConfiguration.yml lines 81, 135, 180, 222, 265, 277, 339.
-	if ak := getAttr(n, "accesskey"); ak != "" {
-		switch n.DataAtom {
-		case atom.A, atom.Area, atom.Button, atom.Label, atom.Legend, atom.Textarea:
-			w.visitor.onAttributeBlock(w.nextBlockID(), n, "accesskey")
-		case atom.Input:
-			if isTranslatableInputValue(strings.ToLower(getAttr(n, "type"))) {
-				w.visitor.onAttributeBlock(w.nextBlockID(), n, "accesskey")
-			}
+	attr := nodeAttr(n)
+	for _, key := range w.rules.translatableAttributes(n.Data, nodeAttrNames(n), attr) {
+		if v, _ := attr(key); v != "" {
+			w.visitor.onAttributeBlock(w.nextBlockID(), n, key)
 		}
 	}
 }
 
 func (w *domWalker) processBlockWithMixedContent(n *html.Node, translateNo bool) {
-	preserveWS := w.cfg.PreserveWhitespace || preserveWhitespaceElements[n.DataAtom]
+	preserveWS := w.cfg.PreserveWhitespace || w.rules.preserveWhitespace(n.Data, nodeAttr(n))
 
 	for child := n.FirstChild; child != nil; child = child.NextSibling {
-		if child.Type == html.TextNode || (child.Type == html.ElementNode && isInlineElement(child)) {
+		if child.Type == html.TextNode || w.rules.inlineNode(child) {
 			var textBuf strings.Builder
 			idCounter := 0
 			runStart := child
@@ -383,7 +331,7 @@ func (w *domWalker) processBlockWithMixedContent(n *html.Node, translateNo bool)
 			var inlineKids []*html.Node
 			for child != nil && (child.Type == html.TextNode ||
 				child.Type == html.CommentNode ||
-				(child.Type == html.ElementNode && isInlineElement(child))) {
+				w.rules.inlineNode(child)) {
 				switch child.Type {
 				case html.TextNode:
 					textBuf.WriteString(child.Data)
@@ -406,35 +354,15 @@ func (w *domWalker) processBlockWithMixedContent(n *html.Node, translateNo bool)
 			// whitespace text gluing its inline elements into one unit.
 			hasDirectText := text != ""
 
-			// Standalone-inline rule.
-			//
-			// A "mixed-content run" is the maximal sequence of text + inline
-			// elements between two block-level boundaries inside a block
-			// CONTAINER (an element that also has block-level children, e.g.
-			// <body>, <div>, <section> with sibling <p>/<h1>/...). How the
-			// run becomes translatable blocks depends on whether it has any
-			// direct (sibling-level) non-whitespace text:
-			//
-			//  - The run HAS direct text (e.g. "Lead <b>bold</b> tail"):
-			//    inline elements are glued to surrounding text, so they stay
-			//    inline runs inside ONE combined block. This is the original
-			//    behavior — an inline element WITHIN a block's text never
-			//    becomes its own block.
-			//
-			//  - The run has NO direct text — only standalone inline elements
-			//    separated by whitespace (e.g. "<button>Pay now</button>
-			//    <a>Need help?</a>"): each inline element that carries
-			//    translatable content becomes its OWN block. The whitespace
-			//    between them is not translatable text, so there is nothing
-			//    gluing the elements into a single unit. This makes the
-			//    read-only DOM path agree with the authoritative tokenizer
-			//    path (which emits one block per such standalone inline
-			//    element) so word-count / segment-count / kgrep see the same
-			//    translatable blocks that pseudo-translate localizes (#721).
-			//
-			// A bare comment-only run (idCounter > 0, no text, no inline kids)
-			// keeps the combined-block path so the comment placeholder still
-			// round-trips.
+			// A mixed-content run is the text and inline elements between
+			// two block-level children of a container. When the run has
+			// direct text ("Lead <b>bold</b> tail"), its inline elements are
+			// codes in one block. When it has none, only inline elements
+			// separated by white space ("<button>Pay now</button> <a>Need
+			// help?</a>"), each one with content is a block of its own, as on
+			// the tokenizer path, so word counts and searches see the blocks
+			// pseudo-translation writes (#721). A run of comments alone stays
+			// one block, so its placeholder round-trips.
 			switch {
 			case hasDirectText || len(inlineKids) == 0:
 				if text != "" || idCounter > 0 {
@@ -462,7 +390,7 @@ func (w *domWalker) processBlockWithMixedContent(n *html.Node, translateNo bool)
 // decision for block-level elements (which also fires on a bare `id` anchor),
 // a standalone inline element must carry actual text/inline-markup content
 // (hasAnyContent). An empty inline element with only an `id` (e.g.
-// `<span id="x"></span>`) is not translatable and is not emitted — matching
+// `<span id="x"></span>`) is not translatable and is not emitted, matching
 // the authoritative tokenizer path, which never emits an empty inline as a
 // block.
 func (w *domWalker) inlineHasTranslatableContent(n *html.Node) bool {
@@ -493,16 +421,12 @@ func (w *domWalker) walkInlineChildren(n *html.Node, idCounter *int, translateNo
 			}
 
 			childTranslateNo := translateNo
-			if tv := getAttr(child, "translate"); tv != "" {
-				if tv == "no" {
-					childTranslateNo = true
-				} else if tv == "yes" {
-					childTranslateNo = false
-				}
+			if excluded, set := w.rules.exclusion(child.Data, nodeAttr(child)); set {
+				childTranslateNo = excluded
 			}
 
-			if isInlineElement(child) {
-				if childTranslateNo && !translateNo && !hasDescendantTranslateYes(child) {
+			if w.rules.inlineNode(child) {
+				if childTranslateNo && !translateNo && !w.rules.hasIncludedDescendant(child) {
 					*idCounter++
 					continue
 				}
@@ -522,7 +446,7 @@ func (w *domWalker) walkInlineChildren(n *html.Node, idCounter *int, translateNo
 // hasBlockLevelChildren returns true if the node has any non-inline element children.
 func (w *domWalker) hasBlockLevelChildren(n *html.Node) bool {
 	for child := n.FirstChild; child != nil; child = child.NextSibling {
-		if child.Type == html.ElementNode && !isInlineElement(child) && !nonTranslatableElements[child.DataAtom] {
+		if child.Type == html.ElementNode && !w.rules.inlineNode(child) && !nonTranslatableElements[child.DataAtom] {
 			return true
 		}
 	}
@@ -538,7 +462,7 @@ func (w *domWalker) hasAnyContent(n *html.Node) bool {
 			}
 		}
 		if child.Type == html.ElementNode {
-			if isInlineElement(child) {
+			if w.rules.inlineNode(child) {
 				if selfClosingElements[child.DataAtom] {
 					return true
 				}

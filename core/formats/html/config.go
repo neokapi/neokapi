@@ -19,7 +19,7 @@ type Config struct {
 	PreserveWhitespace bool
 
 	// CompactOutput disables pretty-printing in the semantic (cross-format)
-	// export path — when set, body block elements are emitted run-together on a
+	// export path. When set, body block elements are emitted run-together on a
 	// single line, as before. Zero value = pretty output (one block element per
 	// line, indented at structural nesting depth with IndentString). This only
 	// affects the block-only reconstruction path (no skeleton, no original
@@ -31,6 +31,16 @@ type Config struct {
 	// IndentString is the per-level indent for pretty-printed semantic output.
 	// Empty → two spaces.
 	IndentString string
+
+	// Elements maps an element name, or a regular expression in single
+	// quotes, to the rule the reader applies to it in place of its own (see
+	// rules.go). A name mapped to an empty rule has no rule.
+	Elements map[string]*ElementRule
+
+	// Attributes maps an attribute name, or a regular expression in single
+	// quotes, to the rule the reader applies to it on every element, in place
+	// of its own.
+	Attributes map[string]*AttributeRule
 
 	// UseCodeFinder enables regex-based inline code detection.
 	UseCodeFinder bool
@@ -49,6 +59,10 @@ type Config struct {
 
 	// compiledCodeFinder caches compiled regex patterns.
 	compiledCodeFinder []*regexp.Regexp
+
+	// resolved is the rule set built from Elements and Attributes by
+	// ApplyMap. It is nil while neither is set, and the defaults apply.
+	resolved *ruleSet
 }
 
 // FormatName returns the format this config applies to.
@@ -62,6 +76,9 @@ func (c *Config) Reset() {
 	c.PreserveWhitespace = false
 	c.CompactOutput = false
 	c.IndentString = ""
+	c.Elements = nil
+	c.Attributes = nil
+	c.resolved = nil
 	c.UseCodeFinder = false
 	c.CodeFinderRules = nil
 	c.disableNonTranslatableContent = false
@@ -83,6 +100,19 @@ func (c *Config) ExtractNonTranslatableContent() bool {
 // Okapi bridge, which keeps such content in skeleton).
 func (c *Config) SetExtractNonTranslatableContent(v bool) {
 	c.disableNonTranslatableContent = !v
+}
+
+// rules returns the element and attribute rules the reader and writer apply:
+// the defaults (rules.yaml), with Elements and Attributes in their place.
+func (c *Config) rules() *ruleSet {
+	if c == nil || (len(c.Elements) == 0 && len(c.Attributes) == 0) {
+		return defaultRules()
+	}
+	if c.resolved == nil {
+		def := defaultRuleMaps()
+		c.resolved = newRuleSet(def.elements, def.attributes, c.Elements, c.Attributes)
+	}
+	return c.resolved
 }
 
 // ApplyMap applies configuration values from a map.
@@ -130,9 +160,20 @@ func (c *Config) ApplyMap(values map[string]any) error {
 				return err
 			}
 			c.CodeFinderRules = rules
-		case "elements", "attributes":
-			return fmt.Errorf("%s: the HTML reader does not apply element or attribute rules yet "+
-				"(https://github.com/neokapi/neokapi/issues/4915); remove the key", key)
+		case "elements":
+			rules, err := parseElementRules(key, val)
+			if err != nil {
+				return err
+			}
+			c.Elements = mergeRules(c.Elements, rules)
+			c.resolved = nil
+		case "attributes":
+			rules, err := parseAttributeRules(key, val)
+			if err != nil {
+				return err
+			}
+			c.Attributes = mergeRules(c.Attributes, rules)
+			c.resolved = nil
 		default:
 			// A camelCase spelling of a renamed key fails; any other
 			// unknown key is ignored for forward compatibility.
@@ -140,6 +181,11 @@ func (c *Config) ApplyMap(values map[string]any) error {
 				return err
 			}
 		}
+	}
+	if c.Elements != nil || c.Attributes != nil {
+		// Resolve here, while the config is set up, so readers that share it
+		// only read the result.
+		c.rules()
 	}
 	return nil
 }

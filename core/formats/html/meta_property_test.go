@@ -4,13 +4,13 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"golang.org/x/net/html"
 )
 
 // Open Graph is RDFa and spells its key `property="og:title"`, not `name=`.
-// translatableMetaNames has listed the og: keys since it was written, and the
-// lookup read only `name`, so those entries could never match: a landing page's
-// tab title and social card went out in the source language in every locale,
-// and the allowlist said otherwise.
+// A lookup that read only `name` could never match the og: entries of the meta
+// rule: a landing page's tab title and social card went out in the source
+// language in every locale.
 func TestMetaKeyReadsPropertyForOpenGraph(t *testing.T) {
 	cases := []struct {
 		name     string
@@ -34,14 +34,19 @@ func TestMetaKeyReadsPropertyForOpenGraph(t *testing.T) {
 	}
 }
 
-// And the point of the key: the entries in the table are now reachable.
+// And the point of the key: the meta rule's names are reachable through
+// property= as well as name=.
 func TestOpenGraphContentIsTranslatable(t *testing.T) {
+	translatable := func(attr, val string) bool {
+		return defaultRules().translatable("meta", "content", tokenAttr([]html.Attribute{{Key: attr, Val: val}}))
+	}
 	for _, key := range []string{"og:title", "og:description", "og:site_name",
 		"twitter:title", "twitter:description"} {
-		assert.True(t, translatableMetaNames[metaKey("", key)],
+		assert.True(t, translatable("property", key),
 			"%s is listed as translatable and must be reachable through property=", key)
+		assert.True(t, translatable("name", key))
 	}
-	assert.False(t, translatableMetaNames[metaKey("", "og:url")],
-		"a URL is not prose")
-	assert.False(t, translatableMetaNames[metaKey("", "og:image")])
+	assert.True(t, translatable("property", "OG:Title"), "case is folded")
+	assert.False(t, translatable("property", "og:url"), "a URL is not prose")
+	assert.False(t, translatable("property", "og:image"))
 }
