@@ -148,7 +148,12 @@ function localeHtml(): PluginOption {
           ...localeMeta[locale as keyof typeof localeMeta],
           ...generatedHead(locale),
         };
-        out = out.replace('<html lang="en">', `<html lang="${locale}">`);
+        // A pseudo-locale page is English with marks added, so its lang stays
+        // "en", as the docs sites' htmlLang does: a screen reader reads it as
+        // English, and the browser hyphenates and spell-checks it as English.
+        if (!PSEUDO_LOCALES.includes(locale)) {
+          out = out.replace('<html lang="en">', `<html lang="${locale}">`);
+        }
         const swaps: Array<[string | undefined, RegExp, (v: string) => string]> = [
           [meta.title, /<title>[^<]*<\/title>/, (v) => `<title>${v}</title>`],
           [meta.description, /(<meta\s+name="description"\s+content=")[^"]*(")/, (v) => `$1${v}$2`],
