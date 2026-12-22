@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-19T11:20:57Z",
+  "generatedAt": "2026-12-22T09:52:21Z",
   "commands": [
     {
       "id": "add",
@@ -1937,6 +1937,12 @@
           "type": "string"
         },
         {
+          "name": "no-files",
+          "usage": "merge the context and leave the rules files (.kapi/rules.md, .claude/rules/) as they are",
+          "default": "false",
+          "type": "bool"
+        },
+        {
           "name": "no-push",
           "usage": "ṛẹạḍ ẉḥạṭ ọṭḥẹṛṣ ṣḥạṛẹḍ ạṇḍ ṣḥạṛẹ ṇọṭḥịṇg̣ ḅạçḳ",
           "default": "false",
@@ -1965,6 +1971,7 @@
         "kapi context sync",
         "kapi context sync --status",
         "kapi context sync --no-push",
+        "kapi context sync --no-push --no-files",
         "kapi context sync --files-only",
         "kapi context sync --merged HEAD~1..HEAD",
         "kapi context sync --merged \"$BEFORE..$AFTER\" --pr 412 --merger asgeir"
