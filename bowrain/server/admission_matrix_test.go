@@ -369,6 +369,15 @@ func runMatrix(t *testing.T, entries []matrixEntry) {
 	t.Helper()
 	for _, e := range entries {
 		t.Run(e.ID, func(t *testing.T) {
+			// Each entry opens servers and databases of its own, and most of
+			// an entry's time is spent waiting on them, so entries run side
+			// by side. The cells of one entry share its servers and run in
+			// order. A local-backend cell sets the process environment for
+			// its data root (devenvtest.AnotherDataRoot), so an entry with
+			// one runs alone, before the parallel entries start.
+			if !slices.Contains(e.Backends, backendLocal) {
+				t.Parallel()
+			}
 			envs := map[matrixBackend]*matrixEnv{}
 			for _, b := range e.Backends {
 				envs[b] = newMatrixEnv(t, b)
