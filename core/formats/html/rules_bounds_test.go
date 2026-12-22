@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -81,42 +80,63 @@ func TestRuleLookupMemoIgnoresDocumentNames(t *testing.T) {
 	}
 }
 
-// An element with tens of thousands of attributes is read in linear time.
-func TestManyAttributesOnOneElement(t *testing.T) {
-	const n = 50000
-	attrs := make([]html.Attribute, 0, n+1)
-	var b strings.Builder
-	b.WriteString("<html><body><p")
-	for i := range n {
-		fmt.Fprintf(&b, " a%d=\"v\"", i)
-		attrs = append(attrs, html.Attribute{Key: fmt.Sprintf("a%d", i), Val: "v"})
+// Past smallAttrCount attributes, lookups go through an index built in one
+// pass, so an element with tens of thousands of attributes is read in time
+// linear in their count. Both paths give the same answers.
+func TestAttrIndex(t *testing.T) {
+	build := func(n int) []html.Attribute {
+		var attrs []html.Attribute
+		for i := range n {
+			attrs = append(attrs, html.Attribute{Key: fmt.Sprintf("a%d", i), Val: fmt.Sprintf("v%d", i)})
+		}
+		// A repeated name and a namespaced attribute.
+		return append(attrs,
+			html.Attribute{Key: "a0", Val: "later"},
+			html.Attribute{Namespace: "xlink", Key: "href", Val: "x"})
 	}
-	attrs = append(attrs, html.Attribute{Key: "a0", Val: "dup"})
-	b.WriteString(` title="Tip">Text</p></body></html>`)
+	for _, tc := range []struct {
+		name    string
+		n       int
+		indexed bool
+	}{
+		{"small", smallAttrCount - 2, false},
+		{"large", 50000, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			attrs := build(tc.n)
+			for _, noNamespace := range []bool{false, true} {
+				x := newAttrIndex(attrs, noNamespace)
+				assert.Equal(t, tc.indexed, x.first != nil, "index built")
 
-	names := tokenAttrNames(attrs)
-	require.Len(t, names, n, "a repeated name is kept once")
-	assert.Equal(t, "a0", names[0])
-	assert.Equal(t, fmt.Sprintf("a%d", n-1), names[n-1])
+				names := x.names()
+				want := tc.n
+				if !noNamespace {
+					want++
+				}
+				require.Len(t, names, want, "each name once")
+				assert.Equal(t, "a0", names[0])
+				assert.Equal(t, fmt.Sprintf("a%d", tc.n-1), names[tc.n-1])
 
-	start := time.Now()
-	readBoth(t, &Config{}, b.String())
-	// Linear reading takes about 0.1 s here (1 s under -race); the quadratic
-	// lookups it replaces took over 4 s.
-	assert.Less(t, time.Since(start), 3*time.Second, "reading %d attributes", n)
+				v, ok := x.get("a0")
+				assert.True(t, ok)
+				assert.Equal(t, "v0", v, "the first attribute of a name wins")
+				_, ok = x.get("href")
+				assert.Equal(t, !noNamespace, ok, "namespaced attribute")
+				_, ok = x.get("absent")
+				assert.False(t, ok)
+			}
+		})
+	}
 }
 
-func TestUniqueAttrNames(t *testing.T) {
-	small := []html.Attribute{{Key: "b"}, {Key: "a"}, {Key: "b"}, {Namespace: "xlink", Key: "href"}}
-	assert.Equal(t, []string{"b", "a", "href"}, uniqueAttrNames(small, false))
-	assert.Equal(t, []string{"b", "a"}, uniqueAttrNames(small, true))
-
-	var large []html.Attribute
-	var want []string
-	for i := range smallAttrCount + 5 {
-		k := fmt.Sprintf("k%d", i)
-		large = append(large, html.Attribute{Key: k}, html.Attribute{Key: k})
-		want = append(want, k)
+// An element with tens of thousands of attributes reads, and keeps its
+// translatable attribute.
+func TestManyAttributesOnOneElement(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("<html><body><p")
+	for i := range 50000 {
+		fmt.Fprintf(&b, " a%d=\"v\"", i)
 	}
-	assert.Equal(t, want, uniqueAttrNames(large, true))
+	b.WriteString(` title="Tip">Text</p></body></html>`)
+	readBoth(t, &Config{}, b.String())
 }

@@ -459,85 +459,91 @@ func (rs *ruleSet) properties(tag string, names []string, attr attrFunc) map[str
 // nodeAttr looks up an attribute of a parsed element; the first one of a
 // name wins, as the HTML parser keeps it.
 func nodeAttr(n *html.Node) attrFunc {
-	return attrLookup(n.Attr, true)
+	return newAttrIndex(n.Attr, true).get
 }
 
 // nodeAttrNames returns the names of a parsed element's attributes, each once,
 // in document order.
 func nodeAttrNames(n *html.Node) []string {
-	return uniqueAttrNames(n.Attr, true)
+	return newAttrIndex(n.Attr, true).names()
 }
 
 // tokenAttr looks up an attribute of a start tag; the first one of a name
 // wins.
 func tokenAttr(attrs []html.Attribute) attrFunc {
-	return attrLookup(attrs, false)
-}
-
-// attrLookup looks up an attribute by name; the first one of a name wins.
-// With noNamespace, attributes in a namespace are left out. Past
-// smallAttrCount attributes it indexes them on the first lookup, so asking
-// for every attribute of an element stays linear.
-func attrLookup(attrs []html.Attribute, noNamespace bool) attrFunc {
-	if len(attrs) <= smallAttrCount {
-		return func(name string) (string, bool) {
-			for _, a := range attrs {
-				if a.Key == name && (!noNamespace || a.Namespace == "") {
-					return a.Val, true
-				}
-			}
-			return "", false
-		}
-	}
-	var index map[string]string
-	return func(name string) (string, bool) {
-		if index == nil {
-			index = make(map[string]string, len(attrs))
-			for _, a := range attrs {
-				if noNamespace && a.Namespace != "" {
-					continue
-				}
-				if _, seen := index[a.Key]; !seen {
-					index[a.Key] = a.Val
-				}
-			}
-		}
-		v, ok := index[name]
-		return v, ok
-	}
+	return newAttrIndex(attrs, false).get
 }
 
 // tokenAttrNames returns the names of a start tag's attributes, each once, in
 // document order.
 func tokenAttrNames(attrs []html.Attribute) []string {
-	return uniqueAttrNames(attrs, false)
+	return newAttrIndex(attrs, false).names()
 }
 
-// smallAttrCount is the attribute count up to which uniqueAttrNames scans
-// the names it has kept rather than building a set.
+// smallAttrCount is the attribute count up to which an attrIndex scans the
+// attributes rather than indexing them.
 const smallAttrCount = 16
 
-// uniqueAttrNames returns the attribute names, each once, in document order.
-// With noNamespace, attributes in a namespace are left out.
-func uniqueAttrNames(attrs []html.Attribute, noNamespace bool) []string {
-	names := make([]string, 0, len(attrs))
-	var seen map[string]struct{}
+// attrIndex answers lookups over an element's attributes. Past smallAttrCount
+// attributes it holds an index, so asking for every attribute of an element
+// stays linear in the attribute count.
+type attrIndex struct {
+	attrs       []html.Attribute
+	noNamespace bool
+	// first maps a name to the position of its first attribute; nil while
+	// the element has at most smallAttrCount attributes.
+	first map[string]int
+}
+
+// newAttrIndex indexes attrs. With noNamespace, attributes in a namespace are
+// left out.
+func newAttrIndex(attrs []html.Attribute, noNamespace bool) *attrIndex {
+	x := &attrIndex{attrs: attrs, noNamespace: noNamespace}
 	if len(attrs) > smallAttrCount {
-		seen = make(map[string]struct{}, len(attrs))
-	}
-	for _, a := range attrs {
-		if noNamespace && a.Namespace != "" {
-			continue
-		}
-		if seen != nil {
-			if _, dup := seen[a.Key]; dup {
-				continue
+		x.first = make(map[string]int, len(attrs))
+		for i, a := range attrs {
+			if !x.skip(a) {
+				if _, seen := x.first[a.Key]; !seen {
+					x.first[a.Key] = i
+				}
 			}
-			seen[a.Key] = struct{}{}
-		} else if slices.Contains(names, a.Key) {
-			continue
 		}
-		names = append(names, a.Key)
+	}
+	return x
+}
+
+func (x *attrIndex) skip(a html.Attribute) bool { return x.noNamespace && a.Namespace != "" }
+
+// position returns the position of the first attribute of a name, or -1.
+func (x *attrIndex) position(name string) int {
+	if x.first != nil {
+		if i, ok := x.first[name]; ok {
+			return i
+		}
+		return -1
+	}
+	for i, a := range x.attrs {
+		if a.Key == name && !x.skip(a) {
+			return i
+		}
+	}
+	return -1
+}
+
+func (x *attrIndex) get(name string) (string, bool) {
+	if i := x.position(name); i >= 0 {
+		return x.attrs[i].Val, true
+	}
+	return "", false
+}
+
+// names returns the attribute names, each once, in document order.
+func (x *attrIndex) names() []string {
+	names := make([]string, 0, len(x.attrs))
+	for i, a := range x.attrs {
+		if !x.skip(a) && x.position(a.Key) == i {
+			names = append(names, a.Key)
+		}
 	}
 	return names
 }
