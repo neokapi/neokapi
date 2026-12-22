@@ -393,23 +393,11 @@ func (v *readerVisitor) collectMixedRunContent(parent *html.Node, runStart, runE
 	b := newRunBuilder()
 	spanCounter := 0
 
+	// The walker has extracted the translatable attributes of the run's
+	// elements; this builds the block's content, with each inline element's
+	// tags as codes around its text.
 	for child := runStart; child != nil && child != runEnd; child = child.NextSibling {
-		switch child.Type {
-		case html.TextNode:
-			b.AddText(child.Data)
-		case html.CommentNode:
-			spanCounter++
-			b.AddPh(
-				strconv.Itoa(spanCounter),
-				"code:comment",
-				"html:comment",
-				"<!--"+child.Data+"-->",
-				"", "", model.RunConstraints{},
-			)
-		case html.ElementNode:
-			// Skip extractTranslatableAttributes: the walker already handled it.
-			v.collectFromNode(child, b, &spanCounter, preserveWS, false)
-		}
+		v.collectNode(child, b, &spanCounter, preserveWS, false)
 	}
 
 	runs := b.Runs()
@@ -440,26 +428,53 @@ func (v *readerVisitor) collectMixedRunContent(parent *html.Node, runStart, runE
 // collectFromNode builds Run content from inline children.
 func (v *readerVisitor) collectFromNode(n *html.Node, b *runBuilder, spanCounter *int, preserveWS bool, translateNo bool) {
 	for child := n.FirstChild; child != nil; child = child.NextSibling {
-		switch child.Type {
-		case html.TextNode:
-			b.AddText(child.Data)
+		v.collectNode(child, b, spanCounter, preserveWS, translateNo)
+	}
+}
 
-		case html.CommentNode:
+// collectNode builds Run content from one inline node: text, a comment, or
+// an inline element with its tags as codes around its content.
+func (v *readerVisitor) collectNode(child *html.Node, b *runBuilder, spanCounter *int, preserveWS bool, translateNo bool) {
+	switch child.Type {
+	case html.TextNode:
+		b.AddText(child.Data)
+
+	case html.CommentNode:
+		*spanCounter++
+		id := strconv.Itoa(*spanCounter)
+		b.AddPh(
+			id,
+			"code:comment",
+			"html:comment",
+			"<!--"+child.Data+"-->",
+			"", "", model.RunConstraints{},
+		)
+
+	case html.ElementNode:
+		// Note: translatable attributes on inline children are already
+		// handled by the walker. We only build fragment content here.
+
+		if nonTranslatableElements[child.DataAtom] {
 			*spanCounter++
 			id := strconv.Itoa(*spanCounter)
 			b.AddPh(
 				id,
-				"code:comment",
-				"html:comment",
-				"<!--"+child.Data+"-->",
+				"code:markup",
+				"html:"+child.Data,
+				renderNodeHTML(child),
 				"", "", model.RunConstraints{},
 			)
+			return
+		}
 
-		case html.ElementNode:
-			// Note: translatable attributes on inline children are already
-			// handled by the walker. We only build fragment content here.
+		rules := v.reader.cfg.rules()
+		childTranslateNo := translateNo
+		if excluded, set := rules.exclusion(child.Data, nodeAttr(child)); set {
+			childTranslateNo = excluded
+		}
 
-			if nonTranslatableElements[child.DataAtom] {
+		if rules.inlineNode(child) {
+			if childTranslateNo && !translateNo && !rules.hasIncludedDescendant(child) {
 				*spanCounter++
 				id := strconv.Itoa(*spanCounter)
 				b.AddPh(
@@ -469,75 +484,54 @@ func (v *readerVisitor) collectFromNode(n *html.Node, b *runBuilder, spanCounter
 					renderNodeHTML(child),
 					"", "", model.RunConstraints{},
 				)
-				continue
+				return
 			}
 
-			rules := v.reader.cfg.rules()
-			childTranslateNo := translateNo
-			if excluded, set := rules.exclusion(child.Data, nodeAttr(child)); set {
-				childTranslateNo = excluded
-			}
+			semType := htmlSemanticType(child.Data)
+			subType := "html:" + child.Data
 
-			if rules.inlineNode(child) {
-				if childTranslateNo && !translateNo && !rules.hasIncludedDescendant(child) {
-					*spanCounter++
-					id := strconv.Itoa(*spanCounter)
-					b.AddPh(
-						id,
-						"code:markup",
-						"html:"+child.Data,
-						renderNodeHTML(child),
-						"", "", model.RunConstraints{},
-					)
-					continue
-				}
-
-				semType := htmlSemanticType(child.Data)
-				subType := "html:" + child.Data
-
-				if selfClosingElements[child.DataAtom] {
-					*spanCounter++
-					id := strconv.Itoa(*spanCounter)
-					info := v.reader.vocab.LookupOrFallback(semType)
-					b.AddPh(
-						id,
-						semType,
-						subType,
-						v.reader.renderTag(child),
-						info.Display.Placeholder,
-						info.Equiv,
-						model.RunConstraints{
-							Deletable:   info.Constraints.Deletable,
-							Cloneable:   info.Constraints.Cloneable,
-							Reorderable: info.Constraints.Reorderable,
-						},
-					)
-				} else {
-					*spanCounter++
-					id := strconv.Itoa(*spanCounter)
-					info := v.reader.vocab.LookupOrFallback(semType)
-					b.AddPcOpen(
-						id,
-						semType,
-						subType,
-						v.reader.renderOpenTag(child),
-						info.Display.Open,
-						info.Equiv,
-						model.RunConstraints{
-							Deletable:   info.Constraints.Deletable,
-							Cloneable:   info.Constraints.Cloneable,
-							Reorderable: info.Constraints.Reorderable,
-						},
-					)
-					v.collectFromNode(child, b, spanCounter, preserveWS, childTranslateNo)
-					b.AddPcClose(
-						id,
-						semType,
-						subType,
-						fmt.Sprintf("</%s>", child.Data),
-						info.Equiv,
-					)
-				}
+			if selfClosingElements[child.DataAtom] {
+				*spanCounter++
+				id := strconv.Itoa(*spanCounter)
+				info := v.reader.vocab.LookupOrFallback(semType)
+				b.AddPh(
+					id,
+					semType,
+					subType,
+					v.reader.renderTag(child),
+					info.Display.Placeholder,
+					info.Equiv,
+					model.RunConstraints{
+						Deletable:   info.Constraints.Deletable,
+						Cloneable:   info.Constraints.Cloneable,
+						Reorderable: info.Constraints.Reorderable,
+					},
+				)
+			} else {
+				*spanCounter++
+				id := strconv.Itoa(*spanCounter)
+				info := v.reader.vocab.LookupOrFallback(semType)
+				b.AddPcOpen(
+					id,
+					semType,
+					subType,
+					v.reader.renderOpenTag(child),
+					info.Display.Open,
+					info.Equiv,
+					model.RunConstraints{
+						Deletable:   info.Constraints.Deletable,
+						Cloneable:   info.Constraints.Cloneable,
+						Reorderable: info.Constraints.Reorderable,
+					},
+				)
+				v.collectFromNode(child, b, spanCounter, preserveWS, childTranslateNo)
+				b.AddPcClose(
+					id,
+					semType,
+					subType,
+					fmt.Sprintf("</%s>", child.Data),
+					info.Equiv,
+				)
 			}
 		}
 	}
