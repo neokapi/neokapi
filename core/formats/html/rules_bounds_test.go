@@ -42,12 +42,15 @@ func cachedNames(rs *ruleSet) (tags, attrs []string) {
 // process).
 func TestRuleLookupMemoIgnoresDocumentNames(t *testing.T) {
 	const n = 2000
-	var b strings.Builder
-	b.WriteString("<html><body>")
-	for i := range n {
-		fmt.Fprintf(&b, "<p>Text <x-made%d data-made%d=\"v\">in</x-made%d></p>", i, i, i)
+	madeUp := func(prefix string) string {
+		var b strings.Builder
+		b.WriteString("<html><body>")
+		for i := range n {
+			fmt.Fprintf(&b, "<p title=\"t\">Text <x-%s%d data-%s%d=\"v\">in</x-%s%d></p>", prefix, i, prefix, i, prefix, i)
+		}
+		b.WriteString("</body></html>")
+		return b.String()
 	}
-	b.WriteString("</body></html>")
 
 	recipe := &Config{}
 	require.NoError(t, recipe.ApplyMap(map[string]any{
@@ -57,9 +60,16 @@ func TestRuleLookupMemoIgnoresDocumentNames(t *testing.T) {
 
 	for name, cfg := range map[string]*Config{"defaults": {}, "recipe": recipe} {
 		t.Run(name, func(t *testing.T) {
-			readBoth(t, cfg, b.String())
+			readBoth(t, cfg, madeUp("first"))
 			rs := cfg.rules()
 			tags, attrs := cachedNames(rs)
+
+			// A second document of other made-up names leaves the memo as it was.
+			readBoth(t, cfg, madeUp("second"))
+			tags2, attrs2 := cachedNames(rs)
+			assert.ElementsMatch(t, tags, tags2, "element memo changed")
+			assert.ElementsMatch(t, attrs, attrs2, "attribute memo changed")
+
 			for _, tag := range tags {
 				assert.True(t, cacheable(tag, rs.elements), "memoized element %q", tag)
 			}
