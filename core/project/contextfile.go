@@ -10,10 +10,16 @@ import (
 	"maps"
 	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
+	"time"
 
+	"github.com/bmatcuk/doublestar/v4"
 	"github.com/neokapi/neokapi/core/constraint"
+	"github.com/neokapi/neokapi/core/ignore"
+	"github.com/neokapi/neokapi/core/model"
 	"gopkg.in/yaml.v3"
 )
 
@@ -83,6 +89,10 @@ func (e ContextBlockEntry) rule() constraint.BlockRule {
 
 // Matches reports whether the entry matches the block.
 func (e ContextBlockEntry) Matches(b constraint.BlockRef) bool { return e.rule().Matches(b) }
+
+// Describe names the blocks the entry matches, "nav.*" or
+// "tab_*;androidxml.product=tablet".
+func (e ContextBlockEntry) Describe() string { return e.rule().Describe() }
 
 // contextFileKeys and contextEntryKeys are the keys a context file and a
 // block entry may hold.
@@ -202,21 +212,30 @@ func skipContextDir(name string) bool {
 // The same fsys walk serves a checkout's working tree and the tree of a git
 // commit, so both compute the same governance document.
 func (p *KapiProject) LoadContextFiles(fsys fs.FS) error {
+	return p.loadContextFiles(fsys, nil)
+}
+
+// loadContextFiles is LoadContextFiles. A non-nil disk is the directory fsys
+// reads, and lets the walk reuse what an earlier load in this process saw in
+// a folder that has not changed since (scanContextDir).
+func (p *KapiProject) loadContextFiles(fsys fs.FS, disk *diskRoot) error {
 	if p == nil {
 		return nil
 	}
 	found := map[string][]byte{}
+	tried := map[string]bool{}
 	read := func(name string) {
-		if _, ok := found[name]; ok {
+		if tried[name] {
 			return
 		}
+		tried[name] = true
 		data, err := fs.ReadFile(fsys, name)
 		if err == nil {
 			found[name] = data
 		}
 	}
-	walked := map[string]bool{}
-	for _, dir := range p.contentDirs() {
+	dirs := p.contentDirs()
+	for _, dir := range dirs {
 		// The folders on the way to the item's directory.
 		for d := dir.prefix; ; d = path.Dir(d) {
 			read(FolderContextFile(d))
@@ -226,27 +245,15 @@ func (p *KapiProject) LoadContextFiles(fsys fs.FS) error {
 		}
 		if dir.literal != "" {
 			read(ContextFileFor(dir.literal))
-			continue
 		}
-		if walked[dir.prefix] {
-			continue
+	}
+	prune := p.contentPruned(disk)
+	for _, w := range contextWalks(dirs) {
+		for _, name := range heldWalk(disk, w, func() []string {
+			return walkContextDirs(fsys, disk, w.prefix, w.depth, prune)
+		}) {
+			read(name)
 		}
-		walked[dir.prefix] = true
-		_ = fs.WalkDir(fsys, dir.prefix, func(name string, d fs.DirEntry, err error) error {
-			if err != nil {
-				return nil //nolint:nilerr // an unreadable entry holds no context file
-			}
-			if d.IsDir() {
-				if name != dir.prefix && skipContextDir(d.Name()) {
-					return fs.SkipDir
-				}
-				return nil
-			}
-			if IsContextFileName(d.Name()) {
-				read(name)
-			}
-			return nil
-		})
 	}
 	files := make(map[string]*ContextFile, len(found))
 	for _, name := range slices.Sorted(maps.Keys(found)) {
@@ -281,14 +288,324 @@ func (p *KapiProject) LoadContextFilesAt(dir string) error {
 		return nil //nolint:nilerr // a project directory that cannot be read holds no context file
 	}
 	defer r.Close()
-	return p.LoadContextFiles(r.FS())
+	disk := &diskRoot{path: dir, root: r}
+	if abs, err := filepath.Abs(dir); err == nil {
+		disk.path = abs
+	}
+	return p.loadContextFiles(r.FS(), disk)
+}
+
+// diskRoot is a project directory on disk: its absolute path, which keys the
+// discovery caches and the ignore rules, and the os.Root every listing goes
+// through.
+type diskRoot struct {
+	path string
+	root *os.Root
+}
+
+// walkContextDirs returns the context files in dir and in the folders below
+// it, down to depth folders (any number when depth is negative), sorted. A
+// walk of a directory on disk lists several folders
+// at once, which is most of a cold walk's time on a large tree.
+func walkContextDirs(fsys fs.FS, disk *diskRoot, dir string, depth int, prune func(string) bool) []string {
+	type level struct {
+		dir  string
+		left int
+	}
+	if disk == nil {
+		var out []string
+		pending := []level{{dir, depth}}
+		for len(pending) > 0 {
+			d := pending[len(pending)-1]
+			pending = pending[:len(pending)-1]
+			sub, ctx := scanContextDir(fsys, disk, d.dir)
+			out = append(out, ctx...)
+			if d.left != 0 {
+				for _, s := range sub {
+					if !prune(s) {
+						pending = append(pending, level{s, d.left - 1})
+					}
+				}
+			}
+		}
+		slices.Sort(out)
+		return out
+	}
+	var (
+		mu  sync.Mutex
+		out []string
+		wg  sync.WaitGroup
+		sem = make(chan struct{}, 16)
+	)
+	var visit func(d string, left int)
+	visit = func(d string, left int) {
+		defer wg.Done()
+		sem <- struct{}{}
+		sub, ctx := scanContextDir(fsys, disk, d)
+		<-sem
+		if len(ctx) > 0 {
+			mu.Lock()
+			out = append(out, ctx...)
+			mu.Unlock()
+		}
+		if left == 0 {
+			return
+		}
+		for _, s := range sub {
+			if !prune(s) {
+				wg.Add(1)
+				go visit(s, left-1)
+			}
+		}
+	}
+	wg.Add(1)
+	visit(dir, depth)
+	wg.Wait()
+	slices.Sort(out)
+	return out
+}
+
+// scanKey keys scannedDirs: a project directory and a folder in it.
+type scanKey struct{ root, dir string }
+
+// listRootDir lists a folder through r.
+func listRootDir(r *os.Root, dir string) ([]fs.DirEntry, error) {
+	f, err := r.Open(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return f.ReadDir(-1)
+}
+
+// scannedDir is what one folder holds for discovery: its folders to descend
+// into and its context files, as of its modification time.
+type scannedDir struct {
+	mod  time.Time
+	dirs []string
+	ctx  []string
+}
+
+// scannedDirs caches scannedDir per folder, keyed by the project directory
+// and the folder, for the life of the process. A folder's modification time
+// moves when an entry is added to it, removed or renamed, so an entry whose
+// time still matches lists what the folder holds. A context file's content
+// is read on every load.
+var scannedDirs sync.Map
+
+// scanContextDir returns the folders below dir to descend into and the
+// context files in it, project-relative. Hidden folders and node_modules are
+// not descended into. On disk, a folder unchanged since the last scan in this
+// process is answered from scannedDirs with one stat. The listing follows no
+// link: a linked folder is not a folder entry.
+func scanContextDir(fsys fs.FS, disk *diskRoot, dir string) (dirs, ctx []string) {
+	var key scanKey
+	var mod time.Time
+	var entries []fs.DirEntry
+	var err error
+	if disk != nil {
+		key = scanKey{root: disk.path, dir: dir}
+		info, serr := disk.root.Lstat(dir)
+		if serr != nil || !info.IsDir() {
+			return nil, nil
+		}
+		mod = info.ModTime()
+		if v, ok := scannedDirs.Load(key); ok {
+			if s := v.(scannedDir); s.mod.Equal(mod) {
+				return s.dirs, s.ctx
+			}
+		}
+		entries, err = listRootDir(disk.root, dir)
+	} else {
+		entries, err = fs.ReadDir(fsys, dir)
+	}
+	if err != nil {
+		return nil, nil
+	}
+	for _, e := range entries {
+		name := path.Join(dir, e.Name())
+		switch {
+		case e.IsDir():
+			if !skipContextDir(e.Name()) {
+				dirs = append(dirs, name)
+			}
+		case IsContextFileName(e.Name()):
+			ctx = append(ctx, name)
+		}
+	}
+	if disk != nil {
+		scannedDirs.Store(key, scannedDir{mod: mod, dirs: dirs, ctx: ctx})
+	}
+	return dirs, ctx
 }
 
 // contentDir is where one content item's files are: the fixed directory of
-// its pattern, and the file itself when the pattern names one file.
+// its pattern, and the file itself when the pattern names one file. depth is
+// how many folders below prefix a matching file can sit, or -1 for any
+// number (a `**` in the pattern's folders).
 type contentDir struct {
 	prefix  string
 	literal string
+	depth   int
+}
+
+// discoveryHolds counts the holds HoldContextDiscovery has given out and
+// not released; heldWalks keeps each walk's result while one is held.
+var (
+	discoveryMu    sync.Mutex
+	discoveryHolds int
+	heldWalks      = map[walkKey][]string{}
+)
+
+// HoldContextDiscovery keeps the folder listing context-file discovery reads
+// until the returned release is called: every recipe load in between finds
+// the context files the first one found, and reads each file's content
+// again. One command loads its recipe several times; it holds discovery for
+// its own run so the folders are listed once. A context file added or
+// removed while any hold is out is seen by the first load after the last
+// release. Release is safe to call more than once.
+func HoldContextDiscovery() (release func()) {
+	discoveryMu.Lock()
+	discoveryHolds++
+	discoveryMu.Unlock()
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			discoveryMu.Lock()
+			defer discoveryMu.Unlock()
+			discoveryHolds--
+			if discoveryHolds == 0 {
+				clear(heldWalks)
+			}
+		})
+	}
+}
+
+// walkKey keys heldWalks: a project directory and one walk in it.
+type walkKey struct {
+	root, prefix string
+	depth        int
+}
+
+// heldWalk answers walk w from heldWalks while discovery is held, and runs
+// walk otherwise. A project directory not on disk (no disk) is always
+// walked.
+func heldWalk(disk *diskRoot, w contentDir, walk func() []string) []string {
+	if disk == nil {
+		return walk()
+	}
+	key := walkKey{root: disk.path, prefix: w.prefix, depth: w.depth}
+	discoveryMu.Lock()
+	held := discoveryHolds > 0
+	files, ok := heldWalks[key]
+	discoveryMu.Unlock()
+	if ok {
+		return files
+	}
+	files = walk()
+	if held {
+		discoveryMu.Lock()
+		if discoveryHolds > 0 {
+			heldWalks[key] = files
+		}
+		discoveryMu.Unlock()
+	}
+	return files
+}
+
+// contentPruned returns whether discovery skips a folder, the way content
+// resolution does: a folder an `exclude:` entry ending in `/**` names, and,
+// with a project directory on disk, one the ignore rules match.
+// No content file sits below either, so no context file there applies.
+func (p *KapiProject) contentPruned(disk *diskRoot) func(string) bool {
+	var excl []string
+	for _, exc := range p.Defaults.Exclude {
+		if prefix, ok := strings.CutSuffix(exc, "/**"); ok && prefix != "" {
+			excl = append(excl, prefix)
+		}
+	}
+	var ig *ignore.Matcher
+	if disk != nil {
+		ig = ignore.ForProjectDir(disk.path)
+	}
+	return func(rel string) bool {
+		if ig != nil && ig.Match(rel, true) {
+			return true
+		}
+		return slices.ContainsFunc(excl, func(e string) bool {
+			ok, _ := doublestar.Match(e, rel)
+			return ok
+		})
+	}
+}
+
+// contextWalks returns the folder walks that cover every content directory
+// once: a walk to any depth covers each walk inside its folder, and of two
+// bounded walks from one folder the deeper covers the other.
+func contextWalks(dirs []contentDir) []contentDir {
+	var deep, bounded []contentDir
+	for _, d := range dirs {
+		switch {
+		case d.literal != "":
+		case d.depth < 0:
+			deep = append(deep, d)
+		default:
+			bounded = append(bounded, d)
+		}
+	}
+	inside := func(prefix, root string) bool {
+		return root == "." || prefix == root || strings.HasPrefix(prefix, root+"/")
+	}
+	slices.SortFunc(deep, func(a, b contentDir) int { return strings.Compare(a.prefix, b.prefix) })
+	var out []contentDir
+	for _, d := range deep {
+		if !slices.ContainsFunc(out, func(k contentDir) bool { return inside(d.prefix, k.prefix) }) {
+			out = append(out, d)
+		}
+	}
+	walks := len(out)
+	deepest := map[string]int{}
+	for _, d := range bounded {
+		if slices.ContainsFunc(out[:walks], func(k contentDir) bool { return inside(d.prefix, k.prefix) }) {
+			continue
+		}
+		if cur, ok := deepest[d.prefix]; !ok || d.depth > cur {
+			deepest[d.prefix] = d.depth
+		}
+	}
+	for _, prefix := range slices.Sorted(maps.Keys(deepest)) {
+		out = append(out, contentDir{prefix: prefix, depth: deepest[prefix]})
+	}
+	return out
+}
+
+// maxBraceExpansions bounds how many patterns one pattern's braces expand to
+// for discovery. Past it, the pattern is walked from its fixed prefix to any
+// depth.
+const maxBraceExpansions = 256
+
+// patternDir returns where the files one brace-free pattern matches sit: the
+// folder of its fixed prefix, and how many folders below it (-1 for any).
+func patternDir(pattern string) contentDir {
+	fixed := GlobFixedPrefix(pattern)
+	d := contentDir{depth: -1}
+	if strings.HasSuffix(fixed, "/") || fixed == "" {
+		d.prefix = cleanRel(fixed)
+	} else {
+		// The wildcard sits inside the last fixed segment (`ui/en*.json`).
+		d.prefix = path.Dir(cleanRel(fixed))
+	}
+	if d.prefix == "" {
+		d.prefix = "."
+	}
+	rest := strings.TrimPrefix(pattern, d.prefix+"/")
+	if d.prefix == "." {
+		rest = pattern
+	}
+	if !strings.Contains(rest, "**") {
+		d.depth = strings.Count(rest, "/")
+	}
+	return d
 }
 
 // contentDirs returns the directories the recipe's content items read files
@@ -303,21 +620,21 @@ func (p *KapiProject) contentDirs() []contentDir {
 				continue
 			}
 			pattern := cleanRel(raw)
-			var d contentDir
-			switch fixed := GlobFixedPrefix(pattern); {
-			case !strings.ContainsAny(pattern, "*?[{"):
+			if !strings.ContainsAny(pattern, "*?[{") {
 				// A pattern with no wildcard names one file.
-				d = contentDir{prefix: path.Dir(pattern), literal: pattern}
-			case strings.HasSuffix(fixed, "/") || fixed == "":
-				d.prefix = cleanRel(fixed)
-			default:
-				// The wildcard sits inside the last fixed segment (`ui/en*.json`).
-				d.prefix = path.Dir(cleanRel(fixed))
+				out = append(out, contentDir{prefix: path.Dir(pattern), literal: pattern})
+				continue
 			}
-			if d.prefix == "" {
-				d.prefix = "."
+			expanded := expandBraces(pattern)
+			if len(expanded) > maxBraceExpansions {
+				d := patternDir(pattern)
+				d.depth = -1
+				out = append(out, d)
+				continue
 			}
-			out = append(out, d)
+			for _, e := range expanded {
+				out = append(out, patternDir(e))
+			}
 		}
 	}
 	return out
@@ -328,9 +645,18 @@ func (p *KapiProject) contentDirs() []contentDir {
 // axis the recipe declares and is legal for it, a slot fact is well formed,
 // and each block entry names the blocks it matches and states something.
 func (p *KapiProject) validateContextFiles() error {
-	if len(p.ContextFiles) == 0 {
-		return nil
+	for _, name := range slices.Sorted(maps.Keys(p.ContextFiles)) {
+		if err := p.ValidateContextFile(name, p.ContextFiles[name]); err != nil {
+			return err
+		}
 	}
+	return nil
+}
+
+// ValidateContextFile checks one context file, name its project-relative
+// path, against the recipe, as loading the project does for the files it
+// reads (validateContextFiles).
+func (p *KapiProject) ValidateContextFile(name string, cf *ContextFile) error {
 	declared := p.DeclaredAxisNames()
 	space := p.AxisSpace()
 	checkPoint := func(at, channel string, coords map[string]string) error {
@@ -356,41 +682,38 @@ func (p *KapiProject) validateContextFiles() error {
 		}
 		return nil
 	}
-	for _, name := range slices.Sorted(maps.Keys(p.ContextFiles)) {
-		cf := p.ContextFiles[name]
-		if err := checkPoint(name+": ", cf.Channel, cf.Coordinates); err != nil {
+	if err := checkPoint(name+": ", cf.Channel, cf.Coordinates); err != nil {
+		return err
+	}
+	if err := cf.Slot.Validate(name); err != nil {
+		return err
+	}
+	for i, e := range cf.Blocks {
+		at := fmt.Sprintf("%s: blocks[%d]", name, i)
+		if len(e.Keys) == 0 && len(e.Signals) == 0 {
+			return fmt.Errorf("%s: name the blocks the entry describes, by `keys:` such as `nav.*` or by `signals:` such as `androidxml.product: tablet`", at)
+		}
+		for k, g := range e.Keys {
+			if strings.TrimSpace(g) == "" {
+				return fmt.Errorf("%s.keys[%d]: an empty glob matches no key", at, k)
+			}
+		}
+		for _, sig := range slices.Sorted(maps.Keys(e.Signals)) {
+			if strings.TrimSpace(sig) == "" {
+				return fmt.Errorf("%s.signals: a signal needs the name of the property it reads", at)
+			}
+			if strings.TrimSpace(e.Signals[sig]) == "" {
+				return fmt.Errorf("%s.signals.%s: an empty glob matches no value", at, sig)
+			}
+		}
+		if e.Channel == "" && len(e.Coordinates) == 0 && e.Slot.IsZero() {
+			return fmt.Errorf("%s: state a fact for the matching blocks (kind, max_chars, max_lines, note or translate), or place them with `channel:` or `coordinates:`", at)
+		}
+		if err := checkPoint(at+".", e.Channel, e.Coordinates); err != nil {
 			return err
 		}
-		if err := cf.Slot.Validate(name); err != nil {
+		if err := e.Slot.Validate(at); err != nil {
 			return err
-		}
-		for i, e := range cf.Blocks {
-			at := fmt.Sprintf("%s: blocks[%d]", name, i)
-			if len(e.Keys) == 0 && len(e.Signals) == 0 {
-				return fmt.Errorf("%s: name the blocks the entry describes, by `keys:` such as `nav.*` or by `signals:` such as `androidxml.product: tablet`", at)
-			}
-			for k, g := range e.Keys {
-				if strings.TrimSpace(g) == "" {
-					return fmt.Errorf("%s.keys[%d]: an empty glob matches no key", at, k)
-				}
-			}
-			for _, sig := range slices.Sorted(maps.Keys(e.Signals)) {
-				if strings.TrimSpace(sig) == "" {
-					return fmt.Errorf("%s.signals: a signal needs the name of the property it reads", at)
-				}
-				if strings.TrimSpace(e.Signals[sig]) == "" {
-					return fmt.Errorf("%s.signals.%s: an empty glob matches no value", at, sig)
-				}
-			}
-			if e.Channel == "" && len(e.Coordinates) == 0 && e.Slot.IsZero() {
-				return fmt.Errorf("%s: state a fact for the matching blocks (kind, max_chars, max_lines, note or translate), or place them with `channel:` or `coordinates:`", at)
-			}
-			if err := checkPoint(at+".", e.Channel, e.Coordinates); err != nil {
-				return err
-			}
-			if err := e.Slot.Validate(at); err != nil {
-				return err
-			}
 		}
 	}
 	return nil
@@ -478,6 +801,43 @@ func (p *KapiProject) ContextFactsFor(rel string) ContextFileFacts {
 	}
 	out.Slot = constraint.Slot{Kind: c.Kind, MaxChars: c.MaxChars, MaxLines: c.MaxLines, Note: c.Note, Translate: c.Translate}
 	return out
+}
+
+// Translates reports whether the block b of the file at rel (a
+// project-relative path) is text to translate, as far as the context files
+// say: false when the narrowest scope that sets `translate` sets it false.
+// A block entry of the file's own context file is narrower than the file, and
+// the file narrower than its folders.
+func (p *KapiProject) Translates(rel string, b constraint.BlockRef) bool {
+	var t *bool
+	for _, l := range p.contextChain(rel) {
+		if l.file.Translate != nil {
+			t = l.file.Translate
+		}
+		if path.Base(l.name) == ContextFileName {
+			continue
+		}
+		for _, e := range l.file.Blocks {
+			if e.Translate != nil && e.Matches(b) {
+				t = e.Translate
+			}
+		}
+	}
+	return t == nil || *t
+}
+
+// KeepAsWritten marks b not translatable when the context files of the file
+// at rel say `translate: false` for it, the way a format marks text that is
+// not the translator's. Every consumer that reads Block.Translatable (the
+// translate tools, quality checks, coverage, status and convergence) then
+// leaves the block as written. A block the format already marks stays marked.
+func (p *KapiProject) KeepAsWritten(rel string, b *model.Block) {
+	if p == nil || b == nil || !b.Translatable || len(p.ContextFiles) == 0 {
+		return
+	}
+	if !p.Translates(rel, constraint.BlockOf(b)) {
+		b.Translatable = false
+	}
 }
 
 // ContextFilesDigest is a digest of the context files the project holds, for

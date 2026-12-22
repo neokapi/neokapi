@@ -309,9 +309,13 @@ func (a *App) openParseCache(root string) (func(), error) {
 	}
 	c.producer = memoProducer(a.formatProducer)
 	a.docCache = c
+	// The recipes keepAsWritten holds live as long as the cache: one command's
+	// reads, so a long-lived App reads an edited context file on its next run.
+	a.keptRecipes.Clear()
 	return func() {
 		c.Close()
 		a.docCache = nil
+		a.keptRecipes.Clear()
 	}, nil
 }
 

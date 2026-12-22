@@ -191,6 +191,58 @@ type ContextLimits struct {
 	Limit *constraint.Limit `json:"limit,omitempty"`
 	// From names the recipe keys the constraint came from, coarsest first.
 	From []string `json:"from"`
+	// Blocks are the facts the file's context file states for some of its
+	// blocks, one per block entry, in the order the file writes them.
+	Blocks []ContextBlockFacts `json:"blocks,omitempty"`
+}
+
+// ContextBlockFacts is what one block entry of a file's context file states
+// for the blocks it matches.
+type ContextBlockFacts struct {
+	// Match names the blocks: key globs, then signals ("nav.*",
+	// "tab_*;androidxml.product=tablet").
+	Match string `json:"match"`
+	// Slot is the entry's slot facts.
+	Slot constraint.Slot `json:"slot,omitzero"`
+	// Channel and Coordinates are where the entry places the blocks.
+	Channel     string            `json:"channel,omitempty"`
+	Coordinates map[string]string `json:"coordinates,omitempty"`
+	// From is the entry, "<context file>: blocks[i]".
+	From string `json:"from"`
+}
+
+// line renders what the entry states, "element: tab, at most 12
+// characters; placed at app/mobile".
+func (f ContextBlockFacts) line() string {
+	parts := slotFactsText(f.Slot)
+	if f.Channel != "" {
+		parts = append(parts, "placed at "+f.Channel)
+	}
+	for _, axis := range slices.Sorted(maps.Keys(f.Coordinates)) {
+		parts = append(parts, axis+": "+f.Coordinates[axis])
+	}
+	return strings.Join(parts, "; ")
+}
+
+// slotFactsText renders the facts a context file states for a slot.
+func slotFactsText(s constraint.Slot) []string {
+	var parts []string
+	if s.Kind != "" {
+		parts = append(parts, "element: "+s.Kind)
+	}
+	if s.MaxChars > 0 {
+		parts = append(parts, fmt.Sprintf("at most %d characters", s.MaxChars))
+	}
+	if s.MaxLines > 0 {
+		parts = append(parts, fmt.Sprintf("at most %d %s", s.MaxLines, map[bool]string{true: "line", false: "lines"}[s.MaxLines == 1]))
+	}
+	if s.Translate != nil && !*s.Translate {
+		parts = append(parts, "kept as written, not translated")
+	}
+	if s.Note != "" {
+		parts = append(parts, "note for the translator: "+s.Note)
+	}
+	return parts
 }
 
 // line renders the limits as the one line the text answer shows.
@@ -200,6 +252,19 @@ func (l *ContextLimits) line() string {
 		limit = *l.Limit
 	}
 	out := limit.Describe()
+	var extra []string
+	if limit.Untranslated {
+		extra = append(extra, "kept as written, not translated")
+	}
+	if limit.Note != "" {
+		extra = append(extra, "note for the translator: "+limit.Note)
+	}
+	for _, e := range extra {
+		if out != "" {
+			out += "; "
+		}
+		out += e
+	}
 	if limit.Guide == nil {
 		lang := ""
 		if l.Limit != nil {
@@ -851,8 +916,9 @@ func ResolveContextAt(_ context.Context, src ContextPointSources, req ContextPoi
 		// Nothing resolved, but the answer still names what was addressed.
 		res.Point.Profile = req.Profile
 	}
-	if src.Governance != nil && !src.Governance.Constraints.IsZero() {
-		res.Limits = &ContextLimits{Declared: src.Governance.Constraints, From: src.Governance.ConstraintFields}
+	blocks := contextBlockFacts(src, req)
+	if src.Governance != nil && (!src.Governance.Constraints.IsZero() || len(blocks) > 0) {
+		res.Limits = &ContextLimits{Declared: src.Governance.Constraints, From: src.Governance.ConstraintFields, Blocks: blocks}
 		if req.Locale != "" {
 			l := src.Governance.Constraints.For(string(req.Locale))
 			res.Limits.Limit = &l
@@ -1133,7 +1199,15 @@ func (r *ContextAnswer) FormatText(w io.Writer) error {
 	}
 
 	if r.Limits != nil {
-		fmt.Fprintf(w, "\nLimits: %s\n", r.Limits.line())
+		if line := r.Limits.line(); line != "" {
+			fmt.Fprintf(w, "\nLimits: %s\n", line)
+		}
+		if len(r.Limits.Blocks) > 0 {
+			fmt.Fprintln(w, "\nFor some blocks of this file:")
+			for _, b := range r.Limits.Blocks {
+				fmt.Fprintf(w, "- %s: %s (%s)\n", b.Match, b.line(), b.From)
+			}
+		}
 	}
 
 	if len(r.Rules) > 0 {
@@ -1405,4 +1479,25 @@ func capitalSentence(s string) string {
 func recordNote(r contextop.Record) string {
 	note, _ := r.Said()
 	return note
+}
+
+// contextBlockFacts lists what the block entries of the point's file state,
+// for the file's own content. A point for its comments has none.
+func contextBlockFacts(src ContextPointSources, req ContextPointRequest) []ContextBlockFacts {
+	if src.Recipe == nil || src.Path == "" || src.Governance == nil || req.Comments {
+		return nil
+	}
+	name := project.ContextFileFor(filepath.ToSlash(src.Path))
+	cf := src.Recipe.ContextFiles[name]
+	if cf == nil {
+		return nil
+	}
+	out := make([]ContextBlockFacts, 0, len(cf.Blocks))
+	for i, e := range cf.Blocks {
+		out = append(out, ContextBlockFacts{
+			Match: e.Describe(), Slot: e.Slot, Channel: e.Channel, Coordinates: e.Coordinates,
+			From: fmt.Sprintf("%s: blocks[%d]", name, i),
+		})
+	}
+	return out
 }

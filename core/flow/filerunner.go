@@ -644,6 +644,7 @@ func (r *FileRunner) cachedFileWrite(ctx context.Context, flowName string, tools
 		feed: func(fctx context.Context, inCh chan<- *model.Part, errOut *error) {
 			*errOut = replay(fctx, inCh)
 		},
+		source: inputPath,
 	}
 	return r.runPipelineToWriter(ctx, flowName, tools, feed, outputPath, targetLang, writer, skel, "", nil, out)
 }
@@ -813,7 +814,7 @@ func (r *FileRunner) RunFileToStore(ctx context.Context, flowName string, tools 
 	// Falls back to the live read when no cache is configured.
 	if doc, err := r.cachedSource(ctx, reader, inputPath, targetLang, false); err == nil { // process-only → record lean (no skeleton)
 		defer doc.Close()
-		return r.runProcessOnly(ctx, flowName, tools, targetLang, r.tracedReplay(doc.Feed))
+		return r.runProcessOnly(ctx, flowName, tools, targetLang, r.seededFeed(inputPath, r.tracedReplay(doc.Feed)))
 	} else if !errors.Is(err, errCacheUnavailable) {
 		return err
 	}
@@ -827,13 +828,51 @@ func (r *FileRunner) RunFileToStore(ctx context.Context, flowName string, tools 
 	if err != nil {
 		return err
 	}
-	return r.runProcessOnly(ctx, flowName, tools, targetLang, sliceFeed(parts))
+	return r.runProcessOnly(ctx, flowName, tools, targetLang, r.seededFeed(inputPath, sliceFeed(parts)))
 }
 
 // runProcessOnly builds the flow (with the implicit commit-targets step), runs
 // the executor against the persistent store, and feeds it from `feed` (a cache
 // replay or a buffered slice) while draining the output. It is a process-only run
 // that commits `targets/<locale>` overlays and writes no file. `feed` closes inCh.
+// seededFeed applies SeedBlockState to each block feed yields, under
+// sourcePath, before the first tool sees it: the process-only twin of the
+// relay in runExecuteWrite. Without a hook it returns feed.
+func (r *FileRunner) seededFeed(sourcePath string, feed func(context.Context, chan<- *model.Part) error) func(context.Context, chan<- *model.Part) error {
+	seed := r.cfg.SeedBlockState
+	if seed == nil {
+		return feed
+	}
+	return func(ctx context.Context, out chan<- *model.Part) error {
+		defer close(out)
+		mid := make(chan *model.Part, cap(out))
+		errc := make(chan error, 1)
+		go func() {
+			defer func() {
+				if rec := recover(); rec != nil {
+					errc <- fmt.Errorf("panicked: %v\n%s", rec, debug.Stack())
+				}
+			}()
+			errc <- feed(ctx, mid) // feed closes mid
+		}()
+		for p := range mid {
+			if p != nil && p.Type == model.PartBlock {
+				if b, ok := p.Resource.(*model.Block); ok && b != nil {
+					seed(sourcePath, b)
+				}
+			}
+			select {
+			case out <- p:
+			case <-ctx.Done():
+				for range mid { //nolint:revive // drain so the feed finishes
+				}
+				return <-errc
+			}
+		}
+		return <-errc
+	}
+}
+
 func (r *FileRunner) runProcessOnly(ctx context.Context, flowName string, tools []tool.Tool, targetLang string, feed func(context.Context, chan<- *model.Part) error) error {
 	fb := NewFlow(flowName)
 	for _, t := range tools {
@@ -1051,6 +1090,9 @@ type partFeed struct {
 	feed    func(feedCtx context.Context, inCh chan<- *model.Part, errOut *error)
 	release func()
 	once    sync.Once
+	// source is the file the parts were read from, for SeedBlockState when
+	// the write path hands the writer no source path (a cached replay).
+	source string
 }
 
 // Feed streams the Parts into inCh and closes it.
@@ -1272,6 +1314,10 @@ func (r *FileRunner) runExecuteWrite(ctx context.Context, flowName string, tools
 	// The same relay shows each block to the caller following the document
 	// (DocumentRun.Enter) as it leaves the reader, before any tool sees it.
 	feedCh := inCh
+	seedPath := sourcePath
+	if seedPath == "" {
+		seedPath = feed.source
+	}
 	seedDone := make(chan struct{})
 	if r.cfg.SeedBlockState != nil || doc.following() {
 		seeded := make(chan *model.Part, cap(inCh))
@@ -1283,7 +1329,7 @@ func (r *FileRunner) runExecuteWrite(ctx context.Context, flowName string, tools
 				if p != nil && p.Type == model.PartBlock {
 					if b, ok := p.Resource.(*model.Block); ok && b != nil {
 						if r.cfg.SeedBlockState != nil {
-							r.cfg.SeedBlockState(sourcePath, b)
+							r.cfg.SeedBlockState(seedPath, b)
 						}
 						doc.enter(b)
 					}

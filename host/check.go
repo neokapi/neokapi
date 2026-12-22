@@ -233,6 +233,9 @@ func renderFindingsTable(w io.Writer, diags []check.Diagnostic) {
 func (a *App) RunCheck(cmd Command, args []string) error {
 	prog := a.StartProgress(cmd, "reading the project")
 	defer prog.Done()
+	// One command lists the folders for context files once, however many
+	// times it loads the recipe.
+	defer project.HoldContextDiscovery()()
 	if ship, _ := cmd.Flags().GetBool("ship"); ship {
 		return a.runShipCheck(cmd, args)
 	}
@@ -334,7 +337,7 @@ func (a *App) applyProjectSourceLang(cmd Command) {
 	if err != nil || path == "" {
 		return
 	}
-	proj, err := project.LoadWithOptions(path, project.LoadOptions{SkipRequiresCheck: true})
+	proj, err := project.LoadWithOptions(path, project.LoadOptions{SkipRequiresCheck: true, SkipContextFiles: true})
 	if err != nil {
 		return
 	}

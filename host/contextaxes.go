@@ -98,7 +98,8 @@ func recipeAxes(path string) (axis.Space, bool) {
 		}
 	}
 	e := recipeAxesEntry{mod: info.ModTime(), size: info.Size()}
-	if proj, lerr := project.Load(path); lerr == nil {
+	// The axes are the recipe's own declarations: no context file adds one.
+	if proj, lerr := project.LoadWithOptions(path, project.LoadOptions{SkipContextFiles: true}); lerr == nil {
 		e.space, e.ok = proj.AxisSpace(), true
 	}
 	recipeAxesCache.Store(path, e)

@@ -2054,6 +2054,16 @@ func (a *App) readBlocks(ctx context.Context, path, sourceLang string) ([]*model
 // readBlocksValidated, so every caller that does not opt into Reader
 // Validation-Mode keeps the byte-identical lenient behavior.
 func (a *App) readBlocksAs(ctx context.Context, root, path, fmtName string, cfg map[string]any, sourceLang string) ([]*model.Block, error) {
+	blocks, err := a.readBlocksAsRead(ctx, root, path, fmtName, cfg, sourceLang)
+	if err == nil {
+		a.keepAsWritten(root, path, blocks)
+	}
+	return blocks, err
+}
+
+// readBlocksAsRead is readBlocksAs before the context files' `translate:
+// false` is applied.
+func (a *App) readBlocksAsRead(ctx context.Context, root, path, fmtName string, cfg map[string]any, sourceLang string) ([]*model.Block, error) {
 	// The plugin the format comes from, for the evaluation record of the check
 	// or gate run reading under ctx. A cached read reached it too.
 	a.recordFormatPlugin(ctx, path, fmtName)

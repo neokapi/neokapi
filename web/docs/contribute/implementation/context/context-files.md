@@ -64,11 +64,32 @@ project directory. For each content item it reads:
   `src/.kapictx.yaml`, `src/locales/.kapictx.yaml` and
   `src/locales/en/.kapictx.yaml`);
 - for a literal path, the file's own `<file>.kapictx.yaml`;
-- for a glob, every context file below the fixed prefix, skipping hidden
-  directories and `node_modules`.
+- for a glob, every context file in the folders a matching file can sit in.
 
-The walk is bounded by the content directories, so a project whose content
-sits in a few folders reads only those. `LoadWithOptions`, `Edit`,
+`contentDirs` expands a pattern's braces (`expandBraces`, the expander glob
+resolution uses) and gives each alternative its fixed folder and a depth: the
+number of folders below it a match can sit, or any number when the folders
+hold a `**` (`*/*.yaml` walks the root and one level, `*.md` the root alone).
+`contextWalks` drops a walk inside a deeper one. The walk skips hidden
+folders, `node_modules`, folders the ignore rules match
+(`ignore.ForProjectDir`) and folders an `exclude:` entry ending in `/**`
+names, the same folders content resolution prunes.
+
+The walk lists folders with `os.ReadDir`, up to 16 at once, and keeps each
+folder's listing in a process-wide cache keyed by the project directory and
+folder and checked against the folder's modification time, so a later load
+stats each folder rather than listing it. `HoldContextDiscovery` goes further
+for one command: while a hold is out, a load reuses the walks the first one
+made and reads only the files. `RunCheck` and `RunStatus` hold it for their
+run, and a load after the last release lists the folders again. Loads that
+need only the recipe's own declarations (`recipeAxes`, the terms-store
+lookup, the source language) pass `LoadOptions.SkipContextFiles`.
+
+On this repository's own recipe a cold discovery takes about 50 ms, and
+`kapi check` of three files about 0.07 s more than a build without them;
+`kapi status` and a whole-project check show no measurable difference.
+
+`LoadWithOptions`, `Edit`,
 `EditDocument` and `host/venue/project.LoadRecipe` call `LoadContextFilesAt`,
 which opens the directory with `os.OpenRoot` so a symbolic link cannot lead
 the read out of the project.
@@ -150,3 +171,41 @@ edit does.
   never read.
 - `context.block-entry-unmatched`: a block entry that matched no block of
   its file in this run.
+
+A context file the walk finds outside discovery is parsed and validated
+(`strayContextFile`: `ParseContextFile`, then `ValidateContextFile` against
+the recipe) before it is reported unused. One that fails is reported as
+`context.file-invalid`, with the file and the parser's or validator's
+message, and that rule fails the check. A malformed file inside discovery
+fails the project load instead.
+
+## Kept as written {#kept-as-written}
+
+`translate: false` reaches the block as `Translatable = false`, where a
+format's own classification would put it, so every consumer that already
+skips a non-translatable block skips it too:
+
+- `KapiProject.KeepAsWritten(rel, block)` applies the narrowest `translate`
+  (`Translates`): block entries of the file's own context file over the file's
+  context file over its folders.
+- The flow runner calls the `FileRunnerConfig.SeedBlockState` hook for each
+  block as it leaves the reader, the cached-parse path included
+  (`seededFeed`), and `host` sets the hook to `keepAsWrittenHook`.
+- `App.readBlocksAs`, the read behind status, coverage, check and
+  convergence, applies it after the read.
+- A target file is resolved to its source (`keptProject.sourceRel`, from the
+  resolved content and `expandTargetTemplate`), because each `.kapictx.yaml`
+  is named for the source.
+- The edit recorder counts no translation for a kept block, so a run's
+  produced count matches its units.
+
+The server reads blocks without this hook; its translation tools skip a block
+whose slot says `Untranslated`.
+
+## `kapi context` {#kapi-context}
+
+`ResolveContextAt` puts the note and `translate: false` into the limits line,
+and lists under `Limits.Blocks` (`ContextBlockFacts`) each block entry of the
+file's own context file: what it matches, the slot facts and placement it
+states, and the entry it came from (`ui/en.json.kapictx.yaml: blocks[3]`). A
+comments point lists none.

@@ -133,21 +133,29 @@ when it names a kind the surface declares (`button.save`).
 ## What kapi does with them {#behaviour}
 
 kapi reads the `.kapictx.yaml` files when it loads the project: the folder files on
-the way from the project root to each content item, and every context file
-below the fixed directory of an item's pattern. Hidden folders and
-`node_modules` are skipped.
+the way from the project root to each content item, and every context file in
+the folders where a file of the item's pattern can sit. Hidden folders,
+`node_modules`, the folders `.kapiignore` names and the folders an `exclude:`
+entry ending in `/**` names are skipped.
 
 - The facts are part of the block's governing context. Changing a context
   file makes the translations drafted under the old facts stale.
 - `kapi push` carries the `.kapictx.yaml` files with the recipe's governance, so the
   server holds each block to the same facts as the checkout.
+- A block with `translate: false` is not translatable. Its target keeps the
+  source text, and `kapi status`, coverage and the quality checks count it as
+  nothing owed: no `qa.empty-target`, no untranslated block.
 - `kapi check` of the whole project reports `context.file-unused` for a
   context file that describes no file of any collection, and
   `context.block-entry-unmatched` for a block entry that matches no block of
   its file. Neither fails the check. The usual causes are moved content and a
-  misspelt key or signal.
-- [`kapi context <path>`](/reference/commands/context) shows the limits and
-  the kind at a file's point, with the context file each came from.
+  misspelt key or signal. A context file that does not parse, or names an
+  unknown key, a channel or a coordinate the recipe does not declare, is
+  reported as `context.file-invalid` with the file and the key, and fails the
+  check. Inside a content folder, such a file stops the project from loading.
+- [`kapi context <path>`](/reference/commands/context) shows the limits, the
+  kind and the note at a file's point, with the context file each came from,
+  and what each block entry of the file's own context file states.
 
 A context file is never called `kapi.yaml`, because project discovery stops
 at the first `kapi.yaml` it finds.

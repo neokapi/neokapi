@@ -1,10 +1,17 @@
 package project
 
 import (
+	"fmt"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"testing/fstest"
 
 	"github.com/neokapi/neokapi/core/constraint"
+	"github.com/neokapi/neokapi/core/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -223,4 +230,151 @@ func TestContextFileFactsMoveTheFingerprint(t *testing.T) {
 		return rc.Constraints.For("nb").Fingerprint()
 	}
 	assert.NotEqual(t, fingerprint("Tab label."), fingerprint("Menu item."))
+}
+
+// TestKeepAsWrittenFollowsTheNarrowestTranslate: a block entry's `translate:
+// false` marks its blocks not translatable, a file-level value applies to the
+// rest of the file, and a narrower `translate: true` wins over a wider false.
+func TestKeepAsWrittenFollowsTheNarrowestTranslate(t *testing.T) {
+	p := loadContext(t)
+
+	legal := &model.Block{Name: "legal.terms", Translatable: true}
+	p.KeepAsWritten("ui/strings.json", legal)
+	assert.False(t, legal.Translatable, "the legal.* entry keeps the block as written")
+
+	tab := &model.Block{Name: "tabs.home", Translatable: true}
+	p.KeepAsWritten("ui/strings.json", tab)
+	assert.True(t, tab.Translatable, "no scope says translate for tabs.*")
+
+	f := false
+	p.ContextFiles["ui/.kapictx.yaml"].Translate = &f
+	body := &model.Block{Name: "body.intro", Translatable: true}
+	p.KeepAsWritten("ui/strings.json", body)
+	assert.False(t, body.Translatable, "the folder's translate: false reaches every file below it")
+
+	tr := true
+	p.ContextFiles["ui/strings.json.kapictx.yaml"].Blocks[0].Translate = &tr
+	tab = &model.Block{Name: "tabs.home", Translatable: true}
+	p.KeepAsWritten("ui/strings.json", tab)
+	assert.True(t, tab.Translatable, "the block entry is narrower than the folder")
+
+	code := &model.Block{Name: "legal.code", Translatable: false}
+	p.ContextFiles["ui/.kapictx.yaml"].Translate = nil
+	p.KeepAsWritten("ui/strings.json", code)
+	assert.False(t, code.Translatable, "a block the format keeps stays kept")
+}
+
+// A load reuses what an earlier one saw in an unchanged folder, and still
+// sees a context file added to a folder, and an edit to one it read before.
+func TestLoadContextFilesAtSeesAddedAndEditedFiles(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, body string) {
+		t.Helper()
+		full := filepath.Join(dir, filepath.FromSlash(name))
+		require.NoError(t, os.MkdirAll(filepath.Dir(full), 0o755))
+		require.NoError(t, os.WriteFile(full, []byte(body), 0o644))
+	}
+	write("ui/a/en.json", "{}")
+	write("ui/.kapictx.yaml", "kind: body\n")
+	p := loadRecipe(t, "version: v1\nname: x\ndefaults:\n  source_language: en\ncollections:\n  - name: ui\n    content:\n      - path: \"ui/**/*.json\"\n")
+
+	require.NoError(t, p.LoadContextFilesAt(dir))
+	assert.Equal(t, []string{"ui/.kapictx.yaml"}, slices.Sorted(maps.Keys(p.ContextFiles)))
+
+	write("ui/a/en.json.kapictx.yaml", "max_chars: 10\n")
+	write("ui/.kapictx.yaml", "kind: label\n")
+	require.NoError(t, p.LoadContextFilesAt(dir))
+	assert.Equal(t, []string{"ui/.kapictx.yaml", "ui/a/en.json.kapictx.yaml"}, slices.Sorted(maps.Keys(p.ContextFiles)))
+	assert.Equal(t, "label", p.ContextFiles["ui/.kapictx.yaml"].Kind)
+}
+
+// Discovery walks only the folders a content pattern can reach: each brace
+// alternative from its own fixed folder, and no deeper than a pattern with no
+// `**` can match.
+func TestContextWalksFollowThePatterns(t *testing.T) {
+	tests := []struct {
+		name     string
+		patterns []string
+		want     []contentDir
+	}{
+		{"braces", []string{"{core,host}/**/*.go"}, []contentDir{{prefix: "core", depth: -1}, {prefix: "host", depth: -1}}},
+		{"root files", []string{"*.md"}, []contentDir{{prefix: ".", depth: 0}}},
+		{"one level", []string{"*/*.yaml", "*.yaml"}, []contentDir{{prefix: ".", depth: 1}}},
+		{"inside a deep walk", []string{"web/**/*.md", "web/docs/*.mdx", "web/a/**/*.md"}, []contentDir{{prefix: "web", depth: -1}}},
+		{"wildcard in a segment", []string{"ui/en*.json"}, []contentDir{{prefix: "ui", depth: 0}}},
+		{"one file", []string{"ui/en.json"}, nil},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var b strings.Builder
+			b.WriteString("version: v1\nname: x\ndefaults:\n  source_language: en\ncollections:\n  - name: c\n    content:\n")
+			for _, p := range tc.patterns {
+				fmt.Fprintf(&b, "      - path: %q\n", p)
+			}
+			p := loadRecipe(t, b.String())
+			assert.Equal(t, tc.want, contextWalks(p.contentDirs()))
+		})
+	}
+}
+
+// A context file in a folder the content patterns reach is found; one in a
+// folder below where any matching file can sit is not.
+func TestLoadContextFilesWalksOnlyWhereContentCanBe(t *testing.T) {
+	dir := t.TempDir()
+	for name, body := range map[string]string{
+		"README.md":                   "# x\n",
+		"README.md.kapictx.yaml":      "kind: body\n",
+		"deep/sub/.kapictx.yaml":      "kind: label\n",
+		"b/x/y.json":                  "{}",
+		"b/x/.kapictx.yaml":           "max_chars: 10\n",
+		"other/x/y.json.kapictx.yaml": "max_chars: 10\n",
+	} {
+		full := filepath.Join(dir, filepath.FromSlash(name))
+		require.NoError(t, os.MkdirAll(filepath.Dir(full), 0o755))
+		require.NoError(t, os.WriteFile(full, []byte(body), 0o644))
+	}
+	p := loadRecipe(t, "version: v1\nname: x\ndefaults:\n  source_language: en\ncollections:\n  - name: c\n    content:\n      - path: \"*.md\"\n      - path: \"{a,b}/**/*.json\"\n")
+	require.NoError(t, p.LoadContextFilesAt(dir))
+	assert.Equal(t, []string{"README.md.kapictx.yaml", "b/x/.kapictx.yaml"}, slices.Sorted(maps.Keys(p.ContextFiles)))
+}
+
+// Discovery skips a folder the recipe excludes, as content resolution does.
+func TestLoadContextFilesSkipsExcludedFolders(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"docs/a/.kapictx.yaml", "docs/fixtures/.kapictx.yaml"} {
+		full := filepath.Join(dir, filepath.FromSlash(name))
+		require.NoError(t, os.MkdirAll(filepath.Dir(full), 0o755))
+		require.NoError(t, os.WriteFile(full, []byte("kind: body\n"), 0o644))
+	}
+	p := loadRecipe(t, "version: v1\nname: x\ndefaults:\n  source_language: en\n  exclude: [\"**/fixtures/**\"]\ncollections:\n  - name: c\n    content:\n      - path: \"docs/**/*.md\"\n")
+	require.NoError(t, p.LoadContextFilesAt(dir))
+	assert.Equal(t, []string{"docs/a/.kapictx.yaml"}, slices.Sorted(maps.Keys(p.ContextFiles)))
+}
+
+// While discovery is held, a load finds the context files the first one
+// found, with each file's content read again; after the release it lists
+// the folders afresh.
+func TestHoldContextDiscoveryListsTheFoldersOnce(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, body string) {
+		t.Helper()
+		full := filepath.Join(dir, filepath.FromSlash(name))
+		require.NoError(t, os.MkdirAll(filepath.Dir(full), 0o755))
+		require.NoError(t, os.WriteFile(full, []byte(body), 0o644))
+	}
+	write("ui/.kapictx.yaml", "kind: body\n")
+	p := loadRecipe(t, "version: v1\nname: x\ndefaults:\n  source_language: en\ncollections:\n  - name: ui\n    content:\n      - path: \"ui/**/*.json\"\n")
+
+	release := HoldContextDiscovery()
+	require.NoError(t, p.LoadContextFilesAt(dir))
+	write("ui/a/en.json.kapictx.yaml", "max_chars: 10\n")
+	write("ui/.kapictx.yaml", "kind: label\n")
+	require.NoError(t, p.LoadContextFilesAt(dir))
+	assert.Equal(t, []string{"ui/.kapictx.yaml"}, slices.Sorted(maps.Keys(p.ContextFiles)))
+	assert.Equal(t, "label", p.ContextFiles["ui/.kapictx.yaml"].Kind)
+	release()
+	release()
+
+	require.NoError(t, p.LoadContextFilesAt(dir))
+	assert.Equal(t, []string{"ui/.kapictx.yaml", "ui/a/en.json.kapictx.yaml"}, slices.Sorted(maps.Keys(p.ContextFiles)))
 }

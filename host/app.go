@@ -127,7 +127,12 @@ type App struct {
 	// a retrieval answer can say what moved under it. Process-lived on purpose:
 	// it is the difference between two reads by the same reader, which is what
 	// an assistant holding a stale answer needs told. See host/freshness.go.
-	freshness     *governanceWatch
+	freshness *governanceWatch
+
+	// keptRecipes holds, per project root, the recipe whose context files
+	// decide which blocks a read keeps as written (keepAsWritten). It is
+	// cleared when a command's parse cache opens and closes.
+	keptRecipes   sync.Map
 	freshnessOnce sync.Once
 
 	// execTrust is the project whose commands a person allowed in this

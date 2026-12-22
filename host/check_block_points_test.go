@@ -242,4 +242,20 @@ style:
 		}
 	}
 	assert.Equal(t, []string{"docs/.kapictx.yaml"}, unused)
+
+	// One that would not load is read anyway, and the check names the file,
+	// the line and the key that is wrong.
+	write("docs/.kapictx.yaml", "kind: body\nmax_char: 40\n")
+	write("notes/old.md.kapictx.yaml", "channel: app/nowhere\n")
+	report = checkProject(t, root)
+	invalid := map[string]string{}
+	for _, d := range report.Findings {
+		if d.Rule == RuleContextFileInvalid {
+			invalid[d.Location.File] = d.Message
+			assert.True(t, d.Fails, "a context file that would not load fails")
+		}
+	}
+	require.Len(t, invalid, 2)
+	assert.Contains(t, invalid["docs/.kapictx.yaml"], "docs/.kapictx.yaml: line 2: max_char: unknown key")
+	assert.Contains(t, invalid["notes/old.md.kapictx.yaml"], "notes/old.md.kapictx.yaml: channel:")
 }

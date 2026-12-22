@@ -1215,6 +1215,11 @@ type LoadOptions struct {
 	// run ValidateRequires explicitly once they've taken any
 	// remediation actions (e.g. auto-installing the missing plugin).
 	SkipRequiresCheck bool
+	// SkipContextFiles leaves the context files beside the content unread
+	// (KapiProject.ContextFiles stays nil), for a caller that reads only the
+	// recipe's own declarations, such as its axes. The result must not
+	// resolve slot facts or placements, nor encode governance.
+	SkipContextFiles bool
 }
 
 // Load reads a .kapi project file from the given path. It is a
@@ -1248,8 +1253,10 @@ func LoadWithOptions(path string, opts LoadOptions) (*KapiProject, error) {
 	if err := proj.checkPlaceShapes(filepath.Dir(path)); err != nil {
 		return nil, fmt.Errorf("invalid project file %s: %w", path, err)
 	}
-	if err := proj.LoadContextFilesAt(filepath.Dir(path)); err != nil {
-		return nil, fmt.Errorf("invalid context file in %s: %w", filepath.Dir(path), err)
+	if !opts.SkipContextFiles {
+		if err := proj.LoadContextFilesAt(filepath.Dir(path)); err != nil {
+			return nil, fmt.Errorf("invalid context file in %s: %w", filepath.Dir(path), err)
+		}
 	}
 	// A key that is nearly a field is preserved like any other unknown one, so
 	// nothing above this line catches it. See keywarnings.go and #2223.

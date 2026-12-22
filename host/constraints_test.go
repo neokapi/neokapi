@@ -287,3 +287,32 @@ func TestCheckMeasuresRenderedFit(t *testing.T) {
 		"save: Translation (nb) has 2 lines at 120px in Inter 16px, over the phone button guidance of 1 (fails=false)",
 	}, rendered, "\"Save changes\" and \"Lagre\" fit one line; the longer texts wrap")
 }
+
+// TestContextAnswerStatesTheBlockEntries: the by-location answer carries the
+// note a context file states and, for the file's own context file, what each
+// block entry says about the blocks it matches.
+func TestContextAnswerStatesTheBlockEntries(t *testing.T) {
+	root := constraintsCheckProject(t)
+	require.NoError(t, os.WriteFile(filepath.Join(root, "locales", "en", "app.json"+project.ContextFileSuffix),
+		[]byte("note: Settings screen.\nblocks:\n  - keys: [long]\n    max_chars: 12\n  - keys: [save]\n    translate: false\n"), 0o644))
+	app, _ := contextOpsApp(t)
+
+	cmd := newCheckCmd(t, root)
+	req := ContextPointRequest{Path: filepath.Join(root, "locales", "en", "app.json")}
+	src, release := app.ContextSourcesAt(cmd, req)
+	defer release()
+	answer, err := ResolveContextAt(t.Context(), src, req)
+	require.NoError(t, err)
+	require.NotNil(t, answer.Limits)
+	assert.Equal(t, "Settings screen.", answer.Limits.Declared.Note)
+	require.Len(t, answer.Limits.Blocks, 2)
+	assert.Equal(t, "long", answer.Limits.Blocks[0].Match)
+	assert.Equal(t, 12, answer.Limits.Blocks[0].Slot.MaxChars)
+	assert.Equal(t, "locales/en/app.json.kapictx.yaml: blocks[1]", answer.Limits.Blocks[1].From)
+
+	var text strings.Builder
+	require.NoError(t, answer.FormatText(&text))
+	assert.Contains(t, text.String(), "note for the translator: Settings screen.")
+	assert.Contains(t, text.String(), "- long: at most 12 characters (locales/en/app.json.kapictx.yaml: blocks[0])")
+	assert.Contains(t, text.String(), "- save: kept as written, not translated (locales/en/app.json.kapictx.yaml: blocks[1])")
+}
