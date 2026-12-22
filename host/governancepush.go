@@ -3,8 +3,11 @@ package host
 import (
 	"context"
 	"fmt"
+	"io/fs"
+	"path"
 	"path/filepath"
 	"strings"
+	"testing/fstest"
 	"time"
 
 	"github.com/neokapi/neokapi/core/project"
@@ -49,9 +52,11 @@ type GovernanceAgreement struct {
 
 // GovernanceAt returns the governance digest of the recipe data holds, read
 // as the push reads the recipe in the working tree
-// (projector.GovernanceDigest of its document and settings). StageGovernanceWrite
-// calls it with the recipe at a git commit.
-type GovernanceAt func(ctx context.Context, recipe []byte) (digest string, err error)
+// (projector.GovernanceDigest of its document and settings). files is the
+// project directory the recipe's context files are read from
+// (project.KapiProject.LoadContextFiles). StageGovernanceWrite calls it with
+// the recipe and the context files at a git commit.
+type GovernanceAt func(ctx context.Context, recipe []byte, files fs.FS) (digest string, err error)
 
 // GovernanceStage is what StageGovernanceWrite decided, and the write the
 // push carries when it decided to write.
@@ -208,8 +213,34 @@ func recipeAgreesAt(ctx context.Context, layout project.Layout, commit, digest s
 	if err != nil {
 		return false
 	}
-	d, err := at(ctx, data)
+	files, err := contextFilesAt(ctx, dir, commit)
+	if err != nil {
+		return false
+	}
+	d, err := at(ctx, data, files)
 	return err == nil && d == digest
+}
+
+// contextFilesAt returns the context files of the project in dir as git
+// commit holds them, as a file system of those files alone, so the recipe's
+// governance at the commit is read with the context files it had then.
+func contextFilesAt(ctx context.Context, dir, commit string) (fs.FS, error) {
+	list, err := gitOutput(ctx, dir, "ls-tree", "-r", "-z", "--name-only", commit)
+	if err != nil {
+		return nil, err
+	}
+	files := fstest.MapFS{}
+	for name := range strings.SplitSeq(string(list), "\x00") {
+		if name == "" || !project.IsContextFileName(path.Base(name)) {
+			continue
+		}
+		data, err := gitOutput(ctx, dir, "show", commit+":./"+name)
+		if err != nil {
+			return nil, err
+		}
+		files[name] = &fstest.MapFile{Data: data}
+	}
+	return files, nil
 }
 
 // GovernanceConflictError refuses a push whose recipe changed its governance

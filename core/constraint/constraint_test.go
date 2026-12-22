@@ -211,7 +211,7 @@ func TestGuidanceReportsAndHardLimitsFail(t *testing.T) {
 	assert.False(t, toast.Exceeds(strings.Repeat("x", 31))[0].Fails, "advisory beside fails still wins")
 
 	assert.Empty(t, Resolve(point, Constraint{}, BlockRef{Key: "greeting.hello"}).Kind, "a key naming no declared kind")
-	assert.Equal(t, "label", Resolve(Constraint{Kind: "label"}, Constraint{Kind: "button"}, BlockRef{}).Kind, "the recipe's selector outranks the format")
+	assert.Equal(t, "button", Resolve(Constraint{Kind: "label"}, Constraint{Kind: "button"}, BlockRef{}).Kind, "the element's kind outranks a context file's")
 }
 
 func TestSpeechGuidanceCountsWordsAndSeconds(t *testing.T) {

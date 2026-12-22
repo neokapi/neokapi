@@ -3,14 +3,18 @@ package host
 import (
 	"context"
 	"fmt"
+	"io/fs"
+	"maps"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
-	"github.com/neokapi/neokapi/core/constraint"
-
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/comment"
+	"github.com/neokapi/neokapi/core/constraint"
 	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/ignore"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/project"
@@ -47,7 +51,7 @@ type fileGovernance struct {
 	content  atPoint
 	comments atPoint
 	placed   []placedAt
-	signals  []project.BlockSignal
+	entries  []project.BlockEntry
 }
 
 // placedAt is the governance at one point a content item's selectors place
@@ -172,7 +176,7 @@ func (a *App) governFile(ctx context.Context, voice *checkVoice, vocab *checkTer
 			}
 			g.placed = append(g.placed, placedAt{at: at, place: place})
 		}
-		g.signals = proj.BlockSignals(pointIn(root, false))
+		g.entries = proj.BlockEntries(pointIn(root, false))
 	}
 	if g.apart() {
 		g.comments.point.Comments = true
@@ -193,13 +197,15 @@ func (o checkRunOptions) govern(g fileGovernance) checkRunOptions {
 		o.comments = &comments
 	}
 	o.placed = g.placed
-	o.signals = g.signals
+	o.entries = g.entries
+	o.coordinates = g.content.coordinates
 	return o
 }
 
 // here is the governance at the file's own point.
 func (o checkRunOptions) here() atPoint {
-	return atPoint{point: o.point, profile: o.profile, voiceContext: o.voiceContext, terms: o.terms, context: o.context, keep: o.keep, constraints: o.constraints}
+	return atPoint{point: o.point, profile: o.profile, voiceContext: o.voiceContext, terms: o.terms, context: o.context, keep: o.keep,
+		constraints: o.constraints, coordinates: o.coordinates}
 }
 
 // pointGroup is the blocks of one file held to one point.
@@ -246,7 +252,7 @@ func (o checkRunOptions) pointGroups(blocks, doc []*model.Block) []pointGroup {
 		groups = append(groups, pointGroup{blocks: own, doc: contentDoc, at: o.here(), apart: true})
 	}
 	for _, p := range o.placed {
-		if samePoint(p.at.point, o.point) {
+		if sameAt(p.at, o.here()) {
 			continue
 		}
 		var at []*model.Block
@@ -270,11 +276,18 @@ func samePoint(a, b *check.Point) bool {
 	return a != nil && b != nil && a.Profile == b.Profile && a.Channel == b.Channel
 }
 
+// sameAt reports whether two resolved points are one: the same profile and
+// channel, at the same coordinates. A block entry can place blocks at
+// coordinates of their own on the file's channel.
+func sameAt(a, b atPoint) bool {
+	return samePoint(a.point, b.point) && maps.Equal(a.coordinates, b.coordinates)
+}
+
 // placedAtOwnPoint reports whether a selector places b at the file's own
 // point, among others.
 func (o checkRunOptions) placedAtOwnPoint(b *model.Block) bool {
 	for _, p := range o.placed {
-		if p.place.Matches(constraint.BlockOf(b)) && samePoint(p.at.point, o.point) {
+		if p.place.Matches(constraint.BlockOf(b)) && sameAt(p.at, o.here()) {
 			return true
 		}
 	}
@@ -456,27 +469,126 @@ func (o checkRunOptions) voiceConflicts(blocks []*model.Block, file string) []ch
 	return out
 }
 
-// RuleSignalUnseen is the finding for a selector signal that no block of the
-// file carries. Such a selector matches nothing, and the usual cause is a
-// misspelt property name or a reader that does not record it. It reports and
+// RuleBlockEntryUnmatched is the finding for a block entry of a file's
+// context file that matches no block of the file. Such an entry states
+// nothing, and the usual cause is a misspelt key or signal, a key the file no
+// longer holds, or a reader that does not record the signal. It reports and
 // never fails.
-const RuleSignalUnseen = "blocks.signal-unseen"
+const RuleBlockEntryUnmatched = "context.block-entry-unmatched"
 
-// unseenSignals reports each signal the file's selectors read that no block
-// of the file carries as a property.
-func (o checkRunOptions) unseenSignals(blocks []*model.Block, file string) []check.Diagnostic {
+// unmatchedEntries reports each block entry of the file's context file that
+// matches no block of the file.
+func (o checkRunOptions) unmatchedEntries(blocks []*model.Block, file string) []check.Diagnostic {
 	var out []check.Diagnostic
-	for _, sig := range o.signals {
-		if slices.ContainsFunc(blocks, func(b *model.Block) bool { _, ok := b.Properties[sig.Name]; return ok }) {
+	for _, e := range o.entries {
+		if slices.ContainsFunc(blocks, func(b *model.Block) bool { return e.Rule.Matches(constraint.BlockOf(b)) }) {
 			continue
 		}
 		out = append(out, check.Diagnostic{
-			Rule:     RuleSignalUnseen,
+			Rule:     RuleBlockEntryUnmatched,
 			Check:    check.FamilyHygiene,
-			Message:  fmt.Sprintf("No block in the file carries the signal %q that %s reads, so the selector places nothing by it. Check the property name.", sig.Name, sig.Field),
+			Message:  fmt.Sprintf("%s matches no block in the file (%s), so it states nothing. Check its keys and signals.", e.Field, e.Rule.Describe()),
 			Location: check.Location{File: DisplayName(file)},
-			Metadata: map[string]string{"signal": sig.Name, "field": sig.Field},
+			Metadata: map[string]string{"entry": e.Field},
 		})
 	}
 	return out
+}
+
+// RuleContextFileUnused is the finding for a context file that describes no
+// content: a folder's whose folder holds no file of any collection, or a
+// file's whose file no collection claims. It is most often left behind when
+// content moved. It reports and never fails.
+const RuleContextFileUnused = "context.file-unused"
+
+// RuleContextFileInvalid is the finding for a context file away from every
+// collection that does not read: one the recipe would refuse to load if it
+// sat beside content. It fails, so a broken file is fixed before content
+// moves next to it.
+const RuleContextFileInvalid = "context.file-invalid"
+
+// unusedContextFiles reports the project's context files that describe none
+// of files, the content a check of the whole project read.
+func (a *App) unusedContextFiles(cmd Command, files []string) []check.Diagnostic {
+	recipe, err := ResolveProjectPath(cmd)
+	if err != nil || recipe == "" {
+		return nil
+	}
+	proj, err := project.LoadWithOptions(recipe, project.LoadOptions{SkipRequiresCheck: true})
+	if err != nil {
+		return nil
+	}
+	root := filepath.Dir(recipe)
+	rels := make([]string, 0, len(files))
+	for _, f := range files {
+		abs, err := filepath.Abs(f)
+		if err != nil {
+			continue
+		}
+		if rel, ok := projectRelPath(root, abs); ok {
+			rels = append(rels, rel)
+		}
+	}
+	unused := proj.UnusedContextFiles(rels)
+	// A context file away from every collection's directories is never read
+	// with the recipe, and describes nothing either. It is read here, so one
+	// that would not load is reported with what is wrong with it.
+	invalid := map[string]error{}
+	if r, err := os.OpenRoot(root); err == nil {
+		ig := ignore.ForProjectDir(root)
+		_ = fs.WalkDir(r.FS(), ".", func(name string, d fs.DirEntry, err error) error {
+			switch {
+			case err != nil || name == ".":
+				return nil //nolint:nilerr // an unreadable entry holds no context file
+			case d.IsDir():
+				if strings.HasPrefix(d.Name(), ".") || d.Name() == "node_modules" || ig.Match(name, true) {
+					return fs.SkipDir
+				}
+			case project.IsContextFileName(d.Name()):
+				if _, read := proj.ContextFiles[name]; !read {
+					unused = append(unused, name)
+					if err := strayContextFile(proj, r, name); err != nil {
+						invalid[name] = err
+					}
+				}
+			}
+			return nil
+		})
+		r.Close()
+	}
+	slices.Sort(unused)
+	var out []check.Diagnostic
+	for _, name := range unused {
+		if err := invalid[name]; err != nil {
+			out = append(out, check.Diagnostic{
+				Rule:     RuleContextFileInvalid,
+				Check:    check.FamilyHygiene,
+				Fails:    true,
+				Message:  err.Error(),
+				Location: check.Location{File: name},
+			})
+		}
+		out = append(out, check.Diagnostic{
+			Rule:     RuleContextFileUnused,
+			Check:    check.FamilyHygiene,
+			Message:  name + " describes no content: no collection reads a file it applies to. Move it beside the content it describes, or remove it.",
+			Location: check.Location{File: name},
+		})
+	}
+	return out
+}
+
+// strayContextFile reads and checks the context file name, which the recipe
+// did not load, as loading would: its keys, then its facts against the
+// recipe.
+func strayContextFile(proj *project.KapiProject, r *os.Root, name string) error {
+	data, err := r.ReadFile(name)
+	if err != nil {
+		return fmt.Errorf("%s: %w", name, err)
+	}
+	cf, err := project.ParseContextFile(name, data)
+	if err != nil {
+		return err
+	}
+	return proj.ValidateContextFile(name, cf)
 }

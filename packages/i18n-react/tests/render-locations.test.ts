@@ -148,7 +148,7 @@ describe("applyRenderLocations", () => {
     return join(dir, "neokapi-i18n.config.json");
   };
 
-  it("writes the places onto the blocks the map names, and only those", () => {
+  it("writes the screens into the preview hints of the blocks the map names, and only those", () => {
     const config = mapAt({ save: ["settings/main", "home/main"] });
     const d = docs();
     const { lines, log } = quiet();
@@ -156,57 +156,38 @@ describe("applyRenderLocations", () => {
       located: 1,
       unknown: 0,
     });
-    expect(d[0].blocks[0].properties.renderLocations).toEqual(["home/main", "settings/main"]);
-    expect(d[0].blocks[1].properties.renderLocations).toBeUndefined();
+    expect(d[0].blocks[0].preview?.screens).toEqual(["home/main", "settings/main"]);
+    expect(d[0].blocks[1].preview).toBeUndefined();
+    expect(d[0].blocks[0].properties).toEqual({ file: "src/Page.tsx", line: 1 });
     expect(lines).toEqual([]);
   });
 
-  it("warns about a committed map that is missing or names strings gone from the source", () => {
-    const { lines, log } = quiet();
-    applyRenderLocations(
-      docs(),
-      { map: "none.json", kept: "committed" },
-      join(tempDir("kapi-locations"), "c.json"),
-      log,
-    );
-    expect(lines).toHaveLength(1);
-    expect(lines[0]).toMatch(/^warn .*is missing\. Run the collector and commit the map\.$/);
-
-    const stale = quiet();
-    const config = mapAt({ save: ["home/main"], gone: ["home/main"] });
-    expect(
-      applyRenderLocations(docs(), { map: "render-locations.json" }, config, stale.log).unknown,
-    ).toBe(1);
-    expect(stale.lines).toEqual([
-      "warn Render locations: 1 entry names a string no longer in the source. Run the collector again and commit the map.",
-    ]);
-  });
-
-  it("reports a generated map that is not there yet as information, and never as stale", () => {
+  it("reports a missing map once, as information, and an out-of-date one not at all", () => {
     const missing = quiet();
     applyRenderLocations(
       docs(),
-      { map: "none.json", kept: "generated" },
+      { map: "none.json" },
       join(tempDir("kapi-locations"), "c.json"),
       missing.log,
     );
     expect(missing.lines).toHaveLength(1);
     expect(missing.lines[0]).toMatch(/^log /);
 
-    const present = quiet();
+    const stale = quiet();
     const config = mapAt({ save: ["home/main"], gone: ["home/main"] });
-    applyRenderLocations(
-      docs(),
-      { map: "render-locations.json", kept: "generated" },
-      config,
-      present.log,
-    );
-    expect(present.lines).toEqual([]);
+    expect(
+      applyRenderLocations(docs(), { map: "render-locations.json" }, config, stale.log).unknown,
+    ).toBe(1);
+    expect(stale.lines).toEqual([]);
   });
 
-  it("refuses a kept value it does not know", () => {
+  it("refuses the retired kept setting", () => {
     expect(() =>
-      applyRenderLocations(docs(), { map: "m.json", kept: "ci" as never }, null),
+      applyRenderLocations(
+        docs(),
+        { map: "m.json", kept: "generated" } as unknown as { map: string },
+        null,
+      ),
     ).toThrow(/renderLocations\.kept/);
   });
 });

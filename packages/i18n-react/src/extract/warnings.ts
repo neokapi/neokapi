@@ -10,7 +10,11 @@
  * `translate="no"` or stabilise hashes with a `componentMap` entry.
  */
 
-export type WarningKind = "unknown-component" | "dyn-label-splice" | "ternary-attr-complex";
+export type WarningKind =
+  | "unknown-component"
+  | "dyn-label-splice"
+  | "ternary-attr-complex"
+  | "slot-fact-invalid";
 
 export interface Warning {
   kind: WarningKind;
@@ -20,6 +24,7 @@ export interface Warning {
    * For `unknown-component`: the source tag (div, section, TabsTrigger, …).
    * For `dyn-label-splice`: the expression source (`meta.label`, `item.title`, …).
    * For `ternary-attr-complex`: the attribute name (title, placeholder, …).
+   * For `slot-fact-invalid`: the attribute name (data-i18n-kind, …).
    */
   tag: string;
   /** Short snippet so the developer can locate it visually. */
@@ -73,6 +78,13 @@ export function formatWarning(w: Warning): string {
         `branches aren't both plain string literals, so it can't extract. ` +
         `Lift the strings to the branches (cond ? "A" : "B") or use ` +
         `t() explicitly.\n` +
+        `  ↳ ${w.snippet}`
+      );
+    case "slot-fact-invalid":
+      return (
+        `[neokapi] ${loc}: ${w.tag} holds a value the extractor cannot ` +
+        `record. data-i18n-kind takes a slug (button, notification-title) ` +
+        `and data-i18n-max-chars a positive whole number.\n` +
         `  ↳ ${w.snippet}`
       );
   }

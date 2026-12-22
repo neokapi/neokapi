@@ -437,12 +437,15 @@ func shoppingCart() *kbf.Block {
 	}
 }
 
-// The places a block was seen in the running product reach kapi as one
-// `render.location` property, a line each, so a recipe selector places the
-// block by any of them; a bundle written back keeps the list.
-func TestReaderCarriesRenderLocations(t *testing.T) {
+// The screens a block was seen on are review context: they ride the preview
+// hints into kapi and back out, and set no property a rule could read. The
+// element's slot facts (data-i18n-kind, data-i18n-max-chars) become the
+// format's facts, the block's display hint.
+func TestReaderCarriesScreensAndSlotFacts(t *testing.T) {
 	doc := makeKBFFile()
-	doc.Documents[0].Blocks[0].Properties.RenderLocations = []string{"projects/$projectId/main", "settings/account/main"}
+	doc.Documents[0].Blocks[0].Preview = &kbf.BlockPreviewHints{Screens: []string{"projects/$projectId/main", "settings/account/main"}}
+	doc.Documents[0].Blocks[0].Properties.Kind = "label"
+	doc.Documents[0].Blocks[0].Properties.MaxChars = 24
 	buf, err := kbf.Marshal(doc)
 	require.NoError(t, err)
 
@@ -450,9 +453,12 @@ func TestReaderCarriesRenderLocations(t *testing.T) {
 	require.NoError(t, r.Open(context.Background(), &model.RawDocument{URI: "inline.kbf.json", Reader: io.NopCloser(bytes.NewReader(buf))}))
 	blocks := collectBlocks(t, r)
 	require.Len(t, blocks, 3)
-	assert.Equal(t, "projects/$projectId/main\nsettings/account/main", blocks[0].Properties[model.RenderLocationProperty])
-	_, seen := blocks[1].Properties[model.RenderLocationProperty]
-	assert.False(t, seen, "a block nobody saw carries no location")
+	_, seen := blocks[0].Properties["render.location"]
+	assert.False(t, seen, "a screen is preview context, not a property")
+	require.NotNil(t, blocks[0].DisplayHint)
+	assert.Equal(t, "label", blocks[0].DisplayHint.ContentType)
+	assert.Equal(t, 24, blocks[0].DisplayHint.MaxLength)
+	assert.Nil(t, blocks[1].DisplayHint, "an element that states nothing has no display hint")
 
 	w := NewWriter()
 	var sink bytes.Buffer
@@ -466,5 +472,9 @@ func TestReaderCarriesRenderLocations(t *testing.T) {
 	require.NoError(t, w.Close())
 	back, err := kbf.Unmarshal(sink.Bytes())
 	require.NoError(t, err)
-	assert.Equal(t, []string{"projects/$projectId/main", "settings/account/main"}, back.Documents[0].Blocks[0].Properties.RenderLocations)
+	got := back.Documents[0].Blocks[0]
+	require.NotNil(t, got.Preview)
+	assert.Equal(t, []string{"projects/$projectId/main", "settings/account/main"}, got.Preview.Screens)
+	assert.Equal(t, "label", got.Properties.Kind)
+	assert.Equal(t, 24, got.Properties.MaxChars)
 }

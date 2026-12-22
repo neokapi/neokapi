@@ -97,12 +97,13 @@ type Collection struct {
 // ContentItem additionally carries its own `base` (yaml:"base,omitempty"), the
 // directory its matched paths are made relative to for target-token expansion,
 // its own `channel`, its own `coordinates` (declared axes refining the
-// collection's point for the files it matches), a per-item `redaction`, its own
-// `constraints` (the slot's kind and hard limits), and `comments`
-// (ContentComments: `true`, or a mapping carrying `directives`, `channel` and
-// `only`). A `surfaces:` block, `defaults.surface`, `defaults.constraints`
-// and a profile's `surface:` or `constraints:` are retired keys, rejected at
-// load with where the value lives now.
+// collection's point for the files it matches), a per-item `redaction`, and
+// `comments` (ContentComments: `true`, or a mapping carrying `directives`,
+// `channel` and `only`). A `surfaces:` block, `defaults.surface`,
+// `defaults.constraints`, a profile's `surface:` or `constraints:`, and a
+// content item's `constraints:` or `blocks:` are retired keys, rejected at
+// load with where the value lives now. Slot facts and block entries live in
+// context files beside the content (context-files.md).
 
 // Profile binds governance to one product and declares its channels.
 type Profile struct {
@@ -850,7 +851,8 @@ For [Coordinates and governance](../../architecture/context/coordinates-and-gove
 | The axis space | `core/axis` (`axis.Space`, built by `KapiProject.AxisSpace()`), with `Space.Overlaps`, `Space.Check` and `Space.Validate` |
 | Scope-to-point containment | `contextop.Scope.CoversIn`, `terms.AtPointIn` |
 | Layered coordinates | `KapiProject.CoordinatesAt(pt, rc)` over `project.MergeCoordinates` |
-| Slot constraints | `core/constraint.Constraint`; `constraint.FromBlock` reads `DisplayHint.MaxLength`, `maxwidth` and `DisplayHint.ContentType`; `Constraint.Over` layers, `constraint.Resolve` joins the block's facts, `constraint.Strictest` combines several points |
+| Slot constraints | `core/constraint.Constraint`; `constraint.FromBlock` reads `DisplayHint.MaxLength`, `maxwidth` and `DisplayHint.ContentType`; `Constraint.Over` layers, `Slot.Over` layers a context file's facts, `constraint.Resolve` joins the block's facts, `constraint.Strictest` combines several points |
+| Context files | `core/project.ContextFile`, read by `KapiProject.LoadContextFiles` into `KapiProject.ContextFiles` (contextfile.go) |
 | Surface profiles and allowance on the recipe | `KapiProject.UseContextAssets` |
 | Length checks and review counts | `check.LengthLimits`, `review.Length` |
 | Surfaces folded from the log | `projector.SurfacesAsOf` |

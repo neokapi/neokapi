@@ -819,6 +819,9 @@ func (a *App) RunStatus(cmd Command, _ []string) error {
 	}
 	prog := a.StartProgress(cmd, "reading the project")
 	defer prog.Done()
+	// One command lists the folders for context files once, however many
+	// times it loads the recipe.
+	defer project.HoldContextDiscovery()()
 	a.InitRegistries()
 
 	projectPath, err := RequireProjectPath(cmd)

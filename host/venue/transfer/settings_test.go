@@ -1,9 +1,10 @@
 package transfer
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
-	"github.com/neokapi/neokapi/core/constraint"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/profile"
 	coreproj "github.com/neokapi/neokapi/core/project"
@@ -81,11 +82,14 @@ func TestBuildPushContext_CarriesTheGovernanceDocument(t *testing.T) {
 		Defaults: coreproj.Defaults{SourceLanguage: "en"},
 		Profiles: map[string]coreproj.Profile{"app": {Channels: []coreproj.Channel{{ID: "mobile", Surface: "phone", Modality: "screen"}}}},
 		Collections: []coreproj.Collection{{Name: "ui", Channel: "app/mobile", Content: []coreproj.ContentItem{{
-			Path: "ui/*.json", Constraints: constraint.Constraint{Kind: "button", MaxChars: 50},
+			Path: "ui/*.json",
 		}}}},
 		Server: &bproject.ServerSpec{URL: "https://bowrain.example.com/team/proj"},
 	})
 	require.NoError(t, err)
+	require.NoError(t, os.MkdirAll(filepath.Join(proj.Root, "ui"), 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(proj.Root, "ui", coreproj.ContextFileName), []byte("kind: button\nmax_chars: 50\n"), 0o600))
+	require.NoError(t, proj.Recipe.LoadContextFilesAt(proj.Root))
 	pushCtx, _, err := BuildPushContext(t.Context(), &host.App{}, proj, false)
 	require.NoError(t, err)
 	require.NotEmpty(t, pushCtx.Governance)
@@ -95,6 +99,7 @@ func TestBuildPushContext_CarriesTheGovernanceDocument(t *testing.T) {
 	require.NoError(t, err)
 	rc, err := held.ResolveGovernanceFor(coreproj.GovernancePoint{Path: "ui/a.json"})
 	require.NoError(t, err)
-	assert.Equal(t, 50, rc.Constraints.MaxChars, "the content item's hard limit travels")
+	assert.Equal(t, 50, rc.Constraints.MaxChars, "the folder's context file travels")
+	assert.Equal(t, "button", rc.Constraints.Kind)
 	assert.Equal(t, "phone", rc.Constraints.Surface, "and the channel's surface")
 }

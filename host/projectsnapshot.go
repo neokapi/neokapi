@@ -3,7 +3,6 @@ package host
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"io/fs"
@@ -266,7 +265,7 @@ func (a *App) projectFingerprint(ctx context.Context, s *projectSnapshot) (proje
 	if err != nil {
 		return projectFingerprint{}, false
 	}
-	recipeSum := sha256.Sum256(recipe)
+	recipeSum := recipeInputsSum(s.in.recipe, recipe)
 	cwd, err := os.Getwd()
 	if err != nil {
 		return projectFingerprint{}, false

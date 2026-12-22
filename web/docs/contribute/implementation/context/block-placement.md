@@ -1,9 +1,9 @@
 ---
 sidebar_position: 13
 title: "Block placement"
-description: How a selector assigns a block to channels, how the producers choose a voice and term rules, and how review recomputes the governing fingerprint.
+description: How a block entry of a context file assigns a block to channels, how the producers choose a voice and term rules, and how review recomputes the governing fingerprint.
 architecture: ../../architecture/context/coordinates-and-governance.md
-keywords: [block placement, selectors, signals, governance, review, implementation note, neokapi]
+keywords: [block placement, kapictx, block entries, signals, governance, review, implementation note, neokapi]
 ---
 
 # Block placement
@@ -17,17 +17,21 @@ must fit both layouts. The file path alone cannot distinguish those cases.
 ## From a block to its channels {#channels}
 
 The [placement fixture](https://github.com/neokapi/neokapi/blob/main/core/project/blocks_test.go)
-defines a desktop collection with this content item.
+defines a desktop collection that reads `ui/strings.json`. The file's
+context file, `ui/strings.json.kapictx.yaml`, places some of its blocks
+([Context files](context-files.md)):
 
 ```yaml
-- path: ui/strings.json
-  constraints: {max_chars: 80}
-  blocks:
-    - keys: ["tabs.*"]
-      channels: [app/mobile]
-      constraints: {kind: tab, max_chars: 12}
-    - keys: ["shared.*"]
-      channels: [app/mobile, app/desktop]
+max_chars: 80
+blocks:
+  - keys: ["tabs.*"]
+    channel: app/mobile
+    kind: tab
+    max_chars: 12
+  - keys: ["shared.*"]
+    channel: app/mobile
+  - keys: ["shared.*"]
+    channel: app/desktop
 ```
 
 | Key | Where the block appears | Effect |
@@ -39,14 +43,17 @@ defines a desktop collection with this content item.
 [BlockRule.Matches](https://github.com/neokapi/neokapi/blob/main/core/constraint/constraint.go)
 accepts any listed key glob and requires every listed signal. A signal is a
 property recorded by the reader, such as `androidxml.product`. A missing
-property fails its match. A selector can use signals alone. With neither
-keys nor signals, it matches nothing.
+property fails its match. An entry can use signals alone. With neither
+keys nor signals, it matches nothing, and the context file fails to load.
 
 [BlockPlacements](https://github.com/neokapi/neokapi/blob/main/core/project/blocks.go)
-groups selectors by qualified channel in recipe order. A block that matches
-two selectors for the same channel has one placement there. Comments resolve
-through `comments.channel`. Resolving an explicit channel stops the search
-for further placements.
+groups the entries that set `channel:` or `coordinates:` by their point, a
+qualified channel and the coordinates, in the order the file writes them. A
+block that matches two entries for the same point has one placement there.
+`BlockPlacement.At` puts the channel in `GovernancePoint.Channel` and the
+coordinates in `GovernancePoint.BlockCoordinates`, a string, so a point stays
+usable as a map key. Comments resolve through `comments.channel`. A point
+that already names a placement has no further placements.
 
 ## Drafting and review {#drafting-and-review}
 

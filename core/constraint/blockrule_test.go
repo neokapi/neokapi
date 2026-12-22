@@ -5,7 +5,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gopkg.in/yaml.v3"
 )
 
 func TestBlockRuleMatchesKeyGlobs(t *testing.T) {
@@ -23,26 +22,50 @@ func TestBlockRuleMatchesKeyGlobs(t *testing.T) {
 	assert.True(t, BlockRule{Keys: []string{"*"}}.Matches(BlockRef{}))
 }
 
-// A selector layers its kind and hard limits over the content item's for the
-// blocks it matches, and leaves every other block at the item's.
-func TestAtBlockLayersTheMatchingSelector(t *testing.T) {
+// A block entry layers its kind and hard limits over the file's for the
+// blocks it matches, and leaves every other block at the file's.
+func TestAtBlockLayersTheMatchingEntry(t *testing.T) {
 	point := Constraint{MaxChars: 80, Kind: "label", Allowance: map[string]Percent{"nb": 20},
 		Blocks: []BlockRule{{Keys: []string{"tabs.*"}, Constraints: Slot{Kind: "tab", MaxChars: 12}}}}
 
 	tab := point.AtBlock(BlockRef{Key: "tabs.home"})
 	assert.Equal(t, "tab", tab.Kind)
 	assert.Equal(t, 12, tab.MaxChars)
-	assert.Equal(t, 14, tab.For("nb").MaxChars, "the point's allowance applies to the selector's limit")
+	assert.Equal(t, 14, tab.For("nb").MaxChars, "the point's allowance applies to the entry's limit")
 	assert.Empty(t, tab.Blocks)
 
 	other := point.AtBlock(BlockRef{Key: "title"})
 	assert.Equal(t, "label", other.Kind)
 	assert.Equal(t, 80, other.MaxChars)
 
-	// A selector's kind wins over the format's, as the item's does.
+	// The element's kind, the format's fact, is the narrowest scope and wins
+	// over the entry's.
 	got := Resolve(point, Constraint{Kind: "heading", MaxChars: 10}, BlockRef{Key: "tabs.home"})
-	assert.Equal(t, "tab", got.Kind)
+	assert.Equal(t, "heading", got.Kind)
 	assert.Equal(t, 10, got.MaxChars, "the format's tighter limit still holds")
+	got = Resolve(point, Constraint{MaxChars: 40}, BlockRef{Key: "tabs.home"})
+	assert.Equal(t, "tab", got.Kind, "with no kind on the element, the entry's applies")
+	assert.Equal(t, 12, got.MaxChars, "an element's looser limit does not widen the entry's")
+}
+
+// A narrower scope replaces the kind, the note and translate, and can only
+// tighten a limit.
+func TestSlotOverKeepsTheStrictestLimit(t *testing.T) {
+	no := false
+	file := Slot{Kind: "body", MaxChars: 40, Note: "Card copy."}.Over(Constraint{MaxChars: 60, MaxLines: 2})
+	assert.Equal(t, 40, file.MaxChars)
+	assert.Equal(t, 2, file.MaxLines)
+	entry := Slot{Kind: "label", MaxChars: 80, Translate: &no}.Over(file)
+	assert.Equal(t, "label", entry.Kind)
+	assert.Equal(t, 40, entry.MaxChars, "a wider limit at a narrower scope does not loosen the file's")
+	assert.Equal(t, "Card copy.", entry.Note, "the note carries down")
+	assert.False(t, entry.Translates())
+	assert.True(t, file.Translates())
+
+	l := entry.For("nb")
+	assert.True(t, l.Untranslated)
+	assert.Equal(t, "Card copy.", l.Note)
+	assert.NotEqual(t, l.Fingerprint(), file.For("nb").Fingerprint(), "the note and translate are in the fingerprint")
 }
 
 // A block two selectors match is held to both at once.
@@ -68,17 +91,11 @@ func TestSelectorsFoldIntoTheFingerprint(t *testing.T) {
 	assert.True(t, rule(12).Measures(), "a selector's hard limit is something to measure")
 }
 
-func TestSlotDecodeAndValidate(t *testing.T) {
-	var rules []BlockRule
-	require.NoError(t, yaml.Unmarshal([]byte("- keys: [\"tabs.*\"]\n  constraints: {kind: tab, max_chars: 12}\n"), &rules))
-	require.NoError(t, rules[0].Constraints.Validate("blocks[0].constraints"))
-	err := yaml.Unmarshal([]byte("- keys: [a]\n  constraints: {allowance: {nb: 5%}}\n"), &rules)
+func TestSlotValidate(t *testing.T) {
+	require.NoError(t, Slot{Kind: "tab", MaxChars: 12}.Validate("blocks[0]"))
+	err := Slot{Kind: "Big Button"}.Validate("blocks[0]")
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "lives in the context store")
-
-	err = Slot{Kind: "Big Button"}.Validate("blocks[0].constraints")
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "blocks[0].constraints.kind")
+	assert.Contains(t, err.Error(), "blocks[0].kind")
 	require.Error(t, Slot{MaxChars: -1}.Validate("x"))
 	assert.True(t, Slot{}.IsZero())
 }
@@ -100,15 +117,12 @@ func TestBlockRuleMatchesSignals(t *testing.T) {
 	assert.False(t, BlockRule{}.Matches(BlockRef{Key: "x"}), "a rule naming neither keys nor signals matches nothing")
 }
 
-// A string seen in several places holds each place on a line of its own, and
-// a signal matches it when any line matches. A glob still never spans lines.
-func TestBlockRuleMatchesAnyLineOfASignal(t *testing.T) {
-	r := BlockRule{Signals: map[string]string{"render.location": "settings/*"}}
-	seen := map[string]string{"render.location": "projects/$projectId/main\nsettings/account/main"}
-	assert.True(t, r.Matches(BlockRef{Key: "save", Props: seen}), "the second line matches")
-	assert.False(t, r.Matches(BlockRef{Key: "save", Props: map[string]string{"render.location": "projects/main\nhome/main"}}))
-	assert.False(t, BlockRule{Signals: map[string]string{"render.location": "projects/*settings/*"}}.Matches(BlockRef{Key: "save", Props: seen}),
-		"a glob matches within one line")
+// A signal's glob matches the property's whole value.
+func TestBlockRuleMatchesTheWholeSignalValue(t *testing.T) {
+	r := BlockRule{Signals: map[string]string{"androidxml.product": "tablet"}}
+	assert.True(t, r.Matches(BlockRef{Key: "save", Props: map[string]string{"androidxml.product": "tablet"}}))
+	assert.False(t, r.Matches(BlockRef{Key: "save", Props: map[string]string{"androidxml.product": "default\ntablet"}}),
+		"a value is one value, never a list of lines")
 }
 
 // A selector's signals are in the point's fingerprint, so changing what a

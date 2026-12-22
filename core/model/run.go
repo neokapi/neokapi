@@ -510,23 +510,26 @@ type BlockProperties struct {
 	JSXPath   string `json:"jsxPath"`
 	Element   string `json:"element"`
 	LocNote   string `json:"locNote,omitempty"`
-	// RenderLocations are the places the block's text was seen in the running
-	// product, each a `/`-separated path from the outermost container inward,
-	// sorted and without repeats. A reader carries them as the block's
-	// `render.location` property, one per line (RenderLocationProperty).
-	RenderLocations []string `json:"renderLocations,omitempty"`
+	// Kind is the slot kind the element states for its text
+	// (`data-i18n-kind`). A reader records it as the block's
+	// DisplayHint.ContentType, the format's kind.
+	Kind string `json:"kind,omitempty"`
+	// MaxChars is the exact character limit the element states for its text
+	// (`data-i18n-max-chars`). A reader records it as the block's
+	// DisplayHint.MaxLength, the format's hard limit.
+	MaxChars int `json:"maxChars,omitempty"`
 }
-
-// RenderLocationProperty is the block property that holds where a string
-// renders in the running product, one location per line. A recipe selector
-// places blocks by it as by any other signal.
-const RenderLocationProperty = "render.location"
 
 // BlockPreviewHints mirrors kbf.BlockPreviewHints.
 type BlockPreviewHints struct {
 	StoryID      string         `json:"storyId,omitempty"`
 	SnapshotPath string         `json:"snapshotPath,omitempty"`
 	SampleValues map[string]any `json:"sampleValues,omitempty"`
+	// Screens are the screens the block's text was seen on in the running
+	// product, each a `/`-separated path from the outermost container
+	// inward, sorted and without repeats. They are review context, shown to
+	// a reviewer; no limit, kind or point depends on them.
+	Screens []string `json:"screens,omitempty"`
 }
 
 // FlattenRuns returns the plain text form of a Run sequence.

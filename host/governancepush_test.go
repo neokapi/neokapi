@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -166,7 +167,7 @@ func TestStageGovernanceWriteAgreesThroughGit(t *testing.T) {
 	setPolicy := func(policy string) {
 		require.NoError(t, os.WriteFile(recipe, append(append([]byte{}, base...), []byte("# policy: "+policy+"\n")...), 0o600))
 	}
-	at := func(_ context.Context, data []byte) (string, error) {
+	at := func(_ context.Context, data []byte, _ fs.FS) (string, error) {
 		_, policy, ok := strings.Cut(string(data), "# policy: ")
 		if !ok {
 			return "", errors.New("no policy")

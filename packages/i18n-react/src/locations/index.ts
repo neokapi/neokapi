@@ -2,13 +2,9 @@
  * Render locations: where each string of an app was seen in the running
  * product. A test driver walks a review build (`review: true`) and records
  * each stamped block with its route and nearest landmark; the extractor
- * writes the places onto the blocks (`renderLocations`), and kapi reads them
- * as the `render.location` signal a recipe selector places blocks by.
- *
- * The map file is the same whether a project commits it beside its catalogs
- * or produces it on each CI run: the extractor's `renderLocations.kept`
- * setting says which, and only changes what the extractor reports when the
- * map is missing or out of date.
+ * writes the places into the block's preview hints (`preview.screens`), which
+ * a reviewer sees beside the string. They are review context: no limit, kind
+ * or point depends on them.
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -34,16 +30,12 @@ export interface RenderLocationFile {
  * The extractor setting that names a project's map, in the extract config
  * (`--config`):
  *
- * - `map`: the map file, relative to the config file.
- * - `kept`: `committed` when the map is reviewed in pull requests beside the
- *   catalogs, `generated` when CI produces it on each run before extracting.
- *   A committed map that is missing or names strings no longer in the source
- *   is reported as a warning; a generated one that is missing is reported
- *   once, as information.
+ * - `map`: the map file, relative to the config file. A project may commit it
+ *   or produce it on each run before extracting; the extract reads it the
+ *   same way either way.
  */
 export interface RenderLocationsSetting {
   map: string;
-  kept?: "committed" | "generated";
 }
 
 /** Anything that runs a function in a page, as Playwright's `Page` does. */

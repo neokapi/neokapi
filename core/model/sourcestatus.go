@@ -186,3 +186,28 @@ func (g TranslateAfterLevel) AdmitsDerivation(b *Block, from EditionKey) bool {
 func (g TranslateAfterLevel) AdmitsBlock(b *Block) bool {
 	return g.AdmitsDerivation(b, EditionKey{})
 }
+
+// PropKeptAsWritten is the block property set on a block a context file keeps
+// as written (`translate: false`). Such a block is not translatable, so
+// nothing owes it a translation, yet its source is the project's content like
+// any other: a redact step redacts it, and a tool that reads the whole block
+// reads it redacted. Value "1" means kept; absent means the block's
+// translatability is the format's own. It is an advisory property
+// (AdvisoryPropertyPrefix): kapi computes it from the context files, so it
+// stays out of the block's identity, which is the same whether a read applied
+// the context files or not.
+const PropKeptAsWritten = AdvisoryPropertyPrefix + "kept_as_written"
+
+// SetKeptAsWritten marks the block as kept as written and not translatable.
+func (b *Block) SetKeptAsWritten() {
+	b.Translatable = false
+	if b.Properties == nil {
+		b.Properties = map[string]string{}
+	}
+	b.Properties[PropKeptAsWritten] = "1"
+}
+
+// KeptAsWritten reports whether a context file keeps the block as written.
+func (b *Block) KeptAsWritten() bool {
+	return b.Properties[PropKeptAsWritten] == "1"
+}

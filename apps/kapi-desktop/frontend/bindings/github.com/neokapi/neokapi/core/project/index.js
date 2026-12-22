@@ -4,12 +4,13 @@
 
 export {
     AnnotationDefaults,
-    BlockSelector,
     Channel,
     Collection,
     CommentDefaults,
     ContentComments,
     ContentItem,
+    ContextBlockEntry,
+    ContextFile,
     Defaults,
     FlowValidationIssue,
     FormatDefaults,

@@ -1,6 +1,10 @@
 package model
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
 
 func TestSourceHeldMarker(t *testing.T) {
 	b := &Block{}
@@ -45,4 +49,15 @@ func TestResolveTranslateAfterDefault(t *testing.T) {
 	if g, _ := ResolveTranslateAfter("none"); g != TranslateAfterNone {
 		t.Fatalf("none level = %q, want none", g)
 	}
+}
+
+// A block kept as written is not translatable, and the marker stays out of
+// its identity.
+func TestSetKeptAsWrittenStaysOutOfTheIdentity(t *testing.T) {
+	b := NewBlock("legal", "Example Holdings AS")
+	before := ComputeIdentity(b)
+	b.SetKeptAsWritten()
+	assert.False(t, b.Translatable)
+	assert.True(t, b.KeptAsWritten())
+	assert.Equal(t, before, ComputeIdentity(b))
 }

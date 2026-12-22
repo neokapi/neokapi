@@ -290,8 +290,10 @@ entries:
       # declared and typed axes
       - core/project/axes.go
       - core/axis/axis.go
-      # block selectors and placements
+      # block entries and placements
       - core/project/blocks.go
+      # context files beside the content
+      - core/project/contextfile.go
       # point constraints
       - core/constraint/constraint.go
 

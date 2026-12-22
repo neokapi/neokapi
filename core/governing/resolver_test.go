@@ -30,18 +30,26 @@ collections:
     content:
       - path: src/en.json
         target: "src/{lang}.json"
-        blocks:
-          - keys: ["tabs.*"]
-            channels: [mobile/app]
-            constraints: {max_chars: 12}
-          - keys: ["shared.*"]
-            channels: [mobile/app, desktop/app]
+`
+
+// placedContext is the context file beside src/en.json: the tabs sit at
+// mobile, held to 12 characters, and the shared strings at both points.
+const placedContext = `blocks:
+  - keys: ["tabs.*"]
+    channel: mobile/app
+    max_chars: 12
+  - keys: ["shared.*"]
+    channel: mobile/app
+  - keys: ["shared.*"]
+    channel: desktop/app
 `
 
 func placedResolver(t *testing.T) governing.Resolver {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), project.RecipeFileName)
 	require.NoError(t, os.WriteFile(path, []byte(placedRecipe), 0o644))
+	require.NoError(t, os.MkdirAll(filepath.Join(filepath.Dir(path), "src"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(filepath.Dir(path), "src", "en.json"+project.ContextFileSuffix), []byte(placedContext), 0o644))
 	proj, err := project.Load(path)
 	require.NoError(t, err)
 	return governing.Resolver{

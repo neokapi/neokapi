@@ -369,7 +369,10 @@ func (t *RedactTool) Flush() error {
 // the rewrite, while spans overlapping a redaction, including the consumed
 // entity spans, are dropped), and the originals to vault.
 func (t *RedactTool) transform(v tool.BlockView) (tool.EditPlan, error) {
-	if !v.Translatable() && !t.cfg.WholeBlock {
+	// A block the format reads as not translatable is left alone unless the
+	// whole block is asked for. A block a context file keeps as written is
+	// content all the same: it is not owed a translation, and it is redacted.
+	if !v.Translatable() && !t.cfg.WholeBlock && v.Property(model.PropKeptAsWritten) != "1" {
 		return tool.EditPlan{}, nil
 	}
 	var plan tool.EditPlan

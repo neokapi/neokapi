@@ -228,3 +228,52 @@ export function hasTranslatableText(el: HasChildren): boolean {
   }
   return false;
 }
+
+/**
+ * The slot facts an element states about its own text: `data-i18n-kind`, the
+ * slot kind (`button`, `label`, a slug), and `data-i18n-max-chars`, an exact
+ * character limit. The extractor records them on the element's block; the
+ * build removes the attributes with the other `data-i18n-*` ones. Neither
+ * takes part in the block's hash, so changing one never re-keys a string.
+ *
+ * `invalid` names each attribute whose value is not one the extractor can
+ * record, so the walker can report it.
+ */
+export interface SlotFacts {
+  kind?: string;
+  maxChars?: number;
+  invalid: string[];
+}
+
+const KIND_SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+export function slotFacts(el: JSXElement): SlotFacts {
+  const out: SlotFacts = { invalid: [] };
+  const kind = getStringAttr(el, "data-i18n-kind");
+  if (kind !== null) {
+    const k = kind.trim().toLowerCase();
+    if (KIND_SLUG.test(k)) out.kind = k;
+    else out.invalid.push("data-i18n-kind");
+  }
+  const max = numberAttr(el, "data-i18n-max-chars");
+  if (max !== null) {
+    if (Number.isInteger(max) && max > 0) out.maxChars = max;
+    else out.invalid.push("data-i18n-max-chars");
+  }
+  return out;
+}
+
+/** Reads an attribute written as `"24"` or `{24}`; NaN for any other value. */
+function numberAttr(el: JSXElement, name: string): number | null {
+  for (const attr of el.opening.attributes ?? []) {
+    if (attr.type !== "JSXAttribute" || attr.name.type !== "Identifier") continue;
+    if (attr.name.value !== name) continue;
+    const v = attr.value;
+    if (v?.type === "StringLiteral") return /^\s*\d+\s*$/.test(v.value) ? Number(v.value) : NaN;
+    if (v?.type === "JSXExpressionContainer" && v.expression.type === "NumericLiteral") {
+      return v.expression.value;
+    }
+    return NaN;
+  }
+  return null;
+}

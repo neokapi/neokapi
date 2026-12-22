@@ -26,7 +26,6 @@
     "ViewTab": "button"
   },
   "renderLocations": {
-    "map": "render-locations.json",
-    "kept": "generated"
+    "map": "render-locations.json"
   }
 }

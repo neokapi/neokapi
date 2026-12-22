@@ -81,17 +81,20 @@ collections:
     content:
       - path: src/en.json
         target: "src/{lang}.json"
-        blocks:
-          - keys: ["tabs.*"]
-            channels: [mobile/app]
-            constraints: {max_chars: 12}
-          - keys: ["shared.*"]
-            channels: [mobile/app, desktop/app]
 flows:
   converge:
     steps:
       - tool: translate
         config: {provider: demo}
+`)
+	write("src/en.json"+project.ContextFileSuffix, `blocks:
+  - keys: ["tabs.*"]
+    channel: mobile/app
+    max_chars: 12
+  - keys: ["shared.*"]
+    channel: mobile/app
+  - keys: ["shared.*"]
+    channel: desktop/app
 `)
 	write(".kapi/profiles/desktop/voice.yaml", "id: desktop\nname: Desktop\nversion: 1\ntone:\n  formality: formal\n")
 	write(".kapi/profiles/mobile/voice.yaml", mobile)

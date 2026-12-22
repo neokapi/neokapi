@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -27,8 +28,8 @@ import (
 
 // The server leg of the face parity record for a block's limit.
 //
-// The fixture's docs channel names a surface, and its content item names the
-// slot kind. The surface profile and the allowance live in the checkout's
+// The fixture's docs channel names a surface, and the docs folder's context
+// file names the slot kind. The surface profile and the allowance live in the checkout's
 // context store, written through the projector as surface.write operations.
 // The server holds the recipe's governance document a push carried and the
 // operation log the checkout pushed, folds the surface writes out of the log
@@ -42,9 +43,9 @@ func TestFaceParity_ServerBlockLimitMatchesTheCheckout(t *testing.T) {
 	raw, err := os.ReadFile(p.Recipe)
 	require.NoError(t, err)
 	recipe := strings.Replace(string(raw), "    channels: [docs]\n", "    channels:\n      - id: docs\n        surface: helpdesk\n", 1)
-	recipe = strings.Replace(recipe, "      - path: \"docs/**/*.md\"\n", "      - path: \"docs/**/*.md\"\n        constraints: {kind: body}\n", 1)
 	require.NotEqual(t, string(raw), recipe)
 	require.NoError(t, os.WriteFile(p.Recipe, []byte(recipe), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(filepath.Dir(p.Recipe), "docs", project.ContextFileName), []byte("kind: body\n"), 0o644))
 
 	a := &host.App{}
 	a.ActAs(host.TestPerson)

@@ -29,6 +29,7 @@ export {
     ContextActivity,
     ContextAnswer,
     ContextAtlas,
+    ContextBlockFacts,
     ContextCoverage,
     ContextDigest,
     ContextEditionOf,

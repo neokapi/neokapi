@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -38,19 +39,21 @@ collections:
     channel: app/buttons
     content:
       - path: locales/toolbar.json
-        constraints: {max_chars: 12}
       - path: locales/*.json
 `
 
 // governanceDoc is the governance document the governed recipe declares,
-// with the toolbar item's limit and the default voice set as given.
+// with the toolbar file's limit, stated in its context file, and the default
+// voice set as given.
 func governanceDoc(t *testing.T, toolbarLimit int, voice string) []byte {
 	t.Helper()
-	recipe := strings.Replace(governedPushRecipe, "constraints: {max_chars: 12}", "constraints: {max_chars: "+strconv.Itoa(toolbarLimit)+"}", 1)
-	recipe = strings.Replace(recipe, "voice: {profile: house}", "voice: {profile: "+voice+"}", 1)
+	recipe := strings.Replace(governedPushRecipe, "voice: {profile: house}", "voice: {profile: "+voice+"}", 1)
 	var p project.KapiProject
 	require.NoError(t, yaml.Unmarshal([]byte(recipe), &p))
 	require.NoError(t, p.Validate())
+	require.NoError(t, p.LoadContextFiles(fstest.MapFS{
+		"locales/toolbar.json.kapictx.yaml": {Data: []byte("max_chars: " + strconv.Itoa(toolbarLimit) + "\n")},
+	}))
 	doc, _, err := project.EncodeGovernance(&p)
 	require.NoError(t, err)
 	return doc

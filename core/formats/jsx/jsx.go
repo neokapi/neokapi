@@ -333,8 +333,10 @@ func toModelBlock(project kbf.ProjectInfo, doc *kbf.Document, b *kbf.Block) *mod
 	if b.Properties.LocNote != "" {
 		mb.Properties["locNote"] = b.Properties.LocNote
 	}
-	if len(b.Properties.RenderLocations) > 0 {
-		mb.Properties[model.RenderLocationProperty] = strings.Join(b.Properties.RenderLocations, "\n")
+	// The element's own slot facts (data-i18n-kind, data-i18n-max-chars) are
+	// the format's facts, read where every format's are: the display hint.
+	if b.Properties.Kind != "" || b.Properties.MaxChars > 0 {
+		mb.DisplayHint = &model.DisplayHint{ContentType: b.Properties.Kind, MaxLength: b.Properties.MaxChars}
 	}
 	// The bundle's block hash is the key the i18n runtime looks a string up by
 	// at render time (both are `hashKey(text, descriptor)`), so it is the join

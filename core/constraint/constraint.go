@@ -5,7 +5,8 @@
 //
 // A limit has one of two strengths. A hard limit comes only from the slot: a
 // format's facts on one block (FromBlock) and an exact `max_chars` or
-// `max_lines` a recipe writes on a content item. A text over it fails. The
+// `max_lines` a context file states beside the content (core/project). A text
+// over it fails. The
 // guidance comes from the surface profile bound at the point (core/surface)
 // for the slot's kind, and a text over it reports, unless a person marked the
 // slot `fails: true`. The per-language allowance applies to both.
@@ -56,9 +57,9 @@ const AnyLanguage = "*"
 // Constraint is what a slot's text is held to. The zero value constrains
 // nothing.
 //
-// A recipe authors Kind, MaxChars and MaxLines on a content item. Allowance
-// and Profile come from the context store, and Surface and Modality from the
-// point's channel.
+// Context files beside the content state Kind, MaxChars, MaxLines, Note and
+// Translate (core/project). Allowance and Profile come from the context
+// store, and Surface and Modality from the point's channel.
 type Constraint struct {
 	// MaxChars is the hard character limit on the source, counted as Unicode
 	// code points. A translation may run longer by its language's Allowance.
@@ -84,15 +85,20 @@ type Constraint struct {
 	// Profile is the surface profile Surface names, nil when the recipe
 	// declares none by that id.
 	Profile *surface.Profile `yaml:"-" json:"surface_profile,omitempty"`
-	// Blocks are the selectors of the content item the point sits in, which
-	// set the slot kind and hard limits of the blocks they match (AtBlock).
-	// A recipe writes them on the item, beside its constraints.
+	// Note is the note for the translator a context file states for the
+	// slot. It travels with the text to whoever drafts it.
+	Note string `yaml:"-" json:"note,omitempty"`
+	// Translate is false when a context file says the text stays as written
+	// in every language. Nil is the default: the text is translated.
+	Translate *bool `yaml:"-" json:"translate,omitempty"`
+	// Blocks are the block entries of the file's context file, which set the
+	// slot facts of the blocks they match (AtBlock).
 	Blocks []BlockRule `yaml:"-" json:"blocks,omitempty"`
 }
 
-// BlockRule is a recipe selector inside a content item: the blocks of the
-// item's files it matches fill the slot its constraints describe. It is the
-// block layer of a point's resolution, below the content item.
+// BlockRule is one block entry of a file's context file: the blocks of the
+// file it matches fill the slot its constraints describe. It is the block
+// layer of a point's resolution, below the file's own context file.
 //
 // A block matches when its key matches one of Keys, if Keys names any, and
 // every signal in Signals matches the block's property of that name.
@@ -102,58 +108,46 @@ type BlockRule struct {
 	// `tabs.home` and `tabs.home.badge`.
 	Keys []string `yaml:"keys,omitempty" json:"keys,omitempty"`
 	// Signals are globs over block properties a reader or connector records
-	// to say where a string ships, keyed by property name: Android's
-	// `androidxml.product`, XLIFF's `restype`, a Figma text's `figma.frame`.
-	// A block without the property does not match. A property that holds
-	// several values, one per line, as `render.location` does for a string
-	// seen in several places, matches when any of its lines matches.
+	// to say where a string ships, keyed by property name, such as Android's
+	// `androidxml.product` or XLIFF's `restype`. A block without the property
+	// does not match.
 	Signals map[string]string `yaml:"signals,omitempty" json:"signals,omitempty"`
-	// Constraints are the slot kind and hard limits of the matching blocks,
-	// layered over the content item's (Over).
+	// Constraints are the slot facts of the matching blocks, layered over the
+	// file's (Slot.Over).
 	Constraints Slot `yaml:"constraints" json:"constraints"`
 }
 
-// Slot is what a selector sets on the blocks it matches: the slot kind and
-// the hard limits. The allowance per language applies to every slot and
-// lives in the context store.
+// Slot is the set of facts a context file states for a slot: its kind, its
+// hard limits, a note for the translator, and whether the text is translated
+// at all. The allowance per language applies to every slot and lives in the
+// context store.
 type Slot struct {
-	Kind     string `yaml:"kind,omitempty" json:"kind,omitempty"`
-	MaxChars int    `yaml:"max_chars,omitempty" json:"max_chars,omitempty"`
-	MaxLines int    `yaml:"max_lines,omitempty" json:"max_lines,omitempty"`
+	Kind      string `yaml:"kind,omitempty" json:"kind,omitempty"`
+	MaxChars  int    `yaml:"max_chars,omitempty" json:"max_chars,omitempty"`
+	MaxLines  int    `yaml:"max_lines,omitempty" json:"max_lines,omitempty"`
+	Note      string `yaml:"note,omitempty" json:"note,omitempty"`
+	Translate *bool  `yaml:"translate,omitempty" json:"translate,omitempty"`
 }
 
-// slotKeys are the keys a selector's `constraints:` mapping may hold.
-var slotKeys = []string{"kind", "max_chars", "max_lines"}
-
-// UnmarshalYAML reads a selector's `constraints:` mapping and rejects a key
-// it does not hold.
-func (s *Slot) UnmarshalYAML(node *yaml.Node) error {
-	if node.Kind != yaml.MappingNode {
-		return fmt.Errorf("constraints: want a mapping, got a %s", nodeKind(node))
+// Over layers s over a coarser constraint, as a narrower scope's facts go
+// over a wider one's. The kind, the note and translate are replaced when s
+// sets them. A limit is kept at every scope and the strictest applies, so s
+// can tighten a limit and never loosen one.
+func (s Slot) Over(coarser Constraint) Constraint {
+	out := coarser.clone()
+	if s.Kind != "" {
+		out.Kind = s.Kind
 	}
-	for i := 0; i+1 < len(node.Content); i += 2 {
-		key := node.Content[i].Value
-		if slices.Contains(slotKeys, key) {
-			continue
-		}
-		line := node.Content[i].Line
-		if key == "allowance" {
-			return fmt.Errorf("line %d: constraints.allowance: the allowance per language lives in the context store; set it with `kapi context surface allowance <lang> <percent>`", line)
-		}
-		return fmt.Errorf("line %d: constraints: unknown key %q (want one of %s)", line, key, strings.Join(slotKeys, ", "))
+	if s.Note != "" {
+		out.Note = s.Note
 	}
-	type plain Slot
-	var p plain
-	if err := node.Decode(&p); err != nil {
-		return err
+	if s.Translate != nil {
+		t := *s.Translate
+		out.Translate = &t
 	}
-	*s = Slot(p)
-	return nil
-}
-
-// constraint returns s as a Constraint, to layer over a point's.
-func (s Slot) constraint() Constraint {
-	return Constraint{Kind: s.Kind, MaxChars: s.MaxChars, MaxLines: s.MaxLines}
+	out.MaxChars = minPositive(out.MaxChars, s.MaxChars)
+	out.MaxLines = minPositive(out.MaxLines, s.MaxLines)
+	return out
 }
 
 // BlockRef is what a selector matches a block by: its key, the name it has in
@@ -176,7 +170,7 @@ func (r BlockRule) Matches(b BlockRef) bool {
 	}
 	for name, g := range r.Signals {
 		v, ok := b.Props[name]
-		if !ok || !anyLineMatches(g, v) {
+		if !ok || !globMatch(g, v) {
 			return false
 		}
 	}
@@ -192,17 +186,6 @@ func (r BlockRule) Describe() string {
 		fmt.Fprintf(&b, ";%s=%s", name, r.Signals[name])
 	}
 	return b.String()
-}
-
-// anyLineMatches reports whether the glob matches any line of v. A value of
-// one line is matched whole, as a glob matches any other property.
-func anyLineMatches(glob, v string) bool {
-	for line := range strings.SplitSeq(v, "\n") {
-		if globMatch(glob, line) {
-			return true
-		}
-	}
-	return false
 }
 
 // globMatch matches s against a glob whose `*` matches any run of
@@ -232,14 +215,20 @@ func globMatch(glob, s string) bool {
 	return gi == len(g)
 }
 
-// Validate checks what a selector sets, as a content item's constraints are
-// checked (ValidateSlot).
+// Validate checks the facts s states: limits are not negative, and a kind is
+// a slug.
 func (s Slot) Validate(field string) error {
-	return s.constraint().ValidateSlot(field)
+	return Constraint{Kind: s.Kind, MaxChars: s.MaxChars, MaxLines: s.MaxLines}.validate(field)
 }
 
 // IsZero reports whether s sets nothing.
-func (s Slot) IsZero() bool { return s == Slot{} }
+func (s Slot) IsZero() bool {
+	return s.Kind == "" && s.MaxChars == 0 && s.MaxLines == 0 && s.Note == "" && s.Translate == nil
+}
+
+// Translates reports whether the text is translated: true unless a context
+// file said `translate: false`.
+func (c Constraint) Translates() bool { return c.Translate == nil || *c.Translate }
 
 // AtBlock returns the constraint a block is held to at the point, before its
 // own facts join (Resolve): each selector that matches the block layers its
@@ -299,7 +288,8 @@ func (c *Constraint) UnmarshalYAML(node *yaml.Node) error {
 // IsZero reports whether c constrains nothing.
 func (c Constraint) IsZero() bool {
 	return c.MaxChars == 0 && c.MaxLines == 0 && len(c.Allowance) == 0 && c.Kind == "" &&
-		c.Surface == "" && c.Modality == "" && c.Profile == nil && len(c.Blocks) == 0
+		c.Surface == "" && c.Modality == "" && c.Profile == nil && len(c.Blocks) == 0 &&
+		c.Note == "" && c.Translate == nil
 }
 
 // HasHardLimit reports whether c sets a hard limit.
@@ -333,9 +323,9 @@ func (c Constraint) ValidateAllowance(field string) error {
 	return c.validate(field)
 }
 
-// ValidateSlot checks a `constraints:` mapping on a content item, which holds
-// the slot's kind and its hard limits. The allowance per language lives in
-// the context store and applies to every slot.
+// ValidateSlot checks a constraint that states a slot: its kind and its hard
+// limits. The allowance per language lives in the context store and applies
+// to every slot.
 func (c Constraint) ValidateSlot(field string) error {
 	if len(c.Allowance) > 0 {
 		return fmt.Errorf("%s.allowance: the allowance per language lives in the context store; set it with `kapi context surface allowance <lang> <percent>`", field)
@@ -389,6 +379,13 @@ func (c Constraint) Over(coarser Constraint) Constraint {
 	if c.Modality != "" {
 		out.Modality = c.Modality
 	}
+	if c.Note != "" {
+		out.Note = c.Note
+	}
+	if c.Translate != nil {
+		t := *c.Translate
+		out.Translate = &t
+	}
 	if len(c.Blocks) > 0 {
 		out.Blocks = slices.Clone(c.Blocks)
 	}
@@ -402,14 +399,15 @@ func (c Constraint) Over(coarser Constraint) Constraint {
 }
 
 // Resolve holds a point's constraint together with one block's facts
-// (FromFacts) and returns what that block is held to. The point's selectors
-// that match the block's key apply first (AtBlock).
+// (FromFacts) and returns what that block is held to. The block entries of
+// the file's context file that match the block apply first (AtBlock).
 //
 // The hard limits combine strictest-wins, and the point's allowance applies to
-// the result, a format's limit included. The slot kind is the one the recipe
-// selects on the content item, else the one the format records, else the one
-// the block's key names among the kinds the surface profile gives guidance
-// for (surface.Profile.KindFromKey).
+// the result, a format's limit included. The slot kind is the narrowest one
+// stated: the one the format records on the element, else the one the
+// context files state (a block entry, the file, then its folders), else the
+// one the block's key names among the kinds the surface profile gives
+// guidance for (surface.Profile.KindFromKey).
 func Resolve(point, facts Constraint, b BlockRef) Constraint {
 	key := b.Key
 	point = point.AtBlock(b)
@@ -417,9 +415,9 @@ func Resolve(point, facts Constraint, b BlockRef) Constraint {
 	out.MaxChars = minPositive(point.MaxChars, facts.MaxChars)
 	out.MaxLines = minPositive(point.MaxLines, facts.MaxLines)
 	switch {
-	case point.Kind != "":
 	case facts.Kind != "":
 		out.Kind = facts.Kind
+	case point.Kind != "":
 	default:
 		out.Kind = point.Profile.KindFromKey(key)
 	}
@@ -466,6 +464,17 @@ func Strictest(cs ...Constraint) Constraint {
 		Kind:     joinDistinct(set, func(c Constraint) string { return c.Kind }),
 		Surface:  joinDistinct(set, func(c Constraint) string { return c.Surface }),
 		Modality: joinDistinct(set, func(c Constraint) string { return c.Modality }),
+	}
+	// The first note stands, and a text any point keeps as written is kept
+	// as written.
+	for _, c := range set {
+		if out.Note == "" {
+			out.Note = c.Note
+		}
+		if c.Translate != nil && (out.Translate == nil || !*c.Translate) {
+			t := *c.Translate
+			out.Translate = &t
+		}
 	}
 	for _, c := range set {
 		if c.Profile != nil {
@@ -516,6 +525,10 @@ func Strictest(cs ...Constraint) Constraint {
 }
 
 func (c Constraint) clone() Constraint {
+	if c.Translate != nil {
+		t := *c.Translate
+		c.Translate = &t
+	}
 	c.Allowance = maps.Clone(c.Allowance)
 	c.Profile = c.Profile.Clone()
 	c.Blocks = slices.Clone(c.Blocks)
@@ -605,13 +618,15 @@ func (c Constraint) charsFor(base int, lang string) int {
 // to. An empty language is the source, which no allowance applies to.
 func (c Constraint) For(lang string) Limit {
 	l := Limit{
-		Language:  lang,
-		BaseChars: c.MaxChars,
-		MaxChars:  c.MaxChars,
-		MaxLines:  c.MaxLines,
-		Kind:      c.Kind,
-		Surface:   c.Surface,
-		Modality:  c.Modality,
+		Language:     lang,
+		BaseChars:    c.MaxChars,
+		MaxChars:     c.MaxChars,
+		MaxLines:     c.MaxLines,
+		Kind:         c.Kind,
+		Surface:      c.Surface,
+		Modality:     c.Modality,
+		Note:         c.Note,
+		Untranslated: !c.Translates(),
 	}
 	if c.Profile != nil {
 		l.FormFactor = c.Profile.FormFactor
@@ -650,8 +665,8 @@ func (c Constraint) For(lang string) Limit {
 		l.Guide = g
 	}
 	if len(c.Blocks) > 0 {
-		// A selector is recipe governance, so what it holds a block to folds
-		// into the point's fingerprint.
+		// A block entry is governance, so what it holds a block to folds into
+		// the point's fingerprint.
 		var b strings.Builder
 		for _, r := range c.Blocks {
 			fmt.Fprintf(&b, "[%s]%s", r.Describe(), c.AtBlockRule(r).For(lang).Fingerprint())
@@ -661,12 +676,12 @@ func (c Constraint) For(lang string) Limit {
 	return l
 }
 
-// AtBlockRule is what one selector holds its blocks to, layered over the
-// point's constraint.
+// AtBlockRule is what one block entry holds its blocks to, layered over the
+// point's constraint (Slot.Over).
 func (c Constraint) AtBlockRule(r BlockRule) Constraint {
 	base := c.clone()
 	base.Blocks = nil
-	return r.Constraints.constraint().Over(base)
+	return r.Constraints.Over(base)
 }
 
 // Limit is a constraint resolved for one language: the numbers a text in that
@@ -692,6 +707,11 @@ type Limit struct {
 	// Guide is the surface profile's guidance for the slot's kind, nil when
 	// the surface gives none.
 	Guide *Guide `json:"guide,omitempty"`
+	// Note is the note for the translator a context file states.
+	Note string `json:"note,omitempty"`
+	// Untranslated reports that a context file keeps the text as written in
+	// every language (`translate: false`).
+	Untranslated bool `json:"untranslated,omitempty"`
 
 	// surfaceDigest is the canonical text of the surface profile's whole
 	// guidance table, so a point whose slot kind is not known yet still
@@ -728,7 +748,7 @@ type Guide struct {
 // IsZero reports whether the limit constrains nothing.
 func (l Limit) IsZero() bool {
 	return l.MaxChars == 0 && l.MaxLines == 0 && l.Kind == "" && l.Surface == "" && l.Modality == "" && l.Guide == nil &&
-		l.blocksDigest == ""
+		l.blocksDigest == "" && l.Note == "" && !l.Untranslated
 }
 
 // Measures reports whether the limit has a number to measure text against.
@@ -752,6 +772,12 @@ func (l Limit) Fingerprint() string {
 	}
 	if l.surfaceDigest != "" {
 		s += ";surface_profile=" + l.surfaceDigest
+	}
+	if l.Note != "" {
+		s += ";note=" + strconv.Quote(l.Note)
+	}
+	if l.Untranslated {
+		s += ";translate=false"
 	}
 	if l.blocksDigest != "" {
 		s += ";blocks=" + l.blocksDigest

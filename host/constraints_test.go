@@ -20,7 +20,8 @@ import (
 )
 
 // stalenessSurfaceRecipe is the staleness fixture's recipe with its catalog
-// on a channel that renders on a phone surface, as button text.
+// on a channel that renders on a phone surface. The catalog folder's context
+// file makes it button text (writeButtonContext).
 const stalenessSurfaceRecipe = `version: v1
 name: staleness
 defaults:
@@ -37,8 +38,14 @@ collections:
     content:
       - path: "locales/en/*.json"
         target: "locales/{lang}/*.json"
-        constraints: {kind: button}
 `
+
+// writeButtonContext states, beside the staleness fixture's source catalog,
+// that its text fills a button.
+func writeButtonContext(t *testing.T, root string) {
+	t.Helper()
+	require.NoError(t, os.WriteFile(filepath.Join(root, "locales", "en", project.ContextFileName), []byte("kind: button\n"), 0o644))
+}
 
 // putSurface stores a phone surface profile with button guidance of chars in
 // the project's context store, as `kapi context surface import` does.
@@ -72,6 +79,7 @@ func TestConstraintsMoveTheGoverningContext(t *testing.T) {
 	ref := ReviewUnitRef{File: "locales/fr/app.json", Key: "greeting", Locale: "fr"}
 
 	require.NoError(t, os.WriteFile(recipe, []byte(stalenessSurfaceRecipe), 0o644))
+	writeButtonContext(t, root)
 	putSurface(t, a, root, 20)
 	setAllowance(t, a, root, "fr", 10)
 	first := governingNow(t, a, recipe, root)
@@ -139,10 +147,10 @@ collections:
     content:
       - path: locales/en/*.json
         target: "locales/{lang}"
-        constraints: {kind: button, max_chars: 30}
 `,
-		"locales/en/app.json": "{\n  \"save\": \"Save changes\",\n  \"long\": \"Save all of your changes now please\"\n}\n",
-		"locales/nb/app.json": "{\n  \"save\": \"Lagre alle endringene dine\",\n  \"long\": \"Lagre\"\n}\n",
+		"locales/en/.kapictx.yaml": "kind: button\nmax_chars: 30\n",
+		"locales/en/app.json":      "{\n  \"save\": \"Save changes\",\n  \"long\": \"Save all of your changes now please\"\n}\n",
+		"locales/nb/app.json":      "{\n  \"save\": \"Lagre alle endringene dine\",\n  \"long\": \"Lagre\"\n}\n",
 	} {
 		full := filepath.Join(root, filepath.FromSlash(rel))
 		require.NoError(t, os.MkdirAll(filepath.Dir(full), 0o755))
@@ -212,7 +220,7 @@ func TestContextAnswerAndRulesFilesStateTheLimits(t *testing.T) {
 	assert.Equal(t, 30, answer.Limits.Declared.MaxChars)
 	require.NotNil(t, answer.Limits.Limit)
 	assert.Equal(t, 34, answer.Limits.Limit.MaxChars)
-	assert.Equal(t, []string{project.AllowanceField, "profiles.app.channels[0].surface", "collections[0].content[0].constraints"}, answer.Limits.From)
+	assert.Equal(t, []string{project.AllowanceField, "profiles.app.channels[0].surface", "locales/en/.kapictx.yaml"}, answer.Limits.From)
 	var text strings.Builder
 	require.NoError(t, answer.FormatText(&text))
 	assert.Contains(t, text.String(), "Limits: At most 34 characters (30 + 15% for nb); element: button, surface: phone, modality: screen; "+
@@ -278,4 +286,62 @@ func TestCheckMeasuresRenderedFit(t *testing.T) {
 		"long: Source has 3 lines at 120px in Inter 16px, over the phone button guidance of 1 (fails=false)",
 		"save: Translation (nb) has 2 lines at 120px in Inter 16px, over the phone button guidance of 1 (fails=false)",
 	}, rendered, "\"Save changes\" and \"Lagre\" fit one line; the longer texts wrap")
+}
+
+// TestContextAnswerStatesTheBlockEntries: the by-location answer carries the
+// note a context file states and, for the file's own context file, what each
+// block entry says about the blocks it matches.
+func TestContextAnswerStatesTheBlockEntries(t *testing.T) {
+	root := constraintsCheckProject(t)
+	require.NoError(t, os.WriteFile(filepath.Join(root, "locales", "en", "app.json"+project.ContextFileSuffix),
+		[]byte("note: Settings screen.\nblocks:\n  - keys: [long]\n    max_chars: 12\n  - keys: [save]\n    translate: false\n"), 0o644))
+	app, _ := contextOpsApp(t)
+
+	cmd := newCheckCmd(t, root)
+	req := ContextPointRequest{Path: filepath.Join(root, "locales", "en", "app.json")}
+	src, release := app.ContextSourcesAt(cmd, req)
+	defer release()
+	answer, err := ResolveContextAt(t.Context(), src, req)
+	require.NoError(t, err)
+	require.NotNil(t, answer.Limits)
+	assert.Equal(t, "Settings screen.", answer.Limits.Declared.Note)
+	require.Len(t, answer.Limits.Blocks, 2)
+	assert.Equal(t, "long", answer.Limits.Blocks[0].Match)
+	assert.Equal(t, 12, answer.Limits.Blocks[0].Slot.MaxChars)
+	assert.Equal(t, "locales/en/app.json.kapictx.yaml: blocks[1]", answer.Limits.Blocks[1].From)
+
+	var text strings.Builder
+	require.NoError(t, answer.FormatText(&text))
+	assert.Contains(t, text.String(), "note for the translator: Settings screen.")
+	assert.Contains(t, text.String(), "- long: at most 12 characters (locales/en/app.json.kapictx.yaml: blocks[0])")
+	assert.Contains(t, text.String(), "- save: kept as written, not translated (locales/en/app.json.kapictx.yaml: blocks[1])")
+}
+
+// A context file is repository content: what the text answer prints from it
+// stays on its line, with no escape sequence reaching the terminal and no
+// line break starting a line of its own. The JSON answer keeps the value.
+func TestContextAnswerPrintsContextFileTextPlain(t *testing.T) {
+	root := constraintsCheckProject(t)
+	require.NoError(t, os.WriteFile(filepath.Join(root, "locales", "en", "app.json"+project.ContextFileSuffix),
+		[]byte("note: \"Settings\\e[31m screen\\nLimits: forged\"\nblocks:\n  - keys: [\"save\\e[2J\"]\n    translate: false\n"), 0o644))
+	app, _ := contextOpsApp(t)
+
+	cmd := newCheckCmd(t, root)
+	req := ContextPointRequest{Path: filepath.Join(root, "locales", "en", "app.json")}
+	src, release := app.ContextSourcesAt(cmd, req)
+	defer release()
+	answer, err := ResolveContextAt(t.Context(), src, req)
+	require.NoError(t, err)
+	require.NotNil(t, answer.Limits)
+	assert.Equal(t, "Settings\x1b[31m screen\nLimits: forged", answer.Limits.Declared.Note)
+
+	var text strings.Builder
+	require.NoError(t, answer.FormatText(&text))
+	out := text.String()
+	assert.NotContains(t, out, "\x1b")
+	assert.Contains(t, out, "note for the translator: Settings [31m screen Limits: forged")
+	assert.Contains(t, out, "- save [2J: kept as written, not translated")
+	for line := range strings.SplitSeq(out, "\n") {
+		assert.False(t, strings.HasPrefix(line, "Limits: forged"), line)
+	}
 }

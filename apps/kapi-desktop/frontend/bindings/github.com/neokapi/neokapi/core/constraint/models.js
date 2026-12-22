@@ -11,9 +11,9 @@ import { Create as $Create } from "@wailsio/runtime";
 import * as surface$0 from "../surface/models.js";
 
 /**
- * BlockRule is a recipe selector inside a content item: the blocks of the
- * item's files it matches fill the slot its constraints describe. It is the
- * block layer of a point's resolution, below the content item.
+ * BlockRule is one block entry of a file's context file: the blocks of the
+ * file it matches fill the slot its constraints describe. It is the block
+ * layer of a point's resolution, below the file's own context file.
  * 
  * A block matches when its key matches one of Keys, if Keys names any, and
  * every signal in Signals matches the block's property of that name.
@@ -37,11 +37,9 @@ export class BlockRule {
         if (/** @type {any} */(false)) {
             /**
              * Signals are globs over block properties a reader or connector records
-             * to say where a string ships, keyed by property name: Android's
-             * `androidxml.product`, XLIFF's `restype`, a Figma text's `figma.frame`.
-             * A block without the property does not match. A property that holds
-             * several values, one per line, as `render.location` does for a string
-             * seen in several places, matches when any of its lines matches.
+             * to say where a string ships, keyed by property name, such as Android's
+             * `androidxml.product` or XLIFF's `restype`. A block without the property
+             * does not match.
              * @member
              * @type {{ [_ in string]?: string } | undefined}
              */
@@ -49,8 +47,8 @@ export class BlockRule {
         }
         if (!("constraints" in $$source)) {
             /**
-             * Constraints are the slot kind and hard limits of the matching blocks,
-             * layered over the content item's (Over).
+             * Constraints are the slot facts of the matching blocks, layered over the
+             * file's (Slot.Over).
              * @member
              * @type {Slot}
              */
@@ -87,9 +85,9 @@ export class BlockRule {
  * Constraint is what a slot's text is held to. The zero value constrains
  * nothing.
  * 
- * A recipe authors Kind, MaxChars and MaxLines on a content item. Allowance
- * and Profile come from the context store, and Surface and Modality from the
- * point's channel.
+ * Context files beside the content state Kind, MaxChars, MaxLines, Note and
+ * Translate (core/project). Allowance and Profile come from the context
+ * store, and Surface and Modality from the point's channel.
  */
 export class Constraint {
     /**
@@ -165,9 +163,26 @@ export class Constraint {
         }
         if (/** @type {any} */(false)) {
             /**
-             * Blocks are the selectors of the content item the point sits in, which
-             * set the slot kind and hard limits of the blocks they match (AtBlock).
-             * A recipe writes them on the item, beside its constraints.
+             * Note is the note for the translator a context file states for the
+             * slot. It travels with the text to whoever drafts it.
+             * @member
+             * @type {string | undefined}
+             */
+            this["note"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Translate is false when a context file says the text stays as written
+             * in every language. Nil is the default: the text is translated.
+             * @member
+             * @type {boolean | null | undefined}
+             */
+            this["translate"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Blocks are the block entries of the file's context file, which set the
+             * slot facts of the blocks they match (AtBlock).
              * @member
              * @type {BlockRule[] | undefined}
              */
@@ -185,7 +200,7 @@ export class Constraint {
     static createFrom($$source = {}) {
         const $$createField2_0 = $$createType3;
         const $$createField6_0 = $$createType5;
-        const $$createField7_0 = $$createType7;
+        const $$createField9_0 = $$createType7;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("allowance" in $$parsedSource) {
             $$parsedSource["allowance"] = $$createField2_0($$parsedSource["allowance"]);
@@ -194,7 +209,7 @@ export class Constraint {
             $$parsedSource["surface_profile"] = $$createField6_0($$parsedSource["surface_profile"]);
         }
         if ("blocks" in $$parsedSource) {
-            $$parsedSource["blocks"] = $$createField7_0($$parsedSource["blocks"]);
+            $$parsedSource["blocks"] = $$createField9_0($$parsedSource["blocks"]);
         }
         return new Constraint(/** @type {Partial<Constraint>} */($$parsedSource));
     }
@@ -391,6 +406,23 @@ export class Limit {
              */
             this["guide"] = undefined;
         }
+        if (/** @type {any} */(false)) {
+            /**
+             * Note is the note for the translator a context file states.
+             * @member
+             * @type {string | undefined}
+             */
+            this["note"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Untranslated reports that a context file keeps the text as written in
+             * every language (`translate: false`).
+             * @member
+             * @type {boolean | undefined}
+             */
+            this["untranslated"] = undefined;
+        }
 
         Object.assign(this, $$source);
     }
@@ -417,9 +449,10 @@ export class Limit {
  */
 
 /**
- * Slot is what a selector sets on the blocks it matches: the slot kind and
- * the hard limits. The allowance per language applies to every slot and
- * lives in the context store.
+ * Slot is the set of facts a context file states for a slot: its kind, its
+ * hard limits, a note for the translator, and whether the text is translated
+ * at all. The allowance per language applies to every slot and lives in the
+ * context store.
  */
 export class Slot {
     /**
@@ -447,6 +480,20 @@ export class Slot {
              * @type {number | undefined}
              */
             this["max_lines"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string | undefined}
+             */
+            this["note"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {boolean | null | undefined}
+             */
+            this["translate"] = undefined;
         }
 
         Object.assign(this, $$source);

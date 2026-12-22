@@ -179,9 +179,12 @@ var convergeWorkerFields = map[string]workerFieldPolicy{
 	// delivers what every locale's worker drafted.
 	"convergeDeliveries": fieldShared,
 	// A run that prints its change set prints one, gathered from every worker.
-	"printOps":              fieldShared,
-	"docCache":              fieldShared,
-	"parseCacheOff":         fieldShared,
+	"printOps":      fieldShared,
+	"docCache":      fieldShared,
+	"parseCacheOff": fieldShared,
+	// A worker loads the recipe keepAsWritten reads once for itself; a
+	// sync.Map is not copied.
+	"keptRecipes":           fieldOwned,
 	"translator":            fieldShared,
 	"pluginRuntime":         fieldShared, // pre-seeded, never rebuilt per worker
 	"projectStores":         fieldShared, // pre-seeded: one store per project, not per locale

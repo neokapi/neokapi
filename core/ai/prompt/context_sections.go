@@ -230,6 +230,14 @@ func (c Context) limitSections() []Section {
 			Text:    guide,
 		})
 	}
+	if c.Limit.Note != "" {
+		out = append(out, Section{
+			Kind:    KindConstraint,
+			Origin:  "context file (note)",
+			Heading: "The content's author left this note for the translator:",
+			Text:    BoundNote(c.Limit.Note),
+		})
+	}
 	return out
 }
 
@@ -243,6 +251,8 @@ type SegmentLimit struct {
 	Modality string `json:"modality,omitempty"`
 	// Guide is the surface's typical lengths for the slot.
 	Guide *SegmentGuide `json:"guide,omitempty"`
+	// Note is the note for the translator a context file states.
+	Note string `json:"note,omitempty"`
 }
 
 // SegmentGuide is a surface's guidance for one batch segment.
@@ -261,7 +271,7 @@ func SegmentLimitOf(l constraint.Limit) *SegmentLimit {
 	if l.IsZero() {
 		return nil
 	}
-	out := &SegmentLimit{MaxChars: l.MaxChars, MaxLines: l.MaxLines, Kind: l.Kind, Surface: l.Surface, Modality: l.Modality}
+	out := &SegmentLimit{MaxChars: l.MaxChars, MaxLines: l.MaxLines, Kind: l.Kind, Surface: l.Surface, Modality: l.Modality, Note: BoundNote(l.Note)}
 	if g := l.Guide; g != nil {
 		out.Guide = &SegmentGuide{MaxChars: g.MaxChars, MaxLines: g.MaxLines, MaxWords: g.MaxWords, MaxSeconds: g.MaxSeconds, Binding: g.Fails}
 	}

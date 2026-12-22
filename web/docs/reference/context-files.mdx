@@ -1,0 +1,192 @@
+---
+sidebar_position: 3
+title: Context files
+description: "Reference for .kapictx.yaml files: the slot kind, exact limits, notes and placement stated beside the content, for a folder, a file or blocks of a file."
+keywords: [context file, kapictx, slot kind, max_chars, translator note, block entries, signals, kapi]
+---
+
+# Context files
+
+A context file states what is true of the content beside it: the kind of
+slot a text fills, an exact limit, a note for the translator, text that stays
+as written, and the point the content sits at. The [project
+file](project-file.mdx) names folders and files. A context file covers the
+parts of a file the project file never addresses.
+
+| File                       | Applies to                                     |
+| -------------------------- | ---------------------------------------------- |
+| `.kapictx.yaml`            | Every file in its folder and in the folders below it |
+| `<file>.kapictx.yaml`      | One file, such as `en.json.kapictx.yaml` beside `en.json`, and blocks of that file under `blocks:` |
+
+Commit each context file with the content it describes. The people who own the
+content edit them.
+
+## Example {#example}
+
+```yaml
+# src/routes/settings/.kapictx.yaml: every file below this folder
+coordinates: {feature: settings}
+channel: app/mobile
+```
+
+```yaml
+# i18n/en.json.kapictx.yaml: en.json only
+kind: body
+max_chars: 200
+blocks:
+  - keys: ["nav.*"]
+    kind: label
+    max_chars: 24
+  - keys: ["billing.usage_title"]
+    max_chars: 40
+    note: Card title. The card is 320 pixels wide.
+  - keys: ["brand.*"]
+    translate: false
+  - keys: ["tabs.*"]
+    channel: app/tablet
+```
+
+## Keys {#keys}
+
+| Key           | Type   | Description |
+| ------------- | ------ | ----------- |
+| `kind`        | string | The slot kind the text fills, such as `button`, `label` or `heading`. It selects the surface profile's guidance |
+| `max_chars`   | int    | An exact hard character limit on the source. A translation may run longer by its language's allowance. A text over it fails |
+| `max_lines`   | int    | An exact hard line limit, source and translation alike |
+| `note`        | string | A note for the translator. The translate prompt carries it with the text |
+| `translate`   | bool   | `false` keeps the text as written in every language. The translation tools leave it alone |
+| `coordinates` | map    | The point on the recipe's declared axes, overlaid per axis on the collection's and the content item's |
+| `channel`     | string | The channel the content sits at, a qualified `profile/channel` the recipe declares |
+| `blocks`      | list   | Entries for blocks of one file. Only a file's context file holds them |
+
+A context file binds no governance. Bind a voice, a terms store or a surface
+at a point in [`kapi.yaml`](project-file.mdx#profiles-and-channels), and place
+content at that point with `channel:` or `coordinates:`. A context file that
+names an axis or a channel the recipe does not declare fails to load, as does
+an unknown key.
+
+## Block entries {#block-entries}
+
+Each entry under `blocks:` names the blocks it describes, then states facts
+for them with the keys above:
+
+| Key       | Description |
+| --------- | ----------- |
+| `keys`    | Globs over a block's key, its name in the file. `*` matches any run of characters, dots included, and `?` matches one character |
+| `signals` | Globs over properties the format records for a block, keyed by property name. A block matches when it carries every named property and each value matches |
+
+An entry names its blocks by `keys`, `signals` or both. With both, a block
+must match each. An entry with neither, or one that states no fact and places
+nothing, fails to load. A signal reads a property the format records where the
+file already says where a string ships:
+
+| Signal               | Recorded from |
+| -------------------- | ------------- |
+| `androidxml.product` | The `product` attribute of an Android string, such as `tablet` |
+| `restype`            | The `restype` attribute of an XLIFF 1.2 unit, such as `x-tab` or `button` |
+| `figma.frame`        | The frames a Figma text sits in, outermost first and joined by `/`, such as `Settings/Save button` |
+
+The two variants of an Android string share a key, so a signal is the only
+way to tell them apart:
+
+```yaml
+# res/values/strings.xml.kapictx.yaml
+blocks:
+  - signals: {androidxml.product: tablet}
+    channel: app/tablet
+```
+
+An entry's `channel:` or `coordinates:` places the matching blocks at a point
+of their own. A placed block is checked under the voice and terms of that
+point and held to its surface and limits. To place a block at two points,
+write an entry for each. A block placed at several points is checked under
+each, and every finding names its point. When those points bind different
+voice profiles, `kapi check` reports `voice.points-conflict` for the block
+and does not fail on it.
+
+`kapi up` and the translation tools draft a placed block under the voice,
+terms and limits of the point it sits at. A block placed at several points is
+drafted under the voice of the file's own point, held to the smallest of the
+points' limits, and to every term rule of each point.
+
+## Precedence {#precedence}
+
+A fact can be stated at several scopes. From the narrowest:
+
+1. the element, in the format's own syntax, such as an XLIFF `maxwidth` or a
+   React element's [`data-i18n-kind`](../react/configuration.md#slot-facts);
+2. the file's block entry;
+3. the file's context file;
+4. the nearest folder's context file, then each folder above it;
+5. the content item and the collection in `kapi.yaml`, for `channel:` and
+   `coordinates:`.
+
+For `kind`, `note`, `translate`, `channel` and each coordinate, the narrowest
+scope that sets a value is used. Limits are different: every limit at every
+scope applies, and the strictest wins. A narrower scope can tighten a limit
+and never loosen it. In the example above, a `nav.*` label is held to 24
+characters, and a block no entry matches to the file's 200.
+
+When no scope states a kind, kapi uses the first segment of the block's key
+when it names a kind the surface declares (`button.save`).
+
+## What kapi does with them {#behaviour}
+
+kapi reads the `.kapictx.yaml` files when it loads the project: the folder files on
+the way from the project root to each content item, and every context file in
+the folders where a file of the item's pattern can sit. Hidden folders,
+`node_modules`, the folders `.kapiignore` names and the folders an `exclude:`
+entry ending in `/**` names are skipped.
+
+- The facts are part of the block's governing context. Changing a context
+  file makes the translations drafted under the old facts stale.
+- `kapi push` carries the `.kapictx.yaml` files with the recipe's governance, so the
+  server holds each block to the same facts as the checkout.
+- A block with `translate: false` is not translatable. Its target keeps the
+  source text, and `kapi status`, coverage and the quality checks count it as
+  nothing owed: no `qa.empty-target`, no untranslated block. A redact step
+  still redacts it, so a later step that sends the text to a model sends it
+  redacted.
+- `kapi check` of the whole project reports `context.file-unused` for a
+  context file that describes no file of any collection, and
+  `context.block-entry-unmatched` for a block entry that matches no block of
+  its file. Neither fails the check. The usual causes are moved content and a
+  misspelt key or signal. A context file that does not parse, or names an
+  unknown key, a channel or a coordinate the recipe does not declare, is
+  reported as `context.file-invalid` with the file and the key, and fails the
+  check. Inside a content folder, such a file stops the project from loading.
+- [`kapi context <path>`](/reference/commands/context) shows the limits, the
+  kind and the note at a file's point, with the context file each came from,
+  and what each block entry of the file's own context file states.
+
+A context file is never called `kapi.yaml`, because project discovery stops
+at the first `kapi.yaml` it finds.
+
+## Moving from `kapi.yaml` {#moving-from-kapi-yaml}
+
+A content item no longer takes `constraints:` or `blocks:`. A recipe that
+holds either fails to load, and the error names the context file to move the
+values to:
+
+```yaml
+# Before, in kapi.yaml
+- path: "ui/strings.json"
+  constraints: {max_chars: 80}
+  blocks:
+    - keys: ["tabs.*"]
+      channels: [app/mobile]
+      constraints: {kind: tab, max_chars: 12}
+```
+
+```yaml
+# After, in ui/strings.json.kapictx.yaml
+max_chars: 80
+blocks:
+  - keys: ["tabs.*"]
+    channel: app/mobile
+    kind: tab
+    max_chars: 12
+```
+
+A block entry writes its facts directly rather than under `constraints:`, and
+names one `channel:` rather than a `channels:` list.

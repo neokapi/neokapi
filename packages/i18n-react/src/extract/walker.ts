@@ -35,7 +35,12 @@ import { parseSyntaxFor } from "../parse-syntax.ts";
 import { collectHeadIdentifiers, walkHeadCalls } from "./head.ts";
 import { buildRuns, tCallRuns } from "./runs.ts";
 import { getTranslatability } from "../plugin/defaults.ts";
-import { hasTranslatableText, isAllInlineContent, resolvePolicy } from "./translatable.ts";
+import {
+  hasTranslatableText,
+  isAllInlineContent,
+  resolvePolicy,
+  slotFacts,
+} from "./translatable.ts";
 import type { Warning, WarningCollector } from "./warnings.ts";
 
 import { isTranslatableAttribute } from "../plugin/defaults.ts";
@@ -545,9 +550,26 @@ class BlockCollector {
       type: "jsx:element",
       editions: sourceEditions(runs),
       placeholders,
-      properties: blockProperties(this.filename, el, this.code, jsxPath, component, locNote),
+      properties: this.withSlotFacts(
+        el,
+        blockProperties(this.filename, el, this.code, jsxPath, component, locNote),
+      ),
     });
     return hash;
+  }
+
+  /**
+   * Adds the slot facts the element states for its own text
+   * (`data-i18n-kind`, `data-i18n-max-chars`) to its block's properties, and
+   * reports a value that is not a slug or a positive whole number. They stay
+   * out of the hash: a changed limit never re-keys a string.
+   */
+  private withSlotFacts(el: JSXElement, properties: Block["properties"]): Block["properties"] {
+    const facts = slotFacts(el);
+    for (const name of facts.invalid) this.warn("slot-fact-invalid", name, el);
+    if (facts.kind) properties.kind = facts.kind;
+    if (facts.maxChars) properties.maxChars = facts.maxChars;
+    return properties;
   }
 
   // ─── Attribute blocks ───────────────────────────────────────

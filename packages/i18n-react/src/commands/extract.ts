@@ -43,7 +43,7 @@ import { readRenderLocations } from "../locations/index.ts";
 import type { RenderLocationsSetting } from "../locations/index.ts";
 
 type ExtractConfig = Pick<PluginOptions, "componentMap" | "rules"> & {
-  /** Where the app's strings were seen in the running product (render locations). */
+  /** Where the app's strings were seen in the running product, recorded as preview context. */
   renderLocations?: RenderLocationsSetting;
 };
 
@@ -384,12 +384,13 @@ function parseArgs(args: string[]): ExtractArgs {
 }
 
 /**
- * Writes the places each block was seen (`renderLocations`) onto the blocks a
- * map names, from the map the config's `renderLocations` setting names. A
- * block the map does not name carries none. What a missing or out-of-date map
- * is reported as depends on `kept` (RenderLocationsSetting); neither stops the
- * extract, since a string the collector has not seen yet is the ordinary
- * state of a new screen.
+ * Writes the screens each block was seen on into its preview hints
+ * (`preview.screens`), from the map the config's `renderLocations` setting
+ * names. A block the map does not name carries none. The screens are review
+ * context: they show a reviewer where a string appears, and no limit, kind or
+ * point depends on them. So a map that is missing or names strings no longer
+ * in the source changes nothing but what a reviewer sees, and the extract
+ * reports a missing map once, as information.
  */
 export function applyRenderLocations(
   documents: readonly Document[],
@@ -398,20 +399,17 @@ export function applyRenderLocations(
   log: Pick<Console, "warn" | "log"> = console,
 ): { located: number; unknown: number } {
   if (!setting?.map) return { located: 0, unknown: 0 };
-  if (setting.kept !== undefined && setting.kept !== "committed" && setting.kept !== "generated") {
+  if ("kept" in setting) {
     throw new Error(
-      `renderLocations.kept: want "committed" or "generated", got ${JSON.stringify(setting.kept)}`,
+      "renderLocations.kept: the screens a string was seen on are review context, so whether the map is committed or generated no longer matters. Remove `kept`.",
     );
   }
-  const committed = setting.kept !== "generated";
   const path = configPath ? resolve(dirname(configPath), setting.map) : resolve(setting.map);
   const map = readRenderLocations(path);
   if (!map) {
-    if (committed) {
-      log.warn(`Render locations: ${path} is missing. Run the collector and commit the map.`);
-    } else {
-      log.log(`Render locations: ${path} is not there yet, so no block carries a location.`);
-    }
+    log.log(
+      `Render locations: ${path} is not there, so no block carries the screens it was seen on.`,
+    );
     return { located: 0, unknown: 0 };
   }
   const named = new Set(Object.keys(map.locations));
@@ -421,17 +419,9 @@ export function applyRenderLocations(
       const places = block.hash ? map.locations[block.hash] : undefined;
       named.delete(block.hash);
       if (!places || places.length === 0) continue;
-      block.properties = { ...block.properties, renderLocations: [...new Set(places)].sort() };
+      block.preview = { ...block.preview, screens: [...new Set(places)].sort() };
       located++;
     }
-  }
-  if (committed && named.size > 0) {
-    log.warn(
-      formatICU(
-        "Render locations: {count, plural, one {# entry names a string} other {# entries name strings}} no longer in the source. Run the collector again and commit the map.",
-        { count: named.size },
-      ),
-    );
   }
   return { located, unknown: named.size };
 }

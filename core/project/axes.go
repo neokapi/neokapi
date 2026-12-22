@@ -83,7 +83,9 @@ func (p *KapiProject) DeclaredAxisNames() []string {
 // that claims its path. Most specific wins, per axis (MergeCoordinates), so an
 // item refines its collection's point as its `channel:` refines the
 // collection's. The item and collection are the ones governance resolves
-// through (pointAt). A nil result is the default point.
+// through (pointAt). The context files that apply to the file go over the
+// item, outermost first, and a block entry's coordinates over those
+// (GovernancePoint.BlockCoordinates). A nil result is the default point.
 func (p *KapiProject) CoordinatesAt(pt GovernancePoint, rc *ResolvedGovernance) map[string]string {
 	if p == nil {
 		return MergeCoordinates(nil, rc.Ref().Coordinates(), nil)
@@ -96,7 +98,11 @@ func (p *KapiProject) CoordinatesAt(pt GovernancePoint, rc *ResolvedGovernance) 
 	if item != nil {
 		own = item.Coordinates
 	}
-	return MergeCoordinates(MergeCoordinates(p.Defaults.Coordinates, rc.Ref().Coordinates(), collection), own, nil)
+	out := MergeCoordinates(MergeCoordinates(p.Defaults.Coordinates, rc.Ref().Coordinates(), collection), own, nil)
+	for _, l := range p.contextChainAt(pt) {
+		out = MergeCoordinates(out, l.file.Coordinates, nil)
+	}
+	return MergeCoordinates(out, decodeCoordinates(pt.BlockCoordinates), nil)
 }
 
 // validateAxes checks the `places:` and `axes:` blocks and every coordinate

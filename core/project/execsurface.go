@@ -260,6 +260,7 @@ var ExecSurfaceNonSources = map[string]string{
 	"RetiredSurfaces":  "a retired key, rejected at load",
 	"Places":           "where content is published, read by venue plugins",
 	"Axes":             "context coordinates",
+	"ContextFiles":     "slot facts and points stated beside the content, which run nothing",
 	"ShipGate":         "a check gate over findings",
 	"ShipGates":        "check gates over findings",
 	"Gates":            "check gates over findings",

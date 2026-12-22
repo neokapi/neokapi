@@ -159,7 +159,7 @@ func (r *editRecorder) Record(ctx context.Context, rec change.Record) (string, e
 				t.Basis = ""
 			}
 			e.Transitions = append(e.Transitions, editTransition(t, keep))
-			if writesTranslation(t) {
+			if writesTranslation(t) && r.translates(doc, t.Block) {
 				written = append(written, unitOf(t.Ref))
 			}
 		}
@@ -182,6 +182,17 @@ func (r *editRecorder) Record(ctx context.Context, rec change.Record) (string, e
 		return "", fmt.Errorf("record edit: %w", err)
 	}
 	return ids[0], nil
+}
+
+// translates reports whether the context files leave b, in the document doc,
+// to be translated: a block they keep as written is copied into the target
+// file, which is not a translation either.
+func (r *editRecorder) translates(doc string, b *model.Block) bool {
+	if b == nil {
+		return true
+	}
+	k := r.app.keptProject(r.root)
+	return k == nil || k.translates(doc, b)
 }
 
 // writesTranslation reports whether t wrote a translation with content its

@@ -3,6 +3,7 @@ package project
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 
 	coreproj "github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/host/venue/schema"
@@ -107,6 +108,9 @@ func LoadRecipe(path string) (*Recipe, error) {
 	}
 	if err := checkRecipe(data, &r); err != nil {
 		return nil, fmt.Errorf("invalid recipe: %w", err)
+	}
+	if err := r.LoadContextFilesAt(filepath.Dir(path)); err != nil {
+		return nil, fmt.Errorf("invalid context file: %w", err)
 	}
 	return &r, nil
 }

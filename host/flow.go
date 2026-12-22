@@ -524,6 +524,7 @@ func (a *App) RunSingleFile(ctx context.Context, cmd Command, flowName, inputPat
 		DetectFormat:    detectFormat,
 		ConfigureReader: configureReader,
 		ConfigureWriter: configureWriter,
+		SeedBlockState:  a.keepAsWrittenIn(projRoot),
 		PartCache:       runnerCache,
 		PartCacheKey:    runnerCacheKey,
 		FormatProducer:  a.parseProducer,
@@ -1162,14 +1163,15 @@ func (a *App) processFlowFileNative(ctx context.Context, cmd Command, flowName, 
 
 	home, docs := a.flowDocuments(ctx, cmd, projRoot)
 	runner := flow.NewFileRunner(flow.FileRunnerConfig{
-		FormatReg:    a.FormatReg,
-		SourceLocale: model.LocaleID(a.SourceLocale()),
-		Encoding:     a.InputEncoding(),
-		Store:        projStore,
-		ProjectRoot:  projRoot,
-		DetectFormat: a.projectDetectFormat(),
-		Home:         home,
-		Documents:    docs,
+		FormatReg:      a.FormatReg,
+		SourceLocale:   model.LocaleID(a.SourceLocale()),
+		Encoding:       a.InputEncoding(),
+		Store:          projStore,
+		ProjectRoot:    projRoot,
+		DetectFormat:   a.projectDetectFormat(),
+		SeedBlockState: a.keepAsWrittenIn(projRoot),
+		Home:           home,
+		Documents:      docs,
 	})
 
 	if processOnly {
@@ -2294,6 +2296,9 @@ func (a *App) ResolveTermsStore(cmd Command, point project.GovernancePoint) (Sto
 	}
 	root := filepath.Dir(projectPath)
 
+	// The store follows the profile governing the point, and a context file's
+	// channel or coordinates can place the point under another profile, so
+	// the context files load with the recipe.
 	proj, lerr := project.LoadWithOptions(projectPath, project.LoadOptions{SkipRequiresCheck: true})
 	if lerr != nil {
 		return StoreSelection{}, fmt.Errorf("load project for terms: %w", lerr)

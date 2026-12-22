@@ -1,7 +1,10 @@
 # Render locations as a block signal
 
-A design note for #4244. Nothing here is built. The founder accepted
-decisions 1 and 2 on 2026-12-20 and deferred decision 3.
+A design note for #4244. The founder accepted decisions 1 and 2 on
+2026-12-20 and deferred decision 3. Context files replace all three: slot
+facts are stated on the element or in a `.kapictx.yaml` beside the content,
+and where a run showed a string is review context in the block's preview
+hints (the coordinates and governance decision, "Context files").
 
 ## What exists
 

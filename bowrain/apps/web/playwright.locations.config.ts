@@ -9,8 +9,8 @@ import e2e from "./playwright.e2e.config";
  * Records where each string of the app renders (render locations). It runs
  * the functional suite against a review build served by the dev server, which
  * stamps each string with its block, and writes the map the extractor's
- * `renderLocations` setting names. Whether that map is committed or produced
- * on each CI run is the setting's `kept`; this run is the same either way.
+ * `renderLocations` setting names. The extractor writes the screens into each
+ * block's preview hints, as review context.
  *
  *   make bowrain-web-render-locations
  *

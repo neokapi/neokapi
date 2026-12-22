@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/neokapi/neokapi/core/constraint"
 	"io"
 	"os"
 	"path/filepath"
@@ -16,6 +15,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/comment"
+	"github.com/neokapi/neokapi/core/constraint"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/format"
 	"github.com/neokapi/neokapi/core/model"
@@ -233,6 +233,9 @@ func renderFindingsTable(w io.Writer, diags []check.Diagnostic) {
 func (a *App) RunCheck(cmd Command, args []string) error {
 	prog := a.StartProgress(cmd, "reading the project")
 	defer prog.Done()
+	// One command lists the folders for context files once, however many
+	// times it loads the recipe.
+	defer project.HoldContextDiscovery()()
 	if ship, _ := cmd.Flags().GetBool("ship"); ship {
 		return a.runShipCheck(cmd, args)
 	}
@@ -334,7 +337,7 @@ func (a *App) applyProjectSourceLang(cmd Command) {
 	if err != nil || path == "" {
 		return
 	}
-	proj, err := project.LoadWithOptions(path, project.LoadOptions{SkipRequiresCheck: true})
+	proj, err := project.LoadWithOptions(path, project.LoadOptions{SkipRequiresCheck: true, SkipContextFiles: true})
 	if err != nil {
 		return
 	}
@@ -715,6 +718,9 @@ func (a *App) computeCheck(cmd Command, args []string, req checkRequest) (check.
 	if t := overviewTallyFrom(ctx); t == nil || t.blocks > 0 {
 		a.recordContextUsage(ctx, vocab.recipe, opts.usage)
 	}
+	if wholeProject {
+		diags = append(diags, a.unusedContextFiles(cmd, args)...)
+	}
 	report := execution.report(ctx, a, cmd, target, diags)
 	unread.Report(&report)
 	unread.warn(a, cmd)
@@ -1062,9 +1068,11 @@ type checkRunOptions struct {
 	// placed is the governance at each point a selector of the file's content
 	// item places some of its blocks at (project.BlockPlacements).
 	placed []placedAt
-	// signals are the signals the selectors of the file's content item read
-	// (project.BlockSignals), each reported when no block carries it.
-	signals []project.BlockSignal
+	// entries are the block entries of the file's context file
+	// (project.BlockEntries), each reported when it matches no block.
+	entries []project.BlockEntry
+	// coordinates are the coordinates of the file's own point.
+	coordinates map[string]string
 	// change is the change a diff-scoped check reads the file for, with the
 	// lines its comment layer classified. It is nil in a whole-file check, and
 	// for a file no comment layer reads.
@@ -1205,7 +1213,7 @@ func (a *App) collectFileDiagnostics(ctx context.Context, blocks []*model.Block,
 	}
 	groups := opts.pointGroups(blocks, docBlocks)
 	diags = append(diags, opts.voiceConflicts(blocks, file)...)
-	diags = append(diags, opts.unseenSignals(docBlocks, file)...)
+	diags = append(diags, opts.unmatchedEntries(docBlocks, file)...)
 	for _, g := range groups {
 		mark := opts.execution.analyzerCount()
 		first := len(diags)

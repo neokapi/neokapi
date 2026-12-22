@@ -277,22 +277,36 @@ neokapi-i18n extract --config neokapi-i18n.config.json
 
 You choose the file name. The CLI reads it through `--config`, and the plugin takes the parsed object.
 
+### State a slot's kind and limit {#slot-facts}
+
+An element can say what slot its text fills and how many characters fit, beside the note for the translator:
+
+```tsx
+<button data-i18n-kind="button" data-i18n-max-chars="24" data-i18n-note="Closes the dialog">
+  Close
+</button>
+```
+
+- `data-i18n-kind` names the slot kind, a slug such as `button`, `label` or `notification-title`. kapi uses it to pick the surface guidance for the text.
+- `data-i18n-max-chars` is an exact character limit, a positive whole number written as `"24"` or `{24}`. A text over it fails `kapi check`, and a translation may run longer by its language's allowance.
+
+`extract` records both on the element's block, and the build removes them with the other `data-i18n-*` attributes. Neither is part of the string's key, so changing a kind or a limit keeps every translation. A value `extract` cannot read is reported as a `slot-fact-invalid` warning and recorded as nothing.
+
+Most elements need neither attribute. For a kind or a limit that covers a whole catalog or folder, write it in a context file beside the content instead ([Context files](/reference/context-files)).
+
 ### Record where strings render {#render-locations}
 
-A recipe can place strings by where they appear in the app, for example to give every string on a settings screen the limits of that screen. The places come from a run of your end-to-end tests against a build with [`review`](#review--reviewkbfdir) on. Each string the tests show is recorded with the route and the nearest landmark around it, as `$workspaceSlug/settings/dialog:Invite member`.
+A reviewer reads a string better when they can see where it appears. `extract` can record the screens each string was seen on, and kapi shows them beside the string in review. The screens come from a run of your end-to-end tests against a build with [`review`](#review--reviewkbfdir) on. Each string the tests show is recorded with the route and the nearest landmark around it, as `$workspaceSlug/settings/dialog:Invite member`.
 
 Name the map in the shared config:
 
 ```json title="neokapi-i18n.config.json"
 {
-  "renderLocations": { "map": "render-locations.json", "kept": "generated" }
+  "renderLocations": { "map": "render-locations.json" }
 }
 ```
 
-`map` is relative to the config file. `kept` says how the map is kept:
-
-- `committed`: the map is reviewed in pull requests beside your source. `extract` warns when the map is missing, or when it names strings no longer in the source.
-- `generated`: CI writes the map on each run, before `extract`. A missing map is reported once, and nothing is warned about.
+`map` is relative to the config file. You can commit the map or have CI write it before `extract`; `extract` reads it the same way. A missing map is reported once, as information.
 
 Record the map from a Playwright suite:
 
@@ -335,17 +349,7 @@ Run your Maestro or Detox flows against that Metro server, and the map holds wha
 
 The route is the URL path, or the route pattern when the app sets it on the page as `<html data-kapi-route="/$workspaceSlug/settings">`. A pattern keeps the map the same whatever data the tests create. Strings the tests never show, and strings rendered through `t()` rather than JSX, carry no location.
 
-`extract` writes each string's places onto its block, and kapi reads them as the `render.location` signal, one place per line:
-
-```yaml title="kapi.yaml"
-content:
-  - path: i18n/**/*.kbf.json
-    blocks:
-      - signals: { render.location: "*/settings/*" }
-        constraints: { max_chars: 40 }
-```
-
-A string seen in several places matches when any of them matches, and a string several selectors match is held to the smallest limit.
+`extract` writes each string's screens into its block's preview hints (`preview.screens` in the [content bundle](/reference/serialization/content-bundle)). They are review context only: no limit, kind or point depends on them, so an out-of-date map changes what a reviewer sees and nothing else.
 
 ## Storybook integration {#storybook-integration}
 

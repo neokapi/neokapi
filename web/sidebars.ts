@@ -294,6 +294,7 @@ const sidebars: SidebarsConfig = {
       className: "sidebar-section-heading",
       items: [
         "reference/project-file",
+        "reference/context-files",
         "reference/mcp",
         "reference/cli-contract",
         "reference/telemetry",

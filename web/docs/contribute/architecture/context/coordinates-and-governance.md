@@ -154,7 +154,8 @@ open category, so recipes without the block load as before.
     { grade: "2", name: "governance axes", gloss: "product and channel from channel:" },
     { grade: "3", name: "collection", gloss: "its channel: and coordinates:" },
     { grade: "4", name: "content item", gloss: "its channel:, coordinates:, comments" },
-    { grade: "5", name: "block", gloss: "key globs and reader signals" },
+    { grade: "5", name: "context files", gloss: "the folder's, then the file's" },
+    { grade: "6", name: "block", gloss: "the file's block entries and the format's facts" },
   ]}
   caption="The layers a point resolves through, coarsest first. For each axis, the finest layer that sets a value is used."
 />
@@ -165,7 +166,9 @@ A point's coordinates are computed by combining these layers:
 2. the axes derived from the governance resolved at the point;
 3. the collection that contains it;
 4. the content item whose path matches it;
-5. the channels of any matching block selectors.
+5. the context files of the folders that contain it, outermost first, and
+   its own file's context file;
+6. the block entries of that file's context file.
 
 For each axis, the most specific layer is used. An empty value keeps the
 broader value. A blank value is an incomplete edit. If kapi treated it as an
@@ -177,12 +180,9 @@ An item can give its comments a separate channel. An explicit
 `comments.channel` on the item takes precedence over the project's comment
 channel. The values in the same file keep their own voice.
 
-For the values, a recipe selector can match a block's key or properties
-recorded by a reader. It can set local limits and place the block on one or
-more channels. A property can hold several values, one per line, and a
-selector matches it when any line matches. The `render.location` signal is
-one: it holds each place a string was seen in the running product. For example, a shared strings file can supply mobile tab
-labels and desktop menu items. A button used on both surfaces belongs to
+For the values, the file's context file can place blocks by key glob at
+channels of their own ([context files](#context-files)). For example, a
+shared strings file can supply mobile tab labels and desktop menu items. A button used on both surfaces belongs to
 both points. Each check applies at the point it reports. A conflict between
 voices is visible to a reviewer.
 
@@ -190,8 +190,8 @@ A producer has to write one translation for a shared block. With one
 placement it uses the voice and terms of that point. With several it uses
 the file's voice, respects the strictest placement limits and keeps the
 term rules and protected spans that apply across the placements. With no
-placement it uses the file's governance. Selector order cannot choose a
-different voice.
+placement it uses the file's governance. The order of the entries cannot
+choose a different voice.
 
 A draft records its governing context. A checkout and a server with
 the same governance document and context must agree on the fingerprint
@@ -199,6 +199,86 @@ for a block in a given language. Review and the staleness check resolve
 the block again, so a mobile rule can affect a shared button without
 changing a desktop-only item beside it. A span inside a block carries facts
 about the words. Text that ships independently needs its own block.
+
+### Context files {#context-files}
+
+The recipe addresses folders and files. It never addresses a block inside a
+file. What is true of one part of a file (a slot kind, an exact limit, a note
+for the translator, text to leave untranslated) is stated beside the content,
+at the narrowest scope that covers it:
+
+1. **On the element**, in the format's own syntax, where the format has room
+   for it: `maxwidth` and `restype` in XLIFF; `translate`, `data-i18n-note`,
+   `data-i18n-kind` and `data-i18n-max-chars` on a React element, which the
+   extractor records and the build removes. Most kinds need no annotation: a `<button>`, an `<h2>`
+   or `role="tab"` states what the slot is, and the reader records it as the
+   format's fact.
+2. **In the file's context file**, `<file>.kapictx.yaml` beside the file
+   (`en.json.kapictx.yaml`). It sets facts for the whole file, and for blocks
+   of that file under `blocks:`, each entry naming its blocks by key glob or
+   by a signal the reader records.
+3. **In a folder's context file**, `.kapictx.yaml`. It applies to every file
+   in the folder and below it.
+
+```yaml
+# src/routes/settings/.kapictx.yaml: every file below this folder
+coordinates: {feature: settings}
+```
+
+```yaml
+# i18n/en.json.kapictx.yaml: en.json only
+kind: body
+blocks:
+  - keys: ["nav.*"]
+    kind: label
+    max_chars: 24
+  - keys: ["billing.usage_title"]
+    max_chars: 40
+    note: Card title. The card is 320 pixels wide.
+  - keys: ["tabs.*"]
+    channel: app/mobile
+```
+
+An entry can match by signal where keys do not tell blocks apart. Android
+gives a string's tablet variant the key of its default, and the reader
+records the variant as `androidxml.product`:
+
+```yaml
+# res/values/strings.xml.kapictx.yaml
+blocks:
+  - signals: {androidxml.product: tablet}
+    channel: app/tablet
+```
+
+A context file may set `coordinates:` and `channel:`, which name axes and
+channels the recipe declares, and the slot facts `kind`, `max_chars`,
+`max_lines`, `note` and `translate`. A block entry sets the same keys for
+the blocks it matches. It binds no governance: a voice or a terms store is
+bound at a point in the recipe, and a context file places content at that
+point.
+
+For a fact with one value (a kind, a coordinate, a note), the narrowest scope
+that sets it is used: the element, then the file's block entry, then the
+file, then the nearest folder, then the recipe's content item and
+collection. Exact limits are the exception. Every limit that applies at any
+scope is kept, and the strictest is used, so a narrower scope cannot loosen a
+limit a wider one sets.
+
+A context file is source, committed with the content it describes, and
+changed by the people who own that content. Its facts are part of the block's
+governing context, so a change to one marks the drafts it affects as stale.
+The context files travel with the recipe in the governance document a push
+carries, so a server resolves the facts a checkout resolves. A
+file is never named `kapi.yaml`, because project discovery stops at the first
+`kapi.yaml` it finds. `kapi check` reports a context file whose folder
+contains no content of any collection, and a block entry whose glob matches
+no block.
+
+Where a run of the product showed a text (the screens an end-to-end suite
+visited, the frames of a design file) is review context, not governance. It
+is recorded with the block's preview hints and shown to a reviewer, and no
+fact or point depends on it
+([the content model](../foundations/content-model.md#properties)).
 
 ### Point, span facts and governance {#three-levels-point-span-facts-governance}
 
@@ -304,31 +384,31 @@ The numbers come from two sources, with two strengths:
   `fails: true` without `advisory: true`. This is the same strength rule as
   for a tone rule ([Voice profiles](voice-profiles.md)).
 - **Hard limits** come from the slot, and a text that exceeds one fails. The
-  format stores them: a block's display maximum length, and `maxwidth` with a
-  character `size-unit`. For a format that cannot store a limit, a content
-  item may set an exact `max_chars` or `max_lines`. A selector in its
-  `blocks:` list may set one for the blocks it matches. A limit in pixels,
-  points or bytes is not measured. The strictest hard limit applies.
+  format stores them where it can: a block's display maximum length, and
+  `maxwidth` with a character `size-unit`. Otherwise a context file states
+  them, for a file, a folder or blocks of a file. A limit in pixels, points
+  or bytes is not measured. The strictest hard limit applies.
 
 The allowance per language is stored in the context store beside the surface
 profiles. It widens every character limit for its language, both hard limits
-and guidance. The recipe contains only the coordinates and the content item's
-fallback limit. A recipe with a `surfaces:` block, `defaults.surface`,
-`defaults.constraints`, a profile's `surface:` or `constraints:`, or a limit
-on a channel or a collection fails to load. The error states where the value
-belongs.
+and guidance. The recipe contains coordinates and no slot fact. A recipe
+with a `surfaces:` block, `defaults.surface`, `defaults.constraints`, a
+profile's `surface:` or `constraints:`, or a content item's `blocks:` or
+`constraints:` fails to load. The error states where the value belongs,
+and for a content item names the context file.
 
 The slot kind selects the guidance. kapi takes the kind from these sources,
 in order:
 
-1. the kind that a content item sets as a hint (`constraints: {kind: button}`);
-2. the kind that a format records in its display hint;
+1. the kind that a format records in its display hint, from the element;
+2. the kind a context file states, narrowest first: the block entry, the
+   file, then the nearest folder;
 3. a kind in the block's key that the surface declares (`button.save`).
 
 The host attaches the store's surface profiles and allowance to the recipe
 before it resolves. Resolution combines the allowance, the channel's surface
-and modality, and the content item's slot. The block's facts are added at the
-block. A point for a file's comments has no constraint, because a comment
+and modality, and the facts the context files state for the file. The block
+entries and the block's own facts are added at the block. A point for a file's comments has no constraint, because a comment
 fills no slot. The resolved governance contains the constraint and the keys
 it came from. A block at several points gets the strictest combination.
 
@@ -492,4 +572,5 @@ unit counts as not governed.
 ## Implementation notes {#implementation-notes}
 
 - [kapi.yaml project file](../../implementation/context/kapi-project-file.md): the schema, struct listings and validation rules.
-- [Block placement](../../implementation/context/block-placement.md) follows a shared label from its selectors to the fingerprint recorded at review.
+- [Context files](../../implementation/context/context-files.md): the file schema, discovery, the precedence algorithm and how a server receives the facts.
+- [Block placement](../../implementation/context/block-placement.md) follows a shared label from its block entries to the fingerprint recorded at review.

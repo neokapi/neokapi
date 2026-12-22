@@ -118,8 +118,8 @@ func BuildTranslateConfig(ctx context.Context, b TranslateBinding) tools.AITrans
 		// The constraints the recipe declares at the collection's point, as the
 		// push carried them, so a hosted draft fits the limit a local one does.
 		Constraints: b.constraints(ctx, col),
-		// The points the recipe's selectors place some of the item's blocks
-		// at, so each such block is drafted and stamped under its own point's
+		// The points the block entries of the file's context file place some
+		// of the item's blocks at, so each such block is drafted and stamped under its own point's
 		// governance (coreprofile.PlacedAt), as a checkout drafts it.
 		Placements: b.placements(ctx, col, source),
 	}
@@ -158,7 +158,7 @@ func (b TranslateBinding) GoverningFingerprintAt(ctx context.Context, col *store
 }
 
 // Stamps is the stamp of each block of the item for the target language:
-// the governance at the item's point, and for a block a recipe selector
+// the governance at the item's point, and for a block a context file's block entry
 // places at a point of its own, the governance there (coreprofile.PlacedAt).
 // A draft BuildTranslateConfig configures is stamped with it, and a decision
 // records it, so the two name one context per block.
@@ -172,7 +172,7 @@ func (b TranslateBinding) Stamps(ctx context.Context) *coreprofile.PlacedStamps 
 	return coreprofile.NewPlacedStamps(own, b.placements(ctx, col, source), string(b.TargetLocale))
 }
 
-// placements resolves the points the selectors of the item's content item
+// placements resolves the points the block entries of the file's context file
 // place blocks at, in the stream's governance document
 // (project.BlockPlacements): at each, the voice the recipe binds there, the
 // term rules of the translation, and the constraint at the point. A document
