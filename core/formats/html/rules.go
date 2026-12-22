@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"golang.org/x/net/html"
+	"golang.org/x/net/html/atom"
 	"gopkg.in/yaml.v3"
 
 	"github.com/neokapi/neokapi/core/format"
@@ -159,8 +160,20 @@ type ruleSet struct {
 	// idAttributes are the attributes with an ATTRIBUTE_ID rule, by name.
 	idAttributes []string
 
+	// byTag and byAttr memoize rule lookups for the names in cacheable, a
+	// finite set, so a document's made-up names cannot grow them.
 	byTag  sync.Map // tag → []*ElementRule
 	byAttr sync.Map // attribute → []*AttributeRule
+}
+
+// cacheable reports whether a lookup for name may be memoized: the name has a
+// rule of its own, or it is one of the element and attribute names HTML
+// defines.
+func cacheable[R any](name string, named map[string]R) bool {
+	if _, ok := named[name]; ok {
+		return true
+	}
+	return atom.Lookup([]byte(name)) != 0
 }
 
 // namedPattern is a rule whose name is a regular expression, written in
@@ -266,7 +279,9 @@ func (rs *ruleSet) elementRules(tag string) []*ElementRule {
 			out = append(out, p.rule)
 		}
 	}
-	rs.byTag.Store(tag, out)
+	if cacheable(tag, rs.elements) {
+		rs.byTag.Store(tag, out)
+	}
 	return out
 }
 
@@ -283,7 +298,9 @@ func (rs *ruleSet) attributeRules(name string) []*AttributeRule {
 			out = append(out, p.rule)
 		}
 	}
-	rs.byAttr.Store(name, out)
+	if cacheable(name, rs.attributes) {
+		rs.byAttr.Store(name, out)
+	}
 	return out
 }
 
@@ -442,49 +459,85 @@ func (rs *ruleSet) properties(tag string, names []string, attr attrFunc) map[str
 // nodeAttr looks up an attribute of a parsed element; the first one of a
 // name wins, as the HTML parser keeps it.
 func nodeAttr(n *html.Node) attrFunc {
-	return func(name string) (string, bool) {
-		for _, a := range n.Attr {
-			if a.Key == name && a.Namespace == "" {
-				return a.Val, true
-			}
-		}
-		return "", false
-	}
+	return attrLookup(n.Attr, true)
 }
 
 // nodeAttrNames returns the names of a parsed element's attributes, each once,
 // in document order.
 func nodeAttrNames(n *html.Node) []string {
-	names := make([]string, 0, len(n.Attr))
-	for _, a := range n.Attr {
-		if a.Namespace == "" && !slices.Contains(names, a.Key) {
-			names = append(names, a.Key)
-		}
-	}
-	return names
+	return uniqueAttrNames(n.Attr, true)
 }
 
 // tokenAttr looks up an attribute of a start tag; the first one of a name
 // wins.
 func tokenAttr(attrs []html.Attribute) attrFunc {
+	return attrLookup(attrs, false)
+}
+
+// attrLookup looks up an attribute by name; the first one of a name wins.
+// With noNamespace, attributes in a namespace are left out. Past
+// smallAttrCount attributes it indexes them on the first lookup, so asking
+// for every attribute of an element stays linear.
+func attrLookup(attrs []html.Attribute, noNamespace bool) attrFunc {
+	if len(attrs) <= smallAttrCount {
+		return func(name string) (string, bool) {
+			for _, a := range attrs {
+				if a.Key == name && (!noNamespace || a.Namespace == "") {
+					return a.Val, true
+				}
+			}
+			return "", false
+		}
+	}
+	var index map[string]string
 	return func(name string) (string, bool) {
-		for _, a := range attrs {
-			if a.Key == name {
-				return a.Val, true
+		if index == nil {
+			index = make(map[string]string, len(attrs))
+			for _, a := range attrs {
+				if noNamespace && a.Namespace != "" {
+					continue
+				}
+				if _, seen := index[a.Key]; !seen {
+					index[a.Key] = a.Val
+				}
 			}
 		}
-		return "", false
+		v, ok := index[name]
+		return v, ok
 	}
 }
 
 // tokenAttrNames returns the names of a start tag's attributes, each once, in
 // document order.
 func tokenAttrNames(attrs []html.Attribute) []string {
+	return uniqueAttrNames(attrs, false)
+}
+
+// smallAttrCount is the attribute count up to which uniqueAttrNames scans
+// the names it has kept rather than building a set.
+const smallAttrCount = 16
+
+// uniqueAttrNames returns the attribute names, each once, in document order.
+// With noNamespace, attributes in a namespace are left out.
+func uniqueAttrNames(attrs []html.Attribute, noNamespace bool) []string {
 	names := make([]string, 0, len(attrs))
+	var seen map[string]struct{}
+	if len(attrs) > smallAttrCount {
+		seen = make(map[string]struct{}, len(attrs))
+	}
 	for _, a := range attrs {
-		if !slices.Contains(names, a.Key) {
-			names = append(names, a.Key)
+		if noNamespace && a.Namespace != "" {
+			continue
 		}
+		if seen != nil {
+			if _, dup := seen[a.Key]; dup {
+				continue
+			}
+			seen[a.Key] = struct{}{}
+		} else if slices.Contains(names, a.Key) {
+			continue
+		}
+		names = append(names, a.Key)
 	}
 	return names
 }
