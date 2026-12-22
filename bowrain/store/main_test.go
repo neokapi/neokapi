@@ -7,6 +7,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/migrations"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
+	"github.com/neokapi/neokapi/bowrain/testutil/sqlitetest"
 )
 
 // Initialize a migrated template once per test binary. Database-backed tests
@@ -16,5 +17,8 @@ import (
 // through bowrain/store. Internal test files share the same binary and template.
 func TestMain(m *testing.M) {
 	pgtest.UseTemplate(func(db *storage.PgDB) error { return migrations.Apply(db, nil) })
-	os.Exit(m.Run())
+	code := m.Run()
+	// The SQLite template sqlitetest migrates once for this binary.
+	sqlitetest.Cleanup()
+	os.Exit(code)
 }

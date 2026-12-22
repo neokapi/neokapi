@@ -1,11 +1,13 @@
 package service_test
 
 import (
+	"os"
 	"testing"
 
 	"github.com/neokapi/neokapi/bowrain/migrations"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
+	"github.com/neokapi/neokapi/bowrain/testutil/sqlitetest"
 	"go.uber.org/goleak"
 )
 
@@ -23,6 +25,11 @@ func TestMain(m *testing.M) {
 	pgtest.UseTemplate(func(db *storage.PgDB) error { return migrations.Apply(db, nil) })
 
 	goleak.VerifyTestMain(m,
+		// The SQLite template sqlitetest migrates once for this binary.
+		goleak.Cleanup(func(exitCode int) {
+			sqlitetest.Cleanup()
+			os.Exit(exitCode)
+		}),
 		// The shared pgtest pool lives for the whole test binary; its
 		// database/sql and underlying pgx pool background goroutines are only
 		// reaped on Close(), which never happens for the process-lifetime pool.
