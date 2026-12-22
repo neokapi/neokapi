@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/bmatcuk/doublestar/v4"
@@ -217,7 +218,7 @@ func (p *KapiProject) LoadContextFiles(fsys fs.FS) error {
 
 // loadContextFiles is LoadContextFiles. A non-nil disk is the directory fsys
 // reads, and lets the walk reuse what an earlier load in this process saw in
-// a folder that has not changed since (scanContextDir).
+// a folder that has not changed since (scanRootDir).
 func (p *KapiProject) loadContextFiles(fsys fs.FS, disk *diskRoot) error {
 	if p == nil {
 		return nil
@@ -235,20 +236,24 @@ func (p *KapiProject) loadContextFiles(fsys fs.FS, disk *diskRoot) error {
 		}
 	}
 	dirs := p.contentDirs()
+	prune := p.contentPruned(disk)
+	walks := contextWalks(dirs)
 	for _, dir := range dirs {
-		// The folders on the way to the item's directory.
+		// The folders on the way to the item's directory. A folder a walk
+		// lists needs no read of its own.
 		for d := dir.prefix; ; d = path.Dir(d) {
-			read(FolderContextFile(d))
+			if !walkedBy(walks, d, prune) {
+				read(FolderContextFile(d))
+			}
 			if d == "." || d == "" || d == "/" {
 				break
 			}
 		}
-		if dir.literal != "" {
+		if dir.literal != "" && !walkedBy(walks, path.Dir(dir.literal), prune) {
 			read(ContextFileFor(dir.literal))
 		}
 	}
-	prune := p.contentPruned(disk)
-	for _, w := range contextWalks(dirs) {
+	for _, w := range walks {
 		for _, name := range heldWalk(disk, w, func() []string {
 			return walkContextDirs(fsys, disk, w.prefix, w.depth, prune)
 		}) {
@@ -304,32 +309,116 @@ type diskRoot struct {
 }
 
 // walkContextDirs returns the context files in dir and in the folders below
-// it, down to depth folders (any number when depth is negative), sorted. A
-// walk of a directory on disk lists several folders
-// at once, which is most of a cold walk's time on a large tree.
+// it, down to depth folders (any number when depth is negative), sorted.
 func walkContextDirs(fsys fs.FS, disk *diskRoot, dir string, depth int, prune func(string) bool) []string {
+	if disk != nil {
+		return walkRootDirs(disk, dir, depth, prune)
+	}
 	type level struct {
 		dir  string
 		left int
 	}
-	if disk == nil {
-		var out []string
-		pending := []level{{dir, depth}}
-		for len(pending) > 0 {
-			d := pending[len(pending)-1]
-			pending = pending[:len(pending)-1]
-			sub, ctx := scanContextDir(fsys, disk, d.dir)
-			out = append(out, ctx...)
-			if d.left != 0 {
-				for _, s := range sub {
-					if !prune(s) {
-						pending = append(pending, level{s, d.left - 1})
-					}
+	var out []string
+	pending := []level{{dir, depth}}
+	for len(pending) > 0 {
+		d := pending[len(pending)-1]
+		pending = pending[:len(pending)-1]
+		sub, ctx := splitEntries(d.dir, readDirFS(fsys, d.dir))
+		out = append(out, ctx...)
+		if d.left != 0 {
+			for _, s := range sub {
+				if !prune(s) {
+					pending = append(pending, level{s, d.left - 1})
 				}
 			}
 		}
-		slices.Sort(out)
-		return out
+	}
+	slices.Sort(out)
+	return out
+}
+
+// readDirFS lists a folder of fsys, or nothing when it cannot be read.
+func readDirFS(fsys fs.FS, dir string) []fs.DirEntry {
+	entries, err := fs.ReadDir(fsys, dir)
+	if err != nil {
+		return nil
+	}
+	return entries
+}
+
+// splitEntries returns a folder's entries as the folders to descend into and
+// the context files, project-relative. Hidden folders and node_modules are
+// not descended into, and a link is neither.
+func splitEntries(dir string, entries []fs.DirEntry) (dirs, ctx []string) {
+	for _, e := range entries {
+		name := path.Join(dir, e.Name())
+		switch {
+		case e.IsDir():
+			if !skipContextDir(e.Name()) {
+				dirs = append(dirs, name)
+			}
+		case IsContextFileName(e.Name()):
+			ctx = append(ctx, name)
+		}
+	}
+	return dirs, ctx
+}
+
+// walkedBy reports whether one of walks lists folder dir: dir sits at or
+// below the walk's folder, within its depth, and no folder on the way down
+// is one the walk skips.
+func walkedBy(walks []contentDir, dir string, prune func(string) bool) bool {
+	for _, w := range walks {
+		rest, ok := strings.CutPrefix(dir, w.prefix+"/")
+		switch {
+		case dir == w.prefix:
+			return true
+		case w.prefix == ".":
+			rest, ok = dir, true
+		}
+		if !ok {
+			continue
+		}
+		parts := strings.Split(rest, "/")
+		if w.depth >= 0 && len(parts) > w.depth {
+			continue
+		}
+		skipped := false
+		cur := w.prefix
+		for _, part := range parts {
+			cur = path.Join(cur, part)
+			if skipContextDir(part) || prune(cur) {
+				skipped = true
+				break
+			}
+		}
+		if !skipped {
+			return true
+		}
+	}
+	return false
+}
+
+// sharedRoot is an os.Root that the folder it opens and the folders below
+// it share: whoever releases the last reference closes it.
+type sharedRoot struct {
+	root *os.Root
+	refs atomic.Int32
+}
+
+func (s *sharedRoot) release() {
+	if s.refs.Add(-1) == 0 {
+		s.root.Close()
+	}
+}
+
+// walkRootDirs is walkContextDirs on disk. Each folder is opened from its
+// parent's os.Root by its own name, which costs one lookup however deep the
+// folder sits, and up to 16 folders are listed at once.
+func walkRootDirs(disk *diskRoot, dir string, depth int, prune func(string) bool) []string {
+	start, err := disk.root.OpenRoot(dir)
+	if err != nil {
+		return nil
 	}
 	var (
 		mu  sync.Mutex
@@ -337,29 +426,45 @@ func walkContextDirs(fsys fs.FS, disk *diskRoot, dir string, depth int, prune fu
 		wg  sync.WaitGroup
 		sem = make(chan struct{}, 16)
 	)
-	var visit func(d string, left int)
-	visit = func(d string, left int) {
+	var visit func(parent *sharedRoot, rel string, left int)
+	visit = func(parent *sharedRoot, rel string, left int) {
 		defer wg.Done()
 		sem <- struct{}{}
-		sub, ctx := scanContextDir(fsys, disk, d)
+		r := start
+		if parent != nil {
+			var oerr error
+			r, oerr = parent.root.OpenRoot(path.Base(rel))
+			parent.release()
+			if oerr != nil {
+				<-sem
+				return
+			}
+		}
+		sub, ctx := scanRootDir(disk.path, r, rel)
 		<-sem
 		if len(ctx) > 0 {
 			mu.Lock()
 			out = append(out, ctx...)
 			mu.Unlock()
 		}
-		if left == 0 {
-			return
-		}
-		for _, s := range sub {
-			if !prune(s) {
-				wg.Add(1)
-				go visit(s, left-1)
+		var next []string
+		if left != 0 {
+			for _, s := range sub {
+				if !prune(s) {
+					next = append(next, s)
+				}
 			}
 		}
+		self := &sharedRoot{root: r}
+		self.refs.Store(int32(len(next)) + 1)
+		for _, s := range next {
+			wg.Add(1)
+			go visit(self, s, left-1)
+		}
+		self.release()
 	}
 	wg.Add(1)
-	visit(dir, depth)
+	visit(nil, dir, depth)
 	wg.Wait()
 	slices.Sort(out)
 	return out
@@ -368,14 +473,33 @@ func walkContextDirs(fsys fs.FS, disk *diskRoot, dir string, depth int, prune fu
 // scanKey keys scannedDirs: a project directory and a folder in it.
 type scanKey struct{ root, dir string }
 
-// listRootDir lists a folder through r.
-func listRootDir(r *os.Root, dir string) ([]fs.DirEntry, error) {
-	f, err := r.Open(dir)
+// scanRootDir returns the folders below the folder r opens to descend into,
+// and its context files, as splitEntries does. A folder unchanged since the
+// last scan in this process (its modification time) is answered from
+// scannedDirs without listing it.
+func scanRootDir(project string, r *os.Root, rel string) (dirs, ctx []string) {
+	f, err := r.Open(".")
 	if err != nil {
-		return nil, err
+		return nil, nil
 	}
 	defer f.Close()
-	return f.ReadDir(-1)
+	info, err := f.Stat()
+	if err != nil {
+		return nil, nil
+	}
+	key := scanKey{root: project, dir: rel}
+	if v, ok := scannedDirs.Load(key); ok {
+		if s := v.(scannedDir); s.mod.Equal(info.ModTime()) {
+			return s.dirs, s.ctx
+		}
+	}
+	entries, err := f.ReadDir(-1)
+	if err != nil {
+		return nil, nil
+	}
+	dirs, ctx = splitEntries(rel, entries)
+	scannedDirs.Store(key, scannedDir{mod: info.ModTime(), dirs: dirs, ctx: ctx})
+	return dirs, ctx
 }
 
 // scannedDir is what one folder holds for discovery: its folders to descend
@@ -392,52 +516,6 @@ type scannedDir struct {
 // time still matches lists what the folder holds. A context file's content
 // is read on every load.
 var scannedDirs sync.Map
-
-// scanContextDir returns the folders below dir to descend into and the
-// context files in it, project-relative. Hidden folders and node_modules are
-// not descended into. On disk, a folder unchanged since the last scan in this
-// process is answered from scannedDirs with one stat. The listing follows no
-// link: a linked folder is not a folder entry.
-func scanContextDir(fsys fs.FS, disk *diskRoot, dir string) (dirs, ctx []string) {
-	var key scanKey
-	var mod time.Time
-	var entries []fs.DirEntry
-	var err error
-	if disk != nil {
-		key = scanKey{root: disk.path, dir: dir}
-		info, serr := disk.root.Lstat(dir)
-		if serr != nil || !info.IsDir() {
-			return nil, nil
-		}
-		mod = info.ModTime()
-		if v, ok := scannedDirs.Load(key); ok {
-			if s := v.(scannedDir); s.mod.Equal(mod) {
-				return s.dirs, s.ctx
-			}
-		}
-		entries, err = listRootDir(disk.root, dir)
-	} else {
-		entries, err = fs.ReadDir(fsys, dir)
-	}
-	if err != nil {
-		return nil, nil
-	}
-	for _, e := range entries {
-		name := path.Join(dir, e.Name())
-		switch {
-		case e.IsDir():
-			if !skipContextDir(e.Name()) {
-				dirs = append(dirs, name)
-			}
-		case IsContextFileName(e.Name()):
-			ctx = append(ctx, name)
-		}
-	}
-	if disk != nil {
-		scannedDirs.Store(key, scannedDir{mod: mod, dirs: dirs, ctx: ctx})
-	}
-	return dirs, ctx
-}
 
 // contentDir is where one content item's files are: the fixed directory of
 // its pattern, and the file itself when the pattern names one file. depth is

@@ -378,3 +378,23 @@ func TestHoldContextDiscoveryListsTheFoldersOnce(t *testing.T) {
 	require.NoError(t, p.LoadContextFilesAt(dir))
 	assert.Equal(t, []string{"ui/.kapictx.yaml", "ui/a/en.json.kapictx.yaml"}, slices.Sorted(maps.Keys(p.ContextFiles)))
 }
+
+// A folder a walk lists needs no read of its own: it sits within the walk's
+// depth, and no folder on the way down is skipped.
+func TestWalkedByCoversTheFoldersAWalkLists(t *testing.T) {
+	walks := []contentDir{{prefix: "web", depth: -1}, {prefix: ".", depth: 1}}
+	prune := func(rel string) bool { return rel == "web/build" }
+	for dir, want := range map[string]bool{
+		".":            true,
+		"core":         true,
+		"core/project": false,
+		"web":          true,
+		"web/docs/a":   true,
+		"web/build/x":  false,
+		"web/.cache":   false,
+		"webx/docs":    false,
+		"node_modules": false,
+	} {
+		assert.Equal(t, want, walkedBy(walks, dir, prune), dir)
+	}
+}

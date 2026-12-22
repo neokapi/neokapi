@@ -75,19 +75,22 @@ folders, `node_modules`, folders the ignore rules match
 (`ignore.ForProjectDir`) and folders an `exclude:` entry ending in `/**`
 names, the same folders content resolution prunes.
 
-The walk lists folders with `os.ReadDir`, up to 16 at once, and keeps each
-folder's listing in a process-wide cache keyed by the project directory and
-folder and checked against the folder's modification time, so a later load
-stats each folder rather than listing it. `HoldContextDiscovery` goes further
-for one command: while a hold is out, a load reuses the walks the first one
-made and reads only the files. `RunCheck` and `RunStatus` hold it for their
-run, and a load after the last release lists the folders again. Loads that
-need only the recipe's own declarations (`recipeAxes`, the terms-store
-lookup, the source language) pass `LoadOptions.SkipContextFiles`.
+The walk opens each folder from its parent's `os.Root` by its own name, lists
+up to 16 folders at once, and keeps each folder's listing in a process-wide
+cache keyed by the project directory and folder and checked against the
+folder's modification time, so a later load lists only the folders that
+changed. A folder a walk lists needs no separate read of its folder file
+(`walkedBy`). `HoldContextDiscovery` goes further for one command: while a
+hold is out, a load reuses the walks the first one made and reads only the
+files. `RunCheck` and `RunStatus` hold it for their run, and a load after the
+last release walks again. Loads that need only the recipe's own declarations
+(`recipeAxes`, the terms-store lookup, the source language) pass
+`LoadOptions.SkipContextFiles`.
 
-On this repository's own recipe a cold discovery takes about 50 ms, and
-`kapi check` of three files about 0.07 s more than a build without them;
-`kapi status` and a whole-project check show no measurable difference.
+On this repository's own recipe a cold discovery takes about 80 ms, once per
+process. `kapi check` of three files takes about 0.1 s more than a build
+without discovery, `kapi status` about 0.08 s more, and a whole-project
+check the same time.
 
 `LoadWithOptions`, `Edit`,
 `EditDocument` and `host/venue/project.LoadRecipe` call `LoadContextFilesAt`,
