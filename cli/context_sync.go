@@ -44,6 +44,10 @@ Once the context is merged, sync rewrites the project's rules files:
 .kapi/rules.md for the whole project, and a file in .claude/rules/ for each
 folder whose rules differ from the root's. Sync writes only those files.
 
+--no-files merges the context and leaves the rules files as they are, for a
+check that reads the context from an isolated store in a checkout whose
+committed rules files it must not change.
+
 --files-only writes them from the context this machine holds and does nothing
 else, which also writes them for a project that has none yet. It also adds the
 line @.kapi/rules.md to the AGENTS.md and CLAUDE.md at the project root, so
@@ -55,6 +59,7 @@ changes here.`,
 		Example: "  kapi context sync\n" +
 			"  kapi context sync --status\n" +
 			"  kapi context sync --no-push\n" +
+			"  kapi context sync --no-push --no-files\n" +
 			"  kapi context sync --files-only\n" +
 			"  kapi context sync --merged HEAD~1..HEAD\n" +
 			"  kapi context sync --merged \"$BEFORE..$AFTER\" --pr 412 --merger asgeir",
@@ -69,6 +74,7 @@ changes here.`,
 			merger, _ := cmd.Flags().GetString("merger")
 			noPush, _ := cmd.Flags().GetBool("no-push")
 			filesOnly, _ := cmd.Flags().GetBool("files-only")
+			noFiles, _ := cmd.Flags().GetBool("no-files")
 			if status, _ := cmd.Flags().GetBool("status"); status {
 				res, err := a.ContextBackend(cmd.Context(), projectPath)
 				if err != nil {
@@ -83,6 +89,7 @@ changes here.`,
 				Merger:    merger,
 				NoPush:    noPush,
 				FilesOnly: filesOnly,
+				NoFiles:   noFiles,
 			})
 			if err != nil {
 				return err
@@ -96,11 +103,14 @@ changes here.`,
 	cmd.Flags().String("merger", "", "who merged it (the last commit's committer when unset)")
 	cmd.Flags().Bool("no-push", false, "read what others shared and share nothing back")
 	cmd.Flags().Bool("files-only", false, "write the project's rules files (.kapi/rules.md, .claude/rules/) from this machine's context, load them from AGENTS.md and CLAUDE.md, and do nothing else")
+	cmd.Flags().Bool("no-files", false, "merge the context and leave the rules files (.kapi/rules.md, .claude/rules/) as they are")
 	cmd.MarkFlagsMutuallyExclusive("status", "merged")
 	cmd.MarkFlagsMutuallyExclusive("files-only", "status")
 	cmd.MarkFlagsMutuallyExclusive("files-only", "merged")
 	cmd.MarkFlagsMutuallyExclusive("files-only", "no-push")
 	cmd.MarkFlagsMutuallyExclusive("status", "no-push")
+	cmd.MarkFlagsMutuallyExclusive("files-only", "no-files")
+	cmd.MarkFlagsMutuallyExclusive("status", "no-files")
 	AddProjectFlag(cmd)
 	return cmd
 }

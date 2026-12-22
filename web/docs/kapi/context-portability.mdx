@@ -28,6 +28,7 @@ want to exchange the context alone.
 | `kapi pull`, `kapi push`, `kapi up` | exchange the content and the context together |
 | `kapi context sync` | read in what the rest of the team recorded, and share what you recorded |
 | `kapi context sync --no-push` | read in what the rest of the team recorded and share nothing, as a check or a fresh checkout does |
+| `kapi context sync --no-push --no-files` | read in what the rest of the team recorded for a check, and leave the project's rules files as they are |
 | `kapi context sync --status` | show where the context is kept and whether there is anything to sync |
 | `kapi context sync --merged <range>` | in CI after a merge: read in what others shared, count what the merge wrote as confirmation from a person, and share the result |
 | `kapi context sync --files-only` | rewrite the project's rules files (`.kapi/rules.md`, `.claude/rules/`) from the context on this machine, add the line that loads them to `AGENTS.md` and `CLAUDE.md`, and nothing else |
