@@ -187,3 +187,32 @@ func TestWriter_PreservesNestedKeyOrder(t *testing.T) {
 	assert.Less(t, greetingIdx, farewellIdx,
 		"greeting must precede farewell in nested mapping; got:\n%s", output)
 }
+
+// TestWriter_QuotesYAML11BooleanText guards the rebuild-from-blocks path
+// against a string whose text is a YAML 1.1 boolean spelling. The reader
+// reads a plain `on` as a boolean, so a quoted or block-scalar `on` that is
+// written back plain would be lost on re-read (found by FuzzRoundTripYaml).
+func TestWriter_QuotesYAML11BooleanText(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name  string
+		input string
+		want  string
+	}{
+		{"folded_root_scalar", ">\n  on", "on"},
+		{"quoted_yes", "a: \"yes\"\n", "yes"},
+		{"tagged_off", "a: !!str off\n", "off"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			before := yamlBlockTexts(t, tc.input)
+			require.Equal(t, []string{tc.want}, before, "reader should extract the text from %q", tc.input)
+
+			rebuilt := snippetRoundtripWithoutSkeleton(t, tc.input)
+			after := yamlBlockTexts(t, rebuilt)
+			assert.Equal(t, []string{tc.want}, after,
+				"text lost through rebuild path\ninput:   %q\nrebuilt: %q", tc.input, rebuilt)
+		})
+	}
+}
