@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/neokapi/neokapi/core/constraint"
 	"github.com/neokapi/neokapi/core/model"
@@ -397,4 +398,23 @@ func TestWalkedByCoversTheFoldersAWalkLists(t *testing.T) {
 	} {
 		assert.Equal(t, want, walkedBy(walks, dir, prune), dir)
 	}
+}
+
+// A pattern whose braces multiply out past the cap is refused after the cap,
+// not after building every alternative: twenty sets of ten would be 10^20.
+func TestExpandBracesUpToStopsAtTheCap(t *testing.T) {
+	huge := strings.Repeat("{0,1,2,3,4,5,6,7,8,9}", 20) + "/*.json"
+	start := time.Now()
+	got, ok := expandBracesUpTo(huge, maxBraceExpansions)
+	assert.False(t, ok)
+	assert.Nil(t, got)
+	assert.Less(t, time.Since(start), time.Second)
+
+	got, ok = expandBracesUpTo("{a,b}/{c,d}/*.json", maxBraceExpansions)
+	assert.True(t, ok)
+	assert.Equal(t, expandBraces("{a,b}/{c,d}/*.json"), got)
+
+	// Discovery then walks such a pattern from its fixed prefix to any depth.
+	p := loadRecipe(t, "version: v1\nname: x\ndefaults:\n  source_language: en\ncollections:\n  - name: c\n    content:\n      - path: \"ui/"+huge+"\"\n")
+	assert.Equal(t, []contentDir{{prefix: "ui", depth: -1}}, contextWalks(p.contentDirs()))
 }

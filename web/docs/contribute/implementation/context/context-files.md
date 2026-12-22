@@ -66,8 +66,9 @@ project directory. For each content item it reads:
 - for a literal path, the file's own `<file>.kapictx.yaml`;
 - for a glob, every context file in the folders a matching file can sit in.
 
-`contentDirs` expands a pattern's braces (`expandBraces`, the expander glob
-resolution uses) and gives each alternative its fixed folder and a depth: the
+`contentDirs` expands a pattern's braces (`expandBracesUpTo`, which stops at
+`maxBraceExpansions` and leaves such a pattern to a walk from its fixed
+prefix) and gives each alternative its fixed folder and a depth: the
 number of folders below it a match can sit, or any number when the folders
 hold a `**` (`*/*.yaml` walks the root and one level, `*.md` the root alone).
 `contextWalks` drops a walk inside a deeper one. The walk skips hidden
@@ -84,8 +85,9 @@ changed. A folder a walk lists needs no separate read of its folder file
 hold is out, a load reuses the walks the first one made and reads only the
 files. `RunCheck` and `RunStatus` hold it for their run, and a load after the
 last release walks again. Loads that need only the recipe's own declarations
-(`recipeAxes`, the terms-store lookup, the source language) pass
-`LoadOptions.SkipContextFiles`.
+(`recipeAxes`, the source language) pass `LoadOptions.SkipContextFiles`. The
+terms-store lookup loads them, because a `.kapictx.yaml` with `channel:` can
+place a file under a profile that binds a store of its own.
 
 On this repository's own recipe a cold discovery takes about 80 ms, once per
 process. `kapi check` of three files takes about 0.1 s more than a build
@@ -201,6 +203,11 @@ skips a non-translatable block skips it too:
   is named for the source.
 - The edit recorder counts no translation for a kept block, so a run's
   produced count matches its units.
+- `KeepAsWritten` also sets the advisory property `@kept_as_written`
+  (`model.PropKeptAsWritten`). The redact tool redacts a block that carries
+  it, as it does a translatable one, so a later step that reads the block
+  (`entity-extract`, `voice-check`) sends the model redacted text. Being
+  advisory, the property stays out of the block's context hash.
 
 The server reads blocks without this hook; its translation tools skip a block
 whose slot says `Untranslated`.
@@ -211,4 +218,6 @@ whose slot says `Untranslated`.
 and lists under `Limits.Blocks` (`ContextBlockFacts`) each block entry of the
 file's own context file: what it matches, the slot facts and placement it
 states, and the entry it came from (`ui/en.json.kapictx.yaml: blocks[3]`). A
-comments point lists none.
+comments point lists none. The text answer prints each value from a context
+file through `termtext.Plain`, so a control character or a line break in it
+prints as a space; the JSON answer carries the value as written.

@@ -2296,9 +2296,10 @@ func (a *App) ResolveTermsStore(cmd Command, point project.GovernancePoint) (Sto
 	}
 	root := filepath.Dir(projectPath)
 
-	// The store follows the profile governing the point, which no context
-	// file changes.
-	proj, lerr := project.LoadWithOptions(projectPath, project.LoadOptions{SkipRequiresCheck: true, SkipContextFiles: true})
+	// The store follows the profile governing the point, and a context file's
+	// channel or coordinates can place the point under another profile, so
+	// the context files load with the recipe.
+	proj, lerr := project.LoadWithOptions(projectPath, project.LoadOptions{SkipRequiresCheck: true})
 	if lerr != nil {
 		return StoreSelection{}, fmt.Errorf("load project for terms: %w", lerr)
 	}

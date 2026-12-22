@@ -88,6 +88,7 @@ func TestContextFileTranslateFalseKeepsTheBlockAsWritten(t *testing.T) {
 		kept := map[string]bool{}
 		for _, b := range blocks {
 			kept[blockKey(b)] = !b.Translatable
+			assert.Equal(t, !b.Translatable, b.KeptAsWritten(), "%s is marked for redaction as kept", blockKey(b))
 		}
 		assert.Equal(t, map[string]bool{"body": false, "legal.name": true}, kept, "read of %s", filepath.Base(path))
 	}

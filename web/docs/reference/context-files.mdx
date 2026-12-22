@@ -144,7 +144,9 @@ entry ending in `/**` names are skipped.
   server holds each block to the same facts as the checkout.
 - A block with `translate: false` is not translatable. Its target keeps the
   source text, and `kapi status`, coverage and the quality checks count it as
-  nothing owed: no `qa.empty-target`, no untranslated block.
+  nothing owed: no `qa.empty-target`, no untranslated block. A redact step
+  still redacts it, so a later step that sends the text to a model sends it
+  redacted.
 - `kapi check` of the whole project reports `context.file-unused` for a
   context file that describes no file of any collection, and
   `context.block-entry-unmatched` for a block entry that matches no block of

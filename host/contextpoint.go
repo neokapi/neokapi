@@ -32,6 +32,7 @@ import (
 	"github.com/neokapi/neokapi/core/review"
 	"github.com/neokapi/neokapi/core/rootpath"
 	"github.com/neokapi/neokapi/core/rulesview"
+	"github.com/neokapi/neokapi/core/termtext"
 )
 
 // Context retrieval, by location. See AD-037.
@@ -1199,13 +1200,15 @@ func (r *ContextAnswer) FormatText(w io.Writer) error {
 	}
 
 	if r.Limits != nil {
+		// A note, a kind, a match and a placement come from a context file,
+		// which is repository content: each prints as plain text on its line.
 		if line := r.Limits.line(); line != "" {
-			fmt.Fprintf(w, "\nLimits: %s\n", line)
+			fmt.Fprintf(w, "\nLimits: %s\n", termtext.Plain(line, 0))
 		}
 		if len(r.Limits.Blocks) > 0 {
 			fmt.Fprintln(w, "\nFor some blocks of this file:")
 			for _, b := range r.Limits.Blocks {
-				fmt.Fprintf(w, "- %s: %s (%s)\n", b.Match, b.line(), b.From)
+				fmt.Fprintf(w, "- %s: %s (%s)\n", termtext.Plain(b.Match, 0), termtext.Plain(b.line(), 0), termtext.Plain(b.From, 0))
 			}
 		}
 	}
