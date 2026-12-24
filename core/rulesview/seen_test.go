@@ -60,9 +60,6 @@ func TestReportedListsTheFirstOfMany(t *testing.T) {
 	assert.Equal(t, place("docs/a.md", "p0", "business", 0), d.Reported.Places[0])
 }
 
-// Every place a count gives is one a passage reader finds, on the wording the
-// count matched: whatever the inline codes, the forms of a plural and the
-// words that only contain it.
 // A screen shows where a suggestion was seen before its uses are counted, so
 // that place is the first of those a check reports, however far down it is.
 func TestReportedPlaces_TheOneSeenIsFirst(t *testing.T) {
@@ -94,6 +91,9 @@ func TestReportedPlaces_TheOneSeenIsFirst(t *testing.T) {
 	assert.NotEmpty(t, note.Consequence)
 }
 
+// Every place a count gives is one a passage reader finds, on the wording the
+// count matched: whatever the inline codes, the forms of a plural and the
+// words that only contain it.
 func TestReportedPlacesAreFound(t *testing.T) {
 	text := func(s string) model.Run { return model.Run{Text: &model.TextRun{Text: s}} }
 	bold := func(s string) []model.Run {

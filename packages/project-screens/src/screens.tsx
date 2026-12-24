@@ -188,11 +188,6 @@ export function DecideScreen(props: DecideScreenProps) {
 }
 
 /**
- * What Decide reads and records through the port: the questions, the places
- * in their documents, the members a question can be assigned to, and what
- * keeping a typed form does.
- */
-/**
  * The counts of the questions in `view`, read once the questions are on screen,
  * where the port reads them apart. The read ends with the screen that waits for
  * it, and when the questions are read again.
@@ -222,6 +217,11 @@ function useDecideCounts(
   return { view: read.counts, status, again };
 }
 
+/**
+ * What Decide reads and records through the port: the questions, the places
+ * in their documents, the members a question can be assigned to, and what
+ * keeping a typed form does.
+ */
 function useDecidePort(port: ProjectScreensPort) {
   const { data, error, reload } = usePortRead(port, "decide", () => port.decideView());
   const counts = useDecideCounts(port, data, reload);
