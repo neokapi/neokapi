@@ -1569,6 +1569,16 @@ export class RuleDecisionDTO {
         }
         if (/** @type {any} */(false)) {
             /**
+             * ProposedBy are the members whose keep of the suggestion waits for
+             * another member's approval, on a surface that holds keeps for review.
+             * Each option of a disagreement carries its side's.
+             * @member
+             * @type {ContextActorDTO[] | undefined}
+             */
+            this["proposed_by"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
              * Assignee is the member the question is assigned to, on a surface that
              * assigns questions to members.
              * @member
@@ -1599,6 +1609,7 @@ export class RuleDecisionDTO {
         const $$createField12_0 = $$createType33;
         const $$createField14_0 = $$createType9;
         const $$createField15_0 = $$createType34;
+        const $$createField16_0 = $$createType35;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("options" in $$parsedSource) {
             $$parsedSource["options"] = $$createField8_0($$parsedSource["options"]);
@@ -1609,8 +1620,11 @@ export class RuleDecisionDTO {
         if ("recorded_by" in $$parsedSource) {
             $$parsedSource["recorded_by"] = $$createField14_0($$parsedSource["recorded_by"]);
         }
+        if ("proposed_by" in $$parsedSource) {
+            $$parsedSource["proposed_by"] = $$createField15_0($$parsedSource["proposed_by"]);
+        }
         if ("assignee" in $$parsedSource) {
-            $$parsedSource["assignee"] = $$createField15_0($$parsedSource["assignee"]);
+            $$parsedSource["assignee"] = $$createField16_0($$parsedSource["assignee"]);
         }
         return new RuleDecisionDTO(/** @type {Partial<RuleDecisionDTO>} */($$parsedSource));
     }
@@ -1686,6 +1700,14 @@ export class RuleOptionDTO {
              */
             this["recorded_by"] = undefined;
         }
+        if (/** @type {any} */(false)) {
+            /**
+             * ProposedBy are the members whose keep of the side waits for approval.
+             * @member
+             * @type {ContextActorDTO[] | undefined}
+             */
+            this["proposed_by"] = undefined;
+        }
 
         Object.assign(this, $$source);
     }
@@ -1696,10 +1718,14 @@ export class RuleOptionDTO {
      * @returns {RuleOptionDTO}
      */
     static createFrom($$source = {}) {
-        const $$createField7_0 = $$createType34;
+        const $$createField7_0 = $$createType35;
+        const $$createField8_0 = $$createType34;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("recorded_by" in $$parsedSource) {
             $$parsedSource["recorded_by"] = $$createField7_0($$parsedSource["recorded_by"]);
+        }
+        if ("proposed_by" in $$parsedSource) {
+            $$parsedSource["proposed_by"] = $$createField8_0($$parsedSource["proposed_by"]);
         }
         return new RuleOptionDTO(/** @type {Partial<RuleOptionDTO>} */($$parsedSource));
     }
@@ -1771,7 +1797,7 @@ export class RulesDecideViewDTO {
      * @returns {RulesDecideViewDTO}
      */
     static createFrom($$source = {}) {
-        const $$createField2_0 = $$createType36;
+        const $$createField2_0 = $$createType37;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("decisions" in $$parsedSource) {
             $$parsedSource["decisions"] = $$createField2_0($$parsedSource["decisions"]);
@@ -1815,6 +1841,7 @@ const $$createType30 = RuleOptionDTO.createFrom;
 const $$createType31 = $Create.Array($$createType30);
 const $$createType32 = ContextEvidenceDTO.createFrom;
 const $$createType33 = $Create.Nullable($$createType32);
-const $$createType34 = $Create.Nullable($$createType9);
-const $$createType35 = RuleDecisionDTO.createFrom;
-const $$createType36 = $Create.Array($$createType35);
+const $$createType34 = $Create.Array($$createType9);
+const $$createType35 = $Create.Nullable($$createType9);
+const $$createType36 = RuleDecisionDTO.createFrom;
+const $$createType37 = $Create.Array($$createType36);

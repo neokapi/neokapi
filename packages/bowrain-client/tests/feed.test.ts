@@ -2,6 +2,8 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   ageOf,
+  contextChangeLead,
+  contextSamples,
   foldFeed,
   groupFeedByDay,
   initialsOf,
@@ -69,6 +71,56 @@ describe("feed", () => {
       n: 2,
     });
     expect(mainCount(entry("change_set", at))).toBeUndefined();
+  });
+
+  it("never counts what waits for review together with what is in force", () => {
+    const at = new Date();
+    const lead = (counts: Record<string, number>, kind: "person" | "agent" = "person") =>
+      contextChangeLead({
+        ...entry("context_change", at, counts),
+        actor: { id: "u1", kind },
+      });
+    expect(lead({ term_rule: 1, propose: 1 })).toEqual({
+      op: "propose",
+      count: { key: "term_rule", n: 1 },
+      waiting: 0,
+    });
+    expect(lead({ term_rule: 3, keep: 1, propose: 2 })).toEqual({
+      op: "keep",
+      count: { key: "term_rule", n: 1 },
+      waiting: 2,
+    });
+    expect(lead({ term_rule: 2, note: 1, add: 2, keep: 1 })).toEqual({
+      op: "add",
+      count: { key: "items", n: 2 },
+      waiting: 0,
+    });
+    // What an agent adds waits for a person as much as what it proposes.
+    expect(lead({ term_rule: 3, add: 2, propose: 1 }, "agent")).toEqual({
+      op: "propose",
+      count: { key: "term_rule", n: 3 },
+      waiting: 0,
+    });
+    expect(lead({ term_rule: 1, renamed: 1 })).toBeUndefined();
+  });
+
+  it("names a rule once when one push records and proposes it", () => {
+    const rule = { kind: "term_rule", term: "payment option", replacement: "payment method" };
+    const e: FeedEntry = {
+      ...entry("context_change", new Date(2026, 10, 14, 12, 0), {
+        term_rule: 4,
+        add: 1,
+        propose: 3,
+      }),
+      samples: [
+        { ...rule, operation: "add" },
+        { ...rule, operation: "propose" },
+        { kind: "term_rule", term: "team members", replacement: "teammates", operation: "propose" },
+      ],
+    };
+    const { samples, more } = contextSamples(e);
+    expect(samples.map((s) => s.replacement)).toEqual(["payment method", "teammates"]);
+    expect(more).toBe(1);
   });
 
   it("knows which relayed events file feed entries", () => {

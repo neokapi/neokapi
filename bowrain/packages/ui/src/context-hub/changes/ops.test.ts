@@ -299,7 +299,24 @@ describe("a release of pushed changes", () => {
   it("names each rule it puts in force once", () => {
     const row = opDiffRow(release);
     expect(row.verb).toBe("Put in force");
-    expect(row.summary).toBe("Put in force what was pushed: banword (en), c-2");
+    expect(row.summary).toBe("Put in force what was pushed: banword (en); c-2");
     expect(row.governed).toBe(true);
+  });
+
+  it("names a kept rule by what it says, and its terms with it", () => {
+    const kept = mkOp("log.release", {
+      project_id: "p-1",
+      ops: ["op-1", "op-2"],
+      changes: [
+        { kind: "ledger", id: "0wr1", text: '"teammates", not "team members"', after: "{}" },
+        { kind: "term", id: "c-1", locale: "en", text: "team members", after: "{}" },
+        { kind: "term", id: "c-1", locale: "en", text: "teammates", after: "{}" },
+        { kind: "term", id: "c-2", locale: "en", text: "banword", after: "{}" },
+      ],
+      digest: "d1",
+    });
+    expect(opSummary(kept)).toBe(
+      'Put in force what was pushed: "teammates", not "team members"; banword (en)',
+    );
   });
 });

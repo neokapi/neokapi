@@ -55,6 +55,10 @@ const (
 	ContextOpRetire ContextOperation = "retire"
 	ContextOpKeep   ContextOperation = "keep"
 	ContextOpDrop   ContextOperation = "drop"
+	// ContextOpPropose is an operation that waits for a decision: a change
+	// to a governed rule held for review, or one its author may not make.
+	// Whatever it would do, nothing is in force until a person approves it.
+	ContextOpPropose ContextOperation = "propose"
 	// ContextOpAttest is a person attesting that they reviewed an item,
 	// which changes nothing in force.
 	ContextOpAttest ContextOperation = "attest"
@@ -150,6 +154,10 @@ type ContextChange struct {
 	Session string
 	// Source names the write path: "push", "decide" or "voice".
 	Source string
+	// ProposedBy are the user ids of the members who proposed what the actor
+	// approved, the actor left out. It holds ids alone, never names: a
+	// reader resolves them.
+	ProposedBy []string
 	// ItemKind and Operation describe the change when every item shares
 	// them. Data fills them from Counts when they are empty.
 	ItemKind  ContextItemKind
@@ -200,6 +208,11 @@ func (c ContextChange) Data() map[string]string {
 			data["samples"] = string(raw)
 		}
 	}
+	if len(c.ProposedBy) > 0 {
+		if raw, err := json.Marshal(c.ProposedBy); err == nil {
+			data["proposed_by"] = string(raw)
+		}
+	}
 	return data
 }
 
@@ -227,6 +240,11 @@ func ParseContextChange(data map[string]string) ContextChange {
 			c.Samples = nil
 		}
 	}
+	if raw := data["proposed_by"]; raw != "" {
+		if err := json.Unmarshal([]byte(raw), &c.ProposedBy); err != nil {
+			c.ProposedBy = nil
+		}
+	}
 	return c
 }
 
@@ -244,7 +262,7 @@ func (c ContextCounts) Describe() string {
 			entries = append(entries, entry{op, kind, n})
 		}
 	}
-	order := []ContextOperation{ContextOpAdd, ContextOpEdit, ContextOpKeep, ContextOpDrop, ContextOpRetire, ContextOpAttest}
+	order := []ContextOperation{ContextOpAdd, ContextOpEdit, ContextOpKeep, ContextOpDrop, ContextOpRetire, ContextOpPropose, ContextOpAttest}
 	slices.SortFunc(entries, func(a, b entry) int {
 		if d := slices.Index(order, a.op) - slices.Index(order, b.op); d != 0 {
 			return d
@@ -271,6 +289,8 @@ func contextVerb(op ContextOperation) string {
 		return "dropped"
 	case ContextOpRetire:
 		return "retired"
+	case ContextOpPropose:
+		return "proposed"
 	case ContextOpAttest:
 		return "reviewed"
 	}

@@ -391,10 +391,10 @@ func skipValue(data []byte, i int) int {
 // (TestPushCarriesContent_EveryHeadFieldIsClassified).
 var contextHeadFields = map[string]bool{
 	"ProjectID": true, "Stream": true, "WorkspaceSlug": true, "ExpectedRef": true,
-	"ActorID": true, "ActorTool": true, "ActorTokenID": true, "ActorClaim": true,
+	"ActorID": true, "ActorName": true, "ActorTool": true, "ActorTokenID": true, "ActorClaim": true,
 	"Principal": true, "ActorReview": true,
 	"Terms": true, "TermsAuthor": true, "TermsOnBehalfOf": true,
-	"ContextKey": true, "ContextOperations": true, "ContextFresh": true, "ContextEvent": true,
+	"ContextKey": true, "ContextOperations": true,
 }
 
 // contextParts are the passed-through members of a commit body a commit of
@@ -402,11 +402,10 @@ var contextHeadFields = map[string]bool{
 var contextParts = map[string]bool{"context_objects": true}
 
 // pushCarriesContent reports whether a commit carries anything beside its
-// context ledger part and its terms part: any member of the head that
-// contextHeadFields does not list (chunks, an upload, a connector, a content
-// model epoch, recipe settings, a governance document, ...) or any part
-// contextParts does not list (items, records, decisions, writes, a tree or a
-// scope). A member that is zero, null or empty carries nothing.
+// context ledger part and its terms part. That is any member of the head that
+// contextHeadFields does not list, such as chunks, an upload or a content
+// model epoch. It is also any part contextParts does not list, such as items,
+// decisions or a scope. A member that is zero, null or empty carries nothing.
 func pushCarriesContent(m *pushCommitManifest, parts pushParts) bool {
 	head := reflect.ValueOf(m.pushCommitHead)
 	for i := range head.NumField() {

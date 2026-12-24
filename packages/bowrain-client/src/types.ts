@@ -225,6 +225,8 @@ export interface ContextRuleExamples {
 
 /** What a change that waits for review does (contextReview). */
 export interface ContextApproval {
+  /** The names of the members who proposed the change. */
+  proposed_by?: string[];
   waiting: string[];
   changes: ContextApprovalChange[];
   digest: string;
@@ -886,6 +888,8 @@ export interface FeedEntry {
   diff?: FeedRecipeDiff;
   /** The first few items a context change touched; `counts` holds the full number. */
   samples?: FeedSample[];
+  /** Who proposed what the actor approved, when that was someone else. */
+  proposed_by?: FeedMember[];
   /** A run's result per language. */
   standing?: FeedStanding[];
   /** A change set's name. */

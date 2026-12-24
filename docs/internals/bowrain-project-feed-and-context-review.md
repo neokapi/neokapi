@@ -160,7 +160,7 @@ remain in block history (default, open to change).
 | `convergence_activity` | `convergence.activity.summarized`, one per stream per quiet period, capped at an hour | reconciler | `passes`, `locales`, `produced`; `state` and `stall_reason` from the stream's state; each language's `standing`; `activity` with the drafted, converged, held and needs-person counts and the languages that passed and are behind. A client that does not send `known=convergence_activity` reads the kind as `convergence_run`, which the rows filed before the stream summaries keep | the stream's runs at the last view (`/convergence/runs/:runID`) |
 | `review_summary` | `review.decided`, `review.bulk_approved`, `review.push_decided`, `source.approval.declined` | existing, rolled up | `approved`, `fixed`, `rejected`, `bulk_approved`, per locale; `source_accepted` and `source_declined` under the source language, for the source approvals a push sent for review (an accept's `review.decided` carries `via: proposal` and counts as `source_accepted` only) | the review deck for that language |
 | `recipe_change` | new `recipe.changed`, and `project.setting_changed` | push handler | `collections_added`, `collections_removed`, `coordinates_changed`, `targets_added`, `targets_removed`, `settings_changed` | the recipe diff |
-| `context_change` | new `context.recorded`, `voice.profile.updated`, `voice.rule_auto_promoted`, `voice.rule_rejected` | context ledger writes, voice handlers | per subject (`terms`, `notes`, `voice_rules`) and per operation (`suggested`, `kept`, `dropped`, `imported`, `edited`, `attested`) | the Replay or Pending deck at those items |
+| `context_change` | new `context.recorded`, `voice.profile.updated`, `voice.rule_auto_promoted`, `voice.rule_rejected` | context ledger writes, voice handlers | per subject (`term_rule`, `note`, `voice_rule` and the other item kinds) and per operation (`add`, `edit`, `keep`, `drop`, `retire`, `attest`, and `propose` for one that waits for a decision) | the Replay or Pending deck at those items |
 | `change_set` | `knowledge.EventChangeSet*` | existing | `ops` by type (`term.add`, `term.status`, …), `impact` from `ImpactSummary` | the change set card |
 | `coverage_milestone` | new `coverage.milestone` | ship-state computation | `locale`, `percent`, `blocks` | the language page |
 
@@ -171,7 +171,10 @@ blocks in a morning files three rows, never 300.
 
 **Context roll-up.** One `context.recorded` event per ledger write, which is
 one segment: a push of context objects, one Decide answer, one attestation
-batch. Its counts are taken from the records in that segment.
+batch. Its counts are taken from what admission decided about each operation
+of that segment: one in force counts under its own verb, one that waits as
+`propose`. The approval of a waiting change is an entry of its own, whose
+`proposed_by` names the members who proposed what the actor approved.
 
 **Milestones.** A locale crossing the project's ship bar, in either
 direction. A project with no ship bar uses 100 percent established (default,
@@ -205,7 +208,7 @@ Response:
       "on_behalf_of": {"id": "usr_…", "name": "Asgeir"},
       "locales": ["en"],
       "coordinates": {"product": "kapi"},
-      "counts": {"terms": 6, "suggested": 6},
+      "counts": {"term_rule": 6, "add": 6},
       "link": {"screen": "context_deck", "mode": "pending", "items": ["0s6mjtsvhv…"]}
     }
   ],
