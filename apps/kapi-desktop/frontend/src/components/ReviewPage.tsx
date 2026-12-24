@@ -1689,13 +1689,11 @@ export function ReviewPage({
                       loading={unitLoading}
                     />
 
-                    {/* What was approved for this block before, and the wording the
-                    content memory already holds for it. */}
+                    {/* What was approved before: for this text, and for the same words. */}
                     <HistoryCard
                       history={model?.history}
                       sourceLocale={unit?.source_locale ?? selected?.source_locale}
                       locale={unit?.locale ?? selected?.locale}
-                      fallbackMemoryScore={unit?.memory_score}
                     />
 
                     {/* What has already been said about this translation: the

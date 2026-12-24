@@ -77,7 +77,7 @@ that already exist, and serves it unchanged to every client.
 | --- | --- | --- |
 | Point | profile, channel, collection, coordinates, the voice that applies with its rendered guidance, the terms that apply, profile validity | `host.ContextAnswer`, resolved per file |
 | Neighbourhood | the block's key, and the blocks before and after it in document order, each with its source and the text in the locale under review | the file's blocks as the reader returns them |
-| History | the prior approved version (source and target, and whether the context it was approved under still applies); the content-memory match with its wording and score, and the runs of its result when that result has a code or a plural, which a surface that uses the match saves | the version chain, `memory.Lookup` |
+| History | the prior approved version (source and target, and whether the context it was approved under still applies); what is approved for the same words elsewhere, by the rule that [automatic reuse](../context/content-memory.md#automatic-reuse-exact-or-cosmetic-then-the-prior-version) follows, and the runs of its result when that result has a code or a plural, which a surface that uses the match saves | the version chain, `memory.ReuseOptions` |
 | Judgement | check findings anchored to their run positions; the AI pre-review score, model and remarks when one has run | the checkers bound at the point, `core/state` |
 | Provenance | origin of the current target; the current decision, with identity, time and note; whether that decision was recorded against source wording that has changed since | `core/state` |
 
@@ -204,8 +204,8 @@ the block's voice score against its profile's bar. Where the checkout and the se
 same fact, they use one spelling and one scale for it. The memory match is an
 integer percent on both, a neighbour includes its rung on both, and the current
 decision includes its rung on both. The conversions that both sides use are
-functions in `core/review`: the match percent, the prior version judged against
-the fingerprint of the context under which the current target was produced, and
+functions in `core/review`: what is approved for the same words, the prior
+version judged against the fingerprint of the context under which the current target was produced, and
 the term rules with the ones relevant to the wording first. A test in the server
 compares its assembler with the host's over one block.
 

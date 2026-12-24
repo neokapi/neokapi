@@ -1831,8 +1831,6 @@ export interface ReviewUnitDetail {
   review_state?: string;
   note?: string;
   origin?: TargetOrigin;
-  /** Best content-memory match percent (absent/0 = none found or no project content memory open). */
-  memory_score?: number;
   findings: DesktopFinding[];
   /** Fresh AI pre-review annotation (state-store read; no provider call). */
   ai_review_score?: number;

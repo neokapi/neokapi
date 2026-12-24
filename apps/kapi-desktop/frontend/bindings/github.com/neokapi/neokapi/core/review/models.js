@@ -126,9 +126,8 @@ export class History {
         }
         if (/** @type {any} */(false)) {
             /**
-             * Match is the content memory's best answer for this source, with its
-             * wording. A percentage alone tells a reviewer that something close exists
-             * and never what it says.
+             * Match is what the content memory holds approved for the same words, with
+             * its wording (ApprovedFor).
              * @member
              * @type {MemoryMatch | null | undefined}
              */
@@ -420,7 +419,8 @@ export class Length {
 }
 
 /**
- * MemoryMatch is the content memory's best answer for this unit's source.
+ * MemoryMatch is an answer the content memory holds approved for this unit's
+ * words.
  */
 export class MemoryMatch {
     /**
