@@ -40,6 +40,14 @@ when the visitor leaves the page, so the file is never in the browser's
 storage. `web/scripts/assert-opened-file-stays.mjs` checks this on a
 production build. The labs and the playground share the engine described here.
 
+The front page also offers a finding's replacement and the changed file as a
+download. `inspectAnnotated` with `fix: true` gives the finding a change
+operation, and the page gives it back to `apply`. The engine gives none for a
+file that changes when kapi only reads it and writes it back, such as a Word
+file with tracked changes. Before the page offers an operation, it makes it in
+a copy and reads the copy back (`web/src/components/open-file/fixes.ts`). It
+leaves out one that reads back as anything other than what the engine reported.
+
 The playground supplies the configuration to its consumers. Its plugin
 manager in `src/plugins.ts` shares boot progress and calls `bootKapiRuntime`.
 The playground wrapper in `src/runtime.ts` adds a PDF bridge. It fetches

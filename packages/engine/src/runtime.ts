@@ -84,9 +84,18 @@ export interface AnnotateOptions {
   pack?: string;
   /** The page's own word rules, in place of the demo voice. */
   words?: AnnotateWord[];
+  /**
+   * Give each finding whose replacement can go in the text its `fix`: the
+   * change operation, as JSON, that `apply` takes. `apply` edits the files
+   * under the engine's working directory.
+   */
+  fix?: boolean;
 }
 
-/** One word rule: the forms to use, marked as terms, and the forms to avoid, reported. */
+/**
+ * One word rule: the forms to use, marked as terms, and the forms to avoid,
+ * reported. The second form to use replaces the second one to avoid, and so on.
+ */
 export interface AnnotateWord {
   use: string[];
   avoid: string[];
@@ -104,6 +113,11 @@ export interface InspectResult {
    */
   tree?: ContentTree;
   bytes?: number;
+  /**
+   * With `fix`: whether kapi can change this file and keep the rest of it as it
+   * is. No finding has a `fix` when it cannot.
+   */
+  writable?: boolean;
 }
 
 export interface TraceRunResult {
@@ -485,6 +499,7 @@ function facade(engine: Engine): KapiRuntime {
         format: res.format,
         tree: res.json ? (JSON.parse(res.json) as ContentTree) : undefined,
         bytes: res.bytes,
+        writable: res.writable,
       };
     } catch (e) {
       return { ok: false, error: `parse content tree: ${(e as Error).message}` };
