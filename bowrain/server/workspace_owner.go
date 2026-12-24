@@ -10,6 +10,7 @@ import (
 
 	"github.com/neokapi/neokapi/bowrain/auth"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	"github.com/neokapi/neokapi/bowrain/principal"
 )
 
 // A workspace role is given and taken only by somebody who holds what it holds
@@ -54,6 +55,34 @@ func (s *Server) rolesWithinCaller(c *echo.Context) ([]platauth.Role, error) {
 	return may, nil
 }
 
+// actsAsOwner reports whether the caller is an owner of the workspace whom no
+// scope narrows: signed in themselves, or with an API token of full access. A
+// workspace cannot lock itself, so its owners list and remove deny rules and
+// set what a role holds, whatever the rules and the roles take from them.
+func actsAsOwner(c *echo.Context) bool {
+	if role, _ := c.Get("workspace_role").(platauth.Role); role != platauth.RoleOwner {
+		return false
+	}
+	req := requestPrincipal(c, principal.Request{})
+	if req.Tool != "" {
+		return false
+	}
+	if req.TokenID == "" {
+		return true
+	}
+	scopes, err := platauth.ParseScopesAt(req.Scopes, "")
+	return err == nil && scopes.IsFullAccess
+}
+
+// requireRoleToChange refuses to change what a workspace role holds when it is
+// not among may: its holders are people the caller may not change.
+func (s *Server) requireRoleToChange(c *echo.Context, may []platauth.Role, role platauth.Role) error {
+	if slices.Contains(may, role) {
+		return nil
+	}
+	return s.refuseRole(c, role, "the role "+string(role)+" holds more in the workspace than you do, so you cannot change it")
+}
+
 // requireRoleToGive refuses to give a workspace role that is not among may. A
 // role that does not exist is left to the change itself to report. It returns
 // errAnswered or errAccessDenied once it has written the response.
@@ -88,8 +117,14 @@ func (s *Server) refuseRole(c *echo.Context, role platauth.Role, sentence string
 	if caller, _ := c.Get("workspace_role").(platauth.Role); role != platauth.RoleOwner || caller == platauth.RoleOwner {
 		return s.refuseChange(c, sentence)
 	}
+	return s.refuseOwnerOnly(c, ownerOnlyMessage)
+}
+
+// refuseOwnerOnly refuses what only an owner can do, in a sentence that says
+// what it is.
+func (s *Server) refuseOwnerOnly(c *echo.Context, sentence string) error {
 	s.emitAuthzDenied(c, 0, "owner_only")
-	_ = c.JSON(http.StatusForbidden, ErrorResponse{Error: ownerOnlyMessage, Code: codeOwnerOnly})
+	_ = c.JSON(http.StatusForbidden, ErrorResponse{Error: sentence, Code: codeOwnerOnly})
 	return errAnswered
 }
 

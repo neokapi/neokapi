@@ -62,7 +62,7 @@ func TestRoleGrants_StayWithinTheCallersPermissions(t *testing.T) {
 	require.NoError(t, pw.srv.AuthStore.CreateDenyRule(ctx, &platauth.DenyRule{
 		WorkspaceID: pw.wsID, SubjectType: platauth.DenySubjectUser, SubjectID: "user-admin",
 		DeniedPerms: platauth.PermManageMemory,
-	}))
+	}, nil))
 
 	t.Run("create refuses a permission a deny rule takes", func(t *testing.T) {
 		rec := pw.do(t, http.MethodPost, roles, admin, `{"name":"sneaky","permissions":["view_content","manage_tm"]}`)

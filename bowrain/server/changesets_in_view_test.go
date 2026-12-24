@@ -216,13 +216,13 @@ func TestChangeSetReview_ReachesWhoMayReadIt(t *testing.T) {
 	}
 	require.NoError(t, srv.AuthStore.CreateDenyRule(ctx, &platauth.DenyRule{
 		WorkspaceID: env.wsID, ProjectID: env.feeds, SubjectType: platauth.DenySubjectUser, SubjectID: admin, DeniedPerms: platauth.PermAll,
-	}))
+	}, nil))
 	assert.Equal(t, []string{owner}, srv.reviewersInView(ctx, env.wsID, knowledge.Audience{Unknown: true}, []string{admin, member, owner}),
 		"what cannot be placed goes to members who may view every project")
 
 	require.NoError(t, srv.AuthStore.CreateDenyRule(ctx, &platauth.DenyRule{
 		WorkspaceID: env.wsID, SubjectType: platauth.DenySubjectUser, SubjectID: member, DeniedPerms: platauth.PermViewContent,
-	}))
+	}, nil))
 	assert.Equal(t, []string{admin, owner}, srv.reviewersInView(ctx, env.wsID, knowledge.Audience{}, []string{admin, member, owner}),
 		"a change set without a limit goes to members who may view the workspace")
 }

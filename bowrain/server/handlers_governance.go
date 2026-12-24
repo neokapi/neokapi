@@ -1,9 +1,11 @@
 package server
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 
 	"github.com/labstack/echo/v5"
@@ -203,7 +205,16 @@ func (s *Server) HandleAddGroupMember(c *echo.Context) error {
 	if _, err := s.requireGroupWithinCaller(c, gid, ""); err != nil {
 		return err
 	}
-	if err := s.AuthStore.AddGroupMember(c.Request().Context(), gid, req.UserID); err != nil {
+	may, err := s.rolesWithinCaller(c)
+	if err != nil {
+		return err
+	}
+	switch err := s.AuthStore.AddGroupMember(c.Request().Context(), gid, req.UserID, may); {
+	case errors.Is(err, auth.ErrOwnerOnly):
+		return s.refuseOwnerOnly(c, "a deny rule binds this team, and only an owner can bind an owner to one")
+	case errors.Is(err, auth.ErrRoleBeyond):
+		return s.refuseChange(c, "a deny rule binds this team, and this member holds more in the workspace than you do, so you cannot add them")
+	case err != nil:
 		return serverErr(c, err)
 	}
 	s.emitAudit(c, auditEvent{Type: platev.EventType("group.member_added"), ResourceType: "group", ResourceID: gid, Data: map[string]string{"user_id": req.UserID}})
@@ -359,10 +370,7 @@ type denyRuleRequest struct {
 }
 
 func (s *Server) HandleListDenyRules(c *echo.Context) error {
-	if err := s.govRequireAdmin(c); err != nil {
-		return err
-	}
-	if err := s.requireWorkspacePermission(c, platauth.PermManageMembers); err != nil {
+	if err := s.requireLimits(c); err != nil {
 		return err
 	}
 	wsID, _ := c.Get("workspace_id").(string)
@@ -408,7 +416,16 @@ func (s *Server) HandleCreateDenyRule(c *echo.Context) error {
 		DeniedPerms: platauth.ParsePermissions(req.Permissions),
 		Reason:      req.Reason,
 	}
-	if err := s.AuthStore.CreateDenyRule(c.Request().Context(), r); err != nil {
+	may, err := s.rolesWithinCaller(c)
+	if err != nil {
+		return err
+	}
+	switch err := s.AuthStore.CreateDenyRule(c.Request().Context(), r, may); {
+	case errors.Is(err, auth.ErrOwnerOnly):
+		return s.refuseOwnerOnly(c, "only an owner can make a deny rule that binds an owner")
+	case errors.Is(err, auth.ErrRoleBeyond):
+		return s.refuseChange(c, "this rule binds somebody who holds more in the workspace than you do, so you cannot make it")
+	case err != nil:
 		return serverErr(c, err)
 	}
 	s.emitAudit(c, auditEvent{
@@ -420,28 +437,85 @@ func (s *Server) HandleCreateDenyRule(c *echo.Context) error {
 }
 
 func (s *Server) HandleDeleteDenyRule(c *echo.Context) error {
-	if err := s.govRequireAdmin(c); err != nil {
-		return err
-	}
-	if err := s.requireWorkspacePermission(c, platauth.PermManageMembers); err != nil {
+	if err := s.requireLimits(c); err != nil {
 		return err
 	}
 	wsID, _ := c.Get("workspace_id").(string)
 	rid := c.Param("rid")
-	if err := s.AuthStore.DeleteDenyRule(c.Request().Context(), wsID, rid); err != nil {
+	after, err := s.denyRuleStanding(c, wsID, rid)
+	if err != nil {
+		return err
+	}
+	err = s.AuthStore.DeleteDenyRule(c.Request().Context(), wsID, rid, after)
+	if _, beyond := errors.AsType[*standingBeyond](err); beyond {
+		return s.refuseChange(c, "without this rule somebody it binds holds more than you do: ask a workspace owner")
+	}
+	if err != nil {
 		return notFoundOr(c, err, "deny rule")
 	}
 	s.emitAudit(c, auditEvent{Type: platev.EventType("deny_rule.deleted"), ResourceType: "deny_rule", ResourceID: rid})
 	return c.NoContent(http.StatusNoContent)
 }
 
-// ── Workspace role overrides ────────────────────────────────────────────────
-
-func (s *Server) HandleListRoleOverrides(c *echo.Context) error {
+// requireLimits lets an owner or admin who manages members see and change what
+// limits the workspace's people, its deny rules and what each role holds, and an
+// owner whatever those say (actsAsOwner).
+func (s *Server) requireLimits(c *echo.Context) error {
+	if actsAsOwner(c) {
+		return nil
+	}
 	if err := s.govRequireAdmin(c); err != nil {
 		return err
 	}
-	if err := s.requireWorkspacePermission(c, platauth.PermManageMembers); err != nil {
+	return s.requireWorkspacePermission(c, platauth.PermManageMembers)
+}
+
+// denyRuleStanding judges what the people a deny rule binds hold once it is
+// gone: the person, the members of the team or the holders of the role. It is
+// nil for an owner (actsAsOwner). It returns errAnswered once it has written a
+// response, a 404 for a rule the workspace does not have.
+func (s *Server) denyRuleStanding(c *echo.Context, workspaceID, ruleID string) (auth.StandingJudge, error) {
+	if actsAsOwner(c) {
+		return nil, nil
+	}
+	rules, err := s.AuthStore.ListDenyRules(c.Request().Context(), workspaceID)
+	if err != nil {
+		return nil, serverErr(c, err)
+	}
+	i := slices.IndexFunc(rules, func(r *platauth.DenyRule) bool { return r.ID == ruleID })
+	if i < 0 {
+		_ = c.JSON(http.StatusNotFound, ErrorResponse{Error: "deny rule not found"})
+		return nil, errAnswered
+	}
+	rule := rules[i]
+	reach, err := s.callerGrantsIn(c)
+	if err != nil {
+		return nil, err
+	}
+	t := &taking{caller: reach}
+	t.from(rule)
+	return s.standingWithinOf(c, t, func(ctx context.Context, after auth.AuthStore) ([]string, error) {
+		switch rule.SubjectType {
+		case platauth.DenySubjectGroup:
+			return after.ListGroupMembers(ctx, rule.SubjectID)
+		case platauth.DenySubjectRole:
+			members, err := after.ListMembers(ctx, workspaceID)
+			var ids []string
+			for _, m := range members {
+				if string(m.Role) == rule.SubjectID {
+					ids = append(ids, m.UserID)
+				}
+			}
+			return ids, err
+		}
+		return []string{rule.SubjectID}, nil
+	}), nil
+}
+
+// ── Workspace role overrides ────────────────────────────────────────────────
+
+func (s *Server) HandleListRoleOverrides(c *echo.Context) error {
+	if err := s.requireLimits(c); err != nil {
 		return err
 	}
 	wsID, _ := c.Get("workspace_id").(string)
@@ -461,10 +535,7 @@ type roleOverrideRequest struct {
 }
 
 func (s *Server) HandleSetRoleOverride(c *echo.Context) error {
-	if err := s.govRequireAdmin(c); err != nil {
-		return err
-	}
-	if err := s.requireWorkspacePermission(c, platauth.PermManageMembers); err != nil {
+	if err := s.requireLimits(c); err != nil {
 		return err
 	}
 	role := platauth.Role(c.Param("role"))
@@ -477,10 +548,32 @@ func (s *Server) HandleSetRoleOverride(c *echo.Context) error {
 	}
 	wsID, _ := c.Get("workspace_id").(string)
 	perms := platauth.ParsePermissions(req.Permissions)
-	if err := s.requireGrantWithinCaller(c, "", platauth.ResolvedPermission{Permissions: perms}); err != nil {
-		return err
+	builtIn := len(req.Permissions) == 0
+	if builtIn {
+		perms = platauth.DefaultPermissionsForRole(role).Permissions
 	}
-	if err := s.AuthStore.SetWorkspaceRoleOverride(c.Request().Context(), wsID, role, perms); err != nil {
+	if !actsAsOwner(c) {
+		may, err := s.rolesWithinCaller(c)
+		if err != nil {
+			return err
+		}
+		if err := s.requireRoleToChange(c, may, role); err != nil {
+			return err
+		}
+		if err := s.requireGrantWithinCaller(c, "", platauth.ResolvedPermission{Permissions: perms}); err != nil {
+			return err
+		}
+	}
+	if role == platauth.RoleOwner && !perms.Has(platauth.PermManageMembers) {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "the owner's role keeps manage_members, so that somebody can always manage this workspace"})
+	}
+	var err error
+	if builtIn {
+		err = s.AuthStore.ClearWorkspaceRoleOverride(c.Request().Context(), wsID, role)
+	} else {
+		err = s.AuthStore.SetWorkspaceRoleOverride(c.Request().Context(), wsID, role, perms)
+	}
+	if err != nil {
 		return serverErr(c, err)
 	}
 	s.emitAudit(c, auditEvent{

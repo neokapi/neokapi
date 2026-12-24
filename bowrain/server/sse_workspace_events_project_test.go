@@ -31,7 +31,7 @@ func TestWorkspaceEvents_OpenForAProjectTheCallerCanView(t *testing.T) {
 	require.NoError(t, srv.AuthStore.CreateDenyRule(ctx, &platauth.DenyRule{
 		WorkspaceID: wsID, ProjectID: withheld, SubjectType: platauth.DenySubjectUser, SubjectID: owner.ID,
 		DeniedPerms: platauth.PermViewContent, Reason: "withheld on this project",
-	}))
+	}, nil))
 
 	// open requests the stream and reports its status and whether it began
 	// streaming, then disconnects.

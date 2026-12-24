@@ -58,7 +58,7 @@ func TestUserSender_HoldsWhatTheMiddlewareResolves(t *testing.T) {
 	require.NoError(t, srv.AuthStore.CreateDenyRule(ctx, &platauth.DenyRule{
 		WorkspaceID: wsID, SubjectType: platauth.DenySubjectUser, SubjectID: denied,
 		DeniedPerms: platauth.PermTranslate, Reason: "on leave",
-	}))
+	}, nil))
 	custodian := member("custodian@example.com", platauth.RoleMember)
 	grant(custodian, roleIDNamed(t, srv, wsID, "project-admin"), map[string]any{"coordinates": map[string]string{"brand": "acme"}})
 	// The trial lapses: the custodian's bounded custody stops resolving.

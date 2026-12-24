@@ -27,7 +27,7 @@ func (e *thingsEnv) shutOut(t *testing.T) {
 	require.NoError(t, e.srv.AuthStore.CreateDenyRule(t.Context(), &platauth.DenyRule{
 		WorkspaceID: e.wsID, ProjectID: e.feeds, SubjectType: platauth.DenySubjectUser,
 		SubjectID: e.userID(t, "member"), DeniedPerms: platauth.PermAll,
-	}))
+	}, nil))
 }
 
 // ofTheGuide adds two callers who may view the guide and nothing else in the
@@ -159,7 +159,7 @@ func TestLists_HoldTheProjectsInView(t *testing.T) {
 		require.NoError(t, srv.AuthStore.CreateDenyRule(ctx, &platauth.DenyRule{
 			WorkspaceID: env.wsID, SubjectType: platauth.DenySubjectUser,
 			SubjectID: env.userID(t, "admin"), DeniedPerms: platauth.PermViewContent,
-		}))
+		}, nil))
 		for path, want := range map[string]string{
 			"/tasks":        `{"tasks":[]}`,
 			"/tasks/counts": `{"total":0,"by_status":{"open":0,"in_progress":0,"completed":0,"cancelled":0}}`,

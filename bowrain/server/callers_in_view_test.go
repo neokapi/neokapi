@@ -278,7 +278,7 @@ func TestMCP_WorkspaceReadsTakeViewContent(t *testing.T) {
 	}
 	require.NoError(t, env.srv.AuthStore.CreateDenyRule(t.Context(), &platauth.DenyRule{
 		WorkspaceID: env.wsID, SubjectType: platauth.DenySubjectUser, SubjectID: env.userID(t, "member"), DeniedPerms: platauth.PermViewContent,
-	}))
+	}, nil))
 	session := mcpSession(t, env.srv, env.jwts["member"])
 	for call, no := range refused(session) {
 		assert.True(t, no, call)

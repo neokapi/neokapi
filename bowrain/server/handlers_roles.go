@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -121,43 +122,45 @@ func (s *Server) HandleUpdateRoleTemplate(c *echo.Context) error {
 	workspaceID, _ := c.Get("workspace_id").(string)
 	roleID := c.Param("rid")
 
-	ctx := c.Request().Context()
-	rt, err := s.AuthStore.GetRoleTemplate(ctx, workspaceID, roleID)
+	reach, err := s.callerGrantsIn(c)
 	if err != nil {
-		return notFoundOr(c, err, "role template")
+		return err
 	}
-	beforePerms := rt.Permissions.String()
-
-	if req.Name != "" {
-		rt.Name = req.Name
-	}
-	if req.DisplayName != "" {
-		rt.DisplayName = req.DisplayName
-	}
-	if req.Description != "" {
-		rt.Description = req.Description
-	}
-	if len(req.Permissions) > 0 {
-		perms := platauth.ParsePermissions(req.Permissions)
-		if err := s.requireGrantWithinCaller(c, "", platauth.ResolvedPermission{Permissions: perms}); err != nil {
-			return err
-		}
-		rt.Permissions = perms
-	}
-	rt.Position = req.Position
-
-	ctx, audit := s.stageAudit(ctx, c, auditEvent{
+	// The change fills these in from the locked row, before the audit entry is
+	// written with it.
+	data, before, after := map[string]string{}, map[string]string{}, map[string]string{}
+	ctx, audit := s.stageAudit(c.Request().Context(), c, auditEvent{
 		Type:         platev.EventRoleTemplateUpdated,
 		ResourceType: "role_template",
-		ResourceID:   rt.ID,
-		Data:         map[string]string{"name": rt.Name},
-		Before:       map[string]string{"permissions": beforePerms},
-		After:        map[string]string{"permissions": rt.Permissions.String()},
+		ResourceID:   roleID,
+		Data:         data,
+		Before:       before,
+		After:        after,
 	})
-	err = s.AuthStore.UpdateRoleTemplate(ctx, rt)
+	rt, err := s.AuthStore.UpdateRoleTemplate(ctx, workspaceID, roleID, func(rt *platauth.RoleTemplate, projects []string) error {
+		before["permissions"] = rt.Permissions.String()
+		rt.Name = cmp.Or(req.Name, rt.Name)
+		rt.DisplayName = cmp.Or(req.DisplayName, rt.DisplayName)
+		rt.Description = cmp.Or(req.Description, rt.Description)
+		rt.Position = req.Position
+		if perms := platauth.ParsePermissions(req.Permissions); len(req.Permissions) > 0 && perms != rt.Permissions {
+			if err := reach.judgeRole(rt.Permissions, perms, projects); err != nil {
+				return err
+			}
+			rt.Permissions = perms
+		}
+		data["name"], after["permissions"] = rt.Name, rt.Permissions.String()
+		return nil
+	})
 	audit.done(err)
+	if beyond, ok := errors.AsType[*roleBeyond](err); ok {
+		return s.refuseChange(c, beyond.sentence)
+	}
+	if _, ok := errors.AsType[*beyondCaller](err); ok {
+		return s.refuseGrant(c, err)
+	}
 	if err != nil {
-		return serverErr(c, err)
+		return notFoundOr(c, err, "role template")
 	}
 	return c.JSON(http.StatusOK, rt)
 }

@@ -56,7 +56,7 @@ func TestMCPContentReads_TakeViewContent(t *testing.T) {
 	require.NoError(t, srv.AuthStore.CreateDenyRule(ctx, &platauth.DenyRule{
 		WorkspaceID: env.wsID, SubjectType: platauth.DenySubjectUser, SubjectID: ownerID(t, env),
 		DeniedPerms: platauth.PermViewContent,
-	}))
+	}, nil))
 	session = mcpSession(t, srv, env.jwts["owner"])
 	for _, r := range reads {
 		res, err := call(session, r.tool, r.args)

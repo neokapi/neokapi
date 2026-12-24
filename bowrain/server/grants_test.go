@@ -315,7 +315,7 @@ func TestProjectMembers_TheStandingOfAnAdmin(t *testing.T) {
 	require.NoError(t, g.srv.AuthStore.CreateDenyRule(t.Context(), &platauth.DenyRule{
 		WorkspaceID: g.wsID, ProjectID: g.project, SubjectType: platauth.DenySubjectUser, SubjectID: "user-admin",
 		DeniedPerms: platauth.PermManageTerms,
-	}))
+	}, nil))
 	assert.Equal(t, http.StatusForbidden, add("kim", "terms"), "a deny rule on the project counts")
 	assert.Equal(t, http.StatusCreated, add("kim", "lead"))
 }
@@ -344,7 +344,7 @@ func TestProjectMembers_WhatIsLeftIsWhatTheServerResolves(t *testing.T) {
 		require.NoError(t, g.srv.AuthStore.CreateDenyRule(t.Context(), &platauth.DenyRule{
 			WorkspaceID: g.wsID, ProjectID: g.project, SubjectType: platauth.DenySubjectUser, SubjectID: "u-sam",
 			DeniedPerms: platauth.PermManageFiles | platauth.PermRunFlows,
-		}))
+		}, nil))
 		code, body := remove(t, g, "lead")
 		assert.Equal(t, http.StatusNoContent, code, body)
 	})
@@ -356,7 +356,7 @@ func TestProjectMembers_WhatIsLeftIsWhatTheServerResolves(t *testing.T) {
 			g.join(t, standing{person: "sam", role: "observer"})
 			group := &platauth.Group{WorkspaceID: g.wsID, Name: "team"}
 			require.NoError(t, g.srv.AuthStore.CreateGroup(ctx, group))
-			require.NoError(t, g.srv.AuthStore.AddGroupMember(ctx, group.ID, "u-sam"))
+			require.NoError(t, g.srv.AuthStore.AddGroupMember(ctx, group.ID, "u-sam", nil))
 			require.NoError(t, g.srv.AuthStore.AddGroupRoleBinding(ctx, &platauth.GroupRoleBinding{
 				GroupID: group.ID, WorkspaceID: g.wsID, ProjectID: g.project, RoleID: g.roles[role],
 			}))
@@ -396,7 +396,7 @@ func TestGroups_StayWithinWhatTheCallerHolds(t *testing.T) {
 	require.NoError(t, g.srv.AuthStore.CreateDenyRule(ctx, &platauth.DenyRule{
 		WorkspaceID: g.wsID, ProjectID: g.project, SubjectType: platauth.DenySubjectUser, SubjectID: "user-admin",
 		DeniedPerms: platauth.PermManageTerms,
-	}))
+	}, nil))
 
 	for _, tc := range []struct{ name, method, path, body string }{
 		{"a person added", http.MethodPost, "/members", `{"user_id":"u-lead"}`},
@@ -449,7 +449,7 @@ func TestGroups_WhatIsLeftToTheMembersCounts(t *testing.T) {
 				g.join(t, standing{person: "sam", workspace: workspace})
 				group := &platauth.Group{WorkspaceID: g.wsID, Name: "team"}
 				require.NoError(t, g.srv.AuthStore.CreateGroup(ctx, group))
-				require.NoError(t, g.srv.AuthStore.AddGroupMember(ctx, group.ID, "u-sam"))
+				require.NoError(t, g.srv.AuthStore.AddGroupMember(ctx, group.ID, "u-sam", nil))
 				require.NoError(t, g.srv.AuthStore.AddGroupRoleBinding(ctx, &platauth.GroupRoleBinding{
 					ID: "bound", GroupID: group.ID, WorkspaceID: g.wsID, ProjectID: g.project, RoleID: g.roles["translator"],
 					Languages: []string{"nb"},
@@ -484,14 +484,14 @@ func TestGroups_ADenyRuleThatEndsCounts(t *testing.T) {
 				ctx := t.Context()
 				group := &platauth.Group{WorkspaceID: g.wsID, Name: "no terms"}
 				require.NoError(t, g.srv.AuthStore.CreateGroup(ctx, group))
-				require.NoError(t, g.srv.AuthStore.AddGroupMember(ctx, group.ID, "user-admin"))
+				require.NoError(t, g.srv.AuthStore.AddGroupMember(ctx, group.ID, "user-admin", nil))
 				rule := &platauth.DenyRule{
 					WorkspaceID: g.wsID, SubjectType: platauth.DenySubjectGroup, SubjectID: group.ID, DeniedPerms: platauth.PermManageTerms,
 				}
 				if project != "" {
 					rule.ProjectID = g.project
 				}
-				require.NoError(t, g.srv.AuthStore.CreateDenyRule(ctx, rule))
+				require.NoError(t, g.srv.AuthStore.CreateDenyRule(ctx, rule, nil))
 				path := "/api/v1/" + g.slug + "/groups/" + group.ID + change
 
 				rec := g.do(t, http.MethodDelete, path, g.bearer["admin"], "")
@@ -505,6 +505,31 @@ func TestGroups_ADenyRuleThatEndsCounts(t *testing.T) {
 				assert.Equal(t, http.StatusNoContent, rec.Code, "somebody who holds it: %s", rec.Body.String())
 			})
 		}
+	}
+}
+
+// A rule on the whole workspace takes something from a person in every project
+// where they were given something, so each of those is judged when it ends, and
+// not only their workspace role.
+func TestGroups_AWorkspaceRuleThatEndsCountsInEachProject(t *testing.T) {
+	for _, change := range []string{"/members/u-vera", ""} {
+		t.Run("by "+cmp.Or(change, "deleting the group"), func(t *testing.T) {
+			g := newGrantWorkspace(t)
+			ctx := t.Context()
+			g.join(t, standing{person: "vera", role: "reviewer", workspace: platauth.RoleViewer})
+			group := &platauth.Group{WorkspaceID: g.wsID, Name: "no review"}
+			require.NoError(t, g.srv.AuthStore.CreateGroup(ctx, group))
+			require.NoError(t, g.srv.AuthStore.AddGroupMember(ctx, group.ID, "u-vera", nil))
+			require.NoError(t, g.srv.AuthStore.CreateDenyRule(ctx, &platauth.DenyRule{
+				WorkspaceID: g.wsID, SubjectType: platauth.DenySubjectGroup, SubjectID: group.ID, DeniedPerms: platauth.PermReview,
+			}, nil))
+			path := "/api/v1/" + g.slug + "/groups/" + group.ID + change
+
+			rec := g.do(t, http.MethodDelete, path, g.tokenOf(t, g.ownerID, `["admin:nb"]`), "")
+			assert.Equal(t, http.StatusForbidden, rec.Code, "for nb, where the person reviews every language: %s", rec.Body.String())
+			rec = g.do(t, http.MethodDelete, path, g.bearer["owner"], "")
+			assert.Equal(t, http.StatusNoContent, rec.Code, "somebody who holds it: %s", rec.Body.String())
+		})
 	}
 }
 

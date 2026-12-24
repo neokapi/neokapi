@@ -128,7 +128,7 @@ func TestWorkspaceRoutes_JudgeTheCallersWorkspacePermissions(t *testing.T) {
 		require.NoError(t, pw.srv.AuthStore.CreateDenyRule(ctx, &platauth.DenyRule{
 			WorkspaceID: pw.wsID, SubjectType: platauth.DenySubjectUser, SubjectID: "user-admin",
 			DeniedPerms: platauth.PermManageMembers,
-		}))
+		}, nil))
 		before := pw.fingerprint(t)
 		for _, w := range []struct{ method, path, body string }{
 			{http.MethodPut, "/members/user-member/role", `{"role":"viewer"}`},
@@ -244,7 +244,7 @@ func TestTokens_StayWithinTheirMinterAndOwner(t *testing.T) {
 		require.NoError(t, pw.srv.AuthStore.CreateDenyRule(t.Context(), &platauth.DenyRule{
 			WorkspaceID: pw.wsID, SubjectType: platauth.DenySubjectUser, SubjectID: "user-admin",
 			DeniedPerms: platauth.PermManageMembers,
-		}))
+		}, nil))
 		assert.NotContains(t, listed(admin), ownerTokID+"@"+pw.ownerID)
 		rec = pw.do(t, http.MethodDelete, tokens+"/"+ownerTokID, admin, "")
 		assert.Equal(t, http.StatusNotFound, rec.Code)

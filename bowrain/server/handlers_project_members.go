@@ -282,9 +282,13 @@ func (s *Server) HandleRemoveProjectMember(c *echo.Context) error {
 
 	projectID := projectParam(c)
 	userID := c.Param("uid")
-	own, err := s.callerGrants(c, projectID)
+	reach, err := s.callerGrantsIn(c)
 	if err != nil {
 		return err
+	}
+	own, err := reach.on(projectID)
+	if err != nil {
+		return permissionsUnavailable(c, err)
 	}
 
 	ctx, audit := s.stageAudit(c.Request().Context(), c, auditEvent{
@@ -295,7 +299,7 @@ func (s *Server) HandleRemoveProjectMember(c *echo.Context) error {
 		Data:         map[string]string{"scope": "project"},
 	})
 	err = s.AuthStore.RemoveProjectMember(ctx, projectID, userID, own.judge,
-		s.standingWithin(c, map[string]*granter{projectID: own}, userID))
+		s.standingWithin(c, &taking{caller: reach, projects: []string{projectID}}, userID))
 	audit.done(err)
 	if err != nil {
 		return s.memberUnchanged(c, err)

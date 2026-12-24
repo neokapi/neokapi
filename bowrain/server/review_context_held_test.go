@@ -219,7 +219,7 @@ func TestReviewContext_HeldTermsServeWhoMaySeeTheProject(t *testing.T) {
 	require.NoError(t, srv.AuthStore.CreateDenyRule(ctx, &platauth.DenyRule{
 		WorkspaceID: env.wsID, ProjectID: env.pid, SubjectType: platauth.DenySubjectUser,
 		SubjectID: env.userID(t, "member"), DeniedPerms: platauth.PermViewContent,
-	}))
+	}, nil))
 	refused("member", "handbook")
 	seen("owner", "handbook", "syndicate")
 }

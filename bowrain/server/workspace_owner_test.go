@@ -254,7 +254,7 @@ func TestGroupBinding_StaysWithinTheCallersPermissions(t *testing.T) {
 	require.NoError(t, pw.srv.AuthStore.CreateDenyRule(ctx, &platauth.DenyRule{
 		WorkspaceID: pw.wsID, SubjectType: platauth.DenySubjectUser, SubjectID: "user-admin",
 		DeniedPerms: platauth.PermManageMemory,
-	}))
+	}, nil))
 	bindings := func() int {
 		list, err := pw.srv.AuthStore.ListGroupRoleBindings(ctx, group)
 		require.NoError(t, err)

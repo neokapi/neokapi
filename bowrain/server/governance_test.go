@@ -26,7 +26,7 @@ func TestPhase3_DenyRuleOverridesGrant(t *testing.T) {
 		SubjectType: platauth.DenySubjectUser,
 		SubjectID:   "test-user",
 		DeniedPerms: platauth.PermManageMemory,
-	}))
+	}, nil))
 
 	// Now the same action is denied.
 	assert.Equal(t, http.StatusForbidden,
@@ -110,7 +110,7 @@ func TestPhase3_GroupBindingResolves(t *testing.T) {
 	// Create a group, add the user, bind it to project-admin on proj-x.
 	g := &platauth.Group{WorkspaceID: "test-ws", Name: "translators"}
 	require.NoError(t, s.AuthStore.CreateGroup(ctx, g))
-	require.NoError(t, s.AuthStore.AddGroupMember(ctx, g.ID, u.ID))
+	require.NoError(t, s.AuthStore.AddGroupMember(ctx, g.ID, u.ID, nil))
 	require.NoError(t, s.AuthStore.AddGroupRoleBinding(ctx, &platauth.GroupRoleBinding{
 		GroupID: g.ID, WorkspaceID: "test-ws", ProjectID: "proj-x", RoleID: adminRoleID,
 	}))

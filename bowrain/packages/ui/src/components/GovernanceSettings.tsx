@@ -179,6 +179,8 @@ export function GovernanceSettings({ title }: GovernanceSettingsProps) {
   };
 
   if (!activeWorkspace) return null;
+  // Only an owner changes what the owner's role holds.
+  const roles = WORKSPACE_ROLES.filter((r) => r !== "owner" || activeWorkspace.role === "owner");
 
   return (
     <PageContainer width="standard" className="flex flex-col gap-6">
@@ -222,7 +224,7 @@ export function GovernanceSettings({ title }: GovernanceSettingsProps) {
                 help="The permissions a workspace role carries; blank keeps the built-in default."
               >
                 <ul className="flex flex-col gap-2">
-                  {WORKSPACE_ROLES.map((role) => (
+                  {roles.map((role) => (
                     <li key={role} className="flex flex-wrap items-center gap-2">
                       <span className="w-20 text-sm capitalize">{role}</span>
                       <Input

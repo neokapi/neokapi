@@ -95,7 +95,7 @@ func TestResolve_OverrideAndDenies(t *testing.T) {
 
 	require.NoError(t, f.store.CreateDenyRule(ctx, &platauth.DenyRule{
 		WorkspaceID: f.ws, SubjectType: platauth.DenySubjectUser, SubjectID: f.users["tr"], DeniedPerms: platauth.PermManageTerms,
-	}))
+	}, nil))
 	tr = f.resolve(t, principal.Request{UserID: f.users["tr"], ProjectID: "p-a"})
 	assert.False(t, tr.Project.Has(platauth.PermManageTerms), "a deny rule wins over the override")
 	assert.False(t, tr.Workspace.Has(platauth.PermManageTerms))
@@ -325,7 +325,7 @@ func TestInWorkspace_AnswersAsResolve(t *testing.T) {
 	for _, lang := range []string{"fr", "de"} {
 		g := &platauth.Group{WorkspaceID: f.ws, Name: lang}
 		require.NoError(t, f.store.CreateGroup(ctx, g))
-		require.NoError(t, f.store.AddGroupMember(ctx, g.ID, f.users["tr"]))
+		require.NoError(t, f.store.AddGroupMember(ctx, g.ID, f.users["tr"], nil))
 		require.NoError(t, f.store.AddGroupRoleBinding(ctx, &platauth.GroupRoleBinding{
 			WorkspaceID: f.ws, GroupID: g.ID, ProjectID: "p-b", RoleID: role["translator"], Languages: []string{lang},
 		}))
@@ -339,7 +339,7 @@ func TestInWorkspace_AnswersAsResolve(t *testing.T) {
 		{SubjectType: platauth.DenySubjectRole, SubjectID: string(platauth.RoleMember), DeniedPerms: platauth.PermManageFiles},
 	} {
 		d.WorkspaceID = f.ws
-		require.NoError(t, f.store.CreateDenyRule(ctx, &d))
+		require.NoError(t, f.store.CreateDenyRule(ctx, &d, nil))
 	}
 
 	for _, req := range []principal.Request{
