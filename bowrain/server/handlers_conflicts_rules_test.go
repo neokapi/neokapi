@@ -43,6 +43,52 @@ func (p *conflictProject) edits(blockID string) int {
 	return n
 }
 
+// A project whose content a member may not view shows them no conflict: not in
+// the queue, not in its counts, and not in the answer to a decision. The
+// conflicts of the other projects stay.
+func TestReviewQueue_ShowsNoConflictOfAProjectOutOfView(t *testing.T) {
+	p := newConflictProject(t)
+	hidden := leaveConflict(t, p.srv.ContentStore, p.pid, "intro", textRuns("Hello there"), textRuns("Hi"), "user-member")
+	other := &platstore.Project{Name: "Beta", WorkspaceID: p.wsID, DefaultSourceLanguage: "en", TargetLanguages: []model.LocaleID{"nb"}}
+	require.NoError(t, p.srv.ContentStore.CreateProject(t.Context(), other))
+	shown := leaveConflict(t, p.srv.ContentStore, other.ID, "intro", textRuns("Good day"), textRuns("Good morning"), "user-member")
+
+	queue := func() (ids []string, counted int, body string) {
+		rec := p.do(t, http.MethodGet, "/api/v1/policy/review/queue", p.byRole[platauth.RoleOwner], "")
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		var out queueResponse
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
+		require.NotNil(t, out.Counts)
+		for _, e := range out.Entries {
+			if e.Kind == queueConflict {
+				ids = append(ids, e.ID)
+			}
+		}
+		for _, k := range out.Counts.Kinds {
+			if k.Kind == queueConflict {
+				counted = k.Waiting
+			}
+		}
+		return ids, counted, rec.Body.String()
+	}
+	ids, counted, _ := queue()
+	assert.ElementsMatch(t, []string{hidden, shown}, ids)
+	assert.Equal(t, 2, counted)
+
+	require.NoError(t, p.srv.AuthStore.CreateDenyRule(t.Context(), &platauth.DenyRule{
+		WorkspaceID: p.wsID, ProjectID: p.pid, SubjectType: platauth.DenySubjectUser, SubjectID: p.ownerID,
+		DeniedPerms: platauth.PermViewContent,
+	}))
+	ids, counted, body := queue()
+	assert.Equal(t, []string{shown}, ids)
+	assert.Equal(t, 1, counted)
+	assert.NotContains(t, body, "Hello there")
+
+	code, answer := p.decide(p.byRole[platauth.RoleOwner], hidden, DecideConflictRequest{Answer: platstore.AnswerServer, Shown: "older"})
+	assert.Equal(t, http.StatusForbidden, code, string(answer))
+	assert.NotContains(t, string(answer), "Hello there")
+}
+
 // An answer is held to the rules an edit of the source is: a published block
 // takes a project manager, a restricted one its owner or a reviewer. That holds
 // for the removal of a block as for a new text, and a refusal leaves the

@@ -32,9 +32,10 @@ const (
 
 // queueConflictTexts is what an entry of the kind conflict asks about.
 //
-// The answer server changes nothing in the file. It keeps its text until a pull
-// brings it the server's, and the person who gives the answer should read so
-// beside it: "Your file keeps its text until you pull."
+// A person who answers should read what the answer does beside it. The answer
+// server changes nothing in the file: "Your file keeps its text until you
+// pull." The answer pushed to a removed block takes its translations too:
+// "Removes the block and its translations."
 type queueConflictTexts struct {
 	// Field is source, for two texts of the block, or removed, for a block
 	// its file no longer has.
@@ -152,6 +153,10 @@ type ConflictMovedResponse struct {
 // POST /:ws/:id/conflicts/:conflict/decide
 func (s *Server) HandleDecideConflict(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermEditSource); err != nil {
+		return err
+	}
+	// A refused answer carries the texts.
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
 		return err
 	}
 	store, ok := platstore.Capability[platstore.ConflictStore](s.ContentStore)
