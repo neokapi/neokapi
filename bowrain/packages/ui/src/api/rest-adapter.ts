@@ -1945,9 +1945,11 @@ export class RestApiAdapter implements ApiAdapter {
     projectId: string,
     itemName: string,
     stream?: string,
+    language?: string,
   ): Promise<ReaderFile> {
+    const query = new URLSearchParams({ item: itemName, ...(language && { language }) });
     return this.fetchJSON(
-      `${this.projectEp(workspaceSlug, projectId)}/reader/${this.ref(stream)}?item=${encodeURIComponent(itemName)}`,
+      `${this.projectEp(workspaceSlug, projectId)}/reader/${this.ref(stream)}?${query}`,
     );
   }
 

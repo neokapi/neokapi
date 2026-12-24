@@ -33,8 +33,8 @@ export interface DocumentChecksProps extends ScreenNavigation {
   port: ProjectScreensPort;
   /** The document. */
   path: string;
-  /** The page shows a translation. The findings are of the original. */
-  translated?: boolean;
+  /** The language of the translation the page shows. The findings are of the original. */
+  translation?: string;
   /** The text the page is at, by its key or its id. */
   place?: string;
   /** Goes to a text of the document, by its key. */
@@ -52,8 +52,13 @@ export function DocumentChecks(props: DocumentChecksProps) {
   );
 }
 
-function Checks({ port, path, translated, place, onPlace, fixAll, ...nav }: DocumentChecksProps) {
-  const { data, error } = usePortRead(port, "reader", () => port.readerFile(path), path);
+function Checks({ port, path, translation, place, onPlace, fixAll, ...nav }: DocumentChecksProps) {
+  const { data, error } = usePortRead(
+    port,
+    "reader",
+    () => port.readerFile(path, translation),
+    [path, translation].join("\n"),
+  );
   if (!data) {
     return error ? (
       <ErrorNotice error={error} title={t("The rules could not be read")} />
@@ -65,7 +70,7 @@ function Checks({ port, path, translated, place, onPlace, fixAll, ...nav }: Docu
     <div className="space-y-6">
       <Findings
         file={data}
-        translated={translated}
+        translated={!!translation}
         place={place}
         onPlace={onPlace}
         fixAll={fixAll}
@@ -104,9 +109,9 @@ function Findings({
   place,
   onPlace,
   fixAll,
-}: { file: ReaderFile } & Pick<
+}: { file: ReaderFile; translated: boolean } & Pick<
   DocumentChecksProps,
-  "translated" | "place" | "onPlace" | "fixAll"
+  "place" | "onPlace" | "fixAll"
 >) {
   const [all, setAll] = useState(false);
   const found = foundIn(file);

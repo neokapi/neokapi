@@ -128,7 +128,7 @@ export function DocumentRoute() {
         <DocumentChecks
           port={port}
           path={at.doc}
-          translated={at.edition !== undefined}
+          translation={at.edition && parseEditionKey(at.edition).locale}
           place={at.block}
           onPlace={(block) => {
             close();

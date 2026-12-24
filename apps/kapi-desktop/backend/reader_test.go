@@ -132,8 +132,9 @@ func TestReaderFile_KapiMart(t *testing.T) {
 	assert.Equal(t, wantKeys, gotKeys)
 	assert.Equal(t, fixable, got.Fixable)
 
-	// Rules: the context answer for the file, row for row in its order.
-	answer, err := app.ContextAt(tab.ID, row.Relative, "", 0)
+	// Rules: the context answer for the source of the file, row for row in its
+	// order.
+	answer, err := app.ContextAt(tab.ID, row.Relative, "en", 0)
 	require.NoError(t, err)
 	rules, total := readerRules(answer)
 	assert.Equal(t, rules, got.Rules)

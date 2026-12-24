@@ -344,6 +344,15 @@ describe("the page of a document", () => {
       return sheet;
     }
 
+    it("list the rules for the language the document is read in", async () => {
+      const { urls } = open(path({ block: "p1", edition: "nb" }));
+      fireEvent.click(await screen.findByRole("button", { name: "About the text" }));
+      const sheet = within(await screen.findByRole("dialog", { name: "About the text" }));
+      await userEvent.setup().click(sheet.getByRole("tab", { name: "Document" }));
+      await sheet.findByText("Address the reader as you.");
+      expect(urls).toContainEqual(expect.stringMatching(/\/reader\/main\?item=.*&language=nb$/));
+    });
+
     it("lead to the text of a finding", async () => {
       const { history } = open(path({ block: "p1" }));
       fireEvent.click((await panel()).getByRole("button", { name: /Tell us, not Ask/ }));

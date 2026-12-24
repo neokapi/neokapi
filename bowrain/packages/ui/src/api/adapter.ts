@@ -1713,12 +1713,16 @@ export interface ApiAdapter {
     projectId: string,
     stream?: string,
   ): Promise<OverviewSummary>;
-  /** One item as the Reader draws it (GET /:ws/:id/reader/:ref?item=). */
+  /**
+   * One item as the Reader draws it (GET /:ws/:id/reader/:ref?item=), with the
+   * rules for text in `language`, the source language when absent.
+   */
   getReaderFile(
     workspaceSlug: string,
     projectId: string,
     itemName: string,
     stream?: string,
+    language?: string,
   ): Promise<ReaderFile>;
   /** Every question waiting for a decision (GET /:ws/:id/rules/:ref/decide). */
   getDecideView(

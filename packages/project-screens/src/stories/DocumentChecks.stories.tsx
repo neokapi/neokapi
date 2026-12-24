@@ -66,4 +66,4 @@ export const NothingFound: Story = { args: { port: over(READER_CLEAN) } };
 export const NothingChecked: Story = { args: { port: over(READER_NOT_CHECKED) } };
 
 /** Beside a translation, the findings are of the original. */
-export const BesideATranslation: Story = { args: { translated: true } };
+export const BesideATranslation: Story = { args: { translation: "nb" } };

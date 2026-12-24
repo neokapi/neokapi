@@ -57,7 +57,8 @@ export function opens(nav: ScreenNavigation, target: ScreenTarget): boolean {
  */
 export interface ProjectScreensPort {
   overviewSummary(): Promise<OverviewSummary>;
-  readerFile(path: string): Promise<ReaderFile>;
+  /** One document. Its rules are for text in `language`, the original's when absent. */
+  readerFile(path: string, language?: string): Promise<ReaderFile>;
   decideView(): Promise<RulesDecideView>;
   /** One place in its document. It rejects with a `PassageRefused` for a place that is gone. */
   passage(request: PassageRequest): Promise<Passage>;
