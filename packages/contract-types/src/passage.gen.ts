@@ -131,6 +131,21 @@ export type PassageMarkKind =
 export const PASSAGE_MARK_KINDS: readonly PassageMarkKind[] = ["term", "finding", "voice", "proposal", "decision", "change", "note"];
 
 /**
+ * TermState is the state of a term mark: how the wording stands to the term.
+ *
+ * Mirrors core/passage.TermState.
+ *
+ * - `used`: the wording renders the term as its rule asks.
+ * - `missed`: the document's own edition uses the term, and the edition shown
+ *   does not render it. The mark sits on the words that ask for it.
+ * - `wanted`: the document's own edition uses the term, and nobody has written
+ *   the edition shown yet.
+ * - `avoid`: the wording uses a word its rule says to avoid.
+ */
+export type PassageTermState = "used" | "missed" | "wanted" | "avoid";
+export const PASSAGE_TERM_STATES: readonly PassageTermState[] = ["used", "missed", "wanted", "avoid"];
+
+/**
  * UnreadWhy is why a kind of mark was not read.
  *
  * Mirrors core/passage.UnreadWhy.
@@ -262,6 +277,34 @@ export interface PassageContainer {
 }
 
 /**
+ * Cell is where a unit sits in its table.
+ *
+ * Mirrors core/passage.Cell.
+ */
+export interface PassageCell {
+  /**
+   * Table names the table: units with the same one are in the same table. It is
+   * a key of the first block read in the table, so a request for the document
+   * at that block reaches the table's first row.
+   */
+  table: string;
+  /**
+   * Row and Column count from 1. An empty cell is no unit, so the units of a
+   * table can skip numbers. The units of one cell share both.
+   */
+  row: number;
+  column: number;
+  /**
+   * RowSpan and ColumnSpan are how many rows and columns a merged cell covers.
+   * Left out, it covers one.
+   */
+  row_span?: number;
+  column_span?: number;
+  /** Header marks a cell that heads its column or row. */
+  header?: boolean;
+}
+
+/**
  * Unit is one block of a passage.
  *
  * Mirrors core/passage.Unit.
@@ -282,6 +325,12 @@ export interface PassageUnit {
   role: PassageRole;
   /** Level is a heading's level, 1 to 6. */
   level?: number;
+  /**
+   * Cell is where the unit sits in a table, when the document's reader recorded
+   * it. A unit of any role can sit in a cell: a list item in one is still a
+   * list item.
+   */
+  cell?: PassageCell;
   /**
    * Markup is the markup language the text is written in, such as markdown, and
    * empty for plain text.
@@ -418,8 +467,8 @@ export interface PassageMark {
    */
   suggested?: boolean;
   /**
-   * State is where the thing stands: how a term is met, whether a proposal is
-   * open, the status a decision or a change left the edition with.
+   * State is where the thing stands: a TermState, whether a proposal is open,
+   * or the status a decision or a change left the edition with.
    */
   state?: string;
   /** Title is the mark in one line. */

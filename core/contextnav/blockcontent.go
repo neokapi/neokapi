@@ -10,6 +10,7 @@ import (
 	"github.com/neokapi/neokapi/core/blockstore"
 	"github.com/neokapi/neokapi/core/kbf"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/passage"
 	"github.com/neokapi/neokapi/memory"
 )
 
@@ -39,9 +40,6 @@ type BlockContent struct {
 	Unit string `json:"unit,omitempty"`
 }
 
-// MarkupMarkdown is BlockContent.Markup for text written in Markdown.
-const MarkupMarkdown = "markdown"
-
 // ContentText is one edition of a block: its plain text, and its runs.
 type ContentText struct {
 	// Locale is the edition's language: the project's source language for the
@@ -67,7 +65,7 @@ func contentOf(b *blockstore.Block, sourceLocale model.LocaleID) *BlockContent {
 		Source:  capText(string(sourceLocale), src),
 		Targets: []ContentText{},
 		Cap:     ContentRunes,
-		Markup:  MarkupOf(b.Properties.File, model.FlattenRuns(src.Runs)),
+		Markup:  passage.MarkupOf(b.Properties.File, model.FlattenRuns(src.Runs)),
 		Unit:    b.ID,
 	}
 	for _, key := range b.TargetKeys() {

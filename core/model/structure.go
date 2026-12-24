@@ -187,6 +187,12 @@ type StructureAnnotation struct {
 	// G3, not span fidelity (see docs/internals/format-maturity.md §2.7).
 	ColSpan int `json:"colSpan,omitempty"`
 	RowSpan int `json:"rowSpan,omitempty"`
+	// Cell is where the block sits in its table, for a block a reader read out
+	// of a grid. Nil for any other block, and for a cell whose reader keeps no
+	// grid: a position is recorded where it is known and never worked out from
+	// the blocks around it, because a reader leaves out the empty cells and the
+	// covered ones.
+	Cell *CellPosition `json:"cell,omitempty"`
 	// Address is the block's TRANSLATION-INVARIANT structural address: the same
 	// path Block.Name describes, with every segment that came from another
 	// block's TEXT replaced by that block's own structural identity. Set only
@@ -209,6 +215,19 @@ type StructureAnnotation struct {
 // TypeName implements Payload.
 func (*StructureAnnotation) TypeName() string { return AnnoStructure }
 
+// CellPosition is where a table cell sits in its table. The extent of a merged
+// cell is beside it (StructureAnnotation.ColSpan and RowSpan).
+type CellPosition struct {
+	// Table is the Name of the first block the reader read in the table. Blocks
+	// with the same one are in the same table, and it reaches the table's first
+	// row, which usually heads the columns.
+	Table string `json:"table"`
+	// Row and Column count from 1. Empty and covered cells count too, so the
+	// blocks of a table can skip numbers. Two blocks of one cell share both.
+	Row    int `json:"row"`
+	Column int `json:"column"`
+}
+
 // Rect is an axis-aligned bounding box in the coordinate space named by the
 // owning GeometryAnnotation's Resolution/Origin.
 type Rect struct {
@@ -217,6 +236,11 @@ type Rect struct {
 	W float64 `json:"w"`
 	H float64 `json:"h"`
 }
+
+// OriginCellGrid is the GeometryAnnotation.Origin of a spreadsheet cell: the
+// box's X and Y are the zero-based column and row, and W and H how many
+// columns and rows the cell covers.
+const OriginCellGrid = "cell-grid"
 
 // GeometryAnnotation is the block-scoped record of where a block sits on a
 // rendered page. It exists only for formats with intrinsic spatial layout
@@ -312,6 +336,21 @@ func (b *Block) Structure() (*StructureAnnotation, bool) {
 
 // SetStructure stores the block's StructureAnnotation.
 func (b *Block) SetStructure(s *StructureAnnotation) { b.SetAnno(AnnoStructure, s) }
+
+// Grid places the blocks of one table: a reader keeps one for the table it is
+// reading. The zero Grid is ready to use.
+type Grid struct{ table string }
+
+// Place records that b sits at row and column of the table, counting from 1.
+// b already has its Name.
+func (g *Grid) Place(b *Block, row, column int) {
+	if g.table == "" {
+		g.table = b.Name
+	}
+	s := b.structureOrNew()
+	s.Cell = &CellPosition{Table: g.table, Row: row, Column: column}
+	b.SetStructure(s)
+}
 
 // structureOrNew returns the existing StructureAnnotation or a fresh one.
 func (b *Block) structureOrNew() *StructureAnnotation {

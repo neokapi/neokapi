@@ -32,11 +32,11 @@ import (
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/termscope"
 	"github.com/neokapi/neokapi/core/ai/tools"
-	"github.com/neokapi/neokapi/core/contextnav"
 	"github.com/neokapi/neokapi/core/editor"
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/locale"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/passage"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	coreproj "github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/registry"
@@ -297,7 +297,7 @@ type BlockInfoResponse struct {
 	Role  string `json:"role,omitempty"`
 	Level int    `json:"level,omitempty"`
 	// Markup is "markdown" when the block's text is written in Markdown
-	// (contextnav.MarkupOf), empty for plain text.
+	// (passage.MarkupOf), empty for plain text.
 	Markup         string                     `json:"markup,omitempty"`
 	Source         string                     `json:"source"`
 	SourceRuns     []model.Run                `json:"source_runs,omitempty"`
@@ -1622,7 +1622,7 @@ func storedBlockToInfoResponse(sb *venue.StoredBlock, targetLocales []string) Bl
 	}
 
 	bi.Role, bi.Level = blockRole(sb.Block)
-	bi.Markup = contextnav.MarkupOf(sb.ItemName, bi.Source)
+	bi.Markup = passage.MarkupOf(sb.ItemName, bi.Source)
 	enrichBlockInfoResponse(&bi, sb.Block, targetLocales)
 	enrichBlockEntities(&bi, sb.Block)
 	return bi

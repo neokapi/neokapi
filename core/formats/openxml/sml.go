@@ -24,7 +24,9 @@ type smlParser struct {
 	// by its `r` reference, which the worksheet supplies: OOXML says a reference
 	// is unique within a sheet, and a repaired or machine-generated workbook
 	// repeats one anyway. See core/model/blockid.go.
-	ids           *model.IDBuilder
+	ids *model.IDBuilder
+	// grid places the cells of the worksheet being read.
+	grid          model.Grid
 	skeletonStore *format.SkeletonStore
 	skelBuf       bytes.Buffer
 	sharedStrings []string // pre-parsed shared string table
@@ -416,6 +418,7 @@ func (p *smlParser) parseWorksheetFrom(d *rawDecoder, merges map[string]mergeSpa
 	partPath string, emitBlock func(*model.Block)) error {
 
 	p.emitSheetHeading(partPath, emitBlock)
+	p.grid = model.Grid{}
 
 	// A worksheet is a table, and its rows are its rows. Bracketing them is what
 	// lets a consumer render the grid one row at a time; without the brackets
@@ -658,7 +661,7 @@ func (p *smlParser) parseWorksheetFrom(d *rawDecoder, merges map[string]mergeSpa
 						if g := cellGeometry(cellRef, partPath, merges); g != nil {
 							block.SetGeometry(g)
 						}
-						markGridCell(block, cellRef, p.emitPart != nil)
+						p.markGridCell(block, cellRef)
 						emitCell(block)
 					} else {
 						// Nothing in the cell is translated, so it goes back
@@ -854,7 +857,7 @@ func (p *smlParser) emitSharedCellAnchor(idxText, cellRef, partPath string, merg
 	if g := cellGeometry(cellRef, partPath, merges); g != nil {
 		block.SetGeometry(g)
 	}
-	markGridCell(block, cellRef, p.emitPart != nil)
+	p.markGridCell(block, cellRef)
 	emitBlock(block)
 }
 
@@ -915,7 +918,7 @@ func (p *smlParser) emitLiteralCellAnchor(text, display, code, cellRef, partPath
 	if g := cellGeometry(cellRef, partPath, merges); g != nil {
 		block.SetGeometry(g)
 	}
-	markGridCell(block, cellRef, p.emitPart != nil)
+	p.markGridCell(block, cellRef)
 	emitBlock(block)
 }
 
@@ -929,7 +932,7 @@ func (p *smlParser) emitLiteralCellAnchor(text, display, code, cellRef, partPath
 // so every cell fell through as a standalone block and a spreadsheet exported as
 // a run of loose paragraphs. The role plus projection.PropFlatRow is exactly
 // what the flat-cell fallback was built to consume.
-func markGridCell(block *model.Block, cellRef string, bracketed bool) {
+func (p *smlParser) markGridCell(block *model.Block, cellRef string) {
 	col, row, ok := parseCellRefA1(cellRef)
 	if !ok {
 		return
@@ -943,7 +946,8 @@ func markGridCell(block *model.Block, cellRef string, bracketed bool) {
 	// address, consumers place those cells in sequence and the values land
 	// under the wrong headings — the column is what keeps a sparse row aligned.
 	block.Properties["column"] = strconv.Itoa(col)
-	if bracketed {
+	p.grid.Place(block, row+1, col+1)
+	if p.emitPart != nil {
 		// The row bracket carries the topology. A per-cell row hint would be
 		// the same fact stored a second time, on every cell.
 		return
@@ -973,7 +977,7 @@ func cellGeometry(cellRef, partPath string, merges map[string]mergeSpan) *model.
 	return &model.GeometryAnnotation{
 		Page:   sheet,
 		BBox:   model.Rect{X: float64(col), Y: float64(row), W: float64(w), H: float64(h)},
-		Origin: "cell-grid",
+		Origin: model.OriginCellGrid,
 	}
 }
 

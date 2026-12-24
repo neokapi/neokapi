@@ -2923,10 +2923,13 @@ func (r *Reader) emitTable(ctx context.Context, ch chan<- model.PartResult, node
 	// moves past the delimiter row that follows it even when no body row
 	// emitted anything, so a header-only table keeps its delimiter row.
 	headerLineEnd := -1
+	var grid model.Grid
+	rowNum := 0
 	for row := node.FirstChild(); row != nil; row = row.NextSibling() {
 		if row.Kind() != east.KindTableHeader && row.Kind() != east.KindTableRow {
 			continue
 		}
+		rowNum++
 		isHeaderRow := row.Kind() == east.KindTableHeader
 
 		r.groupCounter++
@@ -2945,10 +2948,12 @@ func (r *Reader) emitTable(ctx context.Context, ch chan<- model.PartResult, node
 		r.emit(ctx, ch, &model.Part{Type: model.PartGroupStart, Resource: rowGroup})
 
 		popRow := r.naming.Push(scopeRow)
+		colNum := 0
 		for cell := row.FirstChild(); cell != nil; cell = cell.NextSibling() {
 			if cell.Kind() != east.KindTableCell {
 				continue
 			}
+			colNum++
 			cellText := r.extractInlineText(cell, source)
 			start, stop, hasBytes := r.tableCellSpan(cell, baseOffset)
 			if !hasBytes || strings.TrimSpace(cellText) == "" {
@@ -2972,6 +2977,7 @@ func (r *Reader) emitTable(ctx context.Context, ch chan<- model.PartResult, node
 			} else {
 				block.SetSemanticRole(model.RoleTableCell, 0)
 			}
+			grid.Place(block, rowNum, colNum)
 			r.addInlineRuns(block, cell, source)
 			r.skelEmitGap(start)
 			r.skelRef(blockID)

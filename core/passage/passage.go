@@ -175,6 +175,10 @@ type Unit struct {
 	Role Role   `json:"role"`
 	// Level is a heading's level, 1 to 6.
 	Level int `json:"level,omitempty"`
+	// Cell is where the unit sits in a table, when the document's reader
+	// recorded it. A unit of any role can sit in a cell: a list item in one is
+	// still a list item.
+	Cell *Cell `json:"cell,omitempty"`
 	// Markup is the markup language the text is written in, such as markdown,
 	// and empty for plain text.
 	Markup string `json:"markup,omitempty"`
@@ -189,6 +193,24 @@ type Unit struct {
 	// Live is how a running component finds the string, for a block one looks
 	// up.
 	Live *Live `json:"live,omitempty"`
+}
+
+// Cell is where a unit sits in its table.
+type Cell struct {
+	// Table names the table: units with the same one are in the same table. It
+	// is a key of the first block read in the table, so a request for the
+	// document at that block reaches the table's first row.
+	Table string `json:"table"`
+	// Row and Column count from 1. An empty cell is no unit, so the units of a
+	// table can skip numbers. The units of one cell share both.
+	Row    int `json:"row"`
+	Column int `json:"column"`
+	// RowSpan and ColumnSpan are how many rows and columns a merged cell
+	// covers. Left out, it covers one.
+	RowSpan    int `json:"row_span,omitempty"`
+	ColumnSpan int `json:"column_span,omitempty"`
+	// Header marks a cell that heads its column or row.
+	Header bool `json:"header,omitempty"`
 }
 
 // Text is one edition of a unit.
@@ -313,6 +335,27 @@ func MarkKinds() []MarkKind {
 
 var markKinds = []MarkKind{MarkTerm, MarkFinding, MarkVoice, MarkProposal, MarkDecision, MarkChange, MarkNote}
 
+// TermState is the state of a term mark: how the wording stands to the term.
+type TermState string
+
+const (
+	// TermUsed: the wording renders the term as its rule asks.
+	TermUsed TermState = "used"
+	// TermMissed: the document's own edition uses the term, and the edition
+	// shown does not render it. The mark sits on the words that ask for it.
+	TermMissed TermState = "missed"
+	// TermWanted: the document's own edition uses the term, and nobody has
+	// written the edition shown yet.
+	TermWanted TermState = "wanted"
+	// TermAvoid: the wording uses a word its rule says to avoid.
+	TermAvoid TermState = "avoid"
+)
+
+// TermStates returns every state of a term mark.
+func TermStates() []TermState {
+	return []TermState{TermUsed, TermMissed, TermWanted, TermAvoid}
+}
+
 // Mark is one thing recorded about a unit. It carries what a surface draws,
 // and the id that opens the rest.
 type Mark struct {
@@ -332,8 +375,8 @@ type Mark struct {
 	// Suggested marks one a rule raised that nobody has established. It never
 	// fails.
 	Suggested bool `json:"suggested,omitempty"`
-	// State is where the thing stands: how a term is met, whether a proposal
-	// is open, the status a decision or a change left the edition with.
+	// State is where the thing stands: a TermState, whether a proposal is
+	// open, or the status a decision or a change left the edition with.
 	State string `json:"state,omitempty"`
 	// Title is the mark in one line.
 	Title string `json:"title"`

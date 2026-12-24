@@ -23,6 +23,7 @@ var passageTypes = []emitType{
 	{"Passage", reflect.TypeFor[passage.Passage](), ""},
 	{"PassageDocument", reflect.TypeFor[passage.Document](), ""},
 	{"PassageContainer", reflect.TypeFor[passage.Container](), ""},
+	{"PassageCell", reflect.TypeFor[passage.Cell](), ""},
 	{"PassageUnit", reflect.TypeFor[passage.Unit](), ""},
 	{"PassageText", reflect.TypeFor[passage.Text](), ""},
 	{"PassageLive", reflect.TypeFor[passage.Live](), ""},
@@ -40,6 +41,7 @@ var passageUnions = []changeUnion{
 	{"PassageRung", reflect.TypeFor[passage.Rung](), "PASSAGE_RUNGS"},
 	{"PassageWhy", reflect.TypeFor[passage.Why](), "PASSAGE_WHYS"},
 	{"PassageMarkKind", reflect.TypeFor[passage.MarkKind](), "PASSAGE_MARK_KINDS"},
+	{"PassageTermState", reflect.TypeFor[passage.TermState](), "PASSAGE_TERM_STATES"},
 	{"PassageUnreadWhy", reflect.TypeFor[passage.UnreadWhy](), "PASSAGE_UNREAD_WHYS"},
 }
 

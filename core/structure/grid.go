@@ -9,11 +9,6 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 )
 
-// cellGridOrigin is the GeometryAnnotation.Origin a spreadsheet reader stamps on
-// a cell block: the BBox X/Y are the zero-based column/row and W/H are 1 (one
-// cell). See core/formats/openxml/sml.go.
-const cellGridOrigin = "cell-grid"
-
 type gridCell struct {
 	b              *model.Block
 	col, row, page int
@@ -21,7 +16,7 @@ type gridCell struct {
 
 func gridCellOf(b *model.Block) (gridCell, bool) {
 	g, ok := b.Geometry()
-	if !ok || g == nil || g.Origin != cellGridOrigin {
+	if !ok || g == nil || g.Origin != model.OriginCellGrid {
 		return gridCell{}, false
 	}
 	return gridCell{b: b, col: int(g.BBox.X), row: int(g.BBox.Y), page: g.Page}, true

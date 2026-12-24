@@ -1,12 +1,12 @@
 ---
 sidebar_position: 13
-title: "Passages: the package and the link"
-description: "How core/passage implements passages: the address, request and answer types, the generated TypeScript contract, the text form of a reference, and how a link is encoded."
+title: "Passages: the package, the reader and the link"
+description: "How core/passage implements passages: the address, request and answer types, how a container is chosen, how a checkout is read, how marks are gathered, the generated TypeScript contract, and how a link is encoded."
 architecture: ../../architecture/surfaces/passages.md
 keywords: [passage, core/passage, address, link, PASSAGE_SCHEMA_ID, contract types, implementation note]
 ---
 
-# Passages: the package and the link
+# Passages: the package, the reader and the link
 
 Implements [Passages: a place in its document](../../architecture/surfaces/passages.md).
 
@@ -19,12 +19,62 @@ Implements [Passages: a place in its document](../../architecture/surfaces/passa
 | `address.go` | `Address`, its JSON form and `Validate` |
 | `passage.go` | `Request` with its strict reading, `Passage` and the types inside it, with the closed vocabularies: extents, container kinds, roles, rungs, mark kinds and the reasons |
 | `link.go` | `Site`, `Site.Link` and `ParseLink` |
+| `source.go` | `Source` and `Marker`, what a holder of content provides |
+| `reader.go` | `Reader`, which answers a request over a source |
+| `container.go` | the choice of a container, and `RoleOf` |
+| `words.go` | `FindWords` and `WordsAt`: words to a run anchor, and back |
+| `markup.go` | `MarkupOf`, the markup a unit's text is written in |
+| `local.go` | `Documents`, the source of a checkout |
+| `marks.go` | `TermMarks`, from the overlays term-check draws |
+
+`check.PassageMarks` turns the findings of a check into marks. It is in
+`core/check` because a check report can then use the address too.
 
 `Address` embeds `change.Ref`. Both marshal themselves, and an address with no
 words writes the same bytes as the reference inside it.
 
 `testdata/passage.json` is a complete answer. A test decodes it strictly and
 encodes it again, so a change to the shape shows up as a change to that file.
+
+## Containers and roles {#containers-and-roles}
+
+A block with a `component` property is read with the neighbours that carry the
+same one. Otherwise the reader looks back for a heading, and the section runs to
+the next heading of the same or a higher level. A block with neither is read
+with the blocks around it.
+
+| Bound | Blocks |
+| --- | --- |
+| how far a container is looked for, on each side (`Reach`) | 80 |
+| a container with no edges, on each side (`Window`) | 12 |
+| a page of a document (`DefaultLimit`, `MaxLimit`) | 100, 500 |
+
+`RoleOf` reads a role from the structure annotation, then from the block's type,
+and last from the element and the JSX path of a component's string.
+
+A unit's position in a table is the one the format's reader recorded with
+`model.Grid.Place` (`StructureAnnotation.Cell`). Markdown, MDX, delimited files,
+worksheets and slides record it. A reader leaves out empty and covered cells, so
+the position cannot be worked out from the blocks afterwards.
+
+A cursor is `p1b:` or `p1a:` followed by the base64url key of the block it
+continues from. It names a block and no offset, so an edit elsewhere in the
+document leaves it valid.
+
+## A checkout {#a-checkout}
+
+`Documents` reads through the change service, so a unit has the revision an
+operation sends back. It parses the file once, keeps the blocks of the query,
+and stops at the last of them. An edition in a file of its own is joined in by
+the file home. When the name sent is that of an edition's own file, the first
+block says so. The key is then translated to the document's, and the document is
+read with that edition beside it.
+
+## Words {#words}
+
+`FindWords` searches each form of a plural or a select, the default form first.
+A span inside a form names it. Inline codes have no text, so words match across
+them.
 
 ## The text form {#the-text-form}
 

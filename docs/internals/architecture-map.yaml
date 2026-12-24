@@ -508,6 +508,7 @@ entries:
       - core/passage/passage.go
       # the canonical link
       - core/passage/link.go
+      - core/passage/source.go
     notes:
       - note: surfaces/passages.md
         paths:
