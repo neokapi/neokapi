@@ -3,60 +3,31 @@ import Layout from "@theme/Layout";
 import Link from "@docusaurus/Link";
 import BrowserOnly from "@docusaurus/BrowserOnly";
 import Translate, { translate } from "@docusaurus/Translate";
-import { Check, Play } from "lucide-react";
+import { Check } from "lucide-react";
 import {
   LABS,
   SERIES,
   SAMPLES,
-  labsInSeries,
   labById,
-  type Lab,
+  labPath,
+  seriesPath,
 } from "@neokapi/kapi-learn/curriculum";
-import { allProgress, lastOpened } from "@neokapi/kapi-learn/progress";
+import { lastOpened } from "@neokapi/kapi-learn/progress";
+import LabCards from "../../components/Learn/LabCards";
 import "../../components/Learn/learn.css";
 
-// Learn kapi: the index of the learning labs. Three series, one sample
-// project each, read in order; every card is a lab page at /learn/<id>.
-// Static: nothing here touches the engine. The "continue" card and the
-// progress bars read this browser's progress on the client.
+// Learn kapi: the index of the learning labs, read in order; every card is a
+// lab page at /learn/<id>. The engine explorers have an index of their own in
+// the engine's documentation (docs/framework/explorers.mdx). Static: nothing
+// here touches the engine. The "continue" card and the progress bars read this
+// browser's progress on the client.
 
-function LabCard({ lab, done }: { lab: Lab; done: number }): React.ReactElement {
-  const commands = lab.chapters.filter((c) => c.command).length;
-  const playground = lab.chapters.length === 0;
-  const pct = playground ? 0 : Math.round((done / lab.chapters.length) * 100);
-  return (
-    <li>
-      <Link className={`kl-card kl-card--${lab.sample}`} to={`/learn/${lab.id}`}>
-        <div className="kl-card__poster" aria-hidden="true">
-          <span className="kl-card__num">{String(lab.position).padStart(2, "0")}</span>
-          <span className="kl-card__meta">
-            {playground ? "Playground" : `${lab.chapters.length} chapters`}
-            <br />
-            {commands > 0 ? `${commands} commands, ` : ""}
-            {lab.minutes} min
-          </span>
-          <span className="kl-card__play">
-            <Play size={18} fill="currentColor" />
-          </span>
-        </div>
-        {pct > 0 && (
-          <div className="kl-card__progress" aria-label={`${pct}% done`}>
-            <span style={{ width: `${pct}%` }} />
-          </div>
-        )}
-        <div className="kl-card__body">
-          <h3 className="kl-card__title">{lab.title}</h3>
-          <p className="kl-card__tagline">{lab.tagline}</p>
-          <ul className="kl-card__concepts" aria-label="Concepts">
-            {lab.concepts.slice(0, 4).map((c) => (
-              <li key={c}>{c}</li>
-            ))}
-          </ul>
-        </div>
-      </Link>
-    </li>
-  );
-}
+const HERE = "/learn";
+const CURRICULUM = SERIES.filter((s) => seriesPath(s.id) === HERE);
+const TOTAL_MINUTES = LABS.filter((l) => seriesPath(l.series) === HERE).reduce(
+  (n, l) => n + l.minutes,
+  0,
+);
 
 function ContinueCard(): React.ReactElement | null {
   const last = lastOpened();
@@ -65,7 +36,7 @@ function ContinueCard(): React.ReactElement | null {
   if (!lab) return null;
   const finished = last.progress.done.length >= lab.chapters.length;
   const at = lab.chapters.find((c) => c.id === last.progress.at);
-  const href = finished || !at ? `/learn/${lab.id}` : `/learn/${lab.id}?c=${at.id}`;
+  const href = finished || !at ? labPath(lab) : `${labPath(lab)}?c=${at.id}`;
   return (
     <Link className="kl-continue" to={href}>
       <span className="kl-continue__eyebrow">
@@ -91,7 +62,6 @@ function SeriesSection({
   seriesId: (typeof SERIES)[number]["id"];
 }) {
   const series = SERIES.find((s) => s.id === seriesId)!;
-  const labs = labsInSeries(seriesId);
   const sample = SAMPLES[series.sample];
   return (
     <section className="kl-series" aria-labelledby={`series-${series.id}`}>
@@ -104,38 +74,19 @@ function SeriesSection({
       <p className="kl-series__desc">
         {series.description} <em>{sample.name}:</em> {sample.blurb}
       </p>
-      <BrowserOnly fallback={<Cards labs={labs} progress={{}} />}>
-        {() => <Cards labs={labs} progress={allProgress()} />}
-      </BrowserOnly>
+      <LabCards series={series.id} />
     </section>
   );
 }
 
-function Cards({
-  labs,
-  progress,
-}: {
-  labs: Lab[];
-  progress: ReturnType<typeof allProgress>;
-}): React.ReactElement {
-  return (
-    <ul className="kl-cards">
-      {labs.map((lab) => (
-        <LabCard key={lab.id} lab={lab} done={progress[lab.id]?.done.length ?? 0} />
-      ))}
-    </ul>
-  );
-}
-
 export default function LearnIndexPage(): React.ReactElement {
-  const totalMinutes = LABS.reduce((n, l) => n + l.minutes, 0);
   return (
     <Layout
       title={translate({ id: "learn.page.title", message: "Learn kapi" })}
       description={translate({
         id: "learn.page.description",
         message:
-          "Learn kapi by running it: short labs in three sample projects, one that draws the context graph as it grows, and a series of engine explorers, each a session in the real kapi engine running in your browser. Press play, step through the chapters at your own pace, then type your own commands.",
+          "Learn kapi by running it: short labs in three sample projects, and one that draws the context graph as it grows, each a session in the real kapi engine running in your browser. Press play, step through the chapters at your own pace, then type your own commands.",
       })}
     >
       <main className="kapi-reference kl-index">
@@ -172,7 +123,7 @@ export default function LearnIndexPage(): React.ReactElement {
                     Read the series in order. Each lab is a few minutes; all of them together are
                     about an hour.
                   </Translate>{" "}
-                  ({totalMinutes} min)
+                  ({TOTAL_MINUTES} min)
                 </span>
               </li>
               <li>
@@ -189,9 +140,18 @@ export default function LearnIndexPage(): React.ReactElement {
           <BrowserOnly>{() => <ContinueCard />}</BrowserOnly>
         </div>
 
-        {SERIES.map((s, i) => (
+        {CURRICULUM.map((s, i) => (
           <SeriesSection key={s.id} index={i + 1} seriesId={s.id} />
         ))}
+
+        <p className="kl-index__more">
+          <Link to="/framework/explorers">
+            <Translate id="learn.more.explorers">Engine explorers</Translate>
+          </Link>
+          <Translate id="learn.more.explorersText">
+            {": one part of the engine at a time, on a file of your own."}
+          </Translate>
+        </p>
       </main>
     </Layout>
   );

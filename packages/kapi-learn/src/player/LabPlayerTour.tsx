@@ -36,6 +36,7 @@ export default function LabPlayerTour({
   onChapterChange,
   upNext,
   indexHref = "/learn",
+  indexLabel = "Learn kapi",
   position,
 }: LabPlayerTourProps): React.ReactElement {
   const session = useLabSession({
@@ -133,9 +134,13 @@ export default function LabPlayerTour({
       <header className="kl-head">
         <div className="kl-head__text">
           <p className="kl-head__crumbs">
-            <a href={indexHref}>Learn kapi</a>
-            <span aria-hidden="true">/</span>
-            <span>{series.title}</span>
+            <a href={indexHref}>{indexLabel}</a>
+            {series.title !== indexLabel && (
+              <>
+                <span aria-hidden="true">/</span>
+                <span>{series.title}</span>
+              </>
+            )}
             {position && (
               <span className="kl-head__pos">
                 Lab {position.index} of {position.of}

@@ -7,10 +7,12 @@ import useDocusaurusContext from "@docusaurus/useDocusaurusContext";
 import {
   isExplorerLab,
   labById,
+  labPath,
   labsInSeries,
   nextLab,
   SAMPLES,
   seriesById,
+  seriesPath,
   type Lab,
 } from "@neokapi/kapi-learn/curriculum";
 import { CHAPTER_PARAM, parseLabLink } from "@neokapi/kapi-learn/deeplink";
@@ -20,8 +22,8 @@ import { lazyWithRetry } from "../../lib/chunkReload";
 import { renderStage } from "./stages";
 import "./learn.css";
 
-// The page for one learning lab, at /learn/<id> (routes are added by
-// web/plugins/learn-routes.ts). The chrome and the chapter list render on the
+// The page for one learning lab, at the path labPath gives (routes are added
+// by web/plugins/learn-routes.ts). The chrome and the chapter list render on the
 // server, so the page reads without JavaScript and a shared link previews;
 // the player, with xterm and the engine boot path, is one lazy chunk that
 // loads in the browser and fetches nothing until Play. A terminal lab gets
@@ -98,7 +100,13 @@ function StaticLab({ lab }: { lab: Lab }): React.ReactElement {
   return (
     <div className="kl-static">
       <p className="kl-static__eyebrow">
-        <Link to="/learn">Learn kapi</Link> › {series.title}
+        {lab.series === "explore" ? (
+          <Link to={seriesPath(lab.series)}>{series.title}</Link>
+        ) : (
+          <>
+            <Link to={seriesPath(lab.series)}>Learn kapi</Link> › {series.title}
+          </>
+        )}
       </p>
       <h1>{lab.title}</h1>
       <p className="kl-static__tagline">{lab.tagline}</p>
@@ -169,14 +177,15 @@ function PlayerHost({ lab }: { lab: Lab }): React.ReactElement {
     assets,
     link,
     onChapterChange,
-    indexHref: withBase("/learn"),
+    indexHref: withBase(seriesPath(lab.series)),
+    ...(lab.series === "explore" ? { indexLabel: series.title } : {}),
     position: { index: lab.position, of: siblings.length },
     upNext: next
       ? {
           id: next.id,
           title: next.title,
           tagline: next.tagline,
-          href: withBase(`/learn/${next.id}`),
+          href: withBase(labPath(next)),
         }
       : undefined,
   };

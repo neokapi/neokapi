@@ -41,6 +41,8 @@ export interface LabPlayerProps {
   upNext?: UpNext;
   /** Where the lab's index lives, for the back link. */
   indexHref?: string;
+  /** What the index is called, in the breadcrumb. */
+  indexLabel?: string;
   /** Position of this lab in its series and the series length. */
   position?: { index: number; of: number };
 }
@@ -54,6 +56,7 @@ export default function LabPlayer({
   onChapterChange,
   upNext,
   indexHref = "/learn",
+  indexLabel = "Learn kapi",
   position,
 }: LabPlayerProps): React.ReactElement {
   const session = useLabSession({
@@ -138,9 +141,13 @@ export default function LabPlayer({
       <header className="kl-head">
         <div className="kl-head__text">
           <p className="kl-head__crumbs">
-            <a href={indexHref}>Learn kapi</a>
-            <span aria-hidden="true">/</span>
-            <span>{series.title}</span>
+            <a href={indexHref}>{indexLabel}</a>
+            {series.title !== indexLabel && (
+              <>
+                <span aria-hidden="true">/</span>
+                <span>{series.title}</span>
+              </>
+            )}
             {position && (
               <span className="kl-head__pos">
                 Lab {position.index} of {position.of}

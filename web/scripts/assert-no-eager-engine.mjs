@@ -116,7 +116,7 @@ const PAGES = [
     },
   },
   {
-    url: "/learn/vision",
+    url: "/framework/explorers/vision",
     label: "the vision lab (an explorer lab)",
     gate: {
       description: 'the poster\'s Play button (".kl-play" fetches the PP-OCRv5 ONNX models)',
