@@ -18,6 +18,7 @@ func TestScanDeprecatedStreamParity(t *testing.T) {
 		`{"list":[{"$value":"1","$type":"x","$deprecated":"d0"},{"$value":"2","$type":"x","$deprecated":"d1","$description":"desc"}]}`,
 		`{"deep":{"a":{"b":{"$value":"1","$type":"x","$deprecated":"nested"}}}}`,
 		`{"plain":{"$value":"1","$type":"x"}}`, // no $deprecated
+		`"one value"`, `null`, `[1, "two"]`,    // no object
 	}
 	for _, cfgDesc := range []bool{true, false} {
 		for _, doc := range docs {

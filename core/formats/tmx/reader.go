@@ -111,7 +111,7 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 	// unbounded/oversized stream fails with a typed error (identical limit
 	// across CLI/server/WASM; see core/safeio). Peek (non-consuming) resolves
 	// the BOM-detected encoding without reading the whole document.
-	br := bufio.NewReader(docBudget.XMLReader(r.Doc.Reader, r.Doc.URI))
+	br := bufio.NewReader(docBudget.Reader(r.Doc.Reader))
 	head, _ := br.Peek(3)
 	enc, _ := coreenc.Detect(head)
 
@@ -252,6 +252,9 @@ func (r *Reader) walkTokens(ctx context.Context, ch chan<- model.PartResult, dec
 	// apart. See core/model/blockid.go.
 	var ids model.IDBuilder
 
+	// The decoder closes a tag such as <br> by itself, so the nesting is counted
+	// in its tokens and not in the bytes.
+	depth := docBudget.DepthGuard(r.Doc.URI)
 	for {
 		token, err := decoder.Token()
 		if errors.Is(err, io.EOF) {
@@ -264,6 +267,10 @@ func (r *Reader) walkTokens(ctx context.Context, ch chan<- model.PartResult, dec
 
 		switch t := token.(type) {
 		case xml.StartElement:
+			if err := depth.Enter(); err != nil {
+				ch <- model.PartResult{Error: fmt.Errorf("tmx: parsing: %w", err)}
+				return
+			}
 			switch t.Name.Local {
 			case "tmx":
 				for _, attr := range t.Attr {
@@ -401,6 +408,7 @@ func (r *Reader) walkTokens(ctx context.Context, ch chan<- model.PartResult, dec
 			}
 
 		case xml.EndElement:
+			depth.Leave()
 			switch t.Name.Local {
 			case "header":
 				inHeader = false

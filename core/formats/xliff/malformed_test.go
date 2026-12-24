@@ -9,8 +9,10 @@ import (
 	"github.com/neokapi/neokapi/core/formats/xliff"
 	"github.com/neokapi/neokapi/core/internal/testutil"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/safeio"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/text/encoding/ianaindex"
 )
 
 // errReader is an io.Reader that always fails, modelling an input that cannot
@@ -457,4 +459,34 @@ func TestOpenNilReader(t *testing.T) {
 		err = reader.Open(ctx, doc)
 	})
 	require.Error(t, err)
+}
+
+// TestReadRefusesDeepNestingInAnyCharset reads a document whose bytes are not
+// text until they are decoded by the charset its prolog names.
+func TestReadRefusesDeepNestingInAnyCharset(t *testing.T) {
+	const levels = 5000
+	body := `<xliff version="1.2"><file source-language="en" target-language="fr"><body>` +
+		strings.Repeat("<group>", levels) + strings.Repeat("</group>", levels) + `</body></file></xliff>`
+	for _, charset := range []string{"IBM037", "UTF-16", "windows-1252"} {
+		t.Run(charset, func(t *testing.T) {
+			enc, err := ianaindex.IANA.Encoding(charset)
+			require.NoError(t, err)
+			encoded, err := enc.NewEncoder().String(body)
+			require.NoError(t, err)
+			prolog := `<?xml version="1.0" encoding="` + charset + `"?>`
+			if len(prolog)%2 == 1 {
+				prolog += " "
+			}
+			reader := xliff.NewReader()
+			require.NoError(t, reader.Open(t.Context(), testutil.RawDocFromString(prolog+encoded, "en")))
+			defer reader.Close()
+			var readErr error
+			for p := range reader.Read(t.Context()) {
+				if p.Error != nil {
+					readErr = p.Error
+				}
+			}
+			require.ErrorIs(t, readErr, safeio.ErrTooDeep)
+		})
+	}
 }

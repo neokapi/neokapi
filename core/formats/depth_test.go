@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 	"testing"
@@ -164,6 +165,30 @@ func TestReadRefusesDeepNesting(t *testing.T) {
 				require.True(t, ok)
 				assert.Equal(t, d.named, limit.Name)
 				assert.ErrorContains(t, err, "the content of "+d.named+" is nested deeper than the limit of 512 levels")
+			})
+		}
+	}
+}
+
+// TestReadTagsThatNeedNoEnd reads files with many tags that the reader closes by
+// itself, as HTML does.
+func TestReadTagsThatNeedNoEnd(t *testing.T) {
+	reg := registry.NewFormatRegistry()
+	formats.RegisterAll(reg)
+	many := strings.Repeat("<br>", 600)
+	for _, d := range []nestedDocument{
+		{name: "TMX", format: "tmx", at: func(*testing.T, int) []byte {
+			return []byte(`<tmx version="1.4"><header srclang="en"/><body><tu><tuv xml:lang="en"><seg>some ` + many + `words</seg></tuv></tu></body></tmx>`)
+		}},
+		{name: "Qt TS", format: "ts", at: func(*testing.T, int) []byte {
+			return []byte(`<TS version="2.1"><context><name>c</name><message><source>some ` + many + `words</source></message></context></TS>`)
+		}},
+	} {
+		for _, wired := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s, write back %v", d.name, wired), func(t *testing.T) {
+				blocks, err := readNested(t, reg, d, d.at(t, 0), wired)
+				require.NoError(t, err)
+				assert.Equal(t, 1, blocks)
 			})
 		}
 	}

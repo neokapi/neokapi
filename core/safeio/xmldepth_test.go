@@ -40,7 +40,7 @@ func TestXMLReaderCountsOpenElements(t *testing.T) {
 		"names of every kind":       {`<_a><w:b><é/></w:b></_a>`, 3},
 	} {
 		t.Run(name, func(t *testing.T) {
-			require.Equal(t, tc.depth, xmlDepth(t, tc.doc), "the depth encoding/xml finds")
+			require.Equal(t, tc.depth, xmlDepth(t, tc.doc, true), "the depth encoding/xml finds")
 
 			out, err := readXML(tc.doc, tc.depth)
 			require.NoError(t, err)
@@ -99,9 +99,10 @@ func TestXMLReaderPassesOtherText(t *testing.T) {
 
 // xmlDepth returns how deep encoding/xml finds the elements of doc nested, and
 // -1 when it cannot read doc.
-func xmlDepth(t *testing.T, doc string) int {
+func xmlDepth(t *testing.T, doc string, strict bool) int {
 	t.Helper()
 	dec := xml.NewDecoder(strings.NewReader(doc))
+	dec.Strict = strict
 	depth, deepest := 0, 0
 	for {
 		tok, err := dec.Token()
@@ -125,12 +126,18 @@ func FuzzXMLReaderAgreesWithEncodingXML(f *testing.F) {
 	for _, doc := range []string{
 		`<a><b x="/>"/><!-- <c> --><![CDATA[<c>]]><?p <c>?></a>`,
 		`<!DOCTYPE a [<!ENTITY e "<x>"><!-- ' -->]><a><b><c/></b></a>`,
-		`<a b='>'></a>`, `<!-- -- --><a/>`, `<!><a/>`, `<![CDATA[]]]>`,
+		`<a b='>'></a>`, `<a><b><c></a><d e=f><g h/>`, `<!-- -- --><a/>`, `<!><a/>`, `<![CDATA[]]]>`,
 	} {
 		f.Add(doc)
 	}
 	f.Fuzz(func(t *testing.T, doc string) {
-		depth := xmlDepth(t, doc)
+		// A decoder that is not strict closes the elements an end tag leaves
+		// open, so it can only find fewer than the reader counts.
+		if depth := xmlDepth(t, doc, false); depth > 1 {
+			_, err := readXML(doc, depth-1)
+			require.ErrorIs(t, err, safeio.ErrTooDeep)
+		}
+		depth := xmlDepth(t, doc, true)
 		if depth < 1 {
 			t.Skip("encoding/xml reads no element")
 		}

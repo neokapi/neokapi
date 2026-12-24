@@ -11,11 +11,28 @@ import (
 // document, for the message. A parser over the reader can recurse, or repeat
 // work for each level, without a guard of its own.
 //
+// The caller decodes first. In another charset "<" can be another byte, and the
+// reader would count nothing. A caller that learns the charset from the document
+// reads it with [Budget.Reader] and passes the text to [Budget.CheckXMLDepth].
+//
 // The reader counts tags and checks nothing else. In a document that leaves out
 // end tags it counts deeper than the elements are, so HTML needs a count that
 // follows the rules of HTML.
 func (b Budget) XMLReader(r io.Reader, name string) io.Reader {
 	return newXMLDepthReader(b.Reader(r), b.MaxDepth, name)
+}
+
+// CheckXMLDepth returns an error when the elements of content, an XML document in
+// UTF-8, are nested deeper than b.MaxDepth. It counts as [Budget.XMLReader] does.
+func (b Budget) CheckXMLDepth(content []byte, name string) error {
+	if b.MaxDepth <= 0 {
+		return nil
+	}
+	x := xmlDepthReader{max: b.MaxDepth, name: name}
+	if x.scan(content); x.depth > x.max {
+		return newLimitError(ErrTooDeep, int64(x.max), int64(x.depth), name)
+	}
+	return nil
 }
 
 // newXMLDepthReader bounds the elements nested in r to max. A max of 0 (or

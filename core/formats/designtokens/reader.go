@@ -336,6 +336,9 @@ func (r *Reader) scanDeprecatedStream(rd io.Reader) {
 				advanceParent()
 			}
 		default:
+			if len(stack) == 0 {
+				continue // the document is one value, with no token in it
+			}
 			top := stack[len(stack)-1]
 			if top.isObj {
 				if top.expectKey {

@@ -265,8 +265,10 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 	// Bound the whole-input read with the shared safeio byte budget so an
 	// unbounded/oversized stream fails with a typed error (identical limit
 	// across CLI/server/WASM, see core/safeio). The transcode below operates
-	// on these budget-bounded bytes, so it is bounded too.
-	raw, err := io.ReadAll(safeio.DefaultBudget().XMLReader(r.Doc.Reader, r.Doc.URI))
+	// on these budget-bounded bytes, so it is bounded too. The nesting is counted
+	// after it, in the text the decoder reads.
+	budget := safeio.DefaultBudget()
+	raw, err := io.ReadAll(budget.Reader(r.Doc.Reader))
 	if err != nil {
 		ch <- model.PartResult{Error: fmt.Errorf("xliff: reading: %w", err)}
 		return
@@ -301,6 +303,10 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 	// sliced out of it, and the skeleton text is sliced from it too, so
 	// there is no separate `[]byte(rawText)` duplicate.
 	content := []byte(rawText)
+	if err := budget.CheckXMLDepth(content, r.Doc.URI); err != nil {
+		ch <- model.PartResult{Error: fmt.Errorf("xliff: reading: %w", err)}
+		return
+	}
 
 	decoder := xml.NewDecoder(bytes.NewReader(content))
 	decoder.Strict = false
