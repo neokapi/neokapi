@@ -1,9 +1,17 @@
 package server
 
 import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
 	"net/http"
+	"slices"
+	"strconv"
+	"strings"
 
 	"github.com/labstack/echo/v5"
+	"github.com/neokapi/neokapi/bowrain/auth"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/core/id"
@@ -154,7 +162,9 @@ func (s *Server) HandleUpdateRoleTemplate(c *echo.Context) error {
 	return c.JSON(http.StatusOK, rt)
 }
 
-// HandleDeleteRoleTemplate deletes a custom (non-builtin) role template. Admin/owner only.
+// HandleDeleteRoleTemplate deletes a custom (non-builtin) role template that
+// nobody has. A role in use is a 409 that says how many have it. Admin/owner
+// only.
 func (s *Server) HandleDeleteRoleTemplate(c *echo.Context) error {
 	if err := s.requireRole(c, platauth.RoleAdmin, platauth.RoleOwner); err != nil {
 		return err
@@ -171,10 +181,84 @@ func (s *Server) HandleDeleteRoleTemplate(c *echo.Context) error {
 		ResourceType: "role_template",
 		ResourceID:   roleID,
 	})
-	err := s.AuthStore.DeleteRoleTemplate(ctx, workspaceID, roleID)
+	err := s.deleteUnusedRole(ctx, workspaceID, roleID)
 	audit.done(err)
+	if used, ok := errors.AsType[*roleInUse](err); ok {
+		return c.JSON(http.StatusConflict, ErrorResponse{Error: roleInUseSentence(used), Code: codeRoleInUse})
+	}
+	if errors.Is(err, auth.ErrRoleNotCustom) {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: auth.ErrRoleNotCustom.Error()})
+	}
 	if err != nil {
-		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+		return serverErr(c, err)
 	}
 	return c.NoContent(http.StatusNoContent)
+}
+
+const codeRoleInUse = "role_in_use"
+
+// roleInUse is a role that memberships or group bindings name. archived says
+// that some of them are on a project in the archive.
+type roleInUse struct {
+	*auth.RoleInUseError
+	archived bool
+}
+
+// deleteUnusedRole deletes a role template, or answers a *roleInUse. A project
+// that was deleted for good leaves its memberships and bindings behind and
+// cannot come back, so the store is asked again without it. An archived project
+// can be restored, so its memberships count.
+func (s *Server) deleteUnusedRole(ctx context.Context, workspaceID, roleID string) error {
+	var gone []string
+	for {
+		err := s.AuthStore.DeleteRoleTemplate(ctx, workspaceID, roleID, gone)
+		used, ok := errors.AsType[*auth.RoleInUseError](err)
+		if !ok || s.ContentStore == nil {
+			return err
+		}
+		archived := false
+		for _, id := range used.Projects() {
+			p, err := s.ContentStore.GetProject(ctx, id)
+			switch {
+			case errors.Is(err, sql.ErrNoRows):
+				gone = append(gone, id)
+				delete(used.Members, id)
+				delete(used.Bindings, id)
+			case err != nil:
+				return fmt.Errorf("read project %s: %w", id, err)
+			default:
+				archived = archived || p.Archived
+			}
+		}
+		if len(used.Projects()) > 0 {
+			return &roleInUse{used, archived}
+		}
+	}
+}
+
+// roleInUseSentence says how many memberships and group bindings name a role. A
+// person knows a group as a team.
+func roleInUseSentence(used *roleInUse) string {
+	count := func(by map[string]int, one, many string) string {
+		n := 0
+		for _, k := range by {
+			n += k
+		}
+		switch n {
+		case 0:
+			return ""
+		case 1:
+			return "1 " + one
+		}
+		return strconv.Itoa(n) + " " + many
+	}
+	who := slices.DeleteFunc([]string{
+		count(used.Members, "project membership", "project memberships"),
+		count(used.Bindings, "team assignment", "team assignments"),
+	}, func(s string) bool { return s == "" })
+	sentence := "this role is still in use by " + strings.Join(who, " and ") + ": give them another role before you delete it"
+	if used.archived {
+		sentence += ". Archived projects count too, because they can be restored"
+	}
+	return sentence
 }

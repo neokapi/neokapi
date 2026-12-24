@@ -65,15 +65,34 @@ func (s *PostgresAuthStore) ListGroups(ctx context.Context, workspaceID string) 
 }
 
 // DeleteGroup removes a group (cascades members + bindings).
-func (s *PostgresAuthStore) DeleteGroup(ctx context.Context, workspaceID, groupID string) error {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM groups WHERE id = $1 AND workspace_id = $2`, groupID, workspaceID)
-	if err != nil {
-		return err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
+func (s *PostgresAuthStore) DeleteGroup(ctx context.Context, workspaceID, groupID string, after StandingJudge) error {
+	n, err := s.take(ctx, after, `DELETE FROM groups WHERE id = $1 AND workspace_id = $2`, groupID, workspaceID)
+	if err == nil && n == 0 {
 		return fmt.Errorf("group %s not found: %w", groupID, sql.ErrNoRows)
 	}
-	return nil
+	return err
+}
+
+// take runs a statement that takes something from somebody, and commits it once
+// after has judged what is left. It returns how many rows the statement changed.
+func (s *PostgresAuthStore) take(ctx context.Context, after StandingJudge, stmt string, args ...any) (int64, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, fmt.Errorf("begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	res, err := tx.ExecContext(ctx, stmt, args...)
+	if err != nil {
+		return 0, err
+	}
+	n, err := res.RowsAffected()
+	if err != nil || n == 0 {
+		return 0, err
+	}
+	if err := s.judgeStanding(ctx, tx, after); err != nil {
+		return 0, err
+	}
+	return n, tx.Commit()
 }
 
 // AddGroupMember adds a user to a group (idempotent).
@@ -85,8 +104,8 @@ func (s *PostgresAuthStore) AddGroupMember(ctx context.Context, groupID, userID 
 }
 
 // RemoveGroupMember removes a user from a group.
-func (s *PostgresAuthStore) RemoveGroupMember(ctx context.Context, groupID, userID string) error {
-	_, err := s.db.ExecContext(ctx,
+func (s *PostgresAuthStore) RemoveGroupMember(ctx context.Context, groupID, userID string, after StandingJudge) error {
+	_, err := s.take(ctx, after,
 		`DELETE FROM group_members WHERE group_id = $1 AND user_id = $2`, groupID, userID)
 	return err
 }
@@ -121,12 +140,19 @@ func (s *PostgresAuthStore) AddGroupRoleBinding(ctx context.Context, b *platauth
 	if len(b.Languages) > 0 {
 		langs = marshalLanguages(b.Languages)
 	}
-	_, err := s.db.ExecContext(ctx,
+	res, err := s.db.ExecContext(ctx,
 		`INSERT INTO group_role_bindings (id, group_id, workspace_id, project_id, role_id, languages, coordinates, created_at)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+		 SELECT $1, $2, workspace_id, $4, id, $6, $7, $8::timestamptz
+		 FROM role_templates WHERE workspace_id = $3 AND id = $5 FOR KEY SHARE`,
 		b.ID, b.GroupID, b.WorkspaceID, b.ProjectID, b.RoleID, langs,
 		platauth.MarshalCoordinates(b.Coordinates), b.CreatedAt)
-	return err
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrRoleGone
+	}
+	return nil
 }
 
 // ListGroupRoleBindings returns the bindings for a group.
@@ -162,16 +188,13 @@ func (s *PostgresAuthStore) ListGroupRoleBindings(ctx context.Context, groupID s
 
 // RemoveGroupRoleBinding deletes a binding, scoped to the workspace so a binding
 // in another workspace cannot be removed by ID.
-func (s *PostgresAuthStore) RemoveGroupRoleBinding(ctx context.Context, workspaceID, bindingID string) error {
-	res, err := s.db.ExecContext(ctx,
+func (s *PostgresAuthStore) RemoveGroupRoleBinding(ctx context.Context, workspaceID, bindingID string, after StandingJudge) error {
+	n, err := s.take(ctx, after,
 		`DELETE FROM group_role_bindings WHERE id = $1 AND workspace_id = $2`, bindingID, workspaceID)
-	if err != nil {
-		return err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
+	if err == nil && n == 0 {
 		return fmt.Errorf("binding %s not found: %w", bindingID, sql.ErrNoRows)
 	}
-	return nil
+	return err
 }
 
 // ---------------------------------------------------------------------------
