@@ -57,8 +57,8 @@ Bulk-load terms from a spreadsheet export.
    kapi push
    ```
 3. Open **Context → Concepts** in the sidebar
-4. The concepts appear in the list; a governed term is added as a change-set
-   waiting for review above it
+4. The concepts appear in the list; a preferred term waits for review above
+   it, under **Changes**
 5. Select a concept to verify its terms, statuses, and domain
 
 ### What you learned {#what-you-learned-1}
@@ -137,7 +137,7 @@ Let an AI provider produce the first draft, then review and refine it.
    **Settings → Providers**)
 4. Click **AI draft** in the toolbar
 5. Wait for the provider to process all blocks; the progress bar updates in real time
-6. Open the [review session](/server/review) for the file
+6. Open the [review](/server/review) of the file
 7. Approve, reject or edit each draft, or approve everything that passes the
    checks and the voice bar in one action
 8. Export the finished file

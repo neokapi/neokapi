@@ -2,286 +2,172 @@
 sidebar_position: 5
 title: Reviewing a large project
 slug: /reviewing-a-large-project
-description: How to review a project with more content than anyone can read. Decide the coordinates and the context first, then the exceptions, then whole interfaces in context. Under a policy you set, the checks establish the rest.
-keywords: [review, review plan, large project, involvement, context, terms, coordinates, voice profile, policy, approve passing]
+description: How to review a project with more text than anyone can read. Decide first what applies to the most text, read a sample, and let the checks approve the rest under a policy you set.
+keywords: [review, review plan, large project, involvement, context, terms, voice profile, policy, approve]
 ---
 
 # Reviewing a large project
 
-A project connected to a real repository contains thousands of blocks in the
-source language, and as many again in each target language. You will not read
-them one by one, and you don't need to. Most of that text is generated from a
-few decisions: where each part of the project sits, which terms it uses, and
-how its voice sounds. Decide those first.
+A connected repository can hold thousands of sentences, and as many again in each
+language. You will not read them one by one, and you do not need to. Most of them
+follow from a few decisions: what each part of the project is, which terms it
+uses, and how it sounds. Decide those first.
 
-The **review plan** on each project puts those decisions in order. A decision
-in each step applies to more content than one in the step below it, so you
-start at the top.
+Each project has a **Review plan** that puts the decisions in that order. It is on
+the project's Overview on the web, and on the project's screen on your phone.
 
 ## The five steps {#the-five-steps}
 
-| Step | What you decide | What one decision applies to |
+| Step | You decide | One decision applies to |
 | --- | --- | --- |
-| 1. Coordinates | the products, channels and languages, and the voice profile each part of the project uses | every block in that part |
-| 2. Context | the project's terms and voice rules, in the source language first, then each term's translation | every block that uses the term or meets the rule |
-| 3. Exceptions | content that fails a check, grouped by the rule it breaks | the blocks that rule flags |
-| 4. Interfaces in context | whole screens, components and pages, read where they ship | the strings on the page |
-| 5. Settled by the checks | nothing: content that clears every check is established under your policy | |
+| 1. **Coordinates** | What the project's parts are: products, channels, languages, and the voice of each | Everything in that part |
+| 2. **Context** | The terms and voice rules, in the source language first, then in each language | Every text that uses the term or meets the rule |
+| 3. **Exceptions** | What fails a check, grouped by the rule it breaks | Every text that breaks the rule |
+| 4. **Interfaces in context** | Whole screens and pages, read as they ship | The text on that page |
+| 5. **Settled by the checks** | Nothing. What passes every check is approved under your policy | |
 
-### 1. Coordinates {#1-coordinates}
+A step is not started, open, done, or changed since your team finished it. The
+plan marks the next one for you.
 
-The plan lists each part of the project with its product and channel, the
-voice profile bound there, and the languages the project translates into.
-These come from the project's recipe or from the context scan Bowrain runs
-when you connect a repository. Read them once and confirm them. A product
-filed under the wrong voice profile, or a language the project never ships,
-puts every block below it at the wrong point.
+### 1. The parts of the project {#1-coordinates}
 
-On the phone, the step opens a map of the project: products as rows, channels
-as columns. Each cell shows how many blocks sit there, the voice profile bound
-there, and a bar for each target language showing how much of it is
-established. The grid scrolls sideways when a product has many channels. Tap a
-cell to see its collections.
+The plan lists each part with its product and channel, its voice, and the languages
+you translate into. They come from the project's recipe, or from the scan Bowrain
+runs when you connect a repository. Read them once, and choose **Confirm
+coordinates**. A product with the wrong voice, or a language you never ship, makes
+every later step harder.
 
-When you confirm, Bowrain records the map as it stands: the parts of the
-project, their voice profiles and the target languages. If the recipe changes
-later, the plan lists each change against that record, under the name of the
-person who confirmed: a new part, a part removed or moved, a different voice
-profile, a language added or removed. The map outlines the changed cells, and
-the plan marks the coordinates as the next step again.
+On your phone, **Open the map** shows the products as rows and the channels as
+columns, with how much is approved in each language.
 
-Bowrain keeps one record per project. Anyone who can edit the project's
-settings can confirm, and one confirmation settles the step for the whole
-team. Once someone confirms a change, it is removed from everyone's plan.
+One confirmation counts for the whole team. If the recipe changes later, the plan
+lists what changed since then, with the name of the person who confirmed. Anyone who
+can edit the project's settings can confirm again.
 
-### 2. Context {#2-context}
+### 2. The terms and the voice {#2-context}
 
-The context deck lists the terms and voice rules that need your review.
-[Decide the source meaning first](/server/terminology#review-a-term), then
-choose the term for each language you review. In the web app, the plan
-shows which languages still need terms. On your phone, **Review context**
-opens the cards for those decisions.
+Decide [what a term means](/server/terminology#review-a-term) in the source language,
+then its word in each language you review. **Review context** opens the questions.
 
-Bowrain finds the terms a project uses automatically. When the first content
-is imported, it reads a sample of every collection in the source language and
-proposes the terms the project uses most, ranked by how many blocks use each
-one. It reads the project again when a push adds a collection, or when the
-source grows by a fifth or by 500 blocks since the last read. The proposed
-terms are added to the context deck: keep a term, or mark it as not a term so
-it is not proposed again.
+You do not have to look for the terms. Bowrain reads a sample of every collection when
+content first arrives, and suggests the terms the project uses most. It reads again
+when a push adds a collection, or when the source has grown a lot. Keep a term, or
+mark it as not a term, and it is not suggested again.
 
-While Bowrain reads, the step shows **Reading your content**. Before any
-content is imported, it shows **Starts when content arrives**. Reading uses AI.
-If your workspace has used its monthly AI limit, the step shows the day the
-limit resets, and the read starts with the first push after that. If your
-workspace has no AI credits left, the step shows that. To read the project
-again at any time, choose **Scan again** on the project's Overview in Bowrain
-on the web.
+For each term you keep, Bowrain suggests a word in every target language. You can
+keep it, change it, or turn it down for good. When you keep it, Bowrain also adds
+its other forms, such as the plural, so that a check recognizes "varsler" as a use of
+"varsel". A name marked do-not-translate needs no words in other languages.
 
-Until a read has finished or the project has terms, the step shows **Not
-started**. It never shows as done with no terms in it.
+| While the step says | What it means |
+| --- | --- |
+| **Starts when content arrives** | Nothing has been imported yet |
+| **Reading your content** | Bowrain is looking for terms. You have nothing to decide yet |
+| **Proposing terms in your target languages** | Bowrain is suggesting words for the terms you kept |
+| **Waits for** the AI limit, AI credits or an AI provider | Suggestions use AI. The step names the day the limit resets |
 
-While the read runs, or is blocked on content, the AI limit, AI credits or an
-AI provider, the context step has nothing for you to decide. The plan then
-shows the following step as your next step, with the reason the context step
-is blocked beside it.
+While the step has nothing for you, the plan offers the following one. **Scan
+again** reads the project again when you ask.
 
-A source term you keep applies in this project. The plan counts the
-languages where it still needs wording. A name marked do-not-translate
-already has a rule for every language.
+#### Ten at a time, on your phone {#sessions-on-the-phone}
 
-Keeping a source term can start a job to propose translations. When a
-proposal is ready, its card shows the source term, the suggested wording,
-the language and the number of blocks that use the term. You can keep
-the suggestion, edit it if your policy allows, or choose **Not this term**.
-A rejected suggestion stays out of future proposals for that concept and
-language. Once you keep a translation, drafts and checks can use it.
-
-Bowrain also proposes terms for the whole project automatically. After
-a read finishes, after you add a target language, and after a push, it
-proposes a term in each target language for every term you kept that has
-none yet. While it runs, the step shows **Proposing terms in your target
-languages**. Proposals use AI too: when your workspace has used its monthly
-AI limit, the step shows the day the limit resets, and when the workspace has
-no AI credits left, the step shows that.
-
-When you keep a proposed term, Bowrain adds the other forms it takes in that
-language, such as the plural and the definite form. The checks then recognize
-the Norwegian plural "varsler" as a use of the term "varsel". Adding the forms
-uses AI and is subject to the same limits.
-
-#### Sessions on the phone {#sessions-on-the-phone}
-
-On the phone, the context comes in sessions of ten cards. The project
-has one queue for the whole team. A session takes the ten cards that apply to
-the most blocks and reserves them for you while it runs, so a colleague working
-at the same time gets different cards. When anyone decides a card, it is
-removed from every queue.
-
-A session opens with what changed since the team's last session: terms a scan
-found, terms now used in more blocks, and how many cards others decided. The
-feed shows their decisions, and you are not asked to decide them again. Each
-card shows how many blocks use the term, as a bar against the widest term in
-the session, the channels it appears in, and the term proposed for each
-language you review.
-
-When you finish, the summary counts what you kept, changed and turned down,
-and how many blocks use the terms you kept. Choose **Ten more** for the next
-session or **Done for now** to stop. Leaving the screen ends the session and
-returns its cards to the queue. A session ends automatically after half an
-hour with no activity.
+On your phone, the questions come ten at a time, the ones that affect the most text
+first. While you answer, those ten are yours, so a colleague gets others. The first
+card tells you what changed since the team's last session. The summary counts what you
+kept, changed and turned down, and how much text uses the terms you kept. Then choose
+**Ten more** or **Done for now**.
 
 A second person reviews a decision only when your workspace turns on
-separation of duties. Then Bowrain assigns that review as its own step.
+[separation of duties](/server/members-and-roles#governance-controls).
 
-### 3. Exceptions {#3-exceptions}
+### 3. What fails a check {#3-exceptions}
 
-The plan counts the findings in the source and the translations that fail a
-check. Most findings are one rule broken many times, so the plan lists the
-rules behind the most findings: for the source, as the last project-wide check
-counted them, and for each language you review. Each rule shows its count and
-what it checks for, such as a term the content uses or a voice pattern it
-matches.
+Many findings are often one rule broken many times. So the plan lists the rules with
+the most findings, for the source and for each language you review.
 
-Decide each rule before its blocks. If the rule is wrong, change it, and every
-finding it reported is cleared. If the content is wrong, fix the source, and the
-translations are drafted again from it. On the phone, tap a language's rule to
-open that language's deck with only the translations that break it. What
-remains after the rules are decided, you decide block by block.
+Decide about the rule before the text:
 
-### 4. Interfaces in context {#4-interfaces-in-context}
+- If the rule is wrong, change it. Its findings disappear.
+- If the text is wrong, correct the source. The translations are drafted again.
 
-Read complete interfaces where they ship: a component in its running story, a
-document section with its heading. Read the source first, then each
-translation of the same page. On the phone, a language's deck opens on pages
-for this reason.
+Decide what remains one text at a time.
 
-How many pages you read depends on your involvement (below). Under
-**Context**, the plan selects a sample: one page in ten from each collection,
-and every page with a translation that fails a check. The sample is enough to
-confirm that the decisions above produce correct text.
+### 4. Pages, as they ship {#4-interfaces-in-context}
 
-### 5. Settled by the checks {#5-settled-by-the-checks}
+Read whole pages: a component where it runs, a section with its heading. Read the
+source first, then the translation of the same page.
 
-Everything else is settled by the checks you have already decided. A
-translation that passes the checks, uses the terms and meets the voice bar is
-established as a person's decision: it is recorded in the decision ledger
-under that person's name with the reason "review policy", and anyone who
-rejects it later reopens it.
+By default you read a sample: one page in ten, and every page with a translation that
+fails a check. The sample tells you whether the decisions above produce good text.
 
-Bowrain runs this step automatically after each run that drafts translations. The
-decisions are credited to the person who last set the project's involvement.
-If nobody has set it, they go to the person who confirmed the coordinates.
-That person must still be able to review the project. When no one qualifies,
-no translation is established after a run, and the plan's last step shows the
-reason. The step
-also shows the last pass: when it ran, how many translations it established,
-and whether it followed a run or a person ran it. On the web, the step's
-**Establish** button runs the same pass by hand, credited to you. Only one
-pass runs for a project at a time.
+### 5. The rest, approved by the checks {#5-settled-by-the-checks}
 
-A project's first pass uses the checks alone, so you can establish
-what passes before the context is finished. After that, a pass runs only
-when the context is decided: every term reviewed, with a term in each
-target language. Until then the plan shows how many context cards are still
-open.
+A translation that passes the checks, uses the terms and meets the voice's bar is
+approved under your policy. The decision is recorded in the name of the person who
+last chose the project's [involvement](#choosing-your-involvement), or who confirmed
+the parts of the project, with the reason "review policy". Rejecting the translation
+later opens it again.
 
-## What waits until the context is decided {#what-waits-until-the-context-is-decided}
+Bowrain does this after each run that drafts translations. When nobody qualifies, for
+example because that person can no longer review the project, nothing is approved and
+the step says why. You can also start it yourself on the web. The decisions are then
+yours.
 
-A translation reviewed before its terms are decided gets reviewed twice. So
-while the context has open decisions, a language's deck shows only the items
-the plan assigns to people at that point: the translations that fail a check,
-and the sample of pages. The other translations are held. The deck, the plan
-and the Review tab show them as one line, such as "1,200 Norwegian Bokmål
-translations are held until the context is decided". They are added to the
-deck once the context is decided.
+The first time, the checks are enough. After that, the terms have to be decided first,
+in each language. Until then, the step shows how many questions are open.
 
-The exceptions stay open while you work on the context, because each one
-breaks a rule you can decide on its own. Under **Every translation**, nothing
-is held.
+## Why some translations wait {#what-waits-until-the-context-is-decided}
 
-## Where each step stands {#where-each-step-stands}
-
-Each step of the plan is in one of four states:
-
-| State | What it means |
-| --- | --- |
-| Not started | there is nothing to work from yet, such as a context level with no scan and no terms |
-| Open | at least one item needs a decision |
-| Done | no item needs a decision |
-| Changed | the team finished the step and it changed after, such as coordinates edited since the last confirmation |
+A translation you read before its terms are decided has to be read twice. While
+questions about the terms are open, you therefore see only the translations that fail
+a check, and the sample of pages. The others wait, and a line says how many. They
+appear once the terms are decided.
 
 ## The languages you review {#the-languages-you-review}
 
-Each person chooses the languages they review in each project. Your Review
-tab and the plan count only those languages. Until you choose, you follow
-every language your membership lets you review.
+You choose the languages you review in each project, and the plan and the phone count
+only those. Until you choose, you get every language you may review.
 
-On the phone, the Review tab shows each project you follow with the step it
-is on, such as "Step 2 of 5", and a **Next** card for that step with one fact
-and one button that opens it. The later steps follow as a short list, each
-with a count or its state, and one line per language shows how many
-translations are held until the context is decided. The chip at the top of the
-tab lists the languages you follow and opens their settings, which are also under
-**Languages you review** on the Account tab.
+Everyone who reviews a language shares the same work. When one person decides, the
+text is gone for the others.
 
-The Home tab opens on the same next step, for the project you opened last, or
-else the first project with a step for you. Before you choose your languages,
-it offers **Set up review**. For exceptions and pages it opens a language's
-deck.
-
-The first time you open a project's plan, Bowrain prompts you to choose the
-languages you review. If you manage the project, the same screen also shows its
-coordinates, its target languages and its involvement. Turning a target
-language on or off files a recipe change: the next sync writes it into the
-project's recipe, and the feed records it.
-
-Following a language never copies work. Everyone who follows a language
-shares its one queue. When one person decides a translation, it is removed from
-the queue for everyone.
+On your phone, choose **Set up review** on **Home**, or **Languages you review** in
+your account. If you manage the project, the same screen changes its target languages.
+The next sync writes that to the project's recipe.
 
 ## Choosing your involvement {#choosing-your-involvement}
 
-Set how much your reviewers can be involved. The plan changes to match:
+**Involvement** sets how much people read. Changing it needs the permission to edit the
+project's settings.
 
-| Involvement | You read | The checks settle |
+| Involvement | You read | The checks approve |
 | --- | --- | --- |
-| Context | the coordinates, the context, the exceptions and a sample of pages | every translation that clears every check |
-| Interfaces | as Context, and every interface page | the translations the pages do not cover |
-| Every translation | everything | nothing |
+| **Context** (the default) | The parts, the terms, what fails, and a sample of pages | Every translation that passes |
+| **Interfaces** | The same, and every page | The translations that are on no page |
+| **Every translation** | Everything | Nothing |
 
-**Context** is the default, and it is the setting a single reviewer can keep
-up with on a large project. Choose **Interfaces** when a team can read every
-screen before a release, and **Every translation** for content where each
-sentence has legal or safety weight. Changing it needs the permission to
-edit the project's settings. On the phone, it is on the project's
-**Languages you review** screen.
+One reviewer can keep up with **Context** on a large project. Choose **Interfaces** when
+a team can read every screen before a release, and **Every translation** when each
+sentence has legal or safety weight.
 
-### Involvement by product or channel {#involvement-by-product-or-channel}
+### A different choice for one part {#involvement-by-product-or-channel}
 
-One project can contain content that needs different care. You can keep the
-project at **Context** and set **Every translation** for one product's
-interface, or **Context** for its reference docs while the rest of the project
-sits at **Interfaces**. On the phone, add these under **Involvement by product
-or channel** on the same screen. The web Overview lists them under the
-involvement selector.
+You can read everything in one product and a sample in the rest. On your phone, add this
+under **Involvement by product or channel**. The web lists your choices under the
+selector.
 
-Each setting specifies a product, a channel, or both, as the project's
-coordinates declare them. A collection uses the setting that matches the most
-of its coordinates, so `app · ui` wins over `app` for the app's interface. When
-two settings match the same number of coordinates, the one with more reviewer
-involvement wins. Content that matches no setting uses the project's
-involvement.
+The most specific choice counts, so `app · ui` replaces `app` for the app's interface.
+When two are equally specific, the one where people read more counts. Text under
+**Every translation** never waits for the terms, and the checks never approve it.
 
-The plan, the language decks and the checks apply the setting per
-collection. Content under **Every translation** is never held back while the
-context is open, and the checks never settle it: a person establishes each
-translation there, whether the settle step runs by hand or after a run.
+## Start with the source {#getting-the-source-right-first}
 
-## Getting the source right first {#getting-the-source-right-first}
+Every translation is made from the source, so each step starts there: its terms, its
+findings, its pages. Translation continues while you review. When you correct the
+source, the translations that depend on it are drafted again.
 
-Every translation is made from the source, so the source comes first at every
-step: its terms before their translations, its findings before the
-translations' findings, its reading of a page before each translation of that
-page. Translation continues while you review the source. A source fix
-redrafts the affected translations automatically.
+## Related {#related}
+
+- [The loop](/the-loop): one question, from start to finish
+- [Review](/server/review) and [Review on your phone](/server/review-on-your-phone)
+- [Terms](/server/terminology): how to decide on a term in each language

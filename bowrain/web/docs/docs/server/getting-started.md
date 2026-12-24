@@ -55,23 +55,17 @@ To collaborate with others, create an additional workspace:
 
 You are added as the workspace **owner** and switched to the new workspace.
 
-## Establishing the context {#establishing-the-context}
+## Setting up the context {#establishing-the-context}
 
 Set up the context before you add content. Open **Context** in the sidebar.
 
 1. **Scan what you already publish.** A [context scan](/server/context-scan)
-   reads pasted copy, public pages, uploaded documents or a public repository,
-   and proposes the axes your content varies along, a voice profile draft, and
-   term candidates, each with the evidence behind it. A proposal takes effect
-   only when you approve it.
-2. **Approve the axes.** An approved axis such as `brand` or `mode` becomes a
-   coordinate the workspace's content can sit at. For a project connected from
-   a checkout, the approval is delivered by `kapi pull` as an edit to
-   `defaults.coordinates` in `kapi.yaml`, for review in git.
-3. **Adopt the voice and the terms.** Save the edited voice profile at the
-   point where it applies, and promote the term candidates you want into
-   concepts. Most workspaces call their default profile *brand*; a workspace
-   with several audiences has several profiles.
+   reads pasted text, public pages, uploaded documents or a public repository. It
+   drafts a voice, suggests terms, and points out how your content differs, with the
+   evidence for each.
+2. **Correct the draft**, and select the terms you want.
+3. **Approve it.** Nothing applies before that. Most workspaces call their first
+   voice profile *brand*. A workspace that writes for several audiences adds more.
 
 A short profile is enough to start. Further rules come from the corrections
 people make to real output, through the
@@ -84,8 +78,7 @@ people make to real output, through the
 3. Select the **Source language** (for example English)
 4. Optionally select **Target languages**. A project with none is source-only:
    runs read it, check it against the context, and write nothing back. You can
-   add a language later, when you ship in it. A language is one more
-   coordinate in the same project.
+   add a language later, when you ship in it.
 5. Click **Create**
 
 The project opens on its [Overview](/server/project-overview).
@@ -121,7 +114,7 @@ targets on demand; **Pseudo** generates pseudo-translations for layout testing.
 
 ## Reviewing {#reviewing}
 
-Items that a run sets aside appear in the project's [review session](/server/review).
+Items that a run sets aside appear in the project's [review](/server/review).
 Approve, reject or edit each block, or approve everything that passes the
 checks and the voice bar in one action. Approving the last pending block starts
 the run that delivers the results. The per-locale
@@ -178,8 +171,8 @@ has no claim token. [Connect it to a workspace or an existing project](/connect#
 
 ## What's next {#whats-next}
 
-- [Overview, Reader and Rules](/server/project-overview): what a project opens on, and the team queue
-- [Context](/server/context): the hub, profiles per point, and governance
-- [Review](/server/review): the session, bulk approval, and ship states
+- [Overview, Reader and Rules](/server/project-overview): what a project opens on, and the open questions
+- [Context](/server/context): the voice, the terms and where each applies
+- [Review](/server/review): deciding on translations, and what can ship
 - [The editor](/server/translation-editor): Visual and Table views, toolbar, keyboard shortcuts, context panel
 - [Walkthroughs](/server/walkthroughs): step-by-step workflows
