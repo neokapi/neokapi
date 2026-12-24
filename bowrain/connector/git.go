@@ -28,11 +28,6 @@ import (
 // ext::, fd::, ssh, git:// and local file paths.
 const gitAllowProtocol = "https"
 
-// allowedGitProtocols is what gitCommand actually pins. It exists as a var
-// only so connector tests can widen it to reach a local (file-transport)
-// fixture remote; production code never changes it.
-var allowedGitProtocols = gitAllowProtocol
-
 // refNameRe is a conservative allowlist for git branch / ref names. It permits
 // alphanumerics plus a handful of separators commonly seen in branch names
 // (slash, dot, dash, underscore). It deliberately excludes whitespace, control
@@ -106,7 +101,7 @@ func gitCommand(ctx context.Context, args ...string) *exec.Cmd {
 		}
 	}
 	env = append(env,
-		"GIT_ALLOW_PROTOCOL="+allowedGitProtocols,
+		"GIT_ALLOW_PROTOCOL="+gitAllowProtocol,
 		"GIT_CONFIG_NOSYSTEM=1",
 		"GIT_CONFIG_GLOBAL="+os.DevNull,
 	)
@@ -138,9 +133,6 @@ func isProxyVar(name string) bool {
 // The policy is safehttp's: loopback, private, link-local, CGNAT, multicast
 // and unspecified addresses are refused, on any port.
 func remoteArgs(ctx context.Context, remoteURL string) ([]string, error) {
-	if localRemoteAllowed(remoteURL) {
-		return nil, nil
-	}
 	if err := validateRepoURL(remoteURL); err != nil {
 		return nil, err
 	}
@@ -216,13 +208,6 @@ func writtenUserinfo(address string) string {
 	return rest[:max(strings.LastIndex(rest, "@"), 0)]
 }
 
-// localRemoteAllowed reports whether remote is a local path a test fixture
-// may use. Only a test that widens allowedGitProtocols to the file transport
-// reaches it; production pins https.
-func localRemoteAllowed(remote string) bool {
-	return strings.Contains(":"+allowedGitProtocols+":", ":file:") && filepath.IsAbs(remote)
-}
-
 // GitConnector fetches and publishes localization content from Git repositories.
 // It clones/pulls repos, discovers resource files via glob patterns,
 // and uses a FileConnector internally for reading/writing.
@@ -263,14 +248,15 @@ func NewGitConnector(formatReg *registry.FormatRegistry, config map[string]strin
 	}
 	// The directory and the id are named in messages, so neither takes the
 	// query or the user information of the address.
-	base := filepath.Base(safehttp.LogAddress(repoURL))
-	localPath := config["local_path"]
-	if localPath == "" {
-		localPath = filepath.Join(os.TempDir(), "neokapi-git-"+base)
-	}
+	address := safehttp.LogAddress(repoURL)
+	base := filepath.Base(address)
 	id := config["id"]
 	if id == "" {
 		id = "git-" + base
+	}
+	localPath := config["local_path"]
+	if localPath == "" {
+		localPath = filepath.Join(os.TempDir(), "neokapi-git-"+base+"-"+checkoutDigest(config[WorkspaceConfigKey], id, address, branch))
 	}
 	patterns := strings.Split(config["patterns"], ",")
 	if len(patterns) == 1 && patterns[0] == "" {
@@ -332,41 +318,66 @@ func vettedGitCommand(ctx context.Context, remoteURL string, args ...string) (*e
 	return gitCommand(ctx, append(global, args...)...), nil
 }
 
-// originURL returns the URL a pull (push false) or a push (push true) to
-// origin contacts, as git resolves it, so that is the URL vetted.
-func (c *GitConnector) originURL(ctx context.Context, push bool) (string, error) {
-	args := []string{"-C", c.localPath, "remote", "get-url"}
-	if push {
-		args = append(args, "--push")
+// errForeignCheckout refuses a checkout of another repository.
+var errForeignCheckout = errors.New("git: the checkout does not belong to this connector's repository")
+
+// ownOrigin reports whether a pull from origin and a push to it both contact
+// the connector's own address and no other, as git resolves them. A checkout
+// git cannot answer for is not the connector's.
+func (c *GitConnector) ownOrigin(ctx context.Context) (bool, error) {
+	for _, direction := range [][]string{nil, {"--push"}} {
+		args := append([]string{"-C", c.localPath, "remote", "get-url", "--all"}, direction...)
+		out, err := gitCommand(ctx, append(args, "origin")...).Output()
+		if _, answered := errors.AsType[*exec.ExitError](err); answered && ctx.Err() == nil {
+			return false, nil
+		}
+		if err != nil {
+			return false, fmt.Errorf("git remote get-url origin: %w", err)
+		}
+		if strings.TrimSuffix(string(out), "\n") != c.repoURL {
+			return false, nil
+		}
 	}
-	out, err := gitCommand(ctx, append(args, "origin")...).Output()
-	if err != nil {
-		return "", fmt.Errorf("git remote get-url origin: %w", err)
-	}
-	return strings.TrimSpace(string(out)), nil
+	return true, nil
 }
 
-// ensureRepo clones or pulls the repository.
+// requireOwnOrigin fails unless origin is the connector's own address.
+func (c *GitConnector) requireOwnOrigin(ctx context.Context) error {
+	own, err := c.ownOrigin(ctx)
+	if err == nil && !own {
+		err = errForeignCheckout
+	}
+	return err
+}
+
+// discardCheckout removes a checkout that is not the connector's own. It
+// removes only what lies in the server's checkout directory, and refuses any
+// other checkout.
+func (c *GitConnector) discardCheckout() error {
+	if filepath.Dir(c.localPath) != forgeCheckoutRoot {
+		return errForeignCheckout
+	}
+	return os.RemoveAll(c.localPath)
+}
+
+// ensureRepo clones or pulls the repository. It pulls only into a checkout of
+// the connector's own repository.
 func (c *GitConnector) ensureRepo(ctx context.Context) error {
 	if err := c.validate(); err != nil {
 		return err
 	}
 
 	if _, err := os.Stat(filepath.Join(c.localPath, ".git")); err == nil {
-		// Repo exists, pull latest. The "--" separator ensures the remote and
-		// branch are treated as positional arguments, never options.
-		remote, err := c.originURL(ctx, false)
+		own, err := c.ownOrigin(ctx)
 		if err != nil {
 			return err
 		}
-		cmd, err := c.remoteGitCommand(ctx, remote, "-C", c.localPath, "pull", "origin", "--", c.branch)
-		if err != nil {
+		if own {
+			return c.pull(ctx)
+		}
+		if err := c.discardCheckout(); err != nil {
 			return err
 		}
-		if out, err := cmd.CombinedOutput(); err != nil {
-			return fmt.Errorf("git pull: %s: %w", gitOutput(out, remote), err)
-		}
-		return nil
 	}
 
 	// Clone. The "--" separator ensures the repo URL and local path are treated
@@ -382,6 +393,19 @@ func (c *GitConnector) ensureRepo(ctx context.Context) error {
 	}
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("git clone: %s: %w", gitOutput(out, c.repoURL), err)
+	}
+	return nil
+}
+
+// pull brings the checkout up to date. The "--" separator ensures the remote
+// and branch are treated as positional arguments, never options.
+func (c *GitConnector) pull(ctx context.Context) error {
+	cmd, err := c.remoteGitCommand(ctx, c.repoURL, "-C", c.localPath, "pull", "origin", "--", c.branch)
+	if err != nil {
+		return err
+	}
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("git pull: %s: %w", gitOutput(out, c.repoURL), err)
 	}
 	return nil
 }
@@ -433,11 +457,10 @@ func (c *GitConnector) Publish(ctx context.Context, items []*platconn.ContentIte
 	}
 	// Vet the push target before anything is committed, so a refused remote
 	// leaves the checkout untouched.
-	remote, err := c.originURL(ctx, true)
-	if err != nil {
+	if err := c.requireOwnOrigin(ctx); err != nil {
 		return err
 	}
-	pushCmd, err := c.remoteGitCommand(ctx, remote, "-C", c.localPath, "push", "origin", "--", c.branch)
+	pushCmd, err := c.remoteGitCommand(ctx, c.repoURL, "-C", c.localPath, "push", "origin", "--", c.branch)
 	if err != nil {
 		return err
 	}
@@ -476,9 +499,9 @@ func (c *GitConnector) Publish(ctx context.Context, items []*platconn.ContentIte
 		// Attempt to undo the commit while keeping the working tree intact.
 		resetCmd := gitCommand(ctx, "-C", c.localPath, "reset", "--soft", "HEAD~1")
 		if resetOut, resetErr := resetCmd.CombinedOutput(); resetErr != nil {
-			return fmt.Errorf("git push: %s: %w (rollback also failed: %s: %w)", gitOutput(out, remote), err, string(resetOut), resetErr)
+			return fmt.Errorf("git push: %s: %w (rollback also failed: %s: %w)", gitOutput(out, c.repoURL), err, string(resetOut), resetErr)
 		}
-		return fmt.Errorf("git push (rolled back commit): %s: %w", gitOutput(out, remote), err)
+		return fmt.Errorf("git push (rolled back commit): %s: %w", gitOutput(out, c.repoURL), err)
 	}
 	return nil
 }
