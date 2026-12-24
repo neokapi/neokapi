@@ -15,8 +15,7 @@ import (
 const resendAPIURL = "https://api.resend.com/emails"
 
 // ResendSender implements EmailSenderI using the Resend transactional email
-// API (https://resend.com). No external Go SDK is required — the API is a
-// simple JSON POST.
+// API (https://resend.com), a JSON POST that needs no Go SDK.
 type ResendSender struct {
 	apiKey string
 	from   string

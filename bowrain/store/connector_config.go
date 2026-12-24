@@ -42,47 +42,31 @@ func secretKeySet(connectorType string) map[string]struct{} {
 	return set
 }
 
-// ConnectorConfig is a workspace-scoped, persisted connector configuration. It
-// is what lets a remote connector (WordPress, Figma, HubSpot, …) survive a
-// server restart: the ConnectorService only holds live instances in memory, so
-// without this row the config — and its credentials — would be lost on reboot.
-//
-// Config holds the connector's full key/value settings. Its representation
-// depends on which method produced the value:
-//   - Get / ListAll return the DECRYPTED config (secret values in plaintext),
-//     ready to re-instantiate a connector.
-//   - List and the value returned by Upsert return the REDACTED config: secret
-//     values are blanked to "" (the key is kept so a UI can show the field is
-//     set) and never leave the server.
-//
-// On Upsert an empty value for a secret key means "leave the stored secret
-// unchanged" (so a rename or a new path does not wipe the credential),
-// mirroring the provider-config and settings-providers precedent. The stored
-// secret stays with the address it was given for: a config that goes to another
-// scheme, host or port, or is of another type, is refused with a
-// SecretNeededError until the secret is given again.
-//
-// An address stored with a user name or a password is redacted to the address
-// without them, and Upsert keeps the stored one when the redacted one comes
-// back.
+// ConnectorConfig is a workspace-scoped, persisted connector configuration.
+// With it a connector survives a server restart: the ConnectorService holds
+// live instances in memory only.
 type ConnectorConfig struct {
 	ID          string
 	WorkspaceID string
 	Type        string
 	Name        string
-	Config      map[string]string
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	// Config holds the connector's full key/value settings. Get and ListAll
+	// return it decrypted, ready to build a connector from. List and Upsert
+	// return it redacted, safe for a client: a secret is "", with its key kept
+	// to show that it is set, and an address has no user name or password.
+	Config    map[string]string
+	CreatedAt time.Time
+	UpdatedAt time.Time
 	// LastSyncAt is the timestamp of the last successful fetch/publish through
 	// this connector, recorded server-side (TouchLastSync). Zero when the
-	// connector has never synced — the status path reports it as "never synced"
+	// connector has never synced: the status path reports it as "never synced"
 	// instead of the connector's own fabricated wall-clock time.
 	LastSyncAt time.Time
 	// LastError is the most recent sync failure for this connector, recorded
 	// server-side (SetLastError) and cleared by the next successful sync
-	// (TouchLastSync). It is what makes a background ingest failure — e.g. the
-	// initial fetch after a GitHub App bind — observable on the status path
-	// instead of leaving a silently empty project.
+	// (TouchLastSync). It shows a failed background ingest, such as the initial
+	// fetch after a GitHub App bind, on the status path instead of leaving a
+	// silently empty project.
 	LastError string
 }
 
@@ -91,7 +75,7 @@ type ConnectorConfig struct {
 // `$N` placeholders and TEXT timestamps (RFC3339 UTC) scan identically on both
 // drivers, and the config is stored as a TEXT JSON blob (as collections do), so
 // no dialect-specific JSON handling is needed. Every method takes a workspace
-// scope, so one tenant can never read, mutate, or delete another tenant's rows —
+// scope, so one tenant can never read, mutate, or delete another tenant's rows,
 // except ListAll, the boot-time rehydration read that spans all workspaces.
 type ConnectorConfigStore struct {
 	db     *sql.DB
@@ -106,10 +90,15 @@ func NewConnectorConfigStore(db *sql.DB, cipher *crypto.Cipher) *ConnectorConfig
 	return &ConnectorConfigStore{db: db, cipher: cipher}
 }
 
-// Upsert creates or updates a connector config, keyed by (workspace_id, id).
-// Secret config values are sealed; an empty secret value preserves the stored
-// one. The returned config carries the REDACTED config (secrets blanked), never
-// the sealed or plaintext credential.
+// Upsert creates or updates a connector config, keyed by (workspace_id, id),
+// and returns it redacted. Secret values are sealed.
+//
+// A secret left blank or out keeps the stored one, so a rename or a new path
+// does not wipe it. The stored secret stays with the server it was given for: a
+// config that goes to another scheme, host or port, or is of another type, is
+// refused with a SecretNeededError until the secret is given again. An address
+// that comes back as it was shown, without its user name and password, keeps
+// the stored one.
 func (s *ConnectorConfigStore) Upsert(ctx context.Context, cfg *ConnectorConfig) (ConnectorConfig, error) {
 	if cfg.WorkspaceID == "" {
 		return ConnectorConfig{}, errors.New("connector config: workspace_id required")
@@ -254,7 +243,7 @@ func (s *ConnectorConfigStore) Get(ctx context.Context, workspaceID, configID st
 }
 
 // List returns all connector configs for a workspace with secret values
-// REDACTED — the read that backs the connectors listing. Never returns secrets.
+// REDACTED, the read that backs the connectors listing. Never returns secrets.
 func (s *ConnectorConfigStore) List(ctx context.Context, workspaceID string) ([]ConnectorConfig, error) {
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT id, workspace_id, type, name, config, created_at, updated_at, last_sync_at, last_error
@@ -279,10 +268,10 @@ func (s *ConnectorConfigStore) ListAll(ctx context.Context) ([]ConnectorConfig, 
 }
 
 // TouchLastSync stamps a connector's last successful sync time, scoped to the
-// workspace, and clears any recorded last error — a successful sync supersedes
-// an earlier failure. Called after a successful fetch/publish so the status
+// workspace, and clears any recorded last error, which a successful sync
+// supersedes. Called after a successful fetch/publish so the status
 // path can report a real timestamp instead of the connector's fabricated
-// wall-clock time. A no-op (nil) when nothing matched — a missing row is not
+// wall-clock time. A no-op (nil) when nothing matched: a missing row is not
 // worth failing a sync.
 func (s *ConnectorConfigStore) TouchLastSync(ctx context.Context, workspaceID, configID string, t time.Time) error {
 	_, err := s.db.ExecContext(ctx,
@@ -373,7 +362,7 @@ func (s *ConnectorConfigStore) scan(sc storage.Scanner, redact bool) (ConnectorC
 	}
 	// A timestamp that will not parse is a corrupt row, not an old one, and
 	// silently becoming the zero time makes a connector look as though it were
-	// created at the start of the epoch and had never synced — which is exactly
+	// created at the start of the epoch and had never synced, which is exactly
 	// what the sync scheduler reads these for.
 	var perr error
 	if cfg.CreatedAt, perr = time.Parse(time.RFC3339, createdStr); perr != nil {

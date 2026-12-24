@@ -29,7 +29,7 @@ type SMTPConfig struct {
 	// UseTLS enables implicit TLS (SMTPS, typically port 465).
 	// When false, STARTTLS is attempted if available (TLSOpportunistic).
 	// For completely plaintext connections (local dev) set both UseTLS=false
-	// and no Username/Password — the sender will use NoTLS automatically.
+	// and no Username/Password. The sender will use NoTLS automatically.
 	UseTLS bool
 }
 
@@ -93,7 +93,7 @@ func (s *SMTPSender) buildClientOptions() []mail.Option {
 
 	switch {
 	case s.cfg.UseTLS:
-		// Implicit TLS — wrap the connection from the start (port 465).
+		// Implicit TLS: wrap the connection from the start (port 465).
 		opts = append(opts, mail.WithSSL())
 		if s.cfg.Username != "" {
 			opts = append(opts,

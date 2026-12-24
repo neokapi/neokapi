@@ -131,7 +131,7 @@ func TestConnectorConfigListAllAndDelete(t *testing.T) {
 	store, _ := newTestConnectorStore(t, testCipher(t))
 	ctx := context.Background()
 
-	// Two workspaces, three connectors — the boot-time rehydration read.
+	// Two workspaces, three connectors: the boot-time rehydration read.
 	_, err := store.Upsert(ctx, &bstore.ConnectorConfig{
 		ID: "wp-1", WorkspaceID: "ws-1", Type: "wordpress",
 		Config: map[string]string{"url": "https://a.example.com", "password": "pw-a"},
