@@ -107,10 +107,25 @@ type OpenConflictKey struct {
 	ID    string
 }
 
+// SourceEditor is a member who may edit a project's source, with what decides
+// whether they may edit the source of a restricted and of a published block.
+// The zero value may edit the open blocks alone.
+type SourceEditor struct {
+	// UserID owns restricted blocks of their own.
+	UserID string
+	// Reviews reports a reviewer of the source language, who may edit every
+	// restricted block.
+	Reviews bool
+	// Manages reports a manager of the project, who may edit every published
+	// block.
+	Manages bool
+}
+
 // The answers to a conflict.
 const (
 	// AnswerServer keeps what the stream holds: its source, or the block its
-	// file no longer has.
+	// file no longer has. A person who writes the source the stream holds
+	// already gives this answer.
 	AnswerServer = "server"
 	// AnswerPushed takes the file's side: its source, or the removal.
 	AnswerPushed = "pushed"
@@ -162,11 +177,12 @@ var (
 // conflicts pushes left and records what a person decides about them. A
 // conflict whose two texts agree by now is not listed; the next push ends it.
 type ConflictStore interface {
-	// CountOpenConflicts counts the open conflicts of one stream.
-	CountOpenConflicts(ctx context.Context, projectID, stream string) (int, error)
-	// ListOpenConflicts returns up to limit open conflicts of one stream,
-	// oldest first, after the key when there is one.
-	ListOpenConflicts(ctx context.Context, projectID, stream string, after *OpenConflictKey, limit int) ([]OpenConflict, error)
+	// CountOpenConflicts counts the open conflicts of one stream on the blocks
+	// whose source by may edit.
+	CountOpenConflicts(ctx context.Context, projectID, stream string, by SourceEditor) (int, error)
+	// ListOpenConflicts returns up to limit of the conflicts
+	// CountOpenConflicts counts, oldest first, after the key when there is one.
+	ListOpenConflicts(ctx context.Context, projectID, stream string, by SourceEditor, after *OpenConflictKey, limit int) ([]OpenConflict, error)
 	// GetOpenConflict reads one open conflict of a project. It returns
 	// ErrConflictEnded for one that is settled or not there.
 	GetOpenConflict(ctx context.Context, projectID, conflictID string) (*OpenConflict, error)

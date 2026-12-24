@@ -44,25 +44,28 @@ func scanOpenConflict(row scanner) (*platstore.OpenConflict, error) {
 	return &c, nil
 }
 
-// CountOpenConflicts counts the open conflicts of one stream.
-func (s *PostgresStore) CountOpenConflicts(ctx context.Context, projectID, stream string) (int, error) {
+// CountOpenConflicts counts the open conflicts of one stream that by may answer.
+func (s *PostgresStore) CountOpenConflicts(ctx context.Context, projectID, stream string, by platstore.SourceEditor) (int, error) {
 	var n int
-	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*)`+openConflictWhere+` AND c.stream = $2`,
-		projectID, storeutil.DefaultStream(stream)).Scan(&n)
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*)`+openConflictWhere+` AND c.stream = $2`+sourceEditableWhere,
+		append([]any{projectID, storeutil.DefaultStream(stream)}, sourceEditorArgs(by)...)...).Scan(&n)
 	if err != nil {
 		return 0, fmt.Errorf("count the open conflicts: %w", err)
 	}
 	return n, nil
 }
 
-// ListOpenConflicts pages the open conflicts of one stream, oldest first.
-func (s *PostgresStore) ListOpenConflicts(ctx context.Context, projectID, stream string, after *platstore.OpenConflictKey, limit int) ([]platstore.OpenConflict, error) {
-	query, args := openConflictSelect+` AND c.stream = $2`, []any{projectID, storeutil.DefaultStream(stream), limit}
+// ListOpenConflicts pages the open conflicts of one stream that by may answer,
+// oldest first.
+func (s *PostgresStore) ListOpenConflicts(ctx context.Context, projectID, stream string, by platstore.SourceEditor, after *platstore.OpenConflictKey, limit int) ([]platstore.OpenConflict, error) {
+	query := openConflictSelect + ` AND c.stream = $2` + sourceEditableWhere
+	args := append([]any{projectID, storeutil.DefaultStream(stream)}, sourceEditorArgs(by)...)
+	args = append(args, limit)
 	if after != nil {
-		query += ` AND (c.created_at, c.id) > ($4, $5)`
+		query += ` AND (c.created_at, c.id) > ($7, $8)`
 		args = append(args, after.Since, after.ID)
 	}
-	rows, err := s.db.QueryContext(ctx, query+` ORDER BY c.created_at, c.id LIMIT $3`, args...)
+	rows, err := s.db.QueryContext(ctx, query+` ORDER BY c.created_at, c.id LIMIT $6`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list the open conflicts: %w", err)
 	}

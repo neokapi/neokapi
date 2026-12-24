@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"testing"
 	"time"
 
@@ -92,33 +93,111 @@ func TestReviewQueue_ShowsNoConflictOfAProjectOutOfView(t *testing.T) {
 // An answer is held to the rules an edit of the source is: a published block
 // takes a project manager, a restricted one its owner or a reviewer. That holds
 // for the removal of a block as for a new text, and a refusal leaves the
-// conflict open.
+// conflict open. The answer that keeps the server's text is held to them too,
+// because it discards what the file says of the block.
 func TestDecideConflict_HoldsAnAnswerToTheBlocksAccess(t *testing.T) {
-	for name, pushed := range map[string][]model.Run{"removed": nil, "source": textRuns("Hi")} {
+	for name, tt := range map[string]struct {
+		pushed []model.Run
+		req    DecideConflictRequest
+	}{
+		"source kept":    {textRuns("Hi"), DecideConflictRequest{Answer: platstore.AnswerServer}},
+		"source taken":   {textRuns("Hi"), DecideConflictRequest{Answer: platstore.AnswerPushed}},
+		"source written": {textRuns("Hi"), DecideConflictRequest{Answer: platstore.AnswerText, Runs: textRuns("Hey there")}},
+		"written as is":  {textRuns("Hi"), DecideConflictRequest{Answer: platstore.AnswerText, Runs: textRuns("Hello there")}},
+		"block kept":     {nil, DecideConflictRequest{Answer: platstore.AnswerServer}},
+		"block removed":  {nil, DecideConflictRequest{Answer: platstore.AnswerPushed}},
+	} {
 		for _, access := range []string{bstore.BlockAccessPublished, bstore.BlockAccessRestricted} {
 			t.Run(name+" "+access, func(t *testing.T) {
 				p := newConflictProject(t)
 				editor := p.sourceEditor()
-				id := leaveConflict(t, p.srv.ContentStore, p.pid, "intro", textRuns("Hello there"), pushed, "user-member")
+				id := leaveConflict(t, p.srv.ContentStore, p.pid, "intro", textRuns("Hello there"), tt.pushed, "user-member")
 				block := p.held()[0].ID
-				as, ok := platstore.Capability[platstore.BlockAccessStore](p.srv.ContentStore)
-				require.True(t, ok)
-				require.NoError(t, as.SetBlockAccess(t.Context(), p.pid, "main", block, access, ""))
-				req := DecideConflictRequest{Answer: platstore.AnswerPushed, Shown: p.queue()[0].Conflict.Revision}
+				p.access(block, access, "")
+				tt.req.Shown = p.queue()[0].Conflict.Revision
 
-				code, body := p.decide(editor, id, req)
+				code, body := p.decide(editor, id, tt.req)
 				require.Equal(t, http.StatusForbidden, code, string(body))
 				assert.Equal(t, textRuns("Hello there"), p.source(block))
 				require.Len(t, p.queue(), 1)
 				assert.Equal(t, id, p.held()[0].Conflict)
 
-				require.NoError(t, as.SetBlockAccess(t.Context(), p.pid, "main", block, bstore.BlockAccessOpen, ""))
-				code, body = p.decide(editor, id, req)
+				p.access(block, bstore.BlockAccessOpen, "")
+				code, body = p.decide(editor, id, tt.req)
 				require.Equal(t, http.StatusOK, code, string(body))
 				assert.Empty(t, p.queue())
 			})
 		}
 	}
+}
+
+// access sets the access state of a block, and its owner when there is one.
+func (p *conflictProject) access(block, state, owner string) {
+	p.t.Helper()
+	as, ok := platstore.Capability[platstore.BlockAccessStore](p.srv.ContentStore)
+	require.True(p.t, ok)
+	require.NoError(p.t, as.SetBlockAccess(p.t.Context(), p.pid, "main", block, state, owner))
+}
+
+// The queue counts and lists the conflicts a member can answer, and pages over
+// the others: a published block's for who manages the project, and a
+// restricted one's for its owner and who reviews the source language.
+func TestReviewQueue_ShowsTheConflictsAMemberCanAnswer(t *testing.T) {
+	p := newConflictProject(t)
+	byUnit := map[string]string{}
+	for _, unit := range []string{"published", "restricted", "owned", "open", "open-too"} {
+		byUnit[unit] = leaveConflict(t, p.srv.ContentStore, p.pid, unit, textRuns("Hello there"), textRuns("Hi"), "user-owner")
+	}
+	for _, h := range p.held() {
+		switch h.Key() {
+		case "published":
+			p.access(h.ID, bstore.BlockAccessPublished, "user-member")
+		case "restricted":
+			p.access(h.ID, bstore.BlockAccessRestricted, p.ownerID)
+		case "owned":
+			p.access(h.ID, bstore.BlockAccessRestricted, "user-member")
+		}
+	}
+	// queue reads every page, one entry at a time.
+	queue := func(bearer string) (units []string, counted int) {
+		names := map[string]string{}
+		for unit, id := range byUnit {
+			names[id] = unit
+		}
+		for cursor := ""; ; {
+			rec := p.do(t, http.MethodGet, "/api/v1/policy/review/queue?kind=conflict&limit=1&cursor="+url.QueryEscape(cursor), bearer, "")
+			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+			var out queueResponse
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
+			for _, e := range out.Entries {
+				units = append(units, names[e.ID])
+			}
+			if out.Counts != nil {
+				for _, k := range out.Counts.Kinds {
+					if k.Kind == queueConflict {
+						counted = k.Waiting
+					}
+				}
+			}
+			if cursor = out.Next; cursor == "" {
+				return units, counted
+			}
+		}
+	}
+
+	units, counted := queue(p.byRole[platauth.RoleOwner])
+	assert.Equal(t, []string{"published", "restricted", "owned", "open", "open-too"}, units, "who manages the project answers all of them")
+	assert.Equal(t, 5, counted)
+
+	units, counted = queue(p.sourceEditor())
+	assert.Equal(t, []string{"owned", "open", "open-too"}, units)
+	assert.Equal(t, 3, counted)
+
+	require.NoError(t, p.srv.AuthStore.SetWorkspaceRoleOverride(t.Context(), p.wsID, platauth.RoleMember,
+		platauth.PermViewContent|platauth.PermEditSource|platauth.PermReview))
+	units, counted = queue(p.byRole[platauth.RoleMember])
+	assert.Equal(t, []string{"restricted", "owned", "open", "open-too"}, units, "a reviewer")
+	assert.Equal(t, 4, counted)
 }
 
 // A source that a recipe's collection holds is edited in the repository, and a
@@ -188,7 +267,9 @@ func TestDecideConflict_HoldsAWrittenTextToTheChecks(t *testing.T) {
 	assert.Equal(t, textRuns("The cheap plan"), p.source(block))
 }
 
-// A text that is the server's already settles the conflict and is no edit.
+// A text that is the server's already settles the conflict and is no edit. It
+// is on record as the server's, so the same two texts are not asked about
+// again.
 func TestDecideConflict_TheServersOwnTextIsNoEdit(t *testing.T) {
 	p := newConflictProject(t)
 	id := leaveConflict(t, p.srv.ContentStore, p.pid, "intro", greeting("Hello there, "), textRuns("Hi"), "user-member")
@@ -199,6 +280,15 @@ func TestDecideConflict_TheServersOwnTextIsNoEdit(t *testing.T) {
 	assert.JSONEq(t, `{"ok":true,"run_started":false}`, string(body))
 	assert.Empty(t, p.queue())
 	assert.Zero(t, p.edits(block))
+
+	apply, _ := platstore.Capability[platstore.PushApplyStore](p.srv.ContentStore)
+	require.NoError(t, apply.ApplyPush(t.Context(), func(tx platstore.PushApplier) error {
+		answered, err := tx.AnsweredConflicts(t.Context(), p.pid, "main", []string{block})
+		assert.Equal(t, map[platstore.AnsweredConflict]bool{{
+			BlockID: block, ServerRevision: sourceRevisionOf(greeting("Hello there, ")), PushedRevision: sourceRevisionOf(textRuns("Hi")),
+		}: true}, answered)
+		return err
+	}))
 }
 
 // afterRead runs then once, after a request read the conflict and before it

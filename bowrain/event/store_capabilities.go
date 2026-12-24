@@ -780,21 +780,21 @@ func (s *EventEmittingStore) RecordClaimRedeemer(ctx context.Context, projectID 
 var _ store.ConflictStore = (*EventEmittingStore)(nil)
 
 // CountOpenConflicts forwards the optional ConflictStore capability.
-func (s *EventEmittingStore) CountOpenConflicts(ctx context.Context, projectID string, stream string) (int, error) {
+func (s *EventEmittingStore) CountOpenConflicts(ctx context.Context, projectID string, stream string, by store.SourceEditor) (int, error) {
 	c, err := capability[store.ConflictStore](s)
 	if err != nil {
 		return 0, err
 	}
-	return c.CountOpenConflicts(ctx, projectID, stream)
+	return c.CountOpenConflicts(ctx, projectID, stream, by)
 }
 
 // ListOpenConflicts forwards the optional ConflictStore capability.
-func (s *EventEmittingStore) ListOpenConflicts(ctx context.Context, projectID string, stream string, after *store.OpenConflictKey, limit int) ([]store.OpenConflict, error) {
+func (s *EventEmittingStore) ListOpenConflicts(ctx context.Context, projectID string, stream string, by store.SourceEditor, after *store.OpenConflictKey, limit int) ([]store.OpenConflict, error) {
 	c, err := capability[store.ConflictStore](s)
 	if err != nil {
 		return nil, err
 	}
-	return c.ListOpenConflicts(ctx, projectID, stream, after, limit)
+	return c.ListOpenConflicts(ctx, projectID, stream, by, after, limit)
 }
 
 // GetOpenConflict forwards the optional ConflictStore capability.

@@ -58,9 +58,10 @@ type streamPolicy struct {
 
 var _ change.Policy = (*streamPolicy)(nil)
 
-// permitRemoval judges the removal of a block from the stream, which no change
-// set carries (changes.Describe), as Permit judges an edit of its source.
-func (p *streamPolicy) permitRemoval(item, block string) *change.Error {
+// permitSource judges a decision about a block's source as Permit judges an
+// edit of it: one that keeps the text, or removes the block, comes in no change
+// set (changes.Describe).
+func (p *streamPolicy) permitSource(item, block string) *change.Error {
 	if err := p.mayEditSource(item); err != nil {
 		return err
 	}

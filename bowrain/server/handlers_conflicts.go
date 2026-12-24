@@ -33,9 +33,9 @@ const (
 // queueConflictTexts is what an entry of the kind conflict asks about.
 //
 // A person who answers should read what the answer does beside it. The answer
-// server changes nothing in the file: "Your file keeps its text until you
-// pull." The answer pushed to a removed block takes its translations too:
-// "Removes the block and its translations."
+// server changes nothing in the file: "Your file keeps its text." The answer
+// pushed to a removed block takes its translations too: "Removes the block and
+// its translations."
 type queueConflictTexts struct {
 	// Field is source, for two texts of the block, or removed, for a block
 	// its file no longer has.
@@ -85,12 +85,18 @@ func conflictEntry(p *platstore.Project, c *platstore.OpenConflict, userID strin
 	}
 }
 
-// conflictSection is the project's open conflicts.
+// conflictSection is the project's open conflicts on the blocks whose source
+// the caller, who may edit the source, may edit.
 func (s *Server) conflictSection(p *queueProject, store platstore.ConflictStore, userID string, name func(string) string) queueSection {
+	by := platstore.SourceEditor{
+		UserID:  userID,
+		Reviews: p.may.Project.Has(platauth.PermReview) && p.may.ReachesLanguage(string(p.DefaultSourceLanguage)),
+		Manages: p.may.Project.Has(platauth.PermManageProject),
+	}
 	return queueSection{
 		kind: queueConflict, project: p, follows: followsTime,
 		count: func(ctx context.Context) (map[string]int, int, error) {
-			n, err := store.CountOpenConflicts(ctx, p.ID, p.stream)
+			n, err := store.CountOpenConflicts(ctx, p.ID, p.stream, by)
 			return map[string]int{"": n}, n, err
 		},
 		read: func(ctx context.Context, after []string, limit int) ([]queueRow, error) {
@@ -102,7 +108,7 @@ func (s *Server) conflictSection(p *queueProject, store platstore.ConflictStore,
 				}
 				key = &platstore.OpenConflictKey{Since: at, ID: after[1]}
 			}
-			open, err := store.ListOpenConflicts(ctx, p.ID, p.stream, key, limit)
+			open, err := store.ListOpenConflicts(ctx, p.ID, p.stream, by, key, limit)
 			if err != nil {
 				return nil, err
 			}
@@ -138,13 +144,14 @@ type ConflictMovedResponse struct {
 	Entry queueEntry `json:"entry"`
 }
 
-// HandleDecideConflict answers an open conflict. The file's text, and a text
-// the member writes, are stored as the member's own edit of the source, and a
-// block is removed for whoever may edit its source. A restricted or a published
-// block is held to its own rules. The answer is taken where the source is
-// synced from a repository too, because it settles what a push brought from
-// there. The file's text lands with its findings, as the push would have landed
-// it, and a text the member writes is held to the checks.
+// HandleDecideConflict answers an open conflict, for whoever may edit the
+// block's source. A restricted or a published block is held to its own rules,
+// whichever the answer. The answer is taken where the source is synced from a
+// repository too, because it settles what a push brought from there.
+//
+// The file's text, and a text the member writes, are stored as the member's own
+// edit of the source. The file's text lands with its findings, as the push
+// would have landed it, and a text the member writes is held to the checks.
 //
 // Whatever the answer, the file's version is on record as answered, so a push
 // that repeats it does not ask again. An answer sent twice counts once: the
@@ -188,6 +195,9 @@ func (s *Server) HandleDecideConflict(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, err)
 	}
+	if refused := s.mayAnswerConflict(c, proj, conflict); refused != nil {
+		return c.JSON(refused.Code.HTTPStatus(), ErrorResponse{Error: refused.Message})
+	}
 	if req.Shown != conflictShown(conflict) {
 		return s.answerConflictMoved(c, store, proj, conflict.ID)
 	}
@@ -204,16 +214,16 @@ func (s *Server) HandleDecideConflict(c *echo.Context) error {
 	if req.Answer == platstore.AnswerText {
 		source, gate = codesFrom(req.Runs, conflict.ServerSource, conflict.PushedSource), change.GateEnforce
 	}
-	// A text that is the server's already leaves nothing to write.
-	writes := conflict.Field == platstore.ConflictSource && req.Answer != platstore.AnswerServer &&
-		model.RunsRevision(model.Variant(proj.DefaultSourceLanguage), source) != conflict.ServerRevision
+	writes := conflict.Field == platstore.ConflictSource && req.Answer != platstore.AnswerServer
+	if writes && model.RunsRevision(model.Variant(proj.DefaultSourceLanguage), source) == conflict.ServerRevision {
+		// The text is the server's already: nothing to write, and the answer is
+		// the server's.
+		writes, answer.Answer = false, platstore.AnswerServer
+	}
 	removes := conflict.Field == platstore.ConflictRemoved && req.Answer == platstore.AnswerPushed
-	switch {
-	case writes:
+	if writes {
 		err = s.writeConflictAnswer(c, proj, conflict, answer, source, gate)
-	case removes:
-		err = s.removeConflictBlock(c, store, proj, conflict, answer)
-	default:
+	} else {
 		err = store.AnswerConflict(s.boundStreamWait(ctx), proj.ID, answer)
 	}
 	if _, changed := asBlockChanged(err); changed || errors.Is(err, platstore.ErrConflictEnded) || errors.Is(err, platstore.ErrConflictMoved) {
@@ -252,15 +262,12 @@ func (s *Server) writeConflictAnswer(c *echo.Context, proj *platstore.Project, c
 	})
 }
 
-// removeConflictBlock removes the conflict's block, if the member may.
-func (s *Server) removeConflictBlock(c *echo.Context, store platstore.ConflictStore, proj *platstore.Project, conflict *platstore.OpenConflict, answer platstore.ConflictAnswer) error {
-	ctx := c.Request().Context()
-	sc := s.newStreamChange(ctx, c, proj, conflict.Stream, proj.WorkspaceID, c.Param("ws"), requestSender(c))
+// mayAnswerConflict judges an answer, whichever it is, as an edit of the
+// block's source: each one decides what the source reads.
+func (s *Server) mayAnswerConflict(c *echo.Context, proj *platstore.Project, conflict *platstore.OpenConflict) *change.Error {
+	sc := s.newStreamChange(c.Request().Context(), c, proj, conflict.Stream, proj.WorkspaceID, c.Param("ws"), requestSender(c))
 	sc.policy.settlesPush = true
-	if refused := sc.policy.permitRemoval(conflict.ItemName, conflict.BlockID); refused != nil {
-		return refused
-	}
-	return store.AnswerConflict(s.boundStreamWait(ctx), proj.ID, answer)
+	return sc.policy.permitSource(conflict.ItemName, conflict.BlockID)
 }
 
 // answerConflictMoved answers with the conflict as it reads now, or says it is

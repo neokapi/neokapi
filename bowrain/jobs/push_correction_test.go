@@ -494,7 +494,7 @@ func (c *checkout) answer(answer, text string) {
 	c.t.Helper()
 	ctx := c.t.Context()
 	conflicts := c.deps.ContentStore.(store.ConflictStore)
-	open, err := conflicts.ListOpenConflicts(ctx, c.pid, c.stream, nil, 10)
+	open, err := conflicts.ListOpenConflicts(ctx, c.pid, c.stream, store.SourceEditor{}, nil, 10)
 	require.NoError(c.t, err)
 	require.Len(c.t, open, 1)
 	settled := store.ConflictAnswer{

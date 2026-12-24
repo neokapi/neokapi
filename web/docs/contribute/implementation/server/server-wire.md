@@ -279,7 +279,7 @@ ends it. `POST /:ws/:id/conflicts/:conflict/decide` takes
 | --- | --- |
 | `server` | no content. The resolved row is the record of the decision. |
 | `pushed` | the file's runs, as the member's edit through the change service, with `gate: report`. For a `removed` conflict, the block is deleted and `block.deleted` is announced. |
-| `text` | `runs`, as the member's edit, with `gate: enforce`. A code is named by its id in one of the two texts, and its native form is taken from there. A text that is the server's already is no edit. |
+| `text` | `runs`, as the member's edit, with `gate: enforce`. A code is named by its id in one of the two texts, and its native form is taken from there. A text that is the server's already is stored as the answer `server`. |
 
 `shown` is the `revision` the member read. If a text changed since, the answer
 is `409` with the code `stale` and the entry as it reads now. A settled conflict
@@ -287,10 +287,12 @@ answers `404` with the code `conflict_ended`, the second of two equal answers
 too. A push that is being applied makes the answer wait, up to the limit of a
 request's write, and then `503` with `Retry-After`.
 
-The stream policy judges an answer as it judges an edit of the source
-(`streamPolicy`). A stream takes no removal in a change set, so
-`permitRemoval` asks the same rules for one. `settlesPush` lifts the rule for a
-synced source, for an answer only.
+The stream policy judges every answer as an edit of the source, before anything
+is written (`streamPolicy.permitSource`). `settlesPush` lifts the rule for a
+synced source, for an answer only. The queue's count and its pages apply the
+rules of a restricted and of a published block in the query
+(`sourceEditableWhere`), so they hold only what the member can answer. Both the
+queue and the route ask for permission to view the project's content too.
 
 `store.WithConflictAnswer` puts the answer on the block write that carries it
 out. `BeginBlockWrite` takes the stream's shared write lock, checks both
