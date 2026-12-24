@@ -3,8 +3,8 @@
 // imports. Hosts boot the kapi WASM via @neokapi/kapi-playground and feed the
 // resulting ContentTree / FlowTrace data into these components.
 //
-// The shared preview kit (DocumentViewer, FormatPreview, 
-// BlockInspector, CodeView, renderDoc, the ContentTree / FlowTrace types, …)
+// The shared preview kit (DocumentViewer, FormatPreview, BlockInspector,
+// CodeView, renderDoc, the ContentTree / FlowTrace types, …)
 // lives in @neokapi/ui-primitives/preview — import it from there directly. This
 // module exports only kapi-lab's own runtime + explorer surface.
 

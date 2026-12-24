@@ -69,17 +69,3 @@ export function buildRelationView(
       collapsed: shouldCollapse(group, threshold),
     }));
 }
-
-/** The distinct neighbour ids across every lane, first-seen order, de-duplicated. */
-export function neighbourIds(views: RelationView[]): string[] {
-  const seen = new Set<string>();
-  const ids: string[] = [];
-  for (const v of views) {
-    for (const item of v.items) {
-      if (seen.has(item.otherId)) continue;
-      seen.add(item.otherId);
-      ids.push(item.otherId);
-    }
-  }
-  return ids;
-}

@@ -1,16 +1,14 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vite-plus/test";
 import { cleanup, render } from "@testing-library/react";
-import { ConceptList } from "../ConceptList";
-import { ConceptView } from "../ConceptView";
-import type { ConceptDataSource } from "../adapter";
-import type { Concept } from "../types";
+import { ConceptNamingProvider, useConceptName } from "../naming";
+import type { ConceptNaming } from "../concept-meta";
+import type { ConceptSummary } from "../types";
 
 afterEach(cleanup);
 
-// Terms listed Arabic first, each preferred in its own locale — the KapiMart
-// shape that headed an English-source card with the Arabic term.
-const concept: Concept = {
+// Terms listed Arabic first, each preferred in its own locale.
+const concept: ConceptSummary = {
   id: "c1",
   terms: [
     { text: "مستودع", locale: "ar", status: "preferred" },
@@ -20,56 +18,34 @@ const concept: Concept = {
   ],
 };
 
-function source(): ConceptDataSource {
-  return {
-    listConcepts: () => Promise.resolve({ concepts: [concept], total: 1 }),
-    getConcept: () => Promise.resolve(concept),
-  } as unknown as ConceptDataSource;
+function Name() {
+  return <span>{useConceptName(concept)}</span>;
 }
 
-async function headingOf(element: HTMLElement | null): Promise<string> {
-  return element?.textContent?.trim() ?? "";
+function nameUnder(naming?: ConceptNaming): string | null {
+  const { container } = render(
+    <ConceptNamingProvider naming={naming}>
+      <Name />
+    </ConceptNamingProvider>,
+  );
+  return container.textContent;
 }
 
-describe("ConceptList naming", () => {
-  it("heads a row with the source locale's term", async () => {
-    const { findByTestId } = render(
-      <ConceptList source={source()} onOpen={() => {}} naming={{ sourceLocale: "en-US" }} />,
-    );
-    const row = await findByTestId("concept-row");
-    expect(await headingOf(row.querySelector("span.font-medium"))).toBe("Warehouse");
+describe("useConceptName", () => {
+  it("names the concept in the source locale", () => {
+    expect(nameUnder({ sourceLocale: "de-DE" })).toBe("Lager");
   });
 
-  it("heads a row with the viewer's locale when the source locale has no term", async () => {
-    const { findByTestId } = render(
-      <ConceptList
-        source={source()}
-        onOpen={() => {}}
-        naming={{ sourceLocale: "nb-NO", uiLocale: "fr-FR" }}
-      />,
-    );
-    const row = await findByTestId("concept-row");
-    expect(await headingOf(row.querySelector("span.font-medium"))).toBe("Entrepôt");
+  it("uses the viewer's locale when the source locale has no term", () => {
+    expect(nameUnder({ sourceLocale: "nb-NO", uiLocale: "fr-FR" })).toBe("Entrepôt");
   });
 
-  it("heads a row in English with no locale hints", async () => {
-    const { findByTestId } = render(<ConceptList source={source()} onOpen={() => {}} />);
-    const row = await findByTestId("concept-row");
-    expect(await headingOf(row.querySelector("span.font-medium"))).toBe("Warehouse");
+  it("names the concept in English with no locale hints", () => {
+    expect(nameUnder()).toBe("Warehouse");
   });
-});
 
-describe("ConceptView naming", () => {
-  it("heads the concept with the source locale's term", async () => {
-    const { findByTestId } = render(
-      <ConceptView
-        conceptId="c1"
-        source={source()}
-        onNavigate={() => {}}
-        naming={{ sourceLocale: "de-DE" }}
-      />,
-    );
-    const header = await findByTestId("concept-header");
-    expect(header.textContent).toContain("Lager");
+  it("names the concept in English outside a provider", () => {
+    const { container } = render(<Name />);
+    expect(container.textContent).toBe("Warehouse");
   });
 });

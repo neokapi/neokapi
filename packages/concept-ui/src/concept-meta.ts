@@ -50,51 +50,6 @@ export function isPreferredStatus(status: TermStatus): boolean {
   return status === "preferred";
 }
 
-// ── Relations ────────────────────────────────────────────────────────────────
-
-/** A reading label for a relation, phrased from the subject's point of view. */
-export const RELATION_LABEL: Record<RelationType, string> = {
-  get BROADER() {
-    return t("broader than", "concept relation, read from the subject");
-  },
-  get NARROWER() {
-    return t("narrower than", "concept relation, read from the subject");
-  },
-  get PART_OF() {
-    return t("part of", "concept relation, read from the subject");
-  },
-  get HAS_PART() {
-    return t("has part", "concept relation, read from the subject");
-  },
-  get RELATED() {
-    return t("related to", "concept relation, read from the subject");
-  },
-  get REPLACED_BY() {
-    return t("replaced by", "concept relation, read from the subject");
-  },
-  get USE_INSTEAD() {
-    return t("use instead", "concept relation, read from the subject");
-  },
-  get EXACT_MATCH() {
-    return t("exact match", "concept relation, read from the subject");
-  },
-  get CLOSE_MATCH() {
-    return t("close match", "concept relation, read from the subject");
-  },
-  get COMPETITOR() {
-    return t("competitor", "concept relation, read from the subject");
-  },
-};
-
-export function relationLabel(type: RelationType): string {
-  return RELATION_LABEL[type];
-}
-
-/** REPLACED_BY is governed — platforms only land it through a change-set. */
-export function isGovernedRelation(type: RelationType): boolean {
-  return type === "REPLACED_BY";
-}
-
 // ── Concept naming ───────────────────────────────────────────────────────────
 
 /**

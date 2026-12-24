@@ -148,16 +148,6 @@ export type ObservationKind =
   | "web"
   | "internal";
 
-/** All observation kinds, ordered for menus. */
-export const OBSERVATION_KINDS: readonly ObservationKind[] = [
-  "competitor",
-  "customer",
-  "style_guide",
-  "regulatory",
-  "web",
-  "internal",
-];
-
 /** External evidence attached to a concept (optional, platform-supplied). */
 export interface Observation {
   id: string;

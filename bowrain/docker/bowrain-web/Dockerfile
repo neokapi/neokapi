@@ -52,7 +52,6 @@ COPY packages/contract-types/ packages/contract-types/
 COPY packages/reference-data/ packages/reference-data/
 COPY packages/editor-grid/ packages/editor-grid/
 COPY packages/editor/ packages/editor/
-COPY packages/review/ packages/review/
 COPY packages/status-views/ packages/status-views/
 COPY packages/project-screens/ packages/project-screens/
 COPY packages/flow-editor/ packages/flow-editor/

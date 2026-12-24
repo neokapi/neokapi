@@ -3,7 +3,6 @@ import {
   DEFAULT_RELATIONS_COLLAPSE,
   RELATION_DISPLAY_ORDER,
   buildRelationView,
-  neighbourIds,
 } from "../relations-group";
 import type { Relation } from "../types";
 
@@ -61,20 +60,5 @@ describe("buildRelationView", () => {
     ];
     expect(buildRelationView(three, "x", 2)[0].collapsed).toBe(true);
     expect(buildRelationView(three, "x", 3)[0].collapsed).toBe(false);
-  });
-});
-
-describe("neighbourIds", () => {
-  it("collects distinct neighbour ids across lanes in first-seen order", () => {
-    const views = buildRelationView(
-      [
-        rel("a", "x", "y", "RELATED"),
-        rel("b", "x", "z", "USE_INSTEAD"),
-        rel("c", "x", "y", "BROADER"), // y again, via another lane
-      ],
-      "x",
-    );
-    // Reading order puts USE_INSTEAD first (z), then BROADER (y), then RELATED (y).
-    expect(neighbourIds(views)).toEqual(["z", "y"]);
   });
 });
