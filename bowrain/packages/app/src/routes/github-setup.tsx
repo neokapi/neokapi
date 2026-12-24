@@ -1090,12 +1090,12 @@ function RepoRow({
           <p className="mt-1 text-xs text-muted-foreground">
             The repository stays connected. Retry here or from the{" "}
             <Link
-              to="/$workspace/settings/connectors"
+              to="/$workspace/settings/connections"
               params={{ workspace: workspaceSlug }}
               search={inProject(importing?.projectId)}
               className="underline underline-offset-2"
             >
-              connectors panel
+              project's connections
             </Link>
             .
           </p>

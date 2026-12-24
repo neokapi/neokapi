@@ -72,14 +72,14 @@ function renderPage(api = stubAdapter(), capture = vi.fn()) {
       </AnalyticsProvider>
     </ApiProvider>
   );
-  render(<GovernanceSettings />, { wrapper });
+  render(<GovernanceSettings title="Northsea · Governance" />, { wrapper });
   return { api, capture };
 }
 
 describe("GovernanceSettings (workspace policy)", () => {
   it("sits on the page header and the two section headings", async () => {
     renderPage();
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Governance");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Northsea · Governance");
     const sections = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
     expect(sections[0]).toContain("Who may decide");
     expect(sections[1]).toContain("Teams");

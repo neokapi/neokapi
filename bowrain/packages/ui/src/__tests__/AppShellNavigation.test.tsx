@@ -100,18 +100,18 @@ describe("the tabs of a place", () => {
 });
 
 describe("Settings", () => {
-  it("lists the workspace's pages under its name and the project's under its own", async () => {
-    const { onOpen } = renderShell({
-      place: "settings",
-      tab: "automations",
-      projectName: "Docs site",
-    });
-    const nav = screen.getByRole("navigation", { name: "Settings" });
-    expect(within(nav).getByText("Acme")).toBeInTheDocument();
-    expect(within(nav).getByText("Docs site")).toBeInTheDocument();
-    expect(within(nav).getByRole("button", { current: "page" })).toHaveTextContent("Automations");
-    await userEvent.click(within(nav).getByRole("button", { name: "Billing" }));
+  it("has five tabs, as the other places have theirs", async () => {
+    const { onOpen } = renderShell({ place: "settings", tab: "people" });
+    const row = screen.getByRole("navigation", { name: "Settings" });
+    expect(names(row)).toEqual(["General", "People", "Connections", "Automations", "Billing"]);
+    await userEvent.click(within(row).getByRole("button", { name: "Billing" }));
     expect(onOpen).toHaveBeenCalledWith("settings", "billing");
+  });
+
+  // One subscription pays for every project.
+  it("says that billing is shared while a project is picked", () => {
+    renderShell({ place: "settings", tab: "billing", projectName: "Docs site" });
+    expect(screen.getByTestId("shared-page")).toBeInTheDocument();
   });
 });
 

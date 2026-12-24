@@ -29,6 +29,13 @@ export const projectsQueryOptions = (api: ApiAdapter, workspaceSlug: string) =>
     staleTime: 30_000,
   });
 
+export const archivedProjectsQueryOptions = (api: ApiAdapter, workspaceSlug: string) =>
+  queryOptions({
+    queryKey: ["archived-projects", workspaceSlug],
+    queryFn: () => api.listArchivedProjects(workspaceSlug),
+    staleTime: 10_000,
+  });
+
 export const voiceProfilesQueryOptions = (api: ApiAdapter, workspaceSlug: string) =>
   queryOptions({
     queryKey: ["voice-profiles", workspaceSlug],

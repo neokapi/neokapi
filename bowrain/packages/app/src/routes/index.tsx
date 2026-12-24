@@ -1041,16 +1041,6 @@ const contextVoiceComplianceRoute = createRoute({
   ),
 });
 
-const contextVoiceMCPGuideRoute = createRoute({
-  getParentRoute: () => contextVoiceRoute,
-  path: "mcp-guide",
-  pendingComponent: SettingsSkeleton,
-  component: lazyRouteComponent(
-    () => import("./workspace/context-mcp-guide"),
-    "ContextMCPGuideRoute",
-  ),
-});
-
 // ── Settings ─────────────────────────────────────────────────────────────────
 
 const settingsRoute = createRoute({
@@ -1062,69 +1052,81 @@ const settingsRoute = createRoute({
 const settingsIndexRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: "/",
+  loaderDeps: projectDeps,
+  loader: loadProject,
   pendingComponent: SettingsSkeleton,
-  component: lazyRouteComponent(() => import("./workspace/settings"), "SettingsIndexRoute"),
-});
-
-const settingsLanguagesRoute = createRoute({
-  getParentRoute: () => settingsRoute,
-  path: "languages",
-  pendingComponent: SettingsSkeleton,
-  component: lazyRouteComponent(
-    () => import("./workspace/settings-languages"),
-    "SettingsLanguagesRoute",
+  component: byProject(
+    ProjectSettingsRoute,
+    lazyRouteComponent(() => import("./workspace/settings-general"), "WorkspaceGeneralRoute"),
   ),
 });
 
-const settingsMembersRoute = createRoute({
+const settingsArchivedRoute = createRoute({
   getParentRoute: () => settingsRoute,
-  path: "members",
+  path: "archived",
   pendingComponent: SettingsSkeleton,
   component: lazyRouteComponent(
-    () => import("./workspace/settings-members"),
-    "SettingsMembersRoute",
+    () => import("./workspace/archived-projects"),
+    "ArchivedProjectsRoute",
+  ),
+});
+
+const settingsPeopleRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: "people",
+  loaderDeps: projectDeps,
+  loader: loadProject,
+  pendingComponent: SettingsSkeleton,
+  component: byProject(
+    lazyRouteComponent(() => import("./workspace/settings-people"), "ProjectPeopleRoute"),
+    lazyRouteComponent(() => import("./workspace/settings-people"), "WorkspacePeopleRoute"),
   ),
 });
 
 const settingsRolesRoute = createRoute({
   getParentRoute: () => settingsRoute,
-  path: "roles",
+  path: "people/roles",
   pendingComponent: SettingsSkeleton,
-  component: lazyRouteComponent(() => import("./workspace/settings-roles"), "SettingsRolesRoute"),
+  component: lazyRouteComponent(() => import("./workspace/settings-people"), "RolesRoute"),
 });
 
 const settingsGovernanceRoute = createRoute({
   getParentRoute: () => settingsRoute,
-  path: "governance",
+  path: "people/governance",
   pendingComponent: SettingsSkeleton,
-  component: lazyRouteComponent(
-    () => import("./workspace/settings-governance"),
-    "SettingsGovernanceRoute",
+  component: lazyRouteComponent(() => import("./workspace/settings-people"), "GovernanceRoute"),
+});
+
+const settingsAuditLogRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: "people/audit-log",
+  pendingComponent: TablePageSkeleton,
+  component: lazyRouteComponent(() => import("./workspace/audit-log"), "AuditLogRoute"),
+});
+
+const settingsConnectionsRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: "connections",
+  loaderDeps: projectDeps,
+  loader: loadProject,
+  pendingComponent: SettingsSkeleton,
+  component: byProject(
+    lazyRouteComponent(() => import("./workspace/settings-connections"), "ProjectConnectionsRoute"),
+    lazyRouteComponent(
+      () => import("./workspace/settings-connections"),
+      "WorkspaceConnectionsRoute",
+    ),
   ),
 });
 
-const settingsProvidersRoute = createRoute({
+const settingsAssistantRoute = createRoute({
   getParentRoute: () => settingsRoute,
-  path: "providers",
+  path: "connections/assistant",
   pendingComponent: SettingsSkeleton,
   component: lazyRouteComponent(
-    () => import("./workspace/settings-providers"),
-    "SettingsProvidersRoute",
+    () => import("./workspace/settings-connections"),
+    "AssistantGuideRoute",
   ),
-});
-
-const settingsTokensRoute = createRoute({
-  getParentRoute: () => settingsRoute,
-  path: "tokens",
-  pendingComponent: SettingsSkeleton,
-  component: lazyRouteComponent(() => import("./workspace/settings-tokens"), "SettingsTokensRoute"),
-});
-
-const settingsSystemRoute = createRoute({
-  getParentRoute: () => settingsRoute,
-  path: "system",
-  pendingComponent: SettingsSkeleton,
-  component: lazyRouteComponent(() => import("./workspace/settings-system"), "SettingsSystemRoute"),
 });
 
 const settingsBillingRoute = createRoute({
@@ -1144,32 +1146,6 @@ const settingsBillingRoute = createRoute({
   ),
 });
 
-const settingsAuditLogRoute = createRoute({
-  getParentRoute: () => settingsRoute,
-  path: "auditlog",
-  pendingComponent: TablePageSkeleton,
-  component: lazyRouteComponent(() => import("./workspace/auditlog"), "AuditLogRoute"),
-});
-
-const settingsBinRoute = createRoute({
-  getParentRoute: () => settingsRoute,
-  path: "bin",
-  pendingComponent: TablePageSkeleton,
-  component: lazyRouteComponent(() => import("./workspace/bin"), "BinRoute"),
-});
-
-const settingsProjectRoute = createRoute({
-  getParentRoute: () => settingsRoute,
-  path: "project",
-  loaderDeps: projectDeps,
-  loader: loadProject,
-  pendingComponent: SettingsSkeleton,
-  component: byProject(
-    ProjectSettingsRoute,
-    chooseProject(() => t("Project settings")),
-  ),
-});
-
 const settingsAutomationsRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: "automations",
@@ -1178,19 +1154,7 @@ const settingsAutomationsRoute = createRoute({
   pendingComponent: TablePageSkeleton,
   component: byProject(
     lazyRouteComponent(() => import("./workspace/automations"), "AutomationsRoute"),
-    chooseProject(() => t("Automations")),
-  ),
-});
-
-const settingsConnectorsRoute = createRoute({
-  getParentRoute: () => settingsRoute,
-  path: "connectors",
-  loaderDeps: projectDeps,
-  loader: loadProject,
-  pendingComponent: TablePageSkeleton,
-  component: byProject(
-    lazyRouteComponent(() => import("./workspace/connectors"), "ConnectorsRoute"),
-    chooseProject(() => t("Connectors")),
+    chooseProject(() => t("Automations"), { inSettings: true }),
   ),
 });
 
@@ -1371,24 +1335,19 @@ const routeTree = rootRoute.addChildren([
           contextVoiceAppliesRoute,
           contextVoiceAppliesDetailRoute,
           contextVoiceComplianceRoute,
-          contextVoiceMCPGuideRoute,
         ]),
       ]),
       settingsRoute.addChildren([
         settingsIndexRoute,
-        settingsLanguagesRoute,
-        settingsMembersRoute,
+        settingsArchivedRoute,
+        settingsPeopleRoute,
         settingsRolesRoute,
         settingsGovernanceRoute,
-        settingsProvidersRoute,
-        settingsTokensRoute,
         settingsAuditLogRoute,
-        settingsBinRoute,
-        settingsSystemRoute,
-        settingsBillingRoute,
-        settingsProjectRoute,
+        settingsConnectionsRoute,
+        settingsAssistantRoute,
         settingsAutomationsRoute,
-        settingsConnectorsRoute,
+        settingsBillingRoute,
       ]),
     ]),
     projectReaderRoute,

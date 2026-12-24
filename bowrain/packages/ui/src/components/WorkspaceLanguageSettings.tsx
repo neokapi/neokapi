@@ -1,11 +1,13 @@
 import { Card } from "@neokapi/ui-primitives";
 import { useState, useEffect, useCallback } from "react";
-import { X, Plus } from "lucide-react";
+import { Globe, Plus, X } from "lucide-react";
+import { t } from "@neokapi/i18n-react/runtime";
 import { useApi } from "../context/ApiContext";
 import { useAnalytics } from "../context/AnalyticsContext";
 import { AnalyticsEvents } from "../analytics-events";
 import { useLocales } from "../hooks/useLocales";
 import { LocaleSelect } from "./LocaleSelect";
+import { SettingsSection } from "./SettingsSection";
 import type { Workspace } from "../types/api";
 
 /** Common languages that workspaces typically start with. */
@@ -94,16 +96,13 @@ export function WorkspaceLanguageSettings({ workspace, onUpdate }: WorkspaceLang
   );
 
   return (
-    <Card className="p-6">
-      <div className="mb-4">
-        <h2 className="text-xl font-semibold">Languages</h2>
-        <p className="mt-1 text-[13px] text-muted-foreground">
-          Languages available across all projects in this workspace. Language pickers throughout the
-          platform will use this list.
-        </p>
-      </div>
-
-      <div className="flex flex-wrap gap-2 items-center">
+    <SettingsSection
+      title={t("Languages")}
+      icon={<Globe size={14} />}
+      count={languages.length}
+      help={t("The languages a project of this workspace can pick from.")}
+    >
+      <Card className="flex-row flex-wrap items-center gap-2 p-4">
         {languages.map((lang) => (
           <span
             key={lang}
@@ -138,7 +137,7 @@ export function WorkspaceLanguageSettings({ workspace, onUpdate }: WorkspaceLang
             Add
           </button>
         )}
-      </div>
-    </Card>
+      </Card>
+    </SettingsSection>
   );
 }

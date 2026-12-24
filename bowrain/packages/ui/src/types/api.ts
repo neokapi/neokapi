@@ -147,6 +147,13 @@ export interface Workspace {
 }
 
 /** Membership — ties a user to a workspace */
+/** The person behind a membership, as the member lists name them. */
+export interface MemberUser {
+  id: string;
+  /** The name the person set, or their id until they set one. */
+  name: string;
+}
+
 export interface Membership {
   user_id: string;
   workspace_id: string;
@@ -154,7 +161,7 @@ export interface Membership {
   // Optional: a membership can reference a user record that is missing or not
   // populated (a former member, a system actor). Consumers resolve via user_id
   // when absent (see buildNameResolver).
-  user?: User;
+  user?: MemberUser;
 }
 
 /** API token (stored; no plaintext) */
@@ -2505,7 +2512,7 @@ export interface ProjectMembership {
    */
   coordinates?: Record<string, string>;
   created_at: string;
-  user?: User;
+  user?: MemberUser;
   role_template?: RoleTemplate;
 }
 

@@ -1,31 +1,22 @@
-import { useEffect, useCallback, useState } from "react";
+import { useCallback, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  RecycleBinView,
-  ConfirmDialog,
-  useWorkspace,
-  useApi,
-  Card,
-  PageContainer,
-} from "@neokapi/ui";
+import { ArchivedProjectsView, ConfirmDialog, useWorkspace, useApi } from "@neokapi/ui";
+import { t } from "@neokapi/i18n-react/runtime";
+import { archivedProjectsQueryOptions } from "../../queries";
+import { SettingsPage, useSettingsTrail } from "./settings-page";
 
-export function BinRoute() {
+export function ArchivedProjectsRoute() {
   const { activeWorkspace } = useWorkspace();
   const adapter = useApi();
   const queryClient = useQueryClient();
   const ws = activeWorkspace?.slug ?? "";
 
-  useEffect(() => {
-    if (activeWorkspace) {
-      document.title = `Recycle Bin · ${activeWorkspace.name} · Bowrain`;
-    }
-  }, [activeWorkspace]);
+  const page = t("Archived projects");
+  useSettingsTrail(page);
 
   const { data: projects, isFetching } = useQuery({
-    queryKey: ["archived-projects", ws],
-    queryFn: () => adapter.listArchivedProjects(ws),
+    ...archivedProjectsQueryOptions(adapter, ws),
     enabled: !!ws,
-    staleTime: 10_000,
   });
 
   const handleRestore = useCallback(
@@ -45,22 +36,9 @@ export function BinRoute() {
     void queryClient.invalidateQueries({ queryKey: ["archived-projects", ws] });
   }, [ws, adapter, deleteProjectId, queryClient]);
 
-  if (!activeWorkspace) {
-    return (
-      <PageContainer width="narrow">
-        <Card className="mt-8 p-8 text-center text-muted-foreground text-sm">
-          Select a workspace
-        </Card>
-      </PageContainer>
-    );
-  }
-
   return (
-    <PageContainer width="wide">
-      {/* No server-side auto-purge of archived projects exists today, so we don't
-          claim a retention window: projects are kept until manually deleted.
-          Pass a positive retentionDays here once a purge policy is enforced. */}
-      <RecycleBinView
+    <SettingsPage page={page}>
+      <ArchivedProjectsView
         projects={projects ?? []}
         loading={isFetching}
         onRestoreProject={handleRestore}
@@ -78,6 +56,6 @@ export function BinRoute() {
         variant="destructive"
         onConfirm={confirmPermanentlyDelete}
       />
-    </PageContainer>
+    </SettingsPage>
   );
 }

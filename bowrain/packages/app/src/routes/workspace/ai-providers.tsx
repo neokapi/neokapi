@@ -1,7 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
-  useWorkspace,
   useApi,
   useProviderConfigs,
   useProviderApi,
@@ -9,9 +8,6 @@ import {
   Button,
   Card,
   CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
   ConfirmDialog,
   Dialog,
   DialogContent,
@@ -28,11 +24,12 @@ import {
   SelectTrigger,
   SelectValue,
   SettingsSkeleton,
-  WorkspaceModelSettings,
+  SettingsSection,
   type ProviderConfig,
   type ProviderConfigWithKey,
-  PageContainer,
 } from "@neokapi/ui";
+import { KeyRound } from "lucide-react";
+import { t } from "@neokapi/i18n-react/runtime";
 import { configQueryOptions } from "../../queries";
 
 // Fallback provider list for older servers that don't advertise provider_types
@@ -70,8 +67,8 @@ type TestState = {
   cause?: unknown;
 };
 
-export function SettingsProvidersRoute() {
-  const { activeWorkspace } = useWorkspace();
+/** The workspace's own AI and translation providers. */
+export function AIProviders() {
   const api = useApi();
   const { configs, loading, error, refresh } = useProviderConfigs();
   const { saveProviderConfig, deleteProviderConfig, testProviderConfig } = useProviderApi();
@@ -98,14 +95,6 @@ export function SettingsProvidersRoute() {
 
   const [deleteTarget, setDeleteTarget] = useState<ProviderConfig | null>(null);
   const [deleting, setDeleting] = useState(false);
-
-  useEffect(() => {
-    if (activeWorkspace) {
-      document.title = `Providers · ${activeWorkspace.name} · Bowrain`;
-    }
-  }, [activeWorkspace]);
-
-  if (!activeWorkspace) return null;
 
   const openAdd = () => {
     setEditing(false);
@@ -183,29 +172,26 @@ export function SettingsProvidersRoute() {
   };
 
   return (
-    <PageContainer width="standard" className="space-y-4">
-      <WorkspaceModelSettings workspace={activeWorkspace} />
+    <SettingsSection
+      title={t("AI and translation providers")}
+      icon={<KeyRound size={14} />}
+      help={t(
+        "Flows can use these providers. Automatic translation runs on the one saved last and uses no credits. A saved API key is never shown again.",
+      )}
+      action={
+        <Button variant="outline" size="sm" onClick={openAdd}>
+          Add provider
+        </Button>
+      }
+    >
       <Card>
-        <CardHeader className="flex flex-row items-start justify-between gap-4">
-          <div>
-            <CardTitle>Providers</CardTitle>
-            <CardDescription>
-              Translation and AI providers available to flows in this workspace. Automatic
-              translation and extraction run on the most recently saved provider and use no credits.
-              API keys are stored securely and never displayed.
-            </CardDescription>
-          </div>
-          <Button onClick={openAdd}>Add provider</Button>
-        </CardHeader>
         <CardContent>
           {loading && configs.length === 0 ? (
             <SettingsSkeleton />
           ) : error ? (
             <ErrorNotice error={error} title="Couldn't load providers" className="my-4" />
           ) : configs.length === 0 ? (
-            <div className="py-8 text-center text-sm text-muted-foreground">
-              No providers configured yet.
-            </div>
+            <div className="text-center text-sm text-muted-foreground">No providers yet</div>
           ) : (
             <ul className="divide-y divide-border/50">
               {configs.map((cfg) => (
@@ -280,7 +266,7 @@ export function SettingsProvidersRoute() {
                 </SelectTrigger>
                 <SelectContent>
                   {providerTypes.map((p) => (
-                    <SelectItem key={p.value} value={p.value}>
+                    <SelectItem key={p.value} value={p.value} translate="no">
                       {p.label}
                     </SelectItem>
                   ))}
@@ -367,6 +353,6 @@ export function SettingsProvidersRoute() {
         loading={deleting}
         onConfirm={() => void handleDelete()}
       />
-    </PageContainer>
+    </SettingsSection>
   );
 }

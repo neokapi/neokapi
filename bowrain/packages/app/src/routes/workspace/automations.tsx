@@ -1,18 +1,17 @@
 import { useState } from "react";
 import { useRouteContext } from "@tanstack/react-router";
-import { Card, AutomationsPage, AutomationRunsPage, PageContainer } from "@neokapi/ui";
+import { useSuspenseQuery } from "@tanstack/react-query";
+import { AutomationsPage, AutomationRunsPage, PlaceTabs, useApi } from "@neokapi/ui";
+import { t } from "@neokapi/i18n-react/runtime";
 import type { WorkspaceRouteContext } from "..";
+import { projectQueryOptions } from "../../queries";
 import { useProjectScope } from "../project-scope";
 import { ProjectFlowsEditor } from "../../flows";
 import { usePlatform } from "../../platform";
+import { SettingsPage } from "./settings-page";
 
-type Tab = "runs" | "rules" | "flows";
-
-const TABS: { id: Tab; label: string }[] = [
-  { id: "runs", label: "Runs" },
-  { id: "rules", label: "Rules" },
-  { id: "flows", label: "Flows" },
-];
+// Named apart from the tabs of the places: Home has a tab "runs" too.
+type Tab = "automation-runs" | "automation-rules" | "automation-flows";
 
 /**
  * Superset flow + automation surface for a project. Composes:
@@ -22,49 +21,39 @@ const TABS: { id: Tab; label: string }[] = [
  *    connector-agnostic flow definitions that rules reference.
  */
 export function AutomationsRoute() {
-  const { projectId } = useProjectScope();
+  const api = useApi();
+  const { projectId, stream } = useProjectScope();
   const { activeWorkspace } = useRouteContext({ strict: false }) as WorkspaceRouteContext;
+  const { data: project } = useSuspenseQuery(
+    projectQueryOptions(api, activeWorkspace.slug, projectId!, stream),
+  );
   const platform = usePlatform();
-  const [tab, setTab] = useState<Tab>("runs");
-
-  if (!activeWorkspace || !projectId) {
-    return (
-      <PageContainer width="narrow">
-        <Card className="mt-8 p-8 text-center text-muted-foreground text-sm">
-          Select a project to view automations
-        </Card>
-      </PageContainer>
-    );
-  }
+  const [tab, setTab] = useState<Tab>("automation-runs");
 
   return (
-    <PageContainer width="wide">
-      <div className="flex gap-1 mb-4 border-b border-border">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            onClick={() => setTab(t.id)}
-            className={`px-3 py-1.5 text-sm font-medium border-b-2 transition-colors ${
-              tab === t.id
-                ? "border-primary text-foreground"
-                : "border-transparent text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+    <SettingsPage page={t("Automations")} projectName={project.name} projectOnly width="wide">
+      <PlaceTabs
+        className="px-0"
+        label={t("Automations")}
+        tabs={[
+          { id: "automation-runs", label: t("Runs") },
+          { id: "automation-rules", label: t("Rules") },
+          { id: "automation-flows", label: t("Flows") },
+        ]}
+        active={tab}
+        onSelect={(id) => setTab(id as Tab)}
+      />
       {/* The run stream is a cookie-authenticated same-origin EventSource, which
           only the web app can open; the desktop app polls the run instead. */}
-      {tab === "runs" && (
-        <AutomationRunsPage projectId={projectId} live={platform.kind === "web"} />
+      {tab === "automation-runs" && (
+        <AutomationRunsPage projectId={project.id} live={platform.kind === "web"} />
       )}
-      {tab === "rules" && (
-        <AutomationsPage workspaceSlug={activeWorkspace.slug} projectId={projectId} />
+      {tab === "automation-rules" && (
+        <AutomationsPage workspaceSlug={activeWorkspace.slug} projectId={project.id} />
       )}
-      {tab === "flows" && (
-        <ProjectFlowsEditor workspaceSlug={activeWorkspace.slug} projectId={projectId} />
+      {tab === "automation-flows" && (
+        <ProjectFlowsEditor workspaceSlug={activeWorkspace.slug} projectId={project.id} />
       )}
-    </PageContainer>
+    </SettingsPage>
   );
 }

@@ -52,7 +52,7 @@ export function ContextVoiceProfilesRoute() {
 
   const handleLocalLane = useCallback(() => {
     void navigate({
-      to: "/$workspace/context/voice/mcp-guide",
+      to: "/$workspace/settings/connections/assistant",
       params: { workspace: workspace ?? "" },
     });
   }, [navigate, workspace]);
