@@ -110,7 +110,9 @@ func TestGitConnectors_NameNoCredentialOfTheRemote(t *testing.T) {
 		"pull":  {"pull", func(t *testing.T) error { return list(git(t, checkout(t))) }},
 		"push":  {"push", func(t *testing.T) error { return publish(git(t, checkout(t))) }},
 		"delivery push": {"push", func(t *testing.T) error {
-			c, err := NewForgeConnector(reg, map[string]string{"repo": remote, "token": "t", "project_id": "p"})
+			c, err := NewForgeConnector(reg, map[string]string{
+				"repo": remote, "token": "t", "project_id": "p", WorkspaceConfigKey: "ws",
+			})
 			require.NoError(t, err)
 			c.git.localPath = checkout(t)
 			return publish(c)
@@ -145,7 +147,7 @@ func TestConnectorAddresses_StayOutOfRefusalsAndNames(t *testing.T) {
 	git, err := NewGitConnector(reg, map[string]string{"repo": "https://user:secret@example.com/acme/site.git?token=secret"})
 	require.NoError(t, err)
 	assert.Equal(t, "git-site.git", git.ID())
-	assert.Equal(t, "neokapi-git-site.git", filepath.Base(git.localPath))
+	assert.Regexp(t, "^neokapi-git-site.git-[0-9a-f]{16}$", filepath.Base(git.localPath))
 
 	wp, err := NewWordPressConnector(map[string]string{"url": "https://user:secret@example.com/blog"})
 	require.NoError(t, err)

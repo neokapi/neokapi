@@ -115,10 +115,9 @@ func TestGitConnector_RefusesPrivateRemotes(t *testing.T) {
 	}
 }
 
-// A checkout whose origin was changed to a forbidden address is refused on
-// pull and push even when the connector's own URL is public: the URL vetted
-// is the one git would contact.
-func TestGitConnector_VetsTheOriginGitContacts(t *testing.T) {
+// A checkout of another repository is refused on pull and push, and stays as it
+// is: the server removes only a checkout it made for a forge connector.
+func TestGitConnector_RefusesACheckoutOfAnotherRepository(t *testing.T) {
 	requireGit(t)
 	fakeGitDNS(t)
 	reg := registry.NewFormatRegistry()
@@ -130,9 +129,10 @@ func TestGitConnector_VetsTheOriginGitContacts(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = c.List(t.Context())
-	require.ErrorContains(t, err, "rejected")
+	require.ErrorIs(t, err, errForeignCheckout)
 	err = c.Publish(t.Context(), []*platconn.ContentItem{}, platconn.PublishOptions{Message: "m"})
-	require.ErrorContains(t, err, "rejected")
+	require.ErrorIs(t, err, errForeignCheckout)
+	assert.DirExists(t, filepath.Join(dir, ".git"))
 }
 
 // A public remote is pinned to the addresses that were vetted, on the port

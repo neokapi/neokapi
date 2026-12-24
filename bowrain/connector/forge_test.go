@@ -27,9 +27,10 @@ func TestNewForgeConnectorValidation(t *testing.T) {
 	reg := registry.NewFormatRegistry()
 	base := func() map[string]string {
 		return map[string]string{
-			"repo":       "https://github.com/acme/site.git",
-			"token":      "tok",
-			"project_id": "proj-1",
+			"repo":             "https://github.com/acme/site.git",
+			"token":            "tok",
+			"project_id":       "proj-1",
+			WorkspaceConfigKey: "ws",
 		}
 	}
 
@@ -45,6 +46,11 @@ func TestNewForgeConnectorValidation(t *testing.T) {
 	delete(cfg, "token")
 	_, err = NewForgeConnector(reg, cfg)
 	require.ErrorContains(t, err, "token")
+
+	cfg = base()
+	delete(cfg, WorkspaceConfigKey)
+	_, err = NewForgeConnector(reg, cfg)
+	require.ErrorContains(t, err, "belongs to no workspace")
 
 	cfg = base()
 	delete(cfg, "project_id")
@@ -153,9 +159,6 @@ func TestForgeAppTokenNeedsOwnership(t *testing.T) {
 	_, err = build("ws-other", owner).tokenFor(t.Context())
 	require.ErrorContains(t, err, "does not belong to this workspace")
 
-	_, err = build("", owner).tokenFor(t.Context())
-	require.Error(t, err, "a connector with no workspace mints nothing")
-
 	_, err = build("ws-owner", nil).tokenFor(t.Context())
 	require.Error(t, err, "no owner check means no token")
 }
@@ -203,16 +206,12 @@ func gitRun(t *testing.T, dir string, args ...string) string {
 // server reads through and publishes into, so it is the server's to choose:
 // no config may name a path on the host.
 func TestForgeConnectorIgnoresConfiguredLocalPath(t *testing.T) {
-	tmp := t.TempDir()
-
-	prevRoot := forgeCheckoutRoot
-	forgeCheckoutRoot = filepath.Join(tmp, "checkouts")
-	t.Cleanup(func() { forgeCheckoutRoot = prevRoot })
+	checkoutRoot(t)
 
 	reg := registry.NewFormatRegistry()
 	formats.RegisterAll(reg)
 
-	named := filepath.Join(tmp, "somewhere-the-tenant-picked")
+	named := filepath.Join(t.TempDir(), "somewhere-the-tenant-picked")
 
 	tests := []struct {
 		name string
@@ -227,10 +226,11 @@ func TestForgeConnectorIgnoresConfiguredLocalPath(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := map[string]string{
-				"repo":       "https://github.com/acme/site.git",
-				"token":      "tok",
-				"project_id": "proj-1",
-				"local_path": named,
+				"repo":             "https://github.com/acme/site.git",
+				"token":            "tok",
+				"project_id":       "proj-1",
+				"local_path":       named,
+				WorkspaceConfigKey: "ws",
 			}
 			if tc.id != "" {
 				cfg["id"] = tc.id
@@ -255,10 +255,19 @@ func TestForgeConnectorIgnoresConfiguredLocalPath(t *testing.T) {
 // The same connector must return to the same checkout across restarts, and two
 // different connectors must never share one.
 func TestForgeCheckoutPathIsStableAndDistinct(t *testing.T) {
-	a := forgeCheckoutPath("conn-a", "acme/site")
-	assert.Equal(t, a, forgeCheckoutPath("conn-a", "acme/site"), "path must be stable for one connector")
-	assert.NotEqual(t, a, forgeCheckoutPath("conn-b", "acme/site"), "distinct ids must not share a checkout")
-	assert.NotEqual(t, a, forgeCheckoutPath("conn-a", "acme/other"), "distinct repos must not share a checkout")
+	site := forge.Repo{Host: "github.com", Path: "acme/site"}
+	a := forgeCheckoutPath("ws-a", "conn-a", site, "main")
+	assert.Equal(t, a, forgeCheckoutPath("ws-a", "conn-a", site, "main"), "path must be stable for one connector")
+	for name, other := range map[string]string{
+		"workspaces": forgeCheckoutPath("ws-b", "conn-a", site, "main"),
+		"ids":        forgeCheckoutPath("ws-a", "conn-b", site, "main"),
+		"repos":      forgeCheckoutPath("ws-a", "conn-a", forge.Repo{Host: "github.com", Path: "acme/other"}, "main"),
+		"hosts":      forgeCheckoutPath("ws-a", "conn-a", forge.Repo{Host: "gitlab.com", Path: "acme/site"}, "main"),
+		"ports":      forgeCheckoutPath("ws-a", "conn-a", forge.Repo{Host: "github.com:8443", Path: "acme/site"}, "main"),
+		"branches":   forgeCheckoutPath("ws-a", "conn-a", site, "next"),
+	} {
+		assert.NotEqual(t, a, other, "distinct %s must not share a checkout", name)
+	}
 }
 
 // TestForgeConnectorPublish_BranchAndPR drives the whole delivery against a
@@ -266,48 +275,24 @@ func TestForgeCheckoutPathIsStableAndDistinct(t *testing.T) {
 // branch (never the tracked branch), the PR must be ensured with the report
 // body, and a delivery with no changes must do neither.
 func TestForgeConnectorPublish_BranchAndPR(t *testing.T) {
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("git not installed")
-	}
-	// The fixture origin is a local bare repo (file transport), which the
-	// production protocol pin rightly blocks; widen it for this test only.
-	prev := allowedGitProtocols
-	allowedGitProtocols = gitAllowProtocol + ":file"
-	t.Cleanup(func() { allowedGitProtocols = prev })
+	host := gitHosts(t, "one")[0]
+	origin := host.bare
 	tmp := t.TempDir()
-
-	// Bare "origin" with an initial commit on main carrying the source file.
-	origin := filepath.Join(tmp, "origin.git")
-	gitRun(t, tmp, "init", "--bare", "-b", "main", origin)
 	seed := filepath.Join(tmp, "seed")
 	gitRun(t, tmp, "clone", origin, seed)
-	require.NoError(t, os.WriteFile(filepath.Join(seed, "en.txt"), []byte("Hello\n"), 0o644))
-	gitRun(t, seed, "add", "-A")
-	gitRun(t, seed, "commit", "-m", "seed")
-	gitRun(t, seed, "push", "origin", "main")
-
-	// The checkout location is the server's, so the fixture moves the root the
-	// server uses rather than naming a path in config.
-	prevRoot := forgeCheckoutRoot
-	forgeCheckoutRoot = filepath.Join(tmp, "checkouts")
-	t.Cleanup(func() { forgeCheckoutRoot = prevRoot })
+	checkoutRoot(t)
 
 	reg := registry.NewFormatRegistry()
 	formats.RegisterAll(reg)
 	c, err := NewForgeConnector(reg, map[string]string{
-		"repo":       "https://github.com/acme/site.git",
-		"token":      "tok",
-		"project_id": "proj-1",
-		"pr_labels":  "translations, kapi",
+		"repo":             host.repo,
+		"token":            host.token,
+		"project_id":       "proj-1",
+		"pr_labels":        "translations, kapi",
+		WorkspaceConfigKey: "ws",
 	})
 	require.NoError(t, err)
-
-	// The connector's own clone, pre-created so ensureRepo takes the pull path
-	// and origin stays the local bare repo (the https repo URL is only
-	// validated, never dialed).
 	clone := c.git.localPath
-	require.NoError(t, os.MkdirAll(filepath.Dir(clone), 0o755))
-	gitRun(t, tmp, "clone", origin, clone)
 	fake := &fakeForgeClient{}
 	c.newClient = func(token string) forge.Client { fake.token = token; return fake }
 
@@ -329,7 +314,7 @@ func TestForgeConnectorPublish_BranchAndPR(t *testing.T) {
 	require.NoError(t, err)
 
 	// Regression guard: Publish must authenticate the clone/pull the same way
-	// Fetch/List/Status do — without authGit, an app-mode delivery clone fails
+	// Fetch/List/Status do. Without authGit, an app-mode delivery clone fails
 	// with "could not read Username". authGit sets the git connector's auth env
 	// (here from the static token); an empty env means Publish skipped it.
 	assert.NotEmpty(t, c.git.authEnv, "Publish must call authGit before the delivery clone")
@@ -357,7 +342,7 @@ func TestForgeConnectorPublish_BranchAndPR(t *testing.T) {
 	assert.Equal(t, 2, fake.called, "re-delivery keeps the one PR fresh")
 
 	// Once the delivery is merged into the tracked branch, producing the same
-	// output changes nothing against its tip: no push, no PR call — the loop
+	// output changes nothing against its tip: no push, no PR call. The loop
 	// terminates instead of re-opening merged work.
 	gitRun(t, seed, "pull", "origin", "main")
 	gitRun(t, seed, "fetch", "origin", DefaultDeliveryBranch)

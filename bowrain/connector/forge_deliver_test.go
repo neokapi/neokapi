@@ -28,7 +28,7 @@ func deliveryConnector(t *testing.T) (*ForgeConnector, *fakeCommitter) {
 	t.Helper()
 	c, err := NewForgeConnector(registry.NewFormatRegistry(), map[string]string{
 		"repo": "https://github.com/acme/site.git", "token": "tok", "project_id": "proj-1",
-		"pr_title": "Converged content",
+		"pr_title": "Converged content", WorkspaceConfigKey: "ws",
 	})
 	require.NoError(t, err)
 	fake := &fakeCommitter{commit: "c0ffee"}
