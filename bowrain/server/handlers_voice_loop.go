@@ -54,6 +54,10 @@ func (s *Server) HandleListCandidates(c *echo.Context) error {
 	includeResolved := boolParam(c, "all")
 
 	ctx := c.Request().Context()
+	profile, err := s.requestVoice(c).GetProfile(ctx, profileID)
+	if err != nil || !profileInRequestWorkspace(c, profile) {
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "voice profile not found"})
+	}
 	suggestions, err := s.VoiceStore.GetSuggestedRules(ctx, wsID, minCount)
 	if err != nil {
 		return serverErr(c, err)
@@ -85,6 +89,10 @@ func (s *Server) HandleRejectSuggestedRule(c *echo.Context) error {
 	}
 
 	profileID := c.Param("id")
+	profile, err := s.requestVoice(c).GetProfile(c.Request().Context(), profileID)
+	if err != nil || !profileInRequestWorkspace(c, profile) {
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "voice profile not found"})
+	}
 	userID, _ := c.Get("user_id").(string)
 	wsID, _ := c.Get("workspace_id").(string)
 	decision := &coreprofile.RuleDecision{

@@ -40,22 +40,23 @@ var openReads = map[string]string{
 }
 
 // TestReads_AskForAPermission asks every GET route of a workspace and of a
-// project twice: as a member who holds no permission, and with an owner's API
-// token that is bound to another project. Neither reads anything but what
-// openReads lists. A new route fails here until its handler asks for a
-// permission.
+// project as a member who holds no permission, and with an owner's API token
+// that is bound to another project. Neither reads anything but what openReads
+// lists. Where the :id of a route is not a project's, as in /jobs/:id, the
+// token asks with its own project's id. A new route fails here until its
+// handler asks for a permission.
 func TestReads_AskForAPermission(t *testing.T) {
 	pw := newPolicyWorkspace(t)
 	db := pw.srv.ContentStore.(*bstore.PostgresStore).DB()
 	pw.srv.TaskStore = bstore.NewTaskStore(db.DB)
 	pw.srv.AutomationRunStore = bstore.NewAutomationRunStore(db.DB)
-	project, other := pw.newProject(t), pw.newProject(t)
+	project, tokens := pw.newProject(t), pw.newProject(t)
 	task := &bstore.Task{WorkspaceID: pw.wsID, ProjectID: project, Type: "review", Title: "Review the guide"}
 	require.NoError(t, pw.srv.TaskStore.Create(t.Context(), task))
 
 	nobody := pw.byRole[platauth.RoleMember]
 	require.NoError(t, pw.srv.AuthStore.SetWorkspaceRoleOverride(t.Context(), pw.wsID, platauth.RoleMember, 0))
-	bound := pw.mintToken(t, "bound", `["project:`+other+`:*"]`)
+	bound := pw.mintToken(t, "bound", `["project:`+tokens+`:*"]`)
 
 	routed := map[string]bool{}
 	for _, r := range pw.srv.GetEcho().Router().Routes() {
@@ -64,11 +65,18 @@ func TestReads_AskForAPermission(t *testing.T) {
 			continue
 		}
 		routed[r.Path] = true
-		path := strings.NewReplacer(
-			":ws", pw.slug, ":id", project, ":ref", "main", ":stream", "main", ":taskId", task.ID,
-		).Replace(r.Path) + "?locale=nb&item=guide.md&ids=c1"
+		path := func(id string) string {
+			return strings.NewReplacer(
+				":ws", pw.slug, ":id", id, ":ref", "main", ":stream", "main", ":taskId", task.ID,
+			).Replace(r.Path) + "?locale=nb&item=guide.md&ids=c1"
+		}
+		before, _, _ := strings.Cut(r.Path, "/:id")
+		namesProject := before == "/api/v1/:ws" || strings.HasSuffix(before, "/projects")
 		t.Run(r.Path, func(t *testing.T) {
-			asNobody, asBound := pw.read(t, path, nobody), pw.read(t, path, bound)
+			asNobody, asBound := pw.read(t, path(project), nobody), pw.read(t, path(project), bound)
+			if !namesProject {
+				asBound = pw.read(t, path(tokens), bound)
+			}
 			if why, open := openReads[r.Path]; open {
 				assert.NotEqual(t, http.StatusForbidden, asNobody.Code, "listed as open: %s", why)
 				assert.NotContains(t, asNobody.Body.String(), project)

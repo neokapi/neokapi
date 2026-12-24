@@ -252,6 +252,9 @@ func (s *Server) HandleGetJob(c *echo.Context) error {
 	if !jobInRequestWorkspace(c, job) {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "job not found"})
 	}
+	if err := s.requireLandingPermission(c, job.ProjectID, platauth.PermViewContent); err != nil {
+		return err
+	}
 
 	return c.JSON(http.StatusOK, publicJob(job))
 }
@@ -337,6 +340,11 @@ func (s *Server) HandleDeleteJob(c *echo.Context) error {
 	}
 	if !jobInRequestWorkspace(c, job) {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "job not found"})
+	}
+
+	// Whoever may start the job may stop it.
+	if err := s.requireLandingPermission(c, job.ProjectID, platauth.PermTranslate); err != nil {
+		return err
 	}
 
 	// Cancel only what is still cancellable, and take the lease away from

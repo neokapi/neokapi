@@ -926,45 +926,46 @@ func (s *Server) HandleContextQueue(c *echo.Context) error {
 	return c.JSON(http.StatusOK, out)
 }
 
-// projectsInView are the projects of a list whose content the caller may view.
-// A read that spans the workspace's projects goes through it, and answers for
-// these and no other. It answers a read that failed itself, with a 503.
+// projectsInView are the projects of a list, all of the request's workspace,
+// whose content the caller may view, resolved as the project access middleware
+// resolves them for a request that names the project. A read that spans the
+// workspace's projects goes through it, and answers for these and no other.
+// A project where the caller's stored grant does not parse is left out. It
+// answers a read that failed itself, with a 503. Without an auth store the
+// request's own permissions answer.
 func (s *Server) projectsInView(c *echo.Context, projects []*platstore.Project) ([]*platstore.Project, error) {
 	out := make([]*platstore.Project, 0, len(projects))
-	for _, p := range projects {
-		if p == nil {
-			continue
-		}
-		may, err := s.canViewProject(c, p.ID)
-		if err != nil {
-			return nil, permissionsUnavailable(c, err)
-		}
-		if may {
-			out = append(out, p)
-		}
-	}
-	return out, nil
-}
-
-// canViewProject reports whether the caller may view a project's content,
-// resolved as the project access middleware resolves it for a request that
-// names the project. Without an auth store, the request's own permissions
-// answer. An error is a read that failed.
-func (s *Server) canViewProject(c *echo.Context, projectID string) (bool, error) {
 	if s.AuthStore == nil {
-		return hasPermission(c, platauth.PermViewContent), nil
+		if hasPermission(c, platauth.PermViewContent) {
+			out = append(out, projects...)
+		}
+		return out, nil
 	}
+	ctx := c.Request().Context()
 	userID, _ := c.Get("user_id").(string)
 	wsID, _ := c.Get("workspace_id").(string)
 	role, _ := c.Get("workspace_role").(platauth.Role)
 	plan, _ := c.Get("workspace_plan").(string)
-	p, err := s.resolvePrincipal(c.Request().Context(), requestPrincipal(c, principal.Request{
-		UserID: userID, ProjectID: projectID, WorkspaceID: wsID, Role: role, Plan: plan,
+	at, err := s.principals().InWorkspace(ctx, requestPrincipal(c, principal.Request{
+		UserID: userID, WorkspaceID: wsID, Role: role, Plan: plan,
 	}))
 	if principal.Unresolved(err) {
-		return false, err
+		return nil, permissionsUnavailable(c, err)
 	}
-	return err == nil && p.Project.Has(platauth.PermViewContent), nil
+	if err != nil {
+		return out, nil
+	}
+	for _, p := range projects {
+		if p == nil {
+			continue
+		}
+		pr, err := at(p.ID)
+		if err == nil && pr.Project.Has(platauth.PermViewContent) {
+			out = append(out, p)
+		}
+		scopeUnreadable(ctx, err, "path", c.Path(), "reference", requestID(c))
+	}
+	return out, nil
 }
 
 // recordPlan records the records of one answer in one write: the ledger

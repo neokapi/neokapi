@@ -11,6 +11,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	"github.com/neokapi/neokapi/bowrain/jobs"
+	"github.com/neokapi/neokapi/core/id"
 )
 
 // A translation job is queued for a project of the request's workspace, on
@@ -87,6 +89,38 @@ func TestCreateTranslationJob_JudgesTheJobsProject(t *testing.T) {
 		assert.Equal(t, http.StatusAccepted, queueIn(t, translatorJWT, pid, "de"))
 		assert.Equal(t, 2, queued(t))
 	})
+}
+
+// A job is read by those who may view its project's content, and stopped by
+// those who may start one there.
+func TestJob_JudgesTheJobsProject(t *testing.T) {
+	srv, ownerJWT, wsSlug, wsID, pid := newProjectMembersTestServer(t)
+	ctx := t.Context()
+	withheld := mustCreateProject(t, srv, "Withheld", wsID).ID
+	viewer := &platauth.User{Email: "job-viewer@example.com", Name: "Viewer"}
+	require.NoError(t, srv.AuthStore.CreateUser(ctx, viewer))
+	require.NoError(t, srv.AuthStore.AddMember(ctx, wsID, viewer.ID, platauth.RoleViewer))
+	require.NoError(t, srv.AuthStore.CreateDenyRule(ctx, &platauth.DenyRule{
+		WorkspaceID: wsID, ProjectID: withheld, SubjectType: platauth.DenySubjectUser, SubjectID: viewer.ID,
+		DeniedPerms: platauth.PermViewContent,
+	}))
+	viewerJWT, err := platauth.GenerateToken(viewer, srv.Config.JWTSecret, time.Hour)
+	require.NoError(t, err)
+
+	route := func(project string) string {
+		job := &jobs.TranslationJob{
+			ID: id.New(), WorkspaceSlug: wsSlug, ProjectID: project, ItemName: "en.json",
+			TargetLocale: "fr", Status: jobs.StatusQueued,
+		}
+		require.NoError(t, srv.JobStore.CreateJob(ctx, job))
+		return "/api/v1/" + wsSlug + "/jobs/" + job.ID
+	}
+	seen, hidden := route(pid), route(withheld)
+	assert.Equal(t, http.StatusOK, do(t, srv, http.MethodGet, seen, viewerJWT, ""))
+	assert.Equal(t, http.StatusForbidden, do(t, srv, http.MethodGet, hidden, viewerJWT, ""))
+	assert.Equal(t, http.StatusOK, do(t, srv, http.MethodGet, hidden, ownerJWT, ""))
+	assert.Equal(t, http.StatusForbidden, do(t, srv, http.MethodDelete, seen, viewerJWT, ""))
+	assert.Equal(t, http.StatusNoContent, do(t, srv, http.MethodDelete, seen, ownerJWT, ""))
 }
 
 // The project route queues a job for its own project, for a caller who may

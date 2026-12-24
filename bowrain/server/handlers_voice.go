@@ -545,6 +545,9 @@ func (s *Server) HandleDeleteVoiceProfile(c *echo.Context) error {
 
 // HandleCheckVoice checks text against a voice profile and returns findings and score.
 func (s *Server) HandleCheckVoice(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.VoiceStore == nil {
 		return apiErr(c, http.StatusServiceUnavailable, "voice not configured")
 	}
