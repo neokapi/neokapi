@@ -6,7 +6,6 @@ import (
 	"io"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/neokapi/neokapi/host/venue/transfer"
 
@@ -63,54 +62,7 @@ func executeLocalAction(cmd *cobra.Command, action project.ActionConfig, proj *p
 	case project.ActionRunFlow:
 		return runFlowAction(cmd, action, proj)
 
-	case "wait_translate":
-		timeout := 5 * time.Minute
-		if t := action.Config["timeout"]; t != "" {
-			d, err := time.ParseDuration(t)
-			if err != nil {
-				return fmt.Errorf("invalid timeout %q: %w", t, err)
-			}
-			timeout = d
-		}
-		fmt.Fprintf(cmd.OutOrStdout(), "  Waiting for translations (timeout: %s)...\n", timeout)
-
-		pushID := action.Config["push_id"]
-		if pushID == "" {
-			fmt.Fprintln(cmd.OutOrStdout(), "  No push_id available; skipping wait.")
-			return nil
-		}
-
-		// Build a client from the project to check push status.
-		conn, err := bconn.NewSourceConnector(cmd.Context(), app, proj, app.FormatReg)
-		if err != nil {
-			return fmt.Errorf("connect to server: %w", err)
-		}
-		defer conn.Close()
-		client := conn.Client()
-
-		// Poll translation status with exponential backoff.
-		interval := 2 * time.Second
-		deadline := time.Now().Add(timeout)
-		for time.Now().Before(deadline) {
-			status, err := client.PushStatus(cmd.Context(), pushID)
-			if err != nil {
-				return fmt.Errorf("check push status: %w", err)
-			}
-			if status.Completed == status.Total && status.Total > 0 {
-				fmt.Fprintln(cmd.OutOrStdout(), "  Translations completed.")
-				return nil
-			}
-			if status.Failed > 0 {
-				return fmt.Errorf("translation job failed (%d/%d failed)", status.Failed, status.Total)
-			}
-			time.Sleep(interval)
-			if interval < 30*time.Second {
-				interval *= 2
-			}
-		}
-		return fmt.Errorf("timed out waiting for translations after %s", timeout)
-
-	case "pull":
+	case project.ActionPull:
 		fmt.Fprintln(automationOutput(cmd), "  Pulling translations...")
 		conn, err := bconn.NewSourceConnector(cmd.Context(), app, proj, app.FormatReg)
 		if err != nil {
@@ -124,7 +76,7 @@ func executeLocalAction(cmd *cobra.Command, action project.ActionConfig, proj *p
 		connector.WriteContext(automationOutput(cmd), pulled.Context)
 		return pulled.ConceptsError
 
-	case "push":
+	case project.ActionPush:
 		fmt.Fprintln(automationOutput(cmd), "  Pushing content...")
 		terms, proposal, exchange, err := planPush(cmd.Context(), proj)
 		if err != nil {

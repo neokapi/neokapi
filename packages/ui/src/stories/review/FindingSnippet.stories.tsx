@@ -24,7 +24,7 @@ const meta: Meta<typeof FindingSnippet> = {
     docs: {
       description: {
         component:
-          "A finding in the text it was raised on: the block's runs read as the document reads them, with the finding's span marked in its tone and the inline codes drawn as chips. The desktop's Checks page and the platform's problems panel both read a finding through this.",
+          "A finding in the text it was raised on: the block's runs read as the document reads them, with the finding's span marked in its tone and the inline codes drawn as chips. The platform's problems panel reads its findings through this, and the desktop's Checks page a finding on a comment in code.",
       },
     },
   },

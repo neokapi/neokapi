@@ -91,6 +91,26 @@ pages to the page that shows their content: `project-home`,
 | Suggestions, empty | "No suggestions yet." and **Connect an assistant**, which opens Project Settings on Assistants | |
 | Files | one row per content file: format, name (the folder on the meta line), blocks, findings when above zero, and **Open**, which previews the file. Most findings first, then by path. An empty list shows **Add files**, or **Set up the project** if the project is not set up yet | the resolved content, the block cache, the last checks run |
 
+## The checks panel {#checks-panel}
+
+`RunChecks` gives each finding a `place`, a passage address as JSON, and a `rev`,
+the revision of the text there (`findingPlace`). The frontend sends `place` to the
+`Passage` binding as it is. The binding answers with `passage` or with `error`, the
+change service's error, and opens an engine of its own for each read, because a
+check holds the App it runs on.
+
+A checkout finds its marks by checking the file, which takes several times as long
+as reading it. So `PassageAt` with `textFirst` asks twice: for the text at once, and
+for the text with its marks when the reader has stayed on the place for 250 ms. It
+gathers the marks of one place at a time, and asks for none after the reader has left
+the place. A held `j` starts one check, for the finding it stops on. If the second
+read fails, the text stays and the marks are shown as not checked. `useTabPassages`
+keeps an answer for 30 seconds, and reads again when the project's files, its context
+or its written content change.
+
+A project with nothing translated yet has several findings on every block. The list
+shows the first twelve of each file and adds fifty for each **Show more**.
+
 ## Context hub sections {#context-hub-sections}
 
 | Section (id) | What it shows | Served by |

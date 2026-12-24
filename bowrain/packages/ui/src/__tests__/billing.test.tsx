@@ -1,53 +1,14 @@
 import { describe, it, expect, vi } from "vite-plus/test";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { CreditCounter } from "../components/billing/CreditCounter";
 import { UsageBar } from "../components/billing/UsageBar";
 import { SubscriptionBadge } from "../components/billing/SubscriptionBadge";
-import { UpgradePrompt } from "../components/billing/UpgradePrompt";
 import { CreditLedger } from "../components/billing/CreditLedger";
 import { PlanComparisonTable } from "../components/billing/PlanComparisonTable";
 import { PlanCard } from "../components/billing/PlanCard";
 import type { CreditLedgerEntry, BillingPlan, BillingStatus } from "../types/api";
 import type { ComparisonFeature } from "../components/billing/PlanComparisonTable";
 import type { PlanFeature } from "../components/billing/PlanCard";
-
-// ---------------------------------------------------------------------------
-// CreditCounter
-// ---------------------------------------------------------------------------
-describe("CreditCounter", () => {
-  it("renders remaining credits in X / Y format", () => {
-    render(<CreditCounter creditsUsed={200} creditsTotal={500} />);
-    expect(screen.getByText("300 / 500")).toBeInTheDocument();
-  });
-
-  it("compact mode shows just the remaining count", () => {
-    render(<CreditCounter creditsUsed={200} creditsTotal={500} compact />);
-    expect(screen.getByText("300")).toBeInTheDocument();
-    // Should not show the "/ 500" part
-    expect(screen.queryByText("300 / 500")).not.toBeInTheDocument();
-  });
-
-  it("formatCredits shows K abbreviation for thousands", () => {
-    render(<CreditCounter creditsUsed={0} creditsTotal={5000} />);
-    expect(screen.getByText("5K / 5K")).toBeInTheDocument();
-  });
-
-  it("formatCredits shows M abbreviation for millions", () => {
-    render(<CreditCounter creditsUsed={0} creditsTotal={2000000} />);
-    expect(screen.getByText("2.0M / 2.0M")).toBeInTheDocument();
-  });
-
-  it("clamps remaining to zero when used exceeds total", () => {
-    render(<CreditCounter creditsUsed={600} creditsTotal={500} />);
-    expect(screen.getByText("0 / 500")).toBeInTheDocument();
-  });
-
-  it("handles zero total gracefully", () => {
-    render(<CreditCounter creditsUsed={0} creditsTotal={0} />);
-    expect(screen.getByText("0 / 0")).toBeInTheDocument();
-  });
-});
 
 // ---------------------------------------------------------------------------
 // UsageBar
@@ -115,45 +76,6 @@ describe("SubscriptionBadge", () => {
     expect(screen.queryByText("Trial")).not.toBeInTheDocument();
     expect(screen.queryByText("Past Due")).not.toBeInTheDocument();
     expect(screen.queryByText("Canceled")).not.toBeInTheDocument();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// UpgradePrompt
-// ---------------------------------------------------------------------------
-describe("UpgradePrompt", () => {
-  it("shows feature name and plan requirement", () => {
-    render(<UpgradePrompt feature="Git connectors" minimumPlan="pro" currentPlan="free" />);
-    expect(screen.getByText("Git connectors requires a Pro plan")).toBeInTheDocument();
-    expect(screen.getByText(/You are currently on the Free plan/)).toBeInTheDocument();
-  });
-
-  it("lists plan highlights", () => {
-    render(<UpgradePrompt feature="SSO" minimumPlan="team" currentPlan="free" />);
-    expect(screen.getByText("8M monthly credits")).toBeInTheDocument();
-    expect(screen.getByText("Unlimited seats")).toBeInTheDocument();
-    expect(screen.getByText("Priority support")).toBeInTheDocument();
-  });
-
-  it("calls onUpgrade when button clicked", async () => {
-    const user = userEvent.setup();
-    const handleUpgrade = vi.fn();
-    render(
-      <UpgradePrompt
-        feature="API access"
-        minimumPlan="pro"
-        currentPlan="free"
-        onUpgrade={handleUpgrade}
-      />,
-    );
-    await user.click(screen.getByRole("button", { name: /Upgrade to Pro/ }));
-    expect(handleUpgrade).toHaveBeenCalledTimes(1);
-  });
-
-  it("shows no highlights for free plan", () => {
-    render(<UpgradePrompt feature="Nothing" minimumPlan="free" currentPlan="free" />);
-    // Free plan has no highlights, so no list items should appear
-    expect(screen.queryByRole("list")).not.toBeInTheDocument();
   });
 });
 

@@ -27,7 +27,6 @@ export { getSystemEffects } from "./sideEffects";
 export type { SystemEffect, SystemDirection } from "./sideEffects";
 export type { PortTypeStyle, PortFamily, FamilyStyle } from "./portTypes";
 export { FlowLegend } from "./FlowLegend";
-export { TraceTimeline } from "./TraceTimeline";
 export { PreviewPanel } from "./PreviewPanel";
 export type { PreviewResult } from "./PreviewPanel";
 export { PartInspector } from "./PartInspector";

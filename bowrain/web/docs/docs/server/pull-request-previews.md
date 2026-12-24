@@ -41,8 +41,8 @@ The check's title states the result, such as *No content changes* or
 *12 blocks to translate*. Its summary lists the changes per collection and per
 language.
 
-The report can also be posted as a comment. Choose when on the project's
-**Connectors** page, under **Pull request comment**:
+The report can also be posted as a comment. Choose when for each project in
+**Settings**, on the **Connectors** page, under **Pull request comment**:
 
 | Setting | Behaviour |
 | --- | --- |

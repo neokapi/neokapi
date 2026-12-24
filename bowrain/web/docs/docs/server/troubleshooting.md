@@ -150,8 +150,9 @@ sign-in fails outright:
 ## Where to see automation run logs {#where-to-see-automation-run-logs}
 
 Automation runs are recorded per project. Each run captures its trigger, its
-steps, and the outcome of each step; each step keeps its own log lines. Open a
-project's automation runs to see the history: which runs fired, which steps
-succeeded or failed, and the per-step logs for a failed step. Check it when an
+steps, and the outcome of each step; each step keeps its own log lines. In
+**Settings**, the **Runs** tab of **Automations** shows the history: which runs
+fired, which steps succeeded or failed, and the per-step logs for a failed step.
+Check it when an
 event-driven automation, such as drafting on push, did not do what you
 expected. See [Automation](/server/automation).

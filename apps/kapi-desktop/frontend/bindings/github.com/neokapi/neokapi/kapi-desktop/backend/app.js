@@ -2398,6 +2398,20 @@ export function OverviewSummary(tabID) {
 }
 
 /**
+ * Passage reads a place in a document of the project a tab has open, with the
+ * text around it and what a check finds there (host.App.Passage). request is a
+ * passage.Request, and the answer is JSON holding either "passage", a
+ * kapi.passage/v1, or "error", the refusal in the change contract's terms: a
+ * document or a block that has gone is a refusal, and no failure of the call.
+ * @param {string} tabID
+ * @param {string} request
+ * @returns {$CancellablePromise<string>}
+ */
+export function Passage(tabID, request) {
+    return $Call.ByID(285854752, tabID, request);
+}
+
+/**
  * PendingCheckoutState lists the one-time lines about a tab's checkout state
  * that no person has been shown, each with the transfer it offers: state an
  * earlier kapi left in the checkout, which an import takes, and state recorded

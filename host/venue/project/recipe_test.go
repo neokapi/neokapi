@@ -33,7 +33,9 @@ automations:
   - name: auto-translate
     trigger: post-push
     actions:
-      - type: wait_translate
+      - type: run_flow
+        config:
+          flow: qa
       - type: pull
 assets:
   enabled: true
@@ -61,7 +63,7 @@ brand_voice:
 	require.Len(t, r.Automations, 1)
 	assert.Equal(t, "auto-translate", r.Automations[0].Name)
 	require.Len(t, r.Automations[0].Actions, 2)
-	assert.Equal(t, "wait_translate", r.Automations[0].Actions[0].Type)
+	assert.Equal(t, "run_flow", r.Automations[0].Actions[0].Type)
 	require.NotNil(t, r.Assets)
 	assert.True(t, r.Assets.IsEnabled())
 	require.NotNil(t, r.BrandVoice)
@@ -229,7 +231,7 @@ func TestRecipe_TypeAliasesMatchSchema(t *testing.T) {
 	assert.Equal(t, "pre-push", HookPrePush)
 	assert.Equal(t, "$auto", StreamAuto)
 	assert.Equal(t, "main", StreamMain)
-	assert.Equal(t, "wait_translate", ActionWaitTranslate)
+	assert.Equal(t, "run_flow", ActionRunFlow)
 }
 
 // TestStreamMainIsTheFrameworksDefaultStream holds the two spellings of the

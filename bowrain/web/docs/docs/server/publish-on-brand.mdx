@@ -59,9 +59,8 @@ workspace shares these:
 
 To start, run a [context scan](/server/context-scan) over material you already
 have: pasted copy, public web pages or uploaded documents. It drafts a voice and
-suggests terms. You edit the draft, and nothing applies until you approve it. You can also add concepts
-directly in the terms explorer, or import an existing terms list from CSV or
-JSON.
+suggests terms. You edit the draft, and nothing applies until you approve it. You can also
+[import a terms list](/server/terminology#adding-concepts) you already have.
 
 A short profile is enough to continue. Further rules come from the fixes
 reviewers make to real output.
@@ -69,9 +68,9 @@ reviewers make to real output.
 ## 2. Connect the system that stores your content {#2-connect-the-system-that-stores-your-content}
 
 Create a project with your source language and any target languages you want
-(see [First login](/server/getting-started)), then open the project's
-**Connectors** view from the project sidebar. Connectors are shared across the
-workspace; fetching and publishing act on the project you are in.
+(see [First login](/server/getting-started)), then open **Connectors** in
+**Settings**. Connectors are shared across the workspace; fetching and publishing
+act on the project you have picked.
 
 Click **Add connector**, pick the system, and fill in its credentials. They
 are write-only: the server uses them to sync, and the interface never displays
@@ -107,15 +106,15 @@ Content fetched from a connector is ordinary project content, and
 4. checks everything it produced;
 5. **sets aside for review** the items that need a person's decision.
 
-Start a run from the project's **Runs** view with **Run now**. The run's
-progress, pass count and per-locale summary appear in the same view. A
+Start a run from the project's **Runs** page with **Run now**. The run's
+progress, pass count and per-locale summary appear on the same page. A
 connector fetch raises no server event, so start a run after a fetch.
 [Automation rules](/server/automation) react to content *pushed* from a
 repository or the CLI.
 
 To control the steps, for example to draft and then run one specific check,
-write a [server-side flow](/server/flows) on the project's **Automations >
-Flows** tab and run it over the project. A flow works the same on content from
+write a [server-side flow](/server/flows) in **Settings**, on the **Flows** tab of
+**Automations**, and run it over the project. A flow works the same on content from
 any connector.
 
 ## 4. Review {#4-review}
@@ -129,14 +128,14 @@ starts the run that delivers the results.
 
 When you keep making the same correction, Bowrain suggests a rule and shows its
 effect. Once someone accepts it, every later draft is checked against it (see
-[Voice and corrections](/server/context-voice)). The per-locale
-[ship state](/server/review#ship-states) on the dashboard shows what can go
-out today.
+[Voice and corrections](/server/context-voice)). In **Content**, **Languages** shows
+the [ship state](/server/review#ship-states) of each language: what can go out
+today.
 
 ## 5. Publish back {#5-publish-back}
 
-Content leaves Bowrain only when you publish it. In the project's
-**Connectors** view, click **Publish** on the connector and confirm. The
+Content leaves Bowrain only when you publish it. Under **Connectors** in
+**Settings**, click **Publish** on the connector and confirm. The
 connector writes the project's stored text back to the matching items in the
 remote system and overwrites what is there.
 

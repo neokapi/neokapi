@@ -345,11 +345,13 @@ func (a *App) checkFileMCP(ctx context.Context, in checkFileInput) (*mcp.CallToo
 		diags = fileDiags
 		// A bilingual file carries its translations, which `kapi check`
 		// checks beside its source.
-		targetDiags, _, terr := a.checkCarriedTranslations(ctx, cmd, in.File, blocks, vocab, opts, nil)
+		carried, terr := a.checkCarriedTranslations(ctx, cmd, in.File, blocks, vocab, opts, nil)
 		if terr != nil {
 			return nil, check.Report{}, terr
 		}
-		diags = append(diags, targetDiags...)
+		for _, t := range carried {
+			diags = append(diags, t.Findings...)
+		}
 		return nil, execution.report(ctx, a, cmd, target, diags), nil
 	}
 	return nil, execution.report(ctx, a, cmd, target, diags), nil

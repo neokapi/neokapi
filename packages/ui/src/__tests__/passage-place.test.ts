@@ -285,7 +285,7 @@ describe("what a reader is told", () => {
       ).map((m) => m.why);
     expect(why("no_copy")).toEqual(["There is no copy of the published page here."]);
     expect(why("no_table")).toEqual([
-      "The copy of the published page here does not show the table.",
+      "The copy of the published page here leaves out how the table is laid out.",
     ]);
     expect(why("no_rendering")).toEqual([]);
   });

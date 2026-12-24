@@ -11,7 +11,6 @@ import {
   FormatVocabularyBadge,
   EntityPopover,
   EntityMarkPopover,
-  VocabularyExplorer,
 } from "@neokapi/editor";
 import {
   InlineCodeLegend,

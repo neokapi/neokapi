@@ -1,4 +1,5 @@
 import type { Passage, PassageAddress, PassageUnit } from "@neokapi/contract-types";
+import { markOf } from "./same";
 
 /** Units as lines: the cells of one table row share theirs, and any other unit has its own. */
 export function linesOf<T>(items: readonly T[], unitOf: (item: T) => PassageUnit): T[][] {
@@ -55,24 +56,26 @@ export function tablesWithoutHeads(passage: Passage): PassageAddress[] {
 /**
  * Puts the headings of a table over the part of it a passage shows. The page is
  * the answer at the address `tablesWithoutHeads` gave, and only its heading
- * rows are taken: the rows between stay out, and the view says so.
+ * rows are taken: the rows between stay out, and the view says so. Headings
+ * that are there already take the marks of the page that they do not have.
  */
 export function addTableHeads(passage: Passage, page: Passage): Passage {
   const have = new Set(passage.units.map((u) => u.ref.block));
   const units = [...passage.units];
-  const added = new Set<string>();
+  const headings = new Set<string>();
   for (const table of new Set(page.units.flatMap((u) => (u.cell ? [u.cell.table] : [])))) {
     const at = units.findIndex((u) => u.cell?.table === table);
     if (at < 0) continue;
     const rows = headRows(page.units, table);
-    const heads = page.units.filter(
-      (u) => u.cell?.table === table && rows.has(u.cell.row) && !have.has(u.ref.block),
-    );
-    units.splice(at, 0, ...heads);
-    for (const u of heads) if (u.ref.block) added.add(u.ref.block);
+    const heads = page.units.filter((u) => u.cell?.table === table && rows.has(u.cell.row));
+    units.splice(at, 0, ...heads.filter((u) => !have.has(u.ref.block)));
+    for (const u of heads) if (u.ref.block) headings.add(u.ref.block);
   }
-  if (added.size === 0) return passage;
-  const marks = page.marks.filter((m) => m.ref.block !== undefined && added.has(m.ref.block));
+  const has = new Set(passage.marks.map(markOf));
+  const marks = page.marks.filter(
+    (m) => m.ref.block !== undefined && headings.has(m.ref.block) && !has.has(markOf(m)),
+  );
+  if (units.length === passage.units.length && marks.length === 0) return passage;
   return { ...passage, units, marks: [...marks, ...passage.marks] };
 }
 

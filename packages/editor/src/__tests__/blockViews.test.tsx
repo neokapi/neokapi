@@ -12,7 +12,6 @@ import {
   FormattedSourceDisplay,
   MarkedSource,
   SourceCellDisplay,
-  VocabularyExplorer,
 } from "../views";
 
 // ---------------------------------------------------------------------------
@@ -351,30 +350,5 @@ describe("EntityMarkPopover", () => {
     });
     await user.click(screen.getByText("Mark Entity"));
     expect(onConfirm).toHaveBeenCalledWith("entity:other", false);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// VocabularyExplorer
-// ---------------------------------------------------------------------------
-
-describe("VocabularyExplorer", () => {
-  async function renderComponent(props: Parameters<typeof VocabularyExplorer>[0] = {}) {
-    return render(<VocabularyExplorer {...props} />);
-  }
-
-  it("renders category groups from the vocabulary registry", async () => {
-    const { container } = await renderComponent();
-    const categoryButtons = container.querySelectorAll("button");
-    expect(categoryButtons.length).toBeGreaterThan(0);
-  });
-
-  it("expands a category when its header is clicked", async () => {
-    const user = userEvent.setup();
-    const { container } = await renderComponent();
-    const firstButton = container.querySelector("button")!;
-    await user.click(firstButton);
-    const chips = container.querySelectorAll("[data-tag-chip]");
-    expect(chips.length).toBeGreaterThan(0);
   });
 });

@@ -1,24 +1,95 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useState } from "react";
-import type { ContentTree } from "@neokapi/ui-primitives/preview";
+import { useMemo, useState } from "react";
 import { ErrorProvider } from "../components/ErrorBanner";
 import { ChecksPanel } from "../components/ChecksPanel";
 import type { CheckRunResult } from "../types/api";
 import type { ChangePort } from "@neokapi/editor";
+import type { PassageUnit, Run } from "@neokapi/contract-types";
 import { MemoryChanges, type MemoryBlock } from "./memoryChanges";
+import { memoryPassages, memoryUnit, placeAt, type MemoryDocument } from "./memoryPassages";
 
-/** The checked file's blocks as the change service reads them. */
-const CHECKED_BLOCKS: MemoryBlock[] = [
+const STRINGS = "src/locales/en.json";
+const GUIDE = "docs/guide/credits.md";
+
+const variable = (id: string, name: string): Run => ({
+  ph: { id, type: "code:variable", data: `{${name}}`, equiv: name },
+});
+const german = (runs: Run[]): PassageUnit["edition"] => ({
+  rev: `r:${JSON.stringify(runs)}`,
+  runs,
+  status: "translated",
+  waiting: true,
+});
+
+const UTILIZE = "Please utilize the dashboard to review your credits.";
+const RESET: Run[] = [
+  { text: "Your credits reset on " },
+  variable("1", "date"),
+  { text: ". Leverage them before then." },
+];
+
+/** The checked files, as the Passage binding reads them. */
+const DOCUMENTS: MemoryDocument[] = [
   {
-    doc: "src/locales/en.json",
-    block: "blk-2",
-    text: "Please utilize the dashboard to review your credits.",
+    doc: GUIDE,
+    title: "Credits",
+    format: "markdown",
+    section: "When credits reset",
+    units: [
+      memoryUnit(GUIDE, "h1", "heading", "When credits reset", { level: 2 }),
+      memoryUnit(
+        GUIDE,
+        "p1",
+        "paragraph",
+        "Each plan comes with a number of credits for the month. A translation or a check by a model uses some of them.",
+      ),
+      memoryUnit(GUIDE, "blk-3", "paragraph", RESET),
+      memoryUnit(GUIDE, "l1", "list_item", "Credits you have bought stay until you use them."),
+      memoryUnit(GUIDE, "l2", "list_item", "Credits from your plan do not carry over."),
+      memoryUnit(
+        GUIDE,
+        "blk-5",
+        "paragraph",
+        "Kindly proceed to the billing area at your earliest convenience.",
+      ),
+    ],
   },
   {
-    doc: "src/locales/en.json",
+    doc: STRINGS,
+    title: "en.json",
+    format: "json",
+    units: [
+      memoryUnit(STRINGS, "home.title", "text", "Overview", {
+        name: "home.title",
+        edition: german([{ text: "Übersicht" }]),
+      }),
+      memoryUnit(STRINGS, "blk-1", "text", "Welcome to Acme Cloud, where your team ships faster.", {
+        name: "home.welcome",
+        edition: german([{ text: "Willkommen bei Acme Wolke, wo Ihr Team schneller liefert." }]),
+      }),
+      memoryUnit(STRINGS, "blk-2", "text", UTILIZE, {
+        name: "home.credits",
+        edition: german([{ text: "Bitte nutzen Sie das Dashboard, um Ihr Guthaben zu prüfen." }]),
+      }),
+      memoryUnit(
+        STRINGS,
+        "blk-4",
+        "text",
+        [{ text: "You have " }, variable("1", "count"), { text: " new messages" }],
+        { name: "home.messages", edition: german([{ text: "Sie haben neue Nachrichten" }]) },
+      ),
+    ],
+  },
+];
+
+/** The blocks with a fix, as the change service reads them. */
+const CHECKED_BLOCKS: MemoryBlock[] = [
+  { doc: STRINGS, block: "blk-2", text: UTILIZE },
+  {
+    doc: GUIDE,
     block: "blk-3",
-    text: 'Your credits reset on <x id="date/"/>leverage them before then.',
-    codes: { "date/": { kind: "placeholder", type: "var", equiv: "date" } },
+    text: 'Your credits reset on <x id="1/"/>. Leverage them before then.',
+    codes: { "1/": { kind: "placeholder", type: "code:variable", equiv: "date" } },
   },
 ];
 const READER = new MemoryChanges(CHECKED_BLOCKS);
@@ -28,7 +99,7 @@ function fixFor(block: string, start: number, end: number, run: number, text: st
   const b = CHECKED_BLOCKS.find((x) => x.block === block)!;
   return JSON.stringify({
     op: "replace_text",
-    at: { doc: "src/locales/en.json", block },
+    at: { doc: b.doc, block },
     if_match: READER.rev(b),
     edits: [{ range: { start: { run, offset: start }, end: { run, offset: end } }, text }],
   });
@@ -78,10 +149,46 @@ const FAILING: CheckRunResult = {
   score: 58,
   files: [
     {
-      path: "src/locales/en.json",
+      path: GUIDE,
+      findings: [
+        {
+          category: "vocabulary",
+          rule: "terms.vocabulary",
+          fails: false,
+          message: 'Forbidden term "Leverage" found',
+          suggestion: 'Use "use" instead',
+          original_text: "Leverage",
+          replacement: "Use",
+          point: "support/docs",
+          block_id: "blk-3",
+          field: "source",
+          locale: "en",
+          fix: fixFor("blk-3", 2, 10, 2, "Use"),
+          position: { kind: "range", start: { run: 2, offset: 2 }, end: { run: 2, offset: 10 } },
+          source_runs: RESET,
+          ...placeAt(DOCUMENTS, { doc: GUIDE, block: "blk-3", words: "Leverage", occurrence: 1 }),
+        },
+        {
+          category: "register",
+          rule: "voice.register",
+          fails: false,
+          message: "Tone reads more formal than the brand's casual register",
+          block_id: "blk-5",
+          field: "source",
+          locale: "en",
+          source_runs: [
+            { text: "Kindly proceed to the billing area at your earliest convenience." },
+          ],
+          ...placeAt(DOCUMENTS, { doc: GUIDE, block: "blk-5" }),
+        },
+      ],
+    },
+    {
+      path: STRINGS,
       findings: [
         {
           category: "do-not-translate",
+          rule: "terms.do-not-translate",
           fails: true,
           message:
             'Do-not-translate term "Acme Cloud" is missing from the de target: it appears to have been translated or altered',
@@ -93,9 +200,11 @@ const FAILING: CheckRunResult = {
           position: { kind: "range", start: { run: 0, offset: 11 }, end: { run: 0, offset: 21 } },
           source_runs: [{ text: "Welcome to Acme Cloud, where your team ships faster." }],
           target_runs: [{ text: "Willkommen bei Acme Wolke, wo Ihr Team schneller liefert." }],
+          ...placeAt(DOCUMENTS, { doc: STRINGS, block: "blk-1", edition: "de" }),
         },
         {
           category: "vocabulary",
+          rule: "terms.vocabulary",
           fails: true,
           message: 'Forbidden term "utilize" found',
           suggestion: 'Use "use" instead',
@@ -106,11 +215,14 @@ const FAILING: CheckRunResult = {
           locale: "en",
           fix: fixFor("blk-2", 7, 14, 0, "use"),
           position: { kind: "range", start: { run: 0, offset: 7 }, end: { run: 0, offset: 14 } },
-          source_runs: [{ text: "Please utilize the dashboard to review your credits." }],
+          source_runs: [{ text: UTILIZE }],
+          ...placeAt(DOCUMENTS, { doc: STRINGS, block: "blk-2", words: "utilize", occurrence: 1 }),
         },
         {
           category: "vocabulary",
+          rule: "terms.vocabulary",
           fails: false,
+          suggested: true,
           message: 'Prefer "overview" to "dashboard" in product copy',
           suggestion: 'Use "overview" instead',
           original_text: "dashboard",
@@ -120,114 +232,56 @@ const FAILING: CheckRunResult = {
           locale: "en",
           fix: fixFor("blk-2", 19, 28, 0, "overview"),
           position: { kind: "range", start: { run: 0, offset: 19 }, end: { run: 0, offset: 28 } },
-          source_runs: [{ text: "Please utilize the dashboard to review your credits." }],
+          source_runs: [{ text: UTILIZE }],
+          ...placeAt(DOCUMENTS, {
+            doc: STRINGS,
+            block: "blk-2",
+            words: "dashboard",
+            occurrence: 1,
+          }),
         },
-        {
-          category: "vocabulary",
-          fails: false,
-          message: 'Forbidden term "leverage" found',
-          suggestion: 'Use "use" instead',
-          original_text: "leverage",
-          replacement: "use",
-          block_id: "blk-3",
-          field: "source",
-          locale: "en",
-          fix: fixFor("blk-3", 0, 8, 2, "use"),
-          position: { kind: "range", start: { run: 2, offset: 0 }, end: { run: 2, offset: 8 } },
-          source_runs: [
-            { text: "Your credits reset on " },
-            { ph: { id: "date", type: "var", data: "{date}", equiv: "date" } },
-            { text: "leverage them before then." },
-          ],
-        },
-      ],
-    },
-    {
-      path: "src/locales/de.json",
-      findings: [
         {
           category: "placeholder",
+          rule: "placeholder.missing",
           fails: true,
           message: "Placeholder {count} is missing from the de target",
           original_text: "{count}",
           block_id: "blk-4",
           field: "target",
           locale: "de",
-          source_runs: [
-            { text: "You have " },
-            { ph: { id: "count", type: "var", data: "{count}", equiv: "count" } },
-            { text: " new messages" },
-          ],
           target_runs: [{ text: "Sie haben neue Nachrichten" }],
+          ...placeAt(DOCUMENTS, { doc: STRINGS, block: "blk-4", edition: "de" }),
         },
+      ],
+    },
+    {
+      path: "src/billing/reset.go",
+      findings: [
         {
-          category: "register",
+          category: "hygiene",
+          rule: "hygiene.doubled-word",
           fails: false,
-          message: "Tone reads more formal than the brand's casual register",
-          block_id: "blk-5",
+          message: 'Content contains a doubled word: "the"',
+          original_text: "the the",
+          block_id: "func/NextReset",
           field: "source",
           locale: "en",
+          lines: { first: 41, last: 42 },
+          position: { kind: "range", start: { run: 0, offset: 25 }, end: { run: 0, offset: 32 } },
           source_runs: [
-            { text: "Kindly proceed to the billing area at your earliest convenience." },
+            { text: "NextReset is the date of the the next reset, in the time zone of the team." },
           ],
         },
       ],
     },
   ],
 };
+const PASSAGES = memoryPassages(DOCUMENTS, FAILING);
 
-/**
- * The checked file as InspectFileAnnotated returns it, so a finding can be
- * opened in its document without a backend. The blocks are named by the
- * reader's key path, which is how the preview addresses a unit; the findings
- * name them by id.
- */
-const CHECKED_FILE: ContentTree = {
-  format: "json",
-  root: [
-    {
-      kind: "block",
-      id: "blk-1",
-      name: "home.welcome",
-      type: "text",
-      translatable: true,
-      sourceLocale: "en",
-      source: [{ text: "Welcome to Acme Cloud, where your team ships faster." }],
-      targets: { de: [{ text: "Willkommen bei Acme Wolke, wo Ihr Team schneller liefert." }] },
-    },
-    {
-      kind: "block",
-      id: "blk-2",
-      name: "home.credits",
-      type: "text",
-      translatable: true,
-      sourceLocale: "en",
-      source: [{ text: "Please utilize the dashboard to review your credits." }],
-      targets: { de: [{ text: "Bitte nutzen Sie das Dashboard, um Ihr Guthaben zu prüfen." }] },
-    },
-    {
-      kind: "block",
-      id: "blk-3",
-      name: "home.reset",
-      type: "text",
-      translatable: true,
-      sourceLocale: "en",
-      source: [
-        { text: "Your credits reset on " },
-        { ph: { id: "date", type: "var", data: "{date}", equiv: "date" } },
-        { text: "leverage them before then." },
-      ],
-      targets: {
-        de: [
-          { text: "Ihr Guthaben wird am " },
-          { ph: { id: "date", type: "var", data: "{date}", equiv: "date" } },
-          { text: " zurückgesetzt." },
-        ],
-      },
-    },
-  ],
-  stats: { layers: 0, groups: 0, blocks: 3, data: 0, media: 0, runs: 8 },
-};
+/** Selects the finding at an index of the list. */
+async function choose(canvas: HTMLElement, index: number) {
+  canvas.querySelectorAll<HTMLElement>('[data-testid="finding-row"]')[index]?.click();
+}
 
 const meta: Meta<typeof ChecksPanel> = {
   title: "Pages/ChecksPanel",
@@ -246,7 +300,7 @@ const meta: Meta<typeof ChecksPanel> = {
     docs: {
       description: {
         component:
-          "Runs content checks (do-not-translate, placeholder integrity, brand vocabulary) over a project's files like tests over code, grouped by file and check outcome, with a one-click fix for findings that carry a safe structured replacement.",
+          "Runs content checks (do-not-translate, placeholder integrity, brand vocabulary) over a project's files like tests over code. The findings are a list by file, and the one selected is read in its document, with a one-click fix where it carries a safe structured replacement.",
       },
     },
   },
@@ -269,17 +323,54 @@ export const PassingWithWarnings: Story = {
 };
 
 /**
- * A failing run with mixed severities and a couple of fixable findings. Each
- * card reads its finding in the text it was raised on with the span marked; a
- * finding about the translation reads the target first and the source beneath
- * it with the words underlined, and one block carries two findings.
+ * A failing run over a guide, a string catalog and a source file. The first
+ * finding is read in its section, with the words marked.
  */
 export const Failing: Story = {
-  args: { tabID: "story", result: FAILING, previewTree: CHECKED_FILE },
+  args: { tabID: "story", result: FAILING, passages: PASSAGES },
 };
 export const FailingDark: Story = {
   args: Failing.args,
   globals: { theme: "dark" },
+};
+
+/** A finding on a translation: the whole translation is marked, beside its source. */
+export const OnATranslation: Story = {
+  args: Failing.args,
+  play: ({ canvasElement }) => choose(canvasElement, 2),
+};
+
+/** A finding on a comment in code has no place in a document's text, so its lines are named. */
+export const OnAComment: Story = {
+  args: Failing.args,
+  play: ({ canvasElement }) => choose(canvasElement, 6),
+};
+
+/** The text was edited after the run: the finding stays, and the place says so. */
+export const ChangedSince: Story = {
+  args: {
+    ...Failing.args,
+    passages: memoryPassages(
+      DOCUMENTS.map((d) => ({
+        ...d,
+        units: d.units.map((u) =>
+          u.ref.block === "blk-3"
+            ? memoryUnit(d.doc, "blk-3", u.role, "Your credits reset on the first of the month.")
+            : u,
+        ),
+      })),
+    ),
+  },
+};
+
+/** The block was deleted after the run. */
+export const Gone: Story = {
+  args: {
+    ...Failing.args,
+    passages: memoryPassages(
+      DOCUMENTS.map((d) => ({ ...d, units: d.units.filter((u) => u.ref.block !== "blk-3") })),
+    ),
+  },
 };
 
 /** A run with nothing in scope: it did not run, and never reads as passing. */
@@ -333,7 +424,8 @@ export const InteractiveFix: StoryObj<typeof ChecksPanel> = {
           },
         };
       });
-      return <ChecksPanel tabID="story" result={result} changes={changes} />;
+      const passages = useMemo(() => memoryPassages(DOCUMENTS, result), [result]);
+      return <ChecksPanel tabID="story" result={result} changes={changes} passages={passages} />;
     }
     return <Wrapper />;
   },
@@ -345,9 +437,11 @@ export const InteractiveFix: StoryObj<typeof ChecksPanel> = {
  */
 export const StaleFix: Story = {
   name: "Fix: changed since the check",
+  play: ({ canvasElement }) => choose(canvasElement, 3),
   args: {
     tabID: "story",
     result: FAILING,
+    passages: PASSAGES,
     changes: (() => {
       const memory = new MemoryChanges(CHECKED_BLOCKS);
       memory.touch(
@@ -367,9 +461,11 @@ export const StaleFix: Story = {
  */
 export const StaleFixOverFormatting: Story = {
   name: "Fix: words now span formatting",
+  play: ({ canvasElement }) => choose(canvasElement, 3),
   args: {
     tabID: "story",
     result: FAILING,
+    passages: PASSAGES,
     changes: (() => {
       const memory = new MemoryChanges(CHECKED_BLOCKS);
       memory.touch(

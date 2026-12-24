@@ -14,7 +14,9 @@ import (
 	"github.com/neokapi/neokapi/bowrain/testutil/sqlitetest"
 	"github.com/neokapi/neokapi/core/formats"
 	"github.com/neokapi/neokapi/core/model"
+	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/registry"
+	"github.com/neokapi/neokapi/core/venue"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -251,4 +253,29 @@ func TestSourceMutationGate_ConnectedCollectionBlocksUploadAndRollsUpHybrid(t *t
 	}
 	assert.Equal(t, collectionOriginManaged, origins["default"])
 	assert.Equal(t, collectionOriginConnected, origins["cms"])
+}
+
+// A voice bound to a collection is stored beside its connector settings. It
+// must not turn a collection people upload to into a read-only one.
+func TestCollectionConnected(t *testing.T) {
+	uploaded := func(config map[string]string) *platstore.Collection {
+		return &platstore.Collection{Kind: platstore.CollectionUploaded, ConnectorConfig: config}
+	}
+	recipe := uploaded(nil)
+	recipe.Owner = venue.ContextOwnerRecipe
+	for name, tc := range map[string]struct {
+		coll *platstore.Collection
+		want bool
+	}{
+		"no collection":      {nil, false},
+		"uploaded":           {uploaded(nil), false},
+		"with a voice":       {uploaded(map[string]string{coreprofile.PropertyProfileID: "house"}), false},
+		"voice left inherit": {uploaded(map[string]string{coreprofile.PropertyProfileID: ""}), false},
+		"with a channel":     {uploaded(map[string]string{coreprofile.PropertyChannel: "web"}), false},
+		"with a connector":   {uploaded(map[string]string{"base_url": "https://example.com"}), true},
+		"owned by a recipe":  {recipe, true},
+		"connected":          {&platstore.Collection{Kind: platstore.CollectionConnected}, true},
+	} {
+		assert.Equal(t, tc.want, collectionConnected(tc.coll), name)
+	}
 }

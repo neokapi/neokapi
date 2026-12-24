@@ -10,8 +10,6 @@ export { default as FilePreview } from "./FilePreview";
 export type { FilePreviewProps, FilePreviewSides, FilePreviewView } from "./FilePreview";
 export { default as FormatPreview } from "./FormatPreview";
 export type { BlockAttrs, FormatPreviewProps, PreviewSide } from "./FormatPreview";
-export { default as FileBrowser } from "./FileBrowser";
-export type { FileBrowserProps, BrowserFile } from "./FileBrowser";
 export { default as BlockInspector } from "./BlockInspector";
 export type { BlockInspectorProps } from "./BlockInspector";
 export { default as StructureView } from "./StructureView";

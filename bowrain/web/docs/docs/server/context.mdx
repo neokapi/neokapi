@@ -14,13 +14,16 @@ import { PhaseFlow, SwimlaneDiagram } from "@neokapi/docs-shared";
 terms, where each one applies, and who decided it. Before a change takes
 effect, it shows you what that change does to the content you already have.
 
-| Section | What you do there |
+| Page | What you do there |
 | --- | --- |
-| [Profiles](#profiles) | See which voice and terms apply to each part of your content |
-| [Concepts](#concepts) | Read and edit the terms, in every language |
-| Voice | Edit [the voice, and decide on the rules your corrections suggest](/server/context-voice) |
-| [Changes](#changes) | Approve or reject a change that needs a second person |
-| [Dashboard](#the-dashboard-and-the-decision-inbox) and Activity | See what needs a decision, and what was decided |
+| Explore | See your content, its terms and its rules on a map |
+| [Terms](#concepts) | Read and edit the terms, in every language |
+| [Rules](/server/project-overview#rules) | See a project's rules, and who kept each one |
+| Voice | Edit [the voice](/server/context-voice). See [where it applies](#profiles), and [how closely your content keeps to it](#the-dashboard-and-the-decision-inbox) |
+| [Content memory](/server/translation-memory) | Search and correct the approved wording |
+
+What waits for a decision is in [Review](/server/review). A [change](#changes) that
+needs a second person is there too.
 
 To get a first draft from content you already have, run a
 [context scan](/server/context-scan).
@@ -33,11 +36,12 @@ To get a first draft from content you already have, run a
   outdated="wording"
 />
 
-## Profiles {#profiles}
+## Where it applies {#profiles}
 
-**Profiles** has one card for each part of your content that is written its own
-way: a brand, a product, a channel, a market. The card for content that belongs
-to none of these is labelled **Brand**, and applies to the whole workspace.
+Open **Voice**, then select **Where it applies**. The page has one card for each
+part of your content that is written its own way: a brand, a product, a channel, a
+market. The card for content that belongs to none of these is labelled **Brand**,
+and applies to the whole workspace.
 
 A card shows the voice profile and terms that apply there, the latest check
 results, what waits for review, and who looks after it. Open it to see the
@@ -75,14 +79,14 @@ Two projects may call the same channel by different names. Bowrain points out
 likely pairs. Answer **One channel** or **Two channels**, and it does not ask
 about that pair again. Your recipes keep the names they have.
 
-## Concepts {#concepts}
+## Terms {#concepts}
 
 A **concept** is one meaning. It groups the words for that meaning in every
 language, with a definition, and each word has its own status. You can forbid an
 old name and keep the new one on the same concept. See
 [Review a term in each language](/server/terminology#review-a-term).
 
-**Concepts** is a list beside a detail pane. Search it, or narrow it by term
+**Terms** is a list of concepts beside a detail pane. Search it, or narrow it by term
 status or market. Select a concept to see:
 
 - its **terms** in each language with their status, and what to write instead of
@@ -158,12 +162,12 @@ it becomes a rule. See [Voice and corrections](/server/context-voice).
 ## Changes {#changes}
 
 Some decisions reach a lot of content at once, such as forbidding a term. Bowrain
-holds these for a second person. **Changes** lists them by status, and nothing
-takes effect until the change is merged.
+holds these for a second person. In **Review**, **Changes** lists them by status,
+and nothing takes effect until the change is merged.
 
 | It comes from | How |
 | --- | --- |
-| **Concepts** | You make an edit that needs review and choose **Send for review** |
+| **Terms** | You make an edit that needs review and choose **Send for review** |
 | [Review](/server/review#correct-the-context-from-the-session) | Someone marks a word in the source as preferred or forbidden |
 | A repository | `kapi push` sends the edit and prints a link to it |
 
@@ -214,10 +218,10 @@ Answering a question in a project's [term review](/server/terminology#review-a-t
 is already a review, so it needs no second step. The workspace's policy can still
 prevent you from approving wording you wrote yourself.
 
-## The dashboard {#the-dashboard-and-the-decision-inbox}
+## How closely your content keeps to its voice {#the-dashboard-and-the-decision-inbox}
 
-The **Dashboard** counts your projects, concepts, suggested rules, voice profiles
-and open changes, and what needs you.
+Open **Voice**, then select **Compliance**. The page counts your projects, terms,
+suggestions, voice profiles and open changes, and what needs you.
 
 **What's new** lists what needs a decision first: a change that waits, with who
 asked, for how long and its effect, and a voice profile whose corrections suggest
@@ -226,9 +230,9 @@ rules. Each row has a button that opens the decision.
 Below it, each project has one row: its voice profile, its latest score against
 the bar you set, the trend, and when it was last checked.
 
-**Activity** is the record of everyone's work on the context. It groups what one
-person did in one go, with the time and each step. Narrow it to changes, concepts,
-evidence or comments, and select a step to open what it touched.
+**Activity** on that page opens the record of everyone's work on the context. It
+groups what one person did in one go, with the time and each step. Narrow it to
+changes, concepts, evidence or comments, and select a step to open what it touched.
 
 ## In the desktop app, a repository and an agent {#the-hub-in-the-desktop-app-ci-and-assistants}
 

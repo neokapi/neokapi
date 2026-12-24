@@ -11,4 +11,3 @@ export { PlaceholderText } from "./PlaceholderText";
 export type { PlaceholderTextProps } from "./PlaceholderText";
 export { SourceCellDisplay } from "./SourceCellDisplay";
 export { VisualEditorToolbar } from "./VisualEditorToolbar";
-export { VocabularyExplorer } from "./VocabularyExplorer";

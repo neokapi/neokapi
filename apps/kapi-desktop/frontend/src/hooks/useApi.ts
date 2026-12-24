@@ -186,6 +186,9 @@ export const api = {
   applyChanges: (tabID: string, changeSet: string) => call<string>("Apply", tabID, changeSet),
   describeFormat: (tabID: string, request: string) => call<string>("Describe", tabID, request),
   blockHistory: (tabID: string, request: string) => call<string>("History", tabID, request),
+  // A place in its document (kapi.passage/v1), as JSON both ways;
+  // src/lib/passages.ts parses it.
+  passage: (tabID: string, request: string) => call<string>("Passage", tabID, request),
   // The conflicts kapi status lists, with both wordings; a decision is a
   // change set sent through applyChanges, and a translation whose file holds
   // the decided wording has the workspace's copy released.

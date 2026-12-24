@@ -9,6 +9,8 @@ import (
 	"github.com/labstack/echo/v5"
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	coreprofile "github.com/neokapi/neokapi/core/profile"
+	"github.com/neokapi/neokapi/core/venue"
 )
 
 // Project type and collection origin determine who owns source content and
@@ -43,15 +45,33 @@ var sourceConnectorTypes = map[string]bool{
 	"file":  true,
 }
 
+// collectionSettings are the connector_config keys that hold a setting of the
+// collection itself: its voice, its channel, and what a recipe declares. They
+// say nothing about where the content comes from.
+var collectionSettings = map[string]bool{
+	coreprofile.PropertyProfileID:    true,
+	coreprofile.PropertyChannel:      true,
+	store.CollectionConfigSourceOnly: true,
+	store.CollectionConfigPriority:   true,
+}
+
 // collectionConnected reports a collection's own connector-sourced signal
-// (signal #2): a connected-kind collection or one carrying a connector_config —
-// the CMS-collection case. The project-level source-connector signal (#1) is
-// applied on top by the caller.
+// (signal #2): a connected-kind collection, one a recipe owns, or one carrying
+// connector settings (the CMS-collection case). The project-level
+// source-connector signal (#1) is applied on top by the caller.
 func collectionConnected(coll *store.Collection) bool {
 	if coll == nil {
 		return false
 	}
-	return coll.Kind == store.CollectionConnected || len(coll.ConnectorConfig) > 0
+	if coll.Kind == store.CollectionConnected || venue.IsRecipeOwned(coll.Owner) {
+		return true
+	}
+	for key := range coll.ConnectorConfig {
+		if !collectionSettings[key] {
+			return true
+		}
+	}
+	return false
 }
 
 // projectSourceConnector returns the first source connector (forge/git/file)

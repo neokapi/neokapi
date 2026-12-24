@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { isBannedStatus, isGovernedRelation, primaryName, relationLabel } from "../concept-meta";
+import { isBannedStatus, primaryName } from "../concept-meta";
 import type { ConceptSummary } from "../types";
 
 const summary = (terms: ConceptSummary["terms"], domain?: string): ConceptSummary => ({
@@ -115,19 +115,10 @@ describe("primaryName", () => {
   });
 });
 
-describe("status & relation predicates", () => {
+describe("isBannedStatus", () => {
   it("treats forbidden and deprecated as banned", () => {
     expect(isBannedStatus("forbidden")).toBe(true);
     expect(isBannedStatus("deprecated")).toBe(true);
     expect(isBannedStatus("preferred")).toBe(false);
-  });
-
-  it("marks REPLACED_BY as governed", () => {
-    expect(isGovernedRelation("REPLACED_BY")).toBe(true);
-    expect(isGovernedRelation("RELATED")).toBe(false);
-  });
-
-  it("labels relations for reading", () => {
-    expect(relationLabel("USE_INSTEAD")).toBe("use instead");
   });
 });

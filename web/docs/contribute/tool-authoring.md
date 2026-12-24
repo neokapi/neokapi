@@ -201,7 +201,7 @@ func toolSchema(cfg any, id, displayName, category string) *schema.ComponentSche
 Once registered with a schema:
 
 - `kapi tools` shows the tool with its description and category
-- The web UI renders a dynamic configuration form (via `FilterConfigEditor` / `SchemaConfigEditor`)
+- The web UI renders a dynamic configuration form (via `SchemaForm`)
 - The CLI can validate tool config before execution
 - `reg.Schema("my-tool")` returns the schema for programmatic access
 
