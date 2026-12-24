@@ -24,10 +24,10 @@ func digestOf(t *testing.T, concepts ...termtypes.Concept) string {
 	for _, c := range concepts {
 		require.NoError(t, tb.AddConcept(t.Context(), c))
 	}
-	_, fp, err := readTermSnapshot(t.Context(), tb)
+	snap, err := readTermSnapshot(t.Context(), tb)
 	require.NoError(t, err)
-	require.NotEmpty(t, fp, "a snapshot holding concepts digests to something")
-	return fp
+	require.NotEmpty(t, snap.fp, "a snapshot holding concepts digests to something")
+	return snap.fp
 }
 
 // kapiConcept is one product name, with the do-not-translate flag under test.

@@ -1,7 +1,6 @@
 package server
 
 import (
-	"sync"
 	"time"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
@@ -11,9 +10,8 @@ import (
 const (
 	// maxKeptSources is how many bytes of source text a server keeps in all.
 	maxKeptSources = 32 << 20
-	// maxKeptSource is how many of them one stream may take, so the largest
-	// project leaves room for others. The texts of a larger one are read for
-	// each count.
+	// maxKeptSource is how many of them one stream may take. The texts of a
+	// larger one are read for each count.
 	maxKeptSource = maxKeptSources / 4
 	// keptSourceFor is how long the texts of a stream nobody counts over stay.
 	keptSourceFor = 10 * time.Minute
@@ -42,71 +40,16 @@ type keptSource struct {
 // that says whether the texts are still the stream's. Its zero value is ready
 // to use.
 type keptSources struct {
-	mu   sync.Mutex
-	sets map[sourceStream]*keptSet
-	size int
-}
-
-type keptSet struct {
-	*keptSource
-	size int
-	used time.Time
-	end  *time.Timer
+	kept[sourceStream, *keptSource]
 }
 
 // of is what is kept of stream, or nil.
 func (k *keptSources) of(stream sourceStream) *keptSource {
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	set := k.sets[stream]
-	if set == nil {
-		return nil
-	}
-	set.used = time.Now()
-	set.end.Reset(keptSourceFor)
-	return set.keptSource
+	source, _ := k.kept.of(stream)
+	return source
 }
 
-// keep keeps source as what there is of stream, in the place of what is kept
-// longest without use when there is no room.
+// keep keeps source as what there is of stream.
 func (k *keptSources) keep(stream sourceStream, source *keptSource) {
-	size := source.source.Size()
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	k.drop(stream)
-	if size > maxKeptSource {
-		return
-	}
-	for k.size+size > maxKeptSources {
-		var oldest sourceStream
-		var used time.Time
-		for s, set := range k.sets {
-			if used.IsZero() || set.used.Before(used) {
-				oldest, used = s, set.used
-			}
-		}
-		k.drop(oldest)
-	}
-	if k.sets == nil {
-		k.sets = map[sourceStream]*keptSet{}
-	}
-	set := &keptSet{keptSource: source, size: size, used: time.Now()}
-	set.end = time.AfterFunc(keptSourceFor, func() {
-		k.mu.Lock()
-		defer k.mu.Unlock()
-		// It may have been used, or replaced, while this waited for the lock.
-		if k.sets[stream] == set && time.Since(set.used) >= keptSourceFor {
-			k.drop(stream)
-		}
-	})
-	k.sets[stream], k.size = set, k.size+size
-}
-
-// drop forgets what is kept of stream. The caller holds the lock.
-func (k *keptSources) drop(stream sourceStream) {
-	if set := k.sets[stream]; set != nil {
-		set.end.Stop()
-		delete(k.sets, stream)
-		k.size -= set.size
-	}
+	k.keepWithin(keptLimits{all: maxKeptSources, one: maxKeptSource, unused: keptSourceFor}, stream, source, source.source.Size())
 }

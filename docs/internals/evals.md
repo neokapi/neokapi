@@ -1629,5 +1629,5 @@ so a call while nobody writes the terms costs 0.36 ms
 (`TestTermSnapshotCache_ReadsPostgresTermsOncePerRevision` logs both). The
 migration that adds the revision gives every workspace already holding terms a
 first one, so a deployed server keeps their snapshots from the first call. A
-server keeps snapshots for at most 32 workspaces and drops the one used least
-recently.
+server keeps one snapshot per project, within a limit in bytes, and drops the one
+used least recently.

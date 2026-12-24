@@ -25,11 +25,9 @@ func deriveShipStates(ctx context.Context, cs platstore.ContentStore, projectID,
 
 // testTermGate is a gate over a terms snapshot, with English originals and no
 // voice in force.
-func testTermGate(t *testing.T, tb terms.Terminology, termsFP string) *termGate {
+func testTermGate(t *testing.T, tb *terms.InMemoryStore, termsFP string) *termGate {
 	t.Helper()
-	g, err := newTermGate(t.Context(), "en", tb, termsFP)
-	require.NoError(t, err)
-	return g
+	return newTermGate("en", termSnapshot{terms: tb, fp: termsFP})
 }
 
 // testGate resolves the gate of a project's main stream for the languages

@@ -91,8 +91,8 @@ type Server struct {
 	// recheckQueue lets one review recheck answer for a burst of concept
 	// events (review_recheck_queue.go). Set by subscribeReviewRecheck.
 	recheckQueue *recheckQueue
-	// termSnapshots keeps each workspace's terms snapshot under the revision
-	// it was read at (termSnapshotCache).
+	// termSnapshots keeps the terms of the projects checked lately, each under
+	// the revision it was read at.
 	termSnapshots termSnapshotCache
 	// sourceReads runs the reads that count what a suggestion changes.
 	sourceReads sharedReads[*keptSource]

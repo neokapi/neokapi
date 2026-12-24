@@ -173,7 +173,7 @@ func TestReviewContext_HeldTermsServeWhoMaySeeTheProject(t *testing.T) {
 	refused("member", "syndicate")
 	seen("owner", "handbook", "syndicate")
 	seen("member", "handbook", "syndicate")
-	assert.Len(t, srv.termSnapshots.byWS, 2, "the terms of both projects are held")
+	assert.Len(t, srv.termSnapshots.kept.sets, 2, "the terms of both projects are held")
 
 	require.NoError(t, srv.AuthStore.CreateDenyRule(ctx, &platauth.DenyRule{
 		WorkspaceID: env.wsID, ProjectID: env.pid, SubjectType: platauth.DenySubjectUser,
