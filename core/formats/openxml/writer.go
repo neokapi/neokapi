@@ -1606,7 +1606,7 @@ func (w *Writer) writeFromSkeleton(origZR *zip.Reader, zw *zip.Writer,
 			}
 			data := postWML(f.Name, stripWMLRevisionElementsCached(f.Name, source))
 			if bytes.Equal(data, source) {
-				if err := zw.Copy(f); err != nil {
+				if err := safeio.CopyEntry(zw, f); err != nil {
 					return err
 				}
 				continue
@@ -1622,7 +1622,7 @@ func (w *Writer) writeFromSkeleton(origZR *zip.Reader, zw *zip.Writer,
 			}
 		} else {
 			// Copy unchanged: use raw copy to preserve CRC/data descriptors
-			if err := zw.Copy(f); err != nil {
+			if err := safeio.CopyEntry(zw, f); err != nil {
 				return err
 			}
 		}

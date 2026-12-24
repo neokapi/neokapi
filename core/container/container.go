@@ -457,7 +457,7 @@ func transformZip(src io.ReaderAt, size int64, out io.Writer, proc EntryProcesso
 	guard := safeio.DefaultZipLimits.NewGuard()
 	for _, f := range zr.File {
 		if f.FileInfo().IsDir() {
-			if err := zw.Copy(f); err != nil {
+			if err := safeio.CopyEntry(zw, f); err != nil {
 				return fmt.Errorf("container: copying %s: %w", f.Name, err)
 			}
 			continue
@@ -496,7 +496,7 @@ func transformZip(src io.ReaderAt, size int64, out io.Writer, proc EntryProcesso
 			}
 		default:
 			// Untouched: raw-copy preserves the exact compressed bytes + metadata.
-			if err := zw.Copy(f); err != nil {
+			if err := safeio.CopyEntry(zw, f); err != nil {
 				return fmt.Errorf("container: copying %s: %w", f.Name, err)
 			}
 		}

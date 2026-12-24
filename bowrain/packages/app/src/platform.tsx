@@ -93,7 +93,7 @@ export interface PlatformAdapter {
   signOut?(): Promise<void>;
   /**
    * Watch a project for backend content-change events (desktop only). The web
-   * shell reads freshness from a same-origin SSE EventSource; the desktop cannot
+   * shell reads freshness from a same-origin event stream; the desktop cannot
    * (keychain-Bearer auth over Wails), so the Go backend runs the SSE→Wails-events
    * watcher instead. Each change is normalized to the same `{ type }` the web SSE
    * relay emits, so the caller invalidates React Query identically. A reconnect

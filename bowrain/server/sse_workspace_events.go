@@ -44,8 +44,9 @@ func (r *contentStoreWorkspaceResolver) WorkspaceForProject(ctx context.Context,
 // context. The stream sends a JSON ChangeEvent per `data:` frame for each event
 // of a project the caller may view and, to a caller who may view the
 // workspace, of the workspace itself. It emits a periodic heartbeat comment to
-// keep proxies from idling the connection, and tears down cleanly when the
-// client disconnects.
+// keep proxies from idling the connection. It ends when the client
+// disconnects, and when the caller leaves the workspace or may no longer view
+// the project the stream is about (holdOpen).
 func (s *Server) HandleWorkspaceEventsSSE(c *echo.Context) error {
 	if s.changeRelay == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "event relay not configured"})
@@ -58,7 +59,11 @@ func (s *Server) HandleWorkspaceEventsSSE(c *echo.Context) error {
 		return c.JSON(http.StatusForbidden, ErrorResponse{Error: "workspace context unavailable"})
 	}
 	projectID := c.QueryParam("project")
+	// A member with no permission in the workspace may follow it: they get the
+	// events of the projects they may view.
+	var need principal.Need
 	if projectID != "" {
+		need.Permission = platauth.PermViewContent
 		if err := s.mayWatchProject(c, workspaceID, projectID); err != nil {
 			return err
 		}
@@ -73,16 +78,14 @@ func (s *Server) HandleWorkspaceEventsSSE(c *echo.Context) error {
 	clientID, events := s.changeRelay.Subscribe(workspaceID, projectID)
 	defer s.changeRelay.Unsubscribe(clientID)
 
-	ctx := c.Request().Context()
+	ctx, release := s.holdRequest(c, projectID, need)
+	defer release()
 
 	// A stream stays open for hours, so each event is judged when it is sent:
 	// access that is taken away stops a project's events within eventAccessTTL.
 	var filter *eventFilter
 	if s.AuthStore != nil {
-		who := caller{path: c.Path()}
-		who.userID, _ = c.Get("user_id").(string)
-		who.tokenID, _ = c.Get("api_token_id").(string)
-		filter = newEventFilter(s, who)
+		filter = newEventFilter(s, callerOf(c))
 	}
 
 	// Initial comment so the client's onopen fires immediately and any proxy
@@ -96,6 +99,7 @@ func (s *Server) HandleWorkspaceEventsSSE(c *echo.Context) error {
 	for {
 		select {
 		case <-ctx.Done():
+			endStream(ctx, c)
 			return nil
 		case ce, ok := <-events:
 			if !ok {

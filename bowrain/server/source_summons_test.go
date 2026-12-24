@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"sync"
 	"testing"
 	"time"
 
@@ -18,6 +17,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/event"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/store/sqlitestore"
+	"github.com/neokapi/neokapi/bowrain/testutil/notified"
 	"github.com/neokapi/neokapi/bowrain/testutil/sqlitetest"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
@@ -141,50 +141,14 @@ func newSrcAuthStore() *srcAuthStore {
 	}
 }
 
-// recordingNotifier captures every real-time notification push, which is the
-// last step of a successful dispatch: a recipient here is a recipient in fact.
-type recordingNotifier struct {
-	mu   sync.Mutex
-	sent []*bstore.Notification
-}
-
-func (r *recordingNotifier) NotifyUser(userID string, n *bstore.Notification) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	c := *n
-	c.UserID = userID
-	r.sent = append(r.sent, &c)
-}
-
-func (r *recordingNotifier) recipients() []string {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	var out []string
-	for _, n := range r.sent {
-		out = append(out, n.UserID)
-	}
-	return out
-}
-
-func (r *recordingNotifier) titleFor(userID string) string {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	for _, n := range r.sent {
-		if n.UserID == userID {
-			return n.Title
-		}
-	}
-	return ""
-}
-
 // srcSummonsHarness wires a Server with a real SQLite content/task/notification
-// store, the scripted auth store, and a recording notifier. It runs the whole
+// store and the scripted auth store, and reads who was told from the store. It runs the whole
 // summons path with no Postgres and no network.
 type srcSummonsHarness struct {
 	srv    *Server
 	cs     *sqlitestore.SQLiteStore
 	authSt *srcAuthStore
-	notes  *recordingNotifier
+	notes  *notified.Reader
 }
 
 func newSrcSummonsHarness(t *testing.T) *srcSummonsHarness {
@@ -195,8 +159,7 @@ func newSrcSummonsHarness(t *testing.T) *srcSummonsHarness {
 
 	bus := event.NewChannelEventBus()
 	t.Cleanup(bus.Close)
-	notes := &recordingNotifier{}
-	dispatcher := event.NewNotificationDispatcher(bus, bstore.NewNotificationStore(cs.DB()), nil, notes, nil)
+	dispatcher := event.NewNotificationDispatcher(bus, bstore.NewNotificationStore(cs.DB()), nil, nil)
 	t.Cleanup(dispatcher.Close)
 
 	as := newSrcAuthStore()
@@ -206,7 +169,7 @@ func newSrcSummonsHarness(t *testing.T) *srcSummonsHarness {
 		AuthStore:              as,
 		NotificationDispatcher: dispatcher,
 	}
-	return &srcSummonsHarness{srv: srv, cs: cs, authSt: as, notes: notes}
+	return &srcSummonsHarness{srv: srv, cs: cs, authSt: as, notes: notified.In(t, cs.DB())}
 }
 
 func (h *srcSummonsHarness) project() *platstore.Project {
@@ -291,7 +254,7 @@ func TestCreateSourceProposalTask_NotifiesEveryEligibleOwner(t *testing.T) {
 	assert.Equal(t, "owner", res.Tasks[0].AssigneeID, "the task carries a name so it is somebody's")
 	assert.Equal(t, "prop-1", res.Tasks[0].Data["proposal_id"])
 
-	assert.ElementsMatch(t, []string{"owner", "admin", "editor", "guest"}, h.notes.recipients(),
+	assert.ElementsMatch(t, []string{"owner", "admin", "editor", "guest"}, h.notes.Recipients(),
 		"every eligible owner hears about it, and no ineligible member does")
 }
 
@@ -342,11 +305,11 @@ func TestCreateSourceProposalTask_TellsTheDemotedApprovalsReviewer(t *testing.T)
 		FoundInLocale: "fr", FinderUser: "translator",
 	})
 
-	assert.ElementsMatch(t, []string{"owner", "admin", "editor", "guest", "reviewer"}, h.notes.recipients(),
+	assert.ElementsMatch(t, []string{"owner", "admin", "editor", "guest", "reviewer"}, h.notes.Recipients(),
 		"the reviewer whose approval is at stake hears about it too")
-	assert.Contains(t, h.notes.titleFor("reviewer"), "affects your approval",
+	assert.Contains(t, h.notes.Title("reviewer"), "affects your approval",
 		"they are told their decision is at stake, not asked to make a new one")
-	assert.Equal(t, "Source change proposed", h.notes.titleFor("owner"),
+	assert.Equal(t, "Source change proposed", h.notes.Title("owner"),
 		"the owners still get the owner's wording")
 }
 

@@ -111,7 +111,7 @@ export interface AutomationRunsPageProps {
   projectId: string;
   /**
    * Follow the selected run over its server-sent event stream, so each step
-   * shows as it starts and finishes. The stream is a same-origin EventSource
+   * shows as it starts and finishes. The stream is a same-origin request
    * authenticated by the session cookie, which only the web app holds; the
    * desktop app leaves this off and polls the run instead.
    */

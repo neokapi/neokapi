@@ -12,7 +12,7 @@
 // Sign-out revokes the session on the server and, where the platform keeps the
 // identity provider's cookie, ends the provider's session too, so the next
 // sign-in can be another account (authSession.ts).
-import { createBowrainClient, type BowrainClient } from "@neokapi/bowrain-client";
+import { ApiError, createBowrainClient, type BowrainClient } from "@neokapi/bowrain-client";
 import { makeRedirectUri } from "expo-auth-session";
 import * as Crypto from "expo-crypto";
 import * as SecureStore from "expo-secure-store";
@@ -116,8 +116,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           return tokens.access_token;
         })
         .catch(async (err: unknown) => {
-          // A refused refresh ends the session; a network failure keeps it.
-          if (err instanceof TypeError) return null;
+          // Only a refusal ends the session. A lost connection and a failure of
+          // the server keep it.
+          const refused = err instanceof ApiError && err.status < 500 && err.status !== 429;
+          if (!refused) throw err;
           await update(null);
           return null;
         })

@@ -101,7 +101,7 @@ interface TranslationEditorProps {
   surfaceTabs?: React.ReactNode;
   /**
    * Monotonic counter that forces a reload of the editor's blocks + word count
-   * when it changes. Both the web (EventSource → invalidate) and desktop
+   * when it changes. Both the web (event stream → invalidate) and desktop
    * (gRPC WatchProject → events) freshness layers bump this when an external
    * change touches this file's project, so the open editor never shows stale
    * targets after another user's edit, a kapi push, or a flow/sync completion.

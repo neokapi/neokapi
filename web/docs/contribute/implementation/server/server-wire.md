@@ -443,7 +443,9 @@ The event stream is server-sent events. Each frame is `id: <seq>` and
 `Last-Event-ID` with the last id it saw, and the server replays the events
 after it. Comment frames keep an idle connection open. The stream ends after
 the event whose `type` is `done`. A clean close before that event counts as a
-dropped connection, and the client reconnects.
+dropped connection, and the client reconnects. A stream may also end with a
+frame that contains only `event: closed`: the caller may no longer read the run,
+and a new request receives the refusal.
 
 A stream state (`client.ConvergenceStream`) contains `state` (`working`,
 `held`, `needs_person`, `behind`, `converged`), `hold_reason`, `work`

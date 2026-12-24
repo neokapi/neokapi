@@ -262,7 +262,7 @@ func TestOverlayDrafting_RefusedLabelNotifiesManagersOnce(t *testing.T) {
 	ctx := t.Context()
 	e.s.NotificationStore = bstore.NewNotificationStore(e.cs.DB().DB)
 	e.s.PreferenceStore = bstore.NewPreferenceStore(e.cs.DB().DB)
-	e.s.NotificationDispatcher = event.NewNotificationDispatcher(e.s.EventBus, e.s.NotificationStore, e.s.PreferenceStore, e.s, nil)
+	e.s.NotificationDispatcher = event.NewNotificationDispatcher(e.s.EventBus, e.s.NotificationStore, e.s.PreferenceStore, nil)
 	t.Cleanup(e.s.NotificationDispatcher.Close)
 	e.s.subscribeDraftLabelRefusals()
 

@@ -100,10 +100,12 @@ func (s *Server) requireOpInView(c *echo.Context, cs *knowledge.ChangeSet, op *k
 	return nil
 }
 
-// reviewersInView keeps the members who may read what they are asked to review.
-// One whose permissions cannot be read is not asked.
+// reviewersInView keeps the members who may read what they are asked to review:
+// those who may view the workspace, which every change set asks of its reader,
+// and what the change set is limited to. One whose permissions cannot be read
+// is not asked.
 func (s *Server) reviewersInView(ctx context.Context, wsID string, a knowledge.Audience, members []string) []string {
-	if s.AuthStore == nil || s.ContentStore == nil || !a.Unknown && len(a.OneOf) == 0 {
+	if s.AuthStore == nil || s.ContentStore == nil {
 		return members
 	}
 	return slices.DeleteFunc(slices.Clone(members), func(userID string) bool {
@@ -121,7 +123,7 @@ func (s *Server) reviewersInView(ctx context.Context, wsID string, a knowledge.A
 			failed = err
 			all = err == nil && !slices.ContainsFunc(projects, func(p *platstore.Project) bool { return !views(p.ID) })
 		}
-		in := a.Includes(views, all)
+		in := views("") && a.Includes(views, all)
 		if failed != nil {
 			slog.WarnContext(ctx, "change-set summons: cannot read what a member may view, so they are not told",
 				"workspace_id", wsID, "user_id", userID, "error", failed)

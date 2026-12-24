@@ -9,6 +9,7 @@ import (
 
 	"github.com/labstack/echo/v5"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/bowrain/resilience"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/convergence"
@@ -243,9 +244,8 @@ func (s *Server) HandleCancelConvergenceRun(c *echo.Context) error {
 
 // resumeSeq is the last event sequence a reconnecting SSE client already saw,
 // so the stream resumes past it. It reads the standard Last-Event-ID request
-// header (native EventSource auto-sends it on reconnect) and falls back to an
-// explicit ?after=<seq> query param. An absent/invalid value means -1 (stream
-// from the beginning).
+// header and falls back to an explicit ?after=<seq> query param. An
+// absent/invalid value means -1 (stream from the beginning).
 func resumeSeq(c *echo.Context) int {
 	raw := c.Request().Header.Get("Last-Event-ID")
 	if raw == "" {
@@ -281,7 +281,8 @@ var convergenceHeartbeatEvery = 15 * time.Second
 
 // HandleConvergenceRunSSE streams a run's convergence.Event feed: it replays
 // the persisted events (from the client's resume point, or the beginning),
-// then follows live until the terminal done event (or the client disconnects).
+// then follows live until the terminal done event, until the client
+// disconnects, or until the caller may no longer view the project (holdOpen).
 // Each frame is `id: <seq>\ndata: <Event JSON>`, the exact event protocol the
 // CLI renders a local run from, with the persisted seq as the resumable id.
 // GET /…/projects/:id/convergence/runs/:runID/events
@@ -301,13 +302,14 @@ func (s *Server) HandleConvergenceRunSSE(c *echo.Context) error {
 	c.Response().Header().Set("Cache-Control", "no-cache")
 	c.Response().Header().Set("Connection", "keep-alive")
 	c.Response().WriteHeader(http.StatusOK)
+	flushResponse(c) // a run without an event yet is open all the same
 
-	ctx := c.Request().Context()
+	ctx, release := s.holdRequest(c, c.Param("id"), principal.Need{Permission: platauth.PermViewContent})
+	defer release()
 
 	// Resume point: a reconnecting client resumes past the last event it saw
 	// (Last-Event-ID header, or ?after=<seq>), so a reconnect never re-delivers
-	// seen events. That is also what keeps a native-EventSource web consumer
-	// from double-folding the stream.
+	// seen events.
 	lastSeq := resumeSeq(c)
 
 	// Subscribe to live frames BEFORE replaying the store so no event emitted
@@ -364,6 +366,7 @@ func (s *Server) HandleConvergenceRunSSE(c *echo.Context) error {
 	for {
 		select {
 		case <-ctx.Done():
+			endStream(ctx, c)
 			return nil
 		case frame, ok := <-ch:
 			if !ok {
