@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vite-plus/test";
 import type { Membership } from "../types/api";
-import { buildNameResolver } from "./useMembersApi";
+import { actorLabel, auditActorName, buildNameResolver, memberLabel } from "./useMembersApi";
 
 function member(userId: string, name: string): Membership {
   return {
@@ -17,8 +17,8 @@ describe("buildNameResolver", () => {
     expect(nameOf("u-1")).toBe("Ada Lovelace");
   });
 
-  it.each(["", "   "])("falls back to the raw id when the name is blank (%j)", (name) => {
-    expect(buildNameResolver([member("u-1", name)])("u-1")).toBe("u-1");
+  it.each(["", "   "])("calls a member whose name is blank (%j) an unnamed member", (name) => {
+    expect(buildNameResolver([member("u-1", name)])("u-1")).toBe("Unnamed member");
   });
 
   it("returns the raw id for an unknown user (former member, system actor)", () => {
@@ -38,17 +38,63 @@ describe("buildNameResolver", () => {
     expect(buildNameResolver([])("u-1")).toBe("u-1");
   });
 
-  it("degrades to the raw id when a membership has no user (former member / system actor)", () => {
-    // Regression: reading .name off an absent user threw during the resolver's
-    // useMemo and blanked the whole Changes view.
+  it("calls a member without a user record an unnamed member", () => {
     const orphan: Membership = { user_id: "u-9", workspace_id: "ws-1", role: "member" };
     const nameOf = buildNameResolver([orphan, member("u-1", "Ada")]);
-    expect(nameOf("u-9")).toBe("u-9");
+    expect(nameOf("u-9")).toBe("Unnamed member");
     expect(nameOf("u-1")).toBe("Ada");
   });
 
   it("trims surrounding whitespace from the resolved name", () => {
     const nameOf = buildNameResolver([member("u-1", "  Ada Lovelace  ")]);
     expect(nameOf("u-1")).toBe("Ada Lovelace");
+  });
+});
+
+describe("memberLabel", () => {
+  const joined = { ...member("u-1", ""), joined_at: "2026-11-14T09:00:00Z" };
+
+  it("is the name of a member who has one", () => {
+    expect(memberLabel({ ...joined, user: { id: "u-1", name: " Ada " } })).toBe("Ada");
+  });
+
+  it("tells members with no name apart by the date they joined, never by the id", () => {
+    expect(memberLabel(joined)).toMatch(/^Unnamed member, joined .*2026/);
+    expect(memberLabel(member("u-1", ""))).toBe("Unnamed member");
+  });
+});
+
+describe("auditActorName", () => {
+  const nameOf = auditActorName([member("u-1", "Ada"), member("u-2", "")]);
+
+  it("names a member, and shows no id for anybody else", () => {
+    expect(nameOf("u-1")).toBe("Ada");
+    expect(nameOf("u-2")).toBe("Unnamed member");
+    expect(nameOf("u-gone")).toBe("Not a member");
+  });
+
+  it.each(["system", "server", "agent/claude", "tool/kapi"])("keeps the machine actor %s", (a) => {
+    expect(nameOf(a)).toBe(a);
+  });
+
+  it("claims nothing about a person before the members are read", () => {
+    expect(auditActorName(undefined)("u-1")).toBe("");
+  });
+});
+
+describe("actorLabel", () => {
+  it("is the name the server sent", () => {
+    expect(actorLabel("u-1", " Ada ")).toBe("Ada");
+    expect(actorLabel("u-1", "claude-code")).toBe("claude-code");
+  });
+
+  it("is Someone for a person the server has no name for, never the id", () => {
+    expect(actorLabel("x7Qp2LmA", "")).toBe("Someone");
+    expect(actorLabel(undefined, undefined)).toBe("Someone");
+  });
+
+  it("is the id of a machine", () => {
+    expect(actorLabel("system", "")).toBe("system");
+    expect(actorLabel("ai/openai", undefined)).toBe("ai/openai");
   });
 });

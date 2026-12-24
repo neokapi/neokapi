@@ -297,14 +297,15 @@ func (s *Server) HandleDeleteWorkspace(c *echo.Context) error {
 }
 
 // memberUser names the person behind a membership. It carries no email address,
-// because every reader of the workspace may list its members.
+// because every reader of the workspace may list its members. Name is always
+// sent, and is empty for an account with no name to show.
 type memberUser struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 }
 
 func (s *Server) memberUser(ctx context.Context, userID string) memberUser {
-	return memberUser{ID: userID, Name: s.displayName(ctx, userID)}
+	return memberUser{ID: userID, Name: s.personName(ctx, userID)}
 }
 
 // workspaceMember is a membership with the name of the person who holds it.

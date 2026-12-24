@@ -94,6 +94,7 @@ function ChooseProject({ title, inSettings }: { title: string; inSettings: boole
   return (
     <PageContainer width="standard" data-testid="choose-project">
       <PageHeader title={heading} />
+      <h2 className="mb-3 text-sm font-medium">{t("Pick a project")}</h2>
       <ProjectChoices />
     </PageContainer>
   );

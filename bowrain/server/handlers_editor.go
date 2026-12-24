@@ -1594,6 +1594,14 @@ func (s *Server) HandleTestProviderConfig(c *echo.Context) error {
 	return c.NoContent(http.StatusNoContent)
 }
 
+// namedHistoryEntry is a history entry with the name of the member who made the
+// change, empty when no member of the workspace did.
+type namedHistoryEntry struct {
+	store.BlockHistoryEntry
+
+	AuthorName string `json:"authorName,omitempty"`
+}
+
 // HandleGetBlockHistory returns the history of changes for a block.
 func (s *Server) HandleGetBlockHistory(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
@@ -1612,12 +1620,19 @@ func (s *Server) HandleGetBlockHistory(c *echo.Context) error {
 
 	limit, _ := pageParams(c, 20, maxListPageSize)
 
-	entries, err := s.ContentStore.GetBlockHistory(c.Request().Context(), pid, streamParam(c), bid, locale, limit)
+	ctx := c.Request().Context()
+	entries, err := s.ContentStore.GetBlockHistory(ctx, pid, streamParam(c), bid, locale, limit)
 	if err != nil {
 		return serverErr(c, err)
 	}
 
-	return c.JSON(http.StatusOK, entries)
+	wsID, _ := c.Get("workspace_id").(string)
+	names := s.feedMemberNames(ctx, wsID)
+	named := make([]namedHistoryEntry, 0, len(entries))
+	for _, e := range entries {
+		named = append(named, namedHistoryEntry{BlockHistoryEntry: e, AuthorName: names(e.Author)})
+	}
+	return c.JSON(http.StatusOK, named)
 }
 
 // HandleGetTranslationDashboard returns aggregated translation stats for a project.

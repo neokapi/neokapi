@@ -61,7 +61,7 @@ export interface FeedItem {
   category: ActivityCategory | null;
   type: string;
   actor?: string;
-  /** The actor's name as the server recorded it, for when the member list cannot name them. */
+  /** The actor's name, when the server knows one. */
   actorName?: string;
   /** The concept or change-set the event is about, named when it can be. */
   title: string;
@@ -131,7 +131,7 @@ export interface ActivitySession {
   /** The id of the session's newest operation, which stays its id as older pages load. */
   id: string;
   actor: string;
-  /** The actor's recorded name, when the server carried one. */
+  /** The actor's name, when the server knows one. */
   actorName?: string;
   /** The newest operation's instant. */
   last: string;

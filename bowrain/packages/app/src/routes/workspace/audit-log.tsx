@@ -1,11 +1,12 @@
-import { useEffect, useState, useCallback } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
+  auditActorName,
   AuditLogView,
   PageContainer,
   useApi,
-  useUserDisplayNames,
   useWorkspace,
+  useWorkspaceMembers,
 } from "@neokapi/ui";
 import type { AuditEntry, AuditQuery, AuditChainVerification, FilterToken } from "@neokapi/ui";
 import { t } from "@neokapi/i18n-react/runtime";
@@ -16,7 +17,8 @@ export function AuditLogRoute() {
   const { activeWorkspace } = useWorkspace();
   const adapter = useApi();
   const ws = activeWorkspace?.slug ?? "";
-  const { nameOf } = useUserDisplayNames();
+  const { data: members } = useWorkspaceMembers();
+  const nameOf = useMemo(() => auditActorName(members), [members]);
 
   const [filters, setFilters] = useState<FilterToken[]>([]);
   const [search, setSearch] = useState("");
