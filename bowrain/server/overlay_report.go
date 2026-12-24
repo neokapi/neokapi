@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/neokapi/neokapi/bowrain/applink"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/forge"
 	"github.com/neokapi/neokapi/bowrain/primpact"
@@ -48,7 +49,7 @@ func (s *Server) overlayReport(ctx context.Context, proj *platstore.Project, st 
 		rep.DraftingSuspended = "the preview holds content from a head other than the one drafting was turned on at"
 	}
 	if slug := s.workspaceSlugOf(ctx, proj.WorkspaceID); slug != "" {
-		rep.OverlayURL = s.absoluteAppURL("/" + slug + "/p/" + proj.ID + "/s/" + st.Name)
+		rep.OverlayURL = s.absoluteAppURL(applink.Project(slug, proj.ID, st.Name))
 	}
 	for _, ls := range stats.LocaleStats {
 		rep.Languages = append(rep.Languages, primpact.OverlayLanguage{

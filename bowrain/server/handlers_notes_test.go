@@ -238,19 +238,18 @@ func TestParseMentions(t *testing.T) {
 		text string
 		want []string
 	}{
-		{"single mention", "Hey @alice check this", []string{"alice"}},
-		{"multiple mentions", "@alice and @bob please review", []string{"alice", "bob"}},
-		{"duplicate mentions", "@alice @alice @bob", []string{"alice", "bob"}},
+		{"one person", "Hey @alice@example.com check this", []string{"alice@example.com"}},
+		{"two people", "@alice@example.com and @bob@example.com please review", []string{"alice@example.com", "bob@example.com"}},
+		{"the same person twice", "@alice@example.com @Alice@Example.com", []string{"alice@example.com"}},
 		{"no mentions", "No mentions here", nil},
 		{"empty string", "", nil},
-		{"mention at start", "@admin hello", []string{"admin"}},
-		{"mention at end", "hello @admin", []string{"admin"}},
-		{"mention with numbers", "@user123 check", []string{"user123"}},
-		{"mention with underscore", "@john_doe review", []string{"john_doe"}},
-		{"email contains at sign", "email user@example.com", []string{"example"}},
-		{"mention in middle of sentence", "Please ask @reviewer to check", []string{"reviewer"}},
-		{"consecutive mentions", "@alice@bob", []string{"alice", "bob"}},
-		{"mention with punctuation after", "@alice, please review", []string{"alice"}},
+		{"at the end of a sentence", "Ask @alice@example.com.", []string{"alice@example.com"}},
+		{"before a comma", "@alice@example.com, please review", []string{"alice@example.com"}},
+		{"in parentheses", "(see @alice@example.com)", []string{"alice@example.com"}},
+		{"on a second line", "First line\n@alice@example.com", []string{"alice@example.com"}},
+		{"address with a dot, a dash and a plus", "@a.b-c+d@mail.example.co.uk look", []string{"a.b-c+d@mail.example.co.uk"}},
+		{"an address that is part of the text", "write to user@example.com", nil},
+		{"a name alone names no account", "Hey @alice check this", nil},
 		{"only at sign", "@ nothing", nil},
 	}
 

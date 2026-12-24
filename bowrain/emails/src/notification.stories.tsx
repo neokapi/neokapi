@@ -74,6 +74,15 @@ export const ContentAvailable: Story = {
   },
 };
 
+export const WithoutLink: Story = {
+  args: {
+    title: "Due soon: Review mobile content",
+    body: "This task is due on 24 December at 15:14 UTC.",
+    category: "Task",
+    priority: "high",
+  },
+};
+
 export const MentionNotification: Story = {
   args: {
     title: "Alice mentioned you",

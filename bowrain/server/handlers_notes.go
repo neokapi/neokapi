@@ -100,19 +100,21 @@ func noteText(v model.Payload) string {
 	return ""
 }
 
-// parseMentions extracts @username mentions from text.
+// mentionPattern matches a mention: an @ that starts a word, and the email
+// address of the person's account.
+var mentionPattern = regexp.MustCompile(`(?:^|[^\w@.+-])@([\w.%+-]+@[\w-]+(?:\.[\w-]+)+)`)
+
+// parseMentions reads the email addresses a note mentions people by, each once
+// and in the order they appear. An address with no @ in front of it is part of
+// the text and mentions nobody.
 func parseMentions(text string) []string {
-	re := regexp.MustCompile(`@(\w+)`)
-	matches := re.FindAllStringSubmatch(text, -1)
-	seen := make(map[string]bool)
-	var usernames []string
-	for _, m := range matches {
-		if len(m) > 1 && !seen[m[1]] {
-			seen[m[1]] = true
-			usernames = append(usernames, m[1])
+	var emails []string
+	for _, m := range mentionPattern.FindAllStringSubmatch(text, -1) {
+		if email := strings.ToLower(m[1]); !slices.Contains(emails, email) {
+			emails = append(emails, email)
 		}
 	}
-	return usernames
+	return emails
 }
 
 // extractAuthor pulls the user name from the auth context if available.

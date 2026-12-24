@@ -59,6 +59,9 @@ describe("ctrl analytics", () => {
       capture_pageview: false,
       capture_pageleave: true,
       autocapture: false,
+      advanced_disable_flags: true,
+      disable_external_dependency_loading: true,
+      capture_heatmaps: false,
     });
     expect(vi.mocked(posthog.register)).toHaveBeenCalledWith({
       surface: "ctrl",

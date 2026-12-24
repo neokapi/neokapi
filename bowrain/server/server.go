@@ -924,8 +924,13 @@ func NewServer(cfg Config) *Server {
 		if s.Mailer != nil && s.AuthStore != nil {
 			s.NotificationDispatcher.SetMailer(
 				event.NewMailerAdapter(s.Mailer, s.AuthStore, cfg.AppPublicURL))
-			// Tasks are keyed by workspace id and notification preferences by
-			// slug, so the assignment email needs the lookup between them.
+		}
+		if s.ContentStore != nil {
+			s.NotificationDispatcher.SetProjectResolver(s.notifiedProject)
+		}
+		if s.AuthStore != nil {
+			// Tasks are keyed by workspace id, while links and notification
+			// preferences use the slug.
 			s.NotificationDispatcher.SetWorkspaceSlugResolver(
 				func(ctx context.Context, workspaceID string) (string, error) {
 					ws, err := s.AuthStore.GetWorkspace(ctx, workspaceID)
@@ -2447,6 +2452,18 @@ func (s *Server) GetEcho() *echo.Echo {
 		s.Echo = e
 	}
 	return s.Echo
+}
+
+// notifiedProject reads what a notification says about its project.
+func (s *Server) notifiedProject(ctx context.Context, projectID string) (event.ProjectRef, error) {
+	if s.ContentStore == nil {
+		return event.ProjectRef{}, errors.New("no content store")
+	}
+	proj, err := s.ContentStore.GetProject(ctx, projectID)
+	if err != nil {
+		return event.ProjectRef{}, err
+	}
+	return event.ProjectRef{Name: proj.Name, WorkspaceSlug: s.workspaceSlugOf(ctx, proj.WorkspaceID)}, nil
 }
 
 // resolveNotificationTargets returns user IDs of workspace/project members

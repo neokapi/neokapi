@@ -120,6 +120,10 @@
   margin-top: 0.15rem;
 }
 
+.kl-index__more {
+  margin: 2.5rem 0 0;
+}
+
 /* The "continue" card, client-only. */
 .kl-continue {
   display: flex;
@@ -193,7 +197,7 @@
   gap: 1rem;
   list-style: none;
   padding: 0;
-  margin: 0;
+  margin: 0 0 1.5rem;
 }
 
 .kl-card {
@@ -307,7 +311,13 @@
   flex: 1;
 }
 
-.kl-card__title {
+/* A doc's own list and heading spacing would otherwise shift the cards. */
+ul.kl-cards > li + li,
+ul.kl-card__concepts > li + li {
+  margin: 0;
+}
+
+.kl-card .kl-card__title {
   margin: 0;
   font-size: 1.02rem;
   line-height: 1.3;

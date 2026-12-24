@@ -16,11 +16,11 @@ describe("inlineSegments", () => {
     ];
     expect(inlineSegments(runs)).toEqual([
       { kind: "text", text: "Some " },
-      { kind: "open", type: "fmt:bold", attrs: undefined },
+      { kind: "open", type: "fmt:bold", id: "1", attrs: undefined },
       { kind: "text", text: "bold" },
       { kind: "close", type: "fmt:bold" },
       { kind: "text", text: " and a " },
-      { kind: "open", type: "link:hyperlink", attrs: { href: "https://x.com" } },
+      { kind: "open", type: "link:hyperlink", id: "2", attrs: { href: "https://x.com" } },
       { kind: "text", text: "link" },
       { kind: "close", type: "link:hyperlink" },
     ]);
@@ -36,6 +36,7 @@ describe("inlineSegments", () => {
       {
         kind: "placeholder",
         type: "media:image",
+        id: "i",
         equiv: "logo",
         attrs: { src: "/l.png", alt: "Logo" },
       },

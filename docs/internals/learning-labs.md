@@ -1,6 +1,6 @@
 # The learning labs
 
-`/learn` on the kapi docs site is a curriculum: three series of short labs,
+`/learn` on the kapi docs site is a curriculum: series of short labs,
 each a scripted session in one of the sample projects under `samples/`, run by
 the browser engine. This note is for whoever adds or changes a lab. The
 reader-facing description is the index page itself.
@@ -15,7 +15,7 @@ reader-facing description is the index page itself.
 | The player (poster, stage frame, terminal, chapter card, chapter list, files pane, share) | `packages/kapi-learn/src/player/` |
 | The lenses: views drawn above the terminal from the engine's answers | `packages/kapi-learn/src/lens/` |
 | Deep links and progress | `packages/kapi-learn/src/deeplink.ts`, `progress.ts` |
-| The docs pages: the index and one route per lab | `web/src/pages/learn/index.tsx`, `web/src/components/Learn/LabPage.tsx`, `web/plugins/learn-routes.ts` |
+| The docs pages: the two indexes and one route per lab | `web/src/pages/learn/index.tsx`, `web/docs/framework/explorers.mdx`, `web/src/components/Learn/LabPage.tsx`, `web/plugins/learn-routes.ts` |
 | The verifier | `scripts/learn-verify/verify.ts`, `make learn-verify` |
 
 The package is `@neokapi/kapi-learn`, Apache-2.0, beside `kapi-lab` and
@@ -61,7 +61,8 @@ The shell cannot pipe into kapi; a chapter that needs a file writes it.
    expectations should name what the narration points at (`FAILS`, `parked`,
    `20 applied`), so that a change in the engine's wording fails the lab
    rather than teaching something stale.
-3. Try it in the browser: `make docs-dev`, then `/learn/<id>`. The poster's
+3. Try it in the browser: `make docs-dev`, then the lab's page, at the path
+   `labPath` gives. The poster's
    Play boots the engine; the files pane and the share menu are worth a look
    for any chapter that writes files.
 
@@ -82,10 +83,12 @@ project in the workspace, which empties its stores and its record alike
 
 ## Explorer labs
 
-The fourth series puts the engine explorers on the stage instead of a
+The `explore` series puts the engine explorers on the stage instead of a
 terminal: the flow workspace, the segmentation comparison, conversion, the
 PDF structure viewer, vision, audio and video, the bundle anatomy, and a
 free terminal (which is an ordinary terminal lab in the KapiMart sample).
+Its index is a page of the engine's documentation, `/framework/explorers`,
+and each explorer is at `/framework/explorers/<id>`.
 An explorer lab has `kind: "explorer"`, an `explorer` id, and chapters whose
 `stage` says what the explorer shows, in the explorer's own terms: a sample
 name, a scenario, a target format, an anatomy part. A chapter may name
@@ -104,10 +107,11 @@ the anatomy viewer `part`) for exactly this. The stage remounts only when a
 chapter changes what it shows, so a chapter that only narrates leaves the
 explorer and its state alone.
 
-The old routes (`/lab`, `/lab/*`, `/playground-cli`, `/kbf-lab`) redirect to
-the labs. The verifier covers terminal labs only; an explorer lab is checked
-by the site build (the plugin resolves every lab) and by `assert-no-eager-engine`,
-which presses Play on the vision lab and expects the model fetch.
+The older routes (`/learn/<id>` for an explorer, `/lab`, `/lab/*`,
+`/playground-cli`, `/kbf-lab`) redirect to them. The verifier covers terminal
+labs only; an explorer lab is checked by the site build (the plugin resolves
+every lab) and by `assert-no-eager-engine`, which presses Play on the vision
+lab and expects the model fetch.
 
 ## Playgrounds
 
@@ -172,7 +176,7 @@ plain text, and never to a string catalog or a media format.
 
 ## Deep links
 
-`/learn/<id>?c=<chapter-id>` opens a lab at a chapter. `&s=<token>` adds the
+`<lab page>?c=<chapter-id>` opens a lab at a chapter. `&s=<token>` adds the
 files the reader changed on top of the sample (base64url over JSON, bounded
 at 96 KB of content), so a colleague opens the same sandbox. The share menu
 writes both; the page rewrites `c` as the reader moves and drops `s` once the
@@ -181,13 +185,15 @@ session has been restored.
 ## How a reader finds and follows the labs
 
 Four doors lead to `/learn`: the navbar's **Learn** menu (the index first,
-then one entry per series, then the engine explorers), the kapi overview's
+then an entry for each series), the kapi overview's
 "Next" list, a pointer at the top of the Quick Start, and the old `/labs`
-address, which redirects. Inside, the index orders the three series and
+address, which redirects. Inside, the index orders the series and
 every card says what the lab teaches and how long it takes; a card shows
 progress from this browser, and a "continue" card reopens the last lab at
 its chapter. Each lab ends with an "up next" card for the next lab, across
 series, so the whole curriculum can be read in one sitting of about an hour.
+The engine explorers have their own door, **Engine explorers** in the
+Framework menu and sidebar, and the index links to it at its foot.
 
 The path is the product's own: what a project is and how content is
 addressed (lab 1), the context and the two questions an agent asks (2), the
@@ -205,9 +211,9 @@ What the earlier lab set lacked, and what this one does not yet do:
 - The explorers were feature demonstrations (segmentation engines, OCR,
   conversion, the bundle format) on throwaway fixtures, each with its own
   gate and chrome, ordered from the engine's internals outward. They are now
-  the fourth series, each played through the same player with chapters that
-  say what to look at; the curriculum starts from the product's first
-  concepts and runs on the samples the recordings use.
+  a series beside the engine's documentation, each played through the same
+  player with chapters that say what to look at; the curriculum starts from
+  the product's first concepts and runs on the samples the recordings use.
 - The Tidewatch sample (the loop in CI) has no lab: its point is a workflow
   file and a build, which the browser cannot run. A reading chapter on
   `kapi check --ship` exit codes under `.github/workflows` would cover the

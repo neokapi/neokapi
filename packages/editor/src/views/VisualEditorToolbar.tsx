@@ -76,7 +76,7 @@ export function VisualEditorToolbar({
           onClick={onInsertTag}
           title={`${entry.label} (${entry.shortcut})`}
           className="min-w-7"
-          style={disabled ? undefined : { color: entry.colors.text }}
+          style={disabled ? undefined : { backgroundColor: entry.colors.bg }}
           data-testid={`toolbar-${entry.typeName}`}
         >
           {entry.label}

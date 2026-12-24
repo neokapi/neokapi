@@ -330,7 +330,7 @@ func (s *Server) summonForSourceApproval(ctx context.Context, ev platev.Event) {
 		}
 		open[ref.ProposalID] = true
 		s.notifySourceOwners(ctx, task, recipients,
-			"Source approval proposed", "A pushed approval of your source content is waiting for a reviewer")
+			"Source approval proposed", proj.Name+": a pushed approval of the source content waits for a reviewer.")
 	}
 }
 

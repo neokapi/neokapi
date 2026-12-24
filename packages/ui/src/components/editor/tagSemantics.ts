@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { humanCodeName } from "@neokapi/kapi-format";
 import type { SpanInfo } from "../../types/span";
 import { getDefaultRegistry, readableLabel, type ColorScheme } from "../../vocabularies";
@@ -24,6 +25,19 @@ export function semanticCategory(span: SpanInfo): SemanticCategory {
 /** Get the color scheme for a span based on its vocabulary type. */
 export function tagColors(span: SpanInfo): TagColorScheme {
   return getDefaultRegistry().chipColor(span);
+}
+
+/**
+ * How the chip of a code is painted. The code's colour is the fill and the
+ * border. The words take the ink of the document, or of the app where there is
+ * no document around them, because the fill lets the ground show through and a
+ * code's own colour is too pale to read on it.
+ */
+export function chipStyle(
+  span: SpanInfo,
+): Pick<CSSProperties, "backgroundColor" | "borderColor" | "color"> {
+  const { bg, border } = tagColors(span);
+  return { backgroundColor: bg, borderColor: border, color: "var(--doc-fg, var(--foreground))" };
 }
 
 /** Rich chip label from vocabulary: "B>" for bold opening, "/I" for italic closing, "br" for break. */

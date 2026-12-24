@@ -644,6 +644,9 @@ func (m *Mailer) renderNotification(locale string, data NotificationData) (strin
 		"ActionURL":   escapeURL(data.ActionURL),
 		"ActionLabel": html.EscapeString(data.ActionLabel),
 	}
+	if data.ActionURL == "" {
+		return m.execute(locale, "notification-plain.html", td)
+	}
 	return m.execute(locale, "notification.html", td)
 }
 

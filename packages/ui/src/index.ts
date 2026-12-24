@@ -443,6 +443,7 @@ export type { PluralCellPreview } from "./components/editor/pluralCellPreview";
 export {
   tagNameFromData,
   tagColors,
+  chipStyle,
   semanticLabel,
   semanticTooltip,
   semanticCategory,
