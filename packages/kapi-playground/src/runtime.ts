@@ -8,11 +8,24 @@
 
 export * from "@neokapi/engine/runtime";
 
-import { bootKapiRuntime as bootEngineRuntime } from "@neokapi/engine/runtime";
-import type { BootOptions, KapiRuntime } from "@neokapi/engine/runtime";
+import {
+  bootKapiRuntime as bootEngineRuntime,
+  startKapiRuntime as startEngineRuntime,
+} from "@neokapi/engine/runtime";
+import type { BootOptions, KapiRuntime, OwnEngineOptions } from "@neokapi/engine/runtime";
 import { installPdfiumBridge } from "./pdfiumBridge";
 
 let booting: Promise<KapiRuntime> | null = null;
+
+/** Give the page the PDF reader the engine asks for. */
+function withPdfium(rt: KapiRuntime, wasmUrl: string): KapiRuntime {
+  try {
+    installPdfiumBridge(wasmUrl.replace(/[^/]*$/, "pdfium.wasm"));
+  } catch {
+    /* bridge is best-effort; PDF inspection will surface a clear error */
+  }
+  return rt;
+}
 
 /**
  * Boot the kapi CLI wasm once and return the shared runtime (see
@@ -28,17 +41,22 @@ export function bootKapiRuntime(
   opts?: BootOptions,
 ): Promise<KapiRuntime> {
   booting ??= bootEngineRuntime(wasmExecUrl, wasmUrl, opts)
-    .then((rt) => {
-      try {
-        installPdfiumBridge(wasmUrl.replace(/[^/]*$/, "pdfium.wasm"));
-      } catch {
-        /* bridge is best-effort; PDF inspection will surface a clear error */
-      }
-      return rt;
-    })
+    .then((rt) => withPdfium(rt, wasmUrl))
     .catch((error: unknown) => {
       booting = null;
       throw error;
     });
   return booting;
+}
+
+/**
+ * Start an engine of the caller's own, in memory (see @neokapi/engine), with
+ * the same PDF reader. The shared engine is neither started nor touched.
+ */
+export function startKapiRuntime(
+  wasmExecUrl: string,
+  wasmUrl: string,
+  opts?: OwnEngineOptions,
+): Promise<KapiRuntime> {
+  return startEngineRuntime(wasmExecUrl, wasmUrl, opts).then((rt) => withPdfium(rt, wasmUrl));
 }
