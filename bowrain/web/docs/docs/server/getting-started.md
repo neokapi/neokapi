@@ -100,11 +100,12 @@ the collection they sit in.
 ## Drafting and checking {#drafting-and-checking}
 
 A [run](/server/staying-up-to-date) brings new content up to date. Uploading or
-fetching content starts one, unless the project is set to
-`server.converge: manual`. You can also start one from the project's **Runs**
-page with **Run now**. A run checks the source against the context and drafts any target languages with
-AI, using the voice profile and terms that apply at each point. It checks what
-it produced and sets aside for review the items a person has to decide.
+fetching new content starts one, unless you
+[set the project to wait](/server/staying-up-to-date#draft-at-once-or-wait). You
+can also start one from the project's **Runs** page with **Run now**. A run
+checks the source against the context and drafts any target languages with AI,
+using the voice profile and terms that apply at each point. It checks what it
+produced and sets aside for review the items a person has to decide.
 
 To work on one file, open it from **Documents**. The
 [editor](/server/translation-editor) shows the source, the target if there is

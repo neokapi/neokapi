@@ -593,6 +593,7 @@ export type {
   User,
   Workspace,
   Membership,
+  ConvergePolicy,
   ProjectInfo,
   ProjectReadOptions,
   ProjectItem,

@@ -209,6 +209,13 @@ type ProjectInfoResponse struct {
 	DefaultStream         string            `json:"default_stream,omitempty"`
 	DashboardVisibility   string            `json:"dashboard_visibility,omitempty"`
 	Properties            map[string]string `json:"properties,omitempty"`
+	// ConvergePolicy is what new content starts: "on-push" a run that drafts
+	// it, "manual" nothing until somebody starts one.
+	ConvergePolicy string `json:"converge_policy"`
+	// SettingsOwner says who holds the project's target languages and its
+	// converge policy (projectSettingsOwner): "recipe" or "workspace". Filled
+	// on the project-detail read, empty in the list.
+	SettingsOwner string `json:"settings_owner,omitempty"`
 	// ContextKey is the key the project's context is recorded under, which a
 	// checkout connecting to the project adopts as its recipe's id.
 	ContextKey   string                `json:"context_key,omitempty"`
@@ -657,13 +664,18 @@ func safeItemName(name string) bool {
 // or a name that is not a contained relative path) are reported per-file in the
 // response's Skipped list rather than silently dropped or failing the whole
 // batch; the importable files still land.
-func editorAddFiles(ctx context.Context, cs store.ContentStore, formatReg *registry.FormatRegistry, projectID, stream string, files map[string][]byte) (*ProjectInfoResponse, error) {
+//
+// changed names, sorted, the files whose texts the upload changed
+// (store.Replaced): none for a file the project already holds as it is. A
+// failure returns the ones stored before it beside the error. Uploading again
+// finds those unchanged, so the caller acts on the names in both cases.
+func editorAddFiles(ctx context.Context, cs store.ContentStore, formatReg *registry.FormatRegistry, projectID, stream string, files map[string][]byte) (info *ProjectInfoResponse, changed []string, err error) {
 	return editorAddFilesInternal(ctx, cs, formatReg, projectID, stream, "", files)
 }
 
 // editorAddFilesToCollection parses uploaded files and stores them in a specific
-// collection. Per-file import failures are reported like editorAddFiles.
-func editorAddFilesToCollection(ctx context.Context, cs store.ContentStore, formatReg *registry.FormatRegistry, projectID, stream, collectionID string, files map[string][]byte) (*ProjectInfoResponse, error) {
+// collection. It answers like editorAddFiles.
+func editorAddFilesToCollection(ctx context.Context, cs store.ContentStore, formatReg *registry.FormatRegistry, projectID, stream, collectionID string, files map[string][]byte) (info *ProjectInfoResponse, changed []string, err error) {
 	return editorAddFilesInternal(ctx, cs, formatReg, projectID, stream, collectionID, files)
 }
 
@@ -671,13 +683,14 @@ func editorAddFilesToCollection(ctx context.Context, cs store.ContentStore, form
 // stores the item (tagged with collectionID when non-empty), replaces the
 // item's block set with the blocks the file now reads to and stores its
 // preview (store.StoreReadItem), collects per-file skip reasons, and returns the
-// project info with Skipped set. Uploading an unchanged file again leaves the
-// item's blocks as they were. A storage error fails the whole upload, because
-// it reports the store's state rather than a problem with one file.
-func editorAddFilesInternal(ctx context.Context, cs store.ContentStore, formatReg *registry.FormatRegistry, projectID, stream, collectionID string, files map[string][]byte) (*ProjectInfoResponse, error) {
+// project info with Skipped set, and the changed files (editorAddFiles).
+// Uploading an unchanged file again leaves the item's blocks as they were. A
+// storage error fails the whole upload, because it reports the store's state
+// rather than a problem with one file.
+func editorAddFilesInternal(ctx context.Context, cs store.ContentStore, formatReg *registry.FormatRegistry, projectID, stream, collectionID string, files map[string][]byte) (info *ProjectInfoResponse, changed []string, err error) {
 	proj, err := cs.GetProject(ctx, projectID)
 	if err != nil {
-		return nil, fmt.Errorf("get project: %w", err)
+		return nil, nil, fmt.Errorf("get project: %w", err)
 	}
 
 	var skipped []SkippedFileResponse
@@ -685,7 +698,10 @@ func editorAddFilesInternal(ctx context.Context, cs store.ContentStore, formatRe
 		skipped = append(skipped, SkippedFileResponse{Name: name, Reason: reason})
 	}
 
-	for itemName, data := range files {
+	// In the order of their names, so the response and changed are the same
+	// for the same upload.
+	for _, itemName := range slices.Sorted(maps.Keys(files)) {
+		data := files[itemName]
 		if !safeItemName(itemName) {
 			skip(itemName, "invalid file name")
 			continue
@@ -733,29 +749,21 @@ func editorAddFilesInternal(ctx context.Context, cs store.ContentStore, formatRe
 			BlockIndex:   result.BlockIndexJSON,
 			Properties:   map[string]string{},
 		}
-		if err := store.StoreReadItem(ctx, cs, projectID, stream, item, result); err != nil {
-			return nil, err
+		replaced, err := store.StoreReadItem(ctx, cs, projectID, stream, item, result)
+		if replaced.Changed {
+			changed = append(changed, itemName)
+		}
+		if err != nil {
+			return nil, changed, err
 		}
 	}
 
-	info, err := editorBuildProjectInfo(ctx, cs, proj, stream)
+	info, err = editorBuildProjectInfo(ctx, cs, proj, stream)
 	if err != nil {
-		return nil, err
+		return nil, changed, err
 	}
-	// Map iteration is unordered; sort for a deterministic response.
-	sort.Slice(skipped, func(i, j int) bool { return skipped[i].Name < skipped[j].Name })
 	info.Skipped = skipped
-	return info, nil
-}
-
-// storedUploads names the uploaded files the project now holds: every one the
-// upload did not skip, sorted.
-func storedUploads(files map[string][]byte, skipped []SkippedFileResponse) []string {
-	stored := maps.Clone(files)
-	for _, f := range skipped {
-		delete(stored, f.Name)
-	}
-	return slices.Sorted(maps.Keys(stored))
+	return info, changed, nil
 }
 
 // editorRemoveFile removes an item and its blocks from ContentStore.
@@ -1439,6 +1447,7 @@ func projectToInfoResponse(p *store.Project) *ProjectInfoResponse {
 		CreatedAt:             p.CreatedAt.Format(time.RFC3339),
 		ModifiedAt:            p.UpdatedAt.Format(time.RFC3339),
 		ContextKey:            p.ContextKey,
+		ConvergePolicy:        store.NormalizeConvergePolicy(p.ConvergePolicy),
 	}
 }
 

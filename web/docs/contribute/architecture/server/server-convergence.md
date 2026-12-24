@@ -74,7 +74,9 @@ it does. With `manual` the push stores the content and records the items it
 changed as owed work, and the client can request a run separately. That run
 derives the recorded items rather than the whole stream. The policy applies the
 same way to content that reaches the server without a push, as an uploaded file
-or a connector's fetch. Both policies allow the server to resume held work.
+or a connector's fetch. Only an item whose texts changed is recorded, so content
+that arrives again unchanged starts nothing. Both policies allow the server to
+resume held work.
 
 ### Server loop {#the-loop}
 
@@ -104,9 +106,11 @@ from kapi), optional languages, and a **scope**. The scope is `all`,
 recheck, or for work it released.
 
 Before a run, a client can request an **estimate**. An estimate starts nothing
-and calls no AI provider. It splits the source into ready and held content. For
-each language, it lists the work content memory would recycle and the work AI
-would draft, with a token and cost estimate and the workspace's balance.
+and calls no AI provider. It splits the source into ready and held content as
+the run will: text that no run has read yet is checked for the estimate as the
+run checks it. For each language, it lists the work content memory would recycle
+and the work AI would draft, with a token and cost estimate and the workspace's
+balance.
 
 A run reports its state, its completed passes, a status for each language, and
 its current loop phase. It ends in one of four states:

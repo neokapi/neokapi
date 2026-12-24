@@ -151,7 +151,39 @@ func TestArrivedContent_WaitsInAManualProject(t *testing.T) {
 	}
 }
 
-// Every surface that fetches through a connector marks what it stored.
+// Content that arrives as the project already holds it marks nothing and starts
+// no run. An item whose drafts kept leaving it uncovered goes on waiting for a
+// person, with its attempts counted.
+func TestArrivedContent_UnchangedStartsNothing(t *testing.T) {
+	h := arrivals(t)
+	for name, way := range h.ways() {
+		t.Run(name, func(t *testing.T) {
+			ctx := t.Context()
+			p := h.project(name)
+			way.arrive(p)
+			require.Eventually(t, func() bool { return h.frenchTargets(p, "Arrived") == 2 },
+				30*time.Second, 50*time.Millisecond, "both sentences are drafted")
+			h.awaitSettled(p)
+			_, err := h.db.ExecContext(ctx,
+				`INSERT INTO convergence_work (project_id, stream, item, locale, state, attempts, generation, read_generation)
+				 VALUES ($1, 'main', $2, 'fr', $3, 3, 1, 1)`, p, way.item, bstore.WorkNeedsPerson)
+			require.NoError(t, err)
+			before := h.runCount(p)
+
+			way.arrive(p)
+			var rows, attempts int
+			var state string
+			require.NoError(t, h.db.QueryRowContext(ctx,
+				`SELECT count(*), max(state), max(attempts) FROM convergence_work WHERE project_id = $1`, p).Scan(&rows, &state, &attempts))
+			assert.Equal(t, 1, rows, "nothing is marked")
+			assert.Equal(t, bstore.WorkNeedsPerson, state, "the item still waits for a person")
+			assert.Equal(t, 3, attempts, "with its attempts counted")
+			assert.Equal(t, before, h.runCount(p), "no run starts")
+		})
+	}
+}
+
+// Every surface that fetches through a connector marks what it changed.
 func TestConnectorUse_EveryFetchMarksItsWork(t *testing.T) {
 	env := newConnectorEnv(t)
 	db := env.srv.ContentStore.(*bstore.PostgresStore).DB()

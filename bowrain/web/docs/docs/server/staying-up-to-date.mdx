@@ -127,8 +127,23 @@ A run starts in one of these ways:
   work on your machine with your own AI key. `kapi up --server` fails when the
   server is unavailable, which suits a pipeline that must not use a local key.
 
-In a project set to `server.converge: manual`, only a person starts a run. That
-run picks up everything that arrived since the last one.
+A file you upload again unchanged, or a page the site did not change, starts no
+run.
+
+### Draft at once, or wait {#draft-at-once-or-wait}
+
+Drafting uses AI, so you choose when it happens. Pick the project, open
+**General** in **Settings**, and set **When new content arrives**:
+
+- **Draft translations at once** is the default. New content starts a run.
+- **Wait until somebody starts a run** stores the content and spends nothing. The
+  next run picks up everything that arrived since the last one.
+
+The setting covers pushes, uploads and fetches. In a project with a `kapi.yaml`
+it is `server.converge`, `on-push` or `manual`. If you change it in the web app,
+the next `kapi pull` writes your choice into the file.
+
+### After a decision {#after-a-decision}
 
 A decision about a term or a voice rule also marks the translations it reaches,
 and the next run checks them again. See [Recheck](/server/runs#recheck) to start

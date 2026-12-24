@@ -73,6 +73,9 @@ func (s *Server) HandleGetEditorProject(c *echo.Context) error {
 		return ownerUnavailable(c, err)
 	}
 	annotateProjectOrigin(info, projectSourced)
+	if info.SettingsOwner, err = s.projectSettingsOwner(ctx, pid); err != nil {
+		return serverErr(c, err)
+	}
 	return c.JSON(http.StatusOK, info)
 }
 
@@ -95,8 +98,9 @@ func (s *Server) HandleUpdateEditorProject(c *echo.Context) error {
 		DefaultStream       *string           `json:"default_stream,omitempty"`
 		DashboardVisibility string            `json:"dashboard_visibility,omitempty"`
 		Properties          map[string]string `json:"properties,omitempty"`
-		// ConvergePolicy is what a push starts: "on-push" imports and runs,
-		// "manual" imports only. The same setting the GitHub setup page offers.
+		// ConvergePolicy is what new content starts, whether a push, an
+		// upload or a fetch brings it: "on-push" stores it and starts a run,
+		// "manual" stores it. The same setting the GitHub setup page offers.
 		ConvergePolicy *string `json:"converge_policy,omitempty"`
 	}
 	if err := c.Bind(&req); err != nil {
@@ -129,6 +133,10 @@ func (s *Server) HandleUpdateEditorProject(c *echo.Context) error {
 	projectSourced, err := s.projectHasSourceConnector(ctx, wsID, pid)
 	if err != nil {
 		return ownerUnavailable(c, err)
+	}
+	settingsOwner, err := s.projectSettingsOwner(ctx, pid)
+	if err != nil {
+		return serverErr(c, err)
 	}
 	if err := s.refuseRecipeOwnedProperties(ctx, pid, wsID, req.Properties); err != nil {
 		return s.recipeOwnedError(c, err)
@@ -215,6 +223,7 @@ func (s *Server) HandleUpdateEditorProject(c *echo.Context) error {
 	}
 
 	annotateProjectOrigin(info, projectSourced)
+	info.SettingsOwner = settingsOwner
 	return c.JSON(http.StatusOK, info)
 }
 
@@ -419,14 +428,13 @@ func (s *Server) HandleUploadFiles(c *echo.Context) error {
 	}
 
 	gate := uploadGate(c)
-	info, err := editorAddFiles(store.WithImportGate(s.boundStreamWait(ctx), gate), s.ContentStore, s.FormatRegistry, pid, streamParam(c), files)
+	info, changed, err := editorAddFiles(store.WithImportGate(s.boundStreamWait(ctx), gate), s.ContentStore, s.FormatRegistry, pid, streamParam(c), files)
+	wsID, _ := c.Get("workspace_id").(string)
+	s.contentArrived(ctx, triggerUpload, wsID, pid, streamParam(c), changed)
 	if err != nil {
 		return serverErr(c, err)
 	}
 	info.NotTaken = gate.Kept()
-
-	wsID, _ := c.Get("workspace_id").(string)
-	s.contentArrived(ctx, triggerUpload, wsID, pid, streamParam(c), storedUploads(files, info.Skipped))
 	annotateProjectOrigin(info, false) // the guard above refused a sourced project
 	return c.JSON(http.StatusOK, info)
 }

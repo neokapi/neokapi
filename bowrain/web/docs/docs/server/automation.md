@@ -223,7 +223,9 @@ The policy is sent with every push to the project's default stream. Setting
 who may push the project, a CI token included. Returning to `on-push` starts
 server runs again automatically, so it takes a push from a workspace owner or
 admin. See
-[Settings a push carries](/connect#settings-a-push-carries).
+[Settings a push carries](/connect#settings-a-push-carries). You can also change
+the policy [in the web app](/server/staying-up-to-date#draft-at-once-or-wait),
+and the next `kapi pull` writes it into `kapi.yaml`.
 
 Every run, started by a push, by `kapi up`, or manually, appears on the
 project's **Runs** page, with its state (*Running*,

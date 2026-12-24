@@ -407,6 +407,12 @@ export interface ArchivedProject {
  */
 export type ProjectType = "connected" | "managed" | "hybrid";
 
+/**
+ * What new content starts, whether a push, an upload or a fetch brings it:
+ * `on-push` a run that drafts it, `manual` nothing until somebody starts one.
+ */
+export type ConvergePolicy = "on-push" | "manual";
+
 /** Project info */
 export interface ProjectInfo {
   id: string;
@@ -416,6 +422,13 @@ export interface ProjectInfo {
   target_language_mode?: string;
   default_stream?: string;
   dashboard_visibility?: string;
+  converge_policy?: ConvergePolicy;
+  /**
+   * Who holds the target languages and the converge policy (detail response
+   * only): `recipe` once a push has brought the project's kapi.yaml, whose
+   * next pull then writes a change made here into the file.
+   */
+  settings_owner?: "recipe" | "workspace";
   properties?: Record<string, string>;
   workspace_id?: string;
   path?: string;
