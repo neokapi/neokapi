@@ -439,10 +439,10 @@ See [`kapi push`](/connect/push-and-pull#what-a-push-sends) for the protocol as 
 ### Event streams {#event-streams}
 
 A workspace's changes, an automation run and a server run are server-sent event
-streams, and presence is a WebSocket. While a connection is open, the server
-judges its caller again every 30 seconds: the sign-in or the token still stands,
-and the caller may still view the project or the workspace. When the answer is
-no, the connection ends:
+streams, and presence is a WebSocket. The server judges the caller of a
+connection when it opens, and again every 30 seconds: the sign-in or the token
+still stands, and the caller may still view the project or the workspace. When
+the answer is no, the connection ends:
 
 | Connection | How it ends | What the client does |
 | --- | --- | --- |

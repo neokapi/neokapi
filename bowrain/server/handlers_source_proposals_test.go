@@ -421,9 +421,9 @@ func TestSourceProposal_ApprovingAWordingTheTextHasSettlesIt(t *testing.T) {
 	assert.Equal(t, written.ID, settled[0].Data["proposal_id"])
 	assert.Equal(t, revision, settled[0].Data["current"])
 	require.Eventually(t, func() bool { return !taskOpen() }, 5*time.Second, 20*time.Millisecond, "the settled proposal's task closes")
-	require.Eventually(t, func() bool { return len(notes.recipients()) > 0 }, 5*time.Second, 20*time.Millisecond, "the proposer is told")
-	assert.Equal(t, []string{h.finder}, notes.recipients())
-	assert.Equal(t, "Somebody wrote the wording you suggested", notes.sent[0].Title)
+	require.Eventually(t, func() bool { return len(notes.Recipients()) > 0 }, 5*time.Second, 20*time.Millisecond, "the proposer is told")
+	assert.Equal(t, []string{h.finder}, notes.Recipients())
+	assert.Equal(t, "Somebody wrote the wording you suggested", notes.All()[0].Title)
 
 	for _, p := range []*bstore.ProposedSourceChange{other, dnt} {
 		assert.Equal(t, http.StatusConflict, decide(p).Code)
