@@ -1,9 +1,11 @@
 package backend
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -368,6 +370,68 @@ func TestApply_AFormattedParagraphKeepsItsCodes(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join(root, "page.html"))
 	require.NoError(t, err)
 	assert.Contains(t, string(data), `<p>Please <b>use</b> the <a href="https://a.example/">guide</a>.</p>`)
+}
+
+// wordFile returns a Word file with the given paragraphs.
+func wordFile(t *testing.T, body string) string {
+	t.Helper()
+	var buf bytes.Buffer
+	z := zip.NewWriter(&buf)
+	for _, part := range [][2]string{
+		{"[Content_Types].xml", `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`},
+		{"_rels/.rels", `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`},
+		{"word/document.xml", `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>` + body + `</w:body></w:document>`},
+	} {
+		w, err := z.Create(part[0])
+		require.NoError(t, err)
+		_, err = w.Write([]byte(part[1]))
+		require.NoError(t, err)
+	}
+	require.NoError(t, z.Close())
+	return buf.String()
+}
+
+func wordBody(t *testing.T, path string) string {
+	t.Helper()
+	z, err := zip.OpenReader(path)
+	require.NoError(t, err)
+	defer z.Close()
+	f, err := z.Open("word/document.xml")
+	require.NoError(t, err)
+	data, err := io.ReadAll(f)
+	require.NoError(t, err)
+	_, body, _ := strings.Cut(string(data), "<w:body>")
+	body, _, _ = strings.Cut(body, "</w:body>")
+	return body
+}
+
+// An edit of a Word paragraph leaves the colors around it. One that would take
+// the bold from a word that stays is refused with the reason.
+func TestApply_AWordEditKeepsTheFormattingAroundIt(t *testing.T) {
+	app := NewApp()
+	const body = `<w:p><w:r><w:rPr><w:color w:val="FF0000"/></w:rPr><w:t xml:space="preserve">Press </w:t></w:r>` +
+		`<w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">Save </w:t></w:r><w:r><w:t>now.</w:t></w:r></w:p>`
+	tab, root := changeProject(t, app, map[string]string{"guide.docx": wordFile(t, body)}, []string{"guide.docx"}, "")
+	page := readVia(t, app, tab, change.ReadRequest{Doc: "guide.docx"})
+	require.Len(t, page.Blocks, 1)
+	block := page.Blocks[0]
+	replace := func(find, text string) change.Result {
+		return applyVia(t, app, tab, change.Set{Ops: []change.Op{{
+			Kind: change.KindReplaceText, At: block.Ref, IfMatch: block.Rev,
+			Body: &change.ReplaceText{Edits: []change.TextEdit{{Find: &find, Text: text}}},
+		}}})
+	}
+
+	res := replace("Save now", "Save at once")
+	require.Len(t, res.Ops, 1)
+	require.NotNil(t, res.Ops[0].Error)
+	assert.Equal(t, change.CodeUnsupported, res.Ops[0].Error.Code)
+	assert.Contains(t, res.Ops[0].Error.Message, "the edit adds, moves or removes formatting")
+	assert.Equal(t, body, wordBody(t, filepath.Join(root, "guide.docx")))
+
+	res = replace("now", "at once")
+	require.Nil(t, res.Ops[0].Error)
+	assert.Equal(t, strings.Replace(body, "now", "at once", 1), wordBody(t, filepath.Join(root, "guide.docx")))
 }
 
 // pluralCatalog is a KBF catalog holding one block whose source is an ICU

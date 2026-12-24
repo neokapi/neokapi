@@ -42,7 +42,7 @@ func TestEditKeepsTheRunSplit(t *testing.T) {
 	}{
 		{"second run", "World", "Xorld", hello + `<w:r w:rsidR="002"><w:rPr><w:b/></w:rPr><w:t>Xorld</w:t></w:r>` + tail},
 		{"first run", "Hello", "Hi", `<w:r w:rsidR="001"><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">Hi </w:t></w:r>` + world + tail},
-		{"across the split", "o W", "o, w", `<w:r w:rsidR="001"><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">Hello, w</w:t></w:r>` + `<w:r w:rsidR="002"><w:rPr><w:b/></w:rPr><w:t>orld</w:t></w:r>` + tail},
+		{"across the split", "o W", "o, w", `<w:r w:rsidR="001"><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">Hello, </w:t></w:r>` + `<w:r w:rsidR="002"><w:rPr><w:b/></w:rPr><w:t>world</w:t></w:r>` + tail},
 		{"white space between the runs", "World", "Xorld", hello + "\n  " + `<w:r w:rsidR="002"><w:rPr><w:b/></w:rPr><w:t>Xorld</w:t></w:r>` + tail},
 		{"escaped", "World", "W&rld", hello + `<w:r w:rsidR="002"><w:rPr><w:b/></w:rPr><w:t>W&amp;rld</w:t></w:r>` + tail},
 	} {
@@ -57,11 +57,6 @@ func TestEditKeepsTheRunSplit(t *testing.T) {
 			assert.Contains(t, got, `<w:p><w:pPr><w:pStyle w:val="Normal"/></w:pPr>`+tc.want+`</w:p>`)
 			assert.Contains(t, got, `<w:p><w:r><w:t>Other</w:t></w:r></w:p>`, "the unedited paragraph goes back as read")
 
-			if tc.name == "escaped" || tc.name == "across the split" {
-				// An edit across the split writes its text into one run, so
-				// its reversal keeps the split where the edit left it.
-				return
-			}
 			back := editSourceInPlace(t, edited, "split.docx", editText(tc.to, tc.from))
 			require.Equal(t, string(zipPart(t, in, "word/document.xml")), string(zipPart(t, back, "word/document.xml")),
 				"the edit and its reversal give back the part as read")

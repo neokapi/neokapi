@@ -413,6 +413,9 @@ func (p *wmlParser) parseParagraph(d *rawDecoder, partPath string, emitBlock fun
 			if t.Name.Local == "p" {
 				pEnd := d.EndOffset()
 				span := d.Range(pStart, pEnd)
+				if p.skeletonStore != nil {
+					span = declareWMLTextSpace(span)
+				}
 				eligible := p.paragraphReplayable(span)
 				// A complex field still open at the paragraph's end keeps
 				// the replay region open for the paragraphs it crosses.
