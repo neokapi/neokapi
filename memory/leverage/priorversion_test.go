@@ -144,8 +144,12 @@ func TestProvider_EarlierVersionIsOfItsProject(t *testing.T) {
 func inLanguages(id, source, fingerprint string, at time.Time, langs ...model.LocaleID) memory.Entry {
 	e := approved(id, "u-1", source, "", fingerprint, at)
 	delete(e.Variants, "nb")
+	origin := e.Origins[0]
+	e.Origins = nil
 	for _, l := range langs {
 		e.Variants[l] = []model.Run{model.TextR(string(l) + " for " + source)}
+		origin.Locale = l
+		e.Origins = append(e.Origins, origin)
 	}
 	return e
 }

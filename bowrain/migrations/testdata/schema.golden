@@ -1371,11 +1371,15 @@ tm_entry_origins.context_fp text NOT NULL DEFAULT ''::text
 tm_entry_origins.entry_id text NOT NULL
 tm_entry_origins.item_path text NOT NULL DEFAULT ''::text
 tm_entry_origins.key text NOT NULL DEFAULT ''::text
+tm_entry_origins.locale text NOT NULL DEFAULT ''::text
 tm_entry_origins.ordinal integer NOT NULL
+tm_entry_origins.point text NOT NULL DEFAULT ''::text
+tm_entry_origins.project_id text NOT NULL DEFAULT ''::text
 tm_entry_origins.reference text NOT NULL DEFAULT ''::text
 tm_entry_origins.session_id text NOT NULL DEFAULT ''::text
 tm_entry_origins.source text NOT NULL
 tm_entry_origins.target_kind text NOT NULL DEFAULT ''::text
+tm_entry_origins.unit text NOT NULL DEFAULT ''::text
 tm_entry_origins.workspace_id text NOT NULL
 tm_import_sessions.admin_lang text NOT NULL DEFAULT ''::text
 tm_import_sessions.data_type text NOT NULL DEFAULT ''::text
@@ -2231,6 +2235,7 @@ CREATE INDEX idx_tm_var_trgm_general ON public.tm_variants USING gin (general_ke
 CREATE INDEX idx_tm_var_trgm_plain ON public.tm_variants USING gin (plain gin_trgm_ops)
 CREATE INDEX idx_tm_var_trgm_struct ON public.tm_variants USING gin (struct_key gin_trgm_ops)
 CREATE INDEX idx_tm_var_ws_locale ON public.tm_variants USING btree (workspace_id, locale)
+CREATE INDEX idx_tm_ws_decisions_unit ON public.memory_entry_decisions USING btree (workspace_id, project_id, unit)
 CREATE INDEX idx_tm_ws_project ON public.tm_entries USING btree (workspace_id, project_id)
 CREATE INDEX idx_tm_ws_stream ON public.tm_entries USING btree (workspace_id, stream)
 CREATE INDEX idx_tm_ws_unit ON public.tm_entries USING btree (workspace_id, unit, point)

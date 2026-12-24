@@ -86,7 +86,9 @@ func GoverningFingerprint(b *model.Block, loc model.LocaleID, recorded string) s
 
 // PriorVersionOf reads the answer immediately before this one from the version
 // chain, keyed on the block's chain identity (never its key: a chain links
-// successive answers across edits, and an edit moves the key).
+// successive answers across edits, and an edit moves the key). Once the block's
+// text is approved it is the newest answer of its own chain, and is passed over:
+// what came before it is the answer before that.
 //
 // Ungated, unlike the prompt's. A prompt withholds a prior version approved
 // under superseded rules because it would anchor the model to wording those
@@ -97,7 +99,9 @@ func GoverningFingerprint(b *model.Block, loc model.LocaleID, recorded string) s
 // because nothing vouches for it.
 //
 // project is the block's project where several share the memory, and empty
-// where the memory is one project's own (memory.VersionQuery.Project).
+// where the memory is one project's own (memory.VersionQuery.Project). An error
+// says the chain could not be read, which is not the same as having no earlier
+// version.
 func PriorVersionOf(
 	ctx context.Context,
 	vr memory.VersionReader,
@@ -105,27 +109,34 @@ func PriorVersionOf(
 	b *model.Block,
 	source, target model.LocaleID,
 	fingerprint string,
-) *PriorVersion {
+) (*PriorVersion, error) {
 	if vr == nil || b == nil {
-		return nil
+		return nil, nil
 	}
 	chain := b.ChainKey()
 	if chain == "" {
-		return nil
+		return nil, nil
 	}
-	versions, err := vr.Versions(ctx, memory.VersionQuery{Unit: chain, Project: project, Locale: target, Limit: 1}, "")
-	if err != nil || len(versions) == 0 {
-		return nil
+	versions, err := vr.Versions(ctx, memory.VersionQuery{Unit: chain, Project: project, Locale: target}, "")
+	if err != nil {
+		return nil, err
 	}
-	v := versions[0]
-	prior := &PriorVersion{
-		Source:             model.RunsDisplayText(v.Entry.Variant(source)),
-		Target:             model.RunsDisplayText(v.Entry.Variant(target)),
-		ContextFingerprint: v.ContextFingerprint,
+	current := model.RunsDisplayText(b.SourceRuns())
+	translation := model.RunsDisplayText(b.TargetRuns(target))
+	for _, v := range versions {
+		prior := &PriorVersion{
+			Source:             model.RunsDisplayText(v.Entry.Variant(source)),
+			Target:             model.RunsDisplayText(v.Entry.Variant(target)),
+			ContextFingerprint: v.ContextFingerprint,
+		}
+		if prior.Source == current && prior.Target == translation {
+			continue
+		}
+		if prior.Source == "" || prior.Target == "" {
+			return nil, nil
+		}
+		prior.Governed = v.GovernedBy(fingerprint)
+		return prior, nil
 	}
-	if prior.Source == "" || prior.Target == "" {
-		return nil
-	}
-	prior.Governed = v.GovernedBy(fingerprint)
-	return prior
+	return nil, nil
 }

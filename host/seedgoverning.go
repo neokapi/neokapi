@@ -67,13 +67,13 @@ func (a *App) restoreGoverningFingerprints(ctx context.Context, st *state.WorkSt
 	restored := 0
 	for i := range entries {
 		e := &entries[i]
-		fingerprint := memory.LatestFingerprint(e)
-		if e.Unit == "" || fingerprint == "" {
+		if e.Unit == "" {
 			continue
 		}
 		for _, scope := range entryScopes(docs, root, e) {
 			for locale := range e.Variants {
-				if locale == e.HintSrcLang {
+				fingerprint := e.FingerprintIn(locale)
+				if locale == e.HintSrcLang || fingerprint == "" {
 					continue
 				}
 				row, ok := st.Get(ctx, state.Key{Scope: scope, Unit: e.Unit, Variant: model.Variant(locale)})

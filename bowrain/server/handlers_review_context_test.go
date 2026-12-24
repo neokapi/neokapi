@@ -396,26 +396,34 @@ func TestReviewContext_ReadsTheSameFactsAsTheHost(t *testing.T) {
 
 	unit := bySource[middle.Block.SourceText()]
 
-	// The same approved answer in both memories: the previous wording of the
-	// middle unit, produced under the context still in force.
+	// The same approved answers in both memories: the previous wording of the
+	// middle unit, produced under the context still in force, and the one it has.
 	at := time.Date(2026, 8, 1, 9, 0, 0, 0, time.UTC)
-	entry := memory.Entry{
-		ID: "m-prior", Unit: unit.Key, HintSrcLang: "en",
-		Variants: map[model.LocaleID][]model.Run{
-			"en": {model.TextR(unit.SourceText())},
-			"fr": {model.TextR(unit.TargetText("fr"))},
-		},
-		Origins:   []memory.Origin{{Source: "tool", AddedAt: at, ContextFingerprint: "fp-1"}},
-		CreatedAt: at, UpdatedAt: at,
+	answer := func(id, source, target string, at time.Time) memory.Entry {
+		return memory.Entry{
+			ID: id, Unit: unit.Key, HintSrcLang: "en",
+			Variants: map[model.LocaleID][]model.Run{
+				"en": {model.TextR(source)},
+				"fr": {model.TextR(target)},
+			},
+			Origins:   []memory.Origin{{Source: "tool", AddedAt: at, ContextFingerprint: "fp-1"}},
+			CreatedAt: at, UpdatedAt: at,
+		}
+	}
+	entries := []memory.Entry{
+		answer("m-prior", "Reset the password", "Réinitialisez le mot de passe", at),
+		answer("m-now", unit.SourceText(), unit.TargetText("fr"), at.Add(time.Hour)),
 	}
 	// The same store implementation on both sides, so the two lookups classify
 	// a match the same way and the comparison is about the assemblers.
 	s.wsStores.memoryFactory = func(string) memory.Store { return memory.NewInMemoryStore() }
 	serverMemory, merr := s.wsStores.getMemory(t.Context(), "rc")
 	require.NoError(t, merr)
-	require.NoError(t, serverMemory.Add(ctx, entry))
 	localMemory := memory.NewInMemoryStore()
-	require.NoError(t, localMemory.Add(ctx, entry))
+	for _, e := range entries {
+		require.NoError(t, serverMemory.Add(ctx, e))
+		require.NoError(t, localMemory.Add(ctx, e))
+	}
 
 	// The same decision on both sides: the server's ledger row, and the state
 	// record the host reads.
@@ -448,8 +456,10 @@ func TestReviewContext_ReadsTheSameFactsAsTheHost(t *testing.T) {
 
 	// History: one prior version, one score, one scale.
 	fingerprint := review.GoverningFingerprint(unit, "fr", record.GoverningContext())
-	wantPrior := review.PriorVersionOf(ctx, localMemory, "", unit, "en", "fr", fingerprint)
+	wantPrior, err := review.PriorVersionOf(ctx, localMemory, "", unit, "en", "fr", fingerprint)
+	require.NoError(t, err)
 	require.NotNil(t, wantPrior)
+	assert.Equal(t, "Reset the password", wantPrior.Source, "the wording before this one")
 	assert.Equal(t, wantPrior, got.History.Prior)
 	assert.True(t, got.History.Prior.Governed, "produced under the context still in force")
 	lookup := model.NewRunsBlock("review-lookup", unit.SourceRuns())

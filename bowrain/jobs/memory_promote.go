@@ -4,6 +4,7 @@ import (
 	"context"
 	"github.com/neokapi/neokapi/core/partjoin"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -34,7 +35,7 @@ type PromotionMemory interface {
 	GetEntry(ctx context.Context, id string) (memory.Entry, bool, error)
 	AddIfAbsent(ctx context.Context, entry memory.Entry) (bool, error)
 	AddOrigin(ctx context.Context, id string, origin memory.Origin, properties map[string]string) (bool, error)
-	RemoveOrigin(ctx context.Context, id, source, key string) (bool, error)
+	RemoveOrigin(ctx context.Context, id string, origin memory.Origin) (bool, error)
 	// RecordDecision appends a verdict to the pair's review history, which
 	// stays when a rejection evicts the entry.
 	RecordDecision(ctx context.Context, id string, d memory.Decision) (bool, error)
@@ -55,8 +56,8 @@ const promotionOrigin = "approval"
 // An approval of a pair the memory already holds adds its origin and leaves
 // the text alone. An entry under the pair's id whose text a person has since
 // changed is that person's, and the approval leaves it as it is. A rejection
-// removes the approval's origin; an entry another origin still holds, a
-// person's edit among them, stays.
+// removes the project's own approval; an entry another origin still holds,
+// another project's approval or a person's edit among them, stays.
 func PromoteDecisionsToMemory(
 	ctx context.Context,
 	cs store.ContentStore,
@@ -162,15 +163,10 @@ func PromoteDecisionsToMemory(
 					projectID, itemName, variant.Locale, d, now)
 			}
 			if d.ReviewState == "rejected" {
-				removed := false
-				for _, key := range approvalOriginKeys(d.Unit, variant) {
-					gone, err := tm.RemoveOrigin(ctx, entryID, promotionOrigin, key)
-					if err != nil {
-						slog.WarnContext(ctx, "memory eviction failed",
-							"project", projectID, "unit", d.Unit, "error", err)
-						break
-					}
-					removed = removed || gone
+				removed, err := withdrawApproval(ctx, tm, entryID, projectID, d.Unit, variant)
+				if err != nil {
+					slog.WarnContext(ctx, "memory eviction failed",
+						"project", projectID, "unit", d.Unit, "error", err)
 				}
 				if removed {
 					evicted++
@@ -208,6 +204,14 @@ func PromoteDecisionsToMemory(
 					// sat in, so both outlive the block.
 					TargetKind: sb.Block.TargetOriginKind(variant.Locale),
 					ItemPath:   itemName,
+					// The entry is one per pair, so projects that approve the
+					// same pair share it, and so do two texts of one project.
+					// The origin says whose approval this is, of which text and
+					// where the project holds it.
+					Locale:    variant.Locale,
+					ProjectID: projectID,
+					Point:     point,
+					Unit:      sb.Block.ChainKey(),
 				}},
 				CreatedAt: now,
 				UpdatedAt: now,
@@ -250,6 +254,36 @@ func approvalOriginKeys(unit string, edition model.EditionKey) []string {
 		keys = append(keys, unit)
 	}
 	return keys
+}
+
+// withdrawApproval removes the approvals project gave unit's edition from the
+// entry id holds, and reports whether the entry went with them. The approval of
+// another project, or on another text, is its own and keeps the entry.
+//
+// Before origins named their project, the entry held one for a unit, whoever
+// gave it. So one that names none stands for every project that approved the pair
+// under that unit, and goes when no other project still does.
+func withdrawApproval(ctx context.Context, tm PromotionMemory, id, project, unit string, edition model.EditionKey) (bool, error) {
+	entry, held, err := tm.GetEntry(ctx, id)
+	if err != nil || !held {
+		return false, err
+	}
+	keys := approvalOriginKeys(unit, edition)
+	removed := false
+	for _, o := range entry.Origins {
+		if o.Source != promotionOrigin || !slices.Contains(keys, o.Key) {
+			continue
+		}
+		if o.ProjectID != project && (o.ProjectID != "" || entry.ApprovedElsewhere(project, unit, edition.Locale)) {
+			continue
+		}
+		gone, err := tm.RemoveOrigin(ctx, id, o)
+		if err != nil {
+			return removed, err
+		}
+		removed = removed || gone
+	}
+	return removed, nil
 }
 
 // PromoteOption adjusts PromoteDecisionsToMemory.

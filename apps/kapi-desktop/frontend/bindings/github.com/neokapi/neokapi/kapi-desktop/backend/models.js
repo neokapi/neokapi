@@ -7229,8 +7229,8 @@ export class OriginDTO {
         }
         if (/** @type {any} */(false)) {
             /**
-             * ContextFingerprint, TargetKind and ItemPath travel both ways so that an
-             * edit which sends the origins back keeps what the store recorded.
+             * The rest travel both ways so that an edit which sends the origins back
+             * keeps what the store recorded.
              * @member
              * @type {string | undefined}
              */
@@ -7249,6 +7249,34 @@ export class OriginDTO {
              * @type {string | undefined}
              */
             this["item_path"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string | undefined}
+             */
+            this["locale"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string | undefined}
+             */
+            this["project_id"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string | undefined}
+             */
+            this["point"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string | undefined}
+             */
+            this["unit"] = undefined;
         }
 
         Object.assign(this, $$source);

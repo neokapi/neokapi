@@ -193,6 +193,14 @@ var memoryMigrations = []storage.Migration{
 		Description: "the review history of each content memory pair",
 		SQL:         memorySQLiteV10,
 	},
+	{
+		Version: 11,
+		// One entry holds every language of a source, and one memory can serve
+		// several projects, so an origin says which language, project and point
+		// it stands for. Additive; an origin written before names none.
+		Description: "the language, the project, the point and the text an origin stands for",
+		SQL:         memorySQLiteV11,
+	},
 }
 
 // backfillCosmeticKeys fills the cosmetic key of every variant stored before
@@ -311,8 +319,8 @@ func (tm *SQLiteStore) ReplayWithStream(ctx context.Context, entries []Entry, st
 
 // AddOrigin records one more origin on the entry id holds, with the
 // properties that come with it, in one transaction against the entry as the
-// store holds it then. It replaces an origin with the same source and key,
-// and leaves every variant, every other origin and every other property as
+// store holds it then. It replaces the origin that is the same record
+// (Origin.Records), and leaves every variant, every other origin and every other property as
 // they are. It reports false when the store holds no entry id.
 func (tm *SQLiteStore) AddOrigin(ctx context.Context, id string, origin Origin, properties map[string]string) (bool, error) {
 	tx, err := tm.db.BeginTx(ctx, nil)
@@ -344,8 +352,8 @@ func (tm *SQLiteStore) AddOrigin(ctx context.Context, id string, origin Origin, 
 		propertiesJSON = string(b)
 	}
 
-	if _, err := tx.ExecContext(ctx, `DELETE FROM tm_entry_origins WHERE entry_id = ? AND source = ? AND key = ?`,
-		id, origin.Source, origin.Key); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM tm_entry_origins WHERE entry_id = ? AND source = ? AND key = ? AND locale = ? AND project_id = ?`,
+		id, origin.Source, origin.Key, string(model.NormalizeLocale(origin.Locale)), origin.ProjectID); err != nil {
 		return false, fmt.Errorf("replace origin: %w", err)
 	}
 	var next int
@@ -357,10 +365,11 @@ func (tm *SQLiteStore) AddOrigin(ctx context.Context, id string, origin Origin, 
 		addedAt = time.Now().UTC()
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO tm_entry_origins
-		(entry_id, ordinal, source, key, reference, added_at, added_by, session_id, context_fp, target_kind, item_path)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		(entry_id, ordinal, source, key, reference, added_at, added_by, session_id, context_fp, target_kind, item_path, locale, project_id, point, unit)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		id, next, origin.Source, origin.Key, origin.Reference,
-		addedAt.Format(time.RFC3339), origin.AddedBy, origin.SessionID, origin.ContextFingerprint, origin.TargetKind, origin.ItemPath); err != nil {
+		addedAt.Format(time.RFC3339), origin.AddedBy, origin.SessionID, origin.ContextFingerprint, origin.TargetKind, origin.ItemPath,
+		string(model.NormalizeLocale(origin.Locale)), origin.ProjectID, origin.Point, origin.Unit); err != nil {
 		return false, fmt.Errorf("insert origin: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE tm_entries SET properties = ?, updated_at = ? WHERE id = ?`,
@@ -588,8 +597,8 @@ func prepareBulkStmts(ctx context.Context, tx *sql.Tx) (*bulkStmts, error) {
 		return nil, err
 	}
 	if s.insOrigin, err = tx.PrepareContext(ctx, `INSERT INTO tm_entry_origins
-		(entry_id, ordinal, source, key, reference, added_at, added_by, session_id, context_fp, target_kind, item_path)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`); err != nil {
+		(entry_id, ordinal, source, key, reference, added_at, added_by, session_id, context_fp, target_kind, item_path, locale, project_id, point, unit)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`); err != nil {
 		return nil, err
 	}
 	if s.insDecision, err = tx.PrepareContext(ctx, sqliteInsertDecision); err != nil {
@@ -741,6 +750,7 @@ func (s *bulkStmts) addEntry(ctx context.Context, entry Entry, stream string) er
 		if _, err := s.insOrigin.ExecContext(ctx,
 			entry.ID, i, o.Source, o.Key, o.Reference,
 			addedAt.Format(time.RFC3339), o.AddedBy, o.SessionID, o.ContextFingerprint, o.TargetKind, o.ItemPath,
+			string(o.Locale), o.ProjectID, o.Point, o.Unit,
 		); err != nil {
 			return fmt.Errorf("insert origin: %w", err)
 		}
@@ -918,10 +928,11 @@ func (tm *SQLiteStore) addInTx(ctx context.Context, tx *sql.Tx, entry Entry, str
 			addedAt = now
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO tm_entry_origins
-			(entry_id, ordinal, source, key, reference, added_at, added_by, session_id, context_fp, target_kind, item_path)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			(entry_id, ordinal, source, key, reference, added_at, added_by, session_id, context_fp, target_kind, item_path, locale, project_id, point, unit)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			entry.ID, i, o.Source, o.Key, o.Reference,
-			addedAt.Format(time.RFC3339), o.AddedBy, o.SessionID, o.ContextFingerprint, o.TargetKind, o.ItemPath); err != nil {
+			addedAt.Format(time.RFC3339), o.AddedBy, o.SessionID, o.ContextFingerprint, o.TargetKind, o.ItemPath,
+			string(o.Locale), o.ProjectID, o.Point, o.Unit); err != nil {
 			return fmt.Errorf("insert origin: %w", err)
 		}
 	}
@@ -1466,7 +1477,7 @@ func (tm *SQLiteStore) scanEntriesWithChildren(ctx context.Context, rows interfa
 	}
 
 	// Origins.
-	originRows, err := tm.db.QueryContext(ctx, `SELECT entry_id, source, key, reference, added_at, added_by, session_id, context_fp, target_kind, item_path
+	originRows, err := tm.db.QueryContext(ctx, `SELECT entry_id, source, key, reference, added_at, added_by, session_id, context_fp, target_kind, item_path, locale, project_id, point, unit
 		FROM tm_entry_origins WHERE entry_id IN (`+placeholders+`)
 		ORDER BY entry_id, ordinal`, idArgs...)
 	if err != nil {
@@ -1477,7 +1488,8 @@ func (tm *SQLiteStore) scanEntriesWithChildren(ctx context.Context, rows interfa
 			var eid string
 			var o Origin
 			var addedAtStr string
-			if err := originRows.Scan(&eid, &o.Source, &o.Key, &o.Reference, &addedAtStr, &o.AddedBy, &o.SessionID, &o.ContextFingerprint, &o.TargetKind, &o.ItemPath); err != nil {
+			if err := originRows.Scan(&eid, &o.Source, &o.Key, &o.Reference, &addedAtStr, &o.AddedBy, &o.SessionID, &o.ContextFingerprint, &o.TargetKind, &o.ItemPath,
+				&o.Locale, &o.ProjectID, &o.Point, &o.Unit); err != nil {
 				originRows.Close()
 				return nil, fmt.Errorf("scan origin: %w", err)
 			}

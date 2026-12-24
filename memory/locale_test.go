@@ -187,3 +187,22 @@ func TestSQLiteBulkAddPreservesInputsOnRollback(t *testing.T) {
 	require.NoError(t, err)
 	assert.Zero(t, count)
 }
+
+// An origin names its language in the form the entry's texts are kept under,
+// and the entry the caller holds keeps its own spelling.
+func TestStore_NormalizesTheLanguageOfAnOrigin(t *testing.T) {
+	given := []Origin{{Source: "record", Key: "nb.json", Locale: "NB-no", ContextFingerprint: "fp"}}
+	for name, tm := range localeStores(t) {
+		require.NoError(t, tm.Add(t.Context(), Entry{
+			ID: "e", HintSrcLang: "en", Origins: given,
+			Variants: map[model.LocaleID][]model.Run{"en": textRuns("Save"), "nb-no": textRuns("Lagre"), "de": textRuns("Sichern")},
+		}))
+		held, ok, err := tm.GetEntry(t.Context(), "e")
+		require.NoError(t, err)
+		require.True(t, ok)
+		assert.Equal(t, model.LocaleID("nb-NO"), held.Origins[0].Locale, name)
+		assert.Equal(t, "fp", held.FingerprintIn("nb_NO"), name)
+		assert.Empty(t, held.FingerprintIn("de"), name)
+	}
+	assert.Equal(t, model.LocaleID("NB-no"), given[0].Locale)
+}

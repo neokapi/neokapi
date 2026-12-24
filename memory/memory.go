@@ -63,6 +63,33 @@ type Origin struct {
 	// ItemPath is the file the block this origin was read from sat in, as the
 	// project names it. Empty for an import, a seed or an ad-hoc addition.
 	ItemPath string
+	// Locale is the target language this origin stands for. An entry can hold a
+	// source with every language of it, each approved in its own time and under
+	// the rules of that time. Empty when the writer did not say.
+	Locale model.LocaleID
+	// ProjectID is the project whose approval this origin records, in a memory
+	// that several projects share. Two that approve the same pair share its
+	// entry, and each holds its own origin on it. Empty where the memory is one
+	// project's own, and when the writer did not say (Entry.projectsBehind).
+	ProjectID string
+	// Point is where the project held the text when it approved it. The entry's
+	// own point is that of the approval that created the entry.
+	Point string
+	// Unit is the text the origin is about: the block's history key, as
+	// Entry.Unit. Texts with the same words and the same translation share an
+	// entry, which names the one that came first, and each was approved in its
+	// own place and under its own rules. Empty when the writer did not say, or
+	// when the origin is about several (Entry.about).
+	Unit string
+}
+
+// Records reports whether o and p are one record: the same source and key, for
+// the same language and project. The point and the unit are what a record says,
+// and a writer that keeps one for each text has the unit in its key. A writer that comes back replaces its record,
+// and leaves the others on the entry as they are.
+func (o Origin) Records(p Origin) bool {
+	return o.Source == p.Source && o.Key == p.Key &&
+		model.NormalizeLocale(o.Locale) == model.NormalizeLocale(p.Locale) && o.ProjectID == p.ProjectID
 }
 
 // EntityValue is a per-locale entity value with its position within the

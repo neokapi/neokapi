@@ -521,6 +521,9 @@ func (a *App) absorbCommittedRecord(ctx context.Context, db *projectdb.DB, proj 
 						ContextFingerprint: governingFingerprintOf(b, u.locale, reviewed, u.scope),
 						TargetKind:         targetKindOf(b, u.locale, reviewed, u.scope),
 						ItemPath:           u.sourceRel,
+						Locale:             model.NormalizeLocale(u.locale),
+						// No Unit: the record is of the pair in the file, and
+						// several texts of the file can hold it.
 					},
 				}
 				pairs[key] = p
@@ -734,18 +737,16 @@ func (a *App) writeRecordPairs(ctx context.Context, tm *projector.Memory, pairs 
 				}
 				continue
 			}
-			origin := p.origin
-			origin.AddedAt = now
 			s, fresh := stage(memory.Entry{
 				ID:          id,
 				HintSrcLang: sourceLocale,
 				Variants:    map[model.LocaleID][]model.Run{sourceLocale: p.sourceRuns},
-				Origins:     []memory.Origin{origin},
 				Unit:        p.unit,
 				CreatedAt:   now,
 				UpdatedAt:   now,
 			})
 			s.Variants[p.locale] = win.runs
+			s.Origins = withRecordOrigin(s.Origins, p.origin, now)
 			s.UpdatedAt = now
 			if fresh {
 				res.Learned++
@@ -785,19 +786,17 @@ func (a *App) writeRecordPairs(ctx context.Context, tm *projector.Memory, pairs 
 				}
 				continue
 			}
-			origin := p.origin
-			origin.AddedAt = now
 			s, fresh := stage(memory.Entry{
 				ID:          id,
 				HintSrcLang: sourceLocale,
 				Variants:    map[model.LocaleID][]model.Run{sourceLocale: p.sourceRuns},
-				Origins:     []memory.Origin{origin},
 				Point:       point,
 				Unit:        p.unit,
 				CreatedAt:   now,
 				UpdatedAt:   now,
 			})
 			s.Variants[p.locale] = answer.runs
+			s.Origins = withRecordOrigin(s.Origins, p.origin, now)
 			s.UpdatedAt = now
 			if fresh {
 				res.Learned++
@@ -1071,12 +1070,14 @@ func (m *memoryAnswers) answers(src []model.Run, locale model.LocaleID, tgt []mo
 }
 
 // withRecordOrigin adds the record origin to an entry's origins, replacing the
-// one this artifact left last time so a re-absorbed entry does not accumulate a
-// row per run.
+// one this artifact left last time for the same language so a re-absorbed entry
+// does not accumulate a row per run. One that names no language was written
+// before origins did, and the first language read from its artifact takes its
+// place.
 func withRecordOrigin(origins []memory.Origin, origin memory.Origin, now time.Time) []memory.Origin {
 	origin.AddedAt = now
 	for i, o := range origins {
-		if o.Source == recordOriginSource && o.Key == origin.Key {
+		if o.Records(origin) || (o.Locale == "" && o.Source == origin.Source && o.Key == origin.Key) {
 			origins[i] = origin
 			return origins
 		}
@@ -1362,7 +1363,7 @@ func recordEntryHolds(e memory.Entry, point string, locale model.LocaleID, text 
 		return false
 	}
 	for _, o := range e.Origins {
-		if o.Source != recordOriginSource || o.Key != origin.Key {
+		if !o.Records(origin) {
 			continue
 		}
 		o.AddedAt = origin.AddedAt

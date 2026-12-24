@@ -14,8 +14,8 @@ import (
 // a locale spelled two ways beside it was two rows and a silent miss.
 
 // NormalizeEntryLocales rewrites an entry's locale keys to their canonical
-// form, in place: the variants, the source-language hint and every entity's
-// per-locale values. The canonical spelling takes precedence. When only aliases
+// form, in place: the variants, the source-language hint, every entity's
+// per-locale values and the language each origin names. The canonical spelling takes precedence. When only aliases
 // are present, the first spelling in lexical order supplies the value.
 //
 // Every backend applies it on the write path, so a caller that builds an entry
@@ -35,6 +35,16 @@ func NormalizeEntryLocales(e *Entry) {
 				detached = true
 			}
 			e.Entities[i].Values = values
+		}
+	}
+	detached = false
+	for i := range e.Origins {
+		if loc := model.NormalizeLocale(e.Origins[i].Locale); loc != e.Origins[i].Locale {
+			if !detached {
+				e.Origins = slices.Clone(e.Origins)
+				detached = true
+			}
+			e.Origins[i].Locale = loc
 		}
 	}
 }

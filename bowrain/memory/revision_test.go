@@ -150,7 +150,7 @@ func TestRemoveOriginRemovesTheEntryOnlyWhenNoOriginIsLeft(t *testing.T) {
 	require.NoError(t, tm.Add(ctx, pair("held", "Hello", "Hei", approval, fw.Origin{Source: "record", Key: "f.json"})))
 	require.NoError(t, tm.Add(ctx, pair("alone", "Bye", "Ha det", approval)))
 
-	removed, err := tm.RemoveOrigin(ctx, "held", "approval", "u1")
+	removed, err := tm.RemoveOrigin(ctx, "held", fw.Origin{Source: "approval", Key: "u1"})
 	require.NoError(t, err)
 	assert.False(t, removed, "another origin still holds the entry")
 	got, ok, err := tm.GetEntry(ctx, "held")
@@ -158,14 +158,14 @@ func TestRemoveOriginRemovesTheEntryOnlyWhenNoOriginIsLeft(t *testing.T) {
 	require.True(t, ok)
 	assert.Len(t, got.Origins, 1)
 
-	removed, err = tm.RemoveOrigin(ctx, "alone", "approval", "u1")
+	removed, err = tm.RemoveOrigin(ctx, "alone", fw.Origin{Source: "approval", Key: "u1"})
 	require.NoError(t, err)
 	assert.True(t, removed)
 	_, ok, err = tm.GetEntry(ctx, "alone")
 	require.NoError(t, err)
 	assert.False(t, ok)
 
-	removed, err = tm.RemoveOrigin(ctx, "missing", "approval", "u1")
+	removed, err = tm.RemoveOrigin(ctx, "missing", fw.Origin{Source: "approval", Key: "u1"})
 	require.NoError(t, err)
 	assert.False(t, removed)
 }

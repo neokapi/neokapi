@@ -10,6 +10,7 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/memory"
+	"github.com/neokapi/neokapi/memory/memorytest"
 	"github.com/neokapi/neokapi/terms"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -467,17 +468,6 @@ func TestMemory_DeleteEntry(t *testing.T) {
 // An edit sends an entry's origins back through the DTO and the store
 // replaces them with what arrives, so the DTO carries every recorded field.
 func TestOriginDTORoundTripKeepsProvenance(t *testing.T) {
-	at := time.Date(2026, 12, 20, 10, 0, 0, 0, time.UTC)
-	in := []memory.Origin{{
-		Source:             "approval",
-		Key:                "u-1",
-		Reference:          "2026-12-20T10:00:00Z",
-		AddedAt:            at,
-		AddedBy:            "ana",
-		SessionID:          "s-1",
-		ContextFingerprint: "fp-1",
-		TargetKind:         "ai",
-		ItemPath:           "src/en.json",
-	}}
+	in := []memory.Origin{memorytest.FullOrigin(t)}
 	assert.Equal(t, in, originsFromDTO(originsToDTO(in)))
 }
