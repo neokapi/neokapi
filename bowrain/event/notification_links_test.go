@@ -85,7 +85,7 @@ func TestNotificationsLinkWhatTheyAreAbout(t *testing.T) {
 		{"stream merged", event(platev.EventStreamMerged, map[string]string{"stream": "spring", "parent": "main"}), "/acme/content?project=p1"},
 		{"version created", event(platev.EventVersionCreated, map[string]string{"label": "v1"}), "/acme/content?project=p1"},
 		{"review task", task(bstore.TaskReview, "p1", nil), "/acme/review?project=p1"},
-		{"translation task", task(bstore.TaskTranslate, "p1", nil), "/acme/content/languages?project=p1"},
+		{"translation task", task(bstore.TaskTranslate, "p1", map[string]string{"locale": "zh-Hant"}), "/acme/content?project=p1&locale=zh-Hant&show=untranslated"},
 		{"source proposal task", task(bstore.TaskSourceReview, "p1", map[string]string{"proposal_id": "x"}), "/acme/review?project=p1&kind=source"},
 		{"context change task", task(bstore.TaskReviewTerms, "", map[string]string{"changeset_id": "cs1"}), "/acme/review?item=change%3Acs1"},
 		{"workspace task", task(bstore.TaskReview, "", nil), "/acme/tasks"},
@@ -93,7 +93,7 @@ func TestNotificationsLinkWhatTheyAreAbout(t *testing.T) {
 			d.DispatchDeadlineApproaching(t.Context(), &bstore.Task{
 				ID: "t1", WorkspaceID: "w1", ProjectID: "p1", Type: bstore.TaskTranslate, AssigneeID: "user-1", Title: "Pricing page", DueAt: &due,
 			})
-		}, "/acme/content/languages?project=p1"},
+		}, "/acme/content?project=p1"},
 		{"milestone", func() {
 			d.DispatchToProject(t.Context(), "p1", "", bstore.Notification{Type: bstore.NotificationProgressMilestone, Title: "French reached 50%", ProjectID: "p1"})
 		}, "/acme/content?project=p1"},

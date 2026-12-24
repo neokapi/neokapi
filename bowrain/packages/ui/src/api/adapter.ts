@@ -71,6 +71,9 @@ import type {
   StreamTagKind,
   CreateStreamTagRequest,
   CollectionInfo,
+  DocumentsPage,
+  DocumentsRequest,
+  ReviewLanguagesInfo,
   CreateCollectionRequest,
   ConnectorInfo,
   PullRequestCommentMode,
@@ -1782,6 +1785,24 @@ export interface ApiAdapter {
     request: PassageRequest,
     stream?: string,
   ): Promise<Passage>;
+  /**
+   * A page of a project's documents, with where each one's translations stand
+   * (POST /:ws/projects/:id/streams/:stream/documents/read).
+   */
+  readDocuments(
+    workspaceSlug: string,
+    projectId: string,
+    request: DocumentsRequest,
+    stream?: string,
+  ): Promise<DocumentsPage>;
+  /** The languages the signed-in person reviews (GET /:ws/:id/review/languages). */
+  getReviewLanguages(workspaceSlug: string, projectId: string): Promise<ReviewLanguagesInfo>;
+  /** Chooses them (PUT /:ws/:id/review/languages). An empty list is none. */
+  setReviewLanguages(
+    workspaceSlug: string,
+    projectId: string,
+    followed: string[],
+  ): Promise<ReviewLanguagesInfo>;
   /** Record one answer as the signed-in member (POST /:ws/:id/rules/:ref/decide). */
   decideRule(
     workspaceSlug: string,

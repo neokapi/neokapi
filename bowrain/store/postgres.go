@@ -2155,26 +2155,50 @@ func loadStreamTargetStates(ctx context.Context, db Querier, projectID, stream s
 }
 
 // CountItemBlocks aggregates each item's blocks and translatable source words
-// in SQL. Rows that predate the word_count column are counted from their
-// source_json, as GetBlockStats counts them.
+// in SQL.
 func (s *PostgresStore) CountItemBlocks(ctx context.Context, projectID, stream string) (map[string]platstore.ItemBlockTotals, error) {
 	defer observe.StartSpan(ctx, "db.query", "store.CountItemBlocks")()
-	stream = storeutil.DefaultStream(stream)
 
+	totals, err := s.countItems(ctx, projectID, storeutil.DefaultStream(stream), nil)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]platstore.ItemBlockTotals, len(totals))
+	for name, t := range totals {
+		out[name] = t.ItemBlockTotals
+	}
+	return out, nil
+}
+
+// itemCounts are an item's totals, and how many of its blocks are
+// translatable.
+type itemCounts struct {
+	platstore.ItemBlockTotals
+	translatable int
+}
+
+// countItems counts the blocks and translatable source words of items, and of
+// every item of the stream where items is nil. Rows that predate the word_count
+// column are counted from their source_json, as GetBlockStats counts them.
+func (s *PostgresStore) countItems(ctx context.Context, projectID, stream string, items []string) (map[string]itemCounts, error) {
+	args, scope := []any{projectID, stream}, ""
+	if items != nil {
+		args, scope = append(args, items), ` AND item_name = ANY($3)`
+	}
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT item_name, count(*),
+		`SELECT item_name, count(*), count(*) FILTER (WHERE translatable),
 			COALESCE(sum(CASE WHEN translatable THEN word_count ELSE 0 END), 0)
-		 FROM blocks WHERE project_id = $1 AND stream = $2
-		 GROUP BY item_name`, projectID, stream)
+		 FROM blocks WHERE project_id = $1 AND stream = $2`+scope+`
+		 GROUP BY item_name`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("count item blocks: %w", err)
 	}
 	defer rows.Close()
-	out := map[string]platstore.ItemBlockTotals{}
+	out := map[string]itemCounts{}
 	for rows.Next() {
 		var name string
-		var t platstore.ItemBlockTotals
-		if err := rows.Scan(&name, &t.Blocks, &t.Words); err != nil {
+		var t itemCounts
+		if err := rows.Scan(&name, &t.Blocks, &t.translatable, &t.Words); err != nil {
 			return nil, fmt.Errorf("scan item blocks: %w", err)
 		}
 		out[name] = t
@@ -2185,8 +2209,7 @@ func (s *PostgresStore) CountItemBlocks(ctx context.Context, projectID, stream s
 
 	legacy, err := s.db.QueryContext(ctx,
 		`SELECT item_name, source_json FROM blocks
-		 WHERE project_id = $1 AND stream = $2 AND translatable AND word_count IS NULL`,
-		projectID, stream)
+		 WHERE project_id = $1 AND stream = $2 AND translatable AND word_count IS NULL`+scope, args...)
 	if err != nil {
 		return nil, fmt.Errorf("count legacy item words: %w", err)
 	}

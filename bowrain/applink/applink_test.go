@@ -20,12 +20,14 @@ func TestPages(t *testing.T) {
 		"/acme/review?item=change%3Acs1":       ChangeSet("acme", "cs1"),
 		"/acme/context/voice/compliance":       Voice("acme"),
 		"/acme/content?project=p1":             Project("acme", "p1", ""),
-		"/acme/content/languages?project=p1&stream=spring":       Languages("acme", "p1", "spring"),
-		"/acme/review?project=p1":                                Review("acme", "p1", "main"),
-		"/acme/review?project=p1&kind=source":                    SourceProposals("acme", "p1", "main"),
-		"/acme/runs?project=p1&stream=pr%2F12":                   Runs("acme", "p1", "pr/12"),
-		"/acme/p/p1/s/main/translate/a%20b/c.json?block=u-1%2F2": Block("acme", "p1", "main", "a b/c.json", "u-1/2"),
-		"/acme/p/p1/s/main/at/a%20b/c.json?block=u-1%2F2":        Document("acme", "p1", "", "a b/c.json", "u-1/2"),
+		"/acme/content?project=p1&locale=zh-Hant&show=untranslated": ToTranslate("acme", "p1", "main", "zh-Hant"),
+		"/acme/content?project=p2":                                  ToTranslate("acme", "p2", "", ""),
+		"/acme/content/languages?project=p1&stream=spring":          Languages("acme", "p1", "spring"),
+		"/acme/review?project=p1":                                   Review("acme", "p1", "main"),
+		"/acme/review?project=p1&kind=source":                       SourceProposals("acme", "p1", "main"),
+		"/acme/runs?project=p1&stream=pr%2F12":                      Runs("acme", "p1", "pr/12"),
+		"/acme/p/p1/s/main/translate/a%20b/c.json?block=u-1%2F2":    Block("acme", "p1", "main", "a b/c.json", "u-1/2"),
+		"/acme/p/p1/s/main/at/a%20b/c.json?block=u-1%2F2":           Document("acme", "p1", "", "a b/c.json", "u-1/2"),
 	} {
 		assert.Equal(t, want, got)
 	}
@@ -72,6 +74,7 @@ func TestPagesWithoutTheirParts(t *testing.T) {
 		"EmailSettings":   EmailSettings(""),
 		"Voice":           Voice(""),
 		"Project":         Project("", "p1", "spring"),
+		"ToTranslate":     ToTranslate("", "p1", "spring", "nb"),
 		"Languages":       Languages("", "p1", "spring"),
 		"Review":          Review("", "p1", "spring"),
 		"SourceProposals": SourceProposals("", "p1", "spring"),

@@ -2,33 +2,13 @@ import { useState } from "react";
 import { Button } from "@neokapi/ui-primitives";
 import { FilePreview as PreviewSheet, type FilePreviewView } from "@neokapi/ui-primitives/preview";
 import { t } from "@neokapi/i18n-react/runtime";
-import { type CollectionPreview } from "../types/api";
+import type { CollectionInfo } from "../types/api";
+import { useInContextItems } from "../hooks/useInContextItems";
 import { useLocales } from "../hooks/useLocales";
 import { DocumentPreview } from "./editor/DocumentPreview";
 import { ItemStoryPreview, type ReadingMode } from "./editor/StoryPreview";
 import { embedOrigin, storybookHost } from "@neokapi/editor";
 import { LocaleSelect } from "./LocaleSelect";
-
-/**
- * What a list of items needs to host the preview: which item it is open on, how
- * to open and close it, and where the explicit actions lead. The open item is
- * passed in rather than held here so the surface owning the URL owns the state —
- * the preview deep-links, and Back closes it.
- */
-export interface ItemPreviewBinding {
-  /** The item the preview is open on, by name; null when it is closed. */
-  itemName: string | null;
-  /** A row was clicked. */
-  onOpen: (itemName: string) => void;
-  onClose: () => void;
-  /** The project's target locales, in the order the project declares them. */
-  targetLocales?: string[];
-  /** The project's source language, for the content-model preview's direction. */
-  sourceLocale?: string;
-  onOpenTranslate?: (itemName: string) => void;
-  onOpenReview?: (itemName: string) => void;
-  onOpenPreProcess?: (itemName: string) => void;
-}
 
 export interface FilePreviewProps {
   projectId: string;
@@ -59,38 +39,10 @@ export interface FilePreviewProps {
   /** Open the item's pre-processing surface. */
   onOpenPreProcess?: (itemName: string) => void;
   /**
-   * Where this item's collection publishes its components. Given a kind this
-   * client can resolve a view within, the item can be read inside the component
-   * that ships it — with this surface's own targets, pending edits included —
-   * rather than only as a document.
-   *
-   * A kind it cannot resolve offers no in-context reading. Guessing at a URL
-   * shape would put an empty iframe in front of a reviewer with nothing to say
-   * why it is empty.
+   * The collection the item is in. Where it publishes its components, and a
+   * story renders this one, the item can be read inside the component as well.
    */
-  preview?: CollectionPreview;
-  /**
-   * The collection this item belongs to. In-context reading needs it: the story
-   * index is read through this project's own API, per collection, because the
-   * declared host is the collection's.
-   */
-  collectionId?: string;
-  /**
-   * Whether THIS item has a story that renders it (`useInContextItems`).
-   *
-   * A collection declaring a host is a claim about the collection, not about
-   * every item in it: a Storybook renders what someone wrote a story for. Until
-   * the two were told apart, "In context" was offered on every item and answered
-   * "No story renders this item's components" on the ones without — an offer
-   * made and then withdrawn, which reads as the feature being broken rather than
-   * as a story being unwritten.
-   *
-   * The list resolving this already has the index in hand, so the toggle is
-   * offered only where it leads somewhere. Omitted, the toggle is offered
-   * whenever the collection has a host — the older behaviour, for a caller that
-   * cannot answer per item.
-   */
-  hasStory?: boolean;
+  collection?: Pick<CollectionInfo, "id" | "preview">;
   /**
    * The block to open the document at, by the key the document marks it with
    * (a block's `source_id`, its structural key). The document scrolls to it
@@ -125,9 +77,7 @@ export function FilePreview({
   onOpenTranslate,
   onOpenReview,
   onOpenPreProcess,
-  preview,
-  collectionId,
-  hasStory = true,
+  collection,
   focusBlock,
 }: FilePreviewProps) {
   const { getDisplayName } = useLocales();
@@ -139,14 +89,11 @@ export function FilePreview({
   // project switch must not leave the reading pinned to a locale it dropped.
   const locale = picked && targetLocales.includes(picked) ? picked : (targetLocales[0] ?? "");
   const hasTargets = targetLocales.length > 0;
-  // Every part must be present or the reading cannot happen: a host this client
-  // can resolve a view within, the collection whose API serves that host's
-  // index, an embed origin to frame it through — and a story that renders THIS
-  // item, because a collection's host is a claim about the collection and not
-  // about every file in it. Offering the toggle without one of them puts an
-  // empty frame, or an apology, in front of a reviewer who asked to read.
+  // A host publishes stories for some of a collection's components, and only an
+  // embed origin can be framed.
+  const inContext = useInContextItems(projectId, collection?.id, collection?.preview);
   const storybookURL =
-    collectionId && embedOrigin() && hasStory ? storybookHost(preview) : undefined;
+    embedOrigin() && inContext.has(sourcePath) ? storybookHost(collection?.preview) : undefined;
   // With one target locale the toggle names it outright; with several the
   // selector names it, and the toggle only says which side is being read.
   const targetLabel = targetLocales.length === 1 ? getDisplayName(locale) : undefined;
@@ -182,7 +129,7 @@ export function FilePreview({
         <ItemStoryPreview
           key={itemName}
           projectId={projectId}
-          collectionId={collectionId ?? ""}
+          collectionId={collection?.id ?? ""}
           itemName={itemName}
           storybookURL={storybookURL}
           locale={locale}

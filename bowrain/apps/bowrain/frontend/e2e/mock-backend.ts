@@ -706,9 +706,3 @@ export async function assertNoUnhandledRoutes(page: Page) {
 export async function openProjectByName(page: Page, name: string) {
   await page.locator('[data-testid^="project-card-"]').filter({ hasText: name }).first().click();
 }
-
-/** Opens the picked project's documents: its collections and the files inside them. */
-export async function openProjectSource(page: Page) {
-  await page.getByTestId("nav-content").click();
-  await page.getByTestId("file-drop-zone").waitFor({ state: "visible", timeout: 10000 });
-}

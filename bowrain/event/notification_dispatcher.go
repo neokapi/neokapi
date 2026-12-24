@@ -175,7 +175,7 @@ func TaskLink(slug string, task *bstore.Task) string {
 	case task.Type == bstore.TaskReview, task.Type == bstore.TaskReviewTerms, task.Type == bstore.TaskSourceReview:
 		return applink.Review(slug, task.ProjectID, task.Stream)
 	default:
-		return applink.Languages(slug, task.ProjectID, task.Stream)
+		return applink.ToTranslate(slug, task.ProjectID, task.Stream, task.Data["locale"])
 	}
 }
 

@@ -2099,6 +2099,17 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
       consequence: `${form} becomes the name in 3 blocks.`,
     }),
     readPassage: async (_ws, _projectId, request) => readKapiMart(request),
+    readDocuments: async () => ({ documents: [], total: 0, languages: [], columns: [] }),
+    getReviewLanguages: async () => ({
+      followed: ["fr-FR", "de-DE"],
+      saved: false,
+      allowed: ["fr-FR", "de-DE", "ja-JP", "qpa"],
+    }),
+    setReviewLanguages: async (_ws, _projectId, followed) => ({
+      followed,
+      saved: true,
+      allowed: ["fr-FR", "de-DE", "ja-JP", "qpa"],
+    }),
     decideRule: async (_ws, _projectId, req) => ({
       answer: req.answer,
       kept: req.answer === "keep" ? 1 : 0,

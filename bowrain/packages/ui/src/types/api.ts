@@ -7,6 +7,8 @@ import type {
   PassageAddress,
   ReviewContext as ReviewModel,
   Run,
+  PassageCounts,
+  PassageStanding,
 } from "@neokapi/contract-types";
 import type { QueueKind } from "@neokapi/project-screens";
 import type { CreateVoiceProfileRequest, VoiceFinding, VoiceProfile } from "../voice/types";
@@ -368,6 +370,49 @@ export interface CollectionInfo {
   item_count: number;
   created_at: string;
   updated_at: string;
+}
+
+/** Which documents of a project are asked for. */
+export interface DocumentsRequest {
+  /** A collection's id, "" for the documents in none, and absent for all of them. */
+  collection?: string;
+  /** Words of the path. */
+  text?: string;
+  /** The language counted first, and where a text of the document has to stand in it. */
+  locale?: string;
+  standing?: PassageStanding;
+  limit?: number;
+  offset?: number;
+}
+
+/** A page of a project's documents, by path. */
+export interface DocumentsPage {
+  documents: {
+    name: string;
+    path?: string;
+    format?: string;
+    collection_id?: string;
+    texts: number;
+    words: number;
+    /** By each of `columns`. Absent for a document that is not translated. */
+    languages?: Record<string, { untranslated: number; waiting: number; rejected: number }>;
+  }[];
+  total: number;
+  /** The folder all of them are in, with its slash. */
+  base?: string;
+  /** The project's languages in the order they are shown, with what waits in each. */
+  languages: { locale: string; waiting: number }[];
+  columns: string[];
+  /** How the texts of the documents stand in the language asked for. */
+  counts?: PassageCounts;
+}
+
+/** The languages a person reviews in a project, and may review. */
+export interface ReviewLanguagesInfo {
+  followed: string[];
+  /** The person has chosen them. */
+  saved: boolean;
+  allowed: string[];
 }
 
 /** A place a collection's strings can be seen in situ: the editor's `PreviewHost`. */

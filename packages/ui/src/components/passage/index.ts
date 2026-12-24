@@ -21,3 +21,5 @@ export type { FixOutcome, PassageFixes } from "./Fixes";
 export { growPassage } from "./grow";
 export type { PassageSide } from "./grow";
 export { addTableHeads, tablesWithoutHeads } from "./tables";
+export { StandingToggles } from "./Narrow";
+export type { StandingTogglesProps } from "./Narrow";
