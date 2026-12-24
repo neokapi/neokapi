@@ -88,11 +88,17 @@ func (p *conflictProject) decide(bearer, conflict string, req DecideConflictRequ
 // pushed.
 func (p *conflictProject) held() []platstore.HeldSource {
 	p.t.Helper()
+	rows, err := p.srv.ContentStore.ListBlockHashes(p.t.Context(), p.pid, "main")
+	require.NoError(p.t, err)
+	every := make([]string, len(rows))
+	for i, r := range rows {
+		every[i] = r.ID
+	}
 	apply, _ := platstore.Capability[platstore.PushApplyStore](p.srv.ContentStore)
 	var out []platstore.HeldSource
 	require.NoError(p.t, apply.ApplyPush(p.t.Context(), func(tx platstore.PushApplier) error {
 		var err error
-		out, err = tx.HeldSources(p.t.Context(), p.pid, "main", []string{conflictDoc})
+		out, err = tx.HeldSources(p.t.Context(), p.pid, "main", []string{conflictDoc}, every)
 		return err
 	}))
 	return out

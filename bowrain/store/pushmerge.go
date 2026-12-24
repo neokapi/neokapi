@@ -46,9 +46,11 @@ func (p *pushedScan) set(r *platstore.BlockHashRow) {
 	r.Gone = p.gone
 }
 
-// HeldSources reads the blocks of the items with what their files last pushed
-// and, on an overlay, the revision its parent holds of each.
-func (a pushApply) HeldSources(ctx context.Context, projectID, stream string, items []string) ([]platstore.HeldSource, error) {
+// HeldSources reads the blocks of the items that a push may have to settle,
+// with what their files last pushed and, on an overlay, the revision its parent
+// holds of each. The database compares each block with its base, so the blocks
+// whose files are up to date never leave it.
+func (a pushApply) HeldSources(ctx context.Context, projectID, stream string, items, sent []string) ([]platstore.HeldSource, error) {
 	if len(items) == 0 {
 		return nil, nil
 	}
@@ -61,8 +63,10 @@ func (a pushApply) HeldSources(ctx context.Context, projectID, stream string, it
 		 LEFT JOIN blocks m ON m.project_id = b.project_id AND m.id = b.id AND m.stream = (
 			SELECT COALESCE(NULLIF(o.parent, ''), 'main') FROM streams o
 			WHERE o.project_id = $1 AND o.name = $2 AND o.kind = $4)
-		 WHERE b.project_id = $1 AND b.stream = $2 AND b.item_name = ANY($3)`,
-		projectID, storeutil.DefaultStream(stream), items, string(platstore.StreamKindOverlay))
+		 WHERE b.project_id = $1 AND b.stream = $2 AND b.item_name = ANY($3)
+			AND (p.block_id IS NULL OR p.gone OR p.source_revision <> b.source_revision
+				OR c.id IS NOT NULL OR b.id = ANY($5))`,
+		projectID, storeutil.DefaultStream(stream), items, string(platstore.StreamKindOverlay), sent)
 	if err != nil {
 		return nil, fmt.Errorf("read what the files last pushed: %w", err)
 	}

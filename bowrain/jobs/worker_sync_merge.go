@@ -87,9 +87,11 @@ type sentSource struct {
 // that judges and writes the push afterwards sees the source the stream will
 // hold. rows are the stored rows of each staged item (checkStoredRows).
 //
-// It reads the stream once whatever the number of blocks, and asks for the
-// history and the settled conflicts of the blocks that need them in one
-// statement each.
+// It reads the stream once whatever the number of blocks, and only the rows
+// that may need a decision: a row that is neither sent nor returned by
+// HeldSources holds what its file last pushed, and stays or is pruned as it
+// is. The history and the settled conflicts of the blocks that need them take
+// one statement each.
 func mergeSources(
 	ctx context.Context,
 	tx store.PushApplier,
@@ -112,7 +114,7 @@ func mergeSources(
 			m.stored[row.ID] = row.Block
 		}
 	}
-	list, err := tx.HeldSources(ctx, projectID, stream, items)
+	list, err := tx.HeldSources(ctx, projectID, stream, items, sentRows(staged, rows))
 	if err != nil {
 		return nil, err
 	}
@@ -170,8 +172,30 @@ func mergeSources(
 	return m, nil
 }
 
-// heldSources is what the stream holds of the push's items, by item and key
-// and by row id.
+// sentRows are the ids of the stored rows the staged blocks may be written to,
+// by either of the two names sentSources finds a row by. A row left out here
+// would be read as a block the stream does not hold.
+func sentRows(staged []stagedGroup, rows map[string][]*venue.StoredBlock) []string {
+	named := map[unitRef]bool{}
+	for _, g := range staged {
+		for _, b := range g.Blocks {
+			named[unitRef{item: g.ItemName, unit: b.ID}] = true
+			named[unitRef{item: g.ItemName, unit: convergence.BlockKey(b)}] = true
+		}
+	}
+	var out []string
+	for item, list := range rows {
+		for _, row := range list {
+			if item != "" && (named[unitRef{item: item, unit: row.ID}] || named[unitRef{item: item, unit: row.SourceID}]) {
+				out = append(out, row.ID)
+			}
+		}
+	}
+	return out
+}
+
+// heldSources is what the stream holds of the push's items that may need a
+// decision (store.PushMergeStore.HeldSources), by item and key and by row id.
 type heldSources struct {
 	byKey map[unitRef]*store.HeldSource
 	byID  map[string]*store.HeldSource
@@ -221,8 +245,10 @@ func (m *sourceMerge) sentSources(staged []stagedGroup, held heldSources) []sent
 	return out
 }
 
-// droppedSources are the rows of the declared items the declared tree does not
-// list, in the order the stream holds them: what the prune would remove.
+// droppedSources are the held rows of the declared items the declared tree does
+// not list: what the prune would remove. A row HeldSources leaves out is not
+// among them, and needs no answer: it holds what its file last pushed, so the
+// prune removes it (landsOver).
 func droppedSources(declared venue.Tree, held heldSources) []*store.HeldSource {
 	keys := map[unitRef]bool{}
 	for item, ti := range declared {
