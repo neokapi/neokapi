@@ -85,10 +85,13 @@ func (r *Reader) Clear() {
 }
 
 // check reports an error without ending the test, because a condition that
-// assert.Eventually polls runs outside the test's goroutine.
+// assert.Eventually polls runs outside the test's goroutine. assert.Never
+// returns at its deadline with the last poll still running, so a read can
+// outlive the test. The end of the test cancels it, which is no failure to
+// read.
 func (r *Reader) check(err error) {
 	r.t.Helper()
-	if err != nil {
+	if err != nil && r.t.Context().Err() == nil {
 		r.t.Errorf("read the notifications: %v", err)
 	}
 }
