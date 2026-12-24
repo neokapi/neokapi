@@ -66,8 +66,8 @@ type (
 	// ReviewPriorVersion is one block's previous source and the target
 	// approved for it.
 	ReviewPriorVersion = review.PriorVersion
-	// ReviewMemoryMatch is the content memory's best answer for this unit's
-	// source.
+	// ReviewMemoryMatch is an answer the content memory holds approved for this
+	// unit's words.
 	ReviewMemoryMatch = review.MemoryMatch
 	// ReviewJudgement is what has already been said about this translation.
 	ReviewJudgement = review.Judgement
@@ -334,9 +334,9 @@ func indexOfBlockKey(blocks []*model.Block, key string) int {
 
 // reviewHistory reads what has already been approved for this unit: its prior
 // version from the content memory's version chain, judged against the context
-// the current target was produced under, and the corpus's best match with the
-// wording it holds. Both are rendered through core/review, so the platform's
-// assembler and this one cannot disagree on a score or a chain.
+// the current target was produced under, and what was approved for the same
+// words. Both are read through core/review, so the platform's assembler and
+// this one cannot disagree on an answer or a chain.
 func (a *App) reviewHistory(ctx context.Context, req ReviewContextRequest, b *model.Block, loc model.LocaleID) ReviewHistory {
 	var h ReviewHistory
 	if req.Root != "" {
@@ -356,12 +356,7 @@ func (a *App) reviewHistory(ctx context.Context, req ReviewContextRequest, b *mo
 		h.Prior = review.PriorVersionOf(ctx, vr, "", b, source, loc, review.GoverningFingerprint(b, loc, recorded))
 	}
 
-	lookup := &model.Block{ID: "review-lookup", Translatable: true}
-	lookup.SetSourceRuns(b.SourceRuns())
-	matches, err := req.Memory.Lookup(ctx, lookup, source, loc, memory.LookupOptions{MinScore: 0.5, MaxResults: 1})
-	if err == nil && len(matches) > 0 {
-		h.Match = review.MatchOf(matches[0], source, loc)
-	}
+	h.Match, _ = review.ApprovedFor(ctx, req.Memory, b, source, loc, "", nil)
 	return h
 }
 

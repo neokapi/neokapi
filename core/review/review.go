@@ -276,9 +276,8 @@ type History struct {
 	// approved for. Either half alone is worse than neither: a target with no
 	// source is an anchor with no explanation.
 	Prior *PriorVersion `json:"prior,omitempty"`
-	// Match is the content memory's best answer for this source, with its
-	// wording. A percentage alone tells a reviewer that something close exists
-	// and never what it says.
+	// Match is what the content memory holds approved for the same words, with
+	// its wording (ApprovedFor).
 	Match *MemoryMatch `json:"match,omitempty"`
 	// Unread reports a checkout carrying context files whose project store has
 	// never held context: a clone, before anyone read its layout in. The store
@@ -316,7 +315,8 @@ type PriorVersion struct {
 	Governed bool `json:"governed"`
 }
 
-// MemoryMatch is the content memory's best answer for this unit's source.
+// MemoryMatch is an answer the content memory holds approved for this unit's
+// words.
 type MemoryMatch struct {
 	// Score is the match percent (0-100).
 	Score int `json:"score"`

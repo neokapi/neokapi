@@ -74,6 +74,44 @@ func TestMatchOfRendersOnePercentScale(t *testing.T) {
 	}
 }
 
+// What was approved for a text's words is an answer for it. A text that only
+// reads alike is none, and neither is a translation that writes other
+// placeholders.
+func TestApprovedFor(t *testing.T) {
+	tm := memory.NewInMemoryStore()
+	for id, pair := range map[string][3]string{
+		"settings": {"Open the settings now", "Ouvrez les réglages", "docs"},
+		"greeting": {"Hello {{name}}", "Bonjour", "docs"},
+		"signin":   {"Sign in", "Connexion", "app"},
+	} {
+		require.NoError(t, tm.Add(t.Context(), memory.Entry{ID: id, ProjectID: pair[2], HintSrcLang: "en",
+			Variants: map[model.LocaleID][]model.Run{"en": {model.TextR(pair[0])}, "fr": {model.TextR(pair[1])}}}))
+	}
+	docs := &memory.ProjectAllowList{IDs: []string{"docs"}}
+	for _, tc := range []struct {
+		what, text, want string
+		allow            *memory.ProjectAllowList
+	}{
+		{"the same text", "Open the settings now", "Ouvrez les réglages", nil},
+		{"other capitals and punctuation", "open the settings, now!", "Ouvrez les réglages", nil},
+		{"one other word", "Open the settings later", "", nil},
+		{"a translation without the placeholder", "Hello {{name}}", "", nil},
+		{"of a project the reader may view", "Open the settings now", "Ouvrez les réglages", docs},
+		{"of a project the reader may not view", "Sign in", "", docs},
+	} {
+		got, err := ApprovedFor(t.Context(), tm, model.NewBlock("b", tc.text), "en", "fr", "docs", tc.allow)
+		require.NoError(t, err)
+		if tc.want == "" {
+			assert.Nil(t, got, tc.what)
+		} else if assert.NotNil(t, got, tc.what) {
+			assert.Equal(t, tc.want, got.Target, tc.what)
+		}
+	}
+	got, err := ApprovedFor(t.Context(), nil, model.NewBlock("b", "Sign in"), "en", "fr", "", nil)
+	require.NoError(t, err)
+	assert.Nil(t, got, "no content memory")
+}
+
 func TestPriorVersionOfReadsTheChain(t *testing.T) {
 	ctx := t.Context()
 	tm := memory.NewInMemoryStore()

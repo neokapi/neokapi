@@ -279,7 +279,7 @@ describe("HistoryCard", () => {
       <HistoryCard
         history={{
           prior: { source: "Hi {name}", target: "Salut {name}", governed: false },
-          match: { score: 88, source: "Hello {name}!", target: "Bonjour {name} !", kind: "fuzzy" },
+          match: { score: 98, source: "Hello, {name}!", target: "Bonjour {name} !", kind: "fuzzy" },
         }}
         testId="history"
       />,
@@ -287,9 +287,9 @@ describe("HistoryCard", () => {
     expect(screen.getByTestId("history-summary").textContent).toContain("context that has moved");
     expect(slot("review-history-prior")?.textContent).toContain("Salut {name}");
     expect(slot("review-history-prior")?.textContent).toContain("context has moved");
-    expect(screen.getByTestId("memory-match-score").textContent).toBe("88%");
     expect(screen.getByTestId("memory-match-target").textContent).toBe("Bonjour {name} !");
-    expect(screen.getByTestId("memory-match").textContent).toContain("fuzzy");
+    expect(screen.getByTestId("memory-match").textContent).toContain("The same words");
+    expect(screen.getByTestId("history").textContent).not.toMatch(/%|fuzzy/);
   });
 
   it("marks a prior approval whose context still holds without a ship-state word", () => {
@@ -300,7 +300,7 @@ describe("HistoryCard", () => {
       />,
     );
     expect(screen.getByTestId("history-summary").textContent).toContain(
-      "Approved before, under the current context",
+      "This text, under the current context",
     );
     expect(slot("review-history-prior")?.textContent).toContain("context unchanged");
     expect(slot("review-history-prior")?.textContent).not.toContain("governed");
