@@ -57,6 +57,12 @@ A unit's position in a table is the one the format's reader recorded with
 worksheets and slides record it. A reader leaves out empty and covered cells, so
 the position cannot be worked out from the blocks afterwards.
 
+A push sends a block again when its content, name, type or properties change.
+The position is none of these (`model.ComputeContextHash`). A table that a server
+received before its reader recorded positions therefore has none there until its
+blocks are sent again, and its units have no `cell`. A surface draws those units
+as a plain list.
+
 A cursor is `p1b:` or `p1a:` followed by the base64url key of the block it
 continues from. It names a block and no offset, so an edit elsewhere in the
 document leaves it valid.
