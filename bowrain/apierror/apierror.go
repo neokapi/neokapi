@@ -166,6 +166,11 @@ var messages = map[string]string{
 	// Claim.
 	"claim_token is required":                       "A claim token is required.",
 	"name and default_source_language are required": "A project name and a default source language are required.",
+	"invalid claim token":                           "This claim is not valid. The project may have been claimed or deleted already.",
+	"claim token expired":                           "This claim has expired.",
+	"no personal workspace found":                   "You have no personal workspace to claim the project into.",
+	"project_claim_failed":                          "The project could not be claimed just now. The claim still works, so try again.",
+	"project_claimed_by_another":                    "Someone else has claimed this project. Ask them to add you to it.",
 
 	// GitHub App setup.
 	"the server has no GitHub App configured":         "This server has no GitHub App configured, so GitHub setup is unavailable.",
@@ -182,6 +187,7 @@ var messages = map[string]string{
 	"permissions_lookup_failed":  "Your permissions could not be read just now. This is temporary, so try again.",
 	"stream_lookup_failed":       "The stream could not be read just now. This is temporary, so try again.",
 	"source_owner_lookup_failed": "Where this source is edited could not be read just now. This is temporary, so try again.",
+	"claim_lookup_failed":        "The claim token could not be checked just now. This is temporary, so try again.",
 	// A stored grant that does not parse stays refused until someone repairs
 	// it, so this sentence names who can, rather than suggesting a retry.
 	"custodian_count_failed":       "The workspace's custodian seats could not be counted, so this membership was not granted. Try again.",

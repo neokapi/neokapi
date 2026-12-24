@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -89,31 +90,28 @@ func (s *AuthService) GetOrCreateUser(ctx context.Context, email, name, avatarUR
 	return u, nil
 }
 
-// NeedsOnboarding reports whether the user has not yet completed onboarding
-// (chosen a handle and had their personal workspace created).
+// NeedsOnboarding reports whether the user has yet to choose a handle and get
+// their personal workspace.
 //
-// Existing users created before the onboarding flow existed have OnboardedAt
-// nil but already have a personal workspace; they are lazily marked as
-// onboarded so they bypass /welcome.
+// An account whose personal workspace predates the onboarding flow has
+// OnboardedAt nil, and is marked as onboarded here. A membership of somebody
+// else's personal workspace is no onboarding.
 func (s *AuthService) NeedsOnboarding(ctx context.Context, userID string) (bool, error) {
 	u, err := s.store.GetUser(ctx, userID)
 	if err != nil {
 		return false, fmt.Errorf("get user: %w", err)
 	}
-	if u.OnboardedAt != nil {
-		return false, nil
-	}
-	workspaces, err := s.store.ListWorkspaces(ctx, userID)
+	personal, err := s.findPersonalWorkspace(ctx, userID)
 	if err != nil {
-		return false, fmt.Errorf("list workspaces: %w", err)
+		return false, err
 	}
-	for _, w := range workspaces {
-		if w.Type == platauth.WorkspaceTypePersonal {
-			_, _ = s.store.MarkUserOnboarded(ctx, userID, time.Now().UTC())
-			return false, nil
-		}
+	if personal == nil {
+		return true, nil
 	}
-	return true, nil
+	if u.OnboardedAt == nil {
+		_, _ = s.store.MarkUserOnboarded(ctx, userID, time.Now().UTC())
+	}
+	return false, nil
 }
 
 // SuggestSlug derives a candidate handle from an email address. The result
@@ -261,14 +259,9 @@ func (s *AuthService) isSlugTaken(ctx context.Context, slug string) (bool, error
 func (s *AuthService) findPersonalWorkspace(ctx context.Context, userID string) (*platauth.Workspace, error) {
 	workspaces, err := s.store.ListWorkspaces(ctx, userID)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("list workspaces: %w", err)
 	}
-	for _, w := range workspaces {
-		if w.Type == platauth.WorkspaceTypePersonal {
-			return w, nil
-		}
-	}
-	return nil, nil
+	return platauth.PersonalWorkspace(workspaces), nil
 }
 
 // GenerateToken creates a JWT for the given user.
@@ -361,46 +354,59 @@ func (s *AuthService) CreateAnonymousProject(ctx context.Context, projectID, nam
 	return projectID, claimToken, nil
 }
 
-// ClaimProject moves an unclaimed project into the user's personal workspace.
-func (s *AuthService) ClaimProject(ctx context.Context, userID, claimToken string) (projectID, workspaceSlug string, err error) {
+// What refuses a claim. Any other error of ReadClaim says that it could not be
+// read, and the claim may be tried again.
+var (
+	// ErrClaimUnknown is a token that waits for no claim: it was spent, or its
+	// project was deleted, or nobody issued it.
+	ErrClaimUnknown = errors.New("invalid claim token")
+	ErrClaimExpired = errors.New("claim token expired")
+	// ErrNoPersonalWorkspace is a person with no workspace to claim into.
+	ErrNoPersonalWorkspace = errors.New("no personal workspace found")
+)
+
+// Claim is a project that waits to be claimed, and the workspace it goes into.
+type Claim struct {
+	ProjectID string
+	Workspace *platauth.Workspace
+}
+
+// ReadClaim reads what claimToken claims for userID, whose personal workspace
+// the project goes into. It changes nothing. The caller moves the project and
+// then spends the token (SpendClaim), so a claim that fails in between can be
+// made again.
+func (s *AuthService) ReadClaim(ctx context.Context, userID, claimToken string) (*Claim, error) {
 	hash := sha256.Sum256([]byte(claimToken))
-	tokenHash := hex.EncodeToString(hash[:])
-
-	unclaimed, err := s.store.GetUnclaimedByToken(ctx, tokenHash)
-	if err != nil {
-		return "", "", errors.New("invalid claim token")
+	unclaimed, err := s.store.GetUnclaimedByToken(ctx, hex.EncodeToString(hash[:]))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrClaimUnknown
 	}
-
+	if err != nil {
+		return nil, fmt.Errorf("read the claim token: %w", err)
+	}
 	if time.Now().After(unclaimed.ExpiresAt) {
-		return "", "", errors.New("claim token expired")
+		return nil, ErrClaimExpired
 	}
 
-	// Find user's personal workspace.
-	workspaces, err := s.store.ListWorkspaces(ctx, userID)
+	personal, err := s.findPersonalWorkspace(ctx, userID)
 	if err != nil {
-		return "", "", fmt.Errorf("list workspaces: %w", err)
+		return nil, err
 	}
+	if personal == nil {
+		return nil, ErrNoPersonalWorkspace
+	}
+	return &Claim{ProjectID: unclaimed.ProjectID, Workspace: personal}, nil
+}
 
-	var personalWS *platauth.Workspace
-	for _, ws := range workspaces {
-		if ws.Type == platauth.WorkspaceTypePersonal {
-			personalWS = ws
-			break
-		}
+// SpendClaim ends the token of a claim whose project is in its workspace. The
+// token claims nothing from then on.
+func (s *AuthService) SpendClaim(ctx context.Context, userID string, claim *Claim) error {
+	if err := s.store.DeleteUnclaimed(ctx, claim.ProjectID); err != nil {
+		return fmt.Errorf("spend the claim token: %w", err)
 	}
-	if personalWS == nil {
-		return "", "", errors.New("no personal workspace found")
-	}
-
-	// Delete unclaimed record (project will be associated by the caller).
-	if err := s.store.DeleteUnclaimed(ctx, unclaimed.ProjectID); err != nil {
-		return "", "", fmt.Errorf("delete unclaimed: %w", err)
-	}
-
 	track(s.tracker, userID, analytics.EventProjectClaimed,
-		analytics.Props(personalWS.ID, unclaimed.ProjectID))
-
-	return unclaimed.ProjectID, personalWS.Slug, nil
+		analytics.Props(claim.Workspace.ID, claim.ProjectID))
+	return nil
 }
 
 // CreateInvite creates a workspace invitation.

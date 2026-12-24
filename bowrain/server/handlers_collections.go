@@ -2,6 +2,9 @@ package server
 
 import (
 	"context"
+	"database/sql"
+	"errors"
+	"fmt"
 	"maps"
 	"net/http"
 	"sort"
@@ -400,13 +403,25 @@ func EnsureDefaultCollection(ctx context.Context, cs store.ContentStore, project
 	if err == nil {
 		return nil // already exists
 	}
-	return cs.CreateCollection(ctx, &store.Collection{
+	if !errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("read the default collection of project %s: %w", projectID, err)
+	}
+	err = cs.CreateCollection(ctx, &store.Collection{
 		ProjectID: projectID,
 		Name:      "default",
 		Kind:      store.CollectionUploaded,
 		ItemLabel: "item",
 		IsDefault: true,
 	})
+	if err != nil {
+		// Another request may have created it since the read above. A
+		// project holds one.
+		if _, gerr := cs.GetDefaultCollection(ctx, projectID); gerr == nil {
+			return nil
+		}
+		return fmt.Errorf("create the default collection of project %s: %w", projectID, err)
+	}
+	return nil
 }
 
 // collectionPreview lifts the stored preview host onto the response, or nil

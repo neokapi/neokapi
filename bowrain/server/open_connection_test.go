@@ -23,6 +23,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/event"
 	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/bowrain/service"
+	bstore "github.com/neokapi/neokapi/bowrain/store"
 )
 
 // openEnv is a workspace whose connections are judged every few milliseconds,
@@ -324,12 +325,26 @@ func TestOpenConnections_JudgeTheSignInAtOnce(t *testing.T) {
 // claimed.
 func TestOpenConnections_EndWithTheClaimToken(t *testing.T) {
 	env := newOpenEnv(t)
-	sum := sha256.Sum256([]byte("claim"))
-	require.NoError(t, env.srv.AuthStore.CreateUnclaimedProject(t.Context(), env.feeds, hex.EncodeToString(sum[:]), "Feeds", "en", "fr", time.Now().Add(time.Hour)))
-	conn := env.open(t, "ClaimToken claim", "/api/v1/projects/"+env.feeds+"/convergence/runs/"+env.convergence+"/events")
 	member := env.open(t, "Bearer "+env.jwts["member"], "/api/v1/projects/"+env.feeds+"/convergence/runs/"+env.convergence+"/events")
-	stay(t, conn)
-	require.NoError(t, env.srv.AuthStore.DeleteUnclaimed(t.Context(), env.feeds))
-	end(t, told, conn)
+	for name, over := range map[string]func(projectID string){
+		"the token is spent": func(projectID string) {
+			require.NoError(t, env.srv.AuthStore.DeleteUnclaimed(t.Context(), projectID))
+		},
+		// The project is claimed from the moment it is in a workspace, before
+		// the claim spends the token.
+		"the project is in a workspace": func(projectID string) {
+			setProjectWorkspace(t, env.srv.ContentStore, projectID, env.wsID)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			pid, claim := anonymousProject(t, env.srv, "")
+			run := &bstore.ConvergenceRun{ID: "run-" + pid, ProjectID: pid, Stream: "main", Trigger: "cli", State: "running"}
+			require.NoError(t, env.srv.ConvergenceRunStore.CreateRun(t.Context(), run))
+			conn := env.open(t, "ClaimToken "+claim, "/api/v1/projects/"+pid+"/convergence/runs/"+run.ID+"/events")
+			stay(t, conn)
+			over(pid)
+			end(t, told, conn)
+		})
+	}
 	stay(t, member)
 }

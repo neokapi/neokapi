@@ -213,6 +213,12 @@ func (env *matrixEnv) send(t *testing.T, p principalKind, f *matrixFixture, meth
 		require.NoError(t, err)
 		rd = bytes.NewReader(raw)
 	}
+	if p == pClaim {
+		// A claim token opens a project nobody has claimed yet. What it wrote
+		// is read, and what it pushed is applied, after the claim.
+		setProjectWorkspace(t, env.cs, f.A, "")
+		defer setProjectWorkspace(t, env.cs, f.A, "test-ws")
+	}
 	req := httptest.NewRequest(method, path, rd)
 	req.Header.Set("Content-Type", "application/json")
 	if a := env.authorization(p, f); a != "" {

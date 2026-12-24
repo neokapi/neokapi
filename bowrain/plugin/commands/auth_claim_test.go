@@ -2,6 +2,7 @@ package commands
 
 import (
 	"bytes"
+	"cmp"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -63,25 +64,31 @@ func TestAuthClaimSendsTheCachedTokenOnlyToItsServer(t *testing.T) {
 
 // A project claimed in a browser has spent the token its checkout holds. The
 // command connects the checkout when the project is in one of the person's
-// workspaces, and says what to do when it is in none.
+// workspaces, and says what to do when it is in none. The checkout keeps its
+// token whenever the command fails.
 func TestAuthClaimConnectsACheckoutWhoseProjectIsClaimed(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
+		status  int    // 400 when not given
 		refusal string // the server's error for the claim
 		holds   bool   // the person's workspace holds the project
 		want    string // the error, empty when the command connects the checkout
 	}{
-		{"by this person", "invalid claim token", true, ""},
-		{"by someone else, or deleted", "invalid claim token", false, "none of your workspaces on"},
+		{name: "by this person", refusal: "invalid claim token", holds: true},
+		{name: "by someone else, or deleted", refusal: "invalid claim token", want: "none of your workspaces on"},
+		{name: "by this person, and the claim expired before it finished", refusal: "claim token expired", holds: true},
+		{name: "expired and never claimed", refusal: "claim token expired", want: "or its claim has expired, and none of your workspaces on"},
+		{name: "by someone else, just now", status: http.StatusConflict, refusal: "project_claimed_by_another", want: "someone else has claimed this project. Ask them to add you to it"},
 		// The token is not spent, so the project is not looked for.
-		{"not claimed, and the person has no workspace", "no personal workspace found", true, "no personal workspace found"},
+		{name: "not claimed, and the person has no workspace", refusal: "no personal workspace found", holds: true, want: "no personal workspace found"},
+		{name: "not claimed, for the server failed", status: http.StatusServiceUnavailable, refusal: "project_claim_failed", holds: true, want: "claim failed (HTTP 503)"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				assert.Equal(t, "Bearer signed-in-token", r.Header.Get("Authorization"))
 				switch r.URL.Path {
 				case "/api/v1/projects/claim":
-					w.WriteHeader(http.StatusBadRequest)
+					w.WriteHeader(cmp.Or(tc.status, http.StatusBadRequest))
 					_, _ = w.Write([]byte(`{"error":"` + tc.refusal + `"}`))
 				case "/api/v1/workspaces":
 					_, _ = w.Write([]byte(`[{"slug":"harbour"}]`))

@@ -1464,7 +1464,7 @@ func (s *Server) SetupRoutes(e *echo.Echo) {
 			// the rate. The durable backstop is a bucket TTL in bowrain-infra.
 			chunkRateLimit := RateLimitSyncPush(600, 120)
 			flatSyncGroup := v1.Group("/projects/:id/sync/:ref")
-			flatSyncGroup.Use(ClaimOrAuthMiddleware(s.Config.JWTSecret, s.AuthStore))
+			flatSyncGroup.Use(ClaimOrAuthMiddleware(s.Config.JWTSecret, s.AuthStore, s.openClaim))
 			// Resolve the principal (claim-token grant, project membership, or
 			// the project's workspace role, narrowed by an API token's scopes)
 			// so the sync handlers' permission checks enforce rather than fail
@@ -1488,7 +1488,7 @@ func (s *Server) SetupRoutes(e *echo.Echo) {
 			// Flat project-scoped convergence for unclaimed projects:
 			// /api/v1/projects/:id/convergence/....
 			flatProjectGroup := v1.Group("/projects")
-			flatProjectGroup.Use(ClaimOrAuthMiddleware(s.Config.JWTSecret, s.AuthStore))
+			flatProjectGroup.Use(ClaimOrAuthMiddleware(s.Config.JWTSecret, s.AuthStore, s.openClaim))
 			flatProjectGroup.Use(s.ProjectAccessMiddleware())
 			s.registerConvergenceRoutes(flatProjectGroup)
 		}
