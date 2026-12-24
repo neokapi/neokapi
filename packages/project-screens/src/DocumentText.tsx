@@ -2,7 +2,15 @@
 // shows the document: write it, suggest another wording of the original, and
 // decide a translation. The page asks `renderPlace` what to draw there.
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+} from "react";
 import type {
   ChangeResult,
   ChangeSet,
@@ -28,6 +36,7 @@ import {
   useChangeSender,
   type ChangeSender,
   type EditionEdit,
+  type EditionEditorHandle,
 } from "@neokapi/editor";
 import type { Run } from "@neokapi/kapi-format";
 import { Button, ErrorNotice, formatLocale } from "@neokapi/ui-primitives";
@@ -107,6 +116,8 @@ export interface DocumentText {
    * reader has written stay, and the page says that they are not saved.
    */
   save: (at: PlaceText, runs: readonly Run[]) => Promise<void>;
+  /** Writes words where the reader is typing. Absent while they are not. */
+  insert?: (words: string) => void;
 }
 
 const translated = ({ ref }: PlaceText) => ref.edition !== undefined;
@@ -132,6 +143,7 @@ export function useDocumentText(port: DocumentTextPort, place: string): Document
   // What to go on to once the words are saved, and what to go on to now.
   const afterSave = useRef<FitsText>(undefined);
   const [goOn, setGoOn] = useState<FitsText>();
+  const editor = useRef<EditionEditorHandle>(null);
   const [said, setSaid] = useState<ReactNode>();
   const [failure, setFailure] = useState<Failure>();
   // The reader can be at another text by the time a draft is there, so what came
@@ -241,6 +253,10 @@ export function useDocumentText(port: DocumentTextPort, place: string): Document
       afterSave.current = undefined;
       await send(at, [{ runs: toChangeRuns(runs) }]);
     },
+    // Nothing is written into words that are on their way to be saved.
+    ...(writing &&
+      !writing.saved &&
+      !sender.busy && { insert: (words: string) => editor.current?.insertText(words) }),
     renderPlace: (at, canGoOn) => {
       if (at.unit.fixed) return {};
       const open = writing && sameText(writing.at, at) ? writing : undefined;
@@ -279,6 +295,7 @@ export function useDocumentText(port: DocumentTextPort, place: string): Document
           editor: (
             <TextEditor
               key={open.at.text.rev}
+              handleRef={editor}
               writing={open}
               changedSince={open.at.text.rev !== at.text.rev}
               languages={port.languages}
@@ -541,6 +558,7 @@ function Answers({
 
 /** The text at the place while the reader writes it. */
 function TextEditor({
+  handleRef,
   writing: { at, how },
   changedSince,
   languages,
@@ -552,6 +570,7 @@ function TextEditor({
   onCancel,
   answers,
 }: {
+  handleRef: Ref<EditionEditorHandle>;
   writing: Writing;
   /** Somebody has changed the text since the reader opened it. */
   changedSince: boolean;
@@ -619,6 +638,7 @@ function TextEditor({
         }}
       >
         <EditionEditor
+          handleRef={handleRef}
           content={content}
           locale={at.locale}
           reference={reference}

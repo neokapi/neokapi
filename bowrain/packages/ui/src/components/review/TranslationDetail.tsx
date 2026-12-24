@@ -42,13 +42,13 @@ import { ErrorNotice } from "../../errors";
 import type { BlockInfo, PendingReviewEntry, ProjectInfo } from "../../types/api";
 import { blockToContentNode } from "../../preview/toContentTree";
 import { blockEdition } from "../blockAdapter";
+import { AddTermDialog } from "../AddTermDialog";
 import { ChangePrompts } from "../editor/ChangePrompts";
 import { useWritten } from "../../hooks/useWritten";
 import { AlertTriangle, CircleCheck, FileText, Info, RefreshCw, Tag, Wand2 } from "../icons";
 import { TargetEditor, type TargetSaveResult } from "../TargetEditor";
 import { chosenText, type ChosenText } from "./chosenText";
 import { DocumentName, LanguageName, type EntryDetailProps } from "./entryDetail";
-import { MarkSourceTermDialog } from "./MarkSourceTermDialog";
 import { ProposeSourceChangeDialog } from "./ProposeSourceChangeDialog";
 import {
   AnchoredTarget,
@@ -218,7 +218,6 @@ function Waiting({
   read,
   onOpenDocument,
   onAnswered,
-  onOpenChange,
   onReadAgain,
 }: WaitingProps) {
   const { block, item_name: itemName, locale } = waiting;
@@ -631,7 +630,7 @@ function Waiting({
             onClick={() => chosen && setOpen({ dialog: "term", text: chosen.words })}
           >
             <Tag aria-hidden />
-            Mark as term
+            {t("Add a term")}
           </Button>
           {voiceProfileId && (
             <Button
@@ -724,15 +723,20 @@ function Waiting({
         />
       </div>
 
-      <MarkSourceTermDialog
-        open={open?.dialog === "term"}
-        onOpenChange={(o) => !o && setOpen(undefined)}
-        projectId={project.id}
-        sourceLocale={sourceLocale}
-        initialTerm={open?.dialog === "term" ? open.text : ""}
-        onDone={setDone}
-        onOpenChangeset={onOpenChange}
-      />
+      {open?.dialog === "term" && (
+        <AddTermDialog
+          projectId={project.id}
+          words={open.text}
+          sourceLocale={sourceLocale}
+          locale={locale}
+          known={context.data ? termHitViews(context.data.terms) : undefined}
+          onClose={() => setOpen(undefined)}
+          onAdded={(message) => {
+            setDone(message);
+            void context.refetch();
+          }}
+        />
+      )}
       {voiceProfileId && (
         <SuggestVoiceRuleDialog
           open={open?.dialog === "rule"}

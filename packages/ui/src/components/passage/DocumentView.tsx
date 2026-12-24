@@ -19,9 +19,14 @@ export interface DocumentPanel {
   label: string;
   /**
    * Draws the panel. `close` leads back to the text where the panel covers it.
-   * `at` is the text at the place, once it is read.
+   * `at` is the text at the place, once it is read. `closeThen` closes the panel
+   * and calls `next` once it is gone: the focus is then its to set.
    */
-  render: (close: () => void, at?: PlaceText) => React.ReactNode;
+  render: (
+    close: () => void,
+    at: PlaceText | undefined,
+    closeThen: (next: () => void) => void,
+  ) => React.ReactNode;
 }
 
 export interface DocumentViewProps extends Omit<
@@ -162,7 +167,11 @@ export function DocumentView({
             data-slot="document-panel"
             className="sticky top-[calc(var(--document-head,4.5rem)+0.5rem)] max-h-[calc(100dvh-var(--document-head,4.5rem)-1.5rem)] w-72 shrink-0 overflow-y-auto"
           >
-            {panel.render(() => {}, text)}
+            {panel.render(
+              () => {},
+              text,
+              (next) => next(),
+            )}
           </aside>
         )}
       </div>
@@ -177,6 +186,12 @@ function PanelButton({
   at,
 }: DocumentPanel & { at: PlaceText | undefined }): React.ReactElement {
   const [open, setOpen] = React.useState(false);
+  const goOn = React.useRef<() => void>(undefined);
+  const close = () => setOpen(false);
+  const closeThen = (next: () => void) => {
+    goOn.current = next;
+    close();
+  };
   return (
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild>
@@ -190,9 +205,17 @@ function PanelButton({
         className="max-h-[80dvh] rounded-t-xl p-4"
         aria-describedby={undefined}
         data-slot="document-panel"
+        // The panel holds the focus until it is gone.
+        onCloseAutoFocus={(e) => {
+          const next = goOn.current;
+          goOn.current = undefined;
+          if (!next) return;
+          e.preventDefault();
+          next();
+        }}
       >
         <SheetTitle>{label}</SheetTitle>
-        <div className="min-h-0 overflow-y-auto">{render(() => setOpen(false), at)}</div>
+        <div className="min-h-0 overflow-y-auto">{render(close, at, closeThen)}</div>
       </SheetContent>
     </Sheet>
   );

@@ -12,6 +12,7 @@ import { t } from "@neokapi/i18n-react/runtime";
 import { parseEditionKey, passageLink } from "@neokapi/kapi-format";
 import { DocumentChecks, useDocumentText } from "@neokapi/project-screens";
 import {
+  AddTerm,
   ConfirmDialog,
   OpenInDesktop,
   serverOrigin,
@@ -31,8 +32,10 @@ import {
 } from "@neokapi/ui-primitives";
 import {
   DocumentView,
+  type CanGoOn,
   type DocumentPanel,
   type PassageReading,
+  type PlaceText,
 } from "@neokapi/ui-primitives/passage";
 import {
   documentWaitingQueryOptions,
@@ -133,9 +136,29 @@ export function DocumentRoute() {
     invalidateProjectQueries(queries, ws, projectId);
   };
 
+  // Words of the original can be added to the terms while its translation is written.
+  const renderPlace = (place: PlaceText, canGoOn: CanGoOn) => {
+    const parts = text.renderPlace(place, canGoOn);
+    if (place.unit.fixed) return parts;
+    return {
+      ...parts,
+      withOriginal: (
+        <AddTerm
+          projectId={projectId}
+          stream={stream}
+          at={place}
+          onAdded={() => {
+            void queries.invalidateQueries({ queryKey: ["review-context", ws, projectId] });
+            invalidateProjectQueries(queries, ws, projectId);
+          }}
+        />
+      ),
+    };
+  };
+
   const panel: DocumentPanel = {
     label: t("About the text"),
-    render: (close, place) => {
+    render: (close, place, closeThen) => {
       const document = (
         <DocumentChecks
           port={port}
@@ -176,12 +199,12 @@ export function DocumentRoute() {
               onUse={
                 texts.rights(place).edit === "write"
                   ? (runs) => {
-                      close();
-                      toTheText();
+                      closeThen(toTheText);
                       void text.save(place, runs);
                     }
                   : undefined
               }
+              onInsert={text.insert && ((words) => closeThen(() => text.insert?.(words)))}
             />
           </TabsContent>
           <TabsContent value="document">{document}</TabsContent>
@@ -202,7 +225,7 @@ export function DocumentRoute() {
         linkOf={linkOf}
         nameOf={nameOf}
         fixes={fixes}
-        renderPlace={text.renderPlace}
+        renderPlace={renderPlace}
         reading={reading}
         panel={panel}
         actions={

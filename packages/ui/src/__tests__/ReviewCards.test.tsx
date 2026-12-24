@@ -138,6 +138,17 @@ describe("PointCard", () => {
     expect(screen.getByTestId("point-terms").textContent).toContain("mot de passe");
   });
 
+  it("writes a term's renderings, and a name as it is, where the reader is typing", () => {
+    const termHits = [...platformRows.termHits, { term: "Acme", keep: true }, { term: "log" }];
+    const { rerender } = render(<PointCard point={point} termHits={termHits} />);
+    expect(screen.queryByRole("button", { name: /^Insert/ })).toBeNull();
+    expect(screen.getByLabelText("do not translate")).toBeTruthy();
+    const onInsertTerm = vi.fn();
+    rerender(<PointCard point={point} termHits={termHits} onInsertTerm={onInsertTerm} />);
+    for (const button of screen.getAllByRole("button", { name: /^Insert/ })) button.click();
+    expect(onInsertTerm.mock.calls).toEqual([["mot de passe"], ["Acme"]]);
+  });
+
   it("leaves out each line that has nothing to say", () => {
     const { unmount } = render(<PointCard point={point} termHits={[]} />);
     expect(screen.queryByTestId("point-terms")).toBeNull();

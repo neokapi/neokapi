@@ -6,7 +6,13 @@ import type { Passage, PassageAddress, PassageUnit } from "@neokapi/contract-typ
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vite-plus/test";
-import { DocumentView, PassageAt, type PassageRead, type PlaceText } from "../components/passage";
+import {
+  DocumentView,
+  type DocumentPanel,
+  PassageAt,
+  type PassageRead,
+  type PlaceText,
+} from "../components/passage";
 import { chosenWords } from "../components/passage/selection";
 import { longDocument, readerOf } from "../stories/preview/documents";
 import { DOC, mark, text, unit, variable, wordsAt } from "../stories/preview/passages";
@@ -120,6 +126,38 @@ describe("DocumentView", () => {
     );
     fireEvent.click(await screen.findByRole("button", { name: "About" }));
     expect(await screen.findByText("p-12")).toBeTruthy();
+  });
+
+  it("goes on from the text once the panel over it is gone", async () => {
+    const { read } = readerOf(longDocument);
+    let open: boolean | undefined;
+    const next = vi.fn(() => {
+      open = !!screen.queryByRole("dialog");
+      place().focus();
+    });
+    const panel: DocumentPanel = {
+      label: "About",
+      render: (close, _, closeThen) => (
+        <>
+          <button onClick={close}>Close it</button>
+          <button onClick={() => closeThen(next)}>Go on</button>
+        </>
+      ),
+    };
+    render(
+      <DocumentView at={{ doc: DOC, block: "p-12" }} read={read} onPlace={vi.fn()} panel={panel} />,
+    );
+    const about = await screen.findByRole("button", { name: "About" });
+    fireEvent.click(about);
+    fireEvent.click(await screen.findByRole("button", { name: "Go on" }));
+    await waitFor(() => expect(next).toHaveBeenCalledOnce());
+    expect(open).toBe(false);
+    expect(document.activeElement).toBe(place());
+    // Closed without going on, the focus is back at the button it came from.
+    fireEvent.click(about);
+    fireEvent.click(await screen.findByRole("button", { name: "Close it" }));
+    await waitFor(() => expect(document.activeElement).toBe(about));
+    expect(next).toHaveBeenCalledOnce();
   });
 
   it("goes on to a text that is on screen without reading it again", async () => {

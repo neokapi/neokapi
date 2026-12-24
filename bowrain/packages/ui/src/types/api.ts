@@ -1343,8 +1343,12 @@ export interface UpdateConceptRequest {
   base_revision?: string;
 }
 
-/** Term match for a block: the editor's `EditorTermMatch`. */
-export type BlockTermMatch = EditorTermMatch;
+/** Term match for a block: the editor's `EditorTermMatch`, and which term it is. */
+export interface BlockTermMatch extends EditorTermMatch {
+  concept_id?: string;
+  /** A name, which stays as it is in every language. */
+  do_not_translate?: boolean;
+}
 
 /** Term enforcement result */
 export interface TermEnforceResult {

@@ -500,6 +500,7 @@ type MemoryMatchInfoResponse struct {
 
 // BlockTermMatchResponse is a term match for a block.
 type BlockTermMatchResponse struct {
+	ConceptID   string   `json:"concept_id"`
 	SourceTerm  string   `json:"source_term"`
 	TargetTerms []string `json:"target_terms"`
 	Domain      string   `json:"domain"`
@@ -507,6 +508,8 @@ type BlockTermMatchResponse struct {
 	Start       int      `json:"start"`
 	End         int      `json:"end"`
 	ProjectID   string   `json:"project_id,omitempty"` // scope info
+	// DoNotTranslate marks a name, which stays as it is in every language.
+	DoNotTranslate bool `json:"do_not_translate,omitempty"`
 }
 
 // --- content memory types ---
@@ -1466,6 +1469,7 @@ func termMatchesIn(ctx context.Context, tb terms.Terminology, proj *store.Projec
 			targetTerms = append(targetTerms, t.Text)
 		}
 		result = append(result, BlockTermMatchResponse{
+			ConceptID:   m.Concept.ID,
 			SourceTerm:  m.Term.Text,
 			TargetTerms: targetTerms,
 			Domain:      m.Concept.Domain,
@@ -1473,6 +1477,8 @@ func termMatchesIn(ctx context.Context, tb terms.Terminology, proj *store.Projec
 			Start:       m.Position.Start,
 			End:         m.Position.End,
 			ProjectID:   m.Concept.ProjectID,
+
+			DoNotTranslate: m.Concept.DoNotTranslate,
 		})
 	}
 	return result, nil

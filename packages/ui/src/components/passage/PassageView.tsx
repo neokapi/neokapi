@@ -104,6 +104,8 @@ export interface PlaceParts {
   editor?: React.ReactNode;
   /** Beneath the text, before the link. */
   actions?: React.ReactNode;
+  /** Beneath the original, wherever that is drawn. It takes the words the reader selects there. */
+  withOriginal?: React.ReactNode;
   /** Enter, pressed on the place. */
   onEnter?: () => void;
   /**
@@ -476,6 +478,9 @@ export function PassageView({
             <PassageText placed={beside} focus={u.focus} />
             {u.focus && <Forms placed={beside} />}
             {fixesFor(u, beside)}
+            {u.focus && beside.side === "source" && parts?.withOriginal && (
+              <div className={styles.actions}>{parts.withOriginal}</div>
+            )}
           </div>
         )}
         {u.focus && (
@@ -491,6 +496,7 @@ export function PassageView({
         {u.focus && !parts?.editor && (parts?.actions || linkOf) && (
           <div className={styles.actions}>
             {parts?.actions}
+            {main.side === "source" && parts?.withOriginal}
             {linkOf && (
               <CopyLink
                 key={place}
