@@ -102,13 +102,17 @@ type VoiceQuestionDTO struct {
 	Creates bool `json:"creates,omitempty"`
 	Removes bool `json:"removes,omitempty"`
 	Missing bool `json:"missing,omitempty"`
-	// Changes are the fields accepting it changes, as the voice reads now and
-	// as it then does. Omitted counts the ones past the cap a record keeps.
+	// Changes are the fields accepting it changes, each value whole, as the
+	// voice reads now and as it then does. Of a change that cannot be accepted
+	// they can be fewer and shorter, and Omitted counts the ones left out.
 	Changes []VoiceChangeDTO `json:"changes"`
 	Omitted int              `json:"omitted,omitempty"`
 	// Refused says why the change cannot be accepted, and is empty for one
 	// that can.
 	Refused string `json:"refused,omitempty"`
+	// Revision names what the question says. Accepting the change sends it
+	// back, and is refused when the question says something else by then.
+	Revision string `json:"revision"`
 }
 
 // VoiceChangeDTO is one field of a voice before and after. From is empty for

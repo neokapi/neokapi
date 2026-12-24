@@ -766,16 +766,19 @@ export function CreateTerms(path) {
  * DecideRule records one answer: "keep" (with the form a kept name writes,
  * empty for the one the suggestion names), "drop" for not a rule, or "later",
  * which records nothing. id names the suggestion, or for a disagreement the
- * side a keep chooses. Keeping is the first act that gives a folder opened
- * without a recipe its kapi.yaml.
+ * side a keep chooses. revision is the revision of a change to a voice that a
+ * keep accepts, as the question carried it, and empty for anything else.
+ * Keeping is the first act that gives a folder opened without a recipe its
+ * kapi.yaml.
  * @param {string} tabID
  * @param {string} id
  * @param {string} answer
  * @param {string} form
+ * @param {string} revision
  * @returns {$CancellablePromise<screentypes$0.RuleDecideResultDTO | null>}
  */
-export function DecideRule(tabID, id, answer, form) {
-    return $Call.ByID(85811686, tabID, id, answer, form).then(/** @type {($result: any) => any} */(($result) => {
+export function DecideRule(tabID, id, answer, form, revision) {
+    return $Call.ByID(85811686, tabID, id, answer, form, revision).then(/** @type {($result: any) => any} */(($result) => {
         return $$createType53($result);
     }));
 }

@@ -243,4 +243,17 @@ func TestAPushReportsWhatWaitsForReview(t *testing.T) {
 	assert.Equal(t, []string{"banword"}, terms)
 	assert.Equal(t, "cs-9", id)
 	assert.Equal(t, hs.URL+"/ws/context/changes/cs-9", link)
+	assert.Empty(t, r.LeftToReview())
+
+	// The server names an answer it left to a reviewer once, in the answer to
+	// its batch, so the remote keeps it over the batches that follow.
+	answer.Store(`{"terms":null,"left_to_review":["\"use\", not \"boat\""]}`)
+	require.NoError(t, r.Put(t.Context(), obj))
+	terms, id, _ = r.WaitingForReview()
+	assert.Empty(t, terms)
+	assert.Empty(t, id)
+	answer.Store("")
+	require.NoError(t, r.Put(t.Context(), obj))
+	assert.Equal(t, []string{`"use", not "boat"`}, r.LeftToReview())
+	assert.Empty(t, r.LeftToReview(), "each is reported once")
 }

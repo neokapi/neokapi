@@ -12,7 +12,9 @@ import (
 	"github.com/labstack/echo/v5"
 
 	"github.com/neokapi/neokapi/bowrain/admission"
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	"github.com/neokapi/neokapi/bowrain/termslog"
 	platvoice "github.com/neokapi/neokapi/bowrain/voice"
@@ -28,32 +30,45 @@ import (
 // The suggestions a project's log holds that a person is asked about, and
 // answering the ones that edit a voice (core/rulesview/waiting.go).
 
-var (
-	// errVoiceMoved is an answer to a suggested edit of a voice that changed
-	// while the answer was recorded.
-	errVoiceMoved = errors.New("the voice changed while you answered; read the question again")
-	// errVoiceApart is an accepted edit on a server that keeps its
-	// voices and its projects' logs in different databases.
-	errVoiceApart = errors.New("this server does not keep its voices from the projects' logs, so the suggestion cannot be accepted here; make the change in the voice itself")
-)
+// errVoiceApart is an accepted edit on a server that keeps its voices and its
+// projects' logs in different databases.
+var errVoiceApart = errors.New("this server does not keep its voices from the projects' logs, so the suggestion cannot be accepted here; make the change in the voice itself")
 
-// waitingIn reads which suggestions of a project a person is asked about. It
-// reads the workspace's voices, and the voice writes that wait in the
-// project's log, only when a suggested edit of a voice waits.
-func (s *Server) waitingIn(ctx context.Context, proj *platstore.Project, key workspace.ProjectKey, records []contextop.Record) (rulesview.Waiting, error) {
+// waitingIn reads which suggestions of a project reader is asked about. It
+// reads the voices, and the voice writes that wait in the project's log, only
+// when a suggested edit of a voice waits.
+func (s *Server) waitingIn(ctx context.Context, reader principal.Principal, proj *platstore.Project, key workspace.ProjectKey, records []contextop.Record) (rulesview.Waiting, error) {
 	var voices rulesview.Voices
 	if rulesview.AsksVoice(records, key) {
 		var err error
-		if s.VoiceStore != nil {
-			if voices.Held, err = s.voiceIn(proj.WorkspaceID).ListProfiles(ctx, proj.WorkspaceID); err != nil {
-				return rulesview.Waiting{}, fmt.Errorf("read the workspace's voices: %w", err)
-			}
+		if voices.Held, voices.Partial, err = s.voicesReadBy(ctx, reader, proj); err != nil {
+			return rulesview.Waiting{}, fmt.Errorf("read the workspace's voices: %w", err)
 		}
 		if voices.Writes, err = s.suggestedVoiceWrites(ctx, proj.ID, key); err != nil {
 			return rulesview.Waiting{}, err
 		}
 	}
 	return rulesview.WaitingIn(records, key, voices), nil
+}
+
+// voicesReadBy is the voices of a project's workspace that reader may read:
+// every one with the permission to view content in the workspace, which GET
+// /voice-profiles takes, and otherwise the ones the project follows. partial
+// reports a reader who may not read every one.
+func (s *Server) voicesReadBy(ctx context.Context, reader principal.Principal, proj *platstore.Project) (held []*coreprofile.VoiceProfile, partial bool, err error) {
+	// A server without accounts resolves nobody, and has nobody to hide from.
+	partial = !reader.At("").Has(platauth.PermViewContent) && (s.AuthStore != nil || reader.Kind != "")
+	if s.VoiceStore == nil {
+		return nil, partial, nil
+	}
+	if held, err = s.voiceIn(proj.WorkspaceID).ListProfiles(ctx, proj.WorkspaceID); err != nil || !partial {
+		return held, partial, err
+	}
+	follows := map[string]bool{}
+	for _, p := range s.boundVoiceProfiles(ctx, deckSource{project: proj}) {
+		follows[p.ID] = true
+	}
+	return slices.DeleteFunc(held, func(p *coreprofile.VoiceProfile) bool { return !follows[p.ID] }), true, nil
 }
 
 // suggestedVoiceWrites reads the voice writes that wait in a project's log.
@@ -89,9 +104,10 @@ func (s *Server) suggestedVoiceWrites(ctx context.Context, projectID string, key
 // A voice belongs to the workspace, and a write of it is recorded in the log
 // of every bound project. So the answer is too: the same suggestion in another
 // project's log is settled with it, and a project whose log does not hold the
-// suggestion records the write as an edit. The records and the voice change
-// together, or nothing does. An answer that admission leaves waiting changes
-// no voice.
+// suggestion records the write as an edit. Whether it is the same is read from
+// what it says (contextop.SameOp), since whoever pushes an operation chooses
+// its id. The records and the voice change together, or nothing does. An
+// answer that admission leaves waiting changes no voice.
 func (s *Server) recordVoiceAnswer(ctx context.Context, st *decideState, plan []contextop.Record, q rulesview.VoiceQuestion, accept bool) (recordedPlan, error) {
 	vs, vok := s.VoiceStore.(*platvoice.PostgresVoiceStore)
 	cs, cok := postgresContentStore(s.ContentStore)
@@ -116,18 +132,24 @@ func (s *Server) recordVoiceAnswer(ctx context.Context, st *decideState, plan []
 		if err := voice.Lock(ctx); err != nil {
 			return err
 		}
-		if err := voiceUnmoved(ctx, voice, q); err != nil {
-			return err
-		}
 		reads := cs.LedgerReadsOn(tx)
 		projects, err := (&workspaceVoiceLedger{wsID: wsID, reads: reads}).Projects(ctx)
 		if err != nil {
 			return err
 		}
+		own, err := termslog.ReadProjectLog(ctx, reads, st.project.ID, st.key)
+		if err != nil {
+			return err
+		}
 		a := voiceAnswer{plan: plan, answer: answer, q: q, accept: accept, by: optypes.Actor{Kind: optypes.ActorPerson, Name: st.reader.Name}}
+		a.asked = a.settles(own)
 		var parts []admission.Part
 		for _, p := range projects {
-			ops, err := a.opsIn(ctx, reads, p)
+			entries, err := termslog.ReadProjectLog(ctx, reads, p.ID, p.Key)
+			if err != nil {
+				return err
+			}
+			ops, err := a.opsIn(ctx, p, a.heldIn(entries))
 			if err != nil {
 				return err
 			}
@@ -161,6 +183,11 @@ func (s *Server) recordVoiceAnswer(ctx context.Context, st *decideState, plan []
 		if !accept || waits {
 			return nil
 		}
+		// The answer takes effect, so the person may read the voices it is
+		// judged against.
+		if err := voiceUnmoved(ctx, voice, q); err != nil {
+			return err
+		}
 		if err := s.voiceLog(wsID, cs).Materialize(ctx, voice); err != nil {
 			return err
 		}
@@ -191,7 +218,7 @@ func voiceUnmoved(ctx context.Context, voice coreprofile.Store, q rulesview.Voic
 			return err
 		}
 		if now == nil {
-			return errVoiceMoved
+			return rulesview.ErrChanged
 		}
 		was, err := contextop.VoiceFingerprint(coreprofile.Authored(q.Held))
 		if err != nil {
@@ -202,7 +229,7 @@ func voiceUnmoved(ctx context.Context, voice coreprofile.Store, q rulesview.Voic
 			return err
 		}
 		if was != is {
-			return errVoiceMoved
+			return rulesview.ErrChanged
 		}
 	}
 	if q.After == nil {
@@ -233,23 +260,51 @@ type voiceAnswer struct {
 	plan   []contextop.Record
 	answer []workspace.Op
 	q      rulesview.VoiceQuestion
+	// asked are the operations the answer settles, by id, as the log the
+	// question was asked from holds them.
+	asked  map[string]workspace.Op
 	accept bool
 	by     optypes.Actor
 }
 
-// opsIn returns the operations the answer records in one project's log, by id:
-// the keeps and drops of the suggestions that log holds, the write an accepted
-// edit makes, and a drop of each suggested write it settles. It is empty for a
-// project that knows nothing of a suggestion a person set aside.
-func (a voiceAnswer) opsIn(ctx context.Context, reads termslog.ObjectReader, p voicewrite.Project) ([]workspace.Op, error) {
-	entries, err := termslog.ReadProjectLog(ctx, reads, p.ID, p.Key)
-	if err != nil {
-		return nil, err
+// settles picks the operations the answer settles from the log the question
+// was asked from.
+func (a voiceAnswer) settles(own []admission.Entry) map[string]workspace.Op {
+	ids := map[string]bool{}
+	for _, r := range a.plan {
+		ids[r.Target] = true
 	}
-	held := make(map[string]bool, len(entries))
+	for _, id := range a.q.Writes {
+		ids[id] = true
+	}
+	out := make(map[string]workspace.Op, len(ids))
+	for _, e := range own {
+		if ids[e.Op.ID] {
+			out[e.Op.ID] = e.Op
+		}
+	}
+	return out
+}
+
+// heldIn are the ids of the settled operations that a project's log holds too,
+// saying the same in every project but its key.
+func (a voiceAnswer) heldIn(entries []admission.Entry) map[string]bool {
+	held := map[string]bool{}
 	for _, e := range entries {
-		held[e.Op.ID] = true
+		asked, ok := a.asked[e.Op.ID]
+		asked.Project = e.Op.Project
+		if ok && contextop.SameOp(asked, e.Op) {
+			held[e.Op.ID] = true
+		}
 	}
+	return held
+}
+
+// opsIn returns the operations the answer records in the log of a project that
+// holds the suggestions held, by id: their keeps and drops, the write an
+// accepted edit makes, and a drop of each suggested write it settles. It is
+// empty for a project that knows nothing of a suggestion a person set aside.
+func (a voiceAnswer) opsIn(ctx context.Context, p voicewrite.Project, held map[string]bool) ([]workspace.Op, error) {
 	var ops []workspace.Op
 	last := ""
 	add := func(op workspace.Op) {
@@ -259,9 +314,14 @@ func (a voiceAnswer) opsIn(ctx context.Context, reads termslog.ObjectReader, p v
 		op.Project, last = p.Key, max(last, op.ID)
 		ops = append(ops, op)
 	}
+	// accepted is the operation that accepts the edit in this log.
+	accepted := ""
 	for i, op := range a.answer {
 		if held[a.plan[i].Target] {
 			add(op)
+			if a.plan[i].Kind == contextop.KindKeep {
+				accepted = op.ID
+			}
 		}
 	}
 	var writes []string
@@ -272,14 +332,15 @@ func (a voiceAnswer) opsIn(ctx context.Context, reads termslog.ObjectReader, p v
 	}
 	now := time.Now().UTC()
 	if a.accept {
-		if len(ops) == 0 {
+		if accepted == "" {
 			op, err := a.edit(ctx)
 			if err != nil {
 				return nil, err
 			}
 			add(op)
+			accepted = op.ID
 		}
-		origin := projector.Origin{By: voicewrite.Writer, Cause: ops[0].ID}
+		origin := projector.Origin{By: voicewrite.Writer, Cause: accepted}
 		if len(writes) > 0 {
 			origin = projector.Origin{By: projector.OriginKeep, Cause: writes[0]}
 			writes = writes[1:]
@@ -344,7 +405,7 @@ func (l *editLog) Record(_ context.Context, ops ...workspace.Op) ([]workspace.Op
 // act on, and reports false for any other.
 func refuseVoiceAnswer(c *echo.Context, err error) (error, bool) {
 	switch {
-	case errors.Is(err, errVoiceMoved), errors.Is(err, errVoiceApart):
+	case errors.Is(err, rulesview.ErrChanged), errors.Is(err, errVoiceApart):
 		return c.JSON(http.StatusConflict, ErrorResponse{Error: err.Error()}), true
 	case errors.Is(err, platvoice.ErrProfileExists):
 		return c.JSON(http.StatusConflict, ErrorResponse{Error: "the workspace has another voice with this name"}), true

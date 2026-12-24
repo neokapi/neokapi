@@ -28,7 +28,7 @@ func TestKeptRules_NamesWhoKeptEachRule(t *testing.T) {
 	before, err := app.KeptRules(tabID)
 	require.NoError(t, err)
 
-	_, err = app.DecideRule(tabID, word.ID, host.RuleAnswerKeep, "")
+	_, err = app.DecideRule(tabID, word.ID, host.RuleAnswerKeep, "", "")
 	require.NoError(t, err)
 
 	kept, err := app.KeptRules(tabID)

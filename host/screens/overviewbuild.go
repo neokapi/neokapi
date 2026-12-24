@@ -47,7 +47,7 @@ func VoiceQuestionFrom(q *rulesview.VoiceQuestion) *screentypes.VoiceQuestionDTO
 	}
 	out := &screentypes.VoiceQuestionDTO{
 		Name: q.Name, Creates: q.Creates, Removes: q.Removes, Missing: q.Missing,
-		Changes: make([]screentypes.VoiceChangeDTO, len(q.Changes)), Omitted: q.Omitted, Refused: q.Refused,
+		Changes: make([]screentypes.VoiceChangeDTO, len(q.Changes)), Omitted: q.Omitted, Refused: q.Refused, Revision: q.Revision,
 	}
 	for i, c := range q.Changes {
 		out.Changes[i] = screentypes.VoiceChangeDTO(c)

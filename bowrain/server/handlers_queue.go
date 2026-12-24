@@ -827,7 +827,7 @@ func (s *Server) correctionSection(c *echo.Context, proposed proposedTerms) (que
 func (s *Server) suggestionSection(c *echo.Context, f queueFilter, p *queueProject, proposed proposedTerms, changes openChanges) queueSection {
 	userID, _ := c.Get("user_id").(string)
 	sec := heldRows(queueSuggestion, p, func(ctx context.Context) ([]queueRow, error) {
-		asked, err := s.projectQuestions(ctx, p.Project, userID)
+		asked, err := s.projectQuestions(ctx, p.Project, p.may, userID)
 		if err != nil {
 			return nil, err
 		}
@@ -1059,9 +1059,10 @@ func (w waitingQuestions) wrote(d rulesview.Decision, member string) bool {
 	return member != "" && by.UserID == member && by.Tool == "" && w.records[d.ID].Actor.Kind == optypes.ActorPerson
 }
 
-// projectQuestions reads a project's questions as the member. A project whose
-// context no push has bound has none.
-func (s *Server) projectQuestions(ctx context.Context, p *platstore.Project, userID string) (waitingQuestions, error) {
+// projectQuestions reads a project's questions as the member, who may do on
+// the project what reader holds. A project whose context no push has bound has
+// none.
+func (s *Server) projectQuestions(ctx context.Context, p *platstore.Project, reader principal.Principal, userID string) (waitingQuestions, error) {
 	var out waitingQuestions
 	projectID := p.ID
 	cos, ok := s.contextObjects()
@@ -1086,7 +1087,7 @@ func (s *Server) projectQuestions(ctx context.Context, p *platstore.Project, use
 	if _, _, out.pushers, err = s.contextLogs.project(projectID).readPushers(ctx, cos, projectID); err != nil {
 		return out, err
 	}
-	waiting, err := s.waitingIn(ctx, p, workspace.ProjectKey(key), records)
+	waiting, err := s.waitingIn(ctx, reader, p, workspace.ProjectKey(key), records)
 	if err != nil {
 		return out, err
 	}
@@ -1111,11 +1112,11 @@ func (s *Server) answeredInChange(ctx context.Context, projectID string, asked w
 		return none, err
 	}
 	var src deckSource
-	if src.key, src.log, src.waiting, err = s.projectWaiting(ctx, projectID); err != nil {
+	if err := s.readWaiting(ctx, projectID, &src); err != nil {
 		return none, err
 	}
 	return func(d rulesview.Decision) bool {
-		waiting, _ := src.waitingForAny(answerIDs(d), asked.records)
+		waiting, _ := src.waitingForAny(answerIDs(d))
 		return slices.ContainsFunc(waiting, func(op string) bool { return open.released[op] })
 	}, nil
 }

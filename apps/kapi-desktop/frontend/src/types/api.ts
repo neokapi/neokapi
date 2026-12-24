@@ -1029,6 +1029,11 @@ export interface ContextPush extends SyncStatus {
   blobs: number;
   checkpoint?: string;
   seconds: number;
+  /**
+   * The rules whose answer the server saved as a suggestion, because somebody
+   * else's change to them waits for a reviewer.
+   */
+  left_to_review?: string[];
 }
 
 /** One file a rules-file write wrote or considered. */

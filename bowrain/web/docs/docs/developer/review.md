@@ -78,6 +78,15 @@ Follow them in `server/handlers_context_deck.go`.
    from what the client sent, it answers 409 and changes nothing. Only a
    person approves; the sender approves only as the workspace's sole
    reviewer. Follow it in `server/review_release.go`.
+6. A keep or drop of the rule itself settles what waited on it. The waiting
+   operations are withdrawn, and the open change-set is closed, or replaced
+   by one that holds what still waits (`server/changeset_waiting.go`). Only
+   a reviewer, or the member who sent all of the waiting operations, may
+   withdraw them (`admission/withdraw.go`). Anybody else's answer is
+   recorded as a suggestion, and the change stays with its reviewer. The
+   deck then answers with the outcome `waiting`, the terms route with
+   status 202, and both, like `POST /rules/:stream/decide`, name the
+   members whose change still waits in `proposed_by`.
 
 The acceptance cases in `server/context_deck_translation_test.go` cover
 the source and target pair, rejection, language limits and self-review.

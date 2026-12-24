@@ -303,3 +303,97 @@ func TestWaitingIn_EachEditHasItsOwnWrites(t *testing.T) {
 	assert.Equal(t, []string{"w3"}, waiting.Of("v3").Voice.Writes)
 	assert.Equal(t, 2, waiting.Of("v2").Times())
 }
+
+// Two edits that leave the same voice change different things when they were
+// made from different ones, so neither is read as the other.
+func TestWaitingIn_EditsMadeFromDifferentVoices(t *testing.T) {
+	neutral, casual, formal := voiceNamed("Docs", "neutral"), voiceNamed("Docs", "casual"), voiceNamed("Docs", "formal")
+	casual.Style.SentenceLength = "medium"
+	later := voiceNamed("Docs", "neutral")
+	later.Version = 7
+	records := []contextop.Record{
+		voiceEdit(t, "v3", later, formal, -1),
+		voiceEdit(t, "v2", casual, formal, -4),
+		voiceEdit(t, "v1", neutral, formal, -8),
+	}
+	waiting := WaitingIn(records, key, Voices{
+		Held:   []*profile.VoiceProfile{casual},
+		Writes: []VoiceWrite{writes("w1", -8, formal), writes("w2", -4, formal), writes("w3", -1, formal)},
+	})
+	assert.Equal(t, []string{"v3"}, waiting.Others("v1"), "a store counts versions, and the voice is the same")
+	assert.Empty(t, waiting.Others("v2"))
+	assert.Len(t, waiting.Of("v1").Voice.Changes, 1)
+	assert.Len(t, waiting.Of("v2").Voice.Changes, 2)
+}
+
+// The revision is of everything the question says: the voice now, the voice
+// after, and what the answer settles.
+func TestVoiceQuestion_Revision(t *testing.T) {
+	neutral, casual, formal := voiceNamed("Docs", "neutral"), voiceNamed("Docs", "casual"), voiceNamed("Docs", "formal")
+	longer := voiceNamed("Docs", "formal")
+	longer.Style.SentenceLength = "medium"
+	first := voiceEdit(t, "v1", neutral, formal, -8)
+	revision := func(held *profile.VoiceProfile, wrote *profile.VoiceProfile, records ...contextop.Record) string {
+		waiting := WaitingIn(records, key, Voices{Held: []*profile.VoiceProfile{held}, Writes: []VoiceWrite{writes("w1", -8, wrote)}})
+		require.NotNil(t, waiting.Of("v1"))
+		q := waiting.Of("v1").Voice
+		require.NoError(t, q.Shown(q.Revision))
+		assert.ErrorIs(t, q.Shown(""), ErrChanged)
+		return q.Revision
+	}
+	shown := revision(neutral, formal, first)
+	again := voiceNamed("Docs", "neutral")
+	again.Version = 7
+	assert.Equal(t, shown, revision(again, formal, first), "the same question")
+
+	others := map[string]string{
+		"the voice moved":            revision(casual, formal, first),
+		"another change":             revision(neutral, longer, voiceEdit(t, "v1", neutral, longer, -8)),
+		"it was suggested once more": revision(neutral, formal, voiceEdit(t, "v2", neutral, formal, -1), first),
+	}
+	for name, got := range others {
+		assert.NotEqual(t, shown, got, name)
+	}
+}
+
+// A person who may not read a voice is shown what the suggestion says. What
+// they are shown is the same whether or not there is such a voice, and
+// whatever it says.
+func TestVoiceQuestion_OfAVoiceThePersonMayNotRead(t *testing.T) {
+	neutral, casual, formal := voiceNamed("Docs", "neutral"), voiceNamed("Docs", "casual"), voiceNamed("Docs", "formal")
+	write := []VoiceWrite{writes("w", -2, formal), {ID: "r", At: at(-2), Remove: []string{"docs"}}}
+	tests := []struct {
+		name     string
+		record   contextop.Record
+		writes   []VoiceWrite
+		question string
+		changes  []contextop.VoiceChange
+		settles  []string
+	}{
+		{"an edit", voiceEdit(t, "v", neutral, formal, -2), write, `Accept this change to the voice "Docs"?`, []contextop.VoiceChange{{Field: "tone.formality", To: "formal"}}, []string{"w"}},
+		{"an edit without its write", voiceEdit(t, "v", neutral, formal, -2), nil, `Accept this change to the voice "Docs"?`, []contextop.VoiceChange{{Field: "tone.formality", To: "formal"}}, nil},
+		{"a voice taken away", voiceEdit(t, "v", neutral, nil, -2), write, `Remove the voice "Docs"?`, []contextop.VoiceChange{}, []string{"r"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			records := []contextop.Record{inForce(voiceEdit(t, "p", neutral, casual, -1)), tt.record}
+			got := questionsIn(records, Voices{Partial: true, Writes: tt.writes})
+			require.Len(t, got, 1)
+			q := got[0].Voice
+			assert.Equal(t, tt.question, got[0].Question)
+			assert.Equal(t, tt.changes, q.Changes)
+			assert.Equal(t, tt.settles, q.Writes)
+			assert.False(t, q.Missing)
+			require.Error(t, q.Shown(q.Revision))
+			assert.NotContains(t, got[0].Sentence, "does not hold")
+			assert.Equal(t, got[0].Question, questionsIn(records[1:], Voices{Partial: true, Writes: tt.writes})[0].Question)
+		})
+	}
+
+	t.Run("a voice they may read", func(t *testing.T) {
+		got := questionsIn([]contextop.Record{voiceEdit(t, "v", neutral, formal, -2)}, Voices{Partial: true, Held: []*profile.VoiceProfile{casual}, Writes: write})
+		require.Len(t, got, 1)
+		assert.Equal(t, []contextop.VoiceChange{{Field: "tone.formality", From: "casual", To: "formal"}}, got[0].Voice.Changes)
+		assert.Empty(t, got[0].Voice.Refused)
+	})
+}

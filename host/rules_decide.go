@@ -1,6 +1,7 @@
 package host
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/neokapi/neokapi/core/contextop/optypes"
 
@@ -299,6 +301,9 @@ func (d RuleDecision) KeepRequest(option int, form string) ContextReviewRequest 
 		return ContextReviewRequest{Choose: d.Options[option].ID}
 	}
 	req := ContextReviewRequest{Keep: []string{d.ID}}
+	if d.Voice != nil {
+		req.Revision = d.Voice.Revision
+	}
 	if form == "" && option >= 0 && option < len(d.Options) {
 		form = d.Options[option].Form
 	}
@@ -381,7 +386,10 @@ type RuleDecideRequest struct {
 	// Form is the form a kept name says to write: one of the options, or one
 	// the person typed. Empty keeps the form the suggestion names.
 	Form string
-	Note string
+	// Revision is the revision of a change to a voice that a keep accepts, as
+	// the question carried it (rulesview.VoiceQuestion).
+	Revision string
+	Note     string
 }
 
 // RuleDecideResult is what one answer recorded: the review round a keep or a
@@ -414,6 +422,11 @@ func (a *App) DecideRule(ctx context.Context, req RuleDecideRequest) (RuleDecide
 	var review ContextReviewRequest
 	switch req.Answer {
 	case RuleAnswerKeep:
+		if d.Voice != nil {
+			if err := d.Voice.Shown(req.Revision); err != nil {
+				return out, err
+			}
+		}
 		review = d.KeepRequest(option, req.Form)
 	case RuleAnswerDrop:
 		review = d.DropRequest()
@@ -513,19 +526,40 @@ func (d RuleDecision) Write(w io.Writer, chosen int) error {
 // each field as it reads now and as it then does.
 func writeVoiceChanges(b *strings.Builder, q *rulesview.VoiceQuestion) {
 	for _, c := range q.Changes {
-		fmt.Fprintf(b, "  %s\n", c.Field)
+		b.WriteString("  " + spellOut(c.Field) + "\n")
 		if c.From != "" {
-			fmt.Fprintf(b, "    now   %s\n", c.From)
+			writeVoiceValue(b, "now", c.From)
 		}
-		after := c.To
-		if after == "" {
-			after = "(removed)"
-		}
-		fmt.Fprintf(b, "    after %s\n", after)
+		writeVoiceValue(b, "after", cmp.Or(c.To, "(removed)"))
 	}
 	if q.Omitted > 0 {
 		fmt.Fprintf(b, "  and %d more\n", q.Omitted)
 	}
+}
+
+// writeVoiceValue prints one value whole, each of its lines under the first.
+func writeVoiceValue(b *strings.Builder, label, value string) {
+	for line := range strings.SplitSeq(value, "\n") {
+		fmt.Fprintf(b, "    %-5s %s\n", label, spellOut(line))
+		label = ""
+	}
+}
+
+// spellOut writes a control character as its escape, so no suggested text
+// moves the cursor over what a person reads before they answer.
+func spellOut(s string) string {
+	if !strings.ContainsFunc(s, unicode.IsControl) {
+		return s
+	}
+	var b strings.Builder
+	for _, r := range s {
+		if unicode.IsControl(r) {
+			b.WriteString(strings.Trim(strconv.QuoteRune(r), "'"))
+			continue
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
 }
 
 // fileCount renders a count of files.

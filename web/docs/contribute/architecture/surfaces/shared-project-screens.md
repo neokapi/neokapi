@@ -46,6 +46,11 @@ types. These are read models for particular tasks. A client that wants
 to reconstruct a document still needs its [content model](../foundations/content-model.md)
 and format writer.
 
+The result of an answer on Decide counts what it recorded. On a host that
+holds changes for review, it also names the members whose change to the
+rule still waits. The answer is then a suggestion, and the screen keeps the
+question open and says so.
+
 ### Separate rendering from access {#access}
 
 A host that loads its own data passes it to a view together with the
@@ -66,9 +71,9 @@ project has no such file, the file no longer says it, or the file says it
 more than once.
 
 A question stands for every time its author suggested the same thing, and says
-how often and when last. A question about a voice carries each field the change
-would alter, before and after, and why the change cannot be accepted when that
-is so. [What a person is asked](../context/context-operations.md#what-a-person-is-asked)
+how often and when last. A question about a voice carries every field the change
+would alter, before and after, the `revision` an answer that accepts it states,
+and why the change cannot be accepted when that is so. [What a person is asked](../context/context-operations.md#what-a-person-is-asked)
 says which suggestions become questions.
 
 <SwimlaneDiagram

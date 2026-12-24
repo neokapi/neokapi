@@ -15,8 +15,9 @@ func TestContextMessageCarriesEveryField(t *testing.T) {
 	assert.Nil(t, contextMessage(nil))
 	in := &venueconn.ContextExchange{
 		Read: 1, Sent: 2, Skipped: "skipped", NotRead: "not read", SendError: "send error", RulesFilesError: "files error",
-		Conflicts:  []venueconn.ContextConflict{{Concept: "basket", Kept: venueconn.KeptTheirs}},
-		RulesFiles: []venueconn.RulesFileChange{{Path: ".kapi/rules.md", Action: "updated"}},
+		Conflicts:    []venueconn.ContextConflict{{Concept: "basket", Kept: venueconn.KeptTheirs}},
+		RulesFiles:   []venueconn.RulesFileChange{{Path: ".kapi/rules.md", Action: "updated"}},
+		LeftToReview: []string{"boat"},
 	}
 	for i, v := 0, reflect.ValueOf(*in); i < v.NumField(); i++ {
 		assert.False(t, v.Field(i).IsZero(), "the test sets %s", v.Type().Field(i).Name)
@@ -32,4 +33,5 @@ func TestContextMessageCarriesEveryField(t *testing.T) {
 	assert.Equal(t, venueconn.KeptTheirs, got.GetConflicts()[0].GetKept())
 	assert.Equal(t, ".kapi/rules.md", got.GetRulesFiles()[0].GetPath())
 	assert.Equal(t, "updated", got.GetRulesFiles()[0].GetAction())
+	assert.Equal(t, []string{"boat"}, got.GetLeftToReview())
 }

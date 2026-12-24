@@ -198,8 +198,13 @@ type ContextKeepRequest struct {
 	// Naming a decision about a rule reaches the rule.
 	ID  string
 	IDs []string
+	// Revision is the revision of the change to a voice that the one id names,
+	// as the person was shown it (rulesview.VoiceQuestion). Empty accepts the
+	// change as it is now.
+	Revision string
 	// Session keeps everything one session suggested that nothing disagrees
-	// with, in place of IDs.
+	// with, in place of IDs. A change to a voice is left waiting: a person
+	// accepts it with its fields in view.
 	Session string
 	// Replacement, when set, replaces what the rule says to write instead. It
 	// edits one rule, so it takes one id.
@@ -931,8 +936,12 @@ func (a *App) KeepContextOperations(ctx context.Context, req ContextKeepRequest)
 			case r.Status == optypes.StatusContested:
 				out.Skipped = append(out.Skipped, ContextKeepSkip{ID: r.ID, Reason: contestedReason(r)})
 			default:
-				if _, ok, verr := waiting.Accept(r); ok && verr != nil {
-					out.Skipped = append(out.Skipped, ContextKeepSkip{ID: r.ID, Reason: verr.Error()})
+				if voice, ok, verr := waiting.Accept(r); ok {
+					reason := verr
+					if voice != nil {
+						reason = fmt.Errorf("it changes the voice %q, which is accepted on its own", voice.Name)
+					}
+					out.Skipped = append(out.Skipped, ContextKeepSkip{ID: r.ID, Reason: reason.Error()})
 					continue
 				}
 				targets = append(targets, r)
@@ -1025,6 +1034,9 @@ func contestedReason(r contextop.Record) string {
 // voice it accepts. The records that say the same thing are settled with it.
 func (s *contextOpsSession) keep(ctx context.Context, actor optypes.Actor, note string, target contextop.Record, req ContextKeepRequest, waiting rulesview.Waiting) (ContextOperation, error) {
 	voice, editsVoice, err := waiting.Accept(target)
+	if err == nil && editsVoice && req.Revision != "" {
+		err = voice.Shown(req.Revision)
+	}
 	if err != nil {
 		return ContextOperation{}, fmt.Errorf("operation %s cannot be kept: %w", contextop.ShortID(target.ID), err)
 	}

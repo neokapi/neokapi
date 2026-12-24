@@ -256,10 +256,43 @@ describe("Decide's question about a voice", () => {
   it("draws one column for a voice the edit adds", () => {
     const added = {
       ...VOICE_DECISION,
-      voice: { name: "Help", creates: true, changes: [{ field: "tone.formality", to: "casual" }] },
+      voice: {
+        name: "Help",
+        creates: true,
+        revision: "r1",
+        changes: [{ field: "tone.formality", to: "casual" }],
+      },
     };
     renderDecide({ ...VOICE_VIEW, decisions: [added] });
     expect(rows()).toEqual([["tone.formality", "casual"]]);
+  });
+
+  it("folds a long value, and unfolds all of it", async () => {
+    const long = `${"Say what it does. ".repeat(40)}And never apologize.`;
+    renderDecide({
+      ...VOICE_VIEW,
+      decisions: [
+        {
+          ...VOICE_DECISION,
+          voice: {
+            name: "Shop pages",
+            revision: "r1",
+            changes: [
+              { field: "description", to: long },
+              { field: "tone.formality", from: "neutral", to: "casual" },
+            ],
+          },
+        },
+      ],
+    });
+    const unfold = screen.getByRole("button", { name: "Show all" });
+    expect(all("decide-voice-unfold")).toHaveLength(1);
+    expect(unfold).toHaveAttribute("aria-expanded", "false");
+    const value = screen.getByText(long);
+    expect(value).toHaveClass("line-clamp-4");
+    await userEvent.click(unfold);
+    expect(value).not.toHaveClass("line-clamp-4");
+    expect(screen.getByRole("button", { name: "Show less" })).toBeInTheDocument();
   });
 
   it("accepts the change or leaves the voice as it is", async () => {
@@ -373,6 +406,31 @@ describe("Decide's answers", () => {
     // The reason is drawn in the question's own pane.
     expect(slot("decide-refused")!.textContent).toContain("the store is read-only");
   });
+
+  it("puts a question back when a teammate's change to it still waits for a reviewer", async () => {
+    const mira = { kind: "person", name: "Mira Holt" };
+    const word = { ...WORD_DECISION, proposed_by: [mira] };
+    const onAnswer = vi
+      .fn()
+      .mockResolvedValueOnce({ answer: "drop", kept: 0, dropped: 1, later: 0, proposed_by: [mira] })
+      .mockResolvedValue({ answer: "keep", kept: 1, dropped: 0, later: 0 });
+    renderDecide({ ...DECIDE_VIEW, decisions: [word, NAME_DECISION] }, { onAnswer });
+    key("n");
+    const note = await screen.findByText(
+      "Your answer is saved as a suggestion. A reviewer decides.",
+    );
+    expect(note.getAttribute("role")).toBe("status");
+    expect(selectedId()).toBe(DECIDE_IDS.business);
+    expect(slot("decide-proposed")!.textContent).toContain("Mira Holt");
+    expect(all("decide-item")).toHaveLength(2);
+
+    // The note belongs to that question, and an answer in force leaves none.
+    key("j");
+    expect(slot("decide-suggested")).toBeNull();
+    key("k");
+    await waitFor(() => expect(all("decide-item")).toHaveLength(1));
+    expect(slot("decide-suggested")).toBeNull();
+  });
 });
 
 describe("what an answer sends to DecideRule", () => {
@@ -395,6 +453,15 @@ describe("what an answer sends to DecideRule", () => {
     });
     expect(answerArgs(DISAGREEMENT, "keep", { option: 1 })).toEqual({
       id: DECIDE_IDS.market,
+      form: "",
+    });
+    expect(answerArgs(VOICE_DECISION, "keep", { option: 0 })).toEqual({
+      id: VOICE_DECISION.id,
+      form: "",
+      revision: VOICE_DECISION.voice!.revision,
+    });
+    expect(answerArgs(VOICE_DECISION, "drop", { option: 0 })).toEqual({
+      id: VOICE_DECISION.id,
       form: "",
     });
     expect(answerArgs(DISAGREEMENT, "later", { option: 1 })).toEqual({

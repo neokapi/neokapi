@@ -77,6 +77,16 @@ export class ContextExchange {
         }
         if (/** @type {any} */(false)) {
             /**
+             * LeftToReview names the rules this machine answered whose answer the
+             * venue recorded as a suggestion, because a change somebody else sent to
+             * them waits for a reviewer.
+             * @member
+             * @type {string[] | undefined}
+             */
+            this["left_to_review"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
              * Skipped says why the command exchanged no context, such as a project
              * that is in no workspace.
              * @member
@@ -138,14 +148,18 @@ export class ContextExchange {
      * @returns {ContextExchange}
      */
     static createFrom($$source = {}) {
-        const $$createField5_0 = $$createType1;
-        const $$createField6_0 = $$createType3;
+        const $$createField2_0 = $$createType0;
+        const $$createField6_0 = $$createType2;
+        const $$createField7_0 = $$createType4;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("left_to_review" in $$parsedSource) {
+            $$parsedSource["left_to_review"] = $$createField2_0($$parsedSource["left_to_review"]);
+        }
         if ("conflicts" in $$parsedSource) {
-            $$parsedSource["conflicts"] = $$createField5_0($$parsedSource["conflicts"]);
+            $$parsedSource["conflicts"] = $$createField6_0($$parsedSource["conflicts"]);
         }
         if ("rules_files" in $$parsedSource) {
-            $$parsedSource["rules_files"] = $$createField6_0($$parsedSource["rules_files"]);
+            $$parsedSource["rules_files"] = $$createField7_0($$parsedSource["rules_files"]);
         }
         return new ContextExchange(/** @type {Partial<ContextExchange>} */($$parsedSource));
     }
@@ -256,7 +270,8 @@ export class UnwrittenEdition {
 }
 
 // Private type creation functions
-const $$createType0 = ContextConflict.createFrom;
-const $$createType1 = $Create.Array($$createType0);
-const $$createType2 = RulesFileChange.createFrom;
-const $$createType3 = $Create.Array($$createType2);
+const $$createType0 = $Create.Array($Create.Any);
+const $$createType1 = ContextConflict.createFrom;
+const $$createType2 = $Create.Array($$createType1);
+const $$createType3 = RulesFileChange.createFrom;
+const $$createType4 = $Create.Array($$createType3);

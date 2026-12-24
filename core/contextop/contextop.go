@@ -358,6 +358,9 @@ type Record struct {
 	// when the log supports establishing it and no establish operation has
 	// recorded that yet. Ledger.Settle records it.
 	pending []string
+	// decidedBy names the operations that kept, dropped or withdrew the
+	// suggestion, in the order the fold applied them (Rehearsal.Replies).
+	decidedBy []string
 	// space types the axes of the record's project, as the reading ledger
 	// knows them (Ledger.WithAxes), so the fold compares a region with a
 	// country inside it. The zero Space compares values exactly.

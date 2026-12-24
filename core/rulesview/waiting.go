@@ -93,6 +93,11 @@ func WaitingIn(records []contextop.Record, project workspace.ProjectKey, voices 
 		}
 		out.asked[r.ID] = s
 	}
+	for _, s := range said {
+		if s.Voice != nil {
+			s.Voice.revise(append([]string{s.ID}, s.Others...))
+		}
+	}
 	return out
 }
 
@@ -166,10 +171,22 @@ func saidKey(r contextop.Record) string {
 func statedKey(r contextop.Record) string {
 	what := subjectKey(r.Subject)
 	if r.Voice != nil {
-		what = partjoin.NUL("voice", r.Voice.Profile, r.Voice.Wrote)
+		what = partjoin.NUL("voice", r.Voice.Profile, foundKey(r.Voice), r.Voice.Wrote)
 	}
 	scope, _ := json.Marshal(r.Scope)
 	return partjoin.NUL(what, string(scope))
+}
+
+// foundKey is equal for edits made from the same voice, whatever version the
+// store gave it: two edits that leave the same voice change different things
+// when they were made from different ones.
+func foundKey(edit *contextop.VoiceEdit) string {
+	if base, ok := previousOf(edit); ok && base != nil {
+		if found, err := contextop.VoiceFingerprint(base); err == nil {
+			return found
+		}
+	}
+	return edit.Previous
 }
 
 // subjectKey is equal for subjects that state the same thing. What the

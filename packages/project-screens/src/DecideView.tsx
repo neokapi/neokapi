@@ -57,6 +57,7 @@ import type {
   ContextActor,
   RuleAnswer,
   RuleConsequence,
+  RuleDecideResult,
   RuleDecision,
   RuleOption,
   RulesDecideView,
@@ -88,18 +89,22 @@ export function decisionForRow(
 }
 
 /**
- * The arguments an answer is recorded with: the id it names and the form a
- * kept name writes. A keep on a disagreement names the side it chooses; every
- * other answer on one names its first side, which reaches all of them.
+ * The arguments an answer is recorded with: the id it names, the form a kept
+ * name writes, and the revision of a change to a voice that a keep accepts. A
+ * keep on a disagreement names the side it chooses; every other answer on one
+ * names its first side, which reaches all of them.
  */
 export function answerArgs(
   d: RuleDecision,
   answer: RuleAnswer,
   pick: DecidePick,
-): { id: string; form: string } {
+): { id: string; form: string; revision?: string } {
   if (d.kind === "disagreement") {
     const side = answer === "keep" && "option" in pick ? d.options[pick.option] : d.options[0];
     return { id: side?.id ?? "", form: "" };
+  }
+  if (answer === "keep" && d.voice) {
+    return { id: d.id ?? "", form: "", revision: d.voice.revision };
   }
   if (answer !== "keep" || d.kind !== "name") return { id: d.id ?? "", form: "" };
   const form = "other" in pick ? pick.other.trim() : (d.options[pick.option]?.form ?? "");
@@ -169,10 +174,15 @@ export interface DecideViewProps extends ScreenNavigation {
   /** Take the keyboard. */
   keyboard?: boolean;
   /**
-   * Record an answer. A rejection puts the question back and says so. Absent,
-   * the pane draws no Keep, Not a rule or Later.
+   * Record an answer. A rejection puts the question back and says so, as does
+   * a result that names whose change still waits (proposed_by). Absent, the
+   * pane draws no Keep, Not a rule or Later.
    */
-  onAnswer?: (d: RuleDecision, answer: RuleAnswer, pick: DecidePick) => Promise<unknown>;
+  onAnswer?: (
+    d: RuleDecision,
+    answer: RuleAnswer,
+    pick: DecidePick,
+  ) => Promise<RuleDecideResult | null | undefined>;
   /** What keeping a name with a typed form does. Absent states nothing for Other…. */
   otherConsequence?: (d: RuleDecision, form: string) => RuleConsequence | undefined;
   /** Report the form typed for Other…, so its consequence can be read. */
@@ -289,6 +299,9 @@ export function DecideView({
   // An answer the host did not record, drawn in its question's pane with the
   // host's reason, such as a permission the member lacks for that subject.
   const [failure, setFailure] = useState<{ key: string; error: unknown } | null>(null);
+  // The question whose last answer stands as a suggestion, because a
+  // teammate's change to it still waits for a reviewer.
+  const [suggested, setSuggested] = useState<string | null>(null);
   const answer = (a: RuleAnswer) => {
     if (!selected || !onAnswer) return;
     if (a === "keep" && (selected.voice?.refused || ("other" in pick && !pick.other.trim())))
@@ -300,13 +313,24 @@ export function DecideView({
     else setAnswered({ of: view, keys: new Set([...gone, key]) });
     setChosen(next ? decisionKey(next) : null);
     setFailure(null);
-    onAnswer(selected, a, pick).catch((err: unknown) => {
-      setFailure({ key, error: err });
+    setSuggested(null);
+    const putBack = () => {
       const without = (s: ReadonlySet<string>) => new Set([...s].filter((k) => k !== key));
       setLater(without);
       setAnswered((s) => ({ ...s, keys: without(s.keys) }));
       setChosen(key);
-    });
+    };
+    onAnswer(selected, a, pick).then(
+      (result) => {
+        if (!result?.proposed_by?.length) return;
+        setSuggested(key);
+        putBack();
+      },
+      (err: unknown) => {
+        setFailure({ key, error: err });
+        putBack();
+      },
+    );
   };
 
   const [assignFailure, setAssignFailure] = useState<{ key: string; error: unknown } | null>(null);
@@ -517,6 +541,7 @@ export function DecideView({
                   onOpenDocument={onOpenDocument}
                   nameOf={nameOf}
                   failure={failure?.key === selectedKey ? failure.error : undefined}
+                  suggested={suggested === selectedKey}
                   assignee={
                     onAssign && (
                       <AssigneePicker
@@ -656,12 +681,12 @@ function VoiceChanges({ voice }: { voice: VoiceQuestion }) {
                 {c.field}
               </th>
               {now && (
-                <td className="py-1.5 pr-3 break-words text-muted-foreground" translate="no">
-                  {c.from || <Nothing />}
+                <td className="py-1.5 pr-3 text-muted-foreground">
+                  <VoiceValue text={c.from} />
                 </td>
               )}
-              <td className="py-1.5 break-words" translate="no">
-                {c.to || <Nothing />}
+              <td className="py-1.5">
+                <VoiceValue text={c.to} />
               </td>
             </tr>
           ))}
@@ -678,12 +703,41 @@ function VoiceChanges({ voice }: { voice: VoiceQuestion }) {
   );
 }
 
-/** A field of a voice that says nothing. */
-function Nothing() {
+/** The length and the lines past which a value is folded. */
+const LONG_VALUE = 240;
+const LONG_LINES = 4;
+
+/** One value of a voice, whole. A long one is folded until it is opened. */
+function VoiceValue({ text }: { text?: string }) {
+  const [open, setOpen] = useState(false);
+  if (!text) {
+    return (
+      <span className="text-muted-foreground italic">
+        {t("nothing", "a field of a voice that is empty")}
+      </span>
+    );
+  }
+  const long = text.length > LONG_VALUE || text.split("\n").length > LONG_LINES;
   return (
-    <span className="text-muted-foreground italic" translate="yes">
-      {t("nothing", "a field of a voice that is empty")}
-    </span>
+    <>
+      <div
+        className={cn("break-words whitespace-pre-wrap", long && !open && "line-clamp-4")}
+        translate="no"
+      >
+        {text}
+      </div>
+      {long && (
+        <button
+          type="button"
+          data-slot="decide-voice-unfold"
+          aria-expanded={open}
+          className="text-xs font-medium text-primary hover:underline"
+          onClick={() => setOpen(!open)}
+        >
+          {open ? t("Show less") : t("Show all")}
+        </button>
+      )}
+    </>
   );
 }
 
@@ -701,6 +755,8 @@ interface QuestionProps {
   nameOf?: NameOf;
   /** Why the last answer to this question was not recorded. */
   failure?: unknown;
+  /** The last answer stands as a suggestion beside a teammate's change. */
+  suggested?: boolean;
   /** The picker of who holds the question, on a host that assigns questions. */
   assignee?: React.ReactNode;
 }
@@ -717,6 +773,7 @@ function Question({
   onOpenDocument,
   nameOf,
   failure,
+  suggested,
   assignee,
 }: QuestionProps) {
   const disagreement = d.kind === "disagreement";
@@ -751,7 +808,7 @@ function Question({
         />
       }
     >
-      {d.voice && <VoiceChanges voice={d.voice} />}
+      {d.voice && <VoiceChanges key={d.voice.revision} voice={d.voice} />}
       {/* The changes say more than the sentence that sums them up. */}
       {d.options.length === 0 && (!d.voice || d.voice.missing) && (
         <p data-slot="decide-sentence" className="text-sm">
@@ -846,6 +903,14 @@ function Question({
             <Shortcut k="l" />
           </Button>
         </div>
+      )}
+      {suggested && (
+        <p role="status" data-slot="decide-suggested" className="text-sm text-muted-foreground">
+          {t(
+            "Your answer is saved as a suggestion. A reviewer decides.",
+            "an answer on Decide while a teammate's change to the rule waits for review",
+          )}
+        </p>
       )}
       {failure !== undefined && (
         <div data-slot="decide-refused">

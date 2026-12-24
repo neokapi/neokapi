@@ -101,6 +101,14 @@ merged profile, which settles the one that waited. An edit that arrived without
 its `voice.write` shows its changes and cannot be accepted, because a record
 shortens long values.
 
+A question lists its fields with `contextop.VoiceDiff`, which has no cap on
+their number or length. `VoiceQuestion.Revision` is a hash over the fingerprints
+of the two profiles and the ids of the settled records. `POST …/decide` and the
+desktop's `DecideRule` take it as `revision` and compare it with
+`VoiceQuestion.Shown`. On the server, `voicesReadBy` picks the profiles a
+question is read against: all of the workspace's for a member who may view
+content in the workspace, and otherwise the ones the project follows.
+
 An `import` has an `ImportSource` and one evidence entry. The `ImportSource`
 contains the kind (terms, memory, voice or decisions), the project-relative
 path and the number of items. The evidence entry contains the path and the

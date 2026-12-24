@@ -301,10 +301,10 @@ function DecideContent({ port, assignedToMe, ...rest }: DecideScreenProps) {
       onAnswer={
         decide &&
         ((d, answer, pick) => {
-          const { id, form } = answerArgs(d, answer, pick);
+          const { id, form, revision } = answerArgs(d, answer, pick);
           // Read again once the answer is recorded, so the counts follow it on
           // a port that reports no change.
-          return decide(id, answer, form || undefined).finally(reload);
+          return decide(id, answer, form || undefined, revision).finally(reload);
         })
       }
       onOtherForm={(d, form) => setTyped({ id: d.id ?? "", form: form.trim() })}

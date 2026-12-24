@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -161,9 +162,19 @@ func (w *askedWorkspace) about(t *testing.T, project, kind string) screentypes.R
 	return screentypes.RuleDecisionDTO{}
 }
 
+// answer answers a question as it is asked now.
 func (w *askedWorkspace) answer(t *testing.T, token, id, answer string) (int, string) {
 	t.Helper()
-	body, err := json.Marshal(map[string]string{"id": id, "answer": answer})
+	revision := ""
+	if voice := w.about(t, "p-asked", "voice").Voice; answer == ruleAnswerKeep && slices.Contains(w.edits, id) {
+		revision = voice.Revision
+	}
+	return w.answerTo(t, token, id, answer, revision)
+}
+
+func (w *askedWorkspace) answerTo(t *testing.T, token, id, answer, revision string) (int, string) {
+	t.Helper()
+	body, err := json.Marshal(map[string]string{"id": id, "answer": answer, "revision": revision})
 	require.NoError(t, err)
 	rec := memoryReq(t, w.srv, http.MethodPost, "/api/v1/test/p-asked/rules/main/decide", token, string(body))
 	return rec.Code, rec.Body.String()
@@ -316,6 +327,187 @@ func TestVoiceAnswer_OfAMemberWhoMayNotChangeTheVoice(t *testing.T) {
 	q := w.about(t, "p-asked", "voice")
 	assert.Equal(t, w.edits[0], q.ID)
 	assert.Equal(t, 2, q.Times)
+
+	// The answer of a member who may change it decides the question.
+	code, body = w.answer(t, w.owner, w.edits[0], ruleAnswerKeep)
+	require.Equal(t, http.StatusOK, code, body)
+	assert.Equal(t, "formal", w.formality(t))
+	assert.Len(t, w.questions(t, "p-asked").Decisions, 1)
+}
+
+// A person accepts the change they were shown. When the voice has moved, or
+// one more record joined the question, they are asked again.
+func TestVoiceAnswer_TakesTheRevisionShown(t *testing.T) {
+	w := newAskedWorkspace(t)
+	shown := w.about(t, "p-asked", "voice").Voice.Revision
+	require.NotEmpty(t, shown)
+	refused := func(revision string) {
+		t.Helper()
+		was := w.formality(t)
+		code, body := w.answerTo(t, w.owner, w.edits[0], ruleAnswerKeep, revision)
+		assert.Equal(t, http.StatusConflict, code)
+		assert.Contains(t, body, "the question changed, read it again")
+		assert.Equal(t, was, w.formality(t))
+	}
+	refused("")
+
+	var now struct {
+		Revision string `json:"revision"`
+	}
+	w.get(t, "voice-profiles/docs", w.owner, &now)
+	require.Equal(t, http.StatusOK, do(t, w.srv, http.MethodPut, "/api/v1/test/voice-profiles/docs", w.owner,
+		`{"name":"Docs","tone":{"formality":"casual"},"base_revision":"`+now.Revision+`"}`))
+	moved := w.about(t, "p-asked", "voice").Voice
+	require.Equal(t, []screentypes.VoiceChangeDTO{{Field: "tone.formality", From: "casual", To: "formal"}}, moved.Changes)
+	refused(shown)
+
+	put, edit := w.voiceEdit(t, voiceOf("neutral"), voiceOf("formal"))
+	w.push(t, "p-asked", askedKey, []workspace.Op{put, edit})
+	refused(moved.Revision)
+
+	code, body := w.answerTo(t, w.owner, w.edits[0], ruleAnswerKeep, w.about(t, "p-asked", "voice").Voice.Revision)
+	require.Equal(t, http.StatusOK, code, body)
+	assert.Equal(t, "formal", w.formality(t))
+}
+
+// A question lists every field that changes, and each value whole. The record
+// of the edit keeps fewer and shorter ones.
+func TestVoiceAnswer_ShowsAllOfTheChange(t *testing.T) {
+	w := newAskedWorkspace(t)
+	code, body := w.answer(t, w.owner, w.edits[0], ruleAnswerDrop)
+	require.Equal(t, http.StatusOK, code, body)
+
+	wide := voiceOf("neutral")
+	wide.Description = strings.Repeat("Say what it does. ", 40) + "And never apologize."
+	for i := range 45 {
+		wide.Constraints = append(wide.Constraints, coreprofile.Constraint{
+			ID: fmt.Sprintf("c%02d", i), Version: 1, Source: "team", Kind: "guidance", Statement: fmt.Sprintf("Statement %d.", i),
+		})
+	}
+	put, edit := w.voiceEdit(t, voiceOf("neutral"), wide)
+	w.push(t, "p-asked", askedKey, []workspace.Op{put, edit})
+	require.NotZero(t, w.records(t, "p-asked")[edit.ID].Voice.Omitted)
+
+	q := w.about(t, "p-asked", "voice").Voice
+	assert.Zero(t, q.Omitted)
+	to := map[string]string{}
+	for _, c := range q.Changes {
+		to[c.Field] = c.To
+	}
+	assert.Equal(t, wide.Description, to["description"])
+	assert.Equal(t, "Statement 44.", to["constraints[c44].statement"])
+
+	code, body = w.answerTo(t, w.owner, edit.ID, ruleAnswerKeep, q.Revision)
+	require.Equal(t, http.StatusOK, code, body)
+	held, err := w.srv.voiceIn("test-ws").GetProfile(t.Context(), "docs")
+	require.NoError(t, err)
+	assert.Equal(t, wide.Description, held.Description)
+	assert.Len(t, held.Constraints, 45)
+}
+
+// The one who pushes an operation chooses its id. Another suggestion under the
+// same id in another project is not the one that was accepted.
+func TestVoiceAnswer_AnotherSuggestionUnderTheSameID(t *testing.T) {
+	w := newAskedWorkspace(t)
+	put, edit := w.voiceEdit(t, voiceOf("neutral"), voiceOf("casual"))
+	put.ID, edit.ID = w.puts[0], w.edits[0]
+	w.push(t, "p-other", askedOtherKey, []workspace.Op{put, edit})
+
+	code, body := w.answer(t, w.owner, w.edits[0], ruleAnswerKeep)
+	require.Equal(t, http.StatusOK, code, body)
+	assert.Equal(t, "formal", w.formality(t))
+
+	records := w.records(t, "p-other")
+	assert.Equal(t, optypes.StatusSuggested, records[edit.ID].Status)
+	var made []contextop.Record
+	for _, r := range records {
+		if r.VoiceWrite() && r.Established && strings.HasPrefix(r.Note, "accepted in") {
+			made = append(made, r)
+		}
+	}
+	require.Len(t, made, 1, "the project records the edit")
+	assert.Equal(t, "formal", made[0].Voice.Changes[0].To)
+	q := w.about(t, "p-other", "voice")
+	assert.Equal(t, edit.ID, q.ID)
+	assert.Equal(t, []screentypes.VoiceChangeDTO{{Field: "tone.formality", From: "formal", To: "casual"}}, q.Voice.Changes)
+	var writes VoiceSuggestionsResponse
+	w.get(t, "p-other/voice/suggestions", w.owner, &writes)
+	require.Len(t, writes.Suggestions, 1)
+	assert.Equal(t, put.ID, writes.Suggestions[0].ID)
+}
+
+// A member of one project reads the voices that project follows. Of any other
+// voice they are shown what the suggestion says, the same whether or not the
+// workspace has such a voice.
+func TestVoiceQuestion_AsAMemberOfOneProject(t *testing.T) {
+	w := newAskedWorkspace(t)
+	ctx := t.Context()
+	require.Equal(t, http.StatusCreated, do(t, w.srv, http.MethodPost, "/api/v1/test/voice-profiles", w.owner, `{"name":"Legal","tone":{"formality":"strict"}}`))
+	w.clock = time.Now()
+	for _, name := range []string{"Legal", "Ghost"} {
+		before, after := voiceOf("neutral"), voiceOf("formal")
+		before.ID, before.Name = coreprofile.Slug(name), name
+		after.ID, after.Name = before.ID, name
+		change, err := contextop.NewVoiceEdit(before, after)
+		require.NoError(t, err)
+		put, err := projector.VoiceWrite(askedKey, w.clock, projector.Origin{}, []*coreprofile.VoiceProfile{after}, nil)
+		require.NoError(t, err)
+		put.ID = workspace.NewOpID(w.clock, "")
+		edit := w.op(t, contextop.Record{
+			Actor: optypes.Actor{Kind: optypes.ActorTool, Name: "Nightly sync"}, Kind: contextop.KindEdit, Voice: change,
+			Subject: optypes.Subject{Kind: optypes.SubjectNote, Text: "voice profile edited"},
+		})
+		w.push(t, "p-asked", askedKey, []workspace.Op{put, edit})
+	}
+	require.NoError(t, w.srv.AuthStore.SeedDefaultRoleTemplates(ctx, "test-ws"))
+	require.NoError(t, w.srv.AuthStore.SetWorkspaceRoleOverride(ctx, "test-ws", platauth.RoleViewer, 0))
+	member := addWorkspaceMember(t, w.srv, "one-project", "one@example.com", platauth.RoleViewer)
+	require.NoError(t, w.srv.AuthStore.AddProjectMember(ctx, &platauth.ProjectMembership{
+		ProjectID: "p-asked", UserID: "one-project", RoleID: roleIDNamed(t, w.srv, "test-ws", "project-admin"), WorkspaceID: "test-ws",
+	}))
+	require.Equal(t, http.StatusForbidden, do(t, w.srv, http.MethodGet, "/api/v1/test/voice-profiles", member, ""))
+
+	// asked is the question about a voice as a caller reads it, its name taken
+	// out.
+	asked := func(token, name string) screentypes.RuleDecisionDTO {
+		t.Helper()
+		var view screentypes.RulesDecideViewDTO
+		w.get(t, "p-asked/rules/main/decide", token, &view)
+		for _, d := range view.Decisions {
+			if d.Voice == nil || d.Voice.Name != name {
+				continue
+			}
+			raw, err := json.Marshal(d)
+			require.NoError(t, err)
+			var out screentypes.RuleDecisionDTO
+			require.NoError(t, json.Unmarshal([]byte(strings.ReplaceAll(string(raw), name, "X")), &out))
+			out.ID, out.Short, out.Voice.Revision = "", "", ""
+			return out
+		}
+		require.FailNow(t, "no question about "+name)
+		return screentypes.RuleDecisionDTO{}
+	}
+
+	assert.Equal(t, []screentypes.VoiceChangeDTO{{Field: "tone.formality", From: "strict", To: "formal"}}, asked(w.owner, "Legal").Voice.Changes)
+	assert.True(t, asked(w.owner, "Ghost").Voice.Missing)
+
+	legal := asked(member, "Legal")
+	assert.Equal(t, asked(member, "Ghost"), legal)
+	assert.Equal(t, []screentypes.VoiceChangeDTO{{Field: "tone.formality", To: "formal"}}, legal.Voice.Changes)
+	assert.NotEmpty(t, legal.Voice.Refused)
+	assert.Empty(t, asked(member, "Docs").Voice.Changes[0].From, "the project does not follow it")
+
+	// The review queue lists what a member may decide, and a change to a voice
+	// is decided in the workspace.
+	var queue queueResponse
+	w.get(t, "review/queue?kind=suggestion&project=p-asked", member, &queue)
+	require.Len(t, queue.Entries, 1)
+	assert.Equal(t, w.words[0], queue.Entries[0].ID)
+
+	require.Equal(t, http.StatusOK, do(t, w.srv, http.MethodPut, "/api/v1/test/p-asked", w.owner, `{"properties":{"voice_profile_id":"docs"}}`))
+	docs := asked(member, "Docs")
+	assert.Equal(t, []screentypes.VoiceChangeDTO{{Field: "tone.formality", From: "neutral", To: "formal"}}, docs.Voice.Changes)
+	assert.Empty(t, docs.Voice.Refused)
 }
 
 // An edit that came without its full text is shown with why it cannot be
@@ -340,7 +532,15 @@ func TestVoiceAnswer_AnEditWithoutItsWrite(t *testing.T) {
 // Deciding the write itself answers the question about it.
 func TestVoiceSuggestions_KeepAnswersTheQuestion(t *testing.T) {
 	w := newAskedWorkspace(t)
-	require.Equal(t, http.StatusNoContent, do(t, w.srv, http.MethodPost, "/api/v1/test/p-asked/voice/suggestions/"+w.puts[1]+"/keep", w.owner, ""))
+	var listed VoiceSuggestionsResponse
+	w.get(t, "p-asked/voice/suggestions", w.owner, &listed)
+	require.Len(t, listed.Suggestions, 2)
+	require.NotNil(t, listed.Suggestions[1].Voice)
+	keep := "/api/v1/test/p-asked/voice/suggestions/" + w.puts[1] + "/keep"
+	assert.Equal(t, http.StatusConflict, do(t, w.srv, http.MethodPost, keep, w.owner, ""))
+	assert.Equal(t, http.StatusConflict, do(t, w.srv, http.MethodPost, keep, w.owner, `{"revision":"another"}`))
+	assert.Equal(t, "neutral", w.formality(t))
+	require.Equal(t, http.StatusNoContent, do(t, w.srv, http.MethodPost, keep, w.owner, `{"revision":"`+listed.Suggestions[1].Voice.Revision+`"}`))
 	assert.Equal(t, "formal", w.formality(t))
 	assert.Len(t, w.questions(t, "p-asked").Decisions, 1)
 }

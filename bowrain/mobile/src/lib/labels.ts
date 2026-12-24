@@ -812,6 +812,15 @@ export function decidedByText(action: string, name: string): string {
     : t("{name} kept this item before your decision arrived.", { name });
 }
 
+/** A reject that is a suggestion, and whose change still waits for a reviewer. */
+export function stillWaitingText(proposedBy: readonly string[] = []): string {
+  return proposedBy.length > 0
+    ? t("Saved as a suggestion. A reviewer decides the change proposed by {names}.", {
+        names: proposedBy.join(", "),
+      })
+    : t("Saved as a suggestion. A reviewer decides the change that waits.");
+}
+
 const REASONS: Phrases = {
   wrong_term: () => t("Wrong term"),
   meaning: () => t("Meaning"),

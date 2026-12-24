@@ -155,6 +155,7 @@ export const VOICE_DECISION: RuleDecision = {
   other: false,
   voice: {
     name: "Shop pages",
+    revision: "5f1c0a9be21d4c7788e03a6b",
     changes: [
       { field: "tone.formality", from: "neutral", to: "casual" },
       { field: "style.sentence_length", to: "short" },
@@ -189,10 +190,10 @@ export const VOICE_REFUSED_VIEW: RulesDecideView = {
         ...VOICE_DECISION.voice!,
         omitted: 3,
         refused:
-          "This suggestion came without the full text of its change, so it cannot be accepted. Make the change in the voice instead, and then set the suggestion aside.",
+          "This suggestion came without the full text of its change. The values shown are shortened, so it cannot be accepted. Make the change in the voice instead, and then set the suggestion aside.",
       },
       consequence:
-        "This suggestion came without the full text of its change, so it cannot be accepted. Make the change in the voice instead, and then set the suggestion aside.",
+        "This suggestion came without the full text of its change. The values shown are shortened, so it cannot be accepted. Make the change in the voice instead, and then set the suggestion aside.",
     },
   ],
 };

@@ -3,6 +3,7 @@ package connector
 import (
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/neokapi/neokapi/core/termtext"
 )
@@ -17,6 +18,10 @@ type ContextExchange struct {
 	Read int `json:"read"`
 	// Sent counts the operations this machine recorded that the venue took.
 	Sent int `json:"sent"`
+	// LeftToReview names the rules this machine answered whose answer the
+	// venue recorded as a suggestion, because a change somebody else sent to
+	// them waits for a reviewer.
+	LeftToReview []string `json:"left_to_review,omitempty"`
 	// Skipped says why the command exchanged no context, such as a project
 	// that is in no workspace.
 	Skipped string `json:"skipped,omitempty"`
@@ -82,7 +87,32 @@ func (c ContextExchange) Plain() ContextExchange {
 		files = append(files, RulesFileChange{Path: termtext.Plain(f.Path, contextPathLimit), Action: termtext.Plain(f.Action, contextPathLimit)})
 	}
 	c.Conflicts, c.RulesFiles = conflicts, files
+	c.LeftToReview = plainNames(c.LeftToReview)
 	return c
+}
+
+// plainNames is names made plain, nil for none.
+func plainNames(names []string) []string {
+	var out []string
+	for _, name := range names {
+		out = append(out, termtext.Plain(name, contextConceptLimit))
+	}
+	return out
+}
+
+// WriteLeftToReview says which decisions stand as suggestions, by the rules
+// they were about, because somebody else's change to those rules waits for a
+// reviewer (ContextExchange.LeftToReview). It writes nothing for no names.
+func WriteLeftToReview(w io.Writer, names []string) {
+	names = plainNames(names)
+	switch len(names) {
+	case 0:
+	case 1:
+		fmt.Fprintf(w, "Your decision on 1 rule is saved as a suggestion: %s. Somebody else's change to it already waits for review, and a reviewer decides.\n", names[0])
+	default:
+		fmt.Fprintf(w, "Your decisions on %d rules are saved as suggestions: %s. Somebody else's changes to them already wait for review, and a reviewer decides.\n",
+			len(names), strings.Join(names, "; "))
+	}
 }
 
 // WriteContext reports an exchange, one line for each thing that happened.
@@ -112,6 +142,7 @@ func WriteContext(w io.Writer, exchange *ContextExchange) {
 	if c.Sent > 0 {
 		fmt.Fprintf(w, "Sent %s of the project's context\n", operations(c.Sent))
 	}
+	WriteLeftToReview(w, c.LeftToReview)
 	if c.SendError != "" {
 		fmt.Fprintf(w, "Project context not sent: %s\nIt stays on this machine, and the next kapi push or kapi up sends it.\n", c.SendError)
 	}

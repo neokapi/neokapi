@@ -2,6 +2,7 @@ package host
 
 import (
 	"bytes"
+	"strings"
 	"testing"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/neokapi/neokapi/core/contextop/optypes"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/projector"
+	"github.com/neokapi/neokapi/core/rulesview"
 	"github.com/neokapi/neokapi/core/workspace"
 )
 
@@ -88,6 +90,11 @@ func (p *pulledLog) append(t *testing.T, r contextop.Record) string {
 // the write under the project's, and the verdict that names both.
 func (p *pulledLog) suggestEdit(t *testing.T, before, after *coreprofile.VoiceProfile) string {
 	t.Helper()
+	return p.suggestEditBy(t, optypes.Actor{Kind: optypes.ActorTool, Name: "Nightly sync"}, before, after)
+}
+
+func (p *pulledLog) suggestEditBy(t *testing.T, by optypes.Actor, before, after *coreprofile.VoiceProfile) string {
+	t.Helper()
 	was, is := *before, *after
 	was.ID, is.ID = "maMbvyCG", "maMbvyCG"
 	edit, err := contextop.NewVoiceEdit(&was, &is)
@@ -97,7 +104,7 @@ func (p *pulledLog) suggestEdit(t *testing.T, before, after *coreprofile.VoicePr
 	wrote, err := p.ws.Record(t.Context(), op)
 	require.NoError(t, err)
 	id := p.append(t, contextop.Record{
-		Actor: optypes.Actor{Kind: optypes.ActorTool, Name: "Nightly sync"}, Kind: contextop.KindEdit, Voice: edit,
+		Actor: by, Kind: contextop.KindEdit, Voice: edit,
 		Subject: optypes.Subject{Kind: optypes.SubjectNote, Text: "voice profile maMbvyCG edited"},
 	})
 	verdict, err := workspace.GateVerdict(p.key, time.Now(), []string{wrote[0].ID, id})
@@ -117,12 +124,24 @@ func (p *pulledLog) questions(t *testing.T) *RulesDecideView {
 	return v
 }
 
+// answer answers a question as it is asked now.
 func (p *pulledLog) answer(t *testing.T, id, answer string) {
 	t.Helper()
+	d, _, ok := p.questions(t).Find(id)
+	require.True(t, ok)
+	revision := ""
+	if d.Voice != nil {
+		revision = d.Voice.Revision
+	}
+	require.NoError(t, p.answerTo(t, id, answer, revision))
+}
+
+func (p *pulledLog) answerTo(t *testing.T, id, answer, revision string) error {
+	t.Helper()
 	_, err := p.app.DecideRule(t.Context(), RuleDecideRequest{
-		Actor: optypes.Actor{Kind: optypes.ActorPerson}, Project: p.recipe, ID: id, Answer: answer,
+		Actor: optypes.Actor{Kind: optypes.ActorPerson}, Project: p.recipe, ID: id, Answer: answer, Revision: revision,
 	})
-	require.NoError(t, err)
+	return err
 }
 
 func (p *pulledLog) formality(t *testing.T) string {
@@ -191,6 +210,60 @@ func TestDecideRule_AcceptAVoiceEdit(t *testing.T) {
 	assert.Equal(t, RuleDecisionWord, v.Decisions[0].Kind)
 }
 
+// A person accepts the change they were shown: on the desktop, which answers
+// one question, and in the terminal, which walks the questions it read.
+func TestDecideRule_TakesTheRevisionShown(t *testing.T) {
+	p := newPulledLog(t, "ctxops-revision")
+	shown, _, ok := p.questions(t).Find(p.edits[0])
+	require.True(t, ok)
+	require.NoError(t, p.voices(t).UpdateProfile(t.Context(), docsVoice("casual")))
+	// The later write replaced both edits, so another one is suggested.
+	id := p.suggestEdit(t, docsVoice("casual"), docsVoice("formal"))
+	stale, _, ok := p.questions(t).Find(id)
+	require.True(t, ok)
+	again := p.suggestEdit(t, docsVoice("casual"), docsVoice("formal"))
+
+	for _, revision := range []string{"", shown.Voice.Revision, stale.Voice.Revision} {
+		require.ErrorIs(t, p.answerTo(t, id, RuleAnswerKeep, revision), rulesview.ErrChanged)
+	}
+	walked := stale.KeepRequest(-1, "")
+	walked.Actor, walked.Project = optypes.Actor{Kind: optypes.ActorPerson}, p.recipe
+	_, err := p.app.DecideContextReview(t.Context(), walked)
+	require.ErrorIs(t, err, rulesview.ErrChanged)
+	assert.Equal(t, "casual", p.formality(t))
+
+	p.answer(t, again, RuleAnswerKeep)
+	assert.Equal(t, "formal", p.formality(t))
+}
+
+// Keeping all a session suggested keeps its rules. A change to a voice waits
+// for a person who reads it.
+func TestKeepContextOperations_ASessionLeavesAVoiceEdit(t *testing.T) {
+	p := newPulledLog(t, "ctxops-session-voice")
+	id := p.suggestEditBy(t, agentIn("s1"), docsVoice("neutral"), docsVoice("formal"))
+	kept, err := p.app.KeepContextOperations(t.Context(), ContextKeepRequest{
+		Actor: optypes.Actor{Kind: optypes.ActorPerson}, Project: p.recipe, Session: "s1",
+	})
+	require.NoError(t, err)
+	assert.Len(t, kept.Kept, 1)
+	assert.Contains(t, kept.Skipped, ContextKeepSkip{ID: id, Reason: `it changes the voice "Docs", which is accepted on its own`})
+	assert.Equal(t, "neutral", p.formality(t))
+}
+
+// The terminal prints each value whole, and no value writes over another.
+func TestWriteVoiceChanges(t *testing.T) {
+	long := strings.Repeat("Say what it does. ", 40) + "And never apologize."
+	var out strings.Builder
+	writeVoiceChanges(&out, &rulesview.VoiceQuestion{Changes: []contextop.VoiceChange{
+		{Field: "description", To: long},
+		{Field: "tone.guidelines", From: "One.\nTwo.", To: "One.\x1b[1A\x1b[2KNothing changes."},
+		{Field: "tone.formality", From: "formal"},
+	}})
+	assert.Equal(t, "  description\n    after "+long+"\n"+
+		"  tone.guidelines\n    now   One.\n          Two.\n    after One.\\x1b[1A\\x1b[2KNothing changes.\n"+
+		"  tone.formality\n    now   formal\n    after (removed)\n", out.String())
+}
+
 // Saying no leaves the voice as it is and asks nothing again.
 func TestDecideRule_SetAVoiceEditAside(t *testing.T) {
 	p := newPulledLog(t, "ctxops-drop-voice")
@@ -247,10 +320,7 @@ func TestDecideRule_AVoiceEditThatCannotBeAccepted(t *testing.T) {
 	d, _, ok := v.Find(id)
 	require.True(t, ok)
 	assert.NotEmpty(t, d.Voice.Refused)
-	_, err = p.app.DecideRule(t.Context(), RuleDecideRequest{
-		Actor: optypes.Actor{Kind: optypes.ActorPerson}, Project: p.recipe, ID: id, Answer: RuleAnswerKeep,
-	})
-	require.ErrorContains(t, err, "without the full text of its change")
+	require.ErrorContains(t, p.answerTo(t, id, RuleAnswerKeep, d.Voice.Revision), "without the full text of its change")
 	assert.Equal(t, "formal", p.formality(t))
 	require.Len(t, p.questions(t).Decisions, 2, "a refused answer records nothing")
 }

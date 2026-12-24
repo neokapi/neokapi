@@ -14,6 +14,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/admission"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
+	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
@@ -237,12 +238,12 @@ func bindKnowledge(ks knowledge.Store, tx storage.Runner) knowledge.Store {
 }
 
 // withdrawReleases stops what the change-set's releases hold from waiting,
-// when the change-set is abandoned: the operations stay suggestions nobody
-// decided.
+// as p, when p abandons the change-set or rejects it: the operations stay
+// suggestions nobody decided.
 //
 // An operation another undecided change-set of the workspace also releases
 // stays waiting for that one. decided names the change-set being decided.
-func (s *Server) withdrawReleases(ctx context.Context, wsID, by, decided string, releases []knowledge.LogReleasePayload) error {
+func (s *Server) withdrawReleases(ctx context.Context, wsID string, p principal.Principal, decided string, releases []knowledge.LogReleasePayload) error {
 	if len(releases) == 0 {
 		return nil
 	}
@@ -269,7 +270,7 @@ func (s *Server) withdrawReleases(ctx context.Context, wsID, by, decided string,
 		}
 		project := admission.Project{ID: r.ProjectID, Key: key}
 		if err := txs.InContextTx(ctx, func(ctx context.Context, tx platstore.ContextTx) error {
-			return admission.Withdraw(ctx, tx, project, by, ids)
+			return admission.Withdraw(ctx, tx, p, project, ids)
 		}); err != nil {
 			return err
 		}

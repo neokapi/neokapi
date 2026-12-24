@@ -1,12 +1,15 @@
 package rulesview
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/partjoin"
 	"github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/workspace"
 )
@@ -26,8 +29,13 @@ import (
 // Voices are the voice profiles suggested edits are read against. A caller
 // loads them when AsksVoice says a suggested edit waits.
 type Voices struct {
-	// Held are the profiles the project's store holds.
+	// Held are the profiles the project's store holds, as far as the person
+	// who is asked may read them.
 	Held []*profile.VoiceProfile
+	// Partial reports that the person may not read every voice. An edit of one
+	// that Held lacks is then shown as it was suggested, and says neither how
+	// the voice reads now nor whether there is one.
+	Partial bool
 	// Writes are the voice writes that wait beside suggested edits.
 	Writes []VoiceWrite
 }
@@ -52,13 +60,19 @@ type VoiceQuestion struct {
 	Removes bool `json:"removes,omitempty"`
 	// Missing reports an edit of a voice the project does not hold.
 	Missing bool `json:"missing,omitempty"`
-	// Changes are the fields accepting it changes, as the voice reads now and
-	// as it then does. Omitted counts the ones past the cap a record keeps.
+	// Changes are all the fields accepting it changes, each value whole, as
+	// the voice reads now and as it then does. Of a change that cannot be
+	// accepted they can be fewer and shorter, as its record keeps them, and
+	// Omitted counts the ones the record left out.
 	Changes []contextop.VoiceChange `json:"changes"`
 	Omitted int                     `json:"omitted,omitempty"`
 	// Refused says why the change cannot be accepted, and is empty for one
 	// that can.
 	Refused string `json:"refused,omitempty"`
+	// Revision names what the question says: the voice now, the voice as
+	// accepting the change leaves it, and what the answer settles. A person
+	// accepts the revision they were shown (ErrChanged).
+	Revision string `json:"revision"`
 
 	// Held is the voice as it is now, nil when there is none, and After the
 	// voice as accepting the change leaves it, nil when that removes it.
@@ -89,9 +103,19 @@ func (w Waiting) Accept(r contextop.Record) (q *VoiceQuestion, ok bool, err erro
 	return s.Voice, true, nil
 }
 
-// refusedNoWrite is why an edit that arrived without its write cannot be
-// accepted: the record's changes are shortened for reading.
-const refusedNoWrite = "This suggestion came without the full text of its change, so it cannot be accepted. Make the change in the voice instead, and then set the suggestion aside."
+// ErrChanged refuses an answer that accepts a revision of a question that no
+// longer stands.
+var ErrChanged = errors.New("the question changed, read it again")
+
+const (
+	// refusedNoWrite is why an edit that arrived without its write cannot be
+	// accepted: the record's changes are shortened for reading.
+	refusedNoWrite = "This suggestion came without the full text of its change. The values shown are shortened, so it cannot be accepted. Make the change in the voice instead, and then set the suggestion aside."
+	// refusedUnread is why a person who may not read every voice cannot accept
+	// an edit of one they do not see. It says the same whether or not there is
+	// such a voice.
+	refusedUnread = "Only a person who may read every voice of the workspace can accept this change. What the change would replace is not shown."
+)
 
 // AsksVoice reports whether a suggested edit of a voice waits in a project,
 // so its voices are needed to read the questions (Voices).
@@ -118,6 +142,9 @@ func (v Voices) question(r contextop.Record, records []contextop.Record) (q Voic
 	base, readable := previousOf(edit)
 	wrote, writes := v.writeOf(r, records)
 	held := v.held(edit.Profile, base, wrote)
+	if held == nil && v.Partial {
+		return unread(edit, base, wrote, readable, writes)
+	}
 	replaced := writtenSince(r, records)
 
 	q = VoiceQuestion{Held: held, Writes: writes, Changes: []contextop.VoiceChange{}}
@@ -146,16 +173,74 @@ func (v Voices) question(r contextop.Record, records []contextop.Record) (q Voic
 		if held == nil {
 			after.ID = profile.Slug(after.Name)
 		}
-		var change *contextop.VoiceEdit
-		if change, err = contextop.NewVoiceEdit(held, after); err == nil {
+		var changes []contextop.VoiceChange
+		if changes, err = contextop.VoiceDiff(held, after); err == nil {
 			q.After = after
-			q.Changes, q.Omitted = withoutRow(change.Changes), change.Omitted
+			q.Changes = withoutRow(changes)
 			return q, len(q.Changes) > 0
 		}
 	}
 	q.Refused = refusedNoWrite
 	q.Changes, q.Omitted = stillOpen(edit, base, held, replaced), edit.Omitted
 	return q, len(q.Changes) > 0
+}
+
+// unread is the question about an edit of a voice the person may not read,
+// from the suggestion alone.
+func unread(edit *contextop.VoiceEdit, base, wrote *profile.VoiceProfile, readable bool, writes []string) (q VoiceQuestion, ok bool) {
+	q = VoiceQuestion{Writes: writes, Refused: refusedUnread, Removes: edit.Wrote == "", Changes: []contextop.VoiceChange{}}
+	q.Creates = edit.Previous == "" && !q.Removes
+	for _, p := range []*profile.VoiceProfile{wrote, base} {
+		if p != nil && q.Name == "" {
+			q.Name = p.Name
+		}
+	}
+	if q.Removes {
+		return q, true
+	}
+	changes, omitted := edit.Changes, edit.Omitted
+	if wrote != nil && readable {
+		if whole, err := contextop.VoiceDiff(base, wrote); err == nil {
+			changes, omitted = whole, 0
+		}
+	}
+	q.Changes, q.Omitted = withoutRow(changes), omitted
+	for i := range q.Changes {
+		q.Changes[i].From = ""
+	}
+	return q, len(q.Changes) > 0
+}
+
+// revise names what the question says, once every record the answer settles is
+// known. A question that cannot be named has no revision, and nobody accepts
+// it.
+func (q *VoiceQuestion) revise(records []string) {
+	parts := []string{"", ""}
+	for i, p := range []*profile.VoiceProfile{q.Held, q.After} {
+		if p == nil {
+			continue
+		}
+		var err error
+		if parts[i], err = contextop.VoiceFingerprint(p); err != nil {
+			return
+		}
+	}
+	parts = append(parts, slices.Sorted(slices.Values(slices.Concat(records, q.Writes)))...)
+	sum := sha256.Sum256([]byte(partjoin.NUL(parts...)))
+	q.Revision = hex.EncodeToString(sum[:12])
+}
+
+// Shown refuses to accept the change as revision: ErrChanged when the question
+// says something else by now, and the reason of a change that cannot be
+// accepted.
+func (q *VoiceQuestion) Shown(revision string) error {
+	switch {
+	case q.Refused != "":
+		return errors.New(q.Refused)
+	case revision == "" || revision != q.Revision:
+		return ErrChanged
+	}
+	return nil
 }
 
 // previousOf is the profile an edit was made from, nil when the edit created

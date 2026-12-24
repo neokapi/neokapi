@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"slices"
 
 	"github.com/labstack/echo/v5"
@@ -10,6 +11,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/admission"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
+	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/bowrain/termspush"
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/core/workspace"
@@ -70,9 +72,41 @@ func (s *Server) proposeRelease(ctx context.Context, projectID string, key works
 	return res.Outcome, nil
 }
 
+// settleAnswered withdraws the operations ops of a project from review, after
+// p gave an answer that settles what those operations would settle, and
+// brings the open change-sets up to what still waits. A change-set left as it
+// was would hold a change that its merge refuses as out of date.
+//
+// Every withdrawal follows one rule, all of ops or none
+// (admission.MayWithdraw). Admission applied it to the answer too: an answer
+// by a member who may not withdraw ops stands as a suggestion and settles
+// nothing, and its caller names whose change still waits. The answer stands
+// when this fails, so a failure is logged.
+func (s *Server) settleAnswered(ctx context.Context, wsID string, project admission.Project, p principal.Principal, ops []string) {
+	if len(ops) == 0 {
+		return
+	}
+	err := func() error {
+		txs, ok := platstore.ContextTxs(s.ContentStore)
+		if !ok {
+			return errNoContextTx
+		}
+		ids := slices.Compact(slices.Sorted(slices.Values(ops)))
+		if err := txs.InContextTx(ctx, func(ctx context.Context, tx platstore.ContextTx) error {
+			return admission.Withdraw(ctx, tx, p, project, ids)
+		}); err != nil {
+			return err
+		}
+		return s.settleReleases(ctx, wsID, p.UserID, project.ID)
+	}()
+	if err != nil {
+		slog.ErrorContext(ctx, "bring the open change-sets to an answered suggestion", "project_id", project.ID, "error", err)
+	}
+}
+
 // settleReleases brings the open change-sets of a workspace that only
-// release operations of projectID up to what still waits for review after
-// someone approved some of them on the deck or the project's suggestions. A
+// release operations of projectID up to what still waits for review, after
+// someone approved some of them or answered what they would settle. A
 // change-set none of whose operations still waits is retired: it has nothing
 // left to merge. One that still releases some is replaced, for its author, by
 // one that releases what of theirs waits now, so a merge stays possible. A

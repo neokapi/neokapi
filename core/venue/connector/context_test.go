@@ -21,6 +21,11 @@ func TestWriteContext(t *testing.T) {
 		{"skipped", &ContextExchange{Skipped: "no workspace"}, "Project context not exchanged: no workspace\n"},
 		{"not read", &ContextExchange{NotRead: "offline"}, "Project context not read: offline\nkapi uses the context this machine read last.\n"},
 		{"not sent", &ContextExchange{SendError: "offline"}, "Project context not sent: offline\nIt stays on this machine, and the next kapi push or kapi up sends it.\n"},
+		{"an answer left to a reviewer", &ContextExchange{Sent: 1, LeftToReview: []string{`"use", not "boat"`}},
+			"Sent 1 operation of the project's context\n" +
+				"Your decision on 1 rule is saved as a suggestion: \"use\", not \"boat\". Somebody else's change to it already waits for review, and a reviewer decides.\n"},
+		{"several answers left to a reviewer", &ContextExchange{LeftToReview: []string{`"use", not "boat"`, "ship"}},
+			"Your decisions on 2 rules are saved as suggestions: \"use\", not \"boat\"; ship. Somebody else's changes to them already wait for review, and a reviewer decides.\n"},
 		{"the venue's text is made plain", &ContextExchange{NotRead: "a\x1b[31mb"}, "Project context not read: a [31mb\nkapi uses the context this machine read last.\n"},
 	}
 	for _, tt := range tests {

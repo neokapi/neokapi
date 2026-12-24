@@ -208,13 +208,25 @@ reviewer. The change-set decides the waiting changes as follows:
   others too is replaced, for its author, by a change-set that proposes what
   still waits.
 - **Abandon or rejection** withdraws them: they stop waiting and remain
-  suggestions nobody decided. Only the change-set's author, the member a
-  tool that wrote it acted for, or a member with the review permission may
-  abandon a change-set that holds waiting changes; a rejection needs the
-  review permission. A change another open change-set also proposes
+  suggestions nobody decided. One rule says who may withdraw a waiting
+  change: a member with the review permission in the project, or the member
+  who sent it. What several members sent is withdrawn together or not at
+  all, so only a reviewer withdraws it. A rejection always needs the review
+  permission. A change another open change-set also proposes
   stays waiting there. The checkout records the operations of a
   declined proposal and leaves them out of its next pushes until the edit
   they came from changes.
+- **Answer elsewhere.** A member can answer the rule itself while a change
+  to it waits. When they may withdraw that change, the answer stands, the
+  change is withdrawn, and the change-set that proposed it is retired or
+  replaced as above. When they may not, the answer is recorded as a
+  suggestion, the member is told whose change still waits, and the change
+  stays with its reviewer. Admission applies this to every operation that
+  ends a suggestion, recorded on the server or pushed: a keep, a drop, a
+  withdrawal and a reset of the context. An operation is judged by its
+  outcome: admission folds the log with the push in force and without it,
+  and holds what would close a suggestion that somebody else's waiting
+  change is about.
 
 The locks are taken in one order: the stream, then the workspace context,
 then the projections. A merge is one transaction that holds the workspace

@@ -187,12 +187,15 @@ export interface VoiceQuestion {
   removes?: boolean;
   /** The project does not hold the voice the edit is about. */
   missing?: boolean;
-  /** The fields accepting it changes, as the voice reads now and as it then does. */
+  /** The fields accepting it changes, each value whole, as the voice reads now
+   * and as it then does. A refused change can list fewer and shorter ones. */
   changes: VoiceChange[];
   /** How many more fields change than are listed. */
   omitted?: number;
   /** Why the change cannot be accepted. Absent for one that can. */
   refused?: string;
+  /** Names what the question says. Accepting the change sends it back. */
+  revision: string;
 }
 
 /** A disagreement a person settles by choosing a side. */
@@ -331,6 +334,11 @@ export interface RuleDecideResult {
   kept: number;
   dropped: number;
   later: number;
+  /**
+   * The members whose change to the rule still waits for a reviewer. The
+   * answer stands as a suggestion beside it, and the question stays open.
+   */
+  proposed_by?: ContextActor[];
 }
 
 /** One rule in force: what it says, where it comes from and holds, and who kept it when. */

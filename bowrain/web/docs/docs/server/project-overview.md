@@ -127,15 +127,20 @@ Open **Review**, then **Suggestions**, to see the questions about one project.
 | **Where it was seen** | The sentence the suggestion came from, where keeping it turns nothing into a finding. |
 | **Assigned to** | The member a question is assigned to, or a dash. The picker in the question lists the workspace's members and **Nobody**. |
 | **Assigned to me** | Shows only the questions assigned to you. |
-| **Keep**, **Not a rule**, **Later** | The answers. **Keep** and **Not a rule** record the decision as you, in the project's context. **Later** records nothing and keeps the assignee. |
+| **Keep**, **Not a rule**, **Later** | The answers. **Keep** and **Not a rule** record the decision as you, in the project's context. While a teammate's change to the rule waits for review, only a reviewer's answer settles it, and yours is saved as a suggestion. **Later** records nothing and keeps the assignee. |
 | **Accept**, **Leave it as it is** | The answers to a suggested change of a [voice](/server/context-voice). The question lists each field as the voice reads now and with the change. **Accept** changes the voice for every project in the workspace. |
 
 An assistant can suggest the same thing in several sessions. That is one
 question, and one answer settles it.
 
+**Accept** takes the change as the question shows it. If the voice changes while
+you read, you are asked to read the question again. A question shows a voice's
+present values to members who may read the voice.
+
 Answering a question needs the permission for its kind: `manage_terms` for
-a name or a word, `manage_voice` for a note or a change to a voice, and
-`manage_memory` for a memory pair. Without one of them, you can read the questions and not answer them.
+a name or a word, `manage_voice` for a note, and `manage_memory` for a memory
+pair. A change to a voice needs `manage_voice` in the workspace. Without one of
+them, you can read the questions and not answer them.
 
 With **All projects** picked, [Review](/server/review#the-review-inbox) counts
 **Rules waiting** per project, with how many are assigned to you. A project's row
