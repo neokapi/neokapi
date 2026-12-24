@@ -1,5 +1,6 @@
 import Head from "@docusaurus/Head";
 import useDocusaurusContext from "@docusaurus/useDocusaurusContext";
+import productLines from "../../../../packaging/product-lines.json";
 
 // Schema.org JSON-LD for the home page. Makes the site legible to search
 // engines (rich results) and to agents/crawlers that read structured metadata:
@@ -9,9 +10,9 @@ export default function StructuredData() {
   const { siteConfig } = useDocusaurusContext();
   const siteUrl = siteConfig.url + siteConfig.baseUrl.replace(/\/$/, "");
   const description =
-    "neokapi is an open content engine in Go: it reads documents, data and office files " +
+    `${productLines.neokapi.line}. It reads documents, data and office files ` +
     "into one content model, runs checking and editing tools over them, and writes edits " +
-    "back with each file's structure intact. kapi is built on it.";
+    "back with each file's structure intact. Written in Go.";
 
   const graph = [
     {
@@ -28,10 +29,7 @@ export default function StructuredData() {
       name: "kapi",
       applicationCategory: "DeveloperApplication",
       operatingSystem: "macOS, Windows, Linux",
-      description:
-        "kapi checks that a project's writing stays consistent across people, AI agents and languages. " +
-        "It reads the project's files, stores the rules they follow in a context graph, " +
-        "and checks every edit against those rules, from the desktop app, the command line or an agent.",
+      description: `${productLines.kapi.line}. ${productLines.kapi.description}`,
       url: siteUrl,
       downloadUrl: "https://github.com/neokapi/neokapi/releases",
       softwareHelp: siteUrl,

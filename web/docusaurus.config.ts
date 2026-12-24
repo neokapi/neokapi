@@ -153,13 +153,11 @@ const cdnModelsVersion = (() => {
 // every link-integrity setting below, so one policy governs them all.
 const linkIntegrity = (process.env.DOCUSAURUS_CURRENT_LOCALE ?? "en") === "en" ? "throw" : "warn";
 
-// The tagline lives in brand.json rather than here, so kapi governs it. This
-// file is TypeScript and kapi has no reader for it; brand.json is content in a
-// format it reads, declared as a collection and checked on every PR. Reading a
-// sibling file at config-eval time is the same thing models.version does below.
-const brand = JSON.parse(fs.readFileSync(path.join(__dirname, "brand.json"), "utf8")) as {
-  tagline: string;
-};
+// The approved sentences live in packaging/product-lines.json, which kapi reads
+// and checks on every PR. It has no reader for this file.
+const productLines = JSON.parse(
+  fs.readFileSync(path.join(__dirname, "../packaging/product-lines.json"), "utf8"),
+) as { neokapi: { line: string } };
 
 // The locales one build covers. Docusaurus builds them one after another, and
 // each costs as much as the first, so a pull request that changes no
@@ -178,7 +176,7 @@ if (!docsLocales.includes("en") || docsLocales.some((locale) => !allLocales.incl
 
 const config: Config = {
   title: "neokapi",
-  tagline: brand.tagline,
+  tagline: productLines.neokapi.line,
   favicon: "img/favicon.png",
 
   url: siteUrl,
@@ -1341,8 +1339,7 @@ const config: Config = {
       { name: "twitter:site", content: "@neokapi" },
       {
         name: "description",
-        content:
-          "neokapi is an open-source, format-aware content engine in Go. It parses any format into one unified content model, resolves the context that applies to the content inside it, lets you or your AI agent edit and check it, and writes it back byte-for-byte. The same engine makes that content work in every language.",
+        content: `${productLines.neokapi.line}. It opens a document, shows the terms and rules that apply to it, checks each edit, and writes the edit back in the document's own format. Open source, in Go.`,
       },
     ],
     navbar: {

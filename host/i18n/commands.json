@@ -3361,7 +3361,7 @@
         "ksed": {
           "short": "Stream-edit the text/content inside files (use ksed)"
         },
-        "long": "kapi reads any format into one content model, checks the content against the\nproject's rules, and writes edits back faithfully. It holds the project's\ncontext, such as its terms and its voice, which its checks and AI tools apply.",
+        "long": "kapi is neokapi on your machine. It reads any format into one content model,\nchecks the content against the project's rules, and writes edits back\nfaithfully. It holds the project's context, such as its terms and its voice,\nwhich its checks and AI tools apply.",
         "look": {
           "short": "Retired: prints the command that replaces it"
         },
@@ -4257,7 +4257,7 @@
           "long": "Run a composed flow that chains multiple tools together.\n\nFlows are multi-tool pipelines. For single-tool operations, use the\ntool directly (e.g. \"kapi translate\" instead of \"kapi run translate\").\nTo bring the whole project up to date, use 'kapi up': the kapi loop\nlives there; run is the escape hatch for one named pipeline, one pass.\n\nBuilt-in flows:\n  translate-qa    Translate + quality check using AI/LLM\n\nCustom flows are defined inline in the kapi.yaml recipe under flows:, or one\nYAML file per flow in the directory the recipe names with flows_dir:. A\nproject's flow runs in place of a built-in flow of the same name.\n\nUse -p to run a flow from a kapi.yaml recipe:\n  kapi run translate -p kapi.yaml",
           "short": "Run a composed flow (a named multi-tool pipeline)"
         },
-        "short": "A format-aware content engine that knows your project's context",
+        "short": "neokapi on your machine",
         "state": {
           "example": "  kapi state path -p ./app\n  kapi state import -p ./app\n  kapi state relink --from ~/old/app -p ./app",
           "import": {

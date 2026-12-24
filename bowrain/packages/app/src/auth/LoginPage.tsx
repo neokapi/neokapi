@@ -27,7 +27,7 @@ export function LoginPage() {
               <LogIn className="h-6 w-6 text-primary" />
             </div>
             <CardTitle className="text-2xl font-bold">Welcome to Bowrain</CardTitle>
-            <CardDescription>Govern and steward your team's content</CardDescription>
+            <CardDescription>Your content, in context.</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
             <Button

@@ -62,7 +62,6 @@ export async function captureDesktopDemo(m: DemoManifest, opts: CaptureDesktopOp
     id: m.id,
     title: m.title,
     subtitle: m.subtitle,
-    tagline: m.tagline,
     aspects: m.aspects,
     prompt: "",
     terminal: "desktop",

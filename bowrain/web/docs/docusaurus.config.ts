@@ -107,17 +107,15 @@ const posthogKey = process.env.POSTHOG_KEY ?? "";
 const posthogHost = process.env.POSTHOG_HOST ?? "https://eu.i.posthog.com";
 const analyticsEnvironment = docsBaseUrl.includes("/prs/") ? "preview" : "prod";
 
-// The tagline lives in brand.json rather than here, so kapi governs it. This
-// file is TypeScript and kapi has no reader for it; brand.json is content in a
-// format it reads, declared as a collection and checked on every PR. Reading a
-// sibling file at config-eval time is the same thing models.version does below.
-const brand = JSON.parse(
-  fs.readFileSync(path.join(__dirname, "brand.json"), "utf8"),
-) as { tagline: string };
+// The approved sentences live in packaging/product-lines.json, which kapi reads
+// and checks on every PR. It has no reader for this file.
+const productLines = JSON.parse(
+  fs.readFileSync(path.join(__dirname, "../../../packaging/product-lines.json"), "utf8"),
+) as { bowrain: { line: string } };
 
 const config: Config = {
   title: "Bowrain",
-  tagline: brand.tagline,
+  tagline: productLines.bowrain.line,
   favicon: "img/favicon.png",
 
   url: siteUrl,

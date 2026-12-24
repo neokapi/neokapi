@@ -1,7 +1,6 @@
 id: bowrain-web-review
 title: Nobody approves their own translation
 subtitle: One queue, two people, and a rule the server applies.
-tagline: the server-side platform companion to kapi
 kind: use-case
 publishAs: bowrain-web-review
 terminal: desktop

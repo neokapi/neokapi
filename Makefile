@@ -2832,6 +2832,11 @@ story-coverage-strict: ## Fail if any tracked tree has a >=200-line component wi
 logo: ## Regenerate all neokapi logo/icon/favicon assets from the source pair
 	@bash scripts/generate-neokapi-logo.sh
 
+# The card a link preview shows. Its text is neokapi's line in
+# packaging/product-lines.json, so draw it again when that line changes.
+og-card: ## Draw the neokapi site's social card from the product line and the mascot
+	@bash scripts/generate-neokapi-og-card.sh
+
 # Regenerate every bowrain-branded logo/icon/favicon from the canonical vector
 # mark (assets/brand/bowrain/mark.svg + mark-favicon.svg). Fully scripted —
 # drop in an updated mark and re-run.
@@ -3072,7 +3077,7 @@ bench-commit-check: import-dogfood-context ## Measure the commit check on web/do
 		$(GOTEST) -run '^$$' -bench BenchmarkCommitCheck -benchtime 5x -count 2 .
 
 check-governed-prose: build import-dogfood-context ## Gate: the collections holding distribution prose pass `kapi check`
-	$(KAPI_ISO_ENV) $(BIN_DIR)/kapi check 'packaging/nfpm.yaml' \
+	$(KAPI_ISO_ENV) $(BIN_DIR)/kapi check 'packaging/nfpm.yaml' 'packaging/product-lines.json' \
 		-p $(CURDIR)/kapi.yaml
 	$(KAPI_ISO_ENV) $(BIN_DIR)/kapi check 'apps/kapi-desktop/build/windows/info.json' \
 		-p $(CURDIR)/kapi.yaml
@@ -3084,11 +3089,6 @@ check-docs-prose: build import-dogfood-context ## Gate: the documentation passes
 	$(KAPI_ISO_ENV) $(BIN_DIR)/kapi check 'web/docs/**/*.md' 'web/docs/**/*.mdx' \
 		-p $(CURDIR)/kapi.yaml
 	$(KAPI_ISO_ENV) $(BIN_DIR)/kapi check 'bowrain/web/docs/docs/**/*.md' 'bowrain/web/docs/docs/**/*.mdx' \
-		-p $(CURDIR)/kapi.yaml
-	@# The two site taglines. They are declared in the docs collections but sit
-	@# beside docs/ rather than inside it, so the globs above do not reach them.
-	@# A collection that nothing gates is a declaration, not a check.
-	$(KAPI_ISO_ENV) $(BIN_DIR)/kapi check 'web/brand.json' 'bowrain/web/docs/brand.json' \
 		-p $(CURDIR)/kapi.yaml
 	@# The two READMEs: prose kapi has always been able to read, that no
 	@# collection declared. A reader meets the README before anything else.
@@ -3532,7 +3532,7 @@ help: ## Show this help
         cover test-e2e test-e2e-kapi gate-conformance test-e2e-bowrain test-e2e-cloud \
         face-parity face-parity-update \
         bench bench-build bench-run bench-run-full bench-stress fetch-okapi-testdata \
-        logo harness-deps harness-check harness-videos \
+        logo og-card harness-deps harness-check harness-videos \
         harness-seed harness-record harness-narrate harness-package harness-videos-all harness-videos-staged docs-screenshots \
         publish-cdn-wasm publish-cdn-vision-models publish-cdn-videos publish-cdn-bowrain-videos \
         publish-cdn-images publish-cdn-bowrain-images publish-cdn-all \
