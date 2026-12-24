@@ -154,7 +154,6 @@ Each context test uses a small helper component that exposes the context value t
 ```
 src/__tests__/AppShellNavigation.test.tsx: App-shell rail and navigation
 src/__tests__/WorkspaceIcon.test.tsx: Letter rendering, color hashing, active state
-src/__tests__/WorkspaceRail.test.tsx: Workspace list, selection, create button, avatar
 src/__tests__/AccountMenu.test.tsx: Dropdown open/close, sign-out callback
 src/__tests__/TagValidationBar.test.tsx: Error/warning display, null handling
 ```

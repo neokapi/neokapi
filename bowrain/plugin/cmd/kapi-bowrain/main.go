@@ -110,10 +110,13 @@ func buildCommandSubtree() *cobra.Command {
 		PersistentPostRun: func(cmd *cobra.Command, args []string) {
 			app.Shutdown()
 		},
+		// Without these, cobra answers an unknown command with help and
+		// exit code 0, and kapi would take the dispatch for a success.
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
 
 	cli.AddPersistentFlags(app, cmd)
-	cli.AddCommandGroups(app, cmd)
 	cli.ApplyCommandFactories(cmd, app)
 	return cmd
 }

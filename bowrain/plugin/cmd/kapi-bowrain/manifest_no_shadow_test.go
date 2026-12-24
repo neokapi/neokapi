@@ -134,6 +134,7 @@ func TestCommandSubtreeServesTheManifest(t *testing.T) {
 	}
 	for _, name := range []string{"run", "extract", "merge", "flows", "tools", "formats", "terms", "memory"} {
 		assert.False(t, served[name], "%q is kapi's own command", name)
+		assert.Error(t, subtree.ValidateArgs([]string{name}), "an unknown command must be refused")
 	}
 }
 

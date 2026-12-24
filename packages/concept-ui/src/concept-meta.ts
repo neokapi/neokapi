@@ -1,9 +1,9 @@
 // Shared, framework-level vocabulary for the concept UI (Apache-2.0): human
-// labels for term statuses and relation types, the status colour map, and the
-// rule for a concept's display name. Kept pure (no React) so every section
-// renders the same vocabulary and so the rules are unit-tested directly.
+// labels for term statuses, the status colour map, and the rule for a concept's
+// display name. Kept pure (no React) so every view renders the same vocabulary
+// and so the rules are unit-tested directly.
 
-import type { ConceptSummary, Term, RelationType, TermStatus } from "./types";
+import type { ConceptSummary, Term, TermStatus } from "./types";
 import { t } from "@neokapi/i18n-react/runtime";
 
 // ── Term status ──────────────────────────────────────────────────────────────
