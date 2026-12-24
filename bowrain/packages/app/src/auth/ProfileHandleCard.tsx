@@ -37,7 +37,8 @@ export function ProfileHandleCard() {
         <CardTitle>Handle</CardTitle>
         <CardDescription>
           The address of your personal workspace. When you change it, links to the old address stop
-          working. Nobody else can take the old address for 30 days.
+          working, and each repository connected with kapi needs the new address in its kapi.yaml.
+          Nobody else can take the old address for 30 days.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">

@@ -90,6 +90,15 @@ which no digest is sent.
 
 Your personal workspace has your handle as its slug. To change it, open your user settings and click **Change handle**. The workspace keeps everything it has, and links to the old address stop working. The old handle stays reserved for you for 30 days.
 
+A repository connected with kapi names the workspace in its `kapi.yaml`. Change the address there after you change the handle:
+
+```yaml title="kapi.yaml"
+server:
+  url: https://app.bowrain.cloud/new-handle/abc123
+```
+
+Until then `kapi push` and `kapi pull` stop with "workspace not found", in a pipeline too. Connections to GitHub, GitLab and websites, and API tokens, go on as they are.
+
 <ThemedImage
   alt="Workspace settings with name, slug, description and your role"
   sources={{
