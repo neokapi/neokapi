@@ -158,7 +158,8 @@ func (t *Transport) applyAuth(req *http.Request) string {
 // Do executes an HTTP request and automatically retries once with a refreshed
 // access token when the server returns 401 Unauthorized. For requests with a
 // body (POST/PUT), the body is buffered so it can be replayed on retry after a
-// token refresh. A refused claim token is a *ClaimRefusedError.
+// token refresh. A refused claim token is a *ClaimRefusedError, and an address
+// that the workspace has given up is a *WorkspaceMovedError.
 func (t *Transport) Do(req *http.Request) (*http.Response, error) {
 	// Buffer the request body so we can replay it after a token refresh.
 	var bodyBytes []byte
@@ -201,10 +202,12 @@ func (t *Transport) Do(req *http.Request) (*http.Response, error) {
 		}
 		maps.Copy(retryReq.Header, req.Header)
 		t.ApplyAuth(retryReq)
-		return t.httpClient.Do(retryReq)
+		if resp, err = t.httpClient.Do(retryReq); err != nil {
+			return nil, err
+		}
 	}
 
-	return resp, nil
+	return movedAnswer(resp, req.Method+" "+req.URL.Path)
 }
 
 // DoJSON issues a request against an absolute path under the server base URL,

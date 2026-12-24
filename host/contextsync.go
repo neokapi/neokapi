@@ -105,8 +105,10 @@ func SyncLine(st *workspace.SyncStatus) string {
 	}
 	line += fmt.Sprintf(", %d to pull", st.ToPull)
 	switch {
-	case st.Error != "":
+	case strings.Contains(st.Error, workspace.ErrRemoteUnreachable.Error()):
 		line += fmt.Sprintf(" (the backend could not be reached at %s)", st.Contacted.Local().Format("2006-01-02 15:04"))
+	case st.Error != "":
+		line += fmt.Sprintf(" (the last contact failed at %s)", st.Contacted.Local().Format("2006-01-02 15:04"))
 	default:
 		line += fmt.Sprintf(" (as of %s)", st.Contacted.Local().Format("2006-01-02 15:04"))
 	}

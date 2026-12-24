@@ -721,6 +721,9 @@ func (c *Connector) Governance(ctx context.Context) (observed ref.Ref, venue *re
 	}
 	current, err := c.client.Ref(ctx)
 	if err != nil {
+		if moved, ok := errors.AsType[*apiclient.WorkspaceMovedError](err); ok {
+			return observed, nil, observedAt, moved
+		}
 		var status *apiclient.StatusError
 		if errors.As(err, &status) && (status.StatusCode == http.StatusNotFound || status.StatusCode == http.StatusMethodNotAllowed) {
 			return observed, nil, observedAt, nil
@@ -852,11 +855,14 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 		}
 		fetched, terr := fetch(ctx, scope)
 		var claimed *apiclient.ClaimRefusedError
+		var moved *apiclient.WorkspaceMovedError
 		switch {
 		case terr == nil:
 			serverTree = fetched
 		case errors.As(terr, &claimed):
 			return nil, claimed
+		case errors.As(terr, &moved):
+			return nil, moved
 		default:
 			slog.Warn("could not fetch the venue's tree; falling back to the local cache, so this push sends what this machine last recorded rather than what the venue lacks",
 				"stream", c.stream, "error", terr)

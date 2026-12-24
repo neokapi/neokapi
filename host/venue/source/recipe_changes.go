@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/neokapi/neokapi/core/project"
+	apiclient "github.com/neokapi/neokapi/host/venue/client"
 )
 
 // RecipeChangeOutcome is what a pull did with one recipe change an approval
@@ -46,7 +47,10 @@ func (c *Connector) applyPendingRecipeChanges(ctx context.Context) []RecipeChang
 
 	pending, err := c.client.PendingRecipeChanges(ctx)
 	if err != nil {
-		slog.WarnContext(ctx, "could not read pending recipe changes; pulling content only", "error", err)
+		// The pull itself fails for a workspace that has moved, and says so.
+		if _, moved := errors.AsType[*apiclient.WorkspaceMovedError](err); !moved {
+			slog.WarnContext(ctx, "could not read pending recipe changes; pulling content only", "error", err)
+		}
 		return nil
 	}
 	if len(pending) == 0 {

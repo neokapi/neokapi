@@ -67,6 +67,12 @@ cannot be passed by mistake. The other stores take the workspace ID and look the
 key up themselves. The key stays on the server: answers, links and logs for
 customers carry the slug and the ID.
 
+A request at the former slug gets `404`. While the slug is reserved, a member of
+the workspace and a token of it get the code `workspace_moved` with the present
+slug in `address` (`noWorkspaceAt` in `server/middleware_auth.go`). Anybody else
+gets the answer for a slug that was never in use. kapi reads the code as a
+`client.WorkspaceMovedError` and prints the new value of `server.url`.
+
 A new workspace gets its ID as the key when its slug is the key of another one,
 or when rows are left under it (`rowsUnderAddress` in
 `server/workspace_address.go`). Add a table that is keyed this way to that

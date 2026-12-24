@@ -22,6 +22,8 @@ import (
 	"github.com/neokapi/neokapi/host/output"
 	"github.com/neokapi/neokapi/host/venue/overlay"
 	"github.com/spf13/pflag"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 // connectorRPCTimeout is the deadline for the source-connector calls that
@@ -236,6 +238,16 @@ func sourceConnectorProjectRoot(op, explicit string) (string, error) {
 	return recipe, nil
 }
 
+// daemonError is the failure of a call to the daemon. A daemon answers with
+// FailedPrecondition when its message is an instruction to the person, and
+// that message stands alone.
+func daemonError(op string, err error) error {
+	if st, ok := status.FromError(err); ok && st.Code() == codes.FailedPrecondition {
+		return errors.New(st.Message())
+	}
+	return fmt.Errorf("daemon %s: %w", op, err)
+}
+
 // Dispatch runs a prepared call against the daemon.
 func (g *genericSourceConnectorDispatcher) Dispatch(ctx context.Context, client *DaemonClient, call SourceConnectorCall) error {
 	if client == nil || client.Conn == nil {
@@ -257,7 +269,7 @@ func (g *genericSourceConnectorDispatcher) Dispatch(ctx context.Context, client 
 		defer cancel()
 		resp, err := sc.Status(callCtx, &pb.StatusRequest{Project: ref}) //nolint:contextcheck // callCtx derives from the caller ctx via the rpcCtx closure
 		if err != nil {
-			return fmt.Errorf("daemon Status: %w", err)
+			return daemonError("Status", err)
 		}
 		fmt.Printf("connector: %s\n", resp.GetConnectorId())
 		fmt.Printf("files: %d  blocks: %d  words: %d\n", resp.GetFileCount(), resp.GetItemCount(), resp.GetWordCount())
@@ -275,7 +287,7 @@ func (g *genericSourceConnectorDispatcher) Dispatch(ctx context.Context, client 
 		defer cancel()
 		resp, err := sc.ListFiles(callCtx, &pb.ListFilesRequest{Project: ref, Paths: call.Paths}) //nolint:contextcheck // callCtx derives from the caller ctx via the rpcCtx closure
 		if err != nil {
-			return fmt.Errorf("daemon ListFiles: %w", err)
+			return daemonError("ListFiles", err)
 		}
 		for _, f := range resp.GetFiles() {
 			fmt.Printf("%s\t%s\t%d blocks\t%d words\t%d dirty\n",
@@ -307,7 +319,7 @@ func (g *genericSourceConnectorDispatcher) Dispatch(ctx context.Context, client 
 			OverlayHead:       call.Head,
 		})
 		if err != nil {
-			return fmt.Errorf("daemon Push: %w", err)
+			return daemonError("Push", err)
 		}
 		if err := streamHonoured("push", call.Stream, resp.GetStream()); err != nil {
 			return err
@@ -352,7 +364,7 @@ func (g *genericSourceConnectorDispatcher) Dispatch(ctx context.Context, client 
 			Collections:    call.Collections,
 		})
 		if err != nil {
-			return fmt.Errorf("daemon Pull: %w", err)
+			return daemonError("Pull", err)
 		}
 		if err := bundleHonoured(call.Bundle, resp.GetLevel()); err != nil {
 			return err

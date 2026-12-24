@@ -16,6 +16,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/auth"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/jobs"
+	"github.com/neokapi/neokapi/bowrain/service"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
@@ -294,6 +295,52 @@ func TestAWorkspaceTakesItsAddressBack(t *testing.T) {
 		assert.WithinDuration(t, time.Now().Add(auth.SlugReservationWindow), r.ReservedUntil, time.Minute)
 	}
 	assert.ElementsMatch(t, []string{"fernwell", "harbour"}, slugs, "the address it has now is not reserved")
+}
+
+// A member of a workspace that has moved, and a token of it, read its present
+// address at the old one. Anybody else reads there what an address that nobody
+// ever had answers.
+func TestAnOldAddressTellsAMemberWhereTheWorkspaceIs(t *testing.T) {
+	e := newAddressEnv(t)
+	id := e.workspace(t, e.ada, "fernwell")
+	stranger := e.person(t, "nils")
+	other := e.workspace(t, stranger, "quayside")
+	token := func(user, workspaceID string) string {
+		_, plain, err := e.one.Services.Auth.CreateAPIToken(t.Context(), service.APITokenSpec{
+			UserID: user, WorkspaceID: workspaceID, Name: "pipeline", ScopesJSON: `["read"]`,
+		})
+		require.NoError(t, err)
+		return plain
+	}
+	require.NoError(t, e.one.AuthStore.AddMember(t.Context(), other, "ada", platauth.RoleMember))
+	code, body := e.move(t, e.ada, "fernwell", "harbour")
+	require.Equal(t, http.StatusOK, code, body)
+
+	for name, caller := range map[string]string{"member": e.ada, "token": token("ada", id)} {
+		code, body := e.call(t, e.two, caller, http.MethodGet, "fernwell/projects", "")
+		assert.Equal(t, http.StatusNotFound, code, name)
+		var answer map[string]any
+		require.NoError(t, json.Unmarshal([]byte(body), &answer), name)
+		assert.Equal(t, "workspace_moved", answer["error"], name)
+		assert.Equal(t, "harbour", answer["address"], name)
+		assert.Contains(t, answer["message"], "server.url of kapi.yaml", name)
+	}
+
+	for name, caller := range map[string]string{
+		"another person": stranger,
+		"a token for another workspace of the member": token("ada", other),
+		"nobody": "",
+	} {
+		wantCode, want := e.call(t, e.two, caller, http.MethodGet, "never-used/projects", "")
+		code, body := e.call(t, e.two, caller, http.MethodGet, "fernwell/projects", "")
+		assert.Equal(t, wantCode, code, name)
+		assert.Equal(t, want, body, name)
+	}
+
+	code, _ = e.call(t, e.two, e.ada, http.MethodPatch, "fernwell", `{"name":"Changed"}`)
+	assert.Equal(t, http.StatusNotFound, code)
+	_, body = e.call(t, e.two, e.ada, http.MethodGet, "harbour", "")
+	assert.NotContains(t, body, "Changed", "the old address takes no write")
 }
 
 // Every table that names a workspace by its key is asked whether an address
