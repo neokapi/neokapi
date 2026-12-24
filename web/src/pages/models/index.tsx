@@ -180,8 +180,7 @@ export default function Models(): ReactElement {
         <p>
           &ldquo;In neokapi since&rdquo; is the date the model id entered the source tree; models
           present when the catalog was first seeded share that date, and precise dates are recorded
-          going forward. For what these models <em>cost</em> and how they behave under batching, see{" "}
-          <a href="/batch-eval">the batch eval</a>.
+          going forward.
         </p>
 
         {providers.map((p) => {

@@ -102,7 +102,7 @@ The repository is public, so two CI guards apply to every committed dataset:
   path-scrubbing tests.
 - **No credentials** (`scripts/check-eval-publishable.sh`). It reads the
   committed transcripts of the authoring lab, and the skill eval's before they
-  are uploaded.
+  are uploaded. It fails when the folder it is given is missing or empty.
 
 ## Evals that spend
 

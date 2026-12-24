@@ -233,6 +233,12 @@ jobs:
         if: steps.gate.outputs.run == 'true'
         run: make batch-eval-publish
 
+      # The index copies each dataset's date and headline, and its test fails on
+      # a stale one, so the pull request carries both.
+      - name: Regenerate the eval index
+        if: steps.gate.outputs.run == 'true'
+        run: go run ./scripts/evalindex
+
       - name: Open the results-refresh auto-PR
         if: steps.gate.outputs.run == 'true'
         env:
@@ -246,4 +252,5 @@ jobs:
           bash scripts/auto-pr.sh bot/evals-dashboards \
             "chore(evals): refresh context-eval and batch-eval results" -- \
             bench/results/context-eval.json \
-            bench/results/batch-eval.json
+            bench/results/batch-eval.json \
+            docs/internals/eval-index.md
