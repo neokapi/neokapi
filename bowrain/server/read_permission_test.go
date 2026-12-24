@@ -39,7 +39,6 @@ var openReads = map[string]string{
 	"/api/v1/:ws/:id/permissions":          "the caller's own permissions",
 	"/api/v1/:ws/tokens":                   "the caller's own API tokens",
 	"/api/v1/:ws/notifications":            "the caller's own notifications",
-	"/api/v1/:ws/notifications/ws":         "the caller's own notifications",
 	"/api/v1/:ws/notification-preferences": "the caller's own preferences",
 	"/api/v1/:ws/digest-settings":          "the caller's own preferences",
 

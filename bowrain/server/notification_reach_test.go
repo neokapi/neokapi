@@ -35,8 +35,8 @@ func TestNoteMentionTellsThePersonAndLinksTheBlock(t *testing.T) {
 
 	h.srv.notifyNoteMentions(c, h.project(), "main", set, res)
 
-	require.Equal(t, []string{"translator"}, h.notes.recipients())
-	n := h.notes.sent[0]
+	require.Equal(t, []string{"translator"}, h.notes.Recipients())
+	n := h.notes.All()[0]
 	assert.Equal(t, "Otto mentioned you", n.Title)
 	assert.Equal(t, "/"+srcWSSlug+"/p/"+srcProject+"/s/main/translate/docs/pricing.json?block=u-1", n.LinkURL)
 }
@@ -48,27 +48,27 @@ func TestNotifyActionWithoutAUserTellsTheProjectsMembers(t *testing.T) {
 	require.NoError(t, h.cs.CreateProject(t.Context(), h.project()))
 	bus := event.NewChannelEventBus()
 	t.Cleanup(bus.Close)
-	h.srv.NotificationDispatcher = event.NewNotificationDispatcher(bus, bstore.NewNotificationStore(h.cs.DB()), nil, h.notes, h.srv.resolveNotificationTargets)
+	h.srv.NotificationDispatcher = event.NewNotificationDispatcher(bus, bstore.NewNotificationStore(h.cs.DB()), nil, h.srv.resolveNotificationTargets)
 	t.Cleanup(h.srv.NotificationDispatcher.Close)
 	ev := platev.Event{ID: "e1", Type: platev.EventQualityGateFail, ProjectID: srcProject, Data: map[string]string{"stream": "main"}}
 
 	h.srv.executeNotifyAction(t.Context(), event.AutomationAction{Type: "notify", Name: "Tell the team"}, ev)
-	assert.ElementsMatch(t, []string{"editor", "stripped", "guest"}, h.notes.recipients())
-	assert.Equal(t, "Tell the team", h.notes.sent[0].Title)
-	assert.Equal(t, "/"+srcWSSlug+"/content?project="+srcProject, h.notes.sent[0].LinkURL)
+	assert.ElementsMatch(t, []string{"editor", "stripped", "guest"}, h.notes.Recipients())
+	assert.Equal(t, "Tell the team", h.notes.All()[0].Title)
+	assert.Equal(t, "/"+srcWSSlug+"/content?project="+srcProject, h.notes.All()[0].LinkURL)
 
-	h.notes.sent = nil
+	h.notes.Clear()
 	h.srv.executeNotifyAction(t.Context(), event.AutomationAction{
 		Type: "notify", Config: map[string]string{"user_id": "owner", "title": "Look at this"},
 	}, ev)
-	assert.Equal(t, []string{"owner"}, h.notes.recipients(), "a rule that names a person tells only that person")
-	assert.Equal(t, "Look at this", h.notes.sent[0].Title)
+	assert.Equal(t, []string{"owner"}, h.notes.Recipients(), "a rule that names a person tells only that person")
+	assert.Equal(t, "Look at this", h.notes.All()[0].Title)
 
-	h.notes.sent = nil
+	h.notes.Clear()
 	h.srv.executeNotifyAction(t.Context(), event.AutomationAction{
 		Type: "notify", Config: map[string]string{"user_id": "nobody-here"},
 	}, ev)
-	assert.ElementsMatch(t, []string{"editor", "stripped", "guest"}, h.notes.recipients(),
+	assert.ElementsMatch(t, []string{"editor", "stripped", "guest"}, h.notes.Recipients(),
 		"a rule that names someone who is no member tells the project's members")
 }
 

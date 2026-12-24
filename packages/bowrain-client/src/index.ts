@@ -12,4 +12,5 @@ export * from "./terms.ts";
 export * from "./plan.ts";
 export * from "./languages.ts";
 export * from "./explore.ts";
+export * from "./eventStream.ts";
 export * from "./server.ts";

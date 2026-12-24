@@ -24,6 +24,9 @@ A project whose content a caller may not view does not exist to them. The
 server answers for it, and for what is filed under it, as for an unknown one,
 and leaves it out of each list, count and lookup. A change that concerns
 several projects is read by those who may view them all.
+A connection that stays open, such as the live updates of a page, is judged
+again while it is open. It ends when the sign-in, the token or the access that
+opened it is gone.
 The server keeps review authority with people.
 The REST API, the gRPC service and the MCP endpoint ask the same permission
 of the same operation. A flow someone runs writes only what that person may

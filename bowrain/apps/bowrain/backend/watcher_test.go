@@ -1,7 +1,11 @@
 package backend
 
 import (
+	"context"
+	"net/http"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/neokapi/neokapi/bowrain/editorclient"
 	"github.com/stretchr/testify/assert"
@@ -236,4 +240,44 @@ func TestHandlePresenceEmitsPresenceChanged(t *testing.T) {
 	assert.Equal(t, "u1", pc.User.UserID)
 	assert.Equal(t, "Alice", pc.User.UserName)
 	assert.Equal(t, "https://x/a.png", pc.User.AvatarURL)
+}
+
+// A refused stream is not asked for again. A session is renewed once first, and
+// a failure of the server is tried again.
+func TestWatcherStopsWhenTheStreamIsRefused(t *testing.T) {
+	for _, tc := range []struct {
+		status, attempts int
+		goesOn           bool
+	}{
+		{status: http.StatusForbidden, attempts: 1},
+		{status: http.StatusNotFound, attempts: 1},
+		{status: http.StatusUnauthorized, attempts: 2},
+		{status: http.StatusBadGateway, attempts: 2, goesOn: true},
+	} {
+		t.Run(http.StatusText(tc.status), func(t *testing.T) {
+			var attempts atomic.Int32
+			srv := newTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				attempts.Add(1)
+				w.WriteHeader(tc.status)
+			}))
+			t.Cleanup(srv.Close)
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				(&ProjectWatcher{app: newTestApp(t)}).run(ctx, editorclient.New(srv.URL, "tok"), "acme", "p1")
+			}()
+			require.Eventually(t, func() bool { return attempts.Load() == int32(tc.attempts) }, 5*time.Second, 5*time.Millisecond)
+			if tc.goesOn {
+				cancel()
+			}
+			select {
+			case <-done:
+			case <-time.After(5 * time.Second):
+				require.Fail(t, "still trying")
+			}
+			assert.Equal(t, int32(tc.attempts), attempts.Load())
+		})
+	}
 }

@@ -150,9 +150,8 @@ func TestProgressTracker_MilestoneOncePerMember(t *testing.T) {
 			{ItemName: "f", Translatable: true, TargetLocales: []string{"fr-FR"}},
 		},
 	}
-	sender := &mockSender{}
 	targets := func(context.Context, string, string) ([]string, error) { return []string{"user-1"}, nil }
-	dispatcher := NewNotificationDispatcher(bus, notifStore, nil, sender, targets)
+	dispatcher := NewNotificationDispatcher(bus, notifStore, nil, targets)
 	t.Cleanup(dispatcher.Close)
 
 	ev := platev.Event{ID: "evt-push-1", Type: platev.EventPushCompleted, ProjectID: "proj-1"}
@@ -168,7 +167,6 @@ func TestProgressTracker_MilestoneOncePerMember(t *testing.T) {
 	rows, err := notifStore.List(t.Context(), "user-1", 50, false)
 	require.NoError(t, err)
 	assert.Len(t, rows, len(milestones), "one row per milestone")
-	assert.Equal(t, len(milestones), sender.count(), "one push per milestone")
 }
 
 // The sweeper reports a stopped act and a failed one once each, as a warning

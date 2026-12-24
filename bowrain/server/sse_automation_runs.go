@@ -11,6 +11,7 @@ import (
 	"github.com/labstack/echo/v5"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/event"
+	"github.com/neokapi/neokapi/bowrain/principal"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 )
 
@@ -107,7 +108,8 @@ func encodeAutomationRunFrame(kind string, run *bstore.AutomationRun, steps []*b
 // connected mid-run, and it decides when the stream closes. Closing on a
 // pushed run.finished would be early, because the actions one event
 // triggers are grouped into one run and a run can gain a step for a few
-// seconds after it settles.
+// seconds after it settles. It also closes when the caller may no longer view
+// the project (holdOpen).
 func (s *Server) HandleAutomationRunSSE(c *echo.Context) error {
 	if s.AutomationRunStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "automation runs not configured"})
@@ -125,7 +127,8 @@ func (s *Server) HandleAutomationRunSSE(c *echo.Context) error {
 	c.Response().Header().Set("Connection", "keep-alive")
 	c.Response().WriteHeader(http.StatusOK)
 
-	ctx := c.Request().Context()
+	ctx, release := s.holdRequest(c, projectParam(c), principal.Need{Permission: platauth.PermViewContent})
+	defer release()
 
 	// Subscribe to live updates if hub is available.
 	var ch chan []byte
@@ -143,6 +146,7 @@ func (s *Server) HandleAutomationRunSSE(c *echo.Context) error {
 	for {
 		select {
 		case <-ctx.Done():
+			endStream(ctx, c)
 			return nil
 		case msg, ok := <-ch:
 			if !ok {
