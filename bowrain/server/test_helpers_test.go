@@ -24,6 +24,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/storage"
 	bloblocal "github.com/neokapi/neokapi/bowrain/storage/localblob"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/bowrain/termproposal"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/core/convergence"
@@ -68,6 +69,8 @@ func initTestStoresOnDB(t *testing.T, srv *Server, db *storage.PgDB) {
 		srv.AuthStore = as
 		srv.Services.Auth = service.NewAuthService(as, srv.Config.JWTSecret)
 	}
+	srv.TermProposals, err = termproposal.NewStore(t.Context(), db)
+	require.NoError(t, err)
 
 	// Wire up blob store and job queue for async sync push.
 	if bs, err := bloblocal.New(t.TempDir()); err == nil {

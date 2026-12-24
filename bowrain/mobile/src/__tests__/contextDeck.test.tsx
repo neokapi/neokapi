@@ -151,8 +151,8 @@ describe("a context decision", () => {
       kind: "term_translation",
       translation: { term: "content memory", proposed: "innhaldsminne", locale: "nb" },
     };
-    expect(contextDecision(tr, "keep", "innhaldsminne").text).toBeUndefined();
-    expect(contextDecision(tr, "keep", "innhaldsminnet").text).toBe("innhaldsminnet");
+    expect(contextDecision(tr, "keep", { text: "innhaldsminne" }).text).toBeUndefined();
+    expect(contextDecision(tr, "keep", { text: "innhaldsminnet" }).text).toBe("innhaldsminnet");
   });
 });
 
@@ -299,7 +299,12 @@ describe("ContextCard", () => {
       revision: "p1",
       text: "A shared place for a team's projects.",
       language: "nb",
-      translation: { term: "workspace", proposed: "arbeidsområde", locale: "nb" },
+      translation: {
+        term: "workspace",
+        proposed: "arbeidsområde",
+        forms: ["arbeidsområder", "arbeidsområdet"],
+        locale: "nb",
+      },
       where: { level: "project" },
       author: { kind: "tool", name: "term-proposal", agent_authored: true },
       own_work: false,
@@ -312,10 +317,36 @@ describe("ContextCard", () => {
     expect(screen.getByText("NB")).toBeTruthy();
     expect(screen.getByTestId("context-translation-source")).toHaveTextContent("workspace");
     expect(screen.getByTestId("context-translation-proposed")).toHaveTextContent("arbeidsområde");
+    expect(screen.getByTestId("context-translation-forms")).toHaveTextContent(
+      "arbeidsområder, arbeidsområdet",
+    );
     expect(screen.getByTestId("context-reach")).toHaveTextContent(/Used in 40 blocks/);
     expect(contextCopyKind(translation)).toBe("translation");
     expect(contextCopyKind({ kind: "concept", proposed: true })).toBe("candidate");
     expect(contextCopyKind(concept)).toBe("item");
+  });
+
+  it("says that the reader suggested a term, and what", async () => {
+    await render(
+      <ContextCard
+        card={{
+          ...concept,
+          kind: "term_translation",
+          translation: {
+            term: "workspace",
+            proposed: "arbeidsområde",
+            locale: "nb",
+            suggested: [{ by: "Mai Berg", mine: true, text: "arbeidsflate", at: "" }],
+          },
+          actions: ["later"],
+          keep_refused: "suggested",
+        }}
+      />,
+    );
+    expect(screen.getByTestId("context-suggested")).toHaveTextContent(/arbeidsflate.*You/);
+    expect(screen.getByTestId("context-keep-refused")).toHaveTextContent(
+      "You suggested this. Another member decides it.",
+    );
   });
 
   it("marks a note recorded in an agent host's shell, changed since its review", async () => {

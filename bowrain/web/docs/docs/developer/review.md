@@ -62,11 +62,16 @@ Follow them in `server/handlers_context_deck.go`.
 1. `termcandidate` draws candidates from a sample, counts their reach over
    the project and records proposed source terms. Keeping a candidate makes
    its source term preferred. Rejecting a candidate records the exclusion.
-2. `termcandidate/translate.go` stores translation proposals as properties
-   of the concept. A proposed translation can therefore be waiting even
-   when no target term exists in the list of terms.
+2. The `termproposal` package holds the translations the server proposes, one
+   per concept and language, in a table beside the list of terms. A proposal
+   is a term with its other forms. The list of terms changes when a reviewer
+   keeps it. Rejecting it records the term, so it is not proposed again.
+   Only a person decides a candidate or a proposal, and only one who manages
+   terms in every project the concept applies in. `server/term_decision.go`
+   answers that for each surface. Somebody who manages terms in this project
+   alone suggests a wording, which waits in the proposal's row.
 3. `server/context_deck_translation.go` identifies a proposal by concept
-   and language. A digest of the proposed text identifies the revision.
+   and language. A digest of the wordings it shows identifies the revision.
    A replacement produces a different card. Refresh the deck if the proposal
    changed or disappeared.
 4. The server checks the reviewer, language scope and separation of duties.

@@ -18,6 +18,7 @@ import (
 
 	"github.com/neokapi/neokapi/bowrain/admission"
 	bowsync "github.com/neokapi/neokapi/bowrain/sync"
+	"github.com/neokapi/neokapi/bowrain/termproposal"
 
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/labstack/echo/v5"
@@ -401,6 +402,10 @@ type Server struct {
 	// ContextScanStore persists AI brand-scan job state (epic 016). Nil when not configured.
 	ContextScanStore jobs.ContextScanJobStore
 
+	// TermProposals holds the target terms the server proposes until a person
+	// answers them. Nil without PostgreSQL, where none are proposed.
+	TermProposals *termproposal.Store
+
 	// ContextScanQueue enqueues brand-scan job IDs. Nil when not configured.
 	ContextScanQueue jobs.Queue
 
@@ -689,6 +694,7 @@ func NewServer(cfg Config) *Server {
 			s.JobStore = pg.Job
 			s.ExtractionJobStore = pg.Extraction
 			s.ContextScanStore = pg.ContextScan
+			s.TermProposals = pg.TermProposals
 			if pgStore, ok := pg.Content.(*bstore.PostgresStore); ok {
 				s.RecipeChangeStore = pgStore
 			}

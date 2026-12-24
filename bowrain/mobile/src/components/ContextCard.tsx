@@ -199,6 +199,35 @@ export function ContextBody({ card, scope }: { card: Card; scope?: CardScope }) 
             {card.translation.proposed}
           </Text>
         </View>
+        {card.translation.forms?.length ? (
+          <View className="gap-1">
+            <Label>{t("Forms", "of a term")}</Label>
+            <Text
+              testID="context-translation-forms"
+              translate="no"
+              className="text-foreground text-lg"
+            >
+              {card.translation.forms.join(", ")}
+            </Text>
+          </View>
+        ) : null}
+        {card.translation.suggested?.length ? (
+          <View className="gap-1" testID="context-suggested">
+            <Label>{t("Suggested")}</Label>
+            {card.translation.suggested.map((s, i) => (
+              <View key={i} className="flex-row flex-wrap items-baseline gap-x-3">
+                <Text translate="no" className="text-foreground text-lg">
+                  {[s.text, ...(s.forms ?? [])].join(", ")}
+                </Text>
+                <Text className="text-muted-foreground text-sm">
+                  {s.mine
+                    ? t("You", "the reader, who suggested a term")
+                    : s.by || t("Unnamed member", "a person whose account has no name")}
+                </Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
         {card.text ? <Text className="text-muted-foreground text-sm">{card.text}</Text> : null}
       </View>
     );

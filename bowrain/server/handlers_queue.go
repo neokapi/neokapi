@@ -17,6 +17,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strconv"
@@ -32,6 +33,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/principal"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/termcandidate"
+	"github.com/neokapi/neokapi/bowrain/termproposal"
 	"github.com/neokapi/neokapi/bowrain/termscope"
 	"github.com/neokapi/neokapi/bowrain/voice"
 	"github.com/neokapi/neokapi/core/change"
@@ -914,8 +916,8 @@ func (s *Server) suggestionSection(c *echo.Context, f queueFilter, p *queueProje
 		if err != nil {
 			return nil, err
 		}
-		for _, cp := range held.in[p.ID] {
-			rows = append(rows, p.termRows(cp, f.locales)...)
+		for _, w := range held.in[p.ID] {
+			rows = append(rows, p.termRows(w, f.locales)...)
 		}
 		return rows, nil
 	})
@@ -936,9 +938,17 @@ func (s *Server) suggestionSection(c *echo.Context, f queueFilter, p *queueProje
 // waitingTerms is the concepts of the terms store that hold a proposal, by the
 // project whose deck decides them.
 type waitingTerms struct {
-	in map[string][]termtypes.Concept
+	in map[string][]waitingTerm
 	// rules are the word rules among them, by ruleKey.
 	rules map[string]bool
+}
+
+// waitingTerm is a concept that asks the caller something: whether to keep it,
+// when candidate, and what to call it in the languages of translations.
+type waitingTerm struct {
+	concept      termtypes.Concept
+	candidate    bool
+	translations []termproposal.Proposal
 }
 
 // proposedTerms reads the waiting terms, once for a request.
@@ -951,59 +961,91 @@ func ruleKey(profileID, avoid string) string {
 // claims reports whether a proposed term says it proposes the rule.
 func (w waitingTerms) claims(r voice.WaitingRule) bool { return w.rules[ruleKey(r.ProfileID, r.Term)] }
 
-// decidesTerms reports whether the caller may decide a proposed term in the
-// project, which takes the permission the context deck asks for.
-func (p *queueProject) decidesTerms() bool {
-	return p.may.Project.Has(platauth.PermManageTerms) && p.may.Coordinates.Unconstrained()
+// managesTerms reports whether the caller may answer a proposed term from the
+// project's deck.
+func (p *queueProject) managesTerms() bool {
+	return p.may.Project.Has(platauth.PermManageTerms)
+}
+
+// asks is what a concept asks the caller in the project: what they may decide
+// about it (termDecider.may), or a target term they may suggest a wording for
+// and have not.
+func (p *queueProject) asks(ctx context.Context, terms *termDecider, userID string, cp termtypes.Concept, held termproposal.Held) (waitingTerm, error) {
+	out := waitingTerm{
+		concept: cp, candidate: termcandidate.IsCandidate(cp, p.DefaultSourceLanguage), translations: held.Waiting(cp, p.DefaultSourceLanguage),
+	}
+	if !p.managesTerms() || !termscope.AppliesIn(cp, p.ID) || !out.candidate && len(out.translations) == 0 {
+		return waitingTerm{}, nil
+	}
+	may, err := terms.may(ctx, p.ID, p.DefaultSourceLanguage, cp)
+	switch {
+	case err != nil || may == termNothing:
+		return waitingTerm{}, err
+	case may == termSuggests:
+		out.candidate = false
+		out.translations = slices.DeleteFunc(out.translations, func(tr termproposal.Proposal) bool { return tr.SuggestedBy(userID) })
+	}
+	return out, nil
 }
 
 // proposedTerms reads the concepts that hold a proposal, each under the first
-// project it applies in where the caller may decide it.
+// project where it asks the caller something.
 func (s *Server) proposedTerms(c *echo.Context, projects []*queueProject) proposedTerms {
+	wsID, _ := c.Get("workspace_id").(string)
+	userID, _ := c.Get("user_id").(string)
+	terms := s.termDeciderOf(c, wsID)
 	var held waitingTerms
 	var loaded bool
 	return func(ctx context.Context) (waitingTerms, error) {
-		if loaded || s.wsStores == nil || !slices.ContainsFunc(projects, (*queueProject).decidesTerms) {
+		if loaded || s.wsStores == nil || !slices.ContainsFunc(projects, (*queueProject).managesTerms) {
 			return held, nil
 		}
 		tb, err := s.wsStores.getTerms(ctx, c.Param("ws"))
 		if err != nil {
 			return held, fmt.Errorf("open the terms store: %w", err)
 		}
+		translations, err := s.TermProposals.In(ctx, wsID)
+		if err != nil {
+			return held, err
+		}
 		var concepts []termtypes.Concept
 		if q, ok := tb.(interface {
-			ConceptsWith(ctx context.Context, status model.TermStatus, property string) ([]termtypes.Concept, error)
+			ConceptsWith(ctx context.Context, status model.TermStatus, ids []string) ([]termtypes.Concept, error)
 		}); ok {
-			concepts, err = q.ConceptsWith(ctx, model.TermProposed, termcandidate.PropTranslationPrefix)
+			concepts, err = q.ConceptsWith(ctx, model.TermProposed, slices.Collect(maps.Keys(translations)))
 		} else {
 			concepts, err = tb.Concepts(ctx)
 		}
 		if err != nil {
 			return held, fmt.Errorf("read the proposed terms: %w", err)
 		}
-		held = waitingTerms{in: map[string][]termtypes.Concept{}, rules: map[string]bool{}}
+		found := waitingTerms{in: map[string][]waitingTerm{}, rules: map[string]bool{}}
 		for _, cp := range concepts {
-			i := slices.IndexFunc(projects, func(p *queueProject) bool {
-				return p.decidesTerms() && termscope.AppliesIn(cp, p.ID)
-			})
-			if i < 0 {
-				continue
-			}
-			held.in[projects[i].ID] = append(held.in[projects[i].ID], cp)
-			if rule, profile, ok := termcandidate.ClaimedRule(cp, projects[i].DefaultSourceLanguage); ok {
-				held.rules[ruleKey(profile, rule.Term)] = true
+			for _, p := range projects {
+				w, err := p.asks(ctx, terms, userID, cp, translations)
+				if err != nil {
+					return held, err
+				}
+				if !w.candidate && len(w.translations) == 0 {
+					continue
+				}
+				found.in[p.ID] = append(found.in[p.ID], w)
+				if rule, profile, ok := termcandidate.ClaimedRule(cp, p.DefaultSourceLanguage); ok {
+					found.rules[ruleKey(profile, rule.Term)] = true
+				}
+				break
 			}
 		}
-		loaded = true
+		held, loaded = found, true
 		return held, nil
 	}
 }
 
-// termRows is the entries of a concept that holds a proposal: the concept,
-// when nobody has kept it, and the translations proposed for it in the
-// languages the caller reaches. The terms most blocks use come first.
-func (p *queueProject) termRows(cp termtypes.Concept, locales []string) []queueRow {
-	source := p.DefaultSourceLanguage
+// termRows is the entries of a concept that asks the caller something: the
+// concept, when nobody has kept it, and the translations proposed for it in
+// the languages the caller reaches. The terms most blocks use come first.
+func (p *queueProject) termRows(w waitingTerm, locales []string) []queueRow {
+	cp, source := w.concept, p.DefaultSourceLanguage
 	term := queueTerm{Text: termcandidate.SourceText(cp, source), Definition: queueLine(cp.Definition)}
 	if reach, ok := termcandidate.ReachOf(cp); ok {
 		term.Blocks = reach.Blocks
@@ -1020,7 +1062,7 @@ func (p *queueProject) termRows(cp termtypes.Concept, locales []string) []queueR
 			},
 		})
 	}
-	if termcandidate.IsCandidate(cp, source) {
+	if w.candidate {
 		line, proposal := fmt.Sprintf("Add “%s” to the terms", term.Text), term
 		if rule, _, ok := termcandidate.ClaimedRule(cp, source); ok {
 			proposal.Text, proposal.Avoid = rule.Replacement, rule.Term
@@ -1028,7 +1070,7 @@ func (p *queueProject) termRows(cp termtypes.Concept, locales []string) []queueR
 		}
 		add(contextop.ItemRef{Kind: contextop.ItemConcept, ID: cp.ID}, line, "", proposal)
 	}
-	for _, tr := range termcandidate.Translations(cp) {
+	for _, tr := range w.translations {
 		locale := string(tr.Locale)
 		if !p.may.ReachesLanguage(locale) || len(locales) > 0 && !slices.Contains(locales, locale) {
 			continue

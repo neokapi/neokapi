@@ -1058,6 +1058,13 @@
       "names": ["the revision of each workspace's terms"]
     }
   },
+  "term_proposal_schema_migrations": {
+    "1": {
+      "description": "the target terms the server proposes for a concept",
+      "identity": "32713956bf298e6b5ae40e3dd3318b96",
+      "names": ["the target terms the server proposes for a concept"]
+    }
+  },
   "tm_schema_migrations": {
     "10": {
       "description": "a not-null check on tm_entries revisions, not yet validated",

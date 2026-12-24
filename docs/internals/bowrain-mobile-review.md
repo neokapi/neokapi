@@ -244,10 +244,14 @@ changes as cards in a sideways pager, one card a screen wide (`GET
 
 Drop, Edit and Keep sit at the card's foot, and each is shown only when the
 card's `actions` offers it. Drop asks first. Edit opens the wording (a
-suggested term rule's replacement, or a proposed target term) and Keep your
-wording sends a keep with `text`. A suggestion a tool recorded, or one the
-review gate demoted, is a card like any other. The project's header opens
-the full session (`context.tsx`) to swipe through the rest.
+suggested term rule's replacement, or a proposed target term with its other
+forms) and Keep your wording sends a keep with what changed: `text`, and
+`forms` for a proposed target term. Where the card carries `suggests`, the
+buttons say Suggest: somebody else decides the item. A proposed translation
+lists what members suggested for it, and Edit offers each to take over. A
+suggestion a tool recorded, or one the review gate demoted, is a card like any
+other. The project's header opens the full session (`context.tsx`) to swipe
+through the rest.
 
 Translations lists the source approvals a push sent for review, then the
 languages waiting, as before.
@@ -326,7 +330,8 @@ change set that deprecates a concept's terms.
 
 A card offers `edit` beside `keep` when the reviewer may change its wording
 as they keep it: a proposed target term, or a suggested term rule with a
-replacement. The decision is a keep that carries the wording in `text`
+replacement. The decision is a keep that carries the wording in `text`, and
+the other forms of a proposed target term in `forms`
 (`POST /:ws/:id/context/deck/decide`). For a term rule the server records the
 keep with the rule edited to the new replacement, through the project's
 ledger and its admission, as Decide records a name's form. The wording is

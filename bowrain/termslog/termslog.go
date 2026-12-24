@@ -44,6 +44,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/bowrain/termproposal"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/termscope"
 	"github.com/neokapi/neokapi/core/partjoin"
@@ -151,7 +152,7 @@ func (l *Log) Materialize(ctx context.Context, tx storage.Runner, store *sqlterm
 		return err
 	}
 	p := f.Projection
-	dropped := 0
+	var dropped []string
 	want := map[string]bool{}
 	for _, c := range p.Concepts {
 		want[c.Concept.ID] = true
@@ -167,7 +168,7 @@ func (l *Log) Materialize(ctx context.Context, tx storage.Runner, store *sqlterm
 	for _, c := range held.Concepts {
 		p.Recorded[c.Concept.ID] = true
 		if !want[c.Concept.ID] {
-			dropped++
+			dropped = append(dropped, c.Concept.ID)
 		}
 	}
 	for _, r := range held.Relations {
@@ -176,11 +177,13 @@ func (l *Log) Materialize(ctx context.Context, tx storage.Runner, store *sqlterm
 	if err := store.Replace(ctx, p); err != nil {
 		return err
 	}
-	if dropped > 0 {
-		slog.WarnContext(ctx, "termslog: dropped terms rows no admitted operation accounts for",
-			"workspace", l.WorkspaceID, "concepts", dropped)
+	if len(dropped) == 0 {
+		return nil
 	}
-	return nil
+	slog.WarnContext(ctx, "termslog: dropped terms rows no admitted operation accounts for",
+		"workspace", l.WorkspaceID, "concepts", len(dropped))
+	// What the server proposed for a concept goes with it.
+	return termproposal.Forget(ctx, l.runner(tx), l.WorkspaceID, dropped)
 }
 
 // MaterializeStore is Materialize under the workspace's terms lock, on the

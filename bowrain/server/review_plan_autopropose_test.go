@@ -3,7 +3,6 @@ package server
 import (
 	"context"
 	"encoding/json"
-	"net/http"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -17,6 +16,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/bowrain/platformconfig"
 	"github.com/neokapi/neokapi/bowrain/termcandidate"
+	"github.com/neokapi/neokapi/bowrain/termproposal"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
@@ -126,14 +126,37 @@ func TestAutoPropose_NotWhenNothingWaits(t *testing.T) {
 	other := keptConcept("c-other", "pipeline")
 	other.Properties = map[string]string{termcandidate.PropProject: "another-project"}
 	addConcept(t, s, other)
-	filed := keptConcept("c-filed", "workspace")
-	filed.Properties = map[string]string{termcandidate.PropTranslationPrefix + "fr": "espace de travail"}
-	addConcept(t, s, filed)
+	addConcept(t, s, keptConcept("c-filed", "workspace"))
+	proposeTranslation(t, s, wsID, "c-filed", "fr", "espace de travail")
 
 	assert.Empty(t, s.maybeProposeTerms(t.Context(), projID, "rc"))
 	plan := readPlan(t, s, wsID, projID)
 	assert.Zero(t, plan.Context.Proposable)
 	assert.Empty(t, keyStep(plan).Proposals)
+}
+
+// TestAutoPropose_NotTheSameQuestionTwice: a job whose answer could not be
+// used, or never came, is not started again after each push. It is once the
+// concept changes. The plan still counts the pair, which a person can ask for.
+func TestAutoPropose_NotTheSameQuestionTwice(t *testing.T) {
+	s, wsID, _ := newAutoScanHarness(t)
+	projID := emptyProject(t, s, wsID)
+	cp := keptConcept("c-flow", "flowgraph")
+	addConcept(t, s, cp)
+	held, err := s.TermProposals.In(t.Context(), wsID)
+	require.NoError(t, err)
+	question, ok := held.Question(cp, "en", "fr")
+	require.True(t, ok)
+	require.NoError(t, s.TermProposals.Ask(t.Context(), wsID, "an earlier job", []termproposal.Question{question}))
+
+	assert.Empty(t, s.maybeProposeTerms(t.Context(), projID, "rc"))
+	assert.Equal(t, 1, readPlan(t, s, wsID, projID).Context.Proposable)
+
+	cp.Definition = "steps that run in order"
+	tb, err := s.wsStores.getTerms(t.Context(), "rc")
+	require.NoError(t, err)
+	rewriteConcept(t, tb, cp)
+	assert.NotEmpty(t, s.maybeProposeTerms(t.Context(), projID, "rc"))
 }
 
 // TestAutoPropose_WaitsForTheAILimit: over the monthly AI limit no job
@@ -211,45 +234,4 @@ func TestAutoPropose_EventsInAQuietPeriodStartOneJob(t *testing.T) {
 	defer cancel()
 	_, _, _, err := q.Dequeue(ctx)
 	assert.Error(t, err, "no second job starts")
-}
-
-// TestContextDeck_KeepTranslationStartsTheForms: keeping a proposed target
-// term starts a job that writes the kept term's forms, for that concept and
-// language alone. With no AI provider, the keep starts none.
-func TestContextDeck_KeepTranslationStartsTheForms(t *testing.T) {
-	caller := &decideCaller{userID: "member-a", perms: decideAll}
-	e, cs, _, tb, srv := deckServer(t, caller)
-	q := wireTermProposalJobs(t, srv)
-	srv.PlatformConfig = platformconfig.NewService(nil, platformconfig.Defaults{AIProvider: "openai"})
-	pid := seedDecideParity(t, e, cs)
-	proposeTranslation(t, tb, "c-memory", "fr", "mémoire de contenu")
-
-	card := deckCardWhere(t, readContextDeck(t, e, pid, ""), translationCard("c-memory", "fr"))
-	var out contextDeckDecideResponse
-	require.Equal(t, http.StatusOK, decideRoute(t, e, http.MethodPost, pid, "/context/deck/decide",
-		contextDeckDecideRequest{Item: card.Item, Revision: card.Revision, BaseRevision: card.BaseRevision, Action: "keep"}, &out))
-	req := nextTermProposalJob(t, srv, q)
-	assert.Equal(t, pid, req.Project)
-	require.NotNil(t, req.TermForms)
-	assert.Equal(t, []string{"c-memory"}, req.TermForms.Concepts)
-	assert.Equal(t, []model.LocaleID{"fr"}, req.TermForms.Locales)
-}
-
-// TestContextDeck_KeepTranslationWithoutAIStartsNoForms: with no platform
-// AI provider the keep stands and no forms job starts.
-func TestContextDeck_KeepTranslationWithoutAIStartsNoForms(t *testing.T) {
-	caller := &decideCaller{userID: "member-a", perms: decideAll}
-	e, cs, _, tb, srv := deckServer(t, caller)
-	q := wireTermProposalJobs(t, srv)
-	srv.PlatformConfig = platformconfig.NewService(nil, platformconfig.Defaults{})
-	pid := seedDecideParity(t, e, cs)
-	proposeTranslation(t, tb, "c-memory", "fr", "mémoire de contenu")
-
-	card := deckCardWhere(t, readContextDeck(t, e, pid, ""), translationCard("c-memory", "fr"))
-	var out contextDeckDecideResponse
-	require.Equal(t, http.StatusOK, decideRoute(t, e, http.MethodPost, pid, "/context/deck/decide",
-		contextDeckDecideRequest{Item: card.Item, Revision: card.Revision, BaseRevision: card.BaseRevision, Action: "keep"}, &out))
-	assert.Equal(t, deckOutcomeKept, out.Outcome)
-	_, queued := queuedJob(t, srv, q)
-	assert.False(t, queued)
 }

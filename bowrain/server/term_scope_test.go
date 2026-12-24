@@ -133,7 +133,7 @@ func (f scopeFixture) governs(t *testing.T, pid, cid, sourceTerm string) map[str
 	// is asked through the cards it deals for every concept.
 	proj, err := f.srv.ContentStore.GetProject(ctx, pid)
 	require.NoError(t, err)
-	cards, _, err := f.srv.conceptCards(ctx, deckSource{project: proj, wsID: "ws", wsSlug: "ws"}, nil, map[string]string{})
+	cards, _, err := f.srv.conceptCards(ctx, deckSource{project: proj, wsID: "ws", wsSlug: "ws"}, "", nil, map[string]string{})
 	require.NoError(t, err)
 	out["deck"] = slices.ContainsFunc(cards, func(c contextDeckCard) bool { return c.Item.ID == cid })
 
@@ -264,6 +264,11 @@ func TestTermScope_ProposalsCountOnlyTheProjectsTerms(t *testing.T) {
 	concepts := []termtypes.Concept{cand("all"), cand("in-a", "a"), cand("in-ab", "a", "b")}
 	a := &platstore.Project{ID: "a", DefaultSourceLanguage: "en", TargetLanguages: []model.LocaleID{"fr"}}
 	b := &platstore.Project{ID: "b", DefaultSourceLanguage: "en", TargetLanguages: []model.LocaleID{"fr"}}
-	assert.Equal(t, 3, termProposalsWaiting(concepts, a))
-	assert.Equal(t, 2, termProposalsWaiting(concepts, b))
+	waiting := func(p *platstore.Project) int {
+		n, unasked := termProposalsWaiting(concepts, nil, p)
+		assert.Equal(t, n, unasked)
+		return n
+	}
+	assert.Equal(t, 3, waiting(a))
+	assert.Equal(t, 2, waiting(b))
 }

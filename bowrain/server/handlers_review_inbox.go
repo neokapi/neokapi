@@ -173,13 +173,16 @@ func (s *Server) HandleReviewInbox(c *echo.Context) error {
 		if err != nil {
 			return serverErr(c, err)
 		}
+		terms := s.newTermDecider(ctx, ws.ID, func(projectID string) (principal.Principal, error) {
+			return s.inboxPrincipal(ctx, userID, ws, &store.Project{ID: projectID}, tok)
+		})
 		for _, p := range projects {
 			perms, reach, err := s.inboxProjectAccess(ctx, userID, ws, p, tok)
 			if err != nil {
 				_ = permissionsUnavailable(c, err)
 				return nil
 			}
-			entry, ok, err := s.contextInbox(ctx, ws, p, userID, perms, reach)
+			entry, ok, err := s.contextInbox(ctx, ws, p, userID, perms, reach, terms)
 			if err != nil {
 				return serverErr(c, err)
 			}

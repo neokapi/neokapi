@@ -18,6 +18,7 @@ import (
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/principal"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/bowrain/termproposal"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/termscope"
 	"github.com/neokapi/neokapi/bowrain/termslog"
@@ -44,6 +45,9 @@ func fixture(t *testing.T) (*bstore.PostgresStore, *sqlterms.PostgresStore) {
 	as, err := auth.NewAuthStoreFromDB(db)
 	require.NoError(t, err)
 	require.NoError(t, as.CreateWorkspace(ctx, &platauth.Workspace{ID: "ws-harbour", Name: "Harbour", Slug: "harbour", Type: platauth.WorkspaceTypeTeam}))
+	// The log removes what the server proposed for a concept it drops.
+	_, err = termproposal.NewStore(ctx, db)
+	require.NoError(t, err)
 	for id, key := range map[string]workspace.ProjectKey{"p-a": keyA, "p-b": keyB} {
 		require.NoError(t, cs.CreateProject(ctx, &platstore.Project{
 			ID: id, Name: id, DefaultSourceLanguage: "en", TargetLanguages: []model.LocaleID{"nb"},

@@ -1344,6 +1344,20 @@ tb_terms.text_normalized text NOT NULL DEFAULT ''::text
 tb_terms.valid_from timestamp with time zone NULL
 tb_terms.valid_to timestamp with time zone NULL
 tb_terms.workspace_id text NOT NULL
+term_proposal_schema_migrations.applied_at timestamp with time zone NOT NULL DEFAULT now()
+term_proposal_schema_migrations.description text NOT NULL
+term_proposal_schema_migrations.identity text NOT NULL DEFAULT ''::text
+term_proposal_schema_migrations.version integer NOT NULL
+term_proposals.asked text NOT NULL DEFAULT ''::text
+term_proposals.asked_by text NOT NULL DEFAULT ''::text
+term_proposals.concept_id text NOT NULL
+term_proposals.forms jsonb NOT NULL DEFAULT '[]'::jsonb
+term_proposals.locale text NOT NULL
+term_proposals.suggested jsonb NOT NULL DEFAULT '[]'::jsonb
+term_proposals.text text NOT NULL DEFAULT ''::text
+term_proposals.turned_down jsonb NOT NULL DEFAULT '[]'::jsonb
+term_proposals.updated_at timestamp with time zone NOT NULL DEFAULT now()
+term_proposals.workspace_id text NOT NULL
 tm_entries.created_at timestamp with time zone NOT NULL DEFAULT now()
 tm_entries.hint_src_lang text NOT NULL DEFAULT ''::text
 tm_entries.id text NOT NULL
@@ -1997,6 +2011,9 @@ tb_revision tb_revision_pkey PRIMARY KEY (workspace_id)
 tb_schema_migrations tb_schema_migrations_pkey PRIMARY KEY (version)
 tb_terms tb_terms_pkey PRIMARY KEY (id)
 tb_terms tb_terms_workspace_id_concept_id_fkey FOREIGN KEY (workspace_id, concept_id) REFERENCES tb_concepts(workspace_id, id) ON DELETE CASCADE
+term_proposal_schema_migrations term_proposal_schema_migrations_pkey PRIMARY KEY (version)
+term_proposals term_proposals_pkey PRIMARY KEY (workspace_id, concept_id, locale)
+term_proposals term_proposals_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
 tm_entries tm_entries_pkey PRIMARY KEY (workspace_id, id)
 tm_entry_entities tm_entry_entities_pkey PRIMARY KEY (workspace_id, entry_id, placeholder_id)
 tm_entry_entities tm_entry_entities_workspace_id_entry_id_fkey FOREIGN KEY (workspace_id, entry_id) REFERENCES tm_entries(workspace_id, id) ON DELETE CASCADE
@@ -2506,6 +2523,8 @@ CREATE UNIQUE INDEX tb_relations_pkey ON public.tb_relations USING btree (worksp
 CREATE UNIQUE INDEX tb_revision_pkey ON public.tb_revision USING btree (workspace_id)
 CREATE UNIQUE INDEX tb_schema_migrations_pkey ON public.tb_schema_migrations USING btree (version)
 CREATE UNIQUE INDEX tb_terms_pkey ON public.tb_terms USING btree (id)
+CREATE UNIQUE INDEX term_proposal_schema_migrations_pkey ON public.term_proposal_schema_migrations USING btree (version)
+CREATE UNIQUE INDEX term_proposals_pkey ON public.term_proposals USING btree (workspace_id, concept_id, locale)
 CREATE UNIQUE INDEX tm_entries_pkey ON public.tm_entries USING btree (workspace_id, id)
 CREATE UNIQUE INDEX tm_entry_entities_pkey ON public.tm_entry_entities USING btree (workspace_id, entry_id, placeholder_id)
 CREATE UNIQUE INDEX tm_entry_entity_values_pkey ON public.tm_entry_entity_values USING btree (workspace_id, entry_id, placeholder_id, locale)

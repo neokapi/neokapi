@@ -11,13 +11,15 @@ import type {
   ContextDecision,
   ContextSession,
   ContextSessionEnd,
+  ContextTranslation,
+  WordingEdit,
 } from "@neokapi/bowrain-client";
 import { useQueryClient } from "@tanstack/react-query";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import * as Haptics from "expo-haptics";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Alert, AppState, Pressable, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Alert, AppState, Pressable, Text, View } from "react-native";
 import { useSharedValue } from "react-native-reanimated";
 import { t } from "@neokapi/i18n-react/runtime";
 import { useCSSVariable } from "uniwind";
@@ -34,6 +36,7 @@ import {
   type SwipeAction,
   type SwipeCardHandle,
 } from "../../../components/SwipeCard";
+import { WordingFields } from "../../../components/WordingFields";
 import { useAuth } from "../../../lib/auth";
 import {
   contextCopy,
@@ -209,9 +212,9 @@ export default function ContextSessionScreen() {
   );
 
   const record = useCallback(
-    (card: Card, action: "keep" | "reject", text?: string) => {
+    (card: Card, action: "keep" | "reject", edit?: WordingEdit) => {
       setDecided((ids) => [...ids, contextCardId(card)]);
-      send(contextDecision(card, action, text));
+      send(contextDecision(card, action, edit));
       if (action === "keep")
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       else void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -226,8 +229,9 @@ export default function ContextSessionScreen() {
   // The keep of the member who directed the work, in a team under a policy,
   // is a self-review: it moves the card to a peer, who decides it.
   const selfReview = top?.basis === "self_review";
+  const suggests = top?.suggests;
   const copy = useMemo(() => {
-    const words = contextCopy(copyKind);
+    const words = contextCopy(copyKind, suggests);
     return selfReview
       ? {
           ...words,
@@ -236,16 +240,16 @@ export default function ContextSessionScreen() {
           ),
         }
       : words;
-  }, [copyKind, selfReview]);
+  }, [copyKind, selfReview, suggests]);
 
   // The reviewer's own wording for a proposed translation, while they edit it.
   // It is held against the card it was written for, so the next card opens
   // with none.
-  const [edit, setEdit] = useState<{ id: string; text: string } | null>(null);
+  const [edit, setEdit] = useState<{ id: string; wording: WordingEdit } | null>(null);
   const topId = top ? contextCardId(top) : "";
-  const wording = edit && edit.id === topId ? edit.text : null;
+  const wording = edit && edit.id === topId ? edit.wording : null;
   const setWording = useCallback(
-    (text: string | null) => setEdit(text === null ? null : { id: topId, text }),
+    (next: WordingEdit | null) => setEdit(next && { id: topId, wording: next }),
     [topId],
   );
 
@@ -408,10 +412,11 @@ export default function ContextSessionScreen() {
 
       {top?.translation && canKeep && !sinceCard ? (
         <TranslationEdit
-          wording={wording}
-          proposed={top.translation.proposed}
+          translation={top.translation}
+          keep={suggests ? copy.keep : t("Keep your wording")}
+          edit={wording}
           onEdit={setWording}
-          onKeep={(text) => record(top, "keep", text)}
+          onKeep={(edited) => record(top, "keep", edited)}
         />
       ) : null}
 
@@ -440,27 +445,30 @@ export default function ContextSessionScreen() {
 }
 
 /**
- * Edit, then keep: the reviewer writes the term in their own words and keeps
- * that instead of the proposal.
+ * Edit, then keep: the reviewer writes the term and its forms in their own
+ * words and keeps those instead of the proposal.
  */
 function TranslationEdit({
-  wording,
-  proposed,
+  translation,
+  keep,
+  edit,
   onEdit,
   onKeep,
 }: {
-  wording: string | null;
-  proposed: string;
-  onEdit: (text: string | null) => void;
-  onKeep: (text: string) => void;
+  translation: ContextTranslation;
+  /** What the button that keeps the edit says. */
+  keep: string;
+  edit: WordingEdit | null;
+  onEdit: (edit: WordingEdit | null) => void;
+  onKeep: (edit: WordingEdit) => void;
 }) {
-  if (wording === null) {
+  if (edit === null) {
     return (
       <Pressable
         testID="context-translation-edit"
         accessibilityRole="button"
         accessibilityHint="Change the wording before you keep it."
-        onPress={() => onEdit(proposed)}
+        onPress={() => onEdit({ text: translation.proposed })}
         hitSlop={8}
         className="self-center px-4 pb-2 active:opacity-70"
       >
@@ -468,18 +476,15 @@ function TranslationEdit({
       </Pressable>
     );
   }
-  const text = wording.trim();
+  const empty = edit.text.trim() === "";
   return (
     <View className="gap-2 px-5 pb-2">
-      <TextInput
+      <WordingFields
         testID="context-translation-input"
-        accessibilityLabel="Your wording"
-        value={wording}
-        onChangeText={onEdit}
-        autoFocus
-        autoCapitalize="none"
-        autoCorrect={false}
-        className="bg-muted text-foreground rounded-xl px-3 py-2 text-base"
+        wording={translation}
+        withForms
+        edit={edit}
+        onEdit={onEdit}
       />
       <View className="flex-row justify-end gap-4">
         <Pressable accessibilityRole="button" onPress={() => onEdit(null)} hitSlop={8}>
@@ -488,12 +493,12 @@ function TranslationEdit({
         <Pressable
           testID="context-translation-save"
           accessibilityRole="button"
-          disabled={text === ""}
-          onPress={() => onKeep(text)}
+          disabled={empty}
+          onPress={() => onKeep(edit)}
           hitSlop={8}
-          className={text === "" ? "opacity-50" : "active:opacity-70"}
+          className={empty ? "opacity-50" : "active:opacity-70"}
         >
-          <Text className="text-primary text-sm font-semibold">Keep your wording</Text>
+          <Text className="text-primary text-sm font-semibold">{keep}</Text>
         </Pressable>
       </View>
     </View>

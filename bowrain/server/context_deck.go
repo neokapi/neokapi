@@ -93,8 +93,12 @@ type contextDeckCard struct {
 	Item       contextop.ItemRef `json:"item"`
 	Kind       string            `json:"kind"`
 	Revision   string            `json:"revision"`
-	// BaseRevision is a concept card's terms-store revision, which a
-	// decision that writes the concept sends back and acts at.
+	// BaseRevision names what the card showed of its concept, and a decision
+	// that writes the concept sends it back and acts at it. A concept card's
+	// is the revision in the terms store, which covers the whole concept. A
+	// proposed target term's covers the concept without its terms in further
+	// languages (termcandidate.TranslationRevision), so the proposals of one
+	// concept are decided one after another.
 	BaseRevision string `json:"base_revision,omitempty"`
 	// Status is the ledger status of a term rule or a note: suggested,
 	// established or contested.
@@ -124,9 +128,13 @@ type contextDeckCard struct {
 	Basis   contextop.ReviewBasis `json:"basis,omitempty"`
 	Actions []string              `json:"actions"`
 	// KeepRefused says why the card offers no keep to this reader, when it
-	// offers none: own_work, unknown_author, no_permission or contested
-	// (keepRefused*). A client shows the reason; it decides nothing from it.
+	// offers none: own_work, unknown_author, no_permission, suggested or
+	// contested (keepRefused*). A client shows the reason; it decides nothing
+	// from it.
 	KeepRefused string `json:"keep_refused,omitempty"`
+	// Suggests says a keep stands as the reader's suggestion, which somebody
+	// who may decide the item decides.
+	Suggests bool `json:"suggests,omitempty"`
 	// Origin is the bulk operation that brought the item in or last changed
 	// it: an import of a context file, or a whole voice-profile write.
 	Origin *contextDeckOrigin `json:"origin,omitempty"`
@@ -150,6 +158,10 @@ type contextDeckCard struct {
 	Reach *contextDeckReach `json:"reach,omitempty"`
 	// Translation is the target term a term-translation card proposes.
 	Translation *contextDeckTranslation `json:"translation,omitempty"`
+	// may is what the reader may do about a candidate or a proposed target
+	// term, whose concept is concept.
+	may     termDecision
+	concept termtypes.Concept
 }
 
 // contextDeckReach is the blocks that use a candidate term, in all and per
@@ -398,6 +410,9 @@ type deckReviewer struct {
 	// neither a tool's nor a project's claim token. Only a person approves
 	// a change that waits for review.
 	person bool
+	// terms answers what the reader may do about a term the server puts to
+	// them. A deal for no reader in particular has none.
+	terms *termDecider
 }
 
 // deckSource is what the deck of one project is dealt from.
@@ -623,6 +638,11 @@ func (s *Server) memberAuthor(ctx context.Context, userID string, names map[stri
 // decisions to any reader who may write to the project: admission keeps a
 // decision its reader may not make as a suggestion. Any other card offers
 // them only to a reader who holds need where the card reaches.
+//
+// A term the server puts to a person is judged by what they may do about it
+// (termDecider.may): reaches for one they decide, and suggests for a target
+// term they may suggest a wording for. A suggestion is a wording, so such a
+// card offers no reject.
 func (card *contextDeckCard) judge(rv deckReviewer, need platauth.Permission, reaches, bound, suggests bool) {
 	author := card.Author.judged()
 	coAuthored, directedBy := card.Author.coAuthorship()
@@ -678,6 +698,7 @@ func (card *contextDeckCard) judge(rv deckReviewer, need platauth.Permission, re
 	}
 	card.Actions = []string{}
 	card.KeepRefused = ""
+	card.Suggests = false
 	card.decides = rv.perms.Has(need) && reaches && (!approves || rv.person)
 	offered := card.decides || (suggests && rv.perms&admission.WritePermission != 0)
 	if bound && offered {
@@ -694,6 +715,7 @@ func (card *contextDeckCard) judge(rv deckReviewer, need platauth.Permission, re
 		case card.Status == string(optypes.StatusContested):
 			card.KeepRefused = keepRefusedContested
 		default:
+			card.Suggests = !card.decides
 			card.Actions = append(card.Actions, deckActionKeep)
 			// A self-review records that the member checked the work as it
 			// stands; their own wording is a change a peer reviews.
@@ -701,7 +723,7 @@ func (card *contextDeckCard) judge(rv deckReviewer, need platauth.Permission, re
 				card.Actions = append(card.Actions, deckActionEdit)
 			}
 		}
-		if card.Kind != deckKindVoiceRule {
+		if card.Kind != deckKindVoiceRule && (card.decides || card.Kind != deckKindTermTranslation) {
 			card.Actions = append(card.Actions, deckActionReject)
 		}
 	} else if bound {
@@ -721,6 +743,9 @@ const (
 	// keepRefusedNoPermission: the reader may not decide the item where it
 	// applies.
 	keepRefusedNoPermission = "no_permission"
+	// keepRefusedSuggested: the reader suggested a wording for the item, and
+	// somebody who may decide it does so next.
+	keepRefusedSuggested = "suggested"
 	// keepRefusedContested: people disagree about the item, and the
 	// disagreement is settled before anyone keeps it.
 	keepRefusedContested = "contested"
@@ -827,7 +852,7 @@ func (s *Server) contextItems(ctx context.Context, src deckSource, rv deckReview
 
 	origins := s.deckOrigins(ctx, bulk, src, names)
 
-	concepts, translations, err := s.conceptCards(ctx, src, origins, names)
+	concepts, translations, err := s.conceptCards(ctx, src, rv.userID, origins, names)
 	if err != nil {
 		return nil, err
 	}
@@ -853,14 +878,24 @@ func (s *Server) contextItems(ctx context.Context, src deckSource, rv deckReview
 		if concepts[i].Origin == nil {
 			concepts[i].Origin = conceptOrigin(origins, concepts[i].At)
 		}
-		concepts[i].judge(rv, platauth.PermManageTerms, rv.reach.Unconstrained(), bound, false)
+		reaches := rv.reach.Unconstrained()
+		if concepts[i].Proposed {
+			if concepts[i].may, err = rv.terms.may(ctx, src.project.ID, src.project.DefaultSourceLanguage, concepts[i].concept); err != nil {
+				return nil, err
+			}
+			reaches = concepts[i].may == termDecides
+		}
+		concepts[i].judge(rv, platauth.PermManageTerms, reaches, bound, false)
 	}
 	cards = append(cards, concepts...)
 	for _, tr := range translations {
 		if !rv.mayReviewLanguage(tr.Language) {
 			continue
 		}
-		tr.judge(rv, platauth.PermManageTerms, rv.reach.Unconstrained(), bound, false)
+		if tr.may, err = rv.terms.may(ctx, src.project.ID, src.project.DefaultSourceLanguage, tr.concept); err != nil {
+			return nil, err
+		}
+		tr.judgeTranslation(rv, bound)
 		cards = append(cards, tr)
 	}
 
@@ -1044,7 +1079,7 @@ func termRuleFlags(rule coreprofile.TermRule) []string {
 // write landing between the two leaves a card whose base is older than what
 // it shows, which the decision then refuses. The second list is the cards of
 // the target terms proposed for those concepts (translationCards).
-func (s *Server) conceptCards(ctx context.Context, src deckSource, origins []*contextDeckOrigin, names map[string]string) ([]contextDeckCard, []contextDeckCard, error) {
+func (s *Server) conceptCards(ctx context.Context, src deckSource, reader string, origins []*contextDeckOrigin, names map[string]string) ([]contextDeckCard, []contextDeckCard, error) {
 	if s.wsStores == nil || src.wsSlug == "" {
 		return nil, nil, nil
 	}
@@ -1082,6 +1117,10 @@ func (s *Server) conceptCards(ctx context.Context, src deckSource, origins []*co
 	if err != nil {
 		return nil, nil, err
 	}
+	proposed, err := s.TermProposals.In(ctx, src.wsID)
+	if err != nil {
+		return nil, nil, err
+	}
 	source := src.project.DefaultSourceLanguage
 	out := make([]contextDeckCard, 0, len(concepts))
 	var translations []contextDeckCard
@@ -1104,6 +1143,7 @@ func (s *Server) conceptCards(ctx context.Context, src deckSource, origins []*co
 		if !termscope.Workspace(cp) {
 			card.Where.Level = string(contextop.LevelProject)
 		}
+		card.concept = cp
 		card.Proposed = termcandidate.IsCandidate(cp, source)
 		if rule, profileID, ok := termcandidate.ClaimedRule(cp, source); ok && card.Proposed {
 			card.claimedRule = &proposedRule{rule: rule, profileID: profileID}
@@ -1154,7 +1194,11 @@ func (s *Server) conceptCards(ctx context.Context, src deckSource, origins []*co
 			card.scanRequesters = termcandidate.RequestedBy(cp)
 		}
 		out = append(out, card)
-		translations = append(translations, s.translationCards(ctx, cp, card, source, names)...)
+		waiting, err := s.translationCards(ctx, cp, proposed.Waiting(cp, source), card, source, reader, names)
+		if err != nil {
+			return nil, nil, err
+		}
+		translations = append(translations, waiting...)
 	}
 	return out, translations, nil
 }

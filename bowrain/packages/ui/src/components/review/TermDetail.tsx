@@ -1,10 +1,13 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type {
-  ContextCard,
-  ContextDecision,
-  ContextDecisionResult,
-  ContextItemRef,
+import {
+  wordingDecision,
+  wordingForms,
+  type ContextCard,
+  type ContextDecision,
+  type ContextDecisionResult,
+  type ContextItemRef,
+  type WordingEdit,
 } from "@neokapi/bowrain-client";
 import { t } from "@neokapi/i18n-react/runtime";
 import {
@@ -34,6 +37,8 @@ import {
   type Answered,
   type ProjectEntryProps,
 } from "./entryDetail";
+import { TermForms } from "./TermForms";
+import { TermSuggestions } from "./TermSuggestions";
 import { Uses } from "./Uses";
 
 /** The code of a refused decision (server handlers_context_deck.go). */
@@ -68,6 +73,8 @@ function keepRefused(reason: ContextCard["keep_refused"]): string | undefined {
       return t("Nobody is recorded as writing this, so nobody can keep it.");
     case "no_permission":
       return t("You can’t keep this in this project.");
+    case "suggested":
+      return t("You suggested this. Another member decides it.");
     case "contested":
       return t("Members disagree about this. Settle that first.");
     default:
@@ -81,7 +88,7 @@ function outcomeMessage(result: ContextDecisionResult): string | undefined {
     case "proposed":
       return t("Sent for review as a change.");
     case "suggested":
-      return t("Your wording is saved as a suggestion. Another member keeps it.");
+      return t("Saved as your suggestion. Another member decides it.");
     case "self_reviewed":
       return t("Recorded as your self-review. Another member keeps it next.");
     case "waiting":
@@ -95,12 +102,17 @@ function outcomeMessage(result: ContextDecisionResult): string | undefined {
   }
 }
 
+/** The entry's words. One opened by its address, outside the queue, has none. */
+function queued(entry: ProjectEntryProps["entry"]) {
+  return entry.term?.text || entry.term?.avoid ? entry.term : undefined;
+}
+
 /** The proposal in one line, from the queue's entry or the card. */
 function titleOf(entry: ProjectEntryProps["entry"], card?: ContextCard): string {
   const rule = card?.term;
   return (
     proposalLine(
-      entry.term ?? {
+      queued(entry) ?? {
         text: card?.translation?.term ?? (rule ? rule.replacement : card?.terms?.[0]?.text),
         avoid: rule?.term,
         translation: card?.translation?.proposed,
@@ -111,7 +123,8 @@ function titleOf(entry: ProjectEntryProps["entry"], card?: ContextCard): string 
 
 /** The wordings to look for in the source: the one to avoid, else the term. */
 function wordings(entry: ProjectEntryProps["entry"], card: ContextCard): string[] {
-  if (entry.term) return [entry.term.avoid ?? entry.term.text];
+  const words = queued(entry);
+  if (words) return [words.avoid ?? words.text];
   if (card.term) return [card.term.term, ...(card.term.forms ?? [])];
   if (card.translation) return [card.translation.term];
   return card.terms?.[0] ? [card.terms[0].text] : [];
@@ -119,8 +132,8 @@ function wordings(entry: ProjectEntryProps["entry"], card: ContextCard): string[
 
 /**
  * One term proposed for the terms: what it is, who proposed it and where the
- * project writes it. A proposed translation can be kept in the reader's own
- * wording.
+ * project writes it. A proposed translation shows the term and the other forms
+ * that a keep writes, and can be kept in the reader's own wording.
  */
 export function TermDetail({
   entry,
@@ -143,9 +156,9 @@ export function TermDetail({
     enabled: !!ws,
     retry: false,
   });
-  // What the reader typed over the proposed wording, for the revision it was
-  // typed on.
-  const [typed, setTyped] = useState<{ revision: string; text: string }>();
+  // What the reader made of the proposed wording, for the revision it was
+  // read at.
+  const [typed, setTyped] = useState<{ revision: string; edit: WordingEdit }>();
   const decide = useMutation({
     mutationFn: (d: ContextDecision) => api.decideContextCard(ws, projectId, d),
     onSuccess: (res) =>
@@ -185,9 +198,16 @@ export function TermDetail({
     );
   }
 
-  const proposed = card.translation?.proposed ?? card.term?.replacement ?? "";
-  const editable = card.actions.includes("edit") && proposed !== "";
-  const wording = typed?.revision === card.revision ? typed.text : proposed;
+  const { translation } = card;
+  const wording = {
+    proposed: translation?.proposed ?? card.term?.replacement ?? "",
+    forms: translation?.forms,
+  };
+  const editable = card.actions.includes("edit") && wording.proposed !== "";
+  const edit = typed?.revision === card.revision ? typed.edit : undefined;
+  const setEdit = (next: WordingEdit) => setTyped({ revision: card.revision, edit: next });
+  const term = edit?.text ?? wording.proposed;
+  const forms = wordingForms(wording, edit);
   const send = (action: "keep" | "reject") =>
     decide.mutate({
       item: card.item,
@@ -198,10 +218,11 @@ export function TermDetail({
         digest: card.approval.digest,
       },
       action,
-      text: action === "keep" && wording.trim() !== proposed ? wording.trim() : undefined,
+      ...(action === "keep" && wordingDecision(wording, edit)),
     });
-  const mayKeep = card.actions.includes("keep") && (!editable || !!wording.trim());
+  const mayKeep = card.actions.includes("keep") && (!editable || !!term.trim());
   const why = keepRefused(card.keep_refused);
+  const definition = entry.term?.definition ?? (card.term ? undefined : card.text);
   const { author } = card;
   return (
     <ListDetailPane
@@ -214,21 +235,26 @@ export function TermDetail({
           actions={[
             {
               id: "review-keep",
-              label: t("Keep", "answer a suggestion"),
+              label: card.suggests
+                ? t("Suggest", "answer a suggestion")
+                : t("Keep", "answer a suggestion"),
               role: "confirm",
               shortcut: "a",
               disabled: !mayKeep,
               title: why,
               onAct: () => send("keep"),
             },
-            {
-              id: "review-reject",
-              label: card.translation ? t("Reject") : t("Not a term"),
-              role: "refuse",
-              shortcut: "r",
-              disabled: !card.actions.includes("reject"),
-              onAct: () => send("reject"),
-            },
+            ...(card.actions.includes("reject")
+              ? [
+                  {
+                    id: "review-reject",
+                    label: card.translation ? t("Reject") : t("Not a term"),
+                    role: "refuse",
+                    shortcut: "r",
+                    onAct: () => send("reject"),
+                  } satisfies DecisionAction,
+                ]
+              : []),
             later,
           ]}
         />
@@ -242,22 +268,46 @@ export function TermDetail({
         <div className="flex max-w-md flex-col gap-1.5">
           <Input
             aria-label={t("Wording to keep")}
-            value={wording}
+            value={term}
             translate="no"
-            onChange={(e) => setTyped({ revision: card.revision, text: e.target.value })}
+            onChange={(e) => setEdit({ ...edit, text: e.target.value })}
             onKeyDown={(e) => {
               if (isSubmitKey(e) && !decide.isPending && mayKeep) send("keep");
             }}
-            {...directionAttrs(card.translation?.locale ?? "")}
+            {...directionAttrs(translation?.locale ?? "")}
           />
-          <HiddenIn text={wording} />
+          <HiddenIn text={term} />
+        </div>
+      )}
+      {editable && translation && (
+        <div className="flex flex-col gap-1.5">
+          <TermForms
+            forms={forms}
+            locale={translation.locale}
+            onChange={(next) => setEdit({ text: term, forms: next })}
+          />
+          <HiddenIn text={forms.join(", ")} />
         </div>
       )}
       <Facts>
-        {entry.term?.definition && <Fact name="Definition">{shown(entry.term.definition)}</Fact>}
-        {card.translation && (
+        {translation?.suggested?.length ? (
+          <Fact name="Suggested">
+            <TermSuggestions
+              suggested={translation.suggested}
+              locale={translation.locale}
+              onUse={editable ? (s) => setEdit({ text: s.text, forms: s.forms ?? [] }) : undefined}
+            />
+          </Fact>
+        ) : null}
+        {!editable && forms.length > 0 && (
+          <Fact name={t("Forms", "of a term")}>
+            <span translate="no">{forms.map(shown).join(", ")}</span>
+          </Fact>
+        )}
+        {definition && <Fact name="Definition">{shown(definition)}</Fact>}
+        {translation && (
           <Fact name="Language">
-            <LanguageName locale={card.translation.locale} />
+            <LanguageName locale={translation.locale} />
           </Fact>
         )}
         <Fact name="Proposed by">
