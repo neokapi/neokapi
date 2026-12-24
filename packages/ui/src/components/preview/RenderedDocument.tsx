@@ -361,11 +361,7 @@ function placeholderElement(
   // kind. A synthesized identifier or native data is never shown.
   const word = humanCodeName(seg.equiv) ?? CODE_KIND_WORDS[codeKind(seg.type)];
   return (
-    <span
-      key={key}
-      className="rounded bg-amber-500/15 px-1 text-amber-700 dark:text-amber-400"
-      title={word}
-    >
+    <span key={key} className="rounded bg-amber-500/15 px-1" title={word}>
       {word}
     </span>
   );
