@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 
 	"github.com/neokapi/neokapi/core/model"
+	coreprofile "github.com/neokapi/neokapi/core/profile"
 )
 
 // ReaderFileDTO is one content file as the Reader draws it.
@@ -100,13 +101,15 @@ type ReaderRuleDTO struct {
 	Rule string `json:"rule"`
 	// Status is "established", "suggested" or "contested".
 	Status string `json:"status"`
-	// From is where the rule is held: terms, a pack, the workspace, or the
-	// voice profile.
+	// From is where the rule is held: terms, a pack or the workspace.
 	From string `json:"from,omitempty"`
 	// By is who recorded the rule and At when, RFC 3339, when the answer
 	// carries them.
 	By string `json:"by,omitempty"`
 	At string `json:"at,omitempty"`
+	// Voice is what the voice asks for, on the "tone" rule alone. Rule is one
+	// line of it.
+	Voice *coreprofile.VoiceBrief `json:"voice,omitempty"`
 }
 
 // ReaderRefusalDTO is one fix the change service refused.

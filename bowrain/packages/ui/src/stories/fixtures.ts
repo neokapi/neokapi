@@ -5,7 +5,7 @@
  * the most common scenario in the translation editor.
  */
 
-import type { ReviewPoint } from "@neokapi/contract-types";
+import type { BlockRead, ReviewPoint } from "@neokapi/contract-types";
 import type { Run } from "@neokapi/kapi-format";
 import type {
   ReviewContext,
@@ -151,6 +151,30 @@ export const sampleBlocks: BlockInfo[] = [
   },
 ];
 
+/** A text in the languages it is written in, as POST …/changes/read answers it. */
+export const sampleText: BlockRead = {
+  ref: { doc: "messages.json", block: "u-1" },
+  rev: "r:1",
+  text: "Welcome to Neokapi",
+  editions: {
+    "de-DE": { rev: "r:2", text: "Willkommen bei Neokapi", status: "established", stale: false },
+    "de-DE;tone=formal": {
+      rev: "r:3",
+      text: "Wir hei\u00dfen Sie bei Neokapi willkommen",
+      status: "draft",
+      stale: false,
+    },
+    "fr-FR": { rev: "r:4", text: "Bienvenue sur Neokapi", status: "translated", stale: false },
+    "ja-JP": {
+      rev: "r:5",
+      text: "Neokapi\u3078\u3088\u3046\u3053\u305d",
+      status: "draft",
+      stale: true,
+    },
+  },
+  ops: ["set_content"],
+};
+
 // ---------------------------------------------------------------------------
 // Project fixture
 // ---------------------------------------------------------------------------
@@ -287,7 +311,7 @@ export const sampleBlockHistory: BlockHistoryEntry[] = [
     seq: 3,
     changeType: "target_modified",
     text: "Bienvenue sur Neokapi",
-    codedText: "Bienvenue sur Neokapi",
+    codedText: '[{"text":"Bienvenue sur Neokapi"}]',
     author: "translator@example.com",
     actorRole: "member",
     origin: "human",
@@ -297,7 +321,7 @@ export const sampleBlockHistory: BlockHistoryEntry[] = [
     seq: 2,
     changeType: "target_modified",
     text: "Bienvenue chez Neokapi",
-    codedText: "Bienvenue chez Neokapi",
+    codedText: '[{"text":"Bienvenue chez Neokapi"}]',
     author: "translate",
     origin: "ai",
     timestamp: "2026-02-21T09:00:00Z",
@@ -306,7 +330,7 @@ export const sampleBlockHistory: BlockHistoryEntry[] = [
     seq: 1,
     changeType: "target_added",
     text: "Bienvenue \u00e0 Neokapi",
-    codedText: "Bienvenue \u00e0 Neokapi",
+    codedText: '[{"text":"Bienvenue \u00e0 Neokapi"}]',
     author: "pseudo-translate",
     origin: "mt",
     timestamp: "2026-02-20T08:00:00Z",

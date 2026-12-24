@@ -4,7 +4,6 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type {
-  ChangeRef,
   ChangeResult,
   ChangeSet,
   CodeRead,
@@ -34,8 +33,9 @@ import type { Run } from "@neokapi/kapi-format";
 import { Button, ErrorNotice, formatLocale } from "@neokapi/ui-primitives";
 import {
   FixSaid,
+  type CanGoOn,
+  type FitsText,
   type FixOutcome,
-  type NextText,
   type PlaceParts,
   type PlaceText,
 } from "@neokapi/ui-primitives/passage";
@@ -97,7 +97,7 @@ interface Request {
 
 export interface DocumentText {
   /** What stands at the place: the editor, or what the reader can do. */
-  renderPlace: (at: PlaceText, next: NextText) => PlaceParts;
+  renderPlace: (at: PlaceText, canGoOn: CanGoOn) => PlaceParts;
   /** The reader has written something that is not saved. */
   unsaved: boolean;
   /** Says beside the editor that its text is not saved, for a page that stays there. */
@@ -129,9 +129,9 @@ export function useDocumentText(port: DocumentTextPort, place: string): Document
   // How often the page was told to stay, since the words were last saved.
   const [held, setHeld] = useState(0);
   const hold = () => setHeld((n) => n + 1);
-  // The text to go on to once the words are saved, and the one to go to now.
-  const afterSave = useRef<ChangeRef>(undefined);
-  const [goOn, setGoOn] = useState<ChangeRef>();
+  // What to go on to once the words are saved, and what to go on to now.
+  const afterSave = useRef<FitsText>(undefined);
+  const [goOn, setGoOn] = useState<FitsText>();
   const [said, setSaid] = useState<ReactNode>();
   const [failure, setFailure] = useState<Failure>();
   // The reader can be at another text by the time a draft is there, so what came
@@ -184,7 +184,7 @@ export function useDocumentText(port: DocumentTextPort, place: string): Document
             ? undefined
             : { at, how: "write", saved: { text: mine, codes: content.codes } },
         );
-        setGoOn(afterSave.current);
+        setGoOn(() => afterSave.current);
       },
       onKept: close,
       onRefused: (error) => setFailure({ title: t("The change was not saved"), error }),
@@ -241,7 +241,7 @@ export function useDocumentText(port: DocumentTextPort, place: string): Document
       afterSave.current = undefined;
       await send(at, [{ runs: toChangeRuns(runs) }]);
     },
-    renderPlace: (at, next) => {
+    renderPlace: (at, canGoOn) => {
       if (at.unit.fixed) return {};
       const open = writing && sameText(writing.at, at) ? writing : undefined;
       // The page has read the text again, with the saved wording in it.
@@ -257,6 +257,7 @@ export function useDocumentText(port: DocumentTextPort, place: string): Document
         (() => {
           setSaid(undefined);
           setFailure(undefined);
+          setGoOn(undefined);
           clear();
           setWriting({ at, how: rights.edit! });
         });
@@ -272,10 +273,7 @@ export function useDocumentText(port: DocumentTextPort, place: string): Document
         />
       );
       if (open && !open.saved) {
-        const after =
-          open.how === "write"
-            ? next((to) => !to.unit.fixed && port.rights(to).edit === "write")?.ref
-            : undefined;
+        const next: FitsText = (to) => !to.unit.fixed && port.rights(to).edit === "write";
         return {
           ...(goOn && { goOn }),
           editor: (
@@ -296,14 +294,16 @@ export function useDocumentText(port: DocumentTextPort, place: string): Document
                 await (open.how === "suggest" ? suggest(open.at, edits) : send(open.at, edits));
               }}
               onNext={
-                after &&
-                (async (edits) => {
-                  afterSave.current = after;
-                  if (edits.length > 0) await send(open.at, edits);
-                  else setGoOn(after);
-                })
+                open.how === "write" && canGoOn(next)
+                  ? async (edits) => {
+                      afterSave.current = next;
+                      if (edits.length > 0) await send(open.at, edits);
+                      else setGoOn(() => next);
+                    }
+                  : undefined
               }
               onCancel={() => {
+                setGoOn(undefined);
                 clear();
                 close();
                 setFailure(undefined);

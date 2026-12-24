@@ -17,7 +17,7 @@ import type {
   RulesDecideView,
   ScreenMember,
 } from "@neokapi/project-screens";
-import type { Passage, PassageRequest } from "@neokapi/contract-types";
+import type { Passage, PassageRequest, ReadPage, ReadRequest } from "@neokapi/contract-types";
 import type {
   User,
   Workspace,
@@ -1787,6 +1787,16 @@ export interface ApiAdapter {
     request: PassageRequest,
     stream?: string,
   ): Promise<Passage>;
+  /**
+   * Read texts of a document in every language they are written in
+   * (POST /:ws/projects/:id/streams/:stream/changes/read).
+   */
+  readTexts(
+    workspaceSlug: string,
+    projectId: string,
+    request: ReadRequest,
+    stream?: string,
+  ): Promise<ReadPage>;
   /**
    * A page of a project's documents, with where each one's translations stand
    * (POST /:ws/projects/:id/streams/:stream/documents/read).

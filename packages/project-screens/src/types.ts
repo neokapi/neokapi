@@ -61,13 +61,33 @@ export interface ReaderFinding {
 export interface ReaderRule {
   /** tone, name, word, keep or note. */
   kind: string;
+  /** The rule as one line. */
   rule: string;
   status: string;
-  /** Where the rule is held: terms, a pack, the workspace, the voice profile. */
+  /** Where the rule is held: terms, a pack, the workspace. */
   from?: string;
   /** Who recorded the rule, and when (RFC 3339), when the answer carries them. */
   by?: string;
   at?: string;
+  /** What the voice asks for, on the tone rule alone. */
+  voice?: VoiceBrief;
+}
+
+/** A voice in the parts a writer reads (core/profile VoiceBrief). A part it does not set is absent. */
+export interface VoiceBrief {
+  name: string;
+  /** What the voice is for. */
+  about?: string;
+  /** Its tone and style as one sentence. */
+  manner?: string;
+  guidelines?: string;
+  avoid?: string[];
+  requires?: string[];
+  /** The limits of code comments. */
+  comments?: string;
+  examples?: { before: string; after: string }[];
+  /** The rules it shares with other voices. */
+  constraints?: string[];
 }
 
 /** One fix the change service refused, with its reason. */

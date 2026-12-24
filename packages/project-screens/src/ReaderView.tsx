@@ -31,6 +31,7 @@ import {
 } from "@neokapi/ui-primitives";
 import { t } from "@neokapi/i18n-react/runtime";
 import { opens, type ScreenNavigation } from "./port";
+import { RuleVoice } from "./RuleVoice";
 import type { ReaderBlock, ReaderFile, ReaderFinding, ReaderRefusal, ReaderRule } from "./types";
 
 export interface ReaderViewProps extends ScreenNavigation {
@@ -503,8 +504,11 @@ function RuleRow({ rule }: { rule: ReaderRule }) {
     >
       <KindMark kind={rule.kind} short />
       <div className="min-w-0 flex-1 space-y-0.5">
-        {/* A voice is several lines, some of them a list. */}
-        <div className="whitespace-pre-line text-sm">{rule.rule}</div>
+        {rule.voice ? (
+          <RuleVoice voice={rule.voice} line={rule.rule} />
+        ) : (
+          <div className="text-sm">{rule.rule}</div>
+        )}
         {(status || rule.from || rule.by || rule.at) && <RuleMeta rule={rule} status={status} />}
       </div>
     </li>

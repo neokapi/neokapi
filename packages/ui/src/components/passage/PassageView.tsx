@@ -106,15 +106,23 @@ export interface PlaceParts {
   actions?: React.ReactNode;
   /** Enter, pressed on the place. */
   onEnter?: () => void;
-  /** A text to go on to. The page makes it the place, and presses Enter there. */
-  goOn?: ChangeRef;
+  /**
+   * Goes on to the first text after the place that it fits: the page makes that
+   * text the place, and presses Enter there. It reads on in the document until
+   * there is one. Each function is followed once.
+   */
+  goOn?: FitsText;
 }
 
+/** Whether a text is one to go on to. */
+export type FitsText = (at: PlaceText) => boolean;
+
 /**
- * The first text after the place that `fits`, of those that are on the page.
- * None where the page has another place only when it is opened there.
+ * Whether the page can go on from the place to a text that `fits`: there is one
+ * after it, or the document goes on past what the page holds. Never where the
+ * page has another place only when it is opened there.
  */
-export type NextText = (fits: (at: PlaceText) => boolean) => PlaceText | undefined;
+export type CanGoOn = (fits: FitsText) => boolean;
 
 export interface PassageViewProps {
   /** The place in its document, as a checkout or a server answers it. */
@@ -162,7 +170,7 @@ export interface PassageViewProps {
    */
   fixes?: PassageFixes;
   /** What the reader can do with the text at the place, for a host that takes changes. */
-  renderPlace?: (at: PlaceText, next: NextText) => PlaceParts | undefined;
+  renderPlace?: (at: PlaceText, canGoOn: CanGoOn) => PlaceParts | undefined;
   /** Opens the thing a mark stands for, from its details. */
   onOpenMark?: (mark: PassageMark) => void;
   /** The display name of whoever made a mark, for a host that knows people. */
@@ -303,26 +311,36 @@ export function PassageView({
     goTo?.({ ...here, block: u.unit.ref.block });
   };
   const focused = shown.find((u) => u.focus);
-  const next: NextText = (fits) => {
-    if (!goTo || !focused) return undefined;
-    for (const u of shown.slice(shown.indexOf(focused) + 1)) {
-      const at = placeText(passage, u);
-      if (fits(at)) return at;
-    }
-    return undefined;
-  };
-  const parts = focused && renderPlace?.(placeText(passage, focused), next);
-  const goOn = parts?.goOn?.block;
+  const after = (fits: FitsText) =>
+    focused && shown.slice(shown.indexOf(focused) + 1).find((u) => fits(placeText(passage, u)));
+  const rest = onShowMore && passage.after;
+  const canGoOn: CanGoOn = (fits) => !!goTo && !!focused && (!!after(fits) || !!rest);
+  const parts = focused && renderPlace?.(placeText(passage, focused), canGoOn);
+  const goOn = goTo && parts?.goOn;
+  // How far the last request to go on has come: done, or waiting for what comes
+  // after the passage it read on from.
+  const going = React.useRef<{ on?: FitsText; from?: Passage; done?: boolean }>({});
+  const readingOn = !!loadingMore?.after;
   // A host that holds words back until they are saved lets go of them in an
   // effect of its own, and React cleans up every effect before it runs this one.
   React.useEffect(() => {
-    const to = goOn && shown.find((u) => u.unit.ref.block === goOn);
-    if (!to || to.focus) return;
-    entered.current = goOn;
-    choose(to);
-    // It goes there once, however often the page is drawn before it is there.
+    if (!goOn) return;
+    if (going.current.on !== goOn) going.current = { on: goOn };
+    const now = going.current;
+    if (now.done) return;
+    const to = after(goOn);
+    if (to) {
+      now.done = true;
+      entered.current = to.unit.ref.block;
+      choose(to);
+    } else if (!rest) {
+      now.done = true;
+    } else if (!readingOn && now.from !== passage) {
+      now.from = passage;
+      onShowMore("after", rest);
+    }
     // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, [goOn]);
+  }, [goOn, passage, readingOn]);
   React.useLayoutEffect(() => {
     if (entered.current === undefined) return;
     if (entered.current === passage.ref.block) parts?.onEnter?.();

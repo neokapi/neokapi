@@ -1364,6 +1364,8 @@ export interface BlockNote {
   author: string;
   text: string;
   createdAt: string;
+  /** The signed-in member may remove the note: they wrote it, or manage the project. */
+  removable?: boolean;
 }
 
 // ---------------------------------------------------------------------------

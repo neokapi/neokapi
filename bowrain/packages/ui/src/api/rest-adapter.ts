@@ -13,7 +13,7 @@ import {
   normalizeFeedEntry,
 } from "@neokapi/bowrain-client";
 import { CHANGE_RESULT_SCHEMA_ID } from "@neokapi/contract-types";
-import type { Passage, PassageRequest } from "@neokapi/contract-types";
+import type { Passage, PassageRequest, ReadPage, ReadRequest } from "@neokapi/contract-types";
 import type { ComponentSchema } from "@neokapi/ui-primitives";
 import type {
   KeptRule,
@@ -2033,6 +2033,18 @@ export class RestApiAdapter implements ApiAdapter {
   ): Promise<Passage> {
     return this.fetchJSON(
       `/api/v1/${workspaceSlug}/projects/${encodeURIComponent(projectId)}/streams/${this.ref(stream)}/passages/read`,
+      { method: "POST", body: JSON.stringify(request) },
+    );
+  }
+
+  async readTexts(
+    workspaceSlug: string,
+    projectId: string,
+    request: ReadRequest,
+    stream?: string,
+  ): Promise<ReadPage> {
+    return this.fetchJSON(
+      `/api/v1/${workspaceSlug}/projects/${encodeURIComponent(projectId)}/streams/${this.ref(stream)}/changes/read`,
       { method: "POST", body: JSON.stringify(request) },
     );
   }

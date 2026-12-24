@@ -39,7 +39,9 @@ export function TermRuleChip({ rule, index }: { rule: TermRule; index?: number }
   const bite = warnsOnly(rule) ? t("warns only") : t("blocks approval");
   const label = rule.do_not_translate ? `${t("do not translate")} · ${bite}` : bite;
   return (
-    <SimpleTooltip content={rule.note ? `${label} · ${rule.note}` : label}>
+    <SimpleTooltip
+      content={<span data-sensitive="">{rule.note ? `${label} · ${rule.note}` : label}</span>}
+    >
       <span
         className="inline-flex items-center gap-1 rounded border border-border bg-muted/40 px-1 py-px font-mono text-[10px] text-foreground"
         data-slot="review-point-term"
