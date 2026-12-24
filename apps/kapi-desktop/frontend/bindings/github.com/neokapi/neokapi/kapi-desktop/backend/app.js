@@ -2764,7 +2764,7 @@ export function RestoreStartHere() {
  * 
  * The provider is the SAME one the desktop flow runner resolves (shared
  * ai.provider/ai.model defaults + credential store); with none configured a
- * friendly error tells the user to configure one in Settings.
+ * friendly error tells the user to choose one in App settings.
  * @param {string} tabID
  * @param {string} locale
  * @param {string} file

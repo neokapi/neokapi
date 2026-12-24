@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { AppWindow } from "lucide-react";
 import { Button, EmptyState, LoadingSpinner, PageContainer } from "@neokapi/ui-primitives";
 import { t } from "@neokapi/i18n-react/runtime";
@@ -56,21 +56,25 @@ import { TermsPage } from "./TermsPage";
 import { VoicePage } from "./VoicePage";
 
 /**
- * Renders RunnerPage for a job selected from the feed (no runnerState).
- * Falls back to Home if there's no selected job to display.
+ * The run page on a job the feed holds: the one an address names, else the
+ * newest of the project. A project shows its last run this way when the person
+ * comes back to it from another project. Falls back to Home with no job.
  */
 function RunnerViewFallback({
   jobID,
   tabID,
   project,
   navigate,
+  onOpenReview,
 }: {
   jobID?: string;
   tabID: string;
   project: KapiProject;
   navigate: (view: string) => void;
+  onOpenReview: (scope?: ReviewScope) => void;
 }) {
   const { jobs } = useJobFeed();
+  // The feed holds the newest job first.
   const selectedJob = jobs.find((job) => job.tabID === tabID && (!jobID || job.id === jobID));
 
   useEffect(() => {
@@ -88,7 +92,10 @@ function RunnerViewFallback({
       jobID={selectedJob.id}
       converge={converge}
       flowName={selectedJob.flowName}
+      flow={project.flows?.[selectedJob.flowName]}
       project={project}
+      onOpenReview={onOpenReview}
+      onNavigate={navigate}
       onClose={() => navigate(converge ? "content:languages" : "settings:flows")}
     />
   );
@@ -157,23 +164,34 @@ interface ViewSwitchProps {
 
 /**
  * Count a page view under the page's name (analyticsRoute), which never holds a
- * project's name or a file's path.
+ * project's name or a file's path. `counted` is the last page counted, so the
+ * same page of another project is not counted again.
  */
-function usePageview(place: Place, page: string | undefined, all: boolean) {
+function usePageview(
+  counted: RefObject<string | undefined>,
+  place: Place,
+  page: string | undefined,
+  all: boolean,
+) {
   const route = page || all ? analyticsRoute(place, page, all) : undefined;
   useEffect(() => {
-    if (route) capturePageview(route);
-  }, [route]);
+    if (!route || counted.current === route) return;
+    counted.current = route;
+    capturePageview(route);
+  }, [counted, route]);
 }
 
 /** The page on view, in the frame of its place. */
 export function ViewSwitch(props: ViewSwitchProps) {
-  return props.allProjects || !props.activeTab ? (
-    <AllProjectsPage {...props} />
-  ) : (
-    <ProjectPage {...props} activeTab={props.activeTab} />
-  );
+  const counted = useRef<string | undefined>(undefined);
+  const { allProjects, activeTab } = props;
+  if (allProjects || !activeTab) return <AllProjectsPage {...props} counted={counted} />;
+  // Keyed by the project, so what a page holds (the run it started, the page
+  // Review opened on, where a document returns to) stays with its project.
+  return <ProjectPage key={activeTab.info.id} {...props} activeTab={activeTab} counted={counted} />;
 }
+
+type PageProps = ViewSwitchProps & { counted: RefObject<string | undefined> };
 
 /** A page with "All projects" picked: Home for all of them, or the app's settings. */
 function AllProjectsPage({
@@ -196,11 +214,12 @@ function AllProjectsPage({
   onCreateSampleProject,
   onOpenPath,
   openScreen,
-}: ViewSwitchProps) {
+  counted,
+}: PageProps) {
   const address = addressOf(effectiveView);
   const { place } = address;
   const page = pageOf(address, null);
-  usePageview(place, page, true);
+  usePageview(counted, place, page, true);
 
   // Home until two projects are registered: the ways in, and nothing to compare.
   if (place === "home" && page === "overview" && openScreen) {
@@ -273,7 +292,8 @@ function ProjectPage({
   navigate,
   updateTab,
   onResetSample,
-}: ViewSwitchProps & { activeTab: TabState }) {
+  counted,
+}: PageProps & { activeTab: TabState }) {
   // State for the runner view — set when the user clicks Run on a flow. runId is
   // a fresh token per Run click so the runner auto-launches exactly once per
   // request (not once per mount): re-navigating to the runner remounts the page
@@ -318,7 +338,7 @@ function ProjectPage({
   const { place } = address;
   const reviewPage = useReviewPage(tabID, address, facts);
   const page = place === "review" ? reviewPage : pageOf(address, facts);
-  usePageview(place, page, false);
+  usePageview(counted, place, page, false);
 
   // A check finding names the rule that fired and the point it is scoped to,
   // and opens Explore standing there. The pin holds until the person leaves
@@ -545,6 +565,7 @@ function ProjectPage({
             tabID={tabID}
             project={history.project}
             navigate={navigate}
+            onOpenReview={handleOpenReview}
           />
         );
 

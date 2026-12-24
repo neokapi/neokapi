@@ -316,6 +316,23 @@ describe("a project's pages", () => {
     expect(api.markProjectContextDigestSeen).toHaveBeenCalledWith("t1");
   });
 
+  it("says why Activity is empty when the project's records cannot be read", async () => {
+    vi.mocked(api.projectContextDigest).mockRejectedValue(new Error("the workspace is locked"));
+    render(<App start="home:activity" />);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "This project's activity could not be read",
+    );
+    expect(screen.queryByText(/feed of/)).toBeNull();
+    expect(api.markProjectContextDigestSeen).not.toHaveBeenCalled();
+  });
+
+  it("says that nothing is recorded in a project the workspace does not hold yet", async () => {
+    vi.mocked(api.projectContextDigest).mockResolvedValue({ ...CONTEXT_DIGEST, project: "" });
+    render(<App start="home:activity" />);
+    expect(await screen.findByText("Nothing is recorded yet.")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("opens the atlas inside Explore, and a file's rules from its evidence", async () => {
     render(<App start="context:explore" />);
     await click("open the atlas");

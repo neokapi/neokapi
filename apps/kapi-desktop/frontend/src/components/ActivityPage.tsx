@@ -7,7 +7,7 @@
 import { useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { t } from "@neokapi/i18n-react/runtime";
-import { LoadingSpinner, PageHeader } from "@neokapi/ui-primitives";
+import { ErrorNotice, LoadingSpinner, PageHeader } from "@neokapi/ui-primitives";
 import { api } from "../hooks/useApi";
 import { qk } from "../lib/queryKeys";
 import { ContextFeedPanel } from "./ContextFeedPanel";
@@ -57,6 +57,17 @@ function ProjectActivity({ tabID, defaultSelected }: { tabID: string; defaultSel
       void qc.invalidateQueries({ queryKey: qk.workspaceProjects() });
     });
   }, [key, tabID, qc]);
-  if (!key) return digest.isLoading ? <LoadingSpinner /> : null;
-  return <ContextFeedPanel projectKey={key} defaultSelected={defaultSelected} />;
+  if (key) return <ContextFeedPanel projectKey={key} defaultSelected={defaultSelected} />;
+  if (digest.isError) {
+    return (
+      <ErrorNotice
+        className="px-6 py-4"
+        error={digest.error}
+        title="This project's activity could not be read"
+        detailsLabel={t("Details")}
+      />
+    );
+  }
+  if (digest.isPending) return <LoadingSpinner />;
+  return <p className="px-6 py-4 text-sm text-muted-foreground">Nothing is recorded yet.</p>;
 }

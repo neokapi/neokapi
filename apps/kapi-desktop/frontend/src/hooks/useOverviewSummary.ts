@@ -34,7 +34,6 @@ export function useOverviewSummary(
     queryKey: key,
     queryFn: () => api.overviewSummary(tabID),
     enabled: enabled && !given,
-    placeholderData: (previous) => previous,
   });
   useInvalidateOnEvent(["project:extracted", "project-files-changed", "workspace:changed"], [key]);
 
