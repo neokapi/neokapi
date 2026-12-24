@@ -1546,19 +1546,17 @@ func (r *FileRunner) RunStream(ctx context.Context, flowName string, tools []too
 		return err
 	}
 
-	// A writer that needs the original bytes (OpenXML/AsciiDoc) is not a
-	// StreamingReader's writer, so it only co-occurs with the buffered path;
-	// materialise the source once and share it with the reader.
+	// A writer that rebuilds its document from the original (OpenXML, ODF, EPUB,
+	// AsciiDoc) gets it as bytes, one that could open a path included: a stream
+	// has none. The source is then held whole and shared with the reader.
 	var preReadContent []byte
 	if _, ok := writer.(format.OriginalContentSetter); ok {
-		if _, isSP := writer.(format.SourcePathSetter); !isSP {
-			content, rerr := io.ReadAll(safeio.DefaultBudget().Reader(in))
-			if rerr != nil {
-				reader.Close()
-				return fmt.Errorf("read %q: %w", srcURI, rerr)
-			}
-			preReadContent = content
+		content, rerr := io.ReadAll(safeio.DefaultBudget().Reader(in))
+		if rerr != nil {
+			reader.Close()
+			return fmt.Errorf("read %q: %w", srcURI, rerr)
 		}
+		preReadContent = content
 	}
 
 	// Same format in and out (a container round-trips each entry), so wire a
