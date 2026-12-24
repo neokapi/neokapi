@@ -1,0 +1,120 @@
+package store
+
+import (
+	"context"
+
+	"github.com/neokapi/neokapi/core/model"
+)
+
+// BlockVersion is one version of a block, by the hashes a sync compares: its
+// source text, its place and properties, the revision of its source with the
+// inline codes, and whether it is translatable.
+type BlockVersion struct {
+	ContentHash    string
+	ContextHash    string
+	SourceRevision string
+	Translatable   bool
+}
+
+// RecordHash is the version's transfer hash, as venue.RecordHash takes it of
+// the block.
+func (v BlockVersion) RecordHash() string {
+	return model.ComputeRecordHash(v.ContentHash, v.ContextHash, v.SourceRevision, v.Translatable)
+}
+
+// HeldSource is what a stream holds of one block, as a push compares it with
+// the version the push's file holds.
+//
+// Three versions decide what the push does to the block's source: the one the
+// file sends, the one the stream stores, and Pushed, the one the file held in
+// the push before. A person who changed the source on the server made the
+// stored one differ from Pushed; a person who changed the file made the sent
+// one differ from it.
+type HeldSource struct {
+	BlockHashRow
+	// Conflict is the id of the block's open conflict, or empty.
+	Conflict string
+	// ParentRevision is, on an overlay, the source revision of the same block
+	// on the stream it lies over. It is empty on any other stream, and for a
+	// block that stream does not hold.
+	ParentRevision string
+}
+
+// PushedVersion is the version of one block its file holds after a push.
+type PushedVersion struct {
+	// BlockID is the row's id.
+	BlockID string
+	// Stored says the file holds the version the stream stores now, and
+	// leaves the two fields below unread.
+	Stored bool
+	// ContentHash and SourceRevision are the file's own source, where the
+	// stream keeps another. The rest of a version (its name, type,
+	// properties and translatability) is always the file's, so the row's own
+	// is recorded for it.
+	ContentHash, SourceRevision string
+	// Gone says the file no longer holds the block.
+	Gone bool
+}
+
+// The fields a conflict can be about.
+const (
+	// ConflictSource is a source text that changed on the server and in the
+	// file to two different texts.
+	ConflictSource = "source"
+	// ConflictRemoved is a block its file no longer holds, whose source was
+	// changed on the server since the file last held it.
+	ConflictRemoved = "removed"
+)
+
+// PushConflict is a conflict a push leaves on one block. The block keeps the
+// source the stream holds.
+type PushConflict struct {
+	ID      string
+	BlockID string
+	// Field is ConflictSource or ConflictRemoved.
+	Field string
+	// ServerRevision is the revision of the source the stream keeps.
+	ServerRevision string
+	// PushedRevision, PushedContentHash and PushedSource are the source the
+	// file holds, empty for ConflictRemoved.
+	PushedRevision    string
+	PushedContentHash string
+	PushedSource      []model.Run
+}
+
+// AnsweredConflict names a clash a person already settled for the server: the
+// stream's source at ServerRevision, against a file's at PushedRevision.
+type AnsweredConflict struct {
+	BlockID, ServerRevision, PushedRevision string
+}
+
+// PushMergeStore is the part of PushApplier that settles which source a push
+// leaves on each block it names. Each verb is one statement, whatever the
+// number of blocks.
+type PushMergeStore interface {
+	// HeldSources reads what the stream holds of the blocks of the named
+	// items, with the version each block's file held in the last push.
+	HeldSources(ctx context.Context, projectID, stream string, items []string) ([]HeldSource, error)
+	// EditedOnServer reports which of the blocks hold a source a person or a
+	// tool wrote on the server: the last source change of the block is one
+	// the change service recorded, and no push came after it. It is asked
+	// for a block with no pushed version, and reads the change log and the
+	// audit log. A change neither log names reads as the file's own.
+	EditedOnServer(ctx context.Context, projectID, stream string, blockIDs []string) (map[string]bool, error)
+	// AnsweredConflicts returns the clashes on the blocks that a person
+	// settled for the server, so the same two texts are not asked about
+	// twice.
+	AnsweredConflicts(ctx context.Context, projectID, stream string, blockIDs []string) (map[AnsweredConflict]bool, error)
+	// RecordPushedVersions records the version of each block its file holds
+	// after this push. A block the stream does not hold is left out.
+	RecordPushedVersions(ctx context.Context, projectID, stream string, versions []PushedVersion) error
+	// OpenConflicts records the conflicts a push leaves. A block has one open
+	// conflict at a time, so one that is open already takes the new versions
+	// and keeps its id and its age. It returns, by block, the id of each
+	// conflict it wrote; one that names the same versions already is not
+	// written.
+	OpenConflicts(ctx context.Context, projectID, stream, pushedBy, pushID string, conflicts []PushConflict) (map[string]string, error)
+	// EndConflicts closes the open conflicts of the blocks because the two
+	// sides no longer differ.
+	EndConflicts(ctx context.Context, projectID, stream string, blockIDs []string) error
+}

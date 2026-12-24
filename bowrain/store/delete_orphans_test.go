@@ -21,11 +21,12 @@ type orphanFixture struct {
 	blockID   string
 }
 
-// seedOrphanFixture writes the fixture through the real writers: the content
-// store for the block, its target and its annotation (a note);
-// SourceProposalStore for the proposal; UpsertUnitDecisions for the ledger
-// row. overlays_ext is the one exception — its writer is the blockstore
-// session, which imports this package — so its row is inserted directly.
+// seedOrphanFixture writes the fixture through the real writers. The content
+// store writes the block, its target and its annotation (a note),
+// SourceProposalStore the proposal, and UpsertUnitDecisions the ledger row. A
+// push's transaction writes what the file holds and an open conflict.
+// overlays_ext is the one exception: its writer is the blockstore session,
+// which imports this package, so its row is inserted directly.
 func seedOrphanFixture(t *testing.T, s *PostgresStore, projectID, stream, itemName string) orphanFixture {
 	t.Helper()
 	ctx := t.Context()
@@ -60,6 +61,15 @@ func seedOrphanFixture(t *testing.T, s *PostgresStore, projectID, stream, itemNa
 	require.NoError(t, err)
 	require.NoError(t, s.RecordPreReview(ctx, projectID, stream, platstore.PreReview{
 		BlockID: blockID, Locale: "nb", Score: 70, Reviewer: "agent/claude-code", Revision: "r:0000",
+	}))
+	require.NoError(t, s.ApplyPush(ctx, func(tx platstore.PushApplier) error {
+		if err := tx.RecordPushedVersions(ctx, projectID, stream, []platstore.PushedVersion{{BlockID: blockID, Stored: true}}); err != nil {
+			return err
+		}
+		_, err := tx.OpenConflicts(ctx, projectID, stream, "reviewer", "push-1", []platstore.PushConflict{{
+			BlockID: blockID, Field: platstore.ConflictSource, ServerRevision: "r:0000", PushedRevision: "r:0001",
+		}})
+		return err
 	}))
 	_, err = s.db.ExecContext(ctx,
 		`INSERT INTO overlays_ext (project_id, stream, block_id, kind, payload)
@@ -140,8 +150,8 @@ func TestDeleteStream_LeavesNoOrphans(t *testing.T) {
 	assert.Equal(t, "Hello", got.Block.SourceText())
 
 	// A stream created again under the same name starts as its PARENT, which is
-	// what branching means — and inherits nothing from the dead one. main's item
-	// comes across; the branch's does not exist anywhere to come across from.
+	// what branching means, and inherits nothing from the dead one. main's item
+	// comes across. The branch's does not exist anywhere to come across from.
 	require.NoError(t, s.CreateStream(ctx, &platstore.Stream{ProjectID: p.ID, Name: "feature", Parent: "main"}))
 	assert.Zero(t, countRows(t, s, "blocks", `project_id=$1 AND stream=$2 AND item_name=$3`, p.ID, "feature", "branch.json"),
 		"the dead stream's content does not come back")

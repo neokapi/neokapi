@@ -71,12 +71,11 @@ func stagePush(
 			nil)
 
 		// The manifest's hash is a promise about the bytes, not just the name of
-		// a place to find them. blobverify.Read re-derives it: whatever the
-		// store returned is accepted only if it is in fact the content that was
-		// pushed, so a manifest cannot make the worker parse bytes that were
-		// never uploaded under that digest. Bytes that do not match are removed
-		// (only that object, never a correct copy written since), so the next
-		// push uploads the chunk again instead of failing on it every time.
+		// a place to find them. blobverify.Read re-derives it, so a manifest
+		// cannot make the worker parse bytes that were never uploaded under
+		// that digest. Bytes that do not match are removed (only that object,
+		// never a correct copy written since), so the next push uploads the
+		// chunk again instead of failing on it every time.
 		chunkData, err := blobverify.Read(ctx, deps.BlobStore, chunkKey(chunkRef.Hash))
 		if errors.Is(err, blobverify.ErrContentMismatch) {
 			markJobFailed(ctx, deps, job.ID,
@@ -273,9 +272,19 @@ func applyStagedPush(
 	// What the producer read of the rows its blocks replace is compared with
 	// what the venue holds now, on this transaction, under the stream's lock:
 	// a web edit made since the push was staged is seen here.
-	if err := checkStoredRows(ctx, tx, projectID, stream, staged); err != nil {
+	storedRows, err := checkStoredRows(ctx, tx, projectID, stream, staged)
+	if err != nil {
 		return nil, err
 	}
+
+	// Which source each block keeps when somebody changed it on the server
+	// since its file last pushed it. It is settled before the gate, so the
+	// gate judges the source the stream will hold.
+	merge, err := mergeSources(ctx, tx, projectID, stream, gov.source, staged, storedRows, declared)
+	if err != nil {
+		return nil, err
+	}
+	decisions, writes = merge.withoutReplaced(decisions, writes)
 
 	// The gate judges the push from what the venue holds now, on this
 	// transaction: every file has moved and returned, under the stream's lock.
@@ -362,11 +371,17 @@ func applyStagedPush(
 	// Removals land after every chunk's blocks, and inside the same
 	// transaction. A push is chunked, so no single chunk knows an item's whole
 	// content: pruning against one would delete everything the others carried.
-	pruned, err := pruneDeclaredItems(ctx, tx, deps, job, projectID, stream, declared.BlockKeys())
+	pruned, err := pruneDeclaredItems(ctx, tx, deps, job, projectID, stream, merge.pruneKeys(declared.BlockKeys()))
 	if err != nil {
 		return nil, err
 	}
 	out.Pruned = pruned
+
+	// What each file holds now, and the conflicts a person decides, once the
+	// blocks have the rows they are recorded against.
+	if out.Merges, err = merge.record(ctx, tx, projectID, stream, gov.actor, job.PushID); err != nil {
+		return nil, err
+	}
 
 	// Document order, from the same declaration, for the same reason: a push
 	// carries only the blocks that changed, so its chunks say nothing about
@@ -505,6 +520,9 @@ type pushOutcome struct {
 	// Writes is how many edition writes described a translation the venue
 	// holds a block for.
 	Writes int
+	// Merges is what the push left of the sources somebody changed on the
+	// server, nil when it met none.
+	Merges *venue.PushMerges
 
 	// Governance is what the platform's review gate did not accept: the
 	// verdicts this push carried that the pusher was not entitled to make.
@@ -696,8 +714,9 @@ func syncBlockKey(sb *pb.SyncBlock) string {
 // expected hash is not the row's (checkExpectedHashes), and gives each block
 // the stored properties the push does not declare (keepUndeclaredProperties)
 // and the marks the venue recorded on its row (store.KeepRecordedMarks).
-// A block of no item names its row by id alone.
-func checkStoredRows(ctx context.Context, tx store.PushApplier, projectID, stream string, staged []stagedGroup) error {
+// A block of no item names its row by id alone. It returns the rows it read,
+// by item.
+func checkStoredRows(ctx context.Context, tx store.PushApplier, projectID, stream string, staged []stagedGroup) (map[string][]*venue.StoredBlock, error) {
 	held := map[string][]*venue.StoredBlock{}
 	for _, g := range staged {
 		if g.ItemName == "" && len(g.Blocks) == 0 {
@@ -715,19 +734,19 @@ func checkStoredRows(ctx context.Context, tx store.PushApplier, projectID, strea
 			}
 			var err error
 			if rows, err = tx.GetBlocks(ctx, q); err != nil {
-				return fmt.Errorf("read the stored rows of %q: %w", g.ItemName, err)
+				return nil, fmt.Errorf("read the stored rows of %q: %w", g.ItemName, err)
 			}
 			held[g.ItemName] = rows
 		}
 		if err := checkExpectedHashes(g, rows); err != nil {
-			return err
+			return nil, err
 		}
 		if g.ItemName != "" {
 			keepUndeclaredProperties(rows, g.Blocks, g.declared)
 		}
 		store.KeepRecordedMarks(rows, g.Blocks)
 	}
-	return nil
+	return held, nil
 }
 
 // checkExpectedHashes refuses the push when a block names a hash the venue no

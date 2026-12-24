@@ -2161,14 +2161,15 @@ func (s *PostgresStore) CountItemBlocks(ctx context.Context, projectID, stream s
 	return out, legacy.Err()
 }
 
-// ListBlockHashes reads the stream's identity and hash columns in one query.
+// ListBlockHashes reads the stream's identity and hash columns in one query,
+// with the version each block's file last pushed.
 func (s *PostgresStore) ListBlockHashes(ctx context.Context, projectID, stream string) ([]platstore.BlockHashRow, error) {
 	defer observe.StartSpan(ctx, "db.query", "store.ListBlockHashes")()
 	stream = storeutil.DefaultStream(stream)
 
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT b.item_name, b.id, b.source_id, b.content_hash, b.context_hash, b.source_revision, b.translatable
-		 FROM blocks b WHERE b.project_id = $1 AND b.stream = $2
+		`SELECT b.item_name, b.id, b.source_id, b.content_hash, b.context_hash, b.source_revision, b.translatable, `+pushedColumns+`
+		 FROM blocks b`+pushedJoin+` WHERE b.project_id = $1 AND b.stream = $2
 		 ORDER BY b.item_name, `+BlockIDOrder, projectID, stream)
 	if err != nil {
 		return nil, fmt.Errorf("list block hashes: %w", err)
@@ -2177,9 +2178,11 @@ func (s *PostgresStore) ListBlockHashes(ctx context.Context, projectID, stream s
 	var out []platstore.BlockHashRow
 	for rows.Next() {
 		var r platstore.BlockHashRow
-		if err := rows.Scan(&r.ItemName, &r.ID, &r.SourceID, &r.ContentHash, &r.ContextHash, &r.SourceRevision, &r.Translatable); err != nil {
+		var p pushedScan
+		if err := rows.Scan(append([]any{&r.ItemName, &r.ID, &r.SourceID, &r.ContentHash, &r.ContextHash, &r.SourceRevision, &r.Translatable}, p.into()...)...); err != nil {
 			return nil, fmt.Errorf("scan block hash: %w", err)
 		}
+		p.set(&r)
 		out = append(out, r)
 	}
 	return out, rows.Err()

@@ -13,6 +13,13 @@ import (
 // still blocked. Pruning the oldest rows truncates the verifiable window;
 // VerifyChain anchors on the oldest retained row so the remaining window still
 // verifies.
+//
+// A push reads this log once for each block that has no pushed_blocks row
+// (store.PushApplier.EditedOnServer): the content.changed record is what says
+// a person changed the source on the server. Pruned before that push, the
+// change reads as the file's own and the push replaces it. A retention shorter
+// than the time since a project's last push therefore waits until each stream
+// was pushed once under version 112 of the content store.
 func (a *AuditLogger) PruneOlderThan(ctx context.Context, maxAge time.Duration) (int64, error) {
 	cutoff := time.Now().Add(-maxAge)
 
