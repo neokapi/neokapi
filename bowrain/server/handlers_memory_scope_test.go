@@ -82,7 +82,7 @@ func TestMemoryReads_NeedViewPermission(t *testing.T) {
 		ProjectID: "p-mem", DeniedPerms: platauth.PermViewContent,
 	}))
 	rec := memoryReq(t, s, http.MethodGet, memoryList+"&project_id=p-mem", ownerToken, "")
-	assert.Equal(t, http.StatusForbidden, rec.Code)
+	assert.Equal(t, http.StatusNotFound, rec.Code)
 	assertOnlyRefusal(t, rec.Body.Bytes(), entry.ID)
 	assert.Equal(t, http.StatusOK, do(t, s, http.MethodGet, memoryList, ownerToken, ""))
 }

@@ -109,9 +109,9 @@ func TestConcepts_ListProjectParameterIsChecked(t *testing.T) {
 		query string
 		want  int
 	}{
-		{"?project=p-hidden", http.StatusForbidden},
+		{"?project=p-hidden", http.StatusNotFound},
 		{"?project=p-far", http.StatusNotFound},
-		{"?project_id=p-hidden&stream=feature", http.StatusForbidden},
+		{"?project_id=p-hidden&stream=feature", http.StatusNotFound},
 		{"?project_id=p-far&stream=feature", http.StatusNotFound},
 		{"?project=p-open", http.StatusOK},
 	} {
