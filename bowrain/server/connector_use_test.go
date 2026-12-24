@@ -153,42 +153,29 @@ func (e *connectorEnv) mcp(t *testing.T, who string) (*mcp.ClientSession, func()
 	}
 }
 
-// moves runs a fetch and a publish on every surface and returns whether each
-// was let through.
+// moves runs a fetch on every surface and returns whether each was let
+// through.
 func (e *connectorEnv) moves(t *testing.T, who, connector, project string) map[string]bool {
 	t.Helper()
 	out := map[string]bool{}
-	body := `{"project_id":"` + project + `"}`
-	for _, verb := range []string{"fetch", "publish"} {
-		code, answer := e.rest(t, who, http.MethodPost, "/connectors/"+connector+"/"+verb, body)
-		require.Contains(t, []int{http.StatusOK, http.StatusForbidden}, code, "%v", answer)
-		out["rest "+verb] = code == http.StatusOK
-	}
+	code, answer := e.rest(t, who, http.MethodPost, "/connectors/"+connector+"/fetch", `{"project_id":"`+project+`"}`)
+	require.Contains(t, []int{http.StatusOK, http.StatusForbidden}, code, "%v", answer)
+	out["rest"] = code == http.StatusOK
 
-	ctx := e.as(t.Context(), who)
-	_, pull := e.grpc.PullContent(ctx, &pb.PullContentRequest{ProjectId: project, ConnectorId: connector})
-	_, push := e.grpc.PushContent(ctx, &pb.PushContentRequest{ProjectId: project, ConnectorId: connector})
-	for name, err := range map[string]error{"grpc pull": pull, "grpc push": push} {
-		require.Contains(t, []codes.Code{codes.OK, codes.PermissionDenied}, status.Code(err), "%v", err)
-		out[name] = err == nil
-	}
+	_, err := e.grpc.PullContent(e.as(t.Context(), who), &pb.PullContentRequest{ProjectId: project, ConnectorId: connector})
+	require.Contains(t, []codes.Code{codes.OK, codes.PermissionDenied}, status.Code(err), "%v", err)
+	out["grpc"] = err == nil
 
 	session, done := e.mcp(t, who)
 	defer done()
-	for _, tool := range []string{"connector_pull", "connector_push"} {
-		out["mcp "+tool] = callTool(t, session, tool, map[string]any{
-			"workspace_id": e.wsID, "project_id": project, "connector_id": connector,
-		})
-	}
+	out["mcp"] = callTool(t, session, "connector_pull", map[string]any{
+		"workspace_id": e.wsID, "project_id": project, "connector_id": connector,
+	})
 	return out
 }
 
 func all(through bool) map[string]bool {
-	out := map[string]bool{}
-	for _, name := range []string{"rest fetch", "rest publish", "grpc pull", "grpc push", "mcp connector_pull", "mcp connector_push"} {
-		out[name] = through
-	}
-	return out
+	return map[string]bool{"rest": through, "grpc": through, "mcp": through}
 }
 
 // Using a connector that belongs to a project takes the permission on that
@@ -198,7 +185,6 @@ func TestConnectorUse_JudgesTheConnectorsOwnProject(t *testing.T) {
 
 	assert.Equal(t, all(false), env.moves(t, "admin", "bound", env.pid), "the connector's project is withheld")
 	assert.Zero(t, env.conn.fetches)
-	assert.Zero(t, env.conn.publishes)
 	blocks, err := env.srv.ContentStore.GetBlocks(t.Context(), platstore.BlockQuery{ProjectID: env.pid})
 	require.NoError(t, err)
 	assert.Len(t, blocks, 1, "only the seeded block")
@@ -247,14 +233,13 @@ func TestConnectorUse_RefusesAConfigItCannotRead(t *testing.T) {
 	_, err = db.ExecContext(ctx, `UPDATE connector_configs SET config = 'not json' WHERE id = 'sealed'`)
 	require.NoError(t, err)
 	require.Error(t, fetch(), "a config that does not parse")
-	code, _ := env.rest(t, "owner", http.MethodPost, "/connectors/sealed/publish", `{"project_id":"`+env.pid+`"}`)
+	code, _ := env.rest(t, "owner", http.MethodPost, "/connectors/sealed/fetch", `{"project_id":"`+env.pid+`"}`)
 	assert.Equal(t, http.StatusInternalServerError, code)
 	code, _ = env.rest(t, "owner", http.MethodPost, "/connectors/sealed/deliveries", `{}`)
 	assert.Equal(t, http.StatusInternalServerError, code)
 	code, _ = env.rest(t, "owner", http.MethodDelete, "/connectors/sealed", "")
 	assert.Equal(t, http.StatusInternalServerError, code, "its project is unknown")
 	assert.Equal(t, 1, env.conn.fetches)
-	assert.Zero(t, env.conn.publishes)
 }
 
 // Binding a connector or a GitHub repository to a project takes the caller's
@@ -379,11 +364,9 @@ func TestConnectorUse_RefusesACallerItDoesNotKnow(t *testing.T) {
 			require.ErrorIs(t, err, errConnectorProject, "%s, %s", name, connector)
 			_, err = svc.Fetch(ctx, env.wsID, connector, env.feeds, platconn.FetchOptions{})
 			require.ErrorIs(t, err, errConnectorProject, "%s, %s", name, connector)
-			require.ErrorIs(t, svc.Publish(ctx, env.wsID, connector, env.feeds, platconn.PublishOptions{}), errConnectorProject, "%s, %s", name, connector)
 		}
 	}
 	assert.Zero(t, env.conn.fetches)
-	assert.Zero(t, env.conn.publishes)
 
 	server := principal.WithContext(t.Context(), principal.SystemOf(env.feeds))
 	_, err := svc.Fetch(server, env.wsID, "bound", env.feeds, platconn.FetchOptions{})

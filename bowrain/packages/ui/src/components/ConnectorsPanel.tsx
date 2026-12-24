@@ -41,7 +41,6 @@ import {
   Plug,
   Plus,
   Trash2,
-  Upload,
 } from "./icons";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { useApi } from "../context/ApiContext";
@@ -132,7 +131,7 @@ const CONNECTOR_TYPES: ConnectorType[] = [
     type: "wordpress",
     label: "WordPress",
     category: "CMS",
-    description: "Read and write posts and pages on a WordPress site over its REST API.",
+    description: "Read the posts of a WordPress site over its REST API.",
     docsSlug: "wordpress",
     icon: <Globe className="size-4" />,
     fields: [
@@ -148,7 +147,12 @@ const CONNECTOR_TYPES: ConnectorType[] = [
         placeholder: "https://example.com",
         required: true,
       },
-      { key: "username", label: "Username", placeholder: "editor" },
+      {
+        key: "username",
+        label: "Username",
+        placeholder: "editor",
+        help: "Only for a site whose REST API asks for a sign-in.",
+      },
       {
         key: "password",
         label: "Application password",
@@ -161,7 +165,7 @@ const CONNECTOR_TYPES: ConnectorType[] = [
     type: "figma",
     label: "Figma",
     category: "Design",
-    description: "Pull text layers from a Figma file so copy can be translated in place.",
+    description: "Read the text layers of a Figma file.",
     docsSlug: "figma",
     icon: <Palette className="size-4" />,
     fields: [
@@ -191,7 +195,7 @@ const CONNECTOR_TYPES: ConnectorType[] = [
     type: "hubspot",
     label: "HubSpot",
     category: "Marketing",
-    description: "Connect HubSpot marketing content for translation.",
+    description: "Read the titles and meta descriptions of your HubSpot site pages.",
     docsSlug: "hubspot",
     icon: <Plug className="size-4" />,
     fields: [
@@ -296,7 +300,7 @@ export function ConnectorsPanel({
   // counts and pending pull/push each status line renders, at the same cost as
   // the cheap one. The "probe" leaf keeps the deep result out of the cache
   // entry the polling surfaces share, and the ["connector-status", ws] prefix
-  // the fetch/publish mutations invalidate covers both.
+  // the fetch mutation invalidates covers both.
   const statusesQuery = useQuery({
     queryKey: ["connector-status", workspaceSlug, "batch", connectorIds.join(","), "probe"],
     queryFn: () => fetchConnectorStatuses(api, workspaceSlug, connectorIds, { probe: true }),
@@ -410,9 +414,7 @@ function ConnectorRow({
   onRemove: () => void;
 }) {
   const api = useApi();
-  const { capture } = useAnalytics();
   const queryClient = useQueryClient();
-  const [publishConfirm, setPublishConfirm] = useState(false);
   const [browseOpen, setBrowseOpen] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -443,28 +445,7 @@ function ConnectorRow({
     onError: (e) => setActionError(errorMessage(e)),
   });
 
-  const publishMutation = useMutation({
-    mutationFn: () => api.publishConnector(workspaceSlug, connector.id, projectId),
-    onMutate: () => {
-      setFeedback(null);
-      setActionError(null);
-    },
-    onSuccess: () => {
-      setPublishConfirm(false);
-      setFeedback("Published this project's content.");
-      // The panel's status is one batch entry, not a per-connector one, so the
-      // invalidation has to reach the whole workspace prefix.
-      void queryClient.invalidateQueries({
-        queryKey: ["connector-status", workspaceSlug],
-      });
-    },
-    onError: (e) => {
-      setPublishConfirm(false);
-      setActionError(errorMessage(e));
-    },
-  });
-
-  const busy = fetchMutation.isPending || publishMutation.isPending;
+  const busy = fetchMutation.isPending;
 
   return (
     <Card className="p-4" data-testid={`connector-${connector.id}`}>
@@ -505,16 +486,6 @@ function ConnectorRow({
             Fetch now
           </Button>
           <Button
-            variant="outline"
-            size="sm"
-            disabled={busy}
-            onClick={() => setPublishConfirm(true)}
-            data-testid={`connector-publish-${connector.id}`}
-          >
-            <Upload className="size-4" />
-            Publish
-          </Button>
-          <Button
             variant="ghost"
             size="sm"
             disabled={busy}
@@ -538,21 +509,6 @@ function ConnectorRow({
           <span>{actionError}</span>
         </p>
       )}
-
-      <ConfirmDialog
-        open={publishConfirm}
-        onOpenChange={setPublishConfirm}
-        title="Publish to this connector?"
-        description={`Send this project's current content out to "${displayName}". This writes to the remote system and overwrites matching content there.`}
-        confirmLabel="Publish"
-        loading={publishMutation.isPending}
-        onConfirm={() => {
-          capture(AnalyticsEvents.connectorPublishClicked, {
-            connector_category: connector.category,
-          });
-          publishMutation.mutate();
-        }}
-      />
 
       <ContentBrowserSheet
         open={browseOpen}
@@ -803,9 +759,8 @@ function EmptyState({ onAdd, docsBaseUrl }: { onAdd: () => void; docsBaseUrl: st
         No connectors in the projects you can view
       </h2>
       <p className="text-muted-foreground max-w-md text-sm">
-        Connect a CMS, design tool, or marketing platform to fetch its content into this project and
-        publish translations back. Fetching and publishing are manual, and automations can react
-        once content is pushed.
+        Connect a website, a design file or a repository to fetch its content into this project. A
+        repository also gets the translations back, as a pull request.
       </p>
       <div className="mt-1 flex items-center gap-3">
         <Button onClick={onAdd} data-testid="add-connector-btn">

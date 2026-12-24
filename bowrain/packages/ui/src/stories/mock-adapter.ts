@@ -1913,7 +1913,6 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
       errors: [],
     }),
     fetchConnector: async () => ({ items_fetched: 0 }),
-    publishConnector: async () => ({ status: "ok" }),
     listConnectorContent: async () => [],
 
     // --- GitHub App ---------------------------------------------------------

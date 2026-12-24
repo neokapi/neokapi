@@ -83,7 +83,6 @@ const sidebars: SidebarsConfig = {
         "server/connectors/hubspot",
         "server/connectors/figma",
         "server/connectors/github",
-        "server/publish-on-brand",
         "server/content-delivery",
         "server/flows",
         "server/automation",

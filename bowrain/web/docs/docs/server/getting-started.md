@@ -92,8 +92,7 @@ or by upload:
    **Add Files** to browse. The server detects the format; the
    [format reference](https://neokapi.github.io/formats) lists what it reads.
 2. Or open **Connections** in **Settings**, with the project picked, and connect
-   the system that already stores the content, to import source and publish results
-   back.
+   the system that already stores the content.
 
 Files appear in the file list with a format icon, block count, word count and
 the collection they sit in.
@@ -121,11 +120,13 @@ checks and the voice bar in one action. Approving the last pending block starts
 the run that delivers the results. In **Content**, **Languages** shows the
 [ship state](/server/review#ship-states) of each language: what can go out today.
 
-## Publishing and exporting {#publishing-and-exporting}
+## Where the translations go {#where-the-translations-go}
 
-Click **Export** in the editor toolbar to download a file in its original
-format with its translations applied, or **Publish** on the project's
-connector to write approved results back to the system they came from.
+- A [connected repository](/server/connectors/github) gets them as a pull request.
+- In a [connected folder](/connect) that holds the original files, `kapi pull`
+  writes the translated ones.
+- A script or a build of your own reads them
+  [over the API or from a published bundle](/server/connectors#taking-translations-out).
 
 ## Inviting team members {#inviting-team-members}
 

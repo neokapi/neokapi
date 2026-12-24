@@ -17,12 +17,12 @@ It implements the storage side of the server protocol:
 
 ## Architecture {#architecture}
 
-The store sits between connectors, which pull and push external content, and the processing pipeline: flows, tools, content memory and terms. Versions record named snapshots of the store.
+The store sits between connectors, which fetch external content and deliver files to repositories, and the processing pipeline: flows, tools, content memory and terms. Versions record named snapshots of the store.
 
 <PipelineDiagram
   channelLabel=""
   stages={[
-    { label: "Connectors", sub: "fetch · publish", role: "io" },
+    { label: "Connectors", sub: "fetch · deliver", role: "io" },
     { label: "ContentStore", sub: "blocks · versions", role: "annotate" },
     { label: "Flows and tools", sub: "read and write blocks", role: "translate" },
   ]}

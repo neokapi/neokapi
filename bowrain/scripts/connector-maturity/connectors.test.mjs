@@ -11,7 +11,7 @@ const event = (name, action) => ({
 
 test("scores each operation from its own test outcome", () => {
   const [row] = connectorCapabilities(wordpress, [
-    event("TestWordPressPublish", "pass"),
+    event("TestConnectorsThatTakeFiles", "pass"),
     event("TestWordPressFetch", "skip"),
   ]);
   const states = Object.fromEntries(row.capabilities.map((c) => [c.id, c.status]));
@@ -19,8 +19,16 @@ test("scores each operation from its own test outcome", () => {
     registration: "declared",
     list: "unverified",
     fetch: "unverified",
-    publish: "verified",
+    publish: "unsupported",
   });
+});
+
+test("a passing operation test verifies the operation", () => {
+  const [row] = connectorCapabilities(wordpress, [
+    event("TestConnectorsThatTakeFiles", "pass"),
+    event("TestWordPressFetch", "pass"),
+  ]);
+  assert.equal(row.capabilities.find((c) => c.id === "fetch").status, "verified");
 });
 
 test("a missing or failing test invalidates the publication", () => {

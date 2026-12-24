@@ -243,9 +243,6 @@ func (r *recordingConnector) Fetch(ctx context.Context, _ platconn.FetchOptions)
 	r.record(r.id)
 	return nil, nil
 }
-func (r *recordingConnector) Publish(context.Context, []*platconn.ContentItem, platconn.PublishOptions) error {
-	return nil
-}
 func (r *recordingConnector) List(context.Context) ([]*platconn.ContentItem, error) { return nil, nil }
 func (r *recordingConnector) Status(context.Context) (*venueconn.SyncStatus, error) {
 	return &venueconn.SyncStatus{ConnectorID: r.id}, nil
@@ -287,11 +284,9 @@ func TestFetchPrefersPathIDOverBody(t *testing.T) {
 	// A project of another workspace is not found, and the connector is not
 	// asked.
 	fetched = nil
-	for _, handle := range []echo.HandlerFunc{s.HandleFetch, s.HandlePublish} {
-		c, rec = connCtx(t, http.MethodPost, `{"project_id":"p2"}`, wsID, "path-id")
-		require.Error(t, handle(c))
-		require.Equal(t, http.StatusNotFound, rec.Code, rec.Body.String())
-	}
+	c, rec = connCtx(t, http.MethodPost, `{"project_id":"p2"}`, wsID, "path-id")
+	require.Error(t, s.HandleFetch(c))
+	require.Equal(t, http.StatusNotFound, rec.Code, rec.Body.String())
 	require.Empty(t, fetched)
 }
 
@@ -309,9 +304,6 @@ func (l *listingConnector) Configure(map[string]string) error { return nil }
 func (l *listingConnector) Close() error                      { return nil }
 func (l *listingConnector) Fetch(context.Context, platconn.FetchOptions) ([]*platconn.ContentItem, error) {
 	return nil, nil
-}
-func (l *listingConnector) Publish(context.Context, []*platconn.ContentItem, platconn.PublishOptions) error {
-	return nil
 }
 func (l *listingConnector) List(context.Context) ([]*platconn.ContentItem, error) {
 	return l.items, nil

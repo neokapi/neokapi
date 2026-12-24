@@ -233,6 +233,7 @@ const config: Config = {
       {
         redirects: [
           { from: "/server/project-map", to: "/server/project-overview" },
+          { from: "/server/publish-on-brand", to: "/quickstart" },
           { from: "/architecture-decisions/index", to: "/developer/server" },
           { from: "/architecture-decisions/001-vision-and-modules", to: "/developer/server" },
           {

@@ -89,7 +89,7 @@ func TestGRPCTracing_UnaryNamesTheMethod(t *testing.T) {
 
 	interceptor := GRPCTracingUnaryInterceptor()
 	_, err := interceptor(context.Background(), nil,
-		&grpc.UnaryServerInfo{FullMethod: "/neokapi.v1.NeokapiService/PushContent"},
+		&grpc.UnaryServerInfo{FullMethod: "/neokapi.v1.NeokapiService/PullContent"},
 		func(ctx context.Context, _ any) (any, error) {
 			assert.NotNil(t, sentry.TransactionFromContext(ctx), "the handler runs inside the transaction")
 			return nil, nil
@@ -98,7 +98,7 @@ func TestGRPCTracing_UnaryNamesTheMethod(t *testing.T) {
 
 	txns := tr.transactions()
 	require.Len(t, txns, 1)
-	assert.Equal(t, "/neokapi.v1.NeokapiService/PushContent", txns[0].Transaction)
+	assert.Equal(t, "/neokapi.v1.NeokapiService/PullContent", txns[0].Transaction)
 	assert.Equal(t, "OK", txns[0].Tags["rpc.grpc.status_code"])
 }
 

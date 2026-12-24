@@ -72,13 +72,6 @@ func TestFigmaCategory(t *testing.T) {
 	assert.Equal(t, venueconn.CategoryDesign, c.Category())
 }
 
-func TestFigmaPublishIsReadOnly(t *testing.T) {
-	c, err := NewFigmaConnector(map[string]string{"file_key": "design", "token": "fixture"})
-	require.NoError(t, err)
-	err = c.Publish(t.Context(), nil, platconn.PublishOptions{})
-	require.ErrorContains(t, err, "read-only")
-}
-
 func TestFigmaFetch(t *testing.T) {
 	c, err := NewFigmaConnector(map[string]string{"file_key": "design", "token": "fixture"})
 	require.NoError(t, err)

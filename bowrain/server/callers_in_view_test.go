@@ -127,7 +127,7 @@ func TestCallers_FindConnectorsInView(t *testing.T) {
 	env := newThingsEnv(t)
 	env.shutOut(t)
 	session := mcpSession(t, env.srv, env.jwts["member"])
-	for _, tool := range []string{"connector_status", "connector_pull", "connector_push"} {
+	for _, tool := range []string{"connector_status", "connector_pull"} {
 		ask := func(id string) (string, bool) {
 			return said(t, session, tool, map[string]any{"workspace_id": env.wsID, "project_id": env.pid, "connector_id": id})
 		}

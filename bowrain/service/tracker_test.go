@@ -5,10 +5,7 @@ import (
 	"sync"
 	"testing"
 
-	venueconn "github.com/neokapi/neokapi/core/venue/connector"
-
 	"github.com/neokapi/neokapi/bowrain/analytics"
-	"github.com/neokapi/neokapi/bowrain/core/connector"
 	"github.com/neokapi/neokapi/core/flow"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/tool"
@@ -78,33 +75,4 @@ func TestFlowServiceExecuteFlow_TracksFlowRunCompleted(t *testing.T) {
 	assert.NotEmpty(t, ev.props["duration_bucket"])
 	assert.NotContains(t, ev.props, analytics.PropProjectID,
 		"empty project id must be omitted")
-}
-
-// TestConnectorServicePublish_TracksConnectorPublished proves Publish fires a
-// connector_published event carrying connector type, outcome, and bucketed
-// counts — and no content.
-func TestConnectorServicePublish_TracksConnectorPublished(t *testing.T) {
-	s := newTestStore(t)
-	reg := connector.NewRegistry()
-	reg.Register("test", venueconn.CategoryFile, func(config map[string]string) (connector.IntegrationConnector, error) {
-		return &testConnector{id: "conn-1"}, nil
-	})
-
-	svc := NewConnectorService(s, reg)
-	rec := &recordingTracker{}
-	svc.tracker = rec
-
-	_, err := svc.AddConnector("ws-pub", "test", nil)
-	require.NoError(t, err)
-
-	require.NoError(t, svc.Publish(context.Background(), "ws-pub", "conn-1", "proj-pub", connector.PublishOptions{}))
-
-	ev := rec.find(analytics.EventConnectorPublished)
-	require.NotNil(t, ev, "connector_published not captured")
-	assert.Equal(t, "ws-pub", ev.distinctID)
-	assert.Equal(t, "ws-pub", ev.props[analytics.PropWorkspaceID])
-	assert.Equal(t, "proj-pub", ev.props[analytics.PropProjectID])
-	assert.Equal(t, "test", ev.props["connector_type"])
-	assert.Equal(t, "completed", ev.props["outcome"])
-	assert.Equal(t, "0", ev.props["block_count_bucket"])
 }

@@ -47,13 +47,6 @@ type FetchRequest struct {
 	Paths       []string `json:"paths,omitempty"`
 }
 
-// PublishRequest is the request for publishing content to a connector.
-type PublishRequest struct {
-	ConnectorID string `json:"connector_id"`
-	ProjectID   string `json:"project_id"`
-	Message     string `json:"message,omitempty"`
-}
-
 // connectorInfo is the API view of a connector on the listing: identity and
 // which config fields are set, never a secret. Config carries the persisted
 // config with secret values redacted to "" (the key is kept so a UI can show
@@ -399,47 +392,6 @@ func (s *Server) HandleFetch(c *echo.Context) error {
 	return c.JSON(http.StatusOK, FetchResponse{ItemsFetched: len(items), NotTaken: gate.Kept()})
 }
 
-func (s *Server) HandlePublish(c *echo.Context) error {
-	if err := s.requirePermission(c, platauth.PermManageConnectors); err != nil {
-		return err
-	}
-	if s.Services == nil {
-		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "store not configured"})
-	}
-
-	var req PublishRequest
-	if err := c.Bind(&req); err != nil {
-		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
-	}
-	if req.ProjectID == "" {
-		return apiErr(c, http.StatusBadRequest, "project_id is required")
-	}
-
-	wsID, _ := c.Get("workspace_id").(string)
-	if err := s.authorizeTransferProject(c, wsID, req.ProjectID); err != nil {
-		return err
-	}
-	connID := connectorIDFromRequest(c, req.ConnectorID)
-	if err := s.connectorInView(c, wsID, connID, "connector not found"); err != nil {
-		return err
-	}
-	err := s.Services.Connector.Publish(c.Request().Context(), wsID, connID, req.ProjectID, connector.PublishOptions{
-		Message: req.Message,
-	})
-	if refused := s.connectorRefusal(c, err); refused != nil {
-		return refused
-	}
-	if errors.Is(err, service.ErrConnectorNotFound) {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "connector not found"})
-	}
-	if err != nil {
-		return serverErr(c, err)
-	}
-	s.touchConnectorLastSync(c.Request().Context(), wsID, connID)
-
-	return c.JSON(http.StatusOK, map[string]string{"status": "ok"})
-}
-
 // HandleConnectorStatus reports one connector's sync state.
 //
 // The DEFAULT read is cheap. It is all the polling surfaces (the setup
@@ -584,7 +536,7 @@ func (s *Server) connectorStatus(ctx context.Context, wsID, connID string, probe
 	}
 
 	// Replace the connector's own (fabricated) LastSync with the authoritative
-	// stored timestamp: the real time of the last successful fetch/publish, or a
+	// stored timestamp: the real time of the last successful fetch or delivery, or a
 	// zero value the client renders as "never synced" until the first sync. A
 	// recorded sync failure (e.g. a background ingest that failed) joins the
 	// reported errors so the panel and setup page can surface it.
@@ -812,7 +764,7 @@ func (s *Server) authorizeConnectorProject(c *echo.Context, wsID, id string) err
 	return s.requireOnProject(c, p, platauth.PermManageConnectors)
 }
 
-// authorizeTransferProject lets a connector fetch into or publish from the
+// authorizeTransferProject lets a connector move content to or from the
 // project a request body names, where the route's own check does not see it.
 // It answers as authorizeConnectorProject does. An empty id names no project.
 // The project the connector itself is bound to is judged where the connector

@@ -7,7 +7,7 @@ sidebar_position: 12
 
 Architecture: [Connectors](/developer/architecture/connectors).
 
-Connectors sync content in both directions between Bowrain and external content sources. They pull content into the Content Store and push results back. The sections below cover the Go interfaces. To configure connectors on a server, see [Connectors](/server/connectors).
+Connectors read content from external systems into the content store. A connector to a repository also takes the translated files. The sections below cover the Go interfaces. To configure connectors on a server, see [Connectors](/server/connectors).
 
 ## Connector Interfaces {#connector-interfaces}
 
@@ -17,11 +17,11 @@ Choose the interface by who initiates the exchange.
 | --- | --- | --- |
 | Framework | [`core/venue/connector/connector.go`](https://github.com/neokapi/neokapi/blob/main/core/venue/connector/connector.go) | `ConnectorBase` covers identity, configuration, status and lifetime. |
 | Checkout | [`core/venue/connector/source.go`](https://github.com/neokapi/neokapi/blob/main/core/venue/connector/source.go) | `SourceConnector` embeds the base and adds `Push` and `Pull`. The implementation lives in `host/venue/source`. |
-| Server | [`bowrain/core/connector/integration.go`](https://github.com/neokapi/neokapi/blob/main/bowrain/core/connector/integration.go) | `IntegrationConnector` embeds the same base and adds `List`, `Fetch` and `Publish` with Bowrain content items and options. |
+| Server | [`bowrain/core/connector/integration.go`](https://github.com/neokapi/neokapi/blob/main/bowrain/core/connector/integration.go) | `IntegrationConnector` embeds the same base and adds `List` and `Fetch` with Bowrain content items and options. A connector that takes files, such as the forge connector, also implements `Publisher`. |
 
 A repository can use either route. A developer running kapi initiates a
 push from the checkout. A forge webhook instead asks Bowrain to fetch
-from the repository and publish results back.
+from the repository, and Bowrain delivers the translations as a pull request.
 
 ## Categories {#categories}
 

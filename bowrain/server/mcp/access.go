@@ -81,7 +81,6 @@ var toolAccess = map[string]access{
 
 	// Connectors.
 	"connector_pull":   {on: onProject, need: connectors, route: "POST /:ws/connectors/:id/fetch"},
-	"connector_push":   {on: onProject, need: connectors, route: "POST /:ws/connectors/:id/publish"},
 	"connector_status": {on: onWorkspace, need: needs(platauth.PermViewContent), route: "GET /:ws/connectors/:id/status"},
 
 	// Content memory and terms.

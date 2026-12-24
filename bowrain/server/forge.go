@@ -454,7 +454,13 @@ func (s *Server) deliverToForges(ctx context.Context, ev platev.Event) error {
 			failed = append(failed, fmt.Errorf("connector %s: %w", cfg.ID, err))
 			continue
 		}
-		err = conn.Publish(ctx, items, platconn.PublishOptions{
+		repo, ok := conn.(platconn.Publisher)
+		if !ok {
+			slog.Warn("forge delivery: connector takes no files", "connector", cfg.ID)
+			failed = append(failed, fmt.Errorf("connector %s takes no files", cfg.ID))
+			continue
+		}
+		err = repo.Publish(ctx, items, platconn.PublishOptions{
 			Message: "chore: update translations",
 			Metadata: map[string]string{
 				"pr_title": title,
