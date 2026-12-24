@@ -185,10 +185,10 @@ func decideOp(ref change.Ref, rev string, outcome change.Outcome) change.Op {
 	return change.Op{Kind: change.KindDecide, At: ref, IfMatch: rev, Body: &change.Decide{Outcome: outcome}}
 }
 
-// A translation is edited from its own file, as the review pane reads it: the
-// reference resolves to the edition of the source, the file keeps every unit
-// the edit did not touch, the history names the person and the desktop, and
-// the review model reads the edit as a person's with no decision on it.
+// A translation is edited from its own file, as the review pane reads it. The
+// reference resolves to the edition of the source, and the file keeps every
+// unit the edit did not touch. The history names the person and the desktop,
+// and the review model reads the edit as a person's with no decision on it.
 func TestApply_EditsATranslationThroughItsFile(t *testing.T) {
 	app := NewApp()
 	tab, root := newReviewProject(t, app)
@@ -405,8 +405,9 @@ func wordBody(t *testing.T, path string) string {
 	return body
 }
 
-// An edit of a Word paragraph leaves the colors around it. One that would take
-// the bold from a word that stays is refused with the reason.
+// An edit of a Word paragraph leaves the colors around it, also when it names
+// words that stay. One that would move a word out of its bold is refused with
+// the reason.
 func TestApply_AWordEditKeepsTheFormattingAroundIt(t *testing.T) {
 	app := NewApp()
 	const body = `<w:p><w:r><w:rPr><w:color w:val="FF0000"/></w:rPr><w:t xml:space="preserve">Press </w:t></w:r>` +
@@ -422,14 +423,14 @@ func TestApply_AWordEditKeepsTheFormattingAroundIt(t *testing.T) {
 		}}})
 	}
 
-	res := replace("Save now", "Save at once")
+	res := replace("Press Save", "Save this")
 	require.Len(t, res.Ops, 1)
 	require.NotNil(t, res.Ops[0].Error)
 	assert.Equal(t, change.CodeUnsupported, res.Ops[0].Error.Code)
 	assert.Contains(t, res.Ops[0].Error.Message, "the edit adds, moves or removes formatting")
 	assert.Equal(t, body, wordBody(t, filepath.Join(root, "guide.docx")))
 
-	res = replace("now", "at once")
+	res = replace("Save now", "Save at once")
 	require.Nil(t, res.Ops[0].Error)
 	assert.Equal(t, strings.Replace(body, "now", "at once", 1), wordBody(t, filepath.Join(root, "guide.docx")))
 }

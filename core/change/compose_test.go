@@ -175,6 +175,19 @@ func TestApplyBlock_AnOverlapWithAnEarlierOperationIsRefused(t *testing.T) {
 	}
 }
 
+// An operation changes only the words in which its find and its text differ, so
+// a later one may name a word that stayed.
+func TestApplyBlock_AWordThatStaysIsFreeForALaterOperation(t *testing.T) {
+	b := model.NewRunsBlock("b", []model.Run{model.TextR("We utilize it and utilize them.")})
+	rev := sourceRev(b)
+	requireApplied(t, apply(t, b, person,
+		replace("", rev, span(3, 13, "use it")),
+		replace("", rev, span(11, 13, "that")),
+		replace("", rev, span(14, 25, "and utilize")),
+		replace("", rev, span(18, 25, "keep"))))
+	assert.Equal(t, "We use that and keep them.", b.SourceText())
+}
+
 // boldCaps declares the vocabulary type a mark may create.
 var boldCaps = change.DeclaredCapabilities("okf_html", format.EditCapabilities{Synthesizes: []string{"fmt:bold"}})
 

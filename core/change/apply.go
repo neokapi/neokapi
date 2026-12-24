@@ -806,6 +806,9 @@ func (w *workset) replaceText(op Op, body *ReplaceText, res *OpResult) *Error {
 			}
 		}
 		for _, e := range edits {
+			if e.start == e.end && e.newLen == 0 {
+				continue // the edit gives the words that were there
+			}
 			changed[key] = append(changed[key], seqEdit{start: e.start, end: e.end, newLen: e.newLen})
 		}
 		if len(path) == 0 {
@@ -899,18 +902,23 @@ func editsOverlap(edits []pathEdit) *Error {
 	return nil
 }
 
-// applyPathEdits applies the edits of one sequence, sorted by start, and sets
-// each edit's newLen. An edit of text alone replaces text and keeps every code
-// as model.ApplyTextEdits places it. An edit whose find named codes replaces
-// the runs it matched with its replacement read as placeholder text. Those
-// edits are made first, right to left, so the runs left of each are as the
-// find saw them. The edits of text alone then apply at their moved offsets.
+// applyPathEdits applies the edits of one sequence, sorted by start. It narrows
+// each edit of text alone to the words it changes, as model.ApplyTextEdits
+// does, and sets each edit's newLen. An edit of text alone replaces text and
+// keeps every code as model.ApplyTextEdits places it. An edit whose find named
+// codes replaces the runs it matched with its replacement read as placeholder
+// text. Those edits are made first, right to left, so the runs left of each are
+// as the find saw them. The edits of text alone then apply at their moved
+// offsets.
 func applyPathEdits(seq []model.Run, edits []pathEdit, edition []model.Run, report bool) ([]model.Run, []Finding, *Error) {
 	var findings []Finding
+	text := []rune(model.SequenceText(seq))
 	shift := make([]int, len(edits))
 	for j := len(edits) - 1; j >= 0; j-- {
 		e := &edits[j]
 		if e.span == nil {
+			n := model.NarrowTextEdit(text, model.TextEdit{Start: e.start, End: e.end, Replacement: e.text})
+			e.start, e.end, e.text = n.Start, n.End, n.Replacement
 			e.newLen = utf8.RuneCountInString(e.text)
 			continue
 		}
@@ -1232,10 +1240,10 @@ func sameContent(a, b []model.Run) bool {
 // sameFileContent reports whether two run sequences hold the same content
 // once written to a file, for the check that a change reached the file.
 // Beside what sameContent leaves out, it ignores where a do-not-translate
-// span starts and ends: a reader marks a span such as an inline code in
-// prose as its own do-not-translate run, a writer writes the same characters
-// whether the span is marked or not, and so a translation pulled as one run
-// reads back from the file it was written to as several.
+// span starts and ends. A reader marks a span such as an inline code in prose
+// as its own run, and a writer writes the same characters whether it is marked
+// or not. So a translation pulled as one run reads back from its file as
+// several.
 func sameFileContent(a, b []model.Run) bool {
 	return sameContent(withoutNoTranslate(a), withoutNoTranslate(b))
 }

@@ -2,15 +2,12 @@ package model
 
 import "sort"
 
-// Overlay rebasing for content rewrites (AD-002 / AD-006). Overlays anchor to
-// the runs of one edition, which Overlay.Edition names: the zero key for the
-// edition the block was read in, the edition's key for any other. A rewrite of that edition's runs normally invalidates
-// every overlay on it, segmentation, terms, entities, because their ranges no
-// longer line up. A rewrite with a known mapping (a redaction's span to
-// replacement edits, an edit's own ranges, or the changed region two texts
-// differ in) remaps the surviving spans so they follow the rewrite. A rewrite
-// with no mapping drops the edition's overlays rather than leave them
-// dangling. Overlays on other editions are never touched.
+// Overlays anchor to the runs of one edition, which Overlay.Edition names: the
+// zero key for the edition the block was read in, the edition's key for any
+// other. After a rewrite of those runs the ranges no longer line up. When the
+// caller knows what changed (an edit's own ranges, or the region two texts
+// differ in), the spans move with the text. Otherwise the edition's overlays
+// are dropped. Overlays on other editions are never touched.
 
 // RunEdit describes one edit applied to a run sequence's flattened text (the
 // RunsText coordinate space, in rune offsets): the half-open old span
@@ -49,39 +46,21 @@ func (o *Overlay) onEdition(k EditionKey) bool {
 	return o.Edition.Canonical() == k.Canonical()
 }
 
-// RemapOverlays rebases the overlay spans on one edition of b from oldRuns,
-// the runs they anchor to, onto newRuns, the edition's rewritten runs, given
-// the edits applied to the flattened text. The zero key names the edition the
-// block was read in. It returns the number of spans dropped.
+// RemapOverlays moves the overlay spans on one edition of b from oldRuns onto
+// newRuns, given the edits between their texts, and returns how many it
+// dropped. The zero key names the edition the block was read in. With no edits
+// it still anchors every span to the new runs.
 //
-// A range span follows the text it covers (remapRangeSpan): an edit inside it
-// grows or shrinks it, an edit that replaces all of its text leaves it over the
-// replacement, an edit across one of its boundaries leaves it over the part of
-// its text the edit kept, and an edit before it shifts it. It is dropped only
-// when the edits delete everything it covered. A quality finding
-// (OverlayCheck) states something about the exact text it covers, so an edit
-// that overlaps it drops it. A range span inside a plural or select branch (its
-// anchor has a Path) is kept when the branch it points into is unchanged and
-// dropped otherwise. A block anchor is kept; a run anchor is kept while a run
-// with its id is still at its path; a form anchor is kept while its branch
-// still exists. A span whose new anchor does not resolve in newRuns is
-// dropped. An overlay left with no spans is removed.
+//   - A range span follows its text (remapRangeSpan). A span in a plural or
+//     select branch is kept while that branch is unchanged.
+//   - A quality finding is dropped by an edit in the text it covers.
+//   - A segmentation is kept or dropped as a whole (remapPartition).
+//   - A block anchor is kept. A run or form anchor is kept while its run or
+//     branch exists.
 //
-// A segmentation overlay is a partition of the edition, and the bilingual
-// writers read its spans as the complete segment list, so it is kept whole or
-// dropped whole (remapPartition): a segment that contains an edit grows or
-// shrinks with it, and an edit across a segment boundary drops the layer.
-//
-// Inline codes have no width in the flattened text, so a text offset alone
-// cannot say which side of a code a boundary sits on. Each carried boundary
-// keeps its side of every code beside it (boundaries.carry): a code that
-// ended a segment still ends it, and a term that started after a code still
-// starts after it.
-//
-// With no edits the call still re-anchors: a structure-only rewrite (runs
-// added, removed, or reclassified without changing the text flattening) shifts
-// run indices, so every range span is re-projected through its text range onto
-// the new runs.
+// A code has no width in the text, so each boundary keeps its side of the codes
+// beside it (boundaries.carry). A span that does not resolve in newRuns is
+// dropped, and so is an overlay without spans.
 func RemapOverlays(b *Block, edition EditionKey, oldRuns, newRuns []Run, edits []RunEdit) int {
 	if b == nil || len(b.Overlays) == 0 {
 		return 0
@@ -277,12 +256,10 @@ func remapSpan(s Span, bs *boundaries, edits []RunEdit, exact bool) (Span, bool)
 }
 
 // remapRangeSpan carries a top-level range span across the edits by moving
-// each of its boundaries with the text beside it (editIndex.boundary): an edit
-// inside the span grows or shrinks it, an edit that replaces all of its text
-// leaves it over the replacement, and an edit across one of its boundaries
-// leaves it over the part of its text the edit kept. This is the rule
-// model.ApplyTextEdits keeps a paired code by, so a marker and a code over the
-// same text stay together. The span is dropped when nothing it covered is left.
+// each of its boundaries with the text beside it (editIndex.boundary). New text
+// belongs to the span when the first character it replaces did. ApplyTextEdits
+// keeps a paired code by the same rule, so a marker and a code over the same
+// text stay together. The span is dropped when nothing it covered is left.
 //
 // A span that does not fit the new flattening is dropped rather than clamped:
 // the edits then do not describe the rewrite (the position lookup would
@@ -352,10 +329,9 @@ func newEditIndex(edits []RunEdit) editIndex {
 // An edit before p shifts it. Text inserted at p goes outside the span: before
 // a start, after an end. A boundary strictly inside an edit stays at the same
 // offset into the edit's text when the edit keeps its length (a case
-// conversion), and otherwise moves to the side of the replacement that keeps
-// the replacement out of the span: a start to its end, an end to its start.
-// An edit starting at a start, or ending at an end, therefore lies inside the
-// span.
+// conversion), and otherwise moves behind the replacement, which stands where
+// the first replaced character stood. An edit starting at a start, or ending at
+// an end, lies inside the span.
 func (ix editIndex) boundary(p int, start bool) int {
 	edits := ix.edits
 	i := sort.Search(len(edits), func(i int) bool { return edits[i].End >= p })
@@ -368,13 +344,8 @@ func (ix editIndex) boundary(p int, start bool) int {
 	}
 	if i < len(edits) && edits[i].Start < p && p < edits[i].End {
 		e := edits[i]
-		switch {
-		case e.NewLen == e.End-e.Start:
-			return p + d
-		case start:
+		if e.NewLen != e.End-e.Start {
 			return e.Start + d + e.NewLen
-		default:
-			return e.Start + d
 		}
 	}
 	return p + d
@@ -510,11 +481,10 @@ func (b *Block) OverlaysInBounds(edition EditionKey, runs []Run) (OverlayType, b
 	return "", true
 }
 
-// Resolves reports whether the anchor addresses something that exists in runs:
-// any block anchor; a run anchor whose path resolves and holds a run with its
-// id; a form anchor whose path resolves and holds a plural or select with that
-// branch; a range anchor whose path resolves and whose positions are in bounds
-// of the sequence it reaches (InBounds).
+// Resolves reports whether the anchor addresses something that exists in runs.
+// A block anchor always does. The path of any other anchor has to resolve, to a
+// sequence that holds the run or the branch it names, or that has its positions
+// in bounds (InBounds).
 func (a Anchor) Resolves(runs []Run) bool {
 	seq, ok := ResolveRunPath(runs, a.Path)
 	if !ok {

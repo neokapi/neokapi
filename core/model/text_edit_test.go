@@ -103,7 +103,7 @@ func TestApplyTextEdits(t *testing.T) {
 				{Text: &TextRun{Text: "world"}},
 			},
 			edits: []TextEdit{{Start: 0, End: 11, Replacement: "Hi"}},
-			want:  "{1}Hi",
+			want:  "Hi{1}",
 		},
 		{
 			// A subblock reference is never deletable, even with no constraints.
@@ -114,7 +114,7 @@ func TestApplyTextEdits(t *testing.T) {
 				{Text: &TextRun{Text: " here"}},
 			},
 			edits: []TextEdit{{Start: 0, End: 9, Replacement: "X"}},
-			want:  "[1]X",
+			want:  "X[1]",
 		},
 		{
 			// Constraints absent on the run: deletability comes from the
@@ -255,7 +255,7 @@ func TestApplyTextEdits_KeepsNoTranslate(t *testing.T) {
 		{"text replacing only flagged text is flagged", kapiCheckSpan(),
 			[]TextEdit{{Start: 9, End: 14, Replacement: "verify"}}, "Run <1>[kapi verify]</1> in CI."},
 		{"text replacing flagged and plain text is plain", kapiCheckSpan(),
-			[]TextEdit{{Start: 9, End: 17, Replacement: "x"}}, "Run <1>[kapi ]</1>x CI."},
+			[]TextEdit{{Start: 9, End: 17, Replacement: "x"}}, "Run <1>[kapi ]x</1> CI."},
 		{"an insertion inside flagged text is flagged", kapiCheckSpan(),
 			[]TextEdit{{Start: 8, End: 8, Replacement: "-cli"}}, "Run <1>[kapi-cli check]</1> in CI."},
 		{"an insertion at the edge of flagged text is plain", kapiCheckSpan(),

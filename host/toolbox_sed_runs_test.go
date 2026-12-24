@@ -136,7 +136,7 @@ func TestSedOpsPreserveCodes(t *testing.T) {
 				{Ph: &model.PlaceholderRun{ID: "1", Type: "struct:break", Constraints: &model.RunConstraints{Deletable: false}}},
 				{Text: &model.TextRun{Text: "world"}},
 			},
-			want: "{1}Hi", ops: 1,
+			want: "Hi{1}", ops: 1,
 		},
 		{
 			name: "deletable code dropped by an emptying edit", script: "s/Hello world/Hi/",
@@ -449,7 +449,7 @@ func TestSedMatchesTheCharacterAReferenceStandsFor(t *testing.T) {
 				{Ph: &model.PlaceholderRun{ID: "2", Type: "struct:break", Constraints: &model.RunConstraints{}}},
 				model.TextR("lait!"),
 			},
-			want: "{2}coffee!",
+			want: "coffee{2}!",
 		},
 		{name: "every match with g", script: "s/é/e/g", runs: []model.Run{model.TextR("caf"), refRun("1", "&eacute;"), model.TextR(" & caf"), refRun("2", "&eacute;")}, want: "cafe & cafe"},
 	}

@@ -637,6 +637,33 @@ func TestApplyBlock_RebasesOverlaysOnTheEditedEdition(t *testing.T) {
 	assert.Equal(t, "order", model.RunsText(sp.Range.ExtractRuns(b.SourceRuns())))
 }
 
+// A mark and the link over the same words follow an edit in the same way: it
+// changes only the words that differ, and new text goes with the first
+// character it replaces.
+func TestApplyBlock_AMarkStaysWithTheCodeOverItsWords(t *testing.T) {
+	for _, tc := range []struct{ name, find, with, want string }{
+		{"the words of the link stay", "shop guide before", "shop guide while", "shop guide"},
+		{"a word of the link changes", "shop guide before", "shop handbook before", "shop handbook"},
+		{"a word is added in front", "shop guide", "new shop guide", "new shop guide"},
+		{"a word is added behind", "shop guide", "shop guide book", "shop guide book"},
+		{"the edit starts in the link", "guide before you", "handbook and", "shop handbook and"},
+		{"the edit ends in the link", "Read the shop", "Use a", " guide"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b := guideBlock()
+			b.AddOverlaySpan(model.OverlayTerm, model.Span{ID: "guide", Range: model.RangeAnchor(b.SourceRuns(), 9, 19)})
+			requireApplied(t, apply(t, b, person, replace("", sourceRev(b), find(tc.find, tc.with))))
+
+			_, link, _ := strings.Cut(shape(b.SourceRuns()), "<1>")
+			link, _, _ = strings.Cut(link, "</1>")
+			assert.Equal(t, tc.want, link)
+			sp := b.OverlaySpan(model.OverlayTerm, "guide")
+			require.NotNil(t, sp)
+			assert.Equal(t, tc.want, model.RunsText(sp.Range.ExtractRuns(b.SourceRuns())))
+		})
+	}
+}
+
 func remove(edition, ifMatch string) change.Op {
 	return change.Op{Kind: change.KindRemoveEdition, At: ref(edition), IfMatch: ifMatch, Body: &change.RemoveEdition{}}
 }

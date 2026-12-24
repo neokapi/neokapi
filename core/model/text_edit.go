@@ -9,9 +9,9 @@ import (
 
 // TextEdit replaces the half-open range [Start, End) of a run sequence's own
 // text (SequenceText) with Replacement. Offsets count Unicode code points, the
-// unit the wire, the TypeScript mirror and Anchor share; a detector that
-// reports byte offsets converts them with RangeAnchorForBytes. Edits passed to
-// ApplyTextEdits must be sorted by Start and non-overlapping.
+// unit the wire and Anchor share; a detector that reports byte offsets converts
+// them with RangeAnchorForBytes. Edits passed to ApplyTextEdits must be sorted
+// by Start and non-overlapping.
 type TextEdit struct {
 	Start       int
 	End         int
@@ -45,20 +45,17 @@ func SequenceText(runs []Run) string {
 }
 
 // ApplyTextEdits applies code-point edits to a run sequence's own text
-// (SequenceText) and repositions the inline codes that survive. Edits must be
-// sorted by Start and be non-overlapping; malformed input returns the runs
-// unchanged.
+// (SequenceText). Malformed input returns the runs unchanged.
 //
-// A code survives by its Deletable constraint (runDeletable):
+// An edit is first narrowed to the words it changes (NarrowTextEdit). The new
+// text stands where the first replaced character stood, and a code strictly
+// inside the replaced range that survives goes behind it. The codes keep their
+// order. A code that is not deletable (runDeletable) always survives. Of the
+// deletable ones:
 //
-//   - A paired code keeps its span over the text. A span the edit empties is
-//     removed when deletable, unless a code that survives is left in it.
-//   - A paired code without text, such as a link around an image, is removed
-//     only when it is deletable and strictly inside a replaced range.
-//   - A standalone code strictly inside a replaced range is removed when
-//     deletable and kept at the range boundary otherwise. A plural or a select
-//     is never deletable.
-//   - Every other code is shifted.
+//   - A paired code goes when the edit leaves no text and no code inside it.
+//   - A paired code without text, such as a link around an image, and a
+//     standalone code go when they are strictly inside a replaced range.
 //
 // Untouched text keeps its TextRun.NoTranslate. Replacement text is marked
 // when every code point it replaces was, an insertion when both its
@@ -99,6 +96,11 @@ func ApplyTextEdits(runs []Run, edits []TextEdit) []Run {
 		}
 		cursor = e.End
 	}
+	narrowed := make([]TextEdit, len(edits))
+	for i, e := range edits {
+		narrowed[i] = NarrowTextEdit(old, e)
+	}
+	edits = narrowed
 	newText := make([]rune, 0, len(old))
 	newNT := make([]bool, 0, len(old))
 	cursor = 0
@@ -160,7 +162,7 @@ func ApplyTextEdits(runs []Run, edits []TextEdit) []Run {
 		if paired[i] || ix.strictlyInside(c.pos) && runDeletable(c.run) {
 			continue // a half of a span, or a code that may go with its text
 		}
-		keep(i, ix.mapPos(c.pos, biasLeft))
+		keep(i, ix.mapPos(c.pos))
 	}
 
 	// Spans, in the order they close, so an inner one is resolved before the
@@ -171,8 +173,7 @@ func ApplyTextEdits(runs []Run, edits []TextEdit) []Run {
 			continue
 		}
 		op := codes[oi]
-		newOpen := ix.mapPos(op.pos, biasRight)
-		newClose := ix.mapPos(c.pos, biasLeft)
+		newOpen, newClose := ix.mapPos(op.pos), ix.mapPos(c.pos)
 		switch {
 		case newClose > newOpen:
 			// Span still covers text: keep both halves, balanced.
@@ -237,16 +238,6 @@ func appendFlaggedText(out []Run, text []rune, nt []bool) []Run {
 	return out
 }
 
-// Position bias for a code that falls strictly inside a replaced range:
-// biasLeft collapses it to the replacement's start, biasRight to its end. A
-// span's open uses biasRight and its close biasLeft, so replacement text is not
-// drawn into a span whose boundary the edit consumed, while an edit wholly
-// inside a span keeps the span around the new text.
-const (
-	biasLeft = iota
-	biasRight
-)
-
 // textEditIndex maps positions across a sorted, non-overlapping set of edits
 // in logarithmic time, so a block with many codes and many edits is rewritten
 // in time linear in its length.
@@ -266,17 +257,13 @@ func newTextEditIndex(edits []TextEdit) textEditIndex {
 }
 
 // mapPos maps a code-point position in the original text to the
-// corresponding position in the edited text. A position at an edit's end, an
-// insertion's included, follows the edit; one at an edit's start precedes it.
-func (ix textEditIndex) mapPos(p, bias int) int {
+// corresponding position in the edited text. A position inside a replaced range
+// or at its end, an insertion's included, follows the edit; one at an edit's
+// start precedes it.
+func (ix textEditIndex) mapPos(p int) int {
 	i := sort.Search(len(ix.edits), func(i int) bool { return ix.edits[i].End > p })
 	if i < len(ix.edits) && ix.edits[i].Start < p {
-		// Strictly inside a replaced range.
-		newStart := ix.edits[i].Start + ix.delta[i]
-		if bias == biasLeft {
-			return newStart
-		}
-		return newStart + ix.n[i]
+		return ix.edits[i].Start + ix.delta[i] + ix.n[i]
 	}
 	return p + ix.delta[i]
 }

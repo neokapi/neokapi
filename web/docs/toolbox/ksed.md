@@ -97,8 +97,8 @@ the code is *deletable*, the same vocabulary constraint the checks use (see
 [Inline Formatting](/framework/inline-formatting#editing-text-that-carries-inline-codes)).
 A deletable formatting span (bold, italic, a link) that is emptied collapses, so
 ksed leaves no empty `<b></b>` behind. A non-deletable code (a line break, a
-variable, a placeholder, a subblock reference) is always kept, even when the text
-around it is replaced.
+variable, a placeholder, a subblock reference) is always kept. When it stands
+among the words that change, it follows the new text.
 
 ## Character references {#character-references}
 
