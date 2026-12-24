@@ -5,9 +5,9 @@ import { projectSectionTargets, subNavTarget, subNavTargets } from "./sub-nav-ta
 
 // A sidebar item that renders and goes nowhere is invisible to every other kind
 // of test: it has a label, an icon and a hover state, and only the click is
-// missing. It shipped twice — "Content memory" and "Locale demand" — because
-// adding an item to subNavConfig() and adding its destination are separate
-// edits in separate packages.
+// missing. "Content memory" shipped that way, because adding an item to
+// subNavConfig() and adding its destination are separate edits in separate
+// packages.
 describe("sub-nav destinations", () => {
   const renderedIds = Object.values(subNavConfig()).flatMap((items) =>
     items.map((item) => item.id),

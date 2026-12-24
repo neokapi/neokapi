@@ -145,12 +145,6 @@ readonly VOCAB_BOUNDARY_RE='"termbases"'
 # point: it names the tool, the flow id, the overlay type and the gate id.
 readonly RETIRED_CASED_RE='\bQA\b|[Qq]uality [Aa]ssurance'
 
-# Deleted from a line before the CASED match runs:
-#
-#   QA: "634"    ISO 3166-1 alpha-2 for Qatar, in the country-code table the
-#                locale-demand view reads. The code is the standard's, not ours.
-readonly CASED_BOUNDARY_RE='QA: "634"'
-
 # The identifier rule. Four shapes, and bare `qa` is none of them:
 #
 #   foo-qa, foo_QA     a compound ending in the initialism
@@ -547,7 +541,6 @@ The rule-based checks report every finding.
 `kapi exec qa` runs the tool, and `translate-qa` is the flow it sits in.
 The overlay type is "qa" and so is the gate id.
 QAFoo and BarQABaz are identifiers, and a rename takes them together.
-QA: "634" is Qatar in the ISO 3166-1 table.
 EOF
 
   # The identifier rule set, which all three others deliberately let pass.
@@ -622,7 +615,7 @@ EOF
     status=1
   fi
 
-  if out=$(scan_paths "$RETIRED_CASED_RE" "$CASED_BOUNDARY_RE" "" "$tmp/surface/cased.md"); then
+  if out=$(scan_paths "$RETIRED_CASED_RE" "" "" "$tmp/surface/cased.md"); then
     echo "✖ self-test: the cased matcher did NOT flag planted QA"
     status=1
   else
@@ -638,8 +631,8 @@ EOF
 
   # The case split is the whole rule, so assert it rather than assuming it: a
   # matcher that also caught the tool name would fail every recipe in the docs.
-  if out=$(scan_paths "$RETIRED_CASED_RE" "$CASED_BOUNDARY_RE" "" "$tmp/surface/cased-clean.md"); then
-    echo "✓ self-test: the qa tool name, camel-cased identifiers and the Qatar code pass"
+  if out=$(scan_paths "$RETIRED_CASED_RE" "" "" "$tmp/surface/cased-clean.md"); then
+    echo "✓ self-test: the qa tool name and camel-cased identifiers pass"
   else
     echo "✖ self-test: the cased matcher flagged a boundary:"
     printf '%s\n' "$out"
@@ -741,7 +734,7 @@ fi
 cased_allowed="$(allow_re \
   ${ALLOWED_FILES[@]+"${ALLOWED_FILES[@]}"} \
   ${CASED_ALLOWED_FILES[@]+"${CASED_ALLOWED_FILES[@]}"})"
-if hits=$(scan_paths "$RETIRED_CASED_RE" "$CASED_BOUNDARY_RE" "$cased_allowed" "${SWEPT_SURFACES[@]}"); then
+if hits=$(scan_paths "$RETIRED_CASED_RE" "" "$cased_allowed" "${SWEPT_SURFACES[@]}"); then
   echo "✓ no QA in the swept prose"
 else
   status=1

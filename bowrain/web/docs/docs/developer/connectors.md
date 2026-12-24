@@ -34,7 +34,6 @@ Connectors are organized by category:
 | `cms`       | Content management systems | WordPressConnector          |
 | `design`    | Design tools               | FigmaConnector              |
 | `marketing` | Marketing platforms        | HubSpotConnector            |
-| `analytics` | Product analytics          | PostHogConnector (locale demand; syncs no content) |
 
 ## Built-in Connectors {#built-in-connectors}
 

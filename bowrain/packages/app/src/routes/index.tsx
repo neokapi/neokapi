@@ -1112,15 +1112,6 @@ const memoryRoute = createRoute({
   },
 });
 
-// Locale demand — live when a PostHog connector is configured; sample data
-// otherwise. No plan-tier gating yet.
-const localeDemandRoute = createRoute({
-  getParentRoute: () => workspaceRoute,
-  path: "locale-demand",
-  pendingComponent: DashboardSkeleton,
-  component: lazyRouteComponent(() => import("./workspace/locale-demand"), "LocaleDemandRoute"),
-});
-
 const binRoute = createRoute({
   getParentRoute: () => workspaceRoute,
   path: "bin",
@@ -1321,7 +1312,6 @@ const routeTree = rootRoute.addChildren([
     ]),
     termsRoute,
     memoryRoute,
-    localeDemandRoute,
     auditlogRoute,
     activitiesRoute,
     tasksRoute,
