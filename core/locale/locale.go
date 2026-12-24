@@ -271,6 +271,16 @@ func DisplayName(id model.LocaleID) string {
 	return name
 }
 
+// IsTest reports whether id is a test language: its language subtag is one of
+// the codes "qaa" to "qtz", which ISO 639 reserves for private use and no
+// spoken language has. "qps", "qps-Ploc" and "qpa" are.
+func IsTest(id model.LocaleID) bool {
+	// A subtag CLDR does not know ("Ploc") is an error beside a usable tag.
+	tag, _ := language.Parse(string(id))
+	base, _ := tag.Base()
+	return base.IsPrivateUse()
+}
+
 // wellKnown is the curated list of common locales for UI dropdowns. It targets
 // broad global coverage for a worldwide consumer + developer audience, not a
 // niche or heritage set: the major world languages, the commercial regional

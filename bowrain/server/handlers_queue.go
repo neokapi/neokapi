@@ -464,6 +464,7 @@ func (s *Server) queueProjects(c *echo.Context, f queueFilter) ([]*queueProject,
 	if err != nil {
 		return nil, err
 	}
+	// A request that names languages reads those, followed or not.
 	followed := map[string][]string{}
 	if fs, ok := platstore.FollowedLanguages(s.ContentStore); ok && len(f.locales) == 0 {
 		if followed, err = fs.ListFollowedLanguages(ctx, userID); err != nil {
@@ -490,8 +491,12 @@ func (s *Server) queueProjects(c *echo.Context, f queueFilter) ([]*queueProject,
 				}
 			}
 		}
-		if saved, ok := followed[p.ID]; ok {
-			q.locales = keepFollowed(q.locales, saved)
+		if len(f.locales) == 0 {
+			if saved, ok := followed[p.ID]; ok {
+				q.locales = keepFollowed(q.locales, saved)
+			} else {
+				q.locales = followedByDefault(q.locales)
+			}
 		}
 		out = append(out, q)
 	}

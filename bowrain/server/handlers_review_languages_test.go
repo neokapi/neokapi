@@ -93,6 +93,25 @@ func TestReviewLanguages_FollowsEveryAllowedLanguageUntilSaved(t *testing.T) {
 	assert.Empty(t, none.Followed)
 }
 
+// Whoever has saved no list may review a test language and does not follow it.
+func TestReviewLanguages_FollowsATestLanguageOnceChosen(t *testing.T) {
+	s, wsID, owner := newRecheckHarness(t)
+	projID, _ := seedGovernedProject(t, s, wsID, []*model.Block{pendingFrBlock("a1", "One", "Un")})
+	setTargets(t, s, projID, "fr", "qps", "qpa")
+
+	rec := languagesCall(t, s, s.HandleGetReviewLanguages, http.MethodGet, wsID, projID, owner, testReviewer, nil, "")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	got := decodeJSON[reviewLanguagesResponse](t, rec)
+	assert.Equal(t, []string{"fr", "qps", "qpa"}, got.Allowed)
+	assert.Equal(t, []string{"fr"}, got.Followed)
+	assert.Equal(t, []string{"fr"}, readInbox(t, s, owner).Projects[0].Followed)
+
+	rec = languagesCall(t, s, s.HandlePutReviewLanguages, http.MethodPut, wsID, projID, owner, testReviewer, nil, `{"followed":["fr","qpa"]}`)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, []string{"fr", "qpa"}, decodeJSON[reviewLanguagesResponse](t, rec).Followed)
+	assert.Equal(t, []string{"fr", "qpa"}, readInbox(t, s, owner).Projects[0].Followed)
+}
+
 func TestReviewPlan_CountsOnlyFollowedLanguages(t *testing.T) {
 	s, wsID, _ := newRecheckHarness(t)
 	projID, _ := containerProject(t, s, wsID)
