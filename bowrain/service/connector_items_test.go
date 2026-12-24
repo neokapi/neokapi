@@ -9,6 +9,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	venueconn "github.com/neokapi/neokapi/core/venue/connector"
@@ -191,4 +192,58 @@ func TestConnectorServiceFetch_RemovesTheBlocksAFileNoLongerHas(t *testing.T) {
 	require.Len(t, second, 1, "the farewell block is gone")
 	assert.Contains(t, first, second[0], "the greeting keeps its row")
 	assert.Empty(t, blocksOf("locales/en/home.json"), "a file that reads to nothing keeps no block")
+}
+
+// refusingStore fails to store one item.
+type refusingStore struct {
+	*sqlitestore.SQLiteStore
+	refuse string
+}
+
+func (s *refusingStore) StoreItem(ctx context.Context, projectID, stream string, item *store.Item) error {
+	if item.Name == s.refuse {
+		return errors.New("the store is busy")
+	}
+	return s.SQLiteStore.StoreItem(ctx, projectID, stream, item)
+}
+
+// A fetch tells which items' texts it changed, once for each change: a fetch of
+// the same content names none, and one that fails partway names what it stored,
+// since the next fetch finds those items unchanged.
+func TestConnectorServiceFetch_TellsWhatItChanged(t *testing.T) {
+	lite, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(t, "content.db"))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = lite.Close() })
+	ctx := t.Context()
+	p := &store.Project{Name: "site", DefaultSourceLanguage: model.LocaleEnglish}
+	require.NoError(t, lite.CreateProject(ctx, p))
+
+	home := "Welcome"
+	cs := &refusingStore{SQLiteStore: lite, refuse: "pages/pricing"}
+	svc := NewConnectorService(cs, connector.NewRegistry())
+	svc.Activate("ws", &freshItemsConnector{id: "site", make: func() []*connector.ContentItem {
+		return []*connector.ContentItem{
+			{Path: "pages/home", Format: "html", Blocks: []*model.Block{model.NewBlock("p1", home)}},
+			{Path: "pages/empty", Format: "html"},
+			{Path: "pages/pricing", Format: "html", Blocks: []*model.Block{model.NewBlock("p1", "Pricing")}},
+		}
+	}}, p.ID)
+	var told [][]string
+	svc.SetFetched(func(_ context.Context, _, projectID, stream string, changed []string) {
+		assert.Equal(t, p.ID, projectID)
+		assert.Equal(t, "main", stream)
+		told = append(told, changed)
+	})
+	fetch := func() error {
+		_, err := svc.Fetch(ctx, "ws", "site", p.ID, connector.FetchOptions{})
+		return err
+	}
+
+	require.Error(t, fetch(), "the second page does not store")
+	cs.refuse = ""
+	require.NoError(t, fetch())
+	require.NoError(t, fetch())
+	home = "Welcome back"
+	require.NoError(t, fetch())
+	assert.Equal(t, [][]string{{"pages/home"}, {"pages/pricing"}, nil, {"pages/home"}}, told)
 }

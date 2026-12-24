@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/venue"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -85,6 +86,31 @@ func TestDropSourceStatusProperty(t *testing.T) {
 	assert.Nil(t, approved.Properties)
 	src, _ := approved.Edition(approved.Authoritative(model.AuthorityPolicy{}))
 	assert.Equal(t, model.Status(model.SourceStatusEstablished), src.Status)
+}
+
+// Every property settling adds to a block is one the venue owns. The push
+// worker keeps those off the blocks it stores, or a push would carry the stamp
+// into the hash the client compares.
+func TestSettleSource_AddsOnlyVenueOwnedProperties(t *testing.T) {
+	b := model.NewBlock("b1", "A well-formed sentence.")
+	b.Properties = map[string]string{"level": "2"}
+	sb := &venue.StoredBlock{Block: b, SourceRevision: "r:1"}
+	require.False(t, SourceSettled(sb), "nothing has judged this source yet")
+
+	SettleSource(t.Context(), sb)
+
+	assert.True(t, SourceSettled(sb))
+	src, _ := b.Edition(b.Authoritative(model.AuthorityPolicy{}))
+	assert.Equal(t, model.Status(model.SourceStatusWritten), src.Status)
+	stored := PropsForStore(b)
+	assert.Contains(t, stored, PropSourceStatus)
+	assert.Contains(t, stored, PropSettledRevision)
+	for key := range stored {
+		assert.Equal(t, key != "level", VenueOwnedProperty(key), key)
+	}
+
+	sb.SourceRevision = "r:2"
+	assert.False(t, SourceSettled(sb), "the source changed since")
 }
 
 func TestTranslateAfterFor(t *testing.T) {

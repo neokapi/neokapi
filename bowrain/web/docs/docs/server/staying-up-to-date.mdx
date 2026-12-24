@@ -113,20 +113,37 @@ and gates in full under
 
 ## Who starts a run {#who-starts-a-run}
 
-A run starts in one of three ways:
+A run starts in one of these ways:
 
-- **A connector.** When new content arrives from a content platform or a design
-  tool, a [flow](/server/flows) or an automation rule runs. A
-  [connected repository](/server/connectors/github) starts a run when someone
-  pushes to its branch, and gets the results as a pull request.
-- **A push.** Every push starts a run, unless the project sets
-  `server.converge: manual`. See
+- **A connector.** A [connected repository](/server/connectors/github) starts a
+  run when someone pushes to its branch, and gets the results as a pull request.
+  For a website or a design file, **Fetch now** starts one.
+- **An upload.** Files added in the web app start a run.
+- **A push.** Every push starts a run. See
   [Automation](/server/automation#catching-up-on-every-push).
 - **A person.** **Run now** on the project's **Runs** page starts one. In a
   repository, [`kapi up`](/connect/commands#up) pushes what changed, shows the run's
   progress in the terminal and pulls the results. `kapi up --local` does the
   work on your machine with your own AI key. `kapi up --server` fails when the
   server is unavailable, which suits a pipeline that must not use a local key.
+
+A file you upload again unchanged, or a page the site did not change, starts no
+run.
+
+### Draft at once, or wait {#draft-at-once-or-wait}
+
+Drafting uses AI, so you choose when it happens. Pick the project, open
+**General** in **Settings**, and set **When new content arrives**:
+
+- **Draft translations at once** is the default. New content starts a run.
+- **Wait until somebody starts a run** stores the content and spends nothing. The
+  next run picks up everything that arrived since the last one.
+
+The setting covers pushes, uploads and fetches. In a project with a `kapi.yaml`
+it is `server.converge`, `on-push` or `manual`. If you change it in the web app,
+the next `kapi pull` writes your choice into the file.
+
+### After a decision {#after-a-decision}
 
 A decision about a term or a voice rule also marks the translations it reaches,
 and the next run checks them again. See [Recheck](/server/runs#recheck) to start

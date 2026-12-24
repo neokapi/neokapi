@@ -33,6 +33,8 @@ type ConnectorService struct {
 
 	// useCheck judges a use before the connector is used (see SetUseCheck).
 	useCheck ConnectorUseCheck
+	// fetched hears of what a fetch stored (see SetFetched).
+	fetched FetchedFunc
 }
 
 // ConnectorUseCheck judges whether the caller ctx carries may use a connector
@@ -46,6 +48,16 @@ type ConnectorUseCheck func(ctx context.Context, workspaceID, connectorID, proje
 // unchecked. Without a check, the caller decides. Set it before
 // the service is used.
 func (s *ConnectorService) SetUseCheck(check ConnectorUseCheck) { s.useCheck = check }
+
+// FetchedFunc hears that a fetch stored content on a project's stream. changed
+// names the items whose texts it changed (connector.StoreFetched), none when
+// the site holds what the project already did.
+type FetchedFunc func(ctx context.Context, workspaceID, projectID, stream string, changed []string)
+
+// SetFetched sets what every Fetch calls once its content is stored, whichever
+// surface asked for it. A fetch that fails partway calls it for what it stored.
+// Set it before the service is used.
+func (s *ConnectorService) SetFetched(fetched FetchedFunc) { s.fetched = fetched }
 
 // BoundProject is the project an active connector's config names, empty for a
 // connector bound to none.
@@ -213,8 +225,9 @@ func (s *ConnectorService) ListContent(ctx context.Context, workspaceID, connect
 // colliding across files: the store maps each item's source IDs to
 // project-unique internal IDs.
 //
-// Each item stores in its own transaction, and a partial failure heals on the
-// next fetch.
+// Each item stores in its own transaction. After a partial failure the next
+// fetch stores the rest, and what this one stored is told to FetchedFunc
+// before the failure is answered.
 func (s *ConnectorService) Fetch(ctx context.Context, workspaceID, connectorID, projectID string, opts connector.FetchOptions) ([]*connector.ContentItem, error) {
 	if projectID == "" {
 		return nil, ErrProjectIDRequired
@@ -229,7 +242,12 @@ func (s *ConnectorService) Fetch(ctx context.Context, workspaceID, connectorID, 
 		return nil, fmt.Errorf("fetch from %s: %w", connectorID, err)
 	}
 
-	if err := connector.StoreFetched(ctx, s.store, projectID, "main", items); err != nil {
+	const stream = "main"
+	changed, err := connector.StoreFetched(ctx, s.store, projectID, stream, items)
+	if s.fetched != nil && len(items) > 0 {
+		s.fetched(ctx, workspaceID, projectID, stream, changed)
+	}
+	if err != nil {
 		return nil, err
 	}
 	return items, nil

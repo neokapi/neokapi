@@ -15,34 +15,40 @@ import (
 // fetched content no longer has is removed. A ContentItem with no blocks adds
 // no item and empties an item stored from an earlier fetch.
 //
-// Each item stores in its own transaction, so a partial failure heals on the
-// next fetch.
+// It names the items whose texts the fetch changed (store.Replaced), so a
+// fetch of unchanged content names none. Each item stores in its own
+// transaction: a failure returns the items changed before it beside the
+// error, and the next fetch stores the rest. That fetch finds the earlier
+// items unchanged, so the caller acts on the names in both cases.
 //
 // A fetch stores translations under a fetch's import rules (store.ImportGate),
 // as nobody's work. The caller may put a gate on ctx to read what the fetch
 // did not take; without one, ReplaceItem applies the same rules.
-func StoreFetched(ctx context.Context, s store.ItemWriter, projectID, stream string, items []*ContentItem) error {
+func StoreFetched(ctx context.Context, s store.ItemWriter, projectID, stream string, items []*ContentItem) (changed []string, err error) {
 	for _, item := range items {
 		name := ItemName(item)
 		if name == "" {
 			continue // nothing addressable
 		}
+		var replaced store.Replaced
 		if len(item.Blocks) == 0 {
-			if _, err := store.ReplaceItemBlocks(ctx, s, projectID, stream, name, nil); err != nil {
-				return fmt.Errorf("store fetched blocks: %w", err)
-			}
-			continue
+			replaced, err = store.ReplaceItemBlocks(ctx, s, projectID, stream, name, nil)
+		} else {
+			replaced, err = store.ReplaceItem(ctx, s, projectID, stream, &store.Item{
+				Name:       name,
+				Format:     item.Format,
+				ItemType:   "file",
+				Properties: map[string]string{},
+			}, item.Blocks, nil)
 		}
-		if _, err := store.ReplaceItem(ctx, s, projectID, stream, &store.Item{
-			Name:       name,
-			Format:     item.Format,
-			ItemType:   "file",
-			Properties: map[string]string{},
-		}, item.Blocks, nil); err != nil {
-			return fmt.Errorf("store fetched item %q: %w", name, err)
+		if replaced.Changed {
+			changed = append(changed, name)
+		}
+		if err != nil {
+			return changed, fmt.Errorf("store fetched item %q: %w", name, err)
 		}
 	}
-	return nil
+	return changed, nil
 }
 
 // ItemName is the store item name for a fetched ContentItem: the

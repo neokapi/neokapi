@@ -110,6 +110,7 @@ import type {
   ActivityPage,
   FeedPage,
   FeedQuery,
+  ConvergePolicy,
   ConvergenceRun,
   ConvergenceStream,
   TryAgainResult,
@@ -1166,6 +1167,7 @@ export class RestApiAdapter implements ApiAdapter {
       name?: string;
       target_languages?: string[];
       dashboard_visibility?: string;
+      converge_policy?: ConvergePolicy;
       properties?: Record<string, string>;
     },
   ): Promise<ProjectInfo> {

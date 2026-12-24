@@ -115,9 +115,11 @@ another server needs its credentials again, because Bowrain never sends a saved
 one there.
 
 For a website or a design file, content moves only when you select **Fetch now**
-or call the fetch endpoint. A fetch starts no run, and automation rules do not
-react to it. Start a run or a flow afterwards to bring the new content up to
-date.
+or call the fetch endpoint. When a fetch brings new or changed text, it
+[starts a run](/server/staying-up-to-date#who-starts-a-run) that drafts it. To
+decide yourself when drafting starts,
+[set the project to wait](/server/staying-up-to-date#draft-at-once-or-wait).
+Automation rules do not react to a fetch.
 
 The GitHub/GitLab connector is configured through the workspace connectors API,
 or under **Connections** once the server has a GitHub App. The plain
