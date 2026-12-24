@@ -1,5 +1,5 @@
 import type { SpanInfo } from "../../types/span";
-import { tagColors, semanticLabel, semanticTooltip, semanticCategory } from "./tagSemantics";
+import { chipStyle, semanticLabel, semanticTooltip, semanticCategory } from "./tagSemantics";
 import { resolveConstraints } from "./tagConstraints";
 import { cn } from "../../lib/utils";
 
@@ -22,7 +22,7 @@ export function TagChipComponent({
   locked,
   showConstraints,
 }: TagChipComponentProps) {
-  const colors = tagColors(spanInfo);
+  const colors = chipStyle(spanInfo);
   const label = semanticLabel(spanInfo);
   const constraints = resolveConstraints(spanInfo);
   const autoLocked = locked ?? !constraints.deletable;
@@ -36,10 +36,8 @@ export function TagChipComponent({
         dimmed && "opacity-40",
       )}
       style={{
-        backgroundColor: colors.bg,
-        borderColor: colors.border,
-        color: colors.text,
-        boxShadow: highlighted ? `0 0 0 2px ${colors.border}` : undefined,
+        ...colors,
+        boxShadow: highlighted ? `0 0 0 2px ${colors.borderColor}` : undefined,
       }}
       title={tooltip}
       contentEditable={false}
@@ -48,7 +46,7 @@ export function TagChipComponent({
       data-category={semanticCategory(spanInfo)}
     >
       {index !== undefined && (
-        <span className="text-[9px] font-bold opacity-60 mr-px">{index}</span>
+        <span className="text-[9px] font-bold opacity-75 mr-px">{index}</span>
       )}
       {label}
       {showConstraints && !constraints.deletable && (
@@ -57,7 +55,7 @@ export function TagChipComponent({
         </span>
       )}
       {pairIndex !== undefined && (
-        <span className="text-[8px] font-bold opacity-50 ml-0.5 align-super leading-none">
+        <span className="text-[8px] font-bold opacity-75 ml-0.5 align-super leading-none">
           {pairIndex}
         </span>
       )}

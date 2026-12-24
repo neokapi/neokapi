@@ -10,6 +10,7 @@ import {
   mdTree,
   pdfTree,
   pptxTree,
+  farCellTree,
   xlsxTree,
 } from "./previewFixtures";
 
@@ -32,6 +33,10 @@ export const Slides: Story = {
 };
 export const Sheet: Story = {
   render: () => <FormatPreview tree={xlsxTree} className="max-w-lg" />,
+};
+/** Blank stretches are drawn as one row or column when a cell stands far away. */
+export const SheetWithAFarCell: Story = {
+  render: () => <FormatPreview tree={farCellTree} className="max-w-2xl" />,
 };
 export const DocxPage: Story = {
   name: "Doc (docx)",

@@ -115,6 +115,21 @@ export const xlsxTree = tree("openxml", [
   ]),
 ]);
 
+/** A small table, a remark far from it, and one in the last cell a sheet has. */
+export const farCellTree = tree("openxml", [
+  layer("/tmp/prices.xlsx", [
+    layer("xl/worksheets/sheet1.xml", [
+      ...["Plan", "Price", "Seats", "Free", "0", "3", "Team", "49", "25"].map((text, i) =>
+        block(`p${i}`, "cell", text, {
+          properties: { cell: `${"ABC"[i % 3]}${Math.floor(i / 3) + 1}` },
+        }),
+      ),
+      block("remark", "cell", "Prices are for one month", { properties: { cell: "F40" } }),
+      block("last", "cell", "Do not delete", { properties: { cell: "XFD1048576" } }),
+    ]),
+  ]),
+]);
+
 // ── DOCX page ────────────────────────────────────────────────────────────────
 export const docxTree = tree("openxml", [
   layer("/tmp/welcome.docx", [

@@ -515,7 +515,14 @@ function collectLocales(tree: ContentTree): string[] {
   return order;
 }
 
-/** Parse a spreadsheet cell ref ("A1", "AB12") into zero-based (col,row). */
+/** The columns and rows a worksheet has. Its last cell is XFD1048576. */
+const SHEET_COLUMNS = 16_384;
+const SHEET_ROWS = 1_048_576;
+
+/**
+ * Parse a spreadsheet cell ref ("A1", "AB12") into zero-based (col,row). A ref
+ * outside the worksheet names no cell.
+ */
 export function parseCellRef(ref: string): { col: number; row: number } | null {
   const m = /^([A-Za-z]+)(\d+)$/.exec(ref.trim());
   if (!m) return null;
@@ -525,7 +532,7 @@ export function parseCellRef(ref: string): { col: number; row: number } | null {
     col = col * 26 + (ch.charCodeAt(0) - 64); // 'A' → 1
   }
   const row = parseInt(m[2], 10);
-  if (col < 1 || row < 1) return null;
+  if (col < 1 || row < 1 || col > SHEET_COLUMNS || row > SHEET_ROWS) return null;
   return { col: col - 1, row: row - 1 };
 }
 
@@ -614,21 +621,37 @@ function sharedStringsByIndex(tree: ContentTree): Map<string, ContentNode> {
   return map;
 }
 
+/**
+ * Where each cell of a worksheet stands. A cell without a place of its own, or
+ * with a place an earlier cell has, goes under the last row, so that no cell
+ * hides another.
+ */
+function cellPlaces(blocks: readonly ContentNode[]): { col: number; row: number }[] {
+  const taken = new Set<number>();
+  let rows = 0;
+  const places = blocks.map((b) => {
+    const at = parseCellRef(b.properties?.cell ?? "");
+    const key = at && at.row * SHEET_COLUMNS + at.col;
+    if (at === null || key === null || taken.has(key)) return null;
+    taken.add(key);
+    rows = Math.max(rows, at.row + 1);
+    return at;
+  });
+  return places.map((at) => at ?? { col: 0, row: rows++ });
+}
+
 function extractSheets(tree: ContentTree): RenderSheet[] {
   const byLayer = blocksForLayer(tree, (n) => WORKSHEET_RE.test(n));
   const shared = sharedStringsByIndex(tree);
   const names = [...byLayer.keys()].sort(byTrailingNumber);
   return names.map((name) => {
     const blocks = byLayer.get(name) ?? [];
+    const places = cellPlaces(blocks);
     const cells: RenderCell[] = [];
     let maxCol = 0;
     let maxRow = 0;
-    let fallbackRow = 0;
-    for (const b of blocks) {
-      const ref = b.properties?.cell ?? "";
-      const pos = ref ? parseCellRef(ref) : null;
-      const col = pos ? pos.col : 0;
-      const row = pos ? pos.row : fallbackRow++;
+    for (const [i, b] of blocks.entries()) {
+      const { col, row } = places[i];
       // A shared-string cell anchor carries only the resolved source text; the
       // translatable block (with targets, overlays and rich-text runs) lives in
       // sharedStrings.xml. Render from that block when the cell references one,
@@ -641,7 +664,7 @@ function extractSheets(tree: ContentTree): RenderSheet[] {
         id: b.id,
         col,
         row,
-        ref: ref || colLabel(col) + (row + 1),
+        ref: b.properties?.cell || colLabel(col) + (row + 1),
       });
       maxCol = Math.max(maxCol, col);
       maxRow = Math.max(maxRow, row);

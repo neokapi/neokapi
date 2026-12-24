@@ -340,13 +340,20 @@
   font-variant-numeric: tabular-nums;
 }
 
-.rowHead {
-  width: 1.6rem;
+.sheet .rowHead {
+  padding-inline: 0.25rem;
   font-weight: 500;
 }
 
-.corner {
-  width: 1.6rem;
+/* A blank stretch of a sheet, drawn as one column or one row. */
+.colHead .sheetFold {
+  width: 2rem;
+}
+
+.sheet .sheetFoldNote {
+  color: var(--doc-muted);
+  background: var(--doc-subtle);
+  font-size: 0.7rem;
 }
 
 /* ── Document / page / sections ──────────────────────────────────────────── */
