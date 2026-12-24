@@ -31,10 +31,14 @@ var errConnectorOutOfView = fmt.Errorf("%w; you may not view it", errConnectorPr
 var errConnectorPermissions = errors.New("your permissions could not be read; try again")
 
 // checkConnectorUse has the connector service ask connectorUse before every
-// use of a live connector, from the REST routes, gRPC and MCP alike.
+// use of a live connector, and tell contentArrived what every fetch stored,
+// from the REST routes, gRPC and MCP alike.
 func (s *Server) checkConnectorUse() {
 	if s.Services != nil && s.Services.Connector != nil {
 		s.Services.Connector.SetUseCheck(s.connectorUse)
+		s.Services.Connector.SetFetched(func(ctx context.Context, workspaceID, projectID, stream string, items []string) {
+			s.contentArrived(ctx, triggerFetch, workspaceID, projectID, stream, items)
+		})
 	}
 }
 

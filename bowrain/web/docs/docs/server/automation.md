@@ -48,9 +48,9 @@ A rule fires on one of these events:
 | `push.automations.completed` | Every automation for a push has completed |
 | `source.review.completed` | A source review task is completed |
 
-No trigger covers a fetch, so a rule cannot react to content fetched from a
-content platform. Start a run to bring that content up to date. No event fires
-when a flow finishes, so a rule cannot chain on a flow's completion.
+No trigger covers an upload or a fetch, so a rule cannot react to them. They
+[start a run](/server/staying-up-to-date#who-starts-a-run) without a rule. No
+event fires when a flow finishes, so a rule cannot chain on a flow's completion.
 
 ### Creating rules {#creating-rules}
 

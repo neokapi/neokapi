@@ -72,8 +72,9 @@ The recipe's [`converge:` policy](server-protocol.md#the-recipe-binding)
 controls whether a push that stores content triggers a run. With `on-push`
 it does. With `manual` the push stores the content and records the items it
 changed as owed work, and the client can request a run separately. That run
-derives the recorded items rather than the whole stream. Both policies allow
-the server to resume held work.
+derives the recorded items rather than the whole stream. The policy applies the
+same way to content that reaches the server without a push, as an uploaded file
+or a connector's fetch. Both policies allow the server to resume held work.
 
 ### Server loop {#the-loop}
 
@@ -99,7 +100,7 @@ resolves it
 A run brings one stream up to date. A client starts a run with a **trigger** (`cli`
 from kapi), optional languages, and a **scope**. The scope is `all`,
 `ready-only` (translate only content that passes the source gate), or `none`
-(start nothing). The server can also start runs itself, after a push, for a
+(start nothing). The server can also start runs itself, for new content, for a
 recheck, or for work it released.
 
 Before a run, a client can request an **estimate**. An estimate starts nothing

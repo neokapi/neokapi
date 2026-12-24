@@ -1657,9 +1657,9 @@ export interface ConvergenceRun {
   id: string;
   project_id: string;
   /**
-   * What started the run: cli or manual from a client; push, preview, recheck,
-   * try-again, review, drafting, source-change, hold_released or reconcile
-   * from the server.
+   * What started the run: cli or manual from a client; push, preview, upload,
+   * fetch, recheck, try-again, review, drafting, source-change, hold_released
+   * or reconcile from the server.
    */
   trigger: string;
   state: ConvergenceRunState;

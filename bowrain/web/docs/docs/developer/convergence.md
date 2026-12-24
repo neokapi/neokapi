@@ -19,8 +19,9 @@ Runs are driven by marks. The needs-work set
 language that needs machine work:
 
 - A change marks rows (`MarkWork`). A push marks each item it changed in every
-  language; an added language marks every item of every stream in it; a
-  terms, voice or decision change marks the items it reaches.
+  language, and an upload or a fetch marks each item it stored
+  (`contentArrived`); an added language marks every item of every stream in it;
+  a terms, voice or decision change marks the items it reaches.
 - A mark is a **draft** mark (the source changed, a language was added, a
   target was turned down) or a **check** mark (the context changed, a review
   decided). A draft mark wins over a check mark on the same row. A recheck

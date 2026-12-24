@@ -16,8 +16,9 @@ This page says how Bowrain is built to keep it.
 
 Bowrain never looks for stale content by reading a project. Every change that
 creates machine work marks it in the **needs-work set**: one row per stream,
-item and language. A push marks what it changed, a new language marks every
-item, and a terms, voice or decision change marks what it reaches. A run
+item and language. A push marks what it changed, an upload or a fetch marks what
+it stored, a new language marks every item, and a terms, voice or decision
+change marks what it reaches. A run
 reads the marks for its stream, works them, and clears the rows it found
 current. A mark made after that read survives, so no change is lost to a race
 with a run.

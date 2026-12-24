@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -745,6 +746,16 @@ func editorAddFilesInternal(ctx context.Context, cs store.ContentStore, formatRe
 	sort.Slice(skipped, func(i, j int) bool { return skipped[i].Name < skipped[j].Name })
 	info.Skipped = skipped
 	return info, nil
+}
+
+// storedUploads names the uploaded files the project now holds: every one the
+// upload did not skip, sorted.
+func storedUploads(files map[string][]byte, skipped []SkippedFileResponse) []string {
+	stored := maps.Clone(files)
+	for _, f := range skipped {
+		delete(stored, f.Name)
+	}
+	return slices.Sorted(maps.Keys(stored))
 }
 
 // editorRemoveFile removes an item and its blocks from ContentStore.

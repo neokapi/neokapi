@@ -426,7 +426,7 @@ func (s *Server) HandleUploadFiles(c *echo.Context) error {
 	info.NotTaken = gate.Kept()
 
 	wsID, _ := c.Get("workspace_id").(string)
-	s.shipInputsChanged(c.Request().Context(), wsID, pid, streamParam(c))
+	s.contentArrived(ctx, triggerUpload, wsID, pid, streamParam(c), storedUploads(files, info.Skipped))
 	annotateProjectOrigin(info, false) // the guard above refused a sourced project
 	return c.JSON(http.StatusOK, info)
 }

@@ -40,8 +40,8 @@ type ConvergenceRun struct {
 	Stream string `json:"stream,omitempty"`
 	// Trigger says what started the run. A client's start names its own
 	// (kapi sends cli; an empty one is manual). The server starts runs as push
-	// and preview on a pushed stream, recheck, try-again, review, drafting,
-	// source-change, hold_released and reconcile.
+	// and preview on a pushed stream, upload, fetch, recheck, try-again,
+	// review, drafting, source-change, hold_released and reconcile.
 	Trigger       string                      `json:"trigger"`
 	State         string                      `json:"state"`
 	Passes        int                         `json:"passes"`

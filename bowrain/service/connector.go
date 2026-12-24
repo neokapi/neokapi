@@ -33,6 +33,8 @@ type ConnectorService struct {
 
 	// useCheck judges a use before the connector is used (see SetUseCheck).
 	useCheck ConnectorUseCheck
+	// fetched hears of what a fetch stored (see SetFetched).
+	fetched FetchedFunc
 }
 
 // ConnectorUseCheck judges whether the caller ctx carries may use a connector
@@ -46,6 +48,14 @@ type ConnectorUseCheck func(ctx context.Context, workspaceID, connectorID, proje
 // unchecked. Without a check, the caller decides. Set it before
 // the service is used.
 func (s *ConnectorService) SetUseCheck(check ConnectorUseCheck) { s.useCheck = check }
+
+// FetchedFunc hears that a fetch stored content on a project's stream. items
+// names the items that hold blocks. A fetch that only emptied items names none.
+type FetchedFunc func(ctx context.Context, workspaceID, projectID, stream string, items []string)
+
+// SetFetched sets what every Fetch calls once its content is stored, whichever
+// surface asked for it. Set it before the service is used.
+func (s *ConnectorService) SetFetched(fetched FetchedFunc) { s.fetched = fetched }
 
 // BoundProject is the project an active connector's config names, empty for a
 // connector bound to none.
@@ -229,10 +239,25 @@ func (s *ConnectorService) Fetch(ctx context.Context, workspaceID, connectorID, 
 		return nil, fmt.Errorf("fetch from %s: %w", connectorID, err)
 	}
 
-	if err := connector.StoreFetched(ctx, s.store, projectID, "main", items); err != nil {
+	const stream = "main"
+	if err := connector.StoreFetched(ctx, s.store, projectID, stream, items); err != nil {
 		return nil, err
 	}
+	if s.fetched != nil && len(items) > 0 {
+		s.fetched(ctx, workspaceID, projectID, stream, storedItems(items))
+	}
 	return items, nil
+}
+
+// storedItems names the items a fetch stored blocks in.
+func storedItems(items []*connector.ContentItem) []string {
+	var names []string
+	for _, item := range items {
+		if name := connector.ItemName(item); name != "" && len(item.Blocks) > 0 {
+			names = append(names, name)
+		}
+	}
+	return names
 }
 
 // ConnectorStatus returns the sync status for a connector.

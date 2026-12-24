@@ -35,8 +35,8 @@ type ConvergenceRun struct {
 	ProjectID string `json:"project_id"`
 	Stream    string `json:"stream,omitempty"` // the stream the run converges
 	// Trigger says what started the run: cli or manual from a client; push,
-	// preview, recheck, try-again, review, drafting, source-change,
-	// hold_released or reconcile from the server.
+	// preview, upload, fetch, recheck, try-again, review, drafting,
+	// source-change, hold_released or reconcile from the server.
 	Trigger       string                      `json:"trigger"`
 	State         string                      `json:"state"` // running | converged | parked | canceled | failed
 	Passes        int                         `json:"passes"`
