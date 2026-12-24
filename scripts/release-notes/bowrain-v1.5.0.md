@@ -18,6 +18,14 @@ The activity list says what happened in sentences, in the language of your inter
 
 A bell shows what is new for you, such as a task, a review request or a mention, and each item opens the page it is about. ([#5015](https://github.com/neokapi/neokapi/pull/5015))
 
+### Decide everything on one page
+
+**Review** lists all that waits for you, with a filter for each kind: changes to terms, suggestions, source text and translations. An item opens in its document with the buttons above it, and **Later** goes on to the next one. A suggestion opens at once, and the texts it changes are counted after it. ([#5091](https://github.com/neokapi/neokapi/pull/5091), [#5045](https://github.com/neokapi/neokapi/pull/5045), [#5126](https://github.com/neokapi/neokapi/pull/5126))
+
+### Keep a source text corrected in Bowrain
+
+When somebody corrects a source text in Bowrain, a push of the older text from the file no longer replaces it. When the file has changed too, **Conflicts** in Review shows both texts. A member who may edit the source keeps Bowrain's text, takes the file's or writes another. The rest of the push goes through. ([#5096](https://github.com/neokapi/neokapi/pull/5096), [#5110](https://github.com/neokapi/neokapi/pull/5110))
+
 ### See the content and why a rule applies
 
 **Context → Explore** on the web and **Explore** on the phone show a map of your content by product, channel, collection or file. ([#4069](https://github.com/neokapi/neokapi/pull/4069), [#4070](https://github.com/neokapi/neokapi/pull/4070), [#4085](https://github.com/neokapi/neokapi/pull/4085), [#4087](https://github.com/neokapi/neokapi/pull/4087), [#4164](https://github.com/neokapi/neokapi/pull/4164), [#4165](https://github.com/neokapi/neokapi/pull/4165), [#4174](https://github.com/neokapi/neokapi/pull/4174), [#4182](https://github.com/neokapi/neokapi/pull/4182))
@@ -27,11 +35,17 @@ A bell shows what is new for you, such as a task, a review request or a mention,
 - Draft a translation again from its decision. The new draft waits for review.
 - Pin a collection to keep it at hand for the whole team. **Pinned** on the web and on the phone shows its state and starts a review of it. ([#4093](https://github.com/neokapi/neokapi/pull/4093), [#4099](https://github.com/neokapi/neokapi/pull/4099), [#4187](https://github.com/neokapi/neokapi/pull/4187), [#4191](https://github.com/neokapi/neokapi/pull/4191), [#4226](https://github.com/neokapi/neokapi/pull/4226))
 
-### Fix a text where it stands
+### Read, edit and approve a text on its page
 
-A file on **Home** opens as a page with the whole text. Words with a finding are underlined, and beneath the text you see the new words. **Fix** writes them if your role allows editing. **Suggest this change** sends them to somebody who may edit, if your role allows reviewing. A project whose files come from a repository or a connector has no button, because the text is corrected there. The findings and the rules of the document stand beside the text. This page replaces the Reader, whose links still work. ([#5067](https://github.com/neokapi/neokapi/pull/5067), [#5081](https://github.com/neokapi/neokapi/pull/5081))
+A document opens as a page with the whole text, in the original or in any of its languages. It replaces the Reader, whose links still work. ([#5067](https://github.com/neokapi/neokapi/pull/5067), [#5081](https://github.com/neokapi/neokapi/pull/5081), [#5114](https://github.com/neokapi/neokapi/pull/5114))
 
-**Copy link** gives a teammate a link to one text, or to the words you selected in it. ([#5067](https://github.com/neokapi/neokapi/pull/5067))
+- Edit a text where it stands, approve or reject its translation, and leave a note about it. The page shows the buttons your role allows.
+- Beside the text you see the recycled translation, the terms and the voice that apply, and how the translation was written.
+- Words with a finding are underlined, and beneath the text you see the new words. **Fix** writes them. **Suggest this change** sends them to somebody who may edit.
+- An original that comes from a repository or a connector is edited there, and the page names the place. You edit and approve its translations here.
+- Approving a translation whose original has changed counts for the original as it is now. Before, the translation stayed marked.
+
+**Copy link** gives a teammate a link to one text, or to the words you selected in it. The **Open in Bowrain Desktop** banner opens the same place in the desktop app. ([#5067](https://github.com/neokapi/neokapi/pull/5067), [#5112](https://github.com/neokapi/neokapi/pull/5112))
 
 ### Decide on the phone
 
@@ -69,7 +83,7 @@ A frozen language is still published and pulled, and no longer drafted. ([#4794]
 
 ### Change terms with review
 
-**Review → Changes** lists the changes to terms that wait for review. Open one and select **Show affected text** to see the text it would touch before you decide. A term marked in review or edited under **Context → Terms** goes there with **Send for review**. ([#5007](https://github.com/neokapi/neokapi/pull/5007))
+A term marked in review or edited under **Context → Terms** becomes a change. **Send for review** puts it under **Changes** in Review, where another member sees each text it affects before deciding. ([#5007](https://github.com/neokapi/neokapi/pull/5007), [#5091](https://github.com/neokapi/neokapi/pull/5091))
 
 ## What breaks, and what to do
 
@@ -104,6 +118,8 @@ A word that people correct often enough becomes a suggestion for review and no l
 
 - **@bravo.** The chat assistant, its API under `/api/v1/<workspace>/bravo`, its `BOWRAIN_AGENT_*` variables and the MCP tool `execute_script` are removed. Your own agent can work through the MCP server. ([#4991](https://github.com/neokapi/neokapi/pull/4991))
 - **Experiments.** The what-if and pilot screens are removed, and their API routes stay. A pilot that is running ends when its change is merged or abandoned. ([#5007](https://github.com/neokapi/neokapi/pull/5007))
+- **Public, Shared and Private for a stream.** If you set a stream to Private or Shared, the app no longer shows that. The stream was open to everyone who can open the project before this change too. ([#5132](https://github.com/neokapi/neokapi/pull/5132))
+- **Selecting several translations of a file to review.** **Approve all that pass** takes its place, for one document, collection or language. ([#5091](https://github.com/neokapi/neokapi/pull/5091))
 - **Locale demand** is removed. A stored PostHog configuration stays until you delete it with `DELETE /api/v1/<workspace>/<project>/collections/main/<collection>`. ([#5010](https://github.com/neokapi/neokapi/pull/5010))
 - **The Pulse status app** and `BOWRAIN_PULSE_ENABLED` are removed. ([#4926](https://github.com/neokapi/neokapi/pull/4926), [#4944](https://github.com/neokapi/neokapi/pull/4944))
 - **Offline editing in Bowrain Desktop.** The desktop app now shows the same workspace as the browser and needs a connection. Before you upgrade, go online and let 1.4.0 send its offline edits, because 1.5.0 doesn't read them. ([#4353](https://github.com/neokapi/neokapi/pull/4353), [#4369](https://github.com/neokapi/neokapi/pull/4369))
@@ -143,6 +159,9 @@ A run fails a translation that breaks a term rule of the recipe, unless the rule
 - A task can be given only to a member who may view its project. Creating, changing or assigning one for anybody else answers 422. ([#5074](https://github.com/neokapi/neokapi/pull/5074))
 - `author` in the history of a text is empty where it held an email address. `authorName` is unchanged. ([#5074](https://github.com/neokapi/neokapi/pull/5074))
 - `POST /api/v1/<workspace>/<project>/reader/<stream>/fix` and `/fix-file` are removed. Use `POST /api/v1/<workspace>/projects/<project>/streams/<stream>/changes/propose`, which takes the same change set as `/changes` and needs permission to review. A finding of `GET …/reader/<stream>` now holds the change to send as `fix`. ([#5081](https://github.com/neokapi/neokapi/pull/5081))
+- An address that names a project answers 503 while the server can't look the project up. It answered 404. ([#5120](https://github.com/neokapi/neokapi/pull/5120))
+- A push whose stream can't be read answers 503 with the code `stream_lookup_failed`, and nothing of it is stored. Send the push again. ([#5128](https://github.com/neokapi/neokapi/pull/5128))
+- The socket of an open document, `GET /api/v1/<workspace>/<project>/collab/<document>`, passes on who is there and the text each person selected. It drops document messages and what else a client says about itself. ([#5129](https://github.com/neokapi/neokapi/pull/5129))
 - Asset uploads need the content's SHA-256. An older kapi or plugin gets 426 with the request to upgrade. ([#4753](https://github.com/neokapi/neokapi/pull/4753))
 - A source proposal can have the status `settled`: somebody wrote the wording it asked for. Deciding on it answers 409, as it does for one that is already approved or rejected. ([#5090](https://github.com/neokapi/neokapi/pull/5090))
 - The voice correction response has `proposed` in place of `auto_promoted`. ([#4768](https://github.com/neokapi/neokapi/pull/4768))
@@ -167,7 +186,15 @@ A run fails a translation that breaks a term rule of the recipe, unless the rule
 
 - A suggested change to a voice is a question about that voice, with each field before and after. Accepting it changes the voice for every project of the workspace, and needs the permission to manage voices in the workspace. If the voice changes while you read, the page shows the question again. ([#5082](https://github.com/neokapi/neokapi/pull/5082))
 - A wording you suggested for a text closes by itself when somebody writes exactly that wording. You are told who wrote it, or that a reviewer approved or rejected it, with the reason. ([#5090](https://github.com/neokapi/neokapi/pull/5090))
+- A wording you suggest for a source text keeps the formatting and the variables of the text. ([#5104](https://github.com/neokapi/neokapi/pull/5104))
 - What the same assistant suggests in several sessions is one question, and one answer settles it. Bowrain no longer asks about terms that arrived with a pull. ([#5082](https://github.com/neokapi/neokapi/pull/5082))
+
+**Reading a text**
+
+- The strings of a JSON, YAML, properties or gettext file are shown under their keys. ([#5099](https://github.com/neokapi/neokapi/pull/5099))
+- Review leaves out test languages, such as `qps`, unless you follow one. ([#5106](https://github.com/neokapi/neokapi/pull/5106))
+- A character reference in a file, such as `&mdash;`, is shown as its character in Review, in the editor and on the phone. 1.4.0 showed "styled text" in its place. ([#5111](https://github.com/neokapi/neokapi/pull/5111))
+- The server says who has a document open in the editor, with the name and picture of their account. Somebody who arrives or leaves shows at once, and no longer after up to 30 seconds. People on another stream aren't shown. ([#5129](https://github.com/neokapi/neokapi/pull/5129))
 
 **Pushes and runs**
 
@@ -194,6 +221,7 @@ A run fails a translation that breaks a term rule of the recipe, unless the rule
 - People can see a high count of unread notifications at first, because the server stored them before the web app showed any. **Mark all read** clears it. ([#5015](https://github.com/neokapi/neokapi/pull/5015))
 - The GitHub App needs `GITHUB_APP_CLIENT_ID` and `GITHUB_APP_CLIENT_SECRET`. Without them nobody can connect it. ([#4327](https://github.com/neokapi/neokapi/pull/4327))
 - New settings for the worker: `BOWRAIN_TRANSLATION_CONCURRENCY` (16 by default) and `BOWRAIN_WORKSPACE_SHARE` (0.5). ([#4521](https://github.com/neokapi/neokapi/pull/4521), [#4536](https://github.com/neokapi/neokapi/pull/4536))
+- With `BOWRAIN_AUDIT_RETENTION_DAYS` set, unset it before the upgrade and until each project has been pushed once. That push reads the audit log to tell a source text corrected in Bowrain from an older text of the file. A correction the log no longer holds is replaced by the file's text. ([#5096](https://github.com/neokapi/neokapi/pull/5096))
 - The server's log leaves out the values in an address, such as search words and one-time codes. `request.query` holds the names only. ([#5046](https://github.com/neokapi/neokapi/pull/5046))
 - A canceled request stops its query in PostgreSQL. ([#4552](https://github.com/neokapi/neokapi/pull/4552))
 - A panic in background work is logged and ends only that round. A run that panics three times in a row stops and says so. ([#4696](https://github.com/neokapi/neokapi/pull/4696), [#4793](https://github.com/neokapi/neokapi/pull/4793), [#4941](https://github.com/neokapi/neokapi/pull/4941))
