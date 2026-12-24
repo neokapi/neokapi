@@ -324,7 +324,7 @@ func TestPulledBases_NameTheSourceTheVenueRecorded(t *testing.T) {
 		{ItemName: "locales/en.json", Unit: "thanks", Variant: "fr", Revision: targetRev("Merci")},
 		revisioned,
 	})
-	assert.Equal(t, map[string]pulledBasis{targetMatchKey("greeting", "Hello world"): pulledBasis(sourceRev("Hello"))}, got)
+	assert.Equal(t, map[string]pulledBasis{targetMatchKey("greeting", nil): pulledBasis(sourceRev("Hello"))}, got)
 }
 
 // A translation the venue holds no decision on still carries the derivation it
@@ -346,8 +346,8 @@ func TestPulledBases_FallsBackToTheCarriedDerivation(t *testing.T) {
 	}
 	got := pulledBases(blocks, "fr", nil)
 	assert.Equal(t, map[string]pulledBasis{
-		targetMatchKey("greeting", "Hello world"): "r:1111111111111111",
-		targetMatchKey("farewell", "Goodbye now"): "r:2222222222222222",
+		targetMatchKey("greeting", nil): "r:1111111111111111",
+		targetMatchKey("farewell", nil): "r:2222222222222222",
 	}, got)
 }
 

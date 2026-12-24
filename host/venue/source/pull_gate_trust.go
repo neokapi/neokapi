@@ -32,7 +32,9 @@ type pullGateFor struct {
 	locale model.LocaleID
 	served map[string][]model.Run
 	blocks map[string]string
-	held   []refusedEdition
+	// words finds a served block with no name by its words, for find.
+	words map[string]string
+	held  []refusedEdition
 	// record returns why the server's record holds back the translation with
 	// a match key, for the local block b, or nil (recordedHolds). It is nil
 	// for a gate that has no record of its translations.
@@ -42,13 +44,31 @@ type pullGateFor struct {
 // newPullGateFor is the gate for the translations into locale of the blocks
 // the server sent for one item.
 func newPullGateFor(blocks []apiclient.SyncBlock, locale string) *pullGateFor {
-	g := &pullGateFor{locale: model.LocaleID(locale), served: map[string][]model.Run{}, blocks: map[string]string{}}
+	g := &pullGateFor{locale: model.LocaleID(locale), served: map[string][]model.Run{}, blocks: map[string]string{}, words: map[string]string{}}
 	for _, sb := range blocks {
-		match := targetMatchKey(sb.Name, sb.SourceText)
+		match := syncMatchKey(sb)
 		g.served[match] = apiclient.SyncBlockToBlock(sb).SourceRuns()
 		g.blocks[match] = cmp.Or(sb.Name, sb.ID)
+		if sb.Name == "" {
+			g.words[sb.SourceText] = match
+		}
 	}
 	return g
+}
+
+// find returns the match key of the served block that the local block b is. A
+// block with no name may be served with the same words and other codes only.
+// Then own is false: the served block is b as the server knew it before its
+// codes changed, or another text of the document, when that one finds it as
+// its own.
+func (g *pullGateFor) find(b *model.Block) (match string, own bool) {
+	match = localMatchKey(b)
+	if _, served := g.served[match]; !served && b.Name == "" {
+		if near, ok := g.words[b.SourceText()]; ok {
+			return near, false
+		}
+	}
+	return match, true
 }
 
 // admit gates target, the translation of the local block b, whose match key

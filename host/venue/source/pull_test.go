@@ -25,8 +25,8 @@ import (
 
 // pullTestServer serves the minimal Bowrain REST surface that Pull exercises:
 // project metadata and a single page of rich pull blocks. The blocks carry a
-// translated target for every requested locale so writeTranslatedFile has work
-// to do for each one.
+// translated target for every requested locale, so the pull has a file to write
+// for each one.
 func pullTestServer(t *testing.T, projectID string, targetLangs []string, pullCursor int64) *httptest.Server {
 	t.Helper()
 

@@ -28,7 +28,7 @@ import (
 // local read found, and the change service writes the translation's file from
 // the source's skeleton. Any other target (one in another format, or an item
 // no collection claims) is a projection the target's own writer writes
-// (writeTranslatedFile).
+// (pullProjection).
 
 // pullActor is who a pull sends its change sets as: the tool that brings the
 // server's translations down.
@@ -46,7 +46,7 @@ func pulledTargets(blocks []apiclient.SyncBlock, locale string) map[string][]mod
 		if !ok || !hasText(t.Runs) {
 			continue
 		}
-		out[targetMatchKey(sb.Name, sb.SourceText)] = t.Runs
+		out[syncMatchKey(sb)] = t.Runs
 	}
 	return out
 }
@@ -91,11 +91,11 @@ func pulledBases(blocks []apiclient.SyncBlock, locale string, records []venue.Un
 		}
 		if d, ok := byUnit[unitAt{sb.ItemName, unit, locale}]; ok && d.Basis != "" &&
 			d.Revision == model.RunsRevision(model.Variant(model.LocaleID(locale)), t.Runs) {
-			out[targetMatchKey(sb.Name, sb.SourceText)] = pulledBasis(d.Basis)
+			out[syncMatchKey(sb)] = pulledBasis(d.Basis)
 			continue
 		}
 		if t.Derived != nil && t.Derived.Rev != "" && derivedFromSource(b, t.Derived.From) {
-			out[targetMatchKey(sb.Name, sb.SourceText)] = pulledBasis(t.Derived.Rev)
+			out[syncMatchKey(sb)] = pulledBasis(t.Derived.Rev)
 		}
 	}
 	if len(out) == 0 {
@@ -135,7 +135,7 @@ func (c *Connector) recordedHolds(ctx context.Context, blocks []apiclient.SyncBl
 	items := map[string]bool{}
 	for _, sb := range blocks {
 		if _, ok := sb.Targets[locale]; ok {
-			served[targetMatchKey(sb.Name, sb.SourceText)] = sb
+			served[syncMatchKey(sb)] = sb
 			items[sb.ItemName] = true
 		}
 	}
@@ -299,14 +299,21 @@ type refusedEdition struct {
 	// hold is set when the pull gate held the translation back, and reason
 	// is then nil.
 	hold *gateHold
+	// left says why the pull left the whole file as it is, and is empty for
+	// a translation refused for itself.
+	left string
 }
 
 // why is the reason the translation was not written.
 func (r refusedEdition) why() string {
-	if r.hold != nil {
+	switch {
+	case r.left != "":
+		return r.left
+	case r.hold != nil:
 		return r.hold.Error()
+	default:
+		return r.reason.Error()
 	}
-	return r.reason.Error()
 }
 
 // editionBlocks names the blocks of itemName that hold a translation into
@@ -399,13 +406,19 @@ func (c *Connector) pullEdition(ctx context.Context, services *pullServices, ite
 	// A translation the pull gate holds back is never sent, so the block
 	// keeps what the file holds for it.
 	var refused []refusedEdition
+	found, near := map[string]bool{}, []refusedEdition(nil)
 	_, err = svc.ReadEach(ctx, change.ReadRequest{Doc: itemName, Editions: []model.EditionKey{key}}, func(b *model.Block, r change.BlockRead) error {
-		match := targetMatchKey(b.Name, b.SourceText())
+		match, own := gate.find(b)
 		runs, ok := targets[match]
 		if !ok {
 			return nil
 		}
 		runs, hold := gate.admit(match, b, runs)
+		if !own {
+			near = append(near, refusedEdition{match: match, block: r.Ref.Block, hold: hold})
+			return nil
+		}
+		found[match] = true
 		if hold != nil {
 			refused = append(refused, refusedEdition{match: match, block: r.Ref.Block, hold: hold})
 			return nil
@@ -424,6 +437,11 @@ func (c *Connector) pullEdition(ctx context.Context, services *pullServices, ite
 	})
 	if err != nil {
 		return false, nil, err
+	}
+	for _, r := range near {
+		if r.hold != nil && !found[r.match] {
+			refused = append(refused, r)
+		}
 	}
 	for len(ops) > 0 {
 		set := change.Set{Gate: change.GateReport, Note: "pull " + locale, Ops: ops}
