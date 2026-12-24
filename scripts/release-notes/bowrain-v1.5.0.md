@@ -25,6 +25,12 @@ A bell shows what is new for you, such as a task, a review request or a mention,
 - Draft a translation again from its decision. The new draft waits for review.
 - Pin a collection to keep it at hand for the whole team. **Pinned** on the web and on the phone shows its state and starts a review of it. ([#4093](https://github.com/neokapi/neokapi/pull/4093), [#4099](https://github.com/neokapi/neokapi/pull/4099), [#4187](https://github.com/neokapi/neokapi/pull/4187), [#4191](https://github.com/neokapi/neokapi/pull/4191), [#4226](https://github.com/neokapi/neokapi/pull/4226))
 
+### Fix a text where it stands
+
+A file on **Home** opens as a page with the whole text. Words with a finding are underlined, and beneath the text you see the new words. **Fix** writes them if your role allows editing. **Suggest this change** sends them to somebody who may edit, if your role allows reviewing. A project whose files come from a repository or a connector has no button, because the text is corrected there. The findings and the rules of the document stand beside the text. This page replaces the Reader, whose links still work. ([#5067](https://github.com/neokapi/neokapi/pull/5067), [#5081](https://github.com/neokapi/neokapi/pull/5081))
+
+**Copy link** gives a teammate a link to one text, or to the words you selected in it. ([#5067](https://github.com/neokapi/neokapi/pull/5067))
+
 ### Decide on the phone
 
 Review on the phone has two parts. **Context changes** holds the suggestions about words and rules: each card shows what changes, where it applies and its impact, and you keep, edit or drop it. **Content** holds the translations. ([#4188](https://github.com/neokapi/neokapi/pull/4188))
@@ -131,6 +137,7 @@ A run fails a translation that breaks a term rule of the recipe, unless the rule
 - A connector needs its credentials again when its address moves to another scheme, host or port. ([#5062](https://github.com/neokapi/neokapi/pull/5062))
 - A task can be given only to a member who may view its project. Creating, changing or assigning one for anybody else answers 422. ([#5074](https://github.com/neokapi/neokapi/pull/5074))
 - `author` in the history of a text is empty where it held an email address. `authorName` is unchanged. ([#5074](https://github.com/neokapi/neokapi/pull/5074))
+- `POST /api/v1/<workspace>/<project>/reader/<stream>/fix` and `/fix-file` are removed. Use `POST /api/v1/<workspace>/projects/<project>/streams/<stream>/changes/propose`, which takes the same change set as `/changes` and needs permission to review. A finding of `GET …/reader/<stream>` now holds the change to send as `fix`. ([#5081](https://github.com/neokapi/neokapi/pull/5081))
 - Asset uploads need the content's SHA-256. An older kapi or plugin gets 426 with the request to upgrade. ([#4753](https://github.com/neokapi/neokapi/pull/4753))
 - The voice correction response has `proposed` in place of `auto_promoted`. ([#4768](https://github.com/neokapi/neokapi/pull/4768))
 - `GET /api/v1/<workspace>/<project>/preview/<item>` with a `locale` returns that language, and 404 for a language the project doesn't write. ([#5025](https://github.com/neokapi/neokapi/pull/5025))
@@ -148,6 +155,11 @@ A run fails a translation that breaks a term rule of the recipe, unless the rule
 - The lists of projects, tasks, activity, jobs and connectors, and their counts, hold the projects whose content you may view. So do the live updates of an open page, which follow a change to your access within 30 seconds. ([#5074](https://github.com/neokapi/neokapi/pull/5074))
 - An API token limited to one project, with the scope `project:<id>:*`, reads that project's lists, counts and live updates, and nothing else of the workspace. ([#5058](https://github.com/neokapi/neokapi/pull/5058), [#5074](https://github.com/neokapi/neokapi/pull/5074))
 - API tokens can call the MCP server. ([#4193](https://github.com/neokapi/neokapi/pull/4193))
+
+**Suggestions**
+
+- A suggested change to a voice is a question about that voice, with each field before and after. Accepting it changes the voice for every project of the workspace, and needs the permission to manage voices in the workspace. If the voice changes while you read, the page shows the question again. ([#5082](https://github.com/neokapi/neokapi/pull/5082))
+- What the same assistant suggests in several sessions is one question, and one answer settles it. Bowrain no longer asks about terms that arrived with a pull. ([#5082](https://github.com/neokapi/neokapi/pull/5082))
 
 **Pushes and runs**
 
