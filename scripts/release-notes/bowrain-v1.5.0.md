@@ -8,9 +8,15 @@ If you host Bowrain yourself, read [Before you upgrade a server](#before-you-upg
 
 ## What your team can do now
 
+### Find your work in four places
+
+The web app has four places, **Home**, **Review**, **Content** and **Context**, with **Settings** beside them. One picker says which project you are looking at, and your choice stays as you move between them. ([#5021](https://github.com/neokapi/neokapi/pull/5021))
+
+A bell shows what is new for you, such as a task, a review request or a mention, and each item opens the page it is about. ([#5015](https://github.com/neokapi/neokapi/pull/5015))
+
 ### See the content and why a rule applies
 
-**Context → Explorer** on the web and **Explore** on the phone show a map of your content by product, channel, collection or file. ([#4069](https://github.com/neokapi/neokapi/pull/4069), [#4070](https://github.com/neokapi/neokapi/pull/4070), [#4085](https://github.com/neokapi/neokapi/pull/4085), [#4087](https://github.com/neokapi/neokapi/pull/4087), [#4164](https://github.com/neokapi/neokapi/pull/4164), [#4165](https://github.com/neokapi/neokapi/pull/4165), [#4174](https://github.com/neokapi/neokapi/pull/4174), [#4182](https://github.com/neokapi/neokapi/pull/4182))
+**Context → Explore** on the web and **Explore** on the phone show a map of your content by product, channel, collection or file. ([#4069](https://github.com/neokapi/neokapi/pull/4069), [#4070](https://github.com/neokapi/neokapi/pull/4070), [#4085](https://github.com/neokapi/neokapi/pull/4085), [#4087](https://github.com/neokapi/neokapi/pull/4087), [#4164](https://github.com/neokapi/neokapi/pull/4164), [#4165](https://github.com/neokapi/neokapi/pull/4165), [#4174](https://github.com/neokapi/neokapi/pull/4174), [#4182](https://github.com/neokapi/neokapi/pull/4182))
 
 - Open a text to see the voice and terms that apply to it, where each one was set, the texts like it and the decisions made about it.
 - Try a change, such as a new term rule or another voice, and see what it would affect before anyone makes it.
@@ -53,7 +59,7 @@ A frozen language is still published and pulled, and no longer drafted. ([#4794]
 
 ### Change terms with review
 
-**Context → Changes** lists the changes to terms that wait for review. Open one and select **Show affected text** to see the text it would touch before you decide. A term marked in review or edited under Concepts goes there with **Send for review**. ([#5007](https://github.com/neokapi/neokapi/pull/5007))
+**Review → Changes** lists the changes to terms that wait for review. Open one and select **Show affected text** to see the text it would touch before you decide. A term marked in review or edited under **Context → Terms** goes there with **Send for review**. ([#5007](https://github.com/neokapi/neokapi/pull/5007))
 
 ## What breaks, and what to do
 
@@ -66,13 +72,17 @@ A frozen language is still published and pulled, and no longer drafted. ([#4794]
 3. Note which collections and projects each voice profile is bound to.
 4. Upgrade the server and the worker together.
 5. Remove the `revisions` field from the saved file and import it: `POST /api/v1/<workspace>/concepts/import/json`, with the file's text in `json_content`. With `revisions` left in, the import reports every concept as deleted and adds none. The workspace needs at least one project.
-6. Push from a checkout that holds the voice profile, or enter the profile again under **Context**, and bind it again. A profile's id is now made from its name. ([#4104](https://github.com/neokapi/neokapi/pull/4104))
+6. Push from a checkout that holds the voice profile, or enter the profile again under **Context → Voice**, and bind it again. A profile's id is now made from its name. ([#4104](https://github.com/neokapi/neokapi/pull/4104))
 
 The server stops at start when it can't open or update its database. 1.4.0 logged a warning and started without it. ([#4563](https://github.com/neokapi/neokapi/pull/4563))
 
 ### Upgrade kapi and the plugin together
 
-The recipe key `bowrain:` is now `server:`, and everyone signs in again. The variables that kapi and the plugin read have new names, such as `KAPI_SERVER_TOKEN` for `BOWRAIN_AUTH_TOKEN`, and the old ones are ignored without a message. The server's own `BOWRAIN_*` settings keep their names. The [kapi 1.5.0 notes](https://github.com/neokapi/neokapi/releases/tag/v1.5.0) have the full table and the changes to pull, push and target languages. kapi 1.5.0 refuses the 1.4.0 plugin in a connected project. ([#4608](https://github.com/neokapi/neokapi/pull/4608), [#4679](https://github.com/neokapi/neokapi/pull/4679))
+The recipe key `bowrain:` is now `server:`, and everyone signs in again. The variables that kapi and the plugin read have new names, such as `KAPI_SERVER_TOKEN` for `BOWRAIN_AUTH_TOKEN`, and the old ones are ignored without a message. The server's own `BOWRAIN_*` settings keep their names. The [kapi 1.5.0 notes](https://github.com/neokapi/neokapi/releases/tag/v1.5.0) have the full table and the changes to pull, push, target languages and the recipe's `automations:`. kapi 1.5.0 refuses the 1.4.0 plugin in a connected project. ([#4608](https://github.com/neokapi/neokapi/pull/4608), [#4679](https://github.com/neokapi/neokapi/pull/4679))
+
+### Old bookmarks to the web app
+
+The pages have new addresses, and most old ones no longer open. The links in emails, in stored notifications and in what `kapi push` prints still do. Open the page from the menu and save it again. ([#5021](https://github.com/neokapi/neokapi/pull/5021))
 
 ### Preferred and forbidden terms wait for review
 
@@ -114,6 +124,7 @@ A run fails a translation that breaks a term rule of the recipe, unless the rule
 - A provider configuration needs its API key again when its type or address changes, and answers 400 for an unknown type. ([#4955](https://github.com/neokapi/neokapi/pull/4955), [#4801](https://github.com/neokapi/neokapi/pull/4801))
 - Asset uploads need the content's SHA-256. An older kapi or plugin gets 426 with the request to upgrade. ([#4753](https://github.com/neokapi/neokapi/pull/4753))
 - The voice correction response has `proposed` in place of `auto_promoted`. ([#4768](https://github.com/neokapi/neokapi/pull/4768))
+- `GET /api/v1/<workspace>/<project>/preview/<item>` with a `locale` returns that language, and 404 for a language the project doesn't write. ([#5025](https://github.com/neokapi/neokapi/pull/5025))
 - A route that returns the text of content needs the permission to view content. ([#4792](https://github.com/neokapi/neokapi/pull/4792))
 
 ## Other changes
@@ -128,6 +139,7 @@ A run fails a translation that breaks a term rule of the recipe, unless the rule
 **Pushes and runs**
 
 - A push that is refused says why with a stable code. One that is slowed down says when to try again. ([#4807](https://github.com/neokapi/neokapi/pull/4807), [#4806](https://github.com/neokapi/neokapi/pull/4806))
+- A push keeps the notes and marks people put on a sentence, also when the sentence changes. So does a connector that reads its pages again. ([#5016](https://github.com/neokapi/neokapi/pull/5016))
 - A status written in a bilingual file is not taken as an approval. ([#4774](https://github.com/neokapi/neokapi/pull/4774))
 - An approval counts for the wording, file and variant it was made on. ([#4685](https://github.com/neokapi/neokapi/pull/4685), [#4686](https://github.com/neokapi/neokapi/pull/4686))
 - A canceled run stops, and the next one takes up what it left. ([#4862](https://github.com/neokapi/neokapi/pull/4862))
@@ -140,6 +152,7 @@ A run fails a translation that breaks a term rule of the recipe, unless the rule
 
 **Hosting**
 
+- People can see a high count of unread notifications at first, because the server stored them before the web app showed any. **Mark all read** clears it. ([#5015](https://github.com/neokapi/neokapi/pull/5015))
 - The GitHub App needs `GITHUB_APP_CLIENT_ID` and `GITHUB_APP_CLIENT_SECRET`. Without them nobody can connect it. ([#4327](https://github.com/neokapi/neokapi/pull/4327))
 - New settings for the worker: `BOWRAIN_TRANSLATION_CONCURRENCY` (16 by default) and `BOWRAIN_WORKSPACE_SHARE` (0.5). ([#4521](https://github.com/neokapi/neokapi/pull/4521), [#4536](https://github.com/neokapi/neokapi/pull/4536))
 - A canceled request stops its query in PostgreSQL. ([#4552](https://github.com/neokapi/neokapi/pull/4552))
