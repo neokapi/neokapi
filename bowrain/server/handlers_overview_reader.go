@@ -415,10 +415,8 @@ func checkedFinding(b *model.Block, f jobs.ItemFinding, source model.LocaleID) s
 // who recorded it and when. The total counts every rule.
 func (s *Server) readerRules(ctx context.Context, st *decideState, checks jobs.PointChecks, path string, language model.LocaleID) ([]screentypes.ReaderRuleDTO, int, error) {
 	out := []screentypes.ReaderRuleDTO{}
-	if checks.Voice != nil {
-		if row, ok := screens.ReaderToneRule(coreprofile.RenderVoiceBrief(checks.Voice), checks.Voice.Name); ok {
-			out = append(out, row)
-		}
+	if row, ok := screens.ReaderToneRule(coreprofile.BriefOf(checks.Voice)); ok {
+		out = append(out, row)
 	}
 	concepts, err := conceptsOf(ctx, checks.Terms)
 	if err != nil {

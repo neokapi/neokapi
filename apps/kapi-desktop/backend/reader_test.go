@@ -13,6 +13,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/blockstore"
 	"github.com/neokapi/neokapi/core/model"
+	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/host"
 	"github.com/neokapi/neokapi/kapi-desktop/backend/sample"
@@ -141,9 +142,10 @@ func TestReaderFile_KapiMart(t *testing.T) {
 	assert.Equal(t, total, got.RulesTotal)
 	require.NotEmpty(t, got.Rules, "the sample's context holds rules")
 	i := 0
-	if answer.VoiceBrief != "" {
+	if answer.VoiceParts != nil {
 		assert.Equal(t, "tone", got.Rules[0].Kind)
-		assert.Equal(t, strings.TrimSpace(answer.VoiceBrief), got.Rules[0].Rule)
+		assert.Equal(t, answer.VoiceParts, got.Rules[0].Voice)
+		assert.Contains(t, answer.VoiceBrief, got.Rules[0].Rule)
 		i = 1
 	}
 	for _, r := range answer.Rules {
@@ -508,8 +510,7 @@ func TestReaderRules_Order(t *testing.T) {
 	assert.Zero(t, total)
 
 	answer := &host.ContextAnswer{
-		VoiceBrief: "Plain and direct.\n",
-		Voice:      &host.ContextVoice{Name: "house"},
+		VoiceParts: &coreprofile.VoiceBrief{Name: "house", About: "Plain and direct. For people who pay."},
 		Rules: []host.ContextRule{
 			{Say: "Sign in", Not: []string{"Login"}, From: []string{"terms"}},
 			{Say: "KapiMart", Not: []string{"Kapi Mart"}, From: []string{"terms", "pack technical-docs"}},
@@ -528,7 +529,7 @@ func TestReaderRules_Order(t *testing.T) {
 	}
 	rules, total = readerRules(answer)
 	assert.Equal(t, []screentypes.ReaderRuleDTO{
-		{Kind: "tone", Rule: "Plain and direct.", Status: "established", From: "voice house"},
+		{Kind: "tone", Rule: "Plain and direct.", Status: "established", Voice: answer.VoiceParts},
 		{Kind: "word", Rule: "Sign in, not Login", Status: "established", From: "terms"},
 		{Kind: "name", Rule: "KapiMart, not Kapi Mart", Status: "established", From: "terms, pack technical-docs"},
 		{Kind: "word", Rule: "Avoid utilize", Status: "established", From: "workspace"},

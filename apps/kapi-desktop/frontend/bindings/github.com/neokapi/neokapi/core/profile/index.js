@@ -4,6 +4,7 @@
 
 export {
     AutonomyConfig,
+    BriefExample,
     ChannelOverride,
     CommentRules,
     Constraint,
@@ -22,6 +23,7 @@ export {
     StyleRules,
     TermRule,
     ToneProfile,
+    VoiceBrief,
     VoiceExample,
     VoiceProfile
 } from "./models.js";

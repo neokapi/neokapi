@@ -147,9 +147,22 @@
   "rules": [
     {
       "kind": "tone",
-      "rule": "Formal, plain register; short sentences.",
+      "rule": "Explain what a page does.",
       "status": "established",
-      "from": "voice profile"
+      "voice": {
+        "name": "Acme docs",
+        "about": "Explain what a page does. State capabilities plainly.",
+        "manner": "Formal register, short sentences.",
+        "avoid": [
+          "hype words (such as powerful, blazing)"
+        ],
+        "examples": [
+          {
+            "before": "Utilize the export",
+            "after": "Use the export"
+          }
+        ]
+      }
     },
     {
       "kind": "name",

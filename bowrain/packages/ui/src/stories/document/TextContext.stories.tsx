@@ -27,13 +27,21 @@ const at: PlaceText = {
 
 /**
  * What the page of a document says about the text its reader is at: the
- * recycled translation, the rules and the terms that hold for it, how it was
- * written, and the notes on it.
+ * recycled translation, what it said before, the rules and the terms that hold
+ * for it, how it was written, how other languages say it, and the notes on it.
  */
 const meta: Meta<typeof TextContext> = {
   title: "Document/This text",
   component: TextContext,
-  args: { projectId: sampleProject.id, stream: "main", at, onUse: fn(), onNote: async () => {} },
+  args: {
+    projectId: sampleProject.id,
+    stream: "main",
+    at,
+    onUse: fn(),
+    onOpen: fn(),
+    onNote: async () => {},
+    onRemoveNote: async () => {},
+  },
   decorators: [
     (Story) => (
       <div className="w-72 p-4">
@@ -47,6 +55,16 @@ export default meta;
 type Story = StoryObj<typeof TextContext>;
 
 export const ATranslation: Story = { decorators: [createProvidersDecorator()] };
+
+/** What it said before, and what it says in the other languages, unfolded. */
+export const VersionsAndLanguages: Story = {
+  decorators: [createProvidersDecorator()],
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Earlier versions" }));
+    await userEvent.click(await canvas.findByRole("button", { name: "Other languages" }));
+    await canvas.findByText("Willkommen bei Neokapi");
+  },
+};
 
 /** The original has no rules of its own language here, and takes notes. */
 export const TheOriginal: Story = {

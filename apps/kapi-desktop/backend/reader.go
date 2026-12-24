@@ -330,11 +330,7 @@ func readerRules(ans *host.ContextAnswer) ([]screentypes.ReaderRuleDTO, int) {
 	if ans == nil {
 		return out, 0
 	}
-	voiceName := ""
-	if ans.Voice != nil {
-		voiceName = ans.Voice.Name
-	}
-	if row, ok := screens.ReaderToneRule(ans.VoiceBrief, voiceName); ok {
+	if row, ok := screens.ReaderToneRule(ans.VoiceParts); ok {
 		out = append(out, row)
 	}
 	avoided := map[string]bool{}

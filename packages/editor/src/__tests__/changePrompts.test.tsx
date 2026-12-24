@@ -78,7 +78,7 @@ describe("StalePrompt for a translation", () => {
         onDiscard={noop}
       />,
     );
-    const branches = [...container.querySelectorAll('[data-slot="stale-prompt-branch"]')];
+    const branches = [...container.querySelectorAll('[data-slot="edition-branch"]')];
     expect(branches.map((b) => b.getAttribute("data-form"))).toEqual(["one", "other"]);
     expect(branches[0].textContent).toContain("Ei fil");
     expect(branches[1].textContent).toContain("filer");
@@ -146,7 +146,7 @@ describe("StalePrompt for a translation", () => {
       />,
     );
     expect(screen.getByTestId("stale-current").textContent).toContain("Visning: gjest");
-    const names = [...container.querySelectorAll('[data-slot="stale-prompt-branch"]')].map((b) =>
+    const names = [...container.querySelectorAll('[data-slot="edition-branch"]')].map((b) =>
       b.getAttribute("data-form"),
     );
     expect(names).toEqual(["admin", "other"]);

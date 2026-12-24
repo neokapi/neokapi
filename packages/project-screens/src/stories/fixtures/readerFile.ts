@@ -7,9 +7,16 @@ import type { ReaderFile, ReaderFinding, ReaderRule } from "../../types";
 export const BILLING_RULES: ReaderRule[] = [
   {
     kind: "tone",
-    rule: "Plain and direct. Second person, short sentences.",
+    rule: "Plain and direct, for people who run a studio.",
     status: "established",
-    from: "voice fernwell",
+    voice: {
+      name: "Fernwell",
+      about: "Plain and direct, for people who run a studio. They are not accountants.",
+      manner: "Neutral register, short sentences, second person (you).",
+      guidelines: "Name the thing on the screen and what it does.",
+      avoid: ["Hype words (such as powerful, seamless)", "Implementation vocabulary"],
+      examples: [{ before: "Utilize the export", after: "Use the export" }],
+    },
   },
   { kind: "word", rule: "Sign in, not Login", status: "established", from: "terms" },
   { kind: "name", rule: "Fernwell, not Fern Well", status: "established", from: "terms" },

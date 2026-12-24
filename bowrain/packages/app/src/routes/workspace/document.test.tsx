@@ -150,6 +150,23 @@ const context = {
   provenance: {},
 };
 
+/** What the translation said before the reader's visit, most recent first. */
+const history = ["Spør før du bestiller mer.", "Spør oss."].map((text, i) => ({
+  seq: 2 - i,
+  changeType: "target_modified",
+  text,
+  codedText: JSON.stringify([{ text }]),
+  origin: "ai",
+  author: "",
+  timestamp: "2026-12-20T09:00:00Z",
+}));
+const notes = [
+  { id: "n1", blockId: "p2", author: "Me", text: "Is this so?", createdAt: "", removable: true },
+];
+const languages = {
+  blocks: [{ ref: at, editions: { de: { rev: "r:3", text: "Fragen Sie.", status: "draft" } } }],
+};
+
 const answer = ({ ref, only }: PassageRequest): Passage => ({
   schema: "kapi.passage/v1",
   ref,
@@ -161,7 +178,10 @@ const answer = ({ ref, only }: PassageRequest): Passage => ({
   units,
   rung: "laid_out",
   ladder: [{ rung: "laid_out", reached: true }],
-  marks: ref.edition ? marks : marks.slice(0, 1),
+  marks: [
+    ...(ref.edition ? marks : marks.slice(0, 1)),
+    { kind: "note", id: "n1", ref: at, title: "Is this so?" },
+  ],
 });
 
 afterEach(cleanup);
@@ -228,6 +248,9 @@ describe("the page of a document", () => {
       if (url.includes("/review/queue?")) return Response.json(queue);
       if (url.includes("/review-context?")) return Response.json(context);
       if (url.endsWith("/context/redraft?stream=main")) return Response.json({ job_id: "j1" });
+      if (url.includes("/history?")) return Response.json(history);
+      if (url.endsWith("/notes")) return Response.json(notes);
+      if (url.endsWith("/changes/read")) return Response.json(languages);
       if (url.endsWith("/jobs/j1")) return Response.json({ id: "j1", ...job?.() });
       const change = /\/streams\/main\/(changes(?:\/propose)?)$/.exec(url);
       if (!change) return Response.json([]);
@@ -246,11 +269,11 @@ describe("the page of a document", () => {
       component: DocumentRoute,
       ...passageRouteOptions,
     });
-    const history = passageHistory(createMemoryHistory({ initialEntries: ["/"] }));
-    history.push(link);
+    const addresses = passageHistory(createMemoryHistory({ initialEntries: ["/"] }));
+    addresses.push(link);
     const router = createRouter({
       routeTree: root.addChildren([workspace.addChildren([page])]),
-      history,
+      history: addresses,
     });
     render(
       <QueryClientProvider client={new QueryClient()}>
@@ -261,7 +284,7 @@ describe("the page of a document", () => {
         </ApiProvider>
       </QueryClientProvider>,
     );
-    return { asked, urls, history, sent };
+    return { asked, urls, history: addresses, sent };
   }
 
   const link = (at: { block?: string; edition?: string; words?: string }) =>
@@ -602,6 +625,47 @@ describe("the page of a document", () => {
           if_match: "r:2",
           runs: [{ text: "Spør først." }],
         },
+      ]);
+    });
+
+    it("writes an earlier version back as an edit of the text", async () => {
+      const { sheet, sent } = await about(path({ block: "p2", edition: "nb" }), ["translate"]);
+      fireEvent.click(await sheet.findByRole("button", { name: "Earlier versions" }));
+      fireEvent.click(sheet.getByRole("button", { name: "Restore" }));
+      await waitFor(() => expect(sent).toHaveLength(1));
+      // With the revision it was read at, and under the checks of any other edit.
+      expect(sent[0].set).toEqual({
+        schema: "kapi.change/v1",
+        ops: [
+          {
+            op: "set_content",
+            at: { doc: DOC, block: "p2", edition: "nb" },
+            if_match: "r:2",
+            runs: [{ text: "Spør oss." }],
+          },
+        ],
+      });
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    });
+
+    it("leads to the text in another language", async () => {
+      const { sheet, history, urls } = await about(path({ block: "p2", edition: "nb" }), []);
+      const head = await sheet.findByRole("button", { name: "Other languages" });
+      expect(urls.some((url) => url.endsWith("/changes/read"))).toBe(false);
+      fireEvent.click(head);
+      fireEvent.click(await sheet.findByRole("button", { name: /Fragen Sie\./ }));
+      await waitFor(() => expect(history.location.href).toBe(path({ block: "p2", edition: "de" })));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    });
+
+    it("deletes a note of the reader's own", async () => {
+      const { sheet, sent } = await about(path({ block: "p2", edition: "nb" }), []);
+      fireEvent.click(await sheet.findByRole("button", { name: "Delete note" }));
+      const asks = within(await screen.findByRole("dialog", { name: "Delete this note?" }));
+      fireEvent.click(asks.getByRole("button", { name: "Delete" }));
+      await waitFor(() => expect(sent).toHaveLength(1));
+      expect(sent[0].set.ops).toEqual([
+        expect.objectContaining({ op: "unannotate", at: { doc: DOC, block: "p2" }, id: "n1" }),
       ]);
     });
 

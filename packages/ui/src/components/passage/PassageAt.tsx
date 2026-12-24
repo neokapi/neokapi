@@ -143,6 +143,8 @@ export function PassageAt({
   // Answers to a place the reader has left are dropped, and nothing more is
   // asked for it.
   const turn = React.useRef(0);
+  // The reading that will replace the text on screen, while it is under way.
+  const replacing = React.useRef<Promise<Passage | undefined>>(undefined);
   // The marks being gathered after the text, for this place or an earlier one.
   const marking = React.useRef<Promise<unknown>>(Promise.resolve());
 
@@ -201,13 +203,21 @@ export function PassageAt({
     const bare = textFirst && !before;
     const noMarks = bare ? { marks: [] } : {};
     const rested = new Promise((resolve) => setTimeout(resolve, REST_MS));
+    const reading = (async () => {
+      const passage = await read(request({ extent, ...noMarks }));
+      return before && extent === "document"
+        ? readAsFar(passage, reach(before), (cursor) => read(request({ cursor })))
+        : passage;
+    })();
+    const replaced = reading.catch(() => undefined);
+    replacing.current = replaced;
+    void replaced.then(() => {
+      if (replacing.current === replaced) replacing.current = undefined;
+    });
     void (async () => {
       let passage: Passage;
       try {
-        passage = await read(request({ extent, ...noMarks }));
-        if (before && extent === "document") {
-          passage = await readAsFar(passage, reach(before), (cursor) => read(request({ cursor })));
-        }
+        passage = await reading;
       } catch (error) {
         settle(
           error instanceof PassageRefused
@@ -271,9 +281,14 @@ export function PassageAt({
     const mine = turn.current;
     setLoadingMore((now) => ({ ...now, [side]: true }));
     setMoreError(null);
-    read(request({ cursor }))
+    const page = (from: string | undefined) =>
+      from && turn.current === mine ? read(request({ cursor: from })) : undefined;
+    // A page continues the text it is added to, so it is asked for once that
+    // text is there.
+    const text = replacing.current;
+    Promise.resolve(text ? text.then((passage) => page(passage?.[side])) : page(cursor))
       .then((page) => {
-        if (turn.current !== mine) return;
+        if (!page || turn.current !== mine) return;
         setAnswer((now) =>
           now.state.status === "read"
             ? {

@@ -171,9 +171,18 @@
   "rules": [
     {
       "kind": "tone",
-      "rule": "Voice: Harbor Help. Harbor Help explains how to get practical support. The facts stay the same for every reader; the explanation changes only to meet the reader where they are. Kind, clear, calm, informal register, warm tone, no humor, active voice, short sentences, second person (you), no contractions. Use familiar words and explain one idea at a time. Tell the reader to ask a trusted adult for help with an appointment. Do not ask the reader to make an adult decision.\n\nShared constraints:\nharbor-help/no-unsupported-assurance v1 (service-facts.md#assurances): Do not describe the service as guaranteed, always safe or risk-free. [prohibited pattern, a match fails the check: (?i)\\b(guarantee|always safe|risk-free)\\b]\nharbor-help/recording-and-control v1 (service-facts.md#recording-and-control): Appointments are not recorded. Screen sharing requires consent and can be stopped. The adviser cannot control the device or open its files. [guidance; semantic verification unsupported by deterministic checks]",
+      "rule": "Harbor Help explains how to get practical support.",
       "status": "established",
-      "from": "voice Harbor Help"
+      "voice": {
+        "name": "Harbor Help",
+        "about": "Harbor Help explains how to get practical support. The facts stay the same for every reader; the explanation changes only to meet the reader where they are.",
+        "manner": "Kind, clear, calm, informal register, warm tone, no humor, active voice, short sentences, second person (you), no contractions.",
+        "guidelines": "Use familiar words and explain one idea at a time. Tell the reader to ask a trusted adult for help with an appointment. Do not ask the reader to make an adult decision.",
+        "constraints": [
+          "Do not describe the service as guaranteed, always safe or risk-free.",
+          "Appointments are not recorded. Screen sharing requires consent and can be stopped. The adviser cannot control the device or open its files."
+        ]
+      }
     },
     {
       "kind": "word",

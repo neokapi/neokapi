@@ -7,13 +7,14 @@ import type {
   ChangeSet,
   Passage,
   PassageAccess,
+  PassageRequest,
   PassageText,
   PassageUnit,
 } from "@neokapi/contract-types";
-import { PassageView, type PlaceText } from "@neokapi/ui-primitives/passage";
+import { PassageAt, PassageView, type PlaceText } from "@neokapi/ui-primitives/passage";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 import {
   canSuggest,
@@ -378,6 +379,113 @@ describe("writing one text after the other", () => {
     await waitFor(() => expect(field()).toBeNull());
     expect(here()).toBe("p1");
     expect(place().textContent).toContain("Betal i morgen.");
+  });
+
+  describe("in a document that goes on past what the page holds", () => {
+    const fixed = (block: string) => line(block, "NAVN", { fixed: true });
+    const pages: Record<string, PassageUnit[]> = {
+      "": [line("p1", "Betal i dag."), fixed("p2")],
+      c1: [fixed("p3"), fixed("p4")],
+      c2: [fixed("p5"), line("p6", "Vi svarer i morgen.")],
+    };
+
+    /** A page that reads the document again after each change, a part at a time. */
+    function readOn(
+      parts: Record<string, PassageUnit[] | undefined>,
+      next: Record<string, string>,
+      savedText: Promise<void> = Promise.resolve(),
+    ) {
+      const asked: string[] = [];
+      const apply = vi.fn(async () => answer({ after: "r:9" }));
+      function Page() {
+        const [block, setBlock] = useState("p1");
+        const [version, setVersion] = useState(0);
+        const read = useCallback(
+          async ({ cursor = "" }: PassageRequest) => {
+            asked.push(cursor);
+            if (version > 0 && !cursor) await savedText;
+            const units = parts[cursor];
+            if (!units) throw new Error("the server is out of reach");
+            const { [cursor]: after } = next;
+            return {
+              ...norwegian,
+              container: { ...norwegian.container, more_after: !!after },
+              units: units.map((u) => ({
+                ...u,
+                edition: { ...u.edition!, rev: `${u.edition!.rev}-${version}` },
+              })),
+              ...(after && { after }),
+            } as Passage;
+          },
+          [version],
+        );
+        const text = useDocumentText(
+          {
+            rights: () => ({ edit: "write" }),
+            apply: async () => {
+              setVersion((v) => v + 1);
+              return apply();
+            },
+          },
+          block,
+        );
+        return (
+          <PassageAt
+            at={{ doc: DOC, block, edition: "nb" }}
+            read={read}
+            extent="document"
+            onPlace={(to) => setBlock(to.block!)}
+            renderPlace={text.renderPlace}
+          />
+        );
+      }
+      render(<Page />);
+      return { apply, asked };
+    }
+
+    it("reads on until there is a text to write, and opens it", async () => {
+      let arrive = () => {};
+      const savedText = new Promise<void>((resolve) => (arrive = resolve));
+      const { apply, asked } = readOn(pages, { "": "c1", c1: "c2" }, savedText);
+      await press("Edit");
+      rewrite("i dag", "i morgen");
+      await press("Save and next");
+      // The next part is added to the text as it was saved, so it waits for that.
+      await waitFor(() => expect(asked).toEqual(["", ""]));
+      expect(await screen.findByRole("button", { name: /Show more after/ })).toBeDisabled();
+      expect(asked).toEqual(["", ""]);
+      arrive();
+      await waitFor(() => expect(here()).toBe("p6"));
+      expect(field()?.textContent).toBe("Vi svarer i morgen.");
+      expect(apply).toHaveBeenCalledOnce();
+      // The first part again for the text that was saved, and then each part once.
+      expect(asked).toEqual(["", "", "c1", "c2"]);
+      expect(document.querySelectorAll("[data-passage-unit]")).toHaveLength(6);
+    });
+
+    it("stays where it is when no text after it can be written", async () => {
+      const { asked } = readOn({ ...pages, c2: [fixed("p5")] }, { "": "c1", c1: "c2" });
+      await press("Edit");
+      await press("Save and next");
+      await waitFor(() => expect(button("Save and next")).toBeNull());
+      expect(asked).toEqual(["", "c1", "c2"]);
+      expect(here()).toBe("p1");
+      expect(field()?.textContent).toBe("Betal i dag.");
+    });
+
+    it("asks once for a part that cannot be read, and again on the next press", async () => {
+      const parts: typeof pages = { ...pages };
+      delete parts.c1;
+      const { asked } = readOn(parts, { "": "c1", c1: "c2" });
+      await press("Edit");
+      await press("Save and next");
+      expect(await screen.findByText("More of the document could not be read")).toBeTruthy();
+      expect(asked).toEqual(["", "c1"]);
+      parts.c1 = pages.c1;
+      await press("Save and next");
+      await waitFor(() => expect(here()).toBe("p6"));
+      expect(asked).toEqual(["", "c1", "c1", "c2"]);
+    });
   });
 
   it("offers it to nobody who only suggests", async () => {
