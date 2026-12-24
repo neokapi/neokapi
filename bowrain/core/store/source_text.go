@@ -18,3 +18,9 @@ type SourceText struct {
 	// Text is the source as model.RunsText reads it.
 	Text string
 }
+
+// SourceMark stands for the source texts of one query as they were at one
+// moment: while the mark is the same, so is everything EachSourceText hands
+// over, and its order. A mark is compared with another of the same query and
+// store, and says nothing else.
+type SourceMark string

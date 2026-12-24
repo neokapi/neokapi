@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"hash/fnv"
+	"strconv"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
@@ -11,13 +13,13 @@ import (
 )
 
 // EachSourceText reads the source texts in one query, and decodes nothing but
-// the source.
-func (s *SQLiteStore) EachSourceText(ctx context.Context, query platstore.SourceTextQuery, fn func(platstore.SourceText) error) error {
+// the source. Its mark is a hash of the texts it hands over.
+func (s *SQLiteStore) EachSourceText(ctx context.Context, query platstore.SourceTextQuery, fn func(platstore.SourceText) error) (platstore.SourceMark, error) {
 	of, args := "", []any{query.ProjectID, storeutil.DefaultStream(query.Stream), true}
 	if query.Items != nil {
 		items, err := json.Marshal(query.Items)
 		if err != nil {
-			return fmt.Errorf("read source texts: %w", err)
+			return "", fmt.Errorf("read source texts: %w", err)
 		}
 		of, args = " AND b.item_name IN (SELECT value FROM json_each(?))", append(args, string(items))
 	}
@@ -26,8 +28,20 @@ func (s *SQLiteStore) EachSourceText(ctx context.Context, query platstore.Source
 		 WHERE b.project_id = ? AND b.stream = ? AND b.translatable = ?`+of+`
 		 ORDER BY `+bstore.BlockListOrder, args...)
 	if err != nil {
-		return fmt.Errorf("read source texts: %w", err)
+		return "", fmt.Errorf("read source texts: %w", err)
 	}
 	defer rows.Close()
-	return bstore.ScanSourceTexts(rows, fn)
+	all := fnv.New64a()
+	if err := bstore.ScanSourceTexts(rows, func(t platstore.SourceText) error {
+		fmt.Fprintf(all, "%q", t)
+		return fn(t)
+	}); err != nil {
+		return "", err
+	}
+	return platstore.SourceMark(strconv.FormatUint(all.Sum64(), 16)), nil
+}
+
+// SourceTextMark reads the texts to mark them: SQLite has no hash of its own.
+func (s *SQLiteStore) SourceTextMark(ctx context.Context, query platstore.SourceTextQuery) (platstore.SourceMark, error) {
+	return s.EachSourceText(ctx, query, func(platstore.SourceText) error { return nil })
 }

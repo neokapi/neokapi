@@ -33,11 +33,14 @@ type sharedRead[T any] struct {
 }
 
 // do answers key with what read answers, or with the answer of the read of the
-// same key that is under way. read must end when its context does.
-func (r *sharedReads[T]) do(ctx context.Context, key string, read func(context.Context) (T, error)) (T, error) {
+// same key that is under way. joined reports the second: that read began before
+// the caller asked, so it may have missed what the caller asks about. read must
+// end when its context does.
+func (r *sharedReads[T]) do(ctx context.Context, key string, read func(context.Context) (T, error)) (answer T, joined bool, err error) {
 	r.mu.Lock()
 	one := r.open[key]
-	if one == nil {
+	joined = one != nil
+	if !joined {
 		if r.open == nil {
 			r.open, r.turns = map[string]*sharedRead[T]{}, make(chan struct{}, maxSharedReads)
 		}
@@ -52,7 +55,7 @@ func (r *sharedReads[T]) do(ctx context.Context, key string, read func(context.C
 
 	select {
 	case <-one.done:
-		return one.answer, one.err
+		return one.answer, joined, one.err
 	case <-ctx.Done():
 	}
 	r.mu.Lock()
@@ -61,8 +64,7 @@ func (r *sharedReads[T]) do(ctx context.Context, key string, read func(context.C
 		one.cancel()
 		r.closed(key, one)
 	}
-	var none T
-	return none, ctx.Err()
+	return answer, joined, ctx.Err()
 }
 
 // run reads once it is its turn.

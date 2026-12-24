@@ -112,3 +112,33 @@ func TestSource_HoldingInReadingOrder(t *testing.T) {
 	assert.Empty(t, slices.Collect(source.holding([]string{"log in"})))
 	assert.Empty(t, slices.Collect(source.inFile("a.md")), "a file no suggestion was seen in is not read whole")
 }
+
+// A Source read for more than a question asks answers it as one read for the
+// question alone, and one read for less is no answer to it.
+func TestWanted_CoversWhatWasReadFor(t *testing.T) {
+	had := Wanted{Files: []string{"a.md"}, Words: []string{"Straße", "sign in"}}
+	for _, tc := range []struct {
+		asked Wanted
+		want  bool
+	}{
+		{Wanted{}, true},
+		{Wanted{Words: []string{"sign in"}}, true},
+		{had, true},
+		{Wanted{Files: []string{"b.md"}}, false},
+		{Wanted{Words: []string{"Sign in"}}, false},
+		{Wanted{Words: []string{"STRASSE"}}, false},
+		{Wanted{Words: []string{"straße", "sign in"}}, false},
+	} {
+		assert.Equal(t, tc.want, had.Covers(tc.asked), "%v", tc.asked)
+		both := had.With(tc.asked)
+		assert.True(t, both.Covers(had) && both.Covers(tc.asked), "%v", tc.asked)
+		assert.Equal(t, both, both.With(had), "nothing is asked for twice")
+	}
+
+	blocks := []Block{{Path: "a.md", Text: "First"}, {Path: "b.md", Text: "Please sign in."}, {Path: "b.md", Text: "Die Straße"}, {Path: "c.md", Text: "Nothing"}}
+	asked := Wanted{Words: []string{"sign in"}}
+	alone, more := SourceOf(asked, blocks), SourceOf(had, blocks)
+	assert.Equal(t, slices.Collect(alone.holding(asked.Words)), slices.Collect(more.holding(asked.Words)))
+	assert.Less(t, alone.Size(), more.Size())
+	assert.Less(t, more.Size(), SourceOf(had, slices.Concat(blocks, blocks)).Size())
+}

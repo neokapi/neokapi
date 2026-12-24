@@ -31,7 +31,6 @@ import (
 	coreg "github.com/neokapi/neokapi/core/graph"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/registry"
-	"github.com/neokapi/neokapi/core/rulesview"
 	corestorage "github.com/neokapi/neokapi/core/storage"
 	libtools "github.com/neokapi/neokapi/core/tools"
 
@@ -96,7 +95,9 @@ type Server struct {
 	// it was read at (termSnapshotCache).
 	termSnapshots termSnapshotCache
 	// sourceReads runs the reads that count what a suggestion changes.
-	sourceReads sharedReads[*rulesview.Source]
+	sourceReads sharedReads[*keptSource]
+	// keptSources is what those reads left for the next count.
+	keptSources keptSources
 	// contextLogs keeps each project's context ledger log as last read,
 	// under the segments it was read from (ContextLedger).
 	contextLogs contextLogCache
