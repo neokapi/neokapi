@@ -125,8 +125,13 @@ type AuthStore interface {
 	AddProjectMember(ctx context.Context, pm *platauth.ProjectMembership) error
 	GetProjectMembership(ctx context.Context, projectID, userID string) (*platauth.ProjectMembership, error)
 	ListProjectMembers(ctx context.Context, projectID string) ([]*platauth.ProjectMembership, error)
-	UpdateProjectMember(ctx context.Context, pm *platauth.ProjectMembership) error
-	RemoveProjectMember(ctx context.Context, projectID, userID string) error
+	// UpdateProjectMember and RemoveProjectMember change a membership that
+	// exists. may judges what the membership grants when the change is made,
+	// inside its transaction, and its error is returned with nothing changed.
+	// A nil may judges nothing. A membership whose role is gone grants nothing
+	// and is not judged.
+	UpdateProjectMember(ctx context.Context, pm *platauth.ProjectMembership, may platauth.GrantJudge) error
+	RemoveProjectMember(ctx context.Context, projectID, userID string, may platauth.GrantJudge) error
 	ResolveProjectPermissions(ctx context.Context, projectID, userID string) (*platauth.ResolvedPermission, error)
 	// ListProjectGrants is ResolveProjectPermissions for every project that
 	// grants the user something, in one read.

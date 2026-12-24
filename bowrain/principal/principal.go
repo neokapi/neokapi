@@ -217,6 +217,10 @@ var Nowhere = platauth.CoordinateReach{platauth.CoordinateFilter{unreachableAxis
 
 const unreachableAxis = "\x00unreachable"
 
+// NoLanguage is the only entry of a language list that reaches no language,
+// carried because an empty list means every language.
+const NoLanguage = unreachableAxis
+
 func narrowLanguages(have, limit []string) []string {
 	if len(limit) == 0 {
 		return have
@@ -233,7 +237,7 @@ func narrowLanguages(have, limit []string) []string {
 	if out == nil {
 		// Two disjoint lists reach no language; an empty list would read as
 		// every language.
-		out = []string{unreachableAxis}
+		out = []string{NoLanguage}
 	}
 	return out
 }
