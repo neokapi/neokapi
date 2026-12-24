@@ -375,12 +375,8 @@ func (p *streamPassages) awaitingDraft(ctx context.Context, rows []*venue.Stored
 // rejected reports whether the decision on record rejects the edition shown in
 // the wording it has.
 func (p *streamPassages) rejected(sb *venue.StoredBlock, k model.EditionKey) bool {
-	d := p.decisions[decisionOn{sb.SourceID, bstore.VariantKeyText(k)}]
-	if k.IsZero() {
-		return false
-	}
 	e, ok := sb.Block.Edition(k)
-	return ok && venue.RejectsWording(d, k, e.Runs)
+	return ok && !k.IsZero() && rejectsWording(p.decisions[decisionOn{sb.SourceID, bstore.VariantKeyText(k)}], k, e.Runs)
 }
 
 // stale reports whether the edition shown was made from a source that has

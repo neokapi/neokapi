@@ -47,6 +47,35 @@ func rejectedAwaitingDraft(ctx context.Context, cs platstore.ContentStore, proje
 	return rejections.RejectedAwaitingDraft(ctx, projectID, stream, blockIDs)
 }
 
+// rejections reads the decisions of a stream that reject a translation into
+// locale, by the text they were made on. The ledger keeps the last decision on
+// a translation, so an approval or a withdrawal that came after leaves none
+// here. A store that keeps no rejections has none.
+func rejections(ctx context.Context, cs platstore.ContentStore, projectID, stream string, locale model.LocaleID) (map[platstore.ItemUnit]venue.UnitDecision, error) {
+	reader, ok := platstore.Capability[platstore.RejectionReader](cs)
+	if !ok {
+		return nil, nil
+	}
+	decisions, err := reader.ListRejectedDecisions(ctx, projectID, stream, bstore.VariantKeyText(model.Variant(locale)))
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[platstore.ItemUnit]venue.UnitDecision, len(decisions))
+	for _, d := range decisions {
+		out[platstore.ItemUnit{ItemName: d.ItemName, Unit: d.Unit}] = d
+	}
+	return out, nil
+}
+
+// rejectsWording reports whether decision d rejects the wording runs has, as
+// the edition k of the text it was made on. A rejection says nothing about
+// another wording. It holds until somebody decides again or writes the
+// translation again, also where the project makes no new draft
+// (platstore.RejectionTally.Holds).
+func rejectsWording(d venue.UnitDecision, k model.EditionKey, runs []model.Run) bool {
+	return d.ReviewState == venue.ReviewStateRejected && d.Revision == model.RunsRevision(k, runs)
+}
+
 // targetPendingReview reports whether a block's target for a locale is awaiting
 // human review: it has committed, non-empty content that has not yet reached the
 // established rung (i.e. draft or translated). An established target, or a

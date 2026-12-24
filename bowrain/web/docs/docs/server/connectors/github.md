@@ -43,8 +43,9 @@ are included in a later delivery.
 
 Each translated file is a copy of its source file on the tracked branch with the
 translations in it. Markup, comments, key order and spacing stay as they are in
-the source file. A text with no translation yet stays in the source language,
-and so does a text that has changed since its translation was made.
+the source file. A text with no translation yet stays in the source language. So
+does a text that has changed since its translation was made, and one whose
+translation a reviewer rejected, until there is a new translation.
 
 A link or an image in a translation leads where it leads in the source file on
 the branch, even if somebody corrected it there after the translation was made.
