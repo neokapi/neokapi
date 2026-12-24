@@ -58,7 +58,7 @@ describe("ProjectFeedView", () => {
       "Ada Lindqvist proposed 6 term rules",
     );
     expect(text.find((t) => t.includes("claude-code"))).toContain("Co-authored by claude-code");
-    expect(text.find((t) => t.includes("Convergence"))).toContain(
+    expect(text.find((t) => t.includes("Bowrain"))).toContain(
       "drafted 40 translations in 2 languages",
     );
     expect(text.find((t) => t.includes("content memory"))).toContain("+3 more");
@@ -83,7 +83,7 @@ describe("ProjectFeedView", () => {
   it("folds one actor's runs into one card and leaves out quiet runs", async () => {
     renderFeed(vi.fn().mockResolvedValue({ entries: feedFolded }));
     await waitFor(() => expect(cards()).toHaveLength(1));
-    expect(cards()[0].textContent).toContain("Convergence ran 3 times");
+    expect(cards()[0].textContent).toContain("Bowrain ran 3 times");
     await userEvent.click(screen.getByRole("button", { name: /Show 2 more/ }));
     expect(cards()[0].textContent).toContain("drafted 7 translations");
   });

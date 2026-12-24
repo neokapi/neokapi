@@ -1824,9 +1824,16 @@ export interface ActivityInfo {
   type: string;
   entity_type?: string;
   entity_id?: string;
+  /** The server's English line for the row. Draw `activitySentence` instead. */
   summary: string;
   data?: Record<string, string>;
   created_at: string;
+  /** The project feed's kind, absent for a row outside that feed. */
+  kind?: string;
+  /** The languages the row touches. */
+  locales?: string[];
+  /** Typed counts, keyed by what they count. */
+  counts?: Record<string, number>;
 }
 
 /**
