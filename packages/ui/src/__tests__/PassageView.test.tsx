@@ -347,27 +347,20 @@ describe("PassageView: marks around the place", () => {
 });
 
 describe("PassageView: what it cannot show", () => {
-  it("says which kinds were not checked, and why", async () => {
+  it("says which checks did not run, and what could not be read", () => {
     render(<PassageView passage={unread} />);
-    const button = screen.getByRole("button", { name: "Not checked: voice and notes" });
-    fireEvent.click(button);
-    expect(await screen.findByText("Could not be read this time.")).toBeTruthy();
+    expect(screen.getByText("Not checked here: voice")).toBeTruthy();
+    expect(screen.getByText("Could not be read this time: notes")).toBeTruthy();
   });
 
-  it("says it once when nothing at all was read", async () => {
-    const kinds = ["term", "finding", "voice", "proposal", "decision", "change", "note"] as const;
-    render(
-      <PassageView
-        passage={{ ...guide, unread: kinds.map((kind) => ({ kind, why: "not_kept" })) }}
-      />,
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Not checked" }));
-    expect(await screen.findAllByText("Not kept here, so some may be missing.")).toHaveLength(1);
+  it("does not name a kind of record that nobody keeps here", () => {
+    render(<PassageView passage={{ ...guide, unread: [{ kind: "change", why: "not_kept" }] }} />);
+    expect(document.querySelector("[data-passage-unread]")).toBeNull();
   });
 
   it("says nothing of the kind when everything was read", () => {
     render(<PassageView passage={everyKind} />);
-    expect(screen.queryByText(/Not checked/)).toBeNull();
+    expect(document.querySelector("[data-passage-unread]")).toBeNull();
   });
 
   it("keeps the place when its words are gone, and says so", () => {

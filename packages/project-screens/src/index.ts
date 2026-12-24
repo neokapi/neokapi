@@ -18,8 +18,6 @@ export type {
   ReaderBlock,
   ReaderFile,
   ReaderFinding,
-  ReaderFixFiled,
-  ReaderProposal,
   ReaderRefusal,
   ReaderRule,
   RuleAnswer,
@@ -39,6 +37,7 @@ export { ConflictLine, ConflictQuestion, RuleLine, RuleSentence, themeLabel } fr
 export { RecordedBy, RecordedMark, memberName, toolName, unnamedMember } from "./RecordedBy";
 
 export { OverviewView, decideRowKey, type OverviewViewProps } from "./OverviewView";
+export { DocumentChecks, type DocumentChecksProps, type FixAll } from "./DocumentChecks";
 export { ReaderView, type ReaderViewProps } from "./ReaderView";
 export { KeptRulesView, type KeptRulesViewProps } from "./KeptRulesView";
 export {

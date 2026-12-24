@@ -53,6 +53,8 @@ var passageFieldTypes = map[fieldKey]string{
 	// A unit's reference always names its block, so it is what an operation's
 	// at takes.
 	{reflect.TypeFor[passage.Unit](), "Ref"}: "ChangeRef",
+	// A fix is the one kind of operation check.Fix writes.
+	{reflect.TypeFor[passage.Mark](), "Fix"}: "ReplaceTextOp",
 }
 
 // emitPassage renders passage.gen.ts as a string.
@@ -113,7 +115,7 @@ func emitPassage() (string, error) {
 	b.WriteString("// The passages AD: a place in its document, with everything recorded about\n")
 	b.WriteString("// it. Reflected from the core/passage structs a checkout and a server\n")
 	b.WriteString("// marshal, with the doc comments of their Go declarations.\n\n")
-	b.WriteString("import type { ChangeRef } from \"./change.gen.ts\";\n")
+	b.WriteString("import type { ChangeRef, ReplaceTextOp } from \"./change.gen.ts\";\n")
 	b.WriteString("import type { Anchor, Run } from \"./content.gen.ts\";\n\n")
 	b.WriteString("/** The tag every passage carries. Mirrors core/passage.Schema. */\n")
 	fmt.Fprintf(&b, "export const PASSAGE_SCHEMA_ID = %s;\n\n", jsonString(passage.Schema))

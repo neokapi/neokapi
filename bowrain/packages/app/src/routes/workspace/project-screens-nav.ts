@@ -21,15 +21,12 @@ export function useScreenNavigate(scope: ScreensScope): (target: ScreenTarget) =
           void navigate({ to: "/$workspace", params, search });
           return;
         case "reader":
-          if (target.at) {
-            void navigate(passagePage({ ws, projectId, stream }, target.at));
-            return;
-          }
-          void navigate({
-            to: "/$workspace/p/$projectId/s/$stream/read/$",
-            params: { ...params, projectId, stream, _splat: target.path },
-            search: target.block ? { block: target.block } : {},
-          });
+          void navigate(
+            passagePage(
+              { ws, projectId, stream },
+              target.at ?? { doc: target.path, block: target.block },
+            ),
+          );
           return;
         case "rules":
           void navigate({

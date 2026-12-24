@@ -952,7 +952,7 @@ export type {
   ContextScanApproveResult,
   ProjectCheckStarted,
   JobState,
-  ReaderFixResult,
+  ProposedChanges,
   DecideRuleRequest,
   SuggestionAssignment,
   ContextQueue,

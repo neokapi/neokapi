@@ -390,6 +390,11 @@ type Mark struct {
 	Title string `json:"title"`
 	// Suggestion is the wording it proposes, for a mark that proposes one.
 	Suggestion string `json:"suggestion,omitempty"`
+	// Fix is the replace_text that puts right what a term, finding or voice
+	// mark reports, where its rule names the words to write instead. A change
+	// set carries it as it is. A holder that takes no edit of this wording
+	// leaves it out.
+	Fix *change.Op `json:"fix,omitempty"`
 	// By is who made it and At when (RFC 3339), where they are recorded.
 	By string `json:"by,omitempty"`
 	At string `json:"at,omitempty"`

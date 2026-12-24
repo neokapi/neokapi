@@ -52,7 +52,6 @@ describe("featureFromRoutePattern", () => {
 
   it("names a document's surface without its params", () => {
     const base = "p/$projectId/s/$stream";
-    expect(page(`${base}/read/$`)).toBe("read");
     expect(page(`${base}/translate/$`)).toBe("translate");
     expect(page(`${base}/review/$`)).toBe("review");
     expect(page(`${base}/pre-process/$`)).toBe("pre_process");

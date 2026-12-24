@@ -1,5 +1,5 @@
 // The port the Bowrain web app draws the project screens through: the Overview,
-// the Reader and Decide read from the server's REST routes for one project
+// the checks of a document and Decide read from the server's REST routes for one project
 // stream, with the actions the signed-in member holds the permission for.
 
 import { useEffect, useMemo, useRef } from "react";
@@ -10,16 +10,9 @@ import {
   useUserDisplayNames,
   type ApiAdapter,
   type PermissionName,
-  type ReaderFixResult,
 } from "@neokapi/ui";
 import { memberName } from "@neokapi/project-screens";
-import type {
-  ContextActor,
-  ProjectScreensPort,
-  ReaderFile,
-  ReaderFixFiled,
-  ScreenTarget,
-} from "@neokapi/project-screens";
+import type { ContextActor, ProjectScreensPort, ScreenTarget } from "@neokapi/project-screens";
 import { passageReader, useStreamVersion } from "./passages";
 
 /** The project stream a port reads. */
@@ -60,47 +53,6 @@ export interface JobPolling {
 
 const JOB_POLLING: JobPolling = { firstMs: 1000, maxMs: 5000, limitMs: 10 * 60 * 1000 };
 
-/**
- * The Overview's file rows name each file by its path in the project, and the
- * server's Reader takes an item's name. They differ for an item stored under
- * a source path of its own, so the port reads the Overview's rows to resolve one.
- */
-function itemNames(api: ApiAdapter, scope: ScreensScope) {
-  let rows: Map<string, string> | null = null;
-  const learn = (summary: { file_rows: { path: string; relative: string }[] }) => {
-    rows = new Map(summary.file_rows.map((r) => [r.relative, r.path]));
-  };
-  const resolve = async (path: string): Promise<string> => {
-    if (!rows?.has(path)) {
-      learn(await api.getOverviewSummary(scope.ws, scope.projectId, scope.stream));
-    }
-    return rows?.get(path) ?? path;
-  };
-  return { learn, resolve };
-}
-
-/**
- * The proposals a whole-file fix filed, set on the findings each one fixes.
- * The server files one proposal per block, in the file's block order, for
- * every block with a fixable finding none of whose fixes it refused.
- */
-export function proposalsByFinding(
-  before: ReaderFile,
-  result: ReaderFixResult,
-): ReaderFixFiled["proposed"] {
-  const refused = new Set(result.refused.map((r) => r.finding_id));
-  const out: ReaderFixFiled["proposed"] = [];
-  let next = 0;
-  for (const block of before.blocks) {
-    const fixable = block.findings.filter((f) => f.fixable);
-    if (fixable.length === 0 || fixable.some((f) => refused.has(f.id))) continue;
-    const proposal = result.proposals[next++];
-    if (!proposal) break;
-    for (const f of fixable) out.push({ finding_id: f.id, proposal });
-  }
-  return out;
-}
-
 /** The project screens' port over the REST adapter, with every action. */
 export function restScreensPort(
   api: ApiAdapter,
@@ -109,7 +61,6 @@ export function restScreensPort(
 ): RestScreensPort {
   const { ws, projectId, stream } = scope;
   const listeners = new Set<(what: ScreenRead) => void>();
-  const names = itemNames(api, scope);
   const poll = { ...JOB_POLLING, ...opts.poll };
   const notify = (what: ScreenRead) => {
     for (const l of listeners) l(what);
@@ -139,14 +90,8 @@ export function restScreensPort(
       for (const done of waits) done();
       listeners.clear();
     },
-    async overviewSummary() {
-      const summary = await api.getOverviewSummary(ws, projectId, stream);
-      names.learn(summary);
-      return summary;
-    },
-    async readerFile(path) {
-      return api.getReaderFile(ws, projectId, await names.resolve(path), stream);
-    },
+    overviewSummary: () => api.getOverviewSummary(ws, projectId, stream),
+    readerFile: (path) => api.getReaderFile(ws, projectId, path, stream),
     decideView: () => api.getDecideView(ws, projectId, stream),
     passage: passageReader(api, scope),
     keptRules: () => api.getKeptRules(ws, projectId, stream),
@@ -161,21 +106,6 @@ export function restScreensPort(
       notify("decide");
     },
     members: () => api.getRuleAssignees(ws, projectId, stream),
-    async fixFinding(path, findingId) {
-      const res = await api.fixFinding(ws, projectId, await names.resolve(path), findingId, stream);
-      return {
-        proposed: res.proposals
-          .slice(0, 1)
-          .map((proposal) => ({ finding_id: findingId, proposal })),
-        refused: res.refused,
-      };
-    },
-    async fixFile(path) {
-      const item = await names.resolve(path);
-      const before = await api.getReaderFile(ws, projectId, item, stream);
-      const res = await api.fixFile(ws, projectId, item, stream);
-      return { proposed: proposalsByFinding(before, res), refused: res.refused };
-    },
     async runChecks() {
       const { job_id } = await api.runProjectChecks(ws, projectId, stream);
       const giveUpAt = Date.now() + poll.limitMs;
@@ -208,9 +138,8 @@ const GOVERNING: PermissionName[] = ["manage_terms", "manage_voice", "manage_mem
 
 /**
  * The port with only the actions the member may take: Decide's answers and
- * assignments with a permission that governs rules, and Fix (which files a
- * source proposal) and the project-wide check with review, as the server's
- * routes require.
+ * assignments with a permission that governs rules, and the project-wide check
+ * with review, as the server's routes require.
  */
 export function permittedPort<P extends ProjectScreensPort>(
   port: P,
@@ -223,15 +152,11 @@ export function permittedPort<P extends ProjectScreensPort>(
     delete out.assign;
     delete out.members;
   }
-  if (!can("review")) {
-    delete out.fixFinding;
-    delete out.fixFile;
-  }
   if (!can("review")) delete out.runChecks;
   return out;
 }
 
-/** The targets the web app opens: the Overview, the Reader, Rules and the Source content page. */
+/** The targets the web app opens: the Overview, a document, Rules and the Source content page. */
 export function bowrainOpens(target: ScreenTarget): boolean {
   switch (target.kind) {
     case "overview":

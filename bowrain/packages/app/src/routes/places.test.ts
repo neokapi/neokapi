@@ -36,7 +36,7 @@ describe("pageFromPath", () => {
     ["/acme/", "home", "overview"],
     ["/acme/activity/e-1", "home", "activity"],
     ["/acme/review/changes/ch-1", "review", "changes"],
-    ["/acme/p/proj-1/s/main/read/docs/review.md", "content", "documents"],
+    ["/acme/p/proj-1/s/main/at/docs/review.md", "content", "documents"],
     ["/acme/context/terms/c-1", "context", "terms"],
     ["/acme/context/explorer/pinned", "context", "explorer"],
     ["/acme/context/voice/applies/fr", "context", "voice"],

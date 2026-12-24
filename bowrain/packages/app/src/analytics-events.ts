@@ -77,7 +77,7 @@ export function featureFromRoutePattern(pattern: string, projectPicked = false):
     if (typeof feature === "string") return feature;
     return projectPicked ? feature[0] : feature[1];
   }
-  // The surfaces of a document: {read,translate,review,pre-process}/$, whose
+  // The surfaces of a document: {translate,review,pre-process}/$, whose
   // trailing splat is dropped with every other param segment.
   return segmentsToFeature(page.replace(/^p\/\$projectId\/s\/\$stream\//, "")) || null;
 }

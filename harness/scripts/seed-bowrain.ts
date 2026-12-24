@@ -693,7 +693,7 @@ async function ensureRunnableProject(ws: string, pid: string, token: string): Pr
 // ── the project behind the project-screens screenshots ───────────────────────────────
 
 /**
- * The project the Overview, Reader and Rules screenshots open
+ * The project the Overview, document and Rules screenshots open
  * (shoot-docs-screens.ts). A checkout connects it with
  * `kapi init --server`, sends its files with `kapi push`, and keeps its
  * context on the server the `server:` block names, so the Overview and Rules
@@ -789,10 +789,11 @@ const SCREENS_KEPT: SeedNote = {
 };
 
 /**
- * The workspace term behind the Reader's fixable finding. The checks at the
+ * The workspace term behind a document's finding. The checks at the
  * source language read the workspace's terms store with the voice bound at the
  * file's point, and a deprecated term whose note names a replacement is a
- * finding Fix files a source proposal for.
+ * finding with a fix. The project's files come from a checkout, so the document
+ * shows the finding and leaves the fix to the checkout.
  */
 const SCREENS_CONCEPT = {
   domain: "account",
@@ -971,7 +972,7 @@ async function settleScreensContext(co: Checkout, ws: string, pid: string, bobTo
 
 /**
  * Build the project the screenshots show: connected and pushed
- * from a checkout, with the voice and the workspace term that give its Reader
+ * from a checkout, with the voice and the workspace term that give a document
  * a fixable finding, Bob as a member who governs rules there, and a context on
  * the server whose queue holds undecided suggestions beside one kept rule.
  *
@@ -1013,7 +1014,7 @@ async function ensureScreensProject(
     console.log(`  · pushed ${Object.keys(SCREENS_FILES).length} files`);
 
     // The voice bound at the project's point: without one, the checks at the
-    // source language run nothing and the Reader has no finding.
+    // source language run nothing and the document has no finding.
     const proj = await jget<{ properties?: Record<string, string> }>(`/${ws}/${pid}`, aliceToken);
     if (proj.properties?.voice_profile_id !== profileId) {
       await jpatch(`/${ws}/${pid}`, { properties: { voice_profile_id: profileId } }, aliceToken);
@@ -1067,7 +1068,7 @@ async function ensureScreensProject(
     `/${ws}/${pid}/reader/main?item=${encodeURIComponent("docs/account.md")}`,
     aliceToken,
   );
-  if (!reader.fixable) throw new Error("screens project: docs/account.md has no fixable finding in the Reader");
+  if (!reader.fixable) throw new Error("screens project: docs/account.md has no fixable finding in its checks");
   const map = await jget<{ findings?: number | null }>(`/${ws}/${pid}/map/main`, aliceToken);
   console.log(
     `  · screens: ${questions.length} waiting (${questions.map((q) => q.kind).join(", ")}), ${kept.length} kept, ` +
@@ -1318,7 +1319,7 @@ async function main(): Promise<void> {
     console.log(`  · posted ${posted} corrections`);
   }
 
-  // Project 3: the Overview, Reader and Rules screenshots.
+  // Project 3: the Overview, document and Rules screenshots.
   const screensId = await ensureScreensProject(ws, aliceToken, bobToken, profileId);
 
   const envPath = writeEnv({

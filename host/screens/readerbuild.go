@@ -3,6 +3,7 @@ package screens
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"slices"
 	"strconv"
 	"strings"
@@ -169,6 +170,7 @@ func PlaceFindings(blocks []*model.Block, findings []CheckedFinding) ReaderPlace
 		seen[key]++
 		f.ID = key + "-" + strconv.Itoa(seen[key])
 		if f.Fixable {
+			f.Fix = json.RawMessage(cf.Fix)
 			out.Fixes[f.ID] = cf.Fix
 			out.From[f.ID] = cf.OriginalText
 			out.Fixable++

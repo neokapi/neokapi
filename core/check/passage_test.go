@@ -14,15 +14,18 @@ import (
 func TestPassageMarks(t *testing.T) {
 	at := change.Ref{Doc: "a.md", Block: "u-1", Edition: model.Variant("nb")}
 	span := model.RangeAnchorForBytes([]model.Run{model.TextR("en case")}, 3, 7)
+	find := "case"
+	fix := &change.Op{Kind: change.KindReplaceText, At: at, IfMatch: "r:0123456789abcdef",
+		Body: &change.ReplaceText{Edits: []change.TextEdit{{Find: &find, Text: "sak"}}}}
 	got := PassageMarks(at, []Diagnostic{
 		{Rule: "terms.vocabulary", Check: "terms", Fails: true, Message: `Forbidden term "case" found`, Suggestion: "sak",
-			Location: Location{Anchor: &span}, Metadata: map[string]string{"concept_id": "c-case"}},
+			Location: Location{Anchor: &span}, Metadata: map[string]string{"concept_id": "c-case"}, Fix: fix},
 		{Rule: "voice.tone", Check: "voice", Message: "Too formal", Suggested: true},
 		{Rule: "placeholder.missing", Check: "placeholder", Fails: true, Message: "A placeholder is missing"},
 	})
 	ref := passage.Address{Ref: at}
 	assert.Equal(t, []passage.Mark{
-		{Kind: passage.MarkTerm, ID: "c-case", Ref: ref, Span: &span, State: "avoid", Fails: true, Title: `Forbidden term "case" found`, Suggestion: "sak"},
+		{Kind: passage.MarkTerm, ID: "c-case", Ref: ref, Span: &span, State: "avoid", Fails: true, Title: `Forbidden term "case" found`, Suggestion: "sak", Fix: fix},
 		{Kind: passage.MarkVoice, ID: "voice.tone", Ref: ref, Suggested: true, Title: "Too formal"},
 		{Kind: passage.MarkFinding, ID: "placeholder.missing", Ref: ref, Fails: true, Title: "A placeholder is missing"},
 	}, got)

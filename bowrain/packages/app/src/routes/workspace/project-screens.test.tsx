@@ -2,19 +2,13 @@
 import { afterEach, describe, it, expect, vi } from "vite-plus/test";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ApiAdapter, JobState, PermissionName, ReaderFixResult } from "@neokapi/ui";
+import type { ApiAdapter, JobState, PermissionName } from "@neokapi/ui";
 import { memberName, type RulesDecideView } from "@neokapi/project-screens";
-import { DECIDE_IDS, DECIDE_VIEW, READER_WITH_FIXES } from "@neokapi/project-screens/fixtures";
+import { DECIDE_IDS, DECIDE_VIEW } from "@neokapi/project-screens/fixtures";
 import { ProjectOverviewPage } from "./project-overview";
-import { ProjectReaderPage } from "./project-reader";
 import { SuggestionsPage } from "./project-rules";
 import { FERNWELL_MEMBERS, fixtureScreensPort } from "./project-screens-fixture-port";
-import {
-  bowrainOpens,
-  permittedPort,
-  proposalsByFinding,
-  restScreensPort,
-} from "./project-screens-port";
+import { bowrainOpens, permittedPort, restScreensPort } from "./project-screens-port";
 import { rulesSearch } from "./review-inbox";
 
 /** What a member holding exactly `held` may do. */
@@ -52,7 +46,7 @@ describe("the Overview route", () => {
     expect(screen.queryByRole("button", { name: "Run on everything" })).toBeNull();
   });
 
-  it("opens a file in the Reader by its path", async () => {
+  it("opens a file by its path", async () => {
     const navigate = vi.fn();
     render(
       <ProjectOverviewPage
@@ -69,54 +63,6 @@ describe("the Overview route", () => {
     });
     await userEvent.click(open[0]);
     expect(navigate).toHaveBeenCalledWith(expect.objectContaining({ kind: "reader" }));
-  });
-});
-
-describe("the Reader route", () => {
-  it("files a fix as a proposal and shows its id under the finding", async () => {
-    const { container } = render(
-      <ProjectReaderPage
-        port={permittedPort(fixtureScreensPort(), MEMBER)}
-        projectId="p1"
-        path="docs/billing.md"
-        navigate={vi.fn()}
-      />,
-    );
-    await screen.findByRole("heading", { name: "docs/billing.md" });
-    const fix = screen.getAllByRole("button", { name: "Fix" });
-    await userEvent.click(fix[0]);
-    await waitFor(() =>
-      expect(container.querySelector("[data-slot='reader-proposed']")).toHaveTextContent(
-        "Proposed",
-      ),
-    );
-  });
-
-  it("draws no Fix for a member who may not file a proposal", async () => {
-    render(
-      <ProjectReaderPage
-        port={permittedPort(fixtureScreensPort(), holding("view_content"))}
-        projectId="p1"
-        path="docs/billing.md"
-        navigate={vi.fn()}
-      />,
-    );
-    await screen.findByRole("heading", { name: "docs/billing.md" });
-    expect(screen.queryByRole("button", { name: /^Fix/ })).toBeNull();
-  });
-
-  it("goes back to the documents", async () => {
-    const navigate = vi.fn();
-    render(
-      <ProjectReaderPage
-        port={fixtureScreensPort()}
-        projectId="p1"
-        path="docs/billing.md"
-        navigate={navigate}
-      />,
-    );
-    await userEvent.click(await screen.findByRole("button", { name: "Documents" }));
-    expect(navigate).toHaveBeenCalledWith({ kind: "blocks" });
   });
 });
 
@@ -275,7 +221,7 @@ describe("the review inbox's way to Rules", () => {
 });
 
 describe("the port", () => {
-  it("opens the Overview, the Reader, Rules, the kept rules and the Source content page", () => {
+  it("opens the Overview, a document, Rules, the kept rules and the Source content page", () => {
     expect(bowrainOpens({ kind: "overview" })).toBe(true);
     expect(bowrainOpens({ kind: "reader", path: "a.md" })).toBe(true);
     expect(bowrainOpens({ kind: "rules" })).toBe(true);
@@ -284,23 +230,6 @@ describe("the port", () => {
     expect(bowrainOpens({ kind: "checks" })).toBe(false);
     expect(bowrainOpens({ kind: "setup" })).toBe(false);
     expect(bowrainOpens({ kind: "connect-assistant" })).toBe(false);
-  });
-
-  it("sets each proposal of a whole-file fix on the findings of its block", () => {
-    // READER_WITH_FIXES has two fixable findings, both on block p2.
-    const result: ReaderFixResult = { proposals: ["sp-1"], refused: [] };
-    expect(proposalsByFinding(READER_WITH_FIXES, result)).toEqual([
-      { finding_id: "a1f0-1", proposal: "sp-1" },
-      { finding_id: "b2c3-1", proposal: "sp-1" },
-    ]);
-  });
-
-  it("skips a block the server refused", () => {
-    const result: ReaderFixResult = {
-      proposals: [],
-      refused: [{ finding_id: "b2c3-1", reason: "The change was refused." }],
-    };
-    expect(proposalsByFinding(READER_WITH_FIXES, result)).toEqual([]);
   });
 });
 
