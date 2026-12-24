@@ -14,7 +14,7 @@ import {
   directionAttrs,
 } from "@neokapi/ui-primitives";
 import { PassageAt } from "@neokapi/ui-primitives/passage";
-import { DecisionBar, type DecisionAction } from "@neokapi/project-screens";
+import { DecisionBar, type DecisionAction, type Why } from "@neokapi/project-screens";
 import {
   CollapsedTargetCell,
   FormattedSourceDisplay,
@@ -296,7 +296,7 @@ function Waiting({
   );
 
   const decide = useCallback(
-    async (approve: boolean) => {
+    async (approve: boolean, why?: Why) => {
       setBusy(true);
       setFailure(null);
       const outcome = decisionOutcome(approve, approve ? undefined : "draft");
@@ -313,8 +313,18 @@ function Waiting({
         // someone changed since is held for the prompt before anything is
         // recorded.
         await sender.send(
-          [decideTranslation(itemName, block, locale, outcome, renderedRevision(block, locale))],
+          [
+            decideTranslation(
+              itemName,
+              block,
+              locale,
+              outcome,
+              renderedRevision(block, locale),
+              why?.reasons,
+            ),
+          ],
           {
+            note: why?.note,
             context: { action: outcome, locale },
             onApplied: () => onAnswered({ outcome: "decided" }),
             onKept: onReadAgain,
@@ -391,24 +401,29 @@ function Waiting({
     ],
   );
 
-  const mayApprove = can("review", locale);
+  const mayDecide = can("review", locale);
   const actions: DecisionAction[] = [
     {
       id: "review-approve",
       label: t("Approve"),
       role: "confirm",
       shortcut: "a",
-      disabled: !mayApprove,
-      title: mayApprove ? undefined : t("Approving needs the review permission for this language"),
+      disabled: !mayDecide,
+      title: mayDecide ? undefined : t("Approving needs the review permission for this language"),
       onAct: () => void decide(true),
     },
-    {
-      id: "review-reject",
-      label: t("Reject"),
-      role: "refuse",
-      shortcut: "r",
-      onAct: () => void decide(false),
-    },
+    ...(mayDecide
+      ? [
+          {
+            id: "review-reject",
+            label: t("Reject"),
+            role: "refuse" as const,
+            shortcut: "r",
+            asksWhy: true,
+            onAct: (why?: Why) => void decide(false, why),
+          },
+        ]
+      : []),
     {
       id: "review-edit",
       label: t("Edit"),
@@ -429,7 +444,10 @@ function Waiting({
     issues.length + voiceFindings.length + (context.data?.judgement.ai_findings?.length ?? 0);
   const { getDisplayName } = useLocales();
   const sourceName = getDisplayName(sourceLocale);
-  const VerdictIcon = VERDICT[verdict].icon;
+  // The green mark is for a translation nothing is said about.
+  const look = VERDICT[verdict === "passing" && found > 0 ? "not_checked" : verdict];
+  const VerdictIcon = look.icon;
+  const checked = !!checks.data && !context.isPending;
   const match = context.data?.history.match;
   const entities = block.entities ?? [];
 
@@ -446,19 +464,21 @@ function Waiting({
           actions={editing ? [] : actions}
           meta={
             <>
-              {checks.isFetching && !checks.data && <span>{t("Checking…")}</span>}
-              {checks.data && (
+              {!checked && (checks.isFetching || context.isFetching) && (
+                <span>{t("Checking…")}</span>
+              )}
+              {checked && (
                 <span
                   data-slot="review-verdict"
                   data-verdict={verdict}
                   title={verdictDetail(judged)}
-                  className={cn("inline-flex items-center gap-1", VERDICT[verdict].className)}
+                  className={cn("inline-flex items-center gap-1", look.className)}
                 >
                   <VerdictIcon aria-hidden className="size-3" />
-                  {verdictLabel(judged)}
+                  {verdictLabel(judged, found)}
                 </span>
               )}
-              {checks.data &&
+              {checked &&
                 uncheckedReasons(judged).map((why) => (
                   <span key={why} data-slot="review-unchecked">
                     {why}

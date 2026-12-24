@@ -65,8 +65,11 @@ export interface VisualEditorCardProps {
   onSave: (result: TargetSaveResult) => void | Promise<void>;
   onCancel: () => void;
   onApprove: () => void;
-  /** Reject the target: it drops to draft and re-enters the work queue. */
-  onReject: () => void;
+  /**
+   * Reject the target: it drops to draft and re-enters the work queue. Absent
+   * for a member who may not review the language.
+   */
+  onReject?: () => void;
   memoryMatches: MemoryMatchInfo[];
   termMatches: BlockTermMatch[];
   onApplyMemory: (index: number) => void;
@@ -519,22 +522,24 @@ export function VisualEditorCard({
         {editorMode === "review" && (
           <>
             <span className="mr-auto flex items-center gap-3 text-[10px] text-muted-foreground">
-              <span>Ctrl+Shift+R reject</span>
+              {onReject && <span>Ctrl+Shift+R reject</span>}
               <span>Ctrl+Shift+A approve</span>
             </span>
             <div className="flex items-center gap-6">
-              <Button
-                size="sm"
-                variant="ghost"
-                className="text-destructive hover:text-destructive"
-                onClick={onReject}
-                data-testid="reject-btn"
-              >
-                <X className="w-3.5 h-3.5 mr-1" />
-                Reject
-              </Button>
-              {/* An untranslated block has no reviewable target — the server
-                  categorically rejects the approval, so don't offer it. */}
+              {onReject && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="text-destructive hover:text-destructive"
+                  onClick={onReject}
+                  data-testid="reject-btn"
+                >
+                  <X className="w-3.5 h-3.5 mr-1" />
+                  Reject
+                </Button>
+              )}
+              {/* An untranslated block has no translation to approve, and the
+                  server refuses to approve one. */}
               <Button
                 size="sm"
                 onClick={onApprove}

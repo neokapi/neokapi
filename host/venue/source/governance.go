@@ -24,14 +24,15 @@ import (
 // retireRefusedVerdicts brings the project's committed record into line with
 // what the venue accepted, and reports how many records it changed.
 //
-// The venue reports refusals in seven ways:
+// The venue reports refusals in these ways:
 //
 //   - No review permission is about the language. Every verdict this push
 //     carried for it was refused, whether or not the bounded unit list names it.
 //   - A refused withdrawal of an approval carries the record the venue kept,
 //     which is written back as it is.
-//   - A refused rejection of a replaced translation takes the venue's record,
-//     or keeps the basis without the rejection when the venue holds none.
+//   - A refused rejection, of a translation the venue has replaced or by a
+//     person who may not review, takes the venue's record, or keeps the basis
+//     without the rejection when the venue holds none.
 //   - A verdict refused for a newer one takes the venue's record and its
 //     verdict time.
 //   - A declined source approval drops the project's approval record, so the
@@ -53,7 +54,7 @@ func (c *Connector) retireRefusedVerdicts(ctx context.Context, report *venue.Pus
 	units := map[unitKey]bool{}
 	held := map[unitKey]venue.UnitDecision{}
 	kept := map[unitKey]venue.UnitDecision{}
-	staleRejections := map[unitKey]bool{}
+	refusedRejections := map[unitKey]bool{}
 	declined := map[unitKey]bool{}
 	venueTimes := map[state.VenueUnit]string{}
 	for _, u := range report.Units {
@@ -104,11 +105,12 @@ func (c *Connector) retireRefusedVerdicts(ctx context.Context, report *venue.Pus
 			}
 			continue
 		}
-		if u.Reason == venue.RefusedStaleRejection {
+		if u.Reason == venue.RefusedStaleRejection || u.Reason == venue.RefusedRejection ||
+			u.Reason == venue.RefusedRejectionWithdrawal {
 			if u.Held != nil {
 				kept[key] = *u.Held
 			} else {
-				staleRejections[key] = true
+				refusedRejections[key] = true
 			}
 			continue
 		}
@@ -164,7 +166,7 @@ func (c *Connector) retireRefusedVerdicts(ctx context.Context, report *venue.Pus
 			retired++
 			continue
 		}
-		if staleRejections[key] && u.Decision.ReviewState == venue.ReviewStateRejected {
+		if refusedRejections[key] && u.Decision.ReviewState == venue.ReviewStateRejected {
 			if err := recordVenueAnswer(ctx, st, u, withoutVerdict(u), ""); err != nil {
 				return retired, fmt.Errorf("retire block state %s/%s: %w", u.Unit, variant, err)
 			}

@@ -124,9 +124,7 @@ func TestReviewHistoryThreadsTheGoverningFingerprint(t *testing.T) {
 			require.NotNil(t, h.Prior)
 			assert.Equal(t, "Lagre filen", h.Prior.Target)
 			assert.Equal(t, tc.wantGoverned, h.Prior.Governed)
-			require.NotNil(t, h.Match, "the same entry is the corpus's best match for the source")
-			assert.Equal(t, "Lagre filen", h.Match.Target)
-			assert.NotEmpty(t, h.Match.Kind, "the match says how it matched")
+			assert.Nil(t, h.Match, "nothing was approved for these words, and the changed text has its earlier version")
 		})
 	}
 }

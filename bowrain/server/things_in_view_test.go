@@ -185,7 +185,6 @@ func (e *thingsEnv) ofWorkspace() []thingRequest {
 		{"bound", "PUT", "/connectors/%s", `{"type":"counting","config":{}}`},
 		{"bound", "PUT", "/connectors/%s/pull-request-comment", `{"mode":"never"}`},
 		{"bound", "POST", "/connectors/%s/fetch", named},
-		{"bound", "POST", "/connectors/%s/publish", named},
 		{"bound", "POST", "/connectors/%s/deliveries", `{"files":[]}`},
 		{"bound", "GET", "/connectors/%s/deliveries/" + e.delivery, ""},
 		{"bound", "DELETE", "/connectors/%s", ""},

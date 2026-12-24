@@ -56,7 +56,10 @@ used.
 
 **People** lists the members with a role beside each name. An owner or admin
 picks another role there, or selects **Remove**. Only an owner can change an owner
-or make one, and a workspace always keeps at least one.
+or make one, and a workspace always keeps at least one. You give a role, change it
+or take it away only when it holds no more in the workspace than you do, with the
+[role overrides](#governance-controls) of the workspace. An API token limited to a
+language or to a part of the content gives no workspace role and no invitation.
 
 ## Project role templates {#project-role-templates}
 
@@ -75,13 +78,14 @@ Each new workspace is seeded with built-in templates:
 
 Select **Edit roles** under **People** in **Settings**. You can adjust the
 permissions of a built-in template, and create custom templates of your own;
-built-in templates cannot be deleted, but custom ones can.
+built-in templates cannot be deleted. A custom one can be deleted once no project
+member and no team has it.
 
 A template is assembled from individual permissions grouped by area:
 
 - **Content**: view content, edit source, translate, review. `translate` writes
-  and rejects a translation. Approving one needs `review`, so a template without
-  it can contribute and send work back, and only a reviewer signs it off.
+  a translation and asks for a new draft of one. Approving and rejecting one need
+  `review`, so a template without it can contribute, and only a reviewer decides.
   Reading a project needs `view_content`, whatever else the template holds: its
   text and translations, notes, history, previews, streams, assets, jobs and
   scores. So does reading what the projects share, such as the voice profiles,
@@ -120,6 +124,19 @@ workspace member a **role template** and can limit it:
 One project can then have translators for different languages, a reviewer per
 market, a custodian per brand and a project admin, each with the access their
 job needs.
+
+You can give only what you hold in the project yourself: the permissions of the
+template, the languages and the part of the content. Someone whose access is
+limited to `nb` gives access to `nb`, and never to all languages. The same limit
+applies when you change or remove a member, and when you change a team that has
+a role in the project. An API token gives no more than its scopes. A workspace
+owner or admin can give every role, unless a deny rule takes a permission from
+them.
+
+Somebody you remove from a project, or from a team, has their workspace role there
+afterwards. When that role allows more in the project than you hold, you cannot
+remove them. Give them a narrower template in the project instead, or ask a
+workspace admin.
 
 ## Custodians {#custodians-and-points}
 

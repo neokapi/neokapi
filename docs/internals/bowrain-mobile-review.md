@@ -151,8 +151,8 @@ opens the deck's fix sheet for that unit.
 (`GET /:ws/:id/blocks/:ref/:bid/review-context`): the collection and any other
 coordinates, the full path and key, the copies a decision covers, the strings
 either side of the text in its file (a neighbour with the same wording is
-marked *Same text*), the voice profile in force, and the closest content
-memory match.
+marked *Same text*), the voice profile in force, and what was approved
+before for the same words.
 
 Codes on every surface read as a name or a word, never as their native form:
 a variable reads as its name (`serverURL`), a code without a human name reads
@@ -201,7 +201,7 @@ The fix sheet is therefore the main path for a translation that is not right.
    grammar). The reason filters and orders the fixes below.
 2. **Ready-made fixes,** each a diff against the draft, each one tap to apply:
    the term fix (the draft with a term rule's replacement applied), the
-   content-memory alternatives the review context finds, and an AI rewrite
+   content-memory alternatives for the source, and an AI rewrite
    that addresses the chosen reason. The server computes them (below), so
    Bowrain web and Kapi Desktop offer the same fixes.
 3. **Edit:** a text field where placeholders and inline codes are locked

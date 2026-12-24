@@ -37,9 +37,6 @@ func (c *freshItemsConnector) Category() venueconn.Category { return venueconn.C
 func (c *freshItemsConnector) Fetch(_ context.Context, _ connector.FetchOptions) ([]*connector.ContentItem, error) {
 	return c.make(), nil
 }
-func (c *freshItemsConnector) Publish(_ context.Context, _ []*connector.ContentItem, _ connector.PublishOptions) error {
-	return nil
-}
 func (c *freshItemsConnector) List(_ context.Context) ([]*connector.ContentItem, error) {
 	return c.make(), nil
 }

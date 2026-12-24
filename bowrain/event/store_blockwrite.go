@@ -54,6 +54,10 @@ func (w *eventBlockWrite) Hold(ctx context.Context, itemName string, keys []stri
 	return w.inner.Hold(ctx, itemName, keys)
 }
 
+func (w *eventBlockWrite) BlockAccess(ctx context.Context, blockID string) (string, error) {
+	return w.inner.BlockAccess(ctx, blockID)
+}
+
 func (w *eventBlockWrite) Store(ctx context.Context, blocks []*venue.StoredBlock) error {
 	if err := w.inner.Store(ctx, blocks); err != nil {
 		return err

@@ -43,7 +43,7 @@ type BlockResult struct {
 }
 
 // BulkReviewResponse reports the batch. ReviewCompleted is true when the
-// approvals emptied the project's whole review queue and the completing
+// decisions emptied the project's whole review queue and the completing
 // convergence run was handed off.
 type BulkReviewResponse struct {
 	Results         []BlockResult `json:"results"`
@@ -103,9 +103,7 @@ func (s *Server) HandleBulkReviewBlocks(c *echo.Context) error {
 	default:
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: `status must be "translated" or "draft"`})
 	}
-	// Approving is the review permission for the language; withdrawing an
-	// approval or rejecting stays with translate.
-	if err := s.requireLanguagePermission(c, reviewGateFor(req.Approve), req.TargetLocale); err != nil {
+	if err := s.requireLanguagePermission(c, reviewGateFor(outcome), req.TargetLocale); err != nil {
 		return err
 	}
 
@@ -333,7 +331,7 @@ func (s *Server) HandleBulkApplyMemory(c *echo.Context) error {
 			resp.Skipped = append(resp.Skipped, SkippedMemory{BlockID: bid, Reason: "block is not translatable"})
 			continue
 		}
-		may, err := s.blockEditAllowed(c, pid, bid, req.TargetLocale)
+		may, _, err := s.blockEditAllowed(c, pid, refParam(c), bid, req.TargetLocale)
 		if err != nil {
 			return permissionsUnavailable(c, err)
 		}

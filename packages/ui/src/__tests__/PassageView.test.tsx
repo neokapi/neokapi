@@ -395,6 +395,31 @@ describe("PassageView: what it cannot show", () => {
     expect(within(place()).getAllByText("Approved")).toHaveLength(1);
     expect(place().textContent).toContain("Approvedada · Dec 20, 2026");
   });
+
+  it("shows a rejection as one line, with or without who made it", () => {
+    const rejected = passage({
+      ref: { ...guide.ref, block: "p1", edition: "nb" },
+      units: [
+        unit("p1", "paragraph", "One person is told.", {
+          edition: text("Én får beskjed.", { status: "draft", rejected: true }),
+        }),
+      ],
+    });
+    const { rerender } = render(<PassageView passage={rejected} />);
+    expect(within(place()).getByText("Rejected")).toBeTruthy();
+    expect(place().textContent).not.toContain("Draft");
+    const marks = [
+      mark("decision", "p1", "Rejected: too formal", {
+        edition: "nb",
+        state: "rejected",
+        by: "ada",
+        reasons: ["wrong_term", "tone"],
+      }),
+    ];
+    rerender(<PassageView passage={{ ...rejected, marks }} />);
+    expect(within(place()).getAllByText(/^Rejected/)).toHaveLength(1);
+    expect(place().textContent).toContain("Rejected: too formalWrong term and Toneada");
+  });
 });
 
 describe("PassageView: the rest of the document", () => {

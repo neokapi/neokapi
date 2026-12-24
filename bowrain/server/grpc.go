@@ -227,27 +227,6 @@ func (g *GRPCServer) PullContent(ctx context.Context, req *pb.PullContentRequest
 	return &pb.PullContentResponse{BlockCount: int32(count)}, nil
 }
 
-func (g *GRPCServer) PushContent(ctx context.Context, req *pb.PushContentRequest) (*pb.PushContentResponse, error) {
-	ctx, p, err := g.authorizeProject(ctx, "PushContent", req.ProjectId)
-	if err != nil {
-		return nil, err
-	}
-
-	// Count blocks before pushing so we can report the count. CountBlocks
-	// answers from the database and hydrates nothing, so the project's blocks
-	// are never held in memory to produce one integer.
-	counts, err := g.srv.Services.Project.CountBlocks(ctx, store.BlockQuery{ProjectID: req.ProjectId})
-	if err != nil {
-		return nil, status.Errorf(codes.Internal, "count blocks: %v", err)
-	}
-
-	opts := connector.PublishOptions{}
-	if err := g.srv.Services.Connector.Publish(ctx, p.WorkspaceID, req.ConnectorId, req.ProjectId, opts); err != nil {
-		return nil, connectorStatusErr("push content", err)
-	}
-	return &pb.PushContentResponse{PushedCount: int32(counts.Total)}, nil
-}
-
 // flowConfig is the YAML structure for flow definitions sent via gRPC.
 type flowConfig struct {
 	Name  string   `yaml:"name"`

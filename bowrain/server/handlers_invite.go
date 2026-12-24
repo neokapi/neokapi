@@ -49,7 +49,11 @@ func (s *Server) HandleCreateInvite(c *echo.Context) error {
 	if !platauth.ValidRoles[role] {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid role"})
 	}
-	if err := s.requireOwnerToGrantOwner(c, role); err != nil {
+	may, err := s.rolesWithinCaller(c)
+	if err != nil {
+		return err
+	}
+	if err := s.requireRoleToGive(c, may, role); err != nil {
 		return err
 	}
 

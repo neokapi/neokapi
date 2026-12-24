@@ -115,10 +115,12 @@ type reviewFault struct {
 func (e reviewFault) Error() string { return e.msg }
 
 // blockReviewInput is one block's review, as a decide operation poses it
-// (streamDecisions). Elevate is called before demoting an established target,
-// and Vet, the separation-of-duties gate, before an approval that promotes
-// one; each answers with an error that refuses the decision. The change
-// service asks both when it prepares the decision, before anything is written.
+// (streamDecisions). MayUndo is called before a decision takes back one of a
+// reviewer that stands (standingDecision), and Vet, the separation-of-duties
+// gate, before an approval that promotes a target; each answers with an error
+// that refuses the decision. Both questions are asked before anything is
+// written too, and MayUndo again on the decision the write finds, which can be
+// a later one.
 type blockReviewInput struct {
 	ProjectID string
 	Stream    string
@@ -132,7 +134,7 @@ type blockReviewInput struct {
 	// PromoteTo is the rung an approving call lands on. Empty means
 	// established, the only rung a person's approval reaches.
 	PromoteTo model.TargetStatus
-	Elevate   func() error
+	MayUndo   func(standing string) error
 	Vet       func(blockID, locale string) error
 	// Ledger is the decision ledger the review files its record in, shared by
 	// a pass of many decisions. Nil files none.
@@ -258,12 +260,8 @@ func (s *Server) applyBlockReview(ctx context.Context, c *echo.Context, in block
 				clearedLegacy = true
 				return nil
 			}
-			if from == model.TargetStatusEstablished {
-				// Undoing an established unit is a review-level action, not ordinary
-				// translation work: without this gate a PermTranslate caller could
-				// drop an established target two rungs to translated with no audit
-				// trail distinct from an ordinary un-review.
-				if err := in.Elevate(); err != nil {
+			if standing := standingDecision(sb, prev, loc); standing != "" {
+				if err := in.MayUndo(standing); err != nil {
 					return err
 				}
 			}

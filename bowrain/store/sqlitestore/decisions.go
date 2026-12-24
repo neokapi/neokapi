@@ -11,7 +11,6 @@ import (
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/store/internal/storeutil"
 	"github.com/neokapi/neokapi/core/id"
-	"github.com/neokapi/neokapi/core/tool"
 	"github.com/neokapi/neokapi/core/venue"
 )
 
@@ -332,10 +331,8 @@ func (s *SQLiteStore) TallyDecisionBasis(ctx context.Context, projectID, stream 
 					WHERE t.project_id = b.project_id AND t.stream = b.stream
 					AND t.block_id = b.id AND t.locale = d.variant)
 				THEN 1 ELSE 0 END), 0),
-			COALESCE(SUM(CASE WHEN d.review_state = ?
+			COALESCE(SUM(CASE WHEN `+owesDraft+`
 				AND NOT `+basisStale+`
-				AND NOT `+draftCurrent+`
-				AND NOT `+rejectionHeld+`
 				AND EXISTS (SELECT 1 FROM translations t
 					WHERE t.project_id = b.project_id AND t.stream = b.stream
 					AND t.block_id = b.id AND t.locale = d.variant)
@@ -348,7 +345,7 @@ func (s *SQLiteStore) TallyDecisionBasis(ctx context.Context, projectID, stream 
 		 WHERE d.project_id=? AND d.stream=? AND b.translatable
 		 GROUP BY d.item_name, d.variant
 		 ORDER BY d.item_name, d.variant`,
-		venue.ReviewStateRejected, tool.MaxRejections, projectID, stream)
+		projectID, stream)
 	if err != nil {
 		return nil, fmt.Errorf("tally decision basis: %w", err)
 	}
@@ -537,10 +534,6 @@ const derivedStale = `(COALESCE(json_extract(t.target_json, '$.derived.rev'), ''
 	AND instr(COALESCE(json_extract(t.target_json, '$.derived.from'), ''), ';') = 0)`
 
 const draftCurrent = `(d.draft_basis <> '' AND d.draft_basis = b.source_revision)`
-
-// rejectionHeld is the SQL twin of platstore.RejectionTally.Holds, as the
-// Postgres store's pgRejectionHeld, with the stop bound as the next parameter.
-const rejectionHeld = `(d.rejection_basis <> '' AND d.rejection_basis = b.source_revision AND d.rejection_count >= ?)`
 
 // settleDecisionProjections re-derives the projected statuses of every target
 // of a block whose SOURCE just changed, against the decision ledger: the

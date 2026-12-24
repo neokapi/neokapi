@@ -8,10 +8,12 @@ import {
   useId,
   useLayoutEffect,
   useRef,
+  useState,
   type KeyboardEvent as FieldKeyEvent,
   type ReactNode,
 } from "react";
-import { Button, ListDetailToolbar, cn } from "@neokapi/ui-primitives";
+import { Button, ListDetailToolbar, Popover, PopoverTrigger, cn } from "@neokapi/ui-primitives";
+import { AskWhy, type Why } from "./AskWhy";
 
 /** One act of a decision. */
 export interface DecisionAction {
@@ -33,7 +35,9 @@ export interface DecisionAction {
   title?: string;
   /** The id of the element that says what the act does. */
   describedBy?: string;
-  onAct: () => void;
+  /** Asks what is wrong before the act is taken. */
+  asksWhy?: boolean;
+  onAct: (why?: Why) => void;
 }
 
 const VARIANT = {
@@ -134,7 +138,12 @@ export function DecisionActs({
   "data-slot": slot = "decision-actions",
   className,
 }: DecisionActsProps) {
-  useDecisionKeys(actions, keyboard && !busy);
+  // The act whose question is open.
+  const [asking, setAsking] = useState<string>();
+  useDecisionKeys(
+    actions.map((a) => (a.asksWhy ? { ...a, onAct: () => setAsking(a.id) } : a)),
+    keyboard && !busy,
+  );
   if (actions.length === 0) return null;
   const shown = [...actions].sort((a, b) => ORDER[a.role] - ORDER[b.role]);
   return (
@@ -148,6 +157,8 @@ export function DecisionActs({
           key={a.id}
           {...a}
           size={size}
+          asking={asking === a.id}
+          onAsking={(on) => setAsking(on ? a.id : undefined)}
           disabled={busy || a.disabled}
           // Clear space around the refusal, so it is not taken for the other.
           className={cn(i > 0 && a.role !== "other" && "ml-2")}
@@ -190,12 +201,21 @@ function DecisionButton({
   disabled,
   title,
   describedBy,
+  asksWhy,
   onAct,
   size,
+  asking,
+  onAsking,
   className,
-}: DecisionAction & { size: "sm" | "xs"; className?: string }) {
+}: DecisionAction & {
+  size: "sm" | "xs";
+  /** The question what is wrong is open. */
+  asking: boolean;
+  onAsking: (on: boolean) => void;
+  className?: string;
+}) {
   const says = useId();
-  const button = (
+  const act = (
     <Button
       size={size}
       variant={VARIANT[role]}
@@ -204,7 +224,7 @@ function DecisionButton({
       disabled={disabled}
       title={title}
       aria-describedby={[describedBy, effect && says].filter(Boolean).join(" ") || undefined}
-      onClick={onAct}
+      onClick={asksWhy ? undefined : () => onAct()}
       // A held Enter presses a button again, which can be the next item's.
       onKeyDown={(e) => e.repeat && e.key === "Enter" && e.preventDefault()}
       className={effect ? undefined : className}
@@ -212,6 +232,20 @@ function DecisionButton({
       {label}
       {shortcut && <Shortcut k={shortcut} />}
     </Button>
+  );
+  const button = asksWhy ? (
+    <Popover open={asking} onOpenChange={onAsking}>
+      <PopoverTrigger asChild>{act}</PopoverTrigger>
+      <AskWhy
+        label={label}
+        onAnswer={(why) => {
+          onAsking(false);
+          onAct(why);
+        }}
+      />
+    </Popover>
+  ) : (
+    act
   );
   if (!effect) return button;
   return (

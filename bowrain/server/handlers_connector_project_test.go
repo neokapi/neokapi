@@ -38,10 +38,10 @@ func (r *callCountingConnector) Publish(context.Context, []*platconn.ContentItem
 	return nil
 }
 
-// The fetch and publish routes of a connector act on a project of its
-// workspace on which the caller may manage connectors. Any other project gets
-// one refusal, and the connector is not used.
-func TestConnectorRoutes_JudgeTheProjectTheyName(t *testing.T) {
+// The fetch route of a connector acts on a project of its workspace on which
+// the caller may manage connectors. Any other project gets one refusal, and
+// the connector is not used.
+func TestConnectorFetch_JudgesTheProjectItNames(t *testing.T) {
 	srv, _, wsSlug, wsID, pid := newProjectMembersTestServer(t)
 	ctx := t.Context()
 
@@ -71,9 +71,9 @@ func TestConnectorRoutes_JudgeTheProjectTheyName(t *testing.T) {
 	_, err = srv.Services.Connector.AddConnector(wsID, "counting", map[string]string{"id": "c1"})
 	require.NoError(t, err)
 
-	callOn := func(t *testing.T, connID, verb, project string) int {
+	fetch := func(t *testing.T, connID, project string) int {
 		t.Helper()
-		req := httptest.NewRequest(http.MethodPost, "/api/v1/"+wsSlug+"/connectors/"+connID+"/"+verb,
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/"+wsSlug+"/connectors/"+connID+"/fetch",
 			strings.NewReader(`{"project_id":"`+project+`"}`))
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Authorization", "Bearer "+jwt)
@@ -85,10 +85,6 @@ func TestConnectorRoutes_JudgeTheProjectTheyName(t *testing.T) {
 		require.NoError(t, dec.Decode(&body))
 		require.ErrorIs(t, dec.Decode(&body), io.EOF, "the answer is one document")
 		return rec.Code
-	}
-	call := func(t *testing.T, verb, project string) int {
-		t.Helper()
-		return callOn(t, "c1", verb, project)
 	}
 	files := func(t *testing.T, project string) int {
 		t.Helper()
@@ -106,24 +102,17 @@ func TestConnectorRoutes_JudgeTheProjectTheyName(t *testing.T) {
 		{"a project the caller lacks the permission on", withheld, http.StatusForbidden},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			for _, verb := range []string{"fetch", "publish"} {
-				assert.Equal(t, tc.want, call(t, verb, tc.project), verb)
-			}
+			assert.Equal(t, tc.want, fetch(t, "c1", tc.project))
 			assert.Zero(t, conn.fetches)
-			assert.Zero(t, conn.publishes)
 			assert.Zero(t, files(t, tc.project))
 		})
 	}
 	t.Run("a connector that does not exist", func(t *testing.T) {
-		for _, verb := range []string{"fetch", "publish"} {
-			assert.Equal(t, http.StatusNotFound, callOn(t, "no-such-connector", verb, pid), verb)
-		}
+		assert.Equal(t, http.StatusNotFound, fetch(t, "no-such-connector", pid))
 	})
 	t.Run("a project of the workspace", func(t *testing.T) {
-		assert.Equal(t, http.StatusOK, call(t, "fetch", pid))
-		assert.Equal(t, http.StatusOK, call(t, "publish", pid))
+		assert.Equal(t, http.StatusOK, fetch(t, "c1", pid))
 		assert.Equal(t, 1, conn.fetches)
-		assert.Equal(t, 1, conn.publishes)
 		assert.Equal(t, 1, files(t, pid))
 	})
 }

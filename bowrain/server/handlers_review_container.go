@@ -207,7 +207,7 @@ func containerUnitOf(sb *venue.StoredBlock, pu passage.Unit, loc model.LocaleID)
 	if has && len(target.Runs) > 0 {
 		u.TargetRuns = target.Runs
 		u.TargetStatus = string(target.Status)
-		u.Waiting = target.Status != model.Status(model.TargetStatusEstablished)
+		u.Waiting = pu.Edition != nil && pu.Edition.Waiting
 	}
 	if pu.Live != nil {
 		u.MessageKey, u.MessageText = pu.Live.Key, pu.Live.Text

@@ -15,6 +15,7 @@ import {
   ChevronUp,
   Circle,
   CircleDashed,
+  CircleX,
   Clock,
   Component,
   Ellipsis,
@@ -59,6 +60,8 @@ import { headsApart } from "./tables";
 import {
   editionName,
   isApproval,
+  isRejection,
+  markReasons,
   isHistory,
   laidOut,
   MARK_KINDS,
@@ -870,9 +873,16 @@ function PlaceDetails({
       </Fact>,
     );
   }
-  // An approval is one line wherever it comes from. Where the decision itself is
+  // A decision is one line wherever it comes from. Where the decision itself is
   // recorded, that is the line, with who made it and when.
-  const status = text.waiting || !showStatus ? undefined : text.status;
+  if (text.rejected && !whole.some(isRejection)) {
+    facts.push(
+      <Fact key="rejected" icon={CircleX}>
+        {t("Rejected")}
+      </Fact>,
+    );
+  }
+  const status = text.waiting || text.rejected || !showStatus ? undefined : text.status;
   const approved = status === "established" && !whole.some(isApproval);
   if (status && status !== "established") {
     facts.push(
@@ -914,6 +924,7 @@ function PlaceDetails({
                 <MarkIcon mark={m} className="mt-0.5 size-3.5 shrink-0" />
                 <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
                   <span translate="no">{m.title}</span>
+                  {markReasons(m) && <span>{markReasons(m)}</span>}
                   {(m.by || m.at) && (
                     <span className="text-[11px] text-muted-foreground" translate="no">
                       {madeBy(m)}

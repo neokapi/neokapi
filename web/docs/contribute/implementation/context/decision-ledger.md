@@ -539,6 +539,21 @@ that it did not apply, and sends its record back. The project takes that
 record. If the server has no record, the project keeps the basis without the
 rejection.
 
+A new rejection by a pusher without review permission for the language is
+refused with `RefusedRejection`. The server stores the text at draft and the
+record as its basis, or keeps the decision it has and sends it back. The project
+takes the server's result in the same way. A rejection that the ledger already
+has is no new one, and passes. A record without a decision that would replace the
+server's rejection of the same wording and source is refused with
+`RefusedRejectionWithdrawal`, and the server's record goes back with the report.
+A refused approval never replaces that rejection either.
+
+The server marks a rejection given with the review permission
+(`unit_decisions.by_reviewer`). Only such a rejection takes a translation out
+of the review queue. A rejection without the mark, from before the server asked
+for the permission, still schedules a draft and leaves the translation in the
+queue.
+
 A server also orders verdicts by when it recorded them. The hosted server
 stores the time of each verdict in `unit_decisions.verdict_at`, which a write
 moves only when the record's status, review state, revision or basis changes;

@@ -10,7 +10,7 @@ const meta: Meta<typeof HistoryCard> = {
     docs: {
       description: {
         component:
-          "What this unit said before, and the wording the content memory already holds for it. Both halves carry their text; a prior approval whose governing context has moved is marked in muted ink, because the mark describes the context and the findings belong to the Checks card. A surface with a write offers the match's wording.",
+          "What was approved before: for this text, and for the same words elsewhere. Both halves carry their text; a prior approval whose governing context has moved is marked in muted ink, because the mark describes the context and the findings belong to the Checks card. A surface with a write offers the match's wording.",
       },
     },
   },
@@ -40,20 +40,20 @@ export const ContextMoved: Story = {
   args: {
     history: {
       prior: { source: "Hi {name}", target: "Salut {name}", governed: false },
-      match: { score: 88, source: "Hello {name}!", target: "Bonjour {name} !", kind: "fuzzy" },
+      match: { score: 98, source: "Hello, {name}!", target: "Bonjour {name} !", kind: "fuzzy" },
     },
   },
 };
 
 export const MatchWithWrite: Story = {
-  name: "Match only, on a surface that can take it (platform)",
+  name: "The same words, on a surface that can take them (platform)",
   args: {
     history: {
       match: {
-        score: 92,
+        score: 100,
         source: "Reset your password",
         target: "Réinitialisez votre mot de passe",
-        kind: "fuzzy",
+        kind: "exact",
       },
     },
     onUseMatch: fn(),
@@ -66,12 +66,8 @@ export const Unread: Story = {
 };
 
 export const Empty: Story = {
-  name: "Nothing approved, no close match",
-  args: {
-    history: {},
-    emptyText:
-      "Nothing has been approved for this unit yet, and the content memory holds no close match.",
-  },
+  name: "Nothing approved before",
+  args: { history: {} },
 };
 
 export const Loading: Story = {
@@ -83,7 +79,7 @@ export const Dark: Story = {
   args: {
     history: {
       prior: { source: "Hi {name}", target: "Salut {name}", governed: false },
-      match: { score: 88, source: "Hello {name}!", target: "Bonjour {name} !", kind: "fuzzy" },
+      match: { score: 98, source: "Hello, {name}!", target: "Bonjour {name} !", kind: "fuzzy" },
     },
     onUseMatch: fn(),
   },

@@ -8,7 +8,6 @@ import (
 	"github.com/neokapi/neokapi/bowrain/changes"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/core/store"
-	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
@@ -32,7 +31,10 @@ type changeSender struct {
 //     source, and a synced source is edited at its connector.
 //   - A restricted block takes an edit from its owner or a reviewer of the
 //     language; a published block from a project manager.
-//   - decide establish needs review; reject and withdraw need translate.
+//   - decide establish and reject end the wait for a reviewer, so both need
+//     review. withdraw needs it too where it takes back a reviewer's decision
+//     that stands (standingDecision), and translate otherwise. The write asks
+//     again, on the decision it finds.
 //   - Anyone who may read the content adds a note; its author or a project
 //     manager rewrites or removes it. An entity is marked with edit source.
 //   - An agent sends no gate report, no if_match "*", and no decision but
@@ -117,8 +119,15 @@ func (p *streamPolicy) Permit(actor change.Actor, set *change.Set, op change.Op)
 		return nil
 	case change.KindDecide:
 		locale, _ := p.editionLocale(op.At.Edition)
-		if decide != nil && decide.Outcome == change.OutcomeEstablish {
-			return p.need(platauth.PermReview, locale, "approve a translation")
+		if decide != nil {
+			switch decide.Outcome {
+			case change.OutcomeEstablish:
+				return p.need(platauth.PermReview, locale, "approve a translation")
+			case change.OutcomeReject:
+				return p.need(platauth.PermReview, locale, "reject a translation")
+			case change.OutcomeWithdraw:
+				return p.withdraw(op, locale)
+			}
 		}
 		return p.need(platauth.PermTranslate, locale, "decide on a translation")
 	case change.KindAnnotate, change.KindUnannotate:
@@ -199,9 +208,67 @@ func (p *streamPolicy) need(perm platauth.Permission, locale model.LocaleID, wha
 		Message: fmt.Sprintf("you may not %s: it takes the %s permission", what, perm.String())}
 }
 
-// access is the block's access state (ABAC): a restricted block takes an edit
-// from its owner or a reviewer of the language, a published one from a
-// project manager. A state that cannot be read refuses the operation for now.
+// withdraw judges a withdrawal: it takes translate, and review where it takes
+// back a decision of a reviewer that stands. Who made that decision makes no
+// difference. A decision that cannot be read refuses the operation for now.
+func (p *streamPolicy) withdraw(op change.Op, locale model.LocaleID) *change.Error {
+	if err := p.need(platauth.PermTranslate, locale, "decide on a translation"); err != nil {
+		return err
+	}
+	if p.sender.allows == nil || p.sender.allows(platauth.PermReview, string(locale)) {
+		return nil
+	}
+	row, err := p.rows.read(p.ctx, op.At.Doc, op.At.Block)
+	if err != nil {
+		return p.unread(op, err)
+	}
+	if row == nil {
+		return nil // the service refuses a block it does not find
+	}
+	ledger, ok := store.Capability[store.UnitDecisionReader](p.s.ContentStore)
+	if !ok {
+		return p.unread(op, fmt.Errorf("the content store %T reads no decisions", p.s.ContentStore))
+	}
+	var last *venue.UnitDecision
+	if row.SourceID != "" {
+		if last, err = ledger.GetUnitDecision(p.ctx, p.proj.ID, p.stream, row.ItemName, row.SourceID, string(locale)); err != nil {
+			return p.unread(op, err)
+		}
+	}
+	if standing := standingDecision(row, last, locale); standing != "" {
+		return &change.Error{Code: change.CodeNotPermitted, Message: takingBackRefusal(standing, string(locale))}
+	}
+	return nil
+}
+
+// standingDecision is the decision of a reviewer that stands on the wording a
+// translation has now, as venue.ReviewStateApproved or
+// venue.ReviewStateRejected, or "" where none does. last is the ledger's latest
+// record on the translation; one about another wording no longer stands. An
+// established translation is approved, with or without a record.
+func standingDecision(sb *venue.StoredBlock, last *venue.UnitDecision, locale model.LocaleID) string {
+	ed, held := sb.Block.TargetEdition(locale)
+	switch {
+	case !held:
+		return ""
+	case model.TargetStatus(ed.Status) == model.TargetStatusEstablished:
+		return venue.ReviewStateApproved
+	case last != nil && (last.Revision == "" || last.Revision == store.TargetRevision(sb, locale)):
+		return last.ReviewState
+	}
+	return ""
+}
+
+// takingBackRefusal refuses the withdrawal of a standing decision.
+func takingBackRefusal(standing, locale string) string {
+	if standing == venue.ReviewStateRejected {
+		return "taking back a rejection takes the review permission for " + locale
+	}
+	return "taking back an approval takes the review permission for " + locale
+}
+
+// access judges an edit by the block's access state (accessPermits). A state
+// that cannot be read refuses the operation for now.
 func (p *streamPolicy) access(op change.Op, locale model.LocaleID) *change.Error {
 	as, ok := p.s.ContentStore.(store.BlockAccessStore)
 	if !ok || op.At.Block == "" {
@@ -218,16 +285,12 @@ func (p *streamPolicy) access(op change.Op, locale model.LocaleID) *change.Error
 	if err != nil {
 		return p.unread(op, err)
 	}
-	switch state {
-	case bstore.BlockAccessPublished:
-		return p.need(platauth.PermManageProject, "", "edit a published block")
-	case bstore.BlockAccessRestricted:
-		if owner != "" && owner == p.sender.userID {
-			return nil
-		}
-		return p.need(platauth.PermReview, locale, "edit a restricted block")
-	}
-	return nil
+	var refusal *change.Error
+	accessPermits(state, owner, p.sender.userID, string(locale), func(perm platauth.Permission, l string) bool {
+		refusal = p.need(perm, model.LocaleID(l), "edit a "+state+" block")
+		return refusal == nil
+	})
+	return refusal
 }
 
 // unread refuses an operation whose permission could not be judged, because the

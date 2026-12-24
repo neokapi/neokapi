@@ -197,7 +197,7 @@ func TestOpenConnections_EndWithTheAccess(t *testing.T) {
 	}{
 		{name: "a project is withheld", who: "member", take: func(t *testing.T, e *openEnv) { e.shutOut(t) }, kept: true},
 		{name: "a member leaves", who: "member", take: func(t *testing.T, e *openEnv) {
-			require.NoError(t, e.srv.AuthStore.RemoveMember(t.Context(), e.wsID, e.userID(t, "member"), false))
+			require.NoError(t, e.srv.AuthStore.RemoveMember(t.Context(), e.wsID, e.userID(t, "member"), platauth.WorkspaceRoles))
 		}},
 		{name: "a member signs out", who: "member", take: func(t *testing.T, e *openEnv) {
 			rec := e.askServer(t, "member", http.MethodPost, "/api/v1/auth/logout")

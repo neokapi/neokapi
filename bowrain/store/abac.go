@@ -58,7 +58,11 @@ func NormalizeBlockAccess(v string) string {
 // GetBlockAccess returns a block's access state and owner. A missing block
 // reports open/empty (so callers treat unknown content as freely editable).
 func (s *PostgresStore) GetBlockAccess(ctx context.Context, projectID, stream, blockID string) (access, ownerID string, err error) {
-	err = s.db.QueryRowContext(ctx,
+	return blockAccess(ctx, s.db, projectID, stream, blockID)
+}
+
+func blockAccess(ctx context.Context, db Runner, projectID, stream, blockID string) (access, ownerID string, err error) {
+	err = db.QueryRowContext(ctx,
 		`SELECT access, owner_id FROM blocks WHERE project_id = $1 AND stream = $2 AND id = $3`,
 		projectID, storeutil.DefaultStream(stream), blockID).
 		Scan(&access, &ownerID)
@@ -72,6 +76,28 @@ func (s *PostgresStore) GetBlockAccess(ctx context.Context, projectID, stream, b
 		access = BlockAccessOpen
 	}
 	return access, ownerID, nil
+}
+
+// LimitedBlocks implements platstore.BlockAccessStore.
+func (s *PostgresStore) LimitedBlocks(ctx context.Context, projectID, stream string, blockIDs []string) (map[string]platstore.BlockAccess, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT id, access, owner_id FROM blocks
+		 WHERE project_id = $1 AND stream = $2 AND id = ANY($3) AND access NOT IN ('', '`+BlockAccessOpen+`')`,
+		projectID, storeutil.DefaultStream(stream), blockIDs)
+	if err != nil {
+		return nil, fmt.Errorf("read the access state of blocks: %w", err)
+	}
+	defer rows.Close()
+	out := map[string]platstore.BlockAccess{}
+	for rows.Next() {
+		var id string
+		var a platstore.BlockAccess
+		if err := rows.Scan(&id, &a.State, &a.OwnerID); err != nil {
+			return nil, fmt.Errorf("read the access state of a block: %w", err)
+		}
+		out[id] = a
+	}
+	return out, rows.Err()
 }
 
 // SetBlockAccess updates a block's access state and (when non-empty) its

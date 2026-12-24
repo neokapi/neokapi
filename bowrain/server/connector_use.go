@@ -38,10 +38,10 @@ func (s *Server) checkConnectorUse() {
 	}
 }
 
-// connectorUse judges a use of a connector: a fetch into or a publish from
-// projectID, or for an empty one, a use on the connector's own account. The
-// project and the one the connector is bound to are both affected, so the
-// caller needs manage_connectors on each. The server uses a connector for the
+// connectorUse judges a use of a connector: a fetch into projectID, or for an
+// empty one, a use on the connector's own account. The project and the one the
+// connector is bound to are both affected, so the caller needs
+// manage_connectors on each. The server uses a connector for the
 // project it is bound to and no other, and says so with the system principal
 // of that project (principal.SystemOf). A context that carries neither a
 // member nor that is refused. A connector bound to a project the caller may
@@ -234,7 +234,7 @@ func (s *Server) connectorRefusal(c *echo.Context, err error) error {
 	return errAccessDenied
 }
 
-// connectorStatusErr is the gRPC status of a failed fetch or publish.
+// connectorStatusErr is the gRPC status of a failed fetch.
 func connectorStatusErr(call string, err error) error {
 	if errors.Is(err, errConnectorProject) {
 		return status.Error(codes.PermissionDenied, errConnectorProject.Error())

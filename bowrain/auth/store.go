@@ -3,6 +3,9 @@ package auth
 import (
 	"context"
 	"errors"
+	"fmt"
+	"maps"
+	"slices"
 	"time"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
@@ -30,7 +33,43 @@ var (
 	// ErrOwnerOnly is returned by UpdateRole and RemoveMember when a caller who
 	// is not an owner would make an owner or change or remove one.
 	ErrOwnerOnly = errors.New("only an owner can make or change an owner")
+
+	// ErrRoleBeyond is returned by UpdateRole and RemoveMember when the member
+	// has a role the caller may not change.
+	ErrRoleBeyond = errors.New("the member's role is not one the caller may change")
+
+	// ErrRoleNotCustom is returned when a role to delete is built in or is not
+	// in the workspace.
+	ErrRoleNotCustom = errors.New("role template not found or is builtin")
+
+	// ErrRoleGone is returned when a membership or a binding names a role the
+	// workspace does not have.
+	ErrRoleGone = errors.New("the workspace has no such role")
 )
+
+// StandingJudge decides whether a change that takes something from somebody may
+// be made, from what they hold afterwards. A store calls it inside the
+// transaction that makes the change, once it is made there, with permission
+// reads on that transaction. The error it returns undoes the change and is the
+// store's answer. A nil one judges nothing.
+type StandingJudge func(ctx context.Context, after AuthStore) error
+
+// RoleInUseError reports a role that memberships or bindings still name.
+type RoleInUseError struct {
+	// Members and Bindings count them by project.
+	Members, Bindings map[string]int
+}
+
+func (e *RoleInUseError) Error() string {
+	return fmt.Sprintf("the role is in use on %d projects", len(e.Projects()))
+}
+
+// Projects are the projects the role is in use on, in order.
+func (e *RoleInUseError) Projects() []string {
+	ids := maps.Clone(e.Members)
+	maps.Copy(ids, e.Bindings)
+	return slices.Sorted(maps.Keys(ids))
+}
 
 // AuthStore persists users, workspaces, and membership data.
 type AuthStore interface {
@@ -61,10 +100,11 @@ type AuthStore interface {
 
 	// Membership
 	AddMember(ctx context.Context, workspaceID, userID string, role platauth.Role) error
-	// RemoveMember and UpdateRole take byOwner, whether the caller is an owner
-	// of the workspace: only an owner makes an owner or changes or removes one.
-	RemoveMember(ctx context.Context, workspaceID, userID string, byOwner bool) error
-	UpdateRole(ctx context.Context, workspaceID, userID string, role platauth.Role, byOwner bool) error
+	// RemoveMember and UpdateRole take may, the roles whose holders the caller
+	// may change: a member who has another one is left alone (ErrOwnerOnly,
+	// ErrRoleBeyond). Only an owner has owner among them.
+	RemoveMember(ctx context.Context, workspaceID, userID string, may []platauth.Role) error
+	UpdateRole(ctx context.Context, workspaceID, userID string, role platauth.Role, may []platauth.Role) error
 	ListMembers(ctx context.Context, workspaceID string) ([]*platauth.Membership, error)
 	GetMembership(ctx context.Context, workspaceID, userID string) (*platauth.Membership, error)
 
@@ -118,15 +158,28 @@ type AuthStore interface {
 	GetRoleTemplate(ctx context.Context, workspaceID, roleID string) (*platauth.RoleTemplate, error)
 	ListRoleTemplates(ctx context.Context, workspaceID string) ([]*platauth.RoleTemplate, error)
 	UpdateRoleTemplate(ctx context.Context, rt *platauth.RoleTemplate) error
-	DeleteRoleTemplate(ctx context.Context, workspaceID, roleID string) error
+	// DeleteRoleTemplate deletes a custom role that nothing uses. A role that a
+	// project membership or a group's binding names is a *RoleInUseError. The
+	// ones on a project in gone do not count: a deleted project leaves them
+	// behind, and only the caller can tell that it was deleted.
+	DeleteRoleTemplate(ctx context.Context, workspaceID, roleID string, gone []string) error
 	SeedDefaultRoleTemplates(ctx context.Context, workspaceID string) error
 
 	// Project membership
+
+	// AddProjectMember, UpdateProjectMember and AddGroupRoleBinding are
+	// ErrRoleGone for a role the workspace does not have.
 	AddProjectMember(ctx context.Context, pm *platauth.ProjectMembership) error
 	GetProjectMembership(ctx context.Context, projectID, userID string) (*platauth.ProjectMembership, error)
 	ListProjectMembers(ctx context.Context, projectID string) ([]*platauth.ProjectMembership, error)
-	UpdateProjectMember(ctx context.Context, pm *platauth.ProjectMembership) error
-	RemoveProjectMember(ctx context.Context, projectID, userID string) error
+	// UpdateProjectMember and RemoveProjectMember change a membership that
+	// exists. may judges what the membership grants when the change is made,
+	// inside its transaction, and its error is returned with nothing changed.
+	// A nil may judges nothing. A membership whose role is gone grants nothing
+	// and is not judged. after judges what the person holds once the membership
+	// is gone.
+	UpdateProjectMember(ctx context.Context, pm *platauth.ProjectMembership, may platauth.GrantJudge) error
+	RemoveProjectMember(ctx context.Context, projectID, userID string, may platauth.GrantJudge, after StandingJudge) error
 	ResolveProjectPermissions(ctx context.Context, projectID, userID string) (*platauth.ResolvedPermission, error)
 	// ListProjectGrants is ResolveProjectPermissions for every project that
 	// grants the user something, in one read.
@@ -136,13 +189,15 @@ type AuthStore interface {
 	CreateGroup(ctx context.Context, g *platauth.Group) error
 	GetGroup(ctx context.Context, workspaceID, groupID string) (*platauth.Group, error)
 	ListGroups(ctx context.Context, workspaceID string) ([]*platauth.Group, error)
-	DeleteGroup(ctx context.Context, workspaceID, groupID string) error
+	// DeleteGroup, RemoveGroupMember and RemoveGroupRoleBinding take a judge of
+	// what the group's members hold once the change is made.
+	DeleteGroup(ctx context.Context, workspaceID, groupID string, after StandingJudge) error
 	AddGroupMember(ctx context.Context, groupID, userID string) error
-	RemoveGroupMember(ctx context.Context, groupID, userID string) error
+	RemoveGroupMember(ctx context.Context, groupID, userID string, after StandingJudge) error
 	ListGroupMembers(ctx context.Context, groupID string) ([]string, error)
 	AddGroupRoleBinding(ctx context.Context, b *platauth.GroupRoleBinding) error
 	ListGroupRoleBindings(ctx context.Context, groupID string) ([]*platauth.GroupRoleBinding, error)
-	RemoveGroupRoleBinding(ctx context.Context, workspaceID, bindingID string) error
+	RemoveGroupRoleBinding(ctx context.Context, workspaceID, bindingID string, after StandingJudge) error
 
 	// Deny rules (negative permissions)
 	CreateDenyRule(ctx context.Context, r *platauth.DenyRule) error

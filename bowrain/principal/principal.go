@@ -217,6 +217,10 @@ var Nowhere = platauth.CoordinateReach{platauth.CoordinateFilter{unreachableAxis
 
 const unreachableAxis = "\x00unreachable"
 
+// NoLanguage is the only entry of a language list that reaches no language,
+// carried because an empty list means every language.
+const NoLanguage = unreachableAxis
+
 func narrowLanguages(have, limit []string) []string {
 	if len(limit) == 0 {
 		return have
@@ -233,7 +237,7 @@ func narrowLanguages(have, limit []string) []string {
 	if out == nil {
 		// Two disjoint lists reach no language; an empty list would read as
 		// every language.
-		out = []string{unreachableAxis}
+		out = []string{NoLanguage}
 	}
 	return out
 }
@@ -361,7 +365,7 @@ func (r *Resolver) Resolve(ctx context.Context, req Request) (Principal, error) 
 	}
 
 	// The workspace: the role's permissions, with the workspace's override.
-	wsGrant, err := r.roleGrant(ctx, p.WorkspaceID, role)
+	wsGrant, err := r.RoleGrant(ctx, p.WorkspaceID, role)
 	if err != nil {
 		return p, err
 	}
@@ -487,9 +491,9 @@ func (s *readStore) ResolveDenies(_ context.Context, _, projectID, _ string, _ p
 	return s.denies[""] | s.denies[projectID], nil
 }
 
-// roleGrant is a workspace role's permissions, with the workspace's
+// RoleGrant is a workspace role's permissions, with the workspace's
 // override of the role. No role grants nothing.
-func (r *Resolver) roleGrant(ctx context.Context, workspaceID string, role platauth.Role) (platauth.ResolvedPermission, error) {
+func (r *Resolver) RoleGrant(ctx context.Context, workspaceID string, role platauth.Role) (platauth.ResolvedPermission, error) {
 	if role == "" {
 		return platauth.ResolvedPermission{}, nil
 	}

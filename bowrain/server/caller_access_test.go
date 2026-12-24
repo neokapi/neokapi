@@ -175,10 +175,6 @@ func TestGRPCMethods_HoldCallersToTheirPermissions(t *testing.T) {
 			_, err := env.grpc.PullContent(ctx, &pb.PullContentRequest{ProjectId: env.pid, ConnectorId: "none"})
 			return err
 		},
-		"push": func(ctx context.Context) error {
-			_, err := env.grpc.PushContent(ctx, &pb.PushContentRequest{ProjectId: env.pid, ConnectorId: "none"})
-			return err
-		},
 		"flow": func(ctx context.Context) error {
 			stream, err := env.grpc.ExecuteFlow(ctx, &pb.ExecuteFlowRequest{ProjectId: env.pid, FlowConfig: "name: t\ntools:\n  - case-transform"})
 			if err != nil {
@@ -211,7 +207,7 @@ func TestGRPCMethods_HoldCallersToTheirPermissions(t *testing.T) {
 				}
 				err := call(env.as(t.Context(), who))
 				got := grpcOutcome(err)
-				if want == permitted && got == hidden && (name == "pull" || name == "push") {
+				if want == permitted && got == hidden && name == "pull" {
 					// The connector, which does not exist, answers.
 					assert.NotContains(t, status.Convert(err).Message(), "project not found")
 					got = permitted

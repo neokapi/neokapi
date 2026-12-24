@@ -17,9 +17,11 @@ import type {
   ChangeResult,
   ChangeSet,
   Passage,
+  PassageAccess,
   PassageMark,
   PassageOwner,
   PassageRequest,
+  PassageText,
   PassageUnit,
 } from "@neokapi/contract-types";
 import { passageLink } from "@neokapi/kapi-format";
@@ -192,7 +194,13 @@ describe("the page of a document", () => {
       may = ["view_content"],
       result = written,
       owner,
-    }: { may?: PermissionName[]; result?: ChangeResult; owner?: PassageOwner } = {},
+      text,
+    }: {
+      may?: PermissionName[];
+      result?: ChangeResult;
+      owner?: PassageOwner;
+      text?: Partial<PassageText>;
+    } = {},
   ) {
     const urls: string[] = [];
     const asked: PassageRequest[] = [];
@@ -202,7 +210,12 @@ describe("the page of a document", () => {
       if (url.endsWith("/passages/read")) {
         asked.push(JSON.parse(String(init?.body)));
         const passage = answer(asked[asked.length - 1]);
-        return Response.json({ ...passage, document: { ...passage.document, owner } });
+        const units = passage.units.map((u) => ({
+          ...u,
+          source: { ...u.source, ...text },
+          edition: u.edition && { ...u.edition, ...text },
+        }));
+        return Response.json({ ...passage, units, document: { ...passage.document, owner } });
       }
       if (url.endsWith("/permissions")) return Response.json({ permissions: may, languages: [] });
       if (url.includes("/reader/main?item=")) return Response.json(checked);
@@ -408,7 +421,8 @@ describe("the page of a document", () => {
         return shown;
       };
       expect(await offered(translation, [])).toEqual([]);
-      expect(await offered(translation, ["translate"])).toEqual(["Edit", "Reject"]);
+      // A rejection ends the wait for a reviewer, so it is a reviewer's.
+      expect(await offered(translation, ["translate"])).toEqual(["Edit"]);
       expect(await offered(translation, ["translate", "review"])).toEqual([
         "Edit",
         "Reject",
@@ -420,6 +434,29 @@ describe("the page of a document", () => {
       expect(await offered(path({ block: "p2" }), ["edit_source"])).toEqual(["Edit"]);
       expect(await offered(path({ block: "p2" }), ["review"])).toEqual(["Suggest a change"]);
       expect(await offered(path({ block: "p2" }), ["translate"])).toEqual([]);
+    });
+
+    it("offers neither an edit nor a draft of a text the member may not change", async () => {
+      const offered = async (to: string, may: PermissionName[], access?: PassageAccess) => {
+        open(to, { may: ["view_content", ...may], text: { access, rejected: true } });
+        await screen.findByRole("button", { name: "Copy link" });
+        const shown = acts();
+        cleanup();
+        return shown;
+      };
+      const original = path({ block: "p2" });
+      expect(await offered(translation, ["translate"])).toEqual(["Edit", "Draft again"]);
+      expect(await offered(translation, ["translate"], { state: "restricted" })).toEqual([]);
+      const mine = { state: "restricted", yours: true } as const;
+      expect(await offered(translation, ["translate"], mine)).toEqual(["Edit", "Draft again"]);
+      // A decision changes no wording.
+      const out = { state: "published" } as const;
+      expect(await offered(translation, ["translate", "review"], out)).toEqual([
+        "Reject",
+        "Approve",
+      ]);
+      expect(await offered(original, ["edit_source"], out)).toEqual([]);
+      expect(await offered(original, ["edit_source", "review"], out)).toEqual(["Suggest a change"]);
     });
 
     it("offers no edit of an original that a repository owns, and names it", async () => {

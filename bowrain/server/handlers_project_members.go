@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/labstack/echo/v5"
+	"github.com/neokapi/neokapi/bowrain/auth"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 )
@@ -84,28 +85,6 @@ type ProjectMemberRequest struct {
 	Coordinates map[string]string `json:"coordinates,omitempty"`
 }
 
-// requireGrantWithinReach refuses a grant of custody the caller does not hold
-// themselves.
-//
-// Without it, the coordinate model would open an escalation it also created: a
-// custodian of one brand whose role carries manage_members holds that power
-// bounded to their brand, and could hand somebody else custody of a different
-// one. Delegation cannot exceed the grantor, so the region being granted must
-// lie inside the region the caller reaches. An unbounded caller — the workspace
-// owner — grants anywhere, as before.
-func (s *Server) requireGrantWithinReach(c *echo.Context, coords platauth.CoordinateFilter) error {
-	if coords.Unconstrained() {
-		// Granting no region grants no custody, so there is nothing to exceed.
-		return nil
-	}
-	reach := callerReach(c)
-	if reach.Reaches(coords) {
-		return nil
-	}
-	s.emitAuthzDenied(c, platauth.PermManageMembers, "grant_outside_custody")
-	return deny(c, "cannot grant custody outside your own: "+coords.String())
-}
-
 // coordinatesFrom validates a request's region and returns it as a filter. Axis
 // names and values are required to be non-empty: a half-written axis would
 // silently widen custody, since an axis a filter does not name is an axis it
@@ -170,20 +149,19 @@ func (s *Server) HandleAddProjectMember(c *echo.Context) error {
 	workspaceID, _ := c.Get("workspace_id").(string)
 	projectID := projectParam(c)
 
-	// Verify the role template exists in this workspace.
-	if _, err := s.AuthStore.GetRoleTemplate(c.Request().Context(), workspaceID, req.RoleID); err != nil {
-		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid role_id"})
-	}
-
 	coords, err := coordinatesFrom(req.Coordinates)
 	if err != nil {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
 	}
-	// Members are free and uncapped; custody is not. This is the only place a
-	// plan meters people.
-	if err := s.requireGrantWithinReach(c, coords); err != nil {
+	give, err := s.membershipGrant(c, req, coords)
+	if err != nil {
 		return err
 	}
+	if err := s.requireGrantWithinCaller(c, projectID, give); err != nil {
+		return err
+	}
+	// Members are free and uncapped; custody is not. This is the only place a
+	// plan meters people.
 	if err := s.guardCustodianSeat(c, projectID, req.RoleID, coords, req.UserID); err != nil {
 		return err
 	}
@@ -213,14 +191,19 @@ func (s *Server) HandleAddProjectMember(c *echo.Context) error {
 	})
 	err = s.AuthStore.AddProjectMember(ctx, pm)
 	audit.done(err)
+	if errors.Is(err, auth.ErrRoleGone) {
+		return s.memberUnchanged(c, err)
+	}
 	if err != nil {
 		return serverErr(c, err)
 	}
 	return c.JSON(http.StatusCreated, pm)
 }
 
-// HandleUpdateProjectMember updates a project member's role or language scope.
-// Requires PermManageMembers.
+// HandleUpdateProjectMember replaces a project member's role, languages and
+// region: a request that leaves out the languages or the region gives all of
+// them, and one without a role is refused. Requires PermManageMembers, and the
+// caller holds both what the member had and what they get.
 func (s *Server) HandleUpdateProjectMember(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermManageMembers); err != nil {
 		return err
@@ -235,19 +218,23 @@ func (s *Server) HandleUpdateProjectMember(c *echo.Context) error {
 	projectID := projectParam(c)
 	userID := c.Param("uid")
 
-	if req.RoleID != "" {
-		// Verify the role template exists.
-		if _, err := s.AuthStore.GetRoleTemplate(c.Request().Context(), workspaceID, req.RoleID); err != nil {
-			return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid role_id"})
-		}
+	if req.RoleID == "" {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "role_id is required"})
 	}
-
 	coords, err := coordinatesFrom(req.Coordinates)
 	if err != nil {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
 	}
-	if err := s.requireGrantWithinReach(c, coords); err != nil {
+	give, err := s.membershipGrant(c, req, coords)
+	if err != nil {
 		return err
+	}
+	own, err := s.callerGrants(c, projectID)
+	if err != nil {
+		return err
+	}
+	if err := own.judge(give); err != nil {
+		return s.refuseGrant(c, err)
 	}
 	if err := s.guardCustodianSeat(c, projectID, req.RoleID, coords, userID); err != nil {
 		return err
@@ -273,15 +260,16 @@ func (s *Server) HandleUpdateProjectMember(c *echo.Context) error {
 			"coordinates": coords.String(),
 		},
 	})
-	err = s.AuthStore.UpdateProjectMember(ctx, pm)
+	err = s.AuthStore.UpdateProjectMember(ctx, pm, own.judge)
 	audit.done(err)
 	if err != nil {
-		return notFoundOr(c, err, "project member")
+		return s.memberUnchanged(c, err)
 	}
 	return c.JSON(http.StatusOK, pm)
 }
 
-// HandleRemoveProjectMember removes a member from a project. Requires PermManageMembers.
+// HandleRemoveProjectMember removes a member from a project. Requires
+// PermManageMembers, and the caller holds what the member had.
 func (s *Server) HandleRemoveProjectMember(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermManageMembers); err != nil {
 		return err
@@ -289,6 +277,10 @@ func (s *Server) HandleRemoveProjectMember(c *echo.Context) error {
 
 	projectID := projectParam(c)
 	userID := c.Param("uid")
+	own, err := s.callerGrants(c, projectID)
+	if err != nil {
+		return err
+	}
 
 	ctx, audit := s.stageAudit(c.Request().Context(), c, auditEvent{
 		Type:         platev.EventMemberRemoved,
@@ -297,10 +289,39 @@ func (s *Server) HandleRemoveProjectMember(c *echo.Context) error {
 		ResourceID:   userID,
 		Data:         map[string]string{"scope": "project"},
 	})
-	err := s.AuthStore.RemoveProjectMember(ctx, projectID, userID)
+	err = s.AuthStore.RemoveProjectMember(ctx, projectID, userID, own.judge,
+		s.standingWithin(c, map[string]*granter{projectID: own}, userID))
 	audit.done(err)
 	if err != nil {
-		return notFoundOr(c, err, "project member")
+		return s.memberUnchanged(c, err)
 	}
 	return c.NoContent(http.StatusNoContent)
+}
+
+// membershipGrant is what a membership request gives: the permissions of its
+// role in its languages and region. An unknown role is a 400.
+func (s *Server) membershipGrant(c *echo.Context, req ProjectMemberRequest, coords platauth.CoordinateFilter) (platauth.ResolvedPermission, error) {
+	role, err := s.grantedRole(c, req.RoleID)
+	if err != nil {
+		return platauth.ResolvedPermission{}, err
+	}
+	return platauth.ResolvedPermission{
+		Permissions: role.Permissions, Languages: req.Languages, Coordinates: platauth.CoordinateReach{coords},
+	}, nil
+}
+
+// memberUnchanged answers a change to a membership that the store did not
+// make: the member holds more than the caller, or would without it, the role
+// was deleted, there is no such member, or the write failed.
+func (s *Server) memberUnchanged(c *echo.Context, err error) error {
+	if beyond, ok := errors.AsType[*standingBeyond](err); ok {
+		return s.refuseStanding(c, beyond, "this membership")
+	}
+	if errors.Is(err, auth.ErrRoleGone) {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid role_id"})
+	}
+	if _, ok := errors.AsType[*beyondCaller](err); ok {
+		return s.refuseChange(c, "this member holds more than you do in the project, so you cannot change or remove them")
+	}
+	return notFoundOr(c, err, "project member")
 }

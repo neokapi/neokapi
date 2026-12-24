@@ -18,11 +18,6 @@ func (s *MCPServer) registerConnectorTools() {
 	}, s.handleConnectorPull)
 
 	mcp.AddTool(s.server, &mcp.Tool{
-		Name:        "connector_push",
-		Description: "Push translated content from a project to an external target.",
-	}, s.handleConnectorPush)
-
-	mcp.AddTool(s.server, &mcp.Tool{
 		Name:        "connector_status",
 		Description: "Check the sync status of a connector.",
 	}, s.handleConnectorStatus)
@@ -62,37 +57,6 @@ func (s *MCPServer) handleConnectorPull(ctx context.Context, req *mcp.CallToolRe
 		Status:    "completed",
 		ItemCount: len(items),
 	}, nil
-}
-
-type connectorPushInput struct {
-	WorkspaceID string `json:"workspace_id" jsonschema:"the workspace the connector belongs to"`
-	ProjectID   string `json:"project_id" jsonschema:"the project ID"`
-	ConnectorID string `json:"connector_id" jsonschema:"the connector ID to push to"`
-}
-type connectorPushOutput struct {
-	Status string `json:"status"`
-}
-
-func (s *MCPServer) handleConnectorPush(ctx context.Context, req *mcp.CallToolRequest, input connectorPushInput) (*mcp.CallToolResult, connectorPushOutput, error) {
-	if s.connResolver == nil {
-		return nil, connectorPushOutput{}, errors.New("connectors not configured")
-	}
-	if input.ConnectorID == "" {
-		return nil, connectorPushOutput{}, errors.New("connector_id is required")
-	}
-	if input.ProjectID == "" {
-		return nil, connectorPushOutput{}, errors.New("project_id is required")
-	}
-	ctx, projectID, err := s.authorizeProjectIn(ctx, toolCall(req, "connector_push"), input.WorkspaceID, input.ProjectID)
-	if err != nil {
-		return nil, connectorPushOutput{}, err
-	}
-
-	if err := s.connResolver.Publish(ctx, input.WorkspaceID, input.ConnectorID, projectID, connector.PublishOptions{}); err != nil {
-		return nil, connectorPushOutput{}, fmt.Errorf("connector push: %w", err)
-	}
-
-	return nil, connectorPushOutput{Status: "completed"}, nil
 }
 
 type connectorStatusInput struct {

@@ -2,6 +2,7 @@ package changes
 
 import (
 	"context"
+	"errors"
 
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/core/store"
@@ -26,6 +27,7 @@ type Producer struct {
 	denied   int
 	redraft  map[string]model.EditionKey
 	kept     int
+	moved    bool
 }
 
 // Judge holds what a tool writes on someone's behalf to that person's
@@ -130,6 +132,9 @@ func (p *Producer) Commit(ctx context.Context, tool string, blocks []*model.Bloc
 		if r.Kept {
 			p.kept++
 		}
+		if errors.Is(r.Error, ErrAccessMoved) {
+			p.moved = true
+		}
 	}
 	out := make([]*model.Block, 0, len(landed))
 	for _, id := range landed {
@@ -143,6 +148,20 @@ func (p *Producer) Commit(ctx context.Context, tool string, blocks []*model.Bloc
 // Kept is how many approved translations the producer's commits kept over a
 // tool's draft (KeptApproved).
 func (p *Producer) Kept() int { return p.kept }
+
+// AtAccess holds what the producer writes to block id to the access state its
+// request was permitted at: a write that finds the block in another state
+// leaves it as it is (Home.Access).
+func (p *Producer) AtAccess(id, state string) {
+	if p.home.Access == nil {
+		p.home.Access = map[string]string{}
+	}
+	p.home.Access[id] = state
+}
+
+// AccessMoved reports whether a commit left a block out because its access
+// state had changed (AtAccess).
+func (p *Producer) AccessMoved() bool { return p.moved }
 
 // Redraft marks the one edition of block id a person asked to have drafted
 // again and was cleared to replace: its draft may replace an approved

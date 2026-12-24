@@ -10,16 +10,14 @@ import (
 
 	venueconn "github.com/neokapi/neokapi/core/venue/connector"
 
-	"github.com/neokapi/neokapi/bowrain/analytics"
 	"github.com/neokapi/neokapi/bowrain/core/connector"
 	"github.com/neokapi/neokapi/bowrain/core/store"
-	"github.com/neokapi/neokapi/core/model"
 )
 
-// ConnectorService manages connectors and orchestrates fetch/publish operations.
+// ConnectorService manages connectors and fetches content through them.
 //
 // Active connector instances are scoped per workspace: a connector added in one
-// workspace cannot be addressed (fetched/published/status/removed) from another,
+// workspace cannot be addressed (fetched/status/removed) from another,
 // even though connector IDs are derived from connection settings and are thus
 // guessable. A standalone/single-user server uses the "" workspace key.
 type ConnectorService struct {
@@ -33,13 +31,8 @@ type ConnectorService struct {
 	// config names.
 	bound map[string]map[string]string
 
-	// useCheck judges a fetch or a publish before the connector is used (see
-	// SetUseCheck).
+	// useCheck judges a use before the connector is used (see SetUseCheck).
 	useCheck ConnectorUseCheck
-
-	// tracker captures connector_published analytics events. Optional; nil
-	// disables capture (see Services.SetEventTracker).
-	tracker EventTracker
 }
 
 // ConnectorUseCheck judges whether the caller ctx carries may use a connector
@@ -48,9 +41,9 @@ type ConnectorService struct {
 type ConnectorUseCheck func(ctx context.Context, workspaceID, connectorID, projectID string) error
 
 // SetUseCheck sets the check every use of a live connector passes first:
-// Fetch, Publish, ListContent, ConnectorStatus, and Connector, which hands the
-// instance out. No other method returns an active instance, so no surface
-// reaches one unchecked. Without a check, the caller decides. Set it before
+// Fetch, ListContent, ConnectorStatus, and Connector, which hands the instance
+// out. No other method returns an active instance, so no surface reaches one
+// unchecked. Without a check, the caller decides. Set it before
 // the service is used.
 func (s *ConnectorService) SetUseCheck(check ConnectorUseCheck) { s.useCheck = check }
 
@@ -141,9 +134,7 @@ func (s *ConnectorService) Activate(workspaceID string, c connector.IntegrationC
 
 // Connector returns the live connector instance for a workspace, once the use
 // check allows the caller ctx carries, for callers that need the concrete
-// connector surface (e.g. forge delivery drives Publish with per-item target
-// files rather than the generic single-item grouping of
-// ConnectorService.Publish).
+// connector surface (forge delivery publishes the target files through it).
 func (s *ConnectorService) Connector(ctx context.Context, workspaceID, id string) (connector.IntegrationConnector, error) {
 	return s.use(ctx, workspaceID, id, "")
 }
@@ -242,50 +233,6 @@ func (s *ConnectorService) Fetch(ctx context.Context, workspaceID, connectorID, 
 		return nil, err
 	}
 	return items, nil
-}
-
-// Publish sends content from the store to a connector.
-func (s *ConnectorService) Publish(ctx context.Context, workspaceID, connectorID, projectID string, opts connector.PublishOptions) error {
-	if projectID == "" {
-		return ErrProjectIDRequired
-	}
-	c, err := s.use(ctx, workspaceID, connectorID, projectID)
-	if err != nil {
-		return err
-	}
-
-	// Get all blocks from the project.
-	blocks, err := s.store.GetBlocks(ctx, store.BlockQuery{ProjectID: projectID, Stream: "main"})
-	if err != nil {
-		return fmt.Errorf("get blocks: %w", err)
-	}
-
-	// Group blocks into a single content item for publishing.
-	modelBlocks := make([]*model.Block, len(blocks))
-	for i, sb := range blocks {
-		modelBlocks[i] = sb.Block
-	}
-
-	items := []*connector.ContentItem{{
-		ID:     projectID,
-		Blocks: modelBlocks,
-	}}
-
-	err = c.Publish(ctx, items, opts)
-
-	// Fire-and-forget analytics after the publish attempt resolves; never
-	// blocks or alters the result (epic 018 workstream D).
-	outcome := "completed"
-	if err != nil {
-		outcome = "failed"
-	}
-	props := analytics.Props(workspaceID, projectID)
-	props["connector_type"] = c.Name()
-	props["outcome"] = outcome
-	props["block_count_bucket"] = analytics.CountBucket(len(modelBlocks))
-	track(s.tracker, workspaceID, analytics.EventConnectorPublished, props)
-
-	return err
 }
 
 // ConnectorStatus returns the sync status for a connector.

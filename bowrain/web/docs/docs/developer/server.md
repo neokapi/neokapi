@@ -250,8 +250,13 @@ The server checks each operation against what the sender may do on the project:
   it approves is approving the sender's own wording. An `establish` of a
   translation the sender directed (an agent's or a run's work) in a team under
   a warn or block policy is recorded as the sender's self-review and refused
-  with `self_reviewed`; another reviewer's `establish` decides it. `reject` returns the translation to draft and
-  `withdraw` to translated; moving an approved translation takes `review`.
+  with `self_reviewed`; another reviewer's `establish` decides it. `reject` takes
+  the `review` permission too. It returns the translation to draft, and the
+  translation leaves the review queue until a new draft replaces it. `reasons`
+  and the change set's `note` go to that draft. `withdraw` returns it to
+  translated and takes `translate`. It takes `review` where it would take back
+  an approval or a rejection of the wording the translation has now. The write
+  checks this again, so a decision that arrives in between stands.
   Each decision is written to the decision ledger and the workspace's content
   memory, as approve-passing writes it. `prereview` records a pre-review: the
   `score` (required, 0 to 100) and `reasons` an agent gives the translation,
@@ -517,7 +522,6 @@ DELETE /api/v1/:ws/connectors/:id          # Remove connector
 GET    /api/v1/:ws/connectors/:id/status   # Sync status
 GET    /api/v1/:ws/connectors/:id/content  # Browse available content
 POST   /api/v1/:ws/connectors/:id/fetch    # Fetch content from the external system
-POST   /api/v1/:ws/connectors/:id/publish  # Publish results back
 ```
 
 ### Flows and automation {#flows-and-automation}
@@ -572,7 +576,14 @@ GET  /api/v1/:ws/:id/feed/:entry/touched      # The blocks, collections and term
 `approve-passing` with `"dry_run": true` returns the same counts and approves
 nothing, so a client can say what it is about to approve.
 
-A re-draft needs the translate permission for the language. When the block's
+A re-draft needs the translate permission for the language. `block` is the
+block's id, or its content key with `document` where two files have the same
+text. The answer is `409` where no draft would be made: on a stream whose
+drafting is off, and for a source that is not ready to be translated. A restricted
+or published block takes the same permission as an edit of it, and `503` means
+that the access state could not be read. The job records that state. If the block
+has another one when the draft is written, the job writes nothing and fails with
+the reason. When the block's
 translation is approved, the re-draft withdraws the approval, so it also needs
 the review permission for that language. The job records whether the
 requester held it. A translation approved after the request is kept unless
@@ -646,7 +657,7 @@ project's grant and its language limits, as on the route:
 | `create_version`, `merge_stream` | `manage_streams` |
 | `apply_edits` | Each operation is judged by the stream's policy: `translate` in its language, `edit_source` for the source, `review` to approve |
 | `run_flow` | `run_flows`, and each write the flow makes is judged as `apply_edits` judges it |
-| `connector_pull`, `connector_push` | `manage_connectors`, on the workspace and the project |
+| `connector_pull` | `manage_connectors`, on the workspace and the project |
 | `connector_status` | `view_content` |
 | `tm_import` | `manage_memory` |
 | `tm_search`, `term_search` | `view_content`. The answer leaves out the entries and concepts of projects you may not view |
@@ -678,8 +689,8 @@ to the server.
 
 [`NeokapiService`](https://github.com/neokapi/neokapi/blob/main/bowrain/proto/v1/neokapi_service.proto)
 defines the project, version, connector, flow and event operations.
-`PullContent` and `PushContent` call the server's connector service and
-return counts. The checkout sync protocol carries block content separately.
+`PullContent` calls the server's connector service and returns the number of
+items it fetched. The checkout sync protocol carries block content separately.
 
 ### Permissions {#grpc-permissions}
 
@@ -693,7 +704,7 @@ the JWT was exchanged for:
 | `ListProjects` | Lists the projects you may view in the workspaces you belong to |
 | `CreateProject` | `manage_files`, with the owner, admin or member role |
 | `CreateVersion` | `manage_streams` |
-| `PullContent`, `PushContent` | `manage_connectors`, on the workspace, the project and the project the connector is bound to |
+| `PullContent` | `manage_connectors`, on the workspace, the project and the project the connector is bound to |
 | `ExecuteFlow` | `run_flows` |
 | `Subscribe` | `view_content`, judged per event on the project it is about |
 

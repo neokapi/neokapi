@@ -23,7 +23,6 @@ service NeokapiService {
 
   // Connector operations
   rpc PullContent(PullContentRequest) returns (PullContentResponse);
-  rpc PushContent(PushContentRequest) returns (PushContentResponse);
 
   // Flow execution with progress streaming
   rpc ExecuteFlow(ExecuteFlowRequest) returns (stream FlowProgressResponse);
@@ -99,16 +98,6 @@ message PullContentRequest {
 
 message PullContentResponse {
   int32 block_count = 1;
-}
-
-message PushContentRequest {
-  string connector_id = 1;
-  string project_id = 2;
-  string target_locale = 3;
-}
-
-message PushContentResponse {
-  int32 pushed_count = 1;
 }
 
 // --- Flow messages ---

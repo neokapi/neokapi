@@ -186,9 +186,20 @@ An edit whose range covers the end of a bold word is one of the first case,
 because `model.ApplyTextEdits` ends the bold in front of the range. The same edit
 over fewer words is written.
 
-A translation has no characters to keep. The writer renders it, with the
-properties of the source run for each text run when the translation has as many
-text runs as the source, and otherwise with those that all runs share.
+### A translated paragraph {#a-translated-paragraph}
+
+A translation has no characters to keep, so the writer renders it. When it has
+as many text runs as the source, each one takes the properties of the source run
+in its place. Otherwise every text run takes those that all runs share, and a
+color, a highlight or a size of single words is lost.
+
+An icon keeps its run in both cases. `translatedIcons` (`wml_icons.go`) cuts the
+translation at each private-use character the source holds, and gives that piece
+the run of the character in the source. A piece of other text takes the
+properties of the source run in the place of its own run when there are as many
+runs. Otherwise it takes those of the source's piece in its place, when there are
+as many pieces, and the shared ones when there are not. A source run that holds
+nothing but icons never gives its font to text.
 
 ### Unchanged children of a changed paragraph {#a-changed-paragraph-keeps-what-did-not-change}
 
@@ -276,6 +287,8 @@ fixtures and one behind it, and reads the paragraphs again. `noRoomAtAnEnd` list
 the paragraphs that refuse it, all of them beside a field that continues in the
 next paragraph or beside hidden text. `TestEditOfAnyLengthKeepsFormatting` deletes
 a word, adds one, replaces two, and replaces the whole text.
+`TestTranslationKeepsTheIconsOfEveryFile` in `wml_icons_test.go` translates every
+paragraph as one text between two codes, and compares the font of each icon.
 
 `TestByteFidelity_CorpusUntouchedParts` states the weaker contract for parts
 from which the reader extracted nothing. Its exclusions are the same

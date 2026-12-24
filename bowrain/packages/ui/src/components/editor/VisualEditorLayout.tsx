@@ -41,7 +41,7 @@ interface VisualEditorLayoutProps {
   onSave: (result: TargetSaveResult) => void | Promise<void>;
   onCancelEditing: () => void;
   onApprove: () => void;
-  onReject: () => void;
+  onReject?: () => void;
   memoryMatches: MemoryMatchInfo[];
   termMatches: BlockTermMatch[];
   onApplyMemory: (index: number) => void;

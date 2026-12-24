@@ -905,7 +905,7 @@ const CONTEXT: ReviewContext = {
       context_fingerprint: "abc123",
       governed: false,
     },
-    match: { score: 88, source: "Hello {name}!", target: "Bonjour {name} !" },
+    match: { score: 98, source: "Hello, {name}!", target: "Bonjour {name} !" },
   },
   judgement: {
     ai_score: 74,
@@ -1020,7 +1020,7 @@ describe("ReviewPage review model", () => {
     // The fingerprint no longer matches, so the prompt would have withheld it.
     expect(prior.textContent).toContain("context has moved");
     const match = document.querySelector("[data-slot='review-history-match']");
-    expect(match?.textContent).toContain("88%");
+    expect(match?.textContent).toContain("The same words");
     expect(match?.textContent).toContain("Bonjour {name} !");
   });
 
@@ -1060,7 +1060,7 @@ describe("ReviewPage review model", () => {
     expect(document.querySelector("[data-slot='review-provenance-stale']")).not.toBeNull();
     // The card that called itself Context is gone, and the memory match with it.
     expect(document.querySelector("[data-slot='review-context']")).toBeNull();
-    expect(card.textContent).not.toContain("88%");
+    expect(card.textContent).not.toContain("Bonjour {name} !");
   });
 
   it("opens the text in its document, by the place the change service read it at", async () => {

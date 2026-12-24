@@ -1,0 +1,379 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/core/change"
+	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/passage"
+	"github.com/neokapi/neokapi/core/venue"
+)
+
+// A rejected translation waits for a new wording and not for a reviewer. The
+// page says so, the queue leaves it out, and once somebody has written it
+// again both have it as a translation that waits. The rejection stays on
+// record as one of an earlier wording.
+func TestReadPassage_ARejectedTranslationWaitsForNoReviewer(t *testing.T) {
+	s, wsID, _ := newRecheckHarness(t)
+	projID, _ := plansProject(t, s, wsID)
+	sb := plansBlock(t, s, projID, "p-2")
+	fr := at(plansDoc, sb.SourceID, "fr")
+	read := func() (passage.Text, passage.Mark) {
+		t.Helper()
+		p := readPassage(t, s, wsID, projID, passage.Request{Ref: addressOf(plansDoc, sb.SourceID, "fr")})
+		var decision passage.Mark
+		for _, m := range marksOf(p, passage.MarkDecision) {
+			if m.Ref.Block == sb.SourceID && !m.Ref.Edition.IsZero() {
+				decision = m
+			}
+		}
+		for _, u := range p.Units {
+			if u.Ref.Block == sb.SourceID {
+				require.NotNil(t, u.Edition)
+				return *u.Edition, decision
+			}
+		}
+		require.Fail(t, "the passage has no text "+sb.SourceID)
+		return passage.Text{}, passage.Mark{}
+	}
+	queued := func() bool {
+		t.Helper()
+		refs, _, err := s.ContentStore.ListPendingReview(t.Context(), platstore.PendingReviewQuery{ProjectID: projID, Stream: "main", Locales: []string{"fr"}})
+		require.NoError(t, err)
+		for _, r := range refs {
+			if r.BlockID == sb.ID {
+				return true
+			}
+		}
+		return false
+	}
+	send := func(user string, op change.Op) {
+		t.Helper()
+		rec, res := sendChanges(t, s, projID, changeCaller{user: user, perms: platauth.PermAll, ws: wsID}, change.Set{Ops: []change.Op{op}})
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		require.Equal(t, change.SetApplied, res.Status, rec.Body.String())
+	}
+
+	before, _ := read()
+	send("translator", setText(fr, before.Rev, "Rien ici."))
+	e, _ := read()
+	require.True(t, e.Waiting)
+	require.False(t, e.Rejected)
+	require.True(t, queued())
+
+	send("reviewer", decide(fr, e.Rev, change.OutcomeReject))
+	e, mark := read()
+	assert.False(t, e.Waiting, "a reviewer has decided on it")
+	assert.True(t, e.Rejected)
+	assert.Equal(t, venue.ReviewStateRejected, mark.State)
+	assert.Equal(t, "Rejected", mark.Title)
+	assert.False(t, queued())
+
+	send("translator", setText(fr, e.Rev, "Rien du tout."))
+	e, mark = read()
+	assert.True(t, e.Waiting, "the new wording waits for review")
+	assert.False(t, e.Rejected)
+	assert.Equal(t, "Rejected, in another wording", mark.Title)
+	assert.True(t, queued())
+	owed, err := rejectedAwaitingDraft(t.Context(), s.ContentStore, projID, "main", nil)
+	require.NoError(t, err)
+	assert.Empty(t, owed, "no run drafts over what the translator wrote")
+
+	// A rejection on record from before it took the review permission does not
+	// say whether the person could review, so it ends no wait. The same person,
+	// who may, rejects the wording again.
+	send("reviewer", decide(fr, e.Rev, change.OutcomeReject))
+	_, err = s.ContentStore.(*bstore.PostgresStore).DB().ExecContext(t.Context(), `UPDATE unit_decisions SET by_reviewer = FALSE WHERE project_id = $1`, projID)
+	require.NoError(t, err)
+	e, _ = read()
+	assert.Equal(t, [2]bool{true, true}, [2]bool{e.Waiting, e.Rejected})
+	assert.True(t, queued())
+	send("reviewer", decide(fr, e.Rev, change.OutcomeReject))
+	e, _ = read()
+	assert.Equal(t, [2]bool{false, true}, [2]bool{e.Waiting, e.Rejected})
+	assert.False(t, queued())
+
+	send("reviewer", decide(fr, e.Rev, change.OutcomeEstablish))
+	e, mark = read()
+	assert.Equal(t, [2]bool{false, false}, [2]bool{e.Waiting, e.Rejected})
+	assert.Equal(t, "Approved", mark.Title)
+}
+
+// rejectionProject is a governed project with two French translations that
+// wait for review, "Bonjour" and "Au revoir".
+func rejectionProject(t *testing.T, s *Server, wsID, ownerID string) (string, map[string]string) {
+	t.Helper()
+	b1 := &model.Block{ID: "b1", Translatable: true}
+	b1.SetSourceText("Hello")
+	b1.SetTargetText("fr", "Bonjour")
+	b2 := &model.Block{ID: "b2", Translatable: true}
+	b2.SetSourceText("Goodbye")
+	b2.SetTargetText("fr", "Au revoir")
+	projID, ids := seedGovernedProject(t, s, wsID, []*model.Block{b1, b2})
+	seedCheckedTerminology(t, s, "rl")
+	seedReviewTask(t, s, wsID, projID, "fr", ownerID)
+	return projID, ids
+}
+
+const (
+	approveFrench = `{"target_locale":"fr","reviewed":true}`
+	rejectFrench  = `{"target_locale":"fr","reviewed":false,"status":"draft"}`
+)
+
+// A rejection of the last translation that waits ends the review as an
+// approval of it does: the reviewer's task closes and the run that follows
+// drafts the rejected one. Before that nothing starts.
+func TestReviewLoop_RejectingTheLastContinues(t *testing.T) {
+	s, _, wsID, ownerID := newReviewLoopHarness(t)
+	projID, ids := rejectionProject(t, s, wsID, ownerID)
+	reviewer := changeCaller{user: ownerID, perms: platauth.PermAll, ws: wsID}
+	open := func() int {
+		t.Helper()
+		n, err := s.TaskStore.CountOpenByType(t.Context(), wsID, projID, "review")
+		require.NoError(t, err)
+		return n
+	}
+
+	rec := decideFromBody(t, s, projID, ids["Hello"], rejectFrench, reviewer)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, 1, open(), "another translation waits")
+	assert.Nil(t, reviewRun(t, s, projID))
+
+	rec = decideFromBody(t, s, projID, ids["Goodbye"], approveFrench, reviewer)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Zero(t, open(), "nothing waits for a reviewer: the rejected one waits for a draft")
+	require.Eventually(t, func() bool { return reviewRun(t, s, projID) != nil },
+		30*time.Second, 50*time.Millisecond, "the review is over, so the loop goes on")
+}
+
+// The other way round: the rejection comes last.
+func TestReviewLoop_ARejectionCanBeTheLast(t *testing.T) {
+	s, _, wsID, ownerID := newReviewLoopHarness(t)
+	projID, ids := rejectionProject(t, s, wsID, ownerID)
+	reviewer := changeCaller{user: ownerID, perms: platauth.PermAll, ws: wsID}
+	for _, d := range [][2]string{{"Goodbye", approveFrench}, {"Hello", rejectFrench}} {
+		rec := decideFromBody(t, s, projID, ids[d[0]], d[1], reviewer)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	}
+	require.Eventually(t, func() bool { return reviewRun(t, s, projID) != nil }, 30*time.Second, 50*time.Millisecond)
+}
+
+// Approving every translation that passes the checks leaves out a rejected
+// one, which passes them too: a person has decided on it.
+func TestApprovePassing_LeavesARejectedTranslation(t *testing.T) {
+	s, _, wsID, ownerID := newReviewLoopHarness(t)
+	projID, ids := rejectionProject(t, s, wsID, ownerID)
+	reviewer := changeCaller{user: ownerID, perms: platauth.PermAll, ws: wsID}
+	rec := decideFromBody(t, s, projID, ids["Hello"], rejectFrench, reviewer)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+
+	rec, resp := callApprovePassing(t, s, wsID, projID, ownerID, `{}`)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, 1, resp.Approved)
+	assert.Zero(t, resp.RemainingPending)
+	rejected, err := s.ContentStore.GetBlock(t.Context(), projID, "main", ids["Hello"])
+	require.NoError(t, err)
+	assert.Equal(t, model.TargetStatusDraft, targetStatusOf(t, rejected.Block, "fr"))
+}
+
+// Whoever ends the wait for a reviewer is a reviewer of the language, on every
+// route that takes a decision. Anybody else is refused, the translation keeps
+// waiting, and no review is over because of it.
+func TestReject_TakesTheReviewPermissionOnEveryRoute(t *testing.T) {
+	w := newReviewQueueWorkspace(t)
+	s := w.srv
+	pg, ok := s.ContentStore.(*bstore.PostgresStore)
+	require.True(t, ok)
+	s.TaskStore = bstore.NewTaskStore(pg.SQLDB())
+
+	blocks, err := pg.GetBlocks(t.Context(), platstore.BlockQuery{ProjectID: w.alpha, Stream: "main", ItemName: "zz-review.md"})
+	require.NoError(t, err)
+	i := slices.IndexFunc(blocks, func(b *venue.StoredBlock) bool { return b.Block.HasTarget("de") })
+	require.GreaterOrEqual(t, i, 0)
+	german := blocks[i] // the project's only German translation, by a colleague
+	seedReviewTask(t, s, w.wsID, w.alpha, "de", "somebody")
+
+	in := "/api/v1/policy/"
+	reject := map[string]func(t *testing.T, bearer, locale string) *httptest.ResponseRecorder{
+		"a change set, as the web and the phone send it": func(t *testing.T, bearer, locale string) *httptest.ResponseRecorder {
+			sb, err := pg.GetBlock(t.Context(), w.alpha, "main", german.ID)
+			require.NoError(t, err)
+			set, err := json.Marshal(change.Set{Ops: []change.Op{decide(at("zz-review.md", sb.SourceID, locale),
+				platstore.TargetRevision(sb, model.LocaleID(locale)), change.OutcomeReject)}})
+			require.NoError(t, err)
+			return w.do(t, http.MethodPost, in+"projects/"+w.alpha+"/streams/main/changes", bearer, string(set))
+		},
+		"a decision on a selection": func(t *testing.T, bearer, locale string) *httptest.ResponseRecorder {
+			return w.do(t, http.MethodPost, in+w.alpha+"/blocks/main/bulk-review", bearer,
+				`{"block_ids":["`+german.ID+`"],"target_locale":"`+locale+`","approve":false,"status":"draft"}`)
+		},
+	}
+	waits := func(t *testing.T, locale string) bool {
+		t.Helper()
+		refs, _, err := pg.ListPendingReview(t.Context(), platstore.PendingReviewQuery{ProjectID: w.alpha, Stream: "main", Locales: []string{locale}})
+		require.NoError(t, err)
+		return slices.ContainsFunc(refs, func(r platstore.PendingReviewRef) bool { return r.BlockID == german.ID })
+	}
+	open := func(t *testing.T) int {
+		t.Helper()
+		n, err := s.TaskStore.CountOpenByType(t.Context(), w.wsID, w.alpha, "review")
+		require.NoError(t, err)
+		return n
+	}
+
+	people := map[string]string{
+		"a translator":         w.role(t, "u-translator", w.alpha, "translator"),
+		"a reviewer of French": w.role(t, "u-french", w.alpha, "reviewer", "fr"),
+	}
+	for route, send := range reject {
+		for who, bearer := range people {
+			t.Run(route+" by "+who, func(t *testing.T) {
+				rec := send(t, bearer, "de")
+				assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+				assert.True(t, waits(t, "de"), "it still waits for a reviewer")
+				assert.Equal(t, 1, open(t), "and the review of German goes on")
+				sb, err := pg.GetBlock(t.Context(), w.alpha, "main", german.ID)
+				require.NoError(t, err)
+				assert.Equal(t, german.Block.TargetText("de"), sb.Block.TargetText("de"))
+				decisions, err := pg.ListUnitDecisions(t.Context(), w.alpha, "main")
+				require.NoError(t, err)
+				assert.Empty(t, decisions, "and nothing is recorded")
+			})
+		}
+	}
+
+	t.Run("a translator may withdraw", func(t *testing.T) {
+		sb, err := pg.GetBlock(t.Context(), w.alpha, "main", german.ID)
+		require.NoError(t, err)
+		set, err := json.Marshal(change.Set{Ops: []change.Op{decide(at("zz-review.md", sb.SourceID, "de"),
+			platstore.TargetRevision(sb, "de"), change.OutcomeWithdraw)}})
+		require.NoError(t, err)
+		rec := w.do(t, http.MethodPost, in+"projects/"+w.alpha+"/streams/main/changes", people["a translator"], string(set))
+		assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		assert.True(t, waits(t, "de"), "a withdrawal leaves nothing decided")
+	})
+
+	german2 := w.role(t, "u-german", w.alpha, "reviewer", "de")
+	rec := reject["a change set, as the web and the phone send it"](t, german2, "de")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.False(t, waits(t, "de"), "a reviewer of German has decided")
+	assert.Zero(t, open(t), "which was the last German translation that waited")
+
+	withdraw := map[string]func(t *testing.T, bearer string) *httptest.ResponseRecorder{
+		"a change set": func(t *testing.T, bearer string) *httptest.ResponseRecorder {
+			sb, err := pg.GetBlock(t.Context(), w.alpha, "main", german.ID)
+			require.NoError(t, err)
+			set, err := json.Marshal(change.Set{Ops: []change.Op{decide(at("zz-review.md", sb.SourceID, "de"),
+				platstore.TargetRevision(sb, "de"), change.OutcomeWithdraw)}})
+			require.NoError(t, err)
+			return w.do(t, http.MethodPost, in+"projects/"+w.alpha+"/streams/main/changes", bearer, string(set))
+		},
+		"a decision on a selection": func(t *testing.T, bearer string) *httptest.ResponseRecorder {
+			return w.do(t, http.MethodPost, in+w.alpha+"/blocks/main/bulk-review", bearer,
+				`{"block_ids":["`+german.ID+`"],"target_locale":"de","approve":false}`)
+		},
+	}
+	for route, send := range withdraw {
+		for who, bearer := range people {
+			t.Run("taking the rejection back by "+route+", by "+who, func(t *testing.T) {
+				rec := send(t, bearer)
+				if who == "a translator" {
+					assert.Contains(t, rec.Body.String(), "taking back a rejection takes the review permission for de")
+				} else {
+					assert.Equal(t, http.StatusForbidden, rec.Code, "German is none of their languages")
+				}
+				assert.False(t, waits(t, "de"), "the rejection stands")
+				sb, err := pg.GetBlock(t.Context(), w.alpha, "main", german.ID)
+				require.NoError(t, err)
+				d, err := pg.GetUnitDecision(t.Context(), w.alpha, "main", sb.ItemName, sb.SourceID, "de")
+				require.NoError(t, err)
+				assert.Equal(t, venue.ReviewStateRejected, d.ReviewState)
+			})
+		}
+	}
+	rec = withdraw["a change set"](t, german2)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.True(t, waits(t, "de"), "a reviewer took it back, so it waits for a decision")
+
+	rec = reject["a decision on a selection"](t, people["a reviewer of French"], "fr")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.False(t, waits(t, "fr"))
+}
+
+// rejectingStore records a reviewer's rejection right before the write of the
+// next decision, as one that comes in after the check would be.
+type rejectingStore struct {
+	*bstore.PostgresStore
+	reject func()
+}
+
+func (s *rejectingStore) ReviewBlock(ctx context.Context, projectID, stream, blockID, variant string,
+	judge func(*venue.StoredBlock, *venue.UnitDecision) (platstore.BlockReview, error),
+) (*venue.StoredBlock, error) {
+	if reject := s.reject; reject != nil {
+		s.reject = nil
+		reject()
+	}
+	return s.PostgresStore.ReviewBlock(ctx, projectID, stream, blockID, variant, judge)
+}
+
+// The write asks once more what a withdrawal takes back: a decision that was
+// not there when the withdrawal was checked stands too.
+func TestWithdraw_KeepsADecisionThatComesInAfterTheCheck(t *testing.T) {
+	for outcome, refusal := range map[change.Outcome]string{
+		change.OutcomeReject:    "taking back a rejection takes the review permission for fr",
+		change.OutcomeEstablish: "taking back an approval takes the review permission for fr",
+	} {
+		t.Run(string(outcome), func(t *testing.T) {
+			s, wsID, _ := newRecheckHarness(t)
+			projID, _ := plansProject(t, s, wsID)
+			sb := plansBlock(t, s, projID, "p-2")
+			fr := at(plansDoc, sb.SourceID, "fr")
+			reviewer := changeCaller{user: "reviewer", perms: platauth.PermAll, ws: wsID}
+			translator := changeCaller{user: "translator", perms: platauth.PermTranslate, ws: wsID}
+			rec, _ := sendChanges(t, s, projID, translator, change.Set{Ops: []change.Op{setText(fr, platstore.TargetRevision(sb, "fr"), "Rien ici.")}})
+			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+			rev := platstore.TargetRevision(plansBlock(t, s, projID, "p-2"), "fr")
+
+			pg := s.ContentStore.(*bstore.PostgresStore)
+			s.ContentStore = &rejectingStore{PostgresStore: pg, reject: func() {
+				rec, _ := sendChanges(t, s, projID, reviewer, change.Set{Ops: []change.Op{decide(fr, rev, outcome)}})
+				require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+			}}
+			rec, res := sendChanges(t, s, projID, translator, change.Set{Ops: []change.Op{decide(fr, rev, change.OutcomeWithdraw)}})
+			require.Len(t, res.Ops, 1, rec.Body.String())
+			require.NotNil(t, res.Ops[0].Error, rec.Body.String())
+			assert.Equal(t, change.OpRefused, res.Ops[0].Status)
+			assert.Equal(t, refusal, res.Ops[0].Error.Message)
+			d, err := pg.GetUnitDecision(t.Context(), projID, "main", sb.ItemName, sb.SourceID, "fr")
+			require.NoError(t, err)
+			require.NotNil(t, d)
+			assert.Equal(t, "reviewer", d.DecidedBy)
+		})
+	}
+}
+
+// A decision that cannot be read is no permission to take one back.
+func TestWithdraw_AnUnreadDecisionRefusesForNow(t *testing.T) {
+	s, wsID, _ := newRecheckHarness(t)
+	projID, _ := plansProject(t, s, wsID)
+	sb := plansBlock(t, s, projID, "p-2")
+	fr := at(plansDoc, sb.SourceID, "fr")
+	s.ContentStore = &unreadStore{PostgresStore: s.ContentStore.(*bstore.PostgresStore), decisions: errors.New("the ledger does not answer")}
+	rec, _ := sendChanges(t, s, projID, changeCaller{user: "translator", perms: platauth.PermTranslate, ws: wsID},
+		change.Set{Ops: []change.Op{decide(fr, platstore.TargetRevision(sb, "fr"), change.OutcomeWithdraw)}})
+	assert.Equal(t, http.StatusServiceUnavailable, rec.Code, rec.Body.String())
+}

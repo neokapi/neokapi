@@ -17,6 +17,7 @@ import (
 	"github.com/neokapi/neokapi/core/review"
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/memory"
+	"github.com/neokapi/neokapi/terms"
 )
 
 // The context a reviewer decides in, for ONE unit, gathered once.
@@ -101,7 +102,7 @@ func (s *Server) HandleGetReviewContext(c *echo.Context) error {
 
 	// Point: where the content sits, and what governs it there.
 	gate, unread := s.resolveTermGate(ctx, proj, stream, proj.WorkspaceID, []model.LocaleID{loc})
-	s.fillReviewPoint(ctx, &out, proj, sb, stream, ws, loc, gate, unread)
+	s.fillReviewPoint(ctx, &out, proj, sb, stream, loc, gate, unread)
 
 	// Neighbourhood: the units either side, in the order the document reads.
 	out.Neighbourhood = s.reviewNeighbourhood(ctx, pid, stream, sb, loc)
@@ -145,7 +146,7 @@ func (s *Server) fillReviewPoint(
 	out *reviewContextResponse,
 	proj *store.Project,
 	sb *venue.StoredBlock,
-	stream, ws string,
+	stream string,
 	loc model.LocaleID,
 	gate *termGate,
 	unread error,
@@ -159,7 +160,7 @@ func (s *Server) fillReviewPoint(
 	profile := voice.profile
 	switch {
 	case unread != nil:
-		p.Notes = append(p.Notes, "the voice bound here could not be read: "+unread.Error())
+		p.Notes = append(p.Notes, "the voice and the terms bound here could not be read: "+unread.Error())
 	case voice.unusable:
 		p.Notes = append(p.Notes, "the voice bound here could not be read: "+voice.why)
 	case profile != nil:
@@ -173,19 +174,19 @@ func (s *Server) fillReviewPoint(
 	// The word rules are terms: those of the workspace terms store that apply
 	// in the project, in the source language, and any the bound voice's file
 	// carries.
-	if rules, rerr := s.workspaceWordRules(ctx, ws, proj.ID, proj.DefaultSourceLanguage); rerr != nil {
-		p.Notes = append(p.Notes, "the word rules here could not be read: "+rerr.Error())
-	} else {
-		rules = rulesWithTerm(append(rules, profile.CarriedTerms().Rules...))
-		p.TermRules = review.LeadTermRules(rules, sb.Block.SourceText())
-		p.TermsTotal = len(rules)
+	// The gate read the terms, once for as long as nobody changes them.
+	var rules []coreprofile.TermRule
+	if gate != nil && gate.tb != nil {
+		rules = terms.SourceWordRules(gate.concepts, proj.DefaultSourceLanguage)
+		found, err := termMatchesIn(ctx, gate.tb, proj, sb.Block.SourceText(), loc)
+		if err != nil {
+			p.Notes = append(p.Notes, "the terms bound here could not be read: "+err.Error())
+		}
+		out.Terms = append(out.Terms, found...)
 	}
-
-	if terms, terr := editorLookupTermsForBlock(ctx, s.ContentStore, s.wsStores, ws, proj.ID, stream, sb.Block.ID, string(loc)); terr != nil {
-		p.Notes = append(p.Notes, "the terms bound here could not be read: "+terr.Error())
-	} else {
-		out.Terms = append(out.Terms, terms...)
-	}
+	rules = rulesWithTerm(append(rules, profile.CarriedTerms().Rules...))
+	p.TermRules = review.LeadTermRules(rules, sb.Block.SourceText())
+	p.TermsTotal = len(rules)
 
 	if sb.ItemName != "" {
 		item, ierr := s.ContentStore.GetItem(ctx, proj.ID, stream, sb.ItemName)
@@ -288,12 +289,11 @@ func neighbourOf(b *model.Block, loc model.LocaleID) (review.Neighbour, bool) {
 
 // reviewHistory reads what the corpus already blessed for this unit: the prior
 // version from the memory's version chain, judged against the context the
-// current target was produced under, and the best match with its wording among
-// the entries of the projects allow lists. Both are
-// rendered through core/review, so this assembler and the host's cannot
-// disagree on a score or a chain. A memory that cannot be opened is a note on
-// the point rather than an empty history a reviewer would read as "nothing
-// close exists".
+// current target was produced under, and what the projects allow lists approved
+// for the same words. Both are read through core/review, so this assembler and
+// the host's cannot disagree on an answer or a chain. A memory that cannot be
+// read is a note on the point rather than an empty history a reviewer would
+// read as "nothing was approved".
 func (s *Server) reviewHistory(
 	ctx context.Context,
 	point *review.Point,
@@ -321,13 +321,8 @@ func (s *Server) reviewHistory(
 		h.Prior = review.PriorVersionOf(ctx, vr, proj.ID, sb.Block, source, loc, fingerprint)
 	}
 
-	opts := memory.DefaultLookupOptions()
-	opts.MaxResults = 1
-	opts.ProjectID = proj.ID // for scoring boost
-	opts.AllowProjects = allow
-	matches, lerr := tm.Lookup(ctx, sb.Block, source, loc, opts)
-	if lerr == nil && len(matches) > 0 {
-		h.Match = review.MatchOf(matches[0], source, loc)
+	if h.Match, err = review.ApprovedFor(ctx, tm, sb.Block, source, loc, proj.ID, allow); err != nil {
+		point.Notes = append(point.Notes, "the content memory could not be read: "+err.Error())
 	}
 	return h
 }

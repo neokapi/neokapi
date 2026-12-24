@@ -78,13 +78,19 @@ function barName(bar: Bar): string {
   }
 }
 
-/** The verdict as one phrase, with the bars it turns on. */
-export function verdictLabel(j: Judged): string {
+/**
+ * The verdict as one phrase, with the bars it turns on. `found` is how many
+ * findings are listed below: a translation can clear every bar and have some.
+ */
+export function verdictLabel(j: Judged, found = 0): string {
   const missed = missedBars(j);
   if (missed.length > 0) return t("Fails: {bars}", { bars: missed.map(barName).join(", ") });
   const unchecked = uncheckedBars(j);
   if (unchecked.length > 0) {
     return t("Not checked: {bars}", { bars: unchecked.map(barName).join(", ") });
+  }
+  if (found > 0) {
+    return t("{count, plural, one {# finding} other {# findings}}", { count: found });
   }
   return t("Passes every check");
 }

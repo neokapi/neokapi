@@ -439,6 +439,13 @@ another member's approval decides the translation. It rejects
 approvals from an API token. If a verdict fails the gate, the server discards
 the verdict and still stores the content, at translated.
 
+A new rejection takes the review permission too, because it ends the wait for a
+reviewer. Without it, the push is accepted, the text is stored at draft, and the
+translation waits for a reviewer. The server reports the rejection with
+`RefusedRejection`, or with `RefusedTokenApproval` when a token carried it.
+Taking back a rejection takes the same permission: without it, the server keeps
+its rejection of the wording and sends it back (`RefusedRejectionWithdrawal`).
+
 Parking a unit and assigning it are a reviewer's to change. Every record a
 push carries keeps the parking and the assignee the server holds for its unit,
 or none where it holds no record, unless the pusher may review the record's
