@@ -1,0 +1,203 @@
+package store
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/neokapi/neokapi/core/convergence"
+	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/venue"
+)
+
+// noteOverlay is the overlay the notes people leave on a block are kept in.
+const noteOverlay = model.OverlayType("note")
+
+// recordedOverlays are the overlays the venue records on a block's own
+// edition. The other kinds are the producer's and arrive with its read.
+var recordedOverlays = []model.OverlayType{noteOverlay, model.OverlayEntity, model.OverlayTermCandidate}
+
+// KeepRecordedMarks gives each arriving block the marks the venue recorded on
+// the row it replaces: the notes people left, the names people marked and the
+// marks the venue's own extraction made. A producer (a push or a connector's
+// fetch) reads a file, and a file holds none of them, so their absence from
+// its read deletes nothing. A mark is deleted where it was made.
+//
+//   - A note is always kept. One on words the new text no longer has moves to
+//     the block.
+//   - A name or a term candidate a person marked is kept while its words are in
+//     the text, on those words.
+//   - One the venue extracted is kept while the text is the same and the
+//     producer sent none of its kind. The venue reads a changed text again.
+//
+// A recorded mark wins over an arriving one with its id: a note is replaced by
+// nobody's push, and an arriving name or term candidate takes the next free id.
+//
+// rows are the item's stored rows as the write's own transaction reads them.
+func KeepRecordedMarks(rows []*venue.StoredBlock, arriving []*model.Block) {
+	byRowID := map[string]*venue.StoredBlock{}
+	byKey := map[string]*venue.StoredBlock{}
+	for _, row := range rows {
+		if row == nil || row.Block == nil {
+			continue
+		}
+		byRowID[row.ID] = row
+		if row.SourceID != "" {
+			byKey[row.SourceID] = row
+		}
+	}
+	for _, b := range arriving {
+		if b == nil {
+			continue
+		}
+		row, found := byRowID[b.ID]
+		if !found {
+			row, found = byKey[convergence.BlockKey(b)]
+		}
+		if !found || row.Block == b {
+			continue
+		}
+		for _, kind := range recordedOverlays {
+			keepRecorded(row.Block, b, kind)
+		}
+	}
+}
+
+// keepRecorded carries the marks of one kind from the stored block to the
+// arriving one.
+func keepRecorded(stored, arriving *model.Block, kind model.OverlayType) {
+	o := stored.OverlayOf(kind)
+	if o == nil {
+		return
+	}
+	oldRuns, newRuns := stored.SourceRuns(), arriving.SourceRuns()
+	sameText := model.RunsText(oldRuns) == model.RunsText(newRuns)
+	sent := arriving.OverlayOf(kind) != nil
+
+	var kept []model.Span
+	for _, span := range o.Spans {
+		if !madeByPerson(kind, span) && (!sameText || sent) {
+			continue
+		}
+		if carried, ok := carryMark(kind, span, oldRuns, newRuns); ok {
+			kept = append(kept, carried)
+		}
+	}
+	if len(kept) == 0 {
+		return
+	}
+	makeRoom(arriving, kind, kept)
+	for _, span := range kept {
+		arriving.AddOverlaySpan(kind, span)
+	}
+}
+
+// madeByPerson reports whether a person made the mark. Every note the venue
+// keeps is somebody's. A name or a term candidate says how it was found.
+func madeByPerson(kind model.OverlayType, span model.Span) bool {
+	if kind == noteOverlay {
+		return true
+	}
+	switch v := span.Value.(type) {
+	case *model.EntityAnnotation:
+		return v.Source == model.ExtractionSourceManual
+	case *model.TermCandidateAnnotation:
+		return v.Source == model.ExtractionSourceManual
+	}
+	return false
+}
+
+// carryMark places a mark made on oldRuns on newRuns, and reports whether it
+// still has a place there.
+func carryMark(kind model.OverlayType, span model.Span, oldRuns, newRuns []model.Run) (model.Span, bool) {
+	moved := &model.Block{Overlays: []model.Overlay{{Type: kind, Spans: []model.Span{span}}}}
+	model.RemapOverlays(moved, model.EditionKey{}, oldRuns, newRuns, model.DiffEdits(oldRuns, newRuns))
+	if o := moved.OverlayOf(kind); o != nil {
+		carried := o.Spans[0]
+		if kind == noteOverlay || markedWords(carried, newRuns) == markedWords(span, oldRuns) {
+			return carried, true
+		}
+	}
+	if kind == noteOverlay {
+		span.Range = model.BlockAnchor()
+		return span, true
+	}
+	// DiffEdits is one region from the first difference to the last, so edits
+	// on both sides of the words look like an edit to them.
+	if at, ok := onlyPlaceOf(markedWords(span, oldRuns), model.RunsText(newRuns)); ok {
+		span.Range = model.RangeAnchor(newRuns, at, at+utf8.RuneCountInString(markedWords(span, oldRuns)))
+		return span, true
+	}
+	return model.Span{}, false
+}
+
+// markedWords is the text a mark covers.
+func markedWords(span model.Span, runs []model.Run) string {
+	return model.RunsText(span.Range.ExtractRuns(runs))
+}
+
+// onlyPlaceOf is the rune offset words stand at in text as whole words, when
+// they stand there exactly once.
+func onlyPlaceOf(words, text string) (int, bool) {
+	if words == "" {
+		return 0, false
+	}
+	at, found := 0, false
+	for from := 0; ; {
+		i := strings.Index(text[from:], words)
+		if i < 0 {
+			return at, found
+		}
+		start, end := from+i, from+i+len(words)
+		before, _ := utf8.DecodeLastRuneInString(text[:start])
+		after, _ := utf8.DecodeRuneInString(text[end:])
+		if !inWord(before) && !inWord(after) {
+			if found {
+				return 0, false
+			}
+			at, found = utf8.RuneCountInString(text[:start]), true
+		}
+		from = end
+	}
+}
+
+func inWord(r rune) bool {
+	return r != utf8.RuneError && (unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.IsMark(r))
+}
+
+// makeRoom frees the ids kept uses in the arriving block's overlay. An arriving
+// note with a kept note's id is that note, and is dropped for the recorded one.
+// Another arriving mark takes the next free id.
+func makeRoom(arriving *model.Block, kind model.OverlayType, kept []model.Span) {
+	o := arriving.OverlayOf(kind)
+	if o == nil {
+		return
+	}
+	used := map[string]bool{}
+	for _, s := range kept {
+		used[s.ID] = true
+	}
+	clashes := func(s model.Span) bool { return s.ID != "" && used[s.ID] }
+	if kind == noteOverlay {
+		o.Spans = slices.DeleteFunc(slices.Clone(o.Spans), clashes)
+		return
+	}
+	taken := map[string]bool{}
+	for _, s := range slices.Concat(kept, o.Spans) {
+		taken[s.ID] = true
+	}
+	o.Spans = slices.Clone(o.Spans)
+	next := 0
+	for i := range o.Spans {
+		if !clashes(o.Spans[i]) {
+			continue
+		}
+		for taken[fmt.Sprintf("%s:%d", kind, next)] {
+			next++
+		}
+		o.Spans[i].ID = fmt.Sprintf("%s:%d", kind, next)
+		taken[o.Spans[i].ID] = true
+	}
+}

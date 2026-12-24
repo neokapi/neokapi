@@ -571,6 +571,9 @@ func (t *AIEntityExtractTool) attachAnnotationsFromBatch(v tool.BlockView, nerEn
 	t.mergeAndAttach(v, nerEntities, blockResult)
 }
 
+// mergeAndAttach writes what the extractors found on the block. New marks take
+// the place of the ones an earlier extraction left, and the marks a person made
+// stay: an extractor adds none on the same words.
 func (t *AIEntityExtractTool) mergeAndAttach(v tool.BlockView, nerEntities []ner.DetectedEntity, llmBlock *llmBlockResult) {
 	// Track entity positions to reconcile NER + LLM.
 	type entityKey struct {
@@ -592,7 +595,15 @@ func (t *AIEntityExtractTool) mergeAndAttach(v tool.BlockView, nerEntities []ner
 		return model.RangeAnchorForBytes(v.SourceRuns(), start, end), true
 	}
 
-	entityIdx := 0
+	// An extractor that gave no answer for this block replaces nothing.
+	replaces := func(source model.ExtractionSource) bool {
+		return source == model.ExtractionSourceLLM && llmBlock != nil ||
+			source == model.ExtractionSourceNER && len(nerEntities) > 0
+	}
+	entities := newMarkSet(v, model.OverlayEntity, func(p model.Payload) bool {
+		a, ok := p.(*model.EntityAnnotation)
+		return ok && replaces(a.Source)
+	})
 
 	// Add LLM entities first (preferred classification).
 	if llmBlock != nil {
@@ -610,12 +621,7 @@ func (t *AIEntityExtractTool) mergeAndAttach(v tool.BlockView, nerEntities []ner
 				DNT:    e.DNT,
 				Source: model.ExtractionSourceLLM,
 			}
-			v.AddOverlaySpan(model.OverlayEntity, model.Span{
-				ID:    fmt.Sprintf("entity:%d", entityIdx),
-				Range: at,
-				Value: ann,
-			})
-			entityIdx++
+			entities.add(at, ann)
 		}
 	}
 
@@ -636,17 +642,16 @@ func (t *AIEntityExtractTool) mergeAndAttach(v tool.BlockView, nerEntities []ner
 			DNT:    isDefaultDNT(e.Type),
 			Source: model.ExtractionSourceNER,
 		}
-		v.AddOverlaySpan(model.OverlayEntity, model.Span{
-			ID:    fmt.Sprintf("entity:%d", entityIdx),
-			Range: at,
-			Value: ann,
-		})
-		entityIdx++
+		entities.add(at, ann)
 	}
+	entities.write()
 
 	// Add term candidates (LLM only — NER doesn't produce these).
 	if llmBlock != nil {
-		termIdx := 0
+		candidates := newMarkSet(v, model.OverlayTermCandidate, func(p model.Payload) bool {
+			a, ok := p.(*model.TermCandidateAnnotation)
+			return ok && replaces(a.Source)
+		})
 		for _, tc := range llmBlock.TermCandidates {
 			if t.knownTerms[strings.ToLower(tc.Text)] {
 				continue
@@ -665,13 +670,69 @@ func (t *AIEntityExtractTool) mergeAndAttach(v tool.BlockView, nerEntities []ner
 				Source:          model.ExtractionSourceLLM,
 				Status:          model.CandidateStatusPending,
 			}
-			v.AddOverlaySpan(model.OverlayTermCandidate, model.Span{
-				ID:    fmt.Sprintf("term-candidate:%d", termIdx),
-				Range: at,
-				Value: ann,
-			})
-			termIdx++
+			candidates.add(at, ann)
 		}
+		candidates.write()
+	}
+}
+
+// markSet is the marks of one kind on a block while an extraction adds its own.
+type markSet struct {
+	v       tool.BlockView
+	kind    model.OverlayType
+	runs    []model.Run
+	spans   []model.Span
+	ids     map[string]bool
+	covered map[[2]int]bool // the words kept marks are on
+	changed bool
+	next    int
+}
+
+// newMarkSet starts from the marks of kind on the block, without those old
+// reports as left by an earlier extraction.
+func newMarkSet(v tool.BlockView, kind model.OverlayType, old func(model.Payload) bool) *markSet {
+	m := &markSet{v: v, kind: kind, runs: v.SourceRuns(), ids: map[string]bool{}, covered: map[[2]int]bool{}}
+	for _, s := range v.OverlaySpans(kind) {
+		if old(s.Value) {
+			m.changed = true
+			continue
+		}
+		m.spans = append(m.spans, s)
+		m.ids[s.ID] = true
+		m.covered[m.words(s.Range)] = true
+	}
+	return m
+}
+
+func (m *markSet) words(at model.Anchor) [2]int {
+	start, end := at.TextSpan(m.runs)
+	return [2]int{start, end}
+}
+
+// add places a mark under the next free id, unless a kept mark is on the same
+// words.
+func (m *markSet) add(at model.Anchor, value model.Payload) {
+	if m.covered[m.words(at)] {
+		return
+	}
+	id := ""
+	for id == "" || m.ids[id] {
+		id = fmt.Sprintf("%s:%d", m.kind, m.next)
+		m.next++
+	}
+	m.ids[id] = true
+	m.spans = append(m.spans, model.Span{ID: id, Range: at, Value: value})
+	m.changed = true
+}
+
+// write puts the marks on the block when the extraction changed them.
+func (m *markSet) write() {
+	switch {
+	case !m.changed:
+	case len(m.spans) == 0:
+		m.v.RemoveOverlay(m.kind)
+	default:
+		m.v.SetOverlay(model.Overlay{Type: m.kind, Spans: m.spans})
 	}
 }
 
