@@ -732,8 +732,14 @@ interface Started {
   cwd: string;
 }
 
-/** A Worker lost the workspace before it was ready. */
-class LostBeforeReady extends Error {}
+/** A Worker cannot have the workspace, and the page starts one in memory. */
+class WithoutWorkspace extends Error {
+  readonly storage: StorageInfo;
+  constructor(message: string, storage: StorageInfo) {
+    super(message);
+    this.storage = storage;
+  }
+}
 
 /**
  * Boot the engine in a dedicated Worker and wire the facade to it. The page
@@ -746,7 +752,9 @@ class LostBeforeReady extends Error {}
  * flight, stops the Worker (which frees the pool's files for the new owner)
  * and starts another in memory, handing it the page's files, so the tab keeps
  * working. `takeOver()` starts a Worker that takes the workspace from the tab
- * holding it, and moves the facade onto it.
+ * holding it, and moves the facade onto it. When the browser gives a Worker no
+ * answer while it opens the workspace (`no-answer`), the facade stops that
+ * Worker and starts another in memory.
  *
  * `report` gets the download's progress. `signal` ends the engine: its Worker
  * stops, and a call in flight or made later fails.
@@ -845,6 +853,16 @@ function bootWorker(
             rejectStart(new Error(msg.error));
             session.worker.terminate();
             break;
+          case "no-answer":
+            session.worker.terminate();
+            rejectStart(
+              new WithoutWorkspace(msg.detail, {
+                kind: "memory",
+                reason: "failed",
+                detail: msg.detail,
+              }),
+            );
+            break;
           case "result": {
             if (isCurrent()) syncCwd(msg.cwd);
             const call = session.pending.get(msg.id);
@@ -870,7 +888,7 @@ function bootWorker(
           case "lost":
             if (!ready) {
               session.worker.terminate();
-              rejectStart(new LostBeforeReady(TAKEN));
+              rejectStart(new WithoutWorkspace(TAKEN, { kind: "memory", reason: "taken" }));
             } else if (isCurrent()) {
               lose(session);
             } else {
@@ -993,7 +1011,10 @@ function bootWorker(
       if (!old) throw new Error("the engine is not running");
       // The calls in flight finish on the engine they started on.
       await waitIdle(old);
-      const next = await start({ ...boot, whenHeld: "take" });
+      const next = await start({ ...boot, whenHeld: "take" }).catch((e: unknown) => {
+        if (!(e instanceof WithoutWorkspace)) throw e;
+        throw new Error(`could not take over the workspace: ${e.message}`);
+      });
       if (next.info.kind !== "opfs") {
         next.session.worker.terminate();
         const why = next.info.detail ?? next.info.reason ?? "unknown";
@@ -1009,12 +1030,8 @@ function bootWorker(
 
   return start(boot)
     .catch((e: unknown) => {
-      // The workspace was taken while this tab was still starting: run in memory.
-      if (!(e instanceof LostBeforeReady)) throw e;
-      return start({ ...boot, persist: null }).then((s) => ({
-        ...s,
-        info: { kind: "memory", reason: "taken" } as StorageInfo,
-      }));
+      if (!(e instanceof WithoutWorkspace)) throw e;
+      return start({ ...boot, persist: null }).then((s) => ({ ...s, info: e.storage }));
     })
     .then((s) => {
       adopt(s, false);

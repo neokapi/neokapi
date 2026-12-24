@@ -3,6 +3,7 @@ import { FolderOpen, Maximize2, Minimize2 } from "lucide-react";
 import KapiTerminal from "./KapiTerminal";
 import type { KapiTerminalHandle } from "./KapiTerminal";
 import FilesPanel from "./FilesPanel";
+import StorageNotice from "./StorageNotice";
 import { isBooted, onBootProgress } from "./runtime";
 import type { BootProgress, KapiRuntime } from "./runtime";
 // Boot is routed through the shared plugin manager so the navbar status widget
@@ -456,6 +457,8 @@ export default function KapiEmbed({
           </button>
         </div>
       )}
+      {/* The files pane says it too, when it is open. */}
+      {!filesOpen && <StorageNotice storage={runtime.storage} className="kapi-pg-files-help" />}
       <div className={`kapi-pg-layout${filesOpen ? "" : " kapi-pg-layout--nofiles"}`}>
         <div className="kapi-pg-term-pane">
           <KapiTerminal ref={termRef} runtime={runtime} onFsChange={bump} />

@@ -33,6 +33,9 @@ export type FromWorker =
   | { t: "progress"; progress: BootProgress }
   | { t: "ready"; storage: StorageInfo; ops: VolOp[]; cwd: string; abi: EngineABI | null }
   | { t: "boot-error"; error: string }
+  // The browser did not answer while the Worker was opening the pool. The page
+  // stops the Worker, which frees the lock and the pool's files.
+  | { t: "no-answer"; detail: string }
   | { t: "out" | "err"; text: string }
   | { t: "vol"; ops: VolOp[] }
   | { t: "result"; id: number; ok: boolean; value?: unknown; error?: string; cwd: string }

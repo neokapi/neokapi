@@ -8,8 +8,11 @@ import type { StorageInfo } from "./storage.ts";
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 
-/** What each stand-in Worker reports as its storage when it boots. */
-let storageFor: (boot: WorkerBoot) => StorageInfo;
+/**
+ * What each stand-in Worker reports as its storage when it boots, or
+ * "no-answer" when the browser leaves it waiting for the workspace.
+ */
+let storageFor: (boot: WorkerBoot) => StorageInfo | "no-answer";
 
 class FakeWorker {
   static all: FakeWorker[] = [];
@@ -28,6 +31,10 @@ class FakeWorker {
     if (msg.t === "boot") {
       this.boot = msg.boot;
       const storage = storageFor(msg.boot);
+      if (storage === "no-answer") {
+        queueMicrotask(() => this.emit({ t: "no-answer", detail: "the browser did not answer" }));
+        return;
+      }
       // A Worker that opened the kept workspace finds its files there.
       const ops =
         storage.kind === "opfs"
@@ -165,6 +172,50 @@ describe("an engine in a Worker", () => {
     expect(FakeWorker.all[0].terminated).toBe(false);
     expect(rt.storage).toEqual({ kind: "memory", reason: "another-tab" });
     expect(rt.vol.exists("/scratch.txt")).toBe(true);
+  });
+
+  it("starts again in memory when the browser does not answer about the workspace", async () => {
+    storageFor = (b) => (b.persist ? "no-answer" : { kind: "memory", reason: "disabled" });
+    const rt = await boot();
+    expect(rt.storage).toEqual({
+      kind: "memory",
+      reason: "failed",
+      detail: "the browser did not answer",
+    });
+    // The first Worker is gone, and with it its lock and its hold on the files.
+    expect(FakeWorker.all[0].terminated).toBe(true);
+    expect(FakeWorker.all[1].boot?.persist).toBeNull();
+    expect(FakeWorker.all[1].terminated).toBe(false);
+    const running = rt.run(["status"]);
+    await vi.waitFor(() => expect(FakeWorker.all[1].calls()).toHaveLength(1));
+    FakeWorker.all[1].answer(FakeWorker.all[1].calls()[0].id, 0);
+    await expect(running).resolves.toBe(0);
+
+    // What the first Worker had on its way changes nothing.
+    FakeWorker.all[0].emit({
+      t: "ready",
+      storage: { kind: "opfs", name: "kapi-x" },
+      ops: [{ op: "dir", path: "/late" }],
+      cwd: "/late",
+      abi: null,
+    });
+    FakeWorker.all[0].emit({ t: "vol", ops: [{ op: "dir", path: "/late" }] });
+    FakeWorker.all[0].emit({ t: "lost" });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(rt.storage.reason).toBe("failed");
+    expect(rt.vol.exists("/late")).toBe(false);
+    expect(FakeWorker.all).toHaveLength(2);
+    expect(FakeWorker.all[1].terminated).toBe(false);
+  });
+
+  it("stays as it was when the browser does not answer a takeover", async () => {
+    storageFor = (b) =>
+      b.whenHeld === "take" ? "no-answer" : { kind: "memory", reason: "another-tab" };
+    const rt = await boot();
+    await expect(rt.takeOver()).rejects.toThrow(/could not take over .* did not answer/);
+    expect(FakeWorker.all[1].terminated).toBe(true);
+    expect(FakeWorker.all[0].terminated).toBe(false);
+    expect(rt.storage).toEqual({ kind: "memory", reason: "another-tab" });
   });
 
   it("asks the Worker to wait or take over at boot when the page says so", async () => {

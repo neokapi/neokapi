@@ -86,6 +86,9 @@ rt.storage; // { kind: "opfs", name } or { kind: "memory", reason }
   `reason: "another-tab"`; `describeStorage(rt.storage)` gives a sentence to
   show. `whenHeld: "wait"` waits for the owner instead, and `whenHeld: "take"`
   takes the workspace over at boot.
+- When the workspace cannot be opened, or the browser does not answer within a
+  few seconds, the engine runs in memory with `reason: "failed"`. The saved
+  workspace stays as it is, and a reload tries again.
 - `rt.takeOver()` moves the workspace to this tab: the calls in flight finish,
   the tab's files give way to the kept ones, and the tab that held it carries
   on in memory with `reason: "taken"`. `rt.onStorageChange(fn)` reports each

@@ -1,6 +1,8 @@
-import { describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { createMemFS } from "./memfs.ts";
 import {
+  ANSWER_LIMIT_MS,
+  NoAnswer,
   applyChanges,
   changesOf,
   describeStorage,
@@ -168,6 +170,138 @@ describe.each(lockManagers)("the owner's lock, over %s", (_, locks) => {
     release();
     await waiting;
     expect(granted).toBe(true);
+  });
+
+  it("is let go of when the workspace does not open", async () => {
+    const name = unique();
+    let lost = 0;
+    let letGo = () => {};
+    const until = new Promise<void>((r) => (letGo = r));
+    await expect(takeLock(locks, name, "memory", () => lost++, 50, until)).resolves.toBe(true);
+    letGo();
+    await expect(takeLock(locks, name, "memory", never, 50)).resolves.toBe(true);
+    expect(lost).toBe(0);
+  });
+});
+
+describe("opening the pool", () => {
+  const never = <T>() => new Promise<T>(() => {});
+  /** What the browser answers when the Worker asks for one of the pool's files. */
+  let openFile: () => Promise<{ close(): void }>;
+  /** How many of them the Worker asked for, of the pool's two. */
+  let asked: number;
+  let locks: OwnerLocks;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    locks = specLocks();
+    openFile = async () => ({ close() {} });
+    asked = 0;
+    const file = { kind: "file", createSyncAccessHandle: () => (asked++, openFile()) };
+    const dir = {
+      getDirectoryHandle: async () => dir,
+      async *values() {
+        yield file;
+        yield file;
+      },
+    };
+    vi.stubGlobal(
+      "FileSystemFileHandle",
+      class {
+        createSyncAccessHandle() {}
+      },
+    );
+    vi.stubGlobal("navigator", { locks, storage: { getDirectory: async () => dir } });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  const lockIsFree = () => takeLock(locks, `${storageName("kapi")}:owner`, "memory", () => {}, 50);
+
+  /** Open the pool and answer how that ended, with the time it took. */
+  async function open(sqlite3: { installOpfsSAHPoolVfs(): Promise<unknown> }) {
+    const from = Date.now();
+    let end: { result?: unknown; error?: unknown } | null = null;
+    void openPool(sqlite3 as never, "kapi").then(
+      (result) => (end = { result }),
+      (error: unknown) => (end = { error }),
+    );
+    for (let i = 0; !end && i < 200; i++) await vi.advanceTimersByTimeAsync(100);
+    return { ...(end ?? {}), took: Date.now() - from } as {
+      result?: unknown;
+      error?: unknown;
+      took: number;
+    };
+  }
+
+  it("answers with the pool and keeps the lock", async () => {
+    const pool = { reserveMinimumCapacity: async () => {} };
+    const { result } = await open({ installOpfsSAHPoolVfs: async () => pool });
+    expect(result).toMatchObject({ pool, info: { kind: "opfs" } });
+    expect(vi.getTimerCount()).toBe(0);
+    vi.useRealTimers();
+    await expect(lockIsFree()).resolves.toBe(false);
+  });
+
+  it.each([
+    ["checking the pool's files", () => (openFile = never), async () => ({})],
+    ["installing the pool", () => {}, never],
+    ["reserving its files", () => {}, async () => ({ reserveMinimumCapacity: never })],
+  ])("gives up when the browser does not answer while %s", async (_, before, install) => {
+    before();
+    const { error, took } = await open({ installOpfsSAHPoolVfs: install });
+    expect(error).toBeInstanceOf(NoAnswer);
+    expect(took).toBeGreaterThanOrEqual(ANSWER_LIMIT_MS);
+    expect(took).toBeLessThan(ANSWER_LIMIT_MS + 500);
+  });
+
+  it("gives the slow steps of one opening one limit", async () => {
+    const slow = <T>(answer: T) =>
+      new Promise<T>((r) => setTimeout(() => r(answer), ANSWER_LIMIT_MS * 0.6));
+    const { error, took } = await open({
+      installOpfsSAHPoolVfs: () => slow({ reserveMinimumCapacity: () => slow(undefined) }),
+    });
+    expect(error).toBeInstanceOf(NoAnswer);
+    expect(took).toBeLessThan(ANSWER_LIMIT_MS + 500);
+  });
+
+  it("does nothing more when the answer comes after it gave up", async () => {
+    let answer = (_: { close(): void }) => {};
+    const close = vi.fn();
+    openFile = () => new Promise((r) => (answer = r));
+    const install = vi.fn(async () => ({}));
+    const request = vi.spyOn(locks, "request");
+    const { error } = await open({ installOpfsSAHPoolVfs: install });
+    expect(error).toBeInstanceOf(NoAnswer);
+
+    answer({ close });
+    await vi.advanceTimersByTimeAsync(ANSWER_LIMIT_MS * 4);
+    // It closes the file it was given, and asks for no other and no lock.
+    expect(close).toHaveBeenCalledOnce();
+    expect(asked).toBe(1);
+    expect(install).not.toHaveBeenCalled();
+    expect(request).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("goes on in memory and lets go of the lock when the pool does not open", async () => {
+    const { result } = await open({
+      installOpfsSAHPoolVfs: async () => Promise.reject(new Error("no room")),
+    });
+    expect(result).toEqual({ kind: "memory", reason: "failed", detail: "no room" });
+    vi.useRealTimers();
+    await expect(lockIsFree()).resolves.toBe(true);
+  });
+
+  it("goes on in memory and lets go of the lock when another context has the files", async () => {
+    openFile = async () => Promise.reject(new Error("NoModificationAllowedError"));
+    const { result } = await open({ installOpfsSAHPoolVfs: never });
+    expect(result).toMatchObject({ reason: "failed", detail: expect.stringMatching(/elsewhere/) });
+    vi.useRealTimers();
+    await expect(lockIsFree()).resolves.toBe(true);
   });
 });
 
