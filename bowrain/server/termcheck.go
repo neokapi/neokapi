@@ -460,7 +460,7 @@ const (
 	maxKeptTerms = 64 << 20
 	// maxKeptTermsOf is how many of them one project may take. The terms of a
 	// larger one are read for each check.
-	maxKeptTermsOf = maxKeptTerms / 4
+	maxKeptTermsOf = maxKeptTerms / 2
 	// keptTermsFor is how long the terms of a project nobody checks stay.
 	keptTermsFor = 10 * time.Minute
 )

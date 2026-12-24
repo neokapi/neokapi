@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
@@ -153,12 +154,12 @@ func TestTermSnapshotCache_KeepsNothingWithoutARevision(t *testing.T) {
 func TestTermSnapshotCache_StaysUnderItsLimit(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var c termSnapshotCache
-		const share = maxKeptTermsOf - 1<<10
+		sizes := map[string]int{"whole share": maxKeptTermsOf - 1<<10}
 		stores := map[string]*revisionedTestTerms{}
 		check := func(ws string) (reads int) {
 			t.Helper()
 			if stores[ws] == nil {
-				stores[ws] = revisionedTestStore(t, ws, share)
+				stores[ws] = revisionedTestStore(t, ws, cmp.Or(sizes[ws], maxKeptTerms/4-1<<10))
 			}
 			before := stores[ws].reads
 			assert.NotNil(t, snapshotOf(t, &c, ws, stores[ws]).terms)
@@ -173,6 +174,10 @@ func TestTermSnapshotCache_StaysUnderItsLimit(t *testing.T) {
 		assert.Equal(t, 1, check("e"))
 		assert.Equal(t, []string{"a", "c", "d", "e"}, keptTerms(t, &c), "b was longest without a check")
 		assert.Equal(t, 1, check("b"), "and its terms are read again on its next one")
+		assert.Zero(t, check("a"))
+		assert.Equal(t, 1, check("whole share"))
+		assert.Equal(t, []string{"a", "b", "whole share"}, keptTerms(t, &c), "it is kept, in the place of the two longest without a check")
+		assert.Zero(t, check("whole share"))
 		assert.Zero(t, check("a"))
 
 		time.Sleep(keptTermsFor - 90*time.Second)
