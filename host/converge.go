@@ -1614,6 +1614,9 @@ func (a *App) finishConverge(ctx context.Context, cmd Command, proj *project.Kap
 	// back as a statement from git; see stampCommittedRecord.
 	if a.printOps == nil {
 		a.stampCommittedRecord(ctx, proj, projectPath, facts.unread)
+		if rerr := a.refileDecisions(ctx, proj, filepath.Dir(projectPath)); rerr != nil {
+			return rerr
+		}
 		// A translation whose file now exists, whichever path wrote it, has
 		// its file as its home: the workspace home settles what it kept.
 		if rerr := a.settleKept(ctx, projectPath); rerr != nil {

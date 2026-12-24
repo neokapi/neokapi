@@ -859,7 +859,7 @@ func (a *App) computeUpPlan(ctx context.Context, basis upPlanBasis, proj *projec
 		// final (see App.recordSettlement).
 		settled := basis.settled[u.TargetPath]
 		delivered := !missing && targetDelivered(basis.root, u.TargetPath)
-		scope := basis.docs.Scope(basis.root, u.SourcePath)
+		recorded := basis.reviewed.document(basis.docs.Scope(basis.root, u.SourcePath), blocks, u.Locale)
 		// A unit a reviewer rejected is owed a new draft: recycling leaves it
 		// for the drafter, so the corpus answering it changes nothing. One
 		// rejected tool.MaxRejections times is left for a person.
@@ -887,7 +887,7 @@ func (a *App) computeUpPlan(ctx context.Context, basis upPlanBasis, proj *projec
 			// disk is a parked locale's draft from the workspace home. No
 			// committed translation exists for the absorber to read, so the
 			// reuse question below prices it.
-			if produced && delivered && !settled && basis.reviewed.basisFor(scope, b, u.Locale) != basisStale {
+			if produced && delivered && !settled && recorded.basisFor(b) != basisStale {
 				s.UnreadTargets++
 				continue
 			}
@@ -908,7 +908,7 @@ func (a *App) computeUpPlan(ctx context.Context, basis upPlanBasis, proj *projec
 			switch {
 			case !produced:
 				s.MissingTarget++
-			case basis.reviewed.basisFor(scope, b, u.Locale) == basisStale:
+			case recorded.basisFor(b) == basisStale:
 				// A unit whose decision blessed wording that has since been
 				// rewritten is drift the plan owes the reader, and reporting only
 				// presence is what let an edited sentence read as converged while

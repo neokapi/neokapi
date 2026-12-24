@@ -1,0 +1,468 @@
+package host
+
+import (
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/neokapi/neokapi/core/change"
+	"github.com/neokapi/neokapi/core/convergence"
+	"github.com/neokapi/neokapi/core/devenvtest"
+	"github.com/neokapi/neokapi/core/flow"
+	"github.com/neokapi/neokapi/core/gate"
+	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/state"
+	"github.com/neokapi/neokapi/core/tool"
+	"github.com/neokapi/neokapi/memory"
+)
+
+// harbor is the document of these tests: five texts a format without keys
+// names by their place. Two say the same.
+var harbor = []string{"Moor the boat.", "Unload the crates.", "Sign the list.", "Close the gate.", "Close the gate."}
+
+// harborFR is the French of each text. The two equal texts read differently,
+// so each decision has a text of its own.
+var harborFR = map[string][]string{
+	"Moor the boat.":     {"Amarrez le bateau."},
+	"Unload the crates.": {"Déchargez les caisses."},
+	"Sign the list.":     {"Signez la liste."},
+	"Close the gate.":    {"Fermez la porte.", "Fermez le portail."},
+	"Wear a vest.":       {"Portez un gilet."},
+}
+
+func french(texts []string) []string {
+	seen := map[string]int{}
+	out := make([]string, len(texts))
+	for i, s := range texts {
+		out[i] = harborFR[s][seen[s]]
+		seen[s]++
+	}
+	return out
+}
+
+// followFormat writes a document of paragraphs in a format that names them by
+// their place.
+type followFormat struct {
+	ext   string
+	write func(paragraphs []string) string
+}
+
+var followFormats = []followFormat{
+	{"md", func(p []string) string { return strings.Join(p, "\n\n") + "\n" }},
+	{"html", func(p []string) string { return "<body>\n<p>" + strings.Join(p, "</p>\n<p>") + "</p>\n</body>\n" }},
+}
+
+// followProject is a project whose document is translated through kapi and
+// decided: the first text approved, the second rejected, the third waiting,
+// the fourth approved and its double rejected.
+type followProject struct {
+	t      *testing.T
+	a      *App
+	recipe string
+	f      followFormat
+}
+
+func newFollowProject(t *testing.T, f followFormat) *followProject {
+	t.Helper()
+	t.Setenv("KAPI_NO_PROJECT", "1")
+	t.Setenv("KAPI_CONFIG_DIR", t.TempDir())
+	a, recipe := changeProject(t, project.ContentItem{Path: "docs/*." + f.ext, Target: "i18n/{lang}/*." + f.ext},
+		map[string]string{"docs/harbor." + f.ext: f.write(harbor)},
+		func(p *project.KapiProject) {
+			p.Defaults.TargetLanguages = []model.LocaleID{"fr"}
+			p.Defaults.Flow = "converge"
+			p.Flows = map[string]*flow.StepsSpec{"converge": {Steps: []flow.FlowStep{
+				{Tool: "recycle"}, {Tool: "translate", Config: map[string]any{"provider": "demo", "skip_matched": true}},
+			}}}
+		})
+	t.Cleanup(a.Shutdown)
+	p := &followProject{t: t, a: a, recipe: recipe, f: f}
+
+	svc := changeService(t, a, recipe)
+	page, err := svc.Read(t.Context(), change.ReadRequest{Doc: p.source()})
+	require.NoError(t, err)
+	var ops []change.Op
+	want := french(harbor)
+	for _, b := range page.Blocks {
+		if len(ops) == len(want) {
+			break
+		}
+		text := want[len(ops)]
+		at := b.Ref
+		at.Edition = model.Variant("fr")
+		ops = append(ops, change.Op{Kind: change.KindSetContent, At: at, IfMatch: model.AbsentRevision, Body: &change.SetContent{Text: &text}})
+	}
+	require.Len(t, ops, len(harbor))
+	res, err := svc.Apply(t.Context(), change.Set{Ops: ops}, change.Actor{Kind: change.ActorTool, Name: "translate"})
+	require.NoError(t, err)
+	require.Equal(t, change.SetApplied, res.Status, "%+v", res)
+
+	for i, decision := range []string{ReviewDecisionApproved, ReviewDecisionRejected, "", ReviewDecisionApproved, ReviewDecisionRejected} {
+		if decision != "" {
+			p.decide(p.texts()[i].key, decision)
+		}
+	}
+	return p
+}
+
+func (p *followProject) source() string { return "docs/harbor." + p.f.ext }
+func (p *followProject) target() string { return "i18n/fr/harbor." + p.f.ext }
+
+func (p *followProject) writeSource(paragraphs ...string) {
+	writePairingFile(p.t, p.recipe, p.source(), p.f.write(paragraphs))
+}
+
+func (p *followProject) decide(key, decision string) {
+	p.t.Helper()
+	changed, err := decideUnit(p.t.Context(), p.a, p.recipe, ReviewUnitRef{File: p.target(), Key: key, Locale: "fr"}, decision, "")
+	require.NoError(p.t, err)
+	require.True(p.t, changed)
+}
+
+type followText struct{ key, source, target string }
+
+// texts is the document with its translation, as status and check read it.
+func (p *followProject) texts() []followText {
+	p.t.Helper()
+	var out []followText
+	for _, b := range pairingBlocks(p.t, p.a, p.recipe) {
+		out = append(out, followText{blockKey(b), b.SourceText(), b.TargetText("fr")})
+	}
+	return out
+}
+
+// standing is the coverage of the French translation.
+func (p *followProject) standing() convergence.LocaleCoverage {
+	p.t.Helper()
+	proj, err := project.Load(p.recipe)
+	require.NoError(p.t, err)
+	units, err := p.a.UnitsFromProject(proj, filepath.Dir(p.recipe), "")
+	require.NoError(p.t, err)
+	tally, err := p.a.ProjectCoverageTally(p.t.Context(), proj, filepath.Dir(p.recipe), units, nil)
+	require.NoError(p.t, err)
+	rows := tally.Rollup(gate.RuleSet{})
+	require.Len(p.t, rows, 1)
+	return rows[0]
+}
+
+// waiting lists the translations the review queue holds.
+func (p *followProject) waiting() []string {
+	p.t.Helper()
+	proj, err := project.Load(p.recipe)
+	require.NoError(p.t, err)
+	units, err := p.a.UnitsFromProject(proj, filepath.Dir(p.recipe), "")
+	require.NoError(p.t, err)
+	queue, err := p.a.computeReviewQueue(p.t.Context(), proj, filepath.Dir(p.recipe), units, nil, nil)
+	require.NoError(p.t, err)
+	var out []string
+	for _, item := range queue {
+		out = append(out, item.Target)
+	}
+	return out
+}
+
+func (p *followProject) ledger() (*state.WorkStore, string) {
+	p.t.Helper()
+	root := filepath.Dir(p.recipe)
+	st, err := p.a.OpenProjectState(p.t.Context(), root)
+	require.NoError(p.t, err)
+	return st, p.a.DocumentScope(p.t.Context(), root, filepath.Join(root, filepath.FromSlash(p.source())))
+}
+
+// records lists what this checkout's ledger holds on the document.
+func (p *followProject) records() []state.UnitState {
+	p.t.Helper()
+	st, scope := p.ledger()
+	out, err := st.Priors(p.t.Context(), scope)
+	require.NoError(p.t, err)
+	return out
+}
+
+func (p *followProject) entries() int {
+	p.t.Helper()
+	st, scope := p.ledger()
+	out, err := st.EntriesInScope(p.t.Context(), scope)
+	require.NoError(p.t, err)
+	return len(out)
+}
+
+// A translation and the decision on it stay with their text when a paragraph
+// is added above it: before a run writes the translated file again, and after.
+func TestDecisionsFollowTheirText(t *testing.T) {
+	for _, f := range followFormats {
+		t.Run(f.ext, func(t *testing.T) {
+			p := newFollowProject(t, f)
+			before := p.standing()
+			require.Equal(t, 2, before.AtLeast[string(model.TargetStatusEstablished)])
+			require.Equal(t, 2, before.RejectedAwaitingDraft)
+			require.Equal(t, []string{"Signez la liste."}, p.waiting())
+			held, records := p.entries(), p.records()
+
+			added := append([]string{"Wear a vest."}, harbor...)
+			check := func(when, first string) {
+				t.Helper()
+				got := p.standing()
+				assert.Equal(t, 6, got.Total, when)
+				assert.Equal(t, 2, got.AtLeast[string(model.TargetStatusEstablished)], "%s: approved", when)
+				assert.Equal(t, 2, got.RejectedAwaitingDraft, "%s: rejected", when)
+				assert.Zero(t, got.Stale, "%s: out of date", when)
+				var pairs []string
+				for _, x := range p.texts() {
+					pairs = append(pairs, x.source+" = "+x.target)
+				}
+				want := []string{"Wear a vest. = " + first}
+				for i, s := range harbor {
+					want = append(want, s+" = "+french(harbor)[i])
+				}
+				assert.Equal(t, want, pairs, when)
+			}
+
+			p.writeSource(added...)
+			check("before the file is written again", "")
+			assert.Equal(t, []string{"Signez la liste."}, p.waiting())
+			assert.Equal(t, held, p.entries(), "reading records nothing")
+			assert.Equal(t, records, p.records(), "reading records nothing")
+
+			writePairingFile(t, p.recipe, p.target(), f.write(french(added)))
+			check("after the file is written again", "Portez un gilet.")
+			assert.Equal(t, []string{"Portez un gilet.", "Signez la liste."}, p.waiting())
+			assert.Equal(t, held, p.entries(), "reading records nothing")
+
+			// A decision made now files the others under the names their texts
+			// have, each with who made it and when.
+			when := map[string]string{}
+			for _, u := range records {
+				when[u.TargetHash] = u.Decision.At
+			}
+			p.decide(p.texts()[3].key, ReviewDecisionApproved)
+			got := p.standing()
+			assert.Equal(t, 3, got.AtLeast[string(model.TargetStatusEstablished)])
+			assert.Equal(t, 2, got.RejectedAwaitingDraft)
+			assert.Zero(t, got.Stale)
+			keys := map[string]string{}
+			for _, x := range p.texts() {
+				keys[x.key] = state.TargetHash(x.target)
+			}
+			filed := p.records()
+			assert.Len(t, filed, 5)
+			for _, u := range filed {
+				assert.Equal(t, keys[u.Unit], u.TargetHash, "%s is filed under the name of its text", u.Unit)
+				if at, decided := when[u.TargetHash]; decided {
+					assert.Equal(t, at, u.Decision.At, "%s keeps the time of its decision", u.Unit)
+				}
+			}
+			held = p.entries()
+			require.NoError(t, p.a.RefileDecisions(t.Context(), p.recipe))
+			assert.Equal(t, held, p.entries(), "filing twice records nothing more")
+		})
+	}
+}
+
+// Each decision goes to one text. Where two texts and their translations are
+// equal and one is approved, the order in the document says which.
+func TestDecisionsFollow_OneTextEach(t *testing.T) {
+	p := newFollowProject(t, followFormats[0])
+	twice := []string{"Sign the list.", "Sign the list."}
+	p.writeSource(twice...)
+	writePairingFile(t, p.recipe, p.target(), p.f.write([]string{"Signez la liste.", "Signez la liste."}))
+	p.decide(p.texts()[1].key, ReviewDecisionApproved)
+	require.Equal(t, 1, p.standing().AtLeast[string(model.TargetStatusEstablished)])
+
+	p.writeSource("Wear a vest.", twice[0], twice[1])
+	writePairingFile(t, p.recipe, p.target(), p.f.write([]string{"Portez un gilet.", "Signez la liste.", "Signez la liste."}))
+	assert.Equal(t, 1, p.standing().AtLeast[string(model.TargetStatusEstablished)], "one approval approves one text")
+	assert.Equal(t, []string{"Portez un gilet.", "Signez la liste."}, p.waiting())
+}
+
+// A text whose source or translation changed is out of date below a new
+// paragraph as it is anywhere else.
+func TestDecisionsFollow_AChangedTextIsStillOutOfDate(t *testing.T) {
+	p := newFollowProject(t, followFormats[0])
+	p.writeSource("Wear a vest.", "Moor the small boat.", harbor[1], harbor[2], harbor[3], harbor[4])
+	got := p.standing()
+	assert.Equal(t, 1, got.AtLeast[string(model.TargetStatusEstablished)])
+	assert.Equal(t, 1, got.Stale)
+	assert.Equal(t, 2, got.RejectedAwaitingDraft)
+}
+
+// The translations a project learns from its files are the ones the texts were
+// given, and a rejected one is never learned.
+func TestDecisionsFollow_TheContentMemoryLearnsWhatWasTranslated(t *testing.T) {
+	for _, f := range followFormats {
+		t.Run(f.ext, func(t *testing.T) {
+			p := newFollowProject(t, f)
+			p.writeSource(append([]string{"Wear a vest."}, harbor...)...)
+			res, err := p.a.AbsorbProjectRecord(t.Context(), p.recipe)
+			require.NoError(t, err)
+			assert.Equal(t, 2, res.Rejected)
+
+			db, err := p.a.ProjectDB(t.Context(), filepath.Dir(p.recipe))
+			require.NoError(t, err)
+			learned := map[string][]string{}
+			for _, source := range append([]string{"Wear a vest."}, harbor...) {
+				if _, asked := learned[source]; asked {
+					continue
+				}
+				found, err := db.Memory().LookupText(t.Context(), source, "en", "fr", memory.LookupOptions{MinScore: 1, MaxResults: 5})
+				require.NoError(t, err)
+				learned[source] = nil
+				for _, m := range found {
+					learned[source] = append(learned[source], m.Entry.VariantText("fr"))
+				}
+			}
+			assert.Equal(t, map[string][]string{
+				"Wear a vest.":       nil,
+				"Moor the boat.":     {"Amarrez le bateau."},
+				"Unload the crates.": nil,
+				"Sign the list.":     {"Signez la liste."},
+				"Close the gate.":    {"Fermez la porte."},
+			}, learned)
+		})
+	}
+}
+
+// A redraft is told of the rejection of its own text.
+func TestDecisionsFollow_TheRejectionReachesTheNextDraft(t *testing.T) {
+	p := newFollowProject(t, followFormats[0])
+	p.writeSource(append([]string{"Wear a vest."}, harbor...)...)
+	proj, err := project.Load(p.recipe)
+	require.NoError(t, err)
+	root := filepath.Dir(p.recipe)
+	feedback, err := p.a.newReviewFeedbackIndex(proj, root).forInputs(t.Context(), "fr", []string{filepath.Join(root, filepath.FromSlash(p.source()))})
+	require.NoError(t, err)
+	var told []string
+	for _, x := range p.texts() {
+		if _, rejected := feedback[tool.FeedbackUnitKey(p.source(), x.key)]; rejected {
+			told = append(told, x.target)
+		}
+	}
+	assert.Equal(t, []string{"Déchargez les caisses.", "Fermez le portail."}, told)
+}
+
+// An approval of the source stays with its text as well.
+func TestDecisionsFollow_ASourceApproval(t *testing.T) {
+	p := newFollowProject(t, followFormats[0])
+	changed, err := approveSource(t.Context(), p.a, p.recipe, SourceUnitRef{File: p.source(), Key: p.texts()[2].key})
+	require.NoError(t, err)
+	require.True(t, changed)
+	p.writeSource(append([]string{"Wear a vest."}, harbor...)...)
+
+	proj, err := project.Load(p.recipe)
+	require.NoError(t, err)
+	seed, err := p.a.SourceStateSeeder(t.Context(), proj, filepath.Dir(p.recipe), "en")
+	require.NoError(t, err)
+	var approved []string
+	for _, b := range pairingBlocks(t, p.a, p.recipe) {
+		seed(filepath.Join(filepath.Dir(p.recipe), filepath.FromSlash(p.source())), b)
+		if sourceStatusOf(b) == model.SourceStatusEstablished {
+			approved = append(approved, b.SourceText())
+		}
+	}
+	assert.Equal(t, []string{"Sign the list."}, approved)
+}
+
+// kapi has no record of a file somebody translated without it, and pairs it by
+// place.
+func TestOverlay_AFileWithNoRecordPairsByPlace(t *testing.T) {
+	a, recipe := changeProject(t, project.ContentItem{Path: "docs/*.md", Target: "i18n/{lang}/*.md"}, map[string]string{
+		"docs/harbor.md":    "Wear a vest.\n\nMoor the boat.\n",
+		"i18n/fr/harbor.md": "Amarrez le bateau.\n",
+	}, func(p *project.KapiProject) { p.Defaults.TargetLanguages = []model.LocaleID{"fr"} })
+	t.Cleanup(a.Shutdown)
+	blocks := pairingBlocks(t, a, recipe)
+	require.Len(t, blocks, 2)
+	assert.Equal(t, "Amarrez le bateau.", blocks[0].TargetText("fr"))
+	assert.Empty(t, blocks[1].TargetText("fr"))
+}
+
+// Two equal sentences with the same translation, one approved and one rejected,
+// and one of them deleted: the one that is left waits for a person. What the
+// person decides then stands, and a run leaves it alone.
+func TestDecisionsFollow_EqualTextsWithDifferentVerdicts(t *testing.T) {
+	for _, verdict := range []string{ReviewDecisionApproved, ReviewDecisionRejected} {
+		t.Run(verdict, func(t *testing.T) {
+			p := newFollowProject(t, followFormats[0])
+			vest, translated := "Wear a vest.", "Portez un gilet."
+			p.writeSource("Moor the boat.", vest, vest)
+			writePairingFile(t, p.recipe, p.target(), p.f.write([]string{"Amarrez le bateau.", translated, translated}))
+			texts := p.texts()
+			p.decide(texts[1].key, ReviewDecisionApproved)
+			p.decide(texts[2].key, ReviewDecisionRejected)
+			require.Equal(t, 2, p.standing().AtLeast[string(model.TargetStatusEstablished)])
+
+			p.writeSource("Moor the boat.", vest)
+			writePairingFile(t, p.recipe, p.target(), p.f.write([]string{"Amarrez le bateau.", translated}))
+			got := p.standing()
+			assert.Equal(t, 1, got.AtLeast[string(model.TargetStatusEstablished)])
+			assert.Zero(t, got.RejectedAwaitingDraft)
+			assert.Equal(t, []string{translated}, p.waiting())
+
+			p.decide(p.texts()[1].key, verdict)
+			// An approval stays. A rejection asks for one draft, which waits for a
+			// person in its turn.
+			decided := func(when string, drafted bool) {
+				t.Helper()
+				got := p.standing()
+				approved, rejected, waiting := 2, 0, 0
+				if verdict == ReviewDecisionRejected {
+					approved, rejected = 1, 1
+					if drafted {
+						rejected, waiting = 0, 1
+					}
+				}
+				assert.Equal(t, approved, got.AtLeast[string(model.TargetStatusEstablished)], when)
+				assert.Equal(t, rejected, got.RejectedAwaitingDraft, when)
+				assert.Len(t, p.waiting(), waiting, when)
+				assert.Zero(t, got.Stale, when)
+			}
+			decided("once a person decided", false)
+
+			p.run()
+			decided("after a run", true)
+
+			// Another machine reads the record this one wrote out.
+			st, _ := p.ledger()
+			require.NoError(t, st.PersistRecords(t.Context()))
+			p = p.elsewhere()
+			decided("after an export and an import", true)
+			p.run()
+			decided("after another run", true)
+		})
+	}
+}
+
+// run converges the project once, with the demo provider.
+func (p *followProject) run() {
+	p.t.Helper()
+	proj, err := project.Load(p.recipe)
+	require.NoError(p.t, err)
+	cmd := NewEnvCommand(p.t.Context(), "up")
+	cmd.SetOut(io.Discard)
+	cmd.SetErr(io.Discard)
+	AddProjectFlag(cmd)
+	require.NoError(p.t, cmd.Flags().Set(projectFlagName, p.recipe))
+	require.NoError(p.t, p.a.RunDefaultFlowConverge(cmd, proj, p.recipe, ConvergeOptions{MaxPasses: 1, noChecks: true}))
+}
+
+// elsewhere is the project's files on another machine, with the committed
+// record read in there.
+func (p *followProject) elsewhere() *followProject {
+	p.t.Helper()
+	root := p.t.TempDir()
+	require.NoError(p.t, os.CopyFS(root, os.DirFS(filepath.Dir(p.recipe))))
+	devenvtest.AnotherDataRoot(p.t)
+	q := &followProject{t: p.t, a: &App{}, recipe: filepath.Join(root, filepath.Base(p.recipe)), f: p.f}
+	q.a.InitRegistries()
+	p.t.Cleanup(q.a.Shutdown)
+	st, _ := q.ledger()
+	recorded, err := importDecisionRecord(p.t.Context(), st, project.LayoutAt(root).Export().UnitStateDir())
+	require.NoError(p.t, err)
+	require.Positive(p.t, recorded)
+	return q
+}

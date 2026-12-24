@@ -149,18 +149,33 @@ func (x *reviewFeedbackIndex) forInputs(ctx context.Context, locale string, inpu
 			if berr != nil {
 				continue // an unreadable source is reported by the run itself
 			}
-			targets := x.a.targetTexts(ctx, u)
+			targets := map[string]string{}
+			records := latestByUnit(entries, model.LocaleID(locale))
+			// A rejection stays with its text when a text added above it takes
+			// that one's name.
+			var names state.Names
+			if translated, missing, terr := x.a.bilingualBlocks(ctx, u); terr == nil && !missing {
+				names = followBlocks(records, translated, func(b *model.Block) state.Reading {
+					return state.ReadTarget(b, model.LocaleID(locale), x.sourceLocale)
+				})
+				for _, b := range translated {
+					targets[blockKey(b)] = b.TargetText(model.LocaleID(locale))
+				}
+			} else {
+				names = followSources(records, blocks, x.sourceLocale)
+			}
 			rel := blockstore.SourceNamespace(root, u.SourcePath)
 			for _, b := range blocks {
 				if !b.Translatable {
 					continue
 				}
 				key := blockKey(b)
-				if len(rejected[key]) == 0 {
+				was, ok := names.Recorded(key)
+				if !ok || len(rejected[was]) == 0 {
 					continue
 				}
 				read := state.ReadSource(b, x.sourceLocale)
-				site := repeatSite{Root: root, Key: state.Key{Scope: scope, Unit: key, Variant: model.Variant(model.LocaleID(locale))}, Basis: read.Basis}
+				site := repeatSite{Root: root, Key: state.Key{Scope: scope, Unit: was, Variant: model.Variant(model.LocaleID(locale))}, Basis: read.Basis}
 				if site.Basis == "" {
 					site.Basis = read.ContentHash
 				}
@@ -168,7 +183,7 @@ func (x *reviewFeedbackIndex) forInputs(ctx context.Context, locale string, inpu
 				if rerr != nil {
 					return nil, rerr
 				}
-				fb, ok := unitFeedback(rejected[key], read.HoldsBasis, state.SourceHash(b.SourceText()), targets[key], repeats)
+				fb, ok := unitFeedback(rejected[was], read.HoldsBasis, state.SourceHash(b.SourceText()), targets[key], repeats)
 				if ok {
 					fb.Repeat = site.encode()
 					out[tool.FeedbackUnitKey(rel, key)] = fb
@@ -191,6 +206,21 @@ func rejectionsByUnit(entries []state.Entry, locale model.LocaleID) map[string][
 			continue
 		}
 		out[e.State.Unit] = append(out[e.State.Unit], e)
+	}
+	return out
+}
+
+// latestByUnit is the latest decision a document's history holds on each unit
+// in locale.
+func latestByUnit(entries []state.Entry, locale model.LocaleID) []state.UnitState {
+	var out []state.UnitState
+	seen := map[string]bool{}
+	for _, e := range entries {
+		if e.Revoked || e.State.Variant.Locale != locale || seen[e.State.Unit] {
+			continue
+		}
+		seen[e.State.Unit] = true
+		out = append(out, e.State)
 	}
 	return out
 }
@@ -261,23 +291,6 @@ func decidedAt(e state.Entry) time.Time {
 		return at
 	}
 	return e.Recorded
-}
-
-// targetTexts reads the translation the unit's target file holds, by unit
-// key; empty when the file is missing or unreadable.
-func (a *App) targetTexts(ctx context.Context, u VerifyUnit) map[string]string {
-	blocks, missing, err := a.bilingualBlocks(ctx, u)
-	if err != nil || missing {
-		return nil
-	}
-	loc := model.LocaleID(u.Locale)
-	out := make(map[string]string, len(blocks))
-	for _, b := range blocks {
-		if t := b.TargetText(loc); t != "" {
-			out[blockKey(b)] = t
-		}
-	}
-	return out
 }
 
 // refuseConfiguredReviewFeedback refuses review feedback written into a

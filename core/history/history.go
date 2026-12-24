@@ -2,13 +2,12 @@
 // an edition of a block, as the context store keeps it.
 //
 // An edit is recorded as a content.edit operation in the workspace's log
-// (core/projector), and the projector projects each operation into the
-// block_history table this package owns: one row per edition the edit
-// changed, carrying the revisions around the change, the basis a derived
-// edition was made from, the identity evidence reconciliation matches on, and
-// who made the change through which surface. The table answers "who changed
-// this edition, when, and from what", and a rebuild writes the same rows again
-// from the log.
+// (core/projector). The projector projects each operation into the
+// block_history table this package owns, one row per edition the edit changed.
+// A row carries the revisions around the change, the basis a derived edition was
+// made from, the identity evidence reconciliation matches on, and who made the
+// change through which surface. The table answers "who changed this edition,
+// when, and from what", and a rebuild writes the same rows again from the log.
 //
 // The projector is the only writer. Everything else reads.
 package history
@@ -117,11 +116,9 @@ var migrations = []storage.Migration{{
 	// revision without reading the rest of the document.
 	//
 	// block_history_op holds one row per operation: its content address, which
-	// every log holding the operation agrees on, and its document. Two logs
-	// that recorded one edit under different ids keep the older id once they
-	// merge, and the operation that arrives for an address another operation
-	// holds takes its rows' place, as a rebuild from the merged log writes
-	// them.
+	// every log holding the operation agrees on, and its document. Two merged
+	// logs that recorded one edit under different ids keep the older id, and
+	// its operation takes the other's place.
 	SQL: `
 CREATE TABLE IF NOT EXISTS block_history (
     op           TEXT NOT NULL,
@@ -344,6 +341,42 @@ func (s *Store) Latest(ctx context.Context, doc string, editions ...string) ([]R
 		return nil, fmt.Errorf("history: read the latest of %s: %w", doc, err)
 	}
 	return scan(rows)
+}
+
+// Translation is a derived edition a recorded change left, and the source it
+// was made from.
+type Translation struct {
+	Block string
+	// Revision is the edition's revision after the change.
+	Revision string
+	// Basis is the revision of the source, and ContentHash the hash of its
+	// text.
+	Basis, ContentHash string
+}
+
+// Translations returns, for every block of a document whose most recent
+// recorded change to edition names the source it was made from, that source
+// and what the change left. An edition the change removed is left out.
+func (s *Store) Translations(ctx context.Context, doc, edition string) ([]Translation, error) {
+	rows, err := s.db.QueryContext(ctx, `
+SELECT h.block, h.after, h.basis, h.content_hash
+  FROM (SELECT block, MAX(op) AS op FROM block_history
+         WHERE doc = ?1 AND edition = ?2 GROUP BY block) l
+ CROSS JOIN block_history h ON h.doc = ?1 AND h.block = l.block AND h.edition = ?2 AND h.op = l.op
+ WHERE h.basis <> '' AND h.after <> ?3`, doc, edition, model.AbsentRevision)
+	if err != nil {
+		return nil, fmt.Errorf("history: read the translations of %s: %w", doc, err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []Translation
+	for rows.Next() {
+		var t Translation
+		if err := rows.Scan(&t.Block, &t.Revision, &t.Basis, &t.ContentHash); err != nil {
+			return nil, fmt.Errorf("history: scan: %w", err)
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
 }
 
 // latestQuery is what Latest runs for a document (?1) and the editions named

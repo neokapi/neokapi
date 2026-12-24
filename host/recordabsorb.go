@@ -540,9 +540,11 @@ func (a *App) absorbCommittedRecord(ctx context.Context, db *projectdb.DB, proj 
 			return res, uerr
 		}
 		res.Documents++
+		recorded := reviewed.document(u.scope, blocks, string(u.locale))
 		for _, b := range blocks {
-			e, basis, applies := reviewed.grade(u.scope, b, string(u.locale))
-			if applies && e.status == model.TargetStatusDraft && e.blessesTarget(b, u.locale) {
+			e, basis, applies := recorded.grade(b)
+			blesses := e.blessesTarget(recorded.reading(b))
+			if applies && e.status == model.TargetStatusDraft && blesses {
 				res.Rejected++
 				continue
 			}
@@ -559,7 +561,7 @@ func (a *App) absorbCommittedRecord(ctx context.Context, db *projectdb.DB, proj 
 			// available, skip the pair rather than record an incorrect association.
 			//
 			// Either of the following conditions establishes that the pair is superseded.
-			blessed, superseded, serr := supersededSource(b, u, e, basis, srcRuns, tgtRuns, prior, corpus)
+			blessed, superseded, serr := supersededSource(b, u, e, basis, blesses, srcRuns, tgtRuns, prior, corpus)
 			if serr != nil {
 				return res, serr
 			}
@@ -605,8 +607,8 @@ func (a *App) absorbCommittedRecord(ctx context.Context, db *projectdb.DB, proj 
 						// What governed the answer. It travels with the answer
 						// because reuse is only safe under the rules the answer
 						// was approved under.
-						ContextFingerprint: governingFingerprintOf(b, u.locale, reviewed, u.scope),
-						TargetKind:         targetKindOf(b, u.locale, reviewed, u.scope),
+						ContextFingerprint: governingFingerprintOf(b, u.locale, recorded),
+						TargetKind:         targetKindOf(b, u.locale, recorded),
 						ItemPath:           u.sourceRel,
 						Locale:             model.NormalizeLocale(u.locale),
 						// No Unit: the record is of the pair in the file, and
@@ -932,7 +934,7 @@ func (a *App) writeRecordPairs(ctx context.Context, tm *projector.Memory, pairs 
 // locales silently serving the translation of a deleted sentence, which the loop
 // then confirmed as caught up.
 func supersededSource(
-	b *model.Block, u recordUnit, e reviewedEntry, basis basisVerdict,
+	b *model.Block, u recordUnit, e reviewedEntry, basis basisVerdict, blesses bool,
 	srcRuns, tgtRuns []model.Run, prior *priorSourceIndex, corpus *memoryAnswers,
 ) (blessed []model.Run, superseded bool, err error) {
 	// The record's basis names source wording that is gone, while its
@@ -942,7 +944,7 @@ func supersededSource(
 	// bases are handled alike. On a fresh clone the wording is unrecoverable,
 	// so no pair is written and the loop re-drafts. Once the target has also
 	// changed, the pair is absorbed as a fresh pairing.
-	if basis == basisStale && e.blessesTarget(b, u.locale) {
+	if basis == basisStale && blesses {
 		runs, _ := prior.runsFor(e.basis, e.contentHash, b)
 		return runs, true, nil
 	}
@@ -1215,7 +1217,7 @@ func (a *App) pairedRecordBlocks(ctx context.Context, u recordUnit, sourceLocale
 		return nil, fmt.Errorf("%w: %s: %w", errTargetUnreadable, u.targetRel, err)
 	}
 	fileUnderSource(sourceBlocks, sourceLocale)
-	OverlayTargets(sourceBlocks, targetBlocks, u.locale)
+	a.OverlayRecordedTargets(ctx, u.root, u.sourcePath, sourceBlocks, targetBlocks, u.locale)
 	return sourceBlocks, nil
 }
 
@@ -1499,41 +1501,35 @@ func saveRecordDigests(ctx context.Context, db *projectdb.DB, stamps map[string]
 // block said that before", which is false.
 func recordChainKey(b *model.Block) string { return b.ChainKey() }
 
-// governingFingerprintOf reads the governing context a block's committed target
-// stands under, from the two places the statement can live.
-//
-// The target's own stamp answers first: a bilingual format keeps the producer's
-// Origin beside the words, and a stamp on the bytes in front of the reader is
-// the most direct statement there is. Most delivered formats keep no such slot
-// (a JSON catalog holds strings, a .properties file holds key=value), so the
-// project's decision record answers next: the context the decider approved
-// the unit under, or the producer's stamp the loop recorded when it wrote the
-// target. The record is read for the unit and locale, and only while it
-// describes the translation on disk.
-//
-// Empty when neither carries a statement: the answer was produced under no
-// governing context, or before anything recorded one. Both are true statements
-// about the answer rather than a missing value to paper over.
 // targetKindOf is how the translation a block holds for locale was made: its
 // own origin when it carries one, else the origin the flow's write that left
 // it recorded in the block history. Empty when neither says, as for wording a
 // person wrote in a file.
-func targetKindOf(b *model.Block, locale model.LocaleID, reviewed reviewedIndex, scope string) string {
+func targetKindOf(b *model.Block, locale model.LocaleID, recorded *reviewedDocument) string {
 	if kind := b.TargetOriginKind(locale); kind != "" {
 		return kind
 	}
 	if b == nil {
 		return ""
 	}
-	return reviewed.producerKind(scope, b, string(locale))
+	return recorded.producerKind(b)
 }
 
-func governingFingerprintOf(b *model.Block, locale model.LocaleID, reviewed reviewedIndex, scope string) string {
+// governingFingerprintOf reads the governing context a block's committed target
+// stands under. The target's own stamp answers first: a bilingual format keeps
+// the producer's Origin beside the words. Most delivered formats keep no such
+// slot, so the project's record answers next: the context the decider approved
+// the unit under, or the producer's stamp the loop recorded. The record is read
+// only while it describes the translation on disk.
+//
+// Empty when neither carries a statement: the answer was produced under no
+// governing context, or before anything recorded one.
+func governingFingerprintOf(b *model.Block, locale model.LocaleID, recorded *reviewedDocument) string {
 	if b == nil {
 		return ""
 	}
 	if t, ok := b.TargetEdition(locale); ok && t.Origin.ContextFingerprint != "" {
 		return t.Origin.ContextFingerprint
 	}
-	return reviewed.governingFingerprint(scope, b, string(locale))
+	return recorded.governingFingerprint(b)
 }

@@ -3,10 +3,13 @@ package host
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/reconcile"
+	"github.com/neokapi/neokapi/core/state"
 	"github.com/neokapi/neokapi/core/tool"
 	coretools "github.com/neokapi/neokapi/core/tools"
 )
@@ -43,95 +46,192 @@ func (a *App) WithDocumentCache(root string, fn func() error) error {
 	return a.withParseCache(root, fn)
 }
 
-// OverlayTargets pairs target-file blocks onto source blocks by their stable
-// unit key (Name when set, else ID: convergence.BlockKey) and copies each
-// target block's text/runs onto the matching source block as the given target
-// locale. Source blocks with no matching target keep an empty target, so the
-// checks flag them as untranslated. It is the pairing leg of the bilingual check
-// pipeline (the core of the CLI's bilingualBlocks).
+// OverlayTargets pairs the blocks of a translated file with the blocks of its
+// source and copies each translation onto its source block. A source block with
+// no partner keeps an empty target, so the checks flag it as untranslated.
 //
-// # Why the key is not enough on its own
+// Pairing runs three passes, strongest first (pairTargets):
 //
-// A markdown block's key is a structural address whose segments are the slugs of
-// the headings above it (core/formats/markdown/naming.go). Those headings are
-// content, so a translated document addresses the very same paragraph as
-// `hva-den-leser/p` where its source calls it `what-it-reads/p`, and a key match
-// alone leaves every block under a translated heading unpaired. A fully
-// translated docs page then read as one third translated, could not be reviewed
-// unit by unit, and could never clear a ship gate.
-//
-// Pairing therefore runs three passes, strongest first.
-//
-// The key is first: two blocks that agree on it ARE the same unit.
-//
-// What the key leaves over pairs on the block's TRANSLATION-INVARIANT ADDRESS
-// (convergence.BlockAddress): the same structural trail with each heading
-// written as its own identity rather than as its words, so it reads the same in
-// both languages. This is an identity match, not a guess: it holds however far
-// the two documents' block counts have drifted apart, and a block whose section
-// genuinely no longer exists in the target still finds no partner.
-//
-// Only what neither pass claimed falls back to document position, and only when
-// the two documents hold the same number of blocks. The guard is what makes that
-// fallback exact rather than a guess: a target is materialized from the source's
-// own skeleton, so equal counts mean the same sequence of blocks in the same
-// order. It is the last resort for formats that compose no address at all:
-// unequal counts there mean the target has genuinely diverged (edited by hand,
-// or produced by a different reader configuration), and the honest answer is the
-// key match alone.
+//   - The block's key (convergence.BlockKey).
+//   - The block's address (convergence.BlockAddress). A markdown key is made of
+//     the headings above the block, which a translation changes. The address
+//     gives each heading by its identity, so it reads the same in both files.
+//   - The place in the document, and only when both files hold the same number of
+//     blocks. The target is written from the source's skeleton, so equal counts
+//     mean the same blocks in the same order. With unequal counts the file was
+//     edited by hand, and guessing by place would pair the wrong texts.
 func OverlayTargets(sourceBlocks, targetBlocks []*model.Block, locale model.LocaleID) {
-	targetByKey := make(map[string]*model.Block, len(targetBlocks))
-	targetByAddress := make(map[string]*model.Block, len(targetBlocks))
-	for _, tb := range targetBlocks {
-		targetByKey[convergence.BlockKey(tb)] = tb
+	for i, t := range pairTargets(sourceBlocks, targetBlocks) {
+		if t >= 0 {
+			carryTarget(sourceBlocks[i], targetBlocks[t], locale)
+		}
+	}
+}
+
+// OverlayRecordedTargets is OverlayTargets for the translation of a document of
+// the project at root, whose own file is sourcePath.
+//
+// A file kapi wrote keeps the shape its source had then. A paragraph added to
+// the source since then takes the name of the one below it, so by name each
+// text would meet the translation of its neighbor. The project records the
+// source each translation was made from, and where a record names a text that
+// stands elsewhere now, the translation goes there (state.PairTranslations). A
+// file the project has no record of, such as one translated by hand, pairs as
+// OverlayTargets pairs it.
+func (a *App) OverlayRecordedTargets(ctx context.Context, root, sourcePath string, sourceBlocks, targetBlocks []*model.Block, locale model.LocaleID) {
+	pairs := pairTargets(sourceBlocks, targetBlocks)
+	for i, t := range a.pairByRecord(ctx, root, sourcePath, sourceBlocks, targetBlocks, pairs, locale) {
+		if t >= 0 {
+			carryTarget(sourceBlocks[i], targetBlocks[t], locale)
+		}
+	}
+}
+
+// pairByRecord returns pairs, the target block each source block pairs with by
+// place, as the project's record corrects it.
+func (a *App) pairByRecord(ctx context.Context, root, sourcePath string, sourceBlocks, targetBlocks []*model.Block, pairs []int, locale model.LocaleID) []int {
+	records := a.madeTranslations(ctx, root, sourcePath, locale)
+	if len(records) == 0 {
+		return pairs
+	}
+	source := model.LocaleID(a.SourceLocale())
+	doc := state.Document{
+		Units: make([]string, len(sourceBlocks)),
+		Read:  func(i int) state.Reading { return state.ReadSource(sourceBlocks[i], source) },
+	}
+	for i, b := range sourceBlocks {
+		doc.Units[i] = blockKey(b)
+	}
+	file := state.Translated{
+		Units:  make([]string, len(targetBlocks)),
+		Paired: make([]int, len(targetBlocks)),
+		Revision: func(i int) string {
+			return model.RunsRevision(model.Variant(locale), targetHeld(targetBlocks[i], locale))
+		},
+	}
+	for i, b := range targetBlocks {
+		file.Units[i], file.Paired[i] = blockKey(b), -1
+	}
+	for i, t := range pairs {
+		if t >= 0 && file.Paired[t] < 0 {
+			file.Paired[t] = i
+		}
+	}
+	paired := state.PairTranslations(records, doc, file)
+	if slices.Equal(paired, file.Paired) {
+		return pairs
+	}
+	out := make([]int, len(sourceBlocks))
+	for i := range out {
+		out[i] = -1
+	}
+	for t, i := range paired {
+		if i >= 0 {
+			out[i] = t
+		}
+	}
+	return out
+}
+
+// madeTranslations is what the project recorded about the translations of the
+// document at sourcePath into locale: the source and the translation of every
+// decision, and of the latest change to each in the block history. Reading it
+// creates no store.
+func (a *App) madeTranslations(ctx context.Context, root, sourcePath string, locale model.LocaleID) []state.UnitState {
+	if root == "" {
+		return nil
+	}
+	db := a.existingProjectDB(ctx, root)
+	if db == nil {
+		return nil
+	}
+	work, rel := db.Work(), DecisionScope(root, sourcePath)
+	scope := reconcile.DocumentKeyFor(rel)
+	if work != nil {
+		if key, found, err := work.DocumentKey(ctx, rel); err == nil && found && key != "" {
+			scope = key
+		}
+	}
+	// A store that cannot be read says nothing of the file.
+	var out []state.UnitState
+	if work != nil {
+		out, _ = work.Pairings(ctx, scope, model.Variant(locale))
+	}
+	if hist := db.History(); hist != nil {
+		made, _ := hist.Translations(ctx, scope, editionText(model.EditionKey{Locale: locale}.Canonical()))
+		for _, t := range made {
+			out = append(out, state.UnitState{Unit: t.Block, Basis: t.Basis, ContentHash: t.ContentHash, Revision: t.Revision})
+		}
+	}
+	return out
+}
+
+// pairTargets pairs the blocks of a translated file with the source's by what
+// the two files hold alone (OverlayTargets): for each source block the index
+// of its target block, or -1.
+func pairTargets(sourceBlocks, targetBlocks []*model.Block) []int {
+	targetByKey := make(map[string]int, len(targetBlocks))
+	targetByAddress := make(map[string]int, len(targetBlocks))
+	for i, tb := range targetBlocks {
+		targetByKey[convergence.BlockKey(tb)] = i
 		if addr := convergence.BlockAddress(tb); addr != "" {
-			targetByAddress[addr] = tb
+			targetByAddress[addr] = i
 		}
 	}
 	positional := len(sourceBlocks) == len(targetBlocks)
+	pairs := make([]int, len(sourceBlocks))
 	for i, sb := range sourceBlocks {
-		tb, ok := targetByKey[convergence.BlockKey(sb)]
+		t, ok := targetByKey[convergence.BlockKey(sb)]
 		if !ok {
 			if addr := convergence.BlockAddress(sb); addr != "" {
-				tb, ok = targetByAddress[addr]
+				t, ok = targetByAddress[addr]
 			}
 		}
 		if !ok {
-			if !positional {
-				continue // no target → empty; the checks flag it as untranslated.
+			t = -1 // no target → empty; the checks flag it as untranslated.
+			if positional {
+				t = i
 			}
-			tb = targetBlocks[i]
 		}
-		// Carry the translation onto the source block as the target locale so
-		// checkers can compare inline codes structurally. A bilingual target
-		// file (kapi's own .kbf.json interchange, which keeps the source in place and
-		// the translation under targets.<locale>) carries the translation as the
-		// block's target runs; prefer those. A monolingual target file (e.g.
-		// fr-FR.json, whose content IS the translation) has none, so fall back to
-		// the block's own source runs/text.
-		if tr := tb.TargetRuns(locale); len(tr) > 0 {
-			sb.SetTargetRuns(locale, tr)
-		} else if tt := tb.TargetText(locale); tt != "" {
-			sb.SetTargetText(locale, tt)
-		} else if runs := tb.SourceRuns(); len(runs) > 0 {
-			sb.SetTargetRuns(locale, runs)
-		} else {
-			sb.SetTargetText(locale, tb.SourceText())
-		}
-		// The overlay carries how the target was produced, not only what it
-		// says. A reader that restores provenance loses it again here
-		// otherwise, because the setters above build a fresh Target: every
-		// caller downstream, the record absorber most of all, then reads an
-		// answer with no governing context recorded, which is the same thing it
-		// reads for an answer produced under no governance.
-		if t, ok := tb.TargetEdition(locale); ok {
-			if st, ok := sb.TargetEdition(locale); ok {
-				status := model.TargetStatus(st.Status)
-				if t.Status != "" {
-					status = model.TargetStatus(t.Status)
-				}
-				sb.StampTargetProvenance(locale, status, t.Origin)
+		pairs[i] = t
+	}
+	return pairs
+}
+
+// targetHeld is the translation a block of a translated file holds.
+//
+// A bilingual target file (kapi's own .kbf.json interchange, which keeps the
+// source in place and the translation under targets.<locale>) carries the
+// translation as the block's target runs, which are preferred. A monolingual
+// target file (e.g. fr-FR.json, whose content IS the translation) has none, so
+// the block's own runs or text answer.
+func targetHeld(tb *model.Block, locale model.LocaleID) []model.Run {
+	if tr := tb.TargetRuns(locale); len(tr) > 0 {
+		return tr
+	}
+	if runs := tb.SourceRuns(); len(runs) > 0 {
+		return runs
+	}
+	return []model.Run{{Text: &model.TextRun{Text: tb.SourceText()}}}
+}
+
+// carryTarget gives the source block the translation the target block holds,
+// as the target locale, so checkers can compare inline codes structurally.
+//
+// It carries how the target was produced, not only what it says. A reader that
+// restores provenance loses it again here otherwise, because setting the runs
+// builds a fresh Target: every caller downstream, the record absorber most of
+// all, then reads an answer with no governing context recorded, which is the
+// same thing it reads for an answer produced under no governance.
+func carryTarget(sb, tb *model.Block, locale model.LocaleID) {
+	sb.SetTargetRuns(locale, targetHeld(tb, locale))
+	if t, ok := tb.TargetEdition(locale); ok {
+		if st, ok := sb.TargetEdition(locale); ok {
+			status := model.TargetStatus(st.Status)
+			if t.Status != "" {
+				status = model.TargetStatus(t.Status)
 			}
+			sb.StampTargetProvenance(locale, status, t.Origin)
 		}
 	}
 }

@@ -1887,12 +1887,13 @@ func (a *App) verifyChecks(cmd Command, proj *project.KapiProject, root string, 
 		cfg.CheckPlaceholders = true
 		checker := coretools.NewRuleCheckTool(cfg)
 		start, before := time.Now(), len(gate.Findings)
+		settled := identical.document(u.SourcePath, blocks, u.Locale)
 		for _, b := range blocks {
 			if cerr := RunCheckTool(ctx, checker, b); cerr != nil {
 				return gate, fmt.Errorf("checks gate %s (%s): %w", termtext.Path(u.DisplayPath), u.Locale, cerr)
 			}
 			for _, f := range check.Findings(tool.NewBlockViewWithContext(ctx, b)) {
-				if identical.suppresses(f, u.SourcePath, b, u.Locale) {
+				if settled.suppresses(f, b) {
 					continue
 				}
 				failing := checkFindingFails(f)
@@ -2063,7 +2064,7 @@ func (a *App) bilingualBlocks(ctx context.Context, u VerifyUnit) ([]*model.Block
 	}
 
 	fileUnderSource(sourceBlocks, model.LocaleID(a.SourceLocale()))
-	OverlayTargets(sourceBlocks, targetBlocks, model.LocaleID(u.Locale))
+	a.OverlayRecordedTargets(ctx, u.ProjectRoot, u.SourcePath, sourceBlocks, targetBlocks, model.LocaleID(u.Locale))
 	return sourceBlocks, false, nil
 }
 

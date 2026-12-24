@@ -201,6 +201,17 @@ type documentStates struct {
 	docKey string
 	// read holds the editions read whole: block to most recent change.
 	read map[string]map[string]history.Row
+
+	// decided names the blocks the ledger holds entries for, by the content
+	// of the two halves each entry names, once a block needed it.
+	decided map[decidedPair][]string
+}
+
+// decidedPair is a source text and a translation of it into one language, by
+// their hashes.
+type decidedPair struct {
+	variant             string
+	contentHash, target string
 }
 
 // EditionState returns the basis named by the recorded change that left
@@ -231,33 +242,42 @@ func (d *documentStates) EditionState(b *model.Block, k model.EditionKey) (chang
 
 // Approves looks the edition up in the decision ledger, by the content of both
 // halves: the record that answers is one of this translation for this source.
+// A block takes another name when a text is added above it, so an approval of
+// the same pair under any name in the document answers.
 func (d *documentStates) Approves(b *model.Block, k model.EditionKey) bool {
 	if k.Canonical() != model.Variant(k.Locale).Canonical() || d.h.open(d.ctx) == nil {
 		return false
 	}
+	read := state.ReadTarget(b, k.Locale, model.LocaleID(d.h.app.SourceLocale()))
 	key := state.Key{Scope: d.h.docKey(d.doc), Unit: change.BlockKey(b), Variant: model.Variant(k.Locale)}
-	u, found := d.h.ledger.Lookup(d.ctx, key, state.ReadTarget(b, k.Locale, model.LocaleID(d.h.app.SourceLocale())))
-	return found && u.Status == model.TargetStatusEstablished
+	if u, found := d.h.ledger.Lookup(d.ctx, key, read); found {
+		return u.Status == model.TargetStatusEstablished
+	}
+	for _, key.Unit = range d.decidedAs(key, read) {
+		if u, found := d.h.ledger.Lookup(d.ctx, key, read); found && u.Status == model.TargetStatusEstablished {
+			return true
+		}
+	}
+	return false
 }
 
-// decision is the decision this checkout holds on edition k of b, where it
-// still holds: the one the review queue and the coverage grade the unit by
-// (reviewedIndex.grade).
-func (d *documentStates) decision(b *model.Block, k model.EditionKey) (state.UnitState, bool) {
-	if k.Canonical() != model.Variant(k.Locale).Canonical() || d.h.open(d.ctx) == nil {
-		return state.UnitState{}, false
+// decidedAs lists the names under which the ledger holds an entry about the
+// two texts read names, in k's document and language.
+func (d *documentStates) decidedAs(k state.Key, read state.Reading) []string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.decided == nil {
+		d.decided = map[decidedPair][]string{}
+		// A ledger that cannot be read answers under no other name.
+		entries, _ := d.h.ledger.EntriesInScope(d.ctx, k.Scope)
+		for _, e := range entries {
+			p := decidedPair{editionText(e.State.Variant), e.State.ContentHash, e.State.TargetHash}
+			if !slices.Contains(d.decided[p], e.State.Unit) {
+				d.decided[p] = append(d.decided[p], e.State.Unit)
+			}
+		}
 	}
-	key := state.Key{Scope: d.h.docKey(d.doc), Unit: change.BlockKey(b), Variant: model.Variant(k.Locale)}
-	u, found := d.h.ledger.Get(d.ctx, key)
-	if !found {
-		return state.UnitState{}, false
-	}
-	e, decided := decisionEntry(u)
-	if !decided {
-		return state.UnitState{}, false
-	}
-	holds := e.blessesTarget(b, k.Locale) && e.gradeBasis(b, model.LocaleID(d.h.app.SourceLocale())) != basisStale
-	return u, holds
+	return d.decided[decidedPair{editionText(k.Variant), read.ContentHash, read.TargetHash}]
 }
 
 // last returns the most recent recorded change to edition of b.

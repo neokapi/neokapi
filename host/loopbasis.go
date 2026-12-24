@@ -12,37 +12,15 @@ import (
 
 // The basis of an undecided translation.
 //
-// A decision carries the source it blessed, so a source rewrite under a decided
-// translation is derived on read: the decision's basis no longer matches the
-// wording in front of the reader, the unit reads stale, coverage withholds the
-// scope, and the loop re-drafts it. An undecided translation needs the same
-// anchor, and the record of the flow that wrote it provides one: every
-// document a flow writes is recorded as a content.edit (host/flowchanges.go),
-// and each derived edition's transition in the block history carries the
-// source it was made from (its content hash, beside the source revision as
-// its basis), the revision of the translation it left, and the stamp of the
-// tool that produced it.
+// It is the row of the block history that left the edition at the revision it
+// holds now (history.Store.Wrote), and it answers only while two things hold:
 //
-// So the loop's own basis is the row of the block history that left the
-// edition at the revision it holds now (history.Store.Wrote), and it answers
-// only while two things hold:
+//   - A tool wrote it from a recorded source: a flow, or a pull whose record
+//     names the source this checkout held. Other wording is never re-drafted.
+//   - The file holds what the flow wrote. Every branch of the checkout shares
+//     the history, so that row is not always the latest.
 //
-//   - A tool wrote it from a recorded source: a flow, or kapi pull bringing
-//     down a venue's translation whose record names the source the checkout
-//     held. A translation a person or an agent wrote, a pulled one the venue
-//     made from other wording, or one that was in the tree before kapi ever
-//     ran, is not the loop's work: it grades basisNone or basisUnknown and is
-//     never re-drafted. The loop does not get to claim authorship of
-//     somebody's work by reading it.
-//   - The file holds what the flow wrote: a recorded change left the edition
-//     at its revision now. A translation somebody has since rewritten
-//     describes work they took over. The history is shared by every branch of
-//     the checkout, so the change that answers is not always the latest: a
-//     checkout of another branch brings back what a pass wrote there, and that
-//     pass's record answers for it again.
-//
-// A decision is never overruled by it: a unit with a recorded decision is
-// graded by the decision, whose basis is the decision's.
+// A unit with a recorded decision is graded by the decision's basis instead.
 
 // loopWrites reads the block history of a project for the last write a flow
 // made to each edition, one document at a time and once per document.
@@ -142,6 +120,13 @@ func loopWrite(r history.Row) bool {
 
 // latestLocked is last, with w.mu held.
 func (w *loopWrites) latestLocked(doc, block, edition string) (history.Row, bool) {
+	r, ok := w.rowsLocked(doc)[[2]string{block, edition}]
+	return r, ok
+}
+
+// rowsLocked is the latest recorded change to every edition of the document's
+// blocks, by block and edition, with w.mu held.
+func (w *loopWrites) rowsLocked(doc string) map[[2]string]history.Row {
 	rows, ok := w.byDoc[doc]
 	if !ok {
 		rows = map[[2]string]history.Row{}
@@ -153,8 +138,7 @@ func (w *loopWrites) latestLocked(doc, block, edition string) (history.Row, bool
 		}
 		w.byDoc[doc] = rows
 	}
-	r, ok := rows[[2]string{block, edition}]
-	return r, ok
+	return rows
 }
 
 // targetRevision is the revision of the block's translation in locale, as the

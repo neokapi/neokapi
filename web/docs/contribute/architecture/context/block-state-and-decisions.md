@@ -172,6 +172,35 @@ grading rules, the source revisions accepted under each reader's key and the
 three ship states are in
 [Note: Decision ledger](../../implementation/context/decision-ledger.md#the-two-halves-of-the-pairing).
 
+### Decisions that follow their text {#a-decision-stays-with-its-text}
+
+A reader names a block by its position when the format gives it no key. A
+paragraph added at the top of a page therefore renames every block below it.
+A decision stays with the text it was made about:
+
+- kapi matches the records of a document with its blocks for the whole
+  document at once, by source and translation together, inline codes included.
+  Each record goes to one block at most. For equal pairs, the order in the
+  document decides.
+- The match only says which block a record is about. The record is then graded
+  against that block, so a text whose source or translation changed is stale
+  there. A rejection follows its text in the same way as an approval.
+- **A read records nothing.** `kapi status` and `kapi check` derive the match.
+  A run, a push, a pull and a new decision file the records under the new
+  names. Each keeps its person, its time and its verdict.
+- When two texts with the same translation have different verdicts and one of
+  them is deleted, neither verdict applies to the one that is left. It waits
+  for a reviewer.
+- A later rejection or withdrawal also reaches the names a decision had
+  before, so another checkout that still uses an old name sees it.
+
+A translated file has the shape its source had when kapi wrote it. Coverage,
+checks and review pair its blocks with the source that each translation was
+made from, as the record states it. A file that somebody translated without kapi has no
+record, and its blocks are paired by key or by position. The matching steps
+are in
+[Note: Decision ledger](../../implementation/context/decision-ledger.md#following-a-text).
+
 ### Stale and rejected blocks as work {#stale-and-rejected-blocks-are-work}
 
 A stale block is pending work on any scope. The fan-out handles it like a
@@ -193,7 +222,8 @@ delivered, and it waits for a reviewer again.
 **Only an approval updates the basis.** An approval records the source the
 reviewer saw and the governing fingerprint in force, so the block is current
 on both axes. A rejection or a withdrawal keeps the basis that the last
-approval or the producing run recorded.
+approval or the producing run recorded. Where neither recorded one, a
+rejection names the source in front of the reviewer.
 
 The counts are grouped by what each block waits for: stale awaiting a draft,
 stale awaiting review, and rejected awaiting a draft. The counters, the plan's

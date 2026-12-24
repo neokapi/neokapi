@@ -19,21 +19,19 @@ import (
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/registry"
-	"github.com/neokapi/neokapi/host"
 	"github.com/neokapi/neokapi/terms"
 )
 
 // InspectFile reads a content file through the project's format reader and
-// returns the editor ContentTree as JSON — the same structure the docs site's
+// returns the editor ContentTree as JSON, the structure the docs site's
 // PreviewKit (DocumentViewer / FormatPreview) renders. Format detection is
 // content-aware and scoped to the project's declared plugins, and the project's
 // per-format config overrides are applied to the reader so the tree reflects how
-// the project actually parses the file.
+// the project parses the file.
 //
-// When committed target variants exist for the file's blocks (a project may have
-// translated/merged targets into a sibling target file), they are overlaid onto
-// the source blocks so BuildContentTree serializes `targets` and DocumentViewer's
-// source↔target toggle works. Source-only files simply yield source-only nodes.
+// Where a translated file exists beside the source, its translations are laid
+// over the source blocks, so the tree carries `targets` and DocumentViewer can
+// switch between the two.
 func (a *App) InspectFile(tabID, filePath string) (string, error) {
 	return a.inspect(tabID, filePath, false)
 }
@@ -51,7 +49,7 @@ func (a *App) InspectFile(tabID, filePath string) (string, error) {
 //     terms store and the terms the voice governing this file's point carries
 //     (coreprofile.MatchTermRulesInRuns), beside that voice's prohibited patterns;
 //   - rule-based check overlays (type "qa") from the shared source-only shape rules
-//     (double spaces, doubled words — check.HygieneOverlay).
+//     (double spaces, doubled words: check.HygieneOverlay).
 //
 // These mirror the overlay shapes the docs "Anatomy" explorer produces in
 // kapi/cmd/kapi-wasm-cli/lab_annotate.go, but use the project's real resources
@@ -75,17 +73,14 @@ func inspectRelPath(op *openProject, filePath string) string {
 	return filepath.ToSlash(rel)
 }
 
-// resolveFileLocale returns the language filePath's own text is written in,
-// for the format reader: the project's source language, unless filePath is
-// itself a materialized target of a resolved content item (its Target
-// template resolved for one of the project's target locales) — in which case
-// that target locale is the file's actual language, regardless of the
-// project's global source default.
+// resolveFileLocale returns the language filePath's own text is written in, for
+// the format reader. That is the project's source language, unless filePath is a
+// content item's Target template resolved for one of the project's target
+// locales. Then it is that locale.
 //
-// Without this, previewing a target file directly from the file tree (rather
-// than via its source file's source↔target toggle) tags an Arabic or Hebrew
-// translation as the project's English source, so the reader hands the
-// viewer the wrong locale and it renders the RTL text left-to-right.
+// A target file opened from the file tree would otherwise be read as the
+// project's source language, and an Arabic or Hebrew translation would be drawn
+// left to right.
 func (a *App) resolveFileLocale(pctx *project.ProjectContext, op *openProject, filePath string) string {
 	sourceLang := string(pctx.SourceLocale)
 	if sourceLang == "" {
@@ -252,7 +247,7 @@ func (a *App) overlayProjectTargets(ctx context.Context, op *openProject, pctx *
 		if err != nil {
 			continue
 		}
-		host.OverlayTargets(sourceBlocks, targetBlocks, loc)
+		a.newProjectEngine(op).OverlayRecordedTargets(ctx, filepath.Dir(op.Path), rf.Path, sourceBlocks, targetBlocks, loc)
 	}
 }
 

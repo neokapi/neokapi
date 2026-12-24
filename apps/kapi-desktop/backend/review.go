@@ -68,8 +68,8 @@ type ReviewUnitDetail struct {
 
 // findReviewSource locates the resolved content file a unit is in, and answers
 // with the source file and the absolute path of its translation into locale.
-// file names the unit's document by the path of that translation, as the review
-// queue does, or by the source's own project-relative path, as a passage does.
+// file names the unit's document. It is the path of that translation, as in the
+// review queue, or the source's own project-relative path, as in a passage.
 func (a *App) findReviewSource(op *openProject, locale, file string) (project.ResolvedFile, string, error) {
 	pctx := project.NewProjectContext(op.Project, op.Path)
 	resolved, err := pctx.ResolveContent(a.formatReg)
@@ -126,7 +126,7 @@ func (a *App) reviewUnitBlocks(ctx context.Context, op *openProject, rf project.
 		if err != nil {
 			return nil, nil, host.NoReaderError(err, rf.Relative, rf.Format, a.discoveredPlugins()...)
 		}
-		host.OverlayTargets(passBlocks, targetBlocks, model.LocaleID(locale))
+		a.newProjectEngine(op).OverlayRecordedTargets(ctx, filepath.Dir(op.Path), rf.Path, passBlocks, targetBlocks, model.LocaleID(locale))
 	}
 	byKey := make(map[string]*model.Block, len(passBlocks))
 	for _, b := range passBlocks {
@@ -235,9 +235,9 @@ func (a *App) GetReviewUnit(tabID, locale, file, key string) (*ReviewUnitDetail,
 	// engine's handle, not a second opener, and closing it is not ours to do.
 	root := filepath.Dir(op.Path)
 	var record *state.UnitState
-	if st, serr := a.hostEngine().OpenProjectState(ctx, root); serr == nil {
-		scope := a.hostEngine().DocumentScope(ctx, root, rf.Path)
-		if us, found := st.Get(ctx, state.Key{Scope: scope, Unit: key, Variant: model.Variant(loc)}); found {
+	engine := a.newProjectEngine(op)
+	if records, serr := engine.DocumentRecords(ctx, root, engine.DocumentScope(ctx, root, rf.Path), blocks, loc); serr == nil {
+		if us, found := records.Of(key); found {
 			record = &us
 			read := state.ReadTarget(b, loc, model.LocaleID(sourceLang))
 			if !us.Stale(read) {

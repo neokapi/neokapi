@@ -606,10 +606,14 @@ func (w *WorkStore) PutAll(ctx context.Context, units []UnitState) error {
 		}
 	}
 	stamp := w.clock()
+	recorded, err := w.underEveryName(ctx, units...)
+	if err != nil {
+		return err
+	}
 
 	if w.journal != nil {
 		var entries []JournalEntry
-		for _, u := range units {
+		for _, u := range recorded {
 			entry, changes, err := w.entryFor(ctx, u, u.Decision.By, OriginLocal, false, stamp, true)
 			if err != nil {
 				return err
@@ -628,8 +632,8 @@ func (w *WorkStore) PutAll(ctx context.Context, units []UnitState) error {
 
 	// The entry in force at each pairing is read before the transaction
 	// opens, as append reads it.
-	answering := make([]string, len(units))
-	for i, u := range units {
+	answering := make([]string, len(recorded))
+	for i, u := range recorded {
 		id, err := w.answering(ctx, u.Pairing())
 		if err != nil {
 			return err
@@ -641,7 +645,7 @@ func (w *WorkStore) PutAll(ctx context.Context, units []UnitState) error {
 		return fmt.Errorf("state: record decisions: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	for i, u := range units {
+	for i, u := range recorded {
 		id, err := Address(u, u.Decision.By, false)
 		if err != nil {
 			return err
@@ -651,7 +655,9 @@ func (w *WorkStore) PutAll(ctx context.Context, units []UnitState) error {
 				return err
 			}
 		}
-		if w.checkout != "" {
+	}
+	if w.checkout != "" {
+		for _, u := range units {
 			if err := putView(ctx, tx, w.checkout, u.Pairing(), false); err != nil {
 				return err
 			}
@@ -729,27 +735,37 @@ func (w *WorkStore) append(ctx context.Context, u UnitState, actor string, origi
 		return fmt.Errorf("state: record %s/%s: %w", u.Scope, u.Unit, err)
 	}
 	stamp := w.clock()
+	recorded, err := w.underEveryName(ctx, u)
+	if err != nil {
+		return err
+	}
 
 	if w.journal != nil {
-		return w.appendJournaled(ctx, u, actor, origin, revoked, stamp)
+		return w.appendJournaled(ctx, recorded, actor, origin, revoked, stamp)
 	}
 
-	id, err := Address(u, actor, revoked)
-	if err != nil {
-		return err
-	}
-	answering, err := w.answering(ctx, p)
-	if err != nil {
-		return err
+	// The entry in force at each pairing is read before the transaction opens:
+	// the write gate is not reentrant.
+	answering := make([]string, len(recorded))
+	for i, u := range recorded {
+		if answering[i], err = w.answering(ctx, u.Pairing()); err != nil {
+			return err
+		}
 	}
 	tx, err := w.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("state: record decision: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	if answering != id {
-		if err := insertEntry(ctx, tx, u, actor, origin, revoked, stamp, true); err != nil {
+	for i, u := range recorded {
+		id, err := Address(u, actor, revoked)
+		if err != nil {
 			return err
+		}
+		if answering[i] != id {
+			if err := insertEntry(ctx, tx, u, actor, origin, revoked, stamp, true); err != nil {
+				return err
+			}
 		}
 	}
 	if !revoked && w.checkout != "" {
@@ -761,6 +777,100 @@ func (w *WorkStore) append(ctx context.Context, u UnitState, actor string, origi
 		return fmt.Errorf("state: record decision: %w", err)
 	}
 	return nil
+}
+
+// underEveryName returns units, and after them the same records under every
+// other key the decision they replace is filed by. Refile leaves a decision at
+// the key its text had, where a checkout of another branch, or one that has not
+// read the document since, still finds it. What replaces the decision has to
+// reach it there too, or a withdrawn approval would answer again as soon as
+// something reads the old key.
+//
+// Two equal texts decided in one moment look like one decision under two keys,
+// so no copy decides for a text of its own:
+//
+//   - A record this checkout holds itself is another text's, and so is one that
+//     units decides (otherNames, own).
+//   - An approval replaces an approval there and never a rejection or a
+//     withdrawal. Where two of units would leave a copy at one key, a rejection
+//     goes before an approval.
+func (w *WorkStore) underEveryName(ctx context.Context, units ...UnitState) ([]UnitState, error) {
+	own := make(map[Pairing]bool, len(units))
+	for _, u := range units {
+		own[u.Pairing()] = true
+	}
+	out, copies := slices.Clone(units), map[Pairing]int{}
+	for _, u := range units {
+		replaced, applied := w.applies(ctx, u.Pairing())
+		if u.approves() && (!applied || !replaced.approves()) {
+			continue
+		}
+		names, err := w.otherNames(ctx, u.Pairing())
+		if err != nil {
+			return nil, err
+		}
+		for _, name := range names {
+			u.Unit = name
+			i, copied := copies[u.Pairing()]
+			switch {
+			case own[u.Pairing()]:
+			case !copied:
+				copies[u.Pairing()] = len(out)
+				out = append(out, u)
+			case !u.approves():
+				out[i] = u
+			}
+		}
+	}
+	return out, nil
+}
+
+// otherNames lists the other keys at which the decision that answers at p
+// answers too: the same pair, decided the same way by the same person at the
+// same time. A key that has a later decision on the pair is not one of them,
+// and neither is one this checkout's view points at.
+func (w *WorkStore) otherNames(ctx context.Context, p Pairing) ([]string, error) {
+	answering, err := w.answering(ctx, p)
+	if err != nil || answering == "" {
+		return nil, err
+	}
+	variant, _ := p.Key.Variant.MarshalText()
+	rows, err := w.db.QueryContext(ctx, `
+SELECT d.unit, d.actor, d.revoked, d.payload FROM unit_decision d
+ WHERE d.scope = ?1 AND d.unit <> ?2 AND d.variant = ?3 AND d.content_hash = ?4 AND d.target_hash = ?5
+   AND d.basis = ?6 AND d.revision = ?7
+   AND NOT EXISTS (
+       SELECT 1 FROM unit_view v
+        WHERE v.checkout = ?8 AND v.scope = d.scope AND v.unit = d.unit AND v.variant = d.variant
+          AND v.content_hash = d.content_hash AND v.target_hash = d.target_hash
+          AND v.basis = d.basis AND v.revision = d.revision)
+ ORDER BY d.unit, d.recorded_at, d.rowid`,
+		p.Key.Scope, p.Key.Unit, string(variant), p.ContentHash, p.TargetHash, p.Basis, p.Revision, w.checkout)
+	if err != nil {
+		return nil, fmt.Errorf("state: read a decision's other names: %w", err)
+	}
+	defer rows.Close()
+	var units []string
+	same := map[string]bool{}
+	for rows.Next() {
+		var unit, actor, payload string
+		var revoked bool
+		if err := rows.Scan(&unit, &actor, &revoked, &payload); err != nil {
+			return nil, fmt.Errorf("state: scan a decision's other name: %w", err)
+		}
+		if _, seen := same[unit]; !seen {
+			units = append(units, unit)
+		}
+		var u UnitState
+		same[unit] = false
+		if json.Unmarshal([]byte(payload), &u) == nil {
+			// The address covers everything an entry says, its key included.
+			u.Unit = p.Key.Unit
+			id, err := Address(u, actor, revoked)
+			same[unit] = err == nil && id == answering
+		}
+	}
+	return slices.DeleteFunc(units, func(unit string) bool { return !same[unit] }), rows.Err()
 }
 
 // insertEntry writes one entry. An address the ledger already holds is left
@@ -996,19 +1106,48 @@ func (w *WorkStore) Priors(ctx context.Context, scope string) ([]UnitState, erro
 	return w.resolveView(ctx, scope)
 }
 
+// Pairings returns the pairing of each unit of a document in one variant as
+// this checkout's view holds it: the source and the translation a person
+// decided on, by hash and revision, and nothing of the decision. It reads the
+// view alone, so a caller that asks only what was translated from what pays
+// for no entry.
+func (w *WorkStore) Pairings(ctx context.Context, scope string, variant model.EditionKey) ([]UnitState, error) {
+	text, _ := variant.MarshalText()
+	rows, err := w.db.QueryContext(ctx, `
+SELECT unit, content_hash, target_hash, basis, revision FROM unit_view
+ WHERE checkout = ? AND scope = ? AND variant = ? ORDER BY unit`, w.checkout, scope, string(text))
+	if err != nil {
+		return nil, fmt.Errorf("state: read the pairings of %s: %w", scope, err)
+	}
+	defer rows.Close()
+	var out []UnitState
+	for rows.Next() {
+		u := UnitState{Scope: scope, Variant: variant}
+		if err := rows.Scan(&u.Unit, &u.ContentHash, &u.TargetHash, &u.Basis, &u.Revision); err != nil {
+			return nil, fmt.Errorf("state: scan pairing: %w", err)
+		}
+		out = append(out, u)
+	}
+	return out, rows.Err()
+}
+
 // resolveView answers this checkout's view against the ledger. scope limits it
 // to one document; empty takes the whole view.
 func (w *WorkStore) resolveView(ctx context.Context, scope string) ([]UnitState, error) {
 	// The window function picks each pairing's most recent entry once, over the
-	// whole ledger, rather than asking the same question again for every unit
-	// in the view.
-	const query = `
+	// ledger's entries on the document, or the whole ledger, rather than asking
+	// the same question again for every unit in the view.
+	document, args := "", []any{w.checkout}
+	if scope != "" {
+		document, args = "WHERE scope = ?2", append(args, scope)
+	}
+	query := `
 WITH latest AS (
   SELECT scope, unit, variant, content_hash, target_hash, basis, revision, payload, revoked,
          ROW_NUMBER() OVER (
              PARTITION BY scope, unit, variant, content_hash, target_hash, basis, revision
              ORDER BY recorded_at DESC, rowid DESC) AS nth
-    FROM unit_decision
+    FROM unit_decision ` + document + `
 )
 SELECT l.payload
   FROM unit_view v
@@ -1016,9 +1155,9 @@ SELECT l.payload
     ON l.scope = v.scope AND l.unit = v.unit AND l.variant = v.variant
    AND l.content_hash = v.content_hash AND l.target_hash = v.target_hash
    AND l.basis = v.basis AND l.revision = v.revision
- WHERE v.checkout = ? AND l.nth = 1 AND l.revoked = 0 AND (? = '' OR v.scope = ?)
+ WHERE v.checkout = ?1 AND l.nth = 1 AND l.revoked = 0
  ORDER BY v.scope, v.unit, v.variant`
-	rows, err := w.db.QueryContext(ctx, query, w.checkout, scope, scope)
+	rows, err := w.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("state: read checkout record: %w", err)
 	}

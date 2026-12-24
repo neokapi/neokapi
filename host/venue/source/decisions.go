@@ -90,6 +90,13 @@ func (c *Connector) projectDecisions(ctx context.Context) ([]venue.UnitDecision,
 	if err := st.Import(ctx); err != nil {
 		return nil, fmt.Errorf("read the project's committed record: %w", err)
 	}
+	if !c.preview {
+		// The venue files each decision under the block its name resolves to,
+		// so every decision is sent under the name its text has now.
+		if err := c.app.RefileDecisions(ctx, c.project.RecipePath()); err != nil {
+			return nil, err
+		}
+	}
 	units, err := st.All(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("read the project's decisions: %w", err)
@@ -286,11 +293,12 @@ func (c *Connector) attachVerdictTimes(ctx context.Context, decisions []venue.Un
 // recordPushedVerdictTimes keeps the verdict time the venue reported for each
 // record a push wrote, so the next push names the time the venue holds now and
 // not the one this checkout read before it. sent are the records the push
-// carried. A record the venue did not write keeps its time. When the venue
-// did not confirm the push, or reported only some of the times, the records it
-// may have written without saying go without a time until the next pull:
-// naming the time from before the push would have the venue refuse this
-// checkout's next change to them as stale.
+// carried. A record the venue did not write keeps its time.
+//
+// When the venue did not confirm the push, or reported only some of the times,
+// the records it may have written go without a time until the next pull. Naming
+// the time from before the push would have the venue refuse this checkout's next
+// change to them as stale.
 func (c *Connector) recordPushedVerdictTimes(ctx context.Context, sent []venue.UnitDecision, report *venue.PushGovernance, applied bool) error {
 	if len(sent) == 0 {
 		return nil
@@ -350,6 +358,11 @@ func (c *Connector) recordPulledDecisions(ctx context.Context, pulled []venue.Un
 	}
 	if len(pulled) == 0 {
 		return 0, 0, nil
+	}
+	// The pulled decisions carry the names the texts have now, and one of
+	// those names may still hold the decision on another text.
+	if err := c.app.RefileDecisions(ctx, c.project.RecipePath()); err != nil {
+		return 0, 0, err
 	}
 
 	for _, d := range pulled {

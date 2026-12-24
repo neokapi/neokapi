@@ -148,6 +148,12 @@ func (a *App) scanStaleness(cmd Command, proj *project.KapiProject, root string,
 		return scan, err
 	}
 	produced := producedTargets(recorded)
+	byDocument := map[reviewDocument][]state.UnitState{}
+	for _, u := range recorded {
+		doc := reviewDocument{u.Scope, string(u.Variant.Locale)}
+		byDocument[doc] = append(byDocument[doc], u)
+	}
+	source := model.LocaleID(a.SourceLocale())
 	// The translations a flow wrote carry their producer's stamp in the block
 	// history (host/loopbasis.go).
 	loop := a.newLoopWrites(ctx, root)
@@ -190,15 +196,24 @@ func (a *App) scanStaleness(cmd Command, proj *project.KapiProject, root string,
 			return scan, ferr
 		}
 		rel := blockstore.SourceNamespace(root, u.SourcePath)
+		// What the project recorded about each text, whatever name it had then.
+		decided := followSources(byDocument[reviewDocument{document, u.Locale}], bl, source)
+		drafted := followSources(loop.written(document, editionText(model.EditionKey{Locale: model.LocaleID(u.Locale)}.Canonical()), u.Locale), bl, source)
 		for _, b := range bl {
 			if !b.Translatable {
 				continue
 			}
-			p, ok := produced[reviewUnitKey(document, blockKey(b), u.Locale)]
+			var p producedProvenance
+			unit, ok := decided.Recorded(blockKey(b))
+			if ok {
+				p, ok = produced[reviewUnitKey(document, unit, u.Locale)]
+			}
 			// A rejection is about the draft it turned down. The draft on disk
 			// is the one a pass wrote after it, and its own stamp answers.
 			if !ok || p.rejected {
-				p, ok = loopProvenance(loop, document, b, model.LocaleID(u.Locale))
+				if unit, ok = drafted.Recorded(blockKey(b)); ok {
+					p, ok = loopProvenance(loop, document, unit, model.LocaleID(u.Locale))
+				}
 			}
 			if !ok {
 				// Nothing was produced here. Whether that is a gap is the ship
@@ -244,12 +259,12 @@ func (a *App) scanStaleness(cmd Command, proj *project.KapiProject, root string,
 }
 
 // loopProvenance is the provenance of the translation a flow last wrote for
-// the block, from the producer's stamp the block history keeps for it. The
+// the block recorded as unit, from the producer's stamp the block history keeps for it. The
 // gate reads the source alone, as it reads a record, so the latest change to
 // the edition answers: a person's or an agent's carries no producer, and a
 // write that carries no stamp is no provenance, as a record with none is not.
-func loopProvenance(loop *loopWrites, document string, b *model.Block, locale model.LocaleID) (producedProvenance, bool) {
-	row, ok := loop.last(document, blockKey(b), editionText(model.EditionKey{Locale: locale}.Canonical()))
+func loopProvenance(loop *loopWrites, document, unit string, locale model.LocaleID) (producedProvenance, bool) {
+	row, ok := loop.last(document, unit, editionText(model.EditionKey{Locale: locale}.Canonical()))
 	if !ok || row.Actor != string(change.ActorTool) || row.Producer == (model.Origin{}) {
 		return producedProvenance{}, false
 	}
@@ -466,11 +481,11 @@ func (c *contextFingerprints) sourceLocale() string {
 	return c.app.SourceLocale()
 }
 
-// forBlock resolves the context a block's target was produced under: the
-// context at the file's point, or for a block a recipe selector places
-// elsewhere the context the producers drafted it under (coreprofile.PlacedAt):
-// the voice of the point PlacedAt names, with the constraint, the term rules
-// and the keep_span rules it combines.
+// forBlock resolves the context a block's target was produced under. That is the
+// context at the file's point. A block a recipe selector places elsewhere has
+// the context the producers drafted it under (coreprofile.PlacedAt): the voice
+// of the point PlacedAt names, with the constraint, the term rules and the
+// keep_span rules it combines.
 func (c *contextFingerprints) forBlock(ctx context.Context, point project.GovernancePoint, locale string, b *model.Block) (governingContext, error) {
 	fp, err := c.blockPlacements(ctx, point, locale)
 	if err != nil || len(fp.placements) == 0 {
