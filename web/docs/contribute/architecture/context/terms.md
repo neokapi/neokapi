@@ -207,6 +207,10 @@ reviewer. The change-set decides the waiting changes as follows:
   rest. A change-set that held only such changes is retired. One that held
   others too is replaced, for its author, by a change-set that proposes what
   still waits.
+- **Answer elsewhere.** A reviewer can keep or drop the rule itself while a
+  member's decision on it waits. The answer stands, the waiting decision is
+  withdrawn, and the change-set that proposed it is retired or replaced as
+  above. An answer that is only recorded as a suggestion withdraws nothing.
 - **Abandon or rejection** withdraws them: they stop waiting and remain
   suggestions nobody decided. Only the change-set's author, the member a
   tool that wrote it acted for, or a member with the review permission may

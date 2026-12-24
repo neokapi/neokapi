@@ -50,7 +50,10 @@ applies an action to a card. Follow both in `server/handlers_context_deck.go`.
    server answers 428. When the waiting operations or the change differ
    from what the client sent, it answers 409 and changes nothing. Only a
    person approves; the sender approves only as the workspace's sole
-   reviewer. Follow it in `server/review_release.go`.
+   reviewer. Follow it in `server/review_release.go`. A reviewer's own keep
+   or drop of the rule withdraws the operations that waited to settle it.
+   The open change-set is then closed, or replaced by one that holds what
+   still waits (`server/changeset_waiting.go`).
 
 The acceptance cases in `server/context_deck_translation_test.go` cover
 the source and target pair, rejection, language limits and self-review.

@@ -504,25 +504,28 @@ func (s *Server) proposers(ctx context.Context, st *decideState, questions []rul
 	for _, d := range questions {
 		ids = append(ids, questionIDs(d)...)
 	}
-	senders, err := s.waitingSenders(ctx, st, ids...)
+	waiting, err := s.waitingOn(ctx, st, ids...)
 	if err != nil {
 		return nil, err
 	}
 	out := map[string][]screentypes.ContextActorDTO{}
-	for id, users := range senders {
-		for _, userID := range users {
+	for id, w := range waiting {
+		for _, userID := range w.senders {
 			out[id] = append(out[id], screentypes.ContextActorDTO{
-				Kind: string(optypes.ActorPerson), Name: s.displayName(ctx, userID),
+				Kind: string(optypes.ActorPerson), Name: s.personName(ctx, userID),
 			})
 		}
 	}
 	return out, nil
 }
 
-// waitingSenders are the user ids of the members whose decision on each of
-// the suggestions ids waits for review. A suggestion nobody decided is
-// absent.
-func (s *Server) waitingSenders(ctx context.Context, st *decideState, ids ...string) (map[string][]string, error) {
+// waitingDecision is what waits for review to settle one suggestion: the
+// operations, and the user ids of the members who sent them.
+type waitingDecision struct{ ops, senders []string }
+
+// waitingOn is what waits for review to settle each of the suggestions ids.
+// A suggestion nobody decided is absent.
+func (s *Server) waitingOn(ctx context.Context, st *decideState, ids ...string) (map[string]waitingDecision, error) {
 	if len(ids) == 0 {
 		return nil, nil
 	}
@@ -531,10 +534,10 @@ func (s *Server) waitingSenders(ctx context.Context, st *decideState, ids ...str
 	if src.key, src.log, src.waiting, err = s.projectWaiting(ctx, st.project.ID); err != nil || len(src.waiting) == 0 {
 		return nil, err
 	}
-	out := map[string][]string{}
+	out := map[string]waitingDecision{}
 	for _, id := range ids {
-		if _, senders := src.waitingFor(id, st.byID); len(senders) > 0 {
-			out[id] = senders
+		if ops, senders := src.waitingFor(id, st.byID); len(ops) > 0 {
+			out[id] = waitingDecision{ops: ops, senders: senders}
 		}
 	}
 	return out, nil
@@ -642,13 +645,11 @@ func (s *Server) HandleDecideRule(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, err)
 	}
-	// The answer settles what a teammate proposed, so who that was is read
-	// before it is recorded.
-	var proposed map[string][]string
-	if req.Answer == ruleAnswerKeep {
-		if proposed, err = s.waitingSenders(ctx, st, req.ID); err != nil {
-			return serverErr(c, err)
-		}
+	// The answer settles what teammates proposed about the question, so that
+	// is read before it is recorded.
+	proposed, err := s.waitingOn(ctx, st, questionIDs(d)...)
+	if err != nil {
+		return serverErr(c, err)
 	}
 	recorded, err := s.recordPlan(ctx, st, plan)
 	if err != nil {
@@ -657,7 +658,9 @@ func (s *Server) HandleDecideRule(c *echo.Context) error {
 		}
 		return serverErr(c, err)
 	}
-	recorded.proposers = proposed[req.ID]
+	if req.Answer == ruleAnswerKeep {
+		recorded.proposers = proposed[req.ID].senders
+	}
 	for _, r := range plan {
 		switch r.Kind {
 		case contextop.KindKeep:
@@ -667,6 +670,13 @@ func (s *Server) HandleDecideRule(c *echo.Context) error {
 		}
 	}
 	s.emitDecidedContext(c, st, req.ID, recorded)
+	if recorded.tookEffect() {
+		var answered []string
+		for _, w := range proposed {
+			answered = append(answered, w.ops...)
+		}
+		s.settleAnswered(ctx, st.project, st.key, st.member.UserID, answered)
+	}
 	return c.JSON(http.StatusOK, out)
 }
 
@@ -1056,6 +1066,12 @@ type recordedPlan struct {
 	ops       []workspace.Op
 	judged    contextop.Judged
 	proposers []string
+}
+
+// tookEffect reports whether admission put any of the answer in force. An
+// answer that waits itself settles nothing a teammate proposed.
+func (p recordedPlan) tookEffect() bool {
+	return slices.ContainsFunc(p.judged.Ops, func(j contextop.Judgement) bool { return j.Outcome == contextop.Admitted })
 }
 
 // stagedLog is a project's log with the operations recorded through it held

@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"log/slog"
 	"slices"
 
 	"github.com/labstack/echo/v5"
@@ -69,9 +70,38 @@ func (s *Server) proposeRelease(ctx context.Context, projectID string, key works
 	return res.Outcome, nil
 }
 
+// settleAnswered stops the operations ops of proj from waiting for review,
+// after the member by gave their own answer to what those operations would
+// settle, and brings the open change-sets up to what still waits. A
+// change-set left as it was would hold a change that its merge refuses as out
+// of date.
+//
+// The answer stands when this fails, so a failure is logged.
+func (s *Server) settleAnswered(ctx context.Context, proj *platstore.Project, key workspace.ProjectKey, by string, ops []string) {
+	if len(ops) == 0 {
+		return
+	}
+	err := func() error {
+		txs, ok := platstore.ContextTxs(s.ContentStore)
+		if !ok {
+			return errNoContextTx
+		}
+		ids := slices.Compact(slices.Sorted(slices.Values(ops)))
+		if err := txs.InContextTx(ctx, func(ctx context.Context, tx platstore.ContextTx) error {
+			return admission.Withdraw(ctx, tx, admission.Project{ID: proj.ID, Key: key}, by, ids)
+		}); err != nil {
+			return err
+		}
+		return s.settleReleases(ctx, proj.WorkspaceID, by, proj.ID)
+	}()
+	if err != nil {
+		slog.ErrorContext(ctx, "bring the open change-sets to an answered suggestion", "project_id", proj.ID, "error", err)
+	}
+}
+
 // settleReleases brings the open change-sets of a workspace that only
-// release operations of projectID up to what still waits for review after
-// someone approved some of them on the deck or the project's suggestions. A
+// release operations of projectID up to what still waits for review, after
+// someone approved some of them or answered what they would settle. A
 // change-set none of whose operations still waits is retired: it has nothing
 // left to merge. One that still releases some is replaced, for its author, by
 // one that releases what of theirs waits now, so a merge stays possible. A

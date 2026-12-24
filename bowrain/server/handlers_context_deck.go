@@ -490,6 +490,9 @@ func (s *Server) decideContextCard(c *echo.Context, req contextDeckDecideRequest
 		return serverErr(c, err)
 	}
 	s.emitDecidedContext(c, st, card.Item.ID, recorded)
+	if req.Action == deckActionReject && recorded.tookEffect() {
+		s.settleAnswered(ctx, src.project, src.key, rv.userID, card.waiting)
+	}
 	if promoted {
 		outcome = deckOutcomeKept
 		s.proposeAfterKeep(c, src, card.Item.ID)

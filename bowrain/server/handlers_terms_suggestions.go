@@ -286,10 +286,36 @@ func (s *Server) resolveTermsSuggestion(c *echo.Context, by string) error {
 	if err := s.materializeProjectTerms(ctx, projectID); err != nil {
 		return serverErr(c, err)
 	}
+	if by == projector.OriginDrop {
+		if err := s.settleDropped(c, projectID, target.ID); err != nil {
+			return serverErr(c, err)
+		}
+	}
 	if card != nil {
 		s.recordSelfReview(c, card.src, card.rv, card.card)
 	}
 	return c.NoContent(http.StatusNoContent)
+}
+
+// settleDropped is settleAnswered for the suggestion op that the request's
+// member dropped, when it waits for review.
+func (s *Server) settleDropped(c *echo.Context, projectID, op string) error {
+	ctx := c.Request().Context()
+	var src deckSource
+	var err error
+	if src.key, src.log, src.waiting, err = s.projectWaiting(ctx, projectID); err != nil {
+		return err
+	}
+	ops, _ := src.waitingFor(op, nil)
+	if len(ops) == 0 {
+		return nil
+	}
+	proj, err := s.ContentStore.GetProject(ctx, projectID)
+	if err != nil || proj == nil {
+		return err
+	}
+	s.settleAnswered(ctx, proj, src.key, s.ledgerMemberOf(c).UserID, ops)
+	return nil
 }
 
 // suggestionCard is a terms suggestion as the deck judges a keep of it.
