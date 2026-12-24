@@ -388,10 +388,12 @@ func TestCreateWorkspaceWithOwnerRefusesASlugItCannotServe(t *testing.T) {
 	acme := &platauth.Workspace{Name: "Acme", Slug: "acme"}
 	require.NoError(t, svc.CreateWorkspaceWithOwner(ctx, acme, u.ID))
 	require.NoError(t, store.ReserveSlug(ctx, acme.ID, "acme-old", time.Now().Add(time.Hour)))
+	require.NoError(t, store.CreateWorkspace(ctx, &platauth.Workspace{ID: "k3v9x2mq", Name: "Globex", Slug: "globex"}))
 
 	for slug, want := range map[string]string{
 		"settings":  "reserved",
 		"auth":      "reserved",
+		"k3v9x2mq":  "not available",
 		"Two Words": "lowercase",
 		"acme":      "not available",
 		"acme-old":  "not available",
@@ -410,8 +412,10 @@ func TestCreateWorkspaceWithOwnerRefusesASlugItCannotServe(t *testing.T) {
 
 // A suggested address is one the person can have.
 func TestSlugSuggestionIsNeverReserved(t *testing.T) {
-	svc := NewAuthService(newTestAuthStore(t), "test-secret")
-	for base, want := range map[string]string{"settings": "settings-2", "info": "info-2", "dana": "dana"} {
+	store := newTestAuthStore(t)
+	svc := NewAuthService(store, "test-secret")
+	require.NoError(t, store.CreateWorkspace(t.Context(), &platauth.Workspace{ID: "k3v9x2mq", Name: "Globex", Slug: "globex"}))
+	for base, want := range map[string]string{"settings": "settings-2", "info": "info-2", "dana": "dana", "k3v9x2mq": "k3v9x2mq-2"} {
 		got, err := svc.FindAvailableSlug(t.Context(), base)
 		require.NoError(t, err)
 		assert.Equal(t, want, got)
@@ -422,12 +426,12 @@ func TestIsSlugAvailableSaysWhyNot(t *testing.T) {
 	store := newTestAuthStore(t)
 	svc := NewAuthService(store, "test-secret")
 	ctx := t.Context()
-	acme := &platauth.Workspace{Name: "Acme", Slug: "acme"}
+	acme := &platauth.Workspace{ID: "k3v9x2mq", Name: "Acme", Slug: "acme"}
 	require.NoError(t, store.CreateWorkspace(ctx, acme))
 	require.NoError(t, store.ReserveSlug(ctx, acme.ID, "acme-old", time.Now().Add(time.Hour)))
 
 	for slug, want := range map[string]string{
-		"free": "", "Two Words": "invalid", "welcome": "not_allowed", "acme": "taken", "acme-old": "reserved",
+		"free": "", "k3v9x2mq": "taken", "Two Words": "invalid", "welcome": "not_allowed", "acme": "taken", "acme-old": "reserved",
 	} {
 		ok, reason, err := svc.IsSlugAvailable(ctx, slug)
 		require.NoError(t, err)

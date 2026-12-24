@@ -91,12 +91,12 @@ func (s *PostgresAuthStore) ListSlugReservations(ctx context.Context) ([]*platau
 }
 
 // ListTakenSlugs returns the subset of `candidates` that are currently
-// unavailable — either an active workspace slug or a live rename
-// reservation. The result map is keyed by slug; a missing key means the
+// unavailable: an active workspace slug, the id of a workspace, or a live
+// rename reservation. The result map is keyed by slug; a missing key means the
 // candidate is free.
 //
 // One round trip is used regardless of how many candidates are passed; the
-// query plan hits the unique indexes on `workspaces.slug` and
+// query plan hits the unique indexes on `workspaces.slug`, `workspaces.id` and
 // `workspace_slug_reservations.slug` so it scales linearly with the input
 // list, not with the table sizes.
 func (s *PostgresAuthStore) ListTakenSlugs(ctx context.Context, candidates []string) (map[string]bool, error) {
@@ -111,11 +111,13 @@ func (s *PostgresAuthStore) ListTakenSlugs(ctx context.Context, candidates []str
 	}
 	list := strings.Join(phs, ",")
 	q := fmt.Sprintf(`
-		SELECT slug FROM workspaces WHERE slug IN (%s)
+		SELECT slug FROM workspaces WHERE slug IN (%[1]s)
+		UNION
+		SELECT id FROM workspaces WHERE id IN (%[1]s)
 		UNION
 		SELECT slug FROM workspace_slug_reservations
-			WHERE reserved_until > NOW() AND slug IN (%s)`,
-		list, list)
+			WHERE reserved_until > NOW() AND slug IN (%[1]s)`,
+		list)
 
 	rows, err := s.db.QueryContext(ctx, q, args...)
 	if err != nil {
