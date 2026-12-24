@@ -35,11 +35,26 @@ jobs:
     if: ${{ vars.SPA_WEB_BUCKET != '' }}
     needs: [build]
     runs-on: ubuntu-latest
+    # The wait below ends by itself after 50 minutes.
+    timeout-minutes: 70
     permissions:
       id-token: write
       contents: read
+      # The wait asks which server deploys this commit started.
+      actions: read
     environment: ${{ inputs.environment || 'prod' }}
+    # One deploy per environment at a time, so two waiting ones cannot finish
+    # in the wrong order. A deploy that arrives while one runs waits; GitHub
+    # keeps only the newest waiting one, which carries the commits of any it
+    # replaced.
+    concurrency:
+      group: deploy-web-${{ inputs.environment || 'prod' }}
+      cancel-in-progress: false
     steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
       - name: Download web assets
         uses: actions/download-artifact@v8
         with:
@@ -52,6 +67,44 @@ jobs:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
 
+      # The commit in production stands on index.html (see the upload below).
+      # An older build that was slower than a newer one deploys nothing.
+      - name: Skip when production already runs a newer web app
+        id: newer
+        env:
+          BUCKET: ${{ vars.SPA_WEB_BUCKET }}
+          GH_SHA: ${{ github.sha }}
+          EVENT_NAME: ${{ github.event_name }}
+          ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          # A person rolls back by running an older commit's deploy again, or by
+          # starting one by hand, so those always deploy.
+          if [ "$EVENT_NAME" != "push" ] || [ "$ATTEMPT" != "1" ]; then exit 0; fi
+          running=$(aws s3api head-object --bucket "$BUCKET" --key index.html \
+                      --query 'Metadata.commit' --output text 2>/dev/null \
+                    | grep -oE '^[0-9a-f]{40}$' || true)
+          echo "running: ${running:-unknown}"
+          if [ -n "$running" ] && [ "$running" != "$GH_SHA" ] \
+             && git merge-base --is-ancestor "$GH_SHA" "$running" 2>/dev/null; then
+            echo "Production runs $running, which already contains $GH_SHA; skipping."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # A page can need an answer that only this commit's server gives, and the
+      # server takes longer to deploy than the web app. deploy-server.yml runs
+      # on the same push when the commit changes the server too. A commit that
+      # started no such run deploys at once.
+      - name: Wait for the server of this commit
+        if: ${{ github.event_name == 'push' && steps.newer.outputs.skip != 'true' }}
+        env:
+          CLUSTER: ${{ vars.ECS_CLUSTER }}
+          SERVICE: bowrain-prod-server
+          GH_SHA: ${{ github.sha }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: bash scripts/wait-for-server-deploy.sh
+
       # Static SPA deploy: sync the built bundle to the private S3 origin, then
       # invalidate CloudFront. Fingerprinted assets (/assets/*) are immutable and
       # long-cached; the shell (index.html) and update manifest (version.json)
@@ -59,7 +112,9 @@ jobs:
       # CloudFront invalidation purges the edge so the new release is live at once.
       # Rollback = re-run this workflow from an older commit.
       - name: Sync to S3 and invalidate CloudFront
+        if: steps.newer.outputs.skip != 'true'
         env:
+          GH_SHA: ${{ github.sha }}
           BUCKET: ${{ vars.SPA_WEB_BUCKET }}
           DISTRIBUTION_ID: ${{ vars.SPA_WEB_DISTRIBUTION_ID }}
         run: |
@@ -68,7 +123,8 @@ jobs:
             --cache-control "public,max-age=31536000,immutable" \
             --exclude "index.html" --exclude "version.json" --exclude ".well-known/*"
           aws s3 cp dist/index.html "s3://$BUCKET/index.html" \
-            --cache-control "no-cache" --content-type "text/html; charset=utf-8"
+            --cache-control "no-cache" --content-type "text/html; charset=utf-8" \
+            --metadata "commit=$GH_SHA"
           # Apple reads this file to link the Bowrain mobile app to the domain.
           # It has no extension, so the type is set here, and it is not
           # fingerprinted, so it is cached for an hour rather than a year.
