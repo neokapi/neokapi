@@ -128,6 +128,9 @@ func connectorIDParam(c *echo.Context) string {
 }
 
 func (s *Server) HandleListActiveConnectors(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.Services == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "store not configured"})
 	}
@@ -460,6 +463,9 @@ func (s *Server) HandlePublish(c *echo.Context) error {
 // 2s poll paid a full clone (#1362). `?probe=1` opts into the deep probe for
 // the explicit "Test"/manual paths. See connectorStatus.
 func (s *Server) HandleConnectorStatus(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.Services == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "store not configured"})
 	}
@@ -501,6 +507,9 @@ type ConnectorStatusBatchResponse struct {
 // probe. A connector that neither the service nor the config store lists lands in
 // `unknown` rather than failing the batch.
 func (s *Server) HandleConnectorStatusBatch(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.Services == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "store not configured"})
 	}

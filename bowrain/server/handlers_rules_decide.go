@@ -885,23 +885,16 @@ func (s *Server) HandleContextQueue(c *echo.Context) error {
 	ctx := c.Request().Context()
 	wsID, _ := c.Get("workspace_id").(string)
 	userID, _ := c.Get("user_id").(string)
-	projects, err := s.ContentStore.ListWorkspaceProjects(ctx, wsID)
+	listed, err := s.ContentStore.ListWorkspaceProjects(ctx, wsID)
 	if err != nil {
 		return serverErr(c, err)
 	}
+	projects, err := s.projectsInView(c, listed)
+	if err != nil {
+		return err
+	}
 	out := contextQueue{Projects: []contextQueueProject{}}
 	for _, p := range projects {
-		if p == nil {
-			continue
-		}
-		may, err := s.canViewProject(c, p.ID)
-		if err != nil {
-			_ = permissionsUnavailable(c, err)
-			return nil
-		}
-		if !may {
-			continue
-		}
 		row := contextQueueProject{ProjectID: p.ID, ProjectName: p.Name}
 		raw, kerr := cos.ContextKey(ctx, p.ID)
 		if kerr != nil {
@@ -931,6 +924,26 @@ func (s *Server) HandleContextQueue(c *echo.Context) error {
 		out.Projects = append(out.Projects, row)
 	}
 	return c.JSON(http.StatusOK, out)
+}
+
+// projectsInView are the projects of a list whose content the caller may view.
+// A read that spans the workspace's projects goes through it, and answers for
+// these and no other. It answers a read that failed itself, with a 503.
+func (s *Server) projectsInView(c *echo.Context, projects []*platstore.Project) ([]*platstore.Project, error) {
+	out := make([]*platstore.Project, 0, len(projects))
+	for _, p := range projects {
+		if p == nil {
+			continue
+		}
+		may, err := s.canViewProject(c, p.ID)
+		if err != nil {
+			return nil, permissionsUnavailable(c, err)
+		}
+		if may {
+			out = append(out, p)
+		}
+	}
+	return out, nil
 }
 
 // canViewProject reports whether the caller may view a project's content,

@@ -42,6 +42,9 @@ import (
 // view because that is the shape existing clients (the Wails desktop, the Go
 // editor client) already read.
 func (s *Server) HandleGetEditorProject(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
 	}
@@ -316,16 +319,21 @@ func (s *Server) HandleRestoreStream(c *echo.Context) error {
 	return c.NoContent(http.StatusNoContent)
 }
 
-// HandleListArchivedProjects lists archived projects in a workspace (the "recycle bin").
+// HandleListArchivedProjects lists archived projects in a workspace (the "recycle bin"),
+// of those whose content the caller may view.
 func (s *Server) HandleListArchivedProjects(c *echo.Context) error {
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "store not configured"})
 	}
 
 	wsID, _ := c.Get("workspace_id").(string)
-	projects, err := s.ContentStore.ListArchivedProjects(c.Request().Context(), wsID)
+	archived, err := s.ContentStore.ListArchivedProjects(c.Request().Context(), wsID)
 	if err != nil {
 		return serverErr(c, err)
+	}
+	projects, err := s.projectsInView(c, archived)
+	if err != nil {
+		return err
 	}
 
 	return c.JSON(http.StatusOK, projects)
@@ -589,6 +597,9 @@ type BlockCountsResponse struct {
 //
 // GET /:ws/:id/blocks/:ref/counts?item=file.json&locale=fr
 func (s *Server) HandleGetBlockCounts(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
 	}
@@ -635,6 +646,9 @@ type ItemInfoResponse struct {
 //
 // GET /:ws/:id/items/:ref/one?item=path/to/file.json
 func (s *Server) HandleGetItem(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
 	}
@@ -850,6 +864,9 @@ func (s *Server) HandleTermEnforce(c *echo.Context) error {
 
 // HandleGetWordCount returns word and character counts for a file.
 func (s *Server) HandleGetWordCount(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
 	}
@@ -1594,6 +1611,9 @@ func (s *Server) HandleGetBlockHistory(c *echo.Context) error {
 // `ungrouped: true`, and the consumer names it. Rollups arrive ordered by
 // collection name, the ungrouped bucket last.
 func (s *Server) HandleGetTranslationDashboard(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
 	}

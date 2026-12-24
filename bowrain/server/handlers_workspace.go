@@ -448,8 +448,9 @@ func (s *Server) HandleRemoveMember(c *echo.Context) error {
 // and an empty items[]. The dashboard cards and stats bar render from the
 // aggregates, so the list never ships every file row of every project.
 // `?view=full` returns the embedded per-item array (block and word counts
-// per file) for callers that need it. A request with an API token lists only
-// the projects its scopes reach.
+// per file) for callers that need it. The list names the projects whose content
+// the caller may view, as their role, their project memberships and an API
+// token's scopes allow.
 func (s *Server) HandleListWorkspaceProjects(c *echo.Context) error {
 	if s.Services == nil {
 		return apiErr(c, http.StatusServiceUnavailable, "store not configured")
@@ -457,16 +458,16 @@ func (s *Server) HandleListWorkspaceProjects(c *echo.Context) error {
 	workspaceID, _ := c.Get("workspace_id").(string)
 	fullView := c.QueryParam("view") == "full"
 	ctx := c.Request().Context()
-	projects, err := s.Services.Project.ListWorkspaceProjects(ctx, workspaceID)
+	listed, err := s.Services.Project.ListWorkspaceProjects(ctx, workspaceID)
 	if err != nil {
 		return serverErr(c, err)
 	}
-	result := make([]*ProjectInfoResponse, 0)
-	scopes, _ := c.Get("api_token_scopes").(string)
+	projects, err := s.projectsInView(c, listed)
+	if err != nil {
+		return err
+	}
+	result := make([]*ProjectInfoResponse, 0, len(projects))
 	for _, p := range projects {
-		if scopes != "" && !scopesReach(scopes, p.ID) {
-			continue
-		}
 		info := projectToInfoResponse(p)
 		if s.ContentStore != nil {
 			stream := streamParamWithProject(c, p)
@@ -490,13 +491,6 @@ func (s *Server) HandleListWorkspaceProjects(c *echo.Context) error {
 		result = append(result, info)
 	}
 	return c.JSON(http.StatusOK, result)
-}
-
-// scopesReach reports whether a token's scopes grant anything on a project.
-// Scopes that do not parse reach nothing.
-func scopesReach(scopes, projectID string) bool {
-	at, err := platauth.ParseScopesAt(scopes, projectID)
-	return err == nil && (at.IsFullAccess || at.Permissions != 0)
 }
 
 // ProjectRequest is the request body for creating a project in a workspace.

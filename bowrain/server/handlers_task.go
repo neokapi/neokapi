@@ -66,6 +66,9 @@ func taskQueryFromRequest(c *echo.Context, ws, assignee string) bstore.TaskQuery
 
 // HandleListTasks returns tasks for a workspace, optionally filtered.
 func (s *Server) HandleListTasks(c *echo.Context) error {
+	if err := s.requireLandingPermission(c, c.QueryParam("project_id"), platauth.PermViewContent); err != nil {
+		return err
+	}
 	// The same bstore.TaskResult the live path returns, so an unconfigured
 	// deployment answers the shape a client already parses — next_cursor
 	// omitted, not an empty string that reads as a cursor.
@@ -103,6 +106,9 @@ func (s *Server) HandleListTasks(c *echo.Context) error {
 // so they read this rather than tallying the rows in hand.
 // GET /api/v1/:ws/tasks/counts
 func (s *Server) HandleGetTaskCounts(c *echo.Context) error {
+	if err := s.requireLandingPermission(c, c.QueryParam("project_id"), platauth.PermViewContent); err != nil {
+		return err
+	}
 	empty := &bstore.TaskCounts{ByStatus: map[string]int{}}
 	if s.TaskStore == nil {
 		return c.JSON(http.StatusOK, empty)

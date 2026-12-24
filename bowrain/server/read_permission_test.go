@@ -1,0 +1,160 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	"github.com/neokapi/neokapi/bowrain/core/store"
+	bstore "github.com/neokapi/neokapi/bowrain/store"
+	bvoice "github.com/neokapi/neokapi/bowrain/voice"
+)
+
+// openReads are the reads that answer a member whatever permissions they hold,
+// with the reason. What each answers names nothing the member may not view. A
+// read of a project's or the workspace's content, settings or usage never
+// belongs here.
+var openReads = map[string]string{
+	"/api/v1/:ws/projects":          "lists the projects the caller may view",
+	"/api/v1/:ws/archived-projects": "lists the projects the caller may view",
+	"/api/v1/:ws/context/queue":     "counts in the projects the caller may view",
+	"/api/v1/:ws/loop-rollup":       "sums the projects the caller may view",
+	"/api/v1/:ws/voice/rollup":      "sums the projects the caller may view",
+
+	"/api/v1/:ws/:id/permissions":          "the caller's own permissions",
+	"/api/v1/:ws/tokens":                   "the caller's own API tokens",
+	"/api/v1/:ws/notifications":            "the caller's own notifications",
+	"/api/v1/:ws/notifications/ws":         "the caller's own notifications",
+	"/api/v1/:ws/notification-preferences": "the caller's own preferences",
+	"/api/v1/:ws/digest-settings":          "the caller's own preferences",
+
+	"/api/v1/projects/:id/ship.json": "public once the project publishes it, and not found until then",
+}
+
+// TestReads_AskForAPermission asks every GET route of a workspace and of a
+// project twice: as a member who holds no permission, and with an owner's API
+// token that is bound to another project. Neither reads anything but what
+// openReads lists. A new route fails here until its handler asks for a
+// permission.
+func TestReads_AskForAPermission(t *testing.T) {
+	pw := newPolicyWorkspace(t)
+	db := pw.srv.ContentStore.(*bstore.PostgresStore).DB()
+	pw.srv.TaskStore = bstore.NewTaskStore(db.DB)
+	pw.srv.AutomationRunStore = bstore.NewAutomationRunStore(db.DB)
+	project, other := pw.newProject(t), pw.newProject(t)
+	task := &bstore.Task{WorkspaceID: pw.wsID, ProjectID: project, Type: "review", Title: "Review the guide"}
+	require.NoError(t, pw.srv.TaskStore.Create(t.Context(), task))
+
+	nobody := pw.byRole[platauth.RoleMember]
+	require.NoError(t, pw.srv.AuthStore.SetWorkspaceRoleOverride(t.Context(), pw.wsID, platauth.RoleMember, 0))
+	bound := pw.mintToken(t, "bound", `["project:`+other+`:*"]`)
+
+	routed := map[string]bool{}
+	for _, r := range pw.srv.GetEcho().Router().Routes() {
+		ofProject := strings.HasPrefix(r.Path, "/api/v1/projects/:id/")
+		if r.Method != http.MethodGet || (!ofProject && !strings.HasPrefix(r.Path, "/api/v1/:ws")) {
+			continue
+		}
+		routed[r.Path] = true
+		path := strings.NewReplacer(
+			":ws", pw.slug, ":id", project, ":ref", "main", ":stream", "main", ":taskId", task.ID,
+		).Replace(r.Path) + "?locale=nb&item=guide.md&ids=c1"
+		t.Run(r.Path, func(t *testing.T) {
+			asNobody, asBound := pw.read(t, path, nobody), pw.read(t, path, bound)
+			if why, open := openReads[r.Path]; open {
+				assert.NotEqual(t, http.StatusForbidden, asNobody.Code, "listed as open: %s", why)
+				assert.NotContains(t, asNobody.Body.String(), project)
+				assert.NotContains(t, asBound.Body.String(), project)
+				return
+			}
+			assert.Equal(t, http.StatusForbidden, asNobody.Code, asNobody.Body.String())
+			// To a bound token another project does not exist.
+			assert.Contains(t, []int{http.StatusForbidden, http.StatusNotFound}, asBound.Code, asBound.Body.String())
+		})
+	}
+	require.NotEmpty(t, routed)
+	for path := range openReads {
+		assert.True(t, routed[path], "openReads lists %s, which the server no longer routes", path)
+	}
+}
+
+// A read that spans the workspace's projects answers for the ones whose
+// content the caller may view: here one, by a membership of that project.
+func TestReads_WorkspaceListsNameTheProjectsInView(t *testing.T) {
+	pw := newPolicyWorkspace(t)
+	mine, theirs := pw.newProject(t), pw.newProject(t)
+	member := pw.byRole[platauth.RoleMember]
+	require.NoError(t, pw.srv.AuthStore.SetWorkspaceRoleOverride(t.Context(), pw.wsID, platauth.RoleMember, 0))
+	rec := pw.do(t, http.MethodPost, "/api/v1/"+pw.slug+"/"+mine+"/members", pw.byRole[platauth.RoleOwner],
+		`{"user_id":"user-member","role_id":"`+pw.roleID(t, "observer")+`"}`)
+	require.Less(t, rec.Code, 300, rec.Body.String())
+
+	vs, err := bvoice.NewPostgresVoiceStore(pw.srv.ContentStore.(*bstore.PostgresStore).DB())
+	require.NoError(t, err)
+	pw.srv.VoiceStore = vs
+	for _, id := range []string{mine, theirs} {
+		pw.srv.dashboardCache.Store(dashboardCacheKey(pw.wsID, id, "main"), &dashboardCacheEntry{
+			stats: &store.TranslationDashboardStats{}, expiresAt: time.Now().Add(time.Minute),
+		})
+	}
+
+	projects := func(path string) string {
+		rec := pw.read(t, "/api/v1/"+pw.slug+path, member)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		return rec.Body.String()
+	}
+	for _, path := range []string{"/projects", "/context/queue", "/voice/rollup", "/loop-rollup"} {
+		assert.Contains(t, projects(path), mine, path)
+		assert.NotContains(t, projects(path), theirs, path)
+	}
+
+	for _, id := range []string{mine, theirs} {
+		rec := pw.do(t, http.MethodDelete, "/api/v1/"+pw.slug+"/"+id, pw.byRole[platauth.RoleOwner], "")
+		require.Less(t, rec.Code, 300, rec.Body.String())
+	}
+	assert.Contains(t, projects("/archived-projects"), mine)
+	assert.NotContains(t, projects("/archived-projects"), theirs)
+}
+
+func (pw *policyWorkspace) newProject(t *testing.T) string {
+	t.Helper()
+	rec := pw.do(t, http.MethodPost, "/api/v1/"+pw.slug+"/projects", pw.byRole[platauth.RoleOwner], policyProjectBody)
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	var p struct{ ID string }
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &p))
+	return p.ID
+}
+
+func (pw *policyWorkspace) roleID(t *testing.T, name string) string {
+	t.Helper()
+	roles, err := pw.srv.AuthStore.ListRoleTemplates(t.Context(), pw.wsID)
+	require.NoError(t, err)
+	for _, r := range roles {
+		if r.Name == name {
+			return r.ID
+		}
+	}
+	t.Fatalf("no role %q", name)
+	return ""
+}
+
+// read makes a GET request and leaves after five seconds, since a stream of
+// events answers until its reader does.
+func (pw *policyWorkspace) read(t *testing.T, path, bearer string) *httptest.ResponseRecorder {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	req := httptest.NewRequestWithContext(ctx, http.MethodGet, path, nil)
+	req.Header.Set("Authorization", "Bearer "+bearer)
+	rec := httptest.NewRecorder()
+	pw.srv.GetEcho().ServeHTTP(rec, req)
+	return rec
+}

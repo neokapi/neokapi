@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/labstack/echo/v5"
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/voicewrite"
 	"github.com/neokapi/neokapi/core/model"
@@ -98,6 +99,9 @@ type CreateFromStarterRequest struct {
 
 // HandleListVoiceProfiles lists all voice profiles in a workspace.
 func (s *Server) HandleListVoiceProfiles(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.VoiceStore == nil {
 		return apiErr(c, http.StatusServiceUnavailable, "voice not configured")
 	}
@@ -418,6 +422,9 @@ func profileInRequestWorkspace(c *echo.Context, profile *coreprofile.VoiceProfil
 
 // HandleGetVoiceProfile returns a single voice profile by ID.
 func (s *Server) HandleGetVoiceProfile(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.VoiceStore == nil {
 		return apiErr(c, http.StatusServiceUnavailable, "voice not configured")
 	}
@@ -584,6 +591,9 @@ func (s *Server) HandleCheckVoice(c *echo.Context) error {
 
 // HandleListStarterPacks lists available starter pack templates.
 func (s *Server) HandleListStarterPacks(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	names, err := packs.List()
 	if err != nil {
 		return serverErr(c, err)
@@ -659,6 +669,9 @@ func (s *Server) HandleCreateFromStarter(c *echo.Context) error {
 
 // HandleGetVoiceScores returns voice compliance scores for a project.
 func (s *Server) HandleGetVoiceScores(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.VoiceStore == nil {
 		return apiErr(c, http.StatusServiceUnavailable, "voice not configured")
 	}
@@ -673,6 +686,9 @@ func (s *Server) HandleGetVoiceScores(c *echo.Context) error {
 
 // HandleGetVoiceScoresByLocale returns voice compliance scores filtered by locale.
 func (s *Server) HandleGetVoiceScoresByLocale(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.VoiceStore == nil {
 		return apiErr(c, http.StatusServiceUnavailable, "voice not configured")
 	}
@@ -688,6 +704,9 @@ func (s *Server) HandleGetVoiceScoresByLocale(c *echo.Context) error {
 
 // HandleGetVoiceTrends returns voice compliance score trends for a project.
 func (s *Server) HandleGetVoiceTrends(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.VoiceStore == nil {
 		return apiErr(c, http.StatusServiceUnavailable, "voice not configured")
 	}

@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/labstack/echo/v5"
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/core/store"
 )
 
@@ -32,6 +33,9 @@ type ProjectRef struct {
 // (Bowrain AD-011). Use ?include_archived=true to include archived streams and
 // ?kind=<kind> to filter tags by kind.
 func (s *Server) HandleListProjectRefs(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "store not configured"})
 	}

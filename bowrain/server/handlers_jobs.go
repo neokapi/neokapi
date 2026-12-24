@@ -302,6 +302,9 @@ func publicJob(j *jobs.TranslationJob) *jobs.TranslationJob {
 // HandleGetAIUsage returns the AI usage summary for a workspace.
 // GET /api/v1/:ws/ai-usage
 func (s *Server) HandleGetAIUsage(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermManageProject); err != nil {
+		return err
+	}
 	if s.QuotaStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "quota tracking not configured"})
 	}

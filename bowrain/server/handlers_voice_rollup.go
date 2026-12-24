@@ -53,13 +53,12 @@ type VoiceRollupResponse struct {
 }
 
 // HandleGetVoiceRollup returns the workspace-wide voice compliance rollup:
-// for every project in the workspace, its effective bound profile, latest
+// for every project of the workspace in view, its effective bound profile, latest
 // overall score, per-dimension scores, score-trend direction, drift flag, and
 // last-scored timestamp — aggregated from stored scores, never recomputed. The
 // projects are ordered by name and paginated (?limit,?offset). Drift-window
 // settings come from the shared drift query params (?recent_days,?min_score,
-// ?drop_points,?days). Gated only by workspace membership, matching the existing
-// per-project brand reads.
+// ?drop_points,?days). It answers for the projects the caller may view.
 func (s *Server) HandleGetVoiceRollup(c *echo.Context) error {
 	if s.VoiceStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "voice not configured"})
@@ -80,12 +79,9 @@ func (s *Server) HandleGetVoiceRollup(c *echo.Context) error {
 
 	// Order by name so the page is stable across requests (ID breaks ties for
 	// duplicate names).
-	wsProjects := make([]*store.Project, 0, len(listed))
-	for _, p := range listed {
-		if p == nil {
-			continue
-		}
-		wsProjects = append(wsProjects, p)
+	wsProjects, err := s.projectsInView(c, listed)
+	if err != nil {
+		return err
 	}
 	sort.SliceStable(wsProjects, func(i, j int) bool {
 		if wsProjects[i].Name != wsProjects[j].Name {

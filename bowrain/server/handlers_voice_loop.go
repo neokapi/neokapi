@@ -36,6 +36,9 @@ const (
 // still needing a human (pending/approved) are returned; ?all=true includes the
 // full history.
 func (s *Server) HandleListCandidates(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.VoiceStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "voice not configured"})
 	}
@@ -241,6 +244,9 @@ func driftConfigFromQuery(c *echo.Context) (coreprofile.DriftConfig, int) {
 // for a project, the recent vs. baseline average and whether compliance has
 // drifted. Safe/read-only: it never fires an alert (use drift-check for that).
 func (s *Server) HandleGetVoiceDrift(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.VoiceStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "voice not configured"})
 	}
