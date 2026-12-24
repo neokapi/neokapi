@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { fn } from "storybook/test";
 import type { Decorator } from "@storybook/react";
-import { ExperimentDetailView } from "./ExperimentDetailView";
+import { ChangeDetailView } from "./ChangeDetailView";
 import { voiceHubOverrides } from "../../stories/voiceHubFixtures";
 import { createProvidersDecorator } from "../../stories/decorators";
 import type { ChangeSetDetail, ChangeSetImpact, ChangeSetOp } from "../../types/brand-graph";
@@ -185,16 +185,7 @@ const base: ChangeSetDetail = {
   solo_review: false,
   ops,
   reviews: [],
-  pilots: [
-    {
-      workspace_id: "ws-1",
-      changeset_id: "cs-1",
-      project_id: "p-web",
-      stream: "main",
-      created_by: "sam",
-      created_at: now,
-    },
-  ],
+  pilots: [],
 };
 
 function user(id: string): User {
@@ -216,20 +207,20 @@ const pad: Decorator = (Story) => (
   </div>
 );
 
-const meta: Meta<typeof ExperimentDetailView> = {
-  title: "Context/Experiments/ExperimentDetailView",
-  component: ExperimentDetailView,
+const meta: Meta<typeof ChangeDetailView> = {
+  title: "Context/Changes/ChangeDetailView",
+  component: ChangeDetailView,
   tags: ["autodocs"],
   parameters: { layout: "fullscreen" },
   args: { changesetId: "cs-1", onBack: fn() },
 };
 
 export default meta;
-type Story = StoryObj<typeof ExperimentDetailView>;
+type Story = StoryObj<typeof ChangeDetailView>;
 
 /** A draft: ops are editable, the blast radius is measured, ready to submit. */
 export const Draft: Story = {
-  decorators: [decoratorFor({ ...base, status: "draft", reviews: [], pilots: [] }), pad],
+  decorators: [decoratorFor({ ...base, status: "draft", reviews: [] }), pad],
 };
 
 /** In review, awaiting a verdict from someone other than the author. */
@@ -271,7 +262,6 @@ export const Merged: Story = {
       status: "merged",
       merged_at: now,
       merged_by: "alex",
-      pilots: [],
       reviews: [
         {
           workspace_id: "ws-1",

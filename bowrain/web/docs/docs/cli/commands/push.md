@@ -308,7 +308,7 @@ Push to Bowrain Server to:
 
 - **Share your work** with your team, and let the server catch the project up
 - **Send terms edits**: ordinary edits apply directly; governed edits are sent
-  as a [change-set](/server/context#experiments-change-sets-and-pilots)
+  as a [change-set](/server/context#changes)
   proposal
 - **Send the voice profile** the recipe binds
 - **Integrate with CI/CD** pipelines, where `kapi up` is usually the better

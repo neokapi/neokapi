@@ -806,12 +806,6 @@ export interface ReviewRequest {
   comment?: string;
 }
 
-/** Body of POST /changesets/:id/pilots (server StartPilotRequest). */
-export interface StartPilotRequest {
-  project_id: string;
-  stream: string;
-}
-
 /** Query params for GET /concepts. */
 export interface ListConceptsParams {
   q?: string;

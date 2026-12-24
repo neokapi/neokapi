@@ -8,7 +8,7 @@ import { useContextProfile } from "./useContextProfiles";
 import type { ContextProfile, ContextProfileVoice } from "../../types/context-profiles";
 import {
   BookOpen,
-  FlaskConical,
+  GitPullRequest,
   Folder,
   Layers,
   Palette,
@@ -194,7 +194,7 @@ export function ProfileDetailView({
         </Section>
 
         <Section
-          icon={<FlaskConical />}
+          icon={<GitPullRequest />}
           title="Changes"
           action={
             <Button variant="ghost" size="sm" onClick={onOpenChanges}>

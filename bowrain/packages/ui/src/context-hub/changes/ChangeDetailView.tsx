@@ -1,55 +1,40 @@
-// The detail page for a single change-set (AD-021): a PR-like
-// header with its lifecycle, the ordered operations as a human-readable diff,
-// the measured blast radius as the hero, reviews (separation-of-duties aware),
-// pilots, and the merge / abandon controls. Governed changes can only merge with
-// a second person's approval; the merge confirmation re-shows the blast radius
-// and surfaces stale-draft conflicts clearly.
+// Where a change-set is decided (AD-021): its lifecycle, the measured blast
+// radius, the ordered operations as a readable diff, and the reviews, which
+// enforce separation of duties. A governed change merges only with a second
+// person's approval, and the merge confirmation shows the blast radius again
+// and names the operations that conflict.
 import { useState } from "react";
-import {
-  Badge,
-  Button,
-  Card,
-  CardContent,
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  Skeleton,
-} from "@neokapi/ui-primitives";
-import { ArrowLeft, Lock, GitMerge, GitPullRequest, Plus, Network } from "../../components/icons";
+import { Badge, Button, Card, CardContent, Skeleton } from "@neokapi/ui-primitives";
+import { ArrowLeft, Lock, GitMerge, GitPullRequest, Network } from "../../components/icons";
 import type { ChangeSetDetail } from "../../types/brand-graph";
 import { TERMINAL_CHANGESET_STATUSES } from "../../types/brand-graph";
 import {
   useChangeset,
   useChangesetBlastRadius,
+  useMeasureChangesetBlastRadius,
   useSubmitChangeset,
   useAbandonChangeset,
   useRemoveChangesetOp,
 } from "../../hooks/useChangesetsApi";
 import { useUserDisplayNames } from "../../hooks/useMembersApi";
+import { ErrorNotice } from "../../errors";
 import { ContextHub } from "../shell/ContextHub";
 import { ChangeSetStatusBadge, EmptyState, formatRelative } from "../shell/atoms";
 import { OpsDiff } from "./OpsDiff";
-import { OpBuilder } from "./OpBuilder";
 import { BlastRadiusPanel } from "./BlastRadiusPanel";
 import { ReachPanel } from "./ReachPanel";
 import { ReviewsPanel } from "./ReviewsPanel";
-import { PilotsPanel } from "./PilotsPanel";
 import { MergeConfirmDialog } from "./MergeConfirmDialog";
 import { governedOpCount } from "./ops";
 
-export interface ExperimentDetailViewProps {
+export interface ChangeDetailViewProps {
   changesetId: string;
   onBack: () => void;
   /** Navigate to another change-set — the superseded banner links its successor. */
   onOpenChangeset?: (id: string) => void;
 }
 
-export function ExperimentDetailView({
-  changesetId,
-  onBack,
-  onOpenChangeset,
-}: ExperimentDetailViewProps) {
+export function ChangeDetailView({ changesetId, onBack, onOpenChangeset }: ChangeDetailViewProps) {
   const { data: cs, isLoading } = useChangeset(changesetId);
   const { nameOf } = useUserDisplayNames();
 
@@ -128,9 +113,8 @@ export function ExperimentDetailView({
             <BlastRadiusSection changesetId={changesetId} />
             <OpsSection changeset={cs} />
           </div>
-          <div className="space-y-6">
+          <div>
             <ReviewsPanel changeset={cs} />
-            <PilotsPanel changeset={cs} />
           </div>
         </div>
       </div>
@@ -194,7 +178,7 @@ function lifecycleHint(cs: ChangeSetDetail): string {
   switch (cs.status) {
     case "draft":
       return cs.ops.length === 0
-        ? "Add operations to this draft, then submit it for review."
+        ? "This draft holds no operations, so there is nothing to review."
         : "Ready to submit for review.";
     case "in_review":
       return "Awaiting approval from someone other than the author.";
@@ -213,12 +197,31 @@ function lifecycleHint(cs: ChangeSetDetail): string {
 
 function BlastRadiusSection({ changesetId }: { changesetId: string }) {
   const { data, isLoading, error, refetch } = useChangesetBlastRadius(changesetId);
+  const measure = useMeasureChangesetBlastRadius(changesetId);
   return (
     <section className="space-y-3">
       <div className="flex items-center gap-2">
         <Network className="size-4 text-muted-foreground" />
         <h2 className="text-sm font-medium">Blast radius</h2>
+        {data?.stored && data.affected_blocks > 0 && (
+          <Button
+            size="sm"
+            variant="outline"
+            className="ml-auto"
+            onClick={() => measure.mutate()}
+            disabled={measure.isPending}
+          >
+            {measure.isPending ? "Measuring…" : "Show affected text"}
+          </Button>
+        )}
       </div>
+      {measure.error ? (
+        <ErrorNotice
+          variant="inline"
+          error={measure.error}
+          title="The blast radius was not measured"
+        />
+      ) : null}
       <BlastRadiusPanel
         impact={data}
         isLoading={isLoading}
@@ -235,54 +238,18 @@ function BlastRadiusSection({ changesetId }: { changesetId: string }) {
 function OpsSection({ changeset }: { changeset: ChangeSetDetail }) {
   const remove = useRemoveChangesetOp(changeset.id);
   const editable = changeset.status === "draft";
-  const [addOpen, setAddOpen] = useState(false);
 
   return (
     <Card>
       <CardContent className="space-y-3 p-4">
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm font-medium">Operations</h3>
-          {editable && (
-            <Button size="sm" variant="outline" onClick={() => setAddOpen(true)}>
-              <Plus />
-              Add operation
-            </Button>
-          )}
-        </div>
+        <h3 className="text-sm font-medium">Operations</h3>
         <OpsDiff
           ops={changeset.ops}
           editable={editable}
           onRemove={(seq) => remove.mutate(seq)}
           removingSeq={remove.isPending ? (remove.variables ?? null) : null}
         />
-        <AddOpDialog changesetId={changeset.id} open={addOpen} onOpenChange={setAddOpen} />
       </CardContent>
     </Card>
-  );
-}
-
-function AddOpDialog({
-  changesetId,
-  open,
-  onOpenChange,
-}: {
-  changesetId: string;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Add an operation</DialogTitle>
-        </DialogHeader>
-        <OpBuilder changesetId={changesetId} />
-        <div className="flex justify-end">
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>
-            Done
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
   );
 }

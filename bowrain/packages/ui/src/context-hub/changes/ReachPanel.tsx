@@ -117,8 +117,7 @@ export function ReachPanel({ impact, className }: ReachPanelProps) {
 
         {stored ? (
           <p className="text-[11px] text-muted-foreground">
-            Measured when this change-set was submitted. Re-measure for the locales behind these
-            numbers.
+            Measured when this change-set was submitted.
           </p>
         ) : (
           !splitCoversAffected(impact) && (

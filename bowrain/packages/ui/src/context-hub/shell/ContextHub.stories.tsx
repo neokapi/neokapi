@@ -57,12 +57,9 @@ export const WithAtoms: Story = {
 
 export const Empty: Story = {
   args: {
-    title: "Experiments",
+    title: "Changes",
     children: (
-      <EmptyState
-        title="No experiments yet"
-        description="Start a change-set to propose a governed change."
-      />
+      <EmptyState title="No changes yet" description="A governed edit waits here for a decision." />
     ),
   },
 };

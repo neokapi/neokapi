@@ -1,6 +1,6 @@
 // Reviews panel (AD-021): the approve / reject decision on a governed
 // change-set, with separation of duties made visible — the author cannot
-// approve their own experiment, so we disable approval and say why. Past
+// approve their own change, so we disable approval and say why. Past
 // verdicts render as a small thread.
 //
 // One workspace is exempt: the one with nobody else in it. There the server
@@ -105,14 +105,14 @@ export function ReviewsPanel({ changeset }: ReviewsPanelProps) {
             {blocked && (
               <p className="flex items-start gap-1.5 rounded-md bg-muted/40 px-2.5 py-2 text-xs text-muted-foreground">
                 <Shield className="mt-0.5 size-3.5 shrink-0" />
-                You authored this experiment. Approval must come from someone else (separation of
+                You authored this change. Approval must come from someone else (separation of
                 duties).
               </p>
             )}
             {soloReview && (
               <p className="flex items-start gap-1.5 rounded-md bg-warning/10 px-2.5 py-2 text-xs text-muted-foreground">
                 <Shield className="mt-0.5 size-3.5 shrink-0 text-warning-ink" />
-                You authored this experiment and are the workspace&rsquo;s only reviewer, so you may
+                You authored this change and are the workspace&rsquo;s only reviewer, so you may
                 decide it yourself. The verdict will be recorded as reviewed by its author. Invite a
                 second reviewer and this stops being possible.
               </p>
@@ -139,7 +139,7 @@ export function ReviewsPanel({ changeset }: ReviewsPanelProps) {
                 variant="outline"
                 onClick={() => submit("reject")}
                 disabled={busy || blocked}
-                title={blocked ? "You cannot reject your own experiment" : undefined}
+                title={blocked ? "You cannot reject your own change" : undefined}
                 className={cn(blocked && "cursor-not-allowed")}
               >
                 <X />
@@ -149,7 +149,7 @@ export function ReviewsPanel({ changeset }: ReviewsPanelProps) {
                 size="sm"
                 onClick={() => submit("approve")}
                 disabled={busy || blocked}
-                title={blocked ? "You cannot approve your own experiment" : undefined}
+                title={blocked ? "You cannot approve your own change" : undefined}
                 className={cn(blocked && "cursor-not-allowed")}
               >
                 <Check />

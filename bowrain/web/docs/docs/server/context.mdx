@@ -1,8 +1,8 @@
 ---
 title: Context
 sidebar_label: Context
-description: Manage workspace profiles, concepts, terms and voice rules. Review proposed changes, preview their effects on content and pilot them on selected streams.
-keywords: [context graph, voice profile, concepts, terms, relations, markets, change-sets, blast radius, pilots, governance, custodians, observations, bowrain]
+description: Manage workspace profiles, concepts, terms and voice rules. Review proposed changes and see their effects on content.
+keywords: [context graph, voice profile, concepts, terms, relations, markets, change-sets, blast radius, governance, custodians, observations, bowrain]
 ---
 
 import { ThemedVideo } from "@neokapi/docs-shared";
@@ -130,7 +130,7 @@ of relation, the concept at its other end, and an arrow for its direction.
 Selecting the other concept opens it. **Relate**, in the pane's toolbar, adds a
 relation to another concept, and the cross on a line removes one. An ordinary
 relation applies directly; a succession (`replaced_by`) relation is a governed
-edit that goes through a [change-set](#experiments-change-sets-and-pilots)
+edit that goes through a [change-set](#changes)
 before it is applied.
 
 Every relation can have a **validity**: a time window, plus tags such as a
@@ -187,40 +187,36 @@ Every promoted rule references the concept it applies to. See
 [Voice and corrections](/server/context-voice) for candidate review,
 blast-radius previews and progressive autonomy.
 
-## Experiments: change-sets and pilots {#experiments-change-sets-and-pilots}
+## Changes {#changes}
 
-The hub's **Experiments** section stores consequential changes as reviewable
-drafts.
+A **change-set** is a named proposal that holds one or more edits to concepts,
+terms and relations. The live graph changes only when the change-set merges.
+**Changes** lists the workspace's change-sets by status.
 
-A **change-set** is a named draft of edits to the graph and to the vocabulary:
-create or update concepts, add or remove terms, change a term's status, add or
-remove relations, add or remove concept-backed voice rules. Operations collect
-in the draft, and the live graph changes only when the change-set merges. You
-can evaluate a draft in two ways before approval:
+A change-set reaches the list in one of these ways:
 
-- **Blast-radius preview.** At any point, Bowrain evaluates
-  the draft against stored content across the workspace and reports which blocks,
-  in which projects, collections, streams, and locales, would be newly flagged or
-  resolved, with a source word count as a proxy for re-translation effort and a
-  sample of affected blocks to inspect. The preview leaves stored content
-  unchanged.
-- **Pilots on selected streams.** Select a project and a content
-  [stream](/server/workspaces) to pilot a change-set before merging. You can
-  pilot the same draft in several projects. Stopping one pilot preserves the
-  others, even when their streams share a name. Voice checks use
-  the pilot's candidate profile on its stream. The trial report compares
-  proposed term changes without applying them to ordinary term checks, which
-  continue to use workspace terms. Merging applies the operations and
-  removes the pilot overrides. Abandoning removes the overrides without applying
-  the draft.
+- **From Concepts.** When an edit needs review, the page shows it and offers
+  **Send for review**.
+- **From a review session.** Marking a source term as preferred or forbidden
+  sends the new concept for review.
+- **From the CLI.** `kapi push` sends governed edits as a change-set and prints
+  its link.
+
+Open a change-set to decide it. The page shows:
+
+- **Blast radius.** How many stored blocks the change would newly flag or
+  resolve, by project, collection and language, with a source word count.
+- **Operations.** Each edit in the change-set. While it is a draft, you can
+  remove an operation.
+- **Reviews.** Who approved or rejected it, and the actions open to you: submit,
+  approve, reject, merge or abandon.
 
 ## Tiered governance {#tiered-governance}
 
 In **Concepts**, ordinary edits such as a definition or a change from
-proposed to approved apply directly. Use **Changes** to make a term
-preferred or forbidden, lift a ban or remove a preferred or forbidden term.
-Changing do-not-translate, adding a replacement relation or deleting a
-concept also needs review.
+proposed to approved apply directly. Making a term preferred or forbidden,
+lifting a ban or removing a preferred or forbidden term needs review. So does
+changing do-not-translate, adding a replacement relation or deleting a concept.
 
 Suppose you propose removing a German translation. A reviewer bans it
 while your proposal is open. The merge stops because the status has
@@ -241,11 +237,11 @@ yourself.
     { label: "Workspace graph", sub: "system of record" },
   ]}
   messages={[
-    { from: 0, to: 0, label: "open change-set, add governed op" },
-    { from: 0, to: 0, label: "preview blast radius", detail: "nothing persisted" },
-    { from: 0, to: 1, label: "submit for review" },
+    { from: 0, to: 0, label: "make a governed edit" },
+    { from: 0, to: 1, label: "send for review" },
+    { from: 1, to: 1, label: "read the blast radius", detail: "nothing changes yet" },
     { from: 1, to: 1, label: "approve", detail: "reviewer ≠ author" },
-    { from: 1, to: 2, label: "merge", detail: "ops applied, pilots retired" },
+    { from: 1, to: 2, label: "merge", detail: "operations applied" },
   ]}
   caption="A governed change is reviewed by someone other than its author before it is applied to the graph."
 />
@@ -260,8 +256,7 @@ reviewer can. The diagram shows the reviewed path.
   nodes={[
     {
       label: "Draft",
-      sub: "accumulate ops",
-      loop: ["preview blast radius", "pilot on a stream"],
+      sub: "holds the edits",
     },
     { label: "In review", sub: "submitted", edge: "submit" },
     {
@@ -269,7 +264,7 @@ reviewer can. The diagram shows the reviewed path.
       sub: "≥1 approval, approver ≠ author",
       edge: "approve",
     },
-    { label: "Merged", sub: "ops applied, pilots retired", edge: "merge" },
+    { label: "Merged", sub: "operations applied", edge: "merge" },
   ]}
   skips={[{ from: 0, to: 3, label: "ordinary merge" }]}
   caption="A governed change-set moves draft → in review → approved → merged; an ordinary one merges straight from draft. Merge re-validates each op against the current revision, so conflicting edits are rejected."
@@ -278,7 +273,7 @@ reviewer can. The diagram shows the reviewed path.
 ## The dashboard and the decision inbox {#the-dashboard-and-the-decision-inbox}
 
 The **Dashboard** opens on the workspace's counts: projects, concepts,
-suggested rules, what needs you, active experiments and voice profiles.
+suggested rules, what needs you, open changes and voice profiles.
 **What's new** sits below them and lists the items that need a decision first. A
 change-set in review or approved shows who proposed it, how long it has been open
 and the blast radius stored when it was submitted. Its button opens the
@@ -304,9 +299,9 @@ change-set opens it, and the toggles in the header narrow the record to changes,
 concepts, evidence or comments.
 
 The record covers concepts created and updated, statuses changed, relations
-gained and lost, observations and comments added, change-sets submitted,
-approved, merged, and abandoned, and pilots started and stopped. It is the
-workspace-wide counterpart to a single concept's story.
+gained and lost, observations and comments added, and change-sets submitted,
+approved, merged and abandoned. It is the workspace-wide counterpart to a single
+concept's story.
 
 ## The hub in the desktop app, CI and assistants {#the-hub-in-the-desktop-app-ci-and-assistants}
 

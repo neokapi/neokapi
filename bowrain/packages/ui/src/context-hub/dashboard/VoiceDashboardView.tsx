@@ -35,8 +35,8 @@ import { WhatsNew } from "./WhatsNew";
 import { suggestionTotals, whatsNewRows, type ProfileCandidates } from "./newsRows";
 
 export interface VoiceDashboardViewProps {
-  onOpenExperiment?: (changesetId: string) => void;
-  onViewExperiments?: () => void;
+  onOpenChangeset?: (changesetId: string) => void;
+  onViewChanges?: () => void;
   onViewConcepts?: () => void;
   onViewVoice?: () => void;
   onOpenConcept?: (conceptId: string) => void;
@@ -51,8 +51,8 @@ export interface VoiceDashboardViewProps {
 }
 
 export function VoiceDashboardView({
-  onOpenExperiment,
-  onViewExperiments,
+  onOpenChangeset,
+  onViewChanges,
   onViewConcepts,
   onViewVoice,
   onOpenConcept,
@@ -124,15 +124,15 @@ export function VoiceDashboardView({
       ),
     },
     {
-      id: "experiments",
+      id: "changes",
       value: activeCount,
       label: t(
-        "{count, plural, one {active experiment} other {active experiments}}",
+        "{count, plural, one {open change} other {open changes}}",
         "a count on the dashboard",
         { count: activeCount },
       ),
       tone: "muted",
-      onClick: onViewExperiments,
+      onClick: onViewChanges,
     },
     {
       id: "voice-profiles",
@@ -176,7 +176,7 @@ export function VoiceDashboardView({
           rows={rows}
           loading={csLoading || candidates.loading}
           nameOf={nameOf}
-          onOpenChangeset={onOpenExperiment}
+          onOpenChangeset={onOpenChangeset}
           onOpenReview={onOpenReview}
           keyboard={keyboard}
         />

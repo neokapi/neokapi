@@ -209,8 +209,6 @@ import type {
   ConceptStatusCounts,
   LocaleCoverageReport,
   MergeResult,
-  Pilot,
-  StartPilotRequest,
 } from "../types/brand-graph";
 import type { ContextProfilesResponse } from "../types/context-profiles";
 import type { ChangeResult, ContentChangeSet } from "@neokapi/editor";
@@ -1733,7 +1731,7 @@ export interface ApiAdapter {
   /** Deletes a market at the revision the caller read; the server refuses a stale one. */
   deleteMarket(workspaceSlug: string, marketId: string, baseRevision: string): Promise<void>;
 
-  // Brand knowledge graph: Change-sets / experiments (AD-021)
+  // Brand knowledge graph: Change-sets (AD-021)
   /** Change-set headers, each carrying `ops_count`. */
   listChangesets(workspaceSlug: string, status?: ChangeSetStatus): Promise<ChangeSet[]>;
   /** The workspace's change-sets bucketed by lifecycle status. */
@@ -1777,18 +1775,9 @@ export interface ApiAdapter {
    * when it runs out.
    */
   refreshChangesetBlastRadius(workspaceSlug: string, changesetId: string): Promise<ChangeSetImpact>;
-  addPilot(workspaceSlug: string, changesetId: string, req: StartPilotRequest): Promise<Pilot>;
-  removePilot(
-    workspaceSlug: string,
-    changesetId: string,
-    projectId: string,
-    stream: string,
-  ): Promise<void>;
   /**
    * The findings diff for one stream: what the check matchers raise under the
-   * live graph and under the graph the draft would produce. No pilot need
-   * exist: a reviewer may ask what a draft would do to a stream before binding
-   * it to one.
+   * live graph and under the graph the change-set would produce.
    */
   trialFindings(
     workspaceSlug: string,

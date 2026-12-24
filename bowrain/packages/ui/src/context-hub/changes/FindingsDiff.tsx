@@ -1,21 +1,20 @@
-// The trial: what the checks say on one stream, before and after.
+// What the checks say about one stream before and after a change-set.
 //
-// The blast radius counts and the reach panel prices; this one NAMES. For the
-// stream a pilot binds the draft to, it lists the findings the draft would raise
-// and the ones it would clear, each carrying the rule that fired and the text it
-// fired on — so a reviewer can see whether the draft says what they meant it to
-// say before it reaches the live graph.
+// The blast radius counts and the reach panel prices; this one names the
+// sentences. It lists the findings the change would raise and the ones it would
+// clear, each with the rule that fired and the text it fired on, so a reviewer
+// can see whether the change says what they meant before it merges.
 //
 // The panel states that the answer is computed: the terms are applied for this
 // report, because no check resolves terms per stream.
 import { One, Other, Plural } from "@neokapi/i18n-react/runtime";
-import { Badge, Button, Card, CardContent, Skeleton, cn } from "@neokapi/ui-primitives";
-import { AlertTriangle, CircleCheck, FlaskConical } from "../../components/icons";
+import { Badge, Card, CardContent, Skeleton, cn } from "@neokapi/ui-primitives";
+import { AlertTriangle, CircleCheck } from "../../components/icons";
 import { ErrorNotice } from "../../errors";
 import type { TrialFinding, TrialReport } from "../../types/brand-graph";
 import { useTrialFindings } from "../../hooks/useChangesetsApi";
 
-export interface TrialPanelProps {
+export interface FindingsDiffProps {
   changesetId: string;
   projectId: string;
   stream: string;
@@ -24,20 +23,20 @@ export interface TrialPanelProps {
   className?: string;
 }
 
-export function TrialPanel({
+export function FindingsDiff({
   changesetId,
   projectId,
   stream,
   projectName,
   className,
-}: TrialPanelProps) {
+}: FindingsDiffProps) {
   const { data, isLoading, error, refetch } = useTrialFindings(changesetId, projectId, stream);
 
   if (error) {
     return (
       <ErrorNotice
         error={error}
-        title="Couldn't run the trial"
+        title="Couldn't compare the findings"
         hint="The stream may be too large to scan in one request. Try again, or read the blast radius instead."
         variant="panel"
         onRetry={() => void refetch()}
@@ -67,20 +66,20 @@ export function TrialPanel({
 
         {data.changed_blocks === 0 ? (
           <p className="rounded-lg border border-dashed bg-muted/20 px-4 py-6 text-center text-sm text-muted-foreground">
-            Nothing changes on this stream. The draft matched none of its{" "}
+            Nothing changes on this stream. The change matched none of its{" "}
             {data.total_blocks.toLocaleString()} scanned rows.
           </p>
         ) : (
           <div className="grid gap-4 sm:grid-cols-2">
             <FindingList
               tone="raised"
-              title="The draft would raise"
+              title="The change would raise"
               shown={data.raised}
               total={data.raised_total}
             />
             <FindingList
               tone="cleared"
-              title="The draft would clear"
+              title="The change would clear"
               shown={data.cleared}
               total={data.cleared_total}
             />
@@ -96,10 +95,7 @@ export function TrialPanel({
 function Header({ report, projectName }: { report: TrialReport; projectName: string }) {
   return (
     <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-      <div className="flex items-center gap-1.5">
-        <FlaskConical className="size-4 text-muted-foreground" />
-        <h3 className="text-sm font-medium">Trial on {projectName}</h3>
-      </div>
+      <h3 className="text-sm font-medium">What changes in {projectName}</h3>
       <Badge variant="outline" className="font-mono text-[10px]">
         {report.stream}
       </Badge>
@@ -120,17 +116,14 @@ function Header({ report, projectName }: { report: TrialReport; projectName: str
 
 /**
  * How much of this answer is a resolution and how much is a computation. The
- * distinction decides what a reviewer may conclude from a quiet trial, so it is
+ * distinction decides what a reviewer may conclude from an empty diff, so it is
  * stated on the panel rather than left to the reader.
  */
 function Provenance({ report }: { report: TrialReport }) {
   return (
     <p className="text-[11px] leading-relaxed text-muted-foreground">
       {report.terms_computed && (
-        <>
-          Terms are computed for this report. Checks read terms without naming a stream, so a
-          draft&rsquo;s terms never govern a branch on their own.
-        </>
+        <>Terms are computed for this report. The checks use them once the change merges.</>
       )}
     </p>
   );
@@ -206,32 +199,5 @@ function FindingRow({ finding, tone }: { finding: TrialFinding; tone: "raised" |
         </Badge>
       </div>
     </li>
-  );
-}
-
-/**
- * The trial's entry point on a pilot row: a button that reveals the diff in
- * place. It is not fetched until asked for — a trial is a walk, and a detail
- * page that ran one per pilot on load would pay for answers nobody looked at.
- */
-export function TrialToggle({
-  open,
-  onToggle,
-  disabled,
-}: {
-  open: boolean;
-  onToggle: () => void;
-  disabled?: boolean;
-}) {
-  return (
-    <Button
-      size="sm"
-      variant={open ? "secondary" : "outline"}
-      className="h-7 px-2 text-[11px]"
-      onClick={onToggle}
-      disabled={disabled}
-    >
-      {open ? "Hide findings" : "Compare findings"}
-    </Button>
   );
 }

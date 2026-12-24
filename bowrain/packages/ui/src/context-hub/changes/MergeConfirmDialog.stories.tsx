@@ -4,6 +4,7 @@ import type { Decorator } from "@storybook/react";
 import { fn } from "storybook/test";
 import { Button } from "@neokapi/ui-primitives";
 import { MergeConfirmDialog } from "./MergeConfirmDialog";
+import { apiErrorFromResponse } from "../../errors/ApiError";
 import { voiceHubOverrides } from "../../stories/voiceHubFixtures";
 import { createProvidersDecorator } from "../../stories/decorators";
 import type { ChangeSetImpact, MergeResult } from "../../types/brand-graph";
@@ -32,7 +33,7 @@ function Harness() {
   const [open, setOpen] = useState(true);
   return (
     <div style={{ padding: 24 }}>
-      <Button onClick={() => setOpen(true)}>Merge experiment</Button>
+      <Button onClick={() => setOpen(true)}>Merge</Button>
       <MergeConfirmDialog
         open={open}
         onOpenChange={setOpen}
@@ -45,7 +46,7 @@ function Harness() {
 }
 
 const meta: Meta<typeof MergeConfirmDialog> = {
-  title: "Context/Experiments/MergeConfirmDialog",
+  title: "Context/Changes/MergeConfirmDialog",
   component: MergeConfirmDialog,
   parameters: { layout: "centered" },
 };
@@ -72,7 +73,7 @@ export const Default: Story = {
   ],
 };
 
-/** A stale-draft conflict (409) is surfaced clearly with re-base guidance. */
+/** A stale-draft conflict (409) is listed operation by operation. */
 export const Conflict: Story = {
   render: () => <Harness />,
   decorators: [
@@ -80,8 +81,9 @@ export const Conflict: Story = {
       ...voiceHubOverrides,
       getChangesetBlastRadius: async () => impact,
       mergeChangeset: async () => {
-        throw new Error(
-          `409: ${JSON.stringify({
+        throw apiErrorFromResponse(
+          409,
+          JSON.stringify({
             error: "change-set has stale-draft conflicts",
             conflicts: [
               {
@@ -90,7 +92,7 @@ export const Conflict: Story = {
                 reason: "op authored against revision 4 but concept is at revision 5",
               },
             ],
-          })}`,
+          }),
         );
       },
     }) as Decorator,

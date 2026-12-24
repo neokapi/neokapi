@@ -41,7 +41,7 @@ const pad: Decorator = (Story) => (
 );
 
 const meta: Meta<typeof ReviewsPanel> = {
-  title: "Context/Experiments/ReviewsPanel",
+  title: "Context/Changes/ReviewsPanel",
   component: ReviewsPanel,
   tags: ["autodocs"],
 };
@@ -77,7 +77,7 @@ export const AsAuthorOfAnOperation: Story = {
   decorators: [withUser("alex"), pad],
 };
 
-/** The author cannot approve their own experiment (separation of duties). */
+/** The author cannot approve their own change (separation of duties). */
 export const AsAuthor: Story = {
   args: { changeset },
   decorators: [withUser("sam"), pad],

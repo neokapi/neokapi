@@ -1,9 +1,9 @@
 import { useEffect } from "react";
 import { useNavigate, useParams, useRouteContext } from "@tanstack/react-router";
-import { ExperimentsView } from "@neokapi/ui";
+import { ChangesView } from "@neokapi/ui";
 import type { WorkspaceRouteContext } from "..";
 
-export function ExperimentsRoute() {
+export function ChangesRoute() {
   const navigate = useNavigate();
   const { workspace } = useParams({ strict: false });
   const { activeWorkspace } = useRouteContext({ strict: false }) as WorkspaceRouteContext;
@@ -15,8 +15,8 @@ export function ExperimentsRoute() {
   }, [activeWorkspace]);
 
   return (
-    <ExperimentsView
-      onOpenExperiment={(id) =>
+    <ChangesView
+      onOpenChangeset={(id) =>
         void navigate({
           to: "/$workspace/context/changes/$id",
           params: { workspace: workspace ?? "", id },

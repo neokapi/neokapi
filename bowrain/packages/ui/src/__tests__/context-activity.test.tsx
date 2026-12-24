@@ -45,7 +45,7 @@ vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 5, 13, 12, 0, 0) });
 const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
 
 // Newest first, as the server returns the feed: Sam comments, Alex approves a
-// change and moves a term ten minutes apart, and Sam opened an experiment the
+// change and moves a term ten minutes apart, and Sam opened a change the
 // day before.
 const activities: ActivityInfo[] = [
   {
@@ -89,7 +89,7 @@ const activities: ActivityInfo[] = [
     type: "changeset.created",
     entity_type: "changeset",
     entity_id: "cs-2",
-    summary: "opened an experiment",
+    summary: "opened a change",
     created_at: minutesAgo(26 * 60),
   },
 ];
@@ -215,9 +215,9 @@ describe("ActivityView", () => {
   it("opens what an operation is about", async () => {
     const user = userEvent.setup();
     const onOpenConcept = vi.fn();
-    const onOpenExperiment = vi.fn();
+    const onOpenChangeset = vi.fn();
     renderView(
-      <ActivityView onOpenConcept={onOpenConcept} onOpenExperiment={onOpenExperiment} />,
+      <ActivityView onOpenConcept={onOpenConcept} onOpenChangeset={onOpenChangeset} />,
       mockAdapter(),
     );
 
@@ -229,7 +229,7 @@ describe("ActivityView", () => {
       return el as HTMLElement;
     });
     await user.click(within(operations).getByText("Prefer ‘Paiement’ for fr-FR"));
-    expect(onOpenExperiment).toHaveBeenCalledWith("cs-1");
+    expect(onOpenChangeset).toHaveBeenCalledWith("cs-1");
     await user.click(within(operations).getByText("Cart"));
     expect(onOpenConcept).toHaveBeenCalledWith("c-basket");
   });

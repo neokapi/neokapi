@@ -154,10 +154,9 @@ How an edit applies depends on whether it is governed:
 - **Governed edits**, such as marking a term `preferred`, setting or
   clearing `forbidden`, changing a concept's do-not-translate flag,
   recording a `replaced_by` relation, or deleting a concept, are bundled into a
-  reviewable [change-set](/server/context#experiments-change-sets-and-pilots)
-  that shows which content the change would affect. When the server
-  rejects a governed edit, the page offers to open **Changes**, where the edit
-  goes into a change-set.
+  reviewable [change-set](/server/context#changes)
+  that shows which content the change would affect. The page offers
+  **Send for review**, which creates the change-set and submits it.
 
 A concept created with its do-not-translate flag set is governed too. Promoting
 an entity marked do-not-translate, approving a context-scan term marked that
@@ -225,7 +224,7 @@ and `kapi pull` in another project does not bring it.
 ## Deleting concepts {#deleting-concepts}
 
 Deleting a concept is a governed action. The delete goes into a
-[change-set](/server/context#experiments-change-sets-and-pilots), and the
+[change-set](/server/context#changes), and the
 concept is removed when that change-set is approved and merged. A concept that
 other content references is therefore always reviewed before it goes.
 

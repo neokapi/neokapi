@@ -136,7 +136,7 @@ kapi check --ship --json
 start of each CI job keeps the gate in step with the governed terms. A change
 to a preferred or forbidden term is a
 [governed edit](/server/context#tiered-governance) that goes through a
-[change-set](/server/context#experiments-change-sets-and-pilots). Once it
+[change-set](/server/context#changes). Once it
 merges, the next CI run pulls it and gates against it.
 
 ## Related {#related}

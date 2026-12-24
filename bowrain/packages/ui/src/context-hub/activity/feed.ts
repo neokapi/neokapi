@@ -6,10 +6,10 @@
 // sessions by day. Kept React-free so each step is unit-tested directly.
 import type { ActivityInfo, ConceptInfo } from "../../types/api";
 
-export type ActivityCategory = "experiment" | "concept" | "observation" | "comment";
+export type ActivityCategory = "change" | "concept" | "observation" | "comment";
 
 export const ACTIVITY_CATEGORIES: ActivityCategory[] = [
-  "experiment",
+  "change",
   "concept",
   "observation",
   "comment",
@@ -18,12 +18,12 @@ export const ACTIVITY_CATEGORIES: ActivityCategory[] = [
 /**
  * The activity type families each category covers. `?types=` matches a prefix
  * server-side, so a category is expressed as prefixes rather than as a list of
- * types — a family gains a member without this map changing. An experiment
+ * types — a family gains a member without this map changing. A change
  * spans three families: the change-set's own lifecycle, the review verdicts on
- * it, and the pilots run from it.
+ * it, and the pilots the API can run from it.
  */
 export const CATEGORY_TYPE_PREFIXES: Record<ActivityCategory, string[]> = {
-  experiment: ["changeset.", "review.", "pilot."],
+  change: ["changeset.", "review.", "pilot."],
   concept: ["concept."],
   observation: ["observation."],
   comment: ["comment."],
