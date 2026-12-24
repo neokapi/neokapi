@@ -92,7 +92,8 @@ type ContextObject struct {
 // ObjectVersion tells one copy of a context object from another of the same
 // name. A name a project holds is never replaced. A transaction that is rolled
 // back leaves the name free, though, and what is stored under it next can hold
-// other bytes or name another pusher.
+// other bytes or name another pusher. The same bytes from the same pusher are
+// another version too, because the log is ordered by when each was stored.
 type ObjectVersion struct {
 	SHA256 string
 	// PushedAt is when the server stored the object, in nanoseconds.

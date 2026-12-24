@@ -37,6 +37,13 @@ type gitHost struct {
 	sent map[string]bool
 }
 
+// changeToken gives the host another token, and forgets the ones it was sent.
+func (h *gitHost) changeToken(token string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.token, h.sent = token, map[string]bool{}
+}
+
 func (h *gitHost) tokens() []string {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -103,12 +110,13 @@ exec "`+real+`" "$@"
 		}
 		srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			_, token, ok := r.BasicAuth()
+			h.mu.Lock()
 			if ok {
-				h.mu.Lock()
 				h.sent[token] = true
-				h.mu.Unlock()
 			}
-			if token != h.token {
+			admitted := token == h.token
+			h.mu.Unlock()
+			if !admitted {
 				w.Header().Set("WWW-Authenticate", `Basic realm="git"`)
 				w.WriteHeader(http.StatusUnauthorized)
 				return
@@ -256,8 +264,7 @@ func TestForgeConnector_ChangedSettingsKeepNoCheckoutAndNoToken(t *testing.T) {
 	assert.Equal(t, []string{hosts[1].token}, hosts[1].tokens())
 
 	was := hosts[0].token
-	hosts[0].token = "a-new-token"
-	hosts[0].sent = map[string]bool{}
+	hosts[0].changeToken("a-new-token")
 	require.Equal(t, "Words of one", words(t, forgeAt(t, "ws", hosts[0])), "another token")
 	assert.Equal(t, []string{"a-new-token"}, hosts[0].tokens())
 	assert.NotContains(t, gitRun(t, forgeAt(t, "ws", hosts[0]).git.localPath, "config", "--list"), was, "no token is stored in the checkout")
