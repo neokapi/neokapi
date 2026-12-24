@@ -118,7 +118,8 @@ words alone.
 The words of an address are content. The web application sends them in the body
 of a request and never in an address, because servers, analytics and error reports
 record addresses. `data-sensitive` on the view marks the text that a session
-recording masks.
+recording masks. The shared dialog, sheet, popover, tooltip, menu and select
+carry the mark themselves, because the browser draws them outside the view.
 
 ## Change an answer {#change-an-answer}
 

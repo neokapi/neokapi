@@ -85,6 +85,8 @@ export function SelectionToolbarPlugin({ sourceSpans, usedSpans }: SelectionTool
 
   return createPortal(
     <div
+      // Drawn outside the page, which marks its own content for a session recording.
+      data-sensitive=""
       ref={toolbarRef}
       className="fixed z-50 -translate-x-1/2 -translate-y-full animate-in fade-in-0 zoom-in-95 duration-100"
       style={{ top: position.top, left: position.left }}

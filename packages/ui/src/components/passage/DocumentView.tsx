@@ -190,7 +190,6 @@ function PanelButton({
         className="max-h-[80dvh] rounded-t-xl p-4"
         aria-describedby={undefined}
         data-slot="document-panel"
-        data-sensitive=""
       >
         <SheetTitle>{label}</SheetTitle>
         <div className="min-h-0 overflow-y-auto">{render(() => setOpen(false), at)}</div>

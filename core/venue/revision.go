@@ -56,7 +56,7 @@ func RejectsWording(d UnitDecision, k model.EditionKey, runs []model.Run) bool {
 	return d.ReviewState == ReviewStateRejected && d.Revision == model.RunsRevision(k, runs)
 }
 
-// RecordHash is the transfer hash of b:its content and context hashes, the
+// RecordHash is the transfer hash of b: its content and context hashes, the
 // revision of its source under the project's source language and whether it is
 // translatable, folded by model.ComputeRecordHash. A push sends a block whose record hash the venue
 // does not hold, so a change to an inline code alone is transferred as a
