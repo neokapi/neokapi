@@ -220,7 +220,8 @@ Select **Edit governance** under **People** in **Settings**:
   follows the same rule. A term or rule you wrote yourself needs another
   person.
 - **Teams**: group members so they can be granted project roles in bulk.
-- **Deny rules**: negative permissions that always override grants. A rule
+- **Deny rules**: negative permissions that always override grants. A rule binds
+  the people it names, and not the people they add to the workspace. A rule
   targets a user, a workspace role, or a team, and removes specific permissions
   from them, in one project or in the whole workspace. An owner or admin makes a
   rule for people whose role they could change, and removes one when the people it

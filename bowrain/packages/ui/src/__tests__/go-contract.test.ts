@@ -178,6 +178,7 @@ const GO = {
   handlersBilling: "bowrain/server/handlers_billing.go",
   handlersCheck: "bowrain/server/handlers_check.go",
   finding: "core/check/finding.go",
+  permission: "bowrain/core/auth/permission.go",
   handlersConcepts: "bowrain/server/handlers_concepts.go",
 } as const;
 
@@ -206,6 +207,7 @@ const src = {
   handlersBilling: readRepoFile(GO.handlersBilling),
   handlersCheck: readRepoFile(GO.handlersCheck),
   finding: readRepoFile(GO.finding),
+  permission: readRepoFile(GO.permission),
   handlersConcepts: readRepoFile(GO.handlersConcepts),
   api: readRepoFile(TS.api),
   voiceGraph: readRepoFile(TS.voiceGraph),
@@ -467,6 +469,33 @@ describe("CheckIssueResponse mirrors the TS finding type", () => {
       },
       { path: TS.api, members: tsInterfaceFields(src.api, "CheckIssue") },
     );
+  });
+});
+
+describe("PermissionName mirrors the names of the permissions", () => {
+  // The server refuses a name it does not know, and the role dialog ticks a box
+  // by the name the server answers with.
+  const go = {
+    path: GO.permission,
+    members: new Set(
+      [...blockAfter(src.permission, "var permNames = ").matchAll(/"([^"]+)"/g)].map((m) => m[1]),
+    ),
+  };
+
+  it("knows every permission, and offers each in the role dialog", () => {
+    expect(go.members.size).toBeGreaterThan(0);
+    expectSameMembers("PermissionName", go, {
+      path: TS.api,
+      members: tsUnionMembers(src.api, "PermissionName"),
+    });
+    expectSameMembers("ALL_PERMISSIONS", go, {
+      path: TS.api,
+      members: new Set(
+        [
+          ...blockAfter(src.api, "export const ALL_PERMISSIONS", "[", "]").matchAll(/"([^"]+)"/g),
+        ].map((m) => m[1]),
+      ),
+    });
   });
 });
 

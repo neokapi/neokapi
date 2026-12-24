@@ -255,3 +255,30 @@ func TestUpdateRoleTemplate_InTurn(t *testing.T) {
 	_, err = s.UpdateRoleTemplate(ctx, "ws-1", "none", func(*platauth.RoleTemplate, []string) error { return nil })
 	require.ErrorIs(t, err, sql.ErrNoRows)
 }
+
+// Roles, rules and overrides hold their permissions as bits, so a row written
+// under a spelling that was retired since loads as before.
+func TestStoredPermissions_OutliveTheirNames(t *testing.T) {
+	s, _ := memberStore(t)
+	ctx := t.Context()
+	const memoryBit = 1 << 5 // manage_tm until it became manage_memory
+	for _, insert := range []string{
+		`INSERT INTO role_templates (id, workspace_id, name, permissions) VALUES ('old', 'ws-1', 'old', $1)`,
+		`INSERT INTO deny_rules (id, workspace_id, subject_type, subject_id, denied_perms) VALUES ('old', 'ws-1', 'user', 'sam', $1)`,
+		`INSERT INTO workspace_role_overrides (workspace_id, role, permissions) VALUES ('ws-1', 'viewer', $1)`,
+	} {
+		_, err := s.db.ExecContext(ctx, insert, memoryBit)
+		require.NoError(t, err)
+	}
+	rt, err := s.GetRoleTemplate(ctx, "ws-1", "old")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"manage_memory"}, rt.Permissions.Strings())
+	rules, err := s.ListDenyRules(ctx, "ws-1")
+	require.NoError(t, err)
+	require.Len(t, rules, 1)
+	assert.Equal(t, platauth.PermManageMemory, rules[0].DeniedPerms)
+	override, ok, err := s.GetWorkspaceRoleOverride(ctx, "ws-1", platauth.RoleViewer)
+	require.NoError(t, err)
+	assert.True(t, ok)
+	assert.Equal(t, platauth.PermManageMemory, override)
+}

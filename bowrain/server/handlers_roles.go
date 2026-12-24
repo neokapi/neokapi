@@ -55,6 +55,17 @@ func (s *Server) HandleListRoleTemplates(c *echo.Context) error {
 	return c.JSON(http.StatusOK, result)
 }
 
+// permissionsNamed reads the permissions a request names. A name that is none is
+// a 400 that says which, and it returns errAnswered.
+func permissionsNamed(c *echo.Context, names []string) (platauth.Permission, error) {
+	perms, err := platauth.ParsePermissions(names)
+	if err != nil {
+		_ = c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+		return 0, errAnswered
+	}
+	return perms, nil
+}
+
 // HandleCreateRoleTemplate creates a custom role template. Admin/owner only.
 func (s *Server) HandleCreateRoleTemplate(c *echo.Context) error {
 	if err := s.requireRole(c, platauth.RoleAdmin, platauth.RoleOwner); err != nil {
@@ -73,7 +84,10 @@ func (s *Server) HandleCreateRoleTemplate(c *echo.Context) error {
 	}
 
 	workspaceID, _ := c.Get("workspace_id").(string)
-	perms := platauth.ParsePermissions(req.Permissions)
+	perms, err := permissionsNamed(c, req.Permissions)
+	if err != nil {
+		return err
+	}
 	if err := s.requireGrantWithinCaller(c, "", platauth.ResolvedPermission{Permissions: perms}); err != nil {
 		return err
 	}
@@ -97,7 +111,7 @@ func (s *Server) HandleCreateRoleTemplate(c *echo.Context) error {
 		Data:         map[string]string{"name": rt.Name},
 		After:        map[string]string{"permissions": rt.Permissions.String()},
 	})
-	err := s.AuthStore.CreateRoleTemplate(ctx, rt)
+	err = s.AuthStore.CreateRoleTemplate(ctx, rt)
 	audit.done(err)
 	if err != nil {
 		return serverErr(c, err)
@@ -122,6 +136,10 @@ func (s *Server) HandleUpdateRoleTemplate(c *echo.Context) error {
 	workspaceID, _ := c.Get("workspace_id").(string)
 	roleID := c.Param("rid")
 
+	perms, err := permissionsNamed(c, req.Permissions)
+	if err != nil {
+		return err
+	}
 	reach, err := s.callerGrantsIn(c)
 	if err != nil {
 		return err
@@ -143,7 +161,7 @@ func (s *Server) HandleUpdateRoleTemplate(c *echo.Context) error {
 		rt.DisplayName = cmp.Or(req.DisplayName, rt.DisplayName)
 		rt.Description = cmp.Or(req.Description, rt.Description)
 		rt.Position = req.Position
-		if perms := platauth.ParsePermissions(req.Permissions); len(req.Permissions) > 0 && perms != rt.Permissions {
+		if len(req.Permissions) > 0 && perms != rt.Permissions {
 			if err := reach.judgeRole(rt.Permissions, perms, projects); err != nil {
 				return err
 			}

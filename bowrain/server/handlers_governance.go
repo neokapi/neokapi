@@ -408,12 +408,19 @@ func (s *Server) HandleCreateDenyRule(c *echo.Context) error {
 			return err
 		}
 	}
+	denies, err := permissionsNamed(c, req.Permissions)
+	if err != nil {
+		return err
+	}
+	if denies == 0 {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "permissions is required: name what the rule takes away"})
+	}
 	r := &platauth.DenyRule{
 		WorkspaceID: wsID,
 		SubjectType: st,
 		SubjectID:   req.SubjectID,
 		ProjectID:   req.ProjectID,
-		DeniedPerms: platauth.ParsePermissions(req.Permissions),
+		DeniedPerms: denies,
 		Reason:      req.Reason,
 	}
 	may, err := s.rolesWithinCaller(c)
@@ -547,7 +554,10 @@ func (s *Server) HandleSetRoleOverride(c *echo.Context) error {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
 	}
 	wsID, _ := c.Get("workspace_id").(string)
-	perms := platauth.ParsePermissions(req.Permissions)
+	perms, err := permissionsNamed(c, req.Permissions)
+	if err != nil {
+		return err
+	}
 	builtIn := len(req.Permissions) == 0
 	if builtIn {
 		perms = platauth.DefaultPermissionsForRole(role).Permissions
@@ -567,7 +577,6 @@ func (s *Server) HandleSetRoleOverride(c *echo.Context) error {
 	if role == platauth.RoleOwner && !perms.Has(platauth.PermManageMembers) {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "the owner's role keeps manage_members, so that somebody can always manage this workspace"})
 	}
-	var err error
 	if builtIn {
 		err = s.AuthStore.ClearWorkspaceRoleOverride(c.Request().Context(), wsID, role)
 	} else {

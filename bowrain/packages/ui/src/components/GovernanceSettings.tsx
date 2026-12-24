@@ -270,7 +270,7 @@ export function GovernanceSettings({ title }: GovernanceSettingsProps) {
                     className="max-w-[180px]"
                   />
                   <Input
-                    placeholder="permissions e.g. manage_tm,review"
+                    placeholder="permissions e.g. manage_memory,review"
                     aria-label="Denied permissions"
                     value={denyForm.permissions}
                     onChange={(e) => setDenyForm((f) => ({ ...f, permissions: e.target.value }))}
