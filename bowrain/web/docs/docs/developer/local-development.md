@@ -149,8 +149,8 @@ kapi state path
 Check that the recipe has a direct project URL and the terminal prints
 a claim link. Keep that link private. Anonymous creation needs no Keycloak
 login. The checkout can share context after you sign in to this server
-and [claim the project](/cli/commands/auth#auth-claim). To start with a
-workspace instead, [connect as a signed-in user](/server/connectors/kapi#setting-it-up).
+and [claim the project](/connect#without-an-account). To start with a
+workspace instead, [connect as a signed-in user](/connect#set-it-up).
 The custom Keycloak login theme is optional. Build it with `make keycloak-theme`.
 
 ## Pseudo locales {#pseudo-locales}

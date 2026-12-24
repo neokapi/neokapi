@@ -9,7 +9,7 @@ import { TaskBoard } from "../components/TaskBoard";
 import { TaskIndicator } from "../components/ActivityTaskIndicators";
 import { ConnectorsPanel } from "../components/ConnectorsPanel";
 import { AutomationHistory } from "../components/AutomationHistory";
-import { ExperimentsView } from "../context-hub/experiments/ExperimentsView";
+import { ChangesView } from "../context-hub/changes/ChangesView";
 import { sampleChangesets } from "../stories/voiceHubFixtures";
 import type { ApiAdapter } from "../api/adapter";
 import type {
@@ -291,10 +291,10 @@ describe("AutomationHistory pagination", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Experiments grouping
+// Changes grouping
 // ---------------------------------------------------------------------------
 
-describe("ExperimentsView group counts", () => {
+describe("ChangesView group counts", () => {
   it("reports each bucket's workspace total, not the filtered list's length", async () => {
     const adapter = mockAdapter({
       listConcepts: vi.fn().mockResolvedValue({ concepts: [], total_count: 0 }),
@@ -306,7 +306,7 @@ describe("ExperimentsView group counts", () => {
       listMembers: vi.fn().mockResolvedValue([]),
     });
 
-    renderWithProviders(<ExperimentsView onOpenExperiment={vi.fn()} />, adapter);
+    renderWithProviders(<ChangesView onOpenChangeset={vi.fn()} />, adapter);
 
     await waitFor(() => expect(screen.getByText("In review")).toBeInTheDocument());
     expect(screen.getByText("40")).toBeInTheDocument();

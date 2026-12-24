@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { PenLine } from "lucide-react";
 import { Button } from "@neokapi/ui-primitives";
-import { FilePreview as PreviewSheet } from "@neokapi/ui-primitives/preview";
+import { FilePreview as PreviewSheet, ownBytes } from "@neokapi/ui-primitives/preview";
 import type { ContentTree, ContentNode, PreviewHighlights } from "@neokapi/ui-primitives/preview";
 import { t } from "@neokapi/i18n-react/runtime";
 import { api } from "../hooks/useApi";
@@ -287,7 +287,7 @@ export function FilePreview({
         ) : undefined
       }
       viewer={{
-        resolveMediaUrl: (node) => mediaUrls[node.id] ?? node.media?.uri,
+        resolveMediaUrl: (node) => mediaUrls[node.id] ?? ownBytes(node.media?.uri),
         defaultSide: side,
         onSelectBlock: (id) => {
           if (tree) setPicked(unitKeyForBlock(tree, id) ?? id);

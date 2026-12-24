@@ -56,7 +56,7 @@ describe("buildNameResolver", () => {
 
   it("degrades to the raw id when a membership has no user (former member / system actor)", () => {
     // Regression: reading .name off an absent user threw during the resolver's
-    // useMemo and blanked the whole Experiments view.
+    // useMemo and blanked the whole Changes view.
     const orphan: Membership = { user_id: "u-9", workspace_id: "ws-1", role: "member" };
     const nameOf = buildNameResolver([orphan, member("u-1", { name: "Ada" })]);
     expect(nameOf("u-9")).toBe("u-9");

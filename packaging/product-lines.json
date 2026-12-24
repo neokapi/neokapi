@@ -1,0 +1,13 @@
+{
+  "neokapi": {
+    "line": "The open content engine for people and AI agents"
+  },
+  "kapi": {
+    "line": "neokapi on your machine",
+    "description": "A desktop app, a command line and tools for your AI agent."
+  },
+  "bowrain": {
+    "line": "Your content, in context.",
+    "description": "Every question, finding and translation, on the page it belongs to. Decide once, and your team and its agents work from it."
+  }
+}

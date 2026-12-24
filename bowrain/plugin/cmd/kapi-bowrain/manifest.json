@@ -2,7 +2,7 @@
   "manifest_version": "1",
   "plugin": "bowrain",
   "version": "0.0.0-dev",
-  "description": "Sync .kapi projects with Bowrain Server",
+  "description": "Bowrain for kapi: your content, in context. Connects a project to a Bowrain server.",
   "homepage": "https://bowrain.cloud",
   "author": "Neokapi <hello@neokapi.dev>",
   "license": "Apache-2.0",

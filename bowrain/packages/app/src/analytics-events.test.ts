@@ -6,7 +6,6 @@ describe("featureFromRoutePattern", () => {
     expect(featureFromRoutePattern("/$workspace")).toBe("dashboard");
     expect(featureFromRoutePattern("/$workspace/")).toBe("dashboard");
     expect(featureFromRoutePattern("/$workspace/memory")).toBe("memory");
-    expect(featureFromRoutePattern("/$workspace/locale-demand")).toBe("locale_demand");
     expect(featureFromRoutePattern("/$workspace/auditlog")).toBe("auditlog");
     expect(featureFromRoutePattern("/$workspace/activities")).toBe("activities");
     expect(featureFromRoutePattern("/$workspace/tasks")).toBe("tasks");

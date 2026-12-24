@@ -14,8 +14,8 @@ Bowrain runs as a **server** your team connects to. Use the hosted service at
 Most routes into a workspace need **nothing installed**: content in a content
 platform, a design tool, or a repository connects server-side; see
 [Connectors](/server/connectors). You install these pieces yourself:
-the desktop app, and the kapi CLI for the [developer
-route](/server/connectors/kapi).
+the desktop app, and the kapi CLI to
+[connect a repository](/connect).
 
 :::tip[Beta channel]
 The **beta channel** ships prereleases before the stable channel. The beta and stable
@@ -68,14 +68,13 @@ Verify a download against [`checksums.txt`](https://github.com/neokapi/neokapi/r
 The Bowrain mobile app is in beta on iOS. It signs in to Bowrain Cloud or to
 your own server. See [Review on your phone](/server/review-on-your-phone).
 
-## The kapi CLI (the developer route) {#the-kapi-cli-the-developer-route}
+## kapi, for a repository {#kapi-for-a-repository}
 
 To connect a local codebase, install the bowrain plugin for the
 [`kapi`](https://neokapi.github.io/kapi/get-started/installation)
 CLI; there is no separate `bowrain` binary. Once installed, run every bowrain
 command as `kapi <command>` (for example `kapi init`, `kapi push`, `kapi up`).
-This is the [kapi connector](/server/connectors/kapi), one of several ways to
-bring content into Bowrain.
+[Connect a repository](/connect) has the steps that follow.
 
 ### Homebrew (macOS/Linux) {#homebrew-macoslinux}
 
@@ -105,7 +104,7 @@ Plugin builds are attached to the same GitHub release and indexed in the plugin
 registry; kapi verifies their signatures on install. To pin a specific plugin
 version, in CI or to keep a project on a known build, install by version or
 pin it in the recipe's `plugins:` map (see
-[plugins](/cli/commands/plugins)):
+[`kapi plugin`](https://neokapi.github.io/reference/commands/plugin)):
 
 ```bash
 kapi plugin install bowrain@<version>
@@ -131,4 +130,4 @@ from source, and configuration. Keep the server, worker and web images on the
 - [Quick start](/quickstart): get content in, from your systems or from a codebase
 - [How content stays up to date](/server/staying-up-to-date): what runs on the server, and when
 - [Connectors](/server/connectors): sync a CMS, design tool, or git host
-- [Walkthrough](/walkthroughs/bowrain-getting-started): the kapi developer path
+- [Connect a repository](/connect): with kapi, or with the GitHub App

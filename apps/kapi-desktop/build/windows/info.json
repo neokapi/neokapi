@@ -6,10 +6,10 @@
     "0000": {
       "ProductVersion": "0.0.0-dev",
       "CompanyName": "neokapi",
-      "FileDescription": "Kapi — the context-aware content workbench",
+      "FileDescription": "Kapi: neokapi on your machine",
       "LegalCopyright": "© 2025-2026 neokapi",
       "ProductName": "Kapi",
-      "Comments": "Kapi — the context-aware content workbench"
+      "Comments": "Kapi: neokapi on your machine"
     }
   }
 }

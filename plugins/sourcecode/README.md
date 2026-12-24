@@ -9,7 +9,7 @@ languages listed in its manifest.
 These Homebrew cask expressions both contain string literals:
 
 ```ruby
-desc "Desktop workbench for a project's content context"
+desc "Desktop app for kapi: neokapi on your machine"
 zap trash: ["~/Library/Caches/Kapi", "~/.config/kapi-desktop"]
 ```
 

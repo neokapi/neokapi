@@ -1938,21 +1938,6 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
       branch: req.branch ?? "main",
     }),
 
-    // --- PostHog ------------------------------------------------------------
-    getPostHogConnector: async () => ({ configured: false }),
-    savePostHogConnector: async () => ({ configured: true }),
-    deletePostHogConnector: async () => {},
-    getPostHogDemand: async (_ws, _project, range) => ({
-      range,
-      generated_at: MOCK_NOW,
-      total_sessions: 0,
-      countries: null,
-      languages: null,
-      source: { kind: "posthog", host_label: "mock", posthog_project_id: "0" },
-      cached_at: MOCK_NOW,
-      cached: false,
-    }),
-
     // --- Context profiles ---------------------------------------------------
     listContextProfiles: async () => ({
       profiles: [],
@@ -2099,15 +2084,6 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
     abandonChangeset: async (_ws, changesetId) => mockChangeset(changesetId, "abandoned"),
     getChangesetBlastRadius: async () => mockImpact(),
     refreshChangesetBlastRadius: async () => mockImpact(),
-    addPilot: async (_ws, changesetId, req) => ({
-      workspace_id: "ws-1",
-      changeset_id: changesetId,
-      project_id: req.project_id,
-      stream: req.stream,
-      created_by: "storybook",
-      created_at: MOCK_NOW,
-    }),
-    removePilot: async () => {},
     trialFindings: async (_ws, changesetId, projectId, stream) => ({
       changeset_id: changesetId,
       project_id: projectId,

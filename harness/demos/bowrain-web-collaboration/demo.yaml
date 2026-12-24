@@ -1,7 +1,6 @@
 id: bowrain-web-collaboration
 title: A teammate's avatar arrives in under a second
 subtitle: Two people in one file, over one server, with no merge step.
-tagline: the server-side platform companion to kapi
 kind: use-case
 publishAs: bowrain-web-collaboration
 terminal: desktop

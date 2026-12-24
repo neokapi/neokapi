@@ -150,7 +150,7 @@ const meta: Meta<typeof ConceptsSection> = {
   component: ConceptsSection,
   tags: ["autodocs"],
   parameters: { layout: "fullscreen" },
-  args: { onSelect: fn(), onOpenChangeSet: fn(), onOpenExperiments: fn() },
+  args: { onSelect: fn(), onOpenChangeSet: fn() },
   decorators: [
     (Story) => (
       <div style={{ height: 680, padding: 16, display: "flex", flexDirection: "column" }}>

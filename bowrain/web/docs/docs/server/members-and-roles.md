@@ -64,7 +64,7 @@ Each new workspace is seeded with built-in templates:
 | **Project Admin** | Full control over the project. |
 | **Developer** | Manage files, run flows, manage connectors and automation, and contribute translations. |
 | **Translator** | Translate content, scoped to specific languages. |
-| **Reviewer** | Translate, review, and approve translations, scoped to specific languages or points. |
+| **Reviewer** | Translate, review, and approve translations, scoped to specific languages or parts of the content. |
 | **Observer** | Read-only access to project content. |
 
 Manage templates from **Workspace Settings > Roles**. You can adjust the
@@ -94,34 +94,30 @@ page, you assign a workspace member a **role template** and can limit it:
   Reviewer, a set of **languages** they are limited to. A reviewer scoped to
   `fr` sees and acts on French work only; leaving the list empty grants all
   languages.
-- **By point.** The `review`, `manage_voice` and `manage_terms` permissions
-  are bound to a point in the [context space](/getting-started/the-context-graph):
-  a region defined by axis values such as `brand=acme` or
-  `brand=acme,channel=support`. A person limited this way reviews, or writes
-  voice and terms, only for content at or under that point. The limit is stored
-  on their membership.
+- **By part of the content.** The `review`, `manage_voice` and `manage_terms`
+  permissions can be limited to
+  [a brand, a product or a channel](/getting-started/the-context-graph), written as
+  `brand=acme` or `brand=acme,channel=support`. The person then reviews, or changes
+  the voice and terms, only there. The limit is stored on their membership.
 
 One project can then have translators for different languages, a reviewer per
 market, a custodian per brand and a project admin, each with the access their
-job needs. A language is one more axis, so limiting by language and limiting by
-point work the same way.
+job needs.
 
-## Custodians and points {#custodians-and-points}
+## Custodians {#custodians-and-points}
 
-A **custodian** is a member who may write the voice profile and the terms for
-a region of the context space. The grant makes the custodian: giving someone
-`manage_voice` or `manage_terms` at a point makes them the custodian of that
-point. Custodians own rules and escalations. Contributors work the review
-queue, and contributors are not metered.
+A **custodian** is a member who may change the voice or the terms, for the whole
+workspace or for a part of the content. Giving someone `manage_voice` or
+`manage_terms` makes them one. Everyone else is a contributor, reviewers included,
+and contributors are not metered.
 
 - Custodian seats are the one thing a plan meters about people. A grant that
   would exceed the plan's allowance is rejected when it is made, with the count
   and the limit.
-- The workspace owner keeps an implicit, unbillable custodianship at the root
-  point, so an approval is always possible.
-- A point nobody holds is marked on its profile card in the
-  [Context hub](/server/context#profiles). Runs and builds continue at an
-  uncovered point.
+- The workspace owner is always a custodian, without a billed seat, so an approval
+  is always possible.
+- A part of the content that nobody looks after is marked on its card under
+  [Profiles](/server/context#profiles). Runs and builds continue there.
 - When a plan includes no custodian seats, existing custodian grants are
   suspended. They return with the next plan that has seats.
 
@@ -146,7 +142,7 @@ An API token can move content but cannot approve it. A `kapi push` made with an
 API token stores its content and records no approval, of a source or of a translation,
 whatever the token's scope. A person approves with their own sign-in, in the
 web app or by a push from their machine (see
-[Decisions the server accepts](/cli/commands/push#decisions-the-server-accepts)).
+[Which decisions count](/connect/push-and-pull#which-decisions-count)).
 
 A token works only in the workspace it was created in. In any other
 workspace, including one you belong to, requests made with it are answered as
@@ -156,7 +152,7 @@ reach several workspaces from one machine, create a token in each.
 The token value is shown once, at creation, so copy it then. Deleting a token
 revokes access at once for anything using it. From the command line,
 `kapi auth token create`, `list` and `delete` do the same (see
-[`kapi auth`](/cli/commands/auth)).
+[`kapi auth`](/connect/commands#auth)).
 
 ## Governance controls {#governance-controls}
 

@@ -5,14 +5,14 @@
     "url": "https://github.com/neokapi/neokapi"
   },
   "metadata": {
-    "description": "Content governance for AI coding assistants: the terms, voice and rules a project goes by, discovered from its own material and enforced on every edit.",
+    "description": "Plugins for neokapi, the open content engine for people and AI agents.",
     "version": "0.1.0"
   },
   "plugins": [
     {
       "name": "kapi",
       "source": "./plugins/kapi",
-      "description": "Discover a project's content context from what it already has, refresh it as a reviewable change-set, and check every edit against it — in any format, and in every language you publish. One kapi skill driving the local CLI; bowrain is one option for cloud governance."
+      "description": "neokapi on your machine, for your agent: the terms, voice and rules your project goes by, found in the files you already have and checked on every edit, in any format and every language you publish. One kapi skill drives the local command line. Bowrain shares the same context with a team."
     }
   ]
 }

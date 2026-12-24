@@ -1,7 +1,6 @@
 id: bowrain-cli-auth-and-workspaces
 title: Break the layout before a translator sees it
 subtitle: Pseudo-translate locally, then check where the content goes.
-tagline: the bowrain plugin handles the server; kapi handles the files.
 kind: use-case
 publishAs: bowrain-cli-auth-and-workspaces
 terminal: shell

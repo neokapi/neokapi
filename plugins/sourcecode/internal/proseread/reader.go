@@ -11,7 +11,7 @@
 // What it extracts is decided by the SYNTAX TREE, not by pattern matching over
 // bytes. That is the whole reason for a grammar: in
 //
-//	desc "Desktop workbench for a project's content context"
+//	desc "Desktop app for kapi: neokapi on your machine"
 //	zap trash: ["~/Library/Caches/Kapi"]
 //
 // both arguments are string literals, and only the first is prose. The tree

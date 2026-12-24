@@ -34,7 +34,7 @@ import {
   Layers,
   Compass,
   Network,
-  FlaskConical,
+  GitPullRequest,
   Activity,
   Rocket,
   Plug,
@@ -138,7 +138,6 @@ export interface AppSidebarProps<V extends string = string> {
   onCreateWorkspace?: () => void;
   activeView: V;
   onViewChange: (view: V) => void;
-  extraNavItems?: NavItem[];
   user: User | null;
   onSignOut?: () => void;
   collapsed: boolean;
@@ -263,18 +262,12 @@ export const subNavConfig = (): Record<string, SubNavItem[]> => ({
     { id: "concepts", label: t("Concepts"), icon: <Network /> },
     { id: "voice", label: t("Voice"), icon: <Palette /> },
     { id: "memory", label: t("Content memory"), icon: <Brain /> },
-    // "Changes", not "Experiments": these are change-sets with a reach preview
-    // and an optional pilot — the ONLY route a governed change can take, not
-    // optional exploration. Nav labels name destinations, so a noun.
-    { id: "changes", label: t("Changes"), icon: <FlaskConical /> },
+    // The change-sets a governed edit goes into, each decided on its own page.
+    { id: "changes", label: t("Changes"), icon: <GitPullRequest /> },
     { id: "activity", label: t("Activity"), icon: <Activity /> },
   ],
-  // What the graph tells you back. locale-demand moves in rather than leaving:
-  // demand by market is evidence for a coordinate decision, not a stray report.
-  insights: [
-    { id: "dashboard", label: t("Overview"), icon: <LayoutDashboard /> },
-    { id: "locale-demand", label: t("Locale demand"), icon: <Globe /> },
-  ],
+  // What the graph tells you back.
+  insights: [{ id: "dashboard", label: t("Overview"), icon: <LayoutDashboard /> }],
   settings: [
     { id: "general", label: t("General"), icon: <Settings /> },
     { id: "languages", label: t("Languages"), icon: <Globe /> },
@@ -307,15 +300,13 @@ export const subNavConfig = (): Record<string, SubNavItem[]> => ({
 function IconNav<V extends string>({
   activeView,
   onViewChange,
-  extraNavItems = [],
   sidebarContext,
 }: {
   activeView: V;
   onViewChange: (view: V) => void;
-  extraNavItems?: NavItem[];
   sidebarContext: SidebarContext;
 }) {
-  const mainItems = [...workspaceNavItems(), ...extraNavItems];
+  const mainItems = workspaceNavItems();
   // Inside a project, Projects is the section you are in — the rail says so
   // even though the URL is a project's, not the list's.
   const railView = sidebarContext.level === "project" ? "translate" : activeView;
@@ -372,7 +363,6 @@ function IconNav<V extends string>({
 function MobileNav<V extends string>({
   activeView,
   onViewChange,
-  extraNavItems = [],
   sidebarContext,
   activeSubNav,
   onSubNavChange,
@@ -380,14 +370,13 @@ function MobileNav<V extends string>({
 }: {
   activeView: V;
   onViewChange: (view: V) => void;
-  extraNavItems?: NavItem[];
   sidebarContext: SidebarContext;
   activeSubNav?: string;
   onSubNavChange?: (id: string) => void;
   subNavCounts?: Record<string, number>;
 }) {
   const { setOpenMobile } = useSidebar();
-  const mainItems = [...workspaceNavItems(), ...extraNavItems];
+  const mainItems = workspaceNavItems();
   const isProject = sidebarContext.level === "project";
   const projectCtx = isProject
     ? (sidebarContext as Extract<SidebarContext, { level: "project" }>)
@@ -534,7 +523,6 @@ export function AppSidebar<V extends string = string>({
   onCreateWorkspace,
   activeView,
   onViewChange,
-  extraNavItems = [],
   sidebarContext,
   activeSubNav,
   onSubNavChange,
@@ -572,7 +560,6 @@ export function AppSidebar<V extends string = string>({
           <MobileNav
             activeView={activeView}
             onViewChange={onViewChange}
-            extraNavItems={extraNavItems}
             sidebarContext={effectiveContext}
             activeSubNav={activeSubNav}
             onSubNavChange={onSubNavChange}
@@ -603,7 +590,6 @@ export function AppSidebar<V extends string = string>({
         <IconNav
           activeView={activeView}
           onViewChange={onViewChange}
-          extraNavItems={extraNavItems}
           sidebarContext={effectiveContext}
         />
       </SidebarContent>

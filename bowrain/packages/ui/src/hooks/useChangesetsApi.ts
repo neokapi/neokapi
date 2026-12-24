@@ -1,6 +1,6 @@
-// Change-set (experiment) hooks for the Brand knowledge graph (AD-021): the
-// draft → in_review → approved → merged lifecycle, its ordered ops, reviews,
-// pilots, and the blast-radius preview over stored content.
+// Change-set hooks for the context graph (AD-021): the draft → in_review →
+// approved → merged lifecycle, its ordered ops, reviews, and what a change-set
+// does to stored content.
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useApi } from "../context/ApiContext";
 import { useWorkspace } from "../context/WorkspaceContext";
@@ -8,10 +8,8 @@ import { invalidateConceptAggregates } from "./useConceptsApi";
 import type {
   ChangeSetStatus,
   CreateChangeSetRequest,
-  UpdateChangeSetRequest,
   AddChangeSetOpRequest,
   ReviewRequest,
-  StartPilotRequest,
 } from "../types/brand-graph";
 
 function useWs() {
@@ -58,27 +56,32 @@ export function useChangeset(changesetId: string) {
   });
 }
 
-export function useCreateChangeset() {
-  const { api, ws } = useWs();
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (req: CreateChangeSetRequest) => api.createChangeset(ws, req),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["changesets", ws] });
-      void qc.invalidateQueries({ queryKey: ["changeset-counts", ws] });
-    },
-  });
+/** A change to put before a reviewer: the change-set's name and the op it holds. */
+export interface ChangeProposal extends CreateChangeSetRequest {
+  op: AddChangeSetOpRequest;
 }
 
-export function usePatchChangeset(changesetId: string) {
+/**
+ * Open a change-set holding one op and submit it for review. When a step fails,
+ * the draft is abandoned, so no half-made change waits in the list.
+ */
+export function useProposeChange() {
   const { api, ws } = useWs();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (req: UpdateChangeSetRequest) => api.patchChangeset(ws, changesetId, req),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["changeset", ws, changesetId] });
+    mutationFn: async ({ op, ...request }: ChangeProposal) => {
+      const draft = await api.createChangeset(ws, request);
+      try {
+        await api.appendChangesetOp(ws, draft.id, op);
+        return await api.submitChangeset(ws, draft.id);
+      } catch (error) {
+        await api.abandonChangeset(ws, draft.id).catch(() => undefined);
+        throw error;
+      }
+    },
+    onSettled: () => {
       void qc.invalidateQueries({ queryKey: ["changesets", ws] });
-      void qc.invalidateQueries({ queryKey: ["changesetCounts", ws] });
+      void qc.invalidateQueries({ queryKey: ["changeset-counts", ws] });
     },
   });
 }
@@ -92,15 +95,6 @@ function invalidateAfterOpEdit(
 ) {
   void qc.invalidateQueries({ queryKey: ["changeset", ws, changesetId] });
   void qc.invalidateQueries({ queryKey: ["changeset-blast-radius", ws, changesetId] });
-}
-
-export function useAppendChangesetOp(changesetId: string) {
-  const { api, ws } = useWs();
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (req: AddChangeSetOpRequest) => api.appendChangesetOp(ws, changesetId, req),
-    onSuccess: () => invalidateAfterOpEdit(qc, ws, changesetId),
-  });
 }
 
 export function useRemoveChangesetOp(changesetId: string) {
@@ -176,7 +170,7 @@ export function useAbandonChangeset(changesetId: string) {
   });
 }
 
-// ── Blast radius + pilots ────────────────────────────────────────────────────
+// ── Impact ───────────────────────────────────────────────────────────────────
 
 export function useChangesetBlastRadius(changesetId: string, enabled = true) {
   const { api, ws } = useWs();
@@ -191,6 +185,20 @@ export function useChangesetBlastRadius(changesetId: string, enabled = true) {
     // resolving. One retry, then say so.
     retry: 1,
     refetchOnWindowFocus: false,
+  });
+}
+
+/**
+ * Measure the blast radius now. A submitted change-set answers from the summary
+ * stored with it, which holds the counts without the projects or the sentences;
+ * this walk returns both, in place of the summary.
+ */
+export function useMeasureChangesetBlastRadius(changesetId: string) {
+  const { api, ws } = useWs();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.refreshChangesetBlastRadius(ws, changesetId),
+    onSuccess: (impact) => qc.setQueryData(["changeset-blast-radius", ws, changesetId], impact),
   });
 }
 
@@ -214,30 +222,5 @@ export function useTrialFindings(
     staleTime: 30_000,
     retry: 1,
     refetchOnWindowFocus: false,
-  });
-}
-
-export function useAddPilot(changesetId: string) {
-  const { api, ws } = useWs();
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (req: StartPilotRequest) => api.addPilot(ws, changesetId, req),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["changeset", ws, changesetId] });
-      void qc.invalidateQueries({ queryKey: ["changeset-blast-radius", ws, changesetId] });
-    },
-  });
-}
-
-export function useRemovePilot(changesetId: string) {
-  const { api, ws } = useWs();
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (vars: { projectId: string; stream: string }) =>
-      api.removePilot(ws, changesetId, vars.projectId, vars.stream),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["changeset", ws, changesetId] });
-      void qc.invalidateQueries({ queryKey: ["changeset-blast-radius", ws, changesetId] });
-    },
   });
 }

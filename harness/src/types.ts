@@ -16,8 +16,6 @@ export interface DemoManifest {
   id: string;
   title: string;
   subtitle: string;
-  /** One-line value proposition shown on the title card. */
-  tagline?: string;
   /** Which kapi/skill aspects this demo exercises (listed in the docs). */
   aspects: string[];
   /**
@@ -363,7 +361,6 @@ export interface DemoCapture {
   id: string;
   title: string;
   subtitle: string;
-  tagline?: string;
   aspects: string[];
   prompt: string;
   /** "claude" (default), "shell" or "desktop": selects the scene renderer + card branding. */

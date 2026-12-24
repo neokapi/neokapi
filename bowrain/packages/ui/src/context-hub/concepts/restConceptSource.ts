@@ -4,7 +4,7 @@
 // and usage data.
 //
 // Ordinary edits apply directly. Governed edits refused with a 409 and change-set
-// hint become GovernedEditError, allowing the view to offer a change-set workflow.
+// hint become GovernedEditError, which carries the edit as a change to propose.
 // An optional onGovernedEdit callback receives the same refusal.
 
 import type {
@@ -28,6 +28,8 @@ import type {
   WhereUsed,
 } from "@neokapi/concept-ui";
 import type { ApiAdapter } from "../../api/adapter";
+import { GOVERNED_REFUSAL_ERROR, governedRefusal } from "../../errors/ApiError";
+import type { ChangeProposal } from "../../hooks/useChangesetsApi";
 import type { ConceptInfo, TermInfo, UpdateConceptRequest } from "../../types/api";
 import type {
   AddConceptRelationRequest,
@@ -47,8 +49,8 @@ import type {
 /**
  * Thrown by the edit methods when bowrain refuses a direct change because it is
  * governed and must travel through a reviewed change-set (the server answers the
- * direct path with a 409 + change-set hint). The consuming view catches this to
- * route the user to the Experiments section instead of failing silently.
+ * direct path with a 409 + change-set hint). The consuming view catches this and
+ * offers to send the change for review.
  */
 export class GovernedEditError extends Error {
   /** The concept the refused edit targeted. */
@@ -57,13 +59,22 @@ export class GovernedEditError extends Error {
   readonly detail?: string;
   /** The server's hint on how to proceed (open a change-set …), when present. */
   readonly hint?: string;
+  /** The refused edit as a change to propose, when it can be put as one. */
+  readonly proposal?: ChangeProposal;
 
-  constructor(args: { message: string; conceptId: string; detail?: string; hint?: string }) {
+  constructor(args: {
+    message: string;
+    conceptId: string;
+    detail?: string;
+    hint?: string;
+    proposal?: ChangeProposal;
+  }) {
     super(args.message);
     this.name = "GovernedEditError";
     this.conceptId = args.conceptId;
     this.detail = args.detail;
     this.hint = args.hint;
+    this.proposal = args.proposal;
     // Restore the prototype chain so `instanceof` holds after transpilation.
     Object.setPrototypeOf(this, GovernedEditError.prototype);
   }
@@ -75,47 +86,23 @@ export function isGovernedEditError(value: unknown): value is GovernedEditError 
 }
 
 /**
- * Recognise the server's governed-conflict response in a thrown adapter error
- * and translate it to a {@link GovernedEditError}; returns null for any other
- * error. Both transports embed the HTTP status and the server's governed-conflict
- * JSON body (conceptGovernedConflict → `{ error, detail, hint }`):
- *   • web RestApiAdapter — `"409: {…}"`
- *   • desktop REST proxy — `"POST …: server returned 409: {…}"`
+ * The refusal the server answers a governed edit with, as a
+ * {@link GovernedEditError}, or null for any other error. `proposal` is the
+ * refused edit as a change-set op, carried on the error.
  */
-export function asGovernedEditError(error: unknown, conceptId: string): GovernedEditError | null {
-  const message = error instanceof Error ? error.message : String(error);
-  if (!/\b409\b/.test(message)) return null;
-
-  let governed = message.includes("governed change requires a change-set");
-  let detail: string | undefined;
-  let hint: string | undefined;
-
-  const brace = message.indexOf("{");
-  if (brace >= 0) {
-    try {
-      const body = JSON.parse(message.slice(brace)) as {
-        error?: string;
-        detail?: string;
-        hint?: string;
-      };
-      if (typeof body.error === "string" && body.error.toLowerCase().includes("governed")) {
-        governed = true;
-        detail = body.detail;
-        hint = body.hint;
-      }
-    } catch {
-      // The 409 body was not the JSON we expected; rely on the phrase check.
-    }
-  }
-
-  if (!governed) return null;
+export function asGovernedEditError(
+  error: unknown,
+  conceptId: string,
+  proposal?: ChangeProposal,
+): GovernedEditError | null {
+  const refusal = governedRefusal(error);
+  if (refusal?.error !== GOVERNED_REFUSAL_ERROR) return null;
   return new GovernedEditError({
     conceptId,
-    detail,
-    hint,
-    message: detail
-      ? `This change needs review: ${detail}. Open it as an experiment to submit it for review.`
-      : "This change needs review. Open it as an experiment to submit it for review.",
+    detail: refusal.detail,
+    hint: refusal.hint,
+    proposal,
+    message: `This change needs review: ${refusal.detail}.`,
   });
 }
 
@@ -298,14 +285,43 @@ function isNotFound(error: unknown): boolean {
 export interface RestConceptSourceOptions {
   /**
    * Invoked when an edit is refused as governed (before the typed error is
-   * thrown). The consuming view uses this to surface a "open it as an experiment"
-   * affordance rather than letting the rejection fail silently.
+   * thrown). The consuming view offers to send the change for review.
    */
   onGovernedEdit?: (error: GovernedEditError) => void;
 }
 
+/** The parts of a concept an editor changes besides its terms. Absent keeps a part. */
+export interface ConceptDetailsPatch {
+  domain?: string;
+  definition?: string;
+  /** Governed: the server refuses it, and the refusal carries the proposal. */
+  do_not_translate?: boolean;
+}
+
+/** The workspace's concepts, with the edits the platform adds to the shared source. */
+export interface WorkspaceConceptSource extends ConceptDataSource {
+  updateDetails(conceptId: string, patch: ConceptDetailsPatch): Promise<void>;
+}
+
+/** The op that moves one term to another status, named for the list of changes. */
+function termStatusProposal(conceptId: string, term: TermInfo, to: TermStatus): ChangeProposal {
+  return {
+    name: `Mark "${term.text}" (${term.locale}) ${to}`,
+    op: {
+      op: "term.status",
+      payload: {
+        concept_id: conceptId,
+        locale: term.locale,
+        text: term.text,
+        from: (term.status || "proposed") as TermStatus,
+        to,
+      },
+    },
+  };
+}
+
 /**
- * Build a {@link ConceptDataSource} over a bowrain {@link ApiAdapter} for one
+ * Build a {@link WorkspaceConceptSource} over a bowrain {@link ApiAdapter} for one
  * workspace. Every capability is on: the core reads, the rich reads (markets,
  * observations, comments, timeline, where-used), and the governance-aware edit
  * mutations. The same factory serves the web (RestApiAdapter) and desktop
@@ -315,14 +331,14 @@ export function createRestConceptSource(
   adapter: ApiAdapter,
   workspaceSlug: string,
   options: RestConceptSourceOptions = {},
-): ConceptDataSource {
+): WorkspaceConceptSource {
   // The concept-ui relations widget removes a relation by id alone, but the
   // server route is /concepts/:cid/relations/:rid — so remember which concept a
   // relation was last listed/created under to address the delete.
   const relationOwner = new Map<string, string>();
 
-  const governedOrError = (error: unknown, conceptId: string): Error => {
-    const governed = asGovernedEditError(error, conceptId);
+  const governedOrError = (error: unknown, conceptId: string, proposal?: ChangeProposal): Error => {
+    const governed = asGovernedEditError(error, conceptId, proposal);
     if (governed) {
       options.onGovernedEdit?.(governed);
       return governed;
@@ -332,21 +348,22 @@ export function createRestConceptSource(
 
   const persistConcept = async (
     base: ConceptInfo,
-    terms: TermInfo[],
-    conceptId: string,
+    change: Partial<UpdateConceptRequest>,
+    proposal?: ChangeProposal,
   ): Promise<void> => {
     const request: UpdateConceptRequest = {
       project_id: base.project_id ?? "",
       concept_id: base.id,
       domain: base.domain,
       definition: base.definition,
-      terms,
+      terms: base.terms,
       base_revision: base.revision,
+      ...change,
     };
     try {
       await adapter.updateConcept(workspaceSlug, request);
     } catch (error) {
-      throw governedOrError(error, conceptId);
+      throw governedOrError(error, base.id, proposal);
     }
   };
 
@@ -458,10 +475,14 @@ export function createRestConceptSource(
 
     async setTermStatus(conceptId: string, ref: TermRef, status: TermStatus): Promise<void> {
       const concept = await adapter.getConcept(workspaceSlug, conceptId);
-      const terms = concept.terms.map((term) =>
-        term.locale === ref.locale && term.text === ref.text ? { ...term, status } : term,
+      const names = (term: TermInfo) => term.locale === ref.locale && term.text === ref.text;
+      const current = concept.terms.find(names);
+      const terms = concept.terms.map((term) => (names(term) ? { ...term, status } : term));
+      await persistConcept(
+        concept,
+        { terms },
+        current && termStatusProposal(conceptId, current, status),
       );
-      await persistConcept(concept, terms, conceptId);
     },
 
     async updateTerm(conceptId: string, ref: TermRef, patch: TermPatch): Promise<void> {
@@ -476,7 +497,18 @@ export function createRestConceptSource(
         // intentionally not round-tripped — it is not part of the REST model.
         return next;
       });
-      await persistConcept(concept, terms, conceptId);
+      await persistConcept(concept, { terms });
+    },
+
+    async updateDetails(conceptId: string, patch: ConceptDetailsPatch): Promise<void> {
+      const concept = await adapter.getConcept(workspaceSlug, conceptId);
+      const name = concept.terms[0]?.text ?? conceptId;
+      await persistConcept(concept, patch, {
+        name: patch.do_not_translate
+          ? `Mark "${name}" do-not-translate`
+          : `Allow translating "${name}"`,
+        op: { op: "concept.update", payload: { concept_id: conceptId, ...patch } },
+      });
     },
   };
 }

@@ -979,17 +979,13 @@ const contextConceptStoryRoute = createRoute({
   component: () => null,
 });
 
-// "Changes", not "experiments": a change-set with a reach preview and an
-// optional pilot is the only route a governed change takes, so the URL names
-// the destination the sub-nav names.
+// The change-sets a governed edit goes into. The kapi-bowrain plugin prints
+// links to changes/$id, so both paths are part of its contract.
 const contextChangesRoute = createRoute({
   getParentRoute: () => contextRoute,
   path: "changes",
   pendingComponent: TablePageSkeleton,
-  component: lazyRouteComponent(
-    () => import("./workspace/context-experiments"),
-    "ExperimentsRoute",
-  ),
+  component: lazyRouteComponent(() => import("./workspace/context-changes"), "ChangesRoute"),
 });
 
 const contextChangeDetailRoute = createRoute({
@@ -997,8 +993,8 @@ const contextChangeDetailRoute = createRoute({
   path: "changes/$id",
   pendingComponent: DashboardSkeleton,
   component: lazyRouteComponent(
-    () => import("./workspace/context-experiment-detail"),
-    "ExperimentDetailRoute",
+    () => import("./workspace/context-change-detail"),
+    "ChangeDetailRoute",
   ),
 });
 
@@ -1114,15 +1110,6 @@ const memoryRoute = createRoute({
       replace: true,
     });
   },
-});
-
-// Locale demand — live when a PostHog connector is configured; sample data
-// otherwise. No plan-tier gating yet.
-const localeDemandRoute = createRoute({
-  getParentRoute: () => workspaceRoute,
-  path: "locale-demand",
-  pendingComponent: DashboardSkeleton,
-  component: lazyRouteComponent(() => import("./workspace/locale-demand"), "LocaleDemandRoute"),
 });
 
 const binRoute = createRoute({
@@ -1325,7 +1312,6 @@ const routeTree = rootRoute.addChildren([
     ]),
     termsRoute,
     memoryRoute,
-    localeDemandRoute,
     auditlogRoute,
     activitiesRoute,
     tasksRoute,

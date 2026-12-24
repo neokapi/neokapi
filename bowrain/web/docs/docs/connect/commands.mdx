@@ -1,0 +1,177 @@
+---
+title: Commands
+sidebar_label: Commands
+sidebar_position: 7
+description: The kapi commands and options that a project connected to Bowrain adds, on one page.
+keywords: [kapi, reference, push, pull, diff, auth, token, workspace, stream, up, status, init, config]
+---
+
+import { KapiLink } from "@neokapi/docs-shared";
+
+# Commands
+
+These commands come with the Bowrain plugin. kapi's own commands are in
+<KapiLink to="/commands">the kapi command reference</KapiLink>, and
+some of them do more in a connected project:
+[`init`](#init), [`up`](#up), [`status`](#status) and [`config`](#config).
+
+Every command takes `-p <path>` to name a project outside the current
+directory, and `--json` for output a program can read. `kapi <command> --help`
+prints the options of the version you have.
+
+## init {#init}
+
+`kapi init --server` connects the checkout to a project. Run it again on a
+connected checkout and it keeps the connection.
+
+| Option | Effect |
+| --- | --- |
+| `--server [url]` | Connect. With no address, kapi uses the server you signed in to, or Bowrain Cloud |
+| `--workspace <slug>` | The workspace to create the project in. Without it, your first one |
+| `--project <id>` | Join a project that exists |
+| `--anonymous` | Create a project without an account, and print a claim link |
+| `--email <address>` | With `--anonymous`, send the claim link by email |
+
+The other options set up a local project. See
+<KapiLink to="/reference/commands/init">`kapi init`</KapiLink>.
+
+## auth {#auth}
+
+| Command | Effect |
+| --- | --- |
+| `kapi auth login` | Sign in through the browser. On a machine without one, kapi prints an address and a code to enter on any device |
+| `kapi auth status` | Show the server and the account you are signed in to |
+| `kapi auth logout` | Forget the sign-in |
+| `kapi auth claim [token]` | Move a project made with `--anonymous` to your personal workspace |
+| `kapi auth token create --name <name>` | Make an API token for the project's workspace. It is shown once |
+| `kapi auth token list` | List the workspace's tokens |
+| `kapi auth token delete <id>` | Withdraw a token |
+
+| Option | Effect |
+| --- | --- |
+| `login --server <url>` | Sign in to this server. Without it: `KAPI_SERVER_URL`, then the server you last signed in to, then Bowrain Cloud |
+| `login --use-device-code` | Use the address and code, even when there is a browser |
+| `login --no-browser` | Print the sign-in address, to open on the same machine |
+| `token create --expire-days <n>` | Days until the token stops working. `0`, the default, means it never does |
+| `token create --tool <name>` | Record the token's work under the name of a tool |
+
+The sign-in is kept in your system's keychain. `KAPI_SERVER_TOKEN` takes its
+place, for a [pipeline](/connect/ci#sign-in-a-runner).
+
+## push {#push}
+
+`kapi push [paths...]` sends your changes.
+[What a push sends](/connect/push-and-pull#what-a-push-sends) describes them.
+
+| Option | Effect |
+| --- | --- |
+| `--dry-run` | Show what would be sent |
+| `--force` | Send everything again |
+| `--stream <name>` | Send to this stream |
+| `--preview` | Send only the content, as a [pull request preview](/server/pull-request-previews) |
+| `--pr <number>` | With `--preview`, the pull request it is for, as a number or `owner/repo#<n>` |
+
+## pull {#pull}
+
+`kapi pull` writes the team's and the server's work into your files.
+[What a pull writes](/connect/push-and-pull#what-a-pull-writes) describes it.
+
+| Option | Effect |
+| --- | --- |
+| `--locale <tag>` | Only this language. Repeat for more |
+| `--collection <name>` | Only the files of this collection. Repeat for more |
+| `--concepts` | Only the workspace's terms |
+| `--dry-run` | Show what would change |
+| `--force` | Read everything again |
+| `--stream <name>` | Read from this stream |
+| `--at <tag>` | The translations of a [release](/connect/push-and-pull#the-translations-of-a-release) |
+| `--bundle <name>` | Published translations, read without the server: `latest`, or an address |
+| `--last-known <file>` | Where to keep the translations a later pull falls back to |
+| `--fail-on-unwritten` | Exit `1` when a translation could not be written |
+
+## diff {#diff}
+
+`kapi diff [paths...]` lists, for each file, the text you added, changed and
+removed since the last push or pull, and how many changes wait on the server.
+`--verbose` names each one.
+
+## up {#up}
+
+In a connected project, `kapi up` pushes, waits for the run on the server, and
+pulls. These options apply to that:
+
+| Option | Effect |
+| --- | --- |
+| `--plan` | Show the work and an estimate of its cost, and change nothing |
+| `--local` | Do the work on this machine with your own AI key, then push the results |
+| `--timeout <duration>` | How long to wait for the run. The default is 15 minutes. The run goes on after that, and the pull takes what is ready |
+| `--fail-on-incomplete-watch` | Pull nothing and exit `1` when the connection ends before the run does |
+| `--fail-on-unwritten` | Exit `1` when a translation could not be written |
+| `--redraft keep` or `redraft` | What to do with [drafts made from older instructions](/server/runs) |
+
+`kapi up` needs the plugin released with your kapi, and names the version to
+install when they do not match. The other options are in
+<KapiLink to="/reference/commands/up">`kapi up`</KapiLink>.
+
+With `--json`, the command prints one record on each line:
+
+| `type` | Holds |
+| --- | --- |
+| `run_started` | The run's `id`. `kapi status` finds the run by it if the connection ends |
+| `items` | Files the push retired, brought back or kept |
+| `governance` | Decisions the server did not accept, with the reasons |
+| `context` | How much of the project's context was read and sent, and `send_error` if sending failed |
+| `watch_ended` | The connection ended before the run: the `reason`, and the `stage` the run was in |
+| `result` | The outcome, the `run` as the server has it, and the translations not written, under `unwritten` |
+
+## status {#status}
+
+In a connected project, <KapiLink to="/reference/commands/status">`kapi status`</KapiLink>
+also shows:
+
+- what waits to be pushed and pulled, and when you last did either
+- a run in progress, and how far it has come
+- when the workspace's terms were last read
+- where a collection applies, if the recipe and the workspace disagree
+- whether `kapi up` works on the server or on this machine
+
+`kapi status --ship --emit ship.json` writes which languages are ready to show,
+in the form the server publishes at `/api/v1/projects/<id>/ship.json`. A
+language picker can read either one.
+
+## stream {#stream}
+
+A [stream](/connect/push-and-pull#streams) is a line of work on the server.
+
+| Command | Effect |
+| --- | --- |
+| `kapi stream list` | List the project's streams. `--all` includes archived ones |
+| `kapi stream status [stream]` | Show one stream, or the one you are working in |
+| `kapi stream create <name>` | Start a stream from `--parent`, which is `main` by default. `--visibility` is `public`, `private` or `shared` |
+| `kapi stream diff <stream>` | Compare a stream with its parent |
+| `kapi stream merge <stream>` | Merge a stream into its parent. `--dry-run` shows what would change |
+| `kapi stream archive <stream>` | Put a stream away |
+| `kapi stream tag <name>` | Keep a copy of the translations as they are, for a release |
+
+## workspace {#workspace}
+
+| Command | Effect |
+| --- | --- |
+| `kapi workspace list` | List the workspaces you belong to |
+| `kapi workspace create --name <name>` | Create a team workspace. `--slug` sets its address |
+
+## ui {#ui}
+
+`kapi ui` opens the [desktop app](/server/desktop-app).
+
+## config {#config}
+
+`kapi config set bowrain.server.url <url>` makes a server the default for new
+projects on this machine. A project that is already connected uses the address
+in its own `kapi.yaml`.
+
+## Related {#related}
+
+- [What push and pull do](/connect/push-and-pull)
+- [Continuous integration](/connect/ci): exit codes
+- <KapiLink to="/reference/cli-contract">Scripting and JSON output</KapiLink> in the kapi reference

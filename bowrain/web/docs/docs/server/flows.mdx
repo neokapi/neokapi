@@ -38,7 +38,7 @@ Progress and the outcome appear in the project's **Runs** view, and in
 
 Every run drives the project's default flow: recycle from memory, draft, check.
 Start one from the Runs view with **Run now**, from a checkout with
-[`kapi up`](/cli/commands/up), or let the project's `server.converge` policy
+[`kapi up`](/connect/commands#up), or let the project's `server.converge` policy
 start one on every push.
 
 ### From an automation rule {#from-an-automation-rule}
@@ -85,7 +85,7 @@ design tool, a repository or a developer's checkout goes through the same steps.
 
 ## Event flow {#event-flow}
 
-The diagram shows the developer route, where a checkout pushes and the server
+The diagram shows a connected repository, where a checkout pushes and the server
 runs the flow. Content from any other connector takes the same path on the
 server.
 
@@ -100,7 +100,7 @@ server.
     { from: 1, to: 1, label: "Event: connector.push.completed" },
     { from: 1, to: 1, label: "Run: recycle → draft → check", detail: "sets aside what needs a person" },
     { from: 1, to: 0, label: "kapi pull" },
-    { from: 2, to: 1, label: "Review session: approve" },
+    { from: 2, to: 1, label: "Review: approve" },
   ]}
 />
 
@@ -145,9 +145,8 @@ curl -X POST https://app.bowrain.cloud/api/v1/acme/proj-1/flows \
   }'
 ```
 
-On the [developer route](/server/connectors/kapi), flow definitions can also
-be stored in the directory set by the recipe's `flows_dir:` key and be pushed
-with the rest of the project.
+In a [connected repository](/connect), the recipe can hold flows of its own.
+`kapi run` uses those on your machine, and the server uses the flows saved here.
 
 ## Composing multi-step work {#composing-multi-step-work}
 
@@ -163,5 +162,5 @@ Bowrain bounds event-driven work.
 
 - [Automation](/server/automation): event-driven automation rules
 - [Connectors](/server/connectors): where flow input comes from
-- [Flows on the developer route](/cli/flows/overview): authoring flows in a project
-- [kapi up](/cli/commands/up): catch a connected project up (push → run → pull)
+- [Flow files](https://neokapi.github.io/reference/project-file#flow-files): keeping flows in the repository
+- [kapi up](/connect/commands#up): catch a connected project up (push → run → pull)

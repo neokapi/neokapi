@@ -50,10 +50,10 @@ For the whole path from a question to a corrected page, see
 
 - **Draft.** A run takes each piece of text as far as it can go without a
   person.
-- **Review.** The project's [review session](/server/review) lists the
+- **Review.** The project's [review](/server/review) lists the
   translations that need a person's decision. Several people can share the
   work.
-- **Release.** [`kapi check --ship`](/cli/use-cases/brand-terminology-ci)
+- **Release.** [`kapi check --ship`](/connect/ci#check-the-words-your-team-decided-on)
   reports whether a language is ready. Add it to the pipeline that releases.
   An ordinary build passes while a language is behind.
 
@@ -124,7 +124,7 @@ A run starts in one of three ways:
   `server.converge: manual`. See
   [Automation](/server/automation#catching-up-on-every-push).
 - **A person.** **Run now** on the project's **Runs** page starts one. In a
-  repository, [`kapi up`](/cli/commands/up) pushes what changed, shows the run's
+  repository, [`kapi up`](/connect/commands#up) pushes what changed, shows the run's
   progress in the terminal and pulls the results. `kapi up --local` does the
   work on your machine with your own AI key. `kapi up --server` fails when the
   server is unavailable, which suits a pipeline that must not use a local key.
@@ -139,7 +139,7 @@ that check yourself.
   its state (*Running*, *Up to date*, *Waiting for review*), what started it and
   a summary for each language. You can cancel a run while it works.
   [Run states](/server/runs) explains each one.
-- **In the terminal**, [`kapi status`](/cli/commands/status) shows how much of
+- **In the terminal**, [`kapi status`](/connect/commands#status) shows how much of
   each language is translated and reviewed, and where runs happen.
 - **In review**, the translations that wait for a person are listed. Work waiting
   for review is a normal end to a run, and `kapi up` exits with `0`.
@@ -159,5 +159,5 @@ The video shows a repository connected, pushed and brought up to date.
 - [Run states](/server/runs): what each state means, and how held work resumes
 - [Review](/server/review): where work waiting for review is decided
 - [Connectors](/server/connectors): every route into a workspace
-- [Continuous integration](/cli/ci/overview): run from a pipeline and gate a release
+- [Continuous integration](/connect/ci): run from a pipeline and gate a release
 - <KapiLink to="/kapi/convergence">Levels, gates and ship states</KapiLink> on the kapi site

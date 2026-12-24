@@ -52,7 +52,7 @@ export const InviteEmail = ({ workspaceName, role, joinURL }: InviteEmailProps) 
         {/* ── Header ─────────────────────────────────── */}
         <Section style={header}>
           <Text style={logoText}>Bowrain</Text>
-          <Text style={tagline}>The context graph for your content</Text>
+          <Text style={tagline}>Your content, in context.</Text>
         </Section>
 
         {/* ── Body ───────────────────────────────────── */}

@@ -2,7 +2,7 @@
   "name": "@neokapi/engine",
   "version": "0.2.0",
   "private": false,
-  "description": "The kapi content engine (WebAssembly) as a typed npm package: a dedicated Worker that runs the engine and keeps its workspace in the browser, the KapiRuntime facade, a versioned ABI with feature detection, and typed host-capability bridges. The wasm asset is served separately (CDN or self-hosted).",
+  "description": "neokapi, the open content engine for people and AI agents, as a typed WebAssembly package: a dedicated Worker that runs the engine and keeps its workspace in the browser, the KapiRuntime facade, a versioned ABI with feature detection, and typed host-capability bridges. The wasm asset is served separately (CDN or self-hosted).",
   "keywords": [
     "wasm",
     "webassembly",

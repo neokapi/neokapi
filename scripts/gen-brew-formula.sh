@@ -124,7 +124,7 @@ if [ "$which" = both ] || [ "$which" = kapi ]; then
 {
   echo "class ${kapi_class} < Formula"
   # Keep under 80 characters — `brew audit --strict` rejects longer descriptions.
-  echo '  desc "Format-aware content engine — parse, edit and check any format"'
+  echo '  desc "Command-line kapi: neokapi on your machine"'
   echo '  homepage "https://github.com/neokapi/neokapi"'
   # Declared explicitly, never inferred: Homebrew's Version.detect on a release
   # URL like .../v1.1.0/kapi_1.1.0_darwin_arm64.tar.gz returns "64" (it latches
@@ -186,7 +186,7 @@ fi
 if [ "$which" = both ] || [ "$which" = bowrain ]; then
 {
   echo "class ${bowrain_class} < Formula"
-  echo '  desc "Bowrain plugin for kapi — sync .kapi projects with Bowrain Server"'
+  echo '  desc "Bowrain for kapi: your content, in context"'
   echo '  homepage "https://github.com/neokapi/neokapi"'
   # See the kapi-cli block: the version is declared, never inferred from the URL.
   echo "  version \"${version}\""

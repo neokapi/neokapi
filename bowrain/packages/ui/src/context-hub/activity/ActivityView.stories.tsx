@@ -144,7 +144,7 @@ const meta: Meta<typeof ActivityView> = {
   component: ActivityView,
   tags: ["autodocs"],
   parameters: { layout: "fullscreen" },
-  args: { onOpenConcept: fn(), onOpenExperiment: fn() },
+  args: { onOpenConcept: fn(), onOpenChangeset: fn() },
   decorators: [
     (Story) => (
       <div style={{ height: 640, padding: 16, display: "flex", flexDirection: "column" }}>
@@ -157,7 +157,7 @@ const meta: Meta<typeof ActivityView> = {
 export default meta;
 type Story = StoryObj<typeof ActivityView>;
 
-/** The fixture feed: comments, a review decided, a term moved, a pilot and an experiment. */
+/** The fixture feed: comments, a review decided, a term moved, a pilot and a change. */
 export const Default: Story = {
   decorators: [withFeed(sampleActivities)],
   globals: { theme: "light" },
