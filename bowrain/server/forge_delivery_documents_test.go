@@ -544,19 +544,27 @@ func TestDelivery_TheStatusSaysHowItWent(t *testing.T) {
 	assert.Equal(t, 4, got.LeftOut)
 	assert.Equal(t, []string{"a.fr.md", "b.fr.md", "c.fr.md"}, got.LeftOutPaths, "the first few")
 
-	// A link out of the repository where the translation goes fails the
-	// delivery.
+	// A translation the repository keeps as a link is left out with the others.
 	p.remove(t, "site", "e.fr.md")
+	target := filepath.Join(p.repos["site"], "e.fr.md")
 	outside := filepath.Join(t.TempDir(), "outside.md")
 	require.NoError(t, os.WriteFile(outside, []byte("# Outside\n"), 0o600))
-	require.NoError(t, os.Symlink(outside, filepath.Join(p.repos["site"], "e.fr.md")))
-	err := p.deliverToForges(t.Context(), platev.Event{ProjectID: "proj1", Data: map[string]string{"stream": "main"}})
-	require.Error(t, err)
+	require.NoError(t, os.Symlink(outside, target))
+	p.deliver(t)
 	got = status(t)
-	assert.Equal(t, bstore.DeliveryFailed, got.Outcome)
+	assert.Equal(t, "unchanged", got.Outcome)
+	assert.Equal(t, 5, got.LeftOut)
 	left, err := os.ReadFile(outside)
 	require.NoError(t, err)
 	assert.Equal(t, "# Outside\n", string(left))
+
+	// A folder where the file goes fails the delivery.
+	require.NoError(t, os.Remove(target))
+	require.NoError(t, os.Mkdir(target, 0o755))
+	err = p.deliverToForges(t.Context(), platev.Event{ProjectID: "proj1", Data: map[string]string{"stream": "main"}})
+	require.Error(t, err)
+	got = status(t)
+	assert.Equal(t, bstore.DeliveryFailed, got.Outcome)
 	recorded, err := json.Marshal(got)
 	require.NoError(t, err)
 	assert.NotContains(t, string(recorded), "e.fr.md")

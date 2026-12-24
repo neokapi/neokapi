@@ -78,10 +78,12 @@ function DeliveryOutcome({ delivery }: { delivery: ConnectorLastDelivery }) {
             {delivery.outcome === "unchanged" ? (
               <span>Nothing new to deliver</span>
             ) : (
-              <Plural count={files}>
-                <One>{files} file delivered</One>
-                <Other>{files} files delivered</Other>
-              </Plural>
+              <span>
+                <Plural count={files}>
+                  <One>{files} file delivered</One>
+                  <Other>{files} files delivered</Other>
+                </Plural>
+              </span>
             )}
           </span>
         )}

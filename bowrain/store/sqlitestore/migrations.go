@@ -1818,11 +1818,13 @@ var storeMigrations = []storage.Migration{
 	{
 		Version:     74,
 		Description: "how the last delivery to a repository went",
-		SQL: `
-			-- Mirrors connector_configs.last_delivery in
-			-- bowrain/store/migrations.go (Version 117).
-			ALTER TABLE connector_configs ADD COLUMN last_delivery TEXT NOT NULL DEFAULT '';
-		`,
+		// Mirrors bowrain/store/migrations.go version 117.
+		Revision: "1",
+		Apply: func(ctx context.Context, tx *sql.Tx) error {
+			return addMissingColumns(ctx, tx, "connector_configs", []string{
+				"last_delivery TEXT NOT NULL DEFAULT ''",
+			})
+		},
 	},
 }
 

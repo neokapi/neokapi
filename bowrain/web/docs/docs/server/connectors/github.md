@@ -64,6 +64,7 @@ A file is left out of the delivery when:
 - the source file no longer holds any of the translated texts
 - the source file is a PO, XLIFF or other bilingual file with translations into
   another language
+- the translated file, or a folder above it, is a symbolic link
 
 The pull/merge request lists the files that were left out. The **Languages** page
 shows the last delivery to each repository under **Delivery**, with the number

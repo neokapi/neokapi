@@ -22,8 +22,9 @@ var escapingPaths = []struct {
 	{"absolute path", "/tmp/escaped.json"},
 	{"absolute path with traversal", "/../../tmp/escaped.json"},
 	{"traversal with a trailing segment", "..//../escaped.json"},
-	{"the settings of git", ".git/config"},
-	{"the settings of git below", "sub/.GIT/hooks/pre-commit"},
+	{"what git keeps", ".git/fr.json"},
+	{"what git keeps, in capitals", ".GIT/fr.json"},
+	{"what git keeps, in capitals below", "sub/.Git/new/fr.json"},
 }
 
 // TestPublishStaysInsideTheConnectorRoot pins that delivery writes only within

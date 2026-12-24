@@ -74,7 +74,7 @@ Wraps the git connector for GitHub/GitLab repositories and adds branch-and-pull-
 4. Every other translation goes to `LeftOut` with a reason.
 5. Changed files are committed and pushed, and the pull request is opened or updated. Without a change, nothing is pushed.
 
-A format with no skeleton can't be delivered: its files are reported as `unreadable`.
+A format with no skeleton can't be delivered: its files are reported as `unreadable`. A `Path` that is a symbolic link, or lies below one, is not written and is reported as `link`.
 
 ### WordPressConnector {#wordpressconnector}
 

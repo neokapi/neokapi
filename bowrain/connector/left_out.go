@@ -18,6 +18,7 @@ var leftOutWhy = map[platconn.LeftOutReason]string{
 	platconn.LeftOutOtherText:     "the source file no longer holds the translated texts",
 	platconn.LeftOutOtherLanguage: "the source file holds translations into another language",
 	platconn.LeftOutUnreadable:    "the source file could not be read or written back",
+	platconn.LeftOutLink:          "the file is a symbolic link, or a folder above it is one",
 }
 
 // leftOutNote lists what a delivery left out of a repository, as a section of

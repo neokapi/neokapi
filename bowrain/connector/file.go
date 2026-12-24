@@ -14,6 +14,7 @@ import (
 	venueconn "github.com/neokapi/neokapi/core/venue/connector"
 
 	platconn "github.com/neokapi/neokapi/bowrain/core/connector"
+	"github.com/neokapi/neokapi/core/atomicfile"
 	"github.com/neokapi/neokapi/core/format"
 	"github.com/neokapi/neokapi/core/model"
 	coreproj "github.com/neokapi/neokapi/core/project"
@@ -80,12 +81,8 @@ func (c *FileConnector) resolve(rel string) (string, error) {
 	if filepath.IsAbs(rel) || strings.HasPrefix(rel, "/") || filepath.VolumeName(rel) != "" {
 		return "", fmt.Errorf("path %q is not connector-relative", rel)
 	}
-	// The root may be a checkout, whose .git git takes its settings and the
-	// programs it runs from. Nothing there is content.
-	for part := range strings.FieldsFuncSeq(rel, func(r rune) bool { return r == '/' || r == filepath.Separator }) {
-		if strings.EqualFold(part, ".git") {
-			return "", fmt.Errorf("path %q is inside .git", rel)
-		}
+	if inGitDir(rel) {
+		return "", fmt.Errorf("path %q: %w", rel, errNotContent)
 	}
 
 	base, err := filepath.Abs(c.basePath)
@@ -97,6 +94,62 @@ func (c *FileConnector) resolve(rel string) (string, error) {
 		return "", fmt.Errorf("path %q resolves outside the connector root", rel)
 	}
 	return p, nil
+}
+
+// errNotContent refuses what git keeps for itself in a checkout.
+var errNotContent = errors.New("not content of the repository")
+
+// inGitDir reports whether a path relative to the root names .git or lies
+// beneath one, in any case: the name is one directory on some file systems.
+func inGitDir(rel string) bool {
+	for part := range strings.FieldsFuncSeq(rel, func(r rune) bool { return r == '/' || r == filepath.Separator }) {
+		if strings.EqualFold(part, ".git") {
+			return true
+		}
+	}
+	return false
+}
+
+// contentFile resolves the regular file that path leads to. A link is followed
+// to another file of the content. One that leads out of the root is refused,
+// and so is one that leads to what git keeps for itself.
+func (c *FileConnector) contentFile(path string) (string, error) {
+	real, err := rootpath.CheckRegular(c.basePath, path)
+	if err != nil {
+		return "", err
+	}
+	base, err := filepath.EvalSymlinks(c.basePath)
+	if err != nil {
+		return "", err
+	}
+	if rel, ok := rootpath.Beneath(base, real); !ok || inGitDir(rel) {
+		return "", fmt.Errorf("%s: %w", filepath.Base(path), errNotContent)
+	}
+	return real, nil
+}
+
+// openContent opens the file contentFile resolves path to. The open follows no
+// link, so one put in place since is refused.
+func (c *FileConnector) openContent(path string) (*os.File, error) {
+	real, err := c.contentFile(path)
+	if err != nil {
+		return nil, err
+	}
+	base, err := filepath.EvalSymlinks(c.basePath)
+	if err != nil {
+		return nil, err
+	}
+	return rootpath.OpenRegularNoLink(base, real)
+}
+
+// publishFile writes a file and the directories on the way to it, so a first
+// delivery to values-fr/ or locales/fr/ finds its place. It writes through no
+// link: a target that is one, or a directory on the way that is one, is refused
+// with a *rootpath.LinkError, wherever the link leads. The file is replaced by a
+// rename, never cut in place, so a target that is a hard link to a file
+// elsewhere leaves that file alone.
+func (c *FileConnector) publishFile(path string, content []byte) error {
+	return atomicfile.ReplaceWithinNoLink(c.basePath, path, content)
 }
 
 func (c *FileConnector) Configure(config map[string]string) error {
@@ -142,10 +195,10 @@ func (c *FileConnector) Fetch(ctx context.Context, opts platconn.FetchOptions) (
 }
 
 func (c *FileConnector) fetchFile(ctx context.Context, path string) (*platconn.ContentItem, error) {
-	// Only a regular file that resolves inside the root is read: a symbolic
-	// link that leads out of it, a device or a FIFO is refused before the
-	// format is detected from its content.
-	if _, err := rootpath.CheckRegular(c.basePath, path); err != nil {
+	// Only a regular file of the content is read: a symbolic link that leads
+	// out of it, a device or a FIFO is refused before the format is detected
+	// from what the file holds.
+	if _, err := c.contentFile(path); err != nil {
 		return nil, err
 	}
 	formatID, err := c.formatRegistry.Detect(path, registry.DetectOptions{})
@@ -164,7 +217,7 @@ func (c *FileConnector) fetchFile(ctx context.Context, path string) (*platconn.C
 	// readers model a document differently with one.
 	coreproj.WireReadSkeleton(c.formatRegistry, formatName, reader)
 
-	f, err := rootpath.OpenRegular(c.basePath, path)
+	f, err := c.openContent(path)
 	if err != nil {
 		return nil, err
 	}
@@ -232,7 +285,7 @@ func (c *FileConnector) List(ctx context.Context) ([]*platconn.ContentItem, erro
 			return err
 		}
 		if d.IsDir() {
-			if strings.EqualFold(d.Name(), ".git") {
+			if inGitDir(d.Name()) {
 				return fs.SkipDir
 			}
 			return nil

@@ -13,7 +13,6 @@ import (
 	"slices"
 
 	platconn "github.com/neokapi/neokapi/bowrain/core/connector"
-	"github.com/neokapi/neokapi/core/atomicfile"
 	"github.com/neokapi/neokapi/core/format"
 	"github.com/neokapi/neokapi/core/locale"
 	"github.com/neokapi/neokapi/core/model"
@@ -70,7 +69,12 @@ func (c *FileConnector) Publish(ctx context.Context, docs []platconn.DocumentTra
 			continue
 		}
 		if !c.holds(w.to, content) {
-			if err := c.replaceFile(w.to, content); err != nil {
+			err := c.publishFile(w.to, content)
+			if _, link := errors.AsType[*rootpath.LinkError](err); link {
+				leave(w.doc.Path, platconn.LeftOutLink, 0)
+				continue
+			}
+			if err != nil {
 				return report, fmt.Errorf("publish %s: %w", w.doc.Path, err)
 			}
 			report.Files++
@@ -113,7 +117,7 @@ func (c *FileConnector) planWrite(doc platconn.DocumentTranslation) (translation
 	source, sourceErr := c.document(doc.Source)
 	if sourceErr == nil {
 		w.from = source
-		return w, "", nil
+		return c.intoFile(w)
 	}
 	if !errors.Is(sourceErr, fs.ErrNotExist) {
 		return w, platconn.LeftOutUnreadable, nil
@@ -128,7 +132,18 @@ func (c *FileConnector) planWrite(doc platconn.DocumentTranslation) (translation
 		return w, platconn.LeftOutNeedsDocument, nil
 	}
 	w.from, w.inPlace = to, true
-	return w, "", nil
+	return c.intoFile(w)
+}
+
+// intoFile lets a write through when its target is a file of its own, or none
+// yet. A link is where the repository's own people keep another file under this
+// name, and writing through it would change that one.
+func (c *FileConnector) intoFile(w translationWrite) (translationWrite, platconn.LeftOutReason, error) {
+	err := rootpath.CheckNoLink(c.basePath, w.to)
+	if _, link := errors.AsType[*rootpath.LinkError](err); link {
+		return w, platconn.LeftOutLink, nil
+	}
+	return w, "", err
 }
 
 // document is the path of a file the directory holds: a regular one, inside
@@ -139,7 +154,7 @@ func (c *FileConnector) document(rel string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if _, err := rootpath.CheckRegular(c.basePath, abs); err != nil {
+	if _, err := c.contentFile(abs); err != nil {
 		return "", err
 	}
 	return abs, nil
@@ -215,7 +230,7 @@ func (c *FileConnector) render(ctx context.Context, w translationWrite) (content
 // it, with the skeleton the writer needs. A link that leads out of the
 // directory, a device or a FIFO is refused.
 func (c *FileConnector) readDocument(ctx context.Context, reader format.DataFormatReader, w translationWrite) (original []byte, parts []*model.Part, blocks []*model.Block, err error) {
-	f, err := rootpath.OpenRegular(c.basePath, w.from)
+	f, err := c.openContent(w.from)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -346,30 +361,13 @@ func translateByKey(doc platconn.DocumentTranslation, blocks []*model.Block, bil
 }
 
 // holds reports whether the file is there with this content. One that can't be
-// read is replaced, which refuses it where the path leads out.
+// read is replaced, which refuses it where the path is a link.
 func (c *FileConnector) holds(path string, content []byte) bool {
-	f, err := rootpath.OpenRegular(c.basePath, path)
+	f, err := rootpath.OpenRegularNoLink(c.basePath, path)
 	if err != nil {
 		return false
 	}
 	defer f.Close()
 	there, err := io.ReadAll(io.LimitReader(f, int64(len(content))+1))
 	return err == nil && bytes.Equal(there, content)
-}
-
-// replaceFile writes a file and the directories on the way to it, so a first
-// delivery to values-fr/ or locales/fr/ finds its place. Every operation goes
-// through an os.Root opened on the connector root (atomicfile.StageWithin), so
-// a target, or a directory on the way to it, that a symbolic link leads outside
-// the root is refused. The file is replaced by a rename, never cut in place, so
-// a target that is a hard link to a file elsewhere leaves that file alone.
-func (c *FileConnector) replaceFile(path string, content []byte) error {
-	staged, err := atomicfile.StageWithin(c.basePath, path, func(out io.Writer) error {
-		_, err := out.Write(content)
-		return err
-	})
-	if err != nil {
-		return err
-	}
-	return staged.Commit()
 }

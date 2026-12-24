@@ -355,9 +355,10 @@ func TestFileHome_ABilingualTranslationFileHoldsTheEditionAsItsTranslation(t *te
 			want: poCatalog("fr", [2]string{"Hello", "Bonjour"}, [2]string{"Goodbye", "Au revoir"}, [2]string{"Thanks", "Merci"})},
 		{name: "materialized while it holds every entry of the source", materialize: true, source: en,
 			want: poCatalog("fr", [2]string{"Hello", "Bonjour"}, [2]string{"Goodbye", "Au revoir"}, [2]string{"Thanks", "Merci"})},
-		// The catalog follows the source again, written from its skeleton.
+		// The catalog follows the source again, written from its skeleton, and
+		// the header names the language of the translations.
 		{name: "materialized once the source gained an entry", materialize: true, source: grown,
-			want: poCatalog("en", [2]string{"Hello", "Bonjour"}, [2]string{"Goodbye", "Au revoir"}, [2]string{"Thanks", "Merci"}, [2]string{"New", ""})},
+			want: poCatalog("fr", [2]string{"Hello", "Bonjour"}, [2]string{"Goodbye", "Au revoir"}, [2]string{"Thanks", "Merci"}, [2]string{"New", ""})},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newCatalogFixture(t, map[string]string{"messages.po": tc.source, "fr/messages.po": fr}, filehome.Options{Materialize: tc.materialize})

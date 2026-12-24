@@ -43,6 +43,7 @@ func TestLeftOutNote(t *testing.T) {
 func TestLeftOutWhyAnswersEveryReason(t *testing.T) {
 	for _, r := range []platconn.LeftOutReason{
 		platconn.LeftOutNeedsDocument, platconn.LeftOutOtherText, platconn.LeftOutOtherLanguage, platconn.LeftOutUnreadable,
+		platconn.LeftOutLink,
 	} {
 		assert.NotEmpty(t, leftOutWhy[r], r)
 	}

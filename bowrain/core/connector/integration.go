@@ -121,6 +121,9 @@ const (
 	// LeftOutUnreadable: the document can't be read, or its format can't be
 	// written back into it.
 	LeftOutUnreadable LeftOutReason = "unreadable"
+	// LeftOutLink: the file is a symbolic link, or a directory on the way to
+	// it is one, and a publish writes through none.
+	LeftOutLink LeftOutReason = "link"
 	// LeftOutPartly: the repository holds the translation and not the
 	// document, and some texts were left as they are in it. The translation
 	// has no entry for them, or theirs may be for an earlier text.

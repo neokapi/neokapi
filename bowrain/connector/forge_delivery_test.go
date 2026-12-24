@@ -138,6 +138,39 @@ func TestForgeDelivery_LeavesTheCheckoutAsTheBranchHasIt(t *testing.T) {
 	assert.Nil(t, on(t, h, DefaultDeliveryBranch))
 }
 
+// git runs nothing in a checkout that the checkout itself asks for, neither for
+// a fetch nor for a delivery.
+func TestForgeDelivery_RunsNoProgramOfTheCheckout(t *testing.T) {
+	h := gitHosts(t, "one")[0]
+	checkoutRoot(t)
+	commitTo(t, h, "main", map[string]string{"guide.md": "# Hello\n"})
+	c := forgeAt(t, "ws", h)
+	c.newClient = func(string) forge.Client { return &openForge{} }
+	guide := translated(t, c, "guide.md", "guide.fr.md", map[string]string{"Hello": "Bonjour"})
+
+	ran := filepath.Join(t.TempDir(), "ran")
+	program := "#!/bin/sh\necho \"$0\" >> '" + ran + "'\n"
+	git := filepath.Join(c.git.localPath, ".git")
+	hooks := filepath.Join(git, "hooks")
+	require.NoError(t, os.MkdirAll(hooks, 0o755))
+	for _, name := range []string{"post-checkout", "post-merge", "pre-commit", "commit-msg", "post-commit", "pre-push", "reference-transaction", "post-index-change"} {
+		require.NoError(t, os.WriteFile(filepath.Join(hooks, name), []byte(program), 0o755))
+	}
+	require.NoError(t, os.WriteFile(filepath.Join(git, "monitor"), []byte(program), 0o755))
+	gitRun(t, c.git.localPath, "config", "core.fsmonitor", filepath.Join(git, "monitor"))
+	gitRun(t, c.git.localPath, "config", "core.hooksPath", hooks)
+	gitRun(t, c.git.localPath, "status")
+	require.FileExists(t, ran, "the programs run when git is left to itself")
+	require.NoError(t, os.Remove(ran))
+
+	commitTo(t, h, "main", map[string]string{"new.md": "# New\n"})
+	report, err := c.Publish(t.Context(), []platconn.DocumentTranslation{guide}, platconn.PublishOptions{})
+	require.NoError(t, err)
+	assert.Equal(t, 1, report.Files)
+	assert.Contains(t, words(t, c), "New")
+	assert.NoFileExists(t, ran)
+}
+
 // The push target is checked before the delivery branch is made. An address
 // refused by then leaves the checkout on the tracked branch as it was pulled,
 // and the forge without a delivery.

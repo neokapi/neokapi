@@ -99,52 +99,145 @@ func TestFetchFollowsALinkThatStaysInside(t *testing.T) {
 }
 
 // publishAt writes the translation of locales/en.json to path.
-func publishAt(t *testing.T, c *FileConnector, path string) error {
+func publishAt(t *testing.T, c *FileConnector, path string) platconn.PublishReport {
 	t.Helper()
 	doc := translated(t, c, "locales/en.json", path, map[string]string{"Hello": "Bonjour"})
-	_, err := c.Publish(t.Context(), []platconn.DocumentTranslation{doc}, platconn.PublishOptions{})
-	return err
+	report, err := c.Publish(t.Context(), []platconn.DocumentTranslation{doc}, platconn.PublishOptions{})
+	require.NoError(t, err)
+	return report
 }
 
-func TestPublishRefusesALinkOutOfTheRoot(t *testing.T) {
-	t.Run("a target file that links out", func(t *testing.T) {
-		base, _, secret := linkTree(t)
-		require.NoError(t, os.Symlink(secret, filepath.Join(base, "locales", "fr.json")))
-		c := setupFileConnector(t, base)
-		err := publishAt(t, c, "locales/fr.json")
-		require.Error(t, err)
-		assert.True(t, isEscape(err), "want an escape error, got %v", err)
-		b, _ := os.ReadFile(secret)
-		assert.JSONEq(t, `{"secret":"outside the root"}`, string(b), "the outside file is untouched")
-	})
+// A file a repository keeps as a link is left out and said to be one, wherever
+// the link leads. The rest of the delivery goes on.
+func TestPublishWritesThroughNoLink(t *testing.T) {
+	const before = `{"greeting":"Salut"}`
+	for _, tc := range []struct {
+		name string
+		// link is the name of the link in the checkout, and to where it leads.
+		link, to string
+		path     string
+	}{
+		{"the file is a link to another file", "fr.json", "real/fr.json", "fr.json"},
+		{"the file is a link out of the checkout", "fr.json", "../outside/secret.json", "fr.json"},
+		{"the file is a link to nothing", "fr.json", "real/none.json", "fr.json"},
+		{"the directory is a link", "fr", "real", "fr/fr.json"},
+		{"the directory is a link out of the checkout", "fr", "../outside", "fr/secret.json"},
+		{"a new directory beneath a link", "fr", "real", "fr/new/app.json"},
+		{"a new directory beneath a link out of the checkout", "fr", "../outside", "fr/new/app.json"},
+		{"the directory is a link to what git keeps", "texts", ".git", "texts/fr.json"},
+		{"a directory beneath such a link", "texts", ".git", "texts/info/fr.json"},
+		{"a new directory beneath such a link", "texts", ".git", "texts/new/fr.json"},
+		{"the file is a link to one git keeps", "fr.json", ".git/fr.json", "fr.json"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			base, outside, secret := linkTree(t)
+			writeFile(t, base, "real/fr.json", before)
+			writeFile(t, base, ".git/fr.json", before)
+			writeFile(t, base, ".git/info/fr.json", before)
+			require.NoError(t, os.Symlink(filepath.FromSlash(tc.to), filepath.Join(base, tc.link)))
+			c := setupFileConnector(t, base)
+			doc := translated(t, c, "locales/en.json", tc.path, map[string]string{"Hello": "Bonjour"})
+			other := doc
+			other.Path = "locales/fr.json"
+			held := treeOf(t, filepath.Dir(base))
 
-	t.Run("a new file beneath a directory that links out", func(t *testing.T) {
-		base, outside, _ := linkTree(t)
-		require.NoError(t, os.Symlink(outside, filepath.Join(base, "values-fr")))
-		c := setupFileConnector(t, base)
-		err := publishAt(t, c, "values-fr/sub/strings.json")
-		require.Error(t, err)
-		assert.True(t, isEscape(err), "want an escape error, got %v", err)
-		assert.NoDirExists(t, filepath.Join(outside, "sub"), "no directory is created through the link")
-	})
+			report, err := c.Publish(t.Context(), []platconn.DocumentTranslation{doc, other}, platconn.PublishOptions{})
+			require.NoError(t, err)
+			assert.Equal(t, []platconn.LeftOut{{Path: tc.path, Reason: platconn.LeftOutLink}}, report.LeftOut)
+			assert.Equal(t, 1, report.Files)
 
-	t.Run("a link that stays inside the root is written through", func(t *testing.T) {
-		base, _, _ := linkTree(t)
-		require.NoError(t, os.MkdirAll(filepath.Join(base, "real-fr"), 0o755))
-		require.NoError(t, os.Symlink("real-fr", filepath.Join(base, "fr")))
-		c := setupFileConnector(t, base)
-		require.NoError(t, publishAt(t, c, "fr/app.json"))
-		assert.FileExists(t, filepath.Join(base, "real-fr", "app.json"))
-	})
+			held["checkout/locales/fr.json"] = `{"greeting":"Bonjour"}`
+			assert.Equal(t, held, treeOf(t, filepath.Dir(base)), "nothing else is written, and no link is replaced")
+			assert.NoDirExists(t, filepath.Join(outside, "new"))
+			assert.FileExists(t, secret)
 
-	t.Run("a root reached through a link", func(t *testing.T) {
-		base, _, _ := linkTree(t)
-		via := filepath.Join(t.TempDir(), "via")
-		require.NoError(t, os.Symlink(base, via))
-		c := setupFileConnector(t, via)
-		require.NoError(t, publishAt(t, c, "locales/de.json"))
-		assert.FileExists(t, filepath.Join(base, "locales", "de.json"))
-	})
+			// The write refuses the link by itself, for one put there after the
+			// delivery was planned.
+			to, err := c.resolve(tc.path)
+			require.NoError(t, err)
+			var link *rootpath.LinkError
+			require.ErrorAs(t, c.publishFile(to, []byte("{}")), &link)
+			assert.Equal(t, tc.link, link.Link)
+			assert.Equal(t, held, treeOf(t, filepath.Dir(base)))
+		})
+	}
+}
+
+// treeOf is every file and link beneath dir with what it holds.
+func treeOf(t *testing.T, dir string) map[string]string {
+	t.Helper()
+	tree := map[string]string{}
+	require.NoError(t, filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(dir, p)
+		if err != nil {
+			return err
+		}
+		if d.Type()&os.ModeSymlink != 0 {
+			to, err := os.Readlink(p)
+			tree[filepath.ToSlash(rel)] = "-> " + to
+			return err
+		}
+		if d.IsDir() {
+			return nil
+		}
+		b, err := os.ReadFile(p)
+		tree[filepath.ToSlash(rel)] = string(b)
+		return err
+	}))
+	return tree
+}
+
+func TestPublishThroughARootThatIsALink(t *testing.T) {
+	base, _, _ := linkTree(t)
+	via := filepath.Join(t.TempDir(), "via")
+	require.NoError(t, os.Symlink(base, via))
+	c := setupFileConnector(t, via)
+	assert.Equal(t, 1, publishAt(t, c, "locales/de.json").Files)
+	assert.FileExists(t, filepath.Join(base, "locales", "de.json"))
+}
+
+// What git keeps for itself is no content, by its own name and through a link.
+func TestWhatGitKeepsIsNotRead(t *testing.T) {
+	const page = `{"greeting":"Kept by git"}`
+	for _, tc := range []struct{ name, link, to, path string }{
+		{"by its name", "", "", ".git/en.json"},
+		{"in capitals", "", "", ".GIT/en.json"},
+		{"in capitals below", "", "", "docs/.Git/en.json"},
+		{"through a link to the directory", "texts", ".git", "texts/en.json"},
+		{"through a link to a file", "en.json", ".git/en.json", "en.json"},
+		{"through a link in a directory", "docs/en.json", "../.git/en.json", "docs/en.json"},
+		{"through a link to a link", "texts", "again", "texts/en.json"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			base, _, _ := linkTree(t)
+			writeFile(t, base, ".git/en.json", page)
+			writeFile(t, base, "docs/.git/en.json", page)
+			require.NoError(t, os.Symlink(".git", filepath.Join(base, "again")))
+			if tc.link != "" {
+				require.NoError(t, os.Symlink(filepath.FromSlash(tc.to), filepath.Join(base, tc.link)))
+			}
+			c := setupFileConnector(t, base)
+
+			items, err := c.List(t.Context())
+			require.NoError(t, err)
+			require.Len(t, items, 1)
+			assert.Equal(t, "locales/en.json", filepath.ToSlash(items[0].Path))
+
+			_, err = c.Fetch(t.Context(), platconn.FetchOptions{Paths: []string{tc.path}})
+			require.ErrorIs(t, err, errNotContent)
+
+			// As the document a translation is written into.
+			doc := translated(t, c, "locales/en.json", "locales/fr.json", map[string]string{"Hello": "Bonjour"})
+			doc.Source = tc.path
+			report, err := c.Publish(t.Context(), []platconn.DocumentTranslation{doc}, platconn.PublishOptions{})
+			require.NoError(t, err)
+			assert.Equal(t, []platconn.LeftOut{{Path: "locales/fr.json", Reason: platconn.LeftOutUnreadable}}, report.LeftOut)
+			assert.NoFileExists(t, filepath.Join(base, "locales", "fr.json"))
+		})
+	}
 }
 
 // A target that is a hard link to a file outside the root is replaced by a
@@ -154,7 +247,7 @@ func TestPublishNeverWritesThroughAHardLink(t *testing.T) {
 	target := filepath.Join(base, "locales", "fr.json")
 	require.NoError(t, os.Link(secret, target))
 	c := setupFileConnector(t, base)
-	require.NoError(t, publishAt(t, c, "locales/fr.json"))
+	assert.Equal(t, 1, publishAt(t, c, "locales/fr.json").Files)
 	b, _ := os.ReadFile(secret)
 	assert.JSONEq(t, `{"secret":"outside the root"}`, string(b), "the outside file is untouched")
 	ti, err := os.Stat(target)

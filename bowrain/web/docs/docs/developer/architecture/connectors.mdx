@@ -39,7 +39,8 @@ repository, reads it as it stands and writes the translations into it. The
 contract carries nothing a file could be built from, so a repository gets no
 file its own branch gives no document for. Where only the translation is on the
 branch, the connector updates its entries by key, with the translations recorded
-as made for the present text.
+as made for the present text. A file the repository keeps as a link is not
+written: the write would change the file the link leads to.
 
 The connector reports what it left out and why, in the pull request and to the
 server. The server keeps the outcome of the last delivery on the connector, in
