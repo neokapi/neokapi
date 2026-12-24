@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -46,24 +47,23 @@ func newKapiCheckout(t *testing.T) *kapiCheckout {
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(filepath.Join(plugin, "manifest.json"), manifest, 0o644))
 
-	for _, kv := range os.Environ() {
-		if !strings.HasPrefix(kv, "KAPI_") {
-			c.env = append(c.env, kv)
-		}
-	}
-	// A server sign-in is read from KAPI_SERVER_CONFIG_DIR, which holds none,
-	// so no command reads this machine's keychain.
-	c.env = append(c.env,
+	// Nothing of the caller's environment reaches kapi, and its home directory
+	// is a new one, so it finds no sign-in, project or plugin of this machine.
+	scratch := filepath.Join(home, "tmp")
+	require.NoError(t, os.MkdirAll(scratch, 0o755))
+	c.env = []string{
+		"PATH=" + os.Getenv("PATH"), "HOME=" + home, "TMPDIR=" + scratch,
 		"KAPI_NO_PROJECT=1", "KAPI_NO_PROGRESS=1", "KAPI_TELEMETRY=0",
-		"KAPI_CONFIG_DIR="+filepath.Join(home, "config"),
-		"KAPI_SERVER_CONFIG_DIR="+filepath.Join(home, "config", "kapi-server"),
-		"KAPI_DATA_DIR="+filepath.Join(home, "data", "kapi"),
-		"XDG_DATA_HOME="+filepath.Join(home, "data"),
-		"XDG_CACHE_HOME="+filepath.Join(home, "cache"),
-		"KAPI_PLUGINS_DIR="+filepath.Join(home, "plugins"),
+		"KAPI_CONFIG_DIR=" + filepath.Join(home, "config"),
+		"KAPI_SERVER_CONFIG_DIR=" + filepath.Join(home, "config", "kapi-server"),
+		"KAPI_DATA_DIR=" + filepath.Join(home, "data", "kapi"),
+		"XDG_CONFIG_HOME=" + filepath.Join(home, "config"),
+		"XDG_DATA_HOME=" + filepath.Join(home, "data"),
+		"XDG_CACHE_HOME=" + filepath.Join(home, "cache"),
+		"KAPI_PLUGINS_DIR=" + filepath.Join(home, "plugins"),
 		"KAPI_PLUGINS_DIR_ONLY=1", "KAPI_PARSE_CACHE_DIR=",
-		"KAPI_SERVER_URL="+getServerURL(),
-	)
+		"KAPI_SERVER_URL=" + getServerURL(),
+	}
 
 	c.write(t, "docs/guide.md", "# Harbour guide\n\nMoor the boat before you unload.\n")
 	c.write(t, "kapi.yaml", `version: v1
@@ -93,7 +93,7 @@ func (c *kapiCheckout) kapi(t *testing.T, token string, args ...string) string {
 	t.Helper()
 	cmd := exec.CommandContext(t.Context(), c.bin, args...)
 	cmd.Dir = c.dir
-	cmd.Env = append(append([]string{}, c.env...), "KAPI_SERVER_TOKEN="+token)
+	cmd.Env = append(slices.Clone(c.env), "KAPI_SERVER_TOKEN="+token)
 	out, err := cmd.CombinedOutput()
 	require.NoError(t, err, "kapi %s: %s", strings.Join(args, " "), out)
 	return string(out)
