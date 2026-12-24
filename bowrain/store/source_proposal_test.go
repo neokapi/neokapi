@@ -3,7 +3,10 @@ package store
 import (
 	"testing"
 
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
+	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/venue"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -127,4 +130,47 @@ func TestSourceProposalStore_OpenByKindAndPage(t *testing.T) {
 	}
 	assert.Equal(t, []string{fix, approve, dnt}, read(SourceProposalTextFix, SourceProposalMarkDNT, SourceProposalApprove))
 	assert.Equal(t, []string{approve}, read(SourceProposalApprove))
+}
+
+// A decision that comes first wins: the write that would carry the proposal out
+// fails with an error of its own, and the text stays as it was.
+func TestApprovedWrite_ARejectionThatComesFirstWins(t *testing.T) {
+	db := pgtest.NewTestDB(t)
+	s, err := NewPostgresStoreFromDB(db)
+	require.NoError(t, err)
+	proposals := NewSourceProposalStore(db.DB)
+	p := &platstore.Project{Name: "Approvals", DefaultSourceLanguage: "en"}
+	require.NoError(t, s.CreateProject(t.Context(), p))
+	require.NoError(t, s.StoreItem(t.Context(), p.ID, "main", &platstore.Item{Name: "a.json", Format: "json"}))
+	require.NoError(t, s.StoreBlocksForItem(t.Context(), p.ID, "main", "a.json", []*model.Block{model.NewBlock("greeting", "Hello")}))
+	read := func() *venue.StoredBlock {
+		rows, err := s.ItemBlocks(t.Context(), p.ID, "main", "a.json", nil)
+		require.NoError(t, err)
+		require.Len(t, rows, 1)
+		return rows[0]
+	}
+	proposal := &ProposedSourceChange{WorkspaceID: "ws-1", ProjectID: p.ID, ItemName: "a.json", BlockID: read().Block.ID,
+		OriginalSource: "Hello", ProposedSource: "Hello there", FinderUser: "rita"}
+	require.NoError(t, proposals.Create(t.Context(), proposal))
+
+	ctx := platstore.WithSourceApprovalLapses(t.Context(), &platstore.SourceApprovalLapses{
+		Writer: "dana", Approving: &platstore.SourceProposalApproval{ID: proposal.ID},
+	})
+	w, err := s.BeginBlockWrite(ctx, p.ID, "main")
+	require.NoError(t, err)
+	defer func() { _ = w.Rollback() }()
+	held, err := w.Hold(ctx, "a.json", nil)
+	require.NoError(t, err)
+	held[0].Block.SetSourceText("Hello there")
+	require.NoError(t, w.Store(ctx, held))
+	rejected, err := proposals.Resolve(t.Context(), proposal.ID, SourceProposalRejected, "olaf", "")
+	require.NoError(t, err)
+	require.True(t, rejected)
+
+	require.ErrorIs(t, w.Commit(), platstore.ErrSourceProposalDecided)
+	assert.Equal(t, "Hello", read().Block.SourceText())
+	got, err := proposals.Get(t.Context(), proposal.ID)
+	require.NoError(t, err)
+	assert.Equal(t, SourceProposalRejected, got.Status)
+	assert.Equal(t, "olaf", got.DecidedBy)
 }

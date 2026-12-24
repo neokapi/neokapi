@@ -364,6 +364,9 @@ const (
 	EventSourceApprovalAccepted EventType = "source.approval.accepted"
 	EventSourceApprovalDeclined EventType = "source.approval.declined"
 	EventSourceApprovalLapsed   EventType = "source.approval.lapsed"
+	// EventSourceProposalSettled says a write gave a text the wording an open
+	// proposal asked for (Actor: who wrote it), with the data of a lapse.
+	EventSourceProposalSettled EventType = "source.proposal.settled"
 
 	// Membership & access-governance events (security audit)
 	EventMemberAdded         EventType = "member.added"

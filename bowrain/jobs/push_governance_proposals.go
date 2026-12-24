@@ -188,18 +188,22 @@ func EmitLapsedSourceApprovals(ctx context.Context, bus platev.EventBus, source,
 }
 
 // LapsedSourceApprovalEvents are the source.approval.lapsed records of the
-// proposed approvals a write lapsed: one per project, stream and
+// proposed approvals a write lapsed, and the source.proposal.settled records of
+// the wordings it brought: one per project, stream and
 // SourceApprovalBatch lapses (platev.SourceApprovalEvents), rather than one
 // per lapse. actor is whoever made the write.
 func LapsedSourceApprovalEvents(source, actor string, lapsed []platstore.LapsedSourceApproval) []platev.Event {
 	if actor == "" {
 		actor = "system"
 	}
-	type scope struct{ project, stream string }
+	type scope struct {
+		project, stream string
+		settled         bool
+	}
 	var scopes []scope
 	byScope := map[scope][]platev.SourceApprovalRef{}
 	for _, l := range lapsed {
-		k := scope{l.ProjectID, l.Stream}
+		k := scope{l.ProjectID, l.Stream, l.Settled}
 		if _, seen := byScope[k]; !seen {
 			scopes = append(scopes, k)
 		}
@@ -210,8 +214,12 @@ func LapsedSourceApprovalEvents(source, actor string, lapsed []platstore.LapsedS
 	}
 	var out []platev.Event
 	for _, k := range scopes {
+		typ := platev.EventSourceApprovalLapsed
+		if k.settled {
+			typ = platev.EventSourceProposalSettled
+		}
 		out = append(out, platev.SourceApprovalEvents(platev.Event{
-			Type:      platev.EventSourceApprovalLapsed,
+			Type:      typ,
 			Source:    source,
 			ProjectID: k.project,
 			Actor:     actor,
@@ -223,7 +231,11 @@ func LapsedSourceApprovalEvents(source, actor string, lapsed []platstore.LapsedS
 
 func logLapses(ctx context.Context, lapsed []platstore.LapsedSourceApproval) {
 	for _, l := range lapsed {
-		slog.InfoContext(ctx, "a proposed source approval lapsed: its source changed before anyone decided it",
+		msg := "a proposed source approval lapsed: its source changed before anyone decided it"
+		if l.Settled {
+			msg = "a proposed source change is settled: its wording was written before anyone decided it"
+		}
+		slog.InfoContext(ctx, msg,
 			"project", l.ProjectID, "proposal", l.ID, "unit", l.Unit)
 	}
 }

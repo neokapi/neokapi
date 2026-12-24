@@ -109,6 +109,7 @@ const EVENT_DESCRIPTIONS: Record<string, string> = {
   "source.approval.accepted": "Accepted a source approval",
   "source.approval.declined": "Declined a source approval",
   "source.approval.lapsed": "Source changed before its approval was decided",
+  "source.proposal.settled": "Wrote a wording that had been suggested",
   "sod.violation": "Acted on own work",
   "context.self_review": "Kept work they co-authored with an agent",
   "rollback.performed": "Rolled back changes",

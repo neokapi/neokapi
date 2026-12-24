@@ -17,8 +17,9 @@ function typeColor(type: string): string {
   switch (type) {
     case "review.assigned":
       return "text-info";
+    // A review ends with a yes or a no, and the title says which.
     case "review.completed":
-      return "text-success";
+      return "text-foreground";
     case "extraction.completed":
       return "text-purple-500";
     case "task.assigned":
@@ -78,7 +79,7 @@ export function NotificationCenter({
 
       {/* Dropdown panel */}
       {open && (
-        <div className="absolute right-0 top-full mt-2 w-80 max-h-96 rounded-lg border border-border bg-popover text-popover-foreground shadow-xl overflow-hidden z-50">
+        <div className="absolute right-0 top-full mt-2 w-80 max-sm:fixed max-sm:inset-x-2 max-sm:top-11 max-sm:mt-0 max-sm:w-auto max-h-96 rounded-lg border border-border bg-popover text-popover-foreground shadow-xl overflow-hidden z-50">
           {/* Header */}
           <div className="flex items-center justify-between px-3 py-2 border-b border-border">
             <span className="text-sm font-medium">Notifications</span>
@@ -116,7 +117,7 @@ export function NotificationCenter({
 
                   {/* Content */}
                   <div className="flex-1 min-w-0">
-                    <div className={`text-xs font-medium truncate ${typeColor(n.type)}`}>
+                    <div className={`text-xs font-medium line-clamp-2 ${typeColor(n.type)}`}>
                       {n.title}
                     </div>
                     {n.body && (
