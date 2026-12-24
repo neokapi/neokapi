@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/bowrain/applink"
 	"github.com/neokapi/neokapi/core/id"
 )
 
@@ -209,11 +210,18 @@ func (s *NotificationStore) MarkReadByGroupKey(ctx context.Context, groupKey str
 	return err
 }
 
-// ListUnreadSince returns unread notifications for a user created after the given time.
-func (s *NotificationStore) ListUnreadSince(ctx context.Context, userID string, since time.Time) ([]Notification, error) {
+// ListUnreadIn returns the user's unread notifications from one workspace that
+// were created after since, newest first. A notification is from the workspace of
+// its project. One about no project is from the workspace its link opens.
+func (s *NotificationStore) ListUnreadIn(ctx context.Context, userID, workspaceID, workspaceSlug string, since time.Time) ([]Notification, error) {
 	query := `SELECT id, user_id, type, title, body, project_id, link_url, read, created_at, category, group_key, actor_id, actor_name, task_id, priority
-		 FROM notifications WHERE user_id = $1 AND read = false AND created_at > $2 ORDER BY created_at DESC`
-	rows, err := s.db.QueryContext(ctx, query, userID, since.UTC().Format(time.RFC3339Nano))
+		 FROM notifications WHERE user_id = $1 AND read = false AND created_at > $2
+		   AND (project_id IN (SELECT id FROM projects WHERE workspace_id = $3)
+		     OR (project_id = '' AND (link_url = $4 OR link_url LIKE $5 ESCAPE '\')))
+		 ORDER BY created_at DESC`
+	link := applink.Workspace(workspaceSlug)
+	rows, err := s.db.QueryContext(ctx, query, userID, since.UTC().Format(time.RFC3339Nano),
+		workspaceID, link, likePrefix(link+"/"))
 	if err != nil {
 		return nil, err
 	}

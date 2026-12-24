@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/labstack/echo/v5"
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	"github.com/neokapi/neokapi/bowrain/event"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -42,7 +44,7 @@ func TestHandleGetDigestSettings_Default(t *testing.T) {
 
 	var settings bstore.DigestSettings
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &settings))
-	assert.Equal(t, bstore.DigestDaily, settings.Frequency)
+	assert.Equal(t, bstore.DigestOff, settings.Frequency)
 	assert.Equal(t, "user-1", settings.UserID)
 	assert.Equal(t, "ws-1", settings.WorkspaceID)
 	assert.Equal(t, "UTC", settings.Timezone)
@@ -67,7 +69,7 @@ func TestHandleGetDigestSettings_NilStore(t *testing.T) {
 
 	var settings bstore.DigestSettings
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &settings))
-	assert.Equal(t, bstore.DigestDaily, settings.Frequency)
+	assert.Equal(t, bstore.DigestOff, settings.Frequency)
 }
 
 func TestHandleUpdateDigestSettings_Valid(t *testing.T) {
@@ -194,4 +196,25 @@ func TestHandleUpdateDigestSettings_Roundtrip(t *testing.T) {
 	assert.Equal(t, "Europe/Berlin", settings.Timezone)
 	assert.Equal(t, "23:00", settings.QuietStart)
 	assert.Equal(t, "07:00", settings.QuietEnd)
+}
+
+func TestDigestGoesToAMemberOfTheWorkspace(t *testing.T) {
+	srv, _ := newTestServer(t)
+	ctx := t.Context()
+	require.NoError(t, srv.AuthStore.CreateUser(ctx, &platauth.User{ID: "nils", Email: "nils@example.com", Name: "Nils"}))
+
+	to, err := srv.digestRecipient(ctx, "test-user", "test")
+	require.NoError(t, err)
+	assert.Equal(t, &event.DigestRecipient{Email: "test@example.com", WorkspaceID: "test-ws", WorkspaceName: "Test"}, to)
+
+	for name, args := range map[string][2]string{
+		"not in the workspace":  {"nils", "test"},
+		"the workspace is gone": {"test-user", "gone"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			to, err := srv.digestRecipient(ctx, args[0], args[1])
+			require.NoError(t, err)
+			assert.Nil(t, to)
+		})
+	}
 }

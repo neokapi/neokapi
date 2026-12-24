@@ -967,29 +967,17 @@ func NewServer(cfg Config) *Server {
 	s.recordSourceApprovalLapses()
 
 	// Wire up digest workers (Bowrain AD-014).
-	if s.DigestStore != nil && s.Mailer != nil {
-		// resolveEmail converts a user ID to their email address.
-		var resolveEmail event.UserEmailResolver
-		if s.AuthStore != nil {
-			resolveEmail = func(ctx context.Context, userID string) (string, error) {
-				u, err := s.AuthStore.GetUser(ctx, userID)
-				if err != nil {
-					return "", err
-				}
-				return u.Email, nil
-			}
-		}
-
-		// Daily digest runs every hour, checking for users due for daily digest.
+	if s.DigestStore != nil && s.Mailer != nil && s.AuthStore != nil {
+		// The daily digests that are due go out once an hour.
 		s.DailyDigestWorker = event.NewDigestWorker(
-			s.NotificationStore, s.DigestStore, s.Mailer, resolveEmail,
+			s.NotificationStore, s.DigestStore, s.Mailer, s.digestRecipient, cfg.AppPublicURL,
 			bstore.DigestDaily, 1*time.Hour,
 		)
 		s.DailyDigestWorker.Start()
 
-		// Weekly digest runs every 6 hours, checking for users due for weekly digest.
+		// The weekly digests that are due go out every six hours.
 		s.WeeklyDigestWorker = event.NewDigestWorker(
-			s.NotificationStore, s.DigestStore, s.Mailer, resolveEmail,
+			s.NotificationStore, s.DigestStore, s.Mailer, s.digestRecipient, cfg.AppPublicURL,
 			bstore.DigestWeekly, 6*time.Hour,
 		)
 		s.WeeklyDigestWorker.Start()
