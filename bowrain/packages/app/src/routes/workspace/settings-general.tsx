@@ -37,8 +37,7 @@ function SettingsField({ label, value, mono }: { label: string; value: string; m
 
 /**
  * The workspace's name and description. When `editable` (admin/owner), Name and Description can
- * be renamed via updateWorkspace; slug and role stay immutable (slug rename has
- * its own reserved-slug flow and lives elsewhere).
+ * be renamed via updateWorkspace. The slug and the role are shown as they are.
  */
 function IdentityCard({ editable }: { editable: boolean }) {
   const { activeWorkspace, setActiveWorkspace } = useWorkspace();

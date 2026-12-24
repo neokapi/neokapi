@@ -27,11 +27,29 @@ type AuthService struct {
 	// tracker captures workspace/member/project lifecycle analytics events.
 	// Optional; nil disables capture (see Services.SetEventTracker).
 	tracker EventTracker
+
+	// filed finds the addresses that stored rows name. Optional.
+	filed AddressesWithRows
 }
+
+// AddressesWithRows returns those of the slugs that stored rows name.
+type AddressesWithRows func(ctx context.Context, slugs []string) (map[string]bool, error)
 
 // NewAuthService creates a new AuthService.
 func NewAuthService(store auth.AuthStore, jwtSecret string) *AuthService {
 	return &AuthService{store: store, jwtSecret: jwtSecret}
+}
+
+// SetAddressesWithRows gives the service the look-up of the addresses in use. A
+// new workspace gets none of them.
+func (s *AuthService) SetAddressesWithRows(filed AddressesWithRows) { s.filed = filed }
+
+// withRows is the look-up of SetAddressesWithRows, and finds none without it.
+func (s *AuthService) withRows(ctx context.Context, slugs ...string) (map[string]bool, error) {
+	if s.filed == nil {
+		return nil, nil
+	}
+	return s.filed(ctx, slugs)
 }
 
 // AcceptedInvite is what a redeemed invite joined: the workspace, and the role
@@ -146,8 +164,12 @@ func (s *AuthService) FindAvailableSlug(ctx context.Context, base string) (strin
 	if err != nil {
 		return "", err
 	}
+	filed, err := s.withRows(ctx, candidates...)
+	if err != nil {
+		return "", err
+	}
 	for _, c := range candidates {
-		if !taken[c] && platauth.ValidateWorkspaceSlug(c) == nil {
+		if !taken[c] && !filed[c] && platauth.ValidateWorkspaceSlug(c) == nil {
 			return c, nil
 		}
 	}
@@ -158,7 +180,7 @@ func (s *AuthService) FindAvailableSlug(ctx context.Context, base string) (strin
 // use (either as an active workspace slug or as a reserved-on-rename slug).
 // The returned reason is a short tag for the client when available is false:
 // "invalid" (the format), "not_allowed" (a word of Bowrain's own addresses),
-// "taken" (a workspace has it) or "reserved" (a renamed workspace had it).
+// "taken" (a workspace has it) or "reserved" (another workspace had it).
 func (s *AuthService) IsSlugAvailable(ctx context.Context, slug string) (bool, string, error) {
 	if platauth.ValidateSlug(slug) != nil {
 		return false, "invalid", nil
@@ -174,6 +196,13 @@ func (s *AuthService) IsSlugAvailable(ctx context.Context, slug string) (bool, s
 	if _, _, reserved, err := s.store.IsSlugReserved(ctx, slug); err != nil {
 		return false, "", fmt.Errorf("check reserved: %w", err)
 	} else if reserved {
+		return false, "reserved", nil
+	}
+	filed, err := s.withRows(ctx, slug)
+	if err != nil {
+		return false, "", err
+	}
+	if filed[slug] {
 		return false, "reserved", nil
 	}
 	return true, "", nil
@@ -261,8 +290,8 @@ func (s *AuthService) checkNewSlug(ctx context.Context, slug string) error {
 	return nil
 }
 
-// isSlugTaken reports whether `slug` is in use as an active workspace slug
-// or held by an active rename reservation.
+// isSlugTaken reports whether `slug` is in use as an active workspace slug,
+// held by an active rename reservation, or named by stored rows.
 func (s *AuthService) isSlugTaken(ctx context.Context, slug string) (bool, error) {
 	_, err := s.store.GetWorkspaceBySlug(ctx, slug)
 	if err == nil {
@@ -275,7 +304,11 @@ func (s *AuthService) isSlugTaken(ctx context.Context, slug string) (bool, error
 	if err != nil {
 		return false, fmt.Errorf("check reserved: %w", err)
 	}
-	return reserved, nil
+	if reserved {
+		return true, nil
+	}
+	filed, err := s.withRows(ctx, slug)
+	return filed[slug], err
 }
 
 // findPersonalWorkspace returns the user's personal workspace if any.
