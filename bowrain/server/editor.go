@@ -33,6 +33,7 @@ import (
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/termscope"
 	"github.com/neokapi/neokapi/core/ai/tools"
+	"github.com/neokapi/neokapi/core/edit"
 	"github.com/neokapi/neokapi/core/editor"
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/locale"
@@ -1273,10 +1274,11 @@ func editorLookupMemoryForBlock(ctx context.Context, cs store.ContentStore, wsSt
 
 	result := make([]MemoryMatchInfoResponse, len(matches))
 	for i, mt := range matches {
+		own, _, _ := edit.WithCodesOf(sb.Block.SourceRuns(), mt.Entry.Variant(proj.DefaultSourceLanguage), mt.Entry.Variant(tgtLoc), tgtLoc)
 		result[i] = MemoryMatchInfoResponse{
 			Source:     mt.Entry.VariantText(proj.DefaultSourceLanguage),
 			Target:     mt.Entry.VariantText(tgtLoc),
-			TargetRuns: codedRuns(mt.Entry.Variant(tgtLoc)),
+			TargetRuns: codedRuns(own),
 			Score:      mt.Score,
 			MatchType:  string(mt.MatchType),
 			ProjectID:  mt.Entry.ProjectID,

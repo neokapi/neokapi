@@ -144,6 +144,14 @@ predicts it. For each pending block, it uses the first of these that applies:
    the previous translation. Without the reference, a fresh translation would
    differ even where the previous one was settled.
 
+A fill takes the words of the approved translation, and every inline code (a
+link, an image, a reference) from the text it is written into. One thing is kept
+from the translation: where the text holds the same codes as the source the
+approval was for, an address or a description the translation changed on purpose
+stays as approved. An address is carried over only when every format can write it
+as it is. When a code holds something else than at the approval, the
+fill is a changed text, and the approval does not count for it.
+
 Three guards apply to every fill. A target whose inline codes do not balance
 against the source is recorded as a candidate and is not written. A target
 whose placeholder-shaped text differs from the source's is rejected. A target

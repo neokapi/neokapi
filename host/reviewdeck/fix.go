@@ -230,14 +230,16 @@ func FixCandidates(ctx context.Context, req FixCandidatesRequest) (*FixCandidate
 		}
 		offered := 0
 		for _, m := range matches {
-			runs := model.CloneRuns(m.Entry.Variant(req.Target))
-			if len(runs) == 0 || offered == memoryAlternatives {
+			answer := m.Entry.Variant(req.Target)
+			if len(answer) == 0 || offered == memoryAlternatives {
 				continue
 			}
 			score := int(m.Score*100 + 0.5)
 			label := fmt.Sprintf("Content memory, %d%% match", score)
-			if !model.DiffRunCodes(req.Block.SourceRuns(), runs).Balanced() {
-				out.Dropped = append(out.Dropped, DroppedFix{Kind: FixMemory, Label: label, Why: "it drops or adds a placeholder the source holds"})
+			// The draft gets the text's own links and images.
+			runs, _, ok := editdiff.WithCodesOf(req.Block.SourceRuns(), m.Entry.Variant(req.Source), answer, req.Target)
+			if !ok {
+				out.Dropped = append(out.Dropped, DroppedFix{Kind: FixMemory, Label: label, Why: "its links, formatting or placeholders are not those of this text"})
 				continue
 			}
 			before := len(out.Candidates)

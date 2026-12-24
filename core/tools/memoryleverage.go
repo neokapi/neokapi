@@ -461,7 +461,7 @@ func leverageBlock(conf *MemoryLeverageConfig, v tool.VariantView) bool {
 		ToolID:    "recycle",
 	})
 	v.Annotate(string(model.AnnoMemoryMatch), &MemoryMatchAnnotation{Score: m.Score, Type: propType})
-	if !model.DiffRunCodes(v.SourceRuns(), targetRuns).Balanced() {
+	if m.Unfit || !model.DiffRunCodes(v.SourceRuns(), targetRuns).Balanced() {
 		// The entry's inline codes do not line up with the block's source.
 		// Either direction disqualifies the fill: extra codes would inject
 		// foreign markup, missing codes would silently drop a placeholder the

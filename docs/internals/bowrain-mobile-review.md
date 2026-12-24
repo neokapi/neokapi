@@ -1188,7 +1188,7 @@ credit gate applies (`402` when the workspace is out of credits).
     }
   ],
   "dropped": [
-    {"kind": "memory", "label": "Content memory, 81% match", "why": "it drops or adds a placeholder the source holds"}
+    {"kind": "memory", "label": "Content memory, 81% match", "why": "its links, formatting or placeholders are not those of this text"}
   ],
   "notes": []
 }
