@@ -12,6 +12,8 @@ If you host Bowrain yourself, read [Before you upgrade a server](#before-you-upg
 
 The web app has four places, **Home**, **Review**, **Content** and **Context**, with **Settings** beside them. One picker says which project you are looking at, and your choice stays as you move between them. ([#5021](https://github.com/neokapi/neokapi/pull/5021))
 
+**Settings** has five tabs, **General**, **People**, **Connections**, **Automations** and **Billing**, for the workspace or for the project you picked. Under **People**, an owner or admin gives a member another role or removes them. ([#5037](https://github.com/neokapi/neokapi/pull/5037))
+
 A bell shows what is new for you, such as a task, a review request or a mention, and each item opens the page it is about. ([#5015](https://github.com/neokapi/neokapi/pull/5015))
 
 ### See the content and why a rule applies
@@ -125,6 +127,7 @@ A run fails a translation that breaks a term rule of the recipe, unless the rule
 - Asset uploads need the content's SHA-256. An older kapi or plugin gets 426 with the request to upgrade. ([#4753](https://github.com/neokapi/neokapi/pull/4753))
 - The voice correction response has `proposed` in place of `auto_promoted`. ([#4768](https://github.com/neokapi/neokapi/pull/4768))
 - `GET /api/v1/<workspace>/<project>/preview/<item>` with a `locale` returns that language, and 404 for a language the project doesn't write. ([#5025](https://github.com/neokapi/neokapi/pull/5025))
+- The list of a project's members needs the permission to view its content. ([#5037](https://github.com/neokapi/neokapi/pull/5037))
 - A route that returns the text of content needs the permission to view content. ([#4792](https://github.com/neokapi/neokapi/pull/4792))
 
 ## Other changes
