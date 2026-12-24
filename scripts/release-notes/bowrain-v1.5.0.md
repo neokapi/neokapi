@@ -40,6 +40,7 @@ When somebody corrects a source text in Bowrain, a push of the older text from t
 A document opens as a page with the whole text, in the original or in any of its languages. It replaces the Reader, whose links still work. ([#5067](https://github.com/neokapi/neokapi/pull/5067), [#5081](https://github.com/neokapi/neokapi/pull/5081), [#5114](https://github.com/neokapi/neokapi/pull/5114))
 
 - Edit a text where it stands, approve or reject its translation, and leave a note about it. The page shows the buttons your role allows.
+- **Reject** asks what is wrong, and the next draft is written with your answer. **Draft again** asks for a new draft at once, for a rejected translation or one whose original has changed. ([#5156](https://github.com/neokapi/neokapi/pull/5156))
 - Beside the text you see the recycled translation, the terms and the voice that apply, and how the translation was written.
 - Words with a finding are underlined, and beneath the text you see the new words. **Fix** writes them. **Suggest this change** sends them to somebody who may edit.
 - An original that comes from a repository or a connector is edited there, and the page names the place. You edit and approve its translations here.
@@ -114,6 +115,20 @@ A pushed term rule that prefers, forbids or marks a competitor's name takes effe
 
 A word that people correct often enough becomes a suggestion for review and no longer a rule at once. ([#4768](https://github.com/neokapi/neokapi/pull/4768))
 
+### Rejecting a translation needs the permission to review
+
+A reviewer's rejection now ends the wait for review: the translation leaves Review and its counts until a new draft or an edit replaces it. So rejecting takes the permission to review its language, in the web app, on the phone and in a push, and so does taking back a reviewer's decision. A member who may only translate can edit the text or leave a note. ([#5156](https://github.com/neokapi/neokapi/pull/5156))
+
+- Translations rejected before the upgrade stay in Review and are still drafted again. A reviewer takes one out by rejecting it.
+- A push that carries such a rejection from somebody who may not review keeps the text, reports the decision it didn't take, and the text waits for a reviewer.
+
+### Voice scores count for the present words only
+
+A voice score counts when it belongs to the words as they are now and to the voice that applies where the text sits. 1.4.0 took the newest score, also after an edit or a change of the voice. Right after the upgrade fewer texts count as on brand, and **Approve all that pass** approves fewer, until the server has judged them again. The page shows how many are "not checked yet". ([#5147](https://github.com/neokapi/neokapi/pull/5147))
+
+- A language whose voice was deleted, or holds an invalid rule, isn't published until you bind a voice that works.
+- The on-brand rate shows 100% only when every judged text passes.
+
 ### Features that are gone
 
 - **@bravo.** The chat assistant, its API under `/api/v1/<workspace>/bravo`, its `BOWRAIN_AGENT_*` variables and the MCP tool `execute_script` are removed. Your own agent can work through the MCP server. ([#4991](https://github.com/neokapi/neokapi/pull/4991))
@@ -123,6 +138,7 @@ A word that people correct often enough becomes a suggestion for review and no l
 - **Locale demand** is removed. A stored PostHog configuration stays until you delete it with `DELETE /api/v1/<workspace>/<project>/collections/main/<collection>`. ([#5010](https://github.com/neokapi/neokapi/pull/5010))
 - **The Pulse status app** and `BOWRAIN_PULSE_ENABLED` are removed. ([#4926](https://github.com/neokapi/neokapi/pull/4926), [#4944](https://github.com/neokapi/neokapi/pull/4944))
 - **Offline editing in Bowrain Desktop.** The desktop app now shows the same workspace as the browser and needs a connection. Before you upgrade, go online and let 1.4.0 send its offline edits, because 1.5.0 doesn't read them. ([#4353](https://github.com/neokapi/neokapi/pull/4353), [#4369](https://github.com/neokapi/neokapi/pull/4369))
+- **Publish for a connector.** The button, the route `POST /api/v1/<workspace>/connectors/<id>/publish`, the gRPC call `PushContent` and the MCP tool `connector_push` are removed. They sent the source text back and never a translation. Bowrain reads WordPress, HubSpot and Figma, and [a script can take the translations from Bowrain](https://bowrain.cloud/docs/server/connectors#taking-translations-out). A repository still gets its translations as a pull request. ([#5155](https://github.com/neokapi/neokapi/pull/5155))
 - **The `auto_translate_new_locale` automation.** An added language is drafted without it. ([#4543](https://github.com/neokapi/neokapi/pull/4543))
 
 ### Git connectors use https
@@ -143,6 +159,9 @@ A run fails a translation that breaks a term rule of the recipe, unless the rule
 - Checkout, the customer portal and buying credits need the owner. An owner's token needs a scope that manages the workspace, and one with the scope `read`, `translate`, `review` or `manage` gets 403. ([#5089](https://github.com/neokapi/neokapi/pull/5089))
 - An API token works only in the workspace it was created in. Create one for each workspace. ([#4797](https://github.com/neokapi/neokapi/pull/4797))
 - A role or token can't grant more than its author holds. ([#4758](https://github.com/neokapi/neokapi/pull/4758), [#4760](https://github.com/neokapi/neokapi/pull/4760))
+- Whoever adds, changes or removes a member of a project or a team holds what they give and what they take away: the permissions, the languages and the region. The same holds for what the person has afterwards from their workspace role. ([#5152](https://github.com/neokapi/neokapi/pull/5152), [#5159](https://github.com/neokapi/neokapi/pull/5159))
+- A token limited to a language or a region can't set a workspace role or invite anybody. ([#5159](https://github.com/neokapi/neokapi/pull/5159))
+- A role that somebody has in a project or a team can't be deleted. ([#5159](https://github.com/neokapi/neokapi/pull/5159))
 
 ### API clients
 
@@ -153,6 +172,9 @@ A run fails a translation that breaks a term rule of the recipe, unless the rule
 - The MCP server's tools need the permission to view content, and refuse a client signed in without it. A token limited to one project works on that project, and the tools that act on the whole workspace refuse it. ([#5089](https://github.com/neokapi/neokapi/pull/5089))
 - The MCP tools `tm_search` and `tm_import` use the workspace's content memory. Entries imported with `tm_import` before the upgrade went to a separate one that the web app and `kapi push` don't read, so import them again. ([#5089](https://github.com/neokapi/neokapi/pull/5089))
 - Creating or removing a rule from corrections (`promote-rule`, `demote-rule`) needs permission to manage both terms and voice. ([#4126](https://github.com/neokapi/neokapi/pull/4126))
+- `PUT /api/v1/<workspace>/<project>/members/<user>` answers 400 without a `role_id`. Deleting the binding of another group answers 404, and deleting a role in use 409 with the code `role_in_use`. ([#5152](https://github.com/neokapi/neokapi/pull/5152), [#5159](https://github.com/neokapi/neokapi/pull/5159))
+- `GET /api/v1/projects/<project>/ship.json` answers 404 for a stream the project doesn't have. It can answer 503 with `Retry-After` while the server judges a project for the first time after the upgrade. ([#5147](https://github.com/neokapi/neokapi/pull/5147))
+- `POST /api/v1/<workspace>/<project>/context/redraft` answers 409 where no draft would be made, 403 for a restricted or published text the caller may not change, and 503 where that can't be read. ([#5156](https://github.com/neokapi/neokapi/pull/5156))
 - A provider configuration needs its API key again when its type or address changes, and answers 400 for an unknown type. ([#4955](https://github.com/neokapi/neokapi/pull/4955), [#4801](https://github.com/neokapi/neokapi/pull/4801))
 - `POST /api/v1/<workspace>/connectors` adds a connector and never replaces one. It answers 409 for an id in use, and when the project has connected the same repository, site, file or account. Change a connector with `PUT /api/v1/<workspace>/connectors/<id>`. ([#5068](https://github.com/neokapi/neokapi/pull/5068))
 - A connector needs its credentials again when its address moves to another scheme, host or port. ([#5062](https://github.com/neokapi/neokapi/pull/5062))
@@ -196,6 +218,9 @@ A run fails a translation that breaks a term rule of the recipe, unless the rule
 
 **Reading a text**
 
+- **Approved before**, beside a text, shows what was approved for the same words and the text's own earlier version. It no longer shows a similar text, on the web, on the phone and in the MCP tool `review_block`. Search the content memory to find one. ([#5157](https://github.com/neokapi/neokapi/pull/5157))
+- An item in Review opens faster in a large project. With 150,000 texts, the server read the rules and the history of one text in over 8 seconds, and now in 16 milliseconds. ([#5157](https://github.com/neokapi/neokapi/pull/5157))
+- The earlier version shown for a text comes from its own project and its own language. A text whose only earlier version was from another project shows none. ([#5149](https://github.com/neokapi/neokapi/pull/5149), [#5154](https://github.com/neokapi/neokapi/pull/5154))
 - The strings of a JSON, YAML, properties or gettext file are shown under their keys. ([#5099](https://github.com/neokapi/neokapi/pull/5099))
 - Review leaves out test languages, such as `qps`, unless you follow one. ([#5106](https://github.com/neokapi/neokapi/pull/5106))
 - A character reference in a file, such as `&mdash;`, is shown as its character in Review, in the editor and on the phone. 1.4.0 showed "styled text" in its place. ([#5111](https://github.com/neokapi/neokapi/pull/5111))
