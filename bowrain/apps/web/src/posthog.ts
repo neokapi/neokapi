@@ -63,8 +63,10 @@ function startAuthenticatedSession(): boolean {
       disable_capture_url_hashes: true,
       // Session replay — the best tool for reproducing a user-reported error:
       // watch exactly what they did. Privacy-first (GDPR / EU PostHog): every
-      // text input is masked by default; mark extra-sensitive DOM with
-      // [data-sensitive] to blackout, or [data-ph-no-capture] to drop entirely.
+      // text input is masked, and so are the words and the attributes of a part
+      // marked [data-sensitive]. The shell marks its pages and its top bar, and
+      // each dialog and menu marks itself (posthogRecording.test.tsx).
+      // [data-ph-no-capture] leaves a part out entirely.
       disable_session_recording: false,
       session_recording: {
         maskAllInputs: true,

@@ -109,6 +109,9 @@ export function AppShell({
                 to <main>, which clips, and adds height there that no scrollbar
                 reaches. */}
             <div
+              // Every page is content: a session recording shows how it is laid
+              // out and masks its words.
+              data-sensitive=""
               className={cn(
                 "relative flex min-h-0 min-w-0 flex-1 flex-col overflow-auto",
                 contentClassName,

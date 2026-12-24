@@ -69,50 +69,66 @@ const TOLD_OF_A_REQUEST = [
   "duration",
 ];
 
-/** The attributes that are shown or read to a person, or hold what they chose. */
-const SAID = new Set([
-  "title",
-  "alt",
-  "placeholder",
-  "label",
-  "value",
-  "aria-label",
-  "aria-description",
-  "aria-placeholder",
-  "aria-roledescription",
-  "aria-valuetext",
-  "aria-braillelabel",
-  "aria-brailleroledescription",
-]);
+const names = (prefix: string, list: string) => list.split(" ").map((name) => prefix + name);
 
 /**
- * The data attributes that our styles read. Their values are words of the code.
- * Any other one can name a document or hold a term (`data-document`), so one
- * that is missing here makes a recording look plainer and says nothing more.
+ * The attributes that a page is drawn from. Their values are words of the code
+ * or measures, and never words of a document or a name. An attribute that is
+ * missing here is left out of a recording, which then looks plainer and says
+ * nothing more.
  */
-const DRAWN = new Set(
-  (
-    "slot state side size variant orientation align align-trigger position spacing inset " +
-    "active checked selected highlighted disabled pressed open closed empty placeholder " +
-    "collapsible sidebar icon chips kind tone emphasis level role lane both pane page theme " +
-    "inline-code passage-place passage-side not-typeset stays writing editing characters scroll-box"
-  )
-    .split(" ")
-    .map((name) => `data-${name}`),
-);
+const DRAWN = new Set([
+  ...names(
+    "",
+    "class style role type dir hidden disabled checked selected open multiple contenteditable " +
+      "colspan rowspan span rows cols size width height start reversed",
+  ),
+  ...names("aria-", "expanded selected checked pressed current disabled invalid hidden"),
+  ...names(
+    "data-",
+    "sensitive slot state side size variant orientation align align-trigger position spacing " +
+      "inset active checked selected highlighted disabled pressed open closed empty placeholder " +
+      "collapsible sidebar icon chips kind tone emphasis level role lane both pane page theme " +
+      "inline-code passage-place passage-side not-typeset stays writing editing characters " +
+      "scroll-box",
+  ),
+  // The parts of a drawing.
+  ...names(
+    "",
+    "xmlns viewBox preserveAspectRatio d x y x1 x2 y1 y2 cx cy r rx ry dx dy points transform fill " +
+      "fill-opacity fill-rule clip-rule stroke stroke-width stroke-opacity stroke-linecap " +
+      "stroke-linejoin stroke-dasharray stroke-dashoffset opacity text-anchor dominant-baseline " +
+      "offset stop-color stop-opacity",
+  ),
+  // What the library writes itself: where a part is, and how far it is scrolled.
+  ...names(
+    "rr_",
+    "width height left top position transform display scrollLeft scrollTop maskedSelect mediaState",
+  ),
+]);
+
+/** A picture in a style, by its address. The address is quoted where it holds a bracket. */
+const PICTURE = /url\((?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^)]*)\)/g;
+
+/** The words that a page shows from an attribute, which keep their length. */
+const SHOWN = new Set(["placeholder", "alt", "label", "value"]);
 
 /**
  * What a recording holds of an attribute. The library masks the text of a part
- * marked `data-sensitive` and leaves its attributes as they are, so the words
- * in those are masked here, the way the library masks text.
+ * marked `data-sensitive` and leaves its attributes as they are. Any of them
+ * can hold the same words: a label, the address of a picture, the name of a
+ * file, an id. So of a marked part only what draws it stays.
  */
 function attributeInRecording(name: string, value: string, element?: Element): string {
-  if (name === "href" && element?.tagName === "A") return pagesOnly(value);
   // A document's own page, whole, in a frame that the library cannot look into.
   if (name === "srcdoc") return "";
-  const words = SAID.has(name) || (name.startsWith("data-") && !DRAWN.has(name));
-  if (!words || !element?.closest("[data-sensitive]")) return value;
-  return value.replace(/\S/g, "*");
+  const drawn = DRAWN.has(name);
+  if (drawn && !value.includes("url(")) return value;
+  if (element?.closest("[data-sensitive]")) {
+    if (drawn) return value.replace(PICTURE, "none");
+    return SHOWN.has(name) ? value.replace(/\S/g, "*") : "";
+  }
+  return name === "href" && element?.tagName === "A" ? pagesOnly(value) : value;
 }
 
 /**
@@ -120,7 +136,7 @@ function attributeInRecording(name: string, value: string, element?: Element): s
  * and in the properties of a person it sets, and in a session's recording. An
  * event leaves out the title of the page, which names a file or a project. The
  * page itself is recorded as it is, except for the addresses of its links and
- * the words in the attributes of a part marked `data-sensitive`.
+ * the attributes of a part marked `data-sensitive`.
  */
 function pagesOnlyConfig(recording: unknown): Record<string, unknown> {
   return {

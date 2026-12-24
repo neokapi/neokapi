@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { describe, it, expect } from "vite-plus/test";
 import { parsePassageLink } from "@neokapi/kapi-format";
 import { pagesOnly, pathsOnly } from "@neokapi/ui/analytics/address.ts";
+import { AuthLayout } from "./auth-layout";
 import { createBowrainRouter } from "./index";
 import { pageTargets } from "./places";
 
@@ -108,6 +109,17 @@ describe("the places' pages", () => {
  * kapi-bowrain plugins. Each
  * row names who sends the address and where a person arrives.
  */
+// An invitation, a claim and the first steps name people and projects. The shell
+// marks every page of a workspace as content, and this layout marks the others.
+it("marks a page outside a workspace as content, for a session recording", () => {
+  const outside = Object.keys(newRouter().routesById).filter(
+    (id) => id !== "__root__" && !id.startsWith("/$workspace") && !id.startsWith("/auth"),
+  );
+  // The first sends people on, or says that they have no workspace. The second sends them on.
+  expect(outside).toEqual(["/", "/settings"]);
+  expect(AuthLayout().props).toHaveProperty("data-sensitive");
+});
+
 describe("addresses linked from outside", () => {
   const redirects: [sender: string, from: string, to: string][] = [
     [
