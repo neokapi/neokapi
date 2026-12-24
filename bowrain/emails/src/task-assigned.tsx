@@ -93,8 +93,8 @@ export const TaskAssignedEmail = ({
           <Text style={paragraph}>{taskDescription}</Text>
 
           <Text style={paragraph}>
-            You are hearing about this one by mail because it was marked urgent. Everything else
-            waits quietly in your queue.
+            You get an email only when a task has a high priority. Your other tasks are on Home,
+            under Tasks.
           </Text>
 
           <Section style={btnWrapper}>

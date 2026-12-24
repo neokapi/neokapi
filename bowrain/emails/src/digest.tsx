@@ -112,7 +112,7 @@ export const DigestEmail = ({
 
             <Section style={btnWrapperCenter}>
               <Button href={dashboardURL} style={btn}>
-                Open Dashboard
+                Open Bowrain
               </Button>
             </Section>
           </Section>
