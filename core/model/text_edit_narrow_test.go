@@ -3,6 +3,7 @@ package model
 import (
 	"fmt"
 	"math/rand/v2"
+	"slices"
 	"strings"
 	"testing"
 
@@ -65,6 +66,18 @@ func TestApplyTextEdits_KeepsTheWordsThatStay(t *testing.T) {
 		{"a word added behind", "<1>Save</1>", "Save it", "<1>Save it</1>"},
 		{"a word added in front of the second word", "Save <1>now</1>", "Save it now", "Save it <1>now</1>"},
 		{"a word added behind a line break", "One{1} two", "One and two", "One{1} and two"},
+		{"a sentence added behind a pair", "See the <1>guide</1>", "See the guide. It covers setup.", "See the <1>guide</1>. It covers setup."},
+		{"words added behind a pair", "Press <1>Save</1>", "Press Save to finish", "Press <1>Save</1> to finish"},
+		{"a word added in front of a pair", "<1>Save</1> your work", "First, Save your work", "First, <1>Save</1> your work"},
+		{"words added between a pair and a period", "See the <1>guide</1>.", "See the guide and the list.", "See the <1>guide</1> and the list."},
+		{"a word added behind the second pair", "Click <1>OK</1> or <2>Cancel</2>", "Click OK or Cancel now", "Click <1>OK</1> or <2>Cancel</2> now"},
+		{"a word added between two pairs", "<1>One</1><2> two</2>", "One and two", "<1>One</1> and<2> two</2>"},
+		{"a word added in front of a pair that starts with its space", "Press<1> Save</1>", "Press the Save", "Press the<1> Save</1>"},
+		{"a word added inside a pair", "<1>Save now</1> please", "Save it now please", "<1>Save it now</1> please"},
+		{"a word added behind a pair in a pair", "<1>See <2>this</2></1>", "See this now", "<1>See <2>this</2> now</1>"},
+		{"a word added in front of a pair in a pair", "<1><2>See</2> this</1>", "Now See this", "<1>Now <2>See</2> this</1>"},
+		{"words added in front of a line break at the end", "Press <1>Save</1>{2}", "Press Save to finish", "Press <1>Save</1> to finish{2}"},
+		{"a word added behind a line break at the start", "{1}Save it", "First, Save it", "{1}First, Save it"},
 		{"a word removed", "<1>Save</1> it now", "Save now", "<1>Save</1> now"},
 		{"the text removed", "<1>Save</1>{1} now", "", "{1}"},
 
@@ -96,6 +109,94 @@ func TestApplyTextEdits_KeepsTheWordsThatStay(t *testing.T) {
 			text := []rune(SequenceText(runs))
 			assert.Equal(t, tc.want, sig(ApplyTextEdits(runs, []TextEdit{{End: len(text), Replacement: tc.text}})))
 		})
+	}
+}
+
+// Added words go into the codes that all of the range the edit names lies in.
+func TestApplyTextEdits_AddedWordsGoIntoTheCodeTheRangeLiesIn(t *testing.T) {
+	const in = "See <1>the <2>guide</2></1>{3} first"
+	for _, tc := range []struct{ name, find, with, want string }{
+		{"the words of the inner pair", "guide", "guide book", "See <1>the <2>guide book</2></1>{3} first"},
+		{"the words of the outer pair", "the guide", "the guide book", "See <1>the <2>guide</2> book</1>{3} first"},
+		{"words around both", "See the guide", "See the guide book", "See <1>the <2>guide</2></1> book{3} first"},
+		{"words behind the pairs too", "guide first", "guide book first", "See <1>the <2>guide</2></1>{3} book first"},
+		{"in front, the inner pair", "guide", "user guide", "See <1>the <2>user guide</2></1>{3} first"},
+		{"in front, the outer pair", "the guide", "all the guide", "See <1>all the <2>guide</2></1>{3} first"},
+		{"in front, words around both", "See the guide", "See all the guide", "See all <1>the <2>guide</2></1>{3} first"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			runs := runsOf(in)
+			start := strings.Index(SequenceText(runs), tc.find)
+			assert.Equal(t, tc.want, sig(ApplyTextEdits(runs, []TextEdit{{Start: start, End: start + len(tc.find), Replacement: tc.with}})))
+		})
+	}
+
+	t.Run("a space that the pair ends with", func(t *testing.T) {
+		got := ApplyTextEdits(runsOf("Press <1>Save </1>now"), []TextEdit{{End: 10, Replacement: "Press Save quickly"}})
+		assert.Equal(t, "Press <1>Save </1>quickly now", sig(got))
+	})
+	t.Run("a space that the pair starts with", func(t *testing.T) {
+		got := ApplyTextEdits(runsOf("Press<1> Save</1> now"), []TextEdit{{Start: 6, End: 14, Replacement: "the Save now"}})
+		assert.Equal(t, "Press the<1> Save</1> now", sig(got))
+	})
+	t.Run("two edits that meet", func(t *testing.T) {
+		got := ApplyTextEdits(runsOf("<1>One</1>{3}<2>two</2>"), []TextEdit{{End: 3, Replacement: "One a"}, {Start: 3, End: 6, Replacement: "b two"}})
+		assert.Equal(t, "<1>One a</1>{3}<2>b two</2>", sig(got))
+	})
+	t.Run("an insertion goes in front of the codes there", func(t *testing.T) {
+		got := ApplyTextEdits(runsOf("<1>One</1> two"), []TextEdit{{Start: 3, End: 3, Replacement: " a"}})
+		assert.Equal(t, "<1>One a</1> two", sig(got))
+	})
+	t.Run("do not translate", func(t *testing.T) {
+		runs := []Run{TextR("the "), {Text: &TextRun{Text: "kapi", NoTranslate: true}}}
+		got := ApplyTextEdits(runs, []TextEdit{{End: 8, Replacement: "the kapi tool"}})
+		assert.Equal(t, []Run{TextR("the "), {Text: &TextRun{Text: "kapi", NoTranslate: true}}, TextR(" tool")}, got)
+		got = ApplyTextEdits(runs, []TextEdit{{Start: 4, End: 8, Replacement: "kapi check"}})
+		assert.Equal(t, []Run{TextR("the "), {Text: &TextRun{Text: "kapi check", NoTranslate: true}}}, got)
+	})
+}
+
+// A marker over the words of a pair follows an edit as the pair does, in the
+// flattened text, where a plural has the width of its branch.
+func TestTextRunEdits_AMarkerFollowsThePair(t *testing.T) {
+	plural := Run{Plural: &PluralRun{Pivot: "n", Forms: map[PluralForm][]Run{PluralOther: {TextR("many")}}}}
+	for _, tc := range []struct{ name, find, with, want string }{
+		{"added behind, in the pair", "guide", "guide book", "guide book"},
+		{"added behind, beside the pair", "the guide", "the guide book", "guide"},
+		{"added in front, in the pair", "guide", "user guide", "user guide"},
+		{"added in front, beside the pair", "the guide", "the user guide", "guide"},
+		{"replaced in the pair", "the guide", "the book", "book"},
+		{"replaced from in front", "the guide", "a guide", "guide"},
+	} {
+		for _, front := range []string{"", "a plural in front", "a plural behind"} {
+			t.Run(strings.TrimSpace(tc.name+" "+front), func(t *testing.T) {
+				runs := runsOf("the <1>guide</1> here")
+				switch front {
+				case "a plural in front":
+					runs = append([]Run{plural}, runs...)
+				case "a plural behind":
+					runs = slices.Insert(runs, 4, plural)
+				}
+				start := strings.Index(SequenceText(runs), tc.find)
+				edits := []TextEdit{{Start: start, End: start + len(tc.find), Replacement: tc.with}}
+
+				b := NewRunsBlock("b", runs)
+				flat := strings.Index(RunsText(runs), "guide")
+				span := Span{ID: "m", Range: RangeAnchor(runs, flat, flat+5)}
+				b.AddOverlaySpan(OverlayTerm, span)
+				b.AddOverlaySpan(OverlayCheck, span)
+				got := ApplyTextEdits(runs, edits)
+				RemapOverlays(b, EditionKey{}, runs, got, TextRunEdits(runs, edits))
+
+				m := b.OverlaySpan(OverlayTerm, "m")
+				require.NotNil(t, m)
+				assert.Equal(t, tc.want, RunsText(m.Range.ExtractRuns(got)))
+				_, link, _ := strings.Cut(sig(got), "<1>")
+				link, _, _ = strings.Cut(link, "</1>")
+				assert.Equal(t, tc.want, link)
+				assert.Equal(t, tc.want == "guide", b.OverlaySpan(OverlayCheck, "m") != nil, "a finding holds while its text does")
+			})
+		}
 	}
 }
 
@@ -196,4 +297,100 @@ func TestApplyTextEdits_KeepsTextAndCodes(t *testing.T) {
 		}
 		require.Empty(t, after, msg)
 	}
+}
+
+// Words that an edit only adds never land in a pair that the edit's range does
+// not lie in, unless they stand between two words of it. They always land in a
+// pair the range does lie in. A marker over the words of a pair ends up over the
+// same text as the pair.
+func TestApplyTextEdits_AddedWordsStayOutOfOtherPairs(t *testing.T) {
+	rng := rand.New(rand.NewPCG(3, 4))
+	words := []string{"the", "Save", "now", "don't", ".", " ", " ", " ", " ", "cafe\u0301", "保存"}
+	added := []string{"zz", "zz ", " zz", " zz ", "! Zz", "zz, zz"}
+	var write func(b *strings.Builder, id *int, depth int)
+	write = func(b *strings.Builder, id *int, depth int) {
+		for range 1 + rng.IntN(4) {
+			switch k := rng.IntN(5); {
+			case k == 0:
+				*id++
+				fmt.Fprintf(b, "{%d}", *id)
+			case k == 1 && depth < 3:
+				*id++
+				n := *id
+				fmt.Fprintf(b, "<%d>", n)
+				write(b, id, depth+1)
+				fmt.Fprintf(b, "</%d>", n)
+			default:
+				b.WriteString(words[rng.IntN(len(words))])
+			}
+		}
+	}
+	inserted := 0
+	for range 20000 {
+		var b strings.Builder
+		id := 0
+		write(&b, &id, 0)
+		runs := runsOf(b.String())
+		text := []rune(SequenceText(runs))
+		if len(text) == 0 {
+			continue
+		}
+		start := rng.IntN(len(text))
+		end := start + 1 + rng.IntN(len(text)-start)
+		at := []int{start, end, start + rng.IntN(end-start+1)}[rng.IntN(3)]
+		e := TextEdit{Start: start, End: end, Replacement: string(text[start:at]) + added[rng.IntN(len(added))] + string(text[at:end])}
+		if n := NarrowTextEdit(text, e); n.Start != n.End {
+			continue // the text joins a word, which is replaced
+		}
+		inserted++
+
+		block := NewRunsBlock("b", runs)
+		pairs := textOfPairs(runs)
+		for id, p := range pairs {
+			block.AddOverlaySpan(OverlayTerm, Span{ID: id, Range: RangeAnchor(runs, p.start, p.start+len([]rune(p.text)))})
+		}
+		got := ApplyTextEdits(runs, []TextEdit{e})
+		RemapOverlays(block, EditionKey{}, runs, got, TextRunEdits(runs, []TextEdit{e}))
+		after := textOfPairs(got)
+		msg := fmt.Sprintf("%q with %+v gives %q", b.String(), e, sig(got))
+		require.Equal(t, string(text[:start])+e.Replacement+string(text[end:]), SequenceText(got), msg)
+		for id, p := range pairs {
+			was, is := p.text, after[id].text
+			grew := len([]rune(is)) - len([]rune(was))
+			switch {
+			case p.start <= start && end <= p.start+len([]rune(was)):
+				require.Equal(t, len([]rune(e.Replacement))-(end-start), grew, "pair %s, %s", id, msg)
+			case grew > 0:
+				require.False(t, strings.HasPrefix(is, was) || strings.HasSuffix(is, was), "pair %s, %s", id, msg)
+			}
+			m := block.OverlaySpan(OverlayTerm, id)
+			require.NotNil(t, m, "mark %s, %s", id, msg)
+			require.Equal(t, is, RunsText(m.Range.ExtractRuns(got)), "mark %s, %s", id, msg)
+		}
+	}
+	require.Greater(t, inserted, 10000)
+}
+
+type pairText struct {
+	start int
+	text  string
+}
+
+// textOfPairs returns the text in each pair of runs that holds some, by id.
+func textOfPairs(runs []Run) map[string]pairText {
+	out, open := map[string]pairText{}, map[string]int{}
+	var text []rune
+	for _, r := range runs {
+		switch {
+		case r.Text != nil:
+			text = append(text, []rune(r.Text.Text)...)
+		case r.PcOpen != nil:
+			open[r.PcOpen.ID] = len(text)
+		case r.PcClose != nil:
+			if at := open[r.PcClose.ID]; at < len(text) {
+				out[r.PcClose.ID] = pairText{at, string(text[at:])}
+			}
+		}
+	}
+	return out
 }

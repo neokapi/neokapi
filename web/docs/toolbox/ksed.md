@@ -90,7 +90,10 @@ substitution command is supported; compose multiple with `-e`.
 Inline formatting *within* a block is preserved as well. The pattern matches the
 block's text with its inline codes removed, so a substitution can span a bold or
 linked span: `s/Hello world/Hi/` matches even when *world* is bold. Editing a
-word inside a `<b>` span keeps the span around the new word.
+word inside a `<b>` span keeps the span around the new word. Words that a
+substitution only adds go into a span when the whole match lies in it, and beside
+the span otherwise: `s/Press Save/Press Save now/` leaves *now* outside a bold
+*Save*.
 
 When an edit removes the text a code applied to, what happens depends on whether
 the code is *deletable*, the same vocabulary constraint the checks use (see

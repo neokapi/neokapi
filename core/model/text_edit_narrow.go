@@ -15,9 +15,9 @@ import (
 // between two spaces or punctuation marks counts as one word. A part of that is
 // left out only when it is all that is left of one side.
 //
-// An edit that only adds words at one end of its range keeps the character at
-// that end, so the new words stand with it: "Desktop" to "Kapi Desktop" under
-// a mark stays under it. An edit that changes nothing comes back empty.
+// An edit that only adds words comes back as an insertion. Which codes and
+// marks the words go into then depends on e: into those that all of e's range
+// lies in. An edit that changes nothing comes back empty.
 func NarrowTextEdit(text []rune, e TextEdit) TextEdit {
 	if e.Start < 0 || e.End > len(text) || e.Start >= e.End {
 		return e
@@ -45,18 +45,7 @@ func NarrowTextEdit(text []rune, e TextEdit) TextEdit {
 	}
 
 	start := e.Start + head
-	end := start + len(old)
-	if start == end && len(repl) > 0 {
-		switch start {
-		case e.Start:
-			end++
-			repl = append(slices.Clone(repl), text[start])
-		case e.End:
-			start--
-			repl = append([]rune{text[start]}, repl...)
-		}
-	}
-	return TextEdit{Start: start, End: end, Replacement: string(repl)}
+	return TextEdit{Start: start, End: start + len(old), Replacement: string(repl)}
 }
 
 // sharedWords returns the length of the whole words that a and b both start

@@ -205,13 +205,12 @@ func (p compiledPair) pass(all bool) textPass {
 //
 // A match that runs across a plural or select would delete it, so it is
 // skipped and reported. The words a match and its replacement both start or
-// end with stay as they are (model.NarrowTextEdit). A standalone code among the
-// words that change (a placeholder, a line break) is kept behind the
-// replacement, where model.ApplyTextEdits keeps a code that may not be deleted:
-// the match is cut where the code sits, the replacement goes in the first piece
-// and the other pieces are deleted. A paired code follows the text it wraps
-// (model.ApplyTextEdits). It goes with a match that replaces all of its text,
-// unless the match starts in it.
+// end with stay as they are (model.NarrowTextEdit), and a paired code follows
+// the text it wraps (model.ApplyTextEdits). A standalone code among the words
+// that change (a placeholder, a line break) is kept behind the replacement: the
+// match is cut where the code sits, the replacement goes in the first piece and
+// the other pieces are deleted. A match whose replacement only adds words is one
+// edit, because the whole match says which codes they go into.
 func replaceMatches(ts textSeq, re *regexp.Regexp, search, replace string) []textMatch {
 	text := string(ts.text)
 	var matches [][]int
@@ -244,7 +243,12 @@ func replaceMatches(ts textSeq, re *regexp.Regexp, search, replace string) []tex
 				skip: "the match runs across a plural or select; edit its branches"})
 			continue
 		}
-		narrow := model.NarrowTextEdit(ts.text, model.TextEdit{Start: start, End: end, Replacement: replacement})
+		whole := model.TextEdit{Start: start, End: end, Replacement: replacement}
+		narrow := model.NarrowTextEdit(ts.text, whole)
+		if narrow.Start == narrow.End {
+			out = append(out, textMatch{start: start, end: end, edits: []model.TextEdit{whole}})
+			continue
+		}
 		for ci < len(ts.codes) && ts.codes[ci].at <= narrow.Start {
 			ci++
 		}

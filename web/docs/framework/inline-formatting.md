@@ -80,7 +80,9 @@ The edit changes only the words in which the old text and the new one differ.
 The words that both start or end with stay as they are, with their codes:
 replacing "**Save** now" with "Save later" leaves *Save* bold. The new text
 stands where the first replaced character stood, and a code that was inside the
-replaced words stands behind it. The rule, applied per code, is:
+replaced words stands behind it. Words that the edit only adds go into a code
+when everything the edit names lies in that code, and beside the code otherwise.
+The rule, applied per code, is:
 
 - A **paired code** (`PcOpen`/`PcClose`) is treated as a span over the text.
   Editing a word inside a bold span keeps the span around the new word. An

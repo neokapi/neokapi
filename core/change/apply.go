@@ -806,24 +806,21 @@ func (w *workset) replaceText(op Op, body *ReplaceText, res *OpResult) *Error {
 			}
 		}
 		for _, e := range edits {
-			if e.start == e.end && e.newLen == 0 {
-				continue // the edit gives the words that were there
+			if e.done.start < e.done.end || e.done.newLen > 0 {
+				changed[key] = append(changed[key], e.done)
 			}
-			changed[key] = append(changed[key], seqEdit{start: e.start, end: e.end, newLen: e.newLen})
 		}
 		if len(path) == 0 {
 			ix := index[key]
+			var textEdits []model.TextEdit
 			for _, e := range edits {
-				if e.start == e.end && e.span == nil {
-					// Text inserted where a plural or select sits goes before it.
-					at := ix.flatAt(e.start, false)
-					flatEdits = append(flatEdits, model.RunEdit{Start: at, End: at, NewLen: e.newLen})
+				if e.span == nil {
+					textEdits = append(textEdits, model.TextEdit{Start: e.start, End: e.end, Replacement: e.text})
 					continue
 				}
-				// A replacement keeps a structure at its start before it and one
-				// at its end after it, as model.ApplyTextEdits places them.
-				flatEdits = append(flatEdits, model.RunEdit{Start: ix.flatAt(e.start, true), End: ix.flatAt(e.end, false), NewLen: e.newLen})
+				flatEdits = append(flatEdits, model.RunEdit{Start: ix.flatAt(e.start, true), End: ix.flatAt(e.end, false), NewLen: e.done.newLen})
 			}
+			flatEdits = append(flatEdits, model.TextRunEdits(cur, textEdits)...)
 			next = edited
 			continue
 		}
@@ -854,7 +851,7 @@ func (w *workset) replaceText(op Op, body *ReplaceText, res *OpResult) *Error {
 		res.Before, res.After, res.Status = st.startRevision(), st.revision(), OpUnchanged
 		return nil
 	}
-	slices.SortFunc(flatEdits, func(a, b model.RunEdit) int {
+	slices.SortStableFunc(flatEdits, func(a, b model.RunEdit) int {
 		if a.Start != b.Start {
 			return a.Start - b.Start
 		}
@@ -880,8 +877,8 @@ type pathEdit struct {
 	start, end int
 	text       string
 	span       *findSpan
-	// newLen is the length of the replacement's own text, in code points.
-	newLen int
+	// done is what applying the edit changed in the text.
+	done seqEdit
 }
 
 // editsOverlap refuses two edits of one sequence, sorted by start, that
@@ -902,9 +899,8 @@ func editsOverlap(edits []pathEdit) *Error {
 	return nil
 }
 
-// applyPathEdits applies the edits of one sequence, sorted by start. It narrows
-// each edit of text alone to the words it changes, as model.ApplyTextEdits
-// does, and sets each edit's newLen. An edit of text alone replaces text and
+// applyPathEdits applies the edits of one sequence, sorted by start, and sets
+// what each changed. An edit of text alone replaces the words it changes and
 // keeps every code as model.ApplyTextEdits places it. An edit whose find named
 // codes replaces the runs it matched with its replacement read as placeholder
 // text. Those edits are made first, right to left, so the runs left of each are
@@ -918,8 +914,7 @@ func applyPathEdits(seq []model.Run, edits []pathEdit, edition []model.Run, repo
 		e := &edits[j]
 		if e.span == nil {
 			n := model.NarrowTextEdit(text, model.TextEdit{Start: e.start, End: e.end, Replacement: e.text})
-			e.start, e.end, e.text = n.Start, n.End, n.Replacement
-			e.newLen = utf8.RuneCountInString(e.text)
+			e.done = seqEdit{start: n.Start, end: n.End, newLen: utf8.RuneCountInString(n.Replacement)}
 			continue
 		}
 		ix := indexSequence(seq)
@@ -932,10 +927,10 @@ func applyPathEdits(seq []model.Run, edits []pathEdit, edition []model.Run, repo
 			return nil, nil, err
 		}
 		findings = append(findings, found...)
-		e.newLen = utf8.RuneCountInString(model.SequenceText(repl))
+		e.done = seqEdit{start: e.start, end: e.end, newLen: utf8.RuneCountInString(model.SequenceText(repl))}
 		seq = spliceSpan(ix, e.span.from, e.span.to, repl)
 		for k := j + 1; k < len(edits); k++ {
-			shift[k] += e.newLen - (e.end - e.start)
+			shift[k] += e.done.newLen - (e.end - e.start)
 		}
 	}
 	var textEdits []model.TextEdit

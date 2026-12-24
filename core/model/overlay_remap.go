@@ -1,6 +1,9 @@
 package model
 
-import "sort"
+import (
+	"slices"
+	"sort"
+)
 
 // Overlays anchor to the runs of one edition, which Overlay.Edition names: the
 // zero key for the edition the block was read in, the edition's key for any
@@ -16,10 +19,21 @@ import "sort"
 // redaction placeholder is, has NewLen == 0; a pure insertion has Start == End.
 // Edits are expressed against the pre-edit text and must be sorted ascending and
 // non-overlapping.
+//
+// From and To are set when an edit of the span [From, To) turns out to add text
+// at Start and to change nothing else. The text then belongs to the markers over
+// all of that span.
 type RunEdit struct {
 	Start  int
 	End    int
 	NewLen int
+
+	From, To int
+}
+
+// addsTo reports whether e adds text to a marker over [start, end).
+func (e RunEdit) addsTo(start, end int) bool {
+	return e.Start == e.End && start <= e.From && e.From < e.To && e.To <= end
 }
 
 // DiffEdits describes the change from old to new as the one region their
@@ -108,8 +122,8 @@ func RemapOverlays(b *Block, edition EditionKey, oldRuns, newRuns []Run, edits [
 
 // remapPartition carries a segmentation layer across a rewrite as one piece.
 // Each edit belongs to the segment that contains it: a replacement to the one
-// holding both its ends, an insertion to the segment it ends or, failing that,
-// the one it starts. That segment's end moves by the edit's length delta and
+// holding both its ends, an insertion to the one it adds to (RunEdit.addsTo),
+// the segment it ends or, failing that, the one it starts. That segment's end moves by the edit's length delta and
 // every later segment shifts by it, so the edited text stays in the segment it
 // was written in. An edit with no owner that overlaps a segment crosses a
 // boundary, and then no segment list describes the rewrite; nor does one with
@@ -129,7 +143,10 @@ func remapPartition(spans []Span, bs *boundaries, edits []RunEdit) ([]Span, bool
 	}
 	owner := make([]int, len(edits))
 	for j, e := range edits {
-		owner[j] = -1
+		owner[j] = slices.IndexFunc(pos, func(p flat) bool { return p.ok && e.addsTo(p.start, p.end) })
+		if owner[j] >= 0 {
+			continue
+		}
 		if e.Start == e.End {
 			for i, p := range pos {
 				if p.ok && p.start < e.Start && e.Start <= p.end {
@@ -256,10 +273,11 @@ func remapSpan(s Span, bs *boundaries, edits []RunEdit, exact bool) (Span, bool)
 }
 
 // remapRangeSpan carries a top-level range span across the edits by moving
-// each of its boundaries with the text beside it (editIndex.boundary). New text
-// belongs to the span when the first character it replaces did. ApplyTextEdits
-// keeps a paired code by the same rule, so a marker and a code over the same
-// text stay together. The span is dropped when nothing it covered is left.
+// each of its boundaries with the text beside it (editIndex.carry). New text
+// belongs to the span when the first character it replaces did, and text that is
+// only added when it is added to the span (RunEdit.addsTo). ApplyTextEdits keeps
+// a paired code by the same rule, so a marker and a code over the same text stay
+// together. The span is dropped when nothing it covered is left.
 //
 // A span that does not fit the new flattening is dropped rather than clamped:
 // the edits then do not describe the rewrite (the position lookup would
@@ -267,20 +285,17 @@ func remapSpan(s Span, bs *boundaries, edits []RunEdit, exact bool) (Span, bool)
 // misplaced one is corrupt.
 func remapRangeSpan(s Span, bs *boundaries) (Span, bool) {
 	start, end := s.Range.TextSpan(bs.oldRuns)
-	var ns, ne int
-	if start == end {
+	ns, ne := bs.edits.carry(start, end)
+	switch {
+	case start == end:
 		// An empty span marks a point: it moves with the text before it, and
 		// goes with an edit that replaces the text around it.
 		if bs.edits.inside(start) {
 			return Span{}, false
 		}
-		ns = bs.edits.boundary(start, true)
 		ne = ns
-	} else {
-		ns, ne = bs.edits.boundary(start, true), bs.edits.boundary(end, false)
-		if ne <= ns {
-			return Span{}, false // the edits deleted everything it covered
-		}
+	case ne <= ns:
+		return Span{}, false // the edits deleted everything it covered
 	}
 	if newLen := runsFlatLen(bs.newRuns); ns < 0 || ne > newLen {
 		return Span{}, false // the edits do not describe the rewrite
@@ -299,8 +314,8 @@ func remapRangeSpan(s Span, bs *boundaries) (Span, bool) {
 func remapExactSpan(s Span, bs *boundaries, edits []RunEdit) (Span, bool) {
 	start, end := s.Range.TextSpan(bs.oldRuns)
 	for _, e := range edits {
-		if e.Start < end && start < e.End {
-			return Span{}, false // overlaps the edit
+		if e.Start < end && start < e.End || e.addsTo(start, end) {
+			return Span{}, false // the edit is in the text
 		}
 	}
 	return remapRangeSpan(s, bs)
@@ -323,22 +338,28 @@ func newEditIndex(edits []RunEdit) editIndex {
 	return ix
 }
 
-// boundary maps a span boundary at offset p of the old text to the new text.
-// start says the boundary opens the span; otherwise it closes it.
+// carry maps the span [start, end) of the old text to the new text.
 //
-// An edit before p shifts it. Text inserted at p goes outside the span: before
-// a start, after an end. A boundary strictly inside an edit stays at the same
-// offset into the edit's text when the edit keeps its length (a case
-// conversion), and otherwise moves behind the replacement, which stands where
-// the first replaced character stood. An edit starting at a start, or ending at
-// an end, lies inside the span.
-func (ix editIndex) boundary(p int, start bool) int {
+// An edit before a boundary shifts it. Text inserted at a boundary goes outside
+// the span, unless it is added to the span (RunEdit.addsTo). A boundary strictly
+// inside an edit stays at the same offset into the edit's text when the edit
+// keeps its length (a case conversion), and otherwise moves behind the
+// replacement, which stands where the first replaced character stood. An edit
+// starting at a start, or ending at an end, lies inside the span.
+func (ix editIndex) carry(start, end int) (int, int) {
+	inside := func(e RunEdit) bool { return e.addsTo(start, end) }
+	return ix.boundary(start, inside), ix.boundary(end, func(e RunEdit) bool { return !inside(e) })
+}
+
+// boundary maps the offset p of the old text to the new text. stays reports
+// whether p stays in front of the text an insertion adds at p.
+func (ix editIndex) boundary(p int, stays func(RunEdit) bool) int {
 	edits := ix.edits
 	i := sort.Search(len(edits), func(i int) bool { return edits[i].End >= p })
 	d := ix.delta[i]
 	for ; i < len(edits) && edits[i].End == p; i++ {
-		if edits[i].Start == p && !start {
-			break // an insertion at an end lies after it
+		if edits[i].Start == p && stays(edits[i]) {
+			break
 		}
 		d += edits[i].NewLen - (edits[i].End - edits[i].Start)
 	}

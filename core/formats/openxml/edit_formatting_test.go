@@ -547,7 +547,7 @@ func TestEditInAParagraphOfSeveralFormats(t *testing.T) {
 		{"text added between two runs", []string{"words ", "words so "}, "Red words ", "Red words so "},
 		{"text added at the end", []string{"last.", "last. More."}, "last.", "last. More."},
 		{"text over two runs", []string{"words marked", "one"}, "Red words </w:t></w:r>" + markRun, "Red one</w:t></w:r>"},
-		{"text over two runs, the last word stays", []string{"words marked", "words so marked"}, "Red words ", "Red words so "},
+		{"a word added behind underlined text", []string{"words marked", "words so marked"}, "marked", "so marked"},
 		{"text over two runs, the first word stays", []string{"words marked", "words shown"}, "marked", "shown"},
 		{"a whole run removed", []string{"marked", ""}, markRun, ""},
 		{"a character that needs an escape", []string{"last", "<last>"}, "last", "&lt;last&gt;"},

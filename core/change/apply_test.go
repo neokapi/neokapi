@@ -646,6 +646,10 @@ func TestApplyBlock_AMarkStaysWithTheCodeOverItsWords(t *testing.T) {
 		{"a word of the link changes", "shop guide before", "shop handbook before", "shop handbook"},
 		{"a word is added in front", "shop guide", "new shop guide", "new shop guide"},
 		{"a word is added behind", "shop guide", "shop guide book", "shop guide book"},
+		{"a word is added behind, from in front of the link", "the shop guide", "the shop guide book", "shop guide"},
+		{"a word is added in front, from in front of the link", "Read the shop guide", "Read the new shop guide", "shop guide"},
+		{"a word is added in front, to behind the link", "shop guide before", "new shop guide before", "shop guide"},
+		{"a word is added in the middle", "the shop guide before", "the shop floor guide before", "shop floor guide"},
 		{"the edit starts in the link", "guide before you", "handbook and", "shop handbook and"},
 		{"the edit ends in the link", "Read the shop", "Use a", " guide"},
 	} {

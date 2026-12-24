@@ -68,6 +68,8 @@ func TestSearchReplaceKeepsACodeInsideAMatch(t *testing.T) {
 	}{
 		{"a placeholder", varRuns("You have ", " left"), "have  left", "X", `You X<x id="2/"/>`},
 		{"a placeholder beside a word that stays", varRuns("You have ", " left"), "have  left", "own  left", `You own <x id="2/"/> left`},
+		{"a word added behind a paired code", boldRuns("Click ", "Save", ""), "Click Save", "Click Save now", `Click <x id="1"/>Save<x id="/1"/> now`},
+		{"a word added in a paired code", boldRuns("Click ", "Save", ""), "Save", "Save now", `Click <x id="1"/>Save now<x id="/1"/>`},
 		{"a paired code the match starts in", boldRuns("Click ", "Save now", " to go"), "now to", "X", `Click <x id="1"/>Save X<x id="/1"/> go`},
 		{"a paired code the match ends in", boldRuns("Click ", "Save now", " to go"), "Click Save", "X", `X<x id="1"/> now<x id="/1"/> to go`},
 		{"a paired code wholly inside", boldRuns("Click ", "Save", " to go"), "Click Save to", "X", `X go`},

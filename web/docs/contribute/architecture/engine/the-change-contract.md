@@ -186,10 +186,11 @@ refers to it, and a token matches only the code it refers to. An edit of text
 alone changes only the words in which the two texts differ. The words that both
 start or end with stay as they are, and so do the codes beside them. The new
 text stands where the first replaced character stood, and a code among the
-replaced words that is kept stands behind it. A `replace_text` takes a `path`
-to the plural form or select case that contains its edits. The `path` can be on
-the operation, for every edit, or on a single edit, where it overrides the
-operation's `path`.
+replaced words that is kept stands behind it. Words that the edit only adds go
+into a code or a mark when everything the edit names lies in it, and beside it
+otherwise. A `replace_text` takes a `path` to the plural form or select case
+that contains its edits. The `path` can be on the operation, for every edit, or
+on a single edit, where it overrides the operation's `path`.
 
 Some in-process callers build each operation on the result of the one before,
 as a transform's passes do. They apply the operations with
