@@ -440,6 +440,7 @@ export { labelCodesFromRuns } from "./components/editor/codeLabels";
 export {
   tagNameFromData,
   tagColors,
+  chipStyle,
   semanticLabel,
   semanticTooltip,
   semanticCategory,

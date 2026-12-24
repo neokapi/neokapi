@@ -61,10 +61,10 @@ export const SERIES: readonly Series[] = [
   },
   {
     id: "explore",
-    title: "Explore the engine",
+    title: "Engine explorers",
     tagline: "One part of the engine at a time, on a file you bring.",
     description:
-      "The engine explorers, played as labs or opened as playgrounds: the flow workspace, the segmentation comparison, format conversion, document structure from a PDF, vision, audio and video, the bundle format, and a free terminal. A chapter sets what the explorer shows and says what to look at; a playground opens the explorer and leaves it to you. Every explorer takes your own files too.",
+      "The flow workspace, the segmentation comparison, format conversion, document structure from a PDF, vision, audio and video, the bundle format, and a free terminal. A chapter sets what the explorer shows and says what to look at; a playground opens the explorer and leaves it to you. Every explorer takes your own files too.",
     sample: "engine",
   },
 ];
@@ -119,6 +119,19 @@ export function isExplorerLab(lab: Lab): boolean {
 /** A playground has no chapters: Play opens the stage with a few things to try. */
 export function isPlaygroundLab(lab: Lab): boolean {
   return lab.kind === "playground";
+}
+
+/**
+ * The page a series is listed on: the explorers sit beside the engine's
+ * documentation, and every other series is the curriculum at /learn.
+ */
+export function seriesPath(id: SeriesId): string {
+  return id === "explore" ? "/framework/explorers" : "/learn";
+}
+
+/** A lab's own page, under the page that lists its series. */
+export function labPath(lab: Lab): string {
+  return `${seriesPath(lab.series)}/${lab.id}`;
 }
 
 const BY_ID = new Map(LABS.map((lab) => [lab.id, lab]));

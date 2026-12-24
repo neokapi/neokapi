@@ -354,7 +354,7 @@ capabilities**. The writer declares them through `GenerativeWriter.Generative()`
 `FormatInfo.Generative` / `FormatInfo.Interchange`. For built-in writers it
 probes them once at registration. For plugin formats it takes them from the
 cached manifest's `generative` / `interchange` capabilities. Conversion, the
-[Conversion lab](/learn/conversion), and `kapi formats` therefore read one
+[Conversion lab](/framework/explorers/conversion), and `kapi formats` therefore read one
 authoritative source **without loading any plugin**. Neither value is derived
 from `SkeletonStoreConsumer`, because nearly every writer consumes a skeleton if
 it gets one, so that bit does not identify a target. Neither is probed by trial.

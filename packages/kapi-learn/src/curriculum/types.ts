@@ -82,7 +82,7 @@ export interface Chapter {
 }
 
 export interface Lab {
-  /** Stable, URL-safe id: the route is /learn/<id>. */
+  /** Stable, URL-safe id: labPath gives its route. */
   id: string;
   series: SeriesId;
   /** Position within its series (1-based), for the index and the "up next" link. */
