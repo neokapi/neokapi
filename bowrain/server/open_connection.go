@@ -3,7 +3,6 @@ package server
 import (
 	"cmp"
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -116,15 +115,14 @@ func judgeOpen(held context.Context, end context.CancelCauseFunc, path string, e
 // errSignInExpired, or says that the answer could not be read.
 func (s *Server) mayKeepOpen(ctx context.Context, who caller, workspaceID, projectID string, need principal.Need) (bool, error) {
 	if who.claim != "" {
-		unclaimed, err := s.AuthStore.GetUnclaimedByToken(ctx, who.claim)
-		if errors.Is(err, sql.ErrNoRows) {
+		unclaimed, err := s.openClaim(ctx, who.claim)
+		if errors.Is(err, errClaimRefused) {
 			return false, nil
 		}
 		if err != nil {
-			return false, fmt.Errorf("read the claim token: %w", err)
+			return false, err
 		}
-		return unclaimed.ProjectID == projectID && time.Now().Before(unclaimed.ExpiresAt) &&
-			principal.ClaimOf(projectID).Holds(need), nil
+		return unclaimed.ProjectID == projectID && principal.ClaimOf(projectID).Holds(need), nil
 	}
 	switch {
 	case who.tokenID != "":

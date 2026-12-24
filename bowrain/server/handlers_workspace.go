@@ -629,6 +629,19 @@ func (s *Server) HandleCreateWorkspaceProject(c *echo.Context) error {
 	return c.JSON(http.StatusCreated, p)
 }
 
+// equipProject gives p what every project gets beside its content: the default
+// collection and, in a workspace, the person who created or claimed it as a
+// review-capable member, so governed review has someone to assign to. A part
+// that is there already is left as it is, so a caller may run it again. The
+// error names the parts that failed.
+func (s *Server) equipProject(ctx context.Context, userID string, p *store.Project) error {
+	var collection error
+	if s.ContentStore != nil {
+		collection = EnsureDefaultCollection(ctx, s.ContentStore, p.ID)
+	}
+	return errors.Join(collection, s.addProjectCreatorMembership(ctx, p.WorkspaceID, p.ID, userID))
+}
+
 // projectLimitError refuses another project in a workspace at its cap.
 type projectLimitError struct{ Current, Limit int }
 
@@ -688,19 +701,14 @@ func (s *Server) createProjectAs(ctx context.Context, userID string, p *store.Pr
 	return s.createProject(ctx, userID, p)
 }
 
-// createProject creates p in its workspace with what every new project gets:
-// the creator as a review-capable member, so governed review has someone to
-// assign to, and the default collection. Those two are best-effort and never
-// block creation.
+// createProject creates p in its workspace with what every new project gets
+// (equipProject). A part that fails is logged and never blocks the creation.
 func (s *Server) createProject(ctx context.Context, userID string, p *store.Project) error {
 	if err := s.Services.Project.CreateProject(ctx, p); err != nil {
 		return err
 	}
-	if userID != "" {
-		s.addProjectCreatorMembership(ctx, p.WorkspaceID, p.ID, userID)
-	}
-	if s.ContentStore != nil {
-		_ = EnsureDefaultCollection(ctx, s.ContentStore, p.ID)
+	if err := s.equipProject(ctx, userID, p); err != nil {
+		slog.WarnContext(ctx, "a new project lacks a part", "project", p.ID, "error", err)
 	}
 	props := analytics.Props(p.WorkspaceID, p.ID)
 	props["source_language"] = string(p.DefaultSourceLanguage)

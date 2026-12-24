@@ -43,7 +43,9 @@ the owner of stored provider configuration and usage. Renaming a workspace
 must never transfer those resources to a later user of its slug.
 
 A direct project with a claim token can exist outside a workspace. Claiming
-it binds it to a workspace. Public delivery, sign-in, operator routes and
+it binds it to the workspace of the person who claims it, and the token opens
+nothing from then on. A claim that stops part way can be made again by that
+person with the same token. Public delivery, sign-in, operator routes and
 workspace project requests have different access paths.
 
 ## Deferred work and the audit trail {#deferred}

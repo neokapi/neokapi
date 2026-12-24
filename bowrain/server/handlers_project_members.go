@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -16,21 +17,24 @@ import (
 // it, with a review-capable role. Without this, a wizard/API-created project has
 // zero project members, so governed review has no one to assign to and the
 // creator (typically the workspace owner) never sees pending review — the
-// onboarding gap this closes. Best-effort and idempotent: a lookup/insert error
-// is logged, never fatal to project creation, and an existing membership is left
-// untouched.
-func (s *Server) addProjectCreatorMembership(ctx context.Context, workspaceID, projectID, userID string) {
+// onboarding gap this closes. An existing membership is left untouched. A
+// workspace with no review-capable role template is logged, and is no error:
+// trying again would not find one.
+func (s *Server) addProjectCreatorMembership(ctx context.Context, workspaceID, projectID, userID string) error {
 	if s.AuthStore == nil || workspaceID == "" || projectID == "" || userID == "" {
-		return
+		return nil
 	}
 	if _, err := s.AuthStore.GetProjectMembership(ctx, projectID, userID); err == nil {
-		return // already a member (e.g. re-entrant create)
+		return nil // already a member (e.g. re-entrant create)
 	}
-	roleID := s.reviewCapableRoleTemplate(ctx, workspaceID)
+	roleID, err := s.reviewCapableRoleTemplate(ctx, workspaceID)
+	if err != nil {
+		return fmt.Errorf("project creator membership: read the role templates: %w", err)
+	}
 	if roleID == "" {
 		slog.WarnContext(ctx, "project creator membership: no review-capable role template",
 			"project", projectID, "workspace", workspaceID)
-		return
+		return nil
 	}
 	pm := &platauth.ProjectMembership{
 		ProjectID:   projectID,
@@ -39,29 +43,33 @@ func (s *Server) addProjectCreatorMembership(ctx context.Context, workspaceID, p
 		WorkspaceID: workspaceID,
 	}
 	if err := s.AuthStore.AddProjectMember(ctx, pm); err != nil {
-		slog.WarnContext(ctx, "project creator membership: add member failed",
-			"project", projectID, "user", userID, "error", err)
+		// Another request may have added the member since the read above.
+		if _, gerr := s.AuthStore.GetProjectMembership(ctx, projectID, userID); gerr == nil {
+			return nil
+		}
+		return fmt.Errorf("project creator membership: add %s to project %s: %w", userID, projectID, err)
 	}
+	return nil
 }
 
 // reviewCapableRoleTemplate resolves a workspace role template for a project
 // creator: the built-in "project-admin" (full control) when present, else the
-// first template carrying PermReview. Returns "" when none qualifies.
-func (s *Server) reviewCapableRoleTemplate(ctx context.Context, workspaceID string) string {
+// first template carrying PermReview. It returns "" when none qualifies.
+func (s *Server) reviewCapableRoleTemplate(ctx context.Context, workspaceID string) (string, error) {
 	templates, err := s.AuthStore.ListRoleTemplates(ctx, workspaceID)
 	if err != nil {
-		return ""
+		return "", err
 	}
 	reviewRole := ""
 	for _, rt := range templates {
 		if rt.Name == "project-admin" {
-			return rt.ID
+			return rt.ID, nil
 		}
 		if reviewRole == "" && rt.Permissions.Has(platauth.PermReview) {
 			reviewRole = rt.ID
 		}
 	}
-	return reviewRole
+	return reviewRole, nil
 }
 
 // ProjectMemberRequest is the request body for adding or updating a project member.

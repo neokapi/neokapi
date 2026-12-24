@@ -54,10 +54,8 @@ func (s *Server) personHandle(ctx context.Context, userID string) string {
 	if err != nil {
 		return ""
 	}
-	for _, w := range workspaces {
-		if w.Type == platauth.WorkspaceTypePersonal {
-			return w.Slug
-		}
+	if w := platauth.PersonalWorkspace(workspaces); w != nil {
+		return w.Slug
 	}
 	return ""
 }

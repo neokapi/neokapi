@@ -77,9 +77,6 @@ func (s *Server) HandleCreateStream(c *echo.Context) error {
 		visibility = store.StreamVisibility(req.Visibility)
 	}
 
-	// Get the parent's latest cursor for branching.
-	baseCursor, _ := s.ContentStore.LatestCursor(c.Request().Context(), projectID, req.Parent)
-
 	createdBy := ""
 	if claims, ok := c.Get("user_claims").(map[string]any); ok {
 		if sub, ok := claims["sub"].(string); ok {
@@ -91,7 +88,6 @@ func (s *Server) HandleCreateStream(c *echo.Context) error {
 		ProjectID:   projectID,
 		Name:        req.Name,
 		Parent:      req.Parent,
-		BaseCursor:  baseCursor,
 		Visibility:  visibility,
 		Description: req.Description,
 		CreatedBy:   createdBy,
@@ -440,7 +436,10 @@ func (s *Server) HandleCreateStreamTag(c *echo.Context) error {
 	// translations, so the two describe one state.
 	var cursor int64
 	if kind != store.TagKindRelease {
-		cursor, _ = s.ContentStore.LatestCursor(c.Request().Context(), projectID, streamName)
+		var err error
+		if cursor, err = s.ContentStore.LatestCursor(c.Request().Context(), projectID, streamName); err != nil {
+			return streamUnavailable(c, err)
+		}
 	}
 
 	tag := &store.StreamTag{

@@ -232,6 +232,7 @@ func (s *onboardingAuthStore) ListWorkspaces(_ context.Context, userID string) (
 	for _, w := range s.workspaces {
 		if slices.Contains(s.owners[w.ID], userID) {
 			clone := *w
+			clone.Role = platauth.RoleOwner
 			out = append(out, &clone)
 		}
 	}

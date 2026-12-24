@@ -150,8 +150,24 @@ server continue one log ([the project model](../context/project-model.md#project
 A project can start without a workspace. Creating such a project needs no
 sign-in. The server returns a **claim token** that authorizes content sync for
 that one project. A signed-in person can use the token to move the project
-into a workspace. Until then, a push contains no terms. The context object routes
+into their own workspace. Until then, a push contains no terms. The context object routes
 require a workspace, so direct context sync also waits until the claim.
+
+A **claim** ends in one of three ways:
+
+- The project is in the person's workspace with everything a project created
+  there has, and the token is spent.
+- The claim is refused. The token was spent, has expired or was never issued,
+  the project was deleted, or somebody else has claimed it. A second attempt
+  gets the same answer.
+- The claim did not finish, and the server asks for another try. The token
+  still claims the project, and a second attempt by the same person finishes
+  what the first began.
+
+From the moment the project is in a workspace, the token opens nothing. It reads
+and pushes nothing, and a connection it holds ends. The one request that still
+takes it is the claim of the person whose workspace the project is in. A client
+keeps its claim token until the server has confirmed the claim.
 
 The server controls read access to a project. The contract fixes two rules. A
 published bundle is public and contains no personal names

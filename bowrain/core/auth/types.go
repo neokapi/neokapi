@@ -133,6 +133,18 @@ type Workspace struct {
 	UpdatedAt        time.Time     `json:"updated_at"`
 }
 
+// PersonalWorkspace is the personal workspace of the person whose workspaces
+// these are, nil when they have none. A person may be a member of somebody
+// else's personal workspace, and owns only their own.
+func PersonalWorkspace(workspaces []*Workspace) *Workspace {
+	for _, w := range workspaces {
+		if w.Type == WorkspaceTypePersonal && w.Role == RoleOwner {
+			return w
+		}
+	}
+	return nil
+}
+
 // Role defines a member's permission level within a workspace.
 type Role string
 

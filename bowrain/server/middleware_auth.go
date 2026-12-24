@@ -365,7 +365,10 @@ func lookupAPIToken(ctx context.Context, authStore auth.AuthStore, token string)
 
 // ClaimOrAuthMiddleware accepts either a JWT (Bearer), a ClaimToken for sync routes,
 // or a session cookie. With a ClaimToken, access is restricted to only the matching project.
-func ClaimOrAuthMiddleware(jwtSecret string, authStore auth.AuthStore) echo.MiddlewareFunc {
+// openClaim resolves the token's hash (Server.openClaim).
+func ClaimOrAuthMiddleware(jwtSecret string, authStore auth.AuthStore,
+	openClaim func(ctx context.Context, tokenHash string) (*platauth.UnclaimedProject, error),
+) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {
 			header := c.Request().Header.Get("Authorization")
@@ -376,17 +379,16 @@ func ClaimOrAuthMiddleware(jwtSecret string, authStore auth.AuthStore) echo.Midd
 				hash := sha256.Sum256([]byte(token))
 				tokenHash := hex.EncodeToString(hash[:])
 
-				unclaimed, err := authStore.GetUnclaimedByToken(c.Request().Context(), tokenHash)
-				if err != nil {
+				// Every token that opens nothing gets one answer, as for a
+				// bearer token, and the log says why.
+				unclaimed, err := openClaim(c.Request().Context(), tokenHash)
+				if errors.Is(err, errClaimRefused) {
+					slog.WarnContext(c.Request().Context(), "claim token rejected",
+						"path", c.Path(), "reference", requestID(c), "error", err)
 					return c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "invalid claim token"})
 				}
-				// An expired token is refused with the same answer as an
-				// unknown one, as for a bearer token; the purge job deletes
-				// it later, and the log says which it was.
-				if !time.Now().Before(unclaimed.ExpiresAt) {
-					slog.WarnContext(c.Request().Context(), "claim token rejected",
-						"path", c.Path(), "reference", requestID(c), "project_id", unclaimed.ProjectID, "error", "expired")
-					return c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "invalid claim token"})
+				if err != nil {
+					return lookupFailed(c, codeClaimLookupFailed, err)
 				}
 
 				// Restrict to matching project.

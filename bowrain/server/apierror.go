@@ -145,7 +145,13 @@ func unavailableErr(c *echo.Context, err error) (error, bool) {
 const (
 	codeStreamLookupFailed = "stream_lookup_failed"
 	codeOwnerLookupFailed  = "source_owner_lookup_failed"
+	codeClaimLookupFailed  = "claim_lookup_failed"
+	// codeClaimFailed is a claim that did not finish and still works.
+	codeClaimFailed = "project_claim_failed"
 )
+
+// codeClaimedByAnother refuses the claim of a project somebody else claimed.
+const codeClaimedByAnother = "project_claimed_by_another"
 
 // streamUnavailable answers a request whose stream could not be read.
 func streamUnavailable(c *echo.Context, err error) error {

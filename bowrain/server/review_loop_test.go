@@ -341,7 +341,7 @@ func TestAddProjectCreatorMembership(t *testing.T) {
 	_, err := s.AuthStore.GetProjectMembership(ctx, proj.ID, ownerID)
 	require.Error(t, err)
 
-	s.addProjectCreatorMembership(ctx, wsID, proj.ID, ownerID)
+	require.NoError(t, s.addProjectCreatorMembership(ctx, wsID, proj.ID, ownerID))
 
 	pm, err := s.AuthStore.GetProjectMembership(ctx, proj.ID, ownerID)
 	require.NoError(t, err, "creator must become a project member")
@@ -350,7 +350,7 @@ func TestAddProjectCreatorMembership(t *testing.T) {
 	assert.True(t, rt.Permissions.Has(platauth.PermReview), "creator's role must be review-capable")
 
 	// Idempotent: a second call does not error or duplicate.
-	s.addProjectCreatorMembership(ctx, wsID, proj.ID, ownerID)
+	require.NoError(t, s.addProjectCreatorMembership(ctx, wsID, proj.ID, ownerID))
 	members, err := s.AuthStore.ListProjectMembers(ctx, proj.ID)
 	require.NoError(t, err)
 	assert.Len(t, members, 1)

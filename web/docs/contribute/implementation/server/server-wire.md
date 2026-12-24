@@ -62,7 +62,7 @@ before it refreshes.
 | `/api/v1/join/<invite code>` | POST | joins a workspace |
 | `/api/v1/projects/anonymous` | POST, no auth | `{id?, context_key?, name, default_source_language, target_languages?, email?}` → `{project_id, context_key, claim_token}` |
 | `/api/v1/<ws>/projects` | POST | the same fields → `{id, workspace_slug, context_key}` |
-| `/api/v1/projects/claim` | POST | `{claim_token}` → `{project_id, workspace_slug}` |
+| `/api/v1/projects/claim` | POST | `{claim_token}` → `{project_id, workspace_slug}`; see [Claiming a project](#claim) |
 | `/api/v1/projects/<project>` | GET, DELETE | `{id, name, default_source_language, target_languages, workspace_id}` |
 | `<P>` | GET | `{id, name, default_source_language, target_languages, properties}` |
 | `/api/v1/<ws>/<project>?view=summary` | GET | contains `context_key`, the key the checkout adopts |
@@ -82,6 +82,36 @@ can pull the log on the next sync.
 
 `properties` contains settings a person sets on the server, such as
 `redraft_on_contract_change` (`venue.PropertyRedraftOnContractChange`).
+
+### Claiming a project {#claim}
+
+The project and its claim token are in two stores, so a claim runs in steps that
+can each be repeated:
+
+1. Read the token, and the person's own workspace.
+2. Move the project there. The edit holds the project's row, so of two people
+   with one token the first gets the project.
+3. Record who redeemed the claim. That person continues the writer ids the
+   checkout pushed under.
+4. Add what a project created in a workspace has: the default collection, and
+   the person as a member who can review.
+5. Delete the token.
+
+A step that fails gives `project_claim_failed`, and the next attempt goes
+through the steps again. `Server.openClaim` resolves the token for every other
+request. It refuses a token whose project is in a workspace, so a claim that
+stopped after step 2 leaves nothing open.
+
+`kapi auth claim` reads the answer:
+
+| Answer | Status | What kapi does |
+| --- | --- | --- |
+| `invalid claim token`, `claim token expired` | 400 | looks for the project in the person's workspaces and connects the checkout to it, or says how to start again |
+| `project_claimed_by_another` | 409 | says to ask the person who claimed it |
+| `no personal workspace found` | 400 | prints the sentence of the answer |
+| `project_claim_failed` | 503 | prints the sentence of the answer |
+
+The checkout keeps its token in every case except a claim that is done.
 
 ## The tree and the ref {#tree-and-ref}
 
@@ -572,6 +602,9 @@ A rejection has a JSON body `{"error": <code>, "message": <sentence>,
 | `governance_moved` | 409 | a compare-and-swap failed; the body contains `component` |
 | `stream_lookup_failed` | 503 | the server could not read the stream the request turns on; the request can be sent again |
 | `source_owner_lookup_failed` | 503 | the server could not read who owns the project's source, so it takes no change of it; the request can be sent again |
+| `claim_lookup_failed` | 503 | the server could not check the claim token of the request, which may still work; the request can be sent again |
+| `project_claim_failed` | 503 | a claim did not finish; the same token still claims the project |
+| `project_claimed_by_another` | 409 | the project of the claim token is in somebody else's workspace |
 | `ai_unavailable` | 503 | the AI provider is down; `Retry-After` gives the time to retry |
 | `authorization_pending`, `slow_down`, `expired_token` | 4xx | device-grant polling, as defined in RFC 8628 |
 | the context object codes | as listed | see [Context objects](#context-objects) |
