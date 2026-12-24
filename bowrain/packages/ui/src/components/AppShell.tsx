@@ -42,7 +42,8 @@ function Header({ pickerSlot, headerSlot }: Pick<AppShellProps, "pickerSlot" | "
   const { isMobile } = useSidebar();
 
   return (
-    <header className="flex h-12 shrink-0 items-center gap-2">
+    // It names the project and the document, which a session recording masks.
+    <header data-sensitive="" className="flex h-12 shrink-0 items-center gap-2">
       <div className="flex min-w-0 flex-1 items-center gap-2 px-4">
         {isMobile && (
           <>
@@ -108,6 +109,9 @@ export function AppShell({
                 to <main>, which clips, and adds height there that no scrollbar
                 reaches. */}
             <div
+              // Every page is content: a session recording shows how it is laid
+              // out and masks its words.
+              data-sensitive=""
               className={cn(
                 "relative flex min-h-0 min-w-0 flex-1 flex-col overflow-auto",
                 contentClassName,
