@@ -107,7 +107,7 @@ describe("the Review tab plan card", () => {
     expect(screen.queryByTestId("plan-card-p-coordinates")).toBeNull();
     expect(screen.getByLabelText("Exceptions, 3")).toBeTruthy();
     expect(screen.getByLabelText("Pages to read, 34")).toBeTruthy();
-    expect(screen.getByLabelText("Settle the rest, Waits")).toBeTruthy();
+    expect(screen.getByLabelText("Approve the rest, Waits")).toBeTruthy();
     expect(
       screen.getByText(
         "1,200 Norwegian Bokmål translations are held until the context is decided.",

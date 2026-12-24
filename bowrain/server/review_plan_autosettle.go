@@ -63,9 +63,9 @@ const (
 
 // Why a settle pass refuses to run.
 var (
-	errSettleNone = errors.New("under the involvement every, a person establishes every translation")
-	errSettleHeld = errors.New("the first pass is taken; decide the context before the next one")
-	errSettleBusy = errors.New("a settle pass is already running for this project")
+	errSettleNone = errors.New("a person approves every translation in this project, so the checks approve none")
+	errSettleHeld = errors.New("the first pass is done: decide the context before the next one")
+	errSettleBusy = errors.New("another pass is approving translations in this project right now")
 )
 
 // planAutoSettleDTO is who the settle pass after each run is credited to,

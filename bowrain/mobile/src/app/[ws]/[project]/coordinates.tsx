@@ -111,10 +111,10 @@ function Legend({ shown, lang }: { shown: string[]; lang: (l: string) => string 
       {shown.length > 0 ? (
         <Text className="text-muted-foreground text-xs leading-4">
           {shown.length > 1
-            ? t("Shade: share established in the language furthest behind of {languages}", {
+            ? t("Shade: share approved in the language furthest behind of {languages}", {
                 languages: shown.map(lang).join(", "),
               })
-            : t("Shade: share established in {languages}", {
+            : t("Shade: share approved in {languages}", {
                 languages: shown.map(lang).join(", "),
               })}
         </Text>
