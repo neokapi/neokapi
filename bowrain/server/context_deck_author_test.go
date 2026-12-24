@@ -17,6 +17,7 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/principal"
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	"github.com/neokapi/neokapi/bowrain/termcandidate"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/core/contextop"
@@ -434,7 +435,7 @@ func TestContextDeck_ScanIdentityIsNotTheScans(t *testing.T) {
 
 	// The scan files into the store; it records no log write, so no
 	// member's stamp is on the candidate.
-	tb, err := sqlterms.NewPostgresStoreFromDBContext(t.Context(), env.s.wsStores.pgDB, "test")
+	tb, err := sqlterms.NewPostgresStoreFromDBContext(t.Context(), env.s.wsStores.pgDB, storekeytest.Key(t, "test"))
 	require.NoError(t, err)
 	_, err = termcandidate.File(t.Context(), tb, f.A, "en",
 		[]termcandidate.Candidate{{Term: "jetty", Definition: "a structure built out into the water"}},

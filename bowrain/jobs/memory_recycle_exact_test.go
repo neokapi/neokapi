@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	bmemory "github.com/neokapi/neokapi/bowrain/memory"
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
@@ -19,7 +20,7 @@ const recycleLongSource = "Select the project you want to translate, then open i
 // cosmetic one, and a near match that changes a word.
 func recycleMemoryFixture(t *testing.T) *bmemory.PostgresStore {
 	t.Helper()
-	tm, err := bmemory.NewPostgresStoreFromDB(pgtest.NewTestDB(t), "ws-recycle")
+	tm, err := bmemory.NewPostgresStoreFromDB(pgtest.NewTestDB(t), storekeytest.Key(t, "ws-recycle"))
 	require.NoError(t, err)
 	for _, e := range []struct{ id, en, nb string }{
 		{"exact", "Save changes", "Lagre endringer"},

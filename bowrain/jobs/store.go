@@ -14,9 +14,9 @@ import (
 type JobStore interface {
 	CreateJob(ctx context.Context, job *TranslationJob) error
 	GetJob(ctx context.Context, id string) (*TranslationJob, error)
-	// ListJobs lists a workspace's jobs, newest first. A non-nil projectIDs
-	// lists only the jobs of these projects.
-	ListJobs(ctx context.Context, workspaceSlug string, projectIDs []string, limit int) ([]*TranslationJob, error)
+	// ListJobs lists the jobs of the workspace with the id, newest first. A
+	// non-nil projectIDs lists only the jobs of these projects.
+	ListJobs(ctx context.Context, workspaceID string, projectIDs []string, limit int) ([]*TranslationJob, error)
 	// UpdateJobProgress records translation progress. Guarded by the claim
 	// epoch (status 'processing' AND claim_epoch == epoch) so a stale worker
 	// can neither regress the fresh owner's progress nor falsely refresh its
@@ -173,7 +173,7 @@ type JobStore interface {
 //
 // The baseline is version 10, above every number issued, so an existing
 // database applies it once and its bookkeeping is repaired. Retired numbers
-// are never reused; versions 11 to 19 follow it, and the next is 20.
+// are never reused; versions 11 to 26 follow it, and the next is 27.
 var JobMigrations = []storage.Migration{
 	{
 		Version:     10,
@@ -465,6 +465,25 @@ var JobMigrations = []storage.Migration{
 				ADD COLUMN IF NOT EXISTS redraft_access TEXT NOT NULL DEFAULT '';
 		`,
 	},
+	{
+		Version:     26,
+		Description: "list a workspace's jobs by its id",
+		SQL: `
+			-- Some jobs name their workspace by its address alone. They get its
+			-- id, so that a list by id finds them after the address changes. A
+			-- database that holds jobs and no accounts has no workspaces table.
+			DO $$
+			BEGIN
+				IF to_regclass('workspaces') IS NOT NULL THEN
+					UPDATE translation_jobs j SET workspace_id = w.id
+					FROM workspaces w
+					WHERE j.workspace_id = '' AND j.workspace_slug = w.slug;
+				END IF;
+			END $$;
+			CREATE INDEX IF NOT EXISTS idx_translation_jobs_workspace_created
+				ON translation_jobs(workspace_id, created_at DESC);
+		`,
+	},
 }
 
 // jobStore implements JobStore using PostgreSQL.
@@ -521,7 +540,7 @@ func (s *jobStore) GetJob(ctx context.Context, id string) (*TranslationJob, erro
 	return scanJob(row)
 }
 
-func (s *jobStore) ListJobs(ctx context.Context, workspaceSlug string, projectIDs []string, limit int) ([]*TranslationJob, error) {
+func (s *jobStore) ListJobs(ctx context.Context, workspaceID string, projectIDs []string, limit int) ([]*TranslationJob, error) {
 	if limit <= 0 {
 		limit = 50
 	}
@@ -530,9 +549,9 @@ func (s *jobStore) ListJobs(ctx context.Context, workspaceSlug string, projectID
 				provider_config_id, model, push_id, step_id, status, progress, total_blocks, done_blocks,
 				tokens_used, error, created_at, updated_at, workspace_id, via_memory, via_ai, stream, created_by, redraft_block, redraft_edition, redraft_cleared, error_class, error_quota, recycle_only, redraft_access
 		 FROM translation_jobs
-		 WHERE workspace_slug = $1 AND ($2::text[] IS NULL OR project_id = ANY($2))
+		 WHERE workspace_id = $1 AND ($2::text[] IS NULL OR project_id = ANY($2))
 		 ORDER BY created_at DESC
-		 LIMIT $3`, workspaceSlug, projectIDs, limit)
+		 LIMIT $3`, workspaceID, projectIDs, limit)
 	if err != nil {
 		return nil, fmt.Errorf("list jobs: %w", err)
 	}

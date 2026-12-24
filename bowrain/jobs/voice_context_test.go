@@ -81,12 +81,12 @@ func TestResolveJobTermRules_BuildsFromConcepts(t *testing.T) {
 	seedConcept(t, tb, "c6", "proj-1", "alert", "avis de vigilance", model.TermPreferred)
 
 	deps := &WorkerDeps{
-		TermsResolver: TermsResolverFunc(func(slug string) (terms.Terminology, error) {
-			assert.Equal(t, "acme", slug)
+		TermsResolver: TermsResolverFunc(func(workspaceID string) (terms.Terminology, error) {
+			assert.Equal(t, "ws-1", workspaceID)
 			return tb, nil
 		}),
 	}
-	job := &TranslationJob{ID: "j1", WorkspaceSlug: "acme", ProjectID: "proj-1", TargetLocale: "fr"}
+	job := &TranslationJob{ID: "j1", WorkspaceSlug: "acme", WorkspaceID: "ws-1", ProjectID: "proj-1", TargetLocale: "fr"}
 
 	got := jobTermRules(t.Context(), deps, job, "en", "fr")
 	// Ordered by term, so one terms store yields one prompt every run.
@@ -111,7 +111,7 @@ func TestResolveJobTermRules_PrefersApprovedTargetTerm(t *testing.T) {
 		},
 	}))
 	deps := &WorkerDeps{TermsResolver: TermsResolverFunc(func(string) (terms.Terminology, error) { return tb, nil })}
-	job := &TranslationJob{ID: "j1", WorkspaceSlug: "acme", ProjectID: "p", TargetLocale: "fr"}
+	job := &TranslationJob{ID: "j1", WorkspaceSlug: "acme", WorkspaceID: "ws-1", ProjectID: "p", TargetLocale: "fr"}
 
 	got := jobTermRules(t.Context(), deps, job, "en", "fr")
 	assert.Equal(t, []coreprofile.TermRule{{Term: "sync", Replacement: "rapprochement des données", ConceptID: "c1"}}, got)
@@ -131,7 +131,7 @@ func TestResolveJobTermRules_KeysOnPreferredSourceTerm(t *testing.T) {
 		},
 	}))
 	deps := &WorkerDeps{TermsResolver: TermsResolverFunc(func(string) (terms.Terminology, error) { return tb, nil })}
-	job := &TranslationJob{ID: "j1", WorkspaceSlug: "acme", ProjectID: "p", TargetLocale: "fr"}
+	job := &TranslationJob{ID: "j1", WorkspaceSlug: "acme", WorkspaceID: "ws-1", ProjectID: "p", TargetLocale: "fr"}
 
 	got := jobTermRules(t.Context(), deps, job, "en", "fr")
 	assert.Equal(t, []coreprofile.TermRule{{Term: "vessel", Replacement: "navire", ConceptID: "c1"}}, got)
@@ -152,7 +152,7 @@ func TestResolveJobTermRules_CarriesFormsAndAcceptedRenderings(t *testing.T) {
 		},
 	}))
 	deps := &WorkerDeps{TermsResolver: TermsResolverFunc(func(string) (terms.Terminology, error) { return tb, nil })}
-	job := &TranslationJob{ID: "j1", WorkspaceSlug: "acme", ProjectID: "p", TargetLocale: "nb"}
+	job := &TranslationJob{ID: "j1", WorkspaceSlug: "acme", WorkspaceID: "ws-1", ProjectID: "p", TargetLocale: "nb"}
 
 	got := jobTermRules(t.Context(), deps, job, "en", "nb")
 	assert.Equal(t, []coreprofile.TermRule{{
@@ -169,7 +169,7 @@ func TestResolveJobTermRules_CarriesFormsAndAcceptedRenderings(t *testing.T) {
 // resolver, a failing resolver, or an empty terms store all yield nil rules
 // and never an error surface.
 func TestResolveJobTermRules_DegradesGracefully(t *testing.T) {
-	job := &TranslationJob{ID: "j1", WorkspaceSlug: "acme", ProjectID: "p", TargetLocale: "fr"}
+	job := &TranslationJob{ID: "j1", WorkspaceSlug: "acme", WorkspaceID: "ws-1", ProjectID: "p", TargetLocale: "fr"}
 
 	assert.Nil(t, jobTermRules(t.Context(), &WorkerDeps{}, job, "en", "fr"), "no TermsResolver → bare")
 

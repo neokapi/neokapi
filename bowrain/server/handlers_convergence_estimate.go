@@ -75,11 +75,10 @@ func (o *convergenceOrchestrator) buildConvergenceEstimate(ctx context.Context, 
 	var tm memory.Store
 	var tb terms.Terminology
 	if s.wsStores != nil {
-		slug := o.workspaceSlug(ctx, proj)
-		if resolved, err := s.wsStores.getMemory(ctx, slug); err == nil {
+		if resolved, err := s.wsStores.memoryOf(ctx, proj.WorkspaceID); err == nil {
 			tm = resolved
 		}
-		if resolved, err := s.wsStores.getProjectTerms(ctx, slug, proj.ID); err == nil {
+		if resolved, err := s.projectTermsByID(ctx, proj.WorkspaceID, proj.ID); err == nil {
 			tb = resolved
 		}
 	}

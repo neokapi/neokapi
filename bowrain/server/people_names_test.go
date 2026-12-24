@@ -108,7 +108,7 @@ func TestActivityList_NamesTheMember(t *testing.T) {
 		{"u-outsider", bstore.ActorKindPerson, "", ""},
 	} {
 		a := &bstore.Activity{
-			WorkspaceID: "team", ActorID: row.id, ActorName: row.recorded, ActorKind: row.kind,
+			WorkspaceID: "w-team", ActorID: row.id, ActorName: row.recorded, ActorKind: row.kind,
 			Type: bstore.ActivityProjectCreated, Summary: "created project",
 		}
 		require.NoError(t, srv.ActivityStore.Create(t.Context(), a))

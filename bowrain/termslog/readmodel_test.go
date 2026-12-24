@@ -14,6 +14,7 @@ import (
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/termscope"
 	"github.com/neokapi/neokapi/bowrain/termslog"
@@ -159,7 +160,7 @@ func TestReadModel_ScopeWideningAndTheReviewGate(t *testing.T) {
 
 	// The rows hold nothing the logs do not: folding again into a store that
 	// holds no row gives the same rows.
-	empty, err := sqlterms.NewPostgresStoreFromDB(cs.DB(), "harbour-copy")
+	empty, err := sqlterms.NewPostgresStoreFromDB(cs.DB(), storekeytest.Key(t, "harbour-copy"))
 	require.NoError(t, err)
 	copyRec := &termslog.Log{WorkspaceID: "ws-harbour", Content: cs, Principals: principalsFor(rolePermissions, workspacePermissions)}
 	require.NoError(t, copyRec.MaterializeStore(ctx, empty.WithRecorder(copyRec)))

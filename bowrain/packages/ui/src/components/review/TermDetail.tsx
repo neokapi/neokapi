@@ -34,6 +34,7 @@ import {
   type Answered,
   type ProjectEntryProps,
 } from "./entryDetail";
+import { SuggestedWrites, writeInWords } from "./SuggestedWrite";
 import { Uses } from "./Uses";
 
 /** The code of a refused decision (server handlers_context_deck.go). */
@@ -70,6 +71,10 @@ function keepRefused(reason: ContextCard["keep_refused"]): string | undefined {
       return t("You can’t keep this in this project.");
     case "contested":
       return t("Members disagree about this. Settle that first.");
+    case "other_project":
+      return t("This changes a term of another project, so it can’t be kept here.");
+    case "no_change":
+      return t("The terms say this already.");
     default:
       return undefined;
   }
@@ -95,12 +100,16 @@ function outcomeMessage(result: ContextDecisionResult): string | undefined {
   }
 }
 
-/** The proposal in one line, from the queue's entry or the card. */
+/**
+ * The proposal in one line, from the queue's entry or the card. The card of a
+ * suggested write is read later than the entry, and says what it does now.
+ */
 function titleOf(entry: ProjectEntryProps["entry"], card?: ContextCard): string {
   const rule = card?.term;
+  const written = card?.links || card?.writes || card?.removed ? writeInWords(card) : undefined;
   return (
     proposalLine(
-      entry.term ?? {
+      (entry.term?.translation ? entry.term : (written ?? entry.term)) ?? {
         text: card?.translation?.term ?? (rule ? rule.replacement : card?.terms?.[0]?.text),
         avoid: rule?.term,
         translation: card?.translation?.proposed,
@@ -111,7 +120,7 @@ function titleOf(entry: ProjectEntryProps["entry"], card?: ContextCard): string 
 
 /** The wordings to look for in the source: the one to avoid, else the term. */
 function wordings(entry: ProjectEntryProps["entry"], card: ContextCard): string[] {
-  if (entry.term) return [entry.term.avoid ?? entry.term.text];
+  if (entry.term) return [entry.term.avoid || entry.term.text || (entry.term.removes ?? "")];
   if (card.term) return [card.term.term, ...(card.term.forms ?? [])];
   if (card.translation) return [card.translation.term];
   return card.terms?.[0] ? [card.terms[0].text] : [];
@@ -203,6 +212,9 @@ export function TermDetail({
   const mayKeep = card.actions.includes("keep") && (!editable || !!wording.trim());
   const why = keepRefused(card.keep_refused);
   const { author } = card;
+  // "Not a term" answers a proposal that does nothing but add one.
+  const { edit, other_project: elsewhere, removes, links } = entry.term ?? {};
+  const adds = !(card.translation || edit || elsewhere || removes || links);
   return (
     <ListDetailPane
       data-slot="review-term"
@@ -223,7 +235,7 @@ export function TermDetail({
             },
             {
               id: "review-reject",
-              label: card.translation ? t("Reject") : t("Not a term"),
+              label: adds ? t("Not a term") : t("Reject"),
               role: "refuse",
               shortcut: "r",
               disabled: !card.actions.includes("reject"),
@@ -253,8 +265,11 @@ export function TermDetail({
           <HiddenIn text={wording} />
         </div>
       )}
+      <SuggestedWrites card={card} />
       <Facts>
-        {entry.term?.definition && <Fact name="Definition">{shown(entry.term.definition)}</Fact>}
+        {!card.writes && entry.term?.definition && (
+          <Fact name="Definition">{shown(entry.term.definition)}</Fact>
+        )}
         {card.translation && (
           <Fact name="Language">
             <LanguageName locale={card.translation.locale} />

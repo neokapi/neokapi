@@ -6,7 +6,6 @@ import { composeStories } from "@storybook/react-vite";
 import * as checksStories from "../stories/DocumentChecks.stories";
 import * as documentsStories from "../stories/Documents.stories";
 import * as overviewStories from "../stories/Overview.stories";
-import * as readerStories from "../stories/Reader.stories";
 import * as reviewStories from "../stories/Review.stories";
 import * as rulesStories from "../stories/Rules.stories";
 
@@ -15,7 +14,6 @@ import * as rulesStories from "../stories/Rules.stories";
 describe.each([
   ["Documents", documentsStories],
   ["Overview", overviewStories],
-  ["Reader", readerStories],
   ["Review", reviewStories],
   ["Rules", rulesStories],
 ])("%s stories", (_, stories) => {
@@ -38,15 +36,11 @@ describe("Document checks stories", () => {
 describe("read-only stories", () => {
   it("draw no action", async () => {
     const { ReadOnly: MapReadOnly } = composeStories(overviewStories);
-    const { ReadOnly: ReaderReadOnly } = composeStories(readerStories);
     const { ReadOnly: RulesReadOnly } = composeStories(rulesStories);
     render(<MapReadOnly />);
-    render(<ReaderReadOnly />);
     render(<RulesReadOnly />);
-    await screen.findByRole("heading", { name: "docs/billing.md" });
     await screen.findByRole("listbox", { name: "Suggestions to decide" });
     expect(screen.queryByRole("button", { name: "Run on everything" })).toBeNull();
-    expect(screen.queryByRole("button", { name: /^Fix/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Keep/ })).toBeNull();
   });
 });

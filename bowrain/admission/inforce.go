@@ -260,26 +260,35 @@ func (readOnly) Record(context.Context, ...workspace.Op) ([]workspace.Op, error)
 type ProjectLog struct {
 	Project Project
 	Entries []Entry
-	Blobs   ObjectReader
+	// Suggestions are the open suggestions of the log, where they were read.
+	Suggestions []workspace.Op
+	Blobs       ObjectReader
 }
 
 // RulesInForce folds the admitted logs of a workspace's projects into every
 // governed rule they put in force.
 func RulesInForce(ctx context.Context, logs []ProjectLog) (InForce, error) {
+	out, _, err := inForce(ctx, logs)
+	return out, err
+}
+
+// inForce is RulesInForce with the terms the rules were read from.
+func inForce(ctx context.Context, logs []ProjectLog) (InForce, WorkspaceTerms, error) {
 	out := InForce{}
 	folds := make([]ProjectTerms, 0, len(logs))
 	for _, l := range logs {
 		reader := GatedReader(l.Blobs, l.Project.ID, l.Entries)
 		fold, err := projector.FoldTerms(ctx, reader, l.Project.Key, time.Time{}, nil)
 		if err != nil {
-			return nil, err
+			return nil, WorkspaceTerms{}, err
 		}
 		folds = append(folds, TermsOf(l.Project.ID, fold, l.Entries))
 		if err := errors.Join(out.addWidened(l.Project.ID, fold.Rules), out.addLedger(ctx, l.Project.ID, reader)); err != nil {
-			return nil, err
+			return nil, WorkspaceTerms{}, err
 		}
 	}
-	return out, out.addTerms(MergeTerms(folds))
+	merged := MergeTerms(folds)
+	return out, merged, out.addTerms(merged)
 }
 
 func compareKeys(a, b RuleKey) int {

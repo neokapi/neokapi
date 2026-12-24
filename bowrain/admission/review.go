@@ -61,7 +61,7 @@ func workspaceLogs(ctx context.Context, tx platstore.ContextTx, project Project)
 			return nil, err
 		}
 		l.Blobs = tx
-		l.Entries, _ = (&Gate{}).Admit(entries, judged)
+		l.Entries, l.Suggestions = (&Gate{}).Admit(entries, judged)
 		// The gate applied the verdicts. Left in, one that set an operation
 		// aside would hide what it changes when it is judged again.
 		l.Entries = slices.DeleteFunc(l.Entries, func(e Entry) bool { return e.Op.Kind == workspace.OpGateVerdict })
@@ -477,21 +477,6 @@ func Changes(ctx context.Context, tx platstore.ContextTx, project Project, ids [
 // ChangesEach is Changes for each group of waiting operations, reading the
 // log and folding the rules in force once.
 func ChangesEach(ctx context.Context, tx platstore.ContextTx, project Project, groups [][]string) ([][]Difference, error) {
-	return changesEach(ctx, tx, project, groups, true)
-}
-
-// WouldChange returns what the operations ids of a project's log would
-// change of the governed rules in force if they took effect, whether they
-// wait for review or not: a suggestion's keep changes that much.
-func WouldChange(ctx context.Context, tx platstore.ContextTx, project Project, ids []string) ([]Difference, error) {
-	out, err := changesEach(ctx, tx, project, [][]string{ids}, false)
-	if err != nil {
-		return nil, err
-	}
-	return out[0], nil
-}
-
-func changesEach(ctx context.Context, tx platstore.ContextTx, project Project, groups [][]string, waitingOnly bool) ([][]Difference, error) {
 	logs, err := workspaceLogs(ctx, tx, project)
 	if err != nil {
 		return nil, err
@@ -510,7 +495,7 @@ func changesEach(ctx context.Context, tx platstore.ContextTx, project Project, g
 		var ops []workspace.Op
 		for _, id := range ids {
 			i := slices.IndexFunc(entries, func(e Entry) bool { return e.Op.ID == id })
-			if i < 0 || waitingOnly && !waiting[id] {
+			if i < 0 || !waiting[id] {
 				return nil, fmt.Errorf("%w: %s", errNotWaiting, workspace.ShortOpID(id))
 			}
 			ops = append(ops, entries[i].Op)

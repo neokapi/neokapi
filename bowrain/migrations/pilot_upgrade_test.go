@@ -14,6 +14,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/knowledge"
 	"github.com/neokapi/neokapi/bowrain/migrations"
 	"github.com/neokapi/neokapi/bowrain/storage"
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	pgterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/termscope"
 )
@@ -76,9 +77,9 @@ func TestUpgradeExistingPilotTerms(t *testing.T) {
 	require.NoError(t, err)
 
 	require.NoError(t, migrations.Apply(db, nil))
-	alm, err := pgterms.NewPostgresStoreFromDB(db, "alm")
+	alm, err := pgterms.NewPostgresStoreFromDB(db, storekeytest.Key(t, "alm"))
 	require.NoError(t, err)
-	bjork, err := pgterms.NewPostgresStoreFromDB(db, "bjork")
+	bjork, err := pgterms.NewPostgresStoreFromDB(db, storekeytest.Key(t, "bjork"))
 	require.NoError(t, err)
 	projectConcepts := func(store *pgterms.PostgresStore, project string) []termtypes.Concept {
 		t.Helper()
@@ -133,7 +134,7 @@ func TestUpgradeExistingPilotTerms(t *testing.T) {
 
 	_, err = db.ExecContext(ctx, `DELETE FROM tb_schema_migrations WHERE version >= 11`)
 	require.NoError(t, err)
-	alm, err = pgterms.NewPostgresStoreFromDB(db, "alm")
+	alm, err = pgterms.NewPostgresStoreFromDB(db, storekeytest.Key(t, "alm"))
 	require.NoError(t, err)
 	afterReplay, err := alm.Revision(ctx)
 	require.NoError(t, err)
@@ -168,7 +169,7 @@ func TestUpgradePilotBindingsWithoutTerms(t *testing.T) {
 		VALUES ('ws', 'draft', '', 'main'), ('ws', 'draft', ' project', 'main'),
 		       ('ws', 'draft', 'project', ' '), ('ws', 'missing', 'project', 'main');`)
 	require.NoError(t, err)
-	_, err = pgterms.NewPostgresStoreFromDB(db, "oak")
+	_, err = pgterms.NewPostgresStoreFromDB(db, storekeytest.Key(t, "oak"))
 	require.NoError(t, err)
 	governance, err := knowledge.NewPostgresKnowledgeStore(db)
 	require.NoError(t, err)
@@ -208,7 +209,7 @@ func TestUpgradePilotTermsWithUnreadableProperties(t *testing.T) {
 	require.NoError(t, err)
 
 	require.NoError(t, migrations.Apply(db, nil))
-	store, err := pgterms.NewPostgresStoreFromDB(db, "oak")
+	store, err := pgterms.NewPostgresStoreFromDB(db, storekeytest.Key(t, "oak"))
 	require.NoError(t, err)
 	rows, _, err := termscope.StoreView(store, "p:1").SearchForStream(ctx, "", "", "", "main", nil, 0, 20)
 	require.NoError(t, err)

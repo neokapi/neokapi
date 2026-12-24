@@ -135,7 +135,7 @@ func executeTermProposals(ctx context.Context, deps *ContextScanWorkerDeps, job 
 	if deps.TermsResolver == nil {
 		return errors.New("the worker has no terms store")
 	}
-	tb, err := deps.TermsResolver.GetTB(job.WorkspaceSlug)
+	tb, err := deps.TermsResolver.GetTB(job.WorkspaceID)
 	if err != nil || tb == nil {
 		return fmt.Errorf("open the terms store: %w", err)
 	}

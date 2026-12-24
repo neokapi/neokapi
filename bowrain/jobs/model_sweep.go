@@ -41,8 +41,8 @@ const ModelSweepItemName = "__model_sweep__"
 //   - ItemName, the ModelSweepItemName sentinel (routes the worker)
 //   - TargetLocale, the target locale this sweep measures
 //   - ProjectID, the project whose brand context is measured
-//   - WorkspaceID, the durable workspace id (scopes brand/terms reads)
-//   - WorkspaceSlug, the workspace slug (terms resolution + ai_usage)
+//   - WorkspaceID, the durable workspace id (voice, terms and usage)
+//   - WorkspaceSlug, the address of the workspace, for links and logs
 //
 // The candidate model list and the brand context are re-read at execution
 // time, so a config or profile change between enqueue and execution is

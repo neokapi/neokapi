@@ -104,6 +104,9 @@ type contextLog struct {
 	// onJudged, when set, is told what admission decided about each segment
 	// Record writes.
 	onJudged func(contextop.Judged)
+	// check, when set, reads the logs on the transaction Record writes on,
+	// under the workspace's lock. An error of it refuses the write.
+	check func(context.Context, platstore.ContextTx) error
 }
 
 var _ contextop.Log = (*contextLog)(nil)
@@ -285,7 +288,7 @@ func (l *contextLog) put(ctx context.Context, key workspace.ProjectKey, objects 
 	// The operations one Record writes are one answer, such as the two
 	// sides of a decision: they stand or fall together.
 	judged, err := admitOn(ctx, txs, l.project, key, l.member.admissionPrincipal(l.project),
-		admission.Batch{Ops: ops, Objects: objects, Answer: true})
+		admission.Batch{Ops: ops, Objects: objects, Answer: true}, l.check)
 	if err == nil && l.onJudged != nil {
 		l.onJudged(judged)
 	}

@@ -554,6 +554,7 @@ func NewServer(cfg Config) *Server {
 		collabHub:      newCollabHub(),
 	}
 	installOwner = s
+	s.wsStores.workspaceAt = s.workspaceAt
 
 	// Build the at-rest secrets cipher once (also seals the short-lived elevated
 	// access token for passkey step-up). An invalid/empty key is pass-through.
@@ -746,7 +747,7 @@ func NewServer(cfg Config) *Server {
 			s.PlatformConfig = platformconfig.NewService(pg.PlatformConfig, platformConfigDefaults(cfg))
 			if cfg.JWTSecret != "" {
 				s.AuthStore = pg.Auth
-				s.Services.Auth = s.newAuthService(pg.Auth, cfg.JWTSecret)
+				s.Services.Auth = service.NewAuthService(pg.Auth, cfg.JWTSecret)
 			}
 		}
 	}
@@ -812,7 +813,7 @@ func NewServer(cfg Config) *Server {
 		if s.Services != nil {
 			s.Services = service.NewServices(s.ContentStore, connReg, formatReg, toolReg)
 			if s.AuthStore != nil && cfg.JWTSecret != "" {
-				s.Services.Auth = s.newAuthService(s.AuthStore, cfg.JWTSecret)
+				s.Services.Auth = service.NewAuthService(s.AuthStore, cfg.JWTSecret)
 			}
 		}
 	}
@@ -2478,7 +2479,7 @@ func (s *Server) notifiedProject(ctx context.Context, projectID string) (event.P
 	if err != nil {
 		return event.ProjectRef{}, err
 	}
-	return event.ProjectRef{Name: proj.Name, WorkspaceSlug: s.workspaceSlugOf(ctx, proj.WorkspaceID)}, nil
+	return event.ProjectRef{Name: proj.Name, WorkspaceID: proj.WorkspaceID, WorkspaceSlug: s.workspaceSlugOf(ctx, proj.WorkspaceID)}, nil
 }
 
 // resolveNotificationTargets returns user IDs of workspace/project members

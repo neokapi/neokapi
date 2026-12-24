@@ -184,17 +184,19 @@ func (s *Server) HandleProjectFeed(c *echo.Context) error {
 		return c.JSON(http.StatusOK, FeedResponse{Entries: []FeedEntry{}})
 	}
 	ctx := c.Request().Context()
-	ws := c.Param("ws")
+	wsID, err := s.activityWorkspaceID(c)
+	if err != nil {
+		return err
+	}
 
 	q := bstore.ActivityQuery{
-		WorkspaceID:   ws,
-		WorkspaceKeys: []string{s.activityWorkspaceID(ctx, c, ws)},
-		ProjectID:     projectParam(c),
-		FeedOnly:      true,
-		Locale:        c.QueryParam("locale"),
-		ActorID:       c.QueryParam("actor"),
-		ActorKind:     c.QueryParam("actor_kind"),
-		Cursor:        c.QueryParam("cursor"),
+		WorkspaceID: wsID,
+		ProjectID:   projectParam(c),
+		FeedOnly:    true,
+		Locale:      c.QueryParam("locale"),
+		ActorID:     c.QueryParam("actor"),
+		ActorKind:   c.QueryParam("actor_kind"),
+		Cursor:      c.QueryParam("cursor"),
 	}
 	q.Limit, _ = pageParams(c, 50, maxListPageSize)
 
@@ -252,7 +254,7 @@ func (s *Server) HandleProjectFeed(c *echo.Context) error {
 		return serverErr(c, err)
 	}
 
-	names := s.feedMemberNames(ctx, s.activityWorkspaceID(ctx, c, ws))
+	names := s.feedMemberNames(ctx, wsID)
 	viewer, _ := c.Get("user_id").(string)
 	resp := FeedResponse{Entries: make([]FeedEntry, 0, len(result.Activities)), NextCursor: result.NextCursor}
 	for i := range result.Activities {

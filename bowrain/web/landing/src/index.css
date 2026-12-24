@@ -1,6 +1,10 @@
 @import "tailwindcss";
 @import "@neokapi/ui-primitives/styles/theme-colors.css";
 
+/* The document view and the finding tones it marks with live outside src/. */
+@source "../../../../packages/ui/src/components/preview";
+@source "../../../../packages/ui/src/lib/finding-severity.ts";
+
 /*
  * bowrain landing — token-driven dual theme.
  *
@@ -72,6 +76,33 @@ pre,
 .font-display {
   font-family: var(--font-display);
   font-variation-settings: "opsz" 72;
+}
+
+/* A sample document: the shared document view on this page's own tokens, at
+   reading size. The doubled class outranks the view's own defaults. */
+.sample-page.sample-page > * {
+  --kapi-preview-bg: transparent;
+  --doc-fg: var(--foreground);
+  --doc-muted: var(--muted-foreground);
+  --doc-border: var(--border);
+  --doc-accent: var(--primary);
+  font-size: 1rem;
+  line-height: 1.6;
+}
+.sample-page.sample-page > * > * {
+  gap: 0.7rem;
+  padding: 0;
+  background: transparent;
+}
+.sample-page.sample-page .sample-text {
+  font-size: 1rem;
+}
+.sample-page.sample-page .sample-heading {
+  border: 0;
+  padding: 0;
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  font-weight: 600;
 }
 
 /* Prism gradient helpers — the restrained rainbow accent. */

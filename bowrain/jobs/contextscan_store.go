@@ -19,10 +19,10 @@ import (
 type ContextScanJobStore interface {
 	CreateContextScanJob(ctx context.Context, job *ContextScanJob) error
 	GetContextScanJob(ctx context.Context, id string) (*ContextScanJob, error)
-	// ListContextScanJobs returns a workspace's scans, newest first, capped at
-	// limit. A scan carries no project, collection or coordinate, so the
-	// workspace slug is the whole of its scope.
-	ListContextScanJobs(ctx context.Context, workspaceSlug string, limit int) ([]*ContextScanJob, error)
+	// ListContextScanJobs returns the scans of the workspace with the id, newest
+	// first, capped at limit. A scan carries no project, collection or
+	// coordinate, so the workspace is the whole of its scope.
+	ListContextScanJobs(ctx context.Context, workspaceID string, limit int) ([]*ContextScanJob, error)
 	// UpdateContextScanJobProgress records a progress milestone (0-100) with a
 	// short machine-readable message (e.g. "drafting-voice"). Guarded by the
 	// claim epoch (status 'processing' AND claim_epoch == epoch) so a stale
@@ -88,7 +88,7 @@ type ContextScanJobStore interface {
 //
 // Baseline is version 3 — above every number issued, so an existing database
 // applies it once and any drift between its schema and its bookkeeping is
-// repaired. Retired numbers are never reused; the next migration is version 4.
+// repaired. Retired numbers are never reused; the next migration is version 5.
 var ContextScanMigrations = []storage.Migration{
 	{
 		Version:     3,
@@ -140,6 +140,14 @@ var ContextScanMigrations = []storage.Migration{
 			-- Partial index over the columns the stale-job sweeper scans.
 			CREATE INDEX IF NOT EXISTS idx_context_scan_jobs_processing_updated
 				ON context_scan_jobs(updated_at) WHERE status = 'processing';
+		`,
+	},
+	{
+		Version:     4,
+		Description: "list a workspace's scans by its id",
+		SQL: `
+			CREATE INDEX IF NOT EXISTS idx_context_scan_jobs_workspace_created
+				ON context_scan_jobs(workspace_id, created_at DESC);
 		`,
 	},
 }
@@ -217,13 +225,13 @@ func (s *contextScanJobStore) GetContextScanJob(ctx context.Context, id string) 
 	return &j, nil
 }
 
-func (s *contextScanJobStore) ListContextScanJobs(ctx context.Context, workspaceSlug string, limit int) ([]*ContextScanJob, error) {
+func (s *contextScanJobStore) ListContextScanJobs(ctx context.Context, workspaceID string, limit int) ([]*ContextScanJob, error) {
 	if limit <= 0 {
 		limit = 20
 	}
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT `+contextScanJobColumns+` FROM context_scan_jobs
-		 WHERE workspace_slug = $1 ORDER BY created_at DESC LIMIT $2`, workspaceSlug, limit)
+		 WHERE workspace_id = $1 ORDER BY created_at DESC LIMIT $2`, workspaceID, limit)
 	if err != nil {
 		return nil, fmt.Errorf("list brand-scan jobs: %w", err)
 	}

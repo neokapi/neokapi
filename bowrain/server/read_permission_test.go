@@ -60,7 +60,7 @@ func TestReads_AskForAPermission(t *testing.T) {
 	task := &bstore.Task{WorkspaceID: pw.wsID, ProjectID: project, Type: "review", Title: "Review the guide"}
 	require.NoError(t, pw.srv.TaskStore.Create(t.Context(), task))
 
-	job := &jobs.TranslationJob{ID: "job", WorkspaceSlug: pw.slug, ProjectID: project, ItemName: "guide.md", TargetLocale: "nb", Status: jobs.StatusQueued}
+	job := &jobs.TranslationJob{ID: "job", WorkspaceID: pw.wsID, WorkspaceSlug: pw.slug, ProjectID: project, ItemName: "guide.md", TargetLocale: "nb", Status: jobs.StatusQueued}
 	require.NoError(t, pw.srv.JobStore.CreateJob(t.Context(), job))
 	// The reads of a thing that has an id of its own and is judged by the
 	// project it belongs to. To a caller who may not view that project it does

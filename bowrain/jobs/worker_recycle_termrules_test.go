@@ -8,6 +8,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	sqlmemory "github.com/neokapi/neokapi/bowrain/memory"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/core/model"
@@ -55,7 +56,8 @@ func TestWorkerRecycle_TermRulesDecideWhatIsRecycled(t *testing.T) {
 			model.NewBlock("b3", "Hello"),
 		}))
 
-		tm, err := sqlmemory.NewPostgresStoreFromDB(db, wsSlug)
+		storekeytest.Workspace(t, db, "id-"+wsSlug, wsSlug)
+		tm, err := sqlmemory.NewPostgresStoreFromDB(db, storekeytest.Key(t, wsSlug))
 		require.NoError(t, err)
 		for source, target := range pairs {
 			require.NoError(t, tm.Add(ctx, fwmemory.Entry{
@@ -73,13 +75,13 @@ func TestWorkerRecycle_TermRulesDecideWhatIsRecycled(t *testing.T) {
 			ContentStore:  cs,
 			Platform:      &PlatformProviderConfig{Provider: "demo"},
 			ProviderStore: &fakeProviderResolver{cfg: bstore.ProviderConfig{Type: "demo"}},
-			MemoryResolver: MemoryResolverFunc(func(slug string) (fwmemory.Store, error) {
-				return sqlmemory.NewPostgresStoreFromDB(db, slug)
+			MemoryResolver: MemoryResolverFunc(func(workspaceID string) (fwmemory.Store, error) {
+				return sqlmemory.NewPostgresStoreFromDB(db, storekeytest.Of(t, db, workspaceID))
 			}),
 		}
 		var tb fwterms.Terminology
 		if governed {
-			pgTerms, err := sqlterms.NewPostgresStoreFromDB(db, wsSlug)
+			pgTerms, err := sqlterms.NewPostgresStoreFromDB(db, storekeytest.Key(t, wsSlug))
 			require.NoError(t, err)
 			require.NoError(t, pgTerms.AddConcept(ctx, termtypes.Concept{
 				ID: "c-dashboard",
@@ -89,8 +91,8 @@ func TestWorkerRecycle_TermRulesDecideWhatIsRecycled(t *testing.T) {
 				},
 			}))
 			tb = pgTerms
-			deps.TermsResolver = TermsResolverFunc(func(slug string) (fwterms.Terminology, error) {
-				return sqlterms.NewPostgresStoreFromDB(db, slug)
+			deps.TermsResolver = TermsResolverFunc(func(workspaceID string) (fwterms.Terminology, error) {
+				return sqlterms.NewPostgresStoreFromDB(db, storekeytest.Of(t, db, workspaceID))
 			})
 		}
 
@@ -105,6 +107,7 @@ func TestWorkerRecycle_TermRulesDecideWhatIsRecycled(t *testing.T) {
 		job := &TranslationJob{
 			ID:               "job-" + projectID,
 			WorkspaceSlug:    wsSlug,
+			WorkspaceID:      "id-" + wsSlug,
 			ProjectID:        projectID,
 			ItemName:         "en.json",
 			TargetLocale:     "fr",

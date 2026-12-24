@@ -31,6 +31,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/resilience/aiguard"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/bowrain/storekey"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/termscope"
 	"github.com/neokapi/neokapi/core/ai/tools"
@@ -78,37 +79,81 @@ type workspaceMemoryTerms struct {
 }
 
 // workspaceStores manages per-workspace content memory and terms stores.
+//
+// memoryOf and termsOf open a workspace's stores by its id; getMemory, getTerms
+// and getProjectTerms take its address and look the id up on every call, so an
+// address that changed on another server reaches the same stores here.
 type workspaceStores struct {
-	// mu guards stores, the slug → entry map. It is released before the entry
-	// itself is filled; see workspaceMemoryTerms.
+	// mu guards stores, the key → entry map, and keys. It is released before
+	// the entry itself is filled; see workspaceMemoryTerms.
 	mu     sync.RWMutex
-	stores map[string]*workspaceMemoryTerms
-	pgDB   *storage.PgDB // PostgreSQL database (required in production)
+	stores map[storekey.Key]*workspaceMemoryTerms
+	keys   map[string]storekey.Key // by workspace id; the key of an id never changes
+	pgDB   *storage.PgDB           // PostgreSQL database (required in production)
+
+	// workspaceAt returns the id of the workspace at an address (slug). It is
+	// installed during setup. A set of stores without it takes the address as
+	// the id.
+	workspaceAt func(ctx context.Context, slug string) (string, error)
 
 	// memoryFactory and termsFactory are optional factory functions for
 	// creating content memory / terms stores without the pgDB path. Used by
-	// tests to inject stores. memoryFactory gets the workspace slug. They are
-	// installed during setup, before the server serves, and never written
-	// afterwards.
-	memoryFactory func(wsSlug string) memory.Store
+	// tests to inject stores. They are installed during setup, before the
+	// server serves, and never written afterwards.
+	memoryFactory func(key storekey.Key) memory.Store
 	termsFactory  func() terms.Store
 
-	// termsRecorder returns the recorder of a workspace's PostgreSQL terms
-	// store, bound to the workspace the slug resolves to, which records every
-	// write in the operation log of the projects it reaches (termslog). It is
-	// installed with pgDB. A slug it cannot resolve refuses to open the store.
-	termsRecorder func(ctx context.Context, wsSlug string) (sqlterms.Recorder, error)
+	// termsRecorder returns the recorder of the PostgreSQL terms store of the
+	// workspace with the id, which records every write in the operation log of
+	// the projects it reaches (termslog). It is installed with pgDB.
+	termsRecorder func(ctx context.Context, workspaceID string) (sqlterms.Recorder, error)
 }
 
 func newWorkspaceStores() *workspaceStores {
 	return &workspaceStores{
-		stores: make(map[string]*workspaceMemoryTerms),
+		stores: make(map[storekey.Key]*workspaceMemoryTerms),
+		keys:   make(map[string]storekey.Key),
 	}
 }
 
-func (ws *workspaceStores) getOrCreate(wsSlug string) *workspaceMemoryTerms {
+// StoredName implements storekey.Names for stores with no database: a
+// workspace's entry is held under its id.
+func (ws *workspaceStores) StoredName(ctx context.Context, workspaceID string) (string, error) {
+	if ws.pgDB == nil {
+		return workspaceID, nil
+	}
+	return storekey.In(ws.pgDB).StoredName(ctx, workspaceID)
+}
+
+// keyOf returns the key of the workspace with the id, read once.
+func (ws *workspaceStores) keyOf(ctx context.Context, workspaceID string) (storekey.Key, error) {
 	ws.mu.RLock()
-	w, ok := ws.stores[wsSlug]
+	key, ok := ws.keys[workspaceID]
+	ws.mu.RUnlock()
+	if ok {
+		return key, nil
+	}
+	key, err := storekey.Of(ctx, ws, workspaceID)
+	if err != nil {
+		return key, err
+	}
+	ws.mu.Lock()
+	defer ws.mu.Unlock()
+	ws.keys[workspaceID] = key
+	return key, nil
+}
+
+// idAt returns the id of the workspace at an address.
+func (ws *workspaceStores) idAt(ctx context.Context, slug string) (string, error) {
+	if ws.workspaceAt == nil {
+		return slug, nil
+	}
+	return ws.workspaceAt(ctx, slug)
+}
+
+func (ws *workspaceStores) getOrCreate(key storekey.Key) *workspaceMemoryTerms {
+	ws.mu.RLock()
+	w, ok := ws.stores[key]
 	ws.mu.RUnlock()
 	if ok {
 		return w
@@ -117,21 +162,35 @@ func (ws *workspaceStores) getOrCreate(wsSlug string) *workspaceMemoryTerms {
 	ws.mu.Lock()
 	defer ws.mu.Unlock()
 	// Another caller may have created the entry between the two locks; the
-	// entry has to be unique per slug or the caching below is per-caller.
-	if w, ok := ws.stores[wsSlug]; ok {
+	// entry has to be unique per key or the caching below is per-caller.
+	if w, ok := ws.stores[key]; ok {
 		return w
 	}
 	w = &workspaceMemoryTerms{}
-	ws.stores[wsSlug] = w
+	ws.stores[key] = w
 	return w
 }
 
-// getMemory returns the workspace's content memory, opened on first use. The
+// getMemory is memoryOf for the workspace at an address.
+func (ws *workspaceStores) getMemory(ctx context.Context, slug string) (memory.Store, error) {
+	workspaceID, err := ws.idAt(ctx, slug)
+	if err != nil {
+		return nil, err
+	}
+	return ws.memoryOf(ctx, workspaceID)
+}
+
+// memoryOf returns the content memory of the workspace with the id, opened on
+// first use. An empty id is the one that projects nobody has claimed share. The
 // store is cached and outlives the call that opened it. The server migrated
 // the schema when it started, and first use compares it with the code once
 // more; ctx bounds that, and the next caller retries what the context cancels.
-func (ws *workspaceStores) getMemory(ctx context.Context, wsSlug string) (memory.Store, error) {
-	w := ws.getOrCreate(wsSlug)
+func (ws *workspaceStores) memoryOf(ctx context.Context, workspaceID string) (memory.Store, error) {
+	key, err := ws.keyOf(ctx, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	w := ws.getOrCreate(key)
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.memory != nil {
@@ -140,13 +199,13 @@ func (ws *workspaceStores) getMemory(ctx context.Context, wsSlug string) (memory
 
 	if ws.pgDB == nil {
 		if ws.memoryFactory != nil {
-			w.memory = ws.memoryFactory(wsSlug)
+			w.memory = ws.memoryFactory(key)
 			return w.memory, nil
 		}
 		return nil, errNoPgDB
 	}
 
-	opened, err := sqlmemory.NewPostgresStoreFromDBContext(ctx, ws.pgDB, wsSlug)
+	opened, err := sqlmemory.NewPostgresStoreFromDBContext(ctx, ws.pgDB, key)
 	if err != nil {
 		return nil, err
 	}
@@ -154,10 +213,23 @@ func (ws *workspaceStores) getMemory(ctx context.Context, wsSlug string) (memory
 	return opened, nil
 }
 
-// getTerms returns the workspace's terms store, opened on first use, under
-// the same contract as getMemory.
-func (ws *workspaceStores) getTerms(ctx context.Context, wsSlug string) (sqlterms.Store, error) {
-	w := ws.getOrCreate(wsSlug)
+// getTerms is termsOf for the workspace at an address.
+func (ws *workspaceStores) getTerms(ctx context.Context, slug string) (sqlterms.Store, error) {
+	workspaceID, err := ws.idAt(ctx, slug)
+	if err != nil {
+		return nil, err
+	}
+	return ws.termsOf(ctx, workspaceID)
+}
+
+// termsOf returns the terms store of the workspace with the id, opened on first
+// use, under the same contract as memoryOf.
+func (ws *workspaceStores) termsOf(ctx context.Context, workspaceID string) (sqlterms.Store, error) {
+	key, err := ws.keyOf(ctx, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	w := ws.getOrCreate(key)
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.terms != nil {
@@ -180,7 +252,7 @@ func (ws *workspaceStores) getTerms(ctx context.Context, wsSlug string) (sqlterm
 		return nil, errNoPgDB
 	}
 
-	opened, err := sqlterms.NewPostgresStoreFromDBContext(ctx, ws.pgDB, wsSlug)
+	opened, err := sqlterms.NewPostgresStoreFromDBContext(ctx, ws.pgDB, key)
 	if err != nil {
 		return nil, err
 	}
@@ -188,13 +260,44 @@ func (ws *workspaceStores) getTerms(ctx context.Context, wsSlug string) (sqlterm
 		w.terms = opened
 		return opened, nil
 	}
-	rec, err := ws.termsRecorder(ctx, wsSlug)
+	rec, err := ws.termsRecorder(ctx, workspaceID)
 	if err != nil {
 		return nil, err
 	}
 	w.terms = opened.WithRecorder(rec)
 	return w.terms, nil
 }
+
+// workspaceAt returns the id of the workspace at an address. Work that began
+// before the address changed still names the old one, which stays reserved for
+// the workspace: it finds the same workspace. Projects nobody has claimed have
+// an empty id.
+func (s *Server) workspaceAt(ctx context.Context, slug string) (string, error) {
+	if slug == unclaimedSlug {
+		return "", nil
+	}
+	if s.AuthStore == nil {
+		return slug, nil
+	}
+	w, err := s.AuthStore.GetWorkspaceBySlug(ctx, slug)
+	if err == nil && w != nil {
+		return w.ID, nil
+	}
+	if err != nil && !noSuch(err) {
+		return "", fmt.Errorf("read the workspace at %q: %w", slug, err)
+	}
+	workspaceID, _, reserved, err := s.AuthStore.IsSlugReserved(ctx, slug)
+	if err != nil {
+		return "", err
+	}
+	if !reserved {
+		return "", fmt.Errorf("no workspace at %q: %w", slug, storekey.ErrNoWorkspace)
+	}
+	return workspaceID, nil
+}
+
+// unclaimedSlug stands for the address of a project nobody has claimed.
+const unclaimedSlug = "_anon"
 
 // ---------------------------------------------------------------------------
 // API response/request types
@@ -1071,14 +1174,13 @@ func editorAITranslate(
 	// spot in the cap.
 	if quotaStore != nil && usage.TotalTokens() > 0 {
 		_ = quotaStore.RecordUsage(ctx, jobs.AIUsageRecord{
-			WorkspaceSlug: workspaceSlug,
-			WorkspaceID:   workspaceID,
-			ProjectID:     projectID,
-			Model:         req.Model,
-			Operation:     "translate",
-			PromptTokens:  usage.InputTokens,
-			OutputTokens:  usage.OutputTokens,
-			TotalTokens:   usage.TotalTokens(),
+			WorkspaceID:  workspaceID,
+			ProjectID:    projectID,
+			Model:        req.Model,
+			Operation:    "translate",
+			PromptTokens: usage.InputTokens,
+			OutputTokens: usage.OutputTokens,
+			TotalTokens:  usage.TotalTokens(),
 		})
 	}
 

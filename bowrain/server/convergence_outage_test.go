@@ -385,6 +385,10 @@ func (h *outageHarness) project(name string) string {
 func (h *outageHarness) projectIn(name, workspaceID string) string {
 	t := h.t
 	ctx := t.Context()
+	if workspaceID != "" {
+		_, err := h.db.ExecContext(ctx, `INSERT INTO workspaces (id, name, slug) VALUES ($1, $1, $1) ON CONFLICT DO NOTHING`, workspaceID)
+		require.NoError(t, err)
+	}
 	p := &platstore.Project{
 		Name: name, WorkspaceID: workspaceID, DefaultSourceLanguage: model.LocaleEnglish,
 		TargetLanguages: []model.LocaleID{model.LocaleFrench},
@@ -578,7 +582,7 @@ func TestAIOutage_HoldThenReleaseWithoutDoubleWork(t *testing.T) {
 	assert.ElementsMatch(t, []string{"a.json/fr", "b.json/fr"}, h.held(p2, StallAIUnavailable))
 
 	assert.Zero(t, h.failures.Load(), "nobody in the workspace is told about the outage")
-	pushJobs, err := h.jobs.ListJobs(ctx, "_anon", nil, 100)
+	pushJobs, err := h.jobs.ListJobs(ctx, "", nil, 100)
 	require.NoError(t, err)
 	for _, j := range pushJobs {
 		if j.ProjectID == p2 {
@@ -688,7 +692,7 @@ func TestAIOutage_TenantTextOpensNothing(t *testing.T) {
 	assert.NotEqual(t, StallAIUnavailable, r.StallReason, "the tenant's words hold nothing")
 	assert.Empty(t, h.held(p, StallAIUnavailable))
 
-	all, err := h.jobs.ListJobs(ctx, "_anon", nil, 100)
+	all, err := h.jobs.ListJobs(ctx, "", nil, 100)
 	require.NoError(t, err)
 	var failed int
 	for _, j := range all {

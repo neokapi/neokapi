@@ -30,6 +30,7 @@ import (
 
 	pgmemory "github.com/neokapi/neokapi/bowrain/memory"
 	pgstorage "github.com/neokapi/neokapi/bowrain/storage"
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -83,7 +84,7 @@ func maybePostgresMemory(t *testing.T) (memory.Store, bool) {
 		return nil, false
 	}
 	wsID := fmt.Sprintf("parity-%s-%d", t.Name(), time.Now().UnixNano())
-	tm, err := pgmemory.NewPostgresStoreFromDB(db, wsID)
+	tm, err := pgmemory.NewPostgresStoreFromDB(db, storekeytest.Key(t, wsID))
 	require.NoError(t, err)
 	t.Cleanup(func() {
 		_, _ = db.Exec("DELETE FROM tm_entries WHERE workspace_id = $1", wsID)

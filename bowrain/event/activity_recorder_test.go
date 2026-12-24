@@ -36,9 +36,9 @@ func TestActivityRecorder_MapsEvents(t *testing.T) {
 		ProjectID: "proj-1",
 		Actor:     "user-1",
 		Data: map[string]string{
-			"actor_name":     "Alice",
-			"name":           "Test Project",
-			"workspace_slug": "ws-1",
+			"actor_name":   "Alice",
+			"name":         "Test Project",
+			"workspace_id": "ws-1",
 		},
 	})
 	recorder.Close()
@@ -65,7 +65,7 @@ func TestActivityRecorder_SkipsUnmappedEvents(t *testing.T) {
 	bus.Publish(platev.Event{
 		Type:      platev.EventBlockCreated,
 		ProjectID: "proj-1",
-		Data:      map[string]string{"workspace_slug": "ws-1"},
+		Data:      map[string]string{"workspace_id": "ws-1"},
 	})
 	recorder.Close()
 
@@ -82,9 +82,9 @@ func TestActivityRecorder_MultipleEventTypes(t *testing.T) {
 	recorder := NewActivityRecorder(store, bus)
 
 	events := []platev.Event{
-		{Type: platev.EventStreamCreated, ProjectID: "proj-1", Data: map[string]string{"workspace_slug": "ws-1", "stream": "feature/x"}},
-		{Type: platev.EventFlowCompleted, ProjectID: "proj-1", Data: map[string]string{"workspace_slug": "ws-1"}},
-		{Type: platev.EventQualityGateFail, ProjectID: "proj-1", Data: map[string]string{"workspace_slug": "ws-1"}},
+		{Type: platev.EventStreamCreated, ProjectID: "proj-1", Data: map[string]string{"workspace_id": "ws-1", "stream": "feature/x"}},
+		{Type: platev.EventFlowCompleted, ProjectID: "proj-1", Data: map[string]string{"workspace_id": "ws-1"}},
+		{Type: platev.EventQualityGateFail, ProjectID: "proj-1", Data: map[string]string{"workspace_id": "ws-1"}},
 	}
 	for _, ev := range events {
 		bus.Publish(ev)
@@ -109,7 +109,7 @@ func TestActivityRecorder_Close(t *testing.T) {
 	// nobody to deliver this event to.
 	bus.Publish(platev.Event{
 		Type: platev.EventProjectCreated,
-		Data: map[string]string{"workspace_slug": "ws-1"},
+		Data: map[string]string{"workspace_id": "ws-1"},
 	})
 
 	result, err := store.List(t.Context(), bstore.ActivityQuery{WorkspaceID: "ws-1"})
@@ -128,7 +128,7 @@ func TestActivityRecorder_QualityGateEventsSayWhatWasFound(t *testing.T) {
 
 	data := func() map[string]string {
 		return map[string]string{
-			"workspace_slug": "ws-1", "stream": "main", "locale": "nb",
+			"workspace_id": "ws-1", "stream": "main", "locale": "nb",
 			"gate_name": "translated", "actual": "1", "required": "2", "not_checked": "false",
 		}
 	}
@@ -235,7 +235,7 @@ func TestActivityRecorder_APushSentForReviewIsAPushEntry(t *testing.T) {
 		Data: map[string]string{
 			"stream":          "main",
 			"push_id":         "push-1",
-			"workspace_slug":  "ws-1",
+			"workspace_id":    "ws-1",
 			"source_proposed": "2",
 		},
 	})

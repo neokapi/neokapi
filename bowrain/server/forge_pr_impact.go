@@ -582,16 +582,12 @@ func (s *Server) prImpactMemory(ctx context.Context, cfg bstore.ConnectorConfig,
 	if s.wsStores == nil {
 		return nil, nil
 	}
-	slug := s.workspaceSlugOf(ctx, cfg.WorkspaceID)
-	if slug == "" {
-		slug = "_anon"
-	}
 	var tm memory.Store
 	var tb terms.Terminology
-	if m, err := s.wsStores.getMemory(ctx, slug); err == nil {
+	if m, err := s.wsStores.memoryOf(ctx, cfg.WorkspaceID); err == nil {
 		tm = m
 	}
-	if t, err := s.wsStores.getProjectTerms(ctx, slug, proj.ID); err == nil && t != nil {
+	if t, err := s.projectTermsByID(ctx, cfg.WorkspaceID, proj.ID); err == nil && t != nil {
 		tb = t
 	}
 	return tm, tb

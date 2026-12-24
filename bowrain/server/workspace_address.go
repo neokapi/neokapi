@@ -2,53 +2,45 @@ package server
 
 import (
 	"context"
-	"database/sql"
+	"errors"
 	"fmt"
+	"net/http"
+
+	"github.com/labstack/echo/v5"
 
 	"github.com/neokapi/neokapi/bowrain/auth"
-	"github.com/neokapi/neokapi/bowrain/service"
+	"github.com/neokapi/neokapi/bowrain/storage"
 )
 
-// rowsUnderAddress finds the addresses (slugs) that stored rows name.
-const rowsUnderAddress = `SELECT slug FROM unnest($1::text[]) AS slug
-	WHERE EXISTS (SELECT 1 FROM activities WHERE workspace_id = slug)
-	   OR EXISTS (SELECT 1 FROM ai_quotas WHERE workspace_slug = slug)
-	   OR EXISTS (SELECT 1 FROM ai_usage WHERE workspace_slug = slug)
-	   OR EXISTS (SELECT 1 FROM context_scan_jobs WHERE workspace_slug = slug)
-	   OR EXISTS (SELECT 1 FROM memory_entry_decisions WHERE workspace_id = slug)
-	   OR EXISTS (SELECT 1 FROM tb_concepts WHERE workspace_id = slug)
-	   OR EXISTS (SELECT 1 FROM tb_imports WHERE workspace_id = slug)
-	   OR EXISTS (SELECT 1 FROM tm_entries WHERE workspace_id = slug)
-	   OR EXISTS (SELECT 1 FROM tm_import_sessions WHERE workspace_id = slug)
-	   OR EXISTS (SELECT 1 FROM translation_jobs WHERE workspace_slug = slug)`
+// rowsUnderAddress reports whether stored rows name an address (slug): the rows
+// that a workspace since deleted has left. Each table names a workspace by its
+// key (storekey).
+const rowsUnderAddress = `SELECT EXISTS (SELECT 1 FROM activities WHERE workspace_id = $1)
+	   OR EXISTS (SELECT 1 FROM ai_quotas WHERE workspace_slug = $1)
+	   OR EXISTS (SELECT 1 FROM ai_usage WHERE workspace_slug = $1)
+	   OR EXISTS (SELECT 1 FROM digest_settings WHERE workspace_id = $1)
+	   OR EXISTS (SELECT 1 FROM digest_state WHERE workspace_id = $1)
+	   OR EXISTS (SELECT 1 FROM memory_entry_decisions WHERE workspace_id = $1)
+	   OR EXISTS (SELECT 1 FROM notification_preferences WHERE workspace_id = $1)
+	   OR EXISTS (SELECT 1 FROM tb_concepts WHERE workspace_id = $1)
+	   OR EXISTS (SELECT 1 FROM tb_imports WHERE workspace_id = $1)
+	   OR EXISTS (SELECT 1 FROM tm_entries WHERE workspace_id = $1)
+	   OR EXISTS (SELECT 1 FROM tm_import_sessions WHERE workspace_id = $1)`
 
-// newAuthService returns the service that makes workspaces. With a database, it
-// gives a new workspace an address that no stored row names.
-func (s *Server) newAuthService(store auth.AuthStore, jwtSecret string) *service.AuthService {
-	svc := service.NewAuthService(store, jwtSecret)
-	if s.wsStores.pgDB != nil {
-		db := s.wsStores.pgDB.DB
-		svc.SetAddressesWithRows(func(ctx context.Context, slugs []string) (map[string]bool, error) {
-			return addressesWithRows(ctx, db, slugs)
-		})
+// hasRowsUnderAddress runs rowsUnderAddress for one address.
+func hasRowsUnderAddress(ctx context.Context, tx storage.Runner, slug string) (bool, error) {
+	var found bool
+	if err := tx.QueryRowContext(ctx, rowsUnderAddress, slug).Scan(&found); err != nil {
+		return false, fmt.Errorf("look for rows under the address: %w", err)
 	}
-	return svc
+	return found, nil
 }
 
-// addressesWithRows returns the addresses in slugs that stored rows name.
-func addressesWithRows(ctx context.Context, db *sql.DB, slugs []string) (map[string]bool, error) {
-	rows, err := db.QueryContext(ctx, rowsUnderAddress, slugs)
-	if err != nil {
-		return nil, fmt.Errorf("look for the addresses in use: %w", err)
+// addressRefused answers a request for an address a workspace cannot have: 409
+// when another workspace has it, and 400 when nobody can.
+func addressRefused(c *echo.Context, err error) error {
+	if errors.Is(err, auth.ErrAddressTaken) {
+		return refusedOr(c, http.StatusConflict, err)
 	}
-	defer rows.Close()
-	used := map[string]bool{}
-	for rows.Next() {
-		var slug string
-		if err := rows.Scan(&slug); err != nil {
-			return nil, fmt.Errorf("look for the addresses in use: %w", err)
-		}
-		used[slug] = true
-	}
-	return used, rows.Err()
+	return refusedOr(c, http.StatusBadRequest, err)
 }

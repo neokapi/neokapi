@@ -104,7 +104,6 @@ func TestExtractionWorker_RecordsUsageAndDeductsOnce(t *testing.T) {
 
 	rows := run.quota.written()
 	require.Len(t, rows, 1, "one row per operation and model")
-	assert.Equal(t, "acme", rows[0].WorkspaceSlug)
 	assert.Equal(t, "ws-1", rows[0].WorkspaceID)
 	assert.Equal(t, "extract-job-1", rows[0].JobID)
 	assert.Equal(t, usageOpEntityExtract, rows[0].Operation)

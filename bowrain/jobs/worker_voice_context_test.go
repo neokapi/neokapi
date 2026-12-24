@@ -7,6 +7,7 @@ import (
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	voicepg "github.com/neokapi/neokapi/bowrain/voice"
@@ -62,7 +63,8 @@ func TestWorkerVoiceContext_EndToEnd(t *testing.T) {
 
 	// Real Postgres terms (workspace-keyed, like the server's getTerms) with a
 	// preferred fr rendering.
-	tb, err := sqlterms.NewPostgresStoreFromDB(db, wsSlug)
+	storekeytest.Workspace(t, db, "ws-1", wsSlug)
+	tb, err := sqlterms.NewPostgresStoreFromDB(db, storekeytest.Key(t, wsSlug))
 	require.NoError(t, err)
 	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{
 		ID: "c-dashboard",
@@ -78,8 +80,8 @@ func TestWorkerVoiceContext_EndToEnd(t *testing.T) {
 		Platform:      &PlatformProviderConfig{Provider: "demo"},
 		ProviderStore: &fakeProviderResolver{cfg: bstore.ProviderConfig{Type: "demo"}},
 		VoiceStore:    bs,
-		TermsResolver: TermsResolverFunc(func(slug string) (fwterms.Terminology, error) {
-			return sqlterms.NewPostgresStoreFromDB(db, slug)
+		TermsResolver: TermsResolverFunc(func(workspaceID string) (fwterms.Terminology, error) {
+			return sqlterms.NewPostgresStoreFromDB(db, storekeytest.Of(t, db, workspaceID))
 		}),
 	}
 
@@ -129,7 +131,8 @@ func TestWorkerVoiceContext_EndToEnd(t *testing.T) {
 	}))
 	bareProj, err := cs.GetProject(ctx, bareID)
 	require.NoError(t, err)
-	bareJob := &TranslationJob{ID: "job-bare", WorkspaceSlug: "no-terms", ProjectID: bareID, TargetLocale: "fr"}
+	storekeytest.Workspace(t, db, "ws-2", "no-terms")
+	bareJob := &TranslationJob{ID: "job-bare", WorkspaceSlug: "no-terms", WorkspaceID: "ws-2", ProjectID: bareID, TargetLocale: "fr"}
 	bareCfg := jobTranslateConfig(ctx, deps, bareJob, bareProj, nil)
 	assert.Nil(t, bareCfg.Profile, "no binding at any rung → no profile")
 	assert.Nil(t, bareCfg.TermRules, "no terminology for the pair → no rules")

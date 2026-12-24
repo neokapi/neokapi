@@ -90,9 +90,7 @@
     "src/digest.tsx | dyn-label-splice | item.title": 1
   },
   "bowrain-landing": {
-    "src/components/Languages.tsx | dyn-label-splice | b.label": 1,
-    "src/components/LocaleSwitch.tsx | dyn-label-splice | l.label": 1,
-    "src/components/VoiceCheck.tsx | dyn-label-splice | p.label": 1
+    "src/components/LocaleSwitch.tsx | dyn-label-splice | l.label": 1
   },
   "bowrain-mobile": {},
   "kapi-desktop": {

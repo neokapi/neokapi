@@ -198,8 +198,8 @@ func (s *Server) summonOnJobFailure(ctx context.Context, ev platev.Event) {
 		slog.WarnContext(ctx, "job failed with no notification store; nobody will be told", "job_id", jobID)
 		return
 	}
-	wsSlug := ev.Data["workspace_slug"]
 	wsID := s.jobFailureWorkspaceID(ctx, ev)
+	wsSlug := s.workspaceSlug(ctx, ev.Data["workspace_slug"], wsID)
 
 	recipients := s.jobFailureRecipients(ctx, ev, wsID)
 	if len(recipients) == 0 {
@@ -447,7 +447,7 @@ func (s *Server) sendJobFailureMail(ctx context.Context, group []pendingFailureM
 	}
 
 	for _, p := range group {
-		if !s.PreferenceStore.WantsEmail(ctx, p.userID, p.wsSlug, bstore.CategoryAutomation) {
+		if !s.PreferenceStore.WantsEmail(ctx, p.userID, p.wsID, bstore.CategoryAutomation) {
 			continue
 		}
 		u, err := s.AuthStore.GetUser(ctx, p.userID)
@@ -495,11 +495,11 @@ func (s *Server) jobFailureWorkspaceID(ctx context.Context, ev platev.Event) str
 	if slug == "" || s.AuthStore == nil {
 		return ""
 	}
-	ws, err := s.AuthStore.GetWorkspaceBySlug(ctx, slug)
-	if err != nil || ws == nil {
+	id, err := s.workspaceAt(ctx, slug)
+	if err != nil {
 		return ""
 	}
-	return ws.ID
+	return id
 }
 
 // jobFailureRecipients answers who hears about this failure.

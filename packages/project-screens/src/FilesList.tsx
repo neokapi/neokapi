@@ -13,7 +13,7 @@ export interface FilesListProps extends ScreenNavigation {
   setupPending?: boolean;
   /** The action in the empty list, such as adding files. */
   addFiles?: React.ReactNode;
-  /** Show a file the Reader does not open: one with no blocks, or any when the host opens no Reader. */
+  /** Show a file that opens as no document: one with no blocks, or any when the host opens none. */
   onPreviewFile?: (row: OverviewFileRow) => void;
 }
 
@@ -26,11 +26,11 @@ export function FilesList({
   canNavigate,
 }: FilesListProps) {
   const nav: ScreenNavigation = { navigate, canNavigate };
-  // A file opens in the Reader when the block cache holds blocks for it and
-  // the host opens the Reader; otherwise in the preview, when there is one.
+  // A file opens as a document when the block cache holds blocks for it and the
+  // host opens one; otherwise in the preview, when there is one.
   const openFile = (row: OverviewFileRow): (() => void) | undefined => {
-    const reader: ScreenTarget = { kind: "reader", path: row.relative };
-    if (row.blocks > 0 && opens(nav, reader)) return () => navigate(reader);
+    const document: ScreenTarget = { kind: "reader", path: row.relative };
+    if (row.blocks > 0 && opens(nav, document)) return () => navigate(document);
     if (onPreviewFile) return () => onPreviewFile(row);
     return undefined;
   };

@@ -29,12 +29,13 @@ const (
 // HeldExtractionBacklog is the optional capability of an ExtractionJobStore
 // the releaser drives.
 type HeldExtractionBacklog interface {
-	// HeldExtractionWorkspaces lists the workspaces that hold extractions.
+	// HeldExtractionWorkspaces lists the ids of the workspaces that hold
+	// extractions. Projects nobody has claimed have an empty one.
 	HeldExtractionWorkspaces(ctx context.Context) ([]string, error)
 	// ReleaseHeldExtractionJobsOfWorkspace turns up to limit of the
 	// workspace's held extractions, oldest first, into queued jobs that
 	// belong to no push, and returns them. The caller enqueues them.
-	ReleaseHeldExtractionJobsOfWorkspace(ctx context.Context, workspaceSlug string, limit int) ([]*ExtractionJob, error)
+	ReleaseHeldExtractionJobsOfWorkspace(ctx context.Context, workspaceID string, limit int) ([]*ExtractionJob, error)
 }
 
 // HeldExtractionReleaser queues held extractions once their workspace is under
@@ -109,8 +110,8 @@ func (r *HeldExtractionReleaser) release(ctx context.Context, round *heldRelease
 		return err
 	}
 	round.holding = len(workspaces)
-	for _, slug := range workspaces {
-		remaining, err := r.quota.CheckQuota(ctx, slug)
+	for _, workspaceID := range workspaces {
+		remaining, err := r.quota.CheckQuota(ctx, workspaceID)
 		if err != nil {
 			round.checkFailed++
 			continue
@@ -119,7 +120,7 @@ func (r *HeldExtractionReleaser) release(ctx context.Context, round *heldRelease
 			round.overLimit++
 			continue
 		}
-		jobs, err := r.store.ReleaseHeldExtractionJobsOfWorkspace(ctx, slug, heldReleaseBatch)
+		jobs, err := r.store.ReleaseHeldExtractionJobsOfWorkspace(ctx, workspaceID, heldReleaseBatch)
 		if err != nil {
 			return err
 		}

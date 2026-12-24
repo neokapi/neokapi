@@ -235,7 +235,7 @@ func (s *Server) meterFixAI(ctx context.Context, wsID, ws, projectID, loc string
 	}
 	if s.QuotaStore != nil {
 		if err := s.QuotaStore.RecordUsage(ctx, jobs.AIUsageRecord{
-			WorkspaceSlug: ws, WorkspaceID: wsID, ProjectID: projectID, Operation: "fix",
+			WorkspaceID: wsID, ProjectID: projectID, Operation: "fix",
 			PromptTokens: usage.InputTokens, OutputTokens: usage.OutputTokens, TotalTokens: usage.TotalTokens(),
 		}); err != nil {
 			slog.WarnContext(ctx, "fix candidates: record AI usage failed", "workspace", ws, "error", err)

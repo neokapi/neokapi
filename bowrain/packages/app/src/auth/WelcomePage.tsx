@@ -12,6 +12,7 @@ import {
   ErrorNotice,
   Loader2,
   CircleCheck,
+  serverOrigin,
   useApi,
   type SlugCheckResponse,
   type User,
@@ -213,7 +214,10 @@ export function WelcomePage({ onComplete }: WelcomePageProps) {
               <p className="text-xs">{slugHint}</p>
               <p className="text-xs text-muted-foreground">
                 Your personal workspace will live at{" "}
-                <code>app.bowrain.cloud/{slug || "your-handle"}</code>.
+                <code>
+                  {new URL(serverOrigin()).host}/{slug || "your-handle"}
+                </code>
+                .
               </p>
             </div>
 

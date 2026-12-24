@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"time"
+
+	"github.com/neokapi/neokapi/bowrain/storekey"
 )
 
 // DigestFrequency controls how often digest emails are sent.
@@ -45,7 +47,8 @@ type DigestState struct {
 	LastSentAt  time.Time `json:"last_sent_at"`
 }
 
-// DigestStore persists digest settings and state.
+// DigestStore persists digest settings and state. Its callers name a workspace
+// by id, and the rows are stored under its key (storekey).
 type DigestStore struct {
 	db *sql.DB
 }
@@ -58,12 +61,16 @@ func NewDigestStore(db *sql.DB) *DigestStore {
 // GetSettings returns the digest settings for a user in a workspace.
 // Returns defaults if not explicitly configured.
 func (s *DigestStore) GetSettings(ctx context.Context, userID, workspaceID string) (*DigestSettings, error) {
-	var ds DigestSettings
+	key, err := storekey.Of(ctx, storekey.In(s.db), workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	ds := DigestSettings{UserID: userID, WorkspaceID: workspaceID}
 	var freq string
-	err := s.db.QueryRowContext(ctx,
-		`SELECT user_id, workspace_id, frequency, quiet_start, quiet_end, timezone
+	err = s.db.QueryRowContext(ctx,
+		`SELECT frequency, quiet_start, quiet_end, timezone
 		 FROM digest_settings WHERE user_id = $1 AND workspace_id = $2`,
-		userID, workspaceID).Scan(&ds.UserID, &ds.WorkspaceID, &freq, &ds.QuietStart, &ds.QuietEnd, &ds.Timezone)
+		userID, key.String()).Scan(&freq, &ds.QuietStart, &ds.QuietEnd, &ds.Timezone)
 	if errors.Is(err, sql.ErrNoRows) {
 		return DefaultDigestSettings(userID, workspaceID), nil
 	}
@@ -76,16 +83,21 @@ func (s *DigestStore) GetSettings(ctx context.Context, userID, workspaceID strin
 
 // UpsertSettings saves digest settings, creating or updating as needed.
 func (s *DigestStore) UpsertSettings(ctx context.Context, ds *DigestSettings) error {
-	_, err := s.db.ExecContext(ctx,
+	key, err := storekey.Of(ctx, storekey.In(s.db), ds.WorkspaceID)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx,
 		`INSERT INTO digest_settings (user_id, workspace_id, frequency, quiet_start, quiet_end, timezone)
 		 VALUES ($1, $2, $3, $4, $5, $6)
 		 ON CONFLICT (user_id, workspace_id)
 		 DO UPDATE SET frequency = $3, quiet_start = $4, quiet_end = $5, timezone = $6`,
-		ds.UserID, ds.WorkspaceID, string(ds.Frequency), ds.QuietStart, ds.QuietEnd, ds.Timezone)
+		ds.UserID, key.String(), string(ds.Frequency), ds.QuietStart, ds.QuietEnd, ds.Timezone)
 	return err
 }
 
-// ListUsersWithFrequency returns all user/workspace pairs with a specific digest frequency.
+// ListUsersWithFrequency returns all user/workspace pairs with a specific digest
+// frequency. The settings of a workspace that is gone are left out.
 func (s *DigestStore) ListUsersWithFrequency(ctx context.Context, frequency DigestFrequency) ([]DigestSettings, error) {
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT user_id, workspace_id, frequency, quiet_start, quiet_end, timezone
@@ -96,6 +108,7 @@ func (s *DigestStore) ListUsersWithFrequency(ctx context.Context, frequency Dige
 	defer rows.Close()
 
 	var settings []DigestSettings
+	var keys []string
 	for rows.Next() {
 		var ds DigestSettings
 		var freq string
@@ -104,24 +117,39 @@ func (s *DigestStore) ListUsersWithFrequency(ctx context.Context, frequency Dige
 		}
 		ds.Frequency = DigestFrequency(freq)
 		settings = append(settings, ds)
+		keys = append(keys, ds.WorkspaceID)
 	}
-	return settings, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	owners, err := storekey.Owners(ctx, s.db, keys)
+	if err != nil {
+		return nil, err
+	}
+	kept := settings[:0]
+	for _, ds := range settings {
+		if owner, ok := owners[ds.WorkspaceID]; ok {
+			ds.WorkspaceID = owner.ID
+			kept = append(kept, ds)
+		}
+	}
+	return kept, nil
 }
 
 // GetState returns when the last digest was sent to a user in a workspace, at a
 // frequency. LastSentAt is zero when none was sent.
 func (s *DigestStore) GetState(ctx context.Context, userID, workspaceID, frequency string) (*DigestState, error) {
-	var ds DigestState
-	err := s.db.QueryRowContext(ctx,
-		`SELECT user_id, workspace_id, frequency, last_sent_at
+	key, err := storekey.Of(ctx, storekey.In(s.db), workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	ds := DigestState{UserID: userID, WorkspaceID: workspaceID, Frequency: frequency}
+	err = s.db.QueryRowContext(ctx,
+		`SELECT last_sent_at
 		 FROM digest_state WHERE user_id = $1 AND workspace_id = $2 AND frequency = $3`,
-		userID, workspaceID, frequency).Scan(&ds.UserID, &ds.WorkspaceID, &ds.Frequency, &ds.LastSentAt)
+		userID, key.String(), frequency).Scan(&ds.LastSentAt)
 	if errors.Is(err, sql.ErrNoRows) {
-		return &DigestState{
-			UserID:      userID,
-			WorkspaceID: workspaceID,
-			Frequency:   frequency,
-		}, nil
+		return &ds, nil
 	}
 	if err != nil {
 		return nil, err
@@ -132,12 +160,16 @@ func (s *DigestStore) GetState(ctx context.Context, userID, workspaceID, frequen
 
 // UpdateState records when a digest was last sent.
 func (s *DigestStore) UpdateState(ctx context.Context, userID, workspaceID, frequency string, sentAt time.Time) error {
-	_, err := s.db.ExecContext(ctx,
+	key, err := storekey.Of(ctx, storekey.In(s.db), workspaceID)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx,
 		`INSERT INTO digest_state (user_id, workspace_id, frequency, last_sent_at)
 		 VALUES ($1, $2, $3, $4)
 		 ON CONFLICT (user_id, workspace_id, frequency)
 		 DO UPDATE SET last_sent_at = $4`,
-		userID, workspaceID, frequency, sentAt.UTC().Format(time.RFC3339))
+		userID, key.String(), frequency, sentAt.UTC().Format(time.RFC3339))
 	return err
 }
 

@@ -13,15 +13,15 @@ import (
 	aiprovider "github.com/neokapi/neokapi/providers/ai"
 )
 
-// spendHarnessQuota caps the harness workspace's AI quota at limit tokens and
+// spendHarnessQuota caps the AI quota of a workspace at limit tokens and
 // records that much usage, in PostgreSQL, so the quota is spent.
-func spendHarnessQuota(t *testing.T, h *outageHarness, limit int) {
+func spendHarnessQuota(t *testing.T, h *outageHarness, workspaceID string, limit int) {
 	t.Helper()
 	_, err := h.db.ExecContext(t.Context(),
-		`INSERT INTO ai_quotas (workspace_slug, monthly_limit) VALUES ('_anon', $1)`, limit)
+		`INSERT INTO ai_quotas (workspace_slug, monthly_limit) VALUES ($1, $2)`, workspaceID, limit)
 	require.NoError(t, err)
 	require.NoError(t, h.quota.RecordUsage(t.Context(), jobs.AIUsageRecord{
-		WorkspaceSlug: "_anon", ProjectID: "elsewhere", Model: "gpt", Operation: "translate", TotalTokens: limit,
+		WorkspaceID: workspaceID, ProjectID: "elsewhere", Model: "gpt", Operation: "translate", TotalTokens: limit,
 	}))
 	h.s.QuotaStore = h.quota
 }
@@ -34,8 +34,8 @@ func TestHold_QuotaHoldIsReleasedForAProviderThatCostsNothing(t *testing.T) {
 	h := newOutageHarness(t)
 	ctx := context.Background()
 	const limit = 1_000
-	spendHarnessQuota(t, h, limit)
 	p := h.projectIn("free", "ws-free")
+	spendHarnessQuota(t, h, "ws-free", limit)
 
 	// On the platform provider, which is billed, the spent quota holds the
 	// work.
@@ -56,7 +56,7 @@ func TestHold_QuotaHoldIsReleasedForAProviderThatCostsNothing(t *testing.T) {
 	assert.Equal(t, 6, h.frenchTargets(p, "sentence"))
 	assert.Empty(t, h.held(p, StallQuotaExceeded))
 
-	usage, err := h.quota.GetUsageSummary(ctx, "_anon")
+	usage, err := h.quota.GetUsageSummary(ctx, "ws-free")
 	require.NoError(t, err)
 	assert.EqualValues(t, limit, usage.UsedTokens, "the free provider's tokens are not counted")
 }
@@ -66,8 +66,8 @@ func TestHold_QuotaHoldIsReleasedForAProviderThatCostsNothing(t *testing.T) {
 func TestCreateTranslationJobs_QuotaGateSkipsAProviderThatCostsNothing(t *testing.T) {
 	h := newOutageHarness(t)
 	ctx := context.Background()
-	spendHarnessQuota(t, h, 1_000)
 	p := h.projectIn("gate", "ws-gate")
+	spendHarnessQuota(t, h, "ws-gate", 1_000)
 	proj, err := h.cs.GetProject(ctx, p)
 	require.NoError(t, err)
 

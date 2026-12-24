@@ -71,7 +71,7 @@ export interface OverviewViewProps extends ScreenNavigation {
   setupPending?: boolean;
   /** The action in the empty files list, such as adding files. */
   addFiles?: React.ReactNode;
-  /** Show a file the Reader does not open: one with no blocks, or any when the host opens no Reader. */
+  /** Show a file that opens as no document: one with no blocks, or any when the host opens none. */
   onPreviewFile?: (row: OverviewFileRow) => void;
   /** The file preview, drawn after the page. */
   filePreview?: React.ReactNode;

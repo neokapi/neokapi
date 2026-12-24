@@ -11,7 +11,9 @@ import (
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/bowrain/service"
 	"github.com/neokapi/neokapi/bowrain/store/sqlitestore"
+	"github.com/neokapi/neokapi/bowrain/storekey"
 	"github.com/neokapi/neokapi/bowrain/testutil/meteredai"
+	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/bowrain/testutil/sqlitetest"
 	"github.com/neokapi/neokapi/core/model"
 	aiprovider "github.com/neokapi/neokapi/providers/ai"
@@ -79,7 +81,7 @@ func (m *meterAuthStore) GetWorkspace(_ context.Context, id string) (*platauth.W
 func (m *meterAuthStore) Close() error { return nil }
 
 // newMeteringServer is a server with the two ledgers a platform run's AI is
-// accounted through, and a workspace whose slug the abuse cap keys on.
+// accounted through, and one workspace.
 func newMeteringServer(t *testing.T, quota *meterQuotaStore, bill *meterBillingStore) *Server {
 	t.Helper()
 	s := &Server{
@@ -112,7 +114,6 @@ func TestFlowAIAccountantRecordsUsageAndDeductsOnce(t *testing.T) {
 	})
 
 	require.Len(t, quota.recorded, 2)
-	assert.Equal(t, "acme", quota.recorded[0].WorkspaceSlug)
 	assert.Equal(t, "ws-1", quota.recorded[0].WorkspaceID)
 	assert.Equal(t, "p1", quota.recorded[0].ProjectID)
 	assert.Equal(t, "run-7", quota.recorded[0].JobID, "the run names the usage it spent")
@@ -257,17 +258,19 @@ func TestFlowAIAccountantAdmit(t *testing.T) {
 	}
 }
 
-// A workspace whose slug cannot be resolved is still admitted: the abuse cap
-// is keyed on the slug, and an unreadable one degrades to allowing the way
-// every other unknown does.
+// A workspace the usage store does not know is still admitted, the way every
+// other unknown is.
 func TestFlowAIAccountantAdmitsAnUnresolvableWorkspace(t *testing.T) {
-	quota := &meterQuotaStore{remaining: 0}
+	quota, err := jobs.NewQuotaStore(pgtest.NewTestDB(t))
+	require.NoError(t, err)
+	_, err = quota.CheckQuota(t.Context(), "ws-1")
+	require.ErrorIs(t, err, storekey.ErrNoWorkspace)
 	bill := &meterBillingStore{}
 	bill.spendable = 5_000
-	srv := newMeteringServer(t, quota, bill)
-	srv.AuthStore = nil
+	srv := newMeteringServer(t, nil, bill)
+	srv.QuotaStore = quota
 
-	require.NoError(t, flowAIAccountant{srv: srv}.Admit(context.Background(), "ws-1", service.SpendPlatformKey))
+	require.NoError(t, flowAIAccountant{srv: srv}.Admit(t.Context(), "ws-1", service.SpendPlatformKey))
 }
 
 // The wired server meters a real run end to end: a flow whose translate step
@@ -312,7 +315,6 @@ func TestWiredFlowRunReachesBothLedgers(t *testing.T) {
 	require.NoError(t, err)
 
 	require.NotEmpty(t, quota.recorded, "the run wrote no usage row")
-	assert.Equal(t, "acme", quota.recorded[0].WorkspaceSlug)
 	assert.Equal(t, "run-3", quota.recorded[0].JobID)
 	assert.Equal(t, "translate", quota.recorded[0].Operation)
 	assert.Positive(t, quota.recorded[0].TotalTokens)

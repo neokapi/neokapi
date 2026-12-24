@@ -187,11 +187,7 @@ type memoryResolverAdapter struct {
 }
 
 func (a *memoryResolverAdapter) GetMemory(workspaceID string) (memory.Store, error) {
-	name, err := a.s.storeName(context.Background(), workspaceID)
-	if err != nil {
-		return nil, err
-	}
-	return a.s.wsStores.getMemory(context.Background(), name)
+	return a.s.wsStores.memoryOf(context.Background(), workspaceID)
 }
 
 // tbResolverAdapter bridges workspaceStores → MCPServer.TermsResolver.
@@ -200,18 +196,13 @@ type tbResolverAdapter struct {
 }
 
 func (a *tbResolverAdapter) GetTB(workspaceID string) (terms.Store, error) {
-	name, err := a.s.storeName(context.Background(), workspaceID)
-	if err != nil {
-		return nil, err
-	}
-	return a.s.wsStores.getTerms(context.Background(), name)
+	return a.s.wsStores.termsOf(context.Background(), workspaceID)
 }
 
-// storeName is the name workspaceStores holds a workspace's stores under. The
-// MCP tools name a workspace by id and the stores are keyed by slug. A name
-// that resolves to none is taken as the slug itself. A workspace that could not
-// be read is an error: under its id there is no store, or an empty one.
-func (s *Server) storeName(ctx context.Context, workspaceID string) (string, error) {
+// addressOf is the address (slug) of the workspace with the id, for what is
+// written on behalf of a tool. An id that no workspace has is returned as it is.
+// A workspace that could not be read is an error.
+func (s *Server) addressOf(ctx context.Context, workspaceID string) (string, error) {
 	if s.AuthStore == nil || workspaceID == "" {
 		return workspaceID, nil
 	}

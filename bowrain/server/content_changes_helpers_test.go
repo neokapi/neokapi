@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -69,10 +70,34 @@ func sendChanges(t *testing.T, srv *Server, pid string, who changeCaller, set ch
 	return sendChangesBody(t, srv, pid, who, body)
 }
 
+// atAddress makes c a request to the workspace at slug.
+func atAddress(c *echo.Context, slug string) {
+	at := c.PathValues()
+	for i := range at {
+		if at[i].Name == "ws" {
+			at[i].Value = slug
+		}
+	}
+	c.SetPathValues(at)
+}
+
+// addressIn is the address of the project's workspace. A server that keeps no
+// accounts has a workspace at any address.
+func addressIn(t *testing.T, srv *Server, pid string) string {
+	t.Helper()
+	if srv.AuthStore != nil {
+		if proj, err := srv.ContentStore.GetProject(t.Context(), pid); err == nil {
+			return cmp.Or(srv.workspaceSlugOf(t.Context(), proj.WorkspaceID), "acme")
+		}
+	}
+	return "acme"
+}
+
 // sendChangesBody posts a raw body to the changes route.
 func sendChangesBody(t *testing.T, srv *Server, pid string, who changeCaller, body []byte) (*httptest.ResponseRecorder, change.Result) {
 	t.Helper()
 	c, rec := changesContext(t, pid, who, body)
+	atAddress(c, addressIn(t, srv, pid))
 	require.NoError(t, srv.HandleApplyChanges(c))
 	var res change.Result
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &res), rec.Body.String())

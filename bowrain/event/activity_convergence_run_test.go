@@ -32,7 +32,7 @@ func TestMapEventToActivity_ConvergenceActivitySummarized(t *testing.T) {
 		},
 	})
 	if assert.NotNil(t, a, "a completed run must reach the feed") {
-		assert.Equal(t, "acme", a.WorkspaceID, "the recorder files on the slug the event now carries")
+		assert.Equal(t, "ws-1", a.WorkspaceID)
 		assert.Equal(t, bstore.ActivityFlowCompleted, a.Type)
 		assert.Equal(t, "run", a.EntityType)
 		assert.Equal(t, "run-7", a.EntityID)
