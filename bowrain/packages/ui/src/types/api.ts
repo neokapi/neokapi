@@ -786,7 +786,7 @@ export interface ApprovePassingResult {
 export type SourceProposalKind = "text-fix" | "mark-dnt" | "approve";
 
 /** Lifecycle of a back-to-source proposal. */
-export type SourceProposalStatus = "open" | "approved" | "rejected" | "lapsed";
+export type SourceProposalStatus = "open" | "approved" | "rejected" | "lapsed" | "settled";
 
 /**
  * A reviewer's proposed change to a block's SOURCE text (back-to-source review,
@@ -2877,6 +2877,11 @@ export interface DecideRuleRequest {
   answer: "keep" | "drop" | "later";
   /** The form a kept name writes. Empty keeps the suggestion's own. */
   form?: string;
+  /**
+   * The revision of a change to a voice that a keep accepts, as the question
+   * carried it. The server refuses another one with 409.
+   */
+  revision?: string;
 }
 
 /** What an assignment holds now (POST /:ws/:id/rules/:ref/assign). */

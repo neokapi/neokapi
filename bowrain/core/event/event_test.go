@@ -191,6 +191,7 @@ func pinnedEventTypes() []struct {
 		{event.EventSourceApprovalAccepted, "source.approval.accepted"},
 		{event.EventSourceApprovalDeclined, "source.approval.declined"},
 		{event.EventSourceApprovalLapsed, "source.approval.lapsed"},
+		{event.EventSourceProposalSettled, "source.proposal.settled"},
 		{event.EventMemberAdded, "member.added"},
 		{event.EventMemberRemoved, "member.removed"},
 		{event.EventMemberRoleChanged, "member.role_changed"},

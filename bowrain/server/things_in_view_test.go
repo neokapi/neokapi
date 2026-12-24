@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -33,7 +34,7 @@ type thingsEnv struct {
 	*connectorEnv
 	task, job, delivery, entry, concept, comment, observation  string
 	rule, run, flow, activity, collection, asset, item, change string
-	proposal, convergence                                      string
+	proposal, convergence, changeset                           string
 }
 
 func newThingsEnv(t *testing.T) *thingsEnv {
@@ -86,6 +87,7 @@ func newThingsEnv(t *testing.T) *thingsEnv {
 	observation := &knowledge.Observation{WorkspaceID: env.wsID, ConceptID: env.concept, Kind: knowledge.ObservationCompetitor, Quote: "Feedly"}
 	require.NoError(t, ks.AddObservation(ctx, observation))
 	env.comment, env.observation = comment.ID, observation.ID
+	env.changeset = env.propose(t, "Rename the feed term", "someone", env.addsTerm(t, env.concept, "newsfeed"))
 
 	srv.AutomationRuleStore = event.NewRuleStore(db)
 	env.rule = "rule-feeds"
@@ -130,6 +132,26 @@ func newThingsEnv(t *testing.T) *thingsEnv {
 	return env
 }
 
+// addsTerm is the operation that adds a preferred term to a concept.
+func (e *thingsEnv) addsTerm(t *testing.T, concept, text string) knowledge.ChangeSetOp {
+	t.Helper()
+	body, err := json.Marshal(knowledge.TermAddPayload{ConceptID: concept, Term: termtypes.Term{Text: text, Locale: "en", Status: model.TermPreferred}})
+	require.NoError(t, err)
+	return knowledge.ChangeSetOp{Op: knowledge.OpTermAdd, Payload: body}
+}
+
+// propose opens a draft change-set that holds ops and returns its id.
+func (e *thingsEnv) propose(t *testing.T, name, author string, ops ...knowledge.ChangeSetOp) string {
+	t.Helper()
+	cs := &knowledge.ChangeSet{WorkspaceID: e.wsID, Name: name, CreatedBy: author}
+	require.NoError(t, e.srv.KnowledgeStore.CreateChangeSet(t.Context(), cs))
+	for _, op := range ops {
+		op.WorkspaceID, op.ChangesetID, op.CreatedBy = e.wsID, cs.ID, author
+		require.NoError(t, e.srv.KnowledgeStore.AppendOp(t.Context(), &op))
+	}
+	return cs.ID
+}
+
 func (e *thingsEnv) ask(t *testing.T, who, method, path, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	req := httptest.NewRequestWithContext(t.Context(), method, "/api/v1/"+e.ws+path, strings.NewReader(body))
@@ -147,6 +169,7 @@ func (e *thingsEnv) ofWorkspace() []thingRequest {
 	named := `{"project_id":"` + e.pid + `"}`
 	text := `{"source":"Hello","target":"Bonjour","source_locale":"en","target_locale":"fr","base_revision":"1"}`
 	concept := `{"base_revision":"1","terms":[{"text":"feed","locale":"en"}]}`
+	op := `{"op":"term.add","payload":{"concept_id":"c-open","term":{"text":"feed","locale":"en","status":"approved"}}}`
 	return []thingRequest{
 		{e.task, "GET", "/tasks/%s", ""},
 		{e.task, "PATCH", "/tasks/%s", `{"title":"Mine now"}`},
@@ -188,6 +211,19 @@ func (e *thingsEnv) ofWorkspace() []thingRequest {
 		{e.comment, "POST", "/concepts/c-open/comments/%s/resolve", ""},
 		{e.comment, "DELETE", "/concepts/c-open/comments/%s", ""},
 		{e.observation, "DELETE", "/concepts/c-open/observations/%s", ""},
+		{e.changeset, "GET", "/changesets/%s", ""},
+		{e.changeset, "PATCH", "/changesets/%s", `{"name":"Mine now"}`},
+		{e.changeset, "POST", "/changesets/%s/ops", op},
+		{e.changeset, "DELETE", "/changesets/%s/ops/1", ""},
+		{e.changeset, "GET", "/changesets/%s/blast-radius", ""},
+		{e.changeset, "GET", "/changesets/%s/pilots/" + e.pid + "/main/findings", ""},
+		{e.changeset, "POST", "/changesets/%s/pilots", `{"project_id":"` + e.pid + `","stream":"main"}`},
+		{e.changeset, "DELETE", "/changesets/%s/pilots/" + e.pid + "/main", ""},
+		{e.changeset, "POST", "/changesets/%s/submit", ""},
+		{e.changeset, "POST", "/changesets/%s/approve", ""},
+		{e.changeset, "POST", "/changesets/%s/reject", ""},
+		{e.changeset, "POST", "/changesets/%s/merge", ""},
+		{e.changeset, "POST", "/changesets/%s/abandon", ""},
 	}
 }
 
@@ -301,7 +337,7 @@ func TestThings_OfAProjectOutOfViewDoNotExist(t *testing.T) {
 					continue
 				}
 				prefix := ""
-				if r.id != env.task && r.id != env.job && r.id != "bound" && r.id != env.concept {
+				if r.id != env.task && r.id != env.job && r.id != "bound" && r.id != env.concept && r.id != env.changeset {
 					prefix = "/" + env.feeds
 				}
 				if strings.HasSuffix(r.path, "/preview/index") {

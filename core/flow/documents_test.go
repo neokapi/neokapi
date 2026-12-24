@@ -251,3 +251,44 @@ func TestRunFile_CreatingAndReplacingAFileTakeOneLock(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, locks, 1, "both commits take the one lock file of the target")
 }
+
+// A run that edits its own content does not write a Word file with tracked
+// changes, whose writer would accept them all, and says so before a tool runs.
+// A run that writes another file, or a translation, does.
+func TestFileRunner_DoesNotEditAWordFileWithTrackedChanges(t *testing.T) {
+	word, err := os.ReadFile(filepath.Join("..", "formats", "openxml", "testdata", "tracked-changes.docx"))
+	require.NoError(t, err)
+	for _, tc := range []struct {
+		name, output, lang string
+		refused            bool
+	}{
+		{name: "the file it reads", output: "a.docx", refused: true},
+		{name: "another file", output: "b.docx"},
+		{name: "a translation", output: "qps/a.docx", lang: "qps"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			input, output := filepath.Join(dir, "a.docx"), filepath.Join(dir, filepath.FromSlash(tc.output))
+			require.NoError(t, os.WriteFile(input, word, 0o600))
+			ran := false
+			look := &tool.BaseTool{ToolName: "look", Annotate: func(tool.BlockView) error {
+				ran = true
+				return nil
+			}}
+			runner := flow.NewFileRunner(flow.FileRunnerConfig{
+				FormatReg: newTestRegistry(), SourceLocale: "en-US", Home: filehome.New(nil, filehome.Options{}),
+			})
+			err := runner.RunFile(t.Context(), "look", []tool.Tool{look}, input, output, tc.lang)
+			after, rerr := os.ReadFile(input)
+			require.NoError(t, rerr)
+			assert.Equal(t, word, after)
+			if !tc.refused {
+				require.NoError(t, err)
+				assert.FileExists(t, output)
+				return
+			}
+			require.ErrorContains(t, err, "edit a.docx: the file holds tracked changes")
+			assert.False(t, ran, "no tool runs for a file the run cannot write")
+		})
+	}
+}

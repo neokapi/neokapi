@@ -459,7 +459,7 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 	}
 	// The proposed source approvals this push's source writes lapse, for the
 	// audit trail once the transition has committed.
-	lapses := &store.SourceApprovalLapses{}
+	lapses := &store.SourceApprovalLapses{Writer: manifest.ActorID}
 	ctx = store.WithSourceApprovalLapses(ctx, lapses)
 	var outcome *pushOutcome
 	var contextResult *contextReconcileResult

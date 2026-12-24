@@ -171,7 +171,7 @@ has no claim token. [Connect it to a workspace or an existing project](/connect#
 
 ## What's next {#whats-next}
 
-- [Overview, Reader and Rules](/server/project-overview): what a project opens on, and the open questions
+- [Overview, documents and Rules](/server/project-overview): what a project opens on, and the open questions
 - [Context](/server/context): the voice, the terms and where each applies
 - [Review](/server/review): deciding on translations, and what can ship
 - [The editor](/server/translation-editor): Visual and Table views, toolbar, keyboard shortcuts, context panel

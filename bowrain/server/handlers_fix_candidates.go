@@ -95,7 +95,12 @@ func (s *Server) HandleGetFixCandidates(c *echo.Context) error {
 	b := sb.Block
 	target := model.LocaleID(loc)
 
+	viewed, err := s.listInView(c)
+	if err != nil {
+		return err
+	}
 	req := reviewdeck.FixCandidatesRequest{
+		MemoryProjects:  viewed.memory(),
 		Block:           b,
 		Source:          proj.DefaultSourceLanguage,
 		Target:          target,

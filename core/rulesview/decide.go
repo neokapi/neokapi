@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/neokapi/neokapi/core/contextop/optypes"
 
@@ -31,6 +32,7 @@ const (
 	DecisionWord         = "word"
 	DecisionNote         = "note"
 	DecisionMemory       = "memory"
+	DecisionVoice        = "voice"
 	DecisionDisagreement = "disagreement"
 )
 
@@ -72,7 +74,16 @@ type Decision struct {
 	Applies string `json:"applies"`
 	// SuggestedBy names who suggested it.
 	SuggestedBy string `json:"suggested_by,omitempty"`
+	// Times is how often its author suggested it and LastAt when last, for a
+	// suggestion said more than once. One answer settles all of them.
+	Times  int       `json:"times,omitempty"`
+	LastAt time.Time `json:"last_at,omitzero"`
+	// Voice is what accepting a suggested edit of a voice changes.
+	Voice *VoiceQuestion `json:"voice,omitempty"`
 
+	// Others are the records that suggest the same again, which an answer
+	// settles too.
+	Others []string `json:"-"`
 	// Subject is what the question is about, Scope where the suggestion
 	// holds, and RecordedBy who suggested it: the first side's, for a
 	// disagreement.
@@ -98,6 +109,8 @@ type Option struct {
 	Consequence string   `json:"consequence"`
 	Reported    Reported `json:"reported"`
 
+	// Others are the records that suggest the side again.
+	Others []string `json:"-"`
 	// Subject, Scope and RecordedBy are the side's, for a disagreement. An
 	// option that is a form of a name carries the question's scope alone.
 	Subject    optypes.Subject `json:"-"`
@@ -168,7 +181,7 @@ func disagreement(c Conflict, byID map[string]contextop.Record) Decision {
 		}
 		d.Options = append(d.Options, Option{
 			ID: side.ID, Short: side.Short, Sentence: side.Sentence,
-			Subject: side.Subject, Scope: r.Scope, RecordedBy: side.RecordedBy,
+			Subject: side.Subject, Scope: r.Scope, RecordedBy: side.RecordedBy, Others: side.Others,
 		})
 		if d.Seen == nil && side.Quote != nil {
 			d.Seen = side.Quote
@@ -190,8 +203,14 @@ func suggestion(it Item, scope contextop.Scope) Decision {
 		ID: it.ID, Short: it.Short, Sentence: it.Sentence, Seen: it.Quote,
 		Question: questionKeep, SuggestedBy: ActorPhrase(it.RecordedBy, false),
 		Subject: it.Subject, Scope: scope, RecordedBy: it.RecordedBy,
+		LastAt: it.LastAt, Voice: it.Voice, Others: it.Others,
+	}
+	if len(it.Others) > 0 {
+		d.Times = 1 + len(it.Others)
 	}
 	switch {
+	case it.Voice != nil:
+		d.Kind, d.Question = DecisionVoice, it.Voice.ask()
 	case it.Subject.Kind == optypes.SubjectMemory:
 		d.Kind = DecisionMemory
 	case it.Subject.Kind == optypes.SubjectNote || it.Subject.Kind == optypes.SubjectNone:
@@ -223,8 +242,8 @@ func ruleForms(rule profile.TermRule) []string {
 // Label is the wording a question is about, for a list that shows each
 // question on one line. For a name it is the form the suggestion says to
 // write, and for a word rule the wording it avoids, which both sides of a
-// disagreement share. A content-memory pair gives its source, and a note its
-// prose.
+// disagreement share. A content-memory pair gives its source, an edit of a
+// voice says which, and a note gives its prose.
 func (d Decision) Label() string {
 	if rule, ok := d.Subject.Rule(); ok {
 		if d.Kind == DecisionName {
@@ -234,6 +253,9 @@ func (d Decision) Label() string {
 	}
 	if m := d.Subject.Memory; m != nil {
 		return m.Source
+	}
+	if d.Voice != nil {
+		return d.Sentence
 	}
 	return d.Subject.Text
 }
@@ -301,6 +323,9 @@ func (c Counter) Fill(d *Decision) {
 			}
 		}
 		d.Chosen = max(best, 0)
+	case DecisionVoice:
+		// A voice holds where the recipe binds it, whatever the scope says.
+		d.Applies, d.Consequence = "", d.Voice.consequence()
 	default:
 		d.Consequence, d.Reported = c.keepConsequence(d.Subject, d.Scope, "", false)
 	}

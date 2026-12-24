@@ -420,8 +420,17 @@ removed or changed.
 
 Approving a source proposal is rejected when the block's source differs from
 the source the proposal was made against, and the proposal stays open.
+The transaction that writes the new source also records the approval, so an
+approval whose write fails leaves the proposal open.
 A block removed in the meantime stays removed, as it does for a rollback, a
 batch revert or a flow run over the project's blocks.
+
+A write that gives a block's source exactly the wording an open proposal asks
+for, inline codes included, closes the proposal with the status `settled`. It
+does not matter who writes it: a member, an assistant, or a push. `decided_by`
+names the writer, and the audit log records `source.proposal.settled`. The member
+who proposed a change gets a notification when it is approved, rejected or
+settled by somebody else, as long as they may still read the content.
 
 The same routes exist under `/api/v1/projects/:id/sync/:ref/...` for a project
 that has not yet been claimed into a workspace, authenticated by its claim token.
@@ -523,28 +532,27 @@ the complete environment-variable and flag reference.
 
 ## MCP endpoint {#mcp-endpoint}
 
-The server serves its MCP tools at `/mcp`, for a caller signed in with a JWT
+The server serves its MCP tools at `/mcp/`, for a caller signed in with a JWT
 or an API token. Each tool asks for the permission its REST route asks for, on
 the project or workspace it names, narrowed by the token's scopes, the
 project's grant and its language limits, as on the route:
 
 | Tool | Permission |
 | --- | --- |
-| `list_projects` | Lists the projects of the workspaces you belong to; with an API token, those of the token's workspace |
-| `get_project`, `list_streams`, `list_flows` | Membership of the project's workspace |
-| `list_blocks`, `get_block`, `diff_streams`, `read_blocks`, `describe_format` | `view_content` |
+| `list_projects` | Lists the projects you may view in the workspaces you belong to; with an API token, those its scopes reach in the token's workspace |
+| `get_project`, `list_streams`, `list_flows`, `list_blocks`, `get_block`, `diff_streams`, `read_blocks`, `describe_format` | `view_content` |
 | `create_project` | `manage_files` |
 | `update_project` | `manage_project` |
 | `create_version`, `merge_stream` | `manage_streams` |
 | `apply_edits` | Each operation is judged by the stream's policy: `translate` in its language, `edit_source` for the source, `review` to approve |
 | `run_flow` | `run_flows`, and each write the flow makes is judged as `apply_edits` judges it |
 | `connector_pull`, `connector_push` | `manage_connectors`, on the workspace and the project |
-| `connector_status` | Membership of the workspace |
+| `connector_status` | `view_content` |
 | `tm_import` | `manage_memory` |
-| `tm_search`, `term_search` | `view_content` |
+| `tm_search`, `term_search` | `view_content`. The answer leaves out the entries and concepts of projects you may not view |
 | `term_add`, `promote_rule` | A workspace write; a governed change you may not make is kept as a suggestion |
-| `list_profiles`, `get_voice_guide`, `check_vocabulary`, `get_suggested_rules` | Membership of the workspace |
-| `score_voice_compliance`, `suggest_corrections`, `rewrite_in_voice` | Membership of the project's workspace |
+| `list_profiles`, `get_voice_guide`, `check_vocabulary`, `get_suggested_rules` | `view_content` |
+| `score_voice_compliance`, `suggest_corrections`, `rewrite_in_voice` | `view_content` on the project, whose terms the text is held to |
 | `evaluate_rule` | `manage_voice` on the workspace |
 | `execute_script` | Not available on a server that checks membership |
 
@@ -553,7 +561,8 @@ may not make, and reports how many in `blocks_left_out`.
 
 A member without the permission receives an error that names it. A caller
 outside the workspace receives the answer for a project or workspace that does
-not exist.
+not exist. So does a member who may not view a project, or a connector bound to
+one.
 
 ## gRPC API {#grpc-api}
 
@@ -580,7 +589,8 @@ the JWT was exchanged for:
 
 | RPC | Permission |
 | --- | --- |
-| `GetProject`, `ListProjects`, `ListVersions` | Membership of the project's workspace |
+| `GetProject`, `ListVersions` | `view_content` |
+| `ListProjects` | Lists the projects you may view in the workspaces you belong to |
 | `CreateProject` | `manage_files`, with the owner, admin or member role |
 | `CreateVersion` | `manage_streams` |
 | `PullContent`, `PushContent` | `manage_connectors`, on the workspace, the project and the project the connector is bound to |

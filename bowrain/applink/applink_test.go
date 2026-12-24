@@ -22,6 +22,7 @@ func TestPages(t *testing.T) {
 		"/acme/review?project=p1&kind=source":                    SourceProposals("acme", "p1", "main"),
 		"/acme/runs?project=p1&stream=pr%2F12":                   Runs("acme", "p1", "pr/12"),
 		"/acme/p/p1/s/main/translate/a%20b/c.json?block=u-1%2F2": Block("acme", "p1", "main", "a b/c.json", "u-1/2"),
+		"/acme/p/p1/s/main/at/a%20b/c.json?block=u-1%2F2":        Document("acme", "p1", "", "a b/c.json", "u-1/2"),
 	} {
 		assert.Equal(t, want, got)
 	}
@@ -38,14 +39,15 @@ func TestPagesAreRoutes(t *testing.T) {
 	require.NoError(t, err, "the web app's route table moved; point this test at it")
 	table := string(src)
 	for page, route := range map[string]string{
-		Tasks("$workspace"):                               "tasks",
-		ChangeSet("$workspace", "$id"):                    "review",
-		Voice("$workspace"):                               "compliance",
-		Project("$workspace", "$projectId", "$s"):         "content",
-		Languages("$workspace", "$projectId", "$s"):       "content/languages",
-		Review("$workspace", "$projectId", "$s"):          "review",
-		Runs("$workspace", "$projectId", "$s"):            "runs",
-		Block("$workspace", "$projectId", "$s", "a", "b"): "p/$projectId/s/$stream/translate/$",
+		Tasks("$workspace"):                                  "tasks",
+		ChangeSet("$workspace", "$id"):                       "review",
+		Voice("$workspace"):                                  "compliance",
+		Project("$workspace", "$projectId", "$s"):            "content",
+		Languages("$workspace", "$projectId", "$s"):          "content/languages",
+		Review("$workspace", "$projectId", "$s"):             "review",
+		Runs("$workspace", "$projectId", "$s"):               "runs",
+		Block("$workspace", "$projectId", "$s", "a", "b"):    "p/$projectId/s/$stream/translate/$",
+		Document("$workspace", "$projectId", "$s", "a", "b"): "p/$projectId/s/$stream/at/$",
 	} {
 		// A bool keeps the route table out of the failure message.
 		assert.True(t, strings.Contains(table, `path: "`+route+`"`),
@@ -67,12 +69,14 @@ func TestPagesWithoutTheirParts(t *testing.T) {
 		"SourceProposals": SourceProposals("", "p1", "spring"),
 		"Runs":            Runs("", "p1", "spring"),
 		"Block":           Block("", "p1", "spring", "a.json", "u-1"),
+		"Document":        Document("", "p1", "spring", "a.json", "u-1"),
 	} {
 		assert.Empty(t, link, "%s without a workspace", page)
 	}
 	assert.Equal(t, "/acme", Runs("acme", "", "main"))
 	assert.Equal(t, "/acme", SourceProposals("acme", "", "main"))
 	assert.Equal(t, "/acme/content?project=p1", Block("acme", "p1", "main", "", "u-1"))
+	assert.Equal(t, "/acme/content?project=p1", Document("acme", "p1", "main", "", "u-1"))
 }
 
 func TestAbsolute(t *testing.T) {

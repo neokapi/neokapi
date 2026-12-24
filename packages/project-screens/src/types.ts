@@ -150,6 +150,41 @@ export interface DigestItem {
   widen_to?: string[];
   established_at?: string;
   how?: string[];
+  /** The later records in which the same author suggested it again. One answer settles all of them. */
+  others?: string[];
+  /** When it was last suggested, for a suggestion made more than once. */
+  last_at?: string;
+  /** What accepting it changes, for a suggested edit of a voice. */
+  voice?: VoiceQuestion;
+}
+
+/** One field of a voice before and after (VoiceChangeDTO). */
+export interface VoiceChange {
+  /** The field's path in the voice's document: `tone.formality`. */
+  field: string;
+  from?: string;
+  to?: string;
+}
+
+/** What accepting a suggested edit of a voice changes (VoiceQuestionDTO). */
+export interface VoiceQuestion {
+  /** The voice's name. Absent for a voice nothing names. */
+  name?: string;
+  /** The edit adds the voice. */
+  creates?: boolean;
+  /** The edit takes the voice away. */
+  removes?: boolean;
+  /** The project does not hold the voice the edit is about. */
+  missing?: boolean;
+  /** The fields accepting it changes, each value whole, as the voice reads now
+   * and as it then does. A refused change can list fewer and shorter ones. */
+  changes: VoiceChange[];
+  /** How many more fields change than are listed. */
+  omitted?: number;
+  /** Why the change cannot be accepted. Absent for one that can. */
+  refused?: string;
+  /** Names what the question says. Accepting the change sends it back. */
+  revision: string;
 }
 
 /** A disagreement a person settles by choosing a side. */
@@ -225,7 +260,7 @@ export interface RuleDecision {
   /** The suggestion's id. A disagreement has none; each option carries its side's. */
   id?: string;
   short?: string;
-  kind: "name" | "word" | "note" | "memory" | "disagreement";
+  kind: "name" | "word" | "note" | "memory" | "voice" | "disagreement";
   question: string;
   /** What a disagreement is about. */
   reason?: string;
@@ -255,9 +290,12 @@ export interface RuleDecision {
   /** Where a kept rule holds. */
   applies: string;
   recorded_by: ContextActor;
-  /** How often it was suggested, where the host counts, and when last. */
+  /** How often they suggested it, for a suggestion made more than once. One answer settles all of them. */
   times?: number;
+  /** When they last suggested it (RFC 3339), for a suggestion made more than once. */
   last_at?: string;
+  /** What accepting it changes, for a suggested edit of a voice. */
+  voice?: VoiceQuestion;
   /** The members whose decision on the suggestion waits for approval, where the host reviews one. */
   proposed_by?: ContextActor[];
   /** The member the question is assigned to, where the host assigns questions. */
@@ -276,7 +314,7 @@ export interface ScreenMember {
   me?: boolean;
 }
 
-/** An answer to a Decide question: "drop" is Not a rule. */
+/** An answer to a Decide question: "drop" is Not a rule, or leaves a voice as it is. */
 export type RuleAnswer = "keep" | "drop" | "later";
 
 /** What one answer recorded (RuleDecideResultDTO). */

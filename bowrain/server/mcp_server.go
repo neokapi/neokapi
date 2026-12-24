@@ -25,7 +25,7 @@ func (s *Server) newMCPServer() (*mcpserver.MCPServer, error) {
 	var mcpOpts []mcpserver.Option
 	if s.wsStores != nil {
 		mcpOpts = append(mcpOpts,
-			mcpserver.WithMemoryResolver(&memoryResolverAdapter{ws: s.wsStores}),
+			mcpserver.WithMemoryResolver(&memoryResolverAdapter{s: s}),
 			mcpserver.WithTermsResolver(&tbResolverAdapter{s: s}),
 			mcpserver.WithChangeSetProposer(&changeSetProposerAdapter{s: s}),
 		)

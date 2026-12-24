@@ -83,6 +83,16 @@ func (a *mcpMembershipAdapter) IsMember(ctx context.Context, workspaceID, userID
 	return err == nil && m != nil
 }
 
+// InView lists the projects of workspaceID whose content the caller may view,
+// as the lists of the REST routes are limited to them (callerInView).
+func (a *mcpMembershipAdapter) InView(ctx context.Context, workspaceID, userID, tokenID string) (mcpserver.InView, error) {
+	if a.s == nil {
+		return mcpserver.InView{}, errors.New("no permissions to resolve")
+	}
+	v, err := a.s.callerInView(ctx, caller{userID: userID, tokenID: tokenID, path: mcpPath}, workspaceID)
+	return mcpserver.InView{Projects: v.projects, All: v.all}, err
+}
+
 // MemberWorkspaces lists the ids of the workspaces userID belongs to. With
 // the API token tokenID it lists only the token's workspace.
 func (a *mcpMembershipAdapter) MemberWorkspaces(ctx context.Context, userID, tokenID string) ([]string, error) {
@@ -143,25 +153,28 @@ func (a *mcpWorkspaceDefaultAdapter) WorkspaceVoiceProfileID(ctx context.Context
 
 // memoryResolverAdapter bridges workspaceStores → MCPServer.MemoryResolver.
 type memoryResolverAdapter struct {
-	ws *workspaceStores
+	s *Server
 }
 
 func (a *memoryResolverAdapter) GetMemory(workspaceID string) (memory.Store, error) {
-	return a.ws.getMemory(context.Background(), workspaceID)
+	return a.s.wsStores.getMemory(context.Background(), a.s.storeName(workspaceID))
 }
 
-// tbResolverAdapter bridges workspaceStores → MCPServer.TermsResolver. The MCP
-// tools name a workspace by id and the terms stores are keyed by slug, so the
-// id is resolved to its slug first; a name that resolves to none is taken as
-// the slug itself.
+// tbResolverAdapter bridges workspaceStores → MCPServer.TermsResolver.
 type tbResolverAdapter struct {
 	s *Server
 }
 
 func (a *tbResolverAdapter) GetTB(workspaceID string) (terms.Store, error) {
-	slug := a.s.workspaceSlug(context.Background(), "", workspaceID)
-	if slug == "" {
-		slug = workspaceID
+	return a.s.wsStores.getTerms(context.Background(), a.s.storeName(workspaceID))
+}
+
+// storeName is the name workspaceStores holds a workspace's stores under. The
+// MCP tools name a workspace by id and the stores are keyed by slug. A name
+// that resolves to none is taken as the slug itself.
+func (s *Server) storeName(workspaceID string) string {
+	if slug := s.workspaceSlug(context.Background(), "", workspaceID); slug != "" {
+		return slug
 	}
-	return a.s.wsStores.getTerms(context.Background(), slug)
+	return workspaceID
 }

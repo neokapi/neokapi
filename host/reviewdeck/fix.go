@@ -137,6 +137,9 @@ type FixCandidatesRequest struct {
 	Memory memory.ContentMemory
 	// MemoryProjectID boosts matches from the unit's own project.
 	MemoryProjectID string
+	// MemoryProjects are the projects whose entries offer an alternative. Nil
+	// takes every entry.
+	MemoryProjects *memory.ProjectAllowList
 	// AI, when set, asks for an AI rewrite through the chain it builds.
 	AI FixAIChain
 	// Findings are the unit's current findings, as lines, which the AI
@@ -203,6 +206,7 @@ func FixCandidates(ctx context.Context, req FixCandidatesRequest) (*FixCandidate
 		// One more than offered, since a match identical to the draft is left out.
 		opts.MaxResults = memoryAlternatives + 1
 		opts.ProjectID = req.MemoryProjectID
+		opts.AllowProjects = req.MemoryProjects
 		matches, err := req.Memory.Lookup(ctx, lookup, req.Source, req.Target, opts)
 		if err != nil {
 			out.Notes = append(out.Notes, "the content memory could not be read: "+err.Error())

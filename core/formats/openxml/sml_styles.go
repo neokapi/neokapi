@@ -60,18 +60,11 @@ func (s *cellStyles) numFmtCode(id int) (string, bool) {
 
 // parseCellStyles reads the workbook's stylesheet and epoch. A workbook with
 // no stylesheet yields a resolver that answers General for every cell.
-func parseCellStyles(zr *zip.Reader, rels map[string][]relationship) *cellStyles {
+func parseCellStyles(zr *zip.Reader, info *containerInfo) *cellStyles {
 	s := &cellStyles{numFmts: map[int]string{}}
-	s.date1904 = parseDate1904(zr)
+	s.date1904 = parseDate1904(zr, info.mainDocumentPart)
 
-	path := "xl/styles.xml"
-	for _, rel := range rels["xl/_rels/workbook.xml.rels"] {
-		if rel.Type == "http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" {
-			path = resolveRelTarget("xl/_rels/workbook.xml.rels", rel.Target)
-			break
-		}
-	}
-	f := zipFileByName(zr, path)
+	f := zipFileByName(zr, info.related(info.mainDocumentPart, relTypeStyles))
 	if f == nil {
 		return s
 	}
@@ -136,10 +129,10 @@ func (s *cellStyles) parseStylesheet(r io.Reader) {
 // attributes.
 var workbookPrRE = regexp.MustCompile(`<workbookPr\b[^>]*>`)
 
-// parseDate1904 reads the epoch switch from xl/workbook.xml. Absent element,
+// parseDate1904 reads the epoch switch from the workbook part. Absent element,
 // absent attribute, or an unreadable part all mean the 1900 system.
-func parseDate1904(zr *zip.Reader) bool {
-	f := zipFileByName(zr, "xl/workbook.xml")
+func parseDate1904(zr *zip.Reader, workbook string) bool {
+	f := zipFileByName(zr, workbook)
 	if f == nil {
 		return false
 	}

@@ -892,9 +892,10 @@ func stripWMLCollapsingEmptied(data []byte, strip func([]byte) []byte) []byte {
 	return out
 }
 
-// wmlProcessedPart reports whether the given ZIP entry path is one of the
-// WordprocessingML parts upstream Okapi's filter walks as styled text or as the
-// styles part, which are the parts the writer's revision strip applies to.
+// wmlProcessedPart reports whether the given ZIP entry path is the usual name of
+// one of the WordprocessingML parts upstream Okapi's filter walks as styled text
+// or as the styles part. The writer's revision strip applies to these and to the
+// parts the package's relationships name (wmlParts).
 // Other parts (drawings, themes, settings.xml) are untouched.
 //
 // The building-blocks parts under `word/glossary/` mirror the main-document
@@ -1253,16 +1254,12 @@ func (w *Writer) writeFromSkeleton(origZR *zip.Reader, zw *zip.Writer,
 
 	// Load the docDefaults toggles before the render loop below reads them.
 	w.docDefaults = docDefaultsToggles{}
-	for _, f := range origZR.File {
-		if f.Name == "word/styles.xml" {
-			data, err := readZipFile(f)
-			if err == nil {
-				w.docDefaults = docDefaultsToggles{
-					bCsExplicitOff: extractDocDefaultsToggleExplicitOff(data, "bCs"),
-					iCsExplicitOff: extractDocDefaultsToggleExplicitOff(data, "iCs"),
-				}
+	if f := zipFileByName(origZR, info.related(info.mainDocumentPart, relTypeStyles)); f != nil {
+		if data, err := readZipFile(f); err == nil {
+			w.docDefaults = docDefaultsToggles{
+				bCsExplicitOff: extractDocDefaultsToggleExplicitOff(data, "bCs"),
+				iCsExplicitOff: extractDocDefaultsToggleExplicitOff(data, "iCs"),
 			}
-			break
 		}
 	}
 
@@ -1382,6 +1379,7 @@ func (w *Writer) writeFromSkeleton(origZR *zip.Reader, zw *zip.Writer,
 	// Write output ZIP: replace translatable parts with skeleton-reconstructed content,
 	// and substitute locale-variant media files (Bowrain AD-007).
 	isDOCX := info.docType == docTypeDOCX
+	isWMLPart := wmlParts(info)
 
 	defer func() { w.docDefaults = docDefaultsToggles{} }()
 
@@ -1574,7 +1572,7 @@ func (w *Writer) writeFromSkeleton(origZR *zip.Reader, zw *zip.Writer,
 			// retargeted structurally during skeleton reconstruction (the
 			// reader spliced it as a SkeletonLang entry, #607), so there is
 			// no write-side lang rewrite here.
-			if isDOCX && wmlProcessedPart(f.Name) {
+			if isWMLPart(f.Name) {
 				content = stripWMLRevisionElementsCached(f.Name, content)
 			}
 			content = postWML(f.Name, content)
@@ -1593,7 +1591,7 @@ func (w *Writer) writeFromSkeleton(origZR *zip.Reader, zw *zip.Writer,
 			if err := writeMediaReplacement(zw, f, replacement, w.root); err != nil {
 				return err
 			}
-		} else if isDOCX && wmlProcessedPart(f.Name) {
+		} else if isWMLPart(f.Name) {
 			// A WordprocessingML part the reader never parsed, such as
 			// word/styles.xml: the revision strip and the post-passes still
 			// apply, and a part they leave unchanged is copied through with

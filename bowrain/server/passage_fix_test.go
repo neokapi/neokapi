@@ -134,6 +134,29 @@ func TestPassageFix_IsWrittenAsItIs(t *testing.T) {
 	assert.Empty(t, fixesIn(t, s, wsID, projID, ""))
 }
 
+// An editor who makes the fixes a reviewer proposed settles the proposal with
+// the last of them: the text has its exact wording, inline codes with it.
+func TestPassageFix_SettlesTheProposalOfTheSameFixes(t *testing.T) {
+	s, wsID, _ := newRecheckHarness(t)
+	projID, _ := plansProject(t, s, wsID)
+	fixes := fixesIn(t, s, wsID, projID, "")
+	_, proposed := proposeChanges(t, s, wsID, projID, platauth.PermViewContent|platauth.PermReview, change.Set{Ops: fixes})
+	require.Len(t, proposed.Proposals, 1)
+
+	editor := changeCaller{user: "editor", perms: platauth.PermViewContent | platauth.PermEditSource, ws: wsID}
+	for _, want := range []bstore.SourceProposalStatus{bstore.SourceProposalOpen, bstore.SourceProposalSettled} {
+		rec, _ := sendChanges(t, s, projID, editor, change.Set{Ops: fixesIn(t, s, wsID, projID, "")[:1]})
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		p, err := s.SourceProposalStore.Get(t.Context(), proposed.Proposals[0].ID)
+		require.NoError(t, err)
+		assert.Equal(t, want, p.Status)
+	}
+
+	p, err := s.SourceProposalStore.Get(t.Context(), proposed.Proposals[0].ID)
+	require.NoError(t, err)
+	assert.Equal(t, "editor", p.DecidedBy)
+}
+
 // Somebody who may review and not edit proposes the same change set. Nothing
 // is written until a source owner approves, and then every code is where it was.
 func TestPassageFix_IsProposedByWhoMayNotEdit(t *testing.T) {

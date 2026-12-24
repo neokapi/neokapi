@@ -394,7 +394,12 @@ func (s *ReviewQueueStore) SplitItem(ctx context.Context, projectID, itemID stri
 
 // AddDNTEntry adds an entry to the do-not-translate list.
 func (s *ReviewQueueStore) AddDNTEntry(ctx context.Context, projectID, text, entityType, locale, source string) error {
-	_, err := s.db.ExecContext(ctx,
+	return addDNTEntry(ctx, s.db, projectID, text, entityType, locale, source)
+}
+
+// addDNTEntry is AddDNTEntry on q, which is the pool or one transaction.
+func addDNTEntry(ctx context.Context, q Runner, projectID, text, entityType, locale, source string) error {
+	_, err := q.ExecContext(ctx,
 		`INSERT INTO dnt_entries (project_id, text, entity_type, locale, source) VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING`,
 		projectID, text, entityType, locale, source)
 	return err

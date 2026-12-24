@@ -3,6 +3,7 @@
 package knowledge
 
 import (
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -46,6 +47,43 @@ func TestListChangeSetSummariesCountsOps(t *testing.T) {
 	require.Len(t, inReview, 1)
 	assert.Equal(t, "full", inReview[0].Name)
 	assert.Equal(t, 3, inReview[0].OpsCount)
+}
+
+// The ops of several change-sets come from one read, each in the order they were
+// added and of this workspace alone.
+func TestOpsOf(t *testing.T) {
+	store := newTestStore(t)
+	ctx := t.Context()
+	add := func(workspace, name string, concepts ...string) string {
+		cs := &ChangeSet{WorkspaceID: workspace, Name: name, CreatedBy: "alice"}
+		require.NoError(t, store.CreateChangeSet(ctx, cs))
+		for _, id := range concepts {
+			require.NoError(t, store.AppendOp(ctx, &ChangeSetOp{
+				WorkspaceID: workspace, ChangesetID: cs.ID, Op: OpConceptDelete,
+				Payload: mustJSON(t, ConceptDeletePayload{ConceptID: id}), CreatedBy: "alice",
+			}))
+		}
+		return cs.ID
+	}
+	one, two := add(testWS, "one", "c3", "c1", "c2"), add(testWS, "two", "c4")
+	empty, other := add(testWS, "empty"), add("ws-other", "other", "c5")
+	add(testWS, "not asked for", "c6")
+
+	ops, err := store.OpsOf(ctx, testWS, []string{one, two, empty, other})
+	require.NoError(t, err)
+	concepts := map[string][]string{}
+	for id, of := range ops {
+		for _, op := range of {
+			var p ConceptDeletePayload
+			require.NoError(t, json.Unmarshal(op.Payload, &p))
+			concepts[id] = append(concepts[id], p.ConceptID)
+		}
+	}
+	assert.Equal(t, map[string][]string{one: {"c3", "c1", "c2"}, two: {"c4"}}, concepts)
+
+	ops, err = store.OpsOf(ctx, testWS, nil)
+	require.NoError(t, err)
+	assert.Empty(t, ops)
 }
 
 func TestCountChangeSetsByStatus(t *testing.T) {

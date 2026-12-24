@@ -38,7 +38,7 @@ a file itself.
 | --- | --- | --- |
 | Overview | What needs attention in this project? | Counts, files, suggestions and next steps |
 | Reader | Why did this file get this verdict? | Ordered blocks, findings with their fixes, applicable rules and refused fixes |
-| Decide | What should become a rule? | Questions, the places each answer would affect, evidence and the available answers |
+| Decide | What should become a rule, and which change to a voice should take effect? | Questions, the places each answer would affect, evidence and the available answers |
 | Kept rules | Which decisions are in force? | Rules and the actors who kept them |
 | Review | What waits for my decision? | One list of entries of every kind, each an address and one line, with the count per kind and language |
 
@@ -82,6 +82,12 @@ the place the suggestion was seen in. The screen reads the passage of one
 address at a time. A place that cannot be given has a reason instead: the
 project has no such file, the file no longer says it, or the file says it
 more than once.
+
+A question stands for every time its author suggested the same thing, and says
+how often and when last. A question about a voice carries every field the change
+would alter, before and after, the `revision` an answer that accepts it states,
+and why the change cannot be accepted when that is so. [What a person is asked](../context/context-operations.md#what-a-person-is-asked)
+says which suggestions become questions.
 
 <SwimlaneDiagram
   actors={[

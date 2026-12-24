@@ -174,6 +174,26 @@ Suggested
   Write use, not utilise.  suggested by claude-code  #0rbavbp7cv
 ```
 
+A suggestion that one assistant records again in a later session stays one
+question, which says how often it was suggested and when last. One answer
+settles all of them. A suggested change to a voice lists each field as the voice
+reads now and after the change:
+
+```
+[2/2] Accept this change to the voice "Shop pages"?  #0wrdc6tg5z
+  style.sentence_length
+    now   medium
+    after short
+  tone.formality
+    now   neutral
+    after casual
+  If you accept it: the voice reads as shown here, and drafts and checks that use it follow.
+  Suggested by claude-code, twice, last on 2026-12-24
+```
+
+A character you would not see is written as its code. A suggestion that holds one
+that reverses the text after it, for example, shows `\u202e` at that place.
+
 `kapi rules keep <id>` and `kapi rules drop <id>` decide about one line.
 `kapi rules narrow <id> --to <collection>` limits a kept rule to one collection
 or folder, and `kapi rules find <word>` lists the rules, suggestions and

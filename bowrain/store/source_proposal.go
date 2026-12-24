@@ -46,6 +46,9 @@ const (
 	// SourceProposalLapsed closes an approval whose source changed before
 	// anybody decided it: it approves a revision the block no longer holds.
 	SourceProposalLapsed SourceProposalStatus = "lapsed"
+	// SourceProposalSettled closes a text fix whose wording somebody wrote
+	// before anybody decided it. DecidedBy is who wrote it.
+	SourceProposalSettled SourceProposalStatus = "settled"
 )
 
 // ProposedSourceChange is a reviewer's proposal to change a block's source. It is
@@ -191,22 +194,6 @@ func (s *SourceProposalStore) Resolve(ctx context.Context, proposalID string, st
 		 SET status = $1, decided_by = $2, decision_reason = $3, decided_at = $4, updated_at = $4
 		 WHERE id = $5 AND status = 'open'`,
 		string(status), decidedBy, reason, now, proposalID)
-	if err != nil {
-		return false, err
-	}
-	n, err := res.RowsAffected()
-	return n > 0, err
-}
-
-// Release reopens a proposal decidedBy approved, for an accept that claimed
-// it and was then refused. It reports whether the proposal was reopened.
-func (s *SourceProposalStore) Release(ctx context.Context, proposalID, decidedBy string) (bool, error) {
-	now := time.Now().UTC().Format(time.RFC3339Nano)
-	res, err := s.db.ExecContext(ctx,
-		`UPDATE proposed_source_changes
-		 SET status = 'open', decided_by = '', decision_reason = '', decided_at = NULL, updated_at = $1
-		 WHERE id = $2 AND status = 'approved' AND decided_by = $3`,
-		now, proposalID, decidedBy)
 	if err != nil {
 		return false, err
 	}

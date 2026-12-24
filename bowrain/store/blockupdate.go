@@ -111,6 +111,9 @@ func (s *PostgresStore) ReviewBlock(ctx context.Context, projectID, stream, bloc
 	if err := recordDraftBasesTx(ctx, tx, projectID, stream, review.ClearDrafts); err != nil {
 		return sb, err
 	}
+	if err := approveProposalPg(ctx, tx, true); err != nil {
+		return sb, err
+	}
 	if err := auditoutbox.Commit(ctx, tx); err != nil {
 		return sb, fmt.Errorf("commit review of block %s: %w", blockID, err)
 	}

@@ -2,6 +2,7 @@ package screens
 
 import (
 	"slices"
+	"time"
 
 	"github.com/neokapi/neokapi/host/screens/screentypes"
 
@@ -28,6 +29,11 @@ func RuleDecisionFrom(d rulesview.Decision) screentypes.RuleDecisionDTO {
 		SeenLost:    string(d.SeenLost),
 		Applies:     d.Applies,
 		RecordedBy:  ActorFrom(d.RecordedBy),
+		Times:       d.Times,
+		Voice:       VoiceQuestionFrom(d.Voice),
+	}
+	if !d.LastAt.IsZero() {
+		out.LastAt = d.LastAt.UTC().Format(time.RFC3339)
 	}
 	if e := d.Seen; e != nil {
 		out.Seen = &screentypes.ContextEvidenceDTO{Path: e.Path, Unit: e.Unit, Quote: e.Quote}

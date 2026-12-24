@@ -574,10 +574,11 @@ func (s *Server) HandleCheckVoiceDraft(c *echo.Context) error {
 	// proposed ones, plus prohibited style patterns, anchored to a single text
 	// run.
 	draft := req.Profile.Carry("draft", req.TermRules)
-	findings, err := s.voiceGateFindings(c.Request().Context(), c.Param("ws"), draft, "", req.Text)
+	rules, err := s.wordRulesInView(c, "")
 	if err != nil {
-		return serverErr(c, err)
+		return err
 	}
+	findings := voiceGateFindings(rules, draft, req.Text)
 	if findings == nil {
 		findings = []coreprofile.VoiceFinding{}
 	}

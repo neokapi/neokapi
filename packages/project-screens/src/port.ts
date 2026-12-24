@@ -66,7 +66,12 @@ export interface ProjectScreensPort {
   /** What keeping a name with a typed form does. */
   decideConsequence?(id: string, form: string): Promise<RuleConsequence>;
   /** Record an answer. Absent, Decide draws no Keep, Not a rule or Later. */
-  decide?(id: string, answer: RuleAnswer, form?: string): Promise<RuleDecideResult>;
+  decide?(
+    id: string,
+    answer: RuleAnswer,
+    form?: string,
+    revision?: string,
+  ): Promise<RuleDecideResult>;
   /**
    * Assign a question to a member, or to no one. Absent, Decide draws no
    * Assigned to column, picker or filter.

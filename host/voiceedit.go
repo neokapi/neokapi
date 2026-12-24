@@ -69,6 +69,9 @@ func (r VoiceEdit) FormatText(w io.Writer) error {
 	return err
 }
 
+// errNoVoiceStore is a build whose project store keeps no voice profiles.
+var errNoVoiceStore = errors.New("voice: this project has no voice store")
+
 // ErrNoEditor reports an environment naming no editor to open.
 var ErrNoEditor = errors.New("no editor: set $VISUAL or $EDITOR to the command that opens a file")
 
@@ -95,7 +98,7 @@ func (a *App) EditVoiceProfile(ctx context.Context, cmd Command, req VoiceEditRe
 	}
 	store := voiceWriter(w.With(projector.Origin{By: "voice edit"}))
 	if store == nil {
-		return res, errors.New("voice: this project has no voice store")
+		return res, errNoVoiceStore
 	}
 
 	if err := a.mayWriteVoice(optypes.Actor{}); err != nil {

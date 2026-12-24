@@ -472,6 +472,10 @@ type LookupOptions struct {
 	MatchModes   []MatchMode  // which key types to use (default: all)
 	ProjectID    string       // project context for scoring boost
 	ProjectScope ProjectScope // project filtering mode (default: all)
+	// AllowProjects, when set, answers only from the entries of no project and
+	// of the projects it lists, as SearchFilter.AllowProjects does for a
+	// search. ProjectScope narrows further.
+	AllowProjects *ProjectAllowList
 	// Point is where the caller is asking from — the context point of the unit
 	// about to be filled. When a source has more than one approved answer, the
 	// approval nearest this point wins (resolveNearestApproval). Empty means
@@ -485,6 +489,21 @@ type LookupOptions struct {
 	// similarity, and MinScore is not applied. A search a person starts leaves
 	// it unset and gets the similarity-ranked tiers.
 	ExactOrCosmetic bool
+}
+
+// Admits reports whether a lookup with these options answers from the entries
+// of a project, or of no project for an empty id.
+func (o LookupOptions) Admits(projectID string) bool {
+	if !o.AllowProjects.Has(projectID) {
+		return false
+	}
+	switch o.ProjectScope {
+	case ProjectScopeOnly:
+		return projectID == o.ProjectID
+	case ProjectScopeExclude:
+		return projectID != o.ProjectID
+	}
+	return true
 }
 
 // MatchMode controls which matching tiers to use.
@@ -562,10 +581,16 @@ type SearchFilter struct {
 	AllowProjects *ProjectAllowList
 }
 
-// ProjectAllowList is the projects whose entries a filtered search keeps
-// (SearchFilter.AllowProjects).
+// ProjectAllowList is the projects whose entries a filtered search or a lookup
+// keeps (SearchFilter.AllowProjects, LookupOptions.AllowProjects).
 type ProjectAllowList struct {
 	IDs []string
+}
+
+// Has reports whether the list keeps the entries of a project. It keeps those
+// of no project, and a nil list keeps every one.
+func (l *ProjectAllowList) Has(projectID string) bool {
+	return l == nil || projectID == "" || slices.Contains(l.IDs, projectID)
 }
 
 // EntityValueFilter matches entries that have an entity mapping with the

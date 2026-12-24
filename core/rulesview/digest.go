@@ -112,6 +112,13 @@ type Item struct {
 	RecordedBy optypes.Actor `json:"recorded_by"`
 	// At is when it was recorded.
 	At time.Time `json:"at"`
+	// Others are the later records in which the same author suggested it
+	// again, oldest first, and LastAt when they last did. One answer settles
+	// all of them.
+	Others []string  `json:"others,omitempty"`
+	LastAt time.Time `json:"last_at,omitzero"`
+	// Voice is what accepting it does to a voice, for a suggested edit of one.
+	Voice *VoiceQuestion `json:"voice,omitempty"`
 	// New reports an item recorded (or, for an established rule, established)
 	// after the marker.
 	New bool `json:"new"`
@@ -219,8 +226,10 @@ type Numbers struct {
 // as contextop.Ledger.Records returns it. since is the marker, zero to count
 // everything as new; now is the instant "new this week" counts back from.
 // collectionFor names the collection a path sits in, nil when the project
-// declares none. It reads nothing but its arguments.
-func BuildDigest(records []contextop.Record, key workspace.ProjectKey, since, now time.Time, collectionFor func(string) string) Digest {
+// declares none. waiting says which of the suggestions a person is asked about
+// (WaitingIn): the others stay in the log and out of the digest and its
+// numbers. It reads nothing but its arguments.
+func BuildDigest(records []contextop.Record, key workspace.ProjectKey, since, now time.Time, collectionFor func(string) string, waiting Waiting) Digest {
 	out := Digest{
 		Project:     string(key),
 		Since:       since,
@@ -238,6 +247,9 @@ func BuildDigest(records []contextop.Record, key workspace.ProjectKey, since, no
 	item := func(r contextop.Record) Item {
 		it := NewItem(r, collectionFor)
 		it.New = isNew(r.At)
+		if s := waiting.Of(r.ID); s != nil {
+			it.said(s, byID, collectionFor)
+		}
 		return it
 	}
 
@@ -245,20 +257,22 @@ func BuildDigest(records []contextop.Record, key workspace.ProjectKey, since, no
 	themed := map[string]map[string][]Item{}
 	var established []Item
 	for _, r := range records {
-		if r.Project != key || !r.Kind.Bears() || !r.Status.Answers() {
+		if r.Project != key || !r.Kind.Bears() || !r.Status.Answers() || waiting.Hides(r.ID) {
 			continue
 		}
 		switch {
-		case r.Provenance():
+		case r.Provenance(), r.Established && r.VoiceWrite():
 			// A file read in is a record of where terms, a voice or wording
-			// came from, not a rule a person decided: it stays in the log and
-			// out of the digest, where "established" means a rule in force.
+			// came from, and an edit of a voice one of how the voice came to
+			// read as it does. Neither is a rule a person decided: it stays in
+			// the log and out of the digest, where "established" means a rule
+			// in force.
 			continue
 		case r.Status == optypes.StatusContested:
 			if conflicted[r.ID] {
 				continue
 			}
-			out.Conflicts = append(out.Conflicts, conflict(r, byID, conflicted, item))
+			out.Conflicts = append(out.Conflicts, conflict(r, byID, conflicted, waiting, item))
 		case r.Established:
 			it := item(r)
 			it.EstablishedAt, it.How = Establishment(r, acts[r.ID], byID)
@@ -418,6 +432,25 @@ func NewItem(r contextop.Record, collectionFor func(string) string) Item {
 	return it
 }
 
+// said puts on a suggestion's item what the records that say it hold together:
+// how often it was said, a quote where the first gave none, and what it does
+// to a voice.
+func (it *Item) said(s *Suggestion, byID map[string]contextop.Record, collectionFor func(string) string) {
+	if len(s.Others) > 0 {
+		it.Others, it.LastAt = s.Others, s.LastAt
+	}
+	for _, id := range s.Others {
+		if it.Quote != nil {
+			break
+		}
+		again := NewItem(byID[id], collectionFor)
+		it.Quote, it.Collection = again.Quote, again.Collection
+	}
+	if s.Voice != nil {
+		it.Voice, it.Sentence = s.Voice, s.Voice.Sentence()
+	}
+}
+
 // WidenOptions are the widenings open to an established subject at scope: the
 // whole workspace, and each axis its point is specific about. A rule already
 // answering workspace-wide has nowhere further to go, and a note holds within
@@ -472,7 +505,7 @@ func Times(n int) string {
 
 // conflict gathers one contested record and the rules on its other side,
 // marking every one it takes so the disagreement is listed once.
-func conflict(r contextop.Record, byID map[string]contextop.Record, taken map[string]bool, item func(contextop.Record) Item) Conflict {
+func conflict(r contextop.Record, byID map[string]contextop.Record, taken map[string]bool, waiting Waiting, item func(contextop.Record) Item) Conflict {
 	// Every side of a conflict can be chosen: choosing keeps it and drops the
 	// others, and keeping a rule the evidence turned against is the choice.
 	side := func(r contextop.Record) Item {
@@ -498,6 +531,10 @@ func conflict(r contextop.Record, byID map[string]contextop.Record, taken map[st
 		}
 		if !other.Kind.Bears() {
 			// A correction or a count against the rule, rather than a rival.
+			continue
+		}
+		if waiting.Hides(id) {
+			// Its author said it before, and that side is listed.
 			continue
 		}
 		taken[id] = true

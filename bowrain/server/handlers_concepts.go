@@ -642,12 +642,22 @@ func (s *Server) HandleGetConceptStory(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, err)
 	}
+	var touching []*knowledge.ChangeSet
 	for _, cs := range changesets {
 		ops, err := s.KnowledgeStore.ListOps(ctx, wsID, cs.ID)
 		if err != nil {
 			return serverErr(c, err)
 		}
-		if !changeSetTouchesConcept(ops, cid) {
+		if changeSetTouchesConcept(ops, cid) {
+			touching = append(touching, cs)
+		}
+	}
+	inView, err := s.changeSetsInView(c, touching)
+	if err != nil {
+		return err
+	}
+	for _, cs := range touching {
+		if !inView(cs.ID) {
 			continue
 		}
 		at := cs.UpdatedAt
@@ -1402,8 +1412,8 @@ func (s *Server) HandleExportConceptsJSON(c *echo.Context) error {
 // exist, and the same when it is limited to projects of which the caller may
 // view none (termscope.VisibleTo). A concept the store no longer holds exists
 // by its history: its scope is the one the newest revision records
-// (knowledge.ConceptRevision.Scope), and one whose history records none counts
-// as one of the whole workspace. After writing a response it returns a non-nil
+// (knowledge.RecordedScope), and one whose history records none counts as one of
+// the whole workspace. After writing a response it returns a non-nil
 // error, so the handler stops.
 func (s *Server) requireVisibleConcept(c *echo.Context) error {
 	if s.wsStores == nil {
@@ -1428,13 +1438,7 @@ func (s *Server) requireVisibleConcept(c *echo.Context) error {
 		if err != nil {
 			return serverErr(c, err)
 		}
-		ok = len(revs) > 0
-		for _, rev := range slices.Backward(revs) {
-			if ps, known := rev.Scope(); known {
-				projects = ps
-				break
-			}
-		}
+		projects, ok = knowledge.RecordedScope(revs)
 	}
 	if !ok || len(projects) > 0 && !slices.ContainsFunc(projects, s.viewableProjects(c)) {
 		_ = c.JSON(http.StatusNotFound, ErrorResponse{Error: fmt.Sprintf("concept %q not found", cid)})

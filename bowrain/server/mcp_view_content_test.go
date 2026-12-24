@@ -65,8 +65,8 @@ func TestMCPContentReads_TakeViewContent(t *testing.T) {
 		assert.NotContains(t, string(raw), "Hello", r.tool)
 		assert.NotContains(t, string(raw), "Hallo", r.tool)
 	}
-	assert.True(t, callTool(t, session, "get_project", map[string]any{"project_id": env.pid}),
-		"the member still reaches the project")
+	assert.False(t, callTool(t, session, "get_project", map[string]any{"project_id": env.pid}),
+		"a project whose content is out of view is not found")
 }
 
 // ownerID is the id of env's owner.

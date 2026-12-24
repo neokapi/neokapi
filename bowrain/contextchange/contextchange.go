@@ -127,6 +127,25 @@ func Decided(judged contextop.Judged, recorded []workspace.Op, subjects Subjects
 	return byPerson(build(counted(judged, recorded), subjects))
 }
 
+// OnVoice counts an answer to a suggested edit of a voice under the voice, and
+// names it by what the edit does. The operations of the answer act on the
+// edit, whose own subject is a note that may name the voice by an id.
+func OnVoice(change event.ContextChange, what string) event.ContextChange {
+	counts := event.ContextCounts{}
+	for _, verbs := range change.Counts {
+		for verb, n := range verbs {
+			counts.Add(event.ContextItemVoiceProfile, verb, n)
+		}
+	}
+	change.Counts = counts
+	samples := change.Samples
+	change.Samples = nil
+	for _, s := range samples {
+		change.AddSample(event.ContextSample{Kind: event.ContextItemVoiceProfile, Operation: s.Operation, Text: what})
+	}
+	return change
+}
+
 // Approved is the change an approval makes: the operations it put in force,
 // each under its own verb. The person who approved them made the change, not
 // the one whose push proposed them.
@@ -160,7 +179,9 @@ func counted(judged contextop.Judged, batch []workspace.Op) []entry {
 	var out []entry
 	for _, j := range judged.Ops {
 		verb, ok := verbOf(j.Op)
-		if !ok {
+		if !ok || (verb == event.ContextOpDrop && len(bodyOf(j.Op).Because) > 0) {
+			// A drop that names the suggestion a person answered settles one
+			// that said the same again, and the answer counts once.
 			continue
 		}
 		switch j.Outcome {
@@ -201,6 +222,7 @@ type body struct {
 	Attest  *contextop.Attestation `json:"attest"`
 	Subject optypes.Subject        `json:"subject"`
 	Target  string                 `json:"target"`
+	Because []string               `json:"because"`
 }
 
 // bodyOf reads a payload, and the zero body from one that does not decode.

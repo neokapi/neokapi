@@ -133,6 +133,9 @@ type Store interface {
 	RemoveOp(ctx context.Context, workspaceID, changesetID string, seq int64) error
 	// ListOps returns a change-set's ops in ascending Seq order.
 	ListOps(ctx context.Context, workspaceID, changesetID string) ([]*ChangeSetOp, error)
+	// OpsOf returns the ops of the listed change-sets by change-set id, each in
+	// ascending Seq order, in one read. One without ops is absent.
+	OpsOf(ctx context.Context, workspaceID string, changesetIDs []string) (map[string][]*ChangeSetOp, error)
 
 	// --- Reviews ---------------------------------------------------------
 
