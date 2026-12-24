@@ -1829,16 +1829,21 @@ func (w *Writer) renderBlock(block *model.Block, dt docType) string {
 	perRunSourceHadRPr := blockPerRunSourceHadRPrFlags(block)
 
 	// An edit joins and splits text runs, so each text run takes the
-	// properties of the source run its characters were read in.
+	// properties of the source run its characters were read in. In a
+	// translation, an icon does (see translatedIcons).
+	var source []int
 	if m, ok := w.matchBlockEdit(block); ok {
+		runs, source = m.splitRuns(runs)
+	} else if split, from, ok := w.translatedIcons(block, runs); ok {
+		runs, source = split, from
+	}
+	if source != nil {
 		read, _ := w.sourceAsRead(block)
 		n := countTextRuns(read)
-		var source []int
-		runs, source = m.splitRuns(runs)
-		perRunRPr = pickRuns(perRunRPr, source, n)
-		perRunSrcStart = pickRuns(perRunSrcStart, source, n)
-		perRunInFieldDisplay = pickRuns(perRunInFieldDisplay, source, n)
-		perRunSourceHadRPr = pickRuns(perRunSourceHadRPr, source, n)
+		perRunRPr = pickRuns(perRunRPr, source, n, sourceRPr)
+		perRunSrcStart = pickRuns(perRunSrcStart, source, n, true)
+		perRunInFieldDisplay = pickRuns(perRunInFieldDisplay, source, n, false)
+		perRunSourceHadRPr = pickRuns(perRunSourceHadRPr, source, n, false)
 	}
 	// Cross-paragraph field straddle marker set by wml.go's
 	// flushPendingFieldBlock (see the "openxml:field-straddle" property
@@ -2724,27 +2729,6 @@ func (w *Writer) renderWMLBlock(runs []model.Run, sourceRPr string, perRunRPr []
 		r := runs[runIdx]
 		switch {
 		case r.Text != nil:
-			// Snapshot whether a prior inline-tab/br left a speculative
-			// `<w:t xml:space="preserve">` open inside the surrounding
-			// `<w:r>` (pendingTReopen=true). When this text Run lands its
-			// chars into that open `<w:t>` (instead of spawning a fresh
-			// `<w:r>`), no later increment of textRunIdx happens, so
-			// subsequent per-run-rPr comparisons would lag by one slot.
-			// The flag drives a textRunIdx bump AFTER the rPr check, which
-			// still compares the previously-emitted run's rPr against the
-			// candidate's rPr, so we mustn't bump before it.
-
-			// Fixture TestLTinsideBoxFails.docx footer1.xml is the
-			// canonical case: source paragraph has tabbed run "Last
-			// Updated: …" followed by a trailing space run carrying only
-			// `<w:rPr><w:lang/></w:rPr>` (whose lang gets parse-time
-			// stripped, leaving rPrChildren empty). A lagging index makes
-			// the writer compare the space run's slot against "Last
-			// Updated"'s slot (both `<w:sz/>`), so it fuses. Upstream Okapi
-			// RunMerger.canRunPropertiesBeMerged (RunMerger.java:156-229)
-			// correctly sees the space run's rPr as empty and refuses the
-			// merge.
-			willJoinViaPendingTReopen := inRun && pendingTReopen
 			// When the next text run's effectiveRPr differs from the
 			// currently-open <w:r>'s rPr, close the current run and open
 			// a new one so per-run rPr boundaries (Phase 1-5 sidecar) are
@@ -2788,14 +2772,12 @@ func (w *Writer) renderWMLBlock(runs []model.Run, sourceRPr string, perRunRPr []
 					closeRun()
 				}
 			}
-			// If the comparison above didn't close the run AND we're
-			// joining via the pendingTReopen path, advance textRunIdx
-			// now so subsequent comparisons (and the per-run-rPr writes
-			// inside emitRPr) reference the correct slot. The other
-			// "joining without close" paths (inRunNoText, inFieldEndRun)
-			// each bump textRunIdx themselves; pendingTReopen had no
-			// matching bump until this fix.
-			if willJoinViaPendingTReopen && inRun && len(r.Text.Text) > 0 {
+			// This text joins the run that is open, so textRunIdx moves on to
+			// it: the slots of the sidecars are one per text run, whether it
+			// opens a <w:r> or not. In footer1.xml of
+			// TestLTinsideBoxFails.docx, a run of spaces with no properties
+			// stands behind a tab and text with a size.
+			if inRun && len(r.Text.Text) > 0 {
 				textRunIdx++
 			}
 			// If a prior standalone <w:br/> / <w:tab/> left an <w:r>
