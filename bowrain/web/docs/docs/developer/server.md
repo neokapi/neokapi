@@ -436,8 +436,17 @@ removed or changed.
 
 Approving a source proposal is rejected when the block's source differs from
 the source the proposal was made against, and the proposal stays open.
+The transaction that writes the new source also records the approval, so an
+approval whose write fails leaves the proposal open.
 A block removed in the meantime stays removed, as it does for a rollback, a
 batch revert or a flow run over the project's blocks.
+
+A write that gives a block's source exactly the wording an open proposal asks
+for, inline codes included, closes the proposal with the status `settled`. It
+does not matter who writes it: a member, an assistant, or a push. `decided_by`
+names the writer, and the audit log records `source.proposal.settled`. The member
+who proposed a change gets a notification when it is approved, rejected or
+settled by somebody else, as long as they may still read the content.
 
 The same routes exist under `/api/v1/projects/:id/sync/:ref/...` for a project
 that has not yet been claimed into a workspace, authenticated by its claim token.

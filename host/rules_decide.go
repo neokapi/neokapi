@@ -12,7 +12,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/neokapi/neokapi/core/contextop/optypes"
 
@@ -21,6 +20,7 @@ import (
 	"github.com/neokapi/neokapi/core/passage"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/rulesview"
+	"github.com/neokapi/neokapi/core/termtext"
 )
 
 // Deciding about suggestions, as `kapi rules` asks a person.
@@ -476,21 +476,22 @@ func (v *RulesDecideView) FormatText(w io.Writer) error {
 
 // Write prints one question with option chosen marked: the question, the
 // options with their counts, what keeping the chosen one does, and where the
-// suggestion was seen.
+// suggestion was seen. What somebody suggested goes through termtext.Shown, so
+// a person reads what they accept.
 func (d RuleDecision) Write(w io.Writer, chosen int) error {
 	var b strings.Builder
-	b.WriteString(d.Question)
+	b.WriteString(termtext.Shown(d.Question))
 	if d.Short != "" {
 		b.WriteString("  #" + d.Short)
 	}
 	b.WriteString("\n")
 	if d.Reason != "" {
-		b.WriteString("  " + capitalSentence(d.Reason) + "\n")
+		b.WriteString("  " + capitalSentence(termtext.Shown(d.Reason)) + "\n")
 	}
 	if d.Voice != nil {
 		writeVoiceChanges(&b, d.Voice)
 	} else if d.Sentence != "" && (len(d.Options) == 0 || d.Kind != RuleDecisionName) {
-		b.WriteString("  " + d.Sentence + "\n")
+		b.WriteString("  " + termtext.Shown(d.Sentence) + "\n")
 	}
 	for i, o := range d.Options {
 		mark := " "
@@ -501,22 +502,22 @@ func (d RuleDecision) Write(w io.Writer, chosen int) error {
 		if d.Kind == RuleDecisionDisagreement {
 			label = o.Sentence + "  #" + o.Short
 		}
-		fmt.Fprintf(&b, "  %s %d) %s  %s in %s\n", mark, i+1, label, rulesview.BlockCount(o.Blocks), fileCount(o.Files))
+		fmt.Fprintf(&b, "  %s %d) %s  %s in %s\n", mark, i+1, termtext.Shown(label), rulesview.BlockCount(o.Blocks), fileCount(o.Files))
 	}
 	if d.Kind == RuleDecisionName {
 		fmt.Fprintf(&b, "    %d) Other…\n", len(d.Options)+1)
 	}
 	switch {
 	case chosen >= 0 && chosen < len(d.Options):
-		b.WriteString("  " + d.Options[chosen].Consequence + "\n")
+		b.WriteString("  " + termtext.Shown(d.Options[chosen].Consequence) + "\n")
 	case d.Consequence != "":
-		b.WriteString("  " + d.Consequence + "\n")
+		b.WriteString("  " + termtext.Shown(d.Consequence) + "\n")
 	}
 	if line := seenLine(d.Seen); line != "" {
 		b.WriteString("  Seen " + line + "\n")
 	}
 	if again := saidAgain(d.Times, d.LastAt); again != "" {
-		b.WriteString("  Suggested by " + d.SuggestedBy + again + "\n")
+		b.WriteString("  Suggested by " + termtext.Shown(d.SuggestedBy) + again + "\n")
 	}
 	_, err := io.WriteString(w, b.String())
 	return err
@@ -526,7 +527,7 @@ func (d RuleDecision) Write(w io.Writer, chosen int) error {
 // each field as it reads now and as it then does.
 func writeVoiceChanges(b *strings.Builder, q *rulesview.VoiceQuestion) {
 	for _, c := range q.Changes {
-		b.WriteString("  " + spellOut(c.Field) + "\n")
+		b.WriteString("  " + termtext.Shown(c.Field) + "\n")
 		if c.From != "" {
 			writeVoiceValue(b, "now", c.From)
 		}
@@ -540,26 +541,9 @@ func writeVoiceChanges(b *strings.Builder, q *rulesview.VoiceQuestion) {
 // writeVoiceValue prints one value whole, each of its lines under the first.
 func writeVoiceValue(b *strings.Builder, label, value string) {
 	for line := range strings.SplitSeq(value, "\n") {
-		fmt.Fprintf(b, "    %-5s %s\n", label, spellOut(line))
+		fmt.Fprintf(b, "    %-5s %s\n", label, termtext.Shown(line))
 		label = ""
 	}
-}
-
-// spellOut writes a control character as its escape, so no suggested text
-// moves the cursor over what a person reads before they answer.
-func spellOut(s string) string {
-	if !strings.ContainsFunc(s, unicode.IsControl) {
-		return s
-	}
-	var b strings.Builder
-	for _, r := range s {
-		if unicode.IsControl(r) {
-			b.WriteString(strings.Trim(strconv.QuoteRune(r), "'"))
-			continue
-		}
-		b.WriteRune(r)
-	}
-	return b.String()
 }
 
 // fileCount renders a count of files.
@@ -577,13 +561,13 @@ func seenLine(e *optypes.Evidence) string {
 	}
 	switch {
 	case e.Quote != "" && e.Path != "":
-		return strconv.Quote(e.Quote) + " in " + e.Path
+		return strconv.Quote(e.Quote) + " in " + termtext.Path(e.Path)
 	case e.Quote != "":
 		return strconv.Quote(e.Quote)
 	case e.Path != "":
-		return "in " + e.Path
+		return "in " + termtext.Path(e.Path)
 	case e.URL != "":
-		return "at " + e.URL
+		return "at " + termtext.Shown(e.URL)
 	}
 	return ""
 }

@@ -334,41 +334,76 @@ func (s *Server) HandleDecideSourceProposal(c *echo.Context) error {
 		return err
 	}
 	if proposal.Status != bstore.SourceProposalOpen {
-		return c.JSON(http.StatusConflict, ErrorResponse{Error: "proposal already " + string(proposal.Status)})
+		return s.answerProposalDecided(c, proposal)
 	}
 
 	decider, _ := c.Get("user_id").(string)
 
 	if req.Decision == "reject" {
-		if _, err := s.SourceProposalStore.Resolve(ctx, proposalID, bstore.SourceProposalRejected, decider, req.Reason); err != nil {
+		rejected, err := s.SourceProposalStore.Resolve(ctx, proposalID, bstore.SourceProposalRejected, decider, req.Reason)
+		if err != nil {
 			return serverErr(c, err)
 		}
+		if !rejected {
+			if proposal, err = s.SourceProposalStore.Get(ctx, proposalID); err != nil {
+				return serverErr(c, err)
+			}
+			return s.answerProposalDecided(c, proposal)
+		}
+		proposal.Status, proposal.DecisionReason = bstore.SourceProposalRejected, req.Reason
 		s.completeSourceProposalTasks(context.WithoutCancel(ctx), proposal, decider)
+		s.tellProposers(decider, "", proposal)
 		return c.JSON(http.StatusOK, map[string]any{"ok": true, "status": "rejected"})
 	}
 
-	// Approve: apply the source change (which re-drafts every locale) then record
-	// the decision.
-	runStarted, err := s.applySourceProposal(c, proposal)
+	// Approve: apply the source change, which re-drafts every locale. The write
+	// records the approval with it, so a refused one leaves the proposal open.
+	runStarted, err := s.applySourceProposal(c, proposal, req.Reason)
 	if err != nil {
+		if now := s.decidedMeanwhile(ctx, proposalID); now != nil {
+			return s.answerProposalDecided(c, now)
+		}
 		if changed, ok := asBlockChanged(err); ok {
 			return s.answerBlockChanged(c, pid, changed, proposal.FoundInLocale)
 		}
 		return answerSourceRefused(c, err)
 	}
-	if _, err := s.SourceProposalStore.Resolve(ctx, proposalID, bstore.SourceProposalApproved, decider, req.Reason); err != nil {
-		return serverErr(c, err)
-	}
+	proposal.Status, proposal.DecisionReason = bstore.SourceProposalApproved, req.Reason
 	s.completeSourceProposalTasks(context.WithoutCancel(ctx), proposal, decider)
+	s.tellProposers(decider, "", proposal)
 
 	return c.JSON(http.StatusOK, map[string]any{
 		"ok": true, "status": "approved", "applied": true, "run_started": runStarted,
 	})
 }
 
-// applySourceProposal writes the approved source change to the block and starts
-// a run that drafts its translations again. It reports whether one started.
-func (s *Server) applySourceProposal(c *echo.Context, p *bstore.ProposedSourceChange) (bool, error) {
+// decidedMeanwhile is the proposal as it stands when somebody decided it while
+// an approval of it was refused, and nil while it waits for a decision.
+func (s *Server) decidedMeanwhile(ctx context.Context, proposalID string) *bstore.ProposedSourceChange {
+	p, err := s.SourceProposalStore.Get(ctx, proposalID)
+	if err != nil || p.Status == bstore.SourceProposalOpen {
+		return nil
+	}
+	return p
+}
+
+// answerProposalDecided answers a decision on a proposal that holds one, and
+// names who wrote the wording of a settled one.
+func (s *Server) answerProposalDecided(c *echo.Context, p *bstore.ProposedSourceChange) error {
+	msg := "proposal already " + string(p.Status)
+	if p.Status == bstore.SourceProposalSettled {
+		msg = "the text already has this wording"
+		if name, ok := s.memberName(c.Request().Context(), p.DecidedBy, map[string]string{}); ok {
+			msg = name + " has already written this wording"
+		}
+	}
+	return c.JSON(http.StatusConflict, ErrorResponse{Error: msg})
+}
+
+// applySourceProposal writes the approved source change to the block, records
+// the approval and its reason in the same transaction, and starts a run that
+// drafts its translations again. It reports whether one started.
+func (s *Server) applySourceProposal(c *echo.Context, p *bstore.ProposedSourceChange, reason string) (bool, error) {
 	ctx := c.Request().Context()
 	stream := p.Stream
 	if stream == "" {
@@ -390,23 +425,10 @@ func (s *Server) applySourceProposal(c *echo.Context, p *bstore.ProposedSourceCh
 	text := p.ProposedSource
 	if err := s.writeSource(c, sourceWrite{
 		proj: proj, stream: stream, note: "source-proposal:" + p.ID, block: sb, content: change.Content{Text: &text},
+		approves: &platstore.SourceProposalApproval{ID: p.ID, Reason: reason},
 	}); err != nil {
 		return false, err
 	}
-
-	// A mark-dnt proposal additionally records the (new) source string as
-	// do-not-translate so the re-draft leaves it untranslated.
-	//
-	// This is the one write a mark-dnt proposal exists for. Losing it makes the
-	// operation do the opposite of what was asked: the source changes and the
-	// string is re-translated anyway. So it is logged rather than dropped.
-	if p.Kind == bstore.SourceProposalMarkDNT && s.ReviewQueueStore != nil {
-		if err := s.ReviewQueueStore.AddDNTEntry(ctx, p.ProjectID, p.ProposedSource, "", p.FoundInLocale, "source-proposal"); err != nil {
-			slog.ErrorContext(ctx, "source-proposal: failed to record do-not-translate entry; the new source will be re-translated",
-				"project", p.ProjectID, "proposal", p.ID, "error", err)
-		}
-	}
-
 	return s.startSourceRun(ctx, p.ProjectID, stream, p.ItemName), nil
 }
 

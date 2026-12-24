@@ -14,6 +14,9 @@ package applink
 import (
 	"net/url"
 	"strings"
+
+	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/passage"
 )
 
 // defaultStream is the stream a link names when its caller knows none.
@@ -79,6 +82,16 @@ func Block(ws, project, stream, item, block string) string {
 	}
 	return in(Workspace(ws), "/p/"+url.PathEscape(project)+"/s/"+url.PathEscape(stream)+
 		"/translate/"+strings.Join(parts, "/")+"?block="+url.QueryEscape(block))
+}
+
+// Document is a file of a project at one of its blocks, for whoever may read it.
+func Document(ws, project, stream, item, block string) string {
+	if ws == "" || project == "" || item == "" {
+		return Project(ws, project, stream)
+	}
+	// A site at the root writes the path alone.
+	site := passage.Site{Server: "/", Workspace: ws, Project: project, Stream: stream}
+	return site.Link(passage.At(item, block, model.EditionKey{}))
 }
 
 // Absolute is the address a reader outside the app can open: link behind the

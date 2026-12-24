@@ -24,6 +24,7 @@ import (
 	"github.com/neokapi/neokapi/core/profile/packs"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/rulesview"
+	"github.com/neokapi/neokapi/core/termtext"
 	"github.com/neokapi/neokapi/core/workspace"
 )
 
@@ -183,7 +184,7 @@ func writeSuggestLines(b *strings.Builder, suggestions []SuggestedFinding, dry b
 		if s.Short != "" {
 			line += s.Short + "  "
 		}
-		line += s.Sentence
+		line += termtext.Shown(s.Sentence)
 		if detail := s.detail(); detail != "" {
 			line += " (" + detail + ")"
 		}

@@ -32,6 +32,8 @@ type approvalHarness struct {
 	projID  string
 	blockID string
 	events  *eventLog
+	// finder is a member who may read the project and proposes changes to it.
+	finder string
 }
 
 func newApprovalHarness(t *testing.T) *approvalHarness {
@@ -40,10 +42,12 @@ func newApprovalHarness(t *testing.T) *approvalHarness {
 	b := &model.Block{ID: "b1", Translatable: true}
 	b.SetSourceText("Hello")
 	projID, ids := seedMultiLocaleProject(t, s, wsID, []*model.Block{b})
-	h := &approvalHarness{s: s, wsID: wsID, ownerID: ownerID, projID: projID, blockID: ids["Hello"], events: &eventLog{}}
+	h := &approvalHarness{s: s, wsID: wsID, ownerID: ownerID, projID: projID, blockID: ids["Hello"], events: &eventLog{}, finder: "reviewer-1"}
+	require.NoError(t, s.AuthStore.CreateUser(t.Context(), &platauth.User{ID: h.finder, Email: h.finder + "@example.com", Name: "Rita"}))
+	require.NoError(t, s.AuthStore.AddMember(t.Context(), wsID, h.finder, platauth.RoleMember))
 	for _, typ := range []platev.EventType{
 		platev.EventSourceApprovalAccepted, platev.EventSourceApprovalDeclined,
-		platev.EventSourceApprovalLapsed, platev.EventReviewDecided,
+		platev.EventSourceApprovalLapsed, platev.EventSourceProposalSettled, platev.EventReviewDecided,
 	} {
 		s.EventBus.Subscribe(typ, h.events.add)
 	}

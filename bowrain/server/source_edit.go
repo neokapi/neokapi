@@ -25,9 +25,11 @@ type sourceWrite struct {
 	content change.Content
 	// gate says what a finding the text introduces does (change.Set.Gate).
 	gate change.Gate
-	// answers is the conflict the write settles, nil for an edit that answers
-	// none.
-	answers *platstore.ConflictAnswer
+	// answers is the conflict the write settles, and approves the proposal it
+	// carries out, nil for an edit that does neither. Each is recorded in the
+	// write's own transaction.
+	answers  *platstore.ConflictAnswer
+	approves *platstore.SourceProposalApproval
 }
 
 // writeSource writes a block's source as the request's member, through the
@@ -54,6 +56,7 @@ func (s *Server) writeSource(c *echo.Context, w sourceWrite) error {
 	sender := requestSender(c)
 	sc := s.newStreamChange(ctx, c, w.proj, w.stream, wsID, c.Param("ws"), sender)
 	sc.home.Answers, sc.policy.settlesPush = w.answers, w.answers != nil
+	sc.approving = w.approves
 	res, err := sc.apply(ctx, set, change.Actor{Kind: change.ActorPerson, Name: sender.userID})
 	if err != nil {
 		return err

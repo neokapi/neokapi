@@ -1356,6 +1356,7 @@ func storeBlocksTx(ctx context.Context, tx Runner, projectID, stream, itemName s
 	}
 	existingBlocks := map[string]existingBlock{}
 	oldTargetText := map[string]map[string]string{} // blockID → variant → prior text, for block_history
+	textFixes := map[string][]openTextFix{}         // blockID → the open proposals of a new wording
 	{
 		// Bound the prefetch to incoming blocks' resolved row IDs. Loading the
 		// whole item or project could exceed PostgreSQL's bind-parameter limit.
@@ -1431,6 +1432,12 @@ func storeBlocksTx(ctx context.Context, tx Runner, projectID, stream, itemName s
 				return fmt.Errorf("batch old-target load: %w", otErr)
 			}
 			maps.Copy(oldTargetText, ot)
+
+			fixes, err := openTextFixesPg(ctx, tx, projectID, stream, present)
+			if err != nil {
+				return err
+			}
+			maps.Copy(textFixes, fixes)
 		}
 	}
 
@@ -1573,6 +1580,10 @@ func storeBlocksTx(ctx context.Context, tx Runner, projectID, stream, itemName s
 				// A proposed approval blesses one revision of the source, so
 				// the open ones for any other revision lapse with the write.
 				if err := lapseSourceApprovalsPg(ctx, tx, projectID, stream, internalID, sourceRevision); err != nil {
+					return err
+				}
+				// A proposal of the wording the write brings has what it asked for.
+				if err := settleTextFixesPg(ctx, tx, textFixes[internalID], b.SourceRuns(), sourceRevision); err != nil {
 					return err
 				}
 			}

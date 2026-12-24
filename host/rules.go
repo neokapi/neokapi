@@ -19,6 +19,7 @@ import (
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/rulesview"
+	"github.com/neokapi/neokapi/core/termtext"
 	"github.com/neokapi/neokapi/core/workspace"
 	"github.com/neokapi/neokapi/host/output"
 )
@@ -212,7 +213,7 @@ func shareRows(sizes []int, limit int) []int {
 // text is one line as a listing prints it: the sentence, where it comes from,
 // where it holds when asked, and the id a decision takes.
 func (r RuleLine) text(withApplies bool) string {
-	parts := []string{r.Sentence}
+	parts := []string{termtext.Shown(r.Sentence)}
 	if len(r.From) > 0 {
 		parts = append(parts, strings.Join(r.From, " · "))
 	}

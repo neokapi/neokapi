@@ -225,6 +225,10 @@ func (w *pgBlockWrite) Commit() error {
 		return nil
 	}
 	w.done = true
+	if err := approveProposalPg(w.ctx, w.tx, false); err != nil {
+		_ = w.tx.Rollback()
+		return err
+	}
 	// The audit events staged on the write's context while it held its rows
 	// commit with them.
 	if err := auditoutbox.Commit(w.ctx, w.tx); err != nil {
