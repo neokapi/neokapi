@@ -8,33 +8,28 @@ import { ThemedImage, ThemedVideo } from "@neokapi/docs-shared";
 
 # Overview
 
-Bowrain stores the context graph for every project in a workspace: the profiles,
-the terms, the content memory and the decisions people make about them. The
-Bowrain server stores all of it in one place. You work in the workspace through a
-**browser** or the native **[desktop app](/server/desktop-app)**. Both are
-real-time clients with the same hub, review session, editor, presence and
-history. The Bowrain mobile app covers review: you approve, reject and fix
-translations on your phone (see [Review on your phone](/server/review-on-your-phone)).
-Developers use the same workspace through [server runs](/server/staying-up-to-date).
-Items that a run sets aside are added to review, and the next run uses your
-approvals.
+Your team's content and everything decided about it, the voice, the terms and the
+approved wording, are in one workspace. You can work in it in three places:
 
-Client-specific differences are noted inline. The
-[desktop app](/server/desktop-app) page covers what is different about the
-native client.
+| Where | What it is for |
+| --- | --- |
+| Browser | Everything |
+| [Desktop app](/server/desktop-app) | The same, in a window of its own |
+| [Phone](/server/review-on-your-phone) | Decisions, one at a time |
+
+A repository joins the same workspace with [kapi](/connect).
 
 ## A quick tour {#a-quick-tour}
 
 These short tours run against a live workspace.
 
-### The Context hub {#the-context-hub}
+### Context {#the-context-hub}
 
-The hub opens on one profile card for each point where the workspace's content
-sits. A card shows the voice profile that applies, the terms that apply, what the
-checks report, what is waiting in review, and who holds the point. Terms are
-concepts with relations, per-market validity and a history. A far-reaching
-change goes through a change-set, and Bowrain measures its blast radius before
-anyone approves it. See [Context](/server/context).
+**Context** holds your terms, your rules, your voice profiles and your approved
+wording. It shows which voice and terms apply to each part of your content, such
+as a brand or a product, and who looks after them. A decision that reaches a lot
+of content waits for a second person, who sees its effect first. See
+[Context](/server/context).
 
 <ThemedVideo
   sources={{
@@ -46,12 +41,10 @@ anyone approves it. See [Context](/server/context).
 
 ### Review {#review}
 
-A run drafts and checks content, and sets aside for review the items that need
-a person's decision. The review session lists every pending block across items and
-locales, with the source, the draft, the checks and the voice findings side by
-side. A reviewer approves, rejects or edits each block, or corrects the context
-itself. The last approval starts the run that delivers the results. See
-[Review](/server/review).
+A run drafts and checks content, and leaves the text that needs a person. You see
+the source, the draft and what the checks found side by side. Approve it, reject it,
+edit it, or correct the rule behind it. The last approval starts the run that
+delivers the results. See [Review](/server/review).
 
 <ThemedVideo
   sources={{
@@ -62,10 +55,9 @@ itself. The last approval starts the run that delivers the results. See
 
 ### Checks that learn from corrections {#checks-that-learn-from-corrections}
 
-Bowrain groups the phrasings people keep fixing into candidate rules. For each
-candidate it shows the blast radius across real content, and when a reviewer
-approves it, the candidate becomes an enforced check. The check applies to
-everyone in the workspace and to every connected AI tool. See
+When people keep making the same correction, Bowrain suggests a rule and shows its
+effect on your content. Once a reviewer accepts it, every later draft is checked
+against it, for everyone in the workspace and every connected agent. See
 [Voice and corrections](/server/context-voice).
 
 <ThemedVideo
@@ -79,7 +71,7 @@ everyone in the workspace and to every connected AI tool. See
 
 The editor shows a file's source and target side by side, with a live preview
 of the page. Beside each block are the matches from the workspace content
-memory and the terms that apply at its point. You edit the source and every
+memory and the terms that apply to it. You edit the source and every
 target locale in the same editor. See [The editor](/server/translation-editor).
 
 <ThemedVideo
@@ -93,7 +85,7 @@ target locale in the same editor. See [The editor](/server/translation-editor).
 ### Collaboration and streams {#collaboration-and-streams}
 
 You invite teammates to a workspace by email and give each one a role, bound to
-a language or a point where that fits. Streams keep parallel work apart. Like a
+a language or a part of the content where that fits. Streams keep parallel work apart. Like a
 branch, a stream isolates a rebrand or a risky pass until you compare it and merge
 it back into the main line. See
 [Real-time collaboration](/server/collaboration).
@@ -106,17 +98,35 @@ it back into the main line. See
   outdated="wording"
 />
 
-## The main screens {#the-main-screens}
+## Finding your way {#the-main-screens}
 
-### Workspace home {#workspace-home}
+The app has four places, and Settings:
 
-The workspace rail on the left switches between workspaces. Each workspace is
-an isolated environment with its own projects, profiles, terms and content
-memory. The home page lists the active workspace's projects, each with its
-name, source language, any target languages and file count.
+| Place | What it is for |
+| --- | --- |
+| **Home** | See how your projects stand and what happened in them |
+| **Review** | Decide what waits for a person |
+| **Content** | Open your documents, and see how far each language is |
+| **Context** | See and change the terms, the rules, the voice and the approved wording |
+| **Settings** | Change the settings of the workspace, or of one project |
+
+The project picker at the top says which project you are looking at. It keeps
+your choice while you move between places. Pick **All projects** to see the whole
+workspace. A page that shows one project then asks you which one. Your terms,
+voice profiles and content memory belong to the workspace, so those pages are the
+same for every project.
+
+The workspace menu at the top left switches between workspaces. Each workspace is
+an isolated environment with its own projects, voice profiles, terms and content
+memory.
+
+### Home {#workspace-home}
+
+With **All projects** picked, **Home** lists the workspace's projects, each with
+its name, source language, any target languages and file count.
 
 <ThemedImage
-  alt="Workspace home with the workspace rail and project list"
+  alt="Home, with the list of the workspace's projects"
   sources={{
     light: "/img/web-app/light/workspace-home.png",
     dark: "/img/web-app/dark/workspace-home.png",
@@ -125,10 +135,10 @@ name, source language, any target languages and file count.
 
 ### A project's Overview {#a-projects-overview}
 
-A project opens on its [Overview](/server/project-overview): counts of files, blocks,
-rules and findings, the suggestions waiting for a decision, and one row per
-file. Upload files by dragging them onto the project's **Overview**, or click
-**Add Files**.
+With a project picked, **Home** shows its [Overview](/server/project-overview):
+counts of files, blocks, rules and findings, the suggestions waiting for a
+decision, and one row per file. To upload files, open **Content** and drag them
+onto **Documents**, or click **Add Files**.
 
 <ThemedImage
   alt="A project on its Overview, with counts, open suggestions and the file list"
@@ -138,33 +148,33 @@ file. Upload files by dragging them onto the project's **Overview**, or click
   }}
 />
 
-Other screens have their own pages:
+These pages describe the rest:
 
-| Screen | What it shows | Page |
-| --- | --- | --- |
-| Sign-in | The identity provider's sign-in | [First login](/server/getting-started#logging-in) |
-| Concepts | Concepts beside a detail pane | [Terms](/server/terminology) |
-| Content memory | Approved pairs beside a detail pane | [Content memory](/server/translation-memory) |
-| Review | The session and the inbox | [Review](/server/review) |
-| Settings | Workspace name, slug, description and your role | [Workspaces](/server/workspaces#workspace-settings) |
+| Page | What it covers |
+| --- | --- |
+| [First login](/server/getting-started#logging-in) | Signing in with the identity provider |
+| [Review](/server/review) | What waits for you, in one project or all of them |
+| [Terms](/server/terminology) | The terms, beside a detail pane |
+| [Content memory](/server/translation-memory) | The approved wording, beside a detail pane |
+| [Workspaces](/server/workspaces#workspace-settings) | What each tab of **Settings** holds, for the workspace and for a project |
 
 ## What the workspace contains {#what-the-workspace-contains}
 
-- **The context graph**: profiles per point, concepts with relations and
-  per-market validity, voice profiles, change-sets with their blast radius, and
-  the decisions people made about them. See [Context](/server/context).
-- **Review**: one session per project, a workspace inbox, ship states per
-  locale, and review in place. See [Review](/server/review).
+- **Context**: the voice, the terms, where each one applies, and the decisions
+  people made about them. See [Context](/server/context).
+- **Review**: what waits in each project and in all of them, what each language can
+  ship as, and review in place. See [Review](/server/review).
 - **An editor** with Visual and Table views, inline tag support, and per-block
   memory and term context, for the source and for every target locale.
-- **Content memory** with tiered matching and governed version reuse.
+- **Content memory** that reuses approved wording, and shows an earlier version when
+  the source changes.
 - **AI drafting** on the workspace's credits or on your own provider key, with
   any provider the engine's [translate tool](https://neokapi.github.io/reference/tools/translate)
   supports.
 - **Every format** the engine reads and writes, listed in the
   [format reference](https://neokapi.github.io/formats).
-- **Workspaces** with role-based access, grants bound to a language or a point,
-  and single sign-on through an identity provider.
+- **Workspaces** with role-based access, access limited to a language or a part of
+  the content, and single sign-on through an identity provider.
 
 ## Deployment {#deployment}
 
@@ -175,18 +185,17 @@ See [Self-hosting](/server/self-hosting) for deployment instructions.
 ## Browser and desktop clients {#browser-and-desktop-clients}
 
 The browser and the [desktop app](/server/desktop-app) share the same surfaces
-and connect to the same server and workspaces, so presence, sign-on, the hub,
+and connect to the same server and workspaces, so presence, sign-on, context,
 review and the content memory are shared across them. The desktop client runs
 the same application in a native window. See
 [The desktop app](/server/desktop-app) for what the window adds.
 
-The mobile app signs in to the same server and workspaces. It has the review
-deck, the review inbox across your projects and each project's activity. Your
-decisions there count as review decisions, with the same permissions and
-records as in the browser.
+[The phone app](/server/review-on-your-phone) signs in to the same server and
+workspaces. It shows what waits for you in all your projects, one decision at a
+time. Your decisions there count the same as in the browser.
 
 ## Related {#related}
 
 - [First login and first project](/server/getting-started): sign in and set up a workspace
-- [Context](/server/context): the hub, profiles per point, and governance
-- [Review](/server/review): the session, bulk approval and ship states
+- [Context](/server/context): the voice, the terms and where each applies
+- [Review](/server/review): deciding on translations, and what can ship

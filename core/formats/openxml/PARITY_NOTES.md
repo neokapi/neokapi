@@ -478,6 +478,10 @@ the others.
   noBreakHyphen / softHyphen). Was being silently dropped via
   default-branch skipElement; MissingPara.docx authors `<w:cr/>`
   runs that previously vanished entirely.
+- `<w:sym>` (CT_Sym, a character of a symbol font) goes through the same
+  sentinel as a placeholder named "symbol". Its Ph.Data holds the source
+  run's own `<w:rPr>`, and the writer gives it a `<w:r>` of its own.
+  `testdata/symbols.docx`, written by LibreOffice, is the fixture.
 - Source text containing private-use sentinel codepoints
   (U+E100..U+E10F) no longer gets misclassified as a synthetic
   `<w:tab/>` / `<w:drawing/>`. The buildBlock dispatch now uses

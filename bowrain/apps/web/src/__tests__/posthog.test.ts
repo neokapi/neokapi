@@ -19,13 +19,30 @@ const WEB_APP_INIT = {
   // SPA pageviews come from the router subscription, not full loads.
   capture_pageview: false,
   capture_pageleave: true,
+  // Clicks without the words on them (posthogClicks.test.ts).
   autocapture: true,
+  mask_all_text: true,
+  mask_all_element_attributes: true,
+  capture_dead_clicks: false,
+  capture_heatmaps: false,
+  capture_exceptions: false,
+  logs: { beforeSend: expect.any(Function) as unknown },
+  // No event holds the part of an address after `#` (passageLinkPrivacy.test.ts).
+  disable_capture_url_hashes: true,
   // Session replay, privacy-first (all inputs masked).
   disable_session_recording: false,
   session_recording: {
     maskAllInputs: true,
     maskTextSelector: "[data-sensitive]",
+    // No request's headers or body, whatever the analytics project says.
+    recordHeaders: false,
+    recordBody: false,
+    maskCapturedNetworkRequestFn: expect.any(Function) as unknown,
+    maskAttributeFn: expect.any(Function) as unknown,
   },
+  // Every address is cut to its path (posthogAddresses.test.ts).
+  before_send: expect.any(Function) as unknown,
+  advanced_disable_feature_flags: true,
   // Core Web Vitals ($web_vitals).
   capture_performance: { web_vitals: true },
   // Real PostHog UI host (api_host may be the first-party proxy).
@@ -164,9 +181,9 @@ describe("posthog integration", () => {
     const posthog = (await import("posthog-js")).default;
     const { identifyUser, captureEvent } = await import("../posthog");
     identifyUser("user-1");
-    captureEvent("$pageview", { path_pattern: "/$workspace/context/concepts" });
+    captureEvent("$pageview", { path_pattern: "/$workspace/context/terms" });
     expect(vi.mocked(posthog.capture)).toHaveBeenCalledWith("$pageview", {
-      path_pattern: "/$workspace/context/concepts",
+      path_pattern: "/$workspace/context/terms",
     });
   });
 

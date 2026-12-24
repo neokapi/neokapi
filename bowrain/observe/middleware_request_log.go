@@ -5,7 +5,9 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/labstack/echo/v5"
@@ -33,23 +35,23 @@ type RequestLogConfig struct {
 //	response: time, latency (a duration; nanoseconds in JSON), status, length
 //	id:       the X-Request-ID of the request, or of the response
 //
-// route is the matched route pattern (c.Path()); length is the number of body
-// bytes read from the request and written to the response. The record does not
-// carry the client's address.
+// route is the matched route pattern (c.Path()); length counts body bytes read
+// and written. The client's address is left out. So are the values an address
+// holds, which can be the words of a search or a code that signs a person in:
+// see queryNames, refererPath and hideCode.
 //
 // A handler error with no HTTP status is wrapped as a 500 *echo.HTTPError and
 // answered through the Echo error handler. A handler that already wrote a 4xx
 // or 5xx, as a permission gate writes its 403, keeps that status and is not
-// answered again. Either way the record shows the status the client received,
-// and the wrapped error goes up the chain. An HTTP error is returned unhandled
-// and logged with its own status.
+// answered again. The record shows the status the client received, and the
+// wrapped error is returned. An HTTP error keeps its own status.
 func RequestLogMiddleware(logger *slog.Logger, cfg RequestLogConfig) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {
 			req := c.Request()
 			start := time.Now()
-			path := req.URL.Path
-			query := req.URL.RawQuery
+			path, hidden := hideCode(req.URL.Path)
+			query := queryNames(req.URL.RawQuery)
 
 			// The route's parameters; none for a request no route or method
 			// matched (a 404 or 405).
@@ -58,6 +60,9 @@ func RequestLogMiddleware(logger *slog.Logger, cfg RequestLogConfig) echo.Middle
 				for _, p := range c.PathValues() {
 					if p.Name != "" {
 						params[p.Name] = p.Value
+						if hidden {
+							params[p.Name] = codePlaceholder
+						}
 					}
 				}
 			}
@@ -110,7 +115,7 @@ func RequestLogMiddleware(logger *slog.Logger, cfg RequestLogConfig) echo.Middle
 				slog.String("query", query),
 				slog.Any("params", params),
 				slog.String("route", c.Path()),
-				slog.String("referer", req.Referer()),
+				slog.String("referer", refererPath(req.Referer())),
 				slog.Int("length", body.n),
 			}
 			responseAttrs := []slog.Attr{
@@ -154,6 +159,82 @@ func RequestLogMiddleware(logger *slog.Logger, cfg RequestLogConfig) echo.Middle
 			return err
 		}
 	}
+}
+
+// maxQueryNames bounds the names one record lists.
+const maxQueryNames = 32
+
+// queryNames lists the names of the parameters in a raw query, joined by `&`,
+// each once and in the order they came. A part is written as `?` when it is not
+// a plain name with a value: it can be the rest of a value whose own `&` was
+// not encoded, and then it is text of the person's. The list ends in `...` when
+// there are more names than it holds.
+func queryNames(raw string) string {
+	var names []string
+	for part := range strings.SplitSeq(raw, "&") {
+		if part == "" {
+			continue
+		}
+		name, _, hasValue := strings.Cut(part, "=")
+		if !hasValue || !isPlainName(name) {
+			name = "?"
+		}
+		if slices.Contains(names, name) {
+			continue
+		}
+		if len(names) == maxQueryNames {
+			names = append(names, "...")
+			break
+		}
+		names = append(names, name)
+	}
+	return strings.Join(names, "&")
+}
+
+// isPlainName reports whether s reads as the name of a parameter: up to 40
+// ASCII letters, digits, and the marks a name is put together with.
+func isPlainName(s string) bool {
+	if s == "" || len(s) > 40 {
+		return false
+	}
+	for _, r := range s {
+		switch {
+		case 'a' <= r && r <= 'z', 'A' <= r && r <= 'Z', '0' <= r && r <= '9', strings.ContainsRune("_-.[]$", r):
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+// refererPath is the referer up to its path, with no user information, query or
+// fragment, and empty when it is not the address of a page.
+func refererPath(referer string) string {
+	u, err := url.Parse(referer)
+	if err != nil || u.Host == "" {
+		return ""
+	}
+	path, _ := hideCode(u.Path)
+	return u.Scheme + "://" + u.Host + path
+}
+
+// codePlaceholder stands in a record where an address holds a code.
+const codePlaceholder = "[code]"
+
+// codePaths are the paths a one-time code follows: the invitation to a
+// workspace, as a page of the web app and as the call that accepts it, and the
+// page that claims a project.
+var codePaths = []string{"/api/v1/join/", "/join/", "/claim/"}
+
+// hideCode puts codePlaceholder in the place of the code in path, and reports
+// whether it held one.
+func hideCode(path string) (string, bool) {
+	for _, before := range codePaths {
+		if code, ok := strings.CutPrefix(path, before); ok && code != "" {
+			return before + codePlaceholder, true
+		}
+	}
+	return path, false
 }
 
 // failureMessage is the record's message for a 4xx or 5xx: the error's text,

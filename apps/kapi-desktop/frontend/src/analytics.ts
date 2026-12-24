@@ -24,20 +24,11 @@ function doNotTrack(): boolean {
   return value === "1" || value === "yes";
 }
 
-// Default posthog-js properties that carry the webview URL — dropped from
-// every event; pageviews carry a static view id in `route` instead.
-const URL_PROPERTIES = [
-  "$current_url",
-  "$pathname",
-  "$host",
-  "$referrer",
-  "$referring_domain",
-  "$initial_current_url",
-  "$initial_pathname",
-  "$initial_host",
-  "$initial_referrer",
-  "$initial_referring_domain",
-];
+// A property posthog-js fills in from the webview: its title, and the addresses
+// of the page, the one before it, the first of the visit and the first ever.
+// They are dropped from every event; pageviews carry a static view id in
+// `route` instead.
+const TELLS_WHERE = /^title$|(url|pathname|host|referrer|referring_domain)$/;
 
 let initialized = false;
 
@@ -61,9 +52,17 @@ function initClient(machineID?: string): void {
     capture_pageleave: false,
     disable_session_recording: true,
     disable_surveys: true,
+    // Only this code decides what is captured, never a setting of the analytics
+    // project. A setting could otherwise turn on the capture of clicks or
+    // errors, with the text in them. The library keeps such a setting between
+    // runs, so what it could start without asking is refused by name too.
+    advanced_disable_flags: true,
+    disable_external_dependency_loading: true,
+    capture_heatmaps: false,
+    capture_exceptions: false,
     sanitize_properties: (properties) => {
-      for (const key of URL_PROPERTIES) {
-        if (key in properties) delete properties[key];
+      for (const key of Object.keys(properties)) {
+        if (TELLS_WHERE.test(key)) delete properties[key];
       }
       return properties;
     },

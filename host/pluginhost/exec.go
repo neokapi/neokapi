@@ -8,9 +8,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
+	"strings"
 
 	"github.com/neokapi/neokapi/core/plugin/manifest"
 )
@@ -56,8 +56,9 @@ func runSubprocess(ctx context.Context, p *Plugin, args []string) error {
 // stdout, instead of inheriting the parent's stdio. It is the plumbing behind
 // data-returning command contributions (e.g. the built-in `kapi status`
 // shelling `server-status --json` to merge a server section). The plugin's
-// stderr is discarded, a plumbing caller degrades gracefully rather than
-// leaking plugin diagnostics into a structured host output.
+// stderr is not shown: a plumbing caller degrades gracefully rather than
+// leaking plugin diagnostics into a structured host output. A failed run's
+// error carries the reason the plugin gave there.
 func (r *CommandRoute) CaptureStdout(ctx context.Context, args ...string) ([]byte, error) {
 	cmdArgs := append([]string{"command", r.Command.Name}, args...)
 	return execPlugin(ctx, r.Plugin, cmdArgs, true)
@@ -74,7 +75,7 @@ func (r *CommandRoute) CaptureStdout(ctx context.Context, args ...string) ([]byt
 // convergence run and then every event at once.
 //
 // onLine runs on the reading goroutine, so a slow handler backpressures the
-// child. The plugin's stderr is discarded, as CaptureStdout discards it.
+// child. The plugin's stderr is treated as CaptureStdout treats it.
 func (r *CommandRoute) StreamStdout(ctx context.Context, onLine func([]byte), args ...string) error {
 	cmdArgs := append([]string{"command", r.Command.Name}, args...)
 	return streamPlugin(ctx, r.Plugin, cmdArgs, onLine)
@@ -107,8 +108,9 @@ func pluginCommand(ctx context.Context, p *Plugin, args []string) (*exec.Cmd, er
 // pluginRunError maps a failed subprocess onto the error a caller should see.
 //
 // Every launch mode maps its failure here, so each one propagates the plugin's
-// own exit code rather than a generic error and exit 1.
-func pluginRunError(ctx context.Context, p *Plugin, err error) error {
+// own exit code rather than a generic error and exit 1. stderr is what the
+// plugin wrote there when the person has not seen it, and nil when they have.
+func pluginRunError(ctx context.Context, p *Plugin, err error, stderr []byte) error {
 	if err == nil {
 		return nil
 	}
@@ -125,14 +127,45 @@ func pluginRunError(ctx context.Context, p *Plugin, err error) error {
 	// exit code so cli.Run's ExitCode() emits the right code via the exitCoder
 	// interface, without bypassing App.Shutdown.
 	if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
+		if reason := stderrReason(stderr); reason != "" {
+			err = fmt.Errorf("%s (%w)", reason, err)
+		}
 		return withPluginExitCode(exitErr.ExitCode(), fmt.Errorf("plugin %q: %w", p.Name(), err))
 	}
 	return fmt.Errorf("plugin %q: %w", p.Name(), err)
 }
 
+// stderrTailMax bounds how much of a plugin's stderr a plumbing call keeps.
+const stderrTailMax = 8 << 10
+
+// stderrTail keeps the last stderrTailMax bytes written to it: a plugin says
+// why it failed at the end of its output.
+type stderrTail struct{ buf []byte }
+
+func (t *stderrTail) Write(p []byte) (int, error) {
+	t.buf = append(t.buf, p...)
+	if over := len(t.buf) - stderrTailMax; over > 0 {
+		t.buf = append(t.buf[:0], t.buf[over:]...)
+	}
+	return len(p), nil
+}
+
+// stderrReason is the reason a failed plugin gave on stderr, on one line: what
+// follows its last "Error: ", or else its last line. It is empty when the
+// plugin wrote nothing.
+func stderrReason(stderr []byte) string {
+	text := "\n" + strings.TrimSpace(string(stderr))
+	if i := strings.LastIndex(text, "\nError: "); i >= 0 {
+		text = text[i+len("\nError: "):]
+	} else {
+		text = text[strings.LastIndex(text, "\n"):]
+	}
+	return strings.Join(strings.Fields(text), " ")
+}
+
 // execPlugin runs a plugin subprocess to completion. When capture is false the
 // child inherits the host's stdio; when true its stdout is buffered and
-// returned (stdin closed, stderr discarded).
+// returned (stdin closed, stderr kept for the error of a failed run).
 func execPlugin(ctx context.Context, p *Plugin, args []string, capture bool) ([]byte, error) {
 	cmd, err := pluginCommand(ctx, p, args)
 	if err != nil {
@@ -140,10 +173,11 @@ func execPlugin(ctx context.Context, p *Plugin, args []string, capture bool) ([]
 	}
 
 	var out bytes.Buffer
+	var diag stderrTail
 	if capture {
 		cmd.Stdin = nil
 		cmd.Stdout = &out
-		cmd.Stderr = io.Discard
+		cmd.Stderr = &diag
 	} else {
 		cmd.Stdin = os.Stdin
 		cmd.Stdout = os.Stdout
@@ -151,7 +185,7 @@ func execPlugin(ctx context.Context, p *Plugin, args []string, capture bool) ([]
 	}
 
 	if err := cmd.Run(); err != nil {
-		if ctxErr := pluginRunError(ctx, p, err); ctxErr != nil {
+		if ctxErr := pluginRunError(ctx, p, err, diag.buf); ctxErr != nil {
 			// A cancelled run has no output worth returning; a failed one may.
 			if ctx != nil && ctx.Err() != nil {
 				return nil, ctxErr
@@ -163,22 +197,24 @@ func execPlugin(ctx context.Context, p *Plugin, args []string, capture bool) ([]
 }
 
 // streamPlugin runs a plugin subprocess and hands each stdout line to onLine as
-// it arrives. stdin is closed and stderr discarded, matching the capturing mode:
-// a plumbing caller reads a structured document, not a terminal rendering.
+// it arrives. stdin is closed and stderr kept for the error of a failed run,
+// matching the capturing mode: a plumbing caller reads a structured document,
+// not a terminal rendering.
 func streamPlugin(ctx context.Context, p *Plugin, args []string, onLine func([]byte)) error {
 	cmd, err := pluginCommand(ctx, p, args)
 	if err != nil {
 		return err
 	}
+	var diag stderrTail
 	cmd.Stdin = nil
-	cmd.Stderr = io.Discard
+	cmd.Stderr = &diag
 
 	pipe, err := cmd.StdoutPipe()
 	if err != nil {
 		return fmt.Errorf("plugin %q: open stdout: %w", p.Name(), err)
 	}
 	if err := cmd.Start(); err != nil {
-		return pluginRunError(ctx, p, err)
+		return pluginRunError(ctx, p, err, nil)
 	}
 
 	// bufio.Reader.ReadBytes rather than a Scanner: a run's closing result
@@ -197,7 +233,8 @@ func streamPlugin(ctx context.Context, p *Plugin, args []string, onLine func([]b
 	}
 
 	// Wait closes the pipe, so it must follow the read loop to its end.
-	return pluginRunError(ctx, p, cmd.Wait())
+	err = cmd.Wait()
+	return pluginRunError(ctx, p, err, diag.buf)
 }
 
 // pluginExitError carries the exit code from a plugin subprocess so that

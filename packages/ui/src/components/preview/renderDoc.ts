@@ -59,8 +59,27 @@ export interface RenderLine {
   targetCodes?: Record<string, InlineCode[]>;
   /** The block's source locale, so the renderer can set `dir`/`lang` on it. */
   sourceLocale?: string;
-  /** Render role, used for typography (heading vs body vs bullet vs key vs code). */
-  role?: "heading" | "title" | "body" | "bullet" | "key" | "code";
+  /**
+   * Render role, used for typography. The last five are roles a host states on
+   * a line it built itself, such as a string of an interface component; the
+   * tree extraction below produces the others.
+   */
+  role?:
+    | "heading"
+    | "title"
+    | "body"
+    | "bullet"
+    | "key"
+    | "code"
+    | "caption"
+    | "cell"
+    | "button"
+    | "label"
+    | "link";
+  /** A heading's level, 1 to 6. Set, the heading is announced as one. */
+  level?: number;
+  /** Where the line sits in a table, when it is in one and its place is known. */
+  cell?: RenderCellPlace;
   /**
    * The block's whitespace is significant (code blocks, `<pre>`, preformatted
    * cells): render with `white-space: pre-wrap` rather than collapsing runs of
@@ -81,6 +100,22 @@ export interface RenderLine {
   targetRuns?: Record<string, Run[]>;
   /** Block-level annotations (notes, alt-translations, …). */
   annotations?: AnnotationView[];
+}
+
+/**
+ * A place in a table of a document. Rows and columns count from 1, and count
+ * the whole table when only a part of it is here.
+ */
+export interface RenderCellPlace {
+  /** Tells one table from the next where two follow each other. */
+  table?: string;
+  row: number;
+  column: number;
+  /** The cell names its row or its column. */
+  header?: boolean;
+  /** How many rows and columns the cell covers, 1 when omitted. */
+  rowSpan?: number;
+  columnSpan?: number;
 }
 
 export interface RenderSlide {
@@ -369,9 +404,8 @@ function lineFromBlock(node: ContentNode, role?: RenderLine["role"]): RenderLine
   const targets = targetTexts(node);
   const codes = runsCodes(node.source);
   const tCodes = targetCodes(node);
-  // Code wins over the caller's positional role: a fenced block is code
-  // wherever it appears, including as the first paragraph of a document (which
-  // `docRole` would otherwise typeset as the title).
+  // Code wins over the caller's role: a fenced block is code wherever it
+  // appears, including as the first line of a slide.
   const resolvedRole = isCodeBlock(node) ? "code" : role;
   const codeLanguage = node.properties?.[CODE_LANGUAGE_PROP];
   return {
@@ -481,7 +515,14 @@ function collectLocales(tree: ContentTree): string[] {
   return order;
 }
 
-/** Parse a spreadsheet cell ref ("A1", "AB12") into zero-based (col,row). */
+/** The columns and rows a worksheet has. Its last cell is XFD1048576. */
+const SHEET_COLUMNS = 16_384;
+const SHEET_ROWS = 1_048_576;
+
+/**
+ * Parse a spreadsheet cell ref ("A1", "AB12") into zero-based (col,row). A ref
+ * outside the worksheet names no cell.
+ */
 export function parseCellRef(ref: string): { col: number; row: number } | null {
   const m = /^([A-Za-z]+)(\d+)$/.exec(ref.trim());
   if (!m) return null;
@@ -491,7 +532,7 @@ export function parseCellRef(ref: string): { col: number; row: number } | null {
     col = col * 26 + (ch.charCodeAt(0) - 64); // 'A' → 1
   }
   const row = parseInt(m[2], 10);
-  if (col < 1 || row < 1) return null;
+  if (col < 1 || row < 1 || col > SHEET_COLUMNS || row > SHEET_ROWS) return null;
   return { col: col - 1, row: row - 1 };
 }
 
@@ -514,12 +555,20 @@ function byTrailingNumber(a: string, b: string): number {
   return na - nb;
 }
 
-/** Map a block's type to a render role (markdown/docx/html fallback). */
-function docRole(b: ContentNode, index: number): RenderLine["role"] {
+/**
+ * The render role of a block, from what the format recorded about it: the
+ * semantic role on its structure, else the type its reader gave it. A block
+ * neither one calls a heading reads as a paragraph wherever it stands. The
+ * first block of a document is often a paragraph, and the whole of a short
+ * one.
+ */
+function docRole(b: ContentNode): RenderLine["role"] {
+  const role = (b.structure?.role ?? "").toLowerCase();
+  if (role === "title" || role === "heading" || role === "field-heading") return "heading";
+  if (role === "list-item") return "bullet";
   const t = (b.type ?? "").toLowerCase();
-  if (t === "heading" || /^h[1-6]$/.test(t)) return "heading";
+  if (t === "title" || t === "heading" || /^h[1-6]$/.test(t)) return "heading";
   if (t.includes("list") || t.includes("bullet")) return "bullet";
-  if (t === "paragraph" && index === 0) return "heading";
   return "body";
 }
 
@@ -572,21 +621,37 @@ function sharedStringsByIndex(tree: ContentTree): Map<string, ContentNode> {
   return map;
 }
 
+/**
+ * Where each cell of a worksheet stands. A cell without a place of its own, or
+ * with a place an earlier cell has, goes under the last row, so that no cell
+ * hides another.
+ */
+function cellPlaces(blocks: readonly ContentNode[]): { col: number; row: number }[] {
+  const taken = new Set<number>();
+  let rows = 0;
+  const places = blocks.map((b) => {
+    const at = parseCellRef(b.properties?.cell ?? "");
+    const key = at && at.row * SHEET_COLUMNS + at.col;
+    if (at === null || key === null || taken.has(key)) return null;
+    taken.add(key);
+    rows = Math.max(rows, at.row + 1);
+    return at;
+  });
+  return places.map((at) => at ?? { col: 0, row: rows++ });
+}
+
 function extractSheets(tree: ContentTree): RenderSheet[] {
   const byLayer = blocksForLayer(tree, (n) => WORKSHEET_RE.test(n));
   const shared = sharedStringsByIndex(tree);
   const names = [...byLayer.keys()].sort(byTrailingNumber);
   return names.map((name) => {
     const blocks = byLayer.get(name) ?? [];
+    const places = cellPlaces(blocks);
     const cells: RenderCell[] = [];
     let maxCol = 0;
     let maxRow = 0;
-    let fallbackRow = 0;
-    for (const b of blocks) {
-      const ref = b.properties?.cell ?? "";
-      const pos = ref ? parseCellRef(ref) : null;
-      const col = pos ? pos.col : 0;
-      const row = pos ? pos.row : fallbackRow++;
+    for (const [i, b] of blocks.entries()) {
+      const { col, row } = places[i];
       // A shared-string cell anchor carries only the resolved source text; the
       // translatable block (with targets, overlays and rich-text runs) lives in
       // sharedStrings.xml. Render from that block when the cell references one,
@@ -599,7 +664,7 @@ function extractSheets(tree: ContentTree): RenderSheet[] {
         id: b.id,
         col,
         row,
-        ref: ref || colLabel(col) + (row + 1),
+        ref: b.properties?.cell || colLabel(col) + (row + 1),
       });
       maxCol = Math.max(maxCol, col);
       maxRow = Math.max(maxRow, row);
@@ -634,7 +699,7 @@ function extractDocParagraphs(tree: ContentTree): RenderLine[] {
   const byLayer = blocksForLayer(tree, (n) => DOCX_BODY_RE.test(n));
   const name = [...byLayer.keys()][0];
   const blocks = name ? (byLayer.get(name) ?? []) : [];
-  return blocks.map((b, i) => lineFromBlock(b, docRole(b, i)));
+  return blocks.map((b) => lineFromBlock(b, docRole(b)));
 }
 
 const PAGE_LAYER_RE = /\bpage\s*\d+\b/i;
@@ -658,7 +723,7 @@ function extractPages(tree: ContentTree): RenderPage[] {
     const keys = [...byPageProp.keys()].sort((a, b) => Number(a) - Number(b));
     return keys.map((k) => ({
       name: `Page ${k}`,
-      lines: (byPageProp.get(k) ?? []).map((b, i) => lineFromBlock(b, docRole(b, i))),
+      lines: (byPageProp.get(k) ?? []).map((b) => lineFromBlock(b, docRole(b))),
     }));
   }
   const byLayer = blocksForLayer(tree, (n) => PAGE_LAYER_RE.test(n));
@@ -666,7 +731,7 @@ function extractPages(tree: ContentTree): RenderPage[] {
   const names = [...byLayer.keys()].sort(byTrailingNumber);
   return names.map((name) => ({
     name: PAGE_LAYER_RE.exec(name)?.[0] ?? name,
-    lines: (byLayer.get(name) ?? []).map((b, i) => lineFromBlock(b, docRole(b, i))),
+    lines: (byLayer.get(name) ?? []).map((b) => lineFromBlock(b, docRole(b))),
   }));
 }
 
@@ -681,7 +746,7 @@ function extractSections(tree: ContentTree): RenderSection[] {
         sections.push(sec);
         walk(n.children, depth + 1, sec);
       } else if (n.kind === "block") {
-        owner?.lines.push(lineFromBlock(n, docRole(n, owner.lines.length)));
+        owner?.lines.push(lineFromBlock(n, docRole(n)));
       }
     }
   };
@@ -787,7 +852,7 @@ export function treeToRenderDoc(
   const blocks = allBlocks(tree);
 
   if (readsAsDocument(format)) {
-    const paragraphs = blocks.map((b, i) => lineFromBlock(b, docRole(b, i)));
+    const paragraphs = blocks.map((b) => lineFromBlock(b, docRole(b)));
     return withSource({ kind: "doc", format, locales, paragraphs });
   }
 

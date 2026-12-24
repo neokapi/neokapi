@@ -114,6 +114,7 @@ type Task struct {
 type TaskQuery struct {
 	WorkspaceID string
 	ProjectID   string
+	ProjectIDs  []string // if non-nil, only tasks of these projects; "" stands for the tasks of no project
 	AssigneeID  string
 	Status      string     // empty = all; use Statuses for multi-status filter
 	Statuses    []string   // if set, matches any of these statuses (overrides Status)
@@ -220,6 +221,9 @@ func taskWhere(q TaskQuery) (clause string, args []any) {
 	if q.ProjectID != "" {
 		where = append(where, "project_id = "+next())
 		args = append(args, q.ProjectID)
+	}
+	if q.ProjectIDs != nil {
+		where = append(where, projectSetClause(q.ProjectIDs, next, &args))
 	}
 	if q.AssigneeID != "" {
 		where = append(where, "assignee_id = "+next())

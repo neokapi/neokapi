@@ -16,6 +16,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/venue"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -186,8 +187,9 @@ type extractionRun struct {
 	queue    *recordingReviewQueue
 }
 
-// runExtraction drives one extraction job against the fake model.
-func runExtraction(t *testing.T, blocks int) extractionRun {
+// runExtraction drives one extraction job against the fake model. marks are
+// recorded on every stored block first.
+func runExtraction(t *testing.T, blocks int, marks ...model.Overlay) extractionRun {
 	t.Helper()
 	ctx := context.Background()
 	cs, projectID := newExtractionFixture(t, blocks)
@@ -214,6 +216,14 @@ func runExtraction(t *testing.T, blocks int) extractionRun {
 	ids := make([]string, 0, len(stored))
 	for _, sb := range stored {
 		ids = append(ids, sb.Block.ID)
+		if len(marks) == 0 {
+			continue
+		}
+		_, err := cs.UpdateBlock(ctx, projectID, "main", sb.Block.ID, func(held *venue.StoredBlock) error {
+			held.Block.Overlays = append(held.Block.Overlays, marks...)
+			return nil
+		})
+		require.NoError(t, err)
 	}
 
 	require.NoError(t, processExtractionJob(ctx, deps, store.job.ID))
@@ -277,4 +287,27 @@ func TestExtractionWorker_CreatesOneReviewItemPerEntity(t *testing.T) {
 	assert.Len(t, run.queue.typed("entity_review"), 60)
 	assert.Empty(t, run.queue.typed("term_candidate"))
 	assert.Len(t, run.queue.items, 60, "the queue holds the entity reviews alone")
+}
+
+// A name a person marked stays as they marked it when the model reports the
+// same words, and nobody is asked to review it.
+func TestExtractionWorker_LeavesTheNamesPeopleMarked(t *testing.T) {
+	marked := model.EntityAnnotation{Text: "Acme", Type: model.EntityProduct, Source: model.ExtractionSourceManual}
+	run := runExtraction(t, 1, model.Overlay{Type: model.OverlayEntity, Spans: []model.Span{{
+		ID:    "entity:0",
+		Range: model.SpanAnchor(model.RunPos{}, model.RunPos{Offset: 4}),
+		Value: &marked,
+	}}})
+
+	stored, err := run.content.GetBlocks(t.Context(), bstore.BlockQuery{
+		ProjectID: run.projectID, Stream: "main", ItemName: "en.json",
+	})
+	require.NoError(t, err)
+	require.Len(t, stored, 1)
+	names := stored[0].Block.OverlayOf(model.OverlayEntity)
+	require.NotNil(t, names)
+	require.Len(t, names.Spans, 1)
+	assert.Equal(t, &marked, names.Spans[0].Value)
+	assert.NotNil(t, stored[0].Block.OverlayOf(model.OverlayTermCandidate), "the model's own finding is stored")
+	assert.Empty(t, run.queue.items)
 }

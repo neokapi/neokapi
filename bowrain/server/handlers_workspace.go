@@ -296,6 +296,24 @@ func (s *Server) HandleDeleteWorkspace(c *echo.Context) error {
 	return c.NoContent(http.StatusNoContent)
 }
 
+// memberUser names the person behind a membership. It carries no email address,
+// because every reader of the workspace may list its members. Name is always
+// sent, and is empty for an account with no name to show.
+type memberUser struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+func (s *Server) memberUser(ctx context.Context, userID string) memberUser {
+	return memberUser{ID: userID, Name: s.personName(ctx, userID)}
+}
+
+// workspaceMember is a membership with the name of the person who holds it.
+type workspaceMember struct {
+	*platauth.Membership
+	User memberUser `json:"user"`
+}
+
 func (s *Server) HandleListMembers(c *echo.Context) error {
 	if err := s.requireWorkspacePermission(c, platauth.PermViewContent); err != nil {
 		return err
@@ -311,7 +329,11 @@ func (s *Server) HandleListMembers(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, err)
 	}
-	return c.JSON(http.StatusOK, members)
+	named := make([]workspaceMember, 0, len(members))
+	for _, m := range members {
+		named = append(named, workspaceMember{Membership: m, User: s.memberUser(c.Request().Context(), m.UserID)})
+	}
+	return c.JSON(http.StatusOK, named)
 }
 
 func (s *Server) HandleAddMember(c *echo.Context) error {
@@ -448,8 +470,9 @@ func (s *Server) HandleRemoveMember(c *echo.Context) error {
 // and an empty items[]. The dashboard cards and stats bar render from the
 // aggregates, so the list never ships every file row of every project.
 // `?view=full` returns the embedded per-item array (block and word counts
-// per file) for callers that need it. A request with an API token lists only
-// the projects its scopes reach.
+// per file) for callers that need it. The list names the projects whose content
+// the caller may view, as their role, their project memberships and an API
+// token's scopes allow.
 func (s *Server) HandleListWorkspaceProjects(c *echo.Context) error {
 	if s.Services == nil {
 		return apiErr(c, http.StatusServiceUnavailable, "store not configured")
@@ -457,16 +480,16 @@ func (s *Server) HandleListWorkspaceProjects(c *echo.Context) error {
 	workspaceID, _ := c.Get("workspace_id").(string)
 	fullView := c.QueryParam("view") == "full"
 	ctx := c.Request().Context()
-	projects, err := s.Services.Project.ListWorkspaceProjects(ctx, workspaceID)
+	listed, err := s.Services.Project.ListWorkspaceProjects(ctx, workspaceID)
 	if err != nil {
 		return serverErr(c, err)
 	}
-	result := make([]*ProjectInfoResponse, 0)
-	scopes, _ := c.Get("api_token_scopes").(string)
+	projects, err := s.projectsInView(c, listed)
+	if err != nil {
+		return err
+	}
+	result := make([]*ProjectInfoResponse, 0, len(projects))
 	for _, p := range projects {
-		if scopes != "" && !scopesReach(scopes, p.ID) {
-			continue
-		}
 		info := projectToInfoResponse(p)
 		if s.ContentStore != nil {
 			stream := streamParamWithProject(c, p)
@@ -490,13 +513,6 @@ func (s *Server) HandleListWorkspaceProjects(c *echo.Context) error {
 		result = append(result, info)
 	}
 	return c.JSON(http.StatusOK, result)
-}
-
-// scopesReach reports whether a token's scopes grant anything on a project.
-// Scopes that do not parse reach nothing.
-func scopesReach(scopes, projectID string) bool {
-	at, err := platauth.ParseScopesAt(scopes, projectID)
-	return err == nil && (at.IsFullAccess || at.Permissions != 0)
 }
 
 // ProjectRequest is the request body for creating a project in a workspace.

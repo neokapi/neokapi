@@ -179,14 +179,10 @@ func TestCrossTenantJobIDOR(t *testing.T) {
 }
 
 // TestWorkspaceSiblingIDRoutesNotGuarded is the regression guard for the
-// cross-tenant IDOR fix over-applying. ProjectAccessMiddleware runs for EVERY
+// cross-tenant guard over-applying. ProjectAccessMiddleware runs for EVERY
 // route under /:ws, including sibling routes whose :id is a NON-project resource
-// (/:ws/jobs/:id, /:ws/voice-profiles/:id, ...). For those GetProject returns
-// sql.ErrNoRows, which the guard must treat as "not a project route" and fall
-// through: NOT as a cross-tenant hit. The earlier (buggy) guard 404'd every
-// such request (and emitted a spurious cross_workspace_project audit), silently
-// breaking a broad swath of the authenticated workspace API. These cases fail
-// (404) against that bug and pass (200) with the fix.
+// (/:ws/jobs/:id, /:ws/voice-profiles/:id, ...). Those name no project
+// (projectInPath), so the guard has nothing to refuse there.
 func TestWorkspaceSiblingIDRoutesNotGuarded(t *testing.T) {
 	s, ownerToken := newTestServer(t) // test-user owns "test-ws" (slug "test")
 	ctx := t.Context()
@@ -196,7 +192,7 @@ func TestWorkspaceSiblingIDRoutesNotGuarded(t *testing.T) {
 		job := &jobs.TranslationJob{
 			ID:            "job-sibling-1",
 			WorkspaceSlug: "test",
-			ProjectID:     "some-proj",
+			ProjectID:     mustCreateProject(t, s, "Guide", "test-ws").ID,
 			ItemName:      "en.json",
 			TargetLocale:  "fr",
 			Status:        jobs.StatusQueued,

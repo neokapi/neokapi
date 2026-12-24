@@ -339,7 +339,14 @@ run, from the checks panel under the menu-bar filter, does not replace it.
 The Overview starts a run itself the first time it opens a tab that has none
 in this session, and **Run on everything** runs it again. The findings count
 opens the checks panel on that run (`LastProjectChecks`). So the count and the
-panel match until the person runs the panel's own checks.
+panel match until a run under a filter that leaves out files or languages.
+
+The panel lists the findings by file and shows the selected one as a
+[passage](/contribute/architecture/surfaces/passages): the text around it in its
+document, with the marks a check records. A finding carries its address and the
+revision of the text the check read. When the text has changed since, or is gone,
+the panel says so. A finding on a comment in code has no place in a document's
+text, so the panel quotes the comment and names its lines.
 
 ### Content and the point map {#content-and-the-point-map}
 
@@ -571,9 +578,16 @@ Before the actions, a line states the effect of keeping the selected option:
 the blocks a check would then report, and where the rule applies ("If you keep
 "KapiMart": no block uses the other 2 forms. Applies to Website."). For a form
 typed under **Other…**, `RulesDecideConsequence` counts the effect over the
-blocks the last read counted. Below the actions, **Seen in** quotes the
-sentence where the suggestion was seen, shows the file (which opens Ask
-there), and shows who filed it.
+blocks the last read counted.
+
+Below the actions, the page shows the content the answer is about, each place as
+a [passage](passages.md) of its document with the words marked. **What becomes a
+finding** steps through the blocks a check would report once the selected option
+is kept. An option that turns nothing into a finding shows **Where it was seen**:
+the sentence that led to the suggestion. **Open the document** opens the Reader
+at the block, and **Back to Decide** returns to the same question. When the place
+of a suggestion is not known, the page shows the text that was quoted, the name
+of the file and the reason. The last line names who filed the suggestion.
 
 **Keep** (`k`), **Not a rule** (`n`) and **Later** (`l`) answer the question.
 The option numbers select an option. `DecideRule(tabID, id, answer, form)`

@@ -1,4 +1,6 @@
 import React, { useEffect, useRef } from "react";
+import StorageNotice from "@neokapi/kapi-playground/StorageNotice";
+import { usePluginManager } from "@neokapi/kapi-playground/plugins";
 import RunGate from "./RunGate";
 import type { RunGate as RunGateState } from "./useRunGate";
 
@@ -8,7 +10,8 @@ import type { RunGate as RunGateState } from "./useRunGate";
 // as the last child of a `position: relative` container. Until the engine is
 // ready the overlay veils the body with the shared RunGate (idle → booting →
 // error) over a translucent, blurred backdrop, so the idle body reads as a
-// dimmed static preview; once ready it renders nothing. Because the body is
+// dimmed static preview; once ready it renders nothing, or one line under the
+// body when the reader's workspace did not open. Because the body is
 // laid out behind the overlay the whole time — idle, booting, and ready —
 // revealing it is a pure dissolve with NO layout shift (the page below never
 // jumps).
@@ -42,6 +45,7 @@ export default function GateOverlay({
   engine,
 }: GateOverlayProps): React.ReactElement | null {
   const overlayRef = useRef<HTMLDivElement>(null);
+  const { storage } = usePluginManager().state.engine;
   useEffect(() => {
     const overlay = overlayRef.current;
     const parent = overlay?.parentElement;
@@ -66,7 +70,9 @@ export default function GateOverlay({
       }
     };
   }, [gate.ready]);
-  if (gate.ready) return null;
+  if (gate.ready) {
+    return <StorageNotice storage={storage} className="m-0 text-xs text-muted-foreground" />;
+  }
   return (
     // A translucent veil rather than an opaque sheet: the lab's idle body shows
     // through, dimmed — a static preview of what Run will bring to life. The

@@ -14,6 +14,7 @@ import (
 	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/format"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/passage"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/host"
@@ -52,6 +53,14 @@ type DesktopFinding struct {
 	// (check.Fix). The panel sends it to Apply as it is. Empty when the finding
 	// has no fix: no replacement, a translation's finding, or a comment.
 	Fix string `json:"fix,omitempty"`
+	// Place is where the finding sits, as the JSON of a passage address: the
+	// document, the block, the translation it is on, and the words it is about
+	// when it names some. The panel sends it to Passage as it is. Empty for a
+	// finding on no block, and for one on a comment.
+	Place string `json:"place,omitempty"`
+	// Rev is the revision of the text at Place as the check read it, so a
+	// surface can say when the text has changed since.
+	Rev string `json:"rev,omitempty"`
 	// Rule names what fired, so a finding can be traced to the decision that
 	// produced it rather than only to the text it objects to.
 	Rule string `json:"rule,omitempty"`
@@ -302,6 +311,7 @@ func desktopFinding(d check.Diagnostic, blocks []*model.Block, field, locale, co
 		if field == "target" {
 			f.TargetRuns = b.TargetRuns(model.LocaleID(locale))
 		}
+		f.Place, f.Rev = findingPlace(d, b, field, model.LocaleID(locale), doc)
 	} else {
 		f.BlockID = d.Location.Block
 	}
@@ -313,6 +323,30 @@ func desktopFinding(d check.Diagnostic, blocks []*model.Block, field, locale, co
 		}
 	}
 	return f
+}
+
+// findingPlace is the address of a finding on b, as JSON, and the revision of
+// the text there. locale is the language of the side the finding is on. A
+// finding on a translation is about the whole of it: the words its anchor
+// covers are the source's (check.TranslationMarks).
+func findingPlace(d check.Diagnostic, b *model.Block, field string, locale model.LocaleID, doc string) (place, rev string) {
+	if doc == "" {
+		return "", ""
+	}
+	at := change.Ref{Doc: doc, Block: change.BlockKey(b)}
+	addr := passage.Address{Ref: at}
+	if field == "target" {
+		addr.Edition = model.Variant(locale)
+		rev = model.EditionRevision(b, addr.Edition)
+	} else {
+		addr = check.PassageAddress(at, b.SourceRuns(), d)
+		rev = check.SourceRevision(b, locale)
+	}
+	raw, err := encodeChange(addr)
+	if err != nil {
+		return "", ""
+	}
+	return raw, rev
 }
 
 // blockByKey finds the block a finding names by its key (convergence.BlockKey),

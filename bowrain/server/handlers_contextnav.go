@@ -39,12 +39,17 @@ func (s *Server) registerContextNavRoutes(g *echo.Group) {
 // stream holds a governance document and the project's context holds an
 // operation log, the decision context reconstructs from them.
 func (s *Server) navSources(c *echo.Context) (contextnav.Sources, error) {
-	src, err := s.navReadSources(c)
+	return s.navSourcesOf(c, c.Param("id"))
+}
+
+// navSourcesOf is navSources for a project the route does not name.
+func (s *Server) navSourcesOf(c *echo.Context, projectID string) (contextnav.Sources, error) {
+	src, err := s.navReadSources(c, projectID)
 	if err != nil {
 		return src, err
 	}
 	ctx := c.Request().Context()
-	pc, err := s.navProjectContext(ctx, c.Param("id"), src.Scope.Stream)
+	pc, err := s.navProjectContext(ctx, projectID, src.Scope.Stream)
 	if err != nil {
 		return src, err
 	}
@@ -56,26 +61,26 @@ func (s *Server) navSources(c *echo.Context) (contextnav.Sources, error) {
 
 // navReadSources is navSources without the decision context's history,
 // which reads the project's operation log: the map reads none of it.
-func (s *Server) navReadSources(c *echo.Context) (contextnav.Sources, error) {
+func (s *Server) navReadSources(c *echo.Context, projectID string) (contextnav.Sources, error) {
 	wsID, _ := c.Get("workspace_id").(string)
 	var g contextgraph.EdgeReader
 	if s.GraphStore != nil {
 		g = s.GraphStore
 	}
 	ctx := c.Request().Context()
-	src, err := platgraph.NavSources(ctx, s.ContentStore, g, wsID, c.Param("id"), c.QueryParam("stream"))
+	src, err := platgraph.NavSources(ctx, s.ContentStore, g, wsID, projectID, c.QueryParam("stream"))
 	if err != nil {
 		return src, err
 	}
 	if s.wsStores != nil {
 		// The terms the graph's term uses are computed from, as the project
 		// reads them.
-		if tb, terr := s.wsStores.getProjectTerms(ctx, c.Param("ws"), c.Param("id")); terr == nil && tb != nil {
+		if tb, terr := s.wsStores.getProjectTerms(ctx, c.Param("ws"), projectID); terr == nil && tb != nil {
 			src.Terms = tb
 		}
 		if tm, merr := s.wsStores.getMemory(ctx, wsID); merr == nil {
 			if vr, ok := tm.(memory.VersionReader); ok {
-				src.Versions = platgraph.ProjectVersions{Reader: vr, ProjectID: c.Param("id")}
+				src.Versions = platgraph.ProjectVersions{Reader: vr, ProjectID: projectID}
 			}
 		}
 	}
@@ -207,7 +212,7 @@ func (s *Server) HandleContextMap(c *echo.Context) error {
 		}
 		req.Where = append(req.Where, f)
 	}
-	src, err := s.navReadSources(c)
+	src, err := s.navReadSources(c, c.Param("id"))
 	if err != nil {
 		return serverErr(c, err)
 	}

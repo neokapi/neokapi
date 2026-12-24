@@ -30,10 +30,10 @@ export function ContextProfileDetailRoute() {
   return (
     <ProfileDetailView
       slug={profileSlug}
-      onBack={() => go("/$workspace/context/profiles")}
+      onBack={() => go("/$workspace/context/voice/applies")}
       onOpenVoice={(profileId) => go("/$workspace/context/voice/$profileId", { profileId })}
-      onOpenTerms={() => go("/$workspace/context/concepts")}
-      onOpenChanges={() => go("/$workspace/context/changes")}
+      onOpenTerms={() => go("/$workspace/context/terms")}
+      onOpenChanges={() => go("/$workspace/review/changes")}
       onScanVoice={contextScanAvailable ? () => go("/$workspace/context/scan") : undefined}
     />
   );

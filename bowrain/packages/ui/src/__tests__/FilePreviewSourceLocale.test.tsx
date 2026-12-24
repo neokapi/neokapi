@@ -69,7 +69,6 @@ describe("ProjectView → FilePreview → DocumentPreview — sourceLocale", () 
       wrap(
         <ProjectView
           project={project}
-          onBack={vi.fn()}
           onOpenFile={vi.fn()}
           onUploadFiles={vi.fn()}
           onRemoveFile={vi.fn()}
@@ -112,7 +111,6 @@ describe("CollectionItemsView → FilePreview → DocumentPreview — sourceLoca
           title="All items"
           itemStats={itemStats}
           localeStats={localeStats}
-          onBack={vi.fn()}
           preview={{
             projectId: "proj-1",
             itemName: "docs/releasing.md",
@@ -136,7 +134,6 @@ describe("CollectionItemsView → FilePreview → DocumentPreview — sourceLoca
           title="All items"
           itemStats={itemStats}
           localeStats={localeStats}
-          onBack={vi.fn()}
           preview={{
             projectId: "proj-1",
             itemName: "docs/releasing.md",

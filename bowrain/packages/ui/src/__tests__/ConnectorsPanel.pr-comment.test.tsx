@@ -20,7 +20,9 @@ function renderPanel(connectors: ConnectorInfo[]) {
       <ApiProvider adapter={adapter}>{children}</ApiProvider>
     </QueryClientProvider>
   );
-  render(<ConnectorsPanel workspaceSlug="acme" projectId="p1" />, { wrapper });
+  render(<ConnectorsPanel title="Docs site · Connections" workspaceSlug="acme" projectId="p1" />, {
+    wrapper,
+  });
 }
 
 describe("ConnectorsPanel pull request comment setting", () => {

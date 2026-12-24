@@ -45,16 +45,13 @@ const (
 	HookPostPush = schema.HookPostPush
 	HookPrePull  = schema.HookPrePull
 	HookPostPull = schema.HookPostPull
-	HookPreFlow  = schema.HookPreFlow
-	HookPostFlow = schema.HookPostFlow
 )
 
 // Automation action types.
 const (
-	ActionRunFlow       = schema.ActionRunFlow
-	ActionWaitTranslate = schema.ActionWaitTranslate
-	ActionPull          = schema.ActionPull
-	ActionPush          = schema.ActionPush
+	ActionRunFlow = schema.ActionRunFlow
+	ActionPull    = schema.ActionPull
+	ActionPush    = schema.ActionPush
 )
 
 // Stream constants.
@@ -106,6 +103,9 @@ func LoadRecipe(path string) (*Recipe, error) {
 	if err != nil {
 		return nil, fmt.Errorf("load recipe: %w", err)
 	}
+	if err := coreproj.CheckRetiredKeys(path, data); err != nil {
+		return nil, err
+	}
 	if err := checkRecipe(data, &r); err != nil {
 		return nil, fmt.Errorf("invalid recipe: %w", err)
 	}
@@ -116,8 +116,10 @@ func LoadRecipe(path string) (*Recipe, error) {
 }
 
 // ParseRecipe decodes a recipe from data, such as the recipe at an earlier
-// git commit, and checks it as LoadRecipe does. It is read from no file, so a
-// save of it is refused.
+// git commit, and checks it as LoadRecipe does, except that a key the framework
+// has since retired is passed over: a commit made before the key was renamed
+// still says what the recipe governed then. It is read from no file, so a save
+// of it is refused.
 func ParseRecipe(data []byte) (*Recipe, error) {
 	var r Recipe
 	if err := yaml.Unmarshal(data, &r); err != nil {
@@ -138,6 +140,9 @@ func ParseRecipe(data []byte) (*Recipe, error) {
 func EditRecipe(ctx context.Context, path string, edit func(*Recipe) error) (*Recipe, error) {
 	var r Recipe
 	err := coreproj.EditDocument(ctx, path, coreproj.LoadOptions{}, &r, func(data []byte) error {
+		if err := coreproj.CheckRetiredKeys(path, data); err != nil {
+			return err
+		}
 		if err := edit(&r); err != nil {
 			return err
 		}

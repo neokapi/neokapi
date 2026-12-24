@@ -1,8 +1,10 @@
 import { Badge, Button, Card, cn, When } from "@neokapi/ui-primitives";
+import { t } from "@neokapi/i18n-react/runtime";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { useApi } from "../context/ApiContext";
 import { useWorkspace } from "../context/WorkspaceContext";
 import { useAutomationRunEvents } from "../hooks/useAutomationRunEvents";
+import { ArrowLeft } from "./icons";
 import { ruleLabel } from "./ruleLabel";
 import type {
   AutomationRun,
@@ -51,23 +53,52 @@ function duration(startedAt: string, endedAt?: string): string {
   return `${Math.floor(secs / 60)}m ${secs % 60}s`;
 }
 
+function runStatusLabel(status: RunStatus): string {
+  const labels: Record<RunStatus, string> = {
+    pending: t("pending", "status of an automation run"),
+    running: t("running", "status of an automation run"),
+    completed: t("completed", "status of an automation run"),
+    failed: t("failed", "status of an automation run"),
+    partial: t("partial", "status of an automation run"),
+    cancelled: t("cancelled", "status of an automation run"),
+  };
+  return labels[status] ?? status;
+}
+
+/** The files a run covers. The event that started it names them, joined by commas. */
+function runFiles(run: AutomationRun): string[] {
+  const names = (run.trigger_data?.items ?? "").split(",").map((name) => name.trim());
+  return [...new Set(names.filter(Boolean))];
+}
+
+/** What one card of the run list says about its size: its steps, and how many files it covers. */
+function runSize(run: AutomationRun): string {
+  const steps = t("{done}/{count, plural, one {# step} other {# steps}}", {
+    done: run.done_count,
+    count: run.step_count,
+  });
+  const files = runFiles(run).length;
+  if (files === 0) return steps;
+  return `${steps} \u00B7 ${t("{count, plural, one {# file} other {# files}}", { count: files })}`;
+}
+
 function triggerLabel(triggerType: string): string {
   const labels: Record<string, string> = {
-    "connector.push.completed": "Content pushed",
-    "push.automations.completed": "Automations completed",
-    "source.review.completed": "Source review completed",
-    "project.updated": "Project updated",
+    "connector.push.completed": t("Content pushed"),
+    "push.automations.completed": t("Automations completed"),
+    "source.review.completed": t("Source review completed"),
+    "project.updated": t("Project updated"),
   };
   return labels[triggerType] || triggerType;
 }
 
 function actionLabel(actionType: string): string {
   const labels: Record<string, string> = {
-    auto_translate: "AI Translation",
-    auto_extract: "Entity Extraction",
-    create_review_tasks: "Create Review Tasks",
-    create_source_review: "Source Review",
-    notify: "Notification",
+    auto_translate: t("AI Translation"),
+    auto_extract: t("Entity Extraction"),
+    create_review_tasks: t("Create Review Tasks"),
+    create_source_review: t("Source Review"),
+    notify: t("Notification"),
   };
   return labels[actionType] || actionType;
 }
@@ -196,50 +227,72 @@ export function AutomationRunsPage({ projectId, live = false }: AutomationRunsPa
   }
 
   const selectedRun = shownRuns.find((r) => r.id === selectedRunId);
+  const files = selectedRun ? runFiles(selectedRun) : [];
 
   return (
-    <div className="flex gap-4 h-full min-h-0">
-      {/* Run list */}
-      <div className="w-[320px] shrink-0 overflow-y-auto space-y-2">
+    <div className="flex h-full min-h-0 gap-4">
+      {/* Run list. On a narrow screen the selected run takes its place. */}
+      <div
+        className={cn(
+          "w-full shrink-0 space-y-2 overflow-y-auto md:block md:w-[320px]",
+          selectedRun && "hidden",
+        )}
+      >
         <h3 className="text-sm font-semibold mb-2">Automation Runs</h3>
         {shownRuns.map((run) => (
           <Card
             key={run.id}
             className={cn(
-              "p-3 cursor-pointer transition-colors hover:bg-accent/50",
+              "overflow-hidden p-0 transition-colors hover:bg-accent/50",
               selectedRunId === run.id && "ring-1 ring-primary bg-accent/30",
             )}
-            onClick={() => {
-              setSelectedRunId(run.id);
-              setPolledSteps([]);
-              setSelectedStepId(null);
-              setLogs([]);
-            }}
           >
-            <div className="flex items-center justify-between mb-1">
-              <Badge className={cn("text-[10px]", runStatusColor[run.status])}>{run.status}</Badge>
-              <span className="text-[10px] text-muted-foreground">
-                <When iso={run.started_at} relative />
+            <button
+              type="button"
+              aria-pressed={selectedRunId === run.id}
+              className="block w-full cursor-pointer p-3 text-left"
+              onClick={() => {
+                setSelectedRunId(run.id);
+                setPolledSteps([]);
+                setSelectedStepId(null);
+                setLogs([]);
+              }}
+            >
+              <span className="mb-1 flex items-center justify-between">
+                <Badge className={cn("text-[10px]", runStatusColor[run.status])}>
+                  {runStatusLabel(run.status)}
+                </Badge>
+                <span className="text-[10px] text-muted-foreground">
+                  <When iso={run.started_at} relative />
+                </span>
               </span>
-            </div>
-            <p className="text-xs font-medium truncate">{triggerLabel(run.trigger_type)}</p>
-            <p className="text-[10px] text-muted-foreground mt-0.5">
-              {run.done_count}/{run.step_count} steps
-              {run.trigger_data?.items && ` \u00B7 ${run.trigger_data.items}`}
-            </p>
-            {run.status !== "pending" && (
-              <p className="text-[10px] text-muted-foreground">
-                {duration(run.started_at, run.ended_at)}
-              </p>
-            )}
+              <span className="block truncate text-xs font-medium">
+                {triggerLabel(run.trigger_type)}
+              </span>
+              <span className="mt-0.5 block text-[10px] text-muted-foreground">{runSize(run)}</span>
+              {run.status !== "pending" && (
+                <span className="block text-[10px] text-muted-foreground">
+                  {duration(run.started_at, run.ended_at)}
+                </span>
+              )}
+            </button>
           </Card>
         ))}
       </div>
 
       {/* Run detail + steps */}
-      <div className="flex-1 min-w-0 overflow-y-auto">
+      <div className={cn("min-w-0 flex-1 overflow-y-auto md:block", !selectedRun && "hidden")}>
         {selectedRun ? (
           <div className="space-y-3">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="md:hidden"
+              onClick={() => setSelectedRunId(null)}
+            >
+              <ArrowLeft aria-hidden />
+              <>All runs</>
+            </Button>
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-sm font-semibold">{triggerLabel(selectedRun.trigger_type)}</h3>
@@ -267,11 +320,19 @@ export function AutomationRunsPage({ projectId, live = false }: AutomationRunsPa
               {steps.map((step) => (
                 <Card
                   key={step.id}
+                  role="button"
+                  tabIndex={0}
+                  aria-pressed={selectedStepId === step.id}
                   className={cn(
                     "p-3 cursor-pointer transition-colors hover:bg-accent/50",
                     selectedStepId === step.id && "ring-1 ring-primary",
                   )}
                   onClick={() => setSelectedStepId(step.id)}
+                  onKeyDown={(e) => {
+                    if (e.key !== "Enter" && e.key !== " ") return;
+                    e.preventDefault();
+                    setSelectedStepId(step.id);
+                  }}
                 >
                   <div className="flex items-center gap-2">
                     <span className={cn("text-base", stepStatusColor[step.status])}>
@@ -339,6 +400,25 @@ export function AutomationRunsPage({ projectId, live = false }: AutomationRunsPa
                   ))}
                 </div>
               </div>
+            )}
+
+            {/* Files */}
+            {files.length > 0 && (
+              <section aria-labelledby="automation-run-files">
+                <h4 id="automation-run-files" className="mb-2 text-xs font-semibold">
+                  {t("Files")}{" "}
+                  <span className="font-normal text-muted-foreground tabular-nums">
+                    {files.length}
+                  </span>
+                </h4>
+                <ul className="space-y-1 text-xs text-muted-foreground" translate="no">
+                  {files.map((name) => (
+                    <li key={name} className="break-all">
+                      {name}
+                    </li>
+                  ))}
+                </ul>
+              </section>
             )}
           </div>
         ) : (

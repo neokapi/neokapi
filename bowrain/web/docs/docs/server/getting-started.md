@@ -48,30 +48,24 @@ named after your display name, and you can use it right away.
 
 To collaborate with others, create an additional workspace:
 
-1. Click the **+** button in the workspace rail (left edge of the screen)
+1. Open the workspace menu at the top left and choose **Create workspace**
 2. Enter a **Name** (for example "My Team"); the slug is derived from it
 3. Adjust the **Slug** if needed (URL-safe identifier)
 4. Click **Create**
 
 You are added as the workspace **owner** and switched to the new workspace.
 
-## Establishing the context {#establishing-the-context}
+## Setting up the context {#establishing-the-context}
 
-Set up the context before you add content. Open **Context** in the sidebar.
+Set up the context before you add content. Open **Context**, then **Voice**.
 
 1. **Scan what you already publish.** A [context scan](/server/context-scan)
-   reads pasted copy, public pages, uploaded documents or a public repository,
-   and proposes the axes your content varies along, a voice profile draft, and
-   term candidates, each with the evidence behind it. A proposal takes effect
-   only when you approve it.
-2. **Approve the axes.** An approved axis such as `brand` or `mode` becomes a
-   coordinate the workspace's content can sit at. For a project connected from
-   a checkout, the approval is delivered by `kapi pull` as an edit to
-   `defaults.coordinates` in `kapi.yaml`, for review in git.
-3. **Adopt the voice and the terms.** Save the edited voice profile at the
-   point where it applies, and promote the term candidates you want into
-   concepts. Most workspaces call their default profile *brand*; a workspace
-   with several audiences has several profiles.
+   reads pasted text, public pages, uploaded documents or a public repository. It
+   drafts a voice, suggests terms, and points out how your content differs, with the
+   evidence for each.
+2. **Correct the draft**, and select the terms you want.
+3. **Approve it.** Nothing applies before that. Most workspaces call their first
+   voice profile *brand*. A workspace that writes for several audiences adds more.
 
 A short profile is enough to start. Further rules come from the corrections
 people make to real output, through the
@@ -79,13 +73,12 @@ people make to real output, through the
 
 ## Creating a project {#creating-a-project}
 
-1. From the project list, click **New Project**
+1. On **Home**, click **New Project**
 2. Enter the **Project name**
 3. Select the **Source language** (for example English)
 4. Optionally select **Target languages**. A project with none is source-only:
    runs read it, check it against the context, and write nothing back. You can
-   add a language later, when you ship in it. A language is one more
-   coordinate in the same project.
+   add a language later, when you ship in it.
 5. Click **Create**
 
 The project opens on its [Overview](/server/project-overview).
@@ -95,11 +88,12 @@ The project opens on its [Overview](/server/project-overview).
 Content is imported into a project through a [connector](/server/connectors),
 or by upload:
 
-1. **Drag and drop** files onto the upload zone on the project's **Languages** page, or click
+1. Open **Content** and **drag and drop** files onto **Documents**, or click
    **Add Files** to browse. The server detects the format; the
    [format reference](https://neokapi.github.io/formats) lists what it reads.
-2. Or open the project's **Connectors** view and connect the system that
-   already stores the content, to import source and publish results back.
+2. Or open **Connections** in **Settings**, with the project picked, and connect
+   the system that already stores the content, to import source and publish results
+   back.
 
 Files appear in the file list with a format icon, block count, word count and
 the collection they sit in.
@@ -107,12 +101,12 @@ the collection they sit in.
 ## Drafting and checking {#drafting-and-checking}
 
 A [run](/server/staying-up-to-date) brings new content up to date. Start one from the project's
-**Runs** view with **Run now**, or let the project's push policy start one. A
+**Runs** page with **Run now**, or let the project's push policy start one. A
 run checks the source against the context and drafts any target languages with
 AI, using the voice profile and terms that apply at each point. It checks what
 it produced and sets aside for review the items a person has to decide.
 
-To work on one file, open it from the project view. The
+To work on one file, open it from **Documents**. The
 [editor](/server/translation-editor) shows the source, the target if there is
 one, and beside each block the checks, the memory matches and the terms that
 apply. Press **Enter** on a block to edit it, **Enter** again to save and
@@ -121,12 +115,11 @@ targets on demand; **Pseudo** generates pseudo-translations for layout testing.
 
 ## Reviewing {#reviewing}
 
-Items that a run sets aside appear in the project's [review session](/server/review).
+Items that a run sets aside appear in the project's [review](/server/review).
 Approve, reject or edit each block, or approve everything that passes the
 checks and the voice bar in one action. Approving the last pending block starts
-the run that delivers the results. The per-locale
-[ship state](/server/review#ship-states) on the dashboard shows what can go out
-today.
+the run that delivers the results. In **Content**, **Languages** shows the
+[ship state](/server/review#ship-states) of each language: what can go out today.
 
 ## Publishing and exporting {#publishing-and-exporting}
 
@@ -138,8 +131,8 @@ connector to write approved results back to the system they came from.
 
 Invite colleagues to your workspace:
 
-1. Go to **Settings** in the sidebar
-2. Open the **Invitations** section
+1. Pick **All projects** and open **People** in **Settings**
+2. Click **Invite**
 3. Enter the email address of the person to invite
 4. Select a role:
    - **Admin**: manage projects and members
@@ -152,7 +145,7 @@ configured, Bowrain also sends the invite. The invited person signs in or
 registers and joins the workspace with the assigned role. Members are not
 metered, so you can invite everyone who reads the content.
 
-Settings lists pending invitations with their usage, and you can revoke any you
+The same page lists pending invitations, and you can revoke any you
 don't need. Per-project roles, bound to a language or a
 point, are covered in [Members and roles](/server/members-and-roles).
 
@@ -178,8 +171,8 @@ has no claim token. [Connect it to a workspace or an existing project](/connect#
 
 ## What's next {#whats-next}
 
-- [Overview, Reader and Rules](/server/project-overview): what a project opens on, and the team queue
-- [Context](/server/context): the hub, profiles per point, and governance
-- [Review](/server/review): the session, bulk approval, and ship states
+- [Overview, Reader and Rules](/server/project-overview): what a project opens on, and the open questions
+- [Context](/server/context): the voice, the terms and where each applies
+- [Review](/server/review): deciding on translations, and what can ship
 - [The editor](/server/translation-editor): Visual and Table views, toolbar, keyboard shortcuts, context panel
 - [Walkthroughs](/server/walkthroughs): step-by-step workflows

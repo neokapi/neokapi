@@ -96,6 +96,17 @@ export async function renderTemplates(): Promise<Record<string, string>> {
     { pretty: false },
   );
 
+  // The same email for a notification that has nothing to open.
+  out["notification-plain"] = await render(
+    NotificationEmail({
+      title: "{{.Title}}",
+      body: "{{.Body}}",
+      category: "{{.Category}}",
+      priority: "{{.Priority}}",
+    }),
+    { pretty: false },
+  );
+
   // The digest template uses Go range/if blocks for dynamic content.
   // We render a single-item placeholder; the Go mailer replaces the body
   // section with range-generated HTML at send time.

@@ -1,0 +1,52 @@
+import { describe, it, expect } from "vite-plus/test";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { AuditLogView } from "../components/AuditLogView";
+import { auditActorName } from "../hooks/useMembersApi";
+import type { AuditEntry } from "../types/api";
+
+const entry: AuditEntry = {
+  id: 1,
+  chain_key: "ws-1",
+  workspace_id: "ws-1",
+  project_id: "p1",
+  event_type: "member.role_changed",
+  actor: "u-ada",
+  source: "server",
+  resource_type: "project_member",
+  resource_id: "u-sam",
+  data: "{}",
+  created_at: "2026-12-24T08:00:00Z",
+};
+
+const nameOf = auditActorName([
+  { user_id: "u-ada", workspace_id: "ws-1", role: "owner", user: { id: "u-ada", name: "Ada" } },
+  { user_id: "u-sam", workspace_id: "ws-1", role: "member", user: { id: "u-sam", name: "Sam" } },
+]);
+
+describe("AuditLogView", () => {
+  it("names who acted and the member it was about, and keeps the ids in the details", async () => {
+    render(<AuditLogView title="Audit log" entries={[entry]} nameOf={nameOf} />);
+    expect(screen.getByText("Ada")).toBeInTheDocument();
+    expect(screen.getByText(/· Sam/)).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent("u-ada");
+    expect(document.body).not.toHaveTextContent("u-sam");
+
+    await userEvent.click(screen.getByRole("button", { name: "Details" }));
+    expect(screen.getByText("u-ada")).toBeInTheDocument();
+    expect(screen.getByText("project_member u-sam")).toBeInTheDocument();
+  });
+
+  it("keeps a resource's code out of the row", () => {
+    render(
+      <AuditLogView
+        title="Audit log"
+        entries={[
+          { ...entry, event_type: "role.template.deleted", resource_type: "role_template" },
+        ]}
+        nameOf={nameOf}
+      />,
+    );
+    expect(document.body).not.toHaveTextContent("role_template");
+  });
+});

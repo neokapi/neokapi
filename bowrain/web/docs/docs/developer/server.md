@@ -41,6 +41,89 @@ GET    /api/v1/:ws/:id/blocks/:ref       # Blocks on a stream (?item=&locale=&st
 GET    /api/v1/:ws/:id/blocks/:ref/:bid  # One block
 ```
 
+### A place in its document {#passages}
+
+```
+POST /api/v1/:ws/projects/:id/streams/:stream/passages/read  # A block inside its document, with what is recorded about it
+GET  /api/v1/:ws/:id/preview/:ref                            # A document as its format renders it (?item=&locale=)
+```
+
+`passages/read` answers with a block and what a reader sees around it: the
+component it belongs to, the section it is in, or a page of the document. The
+body is a request of the
+[passage contract](https://neokapi.github.io/next/contribute/architecture/surfaces/passages):
+
+```json
+{"ref": {"doc": "docs/guide.md", "block": "u-b2", "edition": "nb"}}
+```
+
+Each unit in the answer has its role, its text in both languages, and the
+revision to send back with a change. The marks are the terms, findings,
+proposals, decisions, changes and notes recorded about those units. `link` opens
+the same place in the web app. Send `"extent": "document"` to read the whole
+document in pages: `before` and `after` are the cursors to the rest. You need
+permission to view the project's content.
+
+`preview` shows the document in its own language, or in the language `locale`
+names. A block with no translation shows the original. A language the project
+does not write answers `404`.
+
+### What waits for a decision {#review-queue}
+
+```
+GET /api/v1/:ws/review/queue  # Everything you may decide in the workspace (?project=&stream=&kind=&locale=&assigned=me&limit=&cursor=)
+```
+
+The queue lists four kinds of entry, in this order: `change` (a proposed change
+to the shared context), `suggestion` (a rule or a term somebody or a scan
+proposes), `source` (a proposed change to a source text, or an approval of one)
+and `translation`. Without `project`, it reads each project you can view on its
+default stream.
+
+An entry is an address and one line. `place` is the document, the block and the
+language it is about, in the form `passages/read` takes. `line` says what waits,
+and `assignee` who it waits for. The entry has no page text, so a client reads
+the passage when it shows the entry. The place of a suggestion is where it was
+recorded, and its text can have changed since.
+
+The first page has `counts`: how many entries of each kind you may decide, and
+how many translations wait in each language. A kind you may decide nowhere is
+absent, and an entry you may not decide is neither listed nor counted. A change
+you wrote yourself is listed with `own` and left out of the count when another
+member has to approve it. A suggestion whose answer waits in a change is listed
+as that change. `mine` marks an entry you wrote. `limit=0` returns the counts
+alone. `next` is the cursor of the following page.
+
+In one project, four more parameters narrow the queue to translations:
+
+| Parameter | What it keeps |
+| --- | --- |
+| `document` | One document, by its path |
+| `collection` | One collection, by its id. Empty keeps the documents in no collection |
+| `pinned` | The blocks of a pinned collection, by its id. The answer describes it in `pinned` |
+| `written` | `agent` keeps the translations a model or an agent wrote, and `mine` those of them you directed |
+
+A client that opens one entry reads what decides it from the route of its kind:
+
+```
+GET  /api/v1/:ws/changesets/:id                  # A change
+GET  /api/v1/:ws/:id/rules/:stream/decide        # The questions about the context log
+GET  /api/v1/:ws/:id/context/deck/card           # One proposed term (?kind=&item=&stream=)
+GET  /api/v1/:ws/:id/source-proposals            # Proposed changes to a source text
+GET  /api/v1/:ws/:id/pending-review/:ref         # One translation with its evidence (?block=&locales=)
+POST /api/v1/:ws/:id/context/uses                # Where the project writes a wording (?stream=)
+```
+
+A change names each concept it edits in `concept_names`, by the concept's id.
+`affected` lists the first texts it changes a check for, each with its project,
+its stream and its place. Both leave out the projects you may not view. The
+texts are looked up when the change is submitted, so a draft lists none.
+
+`context/uses` takes `{"forms": ["quick cast"]}` and answers with `blocks`, how
+many source texts write one of the wordings as whole words, and `places`, the
+first of them by document. A large project is read up to a limit. `complete` is
+then `false`, and there are at least as many as `blocks` says.
+
 ### Content changes {#content-changes}
 
 ```
@@ -398,6 +481,9 @@ GET  /api/v1/:ws/:id/feed                     # The project's feed: pushes, runs
 GET  /api/v1/:ws/:id/feed/:entry/decisions    # The decisions a review entry counts, with the translations as they stand
 GET  /api/v1/:ws/:id/feed/:entry/touched      # The blocks, collections and terms an entry affected, paged
 ```
+
+`approve-passing` with `"dry_run": true` returns the same counts and approves
+nothing, so a client can say what it is about to approve.
 
 A re-draft needs the translate permission for the language. When the block's
 translation is approved, the re-draft withdraws the approval, so it also needs

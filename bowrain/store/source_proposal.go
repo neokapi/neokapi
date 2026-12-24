@@ -3,9 +3,11 @@ package store
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"time"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/store/internal/storeutil"
 	"github.com/neokapi/neokapi/core/id"
 )
 
@@ -154,6 +156,30 @@ func (s *SourceProposalStore) ListOpen(ctx context.Context, projectID string) ([
 	return out, rows.Err()
 }
 
+// ListOpenOn returns the open proposals about some blocks of one stream, newest
+// first.
+func (s *SourceProposalStore) ListOpenOn(ctx context.Context, projectID, stream string, blockIDs []string) ([]ProposedSourceChange, error) {
+	if len(blockIDs) == 0 {
+		return nil, nil
+	}
+	rows, err := s.db.QueryContext(ctx,
+		sourceProposalSelect+` WHERE project_id = $1 AND status = 'open' AND stream = $2 AND block_id = ANY($3) ORDER BY created_at DESC, id`,
+		projectID, storeutil.DefaultStream(stream), blockIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []ProposedSourceChange
+	for rows.Next() {
+		p, err := scanSourceProposal(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *p)
+	}
+	return out, rows.Err()
+}
+
 // Resolve moves an open proposal to approved, rejected or lapsed, stamping who
 // decided it and (optionally) why. It is a no-op if the proposal is already
 // resolved, so a duplicate decide races to exactly one terminal outcome, and
@@ -197,6 +223,64 @@ func (s *SourceProposalStore) CountOpenApprovals(ctx context.Context, projectID,
 		 WHERE project_id = $1 AND stream = $2 AND kind = 'approve' AND status = 'open'`,
 		projectID, stream).Scan(&n)
 	return n, err
+}
+
+// OpenProposalKey is an open proposal's place in the order they were made.
+type OpenProposalKey struct {
+	CreatedAt time.Time
+	ID        string
+}
+
+// CountOpenByKind counts the open proposals about one stream of a project, by
+// kind. A kind with none is absent.
+func (s *SourceProposalStore) CountOpenByKind(ctx context.Context, projectID, stream string) (map[SourceProposalKind]int, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT kind, COUNT(*) FROM proposed_source_changes
+		 WHERE project_id = $1 AND stream = $2 AND status = 'open' GROUP BY kind`,
+		projectID, storeutil.DefaultStream(stream))
+	if err != nil {
+		return nil, fmt.Errorf("count open source proposals: %w", err)
+	}
+	defer rows.Close()
+	out := map[SourceProposalKind]int{}
+	for rows.Next() {
+		var kind string
+		var n int
+		if err := rows.Scan(&kind, &n); err != nil {
+			return nil, err
+		}
+		out[SourceProposalKind(kind)] = n
+	}
+	return out, rows.Err()
+}
+
+// ListOpenAfter returns up to limit open proposals of some kinds about one
+// stream of a project, oldest first, after the key when there is one.
+func (s *SourceProposalStore) ListOpenAfter(ctx context.Context, projectID, stream string, kinds []SourceProposalKind, after *OpenProposalKey, limit int) ([]ProposedSourceChange, error) {
+	names := make([]string, len(kinds))
+	for i, k := range kinds {
+		names[i] = string(k)
+	}
+	where := ` WHERE project_id = $1 AND stream = $2 AND status = 'open' AND kind = ANY($3)`
+	args := []any{projectID, storeutil.DefaultStream(stream), names, limit}
+	if after != nil {
+		where += ` AND (created_at, id) > ($5, $6)`
+		args = append(args, after.CreatedAt, after.ID)
+	}
+	rows, err := s.db.QueryContext(ctx, sourceProposalSelect+where+` ORDER BY created_at, id LIMIT $4`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("page open source proposals: %w", err)
+	}
+	defer rows.Close()
+	var out []ProposedSourceChange
+	for rows.Next() {
+		p, err := scanSourceProposal(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *p)
+	}
+	return out, rows.Err()
 }
 
 const sourceProposalSelect = `SELECT id, workspace_id, project_id, stream, item_name,

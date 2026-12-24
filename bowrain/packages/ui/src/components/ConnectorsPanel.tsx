@@ -26,6 +26,7 @@ import {
   SheetTitle,
   Skeleton,
   PageContainer,
+  PageHeader,
   SettingsRow,
 } from "@neokapi/ui-primitives";
 import {
@@ -245,6 +246,10 @@ function errorMessage(e: unknown): string {
 // ---------------------------------------------------------------------------
 
 export interface ConnectorsPanelProps {
+  /** The page's title. It names the project. */
+  title: string;
+  /** Buttons before the page's own in its header. */
+  actions?: ReactNode;
   workspaceSlug: string;
   projectId: string;
   /** Base URL of the connectors docs section (no trailing slash). */
@@ -252,6 +257,8 @@ export interface ConnectorsPanelProps {
 }
 
 export function ConnectorsPanel({
+  title,
+  actions,
   workspaceSlug,
   projectId,
   docsBaseUrl = "https://bowrain.cloud/docs/server/connectors",
@@ -300,21 +307,20 @@ export function ConnectorsPanel({
 
   return (
     <PageContainer width="standard">
-      <div className="mb-2 flex items-center justify-between gap-4">
-        <div>
-          <h1 className="text-foreground text-xl font-semibold">Connectors</h1>
-          <p className="text-muted-foreground mt-1 text-sm">
-            Link this project to a CMS, design, or marketing system. Connectors are shared across
-            the workspace; fetching and publishing act on this project.
-          </p>
-        </div>
-        {list.length > 0 && (
-          <Button onClick={() => setAddOpen(true)} data-testid="add-connector-btn">
-            <Plus className="size-4" />
-            Add connector
-          </Button>
-        )}
-      </div>
+      <PageHeader
+        title={title}
+        actions={
+          <>
+            {actions}
+            {list.length > 0 && (
+              <Button size="sm" onClick={() => setAddOpen(true)} data-testid="add-connector-btn">
+                <Plus className="size-4" />
+                Add connector
+              </Button>
+            )}
+          </>
+        }
+      />
 
       {listError && (
         <Card className="border-destructive/40 bg-destructive/10 text-destructive mt-4 flex items-start gap-2 p-3 text-sm">
@@ -793,7 +799,9 @@ function EmptyState({ onAdd, docsBaseUrl }: { onAdd: () => void; docsBaseUrl: st
       <span className="text-muted-foreground bg-muted flex size-12 items-center justify-center rounded-full">
         <Plug className="size-6" />
       </span>
-      <h2 className="text-foreground text-base font-medium">No connectors yet</h2>
+      <h2 className="text-foreground text-base font-medium">
+        No connectors in the projects you can view
+      </h2>
       <p className="text-muted-foreground max-w-md text-sm">
         Connect a CMS, design tool, or marketing platform to fetch its content into this project and
         publish translations back. Fetching and publishing are manual, and automations can react

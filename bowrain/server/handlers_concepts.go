@@ -278,7 +278,8 @@ func (s *Server) HandleListConcepts(c *echo.Context) error {
 	return c.JSON(http.StatusOK, TermSearchResponse{Concepts: infos, TotalCount: total})
 }
 
-// HandleGetConceptCount returns the workspace concept count.
+// HandleGetConceptCount returns how many of the workspace's concepts the caller
+// may read.
 func (s *Server) HandleGetConceptCount(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
 		return err
@@ -286,9 +287,9 @@ func (s *Server) HandleGetConceptCount(c *echo.Context) error {
 	if s.wsStores == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
 	}
-	tb, err := s.wsStores.getTerms(c.Request().Context(), c.Param("ws"))
+	tb, err := s.termsInView(c)
 	if err != nil {
-		return serverErrStatus(c, http.StatusServiceUnavailable, err)
+		return err
 	}
 	count, err := tb.Count(c.Request().Context())
 	if err != nil {
@@ -322,9 +323,9 @@ func (s *Server) HandleGetConceptStatusCounts(c *echo.Context) error {
 	if s.wsStores == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
 	}
-	tb, err := s.wsStores.getTerms(c.Request().Context(), c.Param("ws"))
+	tb, err := s.termsInView(c)
 	if err != nil {
-		return serverErrStatus(c, http.StatusServiceUnavailable, err)
+		return err
 	}
 
 	ctx := c.Request().Context()
@@ -357,9 +358,9 @@ func (s *Server) HandleGetConceptLocaleCoverage(c *echo.Context) error {
 	if s.wsStores == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
 	}
-	tb, err := s.wsStores.getTerms(c.Request().Context(), c.Param("ws"))
+	tb, err := s.termsInView(c)
 	if err != nil {
-		return serverErrStatus(c, http.StatusServiceUnavailable, err)
+		return err
 	}
 
 	ctx := c.Request().Context()
@@ -905,6 +906,9 @@ func (s *Server) HandleAddObservation(c *echo.Context) error {
 	if s.KnowledgeStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: errKnowledgeUnavailable.Error()})
 	}
+	if err := s.requireVisibleConcept(c); err != nil {
+		return err
+	}
 
 	cid := c.Param("cid")
 	wsID, _ := c.Get("workspace_id").(string)
@@ -952,8 +956,11 @@ func (s *Server) HandleDeleteObservation(c *echo.Context) error {
 	if s.KnowledgeStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: errKnowledgeUnavailable.Error()})
 	}
+	if err := s.requireVisibleConcept(c); err != nil {
+		return err
+	}
 	wsID, _ := c.Get("workspace_id").(string)
-	if err := s.KnowledgeStore.DeleteObservation(c.Request().Context(), wsID, c.Param("oid")); err != nil {
+	if err := s.KnowledgeStore.DeleteObservation(c.Request().Context(), wsID, c.Param("cid"), c.Param("oid")); err != nil {
 		return notFoundOr(c, err, "observation")
 	}
 	return c.NoContent(http.StatusNoContent)
@@ -992,6 +999,9 @@ func (s *Server) HandleAddConceptComment(c *echo.Context) error {
 	}
 	if s.KnowledgeStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: errKnowledgeUnavailable.Error()})
+	}
+	if err := s.requireVisibleConcept(c); err != nil {
+		return err
 	}
 
 	cid := c.Param("cid")
@@ -1032,13 +1042,16 @@ func (s *Server) HandleResolveConceptComment(c *echo.Context) error {
 	if s.KnowledgeStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: errKnowledgeUnavailable.Error()})
 	}
+	if err := s.requireVisibleConcept(c); err != nil {
+		return err
+	}
 	resolved := true
 	var req ResolveCommentRequest
 	if err := c.Bind(&req); err == nil && req.Resolved != nil {
 		resolved = *req.Resolved
 	}
 	wsID, _ := c.Get("workspace_id").(string)
-	if err := s.KnowledgeStore.ResolveComment(c.Request().Context(), wsID, c.Param("id"), resolved); err != nil {
+	if err := s.KnowledgeStore.ResolveComment(c.Request().Context(), wsID, c.Param("cid"), c.Param("id"), resolved); err != nil {
 		return notFoundOr(c, err, "comment")
 	}
 	return c.NoContent(http.StatusNoContent)
@@ -1052,8 +1065,11 @@ func (s *Server) HandleDeleteConceptComment(c *echo.Context) error {
 	if s.KnowledgeStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: errKnowledgeUnavailable.Error()})
 	}
+	if err := s.requireVisibleConcept(c); err != nil {
+		return err
+	}
 	wsID, _ := c.Get("workspace_id").(string)
-	if err := s.KnowledgeStore.DeleteComment(c.Request().Context(), wsID, c.Param("id")); err != nil {
+	if err := s.KnowledgeStore.DeleteComment(c.Request().Context(), wsID, c.Param("cid"), c.Param("id")); err != nil {
 		return notFoundOr(c, err, "comment")
 	}
 	return c.NoContent(http.StatusNoContent)
@@ -1382,14 +1398,13 @@ func (s *Server) HandleExportConceptsJSON(c *echo.Context) error {
 // Helpers
 // ---------------------------------------------------------------------------
 
-// requireVisibleConcept answers 404 when the concept the path names is
-// limited to projects of which the caller may view none
-// (termscope.VisibleTo), the same answer as for a concept that does not
-// exist. For a concept the store no longer holds, the scope is the one the
-// newest revision in its history records (knowledge.ConceptRevision.Scope),
-// and a concept whose history records none counts as one of the whole
-// workspace. After writing a response it returns a non-nil error, so the
-// handler stops.
+// requireVisibleConcept answers 404 when the concept the path names does not
+// exist, and the same when it is limited to projects of which the caller may
+// view none (termscope.VisibleTo). A concept the store no longer holds exists
+// by its history: its scope is the one the newest revision records
+// (knowledge.ConceptRevision.Scope), and one whose history records none counts
+// as one of the whole workspace. After writing a response it returns a non-nil
+// error, so the handler stops.
 func (s *Server) requireVisibleConcept(c *echo.Context) error {
 	if s.wsStores == nil {
 		return nil
@@ -1405,15 +1420,15 @@ func (s *Server) requireVisibleConcept(c *echo.Context) error {
 		return serverErr(c, err)
 	}
 	var projects []string
-	switch {
-	case ok:
+	if ok {
 		projects = termscope.Projects(concept)
-	case s.KnowledgeStore != nil:
+	} else if s.KnowledgeStore != nil {
 		wsID, _ := c.Get("workspace_id").(string)
 		revs, err := s.KnowledgeStore.ListRevisions(ctx, wsID, cid)
 		if err != nil {
 			return serverErr(c, err)
 		}
+		ok = len(revs) > 0
 		for _, rev := range slices.Backward(revs) {
 			if ps, known := rev.Scope(); known {
 				projects = ps
@@ -1421,8 +1436,7 @@ func (s *Server) requireVisibleConcept(c *echo.Context) error {
 			}
 		}
 	}
-	visible := s.viewableProjects(c)
-	if len(projects) > 0 && !slices.ContainsFunc(projects, visible) {
+	if !ok || len(projects) > 0 && !slices.ContainsFunc(projects, s.viewableProjects(c)) {
 		_ = c.JSON(http.StatusNotFound, ErrorResponse{Error: fmt.Sprintf("concept %q not found", cid)})
 		return errAnswered
 	}

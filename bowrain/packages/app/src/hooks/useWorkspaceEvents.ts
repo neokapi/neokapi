@@ -62,6 +62,10 @@ export function planInvalidations(ws: string, ev: WorkspaceChangeEvent): Invalid
     return plan;
   }
 
+  // Any event can have told the caller something. The server writes the
+  // notification after the event, so the read is debounced.
+  debounced(["notifications", ws]);
+
   // An event the project feed is filed from → that project's feed. The
   // recorder files the entry just after the event, so the read is debounced.
   if (isFeedSourceEvent(t)) {

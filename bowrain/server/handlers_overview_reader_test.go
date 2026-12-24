@@ -371,7 +371,7 @@ func TestCheckProject_EnqueuesAJob(t *testing.T) {
 	var again projectCheckStarted
 	require.Equal(t, http.StatusAccepted, overviewReaderGet(t, e, http.MethodPost, p.ID, "/map/main/check", nil, &again))
 	assert.Equal(t, started.JobID, again.JobID)
-	jobsList, err := srv.JobStore.ListJobs(t.Context(), "ws", 10)
+	jobsList, err := srv.JobStore.ListJobs(t.Context(), "ws", nil, 10)
 	require.NoError(t, err)
 	assert.Len(t, jobsList, 1)
 

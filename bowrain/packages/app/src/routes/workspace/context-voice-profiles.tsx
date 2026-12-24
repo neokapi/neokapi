@@ -1,6 +1,8 @@
 import { useEffect, useCallback } from "react";
 import { useNavigate, useParams, useRouteContext } from "@tanstack/react-router";
+import { t } from "@neokapi/i18n-react/runtime";
 import {
+  ErrorNotice,
   VoiceProfileList,
   VoiceProfilesSkeleton,
   useVoiceProfiles,
@@ -23,7 +25,7 @@ export function ContextVoiceProfilesRoute() {
     }
   }, [activeWorkspace]);
 
-  const { data: profiles, isLoading } = useVoiceProfiles();
+  const { data: profiles, isLoading, error, refetch } = useVoiceProfiles();
   const deleteMutation = useDeleteVoiceProfile();
 
   const handleSelect = useCallback(
@@ -52,7 +54,7 @@ export function ContextVoiceProfilesRoute() {
 
   const handleLocalLane = useCallback(() => {
     void navigate({
-      to: "/$workspace/context/voice/mcp-guide",
+      to: "/$workspace/settings/connections/assistant",
       params: { workspace: workspace ?? "" },
     });
   }, [navigate, workspace]);
@@ -60,8 +62,9 @@ export function ContextVoiceProfilesRoute() {
   const handleReview = useCallback(
     (profileId: string) => {
       void navigate({
-        to: "/$workspace/context/voice/review/$profileId",
-        params: { workspace: workspace ?? "", profileId },
+        to: "/$workspace/review/voice-rules",
+        params: { workspace: workspace ?? "" },
+        search: { profile: profileId },
       });
     },
     [navigate, workspace],
@@ -80,6 +83,18 @@ export function ContextVoiceProfilesRoute() {
     return <VoiceProfilesSkeleton />;
   }
 
+  if (error && !profiles) {
+    return (
+      <PageContainer width="wide">
+        <ErrorNotice
+          error={error}
+          title={t("The voice profiles could not be read")}
+          onRetry={() => void refetch()}
+        />
+      </PageContainer>
+    );
+  }
+
   return (
     <PageContainer width="wide">
       <VoiceProfileList
@@ -92,6 +107,18 @@ export function ContextVoiceProfilesRoute() {
         // CTA; the local lane (kapi Agent Skill) is always available.
         onScanVoice={contextScanAvailable ? handleScanVoice : undefined}
         onLocalLane={handleLocalLane}
+        onOpenApplies={() =>
+          void navigate({
+            to: "/$workspace/context/voice/applies",
+            params: { workspace: workspace ?? "" },
+          })
+        }
+        onOpenCompliance={() =>
+          void navigate({
+            to: "/$workspace/context/voice/compliance",
+            params: { workspace: workspace ?? "" },
+          })
+        }
       />
     </PageContainer>
   );

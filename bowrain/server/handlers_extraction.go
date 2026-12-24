@@ -20,6 +20,9 @@ type ExtractionSettings struct {
 
 // HandleGetExtractionSettings returns the extraction configuration for a project.
 func (s *Server) HandleGetExtractionSettings(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermManageProject); err != nil {
+		return err
+	}
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "store not configured"})
 	}

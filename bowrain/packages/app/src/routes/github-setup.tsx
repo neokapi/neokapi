@@ -26,6 +26,7 @@ import {
 } from "@neokapi/ui";
 import { projectsQueryOptions, workspacesQueryOptions } from "../queries";
 import { importPhaseFromStatus } from "./import-phase";
+import { inProject } from "./project-scope";
 import { coerceInstallationId } from "./installation-id";
 import { GITHUB_LINK_STATE_PREFIX, GitHubAccountLinkReturn } from "./github-account-link";
 
@@ -685,12 +686,9 @@ function InstallationSetup() {
               <Button
                 onClick={() =>
                   void navigate({
-                    to: "/$workspace/p/$projectId/s/$stream",
-                    params: {
-                      workspace: activeSlug,
-                      projectId: connected.projectId,
-                      stream: "main",
-                    },
+                    to: "/$workspace/content",
+                    params: { workspace: activeSlug },
+                    search: inProject(connected.projectId),
                   })
                 }
                 data-testid="github-setup-open-project"
@@ -1092,15 +1090,12 @@ function RepoRow({
           <p className="mt-1 text-xs text-muted-foreground">
             The repository stays connected. Retry here or from the{" "}
             <Link
-              to="/$workspace/p/$projectId/s/$stream/connectors"
-              params={{
-                workspace: workspaceSlug,
-                projectId: importing?.projectId ?? "",
-                stream: "main",
-              }}
+              to="/$workspace/settings/connections"
+              params={{ workspace: workspaceSlug }}
+              search={inProject(importing?.projectId)}
               className="underline underline-offset-2"
             >
-              connectors panel
+              project's connections
             </Link>
             .
           </p>

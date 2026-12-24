@@ -137,8 +137,9 @@ func ActorPhrase(a optypes.Actor, possessive bool) string {
 	return name
 }
 
-// FormMatcher matches any of the forms as a whole word. It returns nil when
-// no form has a letter to match.
+// FormMatcher matches any of the forms as a whole word, and its one group is
+// the form without the characters around it. It returns nil when no form has a
+// letter to match.
 func FormMatcher(forms []string, caseSensitive bool) *regexp.Regexp {
 	var alts []string
 	for _, f := range forms {
@@ -153,7 +154,7 @@ func FormMatcher(forms []string, caseSensitive bool) *regexp.Regexp {
 	if !caseSensitive {
 		flags = "(?i)"
 	}
-	return regexp.MustCompile(flags + `(?:^|[^\p{L}\p{N}_])(?:` + strings.Join(alts, "|") + `)(?:$|[^\p{L}\p{N}_])`)
+	return regexp.MustCompile(flags + `(?:^|[^\p{L}\p{N}_])(` + strings.Join(alts, "|") + `)(?:$|[^\p{L}\p{N}_])`)
 }
 
 // EditSubject applies a keep's edits to the rule being kept, and reports

@@ -94,8 +94,8 @@ export function ProfileCard({ profile, conceptCount, onSelect, className }: Prof
           <BookOpen className="size-3.5 shrink-0 text-muted-foreground" />
           <span className="truncate text-muted-foreground">
             <Plural count={conceptCount ?? 0}>
-              <One>{conceptCount ?? 0} concept</One>
-              <Other>{conceptCount ?? 0} concepts</Other>
+              <One>{conceptCount ?? 0} term</One>
+              <Other>{conceptCount ?? 0} terms</Other>
             </Plural>
             {voiceRules > 0 && (
               <span className="opacity-60">

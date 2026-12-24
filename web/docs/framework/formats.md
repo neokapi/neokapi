@@ -89,7 +89,7 @@ CLI through the `kapi-pdfium` plugin, and in the browser through PDFium compiled
 to WebAssembly. Beyond text, it recovers each fragment's position on the page
 (geometry) and the document's structure (headings, paragraphs, and tables) from
 the PDF's own tags where present and by geometric inference otherwise. You can try
-it on your own files in the [Structure and layout](/learn/structure) lab; the design is described in
+it on your own files in the [Structure and layout](/framework/explorers/structure) lab; the design is described in
 [Document structure tiers](/contribute/architecture/engine/document-structure-tiers).
 
 An **archive** (a ZIP, TAR, or gzip-compressed TAR) is a *namespace* of inner
@@ -102,7 +102,8 @@ copying every other member byte-for-byte. Because each entry is a real,
 standalone file run, a **packaged format such as a DOCX or EPUB *inside* the
 archive round-trips faithfully**, and each entry resolves its own format
 configuration. Binary assets, nested containers, and bilingual interchange files
-pass through unchanged. So `kapi pseudo-translate bundle.zip -o out.zip`
+pass through unchanged. A file kapi cannot read passes through unchanged too, with
+a warning; add `--fail-on-unknown` to stop instead. So `kapi pseudo-translate bundle.zip -o out.zip`
 pseudo-translates every recognised file inside it, nested Office
 documents included, in one pass. For inspection, a read-only `archive` reader surfaces each entry's
 content so `kapi inspect bundle.zip` shows what is inside.

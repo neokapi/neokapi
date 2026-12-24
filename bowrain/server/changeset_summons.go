@@ -9,6 +9,7 @@ import (
 
 	"github.com/labstack/echo/v5"
 
+	"github.com/neokapi/neokapi/bowrain/applink"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
 	"github.com/neokapi/neokapi/bowrain/mailer"
@@ -31,12 +32,9 @@ import (
 // author would be a summons to nobody. changeSetReviewers therefore returns the
 // members who hold manage_voice — the approve/reject gate — minus the author.
 
-// changeSetReviewPath is the web hub's route for one change-set. The sub-nav
-// calls the surface "Changes", and the URL names the destination the sub-nav
-// names, so this is /:ws/context/changes/:id — not /:ws/changesets/:id.
-func changeSetReviewPath(wsSlug, changesetID string) string {
-	return "/" + wsSlug + "/context/changes/" + changesetID
-}
+// changeSetGroupKey groups the notifications that ask for a review of one
+// change-set, so its decision marks them all read.
+func changeSetGroupKey(changesetID string) string { return "changeset:" + changesetID }
 
 // changeSetReviewers lists the workspace members eligible to review a governed
 // change-set: those whose effective workspace permissions include manage_voice
@@ -124,7 +122,7 @@ func (s *Server) summonChangeSetReviewersIn(ctx context.Context, wsSlug, baseURL
 	reviewers := s.changeSetReviewers(ctx, cs.WorkspaceID, authors)
 
 	task := s.openChangeSetReviewTask(ctx, cs, opCount, governed, reviewers)
-	link := changeSetReviewPath(wsSlug, cs.ID)
+	link := applink.ChangeSet(wsSlug, cs.ID)
 	title := changeSetReviewTitle(cs, opCount)
 	body := changeSetReviewBody(cs, opCount, governed)
 
@@ -197,7 +195,7 @@ func (s *Server) notifyChangeSetReviewer(ctx context.Context, userID string, cs 
 		Body:     body,
 		LinkURL:  link,
 		Category: string(bstore.CategoryTask),
-		GroupKey: "changeset:" + cs.ID,
+		GroupKey: changeSetGroupKey(cs.ID),
 		ActorID:  cs.CreatedBy,
 		Priority: "normal",
 	}
@@ -222,7 +220,7 @@ func (s *Server) mailChangeSetReviewers(ctx context.Context, reviewers []string,
 	if ws, err := s.AuthStore.GetWorkspace(ctx, cs.WorkspaceID); err == nil && ws != nil && ws.Name != "" {
 		wsName = ws.Name
 	}
-	authorName := s.displayName(ctx, cs.CreatedBy)
+	authorName := s.personInProse(ctx, cs.CreatedBy)
 
 	for _, userID := range reviewers {
 		if !s.wantsTaskEmail(ctx, userID, wsSlug) {
@@ -260,24 +258,17 @@ func (s *Server) wantsTaskEmail(ctx context.Context, userID, wsSlug string) bool
 	return pref.Email
 }
 
-// displayName resolves a user's display name for prose, falling back to the id
-// so an unresolvable actor still reads as somebody rather than as nothing.
-func (s *Server) displayName(ctx context.Context, userID string) string {
-	if userID == "" {
-		return "someone"
-	}
-	if s.AuthStore != nil {
-		if u, err := s.AuthStore.GetUser(ctx, userID); err == nil && u != nil && u.Name != "" {
-			return u.Name
-		}
-	}
-	return userID
-}
-
 // closeChangeSetReviewTasks completes the open review task(s) for a change-set
 // once it has been decided — approved, rejected, abandoned, or merged — so the
 // queue empties when the work is done rather than accumulating decided reviews.
+// It marks the request read in every reviewer's notifications too.
 func (s *Server) closeChangeSetReviewTasks(ctx context.Context, wsID, changesetID, actor string) {
+	if s.NotificationStore != nil && changesetID != "" {
+		if err := s.NotificationStore.MarkReadByGroupKey(ctx, changeSetGroupKey(changesetID)); err != nil {
+			slog.WarnContext(ctx, "change-set summons: cannot mark the review requests read",
+				"workspace_id", wsID, "change_set_id", changesetID, "error", err)
+		}
+	}
 	if s.TaskStore == nil || wsID == "" || changesetID == "" {
 		return
 	}
@@ -315,14 +306,18 @@ func changeSetReviewTitle(cs *knowledge.ChangeSet, opCount int) string {
 
 // changeSetReviewBody says who proposed the change and what kind it is.
 func changeSetReviewBody(cs *knowledge.ChangeSet, opCount int, governed bool) string {
-	kind := "changes"
+	kind := ""
 	if governed {
-		kind = "governed changes"
+		kind = "governed "
+	}
+	body := fmt.Sprintf("%d %schanges to the workspace terms are waiting for review.", opCount, kind)
+	if opCount == 1 {
+		body = fmt.Sprintf("1 %schange to the workspace terms is waiting for review.", kind)
 	}
 	if cs.Description != "" {
-		return fmt.Sprintf("%d %s to the workspace terms are waiting for review. %s", opCount, kind, cs.Description)
+		body += " " + cs.Description
 	}
-	return fmt.Sprintf("%d %s to the workspace terms are waiting for review.", opCount, kind)
+	return body
 }
 
 // pluralChanges renders a change count as prose, singular at one.

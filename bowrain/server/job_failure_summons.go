@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/neokapi/neokapi/bowrain/applink"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/mailer"
@@ -562,11 +563,7 @@ func (s *Server) wantsAutomationEmail(ctx context.Context, userID, wsSlug string
 // whose only action is a broken link is worse than no mail, so the caller skips
 // sending rather than guessing a host.
 func (s *Server) absoluteAppURL(path string) string {
-	origin := strings.TrimSuffix(s.Config.AppPublicURL, "/")
-	if origin == "" {
-		return ""
-	}
-	return origin + path
+	return applink.Absolute(s.Config.AppPublicURL, path)
 }
 
 // jobFailureLink points at the surface where the failure can be read and the
@@ -576,14 +573,7 @@ func jobFailureLink(wsSlug string, ev platev.Event) string {
 	if wsSlug == "" {
 		return "/"
 	}
-	if ev.ProjectID == "" {
-		return "/" + wsSlug
-	}
-	stream := ev.Data["stream"]
-	if stream == "" {
-		stream = "main"
-	}
-	return "/" + wsSlug + "/p/" + ev.ProjectID + "/s/" + stream + "/runs"
+	return applink.Runs(wsSlug, ev.ProjectID, ev.Data["stream"])
 }
 
 // jobKindProse renders a job kind as the noun a reader would use. The wire

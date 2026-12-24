@@ -1,159 +1,92 @@
 ---
 title: Context scan
 sidebar_label: Context scan
-description: A context scan reads a corpus of existing material, pasted text, web pages, uploaded documents, or a public git repository, and proposes the axes the content varies along, a voice profile draft, and candidate terms, each approved separately before it applies to any content.
-keywords: [context scan, context discovery, onboarding, axes, coordinates, voice profile, terms, corpus, inference, bowrain]
+description: Give Bowrain what your team has already written. It drafts a voice, suggests terms, and points out how your content differs. You correct the draft, and nothing applies until you approve it.
+keywords: [context scan, onboarding, voice profile, terms, suggestions, bowrain]
 ---
 
-import { PhaseFlow, SwimlaneDiagram } from "@neokapi/docs-shared";
+import { PhaseFlow } from "@neokapi/docs-shared";
 
 # Context scan
 
-A **workspace context scan** reads material your team has already written and proposes
-the **axes** the content varies along, a
-[voice profile](/server/context-voice) draft and candidate **terms**. You
-review and correct a first draft instead of writing one. A proposal takes
-effect only when you approve it in the [Context](/server/context) hub. Later
-[corrections](/server/context-voice) keep it current.
-
-A scan runs before any bring-your-own provider key exists, so it always uses
-platform AI [credits](#credits-and-quota).
-
-## The flow {#the-flow}
-
-A scan reads the sources you give it, assembles them into one corpus, and
-proposes what it found: the axes, a voice profile drafted from the corpus, and
-extracted term candidates. Each proposal is approved on its own.
+Your team has already decided how it writes. The decisions are in your site, your
+docs and your style guide. A **context scan** reads them and drafts what you would
+otherwise write from nothing: a voice, terms, and the ways your content differs. You
+correct the draft, and nothing applies until you approve it.
 
 <PhaseFlow
   nodes={[
-    { label: "Sources", sub: "paste, URL, upload, git repo" },
-    { label: "Corpus", sub: "assembled + source-tagged", edge: "read sources" },
-    { label: "Axes", sub: "the dimensions content varies along", edge: "propose" },
-    { label: "Voice profile draft", sub: "tone, style, examples", edge: "infer" },
-    { label: "Term candidates", sub: "term + definition + domain", edge: "extract terms" },
-    { label: "Review", sub: "review each proposal", edge: "return proposals" },
+    { label: "Sources", sub: "text, web pages, files, a repository" },
+    { label: "Draft", sub: "a voice, terms, differences", edge: "read" },
+    { label: "Review", sub: "correct and test it", edge: "with evidence" },
+    { label: "Context", sub: "what your content follows", edge: "approve" },
   ]}
-  caption="A scan proposes the scope and voice for the content. Selected terms enter review as concepts."
+  caption="A scan reads what you have and drafts the context. It applies when you approve it."
 />
 
-A scan runs on the server, so you can leave the page while it works. The scan
-page shows its progress as it moves through each phase: reading your sources,
-assembling the corpus, drafting your voice profile, extracting candidate terms
-and preparing the review. When it finishes, the page opens the proposals for
-review. A scan that fails says why, and you can start it again.
+The scan runs on the server, so you can leave the page. When it is done, the page shows
+the draft. A scan that fails says why, and you can start it again.
 
-## Sources {#sources}
+## What a scan reads {#sources}
 
-A scan accepts any combination of four source kinds, assembled into a single
-source-tagged corpus:
+| Source | What to give it |
+| --- | --- |
+| Paste | Text or a style guide |
+| URL | Public web pages, over `https`. Addresses inside your network are refused |
+| Upload | Documents. Bowrain says at once if it cannot read one |
+| Git repository | A public repository, over `https`. The scan reads its Markdown files |
 
-- **Paste**: copy or a style guide pasted directly as text.
-- **URL**: public web pages the scan fetches and reads as text. The scan
-  fetches only `https` URLs and rejects private, loopback and link-local
-  addresses, checking again on every redirect. A scan therefore cannot connect
-  to internal infrastructure.
-- **Upload**: documents uploaded ahead of the scan. Bowrain checks each upload
-  against a list of text-bearing formats before storing it, and reports any
-  unsupported file back to you. Per-file and per-batch size limits apply.
-  Stored uploads are kept for a retention window, so a "regenerate" during
-  review can reuse the same files.
-- **Git repository**: a public `https` git repository. The scan reads its
-  Markdown files.
+You can combine them. There is a limit on the total size. The scan says which sources
+it read and which it left out. Bowrain keeps uploaded files for a while, so that you
+can run the scan again on them.
 
-The corpus has a total size budget. A scan reports which sources it read and
-which it skipped, so you can see when it trimmed the corpus to fit.
+## What it drafts {#what-a-scan-proposes}
 
-## What a scan proposes {#what-a-scan-proposes}
+### A voice {#voice-profile}
 
-### Axes {#axes}
+The tone, the style and a few examples, as a [voice profile](/server/context-voice).
+Each part shows how confident the scan is and what in your text supports it. That note
+stays with the draft and does not become part of the profile.
 
-A scan proposes the dimensions the corpus's content varies along: a `brand`, a
-`mode` (tutorial, how-to, reference, explanation), a market, or another axis the
-project has not yet named. An axis changes the shape of the context, so you
-approve it separately from anything that sits on it.
+### Terms {#term-candidates}
 
-Bowrain records an approved axis as a pending recipe change. On a project
-connected from a checkout, the next [`kapi pull`](/connect/push-and-pull#what-a-pull-writes) writes
-`defaults.coordinates.<axis>` into `kapi.yaml` for review in git. The axis
-exists once that change is committed and a push sends content at that
-coordinate. You
-approve a structural axis, a product or a channel, against a particular
-collection, because a scan reads a corpus and has no way to tell which
-collection it belongs to. It lands as that collection's `channel:`. Only the
-recipe creates a coordinate.
+The words your content uses for its own things, each with a definition when the text
+gives one. The ones you select join your [terms](/server/terminology) as **Proposed**. A
+name marked do-not-translate [needs review](/server/context#tiered-governance). A term
+you already have keeps its concept.
 
-### Voice profile {#voice-profile}
+### Where your content differs {#axes}
 
-The scan drafts a [voice profile](/server/context-voice) with the same shape a
-hand-authored one has: tone (personality, formality, emotion, humour), style
-rules (active voice, sentence length, point of view, contractions, prohibited
-patterns) and examples. Review the proposed wording separately in the
-terms store. The draft's name marks it as needing review.
+**Where this content varies** lists differences the scan noticed, such as two brands, or
+tutorials beside reference pages. Approve one when rules should be able to
+[apply to one side only](/getting-started/the-context-graph#profiles-and-coordinates).
 
-Each inferred section includes **evidence**: a confidence score and a short note
-citing what in the corpus supports it. A reviewer can weigh each section on its
-own. The evidence is kept separate from the profile, so the profile stays in
-the ordinary profile format.
+You approve each for a project. A product or a channel also needs a collection, because
+the scan cannot tell which one it belongs to. In a connected repository, the next
+[`kapi pull`](/connect/push-and-pull#what-a-pull-writes) writes it to `kapi.yaml`, for
+you to review in git. It applies once that change is committed and pushed.
 
-### Term candidates {#term-candidates}
+## Correct it, then approve it {#review-then-approve}
 
-Alongside the voice profile, the scan extracts **term candidates**: terms
-found in the corpus, each with an optional definition and domain, deduplicated
-for review alongside the profile. A new ordinary term that you select
-enters [Concepts](/server/terminology) as **Proposed**. A name marked
-do-not-translate needs a reviewed change-set. An existing term in the
-same language keeps its concept.
+Change anything in the draft. To see what the voice does before you use it, paste a
+text into the tester. It scores the text against the draft, your changes included. The
+test uses no AI and costs nothing.
 
-## Review, then approve {#review-then-approve}
+Then choose **Approve and create profile**. That creates the voice profile and the terms
+you selected. In a workspace without a project, it also creates the first one.
 
-A scan produces proposals, and a person approves each one in a separate
-action. The [separation between curation and
-governance](/server/context#tiered-governance) applies from the first profile.
+The draft does not have to be perfect. [Corrections](/server/context-voice) improve it
+as you work, and a project's [review](/reviewing-a-large-project#2-context) suggests
+more terms when content arrives.
 
-<SwimlaneDiagram
-  actors={[
-    { label: "You", sub: "manage_voice", role: "io" },
-    { label: "Context scan", sub: "runs on the server", role: "qa" },
-    { label: "Context", sub: "axes + profiles + terms" },
-  ]}
-  messages={[
-    { from: 0, to: 1, label: "create scan from sources" },
-    { from: 1, to: 1, label: "read → propose → infer → extract", detail: "spends platform credits" },
-    { from: 1, to: 0, label: "return proposals + evidence" },
-    { from: 0, to: 2, label: "approve an axis", detail: "a recipe change, delivered by pull" },
-    { from: 0, to: 1, label: "test edited draft against sample text", detail: "no AI cost" },
-    { from: 0, to: 2, label: "adopt: save profile at its point, promote terms" },
-  ]}
-  caption="A scan returns proposals you review. Pull writes an approved axis to the recipe; an adopted profile is bound at its point; promoted terms become concepts."
-/>
+## What it costs {#credits-and-quota}
 
-While reviewing, you can **test a draft** against a sample of your own text.
-The scan scores the sample against the draft profile, including your edits,
-with a rule-based vocabulary match. The test makes no AI call and costs no
-credits, so you can adjust the draft and see the effect before you adopt it.
-
-When the draft is ready, save the edited profile as a
-[voice profile](/server/context-voice) bound at the point where it applies, and
-review the selected terms in [Concepts](/server/terminology).
-The [project review plan](/reviewing-a-large-project#2-context) also finds
-terms as source files arrive. Keeping one of those candidates establishes it
-for that project. You can then [review its wording in each
-language](/server/terminology#review-a-term).
-
-## Credits and quota {#credits-and-quota}
-
-A workspace runs its first scan before anyone configures a bring-your-own
-provider key, so a scan always runs on **platform AI credits**. These follow
-the same [credits model](/server/billing-and-credits) as the platform's other
-AI operations. Bowrain rejects a scan before it starts if the workspace has no
-spendable credits. A scan spends one credit per token, counted across all of
-its phases. A self-hosted deployment
-with billing disabled deducts no credits. Approving an axis is free.
+A scan uses Bowrain's AI [credits](/server/billing-and-credits), one per token, also when
+your workspace has its own AI provider. It does not start when the workspace has none
+left. A server you host with billing turned off counts no credits. Approving is free.
 
 ## Related {#related}
 
-- [The Context hub](/server/context): the surfaces a scan feeds into.
-- [Voice and corrections](/server/context-voice): the profile a scan drafts,
-  and how a saved profile is enforced.
-- [Billing and credits](/server/billing-and-credits): the credits a scan spends.
+- [Context](/server/context): where the result goes
+- [Voice and corrections](/server/context-voice): how the voice improves
+- [Billing and credits](/server/billing-and-credits)

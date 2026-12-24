@@ -18,8 +18,8 @@ starting them by hand. Bowrain has two layers:
 
 ## Server-side automation {#server-side-automation}
 
-Server-side automations are event-driven rules configured in the Bowrain web
-app under **Project > Automations**. They respond to events on the server and
+Server-side automations are event-driven rules of one project. You set them in the
+web app, in **Settings** under **Automations**. They respond to events on the server and
 trigger actions such as running flows or sending notifications. Because they
 react to events on the server, they apply to content from **any connector**.
 
@@ -54,7 +54,7 @@ when a flow finishes, so a rule cannot chain on a flow's completion.
 
 ### Creating rules {#creating-rules}
 
-1. Navigate to **Project > Automations > Rules**
+1. Pick the project, open **Automations** in **Settings**, and select **Rules**
 2. Click **New Rule**
 3. Select a trigger event
 4. Add optional conditions (filter by project, locale, or event data)
@@ -78,7 +78,7 @@ the project can see. A rule that saves will fire.
 | `auto_translate`       | Starts translation jobs for the pushed items in every target language        |
 | `create_review_tasks`  | Opens a review task per target language for the project's reviewers          |
 | `create_source_review` | Opens a source review task                                                    |
-| `notify`               | Sends an in-app notification                                                 |
+| `notify`               | Tells the project's members in the app that the rule ran                     |
 
 A `run_flow` action takes these parameters:
 
@@ -96,16 +96,16 @@ reason, in the run history and in the execution history.
 
 ### Run history {#run-history}
 
-Every server-side automation run is recorded under **Project > Automations >
-Runs**, with its trigger, its steps, the outcome of each step, and per-step
-logs. A run in progress updates in place as each step starts and finishes.
-Check it when a rule did not do what you expected.
+The **Runs** tab of **Automations** records every server-side automation run, with
+its trigger, its steps, the outcome of each step, and per-step logs. A run in
+progress updates in place as each step starts and finishes. Check it when a rule
+did not do what you expected.
 
 ## Local automation (CLI) {#local-automation-cli}
 
 Local automations run in kapi with the bowrain plugin. You declare them at the
 top level of your project's `kapi.yaml` recipe. They run actions before or
-after push, pull and flow runs, for developer and CI workflows.
+after a push or a pull, for developer and CI workflows.
 
 ### Configuration {#configuration}
 
@@ -120,13 +120,12 @@ automations:
         config:
           flow: qa
 
-  - name: sync-on-push
-    trigger: post-push
+  - name: checks-after-pull
+    trigger: post-pull
     actions:
-      - type: wait_translate
+      - type: run_flow
         config:
-          timeout: 5m
-      - type: pull
+          flow: qa
 ```
 
 ### Trigger types {#trigger-types}
@@ -137,17 +136,18 @@ automations:
 | `post-push` | After `kapi push` completes successfully             |
 | `pre-pull`  | Before `kapi pull` fetches content from the server   |
 | `post-pull` | After `kapi pull` writes files locally               |
-| `pre-flow`  | Before `kapi run` executes a flow                    |
-| `post-flow` | After `kapi run` completes                           |
 
 ### Action types {#action-types}
 
-| Action           | Description                                                               |
-| ---------------- | ------------------------------------------------------------------------- |
-| `run_flow`       | Run a flow by name over the project's collections, as `kapi run <flow>` does with no `--input` |
-| `wait_translate` | Wait for the server-side run to complete (with configurable timeout)     |
-| `pull`           | Pull results from the server                                              |
-| `push`           | Push local content to the server                                          |
+| Action     | Description                                                               |
+| ---------- | ------------------------------------------------------------------------- |
+| `run_flow` | Run a flow by name over the project's collections, as `kapi run <flow>` does with no `--input` |
+| `pull`     | Pull results from the server                                              |
+| `push`     | Push local content to the server                                          |
+
+`kapi up` runs the `pre-push` and `post-pull` rules. To push, wait for the
+server's run and pull the results, use [`kapi up`](/connect/commands#up): no rule
+waits for the server.
 
 A local `run_flow` action takes these parameters:
 
@@ -200,13 +200,12 @@ run:
 the cause and the exit code `kapi check` uses when a check did not run. Without
 it, the command prints the cause and the push goes ahead.
 
-### Catching up on every push {#catching-up-on-every-push}
+### A run after every push {#catching-up-on-every-push}
 
-The project's `server.converge` policy controls catching the project up on
-push. Automation rules have no part in it. With the default `on-push`, the
-server runs a full pass
-after every push: reuse, drafting, checks, terms, gates and review holds. Each
-pass is recorded as a run anyone can watch:
+Bringing a project up to date after a push needs no automation rule. The project's
+`server.converge` setting controls it. With the default, `on-push`, the server
+starts a [run](/server/staying-up-to-date) after every push, and anyone can watch
+it:
 
 ```yaml
 # kapi.yaml
@@ -215,8 +214,8 @@ server:
   converge: on-push        # on-push (default) | manual
 ```
 
-`kapi push` from CI only pushes, and the server catches the project up on its
-own schedule. `kapi up` pushes, *watches the run*, then pulls. See
+`kapi push` from CI only pushes, and the server then brings the project up to
+date on its own. `kapi up` pushes, *watches the run*, then pulls. See
 [How content stays up to date](/server/staying-up-to-date).
 
 The policy is sent with every push to the project's default stream. Setting
@@ -226,12 +225,12 @@ server runs again automatically, so it takes a push from a workspace owner or
 admin. See
 [Settings a push carries](/connect#settings-a-push-carries).
 
-Every run, started by a push, by `kapi up`, or manually, appears in the
-project's **Runs** view in the web and desktop app, with its state (*Running*,
+Every run, started by a push, by `kapi up`, or manually, appears on the
+project's **Runs** page, with its state (*Running*,
 *Up to date*, *Waiting for review*), its trigger, the pass count, and a per-locale summary
 such as "3 shippable · 1 waiting for review". A **Run now** button starts a run from the
 app, and an in-flight run can be canceled. Translations waiting for review land in the
-[review session](/server/review).
+project's [review](/server/review).
 
 ## Quality gate events {#quality-gate-events}
 
@@ -253,14 +252,15 @@ A fail event for a gate that is unmet because a check has no result states
 that reason.
 
 Bowrain derives ship states when a run finishes and when someone
-reads the project dashboard or the ship feed, so an event follows the change it
+opens the project's languages or reads the ship feed, so an event follows the change it
 reports by at most one of these.
 
 The events report state and block nothing. A rule on `quality.gate.fail` can run
-a flow, and a failed gate notifies the project's members. To stop content that
-does not meet a bar, gate where it is produced: `kapi check --ship` exits
-non-zero when a ship gate is unmet, and a local `run_flow` action with
-`fail_on_error: true` aborts the command on the flow's findings.
+a flow, and a failed gate notifies the project's members in the app and by
+email, with a link to the project's languages. To stop content that does not
+meet a bar, gate where it is produced: `kapi check --ship` exits non-zero when a
+ship gate is unmet, and a local `run_flow` action with `fail_on_error: true`
+aborts the command on the flow's findings.
 
 ## When a job fails {#when-a-job-fails}
 

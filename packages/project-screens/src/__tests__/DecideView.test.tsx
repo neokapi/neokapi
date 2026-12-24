@@ -4,6 +4,7 @@ import { render, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { DecideView, answerArgs, decisionForRow, type DecideViewProps } from "../DecideView";
+import type { PassageRequest } from "@neokapi/contract-types";
 import type { ScreenTarget } from "../port";
 import {
   DECIDE_IDS,
@@ -13,14 +14,24 @@ import {
   NAME_DECISION,
   NAME_VIEW,
   WORD_DECISION,
+  SEVERAL_VIEW,
   WORD_VIEW,
+  readKapiMart,
 } from "../stories/fixtures";
 import type { RulesDecideView } from "../types";
 
 function renderDecide(view: RulesDecideView = DECIDE_VIEW, extra: Partial<DecideViewProps> = {}) {
   const onAnswer = vi.fn().mockResolvedValue(undefined);
   const navigate = vi.fn<(target: ScreenTarget) => void>();
-  render(<DecideView view={view} onAnswer={onAnswer} navigate={navigate} {...extra} />);
+  render(
+    <DecideView
+      view={view}
+      passage={readKapiMart}
+      onAnswer={onAnswer}
+      navigate={navigate}
+      {...extra}
+    />,
+  );
   return { onAnswer, navigate };
 }
 
@@ -83,12 +94,11 @@ describe("Decide's question", () => {
     expect(slot("decide-consequence")!.textContent).toBe(NAME_DECISION.options[1].consequence);
   });
 
-  it("states a yes-or-no rule's consequence, and shows the quote, the file and who filed it", () => {
+  it("states a yes-or-no rule's consequence, and shows the document and who filed it", () => {
     renderDecide(WORD_VIEW);
     expect(slot("decide-question-text")!.textContent).toBe("Keep this as a rule?");
     expect(all("decide-option")).toHaveLength(0);
     expect(slot("decide-consequence")!.textContent).toBe(WORD_DECISION.consequence);
-    expect(slot("decide-quote")!.textContent).toBe("Our business plan.");
     expect(slot("decide-open-file")!.textContent).toBe("about.html");
     expect(slot("decide-open-file")!.getAttribute("title")).toBe("site/about.html");
     expect(slot("decide-recorded")!.textContent).toContain("claude-code");
@@ -110,6 +120,115 @@ describe("Decide's question", () => {
     expect(slot("decide-counts")).toBeNull();
     await userEvent.click(slot("decide-open-map")!);
     expect(navigate).toHaveBeenCalledWith({ kind: "overview" });
+  });
+});
+
+describe("the places a question is about", () => {
+  const place = () => document.querySelector<HTMLElement>("[data-passage-place]");
+  const words = () => place()?.querySelector("[data-passage-words]")?.textContent;
+  const position = () =>
+    document.querySelector<HTMLElement>("[data-passage-position]")?.textContent;
+
+  it("shows what the picked form changes, each in its document, and starts again at another pick", async () => {
+    renderDecide(NAME_VIEW);
+    await screen.findByText(/Try/);
+    expect(screen.getByRole("region", { name: "What becomes a finding" })).toBeInTheDocument();
+    expect(words()).toBe("Quick cast");
+    expect(position()).toBe("1 of 4");
+    // The rest of the section is there to read.
+    expect(screen.getByRole("heading", { name: "Go live" })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Next place" }));
+    await screen.findByText(/keeps the questions people asked/);
+    expect(position()).toBe("2 of 4");
+
+    await userEvent.click(all("decide-option")[1]);
+    await screen.findByText(/puts your products beside your stream/);
+    expect(words()).toBe("Quickcast");
+    expect(position()).toBe("1 of the first 10, 13 in all");
+  });
+
+  it("asks for no marks, so a checkout checks no document to show them", async () => {
+    const passage = vi.fn(readKapiMart);
+    renderDecide(NAME_VIEW, { passage });
+    await screen.findByText(/Try/);
+    expect(passage.mock.calls.map(([request]) => request)).toEqual([
+      {
+        ref: NAME_DECISION.options[0].reported!.places[0],
+        extent: "container",
+        marks: [],
+      },
+    ]);
+  });
+
+  it("asks about the word alone, and not how far its text has come", async () => {
+    const passage = vi.fn(async (request: PassageRequest) => {
+      const read = await readKapiMart(request);
+      const units = read.units.map((u) => ({ ...u, source: { ...u.source, status: "written" } }));
+      return { ...read, units };
+    });
+    renderDecide(NAME_VIEW, { passage });
+    await screen.findByText(/Try/);
+    expect(screen.queryByText("Written")).toBeNull();
+  });
+
+  it("shows what a typed form changes once that is read", async () => {
+    const reported = NAME_DECISION.options[1].reported;
+    const view = { ...NAME_VIEW };
+    const props = { view, passage: readKapiMart, onAnswer: vi.fn(), navigate: vi.fn() };
+    const { rerender } = render(<DecideView {...props} />);
+    key("4");
+    await userEvent.type(screen.getByRole("textbox", { name: "Form to write" }), "Quick-cast");
+    // Until then it is the text the suggestion was seen in.
+    expect(screen.getByRole("region", { name: "Where it was seen" })).toBeInTheDocument();
+    rerender(<DecideView {...props} otherConsequence={() => ({ consequence: "…", reported })} />);
+    expect(position()).toBe("1 of the first 10, 13 in all");
+  });
+
+  it("shows the side of a disagreement that is picked", async () => {
+    renderDecide({ ...DECIDE_VIEW, decisions: [DISAGREEMENT] });
+    await screen.findByText(/Visit our/);
+    expect(words()).toBe("shop");
+    expect(position()).toBe("1 of 2");
+  });
+
+  it("shows where a rule no check reads was seen", async () => {
+    renderDecide(DECIDE_VIEW, { defaultSelected: `suggested:${DECIDE_IDS.tone}` });
+    expect(screen.getByRole("region", { name: "Where it was seen" })).toBeInTheDocument();
+    await screen.findByText(/If QuickCast stops, reload the page/);
+    expect(words()).toBe("Your customers wait for you.");
+    expect(position()).toBeUndefined();
+    // The place names its document, so the line below names who filed it alone.
+    expect(slot("decide-open-file")).toBeNull();
+    expect(slot("decide-recorded")).not.toBeNull();
+  });
+
+  it("quotes the sentence and says so when its document says it more than once", () => {
+    renderDecide(SEVERAL_VIEW);
+    expect(screen.queryByRole("region")).toBeNull();
+    expect(slot("decide-quote")!.textContent).toBe("Your customers wait for you.");
+    expect(slot("decide-open-file")!.textContent).toBe("streaming.html");
+    expect(slot("decide-lost")!.textContent).toBe(
+      "streaming.html says this more than once, so the exact place is not known.",
+    );
+  });
+
+  it("offers no way to a document the project does not have", () => {
+    renderDecide({
+      ...SEVERAL_VIEW,
+      decisions: SEVERAL_VIEW.decisions.map((d) => ({ ...d, seen_lost: "document" as const })),
+    });
+    expect(slot("decide-open-file")).toBeNull();
+    expect(slot("decide-lost")!.textContent).toBe(
+      "streaming.html is not part of the project's content.",
+    );
+  });
+
+  it("quotes the sentence for a server that answers with no places", () => {
+    const { reported: _r, seen_at: _s, ...older } = WORD_DECISION;
+    renderDecide({ ...WORD_VIEW, decisions: [older] });
+    expect(slot("decide-quote")!.textContent).toBe("Our business plan.");
+    expect(slot("decide-lost")).toBeNull();
   });
 });
 
@@ -153,7 +272,7 @@ describe("Decide's answers", () => {
     const onOtherForm = vi.fn();
     const { onAnswer } = renderDecide(NAME_VIEW, {
       onOtherForm,
-      otherConsequence: (_d, form) => `If you keep "${form}": it is counted.`,
+      otherConsequence: (_d, form) => ({ consequence: `If you keep "${form}": it is counted.` }),
     });
     key("4");
     const field = screen.getByRole<HTMLInputElement>("textbox", { name: "Form to write" });
@@ -172,7 +291,7 @@ describe("Decide's answers", () => {
   it("leaves a question for later until the page opens again, though every read still holds it", () => {
     const onAnswer = vi.fn().mockResolvedValue(undefined);
     const { rerender } = render(
-      <DecideView view={WORD_VIEW} onAnswer={onAnswer} navigate={vi.fn()} />,
+      <DecideView view={WORD_VIEW} passage={readKapiMart} onAnswer={onAnswer} navigate={vi.fn()} />,
     );
     key("l");
     expect(onAnswer).toHaveBeenLastCalledWith(WORD_DECISION, "later", { option: 0 });
@@ -180,6 +299,7 @@ describe("Decide's answers", () => {
     rerender(
       <DecideView
         view={{ ...WORD_VIEW, decisions: [...WORD_VIEW.decisions] }}
+        passage={readKapiMart}
         onAnswer={onAnswer}
         navigate={vi.fn()}
       />,
@@ -267,10 +387,30 @@ describe("Decide without answers", () => {
 });
 
 describe("where Decide leads", () => {
-  it("opens the file a suggestion was seen in, through the host", async () => {
+  it("opens a document at the place, with the question for the way back", async () => {
     const { navigate } = renderDecide(WORD_VIEW);
+    const at = {
+      kind: "reader",
+      path: "site/about.html",
+      block: "p2",
+      from: `suggested:${DECIDE_IDS.business}`,
+    };
     await userEvent.click(slot("decide-open-file")!);
-    expect(navigate).toHaveBeenCalledWith({ kind: "reader", path: "site/about.html" });
+    expect(navigate).toHaveBeenLastCalledWith({
+      ...at,
+      at: expect.objectContaining({ doc: at.path, block: "p2" }),
+    });
+    // The places read above it open the same way, each at its own block.
+    await screen.findByText(/adds a second host/);
+    await userEvent.click(screen.getByRole("button", { name: "Next place" }));
+    await userEvent.click(screen.getByRole("button", { name: "Next place" }));
+    await screen.findByText(/began as a shop/);
+    await userEvent.click(screen.getByRole("button", { name: /Open the document/ }));
+    expect(navigate).toHaveBeenLastCalledWith({
+      ...at,
+      block: "p4",
+      at: expect.objectContaining({ doc: at.path, block: "p4", words: expect.any(String) }),
+    });
   });
 
   it("shows the file without a link, and no way to the Overview, when the host opens neither", () => {
@@ -295,6 +435,34 @@ describe("where Decide leads", () => {
     };
     renderDecide(view);
     expect(slot("decide-recorded")!.textContent).toContain("you");
+  });
+
+  it("names the teammate whose keep waits for approval", () => {
+    const mira = { kind: "person", name: "Mira Holt" };
+    const view: RulesDecideView = {
+      ...WORD_VIEW,
+      decisions: [{ ...WORD_DECISION, proposed_by: [mira] }],
+    };
+    renderDecide(view);
+    expect(slot("decide-proposed")!.textContent).toContain("Proposed by");
+    expect(slot("decide-proposed")!.textContent).toContain("Mira Holt");
+    expect(slot("decide-keep")).not.toBeNull();
+  });
+
+  it("says a proposer has no name, and names each of two", () => {
+    const view: RulesDecideView = {
+      ...WORD_VIEW,
+      decisions: [{ ...WORD_DECISION, proposed_by: [{ kind: "person" }, { kind: "person" }] }],
+    };
+    renderDecide(view, { nameOf: () => "Ada Lovelace" });
+    const text = slot("decide-proposed")!.textContent;
+    expect(text!.match(/Unnamed member/g)).toHaveLength(2);
+    expect(text).not.toContain("Ada Lovelace");
+  });
+
+  it("names nobody when no one decided yet", () => {
+    renderDecide(WORD_VIEW);
+    expect(slot("decide-proposed")).toBeNull();
   });
 });
 

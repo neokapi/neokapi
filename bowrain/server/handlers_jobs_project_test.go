@@ -11,6 +11,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	"github.com/neokapi/neokapi/bowrain/jobs"
+	"github.com/neokapi/neokapi/bowrain/service"
+	"github.com/neokapi/neokapi/core/id"
 )
 
 // A translation job is queued for a project of the request's workspace, on
@@ -62,22 +65,23 @@ func TestCreateTranslationJob_JudgesTheJobsProject(t *testing.T) {
 	}
 	queued := func(t *testing.T) int {
 		t.Helper()
-		jobs, err := srv.JobStore.ListJobs(ctx, wsSlug, 100)
+		jobs, err := srv.JobStore.ListJobs(ctx, wsSlug, nil, 100)
 		require.NoError(t, err)
 		return len(jobs)
 	}
 
 	for _, tc := range []struct {
 		name, jwt, project string
+		want               int
 	}{
-		{"a project of another workspace", ownerJWT, elsewhere},
-		{"a project that does not exist", ownerJWT, "no-such-project"},
-		{"a project the caller may not translate", ownerJWT, withheld},
-		{"a caller who may not translate", viewerJWT, pid},
-		{"a language the caller may not translate into", translatorJWT, pid},
+		{"a project of another workspace", ownerJWT, elsewhere, http.StatusNotFound},
+		{"a project that does not exist", ownerJWT, "no-such-project", http.StatusNotFound},
+		{"a project the caller may not translate", ownerJWT, withheld, http.StatusForbidden},
+		{"a caller who may not translate", viewerJWT, pid, http.StatusForbidden},
+		{"a language the caller may not translate into", translatorJWT, pid, http.StatusForbidden},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, http.StatusForbidden, queue(t, tc.jwt, tc.project))
+			assert.Equal(t, tc.want, queue(t, tc.jwt, tc.project))
 			assert.Zero(t, queued(t))
 		})
 	}
@@ -87,6 +91,58 @@ func TestCreateTranslationJob_JudgesTheJobsProject(t *testing.T) {
 		assert.Equal(t, http.StatusAccepted, queueIn(t, translatorJWT, pid, "de"))
 		assert.Equal(t, 2, queued(t))
 	})
+}
+
+// A job is read by those who may view its project's content, and stopped by
+// those who may start one there.
+func TestJob_JudgesTheJobsProject(t *testing.T) {
+	srv, ownerJWT, wsSlug, wsID, pid := newProjectMembersTestServer(t)
+	ctx := t.Context()
+	withheld := mustCreateProject(t, srv, "Withheld", wsID).ID
+	viewer := &platauth.User{Email: "job-viewer@example.com", Name: "Viewer"}
+	require.NoError(t, srv.AuthStore.CreateUser(ctx, viewer))
+	require.NoError(t, srv.AuthStore.AddMember(ctx, wsID, viewer.ID, platauth.RoleViewer))
+	require.NoError(t, srv.AuthStore.CreateDenyRule(ctx, &platauth.DenyRule{
+		WorkspaceID: wsID, ProjectID: withheld, SubjectType: platauth.DenySubjectUser, SubjectID: viewer.ID,
+		DeniedPerms: platauth.PermViewContent,
+	}))
+	viewerJWT, err := platauth.GenerateToken(viewer, srv.Config.JWTSecret, time.Hour)
+	require.NoError(t, err)
+
+	route := func(project string) string {
+		job := &jobs.TranslationJob{
+			ID: id.New(), WorkspaceSlug: wsSlug, ProjectID: project, ItemName: "en.json",
+			TargetLocale: "fr", Status: jobs.StatusQueued,
+		}
+		require.NoError(t, srv.JobStore.CreateJob(ctx, job))
+		return "/api/v1/" + wsSlug + "/jobs/" + job.ID
+	}
+	seen, hidden := route(pid), route(withheld)
+	assert.Equal(t, http.StatusOK, do(t, srv, http.MethodGet, seen, viewerJWT, ""))
+	assert.Equal(t, http.StatusNotFound, do(t, srv, http.MethodGet, hidden, viewerJWT, ""))
+	assert.Equal(t, http.StatusOK, do(t, srv, http.MethodGet, hidden, ownerJWT, ""))
+	assert.Equal(t, http.StatusForbidden, do(t, srv, http.MethodDelete, seen, viewerJWT, ""))
+
+	// A token bound to one project reads and stops the jobs of that project, as
+	// far as its scope goes, and finds no other.
+	token := func(scope string) string {
+		owner, err := srv.AuthStore.GetUserByEmail(ctx, "pm-admin@example.com")
+		require.NoError(t, err)
+		tok, _, err := srv.Services.Auth.CreateAPIToken(ctx, service.APITokenSpec{
+			UserID: owner.ID, WorkspaceID: wsID, Name: scope, ScopesJSON: `["project:` + pid + `:` + scope + `"]`,
+		})
+		require.NoError(t, err)
+		jwt, err := platauth.GenerateExchangedToken(owner, tok, srv.Config.JWTSecret, time.Hour)
+		require.NoError(t, err)
+		return jwt
+	}
+	reads, translates := token("read"), token("translate")
+	assert.Equal(t, http.StatusOK, do(t, srv, http.MethodGet, seen, reads, ""))
+	assert.Equal(t, http.StatusForbidden, do(t, srv, http.MethodDelete, seen, reads, ""))
+	assert.Equal(t, http.StatusNotFound, do(t, srv, http.MethodGet, hidden, reads, ""))
+	assert.Equal(t, http.StatusNotFound, do(t, srv, http.MethodDelete, hidden, translates, ""))
+	assert.Equal(t, http.StatusNoContent, do(t, srv, http.MethodDelete, seen, translates, ""))
+	assert.Equal(t, http.StatusNoContent, do(t, srv, http.MethodDelete, seen, ownerJWT, ""))
 }
 
 // The project route queues a job for its own project, for a caller who may
@@ -121,7 +177,7 @@ func TestCreateProjectTranslationJob_NeedsTheTranslatePermission(t *testing.T) {
 	}
 	queued := func(t *testing.T) int {
 		t.Helper()
-		jobs, err := srv.JobStore.ListJobs(ctx, wsSlug, 100)
+		jobs, err := srv.JobStore.ListJobs(ctx, wsSlug, nil, 100)
 		require.NoError(t, err)
 		return len(jobs)
 	}

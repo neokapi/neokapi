@@ -19,7 +19,7 @@ Build a terms store so every draft and every check uses the same vocabulary.
 1. In a project, import the terms with `kapi terms import`, then run `kapi push`:
    - Source: "dashboard" / Target: "tableau de bord" / Domain: "UI" / Status: "preferred"
    - Source: "login" / Target: "connexion" / Domain: "UI" / Status: "approved"
-2. Open **Context → Concepts** in the sidebar and select "dashboard" to check its
+2. Open **Context**, then **Terms**, and select "dashboard" to check its
    terms and status beside the list
 3. Open your project and open a file in the editor
 4. Select a block that contains one of your terms (for example "dashboard")
@@ -56,9 +56,9 @@ Bulk-load terms from a spreadsheet export.
    kapi terms import terms.csv -s en -t fr --header
    kapi push
    ```
-3. Open **Context → Concepts** in the sidebar
-4. The concepts appear in the list; a governed term is added as a change-set
-   waiting for review above it
+3. Open **Context**, then **Terms**
+4. The concepts appear in the list. A preferred term waits above it until a
+   second person approves it in **Review**, under **Changes**
 5. Select a concept to verify its terms, statuses, and domain
 
 ### What you learned {#what-you-learned-1}
@@ -73,7 +73,7 @@ Reuse approved wording to keep drafts consistent and reduce effort.
 
 ### Steps {#steps-2}
 
-1. Open **Context → Content memory** in the sidebar
+1. Open **Context**, then **Content memory**
 2. Click **Add entry** to add some memory entries:
    - Source: "Welcome to our website" / Target: "Bienvenue sur notre site" (en → fr)
    - Source: "Contact us" / Target: "Contactez-nous" (en → fr)
@@ -103,13 +103,13 @@ The steps run from project creation to file export.
 
 ### Steps {#steps-3}
 
-1. Open Bowrain and go to the project list
+1. Open Bowrain on **Home**
 2. Click **New Project**
 3. Enter "Website" as the project name
 4. Select **English** as the source language
 5. Select **French** as the target language
-6. Click **Create**; the project opens in the project view
-7. Drag your HTML files onto the upload zone (or click **Add Files**)
+6. Click **Create**; the project's Overview opens
+7. Open **Content** and drag your HTML files onto **Documents** (or click **Add Files**)
 8. Files appear in the file list with format detection and word counts
 9. Click a file name to open it in the editor
 10. The editor displays source blocks on the left and empty target cells on the right
@@ -134,10 +134,10 @@ Let an AI provider produce the first draft, then review and refine it.
 1. Create a new project with your JSON file (follow steps 1-8 above)
 2. Open the file in the editor
 3. Ensure a provider is configured (the workspace's credits, or a key under
-   **Settings → Providers**)
+   **Connections** in **Settings**)
 4. Click **AI draft** in the toolbar
 5. Wait for the provider to process all blocks; the progress bar updates in real time
-6. Open the [review session](/server/review) for the file
+6. Open the [review](/server/review) of the file
 7. Approve, reject or edit each draft, or approve everything that passes the
    checks and the voice bar in one action
 8. Export the finished file

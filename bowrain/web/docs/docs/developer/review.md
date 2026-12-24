@@ -22,10 +22,37 @@ leaves another refresh due. A missing snapshot or changed inputs force a
 count on the request. Branches count on the request. The server adds the
 caller's followed languages and eligible decisions separately.
 
+## List what waits {#queue}
+
+`server/handlers_queue.go` answers `GET /api/v1/:ws/review/queue`. It resolves
+the caller on each project, builds one section for each kind they may decide
+there, and reads the sections in order until the page is full.
+
+- Translations come from `PendingReviewPager` in `core/store`: a count by
+  language, and a page after the key of the last entry. A page loads the blocks
+  it lists and no others.
+- Proposals about the source are counted and paged the same way.
+- Changes, questions about the context log, proposed terms and the rules that
+  corrections suggest are read whole, filtered, and then paged in memory.
+
+A rule that corrections suggest and that is already proposed for the terms
+store appears once, as the proposed term. A suggestion that a member kept, and
+whose answer waits in an open change, appears once too, as the change.
+
+The entry has an address and one line. The page reads the rest when it opens the
+entry. For a proposed term, `server/handlers_context_uses.go` finds where the project
+writes it: the database selects the blocks that hold the letters, and
+`rulesview.FormMatcher` keeps the ones that write the word. The walk keeps
+addresses and no text, and stops at a number of blocks or at a time limit.
+
+A test in `server/handlers_queue_test.go` checks that no role sees or counts an
+entry it may not decide.
+
 ## Decide a term {#terms}
 
-`GET /context/deck` returns the cards. `POST /context/deck/decide`
-applies an action to a card. Follow both in `server/handlers_context_deck.go`.
+`GET /context/deck` returns the cards, and `GET /context/deck/card` returns one of
+them. `POST /context/deck/decide` applies an action to a card.
+Follow them in `server/handlers_context_deck.go`.
 
 1. `termcandidate` draws candidates from a sample, counts their reach over
    the project and records proposed source terms. Keeping a candidate makes
@@ -40,10 +67,12 @@ applies an action to a card. Follow both in `server/handlers_context_deck.go`.
 4. The server checks the reviewer, language scope and separation of duties.
    Keeping the proposal or the reviewer's edit writes a term. Rejecting it
    records that wording as rejected for this language.
-5. A card for a pushed change that waits for review carries `approval`: the
-   waiting operations, each governed rule they change and a digest of those
-   changes. `GET /terms/suggestions` lists the same object for a waiting
-   suggestion. A keep sends `approval.waiting` and `approval.digest` back,
+5. A card for a pushed change that waits for review carries `approval`: who
+   proposed it (`proposed_by`, by name), the waiting operations, each
+   governed rule they change and a digest of those changes.
+   `GET /terms/suggestions` lists the same object for a waiting suggestion,
+   and a question of `GET /rules/:stream/decide` names its proposers in
+   `proposed_by`. A keep sends `approval.waiting` and `approval.digest` back,
    on the deck or on `POST /terms/suggestions/:op/keep`. Without them the
    server answers 428. When the waiting operations or the change differ
    from what the client sent, it answers 409 and changes nothing. Only a

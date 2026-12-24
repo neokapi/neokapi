@@ -4,6 +4,7 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { ReviewSession, useApi, type ReviewQueueFilter, PageContainer } from "@neokapi/ui";
 import { projectQueryOptions, translationDashboardQueryOptions } from "../../queries";
 import type { WorkspaceRouteContext } from "..";
+import { useProjectScope } from "../project-scope";
 
 /**
  * ReviewSessionRoute is the project-level governed review session: the
@@ -14,7 +15,8 @@ import type { WorkspaceRouteContext } from "..";
  */
 export function ReviewSessionRoute() {
   const navigate = useNavigate();
-  const { workspace, projectId, stream } = useParams({ strict: false });
+  const { workspace } = useParams({ strict: false });
+  const { projectId, stream } = useProjectScope();
   const search = useSearch({ strict: false }) as {
     collection?: string;
     ungrouped?: boolean;
@@ -25,20 +27,17 @@ export function ReviewSessionRoute() {
   const { activeWorkspace } = useRouteContext({ strict: false }) as WorkspaceRouteContext;
   const ws = activeWorkspace.slug;
   const wsParam = workspace ?? ws;
-  const streamParam = stream ?? "main";
 
-  const { data: project } = useSuspenseQuery(
-    projectQueryOptions(adapter, ws, projectId!, streamParam),
-  );
+  const { data: project } = useSuspenseQuery(projectQueryOptions(adapter, ws, projectId!, stream));
   const { data: stats } = useSuspenseQuery(
-    translationDashboardQueryOptions(adapter, ws, projectId!, streamParam),
+    translationDashboardQueryOptions(adapter, ws, projectId!, stream),
   );
 
   useEffect(() => {
     document.title = `Review · ${project.name} · Bowrain`;
   }, [project.name]);
 
-  const baseParams = { workspace: wsParam, projectId: project.id, stream: streamParam };
+  const params = { workspace: wsParam };
 
   // The collection the reviewer arrived from, pre-applied to the queue. The
   // collection-less bucket is the empty id, so it is a distinct scope rather
@@ -57,19 +56,14 @@ export function ReviewSessionRoute() {
       <ReviewSession
         project={project}
         dashboardStats={stats}
-        stream={streamParam}
+        stream={stream}
         initialFilter={initialFilter}
         initialShowProposals={search.proposals}
-        onBack={() => navigate({ to: "/$workspace/p/$projectId/s/$stream", params: baseParams })}
-        onOpenDelivery={() =>
-          navigate({ to: "/$workspace/p/$projectId/s/$stream", params: baseParams })
-        }
-        onOpenRuns={() =>
-          navigate({ to: "/$workspace/p/$projectId/s/$stream/runs", params: baseParams })
-        }
+        onOpenDelivery={() => navigate({ to: "/$workspace/content/languages", params })}
+        onOpenRuns={() => navigate({ to: "/$workspace/runs", params })}
         onOpenChangeset={(id) =>
           navigate({
-            to: "/$workspace/context/changes/$id",
+            to: "/$workspace/review/changes/$id",
             params: { workspace: wsParam, id },
           })
         }

@@ -140,6 +140,9 @@ export {
   useSidebar,
   Skeleton,
   Switch,
+  EmptyState,
+  ItemCard,
+  PlaceTabs,
   Tabs,
   TabsList,
   TabsTrigger,
@@ -179,7 +182,6 @@ export { initPostHogSurface, type PostHogSurfaceOptions } from "./analytics/post
 export { ListCapRow, type ListCapRowProps } from "./components/ListCapRow";
 
 // Components
-export { WorkspaceRail } from "./components/WorkspaceRail";
 export { WorkspaceIcon } from "./components/WorkspaceIcon";
 export { AccountMenu } from "./components/AccountMenu";
 export { NotificationSettings } from "./components/NotificationSettings";
@@ -189,10 +191,12 @@ export type { TopBarProps } from "./components/TopBar";
 export { ConnectionIndicator } from "./components/ConnectionIndicator";
 export type { ConnectionIndicatorProps, ConnectionState } from "./components/ConnectionIndicator";
 export { AppSidebar } from "./components/AppSidebar";
-// Exported so a consumer can check its own routing against what the sidebar
-// actually renders — a sub-nav item with no destination is otherwise invisible.
-export { projectSubNavConfig, subNavConfig, viewLabel } from "./components/AppSidebar";
-export type { AppSidebarProps, SidebarContext } from "./components/AppSidebar";
+export type { AppSidebarProps } from "./components/AppSidebar";
+// A consumer checks its own addresses against the places the shell draws.
+export { placeItem, places } from "./components/places";
+export type { Place, PlaceItem, PlaceTabItem } from "./components/places";
+export { ProjectPicker } from "./components/ProjectPicker";
+export type { ProjectPickerProps } from "./components/ProjectPicker";
 export { AppShell } from "./components/AppShell";
 export type { AppShellProps } from "./components/AppShell";
 export { CreateWorkspaceDialog } from "./components/CreateWorkspaceDialog";
@@ -377,11 +381,9 @@ export {
   type CollectionGroup,
 } from "./components/collections/collectionGrouping";
 // Chart components re-exported from @neokapi/ui-primitives above
-// content memory + terms browsers are the shared Apache-licensed suites from
-// @neokapi/ui-primitives, fed by bowrain's REST adapter via the
-// useMemoryBrowserAdapter / useTermsBrowserAdapter hooks below.
-export { MemoryBrowser, TermsBrowser } from "@neokapi/ui-primitives";
 export { InviteManager } from "./components/InviteManager";
+export { WorkspaceMembers } from "./components/WorkspaceMembers";
+export { SettingsSection, type SettingsSectionProps } from "./components/SettingsSection";
 export { ApiTokenManager } from "./components/ApiTokenManager";
 export { RoleTemplateManager } from "./components/RoleTemplateManager";
 export { ProjectMemberManager } from "./components/ProjectMemberManager";
@@ -419,12 +421,6 @@ export type {
   ActivityIndicatorProps,
   TaskIndicatorProps,
 } from "./components/ActivityTaskIndicators";
-export { StreamBadge } from "./components/StreamBadge";
-export type { StreamBadgeProps } from "./components/StreamBadge";
-export { StreamTagBadge } from "./components/StreamTagBadge";
-export type { StreamTagBadgeProps } from "./components/StreamTagBadge";
-export { StreamTagList } from "./components/StreamTagList";
-export type { StreamTagListProps } from "./components/StreamTagList";
 export { StreamSelector } from "./components/StreamSelector";
 export type { StreamSelectorProps } from "./components/StreamSelector";
 export { CollectionRail } from "./components/CollectionRail";
@@ -451,8 +447,8 @@ export { ActivityFeed } from "./components/ActivityFeed";
 export type { ActivityFeedProps } from "./components/ActivityFeed";
 export { TaskBoard } from "./components/TaskBoard";
 export type { TaskBoardProps } from "./components/TaskBoard";
-export { RecycleBinView } from "./components/RecycleBinView";
-export type { RecycleBinViewProps } from "./components/RecycleBinView";
+export { ArchivedProjectsView } from "./components/ArchivedProjectsView";
+export type { ArchivedProjectsViewProps } from "./components/ArchivedProjectsView";
 export { StreamCreateDialog } from "./components/StreamCreateDialog";
 export type { StreamCreateDialogProps } from "./components/StreamCreateDialog";
 export { StreamDiffView } from "./components/StreamDiffView";
@@ -609,14 +605,8 @@ export type {
 export { useProjectApi, useProjects } from "./hooks/useProjectApi";
 export { useCallerPermissions } from "./hooks/useCallerPermissions";
 export { useEditorApi } from "./hooks/useEditorApi";
-export {
-  useMemoryBrowserAdapter,
-  useTermsBrowserAdapter,
-} from "./hooks/useResourceBrowserAdapters";
 export { useProviderConfigs, useProviderApi } from "./hooks/useProviderApi";
 export { useLocales } from "./hooks/useLocales";
-export { useFormats } from "./hooks/useFormats";
-export { useTools } from "./hooks/useTools";
 export { useAutomationRunEvents } from "./hooks/useAutomationRunEvents";
 export type { AutomationRunFrame, AutomationRunLive } from "./hooks/useAutomationRunEvents";
 // useIsMobile re-exported from @neokapi/ui-primitives above
@@ -826,7 +816,6 @@ export type {
   CreditLedgerQuery,
   CreditLedgerPage,
 } from "./types/api";
-export type { View, NavItem } from "./components/AppSidebar";
 
 // Voice
 export {
@@ -834,10 +823,8 @@ export {
   VoiceScoreGauge,
   VoiceFindingsList,
   VoiceDimensionBreakdown,
-  VoiceExamplePair,
   VoiceProfileEditor,
   VoiceProfileList,
-  VoiceDashboard,
   VoiceMCPGuide,
   VoiceProfileWizard,
   StarterPackPicker,
@@ -997,7 +984,7 @@ export {
   useResolveConceptComment,
   useDeleteConceptComment,
 } from "./hooks/useConceptsApi";
-export { useWorkspaceMembers, useUserDisplayNames } from "./hooks/useMembersApi";
+export { useWorkspaceMembers, useUserDisplayNames, auditActorName } from "./hooks/useMembersApi";
 export {
   useMarkets,
   useCreateMarket,
@@ -1220,10 +1207,8 @@ export type {
 export {
   SubscriptionBadge,
   UsageBar,
-  CreditCounter,
   PlanCard,
   PlanComparisonTable,
-  UpgradePrompt,
   CreditLedger,
   ALL_OPERATIONS,
   operationLabel,
@@ -1232,12 +1217,10 @@ export {
 export type {
   SubscriptionBadgeProps,
   UsageBarProps,
-  CreditCounterProps,
   PlanCardProps,
   PlanFeature,
   PlanComparisonTableProps,
   ComparisonFeature,
-  UpgradePromptProps,
   CreditLedgerProps,
   ModelUsageTableProps,
 } from "./components/billing";
@@ -1265,10 +1248,6 @@ export {
   type SchemaFormHost,
   type SchemaFormCredential,
 } from "@neokapi/ui-primitives";
-
-// Filter and tool config editors (legacy aliases — prefer SchemaForm)
-export { FilterConfigEditor, SchemaConfigEditor } from "./components/filter";
-export type { FilterSchema, FilterParamsValue } from "./components/filter";
 
 // The project feed (GET /:ws/:id/feed): a column of cards of how a project changes.
 export { ProjectFeedView, projectFeedKey } from "./project-feed/ProjectFeedView";

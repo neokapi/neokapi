@@ -22,7 +22,7 @@ func (s *stubJobStore) CreateJob(ctx context.Context, job *jobs.TranslationJob) 
 func (s *stubJobStore) GetJob(ctx context.Context, id string) (*jobs.TranslationJob, error) {
 	return nil, nil
 }
-func (s *stubJobStore) ListJobs(ctx context.Context, workspaceSlug string, limit int) ([]*jobs.TranslationJob, error) {
+func (s *stubJobStore) ListJobs(ctx context.Context, workspaceSlug string, projectIDs []string, limit int) ([]*jobs.TranslationJob, error) {
 	return nil, nil
 }
 func (s *stubJobStore) UpdateJobProgress(ctx context.Context, id string, epoch int64, doneBlocks, totalBlocks int) error {

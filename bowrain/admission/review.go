@@ -20,9 +20,9 @@ import (
 
 // A pushed operation that would change a governed term rule waits for review,
 // whatever its author may do. What an operation changes is read from the folds
-// every reader of the log runs, with the operation and without it, so no list
-// of operation kinds has to be complete: a put, a removal, a reset, a keep and
-// an operation with an old id are judged by the same comparison.
+// every reader of the log runs, with the operation and without it. No list of
+// operation kinds has to be complete: a put, a removal, a reset, a keep and an
+// operation with an old id are judged by the same comparison.
 
 const (
 	// ReviewWhy says why a governed operation waits.
@@ -657,11 +657,22 @@ func waitingIn(entries []Entry) map[string]bool {
 	return workspace.Waiting(verdicts)
 }
 
+// Released is what an approval put in force. It is zero when the approval
+// changed nothing.
+type Released struct {
+	// Ops are the operations approved, in the order the log holds them.
+	Ops []workspace.Op
+	// Senders are the members who sent them, each once.
+	Senders []string
+	// Log is the project's log, which names what the operations act on.
+	Log []workspace.Op
+}
+
 // Release puts the waiting operations ids of a project in force, as by
 // approved them, when what they change has the digest shown
 // (ChangeDigest): the change the reviewer was shown. It returns *Overtaken,
 // and writes nothing, when they change anything else.
-func Release(ctx context.Context, tx platstore.ContextTx, project Project, by string, ids []string, shown string) error {
+func Release(ctx context.Context, tx platstore.ContextTx, project Project, by string, ids []string, shown string) (Released, error) {
 	return release(ctx, tx, project, by, ids, shown, false)
 }
 
@@ -670,50 +681,63 @@ func Release(ctx context.Context, tx platstore.ContextTx, project Project, by st
 // them since, the release is settled and MergeRelease writes nothing. Any
 // other settlement of them returns what Release returns for operations that
 // no longer wait.
-func MergeRelease(ctx context.Context, tx platstore.ContextTx, project Project, by string, ids []string, shown string) error {
+func MergeRelease(ctx context.Context, tx platstore.ContextTx, project Project, by string, ids []string, shown string) (Released, error) {
 	return release(ctx, tx, project, by, ids, shown, true)
 }
 
-func release(ctx context.Context, tx platstore.ContextTx, project Project, by string, ids []string, shown string, settledHolds bool) error {
+func release(ctx context.Context, tx platstore.ContextTx, project Project, by string, ids []string, shown string, settledHolds bool) (Released, error) {
 	if err := tx.LockWorkspace(ctx, project.ID); err != nil {
-		return err
+		return Released{}, err
 	}
 	if err := tx.LockContext(ctx, project.ID); err != nil {
-		return err
+		return Released{}, err
 	}
 	if settledHolds {
 		entries, err := ReadProjectLog(ctx, tx, project.ID, project.Key)
 		if err != nil {
-			return err
+			return Released{}, err
 		}
 		if ApprovedAsOne(entries, ids) {
-			return nil
+			return Released{}, nil
 		}
 	}
 	now, err := Changes(ctx, tx, project, ids)
 	if err != nil {
-		return err
+		return Released{}, err
 	}
 	if len(now) == 0 || ChangeDigest(now) != shown {
-		return &Overtaken{Now: now}
+		return Released{}, &Overtaken{Now: now}
 	}
 	entries, err := ReadProjectLog(ctx, tx, project.ID, project.Key)
 	if err != nil {
-		return err
+		return Released{}, err
 	}
 	latest := ""
+	out := Released{Log: make([]workspace.Op, 0, len(entries))}
+	sentBy := WaitingIn(entries)
 	for _, e := range entries {
 		latest = max(latest, e.Op.ID)
+		out.Log = append(out.Log, e.Op)
+		if !slices.Contains(ids, e.Op.ID) {
+			continue
+		}
+		out.Ops = append(out.Ops, e.Op)
+		if by := sentBy[e.Op.ID]; by != "" && !slices.Contains(out.Senders, by) {
+			out.Senders = append(out.Senders, by)
+		}
 	}
 	verdict, err := ApprovalSegment(project.Key, latest, ids, by)
 	if err != nil {
-		return err
+		return Released{}, err
 	}
 	marker, err := JudgementObject(ids)
 	if err != nil {
-		return err
+		return Released{}, err
 	}
-	return tx.PutContextObjects(ctx, project.ID, platstore.ServerPusher(), []platstore.ContextObject{verdict, marker})
+	if err := tx.PutContextObjects(ctx, project.ID, platstore.ServerPusher(), []platstore.ContextObject{verdict, marker}); err != nil {
+		return Released{}, err
+	}
+	return out, nil
 }
 
 // ReviewPermission is what a member needs, beside the permission an
@@ -861,6 +885,10 @@ type batchBlobs struct{ l *logTx }
 
 func (b batchBlobs) ListContextObjects(ctx context.Context, projectID, dir string) ([]string, error) {
 	return b.l.tx.ListContextObjects(ctx, projectID, dir)
+}
+
+func (b batchBlobs) ContextObjectVersions(ctx context.Context, projectID, dir string) (map[string]platstore.ObjectVersion, error) {
+	return b.l.tx.ContextObjectVersions(ctx, projectID, dir)
 }
 
 func (b batchBlobs) GetContextObject(ctx context.Context, projectID, name string) (*platstore.ContextObject, error) {

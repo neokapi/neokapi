@@ -59,6 +59,7 @@ func TestIsolationEnvHonoursTheContract(t *testing.T) {
 		"KAPI_NO_PROJECT=1",
 		"KAPI_PLUGINS_DIR_ONLY=1",
 		"KAPI_CONFIG_DIR=/tmp/home/",
+		"KAPI_SERVER_CONFIG_DIR=/tmp/home/",
 		"XDG_DATA_HOME=/tmp/home/",
 		"XDG_CACHE_HOME=/tmp/home/",
 	} {

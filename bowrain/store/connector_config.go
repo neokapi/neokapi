@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"time"
 
 	"github.com/neokapi/neokapi/bowrain/crypto"
@@ -18,6 +19,10 @@ import (
 // another workspace is indistinguishable from a missing one, so one tenant never
 // learns another tenant's connector ids.
 var ErrConnectorConfigNotFound = errors.New("connector config not found")
+
+// ErrConnectorConfigExists is returned when a new connector config names an id
+// the workspace uses already.
+var ErrConnectorConfigExists = errors.New("connector config exists")
 
 // secretConfigKeys lists, per connector type, the config keys whose values are
 // credentials: they are sealed at rest with crypto.Cipher and never returned to
@@ -41,40 +46,31 @@ func secretKeySet(connectorType string) map[string]struct{} {
 	return set
 }
 
-// ConnectorConfig is a workspace-scoped, persisted connector configuration. It
-// is what lets a remote connector (WordPress, Figma, HubSpot, …) survive a
-// server restart: the ConnectorService only holds live instances in memory, so
-// without this row the config — and its credentials — would be lost on reboot.
-//
-// Config holds the connector's full key/value settings. Its representation
-// depends on which method produced the value:
-//   - Get / ListAll return the DECRYPTED config (secret values in plaintext),
-//     ready to re-instantiate a connector.
-//   - List and the value returned by Upsert return the REDACTED config: secret
-//     values are blanked to "" (the key is kept so a UI can show the field is
-//     set) and never leave the server.
-//
-// On Upsert an empty value for a secret key means "leave the stored secret
-// unchanged" (so a rename or endpoint edit does not wipe the credential),
-// mirroring the provider-config and settings-providers precedent.
+// ConnectorConfig is a workspace-scoped, persisted connector configuration.
+// With it a connector survives a server restart: the ConnectorService holds
+// live instances in memory only.
 type ConnectorConfig struct {
 	ID          string
 	WorkspaceID string
 	Type        string
 	Name        string
-	Config      map[string]string
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	// Config holds the connector's full key/value settings. Get and ListAll
+	// return it decrypted, ready to build a connector from. List and Upsert
+	// return it redacted, safe for a client: a secret is "", with its key kept
+	// to show that it is set, and an address has no user name or password.
+	Config    map[string]string
+	CreatedAt time.Time
+	UpdatedAt time.Time
 	// LastSyncAt is the timestamp of the last successful fetch/publish through
 	// this connector, recorded server-side (TouchLastSync). Zero when the
-	// connector has never synced — the status path reports it as "never synced"
+	// connector has never synced: the status path reports it as "never synced"
 	// instead of the connector's own fabricated wall-clock time.
 	LastSyncAt time.Time
 	// LastError is the most recent sync failure for this connector, recorded
 	// server-side (SetLastError) and cleared by the next successful sync
-	// (TouchLastSync). It is what makes a background ingest failure — e.g. the
-	// initial fetch after a GitHub App bind — observable on the status path
-	// instead of leaving a silently empty project.
+	// (TouchLastSync). It shows a failed background ingest, such as the initial
+	// fetch after a GitHub App bind, on the status path instead of leaving a
+	// silently empty project.
 	LastError string
 }
 
@@ -83,7 +79,7 @@ type ConnectorConfig struct {
 // `$N` placeholders and TEXT timestamps (RFC3339 UTC) scan identically on both
 // drivers, and the config is stored as a TEXT JSON blob (as collections do), so
 // no dialect-specific JSON handling is needed. Every method takes a workspace
-// scope, so one tenant can never read, mutate, or delete another tenant's rows —
+// scope, so one tenant can never read, mutate, or delete another tenant's rows,
 // except ListAll, the boot-time rehydration read that spans all workspaces.
 type ConnectorConfigStore struct {
 	db     *sql.DB
@@ -98,10 +94,62 @@ func NewConnectorConfigStore(db *sql.DB, cipher *crypto.Cipher) *ConnectorConfig
 	return &ConnectorConfigStore{db: db, cipher: cipher}
 }
 
-// Upsert creates or updates a connector config, keyed by (workspace_id, id).
-// Secret config values are sealed; an empty secret value preserves the stored
-// one. The returned config carries the REDACTED config (secrets blanked), never
-// the sealed or plaintext credential.
+// Create saves a new connector config and returns it redacted. An id the
+// workspace uses already is refused with ErrConnectorConfigExists.
+func (s *ConnectorConfigStore) Create(ctx context.Context, cfg *ConnectorConfig) (ConnectorConfig, error) {
+	if cfg.WorkspaceID == "" || cfg.ID == "" || cfg.Type == "" {
+		return ConnectorConfig{}, errors.New("connector config: workspace_id, id and type required")
+	}
+	config, err := s.seal(cfg.Type, maps.Clone(cfg.Config), nil)
+	if err != nil {
+		return ConnectorConfig{}, err
+	}
+	now := time.Now().UTC().Format(time.RFC3339)
+	res, err := s.db.ExecContext(ctx,
+		`INSERT INTO connector_configs (id, workspace_id, type, name, config, created_at, updated_at)
+		 VALUES ($1, $2, $3, $4, $5, $6, $6)
+		 ON CONFLICT (workspace_id, id) DO NOTHING`,
+		cfg.ID, cfg.WorkspaceID, cfg.Type, cfg.Name, config, now)
+	if err != nil {
+		return ConnectorConfig{}, fmt.Errorf("create connector config: %w", err)
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return ConnectorConfig{}, fmt.Errorf("create connector config: %w", err)
+	} else if n == 0 {
+		return ConnectorConfig{}, ErrConnectorConfigExists
+	}
+	return s.Get(ctx, cfg.WorkspaceID, cfg.ID, WithRedactedSecrets())
+}
+
+// seal is config as it is stored, with every secret sealed that sealed does not
+// name. It changes config.
+func (s *ConnectorConfigStore) seal(connectorType string, config map[string]string, sealed map[string]bool) (string, error) {
+	for _, k := range secretConfigKeys[connectorType] {
+		v := config[k]
+		if v == "" || sealed[k] {
+			continue
+		}
+		var err error
+		if config[k], err = s.cipher.Seal(v); err != nil {
+			return "", fmt.Errorf("seal connector secret %q: %w", k, err)
+		}
+	}
+	stored, err := json.Marshal(config)
+	if err != nil {
+		return "", fmt.Errorf("marshal connector config: %w", err)
+	}
+	return string(stored), nil
+}
+
+// Upsert creates or updates a connector config, keyed by (workspace_id, id),
+// and returns it redacted. Secret values are sealed.
+//
+// A secret left blank or out keeps the stored one, so a rename or a new path
+// does not wipe it. The stored secret stays with the server it was given for: a
+// config that goes to another scheme, host or port, or is of another type, is
+// refused with a SecretNeededError until the secret is given again. An address
+// that comes back as it was shown, without its user name and password, keeps
+// the stored one.
 func (s *ConnectorConfigStore) Upsert(ctx context.Context, cfg *ConnectorConfig) (ConnectorConfig, error) {
 	if cfg.WorkspaceID == "" {
 		return ConnectorConfig{}, errors.New("connector config: workspace_id required")
@@ -116,46 +164,19 @@ func (s *ConnectorConfigStore) Upsert(ctx context.Context, cfg *ConnectorConfig)
 	// Load the existing stored config (secret values still sealed) so a blank
 	// secret in the new config preserves the previously stored credential. A
 	// nil error means the row exists (drives INSERT vs UPDATE below).
-	existingSealed, _, rawErr := s.rawConfig(ctx, cfg.WorkspaceID, cfg.ID)
+	existingSealed, existingType, rawErr := s.rawConfig(ctx, cfg.WorkspaceID, cfg.ID)
 	rowExists := rawErr == nil
 	if rawErr != nil && !errors.Is(rawErr, ErrConnectorConfigNotFound) {
 		return ConnectorConfig{}, rawErr
 	}
 
-	secrets := secretKeySet(cfg.Type)
-	toStore := make(map[string]string, len(cfg.Config))
-	for k, v := range cfg.Config {
-		if _, isSecret := secrets[k]; isSecret {
-			if v == "" {
-				// Blank secret: keep the previously stored (sealed) value, if any.
-				if prev, ok := existingSealed[k]; ok && prev != "" {
-					toStore[k] = prev
-				}
-				continue
-			}
-			sealed, sErr := s.cipher.Seal(v)
-			if sErr != nil {
-				return ConnectorConfig{}, fmt.Errorf("seal connector secret %q: %w", k, sErr)
-			}
-			toStore[k] = sealed
-			continue
-		}
-		toStore[k] = v
-	}
-	// Preserve any stored secret whose key was omitted entirely from the new
-	// config (an omitted secret is treated the same as a blank one).
-	for k, prev := range existingSealed {
-		if _, isSecret := secrets[k]; !isSecret || prev == "" {
-			continue
-		}
-		if _, present := toStore[k]; !present {
-			toStore[k] = prev
-		}
-	}
-
-	configJSON, err := json.Marshal(toStore)
+	toStore, sealed, err := joinStored(cfg, existingSealed, existingType)
 	if err != nil {
-		return ConnectorConfig{}, fmt.Errorf("marshal connector config: %w", err)
+		return ConnectorConfig{}, err
+	}
+	configJSON, err := s.seal(cfg.Type, toStore, sealed)
+	if err != nil {
+		return ConnectorConfig{}, err
 	}
 
 	now := time.Now().UTC().Format(time.RFC3339)
@@ -165,19 +186,76 @@ func (s *ConnectorConfigStore) Upsert(ctx context.Context, cfg *ConnectorConfig)
 		if _, err := s.db.ExecContext(ctx,
 			`UPDATE connector_configs SET type=$1, name=$2, config=$3, updated_at=$4
 			 WHERE workspace_id=$5 AND id=$6`,
-			cfg.Type, cfg.Name, string(configJSON), now, cfg.WorkspaceID, cfg.ID); err != nil {
+			cfg.Type, cfg.Name, configJSON, now, cfg.WorkspaceID, cfg.ID); err != nil {
 			return ConnectorConfig{}, fmt.Errorf("update connector config: %w", err)
 		}
 	} else {
 		if _, err := s.db.ExecContext(ctx,
 			`INSERT INTO connector_configs (id, workspace_id, type, name, config, created_at, updated_at)
 			 VALUES ($1, $2, $3, $4, $5, $6, $6)`,
-			cfg.ID, cfg.WorkspaceID, cfg.Type, cfg.Name, string(configJSON), now); err != nil {
+			cfg.ID, cfg.WorkspaceID, cfg.Type, cfg.Name, configJSON, now); err != nil {
 			return ConnectorConfig{}, fmt.Errorf("insert connector config: %w", err)
 		}
 	}
 
 	return s.Get(ctx, cfg.WorkspaceID, cfg.ID, WithRedactedSecrets())
+}
+
+// Resolve is the config Upsert would save for cfg, with its secrets in plain
+// text. It saves nothing, so a caller can build the connector before it saves.
+func (s *ConnectorConfigStore) Resolve(ctx context.Context, cfg *ConnectorConfig) (map[string]string, error) {
+	stored, storedType, err := s.rawConfig(ctx, cfg.WorkspaceID, cfg.ID)
+	if err != nil && !errors.Is(err, ErrConnectorConfigNotFound) {
+		return nil, err
+	}
+	config, sealed, err := joinStored(cfg, stored, storedType)
+	if err != nil {
+		return nil, err
+	}
+	for k := range sealed {
+		if config[k], err = s.cipher.Open(config[k]); err != nil {
+			return nil, fmt.Errorf("open connector secret %q: %w", k, err)
+		}
+	}
+	return config, nil
+}
+
+// joinStored is the config to save for cfg, given what is stored under its id:
+// cfg's own values, with the stored one for each secret it leaves blank or out
+// and for each address it sends back as it was shown. sealed names the secrets
+// taken from stored.
+func joinStored(cfg *ConnectorConfig, stored map[string]string, storedType string) (config map[string]string, sealed map[string]bool, err error) {
+	config = maps.Clone(cfg.Config)
+	if config == nil {
+		config = map[string]string{}
+	}
+	for _, k := range addressConfigKeys {
+		if prev := stored[k]; prev != "" && config[k] == publicAddress(prev) {
+			config[k] = prev
+		}
+	}
+
+	stays := cfg.Type == storedType && sameServer(config, stored)
+	sealed = map[string]bool{}
+	var needed []string
+	for _, k := range secretConfigKeys[cfg.Type] {
+		if config[k] != "" {
+			continue
+		}
+		delete(config, k)
+		switch {
+		case stored[k] == "":
+		case stays:
+			config[k], sealed[k] = stored[k], true
+		default:
+			needed = append(needed, k)
+		}
+	}
+	// A connector that acts as the GitHub App uses no secret of its own.
+	if len(needed) > 0 && config["auth"] != "app" {
+		return nil, nil, &SecretNeededError{Fields: needed}
+	}
+	return config, sealed, nil
 }
 
 // getOptions controls how a read projects secret config values.
@@ -206,7 +284,7 @@ func (s *ConnectorConfigStore) Get(ctx context.Context, workspaceID, configID st
 }
 
 // List returns all connector configs for a workspace with secret values
-// REDACTED — the read that backs the connectors listing. Never returns secrets.
+// REDACTED, the read that backs the connectors listing. Never returns secrets.
 func (s *ConnectorConfigStore) List(ctx context.Context, workspaceID string) ([]ConnectorConfig, error) {
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT id, workspace_id, type, name, config, created_at, updated_at, last_sync_at, last_error
@@ -231,10 +309,10 @@ func (s *ConnectorConfigStore) ListAll(ctx context.Context) ([]ConnectorConfig, 
 }
 
 // TouchLastSync stamps a connector's last successful sync time, scoped to the
-// workspace, and clears any recorded last error — a successful sync supersedes
-// an earlier failure. Called after a successful fetch/publish so the status
+// workspace, and clears any recorded last error, which a successful sync
+// supersedes. Called after a successful fetch/publish so the status
 // path can report a real timestamp instead of the connector's fabricated
-// wall-clock time. A no-op (nil) when nothing matched — a missing row is not
+// wall-clock time. A no-op (nil) when nothing matched: a missing row is not
 // worth failing a sync.
 func (s *ConnectorConfigStore) TouchLastSync(ctx context.Context, workspaceID, configID string, t time.Time) error {
 	_, err := s.db.ExecContext(ctx,
@@ -325,7 +403,7 @@ func (s *ConnectorConfigStore) scan(sc storage.Scanner, redact bool) (ConnectorC
 	}
 	// A timestamp that will not parse is a corrupt row, not an old one, and
 	// silently becoming the zero time makes a connector look as though it were
-	// created at the start of the epoch and had never synced — which is exactly
+	// created at the start of the epoch and had never synced, which is exactly
 	// what the sync scheduler reads these for.
 	var perr error
 	if cfg.CreatedAt, perr = time.Parse(time.RFC3339, createdStr); perr != nil {
@@ -361,6 +439,13 @@ func (s *ConnectorConfigStore) scan(sc storage.Scanner, redact bool) (ConnectorC
 			continue
 		}
 		cfg.Config[k] = v
+	}
+	if redact {
+		for _, k := range addressConfigKeys {
+			if v, ok := cfg.Config[k]; ok {
+				cfg.Config[k] = publicAddress(v)
+			}
+		}
 	}
 	return cfg, nil
 }

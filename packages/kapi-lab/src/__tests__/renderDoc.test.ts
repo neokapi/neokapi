@@ -136,16 +136,22 @@ describe("treeToRenderDoc — XLSX", () => {
 });
 
 describe("treeToRenderDoc — DOCX", () => {
+  // The openxml reader types every paragraph "paragraph" and records a heading
+  // style as the block's structural role.
+  const heading: ContentNode = {
+    ...block("tu1", "paragraph", "Welcome to Acme", {}),
+    structure: { role: "heading" },
+  };
   const docx = tree("openxml", [
     layer("/tmp/welcome.docx", [
       layer("word/document.xml", [
-        block("tu1", "paragraph", "Welcome to Acme", {}),
+        heading,
         block("tu2", "paragraph", "Your account is ready.", {}),
       ]),
     ]),
   ]);
 
-  it("renders word/document.xml paragraphs, first as a heading", () => {
+  it("renders word/document.xml paragraphs, a heading by its recorded role", () => {
     const doc = treeToRenderDoc(docx);
     expect(doc.kind).toBe("doc");
     expect(doc.paragraphs!.map((p) => p.text)).toEqual([
@@ -154,6 +160,15 @@ describe("treeToRenderDoc — DOCX", () => {
     ]);
     expect(doc.paragraphs![0].role).toBe("heading");
     expect(doc.paragraphs![1].role).toBe("body");
+  });
+
+  it("reads a first paragraph as a paragraph", () => {
+    const letter = tree("openxml", [
+      layer("/tmp/letter.docx", [
+        layer("word/document.xml", [block("tu1", "paragraph", "Your account is ready.", {})]),
+      ]),
+    ]);
+    expect(treeToRenderDoc(letter).paragraphs!.map((p) => p.role)).toEqual(["body"]);
   });
 });
 

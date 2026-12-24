@@ -102,12 +102,12 @@ and every checkout reads it:
 
 A project keeps its context on this machine until the recipe connects it to a
 server. `kapi init --server` connects it: it writes the `server:` block, and
-the next sync sends the context this machine holds to the server. The
-server's documentation gives the details. Credentials never go in the recipe:
-each person signs in with their own account. Commit the recipe, so every
-checkout connects to the same project. `kapi pull`, `kapi push` and `kapi up`
-then exchange the context with the content. To exchange the context alone,
-run:
+the next sync sends the context this machine holds to the server.
+[Working as a team](/kapi/working-as-a-team) lists the steps. Credentials never
+go in the recipe: each person signs in with their own account. Commit the
+recipe, so every checkout connects to the same project. `kapi pull`,
+`kapi push` and `kapi up` then exchange the context with the content. To
+exchange the context alone, run:
 
 ```bash
 kapi context sync

@@ -1,8 +1,19 @@
 import { useEffect, useState, useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { t } from "@neokapi/i18n-react/runtime";
 import { useNavigate } from "@tanstack/react-router";
-import { ActivityFeed, useWorkspace, useApi, Card, PageHeader, PageContainer } from "@neokapi/ui";
+import {
+  ActivityFeed,
+  Button,
+  ErrorNotice,
+  useWorkspace,
+  useApi,
+  Card,
+  PageHeader,
+  PageContainer,
+} from "@neokapi/ui";
 import type { ActivityInfo } from "@neokapi/ui";
+import { inProject } from "../project-scope";
 
 export function ActivitiesRoute() {
   const { activeWorkspace } = useWorkspace();
@@ -21,7 +32,7 @@ export function ActivitiesRoute() {
     }
   }, [activeWorkspace]);
 
-  const { data, isFetching } = useQuery({
+  const { data, isFetching, error, refetch } = useQuery({
     queryKey: ["activities", ws, cursor],
     queryFn: () => api.listActivities(ws, { limit: LIMIT, cursor: cursor || undefined }),
     enabled: !!ws,
@@ -56,12 +67,9 @@ export function ActivitiesRoute() {
     (activity: ActivityInfo) => {
       if (!activity.project_id) return;
       void navigate({
-        to: "/$workspace/p/$projectId/s/$stream",
-        params: {
-          workspace: ws,
-          projectId: activity.project_id,
-          stream: activity.stream || "main",
-        },
+        to: "/$workspace/activity",
+        params: { workspace: ws },
+        search: inProject(activity.project_id, activity.stream),
       });
     },
     [navigate, ws],
@@ -79,15 +87,37 @@ export function ActivitiesRoute() {
 
   return (
     <PageContainer width="wide">
-      <PageHeader title="Activity" />
-      <ActivityFeed
-        activities={allActivities}
-        loading={isFetching}
-        hasMore={hasMore}
-        onLoadMore={handleLoadMore}
-        onActivityClick={handleActivityClick}
-        canNavigate={(a) => !!a.project_id}
+      <PageHeader
+        title="Activity"
+        actions={
+          <Button
+            variant="outline"
+            size="sm"
+            data-testid="open-context-activity"
+            onClick={() =>
+              void navigate({ to: "/$workspace/activity/context", params: { workspace: ws } })
+            }
+          >
+            Changes to the context
+          </Button>
+        }
       />
+      {error && !data ? (
+        <ErrorNotice
+          error={error}
+          title={t("The activity could not be read")}
+          onRetry={() => void refetch()}
+        />
+      ) : (
+        <ActivityFeed
+          activities={allActivities}
+          loading={isFetching}
+          hasMore={hasMore}
+          onLoadMore={handleLoadMore}
+          onActivityClick={handleActivityClick}
+          canNavigate={(a) => !!a.project_id}
+        />
+      )}
     </PageContainer>
   );
 }

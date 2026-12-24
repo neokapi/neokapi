@@ -157,6 +157,7 @@ func listPlans(t *testing.T, s *Server) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
 	c := e.NewContext(req, rec)
 	c.Set("workspace_id", "ws-1")
+	setCallerPermissions(c, platauth.PermViewContent)
 	require.NoError(t, s.HandleListPlans(c))
 	assert.Equal(t, http.StatusOK, rec.Code)
 	return rec

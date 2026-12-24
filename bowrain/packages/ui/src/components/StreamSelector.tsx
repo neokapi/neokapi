@@ -4,7 +4,9 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
+  cn,
 } from "@neokapi/ui-primitives";
+import { t } from "@neokapi/i18n-react/runtime";
 import type { StreamInfo, StreamVisibility } from "../types/api";
 import {
   ChevronDown,
@@ -93,9 +95,20 @@ export function StreamSelector({
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger className="inline-flex items-center gap-1.5 px-3 py-1 bg-muted/60 border border-border/60 cursor-pointer transition-colors outline-none text-foreground hover:bg-muted rounded-full text-sm font-medium">
+      {/* The top bar of a phone has no room for the name, so there the icon
+          carries the state: a side stream is tinted, and its name is in the
+          label and the menu. */}
+      <DropdownMenuTrigger
+        aria-label={t("Stream: {name}", { name: activeStream?.name || "main" })}
+        className={cn(
+          "inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-border/60 bg-muted/60 px-2 py-1 text-sm font-medium text-foreground transition-colors outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring sm:px-3",
+          isNonMain && "max-sm:border-primary max-sm:bg-primary/10",
+        )}
+      >
         <GitBranch className="w-3.5 h-3.5 shrink-0 text-muted-foreground" />
-        <span className="truncate max-w-[160px]">{activeStream?.name || "main"}</span>
+        <span translate="no" className="hidden max-w-[160px] truncate sm:inline">
+          {activeStream?.name || "main"}
+        </span>
         <ChevronDown className="w-3 h-3 shrink-0 text-muted-foreground" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-[260px]">

@@ -2,7 +2,8 @@ import { describe, expect, it } from "vite-plus/test";
 import { render } from "@testing-library/react";
 import type { FeedEntry } from "@neokapi/bowrain-client";
 
-import { entrySentence } from "../project-feed/labels";
+import { FeedCard } from "../project-feed/FeedCard";
+import { entrySentence, proposedByLine } from "../project-feed/labels";
 
 function entry(over: Partial<FeedEntry>): FeedEntry {
   return {
@@ -45,5 +46,44 @@ describe("feed sentences", () => {
         "en",
       ),
     ).toBe("Ada rejected 2 translations in Norwegian Bokmål");
+  });
+
+  it("says what a context change put in force and what it proposed", () => {
+    const said = (counts: Record<string, number>) =>
+      entrySentence(entry({ kind: "context_change", counts }), "en");
+    expect(said({ term_rule: 1, propose: 1 })).toBe("Ada proposed 1 term rule");
+    expect(said({ term_rule: 1, keep: 1 })).toBe("Ada kept 1 term rule");
+    expect(said({ term_rule: 3, keep: 1, propose: 2 })).toBe("Ada kept 1 term rule");
+    expect(said({ term_rule: 1, attest: 1 })).toBe("Ada reviewed 1 term rule");
+    expect(said({ term_rule: 1, renamed: 1 })).toBe("Ada changed the context");
+  });
+
+  it("names who proposed what the actor approved", () => {
+    const by = (...proposed_by: FeedEntry["proposed_by"] & object) =>
+      proposedByLine(entry({ kind: "context_change", proposed_by }), "en");
+    expect(by()).toBeUndefined();
+    expect(by({ id: "u2", name: "Bo" })).toBe("Proposed by Bo");
+    expect(by({ id: "u2", name: "Bo", viewer: true })).toBe("Proposed by you");
+    expect(by({ id: "u2", name: "Bo", viewer: true }, { id: "u3", name: "Cy" })).toBe(
+      "Proposed by Bo and Cy",
+    );
+  });
+});
+
+describe("a context change's card", () => {
+  const card = (over: Partial<FeedEntry>) =>
+    render(<FeedCard card={{ key: "c1", entries: [entry({ kind: "context_change", ...over })] }} />)
+      .container.textContent;
+
+  it("shows what waits beside what is in force", () => {
+    expect(card({ counts: { term_rule: 3, keep: 1, propose: 2 } })).toContain(
+      "2 waiting for review",
+    );
+    expect(card({ counts: { term_rule: 2, propose: 2 } })).not.toContain("waiting for review");
+  });
+
+  it("names the proposer under an approval", () => {
+    const proposed_by = [{ id: "u2", name: "Bo" }];
+    expect(card({ counts: { term_rule: 1, keep: 1 }, proposed_by })).toContain("Proposed by Bo");
   });
 });

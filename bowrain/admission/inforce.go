@@ -59,6 +59,22 @@ type Difference struct {
 	Before, After string
 }
 
+// Text names what the difference changes for a reader: a term by its text,
+// and a rule a ledger established by what it says, since its key holds no
+// text. It is empty for a rule that only its id names.
+func (d Difference) Text() string {
+	if d.Key.Text != "" || d.Key.Kind != RuleLedger {
+		return d.Key.Text
+	}
+	var rule struct {
+		Subject optypes.Subject `json:"subject"`
+	}
+	if json.Unmarshal([]byte(cmp.Or(d.After, d.Before)), &rule) != nil {
+		return ""
+	}
+	return rule.Subject.Phrase()
+}
+
 // Differ returns the rules before and after do not share, sorted.
 func Differ(before, after InForce) []Difference {
 	var out []Difference

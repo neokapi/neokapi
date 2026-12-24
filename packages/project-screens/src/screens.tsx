@@ -3,8 +3,9 @@
 // the actions the port implements. A host with a data layer of its own can
 // draw the views directly instead.
 
-import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ErrorNotice, LoadingSpinner } from "@neokapi/ui-primitives";
+import type { PassageRead } from "@neokapi/ui-primitives/passage";
 import { t } from "@neokapi/i18n-react/runtime";
 import { DecideView, answerArgs } from "./DecideView";
 import { OverviewView, type OverviewViewProps } from "./OverviewView";
@@ -16,6 +17,7 @@ import type {
   ReaderFixFiled,
   ReaderProposal,
   ReaderRefusal,
+  RuleConsequence,
   ScreenMember,
 } from "./types";
 
@@ -236,6 +238,9 @@ export function DecideScreen(props: DecideScreenProps) {
 
 function DecideContent({ port, assignedToMe, ...rest }: DecideScreenProps) {
   const { data, error, reload } = usePortRead(port, "decide", () => port.decideView());
+  // A change to the project reads the questions again, and with them the place
+  // on screen: PassageAt reads again when it is given another function.
+  const passage = useMemo<PassageRead>(() => (request) => port.passage(request), [port, data]);
   const decide = port.decide?.bind(port);
   const assign = port.assign?.bind(port);
 
@@ -263,7 +268,7 @@ function DecideContent({ port, assignedToMe, ...rest }: DecideScreenProps) {
   const [consequence, setConsequence] = useState<{
     id: string;
     form: string;
-    text: string;
+    kept: RuleConsequence;
   } | null>(null);
   useEffect(() => {
     if (!port.decideConsequence || !typed?.id || !typed.form) return;
@@ -271,8 +276,8 @@ function DecideContent({ port, assignedToMe, ...rest }: DecideScreenProps) {
     let current = true;
     const handle = window.setTimeout(() => {
       void readConsequence(typed.id, typed.form).then(
-        (text) => {
-          if (current) setConsequence({ ...typed, text });
+        (kept) => {
+          if (current) setConsequence({ ...typed, kept });
         },
         () => {
           if (current) setConsequence(null);
@@ -289,6 +294,7 @@ function DecideContent({ port, assignedToMe, ...rest }: DecideScreenProps) {
     <DecideView
       {...rest}
       view={data}
+      passage={passage}
       loading={!data && !error}
       error={error}
       nameOf={port.actorName?.bind(port)}
@@ -315,7 +321,7 @@ function DecideContent({ port, assignedToMe, ...rest }: DecideScreenProps) {
       }
       otherConsequence={(d, form) =>
         consequence && consequence.id === d.id && consequence.form === form
-          ? consequence.text
+          ? consequence.kept
           : undefined
       }
     />

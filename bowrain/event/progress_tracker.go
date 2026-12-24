@@ -157,8 +157,8 @@ func (pt *ProgressTracker) dispatchMilestone(ctx context.Context, proj *store.Pr
 
 	pt.dispatcher.DispatchToProject(ctx, proj.ID, ev.Actor, bstore.Notification{
 		Type:      bstore.NotificationProgressMilestone,
-		Title:     fmt.Sprintf("%s reached %d%%", locale, milestone),
-		Body:      fmt.Sprintf("Translation for %s in project %s has reached %d%% completion.", locale, proj.Name, milestone),
+		Title:     fmt.Sprintf("%s reached %d%%", LanguageName(locale), milestone),
+		Body:      fmt.Sprintf("%s: %d%% of the content is translated into %s.", proj.Name, milestone, LanguageName(locale)),
 		ProjectID: proj.ID,
 		Category:  string(bstore.CategoryProject),
 		Priority:  "normal",

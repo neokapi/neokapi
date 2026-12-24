@@ -204,12 +204,15 @@ func (s *Server) HandleDeliverFiles(c *echo.Context) error {
 	wsID, _ := c.Get("workspace_id").(string)
 	// Asked before the body is read and a slot is taken: the delivery writes
 	// to the repository of the project the connector belongs to.
+	if err := s.connectorInView(c, wsID, connectorIDParam(c), "connector not found"); err != nil {
+		return err
+	}
 	conn, err := s.Services.Connector.Connector(c.Request().Context(), wsID, connectorIDParam(c))
 	if refused := s.connectorRefusal(c, err); refused != nil {
 		return refused
 	}
 	if errors.Is(err, service.ErrConnectorNotFound) {
-		return apiErr(c, http.StatusNotFound, "connector not found")
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "connector not found"})
 	}
 	if err != nil {
 		return serverErr(c, err)
@@ -349,6 +352,9 @@ func (s *Server) HandleDeliveryStatus(c *echo.Context) error {
 	wsID, _ := c.Get("workspace_id").(string)
 	// A delivery names the project's pull request and says what went wrong
 	// with its repository.
+	if err := s.connectorInView(c, wsID, connectorIDParam(c), "delivery not found"); err != nil {
+		return err
+	}
 	if err := s.connectorUse(c.Request().Context(), wsID, connectorIDParam(c), ""); err != nil {
 		if refused := s.connectorRefusal(c, err); refused != nil {
 			return refused
@@ -357,7 +363,7 @@ func (s *Server) HandleDeliveryStatus(c *echo.Context) error {
 	}
 	d, err := s.ConnectorDeliveries.Get(c.Request().Context(), wsID, connectorIDParam(c), c.Param("delivery"))
 	if errors.Is(err, bstore.ErrConnectorDeliveryNotFound) {
-		return apiErr(c, http.StatusNotFound, "delivery not found")
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "delivery not found"})
 	}
 	if err != nil {
 		return apiErr(c, http.StatusInternalServerError, "could not read the delivery")

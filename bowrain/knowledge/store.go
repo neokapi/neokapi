@@ -43,8 +43,8 @@ type Store interface {
 	// AddObservation inserts an observation. The implementation assigns ID and
 	// CreatedAt when empty.
 	AddObservation(ctx context.Context, o *Observation) error
-	// DeleteObservation removes an observation by ID.
-	DeleteObservation(ctx context.Context, workspaceID, observationID string) error
+	// DeleteObservation removes an observation of the concept.
+	DeleteObservation(ctx context.Context, workspaceID, conceptID, observationID string) error
 	// ListObservationsByConcept returns a concept's observations, newest first.
 	ListObservationsByConcept(ctx context.Context, workspaceID, conceptID string) ([]*Observation, error)
 
@@ -53,10 +53,10 @@ type Store interface {
 	// AddComment inserts a comment on a concept or change-set thread. The
 	// implementation assigns ID and CreatedAt when empty.
 	AddComment(ctx context.Context, c *Comment) error
-	// DeleteComment removes a comment by ID.
-	DeleteComment(ctx context.Context, workspaceID, commentID string) error
-	// ResolveComment sets a comment's resolved flag.
-	ResolveComment(ctx context.Context, workspaceID, commentID string, resolved bool) error
+	// DeleteComment removes a comment of the concept.
+	DeleteComment(ctx context.Context, workspaceID, conceptID, commentID string) error
+	// ResolveComment sets the resolved flag of a comment of the concept.
+	ResolveComment(ctx context.Context, workspaceID, conceptID, commentID string, resolved bool) error
 	// ListCommentsByConcept returns a concept's comments in thread order.
 	ListCommentsByConcept(ctx context.Context, workspaceID, conceptID string) ([]*Comment, error)
 	// ListCommentsByChangeset returns the comments attached to a change-set.
@@ -91,6 +91,9 @@ type Store interface {
 	// ListChangeSetSummaries returns the same page as ListChangeSets with each
 	// change-set's op count attached, counted in the same query.
 	ListChangeSetSummaries(ctx context.Context, workspaceID string, status ChangeSetStatus) ([]*ChangeSetSummary, error)
+	// ListOpenChanges returns the workspace's draft, in-review and approved
+	// change-sets with their authors, the longest waiting first.
+	ListOpenChanges(ctx context.Context, workspaceID string) ([]OpenChange, error)
 	// CountChangeSetsByStatus returns how many change-sets the workspace holds
 	// in each lifecycle status. Statuses with none are absent from the map.
 	CountChangeSetsByStatus(ctx context.Context, workspaceID string) (map[ChangeSetStatus]int, error)

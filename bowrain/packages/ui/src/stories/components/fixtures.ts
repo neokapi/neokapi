@@ -459,7 +459,7 @@ export const sampleCollectionStats: CollectionTranslationStats[] = [
 ];
 
 // ---------------------------------------------------------------------------
-// Archived Projects (Recycle Bin)
+// Archived projects
 // ---------------------------------------------------------------------------
 
 export const sampleArchivedProjects: ArchivedProject[] = [
@@ -710,24 +710,4 @@ export const sampleRoleTemplates: RoleTemplate[] = [
     created_at: "2026-02-15T10:00:00Z",
     updated_at: "2026-03-01T10:00:00Z",
   },
-];
-
-// ── Resource Picker Fixtures ────────────────────────────────────────────────
-
-import type { ResourceOption } from "../../components/ResourcePicker";
-
-export const sampleMemories: ResourceOption[] = [
-  { name: "project-memory", entryCount: 12450 },
-  { name: "legacy-tm", entryCount: 85000 },
-  { name: "small-test", entryCount: 120 },
-];
-
-export const sampleTerms: ResourceOption[] = [
-  { name: "glossary", entryCount: 340 },
-  { name: "voice-terms", entryCount: 52 },
-];
-
-export const sampleSRXFiles: ResourceOption[] = [
-  { name: "custom-rules" },
-  { name: "japanese-rules" },
 ];

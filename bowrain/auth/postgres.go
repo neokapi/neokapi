@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/neokapi/neokapi/bowrain/auditoutbox"
@@ -1043,84 +1044,137 @@ func (s *PostgresAuthStore) RemoveProjectMember(ctx context.Context, projectID, 
 	return nil
 }
 
+// ResolveProjectPermissions unions a user's direct membership of a project with
+// any group-role bindings they have on it. A user with only a group binding
+// still resolves. No grant is sql.ErrNoRows.
 func (s *PostgresAuthStore) ResolveProjectPermissions(ctx context.Context, projectID, userID string) (*platauth.ResolvedPermission, error) {
-	// Union direct project membership with any group-role bindings the user has
-	// on this project. A user with only a group binding still resolves here.
-	rows, err := s.reads().QueryContext(ctx,
-		`SELECT 'project_members', '', rt.permissions, pm.languages, pm.coordinates
-		 FROM project_members pm
-		 JOIN role_templates rt ON rt.workspace_id = pm.workspace_id AND rt.id = pm.role_id
-		 WHERE pm.project_id = $1 AND pm.user_id = $2
-		 UNION ALL
-		 SELECT 'group_role_bindings', grb.id, rt.permissions, grb.languages, grb.coordinates
-		 FROM group_role_bindings grb
-		 JOIN group_members gm ON gm.group_id = grb.group_id
-		 JOIN role_templates rt ON rt.workspace_id = grb.workspace_id AND rt.id = grb.role_id
-		 WHERE grb.project_id = $1 AND gm.user_id = $2`, projectID, userID)
+	grants, err := s.projectGrants(ctx, userID, projectID)
 	if err != nil {
 		return nil, fmt.Errorf("resolve project permissions: %w", err)
 	}
+	g, ok := grants[projectID]
+	if !ok {
+		return nil, fmt.Errorf("resolve project permissions: %w", sql.ErrNoRows)
+	}
+	if g.Err != nil {
+		return nil, fmt.Errorf("resolve project permissions: %w", g.Err)
+	}
+	return g.Granted, nil
+}
+
+// ListProjectGrants returns what ResolveProjectPermissions resolves for a
+// user, for every project that grants them something, in one read.
+func (s *PostgresAuthStore) ListProjectGrants(ctx context.Context, userID string) (map[string]platauth.ProjectGrant, error) {
+	grants, err := s.projectGrants(ctx, userID, "")
+	if err != nil {
+		return nil, fmt.Errorf("list project grants: %w", err)
+	}
+	return grants, nil
+}
+
+// projectGrants reads a user's grants on one project, or on every project for
+// an empty projectID.
+func (s *PostgresAuthStore) projectGrants(ctx context.Context, userID, projectID string) (map[string]platauth.ProjectGrant, error) {
+	args, memberOf, boundTo := []any{userID}, "", ""
+	if projectID != "" {
+		args, memberOf, boundTo = append(args, projectID), " AND pm.project_id = $2", " AND grb.project_id = $2"
+	}
+	rows, err := s.reads().QueryContext(ctx,
+		`SELECT 'project_members', '', pm.project_id, rt.permissions, pm.languages, pm.coordinates
+		 FROM project_members pm
+		 JOIN role_templates rt ON rt.workspace_id = pm.workspace_id AND rt.id = pm.role_id
+		 WHERE pm.user_id = $1`+memberOf+`
+		 UNION ALL
+		 SELECT 'group_role_bindings', grb.id, grb.project_id, rt.permissions, grb.languages, grb.coordinates
+		 FROM group_role_bindings grb
+		 JOIN group_members gm ON gm.group_id = grb.group_id
+		 JOIN role_templates rt ON rt.workspace_id = grb.workspace_id AND rt.id = grb.role_id
+		 WHERE gm.user_id = $1`+boundTo+`
+		 ORDER BY 1 DESC, 2`, args...) // the membership first, then the bindings by id
+	if err != nil {
+		return nil, err
+	}
 	defer rows.Close()
 
-	var perms platauth.Permission
-	var languages []string
-	var reach platauth.CoordinateReach
-	seen := map[string]bool{}
-	allLanguages := false
-	any := false
+	unions := map[string]*grantUnion{}
 	for rows.Next() {
 		var p int64
-		var table, bindingID, langsStr, coordsStr string
-		if err := rows.Scan(&table, &bindingID, &p, &langsStr, &coordsStr); err != nil {
+		var table, bindingID, project, langsStr, coordsStr string
+		if err := rows.Scan(&table, &bindingID, &project, &p, &langsStr, &coordsStr); err != nil {
 			return nil, fmt.Errorf("scan project permissions: %w", err)
 		}
-		any = true
-		perms |= platauth.Permission(p)
-		// Regions union across sources, the same way languages do below: two
-		// narrow memberships add up rather than cancelling out, and a source
-		// naming no region opens the whole space.
-		unreadable := func(column string, err error) error {
-			e := &platauth.ScopeUnreadableError{Table: table, Column: column, ProjectID: projectID, Err: err}
+		u := unions[project]
+		if u == nil {
+			u = &grantUnion{}
+			unions[project] = u
+		}
+		if column, err := u.add(platauth.Permission(p), langsStr, coordsStr); err != nil && u.err == nil {
+			e := &platauth.ScopeUnreadableError{Table: table, Column: column, ProjectID: project, Err: err}
 			if table == "project_members" {
 				e.UserID = userID
 			} else {
 				e.BindingID = bindingID
 			}
-			return fmt.Errorf("resolve project permissions: %w", e)
-		}
-		coords, err := platauth.ParseStoredCoordinates(coordsStr)
-		if err != nil {
-			return nil, unreadable("coordinates", err)
-		}
-		reach = reach.Add(coords)
-		langs, err := parseLanguages(langsStr)
-		if err != nil {
-			return nil, unreadable("languages", err)
-		}
-		if len(langs) == 0 {
-			allLanguages = true // an unconstrained source grants all languages
-			continue
-		}
-		for _, l := range langs {
-			if !seen[l] {
-				seen[l] = true
-				languages = append(languages, l)
-			}
+			u.err = e
 		}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate project permissions: %w", err)
 	}
-	if !any {
-		return nil, fmt.Errorf("resolve project permissions: %w", sql.ErrNoRows)
+	out := make(map[string]platauth.ProjectGrant, len(unions))
+	for project, u := range unions {
+		out[project] = u.grant()
 	}
-	if allLanguages {
-		languages = nil
+	return out, nil
+}
+
+// grantUnion adds up a user's grants on one project. Languages and regions
+// union across the sources: two narrow memberships add up, and a source that
+// names none opens every language, or the whole space.
+type grantUnion struct {
+	perms        platauth.Permission
+	languages    []string
+	allLanguages bool
+	reach        platauth.CoordinateReach
+	err          error
+}
+
+// add adds one source. For a scope that does not parse it returns the column
+// that holds it.
+func (u *grantUnion) add(perms platauth.Permission, languages, coordinates string) (string, error) {
+	u.perms |= perms
+	coords, err := platauth.ParseStoredCoordinates(coordinates)
+	if err != nil {
+		return "coordinates", err
 	}
-	if reach.Unconstrained() {
-		reach = nil
+	u.reach = u.reach.Add(coords)
+	langs, err := parseLanguages(languages)
+	if err != nil {
+		return "languages", err
 	}
-	return &platauth.ResolvedPermission{Permissions: perms, Languages: languages, Coordinates: reach}, nil
+	if len(langs) == 0 {
+		u.allLanguages = true
+	}
+	for _, l := range langs {
+		if !slices.Contains(u.languages, l) {
+			u.languages = append(u.languages, l)
+		}
+	}
+	return "", nil
+}
+
+func (u *grantUnion) grant() platauth.ProjectGrant {
+	if u.err != nil {
+		return platauth.ProjectGrant{Err: u.err}
+	}
+	g := &platauth.ResolvedPermission{Permissions: u.perms, Languages: u.languages, Coordinates: u.reach}
+	if u.allLanguages {
+		g.Languages = nil
+	}
+	if u.reach.Unconstrained() {
+		g.Coordinates = nil
+	}
+	return platauth.ProjectGrant{Granted: g}
 }
 
 // ---------------------------------------------------------------------------

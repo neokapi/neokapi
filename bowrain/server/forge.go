@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"path"
+	"slices"
 	"strings"
 	"time"
 
@@ -52,33 +53,28 @@ func (s *Server) HandleForgeWebhook(c *echo.Context) error {
 		return c.NoContent(http.StatusBadRequest)
 	}
 
-	cfg, ok := s.forgeConfigByID(c.Request().Context(), configID)
-	if !ok {
-		// Unknown id and wrong-type id are indistinguishable: no probing.
+	candidates := s.forgeWebhookConfigs(c.Request().Context(), configID)
+	if len(candidates) == 0 {
+		// Unknown id, wrong-type id and webhooks disabled are
+		// indistinguishable: no probing.
 		return c.NoContent(http.StatusNotFound)
 	}
-	secret := cfg.Config["webhook_secret"]
-	if secret == "" {
-		// A connector without a webhook secret has webhooks disabled.
-		return c.NoContent(http.StatusNotFound)
-	}
-
-	kind := forge.Kind(cfg.Config["forge"])
-	if kind != forge.KindGitHub && kind != forge.KindGitLab {
-		kind = forge.KindForRepo(cfg.Config["repo"])
-	}
-	verified := false
-	switch kind {
-	case forge.KindGitHub:
-		verified = forge.VerifyGitHubSignature(secret, body, c.Request().Header.Get("X-Hub-Signature-256"))
-	default:
-		verified = forge.VerifyGitLabToken(secret, c.Request().Header.Get("X-Gitlab-Token"))
-	}
-	if !verified {
+	// Two workspaces can hold the same id, so the secret decides which
+	// connector the webhook is for. One that two connectors share decides
+	// nothing.
+	signed := slices.DeleteFunc(candidates, func(cfg bstore.ConnectorConfig) bool {
+		secret := cfg.Config["webhook_secret"]
+		if webhookKind(cfg) == forge.KindGitHub {
+			return !forge.VerifyGitHubSignature(secret, body, c.Request().Header.Get("X-Hub-Signature-256"))
+		}
+		return !forge.VerifyGitLabToken(secret, c.Request().Header.Get("X-Gitlab-Token"))
+	})
+	if len(signed) != 1 {
 		return c.NoContent(http.StatusUnauthorized)
 	}
+	cfg := signed[0]
 
-	ev, ok := forge.ParsePushEvent(kind, body)
+	ev, ok := forge.ParsePushEvent(webhookKind(cfg), body)
 	if !ok {
 		// Not a branch push (ping, tag, MR event, …): acknowledged, no action.
 		return c.NoContent(http.StatusAccepted)
@@ -298,46 +294,57 @@ func (s *Server) recordInstallationEvent(c *echo.Context, body []byte, event str
 }
 
 // forgeConfigByRepo finds the forge connector tracking a GitHub repository
-// path (app-level webhooks carry the repository, not a connector id).
+// path (app-level webhooks carry the repository, not a connector id). One that
+// acts as the App comes before one with a token, which has webhooks of its own.
 func (s *Server) forgeConfigByRepo(ctx context.Context, repoPath string) (bstore.ConnectorConfig, bool) {
 	configs, err := s.ConnectorConfigStore.ListAll(ctx)
 	if err != nil {
 		slog.Warn("github app webhook: config lookup failed", "error", err)
 		return bstore.ConnectorConfig{}, false
 	}
+	var found bstore.ConnectorConfig
 	for _, cfg := range configs {
 		if cfg.Type != "forge" {
 			continue
 		}
 		repo, err := forge.ParseRepo(cfg.Config["repo"])
-		if err != nil {
+		if err != nil || !strings.EqualFold(repo.Path, repoPath) {
 			continue
 		}
-		if strings.EqualFold(repo.Path, repoPath) {
+		if cfg.Config["auth"] == "app" {
 			return cfg, true
 		}
+		if found.ID == "" {
+			found = cfg
+		}
 	}
-	return bstore.ConnectorConfig{}, false
+	return found, found.ID != ""
 }
 
-// forgeConfigByID finds a persisted forge connector config by id across
-// workspaces, the webhook route carries no workspace, and config ids are
-// globally unique.
-func (s *Server) forgeConfigByID(ctx context.Context, configID string) (bstore.ConnectorConfig, bool) {
+// forgeWebhookConfigs finds the forge connectors with an id that take
+// webhooks, which a webhook secret turns on. The route carries no workspace,
+// so it looks in all of them.
+func (s *Server) forgeWebhookConfigs(ctx context.Context, configID string) []bstore.ConnectorConfig {
 	if configID == "" {
-		return bstore.ConnectorConfig{}, false
+		return nil
 	}
 	configs, err := s.ConnectorConfigStore.ListAll(ctx)
 	if err != nil {
-		slog.Warn("forge webhook: config lookup failed", "error", err)
-		return bstore.ConnectorConfig{}, false
+		slog.WarnContext(ctx, "forge webhook: config lookup failed", "error", err)
+		return nil
 	}
-	for _, cfg := range configs {
-		if cfg.ID == configID && cfg.Type == "forge" {
-			return cfg, true
-		}
+	return slices.DeleteFunc(configs, func(cfg bstore.ConnectorConfig) bool {
+		return cfg.ID != configID || cfg.Type != "forge" || cfg.Config["webhook_secret"] == ""
+	})
+}
+
+// webhookKind is the forge that signs a connector's webhooks.
+func webhookKind(cfg bstore.ConnectorConfig) forge.Kind {
+	kind := forge.Kind(cfg.Config["forge"])
+	if kind != forge.KindGitHub && kind != forge.KindGitLab {
+		kind = forge.KindForRepo(cfg.Config["repo"])
 	}
-	return bstore.ConnectorConfig{}, false
+	return kind
 }
 
 // forgeDeliveryGroup is the durable consumer-group name for run-completion →

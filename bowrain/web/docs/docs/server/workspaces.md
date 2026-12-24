@@ -34,29 +34,39 @@ Each workspace member has a role that determines their permissions:
 
 ### Before you connect {#before-you-connect}
 
-Until the desktop app is connected to a Bowrain server, its workspace rail shows
+Until the desktop app is connected to a Bowrain server, its workspace menu shows
 a single placeholder "Personal" workspace. To work on local-file projects, use
 [kapi](/getting-started/kapi-vs-bowrain). Once you connect, the workspaces you
-have been invited to appear in the rail, and the desktop app opens their
+have been invited to appear in the menu, and the desktop app opens their
 server-hosted projects.
 
 ## Managing workspaces {#managing-workspaces}
 
 ### Switching workspaces {#switching-workspaces}
 
-The workspace rail on the left side of the web and desktop apps shows all workspaces you belong to. Click a workspace to switch to it.
+The workspace menu at the top left shows all workspaces you belong to. Choose a workspace to switch to it.
 
 ### Creating a workspace {#creating-a-workspace}
 
-Click the "+" button at the bottom of the workspace rail, or go to **Settings > Create Workspace**.
+Open the workspace menu and choose **Create workspace**.
 
 ### Inviting members {#inviting-members}
 
-Go to **Workspace Settings > Members > Invite**. Enter the email address and choose a role. The invitation is sent by email; the recipient creates an account if they do not already have one.
+Open **People** in **Settings** and click **Invite**. Enter the email address and choose a role. The invitation is sent by email; the recipient creates an account if they do not already have one.
 
 ### Workspace settings {#workspace-settings}
 
-Open workspace settings from the navigation panel in the web or desktop app. You can update the workspace name, slug and description, and manage member roles.
+**Settings** has five tabs. With **All projects** picked they hold the settings of the workspace. With a project picked they hold the settings of that project, and the heading names it. **Workspace settings** takes you back.
+
+| Tab | For the workspace | For a project |
+| --- | --- | --- |
+| **General** | Name and description, languages, archived projects, versions | Name and languages, archive, voice profile, what runs |
+| **People** | Members, invitations, roles, governance and the audit log | Who works on the project, and with which role |
+| **Connections** | AI and translation providers, API tokens, coding assistants | The project's connectors |
+| **Automations** | Asks which project | Runs, rules and flows |
+| **Billing** | The plan and its credits | The same page |
+
+**General** shows the workspace's name, slug and description, and your role. An owner or admin can change the name and the description.
 
 <ThemedImage
   alt="Workspace settings with name, slug, description and your role"
@@ -65,6 +75,10 @@ Open workspace settings from the navigation panel in the web or desktop app. You
     dark: "/img/web-app/dark/settings.png",
   }}
 />
+
+### Archiving a project {#archiving-a-project}
+
+Pick the project, open **General** in **Settings** and select **Archive project**. The workspace's own **General** tab lists the archived projects, and you can restore one there at any time.
 
 ## Next Steps {#next-steps}
 

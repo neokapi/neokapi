@@ -267,6 +267,12 @@ export type {
   CheckFindingLike,
 } from "./components/review";
 export {
+  NavCount,
+  PlaceTabs,
+  type PlaceTab,
+  type PlaceTabsProps,
+} from "./components/ui/place-tabs";
+export {
   Popover,
   PopoverTrigger,
   PopoverContent,
@@ -402,7 +408,6 @@ export { SectionHeading } from "./components/SectionHeading";
 export { PanelHeader } from "./components/PanelHeader";
 export { LoadingSpinner } from "./components/LoadingSpinner";
 export { EmptyState } from "./components/EmptyState";
-export { SkeletonCard } from "./components/SkeletonCard";
 
 // Types
 export type { SpanInfo } from "./types/span";
@@ -438,11 +443,10 @@ export type { CodedSegment } from "./components/editor/codedText";
 export { codedToRuns, runsToCoded } from "./components/editor/runsCodedBridge";
 export { codedToEditText, editTextToCoded, editTextToSegments } from "./components/editor/editText";
 export { labelCodesFromRuns } from "./components/editor/codeLabels";
-export { parsePluralFormForChips } from "./components/editor/pluralCellPreview";
-export type { PluralCellPreview } from "./components/editor/pluralCellPreview";
 export {
   tagNameFromData,
   tagColors,
+  chipStyle,
   semanticLabel,
   semanticTooltip,
   semanticCategory,
@@ -496,7 +500,6 @@ export {
   TermStatusBadge,
   BulkActionBar,
   ResourceCard,
-  ImportProgress,
   Pagination,
   ENTITY_TYPES,
 } from "./components/resource-browser";
@@ -604,10 +607,6 @@ export type {
   CoordinatesEditorProps,
 } from "./components/governance";
 
-// Filter config editor (legacy — prefer SchemaForm)
-export { FilterConfigEditor, SchemaConfigEditor } from "./components/filter";
-export type { FormatSchema, FormatParamsValue } from "./components/filter/types";
-
 // Page-pattern primitives (docs/page-patterns.md): labelled counts, who did
 // something, what kind of thing a digest row is, and the list-and-detail shape
 export { StatRow } from "./components/ui/stat-row";
@@ -660,7 +659,6 @@ export type {
   ListNavigationKey,
   UseListNavigationOptions,
 } from "./hooks/useListNavigation";
-export * from "./components/ui/stepper";
 
 // ─── Guided tours and the Help panel ─────────────────────────
 export {

@@ -113,10 +113,46 @@ func TestAutomationsDecoder_Valid(t *testing.T) {
 - name: auto-translate
   trigger: post-push
   actions:
-    - type: wait_translate
+    - type: run_flow
+      config:
+        flow: qa
     - type: pull
 `)
 	assert.NoError(t, automationsDecoder.Decode(n))
+}
+
+func TestAutomationsDecoder_WaitTranslateNamesKapiUp(t *testing.T) {
+	n := decode(t, `
+- name: sync-on-push
+  trigger: post-push
+  actions:
+    - type: wait_translate
+    - type: pull
+`)
+	err := automationsDecoder.Decode(n)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "sync-on-push")
+	assert.Contains(t, err.Error(), "wait_translate")
+	assert.Contains(t, err.Error(), "kapi up")
+}
+
+// Nothing runs a rule around a flow, so a recipe that asks for one is refused
+// instead of loading with a rule that never fires.
+func TestAutomationsDecoder_RejectsFlowTriggers(t *testing.T) {
+	for _, trigger := range []string{"pre-flow", "post-flow"} {
+		t.Run(trigger, func(t *testing.T) {
+			n := decode(t, `
+- name: around-a-flow
+  trigger: `+trigger+`
+  actions:
+    - type: pull
+`)
+			err := automationsDecoder.Decode(n)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), trigger)
+			assert.Contains(t, err.Error(), HookPostPull)
+		})
+	}
 }
 
 func TestAutomationsDecoder_RejectsUnknownActionType(t *testing.T) {
@@ -256,7 +292,9 @@ automations:
   - name: auto-translate
     trigger: post-push
     actions:
-      - type: wait_translate
+      - type: run_flow
+        config:
+          flow: qa
       - type: pull
 assets:
   enabled: true

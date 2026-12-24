@@ -14,7 +14,7 @@ apply at the block's point.
 
 A switcher in the header moves between the editor, the
 [file-wide operations](#file-wide-operations) and the project's
-[review session](/server/review) for the file. The web app and the desktop app
+[review](/server/review) for the file. The web app and the desktop app
 have the same switcher.
 
 <ThemedVideo
@@ -76,6 +76,14 @@ Use the Table view to scan a file and edit many blocks quickly.
 
 Both views share the same data, inline editor and chip rendering. Switching
 views changes only how the file is laid out.
+
+## Notes {#notes}
+
+A note on a block is a message to the people who work on it. In the Visual view,
+the **Enrich** tab of the editing card lists a block's notes and takes new ones.
+To tell someone about a note, write `@` in front of the email address of their
+account, such as `@ada@example.com`. A person who may see the project gets a
+notification that opens the block.
 
 ## Inline tags {#inline-tags}
 
@@ -174,7 +182,7 @@ file, before or instead of per-block editing.
 - **Recycle from memory.** Pre-fill targets from the
   [content memory](/server/translation-memory) across the whole file. Exact and
   high-confidence fuzzy matches are saved as drafts you can then check in the
-  [review session](/server/review).
+  [review](/server/review).
 - **AI draft.** Draft every untranslated block with the workspace's provider
   or your own key, steered by the voice profile and the terms that apply at each
   block's point. Start it from the editor's AI actions.

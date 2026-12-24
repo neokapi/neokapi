@@ -5048,6 +5048,26 @@ export class DesktopFinding {
         }
         if (/** @type {any} */(false)) {
             /**
+             * Place is where the finding sits, as the JSON of a passage address: the
+             * document, the block, the translation it is on, and the words it is about
+             * when it names some. The panel sends it to Passage as it is. Empty for a
+             * finding on no block, and for one on a comment.
+             * @member
+             * @type {string | undefined}
+             */
+            this["place"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Rev is the revision of the text at Place as the check read it, so a
+             * surface can say when the text has changed since.
+             * @member
+             * @type {string | undefined}
+             */
+            this["rev"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
              * Rule names what fired, so a finding can be traced to the decision that
              * produced it rather than only to the text it objects to.
              * @member
@@ -5147,22 +5167,22 @@ export class DesktopFinding {
      * @returns {DesktopFinding}
      */
     static createFrom($$source = {}) {
-        const $$createField13_0 = $$createType87;
-        const $$createField14_0 = $$createType89;
-        const $$createField15_0 = $$createType90;
-        const $$createField16_0 = $$createType90;
+        const $$createField15_0 = $$createType87;
+        const $$createField16_0 = $$createType89;
+        const $$createField17_0 = $$createType90;
+        const $$createField18_0 = $$createType90;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("position" in $$parsedSource) {
-            $$parsedSource["position"] = $$createField13_0($$parsedSource["position"]);
+            $$parsedSource["position"] = $$createField15_0($$parsedSource["position"]);
         }
         if ("lines" in $$parsedSource) {
-            $$parsedSource["lines"] = $$createField14_0($$parsedSource["lines"]);
+            $$parsedSource["lines"] = $$createField16_0($$parsedSource["lines"]);
         }
         if ("source_runs" in $$parsedSource) {
-            $$parsedSource["source_runs"] = $$createField15_0($$parsedSource["source_runs"]);
+            $$parsedSource["source_runs"] = $$createField17_0($$parsedSource["source_runs"]);
         }
         if ("target_runs" in $$parsedSource) {
-            $$parsedSource["target_runs"] = $$createField16_0($$parsedSource["target_runs"]);
+            $$parsedSource["target_runs"] = $$createField18_0($$parsedSource["target_runs"]);
         }
         return new DesktopFinding(/** @type {Partial<DesktopFinding>} */($$parsedSource));
     }
@@ -11375,6 +11395,14 @@ export class VenuePreviewAnswer {
         }
         if (/** @type {any} */(false)) {
             /**
+             * Passage is what the Passage binding answers, as its JSON.
+             * @member
+             * @type {string | undefined}
+             */
+            this["passage"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
              * @member
              * @type {PreviewRefusal | null | undefined}
              */
@@ -11394,7 +11422,7 @@ export class VenuePreviewAnswer {
         const $$createField1_0 = $$createType178;
         const $$createField2_0 = $$createType180;
         const $$createField3_0 = $$createType182;
-        const $$createField4_0 = $$createType184;
+        const $$createField5_0 = $$createType184;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("overview" in $$parsedSource) {
             $$parsedSource["overview"] = $$createField0_0($$parsedSource["overview"]);
@@ -11409,7 +11437,7 @@ export class VenuePreviewAnswer {
             $$parsedSource["kept"] = $$createField3_0($$parsedSource["kept"]);
         }
         if ("refusal" in $$parsedSource) {
-            $$parsedSource["refusal"] = $$createField4_0($$parsedSource["refusal"]);
+            $$parsedSource["refusal"] = $$createField5_0($$parsedSource["refusal"]);
         }
         return new VenuePreviewAnswer(/** @type {Partial<VenuePreviewAnswer>} */($$parsedSource));
     }

@@ -2,8 +2,10 @@ package server
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 	"time"
 
@@ -16,6 +18,7 @@ import (
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	mcpserver "github.com/neokapi/neokapi/bowrain/server/mcp"
+	"github.com/neokapi/neokapi/bowrain/termslog"
 	"github.com/neokapi/neokapi/core/contextop"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/projector"
@@ -41,6 +44,20 @@ func routeEntries() []matrixEntry {
 			Writes: "a kept term rule suggestion", Submit: platauth.PermManageTerms, Govern: platauth.PermManageTerms,
 			Reaches: []effectReach{reachOwn, reachOther}, Backends: pg,
 			Drive: driveS7RulesDecide,
+		},
+		{
+			// A POST because the form is content, which no address holds.
+			ID: "S7.rules-consequence", Routes: []string{"POST /api/v1/:ws/:id/rules/:ref/decide/consequence"},
+			Writes: "nothing: it says what keeping a name with a typed form does", Submit: platauth.PermViewContent, Reads: true,
+			Reaches: []effectReach{reachOwn, reachOther}, Backends: pg,
+			Drive: driveS7RulesConsequence,
+		},
+		{
+			// A POST because the wordings are content, which no address holds.
+			ID: "S7.context-uses", Routes: []string{"POST /api/v1/:ws/:id/context/uses"},
+			Writes: "nothing: it says which blocks write a wording", Submit: platauth.PermViewContent, Reads: true,
+			Reaches: []effectReach{reachOwn, reachOther}, Backends: pg,
+			Drive: driveS7ContextUses,
 		},
 		{
 			ID: "S7.deck-decide", Routes: []string{"POST /api/v1/:ws/:id/context/deck/decide"},
@@ -226,6 +243,75 @@ func driveS7RulesDecide(t *testing.T, env *matrixEnv, c matrixCell) cellResult {
 	status, _ := env.send(t, c.Principal, f, http.MethodPost, "/api/v1/test/"+pid+"/rules/main/decide",
 		ruleDecideRequest{ID: ruleID, Answer: "keep"})
 	return env.result(t, f, env.decidedOutcome(t, pid, ruleID, status))
+}
+
+// driveS7RulesConsequence asks what keeping a suggested name with a typed form
+// does, and holds the logs of both projects to what they were.
+func driveS7RulesConsequence(t *testing.T, env *matrixEnv, c matrixCell) cellResult {
+	f := env.fixture(t)
+	pid, key := cellProject(f, c.Reach)
+	d := newDesktop(t, key)
+	// Two spellings of one name: only a name takes a form a person types.
+	r, err := contextop.NewLedger(d.ws, nil).Append(t.Context(), contextop.Record{
+		Project: key,
+		Actor:   optypes.Actor{Kind: optypes.ActorPerson, Name: "asgeir"},
+		Kind:    contextop.KindObserve,
+		Subject: optypes.Subject{Kind: optypes.SubjectTerm, Term: &coreprofile.TermRule{
+			Term: "MxName" + env.cellSuffix(), Replacement: "Mx Name" + env.cellSuffix(),
+		}},
+	})
+	require.NoError(t, err)
+	env.pushAsOwner(t, f, pid, desktopOps(t, d, key)...)
+
+	before := env.loggedOps(t, f)
+	status, _ := env.send(t, c.Principal, f, http.MethodPost, "/api/v1/test/"+pid+"/rules/main/decide/consequence",
+		ruleConsequenceRequest{ID: r.ID, Form: "Mx-Name" + env.cellSuffix()})
+	out := routeOutcome(status)
+	if out == outAdmitted {
+		out = outAnswered
+	}
+	var wrote []string
+	if after := env.loggedOps(t, f); !slices.Equal(before, after) {
+		wrote = append(wrote, fmt.Sprintf("the question changed the logs from %v to %v", before, after))
+	}
+	return env.result(t, f, out, wrote...)
+}
+
+// driveS7ContextUses asks where a project writes a wording, and holds the
+// answer to leaving the logs as they were.
+func driveS7ContextUses(t *testing.T, env *matrixEnv, c matrixCell) cellResult {
+	t.Helper()
+	f := env.fixture(t)
+	pid, _ := cellProject(f, c.Reach)
+	before := env.loggedOps(t, f)
+	status, _ := env.send(t, c.Principal, f, http.MethodPost, "/api/v1/test/"+pid+"/context/uses",
+		contextUsesRequest{Forms: []string{"word"}})
+	out := routeOutcome(status)
+	if out == outAdmitted {
+		out = outAnswered
+	}
+	var wrote []string
+	if after := env.loggedOps(t, f); !slices.Equal(before, after) {
+		wrote = append(wrote, fmt.Sprintf("asking changed the logs from %v to %v", before, after))
+	}
+	return env.result(t, f, out, wrote...)
+}
+
+// loggedOps names every operation the logs of the fixture's projects hold.
+func (env *matrixEnv) loggedOps(t *testing.T, f *matrixFixture) []string {
+	t.Helper()
+	cos, ok := env.s.contextObjects()
+	require.True(t, ok)
+	var out []string
+	for pid, key := range map[string]workspace.ProjectKey{f.A: f.KeyA, f.B: f.KeyB} {
+		entries, err := termslog.ReadProjectLog(t.Context(), cos, pid, key)
+		require.NoError(t, err)
+		for _, e := range entries {
+			out = append(out, e.Op.ID)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // driveS7DeckDecide keeps a term rule suggestion through the context deck.

@@ -204,8 +204,8 @@ export function useEditorApi() {
   );
 
   const renderDocumentPreview = useCallback(
-    async (projectId: string, fileName: string, targetLocale: string): Promise<string> =>
-      api.renderDocumentPreview(ws, projectId, fileName, targetLocale, activeStream),
+    async (projectId: string, fileName: string): Promise<string> =>
+      api.renderDocumentPreview(ws, projectId, fileName, activeStream),
     [api, ws, activeStream],
   );
 

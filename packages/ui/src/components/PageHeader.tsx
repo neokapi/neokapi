@@ -54,8 +54,12 @@ export function PageHeader({
   }
 
   return (
-    <div className={cn("mb-6 flex items-center justify-between", className)}>
-      <div className="flex items-center gap-3">
+    // The title keeps a readable width, so on a narrow page the actions wrap
+    // under it instead of running off the edge.
+    <div
+      className={cn("mb-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-3", className)}
+    >
+      <div className="flex min-w-0 flex-1 basis-48 items-center gap-3">
         {backButton}
         <div>
           {eyebrow && (
@@ -70,7 +74,7 @@ export function PageHeader({
           {subtitle && <p className="mt-0.5 text-xs text-muted-foreground">{subtitle}</p>}
         </div>
       </div>
-      {actions && <div className="flex items-center gap-2">{actions}</div>}
+      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
   );
 }

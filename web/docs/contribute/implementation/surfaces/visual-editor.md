@@ -48,20 +48,21 @@ therefore reads the span's own category. A `qa` span with the voice vocabulary
 category gets the voice accent. Every other span gets the accent for its type. The style table gives
 terminology a violet "Vocabulary" accent, voice a pink "Voice", other findings an
 amber, entities a sky blue, and segmentation and alignment their own muted
-accents. Redaction has an entry too. The renderer uses its label and tooltip,
-but paints a censor bar instead of a background. Unknown keys fall back to a
-neutral "Annotation" accent with a title-cased label. A new overlay type
-therefore renders sensibly before anyone adds it to the table.
+accents. Unknown keys fall back to a neutral accent with a title-cased label. A
+new overlay type therefore renders sensibly before anyone adds it to the table.
 
-**Locating spans.** The renderer locates spans by their text. Overlays anchor
-to run-index ranges, but the renderer works over the concatenated literal text.
-Matching by the span text that the engine extracted works reliably across that
-projection. A per-overlay search cursor moves past each match. When one overlay
-has several identical span texts, they map to successive occurrences, one each.
-The renderer drops a span whose text it cannot find, such as a span that covers
-only inline markup, so it never draws a span in the wrong place. One overlay
-type is excluded: the content-memory leverage marker. It applies to the whole
-line, so the renderer styles the whole line from it.
+**Locating spans.** The renderer places each span by its anchor in the runs,
+with `charSpanForAnchor`, and never searches the text for the words it covered.
+A span that names an inline code is drawn around what the code draws. The
+renderer drops a span whose anchor addresses nothing. One overlay type is
+excluded: the content-memory leverage marker. It applies to the whole line, so
+the renderer styles the whole line from it.
+
+**Two readings of a document.** When the engine sends the rendered form of a
+document, the preview draws that form, with its headings, tables and lists. Each
+leaf names the block it came from, so the block's marks are drawn on its words
+there too. A host that listens for selection, decorates blocks or animates the
+text gets the line-by-line reading.
 
 **Overlapping spans.** The renderer flattens overlaps so that the innermost
 span wins. Each character position belongs to the narrowest span that covers

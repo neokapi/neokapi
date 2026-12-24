@@ -27,7 +27,7 @@ func batchStatusCtx(t *testing.T, wsID, query string) (*echo.Context, *httptest.
 	c := echo.New().NewContext(r, rec)
 	c.Set("workspace_id", wsID)
 	c.Set("workspace_role", platauth.RoleOwner)
-	setCallerPermissions(c, platauth.PermManageConnectors)
+	setCallerPermissions(c, platauth.PermViewContent|platauth.PermManageConnectors)
 	return c, rec
 }
 
@@ -106,6 +106,7 @@ func TestHandleConnectorStatusBatch(t *testing.T) {
 		c := echo.New().NewContext(single, rec)
 		c.Set("workspace_id", wsID)
 		c.SetPathValues(echo.PathValues{{Name: "id", Value: second}})
+		setCallerPermissions(c, platauth.PermViewContent)
 		require.NoError(t, s.HandleConnectorStatus(c))
 		require.Equal(t, http.StatusOK, rec.Code)
 

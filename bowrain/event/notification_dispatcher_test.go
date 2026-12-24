@@ -319,7 +319,7 @@ func TestNotificationDispatcher_DispatchDeadlineApproaching(t *testing.T) {
 	require.Len(t, notifs, 1)
 	assert.Equal(t, bstore.NotificationDeadlineApproaching, notifs[0].Type)
 	assert.Equal(t, "high", notifs[0].Priority)
-	assert.Contains(t, notifs[0].Body, "Translate homepage")
+	assert.Equal(t, "Due soon: Translate homepage", notifs[0].Title)
 }
 
 // A passing gate marks read the failure notifications for the same gate,

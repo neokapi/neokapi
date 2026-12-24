@@ -181,6 +181,26 @@ describe("NotificationCenter", () => {
     expect(onMarkAllRead).toHaveBeenCalledOnce();
   });
 
+  it("marks a clicked notification read, opens it and closes the panel", async () => {
+    const onMarkRead = vi.fn();
+    const onNotificationClick = vi.fn();
+    const notification = makeNotification({ title: "Review the change" });
+    render(
+      <NotificationCenter
+        {...baseProps}
+        notifications={[notification]}
+        unreadCount={1}
+        onMarkRead={onMarkRead}
+        onNotificationClick={onNotificationClick}
+      />,
+    );
+    await userEvent.click(screen.getByTitle("Notifications"));
+    await userEvent.click(screen.getByText("Review the change"));
+    expect(onMarkRead).toHaveBeenCalledWith("n1");
+    expect(onNotificationClick).toHaveBeenCalledWith(notification);
+    expect(screen.queryByText("Review the change")).not.toBeInTheDocument();
+  });
+
   it("calls onDelete with notification id via delete button", async () => {
     const onDelete = vi.fn();
     const notifications = [makeNotification({ id: "del-1" })];
@@ -542,19 +562,39 @@ describe("CollectionRail", () => {
     ]);
   });
 
-  it("shows 'All items' for the default collection", () => {
-    const collections = [
-      makeCollection({ id: "c1", is_default: true, name: "Default" }),
-      makeCollection({ id: "c2", name: "Other" }),
-    ];
+  it("counts every collection under 'All items', and picks none of them", async () => {
+    const onSelect = vi.fn();
     render(
       <CollectionRail
-        collections={collections}
-        activeCollectionId="c1"
+        collections={[
+          makeCollection({ id: "c1", is_default: true, name: "default", item_count: 3 }),
+          makeCollection({ id: "c2", name: "Other", item_count: 1200 }),
+        ]}
+        activeCollectionId={null}
+        onSelectCollection={onSelect}
+      />,
+    );
+    const all = screen.getByTestId("collection-all");
+    expect(all).toHaveTextContent("All items1,203");
+    expect(all).toHaveAttribute("aria-current", "true");
+    // The default collection is what no other one holds.
+    expect(screen.getByTestId("collection-c1")).toHaveTextContent("No collection3");
+    await userEvent.click(all);
+    expect(onSelect).toHaveBeenCalledWith(null);
+  });
+
+  it("leaves out an empty default collection", () => {
+    render(
+      <CollectionRail
+        collections={[
+          makeCollection({ id: "c1", is_default: true, name: "default", item_count: 0 }),
+          makeCollection({ id: "c2", name: "Other", item_count: 5 }),
+        ]}
+        activeCollectionId={null}
         onSelectCollection={() => {}}
       />,
     );
-    expect(screen.getByText("All items")).toBeInTheDocument();
+    expect(screen.queryByTestId("collection-c1")).toBeNull();
   });
 
   it("calls onSelectCollection when a row is clicked", async () => {
@@ -688,10 +728,10 @@ describe("ActivityIndicator", () => {
     expect(screen.getByTitle("Recent activity")).toBeInTheDocument();
   });
 
-  it("shows 'No recent activity' when opened with empty list", async () => {
+  it("says what an empty list covers when opened", async () => {
     render(<ActivityIndicator activities={[]} />);
     await userEvent.click(screen.getByTitle("Recent activity"));
-    expect(screen.getByText("No recent activity")).toBeInTheDocument();
+    expect(screen.getByText("No recent activity in the projects you can view")).toBeInTheDocument();
   });
 
   it("renders activity items when opened", async () => {

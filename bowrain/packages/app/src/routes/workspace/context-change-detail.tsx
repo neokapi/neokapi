@@ -10,7 +10,7 @@ export function ChangeDetailRoute() {
 
   useEffect(() => {
     if (activeWorkspace) {
-      document.title = `Change · Context · ${activeWorkspace.name} · Bowrain`;
+      document.title = `Change · Review · ${activeWorkspace.name} · Bowrain`;
     }
   }, [activeWorkspace]);
 
@@ -19,13 +19,13 @@ export function ChangeDetailRoute() {
       changesetId={id ?? ""}
       onBack={() =>
         void navigate({
-          to: "/$workspace/context/changes",
+          to: "/$workspace/review/changes",
           params: { workspace: workspace ?? "" },
         })
       }
       onOpenChangeset={(nextId) =>
         void navigate({
-          to: "/$workspace/context/changes/$id",
+          to: "/$workspace/review/changes/$id",
           params: { workspace: workspace ?? "", id: nextId },
         })
       }

@@ -3,6 +3,7 @@
 // avoid, two assistants disagreeing about one word, and a note.
 
 import type { RuleDecision, RulesDecideView, ScreenMember } from "../../types";
+import { reportedIn } from "./passages";
 
 export const DECIDE_IDS = {
   quickcast: "0njy7pfhjp00000000000000",
@@ -30,6 +31,7 @@ export const NAME_DECISION: RuleDecision = {
       files: 5,
       consequence:
         'If you keep "Quickcast": the other 2 forms become findings in 4 blocks. Applies to the whole project.',
+      reported: reportedIn("Quick cast", "QuickCast"),
     },
     {
       form: "Quick cast",
@@ -37,6 +39,7 @@ export const NAME_DECISION: RuleDecision = {
       files: 2,
       consequence:
         'If you keep "Quick cast": the other 2 forms become findings in 13 blocks. Applies to the whole project.',
+      reported: reportedIn("Quickcast", "QuickCast"),
     },
     {
       form: "QuickCast",
@@ -44,11 +47,13 @@ export const NAME_DECISION: RuleDecision = {
       files: 1,
       consequence:
         'If you keep "QuickCast": the other 2 forms become findings in 15 blocks. Applies to the whole project.',
+      reported: reportedIn("Quickcast", "Quick cast"),
     },
   ],
   chosen: 0,
   other: true,
   seen: { path: "site/products/index.html", quote: "Try Quick cast today." },
+  seen_at: { doc: "site/products/index.html", block: "p2", words: "Quick cast" },
   applies: "the whole project",
   recorded_by: claude,
 };
@@ -66,7 +71,9 @@ export const WORD_DECISION: RuleDecision = {
   other: false,
   consequence:
     'If you keep it: "business" becomes a finding in 3 blocks. Applies to the whole project.',
+  reported: reportedIn("business"),
   seen: { path: "site/about.html", quote: "Our business plan." },
+  seen_at: { doc: "site/about.html", block: "p2", words: "business" },
   applies: "the whole project",
   recorded_by: claude,
 };
@@ -87,6 +94,7 @@ export const DISAGREEMENT: RuleDecision = {
       files: 3,
       consequence:
         'If you keep "store": "shop" becomes a finding in 2 blocks. Applies to the whole project.',
+      reported: reportedIn("shop"),
       recorded_by: claude,
     },
     {
@@ -97,12 +105,14 @@ export const DISAGREEMENT: RuleDecision = {
       files: 1,
       consequence:
         'If you keep "market": "shop" becomes a finding in 2 blocks. Applies to the whole project.',
+      reported: reportedIn("shop"),
       recorded_by: codex,
     },
   ],
   chosen: 0,
   other: false,
   seen: { path: "site/index.html", quote: "Visit our shop." },
+  seen_at: { doc: "site/index.html", block: "p3", words: "shop" },
   applies: "the whole project",
   recorded_by: claude,
 };
@@ -120,6 +130,12 @@ export const NOTE_DECISION: RuleDecision = {
   other: false,
   consequence:
     "If you keep it: it is stated to writers and assistants where it applies. No check reads it. Applies to the whole project.",
+  seen: { path: "site/help/streaming.html", quote: "Your customers wait for you." },
+  seen_at: {
+    doc: "site/help/streaming.html",
+    block: "p5",
+    words: "Your customers wait for you.",
+  },
   applies: "the whole project",
   recorded_by: { kind: "person" },
 };
@@ -146,6 +162,36 @@ export const WORD_VIEW: RulesDecideView = {
   ...DECIDE_VIEW,
   decisions: [WORD_DECISION],
   suggested: 1,
+};
+
+/** A suggestion whose sentence its document says more than once. */
+export const SEVERAL_VIEW: RulesDecideView = {
+  ...DECIDE_VIEW,
+  decisions: [{ ...NOTE_DECISION, seen_at: undefined, seen_lost: "several" }],
+  suggested: 1,
+};
+
+/** Rules teammates already kept, whose keeps wait for approval: a word, and one side of a disagreement. */
+export const PROPOSED_VIEW: RulesDecideView = {
+  ...DECIDE_VIEW,
+  decisions: [
+    { ...WORD_DECISION, proposed_by: [{ kind: "person", name: "Mira Holt" }] },
+    {
+      ...DISAGREEMENT,
+      options: DISAGREEMENT.options.map((o, i) =>
+        i === 0
+          ? {
+              ...o,
+              proposed_by: [
+                { kind: "person", name: "Mira Holt" },
+                { kind: "person", name: "Jon Berg" },
+              ],
+            }
+          : o,
+      ),
+    },
+  ],
+  suggested: 3,
 };
 
 /** Nothing waits. */

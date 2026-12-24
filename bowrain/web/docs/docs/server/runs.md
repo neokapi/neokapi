@@ -7,8 +7,8 @@ keywords: [runs, run states, held, needs a person, waiting for review, behind, u
 
 # Run states
 
-A project's **Runs** page answers one question for each stream: is Bowrain
-still working on it, and if not, why not. Most states resolve on their own.
+On **Home**, a project's **Runs** page answers one question for each stream: is
+Bowrain still working on it, and if not, why not. Most states resolve on their own.
 This page says which ones wait for you, and what you do about them.
 
 For how a run drafts and checks content, see
@@ -22,7 +22,7 @@ Each stream shows one state, with the work behind it beside the badge, such as
 | State | Meaning | What happens next |
 | --- | --- | --- |
 | **Working** | A run is drafting or checking the stream now. | Nothing for you to do. |
-| **Held** | Some work waits on something outside the content: credits, the AI usage limit, the AI service, or source that is not settled. | Check [what will release the hold](#held-work). |
+| **Held** | Some work waits on something outside the content: credits, the AI usage limit, the AI service, or source that needs review first. | Check [what will release the hold](#held-work). |
 | **Needs a person** | Drafting failed three times for some files in a language, so they are left for a person. | A person translates them, or a manager selects **Try again**. |
 | **Behind** | Work is owed and no run has picked it up yet. | A run starts on the next trigger, or when you select **Run now**. |
 | **Up to date** | Nothing is owed. | Nothing. Translations may still wait for review. |
@@ -37,7 +37,7 @@ Each run in the list ends in one state:
 - **Up to date**: the run took everything as far as it
   can go without a person.
 - **Waiting for review**: the run finished, and the rest waits for a reviewer
-  in the [review session](/server/review).
+  in the project's [review](/server/review).
 - **Failed**: the run stopped on an error, shown on the run.
 - **Canceled**: someone canceled it.
 
@@ -121,7 +121,8 @@ asks. In the API it is the project property `redraft_on_contract_change`:
 | Translate again | `always` | They are drafted again on each item's next run or recheck. |
 | Keep them | `never` | They are kept. |
 
-Set it on the project's settings page, or with
+Pick the project, open **General** in **Settings** and set **When the AI prompt
+changes**. Or use
 `PATCH /api/v1/<workspace>/<project>` and the body
 `{"properties": {"redraft_on_contract_change": "always"}}`.
 

@@ -55,6 +55,7 @@ const populated = createProvidersDecorator(undefined, {
 const meta: Meta<typeof GovernanceSettings> = {
   title: "Pages/GovernanceSettings",
   component: GovernanceSettings,
+  args: { title: "Northsea · Governance" },
   tags: ["autodocs"],
   parameters: {
     docs: {

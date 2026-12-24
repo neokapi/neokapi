@@ -25,11 +25,11 @@ streams them through its tools and writes the results back.
     { label: "Read blocks", sub: "from the project", edge: "load", role: "io" },
     { label: "Tools", sub: "recycle · translate · checks", edge: "stream", role: "translate" },
     { label: "Write results", sub: "back to the project", edge: "store", role: "io" },
-    { label: "Runs view", sub: "progress and outcome", edge: "report" },
+    { label: "Runs", sub: "progress and outcome", edge: "report" },
   ]}
 />
 
-Progress and the outcome appear in the project's **Runs** view, and in
+Progress and the outcome appear on the project's **Runs** page, and in
 `kapi up`'s terminal view when the run was started from a checkout.
 
 ## Triggering flows {#triggering-flows}
@@ -37,7 +37,7 @@ Progress and the outcome appear in the project's **Runs** view, and in
 ### As part of a run {#as-part-of-a-run}
 
 Every run drives the project's default flow: recycle from memory, draft, check.
-Start one from the Runs view with **Run now**, from a checkout with
+Start one from the **Runs** page with **Run now**, from a checkout with
 [`kapi up`](/connect/commands#up), or let the project's `server.converge` policy
 start one on every push.
 
@@ -64,8 +64,8 @@ Example: draft content when a push imports it:
 
 ### From the web app {#from-the-web-app}
 
-The Bowrain web app exposes a flow and automation editor under
-**Project > Automations**, with three tabs:
+The web app has an editor for a project's flows and automations, in **Settings**
+under **Automations**, with three tabs:
 
 1. **Runs**: run history (see [Automation](/server/automation)).
 2. **Rules**: trigger, conditions, and ordered actions. A `run_flow`
@@ -100,7 +100,7 @@ server.
     { from: 1, to: 1, label: "Event: connector.push.completed" },
     { from: 1, to: 1, label: "Run: recycle → draft → check", detail: "sets aside what needs a person" },
     { from: 1, to: 0, label: "kapi pull" },
-    { from: 2, to: 1, label: "Review session: approve" },
+    { from: 2, to: 1, label: "Review: approve" },
   ]}
 />
 

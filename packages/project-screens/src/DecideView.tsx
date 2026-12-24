@@ -7,8 +7,9 @@
 // the blocks and files that write each, the most used first, and Other… for a
 // form of the person's own; or the two sides of a disagreement, each with what
 // keeping it does. What keeping the picked option does is stated above the
-// actions, and the sentence the suggestion was seen in, with its file and who
-// filed it, below them.
+// actions. Below them each place a check then reports is read in its document,
+// or the place the suggestion was seen in where nothing is reported, with who
+// filed it.
 //
 // Keep, Not a rule and Later answer it; k, n and l do the same, and the
 // option numbers pick an option. An answer is recorded at once through
@@ -48,11 +49,14 @@ import {
   useListNavigation,
   type DigestKind,
 } from "@neokapi/ui-primitives";
-import { RecordedBy } from "./RecordedBy";
+import { PassagePlaces, type PassageRead } from "@neokapi/ui-primitives/passage";
+import type { PassageAddress, PassageMarkKind } from "@neokapi/contract-types";
+import { RecordedBy, unnamedMember } from "./RecordedBy";
 import { opens, type ScreenNavigation } from "./port";
 import type {
   ContextActor,
   RuleAnswer,
+  RuleConsequence,
   RuleDecision,
   RuleOption,
   RulesDecideView,
@@ -136,7 +140,7 @@ function heldBy(
   if (local !== undefined) {
     if (local === null) return { id: null, mine: false };
     const m = members.find((x) => x.id === local);
-    return { id: local, name: m?.name ?? local, mine: !!m?.me };
+    return { id: local, name: m?.name || unnamedMember(), mine: !!m?.me };
   }
   const who = d.assignee;
   if (!who) return { id: null, mine: false };
@@ -146,13 +150,15 @@ function heldBy(
   const name =
     nameOf?.(who) ||
     who.name ||
-    (mine ? t("You", "the reader, as a question's assignee") : undefined);
+    (mine ? t("You", "the reader, as a question's assignee") : unnamedMember());
   return { id, name, mine };
 }
 
 export interface DecideViewProps extends ScreenNavigation {
   /** The questions, null while the first read is in flight. */
   view: RulesDecideView | null;
+  /** Reads a place in its document. Another function reads the place on screen again. */
+  passage: PassageRead;
   loading?: boolean;
   error?: unknown;
   /** The Overview row to open on (`suggested:<id>`, `conflict:<id>`). */
@@ -165,7 +171,7 @@ export interface DecideViewProps extends ScreenNavigation {
    */
   onAnswer?: (d: RuleDecision, answer: RuleAnswer, pick: DecidePick) => Promise<unknown>;
   /** What keeping a name with a typed form does. Absent states nothing for Other…. */
-  otherConsequence?: (d: RuleDecision, form: string) => string | undefined;
+  otherConsequence?: (d: RuleDecision, form: string) => RuleConsequence | undefined;
   /** Report the form typed for Other…, so its consequence can be read. */
   onOtherForm?: (d: RuleDecision, form: string) => void;
   /** The name a person is shown by. Absent, a person with no name is "you". */
@@ -190,6 +196,7 @@ export interface DecideViewProps extends ScreenNavigation {
 
 export function DecideView({
   view,
+  passage,
   loading,
   error,
   defaultSelected,
@@ -210,11 +217,6 @@ export function DecideView({
   const onOpenOverview = opens(screenNav, { kind: "overview" })
     ? () => navigate({ kind: "overview" })
     : undefined;
-  // The file a suggestion was seen in opens in the Reader, when the host opens it.
-  const onOpenFile = (path: string) =>
-    opens(screenNav, { kind: "reader", path })
-      ? () => navigate({ kind: "reader", path })
-      : undefined;
   // Questions answered on this screen, until the view is read again.
   const [answered, setAnswered] = useState<{ of: RulesDecideView | null; keys: Set<string> }>({
     of: null,
@@ -256,6 +258,20 @@ export function DecideView({
     shown.find((d) => decisionKey(d) === chosen) ??
     (chosen === null ? (opened ?? shown[0]) : shown[0]);
   const selectedKey = selected ? decisionKey(selected) : null;
+  // A document opens in the Reader at the block, when the host opens it.
+  const onOpenDocument = opens(screenNav, { kind: "reader", path: "" })
+    ? (at: PassageAddress) => {
+        const { doc, block } = at;
+        const id = selected?.id ?? selected?.options[0]?.id;
+        navigate({
+          kind: "reader",
+          path: doc,
+          at,
+          ...(block ? { block } : {}),
+          ...(id ? { from: `suggested:${id}` } : {}),
+        });
+      }
+    : undefined;
 
   // The option picked on each question, by its key, until it is answered.
   const [picks, setPicks] = useState<Record<string, DecidePick>>({});
@@ -409,7 +425,8 @@ export function DecideView({
   }
 
   return (
-    <div data-slot="decide" className="flex h-full min-h-0 flex-col">
+    // Every wording here is content, which a host's session recording masks.
+    <div data-slot="decide" data-sensitive="" className="flex h-full min-h-0 flex-col">
       {header}
       <div className="min-h-0 flex-1 border-t border-border">
         {decisions.length === 0 ? (
@@ -492,7 +509,8 @@ export function DecideView({
                   onAnswer={onAnswer ? answer : undefined}
                   otherConsequence={otherConsequence}
                   otherField={otherField}
-                  onOpenFile={onOpenFile}
+                  passage={passage}
+                  onOpenDocument={onOpenDocument}
                   nameOf={nameOf}
                   failure={failure?.key === selectedKey ? failure.error : undefined}
                   assignee={
@@ -591,16 +609,23 @@ function RowMeta({ decision: d }: { decision: RuleDecision }) {
   return <span className="text-[11px] text-muted-foreground tabular-nums">{text}</span>;
 }
 
+/**
+ * The question is about the words the place names. What else is recorded about
+ * the text would compete with them, and a checkout checks the document to find it.
+ */
+const NO_MARKS: PassageMarkKind[] = [];
+
 interface QuestionProps {
   decision: RuleDecision;
   pick: DecidePick;
   onPick: (pick: DecidePick) => void;
   /** Absent, the pane draws no actions and no Other…. */
   onAnswer?: (answer: RuleAnswer) => void;
-  otherConsequence?: (d: RuleDecision, form: string) => string | undefined;
+  otherConsequence?: (d: RuleDecision, form: string) => RuleConsequence | undefined;
   otherField: React.RefObject<HTMLInputElement | null>;
-  /** How a file the suggestion was seen in opens, or undefined when it does not. */
-  onOpenFile: (path: string) => (() => void) | undefined;
+  passage: PassageRead;
+  /** Opens a document at a place in it, or undefined when the host opens none. */
+  onOpenDocument?: (at: PassageAddress) => void;
   nameOf?: NameOf;
   /** Why the last answer to this question was not recorded. */
   failure?: unknown;
@@ -616,7 +641,8 @@ function Question({
   onAnswer,
   otherConsequence,
   otherField,
-  onOpenFile,
+  passage,
+  onOpenDocument,
   nameOf,
   failure,
   assignee,
@@ -625,13 +651,15 @@ function Question({
   // A typed form is only ever kept, so a pane that keeps nothing takes none.
   const takesOther = d.other && !!onAnswer;
   const other = "other" in pick ? pick.other : null;
+  // What a keep of the picked option does, and where a check then reports it.
+  let kept: Partial<RuleConsequence> | undefined;
+  if ("other" in pick)
+    kept = pick.other.trim() ? otherConsequence?.(d, pick.other.trim()) : undefined;
+  else kept = d.options.length > 0 ? d.options[pick.option] : d;
   // A disagreement states what keeping each side does on the side itself.
-  let consequence: string | undefined;
-  if (disagreement) consequence = undefined;
-  else if ("other" in pick)
-    consequence = pick.other.trim() ? otherConsequence?.(d, pick.other.trim()) : undefined;
-  else if (d.options.length > 0) consequence = d.options[pick.option]?.consequence;
-  else consequence = d.consequence;
+  const consequence = disagreement ? undefined : kept?.consequence;
+  const reported = kept?.reported?.places ?? [];
+  const places = reported.length > 0 ? reported : d.seen_at ? [d.seen_at] : [];
 
   return (
     <ListDetailPane
@@ -707,6 +735,7 @@ function Question({
           {consequence}
         </p>
       )}
+      <ProposedBy who={d.proposed_by} nameOf={nameOf} />
       {onAnswer && (
         <div data-slot="decide-actions" className="flex flex-wrap items-center gap-1.5">
           <Button
@@ -748,7 +777,29 @@ function Question({
         </div>
       )}
       {assignee}
-      <Evidence decision={d} onOpenFile={onOpenFile} nameOf={nameOf} />
+      {places.length > 0 && (
+        <PassagePlaces
+          label={
+            reported.length > 0
+              ? t("What becomes a finding")
+              : t("Where it was seen", "the place a suggestion was seen in")
+          }
+          places={places}
+          total={kept?.reported?.blocks}
+          read={passage}
+          marks={NO_MARKS}
+          // The question here is about a word, and not how far its text has come.
+          showStatus={false}
+          onOpenDocument={onOpenDocument}
+          className="border-t border-border pt-3"
+        />
+      )}
+      <Evidence
+        decision={d}
+        shown={reported.length === 0 && !!d.seen_at}
+        onOpenDocument={onOpenDocument}
+        nameOf={nameOf}
+      />
     </ListDetailPane>
   );
 }
@@ -792,6 +843,7 @@ function OptionRow({
             {o.consequence}
           </span>
         )}
+        <ProposedBy who={o.proposed_by} nameOf={nameOf} />
       </span>
       <span className="flex items-center gap-2 text-[11px] text-muted-foreground tabular-nums">
         {t(
@@ -802,6 +854,27 @@ function OptionRow({
         {o.recorded_by && <RecordedBy who={o.recorded_by} nameOf={nameOf} />}
       </span>
     </button>
+  );
+}
+
+/** The members who already decided on the suggestion, whose decision waits for approval. */
+function ProposedBy({ who, nameOf }: { who?: ContextActor[]; nameOf?: NameOf }) {
+  if (!who?.length) return null;
+  return (
+    <span
+      data-slot="decide-proposed"
+      className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-muted-foreground"
+    >
+      <>Proposed by</>
+      {who.map((a, i) => (
+        // A proposer is always a member, and two of them can have no name.
+        <RecordedBy
+          key={i}
+          who={a.name ? a : { ...a, name: unnamedMember() }}
+          nameOf={a.name ? nameOf : undefined}
+        />
+      ))}
+    </span>
   );
 }
 
@@ -817,44 +890,65 @@ function OptionNumber({ n }: { n: number }) {
   );
 }
 
-/** Where the suggestion was seen: the sentence, its file, and who filed it. */
+/** Why the place a suggestion was seen in cannot be shown. */
+function lostSentence(lost: NonNullable<RuleDecision["seen_lost"]>, doc: string): string {
+  switch (lost) {
+    case "document":
+      return t("{doc} is not part of the project's content.", { doc });
+    case "text":
+      return t("{doc} does not say this now.", { doc });
+    case "several":
+      return t("{doc} says this more than once, so the exact place is not known.", { doc });
+  }
+}
+
+/**
+ * Who filed the suggestion, and the document it was seen in. Where its place
+ * there is not known, the sentence is quoted and the reason stated.
+ */
 function Evidence({
   decision: d,
-  onOpenFile,
+  shown,
+  onOpenDocument,
   nameOf,
 }: {
   decision: RuleDecision;
-  onOpenFile: (path: string) => (() => void) | undefined;
+  /** The place it was seen in is drawn above. */
+  shown: boolean;
+  onOpenDocument?: (at: PassageAddress) => void;
   nameOf?: NameOf;
 }) {
-  const seen = d.seen;
-  const path = seen?.path;
+  const at = d.seen_at;
+  const path = at?.doc ?? d.seen?.path;
+  const quote = at ? undefined : d.seen?.quote;
   const file = path ? path.slice(path.lastIndexOf("/") + 1) : "";
-  const open = path ? onOpenFile(path) : undefined;
-  if (!seen?.quote && !path && d.kind === "disagreement") return null;
+  const opensFile = path && onOpenDocument && d.seen_lost !== "document";
+  const seen = !shown && !!(quote || path);
+  if (!seen && d.kind === "disagreement") return null;
   return (
     <div
       data-slot="decide-evidence"
       className="flex flex-wrap items-baseline gap-x-1.5 gap-y-1 border-t border-border pt-3 text-sm"
     >
-      {(seen?.quote || path) && (
+      {seen && (
         <span className="text-[11px] text-muted-foreground">
           <>Seen in</>
         </span>
       )}
-      {seen?.quote && (
+      {seen && quote && (
         <q data-slot="decide-quote" className="italic" translate="no">
-          {seen.quote}
+          {quote}
         </q>
       )}
-      {seen?.quote && path && <span className="text-muted-foreground">·</span>}
-      {path &&
-        (open ? (
+      {seen && quote && path && <span className="text-muted-foreground">·</span>}
+      {seen &&
+        path &&
+        (opensFile ? (
           <button
             type="button"
             data-slot="decide-open-file"
             title={path}
-            onClick={open}
+            onClick={() => onOpenDocument(at ?? { doc: path })}
             className="inline-flex items-center gap-1 font-mono text-[11px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline focus-visible:text-foreground focus-visible:underline focus-visible:outline-none"
           >
             <FileText size={11} aria-hidden />
@@ -866,9 +960,20 @@ function Evidence({
           </span>
         ))}
       {d.kind !== "disagreement" && (
-        <span data-slot="decide-recorded" className="ml-auto text-[11px]">
+        <span
+          data-slot="decide-recorded"
+          className="ml-auto inline-flex items-center gap-1.5 text-[11px]"
+        >
+          <span className="text-muted-foreground">
+            <>Suggested by</>
+          </span>
           <RecordedBy who={d.recorded_by} nameOf={nameOf} />
         </span>
+      )}
+      {d.seen_lost && (
+        <p data-slot="decide-lost" className="basis-full text-[11px] text-muted-foreground">
+          {lostSentence(d.seen_lost, file)}
+        </p>
       )}
     </div>
   );
@@ -906,10 +1011,10 @@ function AssigneePicker({
               <span translate="no">{held.name}</span>
             </SelectItem>
           )}
-          {!listed && held.id && <SelectItem value={held.id}>{held.name ?? held.id}</SelectItem>}
+          {!listed && held.id && <SelectItem value={held.id}>{held.name}</SelectItem>}
           {members.map((m) => (
             <SelectItem key={m.id} value={m.id}>
-              <span translate="no">{m.name}</span>
+              <span translate="no">{m.name || unnamedMember()}</span>
             </SelectItem>
           ))}
         </SelectContent>

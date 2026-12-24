@@ -24,6 +24,12 @@
         "Sign in to continue.",
         "Please Sign In first.",
         "Sign In again."
+      ],
+      "names": [
+        "h",
+        "login/p",
+        "login/p#2",
+        "login/p#3"
       ]
     },
     {
@@ -33,6 +39,11 @@
         "Help",
         "Sign in with your account.",
         "We utilise the widget."
+      ],
+      "names": [
+        "h",
+        "help/p",
+        "help/p#2"
       ]
     },
     {
@@ -42,6 +53,11 @@
         "More",
         "Sign In from the menu.",
         "We utilise the menu too."
+      ],
+      "names": [
+        "h",
+        "more/p",
+        "more/p#2"
       ]
     }
   ]

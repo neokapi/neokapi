@@ -183,7 +183,12 @@ Every self-review is audited.
 
 A push that leaves governed changes waiting proposes them in the pusher's
 one open change-set for the project, beside the governed edits of the
-proposal above, and reports the terms that wait and the change-set. A later
+proposal above, and reports the terms and rules that wait and the change-set.
+Every surface that shows a waiting change names the member who sent it. The
+project's record of context changes counts what admission decided: an operation
+in force under its own verb, one that waits as proposed. An approval is one
+entry however many rules it settles, and it names the member who approved them
+and the members who proposed them. A later
 push replaces that change-set or leaves it as it is. Its authors, for
 separation of duties, are whoever opened it or wrote one of its operations,
 the member who sent each change it releases, and the member a tool that

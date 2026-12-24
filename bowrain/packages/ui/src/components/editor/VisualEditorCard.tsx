@@ -36,6 +36,7 @@ import {
 import { TargetEditor, type TargetSaveResult, type TargetEditorHandle } from "../TargetEditor";
 import { TermCreationPopover } from "./TermCreationPopover";
 import { ContextPanel } from "./ContextPanel";
+import { actorLabel } from "../../hooks/useMembersApi";
 import { InlineCodeLegend } from "@neokapi/ui-primitives";
 import {
   Check,
@@ -455,7 +456,8 @@ export function VisualEditorCard({
                     >
                       <div className="flex-1">
                         <div className="text-muted-foreground text-[10px] mb-0.5">
-                          {note.author} &middot; <When iso={note.createdAt} timeStyle="none" />
+                          {note.author ? <>{note.author} &middot; </> : null}
+                          <When iso={note.createdAt} timeStyle="none" />
                         </div>
                         <div>{note.text}</div>
                       </div>
@@ -600,7 +602,8 @@ export function VisualEditorCard({
               >
                 <div className="flex justify-between items-center mb-1">
                   <span className="text-[10px] text-muted-foreground">
-                    {entry.author || "unknown"} &middot; <When iso={entry.timestamp} />
+                    {actorLabel(entry.author, entry.authorName)} &middot;{" "}
+                    <When iso={entry.timestamp} />
                   </span>
                   <span className="text-[10px] px-1.5 py-px rounded bg-muted-foreground/10 text-muted-foreground">
                     {entry.origin}

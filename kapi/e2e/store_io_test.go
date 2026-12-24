@@ -34,12 +34,21 @@ func newStoreProject(t *testing.T) *storeProject {
 	return p
 }
 
+// env is the suite's isolated environment with the project's own data root and
+// configuration.
+func (p *storeProject) env() []string {
+	return append(append(os.Environ(), isoEnv...),
+		"KAPI_DATA_DIR="+p.dataRoot,
+		"KAPI_CONFIG_DIR="+p.cfgRoot,
+		"KAPI_SERVER_CONFIG_DIR="+filepath.Join(p.cfgRoot, "kapi-server"))
+}
+
 // try runs kapi in the project and returns its combined output and error.
 func (p *storeProject) try(args ...string) (string, error) {
 	p.t.Helper()
 	cmd := exec.Command(kapiBin, append(args, "-p", ".")...)
 	cmd.Dir = p.dir
-	cmd.Env = append(append(os.Environ(), isoEnv...), "KAPI_DATA_DIR="+p.dataRoot, "KAPI_CONFIG_DIR="+p.cfgRoot)
+	cmd.Env = p.env()
 	out, err := cmd.CombinedOutput()
 	return string(out), err
 }
@@ -57,7 +66,7 @@ func (p *storeProject) total(args ...string) int {
 	p.t.Helper()
 	cmd := exec.Command(kapiBin, append(append(args, "--json"), "-p", ".")...)
 	cmd.Dir = p.dir
-	cmd.Env = append(append(os.Environ(), isoEnv...), "KAPI_DATA_DIR="+p.dataRoot, "KAPI_CONFIG_DIR="+p.cfgRoot)
+	cmd.Env = p.env()
 	out, err := cmd.Output()
 	require.NoError(p.t, err, "kapi %v failed:\n%s", args, out)
 	var res struct {
@@ -271,7 +280,7 @@ func TestMemoryImportDirFailsWhenAFileImportsNothing(t *testing.T) {
 	// import-dir takes no -p (its -p is --pattern), so it writes a named file.
 	cmd := exec.Command(kapiBin, "memory", "import-dir", dir, "-s", "en-GB", "-t", "fr", "--file", store)
 	cmd.Dir = p.dir
-	cmd.Env = append(append(os.Environ(), isoEnv...), "KAPI_DATA_DIR="+p.dataRoot, "KAPI_CONFIG_DIR="+p.cfgRoot)
+	cmd.Env = p.env()
 	out, err := cmd.CombinedOutput()
 	require.Error(t, err, "a directory import with a failed file fails:\n%s", out)
 	assert.Contains(t, string(out), "1 of 2 files failed to import")

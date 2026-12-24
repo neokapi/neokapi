@@ -56,6 +56,9 @@ type modelRecommendationsResponse struct {
 //
 // GET /api/v1/:ws/:id/model-recommendations
 func (s *Server) HandleGetModelRecommendations(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.SweepStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "model sweeps not configured"})
 	}

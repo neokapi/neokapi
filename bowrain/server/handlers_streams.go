@@ -17,6 +17,9 @@ import (
 // HandleListStreams returns all streams for a project.
 // GET /api/v1/projects/:id/streams?include_archived=true
 func (s *Server) HandleListStreams(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "store not configured"})
 	}
@@ -110,6 +113,9 @@ func (s *Server) HandleCreateStream(c *echo.Context) error {
 // HandleGetStream returns a single stream.
 // GET /api/v1/projects/:id/streams/:stream
 func (s *Server) HandleGetStream(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "store not configured"})
 	}
@@ -456,6 +462,9 @@ func (s *Server) HandleCreateStreamTag(c *echo.Context) error {
 // HandleGetStreamTag returns a single tag.
 // Bowrain AD-011: GET /:ws/:id/tags/:tag (project-level, no stream in URL)
 func (s *Server) HandleGetStreamTag(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "store not configured"})
 	}
@@ -500,6 +509,9 @@ func (s *Server) HandleDeleteStreamTag(c *echo.Context) error {
 // HandleListProjectTags returns all tags across all streams in a project.
 // GET /api/v1/projects/:id/tags
 func (s *Server) HandleListProjectTags(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "store not configured"})
 	}

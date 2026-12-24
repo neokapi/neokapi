@@ -45,6 +45,7 @@ import type {
   VenuePreviewAnswer,
   VenuePreviewPart,
   RuleAnswer,
+  RuleConsequence,
   RuleDecideResult,
   ConvergenceReport,
   ConvergePlan,
@@ -186,6 +187,9 @@ export const api = {
   applyChanges: (tabID: string, changeSet: string) => call<string>("Apply", tabID, changeSet),
   describeFormat: (tabID: string, request: string) => call<string>("Describe", tabID, request),
   blockHistory: (tabID: string, request: string) => call<string>("History", tabID, request),
+  // A place in its document (kapi.passage/v1), as JSON both ways;
+  // src/lib/passages.ts parses it.
+  passage: (tabID: string, request: string) => call<string>("Passage", tabID, request),
   // The conflicts kapi status lists, with both wordings; a decision is a
   // change set sent through applyChanges, and a translation whose file holds
   // the decided wording has the workspace's copy released.
@@ -593,7 +597,7 @@ export const api = {
     call<RuleDecideResult>("DecideRule", tabID, id, answer, form),
   /** What keeping a name with a form the person typed does. */
   rulesDecideConsequence: (tabID: string, id: string, form: string) =>
-    call<string>("RulesDecideConsequence", tabID, id, form),
+    call<RuleConsequence>("RulesDecideConsequence", tabID, id, form),
   /** The atlas of the tab's project: rules, terms and content on their axes, over time. */
   projectContextAtlas: (tabID: string) => call<AtlasData>("ProjectContextAtlas", tabID),
   /** Record that the person looked now; returns the marker it replaced. */

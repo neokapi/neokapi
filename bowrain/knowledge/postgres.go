@@ -6,12 +6,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/neokapi/neokapi/bowrain/storage"
 	pgterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/core/id"
+	coreprofile "github.com/neokapi/neokapi/core/profile"
 )
 
 // PostgresKnowledgeStore implements knowledge.Store using PostgreSQL. The
@@ -226,9 +228,10 @@ func (s *PostgresKnowledgeStore) AddObservation(ctx context.Context, o *Observat
 	return nil
 }
 
-func (s *PostgresKnowledgeStore) DeleteObservation(ctx context.Context, workspaceID, observationID string) error {
+func (s *PostgresKnowledgeStore) DeleteObservation(ctx context.Context, workspaceID, conceptID, observationID string) error {
 	res, err := s.run().ExecContext(ctx,
-		`DELETE FROM kg_observations WHERE workspace_id = $1 AND id = $2`, workspaceID, observationID)
+		`DELETE FROM kg_observations WHERE workspace_id = $1 AND concept_id = $2 AND id = $3`,
+		workspaceID, conceptID, observationID)
 	if err != nil {
 		return fmt.Errorf("delete observation: %w", err)
 	}
@@ -298,9 +301,10 @@ func (s *PostgresKnowledgeStore) AddComment(ctx context.Context, c *Comment) err
 	return nil
 }
 
-func (s *PostgresKnowledgeStore) DeleteComment(ctx context.Context, workspaceID, commentID string) error {
+func (s *PostgresKnowledgeStore) DeleteComment(ctx context.Context, workspaceID, conceptID, commentID string) error {
 	res, err := s.run().ExecContext(ctx,
-		`DELETE FROM kg_comments WHERE workspace_id = $1 AND id = $2`, workspaceID, commentID)
+		`DELETE FROM kg_comments WHERE workspace_id = $1 AND concept_id = $2 AND id = $3`,
+		workspaceID, conceptID, commentID)
 	if err != nil {
 		return fmt.Errorf("delete comment: %w", err)
 	}
@@ -311,10 +315,10 @@ func (s *PostgresKnowledgeStore) DeleteComment(ctx context.Context, workspaceID,
 	return nil
 }
 
-func (s *PostgresKnowledgeStore) ResolveComment(ctx context.Context, workspaceID, commentID string, resolved bool) error {
+func (s *PostgresKnowledgeStore) ResolveComment(ctx context.Context, workspaceID, conceptID, commentID string, resolved bool) error {
 	res, err := s.run().ExecContext(ctx,
-		`UPDATE kg_comments SET resolved = $1 WHERE workspace_id = $2 AND id = $3`,
-		resolved, workspaceID, commentID)
+		`UPDATE kg_comments SET resolved = $1 WHERE workspace_id = $2 AND concept_id = $3 AND id = $4`,
+		resolved, workspaceID, conceptID, commentID)
 	if err != nil {
 		return fmt.Errorf("resolve comment: %w", err)
 	}
@@ -735,6 +739,42 @@ func (s *PostgresKnowledgeStore) ListChangeSetSummaries(ctx context.Context, wor
 	return result, rows.Err()
 }
 
+// ListOpenChanges reads the open change-sets with their authors. See
+// Store.ListOpenChanges.
+func (s *PostgresKnowledgeStore) ListOpenChanges(ctx context.Context, workspaceID string) ([]OpenChange, error) {
+	rows, err := s.run().QueryContext(ctx, `SELECT `+changeSetColumnsC+`, COALESCE(o.n, 0), COALESCE(o.authors, ''), COALESCE(o.releases, FALSE)
+		FROM kg_changesets c
+		LEFT JOIN (
+			SELECT changeset_id, COUNT(*) AS n,
+			       string_agg(DISTINCT created_by, ',' ORDER BY created_by) FILTER (WHERE created_by <> '') AS authors,
+			       bool_or(op = $5) AS releases
+			FROM kg_changeset_ops WHERE workspace_id = $1 GROUP BY changeset_id
+		) o ON o.changeset_id = c.id
+		WHERE c.workspace_id = $1 AND c.status IN ($2, $3, $4)
+		ORDER BY COALESCE(c.submitted_at, c.created_at), c.id`,
+		workspaceID, string(ChangeSetDraft), string(ChangeSetInReview), string(ChangeSetApproved), string(OpLogRelease))
+	if err != nil {
+		return nil, fmt.Errorf("list open changes: %w", err)
+	}
+	defer rows.Close()
+	var out []OpenChange
+	for rows.Next() {
+		var n int
+		var authors string
+		var releases bool
+		cs, err := scanChangeSet(rows, &n, &authors, &releases)
+		if err != nil {
+			return nil, err
+		}
+		by := coreprofile.SplitMembers(authors)
+		if cs.CreatedBy != "" && !slices.Contains(by, cs.CreatedBy) {
+			by = append(by, cs.CreatedBy)
+		}
+		out = append(out, OpenChange{ChangeSet: cs, OpsCount: n, Authors: by, Releases: releases})
+	}
+	return out, rows.Err()
+}
+
 // CountChangeSetsByStatus groups the workspace's change-sets by status.
 func (s *PostgresKnowledgeStore) CountChangeSetsByStatus(ctx context.Context, workspaceID string) (map[ChangeSetStatus]int, error) {
 	rows, err := s.run().QueryContext(ctx,
@@ -761,7 +801,7 @@ func (s *PostgresKnowledgeStore) CountChangeSetsByStatus(ctx context.Context, wo
 func (s *PostgresKnowledgeStore) SetChangeSetImpact(ctx context.Context, workspaceID, changesetID string, summary *ImpactSummary) error {
 	var payload any
 	if summary != nil {
-		b, err := json.Marshal(summary)
+		b, err := json.Marshal(storedSummary{ImpactSummary: *summary, Places: summary.Places})
 		if err != nil {
 			return fmt.Errorf("marshal impact summary: %w", err)
 		}
@@ -856,11 +896,12 @@ func scanChangeSet(row scanner, extra ...any) (*ChangeSet, error) {
 		return nil, fmt.Errorf("scan change-set: %w", err)
 	}
 	if len(impact) > 0 {
-		var sum ImpactSummary
+		var sum storedSummary
 		if err := json.Unmarshal(impact, &sum); err != nil {
 			return nil, fmt.Errorf("decode change-set impact summary: %w", err)
 		}
-		cs.Impact = &sum
+		cs.Impact = &sum.ImpactSummary
+		cs.Impact.Places = sum.Places
 	}
 	cs.Status = ChangeSetStatus(status)
 	cs.CreatedAt = cs.CreatedAt.UTC()

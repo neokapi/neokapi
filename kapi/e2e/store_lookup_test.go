@@ -98,7 +98,8 @@ func TestStoreLookupsInAStandaloneStoreKeepTheDefault(t *testing.T) {
 		cmd := exec.Command(kapiBin, append(args, "-p", ".")...)
 		cmd.Dir = dir
 		cmd.Env = append(append(os.Environ(), isoEnv...),
-			"KAPI_DATA_DIR="+dataRoot, "KAPI_CONFIG_DIR="+configDir)
+			"KAPI_DATA_DIR="+dataRoot, "KAPI_CONFIG_DIR="+configDir,
+			"KAPI_SERVER_CONFIG_DIR="+filepath.Join(configDir, "kapi-server"))
 		out, err := cmd.CombinedOutput()
 		require.NoError(t, err, "kapi %v failed:\n%s", args, out)
 		return string(out)

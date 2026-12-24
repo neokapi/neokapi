@@ -145,7 +145,7 @@ describe("parseAppError(ApiError) — a 403 that states its reason", () => {
       apiErrorFromResponse(403, '{"error":"insufficient project permissions"}'),
     );
     expect(parsed.title).toBe("You don't have permission to do that");
-    expect(parsed.detail).toBe("Insufficient project permissions");
+    expect(parsed.detail).toBeUndefined();
     expect(parsed.hint).toBe("Ask a workspace admin to grant you access.");
   });
 

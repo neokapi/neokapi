@@ -844,24 +844,18 @@ func (p *wmlParser) parseRunWithFieldState(d *rawDecoder, cfs *complexFieldState
 				}
 
 			case "sym":
-				char := attrVal(t, "char")
-				if rawCaptured {
-					rawBuf.WriteString("<")
-					p.names().writeElementName(&rawBuf, t.Name)
-					for _, a := range t.Attr {
-						rawBuf.WriteString(" ")
-						p.names().writeAttrName(&rawBuf, a.Name)
-						rawBuf.WriteString(`="`)
-						rawBuf.WriteString(xmlesc.Attr(a.Value))
-						rawBuf.WriteString(`"`)
-					}
-					rawBuf.WriteString("/>")
-				}
-				if char != "" {
-					runs = append(runs, textRun{text: "[sym:" + char + "]", props: props})
-				}
-				if err := skipElement(d); err != nil {
+				// A character of a symbol font, named by its font and code
+				// (CT_Sym). It has no text of its own, so the element is kept
+				// as it is written, like the other raw run markup. Upstream
+				// Okapi's RunParser does the same (runBuilder.addToMarkup).
+				raw, err := captureRawElement(d, t)
+				if err != nil {
 					return nil, err
+				}
+				if rawCaptured {
+					rawBuf.WriteString(raw)
+				} else {
+					runs = append(runs, textRun{text: "\uE10D:" + raw, props: props})
 				}
 
 			default:

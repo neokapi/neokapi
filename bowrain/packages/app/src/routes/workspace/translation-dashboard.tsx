@@ -24,6 +24,7 @@ import {
   translationDashboardQueryOptions,
 } from "../../queries";
 import type { WorkspaceRouteContext } from "..";
+import { inProject, useProjectScope } from "../project-scope";
 
 /**
  * The overview's URL state. Absent, the route renders the collection overview;
@@ -159,7 +160,8 @@ function ScopedBreadcrumb({ title }: { title: string }) {
 
 export function TranslationDashboardRoute() {
   const navigate = useNavigate();
-  const { workspace, projectId } = useParams({ strict: false });
+  const { workspace } = useParams({ strict: false });
+  const { projectId } = useProjectScope();
   const search = useSearch({ strict: false }) as DashboardSearch;
   const adapter = useApi();
   const { activeWorkspace } = useRouteContext({ strict: false }) as WorkspaceRouteContext;
@@ -202,7 +204,7 @@ export function TranslationDashboardRoute() {
   });
 
   useEffect(() => {
-    document.title = `Overview · ${project.name} · ${activeWorkspace.name} · Bowrain`;
+    document.title = `Languages · ${project.name} · ${activeWorkspace.name} · Bowrain`;
   }, [project.name, activeWorkspace.name]);
 
   const routeParams = {
@@ -211,35 +213,38 @@ export function TranslationDashboardRoute() {
     stream: activeStream,
   };
   // A scope change is a search-param change on the overview's own address.
-  const dashboardRoute = "/$workspace/p/$projectId/s/$stream/languages" as const;
+  const languagesPage = "/$workspace/content/languages" as const;
+  const page = { workspace: routeParams.workspace };
+  const picked = inProject(project.id, activeStream);
 
   const openScope = (next: DashboardSearch) =>
     void navigate({
-      to: dashboardRoute,
-      params: routeParams,
-      search: (prev: DashboardSearch) => ({ axis: prev.axis, ...next }),
+      to: languagesPage,
+      params: page,
+      search: (prev: DashboardSearch) => ({ ...picked, axis: prev.axis, ...next }),
     });
 
   // Review carries the collection it was entered from, so the queue opens on
   // the scope the reader was looking at rather than the whole project.
   const openReview = (reviewScope?: CollectionScope) =>
     void navigate({
-      to: "/$workspace/p/$projectId/s/$stream/review",
-      params: routeParams,
-      search: reviewScope
-        ? {
-            collection: reviewScope.ungrouped ? undefined : reviewScope.collectionId,
-            ungrouped: reviewScope.ungrouped || undefined,
-          }
-        : {},
+      to: "/$workspace/review",
+      params: page,
+      search: {
+        ...picked,
+        ...(reviewScope && {
+          collection: reviewScope.ungrouped ? undefined : reviewScope.collectionId,
+          ungrouped: reviewScope.ungrouped || undefined,
+        }),
+      },
     });
 
   // Opening and closing the preview is a search-param change on the address the
   // drill-down already sits at, so the reading deep-links and Back closes it.
   const setPreview = (item: string | undefined) =>
     void navigate({
-      to: dashboardRoute,
-      params: routeParams,
+      to: languagesPage,
+      params: page,
       search: (prev: DashboardSearch) => ({ ...prev, preview: item }),
     });
 
@@ -279,9 +284,9 @@ export function TranslationDashboardRoute() {
           scope={scope}
           onBack={() =>
             void navigate({
-              to: dashboardRoute,
-              params: routeParams,
-              search: (prev: DashboardSearch) => ({ axis: prev.axis }),
+              to: languagesPage,
+              params: page,
+              search: (prev: DashboardSearch) => ({ ...picked, axis: prev.axis }),
             })
           }
           onReview={openReview}
@@ -313,7 +318,7 @@ export function TranslationDashboardRoute() {
       localeStats={stats.locale_stats}
       connectors={deliveryConnectors}
       onOpenConnectors={() =>
-        navigate({ to: "/$workspace/p/$projectId/s/$stream/connectors", params: routeParams })
+        navigate({ to: "/$workspace/settings/connections", params: page, search: picked })
       }
       onOpenReview={() => openReview()}
     />
@@ -328,9 +333,9 @@ export function TranslationDashboardRoute() {
         groupingAxis={search.axis}
         onGroupingAxisChange={(axis) =>
           void navigate({
-            to: dashboardRoute,
-            params: routeParams,
-            search: { axis },
+            to: languagesPage,
+            params: page,
+            search: { ...picked, axis },
             replace: true,
           })
         }
@@ -344,7 +349,7 @@ export function TranslationDashboardRoute() {
         onOpenAllItems={() => openScope({ items: "all" })}
         onReviewCollection={openReview}
         onAddContent={() =>
-          void navigate({ to: "/$workspace/p/$projectId/s/$stream/source", params: routeParams })
+          void navigate({ to: "/$workspace/content", params: page, search: picked })
         }
       />
     </PageContainer>

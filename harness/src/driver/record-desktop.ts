@@ -163,7 +163,8 @@ interface Band {
 
 const KAPI_DESKTOP_DIR = path.join(REPO_ROOT, "apps", "kapi-desktop");
 // Isolated roots so the real app never touches the developer's own data
-// (honored via KAPI_CONFIG_DIR / KAPI_HOME_DIR / KAPI_DESKTOP_CONFIG_DIR — see
+// (honored via KAPI_CONFIG_DIR / KAPI_SERVER_CONFIG_DIR / KAPI_HOME_DIR /
+// KAPI_DESKTOP_CONFIG_DIR, see
 // backend/paths.go). The home dir holds created projects (project walkthrough).
 //
 // The temporary directory is named by its real path. On macOS os.tmpdir() is a
@@ -341,6 +342,12 @@ function goEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
     CGO_ENABLED: "1",
     PKG_CONFIG_PATH: pkg,
     KAPI_CONFIG_DIR: ISO_DIR,
+    // The server sign-in, which KAPI_CONFIG_DIR does not move, and an exported
+    // token, which signs in before any file is read. A recording that uses a
+    // server names it in extra.
+    KAPI_SERVER_CONFIG_DIR: path.join(ISO_DIR, "kapi-server"),
+    KAPI_SERVER_TOKEN: "",
+    KAPI_SERVER_URL: "",
     KAPI_HOME_DIR: ISO_HOME,
     KAPI_DESKTOP_CONFIG_DIR: ISO_DESKTOP,
     KAPI_DATA_DIR: ISO_DATA,
@@ -1544,8 +1551,8 @@ const GOVERNANCE_CONCEPT = "encryption";
 /** Bowrain web: one concept's record, the memory that already answers for its
  *  wording, and the moment that wording reaches the editor.
  *
- *  Concepts and the content memory are sections of the Context hub
- *  (nav-context → subnav-concepts / subnav-memory), each a list beside a
+ *  Terms and the content memory are tabs of Context
+ *  (nav-context → tab-terms / tab-memory), each a list beside a
  *  detail pane: the row selected in the list opens in the pane beside it. The
  *  third beat leaves the hub for a real file in Translate, because the point
  *  of governing a term is what happens where someone is typing. Navigation
@@ -1555,12 +1562,12 @@ async function bowrainGovernanceWalk(c: WalkCtx): Promise<void> {
   const { page, beatEls, cursorTo } = c;
   const tap = (id: string) => humanClick(page, page.getByTestId(id));
 
-  // Into the Context hub's Concepts section. The narration reads one concept,
+  // Into the terms. The narration reads one concept,
   // so the list is a hard wait: a take that never got there would film the
   // dashboard under the words.
   await tap("nav-context");
   await page.waitForTimeout(700);
-  await tap("subnav-concepts");
+  await tap("tab-terms");
   await page.waitForSelector('[data-testid="concept-list"]', { timeout: 20_000 });
   await page.waitForTimeout(900);
 
@@ -1582,7 +1589,7 @@ async function bowrainGovernanceWalk(c: WalkCtx): Promise<void> {
   // The same wording, already on record in the workspace content memory. The
   // search at the top of its list asks the server as you type.
   await beatEls("tm-search", ['[data-slot="memory-search"]', '[data-slot="memory-pair"]'], async () => {
-    await tap("subnav-memory");
+    await tap("tab-memory");
     await page.waitForSelector('[data-testid="tm-browser"]', { timeout: 20_000 });
     await page.waitForTimeout(900);
     const search = page.getByTestId("tm-search");
@@ -1595,7 +1602,7 @@ async function bowrainGovernanceWalk(c: WalkCtx): Promise<void> {
   // holding either on the server. The narration is about the terms, so the
   // sidebar is the hard wait and the memory matches join it where the block
   // has them.
-  await tap("nav-translate");
+  await tap("nav-home");
   await page.waitForTimeout(700);
   await openProjectSource(page, "Company Website");
   await openFileInTranslate(page);
@@ -1613,12 +1620,8 @@ async function bowrainGovernanceWalk(c: WalkCtx): Promise<void> {
 }
 
 /**
- * Open the first (or named) project card, then its source content.
- *
- * A project card lands on the translation dashboard
- * (`p/$projectId/s/$stream` → TranslationDashboardRoute), so the file list is
- * one step further in: `subnav-source` reaches ProjectView, which is the only
- * place `open-file` renders.
+ * Pick the first (or named) project from its card on Home, then open its
+ * documents in Content, the only place `open-file` renders.
  */
 async function openProjectSource(page: Page, name?: string): Promise<void> {
   const named = name
@@ -1628,9 +1631,7 @@ async function openProjectSource(page: Page, name?: string): Promise<void> {
   await humanClick(page, card);
   await page.waitForTimeout(1600);
   await dismissOpenInDesktop(page);
-  const source = page.getByTestId("subnav-source");
-  await source.waitFor({ timeout: 20_000 }).catch(() => {});
-  if (await source.count()) await humanClick(page, source);
+  await humanClick(page, page.getByTestId("nav-content"));
   await page.waitForSelector('[data-testid^="open-file"]', { timeout: 20_000 }).catch(() => {});
   await page.waitForTimeout(1200);
 }
@@ -1729,7 +1730,9 @@ async function bowrainReviewWalk(c: WalkCtx): Promise<void> {
   const themeParam = startUrl.searchParams.get("theme");
   const themeQ = themeParam ? `?theme=${themeParam}` : "";
   const slug = startUrl.pathname.replace(/^\/+|\/+$/g, "").split("/")[0] || "";
-  const reviewUrl = BOWRAIN_PROJECT_ID ? `${wsBase}/p/${BOWRAIN_PROJECT_ID}/s/main/review${themeQ}` : "";
+  const reviewUrl = BOWRAIN_PROJECT_ID
+    ? `${wsBase}/review?project=${BOWRAIN_PROJECT_ID}${themeParam ? `&theme=${themeParam}` : ""}`
+    : "";
   const row = (blockId: string) =>
     page.locator(
       `[data-testid="queue-row-${BOWRAIN_ITEM_ID}::${blockId}::${BOWRAIN_COLLAB_LOCALE}"]`,
@@ -1738,7 +1741,7 @@ async function bowrainReviewWalk(c: WalkCtx): Promise<void> {
   // One establishing beat: the workspace inbox, then the project's queue,
   // scoped to a language with the source marked.
   await beatEls("queue", ['[data-testid="review-queue"]', '[data-testid="review-filters"]'], async () => {
-    await page.goto(`${wsBase}/review-inbox${themeQ}`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${wsBase}/review${themeQ}`, { waitUntil: "domcontentloaded" });
     await injectCursor(page); // goto wiped the page-injected cursor
     await page.waitForSelector('[data-testid="review-inbox"]', { timeout: 30_000 }).catch(() => {});
     await page.waitForTimeout(1600);
@@ -1799,7 +1802,7 @@ async function bowrainReviewWalk(c: WalkCtx): Promise<void> {
   await beatEls("second-reviewer", ['[data-testid="review-queue"]', '[data-testid="review-pending-count"]'], async () => {
     if (peer && BOWRAIN_PROJECT_ID && BOWRAIN_SELF_BLOCK_ID) {
       await peer.act(async (bp) => {
-        await bp.goto(`${BOWRAIN_BASE}/${slug}/p/${BOWRAIN_PROJECT_ID}/s/main/review`, {
+        await bp.goto(`${BOWRAIN_BASE}/${slug}/review?project=${BOWRAIN_PROJECT_ID}`, {
           waitUntil: "domcontentloaded",
         });
         await bp.waitForSelector('[data-testid="review-session"]', { timeout: 30_000 }).catch(() => {});
@@ -1914,7 +1917,7 @@ async function bowrainCollaborationWalk(c: WalkCtx): Promise<void> {
   // Who is allowed in: members carry roles, and an invite is an email and a
   // role. The invite dialog is the action, and the beat holds on it.
   await beatEls("members", ['[role="dialog"]', '[data-testid="invite-open-dialog-btn"]', '[data-testid="settings-heading"]'], async () => {
-    await page.goto(`${wsBase}/settings/members${themeQ}`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${wsBase}/settings/people${themeQ}`, { waitUntil: "domcontentloaded" });
     await injectCursor(page); // re-add cursor after navigation
     await page.waitForSelector('[data-testid="settings-heading"], [data-testid="invite-open-dialog-btn"]', { timeout: 15_000 }).catch(() => {});
     await page.waitForTimeout(1200);
@@ -1969,8 +1972,8 @@ async function startWidestScope(page: Page): Promise<void> {
 
 async function bowrainDesktopAutomationsWalk(c: WalkCtx): Promise<void> {
   const { page, beatEls, cursorTo } = c;
-  // The project-scoped sub-nav only exists inside a project, and the run the
-  // walk starts is only offered on the project the seed left with pending work
+  // Runs and automations follow the picked project, and the run the walk
+  // starts is only offered on the project the seed left with pending work
   // (harness/scripts/seed-bowrain.ts ensureRunnableProject). Open that one by
   // id rather than whichever card the workspace lists first.
   const seeded = process.env.BOWRAIN_PROJECT_ID
@@ -1981,17 +1984,17 @@ async function bowrainDesktopAutomationsWalk(c: WalkCtx): Promise<void> {
       ? seeded
       : page.locator('[data-testid^="project-card"]').first();
   if (await card.count()) await humanClick(page, card);
-  await page.waitForSelector('[data-testid="subnav-automations"]', { timeout: 20_000 });
+  await page.waitForSelector('[data-testid="tab-runs"]', { timeout: 20_000 });
   await page.waitForTimeout(1200);
 
   // The standing rules: what fires, and on what. Automations lands on its Runs
-  // tab, so the Rules tab is a click (the tab strip is plain buttons —
-  // Runs · Rules · Flows — without testids).
+  // tab, so the Rules tab is a click.
   await beatEls("rule", ['h2:has-text("Automation Rules")', 'button:has-text("New Rule")'], async () => {
-    await humanClick(page, page.getByTestId("subnav-automations"));
+    await humanClick(page, page.getByTestId("nav-settings"));
+    await page.waitForSelector('[data-testid="tab-automations"]', { timeout: 20_000 });
+    await humanClick(page, page.getByTestId("tab-automations"));
     await page.waitForTimeout(1400);
-    const rules = page.locator('button:has-text("Rules")').first();
-    if (await rules.count()) await humanClick(page, rules);
+    await humanClick(page, page.getByTestId("tab-automation-rules"));
     await page.waitForTimeout(2400);
   });
 
@@ -1999,7 +2002,9 @@ async function bowrainDesktopAutomationsWalk(c: WalkCtx): Promise<void> {
   // new run at the top of the table. The narration says a run started, so both
   // the dialog and the row are hard waits.
   await beatEls("run-now", ['[data-testid="runs-list"]'], async () => {
-    await humanClick(page, page.getByTestId("subnav-runs"));
+    await humanClick(page, page.getByTestId("nav-home"));
+    await page.waitForSelector('[data-testid="tab-runs"]', { timeout: 20_000 });
+    await humanClick(page, page.getByTestId("tab-runs"));
     await page.waitForSelector('[data-testid="runs-list"]', { timeout: 20_000 });
     await page.waitForTimeout(1200);
     await cursorTo('[data-testid="run-now-btn"]');
@@ -2023,7 +2028,9 @@ async function bowrainDesktopAutomationsWalk(c: WalkCtx): Promise<void> {
   // The work waiting for review, where it waits: the project's own delivery card links
   // straight into the review session.
   await beatEls("parked", ['[data-testid="delivery-panel"]', '[data-testid="review-session"]'], async () => {
-    await humanClick(page, page.getByTestId("subnav-languages"));
+    await humanClick(page, page.getByTestId("nav-content"));
+    await page.waitForSelector('[data-testid="tab-languages"]', { timeout: 20_000 });
+    await humanClick(page, page.getByTestId("tab-languages"));
     await page.waitForTimeout(1600);
     const toReview = page.getByTestId("delivery-open-review");
     if (await toReview.count()) {
@@ -2038,8 +2045,8 @@ async function bowrainDesktopAutomationsWalk(c: WalkCtx): Promise<void> {
 /** Bowrain web: the correction-learning loop. Candidate rules drawn from a
  *  team's corrections, a blast-radius preview held while its numbers are read,
  *  and promotion into the workspace's terms. The voice profile's review route is
- *  /:ws/context/voice/review/:profileId (routes/index.tsx `context` → `voice` →
- *  `review/$profileId`); the workspace slug comes from BOWRAIN_WORKSPACE_SLUG
+ *  /:ws/review/voice-rules?profile=:profileId; the workspace slug comes from
+ *  BOWRAIN_WORKSPACE_SLUG
  *  and the profile id from BOWRAIN_DEMO_PROFILE_ID (both printed by
  *  harness/scripts/seed-correction-loop.mjs).
  *
@@ -2056,10 +2063,10 @@ async function bowrainDesktopAutomationsWalk(c: WalkCtx): Promise<void> {
 async function bowrainCorrectionLoopWalk(c: WalkCtx): Promise<void> {
   const { page, beatEls, beatSpan, cursorTo } = c;
   const startUrl = new URL(page.url());
-  const themeQ = startUrl.searchParams.get("theme") ? `?theme=${startUrl.searchParams.get("theme")}` : "";
+  const themeParam = startUrl.searchParams.get("theme");
   // The page opened at origin/<slug>; that pathname is the workspace base,
   // unless the dark pass has a workspace of its own.
-  const dark = startUrl.searchParams.get("theme") === "dark";
+  const dark = themeParam === "dark";
   const darkSlug = dark ? process.env.BOWRAIN_WORKSPACE_SLUG_DARK || "" : "";
   const wsBase = darkSlug
     ? `${startUrl.origin}/${darkSlug}`
@@ -2079,7 +2086,7 @@ async function bowrainCorrectionLoopWalk(c: WalkCtx): Promise<void> {
   // project picker, the Escape that closes the dialog) out of its last frames.
   const settle = () => page.waitForTimeout(1000);
 
-  await page.goto(`${wsBase}/context/voice/review/${profileId}${themeQ}`, { waitUntil: "domcontentloaded" });
+  await page.goto(`${wsBase}/review/voice-rules?profile=${profileId}${themeParam ? `&theme=${themeParam}` : ""}`, { waitUntil: "domcontentloaded" });
   await injectCursor(page); // goto wiped the page-injected cursor; re-add it
   await page.waitForSelector(suggested, { timeout: 30_000 });
   await page.waitForTimeout(1800);
@@ -2277,7 +2284,7 @@ async function recordTheme(
     // Land in the authenticated workspace; wait for the app shell, not an h1.
     await page.goto(`${BOWRAIN_BASE}/${web.slug}?theme=${theme}`, { waitUntil: "domcontentloaded" });
     await page.waitForSelector(
-      '[data-testid="nav-translate"], [data-testid="new-project-btn"], [data-testid="empty-projects"], [data-testid^="project-card"], nav',
+      '[data-testid="nav-home"], [data-testid="new-project-btn"], [data-testid="empty-projects"], [data-testid^="project-card"], nav',
       { timeout: 30_000 },
     );
   } else {
@@ -2488,7 +2495,7 @@ export async function recordDesktop(id: string, opts: RecordOptions = {}): Promi
     // ProjectDashboard and AppSidebar testids; scripts/check-walk-selectors.sh
     // keeps them honest.
     const ready =
-      '[data-testid^="project-card"], [data-testid="empty-projects"], [data-testid="new-project-btn"], [data-testid="nav-translate"]';
+      '[data-testid^="project-card"], [data-testid="empty-projects"], [data-testid="new-project-btn"], [data-testid="nav-home"]';
     try {
       console.log(`  · recording bowrain desktop (light) @ ${stack.url}`);
       const light = await recordTheme(browser, stack.url, "light", outDir, id, { ready, specs, holds, cues });

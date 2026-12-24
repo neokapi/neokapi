@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vite-plus/test";
-import { act, render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { act, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   AnalyticsProvider,
@@ -22,7 +22,9 @@ const router = vi.hoisted(() => ({ navigate: vi.fn() }));
 vi.mock("@tanstack/react-router", () => ({
   useSearch: () => search.value,
   useNavigate: () => router.navigate,
-  Link: ({ children }: { children?: React.ReactNode }) => <a>{children}</a>,
+  Link: ({ to, children }: { to: string; children?: React.ReactNode }) => (
+    <a href={to}>{children}</a>
+  ),
 }));
 
 afterEach(() => {
@@ -471,8 +473,9 @@ describe("GithubSetupRoute starter prompt", () => {
 
     fireEvent.click(open);
     expect(router.navigate).toHaveBeenCalledWith({
-      to: "/$workspace/p/$projectId/s/$stream",
-      params: { workspace: "ada", projectId: "p-9", stream: "main" },
+      to: "/$workspace/content",
+      params: { workspace: "ada" },
+      search: { project: "p-9" },
     });
   });
 
@@ -690,10 +693,13 @@ describe("GithubSetupRoute import failure and progress", () => {
     fireEvent.click(await screen.findByTestId("create-and-connect-acme/website"));
 
     // Never an endless "Importing…": the recorded error shows, with Retry and
-    // the connectors-panel escape hatch.
+    // a link to the project's connections.
     const failed = await screen.findByTestId("import-failed-acme/website");
     expect(screen.getByTestId("import-error-acme/website")).toHaveTextContent("exit status 128");
-    expect(failed).toHaveTextContent("connectors panel");
+    expect(within(failed).getByRole("link", { name: "project's connections" })).toHaveAttribute(
+      "href",
+      expect.stringContaining("/settings/connections"),
+    );
     expect(screen.getByTestId("retry-import-acme/website")).toBeEnabled();
     expect(screen.queryByTestId("importing-acme/website")).not.toBeInTheDocument();
   });

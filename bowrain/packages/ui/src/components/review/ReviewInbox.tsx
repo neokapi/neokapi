@@ -1,5 +1,5 @@
-import { Card, CardContent, Button, cn, PageContainer } from "@neokapi/ui-primitives";
-import { Eye, CircleCheck, Sparkles, ShieldCheck, ArrowRight, Lock, ListChecks } from "../icons";
+import { Card, CardContent, Button, cn, PageContainer, PageHeader } from "@neokapi/ui-primitives";
+import { CircleCheck, Sparkles, ShieldCheck, ArrowRight, Lock, ListChecks } from "../icons";
 
 /** One project's pending-review standing in the workspace review inbox. */
 export interface ReviewInboxProject {
@@ -106,15 +106,7 @@ export function ReviewInbox({
 
   return (
     <PageContainer width="wide" data-testid="review-inbox">
-      <header className="mb-4 space-y-1">
-        <h1 className="flex items-center gap-2 text-lg font-semibold">
-          <Eye className="h-5 w-5 text-primary" /> Review inbox
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          Projects with translations awaiting review. Open a project to clear its pending work in
-          one focused session.
-        </p>
-      </header>
+      <PageHeader title="Waiting for review" />
 
       {loading ? (
         <div className="py-10 text-center text-sm text-muted-foreground">
@@ -154,7 +146,7 @@ export function ReviewInbox({
                           <p className="truncate font-medium">{t.title}</p>
                           <p className="text-xs text-muted-foreground">
                             {t.type === "review_terms"
-                              ? "A governed change-set needs your decision"
+                              ? "A change needs your decision"
                               : "A review task assigned to you"}
                           </p>
                         </div>

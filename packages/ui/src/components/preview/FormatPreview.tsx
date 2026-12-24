@@ -1,4 +1,5 @@
 import React, { useMemo } from "react";
+import { t } from "@neokapi/i18n-react/runtime";
 import { cn } from "../../lib/utils";
 import { DirectionalText, type TextDirection } from "../../lib/text-direction";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../ui/tooltip";
@@ -18,8 +19,10 @@ import type {
   RenderSlide,
 } from "./renderDoc";
 import { colLabel, lineSideText, treeToRenderDoc } from "./renderDoc";
-import RenderedDocument from "./RenderedDocument";
-import type { ContentTree } from "./types";
+import RenderedDocument, { type RenderedBlocks } from "./RenderedDocument";
+import type { ResolveImage } from "./ownBytes";
+import { sheetGrid } from "./sheetGrid";
+import type { ContentNode, ContentTree, OverlayView } from "./types";
 import {
   resolveOverlaySpans,
   segmentText,
@@ -111,6 +114,40 @@ export interface FormatPreviewProps {
    * with the finding's tone; the one in focus underlined, the others dimmed.
    */
   highlights?: PreviewHighlights;
+  /**
+   * What the document is drawn on. `paper` (the default) is a light page in
+   * any theme. `app` takes the ink, the card and the borders of the app
+   * around it, for a reading that is part of a screen.
+   */
+  surface?: "paper" | "app";
+  /**
+   * Draws a line's text in place of the preview's own reading. The preview
+   * still draws the block around it: a heading, a list item, a table cell.
+   * Return inline content only.
+   */
+  renderContent?: (line: RenderLine) => React.ReactNode;
+  /**
+   * Draws around a block's finished element, or beneath it: a source under its
+   * translation, a frame around the block in focus. In a cell or an entry it
+   * receives the content, and what it returns stays inside.
+   */
+  renderBlock?: (line: RenderLine, block: React.ReactElement) => React.ReactElement;
+  /**
+   * What to draw between two rows of a table whose numbers do not follow on.
+   * Only the host knows whether the rows between are blank, left out or still
+   * to be read. Return nothing, and the two rows stand together.
+   */
+  renderRowGap?: (
+    above: readonly RenderLine[],
+    below: readonly RenderLine[],
+  ) => React.ReactNode | undefined;
+  /**
+   * Gives the address to load a picture from. A document chooses the addresses
+   * in it, and loading one tells its author that somebody opened it. So only a
+   * picture that holds its own bytes is drawn by default, any other shows its
+   * text, and a host that knows an address is safe answers here.
+   */
+  resolveImage?: ResolveImage;
   className?: string;
 }
 
@@ -132,6 +169,9 @@ interface PreviewCtx {
   blockAttrs?: (id: string) => BlockAttrs | undefined;
   /** The host's highlights for one block on one side, located over its text. */
   highlightsFor?: (id: string, side: string) => ResolvedSpan[] | undefined;
+  renderContent?: (line: RenderLine) => React.ReactNode;
+  renderBlock?: (line: RenderLine, block: React.ReactElement) => React.ReactElement;
+  renderRowGap?: FormatPreviewProps["renderRowGap"];
 }
 
 const Ctx = React.createContext<PreviewCtx | null>(null);
@@ -205,22 +245,15 @@ function indexById(doc: RenderDoc | undefined): Map<string, string> | null {
   return map;
 }
 
-/** Whether any line in the doc carries a redaction overlay (gates the marker filter). */
-function docHasRedaction(doc: RenderDoc): boolean {
-  let found = false;
-  const check = (l?: RenderLine) => {
-    if (l?.overlays?.some((o) => o.type === "redaction")) found = true;
+/** The overlays of each block that has some, by block id. */
+function overlaysByBlock(tree: ContentTree): ReadonlyMap<string, OverlayView[]> {
+  const out = new Map<string, OverlayView[]>();
+  const visit = (node: ContentNode) => {
+    if (node.kind === "block" && node.id && node.overlays?.length) out.set(node.id, node.overlays);
+    node.children?.forEach(visit);
   };
-  doc.slides?.forEach((s) => {
-    check(s.title);
-    s.bullets.forEach(check);
-  });
-  (doc.sheets ?? (doc.sheet ? [doc.sheet] : [])).forEach((sh) => sh.cells.forEach(check));
-  doc.paragraphs?.forEach(check);
-  doc.pages?.forEach((p) => p.lines.forEach(check));
-  doc.sections?.forEach((s) => s.lines.forEach(check));
-  doc.lines?.forEach(check);
-  return found;
+  tree.root.forEach(visit);
+  return out;
 }
 
 const TOKEN_RE = /(\s+|[^\s]+)/g;
@@ -293,37 +326,6 @@ function SlotLine({
     setText(target);
   }, [from, target, delay]);
   return <SlotText text={text} options={SLOT_OPTIONS} />;
-}
-
-// ── Redaction censor bar ─────────────────────────────────────────────────────
-
-// The marker-blackout filter, reused verbatim from the RedactionDiagram: an SVG
-// turbulence + displacement map gives a redaction bar rough, felt-tip edges
-// (no JS, SSR-safe). Rendered once per preview that actually carries a redaction;
-// the .censor class references it via filter: url(#REDACT_FILTER_ID).
-const REDACT_FILTER_ID = "kapi-redact-marker";
-
-function RedactMarkerFilter(): React.ReactElement {
-  return (
-    <svg className={styles.svgDefs} aria-hidden="true" focusable="false" width="0" height="0">
-      <filter id={REDACT_FILTER_ID} x="-10%" y="-30%" width="120%" height="160%">
-        <feTurbulence
-          type="fractalNoise"
-          baseFrequency="0.018 0.035"
-          numOctaves={2}
-          seed={2}
-          result="noise"
-        />
-        <feDisplacementMap
-          in="SourceGraphic"
-          in2="noise"
-          scale={1.8}
-          xChannelSelector="R"
-          yChannelSelector="G"
-        />
-      </filter>
-    </svg>
-  );
 }
 
 // ── Leaf text renderer: side + transition + overlays + diff ──────────────────
@@ -399,10 +401,6 @@ function LineText({ line, seq = 0 }: { line: RenderLine; seq?: number }): React.
   // and no codes (which split the text into pieces the word diff can't align).
   const prev = spans.length === 0 && codes.length === 0 ? ctx.beforeIndex?.get(line.id) : undefined;
 
-  // A redacted line is never rolled — slot-text would briefly expose the cleartext
-  // as it rolls. It falls through to the overlay path, which paints a censor bar.
-  const hasRedaction = spans.some((s) => s.type === "redaction");
-
   // A content memory-leveraged line: rolls into its memory match wrapped in a "from memory"
   // highlight. The "tm" overlay is a line-level marker (not a rendered span).
   const memoryLine =
@@ -419,8 +417,8 @@ function LineText({ line, seq = 0 }: { line: RenderLine; seq?: number }): React.
   // Slot roll: render the line via slot-text, starting from the previous value.
   // It rolls one string, so a line's inline codes are not shown while it rolls —
   // the stages that opt into slot carry no annotations either.
-  // (Reduced motion and redacted lines fall through to the instant text path.)
-  if (ctx.transition === "slot" && !ctx.reducedMotion && !hasRedaction) {
+  // (Reduced motion falls through to the instant text path.)
+  if (ctx.transition === "slot" && !ctx.reducedMotion) {
     const roll = (
       <SlotLine
         from={prevFullText.current}
@@ -505,21 +503,6 @@ function OverlayMark({
   children: React.ReactNode;
 }): React.ReactElement {
   const ctx = useCtx();
-  // Redaction renders as a marker censor bar (the RedactionDiagram blackout): the
-  // cleartext stays in the DOM for layout/width but is hidden under the ink bar
-  // and masked from selection + assistive tech.
-  if (ov.type === "redaction") {
-    return (
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <mark className={styles.censor} data-overlay-type="redaction" aria-label={ov.tooltip}>
-            {children}
-          </mark>
-        </TooltipTrigger>
-        <TooltipContent>{ov.tooltip}</TooltipContent>
-      </Tooltip>
-    );
-  }
   // A term decodes/rolls into place as its highlight sweeps in (the annotation
   // "effect"). slot-text rolls from a same-length scramble to the term.
   const content =
@@ -564,6 +547,12 @@ function DiffText({ text, prev }: { text: string; prev: string | undefined }): R
   );
 }
 
+/** A line's content: the host's own drawing of it, else the preview's. */
+function LineContent({ line, seq = 0 }: { line: RenderLine; seq?: number }): React.ReactElement {
+  const { renderContent } = useCtx();
+  return renderContent ? <>{renderContent(line)}</> : <LineText line={line} seq={seq} />;
+}
+
 // ── Structure renderers ──────────────────────────────────────────────────────
 
 function SlideTitle({ line }: { line: RenderLine }): React.ReactElement {
@@ -574,7 +563,7 @@ function SlideTitle({ line }: { line: RenderLine }): React.ReactElement {
       {...lineDirProps(line, ctx)}
       {...useBlockProps(line.id, styles.slideTitle)}
     >
-      <LineText line={line} seq={0} />
+      <LineContent line={line} seq={0} />
     </DirectionalText>
   );
 }
@@ -583,7 +572,7 @@ function SlideBullet({ line, seq }: { line: RenderLine; seq: number }): React.Re
   const ctx = useCtx();
   return (
     <DirectionalText as="li" {...lineDirProps(line, ctx)} {...useBlockProps(line.id)}>
-      <LineText line={line} seq={seq} />
+      <LineContent line={line} seq={seq} />
     </DirectionalText>
   );
 }
@@ -611,7 +600,7 @@ function Cell({ cell }: { cell: RenderCell }): React.ReactElement {
   const ctx = useCtx();
   return (
     <DirectionalText as="td" {...lineDirProps(cell, ctx)} {...useBlockProps(cell.id, styles.cell)}>
-      <LineText line={cell} />
+      <LineContent line={cell} />
     </DirectionalText>
   );
 }
@@ -623,30 +612,49 @@ function Sheet({
   sheet: RenderSheet;
   gridHeaders: boolean;
 }): React.ReactElement {
-  const grid: (RenderCell | null)[][] = [];
-  for (let r = 0; r < sheet.rows; r++) {
-    grid.push(Array.from<RenderCell | null>({ length: sheet.cols }).fill(null));
-  }
-  for (const c of sheet.cells) {
-    if (grid[c.row] && c.col < sheet.cols) grid[c.row][c.col] = c;
-  }
+  const { columns, rows } = useMemo(() => sheetGrid(sheet), [sheet]);
+  // The columns share the width of the table, so this one says what it needs.
+  const rowHead = { width: `calc(${String(sheet.rows).length}ch + 0.9rem)` };
   return (
     <div className={styles.sheetWrap}>
       <table className={styles.sheet}>
         <tbody>
           {gridHeaders && (
             <tr className={styles.colHead}>
-              <td className={styles.corner} aria-hidden="true" />
-              {Array.from({ length: sheet.cols }, (_, c) => (
-                <td key={c}>{colLabel(c)}</td>
-              ))}
+              <td className={styles.corner} style={rowHead} aria-hidden="true" />
+              {columns.map(({ from, count }) =>
+                count === 1 ? (
+                  <td key={from}>{colLabel(from)}</td>
+                ) : (
+                  <td
+                    key={from}
+                    className={styles.sheetFold}
+                    title={emptyColumns(count)}
+                    aria-label={emptyColumns(count)}
+                  >
+                    ⋯
+                  </td>
+                ),
+              )}
             </tr>
           )}
-          {grid.map((row, r) => (
-            <tr key={r}>
-              {gridHeaders && <td className={styles.rowHead}>{r + 1}</td>}
-              {row.map((cell, c) =>
-                cell ? <Cell key={c} cell={cell} /> : <td key={c} className={styles.cell} />,
+          {rows.map(({ band, places }) => (
+            <tr key={band.from}>
+              {gridHeaders && (
+                <td className={styles.rowHead}>{band.count === 1 ? band.from + 1 : "⋯"}</td>
+              )}
+              {places.map(({ cell, span }, i) =>
+                cell ? (
+                  <Cell key={cell.id} cell={cell} />
+                ) : (
+                  <td
+                    key={`blank-${i}`}
+                    className={cn(styles.cell, band.count > 1 && styles.sheetFoldNote)}
+                    {...(span > 1 ? { colSpan: span } : {})}
+                  >
+                    {band.count > 1 && i === 0 && emptyRows(band.count)}
+                  </td>
+                ),
               )}
             </tr>
           ))}
@@ -656,6 +664,12 @@ function Sheet({
   );
 }
 
+const emptyColumns = (count: number) =>
+  t("{count, plural, one {# empty column} other {# empty columns}}", { count });
+
+const emptyRows = (count: number) =>
+  t("{count, plural, one {# empty row} other {# empty rows}}", { count });
+
 /**
  * Render one line's block element. Split from `lineEl` so it can read the
  * preview context (writing direction) — `lineEl` stays a plain mapper usable
@@ -664,52 +678,100 @@ function Sheet({
 function Line({ line, index = 0 }: { line: RenderLine; index?: number }): React.ReactElement {
   const ctx = useCtx();
   const dirProps = lineDirProps(line, ctx);
-  const ownClass =
-    line.role === "code"
-      ? styles.code
-      : line.role === "heading"
-        ? styles.heading
-        : line.role === "bullet"
-          ? undefined
-          : cn(styles.para, line.preserveWhitespace && styles.preserve);
-  const blockProps = useBlockProps(line.id, ownClass);
-  const content = <LineText line={line} seq={index} />;
-
-  // Code is preformatted, monospaced, and never typeset as prose: markdown
-  // markers inside it are literal characters, and its whitespace is meaningful.
-  if (line.role === "code") {
-    return (
-      <DirectionalText
-        as="pre"
-        {...dirProps}
-        {...blockProps}
-        data-code-language={line.codeLanguage}
-      >
-        <code>{content}</code>
-      </DirectionalText>
-    );
-  }
-  if (line.role === "heading") {
-    return (
-      <DirectionalText as="div" {...dirProps} {...blockProps}>
-        {content}
-      </DirectionalText>
-    );
-  }
-  // The list is the typographic frame; the item is the block, so the selection
-  // affordance sits on the <li> rather than the <ul> around it.
-  if (line.role === "bullet") {
-    return (
-      <DirectionalText as="ul" {...dirProps} className={styles.bulletList}>
-        <li {...blockProps}>{content}</li>
-      </DirectionalText>
-    );
-  }
-  return (
-    <DirectionalText as="p" {...dirProps} {...blockProps}>
-      {content}
-    </DirectionalText>
+  const blockProps = useBlockProps(line.id, lineClass(line));
+  const block = lineBlock(
+    line,
+    dirProps,
+    blockProps,
+    <LineContent line={line} seq={index} />,
+    !ctx.onSelectBlock,
   );
+  return ctx.renderBlock ? ctx.renderBlock(line, block) : block;
+}
+
+/** The class of a line's own element, by its role. */
+function lineClass(line: RenderLine): string | undefined {
+  switch (line.role) {
+    case "code":
+      return styles.code;
+    case "heading":
+      return styles.heading;
+    case "bullet":
+      return undefined;
+    case "caption":
+      return styles.caption;
+    case "button":
+      return styles.uiButton;
+    case "label":
+      return styles.uiLabel;
+    case "link":
+      return styles.uiLink;
+    default:
+      return cn(styles.para, line.preserveWhitespace && styles.preserve);
+  }
+}
+
+/** A line's element, by its role, with the block's props on it. */
+function lineBlock(
+  line: RenderLine,
+  dirProps: { locale?: string; dir?: TextDirection },
+  blockProps: BlockElementProps,
+  content: React.ReactElement,
+  plain: boolean,
+): React.ReactElement {
+  switch (line.role) {
+    // Code is preformatted, monospaced, and never typeset as prose: markdown
+    // markers inside it are literal characters, and its whitespace is
+    // meaningful.
+    case "code":
+      return (
+        <DirectionalText
+          as="pre"
+          {...dirProps}
+          {...blockProps}
+          data-code-language={line.codeLanguage}
+        >
+          <code>{content}</code>
+        </DirectionalText>
+      );
+    case "heading":
+      return (
+        <DirectionalText
+          as="div"
+          {...dirProps}
+          {...(plain && line.level ? { role: "heading", "aria-level": line.level } : {})}
+          {...blockProps}
+          data-level={line.level}
+        >
+          {content}
+        </DirectionalText>
+      );
+    // The list is the typographic frame; the item is the block, so the
+    // selection affordance sits on the <li> rather than the <ul> around it.
+    case "bullet":
+      return (
+        <DirectionalText as="ul" {...dirProps} className={styles.bulletList}>
+          <li {...blockProps}>{content}</li>
+        </DirectionalText>
+      );
+    // A string of an interface is drawn as what it is on the screen it comes
+    // from, and does nothing: it is a picture of the control, so it takes no
+    // role and no tab stop.
+    case "button":
+    case "label":
+    case "link":
+      return (
+        <DirectionalText as="div" {...dirProps} className={styles.uiRow}>
+          <span {...blockProps}>{content}</span>
+        </DirectionalText>
+      );
+    default:
+      return (
+        <DirectionalText as="p" {...dirProps} {...blockProps}>
+          {content}
+        </DirectionalText>
+      );
+  }
 }
 
 function lineEl(p: RenderLine, index = 0): React.ReactElement {
@@ -717,7 +779,260 @@ function lineEl(p: RenderLine, index = 0): React.ReactElement {
 }
 
 function Doc({ paragraphs }: { paragraphs: RenderLine[] }): React.ReactElement {
-  return <div className={styles.page}>{paragraphs.map(lineEl)}</div>;
+  return (
+    <div className={styles.page}>
+      {groupCells(paragraphs).map((g) => {
+        if (g.kind === "line") return lineEl(g.line, g.index);
+        return g.kind === "table" ? (
+          <DocTable key={g.cells[0].id} cells={g.cells} />
+        ) : (
+          <CellList key={g.cells[0].id} cells={g.cells} />
+        );
+      })}
+    </div>
+  );
+}
+
+// ── Tables in a document ─────────────────────────────────────────────────────
+
+/** What a document draws in one piece: a line, a table, or cells with no place. */
+type DocPiece =
+  | { kind: "line"; line: RenderLine; index: number }
+  | { kind: "table" | "cells"; cells: RenderLine[] };
+
+/**
+ * Gathers the lines that follow one another in one table. A line belongs to a
+ * table by its place in it, whatever its role: a list item inside a cell is
+ * still a list item. Cells whose place is not known stay together as a list.
+ */
+export function groupCells(lines: readonly RenderLine[]): DocPiece[] {
+  const out: DocPiece[] = [];
+  lines.forEach((line, index) => {
+    if (!line.cell && line.role !== "cell") {
+      out.push({ kind: "line", line, index });
+      return;
+    }
+    const kind = line.cell ? "table" : "cells";
+    const last = out[out.length - 1];
+    if (last && last.kind === kind && last.cells[0].cell?.table === line.cell?.table) {
+      last.cells.push(line);
+    } else {
+      out.push({ kind, cells: [line] });
+    }
+  });
+  return out;
+}
+
+/**
+ * A table of a document, each cell where its place says. The rows and columns
+ * drawn are the ones the cells name: a table read in part shows that part, and
+ * a heading row that is not among them is not made up. The table scrolls in a
+ * box of its own, so a wide one never moves the page around it, and its first
+ * column stays in view, because that is where a row says what it is about.
+ */
+function DocTable({ cells }: { cells: RenderLine[] }): React.ReactElement {
+  const ctx = useCtx();
+  const rows = useMemo(() => tableGrid(cells), [cells]);
+  const first = rows[0]?.places[0]?.column;
+  // Nothing reaches into the first row, so its cells are as wide as the table.
+  const width = rows[0]?.places.reduce((n, p) => n + p.columnSpan, 0);
+  return (
+    <DirectionalText
+      as="div"
+      {...lineDirProps(cells[0], ctx)}
+      className={styles.docTableBox}
+      data-scroll-box="true"
+      role="region"
+      aria-label={t("Table")}
+      tabIndex={0}
+    >
+      <table className={styles.docTable}>
+        <tbody>
+          {rows.map(({ row, places }, i) => {
+            const above = rows[i - 1];
+            const gap =
+              above && row - above.row > 1
+                ? ctx.renderRowGap?.(linesIn(above.places), linesIn(places))
+                : undefined;
+            const heads = places.every((p) => p.header || p.lines.length === 0);
+            return (
+              <React.Fragment key={row}>
+                {gap && (
+                  <tr className={styles.docTableGap}>
+                    <td colSpan={width}>
+                      <div>{gap}</div>
+                    </td>
+                  </tr>
+                )}
+                <tr>
+                  {places.map((p) => {
+                    const Cell = p.header ? "th" : "td";
+                    const stays = p.column === first && p.columnSpan === 1;
+                    return (
+                      <Cell
+                        key={p.column}
+                        className={cn(styles.docCell, stays && styles.docCellStays)}
+                        {...(p.header ? { scope: heads ? "col" : "row" } : {})}
+                        {...(p.rowSpan > 1 ? { rowSpan: p.rowSpan } : {})}
+                        {...(p.columnSpan > 1 ? { colSpan: p.columnSpan } : {})}
+                        {...(stays ? { "data-stays": "true" } : {})}
+                      >
+                        {p.lines.map(lineEl)}
+                      </Cell>
+                    );
+                  })}
+                </tr>
+              </React.Fragment>
+            );
+          })}
+        </tbody>
+      </table>
+    </DirectionalText>
+  );
+}
+
+const linesIn = (places: readonly TablePlace[]) => places.flatMap((p) => p.lines);
+
+/** One place in a table row: what is in the cell, or nothing in a blank one. */
+export interface TablePlace {
+  column: number;
+  /** The lines in the cell. A cell can hold several, one under the other. */
+  lines: RenderLine[];
+  header: boolean;
+  /** How many of the rows drawn the cell covers. */
+  rowSpan: number;
+  columnSpan: number;
+}
+
+/** The most columns and rows a cell can cover in HTML. */
+const MOST_COLUMNS = 1000;
+const MOST_ROWS = 65534;
+
+/** A position or a span as a document gives it, and 1 where it gives no such number. */
+function countOf(n: number | undefined, most = Number.MAX_SAFE_INTEGER): number {
+  return n !== undefined && Number.isSafeInteger(n) && n >= 1 ? Math.min(n, most) : 1;
+}
+
+/** A cell while its table is laid out. */
+interface GridCell {
+  column: number;
+  /** The column and the row where the cell no longer reaches. */
+  end: number;
+  until: number;
+  lines: RenderLine[];
+  header: boolean;
+  /** Where the cell is drawn, from its first row on. */
+  place?: TablePlace;
+}
+
+/**
+ * The rows of a table from the places its lines name, with a blank wherever a
+ * row has no cell and no cell above or beside it reaches in.
+ *
+ * The numbers come from a document, which can claim anything, so the work and
+ * the size of the result follow the cells that exist. A column is drawn where a
+ * cell starts or ends. A cell reaches no further than the next cell, so a false
+ * span never hides one.
+ */
+export function tableGrid(lines: readonly RenderLine[]): { row: number; places: TablePlace[] }[] {
+  const byRow = new Map<number, Map<number, GridCell>>();
+  let lastStart = 1;
+  for (const line of lines) {
+    if (!line.cell) continue;
+    const row = countOf(line.cell.row);
+    const column = countOf(line.cell.column);
+    lastStart = Math.max(lastStart, column);
+    const at = byRow.get(row) ?? new Map<number, GridCell>();
+    byRow.set(row, at);
+    const cell = at.get(column);
+    if (cell) cell.lines.push(line);
+    else
+      at.set(column, {
+        column,
+        end: column + countOf(line.cell.columnSpan, MOST_COLUMNS),
+        until: row + countOf(line.cell.rowSpan, MOST_ROWS),
+        lines: [line],
+        header: line.cell.header ?? false,
+      });
+  }
+  const rows = [...byRow.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([row, at]) => ({ row, own: [...at.values()].sort((a, b) => a.column - b.column) }));
+
+  const edges = new Set<number>();
+  for (const { own } of rows) {
+    for (const [i, cell] of own.entries()) {
+      cell.end = Math.min(cell.end, own[i + 1]?.column ?? lastStart + 1);
+      edges.add(cell.column).add(cell.end);
+    }
+  }
+  const columns = [...edges].sort((a, b) => a - b);
+  const indexOf = new Map(columns.map((column, i) => [column, i]));
+  const width = columns.length - 1;
+  // Cells scattered over a large grid leave far more blanks than there are
+  // cells. The blanks beside one another are then drawn as one.
+  const sparse = width * rows.length > 20 * lines.length + 1000;
+
+  let reaching: GridCell[] = [];
+  return rows.map(({ row, own }) => {
+    const places: TablePlace[] = [];
+    const blanks = (from: number, to: number) => {
+      const step = sparse ? to - from : 1;
+      for (let i = from; i < to; i += step) {
+        places.push({
+          column: columns[i],
+          lines: [],
+          header: false,
+          rowSpan: 1,
+          columnSpan: step,
+        });
+      }
+    };
+
+    // What reaches in from above, up to the first row with a cell in its way.
+    let next = 0;
+    const fromAbove = reaching.filter((cell) => {
+      while (next < own.length && own[next].column < cell.column) next++;
+      return cell.until > row && !(next < own.length && own[next].column < cell.end);
+    });
+    const across = [...fromAbove, ...own].sort((a, b) => a.column - b.column);
+
+    let drawnTo = 0;
+    for (const [i, cell] of across.entries()) {
+      const start = indexOf.get(cell.column)!;
+      blanks(drawnTo, start);
+      if (cell.place) {
+        cell.place.rowSpan++;
+      } else {
+        cell.end = Math.min(cell.end, across[i + 1]?.column ?? cell.end);
+        cell.place = {
+          column: cell.column,
+          lines: cell.lines,
+          header: cell.header,
+          rowSpan: 1,
+          columnSpan: indexOf.get(cell.end)! - start,
+        };
+        places.push(cell.place);
+      }
+      drawnTo = indexOf.get(cell.end)!;
+    }
+    blanks(drawnTo, width);
+    reaching = across;
+    return { row, places };
+  });
+}
+
+/** Cells whose place in their table is not known: one to a line, in order. */
+function CellList({ cells }: { cells: RenderLine[] }): React.ReactElement {
+  return (
+    <div className={styles.cellList} role="list">
+      {cells.map((c) => (
+        <div key={c.id} role="listitem" className={styles.cellRow}>
+          <Line line={c} />
+        </div>
+      ))}
+    </div>
+  );
 }
 
 function Pages({ pages }: { pages: RenderPage[] }): React.ReactElement {
@@ -748,8 +1063,17 @@ function Entry({ line, seq }: { line: RenderLine; seq: number }): React.ReactEle
           key pinned to a fixed-width column): dir on the row itself would
           reverse flex item order for an RTL value, swapping the always-LTR
           key to the far side instead of just right-aligning the value. */}
-      <DirectionalText {...lineDirProps(line, ctx)} className={styles.entryText}>
-        <LineText line={line} seq={seq} />
+      <DirectionalText as="div" {...lineDirProps(line, ctx)} className={styles.entryText}>
+        {ctx.renderBlock ? (
+          ctx.renderBlock(
+            line,
+            <div>
+              <LineContent line={line} seq={seq} />
+            </div>,
+          )
+        ) : (
+          <LineContent line={line} seq={seq} />
+        )}
       </DirectionalText>
     </div>
   );
@@ -833,6 +1157,11 @@ export default function FormatPreview({
   code,
   keyed,
   highlights,
+  surface = "paper",
+  renderContent,
+  renderBlock,
+  renderRowGap,
+  resolveImage,
   className,
 }: FormatPreviewProps): React.ReactElement {
   const model = useMemo<RenderDoc>(() => {
@@ -846,7 +1175,6 @@ export default function FormatPreview({
     () => (overlayTypes ? new Set(overlayTypes) : undefined),
     [overlayTypes],
   );
-  const needsMarker = useMemo(() => annotations && docHasRedaction(model), [annotations, model]);
 
   // The host's highlights, located over each block's text once per tree rather
   // than once per line drawn. A pre-normalized `doc` carries no runs to locate
@@ -866,11 +1194,10 @@ export default function FormatPreview({
   // When the engine ships a projected render AST (ContentTree.render) and the
   // call is the plain source preview — no explicit `doc`/`before` override and
   // no animation — render it faithfully (real inline formatting + reconstructed
-  // tables, preview-fidelity #1/#2). Overlay-highlight / diff / typewriter
-  // previews keep the structured RenderDoc path, which segments flat text.
-  // A host that selects or decorates blocks needs each block on its own
-  // element, which is the structured RenderDoc path — the projected render AST
-  // is a faithful document, not an addressable one.
+  // tables, preview-fidelity #1/#2), with the block's overlays marked on its
+  // words. Diff and typewriter previews keep the structured RenderDoc path,
+  // which segments flat text, and so does a host that listens for selection,
+  // decorates blocks or brings highlights of its own.
   const useProjection =
     !doc &&
     !before &&
@@ -879,7 +1206,9 @@ export default function FormatPreview({
     !!tree?.render &&
     !onSelectBlock &&
     !blockAttrs &&
-    !highlightsFor;
+    !highlightsFor &&
+    !renderContent &&
+    !renderBlock;
 
   const ctx = useMemo<PreviewCtx>(
     () => ({
@@ -896,6 +1225,9 @@ export default function FormatPreview({
       selectedBlockId,
       blockAttrs,
       highlightsFor,
+      renderContent,
+      renderBlock,
+      renderRowGap,
     }),
     [
       side,
@@ -911,8 +1243,29 @@ export default function FormatPreview({
       selectedBlockId,
       blockAttrs,
       highlightsFor,
+      renderContent,
+      renderBlock,
+      renderRowGap,
     ],
   );
+
+  const blocks = useMemo<RenderedBlocks | undefined>(() => {
+    if (!useProjection || !tree) return undefined;
+    const overlays = annotations ? overlaysByBlock(tree) : undefined;
+    return {
+      propsFor: (id) => ({
+        "data-block-id": id,
+        ...(id === selectedBlockId ? { className: styles.selected } : {}),
+      }),
+      marksFor: (node) =>
+        resolveOverlaySpans(overlays?.get(node.blockId ?? ""), "source", node.runs, overlayFilter),
+      renderMark: (mark, children, key) => (
+        <OverlayMark key={key} overlay={mark}>
+          {children}
+        </OverlayMark>
+      ),
+    };
+  }, [useProjection, tree, annotations, overlayFilter, selectedBlockId]);
 
   // A catalog-keyvalue document reads as a key table: its units are addressed
   // by a key path, and a column of strings with no keys beside them is what a
@@ -923,8 +1276,15 @@ export default function FormatPreview({
   return (
     <TooltipProvider delayDuration={150}>
       <Ctx.Provider value={ctx}>
-        <div className={cn("kapi-reference", styles.root, flush && styles.flush, className)}>
-          {needsMarker && <RedactMarkerFilter />}
+        <div
+          className={cn(
+            "kapi-reference",
+            styles.root,
+            surface === "app" && styles.app,
+            flush && styles.flush,
+            className,
+          )}
+        >
           {readsAsKeys && tree ? (
             <DataPreview
               tree={tree}
@@ -937,7 +1297,12 @@ export default function FormatPreview({
               {...(highlights ? { highlights } : {})}
             />
           ) : useProjection && tree?.render ? (
-            <RenderedDocument node={tree.render} locale={model.sourceLocale} />
+            <RenderedDocument
+              node={tree.render}
+              locale={model.sourceLocale}
+              blocks={blocks}
+              {...(resolveImage ? { resolveImage } : {})}
+            />
           ) : (
             <PreviewBody doc={model} gridHeaders={gridHeaders} />
           )}

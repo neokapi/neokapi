@@ -10,10 +10,11 @@ import {
   type ReviewInboxTask,
 } from "@neokapi/ui";
 import type { WorkspaceRouteContext } from "..";
+import { inProject } from "../project-scope";
 import { myReviewTasksQueryOptions } from "../../queries";
 
 /**
- * Where a project's Rules opens from the inbox: on the questions assigned to
+ * Where a project's Suggestions opens from here: on the questions assigned to
  * the member when they hold any there, else on every question.
  */
 export function rulesSearch(
@@ -40,7 +41,7 @@ export function ReviewInboxRoute() {
   const wsParam = workspace ?? ws;
 
   useEffect(() => {
-    document.title = `Review inbox · ${activeWorkspace.name} · Bowrain`;
+    document.title = `Review · ${activeWorkspace.name} · Bowrain`;
   }, [activeWorkspace.name]);
 
   const { data: rollup, isLoading } = useQuery({
@@ -120,13 +121,14 @@ export function ReviewInboxRoute() {
       onOpenTask={(t) => {
         if (t.changesetId) {
           void navigate({
-            to: "/$workspace/context/changes/$id",
+            to: "/$workspace/review/changes/$id",
             params: { workspace: wsParam, id: t.changesetId },
           });
         } else if (t.projectId) {
           void navigate({
-            to: "/$workspace/p/$projectId/s/$stream/review",
-            params: { workspace: wsParam, projectId: t.projectId, stream: t.stream ?? "main" },
+            to: "/$workspace/review",
+            params: { workspace: wsParam },
+            search: inProject(t.projectId, t.stream),
           });
         }
       }}
@@ -134,25 +136,26 @@ export function ReviewInboxRoute() {
       rules={rules}
       onOpenRules={(projectId, stream) =>
         navigate({
-          to: "/$workspace/p/$projectId/s/$stream/rules",
-          params: { workspace: wsParam, projectId, stream },
-          search: rulesSearch(rules, projectId),
+          to: "/$workspace/review/suggestions",
+          params: { workspace: wsParam },
+          search: { ...inProject(projectId, stream), ...rulesSearch(rules, projectId) },
         })
       }
       sourceApprovals={sourceApprovals}
       onOpenSourceApprovals={(projectId, stream) =>
         navigate({
-          to: "/$workspace/p/$projectId/s/$stream/review",
-          params: { workspace: wsParam, projectId, stream },
-          search: { proposals: true },
+          to: "/$workspace/review",
+          params: { workspace: wsParam },
+          search: { ...inProject(projectId, stream), proposals: true },
         })
       }
       loading={isLoading}
       coverageNote={coverageNote}
       onOpenReview={(projectId, stream) =>
         navigate({
-          to: "/$workspace/p/$projectId/s/$stream/review",
-          params: { workspace: wsParam, projectId, stream },
+          to: "/$workspace/review",
+          params: { workspace: wsParam },
+          search: inProject(projectId, stream),
         })
       }
     />

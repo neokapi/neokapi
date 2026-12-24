@@ -13,7 +13,6 @@ import (
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
-	"github.com/neokapi/neokapi/host/progresstest"
 	"github.com/neokapi/neokapi/terms"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -265,9 +264,6 @@ func TestCheckShip_GateSelection(t *testing.T) {
 // given a directory failed on "read project file: … is a directory".
 func TestCheck_ProjectFlagTakesADirectory(t *testing.T) {
 	recipe, root := governedProject(t)
-	// A run longer than host.ProgressDelay draws a progress line on stderr,
-	// so two runs would differ by how long each took.
-	progresstest.Hide(t)
 
 	a := processOnlyApp(t)
 	byDir, err := runCLI(t, NewCheckCmd(a), "--project", root, "--no-fail")

@@ -49,7 +49,7 @@ func (q *switchQuota) GetUsageSummary(context.Context, string) (*jobs.UsageSumma
 // calls no provider, is not one.
 func (h *outageHarness) jobsOf(projectID string) int {
 	h.t.Helper()
-	all, err := h.jobs.ListJobs(h.t.Context(), "_anon", 200)
+	all, err := h.jobs.ListJobs(h.t.Context(), "_anon", nil, 200)
 	require.NoError(h.t, err)
 	n := 0
 	for _, j := range all {

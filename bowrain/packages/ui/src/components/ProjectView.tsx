@@ -1,14 +1,4 @@
-import {
-  Badge,
-  Button,
-  Card,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-  useIsMobile,
-} from "@neokapi/ui-primitives";
+import { Badge, Button, Card, useIsMobile } from "@neokapi/ui-primitives";
 import { useState, useRef, useCallback, useMemo } from "react";
 import type { ProjectInfo, CollectionInfo, StreamInfo } from "../types/api";
 import { useLocales } from "../hooks/useLocales";
@@ -22,19 +12,7 @@ import { t } from "@neokapi/i18n-react/runtime";
 import { FilePreview, type ItemPreviewBinding } from "./FilePreview";
 import { useInContextItems } from "../hooks/useInContextItems";
 import { ListCapRow } from "./ListCapRow";
-import {
-  ArrowRight,
-  X,
-  Package,
-  Plug,
-  Upload,
-  MonitorPlay,
-  MoreHorizontal,
-  Pencil,
-  Settings,
-  Trash2,
-  Users,
-} from "./icons";
+import { ArrowRight, X, Package, Plug, Upload, MonitorPlay } from "./icons";
 
 /** Hard cap on rendered file/item rows; larger collections show a ListCapRow. */
 const MAX_ITEM_ROWS = 500;
@@ -64,9 +42,15 @@ function itemNoun(label: string, count: number): string {
   }
 }
 
+/** The label every collection gives its items, or the generic one when they differ. */
+function sharedItemLabel(collections: CollectionInfo[]): string {
+  const holding = collections.filter((c) => c.item_count > 0);
+  const labels = new Set((holding.length > 0 ? holding : collections).map((c) => c.item_label));
+  return labels.size > 1 ? "item" : ([...labels][0] ?? "file");
+}
+
 export interface ProjectViewProps {
   project: ProjectInfo;
-  onBack: () => void;
   /** Open one file's editor surfaces. The item name is the coordinate the
    *  server addresses an item by, so it is what travels in the route.
    *  Ignored when `preview` is set. */
@@ -79,64 +63,45 @@ export interface ProjectViewProps {
   /** Upload files via adapter. Web apps pass File objects; desktop passes file paths. */
   onUploadFiles: (files: File[]) => void;
   onRemoveFile: (fileName: string) => void;
-  onOpenMemory?: () => void;
-  onOpenTerms?: () => void;
   /** When set, shows "Open in Bowrain Desktop" banner with deep link. */
   serverMode?: { serverURL: string; workspaceSlug: string };
   /**
    * The collection being read, and how to change it. Given, the selection is
    * the consumer's — a search param, so a reader can link to a collection and
    * Back returns to the one before. Without it the view holds the selection
-   * itself and a reload lands on the first collection again.
+   * itself. Null is every collection, which is where the page opens.
    */
-  collection?: { id: string | null; onSelect: (id: string) => void };
+  collection?: { id: string | null; onSelect: (id: string | null) => void };
   /** Collection callbacks */
   onCreateCollection?: () => void;
   onEditCollection?: (collection: CollectionInfo) => void;
   onDeleteCollection?: (id: string) => void;
   onUploadToCollection?: (collectionId: string, files: File[]) => void;
-  /** Project actions */
-  onEditProject?: () => void;
-  onArchiveProject?: () => void;
   /** Stream callbacks */
   onCreateStream?: () => void;
   onEditStream?: (stream: StreamInfo) => void;
   onMergeStream?: (streamName: string) => void;
   onDiffStream?: (streamName: string) => void;
   onDeleteStream?: (streamName: string) => void;
-  /** Open project member management. */
-  onManageMembers?: () => void;
-  /** Navigate to the project's overview. */
-  onOpenOverview?: () => void;
-  /** Navigate to project settings page. */
-  onOpenSettings?: () => void;
 }
 
 export function ProjectView({
   project,
-  onBack: _onBack,
   onOpenFile,
   preview,
   collection,
   onUploadFiles,
   onRemoveFile,
-  onOpenMemory,
-  onOpenTerms,
   serverMode,
   onCreateCollection,
   onEditCollection,
   onDeleteCollection,
   onUploadToCollection,
-  onEditProject,
-  onArchiveProject,
   onCreateStream: _onCreateStream,
   onEditStream: _onEditStream,
   onMergeStream: _onMergeStream,
   onDiffStream: _onDiffStream,
   onDeleteStream: _onDeleteStream,
-  onManageMembers,
-  onOpenOverview,
-  onOpenSettings,
 }: ProjectViewProps) {
   const { getDisplayName } = useLocales();
   const isMobile = useIsMobile();
@@ -158,22 +123,14 @@ export function ProjectView({
   const selectedCollectionId = collection ? collection.id : ownCollectionId;
   const selectCollection = collection ? collection.onSelect : setOwnCollectionId;
   // A collection named in the URL that this project does not hold — a stale
-  // link, or a collection since removed — reads as the first one rather than as
-  // an empty project.
-  const effectiveCollectionId =
-    (selectedCollectionId && collections.some((c) => c.id === selectedCollectionId)
-      ? selectedCollectionId
-      : null) ??
-    collections[0]?.id ??
-    null;
-  const activeCollection = collections.find((c) => c.id === effectiveCollectionId) ?? null;
+  // link, or a collection since removed — reads as every item rather than as an
+  // empty project.
+  const activeCollection = collections.find((c) => c.id === selectedCollectionId) ?? null;
 
-  // Filter items by active collection (if collections exist)
   const allItems = project.items ?? [];
-  const items =
-    hasCollections && effectiveCollectionId
-      ? allItems.filter((item) => item.collection_id === effectiveCollectionId)
-      : allItems;
+  const items = activeCollection
+    ? allItems.filter((item) => item.collection_id === activeCollection.id)
+    : allItems;
 
   // Hard render cap: very large collections (thousands of files) should not
   // mount thousands of table rows. The cap is surfaced honestly via ListCapRow.
@@ -199,9 +156,19 @@ export function ProjectView({
   // for the collection, so the row can say so and the preview can offer the
   // reading only where it leads somewhere.
   const inContext = useInContextItems(project.id, activeCollection?.id, activeCollection?.preview);
+  // The previewed item is read beside the components its own collection
+  // publishes, whichever collection the list shows.
+  const previewCollection = collections.find((c) => c.id === previewItem?.collection_id) ?? null;
+  const previewInContext = useInContextItems(
+    project.id,
+    previewCollection?.id,
+    previewCollection?.preview,
+  );
 
-  const totalBlocks = items.reduce((sum, f) => sum + f.block_count, 0);
-  const totalWords = items.reduce((sum, f) => sum + f.word_count, 0);
+  // The numbers under the project's name are the project's. The items header
+  // counts the list below it.
+  const projectBlocks = allItems.reduce((sum, f) => sum + f.block_count, 0);
+  const projectWords = allItems.reduce((sum, f) => sum + f.word_count, 0);
 
   // Is source mutation (upload/add/delete) allowed here? The server folds both
   // signals into `editable`: a Managed collection is editable; a connector-
@@ -209,10 +176,17 @@ export function ProjectView({
   // kapi push / GitHub App / git) is not, even when its kind is "uploaded". Fall
   // back to the legacy kind check for older responses that omit `editable`.
   const projectEditable = project.editable !== false;
-  const canUpload = activeCollection
-    ? (activeCollection.editable ?? activeCollection.kind === "uploaded")
-    : projectEditable;
-  const itemLabel = activeCollection?.item_label ?? "file";
+  const isEditable = (c: CollectionInfo) => c.editable ?? c.kind === "uploaded";
+  // A file added with no collection picked goes to the default collection.
+  const uploadCollection = activeCollection ?? collections.find((c) => c.is_default) ?? null;
+  const canUpload = uploadCollection ? isEditable(uploadCollection) : projectEditable;
+  const readOnlyIds = new Set(collections.filter((c) => !isEditable(c)).map((c) => c.id));
+  const canRemove = (collectionId?: string) =>
+    projectEditable && !readOnlyIds.has(collectionId ?? "");
+  const showRemove = visibleItems.some((f) => canRemove(f.collection_id));
+
+  const projectLabel = sharedItemLabel(collections);
+  const itemLabel = activeCollection?.item_label ?? projectLabel;
   const itemLabelPlural = itemNoun(itemLabel, items.length);
 
   const handleDrop = useCallback(
@@ -221,29 +195,29 @@ export function ProjectView({
       setDragOver(false);
       if (e.dataTransfer.files.length > 0) {
         const files = Array.from(e.dataTransfer.files);
-        if (onUploadToCollection && effectiveCollectionId) {
-          onUploadToCollection(effectiveCollectionId, files);
+        if (onUploadToCollection && activeCollection) {
+          onUploadToCollection(activeCollection.id, files);
         } else {
           onUploadFiles(files);
         }
       }
     },
-    [onUploadFiles, onUploadToCollection, effectiveCollectionId],
+    [onUploadFiles, onUploadToCollection, activeCollection],
   );
 
   const handleFileInputChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
       if (e.target.files && e.target.files.length > 0) {
         const files = Array.from(e.target.files);
-        if (onUploadToCollection && effectiveCollectionId) {
-          onUploadToCollection(effectiveCollectionId, files);
+        if (onUploadToCollection && activeCollection) {
+          onUploadToCollection(activeCollection.id, files);
         } else {
           onUploadFiles(files);
         }
         e.target.value = "";
       }
     },
-    [onUploadFiles, onUploadToCollection, effectiveCollectionId],
+    [onUploadFiles, onUploadToCollection, activeCollection],
   );
 
   return (
@@ -282,92 +256,26 @@ export function ProjectView({
               {project.target_languages.map((l) => getDisplayName(l)).join(", ")}
             </p>
           </div>
-          <div className="flex gap-2">
-            {onOpenOverview && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={onOpenOverview}
-                data-testid="open-overview-btn"
-              >
-                Overview
-              </Button>
-            )}
-            {onOpenTerms && (
-              <Button variant="ghost" size="sm" onClick={onOpenTerms} data-testid="open-terms-btn">
-                Terminology
-              </Button>
-            )}
-            {onOpenMemory && (
-              <Button variant="ghost" size="sm" onClick={onOpenMemory} data-testid="open-tm-btn">
-                Content memory
-              </Button>
-            )}
-            {(onEditProject || onArchiveProject || onManageMembers || onOpenSettings) && (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <button className="p-2 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent/50 transition-colors cursor-pointer bg-transparent border-none">
-                    <MoreHorizontal className="w-4 h-4" />
-                  </button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-[150px]">
-                  {onOpenSettings && (
-                    <DropdownMenuItem
-                      onClick={onOpenSettings}
-                      className="flex items-center gap-2 text-sm"
-                    >
-                      <Settings className="w-3.5 h-3.5" /> Settings
-                    </DropdownMenuItem>
-                  )}
-                  {onManageMembers && (
-                    <DropdownMenuItem
-                      onClick={onManageMembers}
-                      className="flex items-center gap-2 text-sm"
-                    >
-                      <Users className="w-3.5 h-3.5" /> Members
-                    </DropdownMenuItem>
-                  )}
-                  {onEditProject && (
-                    <DropdownMenuItem
-                      onClick={onEditProject}
-                      className="flex items-center gap-2 text-sm"
-                    >
-                      <Pencil className="w-3.5 h-3.5" /> Edit project
-                    </DropdownMenuItem>
-                  )}
-                  {onArchiveProject && (
-                    <>
-                      {(onEditProject || onOpenSettings) && <DropdownMenuSeparator />}
-                      <DropdownMenuItem
-                        onClick={onArchiveProject}
-                        className="flex items-center gap-2 text-sm text-destructive"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" /> Archive
-                      </DropdownMenuItem>
-                    </>
-                  )}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
-          </div>
         </div>
 
         <div className="flex gap-3">
           <div className="flex-1 text-center rounded-lg border border-border/50 py-3">
             <div className={isMobile ? "text-xl font-bold" : "text-2xl font-bold"}>
-              {items.length}
+              {allItems.length.toLocaleString()}
             </div>
-            <div className="text-xs text-muted-foreground capitalize">{itemLabelPlural}</div>
+            <div className="text-xs text-muted-foreground capitalize">
+              {itemNoun(projectLabel, allItems.length)}
+            </div>
           </div>
           <div className="flex-1 text-center rounded-lg border border-border/50 py-3">
             <div className={isMobile ? "text-xl font-bold" : "text-2xl font-bold"}>
-              {totalBlocks}
+              {projectBlocks.toLocaleString()}
             </div>
             <div className="text-xs text-muted-foreground">Blocks</div>
           </div>
           <div className="flex-1 text-center rounded-lg border border-border/50 py-3">
             <div className={isMobile ? "text-xl font-bold" : "text-2xl font-bold"}>
-              {totalWords}
+              {projectWords.toLocaleString()}
             </div>
             <div className="text-xs text-muted-foreground">Words</div>
           </div>
@@ -387,7 +295,7 @@ export function ProjectView({
           {showRail && (
             <CollectionRail
               collections={collections}
-              activeCollectionId={effectiveCollectionId}
+              activeCollectionId={activeCollection?.id ?? null}
               onSelectCollection={selectCollection}
               onCreateCollection={onCreateCollection}
               onEditCollection={onEditCollection}
@@ -402,10 +310,12 @@ export function ProjectView({
                   <span className="capitalize">{itemLabelPlural}</span>
                 </h3>
                 <p className="text-[13px] text-muted-foreground mt-1">
-                  {items.length} {itemLabelPlural}
+                  {items.length.toLocaleString()} {itemLabelPlural}
                   {activeCollection && !activeCollection.is_default
                     ? ` in ${activeCollection.name}`
-                    : " in project"}
+                    : activeCollection
+                      ? " in no collection"
+                      : " in project"}
                 </p>
                 {/* What every row shares, said once. The rows then carry only
                     what tells them apart; each keeps its full name on hover. */}
@@ -514,7 +424,7 @@ export function ProjectView({
                           Words
                         </th>
                       )}
-                      {canUpload && (
+                      {showRemove && (
                         <th
                           className={`${isMobile ? "px-1 w-10" : "px-4 w-20"} py-2.5 text-sm font-medium text-muted-foreground`}
                         ></th>
@@ -573,18 +483,20 @@ export function ProjectView({
                             {f.word_count}
                           </td>
                         )}
-                        {canUpload && (
+                        {showRemove && (
                           <td className={`${isMobile ? "px-1" : "px-4"} py-2.5 text-sm text-right`}>
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onRemoveFile(f.name);
-                              }}
-                              className="bg-transparent border-none text-muted-foreground cursor-pointer px-2 py-1 rounded hover:text-destructive transition-colors"
-                              data-testid={`remove-file-${f.name}`}
-                            >
-                              <X className="w-3.5 h-3.5" />
-                            </button>
+                            {canRemove(f.collection_id) && (
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onRemoveFile(f.name);
+                                }}
+                                className="bg-transparent border-none text-muted-foreground cursor-pointer px-2 py-1 rounded hover:text-destructive transition-colors"
+                                data-testid={`remove-file-${f.name}`}
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            )}
                           </td>
                         )}
                       </tr>
@@ -595,7 +507,11 @@ export function ProjectView({
                   shown={visibleItems.length}
                   total={items.length}
                   noun={itemLabelPlural}
-                  hint="Open the project in the desktop app or CLI for the full listing."
+                  hint={
+                    activeCollection || collections.length < 2
+                      ? "Open the project in the desktop app or CLI for the full listing."
+                      : "Pick a collection to list its files."
+                  }
                 />
               </div>
             )}
@@ -630,9 +546,9 @@ export function ProjectView({
           // because a repository publishes one host per surface it ships: the
           // desktop app's components and the web app's are two Storybooks, and
           // a project-wide URL would offer each collection the other's.
-          preview={activeCollection?.preview}
-          collectionId={activeCollection?.id}
-          hasStory={inContext.has(previewItem?.source_path)}
+          preview={previewCollection?.preview}
+          collectionId={previewCollection?.id}
+          hasStory={previewInContext.has(previewItem?.source_path)}
         />
       )}
     </div>

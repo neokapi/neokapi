@@ -9,8 +9,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/neokapi/neokapi/host/progresstest"
 )
 
 // One convergence, one outcome.
@@ -73,9 +71,6 @@ func fingerprintStanding(t *testing.T, statusJSON string) string {
 // pass converge concurrently — which is the other way one run could settle
 // differently from another.
 func TestUp_OneConvergenceOneOutcome(t *testing.T) {
-	// Each run's status is read as JSON from output that also holds stderr,
-	// where a run that passes host.ProgressDelay draws a progress line.
-	progresstest.Hide(t)
 	modes := []struct {
 		name  string
 		flags []string

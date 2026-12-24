@@ -850,9 +850,14 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 		if c.preview {
 			fetch = c.client.OverlayTree
 		}
-		if fetched, terr := fetch(ctx, scope); terr == nil {
+		fetched, terr := fetch(ctx, scope)
+		var claimed *apiclient.ClaimRefusedError
+		switch {
+		case terr == nil:
 			serverTree = fetched
-		} else {
+		case errors.As(terr, &claimed):
+			return nil, claimed
+		default:
 			slog.Warn("could not fetch the venue's tree; falling back to the local cache, so this push sends what this machine last recorded rather than what the venue lacks",
 				"stream", c.stream, "error", terr)
 		}

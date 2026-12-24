@@ -19,6 +19,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/admission"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/core/workspace"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
@@ -333,8 +334,9 @@ func (s *Server) HandlePutContextObjects(c *echo.Context) error {
 	if err == nil {
 		ops, err = pushedOps(batch, key)
 	}
+	var judged contextop.Judged
 	if err == nil {
-		_, err = s.admitContext(ctx, projectID, key, p, admission.Batch{
+		judged, err = s.admitContext(ctx, projectID, key, p, admission.Batch{
 			Ops: ops, Objects: batch, Pushed: true, Bind: accepted.bindKey != "", People: s.people(),
 		})
 	}
@@ -370,7 +372,7 @@ func (s *Server) HandlePutContextObjects(c *echo.Context) error {
 			return serverErr(c, err)
 		}
 	}
-	s.emitPushedContext(c, projectID, accepted)
+	s.emitPushedContext(c, cos, projectID, judged, ops, accepted.bound)
 	// What waits for the pusher's review travels in a change-set, which the
 	// answer names.
 	waiting, err := s.proposeWaiting(c, projectID, key, p.Pusher().UserID)
@@ -390,14 +392,13 @@ type ContextObjectsPushResponse struct {
 	Terms *venue.PushTermsOutcome `json:"terms"`
 }
 
-// acceptedContext is what a push accepted by acceptContextBatch carries: the
-// operations the project did not hold, every operation by id, and whether
-// the push bound the project's context to its key. When the caller defers the
-// binding to its own transaction, bindKey names the key to bind and bound is
-// what the binding will report.
+// acceptedContext is what a push accepted by acceptContextBatch carries: how
+// many operations the project did not hold, and whether the push bound the
+// project's context to its key. When the caller defers the binding to its own
+// transaction, bindKey names the key to bind and bound is what the binding
+// will report.
 type acceptedContext struct {
-	fresh   []workspace.Op
-	byID    map[string]workspace.Op
+	fresh   int
 	bound   bool
 	bindKey workspace.ProjectKey
 	// key is the project key the push's segments carry, empty for a push
@@ -430,7 +431,7 @@ func (s *Server) acceptContextBatch(c *echo.Context, cos platstore.ContextObject
 	if err := checkPushObjects(member, batch); err != nil {
 		return accepted, true, c.JSON(http.StatusForbidden, ErrorResponse{Error: err.Error(), Code: contextOutsideReachCode})
 	}
-	held, err := cos.DigestContextObjects(ctx, projectID, workspace.RemoteLogDir)
+	held, err := cos.ContextObjectVersions(ctx, projectID, workspace.RemoteLogDir)
 	if err != nil {
 		return accepted, true, serverErr(c, err)
 	}
@@ -441,12 +442,12 @@ func (s *Server) acceptContextBatch(c *echo.Context, cos platstore.ContextObject
 		if !strings.HasPrefix(obj.Name, workspace.RemoteLogDir) {
 			continue
 		}
-		digest, ok := held[obj.Name]
+		version, ok := held[obj.Name]
 		if !ok {
 			segments = append(segments, obj)
 			continue
 		}
-		if digest != contextObjectDigest(obj.Data) {
+		if version.SHA256 != contextObjectDigest(obj.Data) {
 			return accepted, true, c.JSON(http.StatusConflict, ErrorResponse{
 				Error: "the project already holds that context object with other bytes", Details: obj.Name, Code: contextObjectExistsCode,
 			})
@@ -529,7 +530,7 @@ func (s *Server) acceptContextBatch(c *echo.Context, cos platstore.ContextObject
 	for _, op := range log {
 		byID[op.ID] = op
 	}
-	var fresh []workspace.Op
+	fresh := 0
 	for _, op := range pushed {
 		if have, ok := byID[op.ID]; ok {
 			if !sameOperation(have, op) {
@@ -541,7 +542,7 @@ func (s *Server) acceptContextBatch(c *echo.Context, cos platstore.ContextObject
 			continue
 		}
 		byID[op.ID] = op
-		fresh = append(fresh, op)
+		fresh++
 	}
 
 	// A gate verdict is the server's own record of what its review gate
@@ -575,7 +576,7 @@ func (s *Server) acceptContextBatch(c *echo.Context, cos platstore.ContextObject
 		}
 		accepted.bound = true
 	}
-	accepted.fresh, accepted.byID, accepted.key = fresh, byID, key
+	accepted.fresh, accepted.key = fresh, key
 	return accepted, false, nil
 }
 

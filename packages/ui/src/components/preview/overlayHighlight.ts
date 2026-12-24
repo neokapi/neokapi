@@ -24,7 +24,12 @@ import type { OverlaySpan, OverlayView, Run } from "./types";
 // annotator emits them.
 
 export interface OverlayStyle {
-  /** Tailwind classes applied to the highlight <mark>. */
+  /**
+   * Tailwind classes applied to the highlight <mark>. The accent is
+   * the fill, and the words keep the ink of the text around them: the same mark
+   * is drawn on the app's own surface and on the document's white page, which
+   * stays white in a dark app.
+   */
   className: string;
   /** A short human label for the overlay type (tooltip header). */
   label: string;
@@ -44,30 +49,26 @@ const SPAN_FACT_CLASS = "bg-transparent text-current decoration-muted-foreground
 // resolved identity (type + category) that `overlayStyle` maps to an accent.
 const OVERLAY_STYLES: Record<string, OverlayStyle> = {
   // Terminology / vocabulary matches from the terms store.
-  term: { className: "bg-violet-500/20 text-violet-700 dark:text-violet-300", label: "Vocabulary" },
+  term: { className: "bg-violet-500/20 text-inherit", label: "Vocabulary" },
   terms: {
-    className: "bg-violet-500/20 text-violet-700 dark:text-violet-300",
+    className: "bg-violet-500/20 text-inherit",
     label: "Vocabulary",
   },
   // Voice-vocabulary violations (a `qa` overlay with category=voice-vocabulary).
   [VOICE_CATEGORY]: {
-    className: "bg-pink-500/20 text-pink-700 dark:text-pink-300",
+    className: "bg-pink-500/20 text-inherit",
     label: "Voice",
   },
   // Rule-based and LLM-judged findings (double spaces, doubled words, …).
-  qa: { className: "bg-amber-500/25 text-amber-700 dark:text-amber-300", label: "Check" },
+  qa: { className: "bg-amber-500/25 text-inherit", label: "Check" },
   // Other model overlay types (not currently produced, but kept stable).
-  entity: { className: "bg-sky-500/20 text-sky-700 dark:text-sky-300", label: "Entity" },
-  entities: { className: "bg-sky-500/20 text-sky-700 dark:text-sky-300", label: "Entity" },
-  // Sensitive spans removed before translation. The className is unused — the
-  // renderer paints a marker censor bar for redaction (see FormatPreview) — but a
-  // style entry keeps the label/tooltip path consistent.
-  redaction: { className: "", label: "Redacted" },
+  entity: { className: "bg-sky-500/20 text-inherit", label: "Entity" },
+  entities: { className: "bg-sky-500/20 text-inherit", label: "Entity" },
   segmentation: {
-    className: "bg-slate-400/20 text-slate-700 dark:text-slate-300",
+    className: "bg-slate-400/20 text-inherit",
     label: "Segment",
   },
-  alignment: { className: "bg-teal-500/20 text-teal-700 dark:text-teal-300", label: "Alignment" },
+  alignment: { className: "bg-teal-500/20 text-inherit", label: "Alignment" },
   // Span facts: what words are (written in another language, a quotation,
   // code), recorded by the reader. They judge nothing, so they take no fill
   // and keep the text's own ink: the muted underline every overlay carries
@@ -77,7 +78,7 @@ const OVERLAY_STYLES: Record<string, OverlayStyle> = {
 };
 
 const DEFAULT_STYLE: OverlayStyle = {
-  className: "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300",
+  className: "bg-emerald-500/20 text-inherit",
   label: "Annotation",
 };
 

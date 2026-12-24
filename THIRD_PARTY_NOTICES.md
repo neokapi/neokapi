@@ -43,6 +43,12 @@ In-browser model use (the docs Labs via onnxruntime-web / transformers.js — e.
 PP-OCR, TrOCR) downloads models client-side from their upstream hosts and bundles
 no third-party binaries into this repository.
 
+## Source copied into this repository
+
+| Source | Where | License | What |
+|---|---|---|---|
+| **goldmark** 1.8.7, its `extension` package | `core/formats/markdown/internal/gfm` | MIT | The parsers for bare links, tables, strikethrough and task lists, adapted. The license text is in `NOTICE` beside the code, in the `kapi` and `kapi-bowrain` archives `scripts/package-cli.sh` builds, and in the Linux packages |
+
 ## FFmpeg — LGPL compliance checklist (`kapi-av`)
 
 `kapi-av` decodes a video container to extract the audio track (to PCM/WAV) and

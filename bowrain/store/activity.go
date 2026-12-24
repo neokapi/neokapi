@@ -197,8 +197,9 @@ type ActivityQuery struct {
 	WorkspaceID   string
 	WorkspaceKeys []string
 	ProjectID     string
-	// ProjectIDs, when non-nil, lists only rows of these projects. An empty,
-	// non-nil set lists nothing, and a row filed under no project is left out.
+	// ProjectIDs, when non-nil, lists only rows of these projects. An empty id
+	// in it stands for the rows filed under no project. An empty, non-nil set
+	// lists nothing.
 	ProjectIDs []string
 	Stream     string
 	ActorID    string
@@ -269,10 +270,10 @@ func inClause(column string, keys []string, ph func() string, args *[]any) strin
 	return column + " IN (" + strings.Join(marks, ", ") + ")"
 }
 
-// projectSetClause renders the condition that a row belongs to one of ids.
-// An empty set matches no row.
+// projectSetClause renders the condition that a row belongs to one of ids. The
+// empty id matches the rows filed under no project. An empty set matches no
+// row.
 func projectSetClause(ids []string, ph func() string, args *[]any) string {
-	ids = distinctKeys(ids...)
 	if len(ids) == 0 {
 		return "FALSE"
 	}
@@ -707,7 +708,9 @@ func (s *ActivityStore) SetActivitySeenAt(ctx context.Context, userID, workspace
 // CountNewActivities returns the number of activities newer than the user's
 // last seen timestamp. The seen marker is keyed on workspaceID. Activities are
 // matched on workspaceID and on any other key of the same workspace.
-func (s *ActivityStore) CountNewActivities(ctx context.Context, userID, workspaceID string, otherKeys ...string) (int, error) {
+// projectIDs, when non-nil, counts only rows of these projects, with the
+// meaning ActivityQuery.ProjectIDs gives it.
+func (s *ActivityStore) CountNewActivities(ctx context.Context, userID, workspaceID string, projectIDs []string, otherKeys ...string) (int, error) {
 	seenAt, _ := s.GetActivitySeenAt(ctx, userID, workspaceID)
 	if seenAt.IsZero() {
 		return 0, nil // never viewed = no indicator (avoid showing dot on first visit)
@@ -716,8 +719,11 @@ func (s *ActivityStore) CountNewActivities(ctx context.Context, userID, workspac
 	n := 0
 	ph := func() string { n++; return fmt.Sprintf("$%d", n) }
 	var args []any
-	keyClause := inClause("workspace_id", keys, ph, &args)
-	query := fmt.Sprintf(`SELECT COUNT(*) FROM activities WHERE %s AND created_at > %s`, keyClause, ph())
+	where := inClause("workspace_id", keys, ph, &args)
+	if projectIDs != nil {
+		where += " AND " + projectSetClause(projectIDs, ph, &args)
+	}
+	query := fmt.Sprintf(`SELECT COUNT(*) FROM activities WHERE %s AND created_at > %s`, where, ph())
 	args = append(args, seenAt.UTC())
 
 	var count int

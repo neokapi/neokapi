@@ -41,10 +41,14 @@ var errAccessDenied = errors.New("access denied")
 // reason as errAccessDenied: nil would let the caller carry on past it.
 var errAnswered = errors.New("the response is written")
 
-// deny writes a 403 with the given message and returns errAccessDenied so the
-// calling handler aborts.
+// deny writes a 403 with the given error, and the sentence for people when
+// apierror has one, and returns errAccessDenied so the calling handler aborts.
 func deny(c *echo.Context, msg string) error {
-	_ = c.JSON(http.StatusForbidden, ErrorResponse{Error: msg})
+	body := ErrorResponse{Error: msg}
+	if sentence := apierror.MessageFor(msg, nil); sentence != msg {
+		body.Message = sentence
+	}
+	_ = c.JSON(http.StatusForbidden, body)
 	return errAccessDenied
 }
 
@@ -657,10 +661,7 @@ func (s *Server) ProjectAccessMiddleware() echo.MiddlewareFunc {
 
 			ctx := c.Request().Context()
 
-			projectID := projectParam(c)
-			if projectID == "" {
-				projectID = c.Param("id")
-			}
+			projectID := projectInPath(c)
 
 			// Cross-tenant guard (fail-closed). When the path names a workspace
 			// (WorkspaceAccessMiddleware set workspace_id from :ws), the
@@ -671,13 +672,9 @@ func (s *Server) ProjectAccessMiddleware() echo.MiddlewareFunc {
 			// from the project (workspaceRoleFallback). The answer is 404, so
 			// it does not reveal that the project exists.
 
-			// :id names a project only on some routes: the /:ws group also
-			// holds /:ws/jobs/:id, /:ws/voice-profiles/:id, /:ws/providers/:id
-			// and /:ws/connectors/:id/.... For those GetProject returns
-			// sql.ErrNoRows, and the request falls through to normal
-			// resolution. Only a project that exists in another workspace is
-			// refused. Any other store error also refuses, so a transient
-			// error cannot reopen the hole.
+			// An id that is no project's falls through to the workspace role,
+			// and its handler answers not found. Any other store error refuses,
+			// so a transient error cannot reopen the hole.
 			if projectID != "" && s.ContentStore != nil {
 				if wsID, _ := c.Get("workspace_id").(string); wsID != "" {
 					proj, err := s.ContentStore.GetProject(ctx, projectID)
@@ -705,9 +702,6 @@ func (s *Server) ProjectAccessMiddleware() echo.MiddlewareFunc {
 							"project_id", projectID, "path", c.Path(), "error", err)
 						return c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
 					}
-					// sql.ErrNoRows: :id is not a project (it is a sibling resource
-					// id: job, voice profile, provider, connector). Fall through to
-					// normal workspace-role resolution below.
 				}
 			}
 
@@ -754,6 +748,19 @@ func (s *Server) ProjectAccessMiddleware() echo.MiddlewareFunc {
 	}
 }
 
+// projectInPath is the project a request's path names, empty on a route that
+// names none. The project is the segment after the workspace (/:ws/:id) or
+// after /projects. The :id of /jobs/:id, /voice-profiles/:id and their like is
+// that resource's own: read as a project it would let a caller name a project
+// of theirs there and be judged by what they hold on it.
+func projectInPath(c *echo.Context) string {
+	before, _, named := strings.Cut(c.Path(), "/:id")
+	if !named || !(strings.HasSuffix(before, "/:ws") || strings.HasSuffix(before, "/projects")) {
+		return ""
+	}
+	return c.Param("id")
+}
+
 // requirePermission verifies that the user has the required permission in the
 // current project (or workspace-resource) context. Returns an echo error
 // response on failure, nil on success.
@@ -783,13 +790,9 @@ func (s *Server) emitAuthzDenied(c *echo.Context, perm platauth.Permission, reas
 	if actor, _ := c.Get("user_id").(string); actor == "" {
 		return
 	}
-	projectID := projectParam(c)
-	if projectID == "" {
-		projectID = c.Param("id")
-	}
 	s.emitAudit(c, auditEvent{
 		Type:      platev.EventAuthzDenied,
-		ProjectID: projectID,
+		ProjectID: projectInPath(c),
 		Effect:    "deny",
 		Data: map[string]string{
 			"required_permission": perm.String(),

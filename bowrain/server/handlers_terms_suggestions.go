@@ -135,8 +135,10 @@ func (s *Server) listApprovals(ctx context.Context, projectID string, list []Ter
 	if err != nil {
 		return err
 	}
+	names := map[string]string{}
 	for g, i := range at {
 		list[i].Approval = approvals[g]
+		list[i].Approval.ProposedBy = s.namesOf(ctx, []string{waiting[list[i].ID]}, names)
 	}
 	return nil
 }
@@ -268,7 +270,7 @@ func (s *Server) resolveTermsSuggestion(c *echo.Context, by string) error {
 	objects, _ := s.contextObjects()
 	log := &contextLog{
 		objects: objects, cache: s.contextLogs.project(projectID), project: projectID,
-		member: s.ledgerMemberOf(c), nameOf: s.displayName,
+		member: s.ledgerMemberOf(c), nameOf: s.ledgerName,
 	}
 	var judged contextop.Judged
 	log.onJudged = func(j contextop.Judged) { judged = j }
@@ -298,9 +300,9 @@ type suggestionCard struct {
 }
 
 // judgeSuggestionKeep judges a keep of the suggestion op by the request's
-// member with the deck's rule (contextDeckCard.judge): a change that waits
+// member with the deck's rule (contextDeckCard.judge). A change that waits
 // for review is approved by a member other than its sender who holds the
-// review permission, or by the workspace's sole reviewer; a tool's
+// review permission, or by the workspace's sole reviewer. A tool's
 // suggestion is kept by the member who issued its token as their self-review.
 func (s *Server) judgeSuggestionKeep(c *echo.Context, projectID string, op workspace.Op, view *projectLogView, pusher platstore.Pusher) (*suggestionCard, error) {
 	ctx := c.Request().Context()

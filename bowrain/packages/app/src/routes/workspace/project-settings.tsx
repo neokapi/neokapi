@@ -4,17 +4,18 @@
 // workspace's profiles, the same form kapi desktop binds a recipe's voice
 // with. Streams and collections override it in their own dialogs.
 
-import { useCallback, useEffect } from "react";
-import { useNavigate, useParams, useRouteContext } from "@tanstack/react-router";
-import { useSuspenseQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useState } from "react";
+import { useNavigate, useRouteContext } from "@tanstack/react-router";
+import { useMutation, useSuspenseQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { t } from "@neokapi/i18n-react/runtime";
 import {
   useApi,
   useStream,
   Card,
   CardContent,
-  Button,
-  PageContainer,
-  PageHeader,
+  ConfirmDialog,
+  ErrorNotice,
+  ProjectFormDialog,
   SectionHeading,
   Select,
   SelectContent,
@@ -25,21 +26,24 @@ import {
   Switch,
   VoiceBindingSelect,
   voiceProfileOptions,
+  type ProjectFormData,
 } from "@neokapi/ui";
 import { Compass, Workflow } from "lucide-react";
 import type { WorkspaceRouteContext } from "..";
+import { allProjects, useProjectScope } from "../project-scope";
 import {
   invalidateProjectQueries,
   projectQueryOptions,
   voiceProfilesQueryOptions,
 } from "../../queries";
 import { ModelQualityCard } from "./model-quality-card";
+import { SettingsLink, SettingsPage } from "./settings-page";
 
 export function ProjectSettingsRoute() {
-  const navigate = useNavigate();
-  const { workspace, projectId } = useParams({ strict: false });
+  const { projectId } = useProjectScope();
   const adapter = useApi();
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const { activeWorkspace } = useRouteContext({ strict: false }) as WorkspaceRouteContext;
   const ws = activeWorkspace.slug;
   const { activeStream } = useStream();
@@ -50,10 +54,6 @@ export function ProjectSettingsRoute() {
 
   const { data: voiceProfiles } = useQuery(voiceProfilesQueryOptions(adapter, ws));
 
-  useEffect(() => {
-    document.title = `Settings · ${project.name} · ${activeWorkspace.name} · Bowrain`;
-  }, [project.name, activeWorkspace.name]);
-
   const invalidateProject = useCallback(() => {
     invalidateProjectQueries(queryClient, ws, project.id);
   }, [queryClient, ws, project.id]);
@@ -63,33 +63,47 @@ export function ProjectSettingsRoute() {
     invalidateProject();
   };
 
+  const [editing, setEditing] = useState(false);
+  const edit = useMutation({
+    mutationFn: ({ name, target_languages }: ProjectFormData) =>
+      adapter.updateProject(ws, project.id, { name, target_languages }),
+    onSuccess: () => {
+      setEditing(false);
+      invalidateProject();
+      void queryClient.invalidateQueries({ queryKey: ["projects", ws] });
+    },
+  });
+
+  const [archiving, setArchiving] = useState(false);
+  const archive = useMutation({
+    mutationFn: () => adapter.deleteProject(ws, project.id),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["projects", ws] });
+      void queryClient.invalidateQueries({ queryKey: ["archived-projects", ws] });
+      void navigate({ to: "/$workspace", params: { workspace: ws }, search: allProjects });
+    },
+  });
+  const failed = edit.error ?? archive.error;
+
   const workflowEnabled = project.properties?.workflow_enabled !== "false";
 
   return (
-    <PageContainer width="standard" className="space-y-6">
-      <PageHeader
-        title="Project settings"
-        subtitle={project.name}
-        className="mb-0"
-        backButton={
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() =>
-              navigate({
-                to: "/$workspace/p/$projectId/s/$stream",
-                params: {
-                  workspace: workspace ?? ws,
-                  projectId: project.id,
-                  stream: activeStream,
-                },
-              })
-            }
-          >
-            Back to project
-          </Button>
-        }
-      />
+    <SettingsPage page={t("General")} projectName={project.name}>
+      {failed && (
+        <ErrorNotice error={failed} title={t("Couldn't change the project")} variant="panel" />
+      )}
+      <Card className="gap-0 divide-y divide-border/50 px-4 py-1">
+        <SettingsLink
+          label={t("Name and languages")}
+          action={t("Edit project")}
+          onOpen={() => setEditing(true)}
+        />
+        <SettingsLink
+          label={t("Archive")}
+          action={t("Archive project")}
+          onOpen={() => setArchiving(true)}
+        />
+      </Card>
 
       {/* Where content sits: the voice governing the project's point. */}
       <section>
@@ -186,6 +200,29 @@ export function ProjectSettingsRoute() {
       </section>
 
       <ModelQualityCard ws={ws} projectId={project.id} />
-    </PageContainer>
+
+      <ProjectFormDialog
+        open={editing}
+        onOpenChange={setEditing}
+        editProject={project}
+        workspaceLanguages={activeWorkspace.languages}
+        onSubmit={edit.mutate}
+      />
+      <ConfirmDialog
+        open={archiving}
+        onOpenChange={setArchiving}
+        title={t("Archive {project}", { project: project.name })}
+        description={t(
+          "You can restore it at any time from {workspace}'s settings, under General, Archived projects.",
+          { workspace: activeWorkspace.name },
+        )}
+        confirmLabel={t("Archive")}
+        variant="destructive"
+        onConfirm={() => {
+          setArchiving(false);
+          archive.mutate();
+        }}
+      />
+    </SettingsPage>
   );
 }

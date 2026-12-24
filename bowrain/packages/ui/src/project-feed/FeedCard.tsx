@@ -6,6 +6,9 @@
 import { useState } from "react";
 import { t, useNeokapi } from "@neokapi/i18n-react/runtime";
 import {
+  CONTEXT_OPERATIONS,
+  contextChangeLead,
+  contextSamples,
   initialsOf,
   paletteIndex,
   targetChanges,
@@ -24,6 +27,7 @@ import {
   ageText,
   countText,
   languageName,
+  proposedByLine,
   stateLabel,
 } from "./labels";
 
@@ -159,8 +163,6 @@ function SplitBar({
 function axes(c: Record<string, string> | undefined): string {
   return Object.values(c ?? {}).join(" · ");
 }
-
-const CONTEXT_OPS = ["add", "edit", "keep", "drop", "retire"];
 
 function standingLabel(state: string): string {
   switch (state) {
@@ -378,19 +380,21 @@ export function FeedPreview({
       );
     }
     case "context_change": {
-      const samples = entry.samples ?? [];
-      const total = CONTEXT_OPS.reduce((n, op) => n + (c[op] ?? 0), 0);
-      const more = Math.max(0, total - samples.length);
+      const { samples, more } = contextSamples(entry);
+      const waits = contextChangeLead(entry)?.waiting ?? 0;
+      const waiting =
+        waits > 0 ? <Chip>{countText({ key: "propose", n: waits }, locale)}</Chip> : null;
       if (samples.length === 0) {
         return (
           <div className="flex flex-wrap gap-2">
             {Object.entries(c)
-              .filter(([k, n]) => !CONTEXT_OPS.includes(k) && n > 0)
+              .filter(([k, n]) => !CONTEXT_OPERATIONS.includes(k) && n > 0)
               .map(([k, n]) => (
                 <Chip key={k} tone="accent">
                   {countText({ key: k, n }, locale)}
                 </Chip>
               ))}
+            {waiting}
           </div>
         );
       }
@@ -431,6 +435,7 @@ export function FeedPreview({
               {t("+{count} more", { count: more })}
             </p>
           )}
+          {waiting && <div className="flex">{waiting}</div>}
         </div>
       );
     }
@@ -529,7 +534,8 @@ export function FeedCard({ card, onOpen, onOpenLanguage }: FeedCardProps) {
   }
   const name = actorName(lead);
   const folded = card.entries.length > 1;
-  const coAuthor = coAuthorLine(lead);
+  // A folded card stands for several entries, which others may have proposed.
+  const byline = coAuthorLine(lead) ?? (folded ? undefined : proposedByLine(lead, locale));
 
   return (
     <article data-slot="feed-card" data-kind={lead.kind} className={CARD}>
@@ -558,7 +564,7 @@ export function FeedCard({ card, onOpen, onOpenLanguage }: FeedCardProps) {
               )}
             </p>
             <p className="mt-0.5 text-[13px] text-muted-foreground">
-              {coAuthor && <>{coAuthor} · </>}
+              {byline && <>{byline} · </>}
               <time
                 dateTime={lead.at}
                 title={new Date(lead.at).toLocaleString(locale || undefined)}

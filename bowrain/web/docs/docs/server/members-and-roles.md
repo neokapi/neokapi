@@ -42,15 +42,21 @@ you can invite everyone who reads the content.
   }}
 />
 
-Go to **Workspace Settings > Members** and choose **Invite**. Enter the email
-address and pick the role to grant: Admin, Member, or Viewer. (Ownership is
-held by the workspace creator and is not granted through an invitation.)
+Pick **All projects**, open **People** in **Settings** and choose **Invite**.
+Enter the email address and pick the role to grant: Admin, Member, or Viewer. An
+invitation cannot make somebody an owner.
 
 An invitation is delivered by email and also includes a shareable join link. The
 recipient creates an account if they do not already have one, then joins the
 workspace with the role you chose. Each invitation has an expiry date, and a
 pending invitation can be revoked from the same page at any time before it is
 used.
+
+## Changing a role, or removing someone {#changing-a-role}
+
+**People** lists the members with a role beside each name. An owner or admin
+picks another role there, or selects **Remove**. Only an owner can change an owner
+or make one, and a workspace always keeps at least one.
 
 ## Project role templates {#project-role-templates}
 
@@ -64,10 +70,10 @@ Each new workspace is seeded with built-in templates:
 | **Project Admin** | Full control over the project. |
 | **Developer** | Manage files, run flows, manage connectors and automation, and contribute translations. |
 | **Translator** | Translate content, scoped to specific languages. |
-| **Reviewer** | Translate, review, and approve translations, scoped to specific languages or points. |
+| **Reviewer** | Translate, review, and approve translations, scoped to specific languages or parts of the content. |
 | **Observer** | Read-only access to project content. |
 
-Manage templates from **Workspace Settings > Roles**. You can adjust the
+Select **Edit roles** under **People** in **Settings**. You can adjust the
 permissions of a built-in template, and create custom templates of your own;
 built-in templates cannot be deleted, but custom ones can.
 
@@ -76,9 +82,14 @@ A template is assembled from individual permissions grouped by area:
 - **Content**: view content, edit source, translate, review. `translate` writes
   and rejects a translation. Approving one needs `review`, so a template without
   it can contribute and send work back, and only a reviewer signs it off.
-  Reading a block's text, its translations, its notes and history, a preview, a
-  stream's diff, a connector's content, a job's results or a context scan's draft
-  needs `view_content`, whatever else the template holds. A deny rule on `view_content` hides all of it.
+  Reading a project needs `view_content`, whatever else the template holds: its
+  text and translations, notes, history, previews, streams, assets, jobs and
+  scores. So does reading what the projects share, such as the voice profiles,
+  the connectors and the plan. A deny rule on `view_content` hides all of it.
+  Lists that cover the workspace hold the projects whose content you may view:
+  projects, tasks, activity, jobs, connectors and the number of terms. So do the
+  live updates of an open page, which follow a change to your access within 30
+  seconds.
 - **Knowledge**: manage terms (`manage_terms`), content memory
   (`manage_memory`), voice profiles (`manage_voice`), and assets.
 - **Operations**: run flows, manage files, manage streams, manage connectors,
@@ -87,41 +98,38 @@ A template is assembled from individual permissions grouped by area:
 
 ## Project-level members {#project-level-members}
 
-Adding someone to a project uses both of the above. In a project's members
-page, you assign a workspace member a **role template** and can limit it:
+Adding someone to a project uses both of the above. Pick the project, open
+**People** in **Settings** and choose **Add member**. There you assign a
+workspace member a **role template** and can limit it:
 
 - **By language.** For the language-scoped templates such as Translator and
   Reviewer, a set of **languages** they are limited to. A reviewer scoped to
   `fr` sees and acts on French work only; leaving the list empty grants all
   languages.
-- **By point.** The `review`, `manage_voice` and `manage_terms` permissions
-  are bound to a point in the [context space](/getting-started/the-context-graph):
-  a region defined by axis values such as `brand=acme` or
-  `brand=acme,channel=support`. A person limited this way reviews, or writes
-  voice and terms, only for content at or under that point. The limit is stored
-  on their membership.
+- **By part of the content.** The `review`, `manage_voice` and `manage_terms`
+  permissions can be limited to
+  [a brand, a product or a channel](/getting-started/the-context-graph), written as
+  `brand=acme` or `brand=acme,channel=support`. The person then reviews, or changes
+  the voice and terms, only there. The limit is stored on their membership.
 
 One project can then have translators for different languages, a reviewer per
 market, a custodian per brand and a project admin, each with the access their
-job needs. A language is one more axis, so limiting by language and limiting by
-point work the same way.
+job needs.
 
-## Custodians and points {#custodians-and-points}
+## Custodians {#custodians-and-points}
 
-A **custodian** is a member who may write the voice profile and the terms for
-a region of the context space. The grant makes the custodian: giving someone
-`manage_voice` or `manage_terms` at a point makes them the custodian of that
-point. Custodians own rules and escalations. Contributors work the review
-queue, and contributors are not metered.
+A **custodian** is a member who may change the voice or the terms, for the whole
+workspace or for a part of the content. Giving someone `manage_voice` or
+`manage_terms` makes them one. Everyone else is a contributor, reviewers included,
+and contributors are not metered.
 
 - Custodian seats are the one thing a plan meters about people. A grant that
   would exceed the plan's allowance is rejected when it is made, with the count
   and the limit.
-- The workspace owner keeps an implicit, unbillable custodianship at the root
-  point, so an approval is always possible.
-- A point nobody holds is marked on its profile card in the
-  [Context hub](/server/context#profiles). Runs and builds continue at an
-  uncovered point.
+- The workspace owner is always a custodian, without a billed seat, so an approval
+  is always possible.
+- A part of the content that nobody looks after is marked on its card under
+  [Where it applies](/server/context#profiles). Runs and builds continue there.
 - When a plan includes no custodian seats, existing custodian grants are
   suspended. They return with the next plan that has seats.
 
@@ -131,8 +139,8 @@ allowances.
 ## API tokens {#api-tokens}
 
 For programmatic access, such as CI pipelines, scripts, and integrations, a
-workspace owner or admin can issue API tokens from **Workspace Settings > API
-tokens**. API access is available on every plan; tokens are not metered.
+workspace owner or admin can issue API tokens in **Settings**, under
+**Connections**. API access is available on every plan; tokens are not metered.
 
 When creating a token you set:
 
@@ -160,8 +168,8 @@ revokes access at once for anything using it. From the command line,
 
 ## Governance controls {#governance-controls}
 
-For stricter access separation, owners and admins set the governance controls
-under **Workspace Settings > Governance**:
+For stricter access separation, owners and admins set the governance controls.
+Select **Edit governance** under **People** in **Settings**:
 
 - **Separation of duties**: whether a person may approve their own work. Set
   it to off, warn (record a warning but allow it), or block (reject an approval

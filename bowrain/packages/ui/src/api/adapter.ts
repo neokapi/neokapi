@@ -4,10 +4,12 @@ import type {
   KeptRule,
   OverviewSummary,
   ReaderFile,
+  RuleConsequence,
   RuleDecideResult,
   RulesDecideView,
   ScreenMember,
 } from "@neokapi/project-screens";
+import type { Passage, PassageRequest } from "@neokapi/contract-types";
 import type {
   User,
   Workspace,
@@ -941,11 +943,12 @@ export interface ApiAdapter {
   ): Promise<FileCheckResult[]>;
 
   // Preview
+
+  /** The document as its format renders it, in its own language. */
   renderDocumentPreview(
     workspaceSlug: string,
     projectId: string,
     fileName: string,
-    targetLocale: string,
     stream?: string,
   ): Promise<string>;
   renderBlockHTML(
@@ -1724,14 +1727,30 @@ export interface ApiAdapter {
     projectId: string,
     stream?: string,
   ): Promise<RulesDecideView>;
-  /** What keeping a name with a typed form does (GET /:ws/:id/rules/:ref/decide/consequence). */
+  /**
+   * What keeping a name with a typed form does (POST
+   * /:ws/:id/rules/:ref/decide/consequence). The form is content, so it goes
+   * in the body and never in the URL, which is logged.
+   */
   getDecideConsequence(
     workspaceSlug: string,
     projectId: string,
     id: string,
     form: string,
     stream?: string,
-  ): Promise<string>;
+  ): Promise<RuleConsequence>;
+  /**
+   * One place in its document (POST
+   * /:ws/projects/:id/streams/:stream/passages/read). A place that is not
+   * there is an ApiError whose body holds the refusal; useStreamPassages in
+   * the app reads it.
+   */
+  readPassage(
+    workspaceSlug: string,
+    projectId: string,
+    request: PassageRequest,
+    stream?: string,
+  ): Promise<Passage>;
   /** Record one answer as the signed-in member (POST /:ws/:id/rules/:ref/decide). */
   decideRule(
     workspaceSlug: string,

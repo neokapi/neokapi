@@ -13,6 +13,7 @@ import (
 
 	"github.com/labstack/echo/v5"
 	"github.com/neokapi/neokapi/bowrain/billing"
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -251,6 +252,7 @@ func TestHandleGetBilling_NilStore(t *testing.T) {
 	rec := httptest.NewRecorder()
 	c := e.NewContext(req, rec)
 
+	setCallerPermissions(c, platauth.PermViewContent)
 	err := s.HandleGetBilling(c)
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusServiceUnavailable, rec.Code)
@@ -266,6 +268,7 @@ func TestHandleGetBilling_FreePlan(t *testing.T) {
 	c := e.NewContext(req, rec)
 	c.Set("workspace_id", "ws-1")
 
+	setCallerPermissions(c, platauth.PermViewContent)
 	err := s.HandleGetBilling(c)
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, rec.Code)
@@ -299,6 +302,7 @@ func TestHandleGetBilling_WithSubscription(t *testing.T) {
 	c := e.NewContext(req, rec)
 	c.Set("workspace_id", "ws-1")
 
+	setCallerPermissions(c, platauth.PermViewContent)
 	err := s.HandleGetBilling(c)
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, rec.Code)
@@ -330,6 +334,7 @@ func TestHandleGetBilling_FreeShowsSpendableTrialBalance(t *testing.T) {
 	c := e.NewContext(req, rec)
 	c.Set("workspace_id", "ws-1")
 
+	setCallerPermissions(c, platauth.PermViewContent)
 	err := s.HandleGetBilling(c)
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, rec.Code)
@@ -348,6 +353,7 @@ func TestHandleGetBillingUsage_NilStore(t *testing.T) {
 	rec := httptest.NewRecorder()
 	c := e.NewContext(req, rec)
 
+	setCallerPermissions(c, platauth.PermViewContent)
 	err := s.HandleGetBillingUsage(c)
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusServiceUnavailable, rec.Code)
@@ -369,6 +375,7 @@ func TestHandleGetBillingUsage_WithEntries(t *testing.T) {
 	c := e.NewContext(req, rec)
 	c.Set("workspace_id", "ws-1")
 
+	setCallerPermissions(c, platauth.PermViewContent)
 	err := s.HandleGetBillingUsage(c)
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, rec.Code)
@@ -389,6 +396,7 @@ func billingUsage(t *testing.T, s *Server, query string) map[string]any {
 	c := e.NewContext(req, rec)
 	c.Set("workspace_id", "ws-1")
 
+	setCallerPermissions(c, platauth.PermViewContent)
 	require.NoError(t, s.HandleGetBillingUsage(c))
 	require.Equal(t, http.StatusOK, rec.Code)
 
@@ -498,6 +506,8 @@ func TestHandleGetInvoices_NilStripe(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/billing/invoices", nil)
 	rec := httptest.NewRecorder()
 	c := e.NewContext(req, rec)
+	c.Set("workspace_role", platauth.RoleOwner)
+	setCallerPermissions(c, platauth.PermAll)
 
 	err := s.HandleGetInvoices(c)
 	require.NoError(t, err)

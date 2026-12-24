@@ -21,6 +21,8 @@ var RootEnvVars = []string{
 	// the XDG variable os.UserConfigDir reads under it on Linux.
 	"KAPI_CONFIG_DIR",
 	"XDG_CONFIG_HOME",
+	// The server sign-in and the plugin's settings (host/venue/config).
+	"KAPI_SERVER_CONFIG_DIR",
 	// The plugin roots and the plugin discovery switch (host/pluginhost).
 	"KAPI_PLUGINS_DIR",
 	"KAPI_PLUGINS_DIR_ONLY",

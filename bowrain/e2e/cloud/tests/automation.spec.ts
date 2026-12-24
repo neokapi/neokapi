@@ -70,6 +70,6 @@ test.describe("Automations", () => {
   test("automations page loads in the browser", async ({ authenticatedPage }) => {
     await authenticatedPage.goto(`/${wsSlug}`);
     // Wait for app to load, then check for automation-related UI.
-    await expect(authenticatedPage.getByTestId("nav-translate")).toBeVisible({ timeout: 15_000 });
+    await expect(authenticatedPage.getByTestId("nav-home")).toBeVisible({ timeout: 15_000 });
   });
 });

@@ -28,6 +28,9 @@ import (
 // HandleListFlowDefinitions returns built-in flows merged with the project's
 // stored flow definitions, each stored one with its revision.
 func (s *Server) HandleListFlowDefinitions(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	projectID := c.Param("id")
 
 	defs, err := s.flowCatalog().Records(c.Request().Context(), projectID)
@@ -40,6 +43,9 @@ func (s *Server) HandleListFlowDefinitions(c *echo.Context) error {
 // HandleGetFlowDefinition returns a single flow definition (built-in or
 // project-stored) by id.
 func (s *Server) HandleGetFlowDefinition(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	projectID := c.Param("id")
 	flowID := c.Param("flowId")
 

@@ -8,6 +8,7 @@ import { SourceProposalsDialog } from "@neokapi/ui";
 import { ReaderScreen, type ProjectScreensPort, type ScreenTarget } from "@neokapi/project-screens";
 import { t } from "@neokapi/i18n-react/runtime";
 import type { WorkspaceRouteContext } from "..";
+import { useProjectScope } from "../project-scope";
 import { bowrainOpens, useProjectScreensPort } from "./project-screens-port";
 import { useScreenNavigate } from "./project-screens-nav";
 
@@ -37,8 +38,8 @@ export function ProjectReaderPage({
         focusBlockID={block}
         navigate={navigate}
         canNavigate={bowrainOpens}
-        onBack={() => navigate({ kind: "overview" })}
-        backLabel={t("Overview")}
+        onBack={() => navigate({ kind: "blocks" })}
+        backLabel={t("Documents")}
         onOpenProposal={() => setProposals(true)}
       />
       {proposals && (
@@ -48,23 +49,25 @@ export function ProjectReaderPage({
   );
 }
 
+/** The Reader in the app: one document of the project and stream the address names. */
 export function ProjectReaderRoute() {
-  const { projectId = "", stream = "main", _splat = "" } = useParams({ strict: false });
+  const { _splat: doc = "" } = useParams({ strict: false });
   const { block } = useSearch({ strict: false }) as { block?: string };
+  const { projectId = "", stream } = useProjectScope();
   const { activeWorkspace } = useRouteContext({ strict: false }) as WorkspaceRouteContext;
   const scope = { ws: activeWorkspace.slug, projectId, stream };
   const port = useProjectScreensPort(scope);
   const navigate = useScreenNavigate(scope);
 
   useEffect(() => {
-    document.title = `${_splat} · Bowrain`;
-  }, [_splat]);
+    document.title = `${doc} · Bowrain`;
+  }, [doc]);
 
   return (
     <ProjectReaderPage
       port={port}
       projectId={projectId}
-      path={_splat}
+      path={doc}
       block={block}
       navigate={navigate}
     />

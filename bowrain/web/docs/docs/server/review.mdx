@@ -1,19 +1,17 @@
 ---
 sidebar_position: 4
 title: Review
-description: The review session lists every pending block across a project's items and locales. Approvals feed the context graph, set each locale's ship state, and start the run that delivers.
-keywords: [review, review session, ship state, approved, established, translated, pending, bulk approve, pre-review, review inbox, in-context review, bowrain]
+description: Decide on the text a run leaves for a person. What you see, what your decision does, and what each language can ship as.
+keywords: [review, approve, reject, ship state, approved, established, translated, pending, bulk approve, pre-review, in-context review, bowrain]
 ---
 
 import { ThemedImage, ThemedVideo, PhaseFlow } from "@neokapi/docs-shared";
 
 # Review
 
-A [run](/server/staying-up-to-date) drafts and checks content, and **sets aside
-for review** the items that need a person's decision. A person approves them
-here. Bowrain records every decision against the workspace and adds it to the
-[context graph](/server/context), and the decisions set what each locale can
-ship as.
+A [run](/server/staying-up-to-date) drafts and checks content, and leaves the
+text that needs a person. You decide on it here. Your decision is recorded with
+your name, reused in later drafts, and sets what each language can ship as.
 
 <ThemedVideo
   sources={{
@@ -23,268 +21,201 @@ ship as.
   outdated="wording"
 />
 
-## The review session {#the-review-session}
+## Reviewing a project {#the-review-session}
 
-A project has one place for review: the **review session**. It is a page of
-its own, separate from the editor. Every link labelled "review" opens it: a
-run's hand-off, a dashboard card and a file's own review link.
-
-The session lists every pending block across the project's items and locales,
-and you work through it from the keyboard. Each step shows the source beside
-the draft, the checks that fired on it, the voice findings and the terms that
-apply at the block's point. You can open the session for one collection from
-the project overview, so a reviewer responsible for the help centre sees only
-the help centre. Item and locale filters narrow the queue further.
-
-The **Written** filter narrows the queue by who wrote each translation.
-**Co-authored** keeps the translations an agent or an AI model wrote, as the
-translation records it. **Mine** keeps the ones you directed: co-authored
-translations you pushed. As in git, the member is the author and the agent a
-co-author, so a card in the mobile app reads "Written by Ada · Co-authored
-by Claude".
-
-On a phone, the Bowrain mobile app shows the same pending translations as a
-deck of cards for one language at a time. See
-[Review on your phone](/server/review-on-your-phone).
+Open **Review** and pick a project at the top of the app. It lists every
+translation that waits, across the project's files and languages. For each one you
+see the source beside the draft, the checks that failed, the notes about the voice,
+and the terms that apply to that text. You can work through it from the keyboard.
 
 <ThemedImage
-  alt="The review session with the source, the draft, the checks and the terms that apply"
+  alt="A project's review, with the source, the draft, the checks and the terms that apply"
   sources={{
     light: "/img/web-app/light/review-session.png",
     dark: "/img/web-app/dark/review-session.png",
   }}
 />
 
-For each block:
+| You choose | What it does |
+| --- | --- |
+| **Approve** | Approves the translation for that language. It needs the `review` permission for the language, which the **Reviewer** role includes |
+| **Reject** | Sends it back for a new draft |
+| **Edit** | Fixes the draft in place. When people keep making the same fix, Bowrain [suggests a rule](/server/context-voice) |
 
-- **Approve** marks the target approved for that locale. It needs the `review`
-  permission for that language, which the built-in **Reviewer** template
-  includes. A translator can edit and reject, and cannot approve. There is one
-  approval rung. To require two reviewers, a workspace sets a policy for how
-  many person signals approve a translation.
-- **Reject** sends it back to draft for another pass.
-- **Edit** fixes the draft in place. A fix is a correction made at a point.
-  Bowrain uses corrections to propose new rules (see
-  [Voice and corrections](/server/context-voice)).
+Each language is decided on its own. Approving the French text changes nothing
+in German, and a French reviewer can approve only French. A translator can edit
+and reject, and cannot approve. One approval is enough, unless your workspace's
+policy asks for more.
 
-An assistant connected to the server's MCP endpoint can pre-review a
-translation: it gives the translation a score from 0 to 100 with its reasons.
-The queue row shows the score, and the block's checks show the score, the
-assistant's name and the reasons. The block stays in the queue for a person to
-decide. A pre-review applies to the wording the assistant read, so the session
-hides it once someone changes the translation.
+To narrow the list, choose a file, a language or a collection, or use
+**Written**:
 
-Review status is tracked **per locale**. A block's status is a property of each
-target, so approving the French target never changes the German one, and a
-reviewer scoped to French can approve only French.
+- **Co-authored** shows the translations an agent or an AI model wrote.
+- **Mine** shows the co-authored translations that you pushed. As in git, you are
+  the author and the agent is a co-author.
 
-A decision applies to the wording you read. If someone changed the translation
-after you opened it, Bowrain records nothing. The session shows the current
-translation and offers to make the same decision on it or leave it. If the
-translation was removed, the session shows that. A correction you save gets
-the same check, and the project's checks run on it too. When they find a
-problem in your wording, the session lists it and offers to change the wording
-or save it anyway.
+On your phone, the same text comes as cards, one language at a time. See
+[Review on your phone](/server/review-on-your-phone).
 
-### Correct the context from the session {#correct-the-context-from-the-session}
+### When someone changed the text {#when-someone-changed-the-text}
 
-Sometimes the problem is in the rules, not the draft. These actions in the
-session change the context instead of the block:
+A decision applies to the wording you read. If the translation changed after you
+opened it, Bowrain records nothing, shows you the current one, and asks again. If
+it was removed, you are told.
 
-- **Mark a source term.** Records that a word in the source is a term, with the
-  status it should have. Setting a governed status such as `forbidden` or
-  `preferred` opens a [change-set](/server/context#changes),
-  and someone other than the author approves it.
-- **Propose a source change.** A fix that belongs in the source goes to the
-  source owner as a proposal. Once accepted, it invalidates every locale of
-  that block, and the proposal shows how many before anyone accepts it.
-- **Suggest a voice rule.** A recurring fix becomes a candidate rule for the
-  voice profile that applies at the point, reviewed on the
-  [Context hub's Voice section](/server/context-voice).
+A correction gets the same test, and the project's checks run on it. If they find
+a problem in your wording, you can change it or save it anyway.
 
-### Bulk approval {#bulk-approval}
+### A score from an assistant {#a-score-from-an-assistant}
 
-**Approve everything passing** approves every pending block whose checks
-report no error-severity finding and whose voice score meets the profile's
-compliance bar. Blocks that fail a check or fall below the bar stay pending for
-a person. A locale's [ship state](#ship-states) uses the same test, so bulk
-approval accepts exactly what was already shippable on machine review. The
-response lists each bar that left a target pending. In a workspace that blocks
-self-approval, that includes targets you wrote yourself.
+An assistant connected to [Bowrain's MCP endpoint](/connect/mcp) can read a
+translation first and score it from 0 to 100, with its reasons. You see the score,
+the assistant's name and the reasons. The decision stays with you. The score
+disappears once someone changes the translation.
 
-### Machine authorship {#machine-authorship}
+### Correct the source or the rules {#correct-the-context-from-the-session}
 
-Separation of duties (see
-[Members and roles](/server/members-and-roles#governance-controls)) stops a
-person from approving a translation they wrote by hand, or one their push
-brought in that the workspace did not hold before. A draft a run on the server
-produced belongs to the member who started the run, and they review it in two
-stages:
+Sometimes the draft is right and the problem is elsewhere. Select the words in
+the source, then:
 
-1. They approve it. With separation of duties off, or when they are the only
-   member who can review, the approval decides it. In a team under warn or
-   block, the approval is recorded as their self-review. The translation stays
-   awaiting review and leaves their queue.
-2. Another reviewer sees **Self-reviewed by** and the name on the card. Their
-   approval decides it.
+| Action | What happens |
+| --- | --- |
+| **Mark as term** | Records that the word is a term, and its status. Making it preferred or forbidden [waits for a second person](/server/context#tiered-governance) |
+| **Propose source change** | Sends your fix to someone who may edit the source. They see how many languages it affects. Once accepted, every language is drafted again |
+| **Suggest voice rule** | Adds a suggestion to the voice that applies to this text, decided on under [Voice rules](/server/context-voice#where-it-shows-up) |
 
-Each self-review is recorded in the audit log. A translation whose latest
-change names nobody, such as one a connector brought in, can be approved by
-anyone with review permission. The rule covers every way of approving a
-target: block by block, over a selection, through **Approve everything
-passing**, and decisions pushed from a working copy.
+### Approve many at once {#bulk-approval}
 
-Decisions made in a working copy are sent to the workspace by
-[`kapi push`](/connect/push-and-pull#what-a-push-sends). They need the same review permission and
-are subject to the same separation-of-duties policy as decisions made here.
-The push reports any approval the workspace did not accept, and the content is
-stored as a translation awaiting review.
+**Approve all passing** approves every translation that has no failing check and
+whose voice score meets the bar you set. The rest stay for you to read, and the
+answer lists why. In a workspace that blocks self-approval, that includes the ones
+you wrote yourself.
 
-Withdrawing an approval needs review permission here and by push alike. A push
-that lowers an approved target without changing its translation applies only
-from someone with review permission for that language. Otherwise the
-translation stays approved, and the push reports the change it did not apply.
-An edited translation drops to awaiting review on either route, because the
-approval covered the earlier wording.
+### Approving your own work {#machine-authorship}
 
-A rejection sent by push applies only to the translation it identifies. If
-that translation was replaced here in the meantime, the current translation
-stays at its rung with its record, and the push reports the rejection it did
-not apply.
+When [separation of duties](/server/members-and-roles#governance-controls) is on,
+you cannot approve a translation you wrote by hand, or one your push brought in
+for the first time.
+
+A draft from a run belongs to the person who started the run. When they approve
+it:
+
+- with separation of duties off, or when nobody else can review, their approval
+  counts;
+- in a team that warns or blocks, it is recorded as their own review. The
+  translation moves to another reviewer, who sees **Self-reviewed** and the name,
+  and decides.
+
+The same rule covers every way to approve: one at a time, a selection,
+**Approve all passing**, and an approval that `kapi push` brings in. A translation
+whose latest change names nobody, such as one a connector brought in, can be
+approved by anyone with review permission.
+[Which decisions count](/connect/push-and-pull#which-decisions-count) describes
+decisions made in a repository.
 
 ### What an approval leaves behind {#what-an-approval-leaves-behind}
 
-Bowrain writes two records for every approval, whatever route it came by:
+Each approval writes two records:
 
-- **A decision**, in the project's ledger. It records who decided, when, the
-  exact translation they approved and the source it was approved for, inline
-  codes included. A working copy receives it on `kapi pull`, and the decision
-  adds the wording to the workspace
-  [content memory](/server/translation-memory). If the translation or the
-  source changes afterwards, even by one link or inline code, the approval
-  stops applying, here and in every working copy, until someone decides the
-  block again.
-- **An audit entry**, in the workspace [audit log](/server/security-and-privacy#the-audit-log), naming
-  the actor, the block, the locale, and the rungs the target moved between. A
-  rejection and a withdrawn approval are recorded the same way, each
-  under its own name. **Approve everything passing** records the pass and its
-  counts per language, because the person decided on the pass as a whole. The
-  ledger lists the blocks it approved.
+- **A decision.** Who decided, when, the exact translation, and the source it was
+  approved for. The wording is added to the workspace's
+  [content memory](/server/translation-memory), and `kapi pull` brings the
+  decision to every checkout. If the source or the translation changes later, even
+  by one link, the approval stops applying until someone decides again.
+- **An audit entry**, in the workspace's
+  [audit log](/server/security-and-privacy#the-audit-log). A rejection and a
+  withdrawn approval get one too. **Approve all passing** gets one entry with the
+  number approved per language, because you decided on all of them at once. The
+  decisions list each text.
 
-### Notifying reviewers {#notifying-reviewers}
+### Notices {#notifying-reviewers}
 
-When a run leaves work waiting for review, Bowrain opens a review task, sends
-an email, and shows a banner and a badge in the app with the pending count. The
-notice shows the count and the locales.
+When a run leaves text for review, Bowrain creates a review task, sends an email,
+and shows the number waiting in the app, with the languages.
 
 ### After the last approval {#after-the-last-approval}
 
-Approving the last pending block of a locale closes its review task. When that
-empties the project's review queue, a completing run starts automatically and
-delivers the approved content.
+When nothing waits for review any more, a run starts by itself and delivers the
+approved content.
 
 <PhaseFlow
   nodes={[
-    { label: "run sets aside", sub: "checks green is not enough", role: "translate" },
-    { label: "session", sub: "approve · reject · edit · correct the context", role: "qa", edge: "summons" },
-    { label: "review complete", sub: "last pending block approved", edge: "approve" },
-    { label: "completing run", sub: "delivers approved content", role: "io", edge: "continues" },
+    { label: "A run", sub: "drafts and checks", role: "translate" },
+    { label: "Review", sub: "a person decides", role: "qa", edge: "what needs a person" },
+    { label: "Delivery", sub: "the approved content", role: "io", edge: "the last approval" },
   ]}
-  caption="A run sets aside the items that need a person. A person approves them in the session, and the last approval starts the run that delivers."
+  caption="A run leaves the text that needs a person. The last approval starts the run that delivers it."
 />
 
-## Source review: the first worklist {#source-review-the-first-worklist}
+## Reviewing the source first {#source-review-the-first-worklist}
 
-Target review is the second gate. A run settles the source **before** it
-translates ([source first](/server/staying-up-to-date#source-first)), so there is an earlier worklist:
-**source review**. When a run finds source below the project's
-`translate_after` level, it stops translation for that content and sends it to
-a person for review. You pay to translate the source once it is settled.
+An unclear source makes unclear translations, and you pay for each one. A
+project can therefore hold its translations until the source has been
+[written or approved](/server/staying-up-to-date#source-first). The setting is
+`translate_after` in the recipe, and [every push sends it](/connect#settings-a-push-carries).
 
-When a run stops on source:
+When a run finds source that is not ready:
 
-- The run stops with the reason `source_not_ready` and records how many blocks
-  are blocked on source. In the **Runs** view this reads as *Source not ready*:
-  *N blocks need settling or source review before translating*. The run still
-  exits without error.
-- The run opens a **source review** task for a member with source-edit
-  permission. It is the same task queue as translate, review and the fix-up
-  tasks, and appears on the task board and in *My Tasks*.
+- it stops for that text and says how much waits. **Runs** shows **Source not
+  ready**. The run does not count as failed.
+- it creates a source review task for someone who may edit the source. Work
+  through its terms, placeholders and words that must not be translated.
 
-A source reviewer works on the **source** side of the same content: terms,
-do-not-translate marks, placeholders and context, before translation. Clearing
-the task lifts the affected source to the gate, and the next run translates the
-approved content, memory first. To translate without a source hold, set
-`translate_after: none`. The level is the recipe's `defaults.translate_after`,
-which every push sends to the server; see
-[Settings a push carries](/connect#settings-a-push-carries).
+The next run translates what you approved. To translate without waiting, set
+`translate_after: none`.
 
-## The review inbox {#the-review-inbox}
+## All your projects {#the-review-inbox}
 
-The workspace-level **Review inbox** rolls up every project awaiting review,
-most-pending first, each linking into its own session. It shows the same
-project standing as the dashboard, so you see pooled review and review assigned
-to anyone, as well as your own.
+With **All projects** picked, **Review** lists every project with something waiting,
+the most first. **Waiting on you** lists the tasks assigned to you, and **Rules
+waiting** the open questions per project. Select a project to start.
 
 <ThemedImage
-  alt="The review inbox listing projects by pending count"
+  alt="Review for all projects, listed by how much waits"
   sources={{
     light: "/img/web-app/light/review-inbox.png",
     dark: "/img/web-app/dark/review-inbox.png",
   }}
 />
 
-## Ship states {#ship-states}
+## What a language can ship as {#ship-states}
 
-Approvals set what a locale can ship as. Bowrain derives one **ship state** per
-locale, per project and per collection, from the state of the work:
+Bowrain works out one state per language, for each project and each collection. In
+**Content**, **Languages** shows them:
 
-| State | Meaning |
-| --- | --- |
-| `established` | Every block translated, no failing check, nothing stale, a terminology result wherever terms apply, and a person approved every target. The dashboard labels it *Approved*. Governed. |
-| `translated` | Every block translated, no failing check, and a terminology result wherever terms apply, but not every target approved. AI-shippable. |
-| `pending` | Anything less: partial coverage, a failing check, a stale decision, a turned-down translation, a block that terms apply to with no terminology result, or nothing to ship yet. |
+| State | In the app | Meaning |
+| --- | --- | --- |
+| `established` | **Approved** | Everything is translated, no check fails, and a person approved every translation |
+| `translated` | **Translated** | Everything is translated and no check fails. Some translations still wait for a person |
+| `pending` | **Pending** | Something is missing, fails a check, was rejected, or was decided for a source that has since changed |
 
-The same rule applies on every screen and in every command. A locale is `pending` when any
-block is untranslated, has an error-severity finding, has a decision made
-against content that has since changed, or has a translation a reviewer
-turned down. A block with no terminology result in a locale that terms apply
-to, such as a target made only of inline codes, also keeps the locale at
-`pending`. A
-block whose target uses a forbidden term counts as a failing check, and so does
-one that misses a rendering the workspace terms or the recipe's `term_rules:`
-require, unless the rule is advisory. The recipe's rules are sent to the server
-with each push ([Settings a push carries](/connect#settings-a-push-carries)),
-so a language they list is checked here as it is in `kapi check --ship`.
+A translation with a forbidden word, or without a required one, fails a check,
+unless the rule only advises. That covers your terms and the `term_rules:` in the
+recipe. Where terms apply, a text without a result for them also keeps the
+language at `pending`. A low voice score does not change the state. It only keeps
+the text out of **Approve all passing**.
 
-Otherwise the locale is `translated` while some targets await a person, and
-`established` once a person has approved every target. The dashboard reports
-beside the state whether terms apply to the locale. A voice score leaves the
-state unchanged. A block under the voice profile's bar is held out of bulk
-approval.
+The state is the same on every screen, in `kapi check --ship`, and in the
+manifest your site can read to hide a language that is not ready:
 
-The state appears on the project dashboard, per collection, in the Runs view's
-per-locale summary, and in the workspace summary. It is also published at
-the delivery edge: `GET /api/v1/projects/:id/ship.json` serves a per-locale
-manifest a site's language picker can read to hide locales that are not
-shippable and to badge those that ship `translated`. The entry for a locale
-that no terms apply to adds `"not_governed": ["terms"]`. A build reads that
-field to tell a locale without terms from a governed one.
-`kapi status --ship --emit ship.json` writes the same manifest at build time,
-so a site built from a checkout and a site reading the server show the same
-states.
+- from the server, at `GET /api/v1/projects/:id/ship.json`;
+- from a build, with `kapi status --ship --emit ship.json`.
 
-Set the bar to suit the content. A legal notice needs a person's approval
-(`established`). A help article may ship when its checks pass (`translated`).
-The recipe's `ship_gate` and per-scope `ship_gates` store that setting (see
-[Ship gates](https://neokapi.github.io/reference/project-file#ship-gates)).
+In the manifest, `"not_governed": ["terms"]` marks a language that no terms apply
+to.
 
-## Review in place {#review-in-place}
+Choose the bar that suits the content. A legal notice needs a person
+(`established`). A help article may ship when its checks pass (`translated`). The
+recipe's
+[`ship_gate`](https://neokapi.github.io/reference/project-file#ship-gates) keeps
+that choice, for the project or for one part of it.
 
-Strings read differently in a component than in a table. A collection can
-declare where its strings can be read in place:
+## Read the text where it ships {#review-in-place}
 
-```yaml
+A string reads differently in a component than in a list. Tell Bowrain where a
+collection's strings can be seen:
+
+```yaml title="kapi.yaml"
 collections:
   - name: web-ui
     channel: app
@@ -296,32 +227,20 @@ collections:
         format: json
 ```
 
-`preview` sets a host and how to find a view in it. A `storybook` host
-publishes an index that maps components to stories, so an item resolves to the
-stories of the components its blocks reference. The page a reviewer opens a file
-from offers review in place, and the reviewer's translations appear in the
-running page as they work. In-place review needs a `preview` block on the
-collection. You declare it per collection because a repository publishes one
-host per surface it ships.
+A file from that collection can then be reviewed in place. Bowrain opens the
+stories that use its strings, and your translations appear in the running page as
+you work.
 
-## Checks in review {#checks-in-review}
+## Checks while you review {#checks-in-review}
 
-Checks run during each run, and their findings appear with the block in the
-session. Each finding has a severity, a type and a message. Bulk approval skips
-a block with an error-severity finding. A reviewer can re-run the checks over a
-file from the session after editing.
-
-## Voice review {#voice-review}
-
-Reviewing a voice rule is a separate decision from reviewing a block. Promoting or rejecting a
-candidate rule, or a rule change bundled into a change-set, happens on the
-[Context hub's Voice section](/server/context-voice), by someone other than the
-rule's author.
+The findings beside each text come from the last run. Each has a severity, a type
+and a message. After editing, you can run the checks over a file again.
 
 ## Related {#related}
 
-- [Review on your phone](/server/review-on-your-phone): the review deck in the mobile app
-- [How content stays up to date](/server/staying-up-to-date): what a run sets aside for review, and why
+- [Review on your phone](/server/review-on-your-phone)
+- [Reviewing a large project](/reviewing-a-large-project): what to decide first
+  when there is more than you can read
 - [Voice and corrections](/server/context-voice): how a correction becomes a rule
-- [Members and roles](/server/members-and-roles): who may review which point
-- [Continuous integration](/connect/ci): the ship gate, in a pipeline
+- [Members and roles](/server/members-and-roles): who may review what
+- [Continuous integration](/connect/ci): the same bar, in a pipeline

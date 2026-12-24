@@ -89,12 +89,16 @@ type pinnedRequest struct {
 }
 
 func (s *Server) openPinned(c *echo.Context) (*pinnedRequest, error) {
+	return s.openPinnedOf(c, c.Param("id"))
+}
+
+// openPinnedOf is openPinned for a project the route does not name.
+func (s *Server) openPinnedOf(c *echo.Context, projectID string) (*pinnedRequest, error) {
 	ctx := c.Request().Context()
 	objects, ok := s.contextObjects()
 	if !ok {
 		return nil, errors.New("context objects not configured")
 	}
-	projectID := c.Param("id")
 	key, err := objects.ContextKey(ctx, projectID)
 	if err != nil {
 		return nil, err
@@ -104,7 +108,7 @@ func (s *Server) openPinned(c *echo.Context) (*pinnedRequest, error) {
 		key:    workspace.ProjectKey(key),
 		log: &contextLog{
 			objects: objects, cache: s.contextLogs.project(projectID), project: projectID,
-			member: s.ledgerMemberOf(c), nameOf: s.displayName,
+			member: s.ledgerMemberOf(c), nameOf: s.ledgerName,
 		},
 		settings: map[string]string{},
 	}

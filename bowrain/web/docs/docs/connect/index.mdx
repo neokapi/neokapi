@@ -83,9 +83,13 @@ kapi init --server https://bowrain.example.com --workspace fernwell
 ### Without an account {#without-an-account}
 
 `kapi init --server --anonymous` creates a project on the server and prints a
-claim link. Keep the link private. When you want to share the project, sign in
-to that server and run `kapi auth claim` in the checkout. The project moves to
-your personal workspace.
+claim link. Keep the link private. You can push, pull and check the status right
+away. When you want to share the project, sign in to that server and run
+`kapi auth claim` in the checkout. The project moves to your personal workspace.
+
+You can also open the claim link in a browser. The checkout's claim token no
+longer works after that, so sign in and run `kapi auth claim` in the checkout as
+well. It connects the checkout to the project in your workspace.
 
 A project you created without `--server` is local and has no link. Connect it
 with step 3.
@@ -122,8 +126,8 @@ Collections, languages, gates and flows are kapi's own keys, described in
 | The languages' files, when your build reads them from the repository | |
 
 The project's terms, voice profiles and decisions are stored in Bowrain, where
-every checkout and every teammate reads the same ones. In the browser,
-[Rules](/server/project-overview) shows them.
+every checkout and every teammate reads the same ones. In the browser, they are
+under [Context](/server/context).
 
 ## Settings a push carries {#settings-a-push-carries}
 

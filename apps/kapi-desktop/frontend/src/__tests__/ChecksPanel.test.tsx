@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "./testUtils";
+import { fireEvent, render, screen, waitFor, within } from "./testUtils";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect } from "vite-plus/test";
 import { ErrorProvider } from "../components/ErrorBanner";
@@ -90,6 +90,9 @@ const PASSING_WITH_WARNINGS: CheckRunResult = {
   ],
 };
 
+/** The rows of the list, in its order. */
+const rows = () => screen.getAllByTestId("finding-row");
+
 function renderPanel(props: Partial<React.ComponentProps<typeof ChecksPanel>> = {}) {
   return render(
     <ErrorProvider>
@@ -109,27 +112,135 @@ describe("ChecksPanel", () => {
 
   it("renders score and verdict for a failing run", () => {
     renderPanel({ result: FAILING });
-    expect(screen.getByText("64")).toBeInTheDocument();
-    expect(screen.getByText("Failing")).toBeInTheDocument();
+    const verdict = screen.getByTestId("check-verdict");
+    expect(verdict).toHaveTextContent("Failing");
+    expect(verdict).toHaveTextContent("2 findings in 1 file");
+    expect(verdict).toHaveTextContent("score 64");
   });
 
-  it("renders each finding's message, category, offending text and suggestion", () => {
+  it("lists each finding with its outcome, its words and what to write", () => {
     renderPanel({ result: FAILING });
-    expect(screen.getByText('Forbidden term "utilize" found')).toBeInTheDocument();
-    expect(
-      screen.getByText('Do-not-translate term "Acme Cloud" is missing from the de target'),
-    ).toBeInTheDocument();
-    // Category badges.
-    expect(screen.getByText("vocabulary")).toBeInTheDocument();
-    expect(screen.getByText("do-not-translate")).toBeInTheDocument();
-    // Outcome badges: both findings fail.
-    expect(screen.getAllByText("Fails")).toHaveLength(2);
-    // Offending text + suggestion.
-    expect(screen.getByText("utilize")).toBeInTheDocument();
-    expect(screen.getByText('Use "use" instead')).toBeInTheDocument();
+    expect(rows()).toHaveLength(2);
+    expect(rows()[0]).toHaveTextContent("Acme Cloud");
+    expect(rows()[0]).toHaveTextContent(
+      'Do-not-translate term "Acme Cloud" is missing from the de target',
+    );
+    expect(within(rows()[0]).getByRole("img", { name: "Fails" })).toBeInTheDocument();
+    expect(rows()[1]).toHaveTextContent("utilize");
+    expect(within(rows()[1]).getByRole("img", { name: "change to" })).toBeInTheDocument();
+    expect(rows()[1]).toHaveTextContent("use");
   });
 
-  it("places a comment finding on its block and lines", () => {
+  it("shows the text where the words found are only punctuation", async () => {
+    const pattern = {
+      category: "style",
+      check: "voice",
+      fails: false,
+      message: "Prohibited pattern: Exclamation in prose",
+      original_text: "!",
+      rule: "!(?:\\s|$)",
+      source_runs: [{ text: "Thanks for your order!" }],
+    };
+    renderPanel({
+      result: { ...FAILING, files: [{ path: "mail/order.html", findings: [pattern] }] },
+    });
+    expect(rows()[0]).toHaveTextContent("Thanks for your order!");
+    // The expression is no name for a reader; the kind of the rule is.
+    expect(screen.getByTestId("finding-rule")).toHaveTextContent("style");
+  });
+
+  it("lists a long file in parts, so the next file stays in reach", async () => {
+    const many = Array.from({ length: 80 }, (_, i) => ({
+      category: "vocabulary",
+      fails: true,
+      message: `Finding ${i + 1}`,
+    }));
+    renderPanel({
+      result: {
+        ...FAILING,
+        files: [
+          { path: "a.json", findings: many },
+          { path: "b.json", findings: [{ category: "voice", fails: false, message: "Last" }] },
+        ],
+      },
+    });
+    // The counts are of all of them, and the row says how many it stands for.
+    expect(screen.getByTestId("check-verdict")).toHaveTextContent("81 findings in 2 files");
+    expect(rows()).toHaveLength(13);
+    expect(rows()[12]).toHaveTextContent("Last");
+    expect(screen.getByTestId("finding-more")).toHaveTextContent("68");
+
+    await userEvent.click(screen.getByTestId("finding-more"));
+    expect(rows()).toHaveLength(63);
+    // It goes on to the first of the new ones, by mouse as with the keyboard.
+    expect(screen.getByTestId("finding-detail")).toHaveTextContent("Finding 13");
+    await userEvent.keyboard("k");
+    expect(screen.getByTestId("finding-detail")).toHaveTextContent("Finding 12");
+  });
+
+  it("opens on the first finding and reads the one chosen: message, rule, outcome, suggestion", async () => {
+    renderPanel({ result: FAILING });
+    const detail = () => within(screen.getByTestId("finding-detail"));
+    expect(
+      detail().getByText('Do-not-translate term "Acme Cloud" is missing from the de target'),
+    ).toBeInTheDocument();
+    expect(detail().getByTestId("finding-rule")).toHaveTextContent("do-not-translate");
+
+    await userEvent.click(rows()[1]);
+    expect(detail().getByText('Forbidden term "utilize" found')).toBeInTheDocument();
+    expect(detail().getByTestId("finding-rule")).toHaveTextContent("vocabulary");
+    expect(detail().getByTestId("finding-outcome")).toHaveTextContent("Fails");
+    expect(detail().getByText('Use "use" instead')).toBeInTheDocument();
+  });
+
+  it("moves between the findings with j and k, and applies the fix with f", async () => {
+    const changes = sourceBlocks();
+    renderPanel({ result: FAILING, changes });
+    // The first finding has no fix, so f does nothing there.
+    await userEvent.keyboard("f");
+    expect(changes.sets).toHaveLength(0);
+    await userEvent.keyboard("j");
+    expect(rows()[1]).toHaveAttribute("aria-selected", "true");
+    await userEvent.keyboard("f");
+    await waitFor(() => expect(changes.sets).toHaveLength(1));
+    await userEvent.keyboard("k");
+    expect(rows()[0]).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("goes on to the next finding when the one being read is resolved", () => {
+    const three: CheckRunResult = {
+      ...FAILING,
+      files: [
+        {
+          path: "src/locales/en.json",
+          findings: ["one", "two", "three"].map((message) => ({
+            category: "vocabulary",
+            fails: true,
+            message,
+          })),
+        },
+      ],
+    };
+    const view = renderPanel({ result: three });
+    fireEvent.click(rows()[1]);
+    const without = {
+      ...three,
+      files: three.files.map((f) => ({
+        ...f,
+        findings: f.findings.filter((x) => x.message !== "two"),
+      })),
+    };
+    view.rerender(
+      <ErrorProvider>
+        <ChecksPanel tabID="t1" result={without} />
+      </ErrorProvider>,
+    );
+    expect(rows()).toHaveLength(2);
+    expect(rows()[1]).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("finding-detail")).toHaveTextContent("three");
+  });
+
+  it("places a comment finding on its block and lines", async () => {
     const COMMENT_FINDINGS: CheckRunResult = {
       pass: false,
       verdict: "failed",
@@ -161,12 +272,11 @@ describe("ChecksPanel", () => {
       ],
     };
     renderPanel({ result: COMMENT_FINDINGS });
-    const locations = screen.getAllByTestId("finding-location");
-    expect(locations).toHaveLength(2);
-    expect(locations[0]).toHaveTextContent("func/Parse");
-    expect(locations[0]).toHaveTextContent("lines 3–4");
-    expect(locations[1]).toHaveTextContent("func/Retry");
-    expect(locations[1]).toHaveTextContent("line 7");
+    expect(screen.getByTestId("finding-location")).toHaveTextContent("func/Parse");
+    expect(screen.getByTestId("finding-location")).toHaveTextContent("lines 3–4");
+    await userEvent.click(rows()[1]);
+    expect(screen.getByTestId("finding-location")).toHaveTextContent("func/Retry");
+    expect(screen.getByTestId("finding-location")).toHaveTextContent("line 7");
   });
 
   it("renders a finding's offending text in its own locale's direction", () => {
@@ -192,21 +302,22 @@ describe("ChecksPanel", () => {
       ],
     };
     renderPanel({ result: RTL_FINDING });
-    const found = screen.getByText("أكمي كلاود");
+    const found = within(screen.getByTestId("finding-detail")).getByText("أكمي كلاود");
     expect(found).toHaveAttribute("dir", "rtl");
     expect(found).toHaveAttribute("lang", "ar-EG");
   });
 
-  it("shows an Apply fix button only for findings that carry a fix", () => {
+  it("shows an Apply fix button only for findings that carry a fix", async () => {
     renderPanel({ result: FAILING });
-    // FAILING has exactly one finding with a fix.
-    const fixButtons = screen.getAllByRole("button", { name: /Apply fix/i });
-    expect(fixButtons).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: /Apply fix/i })).not.toBeInTheDocument();
+    await userEvent.click(rows()[1]);
+    expect(screen.getByRole("button", { name: /Apply fix/i })).toBeInTheDocument();
   });
 
   it("sends the finding's fix to the change service as it is", async () => {
     const changes = sourceBlocks();
     renderPanel({ result: FAILING, changes });
+    await userEvent.click(rows()[1]);
     await userEvent.click(screen.getByRole("button", { name: /Apply fix/i }));
     await waitFor(() => expect(changes.sets).toHaveLength(1));
     const fix = JSON.parse(FAILING.files[0].findings[1].fix!);
@@ -218,6 +329,7 @@ describe("ChecksPanel", () => {
     const changes = sourceBlocks();
     changes.touch("src/locales/en.json", "greeting", "Please do utilize the dashboard");
     renderPanel({ result: FAILING, changes });
+    await userEvent.click(rows()[1]);
     await userEvent.click(screen.getByRole("button", { name: /Apply fix/i }));
     const prompt = await screen.findByText("Changed since you opened it");
     expect(prompt).toBeInTheDocument();
@@ -248,6 +360,7 @@ describe("ChecksPanel", () => {
       'Please util<x id="1"/>ize<x id="/1"/> the dashboard',
     );
     renderPanel({ result: FAILING, changes });
+    await userEvent.click(rows()[1]);
     await userEvent.click(screen.getByRole("button", { name: /Apply fix/i }));
     await screen.findByText("Changed since you opened it");
     expect(
@@ -273,7 +386,7 @@ describe("ChecksPanel", () => {
     expect(screen.getByText("no content blocks were checked")).toBeInTheDocument();
     expect(screen.queryByText("Passing")).not.toBeInTheDocument();
     expect(screen.queryByText(/Your content passes all checks/i)).not.toBeInTheDocument();
-    expect(screen.queryByText("100")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("check-score")).not.toBeInTheDocument();
   });
 
   it("tells a broken checker apart from nothing to check", () => {
@@ -287,16 +400,19 @@ describe("ChecksPanel", () => {
     expect(screen.queryByText("Passing")).not.toBeInTheDocument();
   });
 
-  it("lists configuration warnings apart from the findings and keeps the verdict", () => {
+  it("lists configuration warnings apart from the findings and keeps the verdict", async () => {
     renderPanel({ result: PASSING_WITH_WARNINGS });
     expect(screen.getByText("Passing")).toBeInTheDocument();
     expect(screen.getByText(/No findings\. Your content passes all checks\./i)).toBeInTheDocument();
-    expect(screen.getByText("100")).toBeInTheDocument();
+    expect(screen.getByTestId("check-score")).toHaveTextContent("score 100");
     expect(screen.getByText("Configuration warnings")).toBeInTheDocument();
-    expect(screen.getByText("voice.unknown_key")).toBeInTheDocument();
-    expect(screen.getByText(".kapi/voice.yaml: vocabulary.preffered_terms")).toBeInTheDocument();
-    expect(screen.getAllByTestId("check-warning")).toHaveLength(1);
-    expect(screen.queryAllByTestId("finding-card")).toHaveLength(0);
+    expect(screen.getAllByTestId("check-warning-row")).toHaveLength(1);
+    expect(screen.queryAllByTestId("finding-row")).toHaveLength(0);
+
+    await userEvent.click(screen.getByTestId("check-warning-row"));
+    const warning = within(screen.getByTestId("check-warning"));
+    expect(warning.getByText("voice.unknown_key")).toBeInTheDocument();
+    expect(warning.getByText(".kapi/voice.yaml: vocabulary.preffered_terms")).toBeInTheDocument();
   });
 
   it("shows no warnings section for a run without warnings", () => {
@@ -313,8 +429,6 @@ describe("ChecksPanel", () => {
 
   it("shows the idle empty state before any run", () => {
     renderPanel();
-    expect(
-      screen.getByText(/Run checks to verify your content against terminology/i),
-    ).toBeInTheDocument();
+    expect(screen.getByText("The checks have not run yet.")).toBeInTheDocument();
   });
 });

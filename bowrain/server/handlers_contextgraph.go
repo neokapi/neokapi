@@ -152,6 +152,9 @@ func (s *Server) HandleConceptProjects(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
 		return err
 	}
+	if err := s.requireVisibleConcept(c); err != nil {
+		return err
+	}
 	conceptID := c.Param("cid")
 	wsID, _ := c.Get("workspace_id").(string)
 	ctx := c.Request().Context()

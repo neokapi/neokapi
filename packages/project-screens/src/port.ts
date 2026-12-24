@@ -3,6 +3,7 @@
 // them. Each action is optional. A screen given no action draws no control for
 // it, so a port with the reads alone is a read-only preview.
 
+import type { Passage, PassageAddress, PassageRequest } from "@neokapi/contract-types";
 import type {
   ContextActor,
   KeptRule,
@@ -10,6 +11,7 @@ import type {
   ReaderFile,
   ReaderFixFiled,
   RuleAnswer,
+  RuleConsequence,
   RuleDecideResult,
   RulesDecideView,
   ScreenMember,
@@ -18,8 +20,13 @@ import type {
 /** A place a screen leads to. The host maps each to a view of its own. */
 export type ScreenTarget =
   | { kind: "overview" }
-  /** One content file in the Reader, at one block when one is named. */
-  | { kind: "reader"; path: string; block?: string }
+  /**
+   * One content file in the Reader, at one block when one is named. `from` is
+   * the Overview row of the question it was opened from, for the way back. `at`
+   * is the whole address of the place, for a host with a view of the document
+   * that opens at an edition and at words.
+   */
+  | { kind: "reader"; path: string; block?: string; from?: string; at?: PassageAddress }
   /** The questions Decide asks, on one Overview row when one is named (`suggested:<id>`). */
   | { kind: "rules"; row?: string }
   /** The rules in force. */
@@ -53,10 +60,12 @@ export interface ProjectScreensPort {
   overviewSummary(): Promise<OverviewSummary>;
   readerFile(path: string): Promise<ReaderFile>;
   decideView(): Promise<RulesDecideView>;
+  /** One place in its document. It rejects with a `PassageRefused` for a place that is gone. */
+  passage(request: PassageRequest): Promise<Passage>;
   /** The rules in force and who kept each. Absent, Kept by is not drawn. */
   keptRules?(): Promise<KeptRule[]>;
   /** What keeping a name with a typed form does. */
-  decideConsequence?(id: string, form: string): Promise<string>;
+  decideConsequence?(id: string, form: string): Promise<RuleConsequence>;
   /** Record an answer. Absent, Decide draws no Keep, Not a rule or Later. */
   decide?(id: string, answer: RuleAnswer, form?: string): Promise<RuleDecideResult>;
   /**

@@ -624,6 +624,11 @@ const UNITS: Counted = {
     t("{count, plural, one {{count, number} reviewed} other {{count, number} reviewed}}", {
       count,
     }),
+  propose: (count) =>
+    t(
+      "{count, plural, one {{count, number} waiting for review} other {{count, number} waiting for review}}",
+      { count },
+    ),
 };
 
 /** A feed count with its unit: "40 blocks", "6 term rules". An unknown unit is the number. */

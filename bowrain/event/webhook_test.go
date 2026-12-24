@@ -130,3 +130,16 @@ func TestVerifySignature(t *testing.T) {
 	assert.False(t, VerifySignature(payload, "wrong-secret", sig))
 	assert.False(t, VerifySignature([]byte("tampered"), secret, sig))
 }
+
+// A delivery that cannot reach its endpoint says why and leaves the address
+// out: a webhook's address can hold the token that lets a caller post to it.
+func TestWebhookDeliveryErrorNamesNoAddress(t *testing.T) {
+	srv := httptest.NewServer(http.NotFoundHandler())
+	srv.Close()
+	wh := NewWebhookDelivery(WebhookConfig{URL: srv.URL + "/services/secret?token=secret", Secret: "s"})
+	wh.retries = 1
+
+	err := wh.Deliver(t.Context(), platev.Event{Type: platev.EventPushCompleted})
+	require.ErrorContains(t, err, "webhook delivery failed after 1 attempts")
+	assert.NotContains(t, err.Error(), "secret")
+}

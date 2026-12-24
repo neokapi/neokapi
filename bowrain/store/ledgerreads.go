@@ -43,6 +43,12 @@ func (r LedgerReads) ListContextObjects(ctx context.Context, projectID, dir stri
 	return listContextObjects(ctx, r.q, projectID, dir)
 }
 
+// ContextObjectVersions returns the versions of the project's objects under
+// dir, by name.
+func (r LedgerReads) ContextObjectVersions(ctx context.Context, projectID, dir string) (map[string]platstore.ObjectVersion, error) {
+	return contextObjectVersions(ctx, r.q, projectID, dir)
+}
+
 // GetContextObject returns one of the project's objects.
 func (r LedgerReads) GetContextObject(ctx context.Context, projectID, name string) (*platstore.ContextObject, error) {
 	return getContextObject(ctx, r.q, projectID, name)

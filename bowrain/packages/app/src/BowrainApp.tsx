@@ -6,6 +6,7 @@ import { AnalyticsProvider, type ApiAdapter } from "@neokapi/ui";
 import { createBowrainRouter } from "./routes";
 import { applyUILocale, getStoredUILocale } from "./i18n";
 import { PlatformProvider, webPlatform, type PlatformAdapter } from "./platform";
+import type { ProjectSearch } from "./routes/project-scope";
 import { AnalyticsEvents, PAGEVIEW_EVENT, featureFromRoutePattern } from "./analytics-events";
 
 export interface BowrainAppProps {
@@ -16,9 +17,10 @@ export interface BowrainAppProps {
   /** Optional shared QueryClient; one is created with app defaults otherwise. */
   queryClient?: QueryClient;
   /**
-   * Optional router history override. The desktop passes a hash history so the
-   * Wails webview never 404s on refresh/deep navigation; the web omits it and
-   * gets browser history.
+   * The router's history, made with `passageHistory` so no address holds the
+   * words of a passage link. The web makes it before analytics start, and the
+   * desktop makes it from a hash history, so the Wails webview never 404s on a
+   * refresh or a deep page. Absent, the router makes a browser history.
    */
   history?: RouterHistory;
 }
@@ -101,18 +103,22 @@ export function BowrainApp({ api, platform, queryClient, history }: BowrainAppPr
   useEffect(() => {
     const analytics = plat.analytics;
     if (!analytics) return;
-    let lastPathname: string | undefined;
+    let lastPage: string | undefined;
     let lastFeature: string | undefined;
     const fire = () => {
       const matches = router.state.matches;
       const leaf = matches[matches.length - 1];
       if (!leaf) return;
-      const pathname = router.state.location.pathname;
-      if (pathname === lastPathname) return; // search-only change or duplicate resolve
-      lastPathname = pathname;
+      const { pathname, search } = router.state.location;
+      // A page shows one project or all of them, so a pick counts as a page.
+      // Any other search change does not, nor does a duplicate resolve.
+      const picked = !!(search as ProjectSearch).project;
+      const page = `${pathname} ${picked}`;
+      if (page === lastPage) return;
+      lastPage = page;
       const pattern = leaf.fullPath;
       analytics.capture?.(PAGEVIEW_EVENT, { path_pattern: pattern });
-      const feature = featureFromRoutePattern(pattern);
+      const feature = featureFromRoutePattern(pattern, picked);
       if (feature && feature !== lastFeature) {
         lastFeature = feature;
         analytics.capture?.(AnalyticsEvents.featureEntered, { feature });

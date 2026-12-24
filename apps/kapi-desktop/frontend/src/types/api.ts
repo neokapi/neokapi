@@ -35,6 +35,7 @@ export type {
   ReaderRefusal,
   ReaderRule,
   RuleAnswer,
+  RuleConsequence,
   RuleDecideResult,
   RuleDecision,
   RuleOption,
@@ -314,6 +315,14 @@ export interface DesktopFinding {
    * when the finding has no fix.
    */
   fix?: string;
+  /**
+   * Where the finding sits, as the JSON of a passage address. The panel sends
+   * it to the Passage binding as it is. Absent for a finding on no block, and
+   * for one on a comment.
+   */
+  place?: string;
+  /** The revision of the text there as the check read it. */
+  rev?: string;
   /** The rule that fired, so the finding traces to the decision behind it. */
   rule?: string;
   /** The coordinate the checked file sits at. Empty is the project's own point. */
@@ -907,7 +916,7 @@ export interface ShareView {
 }
 
 /** A part of a connected project the Share page's preview reads from Bowrain. */
-export type VenuePreviewPart = "overview" | "reader" | "decide" | "kept";
+export type VenuePreviewPart = "overview" | "reader" | "decide" | "kept" | "passage";
 
 /** Why the server, or this Mac, read nothing for the preview. */
 export interface PreviewRefusal {
@@ -925,6 +934,8 @@ export interface VenuePreviewAnswer {
   reader?: ReaderFile;
   decide?: RulesDecideView;
   kept?: KeptRule[];
+  /** What the Passage binding answers, as its JSON. */
+  passage?: string;
   refusal?: PreviewRefusal;
 }
 

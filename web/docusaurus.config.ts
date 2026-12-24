@@ -281,19 +281,28 @@ const config: Config = {
           // APIs, not neokapi functionality); provider setup lives in the
           // Use-with-Claude/models docs. The labs overview that mapped the
           // remaining explorers became the learning labs index at /learn,
-          // which lists the explorers at its foot.
+          // which links to the explorers at its foot.
           { from: "/lab/models", to: "/learn" },
           { from: "/labs", to: "/learn" },
-          // The engine explorers are labs now (series 4 of /learn), each with
-          // the same player, poster and chapters as the rest.
-          { from: "/lab", to: "/learn/flow-workspace" },
-          { from: "/lab/segmentation", to: "/learn/segmentation" },
-          { from: "/lab/convert", to: "/learn/conversion" },
-          { from: "/lab/structure", to: "/learn/structure" },
-          { from: "/lab/vision", to: "/learn/vision" },
-          { from: "/lab/media", to: "/learn/media" },
-          { from: "/playground-cli", to: "/learn/free-terminal" },
-          { from: "/kbf-lab", to: "/learn/kbf-anatomy" },
+          // The engine explorers are listed in the engine's documentation.
+          ...[
+            "flow-workspace",
+            "segmentation",
+            "conversion",
+            "structure",
+            "vision",
+            "media",
+            "kbf-anatomy",
+            "free-terminal",
+          ].map((id) => ({ from: `/learn/${id}`, to: `/framework/explorers/${id}` })),
+          { from: "/lab", to: "/framework/explorers/flow-workspace" },
+          { from: "/lab/segmentation", to: "/framework/explorers/segmentation" },
+          { from: "/lab/convert", to: "/framework/explorers/conversion" },
+          { from: "/lab/structure", to: "/framework/explorers/structure" },
+          { from: "/lab/vision", to: "/framework/explorers/vision" },
+          { from: "/lab/media", to: "/framework/explorers/media" },
+          { from: "/playground-cli", to: "/framework/explorers/free-terminal" },
+          { from: "/kbf-lab", to: "/framework/explorers/kbf-anatomy" },
           // The file-format vocabulary rename (.klf → .kbf → .kbf.json, .klz → .kpz):
           // the *format* is a hard rename with no back-compat, but the
           // published doc URLs are indexed, so the old routes redirect. These
@@ -316,7 +325,7 @@ const config: Config = {
           { from: "/reference/kbf/vs-xliff", to: "/reference/serialization/choosing" },
           { from: "/reference/kbf/package", to: "/reference/serialization/project-archive" },
           { from: "/reference/formats/klf", to: "/reference/formats/kbf" },
-          { from: "/klf-lab", to: "/learn/kbf-anatomy" },
+          { from: "/klf-lab", to: "/framework/explorers/kbf-anatomy" },
           { from: "/klf-tests", to: "/reference/serialization/content-bundle" },
           { from: "/kbf-tests", to: "/reference/serialization/content-bundle" },
           // The eval results are for the people who work on kapi and live in
@@ -1072,8 +1081,11 @@ const config: Config = {
     // /commands and /models pages read packages/reference-data/data/<locale>/
     // where a variant exists, English otherwise. See the plugin.
     "./plugins/reference-locale.mjs",
+    // The front page's list of formats and the size of the engine, read when
+    // the site is built. See the plugin.
+    "./plugins/front-page.mjs",
 
-    // One page per learning lab (/learn/<id>), from the curriculum in
+    // One page per learning lab and engine explorer, from the curriculum in
     // @neokapi/kapi-learn. See the plugin.
     "./plugins/learn-routes.ts",
 
@@ -1368,25 +1380,14 @@ const config: Config = {
           label: "Learn",
           position: "left",
           items: [
-            // The learning labs: three series in the sample projects, each lab
-            // a scripted session in the browser engine (/learn, one page per
-            // lab under /learn/<id>). The engine explorers that open one part
-            // of the engine on a file of the reader's own follow; the index
-            // lists them too. Plugins load on demand from the navbar status
-            // widget.
+            // The learning labs: series in the sample projects, each lab a
+            // scripted session in the browser engine (/learn, one page per lab
+            // under /learn/<id>). The engine explorers are in the Framework
+            // menu, beside the engine's documentation.
             { label: "Learn kapi", to: "/learn" },
             { label: "Start here: your writing", to: "/learn/northsea-project" },
             { label: "Add languages", to: "/learn/compass-axis" },
             { label: "The content engine", to: "/learn/mart-formats" },
-            { type: "html", value: '<hr class="dropdown-separator">' },
-            { label: "Flow workspace", to: "/learn/flow-workspace" },
-            { label: "Segmentation", to: "/learn/segmentation" },
-            { label: "File conversion", to: "/learn/conversion" },
-            { label: "Structure and layout", to: "/learn/structure" },
-            { label: "Vision", to: "/learn/vision" },
-            { label: "Audio and video", to: "/learn/media" },
-            { label: "Bundle anatomy", to: "/learn/kbf-anatomy" },
-            { label: "Free terminal", to: "/learn/free-terminal" },
           ],
         },
         {
@@ -1439,15 +1440,17 @@ const config: Config = {
           position: "left",
           items: [
             { label: "Overview", to: "/framework/architecture" },
+            { label: "Engine explorers", to: "/framework/explorers" },
             { label: "Extending the framework", to: "/contribute/tool-authoring" },
             { label: "Architecture decisions", to: "/contribute/architecture/index" },
             { label: "Implementation notes", to: "/contribute/implementation/index" },
           ],
         },
         {
-          // Neokapi WebAssembly Lab status widget — engine + plugin state for
-          // this browser tab, with explicit per-plugin Download (custom type
-          // registered in src/theme/NavbarItem/ComponentTypes.tsx).
+          // What kapi has running in this browser tab: its state, where files
+          // are kept, and the plugins. Renders nothing until something has
+          // started (custom type registered in
+          // src/theme/NavbarItem/ComponentTypes.tsx).
           type: "custom-kapiStatus",
           position: "right",
         },

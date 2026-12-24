@@ -105,10 +105,10 @@ func TestRoleGrants_StayWithinTheCallersPermissions(t *testing.T) {
 		require.NoError(t, err)
 		rec := pw.do(t, http.MethodPost, roles, token, `{"name":"by-token","permissions":["manage_project"]}`)
 		assert.Equal(t, http.StatusForbidden, rec.Code)
-		assert.JSONEq(t, `{"error":"insufficient workspace permissions"}`, rec.Body.String())
+		assert.JSONEq(t, workspaceRefused, rec.Body.String())
 		rec = pw.do(t, http.MethodPut, memberOverride, token, `{"permissions":["manage_project"]}`)
 		assert.Equal(t, http.StatusForbidden, rec.Code)
-		assert.JSONEq(t, `{"error":"insufficient workspace permissions"}`, rec.Body.String())
+		assert.JSONEq(t, workspaceRefused, rec.Body.String())
 		templates, err := pw.srv.AuthStore.ListRoleTemplates(ctx, pw.wsID)
 		require.NoError(t, err)
 		for _, rt := range templates {

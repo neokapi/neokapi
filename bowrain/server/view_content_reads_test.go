@@ -19,7 +19,9 @@ import (
 
 // Every route that returns a block's text, its translations, or a diff of
 // them asks for view_content. A member who holds every other permission and
-// has view_content denied reads none of it.
+// has view_content denied reads none of it: a route about one thing refuses
+// them, and the list of jobs, which holds the projects a caller may view, is
+// empty.
 func TestContentReads_TakeViewContent(t *testing.T) {
 	env := newConnectorEnv(t)
 	srv, ctx := env.srv, t.Context()
@@ -79,6 +81,9 @@ func TestContentReads_TakeViewContent(t *testing.T) {
 	for _, r := range reads {
 		rec := send(r.method, r.path, r.body)
 		assert.NotEqual(t, http.StatusForbidden, rec.Code, "%s %s is open to the owner: %s", r.method, r.path, rec.Body.String())
+		if r.path == "/jobs" {
+			assert.Contains(t, rec.Body.String(), job, "the owner's list holds the job")
+		}
 	}
 
 	require.NoError(t, srv.AuthStore.CreateDenyRule(ctx, &platauth.DenyRule{
@@ -87,7 +92,15 @@ func TestContentReads_TakeViewContent(t *testing.T) {
 	}))
 	for _, r := range reads {
 		rec := send(r.method, r.path, r.body)
-		assert.Equal(t, http.StatusForbidden, rec.Code, "%s %s: %s", r.method, r.path, rec.Body.String())
+		want := http.StatusForbidden
+		switch r.path {
+		case "/jobs/" + job: // named by its own id, so it does not exist for them
+			want = http.StatusNotFound
+		case "/jobs":
+			want = http.StatusOK
+			assert.JSONEq(t, `[]`, rec.Body.String(), "no job of a project they may not view")
+		}
+		assert.Equal(t, want, rec.Code, "%s %s: %s", r.method, r.path, rec.Body.String())
 		assert.NotContains(t, rec.Body.String(), "Hallo", "%s %s", r.method, r.path)
 	}
 }

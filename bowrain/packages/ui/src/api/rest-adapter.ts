@@ -6,11 +6,13 @@ import {
   normalizeFeedEntry,
 } from "@neokapi/bowrain-client";
 import { CHANGE_RESULT_SCHEMA_ID } from "@neokapi/contract-types";
+import type { Passage, PassageRequest } from "@neokapi/contract-types";
 import type { ComponentSchema } from "@neokapi/ui-primitives";
 import type {
   KeptRule,
   OverviewSummary,
   ReaderFile,
+  RuleConsequence,
   RuleDecideResult,
   RulesDecideView,
   ScreenMember,
@@ -1227,14 +1229,17 @@ export class RestApiAdapter implements ApiAdapter {
 
   // ── Collections ─────────────────────────────────────────────────────────
 
+  /** A project's collections, which the server addresses by stream. */
+  private collectionsEp(ws: string, projectId: string, stream?: string): string {
+    return `${this.projectEp(ws, projectId)}/collections/${this.ref(stream)}`;
+  }
+
   async listCollections(
     workspaceSlug: string,
     projectId: string,
     stream?: string,
   ): Promise<CollectionInfo[]> {
-    return this.fetchJSON(
-      `${this.projectEp(workspaceSlug, projectId)}/collections/${this.ref(stream)}`,
-    );
+    return this.fetchJSON(this.collectionsEp(workspaceSlug, projectId, stream));
   }
 
   async createCollection(
@@ -1242,7 +1247,7 @@ export class RestApiAdapter implements ApiAdapter {
     projectId: string,
     req: CreateCollectionRequest,
   ): Promise<CollectionInfo> {
-    return this.fetchJSON(`${this.projectEp(workspaceSlug, projectId)}/collections`, {
+    return this.fetchJSON(this.collectionsEp(workspaceSlug, projectId), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(req),
@@ -1255,7 +1260,7 @@ export class RestApiAdapter implements ApiAdapter {
     collectionId: string,
   ): Promise<CollectionInfo> {
     return this.fetchJSON(
-      `${this.projectEp(workspaceSlug, projectId)}/collections/${collectionId}`,
+      `${this.collectionsEp(workspaceSlug, projectId)}/${encodeURIComponent(collectionId)}`,
     );
   }
 
@@ -1266,7 +1271,7 @@ export class RestApiAdapter implements ApiAdapter {
     req: Partial<CreateCollectionRequest>,
   ): Promise<CollectionInfo> {
     return this.fetchJSON(
-      `${this.projectEp(workspaceSlug, projectId)}/collections/${collectionId}`,
+      `${this.collectionsEp(workspaceSlug, projectId)}/${encodeURIComponent(collectionId)}`,
       {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
@@ -1281,7 +1286,7 @@ export class RestApiAdapter implements ApiAdapter {
     collectionId: string,
   ): Promise<void> {
     await this.fetchJSON(
-      `${this.projectEp(workspaceSlug, projectId)}/collections/${collectionId}`,
+      `${this.collectionsEp(workspaceSlug, projectId)}/${encodeURIComponent(collectionId)}`,
       { method: "DELETE" },
     );
   }
@@ -1467,8 +1472,7 @@ export class RestApiAdapter implements ApiAdapter {
     for (const file of files) {
       formData.append("files", file);
     }
-    // Server route (Bowrain AD-011): /:ws/:id/collections/:ref/:cid/items
-    const url = `${this.projectEp(workspaceSlug, projectId)}/collections/${this.ref(stream)}/${encodeURIComponent(collectionId)}/items`;
+    const url = `${this.collectionsEp(workspaceSlug, projectId, stream)}/${encodeURIComponent(collectionId)}/items`;
     const resp = await this.fetchImpl(`${this.baseUrl}${url}`, {
       method: "POST",
       headers: this.uploadHeaders(),
@@ -1962,12 +1966,23 @@ export class RestApiAdapter implements ApiAdapter {
     id: string,
     form: string,
     stream?: string,
-  ): Promise<string> {
-    const q = new URLSearchParams({ id, form });
-    const res = await this.fetchJSON<{ consequence: string }>(
-      `${this.projectEp(workspaceSlug, projectId)}/rules/${this.ref(stream)}/decide/consequence?${q.toString()}`,
+  ): Promise<RuleConsequence> {
+    return this.fetchJSON(
+      `${this.projectEp(workspaceSlug, projectId)}/rules/${this.ref(stream)}/decide/consequence`,
+      { method: "POST", body: JSON.stringify({ id, form }) },
     );
-    return res.consequence;
+  }
+
+  async readPassage(
+    workspaceSlug: string,
+    projectId: string,
+    request: PassageRequest,
+    stream?: string,
+  ): Promise<Passage> {
+    return this.fetchJSON(
+      `/api/v1/${workspaceSlug}/projects/${encodeURIComponent(projectId)}/streams/${this.ref(stream)}/passages/read`,
+      { method: "POST", body: JSON.stringify(request) },
+    );
   }
 
   async decideRule(
@@ -2237,11 +2252,10 @@ export class RestApiAdapter implements ApiAdapter {
     workspaceSlug: string,
     projectId: string,
     fileName: string,
-    targetLocale: string,
     stream?: string,
   ): Promise<string> {
     return this.fetchText(
-      `${this.projectEp(workspaceSlug, projectId)}/preview/${this.ref(stream)}?item=${encodeURIComponent(fileName)}&locale=${targetLocale}`,
+      `${this.projectEp(workspaceSlug, projectId)}/preview/${this.ref(stream)}?item=${encodeURIComponent(fileName)}`,
     );
   }
 
@@ -2685,13 +2699,13 @@ export class RestApiAdapter implements ApiAdapter {
 
   async markNotificationRead(workspaceSlug: string, id: string): Promise<void> {
     await this.fetchJSON(`/api/v1/${workspaceSlug}/notifications/${id}/read`, {
-      method: "PUT",
+      method: "POST",
     });
   }
 
   async markAllNotificationsRead(workspaceSlug: string): Promise<void> {
     await this.fetchJSON(`/api/v1/${workspaceSlug}/notifications/read-all`, {
-      method: "PUT",
+      method: "POST",
     });
   }
 

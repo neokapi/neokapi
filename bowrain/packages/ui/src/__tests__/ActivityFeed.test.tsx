@@ -24,7 +24,7 @@ function makeActivity(overrides: Partial<ActivityInfo> = {}): ActivityInfo {
 describe("ActivityFeed", () => {
   it("renders empty state when no activities", () => {
     render(<ActivityFeed activities={[]} />);
-    expect(screen.getByText("No activities yet")).toBeInTheDocument();
+    expect(screen.getByText("No activity in the projects you can view")).toBeInTheDocument();
   });
 
   it("renders a skeleton when loading with no activities", () => {

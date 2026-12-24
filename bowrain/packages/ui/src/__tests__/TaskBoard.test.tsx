@@ -27,7 +27,7 @@ function makeTask(overrides: Partial<TaskInfo> = {}): TaskInfo {
 describe("TaskBoard", () => {
   it("renders empty state when no tasks", () => {
     render(<TaskBoard tasks={[]} />);
-    expect(screen.getByText("No tasks yet")).toBeInTheDocument();
+    expect(screen.getByText("No tasks in the projects you can view")).toBeInTheDocument();
   });
 
   it("renders a skeleton when loading with no tasks", () => {

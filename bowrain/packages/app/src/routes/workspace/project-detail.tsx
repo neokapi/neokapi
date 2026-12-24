@@ -12,7 +12,6 @@ import {
   StreamCreateDialog,
   StreamEditDialog,
   StreamMergeDialog,
-  ProjectFormDialog,
   StreamDiffView,
   CreateCollectionDialog,
   Dialog,
@@ -21,7 +20,6 @@ import {
   DialogTitle,
   useStreamActions,
   ConfirmDialog,
-  ProjectMemberManager,
   X,
   PageContainer,
 } from "@neokapi/ui";
@@ -40,6 +38,7 @@ import {
 } from "../../queries";
 import { usePlatform } from "../../platform";
 import type { WorkspaceRouteContext } from "..";
+import { useProjectScope } from "../project-scope";
 
 /**
  * The project's source content: the collections it is organised into, the items
@@ -49,7 +48,8 @@ import type { WorkspaceRouteContext } from "..";
  */
 export function ProjectDetailRoute() {
   const navigate = useNavigate();
-  const { workspace, projectId } = useParams({ strict: false });
+  const { workspace } = useParams({ strict: false });
+  const { projectId } = useProjectScope();
   const adapter = useApi();
   const platform = usePlatform();
   const queryClient = useQueryClient();
@@ -65,12 +65,12 @@ export function ProjectDetailRoute() {
   // params rather than component state, so the reading survives a reload, can
   // be linked to, and Back returns to the one before. Each setter carries the
   // other parameter forward — closing a preview must not also throw the reader
-  // back to the first collection.
+  // back to every item.
   const search = useSearch({ strict: false }) as { preview?: string; collection?: string };
   const setSourceSearch = (next: { preview?: string; collection?: string }) =>
     void navigate({
-      to: "/$workspace/p/$projectId/s/$stream/source",
-      params: { workspace: workspace ?? ws, projectId: project.id, stream: activeStream },
+      to: "/$workspace/content",
+      params: { workspace: workspace ?? ws },
       search: (prev: Record<string, unknown>) => ({ ...prev, ...next }),
     });
   const setPreview = (itemName: string | undefined) => setSourceSearch({ preview: itemName });
@@ -146,31 +146,6 @@ export function ProjectDetailRoute() {
       }),
     [ws, adapter, project.id, activeStream, invalidateProject, runAction],
   );
-
-  // ── Project actions ────────────────────────────────────────────────
-
-  const [showEditProject, setShowEditProject] = useState(false);
-  const [showMembers, setShowMembers] = useState(false);
-
-  const handleEditProjectSubmit = useCallback(
-    async (data: { name: string; default_source_language: string; target_languages: string[] }) => {
-      await adapter.updateProject(ws, project.id, {
-        name: data.name,
-        target_languages: data.target_languages,
-      });
-      setShowEditProject(false);
-      invalidateProject();
-    },
-    [ws, adapter, project.id, invalidateProject],
-  );
-
-  const [showArchiveProject, setShowArchiveProject] = useState(false);
-  const confirmArchiveProject = useCallback(async () => {
-    await adapter.deleteProject(ws, project.id);
-    setShowArchiveProject(false);
-    void queryClient.invalidateQueries({ queryKey: ["projects", ws] });
-    void navigate({ to: "/$workspace", params: { workspace: workspace ?? ws } });
-  }, [ws, adapter, project.id, queryClient, navigate, workspace]);
 
   // ── Collection handlers ──────────────────────────────────────────────
 
@@ -440,7 +415,6 @@ export function ProjectDetailRoute() {
       )}
       <ProjectView
         project={project}
-        onBack={() => navigate({ to: "/$workspace", params: { workspace: workspace ?? ws } })}
         onOpenFile={openItemIn("/$workspace/p/$projectId/s/$stream/translate/$")}
         // A row reads the file; the editors are entered from the preview's own
         // actions. Which file is open lives in the URL, so the reading
@@ -457,26 +431,10 @@ export function ProjectDetailRoute() {
         }}
         collection={{
           id: search.collection ?? null,
-          onSelect: (id) => setSourceSearch({ collection: id }),
+          onSelect: (id) => setSourceSearch({ collection: id ?? undefined }),
         }}
         onUploadFiles={handleUploadFiles}
         onRemoveFile={handleRemoveFile}
-        onOpenOverview={() =>
-          navigate({
-            to: "/$workspace/p/$projectId/s/$stream",
-            params: {
-              workspace: workspace ?? ws,
-              projectId: project.id,
-              stream: activeStream || "main",
-            },
-          })
-        }
-        onOpenMemory={() =>
-          navigate({ to: "/$workspace/memory", params: { workspace: workspace ?? ws } })
-        }
-        onOpenTerms={() =>
-          navigate({ to: "/$workspace/terms", params: { workspace: workspace ?? ws } })
-        }
         // The "Open in Bowrain Desktop" banner is a web-only upsell — never show
         // it inside the desktop app itself (window.location.origin there is the
         // webview asset host, not the server).
@@ -484,20 +442,6 @@ export function ProjectDetailRoute() {
           platform.kind === "web" && ws
             ? { serverURL: window.location.origin, workspaceSlug: ws }
             : undefined
-        }
-        // Project actions
-        onManageMembers={() => setShowMembers(true)}
-        onEditProject={() => setShowEditProject(true)}
-        onArchiveProject={() => setShowArchiveProject(true)}
-        onOpenSettings={() =>
-          navigate({
-            to: "/$workspace/p/$projectId/s/$stream/settings",
-            params: {
-              workspace: workspace ?? ws,
-              projectId: project.id,
-              stream: activeStream,
-            },
-          })
         }
         // Collection callbacks
         onCreateCollection={() => {
@@ -508,29 +452,6 @@ export function ProjectDetailRoute() {
         onDeleteCollection={setDeleteCollectionId}
         onUploadToCollection={handleUploadToCollection}
       />
-
-      {/* Edit Project Dialog */}
-      <ProjectFormDialog
-        open={showEditProject}
-        onOpenChange={setShowEditProject}
-        editProject={project}
-        workspaceLanguages={activeWorkspace.languages}
-        onSubmit={handleEditProjectSubmit}
-      />
-
-      {/* Project Members Dialog */}
-      <Dialog open={showMembers} onOpenChange={setShowMembers}>
-        <DialogContent className="sm:max-w-[640px]">
-          <DialogHeader>
-            <DialogTitle>Project Members</DialogTitle>
-          </DialogHeader>
-          <ProjectMemberManager
-            workspace={activeWorkspace}
-            projectId={project.id}
-            projectLanguages={project.target_languages}
-          />
-        </DialogContent>
-      </Dialog>
 
       {/* Create / Edit Collection Dialog */}
       <CreateCollectionDialog
@@ -588,17 +509,6 @@ export function ProjectDetailRoute() {
           {diffResult && <StreamDiffView diff={diffResult} />}
         </DialogContent>
       </Dialog>
-
-      {/* Archive project confirmation */}
-      <ConfirmDialog
-        open={showArchiveProject}
-        onOpenChange={setShowArchiveProject}
-        title="Archive project"
-        description="This project will be moved to the Recycle Bin. You can restore it at any time."
-        confirmLabel="Archive"
-        variant="destructive"
-        onConfirm={confirmArchiveProject}
-      />
 
       {/* Delete collection confirmation */}
       <ConfirmDialog

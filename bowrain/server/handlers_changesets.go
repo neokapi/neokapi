@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -16,6 +17,8 @@ import (
 	"github.com/neokapi/neokapi/bowrain/admission"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
+	"github.com/neokapi/neokapi/bowrain/termscope"
+	"github.com/neokapi/neokapi/terms/termtypes"
 )
 
 // registerChangesetRoutes registers the change-set half of the brand
@@ -120,6 +123,68 @@ type ChangeSetDetailResponse struct {
 	// reviewer joins. What was actually admitted, and under which rule, is on
 	// each review's basis.
 	SoloReview bool `json:"solo_review"`
+	// ConceptNames is a term of each concept the ops act on, by the concept's
+	// id, so that a reader sees a word and no id.
+	ConceptNames map[string]string `json:"concept_names,omitempty"`
+	// Affected are the first texts the change-set changes what the checks say
+	// about, in the projects the caller may view. They are looked up when it is
+	// submitted, so a draft has none.
+	Affected []knowledge.AffectedPlace `json:"affected"`
+}
+
+// maxChangeNames is the most concepts of one change-set that are named.
+const maxChangeNames = 200
+
+// changeConceptNames names the concepts the ops act on. A concept that a
+// concept.create op makes is in that op. One that is gone, or that is limited
+// to projects visible does not report true for, has no name.
+func (s *Server) changeConceptNames(ctx context.Context, wsSlug string, ops []*knowledge.ChangeSetOp, visible func(projectID string) bool) (map[string]string, error) {
+	var ids []string
+	for _, op := range ops {
+		var on struct {
+			ConceptID string                     `json:"concept_id"`
+			Relation  *termtypes.ConceptRelation `json:"relation"`
+			Replaces  *termtypes.ConceptRelation `json:"replaces"`
+			// What a log.release changes. An entry with no text of its own can
+			// be about a concept.
+			Changes []knowledge.LogReleaseChange `json:"changes"`
+		}
+		if json.Unmarshal(op.Payload, &on) != nil {
+			continue
+		}
+		ids = append(ids, on.ConceptID)
+		for _, r := range []*termtypes.ConceptRelation{on.Relation, on.Replaces} {
+			if r != nil {
+				ids = append(ids, r.SourceID, r.TargetID)
+			}
+		}
+		for _, ch := range on.Changes {
+			if ch.Text == "" {
+				ids = append(ids, ch.ID)
+			}
+		}
+	}
+	slices.Sort(ids)
+	ids = slices.DeleteFunc(slices.Compact(ids), func(id string) bool { return id == "" })
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	tb, err := s.wsStores.getTerms(ctx, wsSlug)
+	if err != nil {
+		return nil, err
+	}
+	view := termscope.VisibleStoreView(tb, visible)
+	names := map[string]string{}
+	for _, id := range ids[:min(len(ids), maxChangeNames)] {
+		cp, ok, err := view.GetConcept(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		if ok && len(cp.Terms) > 0 {
+			names[id] = cp.Terms[0].Text
+		}
+	}
+	return names, nil
 }
 
 // ---------------------------------------------------------------------------
@@ -292,13 +357,20 @@ func (s *Server) HandleGetChangeSet(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, err)
 	}
+	visible := s.viewableProjects(c)
+	names, err := s.changeConceptNames(ctx, c.Param("ws"), opPtrs, visible)
+	if err != nil {
+		return serverErr(c, err)
+	}
 	return c.JSON(http.StatusOK, ChangeSetDetailResponse{
-		ChangeSet:  cs,
-		Governed:   governed,
-		Ops:        opPtrs,
-		Reviews:    reviews,
-		Pilots:     pilots,
-		SoloReview: s.soloReviewOverride(ctx, wsID, viewer, cs, changeSetOpValues(opPtrs), also...),
+		ChangeSet:    cs,
+		Governed:     governed,
+		Ops:          opPtrs,
+		Reviews:      reviews,
+		Pilots:       pilots,
+		ConceptNames: names,
+		Affected:     cs.Impact.PlacesIn(visible),
+		SoloReview:   s.soloReviewOverride(ctx, wsID, viewer, cs, changeSetOpValues(opPtrs), also...),
 	})
 }
 
@@ -687,7 +759,7 @@ func (s *Server) HandleMergeChangeSet(c *echo.Context) error {
 	}
 
 	cs.MergedBy = actor
-	res, mergeErr := s.mergeInOne(ctx, c.Param("ws"), wsID, actor, *cs, releases)
+	res, released, mergeErr := s.mergeInOne(ctx, c.Param("ws"), wsID, actor, *cs, releases)
 	if mergeErr != nil && (isOvertaken(mergeErr) || admission.IsNotWaiting(mergeErr)) {
 		return c.JSON(http.StatusConflict, ErrorResponse{
 			Error: "the terms this change-set puts in force changed after it was proposed; the author pushes again to propose what it changes now",
@@ -726,11 +798,19 @@ func (s *Server) HandleMergeChangeSet(c *echo.Context) error {
 			// own check of it.
 			return c.JSON(http.StatusConflict, ErrorResponse{Error: mergeErr.Error()})
 		default:
-			return serverErr(c, mergeErr)
+			// A change is about a project that can be deleted meanwhile.
+			return projectErr(c, mergeErr)
 		}
 	}
 
 	s.publishKnowledgeEvents(c, res.Events)
+	inProject := map[string][]admission.Released{}
+	for i, r := range released {
+		inProject[releases[i].ProjectID] = append(inProject[releases[i].ProjectID], r)
+	}
+	for projectID, all := range inProject {
+		s.emitApprovedContext(c, projectID, "", all...)
+	}
 	s.closeChangeSetReviewTasks(ctx, wsID, cs.ID, actor)
 	return c.JSON(http.StatusOK, res)
 }
@@ -942,7 +1022,7 @@ func (s *Server) HandleStartPilot(c *echo.Context) error {
 	}
 	// A pilot changes which concepts govern the project's stream, so it needs
 	// manage_terms on that project, a project of this workspace.
-	if err := s.requireLandingPermission(c, req.ProjectID, platauth.PermManageTerms); err != nil {
+	if err := s.requireNamedProject(c, req.ProjectID, platauth.PermManageTerms); err != nil {
 		return err
 	}
 	pilot, err := engine.StartPilot(ctx, wsID, s.KnowledgeStore, *cs, req.ProjectID, req.Stream)
@@ -982,7 +1062,7 @@ func (s *Server) HandleStopPilot(c *echo.Context) error {
 	}
 	project := c.Param("project")
 	stream := c.Param("stream")
-	if err := s.requireLandingPermission(c, project, platauth.PermManageTerms); err != nil {
+	if err := s.requireNamedProject(c, project, platauth.PermManageTerms); err != nil {
 		return err
 	}
 	if err := engine.StopPilot(ctx, wsID, s.KnowledgeStore, *cs, project, stream); err != nil {
@@ -1022,7 +1102,7 @@ func (s *Server) HandleTrialFindings(c *echo.Context) error {
 	}
 	// The trial reads the stream's content, so it needs view permission on a
 	// project of this workspace.
-	if err := s.requireLandingPermission(c, c.Param("project"), platauth.PermViewContent); err != nil {
+	if err := s.requireNamedProject(c, c.Param("project"), platauth.PermViewContent); err != nil {
 		return err
 	}
 	opPtrs, err := s.KnowledgeStore.ListOps(ctx, wsID, cs.ID)

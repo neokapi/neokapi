@@ -431,6 +431,26 @@ func (s *EventEmittingStore) ExpirePendingCarries(ctx context.Context, olderThan
 	return c.ExpirePendingCarries(ctx, olderThan, limit)
 }
 
+var _ store.PendingReviewPager = (*EventEmittingStore)(nil)
+
+// CountPendingReviewByLocale forwards the optional PendingReviewPager capability.
+func (s *EventEmittingStore) CountPendingReviewByLocale(ctx context.Context, q store.PendingReviewQuery) (map[string]int, error) {
+	c, err := capability[store.PendingReviewPager](s)
+	if err != nil {
+		return nil, err
+	}
+	return c.CountPendingReviewByLocale(ctx, q)
+}
+
+// PendingReviewAfter forwards the optional PendingReviewPager capability.
+func (s *EventEmittingStore) PendingReviewAfter(ctx context.Context, q store.PendingReviewQuery, after *store.PendingReviewKey, limit int) ([]store.PendingReviewKey, error) {
+	c, err := capability[store.PendingReviewPager](s)
+	if err != nil {
+		return nil, err
+	}
+	return c.PendingReviewAfter(ctx, q, after, limit)
+}
+
 var _ store.ReviewDeckStore = (*EventEmittingStore)(nil)
 
 // UnclassifiedReview forwards the optional ReviewDeckStore capability.
@@ -706,13 +726,13 @@ func (s *EventEmittingStore) GetContextObject(ctx context.Context, projectID str
 	return c.GetContextObject(ctx, projectID, name)
 }
 
-// DigestContextObjects forwards the optional ContextObjectReader capability.
-func (s *EventEmittingStore) DigestContextObjects(ctx context.Context, projectID string, dir string) (map[string]string, error) {
+// ContextObjectVersions forwards the optional ContextObjectReader capability.
+func (s *EventEmittingStore) ContextObjectVersions(ctx context.Context, projectID string, dir string) (map[string]store.ObjectVersion, error) {
 	c, err := capability[store.ContextObjectReader](s)
 	if err != nil {
 		return nil, err
 	}
-	return c.DigestContextObjects(ctx, projectID, dir)
+	return c.ContextObjectVersions(ctx, projectID, dir)
 }
 
 // ContextKey forwards the optional ContextObjectReader capability.

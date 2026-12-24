@@ -11,8 +11,6 @@ import (
 	"sync"
 	"time"
 
-	"gopkg.in/yaml.v3"
-
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/rootpath"
@@ -22,8 +20,8 @@ import (
 // A project's context is shared through the server project its recipe's
 // `server:` block connects to, and stays on this machine when the recipe has
 // none (core/project.ContextBackend). `kapi context sync` merges what other
-// machines pushed and then writes what this one recorded, and every answer
-// that reads the context says how far apart the two were at the last contact.
+// machines pushed and then writes what this one recorded. Every answer that
+// reads the context says how far apart the two were at the last contact.
 
 // RemoteOpener builds the remote for one backend kind. The server backend
 // registers itself this way (host/venue/contextbackend), so this package does
@@ -69,6 +67,14 @@ type ContextBackendInfo struct {
 	Status *workspace.SyncStatus `json:"status,omitempty"`
 
 	spec project.ContextBackend
+}
+
+// travelsWithContent reports whether a push of the project's content carries
+// its context: the context lives on a server, and the project is in a
+// workspace there. A server keeps no context for a project in no workspace,
+// so an unclaimed project pushes its content alone.
+func (b ContextBackendInfo) travelsWithContent() bool {
+	return b.Kind == project.ContextBackendVenue && project.ParseVenueURL(b.Location).Workspace != ""
 }
 
 // FormatText renders the backend for a reader.
@@ -118,22 +124,17 @@ func pushedSplit(total, logged int) string {
 		pluralUnit(total-logged, "store write", "store writes"))
 }
 
-// refuseContextBlock refuses a recipe that still carries a `context:` block.
-// The recipe is read through the folder that holds it, so a recipe that is a
-// link out of its project is refused.
-func refuseContextBlock(recipePath string) error {
+// refuseRetiredKeys refuses a recipe that carries a key recipes no longer have,
+// as loading it does: a `context:` block, or a server block under its earlier
+// key, which read by its present key alone is a project with no server. The
+// recipe is read through the folder that holds it, so a recipe that is a link
+// out of its project is refused.
+func refuseRetiredKeys(recipePath string) error {
 	data, err := rootpath.ReadFile(filepath.Dir(recipePath), recipePath)
 	if err != nil {
 		return err
 	}
-	var head map[string]yaml.Node
-	if err := yaml.Unmarshal(data, &head); err != nil {
-		return fmt.Errorf("%s: %w", recipePath, err)
-	}
-	if _, held := head["context"]; held {
-		return fmt.Errorf("%s: %w", recipePath, project.ErrContextBlock)
-	}
-	return nil
+	return project.CheckRetiredKeys(recipePath, data)
 }
 
 // ContextBackend reports which backend the project's context is shared
@@ -176,7 +177,7 @@ func ResolveContextBackend(recipePath string) (ContextBackendInfo, error) {
 // the server its `server:` block connects to, or on this machine when it has
 // none.
 func resolveBackend(layout project.Layout) (ContextBackendInfo, error) {
-	if err := refuseContextBlock(layout.RecipePath); err != nil {
+	if err := refuseRetiredKeys(layout.RecipePath); err != nil {
 		return ContextBackendInfo{}, err
 	}
 	_, onVenue, err := project.RecipeVenue(layout.RecipePath)
@@ -398,8 +399,8 @@ func (a *App) PushProjectContext(ctx context.Context, projectPath string) (Conte
 // the venue reports the push applied; until then the operations count as
 // unpushed, and the next push stages them again.
 //
-// It returns nil when the recipe keeps its context anywhere but on the venue
-// (`context: {backend: server}`), when the project's store keeps no log, and
+// It returns nil when the recipe connects the project to no server, when the
+// project is in no workspace there, when the project's store keeps no log, and
 // when every operation is already on the venue.
 func (a *App) StageVenueContextPush(ctx context.Context, projectPath string) (*workspace.StagedPush, error) {
 	layout, err := project.LayoutFor(projectPath)
@@ -410,7 +411,7 @@ func (a *App) StageVenueContextPush(ctx context.Context, projectPath string) (*w
 	if err != nil {
 		return nil, err
 	}
-	if info.Kind != project.ContextBackendVenue {
+	if !info.travelsWithContent() {
 		return nil, nil
 	}
 	w, err := a.Projector(ctx, layout.Root)

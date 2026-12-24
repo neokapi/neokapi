@@ -94,6 +94,7 @@ webhook delivery live in `bowrain/event`.
 | `source.approval.lapsed`     | The source of a proposed approval changes before anyone decides it. A write that lapses many sends one event per 200, listed in `proposals` like `source.approval.proposed` |
 | `content.changed`            | A change set is committed to a stream: who sent it, from which surface, and the correlation id of its history rows |
 | `content.access_changed`     | A block moves along the access ladder (open, restricted, published) that controls who may edit it |
+| `context.recorded`           | A push, an answer or a voice edit changes a project's context: one event per write. `counts` holds the number of items by kind and operation, where `propose` is an operation that waits for a decision. An approval lists the user ids of the members who proposed the change in `proposed_by` |
 | `voice.check.started` / `voice.check.completed` | A voice check runs            |
 | `voice.drift` / `voice.corrected` / `voice.profile.updated` | A voice profile drifts, is corrected or is updated |
 | `forge.draft_label.refused` | Someone who may not turn drafting on adds the `bowrain:draft` label to a pull request. Data carries `repo`, `pr`, `pr_url`, `sender` (the GitHub login), `stream` and `workspace_slug`. The project's managers are notified |
@@ -193,6 +194,15 @@ event contains the project in `ProjectID` and this data:
 A failure notification has the group key
 `quality-gate:<project>:<stream>:<gate>:<locale>` (`event.QualityGateGroupKey`),
 and the pass for the same gate marks it read. The events block no operation.
+
+## Notification links {#notification-links}
+
+Every notification stores the address of the page it is about in `link_url`: a
+path of the web app, or the full address of another site such as a pull
+request. The web app opens the path, and an email puts `BOWRAIN_APP_PUBLIC_URL`
+in front of it. On a server without that setting, the email has no button.
+`bowrain/applink` builds the paths, one function for each page, and its test
+compares them with the web app's routes.
 
 ## Webhooks {#webhooks}
 

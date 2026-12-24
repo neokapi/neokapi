@@ -1,6 +1,8 @@
 package server
 
 import (
+	"cmp"
+	"context"
 	"encoding/json"
 	"net/http"
 	"regexp"
@@ -19,11 +21,17 @@ import (
 // one with unannotate by its id, through the stream's changes route. The
 // server stamps who wrote it and when as it lands.
 type BlockNoteResponse struct {
-	ID        string `json:"id"`
-	BlockID   string `json:"blockId"`
+	ID      string `json:"id"`
+	BlockID string `json:"blockId"`
+	// Author is the writer's name, as their account gives it. It is empty for
+	// someone who has left the workspace.
 	Author    string `json:"author"`
 	Text      string `json:"text"`
 	CreatedAt string `json:"createdAt"`
+
+	// authorID is the account that wrote the note, and empty for one kept in a
+	// file.
+	authorID string
 }
 
 // HandleListBlockNotes returns a block's notes, oldest first.
@@ -40,10 +48,32 @@ func (s *Server) HandleListBlockNotes(c *echo.Context) error {
 	if err != nil {
 		return notFoundOr(c, err, "block")
 	}
-	return c.JSON(http.StatusOK, blockNotes(sb.Block))
+	wsID, _ := c.Get("workspace_id").(string)
+	return c.JSON(http.StatusOK, (&actorNames{s: s, workspaceID: wsID}).notes(c.Request().Context(), sb.Block))
 }
 
-// blockNotes reads the note annotations on b's own edition, oldest first.
+// notes are the notes of b with each writer named.
+func (n *actorNames) notes(ctx context.Context, b *model.Block) []BlockNoteResponse {
+	out := blockNotes(b)
+	for i := range out {
+		out[i].Author = n.ofNote(ctx, out[i])
+	}
+	return out
+}
+
+// ofNote is who wrote a note. A note kept in a file belongs to no account and
+// names its writer as the file does, and so does every note on a server
+// without accounts. Any other is named by its account: the name stored with it
+// can be an email address.
+func (n *actorNames) ofNote(ctx context.Context, note BlockNoteResponse) string {
+	if (note.authorID == "" || n.s.AuthStore == nil) && !strings.Contains(note.Author, "@") {
+		return note.Author
+	}
+	return n.of(ctx, cmp.Or(note.authorID, note.Author))
+}
+
+// blockNotes reads the note annotations on b's own edition, oldest first, with
+// the names stored in them.
 func blockNotes(b *model.Block) []BlockNoteResponse {
 	out := []BlockNoteResponse{}
 	if b == nil {
@@ -58,6 +88,7 @@ func blockNotes(b *model.Block) []BlockNoteResponse {
 			ID:        span.ID,
 			BlockID:   b.ID,
 			Author:    span.Props[notePropAuthor],
+			authorID:  span.Props[notePropAuthorID],
 			Text:      noteText(span.Value),
 			CreatedAt: span.Props[notePropCreated],
 		})
@@ -100,19 +131,21 @@ func noteText(v model.Payload) string {
 	return ""
 }
 
-// parseMentions extracts @username mentions from text.
+// mentionPattern matches a mention: an @ that starts a word, and the email
+// address of the person's account.
+var mentionPattern = regexp.MustCompile(`(?:^|[^\w@.+-])@([\w.%+-]+@[\w-]+(?:\.[\w-]+)+)`)
+
+// parseMentions reads the email addresses a note mentions people by, each once
+// and in the order they appear. An address with no @ in front of it is part of
+// the text and mentions nobody.
 func parseMentions(text string) []string {
-	re := regexp.MustCompile(`@(\w+)`)
-	matches := re.FindAllStringSubmatch(text, -1)
-	seen := make(map[string]bool)
-	var usernames []string
-	for _, m := range matches {
-		if len(m) > 1 && !seen[m[1]] {
-			seen[m[1]] = true
-			usernames = append(usernames, m[1])
+	var emails []string
+	for _, m := range mentionPattern.FindAllStringSubmatch(text, -1) {
+		if email := strings.ToLower(m[1]); !slices.Contains(emails, email) {
+			emails = append(emails, email)
 		}
 	}
-	return usernames
+	return emails
 }
 
 // extractAuthor pulls the user name from the auth context if available.

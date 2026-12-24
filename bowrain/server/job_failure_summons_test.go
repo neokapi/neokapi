@@ -145,7 +145,7 @@ func TestJobFailureSummonsTheInitiator(t *testing.T) {
 	// waiting on the work reads what it means for them.
 	assert.Contains(t, told[0].Body, resilience.ReasonAIRejected)
 	assert.NotContains(t, told[0].Body, "maximum context length")
-	assert.Equal(t, "/acme/p/proj-1/s/main/runs", told[0].LinkURL)
+	assert.Equal(t, "/acme/runs?project=proj-1", told[0].LinkURL)
 
 	assert.Empty(t, notificationsFor(t, h, "owner"), "the owners are the fallback, not an addition")
 
@@ -155,7 +155,7 @@ func TestJobFailureSummonsTheInitiator(t *testing.T) {
 	msg := h.sends.messages()[0]
 	assert.Equal(t, "t@acme.test", msg.to)
 	assert.Contains(t, msg.subject, "translation job did not finish")
-	assert.Contains(t, msg.body, "https://app.example.test/acme/p/proj-1/s/main/runs")
+	assert.Contains(t, msg.body, "https://app.example.test/acme/runs?project=proj-1")
 	assert.Contains(t, msg.body, resilience.ReasonAIRejected)
 	assert.NotContains(t, msg.body, "maximum context length")
 }

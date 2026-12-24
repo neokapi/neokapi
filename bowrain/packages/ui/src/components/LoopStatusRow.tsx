@@ -273,7 +273,7 @@ export function LoopStatusRow({
       <StatusCard
         label="Awaiting review"
         icon={<Eye />}
-        footer={onOpenReview ? "Open review inbox" : "Open tasks"}
+        footer={onOpenReview ? "Open Review" : "Open tasks"}
         onOpen={onOpenReview ?? onOpenTasks}
         testId="loop-card-review"
       >

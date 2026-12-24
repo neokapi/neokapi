@@ -295,6 +295,7 @@ func runGateCase(t *testing.T, caseDir string, outcome func(name, surface string
 	home := filepath.Join(base, "home")
 	run.env = append(append([]string{}, isoEnv...),
 		"KAPI_CONFIG_DIR="+filepath.Join(home, "config"),
+		"KAPI_SERVER_CONFIG_DIR="+filepath.Join(home, "config", "kapi-server"),
 		"KAPI_DATA_DIR="+filepath.Join(home, "data", "kapi"),
 		"XDG_DATA_HOME="+filepath.Join(home, "data"),
 		"XDG_CACHE_HOME="+filepath.Join(home, "cache"),

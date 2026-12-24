@@ -160,7 +160,7 @@ export function TaskBoard({
   if (tasks.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center py-8 gap-2">
-        <p className="text-sm text-muted-foreground">No tasks yet</p>
+        <p className="text-sm text-muted-foreground">No tasks in the projects you can view</p>
       </div>
     );
   }

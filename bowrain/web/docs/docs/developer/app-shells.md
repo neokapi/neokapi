@@ -14,8 +14,8 @@ API transport and host adapter, and adds the screens its host needs.
 
 | Package | Path | Contains |
 | --- | --- | --- |
-| `@neokapi/ui` | `bowrain/packages/ui` | The surfaces: the app shell (workspace rail, sidebar, top bar), the project dashboard and project view, the editor, the review surfaces, the context hub and explorer, the content memory and terms explorers, automations, connectors, streams, members and settings panels, and the `RestApiAdapter`. |
-| `@neokapi/bowrain-app` | `bowrain/packages/app` | `BowrainApp` and the router: the workspace, project, context, review, run and settings routes, the flows editor under a project's automations, the account pages (login, join, claim, welcome, device verification, email confirmation) and the pricing page. |
+| `@neokapi/ui` | `bowrain/packages/ui` | The surfaces: the app shell (the places, their tabs, the project picker and the top bar), the project dashboard and project view, the editor, the review surfaces, the context hub and explorer, the content memory and terms explorers, automations, connectors, streams, members and settings panels, and the `RestApiAdapter`. |
+| `@neokapi/bowrain-app` | `bowrain/packages/app` | `BowrainApp` and the router: the routes of the four places and Settings, the flows editor under a project's automations, the account pages (login, join, claim, welcome, device verification, email confirmation) and the pricing page. |
 
 A shell gives `BowrainApp` two things: an `ApiAdapter`, which sends every
 request to the server, and a `PlatformAdapter`
@@ -31,6 +31,10 @@ The web shell is `bowrain/apps/web`. It mounts the shared app over the
 - Sign-in through the server's identity provider. An expired session redirects
   to `/api/v1/auth/login`, except on the join, claim, device and GitHub setup
   pages, which handle the round-trip themselves.
+- Links to a place in a document. The words such a link names are content, so
+  the page takes them out of its address before it starts error reporting or
+  analytics, and keeps them in the tab across sign-in
+  (`bowrain/packages/app/src/passage-link.ts`).
 - The account pages and the pricing page, reached by their URLs.
 - Live updates over a same-origin event stream.
 - The **Open in Bowrain Desktop** banner on a project, which hands the project

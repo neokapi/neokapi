@@ -23,7 +23,7 @@ one project.
 For a static-token setup, create the connector through the workspace
 connectors API (**manage connectors** permission), because the web app's
 add-connector dialog leaves it out. With the server's GitHub App installed,
-you bind repositories from a project's Connectors page (below).
+you bind repositories to a project in **Settings**, under **Connections** (below).
 
 :::
 
@@ -36,7 +36,7 @@ filename stem equal to the source language becomes the target language
 suffixed to the stem.
 
 When a run leaves work waiting for review, the pull/merge request description
-states that. Approvals made in the project's [review session](/server/review)
+states that. Approvals made in the project's [review](/server/review)
 are included in a later delivery.
 
 ## Setup with a token {#setup-with-a-token}
@@ -48,8 +48,8 @@ curl -X POST "$SERVER/api/v1/$WORKSPACE/connectors" \
   -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{
     "type": "forge",
-    "name": "website",
     "config": {
+      "name": "website",
       "repo": "https://github.com/acme/website.git",
       "branch": "main",
       "project_id": "<project-id>",
@@ -84,8 +84,8 @@ installation. A connector in app mode sets `auth` to `app`:
 ```json
 {
   "type": "forge",
-  "name": "website",
   "config": {
+    "name": "website",
     "repo": "https://github.com/acme/website.git",
     "branch": "main",
     "project_id": "<project-id>",
@@ -108,11 +108,15 @@ project, with no curl and no tokens.
 A visitor who arrives at the setup page without a Bowrain account signs in or
 creates one, and the installation is kept through login. They get a workspace
 if they have none, and can create a project from the repository on the same
-page. A project's Connectors page ("GitHub") offers the same binding, and the
+page. **Connections**, in **Settings**, offers the same binding under "GitHub", and the
 workspace connectors API covers automation.
 
 Static tokens keep working alongside app mode. GitLab always uses a project
 access token.
+
+The App feeds one project from a repository. To move a repository to another
+project, remove its connector first. Running the setup again for the same
+project keeps the connector and imports the repository again.
 
 See [The GitHub App](/connect/github-app) for the steps in the browser.
 

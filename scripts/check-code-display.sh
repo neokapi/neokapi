@@ -22,7 +22,6 @@ allow=(
   'packages/kapi-lab/src/KbfExplorer.tsx'
   'packages/ui/src/components/editor/codedText.ts'
   'packages/ui/src/components/editor/runsCodedBridge.ts'
-  'packages/ui/src/components/editor/pluralCellPreview.ts'
   'packages/ui/src/components/editor/codeLabels.ts'
   'packages/ui/src/components/editor/editText.ts'
   'packages/ui/src/components/editor/tagSemantics.ts'

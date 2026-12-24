@@ -39,11 +39,10 @@ func refuseRead(c *echo.Context, ce *change.Error) error {
 	return c.JSON(ce.Code.HTTPStatus(), changeReadRefusal{Error: ce.Message, Code: string(ce.Code), Refusal: ce})
 }
 
-// readService resolves the project and stream a protocol read addresses and
-// returns the change service over the stream, after the caller's permission to
-// view the project's content is checked. It answers the request itself when it
-// cannot, and then returns nil.
-func (s *Server) readService(c *echo.Context) (*change.Service, error) {
+// readProject resolves the project a protocol read addresses, after the
+// caller's permission to view its content is checked. It answers the request
+// itself when it cannot, and then returns nil.
+func (s *Server) readProject(c *echo.Context) (*store.Project, error) {
 	if s.ContentStore == nil {
 		return nil, refuseRead(c, &change.Error{Code: change.CodeUnreachable, Message: "the content store is not configured"})
 	}
@@ -53,6 +52,17 @@ func (s *Server) readService(c *echo.Context) (*change.Service, error) {
 	proj, err := s.ContentStore.GetProject(c.Request().Context(), projectParam(c))
 	if err != nil || proj == nil {
 		return nil, refuseRead(c, &change.Error{Code: change.CodeNotFound, Message: "project not found"})
+	}
+	return proj, nil
+}
+
+// readService is the change service over the stream a protocol read addresses
+// (readProject). It answers the request itself when it cannot resolve one, and
+// then returns nil.
+func (s *Server) readService(c *echo.Context) (*change.Service, error) {
+	proj, err := s.readProject(c)
+	if proj == nil {
+		return nil, err
 	}
 	return s.streamReadService(proj, unescapeParam(c.Param("stream"))), nil
 }

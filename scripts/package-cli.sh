@@ -12,9 +12,9 @@
 # Archive shapes (must stay stable — referenced by formulae/registry/docs).
 # Names mirror the Homebrew naming: the CLI toolchain is the kapi-cli / kapi-*
 # family, the desktop app is plain "kapi" (see release.yml).
-#   kapi-cli_<ver>_<os>_<arch>.tar.gz        -> kapi, LICENSE      (linux/darwin)
-#   kapi-bowrain_<ver>_<os>_<arch>.tar.gz    -> bowrain/{kapi-bowrain,manifest.json,LICENSE}
-#   kapi-bowrain_<ver>_windows_amd64.zip     -> bowrain/{kapi-bowrain.exe,manifest.json,LICENSE}
+#   kapi-cli_<ver>_<os>_<arch>.tar.gz        -> kapi, LICENSE, NOTICE      (linux/darwin)
+#   kapi-bowrain_<ver>_<os>_<arch>.tar.gz    -> bowrain/{kapi-bowrain,manifest.json,LICENSE,NOTICE}
+#   kapi-bowrain_<ver>_windows_amd64.zip     -> bowrain/{kapi-bowrain.exe,manifest.json,LICENSE,NOTICE}
 #
 # Every archive carries the license text of the work inside it. Both licenses
 # this repository uses require it — Apache-2.0 §4(a) ("You must give any other
@@ -23,6 +23,8 @@
 # Program") — and the SPDX string in a manifest or a formula is a label, not the
 # grant. `scripts/check-archive-licenses.sh` packages a dummy tree and asserts
 # it, so an archive family added without license text fails rather than ships.
+# NOTICE is the notice of the third-party source this repository holds a copy
+# of, which both binaries are built from (see THIRD_PARTY_NOTICES.md).
 #
 # The plugin manifest inside the archive is stamped with the release version.
 # The committed manifest carries a dev default — the same one the linker
@@ -124,7 +126,8 @@ kapi_license="$repo_root/LICENSE"
 # check-module-boundaries` asserts that linkage, so if this ever becomes the
 # wrong text the build says so before a release does.
 plugin_license="$repo_root/bowrain/plugin/LICENSE"
-for f in "$kapi_license" "$plugin_license"; do
+third_party_notice="$repo_root/core/formats/markdown/internal/gfm/NOTICE"
+for f in "$kapi_license" "$plugin_license" "$third_party_notice"; do
   [ -f "$f" ] || { echo "package-cli.sh: missing $f" >&2; exit 1; }
 done
 
@@ -153,7 +156,8 @@ for d in "$bins_dir"/cli-bins-*; do
     cp "$d/kapi" "$stage/kapi"
     chmod +x "$stage/kapi"
     cp "$kapi_license" "$stage/LICENSE"
-    tar -czf "$out_dir/kapi-cli_${version}_${os}_${arch}.tar.gz" -C "$stage" kapi LICENSE
+    cp "$third_party_notice" "$stage/NOTICE"
+    tar -czf "$out_dir/kapi-cli_${version}_${os}_${arch}.tar.gz" -C "$stage" kapi LICENSE NOTICE
   fi
 
   # --- kapi-bowrain plugin (bowrain/ dir + manifest.json) ---
@@ -174,6 +178,7 @@ for d in "$bins_dir"/cli-bins-*; do
     # packagers make.
     sed 's/^  "version": *"[^"]*"/  "version": "'"$version"'"/' "$manifest" > "$stage/manifest.json"
     cp "$plugin_license" "$stage/LICENSE"
+    cp "$third_party_notice" "$stage/NOTICE"
     if [ "$os" = "windows" ]; then
       ( cd "$work/kb-$os-$arch" && zip -qr "$out_dir/kapi-bowrain_${version}_${os}_${arch}.zip" bowrain )
     else

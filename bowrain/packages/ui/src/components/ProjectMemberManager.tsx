@@ -8,7 +8,6 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  Input,
   Label,
   Select,
   SelectContent,
@@ -18,11 +17,14 @@ import {
   incompleteAxes,
 } from "@neokapi/ui-primitives";
 import { useState, useEffect, useCallback } from "react";
-import type { ProjectMembership, RoleTemplate, Workspace } from "../types/api";
+import type { Membership, ProjectMembership, RoleTemplate, Workspace } from "../types/api";
 import { useApi } from "../context/ApiContext";
 import { ErrorNotice } from "../errors";
 import { CoordinateLine } from "../context-hub/profiles/Coordinates";
+import { memberLabel } from "../hooks/useMembersApi";
+import { SettingsSection } from "./SettingsSection";
 import { Users, UserPlus, Trash2, Pencil } from "./icons";
+import { t } from "@neokapi/i18n-react/runtime";
 
 interface ProjectMemberManagerProps {
   workspace: Workspace;
@@ -41,6 +43,7 @@ export function ProjectMemberManager({
   const [loading, setLoading] = useState(true);
   const [showDialog, setShowDialog] = useState(false);
   const [editingMember, setEditingMember] = useState<ProjectMembership | null>(null);
+  const [people, setPeople] = useState<Membership[]>([]);
   const [userId, setUserId] = useState("");
   const [roleId, setRoleId] = useState("");
   const [selectedLanguages, setSelectedLanguages] = useState<string[]>([]);
@@ -139,10 +142,17 @@ export function ProjectMemberManager({
     setShowDialog(true);
   };
 
-  const handleOpenAdd = () => {
+  const handleOpenAdd = async () => {
     resetDialog();
     setShowDialog(true);
+    try {
+      setPeople(await api.listMembers(workspace.slug));
+    } catch (e: unknown) {
+      setError({ title: "Couldn't load the workspace's members", cause: e });
+    }
   };
+  // The workspace's members who are not on the project yet.
+  const addable = people.filter((p) => !members.some((m) => m.user_id === p.user_id));
 
   const resetDialog = () => {
     setEditingMember(null);
@@ -179,120 +189,115 @@ export function ProjectMemberManager({
 
   return (
     <>
-      <Card className="p-6" data-testid="project-member-manager">
-        {/* Header */}
-        <div className="flex items-center justify-between mb-6">
-          <div>
-            <h3 className="text-lg font-semibold flex items-center gap-2">
-              <Users className="h-4 w-4" />
-              Project Members
-            </h3>
-            <p className="text-[13px] text-muted-foreground mt-1">
-              Manage members and their roles for this project
-            </p>
-          </div>
+      <SettingsSection
+        title={t("Members")}
+        icon={<Users size={14} />}
+        count={members.length}
+        data-testid="project-member-manager"
+        action={
           <Button size="sm" onClick={handleOpenAdd} data-testid="project-member-add-btn">
             <UserPlus className="h-4 w-4 mr-1" />
-            Add Member
+            Add member
           </Button>
-        </div>
-
+        }
+      >
         {error && (
           <ErrorNotice title={error.title} error={error.cause} variant="panel" className="mb-4" />
         )}
 
-        {/* Member list */}
-        {loading ? (
-          <div className="text-sm text-muted-foreground">Loading members...</div>
-        ) : members.length === 0 ? (
-          <div className="py-8 text-center text-sm text-muted-foreground">No project members</div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse">
-              <thead>
-                <tr className="border-b border-border">
-                  <th className="px-4 py-2.5 text-left text-sm font-medium text-muted-foreground">
-                    User
-                  </th>
-                  <th className="px-4 py-2.5 text-left text-sm font-medium text-muted-foreground">
-                    Role
-                  </th>
-                  <th className="px-4 py-2.5 text-left text-sm font-medium text-muted-foreground">
-                    Languages
-                  </th>
-                  <th className="px-4 py-2.5 text-left text-sm font-medium text-muted-foreground">
-                    Governs
-                  </th>
-                  <th className="px-4 py-2.5 text-sm font-medium text-muted-foreground w-[100px]">
-                    Actions
-                  </th>
-                </tr>
-              </thead>
-              <tbody data-testid="project-member-list">
-                {members.map((member) => (
-                  <tr
-                    key={member.user_id}
-                    className="border-b border-border/50 transition-colors hover:bg-accent/50"
-                  >
-                    <td className="px-4 py-2.5 text-sm font-medium">
-                      {member.user?.name || member.user?.email || member.user_id}
-                    </td>
-                    <td className="px-4 py-2.5">
-                      <Badge variant="secondary" className="text-xs">
-                        {getRoleName(member.role_id)}
-                      </Badge>
-                    </td>
-                    <td className="px-4 py-2.5">
-                      {member.languages && member.languages.length > 0 ? (
-                        <div className="flex flex-wrap gap-1">
-                          {member.languages.map((lang) => (
-                            <Badge key={lang} variant="outline" className="text-xs">
-                              {lang}
-                            </Badge>
-                          ))}
-                        </div>
-                      ) : (
-                        <span className="text-xs text-muted-foreground">All languages</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-2.5">
-                      {member.coordinates && Object.keys(member.coordinates).length > 0 ? (
-                        <CoordinateLine coordinates={member.coordinates} />
-                      ) : (
-                        <span className="text-xs text-muted-foreground">Everywhere</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-2.5">
-                      <div className="flex gap-1 justify-end">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="h-7 w-7 p-0"
-                          onClick={() => handleEdit(member)}
-                          title="Edit member"
-                          data-testid="project-member-edit-btn"
-                        >
-                          <Pencil className="h-3.5 w-3.5" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="h-7 w-7 p-0 text-destructive hover:text-destructive"
-                          onClick={() => handleRemove(member.user_id)}
-                          title="Remove member"
-                          data-testid="project-member-remove-btn"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </Button>
-                      </div>
-                    </td>
+        <Card className="p-4">
+          {loading ? (
+            <div className="text-sm text-muted-foreground">Loading members...</div>
+          ) : members.length === 0 ? (
+            <div className="py-8 text-center text-sm text-muted-foreground">No project members</div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse">
+                <thead>
+                  <tr className="border-b border-border">
+                    <th className="px-4 py-2.5 text-left text-sm font-medium text-muted-foreground">
+                      User
+                    </th>
+                    <th className="px-4 py-2.5 text-left text-sm font-medium text-muted-foreground">
+                      Role
+                    </th>
+                    <th className="px-4 py-2.5 text-left text-sm font-medium text-muted-foreground">
+                      Languages
+                    </th>
+                    <th className="px-4 py-2.5 text-left text-sm font-medium text-muted-foreground">
+                      Governs
+                    </th>
+                    <th className="px-4 py-2.5 text-sm font-medium text-muted-foreground w-[100px]">
+                      Actions
+                    </th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Card>
+                </thead>
+                <tbody data-testid="project-member-list">
+                  {members.map((member) => (
+                    <tr
+                      key={member.user_id}
+                      className="border-b border-border/50 transition-colors hover:bg-accent/50"
+                    >
+                      <td className="min-w-40 px-4 py-2.5 text-sm font-medium">
+                        {memberLabel(member)}
+                      </td>
+                      <td className="px-4 py-2.5">
+                        <Badge variant="secondary" className="text-xs">
+                          {getRoleName(member.role_id)}
+                        </Badge>
+                      </td>
+                      <td className="px-4 py-2.5">
+                        {member.languages && member.languages.length > 0 ? (
+                          <div className="flex flex-wrap gap-1">
+                            {member.languages.map((lang) => (
+                              <Badge key={lang} variant="outline" className="text-xs">
+                                {lang}
+                              </Badge>
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">All languages</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-2.5">
+                        {member.coordinates && Object.keys(member.coordinates).length > 0 ? (
+                          <CoordinateLine coordinates={member.coordinates} />
+                        ) : (
+                          <span className="text-xs text-muted-foreground">Everywhere</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-2.5">
+                        <div className="flex gap-1 justify-end">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-7 w-7 p-0"
+                            onClick={() => handleEdit(member)}
+                            title="Edit member"
+                            data-testid="project-member-edit-btn"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-7 w-7 p-0 text-destructive hover:text-destructive"
+                            onClick={() => handleRemove(member.user_id)}
+                            title="Remove member"
+                            data-testid="project-member-remove-btn"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
+      </SettingsSection>
 
       {/* Add/Edit member dialog */}
       <Dialog open={showDialog} onOpenChange={handleDialogChange}>
@@ -301,21 +306,34 @@ export function ProjectMemberManager({
           onInteractOutside={(e: Event) => e.preventDefault()}
         >
           <DialogHeader>
-            <DialogTitle>{editingMember ? "Edit Member" : "Add Member"}</DialogTitle>
+            <DialogTitle>{editingMember ? "Edit member" : "Add member"}</DialogTitle>
           </DialogHeader>
 
           <div className="flex flex-col gap-4 py-2">
             <div>
-              <Label className="text-muted-foreground">User ID</Label>
-              <Input
-                value={userId}
-                onChange={(e: React.ChangeEvent<HTMLInputElement>) => setUserId(e.target.value)}
-                placeholder="user-id"
-                disabled={!!editingMember}
-                autoFocus={!editingMember}
-                className="mt-1"
-                data-testid="project-member-userid-input"
-              />
+              <Label className="text-muted-foreground">Person</Label>
+              {editingMember ? (
+                <p className="mt-1 text-sm" translate="no">
+                  {memberLabel(editingMember)}
+                </p>
+              ) : (
+                <Select value={userId} onValueChange={setUserId}>
+                  <SelectTrigger
+                    className="mt-1"
+                    aria-label={t("Person")}
+                    data-testid="project-member-person-select"
+                  >
+                    <SelectValue placeholder={t("Choose a member of the workspace")} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {addable.map((m) => (
+                      <SelectItem key={m.user_id} value={m.user_id}>
+                        {memberLabel(m)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
             </div>
             <div>
               <Label className="text-muted-foreground">Role</Label>

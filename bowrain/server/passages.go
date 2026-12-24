@@ -1,0 +1,829 @@
+package server
+
+import (
+	"cmp"
+	"context"
+	"database/sql"
+	"errors"
+	"log/slog"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	"github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/jobs"
+	bstore "github.com/neokapi/neokapi/bowrain/store"
+	platvoice "github.com/neokapi/neokapi/bowrain/voice"
+	"github.com/neokapi/neokapi/core/change"
+	"github.com/neokapi/neokapi/core/check"
+	"github.com/neokapi/neokapi/core/editor"
+	"github.com/neokapi/neokapi/core/format"
+	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/passage"
+	"github.com/neokapi/neokapi/core/registry"
+	coretools "github.com/neokapi/neokapi/core/tools"
+	"github.com/neokapi/neokapi/core/venue"
+	"github.com/neokapi/neokapi/terms"
+)
+
+// A passage of a stream: a block, or a page of its document, with what is
+// recorded about it (core/passage). The reader there works out the container,
+// the roles, the ladder and the cursors. This file provides what it reads
+// from: the blocks of one item (streamPassages), and one marker for each place
+// the server keeps something about a block.
+//
+// Every read is bounded by the blocks the answer can hold, and each marker
+// asks the store one question about all of them.
+
+// streamPassages is the passage.Source of one stream of a project.
+type streamPassages struct {
+	s      *Server
+	proj   *store.Project
+	stream string
+	// slug is the workspace's, which the addresses in an answer name.
+	slug string
+	// translatable leaves out the text that stays the same in every language.
+	translatable bool
+	// anyEdition shows an edition in a language the project does not write,
+	// as one nobody has written.
+	anyEdition bool
+
+	// What the last Stretch read, for the markers and the ladder: the item,
+	// its collection, the rows by id, and the decisions on them.
+	item       *store.Item
+	collection *store.Collection
+	rows       map[string]*venue.StoredBlock
+	decisions  map[decisionOn]venue.UnitDecision
+	decided    error
+}
+
+// decisionOn names the decision on one edition of a unit.
+type decisionOn struct{ unit, variant string }
+
+var _ passage.Source = (*streamPassages)(nil)
+
+// Stretch reads the blocks q asks for.
+func (p *streamPassages) Stretch(ctx context.Context, q passage.Query) (*passage.Stretch, error) {
+	item, err := p.s.ContentStore.GetItem(ctx, p.proj.ID, p.stream, q.Doc)
+	switch {
+	case errors.Is(err, sql.ErrNoRows) || err == nil && item == nil:
+		return nil, passage.NoDocument(q.Doc)
+	case err != nil:
+		return nil, err
+	}
+	p.item = item
+	doc := passage.Document{Doc: item.Name, Format: item.Format, Language: string(p.proj.DefaultSourceLanguage), CollectionID: item.CollectionID}
+	if item.CollectionID != "" {
+		if p.collection, err = p.s.ContentStore.GetCollection(ctx, p.proj.ID, item.CollectionID); err != nil {
+			return nil, err
+		}
+		if p.collection != nil {
+			doc.Collection = p.collection.Name
+		}
+	}
+	if !p.anyEdition && !p.writes(q.Edition) {
+		return nil, passage.NoEdition(item.Name, q.Edition, editionsOf(p.proj))
+	}
+
+	rows, at, before, after, err := p.around(ctx, item.Name, q)
+	if err != nil {
+		return nil, err
+	}
+	p.readDecisions(ctx, item.Name, rows, q.Edition)
+	st := &passage.Stretch{Document: doc, At: at, MoreBefore: before, MoreAfter: after, Blocks: make([]passage.Block, 0, len(rows))}
+	p.rows = make(map[string]*venue.StoredBlock, len(rows))
+	for _, sb := range rows {
+		if sb.Block.SourceLocale == "" {
+			// No row keeps the language its source is in.
+			sb.Block.SourceLocale = p.proj.DefaultSourceLanguage
+		}
+		p.rows[sb.Block.ID] = sb
+		st.Blocks = append(st.Blocks, passage.Block{Block: sb.Block, ID: sb.Block.ID, Stale: p.stale(sb, q.Edition)})
+	}
+	return st, nil
+}
+
+// around reads the rows of item q asks for, the index of the block it names
+// among them, and whether the item goes on past them on either side. A row
+// more than wanted is read on each side to know that.
+func (p *streamPassages) around(ctx context.Context, item string, q passage.Query) (rows []*venue.StoredBlock, at int, before, after bool, err error) {
+	read := func(bq store.BlockQuery) ([]*venue.StoredBlock, error) {
+		bq.ProjectID, bq.Stream, bq.ItemName = p.proj.ID, p.stream, item
+		if p.translatable {
+			bq.Translatable = &p.translatable
+		}
+		got, err := p.s.ContentStore.GetBlocks(ctx, bq)
+		return slices.DeleteFunc(got, func(sb *venue.StoredBlock) bool { return sb == nil || sb.Block == nil }), err
+	}
+	if q.Block == "" {
+		rows, err = read(store.BlockQuery{Order: store.BlockOrderDocument, Limit: q.After + 1})
+		if err != nil {
+			return nil, -1, false, false, err
+		}
+		if len(rows) > q.After {
+			rows, after = rows[:q.After], true
+		}
+		return rows, -1, false, after, nil
+	}
+
+	anchor, err := p.block(ctx, item, q.Block)
+	if err != nil {
+		return nil, -1, false, false, err
+	}
+	// Both sides arrive in document order: Before with its nearest row last,
+	// After with its nearest row first.
+	var head, tail []*venue.StoredBlock
+	if q.Before > 0 {
+		if head, err = read(store.BlockQuery{DocumentBefore: anchor.Block.ID, Limit: q.Before + 1}); err != nil {
+			return nil, -1, false, false, err
+		}
+		if n := len(head) - q.Before; n > 0 {
+			head, before = head[n:], true
+		}
+	}
+	if q.After > 0 {
+		if tail, err = read(store.BlockQuery{DocumentAfter: anchor.Block.ID, Limit: q.After + 1}); err != nil {
+			return nil, -1, false, false, err
+		}
+		if len(tail) > q.After {
+			tail, after = tail[:q.After], true
+		}
+	}
+	return slices.Concat(head, []*venue.StoredBlock{anchor}, tail), len(head), before, after, nil
+}
+
+// block reads the block key names in item: by its durable key, then by its row
+// id, then by the name its format gives it, which two blocks can share.
+func (p *streamPassages) block(ctx context.Context, item, key string) (*venue.StoredBlock, error) {
+	keyed, ok := p.s.ContentStore.(store.BlockWriteStore)
+	if !ok {
+		return nil, &change.Error{Code: change.CodeUnsupported, Capability: "stream", Message: "the content store reads no block by its key"}
+	}
+	found, err := keyed.ItemBlocks(ctx, p.proj.ID, p.stream, item, []string{key})
+	if err != nil {
+		return nil, err
+	}
+	for _, is := range []func(*venue.StoredBlock) bool{
+		func(sb *venue.StoredBlock) bool { return sb.SourceID == key },
+		func(sb *venue.StoredBlock) bool { return sb.Block.ID == key },
+		func(sb *venue.StoredBlock) bool { return sb.Block.Name == key },
+	} {
+		for _, sb := range found {
+			if sb != nil && sb.Block != nil && is(sb) {
+				return sb, nil
+			}
+		}
+	}
+	return nil, passage.NoBlock(item, key)
+}
+
+// writes reports whether the project writes an edition in k's language.
+func (p *streamPassages) writes(k model.EditionKey) bool {
+	if k.IsZero() {
+		return true
+	}
+	locale := model.NormalizeLocale(k.Locale)
+	return locale == model.NormalizeLocale(p.proj.DefaultSourceLanguage) ||
+		slices.ContainsFunc(p.proj.TargetLanguages, func(l model.LocaleID) bool { return model.NormalizeLocale(l) == locale })
+}
+
+// editionsOf are the translations a project writes.
+func editionsOf(proj *store.Project) []model.EditionKey {
+	out := make([]model.EditionKey, 0, len(proj.TargetLanguages))
+	for _, l := range proj.TargetLanguages {
+		out = append(out, model.Variant(l))
+	}
+	return out
+}
+
+// readDecisions reads the decisions on rows, for the document's own edition and
+// the one shown. They say whether a translation that records no source of its
+// own is out of date, and they are the decision marks. A failed read is kept
+// for the marks to report.
+func (p *streamPassages) readDecisions(ctx context.Context, item string, rows []*venue.StoredBlock, shown model.EditionKey) {
+	p.decisions, p.decided = map[decisionOn]venue.UnitDecision{}, nil
+	reader, ok := p.s.ContentStore.(store.BlockRecordsReader)
+	if !ok {
+		p.decided = errors.New("the content store reads no decisions of a set of blocks")
+		return
+	}
+	variants := []string{string(p.proj.DefaultSourceLanguage)}
+	if !shown.IsZero() {
+		variants = append(variants, bstore.VariantKeyText(shown))
+	}
+	units := make([]string, 0, len(rows))
+	for _, sb := range rows {
+		if sb.SourceID != "" {
+			units = append(units, sb.SourceID)
+		}
+	}
+	found, err := reader.DecisionsOn(ctx, p.proj.ID, p.stream, item, units, variants)
+	if err != nil {
+		p.decided = err
+		return
+	}
+	for _, d := range found {
+		p.decisions[decisionOn{d.Unit, d.Variant}] = d
+	}
+}
+
+// stale reports whether the edition shown was made from a source that has
+// changed: by the source it records it was made from, else by the one its
+// decision names.
+func (p *streamPassages) stale(sb *venue.StoredBlock, k model.EditionKey) bool {
+	if k.IsZero() || sb.Block.IsSourceEdition(k) {
+		return false
+	}
+	e, ok := sb.Block.Edition(k)
+	if !ok {
+		return false
+	}
+	if e.Derived != nil && e.Derived.Rev != "" {
+		return sb.Block.BasisStanding(*e.Derived) == model.StandingStale
+	}
+	return store.BasisStale(p.decisions[decisionOn{sb.SourceID, bstore.VariantKeyText(k)}].Basis, sb.SourceRevision)
+}
+
+// host names where a component of the item's collection runs.
+func (p *streamPassages) host(context.Context, passage.Document, passage.Block) (passage.Host, bool) {
+	if p.collection == nil || p.collection.PreviewKind == "" || p.collection.PreviewURL == "" {
+		return passage.Host{}, false
+	}
+	return passage.Host{Kind: p.collection.PreviewKind, URL: p.collection.PreviewURL}, true
+}
+
+// rendering is the address of the document as its format renders it
+// (HandleRenderDocumentPreview). A listing of the blocks is no rendering, and
+// one that draws the table of the answer as a list of its cells shows less than
+// the units do.
+func (p *streamPassages) rendering(_ context.Context, d passage.Document, k model.EditionKey, blocks []passage.Block) (string, passage.Why) {
+	switch {
+	case p.item == nil || !renderedByFormat(p.item.PreviewHTML):
+		if p.s.rendersDocuments(d.Format) {
+			return "", passage.WhyNoCopy
+		}
+		return "", passage.WhyNoRendering
+	case !drawsTables(p.item.PreviewHTML, blocks):
+		return "", passage.WhyNoTable
+	}
+	q := url.Values{"item": {d.Doc}}
+	if !k.IsZero() {
+		q.Set("locale", change.Ref{Edition: k}.EditionText())
+	}
+	return "/api/v1/" + url.PathEscape(p.slug) + "/" + url.PathEscape(p.proj.ID) +
+		"/preview/" + url.PathEscape(cmp.Or(p.stream, passage.MainStream)) + "?" + q.Encode(), ""
+}
+
+// rendersDocuments reports whether the reader of a format renders a document.
+func (s *Server) rendersDocuments(name string) bool {
+	if s.FormatRegistry == nil || name == "" {
+		return false
+	}
+	r, err := s.FormatRegistry.NewReader(registry.FormatID(name))
+	if err != nil {
+		return false
+	}
+	_, ok := r.(format.PreviewBuilder)
+	return ok
+}
+
+// drawsTables reports whether a stored preview draws the cells among blocks as
+// cells of a table. A renderer treats every cell alike, so the first answers
+// for them all.
+func drawsTables(preview string, blocks []passage.Block) bool {
+	for _, b := range blocks {
+		if s, ok := b.Structure(); ok && s != nil && s.Cell != nil {
+			return editor.PreviewDrawsCell(preview, change.BlockKey(b.Block))
+		}
+	}
+	return true
+}
+
+// passageReader answers requests for passages of one stream of proj, with the
+// marks the server keeps. slug is the workspace's.
+func (s *Server) passageReader(ctx context.Context, proj *store.Project, stream, slug string, q passage.Request) *passage.Reader {
+	src := &streamPassages{s: s, proj: proj, stream: stream, slug: slug}
+	wording := &wordingChecks{src: src, points: s.newPointChecks(ctx, proj, stream)}
+	names := &actorNames{s: s, workspaceID: proj.WorkspaceID}
+	markers := []passage.Marker{
+		&termMarker{wording: wording},
+		&findingMarker{wording: wording},
+		&voiceMarker{wording: wording},
+		&decisionMarker{src: src, names: names},
+		&noteMarker{names: names},
+	}
+	if s.SourceProposalStore != nil {
+		markers = append(markers, &proposalMarker{src: src, names: names})
+	}
+	// The stream records the changes of a translation and none of the source,
+	// so an answer with no translation says it keeps none.
+	if k := q.Ref.Edition; !k.IsZero() && k.Canonical() != model.Variant(proj.DefaultSourceLanguage).Canonical() {
+		markers = append(markers, &changeMarker{src: src, names: names})
+	}
+	return &passage.Reader{
+		Source: src, Markers: markers, Host: src.host, Rendering: src.rendering,
+		Site: passage.Site{Server: s.Config.AppPublicURL, Workspace: slug, Project: proj.ID, Stream: stream},
+		Failed: func(ctx context.Context, kinds []passage.MarkKind, err error) {
+			slog.WarnContext(ctx, "passage: marks not read", "project", proj.ID, "stream", stream, "kinds", kinds, "error", err)
+		},
+	}
+}
+
+// ── Marks ──────────────────────────────────────────────────────────────────
+
+// wordingChecks holds the wording of an answer to the rules at the item's
+// point, once for the markers that report what it finds.
+type wordingChecks struct {
+	src    *streamPassages
+	points *derivePointChecks
+
+	done  bool
+	found []wordingFinding
+	err   error
+}
+
+// wordingFinding is a finding on the wording of one edition of a block.
+type wordingFinding struct {
+	at      change.Ref
+	family  string
+	finding check.Finding
+}
+
+// eachShown calls fn with each edition of b the answer shows and somebody has
+// written, and the language it is in.
+func eachShown(q passage.MarkQuery, b passage.Block, fn func(at change.Ref, runs []model.Run, locale model.LocaleID)) {
+	key := change.BlockKey(b.Block)
+	fn(change.Ref{Block: key}, b.SourceRuns(), model.LocaleID(q.Document.Language))
+	if q.Edition.IsZero() {
+		return
+	}
+	if e, ok := b.Edition(q.Edition); ok && len(e.Runs) > 0 {
+		fn(change.Ref{Block: key, Edition: q.Edition}, e.Runs, q.Edition.Locale)
+	}
+}
+
+// findings are what the voice and the word rules find in the editions shown.
+func (w *wordingChecks) findings(ctx context.Context, q passage.MarkQuery) ([]wordingFinding, error) {
+	if w.done {
+		return w.found, w.err
+	}
+	w.done = true
+	for _, b := range q.Blocks {
+		if !b.Translatable {
+			continue
+		}
+		eachShown(q, b, func(at change.Ref, runs []model.Run, locale model.LocaleID) {
+			if w.err != nil {
+				return
+			}
+			checks, err := w.points.resolve(ctx, q.Document.Doc, locale)
+			if err != nil {
+				w.err = err
+				return
+			}
+			found, err := jobs.WordingFindings(ctx, runs, locale, checks)
+			if err != nil {
+				w.err = err
+				return
+			}
+			for _, f := range found {
+				w.found = append(w.found, wordingFinding{at: at, family: jobs.VoiceFamily(f), finding: f})
+			}
+		})
+	}
+	return w.found, w.err
+}
+
+// marks are the findings of one family as marks.
+func (w *wordingChecks) marks(ctx context.Context, q passage.MarkQuery, family string) ([]passage.Mark, error) {
+	found, err := w.findings(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	var out []passage.Mark
+	for _, f := range found {
+		if f.family == family {
+			out = append(out, check.PassageMarks(f.at, []check.Diagnostic{check.DiagnosticFrom(f.finding, family, check.Location{})})...)
+		}
+	}
+	return out, nil
+}
+
+// The families of a wording finding, as `kapi check` names them.
+const (
+	familyTerms = "terms"
+	familyVoice = "voice"
+)
+
+// termMarker marks the terms: those the source uses, with how the translation
+// renders each, and the words a rule says to avoid.
+type termMarker struct{ wording *wordingChecks }
+
+func (*termMarker) Kinds() []passage.MarkKind { return []passage.MarkKind{passage.MarkTerm} }
+
+func (m *termMarker) Marks(ctx context.Context, q passage.MarkQuery) ([]passage.Mark, error) {
+	out, err := m.wording.marks(ctx, q, familyTerms)
+	if err != nil {
+		return nil, err
+	}
+	src := m.wording.src
+	if q.Edition.IsZero() {
+		used, err := m.used(ctx, q)
+		return append(out, used...), err
+	}
+	cfg := src.s.resolveTermGate(ctx, src.proj, src.stream, src.proj.WorkspaceID).termCheckConfig(ctx, q.Edition.Locale)
+	if cfg == nil {
+		return out, nil
+	}
+	for _, b := range q.Blocks {
+		if !b.Translatable {
+			continue
+		}
+		e, _ := b.Edition(q.Edition)
+		out = append(out, passage.TermMarks(change.BlockKey(b.Block), q.Edition, len(e.Runs) > 0,
+			coretools.TermCheckOverlays(cfg, b.SourceRuns(), e.Runs))...)
+	}
+	return out, nil
+}
+
+// used marks where the document's own edition uses a term the project keeps
+// and may use.
+func (m *termMarker) used(ctx context.Context, q passage.MarkQuery) ([]passage.Mark, error) {
+	locale := model.LocaleID(q.Document.Language)
+	checks, err := m.wording.points.resolve(ctx, q.Document.Doc, locale)
+	if err != nil || checks.Terms == nil {
+		return nil, err
+	}
+	var out []passage.Mark
+	for _, b := range q.Blocks {
+		if !b.Translatable {
+			continue
+		}
+		runs := b.SourceRuns()
+		found, err := terms.Locate(ctx, terms.LocateRequest{Text: model.RunsText(runs), Runs: runs, Store: checks.Terms, Locale: locale})
+		if err != nil {
+			return nil, err
+		}
+		for _, o := range found {
+			usable := o.Status == model.TermPreferred || o.Status == model.TermApproved || o.Status == model.TermAdmitted
+			if o.Competitor || !usable {
+				continue
+			}
+			mk := passage.Mark{
+				Kind: passage.MarkTerm, ID: cmp.Or(o.ConceptID, o.Term), State: string(passage.TermUsed), Title: o.Term,
+				Ref: passage.Address{Ref: change.Ref{Block: change.BlockKey(b.Block)}},
+			}
+			if !o.Spelled {
+				mk.Span = &o.Anchor
+			}
+			out = append(out, mk)
+		}
+	}
+	return out, nil
+}
+
+// findingMarker marks what the standard checks find: placeholders, protected
+// words and length.
+type findingMarker struct{ wording *wordingChecks }
+
+func (*findingMarker) Kinds() []passage.MarkKind { return []passage.MarkKind{passage.MarkFinding} }
+
+func (m *findingMarker) Marks(ctx context.Context, q passage.MarkQuery) ([]passage.Mark, error) {
+	var out []passage.Mark
+	for _, b := range q.Blocks {
+		if !b.Translatable {
+			continue
+		}
+		var failed error
+		eachShown(q, b, func(at change.Ref, _ []model.Run, locale model.LocaleID) {
+			if failed != nil {
+				return
+			}
+			checks, err := m.wording.points.resolve(ctx, q.Document.Doc, locale)
+			if err != nil {
+				failed = err
+				return
+			}
+			found, err := jobs.StandardFindings(ctx, b.Block, checks)
+			if err != nil {
+				failed = err
+				return
+			}
+			for _, f := range found {
+				about := at
+				if !f.Position.IsZero() {
+					// A checker places a finding over the source's runs.
+					about.Edition = model.EditionKey{}
+				}
+				out = append(out, check.PassageMarks(about, []check.Diagnostic{check.DiagnosticFrom(f, "", check.Location{})})...)
+			}
+		})
+		if failed != nil {
+			return nil, failed
+		}
+	}
+	return out, nil
+}
+
+// voiceMarker marks what the voice's rules find in the wording, and what its
+// latest score found.
+type voiceMarker struct{ wording *wordingChecks }
+
+func (*voiceMarker) Kinds() []passage.MarkKind { return []passage.MarkKind{passage.MarkVoice} }
+
+func (m *voiceMarker) Marks(ctx context.Context, q passage.MarkQuery) ([]passage.Mark, error) {
+	locale := q.Edition.Locale
+	if q.Edition.IsZero() {
+		locale = model.LocaleID(q.Document.Language)
+	}
+	checks, err := m.wording.points.resolve(ctx, q.Document.Doc, locale)
+	if err != nil {
+		return nil, err
+	}
+	if checks.VoiceUnresolved != "" {
+		return nil, errors.New(checks.VoiceUnresolved)
+	}
+	out, err := m.wording.marks(ctx, q, familyVoice)
+	if err != nil {
+		return nil, err
+	}
+	scored, err := m.scored(ctx, q, locale, checks)
+	if err != nil {
+		return nil, err
+	}
+	for _, mk := range scored {
+		if !slices.ContainsFunc(out, func(o passage.Mark) bool {
+			return o.Ref == mk.Ref && o.Title == mk.Title && sameSpan(o.Span, mk.Span)
+		}) {
+			out = append(out, mk)
+		}
+	}
+	return out, nil
+}
+
+// scored are the findings of the latest voice score of each block's shown
+// edition, and a mark on the edition when the score is under the voice's bar.
+func (m *voiceMarker) scored(ctx context.Context, q passage.MarkQuery, locale model.LocaleID, checks jobs.PointChecks) ([]passage.Mark, error) {
+	src := m.wording.src
+	reader, ok := src.s.VoiceStore.(platvoice.BlockScoresReader)
+	if !ok {
+		return nil, nil
+	}
+	byID := make(map[string]passage.Block, len(q.Blocks))
+	ids := make([]string, 0, len(q.Blocks))
+	for _, b := range q.Blocks {
+		byID[b.ID] = b
+		ids = append(ids, b.ID)
+	}
+	scores, err := reader.GetBlockScores(ctx, src.proj.ID, src.stream, ids, locale)
+	if err != nil {
+		return nil, err
+	}
+	var out []passage.Mark
+	for _, sc := range scores {
+		b := byID[sc.BlockID]
+		e, ok := b.Edition(q.Edition)
+		if !ok || len(e.Runs) == 0 {
+			continue
+		}
+		at := change.Ref{Block: change.BlockKey(b.Block), Edition: q.Edition}
+		if checks.Voice != nil && checks.Voice.ID == sc.ProfileID && sc.Score < checks.Voice.ComplianceBar() {
+			out = append(out, passage.Mark{
+				Kind: passage.MarkVoice, ID: "voice.score", Ref: passage.Address{Ref: at}, Fails: true,
+				Title: "The voice score is " + strconv.Itoa(sc.Score) + ", and the voice asks for " + strconv.Itoa(checks.Voice.ComplianceBar()),
+			})
+		}
+		for _, f := range sc.Findings {
+			if jobs.VoiceFamily(f) != familyVoice || !stillSays(e.Runs, f) {
+				continue
+			}
+			out = append(out, check.PassageMarks(at, []check.Diagnostic{check.DiagnosticFrom(f, familyVoice, check.Location{})})...)
+		}
+	}
+	return out, nil
+}
+
+// stillSays reports whether runs hold the words a recorded finding was about,
+// where it says they are. A score outlives the wording it judged, and a finding
+// about words that have gone is about nothing on the page.
+func stillSays(runs []model.Run, f check.Finding) bool {
+	if f.Position.IsZero() {
+		return f.OriginalText == "" || strings.Contains(model.RunsText(runs), f.OriginalText)
+	}
+	words, _, ok := passage.WordsAt(runs, f.Position)
+	return ok && (f.OriginalText == "" || strings.EqualFold(words, f.OriginalText))
+}
+
+func sameSpan(a, b *model.Anchor) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return a.Start == b.Start && a.End == b.End && slices.Equal(a.Path, b.Path)
+}
+
+// decisionMarker marks the decisions on record for the editions shown.
+type decisionMarker struct {
+	src   *streamPassages
+	names *actorNames
+}
+
+func (*decisionMarker) Kinds() []passage.MarkKind { return []passage.MarkKind{passage.MarkDecision} }
+
+func (m *decisionMarker) Marks(ctx context.Context, q passage.MarkQuery) ([]passage.Mark, error) {
+	if m.src.decided != nil {
+		return nil, m.src.decided
+	}
+	var out []passage.Mark
+	for _, b := range q.Blocks {
+		sb := m.src.rows[b.ID]
+		if sb == nil {
+			continue
+		}
+		add := func(k model.EditionKey, variant string) {
+			d, ok := m.src.decisions[decisionOn{sb.SourceID, variant}]
+			if !ok || d.Status == "" && d.ReviewState == "" {
+				return
+			}
+			at := change.Ref{Doc: q.Document.Doc, Block: change.BlockKey(b.Block), Edition: k}
+			said := venue.SplitNote(d)
+			title := decisionTitle(d)
+			if note := firstLine(said.Note); note != "" {
+				title += ": " + note
+			}
+			out = append(out, passage.Mark{
+				Kind: passage.MarkDecision, ID: at.String(), Ref: passage.Address{Ref: at},
+				State: cmp.Or(d.ReviewState, d.Status), Title: title, By: m.names.of(ctx, d.DecidedBy), At: d.DecidedAt,
+			})
+		}
+		add(model.EditionKey{}, string(m.src.proj.DefaultSourceLanguage))
+		if !q.Edition.IsZero() {
+			add(q.Edition, bstore.VariantKeyText(q.Edition))
+		}
+	}
+	return out, nil
+}
+
+// decisionTitle is a decision in a word or two.
+func decisionTitle(d venue.UnitDecision) string {
+	switch d.ReviewState {
+	case venue.ReviewStateApproved:
+		return "Approved"
+	case venue.ReviewStateRejected:
+		return "Rejected"
+	}
+	return "Marked " + d.Status
+}
+
+// changeMarker marks the latest recorded change of each block's shown edition.
+type changeMarker struct {
+	src   *streamPassages
+	names *actorNames
+}
+
+func (*changeMarker) Kinds() []passage.MarkKind { return []passage.MarkKind{passage.MarkChange} }
+
+func (m *changeMarker) Marks(ctx context.Context, q passage.MarkQuery) ([]passage.Mark, error) {
+	reader, ok := m.src.s.ContentStore.(store.BlockRecordsReader)
+	if !ok {
+		return nil, errors.New("the content store reads no changes of a set of blocks")
+	}
+	ids := make([]string, 0, len(q.Blocks))
+	for _, b := range q.Blocks {
+		ids = append(ids, b.ID)
+	}
+	latest, err := reader.LatestContentChanges(ctx, m.src.proj.ID, m.src.stream, ids, bstore.VariantKeyText(q.Edition))
+	if err != nil {
+		return nil, err
+	}
+	var out []passage.Mark
+	for _, b := range q.Blocks {
+		e, ok := latest[b.ID]
+		if !ok {
+			continue
+		}
+		title := map[string]string{
+			bstore.HistoryTargetAdded: "Written", bstore.HistoryTargetModified: "Rewritten", bstore.HistoryTargetRemoved: "Removed",
+		}[e.ChangeType]
+		// target_modified leaves the state modified.
+		_, state, _ := strings.Cut(e.ChangeType, "_")
+		if reason := firstLine(e.EditReason); reason != "" {
+			title += ": " + reason
+		}
+		out = append(out, passage.Mark{
+			Kind: passage.MarkChange, ID: strconv.FormatInt(e.Seq, 10), State: state, Title: title,
+			Ref: passage.Address{Ref: change.Ref{Block: change.BlockKey(b.Block), Edition: q.Edition}},
+			By:  m.names.of(ctx, e.Author), At: e.Timestamp.UTC().Format(timeLayout),
+		})
+	}
+	return out, nil
+}
+
+// proposalMarker marks the changes of the source somebody proposed and nobody
+// has decided.
+type proposalMarker struct {
+	src   *streamPassages
+	names *actorNames
+}
+
+func (*proposalMarker) Kinds() []passage.MarkKind { return []passage.MarkKind{passage.MarkProposal} }
+
+func (m *proposalMarker) Marks(ctx context.Context, q passage.MarkQuery) ([]passage.Mark, error) {
+	keys := make(map[string]string, len(q.Blocks))
+	ids := make([]string, 0, len(q.Blocks))
+	for _, b := range q.Blocks {
+		keys[b.ID] = change.BlockKey(b.Block)
+		ids = append(ids, b.ID)
+	}
+	open, err := m.src.s.SourceProposalStore.ListOpenOn(ctx, m.src.proj.ID, m.src.stream, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]passage.Mark, 0, len(open))
+	for _, p := range open {
+		mk := passage.Mark{
+			Kind: passage.MarkProposal, ID: p.ID, Ref: passage.Address{Ref: change.Ref{Block: keys[p.BlockID]}},
+			State: string(p.Status), By: m.names.of(ctx, p.FinderUser), At: p.CreatedAt.UTC().Format(timeLayout),
+		}
+		switch p.Kind {
+		case bstore.SourceProposalApprove:
+			mk.Title = "Approve this wording"
+		case bstore.SourceProposalMarkDNT:
+			mk.Title = "Keep these words in every language"
+		default:
+			mk.Title = "Change this wording"
+		}
+		if why := firstLine(p.Rationale); why != "" {
+			mk.Title += ": " + why
+		}
+		if p.ProposedSource != p.OriginalSource {
+			mk.Suggestion = p.ProposedSource
+		}
+		out = append(out, mk)
+	}
+	return out, nil
+}
+
+// noteMarker marks the notes on a block, which are about its own edition.
+type noteMarker struct{ names *actorNames }
+
+func (*noteMarker) Kinds() []passage.MarkKind { return []passage.MarkKind{passage.MarkNote} }
+
+func (m *noteMarker) Marks(ctx context.Context, q passage.MarkQuery) ([]passage.Mark, error) {
+	var out []passage.Mark
+	for _, b := range q.Blocks {
+		for _, n := range m.names.notes(ctx, b.Block) {
+			out = append(out, passage.Mark{
+				Kind: passage.MarkNote, ID: n.ID, Ref: passage.Address{Ref: change.Ref{Block: change.BlockKey(b.Block)}},
+				Title: firstLine(n.Text), By: n.Author, At: n.CreatedAt,
+			})
+		}
+	}
+	return out, nil
+}
+
+// timeLayout is how a mark writes a time.
+const timeLayout = "2006-01-02T15:04:05Z07:00"
+
+// firstLine is the first line of s that says something.
+func firstLine(s string) string {
+	for line := range strings.Lines(s) {
+		if line = strings.TrimSpace(line); line != "" {
+			return line
+		}
+	}
+	return ""
+}
+
+// actorNames names who acted, as the records of an answer say it: a user id, an
+// email address or the identity of a tool. Each is resolved once.
+type actorNames struct {
+	s           *Server
+	workspaceID string
+
+	member func(userID string) string
+	names  map[string]string
+}
+
+// of is the name to show for actor. A tool names itself. A person goes by the
+// name of their account when they are a member of the workspace, and is left
+// out when not: a recorded email address reaches nobody. On a server without
+// accounts anything but an address stands as recorded.
+func (n *actorNames) of(ctx context.Context, actor string) string {
+	if actor == "" || strings.HasPrefix(actor, "ai/") || platauth.IsMachineIdentity(actor) {
+		return actor
+	}
+	if n.s.AuthStore == nil && !strings.Contains(actor, "@") {
+		return actor
+	}
+	name, ok := n.names[actor]
+	if !ok {
+		if n.names == nil {
+			n.names, n.member = map[string]string{}, n.s.feedMemberNames(ctx, n.workspaceID)
+		}
+		name = n.member(n.s.userIDForDecider(ctx, actor))
+		n.names[actor] = name
+	}
+	return name
+}

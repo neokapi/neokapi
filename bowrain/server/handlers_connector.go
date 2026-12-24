@@ -128,10 +128,18 @@ func connectorIDParam(c *echo.Context) string {
 }
 
 func (s *Server) HandleListActiveConnectors(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.Services == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "store not configured"})
 	}
 	wsID, _ := c.Get("workspace_id").(string)
+	listed, err := s.connectorsInView(c)
+	if err != nil {
+		return err
+	}
+	result := []connectorInfo{}
 
 	// When persistence is wired, the persisted set is the source of truth: it
 	// carries type + name + redacted config even for connectors not yet touched
@@ -142,27 +150,34 @@ func (s *Server) HandleListActiveConnectors(c *echo.Context) error {
 		if err != nil {
 			return serverErr(c, err)
 		}
-		result := make([]connectorInfo, len(configs))
-		for i, cfg := range configs {
-			result[i] = connectorInfo{
+		for _, cfg := range configs {
+			if ok, err := listed(cfg.Config["project_id"]); err != nil {
+				return serverErr(c, err)
+			} else if !ok {
+				continue
+			}
+			result = append(result, connectorInfo{
 				ID:       cfg.ID,
 				Type:     cfg.Type,
 				Name:     cfg.Name,
 				Category: s.connectorCategory(cfg.Type),
 				Config:   cfg.Config, // secrets already redacted by the store
-			}
+			})
 		}
 		return c.JSON(http.StatusOK, result)
 	}
 
-	active := s.Services.Connector.ListActive(wsID)
-	result := make([]connectorInfo, len(active))
-	for i, conn := range active {
-		result[i] = connectorInfo{
+	for _, conn := range s.Services.Connector.ListActive(wsID) {
+		if ok, err := listed(s.Services.Connector.BoundProject(wsID, conn.ID)); err != nil {
+			return serverErr(c, err)
+		} else if !ok {
+			continue
+		}
+		result = append(result, connectorInfo{
 			ID:       conn.ID,
 			Name:     conn.Name,
 			Category: conn.Category,
-		}
+		})
 	}
 	return c.JSON(http.StatusOK, result)
 }
@@ -197,27 +212,15 @@ func (s *Server) HandleAddConnector(c *echo.Context) error {
 	if err := s.requireConnectorProjects(c, wsID, "", req.Config["project_id"]); err != nil {
 		return err
 	}
+	if err := bstore.CheckAddressLogin(req.Type, req.Config); err != nil {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+	}
 	if err := s.requireAppRepoOwner(c, wsID, req.Type, req.Config); err != nil {
 		return err
 	}
-	conn, err := s.Services.Connector.AddConnector(wsID, req.Type, req.Config)
+	conn, err := s.createConnector(c, wsID, req.Type, req.Config)
 	if err != nil {
-		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
-	}
-
-	// Persist so the connector (and its sealed credentials) survives a restart.
-	// If persistence fails, undo the live registration so the two never diverge.
-	if s.ConnectorConfigStore != nil {
-		if _, err := s.ConnectorConfigStore.Upsert(c.Request().Context(), &bstore.ConnectorConfig{
-			ID:          conn.ID(),
-			WorkspaceID: wsID,
-			Type:        req.Type,
-			Name:        conn.Name(),
-			Config:      req.Config,
-		}); err != nil {
-			_ = s.Services.Connector.RemoveConnector(wsID, conn.ID())
-			return serverErr(c, err)
-		}
+		return err
 	}
 
 	return c.JSON(http.StatusCreated, map[string]string{
@@ -227,10 +230,9 @@ func (s *Server) HandleAddConnector(c *echo.Context) error {
 	})
 }
 
-// HandleUpdateConnector reconfigures a connector in place: it re-instantiates
-// the live instance with the new config and re-persists it. Secret fields follow
+// HandleUpdateConnector reconfigures a connector in place. Secret fields follow
 // preserve-on-blank semantics: an empty secret in the request keeps the stored
-// credential (so an endpoint or name edit does not wipe the password/token).
+// credential, as long as the connector goes to the same server.
 func (s *Server) HandleUpdateConnector(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermManageConnectors); err != nil {
 		return err
@@ -249,6 +251,9 @@ func (s *Server) HandleUpdateConnector(c *echo.Context) error {
 
 	wsID, _ := c.Get("workspace_id").(string)
 	id := connectorIDParam(c)
+	if err := s.connectorInView(c, wsID, id, "connector not found"); err != nil {
+		return err
+	}
 
 	// Load the existing config to learn its type (the request may omit it) and
 	// to 404 a missing/cross-tenant id before touching anything.
@@ -275,12 +280,14 @@ func (s *Server) HandleUpdateConnector(c *echo.Context) error {
 	if err := s.requireConnectorProjects(c, wsID, existing.Config["project_id"], req.Config["project_id"]); err != nil {
 		return err
 	}
+	if err := bstore.CheckAddressLogin(connType, req.Config); err != nil {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+	}
 	if err := s.requireAppRepoOwner(c, wsID, connType, req.Config); err != nil {
 		return err
 	}
 
-	// Persist first: the store seals new secrets and preserves blank ones.
-	saved, err := s.ConnectorConfigStore.Upsert(c.Request().Context(), &bstore.ConnectorConfig{
+	saved, err := s.updateConnector(c, &bstore.ConnectorConfig{
 		ID:          id,
 		WorkspaceID: wsID,
 		Type:        connType,
@@ -288,35 +295,7 @@ func (s *Server) HandleUpdateConnector(c *echo.Context) error {
 		Config:      req.Config,
 	})
 	if err != nil {
-		return serverErr(c, err)
-	}
-
-	// Re-read the effective (decrypted) config, which is the persisted config
-	// with blank secrets resolved to their stored values, and re-instantiate
-	// the live instance from it so the running connector matches what is stored.
-	effective, err := s.ConnectorConfigStore.Get(c.Request().Context(), wsID, id)
-	if err != nil {
-		return serverErr(c, err)
-	}
-	config := effective.Config
-	if config == nil {
-		config = map[string]string{}
-	}
-	config["id"] = id // keep the live instance addressable by the same id
-	_ = s.Services.Connector.RemoveConnector(wsID, id)
-	if _, err := s.Services.Connector.AddConnector(wsID, connType, config); err != nil {
-		// The new config doesn't instantiate: restore the previous persisted
-		// config and its live instance so a bad update can't strand a broken
-		// row (and a dead connector) behind a 400.
-		if _, rbErr := s.ConnectorConfigStore.Upsert(c.Request().Context(), &existing); rbErr == nil {
-			prev := existing.Config
-			if prev == nil {
-				prev = map[string]string{}
-			}
-			prev["id"] = id
-			_, _ = s.Services.Connector.AddConnector(wsID, existing.Type, prev)
-		}
-		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+		return err
 	}
 
 	return c.JSON(http.StatusOK, connectorInfo{
@@ -337,6 +316,9 @@ func (s *Server) HandleRemoveConnector(c *echo.Context) error {
 	}
 	wsID, _ := c.Get("workspace_id").(string)
 	id := connectorIDParam(c)
+	if err := s.connectorInView(c, wsID, id, "connector not found"); err != nil {
+		return err
+	}
 	if err := s.connectorRemoval(c.Request().Context(), wsID, id); err != nil {
 		if refused := s.connectorRefusal(c, err); refused != nil {
 			return refused
@@ -395,6 +377,9 @@ func (s *Server) HandleFetch(c *echo.Context) error {
 		return err
 	}
 	connID := connectorIDFromRequest(c, req.ConnectorID)
+	if err := s.connectorInView(c, wsID, connID, "connector not found"); err != nil {
+		return err
+	}
 	gate := &platstore.ImportGate{}
 	items, err := s.Services.Connector.Fetch(platstore.WithImportGate(c.Request().Context(), gate), wsID, connID, req.ProjectID, connector.FetchOptions{
 		Paths: req.Paths,
@@ -403,7 +388,7 @@ func (s *Server) HandleFetch(c *echo.Context) error {
 		return refused
 	}
 	if errors.Is(err, service.ErrConnectorNotFound) {
-		return apiErr(c, http.StatusNotFound, "connector not found")
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "connector not found"})
 	}
 	if err != nil {
 		s.setConnectorLastError(c.Request().Context(), wsID, connID, err)
@@ -435,6 +420,9 @@ func (s *Server) HandlePublish(c *echo.Context) error {
 		return err
 	}
 	connID := connectorIDFromRequest(c, req.ConnectorID)
+	if err := s.connectorInView(c, wsID, connID, "connector not found"); err != nil {
+		return err
+	}
 	err := s.Services.Connector.Publish(c.Request().Context(), wsID, connID, req.ProjectID, connector.PublishOptions{
 		Message: req.Message,
 	})
@@ -442,7 +430,7 @@ func (s *Server) HandlePublish(c *echo.Context) error {
 		return refused
 	}
 	if errors.Is(err, service.ErrConnectorNotFound) {
-		return apiErr(c, http.StatusNotFound, "connector not found")
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "connector not found"})
 	}
 	if err != nil {
 		return serverErr(c, err)
@@ -460,16 +448,25 @@ func (s *Server) HandlePublish(c *echo.Context) error {
 // 2s poll paid a full clone (#1362). `?probe=1` opts into the deep probe for
 // the explicit "Test"/manual paths. See connectorStatus.
 func (s *Server) HandleConnectorStatus(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.Services == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "store not configured"})
 	}
 	wsID, _ := c.Get("workspace_id").(string)
 	connID := connectorIDParam(c)
 	probe := boolParam(c, "probe")
+	if err := s.connectorInView(c, wsID, connID, "connector not found"); err != nil {
+		return err
+	}
 
 	status, err := s.connectorStatus(c.Request().Context(), wsID, connID, probe)
 	if refused := s.connectorRefusal(c, err); refused != nil {
 		return refused
+	}
+	if errors.Is(err, service.ErrConnectorNotFound) {
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "connector not found"})
 	}
 	if err != nil {
 		// Unknown to both the live service and the config store: nothing to
@@ -485,8 +482,8 @@ const maxConnectorStatusBatch = 100
 
 // ConnectorStatusBatchResponse answers the batched connector-status read.
 // `statuses` is keyed by the connector id asked for and carries the same
-// element the per-connector route returns; `unknown` names the ids neither the
-// live service nor the config store could answer.
+// element the per-connector route returns; `unknown` names the ids that the
+// per-connector route answers with a 404.
 type ConnectorStatusBatchResponse struct {
 	Statuses map[string]*venueconn.SyncStatus `json:"statuses"`
 	Unknown  []string                         `json:"unknown"`
@@ -498,9 +495,13 @@ type ConnectorStatusBatchResponse struct {
 // A dashboard row per connector otherwise costs a request each, and with
 // probe=1 a clone each. The response is keyed by connector id; ?probe applies
 // to the whole batch, and the per-connector route stays for a single deep
-// probe. A connector that neither the service nor the config store lists lands in
-// `unknown` rather than failing the batch.
+// probe. A connector that neither the service nor the config store lists, or whose
+// project the caller may not view, lands in `unknown` rather than failing the
+// batch.
 func (s *Server) HandleConnectorStatusBatch(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.Services == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "store not configured"})
 	}
@@ -520,8 +521,14 @@ func (s *Server) HandleConnectorStatusBatch(c *echo.Context) error {
 
 	statuses := make(map[string]*venueconn.SyncStatus, len(ids))
 	unknown := []string{}
+	visible := s.viewableProjects(c)
 	for _, connID := range ids {
 		if _, done := statuses[connID]; done {
+			continue
+		}
+		bound, err := s.connectorViewProject(ctx, wsID, connID)
+		if err != nil || bound != "" && !visible(bound) {
+			unknown = append(unknown, connID)
 			continue
 		}
 		status, err := s.connectorStatus(ctx, wsID, connID, probe)
@@ -652,6 +659,9 @@ func (s *Server) HandleConnectorContent(c *echo.Context) error {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "store not configured"})
 	}
 	wsID, _ := c.Get("workspace_id").(string)
+	if err := s.connectorInView(c, wsID, connectorIDParam(c), "connector not found"); err != nil {
+		return err
+	}
 	items, err := s.Services.Connector.ListContent(c.Request().Context(), wsID, connectorIDParam(c))
 	if refused := s.connectorRefusal(c, err); refused != nil {
 		return refused
@@ -794,7 +804,7 @@ func (s *Server) authorizeConnectorProject(c *echo.Context, wsID, id string) err
 	p, err := s.ContentStore.GetProject(c.Request().Context(), id)
 	switch {
 	case errors.Is(err, sql.ErrNoRows), err == nil && (p == nil || p.WorkspaceID != wsID):
-		_ = apiErr(c, http.StatusNotFound, "project not found")
+		_ = c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
 		return errAccessDenied
 	case err != nil:
 		return serverErr(c, fmt.Errorf("read the connector's project: %w", err))

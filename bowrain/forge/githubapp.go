@@ -18,13 +18,14 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/neokapi/neokapi/bowrain/resilience"
+	"github.com/neokapi/neokapi/bowrain/safehttp"
 )
 
 // GitHubApp authenticates as a registered GitHub App: a short-lived RS256 JWT
 // signed with the app's private key opens the app API, and per-installation
 // access tokens (minted through it, cached until shortly before expiry) do the
 // actual repository work. One App instance serves every repository the app is
-// installed on — connectors carry no tokens of their own in app mode.
+// installed on, and connectors carry no tokens of their own in app mode.
 type GitHubApp struct {
 	webHost       string // repository host; empty derives it from the API base
 	clientID      string // OAuth client, for the user sign-in
@@ -84,7 +85,7 @@ func NewGitHubApp(appID, privateKeyPEM, webhookSecret string) (*GitHubApp, error
 // against.
 func (a *GitHubApp) WebhookSecret() string { return a.webhookSecret }
 
-// SetAPIBase overrides the GitHub API base URL — GitHub Enterprise Server
+// SetAPIBase overrides the GitHub API base URL. GitHub Enterprise Server
 // serves the v3 API under the instance host (https://<host>/api/v3). The
 // value must be an absolute http(s) URL, so a typo is refused here rather
 // than failing every request after it.
@@ -133,23 +134,24 @@ func (a *GitHubApp) AppRepo(repoURL string) (Repo, error) {
 	if err != nil {
 		return Repo{}, err
 	}
+	address := safehttp.LogAddress(repoURL)
 	if !strings.EqualFold(repo.Host, a.WebHost()) {
-		return Repo{}, fmt.Errorf("repo url %q is not on %s, the GitHub App's host", repoURL, a.WebHost())
+		return Repo{}, fmt.Errorf("repo url %q is not on %s, the GitHub App's host", address, a.WebHost())
 	}
 	u, _ := url.Parse(repoURL)
 	if u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Port() != "" || u.Scheme != "https" {
-		return Repo{}, fmt.Errorf("repo url %q must be a plain https url with no credentials, port, query or fragment", repoURL)
+		return Repo{}, fmt.Errorf("repo url %q must be a plain https url with no credentials, port, query or fragment", address)
 	}
 	if strings.ContainsAny(u.EscapedPath(), "%\\") {
-		return Repo{}, fmt.Errorf("repo url %q has an escaped character in its path", repoURL)
+		return Repo{}, fmt.Errorf("repo url %q has an escaped character in its path", address)
 	}
 	parts := strings.Split(repo.Path, "/")
 	if len(parts) != 2 {
-		return Repo{}, fmt.Errorf("repo url %q must name exactly owner/name", repoURL)
+		return Repo{}, fmt.Errorf("repo url %q must name exactly owner/name", address)
 	}
 	for _, p := range parts {
 		if p == "" || p == "." || p == ".." || !repoSegment.MatchString(p) {
-			return Repo{}, fmt.Errorf("repo url %q has an invalid owner or name %q", repoURL, p)
+			return Repo{}, fmt.Errorf("repo url %q has an invalid owner or name %q", address, p)
 		}
 	}
 	return Repo{Host: a.WebHost(), Path: repo.Path}, nil
@@ -209,8 +211,8 @@ func (a *GitHubApp) doApp(ctx context.Context, method, u string, out any) error 
 	return nil
 }
 
-// InstallationForRepo resolves the app installation covering a repository —
-// how a connector configured with only a repo path finds its installation.
+// InstallationForRepo resolves the app installation covering a repository.
+// A connector configured with only a repo path finds its installation this way.
 func (a *GitHubApp) InstallationForRepo(ctx context.Context, repoPath string) (int64, error) {
 	var out struct {
 		ID int64 `json:"id"`
@@ -275,7 +277,7 @@ type InstallationRepo struct {
 }
 
 // ListInstallationRepos lists every repository an installation grants access
-// to — what the post-install setup page offers for binding to projects.
+// to, which the post-install setup page offers for binding to projects.
 func (a *GitHubApp) ListInstallationRepos(ctx context.Context, installationID int64) ([]InstallationRepo, error) {
 	token, err := a.InstallationToken(ctx, installationID)
 	if err != nil {
@@ -318,7 +320,7 @@ func (a *GitHubApp) ListInstallationRepos(ctx context.Context, installationID in
 }
 
 // RepoTreePaths reads a repository's file listing (blob paths) at a ref via
-// the git trees API — one recursive call, no clone. maxEntries caps how many
+// the git trees API, in one recursive call and with no clone. maxEntries caps how many
 // blob paths are returned; the second result reports whether the listing was
 // truncated (by GitHub's own recursive-tree limit or by the cap). The ref may
 // be a branch name or "HEAD" for the default branch.
@@ -373,7 +375,7 @@ func (a *GitHubApp) RepoTreePaths(ctx context.Context, installationID int64, rep
 }
 
 // TokenForRepo resolves the repository's installation and returns an access
-// token for it — the one-call surface the forge connector uses in app mode.
+// token for it. It is the one-call surface the forge connector uses in app mode.
 func (a *GitHubApp) TokenForRepo(ctx context.Context, repoPath string) (string, error) {
 	instID, err := a.InstallationForRepo(ctx, repoPath)
 	if err != nil {

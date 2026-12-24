@@ -15,10 +15,9 @@ concept, even if the English word is identical.
 
 ## Review a term in each language {#review-a-term}
 
-Start in the project's **Review plan**. Confirm the product, channel and
-languages before deciding which terms apply. Under **Context**, look for
-languages that still need wording. A passing article can still contain a
-term with no translation rule.
+Start in the project's [review plan](/reviewing-a-large-project). Under
+**Context**, it lists the terms to decide on and the languages that still miss a
+word. An article can pass its checks and still use a term nobody has decided on.
 
 <PhaseFlow
   nodes={[
@@ -31,12 +30,12 @@ term with no translation rule.
 />
 
 1. **Read the example.** On your phone, open the project and choose
-   **Review context** in the plan. For a proposed source term, choose
-   **Keep as a term** if the meaning fits this project. Choose **Not a term**
-   to leave it out of future scans of the project. A term you keep belongs
-   to this project until someone [widens its scope](#where-a-concept-applies).
-2. **Decide the translation.** A proposed translation appears on a separate
-   card in a language you review. Choose **Keep** to make it preferred.
+   **Review context**. When Bowrain suggests a term in the source language,
+   choose **Keep as a term** if the meaning fits this project. Choose
+   **Not a term** to leave it out of later scans. A term you keep applies to
+   this project until someone [applies it everywhere](#where-a-concept-applies).
+2. **Decide the translation.** The suggested word in each language you review
+   has a card of its own. Choose **Keep** to make it preferred.
    To use *tableau de bord* in place of the suggestion, choose **Edit**,
    enter the phrase and choose **Keep your wording**. **Not this term**
    rejects that wording for this concept and language. The source term
@@ -49,21 +48,20 @@ term with no translation rule.
 
 If a name must stay unchanged in every language, request a reviewed
 **do-not-translate** change for the concept. Once it takes effect, checks
-look for the original name and the plan requires no separate translations.
+look for the original name, and no language needs a word of its own.
 
 ### When a language still needs a term {#when-a-language-still-needs-a-term}
 
-The plan counts missing wording even before a proposal is ready. Check the
-[scan and proposal status](/reviewing-a-large-project#2-context) and the
-languages assigned to you. Decisions depend on your permission to manage
-terms and the workspace's review policy. A colleague may need to review a
-language or a change you authored.
+A missing word counts from the moment you keep the term, before Bowrain has a
+suggestion ready. The plan says
+[what the suggestions wait for](/reviewing-a-large-project#2-context). A colleague
+may have to decide, because they review that language or because you made the
+suggestion yourself.
 
-On the web, **Review context** opens the project's rule questions.
-Use **Context** → **Concepts** to inspect existing terms by language and
-change their status. Use the mobile deck for proposed translations.
-For wording already decided outside Bowrain, you can also
-[import terms](#adding-concepts).
+Decide on suggested translations on your phone. On the web, **Review context**
+opens the project's [suggestions](/server/project-overview#suggestions). To change
+the terms you already have, open **Context**, then **Terms**. To bring in words your
+team decided on elsewhere, [import them](#adding-concepts).
 
 <ThemedVideo
   sources={{
@@ -71,15 +69,14 @@ For wording already decided outside Bowrain, you can also
     dark: "/video/bowrain-web/bowrain-web-governance-dark.webm",
   }}
   outdated="interface"
-  outdatedNote="Concepts and Content memory show a list beside a detail pane."
+  outdatedNote="Terms and Content memory show a list beside a detail pane."
 />
 
-## Opening the Concepts page {#opening-the-concepts-page}
+## Opening the terms {#opening-the-concepts-page}
 
-Click **Context** in the main sidebar, then **Concepts**. The **Terminology**
-button in a project's source view opens the same page, because the projects
-of a workspace share one terms store. A link to one concept, from Activity, the
-dashboard or a review, opens the list with that concept selected.
+Open **Context**, then **Terms**. The page is the same whichever project you have
+picked, because the projects of a workspace share one terms store. A link to one
+concept, from Activity or a review, opens the list with that concept selected.
 
 ## The list {#the-list}
 
@@ -89,7 +86,7 @@ terms in. A concept is headed by its term in the language most of your projects
 are written in.
 
 <ThemedImage
-  alt="The Concepts list beside a concept's detail pane"
+  alt="The list of terms beside a concept's detail pane"
   sources={{
     light: "/img/web-app/light/concepts.png",
     dark: "/img/web-app/dark/concepts.png",
@@ -105,12 +102,12 @@ are written in.
 The server returns one page of results at a time. While the list has focus, the
 arrow keys, `j` and `k` move the selection.
 
-A change-set waiting for review sits above the list, with **Review** to open it.
-Proposed concepts join the list once their change is approved.
+A change that waits for review sits above the list, with **Review** to open it.
+New concepts in it join the list once the change is approved.
 
 ## Term lifecycle statuses {#term-lifecycle-statuses}
 
-Each term has a lifecycle status that shows its approval level:
+Each term has a status:
 
 | Status         | Meaning                                            |
 | -------------- | -------------------------------------------------- |
@@ -130,8 +127,8 @@ Select a concept to see it beside the list:
   in its place;
 - **By language**: its terms in each language, the source language first, each
   with its status and its other forms, and the markets that cover the language;
-- **Where it came from**: its domain, voice profile and coordinates, the
-  projects it applies in, and who added it and changed it last;
+- **Where it came from**: its domain and voice profile, where it applies, and who
+  added it and changed it last;
 - **Relations** to other concepts; select one to open it;
 - **History**, **Discussion** and **Evidence**: the concept's
   [story](/server/context#the-concept-story), the comments on it, and the
@@ -147,33 +144,24 @@ The actions for the selected concept are in the pane's toolbar:
 - **Relate** adds a [relation](/server/context#relations) to another concept. The
   cross on a relation removes it.
 
-How an edit applies depends on whether it is governed:
+Most edits apply directly. An edit that can change a lot of content, such as making
+a term preferred or forbidden, needs a second person. The page then offers **Send
+for review**, and the edit waits under [Changes](/server/context#changes) with its
+effect on your content. [Which edits need review](/server/context#tiered-governance)
+lists them.
 
-- **Ordinary edits**, such as adding or correcting a translation, adjusting a
-  domain, or moving a term to a non-governed status, apply directly.
-- **Governed edits**, such as marking a term `preferred`, setting or
-  clearing `forbidden`, changing a concept's do-not-translate flag,
-  recording a `replaced_by` relation, or deleting a concept, are bundled into a
-  reviewable [change-set](/server/context#changes)
-  that shows which content the change would affect. The page offers
-  **Send for review**, which creates the change-set and submits it.
-
-A concept created with its do-not-translate flag set is governed too. Promoting
-an entity marked do-not-translate, approving a context-scan term marked that
-way, or adding such a term through the MCP `term_add` tool proposes the concept
-in a change-set of its own, and the concept appears once that change-set
-merges.
+A new concept marked do-not-translate needs review too, wherever it comes from: the
+editor, a context scan or an agent. It appears in the list once the change is merged.
 
 ## Adding concepts {#adding-concepts}
 
-Keeping a source term in the project deck establishes its wording for
-that project. You can also bring in terms in other ways.
+Most terms come from the questions in a project's review. You can also bring them in:
 
-- `kapi push` sends a project's terms to the workspace. Ordinary terms apply
-  directly; governed ones are added as a change-set waiting for review.
-- A [workspace context scan](/server/context-scan) can add an ordinary term
-  as **Proposed**. Check its definition and status in **Concepts** before
-  relying on it.
+- `kapi push` sends a repository's terms to the workspace. The ones that
+  [need review](/server/context#tiered-governance) wait for it.
+- A [context scan](/server/context-scan) adds the terms you select as
+  **Proposed**. Check the definition and status in **Terms** before you rely on
+  one.
 
 To load terms from a spreadsheet or a TBX file, import them into a project with
 `kapi terms import`, then push the project.
@@ -207,37 +195,29 @@ someone changed after the export is listed, and keeps the change.
 
 ## Where a concept applies {#where-a-concept-applies}
 
-A concept applies in every project of the workspace, or only in the projects it
-is limited to. A term you keep from a project's context deck applies in that
-project alone. Other projects can share coordinate names, so a term kept in one
-project would otherwise apply to content it was never checked against.
+A concept applies in every project of the workspace, or only in some of them. A term
+you keep while you review a project applies to that project alone, because nobody has
+looked at what it does to the others. Their checks and translations ignore it, and
+`kapi pull` does not bring it to them.
 
-To make a kept term apply in every project, open it and select **Apply in every
-project** under **Where it came from**. You need permission to manage terms. The
-checks, translations and review plans of the other projects pick it up from
-then on, and their established translations are checked against it again.
-
-A concept limited to one project is invisible to the others: their checks and
-translations ignore it, their context decks and review plans do not count it,
-and `kapi pull` in another project does not bring it.
+To use it everywhere, open it and select **Apply in every project** under **Where it
+came from**. You need permission to manage terms. The other projects follow it from
+then on, and their approved translations are checked against it again.
 
 ## Deleting concepts {#deleting-concepts}
 
-Deleting a concept is a governed action. The delete goes into a
-[change-set](/server/context#changes), and the
-concept is removed when that change-set is approved and merged. A concept that
-other content references is therefore always reviewed before it goes.
+Deleting a concept [needs review](/server/context#changes). The concept is removed
+when someone else approves the change and it is merged.
 
 ## Terms in the editor {#terms-in-the-editor}
 
 Terms are also used within the editor:
 
-- **Context panel**: shows per-block term matches with source terms, target suggestions, status badges, and domain labels
-- **Term checks**: validate that a target uses the terms that apply at its point
+- **Context panel**: shows the terms in the selected text, with their status and the word to use in the target language
+- **Term checks**: show where a translation misses a term that applies to it
 
-When a block is selected in the editor, the context panel looks up matching
-terms and displays them alongside memory matches. See
-[The editor](/server/translation-editor) for details on the context panel.
+The panel shows matches from the content memory beside them. See
+[The editor](/server/translation-editor).
 
 ## Concept model {#concept-model}
 
@@ -253,7 +233,5 @@ The terms system is concept-oriented, in the manner of the TBX standard
 This concept and term model is part of the framework; for its architecture, see the
 [framework terms reference](https://neokapi.github.io/framework/terminology).
 
-On the platform, the same concepts are the nodes of the
-[context graph](/server/context), with typed relations, per-market validity,
-observations, comments and governed change-sets. To model *how concepts
-relate*, start at [Context](/server/context).
+In Bowrain, a concept also has relations to other concepts, evidence, comments and a
+history. See [Context](/server/context).

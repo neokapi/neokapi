@@ -25,6 +25,24 @@ type RunEdit struct {
 	NewLen int
 }
 
+// DiffEdits describes the change from old to new as the one region their
+// flattened texts differ in. Equal texts give an empty, non-nil list.
+func DiffEdits(old, new []Run) []RunEdit {
+	a, b := []rune(RunsText(old)), []rune(RunsText(new))
+	prefix := 0
+	for prefix < len(a) && prefix < len(b) && a[prefix] == b[prefix] {
+		prefix++
+	}
+	suffix := 0
+	for suffix < len(a)-prefix && suffix < len(b)-prefix && a[len(a)-1-suffix] == b[len(b)-1-suffix] {
+		suffix++
+	}
+	if prefix == len(a) && prefix == len(b) {
+		return []RunEdit{}
+	}
+	return []RunEdit{{Start: prefix, End: len(a) - suffix, NewLen: len(b) - prefix - suffix}}
+}
+
 // onEdition reports whether o annotates edition k (the zero key for the
 // edition the block was read in), whichever way either spelled the language.
 func (o *Overlay) onEdition(k EditionKey) bool {

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
+	"github.com/neokapi/neokapi/bowrain/safehttp"
 )
 
 // WebhookConfig configures a webhook delivery endpoint.
@@ -69,7 +70,7 @@ func (w *WebhookDelivery) Deliver(ctx context.Context, event platev.Event) error
 
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, w.config.URL, bytes.NewReader(payload))
 		if err != nil {
-			return fmt.Errorf("create request: %w", err)
+			return fmt.Errorf("create request: %w", safehttp.WithoutAddress(err))
 		}
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("X-Neokapi-Signature", signature)
@@ -77,7 +78,7 @@ func (w *WebhookDelivery) Deliver(ctx context.Context, event platev.Event) error
 
 		resp, err := w.client.Do(req)
 		if err != nil {
-			lastErr = err
+			lastErr = safehttp.WithoutAddress(err)
 			continue
 		}
 		resp.Body.Close()

@@ -108,6 +108,14 @@ describe("makeRuntime", () => {
     expect(fn).toHaveBeenLastCalledWith("/p/a.json", `{"term":false,"segment":true}`);
   });
 
+  it("inspectAnnotated says whether the file can be changed", async () => {
+    installCoreGlobals();
+    globalThis.labInspectAnnotated = () =>
+      Promise.resolve({ ok: true, json: "{}", writable: false });
+    const rt = makeRuntime(createMemFS());
+    expect((await rt.inspectAnnotated("/p/a.pdf", { fix: true })).writable).toBe(false);
+  });
+
   it("inspectAnnotated degrades when the global is absent (older wasm build)", async () => {
     installCoreGlobals();
     const rt = makeRuntime(createMemFS());

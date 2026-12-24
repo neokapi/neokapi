@@ -128,7 +128,7 @@ func TestTrialFindings_NeedViewOnTheProject(t *testing.T) {
 		{f.owner, "p-foreign"},
 	} {
 		code, body := f.get(t, refused.token, trial(refused.project))
-		assert.Equal(t, http.StatusForbidden, code, refused.project+": "+body)
+		assert.Equal(t, http.StatusNotFound, code, refused.project+": "+body)
 		assert.NotContains(t, body, "synergy in", refused.project)
 	}
 

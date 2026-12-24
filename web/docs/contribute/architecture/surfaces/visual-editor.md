@@ -193,6 +193,12 @@ flattening, and the vocabulary registry.
 | Kapi Lab | wraps the viewer to inspect engine output; the explorers use the tree and browser views |
 | The playground and docs site | the same viewer over output produced by WASM |
 
+A preview requests nothing on a document's word. A document chooses the
+addresses in it, and loading one from the web tells its author that somebody
+opened it. The kit draws a picture, and plays a media node, only from an address
+that holds its own bytes (`data:` or `blob:`). Any other picture shows its text.
+A host that knows an address is safe gives the kit a function that resolves it.
+
 The kit has no commit path. This keeps it a light UI package with few
 dependencies, which all of those consumers share. A host that edits builds the
 commit next to the viewer, on top of the change service. Kapi Desktop's
@@ -213,8 +219,7 @@ the edit loop: the edition editor, and the sender that commits a change set and
 handles a rejection for a stale revision or a gate. A host supplies the data
 through a port with required reads and optional actions, the same pattern that
 `@neokapi/project-screens` uses. So every surface that edits a document draws
-the same editor over its own transport. The review queue builds on it in
-`@neokapi/review` ([the review model](context-centric-review.md)).
+the same editor over its own transport.
 
 ### Edit path and round-trip {#edit-path-and-round-trip}
 

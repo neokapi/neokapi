@@ -49,6 +49,7 @@ func TestListTasksIsKeyedByWorkspaceID(t *testing.T) {
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: wsSlug}})
 	c.Set("workspace_id", wsID)
 
+	setCallerPermissions(c, platauth.PermViewContent)
 	require.NoError(t, srv.HandleListTasks(c))
 	require.Equal(t, http.StatusOK, rec.Code)
 

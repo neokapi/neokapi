@@ -410,11 +410,44 @@ type deckSource struct {
 	// pushers names who pushed each operation, by id, as the server stamped
 	// the copy it accepted first.
 	pushers map[string]platstore.Pusher
+	// decided names the member who decided an operation, by id, where that
+	// is not who pushed it (deciders).
+	decided map[string]string
 	// log is the project's log in the order the server accepted it.
 	log []admission.Entry
 	// waiting are the operations of the log that wait for review, each with
 	// the member whose push sent it.
 	waiting map[string]string
+}
+
+// memberOf is the user id of the member who recorded or decided the
+// operation id as a person, or "" when no push names one: a tool pushed it,
+// or a claim token did.
+func (src deckSource) memberOf(id string) string {
+	if by := src.decided[id]; by != "" {
+		return by
+	}
+	if p := src.pushers[id]; p.Tool == "" {
+		return p.UserID
+	}
+	return ""
+}
+
+// named reports that name is one the log records the reviewer under: the name
+// they are shown by, or their id while they had none to show. Two members can
+// share a name, so it is asked only where no user id is known. It is no proof
+// of who wrote the record: a claim token's push says whatever name its client
+// put there, and a member who changes their name is no longer matched.
+func (rv deckReviewer) named(name string) bool {
+	return name != "" && (name == rv.name || name == rv.userID)
+}
+
+// recorded reports that the reviewer recorded r themselves.
+func (src deckSource) recorded(rv deckReviewer, r *contextop.Review) bool {
+	if id := src.memberOf(r.ID); id != "" {
+		return id == rv.userID
+	}
+	return rv.named(r.By.Name)
 }
 
 // dealApprovals shows, on each card that settles a change waiting for
@@ -440,10 +473,24 @@ func (s *Server) dealApprovals(ctx context.Context, src deckSource, cards []cont
 	if err != nil {
 		return err
 	}
+	names := map[string]string{}
 	for g, i := range at {
 		cards[i].Approval = approvals[g]
+		cards[i].Approval.ProposedBy = s.namesOf(ctx, cards[i].waitingBy, names)
 	}
 	return nil
+}
+
+// namesOf are the shown names of the members ids name, those known. names
+// caches the answers of one deal, as memberName does.
+func (s *Server) namesOf(ctx context.Context, ids []string, names map[string]string) []string {
+	var out []string
+	for _, id := range ids {
+		if name, ok := s.memberName(ctx, id, names); ok {
+			out = append(out, name)
+		}
+	}
+	return out
 }
 
 // waitingFor is what waits for review to settle the ledger item id: the item
@@ -494,20 +541,20 @@ func opAuthor(r contextop.Record) contextDeckAuthor {
 	return a
 }
 
-// recordAuthor is opAuthor with a person's name resolved: an operation a
-// person recorded under a member's user id shows the member's display name,
-// and keeps the id so the deck can tell the reviewer's own work.
+// recordAuthor is opAuthor with the member behind a person's operation: the
+// one the log knows by id (memberOf), shown by their name, or by none when
+// they have none to show. Where no push names a member, an actor recorded
+// under a member's user id is that member, and any other name is only a name.
 //
 // An agent's or a tool's operation is directed by the member who pushed its
-// segment (pushers), the member a tool token's issuer is.
-//
-// A person actor of a pushed operation names its pusher already: admission
-// refuses one naming another account, and the log reads it under the
-// stamped member's name (contextLog.Select).
-func (s *Server) recordAuthor(ctx context.Context, r contextop.Record, pushers map[string]platstore.Pusher, names map[string]string) contextDeckAuthor {
+// segment, the member a tool token's issuer is.
+func (s *Server) recordAuthor(ctx context.Context, r contextop.Record, src deckSource, names map[string]string) contextDeckAuthor {
 	a := opAuthor(r)
 	if a.Kind == string(optypes.ActorPerson) && a.Name != "" {
-		if name, ok := s.memberName(ctx, a.Name, names); ok {
+		if id := src.memberOf(r.ID); id != "" {
+			a.userID = id
+			a.Name, _ = s.memberName(ctx, id, names)
+		} else if name, ok := s.memberName(ctx, a.Name, names); ok {
 			a.userID, a.Name = a.Name, name
 		}
 	}
@@ -518,7 +565,7 @@ func (s *Server) recordAuthor(ctx context.Context, r contextop.Record, pushers m
 		}
 	}
 	if a.AgentAuthored {
-		a.directedBy = directors(pushers[r.ID].UserID, a.userID)
+		a.directedBy = directors(src.pushers[r.ID].UserID, a.userID)
 	}
 	return a
 }
@@ -604,7 +651,7 @@ func (card *contextDeckCard) judge(rv deckReviewer, need platauth.Permission, re
 	case coAuthored:
 		card.Basis = contextop.BasisAgentAuthored
 	case author.userID != "" && author.userID == rv.userID,
-		author.userID == "" && author.Name != "" && author.Name == rv.name:
+		author.userID == "" && rv.named(author.Name):
 		card.OwnWork = true
 		if rv.solo {
 			card.Basis = contextop.BasisSoloOwner
@@ -727,7 +774,7 @@ func (s *Server) contextItems(ctx context.Context, src deckSource, rv deckReview
 			Item:     contextop.ItemRef{Kind: contextop.ItemOp, ID: r.ID},
 			Revision: r.Revision,
 			Status:   string(r.Status),
-			Author:   s.recordAuthor(ctx, r, src.pushers, names),
+			Author:   s.recordAuthor(ctx, r, src, names),
 			At:       r.At,
 			Where: contextDeckWhere{
 				Level: string(cmp.Or(r.Scope.Level, contextop.LevelProject)), Coordinates: r.Scope.Coordinates,
@@ -762,7 +809,7 @@ func (s *Server) contextItems(ctx context.Context, src deckSource, rv deckReview
 		return nil, err
 	}
 
-	origins := s.deckOrigins(ctx, bulk, src.pushers, names)
+	origins := s.deckOrigins(ctx, bulk, src, names)
 
 	concepts, translations, err := s.conceptCards(ctx, src, names)
 	if err != nil {
@@ -835,7 +882,7 @@ func (s *Server) contextItems(ctx context.Context, src deckSource, rv deckReview
 		cards[i].Review = review
 		if sr := selfReviews[cards[i].Item]; sr.Current(cards[i].Revision) {
 			cards[i].SelfReview = &contextDeckSelfReview{By: sr.By.Name, At: sr.At}
-			cards[i].awaitsPeer = cards[i].Basis == contextop.BasisSelfReview && sr.By.Name == rv.name
+			cards[i].awaitsPeer = cards[i].Basis == contextop.BasisSelfReview && src.recorded(rv, sr)
 		}
 	}
 	slices.SortStableFunc(cards, func(a, b contextDeckCard) int {
@@ -863,7 +910,7 @@ func bulkRecords(src deckSource) []contextop.Record {
 
 // deckOrigins reads the bulk operations of the project's ledger as origins,
 // oldest first.
-func (s *Server) deckOrigins(ctx context.Context, bulk []contextop.Record, pushers map[string]platstore.Pusher, names map[string]string) []*contextDeckOrigin {
+func (s *Server) deckOrigins(ctx context.Context, bulk []contextop.Record, deck deckSource, names map[string]string) []*contextDeckOrigin {
 	out := make([]*contextDeckOrigin, 0, len(bulk))
 	for _, r := range bulk {
 		if src, ok := r.ImportOf(); ok && src.Attributes {
@@ -872,7 +919,7 @@ func (s *Server) deckOrigins(ctx context.Context, bulk []contextop.Record, pushe
 		}
 		o := &contextDeckOrigin{
 			ID: r.ID, Short: contextop.ShortID(r.ID), At: r.At,
-			Author: s.recordAuthor(ctx, r, pushers, names),
+			Author: s.recordAuthor(ctx, r, deck, names),
 			Note:   originNote(r),
 		}
 		if src, ok := r.ImportOf(); ok {
@@ -1137,7 +1184,7 @@ func (s *Server) voiceRuleCards(ctx context.Context, src deckSource, bulk []cont
 			if step := steps.introduced(card.Pattern.List, card.Revision); step != nil {
 				// The ledger is the only record of who made each voice edit,
 				// an agent host included.
-				card.Author = s.recordAuthor(ctx, step.rec, src.pushers, names)
+				card.Author = s.recordAuthor(ctx, step.rec, src, names)
 				card.At = step.rec.At
 				card.Origin = originByID(origins, step.rec.ID)
 			}

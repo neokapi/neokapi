@@ -1,7 +1,9 @@
 import { useEffect, useState, useCallback } from "react";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { t } from "@neokapi/i18n-react/runtime";
 import {
+  ErrorNotice,
   TaskBoard,
   useWorkspace,
   useApi,
@@ -12,10 +14,13 @@ import {
 } from "@neokapi/ui";
 import type { TaskInfo } from "@neokapi/ui";
 import { taskCountsQueryOptions } from "../../queries";
+import { useProjectScope } from "../project-scope";
+import { taskTarget } from "../task-target";
 
 export function TasksRoute() {
   const navigate = useNavigate();
   const { workspace } = useParams({ strict: false });
+  const { projectId } = useProjectScope();
   const { activeWorkspace } = useWorkspace();
   const { user } = useAuth();
   const api = useApi();
@@ -33,16 +38,18 @@ export function TasksRoute() {
     }
   }, [activeWorkspace]);
 
-  const { data, isFetching } = useQuery({
-    queryKey: ["tasks", ws, cursor],
-    queryFn: () => api.listTasks(ws, { limit: LIMIT, cursor: cursor || undefined }),
+  const { data, isFetching, error, refetch } = useQuery({
+    queryKey: ["tasks", ws, projectId ?? "", cursor],
+    queryFn: () =>
+      api.listTasks(ws, { project_id: projectId, limit: LIMIT, cursor: cursor || undefined }),
     enabled: !!ws,
     staleTime: 30_000,
   });
 
-  // Column totals over the whole workspace, not over the pages loaded so far.
+  // Column totals over every task the board can show, not over the pages loaded
+  // so far.
   const { data: counts } = useQuery({
-    ...taskCountsQueryOptions(api, ws),
+    ...taskCountsQueryOptions(api, ws, projectId),
     enabled: !!ws,
   });
 
@@ -104,33 +111,28 @@ export function TasksRoute() {
   return (
     <PageContainer width="wide">
       <PageHeader title="Tasks" />
-      <TaskBoard
-        tasks={allTasks}
-        loading={isFetching}
-        statusCounts={counts?.by_status}
-        hasMore={hasMore}
-        onLoadMore={handleLoadMore}
-        currentUserId={user?.id}
-        onCompleteTask={(id) => completeMutation.mutate(id)}
-        onCancelTask={(id) => cancelMutation.mutate(id)}
-        onTaskClick={(task: TaskInfo) => {
-          if (!task.project_id) return;
-          // Review-type tasks deep-link into the dedicated review session, not
-          // the project page (or the moded editor).
-          const isReview =
-            task.type === "review" || task.type === "review_terms" || task.type === "source_review";
-          void navigate({
-            to: isReview
-              ? "/$workspace/p/$projectId/s/$stream/review"
-              : "/$workspace/p/$projectId/s/$stream/languages",
-            params: {
-              workspace: workspace ?? ws,
-              projectId: task.project_id,
-              stream: task.stream || "main",
-            },
-          });
-        }}
-      />
+      {error && !data ? (
+        <ErrorNotice
+          error={error}
+          title={t("The tasks could not be read")}
+          onRetry={() => void refetch()}
+        />
+      ) : (
+        <TaskBoard
+          tasks={allTasks}
+          loading={isFetching}
+          statusCounts={counts?.by_status}
+          hasMore={hasMore}
+          onLoadMore={handleLoadMore}
+          currentUserId={user?.id}
+          onCompleteTask={(id) => completeMutation.mutate(id)}
+          onCancelTask={(id) => cancelMutation.mutate(id)}
+          onTaskClick={(task: TaskInfo) => {
+            const target = taskTarget(workspace ?? ws, task);
+            if (target) void navigate(target);
+          }}
+        />
+      )}
     </PageContainer>
   );
 }

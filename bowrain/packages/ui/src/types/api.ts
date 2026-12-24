@@ -147,14 +147,23 @@ export interface Workspace {
 }
 
 /** Membership — ties a user to a workspace */
+/** The person behind a membership, as the member lists name them. */
+export interface MemberUser {
+  id: string;
+  /** The name to show for the person, empty for an account that has none. */
+  name: string;
+}
+
 export interface Membership {
   user_id: string;
   workspace_id: string;
   role: "owner" | "admin" | "member" | "viewer";
+  /** When the person joined the workspace. */
+  joined_at?: string;
   // Optional: a membership can reference a user record that is missing or not
   // populated (a former member, a system actor). Consumers resolve via user_id
   // when absent (see buildNameResolver).
-  user?: User;
+  user?: MemberUser;
 }
 
 /** API token (stored; no plaintext) */
@@ -1290,7 +1299,10 @@ export interface BlockHistoryEntry {
   text: string;
   codedText: string;
   origin: string;
+  /** The user id of the member who made the change, or the name of a tool. */
   author: string;
+  /** The member's name, absent when no member of the workspace made the change. */
+  authorName?: string;
   actorRole?: string;
   editReason?: string;
   correlationId?: string;
@@ -1812,6 +1824,7 @@ export interface ActivityInfo {
   project_id?: string;
   stream?: string;
   actor_id: string;
+  /** The name of who did it, empty for a person whose name the server does not know. */
   actor_name: string;
   type: string;
   entity_type?: string;
@@ -2505,7 +2518,7 @@ export interface ProjectMembership {
    */
   coordinates?: Record<string, string>;
   created_at: string;
-  user?: User;
+  user?: MemberUser;
   role_template?: RoleTemplate;
 }
 

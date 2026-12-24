@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect, useRef } from "react";
 import { ThemeProvider } from "@neokapi/ui/context/ThemeContext.tsx";
-import { BowrainApp, setPendingSavesServer } from "@neokapi/bowrain-app";
+import { BowrainApp, passageHistory, setPendingSavesServer } from "@neokapi/bowrain-app";
 import { createHashHistory } from "@tanstack/react-router";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
@@ -38,7 +38,7 @@ setPendingSavesServer(null);
 // Hash history: the Wails webview serves the frontend from a static asset root,
 // so browser history would 404 on refresh or deep navigation. Hash keeps every
 // route change client-side.
-const desktopHistory = createHashHistory();
+const desktopHistory = passageHistory(createHashHistory());
 
 /**
  * Desktop entry. A thin connection gate (loading spinner → ServerConnect PKCE
