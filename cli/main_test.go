@@ -5,6 +5,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/host"
+	"github.com/neokapi/neokapi/host/progresstest"
 )
 
 // These tests build projects and plugin roots in temporary directories and
@@ -14,5 +15,8 @@ import (
 func TestMain(m *testing.M) {
 	// A request that states no actor belongs to a named person.
 	host.ActAsTestPerson()
+	// The helpers here read stdout and stderr together, and a slow run draws
+	// progress lines on stderr.
+	progresstest.Hide()
 	devenvtest.Main(m, host.RemoveTestDataDir)
 }
