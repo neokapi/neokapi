@@ -5,6 +5,7 @@ import { cn } from "../../lib/utils";
 import { directionAttrs } from "../../lib/text-direction";
 import { headingLevel, inlineSegments, type InlineSeg } from "./projectionRender";
 import { INLINE_TAG } from "./inlineStyle";
+import { linkAddress } from "./linkAddress";
 import { ownBytes, type ResolveImage } from "./ownBytes";
 import type { BlockElementProps } from "./blockElement";
 import { segmentText, type ResolvedSpan, type TextSegment } from "./overlayHighlight";
@@ -302,8 +303,11 @@ function inlineElement(
   key: number,
 ): React.ReactNode {
   if (type === "link:hyperlink") {
+    const href = linkAddress(attrs?.href);
+    // A new tab, so the page that shows the document stays, with what is open in it.
+    const follow = href ? { href, target: "_blank", rel: "noopener noreferrer" } : undefined;
     return (
-      <a key={key} href={attrs?.href} title={attrs?.title} rel="noreferrer">
+      <a key={key} title={attrs?.title} {...follow}>
         {children}
       </a>
     );
