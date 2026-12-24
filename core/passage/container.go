@@ -31,7 +31,9 @@ const (
 //
 // A string from a component is read with the component's other strings, in the
 // order it renders them; a block of a document with headings, in its section;
-// anything else, with the blocks around it.
+// anything else, with the blocks around it. A section of one block is read with
+// the block after it, or with the one before at the end of the document: a block
+// alone is not in its context.
 func containerOf(st *Stretch) (c Container, from, to int) {
 	at, blocks := st.At, st.Blocks
 
@@ -64,10 +66,18 @@ func containerOf(st *Stretch) (c Container, from, to int) {
 				break
 			}
 		}
-		return Container{
+		c = Container{
 			Kind: ContainerSection, Title: model.RunsDisplayText(b.SourceRuns()),
 			MoreAfter: to == len(blocks) && st.MoreAfter,
-		}, from, to
+		}
+		if to-from == 1 {
+			if to < len(blocks) {
+				to++
+			} else if from > 0 {
+				from--
+			}
+		}
+		return c, from, to
 	}
 
 	from, to = max(0, at-Window), min(len(blocks), at+1+Window)

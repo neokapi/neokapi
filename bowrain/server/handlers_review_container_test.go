@@ -59,6 +59,11 @@ func containerProject(t *testing.T, s *Server, wsID string) (string, map[string]
 			heading("h3", "2", "Use", "Utiliser"),
 			pendingFrBlock("p4", "Open the app.", "Ouvrez l'app."),
 		},
+		"about.md": {
+			heading("t1", "1", "About us", "À propos"),
+			heading("t2", "1", "Our mission", "Notre mission"),
+			pendingFrBlock("t3", "We help people write.", "Nous aidons à écrire."),
+		},
 	}
 	ids := map[string]string{}
 	for name, blocks := range items {
@@ -139,6 +144,18 @@ func TestReviewContainer_ADocumentsSection(t *testing.T) {
 	// A heading is the start of its own section.
 	head := readContainer(t, s, wsID, projID, ids["Use"])
 	assert.Equal(t, []string{"Use", "Open the app."}, unitTexts(head))
+}
+
+// A heading with nothing under it comes with the text after it, and the walk
+// through the document goes on behind that text.
+func TestReviewContainer_AHeadingAlone(t *testing.T) {
+	s, wsID, _ := newRecheckHarness(t)
+	projID, ids := containerProject(t, s, wsID)
+
+	got := readContainer(t, s, wsID, projID, ids["About us"])
+	assert.Equal(t, "About us", got.Title)
+	assert.Equal(t, []string{"About us", "Our mission"}, unitTexts(got))
+	assert.Equal(t, ids["We help people write."], got.NextWaiting)
 }
 
 // A block the store holds in no item has nothing around it.
