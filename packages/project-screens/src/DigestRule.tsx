@@ -2,8 +2,10 @@
 // and a disagreement's sides, or on one line, for a row of the list.
 
 import { t } from "@neokapi/i18n-react/runtime";
+import { shown } from "./shown";
 import type { DigestConflict, DigestItem, DigestTermRule } from "./types";
 
+/** A note's sentence is its text. For a change to a voice, only the sentence names the voice. */
 type RuleItem = Pick<DigestItem, "subject" | "sentence">;
 
 /**
@@ -30,7 +32,7 @@ export function RuleSentence({ item }: { item: RuleItem }) {
       </>
     );
   }
-  return <>{s.text || item.sentence}</>;
+  return <>{shown(item.sentence || s.text || "")}</>;
 }
 
 /**
@@ -61,13 +63,13 @@ export function RuleLine({ item }: { item: RuleItem }) {
       </span>
     );
   }
-  return <span>{s.text || item.sentence}</span>;
+  return <span>{shown(item.sentence || s.text || "")}</span>;
 }
 
 /** The form each side of a disagreement writes, the way a row and a title say it. */
 function sideForm(side: DigestItem): string {
   const term = side.subject.term;
-  return term?.replacement || term?.term || side.subject.text || side.sentence;
+  return term?.replacement || term?.term || side.sentence || side.subject.text || "";
 }
 
 /** A disagreement on one line: "sign in or log in". */
@@ -113,18 +115,18 @@ export function themeLabel(theme: string): string {
   return theme;
 }
 
-function Form({ children }: { children: React.ReactNode }) {
+function Form({ children }: { children: string }) {
   return (
     <span className="font-medium" translate="no">
-      {children}
+      {shown(children)}
     </span>
   );
 }
 
-function Struck({ children }: { children: React.ReactNode }) {
+function Struck({ children }: { children: string }) {
   return (
     <s className="text-muted-foreground decoration-muted-foreground/60" translate="no">
-      {children}
+      {shown(children)}
     </s>
   );
 }
@@ -137,7 +139,7 @@ function Forms({ rule }: { rule: DigestTermRule }) {
       {forms.map((f, i) => (
         <span key={f}>
           {i > 0 && (i === forms.length - 1 ? " / " : ", ")}
-          <span className="line-through decoration-muted-foreground/50">{f}</span>
+          <span className="line-through decoration-muted-foreground/50">{shown(f)}</span>
         </span>
       ))}
     </span>

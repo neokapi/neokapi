@@ -10,7 +10,7 @@ import {
   Textarea,
 } from "@neokapi/ui-primitives";
 import { PassagePlaces, type PassageRead } from "@neokapi/ui-primitives/passage";
-import { DecisionBar, type DecisionAction } from "@neokapi/project-screens";
+import { DecisionBar, shown, type DecisionAction } from "@neokapi/project-screens";
 import { changeSetStatusLabel, formatRelative } from "../../context-hub/shell/atoms";
 import { ApiError, ErrorNotice } from "../../errors";
 import {
@@ -61,7 +61,9 @@ export function ChangeDetail(props: ChangeDetailProps) {
   if (error instanceof ApiError && error.status === 404) return <>{gone}</>;
   if (error instanceof ApiError && error.status === 403) {
     return (
-      <ListDetailPane toolbar={<DecisionBar title={<span translate="no">{entry.line}</span>} />}>
+      <ListDetailPane
+        toolbar={<DecisionBar title={<span translate="no">{shown(entry.line)}</span>} />}
+      >
         <NoPlace>
           {t("You can see that this waits. Reading it takes access to the whole workspace.")}
         </NoPlace>
@@ -70,7 +72,9 @@ export function ChangeDetail(props: ChangeDetailProps) {
   }
   if (error) {
     return (
-      <ListDetailPane toolbar={<DecisionBar title={<span translate="no">{entry.line}</span>} />}>
+      <ListDetailPane
+        toolbar={<DecisionBar title={<span translate="no">{shown(entry.line)}</span>} />}
+      >
         <ErrorNotice
           error={error}
           title={t("The change could not be read")}
@@ -81,7 +85,9 @@ export function ChangeDetail(props: ChangeDetailProps) {
   }
   if (!change) {
     return (
-      <ListDetailPane toolbar={<DecisionBar title={<span translate="no">{entry.line}</span>} />}>
+      <ListDetailPane
+        toolbar={<DecisionBar title={<span translate="no">{shown(entry.line)}</span>} />}
+      >
         <Skeleton className="h-40" />
       </ListDetailPane>
     );
@@ -184,7 +190,7 @@ function ChangePane({
       className="*:not-first:max-w-3xl"
       toolbar={
         <DecisionBar
-          title={<span translate="no">{change.name}</span>}
+          title={<span translate="no">{shown(change.name)}</span>}
           meta={
             <>
               <span>{changeSetStatusLabel(status)}</span>
@@ -203,7 +209,7 @@ function ChangePane({
     >
       {change.description && (
         <p className="text-sm text-muted-foreground" translate="no">
-          {change.description}
+          {shown(change.description)}
         </p>
       )}
       {status === "superseded" && change.superseded_by && onOpenChange && (
@@ -291,10 +297,10 @@ function WhatItDoes({ change, editable }: { change: ChangeSetDetail; editable: b
               className="flex min-h-9 items-center gap-3 px-3 py-1.5 text-sm"
             >
               <span className="flex min-w-0 flex-1 flex-col">
-                <span className="break-words">{line.text}</span>
+                <span className="break-words">{shown(line.text)}</span>
                 {line.detail && (
                   <span className="text-xs break-words text-muted-foreground" translate="no">
-                    {line.detail}
+                    {shown(line.detail)}
                   </span>
                 )}
               </span>
@@ -308,7 +314,7 @@ function WhatItDoes({ change, editable }: { change: ChangeSetDetail; editable: b
                   size="icon-sm"
                   variant="ghost"
                   disabled={remove.isPending}
-                  aria-label={t("Remove this edit: {edit}", { edit: line.text })}
+                  aria-label={t("Remove this edit: {edit}", { edit: shown(line.text) })}
                   onClick={() => remove.mutate(op.seq)}
                 >
                   <Trash2 aria-hidden />

@@ -19,13 +19,21 @@ import {
   RecordedBy,
   isSubmitKey,
   proposalLine,
+  shown,
   unnamedMember,
   type DecisionAction,
 } from "@neokapi/project-screens";
 import { useApi } from "../../context/ApiContext";
 import { useWorkspace } from "../../context/WorkspaceContext";
 import { ApiError, ErrorNotice } from "../../errors";
-import { Fact, Facts, LanguageName, type Answered, type ProjectEntryProps } from "./entryDetail";
+import {
+  Fact,
+  Facts,
+  HiddenIn,
+  LanguageName,
+  type Answered,
+  type ProjectEntryProps,
+} from "./entryDetail";
 import { Uses } from "./Uses";
 
 /** The code of a refused decision (server handlers_context_deck.go). */
@@ -97,7 +105,7 @@ function titleOf(entry: ProjectEntryProps["entry"], card?: ContextCard): string 
         avoid: rule?.term,
         translation: card?.translation?.proposed,
       },
-    ) ?? entry.line
+    ) ?? shown(entry.line)
   );
 }
 
@@ -231,20 +239,22 @@ export function TermDetail({
         <ErrorNotice error={decide.error} title={refusalTitle(decide.error)} variant="inline" />
       )}
       {editable && (
-        <Input
-          aria-label={t("Wording to keep")}
-          className="max-w-md"
-          value={wording}
-          translate="no"
-          onChange={(e) => setTyped({ revision: card.revision, text: e.target.value })}
-          onKeyDown={(e) => {
-            if (isSubmitKey(e) && !decide.isPending && mayKeep) send("keep");
-          }}
-          {...directionAttrs(card.translation?.locale ?? "")}
-        />
+        <div className="flex max-w-md flex-col gap-1.5">
+          <Input
+            aria-label={t("Wording to keep")}
+            value={wording}
+            translate="no"
+            onChange={(e) => setTyped({ revision: card.revision, text: e.target.value })}
+            onKeyDown={(e) => {
+              if (isSubmitKey(e) && !decide.isPending && mayKeep) send("keep");
+            }}
+            {...directionAttrs(card.translation?.locale ?? "")}
+          />
+          <HiddenIn text={wording} />
+        </div>
       )}
       <Facts>
-        {entry.term?.definition && <Fact name="Definition">{entry.term.definition}</Fact>}
+        {entry.term?.definition && <Fact name="Definition">{shown(entry.term.definition)}</Fact>}
         {card.translation && (
           <Fact name="Language">
             <LanguageName locale={card.translation.locale} />
