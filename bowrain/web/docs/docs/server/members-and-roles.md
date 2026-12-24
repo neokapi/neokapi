@@ -218,7 +218,8 @@ Select **Edit governance** under **People** in **Settings**:
   one a connector brought in, can be approved by anyone with review
   permission. In context review, a term or rule an agent or a tool wrote
   follows the same rule. A term or rule you wrote yourself needs another
-  person.
+  person, and a term from a repository counts as written by whoever pushed it.
+  See [who can keep a term](/server/terminology#who-can-keep-a-term).
 - **Teams**: group members so they can be granted project roles in bulk.
 - **Deny rules**: negative permissions that always override grants. A rule binds
   the people it names, and not the people they add to the workspace. A rule

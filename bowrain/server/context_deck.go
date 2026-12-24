@@ -827,19 +827,13 @@ func (s *Server) contextItems(ctx context.Context, src deckSource, rv deckReview
 
 	origins := s.deckOrigins(ctx, bulk, src, names)
 
-	concepts, translations, err := s.conceptCards(ctx, src, names)
+	concepts, translations, err := s.conceptCards(ctx, src, origins, names)
 	if err != nil {
 		return nil, err
 	}
 	voice, err := s.voiceRuleCards(ctx, src, bulk, origins, names)
 	if err != nil {
 		return nil, err
-	}
-	unnamed := map[string]bool{}
-	for _, c := range concepts {
-		if c.Author.unnamed() {
-			unnamed[c.Item.ID] = true
-		}
 	}
 	var unnamedVoice []contextDeckCard
 	for _, c := range voice {
@@ -848,17 +842,11 @@ func (s *Server) contextItems(ctx context.Context, src deckSource, rv deckReview
 		}
 		unnamedVoice = append(unnamedVoice, c)
 	}
-	byConcept, byVoice := s.importCreators(ctx, src, unnamed, unnamedVoice)
+	byVoice := s.voiceImporters(ctx, src, unnamedVoice)
 	s.scanWork(ctx, src, concepts)
 	for i := range concepts {
-		concepts[i].Origin = conceptOrigin(origins, concepts[i].At)
-		if by, ok := byConcept[concepts[i].Item.ID]; ok && concepts[i].Author.unnamed() {
-			if o, author, ok := s.credit(ctx, origins, by, conceptKeys(concepts[i]), names); ok {
-				concepts[i].Author = author
-				if o != nil {
-					concepts[i].Origin = o
-				}
-			}
+		if concepts[i].Origin == nil {
+			concepts[i].Origin = conceptOrigin(origins, concepts[i].At)
 		}
 		concepts[i].judge(rv, platauth.PermManageTerms, rv.reach.Unconstrained(), bound, false)
 	}
@@ -1051,7 +1039,7 @@ func termRuleFlags(rule coreprofile.TermRule) []string {
 // write landing between the two leaves a card whose base is older than what
 // it shows, which the decision then refuses. The second list is the cards of
 // the target terms proposed for those concepts (translationCards).
-func (s *Server) conceptCards(ctx context.Context, src deckSource, names map[string]string) ([]contextDeckCard, []contextDeckCard, error) {
+func (s *Server) conceptCards(ctx context.Context, src deckSource, origins []*contextDeckOrigin, names map[string]string) ([]contextDeckCard, []contextDeckCard, error) {
 	if s.wsStores == nil || src.wsSlug == "" {
 		return nil, nil, nil
 	}
@@ -1080,6 +1068,14 @@ func (s *Server) conceptCards(ctx context.Context, src deckSource, names map[str
 		if latest, err = s.KnowledgeStore.LatestRevisions(ctx, src.wsID); err != nil {
 			return nil, nil, err
 		}
+	}
+	writers, err := s.conceptWriters(ctx, src)
+	if err != nil {
+		return nil, nil, err
+	}
+	mergedBy, err := s.mergedWriters(ctx, src.wsID, concepts, latest, writers, names)
+	if err != nil {
+		return nil, nil, err
 	}
 	source := src.project.DefaultSourceLanguage
 	out := make([]contextDeckCard, 0, len(concepts))
@@ -1127,23 +1123,30 @@ func (s *Server) conceptCards(ctx context.Context, src deckSource, names map[str
 		}
 		if merged := latest[cp.ID]; merged != nil {
 			card.Revision = "r" + strconv.FormatInt(merged.Rev, 10)
-			card.Author = s.memberAuthor(ctx, merged.Actor, names)
 			card.At = merged.CreatedAt
 		} else {
 			card.Revision = "u" + strconv.FormatInt(cp.UpdatedAt.UnixNano(), 10)
-			card.Author = contextDeckAuthor{Kind: string(optypes.ActorPerson)}
-			// A candidate the scan filed names the scan as its author, so
-			// the person who keeps it reviews a tool's work.
-			if by := cp.Properties[termcandidate.PropProposedBy]; by != "" {
-				card.Author = s.memberAuthor(ctx, by, names)
-				// The scan and the corrections loop file on the server's
-				// account; the members who requested the scan, or whose
-				// corrections produced the rule, direct the work when the log
-				// shows the filer alone wrote it (scanWork).
-				if platstore.Filer(by) {
-					card.scanConcept = cp.ID
-					card.scanRequesters = termcandidate.RequestedBy(cp)
-				}
+		}
+		card.Author = contextDeckAuthor{Kind: string(optypes.ActorPerson)}
+		writer, written := writers[cp.ID]
+		if author, ok := mergedBy[cp.ID]; ok {
+			card.Author = author
+		} else if written && !writer.filed {
+			if origin, author, ok := s.credit(ctx, origins, writer.by, conceptKeys(card), names); ok {
+				card.Author, card.Origin = author, origin
+			}
+		} else if by := cp.Properties[termcandidate.PropProposedBy]; by != "" {
+			// Only the server wrote it, or no log records it. A candidate
+			// the scan filed names the scan as its author, so the person who
+			// keeps it reviews a tool's work.
+			card.Author = s.memberAuthor(ctx, by, names)
+			// The scan and the corrections loop file on the server's
+			// account; the members who requested the scan, or whose
+			// corrections produced the rule, direct the work when the log
+			// shows the filer alone wrote it (scanWork).
+			if platstore.Filer(by) {
+				card.scanConcept = cp.ID
+				card.scanRequesters = termcandidate.RequestedBy(cp)
 			}
 		}
 		out = append(out, card)

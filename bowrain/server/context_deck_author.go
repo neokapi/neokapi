@@ -1,28 +1,37 @@
 package server
 
 import (
+	"cmp"
 	"context"
+	"errors"
+	"fmt"
 	"log/slog"
 	"slices"
 
 	"github.com/neokapi/neokapi/core/contextop/optypes"
+	"github.com/neokapi/neokapi/core/workspace"
 
 	"github.com/neokapi/neokapi/bowrain/admission"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/knowledge"
 	"github.com/neokapi/neokapi/core/contextop"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/projector"
+	"github.com/neokapi/neokapi/terms/termtypes"
 )
 
-// Who wrote an item an import brought in.
+// Who wrote an item.
 //
-// The store write that first put the item names the import that read it as
-// its cause (projector.Origin.Cause). The import is credited only when one
-// member pushed both. "First" is the server's accept order, which no client
-// chooses, so a later import credits nobody.
+// A concept's author is the member the server stamped on the write that last
+// changed its words (conceptWriters), or, for words a change-set brought,
+// the author of its op (mergedWriters). A voice rule's author is the member
+// who pushed the import that created it (voiceImporters), or the one the
+// ledger names for the edit. "Last" and "first" are the server's accept
+// order, which no client chooses.
 //
-// The card is judged by the member the server stamped on the import's push.
-// The import's actor and the agent the git history names come from the
+// A store write that carries out an import names it as its cause
+// (projector.Origin.Cause). The import is shown only when one member pushed
+// both. The import's actor and the agent the git history names come from the
 // client: they are shown and never decide a keep.
 
 // unnamed reports an author no record names: neither a member nor a name.
@@ -88,8 +97,8 @@ func (s *Server) pusherAuthor(ctx context.Context, p platstore.Pusher, names map
 	}
 }
 
-// importedBy is the import that provably created an item, and who the
-// server stamped on its push.
+// importedBy is who the server stamped on the write that put an item, and
+// the import the write provably carries out, if any.
 //
 // A store write recorded before imports named their operation
 // (projector.Origin.Cause) is credited to the member stamped on the write
@@ -102,12 +111,14 @@ type importedBy struct {
 	shown  *contextop.ImportSource
 }
 
-// credit gives a card the import that created it, shown under the member
-// the server stamped on the import's push.
+// credit names the author of what an import or another write put: the member
+// the server stamped on it. The import comes with it as the
+// card's origin, where one is recorded.
 func (s *Server) credit(ctx context.Context, origins []*contextDeckOrigin, by importedBy, keys []string, names map[string]string) (*contextDeckOrigin, contextDeckAuthor, bool) {
 	if by.cause == "" {
-		// A write from before imports named their operation: the member
-		// stamped on it, with the history a later record of its file shows.
+		// A write that carries out no import, or one from before imports
+		// named their operation: the member stamped on it, with the history a
+		// later record of its file shows.
 		if by.pusher.UserID == "" {
 			return nil, contextDeckAuthor{}, false
 		}
@@ -117,11 +128,11 @@ func (s *Server) credit(ctx context.Context, origins []*contextDeckOrigin, by im
 		}
 		return nil, writtenAuthor(&contextDeckOrigin{imported: by.shown}, importer, keys), true
 	}
+	importer := s.pusherAuthor(ctx, by.pusher, names)
 	o := originByID(origins, by.cause)
 	if o == nil {
-		return nil, contextDeckAuthor{}, false
+		return nil, importer, true
 	}
-	importer := s.pusherAuthor(ctx, by.pusher, names)
 	shown := *o
 	shown.Author = importer
 	return &shown, writtenAuthor(o, importer, keys), true
@@ -137,128 +148,385 @@ func conceptKeys(card contextDeckCard) []string {
 	return keys
 }
 
-// importCreators names the import that provably created each item asked
-// for: concepts by id, and voice rules by their card's index in voice. An
-// item missing from the answer was created by no import, by an import whose
-// write another member pushed, or by a write the log cannot read.
-//
-// It reads the project's log in the order the server accepted it
-// (admission.ReadProjectLog) and stops once every item is found. The first
-// write that puts an item created it.
-func (s *Server) importCreators(ctx context.Context, src deckSource, concepts map[string]bool, voice []contextDeckCard) (byConcept map[string]importedBy, byVoice map[int]importedBy) {
-	byConcept, byVoice = map[string]importedBy{}, map[int]importedBy{}
-	pendingVoice := map[int]bool{}
-	for i, c := range voice {
-		if c.Pattern != nil {
-			pendingVoice[i] = true
-		}
-	}
-	pendingConcepts := len(concepts)
-	if pendingConcepts == 0 && len(pendingVoice) == 0 {
-		return byConcept, byVoice
-	}
-	entries, reader, ok := s.deckLog(ctx, src)
-	if !ok {
-		return byConcept, byVoice
-	}
-	imports := map[string]platstore.Pusher{}
-	importOps := map[string]*contextop.ImportSource{}
+// deckImports are the imports of a project's log, for telling which of them
+// a store write carries out.
+type deckImports struct {
+	// pushers names who pushed each import that read items in, by operation
+	// id.
+	pushers map[string]platstore.Pusher
+	// latest is, per file and member, the last import record of the file the
+	// member pushed that carries its git authorship, in the server's accept
+	// order.
+	latest map[fileBy]*contextop.ImportSource
+}
+
+type fileBy struct{ path, user, tool string }
+
+// importsOf reads the imports of the log.
+func importsOf(src deckSource, entries []admission.Entry) deckImports {
+	ops := map[string]*contextop.ImportSource{}
 	for _, r := range src.records {
 		if r.Kind == contextop.KindImport && r.Import != nil {
-			importOps[r.ID] = r.Import
+			ops[r.ID] = r.Import
 		}
 	}
-	// latest is, per file and member, the last import record of the file
-	// the member pushed that carries its git authorship, in the server's
-	// accept order.
-	type fileBy struct{ path, user, tool string }
-	latest := map[fileBy]*contextop.ImportSource{}
-	latestKey := func(path string, p platstore.Pusher) fileBy { return fileBy{path, p.UserID, p.Tool} }
+	out := deckImports{pushers: map[string]platstore.Pusher{}, latest: map[fileBy]*contextop.ImportSource{}}
 	for _, e := range entries {
-		in, ok := importOps[e.Op.ID]
+		in, ok := ops[e.Op.ID]
 		if !ok {
 			continue
 		}
 		if !in.Attributes {
-			imports[e.Op.ID] = e.PushedBy
+			out.pushers[e.Op.ID] = e.PushedBy
 		}
 		if in.Path != "" && e.PushedBy.UserID != "" && (in.WrittenBy != nil || len(in.Rows) > 0) {
-			latest[latestKey(in.Path, e.PushedBy)] = in
+			out.latest[fileBy{in.Path, e.PushedBy.UserID, e.PushedBy.Tool}] = in
 		}
 	}
-	// cause is the import a store write provably carries out.
-	cause := func(e admission.Entry) (importedBy, bool) {
-		origin, err := projector.OriginOf(e.Op)
-		if err != nil || origin.By != "import" {
-			return importedBy{}, false
-		}
-		if origin.Cause == "" {
-			// Recorded before imports named their operation: the member
-			// stamped on the write, shown with the latest import of the
-			// same file they pushed.
-			if e.PushedBy.UserID == "" {
-				return importedBy{}, false
-			}
-			by := importedBy{pusher: e.PushedBy}
-			if origin.Source != "" {
-				by.shown = latest[latestKey(origin.Source, e.PushedBy)]
-			}
-			return by, true
-		}
-		pusher, ok := imports[origin.Cause]
-		if !ok || !samePusher(e.PushedBy, pusher) {
-			return importedBy{}, false
-		}
-		return importedBy{cause: origin.Cause, pusher: pusher}, true
+	return out
+}
+
+// carriedOut is the import a store write provably carries out.
+func (d deckImports) carriedOut(pushedBy platstore.Pusher, origin projector.Origin) (importedBy, bool) {
+	if origin.By != "import" {
+		return importedBy{}, false
 	}
-	seen := map[string]bool{}
+	if origin.Cause == "" {
+		// Recorded before imports named their operation: the member stamped
+		// on the write, shown with the latest import of the same file they
+		// pushed.
+		if pushedBy.UserID == "" {
+			return importedBy{}, false
+		}
+		by := importedBy{pusher: pushedBy}
+		if origin.Source != "" {
+			by.shown = d.latest[fileBy{origin.Source, pushedBy.UserID, pushedBy.Tool}]
+		}
+		return by, true
+	}
+	pusher, ok := d.pushers[origin.Cause]
+	if !ok || !samePusher(pushedBy, pusher) {
+		return importedBy{}, false
+	}
+	return importedBy{cause: origin.Cause, pusher: pusher}, true
+}
+
+// conceptWriter is who the log shows wrote what a concept says.
+type conceptWriter struct {
+	by importedBy
+	// filed says only the server wrote it: the concept names who filed it.
+	filed bool
+	// before is the concept as it was before its words last changed, empty
+	// where that write created it.
+	before termtypes.Concept
+}
+
+// conceptWriters names who wrote what each concept of the project's log says
+// now: the member or the tool the server stamped on the last admitted write
+// that changed its words (knowledge.SameWords), whatever route the write
+// came by. A concept no write in the log put is missing from the answer.
+//
+// A keep puts a suggestion in force under the member who decided it, and the
+// words stay those of whoever pushed the suggestion. The server's own writes
+// (a scan's filing, a translation it proposes) credit nobody and take no
+// concept from the member who wrote it.
+func (s *Server) conceptWriters(ctx context.Context, src deckSource) (map[string]conceptWriter, error) {
+	entries, reader, ok := s.deckLog(ctx, src)
+	if !ok {
+		return nil, nil
+	}
+	judged, err := admission.ReadJudged(ctx, reader.objects, reader.project)
+	if err != nil {
+		return nil, fmt.Errorf("read what the project admitted: %w", err)
+	}
+	reads := &storeReads{LogReader: reader}
+	log := &termsWrites{reader: reads, imports: importsOf(src, entries),
+		entries: make(map[string]admission.Entry, len(entries)), kept: map[string]*termsWrite{}}
 	for _, e := range entries {
-		if pendingConcepts == 0 && len(pendingVoice) == 0 {
+		log.entries[e.Op.ID] = e
+	}
+	var gate admission.Gate
+	admitted, _ := gate.Admit(entries, judged)
+	// An operation that waited for review was accepted when it was released.
+	slices.SortStableFunc(admitted, func(a, b admission.Entry) int {
+		return cmp.Or(cmp.Compare(a.AcceptedAt, b.AcceptedAt), cmp.Compare(a.Accepted, b.Accepted))
+	})
+	out := map[string]conceptWriter{}
+	says := map[string]termtypes.Concept{}
+	for _, e := range admitted {
+		if e.Op.Kind != projector.KindTerms {
+			continue
+		}
+		w, err := log.read(ctx, e)
+		if err != nil {
+			// A write the log cannot read may have changed any concept, so
+			// nobody can be shown to have written what one says until a later
+			// write changes it.
+			slog.WarnContext(ctx, "context deck: read a terms write", "project", src.project.ID, "op", e.Op.ID, "error", err)
+			out = map[string]conceptWriter{}
+			continue
+		}
+		for _, c := range w.puts {
+			was, held := says[c.ID]
+			says[c.ID] = c
+			if held && knowledge.SameWords(was, c) {
+				continue
+			}
+			if e.PushedBy.Server {
+				if _, ok := out[c.ID]; !ok {
+					out[c.ID] = conceptWriter{filed: true, before: was}
+				}
+				continue
+			}
+			out[c.ID] = conceptWriter{by: log.writerOf(ctx, w, c), before: was}
+		}
+	}
+	if reads.failed != nil {
+		return nil, fmt.Errorf("read the project's terms writes: %w", reads.failed)
+	}
+	return out, nil
+}
+
+// storeReads is a log reader that keeps a read the store failed, as opposed
+// to a blob nobody holds.
+type storeReads struct {
+	projector.LogReader
+	failed error
+}
+
+func (r *storeReads) Blob(ctx context.Context, digest string) ([]byte, error) {
+	data, err := r.LogReader.Blob(ctx, digest)
+	if err != nil && !errors.Is(err, workspace.ErrNoBlob) {
+		r.failed = err
+	}
+	return data, err
+}
+
+// termsWrite is one terms write of a log.
+type termsWrite struct {
+	id string
+	// by is who pushed it, with the import it carries out.
+	by importedBy
+	// keeps is the suggestion it says it puts in force.
+	keeps string
+	puts  []termtypes.Concept
+}
+
+// termsWrites reads the terms writes of a project's log.
+type termsWrites struct {
+	reader  projector.LogReader
+	imports deckImports
+	entries map[string]admission.Entry
+	// kept holds the suggestions read so far, nil for one that cannot be
+	// read.
+	kept map[string]*termsWrite
+}
+
+func (l *termsWrites) read(ctx context.Context, e admission.Entry) (*termsWrite, error) {
+	change, err := projector.TermsChangeOf(ctx, l.reader, e.Op)
+	if err != nil {
+		return nil, err
+	}
+	origin, err := projector.OriginOf(e.Op)
+	if err != nil {
+		return nil, err
+	}
+	w := &termsWrite{id: e.Op.ID, by: importedBy{pusher: e.PushedBy}, puts: change.PutConcepts}
+	if by, ok := l.imports.carriedOut(e.PushedBy, origin); ok {
+		w.by = by
+	}
+	if origin.By == projector.OriginKeep {
+		w.keeps = origin.Cause
+	}
+	return w, nil
+}
+
+// writerOf is who wrote the words of c in the write w. The words of a keep
+// are those of the suggestion it names, as long as the suggestion says the
+// same.
+func (l *termsWrites) writerOf(ctx context.Context, w *termsWrite, c termtypes.Concept) importedBy {
+	for seen := map[string]bool{}; w.keeps != "" && !seen[w.id]; {
+		seen[w.id] = true
+		s, ok := l.kept[w.keeps]
+		if !ok {
+			if e, held := l.entries[w.keeps]; held && e.Op.Kind == projector.KindTerms {
+				s, _ = l.read(ctx, e)
+			}
+			l.kept[w.keeps] = s
+		}
+		if s == nil || !slices.ContainsFunc(s.puts, func(p termtypes.Concept) bool {
+			return p.ID == c.ID && knowledge.SameWords(p, c)
+		}) {
 			break
 		}
-		switch e.Op.Kind {
-		case projector.KindTerms:
-			if pendingConcepts == 0 {
+		w = s
+	}
+	return w.by
+}
+
+// mergedWriters names who wrote the words each concept got from a merged
+// change-set: the author of the op, since the write itself is stamped with
+// the member who merged. It walks a concept's revisions back from the latest
+// while they say what the concept says now, so a merge that changed only a
+// note names nobody. A concept edited after its merge is missing from the
+// answer, and so is one no change-set wrote (conceptWriters).
+//
+// An agent's or a tool's op is directed by the member it ran for, or, where
+// the change-set names none, by the member who merged it.
+func (s *Server) mergedWriters(ctx context.Context, wsID string, concepts []termtypes.Concept, latest map[string]*knowledge.ConceptRevision, writers map[string]conceptWriter, names map[string]string) (map[string]contextDeckAuthor, error) {
+	revisions := map[string][]*knowledge.ConceptRevision{}
+	for _, cp := range concepts {
+		if rev := latest[cp.ID]; rev != nil {
+			revisions[cp.ID] = []*knowledge.ConceptRevision{rev}
+		}
+	}
+	if len(revisions) == 0 {
+		return nil, nil
+	}
+	found := map[string]mergedOp{}
+	// The latest revision answers for almost every concept. The older ones
+	// are read only for those a later merge touched without changing a word.
+	older, err := s.findMergedOps(ctx, wsID, concepts, revisions, writers, found)
+	if err != nil {
+		return nil, err
+	}
+	if len(older) > 0 {
+		if revisions, err = s.KnowledgeStore.RevisionsOf(ctx, wsID, older); err != nil {
+			return nil, err
+		}
+		if _, err = s.findMergedOps(ctx, wsID, concepts, revisions, writers, found); err != nil {
+			return nil, err
+		}
+	}
+	var origins map[string]string
+	out := make(map[string]contextDeckAuthor, len(found))
+	for id, m := range found {
+		author := s.memberAuthor(ctx, m.op.CreatedBy, names)
+		if author.AgentAuthored {
+			if origins == nil {
+				merged, err := s.KnowledgeStore.ListChangeSets(ctx, wsID, knowledge.ChangeSetMerged)
+				if err != nil {
+					return nil, err
+				}
+				origins = make(map[string]string, len(merged))
+				for _, cs := range merged {
+					origins[cs.ID] = cs.Origin
+				}
+			}
+			_, _, member, _ := knowledge.PushOriginOf(origins[m.op.ChangesetID])
+			if member != "" {
+				author.OnBehalfOf, _ = s.memberName(ctx, member, names)
+			}
+			author.directedBy = directors(cmp.Or(member, m.mergedBy))
+		}
+		out[id] = author
+	}
+	return out, nil
+}
+
+// mergedOp is the op of a merged change-set that gave a concept its words,
+// and the member who merged it.
+type mergedOp struct {
+	op       *knowledge.ChangeSetOp
+	mergedBy string
+}
+
+// findMergedOps adds to found the op that gave each concept its words, among
+// the change-sets of the revisions given, oldest first. It returns the
+// concepts for which only an older revision can name one.
+func (s *Server) findMergedOps(ctx context.Context, wsID string, concepts []termtypes.Concept, revisions map[string][]*knowledge.ConceptRevision, writers map[string]conceptWriter, found map[string]mergedOp) (older []string, err error) {
+	var changeSets []string
+	for _, revs := range revisions {
+		for _, rev := range revs {
+			changeSets = append(changeSets, rev.ChangesetID)
+		}
+	}
+	slices.Sort(changeSets)
+	ops, err := s.KnowledgeStore.OpsOf(ctx, wsID, slices.Compact(changeSets))
+	if err != nil {
+		return nil, err
+	}
+	for _, cp := range concepts {
+		revs := revisions[cp.ID]
+		if len(revs) == 0 {
+			continue
+		}
+		var before *termtypes.Concept
+		if w, ok := writers[cp.ID]; ok {
+			before = &w.before
+		}
+		further := revs[0].Rev > 1
+		for _, rev := range slices.Backward(revs) {
+			if said := rev.Concept(); said == nil || !knowledge.SameWords(*said, cp) {
+				further = false
+				break
+			}
+			if op := knowledge.WordsOp(ops[rev.ChangesetID], cp.ID, before); op != nil {
+				found[cp.ID] = mergedOp{op: op, mergedBy: rev.Actor}
+				further = false
+				break
+			}
+		}
+		if further {
+			older = append(older, cp.ID)
+		}
+	}
+	return older, nil
+}
+
+// voiceImporters names the import that provably created each voice rule card
+// asked for, by the card's index. A rule missing from the answer was created
+// by no import, by an import whose write another member pushed, or by a write
+// the log cannot read.
+//
+// It reads the project's log in the order the server accepted it
+// (admission.ReadProjectLog) and stops once every rule is found. The first
+// write that puts a rule created it.
+func (s *Server) voiceImporters(ctx context.Context, src deckSource, voice []contextDeckCard) map[int]importedBy {
+	out := map[int]importedBy{}
+	pending := map[int]bool{}
+	for i, c := range voice {
+		if c.Pattern != nil {
+			pending[i] = true
+		}
+	}
+	if len(pending) == 0 {
+		return out
+	}
+	entries, reader, ok := s.deckLog(ctx, src)
+	if !ok {
+		return out
+	}
+	imports := importsOf(src, entries)
+	for _, e := range entries {
+		if len(pending) == 0 {
+			break
+		}
+		if e.Op.Kind != projector.KindVoice {
+			continue
+		}
+		change, err := projector.VoiceChangeOf(ctx, reader, e.Op)
+		if err != nil {
+			// A write the log cannot read may have created any rule, so no
+			// later write can be shown to be first.
+			return out
+		}
+		origin, err := projector.OriginOf(e.Op)
+		if err != nil {
+			return out
+		}
+		by, ok := imports.carriedOut(e.PushedBy, origin)
+		for i := range pending {
+			if !putsPattern(change.Put, voice[i]) {
 				continue
 			}
-			change, err := projector.TermsChangeOf(ctx, reader, e.Op)
-			if err != nil {
-				// A write the log cannot read may have created any item, so
-				// no later write can be shown to be first.
-				return byConcept, byVoice
-			}
-			by, ok := cause(e)
-			for _, c := range change.PutConcepts {
-				if !concepts[c.ID] || seen[c.ID] {
-					continue
-				}
-				seen[c.ID] = true
-				pendingConcepts--
-				if ok {
-					byConcept[c.ID] = by
-				}
-			}
-		case projector.KindVoice:
-			if len(pendingVoice) == 0 {
-				continue
-			}
-			change, err := projector.VoiceChangeOf(ctx, reader, e.Op)
-			if err != nil {
-				return byConcept, byVoice
-			}
-			by, ok := cause(e)
-			for i := range pendingVoice {
-				if !putsPattern(change.Put, voice[i]) {
-					continue
-				}
-				delete(pendingVoice, i)
-				if ok {
-					byVoice[i] = by
-				}
+			delete(pending, i)
+			if ok {
+				out[i] = by
 			}
 		}
 	}
-	return byConcept, byVoice
+	return out
 }
 
 // deckLog reads the project's log in the order the server accepted it, with
