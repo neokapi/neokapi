@@ -83,6 +83,21 @@ the effect of a proposed change, the knowledge service evaluates the draft
 against content. Stored relationships alone cannot predict matches for a
 new spelling.
 
+## One queue of decisions {#queue}
+
+A workspace has one review queue. A proposed change to the context, a
+suggested rule or term, a proposal about a source text and a waiting
+translation are kinds of entry in it. Each entry is an address in the form of
+the <KapiLink to="/next/contribute/architecture/surfaces/passages">passage contract</KapiLink>
+with one line about what waits. The queue holds no copy of a decision: an
+entry comes from the store that owns it, and the route of its kind decides it.
+
+The server applies the reader's permissions before it counts. The number a
+reader sees is the number of entries they may decide, so it tells them
+nothing about work in a project or a language they cannot reach. Pages follow
+the key of the last entry. A decision made between two pages hides no other
+entry.
+
 ## A plan counts work {#plan}
 
 The plan starts with coordinates and context, then reports exceptions,

@@ -219,6 +219,27 @@ type PendingReviewRef struct {
 	CollectionID string `json:"collection_id"`
 }
 
+// PendingReviewKey names one waiting translation and its place in document
+// order: its item, its block's position there, the block and the locale.
+type PendingReviewKey struct {
+	ItemName string
+	Position int
+	BlockID  string
+	Locale   string
+}
+
+// PendingReviewPager reads the waiting translations a PendingReviewQuery
+// selects by key instead of by offset, so a translation decided between two
+// pages moves no other out of sight. A query's Limit and Offset are not read.
+type PendingReviewPager interface {
+	// CountPendingReviewByLocale counts them by locale. A locale with none is
+	// absent.
+	CountPendingReviewByLocale(ctx context.Context, q PendingReviewQuery) (map[string]int, error)
+	// PendingReviewAfter returns up to limit of them in document order, after
+	// the key when there is one.
+	PendingReviewAfter(ctx context.Context, q PendingReviewQuery, after *PendingReviewKey, limit int) ([]PendingReviewKey, error)
+}
+
 // PreReview is advice on one translation: the score a reviewer that decides
 // nothing (an agent) gives it and the reasons for the score, recorded against
 // the translation's revision. A person reviewing reads it beside the

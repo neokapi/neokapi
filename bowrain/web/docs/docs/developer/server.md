@@ -68,6 +68,32 @@ permission to view the project's content.
 names. A block with no translation shows the original. A language the project
 does not write answers `404`.
 
+### What waits for a decision {#review-queue}
+
+```
+GET /api/v1/:ws/review/queue  # Everything you may decide in the workspace (?project=&stream=&kind=&locale=&assigned=me&limit=&cursor=)
+```
+
+The queue lists four kinds of entry, in this order: `change` (a proposed change
+to the shared context), `suggestion` (a rule or a term somebody or a scan
+proposes), `source` (a proposed change to a source text, or an approval of one)
+and `translation`. Without `project`, it reads each project you can view on its
+default stream.
+
+An entry is an address and one line. `place` is the document, the block and the
+language it is about, in the form `passages/read` takes. `line` says what waits,
+and `assignee` who it waits for. The entry has no page text, so a client reads
+the passage when it shows the entry. The place of a suggestion is where it was
+recorded, and its text can have changed since.
+
+The first page has `counts`: how many entries of each kind you may decide, and
+how many translations wait in each language. A kind you may decide nowhere is
+absent, and an entry you may not decide is neither listed nor counted. A change
+you wrote yourself is listed with `own` and left out of the count when another
+member has to approve it. A suggestion whose answer waits in a change is listed
+as that change. `limit=0` returns the counts alone. `next` is the
+cursor of the following page.
+
 ### Content changes {#content-changes}
 
 ```

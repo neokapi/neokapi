@@ -1988,62 +1988,20 @@ func (s *PostgresStore) CountBlocksEach(ctx context.Context, query platstore.Blo
 // needs a review decision. It is one indexed join; a blocks fetch per item
 // takes minutes at dogfood scale (978 items).
 func (s *PostgresStore) ListPendingReview(ctx context.Context, q platstore.PendingReviewQuery) ([]platstore.PendingReviewRef, int, error) {
-	stream := storeutil.DefaultStream(q.Stream)
 	limit := q.Limit
 	if limit <= 0 {
 		limit = 200
 	}
-	// Constant skeleton and $N placeholders only; every value binds through
-	// args (this package's G201 contract).
-	//
-	// The status test is the review-completion gate's predicate (see
-	// server/review_loop.go targetPendingReview): anything below reviewed is
-	// pending, an empty status included. Known edge: a code-only target
-	// (RunsHaveContent true, text empty) is pending for the gate but skipped
-	// here by text <> ''.
-	//
-	// The items join carries each block's collection. It is a LEFT join, so a
-	// block whose item has no row for the stream stays in the queue as
-	// ungrouped. The filter tests the same COALESCE the projection returns.
-	const skeleton = `SELECT %s FROM blocks b JOIN translations t
-		ON t.project_id = b.project_id AND t.block_id = b.id AND t.stream = $2
-		LEFT JOIN items i
-		ON i.project_id = b.project_id AND i.stream = $2 AND i.name = b.item_name
-		WHERE b.project_id = $1 AND b.stream = $2 AND b.translatable AND t.text <> ''
-		AND COALESCE(t.target_json->>'status', '') <> 'established'%s`
-	args := []any{q.ProjectID, stream}
-	scope := ""
-	next := 3
-	if len(q.Locales) > 0 {
-		scope = fmt.Sprintf(` AND t.locale = ANY($%d)`, next)
-		args = append(args, q.Locales)
-		next++
-	}
-	if q.CollectionID != nil {
-		scope += fmt.Sprintf(` AND COALESCE(i.collection_id, '') = $%d`, next)
-		args = append(args, *q.CollectionID)
-		next++
-	}
-	if len(q.ExcludeCollections) > 0 {
-		scope += fmt.Sprintf(` AND COALESCE(i.collection_id, '') <> ALL($%d)`, next)
-		args = append(args, q.ExcludeCollections)
-		next++
-	}
-	if len(q.ContentKeys) > 0 {
-		scope += fmt.Sprintf(` AND b.content_hash = ANY($%d)`, next)
-		args = append(args, q.ContentKeys)
-	}
-	scope, args = coAuthoredScope(scope, args, q.CoAuthored, q.DirectedBy)
-	scope, args = selfReviewedScope(scope, args, q.SelfReviewedBy)
-	next = len(args) + 1
+	scope, args := pendingReviewScope(q)
+	next := len(args) + 1
 
 	var total int
-	countQuery := fmt.Sprintf(skeleton, "count(*)", scope)
+	countQuery := fmt.Sprintf(pendingReviewSelect, "count(*)", scope)
 	if err := s.db.DB.QueryRowContext(ctx, countQuery, args...).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("count pending review: %w", err)
 	}
 
-	query := fmt.Sprintf(skeleton+` ORDER BY `+BlockListOrder+`, t.locale LIMIT $%d OFFSET $%d`,
+	query := fmt.Sprintf(pendingReviewSelect+` ORDER BY `+pendingReviewOrder+` LIMIT $%d OFFSET $%d`,
 		"b.id, b.item_name, t.locale, COALESCE(i.collection_id, '')", scope, next, next+1)
 	rows, err := s.db.DB.QueryContext(ctx, query, append(args, limit, q.Offset)...)
 	if err != nil {

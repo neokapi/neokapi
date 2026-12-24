@@ -54,6 +54,7 @@ func (s *Server) registerRulesDecideRoutes(g *echo.Group) {
 	g.GET("/:id/rules/:ref/assignees", s.HandleRuleAssignees)
 	g.GET("/:id/rules/:ref/kept", s.HandleKeptRules)
 	g.GET("/context/queue", s.HandleContextQueue)
+	g.GET("/review/queue", s.HandleReviewQueue)
 }
 
 // decideState is what every Decide call reads once: the project, its key,
@@ -939,8 +940,7 @@ func (s *Server) HandleContextQueue(c *echo.Context) error {
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "content store not configured"})
 	}
-	cos, ok := s.contextObjects()
-	if !ok {
+	if _, ok := s.contextObjects(); !ok {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "context objects not configured"})
 	}
 	ctx := c.Request().Context()
@@ -964,29 +964,14 @@ func (s *Server) HandleContextQueue(c *echo.Context) error {
 			continue
 		}
 		row := contextQueueProject{ProjectID: p.ID, ProjectName: p.Name}
-		raw, kerr := cos.ContextKey(ctx, p.ID)
-		if kerr != nil {
-			return serverErr(c, kerr)
+		asked, qerr := s.projectQuestions(ctx, p.ID, userID)
+		if qerr != nil {
+			return serverErr(c, qerr)
 		}
-		if raw != "" {
-			ledger, lerr := s.ContextLedger(ctx, p.ID, LedgerMember{UserID: userID})
-			if lerr != nil {
-				return serverErr(c, lerr)
-			}
-			records, rerr := ledger.Records(ctx, contextop.Filter{})
-			if rerr != nil {
-				return serverErr(c, rerr)
-			}
-			assigned, aerr := s.assignees(ctx, p.ID)
-			if aerr != nil {
-				return serverErr(c, aerr)
-			}
-			digest := rulesview.BuildDigest(records, workspace.ProjectKey(raw), time.Time{}, time.Now().UTC(), nil)
-			for _, d := range rulesview.Questions(digest, records) {
-				row.Waiting++
-				if a, ok := assignmentOf(d, assigned); ok && a.Assignee == userID {
-					row.Assigned++
-				}
+		for _, d := range asked.list {
+			row.Waiting++
+			if a, ok := assignmentOf(d, asked.assigned); ok && a.Assignee == userID {
+				row.Assigned++
 			}
 		}
 		out.Projects = append(out.Projects, row)
@@ -999,20 +984,8 @@ func (s *Server) HandleContextQueue(c *echo.Context) error {
 // names the project. Without an auth store, the request's own permissions
 // answer. An error is a read that failed.
 func (s *Server) canViewProject(c *echo.Context, projectID string) (bool, error) {
-	if s.AuthStore == nil {
-		return hasPermission(c, platauth.PermViewContent), nil
-	}
-	userID, _ := c.Get("user_id").(string)
-	wsID, _ := c.Get("workspace_id").(string)
-	role, _ := c.Get("workspace_role").(platauth.Role)
-	plan, _ := c.Get("workspace_plan").(string)
-	p, err := s.resolvePrincipal(c.Request().Context(), requestPrincipal(c, principal.Request{
-		UserID: userID, ProjectID: projectID, WorkspaceID: wsID, Role: role, Plan: plan,
-	}))
-	if principal.Unresolved(err) {
-		return false, err
-	}
-	return err == nil && p.Project.Has(platauth.PermViewContent), nil
+	p, err := s.callerOn(c, projectID)
+	return p.Project.Has(platauth.PermViewContent), err
 }
 
 // recordPlan records the records of one answer in one write: the ledger
