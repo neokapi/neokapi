@@ -107,7 +107,7 @@ A client that opens one entry reads what decides it from the route of its kind:
 
 ```
 GET  /api/v1/:ws/changesets/:id                  # A change
-GET  /api/v1/:ws/:id/rules/:stream/decide        # The questions about the context log
+GET  /api/v1/:ws/:id/rules/:stream/decide        # The questions about the context log (?counts=)
 GET  /api/v1/:ws/:id/context/deck/card           # One proposed term (?kind=&item=&stream=)
 GET  /api/v1/:ws/:id/source-proposals            # Proposed changes to a source text
 GET  /api/v1/:ws/:id/pending-review/:ref         # One translation with its evidence (?block=&locales=)
@@ -118,6 +118,13 @@ A change names each concept it edits in `concept_names`, by the concept's id.
 `affected` lists the first texts it changes a check for, each with its project,
 its stream and its place. Both leave out the projects you may not view. The
 texts are looked up when the change is submitted, so a draft lists none.
+
+`rules/:stream/decide` says how many texts each answer changes, which reads every
+source text of the stream. With `?counts=false` it answers without that, at
+once: each question has the place it was seen in, and is marked `uncounted`
+where a count is to come. Read the counts with a second request. Requests for
+the same counts at the same moment share one read, and a read ends when no
+request waits for it.
 
 `context/uses` takes `{"forms": ["quick cast"]}` and answers with `blocks`, how
 many source texts write one of the wordings as whole words, and `places`, the

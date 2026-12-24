@@ -1720,11 +1720,16 @@ export interface ApiAdapter {
     itemName: string,
     stream?: string,
   ): Promise<ReaderFile>;
-  /** Every question waiting for a decision (GET /:ws/:id/rules/:ref/decide). */
+  /**
+   * Every question waiting for a decision (GET /:ws/:id/rules/:ref/decide). The
+   * counts read every text of the stream; without them the answer is there at
+   * once, its questions marked uncounted.
+   */
   getDecideView(
     workspaceSlug: string,
     projectId: string,
     stream?: string,
+    options?: { counts?: boolean; signal?: AbortSignal },
   ): Promise<RulesDecideView>;
   /**
    * What keeping a name with a typed form does (POST

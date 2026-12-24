@@ -225,7 +225,10 @@ export interface MapSuggestionRow {
 export interface RuleReported {
   /** Every block that writes a wording the rule avoids. */
   blocks: number;
-  /** The first of them in reading order, each at the first such wording. */
+  /**
+   * The first of them, each at the first such wording: the one the suggestion
+   * was seen in, then the others in reading order.
+   */
   places: PassageAddress[];
 }
 
@@ -275,6 +278,12 @@ export interface RuleDecision {
   chosen: number;
   /** The question takes a form the person types (Other…). */
   other: boolean;
+  /**
+   * The project's texts are not counted for it yet: blocks, files, consequence
+   * and reported say nothing, and the options stand in the order they were
+   * recorded in.
+   */
+  uncounted?: boolean;
   /** What keeping it does and where a check then reports it, for a question with no options. */
   consequence?: string;
   reported?: RuleReported;

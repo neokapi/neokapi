@@ -143,13 +143,13 @@
             "places": [
               {
                 "doc": "docs/a.md",
-                "block": "login/p",
-                "words": "Sign in"
+                "block": "login/p#2",
+                "words": "Sign In"
               },
               {
                 "doc": "docs/a.md",
-                "block": "login/p#2",
-                "words": "Sign In"
+                "block": "login/p",
+                "words": "Sign in"
               },
               {
                 "doc": "docs/a.md",
@@ -174,13 +174,13 @@
             "places": [
               {
                 "doc": "docs/a.md",
-                "block": "login/p",
-                "words": "Sign in"
+                "block": "login/p#2",
+                "words": "Sign In"
               },
               {
                 "doc": "docs/a.md",
-                "block": "login/p#2",
-                "words": "Sign In"
+                "block": "login/p",
+                "words": "Sign in"
               },
               {
                 "doc": "docs/a.md",
@@ -205,13 +205,13 @@
             "places": [
               {
                 "doc": "docs/a.md",
-                "block": "login/p",
-                "words": "Sign in"
+                "block": "login/p#2",
+                "words": "Sign In"
               },
               {
                 "doc": "docs/a.md",
-                "block": "login/p#2",
-                "words": "Sign In"
+                "block": "login/p",
+                "words": "Sign in"
               },
               {
                 "doc": "docs/a.md",

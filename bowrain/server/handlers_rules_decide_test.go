@@ -1,13 +1,16 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -47,6 +50,12 @@ func decideSQLiteServer(t *testing.T, caller *decideCaller) (*echo.Echo, *sqlite
 	cs, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(t, "content.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = cs.Close() })
+	e, _ := decideServer(caller, cs)
+	return e, cs
+}
+
+// decideServer serves the Decide and context object routes over cs.
+func decideServer(caller *decideCaller, cs platstore.ContentStore) (*echo.Echo, *Server) {
 	srv := &Server{ContentStore: cs, wsStores: newWorkspaceStores()}
 	e := echo.New()
 	g := e.Group("/api/v1/:ws", func(next echo.HandlerFunc) echo.HandlerFunc {
@@ -60,7 +69,7 @@ func decideSQLiteServer(t *testing.T, caller *decideCaller) (*echo.Echo, *sqlite
 	})
 	srv.registerContextObjectRoutes(g)
 	srv.registerRulesDecideRoutes(g)
-	return e, cs
+	return e, srv
 }
 
 // decideParityPushed is pushed.json: what a push of the parity project
@@ -358,6 +367,183 @@ func TestRulesDecide_TheDesktopsViewOfOneLedger_SQLite(t *testing.T) {
 	want, err := os.ReadFile(filepath.Join(decideParityDir, "decide-view.json"))
 	require.NoError(t, err)
 	assert.Equal(t, string(want), string(got)+"\n")
+}
+
+// sourceTextStore records each read of the stream's texts, and holds it back
+// while hold is open.
+type sourceTextStore struct {
+	*sqlitestore.SQLiteStore
+	mu    sync.Mutex
+	reads []platstore.SourceTextQuery
+	hold  chan struct{}
+}
+
+func (s *sourceTextStore) EachSourceText(ctx context.Context, q platstore.SourceTextQuery, fn func(platstore.SourceText) error) error {
+	s.mu.Lock()
+	s.reads = append(s.reads, q)
+	s.mu.Unlock()
+	if s.hold != nil {
+		select {
+		case <-s.hold:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	return s.SQLiteStore.EachSourceText(ctx, q, fn)
+}
+
+// A page can ask for the questions without the counts, which read every text of
+// the stream: each question is there with the place it was seen in, for which
+// only the files they were seen in are read, and is marked where a count is to
+// come.
+func TestRulesDecide_TheQuestionsBeforeTheirCounts_SQLite(t *testing.T) {
+	caller := &decideCaller{userID: "member-a", perms: decideAll}
+	_, inner := decideSQLiteServer(t, caller)
+	cs := &sourceTextStore{SQLiteStore: inner}
+	e, _ := decideServer(caller, cs)
+	pid := seedDecideParity(t, e, cs)
+
+	counted := readDecideView(t, e, pid)
+	require.Len(t, cs.reads, 1)
+	assert.Nil(t, cs.reads[0].Items, "a count reads every item")
+	var view screentypes.RulesDecideViewDTO
+	require.Equal(t, http.StatusOK, decideRoute(t, e, http.MethodGet, pid, "/rules/main/decide?counts=false", nil, &view))
+	require.Len(t, cs.reads, 2)
+	items, err := inner.ListItems(t.Context(), pid, "main")
+	require.NoError(t, err)
+	assert.NotEmpty(t, cs.reads[1].Items)
+	assert.Less(t, len(cs.reads[1].Items), len(items))
+
+	require.Len(t, view.Decisions, len(counted.Decisions))
+	waiting := 0
+	for i, d := range view.Decisions {
+		whole := counted.Decisions[i]
+		assert.False(t, whole.Uncounted)
+		if !d.Uncounted {
+			assert.Equal(t, whole, d, "a question with nothing to count is whole")
+			continue
+		}
+		waiting++
+		assert.Equal(t, whole.SeenAt, d.SeenAt)
+		assert.Equal(t, whole.SeenLost, d.SeenLost)
+		assert.Equal(t, whole.Applies, d.Applies)
+		assert.Empty(t, d.Consequence)
+		assert.Zero(t, d.Reported.Blocks)
+		require.Len(t, d.Options, len(whole.Options))
+		for j, o := range d.Options {
+			assert.Zero(t, o.Blocks)
+			assert.Empty(t, o.Consequence)
+			assert.Equal(t, whole.Options[j].ID, o.ID, "a page finds an option's count by its position")
+			assert.Equal(t, whole.Options[j].Form, o.Form, "a page finds an option's count by its position")
+		}
+	}
+	assert.Positive(t, waiting)
+	assert.Less(t, waiting, len(view.Decisions))
+}
+
+// Before the counts are there, the files of the first questions are read, and
+// no more: a question seen in another says nothing about its place yet.
+func TestRulesDecide_PlacesOfTheFirstFiles_SQLite(t *testing.T) {
+	caller := &decideCaller{userID: "member-a", perms: decideAll}
+	_, inner := decideSQLiteServer(t, caller)
+	cs := &sourceTextStore{SQLiteStore: inner}
+	e, _ := decideServer(caller, cs)
+	pid := seedDecideParity(t, e, cs)
+	var log strings.Builder
+	for i := range maxSeenFiles + 10 {
+		fmt.Fprintf(&log, `{"id":"0recs8gz%016d","project":"prj_decideparityaaaaaaaa","kind":"context.observe","at":"2026-11-01T20:%02d:%02d.666415Z","payload":{"actor":{"kind":"agent","name":"codex@build-01","session":"s-many"},"subject":{"kind":"term","term":{"term":"seat %d","replacement":"place %d"}},"evidence":[{"path":"gone/%03d.md","quote":"A seat."}],"scope":{"level":"project"}}}`+"\n",
+			i, i/60, i%60, i, i, i)
+	}
+	remote := &routeRemote{h: e, base: "/api/v1/ws/" + pid + "/context/objects"}
+	require.NoError(t, remote.Put(t.Context(), workspace.Object{Name: workspace.SegmentName("desktop", "0recs8gz0000000000000000"), Data: []byte(log.String())}))
+
+	lost := func(path string) (read, unread int) {
+		var view screentypes.RulesDecideViewDTO
+		require.Equal(t, http.StatusOK, decideRoute(t, e, http.MethodGet, pid, path, nil, &view))
+		for _, d := range view.Decisions {
+			if d.Seen == nil {
+				continue
+			}
+			if d.SeenLost != "" || d.SeenAt != nil {
+				read++
+			} else {
+				unread++
+			}
+		}
+		return read, unread
+	}
+	all, never := lost("/rules/main/decide")
+	read, unread := lost("/rules/main/decide?counts=false")
+	assert.GreaterOrEqual(t, read, maxSeenFiles)
+	assert.GreaterOrEqual(t, unread, never+10)
+	assert.Equal(t, all+never, read+unread)
+}
+
+// Members who ask for the counts at the same moment share one read, and somebody
+// who may not see the project gets nothing from it.
+func TestRulesDecide_OneReadForThoseWhoAskTogether_SQLite(t *testing.T) {
+	caller := &decideCaller{userID: "member-a", perms: decideAll}
+	_, inner := decideSQLiteServer(t, caller)
+	cs := &sourceTextStore{SQLiteStore: inner}
+	e, srv := decideServer(caller, cs)
+	pid := seedDecideParity(t, e, cs)
+	want := readDecideView(t, e, pid)
+
+	cs.reads, cs.hold = nil, make(chan struct{})
+	views := make([]screentypes.RulesDecideViewDTO, 2)
+	var all sync.WaitGroup
+	// ask is a request of whoever caller names, which is read before it waits.
+	ask := func(i int) {
+		all.Go(func() {
+			assert.Equal(t, http.StatusOK, decideRoute(t, e, http.MethodGet, pid, "/rules/main/decide", nil, &views[i]))
+		})
+		require.Eventually(t, func() bool {
+			srv.sourceReads.mu.Lock()
+			defer srv.sourceReads.mu.Unlock()
+			for _, one := range srv.sourceReads.open {
+				return one.waiting == i+1
+			}
+			return false
+		}, 10*time.Second, time.Millisecond)
+	}
+	ask(0)
+	*caller = decideCaller{userID: "stranger"}
+	assert.Equal(t, http.StatusForbidden, decideRoute(t, e, http.MethodGet, pid, "/rules/main/decide", nil, nil))
+	*caller = decideCaller{userID: "member-b", perms: platauth.PermViewContent}
+	ask(1)
+	close(cs.hold)
+	all.Wait()
+	assert.Len(t, cs.reads, 1)
+	assert.Equal(t, want, views[0])
+	require.Len(t, views[1].Decisions, len(want.Decisions))
+	assert.Equal(t, want.Decisions[0].Consequence, views[1].Decisions[0].Consequence)
+}
+
+// A reader who goes on before the count is there ends it, and the server reports
+// no failure.
+func TestRulesDecide_AReaderWhoLeavesEndsTheCount_SQLite(t *testing.T) {
+	caller := &decideCaller{userID: "member-a", perms: decideAll}
+	_, inner := decideSQLiteServer(t, caller)
+	cs := &sourceTextStore{SQLiteStore: inner}
+	e, srv := decideServer(caller, cs)
+	pid := seedDecideParity(t, e, cs)
+	cs.hold = make(chan struct{})
+	open := func() int {
+		srv.sourceReads.mu.Lock()
+		defer srv.sourceReads.mu.Unlock()
+		return len(srv.sourceReads.open)
+	}
+
+	ctx, leave := context.WithCancel(t.Context())
+	req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/v1/ws/"+pid+"/rules/main/decide", nil)
+	rec := httptest.NewRecorder()
+	var all sync.WaitGroup
+	all.Go(func() { e.ServeHTTP(rec, req) })
+	require.Eventually(t, func() bool { return open() == 1 }, 10*time.Second, time.Millisecond)
+	leave()
+	all.Wait()
+	assert.Equal(t, statusClientClosed, rec.Code)
+	assert.Zero(t, open())
 }
 
 // nameBlocks replaces the block of each place in view by the name its format

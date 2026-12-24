@@ -61,6 +61,10 @@ type Decision struct {
 	// form the suggestion names, or the side the files use most.
 	Options []Option `json:"options,omitempty"`
 	Chosen  int      `json:"chosen"`
+	// Uncounted marks a question the project's source has not been read for
+	// (Counter.Place): the counts, what a keep does, and the side the files use
+	// most are to come.
+	Uncounted bool `json:"uncounted,omitempty"`
 	// Consequence says what keeping it does, for a decision with no options,
 	// and Reported where a check then reports it.
 	Consequence string   `json:"consequence,omitempty"`
@@ -286,17 +290,36 @@ type Counter struct {
 	// whole project", "docs, guides"), and whether that is less than the
 	// whole project.
 	Applies func(contextop.Scope) (string, bool)
-	// Blocks are the blocks of the project's source. Nil counts no use.
-	Blocks iter.Seq[Block]
+	// Source is the project's source as far as the questions counted want it
+	// (WantedBy). Nil counts no use.
+	Source *Source
+}
+
+// Place says where the rule applies, and finds the place the suggestion was seen
+// in, for which it reads the blocks of that file alone. A question about no
+// wording has nothing to count, so it is filled whole; the others are marked
+// Uncounted.
+func (c Counter) Place(d *Decision) {
+	if len(WantedBy([]Decision{*d}).Words) == 0 {
+		c.Fill(d)
+		return
+	}
+	c.place(d)
+	d.Uncounted = true
+}
+
+func (c Counter) place(d *Decision) {
+	d.Applies = c.applies(d.Scope)
+	if c.Source != nil {
+		d.SeenAt, d.SeenLost = seenAt(c.Source, *d)
+	}
 }
 
 // Fill counts each option's uses, states what keeping it does, and finds the
 // place the suggestion was seen in.
 func (c Counter) Fill(d *Decision) {
-	d.Applies = c.applies(d.Scope)
-	if c.Blocks != nil {
-		d.SeenAt, d.SeenLost = seenAt(c.Blocks, *d)
-	}
+	c.place(d)
+	d.Uncounted = false
 	switch d.Kind {
 	case DecisionName:
 		rule, _ := d.Subject.Rule()
@@ -304,7 +327,7 @@ func (c Counter) Fill(d *Decision) {
 		for i := range d.Options {
 			o := &d.Options[i]
 			o.Blocks, o.Files = c.Uses(d.Scope, []string{o.Form}, caseSensitive)
-			o.Consequence, o.Reported = c.Consequence(*d, o.Form)
+			o.Consequence, o.Reported = c.nameConsequence(*d, o.Form)
 		}
 	case DecisionDisagreement:
 		best := -1
@@ -317,7 +340,7 @@ func (c Counter) Fill(d *Decision) {
 			if rule, ok := o.Subject.Rule(); ok {
 				label = rule.Replacement
 			}
-			o.Consequence, o.Reported = c.keepConsequence(o.Subject, o.Scope, label, ThemeOf(o.Subject) == ThemeNames)
+			o.Consequence, o.Reported = c.keepConsequence(o.Subject, o.Scope, label, ThemeOf(o.Subject) == ThemeNames, d.SeenAt)
 			if best < 0 || o.Blocks > d.Options[best].Blocks {
 				best = i
 			}
@@ -327,7 +350,7 @@ func (c Counter) Fill(d *Decision) {
 		// A voice holds where the recipe binds it, whatever the scope says.
 		d.Applies, d.Consequence = "", d.Voice.consequence()
 	default:
-		d.Consequence, d.Reported = c.keepConsequence(d.Subject, d.Scope, "", false)
+		d.Consequence, d.Reported = c.keepConsequence(d.Subject, d.Scope, "", false, d.SeenAt)
 	}
 }
 
@@ -335,11 +358,17 @@ func (c Counter) Fill(d *Decision) {
 // and where a check then reports it. The form may be one the person typed
 // rather than one of the options.
 func (c Counter) Consequence(d Decision, form string) (string, Reported) {
+	c.place(&d)
+	return c.nameConsequence(d, form)
+}
+
+// nameConsequence is Consequence for a question whose place is found.
+func (c Counter) nameConsequence(d Decision, form string) (string, Reported) {
 	subject := d.Subject
 	if form != "" {
 		subject, _ = EditSubject(subject, form, nil)
 	}
-	return c.keepConsequence(subject, d.Scope, form, true)
+	return c.keepConsequence(subject, d.Scope, form, true, d.SeenAt)
 }
 
 // applies is where a rule at scope holds, empty when the counter has no way
@@ -353,10 +382,11 @@ func (c Counter) applies(scope contextop.Scope) string {
 }
 
 // keepConsequence says what keeping subject at scope does: the blocks a check
-// then reports, with their places, and where the rule applies. label is the wording the kept rule
-// writes, empty to call it "it"; name counts the avoided wordings as the
-// other forms of one name rather than listing them.
-func (c Counter) keepConsequence(subject optypes.Subject, scope contextop.Scope, label string, name bool) (string, Reported) {
+// then reports, with their places, and where the rule applies. label is the
+// wording the kept rule writes, empty to call it "it"; name counts the avoided
+// wordings as the other forms of one name rather than listing them. seen is the
+// place the suggestion was seen in, nil for none.
+func (c Counter) keepConsequence(subject optypes.Subject, scope contextop.Scope, label string, name bool, seen *passage.Address) (string, Reported) {
 	where := " Applies to " + c.applies(scope) + "."
 	switch subject.Kind {
 	case optypes.SubjectNote, optypes.SubjectNone:
@@ -368,7 +398,7 @@ func (c Counter) keepConsequence(subject optypes.Subject, scope contextop.Scope,
 	avoided := slices.DeleteFunc(append([]string{rule.Term}, rule.Forms...), func(f string) bool {
 		return strings.TrimSpace(f) == "" || f == rule.Replacement
 	})
-	reported := c.reported(scope, avoided, rule.MatchesCase())
+	reported := c.reported(scope, avoided, rule.MatchesCase(), seen)
 	blocks := reported.Blocks
 	lead := "If you keep it: "
 	if label != "" {
@@ -391,18 +421,22 @@ func (c Counter) keepConsequence(subject optypes.Subject, scope contextop.Scope,
 	return lead + what + where, reported
 }
 
-// reported is every block at scope that writes one of forms.
-func (c Counter) reported(scope contextop.Scope, forms []string, caseSensitive bool) Reported {
+// reported is every block at scope that writes one of forms. The block at seen
+// is the first of its places when it is one of them.
+func (c Counter) reported(scope contextop.Scope, forms []string, caseSensitive bool, seen *passage.Address) Reported {
 	var out Reported
-	re := FormMatcher(forms, caseSensitive)
-	if re == nil || c.Blocks == nil {
-		return out
-	}
-	for b := range usesIn(c.Blocks, c.Space, scope, re) {
+	var first []passage.Address
+	for b, re := range c.usesOf(scope, forms, caseSensitive) {
 		out.Blocks++
-		if len(out.Places) < MaxPlaces {
+		switch {
+		case seen != nil && b.Doc == seen.Doc && b.Key == seen.Block:
+			first = append(first, PlaceOf(b, re))
+		case len(out.Places) < MaxPlaces:
 			out.Places = append(out.Places, PlaceOf(b, re))
 		}
+	}
+	if len(first) > 0 {
+		out.Places = append(first, out.Places[:min(len(out.Places), MaxPlaces-1)]...)
 	}
 	return out
 }
@@ -410,30 +444,24 @@ func (c Counter) reported(scope contextop.Scope, forms []string, caseSensitive b
 // Uses counts the blocks at scope that write any of forms, and the files they
 // sit in.
 func (c Counter) Uses(scope contextop.Scope, forms []string, caseSensitive bool) (blocks, files int) {
-	re := FormMatcher(forms, caseSensitive)
-	if re == nil || c.Blocks == nil {
-		return 0, 0
-	}
-	return countBlocks(c.Blocks, c.Space, scope, re)
-}
-
-// countBlocks counts the blocks at scope whose text re matches, and the files
-// they sit in.
-func countBlocks(blocks iter.Seq[Block], space axis.Space, scope contextop.Scope, re *regexp.Regexp) (int, int) {
-	n := 0
 	inFiles := map[string]bool{}
-	for b := range usesIn(blocks, space, scope, re) {
-		n++
+	for b := range c.usesOf(scope, forms, caseSensitive) {
+		blocks++
 		inFiles[b.Path] = true
 	}
-	return n, len(inFiles)
+	return blocks, len(inFiles)
 }
 
-// usesIn yields the blocks at scope whose text re matches.
-func usesIn(blocks iter.Seq[Block], space axis.Space, scope contextop.Scope, re *regexp.Regexp) iter.Seq[Block] {
-	return func(yield func(Block) bool) {
-		for b := range blocks {
-			if scope.CoversIn(space, b.Coordinates) && re.MatchString(b.Text) && !yield(b) {
+// usesOf yields the blocks at scope that write any of forms, in reading order,
+// with the matcher that finds the wording in each.
+func (c Counter) usesOf(scope contextop.Scope, forms []string, caseSensitive bool) iter.Seq2[Block, *regexp.Regexp] {
+	return func(yield func(Block, *regexp.Regexp) bool) {
+		re := FormMatcher(forms, caseSensitive)
+		if re == nil || c.Source == nil {
+			return
+		}
+		for b := range c.Source.holding(forms) {
+			if scope.CoversIn(c.Space, b.Coordinates) && re.MatchString(b.Text) && !yield(b, re) {
 				return
 			}
 		}

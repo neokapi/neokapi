@@ -167,6 +167,18 @@ describe("a person's name on the screens", () => {
 });
 
 describe("the port", () => {
+  it("asks for the questions without their counts, and for the counts apart", async () => {
+    const getDecideView = vi.fn(async () => DECIDE_VIEW);
+    const api = { getDecideView } as unknown as ApiAdapter;
+    const scope = { ws: "acme", projectId: "p1", stream: "main" };
+    const port = permittedPort(restScreensPort(api, scope), holding("view_content"));
+    await port.decideView();
+    expect(getDecideView).toHaveBeenLastCalledWith("acme", "p1", "main", { counts: false });
+    const { signal } = new AbortController();
+    await port.decideCounts?.(signal);
+    expect(getDecideView).toHaveBeenLastCalledWith("acme", "p1", "main", { signal });
+  });
+
   it("opens the Overview, a document, Rules, the kept rules and the Source content page", () => {
     expect(bowrainOpens({ kind: "overview" })).toBe(true);
     expect(bowrainOpens({ kind: "reader", path: "a.md" })).toBe(true);

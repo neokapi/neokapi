@@ -46,10 +46,10 @@ export {
   DecideView,
   answerArgs,
   decisionForRow,
-  decisionKey,
   type DecidePick,
   type DecideViewProps,
 } from "./DecideView";
+export { decisionKey, type DecideCounts } from "./counts";
 export {
   DecideScreen,
   KeptRulesScreen,

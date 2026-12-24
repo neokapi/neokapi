@@ -7,11 +7,12 @@ package server
 // host/screens shapes them, the same calls the desktop's Decide makes. This
 // file reads the inputs from the server's stores: the ledger's records as the
 // member sees them, the collections of the stream with the coordinates each
-// one sits at, and the stream's blocks, read one item at a time.
+// one sits at, and the stream's source texts, read one at a time.
 
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -227,61 +228,112 @@ func (st *decideState) questions() []rulesview.Decision {
 	return rulesview.Questions(digest, st.records)
 }
 
-// blocks reads the source text of every block of the stream's items whose path
-// wanted names, one item at a time and in batches within an item, in reading
-// order, with the address of the block and the path and coordinates of the
-// item's point. Only the text is kept.
-func (st *decideState) blocks(ctx context.Context, cs platstore.ContentStore, wanted func(path string) bool) ([]rulesview.Block, error) {
-	var out []rulesview.Block
-	translatable := true
-	for _, it := range st.items {
-		path := itemSourcePath(it)
-		if !wanted(path) {
-			continue
-		}
-		coordinates := st.coordinates[path]
-		err := platstore.EachItemBlockBatch(ctx, cs, platstore.BlockQuery{
-			ProjectID: st.project.ID, Stream: st.stream, ItemName: it.Name, Translatable: &translatable,
-		}, 0, func(batch []*venue.StoredBlock) error {
-			for _, b := range batch {
-				if b == nil || b.Block == nil {
-					continue
-				}
-				out = append(out, rulesview.Block{
-					Path: path, Coordinates: coordinates, Text: b.SourceText(),
-					Doc: it.Name, Key: cmp.Or(b.SourceID, b.Block.ID), Name: b.Block.Name,
-				})
+// maxSeenFiles is how many files are read to show where the suggestions were
+// seen before they are counted.
+const maxSeenFiles = 50
+
+// placed reads the questions without their counts, each with the place it was
+// seen in, for which it reads the files of the first maxSeenFiles. A question
+// seen in another file has its place when it is counted.
+func (st *decideState) placed(ctx context.Context, cs platstore.ContentStore) ([]rulesview.Decision, error) {
+	questions := st.questions()
+	var wanted rulesview.Wanted
+	for _, d := range questions {
+		for _, path := range rulesview.WantedBy([]rulesview.Decision{d}).Files {
+			if len(wanted.Files) < maxSeenFiles && !slices.Contains(wanted.Files, path) {
+				wanted.Files = append(wanted.Files, path)
 			}
-			return nil
-		})
-		if err != nil {
-			return nil, err
 		}
 	}
-	return out, nil
+	source, err := st.read(ctx, cs, wanted)
+	if err != nil {
+		return nil, err
+	}
+	for i := range questions {
+		counter := st.counter(source)
+		if files := rulesview.WantedBy(questions[i : i+1]).Files; len(files) > 0 && !slices.Contains(wanted.Files, files[0]) {
+			counter.Source = nil
+		}
+		counter.Place(&questions[i])
+	}
+	return questions, nil
 }
 
-// counter counts over blocks where the project's places say a rule applies.
-func (st *decideState) counter(blocks []rulesview.Block) rulesview.Counter {
-	return rulesview.Counter{Space: st.places.Space, Applies: st.places.Applies, Blocks: slices.Values(blocks)}
+// source reads the source text the questions are counted over: every block of
+// the files they were seen in, and in every other file the blocks that may
+// write one of their wordings. It reads every text of the stream, so members
+// who ask the same at the same moment share one read (sharedReads).
+func (st *decideState) source(ctx context.Context, s *Server, questions ...rulesview.Decision) (*rulesview.Source, error) {
+	wanted := rulesview.WantedBy(questions)
+	// A Source holds text and no answer: what the member's questions are and
+	// where a rule applies are read for each request, before and after it. The
+	// key holds all that Source depends on, the text of the stream aside.
+	key, err := json.Marshal([]any{st.project.ID, st.stream, wanted, st.itemPaths(), st.coordinates})
+	if err != nil {
+		return nil, err
+	}
+	return s.sourceReads.do(ctx, string(key), func(ctx context.Context) (*rulesview.Source, error) {
+		return st.read(ctx, s.ContentStore, wanted)
+	})
+}
+
+// itemPaths is the path each of the stream's items is known by, by its name.
+func (st *decideState) itemPaths() map[string]string {
+	paths := make(map[string]string, len(st.items))
+	for _, it := range st.items {
+		paths[it.Name] = itemSourcePath(it)
+	}
+	return paths
+}
+
+// read reads what is wanted of the stream's source, each block with its address
+// and the path and coordinates of its item's point. The texts are read one at a
+// time, and those nobody wants are not kept.
+func (st *decideState) read(ctx context.Context, cs platstore.ContentStore, wanted rulesview.Wanted) (*rulesview.Source, error) {
+	out := rulesview.NewSource(wanted)
+	if wanted.Empty() {
+		return out, nil
+	}
+	query := platstore.SourceTextQuery{ProjectID: st.project.ID, Stream: st.stream}
+	paths := st.itemPaths()
+	if len(wanted.Words) == 0 {
+		// A wording may stand in any file, and a file's own text in it alone.
+		query.Items = []string{}
+		for _, it := range st.items {
+			if slices.Contains(wanted.Files, paths[it.Name]) {
+				query.Items = append(query.Items, it.Name)
+			}
+		}
+	}
+	return out, cs.EachSourceText(ctx, query, func(t platstore.SourceText) error {
+		if path, listed := paths[t.ItemName]; listed {
+			out.Add(rulesview.Block{
+				Path: path, Coordinates: st.coordinates[path], Text: t.Text,
+				Doc: t.ItemName, Key: cmp.Or(t.SourceID, t.ID), Name: t.Name,
+			})
+		}
+		return nil
+	})
+}
+
+// counter counts over source where the project's places say a rule applies.
+func (st *decideState) counter(source *rulesview.Source) rulesview.Counter {
+	return rulesview.Counter{Space: st.places.Space, Applies: st.places.Applies, Source: source}
 }
 
 // counted reads the questions and fills in their counts from the stream's
 // blocks.
-func (st *decideState) counted(ctx context.Context, cs platstore.ContentStore) ([]rulesview.Decision, []rulesview.Block, error) {
+func (st *decideState) counted(ctx context.Context, s *Server) ([]rulesview.Decision, error) {
 	questions := st.questions()
-	var blocks []rulesview.Block
-	if wanted := rulesview.BlocksWanted(questions); wanted != nil {
-		var err error
-		if blocks, err = st.blocks(ctx, cs, wanted); err != nil {
-			return nil, nil, err
-		}
+	source, err := st.source(ctx, s, questions...)
+	if err != nil {
+		return nil, err
 	}
-	counter := st.counter(blocks)
+	counter := st.counter(source)
 	for i := range questions {
 		counter.Fill(&questions[i])
 	}
-	return questions, blocks, nil
+	return questions, nil
 }
 
 // find returns the question id belongs to and the option it names: id is a
@@ -496,7 +548,9 @@ func decideError(c *echo.Context, err error) error {
 
 // HandleRulesDecideView answers GET /:ws/:id/rules/:ref/decide with every
 // question waiting for a decision (screentypes.RulesDecideViewDTO), each option
-// counted over the stream's blocks.
+// counted over the stream's blocks. The count reads every text of the stream, so
+// ?counts=false answers without it: each question with the place it was seen in,
+// marked uncounted, for a page that shows it before the counts are there.
 func (s *Server) HandleRulesDecideView(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
 		return err
@@ -506,9 +560,14 @@ func (s *Server) HandleRulesDecideView(c *echo.Context) error {
 	if err != nil {
 		return decideError(c, err)
 	}
-	questions, _, err := st.counted(ctx, s.ContentStore)
+	var questions []rulesview.Decision
+	if c.QueryParam("counts") == "false" {
+		questions, err = st.placed(ctx, s.ContentStore)
+	} else {
+		questions, err = st.counted(ctx, s)
+	}
 	if err != nil {
-		return serverErr(c, err)
+		return countErr(c, err)
 	}
 	assigned, err := s.assignees(ctx, st.project.ID)
 	if err != nil {
@@ -534,6 +593,20 @@ func (s *Server) HandleRulesDecideView(c *echo.Context) error {
 		out.Decisions = append(out.Decisions, dto)
 	}
 	return c.JSON(http.StatusOK, out)
+}
+
+// statusClientClosed is the status logged for a request its client gave up,
+// which no client reads.
+const statusClientClosed = 499
+
+// countErr answers for a count that did not come to its end. A page ends its
+// request when the reader goes on before the count is there, and that is no
+// failure of the server.
+func countErr(c *echo.Context, err error) error {
+	if errors.Is(c.Request().Context().Err(), context.Canceled) {
+		return c.NoContent(statusClientClosed)
+	}
+	return serverErr(c, err)
 }
 
 // proposers are the members whose decision on a question waits for review, by
@@ -619,11 +692,11 @@ func (s *Server) HandleRulesDecideConsequence(c *echo.Context) error {
 	if d.Kind != rulesview.DecisionName {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "only a name takes a form of its own"})
 	}
-	blocks, err := st.blocks(ctx, s.ContentStore, func(string) bool { return true })
+	source, err := st.source(ctx, s, d)
 	if err != nil {
-		return serverErr(c, err)
+		return countErr(c, err)
 	}
-	consequence, reported := st.counter(blocks).Consequence(d, req.Form)
+	consequence, reported := st.counter(source).Consequence(d, req.Form)
 	return c.JSON(http.StatusOK, screentypes.RuleConsequenceDTO{Consequence: consequence, Reported: screens.ReportedFrom(reported)})
 }
 

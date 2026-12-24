@@ -24,7 +24,7 @@ func textBlock(key, text string) Block {
 }
 
 func fill(d Decision, blocks ...Block) Decision {
-	Counter{Blocks: slices.Values(blocks)}.Fill(&d)
+	Counter{Source: SourceOf(WantedBy([]Decision{d}), blocks)}.Fill(&d)
 	return d
 }
 
@@ -63,6 +63,37 @@ func TestReportedListsTheFirstOfMany(t *testing.T) {
 // Every place a count gives is one a passage reader finds, on the wording the
 // count matched: whatever the inline codes, the forms of a plural and the
 // words that only contain it.
+// A screen shows where a suggestion was seen before its uses are counted, so
+// that place is the first of those a check reports, however far down it is.
+func TestReportedPlaces_TheOneSeenIsFirst(t *testing.T) {
+	var blocks []Block
+	for i := range MaxPlaces + 7 {
+		blocks = append(blocks, textBlock(fmt.Sprintf("p%d", i), fmt.Sprintf("Our business is open, %d.", i)))
+	}
+	d := Decision{Kind: DecisionWord, Subject: term("studio", "business"), Scope: docs}
+	last := MaxPlaces + 6
+	d.Seen = &optypes.Evidence{Path: "docs/a.md", Quote: fmt.Sprintf("Our business is open, %d.", last)}
+	counter := Counter{Source: SourceOf(WantedBy([]Decision{d}), blocks)}
+	placed := d
+	counter.Place(&placed)
+	require.NotNil(t, placed.SeenAt)
+	assert.True(t, placed.Uncounted)
+	assert.Empty(t, placed.Consequence)
+	assert.Zero(t, placed.Reported)
+
+	counter.Fill(&d)
+	assert.False(t, d.Uncounted)
+	assert.Equal(t, MaxPlaces+7, d.Reported.Blocks)
+	require.Len(t, d.Reported.Places, MaxPlaces)
+	assert.Equal(t, *placed.SeenAt, d.Reported.Places[0])
+	assert.Equal(t, place("docs/a.md", "p0", "business", 0), d.Reported.Places[1])
+
+	note := Decision{Kind: DecisionNote, Subject: optypes.Subject{Kind: optypes.SubjectNote, Text: "Short sentences."}, Scope: docs}
+	counter.Place(&note)
+	assert.False(t, note.Uncounted, "a rule about no wording has nothing to count")
+	assert.NotEmpty(t, note.Consequence)
+}
+
 func TestReportedPlacesAreFound(t *testing.T) {
 	text := func(s string) model.Run { return model.Run{Text: &model.TextRun{Text: s}} }
 	bold := func(s string) []model.Run {

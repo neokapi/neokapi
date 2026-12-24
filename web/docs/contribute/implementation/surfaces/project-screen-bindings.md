@@ -58,6 +58,17 @@ one question through the port. The web application's route is
 `routes/workspace/review.tsx`, and `review-address.ts` beside it writes and reads
 the address of an entry.
 
+### Count apart from the questions {#counts}
+
+A port with `decideCounts` answers `decideView` with questions marked
+`uncounted`. The screen asks for the counts once the questions are there, and
+`withCounts` in `counts.ts` adds them to the questions by key and position. The
+signal ends the read when the screen closes or reads its questions again. The
+counts of an earlier read stay on screen until the next ones are there. The
+web application's port has this second read, since its server
+[counts over a stream](../server/server-wire.md#decide-counts). A local project
+is counted before its questions are shown.
+
 ## Keep reads and actions in scope {#scope}
 
 Keep a port stable while it represents the same data source. `PortScope`
