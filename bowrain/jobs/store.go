@@ -569,8 +569,12 @@ func (s *jobStore) UpdateJobMemorySplit(ctx context.Context, id string, epoch in
 }
 
 func (s *jobStore) ClaimJob(ctx context.Context, id string) (bool, int64, error) {
+	return claimJob(ctx, s.db, id)
+}
+
+func claimJob(ctx context.Context, r storage.Runner, id string) (bool, int64, error) {
 	var epoch int64
-	err := s.db.QueryRowContext(ctx,
+	err := r.QueryRowContext(ctx,
 		`UPDATE translation_jobs
 		 SET status = 'processing', claim_epoch = claim_epoch + 1, updated_at = NOW()
 		 WHERE id = $1 AND status = 'queued'
@@ -586,35 +590,6 @@ func (s *jobStore) ClaimJob(ctx context.Context, id string) (bool, int64, error)
 		return false, 0, fmt.Errorf("claim job: %w", err)
 	}
 	return true, epoch, nil
-}
-
-func (s *jobStore) ClaimJobWithinShare(ctx context.Context, id string, share float64) (ShareClaim, error) {
-	if share > 0 && share < 1 {
-		window := waitingLiveWindow.Seconds()
-		var waiting int
-		var mark bool
-		err := s.db.QueryRowContext(ctx, heldByShareSQL, id, share, window, resentMarkInterval.Seconds()).Scan(&waiting, &mark)
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return ShareClaim{}, fmt.Errorf("claim job: read the workspace's share: %w", err)
-		}
-		if waiting != waitingNone {
-			held := ShareClaim{Held: true}
-			if mark {
-				if _, err := s.db.ExecContext(ctx, markResentSQL, id); err != nil {
-					return ShareClaim{}, fmt.Errorf("claim job: mark the held job: %w", err)
-				}
-			}
-			if waiting == waitingUnseen {
-				err := s.db.QueryRowContext(ctx, resendWaiterSQL, id, share, window).Scan(&held.Resend)
-				if err != nil && !errors.Is(err, sql.ErrNoRows) {
-					return ShareClaim{}, fmt.Errorf("claim job: choose a waiting job to send again: %w", err)
-				}
-			}
-			return held, nil
-		}
-	}
-	claimed, epoch, err := s.ClaimJob(ctx, id)
-	return ShareClaim{Claimed: claimed, Epoch: epoch}, err
 }
 
 func (s *jobStore) RenewLease(ctx context.Context, id string, epoch int64) (bool, error) {
